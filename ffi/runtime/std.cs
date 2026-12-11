@@ -446,6 +446,22 @@ public static unsafe partial class Ffi
 
 	public static U128 U128(CU128 c) => new U128(c.hi, c.lo);
 
+	/// An `i128` crosses as the bits of a `u128`.
+	public static CU128 I128(I128 v) => new CU128 { lo = v.Low, hi = unchecked((ulong)v.High) };
+
+	public static I128 I128(CU128 c) => new I128(unchecked((long)c.hi), c.lo);
+
+	/// `items`, throwing an `ArgumentException` unless it holds exactly `n`, as the Rust
+	/// `[T; N]` it converts to does.
+	public static T[] Sized<T>(T[] items, int n)
+	{
+		if (items.Length != n)
+		{
+			throw new ArgumentException("a [T; " + n + "] holds exactly " + n + " items, not " + items.Length, nameof(items));
+		}
+		return items;
+	}
+
 	public static CDuration Duration(Duration d) => new CDuration { secs = d.Secs, nanos = d.Nanos };
 
 	public static Duration Duration(CDuration c) => new Duration(c.secs, c.nanos);
@@ -1677,6 +1693,151 @@ public readonly struct U128 : IEquatable<U128>, IComparable<U128>
 	public static bool operator !=(U128 a, U128 b) => !a.Equals(b);
 }
 
+/// A Rust `i128`, of its two's complement high and low 64 bits.
+public readonly struct I128 : IEquatable<I128>, IComparable<I128>
+{
+	public long High { get; }
+	public ulong Low { get; }
+
+	public I128(long high, ulong low)
+	{
+		High = high;
+		Low = low;
+	}
+
+	public static implicit operator I128(long v) => new I128(v >> 63, unchecked((ulong)v));
+
+	/// It as a `BigInteger`, which holds every value.
+	public System.Numerics.BigInteger ToBigInteger() => (new System.Numerics.BigInteger(High) << 64) | Low;
+
+	/// `v` as an `I128`, throwing an `ArgumentOutOfRangeException` unless it is in range.
+	public static I128 From(System.Numerics.BigInteger v)
+	{
+		var high = v >> 64;
+		if (high < long.MinValue || high > long.MaxValue)
+		{
+			throw new ArgumentOutOfRangeException(nameof(v), "not an i128");
+		}
+		return new I128((long)high, (ulong)(v & ulong.MaxValue));
+	}
+
+#if NET
+	public static implicit operator Int128(I128 v) => new Int128(unchecked((ulong)v.High), v.Low);
+
+	public static implicit operator I128(Int128 v) => new I128(unchecked((long)(v >> 64)), unchecked((ulong)v));
+#endif
+
+	public override string ToString() => ToBigInteger().ToString();
+
+	public bool Equals(I128 other) => High == other.High && Low == other.Low;
+
+	public override bool Equals(object? obj) => obj is I128 other && Equals(other);
+
+	public override int GetHashCode() => (High ^ unchecked((long)Low)).GetHashCode();
+
+	public int CompareTo(I128 other) => High != other.High ? High.CompareTo(other.High) : Low.CompareTo(other.Low);
+
+	public static bool operator ==(I128 a, I128 b) => a.Equals(b);
+
+	public static bool operator !=(I128 a, I128 b) => !a.Equals(b);
+}
+
+/// A Rust `Option&lt;T&gt;` inside another `Option`, whose one `null` cannot also say this one's
+/// `None`: `Some(value)`, or `None`, which `default` is.
+public readonly struct Option<T> : IEquatable<Option<T>>
+{
+	readonly T value;
+
+	/// Whether it holds a value.
+	public bool IsSome { get; }
+
+	public bool IsNone => !IsSome;
+
+	Option(T value)
+	{
+		this.value = value;
+		IsSome = true;
+	}
+
+	public static Option<T> Some(T value) => new Option<T>(value);
+
+	public static Option<T> None => default;
+
+	/// Its value, throwing an `InvalidOperationException` for `None`.
+	public T Value => IsSome ? value : throw new InvalidOperationException("None holds no value");
+
+	public override string ToString() => IsSome ? "Some(" + value + ")" : "None";
+
+	public bool Equals(Option<T> other) =>
+		IsSome == other.IsSome && (!IsSome || EqualityComparer<T>.Default.Equals(value, other.value));
+
+	public override bool Equals(object? obj) => obj is Option<T> other && Equals(other);
+
+	public override int GetHashCode() => IsSome ? HashCode.Combine(1, value) : 0;
+
+	public static bool operator ==(Option<T> a, Option<T> b) => a.Equals(b);
+
+	public static bool operator !=(Option<T> a, Option<T> b) => !a.Equals(b);
+}
+
+/// A Rust `Result&lt;T, E&gt;` inside another value, or passed to a call: `Ok(value)` or
+/// `Err(error)`. Its `default` is neither, which Rust cannot hold, so passing one throws
+/// `InvalidOperationException`. A `()` side is a `ValueTuple`.
+public readonly struct Result<T, E> : IEquatable<Result<T, E>>
+{
+	readonly T value;
+	readonly E error;
+
+	/// 1 for `Ok`, 2 for `Err`, and 0 for `default`, which is neither.
+	readonly byte state;
+
+	Result(byte state, T value, E error)
+	{
+		this.state = state;
+		this.value = value;
+		this.error = error;
+	}
+
+	public static Result<T, E> Ok(T value) => new Result<T, E>(1, value, default!);
+
+	public static Result<T, E> Err(E error) => new Result<T, E>(2, default!, error);
+
+	public bool IsOk => state == 1;
+
+	public bool IsErr => state == 2;
+
+	/// Its value, throwing an `InvalidOperationException` unless it is `Ok`.
+	public T Value => state == 1 ? value : throw new InvalidOperationException("only an Ok holds a value");
+
+	/// Its error, throwing an `InvalidOperationException` unless it is `Err`.
+	public E Error => state == 2 ? error : throw new InvalidOperationException("only an Err holds an error");
+
+	public override string ToString() => state switch
+	{
+		1 => "Ok(" + value + ")",
+		2 => "Err(" + error + ")",
+		_ => "default",
+	};
+
+	public bool Equals(Result<T, E> other) =>
+		state == other.state
+		&& (state != 1 || EqualityComparer<T>.Default.Equals(value, other.value))
+		&& (state != 2 || EqualityComparer<E>.Default.Equals(error, other.error));
+
+	public override bool Equals(object? obj) => obj is Result<T, E> other && Equals(other);
+
+	public override int GetHashCode() => state switch
+	{
+		1 => HashCode.Combine(1, value),
+		2 => HashCode.Combine(2, error),
+		_ => 0,
+	};
+
+	public static bool operator ==(Result<T, E> a, Result<T, E> b) => a.Equals(b);
+
+	public static bool operator !=(Result<T, E> a, Result<T, E> b) => !a.Equals(b);
+}
+
 /// A Rust `Duration`: whole seconds and the nanoseconds past them, below a second, so it
 /// holds every value Rust's does and no other, which `TimeSpan` cannot.
 public readonly struct Duration : IEquatable<Duration>, IComparable<Duration>
@@ -2078,6 +2239,14 @@ public sealed unsafe class Waker : IDisposable
 public abstract class RustException : Exception
 {
 	protected RustException(string message) : base(message)
+	{
+	}
+}
+
+/// What a call of a Rust function throws for an `Err(())`, whose error holds nothing.
+public sealed class UnitException : RustException
+{
+	public UnitException() : base("()")
 	{
 	}
 }

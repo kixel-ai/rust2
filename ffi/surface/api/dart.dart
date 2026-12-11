@@ -1,5 +1,25 @@
 // api.dart
 export 'package:rust2_std/rust2_std.dart';
+sealed class BoundIsize {
+	const BoundIsize();
+}
+final class BoundIsizeUnbounded extends BoundIsize {
+	const BoundIsizeUnbounded();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class BoundIsizeIncluded extends BoundIsize {
+	final int value;
+	const BoundIsizeIncluded(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class BoundIsizeExcluded extends BoundIsize {
+	final int value;
+	const BoundIsizeExcluded(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
 sealed class BoundU64 {
 	const BoundU64();
 }
@@ -39,6 +59,14 @@ final class RangeU64 {
 	final U64 start;
 	final U64 end;
 	const RangeU64(this.start, this.end);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class RangeUsize {
+	final U64 start;
+	final U64 end;
+	const RangeUsize(this.start, this.end);
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
@@ -620,6 +648,16 @@ final class Dial {
 	factory Knob.default_();
 	U64 doubled();
 }
+final class Walk {
+	final int taken;
+	final String last;
+	const Walk({required this.taken, required this.last});
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Walk.default_();
+	(Walk, int) step(int n, String last);
+}
 final class PolarPoint {
 	final int turns;
 	final int distance;
@@ -1047,6 +1085,20 @@ enum Tier implements Comparable<Tier> {
 	bool operator >=(Tier other);
 	@override int compareTo(Tier other);
 }
+sealed class Lamp {
+	const Lamp();
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	(Lamp, bool) toggle();
+}
+final class LampOff extends Lamp {
+	const LampOff();
+}
+final class LampOn extends Lamp {
+	final int level;
+	const LampOn({required this.level});
+}
 sealed class ClashCandidate {
 	const ClashCandidate();
 	String debug();
@@ -1414,6 +1466,7 @@ final class Counter extends _Object {
 	Label intoLabel(Point? at);
 	void rename(String name);
 	(Counter, Counter) split(U64 at);
+	(Counter, typed$.Uint32List) halves();
 	bool is_(String name);
 	factory Counter.seededPoint(String name, Point from);
 	factory Counter.seededCounter(String name, Counter from);
@@ -1687,6 +1740,15 @@ final class Key extends _Object {
 	factory Key(String name);
 	U64 hashOf();
 }
+final class Pinboard extends _Object {
+	String debug();
+	factory Pinboard.default_();
+	factory Pinboard();
+	void post(String text);
+	String posts();
+	String takePosts();
+	void clear();
+}
 final class ClashSeed extends _Object {
 	factory ClashSeed.default_();
 	factory ClashSeed.default2_();
@@ -1956,6 +2018,8 @@ U64 capacities22(Batch2 a, Batch2 b);
 Cancelable<typed$.Uint32List> fill4(Batch batch, int v);
 Cancelable<typed$.Uint32List> fill2(Batch2 batch, int v);
 RangeU64 widen(RangeU64 range, U64 by);
+RangeUsize indices(U64 len);
+BoundIsize beyond(int n);
 U64 count(BoundsU64 range);
 BoundU64 end(U64 limit);
 (BoundU64, BoundU64) ends(U64 limit);
@@ -2018,6 +2082,8 @@ Local localOrNew(Local? local);
 Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);
 int withLocal(int Function(Local) f);
+int withMark(int mark, int Function() f);
+int threadMark();
 Cancelable<int> withLocalLater(int Function(Local) f);
 Cancelable<Local> localAfter();
 Cancelable<int> localLater(int n);
@@ -2224,6 +2290,22 @@ int negated(int Function() f);
 String lettered(String Function() f);
 String bumped(Mut<int> n, String Function() f);
 U64 stretched(Stretch stretch);
+int halve(int v);
+Pinboard sharedPinboard();
+bool isSharedPinboard(Pinboard pinboard, String text);
+Gauge sharedGauge();
+bool isSharedGauge(Gauge gauge, U64 level);
+List<Result<int, String>> doubledResults(List<Result<int, String>> results);
+List<Result<int, String>> results(int n);
+String described(List<Result<int, String>> results);
+String given(Option<int>? v);
+Option<String>? spelled(int n);
+int sumThree(typed$.Uint16List v);
+U64 sumPairs(List<typed$.Uint32List> v);
+U64 sumTriples(List<typed$.Uint32List> v);
+BigInt negatedWide(BigInt v);
+Map<String, int> wordCounts(String text);
+int countOf(Map<String, int> counts, String word);
 U64 crowded(Reading reading, Stamp a, Stamp b, U64 n0, U64 n1, U64 n2, U64 n3, U64 n4, U64 n5, U64 n6, U64 n7, U64 n8, U64 n9, U64 n10, U64 n11, U64 n12, U64 n13, U64 n14, U64 n15, U64 n16, U64 n17, U64 n18, U64 n19, U64 n20, U64 n21, U64 n22, U64 n23, U64 n24, U64 n25, U64 n26, U64 n27, U64 n28, U64 n29, U64 n30, U64 n31, U64 n32, U64 n33, U64 n34, U64 n35, U64 n36, U64 n37, U64 n38, U64 n39, U64 n40, U64 n41, U64 n42, U64 n43, U64 n44, U64 n45, U64 n46, U64 n47, U64 n48, U64 n49, U64 n50, U64 n51, U64 n52, U64 n53, U64 n54, U64 n55, U64 n56, U64 n57, U64 n58, U64 n59, U64 n60, U64 n61, U64 n62, U64 n63, U64 n64, U64 n65, U64 n66, U64 n67, U64 n68, U64 n69, U64 n70, U64 n71, U64 n72, U64 n73, U64 n74, U64 n75, U64 n76, U64 n77, U64 n78, U64 n79, U64 n80, U64 n81, U64 n82, U64 n83, U64 n84, U64 n85, U64 n86, U64 n87, U64 n88, U64 n89, U64 n90, U64 n91, U64 n92, U64 n93, U64 n94, U64 n95, U64 n96, U64 n97, U64 n98, U64 n99, U64 n100, U64 n101, U64 n102, U64 n103, U64 n104, U64 n105, U64 n106, U64 n107, U64 n108, U64 n109, U64 n110, U64 n111, U64 n112, U64 n113, U64 n114, U64 n115, U64 n116, U64 n117, U64 n118);
 U64 crammed(Moment a, Moment b, U64 n0, U64 n1, U64 n2, U64 n3, U64 n4, U64 n5, U64 n6, U64 n7, U64 n8, U64 n9, U64 n10, U64 n11, U64 n12, U64 n13, U64 n14, U64 n15, U64 n16, U64 n17, U64 n18, U64 n19, U64 n20, U64 n21, U64 n22, U64 n23, U64 n24, U64 n25, U64 n26, U64 n27, U64 n28, U64 n29, U64 n30, U64 n31, U64 n32, U64 n33, U64 n34, U64 n35, U64 n36, U64 n37, U64 n38, U64 n39, U64 n40, U64 n41, U64 n42, U64 n43, U64 n44, U64 n45, U64 n46, U64 n47, U64 n48, U64 n49, U64 n50, U64 n51, U64 n52, U64 n53, U64 n54, U64 n55, U64 n56, U64 n57, U64 n58, U64 n59, U64 n60, U64 n61, U64 n62, U64 n63, U64 n64, U64 n65, U64 n66, U64 n67, U64 n68, U64 n69, U64 n70, U64 n71, U64 n72, U64 n73, U64 n74, U64 n75, U64 n76, U64 n77, U64 n78, U64 n79, U64 n80, U64 n81, U64 n82, U64 n83, U64 n84, U64 n85, U64 n86, U64 n87, U64 n88, U64 n89, U64 n90, U64 n91, U64 n92, U64 n93, U64 n94, U64 n95, U64 n96, U64 n97, U64 n98, U64 n99, U64 n100, U64 n101, U64 n102, U64 n103, U64 n104, U64 n105, U64 n106, U64 n107, U64 n108, U64 n109, U64 n110, U64 n111, U64 n112, U64 n113, U64 n114, U64 n115, U64 n116, U64 n117, U64 n118, U64 n119, U64 n120, U64 n121, U64 n122, U64 n123);
 int jniOne();
@@ -2342,6 +2424,43 @@ final class SocketAddrV6 extends SocketAddr {
 final class Mut<T> {
 	T value;
 	Mut(this.value);
+}
+sealed class Option<T> {
+	const Option();
+}
+final class Some<T> extends Option<T> {
+	final T value;
+	const Some(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class None<T> extends Option<T> {
+	const None();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+sealed class Result<T, E> {
+	const Result();
+}
+final class Ok<T, E> extends Result<T, E> {
+	final T value;
+	const Ok(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class Err<T, E> extends Result<T, E> {
+	final E error;
+	const Err(this.error);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class UnitException implements Exception {
+	const UnitException();
+	@override String toString();
 }
 final class Cancelled implements Exception {
 	const Cancelled();

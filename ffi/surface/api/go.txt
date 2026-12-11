@@ -10,21 +10,21 @@ const WORD uint = 18446744073709551615
 
 FUNCTIONS
 func Admit(entry p_rt.Tuple4[*Counter, *Mark, Seat, Choice]) (uint64, error)
-func Adopted(ctx context.Context, future func(context.Context) *Counter) (string, error)
+func Adopted(ctx context.Context, future func(context.Context) *Counter) (p_std.Str, error)
 func After(ctx context.Context, first func(context.Context), value uint32) (uint32, error)
 func AfterCounter(ctx context.Context, counter *Counter, first func(context.Context)) (uint64, error)
 func All(note uint8) uint8
 func All_(note uint8) uint8
-func Alpn(config *p_tls.Config) (string, error)
-func AlpnLent(config *p_tls.Config) (string, error)
-func ApplyNonZeroU16(pair PairNonZeroU16, f func(uint16) uint32) (uint32, error)
+func Alpn(config *p_tls.Config) (p_std.Str, error)
+func AlpnLent(config *p_tls.Config) (p_std.Str, error)
+func ApplyNonZeroU16(pair PairNonZeroU16, f func(p_std.NonZero[uint16]) uint32) uint32
 func ApplyU32(pair PairU32, f func(uint32) uint32) uint32
 func Area(size p_dep.Size) uint64
 func AreaScaledPoint(self *p_dep.Area, by Point) (uint64, error)
 func Assert(holds bool) bool
 func Attempt(check func() error) error
 func AttemptFuturesIo(code int32) (uint32, error)
-func AttemptIo(code int32, message string, invalid bool) (uint32, error)
+func AttemptIo(code int32, message p_std.Str, invalid bool) (uint32, error)
 func Awaited[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func AwaitedSend[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func BadgedFill(slot **Badged) (bool, error)
@@ -33,15 +33,16 @@ func BadgesOnOwnThread(badges []Badged) (bool, error)
 func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)
 func Below(n uint64, limit uint64) (uint64, error)
+func Beyond(n int) p_rt.BoundIsize
 func BoothCount(booth Booth) (uint64, error)
 func Both[T, U any](ctx context.Context, first func(context.Context) U, second func(context.Context) T) (T, error)
 func BoxedFloats(items []float64) []float64
-func BoxedName(boxed *Counter) (*string, error)
+func BoxedName(boxed *Counter) (*p_std.Str, error)
 func BoxedTuple(bytes p_std.Bytes) p_std.Bytes
 func Breadth(limits LimitsDuration) p_std.Duration
 func BumpBoth(a *Tally, b *Tally) (uint32, error)
 func BumpEither(first *Local, second *Local) (uint32, error)
-func Bumped(n *uint32, f func() rune) rune
+func Bumped(n *uint32, f func() p_std.Scalar) p_std.Scalar
 func ByteLen(ctx context.Context, bytes p_std.Bytes) (uint, error)
 func Capacities22(a *Batch2, b *Batch2) (uint, error)
 func Capacities24(a *Batch2, b *Batch) (uint, error)
@@ -52,7 +53,7 @@ func CertLen(cert *p_tls.Cert) (uint, error)
 func Certify(der p_std.Bytes) *p_tls.Cert
 func ChainLen(chain []*p_tls.Cert) (uint, error)
 func Choose(choice Choice) (uint64, error)
-func Chunked(ctx context.Context, future func(context.Context) p_std.Bytes) (string, error)
+func Chunked(ctx context.Context, future func(context.Context) p_std.Bytes) (p_std.Str, error)
 func Chunks(bytes p_std.Bytes, size uint) []p_std.Bytes
 func ClashAudioEncoderFinish() uint8
 func ClashAudioEncoderFinish_() uint8
@@ -82,70 +83,78 @@ func Coordinates(point *Point) int32
 func Corner(unit bool) (p_rt.Tuple2[uint32, uint32], error)
 func CornerLater(ctx context.Context) (p_rt.Tuple2[uint32, uint32], error)
 func Count(range_ p_rt.BoundsU64) uint
+func CountOf(counts map[p_std.Str]uint32, word p_std.Str) uint32
 func Counted(ctx context.Context, n uint32, count func(uint32)) (uint32, error)
 func Crammed(a Moment, b Moment, n0 uint64, n1 uint64, n2 uint64, n3 uint64, n4 uint64, n5 uint64, n6 uint64, n7 uint64, n8 uint64, n9 uint64, n10 uint64, n11 uint64, n12 uint64, n13 uint64, n14 uint64, n15 uint64, n16 uint64, n17 uint64, n18 uint64, n19 uint64, n20 uint64, n21 uint64, n22 uint64, n23 uint64, n24 uint64, n25 uint64, n26 uint64, n27 uint64, n28 uint64, n29 uint64, n30 uint64, n31 uint64, n32 uint64, n33 uint64, n34 uint64, n35 uint64, n36 uint64, n37 uint64, n38 uint64, n39 uint64, n40 uint64, n41 uint64, n42 uint64, n43 uint64, n44 uint64, n45 uint64, n46 uint64, n47 uint64, n48 uint64, n49 uint64, n50 uint64, n51 uint64, n52 uint64, n53 uint64, n54 uint64, n55 uint64, n56 uint64, n57 uint64, n58 uint64, n59 uint64, n60 uint64, n61 uint64, n62 uint64, n63 uint64, n64 uint64, n65 uint64, n66 uint64, n67 uint64, n68 uint64, n69 uint64, n70 uint64, n71 uint64, n72 uint64, n73 uint64, n74 uint64, n75 uint64, n76 uint64, n77 uint64, n78 uint64, n79 uint64, n80 uint64, n81 uint64, n82 uint64, n83 uint64, n84 uint64, n85 uint64, n86 uint64, n87 uint64, n88 uint64, n89 uint64, n90 uint64, n91 uint64, n92 uint64, n93 uint64, n94 uint64, n95 uint64, n96 uint64, n97 uint64, n98 uint64, n99 uint64, n100 uint64, n101 uint64, n102 uint64, n103 uint64, n104 uint64, n105 uint64, n106 uint64, n107 uint64, n108 uint64, n109 uint64, n110 uint64, n111 uint64, n112 uint64, n113 uint64, n114 uint64, n115 uint64, n116 uint64, n117 uint64, n118 uint64, n119 uint64, n120 uint64, n121 uint64, n122 uint64, n123 uint64) uint64
 func Cross(left LeftRightU8, right RightLeftU8) uint8
-func Crowded(reading Reading, a Stamp, b Stamp, n0 uint64, n1 uint64, n2 uint64, n3 uint64, n4 uint64, n5 uint64, n6 uint64, n7 uint64, n8 uint64, n9 uint64, n10 uint64, n11 uint64, n12 uint64, n13 uint64, n14 uint64, n15 uint64, n16 uint64, n17 uint64, n18 uint64, n19 uint64, n20 uint64, n21 uint64, n22 uint64, n23 uint64, n24 uint64, n25 uint64, n26 uint64, n27 uint64, n28 uint64, n29 uint64, n30 uint64, n31 uint64, n32 uint64, n33 uint64, n34 uint64, n35 uint64, n36 uint64, n37 uint64, n38 uint64, n39 uint64, n40 uint64, n41 uint64, n42 uint64, n43 uint64, n44 uint64, n45 uint64, n46 uint64, n47 uint64, n48 uint64, n49 uint64, n50 uint64, n51 uint64, n52 uint64, n53 uint64, n54 uint64, n55 uint64, n56 uint64, n57 uint64, n58 uint64, n59 uint64, n60 uint64, n61 uint64, n62 uint64, n63 uint64, n64 uint64, n65 uint64, n66 uint64, n67 uint64, n68 uint64, n69 uint64, n70 uint64, n71 uint64, n72 uint64, n73 uint64, n74 uint64, n75 uint64, n76 uint64, n77 uint64, n78 uint64, n79 uint64, n80 uint64, n81 uint64, n82 uint64, n83 uint64, n84 uint64, n85 uint64, n86 uint64, n87 uint64, n88 uint64, n89 uint64, n90 uint64, n91 uint64, n92 uint64, n93 uint64, n94 uint64, n95 uint64, n96 uint64, n97 uint64, n98 uint64, n99 uint64, n100 uint64, n101 uint64, n102 uint64, n103 uint64, n104 uint64, n105 uint64, n106 uint64, n107 uint64, n108 uint64, n109 uint64, n110 uint64, n111 uint64, n112 uint64, n113 uint64, n114 uint64, n115 uint64, n116 uint64, n117 uint64, n118 uint64) (uint64, error)
+func Crowded(reading Reading, a Stamp, b Stamp, n0 uint64, n1 uint64, n2 uint64, n3 uint64, n4 uint64, n5 uint64, n6 uint64, n7 uint64, n8 uint64, n9 uint64, n10 uint64, n11 uint64, n12 uint64, n13 uint64, n14 uint64, n15 uint64, n16 uint64, n17 uint64, n18 uint64, n19 uint64, n20 uint64, n21 uint64, n22 uint64, n23 uint64, n24 uint64, n25 uint64, n26 uint64, n27 uint64, n28 uint64, n29 uint64, n30 uint64, n31 uint64, n32 uint64, n33 uint64, n34 uint64, n35 uint64, n36 uint64, n37 uint64, n38 uint64, n39 uint64, n40 uint64, n41 uint64, n42 uint64, n43 uint64, n44 uint64, n45 uint64, n46 uint64, n47 uint64, n48 uint64, n49 uint64, n50 uint64, n51 uint64, n52 uint64, n53 uint64, n54 uint64, n55 uint64, n56 uint64, n57 uint64, n58 uint64, n59 uint64, n60 uint64, n61 uint64, n62 uint64, n63 uint64, n64 uint64, n65 uint64, n66 uint64, n67 uint64, n68 uint64, n69 uint64, n70 uint64, n71 uint64, n72 uint64, n73 uint64, n74 uint64, n75 uint64, n76 uint64, n77 uint64, n78 uint64, n79 uint64, n80 uint64, n81 uint64, n82 uint64, n83 uint64, n84 uint64, n85 uint64, n86 uint64, n87 uint64, n88 uint64, n89 uint64, n90 uint64, n91 uint64, n92 uint64, n93 uint64, n94 uint64, n95 uint64, n96 uint64, n97 uint64, n98 uint64, n99 uint64, n100 uint64, n101 uint64, n102 uint64, n103 uint64, n104 uint64, n105 uint64, n106 uint64, n107 uint64, n108 uint64, n109 uint64, n110 uint64, n111 uint64, n112 uint64, n113 uint64, n114 uint64, n115 uint64, n116 uint64, n117 uint64, n118 uint64) uint64
 func Deprecated_(note uint8) uint8
 func Deprecated__(note uint8) uint8
-func Describe(event Event) (string, error)
-func DescribeNonZeros(nonZeros NonZeros) (string, error)
+func Describe(event Event) p_std.Str
+func DescribeNonZeros(nonZeros NonZeros) p_std.Str
+func Described(results []p_std.Result[uint32, p_std.Str]) p_std.Str
 func Digit(r *p_std.Bytes) (uint8, error)
 func Divide(a uint64, b uint64) (uint64, uint64, error)
 func Doubled(value **uint32) **uint32
 func DoubledI64(items []int64) []int64
+func DoubledResults(results []p_std.Result[uint32, p_std.Str]) []p_std.Result[uint32, p_std.Str]
 func DoubledTtl(ttl p_std.Duration) p_std.Duration
 func Drain2(batch *Batch2) (uint64, error)
 func Drain4(batch *Batch) (uint64, error)
-func Drive(ctx context.Context, start Moment, poll func(Moment, *Waiter) (*Moment, error)) (string, error)
+func Drive(ctx context.Context, start Moment, poll func(Moment, *Waiter) (*Moment, error)) (p_std.Str, error)
 func Dropped() uint32
 func Each(steps uint32, visit func(uint32)) uint32
-func Either(text *string) (uint, error)
-func EitherLater(ctx context.Context, text *string) (uint, error)
+func Either(text *p_std.Str) uint
+func EitherLater(ctx context.Context, text *p_std.Str) (uint, error)
 func Emit(log Log, lines p_std.Bytes) uint32
 func EmitFromThread(log Log, lines p_std.Bytes) (uint32, error)
 func EmitLater(ctx context.Context, log Log, lines p_std.Bytes) (uint32, error)
-func Encode(value *p_serdejson.Json) (string, error)
+func Encode(value *p_serdejson.Json) (p_std.Str, error)
 func End(limit uint64) p_rt.BoundU64
 func Ends(limit uint64) (p_rt.BoundU64, p_rt.BoundU64)
-func Entries(entries []p_rt.Tuple2[string, *p_serdejson.Json], tag string) ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
+func Entries(entries []p_rt.Tuple2[p_std.Str, *p_serdejson.Json], tag p_std.Str) ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
 func Erased(receipt *Receipt) (uint32, error)
 func Errno() int32
 func Excuse(note p_std.Bytes, entry p_rt.Tuple2[p_std.Bytes, *Refusal]) (uint, error)
 func Extended(duration p_std.Duration, by p_std.Duration) *p_std.Duration
-func Failure(message string) (*p_core.IoError, error)
+func Failure(message p_std.Str) *p_core.IoError
 func FailureCode(error_ *p_core.IoError) (*int32, error)
-func FailureKind(error_ *p_core.IoError) (string, error)
-func FailureMessage(error_ *p_core.IoError) (string, error)
-func FartherHop(hops PairNonZeroU16) (uint16, error)
-func File(dir string, name string) (string, error)
+func FailureKind(error_ *p_core.IoError) (p_std.Str, error)
+func FailureMessage(error_ *p_core.IoError) (p_std.Str, error)
+func FartherHop(hops PairNonZeroU16) p_std.NonZero[uint16]
+func File(dir string, name p_std.Str) (string, error)
 func Fill2(ctx context.Context, batch *Batch2, v uint32) ([]uint32, error)
 func Fill4(ctx context.Context, batch *Batch, v uint32) ([]uint32, error)
-func Filter(lines p_std.Bytes, keep func(uint8, string) bool) uint32
+func Filter(lines p_std.Bytes, keep func(uint8, p_std.Str) bool) uint32
 func Find(haystack p_std.Bytes, needle p_std.Bytes) *p_rt.Tuple2[uint, uint]
-func Fingerprint(hex string) ([4]byte, error)
-func FirstOf(items []string) (*string, error)
+func Fingerprint(hex p_std.Str) ([4]byte, error)
+func FirstOf(items []p_std.Str) *p_std.Str
 func Flip(ip p_std.IpAddr) p_std.IpAddr
 func FoundLater(ctx context.Context, n uint32) (uint32, error)
-func Framed(ctx context.Context, future func(context.Context) p_std.Bytes) (string, error)
-func GREETINGS() []string
-func Gauged(ctx context.Context, future func(context.Context) NeedleF32) (string, error)
-func Greet(name string, shape Shape) (string, error)
+func Framed(ctx context.Context, future func(context.Context) p_std.Bytes) (p_std.Str, error)
+func GREETINGS() []p_std.Str
+func Gauged(ctx context.Context, future func(context.Context) NeedleF32) (p_std.Str, error)
+func Given(v *p_std.Option[uint32]) p_std.Str
+func Greet(name p_std.Str, shape Shape) p_std.Str
 func Grow(area *p_dep.Area, by uint32) (*p_dep.Area, error)
+func Halve(v uint32) (uint32, error)
 func Halved(ctx context.Context, n uint32) (*uint32, error)
-func Halves(span Span) (p_rt.Tuple2[uint32, uint32], p_rt.Tuple2[uint32, uint32], error)
+func Halves(span Span) (p_rt.Tuple2[uint32, uint32], p_rt.Tuple2[uint32, uint32])
 func HasInstant(at *p_std_.Instant) (bool, error)
-func HasText(note Note) (bool, error)
+func HasText(note Note) bool
 func Heft(marked p_rt.Tuple2[*Mark, p_std.Bytes], lent Parcel, moved p_rt.Tuple2[*Counter, p_std.Bytes]) (uint64, error)
 func HeldCount(held **Counter) (*uint64, error)
-func Hex(payload p_std.Bytes) string
+func Hex(payload p_std.Bytes) p_std.Str
 func Hook(f func()) error
-func Host(url *p_url.Url) (*string, error)
+func Host(url *p_url.Url) (*p_std.Str, error)
+func Indices(len_ uint) p_rt.RangeUsize
 func IsFamily(family Family) bool
 func IsKept(status Status) bool
+func IsSharedGauge(gauge *Gauge, level uint64) (bool, error)
+func IsSharedPinboard(pinboard *Pinboard, text p_std.Str) (bool, error)
 func Jam(n uint32) (uint32, error)
 func JniOne() uint32
-func JoinWords(words []string) (string, error)
+func JoinWords(words []p_std.Str) p_std.Str
 func Joined(parts []p_std.Bytes) p_std.Bytes
 func JvmSum(field JvmField, method JvmStatic, opt OptIn) uint32
 func KeepPoint(kept Point) int32
@@ -156,37 +165,39 @@ func KeptPoint(from Point) uint64
 func KeptPolarPoint(from PolarPoint) uint64
 func KeptSize(from p_dep.Size) uint64
 func KeptWrapU32(from WrapU32) uint64
-func Labeled_[T any](ctx context.Context, label string, future func(context.Context) T) (T, error)
+func Labeled_[T any](ctx context.Context, label p_std.Str, future func(context.Context) T) (T, error)
+func LampToggle(self *Lamp) bool
 func Lasting(draft *Draft) (bool, error)
 func Later(at *p_std_.Instant, by p_std.Duration) (*p_std_.Instant, error)
-func LayerName(layer Label) (string, error)
+func LayerName(layer Label) p_std.Str
 func Least(sets [][]uint32) [][]uint32
 func Len(payload p_std.Bytes) uint
 func LentBack(value p_std.Bytes) p_std.Bytes
 func Less(value uint32, value2 uint32) uint32
-func Lettered(f func() rune) rune
+func Lettered(f func() p_std.Scalar) p_std.Scalar
 func LevelLater(ctx context.Context, dial Dial) (uint64, error)
 func LocalLater(ctx context.Context, n uint32) (uint32, error)
 func LocalWaiterPollReady(ctx context.Context, n uint32) (uint32, error)
 func LocalsDropped() uint32
-func Located(ctx context.Context, future func(context.Context) Label) (string, error)
+func Located(ctx context.Context, future func(context.Context) Label) (p_std.Str, error)
 func LogCounts(log Log, level uint8, counter *Counter, more []*Counter) (uint32, error)
 func LogLater(ctx context.Context, log Log) (bool, error)
 func LogOnDrop(ctx context.Context, log Log) error
-func LogReleased(log Log, line string) error
+func LogReleased(log Log, line p_std.Str) error
 func LogVtable_() unsafe.Pointer
 func LogWaker(log Log) (func(), error)
-func Longest(words []string) (uint, error)
+func Longest(words []p_std.Str) uint
 func Louder(filter *p_tracingcore.Level) *p_tracingcore.Level
 func MacrosStreamed(streams MacrosStreams, errno uint8) uint32
-func Made(n uint32, make_ func(uint32) string) string
+func Made(n uint32, make_ func(uint32) p_std.Str) p_std.Str
 func Marked(apiMarked *Mark) (uint64, error)
 func MarkerY() int32
 func Measured(f func() uint) uint
-func Named(name string) (*string, error)
+func Named(name p_std.Str) *p_std.Str
 func Negated(f func() int) int
-func NextChar(c rune) (*rune, error)
-func NextHop(hop *uint64) (*uint64, error)
+func NegatedWide(v p_std.I128) p_std.I128
+func NextChar(c p_std.Scalar) *p_std.Scalar
+func NextHop(hop *p_std.NonZero[uint64]) *p_std.NonZero[uint64]
 func NextIps(v4 p_std.Ipv4Addr, v6 p_std.Ipv6Addr) (p_std.Ipv4Addr, p_std.Ipv6Addr)
 func Nexts(v4 p_std.SocketAddrV4, v6 p_std.SocketAddrV6) (p_std.SocketAddrV4, p_std.SocketAddrV6)
 func Now() *p_std_.Instant
@@ -200,40 +211,41 @@ func OnFirstThread() bool
 func PRIMES() []uint32
 func Paired(f func() uint8, fUnwind func() uint8) uint8
 func Parents(paths []string) ([]*string, error)
-func ParseCert(text string) (uint32, error)
-func ParseLater(ctx context.Context, text string) (uint32, error)
+func ParseCert(text p_std.Str) (uint32, error)
+func ParseLater(ctx context.Context, text p_std.Str) (uint32, error)
 func Peek(tally *Tally, peek func(*Tally) uint32) (uint32, error)
 func PendHolding(ctx context.Context, token *Token) error
-func Placed(ctx context.Context, future func(context.Context) (Point, error)) (string, error)
+func Placed(ctx context.Context, future func(context.Context) (Point, error)) (p_std.Str, error)
 func PointGetX() int32
 func PointerBits(platform Platform) uint32
 func PollTripled(ctx context.Context, n uint32) (uint32, error)
-func Port(text string) (uint16, error)
+func Port(text p_std.Str) (uint16, error)
 func Ports(addrs []p_std.SocketAddr) []uint16
 func Prefixed(payload p_std.Bytes, prefix *p_std.Bytes) p_std.Bytes
 func PushCounted(entry *p_rt.Tuple2[p_std.Bytes, uint32], byte_ uint8) uint32
 func PutNumber(value uint32, buf *p_std.Bytes)
-func QueuedHex(queued p_std.Bytes) string
-func Quoted(ctx context.Context, future func(context.Context) string) (string, error)
+func QueuedHex(queued p_std.Bytes) p_std.Str
+func Quoted(ctx context.Context, future func(context.Context) p_std.Str) (p_std.Str, error)
 func Reach(start uint32, end uint32) uint32
 func ReadLen(reader p_std.Bytes) uint64
-func ReadingBump(reading **Reading) error
-func ReadingDebug(n uint32) string
-func Reasons(pairs []p_rt.Tuple2[*Counter, *Refusal], last *p_rt.Tuple2[*Counter, *Refusal]) (string, error)
-func Refuse(reason string) (uint32, error)
+func ReadingBump(reading **Reading)
+func ReadingDebug(n uint32) p_std.Str
+func Reasons(pairs []p_rt.Tuple2[*Counter, *Refusal], last *p_rt.Tuple2[*Counter, *Refusal]) (p_std.Str, error)
+func Refuse(reason p_std.Str) (uint32, error)
 func Relay(log Log, refusals []*Refusal) (uint32, error)
 func ReleaseLogs() error
-func ReportNonZeroU16(pair PairNonZeroU16, log Log) (uint32, error)
+func ReportNonZeroU16(pair PairNonZeroU16, log Log) uint32
 func ReportU32(pair PairU32, log Log) uint32
-func Resolve(base *p_url.Url, path string) (*p_url.Url, error)
-func Resolved(resolver *p_tls.Resolver) (string, error)
-func Resolver(name string) (*p_tls.Resolver, error)
-func Resume(alpn string, seconds uint32) (*p_tls.Session, error)
-func ReturnValues(point *Point, fail bool) (string, *p_rt.Tuple4[uint8, int16, uint32, uint64], []p_std.Bytes, error)
-func RootedName(rooted Label) (string, error)
-func Rows(points []Point) []p_rt.Tuple3[string, Shape, Point]
+func Resolve(base *p_url.Url, path p_std.Str) (*p_url.Url, error)
+func Resolved(resolver *p_tls.Resolver) (p_std.Str, error)
+func Resolver(name p_std.Str) *p_tls.Resolver
+func Results(n uint32) []p_std.Result[uint32, p_std.Str]
+func Resume(alpn p_std.Str, seconds uint32) (*p_tls.Session, error)
+func ReturnValues(point *Point, fail bool) (p_std.Str, *p_rt.Tuple4[uint8, int16, uint32, uint64], []p_std.Bytes, error)
+func RootedName(rooted Label) p_std.Str
+func Rows(points []Point) []p_rt.Tuple3[p_std.Str, Shape, Point]
 func Same(a float64, b float64) int32
-func SameChar(v rune) (rune, error)
+func SameChar(v p_std.Scalar) p_std.Scalar
 func SameDuration(v p_std.Duration) p_std.Duration
 func SameIpAddr(v p_std.IpAddr) p_std.IpAddr
 func SameIsize(v int) int
@@ -241,17 +253,17 @@ func SamePath(v string) (string, error)
 func SameSocketAddr(v p_std.SocketAddr) p_std.SocketAddr
 func SameSocketAddrV4(v p_std.SocketAddrV4) p_std.SocketAddrV4
 func SameSocketAddrV6(v p_std.SocketAddrV6) p_std.SocketAddrV6
-func SameString(v string) (string, error)
+func SameString(v p_std.Str) p_std.Str
 func SameU128(v p_std.U128) p_std.U128
 func SameU64(v uint64) uint64
 func SameUsize(v uint) uint
-func SampleHex(sample p_std.Bytes) string
+func SampleHex(sample p_std.Bytes) p_std.Str
 func Scaled(v p_std.U128, by uint64) *p_std.U128
 func ScanVtable_() unsafe.Pointer
 func Scanned(scan Scan, payload p_std.Bytes) uint64
 func SecondLater(w235 p_std.Duration) p_std.Duration
-func Sections(entries []p_rt.Tuple2[string, *p_serdejson.Json]) ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
-func Secure(alpn string) (*p_tls.Config, error)
+func Sections(entries []p_rt.Tuple2[p_std.Str, *p_serdejson.Json]) ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
+func Secure(alpn p_std.Str) *p_tls.Config
 func SeedsCounterCounter(from *Counter) (uint64, error)
 func SeedsCounterPoint(from Point) uint64
 func SeedsCounterPolarPoint(from PolarPoint) uint64
@@ -265,50 +277,55 @@ func SeedsPointWrapU32(from WrapU32) uint64
 func SeekTo(file io.ReadSeeker, at uint64) (uint64, error)
 func Sensed(sensor Sensor) uint32
 func SensorVtable_() unsafe.Pointer
-func Sentence(words *[]string) (string, error)
+func Sentence(words *[]p_std.Str) p_std.Str
 func Shift(by func() uint32, cBy uint32) uint32
 func Since(later *p_std_.Instant, earlier *p_std_.Instant) (p_std.Duration, error)
 func Span_(start uint32, end uint32) uint32
-func Spanned(ctx context.Context, future func(context.Context) p_rt.RangeU32) (string, error)
-func Spell(filter *p_tracingcore.Level) string
+func Spanned(ctx context.Context, future func(context.Context) p_rt.RangeU32) (p_std.Str, error)
+func Spell(filter *p_tracingcore.Level) p_std.Str
+func Spelled(n uint32) *p_std.Option[p_std.Str]
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
 func Spread(n uint64) *p_rt.Tuple4[uint8, int16, uint32, uint64]
 func Started[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func Starts() uint32
 func Stored(receipt *Receipt) (uint32, error)
-func StoredText(stored string) (string, error)
+func StoredText(stored p_std.Str) p_std.Str
 func Stray() string
 func StretchVtable_() unsafe.Pointer
 func Stretched(stretch Stretch) uint
 func SumAll(items []uint32) uint32
 func SumLists(a []int32, b *[]int32, c *[]int32) int32
+func SumPairs(v [][]uint32) (uint64, error)
+func SumThree(v []uint16) (uint32, error)
+func SumTriples(v [][]uint32) (uint64, error)
 func SumU32(items []uint32) uint64
 func SummedUpReceipt(totaled *Receipt) (uint32, error)
 func Sums(rows [][]uint32) []uint32
-func Swapped(pair p_rt.Tuple2[string, uint32]) (uint32, string, error)
-func Tagged(doc *p_serdejson.Json, tag string) (*p_serdejson.Json, error)
+func Swapped(pair p_rt.Tuple2[p_std.Str, uint32]) (uint32, p_std.Str)
+func Tagged(doc *p_serdejson.Json, tag p_std.Str) (*p_serdejson.Json, error)
 func Tail(file io.ReadSeeker, len_ uint64) (p_std.Bytes, uint64, error)
 func Tallied(receipt *Receipt) (uint32, error)
 func TallyLogCount(log Log) uint32
-func TickName(tick Label) (string, error)
+func ThreadMark() uint32
+func TickName(tick Label) p_std.Str
 func TicketClones() uint32
-func Tickets(entries []p_rt.Tuple2[string, Ticket]) ([]p_rt.Tuple2[string, Ticket], error)
-func TimedHex(payload p_std.Bytes) string
-func Title(formal bool) *string
+func Tickets(entries []p_rt.Tuple2[p_std.Str, Ticket]) []p_rt.Tuple2[p_std.Str, Ticket]
+func TimedHex(payload p_std.Bytes) p_std.Str
+func Title(formal bool) *p_std.Str
 func TokenBytes(id uint32, len_ uint32) p_std.Bytes
 func TokenSlice(id uint32, len_ uint32, of uint32) p_std.Bytes
 func Total(range_ p_rt.RangeU64) uint64
 func TurnerVtable_() unsafe.Pointer
 func UndoVtable_() unsafe.Pointer
 func Undone(undo Undo, n uint32) uint32
-func Unescaped(text string) (string, error)
-func UnescapedLater(ctx context.Context, text string) (string, error)
-func UnescapedMaybe(ctx context.Context, text *string) (*string, error)
+func Unescaped(text p_std.Str) p_std.Str
+func UnescapedLater(ctx context.Context, text p_std.Str) (p_std.Str, error)
+func UnescapedMaybe(ctx context.Context, text *p_std.Str) (*p_std.Str, error)
 func Unhook() error
-func Unparsed(text string) (*p_core.NumParseIntError, error)
-func UnparsedKind(error_ *p_core.NumParseIntError) (string, error)
-func UnparsedMessage(error_ *p_core.NumParseIntError) (string, error)
+func Unparsed(text p_std.Str) *p_core.NumParseIntError
+func UnparsedKind(error_ *p_core.NumParseIntError) (p_std.Str, error)
+func UnparsedMessage(error_ *p_core.NumParseIntError) (p_std.Str, error)
 func Unwound() uint32
 func Unzeroed(bytes p_std.Bytes) p_std.Bytes
 func Verified(ctx context.Context, future func(context.Context) error) (uint32, error)
@@ -316,7 +333,7 @@ func Verify(cert *p_tls.Cert) (uint32, error)
 func VisitChunks(payload p_std.Bytes, size uint, visit func(*[]byte) uint64) []uint64
 func VisitStray(visit func(string))
 func WaiterPollFuture(ctx context.Context, future func(context.Context)) error
-func Walk(steps uint64, visit func(*Cursor) uint64) uint64
+func Walk_(steps uint64, visit func(*Cursor) uint64) uint64
 func WasmLog(log Log) error
 func WasmOnly() (uint32, error)
 func WasmTake(counter *Counter) (uint64, error)
@@ -330,9 +347,11 @@ func Widths(n uint64) (uint8, int16, uint32, uint64)
 func Wind(whole PolarTurn, part Polar_Turn) uint32
 func WithLocal(f func(*Local) uint32) uint32
 func WithLocalLater(ctx context.Context, f func(*Local) uint32) (uint32, error)
+func WithMark(mark uint32, f func() uint32) uint32
 func Within[T any](ctx context.Context, polls uint32, future func(context.Context) T) (T, error)
 func WithinAt[T any](ctx context.Context, now Stamp, deadline Stamp, future func(context.Context) T) (T, error)
-func Words(text string) ([]string, error)
+func WordCounts(text p_std.Str) map[p_std.Str]uint32
+func Words(text p_std.Str) []p_std.Str
 func Worth(some *[]*Counter, boxed []*Counter) (uint64, error)
 func Yielded(ctx context.Context, value uint32) (uint32, error)
 
@@ -348,12 +367,12 @@ type ArrayU8x4 struct {
 	V0 uint8
 }
 type Atlas struct {
-	Points []p_rt.Tuple2[string, Point]
+	Points []p_rt.Tuple2[p_std.Str, Point]
 	Ids    []uint32
 }
-func (self Atlas) Equal(other Atlas) (bool, error)
+func (self Atlas) Equal(other Atlas) bool
 func (self Atlas) GoString() string
-func (self Atlas) With(name string, at Point) (Atlas, error)
+func (self Atlas) With(name p_std.Str, at Point) Atlas
 type B interface {
 	GoString() string
 	Equal(other B) bool
@@ -431,11 +450,11 @@ func (self *Berth) GoString() string
 type Board struct {
 	Handle_ *p_rt.Handle_
 }
-func NewBoard(counters []p_rt.Tuple2[string, *Counter]) (*Board, error)
+func NewBoard(counters []p_rt.Tuple2[p_std.Str, *Counter]) (*Board, error)
 func (self *Board) Best() (*Counter, error)
 func (self *Board) Close() error
-func (self *Board) IntoCounters() ([]p_rt.Tuple2[string, *Counter], error)
-func (self *Board) Ranked() ([]p_rt.Tuple2[string, *Counter], error)
+func (self *Board) IntoCounters() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
+func (self *Board) Ranked() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
 type Booth struct {
 	Mark *Mark
 }
@@ -514,7 +533,7 @@ func (self *Channel) RecvSized(ctx context.Context) (p_std.Bytes, uint, error)
 func (self *Channel) Send(payload p_std.Bytes) error
 func (self *Channel) SendFromThread(payload p_std.Bytes) error
 func (self *Channel) SendLater(ctx context.Context, payload p_std.Bytes) error
-func (self *Channel) Tagged(ctx context.Context, tag string) (string, error)
+func (self *Channel) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type Choice interface {
 }
 type ChoiceEmpty struct {
@@ -524,50 +543,50 @@ type ChoicePicked struct {
 }
 type Clash interface {
 	GoString() string
-	Equal(other Clash) (bool, error)
-	Point() (*Point, error)
-	Bytes() (p_std.Bytes, error)
-	Reading(kotlin uint32) (Reading, error)
-	Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-	Tagged(ctx context.Context, tag string) (string, error)
-	Stamp(kotlin uint64) (Stamp, error)
-	Moment(kotlin uint64) (Moment, error)
-	Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
+	Equal(other Clash) bool
+	Point() *Point
+	Bytes() p_std.Bytes
+	Reading(kotlin uint32) Reading
+	Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+	Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
+	Stamp(kotlin uint64) Stamp
+	Moment(kotlin uint64) Moment
+	Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 }
 func ClashAfter(ctx context.Context, first func(context.Context), kotlin float64) (Clash, error)
 func ClashAt(api Point) Clash
 func ClashOf(value float64) Clash
 type ClashAny struct {
-	TypeUrl string
+	TypeUrl p_std.Str
 }
-func NewClashAny(typeUrl string) (ClashAny, error)
-func (self ClashAny) Equal(other ClashAny) (bool, error)
+func NewClashAny(typeUrl p_std.Str) ClashAny
+func (self ClashAny) Equal(other ClashAny) bool
 func (self ClashAny) GoString() string
 type ClashAny_ struct {
 }
-func (self ClashAny_) Bytes() (p_std.Bytes, error)
-func (self ClashAny_) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashAny_) Equal(other Clash) (bool, error)
+func (self ClashAny_) Bytes() p_std.Bytes
+func (self ClashAny_) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashAny_) Equal(other Clash) bool
 func (self ClashAny_) GoString() string
-func (self ClashAny_) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashAny_) Moment(kotlin uint64) (Moment, error)
-func (self ClashAny_) Point() (*Point, error)
-func (self ClashAny_) Reading(kotlin uint32) (Reading, error)
-func (self ClashAny_) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashAny_) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashAny_) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashAny_) Moment(kotlin uint64) Moment
+func (self ClashAny_) Point() *Point
+func (self ClashAny_) Reading(kotlin uint32) Reading
+func (self ClashAny_) Stamp(kotlin uint64) Stamp
+func (self ClashAny_) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashBoolean struct {
 	V0 bool
 }
-func (self ClashBoolean) Bytes() (p_std.Bytes, error)
-func (self ClashBoolean) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashBoolean) Equal(other Clash) (bool, error)
+func (self ClashBoolean) Bytes() p_std.Bytes
+func (self ClashBoolean) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashBoolean) Equal(other Clash) bool
 func (self ClashBoolean) GoString() string
-func (self ClashBoolean) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashBoolean) Moment(kotlin uint64) (Moment, error)
-func (self ClashBoolean) Point() (*Point, error)
-func (self ClashBoolean) Reading(kotlin uint32) (Reading, error)
-func (self ClashBoolean) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashBoolean) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashBoolean) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashBoolean) Moment(kotlin uint64) Moment
+func (self ClashBoolean) Point() *Point
+func (self ClashBoolean) Reading(kotlin uint32) Reading
+func (self ClashBoolean) Stamp(kotlin uint64) Stamp
+func (self ClashBoolean) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashBreak struct {
 	V0 uint8
 }
@@ -578,16 +597,16 @@ func (self ClashBreak) GoString() string
 type ClashBytes struct {
 	V0 p_std.Bytes
 }
-func (self ClashBytes) Bytes() (p_std.Bytes, error)
-func (self ClashBytes) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashBytes) Equal(other Clash) (bool, error)
+func (self ClashBytes) Bytes() p_std.Bytes
+func (self ClashBytes) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashBytes) Equal(other Clash) bool
 func (self ClashBytes) GoString() string
-func (self ClashBytes) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashBytes) Moment(kotlin uint64) (Moment, error)
-func (self ClashBytes) Point() (*Point, error)
-func (self ClashBytes) Reading(kotlin uint32) (Reading, error)
-func (self ClashBytes) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashBytes) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashBytes) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashBytes) Moment(kotlin uint64) Moment
+func (self ClashBytes) Point() *Point
+func (self ClashBytes) Reading(kotlin uint32) Reading
+func (self ClashBytes) Stamp(kotlin uint64) Stamp
+func (self ClashBytes) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashCandidate interface {
 	GoString() string
 	Equal(other ClashCandidate) bool
@@ -629,16 +648,16 @@ func (self ClashDescribed) String() string
 type ClashDouble struct {
 	V0 float64
 }
-func (self ClashDouble) Bytes() (p_std.Bytes, error)
-func (self ClashDouble) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashDouble) Equal(other Clash) (bool, error)
+func (self ClashDouble) Bytes() p_std.Bytes
+func (self ClashDouble) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashDouble) Equal(other Clash) bool
 func (self ClashDouble) GoString() string
-func (self ClashDouble) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashDouble) Moment(kotlin uint64) (Moment, error)
-func (self ClashDouble) Point() (*Point, error)
-func (self ClashDouble) Reading(kotlin uint32) (Reading, error)
-func (self ClashDouble) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashDouble) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashDouble) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashDouble) Moment(kotlin uint64) Moment
+func (self ClashDouble) Point() *Point
+func (self ClashDouble) Reading(kotlin uint32) Reading
+func (self ClashDouble) Stamp(kotlin uint64) Stamp
+func (self ClashDouble) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashEmptyString struct {
 	Handle_ *p_rt.Handle_
 }
@@ -665,42 +684,42 @@ func (self ClashEscaped) GoString() string
 type ClashEvent struct {
 	V0 Event
 }
-func (self ClashEvent) Bytes() (p_std.Bytes, error)
-func (self ClashEvent) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashEvent) Equal(other Clash) (bool, error)
+func (self ClashEvent) Bytes() p_std.Bytes
+func (self ClashEvent) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashEvent) Equal(other Clash) bool
 func (self ClashEvent) GoString() string
-func (self ClashEvent) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashEvent) Moment(kotlin uint64) (Moment, error)
-func (self ClashEvent) Point() (*Point, error)
-func (self ClashEvent) Reading(kotlin uint32) (Reading, error)
-func (self ClashEvent) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashEvent) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashEvent) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashEvent) Moment(kotlin uint64) Moment
+func (self ClashEvent) Point() *Point
+func (self ClashEvent) Reading(kotlin uint32) Reading
+func (self ClashEvent) Stamp(kotlin uint64) Stamp
+func (self ClashEvent) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashFloat struct {
 	V0 float32
 }
-func (self ClashFloat) Bytes() (p_std.Bytes, error)
-func (self ClashFloat) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashFloat) Equal(other Clash) (bool, error)
+func (self ClashFloat) Bytes() p_std.Bytes
+func (self ClashFloat) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashFloat) Equal(other Clash) bool
 func (self ClashFloat) GoString() string
-func (self ClashFloat) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashFloat) Moment(kotlin uint64) (Moment, error)
-func (self ClashFloat) Point() (*Point, error)
-func (self ClashFloat) Reading(kotlin uint32) (Reading, error)
-func (self ClashFloat) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashFloat) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashFloat) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashFloat) Moment(kotlin uint64) Moment
+func (self ClashFloat) Point() *Point
+func (self ClashFloat) Reading(kotlin uint32) Reading
+func (self ClashFloat) Stamp(kotlin uint64) Stamp
+func (self ClashFloat) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashInt struct {
 	V0 int32
 }
-func (self ClashInt) Bytes() (p_std.Bytes, error)
-func (self ClashInt) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashInt) Equal(other Clash) (bool, error)
+func (self ClashInt) Bytes() p_std.Bytes
+func (self ClashInt) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashInt) Equal(other Clash) bool
 func (self ClashInt) GoString() string
-func (self ClashInt) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashInt) Moment(kotlin uint64) (Moment, error)
-func (self ClashInt) Point() (*Point, error)
-func (self ClashInt) Reading(kotlin uint32) (Reading, error)
-func (self ClashInt) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashInt) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashInt) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashInt) Moment(kotlin uint64) Moment
+func (self ClashInt) Point() *Point
+func (self ClashInt) Reading(kotlin uint32) Reading
+func (self ClashInt) Stamp(kotlin uint64) Stamp
+func (self ClashInt) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashLevel int32
 const (
 	ClashLevelDefault ClashLevel = 0
@@ -721,41 +740,41 @@ func (self ClashMalformed) String() string
 type ClashMoment struct {
 	V0 Moment
 }
-func (self ClashMoment) Bytes() (p_std.Bytes, error)
-func (self ClashMoment) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashMoment) Equal(other Clash) (bool, error)
+func (self ClashMoment) Bytes() p_std.Bytes
+func (self ClashMoment) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashMoment) Equal(other Clash) bool
 func (self ClashMoment) GoString() string
-func (self ClashMoment) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashMoment) Moment(kotlin uint64) (Moment, error)
-func (self ClashMoment) Point() (*Point, error)
-func (self ClashMoment) Reading(kotlin uint32) (Reading, error)
-func (self ClashMoment) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashMoment) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashMoment) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashMoment) Moment(kotlin uint64) Moment
+func (self ClashMoment) Point() *Point
+func (self ClashMoment) Reading(kotlin uint32) Reading
+func (self ClashMoment) Stamp(kotlin uint64) Stamp
+func (self ClashMoment) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashMut struct {
 }
-func (self ClashMut) Bytes() (p_std.Bytes, error)
-func (self ClashMut) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashMut) Equal(other Clash) (bool, error)
+func (self ClashMut) Bytes() p_std.Bytes
+func (self ClashMut) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashMut) Equal(other Clash) bool
 func (self ClashMut) GoString() string
-func (self ClashMut) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashMut) Moment(kotlin uint64) (Moment, error)
-func (self ClashMut) Point() (*Point, error)
-func (self ClashMut) Reading(kotlin uint32) (Reading, error)
-func (self ClashMut) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashMut) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashMut) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashMut) Moment(kotlin uint64) Moment
+func (self ClashMut) Point() *Point
+func (self ClashMut) Reading(kotlin uint32) Reading
+func (self ClashMut) Stamp(kotlin uint64) Stamp
+func (self ClashMut) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashNative struct {
 	V0 uint32
 }
-func (self ClashNative) Bytes() (p_std.Bytes, error)
-func (self ClashNative) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashNative) Equal(other Clash) (bool, error)
+func (self ClashNative) Bytes() p_std.Bytes
+func (self ClashNative) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashNative) Equal(other Clash) bool
 func (self ClashNative) GoString() string
-func (self ClashNative) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashNative) Moment(kotlin uint64) (Moment, error)
-func (self ClashNative) Point() (*Point, error)
-func (self ClashNative) Reading(kotlin uint32) (Reading, error)
-func (self ClashNative) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashNative) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashNative) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashNative) Moment(kotlin uint64) Moment
+func (self ClashNative) Point() *Point
+func (self ClashNative) Reading(kotlin uint32) Reading
+func (self ClashNative) Stamp(kotlin uint64) Stamp
+func (self ClashNative) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashNotch struct {
 	Handle_ *p_rt.Handle_
 }
@@ -781,29 +800,29 @@ type ClashPair struct {
 	V0 uint8
 	V1 uint8
 }
-func (self ClashPair) Bytes() (p_std.Bytes, error)
-func (self ClashPair) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashPair) Equal(other Clash) (bool, error)
+func (self ClashPair) Bytes() p_std.Bytes
+func (self ClashPair) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashPair) Equal(other Clash) bool
 func (self ClashPair) GoString() string
-func (self ClashPair) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashPair) Moment(kotlin uint64) (Moment, error)
-func (self ClashPair) Point() (*Point, error)
-func (self ClashPair) Reading(kotlin uint32) (Reading, error)
-func (self ClashPair) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashPair) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashPair) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashPair) Moment(kotlin uint64) Moment
+func (self ClashPair) Point() *Point
+func (self ClashPair) Reading(kotlin uint32) Reading
+func (self ClashPair) Stamp(kotlin uint64) Stamp
+func (self ClashPair) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashPoint struct {
 	V0 Point
 }
-func (self ClashPoint) Bytes() (p_std.Bytes, error)
-func (self ClashPoint) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashPoint) Equal(other Clash) (bool, error)
+func (self ClashPoint) Bytes() p_std.Bytes
+func (self ClashPoint) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashPoint) Equal(other Clash) bool
 func (self ClashPoint) GoString() string
-func (self ClashPoint) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashPoint) Moment(kotlin uint64) (Moment, error)
-func (self ClashPoint) Point() (*Point, error)
-func (self ClashPoint) Reading(kotlin uint32) (Reading, error)
-func (self ClashPoint) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashPoint) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashPoint) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashPoint) Moment(kotlin uint64) Moment
+func (self ClashPoint) Point() *Point
+func (self ClashPoint) Reading(kotlin uint32) Reading
+func (self ClashPoint) Stamp(kotlin uint64) Stamp
+func (self ClashPoint) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashReader struct {
 	Handle_ *p_rt.Handle_
 }
@@ -823,16 +842,16 @@ func (self *ClashSeed) Value() (uint32, error)
 type ClashShape struct {
 	V0 Shape
 }
-func (self ClashShape) Bytes() (p_std.Bytes, error)
-func (self ClashShape) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashShape) Equal(other Clash) (bool, error)
+func (self ClashShape) Bytes() p_std.Bytes
+func (self ClashShape) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashShape) Equal(other Clash) bool
 func (self ClashShape) GoString() string
-func (self ClashShape) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashShape) Moment(kotlin uint64) (Moment, error)
-func (self ClashShape) Point() (*Point, error)
-func (self ClashShape) Reading(kotlin uint32) (Reading, error)
-func (self ClashShape) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashShape) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashShape) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashShape) Moment(kotlin uint64) Moment
+func (self ClashShape) Point() *Point
+func (self ClashShape) Reading(kotlin uint32) Reading
+func (self ClashShape) Stamp(kotlin uint64) Stamp
+func (self ClashShape) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashShift interface {
 	GoString() string
 	Equal(other ClashShift) bool
@@ -861,21 +880,21 @@ type ClashSpan struct {
 func (self ClashSpan) Equal(other ClashSpan) bool
 func (self ClashSpan) GoString() string
 func (self ClashSpan) String() string
-func (self ClashSpan) ToString() string
+func (self ClashSpan) ToString() p_std.Str
 func (self ClashSpan) Width_() uint32
 type ClashStamp struct {
 	V0 int64
 }
-func (self ClashStamp) Bytes() (p_std.Bytes, error)
-func (self ClashStamp) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashStamp) Equal(other Clash) (bool, error)
+func (self ClashStamp) Bytes() p_std.Bytes
+func (self ClashStamp) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashStamp) Equal(other Clash) bool
 func (self ClashStamp) GoString() string
-func (self ClashStamp) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashStamp) Moment(kotlin uint64) (Moment, error)
-func (self ClashStamp) Point() (*Point, error)
-func (self ClashStamp) Reading(kotlin uint32) (Reading, error)
-func (self ClashStamp) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashStamp) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashStamp) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashStamp) Moment(kotlin uint64) Moment
+func (self ClashStamp) Point() *Point
+func (self ClashStamp) Reading(kotlin uint32) Reading
+func (self ClashStamp) Stamp(kotlin uint64) Stamp
+func (self ClashStamp) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashStore struct {
 	Handle_ *p_rt.Handle_
 }
@@ -890,18 +909,18 @@ func (self *ClashStore) Open() (uint32, error)
 func (self *ClashStore) Take(ticket Ticket) (uint32, error)
 func (self *ClashStore) Wait() error
 type ClashString struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self ClashString) Bytes() (p_std.Bytes, error)
-func (self ClashString) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashString) Equal(other Clash) (bool, error)
+func (self ClashString) Bytes() p_std.Bytes
+func (self ClashString) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashString) Equal(other Clash) bool
 func (self ClashString) GoString() string
-func (self ClashString) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashString) Moment(kotlin uint64) (Moment, error)
-func (self ClashString) Point() (*Point, error)
-func (self ClashString) Reading(kotlin uint32) (Reading, error)
-func (self ClashString) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashString) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashString) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashString) Moment(kotlin uint64) Moment
+func (self ClashString) Point() *Point
+func (self ClashString) Reading(kotlin uint32) Reading
+func (self ClashString) Stamp(kotlin uint64) Stamp
+func (self ClashString) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashTag interface {
 	GoString() string
 	Equal(other ClashTag) bool
@@ -954,28 +973,28 @@ func (self ClashUnderscored) Equal(other ClashUnderscored) bool
 func (self ClashUnderscored) GoString() string
 type ClashUnit struct {
 }
-func (self ClashUnit) Bytes() (p_std.Bytes, error)
-func (self ClashUnit) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashUnit) Equal(other Clash) (bool, error)
+func (self ClashUnit) Bytes() p_std.Bytes
+func (self ClashUnit) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashUnit) Equal(other Clash) bool
 func (self ClashUnit) GoString() string
-func (self ClashUnit) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashUnit) Moment(kotlin uint64) (Moment, error)
-func (self ClashUnit) Point() (*Point, error)
-func (self ClashUnit) Reading(kotlin uint32) (Reading, error)
-func (self ClashUnit) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashUnit) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashUnit) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashUnit) Moment(kotlin uint64) Moment
+func (self ClashUnit) Point() *Point
+func (self ClashUnit) Reading(kotlin uint32) Reading
+func (self ClashUnit) Stamp(kotlin uint64) Stamp
+func (self ClashUnit) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashWaker struct {
 }
-func (self ClashWaker) Bytes() (p_std.Bytes, error)
-func (self ClashWaker) Describe(text string, n uint32, shape Shape, out *uint32) (string, error)
-func (self ClashWaker) Equal(other Clash) (bool, error)
+func (self ClashWaker) Bytes() p_std.Bytes
+func (self ClashWaker) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
+func (self ClashWaker) Equal(other Clash) bool
 func (self ClashWaker) GoString() string
-func (self ClashWaker) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
-func (self ClashWaker) Moment(kotlin uint64) (Moment, error)
-func (self ClashWaker) Point() (*Point, error)
-func (self ClashWaker) Reading(kotlin uint32) (Reading, error)
-func (self ClashWaker) Stamp(kotlin uint64) (Stamp, error)
-func (self ClashWaker) Tagged(ctx context.Context, tag string) (string, error)
+func (self ClashWaker) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
+func (self ClashWaker) Moment(kotlin uint64) Moment
+func (self ClashWaker) Point() *Point
+func (self ClashWaker) Reading(kotlin uint32) Reading
+func (self ClashWaker) Stamp(kotlin uint64) Stamp
+func (self ClashWaker) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type Clocked struct {
 	At    Moment
 	Count uint32
@@ -1006,16 +1025,16 @@ func (self *Countdown) Next(ctx context.Context) (*uint32, error)
 type Counter struct {
 	Handle_ *p_rt.Handle_
 }
-func BoxedCounter(name *string) (*Counter, error)
+func BoxedCounter(name *p_std.Str) *Counter
 func CounterDefault() *Counter
-func CounterSeededCounter(name string, from *Counter) (*Counter, error)
-func CounterSeededPoint(name string, from Point) (*Counter, error)
-func CounterSeededPolarPoint(name string, from PolarPoint) (*Counter, error)
-func CounterSeededSize(name string, from p_dep.Size) (*Counter, error)
-func CounterSeededWrapU32(name string, from WrapU32) (*Counter, error)
-func Counters(names []string) ([]*Counter, error)
-func NewCounter(name string, start uint64) (*Counter, error)
-func Numbered(names []string) ([]*Counter, error)
+func CounterSeededCounter(name p_std.Str, from *Counter) (*Counter, error)
+func CounterSeededPoint(name p_std.Str, from Point) *Counter
+func CounterSeededPolarPoint(name p_std.Str, from PolarPoint) *Counter
+func CounterSeededSize(name p_std.Str, from p_dep.Size) *Counter
+func CounterSeededWrapU32(name p_std.Str, from WrapU32) *Counter
+func Counters(names []p_std.Str) []*Counter
+func NewCounter(name p_std.Str, start uint64) *Counter
+func Numbered(names []p_std.Str) []*Counter
 func Only(counter *Counter) (*Counter, error)
 func ReturnMoved(counter *Counter, fail bool) (*Counter, error)
 func (self *Counter) Add(n uint64) (uint64, error)
@@ -1026,14 +1045,15 @@ func (self *Counter) Close() error
 func (self *Counter) Edited() (bool, error)
 func (self *Counter) Get() (uint64, error)
 func (self *Counter) GoString() string
+func (self *Counter) Halves() (*Counter, []uint32, error)
 func (self *Counter) IntoLabel(at *Point) (Label, error)
 func (self *Counter) IntoSum(close_ uint64) (uint64, error)
-func (self *Counter) Is(name string) (bool, error)
-func (self *Counter) Name() (string, error)
+func (self *Counter) Is(name p_std.Str) (bool, error)
+func (self *Counter) Name() (p_std.Str, error)
 func (self *Counter) Offset(handle uint64, h uint64) (uint64, error)
 func (self *Counter) Plus(other_ *Counter) (uint64, error)
 func (self *Counter) PlusLater(ctx context.Context, other_ *Counter) (uint64, error)
-func (self *Counter) Rename(name string) error
+func (self *Counter) Rename(name p_std.Str) error
 func (self *Counter) Split(at uint64) (*Counter, *Counter, error)
 func (self *Counter) Sub(n uint64) (uint64, error)
 type Cursor struct {
@@ -1083,12 +1103,12 @@ type Draft struct {
 }
 func (self *Draft) Close() error
 func (self *Draft) Commit() (uint32, error)
-func (self *Draft) Describe() (string, error)
+func (self *Draft) Describe() (p_std.Str, error)
 func (self *Draft) Edited() (bool, error)
 func (self *Draft) Lines() (uint32, error)
-func (self *Draft) TitleGet() (string, error)
-func (self *Draft) TitleSet(value string) error
-func (self *Draft) Write(line string) error
+func (self *Draft) TitleGet() (p_std.Str, error)
+func (self *Draft) TitleSet(value p_std.Str) error
+func (self *Draft) Write(line p_std.Str) error
 type Epilogue struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1116,21 +1136,21 @@ func (self ErrorUnderflow) GoString() string
 func (self ErrorUnderflow) String() string
 type Event interface {
 	GoString() string
-	Equal(other Event) (bool, error)
+	Equal(other Event) bool
 }
 type EventDone struct {
 }
-func (self EventDone) Equal(other Event) (bool, error)
+func (self EventDone) Equal(other Event) bool
 func (self EventDone) GoString() string
 type EventMoved struct {
 	V0 Point
 }
-func (self EventMoved) Equal(other Event) (bool, error)
+func (self EventMoved) Equal(other Event) bool
 func (self EventMoved) GoString() string
 type EventNamed struct {
-	Name string
+	Name p_std.Str
 }
-func (self EventNamed) Equal(other Event) (bool, error)
+func (self EventNamed) Equal(other Event) bool
 func (self EventNamed) GoString() string
 type Extent struct {
 	Bytes_ [2]uint64
@@ -1172,18 +1192,18 @@ func (self *FiledReceipt) Count() (uint32, error)
 type Folio struct {
 	Handle_ *p_rt.Handle_
 }
-func NewFolio(page uint16, title string) (*Folio, error)
+func NewFolio(page uint16, title p_std.Str) *Folio
 func (self *Folio) Close() error
 func (self *Folio) DockGet() (*Hasp, error)
 func (self *Folio) HaspGet() (*Hasp, error)
 func (self *Folio) HaspSet(value *Hasp) error
-func (self *Folio) NoteGet() (*string, error)
-func (self *Folio) NoteSet(value *string) error
+func (self *Folio) NoteGet() (*p_std.Str, error)
+func (self *Folio) NoteSet(value *p_std.Str) error
 func (self *Folio) PageGet() (uint16, error)
 func (self *Folio) PageSet(value uint16) error
 func (self *Folio) Seed() (uint8, error)
-func (self *Folio) TitleGet() (string, error)
-func (self *Folio) TitleSet(value string) error
+func (self *Folio) TitleGet() (p_std.Str, error)
+func (self *Folio) TitleSet(value p_std.Str) error
 type Forged struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1214,6 +1234,7 @@ type Gauge struct {
 	Handle_ *p_rt.Handle_
 }
 func NewGauge(level uint64) *Gauge
+func SharedGauge() *Gauge
 func (self *Gauge) Clone() (*Gauge, error)
 func (self *Gauge) Close() error
 func (self *Gauge) IntoLevel() (uint64, error)
@@ -1289,7 +1310,7 @@ type Journal struct {
 func NewJournal(sink Log) *Journal
 func (self *Journal) Close() error
 func (self *Journal) Redirect(sink Log) error
-func (self *Journal) Write(line string) (bool, error)
+func (self *Journal) Write(line p_std.Str) (bool, error)
 type JvmField struct {
 	N uint32
 }
@@ -1303,7 +1324,7 @@ func (self JvmStatic) GoString() string
 type Key struct {
 	Handle_ *p_rt.Handle_
 }
-func NewKey(name string) (*Key, error)
+func NewKey(name p_std.Str) *Key
 func (self *Key) Clone() (*Key, error)
 func (self *Key) Close() error
 func (self *Key) Equal(other *Key) (bool, error)
@@ -1318,16 +1339,16 @@ func (self Knob) Doubled() uint64
 func (self Knob) Equal(other Knob) bool
 func (self Knob) GoString() string
 type Label struct {
-	Name string
+	Name p_std.Str
 	At   *Point
 	Ttl  *p_std.Duration
 }
-func (self Label) Equal(other Label) (bool, error)
+func (self Label) Equal(other Label) bool
 func (self Label) GoString() string
 type Labeled struct {
 	Handle_ *p_rt.Handle_
 }
-func NewLabeled(label string) (*Labeled, error)
+func NewLabeled(label p_std.Str) *Labeled
 func (self *Labeled) Close() error
 func (self *Labeled) Equal(other *Labeled) (bool, error)
 func (self *Labeled) GoString() string
@@ -1345,6 +1366,19 @@ type LabelledTagged struct {
 }
 func (self LabelledTagged) Equal(other Labelled) bool
 func (self LabelledTagged) GoString() string
+type Lamp interface {
+	GoString() string
+	Equal(other Lamp) bool
+}
+type LampOff struct {
+}
+func (self LampOff) Equal(other Lamp) bool
+func (self LampOff) GoString() string
+type LampOn struct {
+	Level uint8
+}
+func (self LampOn) Equal(other Lamp) bool
+func (self LampOn) GoString() string
 type Latch struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1359,7 +1393,7 @@ type Layered struct {
 func NewLayered() *Layered
 func (self *Layered) Close() error
 func (self *Layered) Lines() (uint32, error)
-func (self *Layered) TitleGet() (string, error)
+func (self *Layered) TitleGet() (p_std.Str, error)
 type Ledger struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1374,7 +1408,7 @@ func (self *Ledger) Receipt() (*Receipt, error)
 func (self *Ledger) Seal() error
 func (self *Ledger) Slip() (*Slip, error)
 func (self *Ledger) Tab() (*Tab, error)
-func (self *Ledger) Title() (string, error)
+func (self *Ledger) Title() (p_std.Str, error)
 type LeftRightU8 struct {
 	Value RightU8
 }
@@ -1421,7 +1455,7 @@ type LocalWaiter struct {
 func NewLocalWaiter(waker func()) *LocalWaiter
 func (self *LocalWaiter) Close() error
 type Log interface {
-	Log(level uint8, line string) bool
+	Log(level uint8, line p_std.Str) bool
 }
 type LogCount struct {
 	Kept uint32
@@ -1436,7 +1470,7 @@ func (self *LogKeeper) Close() error
 type LogThread struct {
 	Handle_ *p_rt.Handle_
 }
-func NewLogThread(log Log, line string) (*LogThread, error)
+func NewLogThread(log Log, line p_std.Str) (*LogThread, error)
 func (self *LogThread) Close() error
 func (self *LogThread) Join() (bool, error)
 type Logger struct {
@@ -1444,8 +1478,8 @@ type Logger struct {
 }
 func NewLogger(sink Log) *Logger
 func (self *Logger) Close() error
-func (self *Logger) Write(line string) (bool, error)
-func (self *Logger) WriteFromThread(line string) (bool, error)
+func (self *Logger) Write(line p_std.Str) (bool, error)
+func (self *Logger) WriteFromThread(line p_std.Str) (bool, error)
 type LongArray struct {
 	Bytes_ [2]uint64
 	Made_ bool
@@ -1484,9 +1518,9 @@ func (self *Mark) GoString() string
 type Marker struct {
 	Handle_ *p_rt.Handle_
 }
-func NewMarker(label string, x int32, y int32) (*Marker, error)
+func NewMarker(label p_std.Str, x int32, y int32) *Marker
 func (self *Marker) Close() error
-func (self *Marker) Label() (string, error)
+func (self *Marker) Label() (p_std.Str, error)
 func (self *Marker) Offset(dx int32, dy int32) (Point, error)
 func (self *Marker) X() (int32, error)
 func (self *Marker) XGet() (int32, error)
@@ -1548,16 +1582,16 @@ type Name struct {
 	Handle_ *p_rt.Handle_
 }
 func Longer(a *Name, b *Name) (*Name, error)
-func NameBorrowed(text string) (*Name, error)
-func NameOwned(text string) (*Name, error)
+func NameBorrowed(text p_std.Str) *Name
+func NameOwned(text p_std.Str) *Name
 func Unnamed() *Name
-func (self *Name) AsStr() (string, error)
+func (self *Name) AsStr() (p_std.Str, error)
 func (self *Name) Clone() (*Name, error)
 func (self *Name) Close() error
 func (self *Name) Equal(other *Name) (bool, error)
 func (self *Name) GoString() string
 func (self *Name) Join(other_ *Name) (*Name, error)
-func (self *Name) Rename(text string) error
+func (self *Name) Rename(text p_std.Str) error
 func (self *Name) Shares(other_ *Name) (bool, error)
 type NeedleF32 struct {
 	Level float32
@@ -1575,24 +1609,24 @@ func (self *Node) Sum() (uint64, error)
 func (self *Node) ValueGet() (uint64, error)
 func (self *Node) ValueSet(value uint64) error
 type NonZeros struct {
-	U8    uint8
-	U16   uint16
-	U32   uint32
-	U64   uint64
-	Usize uint
-	I8    int8
-	I16   int16
-	I32   int32
-	I64   int64
-	Isize int
+	U8    p_std.NonZero[uint8]
+	U16   p_std.NonZero[uint16]
+	U32   p_std.NonZero[uint32]
+	U64   p_std.NonZero[uint64]
+	Usize p_std.NonZero[uint]
+	I8    p_std.NonZero[int8]
+	I16   p_std.NonZero[int16]
+	I32   p_std.NonZero[int32]
+	I64   p_std.NonZero[int64]
+	Isize p_std.NonZero[int]
 }
 func NewNonZeros() NonZeros
 func (self NonZeros) GoString() string
 type Note struct {
-	Text *string
+	Text *p_std.Str
 }
 func NoteDefault() Note
-func (self Note) Equal(other Note) (bool, error)
+func (self Note) Equal(other Note) bool
 func (self Note) GoString() string
 type Numbers struct {
 	U16s []uint16
@@ -1639,19 +1673,19 @@ type PadU16 struct {
 }
 func PadU16Wide() *PadU16
 func (self *PadU16) Close() error
-func (self *PadU16) Describe() (string, error)
+func (self *PadU16) Describe() (p_std.Str, error)
 func (self *PadU16) Lines() (uint32, error)
 func (self *PadU16) Tag() (uint16, error)
 func (self *PadU16) Title() (uint16, error)
-func (self *PadU16) TitleGet() (string, error)
+func (self *PadU16) TitleGet() (p_std.Str, error)
 type PadU8 struct {
 	Handle_ *p_rt.Handle_
 }
 func PadU8Small() *PadU8
 func (self *PadU8) Close() error
-func (self *PadU8) Describe() (string, error)
+func (self *PadU8) Describe() (p_std.Str, error)
 func (self *PadU8) Lines() (uint32, error)
-func (self *PadU8) TitleGet() (string, error)
+func (self *PadU8) TitleGet() (p_std.Str, error)
 type Page struct {
 	Size uint32
 }
@@ -1660,13 +1694,13 @@ func PageDefault() (Page, error)
 func (self Page) Equal(other Page) (bool, error)
 func (self Page) GoString() string
 type PairNonZeroU16 struct {
-	Left  uint16
-	Right uint16
+	Left  p_std.NonZero[uint16]
+	Right p_std.NonZero[uint16]
 }
-func (self PairNonZeroU16) Equal(other PairNonZeroU16) (bool, error)
-func (self PairNonZeroU16) Even() (bool, error)
+func (self PairNonZeroU16) Equal(other PairNonZeroU16) bool
+func (self PairNonZeroU16) Even() bool
 func (self PairNonZeroU16) GoString() string
-func (self PairNonZeroU16) Swap() (PairNonZeroU16, error)
+func (self PairNonZeroU16) Swap() PairNonZeroU16
 type PairSizeU8 struct {
 	Left  p_dep.Size
 	Right uint8
@@ -1716,12 +1750,24 @@ func (self *Pass) PartialCompare(other *Pass) (int, bool, error)
 func (self *Pass) Redeem() (uint32, error)
 type Peer struct {
 	Addr  p_std.SocketAddr
-	Names []string
+	Names []p_std.Str
 }
-func (self Peer) Aliases() ([]string, error)
-func (self Peer) Equal(other Peer) (bool, error)
+func (self Peer) Aliases() []p_std.Str
+func (self Peer) Equal(other Peer) bool
 func (self Peer) GoString() string
-func (self Peer) Next(name string) (Peer, error)
+func (self Peer) Next(name p_std.Str) Peer
+type Pinboard struct {
+	Handle_ *p_rt.Handle_
+}
+func NewPinboard() *Pinboard
+func PinboardDefault() *Pinboard
+func SharedPinboard() *Pinboard
+func (self *Pinboard) Clear() error
+func (self *Pinboard) Close() error
+func (self *Pinboard) GoString() string
+func (self *Pinboard) Post(text p_std.Str) error
+func (self *Pinboard) Posts() (p_std.Str, error)
+func (self *Pinboard) TakePosts() (p_std.Str, error)
 type Pinned struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1796,7 +1842,7 @@ func (self Qualifiers) Equal(other Qualifiers) bool
 type Quantity struct {
 	Handle_ *p_rt.Handle_
 }
-func NewQuantity(value int64, unit rune) (*Quantity, error)
+func NewQuantity(value int64, unit p_std.Scalar) *Quantity
 func (self *Quantity) Close() error
 func (self *Quantity) Equal(other *Quantity) (bool, error)
 func (self *Quantity) GoString() string
@@ -1835,20 +1881,20 @@ type Reading struct {
 	Ok     bool
 	Level  float32
 	Ratio  float64
-	Mark   rune
+	Mark   p_std.Scalar
 	Shape  Shape
 	At     Point
-	Note   string
+	Note   p_std.Str
 	Count  uint64
 	Offset int8
 	Len    uint
 	Tag    uint16
 }
 func NewReading(n uint32) *Reading
-func ReadingEcho(reading *Reading) (*Reading, error)
-func (self Reading) Equal(other Reading) (bool, error)
+func ReadingEcho(reading *Reading) *Reading
+func (self Reading) Equal(other Reading) bool
 func (self Reading) GoString() string
-func (self Reading) Next() (*Reading, error)
+func (self Reading) Next() *Reading
 type Receipt struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1892,7 +1938,7 @@ func (self *Regs) WideSet(value uint64)
 type Resolving struct {
 	Handle_ *p_rt.Handle_
 }
-func NewResolving(name string) (*Resolving, error)
+func NewResolving(name p_std.Str) *Resolving
 func (self *Resolving) Close() error
 func (self *Resolving) V0Get() (*p_tls.Resolver, error)
 func (self *Resolving) V0Set(value *p_tls.Resolver) error
@@ -1967,7 +2013,7 @@ const (
 )
 func ShapeALL() []Shape
 func ShapeBOTH() []Shape
-func ShapeValueOf(name string) (*Shape, error)
+func ShapeValueOf(name p_std.Str) *Shape
 func (self Shape) Equal(other Shape) bool
 func (self Shape) GoString() string
 type Sheet struct {
@@ -1977,12 +2023,12 @@ func NewSheet() *Sheet
 func SheetDefault() *Sheet
 func (self *Sheet) Clone() (*Sheet, error)
 func (self *Sheet) Close() error
-func (self *Sheet) Describe() (string, error)
+func (self *Sheet) Describe() (p_std.Str, error)
 func (self *Sheet) GoString() string
 func (self *Sheet) Lines() (uint32, error)
-func (self *Sheet) TitleGet() (string, error)
-func (self *Sheet) TitleSet(value string) error
-func (self *Sheet) Write(line string) error
+func (self *Sheet) TitleGet() (p_std.Str, error)
+func (self *Sheet) TitleSet(value p_std.Str) error
+func (self *Sheet) Write(line p_std.Str) error
 type Site struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2018,9 +2064,9 @@ func (self *SlotU8) ValueGet() (uint8, error)
 func (self *SlotU8) ValueSet(value uint8) error
 type Span struct {
 	Bounds p_rt.Tuple2[uint32, uint32]
-	Named  *p_rt.Tuple2[string, Shape]
+	Named  *p_rt.Tuple2[p_std.Str, Shape]
 }
-func (self Span) Equal(other Span) (bool, error)
+func (self Span) Equal(other Span) bool
 func (self Span) GoString() string
 type Spawned struct {
 	Handle_ *p_rt.Handle_
@@ -2104,7 +2150,7 @@ type Tab struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *Tab) Close() error
-func (self *Tab) LabelGet() (string, error)
+func (self *Tab) LabelGet() (p_std.Str, error)
 func (self *Tab) LedgerGet() (*Ledger, error)
 type Tag struct {
 	Handle_ *p_rt.Handle_
@@ -2112,7 +2158,7 @@ type Tag struct {
 func NewTag() *Tag
 func TagDefault() *Tag
 func (self *Tag) Close() error
-func (self *Tag) Tagged(n *uint32, f func() rune) (string, error)
+func (self *Tag) Tagged(n *uint32, f func() p_std.Scalar) (p_std.Str, error)
 type Tallies struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2166,14 +2212,14 @@ func (self *Token) Twice() ([]*Token, error)
 type Trail struct {
 	Handle_ *p_rt.Handle_
 }
-func NewTrail(points []Point, names []string) (*Trail, error)
+func NewTrail(points []Point, names []p_std.Str) *Trail
 func (self *Trail) Beyond(x int32) ([]Point, error)
 func (self *Trail) Bytes() (p_std.Bytes, error)
 func (self *Trail) Close() error
 func (self *Trail) Drain() ([]Label, error)
 func (self *Trail) Iter() ([]Point, error)
 func (self *Trail) Labels() ([]Label, error)
-func (self *Trail) Names() ([]string, error)
+func (self *Trail) Names() ([]p_std.Str, error)
 func (self *Trail) Points() ([]Point, error)
 type Turner interface {
 	By() uint64
@@ -2217,6 +2263,14 @@ func NewWaiter(waker func()) *Waiter
 func (self *Waiter) Close() error
 func (self *Waiter) Context() (func(), error)
 func (self *Waiter) Waker() (func(), error)
+type Walk struct {
+	Taken uint32
+	Last  p_std.Str
+}
+func WalkDefault() Walk
+func (self Walk) Equal(other Walk) bool
+func (self Walk) GoString() string
+func (self *Walk) Step(n uint32, last p_std.Str) uint32
 type Weighted struct {
 	Score  Score
 	Weight uint32
@@ -2334,6 +2388,10 @@ const (
 	BoundIncluded  Bound = 1
 	BoundExcluded  Bound = 2
 )
+type BoundIsize struct {
+	Kind  Bound
+	Value int
+}
 type BoundU64 struct {
 	Kind  Bound
 	Value uint64
@@ -2368,11 +2426,15 @@ type RangeU64 struct {
 	Start uint64
 	End   uint64
 }
+type RangeUsize struct {
+	Start uint
+	End   uint
+}
 type Slot_ struct {
 }
 func (s Slot_) Counted() bool
 type StringError struct {
-	Value string
+	Value p_std.Str
 }
 func (e StringError) Error() string
 type Tuple2[T0, T1 any] struct {
@@ -2403,9 +2465,9 @@ TYPES
 type Json struct {
 	Handle_ *p_rt.Handle_
 }
-func JsonParse(input string) (*Json, error)
+func JsonParse(input p_std.Str) (*Json, error)
 func (self *Json) Close() error
-func (self *Json) ToText() (string, error)
+func (self *Json) ToText() (p_std.Str, error)
 
 package std_ // import "api/std_"
 
@@ -2449,7 +2511,7 @@ func (self *Resolver) Close() error
 type Session struct {
 	Handle_ *p_rt.Handle_
 }
-func (self *Session) Alpn() (string, error)
+func (self *Session) Alpn() (p_std.Str, error)
 func (self *Session) Close() error
 func (self *Session) Lifetime() (PolicyLifetime, error)
 
@@ -2475,7 +2537,7 @@ TYPES
 type Url struct {
 	Handle_ *p_rt.Handle_
 }
-func UrlParse(input string) (*Url, error)
+func UrlParse(input p_std.Str) (*Url, error)
 func (self *Url) Clone() (*Url, error)
 func (self *Url) Close() error
 func (self *Url) Compare(other *Url) (int, error)
@@ -2493,6 +2555,7 @@ VARIABLES
 var ErrBorrowed = errors.New("borrowed")
 var ErrClosed = errors.New("closed")
 var ErrInvalid = errors.New("invalid")
+var ErrUnit = errors.New("()")
 
 FUNCTIONS
 func BytesBuf_(b Bytes) (unsafe.Pointer, int, any)
@@ -2521,6 +2584,15 @@ func NewDuration(secs uint64, nanos uint32) (Duration, error)
 func (d Duration) Nanos() uint32
 func (d Duration) Secs() uint64
 func (d Duration) Std() (time.Duration, error)
+type I128 struct {
+	Hi int64
+	Lo uint64
+}
+func I128Of(v *big.Int) (I128, error)
+func (v I128) Big() *big.Int
+type Integer interface {
+	~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uint | ~int8 | ~int16 | ~int32 | ~int64 | ~int
+}
 type IpAddr struct {
 }
 func IpAddrFromV4(ip Ipv4Addr) IpAddr
@@ -2535,6 +2607,42 @@ func (ip Ipv4Addr) Netip() netip.Addr
 type Ipv6Addr [16]byte
 func Ipv6AddrOf(ip netip.Addr) (Ipv6Addr, error)
 func (ip Ipv6Addr) Netip() netip.Addr
+type NonZero[T Integer] struct {
+}
+func NonZeroOf[T Integer](v T) (NonZero[T], error)
+func NonZero_[T Integer](v T) NonZero[T]
+func (n NonZero[T]) Format(f fmt.State, verb rune)
+func (n NonZero[T]) Get() T
+func (n NonZero[T]) String() string
+type NonZeroI128 struct {
+}
+func NonZeroI128Of(v I128) (NonZeroI128, error)
+func NonZeroI128Unchecked_(v I128) NonZeroI128
+func (n NonZeroI128) Get() I128
+type NonZeroU128 struct {
+}
+func NonZeroU128Of(v U128) (NonZeroU128, error)
+func NonZeroU128Unchecked_(v U128) NonZeroU128
+func (n NonZeroU128) Get() U128
+type Option[T any] struct {
+}
+func None[T any]() Option[T]
+func Some[T any](v T) Option[T]
+func (o Option[T]) Get() (T, bool)
+func (o Option[T]) IsSome() bool
+type Result[T, E any] struct {
+}
+func Err[T, E any](e E) Result[T, E]
+func Ok[T, E any](v T) Result[T, E]
+func (r Result[T, E]) Err() (E, bool)
+func (r Result[T, E]) IsOk() bool
+func (r Result[T, E]) Value() (T, bool)
+type Scalar struct {
+}
+func ScalarOf(r rune) (Scalar, error)
+func Scalar_(r rune) Scalar
+func (c Scalar) Rune() rune
+func (c Scalar) String() string
 type SocketAddr struct {
 }
 func SocketAddrFromV4(a SocketAddrV4) SocketAddr
@@ -2561,6 +2669,11 @@ type StartSeeker interface {
 	io.ReadSeeker
 	SeekStart(offset uint64) (uint64, error)
 }
+type Str struct {
+}
+func StrOf(s string) (Str, error)
+func Str_(s string) Str
+func (s Str) String() string
 type U128 struct {
 	Hi, Lo uint64
 }

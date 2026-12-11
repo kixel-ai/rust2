@@ -21,7 +21,7 @@ Work, given the decided layout:
 - The exporter learns which package owns a type from a lower package's `api.json` (`--import`), and names that type instead of exporting it again. Exported alone, mux re-exported 98 of net's types and 3,273 of its C functions.
 - Static targets ship one `all` archive. A program naming only net's functions, linked from the net+mux archive with `--gc-sections`, came out within 0.6% of one linked from a net-only archive. Verify ld64's `-dead_strip` does the same for an iOS app from the XCFramework, and for a net-only Go program on macOS built with `-ldflags=-extldflags=-Wl,-dead_strip`, before documenting that flag.
 - The web ships a `default` module beside the `all` one (for moq: 1,642 KiB brotli'd against 2,951).
-- `ffi/release/package.py` publishes per-crate packages over the [shared std packages](/quest/m1/ffi-rs/std-packages/README.md), plus automatic `default` and `all` native variants on targets that cannot dead-strip (dynamic registries and WASM) when `default` is a strict subset of the full feature set (while static targets publish one `all` archive).
+- Per-language packagers publish per-crate packages over the in-tree shared `std` packages, plus automatic `default` and `all` native variants on targets that cannot dead-strip (dynamic registries and WASM) when `default` is a strict subset of the full feature set (while static targets publish one `all` archive).
 - A family's packages build from one Cargo resolution per target, so each shared crate has the features the full feature set turns on: moq-mux turns on `moq-net/async`.
 - Once the stand-in splits, drop `moq-size-limit-percent: 95` from `.github/workflows/nightly.yml` and the input from `bindings-test.yml`, restoring its 90% alert.
 
@@ -42,7 +42,7 @@ Decided 2026-12-03 (maintainer, in the post-merge re-review):
 
 ## Required
 
-- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - per-crate packages share `std` types
+- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - avoids rebasing multi-package generator and packager changes across the monolith split
 
 ## Related
 

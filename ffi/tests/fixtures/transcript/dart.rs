@@ -328,6 +328,20 @@ fn block(ty: &Type) -> Option<&'static str> {
 	})
 }
 
+/// The Dart `Map` or `Set` the binding holds a `HashMap` or `HashSet` as, where its key is a
+/// `bool`, an integer, a `char`, or a `String`, as the exporter's `native_key` picks them.
+fn native(ty: &Type) -> Option<&'static str> {
+	let (collection, key) = match ty {
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(pair) => ("Map", &pair[0]),
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => ("Set", &**key),
+		_ => return None,
+	};
+	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String).then_some(collection)
+}
+
 /// `ty` past references, boxes, and an `Option`.
 fn plain(ty: &Type) -> &Type {
 	match unref(ty).base() {
@@ -488,7 +502,7 @@ impl Emitter<'_> {
 			return None;
 		};
 		let f = self.t.function(*id);
-		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_)) {
+		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_) | Owner::Enum(_)) {
 			return None;
 		}
 		let Kind::Var(name) = &receiver.kind else {
@@ -513,6 +527,12 @@ impl Emitter<'_> {
 					let target = self.pat(pat);
 					self.line(out, &format!("var {target} = {tmp}.{end};"));
 				}
+			}
+			// A data enum's local is of the enum, not of the variant it starts as, so a `&mut self`
+			// method may assign it another.
+			Pat::Name(name, ty) if matches!(unref(ty).base(), Type::Enum(_)) => {
+				let class = self.t.type_name(LANGUAGE, unref(ty).base());
+				self.line(out, &format!("api.{class} {} = {v};", ident(name)));
 			}
 			pat => {
 				let target = self.pat(pat);
@@ -591,6 +611,8 @@ impl Emitter<'_> {
 			ty @ (Type::Record(_) | Type::Enum(_) | Type::Object(_)) => {
 				format!("api.{}", self.t.type_name(LANGUAGE, ty))
 			}
+			// The runtime's, for an error of no value.
+			Type::Unit => "api.UnitException".to_string(),
 			ty => format!("api.{}", self.t.error(LANGUAGE, ty)),
 		}
 	}
@@ -599,6 +621,7 @@ impl Emitter<'_> {
 	fn error_of(&self, v: &str, err: &Type) -> String {
 		match unref(err).base() {
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => v.to_string(),
+			Type::Unit => "null".to_string(),
 			_ => format!("{v}.error"),
 		}
 	}
@@ -632,7 +655,7 @@ impl Emitter<'_> {
 		}
 		match ty {
 			Type::Bool | Type::String | Type::Str | Type::Char => v.to_string(),
-			Type::Int(_) | Type::U128 | Type::NonZero(_) => self.decimal(v, ty),
+			Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) => self.decimal(v, ty),
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => match self.text_of(ty) {
 				Some(text) => format!("{v}.{text}()"),
 				None => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Display")),
@@ -645,7 +668,7 @@ impl Emitter<'_> {
 	fn decimal(&self, v: &str, ty: &Type) -> String {
 		match ty {
 			Type::Int(int) | Type::NonZero(int) if wide(*int) => format!("{v}.toRadixString(10)"),
-			Type::Int(_) | Type::NonZero(_) | Type::U128 => format!("{v}.toString()"),
+			Type::Int(_) | Type::NonZero(_) | Type::U128 | Type::I128 => format!("{v}.toString()"),
 			ty => panic!("the digits of {ty:?}"),
 		}
 	}
@@ -668,7 +691,7 @@ impl Emitter<'_> {
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		match unref(ty).base() {
 			Type::Bool => format!("{v}.toString()"),
-			ty @ (Type::Int(_) | Type::U128 | Type::NonZero(_)) => self.decimal(v, ty),
+			ty @ (Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_)) => self.decimal(v, ty),
 			Type::String | Type::Str => format!("_quoted({v})"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
@@ -715,7 +738,7 @@ impl Emitter<'_> {
 			Kind::Bool(b) => b.to_string(),
 			Kind::Int(n) => {
 				let ty = match plain(&e.ty) {
-					ty @ (Type::Int(_) | Type::NonZero(_) | Type::U128 | Type::F32 | Type::F64) => ty,
+					ty @ (Type::Int(_) | Type::NonZero(_) | Type::U128 | Type::I128 | Type::F32 | Type::F64) => ty,
 					_ => plain(want),
 				};
 				int(*n, ty)
@@ -759,7 +782,18 @@ impl Emitter<'_> {
 					Type::Option(inner) => (**inner).clone(),
 					_ => inner.ty.clone(),
 				};
-				self.value(inner, &want)
+				match unref(&want).base() {
+					// The inner `Option` of one in another, which the runtime's `Option` wraps.
+					Type::Option(value) => match &inner.kind {
+						Kind::None => "api.None()".to_string(),
+						Kind::Some(v) => {
+							let value = (**value).clone();
+							format!("api.Some({})", self.value(v, &value))
+						}
+						_ => panic!("an Option in another, which the script spells only as a literal"),
+					},
+					_ => self.value(inner, &want),
+				}
 			}
 			Kind::Tuple(elements) => self.tuple(e, elements, want),
 			Kind::List(items) => self.list(items, want),
@@ -848,9 +882,10 @@ impl Emitter<'_> {
 				let v = self.lent(inner);
 				match unref(&inner.ty).base() {
 					ty @ Type::Object(_) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone")),
-					ty @ Type::List(..) => match block(ty) {
-						Some("<api.U64>") | None => format!("List.of({v})"),
-						Some(list) => format!("{list}.fromList({v})"),
+					ty @ Type::List(..) => match (native(ty), block(ty)) {
+						(Some(native), _) => format!("{native}.of({v})"),
+						(None, Some("<api.U64>") | None) => format!("List.of({v})"),
+						(None, Some(list)) => format!("{list}.fromList({v})"),
 					},
 					Type::Vec | Type::Slice | Type::Bytes => format!("Uint8List.fromList({v})"),
 					// Every other value is immutable in Dart, so the value is its clone.
@@ -1170,7 +1205,7 @@ fn int(n: Num, ty: &Type) -> String {
 			true => format!("api.U64({})", n.magnitude),
 			false => format!("api.U64.fromBits(0x{:x})", n.bits()),
 		},
-		Type::U128 => format!("BigInt.parse('{n}')"),
+		Type::U128 | Type::I128 => format!("BigInt.parse('{n}')"),
 		Type::F32 | Type::F64 => format!("{n}.0"),
 		_ if n.negative && n.magnitude == 1 << 63 => "-0x8000000000000000".to_string(),
 		_ => n.to_string(),

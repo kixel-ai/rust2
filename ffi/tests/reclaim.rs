@@ -1,0 +1,332 @@
+//! A model check of the runtime's borrows C holds, `runtime/std/refs.rs`, under loom. A use of
+//! a `RefMut` reads its node while its lender moves on, a scan frees it, and a new `RefMut` of
+//! another value takes it: the use holds what the node named only while it stood, and never
+//! the new one in its place. And a use through a value's `&mut` loan races a direct use of the
+//! value, which ends the loan: never both at once. Each value is a loom cell, which fails the
+//! model on any access the check let race.
+
+use loom::cell::UnsafeCell;
+use loom::sync::atomic::{self, AtomicUsize};
+use loom::thread::{self, yield_now};
+
+pub use loom::sync::Arc;
+
+/// Wait out another thread's step, which loom must schedule, as `borrow.rs`'s model does.
+fn relax(spins: &mut u32) {
+	*spins += 1;
+	if *spins > 1 {
+		loom::skip_branch();
+	}
+	yield_now();
+}
+
+/// The runtime's refusals, of which these models meet these.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Status {
+	Moved,
+	Exclusive,
+	Borrowed,
+	Thread,
+	Lent,
+	Outlived,
+}
+
+/// How many nodes the pools make at once: few, as loom explores each one's atomics.
+const NODES: usize = 2;
+
+/// No thread's column of the table yet.
+const NO_COLUMN: usize = usize::MAX;
+
+/// The runtime's record of a thread, which a value that is not `Send` keeps: none here.
+pub struct Thread;
+
+/// The id of the thread a use runs on: its loom id's, even and nonzero, as the runtime's
+/// thread ids are.
+fn thread() -> usize {
+	loom::thread_local!(static ID: std::cell::Cell<usize> = std::cell::Cell::new(0));
+	ID.with(|id| {
+		if id.get() == 0 {
+			loom::lazy_static! {
+				static ref NEXT: AtomicUsize = AtomicUsize::new(1);
+			}
+			id.set(NEXT.fetch_add(1, atomic::Ordering::Relaxed) * 2);
+		}
+		id.get()
+	})
+}
+
+/// The runtime's note that no node names a borrow's holder: none here.
+fn unnamed(status: Status) -> Status {
+	status
+}
+
+/// The id of the thread itself, which none here acts for another as.
+fn os_thread() -> usize {
+	thread()
+}
+
+/// loom's thread locals, which it never drops here, as `lend.rs`'s model says.
+macro_rules! thread_local {
+	($(#[$attr:meta])* static $name:ident: $t:ty = const { $($init:tt)* }) => {
+		loom::thread_local!(static $name: std::mem::ManuallyDrop<$t> = std::mem::ManuallyDrop::new($($init)*));
+	};
+	($(#[$attr:meta])* static $name:ident: $t:ty = $init:expr) => {
+		loom::thread_local!(static $name: std::mem::ManuallyDrop<$t> = std::mem::ManuallyDrop::new($init));
+	};
+}
+
+/// The runtime's lock in a static, which loom makes anew each run, one for each type of
+/// value a static holds: each of the runtime's holds another.
+pub struct StaticMutex<T>(std::marker::PhantomData<T>);
+
+impl<T: Default + Send + 'static> StaticMutex<T> {
+	pub const fn new(value: T) -> Self {
+		// The runtime's statics start empty, as `T::default()` does.
+		std::mem::forget(value);
+		Self(std::marker::PhantomData)
+	}
+
+	pub fn lock(&self) -> std::sync::LockResult<loom::sync::MutexGuard<'static, T>> {
+		type Statics = std::collections::HashMap<std::any::TypeId, &'static (dyn std::any::Any + Send + Sync)>;
+		loom::lazy_static! {
+			static ref STATICS: loom::sync::Mutex<Statics> = loom::sync::Mutex::new(Statics::new());
+		}
+		let mutex = *STATICS
+			.lock()
+			.unwrap()
+			.entry(std::any::TypeId::of::<T>())
+			.or_insert_with(|| Box::leak(Box::new(loom::sync::Mutex::new(T::default()))));
+		mutex.downcast_ref::<loom::sync::Mutex<T>>().unwrap().lock()
+	}
+}
+
+/// The runtime's table of shared borrows, made anew each run.
+fn table() -> &'static borrow::Table<'static> {
+	loom::lazy_static! {
+		static ref TABLE: &'static borrow::Table<'static> = {
+			let slots: &'static [AtomicUsize] = Vec::leak((0..2).map(|_| AtomicUsize::new(0)).collect());
+			Box::leak(Box::new(borrow::Table::new(slots, 1)))
+		};
+	}
+	*TABLE
+}
+
+#[path = "../runtime/std/borrow.rs"]
+#[allow(dead_code, reason = "the model drives part of what the runtime uses")]
+mod borrow;
+#[path = "../runtime/std/lend.rs"]
+#[allow(dead_code, reason = "the model drives part of what the runtime uses")]
+mod lend;
+#[path = "../runtime/std/refs.rs"]
+#[allow(dead_code, reason = "the model drives part of what the runtime uses")]
+mod refs;
+#[path = "loom/verdict.rs"]
+mod verdict;
+
+use borrow::EXCLUSIVE;
+use lend::{Lend, Live, Node};
+use refs::{Ref, Use};
+
+/// The borrows of a value's own node a use of a borrow lent from it takes, as the runtime's
+/// `lib.rs` has them: shared through the count alone, here, which such a use never lists.
+impl Node {
+	fn acquire(&self, _: &mut usize, _: u32) -> Result<u64, Status> {
+		self.borrow.share(None, || 0).map(|_| 0)
+	}
+
+	fn release(&self, _: usize, _: u32, _: u64) {
+		self.borrow.unshare(table(), 0, false);
+	}
+
+	fn acquire_local(&self, _: &mut usize, _: u32) -> Result<u64, Status> {
+		unreachable!("no value of these models is held on one thread")
+	}
+
+	fn release_local(&self, _: usize, _: u32, _: u64) {}
+
+	fn acquire_pin(&self, _: &mut usize, _: u32) -> Result<u64, Status> {
+		unreachable!("no value of these models is pinned")
+	}
+
+	fn release_pin(&self, _: usize, _: u32, _: u64) {}
+}
+
+/// A value and its own node.
+struct Value {
+	node: &'static Node,
+	value: UnsafeCell<u64>,
+}
+
+impl Value {
+	fn new(value: u64) -> Arc<Self> {
+		Arc::new(Self {
+			node: Node::make(0, 0, Live::default()),
+			value: UnsafeCell::new(value),
+		})
+	}
+
+	/// The glue of a `&mut self` call returning a `&mut` of the value, a `RefMut`, which
+	/// names a node of its own lent from this one.
+	fn lend_mut(&self) -> Ref {
+		self.node.borrow.take(table(), EXCLUSIVE).unwrap();
+		let lend = Lend {
+			state: self.node.lend_mut(),
+			..Lend::owned(self.node, false)
+		};
+		self.node.borrow.set(0);
+		Ref::new_mut(self.value.with(|value| value.cast()), 0, &[lend], true)
+	}
+
+	/// A direct `&self` call writing through interior mutability, as through a `Mutex` whose
+	/// `get_mut` lent a `RefMut`: it ends the value's `&mut` loan first, so false if a use
+	/// through that was in progress.
+	fn set(&self, value: u64) -> bool {
+		if self.node.borrow.share(None, || 0).is_err() {
+			return false;
+		}
+		let ended = self.node.touch().is_ok();
+		if ended {
+			self.value.with_mut(|cell| unsafe { *cell = value });
+		}
+		self.node.borrow.unshare(table(), 0, false);
+		ended
+	}
+
+	/// A `&mut self` call adding one, which ends every borrow lent from the value: false if
+	/// a use held it.
+	fn add(&self) -> bool {
+		if self.node.borrow.take(table(), EXCLUSIVE).is_err() {
+			return false;
+		}
+		self.node.bump();
+		self.value.with_mut(|value| unsafe { *value += 1 });
+		self.node.borrow.set(0);
+		true
+	}
+}
+
+fn model(f: impl Fn() + Sync + Send + 'static) {
+	let mut builder = loom::model::Builder::new();
+	builder.preemption_bound = Some(2);
+	builder.check(f);
+}
+
+/// A shared use through a `RefMut` races its lender's `&mut` use, a scan freeing its dead
+/// node, and that node's reuse by a `RefMut` of another value: it reads its own lender's
+/// value as it was, or fails, and never holds the other value for it.
+#[test]
+fn stale_use_against_reclaim() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let lender = Value::new(7);
+		let (keep, other) = (Value::new(0), Value::new(0));
+		let m = lender.lend_mut();
+		let reader = {
+			let lender = lender.clone();
+			thread::spawn(move || {
+				// SAFETY: no value here is freed, and the referent is the lender's `u64`.
+				let held = unsafe { m.hold(Use::Shared { sync: true }) };
+				held.map(|_held| lender.value.with(|value| unsafe { *value }))
+			})
+		};
+		let added = lender.add();
+		// The pool made two nodes, one `m`'s: `keep` takes the other, then a scan frees `m`'s
+		// if dead for `other`, which reuses it, else makes two more.
+		let _kept = keep.lend_mut();
+		let reused = other.lend_mut();
+		// A use of `m` never holds `other`, whose `RefMut` took `m`'s node: it reads a node's
+		// parents only as of the state it names.
+		// SAFETY: as above.
+		assert!(unsafe { reused.hold(Use::Exclusive) }.is_ok());
+		let read = reader.join().unwrap();
+		// It read before the add, or met the add's lock, or found its lender moved on.
+		match read {
+			Ok(value) => assert_eq!(value, 7),
+			Err(status) => assert!(matches!(status, Status::Exclusive | Status::Outlived), "{status:?}"),
+		}
+		match added {
+			true => assert_eq!(reused.node, m.node),
+			// The use held its root between its checks, so it read.
+			false => assert_eq!(read, Ok(7)),
+		}
+		// SAFETY: as above.
+		assert_eq!(
+			unsafe { m.hold(Use::Shared { sync: true }) }.err(),
+			added.then_some(Status::Outlived)
+		);
+	});
+}
+
+/// A shared use through a `RefMut` races a direct `&self` use of its lender that writes through
+/// interior mutability: the direct use fails while the use through the loan runs, else ends the
+/// loan, which the use then finds gone, so they never run at once.
+#[test]
+fn loan_use_against_direct_use() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let lender = Value::new(7);
+		let m = lender.lend_mut();
+		let reader = {
+			let lender = lender.clone();
+			thread::spawn(move || {
+				// SAFETY: no value here is freed, and the referent is the lender's `u64`.
+				let held = unsafe { m.hold(Use::Shared { sync: true }) };
+				held.map(|_held| lender.value.with(|value| unsafe { *value }))
+			})
+		};
+		let set = lender.set(8);
+		let read = reader.join().unwrap();
+		match (set, read) {
+			// The read came first, or the direct use ended the loan before it.
+			(true, read) => assert!(matches!(read, Ok(7) | Err(Status::Outlived)), "{read:?}"),
+			// The direct use met the read in progress.
+			(false, read) => assert_eq!(read, Ok(7)),
+		}
+	});
+}
+
+/// A use of a `&T` lent from a `RefMut` enters the `RefMut`'s node while the node's lender
+/// moves on and a scan frees dead nodes: the scan leaves a node a use is in, so the use never
+/// lets go of a node another `RefMut` took meanwhile.
+#[test]
+fn lent_use_against_reclaim() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let lender = Value::new(7);
+		let (keep, other) = (Value::new(0), Value::new(0));
+		let m = lender.lend_mut();
+		let r = {
+			// SAFETY: as in `stale_use_against_reclaim`.
+			let held = unsafe { m.hold(Use::Shared { sync: true }) }.unwrap();
+			Ref::new(m.ptr, 0, &[held.lends()])
+		};
+		let reader = {
+			let lender = lender.clone();
+			thread::spawn(move || {
+				// SAFETY: as above.
+				let held = unsafe { r.hold(Use::Shared { sync: true }) };
+				held.map(|_held| lender.value.with(|value| unsafe { *value }))
+			})
+		};
+		let added = lender.add();
+		let _kept = keep.lend_mut();
+		let reused = other.lend_mut();
+		let read = reader.join().unwrap();
+		match read {
+			Ok(value) => assert_eq!(value, 7),
+			Err(status) => assert!(matches!(status, Status::Exclusive | Status::Outlived), "{status:?}"),
+		}
+		if !added {
+			assert_eq!(read, Ok(7));
+		}
+		// Whichever node it took, no use is left in it.
+		// SAFETY: as above.
+		assert!(unsafe { reused.hold(Use::Exclusive) }.is_ok());
+	});
+}

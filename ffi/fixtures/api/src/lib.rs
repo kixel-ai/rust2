@@ -445,6 +445,13 @@ impl Counter {
 		let below = Counter::new(&self.name, self.value - above);
 		(below, Counter::new(&format!("{}+", self.name), above))
 	}
+
+	/// The counter and its value's low and high halves: a tuple of an object and an array
+	/// of an element other than `u8`.
+	pub fn halves(self) -> (Counter, [u32; 2]) {
+		let halves = [self.value as u32, (self.value >> 32) as u32];
+		(self, halves)
+	}
 }
 
 /// What only Kotlin exports: a method taking the env of the Java thread calling.
@@ -1305,6 +1312,17 @@ pub async fn fill<const N: usize>(batch: &mut Batch<N>, v: u32) -> &mut [u32] {
 /// A range, widened by `by` at each end.
 pub fn widen(range: Range<u64>, by: u64) -> Range<u64> {
 	range.start.saturating_sub(by)..range.end + by
+}
+
+/// The indices of a slice of `len`: a range of `usize`, a value class's fields Java reads
+/// through getters.
+pub fn indices(len: usize) -> Range<usize> {
+	0..len
+}
+
+/// The bound just past `n`: a bound of `isize`.
+pub fn beyond(n: isize) -> Bound<isize> {
+	Bound::Excluded(n)
 }
 
 /// How many of `0..10` a range takes, in any of the forms `RangeBounds` takes.
@@ -3449,6 +3467,22 @@ pub fn bump_either(first: Option<&Local>, second: &Local) -> u32 {
 /// could: a closure Rust calls runs as its caller.
 pub fn with_local(f: impl Fn(&Local) -> u32) -> u32 {
 	f(&Local::new())
+}
+
+thread_local!(static MARK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+
+/// What `f` returns while this thread's mark is `mark`: a closure Rust calls runs as its
+/// caller, so a call into Rust it makes sees the mark.
+pub fn with_mark(mark: u32, f: impl Fn() -> u32) -> u32 {
+	let was = MARK.replace(mark);
+	let out = f();
+	MARK.set(was);
+	out
+}
+
+/// This thread's mark: what a [`with_mark`] running on it set, else 0.
+pub fn thread_mark() -> u32 {
+	MARK.get()
 }
 
 /// `with_local` after a yield: the future is `Send`, but the local it lends `f` is made by a
@@ -6702,4 +6736,197 @@ pub trait Stretch {
 pub fn stretched(stretch: impl Stretch) -> usize {
 	let _held = Unwound;
 	stretch.stretch().wrapping_add(1)
+}
+
+/// A walk a `&mut self` method advances: a record written back to the caller's copy.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Walk {
+	pub taken: u32,
+	pub last: String,
+}
+
+impl Walk {
+	/// `n` steps more, the last named `last`: how many were taken before.
+	pub fn step(&mut self, n: u32, last: &str) -> u32 {
+		let before = self.taken;
+		self.taken += n;
+		self.last = last.to_string();
+		before
+	}
+}
+
+/// A lamp a `&mut self` method switches: a data enum written back to the caller's copy.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Lamp {
+	Off,
+	On { level: u8 },
+}
+
+impl Lamp {
+	/// Switched on at level 1 if off, else off: whether it is on now.
+	pub fn toggle(&mut self) -> bool {
+		*self = match self {
+			Lamp::Off => Lamp::On { level: 1 },
+			Lamp::On { .. } => Lamp::Off,
+		};
+		matches!(self, Lamp::On { .. })
+	}
+}
+
+/// `v` halved, or `()` for an odd `v`: an error with no value.
+#[expect(clippy::result_unit_err, reason = "the error the binding raises for `()`")]
+pub fn halve(v: u32) -> Result<u32, ()> {
+	match v % 2 {
+		0 => Ok(v / 2),
+		_ => Err(()),
+	}
+}
+
+/// A pinboard its holders share through an `Arc`.
+#[derive(Debug, Default)]
+pub struct Pinboard {
+	posts: Mutex<Vec<String>>,
+}
+
+impl Pinboard {
+	/// An empty pinboard of its own.
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	/// Pin `text` to it.
+	pub fn post(&self, text: &str) {
+		self.posts.lock().unwrap().push(text.to_string());
+	}
+
+	/// Its posts, joined by commas.
+	pub fn posts(&self) -> String {
+		self.posts.lock().unwrap().join(",")
+	}
+
+	/// Its posts, joined by commas, taken down, so a transcript run again in one process
+	/// finds the shared pinboard as the first run did.
+	pub fn take_posts(&self) -> String {
+		std::mem::take(&mut *self.posts.lock().unwrap()).join(",")
+	}
+
+	/// Take every post down: refused through an `Arc`, which lends it only shared.
+	pub fn clear(&mut self) {
+		self.posts.get_mut().unwrap().clear();
+	}
+}
+
+/// The one pinboard `shared_pinboard` shares.
+fn the_pinboard() -> &'static Arc<Pinboard> {
+	static PINBOARD: std::sync::OnceLock<Arc<Pinboard>> = std::sync::OnceLock::new();
+	PINBOARD.get_or_init(Default::default)
+}
+
+/// The pinboard every call shares, which crosses as its `Arc`.
+pub fn shared_pinboard() -> Arc<Pinboard> {
+	Arc::clone(the_pinboard())
+}
+
+/// Whether `pinboard` is `shared_pinboard`'s, the same `Arc` rather than a copy, after pinning
+/// `text` to it.
+pub fn is_shared_pinboard(pinboard: Arc<Pinboard>, text: &str) -> bool {
+	pinboard.post(text);
+	Arc::ptr_eq(&pinboard, the_pinboard())
+}
+
+/// The one gauge `shared_gauge` shares.
+fn the_gauge() -> &'static Arc<Gauge> {
+	static GAUGE: std::sync::OnceLock<Arc<Gauge>> = std::sync::OnceLock::new();
+	GAUGE.get_or_init(|| Arc::new(Gauge::new(0)))
+}
+
+/// The gauge every call shares, which crosses as its `Arc`: an object whose copies may share
+/// one handle, as a pinboard's may not.
+pub fn shared_gauge() -> Arc<Gauge> {
+	Arc::clone(the_gauge())
+}
+
+/// Whether `gauge` is `shared_gauge`'s, the same `Arc` rather than a clone, after setting its
+/// level, which each clone reads, to `level`.
+pub fn is_shared_gauge(gauge: Arc<Gauge>, level: u64) -> bool {
+	gauge.set(level);
+	Arc::ptr_eq(&gauge, the_gauge())
+}
+
+/// Each `Ok` of `results` doubled, each `Err` kept: `Result`s inside a value.
+pub fn doubled_results(results: Vec<Result<u32, String>>) -> Vec<Result<u32, String>> {
+	results.into_iter().map(|r| r.map(|v| v * 2)).collect()
+}
+
+/// `n` results, each even index's its value and each odd one's an error.
+pub fn results(n: u32) -> Vec<Result<u32, String>> {
+	(0..n)
+		.map(|i| if i % 2 == 0 { Ok(i) } else { Err(format!("odd {i}")) })
+		.collect()
+}
+
+/// `results` as text, each `Ok` its value and each `Err` its error in brackets.
+pub fn described(results: Vec<Result<u32, String>>) -> String {
+	let each: Vec<String> = (results.into_iter())
+		.map(|r| match r {
+			Ok(v) => v.to_string(),
+			Err(e) => format!("[{e}]"),
+		})
+		.collect();
+	each.join(" ")
+}
+
+/// Whether `v` was given, and if so, whether it held a value: an `Option` inside another.
+pub fn given(v: Option<Option<u32>>) -> String {
+	match v {
+		None => "absent".to_string(),
+		Some(None) => "null".to_string(),
+		Some(Some(v)) => format!("value {v}"),
+	}
+}
+
+/// The name of `n` up to two, zero's blank: a returned `Option` inside another, of a
+/// borrow, which crosses as its clone.
+pub fn spelled(n: u32) -> Option<Option<&'static str>> {
+	match n {
+		0 => Some(None),
+		1 => Some(Some("one")),
+		2 => Some(Some("two")),
+		_ => None,
+	}
+}
+
+/// The sum of a `[u16; 3]`, whose length the binding checks.
+pub fn sum_three(v: [u16; 3]) -> u32 {
+	v.iter().map(|&n| u32::from(n)).sum()
+}
+
+/// The sum of `v`'s pairs, each a `[u32; 2]` whose length the binding checks apart from
+/// [`sum_triples`]'s, whose lists' C type is alike.
+pub fn sum_pairs(v: Vec<[u32; 2]>) -> u64 {
+	v.iter().flatten().map(|&n| u64::from(n)).sum()
+}
+
+/// The sum of `v`'s triples, each a `[u32; 3]` whose length the binding checks.
+pub fn sum_triples(v: Vec<[u32; 3]>) -> u64 {
+	v.iter().flatten().map(|&n| u64::from(n)).sum()
+}
+
+/// `v` negated, as an `i128`.
+pub fn negated_wide(v: i128) -> i128 {
+	v.wrapping_neg()
+}
+
+/// How many times each word appears in `text`, in a `HashMap`.
+pub fn word_counts(text: &str) -> std::collections::HashMap<String, u32> {
+	let mut counts = std::collections::HashMap::new();
+	for word in text.split_whitespace() {
+		*counts.entry(word.to_string()).or_insert(0) += 1;
+	}
+	counts
+}
+
+/// How many times `word` appears among `counts`, a `HashMap` taken back.
+pub fn count_of(counts: std::collections::HashMap<String, u32>, word: &str) -> u32 {
+	counts.get(word).copied().unwrap_or(0)
 }

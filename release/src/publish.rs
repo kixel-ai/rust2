@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
-use semver::{Version, VersionReq};
+use semver::Version;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -16,7 +16,7 @@ use crate::archive;
 use crate::git::{self, git};
 use crate::github::{self, agent, response};
 use crate::index::{self, Entry, Index};
-use crate::workspace::{Crate, Workspace};
+use crate::workspace::{Crate, PathDependency, Workspace};
 
 /// How long a published version may take to appear in the index.
 const VISIBLE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -28,10 +28,18 @@ pub struct Options<'a> {
 	pub index: &'a Index,
 	/// The release commit (default: `HEAD`).
 	pub commit: Option<&'a str>,
-	/// Text each new GitHub Release opens with, before GitHub's generated notes.
-	pub notes: Option<&'a Path>,
+	pub notes: Notes<'a>,
 	/// The batch as `name@version`, as a release record lists it; empty derives it from the commit.
 	pub batch: &'a [String],
+}
+
+/// What each new GitHub Release says.
+pub enum Notes<'a> {
+	/// The text each opens with, if any, then GitHub's generated notes since the crate's previous tag.
+	Lead(Option<&'a Path>),
+	/// Each crate's own notes, by name, from its release record, and nothing else: generated notes
+	/// would list every pull request since the previous tag, other crates' included.
+	Recorded(&'a BTreeMap<String, String>),
 }
 
 /// One crate of the batch and what it still needs.
@@ -108,8 +116,9 @@ pub fn publish(options: Options) -> Result<()> {
 		let version = &workspace.get(name).expect("a workspace crate").version;
 		batch(name) && !index[name].iter().any(|e| e.vers == *version)
 	};
-	let latest = |name: &str| crate::index::latest(&index[name]).map(|e| e.vers.clone());
-	for krate in order(&workspace, ships, latest)? {
+	let published =
+		|dep: &PathDependency| index::matching(&index[dep.package.as_str()], &dep.req, &dep.features).is_some();
+	for krate in order(&workspace, ships, published)? {
 		if !batch(&krate.name) {
 			continue;
 		}
@@ -187,10 +196,22 @@ pub fn publish(options: Options) -> Result<()> {
 	for step in &mut steps {
 		step.release = !github.release_exists(&step.tag)?;
 	}
-	let notes = options
-		.notes
-		.map(|p| std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display())))
-		.transpose()?;
+	let lead = match options.notes {
+		Notes::Lead(Some(path)) => {
+			std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?
+		}
+		Notes::Lead(None) => String::new(),
+		Notes::Recorded(notes) => {
+			for step in steps.iter().filter(|s| s.release) {
+				ensure!(
+					notes.contains_key(&step.krate.name),
+					"the release record has no notes for {}",
+					step.krate.name
+				);
+			}
+			String::new()
+		}
+	};
 	let oidc = Oidc::from_env();
 	let mut registry = None;
 	if steps.iter().any(|s| s.upload) {
@@ -272,7 +293,19 @@ pub fn publish(options: Options) -> Result<()> {
 				.filter(|(_, t)| tags.contains_key(t))
 				.max()
 				.map(|(_, t)| t);
-			github.create_release(&step.tag, &step.krate.version, previous.as_deref(), notes.as_deref())?;
+			match options.notes {
+				Notes::Lead(_) => github.create_release(
+					&step.tag,
+					&step.krate.version,
+					&lead,
+					previous
+						.as_deref()
+						.map_or(github::Generated::All, github::Generated::Since),
+				)?,
+				Notes::Recorded(notes) => {
+					github.create_release(&step.tag, &step.krate.version, &notes[name], github::Generated::None)?
+				}
+			}
 			eprintln!("released {}", step.tag);
 		}
 	}
@@ -296,8 +329,8 @@ fn local_tag(root: &Path, tag: &str, commit: &str) -> Result<bool> {
 
 /// The publishable crates: first each one `ships` leaves out, then each one it keeps (still to
 /// package or upload) after every kept crate it depends on (normal and build) and every kept crate
-/// it names as a versioned dev-dependency, unless `published` (a crate's latest published version)
-/// already meets that dev-dependency's requirement.
+/// it names as a versioned dev-dependency, unless `published` finds a non-yanked version
+/// satisfying its requirement and requested features.
 ///
 /// `cargo publish` keeps a dev-dependency that has a version and resolves it on the registry, so
 /// a crate packaged before such a sibling needs a published version of it that the requirement
@@ -306,7 +339,7 @@ fn local_tag(root: &Path, tag: &str, commit: &str) -> Result<bool> {
 pub fn order(
 	workspace: &Workspace,
 	ships: impl Fn(&str) -> bool,
-	published: impl Fn(&str) -> Option<Version>,
+	published: impl Fn(&PathDependency) -> bool,
 ) -> Result<Vec<&Crate>> {
 	let mut order: Vec<&Crate> = Vec::new();
 	let mut pending: BTreeMap<&str, Edges> = BTreeMap::new();
@@ -315,33 +348,17 @@ pub fn order(
 			order.push(krate);
 			continue;
 		}
-		let hard = workspace.edges(krate)?.into_iter().map(|(dep, _)| dep).collect();
-		let mut soft = Vec::new();
-		for dep in &krate.deps {
-			let sibling = workspace
-				.get(&dep.package)
-				.filter(|t| t.publish && t.name != krate.name);
-			if dep.kind != "dev" || !dep.path || dep.req == "*" || sibling.is_none() {
-				continue;
-			}
-			let req = VersionReq::parse(&dep.req)
-				.with_context(|| format!("{}'s requirement on {}", krate.name, dep.package))?;
-			soft.push((dep.package.clone(), req));
-		}
+		let hard = workspace.edges(krate)?.into_iter().map(|dep| dep.package).collect();
+		let soft = workspace.dev_edges(krate)?;
 		pending.insert(&krate.name, (hard, soft));
 	}
 	let kept: BTreeSet<String> = pending.keys().map(|k| k.to_string()).collect();
 	for (hard, soft) in pending.values_mut() {
 		hard.retain(|dep| kept.contains(dep));
-		soft.retain(|(dep, _)| kept.contains(dep));
+		soft.retain(|dep| kept.contains(&dep.package));
 	}
 	while !pending.is_empty() {
-		let relaxable = |(_, (hard, soft)): &(&&str, &Edges)| {
-			hard.is_empty()
-				&& soft
-					.iter()
-					.all(|(dep, req)| published(dep).is_some_and(|v| req.matches(&v)))
-		};
+		let relaxable = |(_, (hard, soft)): &(&&str, &Edges)| hard.is_empty() && soft.iter().all(&published);
 		let ready = pending
 			.iter()
 			.find(|(_, (hard, soft))| hard.is_empty() && soft.is_empty())
@@ -351,7 +368,10 @@ pub fn order(
 		let Some(ready) = ready else {
 			let blocked: Vec<String> = pending
 				.iter()
-				.flat_map(|(name, (_, soft))| soft.iter().map(move |(dep, req)| format!("{name} on {dep} {req}")))
+				.flat_map(|(name, (_, soft))| {
+					soft.iter()
+						.map(move |dep| format!("{name} on {} {}", dep.package, dep.req))
+				})
 				.collect();
 			bail!(
 				"no publish order among {:?}: a dependency cycle, or dev-dependencies no published version meets ({}); make such a dev-dependency path-only so `cargo publish` strips it",
@@ -362,7 +382,7 @@ pub fn order(
 		pending.remove(ready);
 		for (hard, soft) in pending.values_mut() {
 			hard.remove(ready);
-			soft.retain(|(dep, _)| dep != ready);
+			soft.retain(|dep| dep.package != ready);
 		}
 		order.push(workspace.get(ready).expect("a workspace crate"));
 	}
@@ -370,7 +390,7 @@ pub fn order(
 }
 
 /// A crate's pending normal and build dependencies, and its versioned dev-dependencies.
-type Edges = (BTreeSet<String>, Vec<(String, VersionReq)>);
+type Edges = (BTreeSet<String>, Vec<PathDependency>);
 
 /// Whether `start` reaches itself through the pending crates' remaining edges.
 fn on_cycle(pending: &BTreeMap<&str, Edges>, start: &str) -> bool {
@@ -378,7 +398,7 @@ fn on_cycle(pending: &BTreeMap<&str, Edges>, start: &str) -> bool {
 	let mut stack = vec![start];
 	while let Some(name) = stack.pop() {
 		let (hard, soft) = &pending[name];
-		for next in hard.iter().chain(soft.iter().map(|(dep, _)| dep)) {
+		for next in hard.iter().chain(soft.iter().map(|dep| &dep.package)) {
 			if next == start {
 				return true;
 			}

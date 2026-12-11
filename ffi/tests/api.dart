@@ -464,6 +464,16 @@ void checks() {
   }
   // A kept closure, called on another thread after the call that took it returned.
   check(api.Spawned(() => 7).join() == 7, 'a kept closure runs on another thread');
+  // A call into Rust a closure makes runs on the thread calling the closure, as a Rust
+  // callback's would: it sees that thread's thread locals.
+  check(api.withMark(7, () => api.threadMark()) == 7, 'a closure\'s call into Rust sees its caller\'s thread locals');
+  check(api.threadMark() == 0, 'a call outside the closure sees none');
+  check(
+    api.withMark(1, () => api.withMark(2, () => api.threadMark()) * 10 + api.threadMark()) == 21,
+    'nested closures\' calls run on their callers',
+  );
+  final reentered = api.withLocal((local) => local.bump() * 10 + local.bump());
+  check(reentered == 12, 'a local lent a closure counted $reentered');
   // Names apart from what Dart gives every enum and what a trait gives a type, each
   // reaching its own Rust.
   check(api.ClashLevel.default_() == api.ClashLevel.default__, 'a value named as Default\'s');
@@ -703,6 +713,12 @@ Future<void> futures() async {
     'a close using what its call borrows: $refused',
   );
   check(tally.bump() == 1, 'the tally is free once the call returns');
+  // A close a callback's call queues lends none of its own calls into Rust to the thread
+  // waiting on the callback, which that call blocks.
+  final opening = api.Barrier();
+  final closer = ClosingLog(opening.open);
+  check(api.withMark(3, () => tally.holdDropping(closer, opening)) == 1, "a close a callback's call queued opened its barrier");
+  opening.close();
   tally.close();
   barrier.close();
 
@@ -1266,6 +1282,33 @@ void bounds() {
   throws<ArgumentError>(() => api.PathBuf('\u{dc00}'), 'a path of a lone surrogate');
   throws<ArgumentError>(() => api.nextHop(api.U64(0)), 'a zero NonZero');
   throws<ArgumentError>(() => api.fartherHop(const api.PairNonZeroU16(left: 0, right: 1)), 'a zero NonZero field');
+
+  // An `i128` is a `BigInt` of its range, and a `[T; N]` a list checked for its `N` items.
+  final i128Max = (BigInt.one << 127) - BigInt.one;
+  check(api.negatedWide(-i128Max - BigInt.one) == -i128Max - BigInt.one, 'i128::MIN negated wraps');
+  check(api.negatedWide(i128Max) == -i128Max, 'i128::MAX negated');
+  throws<ArgumentError>(() => api.negatedWide(i128Max + BigInt.one), 'an int past i128');
+  throws<ArgumentError>(() => api.negatedWide(-i128Max - BigInt.two), 'an int before i128');
+  throws<ArgumentError>(() => api.sumThree(Uint16List.fromList([1, 2])), 'two items for a [u16; 3]');
+  throws<ArgumentError>(() => api.sumThree(Uint16List.fromList([1, 2, 3, 4])), 'four items for a [u16; 3]');
+
+  // An `Option` inside another wraps its inner one, and a `Result` inside a value is the
+  // runtime's.
+  check(api.given(const api.Some(0)) == 'value 0', 'Some(Some(0))');
+  final results = api.results(2);
+  check(results[0] == const api.Ok<int, String>(0) && results[1] == const api.Err<int, String>('odd 1'), 'results');
+  check(api.halve(4) == 2, 'an even halved');
+  throws<api.UnitException>(() => api.halve(5), 'an odd halved throws the unit error');
+
+  // An `Arc` taken lends a shared handle, and moves an owned one's value, which a later use
+  // refuses.
+  final board = api.Pinboard();
+  check(!api.isSharedPinboard(board, 'x'), 'a pinboard of its own');
+  closed(() => board.posts(), 'Pinboard', 'a pinboard moved into an Arc', 'Pinboard.posts');
+  final shared = api.sharedPinboard();
+  check(api.isSharedPinboard(shared, 'y') && shared.posts().split(',').last == 'y', 'the shared pinboard lent');
+  throws<StateError>(() => shared.clear(), 'an Arc lends its value only shared');
+  shared.close();
 
   // A `u64` is its bits read unsigned, checked into and out of an `int` or a `BigInt`.
   check(api.U64.max.toBigInt() == (BigInt.one << 64) - BigInt.one, 'u64::MAX as a BigInt');

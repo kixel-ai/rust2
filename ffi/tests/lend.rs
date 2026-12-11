@@ -1,0 +1,224 @@
+//! A model check of the runtime's lender nodes, `runtime/std/lend.rs`, under loom: a borrow
+//! naming a node checks it while its lender closes, its node is freed, and a new value takes
+//! the node, in one mode of lock, a `Sync` value's count. A use reads the lender's value only
+//! while it stands, so it never races the value's drop, and never mistakes the new value's
+//! node for its lender, whose epoch moved on. Each value is a loom cell, which fails the
+//! model on any access the check let race.
+
+use loom::cell::UnsafeCell;
+use loom::sync::atomic::{self, AtomicUsize};
+use loom::thread::{self, yield_now};
+
+pub use loom::sync::Arc;
+
+/// Wait out another thread's step, which loom must schedule, as `borrow.rs`'s model does.
+fn relax(spins: &mut u32) {
+	*spins += 1;
+	if *spins > 1 {
+		loom::skip_branch();
+	}
+	yield_now();
+}
+
+/// The runtime's refusals, of which the borrow state returns these.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Status {
+	Moved,
+	Exclusive,
+	Borrowed,
+	Thread,
+	Outlived,
+}
+
+/// How many nodes a thread takes from the pool at once: few, as loom explores each one's
+/// atomics.
+const NODES: usize = 2;
+
+/// The runtime's record of a thread, which a node of a value that is not `Send` keeps: none
+/// here.
+pub struct Thread;
+
+/// loom's thread locals, which it never drops here: the main thread's would drop as loom
+/// shuts the run down, after its statics, so a thread's kept nodes go unused past its end.
+/// loom's macro takes no `const` initializer, which is only std's hint.
+macro_rules! thread_local {
+	($(#[$attr:meta])* static $name:ident: $t:ty = const { $($init:tt)* }) => {
+		loom::thread_local!(static $name: std::mem::ManuallyDrop<$t> = std::mem::ManuallyDrop::new($($init)*));
+	};
+}
+
+loom::lazy_static! {
+	/// The free nodes, made anew each run as loom's statics are.
+	static ref FREE: loom::sync::Mutex<Vec<&'static lend::Node>> = loom::sync::Mutex::new(Vec::new());
+}
+
+/// The runtime's lock in a static, which loom makes anew each run in [`FREE`].
+pub struct StaticMutex<T>(std::marker::PhantomData<T>);
+
+impl<T> StaticMutex<T> {
+	pub const fn new(value: T) -> Self {
+		// The runtime's static starts empty, as loom's does.
+		std::mem::forget(value);
+		Self(std::marker::PhantomData)
+	}
+
+	pub fn lock(&self) -> std::sync::LockResult<loom::sync::MutexGuard<'static, Vec<&'static lend::Node>>> {
+		FREE.lock()
+	}
+}
+
+#[path = "../runtime/std/borrow.rs"]
+#[allow(dead_code, reason = "the model drives part of what the runtime uses")]
+mod borrow;
+#[path = "../runtime/std/lend.rs"]
+#[allow(dead_code, reason = "the model drives part of what the runtime uses")]
+mod lend;
+#[path = "loom/verdict.rs"]
+mod verdict;
+
+use borrow::{EXCLUSIVE, TAKEN, Table};
+use lend::{Lend, Live, Node};
+
+/// A value and its node, and the table its shared borrows may go to.
+struct Value {
+	node: &'static Node,
+	/// What the value holds: `u64::MAX` once dropped.
+	value: UnsafeCell<u64>,
+	table: &'static Table<'static>,
+}
+
+impl Value {
+	fn new(value: u64, table: &'static Table<'static>) -> Arc<Self> {
+		Arc::new(Self {
+			node: Node::make(0, 0, Live::default()),
+			value: UnsafeCell::new(value),
+			table,
+		})
+	}
+
+	/// A borrow lent from the value now.
+	fn lend(&self) -> Lend {
+		Lend::owned(self.node, false)
+	}
+
+	/// Drop the value, as a binding's close does, then give its node back: false if a use
+	/// held it.
+	fn close(&self) -> bool {
+		match self.node.borrow.take(self.table, TAKEN) {
+			Ok(()) => {}
+			Err(Status::Borrowed) => return false,
+			Err(status) => panic!("a close met {status:?}"),
+		}
+		self.node.bump();
+		self.value.with_mut(|value| unsafe { *value = u64::MAX });
+		// SAFETY: the close took the lock, and the value is gone.
+		unsafe { self.node.free() };
+		true
+	}
+
+	/// Add one to the value under an exclusive borrow, if granted.
+	fn write(&self) -> Result<(), Status> {
+		self.node.borrow.take(self.table, EXCLUSIVE)?;
+		self.node.bump();
+		self.value.with_mut(|value| unsafe { *value += 1 });
+		self.node.borrow.set(0);
+		Ok(())
+	}
+}
+
+/// Read what `lend` names in `value`, as a use of a borrow lent from it does: check the
+/// node stands, hold it shared, and check again before reading.
+fn read(lend: Lend, value: &Value, column: usize) -> Option<u64> {
+	if !lend.stands() {
+		return None;
+	}
+	let listed = lend.node().unwrap().0.borrow.share(Some(value.table), || column).ok()?;
+	let read = lend.stands().then(|| value.value.with(|value| unsafe { *value }));
+	lend.node().unwrap().0.borrow.unshare(value.table, column, listed);
+	read
+}
+
+/// A table of `columns` columns of one row each, leaked as its nodes are.
+fn table(columns: usize) -> &'static Table<'static> {
+	let slots: &'static [AtomicUsize] = Vec::leak((0..columns).map(|_| AtomicUsize::new(0)).collect());
+	Box::leak(Box::new(Table::new(slots, 1)))
+}
+
+fn model(f: impl Fn() + Sync + Send + 'static) {
+	let mut builder = loom::model::Builder::new();
+	builder.preemption_bound = Some(3);
+	builder.check(f);
+}
+
+/// A use of a borrow races its lender's close and the next value taking its node: it reads
+/// the lender's value whole or not at all, and the next value's write races nothing, though
+/// it may be refused while the stale use holds the node.
+#[test]
+fn stale_use_against_reuse() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let table = table(2);
+		let lender = Value::new(7, table);
+		let lend = lender.lend();
+		let reader = {
+			let lender = lender.clone();
+			thread::spawn(move || read(lend, &lender, 1))
+		};
+		let next = match lender.close() {
+			true => {
+				let next = Value::new(0, table);
+				// The node goes back to this thread, which takes it again.
+				assert!(std::ptr::eq(next.node, lend.node().unwrap().0));
+				Some(next.write().map(|()| next))
+			}
+			false => None,
+		};
+		let read = reader.join().unwrap();
+		assert!(matches!(read, None | Some(7)), "read {read:?}");
+		match next {
+			// The lender was held, so the use read it.
+			None => assert_eq!(read, Some(7)),
+			Some(Ok(next)) => next.value.with(|value| assert_eq!(unsafe { *value }, 1)),
+			// Only a stale use holding the reused node refuses its new value.
+			Some(Err(status)) => assert_eq!(status, Status::Borrowed),
+		}
+	});
+}
+
+/// Two borrows of one lender, its `&mut self` use bumping its epoch meanwhile: each reads the
+/// value it lent at, or nothing once it moved on.
+#[test]
+fn bumped_lender() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let table = table(2);
+		let lender = Value::new(7, table);
+		let lend = lender.lend();
+		let readers: Vec<_> = (0..2)
+			.map(|column| {
+				let lender = lender.clone();
+				thread::spawn(move || read(lend, &lender, column))
+			})
+			.collect();
+		let wrote = lender.write();
+		let reads: Vec<_> = readers.into_iter().map(|reader| reader.join().unwrap()).collect();
+		for read in &reads {
+			assert!(matches!(read, None | Some(7)), "read {read:?}");
+		}
+		if let Err(status) = wrote {
+			// Refused while a use held the value, which that use then read.
+			assert_eq!(status, Status::Borrowed);
+			assert!(reads.contains(&Some(7)), "reads {reads:?}");
+		}
+		// A borrow lent before the write is gone once it passed.
+		if wrote.is_ok() {
+			assert_eq!(read(lend, &lender, 0), None);
+		}
+		let state = lender.node.borrow.state.load(atomic::Ordering::Relaxed);
+		assert_eq!(state, 0);
+	});
+}

@@ -8,6 +8,7 @@ import dataclasses
 import io
 
 import api
+import rust2_std
 
 v4s: list[tuple[str, int]] = [("127.0.0.1", 8080)]
 ports: array.array[int] = api.ports(v4s)
@@ -18,7 +19,7 @@ sums: array.array[int] = api.sums(rows)
 sums = api.sums(memoryview(row) for row in rows)
 floats: array.array[float] = api.boxed_floats(array.array("d", [0.5]))
 
-names: tuple[str, ...] = ("a", "b")
+names: tuple[api.Str, ...] = (api.Str("a"), api.Str("b"))
 peer = api.Peer(v4s[0], names)
 first: str = peer.names[0]
 
@@ -39,13 +40,13 @@ class Reader:
 tail = api.tail(Reader(), 1)
 
 # A method named as a builtin leaves the builtin its annotations name.
-clash_bytes: memoryview = api.Clash.String("hi").bytes()
+clash_bytes: memoryview = api.Clash.String(api.Str("hi")).bytes()
 
 
 # Closures returning what Rust owns, or raising the exception of their error.
 def drive(now: api.Moment, waiter: api.Waiter) -> api.Moment | None:
 	if now.millis():
-		raise api.StringException("stopped")
+		raise api.StringException(api.Str("stopped"))
 	return now.after(5)
 
 
@@ -85,3 +86,21 @@ except api.ErrorException.Overflow as overflow:
 over: api.ErrorException.Overflow = api.ErrorException.Overflow(api.Error.Overflow())
 moved: api.Point = dataclasses.replace(api.Point(1, 2), x=3)
 named: tuple[str, ...] = tuple(f.name for f in dataclasses.fields(moved))
+
+# A Result inside a value is rust2_std's Ok or Err, and an Option inside another its Option.
+results: list[rust2_std.Result[int, api.Str]] = api.results(3)
+for result in results:
+	match result:
+		case rust2_std.Ok(value):
+			doubled: int = value * 2
+		case rust2_std.Err(message):
+			told: api.Str = message
+described: str = api.described([rust2_std.Ok(1), rust2_std.Err(api.Str("e"))])
+# Covariant, as its payload is read-only.
+widened: rust2_std.Ok[int] = rust2_std.Ok(True)
+counts: dict[api.Str, int] = api.word_counts(api.Str("a b"))
+counted: int = api.count_of(counts, api.Str("a"))
+given: str = api.given(rust2_std.Option(None))
+wide: int = api.negated_wide(-(2**127))
+summed: int = api.sum_three(array.array("H", [1, 2, 3]))
+shared: api.Pinboard = api.shared_pinboard()

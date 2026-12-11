@@ -123,16 +123,17 @@ class __Writer {
 	}
 
 	/**
-	 * Text as [TEXT], added to [refs], or -1 for none: Rust encodes each in [refs] once,
-	 * before it reads any of the value, so a lone surrogate throws before anything moves.
+	 * Text as [TEXT] and the place in [refs] of its UTF-8, or -1 for none: a `Str` holds only
+	 * UTF-8, which Rust reads as text unchecked.
 	 */
-	fun string(v: String?) {
+	fun str(v: Str?) {
 		if (v == null) {
 			i32(-1)
 			return
 		}
-		i32(TEXT)
-		ref(v)
+		room(8)
+		b.putInt(TEXT)
+		b.putInt(ref(v.bytes))
 	}
 
 	/** A path's bytes as [bytes] encodes Kotlin's, or -1 for none. */
@@ -204,11 +205,16 @@ class __Writer {
 		i64(java.lang.Long.reverseBytes(v.lo))
 	}
 
-	/** A `u128`, from 0 through 2^128 - 1. */
-	fun u128(v: java.math.BigInteger) {
-		if (v.signum() < 0 || v.bitLength() > 128) throw __Invalid("$v is out of range for Rust's u128")
-		i64(v.toLong())
-		i64(v.shiftRight(64).toLong())
+	/** A `u128`, its low 64 bits first. */
+	fun u128(v: U128) {
+		i64(v.value.toLong())
+		i64(v.value.shiftRight(64).toLong())
+	}
+
+	/** An `i128`, as its two's complement bits, its low 64 first. */
+	fun i128(v: I128) {
+		i64(v.value.toLong())
+		i64(v.value.shiftRight(64).toLong())
 	}
 
 	fun duration(v: Duration) {
@@ -261,22 +267,8 @@ class __Writer {
 		held?.forEachIndexed { i, h -> if (i < moves.size && moves[i]) h.abandon() }
 	}
 
-	/**
-	 * The encoding, then where [refs] names any, the place in it of each text, in order, and
-	 * how many, which Rust reads first.
-	 */
-	fun finish(): ByteArray {
-		val objects = objects ?: return b.array().copyOf(b.position())
-		var texts = 0
-		for (at in objects.indices) {
-			if (objects[at] is String) {
-				i32(at)
-				texts++
-			}
-		}
-		i32(texts)
-		return b.array().copyOf(b.position())
-	}
+	/** The encoding. */
+	fun finish(): ByteArray = b.array().copyOf(b.position())
 
 	/** Release the handles encoded, once the call that reads them returns. */
 	fun release() {
@@ -364,15 +356,8 @@ class __Reader(private val b: java.nio.ByteBuffer) {
 		else -> Bytes(ByteArray(n).also { b.get(it) })
 	}
 
-	fun string(): String? {
-		val n = b.getInt()
-		if (n < 0) return null
-		// String's constructor beats Charset.decode 2-5x, direct buffers included, even with the copy.
-		if (!b.hasArray()) return String(ByteArray(n).also { b.get(it) }, kotlin.text.Charsets.UTF_8)
-		val v = String(b.array(), b.arrayOffset() + b.position(), n, kotlin.text.Charsets.UTF_8)
-		b.position(b.position() + n)
-		return v
-	}
+	/** Rust's text, its UTF-8 copied, or null for none. */
+	fun str(): Str? = bytes()?.let { Str.of(it) }
 
 	/** A path, as Rust's bytes of it, or null for none. */
 	fun path(): PathBuf? = bytes()?.let { PathBuf.of(it) }
@@ -392,10 +377,14 @@ class __Reader(private val b: java.nio.ByteBuffer) {
 
 	fun ipv6Addr(): Ipv6Addr = Ipv6Addr.of(java.lang.Long.reverseBytes(b.getLong()), java.lang.Long.reverseBytes(b.getLong()))
 
-	fun u128(): java.math.BigInteger {
+	fun u128(): U128 {
 		val lo = b.getLong()
-		val hi = b.getLong()
-		return java.math.BigInteger(1, java.nio.ByteBuffer.allocate(16).putLong(hi).putLong(lo).array())
+		return U128.of(lo, b.getLong())
+	}
+
+	fun i128(): I128 {
+		val lo = b.getLong()
+		return I128.of(lo, b.getLong())
 	}
 
 	fun duration(): Duration = Duration(b.getLong().toULong(), b.getInt().toUInt())
@@ -483,35 +472,12 @@ private fun __host(): String {
 	}
 }
 
-/** The most a `usize` holds on the library's target, whose `isize` holds half. */
-private val USIZE_MAX: ULong = __usize_max().toULong()
-
-/** A `usize` as JNI passes it, throwing past the library's target's, which may be 32-bit. */
-fun __usize(v: ULong): Long {
-	if (v > USIZE_MAX) throw __Invalid("$v is out of range for this target's usize")
-	return v.toLong()
-}
-
-/** An `isize`, throwing past the library's target's, which may be 32-bit. */
-fun __isize(v: Long): Long {
-	val max = (USIZE_MAX shr 1).toLong()
-	if (v > max || v < -max - 1) throw __Invalid("$v is out of range for this target's isize")
-	return v
-}
-
-/** A `NonZero`'s integer as JNI passes it, throwing if it is zero, as no `NonZero` is. */
-fun __nonZero(v: Byte): Byte = if (v != 0.toByte()) v else throw __Invalid("a NonZero is zero")
-
-fun __nonZero(v: Short): Short = if (v != 0.toShort()) v else throw __Invalid("a NonZero is zero")
-
-fun __nonZero(v: Int): Int = if (v != 0) v else throw __Invalid("a NonZero is zero")
-
-fun __nonZero(v: Long): Long = if (v != 0L) v else throw __Invalid("a NonZero is zero")
-
-/** A `char` as JNI passes it, throwing unless [v] is a Unicode scalar value, as every Rust `char` is. */
-fun __char(v: Int): Int {
-	if (v.toUInt() > 0x10ffffu || v ushr 11 == 0x1b) throw __Invalid("$v is no Unicode scalar value, as a Rust char is")
-	return v
+/**
+ * Throws unless [size] items make an array of [n], as Rust's `[T; n]` holds no other number:
+ * Kotlin has no array type of a fixed length, so it is checked where it converts.
+ */
+fun __length(size: Int, n: Int) {
+	if (size != n) throw rust2.std.InvalidValueException("$size items are no array of $n")
 }
 
 /**
@@ -1018,7 +984,7 @@ const val KOTLIN = -3
 /** What precedes the place of a direct `ByteBuffer` in a writer's `refs`, where an encoded one's length would. */
 const val DIRECT = -5
 
-/** What marks Kotlin's text, which a writer's `refs` holds, where an encoded one's length would. */
+/** What precedes the place of a `Str`'s UTF-8 in a writer's `refs`, where an encoded one's length would. */
 const val TEXT = -4
 
 /** Bytes a call returned: copied, lent by the owner and length a `LongArray` holds, or null for none. */
@@ -1231,8 +1197,10 @@ suspend fun await(
 object __Eq {
 	/**
 	 * Whether [a] and [b] are equal as Rust's `==` compares them: primitive arrays, lists, and
-	 * tuples by their contents, and floats by IEEE `==`, so NaN equals nothing and -0.0 equals
-	 * 0.0, where `equals` and `contentEquals` compare a float's bits.
+	 * tuples by their contents, maps by their keys' `equals` and their values' contents, and
+	 * floats by IEEE `==`, so NaN equals nothing and -0.0 equals 0.0, where `equals` and
+	 * `contentEquals` compare a float's bits. A set's items are keys, which `equals` compares
+	 * as Rust does.
 	 */
 	fun same(a: Any?, b: Any?): Boolean = when {
 		a is Float && b is Float -> a == b
@@ -1240,12 +1208,17 @@ object __Eq {
 		a is kotlin.collections.List<*> && b is kotlin.collections.List<*> -> a.size == b.size && a.indices.all { same(a[it], b[it]) }
 		a is kotlin.Pair<*, *> && b is kotlin.Pair<*, *> -> same(a.first, b.first) && same(a.second, b.second)
 		a is kotlin.Triple<*, *, *> && b is kotlin.Triple<*, *, *> -> same(a.first, b.first) && same(a.second, b.second) && same(a.third, b.third)
+		a is kotlin.collections.Map<*, *> && b is kotlin.collections.Map<*, *> -> a.size == b.size && a.all { (k, v) -> b.containsKey(k) && same(v, b[k]) }
+		a is rust2.std.Option.Some<*> && b is rust2.std.Option.Some<*> -> same(a.value, b.value)
+		a is rust2.std.Result.Ok<*> && b is rust2.std.Result.Ok<*> -> same(a.value, b.value)
+		a is rust2.std.Result.Err<*> && b is rust2.std.Result.Err<*> -> same(a.error, b.error)
 		a is FloatArray && b is FloatArray -> a.size == b.size && a.indices.all { a[it] == b[it] }
 		a is DoubleArray && b is DoubleArray -> a.size == b.size && a.indices.all { a[it] == b[it] }
 		a is ByteArray && b is ByteArray -> a.contentEquals(b)
 		a is ShortArray && b is ShortArray -> a.contentEquals(b)
 		a is IntArray && b is IntArray -> a.contentEquals(b)
 		a is LongArray && b is LongArray -> a.contentEquals(b)
+		a is UByteArray && b is UByteArray -> a.contentEquals(b)
 		a is UShortArray && b is UShortArray -> a.contentEquals(b)
 		a is UIntArray && b is UIntArray -> a.contentEquals(b)
 		a is ULongArray && b is ULongArray -> a.contentEquals(b)
@@ -1267,12 +1240,18 @@ object __Eq {
 		is kotlin.collections.List<*> -> a.fold(1) { h, v -> 31 * h + hash(v) }
 		is kotlin.Pair<*, *> -> 31 * hash(a.first) + hash(a.second)
 		is kotlin.Triple<*, *, *> -> 31 * (31 * hash(a.first) + hash(a.second)) + hash(a.third)
+		// Of no order, as a map's own hash: the sum of each entry's.
+		is kotlin.collections.Map<*, *> -> a.entries.sumOf { (k, v) -> (k?.hashCode() ?: 0) xor hash(v) }
+		is rust2.std.Option.Some<*> -> 31 + hash(a.value)
+		is rust2.std.Result.Ok<*> -> 31 + hash(a.value)
+		is rust2.std.Result.Err<*> -> 62 + hash(a.error)
 		is FloatArray -> a.fold(1) { h, v -> 31 * h + floatHash(v) }
 		is DoubleArray -> a.fold(1) { h, v -> 31 * h + doubleHash(v) }
 		is ByteArray -> a.contentHashCode()
 		is ShortArray -> a.contentHashCode()
 		is IntArray -> a.contentHashCode()
 		is LongArray -> a.contentHashCode()
+		is UByteArray -> a.contentHashCode()
 		is UShortArray -> a.contentHashCode()
 		is UIntArray -> a.contentHashCode()
 		is ULongArray -> a.contentHashCode()

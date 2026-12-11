@@ -86,6 +86,24 @@ def str : D String := do
   | some s => pure s
   | none => throw "message is not UTF-8"
 
+/-- What making a path returns, which never panics on the strings the cases make. -/
+def made (m : Rust.M α) : D α :=
+  match m.run with
+  | some (.ok v) => pure v
+  | _ => throw "making a path panicked"
+
+/-- A path, made as `moq_diff.rs`'s `Made` says, by the translation: copied, a static
+literal, or a copy's suffix. -/
+def path : D path.Path := do
+  match (← nat) with
+  | 0 => let s ← str; made do pure ⟨← path.Repr'.copy_bounded s⟩
+  | 1 => pure ⟨.Static (← str)⟩
+  | 2 => let s ← str; let n ← u64; made do path.Path.slice_from ⟨← path.Repr'.copy_bounded s⟩ n
+  | _ => throw "a path"
+
+/-- What a path returned holds, which is what Rust's encodes. -/
+def text (p : path.Path) : Rust.M String := p.as_str
+
 def ordering : D Ordering := do
   match (← int) with
   | -1 => pure .lt
@@ -150,13 +168,22 @@ def case : D (List String) := do
       (pair (opt instant) (pair (opt instant) (pair instant (pair instant
         (pair (opt dur) (pair dur (pair dur dur)))))))
   | 14 =>
-    let a ← str; let b ← str; let n ← u64
-    expect "Path" (do pure (compare a b, decide (a = b), ← path.Path.has_prefix a b, path.Path.is_empty a,
-        ← path.Path.head_len a n, ← path.Path.head a n))
-      (pair ordering (pair boolean (pair boolean (pair boolean (pair (opt u64) (opt str))))))
+    let a ← path; let b ← path; let n ← u64
+    -- Its translated `cmp` and `eq` directly, then through the instances a derived `PartialEq`
+    -- and a tuple's order call.
+    let order : Rust.M _ := do pure (← path.Path.Ord.cmp a b, ← path.Path.PartialEq.eq a b,
+        Role.Scoped #[a] == Role.Scoped #[b], compare (a, n) (b, n))
+    let reads : Rust.M _ := do pure (← path.Path.has_prefix a b, ← path.Path.is_empty a,
+        ← path.Path.head_len a n, ← (← path.Path.head a n).mapM text,
+        ← (← path.Path.strip_prefix a b).mapM text)
+    expect "Path" (do pure (← order, ← reads))
+      (pair (pair ordering (pair boolean (pair boolean ordering)))
+        (pair boolean (pair boolean (pair (opt u64) (pair (opt str) (opt str))))))
   | 15 =>
-    let m ← map str u64; let s ← set str; let p ← str
-    expect "prefix" (do pure ((← route.prefix.below m p).toArray, (← route.prefix.within_set s p).toArray))
+    let m ← map path u64; let s ← set path; let p ← path
+    expect "prefix" (do
+        let below ← (← route.prefix.below m p).mapM fun (k, v) => do pure (← text k, v)
+        pure (below.toArray, (← (← route.prefix.within_set s p).mapM text).toArray))
       (pair (arr (pair str u64)) (arr str))
   | _ => throw "kind"
 

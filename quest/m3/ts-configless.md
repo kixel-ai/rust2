@@ -1,46 +1,26 @@
-# [XL] rust2-ts with no ts.toml
+# [L] rust2-ts with no ts.toml for safe-Rust crates
 
 ## Goal
 
-[rust2-ts](/ts/README.md) translates a crate's whole `pub` API with no `ts.toml`: the
-package is the crate it runs on, every `pub` item is a root, a `pub` type's `Display` and
-`Debug` come along with it, and no item is bound to hand-written TypeScript.
+[rust2-ts](/ts/README.md) translates any pure safe-Rust crate's whole `pub` API with no `ts.toml`: the package is the crate it runs on, every `pub` item is a root, a `pub` type's `Display` and `Debug` come along with it, `[bind]` is retired, and `--cfg rust2_ts` is removed from `ts/src/profile.toml`.
+
+Non-goals: translating `unsafe`/compute crates like whole `moq-net` (including `zlib-rs` and Tokio's runtime), which stay on `rust2-wasm` per [ts-simplify](/quest/m1/ts-simplify/README.md).
 
 ## Plan
 
-Decided with the maintainer on 2026-11-09, in the quest audit: this waits on
-[the gate](/quest/m2/wasm/README.md), which decides whether translation continues.
+Decided 2026-11-04, 2026-12-03, 2026-12-07, and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
+- ✅ Every tool is configless with opinionated names and defaults. Making `--config` optional for pure-Rust crates moved to [cli-ergonomics](/quest/m2/ts-release/cli-ergonomics.md); removing `ts.toml` completely, retiring `[bind]`, and dropping `--cfg rust2_ts` stay here in `m3`.
+- ✅ Re-scoped on 2026-12-10 to safe-Rust crates (dropping the old `Required` links on `m3/ts-model/translate.md` and `m2/wasm/README.md`, since `ts-simplify` keeps `unsafe`/compute crates like whole `moq-net` in `rust2-wasm` and the old WASM kill-switch is retired).
 
-Decided with the maintainer on 2026-11-04: every tool is configless, with opinionated
-names and defaults.
-
-- ✅ `roots`, `package`, and `printable` go: the `pub` API is the roots, and printing
-  follows the impls. This waits on moq-net translating whole, which the
-  [model epic](/quest/m2/ts-model/README.md) drives toward.
-- ✅ Each `bind` is a gap to close, not a platform boundary: a bound item becomes a
-  translation, or a mapping of that crate built into the runtime as std's are (moq's
-  model binds DEFLATE, its clock, and its task sets). Rejected: keeping `bind` as the one
-  config key.
-
-Fixtures that name a few roots become crates whose `pub` API is those roots. Split
-into an epic if the binds alone outgrow one PR.
-
-The model translating is not moq-net translating whole: at `f7a0c279` the nightly census
-refused 328 items of all of moq-net and 71 of kio (form_urlencoded, tokio's runtime,
-zlib-rs, arrayvec), against 41 from the model's roots. No quest owns that gap; plan it
-when this starts.
-
-Recommended: `--cfg rust2_ts` goes too. `ts/src/profile.toml` still sets it so a crate
-can give translation a safe twin of its `unsafe` (`ts/README.md`), which is a source
-change AGENTS.md calls a gap, and moq writes no twins
-([the model epic](/quest/m2/ts-model/README.md)); only `ts/fixtures/crates/dep` and
-`ts/fixtures/encoder` use it.
-
-Decided with the maintainer on 2026-12-03 (`/quest-plan` in `rust2`): making `--config` optional for pure-Rust crates (defaulting `package`, `pub` roots, and `Display`/`Debug` when no `ts.toml` is given) moved to [m2/ts-release/cli-ergonomics](/quest/m2/ts-release/cli-ergonomics.md) as part of prebuilt `rust2-ts` ergonomics. Removing `ts.toml` completely, retiring `[bind]`, and dropping `--cfg rust2_ts` stay here behind the WASM gate.
+Implementation:
+- Retire remaining `[bind]` config entries across fixtures (`ts/fixtures/crates/dep`, `ts/fixtures/encoder`, and any remaining safe-Rust fixtures) by converting fixtures that name a few roots into crates whose `pub` API is those roots and replacing needed bindings with runtime mappings or `wasm-bindgen` imports ([ts-wasm-bindgen](/quest/m2/ts-wasm-bindgen.md)).
+- Migrate or retire every remaining `--config` caller before removing `ts.toml` parsing: `ts/justfile`'s MoQ canary translation and scheduled census (`ts/moq/*.toml`), `bench/generation/run.py`, and [ts-model](/quest/m3/ts-model/README.md)'s `ts/moq/model.toml` `[bind]` plan (either migrating each onto configless safe-Rust crates or retiring its `--config` invocation).
+- Remove `--cfg=rust2_ts` from `ts/src/profile.toml` (crates use standard single-threaded `wasm32` cfgs instead).
+- Delete `ts.toml` parsing from `rust2-ts` only after all callers above are migrated or retired, and update CLI/docs.
 
 Public API: the command line, and what a translation exports.
 
-## Required
+## Related
 
-- [moq-net's model in TypeScript](/quest/m2/ts-model/README.md) - the model translates with no refusals
-- [rust2-wasm](/quest/m2/wasm/README.md) - its gate decides whether translation continues past the model
+- [Config-optional rust2-ts CLI](/quest/m2/ts-release/cli-ergonomics.md) - makes `--config` optional first
+- [Browser APIs through wasm-bindgen](/quest/m2/ts-wasm-bindgen.md) - replaces hand-written browser `[bind]` entries

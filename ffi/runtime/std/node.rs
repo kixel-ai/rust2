@@ -1377,6 +1377,9 @@ struct Home {
 	/// What the addon calls of JavaScript, by index: the runtime's, then the glue's.
 	imports: Js<Vec<Ref>>,
 	workers: Js<Workers>,
+	/// The job JavaScript's thread runs whose waiter is no home, if any: a call into Rust it
+	/// makes is lent back to that waiter.
+	waited: Js<*const Job>,
 	/// The blocks of tokens the addon handed the environment, ascending, as it hands them out.
 	blocks: Js<Vec<u64>>,
 	/// Whether a copy of the binding took the addon's imports.
@@ -1426,6 +1429,7 @@ impl Home {
 				all: Vec::new(),
 				depth: 0,
 			})),
+			waited: Js(UnsafeCell::new(std::ptr::null())),
 			blocks: Js(UnsafeCell::new(Vec::new())),
 			initialized: Js(UnsafeCell::new(false)),
 			draining: Js(UnsafeCell::new(false)),
@@ -1550,7 +1554,7 @@ const SPIN: Duration = Duration::from_micros(20);
 
 /// Spin while `f` returns none, until [`SPIN`] passed since it began.
 #[inline]
-fn spin<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
+pub(crate) fn spin<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
 	static PARALLEL: OnceLock<bool> = OnceLock::new();
 	if !*PARALLEL.get_or_init(|| std::thread::available_parallelism().is_ok_and(|n| n.get() > 1)) {
 		return f();
@@ -1643,6 +1647,25 @@ impl Home {
 	/// # Safety
 	/// On JavaScript's thread.
 	unsafe fn run(&'static self, task: Task) {
+		// Only a job's own JavaScript lends its calls into Rust to the job's waiter: a task no
+		// thread waits on, run meanwhile, lends to none.
+		let waited = match &task {
+			Task::Call(job) if job.lends() => Arc::as_ptr(job),
+			_ => std::ptr::null(),
+		};
+		// SAFETY: the caller's contract.
+		let was = std::mem::replace(unsafe { self.waited.get() }, waited);
+		// SAFETY: as above.
+		unsafe { self.run_task(task) };
+		// SAFETY: as above.
+		unsafe { *self.waited.get() = was };
+	}
+
+	/// [`Home::run`]'s run of `task`.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	unsafe fn run_task(&'static self, task: Task) {
 		match task {
 			Task::Call(job) => job.run(),
 			Task::Token(import, token) => {
@@ -1689,6 +1712,9 @@ impl Home {
 		if !self.push(Task::Call(job)) {
 			rt::fail(what, "the JavaScript it calls into has exited");
 		}
+		// A home runs meanwhile what the JavaScript it calls asks of the values it holds, and
+		// a waiter that is no home each call into Rust the JavaScript makes, as a Rust
+		// callback's would run on its caller.
 		match submitted.wait() {
 			Outcome::Completed => {
 				// SAFETY: the job is completed only once it ran.
@@ -1698,8 +1724,9 @@ impl Home {
 		}
 	}
 
-	/// Lend `run` to a worker, which calls it once, and run each task queued for
-	/// JavaScript's thread until it returns. Not generic, so every call shares this code.
+	/// Lend `run` to the waiter of the job this thread runs, if it is no home, else to a
+	/// worker, which calls it once, and run each task queued for JavaScript's thread until it
+	/// returns. Not generic, so every call shares this code.
 	///
 	/// # Safety
 	/// On JavaScript's thread, and `run` makes only calls through the C ABI.
@@ -1714,8 +1741,22 @@ impl Home {
 			home: self,
 			holder: &raw const holder,
 		};
-		// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
-		unsafe { self.lend(&raw const lent) };
+		// SAFETY: the caller's contract.
+		let waited = unsafe { *self.waited.get() };
+		// The waiter takes it from here, so it lives until the waiter is done with `lent`.
+		let mut perform;
+		match waited.is_null() {
+			// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
+			true => unsafe { self.lend(&raw const lent) },
+			false => {
+				let call = &raw const lent;
+				// SAFETY: this waits below until the waiter is done with `lent`.
+				perform = ManuallyDrop::new(move || unsafe { Lent::perform(call) });
+				// SAFETY: the job runs, its waiter waiting, until this returns, which waits
+				// below until the waiter is done with `lent`, so `perform` outlives its use.
+				unsafe { (*waited).lend(Run::new(&mut perform)) }
+			}
+		}
 		// The worker is this thread now, so what this one runs meanwhile but a job the worker
 		// waits on, which acts as the worker, acts as another.
 		let stand = rt::Stand::default();
@@ -1734,8 +1775,10 @@ impl Home {
 					// SAFETY: the caller's contract.
 					unsafe { self.run(task) };
 				}
-				// SAFETY: on JavaScript's thread, whose nested calls each ended by now.
-				unsafe { self.workers.get().depth -= 1 };
+				if waited.is_null() {
+					// SAFETY: on JavaScript's thread, whose nested calls each ended by now.
+					unsafe { self.workers.get().depth -= 1 };
+				}
 				holder.give();
 				break;
 			}
@@ -1760,9 +1803,11 @@ impl Home {
 
 impl Home {
 	/// Run `f`, a call from JavaScript, at once if JavaScript holds no token, since then
-	/// nothing it waits on can call into JavaScript. Else run it on a [`Worker`] while
-	/// JavaScript's thread runs each task queued until `f` returns. The worker acts as this
-	/// thread does for the handles `f` borrows, as does this one for each job's.
+	/// nothing it waits on can call into JavaScript, and runs no job whose waiter is no home.
+	/// Else run it on that waiter, as a Rust callback's call would run on its caller, or on a
+	/// [`Worker`], while JavaScript's thread runs each task queued until `f` returns. What runs
+	/// it acts as this thread does for the handles `f` borrows, as does this one for each
+	/// job's.
 	///
 	/// # Safety
 	/// A call from JavaScript of this home's environment, and `f` is a call through the C
@@ -1789,13 +1834,14 @@ impl Home {
 	/// As [`Home::serve`]'s.
 	#[inline(never)]
 	unsafe fn serve_run(&'static self, run: Run) {
-		// Only this thread makes a token, so none appears before `run` returns.
+		// Only this thread makes a token, so none appears before `run` returns. A job's
+		// waiter that is no home runs the call, whose JavaScript waits on it.
 		// SAFETY: the caller's contract.
-		match unsafe { self.relays() } {
+		match unsafe { self.relays() == 0 && self.waited.get().is_null() } {
 			// SAFETY: the caller's contract.
-			0 => unsafe { run.run() },
+			true => unsafe { run.run() },
 			// SAFETY: as above.
-			_ => unsafe { self.serve_relays(run) },
+			false => unsafe { self.serve_relays(run) },
 		}
 		if rt::Thread::made() {
 			// SAFETY: as above.
@@ -1869,9 +1915,9 @@ struct Worker {
 	ready: Condvar,
 }
 
-/// A call lent to a worker by `home`'s JavaScript thread, which the worker acts as, `acting`,
-/// while `run` runs, and tells once `run` returned by setting `done` to 1 more than how many
-/// tasks were queued.
+/// A call lent by `home`'s JavaScript thread to a worker, or to the waiter of a job it runs,
+/// which acts as `acting` while `run` runs, and tells it once `run` returned by setting `done`
+/// to 1 more than how many tasks were queued.
 struct Lent {
 	run: Run,
 	done: *const AtomicUsize,
@@ -1922,32 +1968,44 @@ impl Worker {
 	/// Run each call lent to this worker, idle between them, until it is stopped.
 	fn park(self: Arc<Self>) {
 		while let Some(call) = self.next() {
-			// SAFETY: its lender waits until `done`, which this sets last.
-			let Lent {
-				run,
-				done,
-				acting,
-				home,
-				holder,
-			} = unsafe { call.read() };
-			{
-				let _acting = ActingGuard::enter(acting, Kind::Node);
-				// A panic here would leave JavaScript's thread waiting forever, so it aborts, as
-				// one through the C ABI would.
-				// SAFETY: the lending thread waits until `done`.
-				if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { run.run() })).is_err() {
-					rt::fail("node", "a call from JavaScript panicked");
-				}
+			// SAFETY: its lender waits until it is done.
+			unsafe { Lent::perform(call) };
+		}
+	}
+}
+
+impl Lent {
+	/// Run `call` on this thread, acting as its lender meanwhile, then tell the lender,
+	/// touching nothing of `call` after.
+	///
+	/// # Safety
+	/// Its lender waits until it is done.
+	unsafe fn perform(call: *const Lent) {
+		// SAFETY: its lender waits until `done`, which this sets last.
+		let Lent {
+			run,
+			done,
+			acting,
+			home,
+			holder,
+		} = unsafe { call.read() };
+		{
+			let _acting = ActingGuard::enter(acting, Kind::Node);
+			// A panic here would leave JavaScript's thread waiting forever, so it aborts, as
+			// one through the C ABI would.
+			// SAFETY: the lending thread waits until `done`.
+			if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { run.run() })).is_err() {
+				rt::fail("node", "a call from JavaScript panicked");
 			}
-			// SAFETY: the lender is alive until `done`.
-			unsafe { (*holder).keep() };
-			// SAFETY: the lender is alive until this, after which this touches none of it.
-			unsafe { (*done).store(home.pushed.load(Ordering::SeqCst) + 1, Ordering::SeqCst) };
-			if home.parked.load(Ordering::SeqCst) {
-				// Under the lock its wait holds until it waits, so this wakes it.
-				let _tasks = home.lock();
-				home.ready.notify_all();
-			}
+		}
+		// SAFETY: the lender is alive until `done`.
+		unsafe { (*holder).keep() };
+		// SAFETY: the lender is alive until this, after which this touches none of it.
+		unsafe { (*done).store(home.pushed.load(Ordering::SeqCst) + 1, Ordering::SeqCst) };
+		if home.parked.load(Ordering::SeqCst) {
+			// Under the lock its wait holds until it waits, so this wakes it.
+			let _tasks = home.lock();
+			home.ready.notify_all();
 		}
 	}
 }

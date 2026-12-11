@@ -58,7 +58,7 @@ def run(op: str, args: list[str]) -> str:
 	a = int(args[0]) if args and args[0] != "-" else -1
 	match op:
 		case "counter_new":
-			slots[a] = api.Counter.new("c", int(args[1]))
+			slots[a] = api.Counter.new(api.Str("c"), int(args[1]))
 		case "counter_get":
 			return str(at(args[0]).get())
 		case "counter_add":
@@ -85,7 +85,7 @@ def run(op: str, args: list[str]) -> str:
 		case "ledger_receipt":
 			slots[a] = at(args[1]).receipt()
 		case "draft_write":
-			at(args[0]).write("line")
+			at(args[0]).write(api.Str("line"))
 		case "draft_lines":
 			return str(at(args[0]).lines())
 		case "draft_commit":

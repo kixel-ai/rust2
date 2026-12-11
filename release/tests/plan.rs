@@ -332,7 +332,7 @@ fn docs_tests_and_lockfile_edits_plan_nothing() {
 	fixture.edit("alpha/tests/it.rs", "#[test]\nfn t() {}\n");
 	fixture.edit("alpha/benches/b.rs", "fn main() {}\n");
 	fixture.edit("alpha/examples/e.rs", "fn main() {}\n");
-	fixture.edit(".rust2-release.json", "{}\n");
+	fixture.edit(".rust2-release/fix.json", "{}\n");
 	let lock = std::fs::read_to_string(fixture.root.join("Cargo.lock")).unwrap();
 	fixture.edit("Cargo.lock", &format!("{lock}\n"));
 	fixture.edit("internal/src/lib.rs", "pub fn g() {}\n");
@@ -430,7 +430,7 @@ fn breaking_commit_lifts_group() {
 	assert_eq!(kuic["commits"][0]["breaking"], true);
 	assert_eq!(
 		krate(&plan, "kongest")["reasons"],
-		json!(["code change", "group kuic breaks"])
+		json!(["API added", "code change", "group kuic breaks"])
 	);
 }
 
@@ -1382,6 +1382,13 @@ fn api_checks_tell_additions_from_breaks() {
 	);
 	assert_eq!(krate(&plan, "alpha")["api_checked"], true);
 	assert_eq!(krate(&plan, "alpha")["breaks"], json!([]));
+	// An addition on 0.x stays a patch but is still additive.
+	assert_eq!(krate(&plan, "alpha")["level"], "additive");
+	assert_eq!(
+		krate(&plan, "alpha")["additions"],
+		json!([{"source": "rustdoc", "id": "function", "message": "function added or changed", "items": ["function alpha::g"]}])
+	);
+	assert_eq!(krate(&plan, "gamma")["level"], "fix");
 	// A dependent of a compatible change is not checked.
 	assert_eq!(krate(&plan, "beta")["api_checked"], false);
 
@@ -1399,6 +1406,7 @@ fn api_checks_tell_additions_from_breaks() {
 	);
 	assert_eq!(breaking(&plan), ["alpha"]);
 	let alpha = krate(&plan, "alpha");
+	assert_eq!(alpha["level"], "breaking");
 	assert_eq!(lints(&plan, "alpha"), ["function_missing"]);
 	assert_eq!(
 		alpha["breaks"][0]["items"],
@@ -1580,10 +1588,17 @@ fn check_command_reports_breaks_as_json() {
 
 	// A break the checker finds gates the release rather than failing it.
 	report(
-		r#"[{"package": "alpha", "bump": "major", "breaks": ["removed moq_session_close from the C API"]}, {"package": "beta", "bump": "minor"}]"#,
+		r#"[{"package": "alpha", "bump": "major", "breaks": ["removed moq_session_close from the C API"]}, {"package": "beta", "bump": "minor", "additions": ["added moq_session_open"]}]"#,
 	);
 	let plan = fixture.plan();
 	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.1.1", "patch")]);
+	assert_eq!(krate(&plan, "alpha")["level"], "breaking");
+	// A minor on 0.x is an addition that takes a patch.
+	assert_eq!(krate(&plan, "beta")["level"], "additive");
+	assert_eq!(
+		krate(&plan, "beta")["additions"],
+		json!([{"source": "external", "id": null, "message": "added moq_session_open", "items": []}])
+	);
 	assert_eq!(breaking(&plan), ["alpha"]);
 	assert_eq!(
 		krate(&plan, "alpha")["breaks"],
@@ -2069,6 +2084,8 @@ fn candidate_plans_the_promotion_before_it_merges() {
 	assert_eq!(alpha.as_array().unwrap().len(), 1, "{plan:#}");
 	assert_eq!(alpha[0]["subject"], "fix(alpha): drop f (#7)");
 	assert_eq!(alpha[0]["pr"], 7);
+	assert_eq!(plan["units"][0]["slug"], "breaking-alpha");
+	assert_eq!(plan["units"][0]["commits"], *alpha);
 	assert_eq!(krate(&plan, "beta")["commits"][0]["breaking"], true);
 
 	// Planning writes nothing: the branch, the tree, and the worktrees stay as they were.
@@ -2093,4 +2110,407 @@ fn candidate_refuses_a_conflicting_promotion() {
 	let err = fixture.candidate("main").unwrap_err();
 	assert!(err.contains("conflicts") && err.contains("alpha/src/lib.rs"), "{err}");
 	assert_eq!(fixture.git(&["worktree", "list"]).lines().count(), 1);
+}
+
+/// Each addition's items, or its message when it names none, as `source: item`.
+fn additions(plan: &Value, name: &str) -> Vec<String> {
+	let mut out = Vec::new();
+	for found in krate(plan, name)["additions"].as_array().unwrap() {
+		let source = found["source"].as_str().unwrap();
+		let items = found["items"].as_array().unwrap();
+		if items.is_empty() {
+			out.push(format!("{source}: {}", found["message"].as_str().unwrap()));
+		}
+		for item in items {
+			let item = item.as_str().unwrap();
+			// Keep a lint's item to its kind and path, without its file and line.
+			let item = item.split(" in ").next().unwrap();
+			match found["id"].as_str() {
+				Some(id) if source == "cargo-semver-checks" => out.push(format!("{source}: {id} {item}")),
+				_ => out.push(format!("{source}: {item}")),
+			}
+		}
+	}
+	out.sort();
+	out
+}
+
+const STABLE_API: &str = "use std::fmt;
+
+pub struct S {
+    pub a: u8,
+}
+
+impl S {
+    pub fn get(&self) -> u8 {
+        self.a
+    }
+}
+
+#[non_exhaustive]
+pub enum E {
+    A,
+}
+
+#[non_exhaustive]
+pub struct Open {
+    pub a: u8,
+}
+
+pub trait Named {
+    fn name(&self) -> String;
+}
+
+impl Named for S {
+    fn name(&self) -> String {
+        format!(\"{}\", self.a)
+    }
+}
+
+pub fn f() -> u32 {
+    1
+}
+
+pub fn show(s: &S) -> impl fmt::Debug {
+    s.a
+}
+";
+
+#[test]
+fn additions_are_api_driven_and_take_a_minor_from_1() {
+	let fixture = Fixture::new("", &[("stable", "1.2.0", "[features]\nfast = []\n")]);
+	fixture.edit("stable/src/lib.rs", STABLE_API);
+	fixture.commit("chore: api", "");
+	fixture.publish();
+	let api = |edit: &dyn Fn(&str) -> String, subject: &str| {
+		fixture.edit("stable/src/lib.rs", &edit(STABLE_API));
+		fixture.commit(subject, "");
+		fixture.plan()
+	};
+
+	// An internal edit under a `feat:` subject is a fix: only the API decides.
+	let plan = api(&|s| s.replace("self.a\n", "self.a + 0\n"), "feat(stable): faster get");
+	expect(&plan, &[("stable", "1.2.1", "patch")]);
+	assert_eq!(krate(&plan, "stable")["level"], "fix");
+	assert_eq!(krate(&plan, "stable")["additions"], json!([]));
+
+	// The minor lints cargo-semver-checks fires on rustdoc JSON, and what the surface diff adds:
+	// a `const fn` and an inherent method.
+	let plan = api(
+		&|s| {
+			s.replace("pub fn f()", "#[deprecated]\npub const fn f()").replace(
+				"impl S {\n",
+				"impl S {\n    pub fn set(&mut self, a: u8) {\n        self.a = a;\n    }\n\n",
+			)
+		},
+		"fix(stable): deprecate f",
+	);
+	expect(&plan, &[("stable", "1.3.0", "minor")]);
+	let stable = krate(&plan, "stable");
+	assert_eq!(
+		(stable["level"].as_str(), stable["breaking"].as_bool()),
+		(Some("additive"), Some(false))
+	);
+	assert_eq!(
+		additions(&plan, "stable"),
+		[
+			"cargo-semver-checks: function_marked_deprecated function stable::f",
+			"rustdoc: function stable::S::set",
+			"rustdoc: function stable::f",
+		]
+	);
+	assert!(stable["reasons"].as_array().unwrap().contains(&json!("API added")));
+
+	// What cargo-semver-checks' default lints miss: free functions, traits, aliases, modules,
+	// macros, trait impls, and new variants and fields on non-exhaustive types.
+	let plan = api(
+		&|s| {
+			format!(
+				"{}\npub fn g() {{}}\npub trait Extra {{}}\npub type Alias = S;\npub mod sub {{}}\n#[macro_export]\nmacro_rules! m {{ () => {{}} }}\nimpl Clone for S {{\n    fn clone(&self) -> Self {{\n        S {{ a: self.a }}\n    }}\n}}\n",
+				s.replace("    A,\n", "    A,\n    B,\n").replace(
+					"pub struct Open {\n    pub a: u8,\n",
+					"pub struct Open {\n    pub a: u8,\n    pub b: u8,\n"
+				)
+			)
+		},
+		"fix(stable): more",
+	);
+	expect(&plan, &[("stable", "1.3.0", "minor")]);
+	let found = additions(&plan, "stable");
+	for item in [
+		"rustdoc: function stable::g",
+		"rustdoc: trait stable::Extra",
+		"rustdoc: type_alias stable::Alias",
+		"rustdoc: module stable::sub",
+		"rustdoc: macro stable::m",
+		"rustdoc: impl Clone for stable::S",
+		"rustdoc: variant stable::E::B",
+		"rustdoc: struct_field stable::Open.b",
+	] {
+		assert!(found.contains(&item.to_string()), "{item} not in {found:#?}");
+	}
+	assert_eq!(krate(&plan, "stable")["breaks"], json!([]));
+
+	// A public feature is API too; a private one is not.
+	fixture.edit("stable/src/lib.rs", STABLE_API);
+	let manifest = std::fs::read_to_string(fixture.root.join("stable/Cargo.toml")).unwrap();
+	fixture.edit(
+		"stable/Cargo.toml",
+		&manifest.replace("fast = []\n", "fast = []\n_scratch = []\n"),
+	);
+	fixture.commit("chore(stable): scratch feature", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("stable", "1.2.1", "patch")]);
+	assert_eq!(krate(&plan, "stable")["additions"], json!([]));
+	fixture.edit(
+		"stable/Cargo.toml",
+		&manifest.replace("fast = []\n", "fast = []\nslow = []\n"),
+	);
+	fixture.commit("chore(stable): slow feature", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("stable", "1.3.0", "minor")]);
+	assert_eq!(additions(&plan, "stable"), ["feature: feature `slow` added"]);
+}
+
+#[test]
+fn binary_features_are_api_too() {
+	let bin = "[features]\nfast = []\n[lib]\npath = \"src/lib.rs\"\ncrate-type = [\"staticlib\"]\n";
+	let fixture = Fixture::new("", &[("tool", "1.0.0", bin)]);
+	fixture.publish();
+	let manifest = std::fs::read_to_string(fixture.root.join("tool/Cargo.toml")).unwrap();
+	fixture.edit(
+		"tool/Cargo.toml",
+		&manifest.replace("fast = []\n", "fast = []\nslow = []\n"),
+	);
+	fixture.commit("chore(tool): slow", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("tool", "1.1.0", "minor")]);
+	assert_eq!(additions(&plan, "tool"), ["feature: feature `slow` added"]);
+	fixture.edit("tool/Cargo.toml", &manifest.replace("fast = []\n", ""));
+	fixture.commit("chore(tool): no fast", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("tool", "2.0.0", "major")]);
+	assert_eq!(krate(&plan, "tool")["breaks"][0]["message"], "feature `fast` removed");
+}
+
+/// Plan with `args` after `plan`.
+fn plan_with(fixture: &Fixture, args: &[&str]) -> Result<Value, String> {
+	fixture.run_with(|command| {
+		command.arg("plan").args(args);
+	})
+}
+
+#[test]
+fn check_and_max_enforce_ceilings() {
+	let fixture = Fixture::new(
+		"[workspace.metadata.release]\ngroups = { pair = [\"left\", \"right\"] }\npolicy = { default = \"breaking\", pair = \"fix\", solo = \"additive\" }\n",
+		&[("left", "1.0.0", ""), ("right", "1.0.0", ""), ("solo", "0.4.0", "")],
+	);
+	fixture.publish();
+	// A fix everywhere passes every ceiling.
+	for name in ["left", "solo"] {
+		fixture.edit(&format!("{name}/src/lib.rs"), "pub fn f() {\n    let _ = 1;\n}\n");
+	}
+	fixture.commit("fix: internals", "");
+	plan_with(&fixture, &["--check", "--max", "fix"]).unwrap();
+
+	// An addition to the fix-only pair fails `--check`, naming the crate and what it added.
+	fixture.edit("left/src/lib.rs", "pub fn f() {}\npub fn g() {}\n");
+	fixture.commit("fix(left): g", "");
+	let err = plan_with(&fixture, &["--check"]).unwrap_err();
+	assert!(
+		err.contains(
+			"left 1.0.0 -> 1.1.0 is additive, above its fix ceiling: additions: function added or changed (function left::g)"
+		),
+		"{err}"
+	);
+	// Its group sibling moves its minor compatibly, so it exceeds the fix ceiling too.
+	assert!(
+		err.contains("right 1.0.0 -> 1.1.0 is additive, above its fix ceiling"),
+		"{err}"
+	);
+	assert!(!err.contains("solo"), "{err}");
+	// Without --check, the plan passes; --max applies alone, and its stricter ceiling wins.
+	plan_with(&fixture, &[]).unwrap();
+	plan_with(&fixture, &["--max", "additive"]).unwrap();
+	let err = plan_with(&fixture, &["--max", "fix"]).unwrap_err();
+	assert!(
+		err.contains("left 1.0.0 -> 1.1.0 is additive, above its fix ceiling"),
+		"{err}"
+	);
+	assert!(
+		plan_with(&fixture, &["--max", "minor"])
+			.unwrap_err()
+			.contains("minor is not fix, additive, or breaking")
+	);
+
+	// An addition to solo passes its additive ceiling, and a break fails it with what broke.
+	fixture.edit("left/src/lib.rs", "pub fn f() {}\n");
+	fixture.edit("solo/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("fix(solo): rename f", "");
+	let err = plan_with(&fixture, &["--check"]).unwrap_err();
+	assert!(
+		err.contains(
+			"solo 0.4.0 -> 0.5.0 is breaking, above its additive ceiling: breaks: pub fn removed or renamed (function solo::f"
+		),
+		"{err}"
+	);
+	// A breaking commit with no API break names its reasons.
+	fixture.edit("solo/src/lib.rs", "pub fn f() {\n    panic!();\n}\n");
+	fixture.commit("fix(solo)!: f panics now", "");
+	let err = plan_with(&fixture, &["--max", "fix"]).unwrap_err();
+	assert!(err.contains("above its fix ceiling: reasons: breaking commit"), "{err}");
+
+	// --max holds a promotion's candidate to the ceiling too, and --check to the policy of the
+	// branch it promotes into, not the one it brings.
+	fixture.edit("solo/src/lib.rs", "pub fn f() {\n    let _ = 2;\n}\n");
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit(
+		"Cargo.toml",
+		&root.replace("solo = \"additive\"", "solo = \"breaking\""),
+	);
+	fixture.commit("fix(solo): f", "");
+	plan_with(&fixture, &["--check"]).unwrap();
+	fixture.git(&["checkout", "-q", "-b", "release", "HEAD~1"]);
+	let err = plan_with(&fixture, &["--check", "--candidate", "main"]).unwrap_err();
+	assert!(
+		err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its additive ceiling"),
+		"{err}"
+	);
+	let err = plan_with(&fixture, &["--max", "fix", "--candidate", "main"]).unwrap_err();
+	assert!(
+		err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its fix ceiling"),
+		"{err}"
+	);
+	assert!(plan_with(&fixture, &["--max", "breaking", "--candidate", "main"]).is_ok());
+}
+
+#[test]
+fn first_release_is_additive_and_fails_a_fix_ceiling() {
+	let fixture = Fixture::new(
+		"[workspace.metadata.release]\npolicy = { fresh = \"fix\" }\n",
+		&[("fresh", "0.1.0", "")],
+	);
+	let plan = fixture.plan();
+	assert_eq!(krate(&plan, "fresh")["level"], "additive");
+	let err = plan_with(&fixture, &["--check"]).unwrap_err();
+	assert!(
+		err.contains("fresh - -> 0.1.0 is additive, above its fix ceiling: first release"),
+		"{err}"
+	);
+	plan_with(&fixture, &["--max", "additive"]).unwrap();
+}
+
+#[test]
+fn refuses_bad_policies() {
+	let refused = |policy: &str| {
+		Fixture::new(
+			&format!("[workspace.metadata.release]\ngroups = {{ g = [\"alpha\"] }}\npolicy = {policy}\n"),
+			&[("alpha", "0.1.0", ""), ("beta", "0.1.0", "")],
+		)
+		.run()
+		.unwrap_err()
+	};
+	assert!(
+		refused("{ nope = \"fix\" }").contains("policy names nope, which is neither a group nor a workspace member")
+	);
+	assert!(
+		refused("{ beta = \"minor\" }")
+			.contains("unknown variant `minor`, expected one of `fix`, `additive`, `breaking`")
+	);
+	assert!(
+		refused("{ g = \"fix\", alpha = \"additive\" }").contains("policy gives alpha additive but its group g fix")
+	);
+}
+
+const QUIET_API: &str = "pub struct S(pub u8, u8);
+
+pub trait Handler {}
+
+mod private {
+    pub trait Sealed {}
+}
+
+#[doc(hidden)]
+pub mod __private {
+    pub fn helper() {}
+}
+
+#[deprecated(note = \"use g\")]
+pub fn f() {}
+
+pub mod tools {
+    pub fn t() {}
+}
+
+pub enum Mode {
+    On,
+}
+
+pub struct Checker<T>(pub T);
+
+impl<T: Send + Sync> Checker<T> {
+    pub fn threads(&self) {}
+}
+
+impl<T> Checker<Option<T>> {
+    pub fn byte(&self) {}
+}
+
+pub mod conn {
+    pub struct Handle(pub u32, u8);
+}
+";
+
+#[test]
+fn internal_changes_add_no_api_and_globs_do() {
+	let fixture = Fixture::new("", &[("quiet", "1.4.0", "")]);
+	fixture.edit("quiet/src/lib.rs", QUIET_API);
+	fixture.commit("chore: api", "");
+	fixture.publish();
+
+	// Hidden helpers, codegen attributes, a deprecation's wording, private fields (in the root
+	// and in a module), and impls of
+	// or for what callers cannot name are no API.
+	let internal = QUIET_API
+		.replace("pub fn helper() {}", "pub fn helper(_: u8) {}")
+		.replace(
+			"pub struct S(pub u8, u8);",
+			"pub struct S(pub u8, u16, u8);\n\nimpl private::Sealed for S {}\n\nstruct Retry;\n\nimpl Handler for Retry {}",
+		)
+		.replace(
+			"pub struct Handle(pub u32, u8);",
+			"pub struct Handle(pub u32, u8, u16);",
+		)
+		.replace("use g", "use g instead")
+		.replace("pub fn f() {}", "#[inline]\npub fn f() {}");
+	fixture.edit("quiet/src/lib.rs", &internal);
+	fixture.commit("feat(quiet): internals", "");
+	let plan = fixture.plan();
+	assert_eq!(krate(&plan, "quiet")["additions"], json!([]));
+	expect(&plan, &[("quiet", "1.4.1", "patch")]);
+
+	// A glob re-export of a module already public elsewhere, and of an enum, adds paths; dropping
+	// an inherent impl's bound or generalizing its self type (with the same generics) widens its methods.
+	fixture.edit(
+		"quiet/src/lib.rs",
+		&format!(
+			"{}\npub use tools::*;\npub use Mode::*;\n",
+			internal
+				.replace("T: Send + Sync", "T: Send")
+				.replace("impl<T> Checker<Option<T>>", "impl<T> Checker<T>")
+		),
+	);
+	fixture.commit("chore(quiet): globs", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("quiet", "1.5.0", "minor")]);
+	let found = additions(&plan, "quiet");
+	for item in [
+		"rustdoc: function quiet::t",
+		"rustdoc: variant quiet::On",
+		"rustdoc: function quiet::Checker::threads",
+		"rustdoc: function quiet::Checker::byte",
+	] {
+		assert!(found.contains(&item.to_string()), "{item} not in {found:#?}");
+	}
 }

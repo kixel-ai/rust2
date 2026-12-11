@@ -3,7 +3,7 @@
 
 use std::fmt::Write;
 
-use super::ir::{Access, Int, Mutability, Order, Receiver, Type};
+use super::ir::{Access, Collection, Int, Mutability, Order, Receiver, Type};
 use super::{Arm, BoundKind, Expr, FnId, Kind, Num, Op, Owner, Pat, Piece, Spec, Step, Transcript, unref};
 
 const LANGUAGE: &str = "C#";
@@ -141,6 +141,10 @@ static partial class Script
 	static string _Bytes(std.Bytes bytes) => "[" + string.Join(", ", bytes.ToArray()) + "]";
 
 	static bool _BytesEq(std.Bytes a, std.Bytes b) => a == b;
+
+	/// Whether two maps hold equal values of the same keys, as Rust's `HashMap` equality, in any order.
+	static bool _MapEq<K, V>(Dictionary<K, V> a, Dictionary<K, V> b)
+		where K : notnull => a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var v) && EqualityComparer<V>.Default.Equals(kv.Value, v));
 
 	static string _List<T>(IEnumerable<T> items, Func<T, string> show) => "[" + string.Join(", ", items.Select(show)) + "]";
 
@@ -282,6 +286,21 @@ fn pascal(name: &str) -> String {
 	out
 }
 
+/// The key of `ty`, a `HashMap` or `HashSet` the binding holds as a `Dictionary` or
+/// `HashSet`, as `abi::native_key` with C#'s ordinal text: a `bool`, an integer, a `char`, or
+/// a `String`.
+fn native(ty: &Type) -> Option<&Type> {
+	let key = match ty {
+		Type::List(Collection::HashMap, inner) => match &**inner {
+			Type::Tuple(pair) => &pair[0],
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => key,
+		_ => return None,
+	};
+	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String).then_some(key)
+}
+
 /// C#'s integer type of `int`.
 fn int_cs(int: Int) -> &'static str {
 	match int {
@@ -334,16 +353,29 @@ impl Emitter<'_> {
 			Type::Slice | Type::Vec | Type::Bytes => "std.Bytes".to_string(),
 			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
 			Type::U128 => "std.U128".to_string(),
+			Type::I128 => "std.I128".to_string(),
+			Type::NonZeroU128 => "api.NonZeroU128".to_string(),
+			Type::NonZeroI128 => "api.NonZeroI128".to_string(),
 			Type::Duration => "std.Duration".to_string(),
 			Type::Array(n) => format!("api.ArrayU8x{n}"),
 			Type::SocketAddr(family) => format!("std.{}", addr(true, *family)),
 			Type::IpAddr(family) => format!("std.{}", addr(false, *family)),
-			Type::List(_, inner) => format!("{}[]", self.cs(inner)),
+			Type::List(collection, inner) => match (native(ty), collection, &**inner) {
+				(Some(key), Collection::HashMap, Type::Tuple(pair)) => {
+					format!("Dictionary<{}, {}>", self.cs(key), self.cs(&pair[1]))
+				}
+				(Some(key), _, _) => format!("HashSet<{}>", self.cs(key)),
+				(None, _, _) => format!("{}[]", self.cs(inner)),
+			},
 			Type::Waker => "std.Waker".to_string(),
 			Type::Future => "Func<System.Threading.CancellationToken, Task>".to_string(),
 			Type::Reader => "std.ISeekableReader".to_string(),
-			Type::Option(inner) => format!("{}?", self.cs(inner)),
-			Type::Box(inner) | Type::Ref(_, inner) => self.cs(inner),
+			// An inner option is an `std.Option`, so its `None` is apart from the outer's null.
+			Type::Option(inner) => match unref(inner).base() {
+				Type::Option(some) => format!("std.Option<{}>?", self.cs(some)),
+				_ => format!("{}?", self.cs(inner)),
+			},
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.cs(inner),
 			ty @ (Type::Record(_) | Type::Enum(_) | Type::Object(_)) => {
 				format!("api.{}", self.t.type_name(LANGUAGE, ty))
 			}
@@ -382,7 +414,7 @@ impl Emitter<'_> {
 			}
 			Type::Waker => false,
 			Type::Enum(i) => self.t.api.enums[*i].variants.iter().all(|v| v.fields.is_empty()),
-			Type::Box(inner) | Type::Ref(_, inner) => self.is_value(inner),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.is_value(inner),
 			_ => true,
 		}
 	}
@@ -472,6 +504,11 @@ impl Emitter<'_> {
 			}
 			Type::Result(ok_ty, err_ty) => {
 				let exception = self.exception(err_ty);
+				// A `()` error is the exception alone.
+				let error = match **err_ty {
+					Type::Unit => "Err",
+					_ => "Err.Error",
+				};
 				let v = self.expr(value, out);
 				let tmp = self.fresh("r");
 				self.line(out, &format!("var {tmp} = _Catch<{exception}>.Try(() => {v});"));
@@ -481,7 +518,7 @@ impl Emitter<'_> {
 				self.line(out, "}");
 				self.line(out, "else");
 				self.line(out, "{");
-				self.arm(err, &format!("{tmp}.Err.Error"), err_ty, out);
+				self.arm(err, &format!("{tmp}.{error}"), err_ty, out);
 				self.line(out, "}");
 			}
 			ty => panic!("a match on {ty:?}"),
@@ -500,7 +537,11 @@ impl Emitter<'_> {
 
 	/// The exception a call failing with `err` throws.
 	fn exception(&self, err: &Type) -> String {
-		format!("api.{}", self.t.error(LANGUAGE, err))
+		match err {
+			// The runtime's, which holds nothing.
+			Type::Unit => "std.UnitException".to_string(),
+			err => format!("api.{}", self.t.error(LANGUAGE, err)),
+		}
 	}
 
 	/// The C# of a format's pieces: an interpolated string, as an `std.Str`.
@@ -560,7 +601,9 @@ impl Emitter<'_> {
 		}
 		match ty {
 			Type::Bool => format!("_Bool({v})"),
-			Type::String | Type::Str | Type::Int(_) | Type::U128 | Type::NonZero(_) | Type::Char => v.to_string(),
+			Type::String | Type::Str | Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) | Type::Char => {
+				v.to_string()
+			}
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => match self.text_of(ty) {
 				Some(text) => format!("{v}.{text}()"),
 				None if self.plain(ty) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Display")),
@@ -593,7 +636,7 @@ impl Emitter<'_> {
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		match unref(ty).base() {
 			Type::Bool => format!("_Bool({v})"),
-			Type::Int(_) | Type::U128 | Type::NonZero(_) => format!("{v}.ToString()"),
+			Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) => format!("{v}.ToString()"),
 			Type::String | Type::Str => format!("_Quoted({v}.ToString())"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
@@ -606,6 +649,9 @@ impl Emitter<'_> {
 			}
 			Type::Vec | Type::Slice | Type::Bytes => format!("_Bytes({v})"),
 			Type::Array(_) => format!("_Bytes({v}.ToArray())"),
+			list @ Type::List(..) if native(list).is_some() => {
+				panic!("C# prints no {list:?}, whose order Rust leaves unspecified")
+			}
 			Type::List(_, item) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, item);
@@ -646,7 +692,7 @@ impl Emitter<'_> {
 			Kind::Bool(b) => b.to_string(),
 			Kind::Int(n) => {
 				let ty = match unref(&e.ty).base() {
-					ty @ (Type::Int(_) | Type::NonZero(_) | Type::U128 | Type::F32 | Type::F64) => ty,
+					ty @ (Type::Int(_) | Type::NonZero(_) | Type::U128 | Type::I128 | Type::F32 | Type::F64) => ty,
 					_ => match unref(want).base() {
 						Type::Option(inner) => unref(inner).base(),
 						ty => ty,
@@ -717,7 +763,22 @@ impl Emitter<'_> {
 					Type::Option(inner) => (**inner).clone(),
 					_ => inner.ty.clone(),
 				};
-				let v = self.value(inner, &inner_want, out);
+				let v = match unref(&inner_want).base().clone() {
+					// An inner option is an `std.Option`.
+					Type::Option(some) => {
+						let std = format!("std.Option<{}>", self.cs(&some));
+						match &inner.kind {
+							Kind::None => format!("{std}.None"),
+							Kind::Some(value) => format!("{std}.Some({})", self.value(value, &some, out)),
+							_ => {
+								let v = self.value(inner, &inner_want, out);
+								let z = self.fresh("z");
+								format!("({v} is {{}} {z} ? {std}.Some({z}) : {std}.None)")
+							}
+						}
+					}
+					_ => self.value(inner, &inner_want, out),
+				};
 				// Typed as the option, so a local of it may later hold `None`.
 				let ty = match unref(want).base() {
 					ty @ Type::Option(_) => ty.clone(),
@@ -747,7 +808,8 @@ impl Emitter<'_> {
 				let args: Vec<String> = (fields.iter().zip(&field_types))
 					.map(|(f, ty)| self.value(f, ty, out))
 					.collect();
-				format!("new api.{name}.{member}({})", args.join(", "))
+				// Typed as the enum, so a local of it may later hold another variant.
+				format!("((api.{name})new api.{name}.{member}({}))", args.join(", "))
 			}
 			Kind::Bound(kind, value) => {
 				let Type::Bound(int_ty) = unref(&e.ty) else {
@@ -807,6 +869,7 @@ impl Emitter<'_> {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
 					ty @ Type::Object(_) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone")),
+					list @ Type::List(..) if native(list).is_some() => format!("new {}({v})", self.cs(list)),
 					Type::List(..) => format!("{v}.ToArray()"),
 					// Records, bytes, and the rest are values C# copies, so the value is its clone.
 					_ => v,
@@ -917,6 +980,10 @@ impl Emitter<'_> {
 				let not = if op == Op::Ne { "!" } else { "" };
 				return match &operand {
 					Type::Vec | Type::Slice | Type::Bytes => format!("{not}_BytesEq({a}, {b})"),
+					Type::List(Collection::HashMap, _) if native(&operand).is_some() => {
+						format!("{not}_MapEq({a}, {b})")
+					}
+					Type::List(..) if native(&operand).is_some() => format!("{not}{a}.SetEquals({b})"),
 					Type::List(..) => format!("{not}{a}.SequenceEqual({b})"),
 					_ => format!("({a} {} {b})", if op == Op::Ne { "!=" } else { "==" }),
 				};
@@ -1090,9 +1157,17 @@ impl Emitter<'_> {
 			Access::Const => f.params.is_empty() && !future,
 			_ => false,
 		};
+		// A data enum is a class, whose `&mut self` method is static, taking the variable by `ref`.
+		let replaced =
+			receiver.is_some() && f.receiver == Some(Receiver::Mut) && matches!(owner, Some(Type::Enum(_))) && !plain;
 		let call = match (access, property) {
 			(Access::Field { set: true, .. }, true) => format!("{target}.{name} = {}", args[0]),
 			(_, true) => format!("{target}.{name}"),
+			_ if replaced => {
+				let ty = owner.as_ref().expect("an enum");
+				let all: Vec<String> = std::iter::once(format!("ref {target}")).chain(args).collect();
+				format!("api.{}.{name}({})", self.t.type_name(LANGUAGE, ty), all.join(", "))
+			}
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		};
 		let call = match close {
@@ -1182,6 +1257,14 @@ fn int(n: Num, ty: &Type) -> String {
 		Type::U128 => {
 			let v = n.magnitude;
 			return format!("new std.U128({}UL, {}UL)", (v >> 64) as u64, v as u64);
+		}
+		// Its two's complement bits.
+		Type::I128 => {
+			let v = match n.negative {
+				true => n.magnitude.wrapping_neg(),
+				false => n.magnitude,
+			};
+			return format!("new std.I128(unchecked((long){}UL), {}UL)", (v >> 64) as u64, v as u64);
 		}
 		Type::F32 => return format!("{n}F"),
 		Type::F64 => return format!("{n}.0"),

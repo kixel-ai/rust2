@@ -392,6 +392,7 @@ namespace api {
 		RUST2_FFI_CONSUMES ::api::Label into_label(const ::std::optional<::api::Point> &at) &&;
 		RUST2_FFI_CALLABLE void rename(::api::input name);
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::api::Counter> split(::std::uint64_t at) &&;
+		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::array<::std::uint32_t, 2>> halves() &&;
 		RUST2_FFI_CALLABLE bool is(::api::input name) const;
 		static ::api::Counter seeded_Point(::api::input name, const ::api::Point &from);
 		static ::api::Counter seeded_Counter(::api::input name, const ::api::Counter &from);
@@ -702,7 +703,7 @@ namespace api {
 		friend bool operator>(const Quantity &a_2, const Quantity &b_);
 		friend bool operator>=(const Quantity &a_2, const Quantity &b_);
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
-		static ::api::Quantity new_(::std::int64_t value, char32_t unit);
+		static ::api::Quantity new_(::std::int64_t value, char32_t unit_);
 	};
 	class RUST2_FFI_CONSUMABLE Pass {
 		RUST2_FFI_UNCONSUMED Pass(Pass &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -728,6 +729,17 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static ::api::Key new_(::api::input name);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash_of() const;
+	};
+	class RUST2_FFI_CONSUMABLE Pinboard {
+		RUST2_FFI_UNCONSUMED Pinboard(Pinboard &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Pinboard &operator=(Pinboard &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::buf debug() const;
+		static Pinboard default_();
+		static ::api::Pinboard new_();
+		RUST2_FFI_CALLABLE void post(::api::input text) const;
+		RUST2_FFI_CALLABLE ::api::buf posts() const;
+		RUST2_FFI_CALLABLE ::api::buf take_posts() const;
+		RUST2_FFI_CALLABLE void clear();
 	};
 	class RUST2_FFI_CONSUMABLE clash_Seed {
 		RUST2_FFI_UNCONSUMED clash_Seed(clash_Seed &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1406,6 +1418,15 @@ namespace api {
 		static Knob default_();
 		::std::uint64_t doubled() const;
 	};
+	struct Walk {
+		::std::uint32_t taken;
+		::api::buf last;
+		friend bool operator==(const Walk &a_2, const Walk &b_);
+		friend bool operator!=(const Walk &a_2, const Walk &b_);
+		::api::buf debug() const;
+		static Walk default_();
+		::std::uint32_t step(::std::uint32_t n, ::api::input last_);
+	};
 	struct polar_Point {
 		::std::uint8_t turns;
 		::std::uint32_t distance;
@@ -1627,6 +1648,11 @@ namespace api {
 		::std::uint8_t compare_to;
 		::std::uint8_t partial_compare_to;
 	};
+	struct Lamp_Off {
+	};
+	struct Lamp_On {
+		::std::uint8_t level;
+	};
 	struct clash_Candidate_None {
 	};
 	struct clash_Candidate_Match {
@@ -1736,6 +1762,7 @@ namespace api {
 	inline bool operator==(const Deprecated &a_2, const Deprecated &b_);
 	inline bool operator==(const Dial &a_2, const Dial &b_);
 	inline bool operator==(const Knob &a_2, const Knob &b_);
+	inline bool operator==(const Walk &a_2, const Walk &b_);
 	inline bool operator==(const polar_Point &a_2, const polar_Point &b_);
 	inline bool operator==(const polar_Turn &a_2, const polar_Turn &b_);
 	inline bool operator==(const macros_Streams &a_2, const macros_Streams &b_);
@@ -1754,7 +1781,7 @@ namespace api {
 	inline ::api::buf Shape_debug(::api::Shape self);
 	inline ::std::optional<::api::Shape> Shape_value_of(::api::input name);
 	inline ::std::vector<::api::Shape> Shape_ALL();
-	inline ::std::vector<::api::Shape> Shape_BOTH();
+	inline ::std::array<::api::Shape, 2> Shape_BOTH();
 	inline bool operator==(const ::api::Event &a_2, const ::api::Event &b_);
 	inline bool operator!=(const ::api::Event &a_2, const ::api::Event &b_);
 	inline ::api::buf Event_debug(const ::api::Event &self);
@@ -1820,6 +1847,10 @@ namespace api {
 	inline ::std::weak_ordering operator<=>(::api::Tier a_2, ::api::Tier b_);
 	#endif
 	inline ::api::buf Tier_debug(::api::Tier self);
+	inline bool operator==(const ::api::Lamp &a_2, const ::api::Lamp &b_);
+	inline bool operator!=(const ::api::Lamp &a_2, const ::api::Lamp &b_);
+	inline ::api::buf Lamp_debug(const ::api::Lamp &self);
+	inline bool Lamp_toggle(::api::Lamp &self);
 	inline bool operator==(const ::api::clash_Candidate &a_2, const ::api::clash_Candidate &b_);
 	inline bool operator!=(const ::api::clash_Candidate &a_2, const ::api::clash_Candidate &b_);
 	inline ::api::buf clash_Candidate_debug(const ::api::clash_Candidate &self);
@@ -1856,7 +1887,7 @@ namespace api {
 	inline ::std::tuple<::api::Counter> only(::api::Counter counter);
 	inline ::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t> widths(::std::uint64_t n);
 	inline ::api::result<::std::tuple<::std::uint64_t, ::std::uint64_t>, ::api::Error> divide(::std::uint64_t a_2, ::std::uint64_t b_);
-	inline ::api::result<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::api::Error> corner(bool unit);
+	inline ::api::result<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::api::Error> corner(bool unit_);
 	inline ::api::corner_later_future corner_later();
 	inline ::std::optional<::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t>> spread(::std::uint64_t n);
 	inline ::std::optional<::std::tuple<::std::size_t, ::std::size_t>> find(::api::input haystack, ::api::input needle);
@@ -1890,6 +1921,8 @@ namespace api {
 	inline ::api::fill_4_future fill_4(::api::Batch &batch, ::std::uint32_t v);
 	inline ::api::fill_2_future fill_2(::api::Batch_2 &batch, ::std::uint32_t v);
 	inline ::api::range_u64 widen(const ::api::range_u64 &range, ::std::uint64_t by);
+	inline ::api::range_usize indices(::std::size_t len);
+	inline ::api::bound_isize beyond(::std::ptrdiff_t n);
 	inline ::std::size_t count(const ::api::bounds_u64 &range);
 	inline ::api::bound_u64 end(::std::uint64_t limit);
 	inline ::std::tuple<::api::bound_u64, ::api::bound_u64> ends(::std::uint64_t limit);
@@ -1952,6 +1985,8 @@ namespace api {
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
 	template <class F0> inline ::std::uint32_t with_local(F0 &&f);
+	template <class F0> inline ::std::uint32_t with_mark(::std::uint32_t mark, F0 &&f);
+	inline ::std::uint32_t thread_mark();
 	template <class F0> inline ::api::with_local_later_future with_local_later(F0 &&f);
 	inline ::api::local_after_future local_after();
 	inline ::api::local_later_future local_later(::std::uint32_t n);
@@ -2095,7 +2130,7 @@ namespace api {
 	inline ::std::optional<::api::Level> louder(const ::std::optional<::api::Level> &filter);
 	inline ::api::buf spell(const ::std::optional<::api::Level> &filter);
 	inline ::std::vector<::api::buf> GREETINGS();
-	inline ::std::vector<::std::uint32_t> PRIMES();
+	inline ::std::array<::std::uint32_t, 3> PRIMES();
 	inline ::std::vector<::api::Counter> numbered(const ::api::items<::api::view> &names);
 	inline ::std::tuple<::api::socket_addr_v4, ::api::socket_addr_v6> nexts(::api::socket_addr_v4 v4, ::api::socket_addr_v6 v6);
 	inline ::std::tuple<::api::ipv4_addr, ::api::ipv6_addr> next_ips(::api::ipv4_addr v4, ::api::ipv6_addr v6);
@@ -2158,6 +2193,22 @@ namespace api {
 	template <class F0> inline char32_t lettered(F0 &&f);
 	template <class F0> inline char32_t bumped(::std::uint32_t &n, F0 &&f);
 	inline ::std::size_t stretched(::std::unique_ptr<::api::Stretch> stretch);
+	inline ::api::result<::std::uint32_t, ::api::unit> halve(::std::uint32_t v);
+	inline ::api::Pinboard shared_pinboard();
+	inline bool is_shared_pinboard(const ::api::Pinboard &pinboard, ::api::input text);
+	inline ::api::Gauge shared_gauge();
+	inline bool is_shared_gauge(const ::api::Gauge &gauge, ::std::uint64_t level);
+	inline ::std::vector<::api::result<::std::uint32_t, ::api::buf>> doubled_results(const ::std::vector<::api::result<::std::uint32_t, ::api::buf>> &results);
+	inline ::std::vector<::api::result<::std::uint32_t, ::api::buf>> results(::std::uint32_t n);
+	inline ::api::buf described(const ::std::vector<::api::result<::std::uint32_t, ::api::buf>> &results);
+	inline ::api::buf given(const ::std::optional<::api::option<::std::uint32_t>> &v);
+	inline ::std::optional<::api::option<::api::buf>> spelled(::std::uint32_t n);
+	inline ::std::uint32_t sum_three(const ::std::array<::std::uint16_t, 3> &v);
+	inline ::std::uint64_t sum_pairs(const ::std::vector<::std::array<::std::uint32_t, 2>> &v);
+	inline ::std::uint64_t sum_triples(const ::std::vector<::std::array<::std::uint32_t, 3>> &v);
+	inline ::api::i128 negated_wide(::api::i128 v);
+	inline ::std::unordered_map<::api::buf, ::std::uint32_t> word_counts(::api::input text);
+	inline ::std::uint32_t count_of(const ::std::unordered_map<::api::buf, ::std::uint32_t> &counts, ::api::input word);
 	inline ::std::uint64_t crowded(const ::api::Reading &reading, const ::api::Stamp &a_2, const ::api::Stamp &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118);
 	inline ::std::uint64_t crammed(const ::api::Moment &a_2, const ::api::Moment &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118, ::std::uint64_t n119, ::std::uint64_t n120, ::std::uint64_t n121, ::std::uint64_t n122, ::std::uint64_t n123);
 	inline ::std::uint32_t jni_one();
@@ -2339,10 +2390,12 @@ namespace api {
 namespace api {
 	using namespace ::rs;
 	using bound = ::std_bound;
+	using bound_isize = ::api_bound_isize;
 	using bound_u64 = ::api_bound_u64;
 	using bounds_u64 = ::api_bounds_u64;
 	using range_u32 = ::api_range_u32;
 	using range_u64 = ::api_range_u64;
+	using range_usize = ::api_range_usize;
 	enum class Shape;
 	enum class Status_2;
 	enum class Family;
@@ -2417,6 +2470,7 @@ namespace api {
 	struct Deprecated;
 	struct Dial;
 	struct Knob;
+	struct Walk;
 	struct polar_Point;
 	struct polar_Turn;
 	struct macros_Streams;
@@ -2504,6 +2558,7 @@ namespace api {
 	class Quantity;
 	class Pass;
 	class Key;
+	class Pinboard;
 	class clash_Seed;
 	class clash_Empty_string;
 	class clash_Store;
@@ -2594,6 +2649,9 @@ namespace api {
 	struct Rank_Unranked;
 	struct Rank_Ranked;
 	using Rank = ::std::variant<Rank_Unranked, Rank_Ranked>;
+	struct Lamp_Off;
+	struct Lamp_On;
+	using Lamp = ::std::variant<Lamp_Off, Lamp_On>;
 	struct clash_Candidate_None;
 	struct clash_Candidate_Match;
 	using clash_Candidate = ::std::variant<clash_Candidate_None, clash_Candidate_Match>;
@@ -2910,6 +2968,8 @@ namespace std {
 #include <thread>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -2947,6 +3007,12 @@ namespace rs {
 	using socket_addr_v4 = ::std_socket_addr_v4;
 	using socket_addr_v6 = ::std_socket_addr_v6;
 	using socket_addr = ::std_socket_addr;
+	struct i128 {
+		::std::uint64_t lo;
+		::std::int64_t hi;
+	};
+	struct unit {
+	};
 	class buf;
 	class input;
 	template <class T> class borrow {
@@ -3000,6 +3066,8 @@ namespace rs {
 		const ::std::uint8_t *begin() const noexcept;
 		const ::std::uint8_t *end() const noexcept;
 		::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND;
+		friend bool operator==(const buf &a, const buf &b) noexcept;
+		friend bool operator!=(const buf &a, const buf &b) noexcept;
 	};
 	class input {
 		input(const char *text) noexcept : input(view(text));
@@ -3060,6 +3128,20 @@ namespace rs {
 		const E &error() const &;
 		E &&error() &&;
 	};
+	template <class T> class option : public ::std::optional<T> {
+		using ::std::optional<T>::optional;
+		option() noexcept = default;
+		option(const ::std::optional<T> &value) : ::std::optional<T>(value);
+		option(::std::optional<T> &&value) : ::std::optional<T>(::std::move(value));
+	};
+	class non_zero_u128 {
+		explicit non_zero_u128(u128 value) noexcept : value_(value);
+		u128 get() const noexcept;
+	};
+	class non_zero_i128 {
+		explicit non_zero_i128(i128 value) noexcept : value_(value);
+		i128 get() const noexcept;
+	};
 	class waker {
 		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f) : node_(new callable<F>(::std::move(f)));
 		waker(const waker &other) noexcept : node_(other.node_);
@@ -3085,6 +3167,11 @@ namespace rs {
 		template <class Exec, class F> task then(Exec exec, F f) &&;
 		template <class Exec, class F, class E> task then(Exec exec, F f, E on_error) &&;
 		template <class Exec> auto via(Exec exec) &&;
+	};
+}
+namespace std {
+	template <> struct hash<::rs::buf> {
+		size_t operator()(const ::rs::buf &b) const noexcept;
 	};
 }
 #endif

@@ -89,6 +89,16 @@ export function _u128(v: std.u128): string {
 	return `${std.u128ToBig(v)}`;
 }
 
+export function _i128(v: std.i128): string {
+	return `${std.i128ToBig(v)}`;
+}
+
+/** An option inside another as the binding holds it, a `std.Option`, of `value`, whose `None`
+ * is `none`. */
+export function _wrap<T>(value: T, none: unknown): std.Option<T> {
+	return value === none ? std.None : { value };
+}
+
 /** An integer in hex, zero-padded to `width` digits. */
 export function _hex(v: bigint, width: number): string {
 	return v.toString(16).padStart(width, "0");
@@ -310,19 +320,26 @@ fn camel(name: &str) -> String {
 /// A list of `ty` held as a typed array: its item, if so.
 fn block(ty: &Type) -> Option<&Type> {
 	match ty {
-		Type::List(Collection::Vec | Collection::Slice | Collection::Box | Collection::Array(_), inner) => {
-			match &**inner {
-				Type::Int(Int::Usize | Int::Isize) => None,
-				Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
-				_ => None,
-			}
-		}
+		Type::List(
+			Collection::Vec
+			| Collection::Slice
+			| Collection::Box
+			| Collection::Array(_)
+			| Collection::VecDeque
+			| Collection::BinaryHeap
+			| Collection::SmallVec(_),
+			inner,
+		) => match &**inner {
+			Type::Int(Int::Usize | Int::Isize) => None,
+			Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
+			_ => None,
+		},
 		_ => None,
 	}
 }
 
-/// Whether `ty` is an integer the binding holds as `std.u64`, `std.i64`, or `std.u128`, each
-/// with its `bigint` conversion.
+/// Whether `ty` is an integer the binding holds as `std.u64`, `std.i64`, `std.u128`, or
+/// `std.i128`, each with its `bigint` conversion.
 fn wide(ty: &Type, p64: bool) -> Option<&'static str> {
 	match ty {
 		// React Native's targets are 64-bit, whose pointer-sized integers are wide.
@@ -330,7 +347,26 @@ fn wide(ty: &Type, p64: bool) -> Option<&'static str> {
 		Type::Int(Int::Isize) | Type::NonZero(Int::Isize) if p64 => Some("i64"),
 		Type::Int(Int::U64) | Type::NonZero(Int::U64) => Some("u64"),
 		Type::Int(Int::I64) | Type::NonZero(Int::I64) => Some("i64"),
-		Type::U128 => Some("u128"),
+		Type::U128 | Type::NonZeroU128 => Some("u128"),
+		Type::I128 | Type::NonZeroI128 => Some("i128"),
+		_ => None,
+	}
+}
+
+/// The class a hash collection `ty` crosses as, `Map` or `Set`, where `SameValueZero` is
+/// Rust's `Eq` for its key: a `bool`, a number, or a string, not a `wide` integer.
+fn native(ty: &Type, p64: bool) -> Option<&'static str> {
+	let (class, key) = match ty {
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(pair) => ("Map", &pair[0]),
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => ("Set", &**key),
+		_ => return None,
+	};
+	match key {
+		key if wide(key, p64).is_some() => None,
+		Type::Bool | Type::Int(_) | Type::Char | Type::String => Some(class),
 		_ => None,
 	}
 }
@@ -493,7 +529,7 @@ impl Emitter<'_> {
 			return None;
 		};
 		let f = self.t.function(*id);
-		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_)) {
+		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_) | Owner::Enum(_)) {
 			return None;
 		}
 		let Kind::Var(name) = &receiver.kind else {
@@ -678,6 +714,10 @@ impl Emitter<'_> {
 			Type::IpAddr(Family::Any) => "std.IpAddr".to_string(),
 			Type::IpAddr(Family::V4) => "std.Ipv4Addr".to_string(),
 			Type::IpAddr(Family::V6) => "std.Ipv6Addr".to_string(),
+			Type::List(_, item) if let Some(class) = native(ty, self.p64) => match &**item {
+				Type::Tuple(pair) => format!("Map<{}, {}>", self.ts(&pair[0]), self.ts(&pair[1])),
+				item => format!("{class}<{}>", self.ts(item)),
+			},
 			Type::List(_, item) => {
 				let item = self.ts(item);
 				match item.contains(' ') {
@@ -686,8 +726,12 @@ impl Emitter<'_> {
 				}
 			}
 			Type::Option(inner) if undefinable(inner) => format!("{} | std.None", self.ts(inner)),
+			// An option inside another is a `std.Option`.
+			Type::Option(inner) if let Type::Option(some) = inner.base() => {
+				format!("std.Option<{}> | undefined", self.ts(some))
+			}
 			Type::Option(inner) => format!("{} | undefined", self.ts(inner)),
-			Type::Box(inner) | Type::Ref(_, inner) => self.ts(inner),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.ts(inner),
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => {
 				let module = self.module(ty);
 				format!("{module}.{module}")
@@ -711,7 +755,12 @@ impl Emitter<'_> {
 				format!("[{}]", elements.join(", "))
 			}
 			Type::Result(ok, err) => {
-				let (ok, err) = (self.ts(ok), self.ts(err));
+				let ok = self.ts(ok);
+				// A `()` error is the runtime's unit error.
+				let err = match **err {
+					Type::Unit => "std.UnitError".to_string(),
+					ref err => self.ts(err),
+				};
 				format!("std.Result<{ok}, {err}>")
 			}
 			ty => panic!("the TypeScript type of {ty:?}"),
@@ -804,6 +853,12 @@ impl Emitter<'_> {
 			ty if wide(ty, self.p64).is_some() => format!("_{}({v})", wide(ty, self.p64).unwrap()),
 			Type::Int(_) | Type::NonZero(_) => format!("`${{{v}}}`"),
 			Type::String | Type::Str => format!("_quoted({v})"),
+			// An option inside another is a `std.Option`.
+			Type::Option(inner) if let Type::Option(some) = inner.base() => {
+				let x = self.fresh("x");
+				let show = self.debug(&format!("{x}.value"), some);
+				format!("_option({v}, ({x}) => {x} === std.None ? \"None\" : `Some(${{{show}}})`)")
+			}
 			Type::Option(inner) => {
 				// Typed, as TypeScript infers no `T` of `T | std.None` apart from the symbol.
 				let helper = match undefinable(inner) {
@@ -928,7 +983,19 @@ impl Emitter<'_> {
 					Type::Option(inner) => (**inner).clone(),
 					_ => inner.ty.clone(),
 				};
-				self.value(inner, &want)
+				// An option inside another is a `std.Option`, wrapping what it holds.
+				match (want.base(), &inner.kind) {
+					(Type::Option(_), Kind::None) => "std.None".to_string(),
+					(Type::Option(some), Kind::Some(held)) => format!("{{ value: {} }}", self.value(held, some)),
+					(Type::Option(some), _) => {
+						assert!(
+							!matches!(some.base(), Type::Option(_)),
+							"an option three deep is written only as `Some` and `None`"
+						);
+						format!("_wrap({}, {})", self.value(inner, &want), none_of(some))
+					}
+					_ => self.value(inner, &want),
+				}
 			}
 			Kind::Tuple(elements) => self.tuple(e, elements, want),
 			Kind::List(items) => self.list(items, want),
@@ -1006,6 +1073,7 @@ impl Emitter<'_> {
 						format!("{module}.{}({v})", self.t.member(LANGUAGE, ty, "Clone"))
 					}
 					ty @ Type::List(..) if block(ty).is_some() => format!("{v}.slice()"),
+					ty @ Type::List(..) if let Some(class) = native(ty, self.p64) => format!("new {class}({v})"),
 					Type::List(..) => format!("[...{v}]"),
 					// A value, which nothing changes in place.
 					_ => v,
@@ -1196,7 +1264,10 @@ impl Emitter<'_> {
 		let p64 = self.p64;
 		let Some(element) = block(&ty) else {
 			let parts: Vec<String> = items.iter().map(|e| self.value(e, &item)).collect();
-			return format!("[{}]", parts.join(", "));
+			return match native(&ty, self.p64) {
+				Some(class) => format!("new {class}([{}])", parts.join(", ")),
+				None => format!("[{}]", parts.join(", ")),
+			};
 		};
 		// A block's items: integers past 32 bits as `bigint`s, and floats as their bits, a
 		// literal's spelled, another's read from the value the script holds.
@@ -1309,16 +1380,25 @@ impl Emitter<'_> {
 	}
 }
 
-/// Whether a value of `ty` can be `undefined`, so its `Option` keeps `None` apart as `std.None`.
+/// Whether a value of `ty` is `undefined`, `()`, so its `Option` keeps `None` apart as
+/// `std.None`. An `Option` inside another is a `std.Option` instead.
 fn undefinable(ty: &Type) -> bool {
-	matches!(ty.base(), Type::Unit | Type::Option(_))
+	matches!(ty.base(), Type::Unit)
 }
 
 /// The `None` of the option `ty`: `std.None` where its `Some` may be `undefined`.
 fn none(ty: &Type) -> &'static str {
 	match unref(ty).base() {
-		Type::Option(inner) if undefinable(inner) => "std.None",
+		Type::Option(inner) => none_of(inner),
 		_ => "undefined",
+	}
+}
+
+/// The `None` of an `Option<ty>`.
+fn none_of(ty: &Type) -> &'static str {
+	match undefinable(ty) {
+		true => "std.None",
+		false => "undefined",
 	}
 }
 

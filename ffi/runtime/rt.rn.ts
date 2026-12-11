@@ -12,12 +12,14 @@ import {
 	Cancelled,
 	char,
 	i64Halves,
+	i128Words,
 	int,
 	None,
 	failed,
 	ready,
 	registerCall,
 	u64Halves,
+	UnitError,
 	type Call,
 	type f32,
 	type f64,
@@ -191,6 +193,8 @@ export function load(m: Module): Promise<void> {
 
 // Taken at load, so no caller's replacement of the global sees a copy Rust returned.
 const U8 = Uint8Array;
+const M = Map;
+const S = Set;
 
 /** What the JSI module calls of this runtime. */
 const kit = {
@@ -231,12 +235,20 @@ const kit = {
 	u64Halves,
 	i64Halves,
 	u128Words,
+	i128Words,
 	f32Bits,
 	f64Bits,
 	pending,
 	ready,
 	failed,
 	cancelled: () => new Cancelled(),
+	unitError: () => new UnitError(),
+	// A `HashMap` or `HashSet` that crosses as a `Map` or `Set`: the items of one passed in,
+	// and one made of the items Rust returns.
+	itemsMap,
+	itemsSet,
+	map: (pairs: [unknown, unknown][]) => new M(pairs),
+	set: (items: unknown[]) => new S(items),
 	isCancelled: (e: unknown) => e instanceof Cancelled,
 	cancelCall: (p: Promise<unknown>) => callCancel(p)?.(),
 };

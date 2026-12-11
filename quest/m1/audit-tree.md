@@ -8,6 +8,6 @@ Run the `tree` audit: `quest audit tree` prints what it checks, what each findin
 
 - tree
 
-## Required
+## Scheduled
 
-- [m0](/quest/m0/README.md) - the audit runs after it
+- 2027-02-08 - staggered audit cadence (avoids deadlocking on recurring m0 quests)

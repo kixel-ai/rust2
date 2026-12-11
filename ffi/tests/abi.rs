@@ -70,7 +70,12 @@ fn minor_is_abi() {
 
 /// The `#[repr(C)]` types a library reads only through its own handles, whose fields no other
 /// library or binding sees, by file and name, which the snapshot shows without fields.
-const OPAQUE: [(&str, &str); 2] = [("future.rs", "Future"), ("future.rs", "Typed")];
+const OPAQUE: [(&str, &str); 4] = [
+	("future.rs", "Future"),
+	("future.rs", "Typed"),
+	("lend.rs", "Node"),
+	("refs.rs", "Derived"),
+];
 
 /// The private constants a binding hard-codes, by file and name, which the snapshot holds
 /// beside every `pub` one. A private constant apart from these is the runtime's own.

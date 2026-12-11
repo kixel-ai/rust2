@@ -20,8 +20,8 @@ use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::strip_refs;
-use crate::ir::{Closure, Family, Function, FutureOutput, Int, Type};
-use crate::web::{GLUE, field_names, lends, method_names, undefinable, variant_fields};
+use crate::ir::{Closure, Collection, Family, Function, FutureOutput, Int, Type};
+use crate::web::{GLUE, Native, field_names, lends, method_names, native, nested, undefinable, variant_fields};
 
 const RUNTIME: &str = include_str!("../runtime/rt.jsi.hpp");
 
@@ -468,7 +468,8 @@ impl<'a> Gen<'a> {
 			Type::Int(_) | Type::NonZero(_) | Type::Char => format!("jsi::Value(static_cast<double>({e}))"),
 			Type::F32 => format!("r::of_f32(rt, {e})"),
 			Type::F64 => format!("r::of_f64(rt, {e})"),
-			Type::U128 => format!("r::of_u128(rt, {e})"),
+			Type::U128 | Type::NonZeroU128 => format!("r::of_u128(rt, {e})"),
+			Type::I128 | Type::NonZeroI128 => format!("r::of_i128(rt, {e})"),
 			Type::Str | Type::String => format!("r::str(rt, {e}, {o})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("r::u8s(rt, {e}, {o})"),
 			Type::Path | Type::PathBuf => format!("r::of_path(rt, {e}, {o})"),
@@ -495,7 +496,7 @@ impl<'a> Gen<'a> {
 				let some = self.lift(inner.base(), e, own);
 				format!("(({e}).ptr == nullptr ? jsi::Value::undefined() : {some})")
 			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e, own),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e, own),
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
 				let lift = self.enum_lift(*i);
 				format!("{lift}(rt, {e})")
@@ -503,6 +504,7 @@ impl<'a> Gen<'a> {
 			Type::Record(_)
 			| Type::Enum(_)
 			| Type::Option(_)
+			| Type::Result(..)
 			| Type::List(..)
 			| Type::Tuple(_)
 			| Type::Range(_)
@@ -512,6 +514,15 @@ impl<'a> Gen<'a> {
 				format!("{r}(rt, {e}, {o})")
 			}
 			other => unreachable!("{other:?} is never lifted"),
+		}
+	}
+
+	/// The error `err` of a failed call, owned in `o_err`: a new `std.UnitError` for `()`,
+	/// which C passes no value of.
+	fn error_lift(&mut self, err: &Type) -> String {
+		match err {
+			Type::Unit => "r::unit_error(rt)".to_string(),
+			err => self.lift(err, "o_err", true),
 		}
 	}
 
@@ -711,12 +722,39 @@ impl<'a> Gen<'a> {
 				)
 			}
 			Type::Option(inner) => {
-				let value = self.lift_o(inner, "v.value");
+				// An option inside is a `std.Option`. Where its `Some` holds a nullable or `()`,
+				// the value its own reader gives tells its `None` apart; else it is read here, as
+				// its reader would give an option it holds in another form.
+				let value = match nested(inner) {
+					Some(some) if Abi::nullable(some) || undefinable(some) => {
+						format!(
+							"r::wrapped(rt, {}, {})",
+							self.lift_o(inner, "v.value"),
+							undefinable(some)
+						)
+					}
+					Some(some) => format!(
+						"(v.value.some ? r::some(rt, {}) : jsi::Value(rt, r::W(rt).none))",
+						self.lift_o(some, "v.value.value")
+					),
+					None => self.lift_o(inner, "v.value"),
+				};
 				let none = match undefinable(inner) {
 					true => "jsi::Value(rt, r::W(rt).none)",
 					false => "jsi::Value::undefined()",
 				};
 				format!("return v.some ? {value} : {none};")
+			}
+			Type::Result(ok, err) => {
+				let value = match **ok {
+					Type::Unit => "jsi::Value::undefined()".to_string(),
+					_ => self.lift_o(ok, "v.value"),
+				};
+				let error = match **err {
+					Type::Unit => "r::unit_error(rt)".to_string(),
+					_ => self.lift_o(err, "v.error"),
+				};
+				format!("if (v.ok) {{\n\treturn r::ok(rt, {value});\n}}\nreturn r::err(rt, {error});")
 			}
 			Type::List(..) if let Some(block) = ty.block() => {
 				let array = crate::web::typed_array(block);
@@ -726,8 +764,13 @@ impl<'a> Gen<'a> {
 			}
 			Type::List(_, elem) => {
 				let item = self.lift_o(elem, "v.ptr[i]");
+				let made = match native(ty, true) {
+					Some(Native::Map) => "r::W(rt).map.call(rt, ::std::move(out))",
+					Some(Native::Set) => "r::W(rt).set.call(rt, ::std::move(out))",
+					None => "out",
+				};
 				format!(
-					"jsi::Array out(rt, v.len);\nfor (::std::size_t i = 0; i < v.len; i++) {{\n\tout.setValueAtIndex(rt, i, {item});\n}}\nif (o) {{\n\t{c} rest = v;\n\trest.len = 0;\n\t::{c_}_free(rest);\n}}\nreturn out;"
+					"jsi::Array out(rt, v.len);\nfor (::std::size_t i = 0; i < v.len; i++) {{\n\tout.setValueAtIndex(rt, i, {item});\n}}\nif (o) {{\n\t{c} rest = v;\n\trest.len = 0;\n\t::{c_}_free(rest);\n}}\nreturn {made};"
 				)
 			}
 			Type::Tuple(elements) => {
@@ -803,6 +846,9 @@ impl<'a> Gen<'a> {
 			Type::F32 => format!("{out} = r::f32(rt, {v});"),
 			Type::F64 => format!("{out} = r::f64(rt, {v});"),
 			Type::U128 => format!("{out} = r::u128(rt, {v});"),
+			Type::NonZeroU128 => format!("{out} = r::nonzero(rt, r::u128(rt, {v}));"),
+			Type::I128 => format!("{out} = r::i128(rt, {v});"),
+			Type::NonZeroI128 => format!("{out} = r::nonzero(rt, r::i128(rt, {v}));"),
 			Type::Str | Type::String => match take {
 				true => format!("{out} = c_buf_copy(f.utf8({v}));"),
 				false => format!("{out} = f.utf8({v});"),
@@ -846,7 +892,8 @@ impl<'a> Gen<'a> {
 					indent(&indent(&some))
 				)
 			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.lower(inner, v, out, take),
+			// An `Arc` is its object's handle, lent as a `&T` is: Rust spends an owned one.
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower(inner, v, out, take),
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
 				let lower = self.enum_lower(*i);
 				format!("{out} = {lower}(rt, {v});")
@@ -858,6 +905,7 @@ impl<'a> Gen<'a> {
 			Type::Record(_)
 			| Type::Enum(_)
 			| Type::Option(_)
+			| Type::Result(..)
 			| Type::List(..)
 			| Type::Tuple(_)
 			| Type::Range(_)
@@ -878,6 +926,18 @@ impl<'a> Gen<'a> {
 		match staged {
 			true => format!("{{&{vtable}, f.keep({check})}}"),
 			false => format!("{{&{vtable}, new r::remote(rt, {check})}}"),
+		}
+	}
+
+	/// The check of an array `ty`'s length, `len`, once it is known and before any item is
+	/// written: nothing for any other list.
+	fn length_check(&self, ty: &Type, len: &str) -> String {
+		match ty {
+			Type::List(Collection::Array(n), _) => format!(
+				"\nif ({len} != {n}) {{\n\tr::range(rt, ::std::to_string({len}) + \" items are no {}\");\n}}",
+				self.abi.spell(ty)
+			),
+			_ => String::new(),
 		}
 	}
 
@@ -958,12 +1018,45 @@ impl<'a> Gen<'a> {
 				lines.join("\n")
 			}
 			Type::Option(inner) => {
-				let some = self.lower(inner, "v", "out.value", take);
+				// An option inside is a `std.Option`. Where its `Some` holds a nullable or `()`,
+				// its own writer takes it as that value; else it is written here.
+				let some = match nested(inner) {
+					Some(some) if Abi::nullable(some) || undefinable(some) => {
+						let inner_v = format!("r::unwrapped(rt, v, {})", undefinable(some));
+						self.lower(inner, &inner_v, "out.value", take)
+					}
+					Some(some) => {
+						let lower = indent(&self.lower(some, "s", "out.value.value", take));
+						format!(
+							"if (r::none(rt, v)) {{\n\tout.value.some = false;\n}} else {{\n\tout.value.some = true;\n\tjsi::Value s = r::get(rt, r::obj(rt, v, \"Option\"), \"value\");\n{lower}\n}}"
+						)
+					}
+					None => self.lower(inner, "v", "out.value", take),
+				};
 				let none = match undefinable(inner) {
 					true => "r::none(rt, v)",
 					false => "v.isUndefined()",
 				};
 				format!("if ({none}) {{\n\tout.some = false;\n\treturn;\n}}\nout.some = true;\n{some}")
+			}
+			Type::Result(ok, err) => {
+				let side = |g: &mut Self, ty: &Type, field: &str| match ty {
+					Type::Unit => String::new(),
+					ty => {
+						let lower = g.lower(
+							ty,
+							&format!("o.getProperty(rt, \"{field}\")"),
+							&format!("out.{field}"),
+							take,
+						);
+						format!("\n{}", indent(&lower))
+					}
+				};
+				let value = side(self, ok, "value");
+				let error = side(self, err, "error");
+				format!(
+					"jsi::Object o = r::obj(rt, v, \"Result\");\njsi::Value ok = o.getProperty(rt, \"ok\");\nif (ok.isBool() && ok.getBool()) {{\n\tout.ok = true;{value}\n}} else if (ok.isBool()) {{\n\tout.ok = false;{error}\n}} else {{\n\tr::type(rt, \"a Result is Ok or Err\");\n}}"
+				)
 			}
 			Type::List(..) if take => {
 				self.errors.push(format!(
@@ -974,15 +1067,23 @@ impl<'a> Gen<'a> {
 			}
 			Type::List(..) if let Some(block) = ty.block() => {
 				let array = crate::web::typed_array(block);
+				let check = self.length_check(ty, "out.len");
 				format!(
-					"if (v.isUndefined()) {{\n\tout = {{}};\n\treturn;\n}}\nc_buf b = f.array(v, \"{array}\");\nout.ptr = reinterpret_cast<decltype(out.ptr)>(b.ptr);\nout.len = b.len / sizeof *out.ptr;\nout.owner = nullptr;"
+					"c_buf b = f.array(v, \"{array}\");\nout.ptr = reinterpret_cast<decltype(out.ptr)>(b.ptr);\nout.len = b.len / sizeof *out.ptr;{check}\nout.owner = nullptr;"
 				)
 			}
 			Type::List(_, elem) => {
 				let elem_c = self.decl(&abi.ty(elem), "");
 				let item = self.lower(elem, "x", "p[i]", false);
+				let check = self.length_check(ty, "len");
+				// A `Map`'s or `Set`'s items, as the runtime's check that it is one gives them.
+				let items = match native(ty, true) {
+					Some(Native::Map) => "r::W(rt).items_map.call(rt, v)",
+					Some(Native::Set) => "r::W(rt).items_set.call(rt, v)",
+					None => "v",
+				};
 				format!(
-					"if (v.isUndefined()) {{\n\tout = {{}};\n\treturn;\n}}\njsi::Array a = r::arr(rt, v);\n::std::size_t len = a.size(rt);\nauto *p = f.alloc<{elem_c}>(len);\nfor (::std::size_t i = 0; i < len; i++) {{\n\tjsi::Value x = a.getValueAtIndex(rt, i);\n{}\n}}\nout.ptr = p;\nout.len = len;\nout.owner = nullptr;",
+					"jsi::Array a = r::arr(rt, {items});\n::std::size_t len = a.size(rt);{check}\nauto *p = f.alloc<{elem_c}>(len);\nfor (::std::size_t i = 0; i < len; i++) {{\n\tjsi::Value x = a.getValueAtIndex(rt, i);\n{}\n}}\nout.ptr = p;\nout.len = len;\nout.owner = nullptr;",
 					indent(&item)
 				)
 			}
@@ -1262,9 +1363,7 @@ impl Gen<'_> {
 				Some(_) => format!("r::ok(rt, {ready})"),
 				None => ready,
 			};
-			let failed = err
-				.as_ref()
-				.map(|err| format!("r::err(rt, {})", self.lift(err, "o_err", true)));
+			let failed = err.as_ref().map(|err| format!("r::err(rt, {})", self.error_lift(err)));
 			// The poll, which completes the future.
 			let mut p = vec!["r::frame f(rt);".to_string()];
 			p.extend(outs_decl.iter().cloned());
@@ -1382,7 +1481,7 @@ impl Gen<'_> {
 							Type::Unit => "jsi::Value::undefined()".to_string(),
 							_ => self.lift_outs(&function.ok, &ok),
 						};
-						let error = self.lift(err, "o_err", true);
+						let error = self.error_lift(err);
 						lines.push(format!(
 							"if (r_) {{\n\treturn r::ok(rt, {value});\n}}\nreturn r::err(rt, {error});"
 						));

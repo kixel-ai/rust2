@@ -1,4 +1,4 @@
-# [L] Cross a mutable container as a reusable rs.Vec, rs.String, or rs.Bytes handle
+# [L] Cross a mutable container as a reusable std.Vec, std.String, or std.Bytes handle
 
 ## Goal
 
@@ -12,6 +12,8 @@ call or future borrows the handle exclusively, keeps its capacity, and leaves wh
 a cancelled future's partial changes included.
 
 ## Plan
+
+Decided 2026-12-07 (maintainer, `/quest-run`): this quest no longer waits on the std packages' first registry publishes, as for ffi-refs/references, since only those publishes remain there, but still waits on ffi-refs/references (rejected: keeping the std-packages epic as a blocker).
 
 The [rs.* spike](/bench/ffi/rs.md) measured a handle against today's copy and writeback in
 every `just ffi bench` binding: a fill of 100 items costs 1.4 to 7 times less as one handle
@@ -28,7 +30,7 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 - A container taken by value or returned stays the language's own list, string, or bytes,
   exposed behind uniform `rs.*` type aliases across every language (distinct from the `&mut`
   handle type) so bindings do not randomly mix `rs.*` and bare native types per language
-  (rejected: also accept `rs.Vec` as a second signature; return handles everywhere).
+  (rejected: also accept `rs.Vec` as a second signature; return handles everywhere). (Amended 2026-12-10 below.)
 - Minimal per-`T` exports, emitted only for each `T` some export takes `&mut`; a type-erased
   element vtable only once an export's instances pass the [binding package size](/bench/ffi/README.md#package-sizes) budget.
 - No record holds an `rs.*` handle, so no record needs disposal.
@@ -44,14 +46,13 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), so this quest's `rs.*` types are `std.*`, keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
 
-## Audit
-
-- deps
+Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit):
+- ✅ This quest is the sole owner of `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles (reconciled with [references](/quest/m1/ffi-refs/references.md), which keeps shared `&Vec`/`&[u8]`/`&[T]`/`&Bytes` on strict `.as_ref()` and skips parallel value-node handles for mutable containers), and drops the redundant `std.Bool`/`std.U32` primitive alias mandate (matching Go, Python, and Kotlin already landed on `main`).
 
 ## Required
 
-- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where the `std.*` container handles live
-- [Ref and RefMut](/quest/m1/ffi-refs/references.md) - a `&mut` container handle borrows through `RefMut<T>`'s rules, as the [Ref and iterator spike](/bench/ffi/refs.md) reconciles them
+- [Core std_ref ABI and C references](/quest/m1/ffi-refs/references.md) - a `&mut` container handle borrows through `RefMut<T>`'s rules
+- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates per-language backends before wiring container handles across bindings
 
 ## Related
 

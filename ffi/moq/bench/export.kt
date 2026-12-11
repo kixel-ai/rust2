@@ -115,7 +115,7 @@ fun <T> concurrent(handles: List<T>, call: (T) -> Int): Span {
 // as the broadcast's pool, which nothing polls, evicts none, so each case that writes groups
 // writes them to a track of its own, closed once it ends: a round holds one case's frames at
 // a time instead of every case's, about 2 GB.
-fun track(broadcast: BroadcastProducer, name: String) = broadcast.createTrack(name, TrackInfo.default().withTimescale(Timescale.MICRO).withMaxAge(null))!!
+fun track(broadcast: BroadcastProducer, name: String) = broadcast.createTrack(Str(name), TrackInfo.default().withTimescale(Timescale.MICRO).withMaxAge(null))!!
 
 private val created = ClockInstant.ZERO
 

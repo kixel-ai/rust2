@@ -594,8 +594,9 @@ fn registry() -> &'static Registry {
 
 /// The runtime's entries, at the start of the registry: the awaitable a pending future
 /// is, the runtime's `Duration`, `_resume`, which schedules the running loop's dispatch,
-/// `Waker`, `_Pollable`, which runs an awaitable Rust polls, `ipaddress`'s two classes, and
-/// `_drains`, which returns the running loop's queue.
+/// `Waker`, `_Pollable`, which runs an awaitable Rust polls, `ipaddress`'s two classes,
+/// `_drains`, which returns the running loop's queue, and the runtime's `Str`, `Scalar`, and
+/// `NonZero`.
 pub const T_FUTURE: usize = 0;
 const T_DURATION: usize = 1;
 const T_RESUME: usize = 2;
@@ -604,6 +605,9 @@ const T_POLLABLE: usize = 4;
 const T_IPV4: usize = 5;
 const T_IPV6: usize = 6;
 const T_DRAINS: usize = 7;
+const T_STR: usize = 8;
+const T_SCALAR: usize = 9;
+const T_NONZERO: usize = 10;
 
 /// The class registered at `index`.
 pub fn ty(index: usize) -> *mut PyObject {
@@ -782,12 +786,28 @@ pub fn int_in<T: TryFrom<i128>>(obj: *mut PyObject) -> R<T> {
 	T::try_from(value).or_else(|_| overflow_int::<T>())
 }
 
-/// A `NonZero<T>`'s integer, as `int_in`, with a zero raising `ValueError`.
+/// A `NonZero<T>`'s integer, from the runtime's `NonZero`, as `int_in`: one made bypassing
+/// its constructor, which checks it, raises `ValueError` for a zero still.
 pub fn nonzero_in<T: TryFrom<i128> + Default + PartialEq>(obj: *mut PyObject) -> R<T> {
+	if !is(obj, T_NONZERO) {
+		return expected(obj, T_NONZERO);
+	}
 	let value = int_in::<T>(obj)?;
 	match value == T::default() {
 		true => value_error("a NonZero is zero"),
 		false => Ok(value),
+	}
+}
+
+/// The runtime's `NonZero` of a nonzero `int` Rust returned, made by `int`'s own
+/// constructor, which skips `NonZero`'s Python `__new__`, whose check a `NonZero<T>` passes.
+pub fn nonzero_out(int: R<Obj>) -> R<Obj> {
+	let args = tuple(vec![int])?;
+	// SAFETY: the thread is attached; `int`'s `tp_new` takes a subclass and, as `int(x)`
+	// does, its arguments.
+	unsafe {
+		let new: newfunc = std::mem::transmute(PyType_GetSlot(&raw mut PyLong_Type, Py_tp_new));
+		Obj::new(new(ty(T_NONZERO).cast(), args.ptr(), null_mut()))
 	}
 }
 
@@ -839,6 +859,77 @@ pub fn u128_out(value: rt::U128) -> R<Obj> {
 	}
 }
 
+/// An `i128`'s two's complement bits, from any `int` or object with `__index__` in its range.
+pub fn i128_in(obj: *mut PyObject) -> R<rt::U128> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		let index = Obj::new(PyNumber_Index(obj))?;
+		let shift = uint_out(64)?;
+		// `>>` floors, so an `i128`'s high half is an `i64`, its sign included.
+		let high = Obj::new(PyNumber_Rshift(index.ptr(), shift.ptr()))?;
+		let mut over = 0;
+		let hi = PyLong_AsLongLongAndOverflow(high.ptr(), &mut over);
+		if over != 0 {
+			return overflow("int out of range for Rust's i128");
+		}
+		if hi == -1 && !PyErr_Occurred().is_null() {
+			return Err(Raised);
+		}
+		// The low 64 bits of its two's complement, which a negative int has too.
+		let lo = PyLong_AsUnsignedLongLongMask(index.ptr());
+		if lo == u64::MAX && !PyErr_Occurred().is_null() {
+			return Err(Raised);
+		}
+		Ok(rt::U128 { lo, hi: hi as u64 })
+	}
+}
+
+/// An `i128` of the two's complement bits `value`.
+pub fn i128_out(value: rt::U128) -> R<Obj> {
+	match value.hi as i64 {
+		0 => uint_out(value.lo),
+		-1 if (value.lo as i64) < 0 => int_out(value.lo as i64),
+		hi => {
+			// SAFETY: the thread is attached, and each operand is live; `|` of a negative
+			// int takes its two's complement, so the low bits are `lo`'s.
+			unsafe {
+				let high = Obj::new(PyNumber_Lshift(int_out(hi)?.ptr(), uint_out(64)?.ptr()))?;
+				Obj::new(PyNumber_Or(high.ptr(), uint_out(value.lo)?.ptr()))
+			}
+		}
+	}
+}
+
+/// A wide `NonZero`'s bits, which `bits` reads of `obj`, raising `TypeError` unless it is the
+/// runtime's `NonZero` and `ValueError` if they are zero.
+pub fn nonzero_wide(obj: *mut PyObject, bits: fn(*mut PyObject) -> R<rt::U128>) -> R<rt::U128> {
+	if !is(obj, T_NONZERO) {
+		return expected(obj, T_NONZERO);
+	}
+	let bits = bits(obj)?;
+	match bits.lo == 0 && bits.hi == 0 {
+		true => value_error("a NonZero is zero"),
+		false => Ok(bits),
+	}
+}
+
+/// A `[T; n]`'s items, which `list` read, raising `ValueError` unless there are `n`.
+pub fn sized<T>(list: R<rt::List<T>>, n: usize) -> R<rt::List<T>> {
+	let list = list?;
+	match list.len == n {
+		true => Ok(list),
+		false => value_error(&format!("expected an array of {n} items, got {}", list.len)),
+	}
+}
+
+/// `()`, which only `None` is.
+pub fn unit_in(obj: *mut PyObject) -> R<()> {
+	match is_none(obj) {
+		true => Ok(()),
+		false => expected_named(obj, "None"),
+	}
+}
+
 pub fn float_in(obj: *mut PyObject) -> R<f64> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	let value = unsafe { PyFloat_AsDouble(obj) };
@@ -882,12 +973,13 @@ pub fn f32_out(value: f32) -> R<Obj> {
 	float_out(f64::from_bits((bits & 1 << 31) << 32 | 0x7ff0_0000_0000_0000 | (bits & 0x7f_ffff) << 29))
 }
 
-/// A `char`, from a `str` of one code point that is a Unicode scalar value.
+/// A `char`, from the runtime's `Scalar`: one made bypassing its constructor, which checks
+/// it, raises still for what is not one Unicode scalar value.
 pub fn char_in(obj: *mut PyObject) -> R<u32> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
-		if PyUnicode_Check(obj) == 0 || PyUnicode_GetLength(obj) != 1 {
-			return expected_named(obj, "a str of one character");
+		if !is(obj, T_SCALAR) || PyUnicode_GetLength(obj) != 1 {
+			return expected(obj, T_SCALAR);
 		}
 		let code = PyUnicode_ReadChar(obj, 0);
 		match char::from_u32(code) {
@@ -899,12 +991,42 @@ pub fn char_in(obj: *mut PyObject) -> R<u32> {
 
 pub fn char_out(code: u32) -> R<Obj> {
 	// SAFETY: the thread is attached.
-	unsafe { Obj::new(PyUnicode_FromOrdinal(code as c_int)) }
+	let text = unsafe { Obj::new(PyUnicode_FromOrdinal(code as c_int)) }?;
+	of_str(text, T_SCALAR)
 }
 
-/// A view of a `str`'s UTF-8, which Python caches in the string, so it lives as long as
-/// `obj`: the caller keeps `obj` for the call.
+/// `text` as the runtime's subclass of `str` registered at `index`, made by `str`'s own
+/// constructor, which skips the subclass's Python `__new__`, whose check Rust's text passes.
+fn of_str(text: Obj, index: usize) -> R<Obj> {
+	let args = tuple(vec![Ok(text)])?;
+	// SAFETY: the thread is attached; `str`'s `tp_new` takes a subclass and, as `str(text)`
+	// does, its arguments.
+	unsafe {
+		let new: newfunc = std::mem::transmute(PyType_GetSlot(&raw mut PyUnicode_Type, Py_tp_new));
+		Obj::new(new(ty(index).cast(), args.ptr(), null_mut()))
+	}
+}
+
+/// A view of the runtime's `Str`'s UTF-8, which Python caches in the string, so it lives as
+/// long as `obj`: the caller keeps `obj` for the call. CPython's UTF-8 of a `str` is UTF-8,
+/// raising for a lone surrogate in one made bypassing `Str`'s constructor, so the glue reads
+/// it as text unchecked.
 pub fn str_in(obj: *mut PyObject) -> R<rt::Buf> {
+	if !is(obj, T_STR) {
+		return expected(obj, T_STR);
+	}
+	Ok(rt::Buf::text(utf8(obj)?))
+}
+
+/// A view of any `str`'s UTF-8, as text an awaitable produces or raises, which Python hands
+/// back rather than passing to a call: the caller keeps `obj` for the view.
+pub fn text_in(obj: *mut PyObject) -> R<rt::Buf> {
+	Ok(rt::Buf::text(utf8(obj)?))
+}
+
+/// A `str`'s UTF-8, of any `str`, as the runtime reads a socket address's host or an
+/// exception's message: it lives as long as `obj`, which the caller keeps.
+fn utf8<'a>(obj: *mut PyObject) -> R<&'a str> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		if PyUnicode_Check(obj) == 0 {
@@ -915,16 +1037,26 @@ pub fn str_in(obj: *mut PyObject) -> R<rt::Buf> {
 		if ptr.is_null() {
 			return Err(Raised);
 		}
-		Ok(rt::Buf {
-			ptr: ptr.cast(),
-			len: len as usize,
-			owner: null_mut(),
-		})
+		// SAFETY: CPython's UTF-8 of a `str`, raising above for a lone surrogate, which lives
+		// as long as `obj`.
+		Ok(std::str::from_utf8_unchecked(std::slice::from_raw_parts(ptr.cast::<u8>(), len as usize)))
 	}
 }
 
-/// A `str` of a buffer of UTF-8 Rust returned, freeing it.
+/// The runtime's `Str` of a buffer of UTF-8 Rust returned, freeing it.
 pub fn str_out(buf: rt::Buf) -> R<Obj> {
+	// SAFETY: a buffer Rust returned, freed once copied.
+	let text = unsafe {
+		let text = Obj::new(PyUnicode_FromStringAndSize(buf.ptr.cast(), buf.len as Py_ssize_t));
+		buf.free();
+		text
+	}?;
+	of_str(text, T_STR)
+}
+
+/// A `str` of a buffer of UTF-8 Rust returned, freeing it: text Python reads alone, as an
+/// object's `__str__` and `__repr__` are.
+pub fn text_out(buf: rt::Buf) -> R<Obj> {
 	// SAFETY: a buffer Rust returned, freed once copied.
 	unsafe {
 		let str = Obj::new(PyUnicode_FromStringAndSize(buf.ptr.cast(), buf.len as Py_ssize_t));
@@ -1065,7 +1197,7 @@ macro_rules! number {
 }
 
 number!(
-	u16 => c"H" Unsigned, u32 => c"I" Unsigned, u64 => c"Q" Unsigned,
+	u8 => c"B" Unsigned, u16 => c"H" Unsigned, u32 => c"I" Unsigned, u64 => c"Q" Unsigned,
 	i8 => c"b" Signed, i16 => c"h" Signed, i32 => c"i" Signed, i64 => c"q" Signed,
 	f32 => c"f" Float, f64 => c"d" Float
 );
@@ -1483,9 +1615,7 @@ fn socket_in(obj: *mut PyObject, family: Family) -> R<std::net::SocketAddr> {
 	}
 	// SAFETY: in range.
 	let item = |n| unsafe { PyTuple_GetItem(obj, n) };
-	let host = str_in(item(0))?;
-	// SAFETY: a view of the host's UTF-8, which the tuple keeps.
-	let host = unsafe { host.str("python") };
+	let host = utf8(item(0))?;
 	let Ok(ip) = host.parse::<std::net::IpAddr>() else {
 		return value_error(&format!("{host:?} is no numeric IP address"));
 	};
@@ -1731,6 +1861,47 @@ pub fn list_out<T: Copy + 'static>(list: rt::List<T>, mut each: impl FnMut(T) ->
 	}
 }
 
+/// The `(key, value)` pairs of any mapping, each read by `each` as a tuple of two, held for
+/// the call: a native `HashMap`, whose keys the mapping holds apart as Rust's `Eq` does.
+pub fn map_in<T: Copy + 'static>(
+	obj: *mut PyObject,
+	s: &mut Scope,
+	each: impl FnMut(*mut PyObject, &mut Scope) -> R<T>,
+) -> R<rt::List<T>> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		// A list of pairs has no `items`, which `PyMapping_Items` would raise as an
+		// `AttributeError`, no `TypeError`.
+		if PyDict_Check(obj) == 0 && PyObject_HasAttrString(obj, c"items".as_ptr()) == 0 {
+			return expected_named(obj, "a mapping");
+		}
+		let items = s.keep(Obj::new(PyMapping_Items(obj))?);
+		list_in(items, s, each)
+	}
+}
+
+/// A `dict` of the pairs of an array Rust returned, each made a tuple of two by `each`, as
+/// `list_out` makes them.
+pub fn dict_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	let pairs = list_out(list, each)?;
+	// SAFETY: the thread is attached, and `pairs` a list of tuples of two.
+	unsafe {
+		let dict = Obj::new(PyDict_New())?;
+		match PyDict_MergeFromSeq2(dict.ptr(), pairs.ptr(), 1) {
+			0 => Ok(dict),
+			_ => Err(Raised),
+		}
+	}
+}
+
+/// A `set` of the items of an array Rust returned, each made by `each`, as `list_out` makes
+/// them.
+pub fn set_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	let items = list_out(list, each)?;
+	// SAFETY: the thread is attached, and `items` a list.
+	unsafe { Obj::new(PySet_New(items.ptr())) }
+}
+
 /// An instance of the class registered at `index` with `fields` set, each made before
 /// any error is returned, so each frees what Rust handed over. Made as `object.__new__`
 /// makes one and set as `object.__setattr__` sets, so no `__init__` runs.
@@ -1892,12 +2063,11 @@ pub unsafe extern "C" fn free_closure(data: *mut c_void) {
 	})
 }
 
-/// A copy of the `str` `obj`'s UTF-8 that Rust owns, as `<prefix>_buf_copy` makes one, for
-/// a closure to hand Rust.
-pub fn str_given(obj: *mut PyObject) -> R<rt::Buf> {
-	let view = str_in(obj)?;
-	// SAFETY: a view of `obj`'s UTF-8, which the caller keeps.
-	Ok(rt::Buf::vec(unsafe { view.bytes("str") }.to_vec()))
+/// A copy of any `str`'s UTF-8 that Rust owns, as `<prefix>_buf_copy` makes one: text a
+/// closure returns, or an exception's message. Python hands it back rather than passing it
+/// to a call, so a plain `str` does, its UTF-8 checked as CPython encodes it.
+pub fn text_given(obj: *mut PyObject) -> R<rt::Buf> {
+	Ok(rt::Buf::vec(utf8(obj)?.as_bytes().to_vec()))
 }
 
 static ERROR: Key = Key::new(c"error");
@@ -1917,7 +2087,7 @@ fn caught(class: *mut PyObject, message: impl FnOnce(*mut PyObject) -> R<Obj>) -
 		let _ = (Obj::new(kind), Obj::new(trace));
 		let value = Obj::new(value)?;
 		let message = message(value.ptr())?;
-		str_given(message.ptr())
+		text_given(message.ptr())
 	}
 }
 

@@ -1,9 +1,10 @@
 //! What a sparse index says each crate published, and the `.crate` archives it serves.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail, ensure};
-use semver::Version;
+use semver::{Version, VersionReq};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -37,6 +38,43 @@ pub struct Entry {
 	pub yanked: bool,
 	/// The archive's SHA-256, in hex.
 	pub cksum: String,
+	#[serde(default)]
+	pub deps: Vec<Dependency>,
+	#[serde(default)]
+	pub features: BTreeMap<String, Vec<String>>,
+	#[serde(default)]
+	pub features2: BTreeMap<String, Vec<String>>,
+}
+
+/// A published dependency as Cargo's sparse index records it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Dependency {
+	pub name: String,
+	pub package: Option<String>,
+	pub req: String,
+	pub kind: Option<String>,
+	pub registry: Option<String>,
+	#[serde(default)]
+	pub features: Vec<String>,
+	#[serde(default)]
+	pub optional: bool,
+}
+
+impl Entry {
+	/// Whether a dependent can request these feature names.
+	pub fn supports(&self, requested: &[String]) -> bool {
+		requested.iter().all(|name| {
+			self.features.contains_key(name)
+				|| self.features2.contains_key(name)
+				|| self.deps.iter().any(|dep| dep.optional && dep.name == *name)
+					&& !self
+						.features
+						.values()
+						.chain(self.features2.values())
+						.flatten()
+						.any(|item| item.strip_prefix("dep:") == Some(name))
+		})
+	}
 }
 
 #[derive(Deserialize)]
@@ -194,6 +232,14 @@ pub fn latest(entries: &[Entry]) -> Option<&Entry> {
 		.max_by(|a, b| a.vers.cmp(&b.vers))
 }
 
+/// The newest usable published version that a packaged requirement accepts.
+pub fn matching<'a>(entries: &'a [Entry], req: &VersionReq, features: &[String]) -> Option<&'a Entry> {
+	entries
+		.iter()
+		.filter(|e| !e.yanked && req.matches(&e.vers) && e.supports(features))
+		.max_by(|a, b| a.vers.cmp(&b.vers))
+}
+
 /// A crate's file in the sparse index layout, lowercased as the index stores it.
 fn path(name: &str) -> String {
 	let lower = name.to_ascii_lowercase();
@@ -228,6 +274,9 @@ mod tests {
 			vers: Version::new(0, 17, 19),
 			yanked: false,
 			cksum: "ab".into(),
+			deps: Vec::new(),
+			features: BTreeMap::new(),
+			features2: BTreeMap::new(),
 		};
 		assert_eq!(
 			dl("https://static.crates.io/crates", "moq-relay", &entry),
@@ -249,6 +298,9 @@ mod tests {
 			vers: Version::parse(v).unwrap(),
 			yanked,
 			cksum: String::new(),
+			deps: Vec::new(),
+			features: BTreeMap::new(),
+			features2: BTreeMap::new(),
 		};
 		let entries = [
 			entry("0.1.0", false),

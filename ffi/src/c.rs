@@ -265,6 +265,9 @@ impl Header<'_> {
 		for name in abi.tuples.keys() {
 			self.value(&Ty::Struct(name.clone()));
 		}
+		for name in abi.results.keys() {
+			self.value(&Ty::Struct(name.clone()));
+		}
 		for i in 0..api.records.len() {
 			self.value(&Ty::Struct(abi.record(i)));
 		}
@@ -514,7 +517,7 @@ typedef struct {future} {{
 			};
 			let free = abi::join(name, "free");
 			self.line(format!(
-				"/** A Vec. Passed in, an array Rust reads during the call and never frees. Returned,\n * an array to free once with {free}, which frees its first len elements too:\n * set len to 0 first to keep them. A null ptr is None. */\ntypedef struct {name} {{\n\t{ptr};\n\tsize_t len;\n\tvoid *owner;\n}} {name};\n\nvoid {free}({name} vec);\n"
+				"/** A Vec. Passed in, an array Rust reads during the call and never frees, but in a\n * `&mut self` receiver Rust writes back, which frees it as it writes the replacement. Returned,\n * an array to free once with {free}, which frees its first len elements too:\n * set len to 0 first to keep them. A null ptr is None. */\ntypedef struct {name} {{\n\t{ptr};\n\tsize_t len;\n\tvoid *owner;\n}} {name};\n\nvoid {free}({name} vec);\n"
 			));
 			return;
 		}
@@ -524,6 +527,21 @@ typedef struct {future} {{
 			let value = self.decl(&inner, "value");
 			self.line(format!(
 				"typedef struct {name} {{\n\tbool some;\n\t{value};\n}} {name};\n"
+			));
+			return;
+		}
+		if let Some((ok, err)) = abi.results.get(name) {
+			let mut decls = vec!["\tbool ok;".to_string()];
+			for (ty, field) in [(ok, "value"), (err, "error")] {
+				let ty = abi.ty(ty);
+				if ty != Ty::Void {
+					self.value(&ty);
+					decls.push(format!("\t{};", self.decl(&ty, field)));
+				}
+			}
+			self.line(format!(
+				"/** A Result: its value if ok, else its error, the other zeroed. */\ntypedef struct {name} {{\n{}\n}} {name};\n",
+				decls.join("\n")
 			));
 			return;
 		}
@@ -698,7 +716,7 @@ typedef struct {future} {{
 			));
 		}
 		if matches!(export.call.params.first(), Some((_, Ty::InOut(_)))) {
-			docs.push_str("\n\nRust writes what the call left in `self` back in place.");
+			docs.push_str("\n\nRust writes what the call left in `self` back in place, freeing any owned buffers and lists it held as it writes their replacements: keep one past the call only as a second owner.");
 		}
 		for param in function.params.iter().filter(|p| p.ty.written()) {
 			let name = abi::escape(&param.name);
@@ -966,6 +984,7 @@ pub(crate) fn strip_nested_refs(ty: &Type) -> Type {
 		Type::Option(inner) => Type::Option(Box::new(strip_nested_refs(inner))),
 		Type::Box(inner) => Type::Box(Box::new(strip_nested_refs(inner))),
 		Type::List(c, inner) => Type::List(*c, Box::new(strip_nested_refs(inner))),
+		Type::Result(ok, err) => Type::Result(Box::new(strip_nested_refs(ok)), Box::new(strip_nested_refs(err))),
 		Type::Tuple(elements) => Type::Tuple(elements.iter().map(strip_nested_refs).collect()),
 		ty => ty.clone(),
 	}

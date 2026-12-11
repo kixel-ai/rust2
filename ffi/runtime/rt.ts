@@ -29,6 +29,9 @@ import {
 	type i64,
 	i64Of,
 	i64Halves,
+	type i128,
+	i128Of,
+	i128Words,
 	int,
 	ready,
 	u64Halves,
@@ -106,6 +109,23 @@ export function opaqueMade(bytes: Uint8Array): Opaque {
 /** The bytes of `v`, if it is an opaque value this binding's Rust made: never exported, so no caller changes them. */
 function opaqueBytes(v: object): Uint8Array | undefined {
 	return bytesOf(v as Opaque);
+}
+
+/** `v` as an error names it: an object as `an object`, so no getter of its runs. */
+function shown(v: unknown): string {
+	return v !== null && (typeof v === "object" || typeof v === "function") ? "an object" : String(v);
+}
+
+/** The `[key, value]` pairs of `v`, a `HashMap`'s, which throws a TypeError unless it is a `Map`. */
+export function itemsMap<K, V>(v: Map<K, V>): [K, V][] {
+	if (!(v instanceof Map)) throw new TypeError(`${shown(v)} is no Map`);
+	return Array.from(v);
+}
+
+/** The items of `v`, a `HashSet`'s, which throws a TypeError unless it is a `Set`. */
+export function itemsSet<T>(v: Set<T>): T[] {
+	if (!(v instanceof Set)) throw new TypeError(`${shown(v)} is no Set`);
+	return Array.from(v);
 }
 // #endregion shared
 
@@ -672,6 +692,19 @@ export function u128Put(p: number, v: u128): void {
 	for (let i = 0; i < 4; i++) d.setUint32(p + 4 * i, words[i], true);
 }
 
+/** The `i128` at `p`, as its two's complement bits, low 64 first. */
+export function i128Get(p: number): i128 {
+	const d = dv();
+	return i128Of(d.getInt32(p + 12, true), d.getUint32(p + 8, true), d.getUint32(p + 4, true), d.getUint32(p, true));
+}
+
+/** Write the `i128` `v` at `p`. */
+export function i128Put(p: number, v: i128): void {
+	const words = i128Words(v);
+	const d = dv();
+	for (let i = 0; i < 4; i++) d.setUint32(p + 4 * i, words[i]!, true);
+}
+
 // Typed arrays, read as the engine keeps them.
 
 // `%TypedArray%.prototype`'s own getters, taken at load and called through no method a
@@ -686,12 +719,15 @@ const offsetOf = getter<number>("byteOffset");
 const bufferOf = getter<ArrayBufferLike>("buffer");
 const tagOf = getter<string | undefined>(Symbol.toStringTag);
 
+/** The items of `v`, a list's, which throws a TypeError unless it is an array. */
+export function items<T>(v: readonly T[]): readonly T[] {
+	if (!Array.isArray(v)) throw new TypeError(`${shown(v)} is no array`);
+	return v;
+}
+
 /** How many items `v` holds, throwing a TypeError unless the engine holds it as a `kind`. */
 function typedLength(v: unknown, kind: string): number {
-	if (tagOf(v) !== kind) {
-		const shown = v !== null && (typeof v === "object" || typeof v === "function") ? "an object" : String(v);
-		throw new TypeError(`${shown} is no ${kind}`);
-	}
+	if (tagOf(v) !== kind) throw new TypeError(`${shown(v)} is no ${kind}`);
 	return lengthOf(v);
 }
 

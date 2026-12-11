@@ -492,6 +492,7 @@ impl Scope<'_> {
 					"f32" => Type::F32,
 					"f64" => Type::F64,
 					"u128" => Type::U128,
+					"i128" => Type::I128,
 					"str" => Type::Str,
 					"String" => Type::String,
 					"Bytes" => Type::Bytes,
@@ -841,6 +842,7 @@ impl Scope<'_> {
 					"String::from",
 					"Bytes::from_static",
 					"Box::new",
+					"Arc::new",
 					"PathBuf::from",
 					"Path::new",
 					"Bytes::from",
@@ -957,11 +959,12 @@ impl Scope<'_> {
 	/// literals feed: an integer past a literal's reach, a float, a duration, an address.
 	fn constant_of(&self, expr: &syn::Expr, ty: &Type) -> Option<Kind> {
 		match ty {
-			Type::Int(_) | Type::U128 | Type::NonZero(_) => match expr {
+			Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) => match expr {
 				syn::Expr::Lit(_) => None,
 				expr => {
 					let width = match ty {
 						Type::Int(int) | Type::NonZero(int) => (int.bits(), int.signed()),
+						Type::I128 => (128, true),
 						_ => (128, false),
 					};
 					let n = const_int(expr, Some(width))?;
@@ -1139,7 +1142,7 @@ impl Scope<'_> {
 				}
 				Kind::Int(n)
 			}
-			(syn::Lit::Int(i), Type::U128) => Kind::Int(Num {
+			(syn::Lit::Int(i), Type::U128 | Type::I128) => Kind::Int(Num {
 				negative: false,
 				magnitude: i.base10_parse().unwrap_or_else(|e| fail(i, e)),
 			}),
@@ -2406,6 +2409,7 @@ pub(super) fn fits(have: &Type, want: &Type) -> bool {
 	let path = |t: &Type| matches!(t, Type::Path | Type::PathBuf);
 	match (have, want) {
 		(Type::Option(a), Type::Option(b)) => fits(a, b),
+		(Type::Result(a, e), Type::Result(b, f)) => fits(a, b) && fits(e, f),
 		(Type::List(_, a), Type::List(_, b)) => fits(a, b),
 		(Type::Tuple(a), Type::Tuple(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| fits(a, b)),
 		(Type::SocketAddr(_), Type::SocketAddr(Family::Any)) | (Type::IpAddr(_), Type::IpAddr(Family::Any)) => true,

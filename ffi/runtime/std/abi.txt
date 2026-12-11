@@ -19,6 +19,7 @@ future.rs: pub const READY : i32 = 1 ;
 future.rs: pub const ERROR : i32 = 2 ;
 future.rs: # [ repr ( C ) ] pub struct Future ;
 future.rs: # [ repr ( C ) ] struct Typed < F , L > ;
+lend.rs: # [ repr ( C ) ] pub struct Node ;
 lib.rs: # [ derive ( Clone , Copy , Debug , PartialEq , Eq ) ] # [ repr ( i32 ) ] pub enum Status { Moved = 1 , Exclusive = 2 , Borrowed = 3 , Thread = 4 , Lent = 5 , Outlived = 6 , NotSend = 7 , }
 lib.rs: Status :: pub const ALL : [ Self ; 7 ] = [ Self : : Moved , Self : : Exclusive , Self : : Borrowed , Self : : Thread , Self : : Lent , Self : : Outlived , Self : : NotSend , ] ;
 lib.rs: pub const ABI : u32 = 2 ;
@@ -55,3 +56,5 @@ node.rs: const TOKENS : u64 = 1 < < 20 ;
 node.rs: # [ repr ( C ) ] pub struct Fns { wake : unsafe extern "C" fn ( * mut c_void ) , waker_drop : unsafe extern "C" fn ( * mut c_void ) , free : unsafe extern "C" fn ( * mut c_void ) , future_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker ) - > bool , reader_read : unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut rt : : Buf ) - > bool , reader_seek : unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut rt : : Buf ) - > bool , value_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker , * mut c_void ) - > bool , }
 node.rs: pub const FREE : unsafe extern "C" fn ( * mut c_void ) = rust2_free ;
 node.rs: const PROTOCOL : u32 = 1 ;
+refs.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy , Debug , PartialEq , Eq ) ] pub struct Ref { pub ptr : * const c_void , pub len : usize , pub node : * const c_void , pub epoch_and_kind : u64 , }
+refs.rs: # [ repr ( C ) ] pub struct Derived ;

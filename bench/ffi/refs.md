@@ -34,7 +34,8 @@ or more roots: the rows that exercise either are marked.
 ## The design
 
 Every lender, an owned handle or a `RefMut`, is a **node**: a borrow lock (today's
-`Borrow`) and a state word, a 63-bit epoch beside a `LENT_MUT` bit. Nodes live in type-stable
+`Borrow`) and a state word, a 63-bit epoch beside a `LENT_MUT` bit (51 bits in the runtime,
+which counts the uses in progress through a loan in the same word). Nodes live in type-stable
 memory, never returned to the allocator, so a node's address stays a node's and its epoch
 says whose. A **`Ref<T>`** is a plain value: the referent's pointer (and length, for `str`
 and `[T]`) and, for each lender
@@ -330,7 +331,7 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      the handle), an `Option<&mut>`, or a callback; a returned `&mut [T]` borrowing one is
      a `RefMut<[T]>`. So that quest keeps its handle types, their per-`T` methods, and its
      by-value rule, and drops any borrow machinery of its own.
-   - [Value gaps](/quest/m1/ffi-rs/value-gaps.md): a `&mut self` method of an all-`pub`
+   - [Value gaps](https://github.com/kixel-ai/rust2/pull/1519): a `&mut self` method of an all-`pub`
      record keeps writing back the caller's copy in a sync call whose borrow does not
      escape, which is exact, since the caller's copy is the place it mutates; a record
      reached through a `RefMut<Record>` is mutated in place. A `&mut self` method of a

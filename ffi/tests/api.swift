@@ -556,6 +556,18 @@ func checks() {
 	check(try! NonZero<Int8>(.min) < NonZero(1), "a NonZero compares as its integer")
 	let debuggable: any CustomDebugStringConvertible = nonZeros()
 	check(debuggable.debugDescription == describeNonZeros(nonZeros()), "a record of NonZero is Debug")
+	// The widest zero, and an array of the wrong length, make none either, so no call checks.
+	check(refused("NonZero(_:)") { _ = try NonZero<U128>(0) }, "a zero makes no NonZero<U128>")
+	check(refused("NonZero(_:)") { _ = try NonZero<I128>(0) }, "a zero makes no NonZero<I128>")
+	check(refused("FixedArray3(_:)") { _ = try FixedArray3<UInt16>([1, 2]) }, "two items make no [u16; 3]")
+	check(I128(high: .min, low: 0).description == "-170141183460469231731687303715884105728", "the least I128's digits")
+	// A shared `Arc` lends its value only shared, and an owned handle's value moves into the
+	// `Arc` a call takes, spending the handle.
+	var shared = sharedPinboard()
+	check(refused("Pinboard.clear") { try shared.clear() }, "a shared Arc refuses &mut")
+	let own = Pinboard.new()
+	check(!(try! isSharedPinboard(own, "d")), "an owned handle moves into its own Arc")
+	check(refused("Pinboard.posts") { _ = try own.posts() }, "an owned handle an Arc took is spent")
 	lossless()
 	print("checks ok")
 }

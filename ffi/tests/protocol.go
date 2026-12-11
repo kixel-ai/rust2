@@ -19,6 +19,15 @@ import (
 	"rust2.kixel.ai/std/v2"
 )
 
+// text is s as Rust's text.
+func text(s string) std.Str {
+	v, err := std.StrOf(s)
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
 // A failed check's message, after the function's name, and the status it names.
 var statuses = []struct{ text, name string }{
 	{"a handle a call lent is borrowed exclusively or moved out", "lent"},
@@ -91,7 +100,7 @@ func run(op string, args []string) string {
 	ctx := context.Background()
 	switch op {
 	case "counter_new":
-		return made(api.NewCounter("c", arg(1)))
+		return made(api.NewCounter(text("c"), arg(1)), nil)
 	case "counter_get":
 		return number(at[*api.Counter](args[0]).Get())
 	case "counter_add":
@@ -128,7 +137,7 @@ func run(op string, args []string) string {
 	case "ledger_receipt":
 		return made(at[*api.Ledger](args[1]).Receipt())
 	case "draft_write":
-		return ok(at[*api.Draft](args[0]).Write("line"))
+		return ok(at[*api.Draft](args[0]).Write(text("line")))
 	case "draft_lines":
 		return number(at[*api.Draft](args[0]).Lines())
 	case "draft_commit":
