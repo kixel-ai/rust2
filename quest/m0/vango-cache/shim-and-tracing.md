@@ -21,7 +21,8 @@ Implementation:
 - **Native link caching selected by linker flavor and invocation mode:**
   - Detect both the resolved linker flavor and whether `rustc` invokes it through a C compiler driver or directly:
     - C compiler driver (`cc`/`clang`/`gcc`) invoking ELF `lld`, GNU `ld` (>= 2.35), or `mold`: pass `-Wl,--dependency-file=<tmp>`.
-    - Direct ELF/WASM `rust-lld` invocation (no C driver, such as `wasm32-wasip1` release links): pass `--dependency-file=<tmp>` directly (never `-Wl,`).
+    - Direct ELF `rust-lld` invocation (no C driver): pass `--dependency-file=<tmp>` directly (never `-Wl,`).
+    - Direct Wasm `rust-lld` (`-flavor wasm`, such as `wasm32-wasip1` release links, which rejects `--dependency-file`): collect linked input paths from `--trace` output (paired with Linux read tracing where available).
     - Apple `ld64` on macOS (covering nixpkgs `apple-sdk`): pass `-Wl,-dependency_info,<tmp>` through the driver (or `-dependency_info <tmp>` directly).
     - Windows MSVC (`link.exe` / COFF `lld-link`): do not assume `/llddeps:` (rejected by pinned COFF `lld-link`); track inputs via `/VERBOSE:LIB` or modeled MSVC toolset + Windows SDK + CRT archive hashing verified against the pinned Windows toolchain, bypassing cleanly only when an unknown linker flavor cannot report its inputs.
   - Hash every reported `.a`, `.so`, `.tbd`, CRT object, linker script, and SDK file into the action's input set so host binaries, tests, proc macros, `cdylib`s, `-l` native links, `-Wl,-rpath,<nix-store>`, `-Wl,--threads=1`, and `cargo-fuzz`'s `-C passes=sancov-module` cache without a per-flag allowlist.

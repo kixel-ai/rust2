@@ -19,11 +19,11 @@ Implementation:
     3. `-Wl,--threads=1` link CPU reduction (48 to 50% linker CPU win cached end-to-end), fused `cargo test --config 'build.rustc-workspace-wrapper="clippy-driver"'`, `wasm32-wasip1` direct `rust-lld`, and `cargo-fuzz` (`-C passes=sancov-module`),
     4. macOS Nix `apple-sdk` links (`ld64 -dependency_info`, cross-worktree hits) and Windows MSVC/`lld-link` builds (cross-worktree hits).
   - Record exact retired instructions, CPU time, wall time, hit/miss/bypass counts (asserting 0 flag-allowlist bypasses), `vangod` peak RSS (<256 MiB), and mean/p99 remote blob-get latency.
-- **Fleet cutover handoff (no premature `queue-build.yml` edit):**
+- **Fleet cutover handoff (expand before contract; no premature `mbx` retirement or `queue-build.yml` edit):**
   - Once all platform rows pass, file tracking issues (searching open issues first) in:
-    - `kixel-ai/dotfiles`: deploy `vangod` on `nixos` (Tier 1 hub) and all hosts (`fedora`, `desktop`, `nixos`, `mini`, `kixtop`, `windows`), wire trust-isolated `/run/vango/` Nix sandbox sockets, switch agents and `public`/`private` CI slots to `vango-shim`, and retire `mbx`, `mbx-cache`, PostgreSQL `mbx-cache-db`, `mbx-cache-prune.py`, and `mbx-cache-forward`.
+    - `kixel-ai/dotfiles` (deployment issue): deploy `vangod` on `nixos` (Tier 1 hub) and all hosts (`fedora`, `desktop`, `nixos`, `mini`, `kixtop`, `windows`), wire visibility- and trust-isolated `/run/vango/` Nix sandbox sockets, and install `vango-shim` onto agents and `public`/`private` CI slots **alongside** existing `mbx`, `mbx-cache`, and `ci-slot`'s `MBX_*` exports (keeping `mbx` and `mbx-cache` running until every repo's merge queue switches off it).
     - `kixel-ai/swole`: switch `sim` cross-host caching from `mbx-cache` to `vangod` (since `swole test` folds into `vango test`).
-  - Link the filed `kixel-ai/dotfiles` deployment issue in [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)'s `## Waiting` so `rust2`'s merge queue never cuts over before `public` runners have `vangod`.
+  - Link the filed `kixel-ai/dotfiles` deployment issue in [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)'s `## Waiting` so `rust2`'s merge queue cuts over only after `vangod` is live alongside `mbx`, and [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md) files the follow-up `kixel-ai/dotfiles` `mbx` retirement issue once active workflows are verified on `vangod`.
 
 ## Required
 
