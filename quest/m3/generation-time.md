@@ -43,7 +43,7 @@ Decisions that constrain the remaining work:
 - The maintainer kept API collection and dev glue compilation open after the
   FFI signature-edit gains landed.
   [FFI decision](https://github.com/kixel-ai/rust2/pull/1149#issuecomment-7301812935)
-- Land the measured Lean and C improvements while this quest tracks the default
+- Land the measured C improvements while this quest tracks the default
   mbx metadata failure. Strict verification still covers every exported byte.
   [Scope decision](https://github.com/kixel-ai/rust2/pull/1244#issuecomment-7354558917)
 - Decided with the maintainer on 2026-12-04, in /quest-import: ✅ detecting stale
