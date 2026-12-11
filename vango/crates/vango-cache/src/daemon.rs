@@ -457,6 +457,8 @@ mod tests {
 		let root = tempfile::tempdir().unwrap();
 		fs::set_permissions(root.path(), fs::Permissions::from_mode(0o755)).unwrap();
 		let sockets = root.path().join("run");
+		fs::create_dir(&sockets).unwrap();
+		fs::set_permissions(&sockets, fs::Permissions::from_mode(0o700)).unwrap();
 		let listeners = system_listeners(
 			&sockets,
 			vec![

@@ -14,7 +14,7 @@ use tokio::{
 	net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOptions},
 };
 use windows_sys::Win32::{
-	Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_PIPE_BUSY, LocalFree},
+	Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_NO_DATA, ERROR_PIPE_BUSY, LocalFree},
 	Security::{
 		Authorization::{
 			ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
@@ -72,10 +72,19 @@ impl Listener {
 	}
 
 	pub async fn accept(&mut self) -> Result<(Stream, Access)> {
-		self.current.connect().await?;
-		let next = create(&self.endpoint, &self.descriptor, false)?;
-		let client = std::mem::replace(&mut self.current, next);
-		Ok((Box::new(client), Access::Owner))
+		loop {
+			let connected = match self.current.connect().await {
+				Ok(()) => true,
+				// An opening client can close its end before ConnectNamedPipe runs.
+				Err(error) if error.raw_os_error() == Some(ERROR_NO_DATA as i32) => false,
+				Err(error) => return Err(error.into()),
+			};
+			let next = create(&self.endpoint, &self.descriptor, false)?;
+			let client = std::mem::replace(&mut self.current, next);
+			if connected {
+				return Ok((Box::new(client), Access::Owner));
+			}
+		}
 	}
 }
 

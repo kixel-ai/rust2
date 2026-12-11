@@ -571,6 +571,10 @@ fn remove_blob(path: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
+#[allow(
+	clippy::permissions_set_readonly_false,
+	reason = "Windows clears the read-only attribute without changing the ACL"
+)]
 fn make_deletable(path: &Path) -> io::Result<()> {
 	let mut permissions = path.metadata()?.permissions();
 	permissions.set_readonly(false);

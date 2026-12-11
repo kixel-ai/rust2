@@ -69,6 +69,10 @@ impl Listener {
 		if !metadata.is_dir() || metadata.uid() != endpoint.owner || metadata.mode() & forbidden != 0 {
 			return Err(Error::Invalid("socket directory has unsafe ownership or permissions"));
 		}
+		if shared {
+			// A service can run with a restrictive umask, but peers need directory traversal.
+			fs::set_permissions(parent, fs::Permissions::from_mode(mode))?;
+		}
 		let basename = path.file_name().ok_or(Error::Invalid("socket needs a file name"))?;
 		let mut lock_name = basename.to_os_string();
 		lock_name.push(".lock");

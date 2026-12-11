@@ -238,6 +238,16 @@ async fn waiters_validate_the_producers_inputs_and_keep_raw_diagnostics() {
 	let key = hash("rustc build dependency with inputs");
 	let dependency = "dep/src/lib.rs";
 	let source = b"pub const FLAG: bool = true;";
+	let matching_tree = fixture.root.path().join("matching");
+	let changed_tree = fixture.root.path().join("changed");
+	for (tree, contents) in [
+		(&matching_tree, source.as_slice()),
+		(&changed_tree, b"pub const FLAG: bool = false;".as_slice()),
+	] {
+		let file = tree.join(dependency);
+		fs::create_dir_all(file.parent().unwrap()).unwrap();
+		fs::write(file, contents).unwrap();
+	}
 	let observation = Observation {
 		invocation,
 		inputs: InputSet([(dependency.into(), hash(source))].into()),
@@ -252,11 +262,8 @@ async fn waiters_validate_the_producers_inputs_and_keep_raw_diagnostics() {
 	let Claim::Wait(two) = client.claim(invocation).await.unwrap() else {
 		panic!("expected a waiting claim")
 	};
-	let one = one.wait(move |name| {
-		assert_eq!(name, dependency);
-		Ok(hash(source))
-	});
-	let two = two.wait(move |_| Ok(hash(b"pub const FLAG: bool = false;")));
+	let one = one.wait(move |name| fs::read(matching_tree.join(name)).map(hash));
+	let two = two.wait(move |name| fs::read(changed_tree.join(name)).map(hash));
 	let metadata = Output {
 		artifact: Artifact::Diagnostics,
 		mode: Mode::Writable,
