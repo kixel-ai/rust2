@@ -4,7 +4,7 @@
 
 Attack the `test-run` half of inner-loop agent CPU (`281.6 CPU-s` / `774.5G` instructions on `moq`, 43% of warm CI) with opt-in per-test function-entry impact selection (`vango test --affected`) over `vango`'s unified test binary, running only the tests reachable from edited functions during an agent's inner loop while keeping the full suite for pre-merge CI and merge gates.
 
-Non-goals: weakening pre-merge CI coverage (the merge queue and final `just ci` always run the full suite); requiring per-repo test config files; maintaining a Linux warm resident `dlopen` host (macOS-only AMFI workaround moved to [vango-macos-warm-host](/quest/m3/vango-macos-warm-host.md)).
+Non-goals: weakening pre-merge CI coverage (the merge queue and final `just ci` never use `--affected` intra-crate function-entry filtering; they run, or replay a trusted byte-identical verdict for, every test target whose traced inputs changed); requiring per-repo test config files; maintaining a Linux warm resident `dlopen` host (macOS-only AMFI workaround moved to [vango-macos-warm-host](/quest/m3/vango-macos-warm-host.md)).
 
 ## Plan
 
