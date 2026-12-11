@@ -558,8 +558,9 @@ fn native_for(name: &str, out: &Path, workspace: &Path, package: &str, build: &[
 }
 
 /// Build fixture `name`'s harness natively, as wasm32, with `RUSTFLAGS` `flags`, as a step,
-/// returning its module, which goes beside `out` with its dep-info ([`deps`]): replayed while
-/// cargo, its arguments, and what the fixture reads ([`fixture_reads`]) are unchanged.
+/// returning its module, which goes beside `out`: replayed while cargo, its arguments, and
+/// what the fixture reads ([`fixture_reads`]) are unchanged. Each real build checks cargo's
+/// dep-info against those reads.
 fn native(name: &str, out: &Path, workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathBuf {
 	// Not under `-Zfine-grain-locking`: cold, parallel cargos on it deadlock on the package cache.
 	let target_dir = scratch().join("wasm");
