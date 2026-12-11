@@ -143,18 +143,27 @@
             dirs:
             pkgs.lib.fileset.toSource {
               root = ./.;
-              fileset = pkgs.lib.fileset.unions (
-                [
-                  ./Cargo.toml
-                  ./Cargo.lock
-                ]
-                ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) [
-                  ./driver
-                  ./ffi
-                  ./ts
-                ]
-                ++ dirs
-              );
+              # Without the fixtures, workspaces of their own that no package builds.
+              fileset =
+                pkgs.lib.fileset.difference
+                  (pkgs.lib.fileset.unions (
+                    [
+                      ./Cargo.toml
+                      ./Cargo.lock
+                    ]
+                    ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) [
+                      ./driver
+                      ./ffi
+                      ./ts
+                    ]
+                    ++ dirs
+                  ))
+                  (
+                    pkgs.lib.fileset.unions [
+                      ./ffi/fixtures
+                      ./ts/fixtures
+                    ]
+                  );
             };
           workspaceStubs = ''
             for manifest in $(find driver ffi ts -name Cargo.toml); do
