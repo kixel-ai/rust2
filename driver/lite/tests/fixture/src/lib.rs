@@ -21,6 +21,8 @@ pub fn spawns() {
 	let mut set = tokio::JoinSet::default();
 	set.spawn(std::future::ready(())); //~ unboxed_spawn
 	set.spawn(Box::pin(std::future::ready(())) as BoxFuture);
+	let spawn = tokio::spawn;
+	spawn(std::future::ready(())); //~ unboxed_spawn
 	cold();
 	spawn_boxed(boxed());
 	let _ = (private(), private_generic(1), Internal);
@@ -73,6 +75,16 @@ pub fn forwards(value: impl Into<String>) -> usize {
 pub fn converts(value: impl Into<String>) -> usize { //~ generic_boundary
 	let value = value.into();
 	if value.is_empty() { 0 } else { length(value) }
+}
+
+/// One whose forward instantiates generic work of its own.
+pub fn serializes<T: Debug>(value: T) -> usize { //~ generic_boundary
+	format!("{value:?}").len()
+}
+
+/// A constant in a body has a body of its own.
+pub fn sized() -> usize {
+	[0u8; std::mem::size_of::<u32>()].len()
 }
 
 fn length(value: String) -> usize {

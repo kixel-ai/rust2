@@ -44,14 +44,19 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 			Some("deny-async") => Mode::DenyAsync,
 			_ => return Err(format!("{KEY} is malformed: {key}")),
 		};
-		// Only what cargo was asked for, and never tests or build scripts.
-		let selected = std::env::var_os("CARGO_PRIMARY_PACKAGE").is_some();
-		let test = args.iter().any(|a| a == "--test");
+		// Never tests, harnessless ones (`--cfg test`) included, or build scripts.
+		let test = args.iter().any(|a| a == "--test") || args.windows(2).any(|w| w[0] == "--cfg" && w[1] == "test");
 		let build_script = args
 			.windows(2)
 			.any(|w| w[0] == "--crate-name" && w[1].starts_with("build_script_"));
-		if !selected || test || build_script {
+		if test || build_script {
 			return Ok(None);
+		}
+		// Only what cargo was asked for. Cargo's fingerprint omits the selection, so a member
+		// compiled unselected records that in its key too, and compiles again once selected.
+		if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none() {
+			let key = format!("{key}:unlinted");
+			return Ok(Some(Box::new(Lint { key, mode: None }) as rust2_driver::rustc::Job));
 		}
 		added.extend(
 			[
@@ -68,18 +73,23 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 			]
 			.map(String::from),
 		);
-		Ok(Some(Box::new(Lint { key, mode }) as rust2_driver::rustc::Job))
+		Ok(Some(
+			Box::new(Lint { key, mode: Some(mode) }) as rust2_driver::rustc::Job
+		))
 	})
 }
 
+/// Records the key in the crate's dep-info, and lints the crate in `mode`, if any.
 struct Lint {
 	key: String,
-	mode: Mode,
+	mode: Option<Mode>,
 }
 
 impl Callbacks for Lint {
 	fn config(&mut self, config: &mut Config) {
-		let mode = self.mode;
+		let Some(mode) = self.mode else {
+			return;
+		};
 		config.register_lints = Some(Box::new(move |_, store| {
 			store.register_lints(crate::rules::LINTS);
 			store.register_late_lint_pass(Box::new(move |_| Box::new(crate::rules::Pass { mode })));

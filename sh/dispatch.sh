@@ -194,8 +194,8 @@ else
                 echo "$path"
         done | grep . || true)
         # ffi and ts build the driver front end, without its Just recipes or the
-        # rust2-lean and rust2-pub tools beside it.
-        front=$(grep -vE '^driver/((lean|pub)/|justfile$)' <<<"$changed" || true)
+        # rust2-lean, rust2-lite, and rust2-pub tools beside it.
+        front=$(grep -vE '^driver/((lean|lite|pub)/|justfile$)' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed

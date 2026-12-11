@@ -136,6 +136,7 @@ class SelectTests(unittest.TestCase):
         for path, own in (
             ("driver/lean/src/structure.rs", ["lean"]),
             ("driver/pub/src/report.rs", []),
+            ("driver/lite/src/rules.rs", []),
         ):
             with self.subTest(path=path):
                 self.change(path)

@@ -9,7 +9,7 @@ just driver lite --deny-async -- -p moq-net --no-default-features      # a poll-
 ```
 
 It runs `cargo check` on the workspace (`--workspace` unless cargo args after `--` select packages) on its own nightly, as its own pass apart from the workspace's builds, in `target/rust2-lite`.
-It lints the selected packages' crates but not their test targets, and the rest compile as rustc would, through the compiler cache in `RUSTC_WRAPPER`, if any.
+It lints the selected packages' crates, if they are workspace members, but not their test targets, and the rest compile as rustc would, through the compiler cache in `RUSTC_WRAPPER`, if any.
 Each violation prints as a warning, so every crate that depends on one still checks, then on stdout as `<file>:<line>:<column>: rust_lite::<lint>`, and the run fails on any.
 Cargo replays a crate's reports from its last check while the crate, the mode, and rust2-lite's own build are unchanged.
 

@@ -2,12 +2,11 @@
 //! pass that finds them once rustc has type-checked the crate.
 
 use rustc_errors::{Diag, DiagCtxtHandle, Diagnostic, Level};
-use rustc_hir::def::DefKind;
+use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{self as hir, ClosureKind, CoroutineDesugaring, CoroutineKind, CoroutineSource};
 use rustc_lint::{LateContext, LateLintPass, Lint, declare_tool_lint, impl_lint_pass};
-use rustc_middle::hir::nested_filter;
 use rustc_middle::ty::adjustment::{Adjust, PointerCoercion};
 use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt, TypeckResults};
 use rustc_span::Span;
@@ -274,7 +273,8 @@ fn returns_future(tcx: TyCtxt<'_>, def: LocalDefId) -> Option<Span> {
 
 /// Whether generic `def` erases its own parameters, so what it compiles per instantiation
 /// is a shim: its body coerces a value of a type naming them into a `dyn`, or it only
-/// converts its arguments and forwards them to one call no own parameter instantiates.
+/// converts its arguments, by their own methods, and forwards them to one call no own
+/// parameter instantiates.
 fn erases(tcx: TyCtxt<'_>, def: LocalDefId) -> bool {
 	let Some(body) = tcx.hir_maybe_body_owned_by(def) else {
 		return false;
@@ -299,8 +299,8 @@ fn erases(tcx: TyCtxt<'_>, def: LocalDefId) -> bool {
 	if walk.unsize {
 		return true;
 	}
-	// One conversion per argument, and the forward.
-	if walk.branches || walk.calls > body.params.len() + 1 {
+	// Conversions of locals, and the forward.
+	if walk.branches || walk.calls > 1 {
 		return false;
 	}
 	let mut tail = body.value;
@@ -326,6 +326,7 @@ struct Erasure<'a, 'tcx, F> {
 	own: &'a F,
 	/// Whether a value of a type naming an own parameter is coerced into a `dyn`.
 	unsize: bool,
+	/// Calls other than a method of a local, such as an argument's `.into()`.
 	calls: usize,
 	/// Whether the body branches or loops, or holds a closure.
 	branches: bool,
@@ -344,6 +345,11 @@ impl<'tcx, F: Fn(Ty<'tcx>) -> bool> Visitor<'tcx> for Erasure<'_, 'tcx, F> {
 			source = adjust.target;
 		}
 		match expr.kind {
+			hir::ExprKind::MethodCall(_, receiver, ..)
+				if matches!(
+					receiver.kind,
+					hir::ExprKind::Path(hir::QPath::Resolved(None, hir::Path { res: Res::Local(_), .. }))
+				) => {}
 			hir::ExprKind::Call(..) | hir::ExprKind::MethodCall(..) => self.calls += 1,
 			hir::ExprKind::If(..) | hir::ExprKind::Match(..) | hir::ExprKind::Loop(..) | hir::ExprKind::Closure(..) => {
 				self.branches = true
@@ -413,13 +419,9 @@ struct Walk<'a, 'tcx> {
 	collections: &'a mut Collections<'tcx>,
 }
 
+// Each closure and constant is a body owner of its own, which the pass walks with its own
+// type-check results, so the walk descends into no nested body.
 impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
-	type NestedFilter = nested_filter::OnlyBodies;
-
-	fn maybe_tcx(&mut self) -> TyCtxt<'tcx> {
-		self.tcx
-	}
-
 	fn visit_expr(&mut self, expr: &'tcx hir::Expr<'tcx>) {
 		let owner = expr.hir_id.owner.def_id;
 		if let Some(ty) = self.typeck.node_type_opt(expr.hir_id) {
@@ -469,7 +471,7 @@ impl<'tcx> Walk<'_, 'tcx> {
 	fn spawn(&self, expr: &'tcx hir::Expr<'tcx>) {
 		let (callee, args) = match expr.kind {
 			hir::ExprKind::Call(callee, _) => match self.typeck.expr_ty(callee).kind() {
-				ty::FnDef(def, _) => (*def, self.typeck.node_args(callee.hir_id)),
+				ty::FnDef(def, args) => (*def, args.skip_binder()),
 				_ => return,
 			},
 			hir::ExprKind::MethodCall(..) => match self.typeck.type_dependent_def_id(expr.hir_id) {

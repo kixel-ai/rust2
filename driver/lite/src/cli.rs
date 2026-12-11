@@ -80,9 +80,16 @@ fn parse(args: &[String]) -> Result<Option<Args>, String> {
 			_ => return Err(format!("unexpected argument {arg}\n\n{USAGE}")),
 		}
 	}
-	let cargo = cargo
-		.filter(|c| !c.is_empty())
-		.unwrap_or_else(|| vec!["--workspace".into()]);
+	let mut cargo = cargo.unwrap_or_default();
+	let selects = |a: &String| {
+		matches!(a.as_str(), "-p" | "--package" | "--workspace" | "--all" | "--exclude")
+			|| a.starts_with("--package=")
+			|| a.starts_with("--exclude=")
+			|| (a.starts_with("-p") && !a.starts_with("--"))
+	};
+	if !cargo.iter().any(selects) {
+		cargo.insert(0, "--workspace".into());
+	}
 	if cargo.iter().any(|a| a.starts_with("--message-format")) {
 		return Err(format!("rust2-lite sets cargo's --message-format itself\n\n{USAGE}"));
 	}
