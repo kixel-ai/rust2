@@ -1,0 +1,25 @@
+[package]
+name = "lite-json"
+description = "A zero-proc-macro JSON codec over static reflection tables"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["json", "reflection", "serialization", "compile-time"]
+categories = ["encoding"]
+
+[dependencies]
+zmij = "1.0.23"
+
+[dev-dependencies]
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = { version = "1.0.145", features = ["float_roundtrip"] }
+swole = "0.1.0"
+
+[[bench]]
+name = "codec"
+harness = false
+
+[lints]
+workspace = true

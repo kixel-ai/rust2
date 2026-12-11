@@ -1,0 +1,42 @@
+#!/usr/bin/env just --justfile
+#
+# rust-lite's crates, invoked from the repo root as `just lite <recipe>`. Their own workspace
+# on moq's stable toolchain, which its rust-toolchain.toml pins.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Clippy enforced from the compile itself, which the tests share.
+clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(require("clippy-driver"))
+
+default:
+    @just --list
+
+# Lint and format-check the crates.
+check:
+    cargo clippy --locked --all-targets -- -D warnings
+    just lint
+
+# Everything `check` verifies besides the clippy compile, which `test` enforces in one pass.
+lint:
+    cargo fmt --all --check
+    cargo shear
+    cargo sort --workspace --check --no-format
+
+# Run the tests, enforcing clippy from the same compile, then the doctests nextest cannot run
+# and each benchmark once.
+test *args:
+    {{ clippy }} cargo nextest run --locked {{ args }}
+    {{ clippy }} cargo test --locked --doc
+    {{ clippy }} cargo test --locked --benches
+
+# Run the tests under Miri, which checks lite-json's raw-pointer writes and drop guards; it
+# needs a nightly with Miri, such as rustup's (`rustup +nightly component add miri`).
+miri:
+    cargo +nightly miri test --locked
+
+# Apply formatters without changing program behavior.
+fix:
+    cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets
+    cargo fmt --all
+    cargo shear --fix
+    cargo sort --workspace --no-format

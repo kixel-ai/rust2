@@ -1,0 +1,14 @@
+[workspace]
+# rust-lite's crates, in a workspace of their own on moq's stable toolchain, which rust-toolchain.toml here pins.
+members = ["json"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kixel-ai/rust2"
+
+[workspace.lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"

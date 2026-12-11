@@ -77,6 +77,8 @@ declare -A scope=(
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
     [kla]='^(kla/|sh/frozen\.py$)'
+    # rust-lite's crates, on the repo's stable toolchain.
+    [lite]='^lite/'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
     [driver]="^(driver/|$nightly)"
@@ -92,13 +94,13 @@ declare -A scope=(
 # The modules only their own diff, or the nightly's gate job, selects.
 own='^lean$'
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release kla driver ffi ts lean)
+modules=(lint quest sh package release kla lite driver ffi ts lean)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
 # The Windows tool pins are among them: only the lint reads them where Nix is.
-lints='^(quest/|sh/check-toolchains\.py$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+lints='^(quest/|sh/check-toolchains\.py$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation|lite)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 
 # Whether any line of TEXT matches the extended regex PATTERN: `grep -qE` without a process,
 # which costs Windows tens of milliseconds each.
@@ -282,6 +284,7 @@ check_ffi() {
     just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
 }
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_lite() { just lite "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
@@ -333,6 +336,7 @@ needs test_ffi:corpus::runtime_names_swift swiftc
 test_ffi() { just ffi test; }
 test_kla() { just kla test; }
 test_kla_frozen() { "$python" -I sh/frozen.py "$release" kla; }
+test_lite() { just lite test; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq

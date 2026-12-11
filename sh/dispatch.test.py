@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "ts", "lean"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "lite", "driver", "ffi", "ts", "lean"]
 # A shared input runs everything but lean, which only the nightly's gate job and its own
 # diff select.
 SHARED = [m for m in EVERYTHING if m != "lean"]
@@ -98,6 +98,7 @@ class SelectTests(unittest.TestCase):
             (["ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
             (["kla/src/lib.rs"], ["lint", "quest", "kla"]),
+            (["lite/json/src/lib.rs"], ["lint", "quest", "lite"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             (["ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
@@ -258,6 +259,7 @@ class SelectTests(unittest.TestCase):
     def test_project_stable_toolchains_select_their_projects(self):
         for project, expected in (
             ("kla", ["kla"]),
+            ("lite", ["lite"]),
             ("release", ["release"]),
             ("ffi/runtime/std", ["package", "ffi"]),
         ):
@@ -271,6 +273,7 @@ class SelectTests(unittest.TestCase):
             "bench/ffi/run.sh",
             "bench/generation/README.md",
             "bench/generation/run.py",
+            "bench/lite/compile.py",
             "sh/check-toolchains.py",
             "mise.windows.toml",
             "mise.windows.lock",
@@ -298,7 +301,7 @@ class SelectTests(unittest.TestCase):
                 self.reset()
 
     def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
-        for project in ("ffi", "ts", "driver", "kla", "release"):
+        for project in ("ffi", "ts", "driver", "kla", "lite", "release"):
             with self.subTest(project=project):
                 self.change(f"{project}/justfile")
                 self.assertEqual(self.select(), ["lint", "quest", project])

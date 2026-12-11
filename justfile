@@ -25,6 +25,11 @@ ffi *args:
 kla *args:
     @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "kla/justfile") }} "$@"
 
+# Run a rust-lite recipe.
+[no-cd, positional-arguments]
+lite *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "lite/justfile") }} "$@"
+
 # Run a workspace release recipe.
 [no-cd, positional-arguments]
 release *args:
@@ -82,4 +87,5 @@ fix:
     just ffi fix
     just driver fix
     just kla fix
+    just lite fix
     just release fix
