@@ -13,7 +13,7 @@ use crate::{
 	ActionResult, CommitOutcome, Digest, Endpoint, Error, Gc, InputSet, Namespace, Payload, RestoreMethod, Result,
 	Stats, Submission,
 	ipc::Stream,
-	model::{CachedOutput, INLINE},
+	model::{CachedOutput, INLINE, RECENT_SETS},
 	protocol::{CHUNK, IDLE, Offer, Reply, Request, Restore, read_bytes, reply, send, write_bytes},
 	restore::Source,
 };
@@ -109,9 +109,13 @@ impl Client {
 				invocation,
 			})
 			.await?;
-		match reply(&mut stream).await? {
-			Reply::Inputs(sets) => Ok(sets),
-			_ => Err(unexpected()),
+		let mut sets = Vec::new();
+		loop {
+			match reply(&mut stream).await? {
+				Reply::InputSet(set) if sets.len() < RECENT_SETS as usize => sets.push(set),
+				Reply::Ready => return Ok(sets),
+				_ => return Err(unexpected()),
+			}
 		}
 	}
 

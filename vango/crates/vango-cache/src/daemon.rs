@@ -235,7 +235,10 @@ impl Server {
 				let scope = access.scope(namespace, false)?;
 				let store = self.store.clone();
 				let sets = spawn_blocking(move || store.input_sets(scope, invocation)).await??;
-				send(stream, &Reply::Inputs(sets)).await
+				for set in sets {
+					send(stream, &Reply::InputSet(set)).await?;
+				}
+				send(stream, &Reply::Ready).await
 			}
 			Request::Commit { namespace, offer } => {
 				let scope = access.scope(namespace, true)?;

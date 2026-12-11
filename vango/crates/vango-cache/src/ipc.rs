@@ -160,7 +160,7 @@ impl Access {
 					| (Role::ReleasePrivate, Namespace::ReleasePrivate) => true,
 					(Role::Agent | Role::NixPublic, Namespace::Public)
 					| (Role::NixPrivate, Namespace::Private)
-					| (Role::NixPublic | Role::CiPublic, Namespace::ReleasePublic)
+					| (Role::Agent | Role::NixPublic | Role::CiPublic, Namespace::ReleasePublic)
 					| (Role::NixPrivate | Role::CiPrivate, Namespace::ReleasePrivate) => !_write,
 					_ => false,
 				};

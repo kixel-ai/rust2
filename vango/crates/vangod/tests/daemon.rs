@@ -301,7 +301,11 @@ async fn observations_are_recent_per_invocation_and_never_cross_namespaces() {
 	let invocation = hash("observations");
 	let mut sets = Vec::new();
 	for input in 0_u8..6 {
-		let set = InputSet([("dependency".into(), hash([input]))].into());
+		let set = InputSet(
+			(0..64)
+				.map(|file| (format!("dependency/src/module-{file}.rs"), hash([input])))
+				.collect(),
+		);
 		let recorded = Observation {
 			invocation,
 			inputs: set.clone(),

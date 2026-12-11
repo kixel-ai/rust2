@@ -2,11 +2,10 @@ use std::{collections::BTreeMap, io, path::PathBuf, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Digest, Error, Result};
+use crate::Digest;
 
 pub(crate) const INLINE: u64 = 128 * 1024;
 pub(crate) const FRAME: usize = 1024 * 1024;
-pub(crate) const INPUT_SET: usize = 4 * 1024;
 pub(crate) const RECENT_SETS: u32 = 4;
 
 /// Visibility and trust boundary for an action or an input observation.
@@ -37,14 +36,6 @@ impl InputSet {
 			}
 		}
 		Ok(true)
-	}
-
-	pub(crate) fn encode(&self) -> Result<Vec<u8>> {
-		let encoded = serde_json::to_vec(self)?;
-		if encoded.len() > INPUT_SET {
-			return Err(Error::Invalid("input observation exceeds 4 KiB"));
-		}
-		Ok(encoded)
 	}
 }
 

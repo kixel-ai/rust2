@@ -206,7 +206,7 @@ impl Store {
 		let observation = result
 			.observation
 			.as_ref()
-			.map(|observation| Ok::<_, Error>((observation.invocation, observation.inputs.encode()?)))
+			.map(|observation| Ok::<_, Error>((observation.invocation, serde_json::to_vec(&observation.inputs)?)))
 			.transpose()?;
 		let inline_size = result
 			.outputs

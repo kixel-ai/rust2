@@ -28,9 +28,6 @@ impl Offer {
 				.checked_add(output.size)
 				.ok_or(Error::Invalid("action size overflow"))?;
 		}
-		if let Some(observation) = &self.result.observation {
-			observation.inputs.encode()?;
-		}
 		Ok(size)
 	}
 }
@@ -61,7 +58,7 @@ pub(crate) enum Reply {
 	Gc(Gc),
 	Hit(ActionResult),
 	Miss,
-	Inputs(Vec<InputSet>),
+	InputSet(InputSet),
 	Produce,
 	Waiting,
 	Published(Option<Digest>),
