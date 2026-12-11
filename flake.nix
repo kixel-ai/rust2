@@ -203,6 +203,37 @@
                 # The tests need node, tsc, and wasm builds: `just ts test` runs them.
                 doCheck = false;
               };
+          # rust-lite's compile-CPU linter, on the same nightly, run by cargo as rustc.
+          rust2-lite =
+            (pkgs.makeRustPlatform {
+              cargo = tsToolchain;
+              rustc = tsToolchain;
+            }).buildRustPackage
+              {
+                pname = "rust2-lite";
+                version = "0.0.0";
+                src = workspaceSrc [ ./driver ];
+                postPatch = workspaceStubs;
+                buildAndTestSubdir = "driver/lite";
+                cargoLock.lockFile = ./Cargo.lock;
+                cargoBuildFlags = [
+                  "--package"
+                  "rust2-lite"
+                ];
+                RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
+                nativeBuildInputs = [ pkgs.makeWrapper ];
+                buildInputs = driverLibs;
+                # It checks with the caller's cargo, so a Cargo shim its dev shell puts first,
+                # such as mbx's, caches the dependencies, or else with its own nightly's; build
+                # scripts run its nightly's rustc as `$RUSTC`, unless the caller names another.
+                postInstall = ''
+                  wrapProgram $out/bin/rust2-lite \
+                    --suffix PATH : ${tsToolchain}/bin \
+                    --set-default RUSTC ${tsToolchain}/bin/rustc
+                '';
+                # The tests run cargo on a fixture workspace: `just driver test` runs them.
+                doCheck = false;
+              };
           # The workspace releaser, on the repo's stable toolchain. It runs the
           # caller's cargo, which matches the workspace it releases, and git and
           # cargo-semver-checks from here if none.
@@ -523,6 +554,7 @@
           packages = {
             quest = quest-cli;
             ts = rust2-ts;
+            lite = rust2-lite;
             ffi = rust2-ffi;
             release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
