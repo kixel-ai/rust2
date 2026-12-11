@@ -301,7 +301,7 @@ impl Server {
 			}
 			Request::Get { namespace, key } => {
 				let scope = access.scope(namespace, false)?;
-				let held = peer.buffer().await?;
+				let held = peer.socket.buffer().await?;
 				let store = self.store.clone();
 				let Some((lease, record)) = self.work(move || store.resolve(scope, key)).await? else {
 					return peer.send(Reply::Miss).await;
@@ -314,7 +314,7 @@ impl Server {
 				let scope = access.scope(namespace, false)?;
 				let mut before = None;
 				for _ in 0..RECENT_SETS {
-					let held = peer.buffer().await?;
+					let held = peer.socket.buffer().await?;
 					let store = self.store.clone();
 					let Some((used, inputs)) = self
 						.work(move || store.next_input_set(scope, invocation, before))
@@ -376,7 +376,7 @@ impl Server {
 					return peer.send(Reply::Ready).await;
 				}
 				Restore::Read { index } => {
-					let held = peer.buffer().await?;
+					let held = peer.socket.buffer().await?;
 					let lease = lease.clone();
 					match self.work(move || lease.output(index)).await? {
 						Delivery::Inline(bytes) => {
@@ -550,16 +550,18 @@ fn raw(json: Vec<u8>) -> Result<Box<RawValue>> {
 	Ok(RawValue::from_string(json)?)
 }
 
-impl Peer {
+impl Socket {
 	/// Take one of the socket's buffer permits, or reply `Busy` once its peers have held them all for
 	/// `QUEUE`.
 	async fn buffer(&self) -> Result<OwnedSemaphorePermit> {
-		timeout(QUEUE, self.socket.buffers.clone().acquire_owned())
+		timeout(QUEUE, self.buffers.clone().acquire_owned())
 			.await
 			.map_err(|_| Error::Busy)?
 			.map_err(|_| Error::Corrupt("socket buffers closed"))
 	}
+}
 
+impl Peer {
 	/// Read one whole message, holding a buffer permit for a large one until the caller drops it.
 	async fn receive<T: DeserializeOwned>(&mut self, first: Option<u8>) -> Result<(T, Option<OwnedSemaphorePermit>)> {
 		receive_buffered(&mut self.stream, first, Some(&self.socket.buffers)).await
