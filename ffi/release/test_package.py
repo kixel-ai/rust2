@@ -509,6 +509,21 @@ class Reproducible(unittest.TestCase):
             named = package.reproducible(info(tmp), Path(tmp), "aarch64-apple-darwin", "libmoq.0.4.12.dylib")
             self.assertEqual(named["RUST2_FFI_INSTALL_NAME"], "@rpath/libmoq.0.4.12.dylib")
             self.assertNotIn("RUST2_FFI_INSTALL_NAME", windows)
+            # A checkout's rust2-std, outside the workspace, is spelled alike wherever it is.
+            with mock.patch.dict(os.environ, {"RUST2_STD": "/elsewhere/std"}):
+                flags = package.reproducible(info(tmp), Path(tmp) / "export", "x86_64-unknown-linux-gnu")["CARGO_ENCODED_RUSTFLAGS"]
+            self.assertIn("--remap-path-prefix=/elsewhere/std=/rust2-std", flags.split("\x1f"))
+
+    def test_licenses_fall_back_to_the_repository_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / "LICENSE-MIT").write_text("MIT\n")
+            crate = root / "fixtures" / "api"
+            crate.mkdir(parents=True)
+            self.assertEqual(package.licenses(info(crate, workspace=str(root / "fixtures"))), [root / "LICENSE-MIT"])
+            (crate / "LICENSE-APACHE").write_text("Apache\n")
+            self.assertEqual(package.licenses(info(crate, workspace=str(root / "fixtures"))), [crate / "LICENSE-APACHE"])
 
     def test_an_empty_encoded_rustflags_is_no_flags(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CARGO_ENCODED_RUSTFLAGS": "", "RUSTFLAGS": "-C x", "CARGO_HOME": tmp + "/home"}):

@@ -148,8 +148,8 @@ bench checkout="" route="": (moq checkout)
     # build with them.
     cargo build --locked --quiet --release
     cargo build --locked --quiet --release --manifest-path ../ffi/Cargo.toml
-    cargo build --locked --quiet --package codec-fixture --example bench --release
-    cargo build --locked --quiet --package task-fixture --example handoff --release
+    cargo build --locked --quiet --manifest-path {{ fixtures }} --target-dir ../target --package codec-fixture --example bench --release
+    cargo build --locked --quiet --manifest-path {{ fixtures }} --target-dir ../target --package task-fixture --example handoff --release
     # moq's hand-written TS imports its npm dependencies; its postinstall builds libav.
     (cd "$src" && bun install --frozen-lockfile --ignore-scripts --filter @moq/net)
     # rust2-ffi's export builds with the checkout's rust2-std, as ffi/justfile's do.

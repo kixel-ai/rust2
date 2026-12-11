@@ -241,7 +241,8 @@ class SelectTests(unittest.TestCase):
     def test_an_addition_beside_globbed_members_selects_the_nightly_workspace(self):
         # Cargo lists a directory the root manifest's members glob, as it finds new members.
         self.commit("Cargo.toml")
-        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = [\n    "ffi/backends/*",\n]\n')
+        # On one line, as taplo writes a short list.
+        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = ["driver", "ffi/backends/*"]\n')
         self.git("commit", "-qam", "members")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.add("ffi/backends/coverage-probe")

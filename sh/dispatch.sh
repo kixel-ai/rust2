@@ -191,7 +191,7 @@ else
         done | sed 's/\./\\./g' | paste -sd '|' || true)
         # A directory the root manifest's members name by glob is listed too, so anything
         # added beside its members is a member cargo may find.
-        globs=$(sed -nE 's#^ *"(.+)/\*",?$#\1#p' Cargo.toml 2>/dev/null | paste -sd '|' || true)
+        globs=$(grep -oE '"[^"]+/\*"' Cargo.toml 2>/dev/null | sed -E 's#^"(.+)/\*"$#\1#' | paste -sd '|' || true)
         members=$({
             grep -E '^(driver|ffi|ts)/(.+/)?Cargo\.toml$' <<<"$changed"
             [[ -z "$globs" ]] || grep -E "^($globs)/[^/]+\$" <<<"$added"

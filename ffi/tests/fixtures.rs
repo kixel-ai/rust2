@@ -218,12 +218,16 @@ fn refused(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
 }
 
 /// What an export of a fixture into `out` reads besides its program and arguments: the
-/// fixtures, with their workspace's manifest and lockfile, the toolchain, cargo's config
-/// wherever cargo reads it, which is from the fixture's directory up and in its home, the
-/// `go.mod` of any Go module above `out`, which holds the export's Go packages, and `inputs`,
-/// the files its arguments name, such as a baseline.
+/// fixtures, with their workspace's manifest and lockfile but not a `target` a build there
+/// left, the toolchain, cargo's config wherever cargo reads it, which is from the fixture's
+/// directory up and in its home, the `go.mod` of any Go module above `out`, which holds the
+/// export's Go packages, and `inputs`, the files its arguments name, such as a baseline.
 fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
-	let mut reads: Vec<PathBuf> = vec![fixtures_dir(), workspace_dir().join("rust-toolchain.toml")];
+	let mut reads: Vec<PathBuf> = (std::fs::read_dir(fixtures_dir()).unwrap())
+		.map(|entry| entry.unwrap().path())
+		.filter(|path| !path.ends_with("target"))
+		.collect();
+	reads.push(workspace_dir().join("rust-toolchain.toml"));
 	reads.extend(cargo_config(&fixtures_dir()));
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));

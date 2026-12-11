@@ -317,10 +317,12 @@ def python_floor(export, abi="abi3"):
 
 
 def licenses(info):
-    """The license files the package names, or else those beside its manifest or workspace."""
+    """The license files the package names, or else those beside its manifest, its workspace, or its repository's root."""
     if info["license_file"]:
         return [Path(info["dir"]) / info["license_file"]]
-    for root in (Path(info["dir"]), Path(info["workspace"])):
+    workspace = Path(info["workspace"])
+    repository = next((root for root in (workspace, *workspace.parents) if (root / ".git").exists()), workspace)
+    for root in (Path(info["dir"]), workspace, repository):
         found = sorted(p for p in root.iterdir() if p.is_file() and re.match(r"(LICEN[CS]E|COPYING)", p.name))
         if found:
             return found
@@ -2861,6 +2863,9 @@ def reproducible(info, export_dir, target, install=None):
         str(export_dir): "/export",
         os.environ.get("CARGO_HOME") or str(Path.home() / ".cargo"): "/cargo",
     }
+    # A checkout's rust2-std, which the glue builds in place of crates.io's, from anywhere.
+    if os.environ.get("RUST2_STD"):
+        named[os.environ["RUST2_STD"]] = "/rust2-std"
     pairs = {path: new for old, new in named.items() for path in (old, os.path.realpath(old))}
     # The deepest last, which rustc prefers where one directory holds another.
     pairs = sorted(pairs.items(), key=lambda pair: len(pair[0]))
