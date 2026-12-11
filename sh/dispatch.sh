@@ -84,7 +84,8 @@ declare -A scope=(
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
-    [ts]="^((ts|driver)/|$nightly)"
+    # ts's fixture tests take their steps from ffi's.
+    [ts]="^((ts|driver)/|ffi/tests/fixtures/step\.rs$|$nightly)"
     # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
     # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
     # nightly's gate job.

@@ -15,7 +15,7 @@ Decided 2026-12-09 (maintainer, `/quest-import` on [#1550](https://github.com/ki
 - ✅ Measure, then set the cheapest level (rejected: lowering to 1 on the compile-time breakdown alone, which measures building the driver and not running it).
 - ✅ `opt-level` is the knob this quest turns: Cargo has no per-package `lto`, and the ThinLTO in the breakdown is rustc's local ThinLTO over the crate's own codegen units, which any optimized build of several units runs (rejected: a separate "disable ThinLTO in dev" lever).
 
-The tables to vary and, if 0 wins, delete are those of the package that holds the generators: `rust2-ffi` today, or the sibling package [the drivers' libraries](/quest/m0/driver-lib-cache.md) moved them to, if it landed first and chose one.
+The tables to vary and, if 0 wins, delete are `rust2-ffi`'s, whose library holds the generators. mbx serves that library's compile on an unchanged tree, so the level costs only an edit's rebuild.
 
 Measure as the existing table does, so its rows compare: the stand-in's export alone, the generators' build, and the queue's `ffi` test phase, cold and warm. One row per level, 3, 1 and 0, wall and CPU time, each from the same host and commit, with the host, its load average, the commit and the mbx version beside the table.
 
@@ -39,4 +39,3 @@ Then set the level in the root `Cargo.toml`, rewrite its comment and the README'
 ## Related
 
 - [Split rust2-ffi](/quest/m1/ffi-split/README.md) - moves the generators out of `rust2-ffi` into stable crates, whose levels then need this measurement again
-- [Cache the drivers' compiles](/quest/m0/driver-lib-cache.md) - makes `rust2-ffi`'s compile a cache hit on an unchanged tree, which leaves this the cost of an edit
