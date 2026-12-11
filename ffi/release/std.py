@@ -118,8 +118,9 @@ def held(ref):
     path = CRATE.relative_to(REPO).as_posix()
     if git("ls-tree", ref, "--", f"{path}/Cargo.toml"):
         return path
-    listed = subprocess.run(["git", "grep", "-l", "-E", f'^name = "{NAME}"$', ref, "--", "*Cargo.toml"], cwd=REPO,
-                            capture_output=True, text=True)
+    # Attributes from `ref` too, so the lookup reads nothing of the checkout.
+    listed = subprocess.run(["git", f"--attr-source={ref}", "grep", "-l", "-E", f'^name = "{NAME}"$', ref, "--",
+                             "*Cargo.toml"], cwd=REPO, capture_output=True, text=True)
     if listed.returncode not in (0, 1):
         raise SystemExit(f"git grep: {listed.stderr.strip()}")
     found = [line.split(":", 1)[1] for line in listed.stdout.splitlines()

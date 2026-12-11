@@ -66,8 +66,9 @@ def located(ref, crate, name):
     a move; None if REF lacks it."""
     if git("ls-tree", ref, "--", f"{crate}/Cargo.toml"):
         return crate
-    listed = subprocess.run(["git", "grep", "-l", "-E", f'^name = "{re.escape(name)}"$', ref, "--", "*Cargo.toml"],
-                            cwd=ROOT, capture_output=True, text=True)
+    # Attributes from REF too, so the lookup reads nothing of the checkout.
+    listed = subprocess.run(["git", f"--attr-source={ref}", "grep", "-l", "-E", f'^name = "{re.escape(name)}"$',
+                             ref, "--", "*Cargo.toml"], cwd=ROOT, capture_output=True, text=True)
     if listed.returncode not in (0, 1):
         raise SystemExit(f"error: git grep: {listed.stderr.strip()}")
     held = [line.split(":", 1)[1] for line in listed.stdout.splitlines()

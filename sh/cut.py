@@ -43,7 +43,9 @@ def versions(ref):
     if text is not None:
         found.update({f"std package {k}": v for k, v in json.loads(text).items()})
     for name in CRATES:
-        listed = git("grep", "-l", "-E", f'^name = "{name}"$', ref, "--", "*Cargo.toml", check=False)
+        # Attributes from ref too, so the lookup reads nothing of the checkout.
+        listed = git(f"--attr-source={ref}", "grep", "-l", "-E", f'^name = "{name}"$', ref, "--", "*Cargo.toml",
+                     check=False)
         if listed.returncode not in (0, 1):
             raise SystemExit(f"error: git grep: {listed.stderr.strip()}")
         held = [tomllib.loads(git("show", line).stdout)["package"] for line in listed.stdout.splitlines()]

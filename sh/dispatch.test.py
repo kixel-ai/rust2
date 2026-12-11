@@ -127,7 +127,8 @@ class SelectTests(unittest.TestCase):
             (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
             # Cargo, clippy, rustfmt, and git look for their configs above rust2-std too.
             (["ffi/.cargo/config.toml"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ffi"]),
+            # rustfmt looks for its config above rust2-ir too.
+            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "ffi"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
             (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi"]),
             (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi"]),
@@ -137,8 +138,11 @@ class SelectTests(unittest.TestCase):
         ):
             with self.subTest(paths=paths):
                 self.change(*paths)
-                self.assertEqual(self.select(), expected)
-                self.reset()
+                # Undone even when the case fails, so the next starts from the base.
+                try:
+                    self.assertEqual(self.select(), expected)
+                finally:
+                    self.reset()
 
     def test_the_driver_selects_its_dependents(self):
         self.change("nightly/driver/src/lib.rs")
