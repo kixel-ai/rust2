@@ -254,6 +254,9 @@ def dynamic_crt(target, env):
 
 def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     """PEP 517: build this platform's wheel with cargo, into `wheel_directory`."""
+    # A free-threaded CPython loads no `abi3` extension.
+    if sysconfig.get_config_var("Py_GIL_DISABLED"):
+        raise SystemExit("this package's abi3 extension loads only in a CPython with the GIL, not this free-threaded one")
     root = Path.cwd()
     metadata = (root / "PKG-INFO").read_text(encoding="utf-8")
     crate = root / "binding"
@@ -266,9 +269,6 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
         raise SystemExit(f"this package builds for the targets it was exported for, {', '.join(exported)}, "
                          f"not {target}: set CARGO_BUILD_TARGET to one that runs here")
     check_target(target)
-    # A free-threaded CPython loads no `abi3` extension.
-    if sysconfig.get_config_var("Py_GIL_DISABLED"):
-        raise SystemExit("this package's abi3 extension loads only in a CPython with the GIL, not this free-threaded one")
     floor = python_floor(manifest)
     if sys.version_info < (3, floor):
         raise SystemExit(f"this package's abi3 extension loads in CPython 3.{floor} and later, not this "

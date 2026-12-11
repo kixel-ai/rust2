@@ -136,7 +136,7 @@ the builder unpacks over its checkout before reading the checks.
    `win_amd64`.
 
    And an sdist, `<name>-<version>.tar.gz`, from which pip builds the same wheel on a native
-   desktop target the export names, such as musllinux, Intel macOS, and Windows on arm64, with Rust
+   desktop target the export names (`SDIST_TARGETS` adds musllinux, Intel macOS, and Windows on arm64), with Rust
    and no Python package: its `pyproject.toml` names `rust2/backend.py`
    ([`backend.py`](backend.py), which writes the prebuilt wheels too) as its PEP 517
    backend, which runs `cargo rustc --locked --release` on the generated crate in
