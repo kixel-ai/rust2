@@ -54,8 +54,11 @@ setup() {
     rev=$(awk -F'"' '/^rev = / { print $2; exit }' "$bench/corpus.toml")
     [[ -d moq ]] || git clone -q https://github.com/moq-dev/moq moq
     git -C moq checkout -q "$rev"
+    local kla_rev=ef5c656fd5d981383dae04b554099c0f3459c422
     rm -rf kla-b
     [[ -d kla ]] || git clone -q https://github.com/kixel-ai/kla kla
+    git -C kla worktree prune
+    git -C kla checkout -q --force "$kla_rev"
     rm -f kla/rust-toolchain.toml
     repo release release
     repo ir ffi/ir
