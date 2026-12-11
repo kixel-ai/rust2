@@ -12,12 +12,16 @@
 # it. Run it under `quest gate`, which kills what the command leaves running: one
 # invocation is one daemon lifetime, so a warm edit is warm only within one.
 set -euo pipefail
+# EPOCHREALTIME's decimal point is the locale's; measure reads it as `.`.
+export LC_ALL=C
 
-bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root=$(cd "$bench/../.." && pwd)
+# Physical paths, since daemon_ticks matches them against /proc/<pid>/exe.
+bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+root=$(cd "$bench/../.." && pwd -P)
 T=$root/.tmp/rustd-bench
 # The nightly release measured, published 2026-10-21 from rustd main ebcd234. The tag
-# moves, so a different archive fails the checksum rather than measuring another build.
+# moves, so a different archive fails the checksum rather than measuring another build;
+# then build ebcd234 from source as its README says and put its four binaries in $bin.
 sha=23d80371b38cddee271fa19f5ebd2f401634aef97fa8d5e8b996ca24652d96bb
 bin=$T/rustd-x86_64-unknown-linux-gnu
 
@@ -31,7 +35,8 @@ setup() {
     cd "$T"
     if [[ ! -x $bin/rustd ]]; then
         gh release download nightly -R DioxusLabs/rustd -p rustd-x86_64-unknown-linux-gnu.tar.gz --clobber
-        echo "$sha  rustd-x86_64-unknown-linux-gnu.tar.gz" | sha256sum -c -
+        echo "$sha  rustd-x86_64-unknown-linux-gnu.tar.gz" | sha256sum -c - ||
+            die "the nightly release moved past ebcd234: build that commit from source into $bin"
         tar -xzf rustd-x86_64-unknown-linux-gnu.tar.gz
     fi
     # rustd links against what rustc 1.99.0 builds, and needs its rust-src.
@@ -49,24 +54,27 @@ setup() {
     rev=$(awk -F'"' '/^rev = / { print $2; exit }' "$bench/corpus.toml")
     [[ -d moq ]] || git clone -q https://github.com/moq-dev/moq moq
     git -C moq checkout -q "$rev"
-    repo kla "$root/kla"
-    repo release "$root/release"
-    repo ir "$root/ffi/ir"
+    rm -rf kla-b
+    repo kla kla
+    repo release release
+    repo ir ffi/ir
     # rust2-ir is a member of the nightly workspace, whose drivers link rustc's internals:
     # alone, on its own lockfile's versions.
     cp "$root/Cargo.lock" ir/
-    sed -i 's/^edition.workspace = true/edition = "2024"/; s/^license.workspace = true/license = "MIT OR Apache-2.0"/; /^repository.workspace/d' ir/Cargo.toml
     printf '\n[workspace]\nresolver = "3"\n\n[workspace.lints.clippy]\nallow_attributes_without_reason = "warn"\n' >>ir/Cargo.toml
     commit ir
     # The second worktree, for rustd's cross-worktree reuse.
-    [[ -d kla-b ]] || git -C kla worktree add -q "$T/kla-b"
+    git -C kla worktree add -q "$T/kla-b"
 }
 
+# The committed files of a directory of this repository, as a repository of its own.
 repo() {
     rm -rf "${1:?}"
-    cp -r "$2" "$1"
+    mkdir "$1"
+    git -C "$root" archive "HEAD:$2" | tar -x -C "$1"
     rm -f "$1/rust-toolchain.toml"
     git -C "$1" init -q
+    printf 'target*\n' >"$1/.git/info/exclude"
     commit "$1"
 }
 
@@ -118,15 +126,21 @@ measure() {
         "$(awk -v t=$(($(daemon_ticks) - d0)) -v hz="$hz" 'BEGIN { printf "%.2f", t / hz }')"
 }
 
-# Every test's verdict, sorted, for the cargo and rustd lists to compare.
+# Every test's verdict, sorted, for the cargo and rustd lists to compare: verdicts NAME CMD...
 verdicts() {
-    "$@" --no-fail-fast 2>&1 | grep -E '^test .* \.\.\. ' | sed 's/ (cached)//' | sort >"$T/$label.verdicts" || true
+    local name=$1
+    shift
+    "$@" --no-fail-fast 2>&1 | grep -E '^test .* \.\.\. ' | sed 's/ (cached)//' | sort >"$T/$name.verdicts" || true
 }
 
 # A statement after LINE in FILE that changes with N: a body edit that reaches codegen.
 mark() {
     awk -v line="$2" -v n="$3" '{ print; t = $0; sub(/^[ \t]+/, "", t) }
-        t == line { print "std::hint::black_box(" n "u64);" }' "$1" >"$1.new"
+        t == line { found++; print "std::hint::black_box(" n "u64);" }
+        END { exit found != 1 }' "$1" >"$1.new" || {
+        rm -f "$1.new"
+        die "$1 has no single line \`$2\`"
+    }
     mv "$1.new" "$1"
 }
 
@@ -142,7 +156,7 @@ edits() {
         mark "$file" "$line" "$i"
         measure "$label-edit$i" "${run[@]}"
     done
-    verdicts "${run[@]}"
+    verdicts "$label" "${run[@]}"
     git checkout -q -- .
 }
 
@@ -184,7 +198,7 @@ case $corpus in
             measure "$label-hub$i" "${run[@]}"
         done
         git checkout -q -- rs
-        verdicts "${run[@]}"
+        verdicts "$label" "${run[@]}"
         run+=(--features async)
         measure "$label-async-cold" "${run[@]}"
         for i in 1 2 3; do
@@ -195,6 +209,7 @@ case $corpus in
                 "$T/$label-async$i.log" || true
         done
         git checkout -q -- rs
+        verdicts "$label-async" "${run[@]}"
         ;;
     moq-relay)
         if [[ $tool == cargo ]]; then
