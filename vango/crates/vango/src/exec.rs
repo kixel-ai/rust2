@@ -1,0 +1,835 @@
+//! Schedule the graph's actions under a jobserver, serving each from the cache or running it and
+//! committing the result.
+
+use std::{
+	collections::{BTreeMap, VecDeque},
+	env, fs,
+	path::{Path, PathBuf},
+	sync::{Arc, mpsc},
+};
+
+use anyhow::{Context, Result, bail};
+use cargo_metadata::TargetKind;
+use serde::Serialize;
+use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Output, Payload};
+
+use crate::{
+	Session,
+	cache::{self, Cache, field},
+	layout::{Layout, crate_name},
+	process,
+	profile::{Debug, Lto, Panic, Strip, StripLevel},
+	rustc::{self, DepView, links, utf8},
+	script::Directives,
+	unit::{Mode, Unit},
+};
+
+/// A finished unit, as its dependents see it.
+#[derive(Debug)]
+pub struct Built {
+	/// Every file the unit wrote.
+	pub files: Vec<PathBuf>,
+	/// The content digest of everything the unit produced, which keys its dependents.
+	pub digest: Digest,
+	/// A build-script run's directives and `OUT_DIR`.
+	pub script: Option<ScriptRun>,
+	/// `-L` directories from build scripts this unit links against.
+	pub native_dirs: Vec<String>,
+	/// Whether the unit's compiler output included a warning.
+	pub warned: bool,
+	pub origin: Origin,
+}
+
+/// Where a unit's outputs came from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Origin {
+	/// Already in place from an earlier build with the same key and inputs.
+	Fresh,
+	Cache,
+	/// Ran locally, spending this much CPU time.
+	Ran(std::time::Duration),
+	/// Doctests, which build when the tests run.
+	Deferred,
+}
+
+#[derive(Debug)]
+pub struct ScriptRun {
+	pub directives: Directives,
+	pub out_dir: PathBuf,
+}
+
+/// The finished graph.
+pub struct Outputs {
+	pub layout: Layout,
+	pub built: Vec<Arc<Built>>,
+}
+
+struct Ctx<'a> {
+	session: &'a Session,
+	cache: &'a Cache,
+	layout: Layout,
+	metas: Vec<String>,
+	jobserver: jobserver::Client,
+	toolchain: Digest,
+}
+
+enum Slot {
+	Implicit,
+	Token(jobserver::Acquired),
+}
+
+enum Event {
+	Token(std::io::Result<jobserver::Acquired>),
+	Done(usize, Slot, Box<Result<Built>>),
+}
+
+/// Build every unit, in dependency order and up to `session.jobs` at once.
+pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
+	let target_dir = session
+		.config
+		.target_dir
+		.clone()
+		.unwrap_or_else(|| session.workspace.metadata.target_directory.clone().into_std_path_buf());
+	let layout = Layout::new(&target_dir, &session.profile_dir);
+	for dir in [
+		&layout.deps,
+		&layout.build,
+		&layout.incremental,
+		&layout.tmp,
+		&layout.stamps,
+	] {
+		fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+	}
+	let jobserver = jobserver::Client::new(session.jobs).context("creating the jobserver")?;
+	// This process holds the implicit token, as Cargo does.
+	jobserver.acquire_raw()?;
+	let mut toolchain = Hasher::new();
+	field(&mut toolchain, session.toolchain.version.as_bytes());
+	field(&mut toolchain, session.toolchain.sysroot.as_os_str().as_encoded_bytes());
+	let context = Ctx {
+		session,
+		cache,
+		metas: metas(session)?,
+		layout,
+		jobserver,
+		toolchain: toolchain.finalize(),
+	};
+	let built = schedule(&context)?;
+	uplift(&context, &built)?;
+	let fresh = built.iter().filter(|b| b.origin == Origin::Fresh).count();
+	let cached = built.iter().filter(|b| b.origin == Origin::Cache).count();
+	let (ran, cpu) = built
+		.iter()
+		.fold((0, std::time::Duration::ZERO), |(n, cpu), b| match b.origin {
+			Origin::Ran(time) => (n + 1, cpu + time),
+			_ => (n, cpu),
+		});
+	eprintln!(
+		"vango: {} actions, {fresh} fresh, {cached} from cache, {ran} ran using {:.1} CPU-s",
+		fresh + cached + ran,
+		cpu.as_secs_f64()
+	);
+	if session.config.deny_warnings && built.iter().any(|b| b.warned) {
+		bail!("warnings are denied by `build.warnings = \"deny\"`");
+	}
+	Ok(Outputs {
+		layout: context.layout,
+		built,
+	})
+}
+
+fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
+	let units = &context.session.graph.units;
+	let mut waiting: Vec<usize> = units.iter().map(|u| u.deps.len()).collect();
+	let mut dependents = vec![Vec::new(); units.len()];
+	for (index, unit) in units.iter().enumerate() {
+		for dep in &unit.deps {
+			dependents[dep.unit].push(index);
+		}
+	}
+	let mut ready: VecDeque<usize> = (0..units.len()).filter(|i| waiting[*i] == 0).collect();
+	let mut built: Vec<Option<Arc<Built>>> = vec![None; units.len()];
+	let mut failures = Vec::new();
+
+	std::thread::scope(|scope| -> Result<()> {
+		let (sender, receiver) = mpsc::channel();
+		let tokens = sender.clone();
+		let helper = context
+			.jobserver
+			.clone()
+			.into_helper_thread(move |token| {
+				let _ = tokens.send(Event::Token(token));
+			})
+			.context("starting the jobserver helper")?;
+		let mut implicit = true;
+		let mut spare = Vec::new();
+		let mut requested = 0;
+		let mut running = 0;
+		loop {
+			while failures.is_empty() && !ready.is_empty() {
+				let slot = if implicit {
+					implicit = false;
+					Slot::Implicit
+				} else if let Some(token) = spare.pop() {
+					Slot::Token(token)
+				} else {
+					break;
+				};
+				let index = ready.pop_front().expect("checked");
+				let deps: Vec<_> = units[index]
+					.deps
+					.iter()
+					.map(|d| built[d.unit].clone().expect("dependency finished"))
+					.collect();
+				let sender = sender.clone();
+				running += 1;
+				scope.spawn(move || {
+					let result =
+						execute(context, index, &deps).with_context(|| describe(context.session, &units[index]));
+					if context.session.verbose
+						&& let Ok(built) = &result
+					{
+						let origin = match built.origin {
+							Origin::Fresh => "Fresh",
+							Origin::Cache => "Cached",
+							Origin::Ran(_) => "Ran",
+							Origin::Deferred => "Deferred",
+						};
+						eprintln!("{origin:>9} {}", describe(context.session, &units[index]));
+					}
+					let _ = sender.send(Event::Done(index, slot, Box::new(result)));
+				});
+			}
+			if failures.is_empty() {
+				while requested < ready.len() {
+					helper.request_token();
+					requested += 1;
+				}
+			}
+			if running == 0 && (ready.is_empty() || !failures.is_empty()) {
+				break;
+			}
+			match receiver.recv().expect("a sender is alive") {
+				Event::Token(token) => {
+					requested -= 1;
+					spare.push(token.context("acquiring a jobserver token")?);
+				}
+				Event::Done(index, slot, result) => {
+					running -= 1;
+					match slot {
+						Slot::Implicit => implicit = true,
+						Slot::Token(token) => drop(token),
+					}
+					match *result {
+						Ok(done) => {
+							built[index] = Some(Arc::new(done));
+							for dependent in &dependents[index] {
+								waiting[*dependent] -= 1;
+								if waiting[*dependent] == 0 {
+									ready.push_back(*dependent);
+								}
+							}
+						}
+						Err(error) => failures.push(error),
+					}
+				}
+			}
+		}
+		Ok(())
+	})?;
+
+	if let Some(first) = failures.into_iter().next() {
+		return Err(first);
+	}
+	built
+		.into_iter()
+		.map(|b| b.context("a unit never became ready"))
+		.collect()
+}
+
+fn describe(session: &Session, unit: &Unit) -> String {
+	let package = session.workspace.package(&unit.package);
+	let what = match unit.mode {
+		Mode::RunCustomBuild => "running the build script of".to_owned(),
+		_ if unit.is_custom_build() => "compiling the build script of".to_owned(),
+		_ => format!("compiling {} `{}` of", kind_name(unit), unit.target.name),
+	};
+	format!("{what} {} v{}", package.name, package.version)
+}
+
+fn kind_name(unit: &Unit) -> &'static str {
+	let kind = &unit.target.kind;
+	if unit.mode == Mode::Test {
+		"test"
+	} else if kind.contains(&TargetKind::Bin) {
+		"bin"
+	} else if kind.contains(&TargetKind::Example) {
+		"example"
+	} else {
+		"lib"
+	}
+}
+
+fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>]) -> Result<Built> {
+	let unit = &context.session.graph.units[index];
+	let views: Vec<DepView> = unit
+		.deps
+		.iter()
+		.zip(deps)
+		.map(|(dep, built)| DepView {
+			unit: &context.session.graph.units[dep.unit],
+			built,
+			extern_name: dep.extern_name.as_deref(),
+		})
+		.collect();
+	match unit.mode {
+		// Doctests compile and run together when the tests run.
+		Mode::Doctest => Ok(Built {
+			files: Vec::new(),
+			digest: cache::digest_of(b""),
+			script: None,
+			native_dirs: Vec::new(),
+			warned: false,
+			origin: Origin::Deferred,
+		}),
+		Mode::RunCustomBuild => run_script(context, index, &views),
+		_ => compile(context, index, &views),
+	}
+}
+
+fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
+	let session = context.session;
+	let unit = &session.graph.units[index];
+	let meta = &context.metas[index];
+	let package = session.workspace.package(&unit.package);
+	let primary = session
+		.graph
+		.roots
+		.iter()
+		.any(|r| session.graph.units[*r].package == unit.package)
+		&& session.workspace.is_member(&unit.package);
+	let invocation = rustc::compile(session, &context.layout, unit, meta, deps, primary)?;
+	let out_dir = context.layout.out_dir(unit, &package.name, meta);
+	fs::create_dir_all(&out_dir)?;
+	let mut extra = vec![context.toolchain];
+	extra.extend(deps.iter().map(|d| d.built.digest));
+	let key = cache::invocation("rustc", &invocation, &ambient(links(unit)), &extra);
+	let env = Arc::new(invocation.env.clone());
+	let native_dirs = rustc::native_dirs(deps);
+	let stamp = context.layout.stamp(meta);
+
+	if let Some(fresh) = Stamp::fresh(&stamp, key, &env)? {
+		let warned = replay(&fresh.output)?;
+		return Ok(Built {
+			digest: fresh.digest,
+			files: fresh.files,
+			script: None,
+			native_dirs,
+			warned,
+			origin: Origin::Fresh,
+		});
+	}
+	if let Some(restored) = context.cache.fetch(key, &env, &|name| Ok(out_dir.join(name)))? {
+		let warned = replay(&restored.diagnostics)?;
+		let files: Vec<PathBuf> = restored.files.into_iter().map(|(_, path)| path).collect();
+		let digest = files_digest(&files)?;
+		Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
+		return Ok(Built {
+			digest,
+			files,
+			script: None,
+			native_dirs,
+			warned,
+			origin: Origin::Cache,
+		});
+	}
+
+	let finished = process::run(&invocation, &context.jobserver, render)?;
+	if !finished.status.success() {
+		bail!("rustc failed with {}", finished.status);
+	}
+	let warned = warned(&finished.stderr)?;
+	let suffix = format!("-{meta}");
+	let mut files = Vec::new();
+	for entry in fs::read_dir(&out_dir)? {
+		let entry = entry?;
+		let name = entry.file_name();
+		let Some(name) = name.to_str() else { continue };
+		if !name.contains(&suffix) {
+			continue;
+		}
+		if !entry.file_type()?.is_file() {
+			bail!("rustc wrote {}, which is not a regular file", entry.path().display());
+		}
+		files.push(entry.path());
+	}
+	files.sort();
+	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
+	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;
+	let inputs = cache::dep_info(&text, &invocation.cwd, &invocation.env)?;
+	let digest = files_digest(&files)?;
+	Stamp::write(&stamp, key, inputs.clone(), &files, digest, finished.stderr.clone())?;
+	if context.cache.enabled() {
+		let mut outputs: Vec<Output> = files
+			.iter()
+			.map(|path| Output {
+				artifact: Artifact::File(path.file_name().expect("listed").to_string_lossy().into_owned()),
+				payload: Payload::File(path.clone()),
+			})
+			.collect();
+		outputs.push(Output {
+			artifact: Artifact::Diagnostics,
+			payload: Payload::Bytes {
+				data: finished.stderr,
+				mode: vango_cache::Mode::READ_ONLY,
+			},
+		});
+		context.cache.commit(key, inputs, finished.cpu_time, outputs)?;
+	}
+	Ok(Built {
+		digest,
+		files,
+		script: None,
+		native_dirs,
+		warned,
+		origin: Origin::Ran(finished.cpu_time),
+	})
+}
+
+fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
+	let session = context.session;
+	let unit = &session.graph.units[index];
+	let package = session.workspace.package(&unit.package);
+	let compiled = deps
+		.iter()
+		.find(|d| d.unit.mode == Mode::Build && d.unit.is_custom_build())
+		.context("the build script was not compiled")?;
+	let program = compiled
+		.built
+		.files
+		.iter()
+		.find(|f| f.extension().is_none_or(|e| e == "exe"))
+		.context("the build script compiled to no executable")?;
+	let run_dir = context.layout.script_dir(&package.name, &context.metas[index]);
+	let out_dir = run_dir.join("out");
+	let invocation = rustc::script_run(session, unit, program, &out_dir, deps)?;
+	let mut extra = vec![context.toolchain];
+	extra.extend(deps.iter().map(|d| d.built.digest));
+	let key = cache::invocation("build-script", &invocation, &ambient(true), &extra);
+	let env = Arc::new(invocation.env.clone());
+	let local = session.workspace.is_local(&unit.package);
+	let stamp = context.layout.stamp(&context.metas[index]);
+
+	if let Some(fresh) = Stamp::fresh(&stamp, key, &env)? {
+		let stdout = String::from_utf8(fresh.output).context("the build script printed non-UTF-8 output")?;
+		return finish_script(package, local, stdout, out_dir, Origin::Fresh);
+	}
+	if out_dir.exists() {
+		fs::remove_dir_all(&out_dir)?;
+	}
+	fs::create_dir_all(&out_dir)?;
+	if let Some(restored) = context.cache.fetch(key, &env, &|name| Ok(run_dir.join(name)))? {
+		let files: Vec<PathBuf> = restored.files.iter().map(|(_, path)| path.clone()).collect();
+		Stamp::write(
+			&stamp,
+			key,
+			restored.inputs,
+			&files,
+			files_digest(&files)?,
+			restored.stdout.clone(),
+		)?;
+		let stdout = String::from_utf8(restored.stdout).context("the build script printed non-UTF-8 output")?;
+		return finish_script(package, local, stdout, out_dir, Origin::Cache);
+	}
+
+	let finished = process::run(&invocation, &context.jobserver, |_| {})?;
+	let stdout = String::from_utf8(finished.stdout.clone()).context("the build script printed non-UTF-8 output")?;
+	if !finished.status.success() {
+		bail!(
+			"the build script failed with {}\n--- stdout\n{stdout}\n--- stderr\n{}",
+			finished.status,
+			String::from_utf8_lossy(&finished.stderr)
+		);
+	}
+	let directives = Directives::parse(&stdout)?;
+	let mut inputs = BTreeMap::new();
+	let mut always_rerun = false;
+	if directives.rerun_if_changed.is_empty() {
+		let dir = &invocation.cwd;
+		inputs.insert(format!("package:{}", utf8(dir)?), cache::package_digest(dir)?);
+	}
+	for path in &directives.rerun_if_changed {
+		let path = invocation.cwd.join(path);
+		let Ok(metadata) = fs::metadata(&path) else {
+			// Cargo reruns a script whose watched path is missing on every build.
+			always_rerun = true;
+			continue;
+		};
+		let path = utf8(&path)?.to_owned();
+		if metadata.is_dir() {
+			inputs.insert(format!("tree:{path}"), cache::tree_digest(path.as_ref())?);
+		} else {
+			inputs.insert(format!("file:{path}"), cache::file_digest(path.as_ref())?);
+		}
+	}
+	for var in &directives.rerun_if_env_changed {
+		let name = format!("env:{var}");
+		let digest = cache::rehash(&name, &env)?;
+		inputs.insert(name, digest);
+	}
+	let written = walk(&out_dir)?;
+	if !always_rerun {
+		let files: Vec<PathBuf> = written.iter().map(|(_, path)| path.clone()).collect();
+		Stamp::write(
+			&stamp,
+			key,
+			InputSet(inputs.clone()),
+			&files,
+			files_digest(&files)?,
+			finished.stdout.clone(),
+		)?;
+	}
+	if context.cache.enabled() && !always_rerun {
+		let mut outputs = Vec::new();
+		for (name, path) in written {
+			outputs.push(Output {
+				artifact: Artifact::File(format!("out/{name}")),
+				payload: Payload::File(path),
+			});
+		}
+		outputs.push(Output {
+			artifact: Artifact::Stdout,
+			payload: Payload::Bytes {
+				data: finished.stdout,
+				mode: vango_cache::Mode::READ_ONLY,
+			},
+		});
+		outputs.push(Output {
+			artifact: Artifact::Stderr,
+			payload: Payload::Bytes {
+				data: finished.stderr,
+				mode: vango_cache::Mode::READ_ONLY,
+			},
+		});
+		context
+			.cache
+			.commit(key, InputSet(inputs), finished.cpu_time, outputs)?;
+	}
+	finish_script(package, local, stdout, out_dir, Origin::Ran(finished.cpu_time))
+}
+
+fn finish_script(
+	package: &cargo_metadata::Package,
+	local: bool,
+	stdout: String,
+	out_dir: PathBuf,
+	origin: Origin,
+) -> Result<Built> {
+	let directives = Directives::parse(&stdout)?;
+	if local {
+		for warning in &directives.warnings {
+			eprintln!("warning: {}@{}: {warning}", package.name, package.version);
+		}
+	}
+	if let Some(error) = directives.errors.first() {
+		bail!("the build script reported an error: {error}");
+	}
+	let mut hasher = Hasher::new();
+	field(&mut hasher, stdout.as_bytes());
+	hasher.update(cache::tree_digest(&out_dir)?.as_bytes());
+	Ok(Built {
+		files: Vec::new(),
+		digest: hasher.finalize(),
+		script: Some(ScriptRun { directives, out_dir }),
+		native_dirs: Vec::new(),
+		warned: false,
+		origin,
+	})
+}
+
+/// A unit's local fingerprint: the key and inputs that produced the files now on disk.
+#[derive(serde::Deserialize, Serialize)]
+struct Stamp {
+	invocation: Digest,
+	inputs: InputSet,
+	files: Vec<PathBuf>,
+	digest: Digest,
+	/// Diagnostics to replay, or a build script's stdout.
+	output: Vec<u8>,
+}
+
+impl Stamp {
+	/// The stamp when its key and inputs still match and its files are unchanged.
+	fn fresh(path: &Path, invocation: Digest, env: &BTreeMap<String, String>) -> Result<Option<Self>> {
+		let Ok(bytes) = fs::read(path) else {
+			return Ok(None);
+		};
+		let Ok(stamp) = serde_json::from_slice::<Self>(&bytes) else {
+			return Ok(None);
+		};
+		if stamp.invocation != invocation || !stamp.inputs.matches(|name| cache::rehash(name, env))? {
+			return Ok(None);
+		}
+		match files_digest(&stamp.files) {
+			Ok(digest) if digest == stamp.digest => Ok(Some(stamp)),
+			_ => Ok(None),
+		}
+	}
+
+	fn write(
+		path: &Path,
+		invocation: Digest,
+		inputs: InputSet,
+		files: &[PathBuf],
+		digest: Digest,
+		output: Vec<u8>,
+	) -> Result<()> {
+		let stamp = Self {
+			invocation,
+			inputs,
+			files: files.to_vec(),
+			digest,
+			output,
+		};
+		let staged = path.with_extension("tmp");
+		fs::write(&staged, serde_json::to_vec(&stamp)?)?;
+		fs::rename(staged, path)?;
+		Ok(())
+	}
+}
+
+/// Every regular file under `root`, by `/`-separated relative name.
+fn walk(root: &Path) -> Result<Vec<(String, PathBuf)>> {
+	let mut files = Vec::new();
+	let mut stack = vec![root.to_owned()];
+	while let Some(dir) = stack.pop() {
+		for entry in fs::read_dir(&dir)? {
+			let entry = entry?;
+			let kind = entry.file_type()?;
+			let path = entry.path();
+			if kind.is_dir() {
+				stack.push(path);
+			} else if kind.is_file() {
+				let relative = path.strip_prefix(root).expect("under root");
+				let name = relative
+					.components()
+					.map(|c| c.as_os_str().to_str().context("OUT_DIR path is not UTF-8"))
+					.collect::<Result<Vec<_>>>()?
+					.join("/");
+				files.push((name, path));
+			} else {
+				bail!(
+					"vango cannot cache {}, which is not a file or directory",
+					path.display()
+				);
+			}
+		}
+	}
+	files.sort();
+	Ok(files)
+}
+
+fn files_digest(files: &[PathBuf]) -> Result<Digest> {
+	let mut hasher = Hasher::new();
+	for file in files {
+		field(&mut hasher, file.as_os_str().as_encoded_bytes());
+		hasher.update(cache::file_digest(file)?.as_bytes());
+	}
+	Ok(hasher.finalize())
+}
+
+/// Ambient variables that change a result without appearing in dep-info: rustc's own switches, and for
+/// linking or build scripts, how the C toolchain is found and configured. Nix's per-shell scratch
+/// directory is left out, since no compiler reads it and every `nix develop` names a new one.
+fn ambient(toolchain: bool) -> Vec<(String, String)> {
+	const PATHS: &[&str] = &[
+		"PATH",
+		"LIBRARY_PATH",
+		"LD_LIBRARY_PATH",
+		"DYLD_LIBRARY_PATH",
+		"DYLD_FALLBACK_LIBRARY_PATH",
+		"SDKROOT",
+		"LIB",
+		"LIBPATH",
+	];
+	let mut vars: Vec<(String, String)> = env::vars()
+		.filter(|(name, _)| {
+			let rustc = name.starts_with("RUSTC_") && name != "RUSTC_WRAPPER" && name != "RUSTC_WORKSPACE_WRAPPER";
+			let c = PATHS.contains(&name.as_str())
+				|| (name.starts_with("NIX_") && name != "NIX_BUILD_TOP" && name != "NIX_LOG_FD")
+				|| name.ends_with("_DEPLOYMENT_TARGET");
+			rustc || (toolchain && c)
+		})
+		.collect();
+	vars.sort();
+	vars
+}
+
+/// Print rustc's rendered diagnostics as Cargo does, passing through anything else.
+fn render(line: &str) {
+	#[derive(serde::Deserialize)]
+	struct Message {
+		#[serde(rename = "$message_type")]
+		kind: Option<String>,
+		rendered: Option<String>,
+	}
+	if line.trim_start().starts_with('{')
+		&& let Ok(message) = serde_json::from_str::<Message>(line)
+	{
+		match message.kind.as_deref() {
+			None | Some("diagnostic") => {
+				if let Some(rendered) = message.rendered {
+					eprint!("{rendered}");
+				}
+			}
+			_ => {}
+		}
+		return;
+	}
+	eprintln!("{line}");
+}
+
+fn replay(diagnostics: &[u8]) -> Result<bool> {
+	for line in String::from_utf8_lossy(diagnostics).lines() {
+		render(line);
+	}
+	warned(diagnostics)
+}
+
+fn warned(diagnostics: &[u8]) -> Result<bool> {
+	Ok(DiagnosticPolicy::DenyWarnings.evaluate(diagnostics)? == DiagnosticOutcome::DeniedWarnings)
+}
+
+/// Copy root binaries out of `deps/` to `<profile>/<name>` (and examples to `examples/`), as Cargo does.
+fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
+	let session = context.session;
+	for root in &session.graph.roots {
+		let unit = &session.graph.units[*root];
+		if unit.mode != Mode::Build {
+			continue;
+		}
+		let dir = if unit.target.kind.contains(&TargetKind::Example) {
+			context.layout.dest.join("examples")
+		} else if unit.target.kind.contains(&TargetKind::Bin) {
+			context.layout.dest.clone()
+		} else {
+			continue;
+		};
+		let Some(exe) = built[*root]
+			.files
+			.iter()
+			.find(|f| f.extension().is_none_or(|e| e == "exe"))
+		else {
+			continue;
+		};
+		fs::create_dir_all(&dir)?;
+		let dest = dir.join(session.toolchain.exe(&unit.target.name));
+		if dest.exists() {
+			fs::remove_file(&dest)?;
+		}
+		if fs::hard_link(exe, &dest).is_err() {
+			fs::copy(exe, &dest)?;
+		}
+	}
+	Ok(())
+}
+
+/// Each unit's `-C metadata` hash: its identity and its dependencies' hashes.
+fn metas(session: &Session) -> Result<Vec<String>> {
+	let rustflags = session
+		.config
+		.rustflags(&session.toolchain.host, &session.toolchain.cfg)?;
+	let mut metas: Vec<String> = Vec::with_capacity(session.graph.units.len());
+	for unit in &session.graph.units {
+		let mut hasher = Hasher::new();
+		hasher.update(b"vango-unit-v1\0");
+		field(&mut hasher, unit.package.repr.as_bytes());
+		field(&mut hasher, unit.target.name.as_bytes());
+		field(&mut hasher, format!("{:?}{:?}", unit.target.kind, unit.mode).as_bytes());
+		field(&mut hasher, unit.features.join(",").as_bytes());
+		// Like Cargo, hash the profile's settings but not its name, so `test` shares `dev` builds.
+		let settings = crate::profile::Profile {
+			name: String::new(),
+			release: false,
+			..unit.profile.clone()
+		};
+		field(&mut hasher, format!("{settings:?}").as_bytes());
+		field(&mut hasher, session.toolchain.version.as_bytes());
+		field(&mut hasher, rustflags.join("\x1f").as_bytes());
+		let mut deps: Vec<&str> = unit.deps.iter().map(|d| metas[d.unit].as_str()).collect();
+		deps.sort();
+		for dep in deps {
+			field(&mut hasher, dep.as_bytes());
+		}
+		metas.push(hasher.finalize().to_hex()[..16].to_owned());
+	}
+	Ok(metas)
+}
+
+/// The graph in the shape of Cargo's `--unit-graph` output.
+pub fn unit_graph(session: &Session) -> serde_json::Value {
+	#[derive(Serialize)]
+	struct Graph {
+		version: u32,
+		units: Vec<serde_json::Value>,
+		roots: Vec<usize>,
+	}
+	let units = session
+		.graph
+		.units
+		.iter()
+		.map(|unit| {
+			let profile = &unit.profile;
+			serde_json::json!({
+				"pkg_id": unit.package.repr,
+				"target": {
+					"kind": unit.target.kind.iter().map(|k| k.to_string()).collect::<Vec<_>>(),
+					"crate_types": unit.target.crate_types.iter().map(|k| k.to_string()).collect::<Vec<_>>(),
+					"name": unit.target.name,
+					"src_path": unit.target.src_path,
+				},
+				"profile": {
+					"name": profile.name,
+					"opt_level": profile.opt_level,
+					"lto": match profile.lto {
+						Lto::Bool(value) => value.to_string(),
+						Lto::Thin => "thin".into(),
+						Lto::Fat => "fat".into(),
+						Lto::Off => "off".into(),
+					},
+					"codegen_units": profile.codegen_units,
+					"debuginfo": match profile.debuginfo.level() {
+						Debug::None => serde_json::json!(0),
+						Debug::Limited => serde_json::json!(1),
+						Debug::Full => serde_json::json!(2),
+						Debug::LineDirectivesOnly => serde_json::json!("line-directives-only"),
+						Debug::LineTablesOnly => serde_json::json!("line-tables-only"),
+					},
+					"debug_assertions": profile.debug_assertions,
+					"overflow_checks": profile.overflow_checks,
+					"rpath": profile.rpath,
+					"incremental": profile.incremental,
+					"panic": match profile.panic { Panic::Unwind => "unwind", Panic::Abort => "abort" },
+					"strip": match profile.strip {
+						Strip::Deferred => "deferred",
+						Strip::Resolved(StripLevel::None) => "none",
+						Strip::Resolved(StripLevel::Debuginfo) => "debuginfo",
+						Strip::Resolved(StripLevel::Symbols) => "symbols",
+					},
+				},
+				"mode": unit.mode,
+				"features": unit.features,
+				"dependencies": unit.deps.iter().map(|d| serde_json::json!({
+					"index": d.unit,
+					"extern_crate_name": d.extern_name.clone().unwrap_or_else(|| crate_name(&session.graph.units[d.unit])),
+				})).collect::<Vec<_>>(),
+			})
+		})
+		.collect();
+	serde_json::to_value(Graph {
+		version: 1,
+		units,
+		roots: session.graph.roots.clone(),
+	})
+	.expect("serializable")
+}

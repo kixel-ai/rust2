@@ -1,0 +1,568 @@
+//! The explicit DAG of compile and build-script actions, built as Cargo builds its unit graph.
+
+use std::collections::{BTreeSet, HashMap};
+
+use anyhow::{Context, Result, bail};
+use cargo_metadata::{CrateType, PackageId, Target, TargetKind};
+use serde::Serialize;
+
+use crate::{
+	feature::{For, Kind, Resolved, is_proc_macro},
+	profile::{Debug, DebugInfo, Panic, Profile, Profiles, Strip, StripLevel},
+	workspace::Workspace,
+};
+
+/// What a unit does with its target.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Mode {
+	Build,
+	Check,
+	Test,
+	Doctest,
+	RunCustomBuild,
+}
+
+/// The command a graph serves.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Command {
+	Build,
+	Check,
+	Test,
+}
+
+/// One action in the graph.
+#[derive(Clone, Debug)]
+pub struct Unit {
+	pub package: PackageId,
+	pub target: Target,
+	pub mode: Mode,
+	pub features: Vec<String>,
+	pub profile: Profile,
+	pub for_host: bool,
+	pub deps: Vec<Dep>,
+}
+
+/// An edge to a unit this one needs first.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Dep {
+	pub unit: usize,
+	/// The crate name a lib dependency is passed as, or `None` for a non-crate edge.
+	pub extern_name: Option<String>,
+}
+
+/// The finished graph. Dependencies always precede their dependents.
+#[derive(Debug)]
+pub struct Graph {
+	pub units: Vec<Unit>,
+	pub roots: Vec<usize>,
+}
+
+impl Unit {
+	pub fn is_custom_build(&self) -> bool {
+		self.target.kind.contains(&TargetKind::CustomBuild)
+	}
+
+	pub fn is_lib(&self) -> bool {
+		is_lib(&self.target)
+	}
+}
+
+pub fn is_lib(target: &Target) -> bool {
+	target.kind.iter().any(|kind| {
+		matches!(
+			kind,
+			TargetKind::Lib
+				| TargetKind::RLib
+				| TargetKind::DyLib
+				| TargetKind::CDyLib
+				| TargetKind::StaticLib
+				| TargetKind::ProcMacro
+		)
+	})
+}
+
+/// Whether other crates can link a lib target.
+fn linkable(target: &Target) -> bool {
+	target.crate_types.iter().any(|t| {
+		matches!(
+			t,
+			CrateType::Lib | CrateType::RLib | CrateType::DyLib | CrateType::ProcMacro
+		)
+	})
+}
+
+type Key = (PackageId, String, Vec<TargetKind>, Mode, Vec<String>, Profile, bool);
+/// A unit's identity once host and target units may share.
+type Shared = (PackageId, String, Vec<TargetKind>, Mode, Vec<String>, Profile);
+
+struct Builder<'a> {
+	workspace: &'a Workspace,
+	resolved: &'a Resolved,
+	profiles: &'a Profiles,
+	profile: &'a str,
+	units: Vec<Unit>,
+	interned: HashMap<Key, usize>,
+}
+
+/// Build the graph for `command` over `roots`.
+pub fn build(
+	workspace: &Workspace,
+	resolved: &Resolved,
+	profiles: &Profiles,
+	command: Command,
+	release: bool,
+	roots: &[PackageId],
+) -> Result<Graph> {
+	let profile = match (command, release) {
+		(Command::Test, false) => "test",
+		(_, false) => "dev",
+		(_, true) => "release",
+	};
+	let mut builder = Builder {
+		workspace,
+		resolved,
+		profiles,
+		profile,
+		units: Vec::new(),
+		interned: HashMap::new(),
+	};
+	let mut root_units = Vec::new();
+	for id in roots {
+		let package = workspace.package(id);
+		let root_for = if is_proc_macro(package) { For::Host } else { For::Target };
+		let features = resolved.features(id, root_for).context("root was not resolved")?;
+		for target in &package.targets {
+			if !target.required_features.iter().all(|f| features.contains(f)) {
+				continue;
+			}
+			let lib = is_lib(target);
+			let bin = target.kind.contains(&TargetKind::Bin);
+			let mode = match command {
+				Command::Build if lib || bin => Mode::Build,
+				Command::Check if lib || bin => Mode::Check,
+				Command::Test if (lib || bin || target.kind.contains(&TargetKind::Test)) && target.test => Mode::Test,
+				Command::Test if target.kind.contains(&TargetKind::Bench) && target.test => Mode::Test,
+				Command::Test if target.kind.contains(&TargetKind::Example) => Mode::Build,
+				_ => continue,
+			};
+			let for_ = if lib { root_for } else { For::Target };
+			root_units.push(builder.root(id, target, mode, for_)?);
+		}
+		if command == Command::Test
+			&& let Some(lib) = package.targets.iter().find(|t| is_lib(t))
+			&& lib.doctest
+			&& lib
+				.crate_types
+				.iter()
+				.any(|t| matches!(t, CrateType::Lib | CrateType::RLib | CrateType::ProcMacro))
+		{
+			root_units.push(builder.root(id, lib, Mode::Doctest, root_for)?);
+		}
+	}
+	root_units.sort();
+	root_units.dedup();
+	share(builder.units, &root_units)
+}
+
+impl Builder<'_> {
+	/// A unit the command asked for. Even a proc macro's own root takes the target profile, not the host
+	/// defaults, though its features resolve for the host.
+	fn root(&mut self, id: &PackageId, target: &Target, mode: Mode, for_: For) -> Result<usize> {
+		let panic_ok = !matches!(mode, Mode::Test | Mode::Doctest);
+		self.make(id, target, mode, for_, false, panic_ok)
+	}
+
+	fn unit(&mut self, id: &PackageId, target: &Target, mode: Mode, for_: For, panic_ok: bool) -> Result<usize> {
+		self.make(id, target, mode, for_, for_ == For::Host, panic_ok)
+	}
+
+	fn make(
+		&mut self,
+		id: &PackageId,
+		target: &Target,
+		mode: Mode,
+		for_: For,
+		host_profile: bool,
+		panic_ok: bool,
+	) -> Result<usize> {
+		let host = for_ == For::Host;
+		let package = self.workspace.package(id);
+		let features: Vec<String> = self
+			.resolved
+			.features(id, for_)
+			.with_context(|| format!("{} was not resolved for {for_:?}", package.name))?
+			.iter()
+			.cloned()
+			.collect();
+		let mut profile = self.profiles.get(
+			self.profile,
+			package,
+			self.workspace.is_member(id),
+			self.workspace.is_local(id),
+			host_profile,
+		)?;
+		if host || !panic_ok || matches!(mode, Mode::Test | Mode::Doctest) {
+			profile.panic = Panic::Unwind;
+		}
+		self.intern(id, target, mode, features, profile, host, for_, panic_ok)
+	}
+
+	#[expect(clippy::too_many_arguments, reason = "the parts of a unit's identity")]
+	fn intern(
+		&mut self,
+		id: &PackageId,
+		target: &Target,
+		mode: Mode,
+		features: Vec<String>,
+		profile: Profile,
+		host: bool,
+		edges_for: For,
+		panic_ok: bool,
+	) -> Result<usize> {
+		let key: Key = (
+			id.clone(),
+			target.name.clone(),
+			target.kind.clone(),
+			mode,
+			features.clone(),
+			profile.clone(),
+			host,
+		);
+		if let Some(index) = self.interned.get(&key) {
+			return Ok(*index);
+		}
+		let deps = self.deps(id, target, mode, host, edges_for, &profile, panic_ok)?;
+		let index = self.units.len();
+		self.units.push(Unit {
+			package: id.clone(),
+			target: target.clone(),
+			mode,
+			features,
+			profile,
+			for_host: host,
+			deps,
+		});
+		self.interned.insert(key, index);
+		Ok(index)
+	}
+
+	#[expect(clippy::too_many_arguments, reason = "the parts of a unit's identity")]
+	fn deps(
+		&mut self,
+		id: &PackageId,
+		target: &Target,
+		mode: Mode,
+		host: bool,
+		edges_for: For,
+		profile: &Profile,
+		panic_ok: bool,
+	) -> Result<Vec<Dep>> {
+		let package = self.workspace.package(id);
+		let for_ = if host { For::Host } else { For::Target };
+		let mut deps = Vec::new();
+
+		if mode == Mode::RunCustomBuild {
+			let compile = self.script_compile(id, target, for_)?;
+			deps.push(Dep {
+				unit: compile,
+				extern_name: None,
+			});
+			// Build scripts of dependencies with `links` pass `DEP_<links>_*` metadata to this one.
+			let edges: Vec<_> = self
+				.resolved
+				.edges(id, for_)
+				.filter(|e| e.kind == Kind::Normal)
+				.cloned()
+				.collect();
+			for edge in edges {
+				let dep = self.workspace.package(&edge.package);
+				if dep.links.is_none() {
+					continue;
+				}
+				if let Some(dep_script) = dep.targets.iter().find(|t| t.kind.contains(&TargetKind::CustomBuild))
+					&& let Some(lib) = dep.targets.iter().find(|t| is_lib(t))
+				{
+					let lib_unit = self.unit(&edge.package, lib, Mode::Build, edge.for_, panic_ok)?;
+					let parent = self.units[lib_unit].profile.clone();
+					let run = self.run_custom_build(&edge.package, dep_script, edge.for_, &parent, panic_ok)?;
+					deps.push(Dep {
+						unit: run,
+						extern_name: None,
+					});
+				}
+			}
+			deps.sort();
+			deps.dedup();
+			return Ok(deps);
+		}
+
+		if target.kind.contains(&TargetKind::CustomBuild) {
+			// Compiling a build script links its `[build-dependencies]`, resolved for the unit it builds for.
+			let edges: Vec<_> = self
+				.resolved
+				.edges(id, edges_for)
+				.filter(|e| e.kind == Kind::Build)
+				.cloned()
+				.collect();
+			for edge in edges {
+				deps.push(self.lib_dep(&edge.package, &edge.extern_name, Mode::Build, edge.for_, false)?);
+			}
+			deps.sort();
+			deps.dedup();
+			return Ok(deps);
+		}
+
+		if let Some(script) = package
+			.targets
+			.iter()
+			.find(|t| t.kind.contains(&TargetKind::CustomBuild))
+		{
+			deps.push(Dep {
+				unit: self.run_custom_build(id, script, for_, profile, panic_ok)?,
+				extern_name: None,
+			});
+		}
+		let dev = matches!(mode, Mode::Test | Mode::Doctest) || target.kind.contains(&TargetKind::Example);
+		let check = mode == Mode::Check;
+		let edges: Vec<_> = self
+			.resolved
+			.edges(id, for_)
+			.filter(|e| e.kind == Kind::Normal || (dev && e.kind == Kind::Dev))
+			.cloned()
+			.collect();
+		let dep_panic_ok = panic_ok && !matches!(mode, Mode::Test | Mode::Doctest);
+		for edge in edges {
+			let dep_package = self.workspace.package(&edge.package);
+			let dep_mode = if check && !is_proc_macro(dep_package) {
+				Mode::Check
+			} else {
+				Mode::Build
+			};
+			deps.push(self.lib_dep(&edge.package, &edge.extern_name, dep_mode, edge.for_, dep_panic_ok)?);
+		}
+
+		// Everything but the lib itself links the package's own lib.
+		let own_lib = package.targets.iter().find(|t| is_lib(t));
+		if let Some(lib) = own_lib
+			&& (!is_lib(target) || mode == Mode::Doctest)
+			&& linkable(lib)
+		{
+			let lib_mode = if check { Mode::Check } else { Mode::Build };
+			let lib_for = if is_proc_macro(package) { For::Host } else { for_ };
+			let unit = self.unit(id, lib, lib_mode, lib_for, dep_panic_ok)?;
+			deps.push(Dep {
+				unit,
+				extern_name: Some(lib.name.replace('-', "_")),
+			});
+		}
+		// Integration tests and benches find the package's binaries through `CARGO_BIN_EXE_<name>`.
+		if mode == Mode::Test
+			&& target
+				.kind
+				.iter()
+				.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
+		{
+			let features = self.resolved.features(id, For::Target).expect("resolved").clone();
+			let bins: Vec<_> = package
+				.targets
+				.iter()
+				.filter(|t| t.kind.contains(&TargetKind::Bin))
+				.filter(|t| t.required_features.iter().all(|f| features.contains(f)))
+				.cloned()
+				.collect();
+			for bin in bins {
+				deps.push(Dep {
+					unit: self.unit(id, &bin, Mode::Build, For::Target, true)?,
+					extern_name: None,
+				});
+			}
+		}
+		deps.sort();
+		deps.dedup();
+		Ok(deps)
+	}
+
+	fn lib_dep(&mut self, id: &PackageId, extern_name: &str, mode: Mode, for_: For, panic_ok: bool) -> Result<Dep> {
+		let package = self.workspace.package(id);
+		let lib = package
+			.targets
+			.iter()
+			.find(|t| is_lib(t))
+			.with_context(|| format!("dependency {} has no lib target", package.name))?;
+		if !linkable(lib) {
+			bail!("dependency {} has no lib that other crates can link", package.name);
+		}
+		let unit = self.unit(id, lib, mode, for_, panic_ok)?;
+		Ok(Dep {
+			unit,
+			extern_name: Some(extern_name.to_owned()),
+		})
+	}
+
+	fn script_compile(&mut self, id: &PackageId, script: &Target, parent: For) -> Result<usize> {
+		let features: Vec<String> = self
+			.resolved
+			.features(id, parent)
+			.expect("resolved")
+			.iter()
+			.cloned()
+			.collect();
+		let package = self.workspace.package(id);
+		let mut profile = self.profiles.get(
+			self.profile,
+			package,
+			self.workspace.is_member(id),
+			self.workspace.is_local(id),
+			true,
+		)?;
+		profile.panic = Panic::Unwind;
+		self.intern(id, script, Mode::Build, features, profile, true, parent, false)
+	}
+
+	fn run_custom_build(
+		&mut self,
+		id: &PackageId,
+		script: &Target,
+		for_: For,
+		parent: &Profile,
+		panic_ok: bool,
+	) -> Result<usize> {
+		let features: Vec<String> = self
+			.resolved
+			.features(id, for_)
+			.expect("resolved")
+			.iter()
+			.cloned()
+			.collect();
+		// Cargo describes the script's run with only what it tells the script about the profile.
+		let profile = Profile {
+			name: parent.name.clone(),
+			release: parent.release,
+			opt_level: parent.opt_level.clone(),
+			lto: crate::profile::Lto::Bool(false),
+			codegen_units: None,
+			debuginfo: parent.debuginfo,
+			split_debuginfo: None,
+			debug_assertions: parent.debug_assertions,
+			overflow_checks: false,
+			rpath: false,
+			incremental: false,
+			panic: Panic::Unwind,
+			strip: Strip::Deferred,
+		};
+		self.intern(
+			id,
+			script,
+			Mode::RunCustomBuild,
+			features,
+			profile,
+			for_ == For::Host,
+			for_,
+			panic_ok,
+		)
+	}
+}
+
+/// Merge host units into identical target units, as Cargo does when the host is the target, and settle
+/// each host unit's deferred debuginfo and every unit's deferred strip.
+fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
+	let target_units: BTreeSet<_> = units
+		.iter()
+		.filter(|u| !u.for_host)
+		.map(|u| {
+			(
+				u.package.clone(),
+				u.target.name.clone(),
+				u.target.kind.clone(),
+				u.mode,
+				u.features.clone(),
+				u.profile.clone(),
+			)
+		})
+		.collect();
+	let mut out = Vec::new();
+	let mut interned: HashMap<Shared, usize> = HashMap::new();
+	let mut memo: HashMap<usize, usize> = HashMap::new();
+
+	fn visit(
+		index: usize,
+		units: &[Unit],
+		target_units: &BTreeSet<Shared>,
+		out: &mut Vec<Unit>,
+		interned: &mut HashMap<Shared, usize>,
+		memo: &mut HashMap<usize, usize>,
+	) -> usize {
+		if let Some(done) = memo.get(&index) {
+			return *done;
+		}
+		let unit = &units[index];
+		let mut deps: Vec<Dep> = unit
+			.deps
+			.iter()
+			.map(|dep| Dep {
+				unit: visit(dep.unit, units, target_units, out, interned, memo),
+				extern_name: dep.extern_name.clone(),
+			})
+			.collect();
+		deps.sort();
+		deps.dedup();
+		let mut profile = unit.profile.clone();
+		if profile.strip == Strip::Deferred
+			&& profile.debuginfo.level() == Debug::None
+			&& deps
+				.iter()
+				.all(|d| out[d.unit].profile.debuginfo.level() == Debug::None)
+		{
+			profile.strip = Strip::Resolved(StripLevel::Debuginfo);
+		}
+		if let DebugInfo::Deferred(level) = profile.debuginfo {
+			let mut canonical = profile.clone();
+			canonical.debuginfo = DebugInfo::Resolved(level);
+			let probe = (
+				unit.package.clone(),
+				unit.target.name.clone(),
+				unit.target.kind.clone(),
+				unit.mode,
+				unit.features.clone(),
+				canonical,
+			);
+			profile.debuginfo = if target_units.contains(&probe) {
+				DebugInfo::Resolved(level)
+			} else {
+				DebugInfo::Resolved(Debug::None)
+			};
+		}
+		let key = (
+			unit.package.clone(),
+			unit.target.name.clone(),
+			unit.target.kind.clone(),
+			unit.mode,
+			unit.features.clone(),
+			profile.clone(),
+		);
+		let shared = *interned.entry(key).or_insert_with(|| {
+			out.push(Unit {
+				profile,
+				deps,
+				..unit.clone()
+			});
+			out.len() - 1
+		});
+		// A merged unit runs on the host if either side needs it there.
+		out[shared].for_host &= unit.for_host;
+		memo.insert(index, shared);
+		shared
+	}
+
+	let mut new_roots: Vec<usize> = roots
+		.iter()
+		.map(|root| visit(*root, &units, &target_units, &mut out, &mut interned, &mut memo))
+		.collect();
+	new_roots.sort();
+	new_roots.dedup();
+	Ok(Graph {
+		units: out,
+		roots: new_roots,
+	})
+}
