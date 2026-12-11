@@ -8,7 +8,7 @@ Non-goals: merging `rust2-ts` with `rust2-wasm` (they remain separate binaries s
 
 ## Plan
 
-Decided 2026-12-04 and amended 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ split into separate `rust2-wasm` and `rust2-node` crates over a small shared `rust2-js` library (React Native was cut in [delete-unused-ffi-targets](/quest/m0/delete-unused-ffi-targets.md); rejected: one combined `rust2-js` package).
+Decided 2026-12-04 and amended 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ split into separate `rust2-wasm` and `rust2-node` crates over a small shared `rust2-js` library (React Native was cut in delete-unused-ffi-targets; rejected: one combined `rust2-js` package).
 
 - `rust2-js` owns shared TypeScript type/signature emission over `rust2-ir` and `@rust2/std`.
 - `rust2-wasm` owns Web/WASM binding + `wasm32-wasip1` glue generation (`ffi/runtime/rt.ts`, `ffi/runtime/web.rs` runtime glue, npm/JSR packaging). Give `rust2-extract` a post-generation Web host import checker entry point (wrapping `ffi/extract/src/wasm.rs`'s `rustc_driver` MIR walker, which takes the host's allowlist from rust2-ffi's `Backend` in process today, so unsupported imports like `std::fs::metadata` fail at their Rust span as in `ffi/fixtures/lacks`), passing the generated Web runtime's supported WASI import allowlist into `rust2-extract` on every check so mixed `rust2-extract`/`rust2-wasm` versions can never accept an import the emitted runtime lacks. Invoke that nightly helper unconditionally from both the umbrella `rust2-ffi` path and standalone `rust2-wasm` invocations, keeping `rust2-wasm` itself on stable Rust.
@@ -17,6 +17,5 @@ Decided 2026-12-04 and amended 2026-12-10 (maintainer, `/quest-plan` in `rust2`)
 
 ## Required
 
-- [Delete C#/Unity and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - removes React Native before splitting the remaining JS/TS backends
 - [Extract stable rust2-c and split C-ABI backends](/quest/m1/ffi-split/c-and-c-bindings.md) - provides stable `rust2-c` used by `rust2-wasm`
 - [Split direct-FFI backends into stable rust2-py and rust2-kt crates](/quest/m1/ffi-split/direct-bindings.md) - ensures Python and Kotlin are extracted before retiring `ffi/src/` and `ffi/release/package.py`
