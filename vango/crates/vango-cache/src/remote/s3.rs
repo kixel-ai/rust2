@@ -191,20 +191,22 @@ impl Client {
 		request
 	}
 
-	/// `GET` or `HEAD` an object, `Fault::Gone` if it does not exist.
-	async fn get(&self, method: Method, key: &str) -> std::result::Result<Response, Fault> {
-		let response = check(send(self.request(method, Some(key), &[], EMPTY), &Progress::new()).await?).await;
+	/// `GET` an object, `Fault::Gone` if it does not exist.
+	async fn get(&self, key: &str) -> std::result::Result<Response, Fault> {
+		let response = check(send(self.request(Method::GET, Some(key), &[], EMPTY), &Progress::new()).await?).await;
 		match response {
 			Err(Fault::Denied) if !self.listed(key).await? => Err(Fault::Gone),
 			response => response,
 		}
 	}
 
-	/// Whether an object exists.
+	/// Whether an object exists. After an ambiguous `403`, the exact-key listing is the answer, so an
+	/// object another runner wrote in between counts as present rather than denied.
 	async fn exists(&self, key: &str) -> std::result::Result<bool, Fault> {
-		match self.get(Method::HEAD, key).await {
+		match check(send(self.request(Method::HEAD, Some(key), &[], EMPTY), &Progress::new()).await?).await {
 			Ok(_) => Ok(true),
 			Err(Fault::Gone) => Ok(false),
+			Err(Fault::Denied) => self.listed(key).await,
 			Err(fault) => Err(fault),
 		}
 	}
@@ -335,7 +337,7 @@ impl Client {
 impl RemoteCas for Client {
 	async fn get_action(&self, namespace: Namespace, key: Digest) -> std::result::Result<Option<RemoteHit>, Fault> {
 		let object = self.key(namespace, "ac", key);
-		let response = match self.get(Method::GET, &object).await {
+		let response = match self.get(&object).await {
 			Err(Fault::Gone) => return Ok(None),
 			response => response?,
 		};
@@ -362,7 +364,7 @@ impl RemoteCas for Client {
 	) -> std::result::Result<(), Fault> {
 		let (_, digest, size) = hit.manifest.blob(blob).ok_or(Error::Invalid("unknown remote blob"))?;
 		let object = self.key(namespace, "cas", digest);
-		let response = self.get(Method::GET, &object).await?;
+		let response = self.get(&object).await?;
 		let dest = dest.to_path_buf();
 		stream::consume(reqwest::Body::from(response), move |reader| {
 			write_blob(&mut CODEC.decoder(reader)?, &dest, digest, size).map_err(io::Error::other)
@@ -379,7 +381,7 @@ impl RemoteCas for Client {
 		let prefix = format!("{}/", self.key(namespace, "inputs", invocation));
 		let mut sets = Vec::new();
 		for object in self.list(&prefix, RECENT_SETS).await?.iter().take(RECENT_SETS as usize) {
-			let response = match self.get(Method::GET, object).await {
+			let response = match self.get(object).await {
 				Err(Fault::Gone) => continue,
 				response => response?,
 			};
