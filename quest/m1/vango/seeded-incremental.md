@@ -4,7 +4,7 @@
 
 `vango` executes Linux `rustc` actions inside an unprivileged canonical mount namespace (`CLONE_NEWUSER | CLONE_NEWNS`, binding the checkout to `/vango/ws` and output directory to `/vango/out`) and seeds every fresh agent worktree's `-C incremental` directory via copy-on-write reflink (`cp --reflink=always` / `FICLONE`) from the host's pre-warmed `main` incremental snapshot, eliminating both the fresh-worktree first-edit rebuild cliff (`1,157G -> ~170G` on `moq`) and `env!("CARGO_MANIFEST_DIR")` cross-worktree cache misses (`469G` across 5 `moq` targets) on stock stable `rustc 1.98.1`.
 
-Non-goals: cross-host Tailscale seed sync (split to [vango-tailscale-seeds](/quest/m2/vango-tailscale-seeds.md)), forking `rustc`, modifying `mbx` remote action keys for non-incremental artifacts, or requiring root privileges or persistent FUSE mounts.
+Non-goals: cross-host Tailscale seed sync (split to [vango-tailscale-seeds](/quest/m2/vango-tailscale-seeds.md)), forking `rustc`, changing `vangod`'s non-incremental action-key schema, or requiring root privileges or persistent FUSE mounts.
 
 ## Plan
 
@@ -34,7 +34,8 @@ Grounded in the 2026-12-09 live prototype on `kla` (stock stable `rustc 1.98.1`,
 
 ## Required
 
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the `vango` DAG scheduler and local cache store
+- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the `vango` DAG scheduler and local cache integration
+- [Drop-in vango-shim with linker depfiles, Linux mount canonicalization, and input tracing](/quest/m0/vango-cache/shim-and-tracing.md) - provides the reusable Linux canonical mount namespace (`/vango/ws`, `/vango/out/<unit>`) and CoW incremental seed store in `vango-cache`
 
 ## Related
 

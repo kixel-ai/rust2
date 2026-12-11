@@ -4,7 +4,7 @@
 
 Add strict Linux namespace/Landlock sandboxing, deterministic clock/RNG/sleep-abort preload (on Linux and native macOS, preserving `swole`'s `macos-preload` contract), Cargo target-runner chaining and `cross --init` for foreign target runners (`simctl`, `sde`, `qemu`, `wasmtime`, `adb`), and verify parity across `moq` and `rust2` to retire `cargo nextest` and `kixel-ai/swole`'s `quest/m1/test/` epic ([kixel-ai/swole#294](https://github.com/kixel-ai/swole/issues/294)).
 
-Non-goals: re-implementing launch-table dispatch or `mbx-cache` manifest wiring (owned by [test-runner](/quest/m1/vango/test-runner.md)), or adding per-repo test config files.
+Non-goals: re-implementing launch-table dispatch or `vangod` cache wiring (owned by [test-runner](/quest/m1/vango/test-runner.md)), or adding per-repo test config files.
 
 ## Plan
 
@@ -16,4 +16,4 @@ Split from [test-runner](/quest/m1/vango/test-runner.md) on 2026-12-10 so OS-spe
 
 ## Required
 
-- [Core vango test runner, launch-table dispatch, and per-target mbx-cache](/quest/m1/vango/test-runner.md) - provides the launch-table runner and sharded execution harness
+- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - provides the launch-table runner and sharded execution harness

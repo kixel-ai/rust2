@@ -6,7 +6,7 @@ Keep the repository's living work organized as visible, versioned quests, groupe
 
 ## Plan
 
-- **m0** holds urgent fixes, red nightlies, and immediate velocity wins paid on every run (caching, test/CI CPU, toolchain bumps).
+- **m0** holds urgent fixes, red nightlies, and immediate velocity wins paid on every run (caching including [vango-cache](/quest/m0/vango-cache/README.md) replacing `mbx`/`mbx-cache`, test/CI CPU, toolchain bumps).
 - **m1** holds work with a consumer waiting on it now:
   - [rust2-ffi](/ffi/README.md) (`ffi-split`, `ffi-refs`, `ffi-native-surfaces`, `ffi-rs`, and v1 fixes) for `moq`'s binding switch and `kixel-ai/code`,
   - [web](/quest/m1/web/README.md) (`unload()`, `+simd128`, `kio-timers`, `@rust2/std` Web Platform ergonomics, DevTools diagnostics, and `<pkg>/worker`),

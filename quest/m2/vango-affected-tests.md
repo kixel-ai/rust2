@@ -28,7 +28,7 @@ Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango t
 ## Required
 
 - [Single-binary test linking, coalescing, and pre-linked deps in vango](/quest/m1/vango/test-linking.md) - provides the unified test binaries and per-target launch table
-- [Core vango test runner, launch-table dispatch, and per-target mbx-cache](/quest/m1/vango/test-runner.md) - executes filtered test batches with timeouts and splice-safe caching
+- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - executes filtered test batches with timeouts and splice-safe caching
 
 ## Related
 
