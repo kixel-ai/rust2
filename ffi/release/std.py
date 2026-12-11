@@ -12,6 +12,7 @@ line whose Rust API breaks REF's crate, as `cargo-semver-checks` finds. sh/froze
 rest, any change to the packaged crate under REF's version and a version older than REF's.
 """
 
+import concurrent.futures
 import gzip
 import io
 import json
@@ -168,12 +169,19 @@ def api(baseline, holder):
         for path, body in baseline.items():
             (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
             (Path(root) / path).write_bytes(body)
-        for target, features in TARGETS:
+
+        def check(target, features):
             # From the crate's directory, so rustup builds with its own toolchain's rustdoc.
             command = ["cargo", "semver-checks", "check-release", "--manifest-path", str(CRATE / "Cargo.toml"),
                        "--baseline-root", root, "--release-type", "minor", "--only-explicit-features",
                        "--features", features, "--target", target, "--color", "never"]
-            result = subprocess.run(command, cwd=CRATE, env=env, capture_output=True, text=True)
+            return subprocess.run(command, cwd=CRATE, env=env, capture_output=True, text=True)
+
+        # Each target and feature set is its own pair of rustdoc builds, so they run at once;
+        # verdicts still read in TARGETS' order, so the first failure is the one reported.
+        with concurrent.futures.ThreadPoolExecutor(len(TARGETS)) as pool:
+            results = list(pool.map(check, *zip(*TARGETS)))
+        for (target, features), result in zip(TARGETS, results):
             output = f"{result.stdout}{result.stderr}"
             # A failed lint prints a `--- failure <id>: <name> ---` block; anything else that
             # fails, such as a missing tool or target, is no break and calls for no ABI.

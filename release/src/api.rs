@@ -53,6 +53,10 @@ pub struct Report {
 /// Check each of `crates` against its baseline: one shared rustdoc build per side, then
 /// `cargo-semver-checks` on every crate, as many at once as the host has cores.
 pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) -> Result<BTreeMap<String, Report>> {
+	#[cfg(feature = "test-stub")]
+	if std::env::var_os(STUB).is_some() {
+		return stub(baselines, crates);
+	}
 	let base: Vec<&Baseline> = crates
 		.iter()
 		.map(|k| {
@@ -178,6 +182,39 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 		}
 	}
 	Ok(reports)
+}
+
+/// Set in a `test-stub` build to skip rustdoc and `cargo-semver-checks`, so planner and workflow
+/// tests run without them. `main` refuses the feature in a build without debug assertions.
+#[cfg(feature = "test-stub")]
+pub const STUB: &str = "RUST2_RELEASE_TEST_STUB";
+
+/// [`check`] without rustdoc or `cargo-semver-checks`: only the Cargo feature diff, which needs
+/// neither, so each crate's API reads as unchanged and exposes no dependency.
+#[cfg(feature = "test-stub")]
+fn stub(baselines: &Baselines, crates: &[&Crate]) -> Result<BTreeMap<String, Report>> {
+	let feature = |message| Finding {
+		source: Source::Feature,
+		id: None,
+		message,
+		items: Vec::new(),
+	};
+	crates
+		.iter()
+		.map(|krate| {
+			let base = baselines
+				.crates
+				.get(&krate.name)
+				.with_context(|| format!("{} has no baseline", krate.name))?;
+			let (lost, gained) = features(&base.krate.features, &krate.features);
+			let report = Report {
+				breaks: lost.into_iter().map(feature).collect(),
+				additions: gained.into_iter().map(feature).collect(),
+				exposes: Vec::new(),
+			};
+			Ok((krate.name.clone(), report))
+		})
+		.collect()
 }
 
 fn request<'a>(krate: &'a Crate, cksum: Option<&'a str>) -> Result<Request<'a>> {
