@@ -7,7 +7,7 @@ Work that `moq` (and `kixel-ai/code`) is waiting on now:
 - [web](/quest/m1/web/README.md): shipping web runtime (`unload()`, `+simd128`, `kio-timers`), DevTools diagnostics, `@rust2/std` Web Platform ergonomics, and COOP/COEP-free `<pkg>/worker`.
 - [ts-simplify](/quest/m1/ts-simplify/README.md): slimming `rust2-ts` and aligning its public crate boundaries with `@rust2/std` ABI 2 (`ReadonlyBytes`, non-slab transferable `Uint8Array<ArrayBuffer>`, `std.Call<T>`).
 - [rust2-release](/release/README.md): PR-based `fix`/`additive`/`breaking` release flows replacing `release-plz`.
-- [vango](/quest/m1/vango/README.md): stock-`rustc` Cargo replacement, unified profiles, local canonical-mount seeded incremental, single-binary test linking, and `vango test` (folding in `swole test`).
+- [vango](/quest/m1/vango/README.md): stock-`rustc` Cargo replacement, unified profiles, local canonical-mount seeded incremental, single-binary test linking, `vango test` (folding in `swole test`), warm foreign compiler daemons/CAS, traced CI dispatch, and merge-queue verdict reuse.
 - Staggered recurring repository audits (`audit-*.md`).
 
 ## Plan
