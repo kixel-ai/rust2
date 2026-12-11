@@ -5963,8 +5963,8 @@ pub mod clash {
 		Clear,
 	}
 
-	/// A tank with a variant named as C#'s type parameter of a call generic over its input's
-	/// output, which `awaited`, written inside the enum's class, names apart.
+	/// A tank with a variant named as a binding's type parameter of a call generic over its
+	/// input's output could be, which `awaited`, written inside the enum's class, names apart.
 	#[derive(Clone, Copy, Debug, PartialEq)]
 	pub enum Tank {
 		TOutput(u8),

@@ -32,7 +32,6 @@ Implementation:
 
 ## Required
 
-- [Delete C#/Unity and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - avoids relocating deleted targets
 - [Move rust2-ffi's integration tests into their own package](/quest/m0/ffi-tests-package.md) - lands the separated test package before relocating workspace manifests
 
 ## Related

@@ -88,5 +88,3 @@ jobs:
       # version 0.0.0, is the bundle moq's Central Portal validates (ffi/release/central.sh).
       maven-group: dev.moq
       kotlin-check: ffi/moq/moq.kt
-      # moq.ts's script through React Native's package, in apps on Android and iOS.
-      react-native-check: ffi/moq/moq.ts

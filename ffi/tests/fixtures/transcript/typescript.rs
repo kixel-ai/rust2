@@ -204,7 +204,6 @@ pub(crate) fn emit(t: &Transcript, binding: Binding) -> String {
 	let body = e.steps(&t.steps);
 	let dir = match binding {
 		Binding::Web => "web",
-		Binding::ReactNative => "react-native",
 		Binding::Node => "node",
 	};
 	let mut out = format!(
@@ -251,9 +250,7 @@ fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>) {
 pub(crate) enum Binding {
 	/// The web's, for wasm32, whose pointer-sized integers are numbers.
 	Web,
-	/// React Native's, for 64-bit targets, whose pointer-sized integers are `std.u64` and `std.i64`.
-	ReactNative,
-	/// Node's, for 64-bit targets as React Native's.
+	/// Node's, for 64-bit targets, whose pointer-sized integers are `std.u64` and `std.i64`.
 	Node,
 }
 
@@ -342,7 +339,7 @@ fn block(ty: &Type) -> Option<&Type> {
 /// `std.i128`, each with its `bigint` conversion.
 fn wide(ty: &Type, p64: bool) -> Option<&'static str> {
 	match ty {
-		// React Native's targets are 64-bit, whose pointer-sized integers are wide.
+		// Node's targets are 64-bit, whose pointer-sized integers are wide.
 		Type::Int(Int::Usize) | Type::NonZero(Int::Usize) if p64 => Some("u64"),
 		Type::Int(Int::Isize) | Type::NonZero(Int::Isize) if p64 => Some("i64"),
 		Type::Int(Int::U64) | Type::NonZero(Int::U64) => Some("u64"),

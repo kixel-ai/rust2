@@ -53,4 +53,4 @@ Decided 2026-12-07 (maintainer, [kixel-ai/rust2#1518](https://github.com/kixel-a
 Amended 2026-12-10 (maintainer, `/quest-plan` backlog and portfolio audits):
 - ✅ Drop the 2026-11-29 `std.Bool`/`std.U32` primitive alias requirement (matching Go, Python, and Kotlin already landed on `main`).
 - ✅ For TypeScript on unreleased ABI 2 (`0.2.0`), break `std.char` in place to accept a single Unicode scalar string (matching [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md)), rather than keeping ABI-1 numeric `std.char(number)` beside `std.charFrom`.
-- ✅ Scope the remaining work to TypeScript (web and Node) only after Dart and React Native were cut in [delete-unused-ffi-targets](/quest/m0/delete-unused-ffi-targets.md).
+- ✅ Scope the remaining work to TypeScript (web and Node) only after Dart and React Native were cut in delete-unused-ffi-targets.

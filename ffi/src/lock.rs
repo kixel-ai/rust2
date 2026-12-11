@@ -219,6 +219,11 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 	}
 	let mut breaks = Vec::new();
 	for (language, names) in base {
+		// A language the export writes no binding for at all, as one rust2-ffi dropped, renames
+		// nothing: a target the export no longer serves is a structural break.
+		let Some(current) = now.get(language) else {
+			continue;
+		};
 		for (key, old) in names {
 			let owner = key.split_once(" / ").map_or(key.as_str(), |(owner, _)| owner);
 			let Some((span, what)) = locations.get(owner) else {
@@ -227,17 +232,16 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 			if renamed.contains(owner) {
 				continue;
 			}
-			let new = now.get(language).and_then(|names| names.get(key));
+			let new = current.get(key);
 			// An exception known by its key alone names one class of several the key may have,
 			// as a baseline from before they were known apart wrote it, and one known by a
 			// native type no class has now was respelled or dropped: kept while one has it.
 			if key.starts_with("error ")
 				&& (key == owner || new.is_none())
-				&& now.get(language).is_some_and(|names| {
-					(names.range(format!("{owner} / as ")..))
-						.take_while(|(k, _)| k.starts_with(&format!("{owner} / as ")))
-						.any(|(_, name)| name == old)
-				}) {
+				&& (current.range(format!("{owner} / as ")..))
+					.take_while(|(k, _)| k.starts_with(&format!("{owner} / as ")))
+					.any(|(_, name)| name == old)
+			{
 				continue;
 			}
 			// Missing parts need a name diagnostic unless the owner's structural change
@@ -936,29 +940,16 @@ fn changed(base: &Index<'_>, now: &Index<'_>, maps: &Maps, ours: &Item<'_>, thei
 			} else if bare(c) != bare(d) {
 				changes.push("how it exports".to_string());
 			}
-			// A binding declares one only some of the targets it serves have in another form:
-			// every binding over all of the export's targets, and React Native over its own.
-			// React Native's only where it serves a target both before and now.
-			let plain = |api: &Api, on: On| {
-				let native = crate::web::native_mask(api);
-				[
-					Some(api.everywhere(on)),
-					(native != 0).then_some(on.0 & native == native),
-				]
-			};
-			let (was, is) = (plain(base.api, c.on), plain(now.api, d.on));
+			// A binding declares one only some of the export's targets have in another form.
+			// Node's, whose one package serves only its own targets, refuses such a constant.
+			let (was, is) = (base.api.everywhere(c.on), now.api.everywhere(d.on));
 			let form = |plain: bool| match plain {
 				true => "a constant",
-				false => "a getter or function reading it through a check of the library's target",
+				false => "a getter reading it through a check of the library's target",
 			};
-			let differs = (0..2).find_map(|k| match (was[k], is[k]) {
-				(Some(was), Some(is)) if was != is => Some((k, was, is)),
-				_ => None,
-			});
-			if let Some((k, was, is)) = differs {
-				let binding = ["a binding", "React Native's binding"][k];
+			if was != is {
 				changes.push(format!(
-					"it is now on {}, so {binding} declares it as {} rather than {}",
+					"it is now on {}, so a binding declares it as {} rather than {}",
 					now.api.named(d.on).join(", "),
 					form(is),
 					form(was)
@@ -1146,20 +1137,6 @@ mod tests {
 				.any(|w| w.contains("so a binding declares it as a constant rather than")),
 			"{found:?}"
 		);
-		// Not on wasm32, which React Native does not serve, so it is a constant there until
-		// a native target lacking it is added.
-		base.targets = vec!["aarch64-linux-android".into(), "wasm32-unknown-unknown".into()];
-		base.constants[0].on = On(0b01);
-		let mut now = base.clone();
-		now.targets.insert(0, "a".into());
-		now.constants[0].on = On(0b010);
-		let found = whats(breaks(&base, crate::abi::RULES, &now, "lock"));
-		assert!(
-			found
-				.iter()
-				.any(|w| w.contains("so React Native's binding declares it as a getter")),
-			"{found:?}"
-		);
 	}
 
 	#[test]
@@ -1228,6 +1205,46 @@ mod tests {
 				.contains("`FaultException.FooBar` is now `FaultException.FooBar_`")),
 			"{:?}",
 			changes.iter().map(|c| &c.what).collect::<Vec<_>>()
+		);
+	}
+
+	/// A baseline's names of a language the export no longer writes, as one rust2-ffi dropped,
+	/// break nothing, while a name the export still writes in a kept language does.
+	#[test]
+	fn a_dropped_language_breaks_no_name() {
+		let mut base = api();
+		base.objects.push(object("Fault"));
+		base.objects[0].variants = vec![crate::ir::Variant {
+			name: "Foo".into(),
+			discriminant: 0,
+			fields: vec![],
+			tuple: false,
+			on: On::ALL,
+		}];
+		base.functions[0].err = Some(Type::Object(0));
+		let abi = Abi::new(&base, "lock");
+		let python = crate::python::generate(&abi, "lock", 0).unwrap().names;
+		let dropped = python.clone();
+		let changes = |now: BTreeMap<String, String>| {
+			name_breaks(
+				&BTreeMap::from([("Python".into(), python.clone()), ("Dropped".into(), dropped.clone())]),
+				&BTreeMap::from([("Python".into(), now)]),
+				&base,
+				&abi,
+			)
+			.into_iter()
+			.map(|c| c.what)
+			.collect::<Vec<_>>()
+		};
+		assert_eq!(changes(python.clone()), Vec::<String>::new());
+		let mut renamed = python.clone();
+		renamed.insert("error Fault / variant Foo".into(), "Renamed".into());
+		let found = changes(renamed);
+		assert!(
+			found
+				.iter()
+				.any(|w| w.contains("its Python name") && w.contains("is now `Renamed`")),
+			"{found:?}"
 		);
 	}
 
