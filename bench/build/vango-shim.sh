@@ -7,7 +7,9 @@ vango=$(cd "$(dirname "$0")/../../vango" && pwd)
 scratch=$(git -C "$vango" rev-parse --show-toplevel)/.tmp/shim-bench
 cargo=$(dirname "$(readlink -f "$(command -v rustc)")")/cargo
 rm -rf "$scratch"
-mkdir -p "$scratch/run"
+mkdir -p "$scratch"
+# vangod refuses a socket directory others can write, whatever the umask.
+mkdir -m 700 "$scratch/run"
 cargo build --manifest-path "$vango/Cargo.toml" --release --locked -q -p vango-shim -p vangod
 coproc daemon { exec "$vango/target/release/vangod" --socket "$scratch/run/vango.sock" serve --directory "$scratch/store"; }
 # shellcheck disable=SC2154 # coproc sets daemon_PID.
