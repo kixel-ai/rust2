@@ -30,7 +30,6 @@ Grounded in the 2026-12-09 live prototype on stock stable `rustc 1.98.1` (`hub -
 
 ## Required
 
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the `vango` DAG scheduler and incremental artifact tracking
 - [Single-binary test linking, coalescing, and pre-linked deps in vango](/quest/m1/vango/test-linking.md) - produces the baseline unified test binaries and launch tables
 
 ## Related
