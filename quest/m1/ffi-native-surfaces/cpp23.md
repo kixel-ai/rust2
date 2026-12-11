@@ -4,13 +4,13 @@
 
 Drop C++17 and C++20 support from `rust2-cpp` and its package metadata in favor of a C++23 consumer floor, wire `rs::ref<T>` and `rs::ref_mut<T>` directly with single-signature implicit owned-handle conversions (skipping throwaway strict `.as_ref()`/`.as_mut()` on owned handles), keep `rs::result<T, E>`'s `[[nodiscard]]` and checked accessors with C++23 monadic helpers and `std::expected<T, E>` interop, and add `lifetimebound` annotations.
 
-Non-goals: bumping C11 or React Native's `rt.jsi.hpp` past their existing floors, replacing `rs::result`'s checked accessors with unchecked `std::expected::operator*`, or changing `rust2-std`'s `std_ref` C ABI.
+Non-goals: bumping C11 past its existing floor, replacing `rs::result`'s checked accessors with unchecked `std::expected::operator*`, or changing `rust2-std`'s `std_ref` C ABI.
 
 ## Plan
 
 Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ land C++23 floor and `rs::ref<T>`/`rs::ref_mut<T>` directly in the split `rust2-cpp` crate with single-signature implicit owned-handle conversions, skipping an intermediate strict `.as_ref()`/`.as_mut()` pass on owned object handles (rejected: keeping C++17/C++20 `#ifdef` fallbacks; landing throwaway `.as_ref()` on owned handles first; bundling with Swift).
 
-- Drop C++17 and C++20 support and propagate the C++23 consumer floor across `rust2-cpp`, `std.hpp`, `ffi/README.md`, `ffi/justfile`, `ffi/msvc.ps1`, `ffi/tests/fixtures.rs`, CMake `cxx_std_23` (exported targets and shared `rust2-std` header package), CPS `"c++23"`, and the direct pkg-config `-std=c++23` smoke compile. Preserve `-fno-exceptions -fno-rtti` support, keep the C11 floor untouched, and keep React Native JSI's `rt.jsi.hpp` on React Native's C++17 host floor.
+- Drop C++17 and C++20 support and propagate the C++23 consumer floor across `rust2-cpp`, `std.hpp`, `ffi/README.md`, `ffi/justfile`, `ffi/msvc.ps1`, `ffi/tests/fixtures.rs`, CMake `cxx_std_23` (exported targets and shared `rust2-std` header package), and the direct pkg-config `-std=c++23` smoke compile. Preserve `-fno-exceptions -fno-rtti` support and keep the C11 floor untouched.
 - Delete all C++17/C++20 `#if __cplusplus` fallback guards and use `std::span`, `<=>`, `co_await` coroutines, and `std::ranges` unconditionally.
 - Keep `rs::result<T, E>` (preserving `[[nodiscard]]` and `detail::fail`-checked `value()`, `operator*`, and `error()`), and add C++23 monadic combinators (`.and_then`, `.transform`, `.or_else`, `.transform_error`) plus explicit checked conversion to and from `std::expected<T, E>` (handling `void` and `-fno-exceptions`).
 - Wire `rs::ref<T>` and `rs::ref_mut<T>` over `std_ref` (migrating C++ off legacy `Object::lent`/`Lender`, replacing implicit `.clone()` on borrowed returns, copying only sized `Copy + 'static` types automatically, and returning `&str`/`&[u8]`/`&[T]` as strict `rs::ref` with explicit copy):
