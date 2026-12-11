@@ -23,10 +23,6 @@ Implementation:
   - Implement the shared target-agnostic binding-release primitives over `rust2-ir`, `serde_json`, `semver`, `tar`/`flate2`/`zip`, and `sha2`: `facts` / tag / release-branch pin validation, GitHub release `api.json` baseline discovery and `changes.md` generation, deterministic archive writing, `llvm-objcopy` symbol hiding and dual-archive link verification, package size tables/limits, `std.json` + `origin/release` freeze checking, and the `TargetPackager` trait.
 - Verify all `test_std` and `web_abi` regression cases fail on deliberate ABI breaks and pass under `just ci`.
 
-## Required
-
-- [Trim low-ROI extras from ffi/release packaging and bindings.yml](/quest/m0/trim-ffi-release-extras.md) - avoids porting dropped `cp315-abi3t`, CPS, and extra sdist jobs
-
 ## Related
 
 - [Port all 8 FFI target packagers to Rust and retire package.py](/quest/m1/repo-restructure/rust2-pack-targets.md) - implements `TargetPackager` across all 8 split crates and wires the multi-target CLI above them

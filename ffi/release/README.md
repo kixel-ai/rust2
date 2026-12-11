@@ -124,15 +124,10 @@ the builder unpacks over its checkout before reading the checks.
 4. Builds each target with the crate's own toolchain, as rustup resolves it from the
    crate's directory; only the export runs on rust2's nightly. Android's targets build, and
    stage their APIs, on Linux through NDK r28.
-5. Python: two wheels per target, built without asking a CPython (`PYO3_NO_PYTHON`): a
-   `cp311-abi3` one, the oldest CPython the generated extension's stable ABI loads in, and
-   a `cp315-abi3t` one for free-threaded CPython 3.15 and later (PEP 803), which leaves the
-   GIL off. The `abi3t` one is tagged for free-threaded builds alone, where `abi3.abi3t`
-   would move GIL builds from 3.15 onto it, whose Windows library links the free-threaded
-   build's `python3t.dll`.
-   Both carry the same metadata, `Requires-Python: >=3.11` and `Requires-Dist` on
-   `rust2-std`, the [std package](#std-packages), within its ABI's line, as a resolver reads
-   one wheel's for all. Each holds the module as `<lib>/__init__.py` beside its library and
+5. Python: a `cp311-abi3` wheel per target, built without asking a CPython
+   (`PYO3_NO_PYTHON`), for the oldest CPython the generated extension's stable ABI loads in.
+   Each carries `Requires-Python: >=3.11` and `Requires-Dist` on `rust2-std`, the
+   [std package](#std-packages), within its ABI's line. Each holds the module as `<lib>/__init__.py` beside its library and
    PEP 561's `py.typed`, so mypy and pyright check a caller against it, with PEP 639 license
    metadata and a complete hashed RECORD. Each is repaired by its platform's
    standard tool, which claims the portable tag or fails: auditwheel for
@@ -141,7 +136,7 @@ the builder unpacks over its checkout before reading the checks.
    `win_amd64`.
 
    And an sdist, `<name>-<version>.tar.gz`, from which pip builds the same wheel on a native
-   desktop target the export names, such as musllinux, Intel macOS, and Windows on arm64, with Rust
+   desktop target the export names (`SDIST_TARGETS` adds musllinux, Intel macOS, and Windows on arm64), with Rust
    and no Python package: its `pyproject.toml` names `rust2/backend.py`
    ([`backend.py`](backend.py), which writes the prebuilt wheels too) as its PEP 517
    backend, which runs `cargo rustc --locked --release` on the generated crate in
@@ -154,12 +149,14 @@ the builder unpacks over its checkout before reading the checks.
    Git's index through any symlink, which its rebuild reads on any host, since a Windows file
    system keeps no such bit. The backend builds for
    `CARGO_BUILD_TARGET`, or else rustc's host, passed as `--target` over a cargo config's
-   `build.target`; builds the `abi3t` extension on a free-threaded CPython, refusing one
-   before 3.15, and the `abi3` one otherwise; requires the target to match Python's OS,
+   `build.target`; builds the `abi3` extension, refusing a free-threaded CPython, which loads
+   none; requires the target to match Python's OS,
    ABI, architecture, and pointer width before running Cargo; tags the wheel as pip names
    its platform, macOS's at the deployment target it builds for, by default the target's oldest; and builds musl's
    library against a dynamic C runtime, as CPython links one, adding the flag to cargo's
    target rustflags, which cargo then reads in place of a config's `build.rustflags`.
+   No release job builds the sdist on a target; [`test_package.py`](test_package.py) checks
+   its archive, its byte-for-byte rebuild, and the backend's target checks.
 6. Swift: static libraries for macOS arm64 at macOS 13, and Mac Catalyst arm64, iOS arm64,
    and its simulator at iOS 16, the floors of the generated Swift's `Swift.Duration`,
    each checked against every object's declared minimum OS and hidden as the C archive's
@@ -196,15 +193,13 @@ the builder unpacks over its checkout before reading the checks.
 7. C and C++: an archive per wheel target, `<crate>-<version>-<target>.tar.gz`, or `.zip`
    on Windows, built like the wheels, Linux's against glibc 2.28 and macOS's at 11.0. It
    holds `include/` with both headers, the static and shared libraries, the shared one its only
-   executable member on every host, and three ways to
+   executable member on every host, and two ways to
    find them, each naming the native libraries the static library needs, from rustc's
    `--print native-static-libs`, and requiring `rust2_std`, the [std package](#std-packages)
    holding `rust2/std.h` and `rust2/std.hpp`, which the headers include, from its version
    in the builder's checkout to the end of its ABI's line:
    - `lib/cmake/<lib>/<lib>-config.cmake`, whose `find_package(<lib>)` gives `<lib>::<lib>`,
      the static library, and `<lib>::<lib>_shared`;
-   - `lib/cps/<lib>.cps`, the [Common Package Specification](https://cps-org.github.io/cps/)
-     of the same two components, which CMake 4.3 and newer prefers;
    - `lib/pkgconfig/<lib>.pc`, which links the shared library, as the linker prefers it to
      the static one beside it; `--static` adds the native libraries, for a prefix that holds
      only the static library. None on Windows, whose MSVC has no pkg-config convention.
@@ -213,7 +208,7 @@ the builder unpacks over its checkout before reading the checks.
    `lib<lib>.so.0.4.12` or `lib<lib>.0.4.12.dylib`: every binding checks at load that the
    library's [contract](/ffi/README.md#the-c-abi) is its header's, so no two releases'
    libraries can stand in for each other. A build-time request is another matter, as header
-   and library come together: the CMake and CPS versions accept one within Cargo's
+   and library come together: the CMake version accepts one within Cargo's
    compatible line, 0.4 for 0.4.12, and a prerelease only by a request naming no version.
    Both targets require C11 and C++17 of what links them, the headers' floor.
    On Windows it is `bin/<lib>.dll` with `lib/<lib>.dll.lib`, beside the static `lib/<lib>.lib`.
@@ -318,13 +313,11 @@ the builder unpacks over its checkout before reading the checks.
 11. Consumers, with no checkout, Rust, or source path: each wheel installed with
     `--no-index` beside the Python std package rust2's checkout writes, which its requirement
     must take, into a fresh environment on its oldest CPython, run with `-I`
-    from an empty directory, and on Linux x64 checked by `mypy --strict` as installed; the
-    sdist installed the same way, built by pip with rustup's Rust, in Alpine's musllinux, on
-    Windows on arm64, and on Intel macOS; and the Swift package built by its own scheme for macOS, iOS,
+    from an empty directory, and on Linux x64 checked by `mypy --strict` as installed; and the Swift package built by its own scheme for macOS, iOS,
     the iOS Simulator, and Mac Catalyst, then consumed by a new executable package that runs
     the check, whose bundled privacy manifest must declare what the executable imports;
-    and each C archive unpacked alone, built by a new CMake project through its CPS file and
-    through its config package, and on Linux and macOS by pkg-config, linking each library,
+    and each C archive unpacked alone, built by a new CMake project through its config
+    package, and on Linux and macOS by pkg-config, linking each library,
     where a shared consumer must record the versioned name; and the Go module, unpacked from
     its zip into a new module that requires it, vetted, built with the newest Go and no
     `CGO_LDFLAGS`, and run on Linux x64 and arm64, macOS on arm64 and x86_64, and Windows;
@@ -476,7 +469,7 @@ compiles it:
 
 | Language | Package | Where |
 | --- | --- | --- |
-| C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
+| C and C++ | `rust2_std` for CMake and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
 | Go | `rust2.kixel.ai/std`, the pure-Go package `std`, `/v<ABI>` past ABI 1 | this repository's directory `ffi/runtime/go/std`, at the tag `ffi/runtime/go/std/v<version>`, which Go's module mirror serves through its page in `site/`, `std.html`, or `std/v<ABI>.html` past ABI 1; `package.py std --check` also holds its `go.mod`, its `ABI`, its license copies, and that page to what the tag must publish |
 | Kotlin | the package `rust2.std`: `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values, whose native methods each export's library registers | `ai.kixel:rust2-std` on Maven Central, a jar for the JVM and Android, with sources and javadoc jars |
 | TypeScript (web, Node) | `@rust2/std`: `std.js` and `std.d.ts` | npm |

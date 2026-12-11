@@ -334,8 +334,8 @@ jobs:
             os: ubuntu-24.04
             targets: x86_64-linux-android
     runs-on: ${{ matrix.os }}
-    # A wheel host builds six fat-LTO libraries, each 5 to 18 minutes: the slowest legs,
-    # Windows and the Apple macOS slice, take 85 to 92 minutes, so the cap leaves them a third more.
+    # A wheel host builds several fat-LTO libraries, each 5 to 18 minutes; the cap leaves the
+    # slowest legs, Windows and the Apple macOS slice, a margin.
     # This cap also bounds reproduction runs; a second build may exhaust it.
     timeout-minutes: 120
     defaults:
@@ -621,14 +621,12 @@ jobs:
 
   # A fresh environment per wheel, on the oldest CPython its stable ABI claims, with no
   # checkout, Rust, or source path: what a user's `pip install` gets, beside the Python std
-  # package it requires as rust2's checkout makes it. The `abi3t` wheel's is free-threaded,
-  # where `-W error` fails the check on the warning that the GIL turned on.
+  # package it requires as rust2's checkout makes it.
   python:
     needs: [facts, build, agree]
     strategy:
       fail-fast: false
       matrix:
-        abi: [abi3, abi3t]
         host: [linux-x64, linux-arm64, apple-darwin, windows]
         include:
           - host: linux-x64
@@ -660,15 +658,13 @@ jobs:
           path: dist
       - name: Python floor
         id: floor
-        env:
-          ABI: ${{ matrix.abi }}
         run: |
           shopt -s nullglob
-          wheels=(dist/wheels/*-"$ABI"-*.whl)
-          [[ ${#wheels[@]} == 1 ]] || { echo "::error::expected one $ABI wheel, found ${wheels[*]}"; exit 1; }
+          wheels=(dist/wheels/*.whl)
+          [[ ${#wheels[@]} == 1 ]] || { echo "::error::expected one wheel, found ${wheels[*]}"; exit 1; }
           tag=$(basename "${wheels[0]}" .whl | cut -d- -f3)
           [[ "$tag" =~ ^cp3([0-9]+)$ ]] || { echo "::error::no CPython floor in ${wheels[0]}"; exit 1; }
-          echo "version=3.${BASH_REMATCH[1]}$([[ $ABI == abi3t ]] && echo t)" >> "$GITHUB_OUTPUT"
+          echo "version=3.${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
           echo "wheel=${wheels[0]}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -693,108 +689,13 @@ jobs:
       # The installed package as a caller's type checker finds it: through its py.typed, and
       # with no error under --strict. One host's, as the module is the same on each.
       - name: Type check
-        if: matrix.host == 'linux-x64' && matrix.abi == 'abi3'
+        if: matrix.host == 'linux-x64'
         run: |
           python -m venv "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/bin/python" -m pip install -q mypy==2.4.1
           mkdir "$RUNNER_TEMP/typed"
           cd "$RUNNER_TEMP/typed"
           "$RUNNER_TEMP/tools/bin/mypy" --strict --python-executable "$PY" -p "$(cat "$GITHUB_WORKSPACE/dist/lib.txt")"
-
-  # The sdist built and installed by pip, with Rust's toolchain and no other, on targets no
-  # prebuilt wheel covers: musllinux in Alpine, Windows on arm64, and Intel macOS. Each runs
-  # the check against its OS's native output.
-  python-sdist:
-    needs: [facts, build, agree]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - host: musllinux-x64
-            os: ubuntu-24.04
-            native: linux-x64
-          - host: windows-arm64
-            os: windows-11-arm
-            native: windows
-          - host: darwin-x64
-            os: macos-15-intel
-            native: darwin-x64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ needs.facts.outputs.rust2 }}
-          ref: ${{ needs.facts.outputs.rust2-sha }}
-          path: rust2
-          sparse-checkout: |
-            ffi/release
-            ffi/runtime
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ needs.facts.outputs.name }}-build-linux-x64
-          path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ needs.facts.outputs.name }}-build-${{ matrix.native }}
-          path: native
-      - name: Python floor
-        id: floor
-        run: |
-          shopt -s nullglob
-          wheels=(dist/wheels/*-abi3-*.whl)
-          [[ ${#wheels[@]} == 1 ]] || { echo "::error::expected one abi3 wheel, found ${wheels[*]}"; exit 1; }
-          tag=$(basename "${wheels[0]}" .whl | cut -d- -f3)
-          [[ "$tag" =~ ^cp3([0-9]+)$ ]] || { echo "::error::no CPython floor in ${wheels[0]}"; exit 1; }
-          echo "version=3.${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-          args=(--check dist/checks/python)
-          if [[ ! -d dist/checks/python ]]; then args=(--import "$(cat dist/lib.txt)"); fi
-          if [[ -f native/native.txt ]]; then args+=(--native native/native.txt); fi
-          echo "args=${args[*]}" >> "$GITHUB_OUTPUT"
-      # Alpine's own Python and rustup's Rust, whose host is the musl target the export names.
-      - name: Install and run in Alpine
-        if: matrix.host == 'musllinux-x64'
-        env:
-          ARGS: ${{ steps.floor.outputs.args }}
-          FLOOR: ${{ steps.floor.outputs.version }}
-        run: |
-          docker run --rm -v "$PWD:/work" -w /work -e ARGS "python:$FLOOR-alpine" sh -euc '
-            apk add --no-cache build-base rustup
-            rustup-init -y --profile minimal --default-toolchain stable
-            export PATH="$HOME/.cargo/bin:$PATH"
-            python -m venv /env
-            /env/bin/python -I rust2/ffi/release/package.py std --language python --out /tmp/std
-            /env/bin/python -m pip install -v --no-index --find-links /tmp/std/python dist/sdist/*.tar.gz
-            /env/bin/python -I rust2/ffi/release/package.py consume-python $ARGS
-          '
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: matrix.host != 'musllinux-x64'
-        with:
-          python-version: ${{ steps.floor.outputs.version }}
-      - name: Install and run
-        if: matrix.host != 'musllinux-x64'
-        env:
-          ARGS: ${{ steps.floor.outputs.args }}
-        run: |
-          if ! command -v rustup > /dev/null; then
-            if [[ "$RUNNER_OS" == Windows ]]; then
-              curl -sSfLo "$RUNNER_TEMP/rustup-init.exe" https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe
-              "$RUNNER_TEMP/rustup-init.exe" -y --profile minimal --default-toolchain stable
-            else
-              curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-            fi
-            export PATH="$HOME/.cargo/bin:$PATH"
-          fi
-          python -m venv "$RUNNER_TEMP/env"
-          if [[ "$RUNNER_OS" == Windows ]]; then py="$RUNNER_TEMP/env/Scripts/python.exe"; else py="$RUNNER_TEMP/env/bin/python"; fi
-          "$py" -I rust2/ffi/release/package.py std --language python --out "$RUNNER_TEMP/std"
-          "$py" -m pip install -v --no-index --find-links "$RUNNER_TEMP/std/python" dist/sdist/*.tar.gz
-          read -ra args <<< "$ARGS"
-          "$py" -I rust2/ffi/release/package.py consume-python "${args[@]}"
 
   # A new SwiftPM package whose only library is the staged package, as a user's would be,
   # run on macOS and built for iOS devices and simulators and Mac Catalyst.
@@ -827,7 +728,7 @@ jobs:
         run: bash rust2/ffi/release/consume-swift.sh swift apple
 
   # Each C archive unpacked alone, with no checkout, Rust, or source path: a new CMake project
-  # finding it by its CPS file and by its config package, and on Linux and macOS a pkg-config
+  # finding it by its config package, and on Linux and macOS a pkg-config
   # build, each linking the static and the shared library.
   c:
     needs: [facts, build, agree]
@@ -863,7 +764,6 @@ jobs:
         with:
           name: ${{ needs.facts.outputs.name }}-build-${{ matrix.host }}
           path: dist
-      # The oldest CMake that reads CPS is 4.3; the config package serves older ones too.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
