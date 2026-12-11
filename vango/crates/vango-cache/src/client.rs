@@ -407,7 +407,14 @@ async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<Com
 		}
 	}
 	send(stream, &()).await?;
-	match reply(stream).await? {
+	committed(stream).await
+}
+
+/// Read a streamed upload's outcome. The daemon finishes the upload however long its pool stays full, so
+/// the outcome can outlast an IPC frame's idle timeout.
+pub(crate) async fn committed(stream: &mut Stream) -> Result<CommitOutcome> {
+	let first = stream.read_u8().await?;
+	match failure(receive_started(stream, first).await?)? {
 		Reply::Committed(outcome) => Ok(outcome),
 		_ => Err(unexpected()),
 	}

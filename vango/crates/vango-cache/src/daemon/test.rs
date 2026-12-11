@@ -332,6 +332,31 @@ async fn a_writer_socket_stages_only_what_arrives_within_its_share() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_overflowing_upload_frees_its_share_for_uploads_that_fit() {
+	const MIB: usize = 1024 * 1024;
+	let fixture = serve(2);
+	let share = (BUDGET / 2) as usize;
+	// Two uploads on one socket each fit its share alone, but not together.
+	let (mut fits, ready) = offer(&fixture, 0, "fits", (share / 2 + 4 * MIB) as u64).await;
+	assert!(matches!(ready.unwrap(), Reply::Ready));
+	let (mut overflows, ready) = offer(&fixture, 0, "overflows", (share / 2 + 4 * MIB) as u64).await;
+	assert!(matches!(ready.unwrap(), Reply::Ready));
+	fits.write_all(&vec![7; share / 2]).await.unwrap();
+	// The second overflows the share and drains the rest of its upload, which its peer has not sent yet.
+	overflows.write_all(&vec![7; share / 2 + MIB]).await.unwrap();
+	tokio::time::sleep(Duration::from_millis(1)).await;
+	fits.write_all(&vec![7; 4 * MIB]).await.unwrap();
+	send(&mut fits, &()).await.unwrap();
+	assert_eq!(
+		crate::client::committed(&mut fits).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	overflows.write_all(&vec![7; 3 * MIB]).await.unwrap();
+	send(&mut overflows, &()).await.unwrap();
+	assert!(matches!(reply(&mut overflows).await, Err(Error::Busy)));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_streamed_upload_waits_out_a_full_pool_to_commit() {
 	let fixture = serve(1);
 	let (mut upload, ready) = offer(&fixture, 0, "waited", INLINE).await;
@@ -340,15 +365,16 @@ async fn a_streamed_upload_waits_out_a_full_pool_to_commit() {
 	upload.write_all(&vec![7; INLINE as usize]).await.unwrap();
 	send(&mut upload, &()).await.unwrap();
 	let started = Instant::now();
+	// Past both the daemon's slot wait and the client's idle timeout.
 	let release = tokio::spawn(async move {
-		tokio::time::sleep(2 * QUEUE).await;
+		tokio::time::sleep(2 * IDLE).await;
 		drop(held);
 	});
-	assert!(matches!(
-		reply(&mut upload).await.unwrap(),
-		Reply::Committed(CommitOutcome::Stored)
-	));
-	assert!(started.elapsed() >= 2 * QUEUE);
+	assert_eq!(
+		crate::client::committed(&mut upload).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	assert!(started.elapsed() >= 2 * IDLE);
 	release.await.unwrap();
 	let client = fixture.client(0);
 	let hit = client.lookup(blake3::hash(b"waited")).await.unwrap().unwrap();

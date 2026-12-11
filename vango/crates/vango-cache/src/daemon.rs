@@ -32,8 +32,9 @@ use crate::{
 const SLOTS: usize = 8;
 const CONNECTIONS_PER_SOCKET: usize = 32;
 const CLAIMS_PER_SOCKET: usize = 256;
-/// Buffers over `SMALL` the daemon holds for a socket's peers at once: a request it is reading, a hit's
-/// record, an input set, or an inline output, each at most about two copies of a 1 MiB message.
+/// Buffer permits per socket. A request over `SMALL`, a lookup, an input set, or an output read takes one
+/// before the daemon reads or fetches its data, which is at most about two copies of a 1 MiB message, and
+/// releases it once sent.
 const BUFFERS_PER_SOCKET: usize = 4;
 /// The least an upload must move per `IDLE`, however large it is.
 const PROGRESS: u64 = 1024 * 1024;
@@ -497,7 +498,12 @@ impl Server {
 				let bytes = upload.read(remaining).await?;
 				remaining -= bytes.len() as u64;
 				if staging.charge(bytes.len() as u64).is_err() {
-					// Read the rest, so the peer gets `Busy` as a reply rather than a broken pipe.
+					// Free this upload's staged files and share first, so concurrent uploads that fit still
+					// commit. Then read the rest, so the peer gets `Busy` as a reply rather than a broken pipe.
+					file.flush().await?;
+					drop(file);
+					spawn_blocking(move || drop(staged)).await?;
+					drop(staging);
 					upload
 						.discard(remaining + sizes[index + 1..].iter().sum::<u64>())
 						.await?;
