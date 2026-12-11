@@ -300,8 +300,9 @@ test_sh() {
     "$python" -I sh/promotion.test.py
 }
 test_package() {
-    # rust2-std, its own workspace, which nextest.toml's package filters would refuse.
-    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml
+    # rust2-std, its own workspace, which nextest.toml's package filters would refuse. It has
+    # no unit tests of its own yet, so an empty run passes.
+    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml --no-tests=pass
     "$python" -I ffi/release/test_package.py
 }
 # std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
