@@ -486,7 +486,20 @@ async function main(): Promise<void> {
 		(e: unknown) => (e instanceof Error ? e.message : String(e)),
 	);
 	ok(copied.includes("by another copy of its binding"), `a second copy's load: ${copied}`);
-	const which = process.argv[2];
+	const args = process.argv.slice(2);
+	if (args[0] !== "batch") {
+		return run(args[0]);
+	}
+	// Each case named after `batch`, in one runtime, each after a line naming it, which the
+	// test splits what they print by.
+	for (const which of args.slice(1)) {
+		console.log(`\u001ecase ${which}`);
+		await run(which === "transcript" ? undefined : which);
+	}
+}
+
+/** Runs the case `which`, the script for none. */
+async function run(which: string | undefined): Promise<void> {
 	switch (which) {
 		case undefined:
 			return check.script();

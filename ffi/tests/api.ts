@@ -1754,7 +1754,20 @@ async function main(): Promise<void> {
 	const first = api.load(module);
 	check((await message(api.load(module))) === "index.ts: the module is loaded already", "a load meanwhile");
 	await first;
-	const which = host?.argv[2];
+	const args = host?.argv.slice(2) ?? [];
+	if (args[0] !== "batch") {
+		return run(args[0]);
+	}
+	// Each case named after `batch`, in one runtime, each after a line naming it, which the
+	// test splits what they print by.
+	for (const which of args.slice(1)) {
+		print(`\u001ecase ${which}`);
+		await run(which === "transcript" ? undefined : which);
+	}
+}
+
+/** Runs the case `which`, the script for none. */
+async function run(which: string | undefined): Promise<void> {
 	switch (which) {
 		case undefined:
 			return script();
