@@ -4,7 +4,7 @@ What [rust2-ffi](../../ffi/README.md)'s bindings cost over Rust, per language, o
 stand-in `just ffi bench` exports, against BoltFFI's numbers below as targets.
 
 ```bash
-mbx setup  # once: the warm export rows build through mbx's Cargo shim, 1.32 or later (measured on 2.0)
+mbx setup  # once: the warm export rows build through mbx's Cargo shim, 1.32 or later (the web rows measured on 2.0)
 nix develop .#bench --command just ffi bench  # build, run 3 rounds, and write ffi/target/bench/report.md
 nix develop .#bench --command just ffi bench-run 5  # rerun what `bench` built, 5 rounds
 nix develop .#android --command just ffi bench-android  # the Kotlin rows on HotSpot and on the Android device adb reaches
@@ -1165,21 +1165,22 @@ The web exports, which mbx 1.31 served only in part (76 of 180 crates over the M
 every crate but std's 13 under `-Zbuild-std`, `/nix/store` paths being unkeyed), measured
 again 2026-12-10 on **fedora**, a shared host, at rust2 `03f8cf16bc` with mbx 2.0.0 and a
 release rust2-ffi, each from an emptied target into a fresh store of its own, 3 rounds,
-medians. The warm run is `just ffi bench-run`'s. The cold one is not: it is the run through
+medians. The warm run is `just ffi bench-run`'s. The filling one is not: it is the run through
 mbx that fills the store, which `bench-run` leaves untimed, so it carries the cost of
 storing each crate, where `bench-run`'s uncached cold run, mbx's shim off, does not.
 The load average, the mean of the 1-minute values before and after each run, was 33 to 45
-over the cold runs and 27 to 48 over the warm ones, so the wall times carry it. The last
+over the filling runs and 27 to 48 over the warm ones, so the wall times carry it. The last
 column is each warm cargo's own `mbx[cache]` line, the facade's check and then the walk's:
 
-| export | cold wall s | cold CPU s | warm wall s | warm CPU s | warm peak RSS | warm, mbx |
+| export | filling wall s | filling CPU s | warm wall s | warm CPU s | warm peak RSS | warm, mbx |
 |---|---|---|---|---|---|---|
 | web, std from the dev shell's MIR sysroot | 62.8 | 114.7 | 43.0 | 33.6 | 2.3 GiB | 174 hits, 1 bypassed; the walk's 4 hits, 2 bypassed |
 | web, `-Zbuild-std` (`RUST2_TS_SYSROOT=`) | 76.5 | 135.4 | 28.9 | 25.9 | 2.3 GiB | 205 hits, 1 bypassed; the walk's 4 hits, 2 bypassed |
 
 - **Native**: every crate but the facade is served, and the warm export costs a tenth of
   the cold one's CPU.
-- **Web**: mbx serves every dependency crate, std's included under `-Zbuild-std`; the facade and the walk's glue still run, and the walk's 4 hits are mbx's too.
+- **Web**: mbx serves every dependency crate, std's included under `-Zbuild-std`; the
+  facade and the walk's glue still run, and the walk's 4 hits are mbx's too.
 - **The walk**, the glue crate's second check, compiles the glue's build script and library
   under the wrapper, which analyzes the library and so cannot be served; it reuses every
   other crate from the check's target directory.
