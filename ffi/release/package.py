@@ -2863,9 +2863,12 @@ def reproducible(info, export_dir, target, install=None):
         str(export_dir): "/export",
         os.environ.get("CARGO_HOME") or str(Path.home() / ".cargo"): "/cargo",
     }
-    # A checkout's rust2-std, which the glue builds in place of crates.io's, from anywhere.
-    if os.environ.get("RUST2_STD"):
-        named[os.environ["RUST2_STD"]] = "/rust2-std"
+    # The rust2-std the export patches in, such as a checkout's under RUST2_STD, from anywhere.
+    manifest = Path(export_dir) / "Cargo.toml"
+    if manifest.is_file():
+        runtime = tomllib.loads(manifest.read_text(encoding="utf-8")).get("patch", {}).get("crates-io", {}).get("rust2-std", {})
+        if "path" in runtime:
+            named[os.path.normpath(Path(export_dir) / runtime["path"])] = "/rust2-std"
     pairs = {path: new for old, new in named.items() for path in (old, os.path.realpath(old))}
     # The deepest last, which rustc prefers where one directory holds another.
     pairs = sorted(pairs.items(), key=lambda pair: len(pair[0]))

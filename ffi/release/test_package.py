@@ -509,10 +509,11 @@ class Reproducible(unittest.TestCase):
             named = package.reproducible(info(tmp), Path(tmp), "aarch64-apple-darwin", "libmoq.0.4.12.dylib")
             self.assertEqual(named["RUST2_FFI_INSTALL_NAME"], "@rpath/libmoq.0.4.12.dylib")
             self.assertNotIn("RUST2_FFI_INSTALL_NAME", windows)
-            # A checkout's rust2-std, outside the workspace, is spelled alike wherever it is.
-            with mock.patch.dict(os.environ, {"RUST2_STD": "/elsewhere/std"}):
-                flags = package.reproducible(info(tmp), Path(tmp) / "export", "x86_64-unknown-linux-gnu")["CARGO_ENCODED_RUSTFLAGS"]
-            self.assertIn("--remap-path-prefix=/elsewhere/std=/rust2-std", flags.split("\x1f"))
+            # The rust2-std the export patches in, outside the workspace, is spelled alike wherever it is.
+            nested.mkdir()
+            (nested / "Cargo.toml").write_text('[patch.crates-io]\nrust2-std = { path = "../../std" }\n')
+            flags = package.reproducible(info(tmp), nested, "x86_64-unknown-linux-gnu")["CARGO_ENCODED_RUSTFLAGS"]
+            self.assertIn(f"--remap-path-prefix={Path(tmp).parent / 'std'}=/rust2-std", flags.split("\x1f"))
 
     def test_licenses_fall_back_to_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:
