@@ -2,7 +2,7 @@
 
 ## Goal
 
-Automatically deploy `ffi/release/site` to `rust2.kixel.ai` whenever it changes on `main`, fix the live 404 on `https://rust2.kixel.ai/std/v2?go-get=1`, and verify `?go-get=1` metadata on the custom domain for v1 and v2. Non-goal: switching the Cloudflare Pages project from direct upload to Git integration.
+Automatically deploy `ffi/release/site` to `rust2.kixel.ai` whenever it changes on `main` and verify `?go-get=1` metadata on the custom domain for v1 and v2. Non-goal: switching the Cloudflare Pages project from direct upload to Git integration.
 
 ## Plan
 
