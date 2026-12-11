@@ -49,9 +49,10 @@ fn cargo() -> Command {
 	cmd
 }
 
-/// The manifest of the workspace the fixtures but `model` are members of.
+/// The manifest of the fixtures' own workspace, which holds all but `model`, `bindgen`, and
+/// `encoder`, each a workspace of its own.
 fn workspace() -> PathBuf {
-	manifest_dir().join("Cargo.toml")
+	manifest_dir().join("fixtures").join("Cargo.toml")
 }
 
 fn fixture(name: &str) -> PathBuf {
@@ -109,8 +110,8 @@ fn remap_flags() -> String {
 			.expect("a home directory, which holds cargo's")
 			.join(".cargo"),
 	};
-	// The nightly workspace's lockfile, which resolves the fixtures.
-	let lock = std::fs::read_to_string(manifest_dir().parent().unwrap().join("Cargo.lock")).unwrap();
+	// The fixtures' workspace's lockfile, which resolves them.
+	let lock = std::fs::read_to_string(workspace().with_file_name("Cargo.lock")).unwrap();
 	let version = |name: &str| {
 		let (_, rest) = lock
 			.split_once(&format!("name = \"{name}\"\nversion = \""))
@@ -1329,8 +1330,8 @@ fn keyed(at: &str) -> (String, String, i64, i64) {
 	let (line, col): (i64, i64) = (line.parse().unwrap(), col.parse().unwrap());
 	// rustc names a file with the host's separators.
 	let file = file.replace(std::path::MAIN_SEPARATOR, "/");
-	// Relative to the nightly workspace's root, where cargo runs rustc.
-	let Ok(text) = std::fs::read_to_string(manifest_dir().parent().unwrap().join(&file)) else {
+	// Relative to the fixtures' workspace's root, where cargo runs rustc.
+	let Ok(text) = std::fs::read_to_string(workspace().with_file_name(&file)) else {
 		return (file, String::new(), line, col);
 	};
 	let lines: Vec<&str> = text.lines().collect();

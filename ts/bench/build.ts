@@ -82,6 +82,8 @@ export async function build(name: string, translated: string, tools: Tools): Pro
 			"build",
 			"--locked",
 			"--quiet",
+			"--manifest-path",
+			join(root, "fixtures", "Cargo.toml"),
 			"--package",
 			`${name}-fixture`,
 			"--features",
