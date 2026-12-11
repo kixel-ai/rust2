@@ -4643,9 +4643,6 @@ fn api_react_native_host() {
 	}
 }
 
-/// The React Native release the device tests' app is made with.
-const REACT_NATIVE: &str = "0.88.1";
-
 /// The api fixture's React Native package in a new React Native app, built for release, on
 /// the 64-bit Android device adb reaches: the package as `npm pack` makes it of the export,
 /// with the library the NDK builds for the device's ABI in its `libs/`, autolinked as an
@@ -4898,16 +4895,14 @@ fn react_native_export(dir: &Path, target: &str) -> PathBuf {
 /// `tests/react-native.ts` and its checks over the package. `tests/react-native-app`'s
 /// `package-lock.json` pins every npm package the app installs, as `Cargo.lock` pins the
 /// crates: the app's own, and the CLI and template that make it, so no install resolves
-/// afresh from the registry, and only the reviewed tree's scripts run.
+/// afresh from the registry, and only the reviewed tree's scripts run. A React Native bump
+/// regenerates both: the new template's `package.json` with the two devDependencies this one
+/// adds to it, then `npm install --package-lock-only`.
 fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 	let files = manifest_dir().join("tests").join("react-native-app");
 	let manifest = files.join("package.json");
 	let lock = files.join("package-lock.json");
 	let pinned: serde_json::Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
-	assert_eq!(
-		pinned["dependencies"]["react-native"], REACT_NATIVE,
-		"tests/react-native-app/package.json pins the React Native the app is made with"
-	);
 	let ci = |dir: &Path| {
 		step::copy(&manifest, &dir.join("package.json"));
 		step::copy(&lock, &dir.join("package-lock.json"));
@@ -4935,7 +4930,9 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 		let modules = tools.join("node_modules").join("@react-native-community");
 		run(Command::new("node")
 			.arg(modules.join("cli/build/bin.js"))
-			.args(["init", "Consumer", "--version", REACT_NATIVE, "--template"])
+			.args(["init", "Consumer", "--version"])
+			.arg(pinned["dependencies"]["react-native"].as_str().unwrap())
+			.arg("--template")
 			.arg(modules.join("template"))
 			.args([
 				"--skip-install",
@@ -4958,6 +4955,7 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 			}
 		}
 		std::fs::rename(&made, &app).unwrap();
+		step::remove(&tools);
 	}
 	ci(&app);
 	// The packed packages beside the pinned tree, whose `--offline` resolves nothing more.
