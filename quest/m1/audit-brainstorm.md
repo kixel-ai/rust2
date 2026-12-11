@@ -8,6 +8,6 @@ Run the `brainstorm` audit: `quest audit brainstorm` prints what it checks, what
 
 - brainstorm
 
-## Required
+## Scheduled
 
-- [m0](/quest/m0/README.md) - the audit runs after it
+- 2027-02-15 - staggered audit cadence (avoids deadlocking on recurring m0 quests)
