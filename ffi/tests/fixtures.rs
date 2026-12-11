@@ -2658,7 +2658,7 @@ fn xz_java() -> OsString {
 }
 
 /// `path` in the entry of `dir` of the highest version that holds it, as the SDK names its
-/// build tools and platforms: a newer entry may lack it, as a .NET 11 pack lacks `net10.0`.
+/// build tools and platforms: a newer entry may lack it.
 fn newest(dir: &Path, path: &str) -> PathBuf {
 	let version = |entry: &PathBuf| -> Vec<u32> {
 		let name = entry.file_name().unwrap().to_string_lossy().into_owned();

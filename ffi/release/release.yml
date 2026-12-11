@@ -107,35 +107,33 @@ jobs:
           path: npm/web
       # npm's provenance refuses a package whose repository is not the one publishing it,
       # which is checked here, before any registry takes this release.
-      - name: npm packages name this repository
+      - name: The npm package names this repository
         if: needs.build.outputs.web == 'true'
         run: |
-          for manifest in npm/*/npm/package.json; do
-            url=$(jq -r '.repository.url // ""' "$manifest")
-            url=${url#git+}
-            url=${url%.git}
-            if [[ "${url%/}" != "https://github.com/$GITHUB_REPOSITORY" ]]; then
-              echo "::error::$(jq -r .name "$manifest")'s repository is '$url', not https://github.com/$GITHUB_REPOSITORY: set Cargo's repository to it."
-              exit 1
-            fi
-          done
-      # Each package takes as a peer the @rust2/std its rust2 generated it with, which rust2
+          manifest=npm/web/npm/package.json
+          url=$(jq -r '.repository.url // ""' "$manifest")
+          url=${url#git+}
+          url=${url%.git}
+          if [[ "${url%/}" != "https://github.com/$GITHUB_REPOSITORY" ]]; then
+            echo "::error::$(jq -r .name "$manifest")'s repository is '$url', not https://github.com/$GITHUB_REPOSITORY: set Cargo's repository to it."
+            exit 1
+          fi
+      # The package takes as a peer the @rust2/std its rust2 generated it with, which rust2
       # publishes, and the JSR package imports it from npm: a version npm serves is one any
       # install, from npm or JSR, could resolve, so no registry takes this release before it.
-      - name: npm serves the @rust2 packages each takes
+      - name: npm serves the @rust2 packages the npm package takes
         if: needs.build.outputs.web == 'true'
         run: |
-          for manifest in npm/*/npm/package.json; do
-            peers=$(jq -r '.peerDependencies // {} | to_entries[] | select(.key | startswith("@rust2/")) | "\(.key)\t\(.value)"' "$manifest")
-            while IFS=$'\t' read -r dep range; do
-              [[ -n "$dep" ]] || continue
-              # A range no version meets prints nothing and exits 0.
-              if ! found=$(npm view "$dep@$range" version 2> /dev/null) || [[ -z "$found" ]]; then
-                echo "::error::npm serves no $dep@$range, which $(jq -r .name "$manifest") takes as a peer: rust2 publishes it first"
-                exit 1
-              fi
-            done <<< "$peers"
-          done
+          manifest=npm/web/npm/package.json
+          peers=$(jq -r '.peerDependencies // {} | to_entries[] | select(.key | startswith("@rust2/")) | "\(.key)\t\(.value)"' "$manifest")
+          while IFS=$'\t' read -r dep range; do
+            [[ -n "$dep" ]] || continue
+            # A range no version meets prints nothing and exits 0.
+            if ! found=$(npm view "$dep@$range" version 2> /dev/null) || [[ -z "$found" ]]; then
+              echo "::error::npm serves no $dep@$range, which $(jq -r .name "$manifest") takes as a peer: rust2 publishes it first"
+              exit 1
+            fi
+          done <<< "$peers"
 
   # Signs what the jobs below publish, before any of it is public, as this workflow's own
   # build of this commit. The permissions are this job's alone.
@@ -411,21 +409,19 @@ jobs:
           node-version: '24'
       - name: Publish
         run: |
-          for dir in npm/*/; do
-            tarball=$(echo "$dir"*.tgz)
-            name=$(jq -r .name "$dir/npm/package.json")
-            version=$(jq -r .version "$dir/npm/package.json")
-            ours="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
-            if hosted=$(npm view "$name@$version" dist.integrity 2> /dev/null) && [[ -n "$hosted" ]]; then
-              [[ "$hosted" == "$ours" ]] || { echo "::error::npm hosts another $name@$version"; exit 1; }
-              echo "npm already hosts $name@$version"
-              continue
-            fi
-            # npm takes a prerelease only under a tag of its own, so it is never `latest`.
-            tag=latest
-            if [[ "$version" == *-* ]]; then tag=next; fi
-            npm publish --provenance --access public --tag "$tag" "$tarball"
-          done
+          tarball=$(echo npm/web/*.tgz)
+          name=$(jq -r .name npm/web/npm/package.json)
+          version=$(jq -r .version npm/web/npm/package.json)
+          ours="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
+          if hosted=$(npm view "$name@$version" dist.integrity 2> /dev/null) && [[ -n "$hosted" ]]; then
+            [[ "$hosted" == "$ours" ]] || { echo "::error::npm hosts another $name@$version"; exit 1; }
+            echo "npm already hosts $name@$version"
+            exit 0
+          fi
+          # npm takes a prerelease only under a tag of its own, so it is never `latest`.
+          tag=latest
+          if [[ "$version" == *-* ]]; then tag=next; fi
+          npm publish --provenance --access public --tag "$tag" "$tarball"
 
   # JSR skips a version it already hosts.
   jsr:

@@ -58,8 +58,6 @@ APPLE_TARGETS = {
     "aarch64-apple-ios-sim": "ios",
     "aarch64-apple-ios-macabi": "maccatalyst",
 }
-# The OS each Apple slice is built for: the Swift package's floors.
-APPLE_BUILD = {target: SWIFT_PLATFORMS[platform] for target, platform in APPLE_TARGETS.items()}
 # Each Apple library's SDK and clang target, at a floor: for the link that finds what a slice
 # calls, and for `coexist`'s.
 APPLE_LINKS = {
@@ -732,9 +730,9 @@ def privacy_manifest(lib, found):
     return plistlib.dumps({"NSPrivacyAccessedAPITypes": types}, sort_keys=True)
 
 
-def probe_link(lib, static, target, native, work, floor=None):
-    """`static` linked as an app at `floor`, by default the Swift package's, links it: a dylib
-    keeping only what the C ABI reaches, with its native libraries."""
+def probe_link(lib, static, target, native, work):
+    """`static` linked as an app at the Swift package's floor links it: a dylib keeping only
+    what the C ABI reaches, with its native libraries."""
     sdk, clang_target = APPLE_LINKS[target]
     names = work / "exported.txt"
     # Exactly the C ABI's names: a wildcard would also match a dependency's symbol `hide` renamed
@@ -743,7 +741,7 @@ def probe_link(lib, static, target, native, work, floor=None):
     names.write_text("".join(f"{name}\n" for name in sorted(set(defined))
                              if name.startswith(f"_{lib}_") and "." not in name), encoding="utf-8")
     probe = work / f"{target}.dylib"
-    floor = floor or SWIFT_PLATFORMS[APPLE_TARGETS[target]]
+    floor = SWIFT_PLATFORMS[APPLE_TARGETS[target]]
     run("xcrun", "--sdk", sdk, "clang", "-target", clang_target.format(floor),
         "-dynamiclib", "-Wl,-dead_strip", f"-Wl,-exported_symbols_list,{names}", f"-Wl,-force_load,{static}",
         *shlex.split(native), "-o", probe)
@@ -3091,7 +3089,7 @@ def build(args):
                 # Mac Catalyst's floor is an iOS version, which rustc and cc read as iOS's.
                 name = "MACOSX_DEPLOYMENT_TARGET" if apple == "macos" else "IPHONEOS_DEPLOYMENT_TARGET"
                 library, native = staticlib(args.manifest_path, crate, lib, target,
-                                            env={**reproducible(inside, through, target), name: APPLE_BUILD[target]},
+                                            env={**reproducible(inside, through, target), name: SWIFT_PLATFORMS[apple]},
                                             config=line_tables(crate))
                 with tempfile.TemporaryDirectory() as work:
                     # Hidden once, as the Swift package's and the Go module's.

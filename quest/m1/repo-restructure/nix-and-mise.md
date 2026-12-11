@@ -14,7 +14,7 @@ Decided 2026-12-11 (maintainer, `/quest-plan` in `rust2`):
 Implementation:
 - **Modularize `flake.nix` under `nix/`:**
   - Split `flake.nix` into a concise top-level entrypoint importing `nix/tools.nix` (toolchains, fetched jars/archives, `toolVersions` single source of truth), `nix/packages.nix` (driver/CLI derivations, `rust2-ts-std`, `mise`, `strace`), and `nix/shells.nix` (`devShells.*`).
-  - Prune tools no longer used after `m0`, `rust2-pack-core`, and `xtask` (for example `.NET`/Roslyn, `hermes`, `@babel/parser`, and `jq` if no workflow or script still invokes it).
+  - Prune tools no longer used after `m0`, `rust2-pack-core`, and `xtask` (for example `@babel/parser` and `jq` if no workflow or script still invokes it).
 - **Generate `mise.windows.toml` from `toolVersions`:**
   - Replace hand-maintained `mise.windows.toml` edits and `sh/check-mise.py` + `sh/check-mise.test.py` with `xtask mise --check` (verifying `mise.windows.toml` matches the generated output from `nix eval --json .#toolVersions` + a small checked-in `nix/windows-overrides.toml` holding only Windows-specific fields like archive URL templates, Temurin build numbers, and python-build-standalone release dates) and `xtask mise --fix` (regenerating `mise.windows.toml` and refreshing `mise.windows.lock` via `mise lock --platform windows-x64`).
   - Keep `just fix-mise` as a thin alias to `xtask mise --fix`, and update `CONTRIBUTING.md` and `sh/dispatch.sh` lint hooks.
