@@ -4,7 +4,7 @@
 usage: sh/cut.py [--dry-run] [SHA]
 
 SHA defaults to origin/main's tip. The preview lists each package whose version the cut
-changes from what release holds: every std package in ffi/release/std.json, rust2-std, and kla.
+changes from what release holds: every std package in ffi/release/std.json and rust2-std.
 Run from the repository root; `just cut` does.
 """
 
@@ -17,7 +17,7 @@ import sys
 import tomllib
 
 STD_JSON = "ffi/release/std.json"
-CRATES = {"rust2-std": "ffi/runtime/std/Cargo.toml", "kla": "kla/Cargo.toml"}
+CRATES = {"rust2-std": "ffi/runtime/std/Cargo.toml"}
 
 
 def git(*args, check=True):
@@ -81,7 +81,7 @@ def preview(release, candidate):
                              f"bump it on main past {before} first")
         note = ""
         if line(a) != line(b):
-            note = "breaking" if name == "kla" else "new ABI line"
+            note = "new ABI line"
         rows.append((name, before, after, note))
     return rows
 
