@@ -20,7 +20,7 @@ The tables to vary and, if 0 wins, delete are those of the package that holds th
 Measure as the existing table does, so its rows compare: the stand-in's export alone, the generators' build, and the queue's `ffi` test phase, cold and warm. One row per level, 3, 1 and 0, wall and CPU time, each from the same host and commit, with the host, its load average, the commit and the mbx version beside the table.
 
 - Run the phase as `just test --only=ffi` through `quest gate` for every row. `just test` since `origin/main` selects lanes by the diff, and the level's own `Cargo.toml` edit is a diff the control at 3 lacks, so it would time different lanes per row.
-- Cold removes `ffi/target`.
+- Cold removes both `ffi/target` and the workspace `target/`, since the exporter and fixture builds land in `target/debug` (`sh/dispatch.sh`'s `test_ffi_exports`), and starts every row from the same mbx store state.
 - Warm is the same small edit to a generator's source at every level, one that changes the compiled code and leaves every export's output as it was, such as a string a refusal prints. A touch is not enough: mbx keys a compile by content, so it would serve the unchanged crate from the cold run's store, and the fixtures key their reuse on the executable's bytes (`ffi/src/reuse.rs`), so an identical binary would skip the generators the row is there to time. Check in each warm run that the generators' crate compiled rather than hit, and that the fixtures regenerated rather than reused.
 - Check that the export's output is byte-identical across the three levels.
 
