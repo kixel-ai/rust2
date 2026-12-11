@@ -2,6 +2,7 @@
 //! hook, and package every crate to publish, leaving the tree for inspection if any step fails.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -12,7 +13,7 @@ use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use crate::git;
 use crate::index::{self, Entry, Index};
-use crate::plan::{self, Plan};
+use crate::plan::{self, CratePlan, Plan, ReleaseUnit};
 use crate::workspace::{PathDependency, Workspace};
 
 /// Each bumped crate's `(current, next)` version.
@@ -21,22 +22,10 @@ type Bumps = BTreeMap<String, (Version, Version)>;
 /// Bump the workspace at `manifest`, or just the ready unit named by `unit`.
 pub fn bump(manifest: Option<&Path>, index: &Index, unit: Option<&str>) -> Result<Plan> {
 	let workspace = Workspace::load(manifest)?;
-	let root = git::toplevel(&workspace.root)?;
-	ensure_clean(&root)?;
-	// `bump` and `publish` run Cargo with `--locked`, which a lockfile git doesn't hold can't
-	// satisfy in a fresh checkout.
-	git::git(&workspace.root, &["ls-files", "--error-unmatch", "Cargo.lock"]).with_context(|| {
-		format!(
-			"{} has no committed Cargo.lock, which bump and publish need",
-			workspace.root.display()
-		)
-	})?;
+	let root = validate(&workspace)?;
 	let mut plan = plan::plan_workspace(&workspace, index, None)?;
 	if let Some(slug) = unit {
-		let Some(selected) = plan.units.iter().position(|unit| unit.slug == slug) else {
-			let ready: Vec<_> = plan.units.iter().map(|u| u.slug.as_str()).collect();
-			bail!("no unblocked release unit named {slug:?}; available units: {ready:?}");
-		};
+		let selected = unit_index(&plan, slug)?;
 		let selected = plan.units.swap_remove(selected);
 		plan.crates.clone_from(&selected.crates);
 		plan.bootstrap
@@ -44,27 +33,13 @@ pub fn bump(manifest: Option<&Path>, index: &Index, unit: Option<&str>) -> Resul
 		plan.units = vec![selected];
 		plan.blocked.clear();
 	}
-	let mut bumps = Bumps::new();
-	let mut release = Vec::new();
-	for krate in &plan.crates {
-		let (current, next) = (Version::parse(&krate.current)?, Version::parse(&krate.next)?);
-		if current != next {
-			bumps.insert(krate.name.clone(), (current, next));
-		}
-		if krate.published.as_deref() != Some(krate.next.as_str()) {
-			release.push(krate.name.clone());
-		}
-	}
-	if release.is_empty() {
-		return Ok(plan);
-	}
-	apply(&workspace, index, &mut bumps, &release, &plan.entries).with_context(|| {
+	let released = apply_plan(&workspace, index, &plan.crates, &plan.entries).with_context(|| {
 		format!(
 			"bump failed and left the tree as it is in {}: inspect it and keep any local data the hook moved, then restore it with `git reset --hard && git clean -fd`",
 			root.display()
 		)
 	})?;
-	if unit.is_some() {
+	if released && unit.is_some() {
 		let batch: Vec<_> = plan.crates.iter().map(|c| format!("{}@{}", c.name, c.next)).collect();
 		eprintln!(
 			"After committing, pass these explicit members to `rust2-release publish` for the same workspace and registry: {}",
@@ -74,20 +49,49 @@ pub fn bump(manifest: Option<&Path>, index: &Index, unit: Option<&str>) -> Resul
 	Ok(plan)
 }
 
-fn apply(
+/// Apply and package one ready unit in a clean checkout of the tree that `plan` planned.
+pub fn apply_unit<'a>(workspace: &Workspace, index: &Index, plan: &'a Plan, slug: &str) -> Result<&'a ReleaseUnit> {
+	validate(workspace)?;
+	let unit = &plan.units[unit_index(plan, slug)?];
+	apply_plan(workspace, index, &unit.crates, &plan.entries)?;
+	Ok(unit)
+}
+
+fn unit_index(plan: &Plan, slug: &str) -> Result<usize> {
+	let Some(selected) = plan.units.iter().position(|unit| unit.slug == slug) else {
+		let ready: Vec<_> = plan.units.iter().map(|u| u.slug.as_str()).collect();
+		bail!("no unblocked release unit named {slug:?}; available units: {ready:?}");
+	};
+	Ok(selected)
+}
+
+fn apply_plan(
 	workspace: &Workspace,
 	index: &Index,
-	bumps: &mut Bumps,
-	release: &[String],
+	crates: &[CratePlan],
 	published: &BTreeMap<String, Vec<Entry>>,
-) -> Result<()> {
-	let edited = edit_manifests(workspace, bumps)?;
-	update_lock(workspace, bumps)?;
-	if edited && let Some(hook) = &workspace.config.post_bump {
-		run(Command::new(&hook[0]).args(&hook[1..]).current_dir(&workspace.root))
-			.context("[workspace.metadata.release] post-bump failed")?;
+) -> Result<bool> {
+	let mut bumps = Bumps::new();
+	let mut release = Vec::new();
+	for krate in crates {
+		let (current, next) = (Version::parse(&krate.current)?, Version::parse(&krate.next)?);
+		if current != next {
+			bumps.insert(krate.name.clone(), (current, next));
+		}
+		if krate.published.as_deref() != Some(krate.next.as_str()) {
+			release.push(krate.name.clone());
+		}
 	}
-	package(workspace, index, bumps, release, published)
+	if release.is_empty() {
+		return Ok(false);
+	}
+	let edited = edit_manifests(workspace, &mut bumps)?;
+	update_lock(workspace, &bumps)?;
+	if edited && let Some(hook) = &workspace.config.post_bump {
+		run(command(workspace, &hook[0]).args(&hook[1..])).context("[workspace.metadata.release] post-bump failed")?;
+	}
+	package(workspace, index, &bumps, &release, published)?;
+	Ok(true)
 }
 
 /// Package the batch and verify each crate against a staged registry, so a build script's own
@@ -422,9 +426,16 @@ impl Drop for Config {
 
 /// Cargo on the workspace, run from its root so its own `.cargo/config.toml` and toolchain apply.
 fn cargo(workspace: &Workspace) -> Command {
-	let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-	cargo.current_dir(&workspace.root);
-	cargo
+	command(workspace, std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+}
+
+fn command(workspace: &Workspace, program: impl AsRef<OsStr>) -> Command {
+	let mut command = Command::new(program);
+	command.current_dir(&workspace.root);
+	if std::env::var_os("CARGO_TARGET_DIR").is_none() {
+		command.env("CARGO_TARGET_DIR", &workspace.target_dir);
+	}
+	command
 }
 
 /// Run `command`, its stdout on stderr so `--json` output stays clean.
@@ -642,6 +653,20 @@ fn lock_entries(text: &str) -> Result<BTreeSet<LockEntry>> {
 	let lock: LockFile = toml::from_str(text).context("parsing Cargo.lock")?;
 	ensure!(!lock.package.is_empty(), "Cargo.lock lists no [[package]]");
 	Ok(lock.package.into_iter().collect())
+}
+
+fn validate(workspace: &Workspace) -> Result<PathBuf> {
+	let root = git::toplevel(&workspace.root)?;
+	ensure_clean(&root)?;
+	// `bump` and `publish` run Cargo with `--locked`, which a lockfile git doesn't hold can't
+	// satisfy in a fresh checkout.
+	git::git(&workspace.root, &["ls-files", "--error-unmatch", "Cargo.lock"]).with_context(|| {
+		format!(
+			"{} has no committed Cargo.lock, which bump and publish need",
+			workspace.root.display()
+		)
+	})?;
+	Ok(root)
 }
 
 /// Refuse a repository with anything to commit or a git operation in progress, so a failed

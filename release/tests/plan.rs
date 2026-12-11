@@ -1,5 +1,6 @@
 //! `rust2-release plan` end to end, on scratch git workspaces against a directory index.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -10,6 +11,17 @@ struct Fixture {
 	_dir: tempfile::TempDir,
 	root: PathBuf,
 	index: PathBuf,
+	/// Whether `rust2-release` runs its real API checks or the `test-stub` build's stand-in.
+	api: Cell<Api>,
+}
+
+/// How `rust2-release` checks each changed library's API in a test.
+#[derive(Clone, Copy)]
+enum Api {
+	/// The stand-in skipping rustdoc and `cargo-semver-checks`, for tests of everything else.
+	Stub,
+	/// rustdoc and `cargo-semver-checks`, for the tests of the API checks themselves.
+	Checked,
 }
 
 impl Fixture {
@@ -48,11 +60,24 @@ impl Fixture {
 			_dir: dir,
 			root: repo,
 			index,
+			api: Cell::new(Api::Stub),
 		};
 		fixture.git(&["init", "-q", "-b", "main"]);
 		fixture.lock();
 		fixture.commit("chore: init", "");
 		fixture
+	}
+
+	/// Run the real API checks, for a test whose verdict depends on them.
+	fn check_api(&self) {
+		self.api.set(Api::Checked);
+	}
+
+	/// Skip rustdoc and `cargo-semver-checks` unless this test checks the API.
+	fn api(&self, command: &mut Command) {
+		if let Api::Stub = self.api.get() {
+			command.env("RUST2_RELEASE_TEST_STUB", "1");
+		}
 	}
 
 	fn git(&self, args: &[&str]) -> String {
@@ -183,6 +208,7 @@ impl Fixture {
 	/// Plan with `setup` adjusting the command, such as its environment.
 	fn run_with(&self, setup: impl FnOnce(&mut Command)) -> Result<Value, String> {
 		let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
+		self.api(&mut command);
 		setup(&mut command);
 		if command.get_args().next().is_none() {
 			command.arg("plan");
@@ -411,6 +437,7 @@ fn breaking_commit_lifts_group() {
 		"[workspace.metadata.release]\ngroups = { kuic = [\"kuic\", \"kongest\"] }\npost-bump = [\"just\", \"rs\", \"cargo-nix\"]\n",
 		&[("kuic", "0.1.0", ""), ("kongest", "0.1.0", ""), ("solo", "0.1.0", "")],
 	);
+	fixture.check_api();
 	fixture.publish();
 	fixture.edit("kongest/src/lib.rs", "pub fn f() {}\npub fn g() {}\n");
 	fixture.commit("feat(kongest): add g", "");
@@ -1162,6 +1189,7 @@ fn root_include_edit_relists_an_inheriting_crate() {
 #[test]
 fn breaking_commit_before_a_move_still_counts() {
 	let fixture = chain();
+	fixture.check_api();
 	fixture.edit("alpha/src/lib.rs", "pub fn renamed() {}\n");
 	fixture.commit("refactor(alpha)!: rename f", "");
 	move_alpha(&fixture, false);
@@ -1369,6 +1397,7 @@ fn lints(plan: &Value, name: &str) -> Vec<String> {
 #[test]
 fn api_checks_tell_additions_from_breaks() {
 	let fixture = chain();
+	fixture.check_api();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() {}\npub fn g() {}\n");
 	fixture.commit("feat(alpha): add g", "");
 	let plan = fixture.plan();
@@ -1465,6 +1494,7 @@ fn exposed_dependency_break_breaks_only_its_exposers() {
 			("internal-use", "1.2.0", on_core),
 		],
 	);
+	fixture.check_api();
 	fixture.edit("core-types/src/lib.rs", "pub struct Patterns;\npub fn f() {}\n");
 	fixture.edit(
 		"exposing/src/lib.rs",
@@ -1510,6 +1540,7 @@ fn exposed_dependency_break_breaks_only_its_exposers() {
 fn private_features_stay_out_of_the_api() {
 	let features = "[features]\n_test-hooks = []\npublic = []\n";
 	let fixture = Fixture::new("", &[("alpha", "0.1.0", features)]);
+	fixture.check_api();
 	fixture.edit(
 		"alpha/src/lib.rs",
 		"pub fn f() {}\n#[cfg(feature = \"_test-hooks\")]\npub fn hook() {}\n#[cfg(feature = \"public\")]\npub fn public() {}\n",
@@ -1536,6 +1567,7 @@ fn private_features_stay_out_of_the_api() {
 #[test]
 fn baseline_rustdoc_is_built_once() {
 	let fixture = chain();
+	fixture.check_api();
 	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
 	fixture.commit("fix(alpha): rename f", "");
 	expect(
@@ -1642,6 +1674,7 @@ fn exposure_follows_renames_and_reexports() {
 			),
 		],
 	);
+	fixture.check_api();
 	fixture.edit("core-types/src/lib.rs", "pub struct Patterns;\n");
 	fixture.edit("renamed/src/lib.rs", "pub fn grant(_: ct::Patterns) {}\n");
 	fixture.edit("middle/src/lib.rs", "pub use core_types::Patterns;\n");
@@ -1710,6 +1743,7 @@ fn baseline_builds_under_target_rustflags_and_chatty_macros() {
 			),
 		],
 	);
+	fixture.check_api();
 	// Target flags win over `build.rustflags`, and a proc macro prints among Cargo's messages.
 	fixture.edit(
 		".cargo/config.toml",
@@ -1764,6 +1798,7 @@ fn baseline_keeps_the_configured_workspace_wrapper() {
 			),
 		],
 	);
+	fixture.check_api();
 	// A configured workspace wrapper supplies a cfg the published alpha needs to compile, and an
 	// outer wrapper probes whatever it wraps as a compiler first, as sccache does.
 	let wrap = tool(
@@ -2062,6 +2097,7 @@ fn file_url(path: &Path) -> String {
 #[test]
 fn candidate_plans_the_promotion_before_it_merges() {
 	let fixture = pair();
+	fixture.check_api();
 	fixture.git(&["branch", "release"]);
 	// A removal no commit calls breaking, which only the API check of the merged tree sees, and
 	// a marked break the history scan finds on main.
@@ -2179,6 +2215,7 @@ pub fn show(s: &S) -> impl fmt::Debug {
 #[test]
 fn additions_are_api_driven_and_take_a_minor_from_1() {
 	let fixture = Fixture::new("", &[("stable", "1.2.0", "[features]\nfast = []\n")]);
+	fixture.check_api();
 	fixture.edit("stable/src/lib.rs", STABLE_API);
 	fixture.commit("chore: api", "");
 	fixture.publish();
@@ -2306,6 +2343,7 @@ fn check_and_max_enforce_ceilings() {
 		"[workspace.metadata.release]\ngroups = { pair = [\"left\", \"right\"] }\npolicy = { default = \"breaking\", pair = \"fix\", solo = \"additive\" }\n",
 		&[("left", "1.0.0", ""), ("right", "1.0.0", ""), ("solo", "0.4.0", "")],
 	);
+	fixture.check_api();
 	fixture.publish();
 	// A fix everywhere passes every ceiling.
 	for name in ["left", "solo"] {
@@ -2465,6 +2503,7 @@ pub mod conn {
 #[test]
 fn internal_changes_add_no_api_and_globs_do() {
 	let fixture = Fixture::new("", &[("quiet", "1.4.0", "")]);
+	fixture.check_api();
 	fixture.edit("quiet/src/lib.rs", QUIET_API);
 	fixture.commit("chore: api", "");
 	fixture.publish();

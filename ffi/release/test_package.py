@@ -509,6 +509,22 @@ class Reproducible(unittest.TestCase):
             named = package.reproducible(info(tmp), Path(tmp), "aarch64-apple-darwin", "libmoq.0.4.12.dylib")
             self.assertEqual(named["RUST2_FFI_INSTALL_NAME"], "@rpath/libmoq.0.4.12.dylib")
             self.assertNotIn("RUST2_FFI_INSTALL_NAME", windows)
+            # The rust2-std the export patches in, outside the workspace, is spelled alike wherever it is.
+            nested.mkdir()
+            (nested / "Cargo.toml").write_text('[patch.crates-io]\nrust2-std = { path = "../../std" }\n')
+            flags = package.reproducible(info(tmp), nested, "x86_64-unknown-linux-gnu")["CARGO_ENCODED_RUSTFLAGS"]
+            self.assertIn(f"--remap-path-prefix={Path(tmp).parent / 'std'}=/rust2-std", flags.split("\x1f"))
+
+    def test_licenses_fall_back_to_the_repository_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / "LICENSE-MIT").write_text("MIT\n")
+            crate = root / "fixtures" / "api"
+            crate.mkdir(parents=True)
+            self.assertEqual(package.licenses(info(crate, workspace=str(root / "fixtures"))), [root / "LICENSE-MIT"])
+            (crate / "LICENSE-APACHE").write_text("Apache\n")
+            self.assertEqual(package.licenses(info(crate, workspace=str(root / "fixtures"))), [crate / "LICENSE-APACHE"])
 
     def test_an_empty_encoded_rustflags_is_no_flags(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CARGO_ENCODED_RUSTFLAGS": "", "RUSTFLAGS": "-C x", "CARGO_HOME": tmp + "/home"}):
@@ -1150,8 +1166,21 @@ class Std(unittest.TestCase):
                      "dart": {f"lib/{d}": root / "ffi/runtime/rust2_std" / d for d in dart},
                      "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
                      "python": {"rust2_std/__init__.py": module}}
+            # The base's builder writes the same packages each time a commit is checked, so each
+            # commit's build, a C# compile among them, runs once rather than once per check.
+            builds, build, built = Path(self.enterContext(tempfile.TemporaryDirectory())), package.std_built_at, {}
+
+            def built_once(base, _tmp):
+                commit = subprocess.run(["git", "rev-parse", "--verify", f"{base}^{{commit}}"], cwd=root, check=True,
+                                        capture_output=True, text=True).stdout.strip()
+                if commit not in built:
+                    (builds / commit).mkdir()
+                    built[commit] = build(base, builds / commit)
+                return built[commit]
+
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
-                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ())):
+                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ()),
+                  mock.patch.object(package, "std_built_at", built_once)):
                 self.assertEqual(package.std_check("HEAD"), expected)
                 # Bytes, so a Windows checkout's line endings stay as they are.
                 for changed, name, language in ((header, "include/rust2/std.h", "c"),

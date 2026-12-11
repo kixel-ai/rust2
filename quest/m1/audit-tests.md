@@ -2,11 +2,7 @@
 
 ## Goal
 
-Run the `tests` audit: `quest audit tests` prints what it checks, what each finding becomes, and how to plan its next run.
-
-## Audit
-
-- tests
+Audit the repository's test coverage: find core behavior that lacks a test, tests that check implementation instead of behavior, and checks that never fail on a broken variant, then fix each gap or file it as a quest. This quest recurs: the PR that finishes a run re-creates this file at the same path with a later `## Scheduled` date, so the audit keeps running.
 
 ## Scheduled
 

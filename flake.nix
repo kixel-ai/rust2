@@ -143,18 +143,27 @@
             dirs:
             pkgs.lib.fileset.toSource {
               root = ./.;
-              fileset = pkgs.lib.fileset.unions (
-                [
-                  ./Cargo.toml
-                  ./Cargo.lock
-                ]
-                ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) [
-                  ./driver
-                  ./ffi
-                  ./ts
-                ]
-                ++ dirs
-              );
+              # Without the fixtures, workspaces of their own that no package builds.
+              fileset =
+                pkgs.lib.fileset.difference
+                  (pkgs.lib.fileset.unions (
+                    [
+                      ./Cargo.toml
+                      ./Cargo.lock
+                    ]
+                    ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) [
+                      ./driver
+                      ./ffi
+                      ./ts
+                    ]
+                    ++ dirs
+                  ))
+                  (
+                    pkgs.lib.fileset.unions [
+                      ./ffi/fixtures
+                      ./ts/fixtures
+                    ]
+                  );
             };
           workspaceStubs = ''
             for manifest in $(find driver ffi ts -name Cargo.toml); do
@@ -329,6 +338,7 @@
             kotlinx-coroutines = "1.10.2";
             xz-java = "1.12";
             netstandard-ref = "2.1.0";
+            babel-parser = "8.1.3";
           };
           # rust2-ffi's generated async Kotlin needs coroutines on the
           # classpath; nixpkgs has no jar.
@@ -349,6 +359,13 @@
             extension = "zip";
             stripRoot = false;
             hash = "sha256-YD1IlzeVfK3aHwO9IyiCGnlh/yNIgfoEeezPBLOWV6M=";
+          };
+          # The TypeScript parser ffi/release/web_abi.mjs reads an old web std package's
+          # declarations with. It imports nothing, so Deno loads it by path, offline, rather
+          # than resolving npm's registry on every run.
+          babel-parser = pkgs.fetchzip {
+            url = "https://registry.npmjs.org/@babel/parser/-/parser-${fetched.babel-parser}.tgz";
+            hash = "sha256-7SaCIk9DdN/ZqfZu7x47ms+WtMqpssH2e4kmgKPf2nU=";
           };
           # mise's own release, which `just fix-mise` refreshes mise.windows.lock with: nixpkgs'
           # mise predates the lockfile version the Windows pins use.
@@ -500,7 +517,10 @@
                 DOTNET_NOLOGO = "1";
               };
             };
-            web.packages = denoTools.packages ++ [ pkgs.python3 ];
+            web = {
+              packages = denoTools.packages ++ [ pkgs.python3 ];
+              env.BABEL_PARSER = "${babel-parser}/lib/index.js";
+            };
           };
           # rust2-release's API checks run it.
           releaseTools.packages = [ pkgs.cargo-semver-checks ];
