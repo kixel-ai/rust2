@@ -1,6 +1,7 @@
-//! The binary as rustc: plain for every crate but a local package's, whose definitions and
-//! references it writes once rustc has checked it, reading the `pub` tokens the CLI
-//! narrows as `pub(crate)` without touching the files.
+//! The binary as rustc: for a local package's crate, it writes the definitions and
+//! references once rustc has checked it, reading the `pub` tokens the CLI narrows as
+//! `pub(crate)` without touching the files. Every other crate it compiles plainly, or hands
+//! to a cache in `RUSTC_WRAPPER`.
 
 use std::collections::hash_map::Entry;
 use std::io;
@@ -27,9 +28,9 @@ use rustc_structures::CrateType;
 
 use crate::facts::{self, Def, Edits, Expansion, Hash, Impl, Import, Printed, Ref, Site, Unit};
 
-/// Run as rustc, with `args` as cargo passed them: the wrapped rustc's path first.
-pub(crate) fn run(args: Vec<String>) -> ExitCode {
-	rust2_driver::rustc::run("rust2-pub", args, |_, _| {
+/// Run as rustc, with `args` as cargo passed them.
+pub(crate) fn run(invocation: rust2_driver::rustc::Invocation, args: Vec<String>) -> ExitCode {
+	invocation.run("rust2-pub", args, |_, _| {
 		Ok(Collect::for_package()?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
 	})
 }

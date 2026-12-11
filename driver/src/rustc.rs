@@ -25,6 +25,10 @@ pub type Job = Box<dyn Callbacks + Send>;
 /// The compiler path that marks calls from a workspace check.
 pub(crate) const RUSTC: &str = "RUST2_DRIVER_RUSTC";
 
+/// The driver path that marks a compile the driver handed to the cache in `RUSTC_WRAPPER`,
+/// which the cache runs with the driver as its compiler.
+const FORWARDED: &str = "RUST2_DRIVER_FORWARDED";
+
 /// How Cargo called this driver as rustc.
 pub enum Invocation {
 	/// Cargo passed the ordinary rustc to wrap.
@@ -38,15 +42,27 @@ pub enum Invocation {
 	},
 	/// Cargo or its cache called this executable as rustc, with only compiler arguments.
 	Direct,
+	/// The cache the driver handed a compile to ran it as a wrapper again, which would hand
+	/// the compile back without end.
+	Reentered,
 }
 
 impl Invocation {
-	/// Recognize either wrapping protocol, or a direct compiler call marked by the CLI.
+	/// Recognize either wrapping protocol, or a direct compiler call marked by the CLI or by
+	/// a compile the driver handed to its cache.
 	pub fn detect(args: &[String]) -> Option<Self> {
+		let current = env::current_exe().ok();
+		let marked = |var: &str| {
+			env::var_os(var)
+				.map(PathBuf::from)
+				.filter(|exe| current.as_deref().is_some_and(|current| same_path(exe, current)))
+		};
+		if let Some(exe) = marked(FORWARDED) {
+			let wraps = wrapped(args) || args.get(1).is_some_and(|arg| same_path(Path::new(arg), &exe));
+			return Some(if wraps { Self::Reentered } else { Self::Direct });
+		}
 		// A build script can start another driver CLI while it inherits this one's marker.
-		if let Some(exe) = env::var_os(RUSTC).map(PathBuf::from)
-			&& env::current_exe().is_ok_and(|current| same_path(&exe, &current))
-		{
+		if let Some(exe) = marked(RUSTC) {
 			return Some(match args.get(1) {
 				Some(compiler) if same_path(Path::new(compiler), &exe) => Self::Workspace {
 					compiler: compiler.clone(),
@@ -58,32 +74,59 @@ impl Invocation {
 		wrapped(args).then_some(Self::Wrapper)
 	}
 
-	/// Run the driver, selecting a job only when Cargo passed a compiler to wrap.
+	/// Run the driver, selecting a job only when Cargo passed a compiler to wrap. A crate
+	/// with no job goes to the cache in `RUSTC_WRAPPER`, unless that is this driver, with
+	/// the driver as its compiler: a cache such as mbx's defers every compile to the
+	/// wrapper it found, and serves only those the wrapper hands back.
 	pub fn run(
+		self,
+		tool: &str,
+		args: Vec<String>,
+		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
+	) -> ExitCode {
+		self.compile(tool, args, job, true)
+	}
+
+	fn compile(
 		self,
 		tool: &str,
 		mut args: Vec<String>,
 		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
+		forward: bool,
 	) -> ExitCode {
 		let early = EarlyDiagCtxt::new(ErrorOutputType::default());
 		rustc_driver::init_rustc_env_logger(&early);
 		rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
-		if matches!(self, Self::Direct) {
-			return compile(&args, None);
-		}
+		let (compiler, exe) = match self {
+			Self::Direct => return compile(&args, None),
+			Self::Reentered => early.early_fatal(format!(
+				"{tool}: the compiler cache in RUSTC_WRAPPER ran this driver as its wrapper for a compile the driver handed it"
+			)),
+			Self::Workspace { compiler, exe } => (compiler, exe),
+			Self::Wrapper => {
+				let exe = env::current_exe()
+					.unwrap_or_else(|err| early.early_fatal(format!("{tool}: finding this executable: {err}")));
+				(exe.to_string_lossy().into_owned(), exe)
+			}
+		};
 		args.remove(1);
 		// The job reads Cargo's argfiles as rustc does. Keep the originals for rustc,
 		// since an argument inside an argfile starting with `@` names no other file.
 		let expanded = [&args[..1], &rustc_driver::args::arg_expand_all(&early, &args[1..])].concat();
 		let selected = job(&expanded, &mut args).unwrap_or_else(|err| early.early_fatal(format!("{tool}: {err}")));
 		// mbx probes the compiler's identity with -vV. Answer that probe without reentering mbx.
-		if selected.is_none()
+		if forward
+			&& selected.is_none()
 			&& expanded[1..] != ["-vV"]
-			&& let Self::Workspace { compiler, exe } = self
 			&& let Some(cache) =
 				env::var_os("RUSTC_WRAPPER").filter(|path| !path.is_empty() && !same_path(Path::new(path), &exe))
 		{
-			return match Command::new(&cache).arg(compiler).args(&args[1..]).status() {
+			let status = Command::new(&cache)
+				.arg(compiler)
+				.args(&args[1..])
+				.env(FORWARDED, &exe)
+				.status();
+			return match status {
 				Ok(status) => ExitCode::from(status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1)),
 				Err(err) => early.early_fatal(format!("{tool}: running {}: {err}", Path::new(&cache).display())),
 			};
@@ -107,7 +150,9 @@ pub fn run(
 	args: Vec<String>,
 	job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
 ) -> ExitCode {
-	Invocation::Wrapper.run(tool, args, job)
+	// Its callers start their CLI on a call that names no rustc to wrap, as a compile handed
+	// to the cache would, so they keep every compile.
+	Invocation::Wrapper.compile(tool, args, job, false)
 }
 
 fn compile(args: &[String], job: Option<Job>) -> ExitCode {
