@@ -1,6 +1,7 @@
-//! A crate the driver compiles incrementally, plainly or with its job, writes the metadata a
-//! compile from an empty incremental directory writes, after edits that keep every item's
-//! line and column, which rustc alone answers with the last session's metadata.
+//! A crate the driver compiles incrementally writes the metadata a compile from an empty
+//! incremental directory writes, after edits that keep every item's line and column, which
+//! rustc alone answers with the last session's metadata. The check is the driver front
+//! end's (driver/src/metadata.rs), which rust2-ffi shares.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,21 +21,13 @@ fn warm_metadata_names_current_sources() {
 	let _ = std::fs::remove_dir_all(&dir);
 	std::fs::create_dir_all(dir.join("src")).unwrap();
 	std::fs::write(dir.join("src/lib.rs"), "pub mod m;\n").unwrap();
-	// The collect job runs for a local package's crate, named canonically as the CLI names it.
-	std::fs::create_dir_all(dir.join("facts")).unwrap();
-	let local = [std::fs::canonicalize(&dir).unwrap()];
-	std::fs::write(dir.join("local.json"), serde_json::to_vec(&local).unwrap()).unwrap();
-	let driver = |job: bool| {
-		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-pub"));
-		cmd.arg("rustc");
-		if job {
-			cmd.env("RUST2_PUB_FACTS", dir.join("facts"))
-				.env("RUST2_PUB_LOCAL", dir.join("local.json"))
-				.env("CARGO_MANIFEST_DIR", &dir);
-		}
+	// As cargo runs it, wrapping rustc, for a crate it compiles plainly: no translation is configured.
+	let driver = || {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-ts"));
+		cmd.arg("rustc").env_remove("RUST2_TS_CONFIG");
 		cmd
 	};
-	let sysroot = driver(false).arg("--print").arg("sysroot").output().unwrap();
+	let sysroot = driver().arg("--print").arg("sysroot").output().unwrap();
 	assert!(sysroot.status.success());
 	let rustc = Path::new(String::from_utf8(sysroot.stdout).unwrap().trim()).join("bin/rustc");
 
@@ -63,22 +56,9 @@ fn warm_metadata_names_current_sources() {
 	for (at, edit) in EDITS.iter().enumerate() {
 		std::fs::write(dir.join("src/m.rs"), edit).unwrap();
 		let fresh = format!("fresh-{at}");
-		let clean = compile(&mut driver(false), &fresh, "clean.rmeta");
+		let clean = compile(&mut driver(), &fresh, "clean.rmeta");
 		std::fs::remove_dir_all(dir.join(&fresh)).unwrap();
-		assert_eq!(
-			compile(&mut driver(false), "warm", "warm.rmeta"),
-			clean,
-			"plain, edit {at}"
-		);
-		// Each job compile, its retry included, writes the crate's facts once.
-		std::fs::remove_dir_all(dir.join("facts")).unwrap();
-		std::fs::create_dir(dir.join("facts")).unwrap();
-		assert_eq!(compile(&mut driver(true), "job", "job.rmeta"), clean, "job, edit {at}");
-		assert_eq!(
-			std::fs::read_dir(dir.join("facts")).unwrap().count(),
-			1,
-			"facts, edit {at}"
-		);
+		assert_eq!(compile(&mut driver(), "warm", "warm.rmeta"), clean, "edit {at}");
 		let clean = compile(&mut Command::new(&rustc), &fresh, "clean.rmeta");
 		reused |= compile(&mut Command::new(&rustc), "plain", "plain.rmeta") != clean;
 		std::fs::remove_dir_all(dir.join(&fresh)).unwrap();

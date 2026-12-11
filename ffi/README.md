@@ -2430,7 +2430,10 @@ example defines is a hook each language's test writes by hand under the same nam
 tests its idiom, such as futures and readers, or prints a value no two bindings shape alike.
 A new rule's case is a few lines of `main`, which every language then runs; a new value
 type's rule adds none, as the shape tests below cover it, unless it needs an idiom or
-protocol test of its own.
+protocol test of its own. Kotlin's, Python's, the web's, and Node's cases that neither count
+drops across a collection nor race first use run in one process, the transcript first, as
+`batch` in `tests/fixtures.rs` says; each other case, and each broken contract, runs in a
+process of its own.
 `tests/api.c` runs the script through the C, and its transcript must match the native one
 line for line; then it breaks each runtime check, which must abort with its message. `tests/api.cpp`
 runs the script through the C++ header at C++17, 20, and 23, with exceptions and RTTI off

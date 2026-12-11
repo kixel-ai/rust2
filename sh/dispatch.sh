@@ -88,15 +88,9 @@ declare -A scope=(
     [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
     # ts's fixture tests take their steps from ffi's.
     [ts]="^((ts|driver)/|ffi/tests/fixtures/step\.rs$|$nightly)"
-    # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
-    # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
-    # nightly's gate job.
-    [lean]='^driver/lean/'
 )
-# The modules only their own diff, or the nightly's gate job, selects.
-own='^lean$'
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release kla vango driver ffi ts lean)
+modules=(lint quest sh package release kla vango driver ffi ts)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
@@ -170,16 +164,11 @@ else
 
     # A path no module claims is a shared input, such as the flake, a
     # toolchain, the root justfile, or this map, so it selects every
-    # module but lean, which only its own diff selects. A new project
-    # selects everything until it is mapped.
+    # module. A new project selects everything until it is mapped.
     shared=$(grep -vE "$claimed" <<<"$changed" | grep . || true)
     if [[ -n "$shared" ]]; then
-        echo "$action: running everything but lean for $(paste -sd ' ' <<<"$shared")" >&2
-        for module in "${modules[@]}"; do
-            if [[ ! "$module" =~ $own ]] || matches "${scope[$module]}" "$changed"; then
-                selected+=("$module")
-            fi
-        done
+        echo "$action: running everything for $(paste -sd ' ' <<<"$shared")" >&2
+        selected=("${modules[@]}")
     else
         # Cargo loads every member of the nightly workspace to build any one: it reads each
         # member's manifest and looks for its targets and README, so a manifest's diff, or one
@@ -203,9 +192,8 @@ else
             [[ -n "$standalone" && "$path" =~ ^($standalone)/ && ! "$path" =~ ^($standalone)/main\.rs$ ]] ||
                 echo "$path"
         done | grep . || true)
-        # ffi and ts build the driver front end, without its Just recipes or the
-        # rust2-lean and rust2-pub tools beside it.
-        front=$(grep -vE '^driver/((lean|pub)/|justfile$)' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without its Just recipes.
+        front=$(grep -vE '^driver/justfile$' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -351,17 +339,6 @@ test_ts() {
     just ts moq
     just ts test
 }
-
-# rust2-lean's comparisons, each in the Lean shell, which the binary cache substitutes. Each
-# builds rust2-lean, which cargo's lock on the workspace's target builds once, then works in
-# its own target/lean-* directory.
-in_lean() { nix develop .#lean --command just driver "$@"; }
-needs test_lean_kio nix
-needs test_lean_moq nix
-needs test_lean_fixture nix
-test_lean_kio() { in_lean lean-kio; }
-test_lean_moq() { in_lean lean-moq; }
-test_lean_fixture() { in_lean lean-fixture; }
 
 # Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are
 # mise.windows.toml's pins, whose [env] marks them.

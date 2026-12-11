@@ -9,7 +9,3 @@ A code edit to `rust2-ffi` stops recompiling its `fixtures`, `runtime`, and `loo
 - Move `ffi/tests` into a test-only workspace package with no dependency on `rust2-ffi`, keeping each test's behavior and `Step` stamps unchanged.
 - `fixtures` loses `env!("CARGO_BIN_EXE_rust2-ffi")` across packages (artifact dependencies are unstable), so it finds the `rust2-ffi` binary beside its test executable in the target profile directory, failing loudly when absent; `just ffi test` and the merge queue build the binary first.
 - Verify with the PR's per-edit measurement: a one-character string edit in `ffi/src/cli.rs`, then `cargo test --no-run -v -p rust2-ffi` plus the new package, showing no integration-test recompile in `mbx analyze`.
-
-## Required
-
-- [Audit ffi stamp invalidations and batch compatible foreign VM launches](/quest/m0/ffi-test-stamps-and-vm-batching.md) - its in-flight PR rewrites `ffi/tests`, which this moves
