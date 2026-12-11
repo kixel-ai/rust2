@@ -307,7 +307,7 @@ class Wheel(unittest.TestCase):
             library.write_bytes(b"\x7fELF")
             out = root / "out"
             out.mkdir()
-            wheel = package.write_wheel(info(root), built, library, "x86_64-unknown-linux-gnu", out, "abi3")
+            wheel = package.write_wheel(info(root), built, library, "x86_64-unknown-linux-gnu", out)
             self.assertEqual(wheel.name, "moq_ffi-0.4.12-cp311-abi3-linux_x86_64.whl")
             package.check_wheel(wheel)
             with zipfile.ZipFile(wheel) as archive:
@@ -324,19 +324,6 @@ class Wheel(unittest.TestCase):
             self.assertIn("License-Expression: MIT OR Apache-2.0\n", meta)
             self.assertIn("Project-URL: Repository, https://github.com/moq-dev/moq\n", meta)
 
-    def test_a_free_threaded_wheel_has_the_same_metadata(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            library = root / "libmoq.so"
-            library.write_bytes(b"\x7fELF")
-            wheel = package.write_wheel(info(root), export(root / "export"), library, "x86_64-unknown-linux-gnu",
-                                        root, "abi3t")
-            self.assertEqual(wheel.name, "moq_ffi-0.4.12-cp315-abi3t-linux_x86_64.whl")
-            with zipfile.ZipFile(wheel) as archive:
-                self.assertIn("Requires-Python: >=3.11\n", archive.read("moq_ffi-0.4.12.dist-info/METADATA").decode())
-                self.assertIn("Tag: cp315-abi3t-linux_x86_64\n",
-                              archive.read("moq_ffi-0.4.12.dist-info/WHEEL").decode())
-
     def test_refuses_a_legacy_license(self):
         with self.assertRaises(SystemExit):
             package.metadata(info("/src", license="MIT/Apache-2.0"), 11)
@@ -346,7 +333,7 @@ class Wheel(unittest.TestCase):
             root = Path(tmp)
             library = root / "libmoq.dylib"
             library.write_bytes(b"\xcf\xfa\xed\xfe")
-            wheel = package.write_wheel(info(root), export(root / "export"), library, "aarch64-apple-darwin", root, "abi3")
+            wheel = package.write_wheel(info(root), export(root / "export"), library, "aarch64-apple-darwin", root)
             repaired = root / "repaired.whl"
             # As delocate and auditwheel rewrite a wheel: each directory listed before its files.
             with zipfile.ZipFile(wheel) as src, zipfile.ZipFile(repaired, "w") as dst:
@@ -371,7 +358,7 @@ class Wheel(unittest.TestCase):
             root = Path(tmp)
             library = root / "moq.dll"
             library.write_bytes(b"MZ")
-            wheel = package.write_wheel(info(root), export(root / "export"), library, "x86_64-pc-windows-msvc", root, "abi3")
+            wheel = package.write_wheel(info(root), export(root / "export"), library, "x86_64-pc-windows-msvc", root)
             tampered = root / "tampered.whl"
             with zipfile.ZipFile(wheel) as src, zipfile.ZipFile(tampered, "w") as dst:
                 for name in src.namelist():
@@ -383,8 +370,8 @@ class Wheel(unittest.TestCase):
     def test_floor_comes_from_the_glue(self):
         with tempfile.TemporaryDirectory() as tmp:
             built = export(Path(tmp), "312")
+            # The abi3 feature's, beside the generated crate's other Python features.
             self.assertEqual(package.python_floor(built), 12)
-            self.assertEqual(package.python_floor(built, "abi3t"), 15)
 
 
 class Reproducible(unittest.TestCase):
@@ -395,7 +382,7 @@ class Reproducible(unittest.TestCase):
         library.write_bytes(b"\x7fELF")
         for path in (library, built / "python/moq.py"):
             os.utime(path, (touch.get("time", 0), touch.get("time", 0)))
-        return package.write_wheel(info(root), built, library, "x86_64-unknown-linux-gnu", root, "abi3")
+        return package.write_wheel(info(root), built, library, "x86_64-unknown-linux-gnu", root)
 
     def test_wheel_bytes_ignore_when_and_where(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
@@ -1630,7 +1617,7 @@ class Std(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):
                 package.std_published_go()
 
-    def test_the_c_package_is_the_headers_found_three_ways(self):
+    def test_the_c_package_is_the_headers_found_two_ways(self):
         with tempfile.TemporaryDirectory() as tmp:
             archive = package.std_c(Path(tmp))
             again = package.std_c(Path(tmp) / "again")
@@ -1639,7 +1626,7 @@ class Std(unittest.TestCase):
                 names = set(tar.getnames())
             root = f"rust2-std-{package.std_version('c')}"
             for path in ("include/rust2/std.h", "include/rust2/std.hpp", "lib/cmake/rust2_std/rust2_std-config.cmake",
-                         "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
+                         "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
                 self.assertIn(f"{root}/{path}", names)
 
     def test_the_swift_package_is_rust2_std_over_std_hs_module(self):
@@ -1714,24 +1701,14 @@ class CArchive(unittest.TestCase):
         self.assertIn("INTERFACE_LINK_LIBRARIES rust2_std::rust2_std\n", config)
         self.assertEqual(config.count('INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"'), 2)
         self.assertIn('VERSION_LESS "0.4.0"', package.cmake_version(info("/src")))
-        cps = json.loads(package.cps(info("/src"), files, natives))
-        self.assertEqual((cps["name"], cps["version"], cps["compat_version"]), ("moq", "0.4.12", "0.4.0"))
-        self.assertEqual(cps["default_components"], ["moq"])
-        self.assertEqual(cps["requires"], {"rust2_std": {"version": "1.2.0"}})
-        self.assertEqual(cps["components"]["moq_shared"]["requires"], ["rust2_std:rust2_std"])
-        self.assertEqual(cps["components"]["moq"]["link_libraries"], ["-framework Security", "iconv"])
-        self.assertEqual(cps["components"]["moq_shared"]["location"], "@prefix@/lib/libmoq.0.4.12.dylib")
-        self.assertEqual(cps["website"], "https://github.com/moq-dev/moq")
-        self.assertEqual(cps["version_schema"], "simple")
         prerelease = info("/src", version="2.0.0-rc.1")
-        self.assertEqual(json.loads(package.cps(prerelease, files, natives))["version_schema"], "custom")
         self.assertIn("set(PACKAGE_VERSION_COMPATIBLE FALSE)\n", package.cmake_version(prerelease))
         self.assertNotIn("VERSION_LESS", package.cmake_version(prerelease))
-        windows = package.cps(info("/src"), package.c_files("moq", "x86_64-pc-windows-msvc", "0.4.12"),
-                              [("lib", "ntdll"), ("flag", "/defaultlib:msvcrt")])
-        windows = json.loads(windows)["components"]
-        self.assertEqual(windows["moq_shared"]["link_location"], "@prefix@/lib/moq.dll.lib")
-        self.assertEqual(windows["moq"]["link_flags"], ["/defaultlib:msvcrt"])
+        windows = package.cmake_config(info("/src"), "x86_64-pc-windows-msvc",
+                                       package.c_files("moq", "x86_64-pc-windows-msvc", "0.4.12"),
+                                       [("lib", "ntdll"), ("flag", "/defaultlib:msvcrt")])
+        self.assertIn('IMPORTED_IMPLIB "${_moq_prefix}/lib/moq.dll.lib"', windows)
+        self.assertIn("INTERFACE_LINK_OPTIONS [==[/defaultlib:msvcrt]==]", windows)
 
     def test_the_older_toolchain_is_a_released_stable_whatever_the_channel(self):
         self.assertEqual(package.older_toolchain("rustc 1.98.1\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.1\n"), "1.96.0")
@@ -2116,6 +2093,26 @@ class Backend(unittest.TestCase):
                 command = run.call_args.args[0]
                 self.assertEqual(command[:2], ["cargo", "rustc"])
                 self.assertEqual(command[command.index("--target") + 1], native)
+
+    def test_a_free_threaded_python_stops_before_cargo(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "PKG-INFO").write_text("Name: auditcheck\nVersion: 0.1.0\n")
+        (root / "binding").mkdir()
+        (root / "binding/Cargo.toml").write_text('[lib]\nname = "auditcheck"\n'
+                                                '[features]\npython = ["pyo3-ffi/abi3-py310"]\n')
+        (root / "pyproject.toml").write_text(package.pyproject(["x86_64-unknown-linux-gnu"]))
+        with mock.patch.object(Path, "cwd", return_value=root), \
+                mock.patch.object(backend.sys, "platform", "linux"), \
+                mock.patch.object(backend.platform, "machine", return_value="x86_64"), \
+                mock.patch.object(backend.struct, "calcsize", return_value=8), \
+                mock.patch.object(backend.sysconfig, "get_platform", return_value="linux-x86_64"), \
+                mock.patch.object(backend.sysconfig, "get_config_var",
+                                  side_effect={"HOST_GNU_TYPE": "x86_64-pc-linux-gnu", "Py_GIL_DISABLED": 1}.get), \
+                mock.patch.object(backend.subprocess, "run") as run, \
+                mock.patch.dict(os.environ, CARGO_BUILD_TARGET="x86_64-unknown-linux-gnu", clear=True):
+            with self.assertRaisesRegex(SystemExit, "free-threaded"):
+                backend.build_wheel(root)
+        run.assert_not_called()
 
 
 class Template(unittest.TestCase):
