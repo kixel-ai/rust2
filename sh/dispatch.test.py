@@ -615,6 +615,7 @@ class LaneTests(unittest.TestCase):
         stubs = {
             "test_package": 'echo "package $(git rev-parse "$release")"',
             "test_package_std": ":",
+            "test_package_semver": ":",
             "test_kla_frozen": 'echo "kla $(git rev-parse "$release")"',
         }
         for lane, body in stubs.items():
