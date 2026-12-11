@@ -55,6 +55,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -118,6 +122,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -148,6 +156,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -182,6 +194,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -229,6 +245,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -290,6 +310,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -354,6 +378,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -408,6 +436,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -433,6 +465,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -470,6 +506,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -522,6 +562,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -616,6 +660,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -641,6 +689,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -674,6 +726,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
@@ -753,6 +809,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
         with:
