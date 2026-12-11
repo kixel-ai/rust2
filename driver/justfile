@@ -33,8 +33,10 @@ test *args:
 # Run outside cargo so nested checks find the Cargo shim on PATH. Use Cargo's reported
 # executable to respect the caller's target directory and build target.
 build_driver := "cargo build --quiet --locked --release --manifest-path " + quote(source_directory() / "Cargo.toml") + " --message-format=json-render-diagnostics --package"
-# Windows loads the rustc DLLs from PATH. Keep the caller's chosen cargo ahead of the sysroot's.
-run_driver := if os_family() == "windows" { 'cargo_path=$(command -v cargo); sysroot=$(rustc --print sysroot); rust_bin=$(cygpath -u "$sysroot"); export PATH="${cargo_path%/*}:$rust_bin/bin:$PATH"; ' } else { "" }
+# Without the dev shell's nightly, rustup picks the toolchain where each nested cargo runs:
+# keep the one that built the driver, rather than the audited workspace's. Windows loads the
+# rustc DLLs from PATH. Keep the caller's chosen cargo ahead of the sysroot's.
+run_driver := (if env("RUST2_TS_TOOLCHAIN", "") == "" { 'sysroot=$(rustc --print sysroot); export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-${sysroot##*[\\/]}}; ' } else { "" }) + (if os_family() == "windows" { 'cargo_path=$(command -v cargo); sysroot=$(rustc --print sysroot); rust_bin=$(cygpath -u "$sysroot"); export PATH="${cargo_path%/*}:$rust_bin/bin:$PATH"; ' } else { "" })
 
 # Audit which `pub` items another crate needs, from where it is invoked: `just driver pub --help`.
 [no-cd, positional-arguments]
