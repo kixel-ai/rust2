@@ -44,8 +44,7 @@ borrows and lazy borrowing iterators against today's lent handles and eager coll
 | shared getter, own getter | the u64 getter the same way | none |
 | record return | `track.largest()`: an `Option` of two `u64`s, copied across | `track.info()`, a record |
 | object return | `track.info()`: a new handle, freed | none |
-| field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, Python, and Dart alone | none |
-| hop call, hop field | Dart's handle call and field read while Rust holds a closure of the isolate | none |
+| field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, and Python alone | none |
 | write | a group of 100 B `Frame` records with one `Timestamp`: `track.append_group` writes the first and `group.write_frame` writes the rest | `write_frame` |
 | stamped write | the same with a new `Timestamp` per frame, as a caller holding a `u64` must | none |
 | ready read | a 100 B frame written, then read through a new future ready at its first poll | `await noop_async()`, plus a write |
@@ -67,21 +66,20 @@ each equals its single-thread row. A clone is a new handle over the same Rust va
 both cases share moq's own state and differ only in the binding's: the gap between them is
 what a binding's run-time checks cost under contention. The handle call also takes moq's
 read lock, which all four threads share in both cases; the getter takes none. C, C++,
-Kotlin, Swift, Python, and C# use OS threads, and Go goroutines. Dart has no number: an
-isolate cannot receive another's object, so no two threads ever borrow one handle.
+Kotlin, Swift, Python, and C# use OS threads, and Go goroutines.
 TypeScript and React Native have none either: the module runs on the one JavaScript thread
 that loaded it.
 
 A woken read starts its read the language's own way: by polling in C, C++, and Rust; a
 `Task` and a yield in Swift and Python; a goroutine and a yield in Go; an undispatched
-coroutine in Kotlin; an eager call in Dart; a `ValueTask` made before the write in C#,
+coroutine in Kotlin; a `ValueTask` made before the write in C#,
 whose wake polls it again on the thread pool; and in TypeScript, a promise made before the
 write, which polls once and pends. So it measures a task's start and its
 wake, and in Swift, Python, and Go, a read the scheduler had not yet started is ready
 instead of woken.
 
 The `loop` case removes task creation per frame: one reader loops over all groups and
-one writer supplies them. Kotlin, Python, Dart, Swift, C#, and TypeScript include a permit handoff per
+one writer supplies them. Kotlin, Python, Swift, C#, and TypeScript include a permit handoff per
 frame and an acknowledgement before advancing groups, bounding queued work. Swift runs
 on its default global pool. Its writer can race the read's first poll, so this is a
 streaming workload, not an isolated measurement of every read suspending.
@@ -166,7 +164,6 @@ between two runs:
 | Swift | 52% (`throughput[16384]`), 8.8% in another pair | leaves: the global executor's threads interleave by time |
 | Go | 362% (`stamped`), 330% (`record`), 84% (`loop`) | leaves: its collector and scheduler run inside each case, and its preemption signal crashes Callgrind unless `GODEBUG=asyncpreemptoff=1` |
 | Kotlin | 172% (`call`), 108% (`getter`) | leaves: without the warm-up, the JIT's and collector's threads compile and collect inside each case, and the JVM's C2 code crashes under Valgrind unless its implicit null checks are off |
-| Dart | does not run | leaves: the VM maps its code at an address hint off a page boundary, which Valgrind refuses |
 | C# | not measured | leaves until a pair of runs holds: CoreCLR's tiered JIT and collector run on their own threads |
 | TypeScript (Node) | 0.0003% (`payload[16]`), measured 2026-11-24 on **fedora** under rust2-bench, now swole | joins: see below |
 
@@ -278,9 +275,7 @@ A leaf is a call the export proves runs no code but std's and the glue's, waits 
 lock, and calls no binding: a method or `pub` field of a `Send` object, taking and returning
 scalars, whose body and each `Deref`'s on the way its MIR proves so, or a `PartialEq` or
 `Hash` derived down to primitives ([`Abi::leaf`](../../ffi/src/abi.rs)).
-Python keeps the GIL across one, Dart makes it a leaf call (`isLeaf`) to the C function
-itself on the isolate's thread, with no serving thunk, no thread hop, and no `_Arena`, and
-Kotlin marks its native method `@FastNative` ([Kotlin on ART](#kotlin-on-art)).
+Python keeps the GIL across one, and Kotlin marks its native method `@FastNative` ([Kotlin on ART](#kotlin-on-art)).
 The `field` case reads `track::Info::priority`, a field; the u64 getter, `demand.start()`,
 a method returning one, is a leaf since the export reads its body ([below](#leaf-bodies)).
 
@@ -411,7 +406,7 @@ SDKs. Compiled as a program class, R8 keeps it on the methods only by the rule n
 against android.jar's own class, R8 keeps it with no rule, so a build against SDK 34 or
 later leaves the file out, and a build from source of two exports in an app compiles one
 copy, since D8 refuses a class defined twice. Only leaves whose `eq` and `hash` walk no value of a caller's size are
-marked, as Dart's leaf calls are.
+marked.
 
 `just ffi android` passes, with these rules, on API 24 (Android 7, which ignores the
 annotation), 28, 30, and 35.

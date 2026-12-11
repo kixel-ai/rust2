@@ -58,7 +58,6 @@ go = "1.27.3"
 "http:dotnet" = { version = "10.0.404", url = "https://builds.dotnet.microsoft.com/dotnet/Sdk/{{ version }}/dotnet-sdk-{{ version }}-win-x64.zip" }
 java = "temurin-21.0.13+9.0.LTS"
 kotlin = "2.4.21"
-dart = "3.14.0"
 "http:kotlinx-coroutines" = { version = "1.10.2", url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/{{ version }}/kotlinx-coroutines-core-jvm-{{ version }}.jar" }
 "http:xz-java" = { version = "1.12", url = "https://repo1.maven.org/maven2/org/tukaani/xz/{{ version }}/xz-{{ version }}.jar" }
 # The MinGW GCC and ar that cgo links Go's windows-gnu archives with, from the MinGW-builds

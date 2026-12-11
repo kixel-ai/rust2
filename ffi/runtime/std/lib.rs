@@ -52,11 +52,9 @@ pub use refs::{Ref, Roots, Use};
 pub fn derived() -> usize {
 	refs::made()
 }
-#[cfg(feature = "dart")]
-pub mod dart;
 #[cfg(feature = "node")]
 pub mod node;
-#[cfg(any(feature = "dart", feature = "node"))]
+#[cfg(feature = "node")]
 mod relay;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
@@ -1551,13 +1549,13 @@ impl Ticket {
 /// thread, live or exited, ever takes ([`os_thread`]), so it is neither 0 nor a sentinel,
 /// and even, as a pin's count is odd. A home running a call, or a worker a binding's runtime hands a call to,
 /// takes the id of the thread it acts for, which meanwhile takes a stand-in id but in a job
-/// the worker waits on, so no two running threads share an id: Dart's and Node's here, and a
-/// C binding's through [`act`].
+/// the worker waits on, so no two running threads share an id: Node's here, and a C
+/// binding's through [`act`].
 pub fn thread() -> usize {
 	if let Some(id) = thread::acting() {
 		return id;
 	}
-	#[cfg(any(feature = "dart", feature = "node"))]
+	#[cfg(feature = "node")]
 	if let Some(id) = crate::relay::acting() {
 		return id;
 	}
@@ -3042,90 +3040,6 @@ impl<T> Slot<T> {
 			fail(what, "a future's slot is set twice");
 		}
 		slot.value = Some(value);
-	}
-}
-
-/// A future of a `T` whose binding completes it on a thread of its own, as one whose values
-/// only that thread lowers does: it sets the value in the future's own slot, through the
-/// output's setter, then completes `inner`, its future of `()`, a ready poll of which moves
-/// the value into the slot Rust's poll lent. Rust holds it until it frees the future, and the
-/// binding until [`Slot::settle`].
-struct Settled<T> {
-	inner: ForeignFuture,
-	slot: UnsafeCell<Slot<T>>,
-	what: &'static str,
-}
-
-impl<T: 'static> Slot<T> {
-	/// A future of `T` whose binding sets its value in its own slot, [`Slot::held`], then
-	/// completes `inner`: see [`Settled`]. `what` names it in an abort, and `S` is its C slot.
-	pub fn settled<S>(inner: ForeignFuture, what: &'static str) -> ForeignSlot<S> {
-		let settled = Arc::into_raw(Arc::new(Settled::<T> {
-			inner,
-			slot: UnsafeCell::new(Slot { value: None }),
-			what,
-		}));
-		// SAFETY: `settled` is live: the binding's half, which `settle` lets go of.
-		unsafe { Arc::increment_strong_count(settled) };
-		ForeignSlot {
-			poll: Some(Self::settled_poll::<S>),
-			free: Some(Self::settled_free),
-			data: settled.cast_mut().cast(),
-		}
-	}
-
-	/// The slot of the future of `data`, which [`Slot::settled`] made, that its binding sets
-	/// once, before it completes the future's `inner`; null once `freed` finds Rust freed
-	/// `inner`, whose data it is passed, as Rust then never reads the slot, so the binding
-	/// keeps its value.
-	///
-	/// # Safety
-	/// `data` is the binding's half of such a future, not yet settled.
-	pub unsafe fn held(data: *mut c_void, freed: impl FnOnce(*mut c_void) -> bool) -> *mut Self {
-		// SAFETY: the caller's contract.
-		let settled = unsafe { &*data.cast::<Settled<T>>() };
-		match freed(settled.inner.data) {
-			true => std::ptr::null_mut(),
-			false => settled.slot.get(),
-		}
-	}
-
-	/// The binding's half of the future of `data`, which it lets go of once, after it set the
-	/// slot or once it never will, first passing `complete` the data of its `inner`, which
-	/// completes it.
-	///
-	/// # Safety
-	/// As [`Slot::held`].
-	pub unsafe fn settle<R>(data: *mut c_void, complete: impl FnOnce(*mut c_void) -> R) -> R {
-		// SAFETY: the caller's contract: the binding's half, let go of once.
-		let settled = unsafe { Arc::from_raw(data.cast::<Settled<T>>()) };
-		complete(settled.inner.data)
-	}
-
-	unsafe extern "C" fn settled_poll<S>(data: *mut c_void, waker: Waker, out: *mut S) -> bool {
-		// SAFETY: `settled` made `data`, which Rust holds until `settled_free`.
-		let settled = unsafe { &*data.cast::<Settled<T>>() };
-		let poll = (settled.inner.poll).unwrap_or_else(|| fail(settled.what, "a future's poll is null"));
-		// SAFETY: the foreign future's contract, as Rust polls this one.
-		if !unsafe { poll(settled.inner.data, waker) } {
-			return false;
-		}
-		// SAFETY: the binding set the slot before it completed `inner`, which this poll saw,
-		// and never touches it again.
-		let value = unsafe { &mut *settled.slot.get() }.value.take();
-		let value = value.unwrap_or_else(|| fail(settled.what, "a future's ready poll set no output"));
-		// SAFETY: Rust's poll lent `out`, its slot of a `T`.
-		unsafe { Self::set(out.cast(), value, settled.what) };
-		true
-	}
-
-	unsafe extern "C" fn settled_free(data: *mut c_void) {
-		// SAFETY: Rust's half of what `settled` made, freed once.
-		let settled = unsafe { Arc::from_raw(data.cast::<Settled<T>>()) };
-		if let Some(free) = settled.inner.free {
-			// SAFETY: the foreign future's contract: it is freed once.
-			unsafe { free(settled.inner.data) };
-		}
 	}
 }
 

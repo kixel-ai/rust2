@@ -59,9 +59,9 @@ moq_static_target := moq_target / "static"
 swift_collections_rev := "f96b909e1a9e469620bc5037c1e24e00153f376f"
 
 # The binding benchmark's programs, each a language, as bench-program runs them.
-bench_langs := "rust c cpp moq-c kotlin python swift go dart csharp ts-node ts-addon ts-chromium ts-firefox react-native"
+bench_langs := "rust c cpp moq-c kotlin python swift go csharp ts-node ts-addon ts-chromium ts-firefox react-native"
 
-# Those whose cases count the same under Valgrind on every run of one commit: bench/ffi/README.md's Instruction counts section says why Swift, Kotlin, Go, Dart, and C# do not.
+# Those whose cases count the same under Valgrind on every run of one commit: bench/ffi/README.md's Instruction counts section says why Swift, Kotlin, Go, and C# do not.
 count_langs := "rust c cpp moq-c python ts-node"
 
 default:
@@ -120,7 +120,7 @@ corpus-update:
 protocol:
     {{ nextest }} --profile nightly --run-ignored only --test fixtures protocol_nightly
 
-# Write the api fixture's checks, each beside the script tests/fixtures/transcript generates, into <dir>/python, <dir>/cpp, <dir>/web, <dir>/dart, <dir>/go, and <dir>/swift, the directories the release builder's check inputs take.
+# Write the api fixture's checks, each beside the script tests/fixtures/transcript generates, into <dir>/python, <dir>/cpp, <dir>/web, <dir>/go, and <dir>/swift, the directories the release builder's check inputs take.
 transcripts dir:
     out="$(cd {{ quote(invocation_directory()) }} && mkdir -p {{ quote(dir) }} && cd {{ quote(dir) }} && pwd)" && RUST2_TRANSCRIPTS="$out" {{ nextest }} --run-ignored only --test fixtures -- --exact transcripts
 
@@ -226,7 +226,7 @@ bench-build checkout="":
     }
     features=()
     if needs python; then features+=(python); fi
-    if needs c cpp swift go dart csharp; then features+=(dart); fi
+    if needs c cpp swift go csharp; then features+=(c); fi
     if needs kotlin; then features+=(kotlin); fi
     if needs ts-addon; then features+=(node); fi
     if [ -n "${features[*]-}" ]; then
@@ -243,7 +243,7 @@ bench-build checkout="":
     if needs ts-addon; then "$just" node-bench; fi
     artifacts=()
     if needs c cpp moq-c swift go; then artifacts+=(static); fi
-    if needs kotlin python dart csharp; then artifacts+=(shared); fi
+    if needs kotlin python csharp; then artifacts+=(shared); fi
     if needs ts-node; then artifacts+=(addon); fi
     if [ -n "${artifacts[*]-}" ]; then "$just" hooks "${artifacts[@]}"; fi
     # Only the timing benchmark measures the installed exporter's release build.
@@ -271,7 +271,6 @@ bench-build checkout="":
                 # Set the include path without overriding cgo's default -O2 -g.
                 (cd target/bench-go && CGO_CPPFLAGS="-I$hooks" CGO_LDFLAGS="$hooks/libhooks.a" GOFLAGS=-buildvcs=false go build -o bench .)
                 ;;
-            dart) "$just" dart-program bench-dart moq/bench/export.dart ;;
             csharp) "$just" csharp exe target/bench-csharp/bench.dll "$out/csharp/moq.cs" moq/bench/export.cs ;;
             kotlin)
                 rm -rf target/bench-kt
@@ -485,7 +484,7 @@ bench-run rounds="3": mbx-shim mir-sysroot
             measure "${step%:*}" "${step#*:}" "$ffi" "${web[@]}"
         done
         measure check uncached cargo check --quiet --release --lib --manifest-path .work/moq-ffi/Cargo.toml
-        measure generated uncached cargo build --locked --quiet --release --manifest-path "$scratch/moq/Cargo.toml" --features kotlin,dart,node
+        measure generated uncached cargo build --locked --quiet --release --manifest-path "$scratch/moq/Cargo.toml" --features kotlin,node
         measure moq uncached cargo build --quiet --release --lib --manifest-path .work/moq-ffi/Cargo.toml
         wipe
     }
@@ -576,7 +575,6 @@ bench-program lang:
         python) PYTHONPATH="$out/python" exec python3 -P moq/bench/export.py "$hooks" ;;
         swift) exec target/bench-export-swift ;;
         go) exec target/bench-go/bench ;;
-        dart) exec dart target/bench-dart/main.dill "$hooks" ;;
         csharp) LD_LIBRARY_PATH="$out/target/release" DYLD_LIBRARY_PATH="$out/target/release" exec dotnet target/bench-csharp/bench.dll "$hooks" ;;
         ts-node)
             # Counted, V8 compiles, tiers the module up, and collects on this thread alone, as
@@ -591,7 +589,7 @@ bench-program lang:
         *) echo "bench-program: no language {{ lang }}" >&2; exit 1 ;;
     esac
 
-# Export moq's crates' C ABI, build it, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.dart, moq/moq.cs, and moq/moq.ts against it, the last on Hermes and through Node's addon, and compile its C# for Unity, from the pinned moq revision or a checkout.
+# Export moq's crates' C ABI, build it, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.cs, and moq/moq.ts against it, the last on Hermes and through Node's addon, and compile its C# for Unity, from the pinned moq revision or a checkout.
 moq checkout="": (moq-export checkout)
     #!/usr/bin/env bash
     set -euo pipefail
@@ -619,9 +617,6 @@ moq checkout="": (moq-export checkout)
     export GOFLAGS=-buildvcs=false
     (cd target/moq-go/export && go vet ./...)
     (cd target/moq-go && go vet ./... && go run .)
-    # The Dart, through the shared library the dart feature builds.
-    {{ quote(just_executable()) }} dart-program moq-dart moq/moq.dart
-    dart --enable-asserts target/moq-dart/main.dill
     # The C#, run on .NET 10 through the shared library, and compiled as Unity does, against
     # .NET Standard 2.1.
     {{ quote(just_executable()) }} csharp exe target/moq-csharp/moq.dll "$out/csharp/moq.cs" moq/moq.cs
@@ -943,48 +938,15 @@ csharp kind out +sources:
         printf '%s\n' '{"runtimeOptions": {"tfm": "net10.0", "rollForward": "LatestPatch", "framework": {"name": "Microsoft.NETCore.App", "version": "10.0.0"}, "configProperties": {"System.Globalization.Invariant": true}}}' > "{{ without_extension(out) }}.runtimeconfig.json"
     fi
 
-# Lay out target/<dir> as a Dart program whose main is <main>, importing the export's Dart as package:moq/moq.dart, whose native asset is the shared library, as a package's build hook would bundle it, which `dart compile` has no flag for; analyze it, and compile it into target/<dir>/main.dill.
-[private]
-dart-program dir main:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    out=$PWD/target/export/moq
-    dir=target/{{ dir }}
-    rm -rf "$dir"
-    mkdir -p "$dir/.dart_tool"
-    cp {{ main }} "$dir/main.dart"
-    case "{{ os() }}" in
-        macos) lib=libmoq.dylib ;;
-        *) lib=libmoq.so ;;
-    esac
-    case "{{ arch() }}" in
-        aarch64) arch=arm64 ;;
-        *) arch=x64 ;;
-    esac
-    # rust2-std's Dart package as this checkout holds it, which the export imports.
-    printf '{"configVersion": 2, "packages": [{"name": "moq", "rootUri": "file://%s/dart/", "packageUri": "lib/"}, {"name": "rust2_std", "rootUri": "file://%s/runtime/rust2_std/", "packageUri": "./"}]}\n' "$out" "$PWD" > "$dir/.dart_tool/package_config.json"
-    printf 'format-version: [1, 0, 0]\nnative-assets:\n  %s_%s:\n    "package:moq/moq.dart": [absolute, "%s"]\n' "{{ os() }}" "$arch" "$out/target/release/$lib" > "$dir/native_assets.yaml"
-    dart analyze --fatal-infos "$dir"
-    # pub.dev scores the library with the lints in tests/dart_lints.yaml, which the analyzer reads from the directory it analyzes.
-    rm -rf "$dir-lint"
-    mkdir -p "$dir-lint/.dart_tool"
-    cp "$out"/dart/lib/*.dart "$dir-lint"
-    cp "$dir/.dart_tool/package_config.json" "$dir-lint/.dart_tool"
-    cp tests/dart_lints.yaml "$dir-lint/analysis_options.yaml"
-    dart analyze --fatal-infos "$dir-lint"
-    sdk=$(dirname "$(dirname "$(realpath "$(command -v dart)")")")
-    "$sdk/bin/dartaotruntime" "$sdk/bin/snapshots/gen_kernel_aot.dart.snapshot" --platform "$sdk/lib/_internal/vm_platform_strong.dill" \
-        --packages "$dir/.dart_tool/package_config.json" --native-assets "$dir/native_assets.yaml" -o "$dir/main.dill" "$dir/main.dart"
-
 # Export moq's crates' C ABI as `just ffi moq` does, build it in debug, and run only moq/moq.c against it: `just ci`'s check that the export still serves moq, from the pinned moq revision or a checkout.
 moq-c checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    # Exercise the optional Kotlin and Dart glue in the C gate's static build. Python's
-    # symbols would leave the C link undefined.
-    export RUSTFLAGS="{{ moq_rustflags }}"
-    cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin,dart 2>&1 | tee target/moq-c-build.log
+    # Exercise the optional Kotlin glue in the C gate's static build, keeping the C functions
+    # its feature alone leaves out. Python's symbols would leave the C link undefined.
+    export RUSTFLAGS="{{ moq_rustflags }} --cfg rust2_ffi_c_abi"
+    cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin 2>&1 | tee target/moq-c-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-c-build.log > target/moq-c-native
     read -ra native < target/moq-c-native
     if [ "{{ os() }}" = windows ]; then
@@ -1125,7 +1087,7 @@ moq-static checkout="": (moq-write checkout)
 
 # Export moq into target/export/moq and build the selected variants, recording native linker flags for C.
 [private]
-moq-export checkout="" features="python dart kotlin node": (moq-write checkout)
+moq-export checkout="" features="python c kotlin node": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
@@ -1146,11 +1108,11 @@ moq-export checkout="" features="python dart kotlin node": (moq-write checkout)
                 rm -f "$out/python/$lib"
                 mv "$out/target/release/$lib" "$out/python/$lib"
                 ;;
-            dart)
-                # The library C links, and the shared one Dart and C# load.
+            c)
+                # The library C links, and the shared one C# loads, with no binding feature.
                 # tee opens the log before Cargo creates the target directory.
                 mkdir -p "$out/target"
-                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features dart 2>&1 | tee "$out/target/moq-build.log"
+                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" 2>&1 | tee "$out/target/moq-build.log"
                 sed -n 's/^note: native-static-libs: //p' "$out/target/moq-build.log" > "$out/target/moq-native"
                 ;;
             kotlin | node)

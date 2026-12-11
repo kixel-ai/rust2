@@ -43,7 +43,6 @@ PINS = {
     "dotnet-sdk": "http:dotnet",
     "jdk": "java",
     "kotlin": "kotlin",
-    "dart": "dart",
     "kotlinx-coroutines": "http:kotlinx-coroutines",
     "xz-java": "http:xz-java",
     "netstandard-ref": "http:netstandard-ref",

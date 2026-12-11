@@ -18,7 +18,6 @@ mod census;
 mod cli;
 mod cpp;
 mod csharp;
-mod dart;
 mod doc;
 mod export;
 mod gate;

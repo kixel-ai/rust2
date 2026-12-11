@@ -1,78 +1,35 @@
-//! What the `dart` and `node` runtimes share of relaying calls between a single-threaded
-//! host and Rust's threads: a call from Rust waits in the host's queue as a [`Job`], and a
+//! How the `node` runtime relays calls between its single-threaded host and Rust's threads: a call from Rust waits in the host's queue as a [`Job`], and a
 //! call from the host a worker runs acts as the host's thread through [`ActingGuard`].
 
 use std::cell::Cell;
 use std::mem::ManuallyDrop;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::thread::LocalKey;
 
 use crate as rt;
 
-/// The host runtime a thread acts for, each with its own acting identity, as a thread may
-/// act for one while it calls into the other.
-#[derive(Clone, Copy)]
-pub(crate) enum Kind {
-	#[cfg(feature = "dart")]
-	Dart,
-	#[cfg(feature = "node")]
-	Node,
-}
+thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
 
-#[cfg(feature = "dart")]
-thread_local!(static DART: Cell<usize> = const { Cell::new(0) });
-#[cfg(feature = "node")]
-thread_local!(static NODE: Cell<usize> = const { Cell::new(0) });
-
-impl Kind {
-	fn cell(self) -> &'static LocalKey<Cell<usize>> {
-		match self {
-			#[cfg(feature = "dart")]
-			Kind::Dart => &DART,
-			#[cfg(feature = "node")]
-			Kind::Node => &NODE,
-		}
-	}
-
-	/// The thread this one acts as for `self`'s handles it borrows, if another: one waiting
-	/// on it.
-	pub(crate) fn acting(self) -> Option<usize> {
-		Some(self.cell().get()).filter(|&id| id != 0)
-	}
-}
-
-/// The thread this one acts as for the handles it borrows, if another: Dart's first.
+/// The thread this one acts as for the handles it borrows, if another: one waiting on it.
 pub(crate) fn acting() -> Option<usize> {
-	#[cfg(feature = "dart")]
-	if let Some(id) = Kind::Dart.acting() {
-		return Some(id);
-	}
-	#[cfg(feature = "node")]
-	if let Some(id) = Kind::Node.acting() {
-		return Some(id);
-	}
-	None
+	Some(ACTING.get()).filter(|&id| id != 0)
 }
 
-/// Marks this thread as acting as `id` for `kind` until dropped, which restores what it
-/// acted as before.
+/// Marks this thread as acting as `id` until dropped, which restores what it acted as before.
 pub(crate) struct ActingGuard {
-	kind: Kind,
 	was: usize,
 }
 
 impl ActingGuard {
-	pub(crate) fn enter(id: usize, kind: Kind) -> Self {
+	pub(crate) fn enter(id: usize) -> Self {
 		Self {
-			kind,
-			was: kind.cell().replace(id),
+			was: ACTING.replace(id),
 		}
 	}
 }
 
 impl Drop for ActingGuard {
 	fn drop(&mut self) {
-		self.kind.cell().set(self.was);
+		ACTING.set(self.was);
 	}
 }
 
@@ -124,13 +81,12 @@ pub(crate) enum Outcome {
 	Abandoned,
 }
 
-/// A call into a single-threaded host (a Dart isolate or a JavaScript thread) that another
+/// A call into a single-threaded host (a JavaScript thread) that another
 /// thread waits on.
 pub struct Job {
 	state: Mutex<JobState>,
 	/// The waiting thread, which the host's acts as while it runs the call.
 	thread: usize,
-	kind: Kind,
 	/// The waiting thread, which a home's wait parks.
 	waiter: std::thread::Thread,
 	/// Whether the waiting thread is a home, which runs what other threads ask of its values
@@ -150,11 +106,10 @@ pub(crate) struct Submitted {
 
 impl Job {
 	/// A pending job of `run`, for the host's queue, and the waiting thread's side of it.
-	pub(crate) fn submit(run: Run, kind: Kind) -> (Arc<Self>, Submitted) {
+	pub(crate) fn submit(run: Run) -> (Arc<Self>, Submitted) {
 		let job = Arc::new(Self {
 			state: Mutex::new(JobState::Pending(run)),
 			thread: rt::thread(),
-			kind,
 			waiter: std::thread::current(),
 			home: rt::Thread::homed(),
 			lend: Mutex::new(None),
@@ -182,7 +137,7 @@ impl Job {
 			}
 		};
 		{
-			let _acting = ActingGuard::enter(self.thread, self.kind);
+			let _acting = ActingGuard::enter(self.thread);
 			// SAFETY: the waiting thread keeps the call alive until the job ends.
 			unsafe { run.run() };
 		}
@@ -238,18 +193,10 @@ impl Job {
 		}
 	}
 
-	/// After a lent call, until the next or the job's end: Node's waiter spins a while, as
-	/// its worker does, so a run of nested calls hands off through shared memory, while
-	/// Dart's, as nothing of Dart's spins, parks at once.
+	/// After a lent call, until the next or the job's end: the waiter spins a while, as
+	/// Node's worker does, so a run of nested calls hands off through shared memory.
 	fn idle(&self) {
-		match self.kind {
-			#[cfg(feature = "dart")]
-			Kind::Dart => {}
-			#[cfg(feature = "node")]
-			Kind::Node => {
-				crate::node::spin(|| (self.lent() || self.outcome().is_some()).then_some(()));
-			}
-		}
+		crate::node::spin(|| (self.lent() || self.outcome().is_some()).then_some(()));
 	}
 
 	/// Abandon the unrun call, as the host exited, and wake the waiting thread.

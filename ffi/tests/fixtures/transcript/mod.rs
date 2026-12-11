@@ -14,7 +14,6 @@
 pub(crate) mod c;
 pub(crate) mod cpp;
 pub(crate) mod csharp;
-pub(crate) mod dart;
 pub(crate) mod go;
 pub(crate) mod ir;
 pub(crate) mod kotlin;
