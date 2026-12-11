@@ -9,7 +9,7 @@ New Rust projects, each until it earns its own repository, as swole and crabx di
 - **Public-visibility audit**: [rust2-pub](driver/pub/README.md), on the drivers' front end, finds the `pub` items no other crate needs and validates narrowing them.
 - **Compile-CPU lint**: [rust2-lite](driver/lite/README.md), on the drivers' front end, reports the patterns that multiply a crate's compile CPU, such as unboxed spawns, exported generics and futures, and serde derives on exported types, and optionally denies async code in a poll-first crate.
 - **Releases**: [rust2-release](release/README.md) plans, bumps, and publishes a Rust workspace's next release from git history and crates.io, and runs a `release` branch's releases end to end, to replace release-plz.
-- **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) on moq, plus planned Cargo-replacement and compile-CPU tooling (`vango`, `mir-vm`, and `rust-lite` in the [quest tree](quest/README.md)).
+- **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) on moq, plus planned Cargo-replacement and compile-CPU tooling (`vango` and `mir-vm` in the [quest tree](quest/README.md)).
 - **Benchmarks**: [swole](https://github.com/kixel-ai/swole), which counts the [binding benchmark](bench/ffi/README.md)'s instructions, lives in its own repository; `just ffi bench` times it.
 
 Everything here is early; the [quest tree](quest/README.md) holds the plan.

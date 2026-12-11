@@ -231,7 +231,7 @@ Do not adopt rustd: it refuses moq-relay, miscompiles one of kla's tests with no
 Where it builds, its compile step is cheap and its shared worktree database works, which bears on the [persistent frontend spike](/quest/m2/mir-vm/persistent-frontend.md) as evidence, not as a dependency.
 Lift `splice.rs` and `splice/debug.rs` (and `macho.rs` and `pe.rs` when vango splices there) into vango under their MIT license with attribution, dropping the first-patch assumption; write vango's edit classifier against rustc's rules rather than port `outline.rs`.
 
-Not reported upstream, since DioxusLabs is outside the projects this repository posts to: the kla miscompile and the moq-relay refusal above.
+Reported upstream: the kla miscompile as [DioxusLabs/rustd#29](https://github.com/DioxusLabs/rustd/issues/29) and the moq-relay refusal as [DioxusLabs/rustd#30](https://github.com/DioxusLabs/rustd/issues/30).
 
 ## Edit to run
 

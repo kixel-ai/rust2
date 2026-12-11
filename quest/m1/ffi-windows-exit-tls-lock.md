@@ -6,7 +6,7 @@ Skip shared-mutex teardown and cross-thread drops in `rust2-std`'s thread-local 
 
 ## Plan
 
-Decided 2026-12-07 (maintainer, `/quest-import` on [#1522](https://github.com/kixel-ai/rust2/issues/1522)): ✅ track as an m2 runtime fix alongside [ffi-dart-future-exit-leak](/quest/m2/ffi-dart-future-exit-leak.md), since it changes no ABI and does not block `moq`'s v1 API (rejected: m1; closing).
+Decided 2026-12-07 (maintainer, `/quest-import` on [#1522](https://github.com/kixel-ai/rust2/issues/1522)): ✅ track as an m2 runtime fix, since it changes no ABI and does not block `moq`'s v1 API (rejected: m1; closing).
 Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ promoted from `m2` to `m1` because it is a small `[S]` fix for a real Windows `ExitProcess` deadlock/hang worth landing before ABI 2 ships (superseding the 2026-12-07 `m2` placement; rejected: keeping in `m2`).
 
 Root cause (class predates [#1520](https://github.com/kixel-ai/rust2/pull/1520) in `Here::drop` and was extended to `Kept::drop` in [#1520](https://github.com/kixel-ai/rust2/pull/1520)):

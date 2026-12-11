@@ -13,7 +13,7 @@ Later reports append their data points here.
 - Measure each reason on moq's builds and edits in the
   [build-speed benchmark](/bench/build/README.md) by **retired instructions / CPU time**
   as well as wall time (fleet-wide agentic CPU caps parallel agents).
-- Code that follows moq's poll-first and [rust-lite](/quest/m2/rust-lite/README.md)
+- Code that follows moq's poll-first and [rust2-lite](/driver/lite/README.md)
   rules only gains more; it is never required.
 
 ### Reasons to fork rustc
@@ -75,7 +75,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
   Added 2026-12-09 from the `rust-lite` CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
   - `moq_net` instantiates 35,599 mono items (71.8% multi-inst; `alloc::btree` 22.4% + `hashbrown` 6.7%), `moq_relay` 9,807 (68.3% multi-inst; `tokio::spawn` 16.5%), `moq_tokio` 20,534 (60.1% multi-inst), and `moq_auth` spends 46.1% of its LLVM IR in generic `serde`.
   - Library-level erasure prototypes cut retired compile instructions **-67.8% to -83.3%** (`DevBTreeMap`), **-79.1% to -84.0%** (`spawn_erased`), and **-77.4% to -79.3%** (static `FieldDesc` reflection), and `panic = "abort"` cuts workspace/test builds **-17.3% to -21.4%**.
-  - Library-level [rust-lite](/quest/m2/rust-lite/README.md) captures our own crates without a `rustc` fork, while **third-party crates' internal generics** (`std`/`alloc`/`tokio`/`hyper`/`h2`/`axum`/`serde_json`) remain un-erased unless `rustc` itself supports dev-mode polymorphic codegen (e.g. reviving/extending MIR polymorphization or dictionary-passing generics for `opt-level = 0`). Re-evaluate whether the residual third-party monomorphization justifies a `rustc` fork after [rust-lite](/quest/m2/rust-lite/README.md) and [vango](/quest/m1/vango/README.md) land.
+  - The [rust2-lite](/driver/lite/README.md) linter (all of `rust-lite` left after dropping `erased-collections` and `reflection-json`) captures crate-boundary async/spawn monomorphization without a `rustc` fork, while collection and third-party generics (`std`/`alloc`/`tokio`/`hyper`/`h2`/`axum`/`serde_json`) remain un-erased unless `rustc` itself supports dev-mode polymorphic codegen (e.g. reviving/extending MIR polymorphization or dictionary-passing generics for `opt-level = 0`). Re-evaluate whether the residual monomorphization justifies a `rustc` fork after moq adopts [rust2-lite](/driver/lite/README.md) and [vango](/quest/m1/vango/README.md) lands.
 
 ### Not reasons
 
@@ -121,7 +121,7 @@ remain open. The ledger stays (rejected: fork now; deleting the ledger).
 
 Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ unpark this ledger and narrow it to a
 `rustc`-only fork, splitting Cargo replacement into [vango](/quest/m1/vango/README.md) (promoted to `m1`)
-alongside [rust-lite](/quest/m2/rust-lite/README.md) in `m2` (rejected: keeping parked;
+alongside `rust-lite` in `m2` (rejected: keeping parked;
 combining `vango` and a `rustc` fork from day one).
 
 ## Waiting
@@ -139,7 +139,6 @@ combining `vango` and a `rustc` fork from day one).
 
 - [Benchmark vango-cache parity against mbx 2.0 and file fleet cutover issues](/quest/m0/vango-cache/parity-and-cutover.md) - establishes stock-`rustc` fleet cache hit rates across Linux, macOS, and Windows
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
-- [rust-lite: dev-erased primitives and zero-syn reflection](/quest/m2/rust-lite/README.md) - establishes the library-level monomorphization ceiling
 
 ## Related
 

@@ -14,7 +14,7 @@ Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
 
 Implementation and verification:
 - Emit public boundary signatures using `@rust2/std`'s TypeScript 7.0 native surface ([ts.md](/quest/m1/ffi-native-surfaces/ts.md) and [ts-platform-ergonomics.md](/quest/m1/web/ts-platform-ergonomics.md)): zero-`as` smart constructors (literal + `try*`), `ReadonlyBytes` for borrowed `&[u8]`, standalone non-slab `Uint8Array<ArrayBuffer>` for owned byte arrays, `DeepReadonly`, branded `Owned<T> <: RefMut<T> <: Ref<T>` with `out` / `in out` variance, Rank-2 `ScopedRef<T, S>` `with*` helpers, `std.Result` + `std.tryRun`/`std.scoped`, `std.Call<T>` for exported `async fn`s, `std.match`, and `Symbol.dispose`.
-- Attach a `FinalizationRegistry` leak check/fallback (aligned with [devtools.md](/quest/m1/web/devtools.md)'s opt-in dev creation-stack tracking) for dropping objects exported to JS callers so forgetting `using` does not silently leak channels or locks.
+- Attach a `FinalizationRegistry` leak check/fallback for dropping objects exported to JS callers so forgetting `using` does not silently leak channels or locks.
 - Add an integration test where a `rust2-ts`-translated crate and a `rust2-wasm`-exported crate exchange `std.Bytes`, transferable `Uint8Array<ArrayBuffer>`, `std.Call<T>`, and handles through `@rust2/std` in one JS program, including a `postMessage` transfer test verifying no sibling `Vec<u8>` is detached.
 
 ## Required
