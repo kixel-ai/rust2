@@ -14,7 +14,7 @@ def main():
     canonical = Path("rust-toolchain-stable.toml")
     stable = channel(canonical)
     mismatch = False
-    for project in ("kla", "release", "ffi/runtime/std", "vango"):
+    for project in ("release", "ffi/runtime/std", "vango"):
         pin = Path(project) / "rust-toolchain.toml"
         version = channel(pin)
         if version != stable:

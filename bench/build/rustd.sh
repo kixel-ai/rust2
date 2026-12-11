@@ -55,7 +55,8 @@ setup() {
     [[ -d moq ]] || git clone -q https://github.com/moq-dev/moq moq
     git -C moq checkout -q "$rev"
     rm -rf kla-b
-    repo kla kla
+    [[ -d kla ]] || git clone -q https://github.com/kixel-ai/kla kla
+    rm -f kla/rust-toolchain.toml
     repo release release
     repo ir ffi/ir
     # rust2-ir is a member of the nightly workspace, whose drivers link rustc's internals:
