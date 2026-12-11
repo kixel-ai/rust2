@@ -56,7 +56,7 @@ Over 21 CI runs since the sync, the controls' change had an RMS of 1.3% on `edit
 ## Variants
 
 A variant is a toolchain plus rustflags and cargo config.
-Each is compared against its `base`, run in the same job: the levers on stable against `baseline`, the nightly ones against `nightly`.
+Each is compared against its `base`, run in the same job: the levers on stable against `baseline`, the nightly ones against `nightly`, except `panic-abort`'s against `nightly-skip`.
 The `control` variants repeat their base, so their change is the run's noise floor: an A/A control.
 Timed runs interleave the variants and rotate which goes first each round, so drift over a long job spreads across all of them.
 To measure a new build-speed change, add a variant whose base is the configuration it improves on.
@@ -65,6 +65,9 @@ The `mostly-unused` variant enables Cargo's unstable profile hint and sets
 `profile.dev.package."*".hint-mostly-unused=true`, so it hints only dependencies
 outside the workspace, leaving moq's own crates unchanged.
 It compares against `nightly`; [the bare-metal run](#reference-report-on-bare-metal) measured it slower, so no recommendation follows.
+
+The `panic-abort` variant runs `build`, the two edits, and the test scenarios against `nightly-skip`, which is `nightly` without `kio-macros` (with `nightly-skip-control` as its A/A control); see [their own section](#panic-abort-for-dev-and-tests).
+A variant's `skip` key drops whole `--flag=value` arguments from its scenarios, as `panic-abort` drops `--package=kio-macros`, and must equal its base's.
 
 Blaze is no variant: the two that measured its pre-rename commit `d4f6027` (then named ra-jit) were removed on 2026-11-29, and [their results stay as history](#blaze-before-its-rename). Current Blaze no longer ships Linux x86-64 archives and fails on `moq-relay`.
 Nor is [rustd](#rustd), an open-source daemon of the same design, which refuses moq-relay too.
@@ -154,6 +157,34 @@ Neither linker belongs in moq's `.cargo/config.toml`:
 - wild ties the baseline on `check` and `build` and loses 2.6% on `edit-hub`, so its -17.8% and -37.7% on `edit-hub` in the loaded runs did not reproduce on a quiet host.
   Its one gain is `edit-leaf`, -23.1% against a control that moved -15.9%; its fastest run beats the baseline's by 0.31 s (12%), a hint inside the noise, not a win.
 - Both cut the edits' CPU time by 15 to 43%, but not their wall time.
+
+## panic-abort for dev and tests
+
+Variant `panic-abort` (`profile.dev.panic` and `profile.test.panic` set to `"abort"`, with cargo's `-Z panic-abort-tests`), against `nightly-skip`, in the `moq panic-abort` job of [bench.yml](../../.github/workflows/bench.yml).
+They baseline [vango's panic=abort mode](/quest/m1/vango/profiles-and-abort.md).
+
+Measured on 2026-12-10 on `fedora` (Ryzen 9 9950X, 32 CPUs), at the moq pin, 2 runs each, through `quest gate`, on this branch's tree before the `nightly-skip` variants were committed (it ran `panic-abort` against `nightly` and a temporary `nightly-skip` of the committed definition, so no main commit reproduces it exactly; the committed variants run the same commands). The host was shared with other agents: load average 32.5 at the start, 32.1 at the end, and up to 75 earlier in the session, so wall time is noise (up to 2×) and retired instructions are the signal; they moved under 1% between runs.
+Instructions are in billions, against `nightly-skip` (`nightly` without `kio-macros`, below), so both sides of every row build and run the same 6361 tests; the skip does not change the `build` or edit commands (their arguments never name `kio-macros`, which every variant still compiles as a host proc macro), so `nightly`'s numbers are the same.
+
+| scenario | `nightly-skip` | `panic-abort` | change |
+| --- | ---: | ---: | ---: |
+| build | 760.5G | 706.4G | -7.1% |
+| edit-leaf | 11.4G | 11.2G | -2.0% |
+| edit-hub | 39.6G | 39.2G | -1.0% |
+| test-build | 1995.1G | 2174.6G | +9.0% |
+| test-run | 781.9G | 782.1G | 0% |
+| test-edit | 1015.3G | 814.1G | -19.8% |
+
+- Added up as CI runs them (without the unwind lane the 31 failures need, and without `kio-macros`' tests), a cold build and run (`test-build` + `test-run`) costs 6.5% more instructions, and a warm one (`test-edit` + `test-run`) saves 11.2%. Peak RSS falls 8% on `test-build` and `test-edit` (3537 to 3262 MiB and 3487 to 3227 MiB), and is unchanged on `test-run` (174 MiB), whose drop from `nightly`'s 355 MiB is `kio-macros` alone.
+- A `panic-abort-no-unwind-tables` variant (the same plus `-C force-unwind-tables=no`) measured within 0.1% of `panic-abort` on every scenario in the same runs, so it was dropped.
+- A clean build gains little because the graph splits. Cargo shares one build of a crate between the host (build scripts, proc macros) and the target when their profiles match; with the target on `panic = "abort"` and the host on unwind, `cargo test --unit-graph` for `moq-net`, `moq-relay`, and `moq-tokio` counts 768 units against 512 (712 builds against 456, 361 of them abort), so 256 units are built twice, once for the host and once for the target. The savings sit in the workspace crates: the non-incremental `test-edit` (CI's cache-served rebuild, `CARGO_INCREMENTAL=0`) falls 19.8%, as the 2026-12-09 spike's non-incremental -17.3% workspace rebuild did, while the incremental `edit-leaf` and `edit-hub` fall only 2.0% and 1.0%, so a developer's incremental loop gains almost nothing. [A shared host profile in vango](/quest/m1/vango/profiles-and-abort.md) is what removes the duplication.
+- `kio-macros`, a proc-macro crate, cannot build its lib test under abort (rustc: "the linked panic runtime `panic_unwind` is not compiled with this crate's panic strategy `abort`"), so `panic-abort` and `nightly-skip` skip it. Skipping it makes `nightly-skip` 1.2% cheaper on `test-build` and 3.1% on `test-run` than `nightly`; `test-edit` is unchanged by the skip.
+- 31 of 6361 tests fail under `-Z panic-abort-tests` (`nightly`: 1 of 6379, `nightly-skip`: none). They are not all unwinding-dependent:
+  - 8 fail in `test-env`, moq's helper that re-runs the test binary as a child: libtest's own subprocess mode leaves "the child ran no test named main" (kio's `paused_runtimes_own_their_anchors` and 7 `moq-relay` `config::tests`).
+  - 1 more is the same kind: `moq-relay`'s `shutdown_signal::a_failed_startup_leaves_the_signals_alone` re-runs its own test binary with `--exact` as a child and sees it die with SIGTERM instead of exiting normally.
+  - 2 fail at an unexpected error whose cause was not traced: `moq-relay`'s `bitrate_caps::tokio_window_opens_once_admitted` (a `write` that `expect`s `Ok`) and `websocket::tests::axum_ws_rejects_unsupported_subprotocols` (an unexpected `ResetWithoutClosingHandshake`).
+  - 20 fail at a panic their tests exercise on purpose (names such as `a_panicking_member_stops_its_siblings` and `a_panic_is_contained_and_counted`): 9 in kio, moq-json, and moq-net, 4 in moq-relay, and 7 in moq-tokio. They were not audited one by one.
+  - `test-run` passes at the same instruction count as `nightly-skip` despite the 31 failures, so no unwind lane is costed here; [vango's](/quest/m1/vango/profiles-and-abort.md) must add one for these.
 
 ## Blaze before its rename
 

@@ -31,35 +31,6 @@ jobs:
       # size gate) until quest/m1/ffi-rs/moq-packages.md splits it per crate.
       moq-size-limit-percent: 95
 
-  # The module only its own diff selects, so a merge group's diff-scoped `just ci` can
-  # skip it; coverage runs every other module's checks and tests.
-  gate:
-    name: Gate (lean)
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
-          # task manifest from Git history.
-          fetch-depth: 0
-          filter: blob:none
-
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
-        with:
-          auth: oidc
-
-      - uses: ./.github/actions/nix
-
-      - name: Gate
-        run: nix develop --command sh/dispatch.sh ci --only=lean
-
   # Each module's checks and tests under strace, every path of the checkout it reads
   # checked against what sh/dispatch.sh selects for a diff of that path, so the map a
   # merge group runs by never skips a module a change reaches. On x86_64, the queue's
@@ -128,11 +99,15 @@ jobs:
           tool: just,cargo-nextest
 
       # Run on the runner's MSVC host, with the nightly and components from rust-toolchain.toml.
+      # ts/tests/metadata.rs is the only test of the front end's stale-metadata check
+      # (driver/src/metadata.rs), whose recompile deletes rustc's saved metadata and reruns the
+      # compiler, both of which Windows' file locking and process model can break.
       - name: Test
         shell: bash
         run: |
           rustc --version --verbose
           just driver test
+          just ts test --test metadata
 
   ts:
     name: Packages
@@ -711,7 +686,7 @@ jobs:
   # schedule, which runs main, gets the write token: a dispatch can run any branch.
   report:
     name: Report
-    needs: [bindings, gate, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-bench, census]
+    needs: [bindings, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-bench, census]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
