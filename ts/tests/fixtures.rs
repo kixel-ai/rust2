@@ -84,37 +84,42 @@ fn generated(out: &Path) -> PathBuf {
 	beside(out, ".gen")
 }
 
-/// The dep-info of the native build for `out`, as cargo wrote it beside the module.
-fn deps(out: &Path) -> PathBuf {
-	beside(out, ".d")
-}
-
 /// What translating fixture `name`, or building it natively, reads besides its program,
-/// arguments, and environment: the fixture, the files beside each directory above it up to
-/// `fixtures/`, such as the `lang` fixtures' harness and the fixtures' workspace's manifest
-/// and lockfile, cargo's config wherever cargo reads it, `inputs`, and the dep-info `deps` with
-/// each source it lists. Cargo lists every local file the native build compiled, so a file a
-/// `#[path]` reaches outside the fixture is read too, and an edit that reaches a new one
-/// changes a file already read.
-fn fixture_reads(name: &str, deps: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
+/// arguments, and environment: the fixture's files, the files beside each directory above it
+/// up to `fixtures/`, such as the `lang` fixtures' harness and the fixtures' workspace's
+/// manifest and lockfile, cargo's config wherever cargo reads it, and `inputs`. Left out is
+/// what only the checks after translation read, or what a test writes: a fixture's snapshots
+/// (`expected/`), hand-written callers and expected errors beside its manifest, the shared
+/// callers, and the target directory `just ts lint` builds a fixture of its own workspace in.
+/// [`native`] checks that cargo compiled nothing outside these.
+fn fixture_reads(name: &str, inputs: &[&Path]) -> Vec<PathBuf> {
 	let fixtures = manifest_dir().join("fixtures");
 	let dir = fixture(name);
-	let mut reads = vec![deps.to_path_buf()];
-	// But for the target directory `just ts lint` builds a fixture that is its own workspace in.
-	for entry in std::fs::read_dir(&dir).unwrap() {
-		let path = entry.unwrap().path();
-		if path.file_name().unwrap() != "target" {
-			reads.push(path);
+	let downstream = |path: &Path| path.extension().is_some_and(|e| e == "ts" || e == "txt" || e == "md");
+	let mut reads = Vec::new();
+	let mut stack = vec![dir.clone()];
+	while let Some(next) = stack.pop() {
+		for entry in std::fs::read_dir(&next).unwrap() {
+			let entry = entry.unwrap();
+			let path = entry.path();
+			if entry.file_type().unwrap().is_dir() {
+				if !["target", "expected"].iter().any(|skip| entry.file_name() == *skip) {
+					stack.push(path);
+				}
+			} else if next != dir || !downstream(&path) {
+				reads.push(path);
+			}
 		}
 	}
 	for shared in dir.ancestors().skip(1).take_while(|up| up.starts_with(&fixtures)) {
 		for entry in std::fs::read_dir(shared).unwrap() {
 			let entry = entry.unwrap();
-			if entry.file_type().unwrap().is_file() {
+			if entry.file_type().unwrap().is_file() && !downstream(&entry.path()) {
 				reads.push(entry.path());
 			}
 		}
 	}
+	reads.sort();
 	let home = std::env::var_os("CARGO_HOME")
 		.map(PathBuf::from)
 		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
@@ -122,15 +127,12 @@ fn fixture_reads(name: &str, deps: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 		reads.extend([config.join("config.toml"), config.join("config")]);
 	}
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
-	reads.extend(dep_sources(deps));
 	reads
 }
 
-/// The sources the make-style dep-info at `path` lists for its one target, if it is there.
+/// The sources the make-style dep-info at `path` lists for its one target.
 fn dep_sources(path: &Path) -> Vec<PathBuf> {
-	let Ok(text) = std::fs::read_to_string(path) else {
-		return Vec::new();
-	};
+	let text = std::fs::read_to_string(path).unwrap_or_else(|err| panic!("reading {}: {err}", path.display()));
 	let line = text.lines().next().unwrap_or_default();
 	let (_, sources) = line
 		.split_once(": ")
@@ -155,12 +157,11 @@ fn refs(paths: &[PathBuf]) -> Vec<&Path> {
 	paths.iter().map(PathBuf::as_path).collect()
 }
 
-/// `cmd`, the driver on fixture `name` writing `written`, as a step whose stamp is `stamp`:
+/// `cmd`, the driver on fixture `name` writing `written`, as a step whose stamp is beside it:
 /// replayed while the driver, its arguments, environment, and what it reads,
-/// [`fixture_reads`] with the native build's dep-info for `out` and `inputs`, are unchanged.
-/// Expected to succeed unless `fails`.
-fn driven(cmd: &mut Command, name: &str, out: &Path, written: &Path, inputs: &[&Path], fails: bool) -> Output {
-	let reads = fixture_reads(name, &deps(out), inputs);
+/// [`fixture_reads`] with `inputs`, are unchanged. Expected to succeed unless `fails`.
+fn driven(cmd: &mut Command, name: &str, written: &Path, inputs: &[&Path], fails: bool) -> Output {
+	let reads = fixture_reads(name, inputs);
 	let step = Step {
 		stamp: &step::stamp(written),
 		reads: &refs(&reads),
@@ -176,7 +177,7 @@ fn driven(cmd: &mut Command, name: &str, out: &Path, written: &Path, inputs: &[&
 /// ([`driven`]), failing with its errors if it fails, then make `out` its copy.
 fn translate_for(cmd: &mut Command, name: &str, out: &Path, inputs: &[&Path], what: &str) {
 	let generated = generated(out);
-	let output = driven(cmd, name, out, &generated, inputs, false);
+	let output = driven(cmd, name, &generated, inputs, false);
 	assert!(
 		output.status.success(),
 		"translating {what} failed:\n{}",
@@ -216,18 +217,24 @@ fn driver_command(name: &str, config: &Path, args: &[&std::ffi::OsStr], build: &
 }
 
 /// The command that runs the driver on the package of `manifest`, in the build directory
-/// `build` has for the package: cargo locks a target directory for the whole of a check,
-/// which holds the whole translation, so packages sharing one would translate one at a time.
+/// `build` has for the package where a prebuilt MIR sysroot is set: cargo locks a target
+/// directory for the whole of a check, which holds the whole translation, so packages sharing
+/// one would translate one at a time. Without one, each directory would build std from
+/// source, so they share `build`'s.
 fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &str) -> Command {
-	let package = manifest.parent().unwrap();
-	let rel = (package.strip_prefix(manifest_dir().join("fixtures")))
-		.or_else(|_| package.strip_prefix(scratch()))
-		.unwrap_or_else(|_| {
-			panic!(
-				"{} is neither a fixture nor in the scratch directory",
-				package.display()
-			)
-		});
+	let mut target = scratch().join(build);
+	if std::env::var_os("RUST2_TS_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
+		let package = manifest.parent().unwrap();
+		let rel = (package.strip_prefix(manifest_dir().join("fixtures")))
+			.or_else(|_| package.strip_prefix(scratch()))
+			.unwrap_or_else(|_| {
+				panic!(
+					"{} is neither a fixture nor in the scratch directory",
+					package.display()
+				)
+			});
+		target.push(rel);
+	}
 	let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-ts"));
 	command
 		.arg("--config")
@@ -235,7 +242,7 @@ fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &
 		.arg("--manifest-path")
 		.arg(manifest)
 		.args(args)
-		.env("CARGO_TARGET_DIR", scratch().join(build).join(rel))
+		.env("CARGO_TARGET_DIR", target)
 		.env("RUSTFLAGS", remap());
 	command
 }
@@ -577,20 +584,29 @@ fn native(name: &str, out: &Path, workspace: &Path, package: &str, build: &[&str
 		.arg(workspace);
 		cmd
 	};
-	let (wasm, deps) = (beside(out, ".wasm"), deps(out));
-	let reads = fixture_reads(name, &deps, &[workspace]);
+	let wasm = beside(out, ".wasm");
+	let reads = fixture_reads(name, &[workspace]);
 	// A copy of its own, as another build of the package, with other features, writes cargo's.
 	Step {
 		stamp: &step::stamp(&wasm),
 		reads: &refs(&reads),
-		writes: &[&wasm, &deps],
+		writes: &[&wasm],
 	}
 	.check(&command(), || {
 		let status = command().status().expect("running cargo");
 		assert!(status.success(), "building {package} for {TARGET} failed");
 		let built = target_dir.join(TARGET).join(PROFILE).join(package.replace('-', "_"));
+		// Every local file cargo compiled, which a `#[path]` can reach anywhere, must be one
+		// the fixture's steps read, or an edit to it would replay a stale step.
+		for source in dep_sources(&built.with_extension("d")) {
+			let source = lexical(&source);
+			assert!(
+				reads.iter().any(|read| source.starts_with(read)),
+				"{name} compiles {}, which its steps don't read: keep it in the fixture or beside it",
+				source.display()
+			);
+		}
 		step::copy(&built.with_extension("wasm"), &wasm);
-		step::copy(&built.with_extension("d"), &deps);
 	});
 	wasm
 }
@@ -809,7 +825,6 @@ fn rooted(name: &str, roots: &str, file: &str, with: &str) -> Vec<(PathBuf, Stri
 	let output = driven(
 		&mut driver_command(name, &path, &["--out".as_ref(), out.as_ref()], "order"),
 		name,
-		&out_of(name),
 		&out,
 		&[&path],
 		false,
@@ -1130,9 +1145,7 @@ fn bindgen() {
 	step::copy(&manifest_dir().join("fixtures").join("wasm.rs"), &wasm_rs);
 	let out = scratch().join("bindgen").join("next-out");
 	// The copy, made of what the fixture's reads hold, and the sources its native build lists.
-	let listed = deps(&native_out);
-	let mut inputs = vec![next.clone(), wasm_rs, listed.clone()];
-	inputs.extend(dep_sources(&listed));
+	let inputs = [next.clone(), wasm_rs];
 	translate_for(
 		&mut driver_at(
 			&next.join("Cargo.toml"),
@@ -1161,7 +1174,6 @@ fn bindgen() {
 	let output = driven(
 		&mut driver_command("bindgen", &config, &args, "build"),
 		"bindgen",
-		&native_out,
 		&out,
 		&[],
 		true,
@@ -1222,7 +1234,7 @@ fn encoder() {
 #[test]
 fn reject() {
 	let out = out_of("reject");
-	let output = driven(&mut plain("reject", &out), "reject", &out, &out, &[], true);
+	let output = driven(&mut plain("reject", &out), "reject", &out, &[], true);
 	rejected(&out, &output, &fixture("reject").join("expected.txt"));
 }
 
@@ -1292,15 +1304,16 @@ fn spans() {
 		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
 	)
 	.unwrap();
+	// Apart from the translation the stub's diagnostics came from, which a step replays.
+	let stubbed = scratch().join("spans").join("stubbed");
 	let output = driven(
-		driver_command("reject", &config, &["--out".as_ref(), out.as_ref()], "spans-build").env("PATH", path),
+		driver_command("reject", &config, &["--out".as_ref(), stubbed.as_ref()], "spans-build").env("PATH", path),
 		"reject",
-		&out,
-		&out,
+		&stubbed,
 		&[&config, &tsc, &bin.join("diagnostics.txt")],
 		true,
 	);
-	rejected(&out, &output, &fixture("reject").join("spans.txt"));
+	rejected(&stubbed, &output, &fixture("reject").join("spans.txt"));
 }
 
 /// Where `tsc` would report a mistyped `return` or argument in the module `text`: each
@@ -1403,7 +1416,6 @@ fn bind() {
 		let output = driven(
 			&mut driver_command("bind", &toml, &["--out".as_ref(), out.as_ref()], "build"),
 			"bind",
-			&out_of("bind"),
 			&out,
 			&[],
 			true,
@@ -1421,7 +1433,6 @@ fn bind() {
 	let output = driven(
 		&mut driver_command("bind", &config, &["--census".as_ref(), census.as_ref()], "census"),
 		"bind",
-		&out_of("bind"),
 		&census,
 		&[],
 		false,
@@ -1462,7 +1473,6 @@ fn crates() {
 		let output = driven(
 			&mut driver_command("crates", &fixture("crates").join(config), &args, "build"),
 			"crates",
-			&out_of("crates"),
 			&out,
 			&[],
 			true,
@@ -1653,7 +1663,6 @@ fn census() {
 	let output = driven(
 		&mut driver_command("census", &config, &["--census".as_ref(), census.as_ref()], "census"),
 		"census",
-		&out_of("census"),
 		&census,
 		&[],
 		false,
@@ -1678,7 +1687,6 @@ fn reject_census() {
 	let output = driven(
 		&mut driver_command("reject", &config, &["--census".as_ref(), census.as_ref()], "census"),
 		"reject",
-		&out_of("reject"),
 		&census,
 		&[],
 		false,
@@ -1760,7 +1768,7 @@ fn unless_passed(test: &str, name: &str, run: impl FnOnce()) {
 	let mut cmd = Command::new(&tests);
 	cmd.arg(test);
 	let driver = PathBuf::from(env!("CARGO_BIN_EXE_rust2-ts"));
-	let reads = fixture_reads(name, &deps(&out_of(name)), &[&driver]);
+	let reads = fixture_reads(name, &[&driver]);
 	Step {
 		stamp: &scratch().join(format!("{test}.stamp")),
 		reads: &refs(&reads),
