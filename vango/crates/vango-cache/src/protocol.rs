@@ -1,17 +1,21 @@
-use std::{collections::BTreeSet, io, time::Duration};
+use std::{collections::BTreeSet, io, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::value::RawValue;
 use tokio::{
 	io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+	sync::{OwnedSemaphorePermit, Semaphore},
 	time::timeout,
 };
 
-use crate::{ActionResult, CommitOutcome, Digest, Error, Gc, InputSet, Namespace, Result, Stats, model::FRAME};
+use crate::{ActionResult, CommitOutcome, Digest, Error, Gc, Namespace, Result, Stats, model::FRAME};
 
-/// The longest one message, or each read or write of streamed output bytes, may take.
+/// The longest one message, or each MiB of an upload, may take.
 pub(crate) const IDLE: Duration = Duration::from_secs(30);
-/// The longest store work waits for a shared pool slot before the daemon replies `Busy`.
+/// The longest the daemon waits for a pool slot or a socket's buffer permit before it replies `Busy`.
 pub(crate) const QUEUE: Duration = Duration::from_secs(5);
+/// The largest message the daemon reads without a buffer permit.
+pub(crate) const SMALL: usize = 16 * 1024;
 /// The longest a dedup claim stays parked before its waiters compile locally.
 pub(crate) const CLAIM: Duration = Duration::from_secs(10 * 60);
 pub(crate) const CHUNK: usize = 64 * 1024;
@@ -63,9 +67,11 @@ pub(crate) enum Reply {
 	Corrupt,
 	Stats(Stats),
 	Gc(Gc),
-	Hit(ActionResult),
+	/// An `ActionResult`, spliced from the stored record.
+	Hit(Box<RawValue>),
 	Miss,
-	InputSet(InputSet),
+	/// An `InputSet`, spliced from the stored observation.
+	InputSet(Box<RawValue>),
 	Produce,
 	Waiting,
 	Published(Option<Digest>),
@@ -93,31 +99,40 @@ pub(crate) async fn send(stream: &mut (impl AsyncWrite + Unpin), value: &impl Se
 	write_whole(stream, &frame(value)?).await
 }
 
-/// Write bytes whole within `IDLE`, so a stalled peer cannot hold them longer.
+/// Write a slice of at most about a frame whole within `IDLE`, so a stalled peer cannot hold it longer.
 pub(crate) async fn write_whole(stream: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> Result<()> {
+	debug_assert!(bytes.len() <= 4 + FRAME);
 	timeout(IDLE, stream.write_all(bytes)).await.map_err(|_| idle())??;
 	Ok(())
 }
 
+/// Read a slice of at most a frame whole within `IDLE`.
+pub(crate) async fn read_whole(stream: &mut (impl AsyncRead + Unpin), bytes: &mut [u8]) -> Result<()> {
+	debug_assert!(bytes.len() <= FRAME);
+	timeout(IDLE, stream.read_exact(bytes)).await.map_err(|_| idle())??;
+	Ok(())
+}
+
 pub(crate) async fn receive<T: DeserializeOwned>(stream: &mut (impl AsyncRead + Unpin)) -> Result<T> {
-	Ok(receive_charged(stream, None, |_| Ok(())).await?.0)
+	Ok(receive_buffered(stream, None, None).await?.0)
 }
 
 pub(crate) async fn receive_started<T: DeserializeOwned>(
 	stream: &mut (impl AsyncRead + Unpin),
 	first: u8,
 ) -> Result<T> {
-	Ok(receive_charged(stream, Some(first), |_| Ok(())).await?.0)
+	Ok(receive_buffered(stream, Some(first), None).await?.0)
 }
 
-/// Read one whole message within `IDLE` of its call, or of `first`, its already-read first byte.
-/// `charge` reserves the message's size before it is buffered. When it refuses, the body is read and
-/// discarded, so the peer gets the refusal as a reply rather than a broken pipe.
-pub(crate) async fn receive_charged<T: DeserializeOwned, C>(
+/// Read one whole message within `IDLE` of its call, or of `first`, its already-read first byte. A body
+/// over `SMALL` first takes one of `buffers`' permits, waiting at most `QUEUE`, and returns it to cover
+/// the message and what it parses into. Without a permit, the body is read and discarded, so the peer
+/// gets `Busy` as a reply rather than a broken pipe.
+pub(crate) async fn receive_buffered<T: DeserializeOwned>(
 	stream: &mut (impl AsyncRead + Unpin),
 	first: Option<u8>,
-	charge: impl FnOnce(usize) -> Result<C>,
-) -> Result<(T, C)> {
+	buffers: Option<&Arc<Semaphore>>,
+) -> Result<(T, Option<OwnedSemaphorePermit>)> {
 	let message = async {
 		let mut header = [0; 4];
 		let start = match first {
@@ -132,19 +147,23 @@ pub(crate) async fn receive_charged<T: DeserializeOwned, C>(
 		if size > FRAME {
 			return Err(Error::Invalid("cache message exceeds 1 MiB"));
 		}
-		let held = match charge(size) {
-			Ok(held) => held,
-			Err(error) => {
-				let discarded = tokio::io::copy(&mut (&mut *stream).take(size as u64), &mut tokio::io::sink()).await?;
-				if discarded != size as u64 {
-					return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
+		let permit = match buffers.filter(|_| size > SMALL) {
+			Some(buffers) => match timeout(QUEUE, buffers.clone().acquire_owned()).await {
+				Ok(permit) => Some(permit.map_err(|_| Error::Corrupt("socket buffers closed"))?),
+				Err(_) => {
+					let discarded =
+						tokio::io::copy(&mut (&mut *stream).take(size as u64), &mut tokio::io::sink()).await?;
+					if discarded != size as u64 {
+						return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
+					}
+					return Err(Error::Busy);
 				}
-				return Err(error);
-			}
+			},
+			None => None,
 		};
 		let mut bytes = vec![0; size];
 		stream.read_exact(&mut bytes).await?;
-		Ok((serde_json::from_slice(&bytes)?, held))
+		Ok((serde_json::from_slice(&bytes)?, permit))
 	};
 	timeout(IDLE, message).await.map_err(|_| idle())?
 }
@@ -164,28 +183,6 @@ pub(crate) fn failure(reply: Reply) -> Result<Reply> {
 		)),
 		reply => Ok(reply),
 	}
-}
-
-pub(crate) async fn read_bytes(stream: &mut (impl AsyncRead + Unpin), mut bytes: &mut [u8]) -> Result<()> {
-	while !bytes.is_empty() {
-		let count = timeout(IDLE, stream.read(bytes)).await.map_err(|_| idle())??;
-		if count == 0 {
-			return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
-		}
-		bytes = &mut bytes[count..];
-	}
-	Ok(())
-}
-
-pub(crate) async fn write_bytes(stream: &mut (impl AsyncWrite + Unpin), mut bytes: &[u8]) -> Result<()> {
-	while !bytes.is_empty() {
-		let count = timeout(IDLE, stream.write(bytes)).await.map_err(|_| idle())??;
-		if count == 0 {
-			return Err(io::Error::from(io::ErrorKind::WriteZero).into());
-		}
-		bytes = &bytes[count..];
-	}
-	Ok(())
 }
 
 pub(crate) fn idle() -> io::Error {

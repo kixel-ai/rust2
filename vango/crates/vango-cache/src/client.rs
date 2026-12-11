@@ -15,8 +15,8 @@ use crate::{
 	ipc::Stream,
 	model::{CachedOutput, INLINE, RECENT_SETS},
 	protocol::{
-		CHUNK, CLAIM, IDLE, Offer, Reply, Request, Restore, failure, idle, read_bytes, receive_started, reply, send,
-		write_bytes,
+		CHUNK, CLAIM, IDLE, Offer, Reply, Request, Restore, failure, idle, read_whole, receive_started, reply, send,
+		write_whole,
 	},
 	restore::Source,
 };
@@ -103,8 +103,7 @@ impl Client {
 	}
 
 	/// Resolve an action key computed with that invocation's complete inputs. `Error::Busy` means the
-	/// daemon's store work pool stayed full for its bounded wait, or this socket's buffer budget is
-	/// spent; compile locally.
+	/// daemon's store work pool or this socket's buffers stayed full for their bounded wait; compile locally.
 	pub async fn lookup(&self, key: Digest) -> Result<Option<CacheHit>> {
 		let mut stream = self
 			.request(Request::Get {
@@ -113,7 +112,13 @@ impl Client {
 			})
 			.await?;
 		match reply(&mut stream).await? {
-			Reply::Hit(result) if result.key == key => Ok(Some(CacheHit { stream, result })),
+			Reply::Hit(result) => {
+				let result: ActionResult = serde_json::from_str(result.get())?;
+				if result.key != key {
+					return Err(unexpected());
+				}
+				Ok(Some(CacheHit { stream, result }))
+			}
 			Reply::Miss => Ok(None),
 			_ => Err(unexpected()),
 		}
@@ -130,7 +135,9 @@ impl Client {
 		let mut sets = Vec::new();
 		loop {
 			match reply(&mut stream).await? {
-				Reply::InputSet(set) if sets.len() < RECENT_SETS as usize => sets.push(set),
+				Reply::InputSet(set) if sets.len() < RECENT_SETS as usize => {
+					sets.push(serde_json::from_str(set.get())?)
+				}
 				Reply::Ready => return Ok(sets),
 				_ => return Err(unexpected()),
 			}
@@ -289,7 +296,7 @@ impl CacheHit {
 		let file = match reply(&mut self.stream).await? {
 			Reply::Inline if size < INLINE => {
 				let mut data = vec![0; size as usize];
-				read_bytes(&mut self.stream, &mut data).await?;
+				read_whole(&mut self.stream, &mut data).await?;
 				return Ok(Source::Inline(data));
 			}
 			#[cfg(unix)]
@@ -375,18 +382,22 @@ fn file_mode(metadata: &std::fs::Metadata) -> Result<Mode> {
 	})
 }
 
-/// Stream the outputs once the daemon is ready for them, then read its commit outcome.
+/// Stream the outputs in chunks once the daemon is ready for them, then read its commit outcome.
 async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<CommitOutcome> {
 	let mut buffer = vec![0; CHUNK];
 	for (size, payload) in payloads {
 		match payload {
-			Upload::Bytes(data) => write_bytes(stream, &data).await?,
+			Upload::Bytes(data) => {
+				for chunk in data.chunks(CHUNK) {
+					write_whole(stream, chunk).await?;
+				}
+			}
 			Upload::File(mut file) => {
 				let mut remaining = size;
 				while remaining > 0 {
 					let count = remaining.min(buffer.len() as u64) as usize;
 					file.read_exact(&mut buffer[..count]).await?;
-					write_bytes(stream, &buffer[..count]).await?;
+					write_whole(stream, &buffer[..count]).await?;
 					remaining -= count as u64;
 				}
 				if file.read(&mut buffer[..1]).await? != 0 {

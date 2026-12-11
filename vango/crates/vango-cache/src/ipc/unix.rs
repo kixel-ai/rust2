@@ -114,6 +114,14 @@ impl Listener {
 		})
 	}
 
+	/// Whether this socket's clients can commit: a local socket's owner, or a system role that writes.
+	pub fn writer(&self) -> bool {
+		#[cfg(target_os = "linux")]
+		return self.role.is_none_or(|role| role.writes().is_some());
+		#[cfg(not(target_os = "linux"))]
+		true
+	}
+
 	pub async fn accept(&mut self) -> Result<(Stream, Access)> {
 		loop {
 			let (stream, _) = self.socket.accept().await?;

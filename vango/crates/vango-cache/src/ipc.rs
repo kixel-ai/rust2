@@ -143,6 +143,18 @@ impl Role {
 			Self::ReleasePrivate => "release-private.sock",
 		}
 	}
+
+	/// The one namespace this role may write.
+	pub(crate) fn writes(self) -> Option<Namespace> {
+		match self {
+			Self::Agent => Some(Namespace::Agent),
+			Self::CiPublic => Some(Namespace::Public),
+			Self::CiPrivate => Some(Namespace::Private),
+			Self::ReleasePublic => Some(Namespace::ReleasePublic),
+			Self::ReleasePrivate => Some(Namespace::ReleasePrivate),
+			Self::Admin | Self::NixPublic | Self::NixPrivate => None,
+		}
+	}
 }
 
 #[derive(Clone, Copy)]
@@ -168,18 +180,15 @@ impl Access {
 			Self::Owner if namespace == Namespace::Local => 0,
 			#[cfg(target_os = "linux")]
 			Self::System(role, uid) => {
-				let permitted = match (role, namespace) {
-					(Role::Agent, Namespace::Agent)
-					| (Role::CiPublic, Namespace::Public)
-					| (Role::CiPrivate, Namespace::Private)
-					| (Role::ReleasePublic, Namespace::ReleasePublic)
-					| (Role::ReleasePrivate, Namespace::ReleasePrivate) => true,
-					(Role::Agent | Role::NixPublic, Namespace::Public)
-					| (Role::NixPrivate, Namespace::Private)
-					| (Role::Agent | Role::NixPublic | Role::CiPublic, Namespace::ReleasePublic)
-					| (Role::NixPrivate | Role::CiPrivate, Namespace::ReleasePrivate) => !_write,
-					_ => false,
-				};
+				let permitted = role.writes() == Some(namespace)
+					|| !_write
+						&& matches!(
+							(role, namespace),
+							(Role::Agent | Role::NixPublic, Namespace::Public)
+								| (Role::NixPrivate, Namespace::Private)
+								| (Role::Agent | Role::NixPublic | Role::CiPublic, Namespace::ReleasePublic)
+								| (Role::NixPrivate | Role::CiPrivate, Namespace::ReleasePrivate)
+						);
 				if !permitted {
 					return Err(denied());
 				}

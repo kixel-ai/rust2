@@ -1,8 +1,8 @@
 use std::{
 	collections::HashMap,
-	fs::File,
+	fs::OpenOptions,
 	io,
-	path::PathBuf,
+	path::{Path, PathBuf},
 	sync::{
 		Arc, Mutex,
 		atomic::{AtomicU64, Ordering},
@@ -10,11 +10,12 @@ use std::{
 };
 
 use serde::de::DeserializeOwned;
+use serde_json::value::RawValue;
 use tokio::{
 	io::{AsyncReadExt, AsyncWriteExt},
-	sync::{OwnedSemaphorePermit, Semaphore, watch},
+	sync::{AcquireError, OwnedSemaphorePermit, Semaphore, watch},
 	task::{JoinSet, spawn_blocking},
-	time::timeout,
+	time::{Instant, timeout, timeout_at},
 };
 
 #[cfg(target_os = "linux")]
@@ -22,10 +23,8 @@ use crate::ipc::{Role, SystemSocket};
 use crate::{
 	Digest, Endpoint, Error, Result,
 	ipc::{Access, Listener, Stream},
-	model::{FRAME, INLINE},
-	protocol::{
-		CHUNK, CLAIM, Offer, QUEUE, Reply, Request, Restore, frame, read_bytes, receive_charged, send, write_whole,
-	},
+	model::{FRAME, INLINE, RECENT_SETS},
+	protocol::{CHUNK, CLAIM, IDLE, Offer, QUEUE, Reply, Request, Restore, idle, receive_buffered, send, write_whole},
 	store::{Delivery, Lease, Scope, Store},
 };
 
@@ -33,12 +32,11 @@ use crate::{
 const SLOTS: usize = 8;
 const CONNECTIONS_PER_SOCKET: usize = 32;
 const CLAIMS_PER_SOCKET: usize = 256;
-/// Bytes a socket's peers may hold in daemon memory at once: their requests, the replies that carry
-/// records, leased records, and upload buffers. Eight sockets hold at most 32 MiB.
-const BUFFERS_PER_SOCKET: usize = 4 * 1024 * 1024;
-// The largest hit, a full-size record held twice by its lease and once more in its reply, fits an idle
-// socket's budget beside its small request.
-const _: () = assert!(BUFFERS_PER_SOCKET > 3 * FRAME);
+/// Buffers over `SMALL` the daemon holds for a socket's peers at once: a request it is reading, a hit's
+/// record, an input set, or an inline output, each at most about two copies of a 1 MiB message.
+const BUFFERS_PER_SOCKET: usize = 4;
+/// The least an upload must move per `IDLE`, however large it is.
+const PROGRESS: u64 = 1024 * 1024;
 
 /// Where the daemon listens and how much disk space its CAS retains.
 pub struct Config {
@@ -84,7 +82,6 @@ struct Server {
 	store: Arc<Store>,
 	slots: Arc<Semaphore>,
 	byte_budget: u64,
-	staged_bytes: AtomicU64,
 	flights: Arc<Mutex<Flights>>,
 }
 
@@ -98,25 +95,38 @@ struct Producer {
 	result: watch::Sender<Option<Digest>>,
 }
 
-struct UploadBudget<'a> {
-	total: &'a AtomicU64,
-	bytes: u64,
-}
-
-/// A socket's own limits. A socket accepts only while under its connection cap. Parked dedup claims
-/// move to a separate claim cap, so claims can never stop the socket from accepting other requests.
-/// Whatever the daemon buffers for the socket's peers draws on the socket's own budget, so a slow or
-/// flooding peer spends only its own socket's capacity.
+/// A socket's own limits, so a slow or flooding peer spends only its own socket's capacity. A socket
+/// accepts only while under its connection cap. Parked dedup claims move to a separate claim cap, so
+/// claims can never stop the socket from accepting other requests.
 struct Socket {
 	connections: Arc<Semaphore>,
 	claims: Arc<Semaphore>,
+	/// Permits for the large buffers the daemon holds for this socket's peers.
 	buffers: Arc<Semaphore>,
+	/// Upload bytes staged for this socket's peers, at most `staging`.
+	staged: AtomicU64,
+	staging: u64,
 }
 
-/// An accepted connection and its socket's buffer budget.
+/// An accepted connection and its socket.
 struct Peer {
 	stream: Stream,
-	buffers: Arc<Semaphore>,
+	socket: Arc<Socket>,
+}
+
+/// The bytes one commit has staged, returned to its socket's staging budget when the commit ends.
+struct Staging {
+	socket: Arc<Socket>,
+	bytes: u64,
+}
+
+/// An upload's output bytes as they arrive, each `PROGRESS` of which must arrive within `IDLE`, so a
+/// trickling peer ends however large its upload.
+struct Upload<'a> {
+	peer: &'a mut Peer,
+	buffer: Vec<u8>,
+	deadline: Instant,
+	window: u64,
 }
 
 impl Daemon {
@@ -128,7 +138,7 @@ impl Daemon {
 		let listeners = match config.listen {
 			Listen::Local(endpoint) => vec![Listener::local(&endpoint)?],
 			#[cfg(target_os = "linux")]
-			Listen::System(sockets) => system_listeners(std::path::Path::new("/run/vango"), sockets)?,
+			Listen::System(sockets) => system_listeners(Path::new("/run/vango"), sockets)?,
 		};
 		Ok(Self::new(store, config.byte_budget, listeners))
 	}
@@ -140,7 +150,6 @@ impl Daemon {
 				store,
 				slots: Arc::new(Semaphore::new(SLOTS)),
 				byte_budget,
-				staged_bytes: AtomicU64::new(0),
 				flights: Arc::new(Mutex::new(HashMap::new())),
 			}),
 		}
@@ -149,12 +158,21 @@ impl Daemon {
 	/// Serve until a listener fails or the caller cancels the future.
 	pub async fn serve(self) -> Result<()> {
 		let mut tasks = JoinSet::new();
+		// Each socket that can commit stages its own share of the cache, so no socket's uploads can
+		// fill another's.
+		let writers = self.listeners.iter().filter(|listener| listener.writer()).count() as u64;
 		for mut listener in self.listeners {
 			let server = self.server.clone();
 			let socket = Arc::new(Socket {
 				connections: Arc::new(Semaphore::new(CONNECTIONS_PER_SOCKET)),
 				claims: Arc::new(Semaphore::new(CLAIMS_PER_SOCKET)),
 				buffers: Arc::new(Semaphore::new(BUFFERS_PER_SOCKET)),
+				staged: AtomicU64::new(0),
+				staging: if listener.writer() {
+					server.byte_budget / writers
+				} else {
+					0
+				},
 			});
 			tasks.spawn(async move {
 				let mut sessions = JoinSet::new();
@@ -173,11 +191,8 @@ impl Daemon {
 							let server = server.clone();
 							let socket = socket.clone();
 							sessions.spawn(async move {
-								let mut peer = Peer {
-									stream,
-									buffers: socket.buffers.clone(),
-								};
-								if let Err(error) = server.handle(&mut peer, access, connection, &socket.claims).await {
+								let mut peer = Peer { stream, socket };
+								if let Err(error) = server.handle(&mut peer, access, connection).await {
 									let reply = match error {
 										Error::Io(ref error) if error.kind() == io::ErrorKind::PermissionDenied => {
 											Reply::Refused("cache scope denied".into())
@@ -231,7 +246,7 @@ fn raise_file_limit() -> Result<()> {
 }
 
 #[cfg(target_os = "linux")]
-fn system_listeners(root: &std::path::Path, mut sockets: Vec<SystemSocket>) -> Result<Vec<Listener>> {
+fn system_listeners(root: &Path, mut sockets: Vec<SystemSocket>) -> Result<Vec<Listener>> {
 	if rustix::process::geteuid() != rustix::process::Uid::ROOT {
 		return Err(Error::Invalid("system daemon must run as root"));
 	}
@@ -261,15 +276,10 @@ fn system_listeners(root: &std::path::Path, mut sockets: Vec<SystemSocket>) -> R
 }
 
 impl Server {
-	async fn handle(
-		&self,
-		peer: &mut Peer,
-		access: Access,
-		connection: OwnedSemaphorePermit,
-		claims: &Arc<Semaphore>,
-	) -> Result<()> {
-		// The request's charge also covers what it parses into, such as a commit's offer, until it ends.
-		let (request, held) = peer.receive(None).await?;
+	async fn handle(&self, peer: &mut Peer, access: Access, connection: OwnedSemaphorePermit) -> Result<()> {
+		let (request, buffer) = peer.receive(None).await?;
+		// Only a commit keeps what its request parsed into, until it has spilled its offer.
+		let buffer = buffer.filter(|_| matches!(request, Request::Commit { .. }));
 		match request {
 			Request::Status => {
 				access.admin()?;
@@ -291,54 +301,68 @@ impl Server {
 			}
 			Request::Get { namespace, key } => {
 				let scope = access.scope(namespace, false)?;
+				let held = peer.buffer().await?;
 				let store = self.store.clone();
-				match self.work(move || store.resolve(scope, key)).await? {
-					Some(lease) => self.restore(peer, lease).await,
-					None => peer.send(Reply::Miss).await,
-				}
+				let Some((lease, record)) = self.work(move || store.resolve(scope, key)).await? else {
+					return peer.send(Reply::Miss).await;
+				};
+				peer.send(Reply::Hit(raw(record)?)).await?;
+				drop(held);
+				self.restore(peer, lease).await
 			}
 			Request::Inputs { namespace, invocation } => {
 				let scope = access.scope(namespace, false)?;
-				let store = self.store.clone();
-				let sets = self.work(move || store.input_sets(scope, invocation)).await?;
-				let mut replies = Vec::new();
-				for set in sets {
-					replies.extend(frame(&Reply::InputSet(set))?);
+				let mut before = None;
+				for _ in 0..RECENT_SETS {
+					let held = peer.buffer().await?;
+					let store = self.store.clone();
+					let Some((used, inputs)) = self
+						.work(move || store.next_input_set(scope, invocation, before))
+						.await?
+					else {
+						break;
+					};
+					peer.send(Reply::InputSet(raw(inputs)?)).await?;
+					drop(held);
+					before = Some(used);
 				}
-				replies.extend(frame(&Reply::Ready)?);
-				peer.write(&replies).await
+				peer.send(Reply::Ready).await
 			}
 			Request::Commit { namespace, offer } => {
 				let scope = access.scope(namespace, true)?;
-				self.commit(peer, scope, offer).await
+				self.commit(peer, scope, offer, buffer).await
 			}
 			Request::Claim { namespace, invocation } => {
 				let scope = access.scope(namespace, true)?;
-				let _claim = claims.clone().try_acquire_owned().map_err(|_| Error::Busy)?;
-				drop((connection, held));
+				let _claim = peer
+					.socket
+					.claims
+					.clone()
+					.try_acquire_owned()
+					.map_err(|_| Error::Busy)?;
+				drop(connection);
 				self.claim(peer, scope, invocation).await
 			}
 		}
 	}
 
-	/// Run the daemon's own blocking store work on a shared pool slot. Nothing that waits on a peer holds
-	/// one, and the slot frees with the work itself even if its caller has stopped waiting.
+	/// Run the daemon's own blocking store work on a shared pool slot, or reply `Busy` once the pool has
+	/// stayed full for `QUEUE`. Nothing that waits on a peer holds a slot, and the slot frees with the work
+	/// itself even if its caller has stopped waiting.
 	async fn work<T: Send + 'static>(&self, work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
 		let slot = timeout(QUEUE, self.slots.clone().acquire_owned())
 			.await
-			.map_err(|_| Error::Busy)?
-			.map_err(|_| Error::Corrupt("store work pool closed"))?;
-		spawn_blocking(move || {
-			let _slot = slot;
-			work()
-		})
-		.await?
+			.map_err(|_| Error::Busy)?;
+		run(slot, work).await
+	}
+
+	/// Run the store work that finishes an upload its peer has already streamed. It waits in arrival
+	/// order for as long as the pool stays full, so a streamed upload never ends `Busy`.
+	async fn work_committed<T: Send + 'static>(&self, work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+		run(self.slots.clone().acquire_owned().await, work).await
 	}
 
 	async fn restore(&self, peer: &mut Peer, lease: Lease) -> Result<()> {
-		let _lease = peer.charge(lease.held())?;
-		let hit = frame(&Reply::Hit(lease.result.clone()))?;
-		peer.write(&hit).await?;
 		let lease = Arc::new(lease);
 		loop {
 			let (message, _) = peer.receive(None).await?;
@@ -352,10 +376,10 @@ impl Server {
 					return peer.send(Reply::Ready).await;
 				}
 				Restore::Read { index } => {
+					let held = peer.buffer().await?;
 					let lease = lease.clone();
 					match self.work(move || lease.output(index)).await? {
 						Delivery::Inline(bytes) => {
-							let _bytes = peer.charge(bytes.len())?;
 							peer.send(Reply::Inline).await?;
 							write_whole(&mut peer.stream, &bytes).await?;
 						}
@@ -367,6 +391,7 @@ impl Server {
 						#[cfg(windows)]
 						Delivery::Blob { path } => peer.send(Reply::Blob(path)).await?,
 					}
+					drop(held);
 				}
 			}
 		}
@@ -404,15 +429,15 @@ impl Server {
 			Ok(producer) => {
 				peer.send(Reply::Produce).await?;
 				// The producer compiles while holding only its claim. Dropping it at the deadline, even
-				// mid-upload, wakes the waiters.
+				// mid-upload or waiting to commit, wakes the waiters.
 				let publish = async {
 					let first = peer.stream.read_u8().await?;
-					let (offer, _offer): (Offer, _) = peer.receive(Some(first)).await?;
+					let (offer, buffer): (Offer, _) = peer.receive(Some(first)).await?;
 					if offer.result.observation.as_ref().map(|item| item.invocation) != Some(invocation) {
 						return Err(Error::Invalid("claimed invocation must publish its observed inputs"));
 					}
 					let key = offer.result.key;
-					self.commit(peer, scope, offer).await?;
+					self.commit(peer, scope, offer, buffer).await?;
 					producer.result.send_replace(Some(key));
 					Ok(())
 				};
@@ -421,92 +446,176 @@ impl Server {
 		}
 	}
 
-	async fn commit(&self, peer: &mut Peer, scope: Scope, offer: Offer) -> Result<()> {
+	async fn commit(
+		&self,
+		peer: &mut Peer,
+		scope: Scope,
+		offer: Offer,
+		buffer: Option<OwnedSemaphorePermit>,
+	) -> Result<()> {
 		let size = offer.validate()?;
-		let metadata = serde_json::to_vec(&offer.result)?.len() as u64;
-		if metadata > FRAME as u64 {
+		let record = serde_json::to_vec(&offer.result)?;
+		if record.len() > FRAME {
 			return Err(Error::Invalid("action result exceeds the metadata limit"));
 		}
-		let bytes = size
-			.checked_add(metadata)
+		let declared = size
+			.checked_add(record.len() as u64)
 			.ok_or(Error::Invalid("action size overflow"))?;
-		if bytes > self.byte_budget {
+		if declared > self.byte_budget {
 			return Err(Error::Invalid("action exceeds the cache budget"));
 		}
-		// Concurrent uploads from every socket share the staging budget, and a full one replies `Busy`.
-		self.staged_bytes
-			.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-				current.checked_add(bytes).filter(|total| *total <= self.byte_budget)
-			})
-			.map_err(|_| Error::Busy)?;
-		let _budget = UploadBudget {
-			total: &self.staged_bytes,
-			bytes,
+		if declared > peer.socket.staging {
+			return Err(Error::Busy);
+		}
+		// The upload keeps only each output's size: 8 bytes for each of the offer's outputs.
+		let sizes: Vec<u64> = offer.result.outputs.iter().map(|output| output.size).collect();
+		drop(offer);
+		let mut staging = Staging {
+			socket: peer.socket.clone(),
+			bytes: 0,
 		};
-		let _buffer = peer.charge(CHUNK)?;
-		let mut staged = self.store.begin()?;
+		staging.charge(record.len() as u64)?;
+		let store = self.store.clone();
+		let mut staged = self.work(move || store.begin(&record)).await?;
+		drop(buffer);
 
 		peer.send(Reply::Ready).await?;
-		let mut buffer = vec![0; CHUNK];
-		for (index, output) in offer.result.outputs.iter().enumerate() {
-			let mut remaining = output.size;
-			if remaining == 0 {
-				staged.digests.push(None);
+		let mut upload = Upload {
+			peer,
+			buffer: vec![0; CHUNK],
+			deadline: Instant::now() + IDLE,
+			window: 0,
+		};
+		for (index, &size) in sizes.iter().enumerate() {
+			if size == 0 {
 				continue;
 			}
-			let large = remaining >= INLINE;
-			let mut hash = large.then(blake3::Hasher::new);
+			let mut hash = (size >= INLINE).then(blake3::Hasher::new);
 			let mut file = tokio::fs::File::create(staged.path(index)).await?;
+			let mut remaining = size;
 			while remaining > 0 {
-				let count = remaining.min(buffer.len() as u64) as usize;
-				read_bytes(&mut peer.stream, &mut buffer[..count]).await?;
-				file.write_all(&buffer[..count]).await?;
-				if let Some(hash) = &mut hash {
-					hash.update(&buffer[..count]);
+				let bytes = upload.read(remaining).await?;
+				remaining -= bytes.len() as u64;
+				if staging.charge(bytes.len() as u64).is_err() {
+					// Read the rest, so the peer gets `Busy` as a reply rather than a broken pipe.
+					upload
+						.discard(remaining + sizes[index + 1..].iter().sum::<u64>())
+						.await?;
+					let ((), _) = upload.peer.receive(None).await?;
+					return Err(Error::Busy);
 				}
-				remaining -= count as u64;
+				file.write_all(bytes).await?;
+				if let Some(hash) = &mut hash {
+					hash.update(bytes);
+				}
 			}
 			file.flush().await?;
-			if large {
-				let file = file.into_std().await;
-				self.work(move || Ok(seal(file)?)).await?;
+			if let Some(hash) = hash {
+				staged.digests.push(hash.finalize());
 			}
-			staged.digests.push(hash.map(|hash| hash.finalize()));
 		}
-		let ((), _) = peer.receive(None).await?;
+		let ((), _) = upload.peer.receive(None).await?;
 		let store = self.store.clone();
-		let outcome = self.work(move || store.commit(scope, offer, staged)).await?;
-		peer.send(Reply::Committed(outcome)).await
+		let outcome = self
+			.work_committed(move || {
+				// Sync each blob before taking the index lock.
+				for (index, size) in sizes.into_iter().enumerate() {
+					if size >= INLINE {
+						seal(&staged.path(index))?;
+					}
+				}
+				store.commit(scope, staged)
+			})
+			.await?;
+		drop(staging);
+		upload.peer.send(Reply::Committed(outcome)).await
 	}
+}
+
+async fn run<T: Send + 'static>(
+	slot: std::result::Result<OwnedSemaphorePermit, AcquireError>,
+	work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+	let slot = slot.map_err(|_| Error::Corrupt("store work pool closed"))?;
+	spawn_blocking(move || {
+		let _slot = slot;
+		work()
+	})
+	.await?
+}
+
+/// Splice stored JSON into a reply without parsing it into its type.
+fn raw(json: Vec<u8>) -> Result<Box<RawValue>> {
+	let json = String::from_utf8(json).map_err(|_| Error::Corrupt("stored JSON is not UTF-8"))?;
+	Ok(RawValue::from_string(json)?)
 }
 
 impl Peer {
-	/// Hold bytes against the socket's budget, or reply `Busy` once its peers have spent it.
-	fn charge(&self, bytes: usize) -> Result<OwnedSemaphorePermit> {
-		charge(&self.buffers, bytes)
+	/// Take one of the socket's buffer permits, or reply `Busy` once its peers have held them all for
+	/// `QUEUE`.
+	async fn buffer(&self) -> Result<OwnedSemaphorePermit> {
+		timeout(QUEUE, self.socket.buffers.clone().acquire_owned())
+			.await
+			.map_err(|_| Error::Busy)?
+			.map_err(|_| Error::Corrupt("socket buffers closed"))
 	}
 
-	/// Read one whole message, charged until the caller drops the returned permit.
-	async fn receive<T: DeserializeOwned>(&mut self, first: Option<u8>) -> Result<(T, OwnedSemaphorePermit)> {
-		let buffers = &self.buffers;
-		receive_charged(&mut self.stream, first, |size| charge(buffers, size)).await
+	/// Read one whole message, holding a buffer permit for a large one until the caller drops it.
+	async fn receive<T: DeserializeOwned>(&mut self, first: Option<u8>) -> Result<(T, Option<OwnedSemaphorePermit>)> {
+		receive_buffered(&mut self.stream, first, Some(&self.socket.buffers)).await
 	}
 
-	/// Write a small control reply. It is not charged, so a reply after finished work never turns `Busy`.
+	/// Write a reply. One that carries stored JSON is covered by a buffer permit its caller holds.
 	async fn send(&mut self, reply: Reply) -> Result<()> {
 		send(&mut self.stream, &reply).await
 	}
+}
 
-	/// Write bytes that can reach a full message, charged while the peer reads them.
-	async fn write(&mut self, bytes: &[u8]) -> Result<()> {
-		let _bytes = self.charge(bytes.len())?;
-		write_whole(&mut self.stream, bytes).await
+impl Staging {
+	/// Charge bytes as they arrive, or `Busy` once the socket's uploads have staged its whole share.
+	fn charge(&mut self, bytes: u64) -> Result<()> {
+		let socket = &self.socket;
+		socket
+			.staged
+			.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |staged| {
+				staged.checked_add(bytes).filter(|total| *total <= socket.staging)
+			})
+			.map_err(|_| Error::Busy)?;
+		self.bytes += bytes;
+		Ok(())
 	}
 }
 
-fn charge(buffers: &Arc<Semaphore>, bytes: usize) -> Result<OwnedSemaphorePermit> {
-	let bytes = u32::try_from(bytes).map_err(|_| Error::Busy)?;
-	buffers.clone().try_acquire_many_owned(bytes).map_err(|_| Error::Busy)
+impl Drop for Staging {
+	fn drop(&mut self) {
+		self.socket.staged.fetch_sub(self.bytes, Ordering::Relaxed);
+	}
+}
+
+impl Upload<'_> {
+	/// Read up to `limit` bytes, as many as have arrived.
+	async fn read(&mut self, limit: u64) -> Result<&[u8]> {
+		let want = limit.min(self.buffer.len() as u64) as usize;
+		let count = timeout_at(self.deadline, self.peer.stream.read(&mut self.buffer[..want]))
+			.await
+			.map_err(|_| idle())??;
+		if count == 0 {
+			return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
+		}
+		self.window += count as u64;
+		if self.window >= PROGRESS {
+			self.window = 0;
+			self.deadline = Instant::now() + IDLE;
+		}
+		Ok(&self.buffer[..count])
+	}
+
+	async fn discard(&mut self, mut remaining: u64) -> Result<()> {
+		while remaining > 0 {
+			remaining -= self.read(remaining).await?.len() as u64;
+		}
+		Ok(())
+	}
 }
 
 impl Drop for Producer {
@@ -515,13 +624,9 @@ impl Drop for Producer {
 	}
 }
 
-impl Drop for UploadBudget<'_> {
-	fn drop(&mut self) {
-		self.total.fetch_sub(self.bytes, Ordering::Relaxed);
-	}
-}
-
-fn seal(file: File) -> io::Result<()> {
+fn seal(path: &Path) -> io::Result<()> {
+	// Windows sets attributes and flushes only through a handle opened for writing.
+	let file = OpenOptions::new().write(true).open(path)?;
 	#[cfg(unix)]
 	{
 		use std::{fs::Permissions, os::unix::fs::PermissionsExt};

@@ -4,15 +4,16 @@ use std::{
 	io,
 	path::{Path, PathBuf},
 	sync::{Arc, Mutex, MutexGuard},
+	time::Duration,
 };
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, de::IgnoredAny};
 use tempfile::TempDir;
 
 use crate::{
-	ActionResult, CommitOutcome, Digest, Error, Gc, InputSet, Namespace, Result, Stats,
-	model::{FRAME, INLINE, RECENT_SETS},
-	protocol::Offer,
+	ActionResult, CommitOutcome, Digest, Error, Gc, Namespace, Result, Stats,
+	model::{INLINE, RECENT_SETS},
 };
 
 #[cfg(windows)]
@@ -20,6 +21,8 @@ mod windows;
 
 const EVICTION_BATCH: u64 = 64;
 const MARKER: &str = ".vango-cache-v1";
+/// The staged copy of a commit's validated action record, beside its numbered outputs.
+const RECORD: &str = "record.json";
 #[cfg(unix)]
 const SEALED: u32 = 0o444;
 
@@ -56,17 +59,28 @@ struct State {
 	clock: i64,
 }
 
+/// A pinned action. It holds only metadata, so an idle restore costs the daemon about 80 bytes.
 pub(crate) struct Lease {
 	store: Arc<Store>,
 	scope: Scope,
-	/// The stored record this lease resolved, so a recommitted key never answers for it.
-	record: Vec<u8>,
-	pub result: ActionResult,
+	key: Digest,
+	/// The tick that inserted the leased action, so a replacement under the same key never answers for it.
+	created: i64,
+	cpu_time: Duration,
+	outputs: usize,
+}
+
+/// The fields of a stored record a lease keeps, read without building its observation or output list.
+#[derive(Deserialize)]
+struct Summary {
+	cpu_time: Duration,
+	outputs: Vec<IgnoredAny>,
 }
 
 pub(crate) struct Staged {
 	pub dir: TempDir,
-	pub digests: Vec<Option<Digest>>,
+	/// Each large output's digest, in output order.
+	pub digests: Vec<Digest>,
 }
 
 pub(crate) enum Delivery {
@@ -126,6 +140,7 @@ impl Store {
 			   scope TEXT NOT NULL,
 			   key BLOB NOT NULL,
 			   used INTEGER NOT NULL,
+			   created INTEGER NOT NULL,
 			   record BLOB NOT NULL,
 			   size INTEGER NOT NULL,
 			   PRIMARY KEY(scope, key)
@@ -285,19 +300,19 @@ impl Store {
 		Ok(())
 	}
 
-	pub fn begin(&self) -> Result<Staged> {
+	/// Stage a commit with its validated record, so its upload holds only a chunk buffer in memory.
+	pub fn begin(&self, record: &[u8]) -> Result<Staged> {
+		let dir = tempfile::tempdir_in(self.root.join("staging"))?;
+		fs::write(dir.path().join(RECORD), record)?;
 		Ok(Staged {
-			dir: tempfile::tempdir_in(self.root.join("staging"))?,
+			dir,
 			digests: Vec::new(),
 		})
 	}
 
-	pub fn commit(&self, scope: Scope, offer: Offer, staged: Staged) -> Result<CommitOutcome> {
-		let result = offer.result;
-		let metadata = serde_json::to_vec(&result)?;
-		if metadata.len() > FRAME {
-			return Err(Error::Invalid("action result exceeds the metadata limit"));
-		}
+	pub fn commit(&self, scope: Scope, staged: Staged) -> Result<CommitOutcome> {
+		let metadata = fs::read(staged.dir.path().join(RECORD))?;
+		let result: ActionResult = serde_json::from_slice(&metadata)?;
 		let observation = result
 			.observation
 			.as_ref()
@@ -311,11 +326,29 @@ impl Store {
 			.sum::<u64>();
 		let size = metadata.len() as u64 + inline_size;
 		let mut added = size;
+		// The upload hashed each large output in order.
+		let mut hashed = staged.digests.iter().copied();
+		let digests = result
+			.outputs
+			.iter()
+			.map(|output| {
+				if output.size < INLINE {
+					return Ok(None);
+				}
+				hashed
+					.next()
+					.map(Some)
+					.ok_or(Error::Corrupt("staged digests differ from the record"))
+			})
+			.collect::<Result<Vec<_>>>()?;
+		if hashed.next().is_some() {
+			return Err(Error::Corrupt("staged digests differ from the record"));
+		}
 		let scope = scope.name();
 		let key = result.key.as_bytes().as_slice();
 		let mut state = self.state();
 		let mut damaged = Vec::new();
-		for (output, digest) in result.outputs.iter().zip(&staged.digests) {
+		for (output, digest) in result.outputs.iter().zip(&digests) {
 			let Some(digest) = *digest else { continue };
 			let indexed = state
 				.db
@@ -356,11 +389,11 @@ impl Store {
 		};
 		if !present {
 			tx.execute(
-				"INSERT INTO actions VALUES (?1, ?2, ?3, ?4, ?5)",
+				"INSERT INTO actions (scope, key, used, created, record, size) VALUES (?1, ?2, ?3, ?3, ?4, ?5)",
 				params![scope, key, used, metadata, size as i64],
 			)?;
 
-			for (index, (output, digest)) in result.outputs.iter().zip(&staged.digests).enumerate() {
+			for (index, (output, digest)) in result.outputs.iter().zip(&digests).enumerate() {
 				let path = staged.path(index);
 				match digest {
 					Some(digest) => {
@@ -439,24 +472,25 @@ impl Store {
 		Ok(())
 	}
 
-	pub fn resolve(self: &Arc<Self>, scope: Scope, key: Digest) -> Result<Option<Lease>> {
+	/// Pin a stored action, returning its lease and its record's JSON for the reply to splice.
+	pub fn resolve(self: &Arc<Self>, scope: Scope, key: Digest) -> Result<Option<(Lease, Vec<u8>)>> {
 		let mut state = self.state();
 		let name = scope.name();
 		let bytes = key.as_bytes().as_slice();
-		let data = state
+		let row = state
 			.db
 			.query_row(
-				"SELECT record FROM actions WHERE scope = ?1 AND key = ?2",
+				"SELECT record, created FROM actions WHERE scope = ?1 AND key = ?2",
 				params![name, bytes],
-				|row| row.get::<_, Vec<u8>>(0),
+				|row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?)),
 			)
 			.optional()?;
-		let Some(data) = data else {
+		let Some((record, created)) = row else {
 			let mut stats = self.stats.lock().expect("stats lock poisoned");
 			stats.local_misses = stats.local_misses.saturating_add(1);
 			return Ok(None);
 		};
-		let result = serde_json::from_slice(&data)?;
+		let summary: Summary = serde_json::from_slice(&record)?;
 		let used = state.tick();
 		state.db.execute(
 			"UPDATE actions SET used = ?3 WHERE scope = ?1 AND key = ?2",
@@ -468,25 +502,34 @@ impl Store {
 			.expect("pin lock poisoned")
 			.entry((scope, key))
 			.or_default() += 1;
-		Ok(Some(Lease {
+		let lease = Lease {
 			store: self.clone(),
 			scope,
-			record: data,
-			result,
-		}))
+			key,
+			created,
+			cpu_time: summary.cpu_time,
+			outputs: summary.outputs.len(),
+		};
+		Ok(Some((lease, record)))
 	}
 
-	pub fn input_sets(&self, scope: Scope, invocation: Digest) -> Result<Vec<InputSet>> {
-		let state = self.state();
-		let mut stmt = state
+	/// The newest input set recorded for an invocation before the `before` tick, with its tick and JSON.
+	pub fn next_input_set(
+		&self,
+		scope: Scope,
+		invocation: Digest,
+		before: Option<i64>,
+	) -> Result<Option<(i64, Vec<u8>)>> {
+		Ok(self
+			.state()
 			.db
-			.prepare("SELECT inputs FROM observations WHERE scope = ?1 AND invocation = ?2 ORDER BY used DESC")?;
-		let mut rows = stmt.query(params![scope.name(), invocation.as_bytes().as_slice()])?;
-		let mut sets = Vec::new();
-		while let Some(row) = rows.next()? {
-			sets.push(serde_json::from_slice(&row.get::<_, Vec<u8>>(0)?)?);
-		}
-		Ok(sets)
+			.query_row(
+				"SELECT used, inputs FROM observations WHERE scope = ?1 AND invocation = ?2 AND (?3 IS NULL OR used < ?3)
+				   ORDER BY used DESC LIMIT 1",
+				params![scope.name(), invocation.as_bytes().as_slice(), before],
+				|row| Ok((row.get(0)?, row.get(1)?)),
+			)
+			.optional()?)
 	}
 
 	pub fn stats(&self) -> Result<Stats> {
@@ -610,35 +653,40 @@ impl Drop for Staged {
 }
 
 impl Lease {
-	/// About the memory the lease holds: its record and the result parsed from it.
-	pub fn held(&self) -> usize {
-		2 * self.record.len()
-	}
-
 	pub fn output(&self, index: usize) -> Result<Delivery> {
-		let metadata = self.result.outputs.get(index).ok_or(Error::Invalid("unknown output"))?;
+		if index >= self.outputs {
+			return Err(Error::Invalid("unknown output"));
+		}
 		let mut state = self.store.state();
 		let row = state
 			.db
 			.query_row(
-				"SELECT outputs.data, outputs.digest FROM outputs
+				"SELECT outputs.data, outputs.digest, blobs.size FROM outputs
 				   JOIN actions ON actions.scope = outputs.scope AND actions.key = outputs.key
-				   WHERE outputs.scope = ?1 AND outputs.key = ?2 AND outputs.ordinal = ?3 AND actions.record = ?4",
+				   LEFT JOIN blobs ON blobs.digest = outputs.digest
+				   WHERE outputs.scope = ?1 AND outputs.key = ?2 AND outputs.ordinal = ?3 AND actions.created = ?4",
 				params![
 					self.scope.name(),
-					self.result.key.as_bytes().as_slice(),
+					self.key.as_bytes().as_slice(),
 					index as u32,
-					self.record
+					self.created
 				],
-				|row| Ok((row.get::<_, Option<Vec<u8>>>(0)?, row.get::<_, Option<Vec<u8>>>(1)?)),
+				|row| {
+					Ok((
+						row.get::<_, Option<Vec<u8>>>(0)?,
+						row.get::<_, Option<Vec<u8>>>(1)?,
+						row.get::<_, Option<i64>>(2)?,
+					))
+				},
 			)
 			.optional()?;
 		match row.ok_or(Error::Corrupt("leased action was invalidated or replaced"))? {
-			(Some(data), None) if data.len() as u64 == metadata.size => Ok(Delivery::Inline(data)),
-			(None, Some(digest)) => {
+			(Some(data), None, None) => Ok(Delivery::Inline(data)),
+			(None, Some(digest), Some(size)) => {
 				let digest = decode_digest(&digest)?;
 				let path = self.store.blob_path(digest);
-				match open_blob(&path, metadata.size)? {
+				let size = u64::try_from(size).map_err(|_| Error::Corrupt("negative blob size"))?;
+				match open_blob(&path, size)? {
 					Some(file) => {
 						#[cfg(windows)]
 						drop(file);
@@ -662,7 +710,7 @@ impl Lease {
 	pub fn used(&self) {
 		let mut stats = self.store.stats.lock().expect("stats lock poisoned");
 		stats.local_hits = stats.local_hits.saturating_add(1);
-		let ns = self.result.cpu_time.as_nanos().min(u128::from(u64::MAX)) as u64;
+		let ns = self.cpu_time.as_nanos().min(u128::from(u64::MAX)) as u64;
 		stats.compile_cpu_ns_saved = stats.compile_cpu_ns_saved.saturating_add(ns);
 	}
 }
@@ -670,7 +718,7 @@ impl Lease {
 impl Drop for Lease {
 	fn drop(&mut self) {
 		let mut pins = self.store.pins.lock().expect("pin lock poisoned");
-		let key = (self.scope, self.result.key);
+		let key = (self.scope, self.key);
 		let count = pins.get_mut(&key).expect("active lease has a pin");
 		*count -= 1;
 		if *count == 0 {

@@ -73,6 +73,11 @@ impl Listener {
 		})
 	}
 
+	/// Whether this pipe's clients can commit, which its owner always can.
+	pub fn writer(&self) -> bool {
+		true
+	}
+
 	pub async fn accept(&mut self) -> Result<(Stream, Access)> {
 		loop {
 			let connected = match self.current.connect().await {
