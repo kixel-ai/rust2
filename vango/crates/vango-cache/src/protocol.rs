@@ -8,8 +8,9 @@ use tokio::{
 
 use crate::{ActionResult, CommitOutcome, Digest, Error, Gc, InputSet, Namespace, Result, Stats, model::FRAME};
 
+/// The longest one message, or each read or write of streamed output bytes, may take.
 pub(crate) const IDLE: Duration = Duration::from_secs(30);
-/// The longest a request waits for a shared pool slot before the daemon replies `Busy`.
+/// The longest store work waits for a shared pool slot before the daemon replies `Busy`.
 pub(crate) const QUEUE: Duration = Duration::from_secs(5);
 /// The longest a dedup claim stays parked before its waiters compile locally.
 pub(crate) const CLAIM: Duration = Duration::from_secs(10 * 60);
@@ -76,34 +77,76 @@ pub(crate) enum Reply {
 	Blob(std::path::PathBuf),
 }
 
-pub(crate) async fn send(stream: &mut (impl AsyncWrite + Unpin), value: &impl Serialize) -> Result<()> {
-	let bytes = serde_json::to_vec(value)?;
-	if bytes.len() > FRAME {
+/// Encode a message behind its little-endian length.
+pub(crate) fn frame(value: &impl Serialize) -> Result<Vec<u8>> {
+	let mut frame = vec![0; 4];
+	serde_json::to_writer(&mut frame, value)?;
+	let size = frame.len() - 4;
+	if size > FRAME {
 		return Err(Error::Invalid("cache message exceeds 1 MiB"));
 	}
-	write_bytes(stream, &(bytes.len() as u32).to_le_bytes()).await?;
-	write_bytes(stream, &bytes).await
+	frame[..4].copy_from_slice(&(size as u32).to_le_bytes());
+	Ok(frame)
+}
+
+pub(crate) async fn send(stream: &mut (impl AsyncWrite + Unpin), value: &impl Serialize) -> Result<()> {
+	write_whole(stream, &frame(value)?).await
+}
+
+/// Write bytes whole within `IDLE`, so a stalled peer cannot hold them longer.
+pub(crate) async fn write_whole(stream: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> Result<()> {
+	timeout(IDLE, stream.write_all(bytes)).await.map_err(|_| idle())??;
+	Ok(())
 }
 
 pub(crate) async fn receive<T: DeserializeOwned>(stream: &mut (impl AsyncRead + Unpin)) -> Result<T> {
-	let mut first = [0];
-	read_bytes(stream, &mut first).await?;
-	receive_started(stream, first[0]).await
+	Ok(receive_charged(stream, None, |_| Ok(())).await?.0)
 }
 
 pub(crate) async fn receive_started<T: DeserializeOwned>(
 	stream: &mut (impl AsyncRead + Unpin),
 	first: u8,
 ) -> Result<T> {
-	let mut header = [first, 0, 0, 0];
-	read_bytes(stream, &mut header[1..]).await?;
-	let size = u32::from_le_bytes(header) as usize;
-	if size > FRAME {
-		return Err(Error::Invalid("cache message exceeds 1 MiB"));
-	}
-	let mut bytes = vec![0; size];
-	read_bytes(stream, &mut bytes).await?;
-	Ok(serde_json::from_slice(&bytes)?)
+	Ok(receive_charged(stream, Some(first), |_| Ok(())).await?.0)
+}
+
+/// Read one whole message within `IDLE` of its call, or of `first`, its already-read first byte.
+/// `charge` reserves the message's size before it is buffered. When it refuses, the body is read and
+/// discarded, so the peer gets the refusal as a reply rather than a broken pipe.
+pub(crate) async fn receive_charged<T: DeserializeOwned, C>(
+	stream: &mut (impl AsyncRead + Unpin),
+	first: Option<u8>,
+	charge: impl FnOnce(usize) -> Result<C>,
+) -> Result<(T, C)> {
+	let message = async {
+		let mut header = [0; 4];
+		let start = match first {
+			Some(first) => {
+				header[0] = first;
+				1
+			}
+			None => 0,
+		};
+		stream.read_exact(&mut header[start..]).await?;
+		let size = u32::from_le_bytes(header) as usize;
+		if size > FRAME {
+			return Err(Error::Invalid("cache message exceeds 1 MiB"));
+		}
+		let held = match charge(size) {
+			Ok(held) => held,
+			Err(error) => {
+				let discarded = tokio::io::copy(&mut (&mut *stream).take(size as u64), &mut tokio::io::sink()).await?;
+				if discarded != size as u64 {
+					return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
+				}
+				return Err(error);
+			}
+		};
+		let mut bytes = vec![0; size];
+		stream.read_exact(&mut bytes).await?;
+		Ok((serde_json::from_slice(&bytes)?, held))
+	};
+	timeout(IDLE, message).await.map_err(|_| idle())?
 }
 
 pub(crate) async fn reply(stream: &mut (impl AsyncRead + Unpin)) -> Result<Reply> {

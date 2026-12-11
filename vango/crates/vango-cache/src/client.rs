@@ -103,7 +103,8 @@ impl Client {
 	}
 
 	/// Resolve an action key computed with that invocation's complete inputs. `Error::Busy` means the
-	/// daemon's restore slots stayed full for its bounded wait; compile locally.
+	/// daemon's store work pool stayed full for its bounded wait, or this socket's buffer budget is
+	/// spent; compile locally.
 	pub async fn lookup(&self, key: Digest) -> Result<Option<CacheHit>> {
 		let mut stream = self
 			.request(Request::Get {

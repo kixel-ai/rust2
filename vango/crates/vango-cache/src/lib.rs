@@ -37,7 +37,8 @@ pub enum Error {
 	Invalid(&'static str),
 	#[error("cache request refused: {0}")]
 	Refused(String),
-	/// The daemon's bounded queue or staging budget is full. Compile locally.
+	/// The daemon's store work pool, its staging budget, or the socket's buffer or claim budget is full.
+	/// Compile locally.
 	#[error("cache daemon is busy")]
 	Busy,
 	#[error("cache invariant failed: {0}")]

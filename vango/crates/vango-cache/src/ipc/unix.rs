@@ -126,8 +126,11 @@ impl Listener {
 				continue;
 			}
 			if peer.uid() == self.owner {
+				// A peer that closed already can fail this, which must not end the listener.
 				#[cfg(target_os = "macos")]
-				rustix::net::sockopt::set_socket_nosigpipe(&stream, true).map_err(io::Error::from)?;
+				if rustix::net::sockopt::set_socket_nosigpipe(&stream, true).is_err() {
+					continue;
+				}
 				return Ok((stream, Access::Owner));
 			}
 		}
@@ -226,10 +229,27 @@ impl Owners {
 	}
 }
 
+#[cfg(all(test, target_os = "macos"))]
+mod test;
+
+/// The account's own temporary directory, which macOS fixes per user. `$TMPDIR` names it too, but a
+/// shell such as `nix develop` points that at a directory of its own.
 #[cfg(target_os = "macos")]
 pub(super) fn mac_runtime_dir() -> Result<PathBuf> {
-	let dir = std::env::var_os("TMPDIR").ok_or(Error::Invalid("set TMPDIR or XDG_RUNTIME_DIR"))?;
-	Ok(PathBuf::from(dir).join("vango"))
+	use std::os::unix::ffi::OsStringExt;
+	// SAFETY: a null buffer of length 0 only asks confstr for the size it needs, NUL included.
+	let needed = unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, std::ptr::null_mut(), 0) };
+	if needed == 0 {
+		return Err(io::Error::last_os_error().into());
+	}
+	let mut dir = vec![0_u8; needed];
+	// SAFETY: confstr writes at most `dir.len()` bytes into the buffer `dir` owns.
+	let written = unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, dir.as_mut_ptr().cast(), dir.len()) };
+	if written != needed {
+		return Err(io::Error::other("per-user temporary directory changed while reading it").into());
+	}
+	dir.truncate(written - 1);
+	Ok(PathBuf::from(std::ffi::OsString::from_vec(dir)).join("vango"))
 }
 
 pub(crate) async fn send_file(stream: &Stream, file: &File) -> Result<()> {

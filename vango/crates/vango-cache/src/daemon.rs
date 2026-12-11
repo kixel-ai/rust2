@@ -9,6 +9,7 @@ use std::{
 	},
 };
 
+use serde::de::DeserializeOwned;
 use tokio::{
 	io::{AsyncReadExt, AsyncWriteExt},
 	sync::{OwnedSemaphorePermit, Semaphore, watch},
@@ -22,13 +23,21 @@ use crate::{
 	Digest, Endpoint, Error, Result,
 	ipc::{Access, Listener, Stream},
 	model::{FRAME, INLINE},
-	protocol::{CHUNK, CLAIM, Offer, QUEUE, Reply, Request, Restore, read_bytes, receive, send, write_bytes},
+	protocol::{
+		CHUNK, CLAIM, Offer, QUEUE, Reply, Request, Restore, frame, read_bytes, receive_charged, send, write_whole,
+	},
 	store::{Delivery, Lease, Scope, Store},
 };
 
-const REQUESTS: usize = 8;
+/// Store work slots, shared by every role in arrival order.
+const SLOTS: usize = 8;
 const CONNECTIONS_PER_SOCKET: usize = 32;
 const CLAIMS_PER_SOCKET: usize = 256;
+/// Bytes a socket's peers may hold in daemon memory at once: their messages in either direction, leased
+/// records, and upload buffers. Eight sockets hold at most 32 MiB.
+const BUFFERS_PER_SOCKET: usize = 4 * 1024 * 1024;
+// The largest lease, a full-size record and its parsed result, fits an idle socket's budget.
+const _: () = assert!(BUFFERS_PER_SOCKET >= 2 * FRAME + CHUNK);
 
 /// Where the daemon listens and how much disk space its CAS retains.
 pub struct Config {
@@ -72,8 +81,7 @@ pub struct Daemon {
 
 struct Server {
 	store: Arc<Store>,
-	requests: Arc<Semaphore>,
-	restores: Arc<Semaphore>,
+	slots: Arc<Semaphore>,
 	byte_budget: u64,
 	staged_bytes: AtomicU64,
 	flights: Arc<Mutex<Flights>>,
@@ -96,9 +104,18 @@ struct UploadBudget<'a> {
 
 /// A socket's own limits. A socket accepts only while under its connection cap. Parked dedup claims
 /// move to a separate claim cap, so claims can never stop the socket from accepting other requests.
+/// Whatever the daemon buffers for the socket's peers draws on the socket's own budget, so a slow or
+/// flooding peer spends only its own socket's capacity.
 struct Socket {
 	connections: Arc<Semaphore>,
 	claims: Arc<Semaphore>,
+	buffers: Arc<Semaphore>,
+}
+
+/// An accepted connection and its socket's buffer budget.
+struct Peer {
+	stream: Stream,
+	buffers: Arc<Semaphore>,
 }
 
 impl Daemon {
@@ -120,8 +137,7 @@ impl Daemon {
 			listeners,
 			server: Arc::new(Server {
 				store,
-				requests: Arc::new(Semaphore::new(REQUESTS)),
-				restores: Arc::new(Semaphore::new(REQUESTS)),
+				slots: Arc::new(Semaphore::new(SLOTS)),
 				byte_budget,
 				staged_bytes: AtomicU64::new(0),
 				flights: Arc::new(Mutex::new(HashMap::new())),
@@ -137,6 +153,7 @@ impl Daemon {
 			let socket = Arc::new(Socket {
 				connections: Arc::new(Semaphore::new(CONNECTIONS_PER_SOCKET)),
 				claims: Arc::new(Semaphore::new(CLAIMS_PER_SOCKET)),
+				buffers: Arc::new(Semaphore::new(BUFFERS_PER_SOCKET)),
 			});
 			tasks.spawn(async move {
 				let mut sessions = JoinSet::new();
@@ -150,12 +167,16 @@ impl Daemon {
 							connection = Some(permit.map_err(|_| Error::Corrupt("connection limit closed"))?);
 						}
 						accepted = listener.accept(), if connection.is_some() => {
-							let (mut stream, access) = accepted?;
+							let (stream, access) = accepted?;
 							let connection = connection.take().expect("accept waits for a connection permit");
 							let server = server.clone();
 							let socket = socket.clone();
 							sessions.spawn(async move {
-								if let Err(error) = server.handle(&mut stream, access, connection, &socket.claims).await {
+								let mut peer = Peer {
+									stream,
+									buffers: socket.buffers.clone(),
+								};
+								if let Err(error) = server.handle(&mut peer, access, connection, &socket.claims).await {
 									let reply = match error {
 										Error::Io(ref error) if error.kind() == io::ErrorKind::PermissionDenied => {
 											Reply::Refused("cache scope denied".into())
@@ -175,7 +196,7 @@ impl Daemon {
 											Reply::Refused("daemon could not complete cache operation".into())
 										}
 									};
-									let _ = send(&mut stream, &reply).await;
+									let _ = send(&mut peer.stream, &reply).await;
 								}
 							});
 						}
@@ -241,106 +262,115 @@ fn system_listeners(root: &std::path::Path, mut sockets: Vec<SystemSocket>) -> R
 impl Server {
 	async fn handle(
 		&self,
-		stream: &mut Stream,
+		peer: &mut Peer,
 		access: Access,
 		connection: OwnedSemaphorePermit,
 		claims: &Arc<Semaphore>,
 	) -> Result<()> {
-		// A request can carry a 1 MiB offer, so read it only once a pool slot frees.
-		let slot = queue(&self.requests).await?;
-		match receive(stream).await? {
+		// The request's charge also covers what it parses into, such as a commit's offer, until it ends.
+		let (request, held) = peer.receive(None).await?;
+		match request {
 			Request::Status => {
-				drop(slot);
 				access.admin()?;
-				send(stream, &Reply::Ready).await
+				peer.send(Reply::Ready).await
 			}
 			Request::Stats => {
 				access.admin()?;
 				let store = self.store.clone();
-				let stats = spawn_blocking(move || store.stats()).await??;
-				send(stream, &Reply::Stats(stats)).await
+				let stats = self.work(move || store.stats()).await?;
+				peer.send(Reply::Stats(stats)).await
 			}
 			Request::Gc { retain } => {
-				drop(slot);
 				access.admin()?;
-				send(stream, &Reply::Waiting).await?;
+				peer.send(Reply::Waiting).await?;
 				let store = self.store.clone();
 				let retain = retain.unwrap_or(self.byte_budget);
 				let result = spawn_blocking(move || store.gc(retain)).await??;
-				send(stream, &Reply::Gc(result)).await
+				peer.send(Reply::Gc(result)).await
 			}
 			Request::Get { namespace, key } => {
 				let scope = access.scope(namespace, false)?;
 				let store = self.store.clone();
-				let lease = spawn_blocking(move || store.resolve(scope, key)).await??;
-				drop(slot);
-				match lease {
-					// Only a hit needs one of the restore slots.
-					Some(lease) => {
-						let _restore = queue(&self.restores).await?;
-						Self::restore(stream, lease).await
-					}
-					None => send(stream, &Reply::Miss).await,
+				match self.work(move || store.resolve(scope, key)).await? {
+					Some(lease) => self.restore(peer, lease).await,
+					None => peer.send(Reply::Miss).await,
 				}
 			}
 			Request::Inputs { namespace, invocation } => {
 				let scope = access.scope(namespace, false)?;
 				let store = self.store.clone();
-				let sets = spawn_blocking(move || store.input_sets(scope, invocation)).await??;
+				let sets = self.work(move || store.input_sets(scope, invocation)).await?;
+				let mut replies = Vec::new();
 				for set in sets {
-					send(stream, &Reply::InputSet(set)).await?;
+					replies.extend(frame(&Reply::InputSet(set))?);
 				}
-				send(stream, &Reply::Ready).await
+				replies.extend(frame(&Reply::Ready)?);
+				peer.write(&replies).await
 			}
 			Request::Commit { namespace, offer } => {
 				let scope = access.scope(namespace, true)?;
-				self.commit(stream, scope, offer).await
+				self.commit(peer, scope, offer).await
 			}
 			Request::Claim { namespace, invocation } => {
-				drop(slot);
 				let scope = access.scope(namespace, true)?;
 				let _claim = claims.clone().try_acquire_owned().map_err(|_| Error::Busy)?;
-				drop(connection);
-				self.claim(stream, scope, invocation).await
+				drop((connection, held));
+				self.claim(peer, scope, invocation).await
 			}
 		}
 	}
 
-	async fn restore(stream: &mut Stream, lease: Lease) -> Result<()> {
-		send(stream, &Reply::Hit(lease.result.clone())).await?;
+	/// Run the daemon's own blocking store work on a shared pool slot. Nothing that waits on a peer holds
+	/// one, and the slot frees with the work itself even if its caller has stopped waiting.
+	async fn work<T: Send + 'static>(&self, work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+		let slot = timeout(QUEUE, self.slots.clone().acquire_owned())
+			.await
+			.map_err(|_| Error::Busy)?
+			.map_err(|_| Error::Corrupt("store work pool closed"))?;
+		spawn_blocking(move || {
+			let _slot = slot;
+			work()
+		})
+		.await?
+	}
+
+	async fn restore(&self, peer: &mut Peer, lease: Lease) -> Result<()> {
+		let _lease = peer.charge(lease.held())?;
+		peer.send(Reply::Hit(lease.result.clone())).await?;
 		let lease = Arc::new(lease);
 		loop {
-			match receive(stream).await? {
+			let (message, _) = peer.receive(None).await?;
+			match message {
 				Restore::KeepAlive => {}
 				Restore::Finish { used } => {
 					if used {
 						lease.used();
 					}
 					drop(lease);
-					return send(stream, &Reply::Ready).await;
+					return peer.send(Reply::Ready).await;
 				}
 				Restore::Read { index } => {
 					let lease = lease.clone();
-					let delivery = spawn_blocking(move || lease.output(index)).await??;
-					match delivery {
+					match self.work(move || lease.output(index)).await? {
 						Delivery::Inline(bytes) => {
-							send(stream, &Reply::Inline).await?;
-							write_bytes(stream, &bytes).await?;
+							let _bytes = peer.charge(bytes.len())?;
+							peer.send(Reply::Inline).await?;
+							write_whole(&mut peer.stream, &bytes).await?;
 						}
 						#[cfg(unix)]
 						Delivery::Blob { file } => {
-							send(stream, &Reply::Blob).await?;
-							crate::ipc::send_file(stream, &file).await?;
+							peer.send(Reply::Blob).await?;
+							crate::ipc::send_file(&peer.stream, &file).await?;
 						}
 						#[cfg(windows)]
-						Delivery::Blob { path } => send(stream, &Reply::Blob(path)).await?,
+						Delivery::Blob { path } => peer.send(Reply::Blob(path)).await?,
 					}
 				}
 			}
 		}
 	}
 
-	async fn claim(&self, stream: &mut Stream, scope: Scope, invocation: Digest) -> Result<()> {
+	async fn claim(&self, peer: &mut Peer, scope: Scope, invocation: Digest) -> Result<()> {
 		let key = (scope, invocation);
 		let election = {
 			use std::collections::hash_map::Entry;
@@ -360,28 +390,27 @@ impl Server {
 		};
 		match election {
 			Err(mut published) => {
-				send(stream, &Reply::Waiting).await?;
+				peer.send(Reply::Waiting).await?;
 				// The producer's claim lapses at its deadline, so an abandoned or hung claim publishes nothing
 				// and the waiter compiles locally.
 				let key = tokio::select! {
-					_ = stream.read_u8() => return Ok(()),
+					_ = peer.stream.read_u8() => return Ok(()),
 					_ = published.changed() => *published.borrow(),
 				};
-				send(stream, &Reply::Published(key)).await
+				peer.send(Reply::Published(key)).await
 			}
 			Ok(producer) => {
-				send(stream, &Reply::Produce).await?;
+				peer.send(Reply::Produce).await?;
 				// The producer compiles while holding only its claim. Dropping it at the deadline, even
 				// mid-upload, wakes the waiters.
 				let publish = async {
-					let first = stream.read_u8().await?;
-					let _slot = queue(&self.requests).await?;
-					let offer: Offer = crate::protocol::receive_started(stream, first).await?;
+					let first = peer.stream.read_u8().await?;
+					let (offer, _offer): (Offer, _) = peer.receive(Some(first)).await?;
 					if offer.result.observation.as_ref().map(|item| item.invocation) != Some(invocation) {
 						return Err(Error::Invalid("claimed invocation must publish its observed inputs"));
 					}
 					let key = offer.result.key;
-					self.commit(stream, scope, offer).await?;
+					self.commit(peer, scope, offer).await?;
 					producer.result.send_replace(Some(key));
 					Ok(())
 				};
@@ -390,7 +419,7 @@ impl Server {
 		}
 	}
 
-	async fn commit(&self, stream: &mut Stream, scope: Scope, offer: Offer) -> Result<()> {
+	async fn commit(&self, peer: &mut Peer, scope: Scope, offer: Offer) -> Result<()> {
 		let size = offer.validate()?;
 		let metadata = serde_json::to_vec(&offer.result)?.len() as u64;
 		if metadata > FRAME as u64 {
@@ -412,9 +441,10 @@ impl Server {
 			total: &self.staged_bytes,
 			bytes,
 		};
+		let _buffer = peer.charge(CHUNK)?;
 		let mut staged = self.store.begin()?;
 
-		send(stream, &Reply::Ready).await?;
+		peer.send(Reply::Ready).await?;
 		let mut buffer = vec![0; CHUNK];
 		for (index, output) in offer.result.outputs.iter().enumerate() {
 			let mut remaining = output.size;
@@ -427,7 +457,7 @@ impl Server {
 			let mut file = tokio::fs::File::create(staged.path(index)).await?;
 			while remaining > 0 {
 				let count = remaining.min(buffer.len() as u64) as usize;
-				read_bytes(stream, &mut buffer[..count]).await?;
+				read_bytes(&mut peer.stream, &mut buffer[..count]).await?;
 				file.write_all(&buffer[..count]).await?;
 				if let Some(hash) = &mut hash {
 					hash.update(&buffer[..count]);
@@ -437,23 +467,45 @@ impl Server {
 			file.flush().await?;
 			if large {
 				let file = file.into_std().await;
-				spawn_blocking(move || seal(file)).await??;
+				self.work(move || Ok(seal(file)?)).await?;
 			}
 			staged.digests.push(hash.map(|hash| hash.finalize()));
 		}
-		receive::<()>(stream).await?;
+		let ((), _) = peer.receive(None).await?;
 		let store = self.store.clone();
-		let outcome = spawn_blocking(move || store.commit(scope, offer, staged)).await??;
-		send(stream, &Reply::Committed(outcome)).await
+		let outcome = self.work(move || store.commit(scope, offer, staged)).await?;
+		peer.send(Reply::Committed(outcome)).await
 	}
 }
 
-/// Wait a bounded time for a slot in a pool shared by every role, in arrival order.
-async fn queue(pool: &Arc<Semaphore>) -> Result<OwnedSemaphorePermit> {
-	timeout(QUEUE, pool.clone().acquire_owned())
-		.await
-		.map_err(|_| Error::Busy)?
-		.map_err(|_| Error::Corrupt("request queue closed"))
+impl Peer {
+	/// Hold bytes against the socket's budget, or reply `Busy` once its peers have spent it.
+	fn charge(&self, bytes: usize) -> Result<OwnedSemaphorePermit> {
+		charge(&self.buffers, bytes)
+	}
+
+	/// Read one whole message, charged until the caller drops the returned permit.
+	async fn receive<T: DeserializeOwned>(&mut self, first: Option<u8>) -> Result<(T, OwnedSemaphorePermit)> {
+		let buffers = &self.buffers;
+		receive_charged(&mut self.stream, first, |size| charge(buffers, size)).await
+	}
+
+	/// Write a reply, charged while the peer reads it.
+	async fn send(&mut self, reply: Reply) -> Result<()> {
+		let frame = frame(&reply)?;
+		drop(reply);
+		self.write(&frame).await
+	}
+
+	async fn write(&mut self, bytes: &[u8]) -> Result<()> {
+		let _bytes = self.charge(bytes.len())?;
+		write_whole(&mut self.stream, bytes).await
+	}
+}
+
+fn charge(buffers: &Arc<Semaphore>, bytes: usize) -> Result<OwnedSemaphorePermit> {
+	let bytes = u32::try_from(bytes).map_err(|_| Error::Busy)?;
+	buffers.clone().try_acquire_many_owned(bytes).map_err(|_| Error::Busy)
 }
 
 impl Drop for Producer {

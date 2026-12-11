@@ -33,7 +33,7 @@ enum Command {
 		max_bytes: u64,
 		/// Enable a Linux role socket for an explicit GID (for example nix-public=30001).
 		#[cfg(target_os = "linux")]
-		#[arg(long = "group", requires = "system", value_parser = parse_group)]
+		#[arg(long = "group", value_parser = parse_group)]
 		groups: Vec<SystemSocket>,
 	},
 	/// Check whether the daemon is accepting requests.
@@ -84,6 +84,11 @@ async fn run(cli: Cli) -> Result<()> {
 				None if cli.system => PathBuf::from("/var/cache/vango"),
 				None => default_directory()?,
 			};
+			// Checked here, since clap checks a subcommand's `requires` before it copies a global flag down.
+			#[cfg(target_os = "linux")]
+			if !cli.system && !groups.is_empty() {
+				return Err(Error::Invalid("--group requires --system"));
+			}
 			#[cfg(target_os = "linux")]
 			if cli.system {
 				let daemon = Daemon::bind(Config::system(directory, max_bytes, groups))?;

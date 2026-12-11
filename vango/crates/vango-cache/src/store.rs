@@ -332,63 +332,68 @@ impl Store {
 		self.invalidate(&mut state, &damaged)?;
 		let used = state.tick();
 		let tx = state.db.transaction()?;
-		if tx
+		let present = tx
 			.query_row(
 				"SELECT 1 FROM actions WHERE scope = ?1 AND key = ?2",
 				params![scope, key],
 				|_| Ok(()),
 			)
 			.optional()?
-			.is_some()
-		{
-			return Ok(CommitOutcome::AlreadyPresent);
-		}
-		tx.execute(
-			"INSERT INTO actions VALUES (?1, ?2, ?3, ?4, ?5)",
-			params![scope, key, used, metadata, size as i64],
-		)?;
+			.is_some();
+		if !present {
+			tx.execute(
+				"INSERT INTO actions VALUES (?1, ?2, ?3, ?4, ?5)",
+				params![scope, key, used, metadata, size as i64],
+			)?;
 
-		for (index, (output, digest)) in result.outputs.iter().zip(&staged.digests).enumerate() {
-			let path = staged.path(index);
-			match digest {
-				Some(digest) => {
-					let bytes = digest.as_bytes().as_slice();
-					let dest = self.blob_path(*digest);
-					let indexed = tx
-						.query_row("SELECT 1 FROM blobs WHERE digest = ?1", [bytes], |_| Ok(()))
-						.optional()?;
-					if indexed.is_none() {
-						self.install(&path, &dest)?;
-						added += output.size;
+			for (index, (output, digest)) in result.outputs.iter().zip(&staged.digests).enumerate() {
+				let path = staged.path(index);
+				match digest {
+					Some(digest) => {
+						let bytes = digest.as_bytes().as_slice();
+						let dest = self.blob_path(*digest);
+						let indexed = tx
+							.query_row("SELECT 1 FROM blobs WHERE digest = ?1", [bytes], |_| Ok(()))
+							.optional()?;
+						if indexed.is_none() {
+							self.install(&path, &dest)?;
+							added += output.size;
+							tx.execute(
+								"INSERT INTO blobs VALUES (?1, 0, ?2)",
+								params![bytes, output.size as i64],
+							)?;
+						}
 						tx.execute(
-							"INSERT INTO blobs VALUES (?1, 0, ?2)",
-							params![bytes, output.size as i64],
+							"INSERT INTO outputs VALUES (?1, ?2, ?3, NULL, ?4)",
+							params![scope, key, index as u32, bytes],
 						)?;
 					}
-					tx.execute(
-						"INSERT INTO outputs VALUES (?1, ?2, ?3, NULL, ?4)",
-						params![scope, key, index as u32, bytes],
-					)?;
-				}
-				None => {
-					let data = if output.size == 0 { Vec::new() } else { fs::read(path)? };
-					if data.len() as u64 != output.size || output.size >= INLINE {
-						return Err(Error::Corrupt("inline output length differs from its record"));
+					None => {
+						let data = if output.size == 0 { Vec::new() } else { fs::read(path)? };
+						if data.len() as u64 != output.size || output.size >= INLINE {
+							return Err(Error::Corrupt("inline output length differs from its record"));
+						}
+						tx.execute(
+							"INSERT INTO outputs VALUES (?1, ?2, ?3, ?4, NULL)",
+							params![scope, key, index as u32, data],
+						)?;
 					}
-					tx.execute(
-						"INSERT INTO outputs VALUES (?1, ?2, ?3, ?4, NULL)",
-						params![scope, key, index as u32, data],
-					)?;
 				}
 			}
+			tx.execute(
+				"UPDATE blobs SET refs = refs + 1 WHERE digest IN (
+				   SELECT digest FROM outputs WHERE scope = ?1 AND key = ?2 AND digest IS NOT NULL)",
+				params![scope, key],
+			)?;
+			tx.execute("UPDATE usage SET bytes = bytes + ?1", [added as i64])?;
 		}
-		tx.execute(
-			"UPDATE blobs SET refs = refs + 1 WHERE digest IN (
-			   SELECT digest FROM outputs WHERE scope = ?1 AND key = ?2 AND digest IS NOT NULL)",
-			params![scope, key],
-		)?;
+		// A present action's own observation may have been trimmed, so record it as the newest again.
 		if let Some((invocation, inputs)) = observation {
 			let invocation = invocation.as_bytes().as_slice();
+			tx.execute(
+				"DELETE FROM observations WHERE scope = ?1 AND invocation = ?2 AND key = ?3",
+				params![scope, invocation, key],
+			)?;
 			tx.execute(
 				"INSERT INTO observations VALUES (?1, ?2, ?3, ?4, ?5)",
 				params![scope, invocation, used, key, inputs],
@@ -399,9 +404,11 @@ impl Store {
 				params![scope, invocation, RECENT_SETS],
 			)?;
 		}
-		tx.execute("UPDATE usage SET bytes = bytes + ?1", [added as i64])?;
 		tx.commit()?;
 		drop(state);
+		if present {
+			return Ok(CommitOutcome::AlreadyPresent);
+		}
 		self.collect(self.limit)?;
 		Ok(CommitOutcome::Stored)
 	}
@@ -590,6 +597,11 @@ impl Drop for Staged {
 }
 
 impl Lease {
+	/// About the memory the lease holds: its record and the result parsed from it.
+	pub fn held(&self) -> usize {
+		2 * self.record.len()
+	}
+
 	pub fn output(&self, index: usize) -> Result<Delivery> {
 		let metadata = self.result.outputs.get(index).ok_or(Error::Invalid("unknown output"))?;
 		let mut state = self.store.state();

@@ -134,24 +134,63 @@ fn cas_path(cache: &Path, digest: Digest) -> PathBuf {
 }
 
 #[tokio::test]
-async fn parallel_lookups_wait_for_live_restores() {
+async fn live_restores_leave_lookups_unblocked() {
 	let fixture = Fixture::new();
 	let _daemon = fixture.start(CACHE_BYTES);
 	let client = fixture.client();
 	let key = hash("parallel");
 	client.commit(action(key, vec![])).await.unwrap();
+	// More idle leases than the daemon has store work slots, which a lease never holds.
 	let mut leases = Vec::new();
-	for _ in 0..8 {
+	for _ in 0..16 {
 		leases.push(client.lookup(key).await.unwrap().unwrap());
 	}
-	let mut pending = std::pin::pin!(client.lookup(key));
-	assert!(
-		tokio::time::timeout(Duration::from_millis(100), &mut pending)
-			.await
-			.is_err()
+	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
+	for lease in leases {
+		lease.finish(false).await.unwrap();
+	}
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn system_groups_follow_the_global_system_flag() {
+	let fixture = Fixture::new();
+	let vangod = || {
+		let mut command = Command::new(env!("CARGO_BIN_EXE_vangod"));
+		command.stdout(Stdio::null());
+		command
+	};
+	// The README's order parses, so an unprivileged run reaches the daemon's own root check.
+	let output = vangod()
+		.args([
+			"--system",
+			"serve",
+			"--group",
+			"nix-public=30001",
+			"--group",
+			"ci-public=30002",
+		])
+		.arg("--directory")
+		.arg(fixture.directory())
+		.output()
+		.unwrap();
+	assert!(!output.status.success());
+	assert_eq!(
+		String::from_utf8_lossy(&output.stderr).trim(),
+		"vangod: invalid cache request: system daemon must run as root"
 	);
-	leases.pop().unwrap().finish(false).await.unwrap();
-	assert!(pending.await.unwrap().is_some());
+	let output = vangod()
+		.arg("--socket")
+		.arg(fixture.endpoint.path())
+		.args(["serve", "--group", "agent=30001", "--directory"])
+		.arg(fixture.directory())
+		.output()
+		.unwrap();
+	assert!(!output.status.success());
+	assert_eq!(
+		String::from_utf8_lossy(&output.stderr).trim(),
+		"vangod: invalid cache request: --group requires --system"
+	);
 }
 
 #[test]
@@ -452,6 +491,34 @@ async fn observations_are_recent_per_invocation_and_never_cross_namespaces() {
 	assert!(agent.input_sets(invocation).await.is_err());
 	let recent = client.input_sets(invocation).await.unwrap();
 	assert_eq!(recent, sets.into_iter().rev().take(4).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn recommitting_a_cached_action_records_its_trimmed_observation_again() {
+	let fixture = Fixture::new();
+	let _daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	let invocation = hash("trimmed");
+	let commit = |input: u8| {
+		let inputs = InputSet([("src/lib.rs".to_owned(), hash([input]))].into());
+		let submission = Submission {
+			observation: Some(Observation {
+				invocation,
+				inputs: inputs.clone(),
+			}),
+			..action(hash([input]), vec![])
+		};
+		let client = client.clone();
+		async move { (client.commit(submission).await.unwrap(), inputs) }
+	};
+	let (_, main) = commit(0).await;
+	// Four newer input sets of the same invocation trim main's observation, but not its action.
+	for input in 1..=4 {
+		commit(input).await;
+	}
+	assert!(!client.input_sets(invocation).await.unwrap().contains(&main));
+	assert_eq!(commit(0).await.0, CommitOutcome::AlreadyPresent);
+	assert_eq!(client.input_sets(invocation).await.unwrap()[0], main);
 }
 
 #[cfg(target_os = "linux")]
