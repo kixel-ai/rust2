@@ -506,7 +506,13 @@ async fn a_hub_streams_concurrent_restores_in_bounded_memory() {
 
 #[test]
 fn hub_and_remote_flags_are_checked() {
-	let root = tempfile::tempdir().unwrap();
+	let mut builder = tempfile::Builder::new();
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		builder.permissions(fs::Permissions::from_mode(0o700));
+	}
+	let root = builder.tempdir().unwrap();
 	let run = |args: &[&str]| {
 		Command::new(env!("CARGO_BIN_EXE_vangod"))
 			.arg("--socket")
