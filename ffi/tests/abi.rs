@@ -21,7 +21,11 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 mod rust2_std;
 
 fn runtime() -> PathBuf {
-	Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime").join("std")
+	Path::new(env!("CARGO_MANIFEST_DIR"))
+		.parent()
+		.unwrap()
+		.join("runtime")
+		.join("std")
 }
 
 fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
@@ -79,11 +83,7 @@ const OPAQUE: [(&str, &str); 4] = [
 
 /// The private constants a binding hard-codes, by file and name, which the snapshot holds
 /// beside every `pub` one. A private constant apart from these is the runtime's own.
-const WIRE: [(&str, &str); 10] = [
-	// rt.dart's reading of a message posted to an isolate's port.
-	("dart.rs", "WAKE"),
-	("dart.rs", "DROP"),
-	("dart.rs", "RUN"),
+const WIRE: [(&str, &str); 7] = [
 	// A `Bound`'s kinds.
 	("lib.rs", "UNBOUNDED"),
 	("lib.rs", "INCLUDED"),
@@ -310,12 +310,12 @@ fn snapshot_sees_a_discriminant() {
 #[test]
 fn snapshot_sees_a_constant() {
 	// A private one a binding hard-codes, and any `pub` one, but no other private one.
-	assert!(changes_in("dart.rs", "const WAKE: i64 = 0;", "const WAKE: i64 = 4;"));
-	assert!(!changes("const WAKE: i64 = 0;", "const WAKE: i64 = 4;"));
+	assert!(changes_in("node.rs", "const WIDE: u32 = 0;", "const WIDE: u32 = 4;"));
+	assert!(!changes("const WIDE: u32 = 0;", "const WIDE: u32 = 4;"));
 	assert!(!changes_in("node.rs", "const SPIN: u64 = 20;", "const SPIN: u64 = 50;"));
 	assert!(changes(
-		"pub mod dart { pub const RUN: i64 = 2; }",
-		"pub mod dart { pub const RUN: i64 = 3; }"
+		"pub mod node { pub const RUN: i64 = 2; }",
+		"pub mod node { pub const RUN: i64 = 3; }"
 	));
 	// A function's own constants are its own.
 	assert!(!changes(

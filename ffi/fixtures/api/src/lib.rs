@@ -1621,8 +1621,7 @@ impl Channel {
 	}
 
 	/// Sends from another thread, before it returns, so the wake lands from that thread, as
-	/// an async runtime's worker wakes a task: the one way Dart, whose isolates share no
-	/// object, has to wake from another thread.
+	/// an async runtime's worker wakes a task.
 	#[cfg(not(target_arch = "wasm32"))]
 	pub fn send_from_thread(&self, payload: Bytes) {
 		std::thread::scope(|scope| {
@@ -3407,8 +3406,7 @@ impl std::ops::Deref for Guarded {
 }
 
 /// A value whose derived `PartialEq` and `Hash` reach no user code but walk a string as
-/// long as the caller makes it: a leaf in Python, but no Dart leaf call, which would stall
-/// the isolate group's garbage collector that long.
+/// long as the caller makes it: a leaf in Python, which keeps the GIL across it.
 #[derive(Debug, PartialEq, Hash)]
 pub struct Labeled {
 	label: String,
@@ -3732,7 +3730,7 @@ pub fn fingerprint(hex: &str) -> Result<[u8; 4], String> {
 	Ok(sum)
 }
 
-/// An enum whose variant Dart would name as the class of `[u8; 4]`, which keeps them apart.
+/// An enum whose variant a binding could name as the class of `[u8; 4]`, which keeps them apart.
 pub enum Array {
 	U8x4(u8),
 }
@@ -5515,8 +5513,7 @@ pub fn beats(beat: Box<dyn Beat>) -> u32 {
 	beat.beat()
 }
 
-/// A cancellation at a step, named as a class Dart's runtime declares: Dart's name takes a
-/// trailing `_`.
+/// A cancellation at a step, named as a class a binding's runtime could declare.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cancelled {
 	pub step: u8,
@@ -5605,7 +5602,7 @@ pub mod clash {
 		pub db: u8,
 	}
 
-	/// A span `width` wide: its method `width`, which Swift, Go, and Dart cannot name as the
+	/// A span `width` wide: its method `width`, which Swift and Go cannot name as the
 	/// field, and its own `to_string`, which C cannot name as `Display`'s.
 	#[derive(Clone, Copy, Debug, PartialEq)]
 	pub struct Span {
@@ -5680,8 +5677,7 @@ pub mod clash {
 			self.value
 		}
 
-		/// Whether it is not zero, by a name Dart's type of the result takes, as fastrand's
-		/// `bool` is.
+		/// Whether it is not zero, by the name of its result's type, as fastrand's `bool` is.
 		pub fn bool(&self) -> bool {
 			self.value != 0
 		}
@@ -5791,8 +5787,7 @@ pub mod clash {
 	}
 
 	impl Level {
-		/// Its place from one, by the name of what every Dart enum has, as petgraph's
-		/// `Direction::index` is.
+		/// Its place from one, as petgraph's `Direction::index` is.
 		pub fn index(self) -> u8 {
 			self as u8 + 1
 		}
@@ -5968,8 +5963,8 @@ pub mod clash {
 		Clear,
 	}
 
-	/// A tank with a variant named as C#'s type parameter of a call generic over its input's
-	/// output, which `awaited`, written inside the enum's class, names apart.
+	/// A tank with a variant named as a binding's type parameter of a call generic over its
+	/// input's output could be, which `awaited`, written inside the enum's class, names apart.
 	#[derive(Clone, Copy, Debug, PartialEq)]
 	pub enum Tank {
 		TOutput(u8),
@@ -6410,7 +6405,7 @@ pub enum Rank {
 pub enum Tier {
 	Low,
 	High,
-	/// Named as Dart's comparison methods are, which its constants keep apart.
+	/// Named as a comparison method, which its constants keep apart.
 	CompareTo,
 	PartialCompareTo,
 }
@@ -6478,7 +6473,7 @@ impl Spot {
 		Ok(Self { x, y })
 	}
 }
-/// A type named as Kotlin's and Dart's deprecation annotation, which the bindings' own
+/// A type named as Kotlin's deprecation annotation, which the bindings' own
 /// annotations must not resolve to.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Deprecated {
@@ -6486,12 +6481,12 @@ pub struct Deprecated {
 	/// Named as the Swift record's own conversion, which its stored field must not be.
 	#[deprecated]
 	pub lower: u32,
-	/// Named as Dart's annotation, which its sibling's must not resolve to.
+	/// Named as a deprecation annotation, which its sibling's must not resolve to.
 	pub deprecated: bool,
 }
 
-/// A function named as Dart's deprecation annotation, which the deprecated items after it
-/// must not resolve to.
+/// A function named as a deprecation annotation, which the deprecated items after it must not
+/// resolve to.
 pub fn deprecated(note: u8) -> u8 {
 	note
 }

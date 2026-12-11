@@ -4,7 +4,7 @@ What [rust2-ffi](../../ffi/README.md)'s bindings cost over Rust, per language, o
 stand-in `just ffi bench` exports, against BoltFFI's numbers below as targets.
 
 ```bash
-mbx setup  # once: the warm export rows build through mbx's Cargo shim, 1.31 or later
+mbx setup  # once: the warm export rows build through mbx's Cargo shim, 1.32 or later (the web rows measured on 2.0)
 nix develop .#bench --command just ffi bench  # build, run 3 rounds, and write ffi/target/bench/report.md
 nix develop .#bench --command just ffi bench-run 5  # rerun what `bench` built, 5 rounds
 nix develop .#android --command just ffi bench-android  # the Kotlin rows on HotSpot and on the Android device adb reaches
@@ -14,8 +14,7 @@ nix develop .#android --command just ffi bench-android  # the Kotlin rows on Hot
 on the stand-in's API from Rust, and `moq-c.c` moq's hand-written rs/libmoq, which
 has only the stamped write. `export.ts` runs on Node and, through `browser.ts`, in
 headless Chromium and Firefox, over a wasm32-wasip1 build of the stand-in
-([TypeScript](#typescript)), and on Hermes through the React Native binding of the export
-([React Native](#react-native)), and on Node through the Node binding's addon
+([TypeScript](#typescript)), and on Node through the Node binding's addon
 ([Node-API](#node-api)). Each program runs its cases twice and prints the second,
 so a JIT has warmed up, in wall time and in the process's CPU time on every thread.
 `just ffi bench-run` runs each program once a round, records the 1-minute load average
@@ -44,8 +43,7 @@ borrows and lazy borrowing iterators against today's lent handles and eager coll
 | shared getter, own getter | the u64 getter the same way | none |
 | record return | `track.largest()`: an `Option` of two `u64`s, copied across | `track.info()`, a record |
 | object return | `track.info()`: a new handle, freed | none |
-| field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, Python, and Dart alone | none |
-| hop call, hop field | Dart's handle call and field read while Rust holds a closure of the isolate | none |
+| field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, and Python alone | none |
 | write | a group of 100 B `Frame` records with one `Timestamp`: `track.append_group` writes the first and `group.write_frame` writes the rest | `write_frame` |
 | stamped write | the same with a new `Timestamp` per frame, as a caller holding a `u64` must | none |
 | ready read | a 100 B frame written, then read through a new future ready at its first poll | `await noop_async()`, plus a write |
@@ -53,7 +51,7 @@ borrows and lazy borrowing iterators against today's lent handles and eager coll
 | reader loop | one reader and writer live for all groups, including their handoff; Go waits for a real pending poll before writing | none |
 | Swift drained reader | a separate executor diagnostic: one reader drained before each write, without a writer task or permit handoff | none |
 | `payload-byte` | read the first byte of the 100 B payload already returned in the `Frame` record | none |
-| `ready-read[size]` | ready reads of the same cached frame through fresh readers, from 16 B to 1 MiB in TypeScript and C# | none |
+| `ready-read[size]` | ready reads of the same cached frame through fresh readers, from 16 B to 1 MiB in TypeScript | none |
 | throughput | groups of 100 frames written and read across the binding, each returned payload's first byte touched, about 64 MiB | throughput |
 
 The historical `payload` and `payload[size]` timings below measured a separate getter.
@@ -67,21 +65,18 @@ each equals its single-thread row. A clone is a new handle over the same Rust va
 both cases share moq's own state and differ only in the binding's: the gap between them is
 what a binding's run-time checks cost under contention. The handle call also takes moq's
 read lock, which all four threads share in both cases; the getter takes none. C, C++,
-Kotlin, Swift, Python, and C# use OS threads, and Go goroutines. Dart has no number: an
-isolate cannot receive another's object, so no two threads ever borrow one handle.
-TypeScript and React Native have none either: the module runs on the one JavaScript thread
-that loaded it.
+Kotlin, Swift, and Python use OS threads, and Go goroutines.
+TypeScript has none: the module runs on the one JavaScript thread that loaded it.
 
 A woken read starts its read the language's own way: by polling in C, C++, and Rust; a
 `Task` and a yield in Swift and Python; a goroutine and a yield in Go; an undispatched
-coroutine in Kotlin; an eager call in Dart; a `ValueTask` made before the write in C#,
-whose wake polls it again on the thread pool; and in TypeScript, a promise made before the
+coroutine in Kotlin; and in TypeScript, a promise made before the
 write, which polls once and pends. So it measures a task's start and its
 wake, and in Swift, Python, and Go, a read the scheduler had not yet started is ready
 instead of woken.
 
 The `loop` case removes task creation per frame: one reader loops over all groups and
-one writer supplies them. Kotlin, Python, Dart, Swift, C#, and TypeScript include a permit handoff per
+one writer supplies them. Kotlin, Python, Swift, and TypeScript include a permit handoff per
 frame and an acknowledgement before advancing groups, bounding queued work. Swift runs
 on its default global pool. Its writer can race the read's first poll, so this is a
 streaming workload, not an isolated measurement of every read suspending.
@@ -166,8 +161,6 @@ between two runs:
 | Swift | 52% (`throughput[16384]`), 8.8% in another pair | leaves: the global executor's threads interleave by time |
 | Go | 362% (`stamped`), 330% (`record`), 84% (`loop`) | leaves: its collector and scheduler run inside each case, and its preemption signal crashes Callgrind unless `GODEBUG=asyncpreemptoff=1` |
 | Kotlin | 172% (`call`), 108% (`getter`) | leaves: without the warm-up, the JIT's and collector's threads compile and collect inside each case, and the JVM's C2 code crashes under Valgrind unless its implicit null checks are off |
-| Dart | does not run | leaves: the VM maps its code at an address hint off a page boundary, which Valgrind refuses |
-| C# | not measured | leaves until a pair of runs holds: CoreCLR's tiered JIT and collector run on their own threads |
 | TypeScript (Node) | 0.0003% (`payload[16]`), measured 2026-11-24 on **fedora** under rust2-bench, now swole | joins: see below |
 
 Node, 24.22.2, holds still only once neither V8 nor moq reads time while counted. V8
@@ -278,9 +271,7 @@ A leaf is a call the export proves runs no code but std's and the glue's, waits 
 lock, and calls no binding: a method or `pub` field of a `Send` object, taking and returning
 scalars, whose body and each `Deref`'s on the way its MIR proves so, or a `PartialEq` or
 `Hash` derived down to primitives ([`Abi::leaf`](../../ffi/src/abi.rs)).
-Python keeps the GIL across one, Dart makes it a leaf call (`isLeaf`) to the C function
-itself on the isolate's thread, with no serving thunk, no thread hop, and no `_Arena`, and
-Kotlin marks its native method `@FastNative` ([Kotlin on ART](#kotlin-on-art)).
+Python keeps the GIL across one, and Kotlin marks its native method `@FastNative` ([Kotlin on ART](#kotlin-on-art)).
 The `field` case reads `track::Info::priority`, a field; the u64 getter, `demand.start()`,
 a method returning one, is a leaf since the export reads its body ([below](#leaf-bodies)).
 
@@ -411,7 +402,7 @@ SDKs. Compiled as a program class, R8 keeps it on the methods only by the rule n
 against android.jar's own class, R8 keeps it with no rule, so a build against SDK 34 or
 later leaves the file out, and a build from source of two exports in an app compiles one
 copy, since D8 refuses a class defined twice. Only leaves whose `eq` and `hash` walk no value of a caller's size are
-marked, as Dart's leaf calls are.
+marked.
 
 `just ffi android` passes, with these rules, on API 24 (Android 7, which ignores the
 annotation), 28, 30, and 35.
@@ -1145,9 +1136,9 @@ only when it models every flag on its command line, which from 1.31 includes the
 `-Zalways-encode-mir`, `-Zmir-opt-level=1`, and the web target's `-Zinline-mir=no`
 ([jdx/mr-boxington#1003](https://github.com/jdx/mr-boxington/issues/1003)), and only when
 it can name every path it reads by a root it maps, such as the workspace, the target, a
-package's own directory, or cargo's registry. It maps none under `/nix/store` ("absolute
-path has no stable cache mapping"), where the dev shell's MIR sysroot and the toolchain's
-std sources live.
+package's own directory, cargo's registry, or a `/nix/store` path
+([jdx/mr-boxington#1028](https://github.com/jdx/mr-boxington/pull/1028), from 1.32), where the
+dev shell's MIR sysroot and the toolchain's std sources live.
 
 `bench-run`'s Build table times each export cold, uncached, and warm, through mbx from a
 store one export filled. Measured 2026-11-25 on **desktop** at rust2 `79b9ee89` with mbx
@@ -1159,21 +1150,31 @@ warm run's `mbx explain --last`:
 | export | cold wall s | cold CPU s | warm wall s | warm CPU s | warm, mbx |
 |---|---|---|---|---|---|
 | native | 27.6 | 114.8 | 8.1 | 12.5 | 332 hits; the facade under the wrapper |
-| web, std from the dev shell's MIR sysroot | 34.2 | 73.7 | 41.0 | 54.2 | 76 hits; 104 unconsulted; the facade; the walk's 2 |
-| web, `-Zbuild-std` (`RUST2_TS_SYSROOT=`) | 45.7 | 95.9 | 40.4 | 42.3 | 197 hits; std's 13 unconsulted; the facade; the walk's 2 |
 | native, the stand-in a member of moq's workspace | 28.2 | 122.5 | 21.4 | 31.3 | 315 hits; the facade and 16 units of its siblings under the wrapper |
+
+The web exports, which mbx 1.31 served only in part (76 of 180 crates over the MIR sysroot,
+every crate but std's 13 under `-Zbuild-std`, `/nix/store` paths being unkeyed), measured
+again 2026-12-10 on **fedora**, a shared host, at rust2 `03f8cf16bc` with mbx 2.0.0 and a
+release rust2-ffi, each from an emptied target into a fresh store of its own, 3 rounds,
+medians. The warm run is `just ffi bench-run`'s. The filling one is not: it is the run through
+mbx that fills the store, which `bench-run` leaves untimed, so it carries the cost of
+storing each crate, where `bench-run`'s uncached cold run, mbx's shim off, does not.
+The load average, the mean of the 1-minute values before and after each run, was 33 to 45
+over the filling runs and 27 to 48 over the warm ones, so the wall times carry it. The last
+column is each warm cargo's own `mbx[cache]` line, the facade's check and then the walk's:
+
+| export | filling wall s | filling CPU s | warm wall s | warm CPU s | warm peak RSS | warm, mbx |
+|---|---|---|---|---|---|---|
+| web, std from the dev shell's MIR sysroot | 62.8 | 114.7 | 43.0 | 33.6 | 2.3 GiB | 174 hits, 1 bypassed; the walk's 4 hits, 2 bypassed |
+| web, `-Zbuild-std` (`RUST2_TS_SYSROOT=`) | 76.5 | 135.4 | 28.9 | 25.9 | 2.3 GiB | 205 hits, 1 bypassed; the walk's 4 hits, 2 bypassed |
 
 - **Native**: every crate but the facade is served, and the warm export costs a tenth of
   the cold one's CPU.
-- **Web over the MIR sysroot**: only build scripts and proc macros are served. Every crate
-  for wasm32 names the sysroot in `--sysroot`, so mbx neither looks it up nor stores it, and
-  the warm export saves only the host's crates.
-- **Web over `-Zbuild-std`**: every moq crate is served, and std's 13 crates, whose sources
-  are the toolchain's under `/nix/store`, compile each time. Warm, it costs 12 CPU seconds
-  less than over the sysroot, cold 22 more.
+- **Web**: mbx serves every dependency crate, std's included under `-Zbuild-std`; the
+  facade and the walk's glue still run, and the walk's 4 hits are mbx's too.
 - **The walk**, the glue crate's second check, compiles the glue's build script and library
-  under the wrapper, which analyzes the library and so cannot be served; it reuses every
-  other crate from the check's target directory.
+  under the wrapper, which analyzes the library and so cannot be served; cargo also
+  requests 4 more compilations in the facade's target directory, which mbx serves.
 - **Inside a larger workspace**, as moq's own `moq-ffi` is, the facade's siblings are
   workspace members, which mbx leaves to the wrapper: they cost the warm export 13 s wall
   and 19 CPU seconds more than the stand-in's 8 and 12, two and a half times its CPU.
@@ -1251,8 +1252,8 @@ one thread to analyze and generate, and a release build under 20 seconds.
 Which build of rust2-ffi serves the queue was measured the same day on **desktop** at a load
 average of 16 to 34, the stand-in's export alone and then the queue's whole `ffi` test phase
 (`just test` since `origin/main`: the surface check, `moq-c`, and `cargo test`, through
-`quest gate`). Cold removes `ffi/target`; warm touches `ffi/src/main.rs`, so rust2-ffi
-rebuilds and nothing else does. Each is one run, so a gap under about 20 percent is noise.
+`quest gate`). Cold removes `ffi/target`; warm touches `ffi/src/main.rs`, which then held
+rust2-ffi's code, so rust2-ffi rebuilds and nothing else does. Each is one run, so a gap under about 20 percent is noise.
 
 | rust2-ffi's dev profile | export alone | build | `just test`, cold | `just test`, warm |
 |---|---|---|---|---|
@@ -1319,131 +1320,6 @@ million were still held at the loop's end, and each cost 628 ns against a dispos
 while the memory has grown by no more than a third since none were lent, which bounds
 a returned slice that keeps a larger buffer whole; it copies past either.
 
-## C#
-
-Measured 2026-11-22 on **desktop** (Intel Core Ultra 7 270K Plus, 24 threads) at rust2
-`34d46770` with returned bytes lent past 512, moq `1aa86d5e`, .NET 10.0.14 on CoreCLR's
-tiered JIT, beside C from the same export, in turn for 3 rounds at a load of 30 from other
-agents' builds, so read the C# column against C's from the same runs, not against the
-tables above. CPU time, ns per call, and MB per CPU second for throughput:
-
-| case | C | C# |
-|---|---|---|
-| `track.is_closed()`, a handle call | 16 | 34 |
-| `demand.start()`, a u64 getter | 8.4 | 22 |
-| the getter on 4 threads, one shared handle | 11 | 24 |
-| the getter on 4 threads, a clone each | 9.3 | 21 |
-| `track.largest()`, a record return | 28 | 71 |
-| `track.info()`, an object return | 35 | 115 |
-| `info.priority`, a field | 8.8 | 24 |
-| `group.write_frame(at, frame)`, 100 B | 164 | 175 |
-| the same, with a new `Timestamp` each | 178 | 261 |
-| a 100 B frame written and read, ready | 303 | 422 |
-| the same, read after a wake | 444 | 5,159 |
-| `frame.payload`, 100 B | 26 | 64 |
-| throughput, 100 B frames | 307 | 188 |
-| throughput, 1 KiB | 2,564 | 1,408 |
-| throughput, 64 KiB | 7,869 | 5,447 |
-| throughput, 1 MiB | 7,841 | 6,198 |
-
-`frame.payload` by size, C# alone, ns per call: 16 B 47, 64 B 54, 100 B 56, 256 B 79,
-1 KiB 81, 4 KiB 88, 64 KiB 87, 1 MiB 85. Past 512 bytes it lends Rust's buffer, so a read
-costs the same at any size; at 1 KiB, a copy measured 111. Before the lend, a copy into a
-managed array from the large object heap, 1 MiB frames ran at 1,832 MB/s against C's
-10,422. What separates 1 MiB from C now is the write: per frame, `write_frame` took 240 µs
-at 1 MiB against 5 at 64 KiB, Rust allocating its copy of the frame in fresh pages, while
-the read stayed under 0.4 µs.
-
-A call holds its handle as Kotlin's and Go's do ([Concurrent calls](#concurrent-calls)).
-Before it did, with a count of its own on each object that every call wrote, 4 threads
-sharing one handle cost 208 ns a getter, against 37 on a clone each, at a load of 22. A
-woken read awaits a `ValueTask` whose wake posts its next poll to the thread pool, never
-running it inside Rust's wake, so a pool thread's handoff dominates it.
-
-## React Native
-
-`just ffi rn-bench`, which `just ffi bench` runs, takes `export.ts` over the export's React
-Native binding on Hermes off a device: the TurboModule's JSI module and moq's library in
-`ffi/tests/rn_host.cpp`, an event loop that runs what the module posts, as React Native's JS
-thread does, on the flake's Hermes, built from source at the tag React Native 0.88.1 pins.
-The script is bundled by esbuild, sloppy, with async generators lowered, as React Native's
-Babel preset does, but classes and their private fields kept, as Hermes V1 runs them.
-The preset lowers a private field to a property under a unique key (its `loose` mode),
-which esbuild cannot; esbuild would lower one into a `WeakMap`, which cost a record return
-1,112 ns of CPU and an object return 979 in one run, against 530 and 753 kept. The host
-gives `process.cpuUsage` from `getrusage`, so its CPU columns count every thread, Hermes's
-collector's included.
-
-Measured 2026-11-23 on **desktop**, an Intel Core Ultra 7 270K Plus (24 threads), at rust2
-`4731dbb2` plus this harness, moq `1aa86d5e`, 3 rounds at a load average of 7 to 18, with C
-and Node from the same rounds for scale: Node runs the wasm32 stand-in's web binding, as
-[TypeScript](#typescript) does. Hermes `260318099.0.5`, Node 24.22.2, GCC 16.2.0, the export's
-default `release` profile. CPU ns per call:
-
-| call | C | Node | React Native (Hermes) |
-|---|---|---|---|
-| `track.is_closed()`, a handle call | 18 | 49 | 205 |
-| `demand.start()`, a u64 getter | 10 | 43 | 196 |
-| `track.largest()`, a record return | 28 | 63 | 572 |
-| `track.info()`, an object return | 35 | 110 | 857 |
-| `group.write_frame(at, frame)`, 100 B | 171 | 202 | 1,358 |
-| the same, with a new `Timestamp` each | 177 | 301 | 2,232 |
-| a 100 B frame written and read, ready | 285 | 569 | 3,315 |
-| the same, read after a wake | 421 | 1,429 | 6,155 |
-| one reader and writer, with their handoff |  | 1,535 | 6,886 |
-| `frame.payload`, 100 B | 20 | 136 | 2,213 |
-
-| frame, MB per CPU second | C | Node | React Native (Hermes) |
-|---|---|---|---|
-| 100 B | 329 | 116 | 16 |
-| 1 KiB | 2,675 | 1,260 | 148 |
-| 16 KiB | 10,303 | 7,388 | 1,927 |
-| 64 KiB | 13,242 | 6,429 | 2,598 |
-| 1 MiB | 26,220 | 4,958 | 3,693 |
-
-Hermes interprets the script, as React Native runs it, so a call costs 4 to 10 times
-Node's: the handle call, a
-JSI host function's dispatch, its argument's check, and the C call, is 205 ns, and each
-value a call makes in JavaScript, a record's object or a handle, adds hundreds more. A wake
-posts the read's next poll to the event loop, as a wake from another thread would, which
-costs the woken read 2.8 µs over the ready one.
-
-`frame.payload` copies the bytes up to 4 KiB, and past them lends Rust's buffer, whose
-native state frees it, with an `at` and a dispose that are each a host call. Measured
-2026-11-23 on **fedora**, an AMD Ryzen 9 9950X (32 threads), at rust2 `779cf315` plus this
-change, moq `1aa86d5e`, 3 rounds at a load average of 6 to 18, by the host built with the
-module forced to copy every size, and to lend every size, wall ns per call: the benchmark's
-`frame.payload` with a byte read, then the same with `slice()` in its place, then with the
-bytes written back to Rust in a frame, as a relay does.
-
-| bytes | read a byte, copy / lend | `slice()`, copy / lend | written back, copy / lend |
-|---|---|---|---|
-| 256 B | 784 / 1,089 | 1,032 / 1,529 | 1,968 / 2,320 |
-| 1 KiB | 875 / 1,095 | 1,255 / 1,606 | 1,956 / 1,924 |
-| 2 KiB | 952 / 1,107 | 1,147 / 2,264 | 2,225 / 2,071 |
-| 4 KiB | 1,057 / 1,050 | 1,342 / 1,967 | 2,616 / 2,361 |
-| 8 KiB | 1,426 / 1,359 | 1,510 / 2,268 | 3,342 / 2,809 |
-| 16 KiB | 1,977 / 996 | 1,621 / 2,920 | 4,640 / 3,377 |
-
-A read of a byte breaks even at 4 KiB in wall time, and in CPU time between 8 and 16 KiB,
-since the lend's CPU counts the collector finalizing its native state: 1,052 against 1,212
-ns at 4 KiB. A copy's `slice()` is one `set` in the engine, still the cheaper at 16 KiB; a
-loop by index, as it was, took 78 µs at 4 KiB. A copy written back costs Rust a second copy,
-so a relay's lend pays from 2 KiB, by 10% at 4 KiB. The threshold is 4 KiB, where the byte
-read the benchmark times breaks even. Past it a lend saves the copy, 150 µs at 1 MiB, where
-each copy's allocation faults its pages in. The benchmark's own 100 B `frame.payload`, lent in the table above, is a copy
-since: 723 ns of wall time and 721 of CPU in the same rounds, against 930 and 1,037 lent.
-
-The binding's generated files, as [Size](#size) counts them, at the same revision, beside
-C's header of the same export (2,483 KiB raw, 315 KiB gzipped):
-
-| React Native | files | raw | gzip |
-|---|---|---|---|
-| the TypeScript, as the web's | 582 | 2,747 KiB | 842 KiB |
-| the JSI module and TurboModule, C++ | 4 | 4,666 KiB | 270 KiB |
-| the package's podspec, CMake list, iOS loader, and manifests | 5 | 3 KiB | 2 KiB |
-| all | 591 | 7,416 KiB | 1,113 KiB |
-
 ## Node-API
 
 The `ts-addon` column runs `export.ts` on Node over the Node binding of the export: the
@@ -1480,7 +1356,7 @@ wasm32. Node 24.22.2, the export's default
 
 Each native function converts its own arguments, holds its handles in the addon's table,
 and throws a failed status, so a call of numbers and handles alone is one call in its
-TypeScript, as on React Native, and costs 18 to 27 ns less than wasm32's. Before it, in
+TypeScript, and costs 18 to 27 ns less than wasm32's. Before it, in
 the same rounds, the addon's handle call cost 86 ns, its getter 71, and its object return
 198, each running the web's `rt.enter`, `rt.hold`, status slot, and `rt.leave` around the
 call. The crossing itself costs 24 to 30 ns, where V8 compiles a call into wasm inline with
@@ -1640,7 +1516,7 @@ against the same commit without the change.
   Rust promises distinct addresses, for under 1%. The export passes neither. Android's NDK
   links with the same lld after the same LTO; MSVC builds already get `/OPT:ICF` from
   rustc. macOS `ld64` went unmeasured, since it too sees only what MergeFunctions left, and
-  the static libraries Swift, React Native, Go, and C ship are folded, if at all, by the
+  the static libraries Swift, Go, and C ship are folded, if at all, by the
   consumer's own link.
 - **A glue-only opt level slows moq too.** The glue package is the crate that runs fat LTO,
   and LLVM picks the whole module's inlining threshold from its opt level, so `"s"` on the

@@ -10,7 +10,7 @@ Decided 2026-12-07 (maintainer, `/quest-import` on [#1512](https://github.com/ki
 
 Root cause (widened by [#1506](https://github.com/kixel-ai/rust2/pull/1506) and [#1490](https://github.com/kixel-ai/rust2/pull/1490)):
 
-- `Abi::homed` in `ffi/src/abi.rs` only treats top-level `Type::Option` and `&mut Option` as possibly absent (`Abi::optional`), and checks `self.value_named(owner).is_some_and(|ty| unsent(&ty))` (`abi.rs:1864-1874`) unconditionally for value receivers. A call such as `fn f(badges: Vec<Badged>) -> Local` invoked with an empty list (or a record/enum/tuple/box/ref whose `!Send` handles may all be absent) receives no `_homed` twin, so on Node, Dart, Go, and React Native it executes on an ephemeral worker thread and strands the returned `!Send` value.
+- `Abi::homed` in `ffi/src/abi.rs` only treats top-level `Type::Option` and `&mut Option` as possibly absent (`Abi::optional`), and checks `self.value_named(owner).is_some_and(|ty| unsent(&ty))` (`abi.rs:1864-1874`) unconditionally for value receivers. A call such as `fn f(badges: Vec<Badged>) -> Local` invoked with an empty list (or a record/enum/tuple/box/ref whose `!Send` handles may all be absent) receives no `_homed` twin, so on Node and Go it executes on an ephemeral worker thread and strands the returned `!Send` value.
 
 Implementation:
 

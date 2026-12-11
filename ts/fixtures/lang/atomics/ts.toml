@@ -1,2 +1,0 @@
-package = "lang-atomics-fixture"
-roots = ["harness::run", "harness::op"]

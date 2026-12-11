@@ -1,4 +1,4 @@
-"""Build and check the Python wheels, Swift package, C archives, Go module, Kotlin jar and Android library, Dart package, web package, and React Native package of a crate's rust2-ffi export.
+"""Build and check the Python wheels, Swift package, C archives, Go module, Kotlin jar and Android library, and web package of a crate's rust2-ffi export.
 
 bindings.yml runs each step on the host it needs; release.yml is the caller `init` writes.
 Every fact about the package comes from Cargo metadata or the export, so nothing here
@@ -20,7 +20,6 @@ import os
 from pathlib import Path
 import posixpath
 import plistlib
-import queue
 import re
 import shlex
 import shutil
@@ -59,10 +58,6 @@ APPLE_TARGETS = {
     "aarch64-apple-ios-sim": "ios",
     "aarch64-apple-ios-macabi": "maccatalyst",
 }
-# The OS each Apple slice is built for: the Swift package's floors, but iOS's device and
-# simulator at React Native's, `min_ios_version_supported`, as its package takes them too.
-APPLE_BUILD = {**{target: SWIFT_PLATFORMS[platform] for target, platform in APPLE_TARGETS.items()},
-               "aarch64-apple-ios": "15.1", "aarch64-apple-ios-sim": "15.1"}
 # Each Apple library's SDK and clang target, at a floor: for the link that finds what a slice
 # calls, and for `coexist`'s.
 APPLE_LINKS = {
@@ -126,22 +121,6 @@ GO_TARGETS = {
     "x86_64-linux-android": "android_amd64",
     "aarch64-linux-android": "android_arm64",
 }
-# Every target the Dart package ships a library for, by the oldest system it loads on, which
-# its hook checks an app's against: Flutter's own floors, Android API 24, iOS 13, and macOS
-# 10.15. Every arm64 Mac runs macOS 11, Rust's floor there, and Linux's and Windows' floors
-# are the wheels'.
-DART_TARGETS = {
-    "x86_64-unknown-linux-gnu": None,
-    "aarch64-unknown-linux-gnu": None,
-    "aarch64-apple-darwin": None,
-    "x86_64-apple-darwin": "10.15",
-    "aarch64-apple-ios": "13.0",
-    "aarch64-apple-ios-sim": "13.0",
-    "x86_64-pc-windows-msvc": None,
-    "aarch64-linux-android": "24",
-    "armv7-linux-androideabi": "24",
-    "x86_64-linux-android": "24",
-}
 # Every Android ABI the AAR holds a library of, by the target built for it.
 ANDROID_TARGETS = {
     "aarch64-linux-android": "arm64-v8a",
@@ -151,24 +130,6 @@ ANDROID_TARGETS = {
 # Every target the desktop jar bundles a library for, which its Kotlin loads on that host:
 # the wheels', as moq's jar ships.
 JVM_TARGETS = WHEEL_TARGETS
-# Every Android ABI React Native's package holds a static library of, by the target built for
-# it: its template's `reactNativeArchitectures`, each of which an app builds by default.
-RN_ANDROID_TARGETS = {
-    "aarch64-linux-android": "arm64-v8a",
-    "armv7-linux-androideabi": "armeabi-v7a",
-    "i686-linux-android": "x86",
-    "x86_64-linux-android": "x86_64",
-}
-# React Native's iOS slices, the device's and the simulator's: the Swift package's, at React
-# Native's floor.
-RN_IOS_TARGETS = ("aarch64-apple-ios", "aarch64-apple-ios-sim")
-# The simulator React Native's consumer runs on, as macOS runners are arm64.
-IOS_SIMULATOR = "aarch64-apple-ios-sim"
-# The React Native release the package's consumer app is made with: the generator's floor.
-REACT_NATIVE = "0.88.1"
-# The community CLI whose `init` makes that app, and the esbuild that bundles its check.
-RN_CLI = "21.0.0"
-ESBUILD = "0.28.2"
 # The ABI the AAR's consumer runs on, in the emulator GitHub's x64 runners run at speed.
 ANDROID_EMULATOR = "x86_64-linux-android"
 # The oldest Android the AAR loads on: moq's floor, which the exporter's nightly emulator runs.
@@ -209,8 +170,7 @@ ZIP_EPOCH = backend.ZIP_EPOCH
 # and dlltool names a Windows GNU library's import symbols after one target directory, from any checkout.
 LINK = Path("C:/rust2-ffi") if sys.platform == "win32" else Path("/tmp/rust2-ffi")
 # The target directory every build of a target shares unless one of its settings keeps it
-# apart: the wheels', the C, Dart, and JVM libraries', and the Go module's and React Native's
-# static libraries. Cargo reuses each dependency built with the same features, profile, and
+# apart: the wheels', the C and JVM libraries', and the Go module's static libraries. Cargo reuses each dependency built with the same features, profile, and
 # flags, and relinks each generated crate after the previous build has taken its library.
 # The Swift and Android libraries' line tables change the profile, which shares nothing, and
 # an Apple build at a deployment target of its own builds apart, since cargo does not rebuild
@@ -287,7 +247,6 @@ def facts(manifest):
         "repository": package.get("repository"),
         "homepage": package.get("homepage"),
         "authors": package.get("authors") or [],
-        "readme": package.get("readme"),
         "lib": library(package),
         "dir": str(path.parent),
         "workspace": meta["workspace_root"],
@@ -317,10 +276,12 @@ def python_floor(export, abi="abi3"):
 
 
 def licenses(info):
-    """The license files the package names, or else those beside its manifest or workspace."""
+    """The license files the package names, or else those beside its manifest, its workspace, or its repository's root."""
     if info["license_file"]:
         return [Path(info["dir"]) / info["license_file"]]
-    for root in (Path(info["dir"]), Path(info["workspace"])):
+    workspace = Path(info["workspace"])
+    repository = next((root for root in (workspace, *workspace.parents) if (root / ".git").exists()), workspace)
+    for root in (Path(info["dir"]), workspace, repository):
         found = sorted(p for p in root.iterdir() if p.is_file() and re.match(r"(LICEN[CS]E|COPYING)", p.name))
         if found:
             return found
@@ -638,8 +599,7 @@ def digest(export, lib):
     # would put `FastNative.kt` after `api.kt` there alone.
     def files(part):
         return sorted((p for p in (export / part).rglob("*") if p.is_file()), key=lambda p: p.relative_to(export).as_posix())
-    paths = [export / "python" / f"{lib}.py", *files("include"), *files("swift"), *files("go"), *files("kotlin"),
-             *files("dart"), *files("csharp"), *files("react-native")]
+    paths = [export / "python" / f"{lib}.py", *files("include"), *files("swift"), *files("go"), *files("kotlin")]
     for path in paths:
         hasher.update(path.relative_to(export).as_posix().encode() + b"\0")
         # Exact bytes: each wheel ships its own host's module.
@@ -770,9 +730,9 @@ def privacy_manifest(lib, found):
     return plistlib.dumps({"NSPrivacyAccessedAPITypes": types}, sort_keys=True)
 
 
-def probe_link(lib, static, target, native, work, floor=None):
-    """`static` linked as an app at `floor`, by default the Swift package's, links it: a dylib
-    keeping only what the C ABI reaches, with its native libraries."""
+def probe_link(lib, static, target, native, work):
+    """`static` linked as an app at the Swift package's floor links it: a dylib keeping only
+    what the C ABI reaches, with its native libraries."""
     sdk, clang_target = APPLE_LINKS[target]
     names = work / "exported.txt"
     # Exactly the C ABI's names: a wildcard would also match a dependency's symbol `hide` renamed
@@ -781,7 +741,7 @@ def probe_link(lib, static, target, native, work, floor=None):
     names.write_text("".join(f"{name}\n" for name in sorted(set(defined))
                              if name.startswith(f"_{lib}_") and "." not in name), encoding="utf-8")
     probe = work / f"{target}.dylib"
-    floor = floor or SWIFT_PLATFORMS[APPLE_TARGETS[target]]
+    floor = SWIFT_PLATFORMS[APPLE_TARGETS[target]]
     run("xcrun", "--sdk", sdk, "clang", "-target", clang_target.format(floor),
         "-dynamiclib", "-Wl,-dead_strip", f"-Wl,-exported_symbols_list,{names}", f"-Wl,-force_load,{static}",
         *shlex.split(native), "-o", probe)
@@ -1184,8 +1144,6 @@ def cps(info, files, natives):
 RUNTIME = ROOT / "ffi" / "runtime"
 STD_FILES = {
     "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
-    "csharp": {"std.cs": RUNTIME / "std.cs"},
-    "dart": {f"lib/{path}": RUNTIME / "rust2_std" / path for path in ("rust2_std.dart", "ffi.dart", "src/std.dart")},
     # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
     "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
@@ -1222,7 +1180,7 @@ STD_GO = "rust2.kixel.ai/std" if STD_GO_ABI == 1 else f"rust2.kixel.ai/std/v{STD
 # naming the same repository root, which serves every major version.
 STD_GO_SITE = ROOT / "ffi" / "release" / "site"
 STD_GO_PROXY = "https://proxy.golang.org"
-# The repository std.yml tags a release of the C, Dart, and Go std packages in.
+# The repository std.yml tags a release of the C and Go std packages in.
 STD_REPO = "https://github.com/kixel-ai/rust2"
 STD_GO_IMPORT = f'<meta name="go-import" content="rust2.kixel.ai/std git {STD_REPO} {STD_GO_DIR}">'
 
@@ -1259,8 +1217,6 @@ def std_version(language="c"):
         line = f"{declared}.x.0" if language == "go" else f"0.{declared}.x"
         raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
                          f"{line}: set it in {STD_VERSIONS}")
-    if language == "dart" and f"\nconst stdAbi = {declared};\n" not in STD_FILES["dart"]["lib/src/std.dart"].read_text(encoding="utf-8"):
-        raise SystemExit(f"rust2_std's Dart declares no stdAbi of std ABI {declared}, which std.h defines")
     return version
 
 
@@ -1327,16 +1283,15 @@ def std_check(release=None):
         std_web_check(release, versions["web"], before["web"])
     unchanged = [language for language in STD_FILES if before.get(language) == versions[language]]
     with tempfile.TemporaryDirectory() as tmp:
-        theirs = std_built_at(release, Path(tmp)) if unchanged else {}
+        theirs = std_built_at(release, Path(tmp), unchanged) if unchanged else {}
         for language in unchanged:
             ours = STD_PACKAGES[language](Path(tmp) / "ours")
             if language not in theirs:
                 raise SystemExit(f"the builder at {release} writes no {language} std package, whose version there is "
                                  f"{versions[language]}")
             changed = sorted(path for path, (a, b) in package_files(ours, theirs[language]).items() if a != b)
-            # An archive changes with its bytes, metadata and all, which a registry hashes; a
-            # directory, as pub packs it, with its files.
-            if changed or (not ours.is_dir() and ours.read_bytes() != theirs[language].read_bytes()):
+            # An archive changes with its bytes, metadata and all, which a registry hashes.
+            if changed or ours.read_bytes() != theirs[language].read_bytes():
                 raise SystemExit(f"the {language} std package changes ({', '.join(changed)}) under {versions[language]}, "
                                  f"the version {release} holds: bump its patch in {STD_VERSIONS}")
     if before.get("go") == versions["go"]:
@@ -1471,9 +1426,14 @@ def std_web_compatible(previous, declarations, what, before):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "previous.d.ts").write_bytes(previous)
-        script = Path(__file__).with_name("web_abi.mjs")
-        probes = subprocess.run(["deno", "run", "--no-config", "--frozen", f"--lock={script.with_suffix('.lock')}",
-                                 "--allow-read=previous.d.ts", str(script), "previous.d.ts"],
+        parser = os.environ.get("BABEL_PARSER")
+        if not parser:
+            raise SystemExit("the web std package's compatibility check needs BABEL_PARSER, @babel/parser's "
+                             "lib/index.js, as the dev shell and mise.windows.toml set")
+        parser = Path(parser).resolve()
+        probes = subprocess.run(["deno", "run", "--no-config", "--no-lock", "--no-remote", "--no-npm",
+                                 f"--allow-read=previous.d.ts,{parser}", str(Path(__file__).with_name("web_abi.mjs")),
+                                 "previous.d.ts", parser.as_uri()],
                                 cwd=root, check=True, stdout=subprocess.PIPE).stdout
         (root / "candidate.ts").write_bytes(declarations + b"\n" + probes)
         (root / "deno.json").write_text(json.dumps({"compilerOptions": {
@@ -1486,9 +1446,10 @@ def std_web_compatible(previous, declarations, what, before):
                              + (result.stdout + result.stderr).decode())
 
 
-def std_built_at(base, tmp):
-    """Each language's std package as the builder at git ref `base` writes it from that tree, by
-    the directory it writes it in."""
+def std_built_at(base, tmp, languages):
+    """Each of `languages`' std packages as the builder at git ref `base` writes it from that
+    tree, by the directory it writes it in: only those, as `base` may write others this tree
+    no longer ships, whose tools it lacks."""
     tree = tmp / "base"
     tree.mkdir()
     paths = ["ffi/release", "ffi/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
@@ -1496,19 +1457,20 @@ def std_built_at(base, tmp):
                          capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
         archive.extractall(tree, filter="data")
-    built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--out", tmp / "theirs"],
-                           capture_output=True, encoding="utf-8")
-    if built.returncode != 0:
-        raise SystemExit(f"the std packages at {base} do not build:\n{built.stderr}")
-    return {Path(line).parent.name: Path(line) for line in built.stdout.splitlines()}
+    found = {}
+    for language in languages:
+        built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--language", language,
+                                "--out", tmp / "theirs"], capture_output=True, encoding="utf-8")
+        if built.returncode != 0:
+            raise SystemExit(f"the {language} std package at {base} does not build:\n{built.stderr}")
+        found.update({Path(line).parent.name: Path(line) for line in built.stdout.splitlines()})
+    return found
 
 
 def package_files(a, b):
-    """Each file path of two packages, a gzipped tarball's below its top directory, a ZIP's (a wheel
-    or a nupkg), or a directory's, with its bytes in each."""
+    """Each file path of two packages, a gzipped tarball's below its top directory or a ZIP's (a
+    wheel), with its bytes in each."""
     def members(path):
-        if path.is_dir():
-            return {f.relative_to(path).as_posix(): f.read_bytes() for f in path.rglob("*") if f.is_file()}
         if path.suffix != ".gz":
             with zipfile.ZipFile(path) as archive:
                 return {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
@@ -1723,150 +1685,6 @@ let package = Package(
         return pack(root, out / "swift" / f"{STD_SWIFT_PACKAGE}-{version}.tar.gz", ZIP_EPOCH, set())
 
 
-# The NuGet package of rust2-std's C# runtime, and the frameworks its assembly is built for:
-# .NET 10's, whose callbacks are `UnmanagedCallersOnly` methods, and .NET Standard 2.1's, Unity's,
-# whose are kept delegates, which IL2CPP compiles; NuGet gives each consumer the nearest.
-STD_CSHARP = "Rust2.Std"
-STD_FRAMEWORKS = {"net10.0": ".NETCoreApp10.0", "netstandard2.1": ".NETStandard2.1"}
-
-
-def std_csharp(out):
-    """The C# std package, `Rust2.Std.<version>.nupkg`: rust2-std's C# runtime, `std.cs`, as the assembly
-    `Rust2.Std` for each of `STD_FRAMEWORKS`, which every rust2 export's C# references."""
-    version = std_version("csharp")
-    abi, _ = std_parts("csharp", version)
-    source = STD_FILES["csharp"]["std.cs"]
-    declared = re.search(r"^\tpublic static readonly uint Abi = ([0-9]+);$", source.read_text(encoding="utf-8"), re.M)
-    if declared is None or int(declared.group(1)) != abi:
-        raise SystemExit(f"{source} holds std ABI {declared and declared.group(1)}, and std.h {abi}")
-    url = "https://github.com/kixel-ai/rust2"
-    description = "rust2-std's C# runtime, which every rust2 export's C# binding references"
-    entries = {}
-    with tempfile.TemporaryDirectory() as raw:
-        work = Path(raw)
-        # The assembly's version is the ABI's line alone, so a binding built against one patch
-        # binds to any other; the file's and the informational version are the package's.
-        info = work / "AssemblyInfo.cs"
-        info.write_text(f"""[assembly: System.Reflection.AssemblyVersion("0.{abi}.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("{version}.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]
-[assembly: System.Reflection.AssemblyProduct("{STD_CSHARP}")]
-[assembly: System.Reflection.AssemblyDescription("{description}")]
-""", newline="\n", encoding="utf-8")
-        shutil.copy(source, work / "std.cs")
-        for framework in STD_FRAMEWORKS:
-            dll = work / framework / f"{STD_CSHARP}.dll"
-            dll.parent.mkdir()
-            csharp_compile(framework, dll, [work / "std.cs", info], work)
-            for built in (dll, dll.with_suffix(".xml")):
-                entries[f"lib/{framework}/{built.name}"] = built.read_bytes()
-    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
-    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
-        entries[license] = (ROOT / license).read_bytes().replace(b"\r\n", b"\n")
-    groups = "".join(f'      <group targetFramework="{moniker}" />\n' for moniker in STD_FRAMEWORKS.values())
-    nuspec = f"""<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
-  <metadata>
-    <id>{STD_CSHARP}</id>
-    <version>{version}</version>
-    <authors>kixel-ai</authors>
-    <license type="expression">MIT OR Apache-2.0</license>
-    <projectUrl>{url}</projectUrl>
-    <repository type="git" url="{url}.git" />
-    <description>{description}.</description>
-    <tags>rust ffi rust2</tags>
-    <dependencies>
-{groups}    </dependencies>
-  </metadata>
-</package>
-"""
-    # What NuGet writes beside the nuspec: the package's parts' types, and the nuspec's relationship.
-    # A part with no extension, such as a license's, which no `Default` reaches, is typed by name.
-    overrides = "".join(f'  <Override PartName="/{name}" ContentType="application/octet" />\n'
-                        for name in sorted(entries) if "." not in name.rsplit("/", 1)[-1])
-    types = f"""<?xml version="1.0" encoding="utf-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
-  <Default Extension="nuspec" ContentType="application/octet" />
-  <Default Extension="dll" ContentType="application/octet" />
-  <Default Extension="xml" ContentType="application/octet" />
-{overrides}</Types>
-"""
-    rels = f"""<?xml version="1.0" encoding="utf-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Type="http://schemas.microsoft.com/packaging/2010/07/manifest" Target="/{STD_CSHARP}.nuspec" Id="R0" />
-</Relationships>
-"""
-    files = [("_rels/.rels", rels.encode()), (f"{STD_CSHARP}.nuspec", nuspec.encode()), *sorted(entries.items()),
-             ("[Content_Types].xml", types.encode())]
-    (out / "csharp").mkdir(parents=True, exist_ok=True)
-    path = out / "csharp" / f"{STD_CSHARP}.{version}.nupkg"
-    backend.write_zip(path, [(name, data, 0o644) for name, data in files], ZIP_EPOCH)
-    return path
-
-
-def csharp_compile(framework, dll, sources, root):
-    """`sources` compiled by Roslyn into `dll` for `framework`, with its XML docs, warnings as errors,
-    the same bytes from the same compiler wherever `root`, which holds them, is."""
-    dotnet = shutil.which("dotnet")
-    if dotnet is None:
-        raise SystemExit("the C# std package needs the .NET SDK's dotnet on PATH, as the dev shell puts it")
-    sdk = Path(dotnet).resolve().parent
-    def newest(pattern):
-        found = sorted(sdk.glob(pattern), key=lambda p: [int(n) for n in re.findall(r"[0-9]+", p.relative_to(sdk).as_posix())])
-        if not found:
-            raise SystemExit(f"the .NET SDK at {sdk} holds no {pattern}")
-        return found[-1]
-    csc = newest("sdk/*/Roslyn/bincore/csc.dll")
-    if framework == "net10.0":
-        refs, flags = newest("packs/Microsoft.NETCore.App.Ref/*/ref/net10.0"), ["-define:NET"]
-    else:
-        refs = os.environ.get("NETSTANDARD_REF")
-        if not refs:
-            raise SystemExit("the C# std package needs NETSTANDARD_REF, .NET Standard 2.1's reference assemblies, as the dev shell sets")
-        refs, flags = Path(refs), ["-langversion:9"]
-    run("dotnet", "exec", csc, "-nologo", "-noconfig", "-nostdlib", "-unsafe", "-nullable:enable", "-warnaserror", "-optimize",
-        "-deterministic", "-debug-", f"-pathmap:{root}=/_/", "-target:library", *flags,
-        *(f"-r:{ref}" for ref in sorted(refs.glob("*.dll"))), f"-out:{dll}", f"-doc:{dll.with_suffix('.xml')}", *sources,
-        env={**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"})
-
-
-STD_DART = "rust2_std"
-
-
-def std_dart(out):
-    """The Dart std package, the directory `rust2_std` pub publishes: rust2-std's types for
-    Dart, which every export's Dart package imports, for every target."""
-    version = std_version("dart")
-    root = out / "dart" / STD_DART
-    if root.exists():
-        shutil.rmtree(root)
-    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
-    for path, source in STD_FILES["dart"].items():
-        (root / path).parent.mkdir(parents=True, exist_ok=True)
-        (root / path).write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
-    # pub takes a license from a file named LICENSE alone, so it holds both.
-    licenses = [(ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n").strip()
-                for name in ("LICENSE-MIT", "LICENSE-APACHE")]
-    (root / "LICENSE").write_text("\n\n".join(licenses) + "\n", newline="\n", encoding="utf-8")
-    (root / "pubspec.yaml").write_text(f"""name: {STD_DART}
-description: rust2-std's types for Dart, which every Dart binding rust2-ffi generates shares, so two in one app agree on them.
-version: {version}
-repository: https://github.com/kixel-ai/rust2
-
-environment:
-  sdk: ^3.10.0
-""", newline="\n", encoding="utf-8")
-    (root / "README.md").write_text(f"""# {STD_DART}
-
-rust2-std's types for Dart: Rust's values that no Dart type holds exactly, such as `U64`,
-`RustDuration`, and `PathBuf`. Every Dart binding rust2-ffi generates imports and exports
-them, so two in one app agree on them. `package:{STD_DART}/ffi.dart` holds the C layouts
-and conversions a generated binding uses.
-""", newline="\n", encoding="utf-8")
-    return root
-
-
 def std_python(out):
     """The Python std package, `rust2_std-<version>-py3-none-any.whl`: rust2-std's Python types, the
     typed package `rust2_std`, which every export's wheel requires."""
@@ -2076,8 +1894,7 @@ def fetch_found(url, headers=None):
 
 # What writes each language's std package under a directory, in a directory of its language's
 # name, returning its path.
-STD_PACKAGES = {"c": std_c, "csharp": std_csharp, "dart": std_dart, "kotlin": std_kotlin, "python": std_python,
-                "swift": std_swift}
+STD_PACKAGES = {"c": std_c, "kotlin": std_kotlin, "python": std_python, "swift": std_swift}
 
 
 def nm_symbols(listing):
@@ -2552,7 +2369,7 @@ def exporter(manifest, features, *args):
     cargo = ["--", "--features", features] if features.strip() else []
     env = dict(os.environ)
     for target in (str(a) for a in args):
-        if target in RN_ANDROID_TARGETS:
+        if target in ANDROID_TARGETS:
             env.update(android_toolchain(target, ANDROID_API))
     rust2_ffi("--manifest-path", manifest, *args, *cargo, env=env)
 
@@ -2566,7 +2383,7 @@ def rust2_ffi(*args, env=None):
     run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", *args, cwd=ROOT / "ffi", env=env)
 
 
-# The npm package every web and React Native binding imports what each export shares from,
+# The npm package every web and Node binding imports what each export shares from,
 # which rust2 publishes at its own version in `std.json` (README.md's std packages). A JSR
 # package imports it from npm too, so a Deno app holds one copy of it whichever registry each
 # binding came from.
@@ -2861,6 +2678,12 @@ def reproducible(info, export_dir, target, install=None):
         str(export_dir): "/export",
         os.environ.get("CARGO_HOME") or str(Path.home() / ".cargo"): "/cargo",
     }
+    # The rust2-std the export patches in, such as a checkout's under RUST2_STD, from anywhere.
+    manifest = Path(export_dir) / "Cargo.toml"
+    if manifest.is_file():
+        runtime = tomllib.loads(manifest.read_text(encoding="utf-8")).get("patch", {}).get("crates-io", {}).get("rust2-std", {})
+        if "path" in runtime:
+            named[os.path.normpath(Path(export_dir) / runtime["path"])] = "/rust2-std"
     pairs = {path: new for old, new in named.items() for path in (old, os.path.realpath(old))}
     # The deepest last, which rustc prefers where one directory holds another.
     pairs = sorted(pairs.items(), key=lambda pair: len(pair[0]))
@@ -3050,9 +2873,9 @@ def tar_diff(one, two):
 
 
 def same(first, second):
-    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, `@rust2/std`'s included, the Go module's included, are the same bytes, naming what differs."""
+    """Fail unless two builds' wheels, sdist, static libraries, C archives, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, `@rust2/std`'s included, the Go module's included, are the same bytes, naming what differs."""
     found = {}
-    patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "react-native/*/*.a", "go/*.a", "c/*.tar.gz", "c/*.zip", "dart/*",
+    patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "go/*.a", "c/*.tar.gz", "c/*.zip",
                 "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "std/*.tgz", "*.cdx.json")
     for root in (Path(first), Path(second)):
         found[root] = {p.relative_to(root).as_posix(): p for pattern in patterns for p in root.glob(pattern) if p.is_file()}
@@ -3221,9 +3044,8 @@ def go_library(args, export_dir, lib, target, library, native, out):
 
 
 def build(args):
-    """This host's wheels, C archives, Apple and Go static libraries, Dart libraries, with
-    `kotlin` the Kotlin binding's desktop and Android libraries, with `react_native` React
-    Native's Android libraries, the export's sources, and native output."""
+    """This host's wheels, C archives, Apple and Go static libraries, with `kotlin` the Kotlin binding's desktop and
+    Android libraries, the export's sources, and native output."""
     info = facts(args.manifest_path)
     lib, export_dir, out = info["lib"], Path(args.export).resolve(), Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -3234,8 +3056,7 @@ def build(args):
         through, inside = spell(export_dir), {**info, "workspace": str(spell(info["workspace"]))}
         crate = through / "Cargo.toml"
         for target in args.targets:
-            if not any(target in t for t in (WHEEL_TARGETS, APPLE_TARGETS, GO_TARGETS, DART_TARGETS, ANDROID_TARGETS,
-                                             RN_ANDROID_TARGETS)):
+            if not any(target in t for t in (WHEEL_TARGETS, APPLE_TARGETS, GO_TARGETS, ANDROID_TARGETS)):
                 raise SystemExit(f"no package ships {target}")
             run("rustup", "target", "add", target, cwd=Path(args.manifest_path).resolve().parent)
             if target in WHEEL_TARGETS:
@@ -3268,10 +3089,10 @@ def build(args):
                 # Mac Catalyst's floor is an iOS version, which rustc and cc read as iOS's.
                 name = "MACOSX_DEPLOYMENT_TARGET" if apple == "macos" else "IPHONEOS_DEPLOYMENT_TARGET"
                 library, native = staticlib(args.manifest_path, crate, lib, target,
-                                            env={**reproducible(inside, through, target), name: APPLE_BUILD[target]},
+                                            env={**reproducible(inside, through, target), name: SWIFT_PLATFORMS[apple]},
                                             config=line_tables(crate))
                 with tempfile.TemporaryDirectory() as work:
-                    # Hidden once, as the Swift package's, React Native's, and the Go module's.
+                    # Hidden once, as the Swift package's and the Go module's.
                     library = isolated(library, c_abi(through, target), native, lib, target, args.manifest_path,
                                        through, Path(work))
                     static = out / "static" / target
@@ -3281,26 +3102,18 @@ def build(args):
                     # The Go module links the Swift package's macOS library, at its floor.
                     if target in GO_TARGETS:
                         go_library(args, through, lib, target, library, native, out)
-            elif target in GO_TARGETS or args.react_native and target in RN_ANDROID_TARGETS:
+            elif target in GO_TARGETS:
                 env = reproducible(inside, through, target)
-                # Android's at the AAR's API floor, React Native's too, through the NDK.
+                # Android's at the AAR's API floor, through the NDK.
                 if "android" in target:
                     env.update(android_toolchain(target, ANDROID_API))
                 library, native = staticlib(args.manifest_path, crate, lib, target, env=env)
                 with tempfile.TemporaryDirectory() as work:
-                    # Hidden once, as the Go module's and React Native's, but on Windows (`hide`).
+                    # Hidden once, as the Go module's, but on Windows (`hide`).
                     if "windows" not in target:
                         library = isolated(library, c_abi(through, target), native, lib, target, args.manifest_path,
                                            through, Path(work))
-                    if target in GO_TARGETS:
-                        go_library(args, through, lib, target, library, native, out)
-                    if args.react_native and target in RN_ANDROID_TARGETS:
-                        dest = out / "react-native" / RN_ANDROID_TARGETS[target]
-                        dest.mkdir(parents=True)
-                        shutil.copy(library, dest)
-                        (dest / "native.txt").write_text(native + "\n", encoding="utf-8")
-            if target in DART_TARGETS:
-                dart_library(inside, args.manifest_path, through, target, out)
+                    go_library(args, through, lib, target, library, native, out)
             if args.kotlin and target in JVM_TARGETS:
                 jvm_library(inside, args.manifest_path, through, target, out)
             if args.kotlin and target in ANDROID_TARGETS:
@@ -3308,15 +3121,9 @@ def build(args):
         # The crates the Kotlin binding's libraries link, which Maven serves beside them.
         if args.kotlin and any(t in JVM_TARGETS or t in ANDROID_TARGETS for t in args.targets):
             (out / "kotlin.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", "kotlin"))
-        # And React Native's, the C ABI alone, which its npm tarball's attestation names.
-        if args.react_native and any(t in RN_ANDROID_TARGETS for t in args.targets):
-            (out / "react-native.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", None))
-            # And the `@rust2/std` its package depends on, which `react-native` packs beside it
-            # on macOS, whose checkout lacks the exporter.
-            std_package(out / "std")
     # The generated sources, for the Swift package, the Go module, and the hosts' agreement.
     # Text this writes is LF on every host, as the jobs reading it compare bytes.
-    for part in ("include", "swift", "python", "go", "kotlin", "dart", "csharp", "react-native"):
+    for part in ("include", "swift", "python", "go", "kotlin"):
         shutil.copytree(export_dir / part, out / "export" / part, dirs_exist_ok=True)
     shutil.copy(export_dir / "Cargo.toml", out / "export")
     shutil.copy(export_dir / "api.json", out / "export")
@@ -3337,8 +3144,6 @@ def build(args):
         (out / "native.txt").write_bytes(native.stdout)
     if args.example and ANDROID_EMULATOR in args.targets:
         android_example(info, args, out)
-    if args.example and IOS_SIMULATOR in args.targets:
-        ios_example(info, args, out)
 
 
 def go_version(version):
@@ -3504,541 +3309,6 @@ def consume_go(proxy, check, native):
         raise SystemExit(f"{check or 'the import'} failed on the Go module with status {result.returncode}")
     if native and check:
         compare(Path(native).read_bytes(), result.stdout, "Go module")
-
-
-def dart_file(info, target):
-    """The release asset of `target`'s Dart library."""
-    return f"{info['name']}-{info['version']}-dart-{target}{Path(library_name(info['lib'], target)).suffix}"
-
-
-def dart_library(info, manifest, export_dir, target, out):
-    """`target`'s library for the Dart package, the C ABI with its Dart glue, built for the
-    oldest system its hook lets an app target."""
-    lib, floor = info["lib"], DART_TARGETS[target]
-    name = library_name(lib, target)
-    env = reproducible(info, export_dir, target, name)
-    if target.endswith("apple-darwin"):
-        env["MACOSX_DEPLOYMENT_TARGET"] = floor or MACOS_WHEEL
-    elif "apple-ios" in target:
-        env["IPHONEOS_DEPLOYMENT_TARGET"] = floor
-    elif "android" in target:
-        env.update(android_toolchain(target, floor))
-    # Linux's against the glibc floor, as the wheel's.
-    glibc = target.endswith("linux-gnu")
-    command = ["cargo-zigbuild", "rustc"] if glibc else ["cargo", "rustc"]
-    # Apart on Apple at a floor below the wheels', since cargo does not rebuild for a changed
-    # deployment target; Android's floor is the AAR's, as Go's and React Native's libraries build.
-    target_dir = export_dir / ("target-dart" if "apple" in target and floor is not None else SHARED_DIR)
-    built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
-                "--target", f"{target}.{GLIBC}" if glibc else target, "--target-dir", target_dir,
-                *wheel_host_timings(target), "--lib", "--crate-type", "cdylib", "--features", "dart",
-                cwd=Path(manifest).resolve().parent,
-                env={**os.environ, **env}, capture_output=True, encoding="utf-8")
-    sys.stderr.write(built.stderr)
-    dest = out / "dart" / dart_file(info, target)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(target_dir / target / "release" / name, dest)
-    # The required-reason APIs the linked library imports, which `pub` declares for the app.
-    if "apple" in target:
-        privacy = out / "dart-privacy" / f"{target}.xcprivacy"
-        privacy.parent.mkdir(parents=True, exist_ok=True)
-        privacy.write_bytes(privacy_manifest(lib, required_apis(dest)))
-
-
-def readme(info):
-    """The crate's readme, as Cargo finds it, or else a line saying what the package is."""
-    if info["readme"]:
-        return (Path(info["dir"]) / info["readme"]).read_text(encoding="utf-8")
-    said = f"{' '.join(info['description'].split())}\n\n" if info["description"] else ""
-    return f"# {info['lib']}\n\n{said}The Dart binding of the Rust crate {info['name']}, generated by rust2-ffi.\n"
-
-
-def pub_package(info, export, libs, url, changes, privacy, out):
-    """The pub.dev package: the export's, its pubspec given Cargo's facts, with the license,
-    readme, and changelog pub asks for, hook/release.json naming each target's library
-    in `libs`, hosted at `url`, by size and SHA-256, and the privacy manifest of the Apple
-    libraries' manifests in `privacy`."""
-    out = Path(out)
-    if out.exists():
-        shutil.rmtree(out)
-    shutil.copytree(Path(export) / "dart", out)
-    pubspec = (out / "pubspec.yaml").read_text(encoding="utf-8")
-    version = re.search(r"^version: (.*)$", pubspec, re.M)
-    if version is None or version.group(1) != info["version"]:
-        raise SystemExit(f"the export's pubspec.yaml is not the crate's version {info['version']}")
-    # Cargo's facts beside what the export wrote, each a JSON string, which YAML reads alike.
-    said = [f"{key}: {json.dumps(info[key])}" for key in ("repository", "homepage") if info[key]]
-    if info["description"]:
-        pubspec = re.sub(r"^description: .*$", lambda _: f"description: {json.dumps(' '.join(info['description'].split()))}",
-                         pubspec, count=1, flags=re.M)
-    pubspec = pubspec.replace(version.group(0), "\n".join([version.group(0), *said]), 1)
-    (out / "pubspec.yaml").write_text(pubspec, newline="\n", encoding="utf-8")
-    libraries = {}
-    names = {dart_file(info, target): target for target in DART_TARGETS}
-    found = {path.name for path in Path(libs).iterdir()}
-    if found != set(names):
-        raise SystemExit(f"{libs} lacks {sorted(set(names) - found)} and holds {sorted(found - set(names))} beside the Dart libraries")
-    for name, target in names.items():
-        data = (Path(libs) / name).read_bytes()
-        libraries[target] = {"file": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-        if DART_TARGETS[target]:
-            libraries[target]["minimum"] = DART_TARGETS[target]
-    if not url.endswith("/"):
-        raise SystemExit(f"{url} is no directory: end it with /")
-    release = {"url": url, "libraries": dict(sorted(libraries.items()))}
-    (out / "hook" / "release.json").write_text(json.dumps(release, indent=2) + "\n", newline="\n", encoding="utf-8")
-    # pub takes a license from a file named LICENSE alone, so one holds each of the crate's,
-    # or else Cargo's SPDX expression.
-    texts = [path.read_text(encoding="utf-8").strip() for path in licenses(info)]
-    if not texts and info["license"]:
-        texts = [f"SPDX-License-Identifier: {info['license']}"]
-    if not texts:
-        raise SystemExit("pub.dev needs a license: set Cargo's license, or put a license file beside the manifest")
-    (out / "LICENSE").write_text("\n\n".join(texts) + "\n", newline="\n", encoding="utf-8")
-    (out / "README.md").write_text(readme(info), newline="\n", encoding="utf-8")
-    # Every Apple library's declarations, which an app on Apple's stores merges into its own
-    # manifest: Flutter wraps a code asset in a framework it generates, which carries none.
-    types = {}
-    for target in (t for t in DART_TARGETS if "apple" in t):
-        manifest = Path(privacy) / f"{target}.xcprivacy"
-        if not manifest.is_file():
-            raise SystemExit(f"{privacy} lacks {manifest.name}, the privacy manifest of {target}'s Dart library")
-        with open(manifest, "rb") as f:
-            for declared in plistlib.load(f)["NSPrivacyAccessedAPITypes"]:
-                types[declared["NSPrivacyAccessedAPIType"]] = declared
-    (out / "PrivacyInfo.xcprivacy").write_bytes(
-        plistlib.dumps({"NSPrivacyAccessedAPITypes": [types[t] for t in sorted(types)]}, sort_keys=True))
-    # This release's changes, under the version pub looks for.
-    notes = Path(changes).read_text(encoding="utf-8")
-    (out / "CHANGELOG.md").write_text(f"## {info['version']}\n\n" + re.sub(r"^(#+) ", r"#\1 ", notes, flags=re.M),
-                                      newline="\n", encoding="utf-8")
-
-
-def pub_name(package):
-    """The name of the package in `package`, as its pubspec says."""
-    found = re.search(r"^name: (\S+)$", (Path(package) / "pubspec.yaml").read_text(encoding="utf-8"), re.M)
-    if found is None:
-        raise SystemExit(f"{package}/pubspec.yaml names no package")
-    return found.group(1)
-
-
-class Served:
-    """A directory served over HTTP on the loopback interface, as a release's host would."""
-
-    def __init__(self, root):
-        import functools
-        import http.server
-        import threading
-        class Quiet(http.server.SimpleHTTPRequestHandler):
-            def log_message(self, *_):
-                pass
-
-        handler = functools.partial(Quiet, directory=str(root))
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        self.server.shutdown()
-
-
-def local_package(package, dest, url):
-    """The package, its libraries named at `url` instead of the release's host."""
-    shutil.copytree(package, dest)
-    path = Path(dest) / "hook" / "release.json"
-    release = json.loads(path.read_text(encoding="utf-8"))
-    release["url"] = url
-    path.write_text(json.dumps(release, indent=2) + "\n", encoding="utf-8")
-    return Path(dest)
-
-
-# The entry of a Dart check, beside it: it runs the check's `main`, which takes the arguments or
-# none, as the Flutter app's does.
-DART_MAIN = """import 'check.dart' as check;
-
-Future<void> main(List<String> args) async {
-  final Function run = check.main;
-  final result = run is Function(List<String>) ? run(args) : run();
-  if (result is Future) await result;
-}
-"""
-
-
-def dart_check(lib, check, where):
-    """Place the consumer's program in `where` as check.dart: the caller's check directory
-    whole, its `check.dart` beside the files it imports, or else a program that calls the
-    library's contract. It calls rather than takes the address: Dart 3.14's AOT resolves no
-    `Native.addressOf` of a function naming its `assetId`, as this one must from outside the package."""
-    where = Path(where)
-    if check:
-        check_program_in(check, ("check.dart",))
-        if (Path(check) / "main.dart").exists():
-            raise SystemExit(f"{check} holds a main.dart, which the consumer writes beside check.dart")
-        shutil.copytree(check, where, dirs_exist_ok=True)
-        return
-    (where / "check.dart").write_text(
-        f"import 'dart:ffi';\n\n"
-        f"@Native<Uint64 Function()>(symbol: '{lib}_contract', assetId: 'package:{lib}/{lib}.dart', isLeaf: true)\n"
-        f"external int _contract();\n\n"
-        f"void main() {{\n  _contract();\n}}\n", encoding="utf-8")
-
-
-def dart_entry(lib, check, app):
-    """The app's `bin/` holding the check and the entry that runs it."""
-    dart_check(lib, check, app / "bin")
-    (app / "bin" / "main.dart").write_text(DART_MAIN, encoding="utf-8")
-
-
-def dart_app(work, name, package, lib):
-    """A new app depending on the package by path, as on a hosted one, with the Dart std
-    package as this checkout makes it in place of pub.dev's."""
-    app = Path(work) / name
-    (app / "bin").mkdir(parents=True)
-    std = std_dart(Path(work) / f"{name}-std")
-    (app / "pubspec.yaml").write_text(
-        f"name: {name}\npublish_to: none\n\nenvironment:\n  sdk: ^3.10.0\n\n"
-        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n\n"
-        f"dependency_overrides:\n  {STD_DART}:\n    path: {json.dumps(std.resolve().as_posix())}\n", encoding="utf-8")
-    run("dart", "pub", "get", cwd=app, capture_output=True)
-    return app
-
-
-def consume_dart(package, libs, lib, check, native):
-    """New Dart apps depending on the package, its libraries served from the loopback as the
-    release hosts them: one served a library of other bytes, which its hook refuses, and one
-    that runs the check by `dart run` and from the bundle `dart build cli` makes."""
-    with tempfile.TemporaryDirectory() as raw:
-        work = Path(raw)
-        good, bad = work / "served", work / "tampered"
-        shutil.copytree(libs, good)
-        shutil.copytree(libs, bad)
-        for path in bad.iterdir():
-            data = bytearray(path.read_bytes())
-            data[len(data) // 2] ^= 1
-            path.write_bytes(bytes(data))
-        with Served(bad) as served:
-            app = dart_app(work, "tampered", local_package(package, work / "bad-package", served.url), lib)
-            dart_entry(lib, None, app)
-            result = subprocess.run(["dart", "run", "bin/main.dart"], cwd=app, capture_output=True, encoding="utf-8")
-            if result.returncode == 0 or "SHA-256" not in result.stdout + result.stderr:
-                sys.stderr.write(result.stdout + result.stderr)
-                raise SystemExit("the hook took a library of other bytes than the release names")
-        with Served(good) as served:
-            app = dart_app(work, "consumer", local_package(package, work / "package", served.url), lib)
-            dart_entry(lib, check, app)
-            run("dart", "build", "cli", "--target", "bin/main.dart", "--output", work / "build", cwd=app,
-                capture_output=True)
-            exe = work / "build" / "bundle" / "bin" / ("main.exe" if sys.platform == "win32" else "main")
-            run_dart(["dart", "run", "bin/main.dart"], app, check, native, "dart run")
-            run_dart([exe], work, check, native, "dart build cli")
-
-
-def run_dart(command, cwd, check, native, what):
-    """Run a Dart consumer, and compare what it prints with native Rust."""
-    result = subprocess.run([str(c) for c in command], cwd=cwd, capture_output=True)
-    sys.stderr.buffer.write(result.stderr)
-    if result.returncode:
-        raise SystemExit(f"{what} failed on the Dart package with status {result.returncode}")
-    # Dart 3.10's `dart run` says it runs the hooks on stdout, before the program does.
-    stdout = re.sub(rb"^(Running build hooks\.\.\.)+", b"", result.stdout)
-    # `print` writes through the C runtime's text mode, which ends each line in CRLF on Windows,
-    # where Rust's `println!` ends it in LF; the transcript holds no CR of its own.
-    if sys.platform == "win32":
-        stdout = stdout.replace(b"\r\n", b"\n")
-    if native and check:
-        compare(Path(native).read_bytes(), stdout, f"Dart package, {what}")
-    print(f"{what}: ok")
-
-
-def consume_source(export, check, native):
-    """A new Dart app depending on the export's own package, whose hook builds the exported
-    crate with Cargo, as in a checkout."""
-    package = Path(export).resolve() / "dart"
-    lib = pub_name(package)
-    with tempfile.TemporaryDirectory() as raw:
-        app = dart_app(raw, "consumer", package, lib)
-        dart_entry(lib, check, app)
-        run_dart(["dart", "run", "bin/main.dart"], app, check, native, "dart run from source")
-
-
-# The Flutter consumer's entry, which runs the check, collecting what it prints, then reports
-# it base64-encoded in short lines, as Android's log splits long ones, and how it ended, as an
-# app has no exit status.
-FLUTTER_MAIN = """import 'dart:async';
-import 'dart:convert';
-import 'dart:io' as io;
-import 'dart:math';
-
-import 'check.dart' as check;
-
-void main() {
-  final out = StringBuffer();
-  void report(String end) {
-    final data = base64.encode(utf8.encode(out.toString()));
-    Zone.root.print('rust2: start');
-    for (var i = 0; i < data.length; i += 800) {
-      Zone.root.print('rust2: ${data.substring(i, min(i + 800, data.length))}');
-    }
-    Zone.root.print('rust2: $end');
-  }
-
-  runZonedGuarded(
-    () async {
-      final Function run = check.main;
-      final result = run is Function(List<String>) ? run(<String>[]) : run();
-      if (result is Future) await result;
-      report('exit ${io.exitCode}');
-    },
-    (error, stack) => report('threw $error $stack'),
-    zoneSpecification: ZoneSpecification(print: (_, _, _, line) => out.writeln(line)),
-  );
-}
-"""
-
-
-# Silence longer than any quiet step a sound run has once the app is built, such as attach's
-# first compile or the check itself, so a stalled run fails saying so rather than at the job's limit.
-SILENT = 15 * 60
-
-# The `--target-platform` Flutter builds for a device's ABI.
-FLUTTER_TARGETS = {"arm64-v8a": "android-arm64", "armeabi-v7a": "android-arm", "x86_64": "android-x64"}
-
-
-def reader(stream, handle):
-    """A queue of the items `handle` makes of each of `stream`'s lines, from a thread reading
-    them, ending in None once it closes."""
-    import threading
-    lines = queue.Queue()
-
-    def read():
-        try:
-            for line in stream:
-                for item in handle(line.rstrip("\r\n")):
-                    lines.put(item)
-        # A terminal's end, once what writes to it exits: Linux's ends reads in EIO.
-        except OSError:
-            pass
-        lines.put(None)
-    threading.Thread(target=read, daemon=True).start()
-    return lines
-
-
-def take(lines, what):
-    """The next item from a `reader` queue, failing once `what` closes or falls silent."""
-    try:
-        item = lines.get(timeout=SILENT)
-    except queue.Empty:
-        raise SystemExit(f"{what} said nothing for {SILENT // 60} minutes") from None
-    if item is None:
-        raise SystemExit(f"{what} ended before the check did")
-    return item
-
-
-# The consumer app's package, and so its process's name.
-FLUTTER_APP = "dev.rust2.consumer"
-
-
-def check_output(said, what):
-    """What one run of a consumer app's check printed, from the lines `said` returns that it
-    marks `rust2: `: `start`, its output in base64 chunks, then `exit <code>`, which must be
-    0, or `threw <error>`."""
-    chunks = None
-    while True:
-        line = said()
-        if not line.startswith("rust2: "):
-            continue
-        line = line[len("rust2: "):]
-        if line == "start":
-            chunks = []
-        elif chunks is None:
-            continue
-        elif line.startswith("threw "):
-            raise SystemExit(f"the check threw in the {what}: {line}")
-        elif line.startswith("exit "):
-            if line != "exit 0":
-                raise SystemExit(f"the check failed in the {what}: {line}")
-            return base64.b64decode("".join(chunks))
-        else:
-            chunks.append(line)
-
-
-class Logcat:
-    """What the device logs under the app's tag, Flutter's or React Native's, and any crash of
-    the consumer app, from now on."""
-
-    # The tag the app logs what it prints under, and the app it is.
-    tag, what = "flutter", "Flutter app"
-
-    def __init__(self, device, tag="flutter", what="Flutter app"):
-        self.tag, self.what = tag, what
-        # From the log's last line, as `flutter run` reads it: Android 7's emulator may refuse
-        # to clear its log.
-        last = adb("-s", device, "logcat", "-v", "time", "-t", "1", capture_output=True, encoding="utf-8").stdout
-        if not (since := re.search(r"^\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}", last, re.M)):
-            raise SystemExit(f"the device's log holds no time to read it from: {last!r}")
-        self.process = subprocess.Popen(
-            [adb_path(), "-s", device, "logcat", "-T", since[0], "-v", "brief", "-s", f"{tag}:I", "libc:F", "DEBUG:F",
-             "AndroidRuntime:E"], text=True, encoding="utf-8", errors="replace", stdout=subprocess.PIPE)
-        self.lines = reader(self.process.stdout, lambda line: [line])
-        # The app's process, known from its first line under Flutter's tag.
-        self.pid = None
-        # Where the app's Dart VM service listens, from the engine's announcement.
-        self.vm_service = None
-
-    def crashed(self, tag, pid, text):
-        """Whether a crash tag's line is the consumer app's, rather than another process's: a
-        fatal signal, such as a Rust panic's abort, in the app's process, debuggerd's dump
-        naming it, or an uncaught Java exception in it."""
-        return ((tag == "F/libc" and pid == self.pid) or (tag == "F/DEBUG" and f">>> {FLUTTER_APP} <<<" in text)
-                or (tag == "E/AndroidRuntime" and text.startswith(f"Process: {FLUTTER_APP},")))
-
-    def said(self):
-        """The next line the app logs under its tag, failing on its crash."""
-        while True:
-            line = take(self.lines, "the device's log")
-            print(line, file=sys.stderr)
-            if not (entry := re.match(r"([A-Z]/[^(]*?)\s*\(\s*(\d+)\): (.*)", line)):
-                continue
-            tag, pid, said = entry[1], int(entry[2]), entry[3]
-            if tag != f"I/{self.tag}":
-                if self.crashed(tag, pid, said):
-                    raise SystemExit(f"the {self.what} crashed: {line}")
-                continue
-            self.pid = self.pid or pid
-            if listening := re.match(r"The Dart VM service is listening on (http://\S+)", said):
-                self.vm_service = listening[1]
-            return said
-
-    def listening(self):
-        """Where the app's Dart VM service listens, which a debug build may announce only
-        after a quick check has run."""
-        while not self.vm_service:
-            self.said()
-        return self.vm_service
-
-    def output(self):
-        """What one run of the check printed, failing unless it exits 0."""
-        return check_output(self.said, self.what)
-
-
-class Flutter:
-    """`flutter attach --machine` to the running app: its events and its commands."""
-
-    def __init__(self, app, device, vm_service):
-        # Given the VM service, as attach otherwise looks for its announcement in the device's
-        # whole log, which the check's own output may have rotated out by now.
-        self.process = subprocess.Popen(["flutter", "attach", "--machine", "-d", device, "--debug-url", vm_service],
-                                        cwd=app, text=True, encoding="utf-8", stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE)
-        self.events = reader(self.process.stdout, self.event)
-        self.app, self.started, self.ids = None, False, 0
-
-    @staticmethod
-    def event(line):
-        try:
-            events = json.loads(line) if line.startswith("[{") else None
-        except json.JSONDecodeError:
-            events = None
-        if events is None:
-            if line:
-                print(line, file=sys.stderr)
-            return []
-        for event in events:
-            # What flutter is doing, such as compiling, so a stall says where.
-            if event.get("event") in ("app.progress", "daemon.logMessage") and event["params"].get("message"):
-                print(f"flutter: {event['params']['message']}", file=sys.stderr, flush=True)
-        return events
-
-    def next(self):
-        """The next event, failing once flutter exits or a command fails."""
-        event = take(self.events, "flutter attach")
-        if "error" in event:
-            raise SystemExit(f"flutter attach refused a command: {event['error']}")
-        params = event.get("params", {})
-        if event.get("event") == "app.start":
-            self.app = params["appId"]
-        elif event.get("event") == "app.started":
-            self.started = True
-        return event
-
-    def reply(self):
-        """The reply to the last command, failing unless it succeeded."""
-        while (event := self.next()).get("id") != self.ids:
-            pass
-        if (result := event.get("result")) and result.get("code"):
-            raise SystemExit(f"flutter attach failed a command: {result}")
-        return event
-
-    def command(self, method, **params):
-        """Send a command once flutter has attached, as it takes none before."""
-        while not self.started:
-            self.next()
-        self.ids += 1
-        self.process.stdin.write(json.dumps([{"id": self.ids, "method": method, "params": {"appId": self.app, **params}}]) + "\n")
-        self.process.stdin.flush()
-
-
-def consume_flutter(package, libs, lib, check, native, device):
-    """A new Flutter app depending on the package, its libraries served from the loopback as
-    the release hosts them, run in debug on the Android `device`, then again after a hot
-    restart, which keeps the library and Rust's statics but not the isolate: each run prints
-    the check's output."""
-    abi = adb("-s", device, "shell", "getprop", "ro.product.cpu.abi", capture_output=True, encoding="utf-8").stdout.strip()
-    if abi not in FLUTTER_TARGETS:
-        raise SystemExit(f"Flutter builds for no Android ABI {abi}, only {sorted(FLUTTER_TARGETS)}")
-    with tempfile.TemporaryDirectory() as raw, Served(libs) as served:
-        work = Path(raw)
-        app = work / "consumer"
-        run("flutter", "create", "--platforms", "android", "--empty", "--project-name", "consumer", "--org", "dev.rust2",
-            app, capture_output=True)
-        # The Dart std package as this checkout makes it, in place of pub.dev's, which may not
-        # host it yet: written first, as adding the package resolves at once.
-        std = json.dumps(std_dart(work / "std").resolve().as_posix())
-        (app / "pubspec_overrides.yaml").write_text(f"dependency_overrides:\n  {STD_DART}:\n    path: {std}\n",
-                                                    encoding="utf-8")
-        run("flutter", "pub", "add", lib, "--path", local_package(package, work / "package", served.url), cwd=app,
-            capture_output=True)
-        dart_check(lib, check, app / "lib")
-        (app / "lib" / "main.dart").write_text(FLUTTER_MAIN, encoding="utf-8")
-        run("flutter", "build", "apk", "--debug", "--target-platform", FLUTTER_TARGETS[abi], cwd=app)
-        # Installed here rather than by `flutter run`, whose streamed install, adb's default
-        # from Android 7, hangs at random on Android 7's emulator; pushing it never has.
-        adb("-s", device, "install", "-r", "--no-streaming", app / "build" / "app" / "outputs" / "flutter-apk" / "app-debug.apk",
-            capture_output=True)
-        logcat, flutter = Logcat(device), None
-        try:
-            # `am start` exits 0 whether or not it starts the app.
-            started = adb("-s", device, "shell", "am", "start", "-n", f"{FLUTTER_APP}/.MainActivity",
-                          capture_output=True, encoding="utf-8").stdout
-            if re.search(r"Error|Exception", started):
-                raise SystemExit(f"the Flutter app did not start: {started}")
-            first = logcat.output()
-            flutter = Flutter(app, device, logcat.listening())
-            flutter.command("app.restart", fullRestart=True, pause=False)
-            # A refused restart fails here, rather than as the log's silence.
-            flutter.reply()
-            second = logcat.output()
-            flutter.command("app.stop")
-            flutter.process.stdin.close()
-            try:
-                status = flutter.process.wait(timeout=SILENT)
-            except subprocess.TimeoutExpired:
-                raise SystemExit(f"flutter attach went on {SILENT // 60} minutes after the app stopped") from None
-        except BaseException:
-            if flutter:
-                flutter.process.kill()
-            raise
-        finally:
-            logcat.process.kill()
-        if status:
-            raise SystemExit(f"flutter attach failed with status {status}")
-    for output, what in ((first, "Flutter app"), (second, "Flutter app after a hot restart")):
-        if native and check:
-            compare(Path(native).read_bytes(), output, what)
-        print(f"{what}: ok")
 
 
 def package_name(info, scope):
@@ -4301,26 +3571,6 @@ def android_example(info, args, out):
         if needed != "libc++_shared.so":
             raise SystemExit(f"example {args.example} needs {needed}, which neither an Android {ANDROID_API} device nor the NDK holds")
         shutil.copy(android_sysroot(ANDROID_EMULATOR) / needed, dest)
-
-
-def ios_example(info, args, out):
-    """The example built for the simulator, where its output is native Rust's on iOS."""
-    if args.example not in info["examples"]:
-        raise SystemExit(f"{info['name']} has no example {args.example}: it has {info['examples']}")
-    features = ["--features", args.features] if args.features.strip() else []
-    manifest = Path(args.manifest_path).resolve()
-    built = run("cargo", "build", "--locked", "--release", "--message-format", "json-render-diagnostics",
-                "--manifest-path", manifest, "--target", IOS_SIMULATOR, "--example", args.example, *features,
-                cwd=manifest.parent, env={**os.environ, "IPHONEOS_DEPLOYMENT_TARGET": APPLE_BUILD[IOS_SIMULATOR]},
-                capture_output=True, encoding="utf-8")
-    sys.stderr.write(built.stderr)
-    found = [m["executable"] for m in map(json.loads, built.stdout.splitlines())
-             if m.get("reason") == "compiler-artifact" and m.get("executable") and "example" in m["target"]["kind"]]
-    if len(found) != 1:
-        raise SystemExit(f"cargo built no single example {args.example}: {found}")
-    dest = out / "ios-example"
-    dest.mkdir(parents=True)
-    shutil.copy(found[0], dest / "example")
 
 
 def java_package(name):
@@ -5118,19 +4368,19 @@ def web(args):
         shutil.rmtree(target_dir)
 
 
-def check_program(check, name, binding="web"):
-    """A check's module written beside an export, importing `./<binding>/<module>.ts`, the
-    web's or React Native's, as it imports the package."""
+def check_program(check, name):
+    """A check's module written beside an export, importing `./web/<module>.ts`, as it imports
+    the package."""
     text = Path(check).read_text(encoding="utf-8")
     # Whitespace and comments, which may separate the keyword from its specifier.
     gap = r"(?:\s|/\*[\s\S]*?\*/|//[^\n]*\n)*"
     # Only a specifier, after `from` or `import`, in either quote, kept as written: a string
     # the check prints stays as the transcript has it.
-    text = re.sub(rf"""(\b(?:from|import){gap}(?:\({gap})?)(["'])\./{binding}/([A-Za-z0-9_$]+)\.ts\2""",
+    text = re.sub(rf"""(\b(?:from|import){gap}(?:\({gap})?)(["'])\./web/([A-Za-z0-9_$]+)\.ts\2""",
                   lambda m: m.group(1) + m.group(2) + (name if m.group(3) == "index" else f"{name}/{m.group(3)}") + m.group(2),
                   text)
-    if re.search(rf"""\b(?:from|import){gap}(?:\({gap})?["']\./{binding}/""", text):
-        raise SystemExit(f"{check} imports the binding by a path other than ./{binding}/<module>.ts")
+    if re.search(rf"""\b(?:from|import){gap}(?:\({gap})?["']\./web/""", text):
+        raise SystemExit(f"{check} imports the binding by a path other than ./web/<module>.ts")
     return text
 
 
@@ -5236,415 +4486,10 @@ try {{
                 compare(expected, result.stdout, f"{consumer}'s installed package")
 
 
-def rn_package_name(info, scope):
-    """React Native's package name on npm, `@<scope>/<crate>-rn`, beside the web's `@<scope>/<crate>`,
-    refusing what npm cannot spell."""
-    name = f"@{scope}/{info['name']}-rn"
-    if not re.fullmatch(r"@[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*", name) or len(name) > 214:
-        raise SystemExit(f"{name} is no npm package name: a scope and crate name of lowercase letters, digits, hyphens, dots, and underscores")
-    return name
-
-
-def native_flags(flags, what, frameworks=False):
-    """The system libraries, and on Apple frameworks, rustc's `native-static-libs` names, in its
-    order, once each, as (kind, name) pairs."""
-    found = []
-    args = iter(shlex.split(flags))
-    for flag in args:
-        if flag.startswith("-l") and len(flag) > 2:
-            item = ("library", flag[2:])
-        elif frameworks and flag == "-framework":
-            item = ("framework", next(args))
-        else:
-            raise SystemExit(f"unsupported native linker flag on {what}: {flag}")
-        if item not in found:
-            found.append(item)
-    return found
-
-
-def agreed(natives, what):
-    """The one set of native flags every slice of `what` links with, from each slice's native.txt."""
-    found = {Path(path).read_text(encoding="utf-8").strip() for path in natives}
-    if len(found) != 1:
-        raise SystemExit(f"{what}'s slices link different native libraries: {sorted(found)}")
-    return found.pop()
-
-
-def rn_cmake(text, lib, flags):
-    """android/CMakeLists.txt linking the module with the system libraries rustc links the Rust library with, beside its own."""
-    anchor = f"/../libs/android/${{ANDROID_ABI}}/lib{lib}.a log dl m)"
-    if text.count(anchor) != 1:
-        raise SystemExit("android/CMakeLists.txt no longer links the Rust library with log, dl, and m: update the packager")
-    names = ["log", "dl", "m"]
-    names += [name for _, name in native_flags(flags, "Android") if name not in names]
-    return text.replace(anchor, f"/../libs/android/${{ANDROID_ABI}}/lib{lib}.a {' '.join(names)})")
-
-
-def rn_podspec(text, lib, flags, bundle):
-    """The podspec linking the XCFramework's frameworks and system libraries, as rustc names them,
-    and bundling the privacy manifest as the resource bundle `bundle`, since a static library holds none."""
-    vendored = f's.vendored_frameworks = "libs/ios/{lib}.xcframework"\n'
-    anchor = "  install_modules_dependencies(s)\n"
-    if text.count(vendored) != 1 or text.count(anchor) != 1:
-        raise SystemExit("the podspec no longer vendors the XCFramework before its dependencies: update the packager")
-    found = native_flags(flags, "iOS", frameworks=True)
-    lines = [f"  s.frameworks = {json.dumps([n for kind, n in found if kind == 'framework'])}\n",
-             f"  s.libraries = {json.dumps([n for kind, n in found if kind == 'library'])}\n",
-             f"  s.resource_bundles = {{ {json.dumps(bundle)} => [\"ios/PrivacyInfo.xcprivacy\"] }}\n"]
-    return text.replace(anchor, "".join(lines) + anchor)
-
-
-def tree_bytes(root):
-    """Every file under `root`, by its relative path, with its bytes."""
-    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(Path(root).rglob("*")) if p.is_file()}
-
-
-def react_native_package(info, manifest_path, export, android, ios, natives, scope, sbom_path, std, out):
-    """React Native's npm package: the export's `react-native/` with its libraries built for every
-    ABI it serves, Android's static libraries and an XCFramework of iOS's, linked with what
-    rustc names, the iOS libraries' privacy manifest, and Cargo's facts; and its tarball, with
-    beside it, `std`, the `@rust2/std` build packed."""
-    if sys.platform != "darwin":
-        raise SystemExit("React Native's XCFramework needs Apple's xcodebuild, on macOS")
-    if set(ios) != set(RN_IOS_TARGETS) or set(natives) != set(RN_IOS_TARGETS):
-        raise SystemExit(f"React Native's package ships {sorted(RN_IOS_TARGETS)} on iOS, given {sorted(ios)} and {sorted(natives)}")
-    lib, name = info["lib"], rn_package_name(info, scope)
-    source, android, out = Path(export) / "react-native", Path(android), Path(out).resolve()
-    manifest = json.loads((source / "package.json").read_text(encoding="utf-8"))
-    if manifest["version"] != info["version"]:
-        raise SystemExit(f"the export's react-native/package.json is {manifest['version']}, not the crate's {info['version']}")
-    podspecs = list(source.glob("*.podspec"))
-    if len(podspecs) != 1:
-        raise SystemExit(f"{source} holds no single podspec: {podspecs}")
-    if out.exists():
-        shutil.rmtree(out)
-    package = out / "npm"
-    # The export's, without any libraries a local build put in it: the package's are these.
-    shutil.copytree(source, package, ignore=lambda d, _: ["libs"] if Path(d) == source else [])
-    for path in licenses(info):
-        shutil.copy(path, package)
-    # Each library without debug info or LTO bitcode, as the Go module's: an unlinked static
-    # library's DWARF, with its relocations, is most of its bytes, and moq's tarball would be
-    # twice the 200 MB npm takes.
-    objcopy = llvm_tool(manifest_path, "llvm-objcopy")
-    strip = lambda library, dest: run(objcopy, "--strip-debug", *(f"--remove-section={s}" for s in LTO_SECTIONS),  # noqa: E731
-                                      library, dest)
-    # Android's: one static library per ABI, linked with the system libraries rustc names.
-    for target, abi in RN_ANDROID_TARGETS.items():
-        found = android / abi / f"lib{lib}.a"
-        if not found.is_file():
-            raise SystemExit(f"React Native's package ships {abi}, but {android} holds no {found.name} for it")
-        (package / "libs" / "android" / abi).mkdir(parents=True)
-        strip(found, package / "libs" / "android" / abi / found.name)
-    cmake = package / "android" / "CMakeLists.txt"
-    flags = agreed([android / abi / "native.txt" for abi in RN_ANDROID_TARGETS.values()], "Android")
-    cmake.write_text(rn_cmake(cmake.read_text(encoding="utf-8"), lib, flags), encoding="utf-8")
-    # iOS's: each slice at React Native's floor, stripped, what an app's link of it calls of
-    # Apple's required-reason APIs, and one XCFramework of both, made twice, which must be the
-    # same bytes, as a rerun of the release must pack the same tarball.
-    found, slices = {}, {}
-    with tempfile.TemporaryDirectory() as raw:
-        work = Path(raw)
-        for target in RN_IOS_TARGETS:
-            floor = APPLE_BUILD[target]
-            if min_os(ios[target]) > tuple(int(x) for x in floor.split(".")):
-                raise SystemExit(f"{ios[target]} needs a newer iOS than React Native's {floor}: build it with the deployment target set")
-            slice_dir = work / target
-            slice_dir.mkdir()
-            slices[target] = slice_dir / f"lib{lib}.a"
-            strip(ios[target], slices[target])
-            probe = probe_link(lib, slices[target], target, Path(natives[target]).read_text(encoding="utf-8").strip(),
-                               slice_dir, floor)
-            for category, apis in required_apis(probe).items():
-                found.setdefault(category, set()).update(apis)
-        frameworks = []
-        for tree in (package / "libs" / "ios" / f"{lib}.xcframework", work / "again" / f"{lib}.xcframework"):
-            args = ["xcodebuild", "-create-xcframework"]
-            for target in RN_IOS_TARGETS:
-                args += ["-library", slices[target]]
-            # libtool, which xcodebuild runs on each library, stamps the time unless told not to.
-            run(*args, "-output", tree, env={**os.environ, "ZERO_AR_DATE": "1"}, capture_output=True)
-            sort_plist(tree / "Info.plist")
-            frameworks.append(tree_bytes(tree))
-        if frameworks[0] != frameworks[1]:
-            raise SystemExit("xcodebuild made different XCFrameworks from the same libraries: "
-                             f"{sorted(k for k in frameworks[0].keys() | frameworks[1].keys() if frameworks[0].get(k) != frameworks[1].get(k))}")
-    (package / "ios" / "PrivacyInfo.xcprivacy").write_bytes(privacy_manifest(lib, found))
-    podspec = package / podspecs[0].name
-    flags = agreed([natives[t] for t in RN_IOS_TARGETS], "iOS")
-    podspec.write_text(rn_podspec(podspec.read_text(encoding="utf-8"), lib, flags, f"{podspec.stem}Privacy"),
-                       encoding="utf-8")
-    # What Cargo says of the package, beside what the export wrote, as the web's.
-    said = {"name": name, "version": info["version"]}
-    if info["description"]:
-        said["description"] = " ".join(info["description"].split())
-    if info["license"]:
-        said["license"] = info["license"]
-    if info["repository"]:
-        said["repository"] = {"type": "git", "url": f"git+{info['repository']}"}
-    if info["homepage"]:
-        said["homepage"] = info["homepage"]
-    manifest = {**said, **{k: v for k, v in manifest.items() if k not in said}}
-    manifest["files"] = manifest["files"] + [p.name for p in licenses(info) if p.name not in manifest["files"]]
-    (package / "package.json").write_text(json.dumps(manifest, indent="\t") + "\n", newline="\n", encoding="utf-8")
-    shutil.copy(sbom_path, out / "sbom.cdx.json")
-    packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=package).strip()
-    if not (out / packed).is_file():
-        raise SystemExit(f"npm pack wrote no {packed}")
-    print(f"{packed}: {(out / packed).stat().st_size} bytes", file=sys.stderr)
-    shutil.copytree(std, out / "std")
-    std_tarball(out)
-    return out / packed
-
-
-# The consumer app's entry: it runs the check once its component first renders, and logs what it
-# printed as `rust2: start`, base64 chunks of it, then `rust2: exit <code>` or `rust2: threw
-# <error>`, by hand, as Hermes may lack TextEncoder and btoa. React Native and the package come
-# from Metro, through `check/imports.js`, which the bundler writes with the check's bundle.
-RN_INDEX = r"""import { AppRegistry } from "react-native";
-
-const log = console.log;
-let out = "";
-let ended = false;
-
-function base64(text) {
-	const bytes = [];
-	for (const char of text) {
-		let c = char.codePointAt(0);
-		if (c < 0x80) bytes.push(c);
-		else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));
-		else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-		else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-	}
-	const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	let encoded = "";
-	for (let i = 0; i < bytes.length; i += 3) {
-		const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-		encoded += digits[n >> 18] + digits[(n >> 12) & 63];
-		encoded += i + 1 < bytes.length ? digits[(n >> 6) & 63] : "=";
-		encoded += i + 2 < bytes.length ? digits[n & 63] : "=";
-	}
-	return encoded;
-}
-
-function report(end) {
-	if (ended) return;
-	ended = true;
-	const data = base64(out);
-	log("rust2: start");
-	for (let i = 0; i < data.length; i += 800) log(`rust2: ${data.slice(i, i + 800)}`);
-	log(`rust2: ${end}`);
-}
-
-function Check() {
-	if (globalThis.__rust2_import === undefined) {
-		const imports = require("./check/imports.js");
-		globalThis.__rust2_import = (path) => imports[path];
-		console.log = (...args) => {
-			out += `${args.join(" ")}\n`;
-		};
-		globalThis.process = Object.assign(globalThis.process ?? {}, {
-			argv: ["react-native", "check"],
-			exit(code) {
-				report(`exit ${code ?? 0}`);
-				throw new Error("__exited");
-			},
-			stderr: {
-				write(text) {
-					log(`rust2! ${text}`);
-					return true;
-				},
-			},
-		});
-		globalThis.__rust2_end = (error) => {
-			if (error === undefined) report("exit 0");
-			else if (!(error instanceof Error && error.message === "__exited"))
-				report(`threw ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`.replace(/\n/g, " | "));
-		};
-		require("./check/bundle.js");
-	}
-	return null;
-}
-
-AppRegistry.registerComponent("Consumer", () => Check);
-"""
-
-# Bundles the check, `check/check.ts`, into `check/bundle.js`, its top-level await in an async
-# function, as Metro takes no top-level await: each import of React Native or the package, named
-# by the first argument, is left to Metro, through the map `check/imports.js` requires. The entry
-# imports the check rather than being it, so nothing the check exports stays an `export`, which
-# the function could not hold.
-RN_BUNDLE = r"""import * as esbuild from "esbuild";
-import { writeFileSync } from "node:fs";
-
-const name = process.argv[2];
-const imported = new Set(["react-native", name]);
-const result = await esbuild.build({
-	stdin: { contents: 'import "./check.ts";', resolveDir: "check", sourcefile: "entry.ts", loader: "ts" },
-	bundle: true,
-	write: false,
-	format: "esm",
-	target: "es2022",
-	platform: "neutral",
-	define: { "import.meta.url": "undefined" },
-	logLevel: "error",
-	plugins: [
-		{
-			name: "metro",
-			setup(build) {
-				build.onResolve({ filter: /.*/ }, (args) => {
-					// `@rust2/std` too, so the check and the package share one copy, as an app's do.
-					const metro = args.path === "react-native" || args.path === "@rust2/std" || args.path === name || args.path.startsWith(`${name}/`);
-					if (!metro) return undefined;
-					imported.add(args.path);
-					return { path: args.path, namespace: "metro" };
-				});
-				build.onLoad({ filter: /.*/, namespace: "metro" }, (args) => ({
-					contents: `module.exports = globalThis.__rust2_import(${JSON.stringify(args.path)});`,
-					loader: "js",
-				}));
-			},
-		},
-	],
-});
-const [code] = result.outputFiles;
-writeFileSync("check/bundle.js", `(async () => {\n${code.text}\n})().then(() => globalThis.__rust2_end(), (e) => globalThis.__rust2_end(e ?? new Error(String(e))));\n`);
-const entries = [...imported].sort().map((path) => `\t${JSON.stringify(path)}: require(${JSON.stringify(path)}),`);
-writeFileSync("check/imports.js", `module.exports = {\n${entries.join("\n")}\n};\n`);
-"""
-
-
-def rn_app(work, tarball, std, name, check):
-    """A new React Native app at the release the package is tested with, depending on the
-    tarball and the `@rust2/std` tarball its build packed, whose entry runs the check, or else
-    a load, bundled for Metro."""
-    run("npx", "--yes", f"@react-native-community/cli@{RN_CLI}", "init", "Consumer", "--version", REACT_NATIVE,
-        "--skip-git-init", "--install-pods", "false", "--package-name", FLUTTER_APP, "--pm", "npm", cwd=work,
-        capture_output=True)
-    app = work / "Consumer"
-    run("npm", "install", "--no-audit", "--no-fund", std, tarball, f"esbuild@{ESBUILD}", cwd=app, capture_output=True)
-    checks = app / "check"
-    if check:
-        shutil.copytree(check, checks)
-        for module in checks.rglob("*.ts"):
-            module.write_text(check_program(module, name, "react-native"), encoding="utf-8")
-    else:
-        checks.mkdir()
-        (checks / "check.ts").write_text(f"import * as binding from {json.dumps(name)};\n\nawait binding.load();\n",
-                                         encoding="utf-8")
-    (app / "bundle.mjs").write_text(RN_BUNDLE, encoding="utf-8")
-    run("node", "bundle.mjs", name, cwd=app)
-    (app / "index.js").write_text(RN_INDEX, encoding="utf-8")
-    return app
-
-
-def consume_react_native(dist, platform, check, native):
-    """A new React Native app depending on the npm tarball, as an app installs it, built for
-    release: on Android for each of React Native's ABIs and run on the device adb reaches, on
-    iOS for a device and for the simulator, run on one booted for it. It runs the check, or
-    else a load; with `native`, the example built for the device, whose output it must print."""
-    dist = Path(dist).resolve()
-    tarballs = list(dist.glob("*.tgz"))
-    if len(tarballs) != 1:
-        raise SystemExit(f"{dist} holds {len(tarballs)} npm tarballs")
-    if native and not check:
-        raise SystemExit("an example's output is compared with a check's: give a check with it")
-    name = json.loads((dist / "npm" / "package.json").read_text(encoding="utf-8"))["name"]
-    if check:
-        check_program_in(check, ("check.ts",))
-    with tempfile.TemporaryDirectory() as raw:
-        app = rn_app(Path(raw), tarballs[0], std_tarball(dist), name, check)
-        if platform == "android":
-            printed, expected = rn_android(app, native)
-        else:
-            printed, expected = rn_ios(app, native)
-    if native:
-        compare(expected, printed, f"React Native app on {platform}")
-    print(f"React Native app on {platform}: ok")
-
-
-def rn_android(app, native):
-    """The app built for release for every ABI, its check's output on the device adb reaches,
-    and the example's there."""
-    run("./gradlew", "--console", "plain", "assembleRelease", cwd=app / "android")
-    apk = app / "android" / "app" / "build" / "outputs" / "apk" / "release" / "app-release.apk"
-    with zipfile.ZipFile(apk) as z:
-        abis = {n.split("/")[1] for n in z.namelist() if n.startswith("lib/")}
-    if abis != set(RN_ANDROID_TARGETS.values()):
-        raise SystemExit(f"the app's APK holds {sorted(abis)}, not each of React Native's ABIs")
-    device = adb("get-serialno", capture_output=True, encoding="utf-8").stdout.strip()
-    abi = adb("-s", device, "shell", "getprop", "ro.product.cpu.abi", capture_output=True, encoding="utf-8").stdout.strip()
-    adb("-s", device, "install", "-r", "--no-streaming", apk, capture_output=True)
-    logcat = Logcat(device, "ReactNativeJS", "React Native app")
-    try:
-        # `am start` exits 0 whether or not it starts the app.
-        started = adb("-s", device, "shell", "am", "start", "-n", f"{FLUTTER_APP}/.MainActivity",
-                      capture_output=True, encoding="utf-8").stdout
-        if re.search(r"Error|Exception", started):
-            raise SystemExit(f"the React Native app did not start: {started}")
-        printed = logcat.output()
-    finally:
-        logcat.process.kill()
-    return printed, android_native(native, None, abi) if native else None
-
-
-def rn_ios(app, native):
-    """The app built for release for a device and for the simulator, its check's output on a
-    simulator booted for it, and the example's there."""
-    ios = app / "ios"
-    run("pod", "install", cwd=ios, capture_output=True)
-    built = app / "xcode"
-    build = ["xcodebuild", "-workspace", "Consumer.xcworkspace", "-scheme", "Consumer", "-configuration", "Release",
-             "-quiet", "-derivedDataPath", built]
-    # The package's simulator slice is arm64's alone, as the Swift package's is.
-    run(*build, "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64", "build", cwd=ios)
-    run(*build, "-destination", "generic/platform=iOS", "CODE_SIGNING_ALLOWED=NO", "build", cwd=ios)
-    devices = json.loads(output("xcrun", "simctl", "list", "devices", "available", "--json"))["devices"]
-    phones = [d for runtime, found in sorted(devices.items()) if "iOS" in runtime for d in found if "iPhone" in d["name"]]
-    if not phones:
-        raise SystemExit("no iPhone simulator is available")
-    udid = phones[-1]["udid"]
-    if phones[-1]["state"] != "Booted":
-        run("xcrun", "simctl", "boot", udid)
-    run("xcrun", "simctl", "bootstatus", udid, "-b", capture_output=True)
-    run("xcrun", "simctl", "install", udid, built / "Build" / "Products" / "Release-iphonesimulator" / "Consumer.app")
-    # `log stream` buffers what it writes to a pipe, so it writes to a terminal of this one's.
-    import pty
-    leader, follower = pty.openpty()
-    stream = subprocess.Popen(["xcrun", "simctl", "spawn", udid, "log", "stream", "--level", "info", "--style",
-                               "compact", "--predicate",
-                               'subsystem == "com.facebook.react.log" AND category == "javascript"'],
-                              stdin=subprocess.DEVNULL, stdout=follower, stderr=follower)
-    os.close(follower)
-    lines = reader(os.fdopen(leader, encoding="utf-8", errors="replace"), lambda line: [line])
-    try:
-        # The line it prints as it starts reading, before the app's first: a launch that beat
-        # it would lose the app's lines, failing the check rather than passing it.
-        while not take(lines, "the simulator's log").startswith("Filtering the log data"):
-            pass
-        run("xcrun", "simctl", "launch", "--terminate-running-process", udid, FLUTTER_APP, capture_output=True)
-
-        def said():
-            line = take(lines, "the simulator's log")
-            print(line, file=sys.stderr)
-            return line[line.find("rust2: "):] if "rust2: " in line else line
-        printed = check_output(said, "React Native app")
-    finally:
-        stream.kill()
-        stream.wait()
-    expected = None
-    if native:
-        # An artifact keeps no file mode. No terminal, which would end each line with a carriage return.
-        example = Path(native) / "example"
-        example.chmod(0o755)
-        expected = run("xcrun", "simctl", "spawn", udid, example, capture_output=True).stdout
-    return printed, expected
-
-
 def template(info, manifest, rust2, mirror, go_module, scope=None, group=None):
     """The caller workflow, with every identity Cargo cannot establish spelled out in it.
-    With a scope, it ships the crate's own web package and its React Native package, and with
-    a group, its Kotlin library; without, the lines that would are left commented out."""
+    With a scope, it ships the crate's own web package, and with a group, its Kotlin library;
+    without, the lines that would are left commented out."""
     if not re.fullmatch(r"[0-9a-f]{40}", rust2):
         raise SystemExit("pin rust2 by a full commit SHA")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", mirror):
@@ -5656,13 +4501,10 @@ def template(info, manifest, rust2, mirror, go_module, scope=None, group=None):
     indent = "      "
     if scope:
         name = package_name(info, scope)
-        rn = rn_package_name(info, scope)
-        web = (f"{indent}# The web package, {name} on npm and JSR, and the React Native package, {rn} on npm:\n"
-               f"{indent}# delete web-manifest-path to ship no web package, and both lines to ship neither.\n"
+        web = (f"{indent}# The web package, {name} on npm and JSR: delete both lines to ship none.\n"
                f"{indent}web-manifest-path: {manifest}\n{indent}scope: {scope}")
     else:
-        web = (f"{indent}# The React Native package on npm, @<scope>/{info['name']}-rn, and with web-manifest-path, for a\n"
-               f"{indent}# crate that builds for wasm32-wasip1, the web package on npm and JSR, @<scope>/{info['name']}:\n"
+        web = (f"{indent}# For a crate that builds for wasm32-wasip1, the web package on npm and JSR, @<scope>/{info['name']}:\n"
                f"{indent}# web-manifest-path: {manifest}\n{indent}# scope: <scope>")
     if group:
         if not MAVEN_GROUP.fullmatch(group):
@@ -5856,7 +4698,7 @@ def main():
     p.add_argument("--tag", default="", help="require this release tag to name the package and its Cargo version")
     for name, helptext in (("api", "stage each target's API on this host"),
                            ("export", "export the binding of every staged target"),
-                           ("build", "build this host's wheels, C archives, and Apple, Go, Dart, and Kotlin libraries")):
+                           ("build", "build this host's wheels, C archives, and Apple, Go, and Kotlin libraries")):
         p = sub.add_parser(name, help=helptext)
         p.add_argument("--manifest-path", required=True)
         p.add_argument("--features", default="")
@@ -5870,7 +4712,6 @@ def main():
             p.add_argument("--export", required=True)
             p.add_argument("--example", default="")
             p.add_argument("--kotlin", action="store_true", help="build the Kotlin binding's libraries, for the desktop jar and the AAR")
-            p.add_argument("--react-native", action="store_true", help="build React Native's Android libraries")
     p = sub.add_parser("sdist", help="write the sdist of the export's crate and the local packages it builds with")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
@@ -5898,22 +4739,6 @@ def main():
     p.add_argument("--chrome", default="google-chrome", help="path or command name of the installed Chrome")
     p.add_argument("--check")
     p.add_argument("--native")
-    p = sub.add_parser("react-native", help="write React Native's npm package around its libraries, and pack it")
-    p.add_argument("--manifest-path", required=True)
-    p.add_argument("--export", required=True, help="an export holding react-native/")
-    p.add_argument("--android", required=True, help="a directory of each ABI's static library and native.txt, as build names them")
-    p.add_argument("--lib", action="append", default=[], metavar="TARGET=PATH", help="each iOS slice's static library")
-    p.add_argument("--native", action="append", default=[], metavar="TARGET=PATH", help="each iOS slice's native.txt")
-    p.add_argument("--scope", required=True, help="the npm scope, without its @")
-    p.add_argument("--sbom", required=True, help="the react-native.cdx.json build wrote")
-    p.add_argument("--std", required=True, help="the std/ build wrote beside it, the @rust2/std the package depends on")
-    p.add_argument("--out", required=True)
-    p = sub.add_parser("consume-react-native", help="run a check program, or a load, in a new React Native app on the npm package")
-    p.add_argument("--dist", required=True, help="what `react-native` wrote")
-    p.add_argument("--platform", required=True, choices=("android", "ios"),
-                   help="android, run on the device adb reaches, or ios, on a simulator it boots")
-    p.add_argument("--check", help="a directory holding check.ts beside the modules it imports")
-    p.add_argument("--native", help="a directory holding the example built for the device, whose output the check must print")
     p = sub.add_parser("swift", help="write the XCFramework ZIP and the package around it")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
@@ -5966,7 +4791,7 @@ def main():
     action = p.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", help="the directory each language's package goes under, each printed")
     action.add_argument("--check", action="store_true", help="check each package's version, and against --release's package")
-    action.add_argument("--web", metavar="OUT", help="pack @rust2/std, which every web, Node, and React Native binding imports, "
+    action.add_argument("--web", metavar="OUT", help="pack @rust2/std, which every web and Node binding imports, "
                         "for npm under OUT, with this checkout's exporter")
     action.add_argument("--record", metavar="TARBALL", help="fail unless the @rust2/std npm TARBALL packs the files "
                         "ffi/release/std records and nothing else, or with UPDATE_EXPECT set, record them")
@@ -5995,27 +4820,6 @@ def main():
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
     p.add_argument("--native")
-    p = sub.add_parser("pub", help="write the pub.dev package, naming each target's Dart library by its hash")
-    p.add_argument("--manifest-path", required=True)
-    p.add_argument("--export", required=True)
-    p.add_argument("--libs", required=True, help="a directory of every Dart target's library, as build names them")
-    p.add_argument("--url", required=True, help="where the release hosts the libraries, ending in /")
-    p.add_argument("--changes", required=True, help="the release's changes.md")
-    p.add_argument("--privacy", required=True, help="a directory of each Apple Dart library's privacy manifest, as build names them")
-    p.add_argument("--out", required=True)
-    for name, helptext in (("consume-dart", "run a check program, or a load, in new Dart apps on the package"),
-                           ("consume-flutter", "run a check program, or a load, in a new Flutter app, then after a hot restart")):
-        p = sub.add_parser(name, help=helptext)
-        p.add_argument("--package", required=True, help="the directory `pub` wrote")
-        p.add_argument("--libs", required=True, help="the libraries, served as the release hosts them")
-        p.add_argument("--check")
-        p.add_argument("--native")
-        if name == "consume-flutter":
-            p.add_argument("--device", required=True, help="the Android device adb runs it on")
-    p = sub.add_parser("consume-source", help="run a check program, or a load, in a new Dart app on the export's own package")
-    p.add_argument("--export", required=True)
-    p.add_argument("--check")
-    p.add_argument("--native")
     p = sub.add_parser("compare", help="compare a consumer's output with native Rust's")
     p.add_argument("native")
     p.add_argument("actual")
@@ -6036,7 +4840,7 @@ def main():
     p.add_argument("--go-module", required=True, metavar="PATH",
                    help="the Go module's path, which a proxy you run serves, /vN suffix included")
     p.add_argument("--rust2", help="the rust2 commit to pin; this checkout's by default")
-    p.add_argument("--scope", help="the npm scope of the crate's web and React Native packages, and the web's JSR one, without its @; without it, neither ships")
+    p.add_argument("--scope", help="the npm and JSR scope of the crate's web package, without its @; without it, none ships")
     p.add_argument("--maven-group", help="the Maven groupId of the crate's Kotlin binding, a namespace you hold on Central; without it, none ships")
     args = parser.parse_args()
     pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
@@ -6075,11 +4879,6 @@ def main():
         web(args)
     elif args.command == "consume-web":
         consume_web(args.dist, args.check, args.native, args.chrome)
-    elif args.command == "react-native":
-        print(react_native_package(facts(args.manifest_path), args.manifest_path, args.export, args.android, pairs(args.lib),
-                                   pairs(args.native), args.scope, args.sbom, args.std, args.out))
-    elif args.command == "consume-react-native":
-        consume_react_native(args.dist, args.platform, args.check, args.native)
     elif args.command == "swift":
         info = facts(args.manifest_path)
         swift(info, args.export, pairs(args.lib), pairs(args.native), args.out)
@@ -6141,14 +4940,6 @@ def main():
             print(std_version(args.version))
     elif args.command == "consume-c":
         consume_c(args.archive, args.check, args.native)
-    elif args.command == "pub":
-        pub_package(facts(args.manifest_path), args.export, args.libs, args.url, args.changes, args.privacy, args.out)
-    elif args.command == "consume-dart":
-        consume_dart(args.package, args.libs, pub_name(args.package), args.check, args.native)
-    elif args.command == "consume-source":
-        consume_source(args.export, args.check, args.native)
-    elif args.command == "consume-flutter":
-        consume_flutter(args.package, args.libs, pub_name(args.package), args.check, args.native, args.device)
     elif args.command == "compare":
         compare(Path(args.native).read_bytes(), Path(args.actual).read_bytes(), "installed Swift package")
     elif args.command == "release-pin":

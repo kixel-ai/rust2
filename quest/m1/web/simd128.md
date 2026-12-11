@@ -4,7 +4,7 @@
 
 Enable Baseline WebAssembly SIMD (`+simd128`) for `rust2-ffi`'s `wasm32-wasip1` web builds behind size and performance benchmarks across Chromium, Firefox, WebKit, Node, Deno, and Bun.
 
-Non-goals: re-specifying features `rustc` already emits by default on `wasm32` (`multivalue`, `reference-types`, `bulk-memory`, `mutable-globals`, `nontrapping-float-to-int`, `sign-ext` per `ffi/moq/bench/caller/size.ts:108-121`), adopting unstable `extern "wasm"` multi-value glue ABIs (the glue toolchain is stable `1.98.1`), enabling non-Baseline features (`+relaxed-simd`, `+memory64`, `+exception-handling`, or `+atomics`, which has its own spike), or shipping flags that regress `.wasm` size or performance without clear measured gain.
+Non-goals: re-specifying features `rustc` already emits by default on `wasm32` (`multivalue`, `reference-types`, `bulk-memory`, `mutable-globals`, `nontrapping-float-to-int`, `sign-ext` per `ffi/moq/bench/caller/size.ts:108-121`), adopting unstable `extern "wasm"` multi-value glue ABIs (the glue toolchain is stable `1.98.1`), enabling non-Baseline features (`+relaxed-simd`, `+memory64`, `+exception-handling`, or `+atomics`), or shipping flags that regress `.wasm` size or performance without clear measured gain.
 
 ## Plan
 
@@ -20,4 +20,5 @@ Implementation and verification:
 
 ## Related
 
-- [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - retires `ffi/release/package.py` into `rust2-wasm`
+- [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - provides the standalone `rust2-wasm` crate
+- [Port all 8 FFI target packagers to Rust and retire package.py](/quest/m1/repo-restructure/rust2-pack-targets.md) - migrates `ffi/release/package.py`'s Web packaging into `ffi/wasm`

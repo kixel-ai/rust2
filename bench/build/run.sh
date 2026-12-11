@@ -109,6 +109,11 @@ for name in "${variants[@]}"; do
             runs($n) - runs($b) == [] and runs($n) - $all == []' <<<"$config" >/dev/null ||
             die "variant $name lists $key that are unknown or that its base $base skips"
     done
+    # Whole `--flag=value` arguments, since a bare value would also match the value of a two-token flag; and the base's, so a lever differs from it only in what it sets.
+    jq -e --arg n "$name" --arg b "$base" '
+        def skip($v): .variant[] | select(.name == $v) | .skip // [];
+        [skip($n)] == [skip($b)] and (skip($n) | type == "array" and all(type == "string" and startswith("--") and contains("=")))' <<<"$config" >/dev/null ||
+        die "variant $name has a skip that is not a list of --flag=value arguments, or differs from its base $base's"
 done
 for name in "${corpora[@]}"; do
     jq -e --arg c "$name" --args 'any(.variant[] | select(.name | IN($ARGS.positional[])); .corpora // [$c] | index($c))' \
@@ -235,6 +240,15 @@ use_variant() { # corpus variant
     export PATH RUSTFLAGS CARGO_TARGET_DIR
 }
 
+# Prints the cargo arguments a variant runs: the scenario's, less the arguments its
+# `skip` key lists. It lists the packages whose tests the variant cannot build.
+variant_cmd() { # variant cargo-args...
+    local variant=$1 skip
+    shift
+    skip=$(jq -c --arg n "$variant" '[.variant[] | select(.name == $n) | .skip // [] | .[]]' <<<"$config")
+    printf '%s\n' "$@" | jq -R -r --argjson skip "$skip" 'select(IN($skip[]) | not)'
+}
+
 # Times one run with hyperfine, appending its measurement to the scenario's raw log.
 # Its output goes to a log, which a failure shows.
 # Earlier runs leave dirty pages behind (over a GiB on moq), and writing them
@@ -317,7 +331,7 @@ summarize_runs() { # corpus scenario variant
 # them instead of favoring whichever ran last.
 bench_corpus() { # corpus dir
     local corpus=$1 dir=$2 scenario prepare n i j variant exercise
-    local -a args test present active scenario_names cmd edit run
+    local -a args test present active scenario_names cmd vcmd edit run
     mapfile -t args < <(jq -r --arg n "$corpus" '.corpus[] | select(.name == $n) | .args[]' <<<"$config")
     mapfile -t test < <(jq -r --arg n "$corpus" '.corpus[] | select(.name == $n) | .test // [] | .[]' <<<"$config")
     mapfile -t scenario_names < <(jq -r '.[]' <<<"$scenarios")
@@ -338,7 +352,8 @@ bench_corpus() { # corpus dir
             rm -rf "$CARGO_TARGET_DIR"
             cd "$dir"
             # The `||` below turns errexit off in here, so a failed build has to exit itself.
-            cargo build --locked --offline "${args[@]}" "${cfg[@]}" >"$out/logs/$corpus.$variant.log" 2>&1 || exit
+            mapfile -t vcmd < <(variant_cmd "$variant" build --locked --offline "${args[@]}")
+            cargo "${vcmd[@]}" "${cfg[@]}" >"$out/logs/$corpus.$variant.log" 2>&1 || exit
         ) || { tail -40 "$out/logs/$corpus.$variant.log" >&2 && die "$corpus failed to build with $variant"; }
     done
 
@@ -387,14 +402,16 @@ bench_corpus() { # corpus dir
                 (
                     use_variant "$corpus" "$variant"
                     cd "$dir"
-                    cargo "${cmd[@]}" "${cfg[@]}"
+                    mapfile -t vcmd < <(variant_cmd "$variant" "${cmd[@]}")
+                    cargo "${vcmd[@]}" "${cfg[@]}"
                 )
             done
         fi
         for ((i = 0; i < n; i++)); do
             for ((j = 0; j < ${#active[@]}; j++)); do
                 variant=${active[(i + j) % ${#active[@]}]}
-                time_once "$corpus" "$dir" "$scenario" "$variant" "$prepare" "${cmd[@]}"
+                mapfile -t vcmd < <(variant_cmd "$variant" "${cmd[@]}")
+                time_once "$corpus" "$dir" "$scenario" "$variant" "$prepare" "${vcmd[@]}"
             done
         done
         for variant in "${active[@]}"; do

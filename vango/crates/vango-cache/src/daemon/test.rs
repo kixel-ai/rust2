@@ -1,0 +1,468 @@
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+
+use tempfile::TempDir;
+use tokio::{
+	io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+	sync::Semaphore,
+	task::JoinSet,
+	time::Instant,
+};
+
+use super::{BUFFERS_PER_SOCKET, CLAIMS_PER_SOCKET, CONNECTIONS_PER_SOCKET, Daemon, SLOTS};
+use crate::{
+	ActionResult, Artifact, Claim, Client, CommitOutcome, Digest, Endpoint, Error, InputSet, Mode, Namespace,
+	Observation, Output, Payload, Submission,
+	ipc::{Listener, Stream},
+	model::{CachedOutput, FRAME, INLINE, RECENT_SETS},
+	protocol::{CHUNK, CLAIM, IDLE, Offer, QUEUE, Reply, Request, failure, receive_started, reply, send},
+	store::Store,
+};
+
+#[cfg(target_os = "linux")]
+mod system;
+
+const BUDGET: u64 = 64 * 1024 * 1024;
+
+struct Fixture {
+	_root: TempDir,
+	endpoints: Vec<Endpoint>,
+	slots: Arc<Semaphore>,
+}
+
+impl Fixture {
+	/// A client of one of the daemon's sockets, each of which stands in for a role's.
+	fn client(&self, socket: usize) -> Client {
+		Client::new(self.endpoints[socket].clone(), Namespace::Local)
+	}
+}
+
+/// Serve an owner-only daemon on `sockets` sockets in this runtime, so tests can pause its clock.
+fn serve(sockets: usize) -> Fixture {
+	let root = tempfile::tempdir().unwrap();
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+	}
+	let endpoints: Vec<_> = (0..sockets)
+		.map(|socket| {
+			#[cfg(unix)]
+			return Endpoint::at(root.path().join(format!("vango-{socket}.sock"))).unwrap();
+			#[cfg(windows)]
+			Endpoint::at(format!(
+				r"\\.\pipe\vango-unit-{}-{}-{socket}",
+				std::process::id(),
+				root.path().file_name().unwrap().to_string_lossy()
+			))
+			.unwrap()
+		})
+		.collect();
+	let store = Arc::new(Store::open(&root.path().join("cache"), BUDGET).unwrap());
+	let listeners = endpoints
+		.iter()
+		.map(|endpoint| Listener::local(endpoint).unwrap())
+		.collect();
+	let daemon = Daemon::new(store, BUDGET, listeners);
+	let slots = daemon.server.slots.clone();
+	tokio::spawn(daemon.serve());
+	Fixture {
+		_root: root,
+		endpoints,
+		slots,
+	}
+}
+
+fn action(key: &str, observation: Option<Observation>) -> Submission {
+	Submission {
+		key: blake3::hash(key.as_bytes()),
+		observation,
+		cpu_time: Duration::ZERO,
+		outputs: vec![Output {
+			artifact: Artifact::File("lib".into()),
+			payload: Payload::Bytes {
+				data: vec![7; INLINE as usize],
+				mode: Mode::READ_ONLY,
+			},
+		}],
+	}
+}
+
+/// An action whose observed inputs fill all but 1 KiB of its record's message.
+fn large(key: &str, invocation: Digest) -> Submission {
+	let name = format!("{key}{}", "n".repeat(FRAME - 1024 - key.len()));
+	let inputs = InputSet(BTreeMap::from([(name, blake3::hash(b"input"))]));
+	action(key, Some(Observation { invocation, inputs }))
+}
+
+/// Open a raw connection to one of the daemon's sockets.
+async fn connect(fixture: &Fixture, socket: usize) -> Stream {
+	fixture.endpoints[socket].connect().await.unwrap()
+}
+
+/// Write `len` upload bytes a chunk at a time, so each write waits for the daemon to take the one before
+/// it, even through a Windows pipe that accepts a whole large write at once.
+async fn upload_bytes(stream: &mut (impl AsyncWrite + Unpin), len: usize) {
+	let chunk = vec![7; CHUNK];
+	for start in (0..len).step_by(CHUNK) {
+		stream.write_all(&chunk[..CHUNK.min(len - start)]).await.unwrap();
+	}
+}
+
+/// The reply that ends a stalled upload, which the daemon sends once it gives up on the peer.
+async fn ended(stream: &mut (impl AsyncRead + Unpin)) -> crate::Result<Reply> {
+	let first = tokio::time::timeout(2 * IDLE, stream.read_u8()).await.unwrap().unwrap();
+	failure(receive_started(stream, first).await.unwrap())
+}
+
+/// Open a raw commit of one output of `size` bytes and return its reply to the offer.
+async fn offer(fixture: &Fixture, socket: usize, key: &str, size: u64) -> (Stream, crate::Result<Reply>) {
+	let mut stream = connect(fixture, socket).await;
+	let offer = Offer {
+		result: ActionResult {
+			key: blake3::hash(key.as_bytes()),
+			observation: None,
+			cpu_time: Duration::ZERO,
+			outputs: vec![CachedOutput {
+				artifact: Artifact::File("lib".into()),
+				mode: Mode::READ_ONLY,
+				size,
+			}],
+		},
+	};
+	let namespace = Namespace::Local;
+	send(&mut stream, &Request::Commit { namespace, offer }).await.unwrap();
+	let reply = reply(&mut stream).await;
+	(stream, reply)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_full_pool_replies_busy_after_its_bounded_wait() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let held = fixture.slots.clone().acquire_many_owned(SLOTS as u32).await.unwrap();
+	let started = Instant::now();
+	assert!(matches!(client.lookup(blake3::hash(b"absent")).await, Err(Error::Busy)));
+	assert!(started.elapsed() >= QUEUE);
+	drop(held);
+	assert!(client.lookup(blake3::hash(b"absent")).await.unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn peers_hold_no_pool_slot_while_the_daemon_waits_on_them() {
+	let fixture = serve(2);
+	let slow = fixture.client(0);
+	let leased = action("leased", None);
+	let key = leased.key;
+	slow.commit(leased).await.unwrap();
+	// On one role's socket, more peers than the pool has slots stall in each wait on a peer: reading a
+	// request, a lease between reads, and an upload.
+	let mut stalled = Vec::new();
+	for _ in 0..=SLOTS {
+		let mut request = connect(&fixture, 0).await;
+		request.write_all(&[1, 0]).await.unwrap();
+		stalled.push(request);
+	}
+	let mut leases = Vec::new();
+	for _ in 0..=SLOTS {
+		leases.push(slow.lookup(key).await.unwrap().unwrap());
+	}
+	for index in 0..=SLOTS {
+		let (mut upload, ready) = offer(&fixture, 0, &format!("upload {index}"), 2 * INLINE).await;
+		assert!(matches!(ready.unwrap(), Reply::Ready));
+		upload.write_all(&[7; 1024]).await.unwrap();
+		stalled.push(upload);
+	}
+	// Another role's requests still run at once.
+	let other = fixture.client(1);
+	let started = Instant::now();
+	let observation = Observation {
+		invocation: blake3::hash(b"other"),
+		inputs: InputSet::default(),
+	};
+	assert_eq!(
+		other.commit(action("other", Some(observation))).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	assert_eq!(other.input_sets(blake3::hash(b"other")).await.unwrap().len(), 1);
+	let mut hit = other.lookup(blake3::hash(b"other")).await.unwrap().unwrap();
+	hit.read(0, |data| std::io::copy(data, &mut std::io::sink()))
+		.await
+		.unwrap();
+	hit.finish(true).await.unwrap();
+	assert!(started.elapsed() < QUEUE);
+	drop((stalled, leases));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_socket_holds_its_buffers_for_at_most_one_message_deadline() {
+	let fixture = serve(2);
+	// Peers that declare full-size messages and trickle their bodies hold every buffer of their socket.
+	let mut flood = Vec::new();
+	for _ in 0..BUFFERS_PER_SOCKET {
+		let mut stream = connect(&fixture, 0).await;
+		stream.write_all(&(FRAME as u32).to_le_bytes()).await.unwrap();
+		flood.push(tokio::spawn(async move {
+			while stream.write_all(b" ").await.is_ok() {
+				tokio::time::sleep(IDLE / 2).await;
+			}
+		}));
+	}
+	// The paused clock moves only once the daemon has read every header it was sent.
+	tokio::time::sleep(Duration::from_millis(1)).await;
+	let flooded = fixture.client(0);
+	let started = Instant::now();
+	assert!(matches!(
+		flooded.lookup(blake3::hash(b"absent")).await,
+		Err(Error::Busy)
+	));
+	assert!(started.elapsed() >= QUEUE);
+	// Another socket's buffers are its own.
+	let other = large("other socket", blake3::hash(b"other socket"));
+	assert_eq!(fixture.client(1).commit(other).await.unwrap(), CommitOutcome::Stored);
+	// Each message must arrive whole within its deadline, however steadily its bytes trickle in.
+	tokio::time::sleep(IDLE).await;
+	assert!(flooded.lookup(blake3::hash(b"absent")).await.unwrap().is_none());
+	let own = large("flooded", blake3::hash(b"flooded"));
+	assert_eq!(flooded.commit(own).await.unwrap(), CommitOutcome::Stored);
+	for peer in flood {
+		peer.await.unwrap();
+	}
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_connection_on_a_socket_holds_a_full_size_lease() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let leased = large("leased", blake3::hash(b"leased"));
+	let key = leased.key;
+	client.commit(leased).await.unwrap();
+	// A burst of hits shares the socket's few buffers in turn, and the leases hold none of them.
+	let started = Instant::now();
+	let mut burst = JoinSet::new();
+	for _ in 0..CONNECTIONS_PER_SOCKET {
+		let client = client.clone();
+		burst.spawn(async move { client.lookup(key).await.unwrap().unwrap() });
+	}
+	let hits = burst.join_all().await;
+	assert!(started.elapsed() < QUEUE);
+	for mut hit in hits {
+		assert_eq!(hit.result().key, key);
+		hit.read(0, |data| std::io::copy(data, &mut std::io::sink()))
+			.await
+			.unwrap();
+		hit.finish(true).await.unwrap();
+	}
+}
+
+#[tokio::test]
+async fn the_newest_full_size_input_sets_stream_on_an_idle_socket() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let invocation = blake3::hash(b"shared invocation");
+	let mut committed = Vec::new();
+	for index in 0..=RECENT_SETS {
+		let action = large(&format!("set {index}"), invocation);
+		committed.push(action.observation.clone().unwrap().inputs);
+		assert_eq!(client.commit(action).await.unwrap(), CommitOutcome::Stored);
+	}
+	let newest: Vec<_> = committed.into_iter().rev().take(RECENT_SETS as usize).collect();
+	assert_eq!(client.input_sets(invocation).await.unwrap(), newest);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_writer_socket_stages_only_what_arrives_within_its_share() {
+	let fixture = serve(2);
+	let share = BUDGET / 2;
+	let small = |key: &str| action(key, None);
+	let (_, refused) = offer(&fixture, 0, "over budget", BUDGET).await;
+	assert!(matches!(refused, Err(Error::Refused(_))));
+	let (_, busy) = offer(&fixture, 0, "over share", share).await;
+	assert!(matches!(busy, Err(Error::Busy)));
+
+	// One peer declares its socket's whole share and sends nothing, and another trickles a byte per
+	// `IDLE / 2`. Neither holds what it has not sent, and both end after `IDLE`.
+	let started = Instant::now();
+	let mut stalled = JoinSet::new();
+	for trickle in [false, true] {
+		let (upload, ready) = offer(&fixture, 0, &format!("declared {trickle}"), share - 4096).await;
+		assert!(matches!(ready.unwrap(), Reply::Ready));
+		let (mut read, mut write) = tokio::io::split(upload);
+		let trickler = tokio::spawn(async move {
+			while trickle && write.write_all(&[7]).await.is_ok() {
+				tokio::time::sleep(IDLE / 2).await;
+			}
+			write
+		});
+		stalled.spawn(async move {
+			assert!(matches!(ended(&mut read).await, Err(Error::Refused(_))));
+			drop(trickler.await.unwrap());
+		});
+	}
+	assert_eq!(
+		fixture.client(0).commit(small("beside")).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	assert_eq!(
+		fixture.client(1).commit(small("other")).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	stalled.join_all().await;
+	assert!(started.elapsed() >= IDLE);
+
+	// A peer that has sent nearly its socket's share stalls. Its bytes stay staged until the daemon ends
+	// it, and only its own socket's commits are `Busy` meanwhile.
+	let (mut upload, ready) = offer(&fixture, 0, "filled", share - 64 * 1024).await;
+	assert!(matches!(ready.unwrap(), Reply::Ready));
+	let filling = tokio::spawn(async move {
+		upload_bytes(&mut upload, (share - 64 * 1024 - 1) as usize).await;
+		ended(&mut upload).await
+	});
+	// The paused clock moves only once the daemon has staged every byte it was sent.
+	tokio::time::sleep(Duration::from_millis(1)).await;
+	// A commit that overflows the share mid-upload still reads to its end, so it gets `Busy` as a reply.
+	let mut crowded = small("crowded");
+	crowded.outputs[0].payload = Payload::Bytes {
+		data: vec![7; FRAME],
+		mode: Mode::READ_ONLY,
+	};
+	assert!(matches!(fixture.client(0).commit(crowded).await, Err(Error::Busy)));
+	assert_eq!(
+		fixture.client(1).commit(small("spared")).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	assert!(matches!(filling.await.unwrap(), Err(Error::Refused(_))));
+	assert_eq!(
+		fixture.client(0).commit(small("freed")).await.unwrap(),
+		CommitOutcome::Stored
+	);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overflowing_upload_frees_its_share_for_uploads_that_fit() {
+	const MIB: usize = 1024 * 1024;
+	let fixture = serve(2);
+	let share = (BUDGET / 2) as usize;
+	// Two uploads on one socket each fit its share alone, but not together.
+	let (mut fits, ready) = offer(&fixture, 0, "fits", (share / 2 + 4 * MIB) as u64).await;
+	assert!(matches!(ready.unwrap(), Reply::Ready));
+	let (mut overflows, ready) = offer(&fixture, 0, "overflows", (share / 2 + 4 * MIB) as u64).await;
+	assert!(matches!(ready.unwrap(), Reply::Ready));
+	// The second overflows the share and drains the rest of its upload, which its peer has not sent yet.
+	upload_bytes(&mut fits, share / 2).await;
+	upload_bytes(&mut overflows, share / 2 + MIB).await;
+	upload_bytes(&mut fits, 4 * MIB).await;
+	send(&mut fits, &()).await.unwrap();
+	assert_eq!(
+		crate::client::committed(&mut fits).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	upload_bytes(&mut overflows, 3 * MIB).await;
+	send(&mut overflows, &()).await.unwrap();
+	assert!(matches!(reply(&mut overflows).await, Err(Error::Busy)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_streamed_upload_waits_out_a_full_pool_to_commit() {
+	let fixture = serve(1);
+	let (mut upload, ready) = offer(&fixture, 0, "waited", INLINE).await;
+	assert!(matches!(ready.unwrap(), Reply::Ready));
+	let held = fixture.slots.clone().acquire_many_owned(SLOTS as u32).await.unwrap();
+	upload.write_all(&vec![7; INLINE as usize]).await.unwrap();
+	send(&mut upload, &()).await.unwrap();
+	let started = Instant::now();
+	// Past both the daemon's slot wait and the client's idle timeout.
+	let release = tokio::spawn(async move {
+		tokio::time::sleep(2 * IDLE).await;
+		drop(held);
+	});
+	assert_eq!(
+		crate::client::committed(&mut upload).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	assert!(started.elapsed() >= 2 * IDLE);
+	release.await.unwrap();
+	let client = fixture.client(0);
+	let hit = client.lookup(blake3::hash(b"waited")).await.unwrap().unwrap();
+	hit.finish(true).await.unwrap();
+}
+
+#[tokio::test]
+async fn parked_claims_leave_the_connection_cap_and_request_pool() {
+	let fixture = serve(1);
+	let client = &fixture.client(0);
+	let invocation = blake3::hash(b"cold dependency");
+	let Claim::Produce(producer) = client.claim(invocation).await.unwrap() else {
+		panic!("first claim must produce");
+	};
+	let mut waiters = Vec::new();
+	for _ in 0..CONNECTIONS_PER_SOCKET + SLOTS {
+		let Claim::Wait(waiter) = client.claim(invocation).await.unwrap() else {
+			panic!("later claims must wait");
+		};
+		waiters.push(waiter);
+	}
+	// Lookups, commits, and the producer's own publish still get capacity.
+	assert!(client.lookup(blake3::hash(b"absent")).await.unwrap().is_none());
+	assert_eq!(
+		client.commit(action("unrelated", None)).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	let inputs = InputSet::default();
+	let observation = Observation { invocation, inputs };
+	assert_eq!(
+		producer.publish(action("produced", Some(observation))).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	for waiter in waiters {
+		let hit = waiter
+			.wait(|_| unreachable!("no inputs to hash"))
+			.await
+			.unwrap()
+			.unwrap();
+		hit.finish(true).await.unwrap();
+	}
+}
+
+#[tokio::test]
+async fn claims_past_the_socket_cap_are_busy() {
+	let fixture = serve(1);
+	let client = &fixture.client(0);
+	let invocation = blake3::hash(b"crowded");
+	let mut claims = Vec::new();
+	for _ in 0..CLAIMS_PER_SOCKET {
+		claims.push(client.claim(invocation).await.unwrap());
+	}
+	assert!(matches!(client.claim(invocation).await, Err(Error::Busy)));
+	drop(claims);
+}
+
+#[tokio::test(start_paused = true)]
+async fn waiters_compile_locally_when_a_claim_lapses() {
+	let fixture = serve(1);
+	let client = &fixture.client(0);
+	let invocation = blake3::hash(b"hung producer");
+	let Claim::Produce(producer) = client.claim(invocation).await.unwrap() else {
+		panic!("first claim must produce");
+	};
+	let Claim::Wait(waiter) = client.claim(invocation).await.unwrap() else {
+		panic!("second claim must wait");
+	};
+	let started = tokio::time::Instant::now();
+	assert!(
+		waiter
+			.wait(|_| unreachable!("nothing published"))
+			.await
+			.unwrap()
+			.is_none()
+	);
+	assert!(started.elapsed() >= CLAIM);
+	let observation = Observation {
+		invocation,
+		inputs: InputSet::default(),
+	};
+	let late = action("late", Some(observation));
+	let key = late.key;
+	assert_eq!(producer.publish(late).await.unwrap(), CommitOutcome::Stored);
+	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
+	assert!(matches!(client.claim(invocation).await.unwrap(), Claim::Produce(_)));
+}

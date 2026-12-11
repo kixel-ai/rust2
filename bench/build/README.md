@@ -56,7 +56,7 @@ Over 21 CI runs since the sync, the controls' change had an RMS of 1.3% on `edit
 ## Variants
 
 A variant is a toolchain plus rustflags and cargo config.
-Each is compared against its `base`, run in the same job: the levers on stable against `baseline`, the nightly ones against `nightly`.
+Each is compared against its `base`, run in the same job: the levers on stable against `baseline`, the nightly ones against `nightly`, except `panic-abort`'s against `nightly-skip`.
 The `control` variants repeat their base, so their change is the run's noise floor: an A/A control.
 Timed runs interleave the variants and rotate which goes first each round, so drift over a long job spreads across all of them.
 To measure a new build-speed change, add a variant whose base is the configuration it improves on.
@@ -66,7 +66,11 @@ The `mostly-unused` variant enables Cargo's unstable profile hint and sets
 outside the workspace, leaving moq's own crates unchanged.
 It compares against `nightly`; [the bare-metal run](#reference-report-on-bare-metal) measured it slower, so no recommendation follows.
 
-Blaze is no variant: the two that measured its pre-rename commit `d4f6027` (then named ra-jit) were removed on 2026-11-29, and [their results stay as history](#blaze-before-its-rename). Current Blaze no longer ships Linux x86-64 archives and fails on `moq-relay`; warm-edit evaluation moved to [vango](/quest/m1/vango/rustd-spike.md).
+The `panic-abort` variant runs `build`, the two edits, and the test scenarios against `nightly-skip`, which is `nightly` without `kio-macros` (with `nightly-skip-control` as its A/A control); see [their own section](#panic-abort-for-dev-and-tests).
+A variant's `skip` key drops whole `--flag=value` arguments from its scenarios, as `panic-abort` drops `--package=kio-macros`, and must equal its base's.
+
+Blaze is no variant: the two that measured its pre-rename commit `d4f6027` (then named ra-jit) were removed on 2026-11-29, and [their results stay as history](#blaze-before-its-rename). Current Blaze no longer ships Linux x86-64 archives and fails on `moq-relay`.
+Nor is [rustd](#rustd), an open-source daemon of the same design, which refuses moq-relay too.
 
 The report shows wall time (trimmed mean, and mean ± standard deviation), CPU time and its change against the base, retired instructions, and peak RSS, all from hyperfine.
 A busy host adds an occasional slow run, which on an edit of a few seconds can move a mean by over 10%, so the change against a base compares trimmed means, which drop each variant's fastest and slowest run; CPU time and instructions are trimmed means too.
@@ -154,6 +158,34 @@ Neither linker belongs in moq's `.cargo/config.toml`:
   Its one gain is `edit-leaf`, -23.1% against a control that moved -15.9%; its fastest run beats the baseline's by 0.31 s (12%), a hint inside the noise, not a win.
 - Both cut the edits' CPU time by 15 to 43%, but not their wall time.
 
+## panic-abort for dev and tests
+
+Variant `panic-abort` (`profile.dev.panic` and `profile.test.panic` set to `"abort"`, with cargo's `-Z panic-abort-tests`), against `nightly-skip`, in the `moq panic-abort` job of [bench.yml](../../.github/workflows/bench.yml).
+They baseline [vango's panic=abort mode](/quest/m1/vango/profiles-and-abort.md).
+
+Measured on 2026-12-10 on `fedora` (Ryzen 9 9950X, 32 CPUs), at the moq pin, 2 runs each, through `quest gate`, on this branch's tree before the `nightly-skip` variants were committed (it ran `panic-abort` against `nightly` and a temporary `nightly-skip` of the committed definition, so no main commit reproduces it exactly; the committed variants run the same commands). The host was shared with other agents: load average 32.5 at the start, 32.1 at the end, and up to 75 earlier in the session, so wall time is noise (up to 2×) and retired instructions are the signal; they moved under 1% between runs.
+Instructions are in billions, against `nightly-skip` (`nightly` without `kio-macros`, below), so both sides of every row build and run the same 6361 tests; the skip does not change the `build` or edit commands (their arguments never name `kio-macros`, which every variant still compiles as a host proc macro), so `nightly`'s numbers are the same.
+
+| scenario | `nightly-skip` | `panic-abort` | change |
+| --- | ---: | ---: | ---: |
+| build | 760.5G | 706.4G | -7.1% |
+| edit-leaf | 11.4G | 11.2G | -2.0% |
+| edit-hub | 39.6G | 39.2G | -1.0% |
+| test-build | 1995.1G | 2174.6G | +9.0% |
+| test-run | 781.9G | 782.1G | 0% |
+| test-edit | 1015.3G | 814.1G | -19.8% |
+
+- Added up as CI runs them (without the unwind lane the 31 failures need, and without `kio-macros`' tests), a cold build and run (`test-build` + `test-run`) costs 6.5% more instructions, and a warm one (`test-edit` + `test-run`) saves 11.2%. Peak RSS falls 8% on `test-build` and `test-edit` (3537 to 3262 MiB and 3487 to 3227 MiB), and is unchanged on `test-run` (174 MiB), whose drop from `nightly`'s 355 MiB is `kio-macros` alone.
+- A `panic-abort-no-unwind-tables` variant (the same plus `-C force-unwind-tables=no`) measured within 0.1% of `panic-abort` on every scenario in the same runs, so it was dropped.
+- A clean build gains little because the graph splits. Cargo shares one build of a crate between the host (build scripts, proc macros) and the target when their profiles match; with the target on `panic = "abort"` and the host on unwind, `cargo test --unit-graph` for `moq-net`, `moq-relay`, and `moq-tokio` counts 768 units against 512 (712 builds against 456, 361 of them abort), so 256 units are built twice, once for the host and once for the target. The savings sit in the workspace crates: the non-incremental `test-edit` (CI's cache-served rebuild, `CARGO_INCREMENTAL=0`) falls 19.8%, as the 2026-12-09 spike's non-incremental -17.3% workspace rebuild did, while the incremental `edit-leaf` and `edit-hub` fall only 2.0% and 1.0%, so a developer's incremental loop gains almost nothing. [A shared host profile in vango](/quest/m1/vango/profiles-and-abort.md) is what removes the duplication.
+- `kio-macros`, a proc-macro crate, cannot build its lib test under abort (rustc: "the linked panic runtime `panic_unwind` is not compiled with this crate's panic strategy `abort`"), so `panic-abort` and `nightly-skip` skip it. Skipping it makes `nightly-skip` 1.2% cheaper on `test-build` and 3.1% on `test-run` than `nightly`; `test-edit` is unchanged by the skip.
+- 31 of 6361 tests fail under `-Z panic-abort-tests` (`nightly`: 1 of 6379, `nightly-skip`: none). They are not all unwinding-dependent:
+  - 8 fail in `test-env`, moq's helper that re-runs the test binary as a child: libtest's own subprocess mode leaves "the child ran no test named main" (kio's `paused_runtimes_own_their_anchors` and 7 `moq-relay` `config::tests`).
+  - 1 more is the same kind: `moq-relay`'s `shutdown_signal::a_failed_startup_leaves_the_signals_alone` re-runs its own test binary with `--exact` as a child and sees it die with SIGTERM instead of exiting normally.
+  - 2 fail at an unexpected error whose cause was not traced: `moq-relay`'s `bitrate_caps::tokio_window_opens_once_admitted` (a `write` that `expect`s `Ok`) and `websocket::tests::axum_ws_rejects_unsupported_subprotocols` (an unexpected `ResetWithoutClosingHandshake`).
+  - 20 fail at a panic their tests exercise on purpose (names such as `a_panicking_member_stops_its_siblings` and `a_panic_is_contained_and_counted`): 9 in kio, moq-json, and moq-net, 4 in moq-relay, and 7 in moq-tokio. They were not audited one by one.
+  - `test-run` passes at the same instruction count as `nightly-skip` despite the 31 failures, so no unwind lane is costed here; [vango's](/quest/m1/vango/profiles-and-abort.md) must add one for these.
+
 ## Blaze before its rename
 
 [Blaze](https://github.com/indexable-inc/blaze) was named ra-jit until its 2026-10-24 rename. Until 2026-11-29 the benchmark measured its pre-rename commit `d4f6027` (compiled from source, pinned in `flake.nix`) as two variants on the moq corpus: `ra-jit`, which builds with `cargo ra-jit`, and its base `ra-jit-baseline`, plain cargo on the one rustc it works with (1.99.0).
@@ -172,6 +204,65 @@ Bugs seen on moq at `d4f6027`, not reported upstream:
 - On a library-only build, `cargo ra-jit build` returns after `cargo clean` without building anything.
 
 Its measured results are in the [reference report](#reference-report-on-bare-metal) and under [Edit to run](#edit-to-run).
+
+## rustd
+
+[rustd](https://github.com/DioxusLabs/rustd) (MIT or Apache-2.0) is a per-user daemon on a fork of rust-analyzer: cargo has rustc build the dependencies, and the daemon compiles the workspace's own crates per function with Cranelift, keeps them in a content-addressed store on disk, shares one database across Git worktrees of a repository, and after an edit splices the changed functions into the linked program.
+It is pinned to Rust 1.99.0, has no borrow checker, and never hands a build back to cargo: what it cannot compile fails the build with a reason.
+
+Measured on 2026-12-10 on this 32-CPU host while other agents loaded it (load average about 28), with the nightly release of 2026-10-21 (rustd `main` [`ebcd234`](https://github.com/DioxusLabs/rustd/commit/ebcd234a02f769e380875b8b80e18164bba1b353), Cranelift) and rustc 1.99.0 for both sides.
+[rustd.sh](rustd.sh) reruns it: `setup`, then each corpus under `quest gate`, one daemon lifetime per invocation.
+Wall time swung by 2 to 3 times between runs under that load, and cargo's and rustd's arms ran at different times, so CPU time is the signal and wall time only a hint.
+CPU is the command's and what it waited for (cargo, rustc, the tests), plus the daemon's and its workers' over the run, which misses a worker that exits within it, so rustd's is a lower bound.
+Each edit adds or rewrites one statement at the top of a body a test or the program runs.
+Plain cargo is warm and incremental (`CARGO_INCREMENTAL=1`, since the checkouts sit under a home whose `~/.cargo/config.toml` turns incremental off) in a target directory of its own; that config's `[profile.dev] debug = false` applied to both arms.
+Rows give a cold run, then the median of three edits, as wall seconds / CPU seconds.
+
+| corpus | command | cargo cold | rustd cold | cargo edit | rustd edit | verdicts that match |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| kla | `test` (unit, integration, doc) | 8.1 / 10.2 | 14.6 / 58.5 | 4.8 / 7.1 | 1.9 / 2.6 | 40 of 41 |
+| moq-net | `test -p moq-net --lib`, a marker no test reaches | 65.8 / 192 | 45.0 / 298 | 38.9 / 12.2 | 1.3 / 1.5 | 1348 of 1348 |
+| moq-net | the same `--features async`, a `Session::closed` edit its tests run | | | 63.6 / 40.2 | 13.5 / 53.8 | 2996 of 2996 |
+| rust2-ir | `test`, alone in a workspace of its own | | 54.1 / 174 | 2.7 / 1.1 | 9.6 / 13.0 | 13 of 13 |
+| rust2-release | `test` | 58.6 / 146 | 192 / 595 | 40.1 / 109 | 68.4 / 177 | 153 of 153 |
+| moq-relay | `build -p moq-relay` | 63.6 / 159 | refused | 9 to 57 / 9 to 20 | refused | |
+
+- **kla:** rustd ran 0.22 s on no change, and a second worktree's first build took 2.1 s and 7.2 CPU-s against 14.6 s and 58.5 CPU-s for the first worktree's: the shared database works.
+  It miscompiles `tests/trace.rs`, whose `#[global_allocator]` counts the bytes a thread holds in a `thread_local!`: the count reads 0 under rustd, so `bounded_check_holds_linear_memory` fails where it passes under cargo, with no error from the build.
+  rustd's own report lists a `thread_local!` in a global allocator as a bug it fixed (`threads-sendsync/tls-in-global-alloc.rs`), so this is a case it missed.
+- **moq-relay:** every build fails: "`<moq_tokio::listen::Config as usage_argv::spec::CommandArgs>::build` is not compiled by rustd: unsupported: callee `parsed_values`: callee `parsed_values_given`: unsupported: unsized local assigned a place without metadata", the generic of usage-argv's that [Blaze](#blaze-before-its-rename) also failed on.
+  The refusal is loud, but each build after it loads the workspace again: 58 to 138 s and 330 to 450 CPU-s per build, against 9 to 20 CPU-s for cargo's hub and body edits; each of cargo's sync and async body edits printed its marker.
+  No body edit ran under rustd.
+- **moq-net:** both edit rows run every test cargo does, with the same verdicts.
+  rustd's rows come from its second daemon, whose store the first had filled (that one's cold run took 101 s and 593 CPU-s).
+  rustd skips a test whose reachable code did not change and runs each test it does run in a process of its own: after the marker no test reaches it runs none (a lower bound), and after the async edit it runs those that reach it, which print the new marker 10 times as cargo's run does, for a third more CPU than cargo's incremental rebuild and run.
+- **rust2-ir and rust2-release:** rustd costs more CPU than cargo.
+  rust2-ir's edits cost 11 to 17 CPU-s against cargo's 0.7 to 1.1; every rust2-release test runs the edited `run`, and a process per test costs more than libtest's threads (cargo's unchanged run took 99 CPU-s), while the daemon spends 2 to 4 CPU-s compiling.
+  rust2-ir is a member of the nightly workspace, whose drivers need a nightly's `rustc_private` crates on a toolchain rustd does not run on, so it was measured alone.
+- **Cost:** a cold daemon load took 52 to 424 CPU-s, the store grew to 6.6 GB over these runs (8 GiB by default, under `~/.cache/rustd`), and each daemon idles for 30 minutes after its last build.
+  The daemon's log shows splices of 0.5 to 205 ms against full links of 27 ms to 2.1 s.
+
+### Code audit
+
+- **`crates/rustd/src/splice.rs`** (1,659 lines, plus `splice/debug.rs` 209, `macho.rs` 1,548, `pe.rs` 851, `wasm.rs` 800) depends only on `object`, `memmap2`, `anyhow`, and `rustc-hash`, none of rust-analyzer.
+  It reads a linked ELF (x86-64, AArch64), Mach-O (arm64), or PE (x86-64) executable and a relocatable patch object, appends the patch's code, constants, unwind frames (the `.eh_frame_hdr` table extended), and load-time relocations in new segments, and writes a jump over the entry of each function the patch's global symbols replace, so calls, vtables, and function pointers reach the new code.
+  A static whose value changed is written in place when it is no larger. DWARF line info for the patch is appended behind the program headers.
+  Each splice first undoes the last, so it always applies to the executable as the linker wrote it, and anything it has no answer for (thread-local data, a relocation type outside x86-64's `64`, `PC32`, `PLT32`, and `GOTPCREL`/`GOTPCRELX` or AArch64's equivalents, a function shorter than the jump, a symbol defined twice) is an error after which the caller links in full.
+  That is the model [vango's ELF splicing](/quest/m2/vango-elf-splicing.md) plans, so it is a base to extend for a patch made of rustc's dirty `.rcgu.o` objects, which reach `thread_local!` data (std's panic count, tokio's context) that it refuses today and may use relocations outside its set. Such a patch defines its unchanged functions too, which the splice redirects harmlessly, and its internal-linkage symbols are appended without a jump, which only the patch's own code can call anyway.
+  Two of its assumptions belong to rustd's link: `Baseline::read` takes the patch the executable was first linked with (an empty one for a plain link), and a splice refuses unless every function of that first patch is in the new one.
+- **`crates/rustd/src/outline.rs`** (458 lines) tells an edit to function bodies from one the rest of the program can see, from rust-analyzer's syntax tree and HIR (`hir_def`, `ide_db`), so it comes with the fork.
+  Its rule is right for rustd, which compiles generics and `#[inline]` bodies itself, but not for vango over rustc: it counts a generic or `#[inline]` body as unseen, while rustc copies both into downstream crates. Its other rules (no `const fn`, `async fn`, `-> impl Trait`, body given to a macro, item declared in a body, non-inert attribute) match vango's eligibility list.
+- **`crates/hir-ty-codegen/store.rs`** (2,272 lines) is a content-addressed store that knows nothing of Rust: sealed packs named by their SHA-256, one locked open pack per daemon, lock-free reads and appends, a checksum per record, and an identity of rustd's build and toolchain hashed into every key. It is a sound design to borrow for a cache, but rustd's keys are hashes of rust-analyzer's database, so nothing in it serves rustc's output.
+  `fragment.rs` (per-function machine code with relocations by name, a Salsa query) and `home.rs` (the crate an instance is compiled as, so `Vec<u8>::push` is cached once rather than once per calling crate) are written against rust-analyzer's HIR and Cranelift and do not transfer to a rustc-based frontend.
+
+### Verdict
+
+Borrow the splicer only.
+Do not adopt rustd: it refuses moq-relay, miscompiles one of kla's tests with no error, costs more CPU than warm incremental cargo on rust2-ir, rust2-release, and moq-net's async edit (it wins only on kla and on an edit no test reaches), pins Rust 1.99.0 against moq's 1.98.1, checks no borrows, and carries a rust-analyzer fork.
+Where it builds, its compile step is cheap and its shared worktree database works, which bears on the [persistent frontend spike](/quest/m2/mir-vm/persistent-frontend.md) as evidence, not as a dependency.
+Lift `splice.rs` and `splice/debug.rs` (and `macho.rs` and `pe.rs` when vango splices there) into vango under their MIT license with attribution, dropping the first-patch assumption; write vango's edit classifier against rustc's rules rather than port `outline.rs`.
+
+Reported upstream: the kla miscompile as [DioxusLabs/rustd#29](https://github.com/DioxusLabs/rustd/issues/29) and the moq-relay refusal as [DioxusLabs/rustd#30](https://github.com/DioxusLabs/rustd/issues/30).
 
 ## Edit to run
 

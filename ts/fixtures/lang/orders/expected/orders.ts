@@ -8,7 +8,7 @@ import { unwrapOr$18rai12 as option_unwrapOr$18rai12, map$0adj75b as option_map$
 import { eq$1wvyxyw as result_eq$1wvyxyw, eq$0p2ygx3 as result_eq$0p2ygx3, partialCmp$020cy08 as result_partialCmp$020cy08, partialCmp$0xgn2fv as result_partialCmp$0xgn2fv, partialCmp$053m7vl as result_partialCmp$053m7vl, partialCmp$0685tw1 as result_partialCmp$0685tw1, cmp$0pop8oq as result_cmp$0pop8oq, cmp$1nr30t9 as result_cmp$1nr30t9, cmp$0lswqln as result_cmp$0lswqln, cmp$0mlga4a as result_cmp$0mlga4a } from "./core/result.ts";
 import { eq$1qrb1lw as poll_eq$1qrb1lw, cmp$0msoq5q as poll_cmp$0msoq5q, partialCmp$1vkib5j as poll_partialCmp$1vkib5j, partialCmp$09rhaqn as poll_partialCmp$09rhaqn } from "./core/task/poll.ts";
 import * as Apart from "./orders.Apart.ts";
-import * as Item from "./orders.Item.ts";
+import * as orders_Item from "./orders.Item.ts";
 import * as Part from "./orders.Part.ts";
 import * as Torn from "./orders.Torn.ts";
 
@@ -36,8 +36,8 @@ export function flush(out: rs.ByteVec): void {
 	});
 }
 
-export function item(tag: rs.usize, key: rs.u8): Item.Item {
-	return new Item.Item(rs.u8Rem(key, 8), tag & 0xff);
+export function item(tag: rs.usize, key: rs.u8): orders_Item.Item {
+	return new orders_Item.Item(rs.u8Rem(key, 8), tag & 0xff);
 }
 
 /** Run one case. */
@@ -91,48 +91,48 @@ export function cmps(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _40: Uint8Array = Uint8Array.of(_41, _52.len & 0xff);
 		rs.iterExtendBytes(out, rs.iterSlice(_40), undefined, true);
 		const _57: rs.usize = rs.usizeMul(2, i);
-		const _56: Item.Item = item(_57, a);
+		const _56: orders_Item.Item = item(_57, a);
 		const _60: rs.usize = rs.usizeAdd(rs.usizeMul(2, i), 1);
-		const _55: [Item.Item, Item.Item] = [_56, item(_60, b)];
-		const x: Item.Item = _56;
-		const y: Item.Item = _55[1];
+		const _55: [orders_Item.Item, orders_Item.Item] = [_56, item(_60, b)];
+		const x: orders_Item.Item = _56;
+		const y: orders_Item.Item = _55[1];
 		const _65: rs.u8 = max$12ifqlw(x, y).tag;
 		rs.byteVecPush(out, _65);
 		const _70: rs.u8 = min$1akgklh(x, y).tag;
 		rs.byteVecPush(out, _70);
-		const _76: Item.Item = max$1nu2xoq(x, y);
+		const _76: orders_Item.Item = max$1nu2xoq(x, y);
 		const _75: rs.u8 = _76.tag;
 		rs.byteVecPush(out, _75);
 		_76[Symbol.dispose]();
-		const pair: () => [Item.Item, Item.Item] = (): [Item.Item, Item.Item] => {
+		const pair: () => [orders_Item.Item, orders_Item.Item] = (): [orders_Item.Item, orders_Item.Item] => {
 			const _34: rs.usize = rs.usizeMul(2, i);
 			const _6: rs.u8 = a;
-			const _2: Item.Item = item(_34, _6);
+			const _2: orders_Item.Item = item(_34, _6);
 			const _8: rs.usize = rs.usizeAdd(rs.usizeMul(2, i), 1);
 			const _132: rs.u8 = b;
-			return [_2, item(_8, _132)] as [Item.Item, Item.Item];
+			return [_2, item(_8, _132)] as [orders_Item.Item, orders_Item.Item];
 		};
-		const _83: [Item.Item, Item.Item] = pair();
-		const x2: Item.Item = _83[0];
-		const y2: Item.Item = _83[1];
-		const _87: Item.Item = min$0hz2v7s(x2, y2);
+		const _83: [orders_Item.Item, orders_Item.Item] = pair();
+		const x2: orders_Item.Item = _83[0];
+		const y2: orders_Item.Item = _83[1];
+		const _87: orders_Item.Item = min$0hz2v7s(x2, y2);
 		const _86: rs.u8 = _87.tag;
 		rs.byteVecPush(out, _86);
 		_87[Symbol.dispose]();
-		const _90: [Item.Item, Item.Item] = pair();
-		const x3: Item.Item = _90[0];
-		const y3: Item.Item = _90[1];
-		const _94: Item.Item = maxBy$01jx94j(x3, y3, (l: Item.Item, r: Item.Item): rs.Ordering => {
+		const _90: [orders_Item.Item, orders_Item.Item] = pair();
+		const x3: orders_Item.Item = _90[0];
+		const y3: orders_Item.Item = _90[1];
+		const _94: orders_Item.Item = maxBy$01jx94j(x3, y3, (l: orders_Item.Item, r: orders_Item.Item): rs.Ordering => {
 			const _46: rs.Ordering = rs.cmp(l.key, r.key);
 			return rs.orderingReverse(_46);
 		});
 		const _93: rs.u8 = _94.tag;
 		rs.byteVecPush(out, _93);
 		_94[Symbol.dispose]();
-		const _97: [Item.Item, Item.Item] = pair();
-		const x4: Item.Item = _97[0];
-		const y4: Item.Item = _97[1];
-		const _101: Item.Item = minBy$0vcgo0n(x4, y4, (l2: Item.Item, r2: Item.Item): rs.Ordering => {
+		const _97: [orders_Item.Item, orders_Item.Item] = pair();
+		const x4: orders_Item.Item = _97[0];
+		const y4: orders_Item.Item = _97[1];
+		const _101: orders_Item.Item = minBy$0vcgo0n(x4, y4, (l2: orders_Item.Item, r2: orders_Item.Item): rs.Ordering => {
 			const _54: rs.u8 = rs.u8Div(l2.key, 2);
 			const _92: rs.u8 = rs.u8Div(r2.key, 2);
 			return rs.cmp(_54, _92);
@@ -140,10 +140,10 @@ export function cmps(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _100: rs.u8 = _101.tag;
 		rs.byteVecPush(out, _100);
 		_101[Symbol.dispose]();
-		const _104: [Item.Item, Item.Item] = pair();
-		const x5: Item.Item = _104[0];
-		const y5: Item.Item = _104[1];
-		const _108: Item.Item = maxByKey$1q5t9ru(x5, y5, (v: Item.Item): Item.Item => {
+		const _104: [orders_Item.Item, orders_Item.Item] = pair();
+		const x5: orders_Item.Item = _104[0];
+		const y5: orders_Item.Item = _104[1];
+		const _108: orders_Item.Item = maxByKey$1q5t9ru(x5, y5, (v: orders_Item.Item): orders_Item.Item => {
 			const _36: rs.usize = rs.usizeAdd(v.tag as rs.usize, 100);
 			const _74: rs.u8 = rs.u8Div(v.key, 2);
 			return item(_36, _74);
@@ -151,10 +151,10 @@ export function cmps(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _107: rs.u8 = _108.tag;
 		rs.byteVecPush(out, _107);
 		_108[Symbol.dispose]();
-		const _111: [Item.Item, Item.Item] = pair();
-		const x6: Item.Item = _111[0];
-		const y6: Item.Item = _111[1];
-		const _115: Item.Item = minByKey$01ujixz(x6, y6, (v2: Item.Item): rs.u8 => {
+		const _111: [orders_Item.Item, orders_Item.Item] = pair();
+		const x6: orders_Item.Item = _111[0];
+		const y6: orders_Item.Item = _111[1];
+		const _115: orders_Item.Item = minByKey$01ujixz(x6, y6, (v2: orders_Item.Item): rs.u8 => {
 			return v2.key;
 		});
 		const _114: rs.u8 = _115.tag;
@@ -181,84 +181,84 @@ export function sorted(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_12 === rs.DONE) {
 			break;
 		}
-		const items: () => rs.Iter<Item.Item> = (): rs.Iter<Item.Item> => {
+		const items: () => rs.Iter<orders_Item.Item> = (): rs.Iter<orders_Item.Item> => {
 			const _3: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_12));
 			const _2: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_3);
-			return rs.iterMap(_2, (_24: [rs.usize, rs.u8]): Item.Item => {
+			return rs.iterMap(_2, (_24: [rs.usize, rs.u8]): orders_Item.Item => {
 				const i: rs.usize = _24[0];
 				const b2: rs.u8 = _24[1];
 				return item(i, b2);
 			});
 		};
-		const _18: rs.Iter<Item.Item> = items();
-		const v: rs.Vec<Item.Item> = rs.iterToVec(_18, undefined, 2, true);
-		const _23: rs.Slice<Item.Item> = rs.sliceFrom(v.items);
-		const _21: rs.u8 = rs.sliceIsSorted(_23, Item.le$cmp_PartialOrd) ? 1 : 0;
+		const _18: rs.Iter<orders_Item.Item> = items();
+		const v: rs.Vec<orders_Item.Item> = rs.iterToVec(_18, undefined, 2, true);
+		const _23: rs.Slice<orders_Item.Item> = rs.sliceFrom(v.items);
+		const _21: rs.u8 = rs.sliceIsSorted(_23, orders_Item.le$cmp_PartialOrd) ? 1 : 0;
 		rs.byteVecPush(out, _21);
-		const _28: rs.Slice<Item.Item> = rs.sliceFrom(v.items);
-		const _26: rs.u8 = rs.iterIsSortedBy(rs.iterSlice(rs.sliceItems(_28)), (a: Item.Item, b3: Item.Item): boolean => {
+		const _28: rs.Slice<orders_Item.Item> = rs.sliceFrom(v.items);
+		const _26: rs.u8 = rs.iterIsSortedBy(rs.iterSlice(rs.sliceItems(_28)), (a: orders_Item.Item, b3: orders_Item.Item): boolean => {
 			return a.key >= b3.key;
 		}) ? 1 : 0;
 		rs.byteVecPush(out, _26);
-		const _33: rs.Slice<Item.Item> = rs.sliceFrom(v.items);
-		const _31: rs.u8 = rs.iterIsSortedBy(rs.iterMap(rs.iterSlice(rs.sliceItems(_33)), (x: Item.Item): Item.Item => {
+		const _33: rs.Slice<orders_Item.Item> = rs.sliceFrom(v.items);
+		const _31: rs.u8 = rs.iterIsSortedBy(rs.iterMap(rs.iterSlice(rs.sliceItems(_33)), (x: orders_Item.Item): orders_Item.Item => {
 			const _34: rs.usize = rs.usizeAdd(x.tag as rs.usize, 100);
 			const _75: rs.u8 = rs.u8Div(x.key, 2);
 			return item(_34, _75);
-		}), Item.le$cmp_PartialOrd, undefined, rs.drop) ? 1 : 0;
+		}), orders_Item.le$cmp_PartialOrd, undefined, rs.drop) ? 1 : 0;
 		rs.byteVecPush(out, _31);
-		const _39: rs.Slice<Item.Item> = rs.sliceFrom(v.items);
-		const _38: rs.Iter<Item.Item> = rs.iterSlice(rs.sliceItems(_39));
-		const _36: rs.u8 = rs.iterIsSortedBy(_38, Item.le$cmp_PartialOrd) ? 1 : 0;
+		const _39: rs.Slice<orders_Item.Item> = rs.sliceFrom(v.items);
+		const _38: rs.Iter<orders_Item.Item> = rs.iterSlice(rs.sliceItems(_39));
+		const _36: rs.u8 = rs.iterIsSortedBy(_38, orders_Item.le$cmp_PartialOrd) ? 1 : 0;
 		rs.byteVecPush(out, _36);
 		const part = rs.usizeDiv(v.items.length, 2);
 		const slice = rs.sliceFrom(v.items);
-		const _45: rs.Slice<Item.Item> = rs.sliceRange(slice, 0, part);
-		const _44: rs.Iter<Item.Item> = rs.iterSlice(rs.sliceItems(_45));
-		const _42: rs.u8 = rs.iterIsSortedBy(rs.iterMap(_44, (x2: Item.Item): rs.u8 => {
+		const _45: rs.Slice<orders_Item.Item> = rs.sliceRange(slice, 0, part);
+		const _44: rs.Iter<orders_Item.Item> = rs.iterSlice(rs.sliceItems(_45));
+		const _42: rs.u8 = rs.iterIsSortedBy(rs.iterMap(_44, (x2: orders_Item.Item): rs.u8 => {
 			return x2.key;
 		}), rs.le) ? 1 : 0;
 		rs.byteVecPush(out, _42);
 		rs.dropVec(v);
 		flush(out);
-		const _57: rs.Iter<Item.Item> = items();
-		const _55: rs.u8 = rs.iterIsSortedBy(_57, Item.le$cmp_PartialOrd, undefined, rs.drop) ? 1 : 0;
+		const _57: rs.Iter<orders_Item.Item> = items();
+		const _55: rs.u8 = rs.iterIsSortedBy(_57, orders_Item.le$cmp_PartialOrd, undefined, rs.drop) ? 1 : 0;
 		rs.byteVecPush(out, _55);
-		const _62: rs.Iter<Item.Item> = items();
-		const _60: rs.u8 = rs.iterIsSortedBy(_62, (a2: Item.Item, b4: Item.Item): boolean => {
+		const _62: rs.Iter<orders_Item.Item> = items();
+		const _60: rs.u8 = rs.iterIsSortedBy(_62, (a2: orders_Item.Item, b4: orders_Item.Item): boolean => {
 			if (!(a2.tag > b4.tag)) {
 				return a2.key <= b4.key;
 			}
 			return true;
 		}, undefined, rs.drop) ? 1 : 0;
 		rs.byteVecPush(out, _60);
-		const _67: rs.Iter<Item.Item> = items();
-		const _65: rs.u8 = rs.iterIsSortedBy(rs.iterMap(_67, (x3: Item.Item): rs.u8 => {
+		const _67: rs.Iter<orders_Item.Item> = items();
+		const _65: rs.u8 = rs.iterIsSortedBy(rs.iterMap(_67, (x3: orders_Item.Item): rs.u8 => {
 			const _08: rs.u8 = x3.key;
 			x3[Symbol.dispose]();
 			return _08;
 		}), rs.cmpLe(rs.cmpReverse(rs.cmp))) ? 1 : 0;
 		rs.byteVecPush(out, _65);
-		const _74: rs.Iter<Item.Item> = items();
-		const _73: rs.Vec<Item.Item> = rs.iterToVec(_74, undefined, 2, true);
-		const _72: rs.Iter<Item.Item> = rs.vecIntoIter(_73, rs.drop);
-		const _70: rs.u8 = rs.iterIsSortedBy(_72, Item.le$cmp_PartialOrd, true, rs.drop) ? 1 : 0;
+		const _74: rs.Iter<orders_Item.Item> = items();
+		const _73: rs.Vec<orders_Item.Item> = rs.iterToVec(_74, undefined, 2, true);
+		const _72: rs.Iter<orders_Item.Item> = rs.vecIntoIter(_73, rs.drop);
+		const _70: rs.u8 = rs.iterIsSortedBy(_72, orders_Item.le$cmp_PartialOrd, true, rs.drop) ? 1 : 0;
 		rs.byteVecPush(out, _70);
 		flush(out);
-		const _77: () => Item.Item = (): Item.Item => {
+		const _77: () => orders_Item.Item = (): orders_Item.Item => {
 			return item(200, 0);
 		};
-		const _83: Item.Item = _77();
-		const _85: Item.Item = _77();
-		const _87: Item.Item = _77();
-		const _82: [Item.Item, Item.Item, Item.Item, Item.Item] = [_83, _85, _87, _77()];
-		const g: Item.Item = _83;
-		const h: Item.Item = _85;
-		const k: Item.Item = _87;
-		const l: Item.Item = _82[3];
-		const _94: rs.Iter<Item.Item> = items();
+		const _83: orders_Item.Item = _77();
+		const _85: orders_Item.Item = _77();
+		const _87: orders_Item.Item = _77();
+		const _82: [orders_Item.Item, orders_Item.Item, orders_Item.Item, orders_Item.Item] = [_83, _85, _87, _77()];
+		const g: orders_Item.Item = _83;
+		const h: orders_Item.Item = _85;
+		const k: orders_Item.Item = _87;
+		const l: orders_Item.Item = _82[3];
+		const _94: rs.Iter<orders_Item.Item> = items();
 		const captured = g;
-		const _92: rs.u8 = rs.iterIsSortedBy(_94, rs.closure((a3: Item.Item, b5: Item.Item): boolean => {
+		const _92: rs.u8 = rs.iterIsSortedBy(_94, rs.closure((a3: orders_Item.Item, b5: orders_Item.Item): boolean => {
 			if (!(captured.key <= a3.key)) {
 				return false;
 			}
@@ -267,19 +267,19 @@ export function sorted(data: rs.ByteSlice, out: rs.ByteVec): void {
 			captured[Symbol.dispose]();
 		}), undefined, rs.drop, rs.drop) ? 1 : 0;
 		rs.byteVecPush(out, _92);
-		const _98: rs.Iter<Item.Item> = items();
-		const v2: rs.Vec<Item.Item> = rs.iterToVec(_98, undefined, 2, true);
-		const _103: rs.Iter<Item.Item> = rs.vecIntoIter(v2, rs.drop);
+		const _98: rs.Iter<orders_Item.Item> = items();
+		const v2: rs.Vec<orders_Item.Item> = rs.iterToVec(_98, undefined, 2, true);
+		const _103: rs.Iter<orders_Item.Item> = rs.vecIntoIter(v2, rs.drop);
 		const captured2 = h;
-		const _101: rs.u8 = rs.iterIsSortedBy(_103, rs.closure((a4: Item.Item, b6: Item.Item): boolean => {
+		const _101: rs.u8 = rs.iterIsSortedBy(_103, rs.closure((a4: orders_Item.Item, b6: orders_Item.Item): boolean => {
 			return a4.key <= rs.u8Add(b6.key, captured2.key);
 		}, (): void => {
 			captured2[Symbol.dispose]();
 		}), true, rs.drop, rs.drop) ? 1 : 0;
 		rs.byteVecPush(out, _101);
-		const _108: rs.Iter<Item.Item> = items();
+		const _108: rs.Iter<orders_Item.Item> = items();
 		const captured3 = k;
-		const _106: rs.u8 = rs.iterIsSortedBy(rs.iterMap(_108, rs.closure((x4: Item.Item): rs.u8 => {
+		const _106: rs.u8 = rs.iterIsSortedBy(rs.iterMap(_108, rs.closure((x4: orders_Item.Item): rs.u8 => {
 			const _012: rs.u8 = rs.u8Add(x4.key, captured3.key);
 			x4[Symbol.dispose]();
 			return _012;
@@ -288,22 +288,22 @@ export function sorted(data: rs.ByteSlice, out: rs.ByteVec): void {
 		})), rs.le, true) ? 1 : 0;
 		rs.byteVecPush(out, _106);
 		const captured4 = l;
-		const key: (a0: Item.Item) => rs.u8 = rs.closure((x5: Item.Item): rs.u8 => {
+		const key: (a0: orders_Item.Item) => rs.u8 = rs.closure((x5: orders_Item.Item): rs.u8 => {
 			const _013: rs.u8 = rs.u8Add(x5.key, captured4.key);
 			x5[Symbol.dispose]();
 			return _013;
 		}, (): void => {
 			captured4[Symbol.dispose]();
 		});
-		const _117: rs.Iter<Item.Item> = items();
-		const _116: rs.Vec<Item.Item> = rs.iterToVec(_117, undefined, 2, true);
-		const _115: rs.Iter<Item.Item> = rs.vecIntoIter(_116, rs.drop);
+		const _117: rs.Iter<orders_Item.Item> = items();
+		const _116: rs.Vec<orders_Item.Item> = rs.iterToVec(_117, undefined, 2, true);
+		const _115: rs.Iter<orders_Item.Item> = rs.vecIntoIter(_116, rs.drop);
 		const _113: rs.u8 = rs.iterIsSortedBy(rs.iterMap(_115, rs.lent(key)), rs.le, true) ? 1 : 0;
 		rs.byteVecPush(out, _113);
-		const _125: rs.Iter<Item.Item> = items();
-		const _124: rs.Vec<Item.Item> = rs.iterToVec(_125, undefined, 2, true);
-		const _123: rs.Iter<Item.Item> = rs.vecIntoIter(_124, rs.drop);
-		const _127: (a0: Item.Item) => rs.u8 = key;
+		const _125: rs.Iter<orders_Item.Item> = items();
+		const _124: rs.Vec<orders_Item.Item> = rs.iterToVec(_125, undefined, 2, true);
+		const _123: rs.Iter<orders_Item.Item> = rs.vecIntoIter(_124, rs.drop);
+		const _127: (a0: orders_Item.Item) => rs.u8 = key;
 		const _121: rs.u8 = rs.iterIsSortedBy(rs.iterMap(_123, rs.lent(_127)), rs.le, true) ? 1 : 0;
 		rs.byteVecPush(out, _121);
 		flush(out);
@@ -348,8 +348,8 @@ export function sorted(data: rs.ByteSlice, out: rs.ByteVec): void {
 export function heaps(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _127: boolean = false;
 	let _128: boolean = false;
-	let heap: rs.BinaryHeap<Item.Item> = rs.heapNew() as rs.BinaryHeap<Item.Item>;
-	const other: rs.BinaryHeap<Item.Item> = rs.heapWithCapacity(4, 2) as rs.BinaryHeap<Item.Item>;
+	let heap: rs.BinaryHeap<orders_Item.Item> = rs.heapNew() as rs.BinaryHeap<orders_Item.Item>;
+	const other: rs.BinaryHeap<orders_Item.Item> = rs.heapWithCapacity(4, 2) as rs.BinaryHeap<orders_Item.Item>;
 	const _7: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 	const _6: rs.Iter<rs.u8> = _7;
 	const ops: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_6);
@@ -366,27 +366,27 @@ export function heaps(data: rs.ByteSlice, out: rs.ByteVec): void {
 				const _17: rs.u8 = rs.u8Rem(op, 12);
 				if (0 <= _17) {
 					if (_17 <= 2) {
-						const _21: rs.BinaryHeap<Item.Item> = heap;
-						const _22: Item.Item = item(i, v);
-						rs.heapPush(_21, _22, Item.le$cmp_PartialOrd);
+						const _21: rs.BinaryHeap<orders_Item.Item> = heap;
+						const _22: orders_Item.Item = item(i, v);
+						rs.heapPush(_21, _22, orders_Item.le$cmp_PartialOrd);
 						break b2;
 					}
 				}
 				if (_17 === 3) {
-					const _25: rs.BinaryHeap<Item.Item> = heap;
-					const _24: Item.Item | undefined = rs.heapPop(_25, Item.le$cmp_PartialOrd);
-					const _23: rs.u8 = option_mapOr$00bkquo(_24, 255, (x5: Item.Item): rs.u8 => {
+					const _25: rs.BinaryHeap<orders_Item.Item> = heap;
+					const _24: orders_Item.Item | undefined = rs.heapPop(_25, orders_Item.le$cmp_PartialOrd);
+					const _23: rs.u8 = option_mapOr$00bkquo(_24, 255, (x5: orders_Item.Item): rs.u8 => {
 						const _06: rs.u8 = x5.tag;
 						x5[Symbol.dispose]();
 						return _06;
 					});
 					rs.byteVecPush(out, _23);
 				} else if (_17 === 4) {
-					const _27: rs.BinaryHeap<Item.Item> = heap;
-					const _26: rs.PeekMut<Item.Item> | undefined = rs.heapPeekMut(_27, Item.le$cmp_PartialOrd, Item.ge$cmp_PartialOrd, Item.lt$cmp_PartialOrd);
+					const _27: rs.BinaryHeap<orders_Item.Item> = heap;
+					const _26: rs.PeekMut<orders_Item.Item> | undefined = rs.heapPeekMut(_27, orders_Item.le$cmp_PartialOrd, orders_Item.ge$cmp_PartialOrd, orders_Item.lt$cmp_PartialOrd);
 					if (_26 !== undefined) {
 						_127 = true;
-						const top: rs.PeekMut<Item.Item> = _26;
+						const top: rs.PeekMut<orders_Item.Item> = _26;
 						rs.peekMutDerefMut(top);
 						top.v.key = rs.u8Rem(v, 8);
 						if ((v & 16) !== 0) {
@@ -398,16 +398,16 @@ export function heaps(data: rs.ByteSlice, out: rs.ByteVec): void {
 						_127 = false;
 					}
 				} else if (_17 === 5) {
-					const _38: rs.BinaryHeap<Item.Item> = heap;
-					const _37: rs.PeekMut<Item.Item> | undefined = rs.heapPeekMut(_38, Item.le$cmp_PartialOrd, Item.ge$cmp_PartialOrd, Item.lt$cmp_PartialOrd);
+					const _38: rs.BinaryHeap<orders_Item.Item> = heap;
+					const _37: rs.PeekMut<orders_Item.Item> | undefined = rs.heapPeekMut(_38, orders_Item.le$cmp_PartialOrd, orders_Item.ge$cmp_PartialOrd, orders_Item.lt$cmp_PartialOrd);
 					if (_37 !== undefined) {
 						_128 = true;
-						const top2: rs.PeekMut<Item.Item> = _37;
+						const top2: rs.PeekMut<orders_Item.Item> = _37;
 						const _41: rs.u8 = rs.u8Rem(v, 3);
 						if (_41 === 0) {
 							_128 = false;
-							const _45: rs.PeekMut<Item.Item> = top2;
-							const _44: Item.Item = rs.peekMutPop(_45);
+							const _45: rs.PeekMut<orders_Item.Item> = top2;
+							const _44: orders_Item.Item = rs.peekMutPop(_45);
 							const _43: rs.u8 = _44.tag;
 							rs.byteVecPush(out, _43);
 							_44[Symbol.dispose]();
@@ -416,12 +416,12 @@ export function heaps(data: rs.ByteSlice, out: rs.ByteVec): void {
 							rs.byteVecPush(out, _46);
 						} else {
 							_128 = false;
-							const top3: rs.PeekMut<Item.Item> = top2;
+							const top3: rs.PeekMut<orders_Item.Item> = top2;
 							rs.peekMutDerefMut(top3);
-							const _50: Item.Item = top3.v;
+							const _50: orders_Item.Item = top3.v;
 							_50.tag = _50.tag ^ 64;
-							const _55: rs.PeekMut<Item.Item> = top3;
-							const _54: Item.Item = rs.peekMutPop(_55);
+							const _55: rs.PeekMut<orders_Item.Item> = top3;
+							const _54: orders_Item.Item = rs.peekMutPop(_55);
 							const _53: rs.u8 = _54.tag;
 							rs.byteVecPush(out, _53);
 							_54[Symbol.dispose]();
@@ -432,60 +432,60 @@ export function heaps(data: rs.ByteSlice, out: rs.ByteVec): void {
 						_128 = false;
 					}
 				} else if (_17 === 6) {
-					const _57: Item.Item = item(i, v);
-					rs.heapPush(other, _57, Item.le$cmp_PartialOrd);
+					const _57: orders_Item.Item = item(i, v);
+					rs.heapPush(other, _57, orders_Item.le$cmp_PartialOrd);
 				} else if (_17 === 7) {
-					const _58: rs.BinaryHeap<Item.Item> = heap;
-					rs.heapAppend(_58, other, Item.le$cmp_PartialOrd, Item.ge$cmp_PartialOrd, Item.lt$cmp_PartialOrd, 2);
+					const _58: rs.BinaryHeap<orders_Item.Item> = heap;
+					rs.heapAppend(_58, other, orders_Item.le$cmp_PartialOrd, orders_Item.ge$cmp_PartialOrd, orders_Item.lt$cmp_PartialOrd, 2);
 				} else if (_17 === 8) {
-					const _60: rs.BinaryHeap<Item.Item> = heap;
-					const _61: (a0: Item.Item) => boolean = (x4: Item.Item): boolean => {
+					const _60: rs.BinaryHeap<orders_Item.Item> = heap;
+					const _61: (a0: orders_Item.Item) => boolean = (x4: orders_Item.Item): boolean => {
 						return x4.key !== rs.u8Rem(v, 8);
 					};
-					rs.heapRetain(_60, _61, Item.le$cmp_PartialOrd, Item.ge$cmp_PartialOrd, Item.lt$cmp_PartialOrd, rs.drop);
+					rs.heapRetain(_60, _61, orders_Item.le$cmp_PartialOrd, orders_Item.ge$cmp_PartialOrd, orders_Item.lt$cmp_PartialOrd, rs.drop);
 				} else if (_17 === 9) {
-					const _63: rs.BinaryHeap<Item.Item> = heap;
+					const _63: rs.BinaryHeap<orders_Item.Item> = heap;
 					const _66: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 					const _67: rs.usize = rs.usizeRem(v as rs.usize, 6);
 					const _65: rs.Iter<rs.u8> = rs.iterTake(_66, _67);
-					const _70: (a0: rs.u8) => Item.Item = (_28: rs.u8): Item.Item => {
+					const _70: (a0: rs.u8) => orders_Item.Item = (_28: rs.u8): orders_Item.Item => {
 						const b: rs.u8 = _28;
 						const _4: rs.usize = rs.usizeAdd(i, 50);
 						return item(_4, b);
 					};
-					const _64: rs.Iter<Item.Item> = rs.iterMap(_65, _70);
-					rs.heapExtend(_63, _64, Item.le$cmp_PartialOrd, Item.ge$cmp_PartialOrd, Item.lt$cmp_PartialOrd, undefined, 2, true);
+					const _64: rs.Iter<orders_Item.Item> = rs.iterMap(_65, _70);
+					rs.heapExtend(_63, _64, orders_Item.le$cmp_PartialOrd, orders_Item.ge$cmp_PartialOrd, orders_Item.lt$cmp_PartialOrd, undefined, 2, true);
 				} else if (_17 === 10) {
-					const _74: rs.BinaryHeap<Item.Item> = heap;
-					const default_ = rs.heapNew() as rs.BinaryHeap<Item.Item>;
+					const _74: rs.BinaryHeap<orders_Item.Item> = heap;
+					const default_ = rs.heapNew() as rs.BinaryHeap<orders_Item.Item>;
 					const taken = rs.replaceIn(_74, default_);
-					const _73: rs.BinaryHeap<Item.Item> = taken;
-					const sorted: rs.Vec<Item.Item> = rs.heapIntoSortedVec(_73, Item.le$cmp_PartialOrd, Item.ge$cmp_PartialOrd, Item.lt$cmp_PartialOrd);
-					const _78: rs.Slice<Item.Item> = rs.sliceFrom(sorted.items);
-					const _77: rs.Iter<Item.Item> = rs.iterSlice(rs.sliceItems(_78));
-					const _76: rs.Iter<rs.u8> = rs.iterMap(_77, (x3: Item.Item): rs.u8 => {
+					const _73: rs.BinaryHeap<orders_Item.Item> = taken;
+					const sorted: rs.Vec<orders_Item.Item> = rs.heapIntoSortedVec(_73, orders_Item.le$cmp_PartialOrd, orders_Item.ge$cmp_PartialOrd, orders_Item.lt$cmp_PartialOrd);
+					const _78: rs.Slice<orders_Item.Item> = rs.sliceFrom(sorted.items);
+					const _77: rs.Iter<orders_Item.Item> = rs.iterSlice(rs.sliceItems(_78));
+					const _76: rs.Iter<rs.u8> = rs.iterMap(_77, (x3: orders_Item.Item): rs.u8 => {
 						return x3.tag;
 					});
 					rs.iterExtendBytes(out, _76, undefined, true);
 					flush(out);
-					const _81: rs.BinaryHeap<Item.Item> = rs.heapFrom(sorted, Item.le$cmp_PartialOrd, Item.ge$cmp_PartialOrd, Item.lt$cmp_PartialOrd);
+					const _81: rs.BinaryHeap<orders_Item.Item> = rs.heapFrom(sorted, orders_Item.le$cmp_PartialOrd, orders_Item.ge$cmp_PartialOrd, orders_Item.lt$cmp_PartialOrd);
 					rs.heapDrop(heap, rs.drop);
 					heap = _81;
 				} else {
-					const _85: rs.BinaryHeap<Item.Item> = heap;
-					const _84: rs.Iter<Item.Item> = rs.heapIter(_85);
-					const _83: rs.Iter<rs.u8> = rs.iterMap(_84, (x: Item.Item): rs.u8 => {
+					const _85: rs.BinaryHeap<orders_Item.Item> = heap;
+					const _84: rs.Iter<orders_Item.Item> = rs.heapIter(_85);
+					const _83: rs.Iter<rs.u8> = rs.iterMap(_84, (x: orders_Item.Item): rs.u8 => {
 						return x.tag;
 					});
 					rs.iterExtendBytes(out, _83, "next");
-					const _90: rs.BinaryHeap<Item.Item> = heap;
-					const _89: Item.Item | undefined = _90.items[0];
-					const _88: rs.u8 = option_mapOr$13h3wxw(_89, 255, (x2: Item.Item): rs.u8 => {
+					const _90: rs.BinaryHeap<orders_Item.Item> = heap;
+					const _89: orders_Item.Item | undefined = _90.items[0];
+					const _88: rs.u8 = option_mapOr$13h3wxw(_89, 255, (x2: orders_Item.Item): rs.u8 => {
 						return x2.tag;
 					});
-					const _93: rs.BinaryHeap<Item.Item> = heap;
+					const _93: rs.BinaryHeap<orders_Item.Item> = heap;
 					const _91: rs.u8 = _93.items.length & 0xff;
-					const _96: rs.BinaryHeap<Item.Item> = heap;
+					const _96: rs.BinaryHeap<orders_Item.Item> = heap;
 					const _87: Uint8Array = Uint8Array.of(_88, _91, _96.items.length === 0 ? 1 : 0);
 					rs.iterExtendBytes(out, rs.iterSlice(_87), undefined, true);
 				}
@@ -495,43 +495,43 @@ export function heaps(data: rs.ByteSlice, out: rs.ByteVec): void {
 			break;
 		}
 	}
-	const _99: rs.BinaryHeap<Item.Item> = heap;
-	const drain: rs.Iter<Item.Item> = rs.heapDrain(_99, rs.drop);
-	const _102: Item.Item | undefined = rs.iterToOption(drain.next());
-	const _101: rs.u8 = option_mapOr$00bkquo(_102, 255, (x6: Item.Item): rs.u8 => {
+	const _99: rs.BinaryHeap<orders_Item.Item> = heap;
+	const drain: rs.Iter<orders_Item.Item> = rs.heapDrain(_99, rs.drop);
+	const _102: orders_Item.Item | undefined = rs.iterToOption(drain.next());
+	const _101: rs.u8 = option_mapOr$00bkquo(_102, 255, (x6: orders_Item.Item): rs.u8 => {
 		const _07: rs.u8 = x6.tag;
 		x6[Symbol.dispose]();
 		return _07;
 	});
 	rs.byteVecPush(out, _101);
-	const _105: rs.Iter<Item.Item> = drain;
+	const _105: rs.Iter<orders_Item.Item> = drain;
 	rs.drop(_105);
 	flush(out);
 	const _110: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 	const _109: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_110);
-	const _108: rs.Iter<Item.Item> = rs.iterMap(_109, (_29: [rs.usize, rs.u8]): Item.Item => {
+	const _108: rs.Iter<orders_Item.Item> = rs.iterMap(_109, (_29: [rs.usize, rs.u8]): orders_Item.Item => {
 		const i2: rs.usize = _29[0];
 		const b2: rs.u8 = _29[1];
 		return item(i2, b2);
 	});
-	const collected: rs.BinaryHeap<Item.Item> = rs.heapFrom(rs.iterToVec(_108, undefined, 2, true), Item.le$cmp_PartialOrd, Item.ge$cmp_PartialOrd, Item.lt$cmp_PartialOrd);
-	const _113: Item.Item | undefined = rs.heapPop(collected, Item.le$cmp_PartialOrd);
-	const _112: rs.u8 = option_mapOr$00bkquo(_113, 255, (x7: Item.Item): rs.u8 => {
+	const collected: rs.BinaryHeap<orders_Item.Item> = rs.heapFrom(rs.iterToVec(_108, undefined, 2, true), orders_Item.le$cmp_PartialOrd, orders_Item.ge$cmp_PartialOrd, orders_Item.lt$cmp_PartialOrd);
+	const _113: orders_Item.Item | undefined = rs.heapPop(collected, orders_Item.le$cmp_PartialOrd);
+	const _112: rs.u8 = option_mapOr$00bkquo(_113, 255, (x7: orders_Item.Item): rs.u8 => {
 		const _09: rs.u8 = x7.tag;
 		x7[Symbol.dispose]();
 		return _09;
 	});
 	rs.byteVecPush(out, _112);
-	const _116: rs.BinaryHeap<Item.Item> = collected;
-	const rest: rs.Iter<Item.Item> = rs.heapIter(_116, rs.drop);
-	const _119: Item.Item | undefined = rs.iterToOption(rest.next());
-	const _118: rs.u8 = option_mapOr$00bkquo(_119, 255, (x8: Item.Item): rs.u8 => {
+	const _116: rs.BinaryHeap<orders_Item.Item> = collected;
+	const rest: rs.Iter<orders_Item.Item> = rs.heapIter(_116, rs.drop);
+	const _119: orders_Item.Item | undefined = rs.iterToOption(rest.next());
+	const _118: rs.u8 = option_mapOr$00bkquo(_119, 255, (x8: orders_Item.Item): rs.u8 => {
 		const _010: rs.u8 = x8.tag;
 		x8[Symbol.dispose]();
 		return _010;
 	});
 	rs.byteVecPush(out, _118);
-	const _122: rs.Iter<Item.Item> = rest;
+	const _122: rs.Iter<orders_Item.Item> = rest;
 	rs.drop(_122);
 	flush(out);
 	rs.heapClear(other, rs.drop);
@@ -1813,16 +1813,16 @@ export function btrees(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	flush(out);
 	const _213: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 	const _212: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_213);
-	const _211: rs.Iter<[undefined | rs.None, Item.Item]> = rs.iterMap(_212, (_217: [rs.usize, rs.u8]): [undefined | rs.None, Item.Item] => {
+	const _211: rs.Iter<[undefined | rs.None, orders_Item.Item]> = rs.iterMap(_212, (_217: [rs.usize, rs.u8]): [undefined | rs.None, orders_Item.Item] => {
 		const i4: rs.usize = _217[0];
 		const b14: rs.u8 = _217[1];
 		const _62: boolean = rs.u8Rem(b14, 2) === 0;
 		const _512: undefined | rs.None = thenSome$1qfl7tz(_62, undefined);
-		return [_512, item(i4, b14)] as [undefined | rs.None, Item.Item];
+		return [_512, item(i4, b14)] as [undefined | rs.None, orders_Item.Item];
 	});
-	const phantoms: rs.BTreeMap<undefined | rs.None, Item.Item> = rs.btreeCollect(rs.btreeNew(rs.cmpOption(rs.cmpNothing, rs.None)) as rs.BTreeMap<undefined | rs.None, Item.Item>, rs.iterToVec(_211, undefined, 3, true).items, 3, true, undefined, undefined, rs.drop);
-	const _216: rs.Iter<Item.Item> = rs.btreeValues(phantoms);
-	const _215: rs.Iter<rs.u8> = rs.iterMap(_216, (x: Item.Item): rs.u8 => {
+	const phantoms: rs.BTreeMap<undefined | rs.None, orders_Item.Item> = rs.btreeCollect(rs.btreeNew(rs.cmpOption(rs.cmpNothing, rs.None)) as rs.BTreeMap<undefined | rs.None, orders_Item.Item>, rs.iterToVec(_211, undefined, 3, true).items, 3, true, undefined, undefined, rs.drop);
+	const _216: rs.Iter<orders_Item.Item> = rs.btreeValues(phantoms);
+	const _215: rs.Iter<rs.u8> = rs.iterMap(_216, (x: orders_Item.Item): rs.u8 => {
 		return x.tag;
 	});
 	rs.iterExtendBytes(out, _215, undefined, true);

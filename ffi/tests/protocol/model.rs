@@ -71,11 +71,9 @@ pub struct Profile {
 	/// A call moving a value out frees its handle even when a check refuses it, as a
 	/// surface's consuming parameter does, which takes the value whether or not it moves.
 	pub consumes: bool,
-	/// The most futures pending at once. A binding whose await drives every pending future,
-	/// as Dart's event loop does, keeps one, so no other ends early; one whose call runs a
-	/// future to its end in place, as a Kotlin `suspend fun` or a Swift `async` call does,
-	/// keeps none: each future is awaited, on its thread, in the step after the one that
-	/// made it.
+	/// The most futures pending at once. A binding whose call runs a future to its end in
+	/// place, as a Kotlin `suspend fun` or a Swift `async` call does, keeps none: each future
+	/// is awaited, on its thread, in the step after the one that made it.
 	pub pending: usize,
 	/// `<prefix>_thread_drain`, which a binding that drains only at a thread's next check
 	/// or its exit never calls: then what is left queued drops as each thread exits, which
@@ -177,29 +175,6 @@ impl Profile {
 		moves_close: true,
 		pooled: true,
 		pending: 0,
-		drain: false,
-		..Self::C
-	};
-
-	/// C#'s on .NET, Kotlin's: `Dispose()` drops and closes, as a move out closes, and the GC
-	/// frees in its own time, with no drain, as a value freed elsewhere drops at its thread's
-	/// next check; a call's `ValueTask` runs the fixture's futures to their end in place, so
-	/// each is awaited in the step after its call, a future made from no value that is not
-	/// `Send` on a home.
-	pub const CSHARP: Self = Self::KOTLIN;
-
-	/// Dart's: one isolate, whose thread may change, so every value that is not `Send` is
-	/// on a home and a second thread has no meaning; the event loop polls every pending
-	/// future as one is awaited, so one pends at a time.
-	pub const DART: Self = Self {
-		threads: false,
-		homed: true,
-		frees: false,
-		polls: false,
-		cancels: false,
-		closes: true,
-		pooled: true,
-		pending: 1,
 		drain: false,
 		..Self::C
 	};

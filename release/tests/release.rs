@@ -2,6 +2,7 @@
 //! publishing through real `cargo publish` to a mock registry that also fakes GitHub Actions OIDC,
 //! crates.io Trusted Publishing, and GitHub Releases.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -23,6 +24,17 @@ struct Fixture {
 	/// Crate names whose tags the origin rejects, one per line.
 	reject: PathBuf,
 	origin: PathBuf,
+	/// Whether `rust2-release` runs its real API checks or the `test-stub` build's stand-in.
+	api: Cell<Api>,
+}
+
+/// How `rust2-release` checks each changed library's API in a test.
+#[derive(Clone, Copy)]
+enum Api {
+	/// The stand-in skipping rustdoc and `cargo-semver-checks`, for tests of everything else.
+	Stub,
+	/// rustdoc and `cargo-semver-checks`, for the tests of the API checks themselves.
+	Checked,
 }
 
 /// A library `alpha`, a library `beta` on it through `[workspace.dependencies]`, a binary `gamma`
@@ -47,6 +59,7 @@ impl Fixture {
 			log: base.join("log"),
 			reject: base.join("reject"),
 			origin: base.join("origin.git"),
+			api: Cell::new(Api::Stub),
 			_dir: dir,
 		};
 		std::fs::create_dir_all(&fixture.dl).unwrap();
@@ -159,6 +172,18 @@ done
 		cargo
 	}
 
+	/// Run the real API checks, for a test whose verdict depends on them.
+	fn check_api(&self) {
+		self.api.set(Api::Checked);
+	}
+
+	/// Skip rustdoc and `cargo-semver-checks` unless this test checks the API.
+	fn api(&self, command: &mut Command) {
+		if let Api::Stub = self.api.get() {
+			command.env("RUST2_RELEASE_TEST_STUB", "1");
+		}
+	}
+
 	fn git(&self, args: &[&str]) -> String {
 		git_in(&self.root, args)
 	}
@@ -259,6 +284,7 @@ done
 	fn output(&self, args: &[&str], index: &str, env: &[(&str, &str)]) -> (Result<String, ()>, String) {
 		let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
 		isolate(&mut command, &self.home);
+		self.api(&mut command);
 		let output = command
 			.args(args)
 			.args(["--index", index, "--manifest-path"])
@@ -597,6 +623,7 @@ fn partial_bump_resolves_external_dependencies_of_a_published_fallback() {
 			("beta", "version = \"0.1.0\"", ""),
 		],
 	);
+	fixture.check_api();
 	let base = fixture.root.parent().unwrap();
 	let legacy = base.join("legacy");
 	write(
@@ -1043,6 +1070,7 @@ fn a_bump_waits_for_another_sharing_its_target_dir() {
 
 	let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
 	isolate(&mut command, &fixture.home);
+	fixture.api(&mut command);
 	let mut bump = command
 		.args(["bump", "--index", fixture.index.to_str().unwrap(), "--manifest-path"])
 		.arg(fixture.root.join("Cargo.toml"))
@@ -2037,8 +2065,70 @@ fn mixed() -> Fixture {
 }
 
 #[test]
+fn run_checks_once_for_all_ready_units_even_when_current() {
+	let fixture = Fixture::new(
+		r#"
+[workspace.metadata.release]
+check = ["sh", "-eu", "-c", '''
+test "$CARGO_TARGET_DIR" -ef "$RELEASE_TARGET"
+echo check >> "$CHECK_LOG"
+printf '%s\n' '[{"package":"charlie","bump":"minor","additions":["Added a binding"]},{"package":"delta","bump":"major","breaks":["Removed a binding"]}]'
+''']
+post-bump = ["sh", "-eu", "-c", 'test "$CARGO_TARGET_DIR" -ef "$RELEASE_TARGET"']
+"#,
+		&[
+			(
+				"alpha",
+				"version = \"0.1.0\"",
+				"\n[dependencies]\nbeta = { path = \"../beta\", version = \"=0.1.0\" }\n",
+			),
+			("beta", "version = \"0.1.0\"", ""),
+			("charlie", "version = \"0.1.0\"", ""),
+			("delta", "version = \"0.1.0\"", ""),
+		],
+	);
+	fixture.publish_by_hand();
+	// alpha's bumped pin can be satisfied only by beta from the same unit's staged registry.
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { beta::f(); }\n");
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix: release alpha and beta together (#12)");
+
+	let mock = Mock::start(&fixture);
+	let checks = fixture.root.with_file_name("checks");
+	let target = fixture.root.join("target");
+	std::fs::create_dir_all(&target).unwrap();
+	let env = [
+		("CHECK_LOG", checks.to_str().unwrap()),
+		("RELEASE_TARGET", target.to_str().unwrap()),
+	];
+	let opened = [
+		"open #1 release-pr/main/additive-charlie",
+		"open #2 release-pr/main/breaking-delta",
+		"open #3 release-pr/main/fix",
+		"auto-merge #3 MERGE",
+	];
+	for events in [opened.as_slice(), &[]] {
+		write(&checks, "");
+		write(&fixture.log, "");
+		mock.run(&fixture, &env).unwrap();
+		assert_eq!(std::fs::read_to_string(&checks).unwrap(), "check\n");
+		assert_eq!(fixture.events(), events);
+	}
+	assert!(target.join("package/rust2-release-staged/beta-0.1.1").is_dir());
+	let fix = origin(&fixture, "release-pr/main/fix");
+	assert_eq!(
+		record(&fixture, &fix, "fix"),
+		json!({"flow": "fix", "crates": [
+			{"name": "alpha", "version": "0.1.1", "notes": "- fix: release alpha and beta together (#12)\n"},
+			{"name": "beta", "version": "0.1.1", "notes": "- fix: release alpha and beta together (#12)\n"},
+		]})
+	);
+}
+
+#[test]
 fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_merge() {
 	let fixture = mixed();
+	fixture.check_api();
 	let mock = Mock::start(&fixture);
 	// A `release` branch beside the bot's never collides with its `release-pr/` refs.
 	fixture.git(&["push", "-q", "origin", "HEAD:refs/heads/release"]);
@@ -2244,6 +2334,7 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 #[test]
 fn verify_passes_a_fresh_release_and_refuses_a_stale_or_forged_one() {
 	let fixture = Fixture::chain();
+	fixture.check_api();
 	let mock = Mock::start(&fixture);
 	fixture.publish_by_hand();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
@@ -2402,6 +2493,7 @@ fn run_trusts_only_the_bots_merged_release_pull_requests() {
 #[test]
 fn run_refuses_a_merged_release_that_a_fresh_plan_does_not_make() {
 	let fixture = Fixture::chain();
+	fixture.check_api();
 	let mock = Mock::start(&fixture);
 	fixture.publish_by_hand();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");

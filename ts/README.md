@@ -22,8 +22,7 @@ as far as the roots reach: each compiles with every function's MIR, and its type
 calls translate as the package's own do. They compile with `--cfg rust2_ts`, so a crate
 can give translation a safe twin of its `unsafe`. Their `unsafe` translates as the
 package's does, and what translation can't model is refused where it is, unless a binding
-stands in for the item holding it. Only the writes of the dependencies' functions translation reaches decide what it
-copies, so it runs again when it reaches one it didn't read. A construct outside the subset is a compile error with its span, and
+stands in for the item holding it. A construct outside the subset is a compile error with its span, and
 then nothing is written. A type without a JS value is refused where a value of it is made
 or received, such as a parameter, a field, or a call, rather than again at each variable
 holding one; any variable or temporary that holds a type whose JS value is ambiguous, such
@@ -117,7 +116,7 @@ crate translation reaches is refused, and so are two versions of one crate it re
 | `a..b`, `a..=b` | `rs.Range<T>`, `rs.RangeInclusive<T>`, which are iterators too |
 | `a..`, `..b`, `..=b`, `Bound<T>` | `{ start }`, `{ end }`, `{ end, inclusive: true }`; `rs.RangeBound<T>`, a union tagged by variant |
 | a range a drain or a B-tree's `range` or `extract_if` takes | itself, or of a type other than std's ranges and a pair of `Bound`s, `rs.boundsOf` of it and its `start_bound` and `end_bound`, which the runtime calls where std's does; one that drops, the parameter of the call `rs.dropAfter` makes, which drops it once the call returns, as std drops it before it does anything JS can see, or of an `extract_if`, which holds it, the parameter of a call that hands its iterator what drops it after its closure |
-| `HashMap`, `HashSet`, `BTreeMap`, `BTreeSet`, `VecDeque`, `LinkedList`, `BinaryHeap` | `rs.HashMap<K, V>` and so on, each a plain object whose functions are the runtime's: `rs.hashGet(map, key)` |
+| `HashMap`, `HashSet`, `BTreeMap`, `BTreeSet`, `VecDeque`, `BinaryHeap` | `rs.HashMap<K, V>` and so on, each a plain object whose functions are the runtime's: `rs.hashGet(map, key)`; a `LinkedList` is refused where one is received, as a parameter or field, and at each call that makes or uses one |
 | `PeekMut<T>` | `rs.PeekMut<T>`, the `rs.Place` of a heap's greatest element, which sifts it down as it drops once `DerefMut` lent it |
 | `Ordering`, `DefaultHasher`, `RandomState`, `BuildHasherDefault<H>` | `rs.Ordering`, which is `-1`, `0`, or `1`; `rs.Hasher`; `rs.RandomState`, the keys of the `DefaultHasher` it builds, never changed once made; `undefined`, as `PhantomData` is, whose `build_hasher` is `H::default()` |
 | `Duration` | `rs.Duration`: `{ secs, nanos }`, std's whole seconds as an `rs.u64` and the nanoseconds past them, never changed once made |
@@ -345,8 +344,7 @@ std's Unicode tables, which the runtime carries, not the engine's. `Debug` of st
 collections writes their items in the order each iterates, a hash map's or set's included,
 and of their iterators and `Chars` the items each has left, in std's wrapper; a deque's
 `Iter` and `IterMut` write the two slices of its buffer they have left, swapped as std's
-swap them, and its `Drain` its counts; a list's `Iter` and `IterMut` write what is left and
-its length, as std's do. `Debug` of std's iterator adaptors, `Map` through `Flatten`,
+swap them, and its `Drain` its counts. `Debug` of std's iterator adaptors, `Map` through `Flatten`,
 `DecodeUtf16`, and a `str`'s escapes, writes their fields as std's does, each iterator it
 wraps by its own `Debug`, no closure, and the state each keeps, such as what a `Peekable` peeked, what a
 `Skip` has left to skip, and the countdown std's `StepBy` of a small unsigned range keeps
@@ -356,8 +354,8 @@ iterators, a `CharIndices`, a `String`'s `Drain`, and a slice's `Windows`, chunk
 splits, each writing what is left of its slice as std's does, emptied where std's `nth` past
 the end empties a `Windows`; a hash set's operations write the list a clone yields, and a
 `BTreeSet`'s the way std picked to make each, by the iterators it reads, the set it looks
-keys up in, and the key it peeked or holds back. A list's and a B-tree's `ExtractIf` write
-the item or entry it reads next, until it stops, and a hash map's and set's nothing. A
+keys up in, and the key it peeked or holds back. A B-tree's `ExtractIf` writes the entry it
+reads next, until it stops, and a hash map's and set's nothing. A
 `str`'s searches, `Split` and its forms, `Matches`, `MatchIndices`, `Lines`,
 `SplitWhitespace`, and `SplitAsciiWhitespace`, write their searcher's state in UTF-8 bytes
 as std's does, a `&str`'s two-way search replayed to find what it last compared, which
@@ -563,8 +561,7 @@ so a map of `Arc<str>` finds a `&str`, a `Cell` and a `RefCell` compare and orde
 what they hold, a `RefCell` borrowing each, a one-time cell compares its `Option`, and
 arrays, slices, and vectors, of bytes or of other elements, order by their elements and then their length, and compare and hash alike
 whatever their form, so a map of `Vec<u8>` finds a `&[u8]` and one of `[u16; 2]` a `&[u16]`.
-A `VecDeque` orders as they do, however its buffer wraps, and so does a `LinkedList`, which
-also compares and hashes as its iterator does: each item by `==`, never `!=`.
+A `VecDeque` orders as they do, however its buffer wraps.
 Slices, arrays, `Vec`s, and `VecDeque`s compare against each
 other as std's do, by their lengths and then each pair of items in order, through the
 items' own `PartialEq<U>`, and its `ne` where the crate overrides it, which a tuple's and
@@ -1155,9 +1152,7 @@ they need.
   `String`'s, give `Ok` where `reserve` makes room and `TryReserveError`'s
   `CapacityOverflow` where it panics, and `AllocError`, of the layout std's asks for, only
   where JS fails to allocate a byte `Vec`'s or `VecDeque`'s `Uint8Array` (decided with the
-  maintainer on 2026-11-03). A `LinkedList` is nodes linked both ways, as std's are,
-  so `append` is O(1) and `split_off` walks from the nearer end; each node is the place
-  `iter_mut` and `front_mut` lend of an item JS copies. Dropping a whole hash map or set drops its entries in the
+  maintainer on 2026-11-03). Dropping a whole hash map or set drops its entries in the
   runtime's order, not hashbrown's: std leaves that order undocumented
   ([#272](https://github.com/kixel-ai/rust2/pull/272)). Maintainer's decision on 2026-10-30.
   A whole B-tree drops as std's `drop_tree` does, node by node in postorder, and its
@@ -1269,12 +1264,19 @@ just ts census                # census moq-net and kio at the same revision
 ```
 
 Each fixture under `fixtures/` is translated and compared with its `expected/` snapshot,
-then type-checked with `tsc`. Of the `lang` fixtures, only `boxes` snapshots the shared
+then type-checked with `tsc`. Of the `lang` fixtures, only `values` snapshots the shared
 harness, and only `iters`, `shapes`, and `collections` snapshot std's output. A fixture with a `harness::run(&[u8]) -> Vec<u8>` is also
 built natively for wasm32 and run beside its translation on the same inputs by
 `tests/differential.ts`, which fails on any difference in output or panic messages. A
 harness that names its cases draws each case's inputs from a stream seeded by its name,
 so adding, removing, or reordering a case changes no other case's inputs.
+
+Each translation, native build, `tsc` check, and differential run replays from a stamp
+in the target directory's scratch while everything it reads is unchanged, by content: the
+program's bytes or version, its arguments and environment, the fixture with the files it
+shares, which its native build fails unless cargo compiled nothing else, and, for Node, the
+output, the module, and every script in `tests/`. An unchanged run translates nothing, and
+an edit reruns only the steps that read what it changed.
 
 - `codec` vendors moq-net's sync codec, which a harness outside the crate could not reach,
   and writes its errors' `Display` and `Debug`. It is also translated without
@@ -1287,26 +1289,33 @@ so adding, removing, or reordering a case changes no other case's inputs.
   runs what of the model translates with nothing refused or bound, `Timestamp` and
   `Timescale`: their constructors, conversions, `u128` reads, sums, differences,
   temporal order across scales, `Duration`s, and `Debug`.
-- `lang` is the language, a fixture per module under `fixtures/lang/`, each module's doc
-  saying what it covers; `fmt`, `generics`, and `shapes`, which share types, share
-  `shapes`. Each crate's `cases` names what it runs, which the first two bytes of an input
-  pick through the `harness.rs` they share. Its differential test runs through `lang.ts`,
-  a hand-written caller, which a fixture's own `caller.ts` extends with the inputs its
-  cases name: `ints`' adds every 64- and 128-bit case over each pair of values next to a
+- `lang` is the language, its modules grouped by theme into fixtures under
+  `fixtures/lang/`, each module's doc saying what it covers, so each crate's translation
+  of std is paid once per theme rather than once per module. A fixture is one crate with
+  one snapshot, `caller.ts`, and test, since the translation names items across the whole
+  crate, so one module's change can move a sibling's output. `panics` stands alone, as its
+  hook makes every panic in the crate carry its location, and `counts`, whose `Weak::as_ptr`
+  is refused where the crate's `new_cyclic` makes its type, stays apart from the modules
+  that call `new_cyclic`; `ints` and `ends`, whose differential runs are the longest, stand
+  alone so an edit beside them doesn't wait on theirs. Each crate's `cases` names what it
+  runs, as `<mod>::<case>`, which the first two bytes of an input pick through the
+  `harness.rs` they share, and a difference names the case it ran. Its differential test
+  runs through `lang.ts`, a hand-written caller, which a fixture's own `caller.ts` extends
+  with the inputs its cases name: `ints`' adds every 64- and 128-bit case over each pair of values next to a
   power of two, where the runtime switches between numbers and limbs, and its limbs carry
   and borrow, with products of those values at 128 bits, 128-bit quotients by divisors
   below 2^32, and their halves joined back, and `shapes`' prints a `printable` error
   nothing translated prints. `shapes/brands.ts`, another caller, mixes integer types where
-  `tsc` must refuse them. `just ts test lang::ints` runs one.
+  `tsc` must refuse them. `just ts test lang::ints` runs one fixture, and
+  `ls fixtures/lang/*/src/<mod>.rs` finds the one holding a module.
 - `names` is translated from `run`, then with `added` as its first root, which reaches
   another instance of what `run` reaches one of, each sorting before it: a generic method's,
   a closure's, an impl's of another trait, a std function's that merges with `run`'s, and
   an impl's over a deeper `&mut`, beside a trait object's module named as a type's that
   `run` imports. Every line of the first must stay, in order.
-- `share` holds a `Copy` aggregate whose only write in the crate makes it copied, where
-  `lang`'s other writes into the same type would hide a write the analysis misses: a
-  byte array overwritten whole through a type parameter, or, under its features, by std
-  called directly or through a pointer a generic function calls.
+- `share` holds a `Copy` byte array copied and then overwritten, which the original must
+  not see: written whole through a type parameter, or, under its features, by std called
+  directly or through a pointer a generic function calls, or not at all.
 - `task` trims moq's kio to a dependency of its own, `kio`, reached across crates as moq-net
   reaches kio: a channel of `Arc`ed state, waiters, and wakers, kio's `Task`, `Pending`, and
   `Waiter::poll_future`, and a `Consumer::poll` whose closure is itself pending, a

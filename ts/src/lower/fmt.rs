@@ -552,10 +552,6 @@ pub(crate) fn std_impl<'tcx>(
 				let item = b.fmt_fn(tr, args.type_at(0), span);
 				rs("list", vec![Expr::rs("dequeIter", vec![value]), f, item])
 			}
-			(Std::LinkedList, Trait::Debug) => {
-				let item = b.fmt_fn(tr, args.type_at(0), span);
-				rs("list", vec![Expr::rs("listIter", vec![value]), f, item])
-			}
 			// Its items, as a set.
 			(Std::HashTable, Trait::Debug) => {
 				let item = b.fmt_fn(tr, args.type_at(0), span);
@@ -771,11 +767,6 @@ fn iter_debug<'tcx>(
 		| ["collections", "hash", "map" | "set", "ExtractIf"] => {
 			return Some(non_exhaustive(f.clone(), tcx.item_name(did).as_str()));
 		}
-		// The item it reads next.
-		["collections", "linked_list", "ExtractIf"] => {
-			let debug = b.fmt_fn(Trait::Debug, args.types().next()?, span);
-			return Some(call("fmtListExtractIf", vec![debug]));
-		}
 		// The entry it reads next, of a set its key.
 		["collections", "btree", map @ ("map" | "set"), "ExtractIf"] => {
 			let mut types = args.types();
@@ -880,13 +871,6 @@ fn iter_debug<'tcx>(
 			let len = b.fmt_fn(Trait::Debug, tcx.types.usize, span);
 			return Some(Expr::rs("fmtDequeDrain", vec![value.clone(), f.clone(), len]));
 		}
-		// The list it has left, then its length.
-		["collections", "linked_list", name @ ("Iter" | "IterMut")] => {
-			let debug = b.fmt_fn(Trait::Debug, args.types().next()?, span);
-			let len = b.fmt_fn(Trait::Debug, tcx.types.usize, span);
-			let call = vec![value.clone(), f.clone(), debug, len, Expr::Str((*name).into())];
-			return Some(Expr::rs("fmtListIter", call));
-		}
 		["str", "iter", "Bytes"] => (Byte, &[Tuple("Bytes"), Struct("Copied", "it"), Tuple("Iter")]),
 		["slice", "iter", "Iter"]
 		| ["collections", "binary_heap", "Iter"]
@@ -895,8 +879,7 @@ fn iter_debug<'tcx>(
 		["vec", "into_iter", "IntoIter"]
 		| ["array", "iter", "IntoIter"]
 		| ["collections", "binary_heap", "IntoIter"]
-		| ["collections", "vec_deque", "into_iter", "IntoIter"]
-		| ["collections", "linked_list", "IntoIter"] => (Arg(0), &[Tuple("IntoIter")]),
+		| ["collections", "vec_deque", "into_iter", "IntoIter"] => (Arg(0), &[Tuple("IntoIter")]),
 		["vec", "drain", "Drain"] => (Arg(0), &[Tuple("Drain")]),
 		["collections", "binary_heap", "Drain"] => (Arg(0), &[Struct("Drain", "iter"), Tuple("Drain")]),
 		["collections", "btree", "set", "Range"] => (SetVal, &[Struct("Range", "iter")]),

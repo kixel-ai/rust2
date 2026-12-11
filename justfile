@@ -25,6 +25,11 @@ ffi *args:
 kla *args:
     @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "kla/justfile") }} "$@"
 
+# Run a local build cache recipe.
+[no-cd, positional-arguments]
+vango *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "vango/justfile") }} "$@"
+
 # Run a workspace release recipe.
 [no-cd, positional-arguments]
 release *args:
@@ -83,3 +88,4 @@ fix:
     just driver fix
     just kla fix
     just release fix
+    just vango fix

@@ -2,9 +2,11 @@
 
 ## Goal
 
-Automatically deploy `ffi/release/site` to `rust2.kixel.ai` whenever it changes on `main`, fix the live 404 on `https://rust2.kixel.ai/std/v2?go-get=1`, and verify `?go-get=1` metadata on the custom domain for v1 and v2. Non-goal: switching the Cloudflare Pages project from direct upload to Git integration.
+Automatically deploy `ffi/release/site` to `rust2.kixel.ai` whenever it changes on `main` and verify `?go-get=1` metadata on the custom domain for v1 and v2. Non-goal: switching the Cloudflare Pages project from direct upload to Git integration.
 
 ## Plan
+
+Decided 2026-12-11 (maintainer, `/quest-yolo`): Cloudflare and GitHub site setup completed (detached rust2.kixel.ai from the legacy Dec 4 Assets-only Worker, added proxied CNAME rust2 -> rust2-kixel-ai.pages.dev, verified https://rust2.kixel.ai/std/v2?go-get=1 returns HTTP 200 with the expected go-import meta tag, created Pages-Write-only account token rust2-site-pages-deploy, and stored CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the protected GitHub Actions 'site' environment restricted to main).
 
 Decided 2026-12-07 (maintainer, `/quest-import` on [#1498](https://github.com/kixel-ai/rust2/issues/1498)):
 
@@ -16,10 +18,6 @@ Implementation notes:
 - Deploy `ffi/release/site` with `wrangler pages deploy ffi/release/site --project-name rust2-kixel-ai --branch main` using `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the `site` environment.
 - Add a post-deploy verification step checking every page under `ffi/release/site` on `https://rust2.kixel.ai` (`https://rust2.kixel.ai/std?go-get=1` and `https://rust2.kixel.ai/std/v2?go-get=1`, plus any future `std/v*.html`) returns HTTP 200 with the expected `<meta name="go-import" content="rust2.kixel.ai/std git https://github.com/kixel-ai/rust2 ffi/runtime/go/std">` tag (with bounded retry for edge cache revalidation).
 - Document the automated deployment workflow in [ffi/release/README.md](/ffi/release/README.md).
-
-## Waiting
-
-- Maintainer (action): create a Pages-scoped Cloudflare API token and add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to a protected GitHub Actions `site` environment restricted to `main`, and fix why the custom domain `rust2.kixel.ai` returns 404 on `/std/v2` while `rust2-kixel-ai.pages.dev/std/v2` returns 200 (requires Cloudflare dashboard and GitHub environment secret access, which agents lack). Verify with `curl -sfI "https://rust2.kixel.ai/std/v2?go-get=1"` returning 200 and `gh api repos/kixel-ai/rust2/environments/site` showing the environment exists.
 
 ## Closes
 

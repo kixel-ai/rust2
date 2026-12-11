@@ -3,13 +3,18 @@
 // The Unicode properties `str::to_lowercase` reads for a final sigma, which `unicode` copies.
 #![feature(case_ignorable, titlecase)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// rust2-ts's directory, which holds this package.
+fn manifest_dir() -> PathBuf {
+	Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+}
 
 /// Run Node on `paths`, the script and its arguments under the crate, failing if it fails,
 /// and return what it printed.
 fn node(paths: &[&str]) -> String {
-	let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+	let dir = manifest_dir();
 	let output = Command::new("node")
 		.args(paths.iter().map(|path| dir.join(path)))
 		.output()
@@ -334,7 +339,7 @@ fn retain() {
 /// the JS engine's may trail. `UPDATE_EXPECT=1 just ts test --test runtime unicode` rewrites it.
 #[test]
 fn unicode() {
-	let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime/rs/unicode.ts");
+	let path = manifest_dir().join("runtime/rs/unicode.ts");
 	// The runtime reads `is_cased` from three of the tables, as std defines it.
 	for c in (0..=char::MAX as u32).filter_map(char::from_u32) {
 		let cased = c.is_lowercase() || c.is_uppercase() || c.is_titlecase();
@@ -599,7 +604,7 @@ fn utf8() {
 		want.push(format!("{} {s}", hex(&dst)));
 	}
 
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("utf8.ts");
+	let script = manifest_dir().join("tests").join("utf8.ts");
 	let mut child = Command::new("node")
 		.arg(script)
 		.stdin(Stdio::piped())

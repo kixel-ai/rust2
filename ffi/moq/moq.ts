@@ -1,69 +1,67 @@
-// moq.c's script through the React Native binding, on Hermes off a device, and through
-// the Node binding, whose API is the same, as `just ffi moq-node` rewrites its imports: a
-// broadcast's track, published and subscribed to in one process, with every read a promise,
-// and an origin, its driver polled from the event loop, with moq-net, kio, moq-tokio,
-// hang, and moq-mux exported into the same library, and the catalog lent to JavaScript for
-// a call.
+// moq.c's script through the Node binding, as `just ffi moq-node` runs it: a broadcast's
+// track, published and subscribed to in one process, with every read a promise, and an
+// origin, its driver polled from the event loop, with moq-net, kio, moq-tokio, hang, and
+// moq-mux exported into the same library, and the catalog lent to JavaScript for a call.
 //
 // The local reads need no runtime: each read that must wait pends until the write that
 // wakes it posts its next poll to the JavaScript thread. A session over QUIC runs on
 // moq-tokio's fallback runtime, whose threads post each wake there too.
 
-import * as moq from "./react-native/index.ts";
-import * as BroadcastInfo from "./react-native/BroadcastInfo.ts";
-import * as BroadcastConsumer from "./react-native/BroadcastConsumer.ts";
-import * as BroadcastProducer from "./react-native/BroadcastProducer.ts";
-import * as Client from "./react-native/Client.ts";
-import * as ClockInstant from "./react-native/ClockInstant.ts";
-import * as Error_ from "./react-native/Error_.ts";
-import * as FrameFrame from "./react-native/FrameFrame.ts";
-import * as FrameProducer from "./react-native/FrameProducer.ts";
-import * as GroupConsumer from "./react-native/GroupConsumer.ts";
-import * as GroupProducer from "./react-native/GroupProducer.ts";
-import * as HangCatalogAudioConfig from "./react-native/HangCatalogAudioConfig.ts";
-import * as HangCatalog from "./react-native/HangCatalog_Extra.ts";
-import * as CatalogSections from "./react-native/HangCatalog_Extra_.ts";
-import * as HangError from "./react-native/HangError.ts";
-import * as Json from "./react-native/Json.ts";
-import * as MuxCatalogConfig from "./react-native/MuxCatalogConfig.ts";
-import * as MuxCatalogProducerExtra from "./react-native/MuxCatalogProducerExtra.ts";
-import * as MuxError from "./react-native/MuxError.ts";
-import * as MuxJsonConfig from "./react-native/MuxJsonConfig.ts";
-import * as MuxJsonOptions from "./react-native/MuxJsonOptions.ts";
-import * as MuxJsonSnapshotJson from "./react-native/MuxJsonSnapshotJson.ts";
-import * as OriginConfig from "./react-native/OriginConfig.ts";
-import * as OriginConsumer from "./react-native/OriginConsumer.ts";
-import * as OriginDriver from "./react-native/OriginDriver.ts";
-import * as OriginProducer from "./react-native/OriginProducer.ts";
-import * as OriginRoute from "./react-native/OriginRoute.ts";
-import * as OriginRouteOptions from "./react-native/OriginRouteOptions.ts";
-import * as Path from "./react-native/Path.ts";
-import * as PathRelative from "./react-native/PathRelative.ts";
-import * as Prefix from "./react-native/Prefix.ts";
-import * as Prefixes from "./react-native/Prefixes.ts";
-import * as Timescale from "./react-native/Timescale.ts";
-import * as Timestamp from "./react-native/Timestamp.ts";
-import * as TokioClient from "./react-native/TokioClient.ts";
-import * as TokioClientConfig from "./react-native/TokioClientConfig.ts";
-import * as TokioConnectConfig from "./react-native/TokioConnectConfig.ts";
-import * as TokioConnectError from "./react-native/TokioConnectError.ts";
-import * as TokioConnecting from "./react-native/TokioConnecting.ts";
-import * as TokioConnection from "./react-native/TokioConnection.ts";
-import * as TokioListenBind from "./react-native/TokioListenBind.ts";
-import * as TokioListenConfig from "./react-native/TokioListenConfig.ts";
-import * as TokioServer from "./react-native/TokioServer.ts";
-import * as TokioServerConfig from "./react-native/TokioServerConfig.ts";
-import * as TokioTlsConnect from "./react-native/TokioTlsConnect.ts";
-import * as TokioTlsListen from "./react-native/TokioTlsListen.ts";
-import * as TrackConsumer from "./react-native/TrackConsumer.ts";
-import * as TrackInfo from "./react-native/TrackInfo.ts";
-import * as TrackProducer from "./react-native/TrackProducer.ts";
-import * as TrackRange from "./react-native/TrackRange.ts";
-import * as TrackSubscriber from "./react-native/TrackSubscriber.ts";
-import * as TrackSubscription from "./react-native/TrackSubscription.ts";
-import * as Url from "./react-native/Url.ts";
-import * as Versions from "./react-native/Versions.ts";
-import * as Waiter from "./react-native/Waiter.ts";
+import * as moq from "./node/index.ts";
+import * as BroadcastInfo from "./node/BroadcastInfo.ts";
+import * as BroadcastConsumer from "./node/BroadcastConsumer.ts";
+import * as BroadcastProducer from "./node/BroadcastProducer.ts";
+import * as Client from "./node/Client.ts";
+import * as ClockInstant from "./node/ClockInstant.ts";
+import * as Error_ from "./node/Error_.ts";
+import * as FrameFrame from "./node/FrameFrame.ts";
+import * as FrameProducer from "./node/FrameProducer.ts";
+import * as GroupConsumer from "./node/GroupConsumer.ts";
+import * as GroupProducer from "./node/GroupProducer.ts";
+import * as HangCatalogAudioConfig from "./node/HangCatalogAudioConfig.ts";
+import * as HangCatalog from "./node/HangCatalog_Extra.ts";
+import * as CatalogSections from "./node/HangCatalog_Extra_.ts";
+import * as HangError from "./node/HangError.ts";
+import * as Json from "./node/Json.ts";
+import * as MuxCatalogConfig from "./node/MuxCatalogConfig.ts";
+import * as MuxCatalogProducerExtra from "./node/MuxCatalogProducerExtra.ts";
+import * as MuxError from "./node/MuxError.ts";
+import * as MuxJsonConfig from "./node/MuxJsonConfig.ts";
+import * as MuxJsonOptions from "./node/MuxJsonOptions.ts";
+import * as MuxJsonSnapshotJson from "./node/MuxJsonSnapshotJson.ts";
+import * as OriginConfig from "./node/OriginConfig.ts";
+import * as OriginConsumer from "./node/OriginConsumer.ts";
+import * as OriginDriver from "./node/OriginDriver.ts";
+import * as OriginProducer from "./node/OriginProducer.ts";
+import * as OriginRoute from "./node/OriginRoute.ts";
+import * as OriginRouteOptions from "./node/OriginRouteOptions.ts";
+import * as Path from "./node/Path.ts";
+import * as PathRelative from "./node/PathRelative.ts";
+import * as Prefix from "./node/Prefix.ts";
+import * as Prefixes from "./node/Prefixes.ts";
+import * as Timescale from "./node/Timescale.ts";
+import * as Timestamp from "./node/Timestamp.ts";
+import * as TokioClient from "./node/TokioClient.ts";
+import * as TokioClientConfig from "./node/TokioClientConfig.ts";
+import * as TokioConnectConfig from "./node/TokioConnectConfig.ts";
+import * as TokioConnectError from "./node/TokioConnectError.ts";
+import * as TokioConnecting from "./node/TokioConnecting.ts";
+import * as TokioConnection from "./node/TokioConnection.ts";
+import * as TokioListenBind from "./node/TokioListenBind.ts";
+import * as TokioListenConfig from "./node/TokioListenConfig.ts";
+import * as TokioServer from "./node/TokioServer.ts";
+import * as TokioServerConfig from "./node/TokioServerConfig.ts";
+import * as TokioTlsConnect from "./node/TokioTlsConnect.ts";
+import * as TokioTlsListen from "./node/TokioTlsListen.ts";
+import * as TrackConsumer from "./node/TrackConsumer.ts";
+import * as TrackInfo from "./node/TrackInfo.ts";
+import * as TrackProducer from "./node/TrackProducer.ts";
+import * as TrackRange from "./node/TrackRange.ts";
+import * as TrackSubscriber from "./node/TrackSubscriber.ts";
+import * as TrackSubscription from "./node/TrackSubscription.ts";
+import * as Url from "./node/Url.ts";
+import * as Versions from "./node/Versions.ts";
+import * as Waiter from "./node/Waiter.ts";
 import type * as std from "@rust2/std";
 
 // The host's globals, which the binding's types leave out.

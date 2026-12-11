@@ -609,7 +609,7 @@ fn main() {
 	println!("keeps {}", api::keeps(Print).value);
 
 	// Its Drop runs when its last reference goes, not before. The count is the library's, which
-	// outlives a run of the script that a Flutter app's hot restart repeats, so only the drops
+	// outlives a run of the script that an app's hot reload repeats, so only the drops
 	// since this point are printed.
 	let before = api::dropped();
 	let token = api::Token::new(7);

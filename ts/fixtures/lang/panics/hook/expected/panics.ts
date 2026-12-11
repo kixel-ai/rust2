@@ -21,7 +21,7 @@ export function caught$String_panics_called_closure6(f: () => rs.String): rs.Str
 	if (_2.ok) {
 		return _2.value;
 	}
-	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 40, col: 19 });
+	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "lang/panics/src/panics.rs", line: 40, col: 19 });
 }
 
 /** What `f` returns, through `catch_unwind`. */
@@ -30,7 +30,7 @@ export function caught$Vec_u8_panics_called_closure5(f: () => rs.ByteVec): rs.By
 	if (_2.ok) {
 		return _2.value;
 	}
-	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 40, col: 19 });
+	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "lang/panics/src/panics.rs", line: 40, col: 19 });
 }
 
 /** What `f` returns, through `catch_unwind`. */
@@ -39,7 +39,7 @@ export function caught$u8_boxed_Box_dyn_ops_FnOnce_unit_u8_panic_UnwindSafe(f: (
 	if (_2.ok) {
 		return _2.value;
 	}
-	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 40, col: 19 });
+	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "lang/panics/src/panics.rs", line: 40, col: 19 });
 }
 
 /** What `f` returns, through `catch_unwind`. */
@@ -48,7 +48,7 @@ export function caught$u8_panics_called_closure4(f: () => rs.u8): rs.u8 {
 	if (_2.ok) {
 		return _2.value;
 	}
-	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 40, col: 19 });
+	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "lang/panics/src/panics.rs", line: 40, col: 19 });
 }
 
 /** What `f` returns, through `catch_unwind`. */
@@ -57,7 +57,7 @@ export function caught$u8_panics_seven(_: () => rs.u8): rs.u8 {
 	if (_2.ok) {
 		return _2.value;
 	}
-	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 40, col: 19 });
+	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "lang/panics/src/panics.rs", line: 40, col: 19 });
 }
 
 /** What `f` returns, through `catch_unwind`. */
@@ -66,7 +66,7 @@ export function caught$u8_ref_panics_called_closure7(f: () => rs.u8): rs.u8 {
 	if (_2.ok) {
 		return _2.value;
 	}
-	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 40, col: 19 });
+	rs.panicFmt(["internal error: entered unreachable code: a panic aborts"], { file: "lang/panics/src/panics.rs", line: 40, col: 19 });
 }
 
 /** Write `to` over what `at` points at. */
@@ -90,7 +90,7 @@ export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
 	const _5: rs.u8 | undefined = _6;
 	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
-	const _7: rs.u8 = rs.u8Rem(kind, 7, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 52, col: 11 });
+	const _7: rs.u8 = rs.u8Rem(kind, 7, { file: "lang/panics/src/panics.rs", line: 52, col: 11 });
 	if (_7 === 6) {
 		const _10: rs.Arc<rs.u8> = new rs.Arc(first);
 		a.v = _10;
@@ -115,7 +115,7 @@ export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		a.v[Symbol.dispose]();
 	} else if (_7 === 0) {
 		w.v = data.length;
-		const _48: rs.usize = rs.usizeAdd(w.v, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 66, col: 13 });
+		const _48: rs.usize = rs.usizeAdd(w.v, 1, { file: "lang/panics/src/panics.rs", line: 66, col: 13 });
 		w.v = _48;
 		const _50: rs.u8 = w.v & 0xff;
 		rs.byteVecPush(out, _50);
@@ -125,7 +125,7 @@ export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const _57: rs.u8 = w.v & 0xff;
 		rs.byteVecPush(out, _57);
 		const _61: rs.usize = first as rs.usize;
-		const _62: rs.usize = rs.usizeAdd(w.v, _61, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 71, col: 13 });
+		const _62: rs.usize = rs.usizeAdd(w.v, _61, { file: "lang/panics/src/panics.rs", line: 71, col: 13 });
 		w.v = _62;
 		const _64: rs.u8 = w.v & 0xff;
 		rs.byteVecPush(out, _64);
@@ -136,7 +136,7 @@ export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		rs.byteVecPush(v2, 9);
 		const _76: rs.ByteVec = v2;
 		rs.byteVecRetain(_76, (b2: rs.u8): boolean => {
-			return rs.u8Rem(b2, 2, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 78, col: 26 }) === 0;
+			return rs.u8Rem(b2, 2, { file: "lang/panics/src/panics.rs", line: 78, col: 26 }) === 0;
 		});
 		const _80: rs.ByteVec = v2;
 		const _79: rs.ByteSlice = rs.byteVecSlice(_80);
@@ -218,17 +218,17 @@ export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const _206: Logged.Logged = new Logged.Logged(5, log);
 		b[Symbol.dispose]();
 		b = _206;
-		if (rs.u8Rem(first, 2, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 124, col: 16 }) === 0) {
+		if (rs.u8Rem(first, 2, { file: "lang/panics/src/panics.rs", line: 124, col: 16 }) === 0) {
 			_234 = false;
 			c[Symbol.dispose]();
 		}
-		const _216: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 127, col: 17 });
+		const _216: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "lang/panics/src/panics.rs", line: 127, col: 17 });
 		const _218: rs.u8 = b._0;
 		rs.byteVecPush(_216.value, _218);
 		rs.refMutRelease(_216);
 		const _220: Logged.Logged = b;
 		_220[Symbol.dispose]();
-		const _226: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 129, col: 28 });
+		const _226: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "lang/panics/src/panics.rs", line: 129, col: 28 });
 		const _224: rs.ByteVec = _226.value;
 		const _223: rs.ByteSlice = rs.byteVecSlice(_224);
 		const _222: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_223));
@@ -251,7 +251,7 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
 	const _9: rs.ByteVec = new rs.ByteVec();
 	const _8: rs.RefCell<rs.ByteVec> = new rs.RefCell(_9);
-	const _10: rs.u8 = rs.u8Rem(kind, 7, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 138, col: 11 });
+	const _10: rs.u8 = rs.u8Rem(kind, 7, { file: "lang/panics/src/panics.rs", line: 138, col: 11 });
 	if (_10 === 0) {
 		const _13: () => rs.usize = (): rs.usize => {
 			return data.length;
@@ -272,14 +272,14 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const captured3 = owned._0;
 		const captured4 = first;
 		const _28: () => rs.u8 = (): rs.u8 => {
-			const _510: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 153, col: 21 });
-			const _66: rs.u8 = rs.u8Add(10, captured3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 153, col: 39 });
+			const _510: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "lang/panics/src/panics.rs", line: 153, col: 21 });
+			const _66: rs.u8 = rs.u8Add(10, captured3, { file: "lang/panics/src/panics.rs", line: 153, col: 39 });
 			rs.byteVecPush(_510.value, _66);
 			rs.refMutRelease(_510);
 			return captured4;
 		};
 		const r: rs.u8 = _28();
-		const _33: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 156, col: 17 });
+		const _33: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "lang/panics/src/panics.rs", line: 156, col: 17 });
 		rs.byteVecPush(_33.value, r);
 		rs.refMutRelease(_33);
 		const captured5 = kept;
@@ -288,12 +288,12 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}, (): void => {
 			captured5[Symbol.dispose]();
 		})();
-		const _40: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 158, col: 17 });
-		const _41: rs.u8 = rs.u8Add(20, back._0, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 158, col: 35 });
+		const _40: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "lang/panics/src/panics.rs", line: 158, col: 17 });
+		const _41: rs.u8 = rs.u8Add(20, back._0, { file: "lang/panics/src/panics.rs", line: 158, col: 35 });
 		rs.byteVecPush(_40.value, _41);
 		rs.refMutRelease(_40);
 		back[Symbol.dispose]();
-		const _50: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 160, col: 28 });
+		const _50: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "lang/panics/src/panics.rs", line: 160, col: 28 });
 		const _48: rs.ByteVec = _50.value;
 		const _47: rs.ByteSlice = rs.byteVecSlice(_48);
 		const _46: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_47));
@@ -309,7 +309,7 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _55: rs.u8 = caught$u8_panics_seven(seven);
 		rs.byteVecPush(out, _55);
 		const _58: rs.Result<rs.u8, Any.Any> = rs.Ok(seven());
-		const _57: rs.u8 = rs.resultUnwrap(_58, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 165, col: 49 });
+		const _57: rs.u8 = rs.resultUnwrap(_58, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "lang/panics/src/panics.rs", line: 165, col: 49 });
 		rs.byteVecPush(out, _57);
 		const _60: () => rs.ByteVec = (): rs.ByteVec => {
 			const _44: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
@@ -346,7 +346,7 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			return sum.v;
 		};
 		const r2: rs.Result<rs.u8, Any.Any> = rs.Ok(_77());
-		const _82: rs.u8 = rs.resultUnwrap(r2, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 182, col: 24 });
+		const _82: rs.u8 = rs.resultUnwrap(r2, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "lang/panics/src/panics.rs", line: 182, col: 24 });
 		rs.byteVecPush(out, _82);
 		const _84: rs.u8 = sum.v;
 		rs.byteVecPush(out, _84);
@@ -354,15 +354,15 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const owned2: Logged.Logged = new Logged.Logged(1, _8);
 		const captured = owned2._0;
 		const _87: () => rs.u8 = (): rs.u8 => {
-			const _56: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 188, col: 21 });
-			const _63: rs.u8 = rs.u8Add(10, captured, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 188, col: 39 });
+			const _56: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "lang/panics/src/panics.rs", line: 188, col: 21 });
+			const _63: rs.u8 = rs.u8Add(10, captured, { file: "lang/panics/src/panics.rs", line: 188, col: 39 });
 			rs.byteVecPush(_56.value, _63);
 			rs.refMutRelease(_56);
 			return captured;
 		};
 		const r3: rs.Result<rs.u8, Any.Any> = rs.Ok(_87());
-		const _92: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 191, col: 17 });
-		const _93: rs.u8 = rs.u8Add(30, rs.resultUnwrap(r3, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 191, col: 42 }), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 191, col: 35 });
+		const _92: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "lang/panics/src/panics.rs", line: 191, col: 17 });
+		const _93: rs.u8 = rs.u8Add(30, rs.resultUnwrap(r3, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "lang/panics/src/panics.rs", line: 191, col: 42 }), { file: "lang/panics/src/panics.rs", line: 191, col: 35 });
 		rs.byteVecPush(_92.value, _93);
 		rs.refMutRelease(_92);
 		const captured2 = first;
@@ -371,11 +371,11 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			return rs.u8WrappingAdd(_26, 1);
 		};
 		const boxed: () => rs.u8 = _98;
-		const _102: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 193, col: 17 });
+		const _102: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "lang/panics/src/panics.rs", line: 193, col: 17 });
 		const _103: rs.u8 = caught$u8_boxed_Box_dyn_ops_FnOnce_unit_u8_panic_UnwindSafe(boxed);
 		rs.byteVecPush(_102.value, _103);
 		rs.refMutRelease(_102);
-		const _109: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 194, col: 28 });
+		const _109: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "lang/panics/src/panics.rs", line: 194, col: 28 });
 		const _107: rs.ByteVec = _109.value;
 		const _106: rs.ByteSlice = rs.byteVecSlice(_107);
 		const _105: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_106));
@@ -403,18 +403,18 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	} else {
 		const owned3: Logged.Logged = new Logged.Logged(1, _8);
 		const _135: () => rs.u8 = (): rs.u8 => {
-			if (!(rs.u8Rem(first, 3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 205, col: 20 }) === 0)) {
+			if (!(rs.u8Rem(first, 3, { file: "lang/panics/src/panics.rs", line: 205, col: 20 }) === 0)) {
 				return first;
 			}
 			const part = owned3._0;
 			const args5 = [(f: rs.Formatter) => rs.u8Display(part, f)];
-			rs.panicFmt(["caught ", args5[0]], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 206, col: 21 });
+			rs.panicFmt(["caught ", args5[0]], { file: "lang/panics/src/panics.rs", line: 206, col: 21 });
 		};
 		const r5: rs.Result<rs.u8, Any.Any> = rs.Ok(_135());
-		const _140: rs.u8 = rs.resultUnwrap(r5, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 210, col: 24 });
+		const _140: rs.u8 = rs.resultUnwrap(r5, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "lang/panics/src/panics.rs", line: 210, col: 24 });
 		rs.byteVecPush(out, _140);
 		owned3[Symbol.dispose]();
-		const _147: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 212, col: 28 });
+		const _147: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "lang/panics/src/panics.rs", line: 212, col: 28 });
 		const _145: rs.ByteVec = _147.value;
 		const _144: rs.ByteSlice = rs.byteVecSlice(_145);
 		const _143: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_144));
@@ -434,13 +434,13 @@ export function awaited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(_8);
 	const _10: rs.Waker = rs.NOOP_WAKER;
 	const cx: rs.Context = _10;
-	const _11: rs.u8 = rs.u8Rem(kind, 3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 238, col: 11 });
+	const _11: rs.u8 = rs.u8Rem(kind, 3, { file: "lang/panics/src/panics.rs", line: 238, col: 11 });
 	if (_11 === 0) {
-		const pinned: Countdown.Countdown = { _0: rs.u8Rem(first, 4, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 240, col: 57 }) };
+		const pinned: Countdown.Countdown = { _0: rs.u8Rem(first, 4, { file: "lang/panics/src/panics.rs", line: 240, col: 57 }) };
 		const f: Countdown.Countdown = pinned;
 		let polls: rs.u8 = 0;
 		while (true) {
-			polls = rs.u8Add(polls, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 243, col: 17 });
+			polls = rs.u8Add(polls, 1, { file: "lang/panics/src/panics.rs", line: 243, col: 17 });
 			const _23: Countdown.Countdown = f;
 			_22 = Countdown.poll$Future(_23, cx);
 			if (_22 !== rs.Pending) {
@@ -450,7 +450,7 @@ export function awaited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const _29: Uint8Array = Uint8Array.of(_22, polls);
 		rs.iterExtendBytes(out, rs.iterSlice(_29), undefined, true);
 	} else if (_11 === 1) {
-		const pinned2: rs.Future<rs.u8> = new awaitedFuture$closure0(rs.u8Rem(first, 3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 251, col: 21 }));
+		const pinned2: rs.Future<rs.u8> = new awaitedFuture$closure0(rs.u8Rem(first, 3, { file: "lang/panics/src/panics.rs", line: 251, col: 21 }));
 		const f2: rs.Future<rs.u8> = pinned2;
 		let polls2: rs.u8 = 0;
 		while (true) {
@@ -459,7 +459,7 @@ export function awaited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 			if (!isPending$189w6zf(_41)) {
 				break;
 			}
-			polls2 = rs.u8Add(polls2, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 259, col: 17 });
+			polls2 = rs.u8Add(polls2, 1, { file: "lang/panics/src/panics.rs", line: 259, col: 17 });
 		}
 		rs.byteVecPush(out, polls2);
 		rs.drop(pinned2);
@@ -475,21 +475,21 @@ export function awaited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 			const _60: rs.Future<rs.u8> = done;
 			const _59: rs.Poll<rs.u8> = _60.poll(cx);
 			if (_59 === rs.Pending) {
-				const _67: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 273, col: 21 });
+				const _67: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "lang/panics/src/panics.rs", line: 273, col: 21 });
 				rs.byteVecPush(_67.value, 9);
 				rs.refMutRelease(_67);
 			} else {
 				break;
 			}
 		}
-		if (rs.u8Rem(first, 2, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 275, col: 16 }) === 0) {
+		if (rs.u8Rem(first, 2, { file: "lang/panics/src/panics.rs", line: 275, col: 16 }) === 0) {
 			_86 = false;
 			rs.drop(unpolled);
 		}
-		const _77: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 278, col: 17 });
+		const _77: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "lang/panics/src/panics.rs", line: 278, col: 17 });
 		rs.byteVecPush(_77.value, 0);
 		rs.refMutRelease(_77);
-		const _84: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 279, col: 28 });
+		const _84: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "lang/panics/src/panics.rs", line: 279, col: 28 });
 		const _82: rs.ByteVec = _84.value;
 		const _81: rs.ByteSlice = rs.byteVecSlice(_82);
 		const _80: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_81));
@@ -528,7 +528,7 @@ export class awaitedFuture$closure0 {
 				const _4: rs.Future<rs.u8> = new awaitedFuture$closure0_closure0(this.#n);
 				this.#awaitee = _4;
 			} else if (this.#state === 1) {
-				rs.asyncFnResumed({ file: "ts/fixtures/lang/panics/src/panics.rs", line: 252, col: 23 });
+				rs.asyncFnResumed({ file: "lang/panics/src/panics.rs", line: 252, col: 23 });
 			} else if (this.#state !== 3) {
 				break b0;
 			}
@@ -548,7 +548,7 @@ export class awaitedFuture$closure0 {
 		const _21: rs.Context = _2;
 		const _18: rs.Poll<rs.u8> = Countdown.poll$Future(_19, _21);
 		if (_18 !== rs.Pending) {
-			const _0: rs.Poll<rs.u8> = rs.u8Add(_18, this.#inner, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 254, col: 17 });
+			const _0: rs.Poll<rs.u8> = rs.u8Add(_18, this.#inner, { file: "lang/panics/src/panics.rs", line: 254, col: 17 });
 			this.#state = 1;
 			return _0;
 		}
@@ -574,13 +574,13 @@ export class awaitedFuture$closure0_closure0 {
 			const _4: Countdown.Countdown = { _0: this.#n };
 			this.#awaitee = _4;
 		} else if (this.#state === 1) {
-			rs.asyncFnResumed({ file: "ts/fixtures/lang/panics/src/panics.rs", line: 253, col: 46 });
+			rs.asyncFnResumed({ file: "lang/panics/src/panics.rs", line: 253, col: 46 });
 		}
 		const _7: Countdown.Countdown = this.#awaitee;
 		const _9: rs.Context = _2;
 		const _6: rs.Poll<rs.u8> = Countdown.poll$Future(_7, _9);
 		if (_6 !== rs.Pending) {
-			const _0: rs.Poll<rs.u8> = rs.u8Add(_6, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 253, col: 54 });
+			const _0: rs.Poll<rs.u8> = rs.u8Add(_6, 1, { file: "lang/panics/src/panics.rs", line: 253, col: 54 });
 			this.#state = 1;
 			return _0;
 		}
@@ -606,7 +606,7 @@ export class awaitedFuture$closure1 {
 			this.#state = 1;
 			return _0;
 		}
-		rs.asyncFnResumed({ file: "ts/fixtures/lang/panics/src/panics.rs", line: 267, col: 45 });
+		rs.asyncFnResumed({ file: "lang/panics/src/panics.rs", line: 267, col: 45 });
 	}
 }
 
@@ -626,7 +626,7 @@ export class awaitedFuture$closure2 {
 		if (this.#state === 0) {
 			this.#awaitee = { _0: 1 };
 		} else if (this.#state === 1) {
-			rs.asyncFnResumed({ file: "ts/fixtures/lang/panics/src/panics.rs", line: 268, col: 50 });
+			rs.asyncFnResumed({ file: "lang/panics/src/panics.rs", line: 268, col: 50 });
 		}
 		const _6: Countdown.Countdown = this.#awaitee;
 		const _8: rs.Context = _2;
@@ -648,19 +648,19 @@ export function raised(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
 	const _8: rs.ByteVec = new rs.ByteVec();
 	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(_8);
-	const _9: rs.u8 = rs.u8Rem(kind, 8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 288, col: 11 });
+	const _9: rs.u8 = rs.u8Rem(kind, 8, { file: "lang/panics/src/panics.rs", line: 288, col: 11 });
 	if (_9 === 0) {
-		rs.panic("a payload of text", { file: "ts/fixtures/lang/panics/src/panics.rs", line: 289, col: 14 });
+		rs.panic("a payload of text", { file: "lang/panics/src/panics.rs", line: 289, col: 14 });
 	} else if (_9 === 1) {
 		const _13: rs.String = text(data);
-		rs.panic(_13.v, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 290, col: 14 }, _13);
+		rs.panic(_13.v, { file: "lang/panics/src/panics.rs", line: 290, col: 14 }, _13);
 	} else if (_9 === 2) {
-		rs.panicAny(new of$u8(first), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 291, col: 14 });
+		rs.panicAny(new of$u8(first), { file: "lang/panics/src/panics.rs", line: 291, col: 14 });
 	} else if (_9 === 3) {
 		const _20: rs.ByteVec = new rs.ByteVec();
 		const _19: rs.RefCell<rs.ByteVec> = new rs.RefCell(_20);
 		const _16: rs.u8 = new Logged.Logged(first, _19)._0;
-		rs.panicAny(new of$u8(_16), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 292, col: 14 });
+		rs.panicAny(new of$u8(_16), { file: "lang/panics/src/panics.rs", line: 292, col: 14 });
 	} else if (_9 === 4) {
 		new of$u8(first);
 		rs.resumeUnwind();
@@ -669,12 +669,12 @@ export function raised(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		rs.resumeUnwind();
 	} else if (_9 === 6) {
 		const _held: Logged.Logged = new Logged.Logged(1, log);
-		if (!(rs.u8Rem(first, 2, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 298, col: 16 }) === 0)) {
+		if (!(rs.u8Rem(first, 2, { file: "lang/panics/src/panics.rs", line: 298, col: 16 }) === 0)) {
 			rs.byteVecPush(out, first);
 			_held[Symbol.dispose]();
 		} else {
 			const _33: Point.Point = { x: first, y: 0 };
-			rs.panicAny(new of$panics_Point(_33), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 299, col: 17 });
+			rs.panicAny(new of$panics_Point(_33), { file: "lang/panics/src/panics.rs", line: 299, col: 17 });
 		}
 	} else {
 		const boxed: Any.Any = new of$u8(first);
@@ -692,7 +692,7 @@ export function raised(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		rs.drop(synced);
 		rs.drop(boxed);
 	}
-	const _67: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 311, col: 20 });
+	const _67: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "lang/panics/src/panics.rs", line: 311, col: 20 });
 	const _65: rs.ByteVec = _67.value;
 	const _64: rs.ByteSlice = rs.byteVecSlice(_65);
 	const _63: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_64));

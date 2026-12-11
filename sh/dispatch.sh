@@ -70,35 +70,39 @@ declare -A scope=(
     [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
-    # `rust2_std/`, `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
+    # `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
     # git look for in rust2-std's directories above it.
-    [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std|rust2_std/)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$)'
+    # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
+    [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$|\.github/workflows/(std|bindings)\.yml$)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
     [kla]='^(kla/|sh/frozen\.py$)'
+    # The build cache and daemon, on the repo's stable toolchain.
+    [vango]='^vango/'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
     [driver]="^(driver/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
-    [ts]="^((ts|driver)/|$nightly)"
-    # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
-    # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
-    # nightly's gate job.
-    [lean]='^driver/lean/'
+    # ts's tests take their steps and the driver's build from ffi's.
+    [ts]="^((ts|driver)/|ffi/tests/fixtures/(step|driver)\.rs$|$nightly)"
 )
-# The modules only their own diff, or the nightly's gate job, selects.
-own='^lean$'
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release kla driver ffi ts lean)
+modules=(lint quest sh package release kla vango driver ffi ts)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
-# checks: among them the quests, and prose no build or test reads. A crate's README is
-# not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
-# The Windows tool pins are among them: only the lint reads them where Nix is.
-lints='^(quest/|sh/check-toolchains\.py$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+# checks, but for one a module's pattern claims too: among them the quests, and prose no build
+# or test reads. A crate's README is not, since cargo looks for one, and neither are .gitignore
+# and .gitattributes, which git reads. The Windows tool pins are among them: only the lint reads
+# them where Nix is. So is .github, which actionlint checks, but for the workflows package claims.
+lints='^(quest/|sh/check-toolchains\.py$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+# The pattern of every path some module claims.
+claimed=''
+for module in "${modules[@]}"; do
+    [[ -z "${scope[$module]}" ]] || claimed+="${claimed:+|}${scope[$module]}"
+done
 
 # Whether any line of TEXT matches the extended regex PATTERN: `grep -qE` without a process,
 # which costs Windows tens of milliseconds each.
@@ -150,26 +154,21 @@ else
     # Every changed path, lint-only ones included, which scope lint steps; unset under --all and
     # --only, which run every step.
     touched=$changed
-    # What only the modules every diff runs read selects no other.
-    changed=$(grep -vE "$lints" <<<"$changed" || true)
-    added=$(grep -vE "$lints" <<<"$added" || true)
+    # What only the modules every diff runs read selects no other, unless a module claims it.
+    unlinted() {
+        grep -vE "$lints" <<<"$1" || true
+        grep -E "$lints" <<<"$1" | grep -E "$claimed" || true
+    }
+    changed=$(unlinted "$changed" | sort -u)
+    added=$(unlinted "$added" | sort -u)
 
     # A path no module claims is a shared input, such as the flake, a
-    # toolchain, the root justfile, .github, or this map, so it selects
-    # every module but lean, which only its own diff selects. A new
-    # project selects everything until it is mapped.
-    claimed=''
-    for module in "${modules[@]}"; do
-        [[ -z "${scope[$module]}" ]] || claimed+="${claimed:+|}${scope[$module]}"
-    done
+    # toolchain, the root justfile, or this map, so it selects every
+    # module. A new project selects everything until it is mapped.
     shared=$(grep -vE "$claimed" <<<"$changed" | grep . || true)
     if [[ -n "$shared" ]]; then
-        echo "$action: running everything but lean for $(paste -sd ' ' <<<"$shared")" >&2
-        for module in "${modules[@]}"; do
-            if [[ ! "$module" =~ $own ]] || matches "${scope[$module]}" "$changed"; then
-                selected+=("$module")
-            fi
-        done
+        echo "$action: running everything for $(paste -sd ' ' <<<"$shared")" >&2
+        selected=("${modules[@]}")
     else
         # Cargo loads every member of the nightly workspace to build any one: it reads each
         # member's manifest and looks for its targets and README, so a manifest's diff, or one
@@ -184,7 +183,7 @@ else
         done | sed 's/\./\\./g' | paste -sd '|' || true)
         # A directory the root manifest's members name by glob is listed too, so anything
         # added beside its members is a member cargo may find.
-        globs=$(sed -nE 's#^ *"(.+)/\*",?$#\1#p' Cargo.toml 2>/dev/null | paste -sd '|' || true)
+        globs=$(grep -oE '"[^"]+/\*"' Cargo.toml 2>/dev/null | sed -E 's#^"(.+)/\*"$#\1#' | paste -sd '|' || true)
         members=$({
             grep -E '^(driver|ffi|ts)/(.+/)?Cargo\.toml$' <<<"$changed"
             [[ -z "$globs" ]] || grep -E "^($globs)/[^/]+\$" <<<"$added"
@@ -193,9 +192,9 @@ else
             [[ -n "$standalone" && "$path" =~ ^($standalone)/ && ! "$path" =~ ^($standalone)/main\.rs$ ]] ||
                 echo "$path"
         done | grep . || true)
-        # ffi and ts build the driver front end, without its Just recipes or the
-        # rust2-lean and rust2-pub tools beside it.
-        front=$(grep -vE '^driver/((lean|pub)/|justfile$)' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without its Just recipes or rust2-lite
+        # beside it.
+        front=$(grep -vE '^driver/(lite/|justfile$)' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -282,6 +281,7 @@ check_ffi() {
     just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
 }
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_vango() { just --justfile vango/justfile "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
@@ -293,11 +293,13 @@ test_sh() {
     "$python" -I sh/promotion.test.py
 }
 test_package() {
-    # rust2-std, its own workspace, which nextest.toml's package filters would refuse.
-    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml
+    # rust2-std, its own workspace, which nextest.toml's package filters would refuse. It has
+    # no unit tests of its own yet, so an empty run passes.
+    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml --no-tests=pass
     "$python" -I ffi/release/test_package.py
-    "$python" -I ffi/release/test_std.py
 }
+# std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
+test_package_semver() { "$python" -I ffi/release/test_std.py; }
 # The versions release holds are frozen: a change to rust2-std, kla, or a std package under one
 # needs a new version, rust2-std's abi.txt a new ABI within one's ABI number, and a newer
 # rust2-std patch on that number a Rust API that keeps release's. Read from git, never a
@@ -308,13 +310,14 @@ test_package_std() {
     "$python" -I ffi/release/std.py --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
+test_vango() { just --justfile vango/justfile test; }
 test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
-# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug, one
-# unit while `cargo build --bin` and nextest resolve it alike, so neither relinks the binary
+# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug with
+# `cargo build --bin`, the tests from their fixtures, one unit, so neither relinks the binary
 # the other runs. One invocation, so the export both read runs once: moq-c's checkout comes
 # first.
 test_ffi_exports() {
@@ -337,17 +340,6 @@ test_ts() {
     just ts moq
     just ts test
 }
-
-# rust2-lean's comparisons, each in the Lean shell, which the binary cache substitutes. Each
-# builds rust2-lean, which cargo's lock on the workspace's target builds once, then works in
-# its own target/lean-* directory.
-in_lean() { nix develop .#lean --command just driver "$@"; }
-needs test_lean_kio nix
-needs test_lean_moq nix
-needs test_lean_fixture nix
-test_lean_kio() { in_lean lean-kio; }
-test_lean_moq() { in_lean lean-moq; }
-test_lean_fixture() { in_lean lean-fixture; }
 
 # Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are
 # mise.windows.toml's pins, whose [env] marks them.

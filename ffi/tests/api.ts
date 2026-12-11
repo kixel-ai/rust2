@@ -823,8 +823,8 @@ export async function outputs(): Promise<void> {
 	print(`gauged ${await api.gauged(Promise.resolve({ level: 3.25 }))}`);
 }
 
-/** The garbage collector: a global one, as Hermes and a browser with V8's flag have, Bun's
- * own, else V8's, which a flag exposes. */
+/** The garbage collector: a global one, as a browser with V8's flag has, Bun's own, else
+ * V8's, which a flag exposes. */
 let gc: (() => void) | undefined;
 
 /** Run the garbage collector until `done()`, failing past a deadline. */
@@ -932,7 +932,7 @@ function unclosedWaker(wake: () => void): void {
 }
 
 /** The binding's target's items are each here: wasm32's for the web, a native target's
- * for React Native and Node, whose bindings serve those alone. */
+ * for Node, whose binding serves those alone. */
 function targets(): void {
 	const labelled = api.sameLabelled({ tag: "Tagged", tag$: 7 });
 	check(Labelled.debug(labelled) === "Tagged { tag: 7 }", "a variant's field named `tag` crosses as Rust reads it");
@@ -1139,16 +1139,12 @@ async function closedCall(f: () => Promise<unknown>, type: string, what: string)
 	check(false, what);
 }
 
-/** Bytes a call returns up to 64, or 4 KiB on React Native, are a copy, Rust's freed at the call; past that they lend
+/** Bytes a call returns up to 64 are a copy, Rust's freed at the call; past that they lend
  * Rust's buffer, freed once disposed and no call views it, or by the garbage collector, and
  * passed back to Rust they share it. Either reads the same, and refuses a read once disposed. */
 export async function lent(): Promise<void> {
-	// React Native's Babel preset compiles its modules sloppy, where a write to a getter does
-	// nothing; the web's and Node's are strict, where it throws. Only its runtime has natives
-	// of its own.
-	const sloppy = "n" in rt;
-	// The most bytes a copy holds, which Hermes copies as cheaply as it lends.
-	const most = sloppy ? 4096 : 64;
+	// The most bytes a copy holds.
+	const most = 64;
 	const lends = 2 * most;
 	let before = api.dropped();
 	const small = api.tokenBytes(1, most);
@@ -1211,7 +1207,7 @@ export async function lent(): Promise<void> {
 		delete (Uint8Array as unknown as Record<symbol, unknown>)[Symbol.species];
 	}
 	check(!freedEarly && copied.length === lends && copied.every((b) => b === 8), "lent bytes disposed as a slice makes its result read whole");
-	// Where the engine's `slice` reads no `Symbol.species`, as Hermes's does not, only here.
+	// Disposed already, as `slice` read `Symbol.species`: disposing again does nothing.
 	close(sliced);
 	check(api.dropped() === ++before, "lent bytes disposed as a slice makes its result are freed once it returns");
 	// Passed back, lent bytes cross in place: viewed for a call, or a second owner of Rust's
@@ -1257,11 +1253,13 @@ export async function lent(): Promise<void> {
 	check(api.dropped() === ++before, "bytes lent to a call that fails are freed once disposed");
 	// A Bytes' length is its own: no caller's write or definition changes what Rust reads.
 	const fixed = api.tokenBytes(11, lends);
-	const write = () => {
-		(fixed as { length: number }).length = 1 << 20;
-	};
-	if (sloppy) write();
-	else throws(write, TypeError, "a Bytes' length is read-only");
+	throws(
+		() => {
+			(fixed as { length: number }).length = 1 << 20;
+		},
+		TypeError,
+		"a Bytes' length is read-only",
+	);
 	check(fixed.length === lends, "a Bytes' length is read-only");
 	Object.defineProperty(fixed, "length", { value: 1 << 20 });
 	check(api.len(fixed) === lends && fixed.slice().length === lends, "a Bytes' length shadowed reaches no read");
@@ -1754,7 +1752,20 @@ async function main(): Promise<void> {
 	const first = api.load(module);
 	check((await message(api.load(module))) === "index.ts: the module is loaded already", "a load meanwhile");
 	await first;
-	const which = host?.argv[2];
+	const args = host?.argv.slice(2) ?? [];
+	if (args[0] !== "batch") {
+		return run(args[0]);
+	}
+	// Each case named after `batch`, in one runtime, each after a line naming it, which the
+	// test splits what they print by.
+	for (const which of args.slice(1)) {
+		print(`\u001ecase ${which}`);
+		await run(which === "transcript" ? undefined : which);
+	}
+}
+
+/** Runs the case `which`, the script for none. */
+async function run(which: string | undefined): Promise<void> {
 	switch (which) {
 		case undefined:
 			return script();

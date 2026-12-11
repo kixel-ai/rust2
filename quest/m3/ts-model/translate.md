@@ -57,10 +57,10 @@ Public API: the translator's output for `moq-net`'s model.
 
 ## Waiting
 
-- moq-dev/moq: [moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103) lands
-  (single-threaded `#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]`
-  safe backends for `kio::log` and `moq_net::model::frame::Segment`, preserving `Send + Sync`
-  and held-read eviction tests), and `moq` provides the type-checked binding files named by
-  `ts/moq/model.toml` (`flate`, `clock`, `Tasks`). Verify by bumping the pin, running
-  `just ts census` on `ts/moq/model.toml` (zero refusals), and running a full `rust2-ts`
-  translation + `tsc` check with those binding files.
+- Maintainer (action): replan the [model epic](/quest/m3/ts-model/README.md)'s 2026-12-07 and
+  2026-12-10 backend decisions. Both rest on moq shipping single-threaded
+  `wasm32` safe backends for `kio::log` and `Segment`, but moq closed
+  [moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103) as not planned on 2026-12-08:
+  moq has no `wasm32` CI, and [moq-dev/moq#11091](https://github.com/moq-dev/moq/pull/11091)
+  keeps `rust2-ts` and `#[cfg]`-split work in rust2. Delete this item once the epic's Plan names
+  a path to zero refusals that someone owns.

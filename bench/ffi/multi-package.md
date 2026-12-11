@@ -135,10 +135,8 @@ behavior; only Linux was built here:
   own `libmoqnet` and `libstd`, which is a second copy of each. Each repair would need
   `--exclude` (`--no-dll` in delvewheel), and a loader that finds the `moq-net` wheel's
   library by path, or preloads it with `RTLD_GLOBAL`.
-- **Node, Dart, C#:** each needs a dependent library resolved from another package's
-  directory: an `$ORIGIN`-relative rpath into the sibling npm package, a native-asset hook that
-  bundles the `moq-net` package's library beside the app's, and NuGet's `runtimes/<rid>/native`,
-  which copies every package's libraries into one directory, so C# alone works as it is.
+- **Node:** needs a dependent library resolved from another package's directory: an
+  `$ORIGIN`-relative rpath into the sibling npm package.
 - **Windows:** a DLL exports at most 65,535 symbols. The prototype's 5,546 is far below that,
   but A's export count grows with every crate a family adds, which no unified library has to
   watch.
@@ -241,13 +239,11 @@ runtime is small next to a binding: `rt.kt` is 43 KB of net's 1,137 KB `moqnet.k
 
 | language | package | holds |
 |---|---|---|
-| web, Node, React Native | `@rust2/rs` | `rt.ts`'s `Bytes`, `Duration`, `U128`, `NonZero`, status and future helpers; the Node and JSI loaders stay per family |
+| web, Node | `@rust2/rs` | `rt.ts`'s `Bytes`, `Duration`, `U128`, `NonZero`, status and future helpers; the Node loader stays per family |
 | Kotlin | Maven `ai.kixel:rust2-std`, package `rust2.std` | `types.kt`, `Bytes`, `Waker`, `Mut`, and `Unsigned`, whose natives each family's library registers; `FastNative.kt` only in raw-source builds, as `ffi/release/package.py` already leaves it out of the AAR built against `android.jar`. The codec, handles, and loader of `rt.kt` stay per family |
 | Swift | SwiftPM `Rust2RS` | `rt.swift`, over a C module of `std.h`'s types alone |
 | Python | `rust2_rs` | `rt.py` and `native.py`'s types; the CPython extension stays per family |
 | Go | `rt` | `rt.go`'s pure Go types; the cgo calls and the `#cgo LDFLAGS` linking the archive stay in the family's module |
-| Dart | `rust2_std` | `rt.dart`'s value types, `Cancelable`, a `Waker` interface, and the C layouts; the handles, the isolate's port, and `hook.dart` stay per family, as they call its C functions |
-| C# | `Rust2.Std` | `std.cs` |
 | C, C++ | `rust2_std` (`rust2/std.h`, `rust2/std.hpp`) | the `std_*` C types (`std_buf`, `std_duration`, ...) and `std.hpp`, the C++ runtime in the namespace `rs`; functions stay family-prefixed |
 
 Each package holds what is the same in every export. It names no family's C symbol, and today's
@@ -297,29 +293,18 @@ reaches the library that owns a value.
 
 A unified library with optional crates leaves each package manager one question: when an app
 has the `moq-net` and `moq-mux` binding packages, how does exactly one library, the full one,
-arrive? Gradle and NuGet can choose by version alone. Give the native package one name in two
+arrive? Gradle can choose by version alone. Give the native package one name in two
 versions per release `V`: `V.0` holding net and `V.1` holding everything (`1.0.1.0` and
 `1.0.1.1` for a stable release, `1.0.2-rc.1.0` and `1.0.2-rc.1.1` for a prerelease, so the
 variant digit stays less significant than the prerelease tag). `moq-net` asks for at least
-`.0`, and `moq-mux` for at least `.1`. Gradle resolves the highest version requested and
-NuGet the lowest that satisfies every request, so each picks `.1` exactly when some package
-needs mux. That holds within a release. Across releases, an app could require net's
+`.0`, and `moq-mux` for at least `.1`. Gradle resolves the highest version requested, so it
+picks `.1` exactly when some package needs mux. That holds within a release. Across releases, an app could require net's
 `1.1.0.0` and a mux still at `1.0.1.1`, and get a net-only `1.1.0.0`. Gradle fails that mix
-when the family's packages pin each other `strictly`. NuGet doesn't: an app that references
-`moq-net` 1.1.0 directly overrides mux's exact `[1.0.1]` pin on it with only warning NU1608,
-and a half-open bound like `[1.0.1.1, 1.0.2)` still admits the next release's prereleases
-(`1.0.2-rc.1.0`). So each NuGet binding bounds the native package with a closed range naming
-only its own release's variants: `moq-net` asks for `[V.0, V.1]` and `moq-mux` for exactly
-`[V.1]` (for example `[1.0.1.0, 1.0.1.1]` and `[1.0.1.1]`, or `[1.0.2-rc.1.0, 1.0.2-rc.1.1]`
-and `[1.0.2-rc.1.1]`). Keeping `.0`/`.1` after any prerelease tag rather than before it
-avoids interleaving `1.0.2.1-rc.1` inside `[1.0.2.0, 1.0.2.1]` or `[1.0.2.0-rc.2, 1.0.2.1-rc.2]`.
-Within one release the ranges meet at `V.1`; across any two releases, stable or prerelease,
-they don't intersect, and restore fails instead of the link.
+when the family's packages pin each other `strictly`.
 
 pip, npm, and pub install the newest version a range allows, so a net-only app would get the
 full library too. They need two package names and a loader that prefers the fuller library of
-those installed. On pip that means an extra download, not a shipped one. On React Native,
-whose autolinking bundles every installed package's native code, a media app would ship both.
+those installed. On pip that means an extra download, not a shipped one.
 Go can't do that. Its `require` sets only minimum versions, so neither the variant nor
 lockstep between separately versioned `net` and `mux` modules survives an app upgrading one of
 them. Two module paths would link both archives, and a second `net` package would make its
@@ -331,7 +316,7 @@ module variant its highest package names. This is one of the open picks in the f
 
 ## Follow-ups
 
-- Per-language std packages (all eight packages are now in the tree over the `rust2-std` runtime crate, with NuGet setup tracked in [ffi-nuget-std-setup](/quest/m3/ffi-nuget-std-setup.md) and first cut verification in [verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
+- Per-language std packages (all six packages are now in the tree over the `rust2-std` runtime crate, with first cut verification in [verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
 - [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md): binding packages per
   crate over one native library per family, `--import` ownership of types, native variants
   and their selection, and the Go dead-strip gap.

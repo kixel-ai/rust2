@@ -52,16 +52,16 @@ pub use refs::{Ref, Roots, Use};
 pub fn derived() -> usize {
 	refs::made()
 }
-#[cfg(feature = "dart")]
-pub mod dart;
 #[cfg(feature = "node")]
 pub mod node;
-#[cfg(any(feature = "dart", feature = "node"))]
+#[cfg(feature = "node")]
 mod relay;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
 use thread::Dropped;
 pub use thread::Thread;
+#[cfg(test)]
+pub use thread::act;
 mod future;
 #[allow(
 	unused_imports,
@@ -1551,20 +1551,16 @@ impl Ticket {
 /// thread, live or exited, ever takes ([`os_thread`]), so it is neither 0 nor a sentinel,
 /// and even, as a pin's count is odd. A home running a call, or a worker a binding's runtime hands a call to,
 /// takes the id of the thread it acts for, which meanwhile takes a stand-in id but in a job
-/// the worker waits on, so no two running threads share an id: Dart's and Node's here, and a
-/// C binding's through [`act`].
+/// the worker waits on, so no two running threads share an id.
 pub fn thread() -> usize {
 	if let Some(id) = thread::acting() {
 		return id;
 	}
-	#[cfg(any(feature = "dart", feature = "node"))]
+	#[cfg(feature = "node")]
 	if let Some(id) = crate::relay::acting() {
 		return id;
 	}
-	match ACTED.with(std::cell::Cell::get) {
-		0 => os_thread(),
-		acting => acting,
-	}
+	os_thread()
 }
 
 /// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
@@ -1595,87 +1591,6 @@ fn os_thread() -> usize {
 		}
 		mine => mine,
 	})
-}
-
-thread_local!(
-	/// The id this thread acts as through [`act`], or 0 for its own.
-	static ACTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }
-);
-
-/// This thread's [`thread`] id, with its low bit set if the thread acts as no other, after
-/// which it acts as `id`, unless 0: a C binding's worker acts as the thread it runs a call
-/// for, which meanwhile acts as a stand-in, and each passes back what this returned once
-/// done, which restores it exactly, as an odd `id` acts as none. The binding's own thread acts
-/// as itself, as [`acts`] then says.
-///
-/// # Safety
-///
-/// No other running thread acts as `id` until this thread acts as another: the thread whose
-/// id it is waits meanwhile, or acts as a stand-in. An `id` is one this returned, or the
-/// address of a 2-aligned value of the caller's that outlives every borrow taken under it.
-pub unsafe fn act(id: usize) -> usize {
-	let raw = ACTED.with(std::cell::Cell::get);
-	let was = match raw {
-		0 => thread() | 1,
-		acting => acting,
-	};
-	match id {
-		0 => {}
-		odd if odd & 1 == 1 => ACTED.with(|cell| cell.set(0)),
-		id => ACTED.with(|cell| cell.set(id)),
-	}
-	was
-}
-
-/// Whether this thread acts as an id through [`act`], even its own: a C binding's thread,
-/// or a thread running a call for it, which frees a future that is not `Send` as its caller
-/// would on the future's own thread, waiting for its home to drop it.
-pub(crate) fn acts() -> bool {
-	ACTED.with(|id| id.get() != 0)
-}
-
-/// Wait until `done` if this thread is a home, running each job queued for it meanwhile,
-/// after handing `waiting` a waker whose wake, which whatever makes `done` true then calls,
-/// ends the wait: false at once if it is none, to wait as it would, and true at once, with
-/// no waker, if `done` holds already. A C binding's call into its language from a home waits
-/// so, as the language may call back into a value the home holds.
-pub fn wait(waiting: impl FnOnce(Waker), done: impl Fn() -> bool) -> bool {
-	struct Unpark(os::Thread);
-	impl std::task::Wake for Unpark {
-		fn wake(self: Arc<Self>) {
-			self.0.unpark();
-		}
-	}
-	if !Thread::homed() {
-		return false;
-	}
-	if done() {
-		return true;
-	}
-	waiting(Waker::lower(std::task::Waker::from(Arc::new(Unpark(os::current())))));
-	Thread::serve_until(done)
-}
-
-/// Run `run` with `data` on a new thread of Rust's, with its stack: false if none could be
-/// spawned. A C binding's own worker is one, as a platform's default stack for a thread may
-/// be smaller than a call into Rust needs.
-///
-/// # Safety
-///
-/// `run` may take `data` on another thread.
-pub unsafe fn spawn(run: unsafe extern "C" fn(*mut c_void), data: *mut c_void) -> bool {
-	struct Data(*mut c_void);
-	// SAFETY: the caller's contract.
-	unsafe impl Send for Data {}
-	let data = Data(data);
-	os::Builder::new()
-		.name("rust2-ffi worker".to_string())
-		.spawn(move || {
-			let data = data;
-			// SAFETY: the caller's contract.
-			unsafe { run(data.0) }
-		})
-		.is_ok()
 }
 
 /// A [`thread`] id no thread holds, for one whose id another thread acts as meanwhile, as a
@@ -3042,90 +2957,6 @@ impl<T> Slot<T> {
 			fail(what, "a future's slot is set twice");
 		}
 		slot.value = Some(value);
-	}
-}
-
-/// A future of a `T` whose binding completes it on a thread of its own, as one whose values
-/// only that thread lowers does: it sets the value in the future's own slot, through the
-/// output's setter, then completes `inner`, its future of `()`, a ready poll of which moves
-/// the value into the slot Rust's poll lent. Rust holds it until it frees the future, and the
-/// binding until [`Slot::settle`].
-struct Settled<T> {
-	inner: ForeignFuture,
-	slot: UnsafeCell<Slot<T>>,
-	what: &'static str,
-}
-
-impl<T: 'static> Slot<T> {
-	/// A future of `T` whose binding sets its value in its own slot, [`Slot::held`], then
-	/// completes `inner`: see [`Settled`]. `what` names it in an abort, and `S` is its C slot.
-	pub fn settled<S>(inner: ForeignFuture, what: &'static str) -> ForeignSlot<S> {
-		let settled = Arc::into_raw(Arc::new(Settled::<T> {
-			inner,
-			slot: UnsafeCell::new(Slot { value: None }),
-			what,
-		}));
-		// SAFETY: `settled` is live: the binding's half, which `settle` lets go of.
-		unsafe { Arc::increment_strong_count(settled) };
-		ForeignSlot {
-			poll: Some(Self::settled_poll::<S>),
-			free: Some(Self::settled_free),
-			data: settled.cast_mut().cast(),
-		}
-	}
-
-	/// The slot of the future of `data`, which [`Slot::settled`] made, that its binding sets
-	/// once, before it completes the future's `inner`; null once `freed` finds Rust freed
-	/// `inner`, whose data it is passed, as Rust then never reads the slot, so the binding
-	/// keeps its value.
-	///
-	/// # Safety
-	/// `data` is the binding's half of such a future, not yet settled.
-	pub unsafe fn held(data: *mut c_void, freed: impl FnOnce(*mut c_void) -> bool) -> *mut Self {
-		// SAFETY: the caller's contract.
-		let settled = unsafe { &*data.cast::<Settled<T>>() };
-		match freed(settled.inner.data) {
-			true => std::ptr::null_mut(),
-			false => settled.slot.get(),
-		}
-	}
-
-	/// The binding's half of the future of `data`, which it lets go of once, after it set the
-	/// slot or once it never will, first passing `complete` the data of its `inner`, which
-	/// completes it.
-	///
-	/// # Safety
-	/// As [`Slot::held`].
-	pub unsafe fn settle<R>(data: *mut c_void, complete: impl FnOnce(*mut c_void) -> R) -> R {
-		// SAFETY: the caller's contract: the binding's half, let go of once.
-		let settled = unsafe { Arc::from_raw(data.cast::<Settled<T>>()) };
-		complete(settled.inner.data)
-	}
-
-	unsafe extern "C" fn settled_poll<S>(data: *mut c_void, waker: Waker, out: *mut S) -> bool {
-		// SAFETY: `settled` made `data`, which Rust holds until `settled_free`.
-		let settled = unsafe { &*data.cast::<Settled<T>>() };
-		let poll = (settled.inner.poll).unwrap_or_else(|| fail(settled.what, "a future's poll is null"));
-		// SAFETY: the foreign future's contract, as Rust polls this one.
-		if !unsafe { poll(settled.inner.data, waker) } {
-			return false;
-		}
-		// SAFETY: the binding set the slot before it completed `inner`, which this poll saw,
-		// and never touches it again.
-		let value = unsafe { &mut *settled.slot.get() }.value.take();
-		let value = value.unwrap_or_else(|| fail(settled.what, "a future's ready poll set no output"));
-		// SAFETY: Rust's poll lent `out`, its slot of a `T`.
-		unsafe { Self::set(out.cast(), value, settled.what) };
-		true
-	}
-
-	unsafe extern "C" fn settled_free(data: *mut c_void) {
-		// SAFETY: Rust's half of what `settled` made, freed once.
-		let settled = unsafe { Arc::from_raw(data.cast::<Settled<T>>()) };
-		if let Some(free) = settled.inner.free {
-			// SAFETY: the foreign future's contract: it is freed once.
-			unsafe { free(settled.inner.data) };
-		}
 	}
 }
 

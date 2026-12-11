@@ -8,6 +8,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hasher};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
@@ -16,6 +17,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+
+#[path = "driver.rs"]
+mod driver;
 
 /// A build step: its stamp holds the key it last ran with, what it printed, and a digest of
 /// what it wrote, so a run with the same key replays that output instead of running it.
@@ -74,7 +78,9 @@ impl Step<'_> {
 	/// A check that fails keeps no stamp.
 	pub(crate) fn check(&self, cmd: &Command, check: impl FnOnce()) {
 		let key = key(cmd, self.reads);
-		if self.replay(&key).is_some() {
+		if let Err(miss) = self.replay(&key) {
+			self.missed(&miss);
+		} else {
 			return;
 		}
 		remove(self.stamp);
@@ -97,10 +103,10 @@ impl Step<'_> {
 		if !success {
 			unless_panicking(self.stamp);
 		}
-		if let Some(output) = self.replay(&key)
-			&& output.status.success() == success
-		{
-			return output;
+		match self.replay(&key) {
+			Ok(output) if output.status.success() == success => return output,
+			Ok(_) => self.missed("outcome"),
+			Err(miss) => self.missed(&miss),
 		}
 		// No stamp may outlive a run that stops partway.
 		remove(self.stamp);
@@ -117,16 +123,46 @@ impl Step<'_> {
 		output
 	}
 
-	fn replay(&self, key: &str) -> Option<Output> {
-		let stamp = std::fs::read(self.stamp).ok()?;
+	/// The output the stamp keeps for `key`, or why there is none to replay, which names
+	/// what changed in the key when the stamp's redacted key says.
+	fn replay(&self, key: &str) -> Result<Output, String> {
+		let Ok(stamp) = std::fs::read(self.stamp) else {
+			return Err("new".into());
+		};
 		let mut fields = Fields(&stamp);
-		if fields.next()? != keyed(key) || fields.next()? != digest(self.writes).to_le_bytes() {
-			return None;
+		let unreadable = || "unreadable".to_string();
+		let kept = fields.next().ok_or_else(unreadable)?;
+		let writes = fields.next().ok_or_else(unreadable)?;
+		let status = status(i64::from_le_bytes(
+			fields.next().and_then(|f| f.try_into().ok()).ok_or_else(unreadable)?,
+		));
+		let stdout = fields.next().ok_or_else(unreadable)?.to_vec();
+		let stderr = fields.next().ok_or_else(unreadable)?.to_vec();
+		if kept != keyed(key) {
+			let old = fields.next().map(String::from_utf8_lossy).unwrap_or_default();
+			return Err(changed(&old, &redacted(key)));
 		}
-		let status = status(i64::from_le_bytes(fields.next()?.try_into().ok()?));
-		let stdout = fields.next()?.to_vec();
-		let stderr = fields.next()?.to_vec();
-		Some(Output { status, stdout, stderr })
+		if writes != digest(self.writes).to_le_bytes() {
+			return Err("writes".into());
+		}
+		Ok(Output { status, stdout, stderr })
+	}
+
+	/// Appends why this step runs rather than replays to the file `RUST2_STEP_LOG` names, a
+	/// line each, so a run shows which steps an edit reached and through which read.
+	fn missed(&self, why: &str) {
+		let Some(log) = std::env::var_os("RUST2_STEP_LOG") else {
+			return;
+		};
+		use std::io::Write as _;
+		let line = format!("{}\t{why}\n", self.stamp.display());
+		let mut file = std::fs::OpenOptions::new()
+			.create(true)
+			.append(true)
+			.open(&log)
+			.unwrap_or_else(|err| panic!("opening {}: {err}", Path::new(&log).display()));
+		// One write, so lines from concurrent tests never interleave.
+		file.write_all(line.as_bytes()).unwrap();
 	}
 
 	fn record(&self, key: &str, output: &Output) {
@@ -138,6 +174,7 @@ impl Step<'_> {
 			&code.to_le_bytes(),
 			&output.stdout,
 			&output.stderr,
+			redacted(key).as_bytes(),
 		] {
 			stamp.extend_from_slice(&(field.len() as u64).to_le_bytes());
 			stamp.extend_from_slice(field);
@@ -146,12 +183,48 @@ impl Step<'_> {
 	}
 }
 
-/// What a stamp keeps of `key`: its digest, as the key holds the environment's values, such as
-/// a registry token, that no file should.
+/// The digest of `key`, which a stamp keeps in its place, as the key holds the environment's
+/// values, such as a registry token, that no file should.
 fn keyed(key: &str) -> [u8; 8] {
 	let mut hasher = DefaultHasher::new();
 	hasher.write(key.as_bytes());
 	hasher.finish().to_le_bytes()
+}
+
+/// `key` with each environment value replaced by its digest, which a stamp keeps to say what
+/// changed when a key misses: its program, arguments, and paths as they are.
+fn redacted(key: &str) -> String {
+	let mut redacted = String::new();
+	for line in key.lines() {
+		match line.strip_prefix("env ").and_then(|env| env.split_once('=')) {
+			Some((name, value)) => writeln!(redacted, "env {name}={:016x}", u64::from_le_bytes(keyed(value))),
+			None => writeln!(redacted, "{line}"),
+		}
+		.unwrap();
+	}
+	redacted
+}
+
+/// The kind and name of each line only one of the redacted keys `old` and `new` holds, such
+/// as `read "<path>"`, `env "NAME"`, or `bytes`, joined by commas: `key` where neither says,
+/// as for an old stamp or arguments only reordered.
+fn changed(old: &str, new: &str) -> String {
+	let label = |line: &str| -> String {
+		if let Some((path, _digest)) = line.strip_prefix("read ").and_then(|read| read.rsplit_once(' ')) {
+			return format!("read {path}");
+		}
+		if let Some((name, _)) = line.strip_prefix("env ").and_then(|env| env.split_once('=')) {
+			return format!("env {name}");
+		}
+		line.split(' ').next().unwrap_or_default().to_string()
+	};
+	let old: std::collections::BTreeSet<&str> = old.lines().collect();
+	let new: std::collections::BTreeSet<&str> = new.lines().collect();
+	let labels: std::collections::BTreeSet<String> = old.symmetric_difference(&new).map(|line| label(line)).collect();
+	match labels.is_empty() {
+		true => "key".into(),
+		false => labels.into_iter().collect::<Vec<_>>().join(", "),
+	}
 }
 
 /// Keeps `stamp` only while this process does not panic, but in [`caught`]: the first panic
@@ -394,7 +467,6 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"LANG",
 		"GO",
 		"CGO_",
-		"DART",
 		"SWIFT",
 		"VC",
 		"WINDOWSSDK",
@@ -406,7 +478,6 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"NODE",
 		"DENO",
 		"BUN",
-		"DOTNET",
 		"DYLD_",
 		// The MIR sysroot a web export builds against, or else `-Zbuild-std`.
 		"RUST2_TS_SYSROOT",
@@ -555,6 +626,15 @@ pub(crate) fn once<'a, T: Serialize + DeserializeOwned>(
 		let saved_outcome = outcome.as_ref().map_err(|(message, _)| message);
 		write(&saved, serde_json::to_vec(&(run(), saved_outcome)).unwrap());
 		outcome.unwrap_or_else(|(_, payload)| resume_unwind(payload))
+	})
+}
+
+/// The binary of [`DRIVER`](super::DRIVER), as [`driver::build`] builds it, once a run, as
+/// [`once`] shares it.
+pub(crate) fn driver() -> &'static Path {
+	static DRIVER: OnceLock<PathBuf> = OnceLock::new();
+	once(&DRIVER, "driver", || {
+		driver::build(super::DRIVER, &super::manifest_dir())
 	})
 }
 

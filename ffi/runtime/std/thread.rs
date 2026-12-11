@@ -7,7 +7,7 @@
 //! [`Wake`], which schedules a drain on that loop so a free reaches an idle thread.
 //!
 //! A home is a thread Rust owns, for a binding with no thread of its own that stays put,
-//! as a goroutine or a Dart isolate moves between threads: a call it makes on a value a
+//! as a goroutine moves between threads: a call it makes on a value a
 //! home owns runs there while the caller waits, so the value never leaves its thread. The
 //! call acts as its caller for the handles it borrows, as the caller would if it ran the
 //! call itself, and a home waiting on a call it made acts as another meanwhile, as whatever
@@ -169,6 +169,14 @@ thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
 #[inline]
 pub fn acting() -> Option<usize> {
 	ACTING.try_with(Cell::get).ok().filter(|&id| id != 0)
+}
+
+/// Act as `id`, as a home running a call for the thread `id` does, until acting as another,
+/// and return what this thread acted as before, 0 for itself: for tests of what a borrow
+/// under another thread's id may do.
+#[cfg(test)]
+pub fn act(id: usize) -> usize {
+	ACTING.with(|acting| acting.replace(id))
 }
 
 /// The homes no value lives on, idle until a call takes one.

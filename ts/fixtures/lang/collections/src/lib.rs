@@ -1,9 +1,11 @@
 //! A part of the language the driver translates, exercised against native Rust: what
 //! each of its modules says.
 
+mod capacity;
 mod collections;
 #[path = "../../harness.rs"]
 pub mod harness;
+mod rings;
 #[cfg(target_arch = "wasm32")]
 #[path = "../../../wasm.rs"]
 mod wasm;
@@ -16,6 +18,13 @@ use harness::Case;
 /// their count, so a case added at the end moves no other.
 fn cases() -> Vec<(&'static str, Case)> {
 	vec![
+		("capacity::vecs", capacity::vecs),
+		("capacity::deques", capacity::deques),
+		("capacity::heaps", capacity::heaps),
+		("capacity::collects", capacity::collects),
+		("capacity::maps", capacity::maps),
+		("capacity::clone_froms", capacity::clone_froms),
+		("capacity::strings", capacity::strings),
 		("collections::hash_maps", collections::hash_maps),
 		("collections::sets", collections::sets),
 		("collections::btree_maps", collections::btree_maps),
@@ -37,5 +46,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("collections::btree_drops", collections::btree_drops),
 		("collections::btree_eqs", collections::btree_eqs),
 		("collections::btree_appends", collections::btree_appends),
+		("rings::slices", rings::slices),
 	]
 }

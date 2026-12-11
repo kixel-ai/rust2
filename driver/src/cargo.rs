@@ -164,6 +164,38 @@ pub enum Wrap {
 	Workspace,
 }
 
+impl Wrap {
+	/// Set `cmd`'s environment so cargo compiles through `exe` as this says.
+	pub fn apply(&self, cmd: &mut Command, exe: &Path) {
+		// Cargo sets these for build scripts alone, which a wrapper tells its calls by.
+		for (key, _) in std::env::vars_os() {
+			if key.to_str().is_some_and(|key| key.starts_with("CARGO_CFG_")) {
+				cmd.env_remove(key);
+			}
+		}
+		match self {
+			Wrap::All => {
+				// mbx's Cargo shim forces `CARGO_INCREMENTAL=0` and keeps incremental state
+				// itself, for the compiles it caches, which exclude every one an unknown
+				// wrapper runs: without this, an edit recompiles the package from nothing.
+				if std::env::var_os("MBX_INCREMENTAL").is_none() {
+					cmd.env("MBX_INCREMENTAL", "1");
+				}
+				cmd.env("RUSTC_WRAPPER", exe)
+			}
+			// Only a wrapper in the environment wraps rustc, whatever cargo's config names: a
+			// cache's Cargo shim sets its own, as mbx's does, and inside a cache's session,
+			// such as the tests mbx runs, the session's wrapper stays, since a nested shim
+			// passes cargo through without setting one.
+			Wrap::Workspace => cmd
+				.env("RUSTC", rustc(exe))
+				.env(crate::rustc::RUSTC, exe)
+				.env("RUSTC_WORKSPACE_WRAPPER", exe)
+				.env("RUSTC_WRAPPER", std::env::var_os("RUSTC_WRAPPER").unwrap_or_default()),
+		};
+	}
+}
+
 impl Check<'_> {
 	/// Run it. Cargo can't tell the driver's output is stale, so when it finds the package
 	/// fresh and never runs the wrapper, the package is cleaned and checked again. Only
@@ -180,32 +212,7 @@ impl Check<'_> {
 			let mut cmd = command();
 			// Cargo reads its config from where it runs, so run where the package is.
 			cmd.current_dir(package_dir).envs(self.env.iter().copied());
-			// Cargo sets these for build scripts alone, which a wrapper tells its calls by.
-			for (key, _) in std::env::vars_os() {
-				if key.to_str().is_some_and(|key| key.starts_with("CARGO_CFG_")) {
-					cmd.env_remove(key);
-				}
-			}
-			match self.wrap {
-				Wrap::All => {
-					// mbx's Cargo shim forces `CARGO_INCREMENTAL=0` and keeps incremental state
-					// itself, for the compiles it caches, which exclude every one an unknown
-					// wrapper runs: without this, an edit recompiles the package from nothing.
-					if std::env::var_os("MBX_INCREMENTAL").is_none() {
-						cmd.env("MBX_INCREMENTAL", "1");
-					}
-					cmd.env("RUSTC_WRAPPER", &exe)
-				}
-				// Only a wrapper in the environment wraps rustc, whatever cargo's config names: a
-				// cache's Cargo shim sets its own, as mbx's does, and inside a cache's session,
-				// such as the tests mbx runs, the session's wrapper stays, since a nested shim
-				// passes cargo through without setting one.
-				Wrap::Workspace => cmd
-					.env("RUSTC", rustc(&exe))
-					.env(crate::rustc::RUSTC, &exe)
-					.env("RUSTC_WORKSPACE_WRAPPER", &exe)
-					.env("RUSTC_WRAPPER", std::env::var_os("RUSTC_WRAPPER").unwrap_or_default()),
-			};
+			self.wrap.apply(&mut cmd, &exe);
 			cmd.arg(subcommand)
 				.arg("--manifest-path")
 				.arg(self.root.unwrap_or(self.manifest))

@@ -1946,8 +1946,7 @@ impl<'a> Abi<'a> {
 
 	/// Whether a call of `function`, a method of `owner` if it has one, is a leaf: proven to
 	/// run no code but the glue's, its runtime's, and std's, to wait on no lock, and to call
-	/// into no binding. Python then keeps the GIL across it, Dart makes it a leaf call,
-	/// which runs on the isolate's own thread with no thread hop, and Kotlin marks it
+	/// into no binding. Python then keeps the GIL across it, and Kotlin marks it
 	/// `@FastNative`, which ART's collector waits on, so its bound keeps a collection from
 	/// stalling behind it. It is a `&self` or
 	/// `&mut self` method, or the read or write of a `pub` field, of a `Send` object, which no
@@ -2169,9 +2168,6 @@ impl<'a> Abi<'a> {
 			"buf_clone",
 			"thread_wake",
 			"thread_drain",
-			"thread_act",
-			"thread_wait",
-			"thread_spawn",
 			"close_drain",
 			// Python's extension module function, beside each native function by this name.
 			"_register",
@@ -2762,8 +2758,8 @@ pub(crate) fn named(
 }
 
 /// [`named`]'s names, where two items clash only as `clash` reads them, each by its index and
-/// name, for a language whose items of one scope may share a name, such as Dart's named
-/// constructor and instance method, or Swift's overloads of different labels.
+/// name, for a language whose items of one scope may share a name, such as Swift's overloads of
+/// different labels.
 pub(crate) fn named_apart(
 	rust: &[&str],
 	spelled: Vec<String>,
@@ -2838,7 +2834,7 @@ pub(crate) fn escape(name: &str) -> String {
 }
 
 /// Whether C or C++ reads `name` as a keyword, or C names a generated parameter so, or it
-/// is the empty stem of `_`, which Rust, Swift, Go and Dart read as a wildcard, not a name.
+/// is the empty stem of `_`, which Rust, Swift, and Go read as a wildcard, not a name.
 fn keyword(name: &str) -> bool {
 	const KEYWORDS: &[&str] = &[
 		"auto",
@@ -3451,7 +3447,7 @@ mod tests {
 
 	#[test]
 	fn named_apart_keeps_a_name_where_nothing_clashes() {
-		// Each item's space, as Dart's constructor and instance method are: 0 and 1 apart, 2 in both.
+		// Each item's space: 0 and 1 apart, 2 in both.
 		let names = |rust: &[&str], spaces: &[u8]| {
 			let spelled = rust.iter().map(|name| name.trim_end_matches('_').to_string()).collect();
 			let clash = |k: usize, a: &str, j: usize, b: &str| {

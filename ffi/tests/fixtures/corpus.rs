@@ -412,7 +412,7 @@ struct Built {
 /// `dir`, as the export's directory holds only what it wrote, which its stamp digests.
 fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Output)> {
 	let shared = base();
-	let build = |target: &Path, feature: &str| {
+	let build = |target: &Path, feature: &str, flags: &str| {
 		super::output(
 			cargo()
 				.args(["build", "--quiet", "--locked", "--manifest-path"])
@@ -420,11 +420,11 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 				.arg("--target-dir")
 				.arg(target)
 				.args(["--features", feature])
-				.env("RUSTFLAGS", "-D warnings --print=native-static-libs"),
+				.env("RUSTFLAGS", format!("-D warnings --print=native-static-libs {flags}")),
 		)
 	};
 	let python = shared.join("glue-python");
-	let output = build(&python, "python");
+	let output = build(&python, "python", "");
 	if !output.status.success() {
 		return Err(("glue (python)", output));
 	}
@@ -438,7 +438,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 		_ => step::remove(&module.join(&source)),
 	}
 	let glue = shared.join("glue");
-	let output = build(&glue, "kotlin,dart");
+	let output = build(&glue, "kotlin", super::C_ABI);
 	if !output.status.success() {
 		return Err(("glue", output));
 	}
@@ -452,12 +452,10 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 
 /// Build each language's binding of the export at `out`: C and C++ programs including its
 /// headers, compiled but not linked, since a library may call what this host lacks; the Kotlin compiled; the Python imported;
-/// the Go vetted; the Dart compiled to a kernel; and the C# compiled for
-/// .NET and as Unity compiles it, with [`swift`] apart. Each check that passed replays while
-/// what it reads is unchanged.
+/// and the Go vetted, with [`swift`] apart. Each check that passed replays while what it reads
+/// is unchanged.
 fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'static str, Output)> {
 	let staticlib = built.lib.join(format!("lib{lib}.a"));
-	let shared = built.lib.join(super::shared(lib));
 	let include = out.join("include");
 	let c = dir.join("main.c");
 	step::write(
@@ -469,14 +467,6 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		&cpp,
 		format!("#include <{lib}.hpp>\n\nint main() {{\n\treturn 0;\n}}\n"),
 	);
-	let dart = dir.join("dart");
-	let main = dart.join("main.dart");
-	step::write(
-		&main,
-		format!("import 'package:{lib}/{lib}.dart';\n\nvoid main() {{}}\n"),
-	);
-	let (mut kernel, written) = super::dart_kernel(lib, &dart, &out.join("dart/lib"), &shared, &main, &[]);
-	let unity = manifest_dir().join("tests/unity.cs");
 	let checked = |stage, name: &str, reads: &[&Path], cmd: &mut Command| check(dir, stage, name, reads, cmd);
 	checked(
 		"C",
@@ -541,39 +531,6 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 				.env("GOTOOLCHAIN", "local"),
 		)?;
 	}
-	// The kernel names the library by path, so neither it nor the C++ compiles, with `-c`,
-	// read the glue's libraries.
-	let dart_reads: [&Path; 6] = [
-		&out.join("dart"),
-		&main,
-		&written.std,
-		&written.config,
-		&written.assets,
-		&written.version,
-	];
-	checked("Dart", "dart", &dart_reads, &mut kernel)?;
-	let csharp = out.join("csharp").join(format!("{lib}.cs"));
-	// Each compile references Rust2.Std.dll, which a change to `runtime/std.cs` rebuilds.
-	checked(
-		"C#",
-		"csharp",
-		&[&csharp, super::std_dll(super::Dotnet::Library)],
-		&mut super::csc_command(
-			super::Dotnet::Library,
-			&dir.join("csharp").join(format!("{lib}.dll")),
-			&[&csharp],
-		),
-	)?;
-	checked(
-		"C# for Unity",
-		"csharp-unity",
-		&[&csharp, &unity, super::std_dll(super::Dotnet::Unity)],
-		&mut super::csc_command(
-			super::Dotnet::Unity,
-			&dir.join("csharp-unity").join(format!("{lib}.dll")),
-			&[&csharp, &unity],
-		),
-	)?;
 	Ok(())
 }
 

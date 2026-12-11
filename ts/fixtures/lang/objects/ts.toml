@@ -1,2 +1,0 @@
-package = "lang-objects-fixture"
-roots = ["harness::run", "harness::op"]
