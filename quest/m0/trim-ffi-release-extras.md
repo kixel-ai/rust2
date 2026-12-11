@@ -21,4 +21,4 @@ Implementation:
 
 ## Required
 
-- [Delete C#/Unity, Dart/Flutter, and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - avoids merge conflicts in `ffi/release/package.py` and `.github/workflows/bindings.yml`
+- [Delete C#/Unity and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - avoids merge conflicts in `ffi/release/package.py` and `.github/workflows/bindings.yml`

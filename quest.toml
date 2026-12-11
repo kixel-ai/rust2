@@ -8,6 +8,5 @@ cache = [
     "devShells.bench",
     "devShells.build-bench",
     "devShells.clang",
-    "devShells.lean",
     "devShells.sanitize",
 ]

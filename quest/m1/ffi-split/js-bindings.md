@@ -17,6 +17,6 @@ Decided 2026-12-04 and amended 2026-12-10 (maintainer, `/quest-plan` in `rust2`)
 
 ## Required
 
-- [Delete C#/Unity, Dart/Flutter, and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - removes React Native before splitting the remaining JS/TS backends
+- [Delete C#/Unity and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - removes React Native before splitting the remaining JS/TS backends
 - [Extract stable rust2-c and split C-ABI backends](/quest/m1/ffi-split/c-and-c-bindings.md) - provides stable `rust2-c` used by `rust2-wasm`
 - [Split direct-FFI backends into stable rust2-py and rust2-kt crates](/quest/m1/ffi-split/direct-bindings.md) - ensures Python and Kotlin are extracted before retiring `ffi/src/` and `ffi/release/package.py`

@@ -238,36 +238,6 @@
                 # The tests need node, tsc, and wasm builds: `just ts test` runs them.
                 doCheck = false;
               };
-          # The public-visibility audit, on the same nightly, run by cargo as rustc.
-          rust2-pub =
-            (pkgs.makeRustPlatform {
-              cargo = tsToolchain;
-              rustc = tsToolchain;
-            }).buildRustPackage
-              {
-                pname = "rust2-pub";
-                version = "0.0.0";
-                src = workspaceSrc [ ./driver ];
-                postPatch = workspaceStubs;
-                buildAndTestSubdir = "driver/pub";
-                cargoLock.lockFile = ./Cargo.lock;
-                cargoBuildFlags = [
-                  "--package"
-                  "rust2-pub"
-                ];
-                RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
-                nativeBuildInputs = [ pkgs.makeWrapper ];
-                buildInputs = driverLibs;
-                # It checks with its own nightly's cargo and rustc, which build scripts run
-                # as `$RUSTC`, unless the caller names others.
-                postInstall = ''
-                  wrapProgram $out/bin/rust2-pub \
-                    --set-default CARGO ${tsToolchain}/bin/cargo \
-                    --set-default RUSTC ${tsToolchain}/bin/rustc
-                '';
-                # The tests run cargo on a fixture workspace: `just driver test` runs them.
-                doCheck = false;
-              };
           # rust-lite's compile-CPU linter, on the same nightly, run by cargo as rustc.
           rust2-lite =
             (pkgs.makeRustPlatform {
@@ -536,7 +506,6 @@
             # The swift wrapper doesn't copy swiftc's broken flag.
             swift.packages = pkgs.lib.optional (!pkgs.swift.swiftc.meta.broken) pkgs.swift;
             go.packages = [ pkgs.go ];
-            dart.packages = [ pkgs.dart ];
             csharp = {
               packages = with pkgs; [
                 dotnet-sdk_10
@@ -579,7 +548,7 @@
           ]
           ++ tsTools
           ++ builtins.attrValues ffiTools;
-          # Each tool the default and Lean shells give `just ci`, with its version, which
+          # Each tool the default shell gives `just ci`, with its version, which
           # sh/check-mise.py holds mise.windows.toml's pins to. Evaluation fails when the default
           # shell gains a package this map lacks.
           toolVersions =
@@ -612,8 +581,6 @@
                   pyright
                   swift
                   go
-                  dart
-                  lean4
                   ;
                 wasm-bindgen-cli = pkgs.wasm-bindgen-cli_0_2_129;
                 dotnet-sdk = pkgs.dotnet-sdk_10;
@@ -643,7 +610,6 @@
           packages = {
             quest = quest-cli;
             ts = rust2-ts;
-            pub = rust2-pub;
             lite = rust2-lite;
             ffi = rust2-ffi;
             release = rust2-release;
@@ -700,7 +666,6 @@
           devShells.ffi-c = self.devShells.${system}.driver;
           devShells.ffi-cpp = driverShell [ ffiTools.cpp ];
           devShells.ffi-csharp = driverShell [ ffiTools.csharp ];
-          devShells.ffi-dart = driverShell [ ffiTools.dart ];
           devShells.ffi-go = driverShell [ ffiTools.go ];
           devShells.ffi-kotlin = driverShell [ ffiTools.kotlin ];
           devShells.ffi-node = driverShell [ denoTools ];
@@ -736,10 +701,6 @@
               RUST2_VALGRIND_INCLUDE = "${swole-pkgs.valgrind.dev}/include";
             }
           );
-          # Lean 4 for rust2-lean's kio comparison (`just driver lean-kio`), apart for its size.
-          devShells.lean = self.devShells.${system}.default.overrideAttrs (old: {
-            nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.lean4 ];
-          });
           # Clang beside the default shell's GCC, which the nightly builds the exporter's C++ with.
           devShells.clang = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.clang ];

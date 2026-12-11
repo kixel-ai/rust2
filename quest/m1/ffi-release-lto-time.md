@@ -8,7 +8,7 @@ Non-goal: disabling LTO on shipped release libraries without measuring size and 
 
 ## Plan
 
-[The timing study](https://github.com/kixel-ai/rust2/pull/1243) records per-crate timings for the six builds on each wheel host, the original package matrix wall times, and the [paired crate-type benchmark](https://github.com/kixel-ai/rust2/actions/runs/46945356654). The existing target directory reuses dependencies across the two Python ABIs, C, Dart and JVM. Apple Swift/Go builds at a different deployment floor with line tables, and Windows Go builds for GNU instead of MSVC.
+[The timing study](https://github.com/kixel-ai/rust2/pull/1243) records per-crate timings for the six builds on each wheel host, the original package matrix wall times, and the [paired crate-type benchmark](https://github.com/kixel-ai/rust2/actions/runs/46945356654). The existing target directory reuses dependencies across the two Python ABIs, C and JVM. Apple Swift/Go builds at a different deployment floor with line tables, and Windows Go builds for GNU instead of MSVC.
 
 The Dec 3 nightly's single-variant jobs took 88m45s on Apple and 84m33s on Windows. Outside `Build` they took 6m49s and 8m52s. The 61 stand-in jobs used 12h15m52s of runner time, and 2h19m03s elapsed from the first job's start to the Intel macOS Python sdist consumer's finish. [Apple job](https://github.com/kixel-ai/rust2/actions/runs/47059021574/job/144094710196) · [Windows job](https://github.com/kixel-ai/rust2/actions/runs/47059021574/job/144094710312) · [Last consumer](https://github.com/kixel-ai/rust2/actions/runs/47059021574/job/144148473485)
 

@@ -17,7 +17,6 @@ import statistics
 import subprocess
 import sys
 import time
-import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -111,11 +110,11 @@ class Run:
         return done
 
 
-def checkout(run, name, rev, url=MOQ):
-    """A benchmark worktree at the pinned revision, reset to its sources."""
-    base = WORK / url.rsplit("/", 1)[1]
+def checkout(run, name, rev):
+    """A moq worktree at the pinned revision, reset to its sources."""
+    base = WORK / "moq"
     if not (base / ".git").exists():
-        run.sh("git", "clone", "--quiet", "--filter=blob:none", url, base)
+        run.sh("git", "clone", "--quiet", "--filter=blob:none", MOQ, base)
     tree = WORK / name
     if not tree.exists():
         if run.sh("git", "-C", base, "cat-file", "-e", f"{rev}^{{commit}}", check=False, capture=True).returncode:
@@ -234,85 +233,6 @@ class Ts:
         return failed
 
 
-class Lean:
-    """moq-net's route algebra through rust2-lean, checked by Lean, with a Lean caller."""
-
-    name = "lean"
-    rev = pin("driver/lean/compare/moq.sh", r"\nrev=([0-9a-f]{40})")
-    edited = "rs/moq-net/src/route/relay.rs"
-    # moq.sh's roots, which the route proof binds.
-    roots = (
-        [f"crate::route::relay::{f}" for f in ("Offer", "Here", "order", "Claim", "claim_order", "precedence", "floor_of", "debounce")]
-        + [f"crate::path::Path::{f}" for f in ("head", "has_prefix", "is_empty")]
-        + [f"kio::clock::instant::Instant::{f}" for f in ("checked_add", "checked_sub", "saturating_add", "saturating_sub", "checked_duration_since", "saturating_duration_since", "duration_since", "sub")]
-    )
-    modules = ["Rust", "Kio", "MoqPattern", "MoqNet"]
-
-    def native(self, consumer):
-        hops = ", 7" if consumer == "sig" else ""
-        return (
-            f'format!("{{}} {{}}", route::relay::debounce(std::time::Duration::from_secs(1){hops}).as_secs(), '
-            'kio::clock::Instant::ZERO.duration_since(kio::clock::Instant::ZERO).as_secs())'
-        )
-
-    def dependency(self, tree):
-        # Edit the workspace's kio in place, or check out its pin outside Cargo's git cache.
-        manifest = tree / "Cargo.toml"
-        kio = tomllib.loads(manifest.read_text())["workspace"]["dependencies"]["kio"]
-        if "path" in kio:
-            return tree, kio["path"]
-        dep = checkout(self.run, "lean-kio", kio["rev"], kio["git"])
-        with manifest.open("a") as f:
-            f.write(f'\n[patch."{kio["git"]}".kio]\npath = "../{dep.name}"\n')
-        self.run.sh("cargo", "update", "--workspace", cwd=tree)
-        return dep, ""
-
-    def __init__(self, run, reuse):
-        self.run, self.reuse = run, reuse
-        self.out = OUT / "lean/out"
-        # Lean comes from the flake's lean shell, which this one lacks.
-        found = run.sh("nix", "develop", f"{ROOT}#lean", "--command", "bash", "-c", "command -v lean", capture=True)
-        self.lean = found.stdout.strip()
-
-    def tools(self):
-        self.run.sh("just", "driver", "lean", "--help", capture=True)
-
-    def verifier(self):
-        # From the repository root, where the `[no-cd]` recipe runs.
-        return self.run.binary(ROOT / "driver", "--release", "--package", "rust2-lean"), ROOT
-
-    def clean(self, tree):
-        for d in (self.out.parent, tree / "target"):
-            shutil.rmtree(d, ignore_errors=True)
-
-    def generate(self, tree, consumer):
-        r, out = self.run, self.out
-        r.stage("translate", "just", "driver", "lean", *self.translate(tree, out))
-        if self.reuse:
-            shutil.copy(ROOT / "driver/lean/compare/lakefile.toml", out.parent)
-            r.stage("check modules", Path(self.lean).with_name("lake"), "build", "Translation", cwd=out.parent)
-        else:
-            for m in self.modules:
-                r.stage(f"check {m}", self.lean, "-o", f"{m}.olean", f"{m}.lean", cwd=out, env=self.lean_env())
-        shutil.copy(HERE / f"consumers/{consumer.capitalize()}.lean", out / "Consumer.lean")
-        return r.stage("run", self.lean, "--run", "Consumer.lean", cwd=out, env=self.lean_env(), capture=True).stdout.strip()
-
-    def lean_env(self):
-        lib = self.out.parent / ".lake/build/lib/lean" if self.reuse else self.out
-        return {"LEAN_PATH": str(lib)}
-
-    def translate(self, tree, out):
-        starts = [a for root in self.roots for a in ("--start-from", root)]
-        return ["--out", out, "--manifest-path", tree / "rs/moq-net/Cargo.toml", *starts]
-
-    def generated(self, out):
-        return {p.relative_to(out): p for p in out.glob("*.lean") if p.name not in ("Consumer.lean", "Stale.lean")}
-
-    def stale(self):
-        shutil.copy(HERE / "consumers/Base.lean", self.out / "Stale.lean")
-        return self.run.sh(self.lean, "Stale.lean", cwd=self.out, env=self.lean_env(), check=False, capture=True).returncode != 0
-
-
 def verify(run, route, tree, verifier):
     """Fail unless the warm output equals a translation from an emptied target directory."""
     out, target = OUT / f"{route.name}-clean", OUT / f"{route.name}-clean-target"
@@ -349,7 +269,6 @@ def native_result(run, route, tree, consumer):
 
 def bench(run, route, rounds, check):
     tree = checkout(run, route.name.split("-")[0], route.rev)
-    dep = route.dependency(tree) if isinstance(route, Lean) else None
     route.tools()
     verifier = route.verifier() if check else None
     baseline = None
@@ -357,26 +276,18 @@ def bench(run, route, rounds, check):
     def scenario(name, rnd, edit=None, consumer="base"):
         # A null run reruns what the last one generated from the same sources.
         if name != "null":
-            if name in ("dep", "undep"):
-                repo, prefix = dep
-                paths = Path(prefix) / "src"
-                edited = paths / "clock/instant.rs"
-            else:
-                # Only moq-net, which every other edit patches, so an in-tree kio keeps its
-                # last dependency edit and no later scenario rebuilds it.
-                repo, prefix, paths, edited = tree, "", "rs/moq-net", route.edited
-            run.sh("git", "-C", repo, "checkout", "--quiet", "--", paths)
+            run.sh("git", "-C", tree, "checkout", "--quiet", "--", "rs/moq-net")
             if edit:
-                run.sh("git", "-C", repo, "apply", f"--directory={prefix}", HERE / f"edits/{route.name.split('-')[0]}-{edit}.patch")
+                run.sh("git", "-C", tree, "apply", HERE / f"edits/{route.name.split('-')[0]}-{edit}.patch")
             # A comment no earlier run wrote, so no cache serves a state an earlier round built.
-            with (repo / edited).open("a") as f:
+            with (tree / route.edited).open("a") as f:
                 f.write(f"// generation bench: {name} {rnd} {time.time_ns()}\n")
         run.row = (route.name, name, rnd)
         got = route.generate(tree, consumer)
         want = native_result(run, route, tree, consumer)
         if got != want:
             sys.exit(f"{route.name} {name}: the consumer printed {got!r}, native Rust printed {want!r}")
-        if edit in ("body", "dep") and want == baseline:
+        if edit == "body" and want == baseline:
             sys.exit(f"{route.name} {name}: the edit did not change the native result {want!r}")
         if edit is None and baseline is not None and want != baseline:
             sys.exit(f"{route.name} {name}: native Rust printed {want!r} after restoring {baseline!r}")
@@ -394,11 +305,6 @@ def bench(run, route, rounds, check):
         scenario("unbody", rnd)
         scenario("sig", rnd, "sig", "sig")
         scenario("unsig", rnd)
-        if dep:
-            scenario("dep", rnd, "dep")
-            scenario("undep", rnd)
-    if dep and dep[0] != tree:
-        run.sh("git", "-C", dep[0], "checkout", "--quiet", "--", ".")
     run.sh("git", "-C", tree, "checkout", "--quiet", "--", ".")
 
 
@@ -425,11 +331,10 @@ def report(results):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--route", action="append", choices=["ffi-dev", "ffi-release", "ts", "lean"], help="the routes to run, all but ffi-release by default")
+    p.add_argument("--route", action="append", choices=["ffi-dev", "ffi-release", "ts"], help="the routes to run, all but ffi-release by default")
     p.add_argument("--rounds", type=int, default=3, help="warm rounds after the cold one")
     p.add_argument("--results", type=Path, default=OUT / "results.tsv", help="where to write each stage's times")
     p.add_argument("--incremental", action="store_true", help="compile with CARGO_INCREMENTAL=1, stock cargo's default for the edited crates")
-    p.add_argument("--lean-reuse", action=argparse.BooleanOptionalAction, default=True, help="let Lake reuse unchanged modules (default)")
     p.add_argument("--verify", action="store_true", help="after each warm run, fail unless its output equals a clean translation's or export's")
     p.add_argument("--report", type=Path, help="print the tables of an earlier run's results.tsv and exit")
     args = p.parse_args()
@@ -441,8 +346,8 @@ def main():
     results.write_text("")
     run = Run(results, args.incremental)
     # ffi-release's fat LTO build takes minutes an edit, so only --route ffi-release runs it.
-    for name in args.route or ["ffi-dev", "ts", "lean"]:
-        route = {"ffi-dev": lambda: Ffi(run, "dev"), "ffi-release": lambda: Ffi(run, "release"), "ts": lambda: Ts(run), "lean": lambda: Lean(run, args.lean_reuse)}[name]()
+    for name in args.route or ["ffi-dev", "ts"]:
+        route = {"ffi-dev": lambda: Ffi(run, "dev"), "ffi-release": lambda: Ffi(run, "release"), "ts": lambda: Ts(run)}[name]()
         bench(run, route, args.rounds, args.verify)
     report(results)
 

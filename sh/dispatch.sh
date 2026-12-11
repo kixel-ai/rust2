@@ -70,10 +70,10 @@ declare -A scope=(
     [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
-    # `rust2_std/`, `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
+    # `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
     # git look for in rust2-std's directories above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std|rust2_std/)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$|\.github/workflows/(std|bindings)\.yml$)'
+    [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$|\.github/workflows/(std|bindings)\.yml$)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
@@ -84,16 +84,11 @@ declare -A scope=(
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
-    [ts]="^((ts|driver)/|$nightly)"
-    # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
-    # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
-    # nightly's gate job.
-    [lean]='^driver/lean/'
+    # ts's fixture tests take their steps from ffi's.
+    [ts]="^((ts|driver)/|ffi/tests/fixtures/step\.rs$|$nightly)"
 )
-# The modules only their own diff, or the nightly's gate job, selects.
-own='^lean$'
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release kla driver ffi ts lean)
+modules=(lint quest sh package release kla driver ffi ts)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
@@ -167,16 +162,11 @@ else
 
     # A path no module claims is a shared input, such as the flake, a
     # toolchain, the root justfile, or this map, so it selects every
-    # module but lean, which only its own diff selects. A new project
-    # selects everything until it is mapped.
+    # module. A new project selects everything until it is mapped.
     shared=$(grep -vE "$claimed" <<<"$changed" | grep . || true)
     if [[ -n "$shared" ]]; then
-        echo "$action: running everything but lean for $(paste -sd ' ' <<<"$shared")" >&2
-        for module in "${modules[@]}"; do
-            if [[ ! "$module" =~ $own ]] || matches "${scope[$module]}" "$changed"; then
-                selected+=("$module")
-            fi
-        done
+        echo "$action: running everything for $(paste -sd ' ' <<<"$shared")" >&2
+        selected=("${modules[@]}")
     else
         # Cargo loads every member of the nightly workspace to build any one: it reads each
         # member's manifest and looks for its targets and README, so a manifest's diff, or one
@@ -200,9 +190,9 @@ else
             [[ -n "$standalone" && "$path" =~ ^($standalone)/ && ! "$path" =~ ^($standalone)/main\.rs$ ]] ||
                 echo "$path"
         done | grep . || true)
-        # ffi and ts build the driver front end, without its Just recipes or the
-        # rust2-lean, rust2-lite, and rust2-pub tools beside it.
-        front=$(grep -vE '^driver/((lean|lite|pub)/|justfile$)' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without its Just recipes or rust2-lite
+        # beside it.
+        front=$(grep -vE '^driver/(lite/|justfile$)' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -300,8 +290,9 @@ test_sh() {
     "$python" -I sh/promotion.test.py
 }
 test_package() {
-    # rust2-std, its own workspace, which nextest.toml's package filters would refuse.
-    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml
+    # rust2-std, its own workspace, which nextest.toml's package filters would refuse. It has
+    # no unit tests of its own yet, so an empty run passes.
+    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml --no-tests=pass
     "$python" -I ffi/release/test_package.py
 }
 # std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
@@ -345,17 +336,6 @@ test_ts() {
     just ts moq
     just ts test
 }
-
-# rust2-lean's comparisons, each in the Lean shell, which the binary cache substitutes. Each
-# builds rust2-lean, which cargo's lock on the workspace's target builds once, then works in
-# its own target/lean-* directory.
-in_lean() { nix develop .#lean --command just driver "$@"; }
-needs test_lean_kio nix
-needs test_lean_moq nix
-needs test_lean_fixture nix
-test_lean_kio() { in_lean lean-kio; }
-test_lean_moq() { in_lean lean-moq; }
-test_lean_fixture() { in_lean lean-fixture; }
 
 # Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are
 # mise.windows.toml's pins, whose [env] marks them.

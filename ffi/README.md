@@ -68,8 +68,7 @@ and `FastNative.kt`, an annotation a build may need with it, and
 name. `python/<prefix>.py` holds it in Python, over a CPython
 extension the crate builds with `--features python`, `swift/<prefix>.swift` holds it in
 Swift, over the C header as a clang module, `go/` holds it in Go, a package per crate
-over the C ABI through cgo, `dart/` holds it as a Dart package, `lib/<prefix>.dart` over
-the C ABI through `dart:ffi` and what the crate builds with `--features dart`, and
+over the C ABI through cgo, and
 `csharp/<prefix>.cs` holds it in C#, over the C ABI. When `wasm32-wasip1` is among
 the targets, `web/` holds it in TypeScript for the web, ES modules over the `.wasm` the
 crate builds with `--target wasm32-wasip1 --features web`. When any other target is,
@@ -142,7 +141,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
 | `u128`, `i128` | `std_u128`: its low and high 64 bits, an `i128`'s two's complement |
-| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128` hold no zero, checked as they are made, and Dart checks it first and raises its error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
 | `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
@@ -259,8 +258,8 @@ item that target compiles works exactly, and no other does:
   another target, the library defines it to fail, and the binding checks the library's
   target before calling it, raising the language's own error, as for a closed object:
   `UnsupportedOperationException` in Kotlin, `NotImplementedError` in Python, a
-  `CheckError` thrown in Swift, an error matching `errors.ErrUnsupported` returned in Go,
-  and `UnsupportedError` in Dart. C and C++ abort with the message. A type's std traits
+  `CheckError` thrown in Swift, and an error matching `errors.ErrUnsupported` returned in Go.
+  C and C++ abort with the message. A type's std traits
   are its methods here, and its `Default` a constructor, except where the language's own
   protocol cannot fail: Swift traps in a member a protocol requires, such as `description`
   or `==`, and Go's `String` and `GoString` return the error's text.
@@ -278,11 +277,11 @@ item that target compiles works exactly, and no other does:
   under a `//go:build` constraint, or none in a package that links no target with it. One
   those cannot tell apart, such as a constant only glibc's Linux has beside musl's, is
   refused at its span. A binding serving its targets at run time reads it through the same
-  check of the library's target as a function: a Kotlin property, Dart getter, or C#
+  check of the library's target as a function: a Kotlin or C#
   property that throws, a Python attribute that raises and that `import *` leaves out, and
   in React Native a function, as an `export const` cannot throw. None of those is a
-  compile-time constant, so a constant expression, such as a Kotlin annotation's argument or
-  a Dart `case`, cannot use it.
+  compile-time constant, so a constant expression, such as a Kotlin annotation's argument,
+  cannot use it.
 - An item whose definition differs between two targets, such as a function whose
   signature does, a record with a field only one has, a plain enum whose variant has
   another value, or a constant of another value, is refused at its span, with a note at the other's, naming both targets.
@@ -297,11 +296,12 @@ inheriting `dev`) share `dev`'s directory, and `bench` `release`'s, so where the
 manifest sets anything of `test`'s, `debug`'s, or `bench`'s own beyond the `inherits`
 cargo gives it, no build in that directory is proven. It also compares `DEBUG`, which the
 crate's debug info sets, and the target's `cfg`s cargo gives it as `CARGO_CFG_*`, less the
-crate's features and debug assertions: the check records them as cargo's `rustc` prints
+crate's features, debug assertions, and `rust2_ffi_c_abi`, which only marks the glue's
+exports: the check records them as cargo's `rustc` prints
 them under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
 unstable `cfg` or target feature, so a stable build of a nightly's export is proven too.
-A `-C target-cpu`, `-C target-feature`, or `--cfg` the check did not have makes the build
-unproven. So does any `CARGO_PROFILE_<NAME>_OPT_LEVEL`, `_DEBUG`, `_DEBUG_ASSERTIONS`, or
+A `-C target-cpu`, `-C target-feature`, or other `--cfg` the check did not have makes the
+build unproven. So does any `CARGO_PROFILE_<NAME>_OPT_LEVEL`, `_DEBUG`, `_DEBUG_ASSERTIONS`, or
 `_BUILD_OVERRIDE_DEBUG_ASSERTIONS` of the profile or one it inherits from, set apart from the
 check's environment, which would change another crate's build, or of another profile that
 shares its directory (`bench` beside `release`, `test` and `debug` beside `dev`) set at all. The crate's `PROVEN` also needs the check's panic
@@ -311,7 +311,7 @@ config files or a `--config` set, which a build script cannot see, is the one se
 guard misses: build with the export's config. A build
 under another profile may run code the proof never saw, such as a body under
 `cfg(debug_assertions)`, so each binding makes every leaf as any other call instead:
-Python releases the GIL, Dart serves the isolate, and Kotlin calls a plain native method
+Python releases the GIL, and Kotlin calls a plain native method
 in place of the `@FastNative` one.
 `<prefix>_target()` returns the library's target as its index among the header's,
 listed in its comment, which each binding reads once when it loads.
@@ -354,7 +354,7 @@ API breaks the one in `file`, with an error at each item that names how:
 An item is known by its kind and Rust path. An addition passes: a new
 item, method, trait impl, or a variant of a `#[non_exhaustive]` enum. A constant's value and
 an item's docs may change. The check runs once, on the API every language is generated from;
-it compares C's names and the C++, Kotlin, Python, Swift, Go, Dart, and TypeScript generators' own
+it compares C's names and the C++, Kotlin, Python, Swift, Go, and TypeScript generators' own
 public names. Each table holds the names its binding declares: a function, type, constant,
 field, variant, a variant's field, exception class, the member a std trait exports, and in C
 and Swift a tuple's struct, keyed by kind and Rust path, as `type api::Point / field x` and
@@ -382,7 +382,7 @@ renders it, for the api fixture, moq's stand-in, and the std packages, and `just
 renders another. `just ffi surface` rewrites them; a PR changing any binding's API commits
 the diff. Each is the language's own reading where one needs no build: Python's `ast` for
 the `.pyi` a type checker sees, `go doc -all` for Go, `tsc`'s declarations for the web
-binding. C, C++, Kotlin, Swift, Dart, and C# are an outline of the generated source: each
+binding. C, C++, Kotlin, Swift, and C# are an outline of the generated source: each
 public declaration up to its body, without comments or private members, and a C# property
 with its public accessors. The files are x86_64
 Linux's exports, as the merge queue runs on, since a header names its targets.
@@ -459,8 +459,8 @@ in the [generation benchmark](../bench/generation/README.md).
   check with `STD_STATUS_NOT_SEND`. An `async fn` handing its callback such a value stays on
   its home for every poll, as a future that is not `Send` does, since any poll may make one.
   A home waiting on a call into
-  Dart or JavaScript, or on another home, runs meanwhile what that call asks of its own values. A
-  binding whose threads move calls the twins: Go, Dart, and React Native for every such value, Kotlin
+  JavaScript, or on another home, runs meanwhile what that call asks of its own values. A
+  binding whose threads move calls the twins: Go and React Native for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
 - **Opaque values** are `typedef struct <T> { uintN_t opaque[n]; } <T>;`, the bytes of a
   `Copy` type with private fields, in units of its alignment up to 8 bytes: C copies one
@@ -484,7 +484,7 @@ in the [generation benchmark](../bench/generation/README.md).
   it on every path, its errors included. C keeps what it passed, but for an owned buffer,
   which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned
   value. C++ takes a reference, Swift an `inout`, and Go a pointer, each
-  assigned what Rust wrote; Kotlin, Python, and Dart take a `Mut` holding the value, whose
+  assigned what Rust wrote; Kotlin and Python take a `Mut` holding the value, whose
   `value` Rust's write replaces, before any error raises. A record's or enum's `&mut self`
   receiver is one pointer, in and out at once: Rust reads the caller's copy, then frees the
   owned buffers and lists it held and writes what the call left in their place, so C keeps
@@ -615,8 +615,6 @@ in the [generation benchmark](../bench/generation/README.md).
   panic or a failed check that aborts goes to logcat as `rust2-ffi` and to bionic's abort
   message, which shows in the tombstone, `ApplicationExitInfo`, and Play vitals, since an
   app's stderr goes nowhere. A C++ build links `log`, which the header's failed check calls.
-- **Apple**: the build script links the library with room in its header for the longest
-  install name, as Dart and Flutter rename it to the path they bundle it at.
 - **Names** are the prefix, then the item's path from the facade's root, each segment in
   Rust's case, joined by `_`: `track::Producer::append_group` is
   `moq_track_Producer_append_group`, and moq-net's `session::Stats` and `Session::stats`
@@ -947,10 +945,10 @@ operations carry what the executor needs of its library's threads.
   entry points (`Java_*`, `PyInit__<prefix>` and `PyModExport__<prefix>`,
   `napi_register_module_v1`) and anything the facade exports itself, since none looks a
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
-  feature is on and neither `dart` nor `web`, whose bindings call the functions by name, is.
+  feature is on and `web`, whose binding calls the functions by name, is not.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
-  languages' libraries are built with no binding feature, or `dart`, and export all of it.
+  languages' libraries are built with no binding feature, and export all of it.
 
 ## Kotlin
 
@@ -1901,216 +1899,6 @@ take this one through a `go.work`.
 - **The contract** is checked when `rt` loads, before any other call: Go packages and a
   library from different builds panic.
 
-## Dart
-
-`dart/` is the package `<prefix>`, whose `lib/<prefix>.dart` is the library
-`package:<prefix>/<prefix>.dart` over the C ABI through `dart:ffi`, tested on Dart 3.13 and,
-as its `pubspec.yaml` says, taken by Dart 3.10 and later, whose build hooks are stable. Each
-C function is an `@Native` external, which finds the shared library the crate builds with
-`--features dart` as the package's native asset: the library's own URI, which the package's
-`hook/build.dart` maps to the library when an app depending on it builds or runs. In an
-export, the hook builds the crate beside the package, `../Cargo.toml`, with Cargo, on the
-target the app builds for, for the Android NDK of an app's Flutter build, and reruns when a
-source the build read changes, Cargo's dep-info says which, or a path package's manifest,
-its workspace's, or a Cargo config the build reads. Dart SDKs from before its hook runner
-passed `CARGO_*` and `RUSTUP_*` on give a hook neither home, so with rustup outside
-`~/.cargo` and `~/.rustup` a source build needs a toolchain's own `cargo` on `PATH`. It builds each Android API
-level and Apple deployment target in a target directory of its own, as Cargo rebuilds for
-no change in them. A release's adds `hook/release.json`, from which it downloads the
-library instead ([Binding releases](release/README.md)). The prefix must name a Dart
-package, lowercase letters, digits, and `_`, no word pub reserves, and none of the
-packages the hook resolves with (`hooks`, `code_assets`, `crypto`, and theirs), or the export
-fails.
-
-- **Names** are the C names without the prefix: a type in Pascal case and a member in
-  camel case, so `moq_track_Producer` is `TrackProducer`, and its method
-  `moq_track_Producer_append_group` is `TrackProducer.appendGroup`, and a constant too
-  (`limit`), as Dart's lints name one. A function of a type
-  that returns it is a constructor, which may share its name with a field: an object's
-  `new` is its unnamed one (`Counter('c', 1)`), and any other a named one
-  (`Position.group`). A type's other functions are static members. Two types whose
-  names would match are kept apart by a number (`Cancelled2`), as a type's name holds no
-  `_`, which Dart's lints refuse. A reserved word takes a trailing `_` (`Point.default_()`),
-  and any other member that clashes takes a trailing `_` (`foo_`) when that is free, else a number then a `_` (`default2_`),
-  in any order, as Kotlin's do: one spelled as its Rust name keeps it; names that clash,
-  such as one the runtime declares or a data enum's variant class, are kept apart the same
-  way. The glue's C names are `<prefix>_dart_`, with a `_` more for each C name of the
-  export already there. The generated file passes `dart analyze --fatal-infos` with
-  `package:lints/core.yaml`, the lints pub.dev scores a package with ([`tests/dart_lints.yaml`](tests/dart_lints.yaml)),
-  and no `ignore_for_file`.
-- **Objects** are final classes owning their handle. Of a checked type, `close()` drops
-  the value through Rust's own `_drop`, as Rust's `drop` would, and frees the handle in
-  the same crossing, and a `close()` while a call borrows the value, from a closure that
-  call runs, throws a `StateError` instead, as Rust refuses that drop. Of any other type,
-  `close()` frees the handle, and throws while a call holds it. A second `close()` does
-  nothing. A returned object waits in the isolate's nursery of the last 64 returned, where
-  `close()` frees it without the garbage collector's registration (a finalizable handle of
-  Dart's C API), which costs more than the rest of a return and close. One never closed is
-  registered once 64 later returns push it out, and freed once the garbage collector finds
-  it unreachable after; one still in the nursery when the isolate exits is freed then. Any
-  call that meets
-  a closed object, as its receiver or anywhere in its arguments, throws a `StateError`
-  before Rust sees it. A `self` method, or passing the object by value, moves its value
-  out. An `Arc<T>` of an object is its class: one returned owns a handle sharing the
-  `Arc`, whose value a `&mut self` call or a move refuses with a `StateError`, as an
-  `Arc` lends it only shared; one passed is lent, never closed, its handle's `Arc`
-  shared, or an owned handle's value moved into a new one, after which a call through
-  the handle throws a `StateError`. `Clone` is `clone()`, and a `pub`
-  field a getter and a setter.
-- **Checks**: a borrow or move Rust's rules refuse throws a `StateError` naming the
-  function and the rule, before any Rust code runs, so the call changed nothing.
-- **Records** are final classes with a named, required parameter per field, and
-  positional fields are `$0`, `$1`, and so on. **Plain enums** are Dart enums, and an enum
-  with data a sealed class with a final class per variant (`EventMoved`), so a `switch`
-  over it is exhaustive. `Display` is `toString()`, `Debug` `debug()`, `PartialEq` `==`, and
-  `Hash` `hashCode`, all through Rust's; without `Hash`, `hashCode` throws an
-  `UnsupportedError`, since no hash Dart computes agrees with Rust's `==`. `PartialOrd` is
-  `<`, `<=`, `>`, `>=`, and `partialCompareTo`, null when unordered, through Rust's
-  `partial_cmp`, and `Ord` makes it `Comparable`, whose `compareTo` is Rust's `cmp`. `Default` is a
-  constructor, `default_()`. An
-  **opaque value** is a final class of its bytes as `int`s, with a private constructor,
-  so only Rust makes one. It never changes: a `&mut self` method, a field's setter
-  included, returns the value as the call left it, `x = x.add(o)`, and beside Rust's own
-  return, a record, with each element of a tuple Rust returns, `final (y, n) = x.take()`.
-  A record's or data enum's `&mut self` method returns it so too: `walk.step(2, 'b')` is a
-  `(Walk, int)`. A plain enum's `==` is Dart's, by its value.
-- **Integers** are `int`, but for `u64` and `usize`, which are the runtime's `U64`: an
-  extension type on the `int` of its 64 bits, costing nothing over it, which compares
-  unsigned and converts, checked, to and from an `int` (`U64(5)`, `toInt()`) or a
-  `BigInt`; `U64.fromBits` takes any `int`'s bits. Being an extension type, it prints as
-  its `int` does, signed: `toRadixString` and `toBigInt` print it unsigned. A narrower
-  integer passed in throws a `RangeError` when out of its range, as do a `usize` or
-  `isize` past 32 bits on a 32-bit target, and a zero passed for a `NonZero` throws an
-  `ArgumentError`. A `char` is a `String` of one Unicode scalar, and any other throws an
-  `ArgumentError`.
-- **Floats** are `double`. An `f32` crosses `dart:ffi` as its bits, a NaN widened into the
-  `double`'s by them, its payload shifted up and its quiet bit kept, since the hardware's
-  conversion `dart:ffi` makes of a `Float` would quiet a signaling one: the glue converts
-  its bits at each call, and a struct holding one crosses as the glue's twin of it, whose
-  `f32`s are integers as Dart's class declares them. Any other `double` passed for one
-  rounds to the nearest `f32`.
-- **Bytes** a call takes are a `Uint8List`, and text a `String`, which throws an
-  `ArgumentError` passed in holding a lone surrogate, since UTF-8 has no form of one and
-  Dart's encoder would replace it. Rust keeps Dart's own
-  with one copy from 1 KiB, into a buffer Rust takes, and with two below, since allocating
-  Rust's buffer costs more there than the second copy; a lent `Uint8List` Rust returned
-  passes back as a second owner of Rust's buffer, with no copy. Bytes Rust returns are a `Uint8List` owned by Dart's memory
-  manager: up to 64 KiB copied, with Rust's freed at the call, and a longer one an
-  unmodifiable view of Rust's buffer, freed once neither it nor any view of it is
-  reachable, so no view outlives its memory. A lent view costs a finalizer and charges the
-  garbage collector its length, which costs more than a copy up to about 64 KiB. Text Rust
-  returns is copied into a `String`. A path is the runtime's `PathBuf` of its bytes,
-  crossing as bytes do, so one that is not UTF-8 crosses whole: `PathBuf(String)` makes
-  one, and `toFilePath()` is its `String`, throwing a `FormatException` where it is not
-  UTF-8. `Option<T>` is `T?`, and an `Option` inside another a nullable of the runtime's
-  `Option<T>`, a sealed class of `Some` and `None`, as Dart has one null, so
-  `Option<Option<int>>` is `Option<int>?`. A `Result` inside a value is the runtime's
-  `Result<T, E>`, a sealed class of `Ok` and `Err`, whose `()` side is `void`, of `null`.
-  A tuple is a Dart record. A `HashMap` or `HashSet` keyed by a `bool`, an integer, a `char`,
-  or a `String` is a Dart `Map` or `Set`, whose key equality is Rust's, as Dart compares a
-  `String` by its UTF-16 code units: a record or enum holding one compares it by content, as
-  its `==` is Rust's, though Dart's own `==` of a `Map` or `Set` is identity. Any other set,
-  a `BTreeSet` included, and a `VecDeque`, `BinaryHeap`, `SmallVec`, or `[T; N]` is a list
-  as a `Vec<T>` is, its items in the order Rust gives, so a `HashSet`'s and a heap's in none
-  Rust promises, and any other map, a `BTreeMap` included, a list of `(K, V)` records
-  likewise, since no Dart map keeps a `BTreeMap`'s order or another key's equality. A `[T; N]` passed in throws an
-  `ArgumentError` unless it holds exactly `N` items. A `Vec<T>` or `&[T]` is a
-  `List<T>`, except one of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, or a `Box<[T]>` of one, which
-  is the `dart:typed_data` list of its width, such as a `Uint32List` or `Float64List`:
-  copied whole into the call's memory passed in, and out of Rust's returned; a `u64`'s is
-  a `List<U64>`, a `Uint64List` read as `U64`s. A `u128` or `i128` is a `BigInt`, which
-  throws an `ArgumentError` passed in out of its range, as does a zero passed for its
-  `NonZero`. A `[u8; N]` is a generated `ArrayU8x<N>`,
-  which copies the list it is made of and throws an `ArgumentError` unless it holds
-  exactly `N` bytes. `Duration` is the runtime's `RustDuration`, its `U64` seconds and
-  nanoseconds below one, which throws a `RangeError` made of a second's nanoseconds or
-  more: `RustDuration.from` takes a `Duration`, throwing an `ArgumentError` for a negative
-  one, and `toDuration()` gives one, throwing a `RangeError` for part of a microsecond or
-  one past `Duration`'s longest. Addresses are the runtime's, as Rust's: `Ipv4Addr` and
-  `Ipv6Addr` of their octets, each an `IpAddr`, a sealed class; and `SocketAddrV4` and
-  `SocketAddrV6`, with its flow label and scope, each a `SocketAddr`, whose port, label,
-  and scope throw a `RangeError` out of range. So the type holds only its family, and each
-  crosses whole. `IpAddr.from`, `Ipv4Addr.from`, and `Ipv6Addr.from` take a `dart:io`
-  `InternetAddress`, throwing an `ArgumentError` for a Unix one, one of the other family,
-  or an IPv6 one with a scope, which Rust's has none of; `toInternetAddress()` gives one.
-- **Errors**: a `Result`'s error is thrown, a `()` one as the runtime's `UnitException`. An exported error type is thrown as itself,
-  implementing `Exception`, and any other in a final class `<T>Exception` holding it as
-  `error`, such as `StringException`.
-- **Traits** are abstract classes. Rust calls an implementation's methods on the isolate's
-  thread, and once it drops one, calls its `close()`, which does nothing unless overridden.
-  A call that throws before Rust sees it gives Rust none of its implementations.
-- **Closures** are Dart functions, which Rust calls on the isolate's thread: one lent for
-  a call only during the call, and one Rust keeps until it drops it, which then lets go of
-  it. An object it lends by reference lives only for that call of the closure. What it
-  returns Rust takes: a `String` copied, and an opaque value copied. One whose Rust returns `Result<T, String>` fails by throwing
-  `StringException`, the binding's own form of that error; anything else it throws aborts.
-- A **reader** Rust reads and seeks, a `Read + Seek` behind `&mut`, is a `SeekableReader`:
-  `readInto` and `seek`, which Rust calls only during the call, on the isolate's thread.
-  `SeekableReader.file` reads a `RandomAccessFile` through its synchronous methods, as
-  Rust's calls are. A seek from `SeekFrom.start` takes a `u64`'s bits, as `U64.bits` holds
-  them, so one past `i64`'s range is negative, which a file refuses. Rust's buffer is never
-  `readInto`'s: it fills a list of Dart's own, which Rust copies. An `Exception` either
-  throws fails the call into Rust as an `io::Error` of its text, and anything else it
-  throws aborts.
-- **Futures** are `Cancelable<T>`, a `Future<T>` completed on the isolate that made it:
-  an extension type on Dart's own future, which `await` takes its shortest path through.
-  The call makes and polls it in one crossing, `_start`, returning it complete if that
-  poll finished, and makes the state that polls it again, and a waker, only if it pends. A wake, from any
-  thread, posts to the isolate's port, and its event loop polls again, so a wake never
-  polls inside Rust, and one that lands during a poll is kept. `cancel()` frees the
-  future unless it finished, which cancels it in Rust and loses nothing: the next call
-  takes what it would have, and it completes with `Cancelled`. A pending future keeps
-  the isolate alive, as a timer does.
-- A **stream** is `asStream()`, a single-subscription `Stream<T>` that calls `next` only
-  while its listener listens and is not paused, one call at a time, and adds each item
-  synchronously from the event loop, so a pause or cancel in the listener's handler lands
-  before the next call. A pause or cancel cancels the pending call, which loses nothing
-  where `next` is cancel-safe, so `await for`, which pauses while its body runs, reads
-  nothing ahead. An error is its last event.
-- A **future Dart implements** is any `Future<void>`, already running as Dart's futures
-  are, which Rust polls until it completes, or which a poll owns, as
-  `Waiter.pollFuture` does. A future that hands its result to a later microtask, as the
-  SDK's do even once complete, is still pending at Rust's first poll, so a deadline that
-  poll checks, as `within(0, future)`'s, wins; one whose `then` runs at once, as Flutter's
-  `SynchronousFuture`'s does, can be ready there. Rust dropping it cancels it if it is a
-  `Cancelable` still running, and one that fails while Rust holds it aborts. Where a type parameter leaves its
-  output free, as `within`'s, the function is generic, `Cancelable<T> within<T>(int polls,
-  Future<T> future)`, and takes a `Future<T>` whose value, or the error it completes with,
-  Rust holds as its payload: the returned call completes with that value, or with that
-  error and its stack trace, and a payload Rust drops is released on the isolate's event
-  loop. An input whose output Rust only drops is a `Future<Object?>`. One of a concrete
-  output is a `Future<T>`, which fails, for a `Result`, by completing with the Rust error's
-  own type, and aborts with any other error. Dart lowers a value only on its isolate, so
-  its value sets the future's own slot there as it completes, which the ready poll then
-  moves out on Rust's thread.
-- A **waker** is a `void Function()`, which runs on the isolate's event loop. One Rust
-  returns is a `Waker`, an object whose `call()` wakes through Rust and whose `close()`
-  drops it; one never closed is dropped once the garbage collector finds it unreachable,
-  and the isolate's own waker keeps the isolate alive until then.
-- **Threads**: Dart runs code only on its isolate's thread, so Rust reaches it from any
-  other through the isolate's port, and waits for its event loop to run the call. While
-  Rust holds an implementation, a closure, or a reader of the isolate, each call into Rust, a
-  future's poll and `cancel()` included, runs on a thread of its own, acting as the
-  caller's for the handles it borrows, while the isolate's thread runs what Rust calls
-  into Dart meanwhile, acting as another thread but in a call the worker waits on: a close
-  the worker's drop runs while the worker still runs finds a handle the worker borrows
-  `Thread`-borrowed, and one run after it returns finds it free. A call into Rust that
-  such a call into Dart makes runs on the thread waiting on it, as a Rust callback's would
-  on its caller, so that thread's thread locals and what it made, though not `Send`, are
-  its own; on a worker if that thread is a home, which runs what the call asks of its values
-  as it waits. Once
-  the isolate exits, a call another thread queued for it, or queues later, aborts rather
-  than wait forever. Any other call runs on the isolate's thread, since nothing it waits
-  on can call into Dart. A leaf, as Python keeps the GIL across, is a leaf call (`isLeaf`)
-  to the C function on the isolate's thread, with no hop and no arena: a field read costs
-  13 ns, against 31, and against 2 us while Rust holds a closure, and `demand.start()` 16,
-  against 27. A call that holds only
-  its receiver holds it with no arena either. An isolate may move between threads, so a
-  value that is not `Send` is made on a home, a thread Rust owns, which runs each call on
-  it.
-- **The contract** is checked at the first call, before any other: a Dart file and a
-  library from different builds throw a `StateError`.
-
 ## C#
 
 `csharp/<prefix>.cs` is one C# file over the C ABI, which .NET, NativeAOT included, and
@@ -2239,7 +2027,7 @@ its host lacks. A type is in the exact form Rust takes or returns it
 borrow where Rust borrows. [`src/abi.rs`](src/abi.rs) decides the C ABI from it once,
 names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
-[`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs), [`src/dart.rs`](src/dart.rs),
+[`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs),
 [`src/csharp.rs`](src/csharp.rs), and [`src/glue.rs`](src/glue.rs)
 agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the ones the C
 and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
@@ -2253,9 +2041,7 @@ the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the Swift imp
 export shares from `Rust2Std`, [`runtime/std.swift`](runtime/std.swift), over the clang module
 [`runtime/module.modulemap`](runtime/module.modulemap) declares, the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
-[`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the ones the Dart and its glue include
-[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/std/dart.rs`](runtime/std/dart.rs), with the package it
-imports, `rust2_std`, [`runtime/rust2_std/`](runtime/rust2_std/rust2_std.dart), and the
+[`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the
 one the C# references, [`runtime/std.cs`](runtime/std.cs).
 
 ## Census
@@ -2392,7 +2178,7 @@ consumers, so neither waits on a registry.
   a `BTreeMap`'s order, and a `std.u64`'s limbs compare by identity. A list passed
   `undefined` throws a `TypeError`, as only an `Option` is absent. A path is a `std.PathBuf` of its
   bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
-  value's `&mut self` method, a record's or an enum's with data too, returns it first, as Dart's does.
+  value's `&mut self` method, a record's or an enum's with data too, returns it first.
 - **Memory**: each call lowers what it passes onto a stack of the binding's in linear
   memory, which it gives back once the call returns, and reads what Rust returns at the
   layouts C's wasm32 ABI gives the header's structs, passing a struct of one scalar as it,
@@ -2567,8 +2353,8 @@ links, against the runtime's, before `$init` or any other call.
   which `at` and `slice` read through the addon, so no view of it reaches JavaScript; the
   addon tells the collector of the bytes lent.
 - **Threads**: JavaScript runs on its own thread alone, while Rust calls a trait, closure,
-  waker, or reader from any. Such a call from another thread waits in a queue, as Dart's
-  does: the event loop runs it, through a thread-safe function, and so does a call from
+  waker, or reader from any. Such a call from another thread waits in a queue:
+  the event loop runs it, through a thread-safe function, and so does a call from
   JavaScript waiting in Rust, which runs on a worker thread while JavaScript holds a token
   Rust may call from another thread. The worker acts as JavaScript's thread for the
   handles it borrows, and JavaScript's thread acts as another meanwhile but in a call the
@@ -2601,8 +2387,8 @@ links, against the runtime's, before `$init` or any other call.
 ## Tests
 
 ```bash
-just ffi test     # export the fixtures, build them, and drive api from C, C++, Kotlin, Python, Swift, Go, Dart, C#, and TypeScript on Node, Deno, and Bun
-just ffi moq      # export moq's crates at the pinned revision, build them, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.dart, moq/moq.cs, and moq/moq.ts on Hermes and through Node's addon, and compile moq's C# for Unity
+just ffi test     # export the fixtures, build them, and drive api from C, C++, Kotlin, Python, Swift, Go, C#, and TypeScript on Node, Deno, and Bun
+just ffi moq      # export moq's crates at the pinned revision, build them, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.cs, and moq/moq.ts on Hermes and through Node's addon, and compile moq's C# for Unity
 just ffi moq-c    # the same export, built in debug, running only moq/moq.c: `just ci`'s check on moq
 just ffi moq-cpp  # build the release static library with the default C ABI and run moq/moq.cpp
 just ffi moq-swift  # use the same release static build as moq-cpp and run moq/moq.swift
@@ -2622,7 +2408,7 @@ just ffi react-native-host  # api's script and cases through the React Native bi
 nix develop .#android --command just ffi react-native-android  # the same through the React Native package in a new app, built for release, on the 64-bit Android device adb reaches
 nix develop .#ios --command just ffi react-native-ios  # the same on the booted iOS simulator, on macOS with Xcode, CocoaPods, and the simulator's Rust targets
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
-nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, Dart, C#, TypeScript on Node over the wasm32 stand-in and over the Node-API addon, and React Native on Hermes
+nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, C#, TypeScript on Node over the wasm32 stand-in and over the Node-API addon, and React Native on Hermes
 nix develop .#bench --command just ffi count run  # each single-threaded case's instructions under Valgrind, by [swole](https://github.com/kixel-ai/swole), as the Valgrind workflow counts them; `count compare main` compares with a commit, back to the hooks' cutover bench/ffi/README.md names
 nix develop .#sanitize --command just ffi sanitize  # api's C and C++ scripts under ASan with UBSan, TSan, and Valgrind, its Swift under TSan, its Go under the race detector and cgocheck2, its Python looped on a debug CPython, and its C ABI under Miri
 ```
@@ -2630,7 +2416,7 @@ nix develop .#sanitize --command just ffi sanitize  # api's C and C++ scripts un
 The `api` fixture covers each rule once, and re-exports the `dep` fixture's types, which
 export into the same library. The fixture's binding serves the host and wasm32, whose
 items the host's library lacks, and each language's test checks that the host's items work
-and that wasm32's fail. The release builder runs the Dart, Go, and Swift tests, as the
+and that wasm32's fail. The release builder runs the Go and Swift tests, as the
 Python, C++, and web ones, against its own export of every host and no wasm32, so each
 leaves what depends on its targets to `tests/targets.<ext>`, a program of its own the
 exporter's tests alone run: what one export's target lacks, such as wasm32's items in the
@@ -2644,7 +2430,10 @@ example defines is a hook each language's test writes by hand under the same nam
 tests its idiom, such as futures and readers, or prints a value no two bindings shape alike.
 A new rule's case is a few lines of `main`, which every language then runs; a new value
 type's rule adds none, as the shape tests below cover it, unless it needs an idiom or
-protocol test of its own.
+protocol test of its own. Kotlin's, Python's, the web's, and Node's cases that neither count
+drops across a collection nor race first use run in one process, the transcript first, as
+`batch` in `tests/fixtures.rs` says; each other case, and each broken contract, runs in a
+process of its own.
 `tests/api.c` runs the script through the C, and its transcript must match the native one
 line for line; then it breaks each runtime check, which must abort with its message. `tests/api.cpp`
 runs the script through the C++ header at C++17, 20, and 23, with exceptions and RTTI off
@@ -2750,7 +2539,7 @@ crate of `corpus/crates.txt`, the top crates on crates.io by downloads that are 
 building as they are, pinned by `corpus/Cargo.lock`, through a facade of its own, `pub use
 <crate>::*;`. Each is censused, then, where the census refuses nothing, exported, and
 its glue, C and C++ programs including its headers (compiled, not linked, since a crate
-may call a platform library the host lacks), its Kotlin, Python, Swift, Go, and Dart
+may call a platform library the host lacks), its Kotlin, Python, Swift, and Go
 built, and its C# compiled for .NET and at Unity's level, C# 9 against .NET Standard 2.1; a panic, an error, or a binding that does not build fails it, a refusal not.
 Its `KNOWN` lists the crates it fails on today, each with the quest that fixes it or why
 none can, which it skips. The nightly runs it in four shards, `CORPUS_SHARD=i/4`, and each writes a report
@@ -2764,7 +2553,7 @@ run, and each driver runs the script through its surface and prints the outcomes
 must match line for line, with the counts of the script's waker where it polls with one.
 `tests/protocol.c` runs them through the C ABI, `tests/miri/protocol.rs` under Miri, and
 `just ffi sanitize` runs the C driver under ASan and TSan. Each binding runs them through
-its own wrapper too, from `tests/protocol.cpp`, `.swift`, `.py`, `.go`, `.kt`, `.dart`, `.cs`,
+its own wrapper too, from `tests/protocol.cpp`, `.swift`, `.py`, `.go`, `.kt`, `.cs`,
 and `.ts`, which runs over the web's module and Node's addon alike: its `Profile` in the model leaves out what the binding cannot write, such as a free
 where its collector frees or a failed check where it aborts, and adds what the binding does
 its own way, such as a close that refuses before Rust's check, a future made only as it is
@@ -2829,8 +2618,7 @@ RTTI, as OBS builds it, serving on an executor's thread and blocking on each rea
 tasks and awaiting each read, `moq/moq.swift` through the Swift, serving in a task and
 awaiting each read, `moq/moq.go` through the Go, running the origin's driver on a
 goroutine of its own and serving on another, each read blocking under a context,
-`moq/moq.dart` through the Dart, polling the origin's driver from the isolate's event loop
-on each wake and at its deadline's `Timer`, and awaiting each read, `moq/moq.cs` through
+`moq/moq.cs` through
 the C# on .NET, each local read polled again on a `SynchronizationContext` the script drains
 and the session's on the thread pool, serving under a token it cancels, and `moq/moq.ts`
 through the React Native binding on Hermes off a device, in `tests/rn_host.cpp`'s event

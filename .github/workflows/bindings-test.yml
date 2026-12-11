@@ -65,7 +65,6 @@ jobs:
       # No go-module, whose path would rename the export's own module, `api`, which api.go imports.
       go-check: api-checks/go
       swift-check: api-checks/swift
-      dart-check: api-checks/dart
       # A namespace no release publishes to. No kotlin-check: api.kt names wasm32 items this
       # export lacks, so the consumer only loads the library.
       maven-group: ai.kixel
@@ -89,7 +88,5 @@ jobs:
       # version 0.0.0, is the bundle moq's Central Portal validates (ffi/release/central.sh).
       maven-group: dev.moq
       kotlin-check: ffi/moq/moq.kt
-      # The export's package, `moq`, which moq.dart imports.
-      dart-check: ffi/moq/moq.dart
       # moq.ts's script through React Native's package, in apps on Android and iOS.
       react-native-check: ffi/moq/moq.ts
