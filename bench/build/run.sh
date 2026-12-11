@@ -109,6 +109,8 @@ for name in "${variants[@]}"; do
             runs($n) - runs($b) == [] and runs($n) - $all == []' <<<"$config" >/dev/null ||
             die "variant $name lists $key that are unknown or that its base $base skips"
     done
+    jq -e --arg n "$name" '.variant[] | select(.name == $n) | (.skip // []) | type == "array" and all(type == "string")' <<<"$config" >/dev/null ||
+        die "variant $name has a skip that is not a list of strings"
 done
 for name in "${corpora[@]}"; do
     jq -e --arg c "$name" --args 'any(.variant[] | select(.name | IN($ARGS.positional[])); .corpora // [$c] | index($c))' \
@@ -347,7 +349,8 @@ bench_corpus() { # corpus dir
             rm -rf "$CARGO_TARGET_DIR"
             cd "$dir"
             # The `||` below turns errexit off in here, so a failed build has to exit itself.
-            cargo build --locked --offline "${args[@]}" "${cfg[@]}" >"$out/logs/$corpus.$variant.log" 2>&1 || exit
+            mapfile -t vcmd < <(variant_cmd "$variant" build --locked --offline "${args[@]}")
+            cargo "${vcmd[@]}" "${cfg[@]}" >"$out/logs/$corpus.$variant.log" 2>&1 || exit
         ) || { tail -40 "$out/logs/$corpus.$variant.log" >&2 && die "$corpus failed to build with $variant"; }
     done
 

@@ -13,7 +13,7 @@ Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ build shared `rust-lite` pri
 Grounded in the 2026-12-09 `-Zdump-mono-stats`, tiered-pipeline, and retired-instruction spikes:
 
 - `moq-net` already boxes its transport (`transport/boxed.rs`), so remaining monomorphization and frontend CPU concentrates in five places:
-  1. `panic=unwind` landing pads and tables (**-17.3%** workspace rebuild, **-21.4%** unit tests under `panic = "abort"`).
+  1. `panic=unwind` landing pads and tables (**-17.3%** warm workspace rebuild and **-19.8%** warm test rebuild under `panic = "abort"`, but cold `build` -7.1% and cold `test-build` +9.0%).
   2. N-way `BTreeMap`/`HashMap` instantiation (**29.1%** of `moq-net`'s LLVM IR; **383** `BTreeMap/Set` + **149** `HashMap/Set` sites in `rust2-ffi`; prototype cuts **-67.8%** at `opt=0` and **-83.3%** at `opt=1`).
   3. Unboxed `tokio::spawn` (**10.5%–16.5%** of `moq-tokio`/`moq-relay`; prototype cuts **-79.1%**, **-84.0%** w/ abort) and unboxed crate-boundary `pub async fn` RPITs (which also trigger `recursion_depth_exceeding_limit`).
   4. Generic `serde_derive` (**46.1%** of `moq-auth`'s LLVM IR; zero-`syn` static `FieldDesc` prototype cuts **-77.4%** warm unwind / **-79.3%** warm abort).

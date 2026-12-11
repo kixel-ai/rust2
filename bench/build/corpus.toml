@@ -116,22 +116,36 @@ base = "nightly"
 toolchain = "nightly"
 
 # panic = "abort" for dev and tests, built with `-Z panic-abort-tests`: libtest
-# runs each test in a subprocess and fails those that catch a panic. It skips
-# kio-macros, a proc-macro crate whose lib test rustc cannot link with abort
+# runs each test in a subprocess and fails those that catch a panic. Both variants
+# skip kio-macros, a proc-macro crate whose lib test rustc cannot link with abort
 # ("the linked panic runtime `panic_unwind` is not compiled with this crate's panic
-# strategy `abort`"). It runs the scenarios that show build and test cost.
+# strategy `abort`"), so they compare against nightly-skip, which skips it too.
+[[variant]]
+name = "nightly-skip"
+toolchain = "nightly"
+scenarios = ["build", "edit-leaf", "edit-hub", "test-build", "test-run", "test-edit"]
+skip = ["--package=kio-macros"]
+
+[[variant]]
+name = "nightly-skip-control"
+base = "nightly-skip"
+toolchain = "nightly"
+scenarios = ["build", "edit-leaf", "edit-hub", "test-build", "test-run", "test-edit"]
+skip = ["--package=kio-macros"]
+
 [[variant]]
 name = "panic-abort"
-base = "nightly"
+base = "nightly-skip"
 toolchain = "nightly"
 config = ["unstable.panic-abort-tests=true", 'profile.dev.panic="abort"', 'profile.test.panic="abort"']
 scenarios = ["build", "edit-leaf", "edit-hub", "test-build", "test-run", "test-edit"]
 skip = ["--package=kio-macros"]
 
-# The same with the unwind tables dropped, which nothing reads once no panic unwinds.
+# The same with the unwind tables dropped from every crate, host crates (build
+# scripts, proc macros) included, which also costs backtraces their frames.
 [[variant]]
 name = "panic-abort-no-unwind-tables"
-base = "nightly"
+base = "nightly-skip"
 toolchain = "nightly"
 rustflags = "-C force-unwind-tables=no"
 config = ["unstable.panic-abort-tests=true", 'profile.dev.panic="abort"', 'profile.test.panic="abort"']
