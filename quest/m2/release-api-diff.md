@@ -29,5 +29,4 @@ Implementation:
 
 ## Related
 
-- [Plan the workspace once per rust2-release run](/quest/m1/release-plan-once.md) - avoids repeating planning across release units
 - [Watch upstream cargo-semver-checks for new minor and additive lints](/quest/m3/semver-checks-watch.md) - tracks upstream unforked `cargo-semver-checks` parity

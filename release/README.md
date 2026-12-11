@@ -439,10 +439,11 @@ under a squash or merge-commit queue, in two steps:
    older batch's missing tag never stops a newer one. The walk stops at the newest trusted batch
    already finished, so a batch that fails to publish holds back every newer one until a rerun
    finishes it.
-2. **Open or refresh release pull requests.** `run` plans `HEAD` and, for each ready
-   [release unit](#release-units), runs [`bump --unit`](#bump) in a scratch worktree (building into
-   the workspace's own target directory), writes the unit's record, and commits both as `--bot`
-   (its `noreply` email) on `HEAD`. Its pull request comes from `release-pr/<branch>/<slug>`, or
+2. **Open or refresh release pull requests.** `run` plans `HEAD` once. For each ready
+   [release unit](#release-units), it applies that plan and packages the unit in a scratch worktree
+   (building into the workspace's own target directory), writes the unit's record, and commits
+   both as `--bot` (its `noreply` email) on `HEAD`. Its pull request comes from
+   `release-pr/<branch>/<slug>`, or
    `release-pr/<branch>/<workspace>/<slug>` for a workspace below the repository root, so the
    bot's branches never collide with a branch such as `release`. Titled
    `chore(release): <crate> <version>, ...`, its description lists each pull request (or commit
