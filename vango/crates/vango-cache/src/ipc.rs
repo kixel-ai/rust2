@@ -175,9 +175,11 @@ impl Access {
 		}
 	}
 
+	/// A single-user daemon's owner reads and writes every namespace, leaving the remote's credential as
+	/// each namespace's boundary. A system socket reaches only its role's namespaces.
 	pub fn scope(self, namespace: Namespace, _write: bool) -> Result<Scope> {
 		let uid = match self {
-			Self::Owner if namespace == Namespace::Local => 0,
+			Self::Owner => 0,
 			#[cfg(target_os = "linux")]
 			Self::System(role, uid) => {
 				let permitted = role.writes() == Some(namespace)
@@ -194,7 +196,6 @@ impl Access {
 				}
 				if namespace == Namespace::Agent { uid } else { 0 }
 			}
-			_ => return Err(denied()),
 		};
 		Ok(Scope { namespace, uid })
 	}

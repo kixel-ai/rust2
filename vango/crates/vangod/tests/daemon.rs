@@ -485,10 +485,10 @@ async fn observations_are_recent_per_invocation_and_never_cross_namespaces() {
 			.await
 			.unwrap();
 		sets.push(set);
-		assert!(agent.lookup(key).await.is_err());
-		assert!(agent.commit(action(key, vec![])).await.is_err());
+		// The owner reaches every namespace, each holding only its own actions.
+		assert!(agent.lookup(key).await.unwrap().is_none());
 	}
-	assert!(agent.input_sets(invocation).await.is_err());
+	assert!(agent.input_sets(invocation).await.unwrap().is_empty());
 	let recent = client.input_sets(invocation).await.unwrap();
 	assert_eq!(recent, sets.into_iter().rev().take(4).collect::<Vec<_>>());
 }
