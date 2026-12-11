@@ -109,8 +109,11 @@ for name in "${variants[@]}"; do
             runs($n) - runs($b) == [] and runs($n) - $all == []' <<<"$config" >/dev/null ||
             die "variant $name lists $key that are unknown or that its base $base skips"
     done
-    jq -e --arg n "$name" '.variant[] | select(.name == $n) | (.skip // []) | type == "array" and all(type == "string")' <<<"$config" >/dev/null ||
-        die "variant $name has a skip that is not a list of strings"
+    # Whole `--flag=value` arguments, since a bare value would also match the value of a two-token flag; and the base's, so a lever differs from it only in what it sets.
+    jq -e --arg n "$name" --arg b "$base" '
+        def skip($v): .variant[] | select(.name == $v) | .skip // [];
+        [skip($n)] == [skip($b)] and (skip($n) | type == "array" and all(type == "string" and startswith("--") and contains("=")))' <<<"$config" >/dev/null ||
+        die "variant $name has a skip that is not a list of --flag=value arguments, or differs from its base $base's"
 done
 for name in "${corpora[@]}"; do
     jq -e --arg c "$name" --args 'any(.variant[] | select(.name | IN($ARGS.positional[])); .corpora // [$c] | index($c))' \
