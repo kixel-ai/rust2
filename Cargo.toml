@@ -43,9 +43,10 @@ opt-level = 3
 # The loom models spend their time in loom's scheduler: optimized, the slowest takes about
 # 4 seconds here rather than 20, which keeps it well inside its bound on a hosted runner
 # beside the fixtures' builds and the coverage job's strace. rust2-ffi-tests, which holds the
-# models and the runtime code they run, stays unoptimized: an edit to fixtures.rs rebuilds in
-# 3 CPU seconds rather than 44 at opt-level 1 and 69 at 3, while the models cost 25 CPU seconds
-# in all rather than 20, the slowest 6 (medians of 5 alternating trials,
-# bench/ffi/tests_opt_level.py), and the warm ffi test phase moved within its noise.
+# models and the runtime code they run, stays unoptimized: on the nightly, an edit to
+# fixtures.rs rebuilds in 3 CPU seconds rather than 32 at opt-level 1 and 48 at 3, while the
+# models take 21 CPU seconds in all rather than 17, their slowest still about 4 (medians of 5
+# alternating trials, bench/ffi/tests_opt_level.py). The warm ffi test phase moved within its
+# run-to-run noise (kixel-ai/rust2#1615).
 [profile.dev.package.loom]
 opt-level = 3

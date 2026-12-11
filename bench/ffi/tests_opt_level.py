@@ -70,7 +70,12 @@ def build():
 
 def loom(exe):
 	"""CPU seconds per loom model, each in its own process."""
-	shutil.rmtree(Path("target/tmp/verdicts"), ignore_errors=True)
+	# CARGO_TARGET_TMPDIR, where loom/verdict.rs keeps its stamps, is <target>/tmp.
+	meta = subprocess.run(
+		["cargo", "metadata", "--no-deps", "--format-version=1"], capture_output=True, check=True
+	).stdout
+	verdicts = Path(json.loads(meta)["target_directory"]) / "tmp" / "verdicts"
+	shutil.rmtree(verdicts, ignore_errors=True)
 	listed = subprocess.run([exe, "--list"], capture_output=True, text=True, check=True).stdout
 	names = [line.split(": test")[0] for line in listed.splitlines() if line.endswith(": test")]
 
@@ -79,10 +84,18 @@ def loom(exe):
 		return name, cpu
 
 	with ThreadPoolExecutor(JOBS) as pool:
-		return dict(pool.map(one, names))
+		cpu = dict(pool.map(one, names))
+	# Each pass stamps there, so its absence means the models replayed from elsewhere.
+	assert verdicts.is_dir(), f"no verdicts written to {verdicts}"
+	return cpu
 
 
 def main():
+	# The merge queue's ffi recipes build on the nightly, mbx's Cargo shim ahead of it (ffi/justfile).
+	nightly = os.environ.get("RUST2_TS_TOOLCHAIN")
+	assert nightly, "run inside the dev shell, which exports RUST2_TS_TOOLCHAIN"
+	shim = os.environ.get("RUST2_CARGO_SHIM")
+	os.environ["PATH"] = os.pathsep.join([*([shim] if shim else []), f"{nightly}/bin", os.environ["PATH"]])
 	rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 5
 	manifest, fixtures = MANIFEST.read_text(), FIXTURES.read_text()
 	assert NEEDLE in fixtures
