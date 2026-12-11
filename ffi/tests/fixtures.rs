@@ -4960,19 +4960,9 @@ fn export_is_relocatable() {
 	];
 	let export = |checkout: PathBuf| {
 		write_all(&checkout, &files);
-		// The checkout's own runtime, which moves with it, as each of CI's builds has its own:
-		// what cargo would publish of it, without build output. What cargo generates, such as
-		// Cargo.toml.orig, is on no disk.
-		let runtime = manifest_dir().join("std");
-		let listed = run(cargo()
-			.args(["package", "--list", "--allow-dirty", "--offline"])
-			.current_dir(&runtime));
-		for name in String::from_utf8(listed.stdout).unwrap().lines() {
-			let source = runtime.join(name);
-			if source.is_file() {
-				step::write(&checkout.join("std").join(name), std::fs::read(&source).unwrap());
-			}
-		}
+		// Each checkout carries its own runtime. Its build output lives at the workspace root,
+		// so copying it directly avoids loading the whole stable workspace with cargo package.
+		step::mirror(&manifest_dir().join("std"), &checkout.join("std"));
 		let checkout = checkout.canonicalize().unwrap();
 		let out = checkout.join("out");
 		package_step(&checkout, &out, &["under", "std"], |step| {
