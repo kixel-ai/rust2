@@ -31,9 +31,20 @@ fn manifest_dir() -> PathBuf {
 	PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The nightly workspace's root, whose manifest, lockfile, and toolchain the fixtures share.
+/// The nightly workspace's root, whose toolchain the fixtures share.
 fn workspace_dir() -> PathBuf {
 	manifest_dir().parent().unwrap().to_path_buf()
+}
+
+/// The fixtures' own workspace, where cargo resolves a fixture by its package's name.
+fn fixtures_dir() -> PathBuf {
+	manifest_dir().join("fixtures")
+}
+
+/// Where the api fixture's examples build when run natively, apart from the nightly
+/// workspace's target.
+fn examples_dir() -> PathBuf {
+	scratch().join("api").join("examples")
 }
 
 /// The tests' scratch, apart from every other driver's in the workspace's shared target.
@@ -207,16 +218,17 @@ fn refused(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
 }
 
 /// What an export of a fixture into `out` reads besides its program and arguments: the
-/// fixtures and their workspace's manifest, lockfile, and toolchain, cargo's config wherever
-/// cargo reads it, which is from the fixture's directory up and in its home, the `go.mod` of
-/// any Go module above `out`, which holds the export's Go packages, and `inputs`, the files
-/// its arguments name, such as a baseline.
+/// fixtures, with their workspace's manifest and lockfile but not a `target` a build there
+/// left, the toolchain, cargo's config wherever cargo reads it, which is from the fixture's
+/// directory up and in its home, the `go.mod` of any Go module above `out`, which holds the
+/// export's Go packages, and `inputs`, the files its arguments name, such as a baseline.
 fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
-	let dir = manifest_dir();
-	let workspace = workspace_dir();
-	let mut reads: Vec<PathBuf> = vec![dir.join("fixtures")];
-	reads.extend(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].map(|file| workspace.join(file)));
-	reads.extend(cargo_config(&dir));
+	let mut reads: Vec<PathBuf> = (std::fs::read_dir(fixtures_dir()).unwrap())
+		.map(|entry| entry.unwrap().path())
+		.filter(|path| !path.ends_with("target"))
+		.collect();
+	reads.push(workspace_dir().join("rust-toolchain.toml"));
+	reads.extend(cargo_config(&fixtures_dir()));
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
 	reads
@@ -295,7 +307,7 @@ fn cargo_config(dir: &Path) -> Vec<PathBuf> {
 /// it: cargo locks one for the whole of a check, so exports sharing one would run one at a
 /// time, and a test that clears the tree around `out` leaves it warm.
 fn exporter(name: &str, out: &Path, targets: &[&str], args: &[&std::ffi::OsStr], cargo: &[&str]) -> Command {
-	let fixture = manifest_dir().join("fixtures").join(name);
+	let fixture = fixtures_dir().join(name);
 	let scratch = scratch();
 	let rel = out
 		.strip_prefix(&scratch)
@@ -503,9 +515,11 @@ fn api() -> &'static Api {
 					"api-fixture",
 					"--example",
 					name,
+					"--target-dir",
 				])
+				.arg(examples_dir())
 				.args(features)
-				.current_dir(manifest_dir()));
+				.current_dir(fixtures_dir()));
 			String::from_utf8_lossy(&ran.stdout).into_owned()
 		};
 		Api {
@@ -1832,7 +1846,9 @@ fn api_kotlin() {
 		.arg("api-fixture")
 		.arg("--example")
 		.arg("returns")
-		.current_dir(manifest_dir()));
+		.arg("--target-dir")
+		.arg(examples_dir())
+		.current_dir(fixtures_dir()));
 	kotlin(
 		&api.transcript,
 		&[
@@ -2004,7 +2020,7 @@ fn api_android() {
 		])
 		.arg("--target-dir")
 		.arg(&transcript)
-		.current_dir(manifest_dir()));
+		.current_dir(fixtures_dir()));
 
 	// Every segment aligns to the 16 KB pages Google Play requires of a 64-bit library from
 	// 2027-02-01, whichever NDK built it: r27 and older align to 4 KB unless told otherwise.
@@ -3654,7 +3670,7 @@ fn wasm_transcript() -> String {
 			"--target-dir",
 		])
 		.arg(scratch().join("api").join("transcript-wasm"))
-		.current_dir(manifest_dir()));
+		.current_dir(fixtures_dir()));
 	assert!(built.status.success());
 	let wasm = scratch()
 		.join("api")
@@ -4674,9 +4690,6 @@ fn api_react_native_host() {
 	}
 }
 
-/// The React Native release the device tests' app is made with.
-const REACT_NATIVE: &str = "0.88.1";
-
 /// The api fixture's React Native package in a new React Native app, built for release, on
 /// the 64-bit Android device adb reaches: the package as `npm pack` makes it of the export,
 /// with the library the NDK builds for the device's ABI in its `libs/`, autolinked as an
@@ -4719,7 +4732,7 @@ fn api_react_native_android() {
 	run(script
 		.args(TRANSCRIPT)
 		.arg(dir.join("transcript"))
-		.current_dir(manifest_dir()));
+		.current_dir(fixtures_dir()));
 	run(Command::new(&adb).args(["shell", "rm", "-rf", DEVICE, "&&", "mkdir", "-p", DEVICE]));
 	run(Command::new(&adb)
 		.arg("push")
@@ -4799,7 +4812,7 @@ fn api_react_native_ios() {
 		.args(["build", "--target", target])
 		.args(TRANSCRIPT)
 		.arg(dir.join("transcript"))
-		.current_dir(manifest_dir()));
+		.current_dir(fixtures_dir()));
 	let simctl = || {
 		let mut cmd = Command::new("xcrun");
 		cmd.arg("simctl");
@@ -4926,8 +4939,22 @@ fn react_native_export(dir: &Path, target: &str) -> PathBuf {
 }
 
 /// A new React Native app in `dir`, depending on the packed `package`, which runs
-/// `tests/react-native.ts` and its checks over the package.
+/// `tests/react-native.ts` and its checks over the package. `tests/react-native-app`'s
+/// `package-lock.json` pins every npm package the app installs, as `Cargo.lock` pins the
+/// crates: the app's own, and the CLI and template that make it, so no install resolves
+/// afresh from the registry, and only the reviewed tree's scripts run. A React Native bump
+/// regenerates both: the new template's `package.json` with the two devDependencies this one
+/// adds to it, then `npm install --package-lock-only`.
 fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
+	let files = manifest_dir().join("tests").join("react-native-app");
+	let manifest = files.join("package.json");
+	let lock = files.join("package-lock.json");
+	let pinned: serde_json::Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+	let ci = |dir: &Path| {
+		step::copy(&manifest, &dir.join("package.json"));
+		step::copy(&lock, &dir.join("package-lock.json"));
+		run(Command::new(NPM).args(["ci", "--silent"]).current_dir(dir));
+	};
 	let packed = run(Command::new(NPM)
 		.args(["pack", "--silent", "--pack-destination"])
 		.arg(dir)
@@ -4941,34 +4968,49 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
 	let app = dir.join("Consumer");
 	if !app.exists() {
-		run(Command::new("npx")
+		// The pinned CLI makes the app of the pinned template, both installed apart from it,
+		// and the app takes its place once checked, so a rerun never skips the check.
+		let tools = dir.join("tools");
+		ci(&tools);
+		let made = tools.join("Consumer");
+		step::remove(&made);
+		let modules = tools.join("node_modules").join("@react-native-community");
+		run(Command::new("node")
+			.arg(modules.join("cli/build/bin.js"))
+			.args(["init", "Consumer", "--version"])
+			.arg(pinned["dependencies"]["react-native"].as_str().unwrap())
+			.arg("--template")
+			.arg(modules.join("template"))
 			.args([
-				"--yes",
-				"@react-native-community/cli@21.0.0",
-				"init",
-				"Consumer",
-				"--version",
-				REACT_NATIVE,
-			])
-			.args([
+				"--skip-install",
 				"--skip-git-init",
 				"--install-pods",
 				"false",
 				"--package-name",
 				"dev.rust2.consumer",
 			])
-			.current_dir(dir));
+			.current_dir(&tools));
+		// The pinned manifest is the template's with the packages the check adds.
+		let template: serde_json::Value =
+			serde_json::from_slice(&std::fs::read(made.join("package.json")).unwrap()).unwrap();
+		for (section, packages) in ["dependencies", "devDependencies"].map(|s| (s, &template[s])) {
+			for (name, version) in packages.as_object().unwrap() {
+				assert_eq!(
+					&pinned[section][name], version,
+					"tests/react-native-app/package.json pins the template's {section} {name}"
+				);
+			}
+		}
+		std::fs::rename(&made, &app).unwrap();
+		step::remove(&tools);
 	}
+	ci(&app);
+	// The packed packages beside the pinned tree, whose `--offline` resolves nothing more.
 	run(Command::new(NPM)
-		.args([
-			"install",
-			"--silent",
-			"@babel/plugin-transform-explicit-resource-management@^7",
-		])
+		.args(["install", "--silent", "--offline"])
 		.arg(&std_tarball)
 		.arg(&tarball)
 		.current_dir(&app));
-	let files = manifest_dir().join("tests").join("react-native-app");
 	step::copy(&files.join("index.js"), &app.join("index.js"));
 	step::copy(&files.join("babel.config.js"), &app.join("babel.config.js"));
 	let check = app.join("check");
@@ -5252,45 +5294,12 @@ fn api_dart() {
 		"import 'check.dart' as test;\n\nFuture<void> main(List<String> args) => test.main(args);\n",
 	);
 	let exe = dart_compile("api", &dir, &generated, &lib, &main, &[("checks", &checks)]);
-	// Each run replays while the program and the library it loads are unchanged.
-	let ran = |name: &str, exe: &Path, args: &[&str], success: bool| {
-		replayed(
-			&format!("dart/{name}"),
-			&[exe, &lib],
-			&mut dart_run(exe, args),
-			success,
-			true,
-		)
-	};
-	let cases = [
-		"transcript",
-		"payloads",
-		"outputs",
-		"checks",
-		"closed",
-		"bounds",
-		"leaf",
-	];
-	let printed = batched("the Dart batch", &ran("batch", &exe, &batch(&cases), true), &cases);
+	let dart = run(&mut dart_run(&exe, &[]));
 	assert_eq!(
-		printed["transcript"], api.transcript,
+		printed(&dart),
+		api.transcript,
 		"the Dart transcript differs from the native one"
 	);
-	// What `within` and the others make of Dart futures: the native lines, but the drops,
-	// which a Dart future cannot observe.
-	assert_eq!(
-		printed["payloads"],
-		undropped(&api.payloads),
-		"the Dart payloads differ from the native ones"
-	);
-	assert_eq!(
-		printed["outputs"], api.outputs,
-		"the Dart outputs differ from the native ones"
-	);
-	// Each counts what the collector frees, so in a VM of its own.
-	for case in ["futures", "owned", "bytes"] {
-		ran(case, &exe, &[case], true);
-	}
 	// What only wasm32 has, a program of its own, which the test leaves out so that it
 	// compiles against the release builder's export, which has no wasm32.
 	let targets = dart_compile(
@@ -5301,7 +5310,25 @@ fn api_dart() {
 		&manifest_dir().join("tests").join("targets.dart"),
 		&[],
 	);
-	ran("targets", &targets, &[], true);
+	run(&mut dart_run(&targets, &[]));
+	for case in ["checks", "futures", "owned", "closed", "bytes", "bounds", "leaf"] {
+		run(&mut dart_run(&exe, &[case]));
+	}
+	// What `within` and the others make of Dart futures: the native lines, but the drops,
+	// which a Dart future cannot observe.
+	let payloads = run(&mut dart_run(&exe, &["payloads"]));
+	let native = undropped(&api.payloads);
+	assert_eq!(
+		printed(&payloads),
+		native,
+		"the Dart payloads differ from the native ones"
+	);
+	let outputs = run(&mut dart_run(&exe, &["outputs"]));
+	assert_eq!(
+		printed(&outputs),
+		api.outputs,
+		"the Dart outputs differ from the native ones"
+	);
 	// The protocol scripts, through `tests/protocol.dart`.
 	let protocol = protocol_dart(api, &dir);
 	protocol::check_all(
@@ -5330,7 +5357,7 @@ fn api_dart() {
 		("outlived", concat!("Bad state: ", outlived!("Meter.count"))),
 		("isolate exited", "the Dart isolate it calls into has exited"),
 	] {
-		let output = ran(case, &exe, &[case], false);
+		let output = dart_run(&exe, &[case]).output().unwrap();
 		failed(&output, &format!("Dart {case}"));
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "Dart {case} printed {stderr}");
@@ -5672,41 +5699,28 @@ fn api_csharp() {
 			&manifest_dir().join("tests/unity.cs"),
 		],
 	);
-	// Each run replays while the program, what `csc` put beside it, and the library it loads
-	// are unchanged.
-	let lib = api.lib.join(PYTHON_LIB);
-	let ran = |exe: &Path, args: &[&str], success: bool| {
-		let built = exe.parent().unwrap();
-		let name = format!(
-			"csharp/{}-{}",
-			built.file_name().unwrap().display(),
-			args.first().unwrap_or(&"transcript")
-		);
-		let reads = [
-			exe,
-			&exe.with_extension("runtimeconfig.json"),
-			&built.join("Rust2.Std.dll"),
-			&lib,
-		];
-		let mut cmd = csharp_run(exe, args);
-		if !success {
-			no_core(&mut cmd);
-		}
-		replayed(&name, &reads, &mut cmd, success, true)
-	};
 	for exe in [&exe, &unity] {
-		let cases = ["transcript", "payloads", "outputs", "futures"];
-		let printed = batched("the C# batch", &ran(exe, &batch(&cases), true), &cases);
-		for (case, native) in [
-			("transcript", &api.transcript),
-			("payloads", &api.payloads),
-			("outputs", &api.outputs),
-		] {
-			assert_eq!(printed[case], *native, "the C# {case} differs from the native one");
+		let ran = run(&mut csharp_run(exe, &[]));
+		assert_eq!(
+			String::from_utf8_lossy(&ran.stdout),
+			api.transcript,
+			"the C# transcript differs from the native one"
+		);
+		for case in ["checks", "futures"] {
+			run(&mut csharp_run(exe, &[case]));
 		}
-		// It counts what disposing frees, which a finalizer of what an earlier case left
-		// would count too, so in a runtime of its own.
-		ran(exe, &["checks"], true);
+		let payloads = run(&mut csharp_run(exe, &["payloads"]));
+		assert_eq!(
+			String::from_utf8_lossy(&payloads.stdout),
+			api.payloads,
+			"the C# payloads differ from the native ones"
+		);
+		let outputs = run(&mut csharp_run(exe, &["outputs"]));
+		assert_eq!(
+			printed(&outputs),
+			api.outputs,
+			"the C# outputs differ from the native ones"
+		);
 	}
 	for (case, message) in [
 		(
@@ -5726,7 +5740,7 @@ fn api_csharp() {
 		("reader threw", "a reader's seek: a call into C# threw"),
 		("outlived", outlived!("Meter.Count")),
 	] {
-		let output = ran(&exe, &[case], false);
+		let output = no_core(&mut csharp_run(&exe, &[case])).output().unwrap();
 		failed(&output, &format!("C# {case}"));
 		// An exception's message breaks its lines as the platform does.
 		let stderr = String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n");
@@ -7034,7 +7048,7 @@ fn reject() {
 		assert!(error.contains("\n\thelp: "), "no help for {error}");
 	}
 	let expected = manifest_dir().join("fixtures/reject/expected.txt");
-	let source = "ffi/fixtures/reject/src/lib.rs";
+	let source = "reject/src/lib.rs";
 	let found = errors.join("\n") + "\n";
 	if std::env::var_os("UPDATE_EXPECT").is_some() {
 		std::fs::write(&expected, portable_path(&found, source)).unwrap();
@@ -7649,7 +7663,7 @@ impl LockBase {
 		);
 		let errors = errors(&next).join("\n") + "\n";
 		let expected = manifest_dir().join("fixtures/lock/expected.txt");
-		let source = "ffi/fixtures/lock/src/lib.rs";
+		let source = "lock/src/lib.rs";
 		if std::env::var_os("UPDATE_EXPECT").is_some() {
 			std::fs::write(&expected, portable_path(&errors, source)).unwrap();
 			return;

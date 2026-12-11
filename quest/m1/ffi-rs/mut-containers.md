@@ -34,6 +34,7 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 - Minimal per-`T` exports, emitted only for each `T` some export takes `&mut`; a type-erased
   element vtable only once an export's instances pass the [binding package size](/bench/ffi/README.md#package-sizes) budget.
 - No record holds an `rs.*` handle, so no record needs disposal.
+- Refuse a container handle owned by another `rust2` library at conversion via the existing owner vtable pointer check (`ffi/runtime/std/lib.rs:449-466`) so foreign handles never reach this library's allocator.
 - Differential tests against native Rust in the api fixture: a future that pends after
   changing the value, then completes or is dropped; capacity kept across calls; a `&mut [T]`
   write visible in the vector.

@@ -25,10 +25,8 @@ mbx's Cargo shim sets, serves every crate the workspace does not own, and every 
 its own the export does not analyze, which the wrapper hands back to `RUSTC_WRAPPER` as cargo
 would run a crate outside the workspace: each carries on its
 command line the target's rustflags, from wherever cargo reads them, then the export's own
-in `CARGO_ENCODED_RUSTFLAGS`, which cargo passes no build script or proc macro. mbx keys no
-path under `/nix/store`, though: for wasm32 over the dev shell's MIR sysroot it serves only
-build scripts and proc macros, and under `-Zbuild-std` every crate but std's ([the
-export's cache](../bench/ffi/README.md#the-exports-cache)). Rustflags
+in `CARGO_ENCODED_RUSTFLAGS`, which cargo passes no build script or proc macro
+([the export's cache](../bench/ffi/README.md#the-exports-cache)). Rustflags
 past 32,000 bytes, which no environment variable holds on every platform, fail the export:
 put them in an argfile, `@<path>`. A build
 script's probe of the compiler, as `rustversion` and `autocfg` make,
@@ -2341,8 +2339,7 @@ consumers, so neither waits on a registry.
   reach, std's included, and into C and whatever Rust the C calls back, so a new std needs
   no change here: every crate builds with `-Zalways-encode-mir`, as every export's does
   for its [leaves](#python), std's from the dev shell's MIR sysroot or else
-  `-Zbuild-std`, which doubles the export's peak memory, as
-  [measured](../bench/ffi/README.md#the-exports-build-cost).
+  `-Zbuild-std`.
   A C function or static no linked library defines, which would fail the module's link, is
   refused the same way, as is a call into wasm-bindgen, whose imports on `wasm32-wasip1`
   compile to stubs that panic. `thread::Builder::spawn` and a socket's `connect` and `bind`
@@ -2647,9 +2644,10 @@ example defines is a hook each language's test writes by hand under the same nam
 tests its idiom, such as futures and readers, or prints a value no two bindings shape alike.
 A new rule's case is a few lines of `main`, which every language then runs; a new value
 type's rule adds none, as the shape tests below cover it, unless it needs an idiom or
-protocol test of its own. A VM-hosted binding's cases that count no drops across a
-collection run in one process, the transcript first, as `batch` in `tests/fixtures.rs` says;
-each that does, and each broken contract, runs in a process of its own.
+protocol test of its own. Kotlin's, Python's, the web's, and Node's cases that count no
+drops across a collection run in one process, the transcript first, as `batch` in
+`tests/fixtures.rs` says; each that does, and each broken contract, runs in a process of its
+own.
 `tests/api.c` runs the script through the C, and its transcript must match the native one
 line for line; then it breaks each runtime check, which must abort with its message. `tests/api.cpp`
 runs the script through the C++ header at C++17, 20, and 23, with exceptions and RTTI off

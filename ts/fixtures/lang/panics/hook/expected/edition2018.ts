@@ -10,34 +10,34 @@ export function panicked(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
 	const _5: rs.u8 | undefined = _6;
 	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
-	const _7: rs.u8 = rs.u8Rem(kind, 7, { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 8, col: 11 });
+	const _7: rs.u8 = rs.u8Rem(kind, 7, { file: "lang/panics/edition2018/src/lib.rs", line: 8, col: 11 });
 	if (_7 === 0) {
-		rs.panic("explicit panic", { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 9, col: 14 });
+		rs.panic("explicit panic", { file: "lang/panics/edition2018/src/lib.rs", line: 9, col: 14 });
 	} else if (_7 === 1) {
-		rs.panic("a literal", { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 10, col: 14 });
+		rs.panic("a literal", { file: "lang/panics/edition2018/src/lib.rs", line: 10, col: 14 });
 	} else if (_7 === 2) {
 		const arg2 = data.length;
 		const args6 = [(f: rs.Formatter) => rs.usizeDisplay(arg2, f)];
 		const _13: rs.String = rs.fmtFormat([args6[0], " bytes"]);
 		const _12: rs.String = _13;
-		rs.panic(_12.v, { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 11, col: 14 }, _12);
+		rs.panic(_12.v, { file: "lang/panics/edition2018/src/lib.rs", line: 11, col: 14 }, _12);
 	} else if (_7 === 3) {
-		if (!(rs.u8Rem(first, 2, { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 12, col: 24 }) === 0)) {
+		if (!(rs.u8Rem(first, 2, { file: "lang/panics/edition2018/src/lib.rs", line: 12, col: 24 }) === 0)) {
 			_23 = "odd";
 		} else {
 			_23 = "even";
 		}
-		rs.panic(_23, { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 12, col: 14 });
+		rs.panic(_23, { file: "lang/panics/edition2018/src/lib.rs", line: 12, col: 14 });
 	} else if (_7 === 4) {
-		rs.panicAny(new of$u8(first), { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 13, col: 14 });
+		rs.panicAny(new of$u8(first), { file: "lang/panics/edition2018/src/lib.rs", line: 13, col: 14 });
 	} else if (_7 === 5) {
 		const arg = data.length;
 		const args5 = [(f: rs.Formatter) => rs.usizeDisplay(arg, f)];
-		rs.panicFmt([args5[0], " bytes"], { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 14, col: 14 });
+		rs.panicFmt([args5[0], " bytes"], { file: "lang/panics/edition2018/src/lib.rs", line: 14, col: 14 });
 	} else if (!(first > 200)) {
 		rs.byteVecPush(out, first);
 	} else {
-		rs.panic("past 200", { file: "ts/fixtures/lang/panics/edition2018/src/lib.rs", line: 17, col: 17 });
+		rs.panic("past 200", { file: "lang/panics/edition2018/src/lib.rs", line: 17, col: 17 });
 	}
 }
 

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::api::Finding;
+use crate::bump;
 use crate::detect::Commit;
 use crate::git::{self, git};
 use crate::github::{GitHub, Landing, Merging, Pull};
@@ -29,8 +30,6 @@ pub const RECORDS: &str = ".rust2-release";
 pub struct Options<'a> {
 	pub manifest: Option<&'a Path>,
 	pub index: &'a Index,
-	/// The index as given, for the `bump` this runs.
-	pub index_location: &'a str,
 	/// The release GitHub App's bot account, such as `kixel-release[bot]`.
 	pub bot: &'a str,
 	/// Plan and build each release, but push, publish, and change nothing on GitHub.
@@ -223,6 +222,26 @@ struct Built {
 	tree: String,
 }
 
+impl Built {
+	fn new(checkout: git::Checkout, dir: &Path, unit: &ReleaseUnit, history: &History) -> Result<Self> {
+		let slug = &unit.slug;
+		let record = Record::of(unit, history)?;
+		let mut json = serde_json::to_string_pretty(&record)?;
+		json.push('\n');
+		std::fs::create_dir_all(dir.join(RECORDS)).with_context(|| format!("creating {RECORDS}"))?;
+		std::fs::write(dir.join(RECORDS).join(format!("{slug}.json")), json)
+			.with_context(|| format!("writing {RECORDS}/{slug}.json"))?;
+		git(checkout.dir(), &["add", "--all"])?;
+		let tree = git(checkout.dir(), &["write-tree"])?.trim().to_string();
+		Ok(Built {
+			checkout,
+			body: body(unit, history),
+			record,
+			tree,
+		})
+	}
+}
+
 impl Repo {
 	fn load(manifest: Option<&Path>) -> Result<Self> {
 		let workspace = Workspace::load(manifest)?;
@@ -291,8 +310,8 @@ impl Repo {
 		plan::plan_workspace(&workspace, index, None)
 	}
 
-	/// `bump --unit slug` at `rev`, with its record, as the release commit holds them.
-	fn build(&self, rev: &str, slug: &str, index: &str) -> Result<Built> {
+	/// Independently reproduce a release at `rev` for `verify`.
+	fn build_fresh(&self, rev: &str, slug: &str, index: &str) -> Result<Built> {
 		let (checkout, dir) = self.worktree(rev)?;
 		let mut bump = Command::new(std::env::current_exe().context("finding rust2-release itself")?);
 		bump.args(["bump", "--unit", slug, "--json", "--index", index, "--manifest-path"])
@@ -305,22 +324,9 @@ impl Repo {
 		ensure!(output.status.success(), "bumping release unit {slug} at {rev} failed");
 		let text = String::from_utf8(output.stdout).context("bump printed non-UTF-8")?;
 		let plan: Plan = serde_json::from_str(&text).context("parsing bump's plan")?;
-		let unit = plan.units.into_iter().next().context("bump --unit printed no unit")?;
+		let unit = plan.units.first().context("bump --unit printed no unit")?;
 		let history = History::of(&self.root, rev)?;
-		let record = Record::of(&unit, &history)?;
-		let mut json = serde_json::to_string_pretty(&record)?;
-		json.push('\n');
-		std::fs::create_dir_all(dir.join(RECORDS)).with_context(|| format!("creating {RECORDS}"))?;
-		std::fs::write(dir.join(RECORDS).join(format!("{slug}.json")), json)
-			.with_context(|| format!("writing {RECORDS}/{slug}.json"))?;
-		git(checkout.dir(), &["add", "--all"])?;
-		let tree = git(checkout.dir(), &["write-tree"])?.trim().to_string();
-		Ok(Built {
-			checkout,
-			body: body(&unit, &history),
-			record,
-			tree,
-		})
+		Built::new(checkout, &dir, unit, &history)
 	}
 }
 
@@ -368,7 +374,7 @@ pub fn verify(manifest: Option<&Path>, index: &Index, index_location: &str) -> R
 			);
 		}
 	};
-	let built = repo.build(&base, &slug, index_location)?;
+	let built = repo.build_fresh(&base, &slug, index_location)?;
 	let tree = git(&repo.root, &["rev-parse", "HEAD^{tree}"])?.trim().to_string();
 	if built.tree == tree {
 		eprintln!("verified the release of {} at {base}", record.batch().join(", "));
@@ -704,6 +710,7 @@ impl Run<'_> {
 		let plan = self.repo.plan_at(&head, self.options.index)?;
 		let mut open = self.release_pulls()?;
 		let mut landing = None;
+		let mut history = None;
 		for unit in &plan.units {
 			let branch = format!("{}{}", self.prefix, unit.slug);
 			let pull = open.remove(&branch);
@@ -719,7 +726,21 @@ impl Run<'_> {
 				);
 				continue;
 			}
-			if let Err(e) = self.reconcile(unit, &branch, pull.as_ref(), &head, &mut landing) {
+			let result = (|| {
+				let history = history
+					.get_or_insert_with(|| History::of(&self.repo.root, &head))
+					.as_ref()
+					.map_err(|e| anyhow::anyhow!("{e:#}"))?;
+				let (checkout, dir) = self.repo.worktree(&head)?;
+				let mut workspace = Workspace::load(Some(&dir.join("Cargo.toml")))?;
+				if std::env::var_os("CARGO_TARGET_DIR").is_none() {
+					workspace.target_dir = self.repo.workspace.target_dir.clone();
+				}
+				let unit = bump::apply_unit(&workspace, self.options.index, &plan, &unit.slug)?;
+				let built = Built::new(checkout, &dir, unit, history)?;
+				self.reconcile(&built, &branch, pull.as_ref(), &head, &mut landing)
+			})();
+			if let Err(e) = result {
 				failures.push(format!("release unit {}: {e:#}", unit.slug));
 			}
 		}
@@ -749,16 +770,15 @@ impl Run<'_> {
 		Ok(Some(serde_json::to_string_pretty(&plan)?))
 	}
 
-	/// Open, refresh, or leave `unit`'s pull request from `branch`, and set a `fix` one to land.
+	/// Open, refresh, or leave the built release's pull request, and set a `fix` one to land.
 	fn reconcile(
 		&self,
-		unit: &ReleaseUnit,
+		built: &Built,
 		branch: &str,
 		pull: Option<&Pull>,
 		head: &str,
 		landing: &mut Option<Landing>,
 	) -> Result<()> {
-		let built = self.repo.build(head, &unit.slug, self.options.index_location)?;
 		let pull = match pull {
 			Some(pull) if self.current(pull, head, &built.tree)? => {
 				eprintln!(
@@ -769,7 +789,7 @@ impl Run<'_> {
 				(pull.number, pull.node_id.clone())
 			}
 			pull => {
-				let sha = self.commit(&built)?;
+				let sha = self.commit(built)?;
 				let title = built.record.title();
 				if self.options.dry_run {
 					match pull {
@@ -812,7 +832,7 @@ impl Run<'_> {
 				}
 			}
 		};
-		if unit.auto_merge {
+		if built.record.flow.auto_merge() {
 			self.land(pull.0, &pull.1, landing)?;
 		}
 		Ok(())

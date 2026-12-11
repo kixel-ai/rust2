@@ -4,7 +4,7 @@
 
 `rust2-driver` provides a reusable thin-launcher + sibling `*-driver` architecture, an explicit `setup` subcommand, and a shared OS user-cached MIR sysroot, and `rust2-ts` ships as `[[bin]] rust2-ts` (no `librustc_driver` link) plus `[[bin]] rust2-ts-driver` so it runs cleanly outside Nix on Linux, macOS, and Windows.
 
-Non-goals: splitting `rust2-ffi`, `rust2-pub`, or `rust2-lean` into launchers in this PR (only keep the `rust2-driver` API reusable for them), or publishing to crates.io yet.
+Non-goals: splitting `rust2-ffi` into a launcher in this PR (only keep the `rust2-driver` API reusable for it), or publishing to crates.io yet.
 
 ## Plan
 
