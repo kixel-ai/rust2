@@ -69,7 +69,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				Std::Vec
 				| Std::VecDeque
 				| Std::String
-				| Std::LinkedList
 				| Std::BinaryHeap
 				| Std::BTreeMap
 				| Std::BTreeSet
@@ -116,7 +115,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					Std::VecDeque
 					| Std::BinaryHeap
 					| Std::String
-					| Std::LinkedList
 					| Std::BTreeMap
 					| Std::BTreeSet
 					| Std::HashMap

@@ -16,7 +16,7 @@ export function next$iter_Iterator(self: Short): rs.u8 | rs.Done {
 
 export function sizeHint$iter_Iterator(self: Short): [rs.usize, rs.usize | undefined] {
 	const _4: rs.u8 = self._0;
-	const len: rs.usize = rs.usizeAdd(_4 as rs.usize, 1, { file: "lang/panics/src/hooked.rs", line: 465, col: 19 });
+	const len: rs.usize = rs.usizeAdd(_4 as rs.usize, 1, { file: "lang/panics/src/hooked.rs", line: 470, col: 19 });
 	return [len, len] as [rs.usize, rs.usize | undefined];
 }
 

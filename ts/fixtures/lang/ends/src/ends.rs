@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, LinkedList};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::iter::FusedIterator;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -677,12 +677,7 @@ fn found<I: DoubleEndedIterator<Item = u8> + ExactSizeIterator>(
 			});
 			out.extend(it);
 		}
-		8 if k % 2 == 0 => out.extend(BTreeSet::from_iter(it)),
-		8 => {
-			let mut list = LinkedList::from([0xaa]);
-			list.extend(it);
-			out.extend(list);
-		}
+		8 => out.extend(BTreeSet::from_iter(it)),
 		9 => put(
 			out,
 			match k % 4 {

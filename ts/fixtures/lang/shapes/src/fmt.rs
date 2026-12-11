@@ -6,7 +6,7 @@
 #![allow(dead_code, reason = "fields only `Debug` reads")]
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, LinkedList, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque};
 use std::fmt::{self, Debug, Display};
 use std::ops::{Range, RangeToInclusive};
 use std::rc::Rc;
@@ -1763,14 +1763,6 @@ pub fn sets(data: &[u8], out: &mut Vec<u8>) {
 	let it = fronts(pairs.difference(&more), front);
 	put(out, &format!("{it:#?}"));
 
-	let mut list: LinkedList<u8> = data.iter().take(6).copied().collect();
-	let it = fronts(list.extract_if(|x| *x % 2 == 0), front);
-	put(out, &format!("{it:?}|{it:#?}|{it:x?}"));
-	drop(it);
-	let mut pairs: LinkedList<Pair> = data.iter().take(3).map(|&x| Pair(x, 2)).collect();
-	let it = fronts(pairs.extract_if(|p| p.0 % 3 == 0), front);
-	put(out, &format!("{it:?}"));
-	drop(it);
 	let mut map: HashMap<u8, u8> = data.iter().map(|&x| (x, x)).collect();
 	let mut set: HashSet<u8> = data.iter().copied().collect();
 	put(

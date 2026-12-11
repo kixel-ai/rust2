@@ -521,7 +521,11 @@ reject/src/values.rs:generic_nested+1:48: `Option<std::option::Option<()>>` is n
 reject/src/values.rs:generic_uninit+1:2: `values::Maybe<std::mem::MaybeUninit<u32>>` is not supported: its field `value` is `std::option::Option<T>`, typed `rs.OptionOf<T>`, which decides by TypeScript's type of `std::mem::MaybeUninit<u32>` otherwise than `std::option::Option<std::mem::MaybeUninit<u32>>` erases
 reject/src/values.rs:generic_uninit_byte+1:2: `values::MaybeByte<u8>` is not supported: its field `value` is `Option<std::mem::MaybeUninit<T>>`, typed `std::mem::MaybeUninit<T> | rs.None`, whose `None` would be `undefined` as `Option<std::mem::MaybeUninit<u8>>`
 reject/src/values.rs:generic_uninit_byte_open+1:2: `values::ByteAnd<u8, u32>` is not supported: its field `value` is `Option<std::mem::MaybeUninit<T>>`, typed `std::mem::MaybeUninit<T> | rs.None`, whose `None` would be `undefined` as `Option<std::mem::MaybeUninit<u8>>`
-reject/src/values.rs:lists+1:4: `std::collections::LinkedList::<T, A>::retain` with a mutable reference to a value JS copies, which its mapping would copy
+reject/src/values.rs:lists+0:14: unsupported type `std::collections::LinkedList` from another crate
+reject/src/values.rs:lists+1:4: unsupported call to `std::collections::LinkedList::<u8>::push_back`
+reject/src/values.rs:lists+2:13: unsupported call to `<std::collections::LinkedList<u8> as std::convert::From<[u8; 2]>>::from`
+reject/src/values.rs:lists+3:14: unsupported call to `<std::collections::linked_list::IntoIter<u8> as std::default::Default>::default`
+reject/src/values.rs:lists+4:7: unsupported call to `<std::collections::LinkedList<u8> as std::iter::IntoIterator>::into_iter`
 reject/src/values.rs:manual_impls+2:2: unsupported call to `<std::mem::ManuallyDrop<u32> as std::fmt::Debug>::fmt`
 reject/src/values.rs:manual_impls+2:25: unsupported call to `<std::mem::ManuallyDrop<u32> as std::cmp::PartialEq>::eq`
 reject/src/values.rs:manual_impls+2:34: a constant of type `std::mem::ManuallyDrop<u32>`

@@ -9,7 +9,7 @@
 //! traps, and passes the panic on to the hook it replaced, the harness's natively.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap, LinkedList, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
 use std::future::Future;
 use std::ops::Bound;
@@ -225,7 +225,12 @@ pub fn sited(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 		14 => deque.clone().rotate_left(at + 3),
 		15 => deque.clone().rotate_right(at + 3),
 		16 => out.extend(deque.clone().split_off(at + 3)),
-		17 => out.extend(LinkedList::from([n]).split_off(at + 2)),
+		17 => out.extend(
+			VecDeque::from([u16::from(n)])
+				.split_off(at + 2)
+				.iter()
+				.map(|&w| w as u8),
+		),
 		18 => {
 			let mutex = Mutex::new(n);
 			let _held = mutex.lock();
