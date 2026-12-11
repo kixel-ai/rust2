@@ -14,7 +14,7 @@ Decided 2026-12-11 (maintainer, `/quest-plan` in `rust2`):
 Implementation:
 - Preserve rendered-output verification: each target crate parses and summarizes its actual generated output (`.h`, `.hpp`, `.pyi`, `.kt`, `.swift`, `.go`, `.d.ts` using `oxc` for TS/JS and structured Rust parsers for the others), keeping the same signal against codegen formatting and emission bugs.
 - Co-locate snapshots under `ffi/<target>/surface/` (`std`, `api`, `moq`, and `moq-web` for `ffi/wasm/`) so a single-language edit touches only `ffi/<target>/`.
-- Wire `surface --check` and `UPDATE_EXPECT=1` snapshot updates through `ffi/pack` (invoked by `xtask` / `just ci`) with Rust unit tests replacing `ffi/surface/test_surface.py`.
+- Wire `surface --check` and `UPDATE_EXPECT=1` snapshot updates through the CLI above the target crates (`ffi/cli` / `ffi/pack-cli`, invoked by `xtask` / `just ci`) over shared helpers in `ffi/pack` (keeping `ffi/pack` acyclic), with Rust unit tests replacing `ffi/surface/test_surface.py`.
 - Verify every snapshot compares identically against the existing committed snapshots before deleting `ffi/surface/`.
 
 ## Required
