@@ -87,6 +87,10 @@ env_for() {
     export PATH=$bin:$T/rust-1.99/bin:$PATH
     export RUSTD_HOME=${XDG_RUNTIME_DIR:?}/rustd-bench RUSTD_CACHE=$T/store CARGO_HOME=$T/cargo-home
     unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_TARGET_DIR RUSTFLAGS CI
+    # Cargo still reads every .cargo/config.toml above .tmp, the user's included, so a
+    # `build.incremental = false` there would make the warm cargo baseline cold. Any
+    # `[profile]` there applies to both arms alike.
+    export CARGO_INCREMENTAL=1
     mkdir -p "$RUSTD_HOME" "$RUSTD_CACHE" "$CARGO_HOME"
 }
 

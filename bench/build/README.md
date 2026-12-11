@@ -181,31 +181,32 @@ It is pinned to Rust 1.99.0, has no borrow checker, and never hands a build back
 
 Measured on 2026-12-10 on this 32-CPU host while other agents loaded it (load average about 28), with the nightly release of 2026-10-21 (rustd `main` [`ebcd234`](https://github.com/DioxusLabs/rustd/commit/ebcd234a02f769e380875b8b80e18164bba1b353), Cranelift) and rustc 1.99.0 for both sides.
 [rustd.sh](rustd.sh) reruns it: `setup`, then each corpus under `quest gate`, one daemon lifetime per invocation.
-Wall time is noisy under that load; CPU time is the signal.
+Wall time swung by 2 to 3 times between runs under that load, and cargo's and rustd's arms ran at different times, so CPU time is the signal and wall time only a hint.
 CPU is the command's and what it waited for (cargo, rustc, the tests), plus the daemon's and its workers' over the run, which misses a worker that exits within it, so rustd's is a lower bound.
-Each edit adds or rewrites one statement at the top of a body a test or the program runs; plain cargo is warm and incremental in a target directory of its own.
+Each edit adds or rewrites one statement at the top of a body a test or the program runs.
+Plain cargo is warm and incremental (`CARGO_INCREMENTAL=1`, since the checkouts sit under a home whose `~/.cargo/config.toml` turns incremental off) in a target directory of its own; that config's `[profile.dev] debug = false` applied to both arms.
 Rows give a cold run, then the median of three edits, as wall seconds / CPU seconds.
 
 | corpus | command | cargo cold | rustd cold | cargo edit | rustd edit | verdicts that match |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| kla | `test` (unit, integration, doc) | 2.7 / 5.5 | 14.6 / 58.5 | 3.0 / 6.1 | 1.9 / 2.6 | 40 of 41 |
-| moq-net | `test -p moq-net --lib`, a marker no test reaches | 41.8 / 183 | 45.0 / 298 | 13.3 / 26.0 | 1.3 / 1.5 | 1348 of 1348 |
-| moq-net | the same `--features async`, a `Session::closed` edit 10 tests run | | | 34.2 / 64.3 | 13.5 / 53.8 | 2996 of 2996 |
-| rust2-ir | `test`, alone in a workspace of its own | | 54.1 / 174 | 10.0 / 6.2 | 9.6 / 13.0 | 13 of 13 |
-| rust2-release | `test` | 41.5 / 151 | 192 / 595 | 34.2 / 137 | 68.4 / 177 | 153 of 153 |
-| moq-relay | `build -p moq-relay` | | refused | 17 to 48 / 29 to 58 | refused | |
+| kla | `test` (unit, integration, doc) | 8.1 / 10.2 | 14.6 / 58.5 | 4.8 / 7.1 | 1.9 / 2.6 | 40 of 41 |
+| moq-net | `test -p moq-net --lib`, a marker no test reaches | 65.8 / 192 | 45.0 / 298 | 38.9 / 12.2 | 1.3 / 1.5 | 1348 of 1348 |
+| moq-net | the same `--features async`, a `Session::closed` edit its tests run | | | 63.6 / 40.2 | 13.5 / 53.8 | 2996 of 2996 |
+| rust2-ir | `test`, alone in a workspace of its own | | 54.1 / 174 | 2.7 / 1.1 | 9.6 / 13.0 | 13 of 13 |
+| rust2-release | `test` | 58.6 / 146 | 192 / 595 | 40.1 / 109 | 68.4 / 177 | 153 of 153 |
+| moq-relay | `build -p moq-relay` | 63.6 / 159 | refused | 9 to 57 / 9 to 20 | refused | |
 
 - **kla:** rustd ran 0.22 s on no change, and a second worktree's first build took 2.1 s and 7.2 CPU-s against 14.6 s and 58.5 CPU-s for the first worktree's: the shared database works.
   It miscompiles `tests/trace.rs`, whose `#[global_allocator]` counts the bytes a thread holds in a `thread_local!`: the count reads 0 under rustd, so `bounded_check_holds_linear_memory` fails where it passes under cargo, with no error from the build.
   rustd's own report lists a `thread_local!` in a global allocator as a bug it fixed (`threads-sendsync/tls-in-global-alloc.rs`), so this is a case it missed.
 - **moq-relay:** every build fails: "`<moq_tokio::listen::Config as usage_argv::spec::CommandArgs>::build` is not compiled by rustd: unsupported: callee `parsed_values`: callee `parsed_values_given`: unsupported: unsized local assigned a place without metadata", the generic of usage-argv's that [Blaze](#blaze-before-its-rename) also failed on.
-  The refusal is loud, but each build after it loads the workspace again: 58 to 138 s and 330 to 450 CPU-s per build, against cargo's 17 to 48 s and 29 to 58 CPU-s.
-  No body edit ran.
+  The refusal is loud, but each build after it loads the workspace again: 58 to 138 s and 330 to 450 CPU-s per build, against 9 to 20 CPU-s for cargo's hub and body edits, each of which ran its marker.
+  No body edit ran under rustd.
 - **moq-net:** both edit rows run every test cargo does, with the same verdicts.
   rustd's rows come from its second daemon, whose store the first had filled (that one's cold run took 101 s and 593 CPU-s).
-  rustd skips a test whose reachable code did not change and runs each test it does run in a process of its own: after the marker no test reaches it runs none (a lower bound), and after the async edit it runs those that reach it, which print the new marker 10 times as cargo's run does, for about the CPU of cargo's rebuild and run, 2.5 times sooner.
+  rustd skips a test whose reachable code did not change and runs each test it does run in a process of its own: after the marker no test reaches it runs none (a lower bound), and after the async edit it runs those that reach it, which print the new marker 10 times as cargo's run does, for a third more CPU than cargo's incremental rebuild and run.
 - **rust2-ir and rust2-release:** rustd costs more CPU than cargo.
-  rust2-ir's edits cost 11 to 17 CPU-s against cargo's 6; every rust2-release test runs the edited `run`, and a process per test costs 30 to 50 CPU-s more than cargo's unchanged run of 128, while the daemon spends 2 to 4 CPU-s compiling.
+  rust2-ir's edits cost 11 to 17 CPU-s against cargo's 0.7 to 1.1; every rust2-release test runs the edited `run`, and a process per test costs more than libtest's threads (cargo's unchanged run took 99 CPU-s), while the daemon spends 2 to 4 CPU-s compiling.
   rust2-ir is a member of the nightly workspace, whose drivers need a nightly's `rustc_private` crates on a toolchain rustd does not run on, so it was measured alone.
 - **Cost:** a cold daemon load took 52 to 424 CPU-s, the store grew to 6.6 GB over these runs (8 GiB by default, under `~/.cache/rustd`), and each daemon idles for 30 minutes after its last build.
   The daemon's log shows splices of 0.5 to 205 ms against full links of 27 ms to 2.1 s.
@@ -226,8 +227,8 @@ Rows give a cold run, then the median of three edits, as wall seconds / CPU seco
 ### Verdict
 
 Borrow the splicer only.
-Do not adopt rustd: it refuses moq-relay, miscompiles one of kla's tests with no error, costs more CPU than warm cargo on two of the four corpora, pins Rust 1.99.0 against moq's 1.98.1, checks no borrows, and carries a rust-analyzer fork.
-Where it builds, its edits are cheap and its shared worktree database works, which bears on the [persistent frontend spike](/quest/m2/mir-vm/persistent-frontend.md) as evidence, not as a dependency.
+Do not adopt rustd: it refuses moq-relay, miscompiles one of kla's tests with no error, costs more CPU than warm incremental cargo on rust2-ir, rust2-release, and moq-net's async edit (it wins only on kla and on an edit no test reaches), pins Rust 1.99.0 against moq's 1.98.1, checks no borrows, and carries a rust-analyzer fork.
+Where it builds, its compile step is cheap and its shared worktree database works, which bears on the [persistent frontend spike](/quest/m2/mir-vm/persistent-frontend.md) as evidence, not as a dependency.
 Lift `splice.rs` and `splice/debug.rs` (and `macho.rs` and `pe.rs` when vango splices there) into vango under their MIT license with attribution, dropping the first-patch assumption; write vango's edit classifier against rustc's rules rather than port `outline.rs`.
 
 Not reported upstream, since DioxusLabs is outside the projects this repository posts to: the kla miscompile and the moq-relay refusal above.
