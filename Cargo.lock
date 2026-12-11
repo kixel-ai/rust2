@@ -1698,6 +1698,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-lite"
+version = "0.0.0"
+dependencies = [
+ "rust2-driver",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-pub"
 version = "0.0.0"
 dependencies = [

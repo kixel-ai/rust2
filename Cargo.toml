@@ -5,6 +5,7 @@
 members = [
     "driver",
     "driver/lean",
+    "driver/lite",
     "driver/pub",
     "ffi",
     "ffi/extract",

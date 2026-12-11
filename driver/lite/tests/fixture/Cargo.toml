@@ -1,0 +1,18 @@
+[package]
+name = "fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Its own workspace, apart from the stubs, which stand in for the crates.io crates of the same
+# name offline, and which rust2-lite never lints.
+[workspace]
+members = ["app", "clean"]
+exclude = ["stubs"]
+
+[dependencies]
+serde = { path = "stubs/serde" }
+tokio = { path = "stubs/tokio" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust_lite_lint)"] }
