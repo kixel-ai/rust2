@@ -21,7 +21,6 @@ After the first promotion into the `release` branch carrying [PR #1440](https://
 ## Required
 
 - [Deploy ffi/release/site to rust2.kixel.ai on main pushes](/quest/m1/ffi-site-deploy.md) - ensures `rust2.kixel.ai/std/v2?go-get=1` serves ABI 2 before Go's std package publishes
-- [C# Rust2.Std NuGet trusted-publisher setup](/quest/m3/ffi-nuget-std-setup.md) - reserves `Rust2.Std` on nuget.org and configures `std.yml` trusted publishing before the first release cut
 
 ## Closes
 
