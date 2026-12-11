@@ -12,6 +12,12 @@ build = "../driver/rpath.rs"
 [package.metadata.rust-analyzer]
 rustc_private = true
 
+[[bin]]
+name = "rust2-ts"
+path = "src/main.rs"
+# A shim: the unit tests are the library's, and an empty harness would only link rustc_driver.
+test = false
+
 [dependencies]
 oxc_sourcemap = "9.0.0"
 rust2-driver = { path = "../driver" }

@@ -1261,8 +1261,8 @@ one thread to analyze and generate, and a release build under 20 seconds.
 Which build of rust2-ffi serves the queue was measured the same day on **desktop** at a load
 average of 16 to 34, the stand-in's export alone and then the queue's whole `ffi` test phase
 (`just test` since `origin/main`: the surface check, `moq-c`, and `cargo test`, through
-`quest gate`). Cold removes `ffi/target`; warm touches `ffi/src/main.rs`, so rust2-ffi
-rebuilds and nothing else does. Each is one run, so a gap under about 20 percent is noise.
+`quest gate`). Cold removes `ffi/target`; warm touches `ffi/src/main.rs`, which then held
+rust2-ffi's code, so rust2-ffi rebuilds and nothing else does. Each is one run, so a gap under about 20 percent is noise.
 
 | rust2-ffi's dev profile | export alone | build | `just test`, cold | `just test`, warm |
 |---|---|---|---|---|
