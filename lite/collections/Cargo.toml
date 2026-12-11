@@ -1,0 +1,36 @@
+[package]
+name = "rust2-collections"
+description = "BTreeMap, BTreeSet, HashMap, and HashSet that debug builds compile once, type-erased, and release builds take from std"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kixel-ai/rust2"
+keywords = ["btreemap", "hashmap", "compile-time", "collections"]
+categories = ["data-structures", "development-tools::build-utils"]
+
+[workspace]
+# Its own workspace on moq's stable toolchain, rust-toolchain.toml here, apart from the drivers' nightly.
+resolver = "3"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+
+[features]
+serde = ["dep:serde"]
+
+[dependencies]
+# The hash maps' one table, which no key, value, or hasher type re-instantiates.
+hashbrown = { version = "0.17.2", default-features = false }
+serde = { version = "1.0.228", optional = true, default-features = false, features = ["std"] }
+
+[dev-dependencies]
+serde_json = "1.0.154"
+
+[lints]
+workspace = true

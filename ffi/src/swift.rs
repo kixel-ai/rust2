@@ -27,7 +27,7 @@
 //! Rust reads in place, and bytes Rust lends a closure or callback, which Swift's compiler
 //! keeps from escaping the call.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};

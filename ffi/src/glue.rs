@@ -5,8 +5,8 @@
 //! never frees, and lowered into memory the caller frees. A handle is borrowed as the
 //! receiver or parameter is, or moved out of when taken by value.
 
+use rust2_collections::HashSet;
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
 use std::fmt::Write;
 use std::hash::Hasher;
 use std::path::{Path, PathBuf};
@@ -39,7 +39,7 @@ pub(crate) const STD_ABI: u32 = std_abi(include_str!("../runtime/std/lib.rs"));
 
 /// The version `ffi/release/std.json` holds of rust2-std's package for `lang`.
 pub(crate) fn std_version(lang: &str) -> &'static str {
-	let versions: std::collections::HashMap<&str, &str> =
+	let versions: rust2_collections::HashMap<&str, &str> =
 		serde_json::from_str(include_str!("../release/std.json")).expect("std.json maps each language to its version");
 	versions[lang]
 }
@@ -398,7 +398,7 @@ fn unwinding(lib: &str, space: &str) -> String {
 /// `#[cfg(not(feature = ..))]` on a function drops that one. The release builder keeps exactly
 /// these global in a static library.
 fn exports(modules: &[(&str, &[&str])]) -> String {
-	let mut found: std::collections::BTreeMap<&str, Option<std::collections::BTreeSet<&str>>> = Default::default();
+	let mut found: rust2_collections::BTreeMap<&str, Option<rust2_collections::BTreeSet<&str>>> = Default::default();
 	for (glue, features) in modules {
 		let lines: Vec<&str> = glue.lines().collect();
 		for (i, line) in lines.iter().enumerate() {
@@ -425,7 +425,7 @@ fn exports(modules: &[(&str, &[&str])]) -> String {
 				"a C function: {head}"
 			);
 			let name = &head[at + 4..head.find('(').expect("a C function's parameters")];
-			let mut on: std::collections::BTreeSet<&str> = features.iter().copied().collect();
+			let mut on: rust2_collections::BTreeSet<&str> = features.iter().copied().collect();
 			if let Some(off) = (i.checked_sub(1).map(|j| lines[j]))
 				.and_then(|l| l.strip_prefix("#[cfg(not(feature = \""))
 				.and_then(|l| l.strip_suffix("\"))]"))
@@ -802,7 +802,7 @@ impl Crate<'_> {
 		// resolves it, so they are the facade's types.
 		// One only some targets' APIs name builds on those alone, as the facade's does.
 		let mut every = String::new();
-		let mut targeted: std::collections::BTreeMap<&str, String> = Default::default();
+		let mut targeted: rust2_collections::BTreeMap<&str, String> = Default::default();
 		// jni, on the targets of the functions that take its values, which the glue names
 		// through it. It routes no facade path, since a facade item may be named `jni`.
 		let methods = (api.records.iter().flat_map(|r| &r.methods))
@@ -957,7 +957,7 @@ impl Crate<'_> {
 				join(node)?,
 			))
 		})?;
-		let mut names: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> = [
+		let mut names: rust2_ir::Names = [
 			("C", c),
 			("C++", cpp.names),
 			("Kotlin", kotlin.names),
@@ -968,16 +968,19 @@ impl Crate<'_> {
 			("C#", csharp.names),
 		]
 		.into_iter()
-		.map(|(language, names)| (language.to_string(), names))
+		.map(|(language, names)| (language.to_string(), names.into_iter().collect()))
 		.collect();
 		if let Some(web) = &web {
-			names.insert("TypeScript".to_string(), web.names.clone());
+			names.insert("TypeScript".to_string(), web.names.clone().into_iter().collect());
 		}
 		if let Some(react_native) = &react_native {
-			names.insert("React Native".to_string(), react_native.names.clone());
+			names.insert(
+				"React Native".to_string(),
+				react_native.names.clone().into_iter().collect(),
+			);
 		}
 		if let Some(node) = &node {
-			names.insert("Node".to_string(), node.names.clone());
+			names.insert("Node".to_string(), node.names.clone().into_iter().collect());
 		}
 		let mut output = Output {
 			names,

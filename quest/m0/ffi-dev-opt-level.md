@@ -24,6 +24,8 @@ Measure as the existing table does, so its rows compare: the stand-in's export a
 - Warm is the same small edit to a generator's source at every level, one that changes the compiled code and leaves every export's output as it was, such as a string a refusal prints. A touch is not enough: mbx keys a compile by content, so it would serve the unchanged crate from the cold run's store, and the fixtures key their reuse on the executable's bytes (`ffi/src/reuse.rs`), so an identical binary would skip the generators the row is there to time. Check in each warm run that the generators' crate compiled rather than hit, and that the fixtures regenerated rather than reused.
 - Check that the export's output is byte-identical across the three levels.
 
+`rust2-ffi`'s maps are [rust2-collections](/lite/collections/README.md)' erased ones in dev, which cut its `opt-level = 3` build 7.4% (`lite/collections/bench/ffi.py`); measure with them.
+
 A gap inside the run-to-run noise picks the lower level, which is the cheaper edit.
 
 Then set the level in the root `Cargo.toml`, rewrite its comment and the README's paragraph under the table to the new numbers, and replace the table's rows that the move of collection made stale rather than appending beside them. If 0 wins, delete the package's `[profile.dev.package.*]` table.

@@ -24,7 +24,7 @@
 //! of the crate the method belongs to, which an instance makes a later one, defines it.
 //! `<prefix>.hpp` includes them all.
 
-use std::collections::{BTreeMap, BTreeSet};
+use rust2_collections::{BTreeMap, BTreeSet};
 
 use crate::abi::{self, Abi, Ty};
 use crate::c::decl;
@@ -3160,7 +3160,7 @@ mod tests {
 		}
 		let names = named(&all, super::generated);
 		assert!(!names.iter().any(|n| super::reserved(n)), "a scope names one reserved");
-		let distinct: std::collections::BTreeSet<&String> = names.iter().collect();
+		let distinct: rust2_collections::BTreeSet<&String> = names.iter().collect();
 		assert_eq!(distinct.len(), names.len(), "a scope names two alike");
 	}
 

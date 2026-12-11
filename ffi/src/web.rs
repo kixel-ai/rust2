@@ -27,7 +27,7 @@
 //! [`crate::js`] makes, and a `package.json`, so `web/` is an npm package whose `load`
 //! defaults to the `.wasm` beside it.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 

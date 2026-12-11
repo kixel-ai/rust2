@@ -15,7 +15,7 @@
 //! Rust library in `libs/`. A host without React Native installs the module through
 //! `rust2_<prefix>::installer`.
 
-use std::collections::{BTreeMap, HashMap};
+use rust2_collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};

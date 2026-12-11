@@ -20,6 +20,7 @@ ignored-paths = ["tests/miri/*.rs", "tests/protocol/*.rs"]
 
 [dependencies]
 oxc = { version = "0.159.0", default-features = false, features = ["codegen", "isolated_declarations", "semantic", "transformer"] }
+rust2-collections = { path = "../lite/collections", features = ["serde"] }
 rust2-driver = { path = "../driver" }
 rust2-extract = { path = "extract" }
 rust2-ir = { path = "ir" }

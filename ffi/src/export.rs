@@ -254,7 +254,7 @@ fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<Refusal>) {
 		if found.is_empty() {
 			return (api, refused);
 		}
-		let gone: std::collections::HashSet<(bool, &str)> =
+		let gone: rust2_collections::HashSet<(bool, &str)> =
 			found.iter().map(|(field, r)| (*field, r.path.as_str())).collect();
 		let keep = |methods: &mut Vec<ir::Function>| {
 			methods.retain(|f| {

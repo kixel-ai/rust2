@@ -10,7 +10,7 @@
 //! renamed the same way. An addition passes: a new item, method, trait impl, or a
 //! variant of an enum another crate cannot match exhaustively.
 
-use std::collections::{BTreeMap, BTreeSet};
+use rust2_collections::{BTreeMap, BTreeSet};
 
 use rust2_ir::SourceSpan;
 
@@ -21,7 +21,7 @@ use crate::merge::{self, Maps};
 pub(crate) use rust2_ir::Names;
 
 /// A generator's names for exported types, translated from C keys to stable item keys.
-pub(crate) fn types(abi: &Abi<'_>, classes: &std::collections::HashMap<String, String>) -> BTreeMap<String, String> {
+pub(crate) fn types(abi: &Abi<'_>, classes: &rust2_collections::HashMap<String, String>) -> BTreeMap<String, String> {
 	let api = abi.api;
 	let records = api.records.iter().enumerate().map(|(i, r)| (abi.record(i), &r.shown));
 	let enums = api
@@ -1217,8 +1217,8 @@ mod tests {
 		let abi = Abi::new(&now, "lock");
 		let new = crate::python::generate(&abi, "lock", 0).unwrap();
 		let changes = name_breaks(
-			&BTreeMap::from([("Python".into(), old.names)]),
-			&BTreeMap::from([("Python".into(), new.names)]),
+			&Names::from([("Python".into(), old.names.into_iter().collect())]),
+			&Names::from([("Python".into(), new.names.into_iter().collect())]),
 			&base,
 			&abi,
 		);
@@ -1281,8 +1281,8 @@ mod tests {
 			("Dart", "`debug` is now `debug_`"),
 		] {
 			let changes = name_breaks(
-				&BTreeMap::from([(language.into(), names(&base, language))]),
-				&BTreeMap::from([(language.into(), names(&now, language))]),
+				&Names::from([(language.into(), names(&base, language).into_iter().collect())]),
+				&Names::from([(language.into(), names(&now, language).into_iter().collect())]),
 				&base,
 				&Abi::new(&now, "lock"),
 			);
@@ -1324,8 +1324,8 @@ mod tests {
 				.names
 		};
 		let changes = name_breaks(
-			&BTreeMap::from([("Kotlin".into(), names(&base))]),
-			&BTreeMap::from([("Kotlin".into(), names(&now))]),
+			&Names::from([("Kotlin".into(), names(&base).into_iter().collect())]),
+			&Names::from([("Kotlin".into(), names(&now).into_iter().collect())]),
 			&base,
 			&Abi::new(&now, "lock"),
 		);
@@ -1389,8 +1389,8 @@ mod tests {
 		assert_eq!(structural.len(), 1);
 		assert!(structural[0].what.contains("its C name"));
 		let extra = name_breaks(
-			&BTreeMap::from([("Swift".into(), old.names)]),
-			&BTreeMap::from([("Swift".into(), new.names)]),
+			&Names::from([("Swift".into(), old.names.into_iter().collect())]),
+			&Names::from([("Swift".into(), new.names.into_iter().collect())]),
 			&base,
 			&abi,
 		);
@@ -1476,8 +1476,8 @@ mod tests {
 		assert_eq!(wrapper(&new.files), "a/a.go");
 		assert!(breaks(&base, crate::abi::RULES, &now, "lock").is_empty());
 		let changes = name_breaks(
-			&BTreeMap::from([("Go".into(), old.names)]),
-			&BTreeMap::from([("Go".into(), new.names)]),
+			&Names::from([("Go".into(), old.names.into_iter().collect())]),
+			&Names::from([("Go".into(), new.names.into_iter().collect())]),
 			&base,
 			&abi,
 		);

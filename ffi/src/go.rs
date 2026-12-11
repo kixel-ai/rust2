@@ -44,7 +44,7 @@
 //! it holds, such as a session, must end promptly. Text Rust returns is copied once into a
 //! `string`, and Rust's freed at once.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
@@ -4637,8 +4637,8 @@ fn package_names_are_locked() {
 	assert_eq!(new.names["crate lock_foobar"], "foobar_");
 	assert!(new.files.iter().any(|(path, _)| path == "foobar_/foobar_.go"));
 	let breaks = crate::lock::name_breaks(
-		&BTreeMap::from([("Go".into(), old.names)]),
-		&BTreeMap::from([("Go".into(), new.names)]),
+		&crate::lock::Names::from([("Go".into(), old.names.into_iter().collect())]),
+		&crate::lock::Names::from([("Go".into(), new.names.into_iter().collect())]),
 		&base,
 		&Abi::new(&api, "lock"),
 	);

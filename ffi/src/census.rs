@@ -1,7 +1,7 @@
 //! The census: what the facade's `pub` API exports, and every item the export
 //! refuses, ranked by why, so the next mapping to build is picked from numbers.
 
-use std::collections::BTreeMap;
+use rust2_collections::BTreeMap;
 use std::fmt::Write;
 
 use rust2_ir::SourceSpan;

@@ -1,6 +1,6 @@
 //! The C header: the declarations of everything [`crate::glue`] defines.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::Hasher;
 
 use rust2_ir::StableHasher;
@@ -23,7 +23,7 @@ pub(crate) fn std_names() -> impl Iterator<Item = &'static str> {
 	let macros = (STD_H.lines().chain(crate::cpp::RUNTIME.lines()))
 		.filter_map(|line| line.trim_start().strip_prefix("#define "))
 		.filter_map(|rest| rest.split(|c| !ident(c)).next());
-	let names: std::collections::BTreeSet<&str> = c.chain(macros).filter(|name| !name.is_empty()).collect();
+	let names: rust2_collections::BTreeSet<&str> = c.chain(macros).filter(|name| !name.is_empty()).collect();
 	names.into_iter()
 }
 
@@ -1029,7 +1029,7 @@ mod tests {
 	/// The names no export may take are rust2-std's own globals, and only those.
 	#[test]
 	fn std_names_are_the_shared_globals() {
-		let names: std::collections::BTreeSet<&str> = super::std_names().collect();
+		let names: rust2_collections::BTreeSet<&str> = super::std_names().collect();
 		for name in [
 			"STD_ABI",
 			"std_buf",

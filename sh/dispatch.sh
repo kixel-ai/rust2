@@ -77,12 +77,14 @@ declare -A scope=(
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
     [kla]='^(kla/|sh/frozen\.py$)'
+    # The dev-erased collections, on the repo's stable toolchain, which ffi builds too.
+    [lite]='^lite/'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
     [driver]="^(driver/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
-    # and `--std` packs the licenses.
-    [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
+    # and `--std` packs the licenses. rust2-ffi names its maps through the collections.
+    [ffi]="^(LICENSE-|ffi/|driver/|lite/|$nightly)"
     [ts]="^((ts|driver)/|$nightly)"
     # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
     # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
@@ -92,7 +94,7 @@ declare -A scope=(
 # The modules only their own diff, or the nightly's gate job, selects.
 own='^lean$'
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release kla driver ffi ts lean)
+modules=(lint quest sh package release kla lite driver ffi ts lean)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
@@ -282,6 +284,7 @@ check_ffi() {
     just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
 }
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_lite() { just lite "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
@@ -332,6 +335,11 @@ needs test_ffi:shapes::gate::swift swiftc
 needs test_ffi:corpus::runtime_names_swift swiftc
 test_ffi() { just ffi test; }
 test_kla() { just kla test; }
+test_lite() { just lite test; }
+# Miri over the collections' unsafe core, in the sanitize shell, whose nightly carries Miri;
+# the binary cache substitutes it.
+needs test_lite_miri nix
+test_lite_miri() { nix develop .#sanitize --command just lite miri; }
 test_kla_frozen() { "$python" -I sh/frozen.py "$release" kla; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {

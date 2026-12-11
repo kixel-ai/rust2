@@ -1,6 +1,6 @@
 //! The command line: run cargo on the package with this binary as rustc.
 
-use std::collections::{BTreeMap, BTreeSet};
+use rust2_collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 

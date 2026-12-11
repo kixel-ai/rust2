@@ -27,6 +27,8 @@ members = [
     "ts/fixtures/tokio",
 ]
 resolver = "3"
+# Standalone workspaces on the stable toolchain, which nightly members reach as path dependencies.
+exclude = ["lite"]
 
 [workspace.package]
 edition = "2024"

@@ -25,7 +25,7 @@
 //! Each call into Rust runs on a thread of its own while Rust holds an implementation, a
 //! closure, or a reader, while the isolate's runs those calls.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};

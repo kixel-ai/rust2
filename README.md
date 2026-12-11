@@ -8,7 +8,7 @@ New Rust projects, each until it earns its own repository, as swole and crabx di
 - **Model checking**: [kla](kla/README.md), an exhaustive model checker for pure Rust state machines, which checks moq's safety and liveness properties, under fairness, on the Rust itself, to replace its TLA+ specs.
 - **Public-visibility audit**: [rust2-pub](driver/pub/README.md), on the drivers' front end, finds the `pub` items no other crate needs and validates narrowing them.
 - **Releases**: [rust2-release](release/README.md) plans, bumps, and publishes a Rust workspace's next release from git history and crates.io, and runs a `release` branch's releases end to end, to replace release-plz.
-- **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) on moq, plus planned Cargo-replacement and compile-CPU tooling (`vango`, `mir-vm`, and `rust-lite` in the [quest tree](quest/README.md)).
+- **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) on moq, [rust2-collections](lite/collections/README.md), whose maps a debug build compiles once whatever their key and value types, plus planned Cargo-replacement and compile-CPU tooling (`vango`, `mir-vm`, and the rest of `rust-lite` in the [quest tree](quest/README.md)).
 - **Benchmarks**: [swole](https://github.com/kixel-ai/swole), which counts the [binding benchmark](bench/ffi/README.md)'s instructions, lives in its own repository; `just ffi bench` times it.
 
 Everything here is early; the [quest tree](quest/README.md) holds the plan.
@@ -27,7 +27,7 @@ for one binding and run its tests with `just ffi test -- --exact api_python`.
 Put Just flags for a project after its name, as in `just ffi --list`.
 
 `rust-toolchain-stable.toml` pins stable Rust for Nix. When bumping it, update
-the rustup pins in `kla`, `release`, and `ffi/runtime/std` to match.
+the rustup pins in `kla`, `lite/collections`, `release`, and `ffi/runtime/std` to match.
 `rust2-std` ships its rustup pin, so updating it requires a crate version bump.
 The flake follows Quest's nixpkgs pin so mbx can reuse Rust artifacts built with
 the same C compiler across repositories. A Quest update that moves nixpkgs can

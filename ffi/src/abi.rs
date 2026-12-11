@@ -16,7 +16,7 @@
 //! `MOQ_STATUS_MOVED` is `moq_Status_2`, with `MOQ_STATUS_2_MOVED`. Only the names that
 //! clash change.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rust2_ir::SourceSpan;
 
@@ -1227,7 +1227,7 @@ impl<'a> Abi<'a> {
 		let enums = (0..api.enums.len()).map(|i| (Item::Enum(i), &api.enums[i].home));
 		let objects = (0..api.objects.len()).map(|i| (Item::Object(i), &api.objects[i].home));
 		let callbacks = (0..api.callbacks.len()).map(|i| (Item::Callback(i), &api.callbacks[i].home));
-		let ranges: std::collections::BTreeSet<String> = self
+		let ranges: rust2_collections::BTreeSet<String> = self
 			.ranges
 			.keys()
 			.map(|c| pascal(&c[self.prefix.len() + 1..]))
@@ -2619,7 +2619,7 @@ fn shortest(group: &[Vec<Vec<String>>]) -> Vec<String> {
 					.join("_")
 			})
 			.collect();
-		let mut grow = std::collections::BTreeSet::new();
+		let mut grow = rust2_collections::BTreeSet::new();
 		for (a, b) in (0..group.len()).flat_map(|a| (0..group.len()).map(move |b| (a, b))) {
 			if a == b || names[a] != names[b] {
 				continue;
@@ -2731,7 +2731,7 @@ pub(crate) fn claim(
 /// Names made distinct from each other and from what `taken` names: one taken, or an
 /// earlier one's, takes a trailing `_` until it is neither, never becoming another's own.
 pub(crate) fn unique(names: Vec<String>, taken: impl Fn(&str) -> bool) -> Vec<String> {
-	let mut used = std::collections::BTreeSet::new();
+	let mut used = rust2_collections::BTreeSet::new();
 	(names.iter())
 		.map(|name| {
 			let mut unique = name.clone();
@@ -3202,7 +3202,7 @@ mod tests {
 		for stem in ["new", "out", "out0", "data", "bool", "unix", "errno", "EOF", "ABDAY_1"] {
 			all.extend((0..3).map(|n| format!("{stem}{}", "_".repeat(n))));
 		}
-		let mut by: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+		let mut by: rust2_collections::BTreeMap<String, String> = rust2_collections::BTreeMap::new();
 		for name in &all {
 			let e = escape(name);
 			assert!(!reserved(&e) && !defined(&e) && e != "_", "{name} escapes to {e}");
@@ -3262,7 +3262,7 @@ mod tests {
 			.collect();
 		let api = crate::ir::Api::of(functions);
 		let abi = super::Abi::new(&api, "ns");
-		let stems: std::collections::BTreeSet<String> = outputs.iter().map(|ok| abi.output(&output(ok))).collect();
+		let stems: rust2_collections::BTreeSet<String> = outputs.iter().map(|ok| abi.output(&output(ok))).collect();
 		assert_eq!(stems.len(), outputs.len(), "{stems:?}");
 		assert!(stems.contains("ns_vec_u8") && stems.contains("ns_bytes"), "{stems:?}");
 	}
@@ -3309,7 +3309,7 @@ mod tests {
 		let mut api = crate::ir::Api::of(functions);
 		api.records = vec![record("X_"), record("tuple_u8_X")];
 		let abi = super::Abi::new(&api, "ns");
-		let futures: std::collections::BTreeSet<String> = (outputs.iter())
+		let futures: rust2_collections::BTreeSet<String> = (outputs.iter())
 			.map(|ok| super::Abi::output_future(&abi.output(&output(ok))))
 			.collect();
 		assert_eq!(futures.len(), outputs.len(), "{futures:?}");

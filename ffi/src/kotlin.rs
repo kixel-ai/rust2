@@ -25,7 +25,7 @@
 //! record's other fields encoded; an opaque value of one word returns as that `long`.
 //! An object never closed, and Rust's bytes, are freed once the GC collects them.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 

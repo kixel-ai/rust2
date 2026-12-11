@@ -6,7 +6,7 @@
 //! a hash of each file it wrote beside its check's build. A later export with the same key,
 //! whose files are all still as written, rewrites only its API, with that export's names.
 
-use std::collections::HashSet;
+use rust2_collections::HashSet;
 use std::hash::Hasher;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};

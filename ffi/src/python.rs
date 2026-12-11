@@ -25,7 +25,7 @@
 //! extension's own, which `_register` sets on its class or the module binds, so Python
 //! calls it with no frame of its own; the Python only declares it, for type checkers.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 

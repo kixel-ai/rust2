@@ -1,0 +1,40 @@
+#!/usr/bin/env just --justfile
+#
+# The dev-erased collections, invoked from the repo root as `just lite <recipe>`. Its own
+# workspace on moq's stable toolchain, which its rust-toolchain.toml pins.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Clippy enforced from the compile itself, which the tests share.
+clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(require("clippy-driver"))
+
+default:
+    @just --list
+
+# Lint and format-check the crate, in both profiles: the root names the erased types in one and std's in the other.
+check:
+    cargo clippy --locked --all-targets --all-features -- -D warnings
+    cargo clippy --locked --all-targets --all-features --release -- -D warnings
+    just lint
+
+# Everything `check` verifies besides the clippy compiles, which `test` enforces.
+lint:
+    cargo fmt --all --check
+    cargo shear
+    cargo sort --workspace --check --no-format
+
+# Run the tests in the dev profile, where the root's types are the erased ones, then in release, where they are std's, so a signature that drifts from std's fails one of them.
+test *args:
+    {{ clippy }} cargo nextest run --locked --all-features --no-tests=warn {{ args }}
+    {{ clippy }} cargo nextest run --locked --all-features --no-tests=warn --release {{ args }}
+
+# Run the tests under Miri, which needs the nightly with Miri: in the sanitize shell (nix develop .#sanitize), whose RUST2_TS_TOOLCHAIN carries it. A panicking comparison or drop can leak in std's collections too (rust-lang/rust#47949), so the tests count leaks of their own keys and values and Miri ignores the rest.
+miri:
+    PATH="$RUST2_TS_TOOLCHAIN/bin:$PATH" MIRIFLAGS=-Zmiri-ignore-leaks cargo miri test --locked --all-features
+
+# Apply formatters without changing program behavior.
+fix:
+    cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets --all-features
+    cargo fmt --all
+    cargo shear --fix
+    cargo sort --workspace --no-format

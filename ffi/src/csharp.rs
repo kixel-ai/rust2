@@ -23,7 +23,7 @@
 //! whose method is `MonoPInvokeCallback`. On iOS, where Unity links the library
 //! statically, each function binds to `__Internal`.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rust2_collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};

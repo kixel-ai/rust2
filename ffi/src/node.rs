@@ -3,7 +3,7 @@
 //! the addon, and each JavaScript implements a C function calling it, each value crossing
 //! as [`Cross`] says, so no call makes a JavaScript object.
 
-use std::collections::{BTreeMap, BTreeSet};
+use rust2_collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use crate::abi::{Ty, is_status};
