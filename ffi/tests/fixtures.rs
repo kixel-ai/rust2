@@ -4963,7 +4963,7 @@ fn export_is_relocatable() {
 		// The checkout's own runtime, which moves with it, as each of CI's builds has its own:
 		// what cargo would publish of it, without build output. What cargo generates, such as
 		// Cargo.toml.orig, is on no disk.
-		let runtime = manifest_dir().join("runtime").join("std");
+		let runtime = manifest_dir().join("std");
 		let listed = run(cargo()
 			.args(["package", "--list", "--allow-dirty", "--offline"])
 			.current_dir(&runtime));
