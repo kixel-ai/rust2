@@ -2998,7 +2998,6 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		"checks",
 		"leaf",
 		"idioms",
-		"threads",
 	];
 	let printed = batched("the Python batch", &python(dir, &batch(&cases), true), &cases);
 	for (case, native) in [
@@ -3008,8 +3007,9 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	] {
 		assert_eq!(printed[case], *native, "the Python {case} differs from the native one");
 	}
-	// Each counts what the collector frees, so in an interpreter of its own.
-	for case in ["futures", "owned"] {
+	// Each counts what the collector frees, or, as `threads` does, races threads through
+	// first use, so in an interpreter of its own.
+	for case in ["futures", "owned", "threads"] {
 		python(dir, &[case], true);
 	}
 	for (case, message) in [
@@ -3808,9 +3808,10 @@ const CASE: &str = "\u{1e}case ";
 
 /// The arguments that run `cases` in order in one process of a test driver: `batch` and
 /// their names, `transcript` naming the script the driver runs given none. Only cases that
-/// count no drops across a collection share one, as what an earlier case left the collector
-/// would count; the transcript runs first, so it sees the state a process starts with, then
-/// those whose output is compared, before an uncompared one could print into theirs.
+/// neither count drops across a collection nor race first use share one, as an earlier case
+/// would leave garbage for the collector and first use done; the transcript runs first, so
+/// it sees the state a process starts with, then those whose output is compared, before an
+/// uncompared one could print into theirs.
 fn batch<'a>(cases: &[&'a str]) -> Vec<&'a str> {
 	std::iter::once("batch").chain(cases.iter().copied()).collect()
 }

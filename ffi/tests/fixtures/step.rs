@@ -180,16 +180,16 @@ impl Step<'_> {
 	}
 }
 
-/// What a stamp keeps of `key`: its digest, as the key holds the environment's values, such as
-/// a registry token, that no file should.
+/// The digest of `key`, which a stamp keeps in its place, as the key holds the environment's
+/// values, such as a registry token, that no file should.
 fn keyed(key: &str) -> [u8; 8] {
 	let mut hasher = DefaultHasher::new();
 	hasher.write(key.as_bytes());
 	hasher.finish().to_le_bytes()
 }
 
-/// `key` with each environment value replaced by its digest, which a stamp may keep to say
-/// what changed when a key misses.
+/// `key` with each environment value replaced by its digest, which a stamp keeps to say what
+/// changed when a key misses: its program, arguments, and paths as they are.
 fn redacted(key: &str) -> String {
 	let mut redacted = String::new();
 	for line in key.lines() {
@@ -202,25 +202,26 @@ fn redacted(key: &str) -> String {
 	redacted
 }
 
-/// What differs between the redacted keys `old` and `new`: each line either lacks, by its
-/// kind and what it names, as `read "<path>"`, `env "NAME"`, or `bytes`.
+/// The kind and name of each line only one of the redacted keys `old` and `new` holds, such
+/// as `read "<path>"`, `env "NAME"`, or `bytes`, joined by commas: `key` where neither says,
+/// as for an old stamp or arguments only reordered.
 fn changed(old: &str, new: &str) -> String {
-	if old.is_empty() {
-		return "key".into();
-	}
 	let label = |line: &str| -> String {
-		let mut parts = line.splitn(3, ' ');
-		let kind = parts.next().unwrap_or_default();
-		match (kind, parts.next()) {
-			("read", Some(path)) => format!("read {path}"),
-			("env", Some(name)) => format!("env {}", name.split_once('=').map_or(name, |(name, _)| name)),
-			_ => kind.to_string(),
+		if let Some((path, _digest)) = line.strip_prefix("read ").and_then(|read| read.rsplit_once(' ')) {
+			return format!("read {path}");
 		}
+		if let Some((name, _)) = line.strip_prefix("env ").and_then(|env| env.split_once('=')) {
+			return format!("env {name}");
+		}
+		line.split(' ').next().unwrap_or_default().to_string()
 	};
 	let old: std::collections::BTreeSet<&str> = old.lines().collect();
 	let new: std::collections::BTreeSet<&str> = new.lines().collect();
 	let labels: std::collections::BTreeSet<String> = old.symmetric_difference(&new).map(|line| label(line)).collect();
-	labels.into_iter().collect::<Vec<_>>().join(", ")
+	match labels.is_empty() {
+		true => "key".into(),
+		false => labels.into_iter().collect::<Vec<_>>().join(", "),
+	}
 }
 
 /// Keeps `stamp` only while this process does not panic, but in [`caught`]: the first panic
