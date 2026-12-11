@@ -1,1 +1,1 @@
-ts/fixtures/crates/src/lib.rs:crates_dep+0:1: module `crates_dep` would share its files with the crate of its name
+crates/src/lib.rs:crates_dep+0:1: module `crates_dep` would share its files with the crate of its name

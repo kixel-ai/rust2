@@ -47,6 +47,7 @@ PINS = {
     "kotlinx-coroutines": "http:kotlinx-coroutines",
     "xz-java": "http:xz-java",
     "netstandard-ref": "http:netstandard-ref",
+    "babel-parser": "http:babel-parser",
     "python314t": "http:python-314t",
     "python315t": "http:python-315t",
     "python315": "http:python-315",

@@ -1,7 +1,9 @@
 // Turn each declaration an old consumer saw into type checks against the replacement module.
-import { parse } from "npm:@babel/parser@8.1.3";
+// The parser comes by file URL, which the flake and mise.windows.toml pin, so no run reaches npm.
+const [declarations, parser] = Deno.args;
+const { parse } = await import(parser);
 
-const source = Deno.readTextFileSync(Deno.args[0]);
+const source = Deno.readTextFileSync(declarations);
 const { program } = parse(source, { sourceType: "module", plugins: [["typescript", { dts: true }]] });
 const text = node => source.slice(node.start, node.end);
 

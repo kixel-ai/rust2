@@ -331,7 +331,7 @@ module variant its highest package names. This is one of the open picks in the f
 
 ## Follow-ups
 
-- Per-language std packages (all eight packages are now in the tree over the `rust2-std` runtime crate, with NuGet setup tracked in [ffi-nuget-std-setup](/quest/m3/ffi-nuget-std-setup.md) and first cut verification in [verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
+- Per-language std packages (all eight packages are now in the tree over the `rust2-std` runtime crate, with NuGet trusted publishing already configured and first cut verification in [verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
 - [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md): binding packages per
   crate over one native library per family, `--import` ownership of types, native variants
   and their selection, and the Go dead-strip gap.

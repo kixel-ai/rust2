@@ -16,6 +16,11 @@ resolver = "3"
 # Every suppression says why, so the next lint audit can judge it.
 allow_attributes_without_reason = "warn"
 
+[features]
+# Test-only: `RUST2_RELEASE_TEST_STUB` skips rustdoc and `cargo-semver-checks` in the planner and
+# workflow tests. Refused in any build without debug assertions, such as the shipped release build.
+test-stub = []
+
 [dependencies]
 anyhow = "1.0.105"
 flate2 = "1.1.11"
