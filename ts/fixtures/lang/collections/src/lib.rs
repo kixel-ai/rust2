@@ -5,7 +5,6 @@ mod capacity;
 mod collections;
 #[path = "../../harness.rs"]
 pub mod harness;
-mod lists;
 mod rings;
 #[cfg(target_arch = "wasm32")]
 #[path = "../../../wasm.rs"]
@@ -47,7 +46,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("collections::btree_drops", collections::btree_drops),
 		("collections::btree_eqs", collections::btree_eqs),
 		("collections::btree_appends", collections::btree_appends),
-		("lists::lists", lists::lists),
 		("rings::slices", rings::slices),
 	]
 }

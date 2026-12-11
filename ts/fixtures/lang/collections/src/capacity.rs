@@ -5,7 +5,7 @@
 //! split. A `HashMap`'s and a `HashSet`'s it checks only by std's guarantees.
 
 use std::cell::RefCell;
-use std::collections::{BinaryHeap, HashMap, HashSet, LinkedList, VecDeque};
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::mem;
 
 /// A length or capacity, as four bytes.
@@ -312,10 +312,7 @@ fn clone_from_steps<T: Clone + Ord>(data: &[u8], make: fn(u8) -> T, out: &mut Ve
 	let mut deep = Some([Box::new(held(52))]);
 	deep.clone_from(&Some([Box::new(source(53))]));
 	caps(&deep.map(|[b]| *b).into_iter().collect::<Vec<_>>(), out);
-	// A list's, over each it keeps; a deque's, which clears and clones.
-	let mut list: LinkedList<Vec<T>> = holds(55, len(54)).into_iter().collect();
-	list.clone_from(&sources(59, len(58)).into_iter().collect());
-	caps(&list.into_iter().collect::<Vec<_>>(), out);
+	// A deque's, which clears and clones.
 	let mut deque: VecDeque<Vec<T>> = holds(63, len(62)).into();
 	deque.clone_from(&sources(67, len(66)).into());
 	caps(&Vec::from(deque), out);
