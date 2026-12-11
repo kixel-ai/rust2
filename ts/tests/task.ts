@@ -65,7 +65,6 @@ export interface Fixture<V, S> {
 		indexed(log: Log, id: number, arg: number): void;
 		orders(log: Log, id: number, arg: number): void;
 		compared(log: Log, id: number, arg: number): void;
-		lists(log: Log, id: number, arg: number): void;
 		searched(log: Log, id: number, arg: number): void;
 	};
 	futures: {
@@ -347,7 +346,6 @@ const steps: [string, (r: Run<unknown>, arg: number) => void][] = [
 			if (c !== undefined) r.exec.spawn(r.f.futures.wakers(r.f.Channel.consumer(r.channels[c]), guard(r)));
 		},
 	],
-	["lists", (r, arg) => r.f.drops.lists(r.log, 1000 * r.exec.tasks.length, arg)],
 	[
 		"closures",
 		(r, arg) => {
@@ -474,8 +472,6 @@ export const cases: Uint8Array[] = [
 	...Array.from({ length: 8 }, (_, arg) => script(["orders", arg])),
 	// What std's comparisons of iterators drop.
 	...Array.from({ length: 9 }, (_, arg) => script(["compared", arg])),
-	// What a `LinkedList` drops, and when.
-	...Array.from({ length: 8 }, (_, arg) => script(["lists", arg])),
 	// Where std drops a closure given to a string's search or edit.
 	...Array.from({ length: 9 }, (_, arg) => script(["searched", arg])),
 	// Wakers' identities, as kio's `Polling` keeps one: a task's own across its polls, then

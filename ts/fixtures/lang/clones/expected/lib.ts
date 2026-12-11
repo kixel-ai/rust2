@@ -160,14 +160,12 @@ export function drop$tuple4_boxed_Box_slice_clones_Logged_boxed_Box_slice_clones
 	rs.dropAll(_1[3], drop$array1_clones_Logged);
 }
 
-export function drop$tuple7_Vec_clones_Kept_Vec_clones_Kept_array1_array2_clones_Kept_Option_clones_Kept_array2_clones_Slot_collections_LinkedList_clones_Kept_collections_LinkedList_clones_Kept(_1: [rs.Vec<Kept.Kept>, rs.Vec<Kept.Kept>, Kept.Kept[][], Kept.Kept | undefined, Slot.Slot[], rs.LinkedList<Kept.Kept>, rs.LinkedList<Kept.Kept>]): void {
+export function drop$tuple5_Vec_clones_Kept_Vec_clones_Kept_array1_array2_clones_Kept_Option_clones_Kept_array2_clones_Slot(_1: [rs.Vec<Kept.Kept>, rs.Vec<Kept.Kept>, Kept.Kept[][], Kept.Kept | undefined, Slot.Slot[]]): void {
 	rs.dropVec(_1[0]);
 	rs.dropVec(_1[1]);
 	rs.dropAll(_1[2], drop$array2_clones_Kept);
 	rs.drop(_1[3]);
 	rs.dropAll(_1[4], drop$clones_Slot);
-	rs.listDrop(_1[5], rs.drop);
-	rs.listDrop(_1[6], rs.drop);
 }
 
 /**

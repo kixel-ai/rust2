@@ -308,10 +308,6 @@ name = "lang-lengths-fixture"
 version = "0.0.0"
 
 [[package]]
-name = "lang-lists-fixture"
-version = "0.0.0"
-
-[[package]]
 name = "lang-locals-fixture"
 version = "0.0.0"
 

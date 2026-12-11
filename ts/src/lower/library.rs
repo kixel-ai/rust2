@@ -176,8 +176,6 @@ pub(crate) enum Std {
 	BTreeSet,
 	/// `rs.VecDeque`, a ring buffer.
 	VecDeque,
-	/// `rs.LinkedList`, nodes linked both ways.
-	LinkedList,
 	/// `rs.BinaryHeap`, std's max-heap in an array, and `rs.PeekMut`, its greatest element lent.
 	BinaryHeap,
 	PeekMut,
@@ -319,7 +317,6 @@ impl Std {
 			(rustc_span::Symbol::intern("BTreeMap"), Self::BTreeMap),
 			(rustc_span::Symbol::intern("BTreeSet"), Self::BTreeSet),
 			(rustc_span::Symbol::intern("VecDeque"), Self::VecDeque),
-			(rustc_span::Symbol::intern("LinkedList"), Self::LinkedList),
 			(rustc_span::Symbol::intern("BinaryHeap"), Self::BinaryHeap),
 			(rustc_span::Symbol::intern("Duration"), Self::Duration),
 		] {
@@ -501,22 +498,9 @@ pub(crate) fn empty_iter(tcx: TyCtxt<'_>, did: DefId) -> bool {
 	is_std(tcx, did) && std_path(tcx, did) == ["iter", "sources", "empty", "Empty"]
 }
 
-/// Whether `did` is a list's `Iter`, `IterMut`, or `IntoIter`.
-fn list_iter(tcx: TyCtxt<'_>, did: DefId) -> bool {
-	is_std(tcx, did)
-		&& matches!(
-			std_path(tcx, did)
-				.iter()
-				.map(String::as_str)
-				.collect::<Vec<_>>()
-				.as_slice(),
-			["collections", "linked_list", "Iter" | "IterMut" | "IntoIter"]
-		)
-}
-
 /// Whether `Default::default()` of `ty` is an iterator that yields nothing.
 pub(crate) fn empty_default(tcx: TyCtxt<'_>, ty: Ty<'_>) -> bool {
-	matches!(ty.kind(), ty::Adt(adt, _) if empty_iter(tcx, adt.did()) || list_iter(tcx, adt.did()))
+	matches!(ty.kind(), ty::Adt(adt, _) if empty_iter(tcx, adt.did()))
 }
 
 /// Whether a `ty`'s value is a JS string: a `str` or a `Box<str>`.
@@ -1218,10 +1202,6 @@ pub(super) fn none_last(owner: &str, name: &str) -> bool {
 					| "remove"
 					| "swap_remove_front"
 					| "swap_remove_back"
-			)
-			| (
-				"LinkedList",
-				"pop_front" | "pop_back" | "front" | "back" | "front_mut" | "back_mut"
 			)
 			| ("BinaryHeap", "pop" | "peek")
 			| ("HashSet", "get" | "take" | "replace")
@@ -3571,7 +3551,6 @@ fn std_clone_from<'tcx>(
 			let fns = vec![super::collections::clone_fn(b, elem, span), b.t.dropper(elem, span)];
 			Ok(("dequeCloneFrom", trimmed(fns)))
 		}
-		(Some(Std::LinkedList), Some(elem)) => Ok(("listCloneFrom", clone_from_fns(b, elem, span))),
 		// Of two `Some`s, what one holds clones over the other's by its own `clone_from`.
 		(Some(Std::Option), Some(inner)) => {
 			let clone = super::collections::clone_fn(b, inner, span);
@@ -4379,8 +4358,6 @@ pub(crate) fn default_value<'tcx>(
 	Some(match ty.kind() {
 		_ if nothing(tcx, ty) => Expr::undefined(),
 		ty::Adt(adt, _) if empty_iter(tcx, adt.did()) => b.zero_sized_std(ty, Vec::new(), span).ok()?,
-		// A list's iterators, over an empty list.
-		ty::Adt(adt, _) if list_iter(tcx, adt.did()) => Expr::rs("listIter", vec![Expr::rs("listNew", Vec::new())]),
 		ty::Tuple(parts) => Expr::Array(parts.iter().map(|t| part(b, t, out)).collect()),
 		ty::Array(elem, n) => {
 			let n = n.try_to_target_usize(tcx)?;

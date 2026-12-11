@@ -19,7 +19,7 @@ Keep the repository's living work organized as visible, versioned quests, groupe
 - **m4** holds long-term research ([the rustc fork ledger](/quest/m4/fork.md)).
 
 Charter and standing rules:
-- `rust2` holds new Rust projects until each earns its own repository, as [kixel-ai/crabx](https://github.com/kixel-ai/crabx) and [kixel-ai/swole](https://github.com/kixel-ai/swole) did (`kla`, `rust2-release`, and `vango` live here alongside `rust2-ffi` and `rust2-ts`; `rust2-lean` and `rust2-pub` remain in the workspace until [delete-lean-and-pub](/quest/m0/delete-lean-and-pub.md) removes them).
+- `rust2` holds new Rust projects until each earns its own repository, as [kixel-ai/crabx](https://github.com/kixel-ai/crabx) and [kixel-ai/swole](https://github.com/kixel-ai/swole) did (`kla`, `rust2-release`, and `vango` live here alongside `rust2-ffi` and `rust2-ts`).
 - One Rust codebase callable from any language or framework, with no manual wrappers or annotations. Safety, exact semantics, and avoiding refusals rank first, performance second, ergonomics third.
 - In browsers, `rust2-wasm` is `moq`'s route for compute/`unsafe` crates and `rust2-ts` is the separate binary for pure safe-Rust DOM/Web-API orchestration, sharing `@rust2/std` at crate boundaries.
 - Fleet build/test CPU is a first-class engineering priority (`vango`, `rust-lite`, `mir-vm`, and the 100x performance workflows targeting [generation time](/quest/m3/generation-time.md), [frame delivery](/quest/m2/frame-delivery.md), and edit-to-test-verdict CPU): ship worthwhile measured gains incrementally, prototype across compiler/cache/API boundaries when measurements justify it, and keep a compiler fork gated on [the fork ledger](/quest/m4/fork.md).

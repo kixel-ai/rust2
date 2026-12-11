@@ -10,10 +10,9 @@ directory stands for a file added to it, which changes what a listing of it read
 the module only looked at, never opened, for its addition or removal, which is all such a look
 reads, as cargo looks for every workspace member's targets.
 
-Ignored paths, such as target directories, are no source a diff touches. rust2-lean's
-comparisons, lean, which only its own diff selects by design, have nothing to check here. A
-module's builds must run cold, outside a compilation cache, since a cached build reads no
-source it would compile.
+Ignored paths, such as target directories, are no source a diff touches. A module's builds
+must run cold, outside a compilation cache, since a cached build reads no source it would
+compile.
 """
 
 import os
@@ -252,8 +251,6 @@ def main():
     # A module's name also names the directory its failed traces are kept in.
     if not modules or not all(re.fullmatch(r"[a-z]+", m) for m in modules):
         raise SystemExit(__doc__.split("\n\n")[1])
-    if "lean" in modules:
-        raise SystemExit("only lean's own diff selects it, by design")
     if shutil.which("strace") is None:
         raise SystemExit("strace is not on PATH")
     root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,

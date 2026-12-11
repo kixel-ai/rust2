@@ -2015,66 +2015,62 @@ export function adapted(data: rs.ByteSlice, out: rs.ByteVec): void {
 		_113[0].v = _113[0].v ^ _113[1].v;
 		_113[1].v = 0;
 	}
-	const lists: rs.Iter<rs.Place<rs.u8>> = rs.listIter(rs.listNew());
-	const owned: rs.Iter<rs.Place<rs.u8>> = rs.listIter(rs.listNew());
 	rs.iterEmpty() as rs.Iter<rs.Place<rs.u8>>;
-	const _124: rs.Iter<rs.Place<rs.u8>> = rs.iterChain(rs.iterEmpty() as rs.Iter<rs.Place<rs.u8>>, rs.iterSliceMut(rs.byteVecSlice(v)));
-	const _123: rs.Iter<rs.Place<rs.u8>> = rs.iterChain(_124, lists);
-	const _122: rs.Iter<rs.Place<rs.u8>> = rs.iterChain(_123, owned);
-	const iter9: rs.Iter<rs.Place<rs.u8>> = _122;
+	const _120: rs.Iter<rs.Place<rs.u8>> = rs.iterChain(rs.iterEmpty() as rs.Iter<rs.Place<rs.u8>>, rs.iterSliceMut(rs.byteVecSlice(v)));
+	const iter9: rs.Iter<rs.Place<rs.u8>> = _120;
 	while (true) {
-		const _128: rs.Place<rs.u8> | rs.Done = iter9.next();
-		if (_128 === rs.DONE) {
+		const _124: rs.Place<rs.u8> | rs.Done = iter9.next();
+		if (_124 === rs.DONE) {
 			break;
 		}
-		const _133: rs.u8 = _128.v;
-		_128.v = rs.u8WrappingSub(_133, 1);
+		const _129: rs.u8 = _124.v;
+		_124.v = rs.u8WrappingSub(_129, 1);
 	}
 	rs.iterExtendBytes(out, rs.iterSlice(rs.byteVecView(v)), undefined, true);
-	const _137: rs.u8 | undefined = opt.v;
-	rs.iterExtendBytes(out, rs.iterOption(_137), undefined, true);
-	const _140: rs.Iter<rs.u8> = rs.iterResult(res.v);
-	const _143: rs.Result<rs.u8, rs.u8> = asRef$1pwjn59(res.v);
-	const _142: rs.u8 | undefined = err$1igyjfc(_143);
-	const _139: rs.Iter<rs.u8> = rs.iterChain(_140, rs.iterOption(_142));
-	rs.iterExtendBytes(out, _139, undefined, true);
+	const _133: rs.u8 | undefined = opt.v;
+	rs.iterExtendBytes(out, rs.iterOption(_133), undefined, true);
+	const _136: rs.Iter<rs.u8> = rs.iterResult(res.v);
+	const _139: rs.Result<rs.u8, rs.u8> = asRef$1pwjn59(res.v);
+	const _138: rs.u8 | undefined = err$1igyjfc(_139);
+	const _135: rs.Iter<rs.u8> = rs.iterChain(_136, rs.iterOption(_138));
+	rs.iterExtendBytes(out, _135, undefined, true);
 	const copy: rs.ByteVec = rs.byteVecFrom(rs.byteVecView(v));
-	const _148: rs.u8 | undefined = opt.v;
-	other.v = option_map$0qov5v6(_148, (x: rs.u8): rs.u8 => {
+	const _144: rs.u8 | undefined = opt.v;
+	other.v = option_map$0qov5v6(_144, (x: rs.u8): rs.u8 => {
 		return x ^ 1;
 	});
-	const _152: rs.ByteSlice = rs.byteVecSlice(copy);
-	const _151: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_152));
-	const _150: boolean = rs.iterEq(_151, rs.iterSliceMut(rs.byteVecSlice(v)), (a0: rs.u8, a1: rs.Place<rs.u8>): boolean => {
+	const _148: rs.ByteSlice = rs.byteVecSlice(copy);
+	const _147: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_148));
+	const _146: boolean = rs.iterEq(_147, rs.iterSliceMut(rs.byteVecSlice(v)), (a0: rs.u8, a1: rs.Place<rs.u8>): boolean => {
 		return a0 === a1.v;
 	}, true);
-	const _157: rs.ByteSlice = rs.byteVecSlice(copy);
-	const _156: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_157));
-	const _155: boolean = !rs.iterEq(_156, rs.iterSliceMut(rs.byteVecSlice(v)), (a02: rs.u8, a12: rs.Place<rs.u8>): boolean => {
+	const _153: rs.ByteSlice = rs.byteVecSlice(copy);
+	const _152: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_153));
+	const _151: boolean = !rs.iterEq(_152, rs.iterSliceMut(rs.byteVecSlice(v)), (a02: rs.u8, a12: rs.Place<rs.u8>): boolean => {
 		return a02 === a12.v;
 	}, true);
-	const _163: rs.ByteSlice = rs.byteVecSlice(copy);
-	const _162: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_163));
-	const _161: rs.Iter<rs.u8> = rs.iterSkip(_162, 1);
-	const _160: boolean = rs.iterEq(_161, rs.iterSliceMut(rs.byteVecSlice(v)), (a03: rs.u8, a13: rs.Place<rs.u8>): boolean => {
+	const _159: rs.ByteSlice = rs.byteVecSlice(copy);
+	const _158: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_159));
+	const _157: rs.Iter<rs.u8> = rs.iterSkip(_158, 1);
+	const _156: boolean = rs.iterEq(_157, rs.iterSliceMut(rs.byteVecSlice(v)), (a03: rs.u8, a13: rs.Place<rs.u8>): boolean => {
 		return a03 === a13.v;
 	}, true);
-	const _167: rs.Iter<rs.u8> = rs.iterOption(opt.v);
-	const _166: boolean = rs.iterEq(_167, rs.iterOption(rs.optionAsMut(other)), (a04: rs.u8, a14: rs.Place<rs.u8>): boolean => {
+	const _163: rs.Iter<rs.u8> = rs.iterOption(opt.v);
+	const _162: boolean = rs.iterEq(_163, rs.iterOption(rs.optionAsMut(other)), (a04: rs.u8, a14: rs.Place<rs.u8>): boolean => {
 		return a04 === a14.v;
 	}, true);
-	const _171: rs.Iter<rs.u8> = rs.iterResult(res.v);
-	const _170: boolean = rs.iterEq(_171, rs.iterOption(rs.optionAsMut(opt)), (a05: rs.u8, a15: rs.Place<rs.u8>): boolean => {
+	const _167: rs.Iter<rs.u8> = rs.iterResult(res.v);
+	const _166: boolean = rs.iterEq(_167, rs.iterOption(rs.optionAsMut(opt)), (a05: rs.u8, a15: rs.Place<rs.u8>): boolean => {
 		return a05 === a15.v;
 	}, true);
-	const _175: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const all: boolean[] = [_150, _155, _160, _166, _170, !rs.iterEq(_175, rs.iterOption(rs.resultAsMut(res)), (a06: rs.u8, a16: rs.Place<rs.u8>): boolean => {
+	const _171: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const all: boolean[] = [_146, _151, _156, _162, _166, !rs.iterEq(_171, rs.iterOption(rs.resultAsMut(res)), (a06: rs.u8, a16: rs.Place<rs.u8>): boolean => {
 		return a06 === a16.v;
 	}, true)];
-	const _178: Uint8Array = rs.bytesMap(all, (a07: boolean): rs.u8 => {
+	const _174: Uint8Array = rs.bytesMap(all, (a07: boolean): rs.u8 => {
 		return a07 ? 1 : 0;
 	});
-	rs.iterExtendBytes(out, rs.iterSlice(_178), undefined, true);
+	rs.iterExtendBytes(out, rs.iterSlice(_174), undefined, true);
 }
 
 /**

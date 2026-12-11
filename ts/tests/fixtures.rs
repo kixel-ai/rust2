@@ -951,7 +951,6 @@ mod lang {
 		joins,
 		keys,
 		lengths,
-		lists,
 		locals,
 		locks,
 		manual,
