@@ -21,7 +21,7 @@ Public API: none, unless the translator drops its `tsc` requirement.
 ## Waiting
 
 - oxc-project/tsrs: [tsrs](https://github.com/oxc-project/tsrs) publishes a stable release
-  as a crate (checked 2026-12-11: newest is the prerelease `7.1.0-rc.3` from 2026-12-10, targeting TypeScript 7.1).
+  as a crate (checked 2026-12-11: newest is the prerelease `tsrs_core` 7.1.0-rc.3 / release v7.1.0-rc.3 from 2026-12-10, targeting TypeScript 7.1).
   Check its latest releases and `cargo info tsrs_core`.
 
 ## Related
