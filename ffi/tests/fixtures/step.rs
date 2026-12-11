@@ -18,6 +18,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+#[path = "driver.rs"]
+mod driver;
+
 /// A build step: its stamp holds the key it last ran with, what it printed, and a digest of
 /// what it wrote, so a run with the same key replays that output instead of running it.
 pub(crate) struct Step<'a> {
@@ -623,6 +626,15 @@ pub(crate) fn once<'a, T: Serialize + DeserializeOwned>(
 		let saved_outcome = outcome.as_ref().map_err(|(message, _)| message);
 		write(&saved, serde_json::to_vec(&(run(), saved_outcome)).unwrap());
 		outcome.unwrap_or_else(|(_, payload)| resume_unwind(payload))
+	})
+}
+
+/// The binary of [`DRIVER`](super::DRIVER), as [`driver::build`] builds it, once a run, as
+/// [`once`] shares it.
+pub(crate) fn driver() -> &'static Path {
+	static DRIVER: OnceLock<PathBuf> = OnceLock::new();
+	once(&DRIVER, "driver", || {
+		driver::build(super::DRIVER, &super::manifest_dir())
 	})
 }
 

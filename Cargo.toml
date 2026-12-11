@@ -1,11 +1,17 @@
 # The nightly workspace: every crate that links rustc's internals, rust2's drivers, on
-# rust-toolchain.toml's nightly. One lockfile, so a change to the driver front end reaches each
-# driver as one graph. Their fixtures, ffi/fixtures and ts/fixtures, are workspaces of their own
-# on the same nightly, so a fixture's manifest reaches only its module; kla and rust2-std are
-# workspaces of their own on stable.
+# rust-toolchain.toml's nightly, with the integration tests of rust2-ffi and rust2-ts, packages
+# apart from their driver so an edit to it rebuilds none of them. One lockfile, so a change to
+# the driver front end reaches each driver as one graph. Their fixtures, ffi/fixtures and
+# ts/fixtures, are workspaces of their own on the same nightly, so a fixture's manifest reaches
+# only its module; kla and rust2-std are workspaces of their own on stable.
 [workspace]
-members = ["driver", "driver/lite", "ffi", "ffi/extract", "ffi/ir", "ts"]
+members = ["driver", "driver/lite", "ffi", "ffi/extract", "ffi/ir", "ffi/tests", "ts", "ts/tests"]
 resolver = "3"
+
+# Mounted by `#[path]` into a copy of an export, which cargo-shear does not follow. Here, as
+# both rust2-ffi and rust2-ffi-tests, whose directory is inside rust2-ffi's, would report them.
+[workspace.metadata.cargo-shear]
+ignored-paths = ["ffi/tests/miri/*.rs"]
 
 [workspace.package]
 edition = "2024"
@@ -32,6 +38,11 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.rust2-ir]
+opt-level = 3
+
+# rust2-ffi's integration tests: the loom models and the runtime's tests run the runtime's code
+# at this level, which their bounds in .config/nextest.toml were measured at.
+[profile.dev.package.rust2-ffi-tests]
 opt-level = 3
 
 # The loom models spend their time in loom's scheduler: optimized, the slowest takes about

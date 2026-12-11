@@ -212,7 +212,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	lock(&checked, &output.1, &picks)?;
 	// The web binding is written when the export serves its target, whose host lacks what
 	// the generated crate may reach: walked in the facade's target directory, where cargo
-	// requests 4 more compilations beside the glue's, which mbx serves.
+	// requests compilations beside the glue's, which mbx serves.
 	if !output.1.join("web").join("index.ts").exists() {
 		return Ok(code);
 	}

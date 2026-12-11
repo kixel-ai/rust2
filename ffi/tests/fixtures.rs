@@ -25,8 +25,12 @@ use std::sync::OnceLock;
 
 use step::Step;
 
+/// The driver the tests run, whose package's directory holds theirs.
+const DRIVER: &str = "rust2-ffi";
+
+/// rust2-ffi's directory, which holds this package.
 fn manifest_dir() -> PathBuf {
-	PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+	Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
 }
 
 /// The nightly workspace's root, whose toolchain the fixtures share.
@@ -47,7 +51,7 @@ fn examples_dir() -> PathBuf {
 
 /// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(env!("CARGO_PKG_NAME"));
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(DRIVER);
 	std::fs::create_dir_all(&dir).unwrap();
 	dir
 }
@@ -134,7 +138,7 @@ fn cargo() -> Command {
 /// The exporter, whose check inherits the test run's cache session. The glue builds with
 /// this checkout's runtime, not the `rust2-std` crates.io holds.
 fn rust2_ffi() -> Command {
-	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-ffi"));
+	let mut cmd = Command::new(step::driver());
 	cmd.env("RUST2_STD", manifest_dir().join("runtime").join("std"));
 	cmd
 }

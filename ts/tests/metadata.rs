@@ -6,6 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "../../ffi/tests/fixtures/driver.rs"]
+mod driver;
+
 /// The crate's module, through edits rustc's query hashes all miss: a longer comment above
 /// the item, another after it, and back.
 const EDITS: [&str; 4] = [
@@ -22,8 +25,9 @@ fn warm_metadata_names_current_sources() {
 	std::fs::create_dir_all(dir.join("src")).unwrap();
 	std::fs::write(dir.join("src/lib.rs"), "pub mod m;\n").unwrap();
 	// As cargo runs it, wrapping rustc, for a crate it compiles plainly: no translation is configured.
+	let exe = driver::build("rust2-ts", Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap());
 	let driver = || {
-		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-ts"));
+		let mut cmd = Command::new(&exe);
 		cmd.arg("rustc").env_remove("RUST2_TS_CONFIG");
 		cmd
 	};
