@@ -8,6 +8,6 @@ Run the `ci` audit: `quest audit ci` prints what it checks, what each finding be
 
 - ci
 
-## Required
+## Scheduled
 
-- [m0](/quest/m0/README.md) - the audit runs after it
+- 2026-12-14 - staggered audit cadence (avoids deadlocking on recurring m0 quests)

@@ -55,8 +55,9 @@ When the flags land, measure on the benchmark's `edit-sync`, a body edit the
 hash can cut off: the `edit-hub` marker is public and appended to the crate
 root, whose module span is the whole file, so it always changes the hash.
 `edit-async` is the case the replay says it misses.
-Record the result in [the fork ledger](/quest/m4/fork.md), whose early cutoff it
-measures, deleting its Parked item only if the result adds a reason or a measured gain.
+Append any new `rustc`-side evidence to [the rustc fork ledger](/quest/m4/fork.md)'s
+`Reasons to fork rustc`, and route Cargo-side cutoff results to
+[vango's ELF splicing and early cutoff quest](/quest/m2/vango-elf-splicing.md).
 
 Public API: a benchmark variant.
 

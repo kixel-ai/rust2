@@ -27,9 +27,10 @@ crosses the ABI, and no buffer is lent mutably.
 
 Then bump the moq pin and export the driver from its crate's `pub` API, with no wrapper.
 At `30f25c04`, the census exports 60% of moq-quic's types and 86% of its methods, and
-none of its traits. It refuses `Endpoint::handle`, `connection::Connection`, `Transmit`,
-and `poll_transmit`'s `&mut Vec<u8>`. Those figures predate the pin at `ffcb7cd9`; measure
-them again at the start, and report the driver crate's coverage before and after.
+none of its traits. It refused `Endpoint::handle`, `connection::Connection`, `Transmit`,
+and `poll_transmit`'s `&mut Vec<u8>` (the `&mut Vec<u8>` gap closes in
+[mut-containers](/quest/m1/ffi-rs/mut-containers.md)). Measure the census again at the
+current pin (`ad55afde` or newer) when this starts, and report coverage before and after.
 
 Public API: the C names moq's bindings get.
 

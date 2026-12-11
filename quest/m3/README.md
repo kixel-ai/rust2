@@ -2,126 +2,14 @@
 
 ## Goal
 
-Work that waits on evidence or has no consumer yet: two waits on upstream's build-speed
-levers ([relink](/quest/m3/relink.md) and [TPDE](/quest/m3/tpde.md)), the translator's features that
-wait on [the gate](/quest/m2/wasm/README.md), the binding targets planned ahead of a
-consumer, and what waits on moq. crabx's GitHub App moved to
-[kixel-ai/crabx](https://github.com/kixel-ai/crabx).
+Work that waits on upstream, `moq`, a release cut, or evidence, plus low-priority follow-ups: upstream build-speed levers ([relink](/quest/m3/relink.md), [TPDE](/quest/m3/tpde.md), [generation-time](/quest/m3/generation-time.md)), low-priority `rust2-ts` follow-ups ([ts-model](/quest/m3/ts-model/README.md), [ts-configless](/quest/m3/ts-configless.md), [ts-fuzz](/quest/m3/ts-fuzz.md), [ts-rustlantis](/quest/m3/ts-rustlantis.md), [ts-tsrs](/quest/m3/ts-tsrs.md)), parked/upstream waits (`nightly-batch`, `ffi-shipping-facade`, `session-quic`, `swift-async-reader`, `swift-bytes-span`, `ts-fma-allowance`, `vango-macos-warm-host`), recurring watches ([semver-checks-watch](/quest/m3/semver-checks-watch.md), [ts-ecosystem-watch](/quest/m3/ts-ecosystem-watch.md)), and the ABI 2 release-cut gate ([verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
 
 ## Plan
 
-Decided with the maintainer on 2026-11-09, in the quest audit:
-
-- ✅ Until [the gate](/quest/m2/wasm/README.md) reports, translator work is only what the
-  gate needs (except the 2026-12-03 [prebuilt rust2-ts release epic](/quest/m2/ts-release/README.md) in m2 and 2026-12-04 [ts-simplify](/quest/m1/ts-simplify/README.md) in m1).
-  The quests here that no consumer calls wait on it:
-  [no `ts.toml`](/quest/m3/ts-configless.md),
-  [browser APIs through wasm-bindgen](/quest/m3/ts-wasm-bindgen/README.md),
-  [type-checking with tsrs](/quest/m3/ts-tsrs.md), which the 2026-11-12 audit found
-  ready with no link to the gate, and (since 2026-12-07, superseding the original rejection
-  of freezing model work) [ts-model](/quest/m3/ts-model/README.md) with
-  [routes](/quest/m3/ts-model/routes.md). This
-  supersedes, until then, the 2026-10-27 decision that rust2 aims to support all of std,
-  so a generic std gap was planned here even when moq never calls it. Rejected:
-  continuing as before.
-- ✅ C# and Unity, a Node-API addon, React Native, and a WASI target are planned here
-  before any consumer asks, since they are the targets a media SDK's users expect: LiveKit ships Python, Node,
-  Unity, and React Native over its Rust core. Each waited on
-  the exporter epic, so it copies the settled C ABI,
-  types, and checks. Rejected: none until a consumer asks. Not planned: Java without
-  Kotlin (the JNI library serves it, and Android has no FFM API), Ruby, PHP, Elixir, Lua, and game engines.
-
-The WASI report ([kixel-ai/rust2#967](https://github.com/kixel-ai/rust2/pull/967), 2026-11-22)
-dropped the WASI target. A WASI host should load the exporter's C ABI as a wasm32-wasip1
-core module: the api fixture's C script runs that way under wasmtime, matching native Rust,
-and calls of the binding benchmark's shapes cost 8 to 48 ns from wasmtime or wazero, with
-returned bytes lent at any size. Calls into a component cost 13 to 21 times as much, copy
-every byte, and lose the C ABI's rules: an imported closure cannot take the library's own
-objects, a failed check traps and locks the whole store, a cancelled future can lose its
-value, and NaN payloads may change. Of the runtimes a host language embeds, only Rust's
-wasmtime and JavaScript's jco run p3 components. A core module still needs a binding per
-host language over its runtime, as the web target's is over JavaScript, so none is planned
-until a host asks for one.
-
-The Node report ([kixel-ai/rust2#970](https://github.com/kixel-ai/rust2/pull/970), 2026-11-22)
-kept the Node-API addon and dropped a thin file over `node:ffi`. On
-bench/ffi's cases from Node 26, the addon was fastest on every per-call case, against the
-web target and `node:ffi`, and it alone takes a call into JavaScript from Rust's own thread, which
-moq-tokio's every wake is and the web target cannot build. `node:ffi` aborts on one, has
-no struct type, and was slower than the web target on every per-call case.
-The generated addon ([the binding](/ffi/README.md#node)) runs moq's script, its QUIC session
-included, on Node, Bun, and Deno. Each native function converts its own arguments, holds
-its handles, and throws a failed status. For the measured cost, see
-[the benchmark](/bench/ffi/README.md#node-api); a call while JavaScript holds a token still hands
-off to a worker thread.
-
-Decided with the maintainer on 2026-11-12, in the quest audit:
-
-- ✅ [TPDE](/quest/m3/tpde.md) moves here from m4: it is an upstream build-speed lever the
-  benchmark measures, which is what m3 holds, and the nearest of them to clearing.
-  Rejected: m4.
-- ✅ The Cranelift retrial is deleted. `bench/build/README.md` already holds its verdict:
-  12% less CPU cold and 4% warm, on CI that is usually warm, and enabling unwinding can
-  only shrink that. Its two upstream waits
-  ([rustc_codegen_cranelift#1567](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1567)
-  and [#1712](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1712)) were
-  still open. Rejected: keeping it with the ceiling stated.
-- ✅ [The dead `pub` spike](https://github.com/kixel-ai/rust2/pull/763) joins with no consumer waiting. Considered and left out: a build doctor
-  that ranks why an edit rebuilt slowly, which conflicts with build speed keeping only
-  what costs nothing; a cancel-safety report for exported futures, likely mostly false
-  positives; a general semver checker, which cargo-semver-checks is taking into cargo; a
-  Rust generator over the C ABI as a rebuild firewall; and driver-generated derives,
-  since proc macros measured 0.2% of a clean build
-  ([#64](https://github.com/kixel-ai/rust2/pull/64)).
-
-The [dead `pub` spike](https://github.com/kixel-ai/rust2/pull/763) finished on
-2026-11-13 with a go for a compiler-validated audit that preserves original resolved
-references, which [rust2-pub](/driver/pub/README.md) now is. The raw
-graph still fails moq publicity checks. A compiler-only narrowing loop can silently
-redirect method dispatch: the native fixture changes 99 to 3, while the graph
-retains the original method. Neither alone is an automatic cleanup tool, and
-neither establishes the absence of external API consumers. The PR holds the census,
-collective mutation checks and comparison.
-
-Decided with the maintainer on 2026-11-13, for
-[rust2-pub](https://github.com/kixel-ai/rust2/pull/785):
-
-- ✅ Validation fingerprints every item as rustc's HIR printer prints it after macro
-  expansion, which leaves visibility out, and traces a changed item back through the
-  macro calls it came from to the narrowed `pub` they read. It replaces the derive
-  fingerprint and the rule that kept every `pub` passed to a macro. Rejected: adding a
-  check per macro kind, where each review round found one more.
-- ✅ What a published crate exports, and all of an unpublished library the audit never
-  runs, stays public. Rejected: also reporting a published crate's unused exports as
-  breaking narrowings.
-- ✅ Applying the findings is follow-up work: rust2's here (applied), and moq's in moq's
-  own quest tree.
-- ✅ (2026-11-14) Validation reads narrowed source through rustc's in-memory
-  `FileLoader` overlay, and the README's Limits names the gap: a build script or proc
-  macro that reads a source file with `std::fs` sees it unnarrowed. Nothing reports
-  which files such code reads, so no check can refuse just those crates. Rejected:
-  validating on a copied tree each round, which also copies the target dir and every
-  path dependency.
-
-Decided with the maintainer on 2026-11-07, the unsafe policy, to stop one-off fixes for
-ever rarer `unsafe`:
-
+Standing `rust2-ts` unsafe policy (decided 2026-11-07, updated 2026-12-04):
 1. ✅ Safe Rust is the contract, and where translation effort goes.
-2. ✅ `unsafe` inside std and common crates is wrapped at their safe API, as std,
-   `hashbrown`, `bytes`, [tokio's channels](/ts/src/lower/tokio.rs), and
-   [smallvec](/ts/src/lower/smallvec.rs) are, rather than translated.
-3. ✅ Rust-to-TypeScript translation refuses raw-pointer dereferences and arithmetic, unions,
-   and explicit `std::alloc` operations at the source span. Raw-pointer equality requires both
-   operands to be made in the comparing body from live references, `Arc::as_ptr`, `Rc::as_ptr`,
-   `Weak::as_ptr`, or null. Only storage markers, shared borrows, temporary copies, bounds
-   checks, and allow-listed pure standard-library accessors may intervene. Bind both references
-   first so the pointers are made at the comparison.
-4. ✅ An `unsafe`-heavy crate a consumer needs is compiled to WASM behind its public API
-   rather than fixed construct by construct, through
-   [rust2-wasm](/quest/m2/wasm/README.md) once it exists. Mixing a translated crate with
-   one compiled so is not planned until a consumer needs it.
-Decided with the maintainer on 2026-11-18, in the per-language audit: ✅
-free-threaded CPython through abi3t went here with no
-consumer, after m1's refusal fixes the crash; the translator's
-[fuzzing](/quest/m3/ts-fuzz.md) and [random MIR programs](/quest/m3/ts-rustlantis.md) wait
-on the gate.
+2. ✅ `unsafe` inside `std` and common crates is wrapped at their safe API (`std`, `hashbrown`, `bytes`, [tokio's channels](/ts/src/lower/tokio.rs), [smallvec](/ts/src/lower/smallvec.rs)) rather than translated.
+3. ✅ Rust-to-TypeScript translation refuses raw-pointer dereferences and arithmetic, unions, and explicit `std::alloc` operations at the source span. Raw-pointer equality requires both operands to be made in the comparing body from live references, `Arc::as_ptr`, `Rc::as_ptr`, `Weak::as_ptr`, or null.
+4. ✅ An `unsafe`-heavy or compute crate a browser consumer needs compiles to WASM behind its public API through `rust2-wasm`, interoperating with `rust2-ts` crates over `@rust2/std`.
+
+Binding targets not planned without a consumer: Java without Kotlin (JNI serves it and Android lacks FFM), Ruby, PHP, Elixir, Lua, game engines other than Unity, and WASI Component Model (dropped in [PR #967](https://github.com/kixel-ai/rust2/pull/967); WASI hosts load the C ABI as a `wasm32-wasip1` core module).

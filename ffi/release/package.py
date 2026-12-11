@@ -317,10 +317,12 @@ def python_floor(export, abi="abi3"):
 
 
 def licenses(info):
-    """The license files the package names, or else those beside its manifest or workspace."""
+    """The license files the package names, or else those beside its manifest, its workspace, or its repository's root."""
     if info["license_file"]:
         return [Path(info["dir"]) / info["license_file"]]
-    for root in (Path(info["dir"]), Path(info["workspace"])):
+    workspace = Path(info["workspace"])
+    repository = next((root for root in (workspace, *workspace.parents) if (root / ".git").exists()), workspace)
+    for root in (Path(info["dir"]), workspace, repository):
         found = sorted(p for p in root.iterdir() if p.is_file() and re.match(r"(LICEN[CS]E|COPYING)", p.name))
         if found:
             return found
@@ -1471,9 +1473,14 @@ def std_web_compatible(previous, declarations, what, before):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "previous.d.ts").write_bytes(previous)
-        script = Path(__file__).with_name("web_abi.mjs")
-        probes = subprocess.run(["deno", "run", "--no-config", "--frozen", f"--lock={script.with_suffix('.lock')}",
-                                 "--allow-read=previous.d.ts", str(script), "previous.d.ts"],
+        parser = os.environ.get("BABEL_PARSER")
+        if not parser:
+            raise SystemExit("the web std package's compatibility check needs BABEL_PARSER, @babel/parser's "
+                             "lib/index.js, as the dev shell and mise.windows.toml set")
+        parser = Path(parser).resolve()
+        probes = subprocess.run(["deno", "run", "--no-config", "--no-lock", "--no-remote", "--no-npm",
+                                 f"--allow-read=previous.d.ts,{parser}", str(Path(__file__).with_name("web_abi.mjs")),
+                                 "previous.d.ts", parser.as_uri()],
                                 cwd=root, check=True, stdout=subprocess.PIPE).stdout
         (root / "candidate.ts").write_bytes(declarations + b"\n" + probes)
         (root / "deno.json").write_text(json.dumps({"compilerOptions": {
@@ -2861,6 +2868,12 @@ def reproducible(info, export_dir, target, install=None):
         str(export_dir): "/export",
         os.environ.get("CARGO_HOME") or str(Path.home() / ".cargo"): "/cargo",
     }
+    # The rust2-std the export patches in, such as a checkout's under RUST2_STD, from anywhere.
+    manifest = Path(export_dir) / "Cargo.toml"
+    if manifest.is_file():
+        runtime = tomllib.loads(manifest.read_text(encoding="utf-8")).get("patch", {}).get("crates-io", {}).get("rust2-std", {})
+        if "path" in runtime:
+            named[os.path.normpath(Path(export_dir) / runtime["path"])] = "/rust2-std"
     pairs = {path: new for old, new in named.items() for path in (old, os.path.realpath(old))}
     # The deepest last, which rustc prefers where one directory holds another.
     pairs = sorted(pairs.items(), key=lambda pair: len(pair[0]))

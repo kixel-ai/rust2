@@ -1,0 +1,9 @@
+# rust2-ffi's fixtures, a workspace of their own on rust-toolchain.toml's nightly, apart from the
+# nightly workspace, so a fixture's manifest reaches only ffi's tests.
+[workspace]
+members = ["api", "dep", "edge", "lacks", "lock", "reject", "tls"]
+resolver = "3"
+
+[workspace.lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"

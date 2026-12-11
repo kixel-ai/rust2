@@ -53,12 +53,9 @@ Prove it with a differential test against native Rust in the api fixture: a stru
 private `Copy` field and a `pub` non-`Copy` one, returned in a `Vec`, passed in a slice,
 copied and changed, and read through a field-copy method, in every binding.
 
-## Waiting
+## Parked
 
-- Maintainer: a consumer whose struct crosses with a private field, which no consumer has
-  while moq's `Frame::created` is a `pub` field. Resume the parked implementation,
-  [#1133](https://github.com/kixel-ai/rust2/pull/1133) (branch `quest/m2/private-field-value`,
-  draft, one-private-field), then settle its open items above.
+- until a consumer has a struct crossing with a private field (no consumer needs this while moq's `Frame::created` is `pub`). Kept in `m2` only because parked draft [PR #1133](https://github.com/kixel-ai/rust2/pull/1133) holds claim branch `quest/m2/private-field-value`; resume from `#1133` and settle the four open items above if a consumer appears.
 
 ## Related
 
