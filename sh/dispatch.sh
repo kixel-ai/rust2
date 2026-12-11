@@ -76,8 +76,6 @@ declare -A scope=(
     [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$|\.github/workflows/(std|bindings)\.yml$)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]='^release/'
-    # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
-    [kla]='^(kla/|sh/frozen\.py$)'
     # The build cache and daemon, on the repo's stable toolchain.
     [vango]='^vango/'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
@@ -90,7 +88,7 @@ declare -A scope=(
     [ts]="^((ts|driver)/|ffi/tests/fixtures/(step|driver)\.rs$|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release kla vango driver ffi ts)
+modules=(lint quest sh package release vango driver ffi ts)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
@@ -280,7 +278,6 @@ check_ffi() {
     env "${stable[@]}" cargo clippy --locked -p rust2-ir --all-targets -- -D warnings
     just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
 }
-check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_vango() { just --justfile vango/justfile "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -300,7 +297,7 @@ test_package() {
 }
 # std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
 test_package_semver() { "$python" -I ffi/release/test_std.py; }
-# The versions release holds are frozen: a change to rust2-std, kla, or a std package under one
+# The versions release holds are frozen: a change to rust2-std or a std package under one
 # needs a new version, rust2-std's abi.txt a new ABI within one's ABI number, and a newer
 # rust2-std patch on that number a Rust API that keeps release's. Read from git, never a
 # registry, so no publish races the check.
@@ -333,8 +330,6 @@ needs test_ffi:two_exports_share_std_swift swiftc
 needs test_ffi:shapes::gate::swift swiftc
 needs test_ffi:corpus::runtime_names_swift swiftc
 test_ffi() { just ffi test; }
-test_kla() { just kla test; }
-test_kla_frozen() { "$python" -I sh/frozen.py "$release" kla; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq
@@ -444,7 +439,7 @@ for phase in "${phases[@]}"; do
             # The freeze's lanes compare with release, which a checkout may hold stale or lack;
             # fetched once here, as concurrent fetches would contend for git's locks. A fetch
             # that fails (offline) leaves a held ref to check against, with a warning.
-            if [[ " ${selected[*]} " =~ \ (package|kla)\  ]] &&
+            if [[ " ${selected[*]} " == *" package "* ]] &&
                 ! GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags --no-prune --no-write-fetch-head origin \
                     "+refs/heads/release:refs/remotes/$release"; then
                 if ! git rev-parse --verify --quiet "$release^{commit}" >/dev/null; then

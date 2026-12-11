@@ -38,6 +38,11 @@ impl Fixture {
 
 /// Serve an owner-only daemon on `sockets` sockets in this runtime, so tests can pause its clock.
 fn serve(sockets: usize) -> Fixture {
+	serve_with(sockets, None)
+}
+
+/// Serve an owner-only daemon on `sockets` sockets, sharing `remote` if given.
+fn serve_with(sockets: usize, remote: Option<crate::Remote>) -> Fixture {
 	let root = tempfile::tempdir().unwrap();
 	#[cfg(unix)]
 	{
@@ -62,7 +67,8 @@ fn serve(sockets: usize) -> Fixture {
 		.iter()
 		.map(|endpoint| Listener::local(endpoint).unwrap())
 		.collect();
-	let daemon = Daemon::new(store, BUDGET, listeners);
+	let mut daemon = Daemon::new(store, BUDGET, listeners);
+	Arc::get_mut(&mut daemon.server).unwrap().link = remote.map(|remote| Arc::new(super::Link::new(remote)));
 	let slots = daemon.server.slots.clone();
 	tokio::spawn(daemon.serve());
 	Fixture {
@@ -465,4 +471,52 @@ async fn waiters_compile_locally_when_a_claim_lapses() {
 	assert_eq!(producer.publish(late).await.unwrap(), CommitOutcome::Stored);
 	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
 	assert!(matches!(client.claim(invocation).await.unwrap(), Claim::Produce(_)));
+}
+
+#[tokio::test]
+async fn lookups_waiting_on_the_remote_hold_none_of_their_sockets_buffers() {
+	// A hub that takes every request and never answers, reporting each action lookup.
+	let (looked_up, mut lookups) = tokio::sync::mpsc::unbounded_channel();
+	let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+	let url = format!("http://{}", listener.local_addr().unwrap());
+	tokio::spawn(async move {
+		loop {
+			let (tcp, _) = listener.accept().await.unwrap();
+			let looked_up = looked_up.clone();
+			let service = hyper::service::service_fn(move |request: http::Request<hyper::body::Incoming>| {
+				if request.uri().path().contains("/ac/") {
+					let _ = looked_up.send(());
+				}
+				std::future::pending::<Result<http::Response<String>, std::convert::Infallible>>()
+			});
+			tokio::spawn(
+				hyper::server::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
+					.serve_connection(hyper_util::rt::TokioIo::new(tcp), service),
+			);
+		}
+	});
+	let root = tempfile::tempdir().unwrap();
+	std::fs::write(root.path().join("token"), "token").unwrap();
+	let remote = crate::Remote::hub(&url, root.path().join("token")).unwrap();
+	let fixture = serve_with(1, Some(remote));
+	fixture.client(0).commit(action("local", None)).await.unwrap();
+
+	// As many lookups as the socket has buffers miss locally and wait on the remote.
+	let mut waiting = JoinSet::new();
+	for index in 0..BUFFERS_PER_SOCKET {
+		let client = fixture.client(0);
+		waiting.spawn(async move {
+			client
+				.lookup(blake3::hash(&[index as u8]))
+				.await
+				.map(|hit| hit.is_some())
+		});
+	}
+	for _ in 0..BUFFERS_PER_SOCKET {
+		lookups.recv().await.unwrap();
+	}
+	// A local hit on the same socket is served at once.
+	let hit = fixture.client(0).lookup(blake3::hash(b"local")).await.unwrap().unwrap();
+	hit.finish(true).await.unwrap();
+	waiting.abort_all();
 }

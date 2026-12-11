@@ -11,7 +11,7 @@ Non-goals: allowing local agent or unreviewed runs to write compile action mappi
 Today every merge group re-runs every selected suite from scratch even when concurrent PRs touch disjoint modules (e.g. PR A touches `ts/` and PR B touches `ffi/`, or a PR is re-queued after an unrelated `main` merge, leaving `rust2-ffi`'s compiled artifacts and inputs byte-identical to a prior trusted run) or when a speculative queue run already built and tested the exact merge-group tree on an idle `public` runner.
 
 Decided 2026-12-10 (maintainer `/quest-plan`, hardened in PR review for strict trust-tier provenance):
-- ✅ Enable `trusted-ci` content-addressed verdict replay and speculative trusted pre-warming in `queue-build.yml`, gated on `rust2-cutover` deploying `vangod` to `public` runners, while preserving the strict one-way trust boundary from [the local cache](/vango/README.md), [remote-hub-and-s3](/quest/m0/vango-cache/remote-hub-and-s3.md), and `queue-build.yml:37-41` (rejected: letting agent/dev sessions warm `trusted-ci` compile action mappings or verdicts, which would let a poisoned action mapping slip an untrusted binary into `main`/`release`; editing `queue-build.yml` before `vangod` reaches the `public` runners, which would wedge the merge queue).
+- ✅ Enable `trusted-ci` content-addressed verdict replay and speculative trusted pre-warming in `queue-build.yml`, gated on `rust2-cutover` deploying `vangod` to `public` runners, while preserving the strict one-way trust boundary from [the local cache](/vango/README.md), [the remote cache](/vango/README.md#remote-cache), and `queue-build.yml:37-41` (rejected: letting agent/dev sessions warm `trusted-ci` compile action mappings or verdicts, which would let a poisoned action mapping slip an untrusted binary into `main`/`release`; editing `queue-build.yml` before `vangod` reaches the `public` runners, which would wedge the merge queue).
 
 Implementation:
 - **Strict one-way trust provenance (zero untrusted inputs to `trusted-ci`):**
@@ -29,7 +29,6 @@ Implementation:
 
 ## Required
 
-- [HTTP/2 tailnet hub in vangod and immutable S3/R2/B2 CI backend](/quest/m0/vango-cache/remote-hub-and-s3.md) - provides OIDC/bearer trust-tiered remote CAS and hub serving
 - [Cut rust2 workflows over to vangod and vango-shim after fleet deployment](/quest/m0/vango-cache/rust2-cutover.md) - ensures `vangod` is deployed on the `public` runners before `queue-build.yml` depends on it
 - [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - provides the complete per-target verdict action key and traced runtime input sets
 

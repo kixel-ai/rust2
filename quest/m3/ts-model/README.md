@@ -50,7 +50,7 @@ hot paths:
   This supersedes the 2026-11-12 part that made `routes.md` a prerequisite of the gate
   (rejected: deleting `routes.md`; keeping `routes.md` inside `m2/wasm/`).
 
-Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ keep `ts-model` in `m3` waiting only on `moq-dev/moq#11103` (dropping the retired kill-switch `Required` on [m2/wasm](/quest/m2/wasm/README.md)).
+Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ keep `ts-model` in `m3` waiting only on `moq-dev/moq#11103` (dropping the retired kill-switch `Required` on [m2/wasm](/quest/m2/wasm/README.md)). moq closed that issue as not planned on 2026-12-08, so [translate.md](/quest/m3/ts-model/translate.md) now waits on a replan of these backend decisions.
 
 ## Related
 

@@ -270,9 +270,9 @@ def pascal(name):
     return "".join(part[:1].upper() + part[1:] for part in name.split("_") if part)
 
 
-def python_floor(export, abi="abi3"):
-    """The oldest CPython the export's extension on the stable ABI `abi` loads in, from its glue's pyo3 feature."""
-    return backend.python_floor((Path(export) / "Cargo.toml").read_text(encoding="utf-8"), abi)
+def python_floor(export):
+    """The oldest CPython the export's `abi3` extension loads in, from its glue's pyo3 feature."""
+    return backend.python_floor((Path(export) / "Cargo.toml").read_text(encoding="utf-8"))
 
 
 def licenses(info):
@@ -338,12 +338,11 @@ def wheel_platform(target):
 library_name = backend.library_name
 
 
-def write_wheel(info, export, library, target, out, abi):
-    """An unrepaired wheel holding the generated module as a typed package beside its library on the stable ABI `abi`."""
-    # Every wheel's metadata is the sdist's, as a resolver reads one wheel's for all; the tag
-    # alone narrows where an `abi3t` wheel installs.
-    lib, tag = info["lib"], f"cp3{python_floor(export, abi)}-{abi}-{wheel_platform(target)}"
-    return backend.write_wheel(out, metadata(info, python_floor(export)), tag, lib,
+def write_wheel(info, export, library, target, out):
+    """An unrepaired wheel holding the generated module as a typed package beside its `abi3` library."""
+    floor = python_floor(export)
+    lib, tag = info["lib"], f"cp3{floor}-abi3-{wheel_platform(target)}"
+    return backend.write_wheel(out, metadata(info, floor), tag, lib,
                                (Path(export) / "python" / f"{lib}.py").read_bytes(), Path(library).read_bytes(),
                                target, {path.name: path.read_bytes() for path in licenses(info)}, info["epoch"],
                                info["sbom"])
@@ -908,10 +907,6 @@ def local_manifest(state, package, framework, std):
                                            encoding="utf-8")
 
 
-# The CPS revision CMake 4.4 writes, the oldest CMake that both reads and writes it.
-CPS_VERSION = "0.14.1"
-
-
 def compat_version(version):
     """The oldest version `version` serves a build-time request for, by Cargo's compatibility.
 
@@ -1088,52 +1083,6 @@ if(PACKAGE_FIND_VERSION VERSION_EQUAL PACKAGE_VERSION)
     set(PACKAGE_VERSION_EXACT TRUE)
 endif()
 """
-
-
-def cps(info, files, natives):
-    """`<lib>.cps`, the Common Package Specification's description: the same two components."""
-    lib = info["lib"]
-    compat = compat_version(info["version"])
-    static = {
-        "type": "archive",
-        "location": f"@prefix@/{files['static']}",
-        "includes": ["@prefix@/include"],
-        "compile_features": ["c11", "c++17"],
-        "link_languages": ["c"],
-        "requires": [f"{STD_C}:{STD_C}"],
-    }
-    libs = [name if kind == "lib" else f"-framework {name}" for kind, name in natives if kind != "flag"]
-    flags = [name for kind, name in natives if kind == "flag"]
-    if libs:
-        static["link_libraries"] = libs
-    if flags:
-        static["link_flags"] = flags
-    shared = {"type": "dylib", "location": f"@prefix@/{files['shared']}", "includes": ["@prefix@/include"],
-              "compile_features": ["c11", "c++17"], "requires": [f"{STD_C}:{STD_C}"]}
-    if files["implib"]:
-        shared["link_location"] = f"@prefix@/{files['implib']}"
-    description = {
-        "cps_version": CPS_VERSION,
-        "name": lib,
-        "version": info["version"],
-        "compat_version": compat,
-        "cps_path": "@prefix@/lib/cps",
-        # A simple version ignores a prerelease's suffix; a custom one matches only itself.
-        "version_schema": "custom" if "-" in info["version"].split("+")[0] else "simple",
-        # `<lib>_shared` is never `<lib>`, whatever the library is named.
-        "components": {lib: static, f"{lib}_shared": shared},
-        "default_components": [lib],
-        # rust2-std's headers, which the headers include: from the version they were built with
-        # within its ABI's line, which its compat_version bounds.
-        "requires": {STD_C: {"version": info["std"]}},
-    }
-    if info["description"]:
-        description["description"] = " ".join(info["description"].split())
-    if info["license"]:
-        description["license"] = info["license"]
-    if info["homepage"] or info["repository"]:
-        description["website"] = info["homepage"] or info["repository"]
-    return json.dumps(description, indent=2) + "\n"
 
 
 # rust2-std's binding packages, the same for every export: each language's files from this
@@ -1585,7 +1534,7 @@ STD_PYTHON_FLOOR = 11
 
 def std_c(out):
     """The C and C++ std package, `rust2-std-<version>.tar.gz`: rust2-std's headers, for every target,
-    found as the CMake package and CPS and pkg-config name `rust2_std`."""
+    found as the CMake package and pkg-config name `rust2_std`."""
     version = std_version("c")
     url = "https://github.com/kixel-ai/rust2"
     name = f"rust2-std-{version}"
@@ -1616,20 +1565,6 @@ unset(_{STD_C}_prefix)
 """, newline="\n", encoding="utf-8")
         (cmake / f"{STD_C}-config-version.cmake").write_text(cmake_version({"lib": STD_C, "version": version}), newline="\n",
                                                               encoding="utf-8")
-        (root / "lib/cps").mkdir(parents=True)
-        (root / f"lib/cps/{STD_C}.cps").write_text(json.dumps({
-            "cps_version": CPS_VERSION,
-            "name": STD_C,
-            "version": version,
-            "compat_version": compat_version(version),
-            "cps_path": "@prefix@/lib/cps",
-            "version_schema": "simple",
-            "components": {STD_C: {"type": "interface", "includes": ["@prefix@/include"], "compile_features": ["c11", "c++17"]}},
-            "default_components": [STD_C],
-            "description": "rust2-std's C and C++ headers, which every rust2 export's headers include",
-            "license": "MIT OR Apache-2.0",
-            "website": url,
-        }, indent=2) + "\n", newline="\n", encoding="utf-8")
         (root / "lib/pkgconfig").mkdir(parents=True)
         (root / f"lib/pkgconfig/{STD_C}.pc").write_text("\n".join([
             "prefix=${pcfiledir}/../..",
@@ -2086,7 +2021,7 @@ def wheel_host_timings(target):
 
 
 def c_archive(info, manifest, export_dir, target, out):
-    """The C and C++ binding for `target`: headers, both libraries, and pkg-config, CMake, and CPS files,
+    """The C and C++ binding for `target`: headers, both libraries, and pkg-config and CMake files,
     each requiring at least the C std package of this checkout's version for rust2-std's headers."""
     info = {**info, "std": std_version("c")}
     lib, version = info["lib"], info["version"]
@@ -2163,8 +2098,6 @@ def c_archive(info, manifest, export_dir, target, out):
         (cmake / f"{lib}-config.cmake").write_text(cmake_config(info, target, files, natives), newline="\n",
                                                    encoding="utf-8")
         (cmake / f"{lib}-config-version.cmake").write_text(cmake_version(info), newline="\n", encoding="utf-8")
-        (root / "lib/cps").mkdir(parents=True)
-        (root / f"lib/cps/{lib}.cps").write_text(cps(info, files, natives), newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
         return pack(root, out / "c" / (name + (".zip" if "windows" in target else ".tar.gz")), info["epoch"],
                     {files["shared"]})
@@ -2253,7 +2186,7 @@ def check_linked(exe, soname, target):
 
 
 def consume_c(archive, check, native):
-    """Build the check in clean consumers of the unpacked archive: CMake by its CPS file and by its config package, and pkg-config."""
+    """Build the check in clean consumers of the unpacked archive: CMake by its config package, and pkg-config."""
     archive = Path(archive).resolve()
     with tempfile.TemporaryDirectory() as tmp:
         consume_c_in(Path(tmp), archive, check, native)
@@ -2269,9 +2202,10 @@ def consume_c_in(work, archive, check, native):
     # The std package the archive requires, as this checkout makes it, in a prefix of its own.
     shutil.unpack_archive(std_c(work / "std"), work / "std-unpacked", filter="data")
     (std_prefix,) = (work / "std-unpacked").iterdir()
-    (cps_file,) = (prefix / "lib/cps").glob("*.cps")
-    description = json.loads(cps_file.read_text(encoding="utf-8"))
-    lib, version = description["name"], description["version"]
+    (config,) = (prefix / "lib/cmake").iterdir()
+    lib = config.name
+    version = re.search(r'set\(PACKAGE_VERSION "([^"]+)"\)',
+                        (config / f"{lib}-config-version.cmake").read_text(encoding="utf-8")).group(1)
     target = prefix.name.rsplit(f"-{version}-", 1)[1]
     # CMake spells a version in numbers alone, so a prerelease is found by none.
     request = "" if "-" in version.split("+")[0] else " " + re.match(r"[0-9]+\.[0-9]+\.[0-9]+", version).group()
@@ -2283,32 +2217,26 @@ def consume_c_in(work, archive, check, native):
     windows = "windows" in target
     # Where the shared consumers find the library at run time; elsewhere the link records it.
     path_env = {"PATH": f"{prefix / 'bin'}{os.pathsep}{os.environ['PATH']}"} if windows else {}
-    for mode in ("cps", "config"):
-        project = work / f"cmake-{mode}"
-        project.mkdir()
-        configs = f" CONFIGS {lib}-config.cmake" if mode == "config" else ""
-        found = r"\.cps$" if mode == "cps" else r"-config\.cmake$"
-        (project / "CMakeLists.txt").write_text(f"""cmake_minimum_required(VERSION 4.3)
+    project = work / "cmake"
+    project.mkdir()
+    (project / "CMakeLists.txt").write_text(f"""cmake_minimum_required(VERSION 4.3)
 project(check LANGUAGES C CXX)
-find_package({lib}{request} REQUIRED{configs})
-if(NOT {lib}_CONFIG MATCHES "{found}")
-    message(FATAL_ERROR "found ${{{lib}_CONFIG}}, not the {mode} file")
-endif()
+find_package({lib}{request} REQUIRED CONFIG)
 add_executable(check-static {cmake_quote(source.as_posix())})
 target_link_libraries(check-static PRIVATE {lib}::{lib})
 add_executable(check-shared {cmake_quote(source.as_posix())})
 target_link_libraries(check-shared PRIVATE {lib}::{lib}_shared)
 """, encoding="utf-8")
-        build = project / "build"
-        run("cmake", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_PREFIX_PATH={prefix};{std_prefix}",
-            "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF", "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF")
-        run("cmake", "--build", build, "--config", "Release")
-        for linkage in ("static", "shared"):
-            (exe,) = [p for p in build.rglob(f"check-{linkage}*") if p.is_file() and os.access(p, os.X_OK)
-                      and p.suffix in ("", ".exe")]
-            if linkage == "shared":
-                check_linked(exe, soname, target)
-            run_check(exe, native, f"CMake's {mode} consumer, {linkage}", path_env if linkage == "shared" else None)
+    build = project / "build"
+    run("cmake", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_PREFIX_PATH={prefix};{std_prefix}",
+        "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF", "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF")
+    run("cmake", "--build", build, "--config", "Release")
+    for linkage in ("static", "shared"):
+        (exe,) = [p for p in build.rglob(f"check-{linkage}*") if p.is_file() and os.access(p, os.X_OK)
+                  and p.suffix in ("", ".exe")]
+        if linkage == "shared":
+            check_linked(exe, soname, target)
+        run_check(exe, native, f"CMake's consumer, {linkage}", path_env if linkage == "shared" else None)
     if windows:
         return
     compiler = ["c++", "-std=c++17"] if source.suffix in (".cpp", ".cc", ".cxx") else ["cc", "-std=c11"]
@@ -3063,26 +2991,25 @@ def build(args):
                 env = reproducible(inside, through, target)
                 if "apple" in target:
                     env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_WHEEL
-                # pyo3 builds each stable ABI without asking a CPython, which the host may lack.
+                # pyo3 builds the stable ABI without asking a CPython, which the host may lack.
                 env.pop("PYO3_PYTHON", None)
                 env["PYO3_NO_PYTHON"] = "1"
                 linux = "linux" in target
-                for abi, feature in backend.FEATURES.items():
-                    # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
-                    built = cargo(args.manifest_path, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
-                                  "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
-                                  "--target-dir", through / SHARED_DIR, *wheel_host_timings(target),
-                                  "--features", feature, env=env)
-                    sys.stderr.write(built.stderr)
-                    library = through / SHARED_DIR / target / "release" / library_name(lib, target)
-                    with tempfile.TemporaryDirectory() as raw, tempfile.TemporaryDirectory() as fixed:
-                        wheel = repair(write_wheel(inside, through, library, target, raw, abi), target, fixed,
-                                       inside["epoch"])
-                        if args.kotlin and target in JVM_TARGETS and (bundled := vendored(wheel)):
-                            raise SystemExit(f"{lib} links {bundled} on {target}, which the wheel bundles but the desktop "
-                                             "jar cannot: its loader loads one library")
-                        (out / "wheels").mkdir(parents=True, exist_ok=True)
-                        shutil.move(wheel, out / "wheels" / wheel.name)
+                # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
+                built = cargo(args.manifest_path, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
+                              "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
+                              "--target-dir", through / SHARED_DIR, *wheel_host_timings(target),
+                              "--features", "python", env=env)
+                sys.stderr.write(built.stderr)
+                library = through / SHARED_DIR / target / "release" / library_name(lib, target)
+                with tempfile.TemporaryDirectory() as raw, tempfile.TemporaryDirectory() as fixed:
+                    wheel = repair(write_wheel(inside, through, library, target, raw), target, fixed,
+                                   inside["epoch"])
+                    if args.kotlin and target in JVM_TARGETS and (bundled := vendored(wheel)):
+                        raise SystemExit(f"{lib} links {bundled} on {target}, which the wheel bundles but the desktop "
+                                         "jar cannot: its loader loads one library")
+                    (out / "wheels").mkdir(parents=True, exist_ok=True)
+                    shutil.move(wheel, out / "wheels" / wheel.name)
                 c_archive(inside, args.manifest_path, through, target, out)
             if target in APPLE_TARGETS:
                 apple = APPLE_TARGETS[target]
