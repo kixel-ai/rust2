@@ -87,10 +87,6 @@ env_for() {
     export PATH=$bin:$T/rust-1.99/bin:$PATH
     export RUSTD_HOME=${XDG_RUNTIME_DIR:?}/rustd-bench RUSTD_CACHE=$T/store CARGO_HOME=$T/cargo-home
     unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_TARGET_DIR RUSTFLAGS CI
-    # Cargo still reads every .cargo/config.toml above .tmp, the user's included, so a
-    # `build.incremental = false` there would make the warm cargo baseline cold. Any
-    # `[profile]` there applies to both arms alike.
-    export CARGO_INCREMENTAL=1
     mkdir -p "$RUSTD_HOME" "$RUSTD_CACHE" "$CARGO_HOME"
 }
 
@@ -175,7 +171,15 @@ corpus=${1:-} tool=${2:-}
 [[ $tool == cargo || $tool == rustd ]] || die "usage: rustd.sh setup | CORPUS cargo|rustd"
 env_for
 label=$corpus-$tool
-if [[ $tool == cargo ]]; then run=(cargo test --target-dir target-cargo); else run=(cargo rustd test); fi
+if [[ $tool == cargo ]]; then
+    # Cargo still reads every .cargo/config.toml above .tmp, the user's included, so a
+    # `build.incremental = false` there would make the warm baseline cold. Only this arm:
+    # rustd keys its builds by the variable. Any `[profile]` there applies to both arms.
+    export CARGO_INCREMENTAL=1
+    run=(cargo test --target-dir target-cargo)
+else
+    run=(cargo rustd test)
+fi
 case $corpus in
     kla)
         edits kla src/lib.rs 'pub fn max_states(mut self, n: usize) -> Self {'

@@ -200,7 +200,7 @@ Rows give a cold run, then the median of three edits, as wall seconds / CPU seco
   It miscompiles `tests/trace.rs`, whose `#[global_allocator]` counts the bytes a thread holds in a `thread_local!`: the count reads 0 under rustd, so `bounded_check_holds_linear_memory` fails where it passes under cargo, with no error from the build.
   rustd's own report lists a `thread_local!` in a global allocator as a bug it fixed (`threads-sendsync/tls-in-global-alloc.rs`), so this is a case it missed.
 - **moq-relay:** every build fails: "`<moq_tokio::listen::Config as usage_argv::spec::CommandArgs>::build` is not compiled by rustd: unsupported: callee `parsed_values`: callee `parsed_values_given`: unsupported: unsized local assigned a place without metadata", the generic of usage-argv's that [Blaze](#blaze-before-its-rename) also failed on.
-  The refusal is loud, but each build after it loads the workspace again: 58 to 138 s and 330 to 450 CPU-s per build, against 9 to 20 CPU-s for cargo's hub and body edits, each of which ran its marker.
+  The refusal is loud, but each build after it loads the workspace again: 58 to 138 s and 330 to 450 CPU-s per build, against 9 to 20 CPU-s for cargo's hub and body edits; each of cargo's sync and async body edits printed its marker.
   No body edit ran under rustd.
 - **moq-net:** both edit rows run every test cargo does, with the same verdicts.
   rustd's rows come from its second daemon, whose store the first had filled (that one's cold run took 101 s and 593 CPU-s).
