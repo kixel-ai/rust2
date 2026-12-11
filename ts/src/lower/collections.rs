@@ -1,5 +1,5 @@
 //! Collections, as `rs/collections.ts` gives them: `HashMap`, `HashSet`, `BTreeMap`,
-//! `BTreeSet`, `VecDeque`, `LinkedList`, and `BinaryHeap`, std's or hashbrown's, and
+//! `BTreeSet`, `VecDeque`, and `BinaryHeap`, std's or hashbrown's, and
 //! hashbrown's `HashTable`, with `Ordering` and `DefaultHasher`, which their keys need.
 //!
 //! A hash collection holds a key that is a JS primitive as its own JS map key, which JS
@@ -39,7 +39,7 @@ pub(crate) fn call<'tcx>(
 		None => match (owner, name, self_std, self_ty) {
 			("Default", "default", Some(std), Some(t))
 			| ("Clone", "clone", Some(std), Some(t))
-			| ("Clone", "clone_from", Some(std @ (Std::LinkedList | Std::VecDeque)), Some(t))
+			| ("Clone", "clone_from", Some(std @ Std::VecDeque), Some(t))
 			| ("ToOwned", "clone_into", Some(std @ Std::VecDeque), Some(t))
 			| ("Index" | "IndexMut", "index" | "index_mut", Some(std), Some(t))
 			| ("Extend", "extend", Some(std), Some(t))
@@ -295,7 +295,6 @@ pub(crate) fn call<'tcx>(
 		Std::TableEntry => table_entry(b, coll, call, name, args),
 		Std::BTreeMap | Std::BTreeSet => btree(b, coll, call, owner, name, args),
 		Std::VecDeque => deque(b, coll, call, owner, name, args),
-		Std::LinkedList => list(b, coll, call, owner, name, args),
 		Std::BinaryHeap => heap(b, coll, call, owner, name, args),
 		Std::PeekMut if name == "pop" => Some(Expr::rs("peekMutPop", args)),
 		Std::Entry => entry(b, coll, call, name, args),
@@ -342,7 +341,6 @@ pub(crate) fn lending(std: Std) -> bool {
 			| Std::BTreeSet
 			| Std::Entry
 			| Std::VecDeque
-			| Std::LinkedList
 			| Std::BinaryHeap
 			| Std::LinkedHashMap
 			| Std::LinkedHashSet
@@ -374,7 +372,6 @@ fn discarded(std: Std, owner: &str, name: &str) -> Option<&'static [usize]> {
 			_,
 			"clear" | "retain" | "retain_mut" | "truncate" | "resize" | "resize_with" | "clone_from" | "clone_into",
 		) if std == Std::VecDeque => &[0],
-		(_, "clear") if std == Std::LinkedList => &[0],
 		(_, "clear" | "retain") if std == Std::BinaryHeap => &[0],
 		_ => return None,
 	})
@@ -511,17 +508,6 @@ pub(crate) fn place_call<'tcx>(b: &Body<'_, '_, 'tcx>, call: &Call<'tcx>) -> boo
 				"iter_mut",
 				"range_mut",
 				"retain_mut",
-			],
-			0,
-		),
-		Std::LinkedList => (
-			&[
-				"front_mut",
-				"back_mut",
-				"push_front_mut",
-				"push_back_mut",
-				"iter_mut",
-				"extract_if",
 			],
 			0,
 		),
@@ -2149,77 +2135,6 @@ fn deque<'tcx>(
 	Some(e)
 }
 
-/// An empty `LinkedList` of type `coll`.
-fn list_new<'tcx>(b: &mut Body<'_, '_, 'tcx>, coll: Ty<'tcx>, span: Span) -> Expr {
-	empty(b, Expr::rs("listNew", vec![]), coll, span)
-}
-
-/// A method of `LinkedList`, or of a trait it implements. Its node is the place of the
-/// item it holds, which `_mut` methods lend of items JS copies.
-fn list<'tcx>(
-	b: &mut Body<'_, '_, 'tcx>,
-	coll: Ty<'tcx>,
-	call: &Call<'tcx>,
-	owner: &str,
-	name: &str,
-	args: Vec<Expr>,
-) -> Option<Expr> {
-	let span = call.span;
-	let item = arg(coll, 0);
-	let places = b.t.needs_place(item);
-	let mut values = args;
-	let none = library::sentinel_option(b.t, call).is_some();
-	let e = match (owner, name) {
-		(_, "new") | ("Default", "default") => list_new(b, coll, span),
-		(_, "len") => values.pop()?.member("n"),
-		(_, "is_empty") => values.pop()?.member("n").binary("===", Expr::lit("0")),
-		(_, "clear") => Expr::rs("listClear", values),
-		(_, "push_back" | "push_back_mut") => Expr::rs("listPushBack", values),
-		(_, "push_front" | "push_front_mut") => Expr::rs("listPushFront", values),
-		(_, "pop_back") => Expr::rs("listPopBack", values),
-		(_, "pop_front") => Expr::rs("listPopFront", values),
-		(_, "front_mut") if places => Expr::rs("listEndMut", values),
-		(_, "back_mut") if places => Expr::rs("listEndMut", flagged(values, true, false)),
-		(_, "front" | "front_mut") => Expr::rs("listEnd", flagged(values, false, none)),
-		(_, "back" | "back_mut") => Expr::rs("listEnd", flagged(values, true, none)),
-		(_, "contains") => {
-			values.push(eq_fn(b, item, span));
-			Expr::rs("listContains", values)
-		}
-		(_, "iter_mut") if places => Expr::rs("listIterMut", values),
-		(_, "iter" | "iter_mut") => Expr::rs("listIter", values),
-		(_, "append") => Expr::rs("listAppend", values),
-		(_, "split_off") => Expr::rs("listSplitOff", values),
-		(_, "extract_if") if places => Expr::rs("listExtractIfMut", values),
-		(_, "extract_if") => Expr::rs("listExtractIf", values),
-		("Clone", "clone") => {
-			values.push(clone_fn(b, item, span));
-			Expr::rs("listClone", values)
-		}
-		// Each item by its `clone_from`.
-		("Clone", "clone_from") => {
-			let fns = library::clone_from_fns(b, item, span);
-			Expr::rs("listCloneFrom", [values, fns].concat())
-		}
-		// std's specializes `extend` by another list to `append`.
-		("Extend", "extend") if library::targ(call.args, 2) == coll => Expr::rs("listAppend", values),
-		("Extend", "extend") | ("From", "from") => {
-			let (source, iter) = extend_source(b, coll, call, owner, values.pop()?)?;
-			let target = match owner {
-				"From" => list_new(b, coll, span),
-				_ => values.pop()?,
-			};
-			extend(b, coll, library::targ(call.args, 1), target, source, iter, span)?
-		}
-		_ => return None,
-	};
-	Some(match name {
-		// What a `_mut` method of an item JS doesn't copy lends is the item itself.
-		"push_back_mut" | "push_front_mut" if !places => e.member("v"),
-		_ => e,
-	})
-}
-
 /// `PartialOrd`'s tests of `item` that std's heap sifts make: `le` up, and `le`, `ge`, and
 /// `lt` down.
 fn heap_tests<'tcx>(b: &mut Body<'_, '_, 'tcx>, item: Ty<'tcx>, down: bool, span: Span) -> Vec<Expr> {
@@ -2441,11 +2356,6 @@ pub(crate) fn extend<'tcx>(
 				super::iter::tail(vec![target, items], vec![take, Expr::lit(trusted.to_string())]),
 			)
 		}
-		// By `for_each`, reserving nothing.
-		Std::LinkedList => {
-			let take = super::iter::iter_take(b, iter, true, span);
-			Expr::rs("listExtend", super::iter::tail(vec![target, items], vec![take]))
-		}
 		// Into its vector, and then sifted.
 		Std::BinaryHeap => {
 			let mut args = vec![target, items];
@@ -2478,16 +2388,8 @@ pub(crate) fn copy_borrowed<'tcx>(
 	item: Ty<'tcx>,
 	span: Span,
 ) -> Option<Expr> {
-	let Some(
-		Std::Vec
-		| Std::VecDeque
-		| Std::LinkedList
-		| Std::BinaryHeap
-		| Std::HashMap
-		| Std::HashSet
-		| Std::BTreeMap
-		| Std::BTreeSet,
-	) = b.t.std_of(coll)
+	let Some(Std::Vec | Std::VecDeque | Std::BinaryHeap | Std::HashMap | Std::HashSet | Std::BTreeMap | Std::BTreeSet) =
+		b.t.std_of(coll)
 	else {
 		return None;
 	};
@@ -2625,7 +2527,6 @@ fn part<'tcx>(b: &mut Body<'_, '_, 'tcx>, coll: Ty<'tcx>, item: Ty<'tcx>, span: 
 		Std::Vec if super::byte(arg(coll, 0)) => Expr::rs("byteVecPart", Vec::new()),
 		Std::Vec => Expr::rs("vecPart", super::iter::tail(Vec::new(), size(b))),
 		Std::VecDeque => Expr::rs("dequePart", Vec::new()),
-		Std::LinkedList => Expr::rs("listPart", Vec::new()),
 		Std::BinaryHeap => {
 			let le = heap_tests(b, arg(coll, 0), false, span);
 			Expr::rs("heapPart", super::iter::tail(le, size(b)))
@@ -2743,7 +2644,6 @@ fn default<'tcx>(b: &mut Body<'_, '_, 'tcx>, coll: Ty<'tcx>, span: Span) -> Opti
 		Std::Vec if super::byte(arg(coll, 0)) => Expr::New(Box::new(Expr::Rs("ByteVec".into())), Vec::new()),
 		Std::Vec => library::vec_new(false),
 		Std::VecDeque => deque_new(b, coll, span),
-		Std::LinkedList => list_new(b, coll, span),
 		Std::BinaryHeap => empty(b, Expr::rs("heapNew", Vec::new()), coll, span),
 		Std::HashMap | Std::HashSet => {
 			let state = new_state(b, coll, span);
@@ -3019,8 +2919,7 @@ fn std_key<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> bool {
 				.or_else(|| reverse_of(b, ty))
 				.or_else(|| overflowing_of(b, ty))
 				.or_else(|| cow_of(b, ty))
-				.or_else(|| deque_of(b, ty))
-				.or_else(|| list_of(b, ty)) =>
+				.or_else(|| deque_of(b, ty)) =>
 		{
 			held(inner)
 		}
@@ -3054,11 +2953,6 @@ fn option_of<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
 /// What `ty` holds if it is a `VecDeque`.
 fn deque_of<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
 	(b.t.std_of(ty) == Some(Std::VecDeque)).then(|| arg(ty, 0))
-}
-
-/// What `ty` holds if it is a `LinkedList`.
-fn list_of<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
-	(b.t.std_of(ty) == Some(Std::LinkedList)).then(|| arg(ty, 0))
 }
 
 /// What `ty`'s bounds are if it is one of std's ranges that holds any.
@@ -3328,8 +3222,6 @@ pub(crate) fn cmp_fn<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, partial: bo
 		_ if let Some(elem) = elements_of(b, ty) => Expr::rs("cmpSlice", vec![cmp_fn(b, elem, partial, span)]),
 		// A deque's is its iterator's, which compares each item by its own impls, as a slice's does.
 		ty::Adt(..) if let Some(item) = deque_of(b, ty) => Expr::rs("cmpDeque", vec![cmp_fn(b, item, partial, span)]),
-		// A list's is its iterator's too.
-		ty::Adt(..) if let Some(item) = list_of(b, ty) => Expr::rs("cmpList", vec![cmp_fn(b, item, partial, span)]),
 		// Whichever form it has, as the key it is or the operand a reference passes.
 		_ if bytes(b, ty) => Expr::Rs("cmpBytes".into()),
 		// A `Result`'s or a `Poll`'s derived impls lower from its MIR, by variant and then by
@@ -3394,8 +3286,6 @@ pub(crate) fn eq_fn<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, span: Span) 
 		// A slice compares its elements by `!=`, as a deque does each of its halves.
 		_ if let Some(elem) = elements_of(b, ty) => Expr::rs("eqSlice", vec![not_ne_fn(b, elem, span)]),
 		ty::Adt(..) if let Some(item) = deque_of(b, ty) => Expr::rs("eqSeq", vec![not_ne_fn(b, item, span)]),
-		// A list's iterator compares its items by `==`.
-		ty::Adt(..) if let Some(item) = list_of(b, ty) => Expr::rs("eqList", vec![eq_fn(b, item, span)]),
 		// A map compares its values by `==`, and a set holds none.
 		ty::Adt(..) if b.t.std_of(ty) == Some(Std::HashMap) => Expr::rs("hashEq", vec![eq_fn(b, arg(ty, 1), span)]),
 		ty::Adt(..) if b.t.std_of(ty) == Some(Std::HashSet) => Expr::rs("hashEq", vec![]),
@@ -3650,8 +3540,6 @@ fn hash_fn<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, hasher: Ty<'tcx>, spa
 			}
 			Expr::rs("hashSlice", vec![hash_fn(b, elem, hasher, span)])
 		}
-		// Its length, then each item's, never by `hash_slice`.
-		ty::Adt(..) if let Some(item) = list_of(b, ty) => Expr::rs("hashList", vec![hash_fn(b, item, hasher, span)]),
 		// Its length, then its bytes, whichever form it is: a `[u8; N]` hashes as a slice.
 		_ if bytes(b, ty) => Expr::Rs("hashBytes".into()),
 		_ if by_own(b, ty) => {
@@ -3746,7 +3634,6 @@ pub(crate) fn into_iter<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, value: E
 		Std::HashMap if places(1) => "hashIterMut",
 		Std::BTreeMap if places(1) => "btreeIterMut",
 		Std::VecDeque if places(0) => "dequeIterMut",
-		Std::LinkedList if places(0) => "listIterMut",
 		Std::BinaryHeap => "heapIter",
 		Std::HashMap => "hashIter",
 		Std::HashSet => "hashKeys",
@@ -3755,7 +3642,6 @@ pub(crate) fn into_iter<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, value: E
 		Std::BTreeMap => "btreeIter",
 		Std::BTreeSet => "btreeKeys",
 		Std::VecDeque => "dequeIter",
-		Std::LinkedList => "listIter",
 		Std::LinkedHashMap | Std::LinkedHashSet | Std::LruCache => return linked_into_iter(b, ty, value, span),
 		_ => return None,
 	};
@@ -3812,10 +3698,6 @@ pub(crate) fn collect<'tcx>(
 			let item = arg(ty, 0);
 			let d = super::iter::to_vec(b, iter, from, item, trusted, span);
 			Expr::rs("heapFrom", [vec![d], heap_tests(b, item, true, span)].concat())
-		}
-		Std::LinkedList => {
-			let target = list_new(b, ty, span);
-			extend(b, ty, arg(ty, 0), target, iter, from, span)?
 		}
 		// std's takes the buffer of a deque's or a `Vec`'s `into_iter` as it is, and
 		// collects any other into a `Vec` first, whose capacity it keeps.

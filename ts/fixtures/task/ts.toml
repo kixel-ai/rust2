@@ -24,7 +24,6 @@ roots = [
     "drops::released",
     "drops::orders",
     "drops::compared",
-    "drops::lists",
     "drops::searched",
     "futures::helpers",
     "futures::boxed",

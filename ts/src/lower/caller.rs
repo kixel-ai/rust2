@@ -286,12 +286,6 @@ const SITES: &[(&str, &str, &str, &str)] = &[
 		"assert!(",
 	),
 	(
-		"list_split_off",
-		"alloc/src/collections/linked_list.rs",
-		"pub fn split_off(",
-		"assert!(",
-	),
-	(
 		"mutex_lock",
 		"std/src/sys/sync/mutex/no_threads.rs",
 		"pub fn lock(",
