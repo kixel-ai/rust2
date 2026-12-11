@@ -1,8 +1,9 @@
 #!/usr/bin/env just --justfile
 #
 # The C exporter, invoked from the repo root as `just ffi <recipe>`. Its crates are members
-# of the nightly workspace, on rust-toolchain.toml's nightly, which the dev shell exports as
-# RUST2_TS_TOOLCHAIN; without it, rustup reads the same file.
+# of the nightly workspace, and its fixtures a workspace of their own, on rust-toolchain.toml's
+# nightly, which the dev shell exports as RUST2_TS_TOOLCHAIN; without it, rustup reads the same
+# file.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -41,6 +42,8 @@ exporter := "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quie
 nextest := clippy + " cargo nextest run --locked"
 # The exporter's crates, which cargo run from this directory would otherwise narrow to rust2-ffi.
 crates := "-p rust2-ffi -p rust2-extract -p rust2-ir"
+# The fixtures, a workspace of their own beside the nightly workspace, with their own lockfile.
+fixtures := "fixtures/Cargo.toml"
 
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
@@ -72,6 +75,9 @@ check:
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
     {{ own }}cargo fmt --check $packages
+    cargo fmt --check --all --manifest-path {{ fixtures }}
+    cargo shear fixtures
+    cargo sort --workspace --check --no-format fixtures
 
 # Export each fixture, build it, and run its C test, and the unit tests of the crates the exporter is split into, enforcing clippy from the same compile. A test this host can't run, as sh/dispatch.sh's `needs` declares, is left out and named last, as `just ci` refuses it.
 [positional-arguments]
@@ -154,6 +160,9 @@ sanitize:
 fix:
     cargo clippy --locked --fix --allow-staged --allow-dirty {{ crates }} --all-targets
     {{ own }}cargo fmt $packages
+    cargo fmt --all --manifest-path {{ fixtures }}
+    cargo shear --fix fixtures
+    cargo sort --workspace --no-format fixtures
 
 # Write src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
 macros:

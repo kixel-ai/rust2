@@ -1,4 +1,4 @@
-quest/** merge=quest
+quest/**/*.md merge=quest
 driver/pub/tests/fixture/api/src/crlf.rs -text
 # The audit compares the content embedded from this file with an LF string literal.
 driver/pub/tests/fixture/app/src/payload.rs text eol=lf

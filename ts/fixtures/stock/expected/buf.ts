@@ -4285,7 +4285,7 @@ export function chunkWrite(chunk: rs.ByteSlice, op: rs.u8, n: rs.u8, out: rs.Byt
 			break b1;
 		}
 		if (_20 === 1) {
-			const _34: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "ts/fixtures/stock/src/buf.rs", line: 703, col: 19 });
+			const _34: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "stock/src/buf.rs", line: 703, col: 19 });
 			const _36: rs.ByteSlice = rs.byteVecSlice(src);
 			rs.uninitSliceCopy(_34, _36, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			break b1;
@@ -4298,13 +4298,13 @@ export function chunkWrite(chunk: rs.ByteSlice, op: rs.u8, n: rs.u8, out: rs.Byt
 			break b1;
 		}
 		if (_20 === 4) {
-			const _46: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, new rs.RangeFrom(half, rs.usizeStep), { file: "ts/fixtures/stock/src/buf.rs", line: 709, col: 18 });
+			const _46: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, new rs.RangeFrom(half, rs.usizeStep), { file: "stock/src/buf.rs", line: 709, col: 18 });
 			const _48: { end: rs.usize } = { end: rs.usizeSub(k, half) };
-			const _45: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(_46, _48, { file: "ts/fixtures/stock/src/buf.rs", line: 709, col: 26 });
+			const _45: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(_46, _48, { file: "stock/src/buf.rs", line: 709, col: 26 });
 			const slice = rs.byteVecSlice(src);
 			const _51: rs.ByteSlice = rs.byteSliceRange(slice, half);
 			rs.uninitSliceCopy(_45, _51, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
-			const _55: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_Range_usize(chunk, new rs.Range(0, half), { file: "ts/fixtures/stock/src/buf.rs", line: 710, col: 18 });
+			const _55: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_Range_usize(chunk, new rs.Range(0, half), { file: "stock/src/buf.rs", line: 710, col: 18 });
 			const slice2 = rs.byteVecSlice(src);
 			const _57: rs.ByteSlice = rs.byteSliceRange(slice2, 0, half);
 			rs.uninitSliceCopy(_55, _57, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
@@ -4313,33 +4313,33 @@ export function chunkWrite(chunk: rs.ByteSlice, op: rs.u8, n: rs.u8, out: rs.Byt
 		if (_20 === 5) {
 			if (k > 0) {
 				const _63: { end: rs.usize; inclusive: true } = { end: rs.usizeSub(k, 1), inclusive: true };
-				const _62: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeToInclusive_usize(chunk, _63, { file: "ts/fixtures/stock/src/buf.rs", line: 713, col: 18 });
+				const _62: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeToInclusive_usize(chunk, _63, { file: "stock/src/buf.rs", line: 713, col: 18 });
 				const _66: rs.ByteSlice = rs.byteVecSlice(src);
 				rs.uninitSliceCopy(_62, _66, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 				const _70: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(half, half, rs.usizeStep);
-				const _69: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeInclusive_usize(chunk, _70, { file: "ts/fixtures/stock/src/buf.rs", line: 714, col: 18 });
+				const _69: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeInclusive_usize(chunk, _70, { file: "stock/src/buf.rs", line: 714, col: 18 });
 				const _71: rs.u8 = ~n & 0xff;
 				rs.uninitSliceWrite(_69, 0, _71, { file: "bytes/source/buf/uninit_slice.rs", line: 108, col: 9 });
 				break b1;
 			}
 		} else {
 			if (_20 === 6) {
-				const _73: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeFull(chunk, undefined, { file: "ts/fixtures/stock/src/buf.rs", line: 716, col: 19 });
-				const _72: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(_73, { end: k }, { file: "ts/fixtures/stock/src/buf.rs", line: 716, col: 23 });
+				const _73: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeFull(chunk, undefined, { file: "stock/src/buf.rs", line: 716, col: 19 });
+				const _72: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(_73, { end: k }, { file: "stock/src/buf.rs", line: 716, col: 23 });
 				const _75: rs.ByteSlice = rs.byteVecSlice(src);
 				rs.uninitSliceCopy(_72, _75, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 				break b1;
 			}
 			if (_20 === 7) {
-				const _78: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, new rs.RangeFrom(k, rs.usizeStep), { file: "ts/fixtures/stock/src/buf.rs", line: 719, col: 18 });
+				const _78: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, new rs.RangeFrom(k, rs.usizeStep), { file: "stock/src/buf.rs", line: 719, col: 18 });
 				rs.uninitSliceWrite(_78, 0, n, { file: "bytes/source/buf/uninit_slice.rs", line: 108, col: 9 });
-				const _81: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "ts/fixtures/stock/src/buf.rs", line: 720, col: 18 });
+				const _81: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "stock/src/buf.rs", line: 720, col: 18 });
 				const _83: rs.ByteSlice = rs.byteVecSlice(src);
 				rs.uninitSliceCopy(_81, _83, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 				return rs.usizeAdd(k, 1);
 			}
 			if (_20 === 8) {
-				const _86: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "ts/fixtures/stock/src/buf.rs", line: 724, col: 19 });
+				const _86: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(chunk, { end: k }, { file: "stock/src/buf.rs", line: 724, col: 19 });
 				const _88: rs.ByteSlice = rs.byteSliceFrom(rs.bytes(3).fill(n));
 				rs.uninitSliceCopy(_86, _88, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 				break b1;
@@ -4348,19 +4348,19 @@ export function chunkWrite(chunk: rs.ByteSlice, op: rs.u8, n: rs.u8, out: rs.Byt
 				const _91: rs.u8 = rs.u8Rem(n, 3);
 				if (_91 === 0) {
 					const _97: { end: rs.usize } = { end: rs.usizeAdd(room, 1) };
-					const _95: rs.ByteSlice = UninitSlice.index$ops_Index_ops_RangeTo_usize(chunk, _97, { file: "ts/fixtures/stock/src/buf.rs", line: 727, col: 32 });
+					const _95: rs.ByteSlice = UninitSlice.index$ops_Index_ops_RangeTo_usize(chunk, _97, { file: "stock/src/buf.rs", line: 727, col: 32 });
 					const _93: rs.u8 = _95.length & 0xff;
 					rs.byteVecPush(out, _93);
 					break b1;
 				}
 				if (_91 === 1) {
 					const _101: rs.Range<rs.usize> = new rs.Range(rs.usizeAdd(k, 1), k);
-					const _100: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_Range_usize(chunk, _101, { file: "ts/fixtures/stock/src/buf.rs", line: 728, col: 23 });
+					const _100: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_Range_usize(chunk, _101, { file: "stock/src/buf.rs", line: 728, col: 23 });
 					rs.uninitSliceWrite(_100, 0, n, { file: "bytes/source/buf/uninit_slice.rs", line: 108, col: 9 });
 					break b1;
 				}
 				const _105: rs.RangeFrom<rs.usize> = new rs.RangeFrom(rs.usizeAdd(room, 1), rs.usizeStep);
-				const _104: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, _105, { file: "ts/fixtures/stock/src/buf.rs", line: 729, col: 23 });
+				const _104: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeFrom_usize(chunk, _105, { file: "stock/src/buf.rs", line: 729, col: 23 });
 				rs.uninitSliceWrite(_104, 0, n, { file: "bytes/source/buf/uninit_slice.rs", line: 108, col: 9 });
 				break b1;
 			}

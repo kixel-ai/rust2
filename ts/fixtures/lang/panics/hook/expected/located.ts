@@ -27,7 +27,7 @@ export function twice(caller: rs.Location): [rs.Location, rs.Location] {
 
 /** Not tracked: its own call of `here`. */
 export function plain(): rs.Location {
-	return here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 32, col: 5 });
+	return here({ file: "lang/panics/src/located.rs", line: 32, col: 5 });
 }
 
 export function picked(first: rs.u8, caller: rs.Location): rs.Location {
@@ -44,16 +44,16 @@ export function picked(first: rs.u8, caller: rs.Location): rs.Location {
 /** A closure is no `#[track_caller]` function, so it gives its own calls'. */
 export function inClosure(_caller: rs.Location): [rs.Location, rs.Location] {
 	const _3: rs.Location = ((): rs.Location => {
-		return { file: "ts/fixtures/lang/panics/src/located.rs", line: 47, col: 18 };
+		return { file: "lang/panics/src/located.rs", line: 47, col: 18 };
 	})();
 	return [_3, ((): rs.Location => {
-		return here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 48, col: 21 });
+		return here({ file: "lang/panics/src/located.rs", line: 48, col: 21 });
 	})()] as [rs.Location, rs.Location];
 }
 
 /** A default, untracked, of the tracked method. */
 export function via$located_Tracked_u8(self: rs.u8): rs.Location {
-	return at$located_Tracked_u8(self, { file: "ts/fixtures/lang/panics/src/located.rs", line: 58, col: 14 });
+	return at$located_Tracked_u8(self, { file: "lang/panics/src/located.rs", line: 58, col: 14 });
 }
 
 export function at$located_Tracked_u8(_self: rs.u8, caller: rs.Location): rs.Location {
@@ -61,11 +61,11 @@ export function at$located_Tracked_u8(_self: rs.u8, caller: rs.Location): rs.Loc
 }
 
 export function generic$located_Inherits(t: Inherits.Inherits): rs.Location {
-	return Inherits.at$located_Tracked(t, { file: "ts/fixtures/lang/panics/src/located.rs", line: 92, col: 7 });
+	return Inherits.at$located_Tracked(t, { file: "lang/panics/src/located.rs", line: 92, col: 7 });
 }
 
 export function generic$u8(t: rs.u8): rs.Location {
-	return at$located_Tracked_u8(t, { file: "ts/fixtures/lang/panics/src/located.rs", line: 92, col: 7 });
+	return at$located_Tracked_u8(t, { file: "lang/panics/src/located.rs", line: 92, col: 7 });
 }
 
 /** Each location's `Display`, a line each. */
@@ -85,78 +85,78 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
 	const _5: rs.u8 | undefined = _6;
 	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
-	const _7: rs.u8 = rs.u8Rem(kind, 6, { file: "ts/fixtures/lang/panics/src/located.rs", line: 129, col: 11 });
+	const _7: rs.u8 = rs.u8Rem(kind, 6, { file: "lang/panics/src/located.rs", line: 129, col: 11 });
 	if (_7 === 0) {
-		const _11: [rs.Location, rs.Location] = twice({ file: "ts/fixtures/lang/panics/src/located.rs", line: 131, col: 26 });
-		const _16: rs.Location = { file: "ts/fixtures/lang/panics/src/located.rs", line: 134, col: 19 };
-		const _17: rs.Location = here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 134, col: 39 });
-		const _18: rs.Location = outer({ file: "ts/fixtures/lang/panics/src/located.rs", line: 134, col: 47 });
+		const _11: [rs.Location, rs.Location] = twice({ file: "lang/panics/src/located.rs", line: 131, col: 26 });
+		const _16: rs.Location = { file: "lang/panics/src/located.rs", line: 134, col: 19 };
+		const _17: rs.Location = here({ file: "lang/panics/src/located.rs", line: 134, col: 39 });
+		const _18: rs.Location = outer({ file: "lang/panics/src/located.rs", line: 134, col: 47 });
 		const _19: rs.Location = plain();
-		const _13: rs.Slice<rs.Location> = rs.sliceFrom([_16, _17, _18, _11[0], _11[1], _19, picked(first, { file: "ts/fixtures/lang/panics/src/located.rs", line: 134, col: 71 })]);
+		const _13: rs.Slice<rs.Location> = rs.sliceFrom([_16, _17, _18, _11[0], _11[1], _19, picked(first, { file: "lang/panics/src/located.rs", line: 134, col: 71 })]);
 		lines(out, _13);
 	} else if (_7 === 1) {
-		const _23: [rs.Location, rs.Location] = inClosure({ file: "ts/fixtures/lang/panics/src/located.rs", line: 138, col: 33 });
+		const _23: [rs.Location, rs.Location] = inClosure({ file: "lang/panics/src/located.rs", line: 138, col: 33 });
 		const part = first;
 		const _29: rs.Location = ((n: rs.u8): rs.Location => {
-			if (!(rs.u8Rem(n, 2, { file: "ts/fixtures/lang/panics/src/located.rs", line: 139, col: 32 }) === 0)) {
-				return outer({ file: "ts/fixtures/lang/panics/src/located.rs", line: 139, col: 61 });
+			if (!(rs.u8Rem(n, 2, { file: "lang/panics/src/located.rs", line: 139, col: 32 }) === 0)) {
+				return outer({ file: "lang/panics/src/located.rs", line: 139, col: 61 });
 			}
-			return here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 139, col: 45 });
+			return here({ file: "lang/panics/src/located.rs", line: 139, col: 45 });
 		})(part);
 		const _26: rs.Slice<rs.Location> = rs.sliceFrom([_23[0], _23[1], _29, ((): rs.Location => {
-			return { file: "ts/fixtures/lang/panics/src/located.rs", line: 140, col: 53 };
+			return { file: "lang/panics/src/located.rs", line: 140, col: 53 };
 		})()]);
 		lines(out, _26);
 	} else if (_7 === 2) {
 		const tracked: Tracked.Tracked = new of$u8(first);
-		const _44: rs.Location = at$located_Tracked_u8(first, { file: "ts/fixtures/lang/panics/src/located.rs", line: 149, col: 27 });
+		const _44: rs.Location = at$located_Tracked_u8(first, { file: "lang/panics/src/located.rs", line: 149, col: 27 });
 		const _46: rs.Location = via$located_Tracked_u8(first);
-		const _48: rs.Location = Inherits.at$located_Tracked({}, { file: "ts/fixtures/lang/panics/src/located.rs", line: 151, col: 30 });
+		const _48: rs.Location = Inherits.at$located_Tracked({}, { file: "lang/panics/src/located.rs", line: 151, col: 30 });
 		const _50: rs.Location = generic$u8(first);
 		const _52: rs.Location = generic$located_Inherits({});
-		const _54: rs.Location = tracked.at$Tracked({ file: "ts/fixtures/lang/panics/src/located.rs", line: 154, col: 29 });
+		const _54: rs.Location = tracked.at$Tracked({ file: "lang/panics/src/located.rs", line: 154, col: 29 });
 		const _55: rs.Location = tracked.via$Tracked();
-		const _56: rs.Location = new of$located_Inherits({}).at$Tracked({ file: "ts/fixtures/lang/panics/src/located.rs", line: 156, col: 30 });
+		const _56: rs.Location = new of$located_Inherits({}).at$Tracked({ file: "lang/panics/src/located.rs", line: 156, col: 30 });
 		const _57: rs.Location = new of$located_Own({}).at$Untracked();
-		const _58: rs.Location = Own.at$located_Untracked({}, { file: "ts/fixtures/lang/panics/src/located.rs", line: 158, col: 25 });
-		const _41: rs.Slice<rs.Location> = rs.sliceFrom([_44, _46, _48, _50, _52, _54, _55, _56, _57, _58, Places.index$ops_Index_u8({}, first, { file: "ts/fixtures/lang/panics/src/located.rs", line: 159, col: 28 })]);
+		const _58: rs.Location = Own.at$located_Untracked({}, { file: "lang/panics/src/located.rs", line: 158, col: 25 });
+		const _41: rs.Slice<rs.Location> = rs.sliceFrom([_44, _46, _48, _50, _52, _54, _55, _56, _57, _58, Places.index$ops_Index_u8({}, first, { file: "lang/panics/src/located.rs", line: 159, col: 28 })]);
 		lines(out, _41);
 	} else if (_7 === 3) {
 		const _73: rs.Location = ((): rs.Location => {
-			return here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 15, col: 1 });
+			return here({ file: "lang/panics/src/located.rs", line: 15, col: 1 });
 		})();
 		const _74: rs.Location = ((): rs.Location => {
-			return outer({ file: "ts/fixtures/lang/panics/src/located.rs", line: 21, col: 1 });
+			return outer({ file: "lang/panics/src/located.rs", line: 21, col: 1 });
 		})();
 		const _75: rs.Location = ((a: rs.u8): rs.Location => {
-			return picked(a, { file: "ts/fixtures/lang/panics/src/located.rs", line: 36, col: 1 });
+			return picked(a, { file: "lang/panics/src/located.rs", line: 36, col: 1 });
 		})(first);
-		const _79: rs.u8 = rs.u8Rem(first, 2, { file: "ts/fixtures/lang/panics/src/located.rs", line: 170, col: 61 });
+		const _79: rs.u8 = rs.u8Rem(first, 2, { file: "lang/panics/src/located.rs", line: 170, col: 61 });
 		const _78: rs.usize = _79 as rs.usize;
 		if (!(_78 < 2)) {
-			rs.panicSizes(["index out of bounds: the len is ", 2, " but the index is ", _78], { file: "ts/fixtures/lang/panics/src/located.rs", line: 170, col: 46 });
+			rs.panicSizes(["index out of bounds: the len is ", 2, " but the index is ", _78], { file: "lang/panics/src/located.rs", line: 170, col: 46 });
 		}
 		const _77: () => rs.Location = [(): rs.Location => {
-			return here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 15, col: 1 });
+			return here({ file: "lang/panics/src/located.rs", line: 15, col: 1 });
 		}, plain][_78];
 		const _76: rs.Location = _77();
 		const _70: rs.Slice<rs.Location> = rs.sliceFrom([_73, _74, _75, _76, ((a2: Own.Own): rs.Location => {
-			return Own.at$located_Untracked(a2, { file: "ts/fixtures/lang/panics/src/located.rs", line: 86, col: 5 });
+			return Own.at$located_Untracked(a2, { file: "lang/panics/src/located.rs", line: 86, col: 5 });
 		})({})]);
 		lines(out, _70);
 	} else if (_7 === 4) {
 		const _88: rs.Location = THERE$called;
-		const _90: rs.Location = { file: "ts/fixtures/lang/panics/src/located.rs", line: 180, col: 44 };
-		const _85: rs.Slice<rs.Location> = rs.sliceFrom([{ file: "ts/fixtures/lang/panics/src/located.rs", line: 175, col: 32 }, { file: "ts/fixtures/lang/panics/src/located.rs", line: 176, col: 31 }, _88, _90, here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 180, col: 49 })]);
+		const _90: rs.Location = { file: "lang/panics/src/located.rs", line: 180, col: 44 };
+		const _85: rs.Slice<rs.Location> = rs.sliceFrom([{ file: "lang/panics/src/located.rs", line: 175, col: 32 }, { file: "lang/panics/src/located.rs", line: 176, col: 31 }, _88, _90, here({ file: "lang/panics/src/located.rs", line: 180, col: 49 })]);
 		lines(out, _85);
 	} else {
-		const _94: rs.Location = here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 186, col: 23 });
-		const _95: rs.Location = here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 186, col: 34 });
-		const _98: rs.Slice<rs.Location> = rs.sliceFrom([_94, _95, here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 186, col: 45 })]);
+		const _94: rs.Location = here({ file: "lang/panics/src/located.rs", line: 186, col: 23 });
+		const _95: rs.Location = here({ file: "lang/panics/src/located.rs", line: 186, col: 34 });
+		const _98: rs.Slice<rs.Location> = rs.sliceFrom([_94, _95, here({ file: "lang/panics/src/located.rs", line: 186, col: 45 })]);
 		lines(out, _98);
-		const _105: rs.Location = here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 188, col: 49 });
+		const _105: rs.Location = here({ file: "lang/panics/src/located.rs", line: 188, col: 49 });
 		const wide: string = "é😀　";
-		const _107: rs.Location = { file: "ts/fixtures/lang/panics/src/located.rs", line: 188, col: 57 };
+		const _107: rs.Location = { file: "lang/panics/src/located.rs", line: 188, col: 57 };
 		const _110: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, wide);
 		const _111: rs.Fmt = (f: rs.Formatter) => rs.fmtLocationDisplay(_105, f);
 		const args3 = [_110, _111, (f: rs.Formatter) => rs.fmtLocationDisplay(_107, f)];
@@ -167,16 +167,16 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	}
 }
 
-export const THERE$called: rs.Location = { file: "ts/fixtures/lang/panics/src/located.rs", line: 177, col: 34 };
+export const THERE$called: rs.Location = { file: "lang/panics/src/located.rs", line: 177, col: 34 };
 
 /** What a `Location` says of itself, and how locations compare. */
 export function read(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
 	const _5: rs.u8 | undefined = _6;
 	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
-	const a: rs.Location = here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 197, col: 13 });
-	const b: rs.Location = picked(first, { file: "ts/fixtures/lang/panics/src/located.rs", line: 198, col: 13 });
-	const _9: rs.u8 = rs.u8Rem(kind, 4, { file: "ts/fixtures/lang/panics/src/located.rs", line: 199, col: 11 });
+	const a: rs.Location = here({ file: "lang/panics/src/located.rs", line: 197, col: 13 });
+	const b: rs.Location = picked(first, { file: "lang/panics/src/located.rs", line: 198, col: 13 });
+	const _9: rs.u8 = rs.u8Rem(kind, 4, { file: "lang/panics/src/located.rs", line: 199, col: 11 });
 	if (_9 === 0) {
 		const s: rs.String = rs.stringNew();
 		const _18: string = a.file;
@@ -186,17 +186,17 @@ export function read(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _25: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_20, f);
 		const args8 = [_24, _25, (f: rs.Formatter) => rs.u32Display(_22, f)];
 		const _13: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(s, [args8[0], "|", args8[1], "|", args8[2], "|"]);
-		rs.resultUnwrap(_13, rs.fmtErrorDebug, { file: "ts/fixtures/lang/panics/src/located.rs", line: 202, col: 68 });
+		rs.resultUnwrap(_13, rs.fmtErrorDebug, { file: "lang/panics/src/located.rs", line: 202, col: 68 });
 		const _37: rs.Fmt = (f: rs.Formatter) => rs.fmtLocationDisplay(a, f);
 		const _38: rs.Fmt = (f: rs.Formatter) => rs.fmtLocationDebug(a, f);
 		const args9 = [_37, _38, (f: rs.Formatter) => rs.fmtLocationDebug(b, f)];
 		const _30: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(s, [rs.fmtSpec({ align: ">", width: 60 }, args9[0]), "|", args9[1], "|", rs.fmtSpec({ alternate: true }, args9[2]), "|", rs.fmtSpec({ debugHex: "x" }, args9[2])]);
-		rs.resultUnwrap(_30, rs.fmtErrorDebug, { file: "ts/fixtures/lang/panics/src/located.rs", line: 203, col: 54 });
+		rs.resultUnwrap(_30, rs.fmtErrorDebug, { file: "lang/panics/src/located.rs", line: 203, col: 54 });
 		const _43: rs.ByteSlice = rs.stringAsBytes(s.v);
 		rs.byteVecExtendFromSlice(out, _43);
 	} else if (_9 === 1) {
 		const copy: rs.Location = a;
-		const same: rs.Location = here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 208, col: 24 });
+		const same: rs.Location = here({ file: "lang/panics/src/located.rs", line: 208, col: 24 });
 		const _50: boolean = rs.locationEq(a, b);
 		const _49: rs.u8 = _50 ? 1 : 0;
 		const _54: boolean = rs.locationEq(a, copy);
@@ -220,10 +220,10 @@ export function read(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _76: rs.Slice<rs.Location> = rs.sliceFrom([_79, min$1k8d4j6(a, b)]);
 		lines(out, _76);
 	} else if (_9 === 2) {
-		const _83: rs.Location = here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 221, col: 35 });
-		const _84: rs.Location = outer({ file: "ts/fixtures/lang/panics/src/located.rs", line: 221, col: 46 });
+		const _83: rs.Location = here({ file: "lang/panics/src/located.rs", line: 221, col: 35 });
+		const _84: rs.Location = outer({ file: "lang/panics/src/located.rs", line: 221, col: 46 });
 		const _86: rs.u8 = rs.u8WrappingAdd(first, 1);
-		const _85: rs.Location = picked(_86, { file: "ts/fixtures/lang/panics/src/located.rs", line: 221, col: 55 });
+		const _85: rs.Location = picked(_86, { file: "lang/panics/src/located.rs", line: 221, col: 55 });
 		const _82: rs.Location[] = [b, _83, a, _84, _85];
 		const all: rs.Vec<rs.Location> = rs.vecFrom(_82);
 		const _88: rs.Slice<rs.Location> = rs.sliceFrom(all.items);
@@ -247,9 +247,9 @@ export function read(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _106: Uint8Array = Uint8Array.of(_107, _110, _114 ? 1 : 0);
 		rs.iterExtendBytes(out, rs.iterSlice(_106), undefined, true);
 	} else {
-		const _118: boolean = rs.u8Rem(first, 2, { file: "ts/fixtures/lang/panics/src/located.rs", line: 238, col: 25 }) === 0;
+		const _118: boolean = rs.u8Rem(first, 2, { file: "lang/panics/src/located.rs", line: 238, col: 25 }) === 0;
 		const _117: rs.Location | undefined = then$1yydrio(_118, (): rs.Location => {
-			return here({ file: "ts/fixtures/lang/panics/src/located.rs", line: 238, col: 49 });
+			return here({ file: "lang/panics/src/located.rs", line: 238, col: 49 });
 		});
 		const held: Held$read.Held = { at: a, maybe: _117 };
 		const copy2: Held$read.Held = copy$located_read_Held(held);
@@ -269,23 +269,23 @@ export function panicked(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
 	const _5: rs.u8 | undefined = _6;
 	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
-	if (rs.u8Rem(kind, 2, { file: "ts/fixtures/lang/panics/src/located.rs", line: 256, col: 11 }) === 0) {
-		const _10: boolean = rs.u8Rem(first, 3, { file: "ts/fixtures/lang/panics/src/located.rs", line: 257, col: 20 }) !== 0;
-		check$panicked(_10, { file: "ts/fixtures/lang/panics/src/located.rs", line: 257, col: 14 });
+	if (rs.u8Rem(kind, 2, { file: "lang/panics/src/located.rs", line: 256, col: 11 }) === 0) {
+		const _10: boolean = rs.u8Rem(first, 3, { file: "lang/panics/src/located.rs", line: 257, col: 20 }) !== 0;
+		check$panicked(_10, { file: "lang/panics/src/located.rs", line: 257, col: 14 });
 	} else {
 		const f: (a0: boolean) => undefined = ((a: boolean): void => {
-			return check$panicked(a, { file: "ts/fixtures/lang/panics/src/located.rs", line: 250, col: 5 });
+			return check$panicked(a, { file: "lang/panics/src/located.rs", line: 250, col: 5 });
 		}) as (a0: boolean) => undefined;
 		const _15: (a0: boolean) => undefined = ((a2: boolean): void => {
-			return check$panicked(a2, { file: "ts/fixtures/lang/panics/src/located.rs", line: 250, col: 5 });
+			return check$panicked(a2, { file: "lang/panics/src/located.rs", line: 250, col: 5 });
 		}) as (a0: boolean) => undefined;
-		const _19: rs.u8 = rs.u8Rem(first, 2, { file: "ts/fixtures/lang/panics/src/located.rs", line: 261, col: 28 });
+		const _19: rs.u8 = rs.u8Rem(first, 2, { file: "lang/panics/src/located.rs", line: 261, col: 28 });
 		const _18: rs.usize = _19 as rs.usize;
 		if (!(_18 < 2)) {
-			rs.panicSizes(["index out of bounds: the len is ", 2, " but the index is ", _18], { file: "ts/fixtures/lang/panics/src/located.rs", line: 261, col: 13 });
+			rs.panicSizes(["index out of bounds: the len is ", 2, " but the index is ", _18], { file: "lang/panics/src/located.rs", line: 261, col: 13 });
 		}
 		const _17: (a0: boolean) => undefined = [_15, f][_18];
-		const _22: boolean = rs.u8Rem(first, 3, { file: "ts/fixtures/lang/panics/src/located.rs", line: 261, col: 40 }) !== 1;
+		const _22: boolean = rs.u8Rem(first, 3, { file: "lang/panics/src/located.rs", line: 261, col: 40 }) !== 1;
 		_17(_22);
 	}
 	rs.byteVecPush(out, first);

@@ -31,9 +31,20 @@ fn manifest_dir() -> PathBuf {
 	PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The nightly workspace's root, whose manifest, lockfile, and toolchain the fixtures share.
+/// The nightly workspace's root, whose toolchain the fixtures share.
 fn workspace_dir() -> PathBuf {
 	manifest_dir().parent().unwrap().to_path_buf()
+}
+
+/// The fixtures' own workspace, where cargo resolves a fixture by its package's name.
+fn fixtures_dir() -> PathBuf {
+	manifest_dir().join("fixtures")
+}
+
+/// Where the api fixture's examples build when run natively, apart from the nightly
+/// workspace's target.
+fn examples_dir() -> PathBuf {
+	scratch().join("api").join("examples")
 }
 
 /// The tests' scratch, apart from every other driver's in the workspace's shared target.
@@ -207,16 +218,17 @@ fn refused(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
 }
 
 /// What an export of a fixture into `out` reads besides its program and arguments: the
-/// fixtures and their workspace's manifest, lockfile, and toolchain, cargo's config wherever
-/// cargo reads it, which is from the fixture's directory up and in its home, the `go.mod` of
-/// any Go module above `out`, which holds the export's Go packages, and `inputs`, the files
-/// its arguments name, such as a baseline.
+/// fixtures, with their workspace's manifest and lockfile but not a `target` a build there
+/// left, the toolchain, cargo's config wherever cargo reads it, which is from the fixture's
+/// directory up and in its home, the `go.mod` of any Go module above `out`, which holds the
+/// export's Go packages, and `inputs`, the files its arguments name, such as a baseline.
 fn export_reads(out: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
-	let dir = manifest_dir();
-	let workspace = workspace_dir();
-	let mut reads: Vec<PathBuf> = vec![dir.join("fixtures")];
-	reads.extend(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].map(|file| workspace.join(file)));
-	reads.extend(cargo_config(&dir));
+	let mut reads: Vec<PathBuf> = (std::fs::read_dir(fixtures_dir()).unwrap())
+		.map(|entry| entry.unwrap().path())
+		.filter(|path| !path.ends_with("target"))
+		.collect();
+	reads.push(workspace_dir().join("rust-toolchain.toml"));
+	reads.extend(cargo_config(&fixtures_dir()));
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
 	reads
@@ -295,7 +307,7 @@ fn cargo_config(dir: &Path) -> Vec<PathBuf> {
 /// it: cargo locks one for the whole of a check, so exports sharing one would run one at a
 /// time, and a test that clears the tree around `out` leaves it warm.
 fn exporter(name: &str, out: &Path, targets: &[&str], args: &[&std::ffi::OsStr], cargo: &[&str]) -> Command {
-	let fixture = manifest_dir().join("fixtures").join(name);
+	let fixture = fixtures_dir().join(name);
 	let scratch = scratch();
 	let rel = out
 		.strip_prefix(&scratch)
@@ -503,9 +515,11 @@ fn api() -> &'static Api {
 					"api-fixture",
 					"--example",
 					name,
+					"--target-dir",
 				])
+				.arg(examples_dir())
 				.args(features)
-				.current_dir(manifest_dir()));
+				.current_dir(fixtures_dir()));
 			String::from_utf8_lossy(&ran.stdout).into_owned()
 		};
 		Api {
@@ -1872,7 +1886,9 @@ fn api_kotlin() {
 		.arg("api-fixture")
 		.arg("--example")
 		.arg("returns")
-		.current_dir(manifest_dir()));
+		.arg("--target-dir")
+		.arg(examples_dir())
+		.current_dir(fixtures_dir()));
 	// Plain Java calls the same classes: javac refuses a `catch` of an exception no function
 	// declares, and a companion's function called on its class.
 	let callers = scratch().join("api").join("java");
@@ -2030,7 +2046,7 @@ fn api_android() {
 		])
 		.arg("--target-dir")
 		.arg(&transcript)
-		.current_dir(manifest_dir()));
+		.current_dir(fixtures_dir()));
 
 	// Every segment aligns to the 16 KB pages Google Play requires of a 64-bit library from
 	// 2027-02-01, whichever NDK built it: r27 and older align to 4 KB unless told otherwise.
@@ -3663,7 +3679,7 @@ fn wasm_transcript() -> String {
 			"--target-dir",
 		])
 		.arg(scratch().join("api").join("transcript-wasm"))
-		.current_dir(manifest_dir()));
+		.current_dir(fixtures_dir()));
 	assert!(built.status.success());
 	let wasm = scratch()
 		.join("api")
@@ -4672,7 +4688,7 @@ fn api_react_native_android() {
 	run(script
 		.args(TRANSCRIPT)
 		.arg(dir.join("transcript"))
-		.current_dir(manifest_dir()));
+		.current_dir(fixtures_dir()));
 	run(Command::new(&adb).args(["shell", "rm", "-rf", DEVICE, "&&", "mkdir", "-p", DEVICE]));
 	run(Command::new(&adb)
 		.arg("push")
@@ -4752,7 +4768,7 @@ fn api_react_native_ios() {
 		.args(["build", "--target", target])
 		.args(TRANSCRIPT)
 		.arg(dir.join("transcript"))
-		.current_dir(manifest_dir()));
+		.current_dir(fixtures_dir()));
 	let simctl = || {
 		let mut cmd = Command::new("xcrun");
 		cmd.arg("simctl");
@@ -6987,7 +7003,7 @@ fn reject() {
 		assert!(error.contains("\n\thelp: "), "no help for {error}");
 	}
 	let expected = manifest_dir().join("fixtures/reject/expected.txt");
-	let source = "ffi/fixtures/reject/src/lib.rs";
+	let source = "reject/src/lib.rs";
 	let found = errors.join("\n") + "\n";
 	if std::env::var_os("UPDATE_EXPECT").is_some() {
 		std::fs::write(&expected, portable_path(&found, source)).unwrap();
@@ -7602,7 +7618,7 @@ impl LockBase {
 		);
 		let errors = errors(&next).join("\n") + "\n";
 		let expected = manifest_dir().join("fixtures/lock/expected.txt");
-		let source = "ffi/fixtures/lock/src/lib.rs";
+		let source = "lock/src/lib.rs";
 		if std::env::var_os("UPDATE_EXPECT").is_some() {
 			std::fs::write(&expected, portable_path(&errors, source)).unwrap();
 			return;
