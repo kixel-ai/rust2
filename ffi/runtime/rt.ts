@@ -52,8 +52,8 @@ import {
 } from "@rust2/std";
 
 // `Symbol.dispose` as `@rust2/std` defines it, though a bundler that evaluates a module at its
-// first use, as Metro's `inlineRequires` does, runs that module only after the classes below
-// key a method on it, under the string "undefined" where the engine lacks the symbol.
+// first use runs that module only after the classes below key a method on it, under the
+// string "undefined" where the engine lacks the symbol.
 if (!Symbol.dispose) Object.defineProperty(Symbol, "dispose", { value: Symbol.for("Symbol.dispose") });
 
 declare const brand: unique symbol;
@@ -91,8 +91,7 @@ export class Opaque<T extends string = string> {
 		if (key !== Opaque.#minting) throw new TypeError("only Rust makes an opaque value");
 		this.#bytes = bytes;
 	}
-	// The key, whose initializer hands out the makers: not a static block, which React Native's
-	// Babel preset refuses.
+	// The key, whose initializer hands out the makers.
 	static #minting = (() => {
 		made = (bytes) => new Opaque(bytes, minting);
 		bytesOf = (v) => (#bytes in v ? v.#bytes : undefined);
@@ -1405,8 +1404,8 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 			return out("a future's poll", () => {
 				const f = find<Foreign>(t);
 				if (!polled(f, waker)) return 0;
-				// One that ended with no value aborts, as JSI's does: cancelled, or rejected
-				// before Rust took it.
+				// One that ended with no value aborts: cancelled, or rejected before Rust took
+				// it.
 				if (f.failed !== undefined) {
 					abort(
 						f.failed instanceof Cancelled

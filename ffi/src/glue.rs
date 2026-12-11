@@ -534,8 +534,7 @@ pub(crate) struct Output {
 /// crates or packages this one has not.
 pub(crate) struct Owned {
 	stale: Vec<PathBuf>,
-	/// Paths inside those that the export never writes and leaves as they are: React
-	/// Native's `libs/`, which the app builds its Rust libraries into, and Node's addon,
+	/// Paths inside those that the export never writes and leaves as they are: Node's addon,
 	/// which the consumer stages beside its package.
 	spared: Vec<PathBuf>,
 	/// Files an earlier rust2-ffi wrote that the export no longer does, each as the export's
@@ -569,9 +568,7 @@ impl Owned {
 		stale.dedup();
 		Self {
 			stale,
-			spared: vec![
-				out.join("node").join(format!("{prefix}.node")),
-			],
+			spared: vec![out.join("node").join(format!("{prefix}.node"))],
 			// The runtime an export kept in its own crate, in `src/rt/` and then in `std/`,
 			// before it depended on the published `rust2-std`, which a Python source
 			// distribution would still ship. `std/` only while its manifest is still the one

@@ -940,26 +940,16 @@ fn changed(base: &Index<'_>, now: &Index<'_>, maps: &Maps, ours: &Item<'_>, thei
 			} else if bare(c) != bare(d) {
 				changes.push("how it exports".to_string());
 			}
-			// A binding declares one only some of the targets it serves have in another form:
-			// every binding over all of the export's targets, and Node over its own. Node's only
-			// where it serves a target both before and now.
-			let plain = |api: &Api, on: On| {
-				let node = crate::web::node_mask(api);
-				[Some(api.everywhere(on)), (node != 0).then_some(on.0 & node == node)]
-			};
-			let (was, is) = (plain(base.api, c.on), plain(now.api, d.on));
+			// A binding declares one only some of the export's targets have in another form.
+			// Node's, whose one package serves only its own targets, refuses such a constant.
+			let (was, is) = (base.api.everywhere(c.on), now.api.everywhere(d.on));
 			let form = |plain: bool| match plain {
 				true => "a constant",
-				false => "a getter or function reading it through a check of the library's target",
+				false => "a getter reading it through a check of the library's target",
 			};
-			let differs = (0..2).find_map(|k| match (was[k], is[k]) {
-				(Some(was), Some(is)) if was != is => Some((k, was, is)),
-				_ => None,
-			});
-			if let Some((k, was, is)) = differs {
-				let binding = ["a binding", "Node's binding"][k];
+			if was != is {
 				changes.push(format!(
-					"it is now on {}, so {binding} declares it as {} rather than {}",
+					"it is now on {}, so a binding declares it as {} rather than {}",
 					now.api.named(d.on).join(", "),
 					form(is),
 					form(was)
@@ -1147,20 +1137,6 @@ mod tests {
 				.any(|w| w.contains("so a binding declares it as a constant rather than")),
 			"{found:?}"
 		);
-		// Not on wasm32, which Node does not serve, so it is a constant there until a target
-		// Node serves that lacks it is added.
-		base.targets = vec!["aarch64-linux-android".into(), "wasm32-unknown-unknown".into()];
-		base.constants[0].on = On(0b01);
-		let mut now = base.clone();
-		now.targets.insert(0, "x86_64-unknown-linux-gnu".into());
-		now.constants[0].on = On(0b010);
-		let found = whats(breaks(&base, crate::abi::RULES, &now, "lock"));
-		assert!(
-			found
-				.iter()
-				.any(|w| w.contains("so Node's binding declares it as a getter")),
-			"{found:?}"
-		);
 	}
 
 	#[test]
@@ -1238,6 +1214,13 @@ mod tests {
 	fn a_dropped_language_breaks_no_name() {
 		let mut base = api();
 		base.objects.push(object("Fault"));
+		base.objects[0].variants = vec![crate::ir::Variant {
+			name: "Foo".into(),
+			discriminant: 0,
+			fields: vec![],
+			tuple: false,
+			on: On::ALL,
+		}];
 		base.functions[0].err = Some(Type::Object(0));
 		let abi = Abi::new(&base, "lock");
 		let python = crate::python::generate(&abi, "lock", 0).unwrap().names;
@@ -1255,11 +1238,12 @@ mod tests {
 		};
 		assert_eq!(changes(python.clone()), Vec::<String>::new());
 		let mut renamed = python.clone();
-		let (key, _) = python.iter().next().expect("Python names the export's items");
-		renamed.insert(key.clone(), "Renamed".into());
+		renamed.insert("error Fault / variant Foo".into(), "Renamed".into());
 		let found = changes(renamed);
 		assert!(
-			found.iter().any(|w| w.contains("its Python name") && w.contains("is now `Renamed`")),
+			found
+				.iter()
+				.any(|w| w.contains("its Python name") && w.contains("is now `Renamed`")),
 			"{found:?}"
 		);
 	}

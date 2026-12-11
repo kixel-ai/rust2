@@ -283,7 +283,7 @@ pub(crate) fn generate(abi: &Abi<'_>, facade: &Package, contract: u64) -> Result
 /// `node` feature builds, serving every 64-bit little-endian target but wasm32's; or none if
 /// the API serves no such target.
 pub(crate) fn node(abi: &Abi<'_>, facade: &Package, contract: u64) -> Result<Option<Output>, String> {
-	let mask = node_mask(abi.api);
+	let mask = node_mask(abi);
 	if mask == 0 {
 		return Ok(None);
 	}
@@ -292,8 +292,8 @@ pub(crate) fn node(abi: &Abi<'_>, facade: &Package, contract: u64) -> Result<Opt
 
 /// The targets Node's binding serves, one bit each: each native one whose pointer is 64 bits
 /// and little-endian, which lays out the C ABI's structs as its TypeScript reads them.
-pub(crate) fn node_mask(api: &crate::ir::Api) -> u64 {
-	(api.targets.iter().enumerate())
+fn node_mask(abi: &Abi<'_>) -> u64 {
+	(abi.api.targets.iter().enumerate())
 		.filter(|(_, target)| node_target(target))
 		.fold(0u64, |mask, (i, _)| mask | 1 << i)
 }
@@ -3136,19 +3136,8 @@ impl Gen<'_> {
 			if local != name {
 				self.out().renames.insert(local.clone(), name.clone());
 			}
-			// Node's one package serves each of its targets, so one only some have is
-			// a function, which throws on any other, as a function the target lacks does: an
-			// `export const` cannot throw.
-			let declared = match constant.on.0 & self.mask == self.mask {
-				true => format!("export const {local}: {ty} = {value};"),
-				false => format!(
-					"export function {local}(): {ty} {{\n\trt.on([{}], \"{}\");\n\treturn {value};\n}}",
-					indices(constant.on.0 & self.mask).join(", "),
-					abi.constant(&constant.path)
-				),
-			};
 			let code = format!(
-				"{}{declared}\n\n",
+				"{}export const {local}: {ty} = {value};\n\n",
 				docs(&constant.docs, constant.deprecated.as_deref(), "")
 			);
 			self.out().body.push_str(&code);
@@ -3585,25 +3574,26 @@ impl Gen<'_> {
 			}
 		};
 		// Each function emitted for the trait `t` as `member`, recorded as the trait's.
-		let mut emit = |g: &mut Self, t: &str, member: &str, doc: &str, params: &str, ret_t: &str, body: Vec<String>| {
-			crate::lock::trait_member(&mut g.locked, abi.api.shown(ty), t, member);
-			taken.insert(member.to_string());
-			let (local, rename) = match RESERVED.contains(&member) {
-				true => (format!("{member}$"), true),
-				false => (member.to_string(), false),
+		let mut emit =
+			|g: &mut Self, t: &str, member: &str, doc: &str, params: &str, ret_t: &str, body: Vec<String>| {
+				crate::lock::trait_member(&mut g.locked, abi.api.shown(ty), t, member);
+				taken.insert(member.to_string());
+				let (local, rename) = match RESERVED.contains(&member) {
+					true => (format!("{member}$"), true),
+					false => (member.to_string(), false),
+				};
+				let body = g.frame(&body);
+				let body = match g.lacks(on, &format!("{name}.{member}")) {
+					Some(check) => format!("\t{check}\n{body}"),
+					None => body,
+				};
+				let code = format!("/** {doc} */\nexport function {local}({params}): {ret_t} {{\n{body}\n}}\n\n");
+				let module = g.out();
+				module.body.push_str(&code);
+				if rename {
+					module.renames.insert(local, member.to_string());
+				}
 			};
-			let body = g.frame(&body);
-			let body = match g.lacks(on, &format!("{name}.{member}")) {
-				Some(check) => format!("\t{check}\n{body}"),
-				None => body,
-			};
-			let code = format!("/** {doc} */\nexport function {local}({params}): {ret_t} {{\n{body}\n}}\n\n");
-			let module = g.out();
-			module.body.push_str(&code);
-			if rename {
-				module.renames.insert(local, member.to_string());
-			}
-		};
 		let text = |g: &mut Self, what: &str| -> Vec<String> {
 			let mut lines = vec![this(g, "self", "a$")];
 			let ret = g.invoke(
@@ -4426,8 +4416,8 @@ mod tests {
 		assert_eq!(field_names(&fields(&["tag", "foo", "foo_"])), ["tag", "foo", "foo2"]);
 	}
 
-	/// Node's package reads a constant some of its targets lack through a check of the
-	/// library's target, and keeps one they all have a constant.
+	/// Node's package keeps a constant all its targets have a constant, whatever targets it
+	/// does not serve lack, and refuses one some of its own lack, which has no form there.
 	#[test]
 	fn node_constant_on_some_targets() {
 		let constant = |name: &str, on: u64| crate::ir::Constant {
@@ -4457,16 +4447,19 @@ mod tests {
 			dir: Default::default(),
 			features: vec![],
 		};
-		// On both of Node's targets, though not the web's, which the package does not serve;
-		// and on one of them alone.
-		api.constants = vec![constant("BOTH", 0b011), constant("WIDE", 0b101)];
-		let abi = Abi::new(&api, "ns");
-		let output = node(&abi, &facade, 0).unwrap().expect("a target Node serves");
+		// On both of Node's targets, though not the web's, which the package does not serve.
+		api.constants = vec![constant("BOTH", 0b011)];
+		let output = node(&Abi::new(&api, "ns"), &facade, 0)
+			.unwrap()
+			.expect("a target Node serves");
 		let index = &output.files.iter().find(|(name, _)| name == "index.ts").unwrap().1;
 		assert!(index.contains("export const BOTH: boolean = true;"), "{index}");
+		// On one of them alone.
+		api.constants.push(constant("WIDE", 0b101));
+		let err = node(&Abi::new(&api, "ns"), &facade, 0).err().expect("WIDE is refused");
 		assert!(
-			index.contains("export function WIDE(): boolean {\n\trt.on([0], \"NS_WIDE\");\n\treturn true;\n}"),
-			"{index}"
+			err.contains("const `ns::WIDE` is missing on the Node target(s) x86_64-unknown-linux-gnu"),
+			"{err}"
 		);
 	}
 

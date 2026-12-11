@@ -2,8 +2,8 @@ name: Release @NAME@ bindings
 
 # Written by rust2's `ffi/release/package.py init`; yours to edit. rust2's builder, pinned
 # below, exports @NAME@'s pub API, builds its Python wheels and sdist, Swift package, C
-# archives, Go modules, Android library, web package, and React Native package,
-# and checks them in clean consumers, all read-only. The jobs after it publish only a tag's build, once `attest`
+# archives, Go modules, Android library, and web package, and checks them in clean
+# consumers, all read-only. The jobs after it publish only a tag's build, once `attest`
 # has signed it:
 #
 # - Attestations: a build provenance attestation and an SBOM attestation for every wheel, the
@@ -22,8 +22,7 @@ name: Release @NAME@ bindings
 #   Console with its own so Play symbolicates a crash in Rust.
 # - npm and JSR: the web package, when the build makes one, through the trusted publisher
 #   npm registers for this workflow and the `npm` environment, and JSR's link to this
-#   repository, each with provenance; and on npm the React Native package, when the build
-#   makes one, through its own trusted publisher for the same workflow and environment.
+#   repository, each with provenance.
 # - Maven Central: the Kotlin binding, a jar for desktop JVMs and an AAR for Android under
 #   one POM, when the build makes it, signed with the armored key `SIGNING_KEY` and its
 #   passphrase `SIGNING_PASSWORD` and uploaded with the Central Portal user token
@@ -94,7 +93,7 @@ jobs:
 @MAVEN@
       # Optional: cargo features to ship, an example of the crate whose output every check
       # program must print, and those programs: `python-check`, `swift-check`, `c-check`,
-      # `go-check`, `kotlin-check`, `web-check`, and `react-native-check`.
+      # `go-check`, `kotlin-check`, and `web-check`.
 
   tag:
     needs: build
@@ -106,15 +105,10 @@ jobs:
         with:
           name: @NAME@-web
           path: npm/web
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.outputs.react-native == 'true'
-        with:
-          name: @NAME@-react-native
-          path: npm/react-native
       # npm's provenance refuses a package whose repository is not the one publishing it,
       # which is checked here, before any registry takes this release.
       - name: npm packages name this repository
-        if: needs.build.outputs.web == 'true' || needs.build.outputs.react-native == 'true'
+        if: needs.build.outputs.web == 'true'
         run: |
           for manifest in npm/*/npm/package.json; do
             url=$(jq -r '.repository.url // ""' "$manifest")
@@ -129,7 +123,7 @@ jobs:
       # publishes, and the JSR package imports it from npm: a version npm serves is one any
       # install, from npm or JSR, could resolve, so no registry takes this release before it.
       - name: npm serves the @rust2 packages each takes
-        if: needs.build.outputs.web == 'true' || needs.build.outputs.react-native == 'true'
+        if: needs.build.outputs.web == 'true'
         run: |
           for manifest in npm/*/npm/package.json; do
             peers=$(jq -r '.peerDependencies // {} | to_entries[] | select(.key | startswith("@rust2/")) | "\(.key)\t\(.value)"' "$manifest")
@@ -181,11 +175,6 @@ jobs:
         with:
           name: @NAME@-android-symbols
           path: artifacts/symbols
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.outputs.react-native == 'true'
-        with:
-          name: @NAME@-react-native
-          path: artifacts/react-native
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
@@ -201,7 +190,6 @@ jobs:
             artifacts/maven/**/*.module
             artifacts/symbols/*.zip
             artifacts/web/*.tgz
-            artifacts/react-native/*.tgz
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
@@ -218,12 +206,6 @@ jobs:
         with:
           subject-path: artifacts/web/*.tgz
           sbom-path: artifacts/web/sbom.cdx.json
-      # React Native's own, of the crates its C ABI links.
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: needs.build.outputs.react-native == 'true'
-        with:
-          subject-path: artifacts/react-native/*.tgz
-          sbom-path: artifacts/react-native/sbom.cdx.json
       # The Kotlin binding's own, of the crates its JNI build links, which Central serves beside it.
       - name: Kotlin SBOM
         id: maven
@@ -409,26 +391,20 @@ jobs:
           git tag "$VERSION"
           git push --quiet --atomic origin HEAD "refs/tags/$VERSION"
 
-  # The web package and the React Native package, each the build made. A rerun publishes only
-  # a version npm lacks, and fails on one it hosts with other bytes.
+  # The web package, when the build made it. A rerun publishes only a version npm lacks, and
+  # fails on one it hosts with other bytes.
   npm:
     needs: [build, tag, attest]
-    if: needs.build.outputs.web == 'true' || needs.build.outputs.react-native == 'true'
+    if: needs.build.outputs.web == 'true'
     runs-on: ubuntu-24.04
     environment: npm
     permissions:
       id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.outputs.web == 'true'
         with:
           name: @NAME@-web
           path: npm/web
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.outputs.react-native == 'true'
-        with:
-          name: @NAME@-react-native
-          path: npm/react-native
       # Trusted publishing needs npm 11.5.1 or later.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

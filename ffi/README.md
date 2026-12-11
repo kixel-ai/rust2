@@ -67,17 +67,16 @@ and `FastNative.kt`, an annotation a build may need with it, and
 `kotlin/<prefix>.pro` the R8 and ProGuard rules keeping what those functions look up by
 name. `python/<prefix>.py` holds it in Python, over a CPython
 extension the crate builds with `--features python`, `swift/<prefix>.swift` holds it in
-Swift, over the C header as a clang module, `go/` holds it in Go, a package per crate
-over the C ABI through cgo, and
-`csharp/<prefix>.cs` holds it in C#, over the C ABI. When `wasm32-wasip1` is among
+Swift, over the C header as a clang module, and `go/` holds it in Go, a package per crate
+over the C ABI through cgo. When `wasm32-wasip1` is among
 the targets, `web/` holds it in TypeScript for the web, ES modules over the `.wasm` the
-crate builds with `--target wasm32-wasip1 --features web`. When any other target is,
-`react-native/` holds it for React Native, the web's TypeScript over a JSI module in C++,
-and when any 64-bit little-endian target is, `node/` holds it for Node, Bun, and Deno, the
+crate builds with `--target wasm32-wasip1 --features web`, and when any 64-bit
+little-endian target is, `node/` holds it for Node, Bun, and Deno, the
 web's TypeScript over a Node-API addon the crate builds with `--features node`.
 An export again rewrites only the files whose content changed, and removes from
-`include/<prefix>/`, `include/rust2/`, `go/`, `web/`, `node/`, and `react-native/` but its `libs/`, which the app builds
-into, only what it no longer writes, so a build of an unchanged
+`include/<prefix>/`, `include/rust2/`, `go/`, `web/`, and `node/` but Node's addon,
+`node/<prefix>.node`, which the consumer stages there, only what it no longer writes, so a
+build of an unchanged
 export stays fresh. An export whose bindings are generated from what the last one into the
 same directory had, as after an edit inside a function body, which moves only spans, generates
 none of them again: it keeps a record of each file it wrote in the check's target directory,
@@ -277,11 +276,11 @@ item that target compiles works exactly, and no other does:
   under a `//go:build` constraint, or none in a package that links no target with it. One
   those cannot tell apart, such as a constant only glibc's Linux has beside musl's, is
   refused at its span. A binding serving its targets at run time reads it through the same
-  check of the library's target as a function: a Kotlin or C#
-  property that throws, a Python attribute that raises and that `import *` leaves out, and
-  in React Native a function, as an `export const` cannot throw. None of those is a
-  compile-time constant, so a constant expression, such as a Kotlin annotation's argument,
-  cannot use it.
+  check of the library's target as a function: a Kotlin
+  property that throws, and a Python attribute that raises and that `import *` leaves out.
+  Neither is a compile-time constant, so a constant expression, such as a Kotlin
+  annotation's argument, cannot use it. Node's package, which compiles each constant into
+  its TypeScript, refuses one only some of its targets have.
 - An item whose definition differs between two targets, such as a function whose
   signature does, a record with a field only one has, a plain enum whose variant has
   another value, or a constant of another value, is refused at its span, with a note at the other's, naming both targets.
@@ -382,9 +381,8 @@ renders it, for the api fixture, moq's stand-in, and the std packages, and `just
 renders another. `just ffi surface` rewrites them; a PR changing any binding's API commits
 the diff. Each is the language's own reading where one needs no build: Python's `ast` for
 the `.pyi` a type checker sees, `go doc -all` for Go, `tsc`'s declarations for the web
-binding. C, C++, Kotlin, Swift, and C# are an outline of the generated source: each
-public declaration up to its body, without comments or private members, and a C# property
-with its public accessors. The files are x86_64
+binding. C, C++, Kotlin, and Swift are an outline of the generated source: each
+public declaration up to its body, without comments or private members. The files are x86_64
 Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
@@ -460,7 +458,7 @@ in the [generation benchmark](../bench/generation/README.md).
   its home for every poll, as a future that is not `Send` does, since any poll may make one.
   A home waiting on a call into
   JavaScript, or on another home, runs meanwhile what that call asks of its own values. A
-  binding whose threads move calls the twins: Go and React Native for every such value, Kotlin
+  binding whose threads move calls the twins: Go for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
 - **Opaque values** are `typedef struct <T> { uintN_t opaque[n]; } <T>;`, the bytes of a
   `Copy` type with private fields, in units of its alignment up to 8 bytes: C copies one
@@ -1807,7 +1805,7 @@ take this one through a `go.work`.
   two's complement, `Hi` signed, converted by `Big()` and `std.I128Of(*big.Int)`. A
   `NonZero<u128>` or `NonZero<i128>` is a `std.NonZeroU128` or `std.NonZeroI128`, made by
   `std.NonZeroU128Of(std.U128)` or `std.NonZeroI128Of(std.I128)`, which fail on zero, so no
-  call taking one checks it, and read by `Get()`; as C#'s does, it holds one less than its
+  call taking one checks it, and read by `Get()`; it holds one less than its
   value, so its zero value is one. A `Duration` is a `std.Duration`, whose
   zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `std.NewDuration(secs,
   nanos)` carries nanoseconds past a second into the seconds, as Rust's `Duration::new`
@@ -1899,116 +1897,6 @@ take this one through a `go.work`.
 - **The contract** is checked when `rt` loads, before any other call: Go packages and a
   library from different builds panic.
 
-## C#
-
-`csharp/<prefix>.cs` is one C# file over the C ABI, which .NET, NativeAOT included, and
-Unity's IL2CPP each compile: tested on .NET 10, JIT and NativeAOT, compiled at C# 9
-against .NET Standard 2.1, Unity's level, with `UNITY_5_3_OR_NEWER` defined, and run
-nightly in a headless Linux player Unity builds with IL2CPP. Its namespace
-is the prefix in Pascal case (`Moq`). Each C function is a blittable `DllImport` of the
-library `<prefix>`, so no marshalling stub runs; under Unity on iOS, which links the
-library statically, it is `__Internal`. `Native`'s static constructor checks the contract before any other call, at the first
-call rather than at load, so a `DllImportResolver` set first finds the library, and a
-mismatch throws from every call after. A callback
-Rust calls into C# is an `UnmanagedCallersOnly` method's address on .NET, and under Unity,
-whose IL2CPP has none, a kept delegate's, whose method is `MonoPInvokeCallback`; one that
-throws aborts, naming the call. The runtime every file shares, whose namespace `Rust2.Std`
-it imports, is the NuGet package `Rust2.Std`: the assembly of
-[`runtime/std.cs`](runtime/std.cs) for .NET 10 and for .NET Standard 2.1, whose callbacks
-are kept delegates, as Unity's IL2CPP needs, which NuGet also gives .NET 5 to 9, past
-their support, whose `U128` therefore lacks its `UInt128` conversions. It names no
-export's C function, so two exports in one program share its types: a buffer frees and
-shares through its owner's vtable, one the runtime copies for Rust, such as a reader's
-error, is owned by the runtime's own vtable, and what only an export's library can do,
-such as copying what a callback returns into a buffer Rust takes as a `Vec` without
-calling back into C#, or draining a closing handle's calls, the generated file does. What
-the generated file calls of it is the class `Ffi`, hidden from editors, which no other
-code may call. The file's header names the package versions it takes, and `Native`'s
-static constructor checks the package's std ABI as it does the library's
-([release/README.md's std packages](release/README.md#std-packages)).
-
-- **Names** are the C names without the prefix, in Pascal case: `moq_track_Producer` is
-  `TrackProducer`, its method `moq_track_Producer_append_group` is
-  `TrackProducer.AppendGroup`, and a field a property. A free function or constant is a
-  static member of the static class `Lib`, a constant a `const` where C# has the literal. A
-  name a C# keyword takes gains `@`; one the runtime or the standard library takes, or a
-  member of the class's base, as `RustObject.IsClosed` or an enum's `CompareTo`, gains a
-  trailing `_`, as two items whose names would match are kept apart as Go's are.
-- **Values** cross losslessly: an integer as its C# integer, `u128` as the runtime's
-  `U128`, `char` as `Scalar`, text as `Str`, its UTF-8, which converts
-  from a `string` implicitly, throwing `ArgumentException` on a lone surrogate, and back
-  with `ToString()`, `Duration` as the runtime's `Duration`, with `TimeSpan` conversions,
-  each `NonZero` as a struct of its own (`NonZeroU16`), a path as `PathBuf`, an address as the runtime's
-  `IpAddr`, `SocketAddr`, and their V4 and V6 forms, `[u8; N]` as a struct `ArrayU8xN`, and a
-  1-tuple as `ValueTuple<T>`. `i128` is the runtime's `I128` beside `U128`, and
-  `NonZero<u128>` and `NonZero<i128>` the structs `NonZeroU128` and `NonZeroI128` over
-  them, whose constructor throws `ArgumentOutOfRangeException` for zero. A list, set, or map
-  is an array, a map's of `(K, V)` tuples, in its order, as no C# map keeps a `BTreeMap`'s,
-  and `VecDeque`, `BinaryHeap`, `SmallVec`, and `[T; N]` too, a heap's in no promised
-  order; one of numbers Rust reads at the call's top level is a `ReadOnlySpan<T>`. A
-  `HashMap<K, V>` or `HashSet<K>` keyed by a `bool`, an integer, a `char`, or a `String` is
-  a `Dictionary<K, V>` or `HashSet<K>`, whose default equality of the key, `Str`'s by its
-  UTF-8, is Rust's `Eq`; a record holding one equals another as Rust's `PartialEq` decides,
-  whatever its order. One of any other key is an array, as a `BTreeMap`'s is, in no promised
-  order. A `[T; N]` passed in of
-  another length throws `ArgumentException` as it converts, before the call.
-  `Option<Option<T>>` is `Option<T>?`: C# has one null, so the inner level is the runtime's
-  `Option<T>`, whose `default` is `None`. A `Result` inside another type, or passed in, is the
-  runtime's `Result<T, E>`, a `()` side a `ValueTuple`, whose `default`, neither `Ok` nor
-  `Err`, throws `InvalidOperationException` as it converts; a call's `Err(())` throws the
-  runtime's `UnitException`. A `&mut self` method of a record writes the caller's copy
-  back, and a data enum's, whose `this` no method assigns, is static, taking it by `ref`.
-  Bytes in are a `ReadOnlySpan<byte>` Rust reads in place,
-  pinned for the call. Bytes out, and bytes a value holds, are the runtime's `Bytes`, a
-  disposable struct over a `ReadOnlyMemory<byte>`: past 512 bytes, those Rust returns lend
-  its buffer in place through a `MemoryManager<byte>` until `Dispose()`, as `using`
-  calls, frees it once no call reading it in place, nor pin, holds it, after which a read
-  throws `ObjectDisposedException`; up to 512 are copied into C#'s memory, which costs
-  less than a lend, a finalizable object. The collector frees a lend never disposed only if no view
-  of it, `Span` or `Memory`, was ever taken, since a view can outlive what the collector
-  sees reaching its owner: so dispose one viewed, and read no view taken before a dispose
-  after it, as with any `IMemoryOwner`. `byte[]` and `ReadOnlyMemory<byte>` convert to
-  `Bytes` with no copy, and `default` is empty; a call taking a span takes a lend's as
-  `bytes.Span`, a view the caller keeps undisposed until the call returns. A `Bytes`
-  equals and hashes by its contents, wherever each keeps them. Those Rust lends a closure
-  or trait method are copied. A record is a struct; a plain enum a C# enum, whose methods and
-  traits are extension methods of `<Enum>Extensions`; an enum with data an abstract class
-  with a sealed class per variant; an error a thrown `<Error>Exception`, a `RustException`.
-- **Objects** are sealed classes deriving `RustObject`, `IDisposable`, which own a handle
-  and free it once disposed and no call holds it, or once the GC finds them unreachable. A
-  call holds the handle as Kotlin's and Go's do, in a table of slots once calls contend
-  for it, so threads sharing one write nothing in common, as `tests/hold.rs` models. A call after
-  `Dispose()` throws `ObjectDisposedException` naming the type. `Dispose()` of a value Rust
-  checks drops it through `_drop_signal`, refused with `InvalidOperationException` while a
-  call borrows it, as Rust refuses that drop; of any other, refused while a call holds it.
-  A call taking the receiver or an argument by value disposes it. An `Arc<T>` of an
-  exported object is that object's class: one passed in is lent as a borrow is, never
-  disposed, as Rust shares the `Arc` a handle holds or moves an owned handle's value into a
-  new one, after which a call on that handle throws `InvalidOperationException`; one
-  returned is a handle sharing it, whose `&mut self` and by-value calls throw so.
-- **Traits** a caller implements are interfaces under their Rust names; a closure is a
-  `Func` or `Action`; a reader `ISeekableReader`, which `SeekableStream` makes of any
-  `Stream`.
-- **Futures** are `ValueTask`s, each taking an optional `CancellationToken`, which frees the
-  Rust future and throws `OperationCanceledException`; a token already cancelled cancels one
-  that pends, not one ready at once. A wake polls again on the caller's
-  `SynchronizationContext`, or the thread pool without one, never inline in Rust's wake. A
-  stream is `IAsyncEnumerable`. A future the caller implements is a
-  `Func<CancellationToken, Task>`, whose token Rust's drop cancels. Where Rust passes its
-  output through, the call is generic, `Within<TOutput>(..., Func<CancellationToken,
-  Task<TOutput>>)` returning `ValueTask<TOutput>`: the payload holds the finished task, and
-  the call returns its output or rethrows its exception, while the timeout's own error
-  throws as any Rust error does. The type parameter takes a trailing `_` while an exported
-  type or a data enum's variant class has its name. A payload from another binding, or of another output, aborts.
-  One of a concrete output is a `Func<CancellationToken, Task<T>>`, or a `Task` for a
-  `Result` of `()`, whose value the ready poll lowers and sets on the polling thread; for
-  a `Result`, the task fails by throwing the error's exception, as a call throws it, whose
-  `Error` Rust takes, and any other exception aborts.
-- **Threads**: a value that is not `Send` throws when used on another thread than the one
-  that made it, as Kotlin's does. A future that is not `Send` made from none lives on a home,
-  so a wake on any thread polls it; one a value's method makes stays on that value's thread,
-  so awaiting it with no `SynchronizationContext` to return there throws once it pends.
-
 ## IR
 
 [`ir/src/ir.rs`](ir/src/ir.rs) is the API as each generator reads it, with no language
@@ -2027,8 +1915,7 @@ its host lacks. A type is in the exact form Rust takes or returns it
 borrow where Rust borrows. [`src/abi.rs`](src/abi.rs) decides the C ABI from it once,
 names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
-[`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs),
-[`src/csharp.rs`](src/csharp.rs), and [`src/glue.rs`](src/glue.rs)
+[`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs), and [`src/glue.rs`](src/glue.rs)
 agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the ones the C
 and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
@@ -2041,8 +1928,7 @@ the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the Swift imp
 export shares from `Rust2Std`, [`runtime/std.swift`](runtime/std.swift), over the clang module
 [`runtime/module.modulemap`](runtime/module.modulemap) declares, the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
-[`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the
-one the C# references, [`runtime/std.cs`](runtime/std.cs).
+[`runtime/ffi_cgo.go`](runtime/ffi_cgo.go).
 
 ## Census
 
@@ -2094,15 +1980,14 @@ reject each other's values, an app adds `@rust2/std` as a dependency of its own,
 of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
-value one returns has the type another takes. The web, Node, and React Native bindings
+value one returns has the type another takes. The web and Node bindings
 import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
 its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
 `std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
 to a call into another export's web or Node library crosses as a copy into that library's
 memory, which on the web cannot read the instance that lent it, and the lender still frees
 its buffer once the bytes are disposed; into the library that lent it, it crosses with no copy.
-Into another export's React Native library it throws, as that library's JSI runtime
-recognizes only the bytes it lent. Its version, `0.<ABI>.<patch>`, is its own, in
+Its version, `0.<ABI>.<patch>`, is its own, in
 [`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
 compatible change bumps the patch ([std packages](release/README.md#std-packages)).
 rust2 publishes a version once, from the `release` branch, through
@@ -2257,68 +2142,6 @@ consumers, so neither waits on a registry.
 - **Threads**: none. wasm32 runs Rust on JavaScript's one thread, with no shared memory and
   no atomics, so no check of a value that is not `Send` or `Sync` can fail.
 
-## React Native
-
-`react-native/` is an npm package of the web's TypeScript API over a JSI module, so one
-application's code calls either: each function forwards to a host function of
-`cpp/<prefix>_jsi.cpp`, which converts JavaScript's values to the C header's, calls the C
-function, and converts what it returns, with the web binding's checks and errors, and no
-bridge serialization. It serves every target but wasm32's, whose Hermes runs no
-WebAssembly ([facebook/hermes#429](https://github.com/facebook/hermes/issues/429)). The
-module calls the C ABI rather than the C++ header, since JSI's conversions already do what
-the header's wrappers would, and it needs only `jsi.h`.
-
-- **The package** is a pure C++ TurboModule, `Rust2<Prefix>`, of the codegen spec in
-  `specs/`, which `package.json`'s `codegenConfig` names: Android's autolinking builds it
-  from `android/CMakeLists.txt`, which `react-native.config.cjs` names, with
-  `libs/android/<abi>/lib<prefix>.a`, and iOS's CocoaPods from `Rust2<Prefix>.podspec`,
-  with `libs/ios/<prefix>.xcframework`, whose `+load` registers the module. The app builds
-  the Rust library into `libs/` for each ABI it ships, or installs the package
-  [the release builder](/ffi/release/README.md) packs with them from npm, as
-  `@<scope>/<crate>-rn`. `load()` installs the module
-  through `TurboModuleRegistry`, or from `globalThis.__rust2_<prefix>` where a host
-  without React Native installed it, then checks the contract and target as the web's
-  does. The module checks the glue contract the kit carries against its own before it
-  installs anything, as the web's checks its module's. The module installs once in a
-  runtime, and checks each value its runtime's helpers return, so no JavaScript that installs it first with a kit of its own reaches memory.
-- **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and `std.i64`,
-  since one package serves 64-bit targets as well as 32-bit ones, where a value past 32 bits
-  fails as it crosses in, so a hash map or set keyed by one is a list. A constant only some of the package's targets have is a function
-  returning it, which throws on any other, as an `export const` cannot ([Targets](#targets)). A `std.Bytes` past 4 KiB holds Rust's own
-  buffer, which disposing or the collector frees, and passed back crosses in place, as the
-  web's does; up to 4 KiB it holds a copy, which Hermes makes for what a lend's host calls
-  cost, as [the benchmark](../bench/ffi/README.md#react-native) measures. JavaScript reads Rust's buffer only through the module, by `at` and `slice`, which check
-  it open as they read: no `ArrayBuffer` of it exists, since React Native's Babel preset
-  makes private fields properties any caller can find and keep. A typed array a call takes is copied, as the web's is, since a task another
-  thread queues, or a closure the call runs, may write it while Rust reads; text crosses
-  through the module, as Hermes has no `TextDecoder`.
-- **Threads**: JavaScript runs on React Native's JS thread alone, and the module touches
-  each jsi value there, on that thread's own stack, as JSC's and a debug Hermes's checks of
-  the stack's limit expect, while Rust calls a trait, closure, waker, or reader from any.
-  Such a call from another thread queues a task for the JS thread and waits: the JS thread
-  runs it from its event loop, posted to the TurboModule's `CallInvoker`, or as it waits on
-  a call into Rust. A call into Rust runs on the JS thread while Rust holds no closure,
-  implementation, reader, or promise of JavaScript, as then nothing it waits on can wait on
-  JavaScript; otherwise it runs on a worker thread while the JS thread runs each task queued
-  until it returns, as Node's addon does, both spinning 20 µs for the other before parking.
-  The worker acts as the JS thread for the handles it borrows, and a task acts as the thread
-  waiting on it, so a callback the worker waits on reuses what the worker borrows, as a
-  Rust callback would, while one another thread makes meanwhile is refused it ("a handle is
-  borrowed on another thread"). A call into Rust a task makes runs on the thread waiting on it,
-  as a Rust callback's would, so what that thread made, though not `Send`, is its own; on a
-  worker if that thread is a home, which runs what the call asks of its values as it waits. A value or
-  future that is not `Send` lives on a home, as Node's does; a home waiting on JavaScript runs
-  meanwhile what the JavaScript calls on its values, and a future's free from JavaScript
-  waits for its home to drop it. A wake polls on a posted job, never inside the wake, and a
-  drop the collector makes is posted too, so one that calls into JavaScript runs outside the
-  collection. The module keeps what
-  it holds of each runtime apart, so two may be alive at once. What either side still holds
-  of a runtime once it is gone is leaked, not freed: there is no JavaScript left to run a
-  drop that calls into it.
-- **Bundling**: React Native's Babel preset compiles modules sloppy and lacks `using`;
-  the binding needs neither, but a caller's `using` needs
-  `@babel/plugin-transform-explicit-resource-management` in its `babel.config.js`.
-
 ## Node
 
 `node/` is an npm package of the web's TypeScript API over a Node-API addon, which Node,
@@ -2331,7 +2154,7 @@ links, against the runtime's, before `$init` or any other call.
 
 - **Calls**: each C function is a native function of the addon, whose arguments are numbers,
   `boolean`s, handles' ids, and offsets, never a JavaScript object made per call. The
-  native function converts them itself, as React Native's JSI module does: it holds each
+  native function converts them itself: it holds each
   handle in the addon's table for the call before converting the rest, throwing if it is
   closed, and throws a failed status, so a call of numbers and handles alone is one call in
   its TypeScript. A call that also lowers a value through memory, which may run JavaScript
@@ -2347,8 +2170,9 @@ links, against the runtime's, before `$init` or any other call.
   it: its slot's index and the slot's generation, which each free bumps, so the addon
   refuses an id read before its handle closed as closed, whatever JavaScript ran before it
   held it, rather than take it for the object in its slot now.
-- **Values** are React Native's: `usize` and `isize` are `std.u64` and `std.i64`, and a
-  constant only some targets have fails the export. A function only some targets have
+- **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and
+  `std.i64`, as each target Node serves is 64-bit; a constant only some of its targets have
+  fails the export. A function only some targets have
   throws, naming it, on the others. A `std.Bytes` past 64 bytes is Rust's own buffer,
   which `at` and `slice` read through the addon, so no view of it reaches JavaScript; the
   addon tells the collector of the bytes lent.
@@ -2387,12 +2211,11 @@ links, against the runtime's, before `$init` or any other call.
 ## Tests
 
 ```bash
-just ffi test     # export the fixtures, build them, and drive api from C, C++, Kotlin, Python, Swift, Go, C#, and TypeScript on Node, Deno, and Bun
-just ffi moq      # export moq's crates at the pinned revision, build them, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, moq/moq.cs, and moq/moq.ts on Hermes and through Node's addon, and compile moq's C# for Unity
+just ffi test     # export the fixtures, build them, and drive api from C, C++, Kotlin, Python, Swift, Go, and TypeScript on Node, Deno, and Bun
+just ffi moq      # export moq's crates at the pinned revision, build them, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, and moq/moq.ts through Node's addon
 just ffi moq-c    # the same export, built in debug, running only moq/moq.c: `just ci`'s check on moq
 just ffi moq-cpp  # build the release static library with the default C ABI and run moq/moq.cpp
 just ffi moq-swift  # use the same release static build as moq-cpp and run moq/moq.swift
-just ffi moq-react-native  # the full export, running only moq/moq.ts through the React Native binding on Hermes
 just ffi moq-node  # the full export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
 just ffi moq-api <target>  # stage moq's API on another target into target/moq-api, which the exports above merge
 just ffi census   # census each into target/census
@@ -2400,15 +2223,10 @@ just ffi shapes   # round-trip every sampled type shape in every language, as th
 just ffi corpus   # census, export, and bind each crate of corpus/crates.txt through a facade, as the nightly does; it runs their build scripts
 just ffi corpus-update  # take corpus/crates.txt afresh from crates.io's top crates, and resolve corpus/Cargo.lock
 just ffi protocol # run longer protocol scripts from more seeds through the C ABI and every binding, as the nightly does
-just ffi aot      # api's C# compiled ahead of time by NativeAOT, as the nightly runs it
-just ffi unity <dir>  # api's C# test as a Unity project for Linux x64 in <dir>, which the nightly builds with IL2CPP and runs
 nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, as the nightly runs it
 nix develop .#android --command just ffi android  # the Kotlin test, shrunk by R8, under CheckJNI on the Android device adb reaches
-just ffi react-native-host  # api's script and cases through the React Native binding on Hermes off a device, the flake's `hermes`, which nix builds from source on first use
-nix develop .#android --command just ffi react-native-android  # the same through the React Native package in a new app, built for release, on the 64-bit Android device adb reaches
-nix develop .#ios --command just ffi react-native-ios  # the same on the booted iOS simulator, on macOS with Xcode, CocoaPods, and the simulator's Rust targets
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
-nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, C#, TypeScript on Node over the wasm32 stand-in and over the Node-API addon, and React Native on Hermes
+nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, and TypeScript on Node over the wasm32 stand-in and over the Node-API addon
 nix develop .#bench --command just ffi count run  # each single-threaded case's instructions under Valgrind, by [swole](https://github.com/kixel-ai/swole), as the Valgrind workflow counts them; `count compare main` compares with a commit, back to the hooks' cutover bench/ffi/README.md names
 nix develop .#sanitize --command just ffi sanitize  # api's C and C++ scripts under ASan with UBSan, TSan, and Valgrind, its Swift under TSan, its Go under the race detector and cgocheck2, its Python looped on a debug CPython, and its C ABI under Miri
 ```
@@ -2451,16 +2269,6 @@ failed check and a panic reach logcat and bionic's abort message, which the tomb
 Nightly runs it on an x86_64 emulator at API 24, the oldest moq's Android library supports, at
 API 35, and at API 35 on an image whose kernel pages by 16 KB, and on a 32-bit x86 one at API
 24, as moq's armv7 build is 32-bit.
-`tests/react-native.ts` runs `tests/api.ts`'s script and its cases through the React Native
-binding on Hermes: `just ffi react-native-host` in `tests/rn_host.cpp`, an event loop of its
-own installing the module as a host does, where the transcript must be native Rust's,
-each contract it breaks must abort with its message, every call into the runtime must be on
-the JS thread, which a JSI decorator checks, and what the module posted and the host never
-ran is dropped only once the runtime is gone, as a `CallInvoker` may; and in a new React Native app
-depending on the package as `npm pack` makes it, built for release, on an x86_64 emulator
-at API 35 and on an iOS simulator, where the transcript must be native Rust's on that
-device. Nightly runs all three. Nothing in the merge gate runs them, since nixpkgs packages
-no Hermes and the flake's compiles from source.
 `tests/node.ts` runs `tests/api.ts`'s script and its cases through the Node binding on
 Node, Deno, and Bun, over the addon the fixture's crate builds with `--features node`: the
 transcript must be native Rust's, each case must pass, and each contract it breaks must
@@ -2496,21 +2304,7 @@ never closed once 64 later returns push it out of its nursery, that each object 
 goroutines' returns, closes, and drops is freed once, and that each kind of call meeting a closed object, including one racing
 `Close`, returns `std.ErrClosed`, and breaks
 each runtime check, which must panic with its message; a runtime package from another
-build must fail its contract check. `tests/api.cs` runs the script through the C# on .NET, built with warnings as errors, then
-compiles the binding again at C# 9 against .NET Standard 2.1 with `UNITY_5_3_OR_NEWER`
-and `tests/unity.cs`, stubs of the Unity attributes it names. It checks its futures the
-same way, plus a token cancelled before the call and a send from another thread, that a
-call after `Dispose()` throws, that `Dispose()` drops at once, once, and under a Rust
-borrow throws and leaves the object open, from two threads at once too, that calls racing
-`Dispose()` on 8 threads read live values or throw, and breaks each runtime check, which
-must throw or abort with its message; a binding with another contract must refuse the
-library. `just ffi aot`, run nightly, publishes the same with NativeAOT, its trim and AOT
-analyzers' warnings as errors, and runs the transcript and checks again. The test and its
-script compile at Unity's level too, and the nightly's `unity` job builds them with
-`tests/unity`, a project whose `Boot.cs` runs the test before the scene loads, into a
-headless Linux player with IL2CPP (`.github/workflows/unity.yml`, Unity's current LTS in
-GameCI's editor image): its transcript must match native Rust's byte for byte, its checks
-and futures pass, and each broken contract fail loud with the message .NET prints.
+build must fail its contract check.
 The `target` test exports a package for the host, for wasm32, and for both into one
 binding, which builds for each, and staged with `--api` and `--with`; a build for a target
 not exported fails, and items that differ between the two are refused, naming both.
@@ -2526,8 +2320,7 @@ decides what exports, so a shape refused by design, for a construct `BY_DESIGN` 
 any other refusal fails the test, so a value type the exporter stops taking fails it. Each
 language's driver, the web's on Node included, is a generated list of these calls whose
 printed digests must match the crate's own, run natively, or as wasm under Node's WASI
-for the web, where `usize` is 32 bits; C#'s runs twice, as .NET's code and as Unity's on
-CoreCLR, with its callbacks delegates and its arithmetic checked. The gate runs a subset; `just ffi shapes` runs
+for the web, where `usize` is 32 bits. The gate runs a subset; `just ffi shapes` runs
 every sampled shape and, as the nightly does, more drawn from the day's seed, which it
 prints and `RUST2_SHAPES_SEED` replays. A new IR `Type` variant fails `ir_covered` until
 the sampler covers it.
@@ -2536,8 +2329,8 @@ crate of `corpus/crates.txt`, the top crates on crates.io by downloads that are 
 building as they are, pinned by `corpus/Cargo.lock`, through a facade of its own, `pub use
 <crate>::*;`. Each is censused, then, where the census refuses nothing, exported, and
 its glue, C and C++ programs including its headers (compiled, not linked, since a crate
-may call a platform library the host lacks), its Kotlin, Python, Swift, and Go
-built, and its C# compiled for .NET and at Unity's level, C# 9 against .NET Standard 2.1; a panic, an error, or a binding that does not build fails it, a refusal not.
+may call a platform library the host lacks), and its Kotlin, Python, Swift, and Go
+built; a panic, an error, or a binding that does not build fails it, a refusal not.
 Its `KNOWN` lists the crates it fails on today, each with the quest that fixes it or why
 none can, which it skips. The nightly runs it in four shards, `CORPUS_SHARD=i/4`, and each writes a report
 of every crate's refusals and failures.
@@ -2550,7 +2343,7 @@ run, and each driver runs the script through its surface and prints the outcomes
 must match line for line, with the counts of the script's waker where it polls with one.
 `tests/protocol.c` runs them through the C ABI, `tests/miri/protocol.rs` under Miri, and
 `just ffi sanitize` runs the C driver under ASan and TSan. Each binding runs them through
-its own wrapper too, from `tests/protocol.cpp`, `.swift`, `.py`, `.go`, `.kt`, `.cs`,
+its own wrapper too, from `tests/protocol.cpp`, `.swift`, `.py`, `.go`, `.kt`,
 and `.ts`, which runs over the web's module and Node's addon alike: its `Profile` in the model leaves out what the binding cannot write, such as a free
 where its collector frees or a failed check where it aborts, and adds what the binding does
 its own way, such as a close that refuses before Rust's check, a future made only as it is
@@ -2614,13 +2407,10 @@ RTTI, as OBS builds it, serving on an executor's thread and blocking on each rea
 `moq/moq.py` through the Python, running the origin's driver and the server as asyncio
 tasks and awaiting each read, `moq/moq.swift` through the Swift, serving in a task and
 awaiting each read, `moq/moq.go` through the Go, running the origin's driver on a
-goroutine of its own and serving on another, each read blocking under a context,
-`moq/moq.cs` through
-the C# on .NET, each local read polled again on a `SynchronizationContext` the script drains
-and the session's on the thread pool, serving under a token it cancels, and `moq/moq.ts`
-through the React Native binding on Hermes off a device, in `tests/rn_host.cpp`'s event
-loop, polling the origin's driver from it on each wake and at its deadline's `setTimeout`,
-and awaiting each read, whose wakes from moq-tokio's threads post to that loop.
+goroutine of its own and serving on another, each read blocking under a context, and
+`moq/moq.ts` through the Node binding's addon on Node, Deno, and Bun, polling the origin's
+driver from the event loop on each wake and at its deadline's `setTimeout`, and awaiting
+each read, whose wakes from moq-tokio's threads post to that loop.
 
 The C++ builds take `CXX`, or `c++`, with every warning an error and `-Wshadow`, which
 stands in for MSVC's warnings that a name hides another. On Windows they take MSVC's `cl`,

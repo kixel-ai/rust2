@@ -31,15 +31,6 @@ jobs:
       # size gate) until quest/m1/ffi-rs/moq-packages.md splits it per crate.
       moq-size-limit-percent: 95
 
-  # The api fixture's C# test as a Unity player with IL2CPP, which the gate proves only by
-  # compiling it at Unity's language level. Only its job reads the Unity account's secrets,
-  # and only on main, which alone may deploy to its `unity` environment.
-  unity:
-    name: Unity
-    if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/unity.yml
-    secrets: inherit
-
   # The module only its own diff selects, so a merge group's diff-scoped `just ci` can
   # skip it; coverage runs every other module's checks and tests.
   gate:
@@ -298,8 +289,7 @@ jobs:
     name: Export moq-net to C
     needs: ffi-api
     runs-on: ubuntu-24.04-arm
-    # The export takes about 37 minutes, its protocol scripts 11, and moq/moq.ts builds
-    # Hermes from source first.
+    # The export takes about 37 minutes and its protocol scripts 11.
     timeout-minutes: 120
     permissions:
       contents: read
@@ -333,11 +323,6 @@ jobs:
       # and driven from each language.
       - name: Export
         run: nix develop --command just ffi moq
-
-      # The api fixture's C# compiled ahead of time, as NativeAOT ships it; the gate runs it
-      # on the JIT.
-      - name: C# NativeAOT
-        run: nix develop --command just ffi aot
 
       # Longer random protocol scripts through the C ABI and each binding, against the
       # model of what each step returns; the gate runs fewer.
@@ -645,121 +630,10 @@ jobs:
       - name: Summarize the bench on API 28
         run: cat ffi/target/bench-android/report.md >> "$GITHUB_STEP_SUMMARY"
 
-  # The api fixture's React Native binding on Hermes off a device, the flake's, which builds
-  # from source: the transcript must be native Rust's, and each broken contract must abort.
-  ffi-react-native-host:
-    name: React Native on Hermes
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
-          # task manifest from Git history.
-          fetch-depth: 0
-          filter: blob:none
-
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
-        with:
-          auth: oidc
-
-      - uses: ./.github/actions/nix
-
-      - name: Test
-        run: nix develop --command just ffi react-native-host
-
-  # The api fixture's React Native package in a new app, built for release as a store build
-  # is, on an emulator and a simulator: the transcript must be native Rust's on each.
-  ffi-react-native-android:
-    name: React Native on Android
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
-          # task manifest from Git history.
-          fetch-depth: 0
-          filter: blob:none
-
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
-        with:
-          auth: oidc
-
-      - uses: ./.github/actions/nix
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: API 35
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 35
-          arch: x86_64
-          script: nix develop .#android --command just ffi react-native-android
-
-  ffi-react-native-ios:
-    name: React Native on iOS
-    runs-on: macos-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
-          # task manifest from Git history.
-          fetch-depth: 0
-          filter: blob:none
-
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
-        with:
-          auth: oidc
-
-      # No Nix, as the C++ job: Xcode's toolchain builds the app. The runner's rustup
-      # installs rust-toolchain.toml's channel, and the simulator's target.
-      - name: Install just and nextest
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: just,cargo-nextest
-
-      - name: Target
-        working-directory: ffi
-        run: rustup target add aarch64-apple-ios-sim
-
-      - name: Simulator
-        run: |
-          udid=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid"
-
-      - name: Test
-        run: just ffi react-native-ios
-
   ffi-bench:
     name: Bench the bindings
     runs-on: ubuntu-24.04-arm
-    # Main's runs reached 90 minutes still benching, before React Native's column builds
-    # Hermes from source.
+    # Main's runs reached 90 minutes still benching.
     timeout-minutes: 180
 
     steps:
@@ -792,7 +666,6 @@ jobs:
         run: |
           nix develop .#bench --command just ffi mbx-shim mir-sysroot
           nix develop .#bench --command just ffi bench-build
-          nix develop .#bench --command just ffi rn-bench
           nix develop .#bench --command just ffi bench-run 1 | tee -a "$GITHUB_STEP_SUMMARY"
 
   census:
@@ -838,7 +711,7 @@ jobs:
   # schedule, which runs main, gets the write token: a dispatch can run any branch.
   report:
     name: Report
-    needs: [bindings, unity, gate, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-react-native-host, ffi-react-native-android, ffi-react-native-ios, ffi-bench, census]
+    needs: [bindings, gate, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-bench, census]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

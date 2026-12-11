@@ -27,16 +27,14 @@ LANGS = [
 	("python", "Python"),
 	("swift", "Swift"),
 	("go", "Go"),
-	("csharp", "C#"),
 	("ts-node", "TS (Node)"),
 	("ts-addon", "TS (Node-API)"),
 	("ts-chromium", "TS (Chromium)"),
 	("ts-firefox", "TS (Firefox)"),
-	("react-native", "React Native (Hermes)"),
 ]
 
 # The TypeScript programs, which run Rust on one JavaScript thread.
-TS = ["ts-node", "ts-addon", "ts-chromium", "ts-firefox", "react-native"]
+TS = ["ts-node", "ts-addon", "ts-chromium", "ts-firefox"]
 
 CALLS = [
 	("call", "`track.is_closed()`, a handle call"),
@@ -90,19 +88,12 @@ def kotlin(path):
 	return "/kotlin/rust2/" not in path
 
 
-def written(path):
-	"""A file of React Native's package its generator writes, not the JavaScript and
-	declarations of its TypeScript, which the web's leave out too, or the copy of the C
-	header its native builds include, which C's row counts."""
-	return not (path.endswith(".js") or path.endswith(".d.ts") or "/react-native/include/" in path)
-
-
 # The runtime every binding's glue builds, rust2-std, as this checkout holds it, which the
 # export depends on: all of it but the Node runtime, which that binding's row counts, and
 # Android's, which neither the desktop nor the wasm build compiles.
 STD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ffi", "runtime", "std")
 RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "lend.rs", "refs.rs", "thread.rs", "future.rs"]]
-# `@rust2/std`, which every web, Node, and React Native app installs beside its bindings, as
+# `@rust2/std`, which every web and Node app installs beside its bindings, as
 # C's row counts the std header.
 STD_TS = os.path.join(STD, "..", "std.ts")
 
@@ -116,9 +107,6 @@ BINDINGS = [
 	# Its own files and rust2-std's Swift, which every export's imports, as C++'s row counts std.hpp.
 	("Swift", ["swift", os.path.join(STD, "..", "std.swift")], None, []),
 	("Go", ["go"], None, []),
-	("C#", ["csharp/moq.cs"], None, []),
-	# Its TypeScript and JSI module, and the TurboModule's package around them.
-	("React Native", ["react-native", STD_TS], written, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
 	("Node", ["node", STD_TS], typescript, ["src/node", os.path.join(STD, "node.rs"), os.path.join(STD, "relay.rs")]),
 ]
@@ -139,10 +127,8 @@ WASM = ("`moq.wasm`, the wasm32 stand-in's module, with the web glue", "target/w
 SHARED = "dylib" if sys.platform == "darwin" else "so"
 
 LIBRARIES = [
-	("`libmoq.a`, the C ABI that C, C++, Swift, Go, and React Native link", "target/release/libmoq.a"),
-	(f"`libmoq.{SHARED}`, the C ABI, which C# loads", f"target/release/libmoq.{SHARED}"),
+	("`libmoq.a`, the C ABI that C, C++, Swift, and Go link", "target/release/libmoq.a"),
 	(f"`kotlin/libmoq.{SHARED}`, the Kotlin glue alone", f"target/kotlin/release/libmoq.{SHARED}"),
-	(f"`node/moq.node`, the Node-API addon", "node/moq.node"),
 	(f"`python/libmoq.{SHARED}`, the CPython extension", f"python/libmoq.{SHARED}"),
 	("`node/moq.node`, the Node-API addon", "node/moq.node"),
 ]
