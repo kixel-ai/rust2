@@ -20,6 +20,12 @@ Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ extracted out 
 
 Tests: fixture tests covering (1) two separate workspaces in one git repository (including an artifact crate in a shared-minor group with a workspace lib crate) exercising `plan`, `bump`, `publish`, `verify`, and `run --dry-run`, (2) a `rustc_private` / nightly-bump breaking transition skipping baseline `rustdoc` and producing `0.(N+1).0` cleanly without aborting while same-nightly patches still run API checks, and (3) `rust2-release plan` and `rust2-release run --dry-run` against `kixel-ai/rust2` itself.
 
+## Required
+
+- [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - collapses `rust2` into the two workspaces (`Cargo.toml` and `nightly/Cargo.toml`) this quest configures
+- [Build stable rust2-pack library core and replace web_abi.mjs with oxc](/quest/m1/repo-restructure/rust2-pack-core.md) - provides the exit-0 JSON `rust2-std` ABI check hook wired into `[workspace.metadata.release].check`
+- [Replace sub-justfiles and non-dispatch sh/* scripts with stable Rust xtask](/quest/m1/repo-restructure/xtask.md) - provides `xtask cut` and `xtask frozen` referenced by the release workflow and freeze checks
+
 ## Related
 
 - [Verify the first release cut](/quest/m3/verify-first-release-cut.md) - owns enabling `rust2-release run`, verifying initial + second promotion, and deleting `kla.yml` and `std.yml`'s crate job once the ABI 2 freeze lifts

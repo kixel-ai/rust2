@@ -9,7 +9,7 @@ Non-goals: changing published package layouts, registry targets, or ABI contract
 ## Plan
 
 Decided 2026-12-11 (maintainer, `/quest-plan` and PR #1602 review in `rust2`):
-- ✅ Decouple `ffi-split` from Rust packaging so `ffi-split` lands fast stable codegen/runtime crates first while leaving `ffi/release/package.py` untouched, then plug all 8 Rust target packagers into the already-created `ffi/<target>/` crates here (rejected: gating `ffi-split` on `rust2-pack-core` and rewriting packagers inline with backend extraction).
+- ✅ Decouple `ffi-split` from Rust packaging so `ffi-split` lands fast stable codegen/runtime crates first while applying only path-only updates to `ffi/release/package.py` as runtime files move, then plug all 8 Rust target packagers into the already-created `ffi/<target>/` crates here (rejected: gating `ffi-split` on `rust2-pack-core` and rewriting packagers inline with backend extraction).
 - ✅ Keep `ffi/pack/` as a pure library crate defining the packager trait/core and place the `rust2-pack` CLI binary registering all target crates in a separate caller package above them (for example `ffi/cli/` or `ffi/pack-cli/`), avoiding a Cargo package cycle.
 
 Implementation:
