@@ -12,6 +12,12 @@ build = "../rpath.rs"
 [package.metadata.rust-analyzer]
 rustc_private = true
 
+[[bin]]
+name = "rust2-lite"
+path = "src/main.rs"
+# A shim: the unit tests are the library's, and an empty harness would only link rustc_driver.
+test = false
+
 [dependencies]
 rust2-driver = { path = ".." }
 serde_json = "1.0.154"
