@@ -1803,16 +1803,30 @@ fun outputs() = runBlocking {
 	println("gauged ${gauged { NeedleF32(3.25f) }}")
 }
 
+/** Runs the case [which], `transcript` naming the script. */
+fun case(which: String) {
+	when (which) {
+		"transcript" -> script()
+		"returns" -> returns()
+		"futures" -> futures()
+		"payloads" -> payloads()
+		"outputs" -> outputs()
+		"owned" -> owned()
+		"clash" -> clash()
+		"checks" -> checks()
+		else -> broken(which)
+	}
+}
+
 fun main(args: Array<String>) {
 	when {
 		args.isEmpty() -> script()
-		args[0] == "returns" -> returns()
-		args[0] == "futures" -> futures()
-		args[0] == "payloads" -> payloads()
-		args[0] == "outputs" -> outputs()
-		args[0] == "owned" -> owned()
-		args[0] == "clash" -> clash()
-		args[0] == "checks" -> checks()
-		else -> broken(args[0])
+		// Each case named after `batch`, in one VM, each after a line naming it, which the
+		// test splits what they print by.
+		args[0] == "batch" -> for (which in args.drop(1)) {
+			println("\u001ecase $which")
+			case(which)
+		}
+		else -> case(args[0])
 	}
 }
