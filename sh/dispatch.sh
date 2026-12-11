@@ -84,7 +84,7 @@ declare -A scope=(
     [vango]="^(vango/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
-    [ir]="^(ffi/(ir/|\.?rustfmt\.toml$)|$stable)"
+    [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
     [step]="^(step/|$stable)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.

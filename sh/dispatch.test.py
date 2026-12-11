@@ -136,7 +136,8 @@ class SelectTests(unittest.TestCase):
             (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
             # Cargo, clippy, rustfmt, and git look for their configs above rust2-std too.
             (["ffi/.cargo/config.toml"], ["lint", "quest", "package", "ffi"]),
-            # rustfmt looks for its config above rust2-ir too.
+            # Clippy and rustfmt look for their configs above rust2-ir too.
+            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "ffi"]),
             (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "ffi"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
             (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi"]),

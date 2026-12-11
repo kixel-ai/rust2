@@ -1423,7 +1423,7 @@ group's, cloned, sliced, and dropped, as moq-net's model hands them to its consu
 size-optimized profile moq's WASM shipped with, through `fixtures/wasm.rs`'s hand-written
 boundary; the same at `wasm-checked`, that profile with the overflow checks and debug
 assertions the translation keeps; that build lowered to JavaScript by Binaryen's `wasm2js`;
-through [rust2-wasm](../ffi/README.md#typescript-web), the export of a facade whose `pub`
+through [rust2-wasm](/ffi/README.md#typescript-web), the export of a facade whose `pub`
 API is `bench::run` alone (`fixtures/codec/web`), built at `wasm-checked` for
 `wasm32-wasip1` and called through its generated TypeScript; hand-written (moq's `js/net` in `bench/moq.ts` and its `Timestamp`
 in `bench/timestamp.ts`, ES iterator helpers in `bench/iter.ts`, a sorted array in
@@ -1461,7 +1461,7 @@ An A/B run times another translator's output as one more route: run `just ts ben
 the other checkout, then pass its output directory, absolute or relative to `nightly/ts/`.
 
 ```bash
-nix develop .#bench --command just ts bench --route main="$HOME/rust2-main/ts/target/bench"
+nix develop .#bench --command just ts bench --route main="$HOME/rust2-main/nightly/ts/target/bench"
 ```
 
 The route runs both fixtures' translations from that directory's `translated/` and
