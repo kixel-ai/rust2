@@ -17,6 +17,10 @@ mod surface;
 mod units;
 mod workspace;
 
+// The stub skips `cargo-semver-checks`, so no build a release ships can carry it.
+#[cfg(all(feature = "test-stub", not(debug_assertions)))]
+compile_error!("the test-stub feature is for `just release test` alone, never a build without debug assertions");
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 

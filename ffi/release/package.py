@@ -1471,9 +1471,14 @@ def std_web_compatible(previous, declarations, what, before):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "previous.d.ts").write_bytes(previous)
-        script = Path(__file__).with_name("web_abi.mjs")
-        probes = subprocess.run(["deno", "run", "--no-config", "--frozen", f"--lock={script.with_suffix('.lock')}",
-                                 "--allow-read=previous.d.ts", str(script), "previous.d.ts"],
+        parser = os.environ.get("BABEL_PARSER")
+        if not parser:
+            raise SystemExit("the web std package's compatibility check needs BABEL_PARSER, @babel/parser's "
+                             "lib/index.js, as the dev shell and mise.windows.toml set")
+        parser = Path(parser).resolve()
+        probes = subprocess.run(["deno", "run", "--no-config", "--no-lock", "--no-remote", "--no-npm",
+                                 f"--allow-read=previous.d.ts,{parser}", str(Path(__file__).with_name("web_abi.mjs")),
+                                 "previous.d.ts", parser.as_uri()],
                                 cwd=root, check=True, stdout=subprocess.PIPE).stdout
         (root / "candidate.ts").write_bytes(declarations + b"\n" + probes)
         (root / "deno.json").write_text(json.dumps({"compilerOptions": {

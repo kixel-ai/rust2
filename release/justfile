@@ -22,9 +22,10 @@ lint:
     cargo shear
     cargo sort --workspace --check --no-format
 
-# Run the tests, enforcing clippy from the same compile. A binary has no doctests.
+# Run the tests, enforcing clippy from the same compile. A binary has no doctests. `test-stub` lets
+# the planner and workflow tests skip rustdoc and `cargo-semver-checks`; the API tests keep both.
 test *args:
-    {{ clippy }} cargo nextest run --locked {{ args }}
+    {{ clippy }} cargo nextest run --locked --features test-stub {{ args }}
 
 # Apply formatters without changing program behavior.
 fix:

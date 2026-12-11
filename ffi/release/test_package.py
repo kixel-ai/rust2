@@ -1150,8 +1150,21 @@ class Std(unittest.TestCase):
                      "dart": {f"lib/{d}": root / "ffi/runtime/rust2_std" / d for d in dart},
                      "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
                      "python": {"rust2_std/__init__.py": module}}
+            # The base's builder writes the same packages each time a commit is checked, so each
+            # commit's build, a C# compile among them, runs once rather than once per check.
+            builds, build, built = Path(self.enterContext(tempfile.TemporaryDirectory())), package.std_built_at, {}
+
+            def built_once(base, _tmp):
+                commit = subprocess.run(["git", "rev-parse", "--verify", f"{base}^{{commit}}"], cwd=root, check=True,
+                                        capture_output=True, text=True).stdout.strip()
+                if commit not in built:
+                    (builds / commit).mkdir()
+                    built[commit] = build(base, builds / commit)
+                return built[commit]
+
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
-                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ())):
+                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ()),
+                  mock.patch.object(package, "std_built_at", built_once)):
                 self.assertEqual(package.std_check("HEAD"), expected)
                 # Bytes, so a Windows checkout's line endings stay as they are.
                 for changed, name, language in ((header, "include/rust2/std.h", "c"),

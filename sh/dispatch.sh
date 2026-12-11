@@ -296,8 +296,9 @@ test_package() {
     # rust2-std, its own workspace, which nextest.toml's package filters would refuse.
     cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml
     "$python" -I ffi/release/test_package.py
-    "$python" -I ffi/release/test_std.py
 }
+# std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
+test_package_semver() { "$python" -I ffi/release/test_std.py; }
 # The versions release holds are frozen: a change to rust2-std, kla, or a std package under one
 # needs a new version, rust2-std's abi.txt a new ABI within one's ABI number, and a newer
 # rust2-std patch on that number a Rust API that keeps release's. Read from git, never a

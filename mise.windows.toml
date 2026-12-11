@@ -23,6 +23,7 @@ PYTHON_314T = { value = "{{ tools['http:python-314t'].path }}/python3.14t.exe", 
 PYTHON_315T = { value = "{{ tools['http:python-315t'].path }}/python3.15t.exe", tools = true }
 PYTHON_315 = { value = "{{ tools['http:python-315'].path }}/python.exe", tools = true }
 RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools = true }
+BABEL_PARSER = { value = "{{ tools['http:babel-parser'].path }}/lib/index.js", tools = true }
 
 # In PATH order: python's python3.exe and python.exe come before the interpreters below. Rust's
 # Command finds only an .exe by a bare name, so tools a Rust caller runs come as native
@@ -65,6 +66,7 @@ dart = "3.14.0"
 "http:mingw" = { version = "16.2.0-rt_v14-rev1", url = "https://github.com/niXman/mingw-builds-binaries/releases/download/{{ version }}/x86_64-{{ version | replace(from='-rt', to='-release-posix-seh-ucrt-rt') }}.7z", strip_components = 1 }
 # The rest stay off PATH, as in the dev shells, through a bin_path that never exists.
 "http:netstandard-ref" = { version = "2.1.0", url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/{{ version }}", format = "zip", bin_path = "nobin" }
+"http:babel-parser" = { version = "8.1.3", url = "https://registry.npmjs.org/@babel/parser/-/parser-{{ version }}.tgz", strip_components = 1, bin_path = "nobin" }
 "http:python-314t" = { version = "3.14.10+20261201", url = "https://github.com/astral-sh/python-build-standalone/releases/download/{{ version | split(pat='+') | last }}/cpython-{{ version }}-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
 "http:python-315t" = { version = "3.15.2+20261201", url = "https://github.com/astral-sh/python-build-standalone/releases/download/{{ version | split(pat='+') | last }}/cpython-{{ version }}-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
 "http:python-315" = { version = "3.15.2+20261201", url = "https://github.com/astral-sh/python-build-standalone/releases/download/{{ version | split(pat='+') | last }}/cpython-{{ version }}-x86_64-pc-windows-msvc-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
