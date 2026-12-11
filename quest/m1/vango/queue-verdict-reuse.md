@@ -1,34 +1,39 @@
-# [M] Share vangod CAS and replay verified test verdicts across local dev and merge queue
+# [M] Replay trusted merge-queue verdicts and pre-warm disjoint merge groups via vangod
 
 ## Goal
 
-Eliminate duplicate compilation and test execution between local agent `just ci` runs and the self-hosted `public` merge queue by wiring trust-tiered `vangod` CAS sharing and content-addressed test verdict replay into `.github/workflows/queue-build.yml`, so a merge group whose compiled binaries and traced inputs match a trusted run replays its verdict in seconds instead of re-running 6-12 minutes of tests.
+Eliminate redundant merge-queue test execution across disjoint or re-queued PRs by enabling strict trust-tier `vangod` verdict replay in `.github/workflows/queue-build.yml` (after `vangod` is live on the `public` runners) and exposing a trusted pre-warm entry point for speculative queue runs, so a merge group whose compiled artifacts and complete traced inputs match an earlier `trusted-ci` run replays its verdict in seconds while keeping local agent writes strictly unable to poison merge-queue or release artifacts.
 
-Non-goals: trusting unreviewed/untrusted contributor runs in the merge queue's verdict tier, moving `quest land`'s speculative parallel queue runner orchestration out of `kixel-ai/quest` (tracked in [kixel-ai/quest#1742](https://github.com/kixel-ai/quest/issues/1742)), or weakening the rule that every landed merge-group tree has a verified result for every affected input digest.
+Non-goals: allowing local agent or unreviewed runs to write compile action mappings or test verdicts that the `main`/`release` merge queue trusts, moving `quest land`'s speculative parallel queue runner orchestration out of `kixel-ai/quest` (tracked in [kixel-ai/quest#1742](https://github.com/kixel-ai/quest/issues/1742)), or weakening the rule that every landed merge-group tree has a verified trusted verdict for every affected target.
 
 ## Plan
 
-Today an agent runs `just ci` locally (burning ~1,000-3,400 CPU-s), pushes, and the merge queue re-runs the exact same tests from scratch on the same host/tailnet even when concurrent PRs touch disjoint modules (e.g. PR A touches `ts/` and PR B touches `ffi/`, leaving `rust2-ffi`'s binary and inputs byte-identical in the combined merge group).
+Today every merge group re-runs every selected suite from scratch even when concurrent PRs touch disjoint modules (e.g. PR A touches `ts/` and PR B touches `ffi/`, or a PR is re-queued after an unrelated `main` merge, leaving `rust2-ffi`'s compiled artifacts and inputs byte-identical to a prior trusted run) or when a speculative queue run already built and tested the exact merge-group tree on an idle `public` runner.
 
-Decided 2026-12-10 (maintainer, `/quest-plan`):
-- ✅ Wire trust-tiered `vangod` CAS sharing and content-addressed verdict replay across local dev and the `public` merge queue, coordinating speculative merge-group pre-warming with [kixel-ai/quest#1742](https://github.com/kixel-ai/quest/issues/1742) (rejected: keeping local dev and merge-queue caches/verdicts strictly isolated so every merge group re-executes unchanged suites from scratch).
+Decided 2026-12-10 (maintainer `/quest-plan`, hardened in PR review for strict trust-tier provenance):
+- ✅ Enable `trusted-ci` content-addressed verdict replay and speculative trusted pre-warming in `queue-build.yml`, gated on `rust2-cutover` deploying `vangod` to `public` runners, while preserving the strict one-way trust boundary from [daemon-cas](/quest/m0/vango-cache/daemon-cas.md), [remote-hub-and-s3](/quest/m0/vango-cache/remote-hub-and-s3.md), and `queue-build.yml:37-41` (rejected: letting agent/dev sessions warm `trusted-ci` compile action mappings or verdicts, which would let a poisoned action mapping slip an untrusted binary into `main`/`release`; editing `queue-build.yml` before `vangod` reaches the `public` runners, which would wedge the merge queue).
 
 Implementation:
-- **Trust-tier policy between local dev and merge queue:**
-  - Keep strict `SO_PEERCRED` / OIDC namespace separation from [daemon-cas](/quest/m0/vango-cache/daemon-cas.md) and [remote-hub-and-s3](/quest/m0/vango-cache/remote-hub-and-s3.md):
-    - **Compile artifacts** (`.rlib`, `.rmeta`, foreign build outputs) from maintainer/agent local runs warm the shared `vangod` hub under a read-verified tier or verified rebuild policy so the queue starts warm; only `main`/`release` merge-queue runs write to the `trusted-ci` verdict tier (or signed maintainer-host verdicts if explicitly enabled by host policy).
-    - **Test verdicts**: in `queue-build.yml`, look up per-target and foreign-action test verdicts in the `trusted-ci` tier keyed strictly by compiled artifact digests + traced runtime input digests + toolchain/env digest. When PR B's merge group produces byte-identical `ffi` artifacts and traced inputs to a prior `trusted-ci` run (or a pre-warmed speculative run of the same merge tree), replay the passing verdict immediately.
-  - Never replay scheduled/flaky-sensitive tests when `RUST2_FRESH=1` is set (preserving nightly fresh scheduling runs).
-- **Speculative pre-warming integration:**
-  - Expose a clean `vango warm <base> <head>` / merge-tree pre-warm entry point that `quest land` ([kixel-ai/quest#1742](https://github.com/kixel-ai/quest/issues/1742)) can invoke on idle `public` runners while the active merge group finishes, populating `vangod` before GitHub's `merge_group` job starts.
-- **Verify:** measure end-to-end merge-queue wall time and CPU on back-to-back disjoint PRs (e.g. a `ts` PR followed by an `ffi` PR) and on a re-queued PR after an unrelated `main` merge, confirming zero stale replays when any input or binary digest changes.
+- **Strict one-way trust provenance (zero untrusted inputs to `trusted-ci`):**
+  - Merge-queue compile action lookups and test verdict lookups read **only** from the `trusted-ci` namespace written exclusively by authenticated `main`/`release` `merge_group` runs (or speculative pre-warm runs executing under the exact same allowlisted `main`-workflow OIDC trust boundary on reviewed, maintainer-picked merge-group trees).
+  - Local developer and agent sessions may **read** from `trusted-ci` (warming local worktrees from the merge queue) and write only to their own agent/dev namespace; the merge queue never reads action->output mappings or verdicts from agent/dev namespaces (storage-level blob dedup may only share immutable content blocks once a trusted action independently produces the same digest, never via an untrusted action mapping).
+- **Complete verdict action key (no filtered-pass leakage):**
+  - Reuse [test-runner](/quest/m1/vango/test-runner.md)'s complete per-target verdict action key unchanged (including exact test selection/filter, batch test list, CLI args, host CPU capabilities, preload digest, filtered env, per-target `.rcgu.o` + transitive `.rlib` + `CARGO_BIN_EXE_*` digests, and traced runtime fixture inputs) and [foreign-actions](/quest/m1/vango/foreign-actions.md)'s complete foreign action key, so a filtered or partial test run can never satisfy a full merge-group target.
+  - Never replay scheduled/flaky-sensitive steps when `RUST2_FRESH=1` is set (preserving nightly fresh scheduling runs).
+- **Speculative trusted pre-warming integration:**
+  - Expose a `vango warm <base> <head>` entry point usable by allowlisted `public`-runner speculative jobs ([kixel-ai/quest#1742](https://github.com/kixel-ai/quest/issues/1742)) so an idle `public` runner running under the same `trusted-ci` OIDC policy can pre-build and verify the next picked PR's merge-group tree while the preceding group finishes; any pre-warm run outside that trust boundary writes nothing to `trusted-ci`.
+- **Verify:**
+  - Confirm `trusted-ci` rejects action mappings and verdicts written by an agent/dev principal even when blob digests match.
+  - Confirm a filtered test run (`-p` / test name filter) never satisfies a full merge-group lookup.
+  - Measure end-to-end merge-queue wall time and CPU on back-to-back disjoint PRs and on a re-queued PR after an unrelated `main` merge, confirming zero stale replays when any input or binary digest changes.
 
 ## Required
 
 - [HTTP/2 tailnet hub in vangod and immutable S3/R2/B2 CI backend](/quest/m0/vango-cache/remote-hub-and-s3.md) - provides OIDC/bearer trust-tiered remote CAS and hub serving
-- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - provides per-target splice-safe verdict keys and traced runtime input sets
+- [Cut rust2 workflows over to vangod and vango-shim after fleet deployment](/quest/m0/vango-cache/rust2-cutover.md) - ensures `vangod` is deployed on the `public` runners before `queue-build.yml` depends on it
+- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - provides the complete per-target verdict action key and traced runtime input sets
 
 ## Related
 
-- [Warm foreign compiler daemons and cross-worktree action CAS in vangod](/quest/m1/vango/foreign-actions.md) - extends cross-run verdict replay to foreign-language FFI/TS test suites
-- [Cut rust2 workflows over to vangod and vango-shim after fleet deployment](/quest/m0/vango-cache/rust2-cutover.md) - switches `queue-build.yml` from `mbx` to `vangod`
+- [Warm foreign compiler daemons and cross-worktree action CAS in vangod](/quest/m1/vango/foreign-actions.md) - extends trusted verdict replay to foreign-language FFI/TS test suites
+- [Per-test affected selection in vango test](/quest/m2/vango-affected-tests.md) - opt-in inner-loop `sancov` filtering (never used in the merge queue)
