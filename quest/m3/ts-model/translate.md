@@ -57,10 +57,13 @@ Public API: the translator's output for `moq-net`'s model.
 
 ## Waiting
 
-- moq-dev/moq: [moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103) lands
-  (single-threaded `#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]`
-  safe backends for `kio::log` and `moq_net::model::frame::Segment`, preserving `Send + Sync`
-  and held-read eviction tests), and `moq` provides the type-checked binding files named by
-  `ts/moq/model.toml` (`flate`, `clock`, `Tasks`). Verify by bumping the pin, running
-  `just ts census` on `ts/moq/model.toml` (zero refusals), and running a full `rust2-ts`
-  translation + `tsc` check with those binding files.
+- kixel-ai/rust2: single-threaded `#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]`
+  safe backends for `kio::log` and `moq_net::model::frame::Segment` (preserving `Send + Sync`
+  and held-read eviction tests) and the type-checked binding files named by `ts/moq/model.toml`
+  (`flate`, `clock`, `Tasks`) exist somewhere this quest can use them. moq closed
+  [moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103) as not planned on 2026-12-08
+  (moq has no wasm32 CI), and [moq-dev/moq#11091](https://github.com/moq-dev/moq/pull/11091)
+  keeps `rust2-ts` and `#[cfg]`-split work in rust2 until [rust2-wasm](/quest/m2/wasm/README.md)'s report justifies
+  it, so check that report, or plan rust2 supplying the backends itself. Verify by running
+  `just ts census` on `ts/moq/model.toml` (zero refusals) and a full `rust2-ts` translation +
+  `tsc` check with those binding files.
