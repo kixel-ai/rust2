@@ -84,7 +84,8 @@ declare -A scope=(
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
-    [ts]="^((ts|driver)/|$nightly)"
+    # ts's fixture tests take their steps from ffi's.
+    [ts]="^((ts|driver)/|ffi/tests/fixtures/step\.rs$|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release kla driver ffi ts)
