@@ -52,7 +52,9 @@ Validate on the real surface: a second scheduled run with `main` unchanged cance
 the summary names the batch range, Valgrind's counts still reach Kixel Quest, and a failed
 batch step leaves the nightly issue open.
 
+Paused 2026-12-01 ([comment](https://github.com/kixel-ai/rust2/pull/1152#issuecomment-7317281119)).
+
 ## Waiting
 
-- Maintainer: paused 2026-12-01 ([comment](https://github.com/kixel-ai/rust2/pull/1152#issuecomment-7317281119)); resume when the maintainer restarts it. The epic [nightly-green](/quest/m0/nightly-green/README.md) proceeds without it
+- Maintainer: paused 2026-12-01; resume when the maintainer restarts it. The epic [nightly-green](/quest/m0/nightly-green/README.md) proceeds without it
 - kixel-ai/quest: quest/m0/ci/nightly-batch.md lands; check it is deleted on main

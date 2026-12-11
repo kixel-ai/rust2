@@ -55,7 +55,7 @@ copied and changed, and read through a field-copy method, in every binding.
 
 ## Waiting
 
-- moq-dev/moq: a consumer has a struct crossing with a private field (none needs this while moq's `Frame::created` is `pub`). Kept in `m2` only because draft [PR #1133](https://github.com/kixel-ai/rust2/pull/1133) holds claim branch `quest/m2/private-field-value`; when one appears, resume from `#1133`, settle the four open items above, and delete this item.
+- moq-dev/moq: a consumer has a struct crossing with a private field (none needs this while moq's `Frame::created` is `pub`). Kept in `m2` only because draft [PR #1133](https://github.com/kixel-ai/rust2/pull/1133) holds claim branch `quest/m2/private-field-value`; when one appears, resume that draft, settle the four open items above, and delete this item.
 
 ## Related
 
