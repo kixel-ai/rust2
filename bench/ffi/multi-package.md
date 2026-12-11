@@ -135,9 +135,8 @@ behavior; only Linux was built here:
   own `libmoqnet` and `libstd`, which is a second copy of each. Each repair would need
   `--exclude` (`--no-dll` in delvewheel), and a loader that finds the `moq-net` wheel's
   library by path, or preloads it with `RTLD_GLOBAL`.
-- **Node, Dart, C#:** each needs a dependent library resolved from another package's
-  directory: an `$ORIGIN`-relative rpath into the sibling npm package, a native-asset hook that
-  bundles the `moq-net` package's library beside the app's, and NuGet's `runtimes/<rid>/native`,
+- **Node, C#:** each needs a dependent library resolved from another package's
+  directory: an `$ORIGIN`-relative rpath into the sibling npm package, and NuGet's `runtimes/<rid>/native`,
   which copies every package's libraries into one directory, so C# alone works as it is.
 - **Windows:** a DLL exports at most 65,535 symbols. The prototype's 5,546 is far below that,
   but A's export count grows with every crate a family adds, which no unified library has to
@@ -246,7 +245,6 @@ runtime is small next to a binding: `rt.kt` is 43 KB of net's 1,137 KB `moqnet.k
 | Swift | SwiftPM `Rust2RS` | `rt.swift`, over a C module of `std.h`'s types alone |
 | Python | `rust2_rs` | `rt.py` and `native.py`'s types; the CPython extension stays per family |
 | Go | `rt` | `rt.go`'s pure Go types; the cgo calls and the `#cgo LDFLAGS` linking the archive stay in the family's module |
-| Dart | `rust2_std` | `rt.dart`'s value types, `Cancelable`, a `Waker` interface, and the C layouts; the handles, the isolate's port, and `hook.dart` stay per family, as they call its C functions |
 | C# | `Rust2.Std` | `std.cs` |
 | C, C++ | `rust2_std` (`rust2/std.h`, `rust2/std.hpp`) | the `std_*` C types (`std_buf`, `std_duration`, ...) and `std.hpp`, the C++ runtime in the namespace `rs`; functions stay family-prefixed |
 
@@ -331,7 +329,7 @@ module variant its highest package names. This is one of the open picks in the f
 
 ## Follow-ups
 
-- Per-language std packages (all eight packages are now in the tree over the `rust2-std` runtime crate, with NuGet trusted publishing already configured and first cut verification in [verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
+- Per-language std packages (all seven packages are now in the tree over the `rust2-std` runtime crate, with NuGet trusted publishing already configured and first cut verification in [verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
 - [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md): binding packages per
   crate over one native library per family, `--import` ownership of types, native variants
   and their selection, and the Go dead-strip gap.

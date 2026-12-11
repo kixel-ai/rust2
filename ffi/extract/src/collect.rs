@@ -2152,8 +2152,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 				// A match sees through its constants to the five levels they are.
 				exhaustive: true,
 				methods: Vec::new(),
-				// Its `Debug` is left out: Dart would name it as it names the `Debug` level,
-				// and it prints only what `Display` and the variant's name already say.
+				// Its `Debug` is left out: it prints only what `Display` and the variant's
+				// name already say.
 				traits: Traits {
 					clone: true,
 					eq: true,

@@ -14,7 +14,7 @@ use crate::web::{Cross, NodeSig};
 /// rust2-std's Node-API runtime, which the addon links, and whose natives Node's runtime calls.
 pub(crate) const STD: &str = include_str!("../runtime/std/node.rs");
 
-/// The relay `STD` shares with Dart's runtime, which the glue contract covers with it.
+/// The relay `STD` calls through, which the glue contract covers with it.
 pub(crate) const RELAY: &str = include_str!("../runtime/std/relay.rs");
 
 /// The addon's glue, `src/node/mod.rs`, of the TypeScript's `calls` and `externs` and the

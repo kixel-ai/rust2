@@ -27,7 +27,6 @@ path = "lib.rs"
 
 [features]
 # What the glue's features of these names need of the runtime.
-dart = []
 node = []
 web = []
 

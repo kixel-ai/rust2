@@ -18,4 +18,4 @@ Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ sp
 
 ## Required
 
-- [Delete C#/Unity, Dart/Flutter, and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - removes C# and Dart before splitting the remaining C-ABI backends
+- [Delete C#/Unity and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - removes C# before splitting the remaining C-ABI backends

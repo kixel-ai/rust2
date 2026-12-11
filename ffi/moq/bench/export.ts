@@ -116,7 +116,7 @@ function frameAt(timestamp: Timestamp.Timestamp, payload: Uint8Array): FrameFram
 	return { timestamp, payload, created };
 }
 
-/** Permits one side gives and the other waits for, as Dart's stream of them. */
+/** Permits one side gives and the other waits for. */
 class Permits {
 	#queued = 0;
 	#waiting: (() => void) | undefined;
