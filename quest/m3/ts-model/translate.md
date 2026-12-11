@@ -42,14 +42,14 @@ Prior settled context (carried from the epic before splitting `translate.md` and
   outside `frame.rs::Segment`).
 - `moq_net::Path` already translates in `rust2-ts`: its inline `Repr` uses `[u8; INLINE]`,
   `slice::copy_from_slice`, and `str::from_utf8_unchecked`, and `Path::concat` uses
-  `arrayvec::ArrayString`, all lowered by `ts/src/lower/`.
-- Bump the model fixture's `moq` pin (`ts/fixtures/model/Cargo.toml`) past
+  `arrayvec::ArrayString`, all lowered by `nightly/ts/src/lower/`.
+- Bump the model fixture's `moq` pin (`nightly/ts/fixtures/model/Cargo.toml`) past
   [moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103), confirm `just ts census`
   on `ts/moq/model.toml` reaches zero refusals, wire in `moq`'s type-checked binding files
   for `ts/moq/model.toml`'s `[bind]` entries (`flate`, `clock`, `kio::clock::wall`, `Tasks`)
   so the runnable translation type-checks cleanly (retiring `[bind]` itself stays in
   [ts-configless](/quest/m3/ts-configless.md)), extend the differential harness in
-  `ts/fixtures/model` from `Timestamp` to the full model roots, and add the `frames.ts`
+  `nightly/ts/fixtures/model` from `Timestamp` to the full model roots, and add the `frames.ts`
   async model workload.
 - The shared npm runtime (`rs.ts`) is published only once two generated packages need it.
 

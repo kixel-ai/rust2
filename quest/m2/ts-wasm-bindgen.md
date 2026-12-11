@@ -35,7 +35,7 @@ Decided with the maintainer on 2026-11-06:
   `static_method_of`, `catch`, `extends`, `variadic`, `indexing_getter`, `indexing_setter`,
   `indexing_deleter`, `typescript_type`, `is_type_of`, `final`, `structural`,
   `thread_local_v2`, and `vendor_prefix`. Three things those crates use are refused,
-  each at its span (`ts/README.md`): an `experimental_generic_mono` import, a mutable
+  each at its span (`nightly/ts/README.md`): an `experimental_generic_mono` import, a mutable
   slice within an `Option`, and 0.2.130's `Nullable`. js-sys's JSPI bridge also declares a
   `suspending` import, which suspends the WASM stack on a promise. No JS call can, so it
   is refused where reached, as is `jspi_block_on_promise`, which suspends on it. No

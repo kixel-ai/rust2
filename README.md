@@ -25,9 +25,9 @@ for one binding and run its tests with `just ffi test -- --exact api_python`.
 `nix flake show` lists the language shells.
 Put Just flags for a project after its name, as in `just ffi --list`.
 
-`rust-toolchain-stable.toml` pins stable Rust for Nix. When bumping it, update
-the rustup pins in `kla`, `release`, `vango`, and `ffi/std` to match.
-`rust2-std` ships its rustup pin, so updating it requires a crate version bump.
+Two toolchain files pin Rust, for Nix and rustup alike: the root `rust-toolchain.toml` pins
+the stable that the root workspace builds with, and `nightly/rust-toolchain.toml` pins the
+nightly that the `rustc_private` crates in `nightly/` and `ffi/` link.
 The flake follows Quest's nixpkgs pin so mbx can reuse Rust artifacts built with
 the same C compiler across repositories. A Quest update that moves nixpkgs can
 also rebuild language tools. Focused shells only fetch the ones they use.

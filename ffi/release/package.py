@@ -2380,7 +2380,9 @@ def rust2_ffi(*args, env=None):
     # which names the cargo the shim chains to, so its checks would compile every crate uncached.
     # Outside it, as on macOS's runners, /usr/bin/env would drop the nightly's library paths.
     uncached = ["--config", "target.'cfg(all())'.runner=['env','-u','CARGO']"] if os.environ.get("RUST2_CARGO_SHIM") else []
-    run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", *args, cwd=ROOT / "ffi", env=env)
+    # From the nightly workspace's directory, whose toolchain rustup then resolves.
+    run("cargo", "run", "--locked", "--release", "--quiet", "--bin", "rust2-ffi", *uncached, "--", *args,
+        cwd=ROOT / "nightly", env=env)
 
 
 # The npm package every web and Node binding imports what each export shares from,

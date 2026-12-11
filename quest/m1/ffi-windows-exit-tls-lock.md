@@ -2,7 +2,7 @@
 
 ## Goal
 
-Skip shared-mutex teardown and cross-thread drops in `rust2-std`'s thread-local destructors (`Here::drop` in `ffi/runtime/std/thread.rs` and `Kept::drop` in `ffi/runtime/std/lend.rs`) during Windows final process detach (`ExitProcess`), while preserving normal thread-exit and library-unload cleanup, verified by a bounded Windows child-process test. Non-goals: skipping teardown on normal thread joins or on non-Windows platforms.
+Skip shared-mutex teardown and cross-thread drops in `rust2-std`'s thread-local destructors (`Here::drop` in `ffi/std/thread.rs` and `Kept::drop` in `ffi/std/lend.rs`) during Windows final process detach (`ExitProcess`), while preserving normal thread-exit and library-unload cleanup, verified by a bounded Windows child-process test. Non-goals: skipping teardown on normal thread joins or on non-Windows platforms.
 
 ## Plan
 

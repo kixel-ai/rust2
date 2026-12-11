@@ -26,9 +26,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    env:
-      # kla uses stable Rust, independently of the repository's pinned nightly.
-      RUSTUP_TOOLCHAIN: stable
     defaults:
       run:
         shell: bash

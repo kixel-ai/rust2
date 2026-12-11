@@ -10,7 +10,7 @@ Non-goals: gating [ffi-split](/quest/m1/ffi-split/README.md) on packaging work, 
 
 Decided 2026-12-11 (maintainer, `/quest-plan` and PR #1602 review in `rust2`):
 - ✅ Port `ffi/release/package.py`, `ffi/release/std.py`, and `ffi/release/web_abi.mjs` into Rust (`ffi/pack/` library + per-target crates + a CLI binary package above the target crates), keeping only the small PEP 517 `backend.py` shim in Python (rejected: keeping a Python packager split per target; only replacing `web_abi.mjs`; putting the all-targets CLI binary inside `ffi/pack/` itself, which creates a Cargo package dependency cycle).
-- ✅ Decouple from [ffi-split](/quest/m1/ffi-split/README.md) so `ffi-split` and `rust2-pack-core` can proceed independently after [workspace-flip](/quest/m1/repo-restructure/workspace-flip.md), and [rust2-pack-targets](/quest/m1/repo-restructure/rust2-pack-targets.md) plugs all 8 target packagers in once both finish.
+- ✅ Decouple from [ffi-split](/quest/m1/ffi-split/README.md) so `ffi-split` and `rust2-pack-core` can proceed independently after workspace-flip, and [rust2-pack-targets](/quest/m1/repo-restructure/rust2-pack-targets.md) plugs all 8 target packagers in once both finish.
 
 Implementation:
 - **Keep `ffi/pack/` acyclic as a library crate (plus target-agnostic std/ABI checker):**
@@ -26,7 +26,6 @@ Implementation:
 ## Required
 
 - [Trim low-ROI extras from ffi/release packaging and bindings.yml](/quest/m0/trim-ffi-release-extras.md) - avoids porting dropped `cp315-abi3t`, CPS, and extra sdist jobs
-- [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - places `ffi/pack/` directly in the root stable workspace
 
 ## Related
 

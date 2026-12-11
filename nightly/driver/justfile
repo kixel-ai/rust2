@@ -11,7 +11,10 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
 export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
 nightly_match := replace_regex(read(source_directory() / "../rust-toolchain.toml"), '(?s).*\nchannel = "([^"]+)".*', '$1')
-export RUSTUP_TOOLCHAIN := if nightly_match =~ '^nightly-[0-9-]+$' { nightly_match } else { error("no nightly channel in nightly/rust-toolchain.toml") }
+nightly := if nightly_match =~ '^nightly-[0-9-]+$' { nightly_match } else { error("no nightly channel in nightly/rust-toolchain.toml") }
+# Outside the dev shell, rustup installs the nightly with the components and targets nightly/'s
+# file names, which it reads only from there, before RUSTUP_TOOLCHAIN names it everywhere else.
+export RUSTUP_TOOLCHAIN := if env("RUST2_TS_TOOLCHAIN", "") == "" { `cd .. && rustc -V > /dev/null` + nightly } else { nightly }
 # Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
 # for a command that would otherwise reach every module's: a recipe line's prefix. Paths
 # compare with forward slashes. Binary output keeps Windows jq from adding CRs to the flags.

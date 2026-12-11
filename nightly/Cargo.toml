@@ -7,13 +7,13 @@
 # same nightly, so a fixture's manifest reaches only its module. rust2-ir and rust2-step, which
 # they depend on by path, are the stable workspace's, at the repository's root.
 [workspace]
-members = ["driver", "driver/lite", "extract", "../ffi", "../ffi/tests", "ts", "ts/tests"]
+members = ["../ffi", "../ffi/tests", "driver", "driver/lite", "extract", "ts", "ts/tests"]
 resolver = "3"
 
 # Mounted by `#[path]` into a copy of an export, which cargo-shear does not follow. Here, as
 # both rust2-ffi and rust2-ffi-tests, whose directory is inside rust2-ffi's, would report them.
 [workspace.metadata.cargo-shear]
-ignored-paths = ["../ffi/tests/miri/*.rs"]
+ignored-paths = ["**/ffi/tests/miri/*.rs"]
 
 [workspace.package]
 edition = "2024"
