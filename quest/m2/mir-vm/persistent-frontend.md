@@ -10,7 +10,7 @@ Settled in [mir-vm epic](/quest/m2/mir-vm/README.md): ✅ Stage 2 is gated behin
 
 - **Decision gate from Stage 1:** read [the build-speed benchmark report](/bench/build/README.md)'s measured frontend floor vs Stage 1's total same-test edit-to-verdict CPU on `codec-fixture`, `kla`, and `moq-net`.
 - **Candidate architectures to prototype and compare:**
-  1. **Salsa / `ra_ap_*` incremental daemon (informed by [rustd-spike](/quest/m1/vango/rustd-spike.md)):** consume the empirical `DioxusLabs/rustd` evaluation on `moq-relay`, `kla`, and `rust2` before writing a new `ra_ap_*` daemon from scratch. Compare reusing `rustd`'s persistent cross-worktree Salsa database + per-function cache against keeping workspace HIR, trait solving, and proc-macro expansion warm in memory to feed `driver/vm`'s flat bytecode VM.
+  1. **Salsa / `ra_ap_*` incremental daemon:** [the rustd spike](/bench/build/README.md#rustd) (2026-12-10) rules out adopting `DioxusLabs/rustd` itself: it refuses moq-relay (usage-argv's `parsed_values_given`), miscompiles kla's counting `#[global_allocator]` test silently, costs more CPU than warm cargo on rust2-ir and rust2-release, pins Rust 1.99.0, and carries a rust-analyzer fork whose `fragment.rs` and `home.rs` do not transfer to a rustc frontend. Its numbers are this candidate's evidence: a cold workspace load of 52 to 424 CPU-s (and again after every failed load), a 6.6 GB store, but warm edits of 1.5 to 2.6 CPU-s on kla and moq-net where few tests rerun and a second worktree's first kla build at 2.1 s against 14.6 s. Compare keeping workspace HIR, trait solving, and proc-macro expansion warm in an `ra_ap_*` daemon feeding `driver/vm`'s flat bytecode VM against that load cost and the same class of gaps in a second front end and code generator beside rustc, borrowing only `store.rs`'s pack design if a store is needed.
   2. **Warm persistent `rustc` / proc-macro worker (and surgical 1-fn overlay comparison):** note that empty 1-fn `rustc --emit=obj` startup measured only `11.3 ms` on pinned nightly (`18.2 ms` on stable `1.98.1`), while a 1-fn surgical overlay crate against `libkla.rlib` compiled in `28.5 ms` CPU (24.5x less CPU than incremental `kla`). Compare a warm `rustc` worker against [elf-splicing](/quest/m2/vango-elf-splicing.md)'s surgical 1-function overlay before paying for daemon upkeep.
 - **Measurement and verdict:**
   - Measure total CPU-seconds (including daemon CPU) and retired instructions on interleaved warm body edits against Stage 1 `driver/vm` (and `vango test --yolo` if landed) and incremental `cargo test`, plus RSS and parity failure count.
@@ -22,7 +22,6 @@ Settled in [mir-vm epic](/quest/m2/mir-vm/README.md): ✅ Stage 2 is gated behin
 
 ## Required
 
-- [Spike DioxusLabs/rustd on moq-relay, kla, and rust2](/quest/m1/vango/rustd-spike.md) - evaluates an existing open-source `ra_ap_*` per-function daemon before building one here
 - [Lower MIR to flat bytecode, pass kla and moq-net pure tests, and benchmark CPU](/quest/m2/mir-vm/bytecode-and-std.md) - provides the bytecode VM, target suites, and Stage 1 baseline measurements that gate this spike
 
 ## Related
