@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use tempfile::TempDir;
 use tokio::{
-	io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
+	io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
 	sync::Semaphore,
 	task::JoinSet,
 	time::Instant,
@@ -14,7 +14,7 @@ use crate::{
 	Observation, Output, Payload, Submission,
 	ipc::{Listener, Stream},
 	model::{CachedOutput, FRAME, INLINE, RECENT_SETS},
-	protocol::{CLAIM, IDLE, Offer, QUEUE, Reply, Request, failure, receive_started, reply, send},
+	protocol::{CHUNK, CLAIM, IDLE, Offer, QUEUE, Reply, Request, failure, receive_started, reply, send},
 	store::Store,
 };
 
@@ -97,6 +97,15 @@ fn large(key: &str, invocation: Digest) -> Submission {
 /// Open a raw connection to one of the daemon's sockets.
 async fn connect(fixture: &Fixture, socket: usize) -> Stream {
 	fixture.endpoints[socket].connect().await.unwrap()
+}
+
+/// Write `len` upload bytes a chunk at a time, so each write waits for the daemon to take the one before
+/// it, even through a Windows pipe that accepts a whole large write at once.
+async fn upload_bytes(stream: &mut (impl AsyncWrite + Unpin), len: usize) {
+	let chunk = vec![7; CHUNK];
+	for start in (0..len).step_by(CHUNK) {
+		stream.write_all(&chunk[..CHUNK.min(len - start)]).await.unwrap();
+	}
 }
 
 /// The reply that ends a stalled upload, which the daemon sends once it gives up on the peer.
@@ -305,10 +314,7 @@ async fn a_writer_socket_stages_only_what_arrives_within_its_share() {
 	let (mut upload, ready) = offer(&fixture, 0, "filled", share - 64 * 1024).await;
 	assert!(matches!(ready.unwrap(), Reply::Ready));
 	let filling = tokio::spawn(async move {
-		upload
-			.write_all(&vec![7; (share - 64 * 1024 - 1) as usize])
-			.await
-			.unwrap();
+		upload_bytes(&mut upload, (share - 64 * 1024 - 1) as usize).await;
 		ended(&mut upload).await
 	});
 	// The paused clock moves only once the daemon has staged every byte it was sent.
@@ -341,19 +347,16 @@ async fn an_overflowing_upload_frees_its_share_for_uploads_that_fit() {
 	assert!(matches!(ready.unwrap(), Reply::Ready));
 	let (mut overflows, ready) = offer(&fixture, 0, "overflows", (share / 2 + 4 * MIB) as u64).await;
 	assert!(matches!(ready.unwrap(), Reply::Ready));
-	// The paused clock moves only once the daemon has staged every byte it was sent.
-	fits.write_all(&vec![7; share / 2]).await.unwrap();
-	tokio::time::sleep(Duration::from_millis(1)).await;
 	// The second overflows the share and drains the rest of its upload, which its peer has not sent yet.
-	overflows.write_all(&vec![7; share / 2 + MIB]).await.unwrap();
-	tokio::time::sleep(Duration::from_millis(1)).await;
-	fits.write_all(&vec![7; 4 * MIB]).await.unwrap();
+	upload_bytes(&mut fits, share / 2).await;
+	upload_bytes(&mut overflows, share / 2 + MIB).await;
+	upload_bytes(&mut fits, 4 * MIB).await;
 	send(&mut fits, &()).await.unwrap();
 	assert_eq!(
 		crate::client::committed(&mut fits).await.unwrap(),
 		CommitOutcome::Stored
 	);
-	overflows.write_all(&vec![7; 3 * MIB]).await.unwrap();
+	upload_bytes(&mut overflows, 3 * MIB).await;
 	send(&mut overflows, &()).await.unwrap();
 	assert!(matches!(reply(&mut overflows).await, Err(Error::Busy)));
 }
