@@ -21,6 +21,10 @@ Lower reached MIR bodies into a compact, serializable flat bytecode representati
     3. `moq-net` hub edit (same selected pure unit tests run through verdict on both `cargo test` and `rust2-vm`; keep full workspace `cargo nextest` rebuild as a separate reference row, never as a direct ratio)
   - Record exact speedup ratios and the remaining cold frontend instruction floor in [the build-speed benchmark report](/bench/build/README.md) to gate Stage 2.
 
+## Hosts
+
+- linux - [the build-speed benchmark](/bench/build/README.md) runs in a Linux Nix dev shell that reads perf counters
+
 ## Required
 
 - [Build driver/vm crate and safe generational-arena MIR VM](/quest/m2/mir-vm/vm-core.md) - provides the MIR VM core, MIR sysroot plumbing, and `codec-fixture` baseline

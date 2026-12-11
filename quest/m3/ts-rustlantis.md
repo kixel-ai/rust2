@@ -8,12 +8,6 @@ filtered out. A report lists which MIR constructs the differential fixtures cove
 
 ## Plan
 
-Decided with the maintainer on 2026-11-18, in the per-language audit: ✅ kept, in m3 under
-the gate rule (rejected: dropping it). It tests the control-flow structuring in
-`driver/src/cfg.rs` and rust2-ts's temporary folding in `ts/src/lower/mir/`.
+Decided 2026-11-18 and 2026-12-10 (maintainer): ✅ kept in `m3` (low priority behind `m1`/`m2`; old kill-switch `Required` on `m2/wasm` dropped on 2026-12-10). It tests the control-flow structuring in `driver/src/cfg.rs` and rust2-ts's temporary folding in `ts/src/lower/mir/`.
 
 Public API: none.
-
-## Required
-
-- [rust2-wasm](/quest/m2/wasm/README.md) - the gate decides whether translation continues

@@ -6,7 +6,7 @@ A `std.Vec` another rust2 library made, passed into this library's function, sta
 
 ## Plan
 
-- `ffi/runtime/std/lib.rs`'s owner header and `Vtable` carry `Bytes` today (`free`, `share`, `view`). Extend them for the container handles [mutable containers](/quest/m1/ffi-rs/mut-containers.md) defines: `reserve`, `push`/extend, and `free`, bumping `ABI`.
+- `ffi/runtime/std/lib.rs`'s owner header and `Vtable` carry `Bytes` today (`free`, `share`, `view`). Extend them for the container handles [mutable containers](/quest/m1/ffi-rs/mut-containers.md) defines: `reserve`, `push`/extend, and `free`. If this lands before ABI 2 (`0.2.0`) cuts to `release`, fold it into ABI 2 with no extra ABI bump; otherwise bump `ABI` for the next line.
 - The own-library path stays one pointer comparison.
 - Test with a stand-in second library, as `ffi/tests/owner.rs` does, and in [the two-export tests](/quest/m1/ffi-rs/std-two-exports.md).
 

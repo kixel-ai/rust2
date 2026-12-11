@@ -17,6 +17,10 @@ Settled in [mir-vm epic](/quest/m2/mir-vm/README.md): ✅ drop the separate `war
   - Verify automatic cache invalidation (both `.rmeta` and `.r2ir`) across body edits, transitive hub-to-downstream edits, `include_str!`/`env!` changes, added/removed modules, feature flag changes, `Cargo.toml`/`Cargo.lock` edits, `build.rs` edits, proc-macro edits, `--filter` selection changes, and `driver/vm` rebuilds; verify a `yolo`-only `.r2ir` entry is treated as a cache miss for `--yolo --prove` and `--mir`; and verify compiler warnings stored with a `.r2ir` entry replay on cache hits with warn-to-deny promotion.
   - Extend [the build-speed benchmark](/bench/build/README.md) with end-to-end same-test edit-to-verdict `perf stat` retired instructions and CPU-seconds for `vango test --yolo`, `vango test --yolo --prove`, and `vango test --mir` vs native `vango test` and `cargo test` on `codec-fixture`, `kla` (27 serial unit tests), and `moq-net` hub edits.
 
+## Hosts
+
+- linux - [the build-speed benchmark](/bench/build/README.md) runs in a Linux Nix dev shell that reads perf counters
+
 ## Required
 
 - [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the `vango` crate, DAG scheduler, and content-addressed cache that `vango test --yolo` and `vango test --mir` plug into
