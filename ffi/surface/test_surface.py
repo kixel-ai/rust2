@@ -234,76 +234,6 @@ public:
         ])
 
 
-class Dart(unittest.TestCase):
-    def outline(self, text):
-        return lines(surface.braced(text, "dart"))
-
-    def test_constructor_initializer_list_ends_at_its_body(self):
-        self.assertEqual(self.outline("""
-final class A {
-\tA(List<int> b) : _b = b {
-\t\tx();
-\t}
-
-\tint operator [](int index) => _b[index];
-}
-"""), [
-            "final class A {",
-            "\tA(List<int> b);",
-            "\tint operator [](int index);",
-            "}",
-        ])
-
-    def test_private_names_and_bodies(self):
-        source = """
-import 'dart:ffi' as ffi;
-const _file = 'api.dart';
-final _ownerFree = ffi.Native.addressOf<ffi.NativeFunction<ffi.Void Function()>>(_free);
-final limit = U64(5);
-typedef Callback = void Function(int);
-@ffi.Native<ffi.Uint64 Function()>(symbol: 'api_contract')
-external int _contract();
-(int, int)? _pair(int c) => null;
-extension on _Arena {
-	void x() {}
-}
-enum SeekFrom {
-	start(0), end(2);
-	const SeekFrom(this._c);
-	final int _c;
-	String debug() => '${_c}';
-}
-final class Duration implements Comparable<Duration> {
-	final int secs;
-	Duration(this.secs) : assert(secs >= 0);
-	factory Duration.from(int s) {
-		return Duration(s);
-	}
-	Duration._(this.secs);
-	int get hashCode => secs;
-	static const zero = Duration(0);
-	final _set = {1, 2};
-}
-"""
-        self.assertEqual(self.outline(source), [
-            "final limit = U64(5);",
-            "typedef Callback = void Function(int);",
-            "enum SeekFrom {",
-            "\tstart(0),",
-            "\tend(2),",
-            "\tconst SeekFrom(this._c);",
-            "\tString debug();",
-            "}",
-            "final class Duration implements Comparable<Duration> {",
-            "\tfinal int secs;",
-            "\tDuration(this.secs);",
-            "\tfactory Duration.from(int s);",
-            "\tint get hashCode;",
-            "\tstatic const zero = Duration(0);",
-            "}",
-        ])
-
-
 class CSharp(unittest.TestCase):
     def outline(self, text):
         return lines(surface.braced(text, "csharp"))
@@ -529,7 +459,7 @@ class Malformed(unittest.TestCase):
     def test_refuses_what_it_cannot_read(self):
         for text, lang in [
             ('fun f() = "open\n', "kotlin"),
-            ("class A {\n", "dart"),
+            ("class A {\n", "cpp"),
             ("namespace api {\nint f();\n", "cpp"),
             ("int f(int a;\n", "cpp"),
             ('namespace Api\n{\n\tpublic const string S = @"a";\n}\n', "csharp"),
@@ -537,7 +467,7 @@ class Malformed(unittest.TestCase):
             ('namespace Api\n{\n\tpublic const string S = @$"a";\n}\n', "csharp"),
         ]:
             with self.subTest(text=text), self.assertRaises(surface.Malformed):
-                (surface.braced if lang in ("dart", "cpp", "csharp") else lambda t, l: surface.indented(t, l))(text, lang)
+                (surface.braced if lang in ("cpp", "csharp") else lambda t, l: surface.indented(t, l))(text, lang)
 
 
 if __name__ == "__main__":

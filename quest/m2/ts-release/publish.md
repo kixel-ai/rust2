@@ -4,7 +4,7 @@
 
 `rust2-driver` `0.1.0` and `rust2-ts` `0.1.0` are published on crates.io with Trusted Publishing enforced, `crabx` publishes attested prebuilt archives (built after publish) for Linux (`x86_64` and `aarch64` glibc), macOS (`arm64`), and Windows (`x86_64`), and `crabx rust2-ts --out <dir>` works end-to-end on a clean non-Nix machine.
 
-Non-goals: publishing `rust2-ffi`, `rust2-pub`, or `rust2-lean`, or publishing the `rs.ts` runtime to npm.
+Non-goals: publishing `rust2-ffi` or publishing the `rs.ts` runtime to npm.
 
 ## Plan
 

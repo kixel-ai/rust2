@@ -113,7 +113,7 @@ export function strings(data: rs.ByteSlice, out: rs.ByteVec): void {
 						const _98: Uint8Array = rs.bytes(4);
 						const _96: rs.ByteSlice = rs.byteSliceFrom(_98);
 						const _95: rs.Place<string> = rs.charEncodeUtf8(c, _96);
-						rs.arrayStringPushStr(_93, _95.v, { file: "ts/fixtures/stock/src/fixed.rs", line: 36, col: 62 });
+						rs.arrayStringPushStr(_93, _95.v, { file: "stock/src/fixed.rs", line: 36, col: 62 });
 						break b2;
 					}
 				}
@@ -157,8 +157,8 @@ export function copies(data: rs.ByteSlice, out: rs.ByteVec): void {
 		rs.resultUnwrap(_13, (value: CapacityError.CapacityError<rs.char>, f: rs.Formatter) => CapacityError.fmt$fmt_Debug_char(value, f));
 	}
 	const copy: rs.String = copy$arrayvec_ArrayString_12(original);
-	array_string_push$arrayvec_ArrayString_12(original, 233, { file: "ts/fixtures/stock/src/fixed.rs", line: 51, col: 14 });
-	rs.arrayStringPushStr(copy, "😀", { file: "ts/fixtures/stock/src/fixed.rs", line: 52, col: 10 });
+	array_string_push$arrayvec_ArrayString_12(original, 233, { file: "stock/src/fixed.rs", line: 51, col: 14 });
+	rs.arrayStringPushStr(copy, "😀", { file: "stock/src/fixed.rs", line: 52, col: 10 });
 	const _34: rs.Result<undefined, rs.FmtError> = writeChar$fmt_Write_arrayvec_ArrayString_12(original, 97);
 	const _32: boolean = _34.ok;
 	const _31: rs.u8 = _32 ? 1 : 0;

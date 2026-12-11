@@ -2,8 +2,7 @@
 
 A crate's [rust2-ffi](/ffi/README.md) export, released as Python wheels and an sdist, a Swift package,
 C and C++ archives, a Go module, a Kotlin library for desktop JVMs and Android on Maven
-Central, a Dart package on pub.dev, a web package on npm and JSR, and a React Native package
-on npm. Two halves, split where Cargo's knowledge ends:
+Central, a web package on npm and JSR, and a React Native package on npm. Two halves, split where Cargo's knowledge ends:
 
 - **The builder**, [`bindings.yml`](/.github/workflows/bindings.yml) over `package.py`,
   shared and read-only. It derives everything from Cargo metadata and the export: package
@@ -11,9 +10,9 @@ on npm. Two halves, split where Cargo's knowledge ends:
   exporter gives the crate's library. It builds, repairs, and checks the packages in clean
   consumers, and publishes nothing.
 - **The release workflow**, the caller's own file, which `package.py init` writes once.
-  It holds what Cargo cannot establish: who may publish to PyPI, pub.dev, npm, JSR, and
+  It holds what Cargo cannot establish: who may publish to PyPI, npm, JSR, and
   Maven Central, the scope the web and React Native packages are named under, the Kotlin library's groupId,
-  where the XCFramework and the Dart libraries are hosted, which repository SwiftPM resolves
+  where the XCFramework is hosted, which repository SwiftPM resolves
   the package from, the Go module's path, and which tag releases.
 
 ## Adopting it
@@ -46,11 +45,6 @@ either, the lines that would are written commented out. Then, outside the reposi
   Go's default, `https://proxy.golang.org,direct`, which serves rust2-std's Go module. No
   job publishes it: a git mirror holds no library over GitHub's 100 MiB, and a proxy is the
   caller's to run.
-- for the Dart package, publish its first version by hand, the `<crate>-pub` artifact's
-  `package/` after its libraries are on the release, as pub.dev configures automated
-  publishing only for a package it holds; then, on its admin page, enable publishing from
-  GitHub Actions for this repository, with the tag pattern `<crate>-v{{version}}` and the
-  `pub` environment required, and make that environment one only release tags may deploy to;
 - for the web package, publish its first version by hand, as npm configures a trusted
   publisher only for a package it holds, then register the workflow and the `npm`
   environment as its trusted publisher; and create the package in the JSR scope and link
@@ -87,14 +81,13 @@ A Cargo prerelease, such as `1.0.0-rc.1`, is a GitHub prerelease too.
 The builder takes the crate's `Cargo.toml`, the `go-module` path, which without it is the
 export's own `<prefix>` that no proxy serves, and optional inputs the caller's tests own:
 `features` to ship, an `example` whose stdout is native Rust's transcript, and the
-`python-check`, `swift-check`, `c-check`, `go-check`, `kotlin-check`, `dart-check`, and
+`python-check`, `swift-check`, `c-check`, `go-check`, `kotlin-check`, and
 `react-native-check` programs that must print it through the installed packages, `reproduce`, which builds
 everything twice, from two checkouts, and `checkout-std`, which builds the glue with the
 checkout's own `ffi/runtime/std` rather than the published `rust2-std`, as rust2's own tests
 do, since a branch that bumps it publishes only once it merges. Without a check, a consumer only imports the module,
 links a function of each C and C++ header, or loads the Kotlin library. A `c-check` is C
-or C++ by its extension. A `dart-check` prints through `print`, which a Flutter app on
-Android passes to its log, not through `stdout`. The Kotlin library takes `maven-group`,
+or C++ by its extension. The Kotlin library takes `maven-group`,
 its groupId, which no Cargo fact proves the publisher holds; without it, the builder makes
 none. A `kotlin-check` is a Kotlin file whose top-level `main` prints the transcript,
 importing the binding's package; each consumer runs the class the compiler made that `main`
@@ -112,10 +105,9 @@ module importing the binding as `./react-native/<module>.ts` does beside an expo
 top-level await the consumer runs, and which prints through `console.log` and may end through
 `process.exit`.
 Every check may instead name a directory holding the program as `check.py`, `check.c` or
-`check.cpp`, `check.kt`, `check.ts`, `check.swift`, `check.go`, or `check.dart`, beside the files it
+`check.cpp`, `check.kt`, `check.ts`, `check.swift`, or `check.go`, beside the files it
 reads, which each consumer places beside it: a check that imports a module, includes a header, or
-calls a function of files of its own. A Dart check's `main` takes no arguments or a list of
-them, a Go check's directory is its package, built beside the consumer's own `go.mod`, and a
+calls a function of files of its own. A Go check's directory is its package, built beside the consumer's own `go.mod`, and a
 Kotlin check's directory holds Kotlin sources alone, as the Android app it runs in reads no file
 beside it.
 A check its tests generate comes through `checks-artifact`, an artifact of the caller's run
@@ -140,7 +132,7 @@ the builder unpacks over its checkout before reading the checks.
    same binding.
 4. Builds each target with the crate's own toolchain, as rustup resolves it from the
    crate's directory; only the export runs on rust2's nightly. Android's targets build, and
-   stage their APIs, on Linux through the NDK Flutter defaults to, r28: with a `scope`,
+   stage their APIs, on Linux through NDK r28: with a `scope`,
    React Native's fourth, x86 (`i686-linux-android`), too.
 5. Python: two wheels per target, built without asking a CPython (`PYO3_NO_PYTHON`): a
    `cp311-abi3` one, the oldest CPython the generated extension's stable ABI loads in, and
@@ -265,7 +257,7 @@ the builder unpacks over its checkout before reading the checks.
    `lib<prefix>_<goos>_<goarch>.a` for `linux/amd64` and `linux/arm64` (built against
    glibc 2.28), `darwin/amd64`, `darwin/arm64` and `ios/arm64` (the latter two the Swift
    package's macOS and iOS device libraries; no consumer here runs iOS), `android/arm64` and
-   `android/amd64` (at the Dart package's and the AAR's API 24; no consumer here runs Go on
+   `android/amd64` (at the AAR's API 24; no consumer here runs Go on
    Android), and `windows/amd64` (an
    `x86_64-pc-windows-gnu` library, for Go's MinGW linker), and the license files. Each
    library must need exactly the system libraries the export's line names, as rustc prints
@@ -286,26 +278,7 @@ the builder unpacks over its checkout before reading the checks.
    A build links only its target's archive. [`go get`](https://github.com/golang/go/blob/go1.27.3/src/cmd/go/testdata/script/mod_get_tags.txt)
    and [`go mod tidy`](https://go.dev/ref/mod#go-mod-tidy) resolve imports across build constraints
    and can download every archive module.
-9. Dart: the export's `dart/`, a package `package:<lib>/<lib>.dart` names, whose
-   `hook/build.dart` bundles its library as the native asset its `@Native` functions find
-   ([Dart](/ffi/README.md#dart)). Each target's library, the C ABI with its Dart glue,
-   `<crate>-<version>-dart-<target>.so`, `.dylib`, or `.dll`: Linux x64 and arm64 (against
-   glibc 2.28), macOS arm64 and x64 (at 10.15), iOS arm64 and its arm64 simulator (at 13.0),
-   Windows x64, and Android arm64, armv7, and x86_64 (at API 24), Flutter's floors. The
-   package adds `hook/release.json`, naming each at
-   `https://github.com/<repo>/releases/download/<crate>-v<version>/` by size and SHA-256,
-   and the oldest system it loads on, where an app could target an older one; the hook
-   downloads its target's into the build's shared cache, refusing other bytes, and refuses
-   an app targeting an older system. Its pubspec takes Cargo's description, repository,
-   and homepage; `LICENSE` holds each license file's text, or else Cargo's SPDX expression,
-   as pub reads no other name; `README.md` is the crate's readme, or else a line naming
-   the crate; and `CHANGELOG.md` is `changes.md` under the version. `PrivacyInfo.xcprivacy`
-   declares the required-reason APIs each Apple library imports, as step 6 finds them for
-   the Swift package, failing on the same categories; an app on Apple's stores merges it
-   into its own manifest, as Flutter wraps a code asset in a framework it generates, which
-   carries none. `dart pub publish --dry-run` must find no warning, and the analyzer no
-   issue with the lints pub.dev scores by.
-10. Kotlin, with a `maven-group`: a library per desktop target, the wheels', built with
+9. Kotlin, with a `maven-group`: a library per desktop target, the wheels', built with
     `--features kotlin` as the wheels are, and a library per ABI the AAR holds, `arm64-v8a`,
     `armeabi-v7a`, and `x86_64`, built with `--features kotlin` by the NDK for API 24, moq's floor, each checked to align
     its segments to the 16 KB pages Google Play requires of a 64-bit library from 2027-02-01,
@@ -350,10 +323,10 @@ the builder unpacks over its checkout before reading the checks.
     which the module metadata gives the JVM's runtime variant alone, so Android never pulls it; a sources jar, a javadoc jar pointing at it, as the
     KDoc an IDE shows is the sources'; a CycloneDX SBOM of the JNI build's crates; and each
     file's MD5 and SHA-1. The caller's release signs each and uploads the bundle.
-11. The release's `api.json`, and `changes.md`, the items removed, changed, and added since
+10. The release's `api.json`, and `changes.md`, the items removed, changed, and added since
    the previous release's, by kind and Rust path; the caller's release publishes the first
    as an asset and the second as its notes.
-12. Consumers, with no checkout, Rust, or source path: each wheel installed with
+11. Consumers, with no checkout, Rust, or source path: each wheel installed with
     `--no-index` beside the Python std package rust2's checkout writes, which its requirement
     must take, into a fresh environment on its oldest CPython, run with `-I`
     from an empty directory, and on Linux x64 checked by `mypy --strict` as installed; the
@@ -366,12 +339,6 @@ the builder unpacks over its checkout before reading the checks.
     where a shared consumer must record the versioned name; and the Go module, unpacked from
     its zip into a new module that requires it, vetted, built with the newest Go and no
     `CGO_LDFLAGS`, and run on Linux x64 and arm64, macOS on arm64 and x86_64, and Windows;
-    and the Dart package, its libraries served from the loopback, in a new Dart app by
-    `dart run` and from `dart build cli`'s bundle on Linux x64 and arm64, macOS on arm64
-    and x86_64, and Windows, on the newest Dart and on Linux on 3.10, the oldest the package takes, after a
-    hook served a library of other bytes refused it; and in a new Flutter app on an Android
-    emulator at API 24, run in debug, then again after a hot restart, which keeps the library
-    and Rust's statics but not the isolate;
     and a new Gradle JVM app, Kotlin's Gradle plugin compiling the check, depending on the
     library through its Maven repository as on Central, which must resolve the jar and XZ
     for Java, run with the classpath Gradle resolved on Linux x64 and arm64, macOS on arm64,
@@ -386,9 +353,7 @@ the builder unpacks over its checkout before reading the checks.
     With an `example`, each must print native Rust's stdout byte for byte, the Android app
     the example's built for the emulator and run there, which is built only for a
     `kotlin-check` to match.
-    Beside them, on Linux x64, a new Dart app on the export's own package, whose hook builds
-    the crate with Cargo, as in a checkout.
-13. Web: `web-manifest-path` exported for `wasm32-wasip1` alone, whose `web/` holds the
+12. Web: `web-manifest-path` exported for `wasm32-wasip1` alone, whose `web/` holds the
     TypeScript, its JavaScript and declarations, and a `package.json`
     ([TypeScript (web)](/ffi/README.md#typescript-web)), and its module built at
     `opt-level = "s"` unless the crate's release profile sets a level, as a page downloads
@@ -409,7 +374,7 @@ the builder unpacks over its checkout before reading the checks.
     the JSR package. `deno publish --dry-run` checks the package against Deno's included
     types, in a workspace whose `node_modules` holds that `@rust2/std`, which Deno reads an
     `npm:` import from.
-14. React Native, with a `scope`: the export's `react-native/`
+13. React Native, with a `scope`: the export's `react-native/`
     ([React Native](/ffi/README.md#react-native)), with the libraries its app builds link:
     a static library of the C ABI for each ABI React Native's template builds, `arm64-v8a`,
     `armeabi-v7a`, `x86`, and `x86_64`, at API 24, its floor, hidden as the C archive's
@@ -437,11 +402,11 @@ the builder unpacks over its checkout before reading the checks.
 
 rust2 runs it on every manual Check and nightly through
 [`bindings-test.yml`](/.github/workflows/bindings-test.yml): on the api fixture, whose
-wheels, C++ consumers, web package, Go module, Swift package, and Dart package must print
+wheels, C++ consumers, web package, Go module, and Swift package must print
 its native transcript through the checks `just ffi transcripts` writes, each test beside the
 script generated from it, and on moq's
 stand-in facade at the exporter's moq pin, through `moq/moq.py`, `moq/moq.swift`,
-`moq/moq.cpp`, `moq/moq.go`, `moq/moq.kt`, `moq/moq.dart`, and through React Native's
+`moq/moq.cpp`, `moq/moq.go`, `moq/moq.kt`, and through React Native's
 package `moq/moq.ts`, with its wasm32 stand-in as the web package.
 
 ## std packages
@@ -509,10 +474,8 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C and Python consumers install the package
   `package.py std` writes beside the export's, the Swift consumer's package depends on the
-  Swift one unpacked by path, the Dart consumers override `rust2_std` with the
-  package `package.py std` writes, the JVM and Android consumers resolve the Kotlin package from
-  the Maven repository `package.py std --maven --local` writes, rust2's own Dart tests import it
-  from [`runtime/rust2_std/`](../runtime/rust2_std/rust2_std.dart), the Go consumer replaces the
+  Swift one unpacked by path, the JVM and Android consumers resolve the Kotlin package from
+  the Maven repository `package.py std --maven --local` writes, the Go consumer replaces the
   Go module with the checkout's directory, and the export writes the runtime's headers under
   `include/rust2/`, with std.h's module map for Swift, for rust2's tests and for the packages
   that carry them until their language has a std package (React Native), or whose cgo includes them (Go), writes the
@@ -537,7 +500,9 @@ compiles it:
   compares that record with `release`'s, refusing a change under the version `release` holds,
   and type-checks each use of `release`'s declarations on the ABI's line against the new ones
   ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible signature needs the
-  next ABI, while one `release` lacks may still change.
+  next ABI, while one `release` lacks may still change. It parses them with the `@babel/parser`
+  that `BABEL_PARSER` names, which the dev shell and `mise.windows.toml` pin, so the check
+  stays offline.
 - **Depending on it.** A binding takes `^<version>` as a peer, which asks for the app's one
   copy, and the app adds it as its own dependency to pin that copy, since npm may resolve a
   conflicting peer out of range, pnpm may install a copy per parent, and Yarn installs no
@@ -552,7 +517,6 @@ compiles it:
 | --- | --- | --- |
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
 | C# | `Rust2.Std`: the assembly of `std.cs` for .NET 10 and for .NET Standard 2.1, Unity's | `Rust2.Std.<version>.nupkg` on nuget.org, by trusted publishing |
-| Dart | `rust2_std`: `package:rust2_std/rust2_std.dart`, the types an app uses, and `ffi.dart`, the C layouts and conversions a binding uses | pub.dev, from the tag `rust2-std-dart-v<version>`, which `std.yml` pushes and [`std-pub.yml`](/.github/workflows/std-pub.yml) publishes from, as pub.dev takes a package by OIDC only from a run on a tag |
 | Go | `rust2.kixel.ai/std`, the pure-Go package `std`, `/v<ABI>` past ABI 1 | this repository's directory `ffi/runtime/go/std`, at the tag `ffi/runtime/go/std/v<version>`, which Go's module mirror serves through its page in `site/`, `std.html`, or `std/v<ABI>.html` past ABI 1; `package.py std --check` also holds its `go.mod`, its `ABI`, its license copies, and that page to what the tag must publish |
 | Kotlin | the package `rust2.std`: `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values, whose native methods each export's library registers | `ai.kixel:rust2-std` on Maven Central, a jar for the JVM and Android, with sources and javadoc jars |
 | TypeScript (web, Node, React Native) | `@rust2/std`: `std.js` and `std.d.ts` | npm |
@@ -607,7 +571,7 @@ holding exactly the files it would upload, and anyone with the commit can check 
 - **Checked.** The Swift job builds the XCFramework twice and fails unless both ZIPs match.
   With `reproduce: true`, every build host builds a second time, from a second checkout and
   export a level deeper, and `package.py same` fails unless each wheel, static library, C
-  archive, Dart library, and Kotlin library, the Go module's included, matches byte for
+  archive, and Kotlin library, the Go module's included, matches byte for
   byte; the Maven job builds its repository and its Android symbols ZIP a second time from a copy of the export a level
   deeper, which must match too, the web job builds its npm tarball from the second checkout,
   and the React Native job packs its tarball again; rust2
@@ -620,7 +584,7 @@ the crates the binding links (normal dependencies, platform-neutral, with each r
 crate's checksum from `Cargo.lock`), which every wheel also carries in
 `.dist-info/sboms/` (PEP 770) and the build hosts must agree on. The caller's `attest` job
 runs on a tag, before anything is published, and gives every wheel, the XCFramework, the Go
-module's `.zip` and `.mod`, each C archive, each Dart library, the jar, the AAR, their POM and Gradle metadata, the
+module's `.zip` and `.mod`, each C archive, the jar, the AAR, their POM and Gradle metadata, the
 AAR's native debug symbols ZIP, and the npm tarballs a build provenance attestation and an SBOM attestation (each tarball's from its
 own `sbom.cdx.json`, the Kotlin library's from its CycloneDX file), which
 `gh attestation verify <file> --repo <owner>/<repo>` checks. Only that job holds `id-token` and `attestations`
