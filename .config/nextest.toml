@@ -1,5 +1,8 @@
 # The stable workspace's tests; the drivers' are nightly/'s, with nightly/.config/nextest.toml.
 
-# A hung test fails at the bound instead of holding the run until the job's timeout.
-[profile.default]
+# A hung rust2-std test fails at the bound instead of holding the run until the job's timeout.
+# rust2-release's end-to-end tests run cargo on fixture workspaces and take about a minute
+# under a loaded host, so they keep nextest's default, which only reports them slow.
+[[profile.default.overrides]]
+filter = "package(rust2-std)"
 slow-timeout = { period = "30s", terminate-after = 2 }
