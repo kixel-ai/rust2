@@ -26,7 +26,7 @@ for one binding and run its tests with `just ffi test -- --exact api_python`.
 Put Just flags for a project after its name, as in `just ffi --list`.
 
 `rust-toolchain-stable.toml` pins stable Rust for Nix. When bumping it, update
-the rustup pins in `kla`, `release`, and `ffi/runtime/std` to match.
+the rustup pins in `kla`, `release`, `vango`, and `ffi/runtime/std` to match.
 `rust2-std` ships its rustup pin, so updating it requires a crate version bump.
 The flake follows Quest's nixpkgs pin so mbx can reuse Rust artifacts built with
 the same C compiler across repositories. A Quest update that moves nixpkgs can

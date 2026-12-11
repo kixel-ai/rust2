@@ -17,7 +17,7 @@ Implementation:
 - **Cross-OS path normalization, semantic flag keying, and post-compile diagnostic replay:**
   - Normalize path-valued arguments on **all** OSes (Linux, macOS, Windows) before hashing: rewrite workspace, target, `CARGO_HOME`, and toolchain/sysroot paths in `--out-dir`, `-L`, `-C incremental=`, `--remap-path-prefix`, and source paths to portable tokens (`$WS`, `$TARGET`, `$CARGO_HOME`, `$SYSROOT`), and key `--extern name=<path>` artifacts by content digest so cross-worktree hits work on macOS (`mini`/`kixtop`) and Windows too.
   - Hash all semantic `rustc`, linker, and `cc` flags verbatim into the action key instead of refusing unrecognized `-Z`, `-C`, or `-Wl,*` options. Strip only flags that cannot change command success or outputs: `--color`, `--error-format`, `-j`, and `-Wl,--threads=N` / `--threads=N` **only when** the resolved linker flavor is known to accept `--threads` (`lld` or `mold`, with linker flavor+version in the key so a cached `lld` link can never satisfy GNU `ld.bfd` or Apple `ld64`).
-  - Keep `rustc` lint flags (`-D`, `-W`, `-A`, `--cap-lints`) that change `rustc`'s own evaluation or exit status inside the action key; share cached outputs across warn vs. deny policies only when promotion is applied post-compile (e.g., `CARGO_BUILD_WARNINGS=deny` or a wrapper `--deny-warnings` check using `vango-cache`'s diagnostic replay helper from [daemon-cas](/quest/m0/vango-cache/daemon-cas.md)), forwarding diagnostics and artifact notifications live on misses to preserve Cargo pipelining.
+  - Keep `rustc` lint flags (`-D`, `-W`, `-A`, `--cap-lints`) that change `rustc`'s own evaluation or exit status inside the action key; share cached outputs across warn vs. deny policies only when promotion is applied post-compile (e.g., `CARGO_BUILD_WARNINGS=deny` or a wrapper `--deny-warnings` check using `vango-cache`'s diagnostic replay helper from [the local cache](/vango/README.md)), forwarding diagnostics and artifact notifications live on misses to preserve Cargo pipelining.
 - **Native link caching selected by linker flavor and invocation mode:**
   - Detect both the resolved linker flavor and whether `rustc` invokes it through a C compiler driver or directly:
     - C compiler driver (`cc`/`clang`/`gcc`) invoking ELF `lld`, GNU `ld` (>= 2.35), or `mold`: pass `-Wl,--dependency-file=<tmp>`.
@@ -35,10 +35,6 @@ Implementation:
   - Use learned incremental reuse (with cache lookup before compiling on reverts/rebases) on all OSes, paired with Linux CoW reflink incremental seeding for crates compiled in the canonical mount namespace. On macOS and Windows, use dep-info + linker depfiles + Cargo `rerun-if-changed`/`rerun-if-env-changed` + `--remap-path-prefix` / `-oso_prefix` / `-fdebug-prefix-map` and `ZERO_AR_DATE=1`.
 - **Verification:**
   - Differential and parity tests on Linux, macOS, and Windows covering: cold/warm cross-worktree hits on all three OSes, stock `cargo test` / `nextest` fixture paths (`ts/tests/runtime.rs`, `ffi/tests/fixtures.rs`) and fresh Cargo `.d` checks, `-Wl,--threads=1` (and confirming a cached `lld` link does not satisfy `ld.bfd`), `-Wl,-rpath,<nix-store>`, `wasm32-wasip1` direct `rust-lld`, `-C passes=sancov-module`, `--config build.rustc-workspace-wrapper=clippy-driver`, `build.rs` undeclared reads on Linux, `trybuild` diagnostic paths, C/C++ `-sys` crates, warn-vs-deny replay (including `--cap-lints=warn`), and `#1250`'s full `rust2-ts` criteria (preserving wasm sysroot identity, running the translator callback on the browser root's non-member path dependency, byte-identical output and source maps, and invalidation when a dependency body, flag value, or sysroot changes).
-
-## Required
-
-- [Persistent vangod local daemon, refcounted CAS, and in-flight dedup](/quest/m0/vango-cache/daemon-cas.md) - provides the local daemon IPC, trust-isolated refcounted CAS, diagnostic replay helper, and per-action input-set store
 
 ## Related
 

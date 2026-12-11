@@ -1,0 +1,24 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(require("clippy-driver"))
+
+default:
+    @just --list
+
+check: lint
+    cargo clippy --locked --all-targets -- -D warnings
+
+# Apply formatters without changing program behavior.
+fix:
+    cargo fmt --all
+    cargo shear --fix
+    cargo sort --workspace --no-format
+
+lint:
+    cargo fmt --all --check
+    cargo shear
+    cargo sort --workspace --check --no-format
+
+[positional-arguments]
+test *args:
+    {{ clippy }} cargo nextest run --locked "$@"

@@ -3,7 +3,7 @@
 # apart from their driver so an edit to it rebuilds none of them. One lockfile, so a change to
 # the driver front end reaches each driver as one graph. Their fixtures, ffi/fixtures and
 # ts/fixtures, are workspaces of their own on the same nightly, so a fixture's manifest reaches
-# only its module; kla and rust2-std are workspaces of their own on stable.
+# only its module; kla, rust2-std, and vango are workspaces of their own on stable.
 [workspace]
 members = ["driver", "driver/lite", "ffi", "ffi/extract", "ffi/ir", "ffi/tests", "ts", "ts/tests"]
 resolver = "3"
