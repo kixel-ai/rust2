@@ -31,7 +31,7 @@ jobs:
           - name: moq nightly
             args: --corpus moq --variant nightly --variant jobs-frontend --variant cranelift --variant cache-proc-macros --variant mostly-unused --variant nightly-control
           - name: moq panic-abort
-            args: --corpus moq --variant nightly-skip --variant panic-abort --variant panic-abort-no-unwind-tables --variant nightly-skip-control --no-attribute
+            args: --corpus moq --variant nightly-skip --variant panic-abort --variant nightly-skip-control --no-attribute
 
     steps:
       - name: Checkout
