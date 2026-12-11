@@ -132,8 +132,8 @@
           nightly = pkgs.rust-bin.nightly."2026-10-22".minimal.override {
             extensions = [ "rustc-codegen-cranelift-preview" ];
           };
-          # The nightly workspace's toolchain, kept off PATH so kla and rust2-std keep the
-          # stable one. The drivers' justfiles put it first for their recipes.
+          # The nightly workspace's toolchain, kept off PATH so kla, rust2-std, and vango
+          # keep the stable one. The drivers' justfiles put it first for their recipes.
           tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           # A driver's source: the nightly workspace's manifest and lockfile, every member's
           # manifest, which cargo loads to build any one member, and `dirs`, what the driver

@@ -59,6 +59,8 @@ struct State {
 pub(crate) struct Lease {
 	store: Arc<Store>,
 	scope: Scope,
+	/// The stored record this lease resolved, so a recommitted key never answers for it.
+	record: Vec<u8>,
 	pub result: ActionResult,
 }
 
@@ -85,6 +87,8 @@ impl Store {
 		}
 		let created = private_dir(root)?;
 		let root = root.canonicalize()?;
+		#[cfg(unix)]
+		anchored(&root)?;
 		let marker = root.join(MARKER);
 		if !marker.try_exists()? {
 			// Windows trusts only a directory whose protected ACL vangod set itself.
@@ -199,21 +203,35 @@ impl Store {
 		self.invalidate(&mut state, &damaged)?;
 		state.db.execute("DELETE FROM blobs WHERE refs = 0", [])?;
 
+		// Keep only indexed blobs at their digest paths. Anything else under cas/ is abandoned or foreign.
 		let mut known = state.db.prepare("SELECT 1 FROM blobs WHERE digest = ?1")?;
-		for prefix in fs::read_dir(self.root.join("cas"))? {
-			for suffix in fs::read_dir(prefix?.path())? {
-				for blob in fs::read_dir(suffix?.path())? {
-					let blob = blob?;
-					let digest: Digest = blob
+		let directories = |path: &Path| -> Result<Vec<PathBuf>> {
+			let mut kept = Vec::new();
+			for entry in fs::read_dir(path)? {
+				let entry = entry?;
+				if entry.file_type()?.is_dir() {
+					kept.push(entry.path());
+				} else {
+					discard(&entry.path())?;
+				}
+			}
+			Ok(kept)
+		};
+		for prefix in directories(&self.root.join("cas"))? {
+			for suffix in directories(&prefix)? {
+				for blob in fs::read_dir(suffix)? {
+					let blob = blob?.path();
+					let digest = blob
 						.file_name()
-						.to_string_lossy()
-						.parse()
-						.map_err(|_| Error::Corrupt("invalid CAS filename"))?;
-					if self.blob_path(digest) != blob.path() {
-						return Err(Error::Corrupt("blob outside its digest shard"));
-					}
-					if !known.exists([digest.as_bytes().as_slice()])? {
-						remove_blob(&blob.path())?;
+						.and_then(|name| name.to_str())
+						.and_then(|name| name.parse::<Digest>().ok())
+						.filter(|digest| self.blob_path(*digest) == blob);
+					let indexed = match digest {
+						Some(digest) => known.exists([digest.as_bytes().as_slice()])?,
+						None => false,
+					};
+					if !indexed {
+						discard(&blob)?;
 					}
 				}
 			}
@@ -251,7 +269,7 @@ impl Store {
 		tx.execute("UPDATE usage SET bytes = bytes - ?1", [(freed + blob_bytes) as i64])?;
 		tx.commit()?;
 		for digest in &dead {
-			remove_blob(&self.blob_path(*digest))?;
+			discard(&self.blob_path(*digest))?;
 		}
 		for digest in damaged {
 			eprintln!("vangod: damaged blob {digest}");
@@ -433,6 +451,7 @@ impl Store {
 		Ok(Some(Lease {
 			store: self.clone(),
 			scope,
+			record: data,
 			result,
 		}))
 	}
@@ -539,7 +558,7 @@ impl Store {
 		// Forget the last reference durably before unlinking. Hold the lock so a
 		// commit cannot root one of these paths again between those two steps.
 		for digest in &dead {
-			remove_blob(&self.blob_path(*digest))?;
+			discard(&self.blob_path(*digest))?;
 		}
 		gc.blobs_removed = dead.len() as u64;
 		Ok(gc)
@@ -577,12 +596,19 @@ impl Lease {
 		let row = state
 			.db
 			.query_row(
-				"SELECT data, digest FROM outputs WHERE scope = ?1 AND key = ?2 AND ordinal = ?3",
-				params![self.scope.name(), self.result.key.as_bytes().as_slice(), index as u32],
+				"SELECT outputs.data, outputs.digest FROM outputs
+				   JOIN actions ON actions.scope = outputs.scope AND actions.key = outputs.key
+				   WHERE outputs.scope = ?1 AND outputs.key = ?2 AND outputs.ordinal = ?3 AND actions.record = ?4",
+				params![
+					self.scope.name(),
+					self.result.key.as_bytes().as_slice(),
+					index as u32,
+					self.record
+				],
 				|row| Ok((row.get::<_, Option<Vec<u8>>>(0)?, row.get::<_, Option<Vec<u8>>>(1)?)),
 			)
 			.optional()?;
-		match row.ok_or(Error::Corrupt("leased action was invalidated"))? {
+		match row.ok_or(Error::Corrupt("leased action was invalidated or replaced"))? {
 			(Some(data), None) if data.len() as u64 == metadata.size => Ok(Delivery::Inline(data)),
 			(None, Some(digest)) => {
 				let digest = decode_digest(&digest)?;
@@ -688,17 +714,43 @@ fn open_blob(path: &Path, size: u64) -> io::Result<Option<File>> {
 		Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
 		#[cfg(unix)]
 		Err(error) if error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => return Ok(None),
+		// A blob whose permissions changed can refuse the daemon. That is damage unless it still looks sealed.
+		Err(error) if error.kind() == io::ErrorKind::PermissionDenied && !sealed(&path.symlink_metadata()?, size) => {
+			return Ok(None);
+		}
 		Err(error) => return Err(error),
 	};
-	let metadata = file.metadata()?;
+	Ok(sealed(&file.metadata()?, size).then_some(file))
+}
+
+/// Whether metadata describes a sealed regular file of the recorded size.
+fn sealed(metadata: &fs::Metadata, size: u64) -> bool {
 	#[cfg(unix)]
-	let sealed = {
+	let mode = {
 		use std::os::unix::fs::MetadataExt;
 		metadata.mode() & 0o7777 == SEALED
 	};
 	#[cfg(windows)]
-	let sealed = metadata.permissions().readonly();
-	Ok((metadata.is_file() && sealed && metadata.len() == size).then_some(file))
+	let mode = metadata.permissions().readonly();
+	metadata.is_file() && mode && metadata.len() == size
+}
+
+/// Refuse a cache below a directory another account could rename or replace, since the store opens its
+/// files by path: every ancestor belongs to root or this user, and none lets others replace its child.
+#[cfg(unix)]
+fn anchored(root: &Path) -> Result<()> {
+	use std::os::unix::fs::MetadataExt;
+	let user = rustix::process::geteuid().as_raw();
+	for ancestor in root.ancestors().skip(1) {
+		let metadata = ancestor.symlink_metadata()?;
+		let shared = metadata.mode() & 0o022 != 0 && metadata.mode() & 0o1000 == 0;
+		if ![0, user].contains(&metadata.uid()) || shared {
+			return Err(Error::Invalid(
+				"cache directory must not be below a directory another account can change",
+			));
+		}
+	}
+	Ok(())
 }
 
 /// Create the cache directory or check an existing one, returning whether this call created it.
@@ -739,17 +791,20 @@ fn remove_staging(path: &Path) -> Result<()> {
 	Ok(())
 }
 
-/// Unlink a blob file. A missing file is already gone, as when a damaged blob was deleted.
-fn remove_blob(path: &Path) -> Result<()> {
-	#[cfg(windows)]
-	match make_deletable(path) {
+/// Remove a file or directory tree under the CAS. A missing path is already gone.
+fn discard(path: &Path) -> Result<()> {
+	let metadata = match path.symlink_metadata() {
 		Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-		result => result?,
+		metadata => metadata?,
+	};
+	if metadata.is_dir() {
+		fs::remove_dir_all(path)?;
+	} else {
+		#[cfg(windows)]
+		make_deletable(path)?;
+		fs::remove_file(path)?;
 	}
-	match fs::remove_file(path) {
-		Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-		result => Ok(result?),
-	}
+	Ok(())
 }
 
 #[cfg(windows)]

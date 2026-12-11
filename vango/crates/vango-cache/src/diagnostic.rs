@@ -19,7 +19,8 @@ pub enum DiagnosticOutcome {
 }
 
 impl DiagnosticPolicy {
-	/// Evaluate a raw rustc JSON stream without rewriting its bytes.
+	/// Evaluate a raw rustc JSON stream without rewriting its bytes. Lines that are not JSON objects, such
+	/// as a proc macro's own stderr output, pass through as Cargo treats them.
 	pub fn evaluate(self, reader: impl BufRead) -> Result<DiagnosticOutcome> {
 		#[derive(Deserialize)]
 		struct Message<'a> {
@@ -31,7 +32,7 @@ impl DiagnosticPolicy {
 		let mut warning = false;
 		for line in reader.lines() {
 			let line = line?;
-			if line.trim().is_empty() {
+			if !line.trim_start().starts_with('{') {
 				continue;
 			}
 			let message: Message = serde_json::from_str(&line)?;

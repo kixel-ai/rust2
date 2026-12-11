@@ -81,12 +81,12 @@ impl Fixture {
 		Client::new(self.endpoint.clone(), Namespace::Local)
 	}
 
-	fn assert_refused(&self) {
+	fn assert_refused(&self, directory: &Path) {
 		let mut instance = Instance {
 			child: self
 				.command()
 				.args(["serve", "--directory"])
-				.arg(self.directory())
+				.arg(directory)
 				.stdout(Stdio::piped())
 				.stderr(Stdio::null())
 				.spawn()
@@ -96,7 +96,7 @@ impl Fixture {
 		BufReader::new(instance.child.stdout.take().unwrap())
 			.read_line(&mut output)
 			.unwrap();
-		assert!(output.is_empty(), "daemon opened {}", self.directory().display());
+		assert!(output.is_empty(), "daemon opened {}", directory.display());
 		assert!(!instance.child.wait().unwrap().success());
 	}
 }
@@ -166,8 +166,20 @@ fn opening_an_unrelated_directory_preserves_its_staging_files() {
 	}
 	let file = unrelated.join("keep");
 	fs::write(&file, b"unrelated").unwrap();
-	fixture.assert_refused();
+	fixture.assert_refused(&fixture.directory());
 	assert_eq!(fs::read(file).unwrap(), b"unrelated");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_store_below_a_directory_others_can_change_is_refused() {
+	use std::os::unix::fs::PermissionsExt;
+	let fixture = Fixture::new();
+	// Another account could rename the cache away and plant a replacement.
+	let shared = fixture.root.path().join("shared");
+	fs::create_dir(&shared).unwrap();
+	fs::set_permissions(&shared, fs::Permissions::from_mode(0o777)).unwrap();
+	fixture.assert_refused(&shared.join("cache"));
 }
 
 #[cfg(windows)]
@@ -192,12 +204,12 @@ fn windows_opens_only_a_store_it_protected() {
 		"*S-1-5-32-544:(OI)(CI)F",
 		&user,
 	]);
-	fixture.assert_refused();
+	fixture.assert_refused(&fixture.directory());
 	fs::remove_dir(fixture.directory()).unwrap();
 	drop(fixture.start(CACHE_BYTES));
 	// Everyone.
 	icacls(&["/grant", "*S-1-1-0:(R)"]);
-	fixture.assert_refused();
+	fixture.assert_refused(&fixture.directory());
 	icacls(&["/remove:g", "*S-1-1-0"]);
 	drop(fixture.start(CACHE_BYTES));
 }
@@ -214,7 +226,7 @@ async fn explicit_gc_reclaims_inline_index_space() {
 	let index = fixture.directory().join("index.sqlite");
 	let before = fs::metadata(&index).unwrap().len();
 	assert!(before > 1024 * 1024);
-	let gc = client.gc(0).await.unwrap();
+	let gc = client.gc(Some(0)).await.unwrap();
 	assert_eq!(gc.actions_removed, 129);
 	assert_eq!(gc.bytes_remaining, 0);
 	assert!(fs::metadata(index).unwrap().len() < before / 2);
@@ -248,7 +260,7 @@ async fn lease_keeps_shared_blobs_and_hides_uncommitted_outputs() {
 	assert_eq!(fs::read(fixture.root.path().join("restored")).unwrap(), bytes);
 	assert_eq!(client.stats().await.unwrap().blobs, 1);
 
-	let gc = client.gc(0).await.unwrap();
+	let gc = client.gc(Some(0)).await.unwrap();
 	assert_eq!((gc.actions_removed, gc.blobs_removed), (1, 0));
 	assert!(client.lookup(b).await.unwrap().is_none());
 	let received = first
@@ -266,7 +278,7 @@ async fn lease_keeps_shared_blobs_and_hides_uncommitted_outputs() {
 		(stats.local_hits, stats.remote_hits, stats.compile_cpu_ns_saved),
 		(1, 0, 13_000_000)
 	);
-	let gc = client.gc(0).await.unwrap();
+	let gc = client.gc(Some(0)).await.unwrap();
 	assert_eq!((gc.actions_removed, gc.blobs_removed, gc.bytes_remaining), (1, 1, 0));
 	assert!(!cas_path(&fixture.directory(), digest).exists());
 
@@ -299,12 +311,22 @@ async fn daemon_restart_recovers_roots_and_discards_abandoned_files() {
 	let orphan = cas_path(&fixture.directory(), hash("unrooted"));
 	fs::create_dir_all(orphan.parent().unwrap()).unwrap();
 	fs::write(&orphan, "unrooted").unwrap();
+	// Foreign entries at every CAS level, such as a file manager's metadata.
+	let strays = [
+		fixture.directory().join("cas/.DS_Store"),
+		orphan.parent().unwrap().join(".DS_Store"),
+		orphan.with_file_name("not-a-digest"),
+	];
+	for stray in &strays {
+		fs::write(stray, "stray").unwrap();
+	}
 	let abandoned = fixture.directory().join("staging/abandoned");
 	fs::create_dir(&abandoned).unwrap();
 	fs::write(abandoned.join("0"), "interrupted upload").unwrap();
 
 	let _daemon = fixture.start(CACHE_BYTES);
 	assert!(!orphan.exists());
+	assert!(strays.iter().all(|stray| !stray.exists()));
 	assert!(!abandoned.exists());
 	let mut hit = client.lookup(key).await.unwrap().unwrap();
 	let destination = fixture.root.path().join("restore");
@@ -350,7 +372,8 @@ async fn waiters_validate_the_producers_inputs_and_keep_raw_diagnostics() {
 	let Claim::Produce(producer) = client.claim(invocation).await.unwrap() else {
 		panic!("first caller must be elected");
 	};
-	let diagnostics = b"{\"$message_type\":\"diagnostic\",\"level\":\"warning\",\"message\":\"unused\"}\n";
+	// A proc macro's own stderr output passes through rustc's JSON stream.
+	let diagnostics = b"note: printed by a proc macro\n{\"$message_type\":\"diagnostic\",\"level\":\"warning\",\"message\":\"unused\"}\n";
 	let Claim::Wait(one) = client.claim(invocation).await.unwrap() else {
 		panic!("expected a waiting claim")
 	};
@@ -455,7 +478,7 @@ async fn daemon_rss_stays_bounded_under_blob_churn() {
 			))
 			.await
 			.unwrap();
-		assert_eq!(client.gc(0).await.unwrap().bytes_remaining, 0);
+		assert_eq!(client.gc(Some(0)).await.unwrap().bytes_remaining, 0);
 	}
 	let status = fs::read_to_string(format!("/proc/{}/status", daemon.child.id())).unwrap();
 	let peak_kib = status
@@ -525,7 +548,7 @@ async fn lru_and_blob_count_match_a_randomized_reference_model() {
 			}
 			_ => {
 				let bytes = client.stats().await.unwrap().bytes;
-				let collected = client.gc(bytes.saturating_sub(1)).await.unwrap();
+				let collected = client.gc(Some(bytes.saturating_sub(1))).await.unwrap();
 				let victim = oldest_first.iter().position(|(id, _)| !leases.contains_key(id));
 				assert_eq!(collected.actions_removed, u64::from(victim.is_some()));
 				if let Some(victim) = victim {
@@ -542,7 +565,7 @@ async fn lru_and_blob_count_match_a_randomized_reference_model() {
 	for (_, hit) in leases {
 		hit.finish(true).await.unwrap();
 	}
-	assert_eq!(client.gc(0).await.unwrap().bytes_remaining, 0);
+	assert_eq!(client.gc(Some(0)).await.unwrap().bytes_remaining, 0);
 }
 
 /// Make a blob writable and overwrite it in place, as a buggy or hostile local process could.
@@ -581,7 +604,7 @@ async fn assert_only_c_remains(fixture: &Fixture, client: &Client, shared: Diges
 	assert_eq!(fs::read(destination).unwrap(), vec![2; INLINE]);
 	let stats = client.stats().await.unwrap();
 	assert_eq!((stats.actions, stats.blobs, stats.damaged_blobs), (1, 1, 1));
-	let gc = client.gc(0).await.unwrap();
+	let gc = client.gc(Some(0)).await.unwrap();
 	assert_eq!((gc.actions_removed, gc.blobs_removed, gc.bytes_remaining), (1, 1, 0));
 	assert!(!cas_path(&fixture.directory(), shared).exists());
 }
@@ -631,6 +654,17 @@ async fn restart_reports_damaged_blobs_instead_of_refusing_to_boot() {
 	let client = fixture.client();
 	let (damaged, shared) = commit_sharing_actions(&client).await;
 	drop(daemon);
+	// On Unix, a blob that lost owner read refuses the daemon's open, which is damage too.
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		fs::set_permissions(
+			cas_path(&fixture.directory(), damaged),
+			fs::Permissions::from_mode(0o000),
+		)
+		.unwrap();
+	}
+	#[cfg(windows)]
 	damage(&cas_path(&fixture.directory(), damaged));
 	let _daemon = fixture.start(CACHE_BYTES);
 	assert!(!cas_path(&fixture.directory(), damaged).exists());

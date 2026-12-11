@@ -46,9 +46,9 @@ enum Command {
 	},
 	/// Evict least-recently-used action results.
 	Gc {
-		/// Retain at most this many bytes, excluding live leases.
-		#[arg(long, default_value_t = DEFAULT_BYTES)]
-		retain_bytes: u64,
+		/// Retain at most this many bytes, excluding live leases [default: the daemon's --max-bytes].
+		#[arg(long)]
+		retain_bytes: Option<u64>,
 	},
 }
 
@@ -113,6 +113,7 @@ async fn run(cli: Cli) -> Result<()> {
 					"{} actions, {} blobs, {} bytes",
 					stats.actions, stats.blobs, stats.bytes
 				);
+				println!("damaged blobs {}", stats.damaged_blobs);
 			}
 			Ok(())
 		}

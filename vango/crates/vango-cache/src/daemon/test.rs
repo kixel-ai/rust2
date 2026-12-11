@@ -155,6 +155,9 @@ async fn waiters_compile_locally_when_a_claim_lapses() {
 		invocation,
 		inputs: InputSet::default(),
 	};
-	assert!(producer.publish(action("late", Some(observation))).await.is_err());
+	let late = action("late", Some(observation));
+	let key = late.key;
+	assert_eq!(producer.publish(late).await.unwrap(), CommitOutcome::Stored);
+	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
 	assert!(matches!(client.claim(invocation).await.unwrap(), Claim::Produce(_)));
 }

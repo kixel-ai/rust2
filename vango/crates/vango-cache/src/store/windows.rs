@@ -60,17 +60,35 @@ pub(super) fn protected_dir(path: &Path) -> Result<bool> {
 		lpSecurityDescriptor: descriptor.0,
 		bInheritHandle: 0,
 	};
-	let name: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
-	// The name is NUL-terminated and the attributes and descriptor outlive the call.
-	let created = unsafe { CreateDirectoryW(name.as_ptr(), &attributes) } != 0;
-	if !created {
+	let created = !path.try_exists()? && create_marked(path, &attributes)?;
+	validate(path, &user)?;
+	Ok(created)
+}
+
+/// Create the directory beside its path with the store marker already inside, then rename it into
+/// place, so a crash never leaves an unmarked directory that vangod would refuse as provisioned.
+/// Returns false when another process placed it first.
+fn create_marked(path: &Path, attributes: &SECURITY_ATTRIBUTES) -> Result<bool> {
+	let mut staging = path.as_os_str().to_owned();
+	staging.push(format!(".new-{}", std::process::id()));
+	let staging = std::path::PathBuf::from(staging);
+	let name: Vec<_> = staging.as_os_str().encode_wide().chain([0]).collect();
+	// The name is NUL-terminated and the attributes and their descriptor outlive the call.
+	if unsafe { CreateDirectoryW(name.as_ptr(), attributes) } == 0 {
 		let error = io::Error::last_os_error();
 		if error.raw_os_error() != Some(ERROR_ALREADY_EXISTS as i32) {
 			return Err(error.into());
 		}
 	}
-	validate(path, &user)?;
-	Ok(created)
+	fs::File::create(staging.join(super::MARKER))?;
+	match fs::rename(&staging, path) {
+		Ok(()) => Ok(true),
+		Err(_) if path.try_exists()? => {
+			fs::remove_dir_all(&staging)?;
+			Ok(false)
+		}
+		Err(error) => Err(error.into()),
+	}
 }
 
 fn validate(path: &Path, user: &str) -> Result<()> {

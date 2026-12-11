@@ -246,38 +246,45 @@ impl Server {
 		connection: OwnedSemaphorePermit,
 		claims: &Arc<Semaphore>,
 	) -> Result<()> {
+		// A request can carry a 1 MiB offer, so read it only once a pool slot frees.
+		let slot = queue(&self.requests).await?;
 		match receive(stream).await? {
 			Request::Status => {
+				drop(slot);
 				access.admin()?;
 				send(stream, &Reply::Ready).await
 			}
 			Request::Stats => {
 				access.admin()?;
-				let _slot = queue(&self.requests).await?;
 				let store = self.store.clone();
 				let stats = spawn_blocking(move || store.stats()).await??;
 				send(stream, &Reply::Stats(stats)).await
 			}
 			Request::Gc { retain } => {
+				drop(slot);
 				access.admin()?;
 				send(stream, &Reply::Waiting).await?;
 				let store = self.store.clone();
+				let retain = retain.unwrap_or(self.byte_budget);
 				let result = spawn_blocking(move || store.gc(retain)).await??;
 				send(stream, &Reply::Gc(result)).await
 			}
 			Request::Get { namespace, key } => {
 				let scope = access.scope(namespace, false)?;
-				let _restore = queue(&self.restores).await?;
 				let store = self.store.clone();
 				let lease = spawn_blocking(move || store.resolve(scope, key)).await??;
+				drop(slot);
 				match lease {
-					Some(lease) => Self::restore(stream, lease).await,
+					// Only a hit needs one of the restore slots.
+					Some(lease) => {
+						let _restore = queue(&self.restores).await?;
+						Self::restore(stream, lease).await
+					}
 					None => send(stream, &Reply::Miss).await,
 				}
 			}
 			Request::Inputs { namespace, invocation } => {
 				let scope = access.scope(namespace, false)?;
-				let _slot = queue(&self.requests).await?;
 				let store = self.store.clone();
 				let sets = spawn_blocking(move || store.input_sets(scope, invocation)).await??;
 				for set in sets {
@@ -287,10 +294,10 @@ impl Server {
 			}
 			Request::Commit { namespace, offer } => {
 				let scope = access.scope(namespace, true)?;
-				let _slot = queue(&self.requests).await?;
 				self.commit(stream, scope, offer).await
 			}
 			Request::Claim { namespace, invocation } => {
+				drop(slot);
 				let scope = access.scope(namespace, true)?;
 				let _claim = claims.clone().try_acquire_owned().map_err(|_| Error::Busy)?;
 				drop(connection);

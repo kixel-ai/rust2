@@ -55,6 +55,7 @@ pub struct Waiter {
 
 /// The elected producer's connection. Dropping it wakes the waiters.
 pub struct Producer {
+	client: Client,
 	stream: Stream,
 	invocation: Digest,
 }
@@ -86,8 +87,9 @@ impl Client {
 		}
 	}
 
-	/// Evict oldest unpinned results until the cache reaches the requested retained size.
-	pub async fn gc(&self, retain: u64) -> Result<Gc> {
+	/// Evict oldest unpinned results until the cache reaches the retained size, by default the daemon's
+	/// byte budget.
+	pub async fn gc(&self, retain: Option<u64>) -> Result<Gc> {
 		let mut stream = self.request(Request::Gc { retain }).await?;
 		let Reply::Waiting = reply(&mut stream).await? else {
 			return Err(unexpected());
@@ -143,11 +145,12 @@ impl Client {
 				offer,
 			})
 			.await?;
+		ready(&mut stream).await?;
 		upload(&mut stream, payloads).await
 	}
 
 	/// Elect a producer for a cold non-workspace dependency. A claim lapses after ten minutes: its
-	/// waiters compile locally and the producer's `publish` fails, so commit the result instead.
+	/// waiters compile locally, and the producer's `publish` commits its result without the claim.
 	pub async fn claim(&self, invocation: Digest) -> Result<Claim> {
 		let mut stream = self
 			.request(Request::Claim {
@@ -156,7 +159,11 @@ impl Client {
 			})
 			.await?;
 		match reply(&mut stream).await? {
-			Reply::Produce => Ok(Claim::Produce(Producer { stream, invocation })),
+			Reply::Produce => Ok(Claim::Produce(Producer {
+				client: self.clone(),
+				stream,
+				invocation,
+			})),
 			Reply::Waiting => Ok(Claim::Wait(Waiter {
 				client: self.clone(),
 				stream,
@@ -205,7 +212,8 @@ impl Waiter {
 }
 
 impl Producer {
-	/// Publish the result and observed inputs for this producer's invocation.
+	/// Publish the result and observed inputs for this producer's invocation. After the claim lapses,
+	/// this commits the result as `Client::commit` does.
 	pub async fn publish(mut self, submission: Submission) -> Result<CommitOutcome> {
 		if submission
 			.observation
@@ -216,8 +224,26 @@ impl Producer {
 			return Err(Error::Invalid("claimed invocation must publish its observed inputs"));
 		}
 		let (offer, payloads) = prepare(submission).await?;
-		send(&mut self.stream, &offer).await?;
-		upload(&mut self.stream, payloads).await
+		let claimed = match send(&mut self.stream, &offer).await {
+			Ok(()) => ready(&mut self.stream).await,
+			Err(error) => Err(error),
+		};
+		match claimed {
+			Ok(()) => upload(&mut self.stream, payloads).await,
+			// The daemon closes a lapsed claim's session.
+			Err(Error::Io(error))
+				if matches!(
+					error.kind(),
+					io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe
+				) =>
+			{
+				let namespace = self.client.namespace;
+				let mut stream = self.client.request(Request::Commit { namespace, offer }).await?;
+				ready(&mut stream).await?;
+				upload(&mut stream, payloads).await
+			}
+			Err(error) => Err(error),
+		}
 	}
 }
 
@@ -348,8 +374,8 @@ fn file_mode(metadata: &std::fs::Metadata) -> Result<Mode> {
 	})
 }
 
+/// Stream the outputs once the daemon is ready for them, then read its commit outcome.
 async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<CommitOutcome> {
-	ready(stream).await?;
 	let mut buffer = vec![0; CHUNK];
 	for (size, payload) in payloads {
 		match payload {

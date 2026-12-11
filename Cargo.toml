@@ -1,6 +1,6 @@
 # The nightly workspace: every crate that links rustc's internals, rust2's drivers, with their
 # fixtures, on rust-toolchain.toml's nightly. One lockfile, so a change to the driver front end
-# reaches each driver as one graph. kla and rust2-std are workspaces of their own on stable.
+# reaches each driver as one graph. kla, rust2-std, and vango are workspaces of their own on stable.
 [workspace]
 members = [
     "driver",

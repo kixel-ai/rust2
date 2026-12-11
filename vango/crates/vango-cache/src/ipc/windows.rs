@@ -83,8 +83,9 @@ impl Listener {
 			};
 			let next = create(&self.endpoint, &self.descriptor, false)?;
 			let client = std::mem::replace(&mut self.current, next);
-			// Clients reopen blobs by path, so only the daemon's own account may restore.
-			if connected && same_account(&client, &self.user)? {
+			// Clients reopen blobs by path, so only the daemon's own account may restore. A peer whose
+			// account cannot be read is refused like any other.
+			if connected && same_account(&client, &self.user).unwrap_or(false) {
 				return Ok((Box::new(client), Access::Owner));
 			}
 		}

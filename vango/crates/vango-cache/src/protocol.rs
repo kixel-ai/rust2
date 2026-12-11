@@ -40,7 +40,7 @@ impl Offer {
 pub(crate) enum Request {
 	Status,
 	Stats,
-	Gc { retain: u64 },
+	Gc { retain: Option<u64> },
 	Get { namespace: Namespace, key: Digest },
 	Inputs { namespace: Namespace, invocation: Digest },
 	Claim { namespace: Namespace, invocation: Digest },
