@@ -27,12 +27,9 @@ Verify on Linux, where the bypass is: before and after, `mbx analyze` on the fou
 
 - linux
 
-## Closes
-
-- [#1549](https://github.com/kixel-ai/rust2/issues/1549)
-
 ## Related
 
-- [Shared driver launcher](/quest/m2/ts-release/launcher-and-sysroot.md) - drops `rpath.rs` for `rust2-ts` only, behind a thin launcher
+- [#1549](https://github.com/kixel-ai/rust2/issues/1549) - the issue this quest tracks; `quest/m0/vango-cache/rust2-cutover.md` closes it
+- [Shared driver launcher](/quest/m2/driver-launcher-sysroot.md) - drops `rpath.rs` for `rust2-ts` only, behind a thin launcher
 - [Split rust2-ffi](/quest/m1/ffi-split/README.md) - moves `rust2-ffi`'s generators into stable library crates, which this quest's library then shrinks toward
-- [Eliminate duplicate lib and bin test compilation](/quest/m1/vango/dedup-lib-test.md) - its dual-entry `bin` eligibility reads these crates' unit tests, which move into the libraries
+- [Eliminate duplicate lib and bin test compilation](/quest/m2/vango-dedup-lib-test.md) - its dual-entry `bin` eligibility reads these crates' unit tests, which move into the libraries
