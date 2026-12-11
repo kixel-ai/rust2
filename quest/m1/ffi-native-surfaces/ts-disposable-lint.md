@@ -1,23 +1,28 @@
-# [S] Ship a no-floating-disposable lint rule for TypeScript callers
+# [M] Ship TypeScript safety lint rules (no-floating-disposable, no-use-after-move, no-aliased-mut-borrow)
 
 ## Goal
 
-Ship a lightweight `no-floating-disposable` lint rule (for `oxlint` / ESLint, usable in `moq` and `rust2`'s own TypeScript checks) that catches forgotten `using` / disposal on any `Disposable` / `AsyncDisposable` handle, guard, borrowing iterator, or value-node loan returned by `@rust2/std`, `rust2-ts`, or `rust2-ffi` TypeScript bindings (including awaited `std.Call<T>` results and disposable payloads inside `std.Result<T, E>`), closing the resource-management gap that `tsc` itself cannot enforce without flagging valid ownership transfers into fields, collections, or `DisposableStack`.
+Ship a single lightweight TypeScript safety lint package (for `oxlint` / `typescript-eslint`, usable in `moq` and `rust2`'s own TypeScript checks) with three type-aware rules over `@rust2/std`'s `Owned<T>`, `Ref<T>`, `RefMut<T>`, `Disposable`, `std.Call<T>`, and `std.Result<T, E>` types:
+1. `no-floating-disposable`: catches forgotten `using` / disposal on any `Disposable` / `AsyncDisposable` handle, guard, borrowing iterator, or value-node loan (including awaited `std.Call<T>` results and disposable payloads inside either branch of `std.Result<T, E>`).
+2. `no-use-after-move`: catches reading, calling, or passing a local binding after passing it to an `Owned<T>` consuming parameter or `.close()` / `[Symbol.dispose]()` in straight-line or dominating control flow.
+3. `no-aliased-mut-borrow`: catches passing the same identifier twice to a single call when at least one parameter takes `RefMut<T>` (such as `foo(x, x)` where one slot is `&mut T`).
 
-Non-goals: building a full custom TypeScript compiler plugin or replacing runtime `FinalizationRegistry` / epoch safety nets.
+Non-goals: building a full custom TypeScript compiler plugin, whole-program alias analysis, or replacing runtime `Status::Moved` / `FinalizationRegistry` / epoch checks.
 
 ## Plan
 
-Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ include a lightweight `no-floating-disposable` lint rule in `m1` beside [ts.md](/quest/m1/ffi-native-surfaces/ts.md) so agent-written TypeScript callers cannot silently drop handles or guards via plain `const x = ...` instead of `using x = ...` (rejected: relying solely on `tsc` or docs).
+Decided 2026-12-04, 2026-12-07, and 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ merge `m1/web/ts-move-alias-lint.md` into this quest so all three `@rust2/std` lint rules ship in one package over one type-inspection harness without duplicating setup across two PRs (rejected: two separate `[S]` quests over the same lint package; relying solely on `tsc` or docs).
 
-- Inspect call expressions, `await` expressions (such as `const b = await Channel.recv(channel)` where the call returns `std.Call<std.Bytes>` and the awaited value is disposable), and `std.Result<T, E>` values where **either** the `ok` payload `T` or the `error` payload `E` is disposable (such as `TrackProducer.appendFrame(...)`, `DatagramProducer.write(...)` returning `std.Result<undefined, Error_>`, and `CatalogSections.set(...)` returning a disposable error). Flag any discarded or non-`using` local disposable value unless ownership is properly handled by:
-  - binding with `using` or `await using` (including the unwrap-then-`using` pattern on either branch of `std.Result`),
+- **`no-floating-disposable`:** inspect call expressions, `await` expressions (such as `const b = await Channel.recv(channel)` returning `std.Call<std.Bytes>`), and `std.Result<T, E>` values where either `ok` (`T`) or `error` (`E`) is disposable. Flag any discarded or non-`using` local disposable unless handled by:
+  - `using` / `await using` (including unwrap-then-`using` on either branch of `std.Result`),
   - returning the value to the caller,
-  - passing it directly into a consuming `Owned<T>` parameter, `scope.own(...)` (from `std.scoped`), or `DisposableStack` / `AsyncDisposableStack` (`use` / `adopt`),
-  - storing it into an object/class property or field (`this.#session = ...`) or a collection (`Map`, `Set`, array) managed by an owning container, or
-  - explicitly disposing it via `[Symbol.dispose]()` / `[Symbol.asyncDispose]()` / `.close()` in a `try`/`finally` block.
-- Target `oxlint` (JS plugin / custom rule if supported at the pinned version, or type-aware ESLint / `typescript-eslint` rule) with zero extra runtime cost, test it on both positive fixtures (forgotten `using`, discarded return, `const b = await Channel.recv(...)`, discarded `std.Result<Disposable, E>`, discarded `std.Result<undefined, DisposableError>`) and negative fixtures (`using`, `await using`, unwrap-then-`using` on both `ok` and `error` branches of `std.Result`, `scope.own`, `DisposableStack.use`/`adopt`, field/property/collection stores, returned handle, consuming call), and enable it on `rust2`'s own TypeScript test suites. Optionally evaluate adding a follow-up use-after-consume check if static flagging of repeated consuming module calls is needed.
+  - passing directly into a consuming `Owned<T>` parameter, `scope.own(...)` (`std.scoped`), or `DisposableStack` / `AsyncDisposableStack` (`use` / `adopt`),
+  - storing into an object/class field (`this.#session = ...`) or an owning collection (`Map`, `Set`, array), or
+  - explicit disposal via `[Symbol.dispose]()` / `[Symbol.asyncDispose]()` / `.close()` in a `try`/`finally`.
+- **`no-use-after-move`:** track local identifiers passed to any parameter typed `Owned<T>` (distinguished from `Ref<T>` and `RefMut<T>` via `@rust2/std`'s nominal brand) or explicitly closed/disposed; flag any subsequent use in dominating control flow unless reassigned first (respecting conditional branches, loops, and `try`/`catch` conservatively to avoid false positives).
+- **`no-aliased-mut-borrow`:** flag any call expression passing the same identifier (or identical member path `a.b` without intervening mutation) to two arguments where at least one parameter is typed `RefMut<T>` or `Owned<T>`.
+- Target `oxlint` (JS plugin / type-aware rule if supported at the pinned version, else `typescript-eslint`) with zero runtime cost, enable on `rust2`'s own TypeScript test suites, and test positive and negative fixtures for all three rules.
 
 ## Required
 
-- [TypeScript 7.0 native surface](/quest/m1/ffi-native-surfaces/ts.md) - defines `@rust2/std`'s `Owned<T>`, `Disposable`, `std.Result`, and `std.scoped` surface the rule checks
+- [TypeScript 7.0 native surface](/quest/m1/ffi-native-surfaces/ts.md) - defines `@rust2/std`'s `Owned<T>`, `Ref<T>`, `RefMut<T>`, `Disposable`, `std.Result`, and `std.scoped` brands the rules inspect

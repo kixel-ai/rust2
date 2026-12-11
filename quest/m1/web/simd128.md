@@ -17,3 +17,7 @@ Implementation and verification:
 - Audit `wasm32-wasip1` target features in `ffi/` glue, `ffi/release/package.py`, `ffi/moq/bench/caller/size.ts` (adding `--enable-simd` to Binaryen flags where needed), and `bench/ffi/`.
 - Verify `+simd128` execution across all tested runtimes (Chromium, Firefox, WebKit, Node, Deno, Bun).
 - Measure before/after `.wasm` stripped and Brotli size, cold start, and hot-path throughput (`bench/ffi` and codec/varint/byte-processing workloads), keeping `+simd128` only where it earns its cost and documenting results in `bench/ffi/README.md` and `ffi/README.md`.
+
+## Related
+
+- [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - retires `ffi/release/package.py` into `rust2-wasm`

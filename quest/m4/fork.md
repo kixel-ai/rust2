@@ -25,10 +25,10 @@ Each names what the fork changes, the measured gain on moq, and its source.
   (for example, in a side table), keep the SVH and DefIndex stable when the API
   hash holds (as in [rust-lang/rust#158844](https://github.com/rust-lang/rust/issues/158844)),
   check at link that a skipped dependent's undefined symbols still resolve when
-  share-generics exports change, and pair with [vango](/quest/m1/vango/elf-splicing.md)
+  share-generics exports change, and pair with [vango](/quest/m2/vango-elf-splicing.md)
   to skip those dependents. (Note 2026-12-09: for non-generic, non-`#[inline]`,
   non-downstream-instantiated sync body edits into already-linked binaries,
-  [vango's ELF CGU and surgical overlay splicer](/quest/m1/vango/elf-splicing.md)
+  [vango's ELF CGU and surgical overlay splicer](/quest/m2/vango-elf-splicing.md)
   bypasses `.rmeta` `DefIndex`/SVH `E0460` at the ELF object level without forking
   `rustc`, and [canonical-mount seeded incremental](/quest/m1/vango/seeded-incremental.md)
   fixes fresh-worktree first-edit incremental reuse on stock stable `rustc 1.98.1`; re-measure
@@ -41,8 +41,8 @@ Each names what the fork changes, the measured gain on moq, and its source.
   semantics need their own before this counts as sound. Each skip saves at most
   about 56% of the edit: the dependents' share of its critical path, minus the
   final link ([relink](/quest/m3/relink.md)).
-  Measured again on 2026-11-29 at the benchmark's current moq pin, for the
-  [warm edit](/quest/m2/warm-edit.md) ([build benchmark](/bench/build/README.md#edit-to-run)):
+  Measured again on 2026-11-29 at the benchmark's current moq pin
+  ([build benchmark](/bench/build/README.md#edit-to-run)):
   a skip saves at most 59% of the sync body edit's 6.45 s critical path and 56%
   of the async one's 9.42 s, so at best 2.4× on an edit that takes warm Cargo
   5.2 to 6 s to build and run. The 100× that quest aims for leaves about 25 ms
@@ -66,6 +66,11 @@ Each names what the fork changes, the measured gain on moq, and its source.
   - Separating frontend options from `--emit` lets already-persisted `typeck_root` (`7.63G` ins / `26.5%` of `check` on `moq-net` async; `3.15G` / `26.3%` on `--no-default-features`, ~10–14% of `dev build` CPU) survive across **separate sequential `vango check` → `vango build` commands** of the same profile (`cfg`, `debug-assertions`, and `overflow-checks` identical). Neither pre-steal `mir_built` nor `mir_borrowck`'s return value is persisted on disk today (MIR lowering during `build` must recompute them unless the fork also persists them), `parse`/`expand`/`resolve`/`lower_to_hir` (~13% of `check`) still reruns to fingerprint HIR, inline `#[cfg(test)]` still splits ASTs (`moq-dev/moq#11227`), and standard `dev` → `release` cannot reuse frontend state on any current `moq` or `rust2` profile pair because `release` turns off `debug-assertions`, `overflow-checks`, and `incremental`.
   - Both `moq` and `rust2` already fuse `clippy-driver` into test builds on stock Cargo (`RUSTC_WORKSPACE_WRAPPER=clippy-driver`, carried into [vango](/quest/m1/vango/graph-and-cache.md)), so only sequential `check` → `build` reuse remains a `rustc`-fork lever.
 
+- **Path-canonical `-C incremental` and deterministic incremental `.rlib` object names (cross-OS incremental sharing).**
+  Added 2026-12-10 (maintainer, `/quest-plan` `vango-cache`): ✅ keep [vango-cache](/quest/m0/vango-cache/README.md) on stock `rustc` first (using Linux unprivileged mount namespaces for cross-worktree seeded incremental) and evaluate these two surgical `rustc` patches once live fleet hit rates are measured (rejected: shipping a custom patched `rustc` toolchain from day one).
+  - **Path-canonical `-C incremental` (`-Z incremental-canonical-root`):** `rustc` hashes real `cwd` and `--out-dir` into its incremental session and dep-graph fingerprints, blocking cross-worktree incremental seeding on macOS (`mini`, `kixtop`) and Windows, which lack Linux mount namespaces. Normalizing checkout/output roots inside `rustc_incremental` unlocks cross-worktree seeded incremental on all three OSes.
+  - **Deterministic CGU object names inside incremental `.rlib`s:** stock `rustc` assigns session-dependent object member names inside `.rlib` archives compiled with `-C incremental`, changing downstream archive hashes even when codegen is identical. Stabilizing member naming lets downstream crates hit the shared cache cleanly after an incremental rebuild.
+
 - **Dev-mode polymorphic generics / MIR-level erasure inside rustc (ceiling above library-level rust-lite).**
   Added 2026-12-09 from the `rust-lite` CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
   - `moq_net` instantiates 35,599 mono items (71.8% multi-inst; `alloc::btree` 22.4% + `hashbrown` 6.7%), `moq_relay` 9,807 (68.3% multi-inst; `tokio::spawn` 16.5%), `moq_tokio` 20,534 (60.1% multi-inst), and `moq_auth` spends 46.1% of its LLVM IR in generic `serde`.
@@ -76,7 +81,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
 
 - **Single-compile `--test --crate-type rlib` (`-Z test-rlib`)**, evaluated 2026-12-09:
   - Stock `rustc --test` forces `vec![CrateType::Executable]` in `rustc_interface/src/passes.rs::collect_crate_types` (`needs_metadata() == false`), so `--test` cannot emit a linkable `.rlib`.
-  - On stock stable `moq` (which has no `rustc-dev`), every crate keeps duplicate `lib` + `lib --test` compiles; a fork toolchain shipping `rustc-dev` would already enable [vango's private-visibility overlay](/quest/m1/vango/dedup-lib-test.md) on strictly additive `#[cfg(test)]` crates without `-Z test-rlib`.
+  - On stock stable `moq` (which has no `rustc-dev`), every crate keeps duplicate `lib` + `lib --test` compiles; a fork toolchain shipping `rustc-dev` would already enable [vango's private-visibility overlay](/quest/m2/vango-dedup-lib-test.md) on strictly additive `#[cfg(test)]` crates without `-Z test-rlib`.
   - For the non-additive crates the overlay cannot cover (`moq-quic`, `moq-tokio`, `moq-relay`, `moq-congestion`, `moq-auth`, `moq-net`, `cargo-swole`), `#[cfg(test)]` / `#[cfg(not(test))]` / `#[cfg_attr(test, ...)]` alters struct layouts, APIs, or runtime behavior (e.g. `moq-quic` switches from OS-backed randomness in normal builds to a deterministically seeded generator under `cfg(test)`). Linking a `cfg(test)` `.rlib` into downstream integration tests, binaries, or `vango build` would silently change their behavior (making key generation deterministic in `moq-relay`), while keeping both a normal `.rlib` and a `cfg(test)` `.rlib` eliminates the duplicate-compile savings. It is therefore not a sound reason to fork `rustc`.
 
 - **A drop-in `RUSTC_WRAPPER` cutoff**, declined on 2026-10-25
@@ -92,7 +97,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
 - **Forking `rustc` for a token-stream proc-macro expansion cache**, measured 2026-12-09:
   - Proc-macro *expansion* is only **0.3%** of clean `moq-relay` self-time (`0.65s`), while *compilation* of proc-macro crates + `syn`/`quote`/`proc-macro2` is **15.6%** (`29.95 CPU-s`).
   - `mbx 2.0.0` already caches proc-macros 100% locally (418/418 hits on a second fresh target dir); on warm edits of a 25-struct `serde_derive` crate, caching expanded output saves **3.4%** (`4.16G -> 4.02G` ins) because the rest of the crate's typecheck/mono/codegen dominates warm rebuilds.
-  - Cold cross-host proc-macro elision belongs in the build orchestrator ([vango proc-macro elision](/quest/m1/vango/proc-macro-elision.md)) and upstream `-Z wasm-proc-macros` (`wasm32-wasip2`), not a `rustc` fork.
+  - Cold cross-host proc-macro elision belongs in the build orchestrator ([vango proc-macro elision](/quest/m2/vango-proc-macro-elision.md)) and upstream `-Z wasm-proc-macros` (`wasm32-wasip2`), not a `rustc` fork.
 
 - **Forking `rustc` for Tier-0 `yolo` (`mir_borrowck` skip) or MIR VM execution**, measured 2026-12-09:
   - Unconditionally skipping `mir_borrowck` for native `dev build` ICEs in `rustc_hir_analysis::collect::type_of::opaque` because `mir_borrowck` resolves `DefinitionSiteHiddenType` for every `async fn` and RPIT opaque, and smart skipping (keeping opaque-defining fns: 241 in `moq-net` async = **35.6%** of borrowck / `1.40s`, or 33 in `--no-default-features` = `46ms`) cuts `check` CPU by only **15.8–20.1%** and native `dev build` CPU by `<8%` (swamped by LLVM and monomorphization).
@@ -115,22 +120,24 @@ public API hash (rust-lang/rust#156940) and cargo early cutoff (rust-lang/cargo#
 remain open. The ledger stays (rejected: fork now; deleting the ledger).
 
 Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ unpark this ledger and narrow it to a
-`rustc`-only fork, splitting Cargo replacement into [vango](/quest/m1/vango/README.md) in
-`m2` alongside [rust-lite](/quest/m2/rust-lite/README.md) (rejected: keeping parked;
+`rustc`-only fork, splitting Cargo replacement into [vango](/quest/m1/vango/README.md) (promoted to `m1`)
+alongside [rust-lite](/quest/m2/rust-lite/README.md) in `m2` (rejected: keeping parked;
 combining `vango` and a `rustc` fork from day one).
 
 ## Waiting
 
-- Maintainer: once `vango` and `rust-lite` establish the stock-`rustc` ceiling, decide
+- Maintainer: once [vango-cache](/quest/m0/vango-cache/parity-and-cutover.md), `vango`, and `rust-lite` establish the stock-`rustc` fleet hit-rate and build-speed ceiling, decide
   whether the remaining `rustc`-only reasons above (stable `DefIndex`/SVH header-only
   `.rmeta` early cutoff, split `Options::dep_tracking_hash` for same-profile sequential
-  `check` → `build` frontend reuse, or dev-mode polymorphic generics for third-party crates)
-  pay for carrying a `rustc` fork.
-  - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual third-party CPU justifies it
-  - Fork `rustc` - take on compiler upkeep for MIR-level polymorphic generics, stable `DefIndex`/SVH cutoff, and split `Options::dep_tracking_hash` reuse
+  `check` -> `build` frontend reuse, path-canonical `-C incremental` plus deterministic
+  incremental `.rlib` object names for cross-OS incremental sharing, or dev-mode
+  polymorphic generics for third-party crates) pay for carrying a `rustc` fork.
+  - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual cross-OS incremental or third-party CPU justifies it
+  - Fork `rustc` - take on compiler upkeep for path-canonical `-C incremental` + deterministic incremental `.rlib`s, MIR-level polymorphic generics, stable `DefIndex`/SVH cutoff, and split `Options::dep_tracking_hash` reuse
 
 ## Required
 
+- [Benchmark vango-cache parity against mbx 2.0 and file fleet cutover issues](/quest/m0/vango-cache/parity-and-cutover.md) - establishes stock-`rustc` fleet cache hit rates across Linux, macOS, and Windows
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
 - [rust-lite: dev-erased primitives and zero-syn reflection](/quest/m2/rust-lite/README.md) - establishes the library-level monomorphization ceiling
 
