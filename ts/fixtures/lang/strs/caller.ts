@@ -1,8 +1,72 @@
-// The inputs `strs`' cases name, which run with the generated ones.
+// The inputs this crate's cases name, which run with the generated ones.
 
 import { op } from "./lang.ts";
 
 export { ops, run } from "./lang.ts";
+
+/**
+ * `ascii` cases of each kind: bytes and slices on each prefix of text padded by ASCII
+ * whitespace, vertical tab among it, holding a byte of each escape and class, so escapes
+ * are read from both ends; slices on text of each char `ascii.rs` tries; chars on the
+ * scalars either side of the surrogates and past the last.
+ */
+const asciiText = [0x20, 0x09, 0x0b, 0x48, 0x7a, 0x22, 0x5c, 0x27, 0x7f, 0x80, 0xff, 0x0a, 0x0c, 0x0d, 0x20];
+const asciiCases = [
+	...["ascii::bytes", "ascii::slices"].flatMap((name) =>
+		Array.from({ length: 4 * (asciiText.length + 1) }, (_, i) => Uint8Array.of(...op(name), i % 4, ...asciiText.slice(0, Math.floor(i / 4)))),
+	),
+	// Text of every char `ascii.rs` tries, each once.
+	...[0, 1, 2, 3].map((kind) => Uint8Array.of(...op("ascii::slices"), kind, ...Array.from({ length: 41 }, (_, i) => i))),
+	Uint8Array.of(...op("ascii::chars"), 0, ...[0xd7ff, 0xd800, 0xdfff, 0xe000, 0x1f600, 0x10ffff, 0x110000].flatMap((n) => [n >>> 24, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff])),
+	// `parts` of each kind at every pair of byte offsets up to two past the end of its
+	// 14 bytes of text, and of no text.
+	...Array.from({ length: 8 * 17 * 17 }, (_, i) => Uint8Array.of(...op("ascii::parts"), i % 8, Math.floor(i / 8) % 17, Math.floor(i / 8 / 17))),
+	...Array.from({ length: 8 * 3 * 3 }, (_, i) => Uint8Array.of(...op("ascii::parts"), 0x10 | (i % 8), Math.floor(i / 8) % 3, Math.floor(i / 24))),
+];
+
+/** `chars::unicode` of every block of 4096 scalars, by method and as function values, so every char is tried. */
+const blocks = [0, 1].flatMap((kind) => Array.from({ length: 0x110 }, (_, block) => Uint8Array.of(...op("chars::unicode"), kind, block >> 8, block & 0xff)));
+
+/** `chars::encodes` into a buffer of each length, of the chars at each UTF-8 and UTF-16 width, which `chars.rs` always tries. */
+const encodes = [0, 1, 2, 3, 4].map((len) => Uint8Array.of(...op("chars::encodes"), 2, len));
+
+/**
+ * `chars::decodes` of units that pair, a leading surrogate before another, before a
+ * non-surrogate, and at the end, and a trailing surrogate alone.
+ */
+const decodes = [
+	[0xd83d, 0xde00, 0x61],
+	[0xd800, 0xd800, 0xdc00],
+	[0xd800, 0x41, 0xdfff],
+	[0xdc00, 0xd7ff, 0xe000, 0xdbff],
+	[0xdbff, 0xdfff, 0xd800],
+].flatMap((units) => [0, 1].map((kind) => Uint8Array.of(...op("chars::decodes"), kind, ...units.flatMap((u) => [u >> 8, u & 0xff]))));
+
+/** `chars::converts` at each radix's edge, and past it, where `from_digit` and `is_digit` panic. */
+const converts = [0, 1, 2, 10, 16, 35, 36, 37].flatMap((radix) => [0, 1].map((kind) => Uint8Array.of(...op("chars::converts"), kind, radix)));
+
+/**
+ * `searches::searches` of each search and pattern, by chars, needles, and counts its first
+ * byte picks: an empty needle, one, two, and three chars, and counts from 0 to 4. Of no
+ * text, a separator alone, twice, and at either end, runs a two-char needle overlaps in,
+ * chars of each UTF-8 width, and digits the closure matches, read from either end.
+ */
+const searchesOp = op("searches::searches");
+const searchesCases = [0x00, 0x12, 0x22, 0x31, 0x4e, 0x57].flatMap((pick) =>
+	[[], [0], [0, 0], [0, 2], [2, 0], [0, 2, 0], [2, 2, 2], [2, 2, 2, 2], [14, 7, 14], [0x80, 2, 0x80], [0x82, 0x8e, 0x07, 0x83]].flatMap((text) =>
+		Array.from({ length: 85 }, (_, kind) => Uint8Array.of(...searchesOp, kind, pick, ...text)),
+	),
+);
+
+/**
+ * `searches::texts` of each iterator and the trims, of no text, a line end of each kind
+ * alone, between lines and doubled, a `\r` without a `\n`, and whitespace of each UTF-8
+ * width between the chars JS's `\s` alone counts, read from either end.
+ */
+const textsOp = op("searches::texts");
+const textsCases = [[], [0], [1, 0], [2, 1, 0, 2], [2, 0, 0, 2], [0, 2], [2, 1], [1, 1, 0], [3, 2, 3], [6, 7, 8, 9, 2, 10, 2, 11, 12, 13, 2, 14, 15, 4, 5], [0x83, 2, 0x8d, 0x0a, 0x84]].flatMap(
+	(text) => Array.from({ length: 4 }, (_, kind) => Uint8Array.of(...textsOp, kind, ...text)),
+);
 
 /**
  * `strs::edits` of each edit on `aé\u{800}😀`, a char of each UTF-8 width, at every byte
@@ -80,4 +144,28 @@ const unicode = [
 	...[1, 2, 3, 4].flatMap((kind) => [every, [14, 3, 14], [17, 14, 0]].map((data) => Uint8Array.of(...op("strs::unicode"), kind, ...data))),
 ];
 
-export const cases: Uint8Array[] = [...edits, ...drains, ...iters, ...splitEnds, ...hinted, ...gets, ...splitAts, ...unicode];
+/**
+ * Raw bytes for `utf8::decodes` and `utf8::lossy`: a byte order mark, which std keeps, and
+ * the sequences at each edge of what it takes: surrogates, overlongs, past U+10FFFF, and
+ * cut short at the end or by another byte.
+ */
+const bytes = [
+	[0xef, 0xbb, 0xbf, 0x61],
+	[0xed, 0x9f, 0xbf, 0xed, 0xa0, 0x80, 0xed, 0xbf, 0xbf],
+	[0xc0, 0x80, 0xc1, 0xbf, 0xc2, 0x80],
+	[0xe0, 0x80, 0x80, 0xe0, 0x9f, 0xbf, 0xe0, 0xa0, 0x80],
+	[0xf0, 0x80, 0x80, 0x80, 0xf0, 0x8f, 0xbf, 0xbf, 0xf0, 0x90, 0x80, 0x80],
+	[0xf4, 0x8f, 0xbf, 0xbf, 0xf4, 0x90, 0x80, 0x80, 0xf5, 0x80, 0x80, 0x80],
+	[0xf0, 0x9f, 0x98, 0x80, 0xf0, 0x9f, 0x98, 0x41, 0xe2, 0x82, 0x41, 0xf0, 0x9f, 0x98],
+	[0xe2, 0x82],
+	[0xc2],
+	[0x80, 0xf8, 0xff],
+	[],
+	[0x61, 0xc3, 0xa9, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80],
+];
+
+const utf8Cases: Uint8Array[] = ["utf8::decodes", "utf8::lossy"].flatMap((name) =>
+	bytes.map((b) => Uint8Array.of(...op(name), 0, ...b)),
+);
+
+export const cases: Uint8Array[] = [...asciiCases, ...blocks, ...encodes, ...decodes, ...converts, ...searchesCases, ...textsCases, ...edits, ...drains, ...iters, ...splitEnds, ...hinted, ...gets, ...splitAts, ...unicode, ...utf8Cases];

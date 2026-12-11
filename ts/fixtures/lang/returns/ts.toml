@@ -1,2 +1,0 @@
-package = "lang-returns-fixture"
-roots = ["harness::run", "harness::op"]

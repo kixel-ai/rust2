@@ -1,2 +1,0 @@
-package = "lang-joins-fixture"
-roots = ["harness::run", "harness::op"]

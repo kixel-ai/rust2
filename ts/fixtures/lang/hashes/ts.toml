@@ -1,2 +1,0 @@
-package = "lang-hashes-fixture"
-roots = ["harness::run", "harness::op"]

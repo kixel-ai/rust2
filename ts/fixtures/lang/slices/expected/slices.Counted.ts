@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { copy$slices_Counted } from "./lib.ts";
-import { LOG } from "./slices.ts";
+import { LOG as slices_LOG } from "./slices.ts";
 
 /**
  * A `Copy` element whose own `Clone` logs, which `fill` and `clone_from_slice` call and
@@ -13,7 +13,7 @@ export interface Counted {
 }
 
 export function clone$Clone(self: Counted): Counted {
-	rs.localKeyWithBorrowMut(LOG, (log: rs.ByteVec): undefined => {
+	rs.localKeyWithBorrowMut(slices_LOG, (log: rs.ByteVec): undefined => {
 		const _32: rs.u8 = self.n ^ 64;
 		rs.byteVecPush(log, _32);
 	});
