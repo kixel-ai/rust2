@@ -24,8 +24,9 @@ own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq --b
 export RUST2_STD := env("RUST2_STD", source_directory() / "runtime" / "std")
 
 # The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
-# binary with `nextest`'s; the driver itself clears both variables on inner cargo calls so target
-# crates never inherit them.
+# binary with the `cargo build --bin` the fixture tests run (ffi/tests/fixtures/driver.rs), in the
+# environment they inherit from `nextest`; the driver itself clears both variables on inner cargo
+# calls so target crates never inherit them.
 exporter_env := "env " + clippy + " cargo"
 # cargo builds it and the recipe runs it apart from cargo: `cargo run` would hold the target's
 # lock until the export ends, stalling every other cargo here, such as `just ci`'s tests beside
