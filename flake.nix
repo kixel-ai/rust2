@@ -238,36 +238,6 @@
                 # The tests need node, tsc, and wasm builds: `just ts test` runs them.
                 doCheck = false;
               };
-          # The public-visibility audit, on the same nightly, run by cargo as rustc.
-          rust2-pub =
-            (pkgs.makeRustPlatform {
-              cargo = tsToolchain;
-              rustc = tsToolchain;
-            }).buildRustPackage
-              {
-                pname = "rust2-pub";
-                version = "0.0.0";
-                src = workspaceSrc [ ./driver ];
-                postPatch = workspaceStubs;
-                buildAndTestSubdir = "driver/pub";
-                cargoLock.lockFile = ./Cargo.lock;
-                cargoBuildFlags = [
-                  "--package"
-                  "rust2-pub"
-                ];
-                RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
-                nativeBuildInputs = [ pkgs.makeWrapper ];
-                buildInputs = driverLibs;
-                # It checks with its own nightly's cargo and rustc, which build scripts run
-                # as `$RUSTC`, unless the caller names others.
-                postInstall = ''
-                  wrapProgram $out/bin/rust2-pub \
-                    --set-default CARGO ${tsToolchain}/bin/cargo \
-                    --set-default RUSTC ${tsToolchain}/bin/rustc
-                '';
-                # The tests run cargo on a fixture workspace: `just driver test` runs them.
-                doCheck = false;
-              };
           # The workspace releaser, on the repo's stable toolchain. It runs the
           # caller's cargo, which matches the workspace it releases, and git and
           # cargo-semver-checks from here if none.
@@ -548,7 +518,7 @@
           ]
           ++ tsTools
           ++ builtins.attrValues ffiTools;
-          # Each tool the default and Lean shells give `just ci`, with its version, which
+          # Each tool the default shell gives `just ci`, with its version, which
           # sh/check-mise.py holds mise.windows.toml's pins to. Evaluation fails when the default
           # shell gains a package this map lacks.
           toolVersions =
@@ -582,7 +552,6 @@
                   swift
                   go
                   dart
-                  lean4
                   ;
                 wasm-bindgen-cli = pkgs.wasm-bindgen-cli_0_2_129;
                 dotnet-sdk = pkgs.dotnet-sdk_10;
@@ -612,7 +581,6 @@
           packages = {
             quest = quest-cli;
             ts = rust2-ts;
-            pub = rust2-pub;
             ffi = rust2-ffi;
             release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
@@ -704,10 +672,6 @@
               RUST2_VALGRIND_INCLUDE = "${swole-pkgs.valgrind.dev}/include";
             }
           );
-          # Lean 4 for rust2-lean's kio comparison (`just driver lean-kio`), apart for its size.
-          devShells.lean = self.devShells.${system}.default.overrideAttrs (old: {
-            nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.lean4 ];
-          });
           # Clang beside the default shell's GCC, which the nightly builds the exporter's C++ with.
           devShells.clang = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.clang ];

@@ -58,7 +58,6 @@ UNPINNED = {
     "toolchain": "rustup installs Rust from the rust-toolchain files, which sh/check-toolchains.py checks",
     "git": "Git for Windows, whose bash runs the recipes, is the host's",
     "nixfmt": "nixfmt has no native Windows build",
-    "lean4": "Lean runs only in `nix develop .#lean`",
     "swift": "mise's swift backend can't install swift.org's Windows installer",
 }
 # Pins that differ from the flake's version: the flake's, the pin, and why.

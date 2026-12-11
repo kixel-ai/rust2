@@ -10,10 +10,7 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "ts", "lean"]
-# A shared input runs everything but lean, which only the nightly's gate job and its own
-# diff select.
-SHARED = [m for m in EVERYTHING if m != "lean"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "ts"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
 AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
@@ -136,35 +133,24 @@ class SelectTests(unittest.TestCase):
         self.change("driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
-    def test_rust2_lean_selects_its_comparisons(self):
-        self.change("driver/lean/compare/Ranked.lean")
-        self.assertEqual(self.select(), ["lint", "quest", "driver", "lean"])
-
-    def test_private_driver_sources_skip_unrelated_consumers(self):
-        for path, own in (
-            ("driver/lean/src/structure.rs", ["lean"]),
-            ("driver/pub/src/report.rs", []),
-        ):
-            with self.subTest(path=path):
-                self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", "driver", *own])
-                self.change("driver/src/lib.rs")
-                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts", *own])
-                self.reset()
+    def test_the_driver_s_recipes_skip_its_dependents(self):
+        self.change("driver/justfile")
+        self.assertEqual(self.select(), ["lint", "quest", "driver"])
+        self.change("driver/src/lib.rs")
+        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_cargo_discovery_paths_select_the_nightly_workspace(self):
         # Cargo loads every member's manifest and looks for its targets and README.
-        for path in ("driver/pub/Cargo.toml", "ffi/ir/Cargo.toml"):
+        for path in ("driver/Cargo.toml", "ffi/ir/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
                 self.reset()
         for path in (
-            "driver/pub/src/lib.rs",
-            "driver/pub/src/main.rs",
-            "driver/pub/src/bin/tool.rs",
-            "driver/pub/tests/audit.rs",
-            "driver/pub/README.md",
+            "driver/src/main.rs",
+            "driver/src/bin/tool.rs",
+            "driver/tests/audit.rs",
+            "driver/README.md",
             "ffi/tests/new.rs",
             "ts/examples/new.rs",
             "ffi/extract/src/lib.rs",
@@ -205,16 +191,16 @@ class SelectTests(unittest.TestCase):
     def test_a_standalone_workspace_beside_the_members_selects_only_its_module(self):
         # A crate in a workspace of its own, such as a fixture with its own lockfile, is no
         # member: cargo never reads it for the others.
-        for root in ("ts/fixtures/bindgen", "driver/lean/tests/fixture"):
+        for root in ("ts/fixtures/bindgen", "ffi/tests/fixture"):
             (self.repo / root).mkdir(parents=True)
             (self.repo / root / "Cargo.toml").write_text("[package]\n\n[workspace]\n")
-        self.commit("driver/lean/tests/fixture/dep/Cargo.toml")
+        self.commit("ffi/tests/fixture/dep/Cargo.toml")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         for path, expected in (
             ("ts/fixtures/bindgen/Cargo.toml", ["lint", "quest", "ts"]),
-            ("driver/lean/tests/fixture/Cargo.toml", ["lint", "quest", "driver", "lean"]),
+            ("ffi/tests/fixture/Cargo.toml", ["lint", "quest", "ffi"]),
             # A path dependency within it is its member, not the root's.
-            ("driver/lean/tests/fixture/dep/Cargo.toml", ["lint", "quest", "driver", "lean"]),
+            ("ffi/tests/fixture/dep/Cargo.toml", ["lint", "quest", "ffi"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
@@ -223,9 +209,9 @@ class SelectTests(unittest.TestCase):
         for path, expected in (
             ("ts/fixtures/bindgen/src/main.rs", ["lint", "quest", "ts"]),
             ("ts/fixtures/bindgen/tests/new.rs", ["lint", "quest", "ts"]),
-            ("driver/lean/tests/fixture/build.rs", ["lint", "quest", "driver", "lean"]),
-            # But for the main.rs at its root, which cargo takes as rust2-lean's test target.
-            ("driver/lean/tests/fixture/main.rs", ["lint", "quest", "driver", "ffi", "ts", "lean"]),
+            ("ffi/tests/fixture/build.rs", ["lint", "quest", "ffi"]),
+            # But for the main.rs at its root, which cargo takes as rust2-ffi's test target.
+            ("ffi/tests/fixture/main.rs", ["lint", "quest", "driver", "ffi", "ts"]),
         ):
             with self.subTest(path=path):
                 self.add(path)
@@ -235,7 +221,7 @@ class SelectTests(unittest.TestCase):
     def test_an_implicit_member_selects_the_nightly_workspace(self):
         # Cargo makes a path dependency within the workspace a member, though the root
         # manifest never lists it.
-        self.change("driver/pub/dep/Cargo.toml")
+        self.change("driver/dep/Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_an_addition_beside_globbed_members_selects_the_nightly_workspace(self):
@@ -256,7 +242,6 @@ class SelectTests(unittest.TestCase):
         for path, own in (
             ("ts/fixtures/lang/args/src/lib.rs", ["ts"]),
             ("ffi/tests/fixtures.rs", ["ffi"]),
-            ("driver/pub/src/main.rs", ["driver"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
@@ -265,10 +250,10 @@ class SelectTests(unittest.TestCase):
 
     def test_paths_take_a_status(self):
         for line, expected in (
-            ("driver/pub/src/lib.rs", ["lint", "quest", "driver"]),
-            ("M\tdriver/pub/src/lib.rs", ["lint", "quest", "driver"]),
-            ("A\tdriver/pub/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
-            ("D\tdriver/pub/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
+            ("ffi/extract/src/lib.rs", ["lint", "quest", "ffi"]),
+            ("M\tffi/extract/src/lib.rs", ["lint", "quest", "ffi"]),
+            ("A\tffi/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
+            ("D\tffi/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
         ):
             with self.subTest(line=line):
                 result = subprocess.run(
@@ -277,10 +262,6 @@ class SelectTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.split(), expected)
-
-    def test_a_lean_diff_with_a_shared_input_still_selects_lean(self):
-        self.change("driver/lean/src/lib.rs", "flake.nix")
-        self.assertEqual(self.select(), SHARED + ["lean"])
 
     def test_the_nightly_workspace_selects_each_project_on_it(self):
         for path in ("rust-toolchain.toml", "Cargo.lock", ".config/nextest.toml"):
@@ -341,7 +322,7 @@ class SelectTests(unittest.TestCase):
             ("ts/fixtures/census/census.md", ["lint", "quest", "ts"]),
             # Cargo looks for a crate's README.
             ("ffi/README.md", ["lint", "quest", "ffi"]),
-            ("driver/pub/README.md", ["lint", "quest", "driver"]),
+            ("ts/README.md", ["lint", "quest", "ts"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
@@ -391,7 +372,7 @@ class SelectTests(unittest.TestCase):
         for paths, expected in (
             ("ffi/release/coverage-probe\n", ["lint", "quest", "package", "ffi"]),
             ("ffi/FACADE.md\n", ["lint", "quest", "ffi"]),
-            ("flake.nix\nffi/FACADE.md\n", SHARED),
+            ("flake.nix\nffi/FACADE.md\n", EVERYTHING),
             ("", ["lint", "quest"]),
         ):
             with self.subTest(paths=paths):
@@ -420,7 +401,7 @@ class SelectTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), SHARED)
+                self.assertEqual(self.select(), EVERYTHING)
                 self.git("checkout", "-q", ".")
                 self.reset()
 
@@ -431,7 +412,6 @@ class SelectTests(unittest.TestCase):
         # The diff is ignored: the named modules run, whatever changed.
         self.change("flake.nix")
         self.assertEqual(self.select("--only=ts,lint,ts"), ["lint", "ts"])
-        self.assertEqual(self.select("--only=lean"), ["lean"])
 
     def test_only_refuses_an_unknown_or_empty_module(self):
         for arg in ("--only=", "--only=lint,", "--only=lint,docs", "--only=lint ts"):
@@ -603,23 +583,18 @@ class LaneTests(unittest.TestCase):
         self.assertIn("test ffi failed with 3", result.stderr)
 
     def test_a_refused_lane_never_runs(self):
-        # Every host's lean lanes need a command this one lacks.
+        # The driver's lane needs a command this host lacks, and would fail if it ran.
         script = self.repo / "sh/dispatch.sh"
         text = script.read_text()
-        for lane in ("kio", "moq", "fixture"):
-            declaration = f"needs test_lean_{lane} nix\n"
-            self.assertIn(declaration, text)
-            text = text.replace(declaration, f"needs test_lean_{lane} rust2-no-such-command\n")
-        script.write_text(text, newline="\n")
-        result = self.dispatch("test", "--only=lean")
+        lane = "test_driver() { just driver test; }\n"
+        self.assertIn(lane, text)
+        script.write_text(text.replace(lane, "needs test_driver rust2-no-such-command\ntest_driver() { exit 1; }\n"), newline="\n")
+        result = self.dispatch("test", "--only=driver")
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertNotIn("==> test", result.stderr)
-        self.assertEqual(
-            self.refusals(result),
-            [f"==> refused test lean_{lane}: needs rust2-no-such-command, which is not on PATH" for lane in ("kio", "moq", "fixture")],
-        )
+        self.assertEqual(self.refusals(result), ["==> refused test driver: needs rust2-no-such-command, which is not on PATH"])
         # The refusals are the run's last lines.
-        self.assertEqual(result.stderr.splitlines()[-4:-1], self.refusals(result))
+        self.assertEqual(result.stderr.splitlines()[-2:-1], self.refusals(result))
 
     def test_a_refusal_after_a_failed_module_is_still_named(self):
         # The lint fails at its first step, so the run ends before ffi's lanes start.

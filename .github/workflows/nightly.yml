@@ -40,35 +40,6 @@ jobs:
     uses: ./.github/workflows/unity.yml
     secrets: inherit
 
-  # The module only its own diff selects, so a merge group's diff-scoped `just ci` can
-  # skip it; coverage runs every other module's checks and tests.
-  gate:
-    name: Gate (lean)
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
-          # task manifest from Git history.
-          fetch-depth: 0
-          filter: blob:none
-
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
-        with:
-          auth: oidc
-
-      - uses: ./.github/actions/nix
-
-      - name: Gate
-        run: nix develop --command sh/dispatch.sh ci --only=lean
-
   # Each module's checks and tests under strace, every path of the checkout it reads
   # checked against what sh/dispatch.sh selects for a diff of that path, so the map a
   # merge group runs by never skips a module a change reaches. On x86_64, the queue's
@@ -838,7 +809,7 @@ jobs:
   # schedule, which runs main, gets the write token: a dispatch can run any branch.
   report:
     name: Report
-    needs: [bindings, unity, gate, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-react-native-host, ffi-react-native-android, ffi-react-native-ios, ffi-bench, census]
+    needs: [bindings, unity, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-react-native-host, ffi-react-native-android, ffi-react-native-ios, ffi-bench, census]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

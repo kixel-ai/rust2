@@ -33,7 +33,7 @@ output with clean output and each edited caller's result with native Rust.
 
 Decisions that constrain the remaining work:
 
-- The Lean and TypeScript drivers enable incremental compilation for their own
+- The TypeScript driver enables incremental compilation for its own
   checks unless the caller specifies otherwise. This leaves the host's Cargo
   settings in place. [Driver decision](https://github.com/kixel-ai/rust2/pull/1109)
 - The export check emits metadata with the flags its leaf proofs need. The glue
