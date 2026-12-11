@@ -1,2 +1,0 @@
-package = "lang-singles-fixture"
-roots = ["harness::run", "harness::op"]

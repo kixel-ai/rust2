@@ -1,2 +1,0 @@
-package = "lang-wrappers-fixture"
-roots = ["harness::run", "harness::op"]

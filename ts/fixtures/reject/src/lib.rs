@@ -2,7 +2,7 @@
 //! output is written. Each module holds the cases of one kind of construct.
 
 #![allow(dead_code, reason = "each item is a translation root, not called from Rust")]
-#![feature(cow_is_borrowed, extend_one, f16, is_ascii_octdigit, linked_list_retain)]
+#![feature(cow_is_borrowed, extend_one, f16, is_ascii_octdigit)]
 
 mod alloc;
 mod buffers;

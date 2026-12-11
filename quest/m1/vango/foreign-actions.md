@@ -23,10 +23,14 @@ Implementation:
     - TypeScript / JS: persistent worker pool for `tsc` / Node differential harnesses where single-process execution applies.
   - Enforce clean classpaths/temp dirs, deterministic outputs, automatic restart on crash or memory ceiling, and graceful shutdown on daemon stop.
 - **Adopt in `rust2`:**
-  - Back `ffi/tests/fixtures/step.rs` and `ts/tests/fixtures.rs` `Step` checks with `vango` foreign actions when `vangod` is active, keeping local stamp files as the offline/unmanaged fallback.
+  - Back `step/` (`rust2-step`, extracted from `ffi/tests/fixtures/step.rs` by [workspace-flip](/quest/m1/repo-restructure/workspace-flip.md), used by `ffi` tests and `nightly/ts/tests/fixtures.rs`) `Step` checks with `vango` foreign actions when `vangod` is active, keeping local stamp files as the offline/unmanaged fallback.
   - Measure cold-worktree and merge-queue `just ffi test` and `just ts test` CPU before and after, plus verify cross-caller worker isolation and trust-tier boundaries with adversarial tests.
 
 ## Required
 
 - [HTTP/2 tailnet hub in vangod and immutable S3/R2/B2 CI backend](/quest/m0/vango-cache/remote-hub-and-s3.md) - provides the shared local/remote CAS and trust-tier protocol
 - [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - establishes the verdict-caching contract and traced input-set schema in `vangod`
+
+## Related
+
+- [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - extracts `step.rs` into the shared `step/` crate and moves `ts/` under `nightly/`

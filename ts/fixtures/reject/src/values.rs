@@ -476,10 +476,13 @@ pub fn ascii_octal(a: u8) -> bool {
 	a.is_ascii_octdigit()
 }
 
-/// `LinkedList`'s unstable `retain`, which no mapping covers, as none does its other
-/// unstable methods.
-pub fn lists(l: &mut std::collections::LinkedList<u8>) {
-	l.retain(|x| *x > 1);
+/// `LinkedList`, which translation refuses wherever a value of it is received or made, and
+/// its iterator's `Default`, which makes one of no list.
+pub fn lists(l: &mut std::collections::LinkedList<u8>) -> u8 {
+	l.push_back(1);
+	let made = std::collections::LinkedList::from([2u8, 3]);
+	let empty = std::collections::linked_list::IntoIter::<u8>::default();
+	made.into_iter().chain(empty).sum()
 }
 
 /// `ManuallyDrop`'s impls beyond holding a value: compared, formatted, and a constant.

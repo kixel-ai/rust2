@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { isSomeAnd$1s2tplg } from "./core/option.ts";
-import { LOG } from "./slices.ts";
+import { LOG as slices_LOG } from "./slices.ts";
 
 /** What logs, as it is cloned, whether it is the one its `home` points at. */
 export interface Probe {
@@ -22,7 +22,7 @@ export function clone$Clone(self: Probe): Probe {
 		const _33: rs.u8 = self.tag ^ (home ? 1 : 0);
 		rs.byteVecPush(log, _33);
 	};
-	rs.localKeyWithBorrowMut(LOG, _7);
+	rs.localKeyWithBorrowMut(slices_LOG, _7);
 	return { tag: self.tag, home: self.home };
 }
 

@@ -18,7 +18,3 @@ Implementation:
 - **C and C++ archives (`ffi/release/package.py`, `.github/workflows/bindings.yml`):**
   - Drop `lib/cps/<lib>.cps` generation and CPS consumer verification, keeping CMake (`lib/cmake/<lib>/<lib>-config.cmake`) and `pkg-config` (`lib/pkgconfig/<lib>.pc`).
 - Update `ffi/release/README.md` and `ffi/tests/` for the trimmed matrix and verify `just ci` passes.
-
-## Required
-
-- [Delete C#/Unity and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - avoids merge conflicts in `ffi/release/package.py` and `.github/workflows/bindings.yml`

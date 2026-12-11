@@ -1853,7 +1853,6 @@ fn clones<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, span: Span) -> Option<
 		| ["result", "Iter"]
 		| ["ops", "range", "Range" | "RangeFrom" | "RangeInclusive"]
 		| ["collections", "vec_deque", "iter", "Iter"]
-		| ["collections", "linked_list", "Iter"]
 		| ["collections", "binary_heap", "Iter"]
 		| ["collections", "btree", "map", "Iter" | "Keys" | "Values" | "Range"]
 		| ["collections", "hash", "map", "Iter" | "Keys" | "Values"]
@@ -1878,7 +1877,6 @@ fn clones<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, span: Span) -> Option<
 		| ["result", "IntoIter"]
 		| ["iter", "sources", "once", "Once"]
 		| ["collections", "vec_deque", "into_iter", "IntoIter"]
-		| ["collections", "linked_list", "IntoIter"]
 		| ["collections", "binary_heap", "IntoIter"] => parts(vec![("v", value(b, arg(0)?))]),
 		// A closure's searcher clones the closure; another holds what it searches for. One
 		// from the back is `rs.iterRev` of one from the front.
@@ -1973,7 +1971,6 @@ pub(super) fn holds_closure(tcx: ty::TyCtxt<'_>, did: DefId) -> bool {
 			| ["iter", "sources", "repeat_with", "RepeatWith"]
 			| ["iter", "sources", "once_with", "OnceWith"]
 			| ["iter", "sources", "successors", "Successors"]
-			| ["collections", "linked_list", "ExtractIf"]
 			| ["vec", "extract_if", "ExtractIf"]
 			| ["collections", "hash" | "btree", "map" | "set", "ExtractIf"]
 			| [

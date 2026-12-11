@@ -8,7 +8,7 @@ members = [
     "codec",
     "codec/web",
     "crates",
-    # A fixture per module of the language, beside what they share.
+    # A fixture per theme of the language's modules, beside what they share.
     "lang/*",
     "names",
     "reject",

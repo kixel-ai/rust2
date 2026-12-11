@@ -1,4 +1,4 @@
-// @rust2/std: what every rust2-ffi binding for the web, Node, and React Native shares, the
+// @rust2/std: what every rust2-ffi binding for the web and Node shares, the
 // same in every export, so two exports in one app agree on each type: Rust's integers past
 // 32 bits and its floats' NaNs, `Result`, `Duration`, addresses, `Bytes` a call returned,
 // the errors of run-time checks, and futures as promises. It names no export's C function:

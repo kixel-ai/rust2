@@ -13,7 +13,7 @@ Open failures remaining (earlier rows from 2026-11-14 through 2026-12-07 were fi
 | Job | Since | Cause | Owner |
 |---|---|---|---|
 | Export to Kotlin on Android (API 35, 16 KB pages) | 2026-12-07 | `dalvikvm` segfaults in the api fixture's `owned` case ~1 in 25 runs ([#1521](https://github.com/kixel-ai/rust2/issues/1521)) | [android-16k-owned-segfault](/quest/m0/nightly-green/android-16k-owned-segfault.md) |
-| Unity / IL2CPP, Dispatch coverage, Valgrind Count | 2026-12-06 | `nix.kixel.quest` answers a resumed download's `Range` request with 200 after an HTTP/2 stream error ([dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736)) | `kixel-ai/dotfiles` (below) |
+| Dispatch coverage, Valgrind Count | 2026-12-06 | `nix.kixel.quest` answers a resumed download's `Range` request with 200 after an HTTP/2 stream error ([dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736)) | `kixel-ai/dotfiles` (below) |
 
 Each quest reproduces its failure before fixing it on a host of its platform and validates the fix the same way. The epic finishes when scheduled runs on `main` pass every job of both `nightly.yml` and `valgrind.yml`. Leave [#1222](https://github.com/kixel-ai/rust2/issues/1222) for Nightly's Report job to close automatically (check Valgrind's run separately).
 

@@ -86,8 +86,8 @@ declare -A scope=(
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
-    # ts's fixture tests take their steps from ffi's.
-    [ts]="^((ts|driver)/|ffi/tests/fixtures/step\.rs$|$nightly)"
+    # ts's tests take their steps and the driver's build from ffi's.
+    [ts]="^((ts|driver)/|ffi/tests/fixtures/(step|driver)\.rs$|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release kla vango driver ffi ts)
@@ -192,8 +192,9 @@ else
             [[ -n "$standalone" && "$path" =~ ^($standalone)/ && ! "$path" =~ ^($standalone)/main\.rs$ ]] ||
                 echo "$path"
         done | grep . || true)
-        # ffi and ts build the driver front end, without its Just recipes.
-        front=$(grep -vE '^driver/justfile$' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without its Just recipes or rust2-lite
+        # beside it.
+        front=$(grep -vE '^driver/(lite/|justfile$)' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -315,8 +316,8 @@ test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
-# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug, one
-# unit while `cargo build --bin` and nextest resolve it alike, so neither relinks the binary
+# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug with
+# `cargo build --bin`, the tests from their fixtures, one unit, so neither relinks the binary
 # the other runs. One invocation, so the export both read runs once: moq-c's checkout comes
 # first.
 test_ffi_exports() {

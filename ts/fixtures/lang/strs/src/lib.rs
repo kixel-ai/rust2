@@ -1,9 +1,13 @@
 //! A part of the language the driver translates, exercised against native Rust: what
 //! each of its modules says.
 
+mod ascii;
+mod chars;
 #[path = "../../harness.rs"]
 pub mod harness;
+mod searches;
 mod strs;
+mod utf8;
 #[cfg(target_arch = "wasm32")]
 #[path = "../../../wasm.rs"]
 mod wasm;
@@ -16,6 +20,19 @@ use harness::Case;
 /// their count, so a case added at the end moves no other.
 fn cases() -> Vec<(&'static str, Case)> {
 	vec![
+		("ascii::bytes", ascii::bytes),
+		("ascii::chars", ascii::chars),
+		("ascii::slices", ascii::slices),
+		("ascii::parts", ascii::parts),
+		("chars::chars", chars::chars),
+		("chars::unicode", chars::unicode),
+		("chars::iters", chars::iters),
+		("chars::encodes", chars::encodes),
+		("chars::decodes", chars::decodes),
+		("chars::converts", chars::converts),
+		("chars::values", chars::values),
+		("searches::searches", searches::searches),
+		("searches::texts", searches::texts),
 		("strs::strs", strs::strs),
 		("strs::slices", strs::slices),
 		("strs::edits", strs::edits),
@@ -27,5 +44,7 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("strs::unicode", strs::unicode),
 		("strs::utf16", strs::utf16),
 		("strs::split_ats", strs::split_ats),
+		("utf8::decodes", utf8::decodes),
+		("utf8::lossy", utf8::lossy),
 	]
 }

@@ -36,8 +36,8 @@ replace it to accept a break.
 construct the export refuses, instead of exporting.
 
 rust2-ffi --std <dir> writes the std packages every export's bindings depend on, as this
-rust2-ffi holds them, instead: <dir>/web, the npm package @rust2/std, which the web, Node,
-and React Native bindings import.";
+rust2-ffi holds them, instead: <dir>/web, the npm package @rust2/std, which the web and Node
+bindings import.";
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
 	match try_run(args) {
@@ -212,7 +212,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	lock(&checked, &output.1, &picks)?;
 	// The web binding is written when the export serves its target, whose host lacks what
 	// the generated crate may reach: walked in the facade's target directory, where cargo
-	// requests 4 more compilations beside the glue's, which mbx serves.
+	// requests compilations beside the glue's, which mbx serves.
 	if !output.1.join("web").join("index.ts").exists() {
 		return Ok(code);
 	}
