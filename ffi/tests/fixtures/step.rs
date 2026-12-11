@@ -627,15 +627,16 @@ pub(crate) fn once<'a, T: Serialize + DeserializeOwned>(
 	})
 }
 
-/// The binary of the nightly workspace's package `name`, a driver, as cargo builds it now, so
-/// no test runs a stale one: built once a run, as [`once`] shares it, failing every test with
+/// The binary of [`DRIVER`](super::DRIVER), the nightly workspace's package these tests run, as
+/// cargo builds it now, so no test runs a stale one: built once a run, as [`once`] shares it, failing every test with
 /// cargo's errors where it does not build. Cargo gives a package's tests no other package's
 /// binary, and an artifact dependency on the driver would be fingerprinted, rebuilding the
 /// tests on every edit to it. It builds in the tests' profile and target directory and in
 /// their environment, wrappers included, so it reuses what another `cargo build --bin` of it
 /// there built, as ffi/justfile's exporter does.
-pub(crate) fn driver(name: &str) -> &'static Path {
+pub(crate) fn driver() -> &'static Path {
 	static DRIVER: OnceLock<PathBuf> = OnceLock::new();
+	let name = super::DRIVER;
 	once(&DRIVER, "driver", || {
 		// The tests' profile, which their debug assertions tell: `dev`, or `release`, as
 		// `just ffi corpus` builds in to time the exporter.
