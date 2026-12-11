@@ -51,8 +51,9 @@ test = [
 # `--config` values. `corpora` and `scenarios` limit a variant to those
 # they list, which its base must run too. A variant without `scenarios` runs
 # `check`, `build`, `edit-leaf`, and `edit-hub`; only the levers worth their cost
-# list the body edits and the test scenarios. `skip` lists cargo arguments the
-# variant drops from every scenario, such as the package it cannot build.
+# list the body edits and the test scenarios. `skip` lists whole `--flag=value`
+# cargo arguments the variant drops from every scenario, such as the package it
+# cannot build, and must equal its base's.
 
 [[variant]]
 name = "baseline"
