@@ -116,7 +116,6 @@ fn run(args: Vec<String>) -> Result<()> {
 		let plan = run::run(&run::Options {
 			manifest: manifest.as_deref(),
 			index: &index,
-			index_location: &location,
 			bot: &bot.context("run needs --bot LOGIN")?,
 			dry_run,
 		})?;
