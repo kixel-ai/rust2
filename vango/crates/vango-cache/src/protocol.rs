@@ -8,7 +8,7 @@ use tokio::{
 	time::timeout,
 };
 
-use crate::{ActionResult, CommitOutcome, Digest, Error, Gc, Namespace, Result, Stats, model::FRAME};
+use crate::{ActionResult, CommitOutcome, Digest, Error, Gc, Namespace, Result, Stats, Status, Uploads, model::FRAME};
 
 /// The longest one message, or each MiB of an upload, may take.
 pub(crate) const IDLE: Duration = Duration::from_secs(30);
@@ -27,23 +27,29 @@ pub(crate) struct Offer {
 
 impl Offer {
 	pub fn validate(&self) -> Result<u64> {
-		let mut names = BTreeSet::new();
-		let mut size = 0_u64;
-		for output in &self.result.outputs {
-			if !names.insert(&output.artifact) {
-				return Err(Error::Invalid("duplicate output name"));
-			}
-			size = size
-				.checked_add(output.size)
-				.ok_or(Error::Invalid("action size overflow"))?;
-		}
-		Ok(size)
+		validate(&self.result)
 	}
+}
+
+/// Check a result's output names are unique, returning its total output size.
+pub(crate) fn validate(result: &ActionResult) -> Result<u64> {
+	let mut names = BTreeSet::new();
+	let mut size = 0_u64;
+	for output in &result.outputs {
+		if !names.insert(&output.artifact) {
+			return Err(Error::Invalid("duplicate output name"));
+		}
+		size = size
+			.checked_add(output.size)
+			.ok_or(Error::Invalid("action size overflow"))?;
+	}
+	Ok(size)
 }
 
 #[derive(Deserialize, Serialize)]
 pub(crate) enum Request {
 	Status,
+	Flush,
 	Stats,
 	Gc { retain: Option<u64> },
 	Get { namespace: Namespace, key: Digest },
@@ -62,6 +68,8 @@ pub(crate) enum Restore {
 #[derive(Deserialize, Serialize)]
 pub(crate) enum Reply {
 	Ready,
+	Status(Status),
+	Flushed(Uploads),
 	Refused(String),
 	Busy,
 	Corrupt,

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Measure whether syncing zstd-compressed `main` `-C incremental` seed directories across Linux hosts over Tailscale (via [vangod](/quest/m0/vango-cache/remote-hub-and-s3.md) or an object endpoint) yields net positive end-to-end CPU and wall-time savings compared to local `17 ms` `FICLONE` reflink seeding from a host's own warm `main` build, and implement only if the measurement justifies transfer and storage cost.
+Measure whether syncing zstd-compressed `main` `-C incremental` seed directories across Linux hosts over Tailscale (via [vangod](/vango/README.md#remote-cache) or an object endpoint) yields net positive end-to-end CPU and wall-time savings compared to local `17 ms` `FICLONE` reflink seeding from a host's own warm `main` build, and implement only if the measurement justifies transfer and storage cost.
 
 Non-goals: modifying `vango-cache`'s local CoW seed store in [shim-and-tracing](/quest/m0/vango-cache/shim-and-tracing.md) or `vango`'s DAG wiring in [seeded-incremental](/quest/m1/vango/seeded-incremental.md), or shipping cross-host sync without positive end-to-end savings.
 

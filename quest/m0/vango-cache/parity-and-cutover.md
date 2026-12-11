@@ -28,4 +28,3 @@ Implementation:
 ## Required
 
 - [Drop-in vango-shim with linker depfiles, Linux mount canonicalization, and input tracing](/quest/m0/vango-cache/shim-and-tracing.md) - provides the drop-in Cargo/rustc/cc shim and Linux canonical tracing
-- [HTTP/2 tailnet hub in vangod and immutable S3/R2/B2 CI backend](/quest/m0/vango-cache/remote-hub-and-s3.md) - provides the remote HTTP/2 hub and S3/R2/B2 CI backend
