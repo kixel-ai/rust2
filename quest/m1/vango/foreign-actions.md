@@ -29,7 +29,6 @@ Implementation:
 ## Required
 
 - [HTTP/2 tailnet hub in vangod and immutable S3/R2/B2 CI backend](/quest/m0/vango-cache/remote-hub-and-s3.md) - provides the shared local/remote CAS and trust-tier protocol
-- [Cache ts fixture steps and trim redundant ts check work](/quest/m0/ts-test-caching-and-batching.md) - introduces the `ts/tests/fixtures.rs` `Step` stamps that this quest upgrades to `vangod` CAS
 - [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - establishes the verdict-caching contract and traced input-set schema in `vangod`
 
 ## Related
