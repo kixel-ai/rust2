@@ -147,6 +147,8 @@ class Ffi:
         # A release build, as consumers run it, run apart from cargo as ffi/justfile's
         # exporter recipe runs it.
         self.exe = self.run.binary(ROOT / "ffi", "--release", "--bin", "rust2-ffi")
+        # Beside it, where it finds the rustc it names cargo's.
+        self.run.binary(ROOT / "driver", "--release", "--bin", "rust2-rustc")
         self.linker = []
         if sys.platform.startswith("linux"):
             libdir = self.run.sh("rustc", "--print", "target-libdir", capture=True).stdout.strip()
@@ -279,6 +281,7 @@ class Lean:
 
     def verifier(self):
         # From the repository root, where the `[no-cd]` recipe runs.
+        self.run.binary(ROOT / "driver", "--release", "--bin", "rust2-rustc")
         return self.run.binary(ROOT / "driver", "--release", "--package", "rust2-lean"), ROOT
 
     def clean(self, tree):

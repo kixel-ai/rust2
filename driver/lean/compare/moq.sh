@@ -14,7 +14,8 @@ rev=512e3d95a54c7c9cb8940ec3d1fc3948b5fa2159
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 driver=$(cd "$here/../.." && pwd)
-# The nightly workspace's target directory, where cargo builds rust2-lean.
+# The nightly workspace's target directory, where cargo builds rust2-lean and the rust2-rustc
+# it names cargo's rustc.
 target=$(cd "$driver/.." && pwd)/target
 work=$target/lean-moq
 moq=$work/moq
@@ -39,7 +40,7 @@ timed() {
 	echo "$(( SECONDS - start )) s: $1 ${2:-}" >&2
 }
 
-cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
+cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean --package rust2-driver
 # Build the clone beside it, as fixture.sh does: an mbx `target` link inside the clone can dangle
 # after reclamation, unrepaired since rust2-lean resolves the clone's path and this script doesn't.
 # rust2-lean gets its own directory, as it would by default, since it cleans the package it checks.

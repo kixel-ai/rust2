@@ -26,21 +26,9 @@ pub fn run(args: &[String], backend: &'static dyn Backend) -> Option<ExitCode> {
 		return Some(fail_loud(record(args, Path::new(&dir))));
 	}
 	let rustc = PathBuf::from(std::env::var_os(config::env::RUSTC)?);
-	let exe = match std::env::current_exe() {
-		Ok(exe) => exe,
-		Err(err) => return Some(fail_loud(Err(format!("finding this executable: {err}")))),
-	};
-	// Cargo passes the rustc to wrap, this executable by another spelling, to the
-	// workspace's wrapper alone.
-	let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
-	let wrapped = args
-		.get(1)
-		.is_some_and(|arg| std::fs::canonicalize(arg).is_ok_and(|arg| arg == exe));
-	let mut args = args.to_vec();
-	if !wrapped {
-		args.insert(1, args[0].clone());
-	}
-	Some(compile(args, &rustc, wrapped, backend))
+	// Cargo runs this executable as the workspace's wrapper alone, passing the rustc to wrap
+	// first: the shim it names cargo's rustc.
+	Some(compile(args.to_vec(), &rustc, backend))
 }
 
 fn fail_loud(code: Result<ExitCode, String>) -> ExitCode {
@@ -51,32 +39,26 @@ fn fail_loud(code: Result<ExitCode, String>) -> ExitCode {
 }
 
 /// Compile as rustc, with `args` as cargo passed them to its wrapper: the wrapped rustc's
-/// path first. Only the workspace's own crates, which cargo `wrapped`, may be the facade or
-/// the generated crate whose compilation writes the export: a cache serves the others, and
-/// those of the workspace's own the export only compiles, which this hands back to cargo's
-/// `RUSTC_WRAPPER` as cargo would have run it for a crate outside the workspace.
-fn compile(args: Vec<String>, rustc: &Path, wrapped: bool, backend: &'static dyn Backend) -> ExitCode {
-	// A build script's probe of the compiler, as `rustversion` and `autocfg` make, runs the
-	// rustc cargo resolved, the one the glue builds with, rather than this nightly, so the
-	// check exports no item a nightly probe enables that the glue's build then lacks. It
-	// takes the check's rustflags without the export's own, as that build would. Cargo sets
-	// `CARGO_CFG_*` for build scripts alone, and the CLI runs cargo without them.
-	if std::env::var_os("CARGO_CFG_TARGET_ARCH").is_some() {
-		return fail_loud(added().map(|added| run_rustc(rustc, &without(&args[2..], &added))));
+/// path first. Only the workspace's own crates, which cargo wraps, reach this, and of them
+/// the facade or the generated crate's compilation writes the export: those the export only
+/// compiles this hands back to cargo's `RUSTC_WRAPPER` as cargo would have run it for a crate
+/// outside the workspace.
+fn compile(args: Vec<String>, rustc: &Path, backend: &'static dyn Backend) -> ExitCode {
+	// A build script's probe of the compiler runs the rustc cargo resolved, the one the glue
+	// builds with, rather than this nightly, so the check exports no item a nightly probe
+	// enables that the glue's build then lacks.
+	if let Some(code) = rust2_driver::rustc::probe(&args[2..]) {
+		return code;
 	}
-	if wrapped && let Err(err) = record_cfgs(&args, rustc) {
+	if let Err(err) = record_cfgs(&args, rustc) {
 		eprintln!("rust2-ffi: {err}");
 		return ExitCode::FAILURE;
 	}
-	let job = match wrapped {
-		true => job(&args, backend),
-		false => Ok(None),
-	};
+	let job = job(&args, backend);
 	// mbx defers to a workspace wrapper, so it caches a workspace crate only when the wrapper
-	// runs it as cargo runs any other: the wrapper, then the rustc cargo passed, this
-	// executable spelled apart from the wrapper, which compiles it as rustc would.
-	if wrapped
-		&& matches!(job, Ok(None))
+	// runs it as cargo runs any other: the wrapper, then the rustc cargo passed, the shim,
+	// which compiles it as rustc would.
+	if matches!(job, Ok(None))
 		&& let Some(wrapper) = std::env::var_os("RUSTC_WRAPPER").filter(|wrapper| !wrapper.is_empty())
 	{
 		return run_rustc(Path::new(&wrapper), &args[1..]);
@@ -105,29 +87,6 @@ fn run_rustc(rustc: &Path, args: &[String]) -> ExitCode {
 			eprintln!("rust2-ffi: running {}: {err}", rustc.display());
 			ExitCode::FAILURE
 		}
-	}
-}
-
-/// The rustflags the export adds after the consumer's, as [`config::env::ADDED`] holds them.
-fn added() -> Result<Vec<String>, String> {
-	let added =
-		std::env::var(config::env::ADDED).map_err(|_| format!("{} is unset or not UTF-8", config::env::ADDED))?;
-	Ok(added
-		.split('\x1f')
-		.filter(|flag| !flag.is_empty())
-		.map(str::to_string)
-		.collect())
-}
-
-/// `args` without the last run of them that is `added`: what they were before the export
-/// added its rustflags after the consumer's.
-fn without(args: &[String], added: &[String]) -> Vec<String> {
-	let at = (!added.is_empty())
-		.then(|| args.windows(added.len()).rposition(|run| run == added))
-		.flatten();
-	match at {
-		Some(at) => [&args[..at], &args[at + added.len()..]].concat(),
-		None => args.to_vec(),
 	}
 }
 
@@ -217,7 +176,7 @@ fn record_cfgs(args: &[String], rustc: &Path) -> Result<(), String> {
 	// Cargo passes the args in an argfile once they overflow a command line, as many
 	// `RUSTFLAGS` may.
 	let early = rustc_session::EarlyDiagCtxt::new(rustc_session::config::ErrorOutputType::default());
-	let expanded = without(&rustc_driver::args::arg_expand_all(&early, &args[2..]), &added()?);
+	let expanded = rust2_driver::rustc::without_added(&rustc_driver::args::arg_expand_all(&early, &args[2..]))?;
 	let query = expanded.windows(2).any(|w| w[0] == "--crate-name" && w[1] == "___")
 		&& expanded
 			.iter()
@@ -749,21 +708,6 @@ fn at(tcx: TyCtxt<'_>, span: Span) -> String {
 
 #[cfg(test)]
 mod tests {
-	#[test]
-	fn strips_the_last_run_of_added_flags() {
-		let args = |args: &str| args.split_whitespace().map(str::to_string).collect::<Vec<_>>();
-		for (from, added, want) in [
-			("-a -x -y -b", "-x -y", "-a -b"),
-			// The consumer's own copy, before the export's, stays.
-			("-x -y -a -x -y", "-x -y", "-x -y -a"),
-			// Not a run: neither is the export's.
-			("-x -a -y", "-x -y", "-x -a -y"),
-			("-x -y", "", "-x -y"),
-		] {
-			assert_eq!(super::without(&args(from), &args(added)), args(want), "{from}");
-		}
-	}
-
 	#[test]
 	fn reads_cfgs_as_cargo_gives_them() {
 		let printed = "debug_assertions\nfeature=\"x\"\nfoo\nfoo=\"a,b\"\nfoo=\"x\"\npanic=\"unwind\"\n\

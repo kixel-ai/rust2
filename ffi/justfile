@@ -33,12 +33,16 @@ exporter_env := "env " + clippy + " cargo"
 # It runs without $CARGO, which under mbx's shim would name the cargo the shim chains to, so
 # its checks would compile every crate with no cache. The embedded rpath locates rustc_driver
 # on Linux and macOS, and on Windows, whose DLLs load through PATH, the sysroot's bin does.
-exporter := "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq --binary -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + (if os_family() == "windows" { "PATH=\"$(cygpath -u \"$(rustc --print sysroot)\")/bin:$PATH\" " } else { "" }) + "\"$rust2_ffi\""
+exporter := "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --package rust2-ffi --package rust2-driver --bin rust2-ffi --bin rust2-rustc --message-format=json-render-diagnostics | jq --binary -r 'select(.target.name == \"rust2-ffi\" and .executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + (if os_family() == "windows" { "PATH=\"$(cygpath -u \"$(rustc --print sysroot)\")/bin:$PATH\" " } else { "" }) + "\"$rust2_ffi\""
 
+# rust2-rustc, the rustc the exporter names cargo's beside it, which the tests' exporter finds in
+# the target directory nextest builds it into: nextest builds only the tested packages' binaries.
+# The corpus adds `--release`.
+shim := exporter_env + " build --locked --quiet --package rust2-driver --bin rust2-rustc"
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
 # Every recipe builds under clippy, since cargo rebuilds the workspace when its wrapper changes.
-nextest := clippy + " cargo nextest run --locked"
+nextest := shim + " && " + clippy + " cargo nextest run --locked"
 # The exporter's crates, which cargo run from this directory would otherwise narrow to rust2-ffi.
 crates := "-p rust2-ffi -p rust2-extract -p rust2-ir"
 
@@ -104,7 +108,7 @@ shapes:
 
 # Census and export each crate of corpus/crates.txt through a facade, and build every language's binding of it, as the nightly does, with the exporter optimized, which the time spent exporting repays: CORPUS_SHARD=i/n runs a slice, CORPUS_CRATES=a,b those crates. It runs their build scripts, so run it where that is safe. The report goes to target/tmp/rust2-ffi/corpus/report.md, from the repository root, or a shard's directory.
 corpus:
-    {{ nextest }} --profile nightly --run-ignored only --release --test fixtures -- --exact corpus::nightly
+    {{ shim }} --release && {{ clippy }} cargo nextest run --locked --profile nightly --run-ignored only --release --test fixtures -- --exact corpus::nightly
 
 # Take corpus/crates.txt afresh from crates.io's top crates by downloads, and resolve corpus/Cargo.lock. It builds them, as `corpus` does.
 corpus-update:
@@ -238,7 +242,7 @@ bench-build checkout="":
     if needs ts-node; then artifacts+=(addon); fi
     if [ -n "${artifacts[*]-}" ]; then "$just" hooks "${artifacts[@]}"; fi
     # Only the timing benchmark measures the installed exporter's release build.
-    if [ -z "${RUST2_COUNT_LANGS+x}" ]; then cargo build --locked --quiet --release; fi
+    if [ -z "${RUST2_COUNT_LANGS+x}" ]; then cargo build --locked --quiet --release --package rust2-ffi --package rust2-driver; fi
     src=${checkout:-.work/moq}
     out=target/export/moq
     hooks=$PWD/target/hooks

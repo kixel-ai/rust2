@@ -74,11 +74,10 @@ pub mod env {
 	/// under the check's `RUSTFLAGS`, absolute.
 	pub const CFGS: &str = "RUST2_FFI_CFGS";
 	/// The rustc cargo resolved, which a build script's probe runs, absolute or as cargo
-	/// found it: set wherever cargo runs this binary as rustc.
-	pub const RUSTC: &str = "RUST2_FFI_RUSTC";
-	/// The rustflags the export adds after the consumer's, separated by `0x1f` as cargo's
-	/// `CARGO_ENCODED_RUSTFLAGS` are.
-	pub const ADDED: &str = "RUST2_FFI_ADDED";
+	/// found it: set wherever cargo runs this binary as its wrapper.
+	pub const RUSTC: &str = rust2_driver::rustc::PROBE_RUSTC;
+	/// The rustflags the export adds after the consumer's, which a probe runs without.
+	pub const ADDED: &str = rust2_driver::rustc::PROBE_ADDED;
 	/// The directory to record what cargo passes each target's crates into, as
 	/// [`crate::Recorded`], set for the `cargo metadata` that finds them.
 	pub const RECORD: &str = "RUST2_FFI_RECORD";

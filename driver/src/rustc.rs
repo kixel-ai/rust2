@@ -22,40 +22,40 @@ pub fn wrapped(args: &[String]) -> bool {
 /// The callbacks for one rustc invocation.
 pub type Job = Box<dyn Callbacks + Send>;
 
-/// The compiler path that marks calls from a workspace check.
-pub(crate) const RUSTC: &str = "RUST2_DRIVER_RUSTC";
+/// The file stem of the shim [`crate::cargo::Wrap::Workspace`] names cargo's rustc: rustc
+/// alone, linked to no driver's own code, so its bytes, which a compiler cache keys every
+/// crate by, change only with this front end or its nightly.
+pub const SHIM: &str = "rust2-rustc";
+
+/// The rustc a build script's compiler probe runs instead of the shim's nightly, as a driver
+/// whose output another rustc builds names it, absolute or as cargo found it.
+pub const PROBE_RUSTC: &str = "RUST2_DRIVER_PROBE_RUSTC";
+/// The rustflags that driver adds after the consumer's, which a probe runs without, separated
+/// by `0x1f` as cargo's `CARGO_ENCODED_RUSTFLAGS` are.
+pub const PROBE_ADDED: &str = "RUST2_DRIVER_PROBE_ADDED";
 
 /// How Cargo called this driver as rustc.
 pub enum Invocation {
 	/// Cargo passed the ordinary rustc to wrap.
 	Wrapper,
-	/// Cargo passed this executable as the compiler to wrap, with a distinct path spelling.
+	/// Cargo passed the [`SHIM`] as the compiler to wrap, which a cache must receive unchanged.
 	Workspace {
-		/// Cargo's spelling of the compiler, which the cache must receive unchanged.
+		/// Cargo's spelling of the shim.
 		compiler: String,
-		/// The driver's spelling of its own path.
-		exe: PathBuf,
 	},
-	/// Cargo or its cache called this executable as rustc, with only compiler arguments.
-	Direct,
 }
 
 impl Invocation {
-	/// Recognize either wrapping protocol, or a direct compiler call marked by the CLI.
+	/// Recognize either wrapping protocol by the compiler Cargo passed to wrap.
 	pub fn detect(args: &[String]) -> Option<Self> {
-		// A build script can start another driver CLI while it inherits this one's marker.
-		if let Some(exe) = env::var_os(RUSTC).map(PathBuf::from)
-			&& env::current_exe().is_ok_and(|current| same_path(&exe, &current))
-		{
-			return Some(match args.get(1) {
-				Some(compiler) if same_path(Path::new(compiler), &exe) => Self::Workspace {
-					compiler: compiler.clone(),
-					exe,
-				},
-				_ => Self::Direct,
-			});
+		let compiler = args.get(1)?;
+		match Path::new(compiler).file_stem()?.to_str()? {
+			"rustc" => Some(Self::Wrapper),
+			SHIM => Some(Self::Workspace {
+				compiler: compiler.clone(),
+			}),
+			_ => None,
 		}
-		wrapped(args).then_some(Self::Wrapper)
 	}
 
 	/// Run the driver, selecting a job only when Cargo passed a compiler to wrap.
@@ -68,9 +68,6 @@ impl Invocation {
 		let early = EarlyDiagCtxt::new(ErrorOutputType::default());
 		rustc_driver::init_rustc_env_logger(&early);
 		rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
-		if matches!(self, Self::Direct) {
-			return compile(&args, None);
-		}
 		args.remove(1);
 		// The job reads Cargo's argfiles as rustc does. Keep the originals for rustc,
 		// since an argument inside an argfile starting with `@` names no other file.
@@ -79,9 +76,8 @@ impl Invocation {
 		// mbx probes the compiler's identity with -vV. Answer that probe without reentering mbx.
 		if selected.is_none()
 			&& expanded[1..] != ["-vV"]
-			&& let Self::Workspace { compiler, exe } = self
-			&& let Some(cache) =
-				env::var_os("RUSTC_WRAPPER").filter(|path| !path.is_empty() && !same_path(Path::new(path), &exe))
+			&& let Self::Workspace { compiler } = self
+			&& let Some(cache) = env::var_os("RUSTC_WRAPPER").filter(|path| !path.is_empty() && !is_current_exe(path))
 		{
 			return match Command::new(&cache).arg(compiler).args(&args[1..]).status() {
 				Ok(status) => ExitCode::from(status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1)),
@@ -92,10 +88,63 @@ impl Invocation {
 	}
 }
 
-fn same_path(path: &Path, exe: &Path) -> bool {
-	path == exe
-		|| (path.is_absolute()
-			&& std::fs::canonicalize(path).is_ok_and(|path| std::fs::canonicalize(exe).is_ok_and(|exe| path == exe)))
+fn is_current_exe(path: &std::ffi::OsStr) -> bool {
+	let canonical = |path: &Path| std::fs::canonicalize(path).ok();
+	env::current_exe().is_ok_and(|exe| canonical(Path::new(path)).is_some_and(|path| Some(path) == canonical(&exe)))
+}
+
+/// rustc's `args` without the last run of them that is [`PROBE_ADDED`]'s rustflags: what they
+/// were before the driver added its own after the consumer's.
+pub fn without_added(args: &[String]) -> Result<Vec<String>, String> {
+	let added = env::var(PROBE_ADDED).map_err(|_| format!("{PROBE_ADDED} is unset or not UTF-8"))?;
+	let added: Vec<&str> = added.split('\x1f').filter(|flag| !flag.is_empty()).collect();
+	Ok(without(args, &added))
+}
+
+fn without(args: &[String], added: &[&str]) -> Vec<String> {
+	let at = (!added.is_empty())
+		.then(|| args.windows(added.len()).rposition(|run| run == added))
+		.flatten();
+	match at {
+		Some(at) => [&args[..at], &args[at + added.len()..]].concat(),
+		None => args.to_vec(),
+	}
+}
+
+/// Run as the [`SHIM`], with `args` as cargo passed them to rustc: a build script's probe on
+/// [`PROBE_RUSTC`] when a driver names one, and otherwise rustc itself.
+pub fn shim(args: &[String]) -> ExitCode {
+	if let Some(code) = probe(&args[1..]) {
+		return code;
+	}
+	let early = EarlyDiagCtxt::new(ErrorOutputType::default());
+	rustc_driver::init_rustc_env_logger(&early);
+	rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
+	compile(args, None)
+}
+
+/// Run a build script's probe of the compiler, as `rustversion` and `autocfg` make, with
+/// rustc's `args`, on [`PROBE_RUSTC`], the rustc the driver's output builds with, rather than
+/// this nightly, without the driver's [`PROBE_ADDED`] rustflags, as that build would; `None`
+/// outside a build script or without one named. Cargo sets `CARGO_CFG_*` for build scripts
+/// alone, and the CLI runs cargo without them.
+pub fn probe(args: &[String]) -> Option<ExitCode> {
+	env::var_os("CARGO_CFG_TARGET_ARCH")?;
+	let rustc = env::var_os(PROBE_RUSTC)?;
+	let args = match without_added(args) {
+		Ok(args) => args,
+		Err(err) => {
+			eprintln!("rust2: {err}");
+			return Some(ExitCode::FAILURE);
+		}
+	};
+	Some(match Command::new(&rustc).args(&args).status() {
+		Ok(status) => ExitCode::from(status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1)),
+		Err(err) => {
+			eprintln!("rust2: running {}: {err}", Path::new(&rustc).display());
+			ExitCode::FAILURE
+		}
+	})
 }
 
 /// Run as rustc, with `args` as cargo passed them. `job` picks the callbacks from
@@ -182,3 +231,6 @@ pub fn compiles_lib(args: &[String], package: &str) -> bool {
 		.any(|w| w[0] == "--crate-type" && matches!(w[1].as_str(), "lib" | "rlib"));
 	ours && lib && !args.iter().any(|a| a == "--test")
 }
+
+#[cfg(test)]
+mod test;

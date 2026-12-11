@@ -307,9 +307,12 @@
                 postPatch = workspaceStubs;
                 buildAndTestSubdir = "ffi";
                 cargoLock.lockFile = ./Cargo.lock;
+                # With rust2-rustc, which it names cargo's rustc, installed beside it.
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ffi"
+                  "--package"
+                  "rust2-driver"
                 ];
                 RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
                 nativeBuildInputs = [ pkgs.makeWrapper ];

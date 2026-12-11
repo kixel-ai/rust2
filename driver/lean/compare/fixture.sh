@@ -8,7 +8,8 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 driver=$(cd "$here/../.." && pwd)
-# The nightly workspace's target directory, where cargo builds rust2-lean.
+# The nightly workspace's target directory, where cargo builds rust2-lean and the rust2-rustc
+# it names cargo's rustc.
 target=$(cd "$driver/.." && pwd)/target
 fixture=$driver/lean/tests/fixture
 work=$target/lean-fixture
@@ -20,7 +21,7 @@ timed() {
 	echo "$(( SECONDS - start )) s: $1 ${2:-}" >&2
 }
 
-cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
+cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean --package rust2-driver
 rm -rf "$work/out"
 # rust2-lean builds apart from the native test, as it would by default, since it cleans the
 # package it checks.

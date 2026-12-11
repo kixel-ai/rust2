@@ -154,13 +154,10 @@ pub enum Wrap {
 	/// Every crate, as cargo's `RUSTC_WRAPPER`.
 	All,
 	/// The workspace's own crates, as cargo's `RUSTC_WORKSPACE_WRAPPER`, and every other crate
-	/// with this executable as cargo's `RUSTC`, which it compiles as rustc would: a cache in
-	/// cargo's `RUSTC_WRAPPER`, such as mbx's, then serves those, and runs the wrapper for
-	/// the workspace's own, whose compilation writes the driver's output. The executable
-	/// tells the two apart by whether cargo passes it itself as the rustc to wrap.
-	///
-	/// `RUSTC` spells the executable's path apart from the wrapper's, as mbx 1.30 tells a
-	/// workspace crate by cargo passing its wrapper the wrapper's own path as rustc's.
+	/// with the [`SHIM`](crate::rustc::SHIM) beside this executable as cargo's `RUSTC`, which
+	/// compiles it as rustc would: a cache in cargo's `RUSTC_WRAPPER`, such as mbx's, then
+	/// serves those, keyed by the shim's bytes, which a driver's edit leaves alone, and runs the
+	/// wrapper for the workspace's own, whose compilation writes the driver's output.
 	Workspace,
 }
 
@@ -171,6 +168,10 @@ impl Check<'_> {
 	/// incremental state, a clean would delete.
 	pub fn run(&self) -> Result<ExitCode, String> {
 		let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
+		let shim = match self.wrap {
+			Wrap::All => None,
+			Wrap::Workspace => Some(shim(&exe)?),
+		};
 		let target_dir = match self.target_dir {
 			Some(dir) => dir.to_path_buf(),
 			None => target_dir(self.tool, Some(self.manifest))?,
@@ -201,8 +202,7 @@ impl Check<'_> {
 				// such as the tests mbx runs, the session's wrapper stays, since a nested shim
 				// passes cargo through without setting one.
 				Wrap::Workspace => cmd
-					.env("RUSTC", rustc(&exe))
-					.env(crate::rustc::RUSTC, &exe)
+					.env("RUSTC", shim.as_ref().expect("set for Wrap::Workspace"))
 					.env("RUSTC_WORKSPACE_WRAPPER", &exe)
 					.env("RUSTC_WRAPPER", std::env::var_os("RUSTC_WRAPPER").unwrap_or_default()),
 			};
@@ -277,13 +277,19 @@ impl Check<'_> {
 	}
 }
 
-/// `exe`'s path spelled through its directory's `.`, as [`Wrap::Workspace`] names it cargo's
-/// rustc.
-fn rustc(exe: &Path) -> PathBuf {
-	let (Some(dir), Some(name)) = (exe.parent(), exe.file_name()) else {
-		return exe.to_path_buf();
-	};
-	dir.join(".").join(name)
+/// The [`SHIM`](crate::rustc::SHIM) beside the driver `exe`, which every build of a driver
+/// builds with it.
+fn shim(exe: &Path) -> Result<PathBuf, String> {
+	let shim = exe.with_file_name(format!("{}{}", crate::rustc::SHIM, std::env::consts::EXE_SUFFIX));
+	match shim.is_file() {
+		true => Ok(shim),
+		false => Err(format!(
+			"{} is missing: build it beside {} with `cargo build --package rust2-driver --bin {}`",
+			shim.display(),
+			exe.display(),
+			crate::rustc::SHIM
+		)),
+	}
 }
 
 /// `CARGO_INCREMENTAL=1` for a translator's check, unless the caller set it: every edit
