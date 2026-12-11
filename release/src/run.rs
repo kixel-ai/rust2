@@ -726,11 +726,11 @@ impl Run<'_> {
 				);
 				continue;
 			}
-			let history = match &mut history {
-				Some(history) => history,
-				None => history.insert(History::of(&self.repo.root, &head)?),
-			};
 			let result = (|| {
+				let history = history
+					.get_or_insert_with(|| History::of(&self.repo.root, &head))
+					.as_ref()
+					.map_err(|e| anyhow::anyhow!("{e:#}"))?;
 				let (checkout, dir) = self.repo.worktree(&head)?;
 				let mut workspace = Workspace::load(Some(&dir.join("Cargo.toml")))?;
 				if std::env::var_os("CARGO_TARGET_DIR").is_none() {

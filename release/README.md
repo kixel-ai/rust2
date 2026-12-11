@@ -338,6 +338,8 @@ on stderr. An implicit batch is workspace-wide and can include other unpublished
   `--locked` expects (Cargo may reorder same-named entries), and `bump` refuses the result if any
   package outside the workspace changed its version, source, or checksum.
 - The `post-bump` hook, when manifests changed, runs from the workspace root.
+  When the caller leaves `CARGO_TARGET_DIR` unset, `bump` sets it to the workspace's target
+  directory for the hook and the Cargo commands that update the lockfile and package crates.
 - `cargo package --locked --allow-dirty` then packages and builds every crate to publish against a
   staged registry, `<target-dir>/package/rust2-release-staged`: a directory source replacing
   crates.io (and the `--index` registry) that holds `Cargo.lock`'s registry packages from
