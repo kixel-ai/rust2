@@ -171,6 +171,14 @@ pub fn acting() -> Option<usize> {
 	ACTING.try_with(Cell::get).ok().filter(|&id| id != 0)
 }
 
+/// Act as `id`, as a home running a call for the thread `id` does, until acting as another,
+/// and return what this thread acted as before, 0 for itself: for tests of what a borrow
+/// under another thread's id may do.
+#[cfg(test)]
+pub fn act(id: usize) -> usize {
+	ACTING.with(|acting| acting.replace(id))
+}
+
 /// The homes no value lives on, idle until a call takes one.
 static IDLE: StaticMutex<Vec<Arc<Thread>>> = StaticMutex::new(Vec::new());
 

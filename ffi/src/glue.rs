@@ -562,7 +562,6 @@ impl Owned {
 			out.join("go"),
 			out.join("web"),
 			out.join("src").join("web"),
-			out.join("react-native"),
 			out.join("node"),
 			out.join("src").join("node"),
 		];
@@ -571,7 +570,6 @@ impl Owned {
 		Self {
 			stale,
 			spared: vec![
-				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{prefix}.node")),
 			],
 			// The runtime an export kept in its own crate, in `src/rt/` and then in `std/`,
@@ -759,7 +757,7 @@ impl Crate<'_> {
 	/// `kotlin/<prefix>.kt`, whose JNI functions the crate's `kotlin` feature builds,
 	/// `python/<prefix>.py`, whose CPython extension its `python` feature builds,
 	/// `swift/<prefix>.swift` with the clang module it imports the header through, and
-	/// `go/<prefix>.go`, and `csharp/<prefix>.cs`.
+	/// `go/<prefix>.go`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
 		// Cargo unifies in what the facade enables in its dependencies.
 		let facade = &self.cargo.facade;
@@ -926,15 +924,13 @@ impl Crate<'_> {
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
 		let (packages, facade) = (&packages, &self.cargo.facade);
-		let (cpp, kotlin, python, swift, go, csharp, web, react_native, node) = std::thread::scope(|s| {
+		let (cpp, kotlin, python, swift, go, web, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
 			let swift = s.spawn(|| crate::swift::generate(rest, packages, contract));
 			let go = s.spawn(|| crate::go::generate(rest, packages, contract, module));
-			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
-			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
 			let node = s.spawn(|| crate::web::node(rest, facade, contract));
 			Ok::<_, String>((
 				join(cpp)?,
@@ -942,9 +938,7 @@ impl Crate<'_> {
 				join(python)?,
 				join(swift)?,
 				join(go)?,
-				join(csharp)?,
 				join(web)?,
-				join(react_native)?,
 				join(node)?,
 			))
 		})?;
@@ -955,16 +949,12 @@ impl Crate<'_> {
 			("Python", python.names),
 			("Swift", swift.names),
 			("Go", go.names),
-			("C#", csharp.names),
 		]
 		.into_iter()
 		.map(|(language, names)| (language.to_string(), names))
 		.collect();
 		if let Some(web) = &web {
 			names.insert("TypeScript".to_string(), web.names.clone());
-		}
-		if let Some(react_native) = &react_native {
-			names.insert("React Native".to_string(), react_native.names.clone());
 		}
 		if let Some(node) = &node {
 			names.insert("Node".to_string(), node.names.clone());
@@ -1035,10 +1025,6 @@ impl Crate<'_> {
 			&out.join("python").join(format!("{}.py", self.abi.prefix)),
 			&python.python,
 		);
-		output.file(
-			&out.join("csharp").join(format!("{}.cs", self.abi.prefix)),
-			&csharp.csharp,
-		);
 		if let Some(web) = web {
 			output.file(&out.join("src/web/mod.rs"), &web.glue);
 			output.file(&out.join("src/web/runtime.rs"), crate::web::GLUE_RUNTIME);
@@ -1051,18 +1037,6 @@ impl Crate<'_> {
 			for (path, text) in &node.files {
 				output.file(&out.join("node").join(path), text);
 			}
-		}
-		if let Some(react_native) = react_native {
-			let dir = out.join("react-native");
-			for (path, text) in &react_native.files {
-				output.file(&dir.join(path), text);
-			}
-			for (path, text) in &react_native.jsi {
-				output.file(&dir.join(path), text);
-			}
-			// The C header the module calls, which the package's native builds include.
-			output.file(&dir.join("include").join(format!("{}.h", self.abi.prefix)), &header);
-			output.file(&dir.join("include/rust2/std.h"), crate::c::STD_H);
 		}
 		let swift_dir = out.join("swift");
 		output.file(&swift_dir.join(format!("{}.swift", self.abi.prefix)), &swift.swift);
@@ -2367,24 +2341,11 @@ impl Gen<'_> {
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n\n#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_holder() -> *const ::std::ffi::c_char {{\n\trt::status_holder_ptr()\n}}\n"
 		));
 
-		// Go's, Kotlin's, and C#'s, which the header leaves out, as `_drop_signal`.
+		// Go's and Kotlin's, which the header leaves out, as `_drop_signal`.
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_close_drain(handle: *const ::std::ffi::c_void) -> bool {{\n\trt::close_drain(handle)\n}}\n"
 		));
-		// React Native's, which the header leaves out: its JSI module runs a call on a worker of
-		// its own, acting as JavaScript's thread, while that thread serves the worker's calls
-		// into JavaScript, or on the thread waiting on that call. Its workers are Rust's threads,
-		// with Rust's stack on every platform.
-		self.line(format!(
-			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_act(id: usize) -> usize {{\n\t// SAFETY: the binding's contract, which is `rt::act`'s.\n\tunsafe {{ rt::act(id) }}\n}}\n"
-		));
-		self.line(format!(
-			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_spawn(run: unsafe extern \"C\" fn(*mut ::std::ffi::c_void), data: *mut ::std::ffi::c_void) -> bool {{\n\t// SAFETY: the binding's contract, which is `rt::spawn`'s.\n\tunsafe {{ rt::spawn(run, data) }}\n}}\n"
-		));
 		if api.unsent() {
-			self.line(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_wait(waiting: unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker), done: unsafe extern \"C\" fn(*mut ::std::ffi::c_void) -> bool, data: *mut ::std::ffi::c_void) -> bool {{\n\t// SAFETY: the binding's functions take `data` until `done` holds, which this waits for.\n\trt::wait(|wake| unsafe {{ waiting(data, wake) }}, || unsafe {{ done(data) }})\n}}\n"
-			));
 			self.line(format!(
 				"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_thread_drain() {{\n\trt::Thread::drain_here()\n}}\n"
 			));
@@ -2532,7 +2493,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			self.export(format!(
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_free(this: *const ::std::ffi::c_void) {{\n\tunsafe {{ rt::Object::<{path}>::free(this) }}\n}}\n"
 			));
-			// `_drop_signal`, Go's, Kotlin's, and C#'s, which the header leaves out, calls `commit`
+			// `_drop_signal`, Go's and Kotlin's, which the header leaves out, calls `commit`
 			// with `data`, if any, once the drop can no longer fail, before the value's `Drop`.
 			// A value that is not `Send` drops on its home, if it has one elsewhere.
 			if self.abi.checked[i] {

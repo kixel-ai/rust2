@@ -60,6 +60,8 @@ use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
 use thread::Dropped;
 pub use thread::Thread;
+#[cfg(test)]
+pub use thread::act;
 mod future;
 #[allow(
 	unused_imports,
@@ -1549,8 +1551,7 @@ impl Ticket {
 /// thread, live or exited, ever takes ([`os_thread`]), so it is neither 0 nor a sentinel,
 /// and even, as a pin's count is odd. A home running a call, or a worker a binding's runtime hands a call to,
 /// takes the id of the thread it acts for, which meanwhile takes a stand-in id but in a job
-/// the worker waits on, so no two running threads share an id: Node's here, and a C
-/// binding's through [`act`].
+/// the worker waits on, so no two running threads share an id.
 pub fn thread() -> usize {
 	if let Some(id) = thread::acting() {
 		return id;
@@ -1559,10 +1560,7 @@ pub fn thread() -> usize {
 	if let Some(id) = crate::relay::acting() {
 		return id;
 	}
-	match ACTED.with(std::cell::Cell::get) {
-		0 => os_thread(),
-		acting => acting,
-	}
+	os_thread()
 }
 
 /// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
@@ -1593,87 +1591,6 @@ fn os_thread() -> usize {
 		}
 		mine => mine,
 	})
-}
-
-thread_local!(
-	/// The id this thread acts as through [`act`], or 0 for its own.
-	static ACTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }
-);
-
-/// This thread's [`thread`] id, with its low bit set if the thread acts as no other, after
-/// which it acts as `id`, unless 0: a C binding's worker acts as the thread it runs a call
-/// for, which meanwhile acts as a stand-in, and each passes back what this returned once
-/// done, which restores it exactly, as an odd `id` acts as none. The binding's own thread acts
-/// as itself, as [`acts`] then says.
-///
-/// # Safety
-///
-/// No other running thread acts as `id` until this thread acts as another: the thread whose
-/// id it is waits meanwhile, or acts as a stand-in. An `id` is one this returned, or the
-/// address of a 2-aligned value of the caller's that outlives every borrow taken under it.
-pub unsafe fn act(id: usize) -> usize {
-	let raw = ACTED.with(std::cell::Cell::get);
-	let was = match raw {
-		0 => thread() | 1,
-		acting => acting,
-	};
-	match id {
-		0 => {}
-		odd if odd & 1 == 1 => ACTED.with(|cell| cell.set(0)),
-		id => ACTED.with(|cell| cell.set(id)),
-	}
-	was
-}
-
-/// Whether this thread acts as an id through [`act`], even its own: a C binding's thread,
-/// or a thread running a call for it, which frees a future that is not `Send` as its caller
-/// would on the future's own thread, waiting for its home to drop it.
-pub(crate) fn acts() -> bool {
-	ACTED.with(|id| id.get() != 0)
-}
-
-/// Wait until `done` if this thread is a home, running each job queued for it meanwhile,
-/// after handing `waiting` a waker whose wake, which whatever makes `done` true then calls,
-/// ends the wait: false at once if it is none, to wait as it would, and true at once, with
-/// no waker, if `done` holds already. A C binding's call into its language from a home waits
-/// so, as the language may call back into a value the home holds.
-pub fn wait(waiting: impl FnOnce(Waker), done: impl Fn() -> bool) -> bool {
-	struct Unpark(os::Thread);
-	impl std::task::Wake for Unpark {
-		fn wake(self: Arc<Self>) {
-			self.0.unpark();
-		}
-	}
-	if !Thread::homed() {
-		return false;
-	}
-	if done() {
-		return true;
-	}
-	waiting(Waker::lower(std::task::Waker::from(Arc::new(Unpark(os::current())))));
-	Thread::serve_until(done)
-}
-
-/// Run `run` with `data` on a new thread of Rust's, with its stack: false if none could be
-/// spawned. A C binding's own worker is one, as a platform's default stack for a thread may
-/// be smaller than a call into Rust needs.
-///
-/// # Safety
-///
-/// `run` may take `data` on another thread.
-pub unsafe fn spawn(run: unsafe extern "C" fn(*mut c_void), data: *mut c_void) -> bool {
-	struct Data(*mut c_void);
-	// SAFETY: the caller's contract.
-	unsafe impl Send for Data {}
-	let data = Data(data);
-	os::Builder::new()
-		.name("rust2-ffi worker".to_string())
-		.spawn(move || {
-			let data = data;
-			// SAFETY: the caller's contract.
-			unsafe { run(data.0) }
-		})
-		.is_ok()
 }
 
 /// A [`thread`] id no thread holds, for one whose id another thread acts as meanwhile, as a

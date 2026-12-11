@@ -179,13 +179,6 @@ impl Profile {
 		..Self::C
 	};
 
-	/// C#'s on .NET, Kotlin's: `Dispose()` drops and closes, as a move out closes, and the GC
-	/// frees in its own time, with no drain, as a value freed elsewhere drops at its thread's
-	/// next check; a call's `ValueTask` runs the fixture's futures to their end in place, so
-	/// each is awaited in the step after its call, a future made from no value that is not
-	/// `Send` on a home.
-	pub const CSHARP: Self = Self::KOTLIN;
-
 	/// The web binding's, on wasm32: one thread and no homes; a dispose is a drop, which
 	/// closes the handle, and only the garbage collector frees one, in its own time; a
 	/// future is a promise, polled on the microtask queue, which only an await runs, and

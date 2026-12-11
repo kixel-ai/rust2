@@ -1,7 +1,6 @@
 [repo]
-# The default shell's profile includes RUST2_TS_SYSROOT. Hermes is built separately.
+# The default shell's profile includes RUST2_TS_SYSROOT.
 cache = [
-    "packages.hermes",
     "packages.strace",
     "devShells.default",
     "devShells.android",
