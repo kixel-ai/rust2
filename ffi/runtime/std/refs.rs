@@ -63,6 +63,9 @@ pub struct Ref {
 	pub epoch_and_kind: u64,
 }
 
+// As `std.h` lays out `std_ref`, whose epoch is 64 bits on every target.
+const _: () = assert!(std::mem::offset_of!(Ref, epoch_and_kind) == (3 * size_of::<usize>()).next_multiple_of(8));
+
 // SAFETY: a `Ref` is checked on each use against its lenders, whose locks hold a value that
 // is not `Sync` on one thread at a time, and whose derived node names the one thread a `&T`
 // of a value that is not `Sync` stays on.
@@ -708,6 +711,23 @@ impl Ref {
 			at: at.cast(),
 			state: self.epoch_and_kind,
 		})
+	}
+
+	/// `&*self`: a `&T` of a `RefMut`'s referent, naming the `RefMut`'s node as it stands now,
+	/// so the `RefMut`'s next `&mut` use ends it, and making it ends any `&mut` lent from the
+	/// `RefMut` before, as using a `RefMut` does. Any other borrow is its own reborrow, as `&T`
+	/// is `Copy`.
+	///
+	/// # Safety
+	/// As [`Self::hold`]'s, for a `RefMut`.
+	pub unsafe fn reborrow(self) -> Result<Ref, Status> {
+		if self.own().is_none() {
+			return Ok(self);
+		}
+		// It reads nothing of the referent, so any thread may hold it, as a `Sync` use does.
+		// SAFETY: the caller's.
+		let held = unsafe { self.hold(Use::Shared { sync: true }) }?;
+		Ok(Self::new(self.ptr, self.len, &[held.lends()]))
 	}
 
 	/// Whether this borrows an owned handle, `ptr`, with no lender, which a use checks as the

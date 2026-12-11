@@ -781,7 +781,8 @@ fn header_wasm32(api: &Api) {
 	std::fs::write(
 		&src,
 		"#include \"api.h\"\n\n#ifdef API_WORD\n#error \"API_WORD is a 64-bit target's\"\n#endif\n\n\
-		_Static_assert(API_WASM_PAGE == 65536, \"wasm32 has API_WASM_PAGE\");\n",
+		_Static_assert(API_WASM_PAGE == 65536, \"wasm32 has API_WASM_PAGE\");\n\
+		_Static_assert(sizeof(std_ref) == 24 && offsetof(std_ref, epoch_and_kind) == 16, \"std_ref is 24 bytes on wasm32\");\n",
 	)
 	.unwrap();
 	run(Command::new(clang)

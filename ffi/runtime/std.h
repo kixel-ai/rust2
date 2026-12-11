@@ -117,6 +117,19 @@ enum {
 	STD_STATUS_NOT_SEND = 7,
 };
 
+/** A borrow C holds between calls, `&T` or `&mut T`: a value with nothing to free, which
+ * every use checks against what lent it, failing with STD_STATUS_OUTLIVED once that was
+ * borrowed exclusively, moved out, or freed since. ptr is the referent, len a `str`'s or a
+ * slice's length and 0 for any other, and node and epoch_and_kind what lent it, which only
+ * Rust reads. A borrow of an owned handle has a null node, and its ptr is the handle, checked
+ * as the handle on each use. Copy it freely: a copy is the same borrow. */
+typedef struct std_ref {
+	const void *ptr;
+	size_t len;
+	const void *node;
+	uint64_t epoch_and_kind;
+} std_ref;
+
 /** Wakes a future's poller: wake may be called from any thread, any number of times, until
  * drop releases data. A poll given a waker whose wake, drop, and data all match the waker its
  * future holds from an earlier poll reuses that one; it takes over any other, even when it

@@ -38,6 +38,10 @@ _Static_assert(API_WORD == SIZE_MAX, "API_WORD is a 64-bit target's largest size
 #error "API_WASM_PAGE is wasm32's alone"
 #endif
 
+/* A borrow's four words, its epoch 64 bits on every target: wasm32's is checked beside its
+ * header. */
+_Static_assert(sizeof(std_ref) == 32 && offsetof(std_ref, epoch_and_kind) == 24, "std_ref is 32 bytes on a 64-bit target");
+
 static std_buf str(const char *s) {
 	return (std_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
 }
