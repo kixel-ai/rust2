@@ -677,7 +677,13 @@ fn found<I: DoubleEndedIterator<Item = u8> + ExactSizeIterator>(
 			});
 			out.extend(it);
 		}
-		8 => out.extend(BTreeSet::from_iter(it)),
+		8 if k % 2 == 0 => out.extend(BTreeSet::from_iter(it)),
+		// std's `extend` calls the iterator's own `for_each`.
+		8 => {
+			let mut set = BTreeSet::from([0xaa]);
+			set.extend(it);
+			out.extend(set);
+		}
 		9 => put(
 			out,
 			match k % 4 {

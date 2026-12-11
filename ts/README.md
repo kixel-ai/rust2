@@ -344,8 +344,7 @@ std's Unicode tables, which the runtime carries, not the engine's. `Debug` of st
 collections writes their items in the order each iterates, a hash map's or set's included,
 and of their iterators and `Chars` the items each has left, in std's wrapper; a deque's
 `Iter` and `IterMut` write the two slices of its buffer they have left, swapped as std's
-swap them, and its `Drain` its counts; a list's `Iter` and `IterMut` write what is left and
-its length, as std's do. `Debug` of std's iterator adaptors, `Map` through `Flatten`,
+swap them, and its `Drain` its counts. `Debug` of std's iterator adaptors, `Map` through `Flatten`,
 `DecodeUtf16`, and a `str`'s escapes, writes their fields as std's does, each iterator it
 wraps by its own `Debug`, no closure, and the state each keeps, such as what a `Peekable` peeked, what a
 `Skip` has left to skip, and the countdown std's `StepBy` of a small unsigned range keeps
@@ -355,8 +354,8 @@ iterators, a `CharIndices`, a `String`'s `Drain`, and a slice's `Windows`, chunk
 splits, each writing what is left of its slice as std's does, emptied where std's `nth` past
 the end empties a `Windows`; a hash set's operations write the list a clone yields, and a
 `BTreeSet`'s the way std picked to make each, by the iterators it reads, the set it looks
-keys up in, and the key it peeked or holds back. A list's and a B-tree's `ExtractIf` write
-the item or entry it reads next, until it stops, and a hash map's and set's nothing. A
+keys up in, and the key it peeked or holds back. A B-tree's `ExtractIf` writes the entry it
+reads next, until it stops, and a hash map's and set's nothing. A
 `str`'s searches, `Split` and its forms, `Matches`, `MatchIndices`, `Lines`,
 `SplitWhitespace`, and `SplitAsciiWhitespace`, write their searcher's state in UTF-8 bytes
 as std's does, a `&str`'s two-way search replayed to find what it last compared, which

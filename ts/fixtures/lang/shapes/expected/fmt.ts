@@ -6252,8 +6252,8 @@ export function fronts$sources_slice_Windows_u8(it: rs.Iter<rs.ByteSlice>, front
 /**
  * A `BTreeSet`'s set operations' `Debug`, each the way std picked to make it and what that
  * reads: merged, each key of the smaller looked up in a set 16 times its size, or answered
- * by where the sets meet, fresh and part read, plain and pretty. And each `ExtractIf`'s: a
- * list's the item it reads next, a hash map's and set's nothing.
+ * by where the sets meet, fresh and part read, plain and pretty. And a hash map's and set's
+ * `ExtractIf`'s, which write nothing.
  */
 export function sets(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const at: (a0: rs.usize) => rs.u8 = (i: rs.usize): rs.u8 => {
