@@ -10,4 +10,4 @@ Found in [kixel-ai/rust2#1599](https://github.com/kixel-ai/rust2/pull/1599), whi
 
 - In `ts/tests/fixtures.rs`, start a fixture's native build and its translation together (`std::thread::scope`), wherever a test runs both, resuming the native side's panic on join so its message survives.
 - Keep the steps, their stamps, and `native()`'s dep-info guard as they are.
-- Measure a one-module `lang` edit and a cold `just ts test` before and after with the rerunnable script from kixel-ai/rust2#1599 (`.tmp/measure.sh` in its body).
+- Measure before and after, each through `nix develop --command quest gate /usr/bin/time just ts test`: once after `echo '// probe' >> ts/fixtures/lang/slices/src/arrays.rs` (then `git checkout` it), and once cold after `rm -rf target/tmp/rust2-ts`.

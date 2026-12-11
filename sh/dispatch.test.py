@@ -174,7 +174,7 @@ class SelectTests(unittest.TestCase):
             ("ffi/fixtures/next/Cargo.toml", "ffi"),
             ("ffi/fixtures/api/examples/new.rs", "ffi"),
             ("ts/fixtures/lang/next/Cargo.toml", "ts"),
-            ("ts/fixtures/lang/args/src/lib.rs", "ts"),
+            ("ts/fixtures/lang/slices/src/args.rs", "ts"),
             ("ts/fixtures/codec/examples/new.rs", "ts"),
         ):
             with self.subTest(path=path):
@@ -234,7 +234,7 @@ class SelectTests(unittest.TestCase):
     def test_a_member_s_sources_select_only_its_module(self):
         # Their content is the member's own: only adding or removing one reaches the others.
         for path, own in (
-            ("ts/fixtures/lang/args/src/lib.rs", ["ts"]),
+            ("ts/fixtures/lang/slices/src/args.rs", ["ts"]),
             ("ffi/tests/fixtures.rs", ["ffi"]),
         ):
             with self.subTest(path=path):

@@ -55,8 +55,10 @@ function show(outcome: Outcome): string {
 	return outcome instanceof Uint8Array ? Buffer.from(outcome).toString("hex") : `panic ${JSON.stringify(outcome.panic)}`;
 }
 
-/** The case `input` runs, as `<mod>::<case> `, by the op its first bytes are, for a harness that names its cases. */
+/** The name of the case whose op `input` starts with, and a space, or nothing. */
 function named(input: Uint8Array): string {
+	// A harness that builds its inputs through `input()` needn't start one with its case's op.
+	if (harness.input) return "";
 	for (const [name, op] of (harness.ops ?? new Map()) as Map<string, Uint8Array>) {
 		if (op.length <= input.length && op.every((b, i) => input[i] === b)) return `${name} `;
 	}

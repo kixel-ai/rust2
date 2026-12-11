@@ -1,6 +1,5 @@
-//! `Copy` aggregates copied and then overwritten, which the original must not see, apart
-//! from `lang`'s other writes into the same type. Each feature makes that write another
-//! kind.
+//! `Copy` aggregates copied and then overwritten, which the original must not see. Each
+//! feature makes that write another kind.
 //!
 //! `harness::run` is the entry point both sides of the differential test run.
 

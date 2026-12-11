@@ -1314,9 +1314,8 @@ an edit reruns only the steps that read what it changed.
   an impl's over a deeper `&mut`, beside a trait object's module named as a type's that
   `run` imports. Every line of the first must stay, in order.
 - `share` holds a `Copy` byte array copied and then overwritten, which the original must
-  not see, apart from `lang`'s other writes into the same type: whole through a type
-  parameter, or, under its features, by std called directly or through a pointer a generic
-  function calls, or not at all.
+  not see: written whole through a type parameter, or, under its features, by std called
+  directly or through a pointer a generic function calls, or not at all.
 - `task` trims moq's kio to a dependency of its own, `kio`, reached across crates as moq-net
   reaches kio: a channel of `Arc`ed state, waiters, and wakers, kio's `Task`, `Pending`, and
   `Waiter::poll_future`, and a `Consumer::poll` whose closure is itself pending, a
