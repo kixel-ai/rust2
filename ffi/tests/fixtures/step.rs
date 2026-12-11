@@ -642,11 +642,16 @@ pub(crate) fn driver(name: &str) -> &'static Path {
 		let profile = if cfg!(debug_assertions) { "dev" } else { "release" };
 		let target = Path::new(env!("CARGO_TARGET_TMPDIR")).parent().unwrap();
 		let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-		cmd.args(["build", "--locked", "--quiet", "--message-format=json-render-diagnostics"])
-			.args(["--profile", profile, "--package", name, "--bin", name])
-			.arg("--target-dir")
-			.arg(target)
-			.current_dir(super::manifest_dir());
+		cmd.args([
+			"build",
+			"--locked",
+			"--quiet",
+			"--message-format=json-render-diagnostics",
+		])
+		.args(["--profile", profile, "--package", name, "--bin", name])
+		.arg("--target-dir")
+		.arg(target)
+		.current_dir(super::manifest_dir());
 		let output = super::output(&mut cmd);
 		assert!(
 			output.status.success(),
