@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "vango", "driver", "ffi", "ts"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
 AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
@@ -103,6 +103,7 @@ class SelectTests(unittest.TestCase):
             (["ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
             (["kla/src/lib.rs"], ["lint", "quest", "kla"]),
+            (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             (["ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
@@ -276,6 +277,7 @@ class SelectTests(unittest.TestCase):
     def test_project_stable_toolchains_select_their_projects(self):
         for project, expected in (
             ("kla", ["kla"]),
+            ("vango", ["vango"]),
             ("release", ["release"]),
             ("ffi/runtime/std", ["package", "ffi"]),
         ):
@@ -330,7 +332,7 @@ class SelectTests(unittest.TestCase):
                 self.reset()
 
     def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
-        for project in ("ffi", "ts", "driver", "kla", "release"):
+        for project in ("ffi", "ts", "driver", "kla", "release", "vango"):
             with self.subTest(project=project):
                 self.change(f"{project}/justfile")
                 self.assertEqual(self.select(), ["lint", "quest", project])

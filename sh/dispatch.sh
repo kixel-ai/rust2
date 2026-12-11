@@ -78,17 +78,19 @@ declare -A scope=(
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
     [kla]='^(kla/|sh/frozen\.py$)'
+    # The build cache and daemon, on the repo's stable toolchain.
+    [vango]='^vango/'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
     [driver]="^(driver/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
-    # ts's fixture tests take their steps from ffi's.
-    [ts]="^((ts|driver)/|ffi/tests/fixtures/step\.rs$|$nightly)"
+    # ts's tests take their steps and the driver's build from ffi's.
+    [ts]="^((ts|driver)/|ffi/tests/fixtures/(step|driver)\.rs$|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release kla driver ffi ts)
+modules=(lint quest sh package release kla vango driver ffi ts)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
@@ -279,6 +281,7 @@ check_ffi() {
     just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
 }
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_vango() { just --justfile vango/justfile "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
@@ -307,13 +310,14 @@ test_package_std() {
     "$python" -I ffi/release/std.py --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
+test_vango() { just --justfile vango/justfile test; }
 test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
-# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug, one
-# unit while `cargo build --bin` and nextest resolve it alike, so neither relinks the binary
+# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug with
+# `cargo build --bin`, the tests from their fixtures, one unit, so neither relinks the binary
 # the other runs. One invocation, so the export both read runs once: moq-c's checkout comes
 # first.
 test_ffi_exports() {

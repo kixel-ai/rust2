@@ -12,6 +12,10 @@ build = "../rpath.rs"
 [package.metadata.rust-analyzer]
 rustc_private = true
 
+# No doc examples, which plain `cargo test` would otherwise run rustdoc over the library for.
+[lib]
+doctest = false
+
 [[bin]]
 name = "rust2-lite"
 path = "src/main.rs"
