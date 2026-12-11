@@ -18,7 +18,7 @@ const CFG: &str = "rust_lite_lint";
 /// Which rules run.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
-	/// The crate-boundary and instantiation rules.
+	/// The crate-boundary rules.
 	Boundary,
 	/// Those, and the async rules of a poll-first crate.
 	DenyAsync,

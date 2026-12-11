@@ -36,7 +36,7 @@ fn lite(name: &str, args: &[&str]) -> Output {
 	cmd.output().unwrap()
 }
 
-/// What a run reported, as `file:line: lint`, each once per report.
+/// What a run reported, as `file:line: lint` with `/` separators, each once per report.
 fn reported(output: &Output) -> Vec<String> {
 	let stdout = String::from_utf8(output.stdout.clone()).unwrap();
 	let mut found: Vec<String> = stdout
@@ -45,7 +45,7 @@ fn reported(output: &Output) -> Vec<String> {
 			// `file:line:column: rust_lite::lint`
 			let (place, lint) = line.split_once(": rust_lite::").expect(line);
 			let (place, _column) = place.rsplit_once(':').expect(line);
-			format!("{place}: {lint}")
+			format!("{}: {lint}", place.replace('\\', "/"))
 		})
 		.collect();
 	found.sort();
@@ -150,6 +150,56 @@ fn selection_relints() {
 	assert_eq!(reported(&repeat), reported(&again));
 	let stderr = String::from_utf8_lossy(&repeat.stderr);
 	assert!(!stderr.contains("Checking"), "{stderr}");
+	// `--exclude` alone selects the rest of the workspace, as cargo takes it only with `--workspace`.
+	let rest = lite("selection", &["--", "--exclude", "app"]);
+	let stderr = String::from_utf8_lossy(&rest.stderr);
+	assert!(!stderr.contains("cargo failed"), "{stderr}");
+	assert_eq!((from(&rest, "app/"), from(&rest, "clean/")), (0, 0));
+	assert!(from(&rest, "src/") > 0, "{stderr}");
+}
+
+/// A crate whose metadata rustc would reuse after an edit, which the driver stops after
+/// analysis and compiles again, reports each violation once, as does cargo's replay of it.
+#[test]
+fn recompile_reports_once() {
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lite-recompile-src");
+	match std::fs::remove_dir_all(&dir) {
+		Err(err) if err.kind() != std::io::ErrorKind::NotFound => panic!("removing {}: {err}", dir.display()),
+		_ => {}
+	}
+	std::fs::create_dir_all(dir.join("src")).unwrap();
+	std::fs::write(
+		dir.join("Cargo.toml"),
+		"[package]\nname = \"recompile\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[workspace]\n",
+	)
+	.unwrap();
+	std::fs::write(dir.join("src/lib.rs"), "// a\npub async fn fetch() {}\n").unwrap();
+	fresh("recompile");
+	let run = || {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
+		cmd.arg("--manifest-path")
+			.arg(dir.join("Cargo.toml"))
+			// The driver checks for stale metadata only in an incremental session.
+			.env("CARGO_INCREMENTAL", "1");
+		cargo_env(&mut cmd, "recompile");
+		cmd.output().unwrap()
+	};
+	let once = |output: &Output| {
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert_eq!(reported(output), ["src/lib.rs:2: unboxed_async_boundary"], "{stderr}");
+		assert_eq!(stderr.matches("exported `fetch` returns").count(), 1, "{stderr}");
+	};
+	once(&run());
+	// A longer comment keeps the item's line and column, which rustc's metadata alone records.
+	std::fs::write(dir.join("src/lib.rs"), "// a longer comment\npub async fn fetch() {}\n").unwrap();
+	let edited = run();
+	assert!(
+		String::from_utf8_lossy(&edited.stderr).contains("Checking"),
+		"{}",
+		String::from_utf8_lossy(&edited.stderr)
+	);
+	once(&edited);
+	once(&run());
 }
 
 /// Stock rustc, without the `rust_lite` tool, skips every `allow` and warns of nothing.

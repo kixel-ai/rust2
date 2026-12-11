@@ -2,7 +2,6 @@
 //! reports each of them, `async_code` and `impl_future` only under `--deny-async`, and no
 //! other line has a report.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Debug;
 use std::future::Future;
 use std::pin::Pin;
@@ -23,9 +22,11 @@ pub fn spawns() {
 	set.spawn(Box::pin(std::future::ready(())) as BoxFuture);
 	let spawn = tokio::spawn;
 	spawn(std::future::ready(())); //~ unboxed_spawn
+	// Reported where the macro is called, not in tokio's source.
+	tokio::spawn_ready!(); //~ unboxed_spawn
 	cold();
 	spawn_boxed(boxed());
-	let _ = (private(), private_generic(1), Internal);
+	let _ = (private(), private_generic(1));
 }
 
 #[cfg_attr(rust_lite_lint, allow(rust_lite::unboxed_spawn, reason = "a cold path"))]
@@ -144,37 +145,3 @@ pub trait Visit {
 impl Visit for Plain {
 	fn visit<T>(&self, _: T) {}
 }
-
-/// An exported wire type.
-#[derive(serde::Serialize, serde::Deserialize)] //~ serde_boundary serde_boundary
-pub struct Wire {
-	/// Its one field.
-	pub id: u8,
-}
-
-#[derive(serde::Serialize)]
-struct Internal;
-
-/// A justified exception.
-#[cfg_attr(rust_lite_lint, allow(rust_lite::serde_boundary, reason = "the config file's format"))]
-#[derive(serde::Serialize)]
-pub struct Config;
-
-/// Seven distinct `HashMap`s, three past the limit: the sixth first seen inside std's `vec!`,
-/// which reports where it is called, and the seventh allowed where it is; and one `BTreeMap`.
-pub fn collections() -> usize {
-	let a: HashMap<u8, u8> = HashMap::new();
-	let b: HashMap<u8, u16> = HashMap::new();
-	let c: HashMap<u8, u32> = HashMap::new();
-	let d: HashMap<u8, u64> = HashMap::new();
-	let e: HashMap<u16, u8> = HashMap::new(); //~ collection_instantiations
-	let again: HashMap<u8, u8> = HashMap::new();
-	let f: BTreeMap<u8, u8> = BTreeMap::new();
-	let g = vec![HashMap::<u32, u8>::new(); 1]; //~ collection_instantiations
-	#[cfg_attr(rust_lite_lint, allow(rust_lite::collection_instantiations, reason = "a test"))]
-	let h: HashMap<u64, u8> = HashMap::new();
-	a.len() + b.len() + c.len() + d.len() + e.len() + again.len() + f.len() + g.len() + h.len()
-}
-
-/// Five distinct `BTreeSet`s inside a generic field, one past the limit.
-pub struct Sets<T>(pub Vec<(T, BTreeSet<u8>, BTreeSet<u16>, BTreeSet<u32>, BTreeSet<u64>, BTreeSet<u128>)>); //~ generic_boundary collection_instantiations

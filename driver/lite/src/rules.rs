@@ -8,7 +8,7 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_hir::{self as hir, ClosureKind, CoroutineDesugaring, CoroutineKind, CoroutineSource};
 use rustc_lint::{LateContext, LateLintPass, Lint, declare_tool_lint, impl_lint_pass};
 use rustc_middle::ty::adjustment::{Adjust, PointerCoercion};
-use rustc_middle::ty::{self, Ty, TyCtxt, TypeVisitableExt, TypeckResults};
+use rustc_middle::ty::{self, Ty, TyCtxt, TypeckResults};
 use rustc_span::Span;
 use rustc_structures::CrateType;
 
@@ -39,22 +39,6 @@ declare_tool_lint! {
 }
 
 declare_tool_lint! {
-	/// A `serde` derive on an exported type, whose generic impls each serializer
-	/// instantiates in every crate that uses it.
-	pub rust_lite::SERDE_BOUNDARY, Deny,
-	"a serde derive on an exported type",
-	report_in_external_macro: true
-}
-
-declare_tool_lint! {
-	/// A crate's distinct concrete `HashMap`, `HashSet`, `BTreeMap`, or `BTreeSet` beyond
-	/// [`COLLECTION_LIMIT`] of one kind, each compiling its own copy of the collection.
-	pub rust_lite::COLLECTION_INSTANTIATIONS, Deny,
-	"too many distinct instantiations of one std collection",
-	report_in_external_macro: true
-}
-
-declare_tool_lint! {
 	/// Async code in a poll-first crate: `async fn`, `async {}`, or `async ||`. Only under
 	/// `--deny-async`.
 	pub rust_lite::ASYNC_CODE, Deny,
@@ -74,15 +58,9 @@ pub(crate) const LINTS: &[&Lint] = &[
 	UNBOXED_SPAWN,
 	UNBOXED_ASYNC_BOUNDARY,
 	GENERIC_BOUNDARY,
-	SERDE_BOUNDARY,
-	COLLECTION_INSTANTIATIONS,
 	ASYNC_CODE,
 	IMPL_FUTURE,
 ];
-
-/// How many distinct concrete instantiations of one std collection a crate compiles before
-/// each further one is a violation.
-pub(crate) const COLLECTION_LIMIT: usize = 4;
 
 pub(crate) struct Pass {
 	pub(crate) mode: Mode,
@@ -92,8 +70,6 @@ impl_lint_pass!(Pass => [
 	UNBOXED_SPAWN,
 	UNBOXED_ASYNC_BOUNDARY,
 	GENERIC_BOUNDARY,
-	SERDE_BOUNDARY,
-	COLLECTION_INSTANTIATIONS,
 	ASYNC_CODE,
 	IMPL_FUTURE
 ]);
@@ -107,37 +83,26 @@ impl<'tcx> LateLintPass<'tcx> for Pass {
 			.crate_types()
 			.iter()
 			.any(|t| matches!(t, CrateType::Rlib | CrateType::Dylib));
-		let mut collections = Collections::default();
 		for owner in tcx.hir_crate_items(()).definitions() {
 			match tcx.def_kind(owner) {
 				DefKind::Fn | DefKind::AssocFn => self.function(tcx, owner, library),
-				DefKind::Struct | DefKind::Enum | DefKind::Union => {
-					if library && exported(tcx, owner) && generic(tcx, owner.to_def_id()) {
-						lint(
-							tcx,
-							GENERIC_BOUNDARY,
-							owner,
-							tcx.def_span(owner),
-							Message {
-								text: format!(
-									"exported generic type `{}` compiles once per instantiation in each crate using it",
-									tcx.def_path_str(owner)
-								),
-								help: "hold the parameter behind a `dyn`, or allow it where callers need the concrete type",
-							},
-						);
-					}
-					for field in tcx.adt_def(owner).all_fields() {
-						let local = field.did.expect_local();
-						collections.add(
-							tcx,
-							tcx.type_of(field.did).instantiate_identity().skip_normalization(),
-							tcx.local_def_id_to_hir_id(local),
-							tcx.def_span(local),
-						);
-					}
+				DefKind::Struct | DefKind::Enum | DefKind::Union
+					if library && exported(tcx, owner) && generic(tcx, owner.to_def_id()) =>
+				{
+					lint(
+						tcx,
+						GENERIC_BOUNDARY,
+						owner,
+						tcx.def_span(owner),
+						Message {
+							text: format!(
+								"exported generic type `{}` compiles once per instantiation in each crate using it",
+								tcx.def_path_str(owner)
+							),
+							help: "hold the parameter behind a `dyn`, or allow it where callers need the concrete type",
+						},
+					);
 				}
-				DefKind::Impl { of_trait: true } if library => serde(tcx, owner),
 				_ => {}
 			}
 		}
@@ -147,11 +112,9 @@ impl<'tcx> LateLintPass<'tcx> for Pass {
 				tcx,
 				typeck,
 				mode: self.mode,
-				collections: &mut collections,
 			};
 			walk.visit_body(tcx.hir_body_owned_by(body));
 		}
-		collections.report(tcx);
 	}
 }
 
@@ -227,7 +190,7 @@ fn lint(tcx: TyCtxt<'_>, lint: &'static Lint, owner: LocalDefId, span: Span, mes
 }
 
 /// Emit `lint` at the levels in force at `node`, at `span` as rustc renders it: a span in
-/// another crate's source, such as inside std's `vec!`, moves to its call site in this crate.
+/// another crate's source, such as a spawn inside its macro, moves to its call site in this crate.
 /// Cargo's JSON, which the CLI lists, keeps the span as emitted.
 fn emit(tcx: TyCtxt<'_>, lint: &'static Lint, node: hir::HirId, span: Span, message: Message) {
 	let span = match tcx.sess.source_map().is_imported(span) {
@@ -388,67 +351,17 @@ fn has_dyn(ty: Ty<'_>) -> bool {
 		.any(|arg| arg.as_type().is_some_and(|ty| matches!(ty.kind(), ty::Dynamic(..))))
 }
 
-/// A `serde` derive's impl for an exported type.
-fn serde(tcx: TyCtxt<'_>, imp: LocalDefId) {
-	let trait_ = tcx
-		.impl_trait_ref(imp)
-		.instantiate_identity()
-		.skip_normalization()
-		.def_id;
-	// serde re-exports its traits from serde_core.
-	let krate = tcx.crate_name(trait_.krate);
-	if !matches!(krate.as_str(), "serde" | "serde_core")
-		|| !matches!(tcx.item_name(trait_).as_str(), "Serialize" | "Deserialize")
-	{
-		return;
-	}
-	let expn = tcx.def_span(imp).ctxt().outer_expn_data();
-	if !matches!(
-		expn.kind,
-		rustc_span::hygiene::ExpnKind::Macro(rustc_span::hygiene::MacroKind::Derive, _)
-	) {
-		return;
-	}
-	let ty::Adt(adt, _) = tcx.type_of(imp).instantiate_identity().skip_normalization().kind() else {
-		return;
-	};
-	let Some(local) = adt.did().as_local() else {
-		return;
-	};
-	if !exported(tcx, local) {
-		return;
-	}
-	let name = tcx.def_path_str(local);
-	let derive = tcx.item_name(trait_);
-	lint(
-		tcx,
-		SERDE_BOUNDARY,
-		local,
-		expn.call_site,
-		Message {
-			text: format!(
-				"`#[derive({derive})]` on exported `{name}` compiles its generic impl in every crate that serializes it"
-			),
-			help: "keep serde on a crate-private wire type, or use rust-lite's reflection codec",
-		},
-	);
-}
-
-/// Walks a body for spawns, async code, and collection types.
-struct Walk<'a, 'tcx> {
+/// Walks a body for spawns and async code.
+struct Walk<'tcx> {
 	tcx: TyCtxt<'tcx>,
 	typeck: &'tcx TypeckResults<'tcx>,
 	mode: Mode,
-	collections: &'a mut Collections<'tcx>,
 }
 
 // Each closure and constant is a body owner of its own, which the pass walks with its own
 // type-check results, so the walk descends into no nested body.
-impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
+impl<'tcx> Visitor<'tcx> for Walk<'tcx> {
 	fn visit_expr(&mut self, expr: &'tcx hir::Expr<'tcx>) {
-		if let Some(ty) = self.typeck.node_type_opt(expr.hir_id) {
-			self.collections.add(self.tcx, ty, expr.hir_id, expr.span);
-		}
 		self.spawn(expr);
 		if self.mode == Mode::DenyAsync
 			&& let hir::ExprKind::Closure(closure) = expr.kind
@@ -480,16 +393,9 @@ impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
 		}
 		intravisit::walk_expr(self, expr);
 	}
-
-	fn visit_pat(&mut self, pat: &'tcx hir::Pat<'tcx>) {
-		if let Some(ty) = self.typeck.node_type_opt(pat.hir_id) {
-			self.collections.add(self.tcx, ty, pat.hir_id, pat.span);
-		}
-		intravisit::walk_pat(self, pat);
-	}
 }
 
-impl<'tcx> Walk<'_, 'tcx> {
+impl<'tcx> Walk<'tcx> {
 	/// A tokio spawn of a future that is not boxed into a `dyn`.
 	fn spawn(&self, expr: &'tcx hir::Expr<'tcx>) {
 		let (callee, args) = match expr.kind {
@@ -547,80 +453,4 @@ fn boxed_dyn<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
 		_ => ty,
 	};
 	ty.is_box() && matches!(ty.boxed_ty().map(|t| t.kind()), Some(ty::Dynamic(..)))
-}
-
-/// The distinct concrete std collection types a crate compiles, each with the node and span
-/// where it first appears, whose lint levels it answers to, in the order found.
-#[derive(Default)]
-struct Collections<'tcx> {
-	seen: Vec<(Ty<'tcx>, hir::HirId, Span)>,
-}
-
-impl<'tcx> Collections<'tcx> {
-	/// Each concrete collection `ty` names, at `node`, even inside a generic type.
-	fn add(&mut self, tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, node: hir::HirId, span: Span) {
-		if ty.has_infer() || ty.references_error() {
-			return;
-		}
-		for arg in ty.walk() {
-			let Some(inner) = arg.as_type() else { continue };
-			if collection(tcx, inner).is_none() || inner.has_param() {
-				continue;
-			}
-			let inner = tcx.erase_and_anonymize_regions(inner);
-			if !self.seen.iter().any(|(t, ..)| *t == inner) {
-				self.seen.push((inner, node, span));
-			}
-		}
-	}
-
-	/// Lint each instantiation past the limit of its kind.
-	fn report(self, tcx: TyCtxt<'tcx>) {
-		let mut counts: Vec<(&'static str, usize)> = Vec::new();
-		let totals = |kind: &str| {
-			self.seen
-				.iter()
-				.filter(|(t, ..)| collection(tcx, *t) == Some(kind))
-				.count()
-		};
-		for (ty, node, span) in &self.seen {
-			let kind = collection(tcx, *ty).expect("only collections are seen");
-			let n = match counts.iter_mut().find(|(k, _)| *k == kind) {
-				Some((_, n)) => {
-					*n += 1;
-					*n
-				}
-				None => {
-					counts.push((kind, 1));
-					1
-				}
-			};
-			if n > COLLECTION_LIMIT {
-				let total = totals(kind);
-				emit(
-					tcx,
-					COLLECTION_INSTANTIATIONS,
-					*node,
-					*span,
-					Message {
-						text: format!(
-							"`{ty}` is distinct `{kind}` instantiation {n} of {total} in this crate, past {COLLECTION_LIMIT}"
-						),
-						help: "reuse an instantiation, or erase the collection with rust-lite's collections",
-					},
-				);
-			}
-		}
-	}
-}
-
-/// The std collection `ty` is, if it is one.
-fn collection(tcx: TyCtxt<'_>, ty: Ty<'_>) -> Option<&'static str> {
-	let ty::Adt(adt, _) = ty.kind() else {
-		return None;
-	};
-	let name = tcx.get_diagnostic_name(adt.did())?;
-	["HashMap", "HashSet", "BTreeMap", "BTreeSet"]
-		.into_iter()
-		.find(|kind| name.as_str() == *kind)
 }

@@ -18,20 +18,8 @@ version = "0.0.0"
 name = "fixture"
 version = "0.0.0"
 dependencies = [
- "serde",
  "tokio",
 ]
-
-[[package]]
-name = "serde"
-version = "0.0.0"
-dependencies = [
- "serde_derive",
-]
-
-[[package]]
-name = "serde_derive"
-version = "0.0.0"
 
 [[package]]
 name = "tokio"

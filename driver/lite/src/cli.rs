@@ -1,6 +1,7 @@
 //! The command line: check the workspace with this binary as rustc, which lints the
 //! selected packages' crates as it compiles them.
 
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufRead, BufReader, IsTerminal};
 use std::path::PathBuf;
@@ -81,10 +82,10 @@ fn parse(args: &[String]) -> Result<Option<Args>, String> {
 		}
 	}
 	let mut cargo = cargo.unwrap_or_default();
+	// Cargo takes `--exclude` only with `--workspace`, which it then still needs.
 	let selects = |a: &String| {
-		matches!(a.as_str(), "-p" | "--package" | "--workspace" | "--all" | "--exclude")
+		matches!(a.as_str(), "-p" | "--package" | "--workspace" | "--all")
 			|| a.starts_with("--package=")
-			|| a.starts_with("--exclude=")
 			|| (a.starts_with("-p") && !a.starts_with("--"))
 	};
 	if !cargo.iter().any(selects) {
@@ -145,12 +146,16 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		.map_err(|err| format!("running cargo: {err}"))?;
 	let stdout = child.stdout.take().expect("piped");
 	let mut violations = Vec::new();
+	// rust2_driver compiles a crate again when rustc would reuse metadata naming stale
+	// sources, after the stopped session has reported, so cargo passes on, and then replays,
+	// each of that crate's messages twice. A repeat is that, since rustc reports each once.
+	let mut seen = HashSet::new();
 	for line in BufReader::new(stdout).lines() {
 		let line = line.map_err(|err| format!("reading cargo's output: {err}"))?;
 		let Ok(message) = serde_json::from_str::<Value>(&line) else {
 			continue;
 		};
-		if message["reason"] != "compiler-message" {
+		if message["reason"] != "compiler-message" || !seen.insert(line.clone()) {
 			continue;
 		}
 		let diagnostic = &message["message"];
