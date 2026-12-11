@@ -4,7 +4,7 @@ What [rust2-ffi](../../ffi/README.md)'s bindings cost over Rust, per language, o
 stand-in `just ffi bench` exports, against BoltFFI's numbers below as targets.
 
 ```bash
-mbx setup  # once: the warm export rows build through mbx's Cargo shim, 2.0 or later
+mbx setup  # once: the warm export rows build through mbx's Cargo shim, 1.32 or later (measured on 2.0)
 nix develop .#bench --command just ffi bench  # build, run 3 rounds, and write ffi/target/bench/report.md
 nix develop .#bench --command just ffi bench-run 5  # rerun what `bench` built, 5 rounds
 nix develop .#android --command just ffi bench-android  # the Kotlin rows on HotSpot and on the Android device adb reaches
@@ -1164,8 +1164,10 @@ warm run's `mbx explain --last`:
 The web exports, which mbx 1.31 served only in part (76 of 180 crates over the MIR sysroot,
 every crate but std's 13 under `-Zbuild-std`, `/nix/store` paths being unkeyed), measured
 again 2026-12-10 on **fedora**, a shared host, at rust2 `03f8cf16bc` with mbx 2.0.0 and a
-release rust2-ffi, the same way: each from an emptied target into a fresh store of its own,
-cold then warm, 3 rounds, medians, `just ffi bench-run`'s steps for these two rows alone.
+release rust2-ffi, each from an emptied target into a fresh store of its own, 3 rounds,
+medians. The warm run is `just ffi bench-run`'s. The cold one is not: it is the run through
+mbx that fills the store, which `bench-run` leaves untimed, so it carries the cost of
+storing each crate, where `bench-run`'s uncached cold run, mbx's shim off, does not.
 The load average, the mean of the 1-minute values before and after each run, was 33 to 45
 over the cold runs and 27 to 48 over the warm ones, so the wall times carry it. The last
 column is each warm cargo's own `mbx[cache]` line, the facade's check and then the walk's:
@@ -1177,7 +1179,7 @@ column is each warm cargo's own `mbx[cache]` line, the facade's check and then t
 
 - **Native**: every crate but the facade is served, and the warm export costs a tenth of
   the cold one's CPU.
-- **Web**: every crate is served, std's included, as the second table shows.
+- **Web**: mbx serves every dependency crate, std's included under `-Zbuild-std`; the facade and the walk's glue still run, and the walk's 4 hits are mbx's too.
 - **The walk**, the glue crate's second check, compiles the glue's build script and library
   under the wrapper, which analyzes the library and so cannot be served; it reuses every
   other crate from the check's target directory.

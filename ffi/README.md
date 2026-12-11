@@ -2339,8 +2339,7 @@ consumers, so neither waits on a registry.
   reach, std's included, and into C and whatever Rust the C calls back, so a new std needs
   no change here: every crate builds with `-Zalways-encode-mir`, as every export's does
   for its [leaves](#python), std's from the dev shell's MIR sysroot or else
-  `-Zbuild-std`, which doubles the export's peak memory, as
-  [measured](../bench/ffi/README.md#the-exports-build-cost).
+  `-Zbuild-std`.
   A C function or static no linked library defines, which would fail the module's link, is
   refused the same way, as is a call into wasm-bindgen, whose imports on `wasm32-wasip1`
   compile to stubs that panic. `thread::Builder::spawn` and a socket's `connect` and `bind`

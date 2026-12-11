@@ -11,7 +11,7 @@ Non-goals: replacing Cargo's build graph scheduler (owned by [graph-and-cache](/
 Decided 2026-12-10 (maintainer, `/quest-plan`):
 - ✅ Discover real inputs via verbatim flag hashing + linker depfiles + Linux unprivileged mount namespace and read tracing, rather than maintaining a static flag allowlist (rejected: Linux-only tracing with macOS/Windows link bypasses; pure static flag modeling like `mbx`).
 - ✅ Ship on stock `rustc` first (rejected: shipping a patched `rustc` toolchain from day one).
-- ✅ Drop upstream-blocked `mbx` quests (`ffi-step-once-mbx`, `ts-mbx-deps`) now while keeping `ci-setup-mbx`, `driver-mbx-shim`, and `mbx-nix-store` in `m0` as short-term band-aids until cutover (`#1250`, `#1446`, and `#1549` close in [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md) once active workflows switch off `mbx`).
+- ✅ Drop upstream-blocked `mbx` quests (`ffi-step-once-mbx`, `ts-mbx-deps`) now while keeping `ci-setup-mbx` and `driver-mbx-shim` in `m0` as short-term band-aids until cutover (`#1250`, `#1446`, and `#1549` close in [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md) once active workflows switch off `mbx`).
 
 Implementation:
 - **Cross-OS path normalization, semantic flag keying, and post-compile diagnostic replay:**
