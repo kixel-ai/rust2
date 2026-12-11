@@ -152,7 +152,9 @@ impl Client {
 			.await?;
 		let mut sets = Vec::new();
 		loop {
-			match reply(&mut stream).await? {
+			// Sets fetched from the remote cache can outlast an IPC frame's idle timeout. The fetch fails once
+			// it stops making progress.
+			match slow_reply(&mut stream).await? {
 				Reply::InputSet(set) if sets.len() < RECENT_SETS as usize => {
 					sets.push(serde_json::from_str(set.get())?)
 				}

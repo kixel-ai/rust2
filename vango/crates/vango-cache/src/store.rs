@@ -347,6 +347,27 @@ impl Store {
 		let scope = scope.name();
 		let key = result.key.as_bytes().as_slice();
 		let mut state = self.state();
+		// An upload omits a blob it was told this scope holds. Anything else could read or probe another
+		// scope's blob by naming its digest, so this runs before any global lookup or install.
+		let mut omitted = Vec::new();
+		for (index, digest) in digests.iter().enumerate() {
+			let Some(digest) = *digest else { continue };
+			if staged.path(index).try_exists()? {
+				continue;
+			}
+			let held = state
+				.db
+				.query_row(
+					"SELECT 1 FROM outputs WHERE scope = ?1 AND digest = ?2 LIMIT 1",
+					params![scope, digest.as_bytes().as_slice()],
+					|_| Ok(()),
+				)
+				.optional()?;
+			if held.is_none() {
+				return Err(Error::Omitted);
+			}
+			omitted.push(digest);
+		}
 		let mut damaged = Vec::new();
 		for (output, digest) in result.outputs.iter().zip(&digests) {
 			let Some(digest) = *digest else { continue };
@@ -366,8 +387,12 @@ impl Store {
 				_ => {}
 			}
 		}
-		// Unindex a damaged copy before committing, so this commit installs the fresh one.
+		// Unindex a damaged copy before committing, so this commit installs the fresh one. An omitted blob
+		// that is damaged has no fresh copy.
 		self.invalidate(&mut state, &damaged)?;
+		if damaged.iter().any(|digest| omitted.contains(digest)) {
+			return Err(Error::Omitted);
+		}
 		let used = state.tick();
 		let tx = state.db.transaction()?;
 		let stored = tx
@@ -402,21 +427,6 @@ impl Store {
 						let indexed = tx
 							.query_row("SELECT 1 FROM blobs WHERE digest = ?1", [bytes], |_| Ok(()))
 							.optional()?;
-						// An upload omits a blob it was told this scope holds. Anything else could read another
-						// scope's blob by naming its digest.
-						let omitted = !path.try_exists()?;
-						if omitted
-							&& tx
-								.query_row(
-									"SELECT 1 FROM outputs WHERE scope = ?1 AND digest = ?2 LIMIT 1",
-									params![scope, bytes],
-									|_| Ok(()),
-								)
-								.optional()?
-								.is_none()
-						{
-							return Err(Error::Omitted);
-						}
 						if indexed.is_none() {
 							self.install(&path, &dest)?;
 							added += output.size;

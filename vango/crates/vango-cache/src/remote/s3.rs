@@ -1,6 +1,8 @@
 //! An immutable S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2) signed with SigV4. Objects
 //! are zstd-compressed, written once, and checked with `HEAD` before each `PUT`, so a recompiled
-//! identical output never pays for an upload or a rejected conditional write.
+//! identical output never pays for an upload or a rejected conditional write. A credential without an
+//! unconditioned `s3:ListBucket` reads a missing object as `403`, so a `403` is settled with a listing of
+//! that exact key, which a policy scoped by `s3:prefix` allows.
 //!
 //! Layout under the prefix, per namespace, so bucket policies can isolate each trust tier:
 //! `<ns>/ac/<key>` holds an action's manifest and inline outputs, `<ns>/cas/<digest>` a blob, and
@@ -15,11 +17,11 @@ use std::{
 };
 
 use aws_lc_rs::{digest, hmac};
-use reqwest::{Method, RequestBuilder, StatusCode};
+use reqwest::{Method, RequestBuilder, Response, StatusCode};
 
 use super::{
 	CONNECT, Fault, Manifest, Publication, RemoteCas, RemoteHit, small_body, status,
-	stream::{self, Codec},
+	stream::{self, Codec, Progress},
 	write_blob,
 };
 use crate::{CommitOutcome, Digest, Error, InputSet, Namespace, Result, model::FRAME, model::RECENT_SETS};
@@ -27,6 +29,8 @@ use crate::{CommitOutcome, Digest, Error, InputSet, Namespace, Result, model::FR
 const CODEC: Codec = Codec::Zstd;
 /// The SHA-256 of an empty payload.
 const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+/// How long a conditional write refused as conflicting waits for the other write to land.
+const CONFLICT_RETRY: Duration = Duration::from_secs(1);
 /// Bodies are sent over TLS, which already protects their integrity.
 const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
 
@@ -112,10 +116,10 @@ impl Client {
 				(format!("https://{host}"), host, "/".into())
 			}
 		};
-		// HTTP/1.1 has no keepalive pings, so a stalled reply, even to a fully sent upload, fails here.
+		// HTTP/1.1 has no keepalive pings, so `send` fails a request that stops moving bytes. A client-wide
+		// read timeout would instead cap an upload's whole duration, since S3 replies only once it ends.
 		let http = reqwest::Client::builder()
 			.connect_timeout(CONNECT)
-			.read_timeout(stream::IDLE)
 			.build()
 			.map_err(io::Error::other)?;
 		Ok(Self {
@@ -187,44 +191,90 @@ impl Client {
 		request
 	}
 
+	/// `GET` or `HEAD` an object, `Fault::Gone` if it does not exist.
+	async fn get(&self, method: Method, key: &str) -> std::result::Result<Response, Fault> {
+		let response = check(send(self.request(method, Some(key), &[], EMPTY), &Progress::new()).await?).await;
+		match response {
+			Err(Fault::Denied) if !self.listed(key).await? => Err(Fault::Gone),
+			response => response,
+		}
+	}
+
 	/// Whether an object exists.
 	async fn exists(&self, key: &str) -> std::result::Result<bool, Fault> {
-		match status(self.request(Method::HEAD, Some(key), &[], EMPTY).send().await?) {
+		match self.get(Method::HEAD, key).await {
 			Ok(_) => Ok(true),
 			Err(Fault::Gone) => Ok(false),
 			Err(fault) => Err(fault),
 		}
 	}
 
-	/// Publication a spooled body. `exclusive` refuses to replace an existing object, returning `false`.
-	async fn upload(&self, key: &str, mut file: File, exclusive: bool) -> std::result::Result<bool, Fault> {
-		let size = file.seek(io::SeekFrom::End(0))?;
-		file.rewind()?;
-		let body = stream::produce(Some(size), move |writer| {
-			io::copy(&mut file, writer)?;
-			Ok(())
-		});
-		let mut request = self
-			.request(Method::PUT, Some(key), &[], UNSIGNED)
-			.header(http::header::CONTENT_LENGTH, size);
-		if exclusive {
-			request = request.header(http::header::IF_NONE_MATCH, "*");
+	/// Up to `limit` keys starting with `prefix`, in order.
+	async fn list(&self, prefix: &str, limit: u32) -> std::result::Result<Vec<String>, Fault> {
+		let limit = limit.to_string();
+		let query = [("list-type", "2"), ("prefix", prefix), ("max-keys", &limit)];
+		let response = check(send(self.request(Method::GET, None, &query, EMPTY), &Progress::new()).await?).await?;
+		let listing = String::from_utf8(small_body(response, FRAME).await?)
+			.map_err(|_| Fault::Failed("S3 listing is not UTF-8".into()))?;
+		keys(&listing)
+			.map(|key| {
+				// Each key is the prefix and URL-safe characters, so it needs no unescaping.
+				if !key.starts_with(prefix) || !key.bytes().all(|byte| byte.is_ascii_graphic()) {
+					return Err(Fault::Failed("S3 listing returned an unexpected key".into()));
+				}
+				Ok(key.to_owned())
+			})
+			.collect()
+	}
+
+	/// Whether a listing finds exactly `key`, which settles a `403` on reading it.
+	async fn listed(&self, key: &str) -> std::result::Result<bool, Fault> {
+		Ok(self.list(key, 1).await?.iter().any(|listed| listed == key))
+	}
+
+	/// Upload a spooled body. `exclusive` refuses to replace an existing object, returning `false`.
+	async fn upload(&self, key: &str, file: &File, exclusive: bool) -> std::result::Result<bool, Fault> {
+		// Another conditional write of the same key in flight gets `409`, to be retried once it settles.
+		for attempt in 0..2 {
+			if attempt > 0 {
+				tokio::time::sleep(CONFLICT_RETRY).await;
+			}
+			let mut file = file.try_clone()?;
+			let size = file.seek(io::SeekFrom::End(0))?;
+			file.rewind()?;
+			let body = stream::produce(Some(size), move |writer| {
+				io::copy(&mut file, writer)?;
+				Ok(())
+			});
+			let progress = body.progress();
+			let mut request = self
+				.request(Method::PUT, Some(key), &[], UNSIGNED)
+				.header(http::header::CONTENT_LENGTH, size);
+			if exclusive {
+				request = request.header(http::header::IF_NONE_MATCH, "*");
+			}
+			let response = send(request.body(reqwest::Body::wrap(body)), &progress).await?;
+			match response.status() {
+				StatusCode::PRECONDITION_FAILED if exclusive => return Ok(false),
+				StatusCode::CONFLICT if exclusive => continue,
+				_ => {
+					check(response).await?;
+					return Ok(true);
+				}
+			}
 		}
-		let response = request.body(reqwest::Body::wrap(body)).send().await?;
-		if exclusive && response.status() == StatusCode::PRECONDITION_FAILED {
-			return Ok(false);
-		}
-		status(response)?;
-		Ok(true)
+		Err(Fault::Failed(
+			"S3 kept refusing a conditional write as conflicting".into(),
+		))
 	}
 
 	pub async fn put(&self, namespace: Namespace, upload: &Publication) -> std::result::Result<CommitOutcome, Fault> {
 		let manifest = &upload.manifest;
 		let key = manifest.result.key;
 		let action = self.key(namespace, "ac", key);
-		if self.exists(&action).await? {
-			return Ok(CommitOutcome::AlreadyPresent);
-		}
+		let present = self.exists(&action).await?;
+		// Every blob is checked even under an existing action, since lifecycle rules can expire a blob that
+		// newer actions still reuse, and only a later upload restores it.
 		for (blob, file) in upload.blobs.iter().enumerate() {
 			let (_, digest, size) = manifest
 				.blob(blob)
@@ -244,7 +294,10 @@ impl Client {
 			})
 			.await
 			.map_err(io::Error::other)??;
-			self.upload(&object, spooled, false).await?;
+			self.upload(&object, &spooled, false).await?;
+		}
+		if present {
+			return Ok(CommitOutcome::AlreadyPresent);
 		}
 		if let Some(observation) = &manifest.result.observation {
 			let stamp = u64::MAX - millis(SystemTime::now());
@@ -255,7 +308,7 @@ impl Client {
 			);
 			let mut file = tempfile::tempfile()?;
 			serde_json::to_writer(&mut file, &observation.inputs).map_err(Error::from)?;
-			self.upload(&object, file, false).await?;
+			self.upload(&object, &file, false).await?;
 		}
 		let manifest = manifest.clone();
 		let inline = upload.inline.clone();
@@ -266,21 +319,23 @@ impl Client {
 		})
 		.await
 		.map_err(io::Error::other)??;
-		Ok(match self.upload(&action, spooled, true).await? {
+		Ok(match self.upload(&action, &spooled, true).await? {
 			true => CommitOutcome::Stored,
 			false => CommitOutcome::AlreadyPresent,
 		})
 	}
 
 	pub async fn probe(&self) -> bool {
-		self.request(Method::HEAD, None, &[], EMPTY).send().await.is_ok()
+		send(self.request(Method::HEAD, None, &[], EMPTY), &Progress::new())
+			.await
+			.is_ok()
 	}
 }
 
 impl RemoteCas for Client {
 	async fn get_action(&self, namespace: Namespace, key: Digest) -> std::result::Result<Option<RemoteHit>, Fault> {
 		let object = self.key(namespace, "ac", key);
-		let response = match status(self.request(Method::GET, Some(&object), &[], EMPTY).send().await?) {
+		let response = match self.get(Method::GET, &object).await {
 			Err(Fault::Gone) => return Ok(None),
 			response => response?,
 		};
@@ -307,7 +362,7 @@ impl RemoteCas for Client {
 	) -> std::result::Result<(), Fault> {
 		let (_, digest, size) = hit.manifest.blob(blob).ok_or(Error::Invalid("unknown remote blob"))?;
 		let object = self.key(namespace, "cas", digest);
-		let response = status(self.request(Method::GET, Some(&object), &[], EMPTY).send().await?)?;
+		let response = self.get(Method::GET, &object).await?;
 		let dest = dest.to_path_buf();
 		stream::consume(reqwest::Body::from(response), move |reader| {
 			write_blob(&mut CODEC.decoder(reader)?, &dest, digest, size).map_err(io::Error::other)
@@ -322,18 +377,9 @@ impl RemoteCas for Client {
 		invocation: Digest,
 	) -> std::result::Result<Vec<InputSet>, Fault> {
 		let prefix = format!("{}/", self.key(namespace, "inputs", invocation));
-		let limit = RECENT_SETS.to_string();
-		let query = [("list-type", "2"), ("prefix", prefix.as_str()), ("max-keys", &limit)];
-		let response = status(self.request(Method::GET, None, &query, EMPTY).send().await?)?;
-		let listing = String::from_utf8(small_body(response, FRAME).await?)
-			.map_err(|_| Fault::Failed("S3 listing is not UTF-8".into()))?;
 		let mut sets = Vec::new();
-		for object in keys(&listing).take(RECENT_SETS as usize) {
-			// Each key is the prefix and a stamp, both URL-safe, so it needs no unescaping.
-			if !object.starts_with(&prefix) || !object.bytes().all(|byte| byte.is_ascii_graphic()) {
-				return Err(Fault::Failed("S3 listing returned an unexpected key".into()));
-			}
-			let response = match status(self.request(Method::GET, Some(object), &[], EMPTY).send().await?) {
+		for object in self.list(&prefix, RECENT_SETS).await?.iter().take(RECENT_SETS as usize) {
+			let response = match self.get(Method::GET, object).await {
 				Err(Fault::Gone) => continue,
 				response => response?,
 			};
@@ -342,6 +388,31 @@ impl RemoteCas for Client {
 		}
 		Ok(sets)
 	}
+}
+
+/// Send a request, failing once it moves no bytes for `IDLE`. An upload's body ticks `progress` as it is
+/// sent, so the wait for S3's reply, which starts once the body ends, gets a whole idle window.
+async fn send(request: RequestBuilder, progress: &Progress) -> std::result::Result<Response, Fault> {
+	Ok(progress.guard(request.send()).await??)
+}
+
+/// Turn a reply's failure status into a fault. A `403` is a missing grant only when S3 says
+/// `AccessDenied`; an expired or invalid credential is `Unauthenticated`, and a later request may pass.
+async fn check(response: Response) -> std::result::Result<Response, Fault> {
+	if response.status() != StatusCode::FORBIDDEN {
+		return status(response);
+	}
+	let body = small_body(response, FRAME).await?;
+	let body = String::from_utf8_lossy(&body);
+	let code = body
+		.split_once("<Code>")
+		.and_then(|(_, rest)| rest.split_once("</Code>"))
+		.map(|(code, _)| code);
+	Err(match code {
+		// A `HEAD` reply has no body to name its reason.
+		Some("AccessDenied") | None => Fault::Denied,
+		Some(_) => Fault::Unauthenticated,
+	})
 }
 
 /// The `<Key>` values of a ListObjectsV2 reply, in order.

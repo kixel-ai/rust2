@@ -97,11 +97,13 @@ pub struct Grants {
 /// GitHub Actions OIDC verification. A token must name the `vango` audience and a listed repository
 /// owner. It reads its repository's visibility namespace (`public`, or `private` for private and
 /// internal repositories) and the matching release namespace. It writes the visibility namespace only
-/// from a `merge_group` run or a `push` to a protected branch, so pull requests and tags only read.
+/// from a `merge_group` run or a `push` to `main` or `release`, so pull requests, tags, and other
+/// branches only read.
 pub struct Oidc {
 	/// The token issuer, whose `/.well-known/jwks` holds its signing keys.
 	pub issuer: String,
-	pub owners: Vec<String>,
+	/// Repository owners' numeric GitHub IDs, which survive a rename.
+	pub owners: Vec<u64>,
 }
 
 impl Oidc {
@@ -211,7 +213,11 @@ impl Service {
 					},
 				}
 			};
-			tcp.set_nodelay(true)?;
+			// Such as a peer that reset right after connecting, which costs only its own connection.
+			if let Err(error) = tcp.set_nodelay(true) {
+				eprintln!("vangod: hub connection setup failed: {error}");
+				continue;
+			}
 			let service = self.clone();
 			tokio::spawn(async move {
 				let _permit = permit;
@@ -232,9 +238,15 @@ impl Service {
 		}
 	}
 
-	/// Drop leases idle past their expiry. A transfer in progress still holds its own pin.
+	/// Drop leases idle past their expiry. A lease with a read still streaming is not idle: its idle period
+	/// starts over, so the restore's next read finds it however long this one takes.
 	fn reap(&self, now: Instant) {
-		self.leases().live.retain(|_, pinned| pinned.expires > now);
+		self.leases().live.retain(|_, pinned| {
+			if Arc::strong_count(&pinned.lease) > 1 {
+				pinned.expires = now + LEASE;
+			}
+			pinned.expires > now
+		});
 	}
 
 	#[cfg(test)]

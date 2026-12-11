@@ -69,6 +69,8 @@ pub(crate) fn stalled() -> io::Error {
 pub(crate) struct ChannelBody {
 	chunks: mpsc::Receiver<Chunk>,
 	size: Option<u64>,
+	/// Ticks as the body's reader takes each chunk.
+	progress: Progress,
 }
 
 impl ChannelBody {
@@ -83,7 +85,13 @@ impl ChannelBody {
 		Self {
 			chunks,
 			size: Some(size),
+			progress: Progress::new(),
 		}
+	}
+
+	/// When the body's reader last took a chunk.
+	pub fn progress(&self) -> Progress {
+		self.progress.clone()
 	}
 }
 
@@ -92,9 +100,11 @@ impl Body for ChannelBody {
 	type Error = io::Error;
 
 	fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<io::Result<Frame<Bytes>>>> {
-		self.chunks
-			.poll_recv(cx)
-			.map(|chunk| chunk.map(|chunk| chunk.map(Frame::data)))
+		let chunk = self.chunks.poll_recv(cx);
+		if let Poll::Ready(Some(Ok(_))) = chunk {
+			self.progress.tick();
+		}
+		chunk.map(|chunk| chunk.map(|chunk| chunk.map(Frame::data)))
 	}
 
 	fn size_hint(&self) -> SizeHint {
@@ -151,19 +161,25 @@ pub(crate) fn produce(
 ) -> ChannelBody {
 	let (sender, chunks) = mpsc::channel(DEPTH);
 	let runtime = Handle::current();
+	let progress = Progress::new();
+	let body = ChannelBody {
+		chunks,
+		size,
+		progress: progress.clone(),
+	};
 	spawn_blocking(move || {
 		let mut writer = ChannelWriter {
 			sender,
 			buffer: Vec::with_capacity(CHUNK),
 			runtime,
-			progress: Progress::new(),
+			progress,
 		};
 		if let Err(error) = write(&mut writer).and_then(|()| writer.flush()) {
 			// A reader that is gone or stalled has failed already.
 			let _ = writer.sender.try_send(Err(error));
 		}
 	});
-	ChannelBody { chunks, size }
+	body
 }
 
 /// A blocking reader over a body an async feeder delivers.

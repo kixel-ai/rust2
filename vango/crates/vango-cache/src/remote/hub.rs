@@ -150,6 +150,9 @@ impl Client {
 			.body(reqwest::Body::wrap(body))
 			.send()
 			.await?;
+		if response.status() == reqwest::StatusCode::CONFLICT {
+			return Err(Fault::Omitted);
+		}
 		let body = small_body(status(response)?, CHUNK).await?;
 		Ok(serde_json::from_slice(&body).map_err(Error::from)?)
 	}

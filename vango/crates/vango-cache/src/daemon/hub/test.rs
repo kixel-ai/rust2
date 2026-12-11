@@ -269,9 +269,13 @@ async fn grants_isolate_namespaces() {
 		fixture.hub("private-ci").get_action(Public, key).await,
 		Err(Fault::Denied)
 	));
+	// An unknown token is a credential failure a rotated token can clear, not a missing grant.
 	let stranger = HubClient::new(&fixture.url, fixture.path("public-ci-typo")).unwrap();
 	std::fs::write(fixture.path("public-ci-typo"), "public-cj").unwrap();
-	assert!(matches!(stranger.get_action(Public, key).await, Err(Fault::Denied)));
+	assert!(matches!(
+		stranger.get_action(Public, key).await,
+		Err(Fault::Unauthenticated)
+	));
 }
 
 #[tokio::test]
@@ -298,6 +302,13 @@ async fn an_upload_cannot_claim_another_namespaces_blob() {
 		public.send(Public, &claim, vec![true]).await,
 		Err(Fault::Omitted)
 	));
+	// Declaring another size cannot probe whether the store holds the digest elsewhere.
+	let mut probe = publication(&fixture, blake3::hash(b"probe"), &secret);
+	probe.manifest.result.outputs[1].size += 1;
+	assert!(matches!(
+		public.send(Public, &probe, vec![true]).await,
+		Err(Fault::Omitted)
+	));
 	// Sending the bytes proves possession, and the store keeps one copy.
 	assert_eq!(public.put(Public, &claim).await.unwrap(), CommitOutcome::Stored);
 	assert_eq!(fixture.local.stats().await.unwrap().blobs, 1);
@@ -306,4 +317,37 @@ async fn an_upload_cannot_claim_another_namespaces_blob() {
 	forged.manifest.blobs = vec![blake3::hash(b"something else")];
 	assert!(public.send(Public, &forged, vec![false]).await.is_err());
 	assert_eq!(fixture.local.stats().await.unwrap().actions, 2);
+}
+
+#[tokio::test]
+async fn a_lease_outlives_its_expiry_while_a_read_streams() {
+	let fixture = Fixture::new(&[("reader", grants(&[Namespace::Local], &[]))]).await;
+	let key = blake3::hash(b"key");
+	// Incompressible and larger than the stream's buffers, so its read stays open until drained.
+	let mut blob = vec![0; 8 * 1024 * 1024];
+	blake3::Hasher::new().update(b"seed").finalize_xof().fill(&mut blob);
+	fixture.local.commit(submission(key, &blob, None)).await.unwrap();
+	let hub = fixture.hub("reader");
+	let hit = hub.get_action(Namespace::Local, key).await.unwrap().unwrap();
+
+	// Start reading the blob without draining it, as a slow link would.
+	let http = reqwest::Client::builder().http2_prior_knowledge().build().unwrap();
+	let lease = hit.lease.unwrap();
+	let reading = http
+		.get(format!("{}/v1/local/lease/{lease}/1", fixture.url))
+		.bearer_auth("reader")
+		.send()
+		.await
+		.unwrap();
+	assert!(reading.status().is_success());
+	fixture.service.reap(Instant::now() + 2 * LEASE);
+	drop(reading);
+
+	// The restore's next read still finds its lease.
+	assert_eq!(
+		fetch(&hub, Namespace::Local, &hit, &fixture.path("restored"))
+			.await
+			.unwrap(),
+		blob
+	);
 }

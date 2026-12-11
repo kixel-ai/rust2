@@ -9,7 +9,7 @@ use std::{
 	process::{Child, Command, Stdio},
 	sync::{
 		Arc, Mutex,
-		atomic::{AtomicBool, Ordering},
+		atomic::{AtomicBool, AtomicUsize, Ordering},
 	},
 	time::{Duration, Instant},
 };
@@ -216,6 +216,32 @@ async fn a_hub_shares_commits_between_daemons() {
 }
 
 #[tokio::test]
+async fn a_rejected_token_fails_its_upload_until_the_token_rotates() {
+	let hub = hub();
+	fs::write(hub.path("token"), "expired").unwrap();
+	let daemon = hub_client(&hub);
+	daemon
+		.client()
+		.commit(submission(hash("first"), &blob(5, 200_000), None))
+		.await
+		.unwrap();
+	let flush = daemon.run(&["flush"]);
+	assert!(!flush.status.success());
+	let uploads: serde_json::Value = serde_json::from_slice(&flush.stdout).unwrap();
+	assert_eq!((&uploads["failed"], &uploads["denied"]), (&1.into(), &0.into()));
+
+	// The rotated token is read for the next upload.
+	fs::write(hub.path("token"), "secret").unwrap();
+	daemon
+		.client()
+		.commit(submission(hash("second"), &blob(6, 200_000), None))
+		.await
+		.unwrap();
+	let uploads = daemon.client().flush().await.unwrap();
+	assert_eq!((uploads.stored, uploads.failed, uploads.denied), (1, 1, 0));
+}
+
+#[tokio::test]
 async fn flush_reports_failed_uploads_and_an_unreachable_remote_misses_fast() {
 	let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
 	let url = format!("http://{}", closed.local_addr().unwrap());
@@ -256,6 +282,11 @@ struct Bucket {
 	objects: Mutex<BTreeMap<String, Bytes>>,
 	puts: Mutex<HashMap<String, usize>>,
 	throttle: AtomicBool,
+	/// Answer a missing object's `GET` or `HEAD` with `403`, as AWS does for a credential whose
+	/// `s3:ListBucket` is conditioned on `s3:prefix`.
+	scoped: AtomicBool,
+	/// Conditional writes still to refuse with `409`, as AWS does while another is in flight.
+	conflicts: AtomicUsize,
 }
 
 impl Bucket {
@@ -332,11 +363,29 @@ impl Bucket {
 			Method::HEAD | Method::GET => match self.objects.lock().unwrap().get(&key) {
 				Some(body) if request.method() == Method::GET => reply(StatusCode::OK, body.clone()),
 				Some(_) => reply(StatusCode::OK, Bytes::new()),
+				None if self.scoped.load(Ordering::Relaxed) && request.method() == Method::HEAD => {
+					reply(StatusCode::FORBIDDEN, Bytes::new())
+				}
+				None if self.scoped.load(Ordering::Relaxed) => reply(
+					StatusCode::FORBIDDEN,
+					Bytes::from_static(b"<Error><Code>AccessDenied</Code></Error>"),
+				),
 				None => reply(StatusCode::NOT_FOUND, Bytes::new()),
 			},
 			Method::PUT => {
 				let exclusive = request.headers().get("if-none-match").is_some();
 				let body = request.into_body().collect().await.unwrap().to_bytes();
+				if exclusive
+					&& self
+						.conflicts
+						.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1))
+						.is_ok()
+				{
+					return reply(
+						StatusCode::CONFLICT,
+						Bytes::from_static(b"<Error><Code>ConditionalRequestConflict</Code></Error>"),
+					);
+				}
 				let mut objects = self.objects.lock().unwrap();
 				if exclusive && objects.contains_key(&key) {
 					return reply(StatusCode::PRECONDITION_FAILED, Bytes::new());
@@ -406,7 +455,8 @@ async fn an_s3_bucket_takes_each_object_once() {
 		.commit(submission(first, &bytes, Some(observation)))
 		.await
 		.unwrap();
-	// The same output from another action.
+	// The same output from another action, uploaded after the first so its existence check finds it.
+	producer.client().flush().await.unwrap();
 	producer
 		.client()
 		.commit(submission(hash("second"), &bytes, None))
@@ -439,6 +489,35 @@ async fn an_s3_bucket_takes_each_object_once() {
 		cold.client().status().await.unwrap().remote.unwrap().health,
 		Health::Healthy
 	);
+	// Recompiling the action uploads the expired blob again, though the action itself is present.
+	cold.client()
+		.commit(submission(hash("second"), &bytes, None))
+		.await
+		.unwrap();
+	let uploads = cold.client().flush().await.unwrap();
+	assert_eq!((uploads.present, uploads.failed), (1, 0));
+	assert_eq!(bucket.puts(&format!("ci/local/cas/{digest}")), 2);
+	assert_eq!(restore(&s3_daemon(&endpoint), hash("second")).await.unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn a_prefix_scoped_credential_misses_and_writes_cleanly() {
+	let (bucket, endpoint) = Bucket::serve().await;
+	bucket.scoped.store(true, Ordering::Relaxed);
+	let daemon = s3_daemon(&endpoint);
+	assert!(restore(&daemon, hash("action")).await.is_none());
+	let bytes = blob(4, 300_000);
+	daemon
+		.client()
+		.commit(submission(hash("action"), &bytes, None))
+		.await
+		.unwrap();
+	// Another runner's conditional write of the same action is in flight, so S3 asks for a retry.
+	bucket.conflicts.store(1, Ordering::Relaxed);
+	let uploads = daemon.client().flush().await.unwrap();
+	assert_eq!((uploads.stored, uploads.denied, uploads.failed), (1, 0, 0));
+	assert_eq!(bucket.conflicts.load(Ordering::Relaxed), 0);
+	assert_eq!(restore(&s3_daemon(&endpoint), hash("action")).await.unwrap(), bytes);
 }
 
 #[tokio::test]

@@ -11,7 +11,11 @@ fn trickle(gap: Duration, count: usize) -> ChannelBody {
 			}
 		}
 	});
-	ChannelBody { chunks, size: None }
+	ChannelBody {
+		chunks,
+		size: None,
+		progress: Progress::new(),
+	}
 }
 
 /// Drain a piped body without a blocking thread, which would hold the paused clock still.
@@ -55,6 +59,29 @@ async fn a_send_fails_once_its_reader_stalls() {
 	assert_eq!(error.kind(), io::ErrorKind::TimedOut);
 	assert_eq!(started.elapsed(), IDLE);
 	chunks.close();
+}
+
+/// An upload whose peer takes a chunk every `gap`, then replies once it has all `count`.
+async fn upload(gap: Duration, count: usize) -> io::Result<()> {
+	let body = trickle(Duration::ZERO, count);
+	let progress = body.progress();
+	let peer = async move {
+		tokio::pin!(body);
+		while let Some(frame) = std::future::poll_fn(|cx| body.as_mut().poll_frame(cx)).await {
+			frame.unwrap();
+			tokio::time::sleep(gap).await;
+		}
+	};
+	progress.guard(peer).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_upload_waits_for_its_reply_as_long_as_its_body_moves() {
+	let started = Instant::now();
+	upload(Duration::from_secs(9), 14).await.unwrap();
+	assert!(started.elapsed() > Duration::from_secs(120));
+	let error = upload(Duration::from_secs(11), 3).await.unwrap_err();
+	assert_eq!(error.kind(), io::ErrorKind::TimedOut);
 }
 
 #[test]

@@ -359,16 +359,22 @@ impl Server {
 			}
 			Request::Get { namespace, key } => {
 				let scope = access.scope(namespace, false)?;
-				let mut held = peer.socket.buffer().await?;
+				let held = peer.socket.buffer().await?;
 				let store = self.store.clone();
-				let mut found = self.work(move || store.resolve(scope, key)).await?;
-				// A remote fetch waits on the network, so it holds none of this socket's buffers.
-				if found.is_none() && self.import(scope, key).await {
-					drop(held);
-					held = peer.socket.buffer().await?;
-					let store = self.store.clone();
-					found = self.work(move || store.pin(scope, key)).await?;
-				}
+				let found = self.work(move || store.resolve(scope, key)).await?;
+				let (held, found) = match found {
+					Some(found) => (held, Some(found)),
+					None => {
+						// A remote fetch waits on the network, so it holds none of this socket's buffers.
+						drop(held);
+						if !self.import(scope, key).await {
+							return peer.send(Reply::Miss).await;
+						}
+						let held = peer.socket.buffer().await?;
+						let store = self.store.clone();
+						(held, self.work(move || store.pin(scope, key)).await?)
+					}
+				};
 				let Some((lease, record)) = found else {
 					return peer.send(Reply::Miss).await;
 				};

@@ -18,7 +18,7 @@ struct Issuer {
 }
 
 impl Issuer {
-	/// A verifier for `kixel-ai` whose issuer serves one RSA key, as GitHub's does.
+	/// A verifier for owner ID 1234 whose issuer serves one RSA key, as GitHub's does.
 	async fn new() -> Self {
 		let key = KeyPair::generate(KeySize::Rsa2048).unwrap();
 		let public = key.public_key();
@@ -47,7 +47,7 @@ impl Issuer {
 		});
 		let verifier = Verifier::new(Oidc {
 			issuer,
-			owners: vec!["kixel-ai".into()],
+			owners: vec![1234],
 		})
 		.unwrap();
 		Self { key, verifier }
@@ -81,10 +81,10 @@ impl Issuer {
 			"nbf": now - 5,
 			"repository": "kixel-ai/rust2",
 			"repository_owner": "kixel-ai",
+			"repository_owner_id": "1234",
 			"repository_visibility": "public",
 			"event_name": "merge_group",
 			"ref": "refs/heads/gh-readonly-queue/main/pr-1-abc",
-			"ref_protected": "false",
 		});
 		for (name, value) in changes.as_object().unwrap() {
 			claims[name] = value.clone();
@@ -112,16 +112,21 @@ async fn trusted_runs_write_and_others_only_read() {
 		issuer.grants(json!({})).await,
 		grants(&[Public, ReleasePublic], &[Public])
 	);
-	let protected_push = json!({"event_name": "push", "ref": "refs/heads/main", "ref_protected": "true"});
-	assert_eq!(
-		issuer.grants(protected_push).await,
-		grants(&[Public, ReleasePublic], &[Public])
-	);
+	// GitHub's tokens carry no `ref_protected` claim, so trusted pushes are named by branch.
+	for branch in ["refs/heads/main", "refs/heads/release"] {
+		assert_eq!(
+			issuer.grants(json!({"event_name": "push", "ref": branch})).await,
+			grants(&[Public, ReleasePublic], &[Public]),
+			"{branch}"
+		);
+	}
 	for untrusted in [
 		json!({"event_name": "pull_request", "ref": "refs/pull/1/merge"}),
-		json!({"event_name": "pull_request_target", "ref": "refs/heads/main", "ref_protected": "true"}),
-		json!({"event_name": "push", "ref": "refs/heads/feature", "ref_protected": "false"}),
-		json!({"event_name": "push", "ref": "refs/tags/v1", "ref_protected": "true"}),
+		json!({"event_name": "pull_request_target", "ref": "refs/heads/main"}),
+		json!({"event_name": "push", "ref": "refs/heads/feature"}),
+		json!({"event_name": "push", "ref": "refs/heads/main-backup"}),
+		json!({"event_name": "push", "ref": "refs/heads/release/v1"}),
+		json!({"event_name": "push", "ref": "refs/tags/main"}),
 	] {
 		assert_eq!(
 			issuer.grants(untrusted.clone()).await,
@@ -142,7 +147,9 @@ async fn invalid_tokens_carry_no_grants() {
 	let issuer = Issuer::new().await;
 	let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
 	for invalid in [
-		json!({"repository_owner": "someone-else"}),
+		// The owner is matched by ID, so its name, which a rename frees, grants nothing.
+		json!({"repository_owner_id": "4321"}),
+		json!({"repository_owner_id": "kixel-ai"}),
 		json!({"aud": "sts.amazonaws.com"}),
 		json!({"iss": "https://token.actions.githubusercontent.com"}),
 		json!({"exp": now - LEEWAY - 1}),
@@ -170,4 +177,21 @@ async fn invalid_tokens_carry_no_grants() {
 		URL_SAFE_NO_PAD.encode(issuer.claims(json!({})).to_string())
 	);
 	assert_eq!(issuer.verifier.grants(&none).await, None);
+}
+
+#[tokio::test]
+async fn requests_during_the_first_key_fetch_wait_for_it() {
+	let issuer = Issuer::new().await;
+	let token = issuer.sign("github", issuer.claims(json!({})));
+	let verifier = &issuer.verifier;
+	let grants = tokio::join!(
+		verifier.grants(&token),
+		verifier.grants(&token),
+		verifier.grants(&token),
+		verifier.grants(&token)
+	);
+	assert!(
+		grants.0.is_some() && grants.1.is_some() && grants.2.is_some() && grants.3.is_some(),
+		"{grants:?}"
+	);
 }

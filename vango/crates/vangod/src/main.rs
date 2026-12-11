@@ -42,9 +42,10 @@ enum Command {
 		/// {"<digest>": {"read": ["public"], "write": ["public"]}}.
 		#[arg(long, requires = "hub")]
 		hub_tokens: Option<PathBuf>,
-		/// Accept GitHub Actions OIDC tokens (audience "vango") from this repository owner. Repeatable.
+		/// Accept GitHub Actions OIDC tokens (audience "vango") from this repository owner's numeric ID,
+		/// as `gh api users/OWNER --jq .id` prints it. Repeatable.
 		#[arg(long = "hub-oidc-owner", requires = "hub")]
-		hub_oidc_owners: Vec<String>,
+		hub_oidc_owners: Vec<u64>,
 		/// Fetch misses from, and upload commits to, a remote cache: a hub's http:// or https:// URL, or
 		/// s3://bucket/prefix configured by the standard AWS environment variables.
 		#[arg(long)]

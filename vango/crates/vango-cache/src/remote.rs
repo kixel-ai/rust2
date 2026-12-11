@@ -213,6 +213,9 @@ pub(crate) enum Fault {
 	Throttled(Duration),
 	/// The credential lacks the namespace's grant.
 	Denied,
+	/// The remote rejected the credential itself, as when it expired or is mid-rotation, so a later request
+	/// may pass.
+	Unauthenticated,
 	/// The hub lacks a blob an upload omitted.
 	Omitted,
 	Failed(String),
@@ -246,7 +249,8 @@ impl std::fmt::Display for Fault {
 			Self::Gone => write!(f, "not found"),
 			Self::Unreachable(reason) => write!(f, "unreachable: {reason}"),
 			Self::Throttled(pause) => write!(f, "throttled for {pause:?}"),
-			Self::Denied => write!(f, "credential denied"),
+			Self::Denied => write!(f, "credential lacks the namespace"),
+			Self::Unauthenticated => write!(f, "credential rejected"),
 			Self::Omitted => write!(f, "remote lacks an omitted blob"),
 			Self::Failed(reason) => write!(f, "{reason}"),
 		}
@@ -262,8 +266,8 @@ pub(crate) fn status(response: reqwest::Response) -> std::result::Result<reqwest
 	}
 	Err(match status {
 		StatusCode::NOT_FOUND => Fault::Gone,
-		StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Fault::Denied,
-		StatusCode::CONFLICT => Fault::Omitted,
+		StatusCode::UNAUTHORIZED => Fault::Unauthenticated,
+		StatusCode::FORBIDDEN => Fault::Denied,
 		StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => {
 			let pause = response
 				.headers()
@@ -276,16 +280,21 @@ pub(crate) fn status(response: reqwest::Response) -> std::result::Result<reqwest
 	})
 }
 
-/// Read a small response body whole, refusing one over `limit` bytes.
+/// Read a small response body whole, refusing one over `limit` bytes or one that stalls.
 pub(crate) async fn small_body(mut response: reqwest::Response, limit: usize) -> std::result::Result<Vec<u8>, Fault> {
-	let mut body = Vec::new();
-	while let Some(chunk) = response.chunk().await? {
-		if body.len() + chunk.len() > limit {
-			return Err(Fault::Failed("remote reply is too large".into()));
+	let progress = stream::Progress::new();
+	let read = async {
+		let mut body = Vec::new();
+		while let Some(chunk) = response.chunk().await? {
+			progress.tick();
+			if body.len() + chunk.len() > limit {
+				return Err(Fault::Failed("remote reply is too large".into()));
+			}
+			body.extend_from_slice(&chunk);
 		}
-		body.extend_from_slice(&chunk);
-	}
-	Ok(body)
+		Ok(body)
+	};
+	progress.guard(read).await?
 }
 
 /// Copy exactly `size` bytes to a new file at `dest`, passing each chunk's length to `charge` before

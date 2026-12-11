@@ -17,22 +17,30 @@ use crate::{Error, Namespace, Result, remote};
 
 /// Clock skew tolerated on `exp` and `nbf`.
 const LEEWAY: u64 = 60;
-/// The least time between key fetches, so unknown key IDs cannot make the hub hammer its issuer.
+/// The least time between successful key fetches, so unknown key IDs cannot make the hub hammer its
+/// issuer.
 const REFETCH: Duration = Duration::from_secs(60);
 const JWKS_MAX: usize = 1024 * 1024;
+/// The branches whose pushes write, besides merge queue runs.
+const TRUSTED_BRANCHES: [&str; 2] = ["refs/heads/main", "refs/heads/release"];
 
 pub(super) struct Verifier {
 	issuer: String,
-	owners: Vec<String>,
+	owners: Vec<u64>,
 	http: reqwest::Client,
 	keys: Mutex<Keys>,
+	/// Held for each fetch, so requests that arrive meanwhile wait for its keys rather than refetching.
+	fetching: tokio::sync::Mutex<()>,
 }
 
 #[derive(Default)]
 struct Keys {
 	/// Each RSA key's modulus and exponent by key ID.
 	keys: HashMap<String, (Vec<u8>, Vec<u8>)>,
+	/// When the keys were last fetched successfully.
 	fetched: Option<Instant>,
+	/// Fetches finished, successful or not.
+	attempts: u64,
 }
 
 #[derive(Deserialize)]
@@ -68,14 +76,13 @@ pub(super) struct Claims {
 	aud: Audience,
 	exp: u64,
 	nbf: Option<u64>,
-	repository_owner: String,
+	/// The owner's numeric ID, which a rename or a new account reusing the name never changes. GitHub sends
+	/// it as a decimal string.
+	repository_owner_id: String,
 	repository_visibility: String,
 	event_name: String,
 	#[serde(rename = "ref")]
 	reference: String,
-	/// GitHub sends `"true"` or `"false"`.
-	#[serde(default)]
-	ref_protected: serde_json::Value,
 }
 
 impl Verifier {
@@ -93,16 +100,15 @@ impl Verifier {
 			owners: oidc.owners,
 			http,
 			keys: Mutex::new(Keys::default()),
+			fetching: tokio::sync::Mutex::new(()),
 		})
 	}
 
 	/// The grants a valid token carries, or `None` for any invalid token.
 	pub async fn grants(&self, token: &str) -> Option<Grants> {
 		let claims = self.verify(token, SystemTime::now()).await?;
-		self.owners
-			.iter()
-			.any(|owner| owner.eq_ignore_ascii_case(&claims.repository_owner))
-			.then(|| grants(&claims))
+		let owner: u64 = claims.repository_owner_id.parse().ok()?;
+		self.owners.contains(&owner).then(|| grants(&claims))
 	}
 
 	async fn verify(&self, token: &str, now: SystemTime) -> Option<Claims> {
@@ -134,27 +140,43 @@ impl Verifier {
 		valid.then_some(claims)
 	}
 
+	fn keys(&self) -> std::sync::MutexGuard<'_, Keys> {
+		self.keys.lock().expect("OIDC key lock poisoned")
+	}
+
 	async fn key(&self, kid: &str) -> Option<(Vec<u8>, Vec<u8>)> {
-		{
-			let mut keys = self.keys.lock().expect("OIDC key lock poisoned");
+		let seen = {
+			let keys = self.keys();
 			if let Some(key) = keys.keys.get(kid) {
 				return Some(key.clone());
+			}
+			keys.attempts
+		};
+		let _fetching = self.fetching.lock().await;
+		{
+			let keys = self.keys();
+			// A fetch finished while this request waited: its keys are the freshest there are.
+			if keys.attempts != seen {
+				return keys.keys.get(kid).cloned();
 			}
 			if keys.fetched.is_some_and(|fetched| fetched.elapsed() < REFETCH) {
 				return None;
 			}
-			keys.fetched = Some(Instant::now());
 		}
-		let fetched = match self.fetch().await {
-			Ok(fetched) => fetched,
+		let fetched = self.fetch().await;
+		let mut keys = self.keys();
+		keys.attempts += 1;
+		match fetched {
+			Ok(fetched) => {
+				keys.keys = fetched;
+				keys.fetched = Some(Instant::now());
+				keys.keys.get(kid).cloned()
+			}
 			Err(error) => {
 				eprintln!("vangod: could not fetch OIDC keys: {error}");
-				return None;
+				None
 			}
-		};
-		let mut keys = self.keys.lock().expect("OIDC key lock poisoned");
-		keys.keys = fetched;
-		keys.keys.get(kid).cloned()
+		}
 	}
 
 	async fn fetch(&self) -> std::result::Result<HashMap<String, (Vec<u8>, Vec<u8>)>, remote::Fault> {
@@ -184,16 +206,15 @@ fn header_len(token: &str) -> Option<usize> {
 }
 
 /// A repository's visibility namespace and release namespace are readable. Only a merge queue run or
-/// a push to a protected branch writes, and only the visibility namespace.
+/// a push to `main` or `release` writes, and only the visibility namespace. GitHub's tokens carry no
+/// branch protection claim, so the trusted branches are named exactly.
 pub(super) fn grants(claims: &Claims) -> Grants {
 	let (namespace, release) = match claims.repository_visibility.as_str() {
 		"public" => (Namespace::Public, Namespace::ReleasePublic),
 		_ => (Namespace::Private, Namespace::ReleasePrivate),
 	};
-	let protected =
-		matches!(&claims.ref_protected, serde_json::Value::Bool(true)) || claims.ref_protected.as_str() == Some("true");
 	let trusted = claims.event_name == "merge_group"
-		|| claims.event_name == "push" && claims.reference.starts_with("refs/heads/") && protected;
+		|| claims.event_name == "push" && TRUSTED_BRANCHES.contains(&claims.reference.as_str());
 	Grants {
 		read: BTreeSet::from([namespace, release]),
 		write: if trusted {
