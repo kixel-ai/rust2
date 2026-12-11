@@ -235,6 +235,15 @@ use_variant() { # corpus variant
     export PATH RUSTFLAGS CARGO_TARGET_DIR
 }
 
+# Prints the cargo arguments a variant runs: the scenario's, less the arguments its
+# `skip` key lists. It lists the packages whose tests the variant cannot build.
+variant_cmd() { # variant cargo-args...
+    local variant=$1 skip
+    shift
+    skip=$(jq -c --arg n "$variant" '[.variant[] | select(.name == $n) | .skip // [] | .[]]' <<<"$config")
+    printf '%s\n' "$@" | jq -R -r --argjson skip "$skip" 'select(IN($skip[]) | not)'
+}
+
 # Times one run with hyperfine, appending its measurement to the scenario's raw log.
 # Its output goes to a log, which a failure shows.
 # Earlier runs leave dirty pages behind (over a GiB on moq), and writing them
@@ -317,7 +326,7 @@ summarize_runs() { # corpus scenario variant
 # them instead of favoring whichever ran last.
 bench_corpus() { # corpus dir
     local corpus=$1 dir=$2 scenario prepare n i j variant exercise
-    local -a args test present active scenario_names cmd edit run
+    local -a args test present active scenario_names cmd vcmd edit run
     mapfile -t args < <(jq -r --arg n "$corpus" '.corpus[] | select(.name == $n) | .args[]' <<<"$config")
     mapfile -t test < <(jq -r --arg n "$corpus" '.corpus[] | select(.name == $n) | .test // [] | .[]' <<<"$config")
     mapfile -t scenario_names < <(jq -r '.[]' <<<"$scenarios")
@@ -387,14 +396,16 @@ bench_corpus() { # corpus dir
                 (
                     use_variant "$corpus" "$variant"
                     cd "$dir"
-                    cargo "${cmd[@]}" "${cfg[@]}"
+                    mapfile -t vcmd < <(variant_cmd "$variant" "${cmd[@]}")
+                    cargo "${vcmd[@]}" "${cfg[@]}"
                 )
             done
         fi
         for ((i = 0; i < n; i++)); do
             for ((j = 0; j < ${#active[@]}; j++)); do
                 variant=${active[(i + j) % ${#active[@]}]}
-                time_once "$corpus" "$dir" "$scenario" "$variant" "$prepare" "${cmd[@]}"
+                mapfile -t vcmd < <(variant_cmd "$variant" "${cmd[@]}")
+                time_once "$corpus" "$dir" "$scenario" "$variant" "$prepare" "${vcmd[@]}"
             done
         done
         for variant in "${active[@]}"; do

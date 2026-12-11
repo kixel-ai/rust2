@@ -17,7 +17,7 @@ Grounded in the 2026-12-09 spike's hardware retired-instruction measurements on 
 - **Cached `3p = LLVM opt-level = 2` + `workspace = LLVM opt-level = 0` defaults (preserving explicit per-package overrides):** `moq`'s `test-run` burns `281.6 CPU-s` (`774.5G` ins, 43% of warm CI) running 350 unoptimized third-party dependencies. Because `vango` separates host-tool crates from target third-party deps and caches 3p artifacts across the fleet:
   - Use **LLVM `opt-level = 2`** as the default for cached third-party target deps (preserving `panic` strategy and ABI parity) and **LLVM `opt-level = 0` (`debug = 0` / `line-tables-only`)** as the default for workspace crates, while **always preserving explicit per-package `[profile.dev.package.<name>]` overrides** (such as `opt-level = 3` for `rust2-driver`, `rust2-extract`, `rust2-ffi`, `rust2-ir`, `loom`, `sonora`, `rubato`, and `zlib-rs`) so performance-critical dev tools never regress.
   - Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ drop workspace-only Cranelift (`-Z codegen-backend=cranelift`) rather than spiking it here ([bench/build/README.md](/bench/build/README.md) already measured Cranelift increasing `edit-hub` retired instructions by `+1.1%` and failing 58 `moq` tests on missing unwind and `llvm.x86.sse2.pmulhu.w`, while LLVM `opt-level = 0` + `panic = "abort"` captures ~18 to 21% of compile savings with zero backend divergence; rejected: keeping a workspace-only Cranelift spike).
-  - Record combined `test-build`, `test-edit`, and `test-run` retired instructions and pass counts on **both** `moq` and `rust2` (`rust2-ffi` export/test speed included) in [the build-speed benchmark](/bench/build/README.md) before enabling `3p opt-level = 2` by default, comparing directly against [bench-panic-abort](/quest/m1/vango/bench-panic-abort.md)'s bare-metal baseline.
+  - Record combined `test-build`, `test-edit`, and `test-run` retired instructions and pass counts on **both** `moq` and `rust2` (`rust2-ffi` export/test speed included) in [the build-speed benchmark](/bench/build/README.md) before enabling `3p opt-level = 2` by default, comparing directly against [the `panic-abort` baseline](/bench/build/README.md#panic-abort-for-dev-and-tests).
 
 ## Hosts
 
@@ -26,4 +26,3 @@ Grounded in the 2026-12-09 spike's hardware retired-instruction measurements on 
 ## Required
 
 - [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the vango DAG and profile resolver
-- [Bench panic=abort and -Z panic-abort-tests on moq](/quest/m1/vango/bench-panic-abort.md) - establishes the bare-metal build and test-run baseline
