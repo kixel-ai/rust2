@@ -10463,6 +10463,12 @@ enum {
 	STD_STATUS_OUTLIVED = 6,
 	STD_STATUS_NOT_SEND = 7,
 };
+typedef struct std_ref {
+	const void *ptr;
+	size_t len;
+	const void *node;
+	uint64_t epoch_and_kind;
+} std_ref;
 typedef struct std_waker {
 	void (*wake)(void *data);
 	void (*drop)(void *data);
