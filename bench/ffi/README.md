@@ -1182,8 +1182,8 @@ column is each warm cargo's own `mbx[cache]` line, the facade's check and then t
 - **Web**: mbx serves every dependency crate, std's included under `-Zbuild-std`; the
   facade and the walk's glue still run, and the walk's 4 hits are mbx's too.
 - **The walk**, the glue crate's second check, compiles the glue's build script and library
-  under the wrapper, which analyzes the library and so cannot be served; it reuses every
-  other crate from the check's target directory.
+  under the wrapper, which analyzes the library and so cannot be served; it also recompiles
+  4 other crates in its own target directory, which mbx serves.
 - **Inside a larger workspace**, as moq's own `moq-ffi` is, the facade's siblings are
   workspace members, which mbx leaves to the wrapper: they cost the warm export 13 s wall
   and 19 CPU seconds more than the stand-in's 8 and 12, two and a half times its CPU.
