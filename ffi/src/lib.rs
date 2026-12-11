@@ -5,8 +5,12 @@
 //! wrapper. Run by cargo, it is rustc, through rust2-extract, which collects the configured
 //! library's API after type checking and hands it to [`export`] to write.
 
+#![feature(rustc_private)]
 // `same_file`'s file identity on Windows, which a hard link shares.
 #![cfg_attr(windows, feature(windows_by_handle))]
+
+// Links the compiler's dylib, which holds the rustc crates rust2-extract uses, into the unit tests.
+extern crate rustc_driver;
 
 mod abi;
 mod c;
