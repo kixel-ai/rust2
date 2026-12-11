@@ -7,11 +7,6 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
-# Mounted by `#[path]` into a copy of an export, or by more than one test, which cargo-shear
-# does not follow.
-[package.metadata.cargo-shear]
-ignored-paths = ["miri/*.rs", "protocol/*.rs"]
-
 [dev-dependencies]
 bytes = "1.12.1"
 loom = "0.7.3"

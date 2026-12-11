@@ -68,8 +68,9 @@ lint:
     tsc -p bench
 
 # Run the snapshot and differential tests, enforcing clippy from the same compile.
+[positional-arguments]
 test *args:
-    {{ own }}CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo nextest run --locked $packages {{ args }}
+    {{ own }}CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo nextest run --locked $packages "$@"
 
 # Apply formatters without changing program behavior.
 fix:
