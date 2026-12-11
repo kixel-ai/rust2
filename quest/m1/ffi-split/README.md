@@ -15,10 +15,11 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 - ✅ **Short crate names and `rust2-go` ownership:** use short names (`rust2-py`, `rust2-kt`, `rust2-cpp`, `rust2-swift`, `rust2-go`, `rust2-wasm`, `rust2-node`, over `rust2-ir`, `rust2-c`, `rust2-js`, and `rust2-std`), deleting the parked `go/` translator so Go FFI owns `rust2-go` (rejected: renaming `go/` to `rust2-go-trans`; naming Go FFI `rust2-cgo`). C#/Unity, Dart/Flutter, and React Native were cut in [delete-unused-ffi-targets](/quest/m0/delete-unused-ffi-targets.md).
 - ✅ **Separate JS/TS runtime crates:** split `rust2-wasm` and `rust2-node` into separate crates over a small shared `rust2-js` TypeScript-surface library rather than one combined `rust2-js` package, because Web WASM and Node-API have distinct glue and toolchains (rejected: one combined `rust2-js` crate).
 - ✅ **Sequencing (amended 2026-12-10):** all five `std-packages` PRs are merged and `std-packages` is retired, so split all backend crates now ahead of per-language `ffi-refs`/`ffi-native-surfaces` wiring (running alongside core [references.md](/quest/m1/ffi-refs/references.md)) (rejected: waiting until after `ffi-refs`).
-- ✅ **In-repo stable workspace first:** keep the split crates in this repository (stable workspace beside the minimal nightly extractor workspace) with shared differential fixture tests and a thin `rust2-ffi` umbrella CLI until `api.json` stabilizes past `0.x`.
+- ✅ **In-repo stable workspace first:** keep the split crates in this repository as vertical slices under `ffi/{c,cpp,swift,go,py,kt,js,wasm,node,cli}/` in the flipped root stable workspace (beside `nightly/` for `rust2-extract`) with shared differential fixture tests and a thin `rust2-ffi` umbrella CLI until `api.json` stabilizes past `0.x`.
 
 Decided 2026-12-05 (maintainer, `/quest-run`): ✅ `rust2_ir::SourceSpan` keeps `api.json`'s span format (root, file, byte range, file length) without line/col; a standalone census computes line/col from the file when it needs them (rejected: adding line/col to every span now, a schema change to every `api.json` and baseline ahead of any reader).
 
 ## Related
 
+- [Restructure rust2 around a stable root workspace and Rust repo tooling](/quest/m1/repo-restructure/README.md) - provides the flipped stable root workspace, `ffi/pack` Rust packager core, and vertical-slice layout `ffi-split` builds into
 - [Ref and RefMut](/quest/m1/ffi-refs/README.md) - benefits from fast stable backend builds once split

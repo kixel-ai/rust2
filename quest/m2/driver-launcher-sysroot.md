@@ -28,3 +28,7 @@ Implements the core packaging split for [prebuilt rust2-ts releases](/quest/m2/t
 
 Tests: unit and integration tests covering (1) launcher invoking sibling driver without build-host rpath, (2) missing toolchain / missing component / missing target error messages containing the exact `rustup` command, (3) `rust2-ts` running when default `cargo` on `PATH` is stable, (4) cold build and warm reuse of the user-cached MIR sysroot plus atomic concurrent creation, and (5) `flake.nix` `packages.ts` and `just ts test` / `just ffi test` passing end-to-end.
 
+## Related
+
+- [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - relocates `driver/` and `ts/` under `nightly/`
+
