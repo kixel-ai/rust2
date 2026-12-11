@@ -31,7 +31,7 @@ fn fresh(name: &str) {
 
 fn lite(name: &str, args: &[&str]) -> Output {
 	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
-	cmd.args(args).arg("--manifest-path").arg(fixture().join("Cargo.toml"));
+	cmd.arg("--manifest-path").arg(fixture().join("Cargo.toml")).args(args);
 	cargo_env(&mut cmd, name);
 	cmd.output().unwrap()
 }
@@ -83,9 +83,10 @@ fn expected(deny_async: bool) -> Vec<String> {
 }
 
 fn check(name: &str, deny_async: bool) {
+	// Every target, so the test targets the rules skip are compiled.
 	let args: &[&str] = match deny_async {
-		true => &["--deny-async"],
-		false => &[],
+		true => &["--deny-async", "--", "--all-targets"],
+		false => &["--", "--all-targets"],
 	};
 	fresh(name);
 	let output = lite(name, args);

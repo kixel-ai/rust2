@@ -2,7 +2,7 @@
 //! reports each of them, `async_code` and `impl_future` only under `--deny-async`, and no
 //! other line has a report.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Debug;
 use std::future::Future;
 use std::pin::Pin;
@@ -88,6 +88,15 @@ pub fn bound<T: Debug>(value: T) -> usize { //~ generic_boundary
 	text.len()
 }
 
+/// One whose forward instantiates its callee with its own const parameter.
+pub fn forwards_const<const N: usize>() -> usize { //~ generic_boundary
+	capacity::<N>()
+}
+
+fn capacity<const N: usize>() -> usize {
+	N
+}
+
 /// A constant in a body has a body of its own.
 pub fn sized() -> usize {
 	[0u8; std::mem::size_of::<u32>()].len()
@@ -151,8 +160,8 @@ struct Internal;
 #[derive(serde::Serialize)]
 pub struct Config;
 
-/// Six distinct `HashMap`s, two past the limit, the last first seen inside std's `vec!`,
-/// which reports where it is called; and one `BTreeMap`.
+/// Seven distinct `HashMap`s, three past the limit: the sixth first seen inside std's `vec!`,
+/// which reports where it is called, and the seventh allowed where it is; and one `BTreeMap`.
 pub fn collections() -> usize {
 	let a: HashMap<u8, u8> = HashMap::new();
 	let b: HashMap<u8, u16> = HashMap::new();
@@ -162,5 +171,10 @@ pub fn collections() -> usize {
 	let again: HashMap<u8, u8> = HashMap::new();
 	let f: BTreeMap<u8, u8> = BTreeMap::new();
 	let g = vec![HashMap::<u32, u8>::new(); 1]; //~ collection_instantiations
-	a.len() + b.len() + c.len() + d.len() + e.len() + again.len() + f.len() + g.len()
+	#[cfg_attr(rust_lite_lint, allow(rust_lite::collection_instantiations, reason = "a test"))]
+	let h: HashMap<u64, u8> = HashMap::new();
+	a.len() + b.len() + c.len() + d.len() + e.len() + again.len() + f.len() + g.len() + h.len()
 }
+
+/// Five distinct `BTreeSet`s inside a generic field, one past the limit.
+pub struct Sets<T>(pub Vec<(T, BTreeSet<u8>, BTreeSet<u16>, BTreeSet<u32>, BTreeSet<u64>, BTreeSet<u128>)>); //~ generic_boundary collection_instantiations

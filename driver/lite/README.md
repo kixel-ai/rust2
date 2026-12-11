@@ -24,7 +24,7 @@ All are deny-level `rust_lite::` tool lints.
 | `generic_boundary` | An exported function with type or const parameters of its own that it does not erase, or an exported generic struct, enum, or union. | Take a `dyn`, coerce the parameter into one in the body, or only convert the arguments and forward them to one call no own parameter instantiates. |
 | `serde_boundary` | A `serde` `Serialize` or `Deserialize` derive on an exported type, whose generic impl each serializer instantiates in every crate that uses it. | Keep serde on a crate-private wire type. |
 | `collection_instantiations` | Each distinct concrete `HashMap`, `HashSet`, `BTreeMap`, or `BTreeSet` a crate names past its fourth of that kind, at its first appearance. | Reuse an instantiation, or erase the collection. |
-| `async_code` | With `--deny-async`: `async fn`, `async {}`, and `async ||`. | `poll_*` functions, or a `Future` with its own state. |
+| `async_code` | With `--deny-async`: `async fn`, `async {}`, and `async \|\|`. | `poll_*` functions, or a `Future` with its own state. |
 | `impl_future` | With `--deny-async`: a hand-written `-> impl Future`. | A named `Future` type. |
 
 Exported means another crate can name it: a library's (rlib or dylib) item public from its root.

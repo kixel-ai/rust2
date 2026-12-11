@@ -132,7 +132,7 @@ impl<'tcx> LateLintPass<'tcx> for Pass {
 						collections.add(
 							tcx,
 							tcx.type_of(field.did).instantiate_identity().skip_normalization(),
-							local,
+							tcx.local_def_id_to_hir_id(local),
 							tcx.def_span(local),
 						);
 					}
@@ -291,13 +291,13 @@ fn erases(tcx: TyCtxt<'_>, def: LocalDefId) -> bool {
 		return false;
 	};
 	let generics = tcx.generics_of(def);
-	let own = |ty: Ty<'_>| {
-		ty.walk().any(|arg| {
-			arg.as_type().is_some_and(
-				|ty| matches!(ty.kind(), ty::Param(p) if generics.own_params.iter().any(|own| own.index == p.index)),
-			)
-		})
+	let is_own = |index: u32| generics.own_params.iter().any(|own| own.index == index);
+	let names_own = |arg: ty::GenericArg<'_>| match arg.kind() {
+		ty::GenericArgKind::Type(ty) => matches!(ty.kind(), ty::Param(p) if is_own(p.index)),
+		ty::GenericArgKind::Const(ct) => matches!(ct.kind(), ty::ConstKind::Param(p) if is_own(p.index)),
+		ty::GenericArgKind::Lifetime(_) => false,
 	};
+	let own = |ty: Ty<'_>| ty.walk().any(names_own);
 	let typeck = tcx.typeck(def);
 	let params = body
 		.params
@@ -338,7 +338,7 @@ fn erases(tcx: TyCtxt<'_>, def: LocalDefId) -> bool {
 		hir::ExprKind::MethodCall(..) => typeck.node_args(tail.hir_id),
 		_ => return false,
 	};
-	!args.types().any(own)
+	!args.iter().any(|arg| arg.walk().any(names_own))
 }
 
 struct Erasure<'a, 'tcx, F> {
@@ -446,9 +446,8 @@ struct Walk<'a, 'tcx> {
 // type-check results, so the walk descends into no nested body.
 impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
 	fn visit_expr(&mut self, expr: &'tcx hir::Expr<'tcx>) {
-		let owner = expr.hir_id.owner.def_id;
 		if let Some(ty) = self.typeck.node_type_opt(expr.hir_id) {
-			self.collections.add(self.tcx, ty, owner, expr.span);
+			self.collections.add(self.tcx, ty, expr.hir_id, expr.span);
 		}
 		self.spawn(expr);
 		if self.mode == Mode::DenyAsync
@@ -484,7 +483,7 @@ impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
 
 	fn visit_pat(&mut self, pat: &'tcx hir::Pat<'tcx>) {
 		if let Some(ty) = self.typeck.node_type_opt(pat.hir_id) {
-			self.collections.add(self.tcx, ty, pat.hir_id.owner.def_id, pat.span);
+			self.collections.add(self.tcx, ty, pat.hir_id, pat.span);
 		}
 		intravisit::walk_pat(self, pat);
 	}
@@ -550,16 +549,17 @@ fn boxed_dyn<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
 	ty.is_box() && matches!(ty.boxed_ty().map(|t| t.kind()), Some(ty::Dynamic(..)))
 }
 
-/// The distinct concrete std collection types a crate compiles, each with where it first
-/// appears, in the order found.
+/// The distinct concrete std collection types a crate compiles, each with the node and span
+/// where it first appears, whose lint levels it answers to, in the order found.
 #[derive(Default)]
 struct Collections<'tcx> {
-	seen: Vec<(Ty<'tcx>, LocalDefId, Span)>,
+	seen: Vec<(Ty<'tcx>, hir::HirId, Span)>,
 }
 
 impl<'tcx> Collections<'tcx> {
-	fn add(&mut self, tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, owner: LocalDefId, span: Span) {
-		if ty.has_param() || ty.has_infer() || ty.references_error() {
+	/// Each concrete collection `ty` names, at `node`, even inside a generic type.
+	fn add(&mut self, tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, node: hir::HirId, span: Span) {
+		if ty.has_infer() || ty.references_error() {
 			return;
 		}
 		for arg in ty.walk() {
@@ -569,7 +569,7 @@ impl<'tcx> Collections<'tcx> {
 			}
 			let inner = tcx.erase_and_anonymize_regions(inner);
 			if !self.seen.iter().any(|(t, ..)| *t == inner) {
-				self.seen.push((inner, owner, span));
+				self.seen.push((inner, node, span));
 			}
 		}
 	}
@@ -583,7 +583,7 @@ impl<'tcx> Collections<'tcx> {
 				.filter(|(t, ..)| collection(tcx, *t) == Some(kind))
 				.count()
 		};
-		for (ty, owner, span) in &self.seen {
+		for (ty, node, span) in &self.seen {
 			let kind = collection(tcx, *ty).expect("only collections are seen");
 			let n = match counts.iter_mut().find(|(k, _)| *k == kind) {
 				Some((_, n)) => {
@@ -597,10 +597,10 @@ impl<'tcx> Collections<'tcx> {
 			};
 			if n > COLLECTION_LIMIT {
 				let total = totals(kind);
-				lint(
+				emit(
 					tcx,
 					COLLECTION_INSTANTIATIONS,
-					*owner,
+					*node,
 					*span,
 					Message {
 						text: format!(

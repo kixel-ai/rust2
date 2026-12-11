@@ -93,6 +93,13 @@ fn parse(args: &[String]) -> Result<Option<Args>, String> {
 	if cargo.iter().any(|a| a.starts_with("--message-format")) {
 		return Err(format!("rust2-lite sets cargo's --message-format itself\n\n{USAGE}"));
 	}
+	// Its own target directory is found from the manifest, which cargo alone would not see.
+	if cargo
+		.iter()
+		.any(|a| a == "--manifest-path" || a.starts_with("--manifest-path="))
+	{
+		return Err(format!("pass --manifest-path before --, to rust2-lite\n\n{USAGE}"));
+	}
 	Ok(Some(Args { mode, manifest, cargo }))
 }
 
