@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check sh/dispatch.sh's selection against real diffs in a scratch repository."""
 
+import contextlib
 import os
 import re
 import shutil
@@ -71,6 +72,15 @@ class SelectTests(unittest.TestCase):
         self.git("checkout", "-q", "--", ".")
         self.git("clean", "-fdq")
 
+    @contextlib.contextmanager
+    def subTest(self, msg=None, **params):
+        """A case whose changes are undone even when it fails, so the next starts from the base."""
+        try:
+            with super().subTest(msg, **params):
+                yield
+        finally:
+            self.reset()
+
     def add(self, *paths):
         """Add each of `paths`, untracked."""
         for path in paths:
@@ -138,11 +148,8 @@ class SelectTests(unittest.TestCase):
         ):
             with self.subTest(paths=paths):
                 self.change(*paths)
-                # Undone even when the case fails, so the next starts from the base.
-                try:
-                    self.assertEqual(self.select(), expected)
-                finally:
-                    self.reset()
+                self.assertEqual(self.select(), expected)
+                self.reset()
 
     def test_the_driver_selects_its_dependents(self):
         self.change("nightly/driver/src/lib.rs")
@@ -299,7 +306,9 @@ class SelectTests(unittest.TestCase):
                      "nightly/.config/nextest.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
+                # dispatch's own tests copy the manifest.
+                sh = ["sh"] if path == "nightly/Cargo.toml" else []
+                self.assertEqual(self.select(), ["lint", "quest", *sh, *NIGHTLY])
                 self.reset()
         for path in ("Cargo.lock", ".config/nextest.toml"):
             with self.subTest(path=path):
@@ -308,7 +317,7 @@ class SelectTests(unittest.TestCase):
                 self.reset()
         # The nightly workspace reads the stable one's manifest to place the crates it shares.
         self.change("Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
+        self.assertEqual(self.select(), ["lint", "quest", "sh", *STABLE, *NIGHTLY])
 
     def test_lint_only_paths_select_only_the_lints(self):
         for path in (

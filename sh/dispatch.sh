@@ -70,7 +70,8 @@ declare -A scope=(
     # quest check reads the quest skills' stubs, the docs, and every path a quest links to,
     # which any diff can move, in about a second.
     [quest]=''
-    [sh]='^sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py$'
+    # dispatch's tests copy each workspace's manifest.
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
     # `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
