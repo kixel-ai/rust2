@@ -245,7 +245,7 @@ the builder unpacks over its checkout before reading the checks.
    module under the target's build constraint. Its `#cgo` line links
    `lib<prefix>_<goos>_<goarch>.a` for `linux/amd64` and `linux/arm64` (built against
    glibc 2.28), `darwin/amd64`, `darwin/arm64` and `ios/arm64` (the latter two the Swift
-   package's macOS and iOS device libraries; no consumer here runs iOS), `android/arm64` and
+   package's macOS and iOS device libraries, at its floors; no consumer here runs iOS), `android/arm64` and
    `android/amd64` (at the AAR's API 24; no consumer here runs Go on
    Android), and `windows/amd64` (an
    `x86_64-pc-windows-gnu` library, for Go's MinGW linker), and the license files. Each
