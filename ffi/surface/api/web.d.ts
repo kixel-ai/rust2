@@ -119,6 +119,19 @@ export declare function ranked(self: Board): ([string, Counter])[];
 export declare function best(self: Board): Counter;
 export { new$ as new };
 
+// Book.ts
+import * as rt from "./rt.ts";
+export type Book = rt.Handle<"Book">;
+export declare function debug(self: Book): string;
+export declare function clone(self: Book): Book;
+export declare function eq(a: Book, b: Book): boolean;
+export declare function new$(title: string, pages: number): Book;
+export declare function title(self: Book): string;
+export declare function pages(self: Book): number;
+export declare function retitle(self: Book, title: string): void;
+export declare function same(self: Book, other: Book): boolean;
+export { new$ as new };
+
 // Booth.ts
 import type { Mark } from "./Mark.ts";
 export type Booth = {
@@ -1717,6 +1730,17 @@ export declare function write(self: Sheet, line: string): void;
 export declare function describe(self: Sheet): string;
 export { default$ as default, new$ as new };
 
+// Shelf.ts
+import * as rt from "./rt.ts";
+import type { Book } from "./Book.ts";
+export type Shelf = rt.Handle<"Shelf">;
+export declare function new$(label: string): Shelf;
+export declare function add(self: Shelf, book: Book): void;
+export declare function book(self: Shelf, at: number): Book;
+export declare function bookMut(self: Shelf, at: number): Book;
+export declare function label(self: Shelf): string;
+export { new$ as new };
+
 // Site.ts
 import * as rt from "./rt.ts";
 import type { Url } from "./Url.ts";
@@ -2280,6 +2304,7 @@ export declare const k_Batch: rt.Kind;
 export declare const k_Batch_2: rt.Kind;
 export declare const k_Berth: rt.Kind;
 export declare const k_Board: rt.Kind;
+export declare const k_Book: rt.Kind;
 export declare const k_Buffer: rt.Kind;
 export declare const k_Channel: rt.Kind;
 export declare const k_Codecs: rt.Kind;
@@ -2333,6 +2358,7 @@ export declare const k_Resolving: rt.Kind;
 export declare const k_Retired: rt.Kind;
 export declare const k_Retry: rt.Kind;
 export declare const k_Sheet: rt.Kind;
+export declare const k_Shelf: rt.Kind;
 export declare const k_Site: rt.Kind;
 export declare const k_Slip: rt.Kind;
 export declare const k_Slot_u32: rt.Kind;
@@ -2920,6 +2946,7 @@ import type { Badged } from "./Badged.ts";
 import type { Batch } from "./Batch.ts";
 import type { Batch2 } from "./Batch2.ts";
 import type { Beat } from "./Beat.ts";
+import type { Book } from "./Book.ts";
 import type { Booth } from "./Booth.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
 import type { BoxedU8 } from "./BoxedU8.ts";
@@ -2991,6 +3018,7 @@ import type { Scan } from "./Scan.ts";
 import type { Seat } from "./Seat.ts";
 import type { Sensor } from "./Sensor.ts";
 import type { Shape } from "./Shape.ts";
+import type { Shelf } from "./Shelf.ts";
 import type { Size } from "./Size.ts";
 import type { SlotU32 } from "./SlotU32.ts";
 import type { Span } from "./Span.ts";
@@ -3435,6 +3463,8 @@ export declare function sumTriples(v: Uint32Array[]): std.u64;
 export declare function negatedWide(v: std.i128): std.i128;
 export declare function wordCounts(text: string): Map<string, number>;
 export declare function countOf(counts: Map<string, number>, word: string): number;
+export declare function thicker(a: Book, b: Book): Book;
+export declare function firstOver(shelf: Shelf, than: Book): Book;
 export declare function crowded(reading: Reading, a: Stamp, b: Stamp, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64): std.u64;
 export declare function crammed(a: Moment, b: Moment, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64, n119: std.u64, n120: std.u64, n121: std.u64, n122: std.u64, n123: std.u64): std.u64;
 export declare function jniOne(): number;

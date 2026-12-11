@@ -1058,6 +1058,8 @@ mod tests {
 				derefs: 0,
 				leaf: false,
 				ties: false,
+				lenders: Vec::new(),
+				strict: false,
 				access: Access::Call,
 				instance: None,
 				home: Home {
@@ -1301,13 +1303,14 @@ mod tests {
 	}
 
 	/// A method whose JVM name moves past `Object`'s `wait(long)` moves again once a method
-	/// added before it takes that name, which only the JVM name the lock records reports.
+	/// added before it takes that name, which only the JVM name the lock records reports. They
+	/// take `self`, as a borrow's `_ref` twin of `wait_` would take `wait`'s C twin's name.
 	#[test]
 	fn a_jvm_rename_breaks() {
 		let method = |name: &str| Function {
 			path: vec!["lock".into(), "Store".into(), name.into()],
 			shown: vec!["lock".into(), "Store".into(), name.into()],
-			receiver: Some(crate::ir::Receiver::Ref),
+			receiver: Some(crate::ir::Receiver::Owned),
 			params: vec![crate::ir::Param {
 				name: "ms".into(),
 				ty: Type::Int(Int::I64),

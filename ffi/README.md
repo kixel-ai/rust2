@@ -210,7 +210,8 @@ or that holds itself, is an object instead, and the census lists it. A borrowed 
 returned as a clone, so it must be `Clone`, and a handle in it is a new handle to the
 clone, but for an object a `&self` method of an object returns borrowed from its receiver
 alone, or an object's `pub` field holds, bare or as an `Option`'s `Some`, through a `Box` too: that one, if not `Clone`, is a lent handle, which holds its receiver and checks it
-on each use, on one thread at a time where the receiver is not `Sync`. A handle outlives every call, so every lifetime an
+on each use, on one thread at a time where the receiver is not `Sync`. Any other borrow of an object that is not `Clone`, as of two arguments or through `&mut`, only C's `_ref` twin
+returns, so the other bindings refuse it. A handle outlives every call, so every lifetime an
 object takes is `'static`, as is every lifetime that must outlive one; any other lifetime
 is the call's. A signature may not lend C's borrow for one that is `'static`, but for a
 `&str` or `&[u8]`, which Rust interns, nor return an object that borrows, but for an
@@ -498,6 +499,19 @@ in the [generation benchmark](../bench/generation/README.md).
   lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
   too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
   `STD_STATUS_LENT`, as Rust lent it.
+- **`_ref` twins**: beside each sync function taking or returning a borrow, C has
+  `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
+  `Send` object handle as a `std_ref`, and returns a borrow of such an object, a `str`, or
+  a slice as one, lent from those arguments its signature ties to the return, through
+  explicit `'long: 'short` bounds too. `<T>_as_ref(self)` and `<T>_as_mut(self)` make a
+  `std_ref` of an owned handle, and a returned one passes back in as is; `<prefix>_ref_bytes`
+  copies a borrowed `str` or slice into a buffer. A use fails with `STD_STATUS_OUTLIVED`
+  once a lender moved on, as by `&mut`, a move, or a free, and with `STD_STATUS_LENT` where
+  a shared borrow is used as `&mut`. A twin returns as its legacy form does where a lender
+  crosses as no `std_ref`, as text does, or where the borrow is `'static`, naming none;
+  a lent handle's twin exists only where it returns a `std_ref`. A function returning a borrow of an object that is not `Clone`, from
+  other than `&self` alone, has its twin alone, and every other binding refuses it with a
+  source span until it takes a `std_ref`, failing the export.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as

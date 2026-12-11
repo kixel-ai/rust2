@@ -2826,6 +2826,124 @@ impl<O: Deref<Target = Object<T>>, T> Drop for ExclusiveGuard<O, T> {
 	}
 }
 
+/// A call's borrow of a value C passes as a `std_ref`: of an owned handle, which the call
+/// borrows as it would the handle, or of a borrow Rust lent, whose lenders it holds.
+pub enum Used<'a, T> {
+	Shared(Shared<'a, T>),
+	Local(Local<'a, T>),
+	Exclusive(Exclusive<'a, T>),
+	/// A borrow Rust lent, of the value at the pointer, held as its lenders say.
+	Lent(Roots, *mut T),
+}
+
+impl<T> Object<T> {
+	/// Borrow the value of `r` shared for a call.
+	///
+	/// # Safety
+	/// `r` is an owned handle's `std_ref` of this type, which [`Self::borrow`]'s contract
+	/// covers, or a borrow Rust lent of a `T`, which [`Ref::hold`]'s does.
+	pub unsafe fn used<'a>(r: Ref, what: &str) -> Result<Used<'a, T>, Status>
+	where
+		T: Sync,
+	{
+		Ok(match r.is_owned() {
+			// SAFETY: the caller's contract.
+			true => Used::Shared(unsafe { Self::borrow(r.ptr, what) }?),
+			// SAFETY: as above.
+			false => Used::Lent(unsafe { r.hold(Use::Shared { sync: true }) }?, r.ptr.cast_mut().cast()),
+		})
+	}
+
+	/// [`Self::used`], of a value that is not `Sync`, shared on this thread alone.
+	///
+	/// # Safety
+	/// As [`Self::used`].
+	pub unsafe fn used_local<'a>(r: Ref, what: &str) -> Result<Used<'a, T>, Status> {
+		Ok(match r.is_owned() {
+			// SAFETY: the caller's contract.
+			true => Used::Local(unsafe { Self::borrow_local(r.ptr, what) }?),
+			// SAFETY: as above.
+			false => Used::Lent(unsafe { r.hold(Use::Shared { sync: false }) }?, r.ptr.cast_mut().cast()),
+		})
+	}
+
+	/// Borrow the value of `r` exclusively for a call: a `&T` Rust lent fails with
+	/// [`Status::Lent`].
+	///
+	/// # Safety
+	/// As [`Self::used`].
+	pub unsafe fn used_mut<'a>(r: Ref, what: &str) -> Result<Used<'a, T>, Status> {
+		Ok(match r.is_owned() {
+			// SAFETY: the caller's contract.
+			true => Used::Exclusive(unsafe { Self::borrow_mut(r.ptr, what) }?),
+			// SAFETY: as above.
+			false => Used::Lent(unsafe { r.hold(Use::Exclusive) }?, r.ptr.cast_mut().cast()),
+		})
+	}
+}
+
+impl<T> Used<'_, T> {
+	/// The lender a `&T` this call returns lent from the value names.
+	pub fn lends(&self) -> Lend {
+		match self {
+			Used::Shared(shared) => shared.lends(),
+			Used::Local(local) => local.lends(),
+			Used::Lent(roots, _) => roots.lends(),
+			Used::Exclusive(_) => unreachable!("a shared lend is of a shared borrow"),
+		}
+	}
+
+	/// The lender a `&mut T`, or a `&T` through it, this call returns lent from the value
+	/// names: `local` if the value is not `Sync`.
+	pub fn lends_mut(&mut self, local: bool) -> Lend {
+		match self {
+			Used::Exclusive(exclusive) => exclusive.lends_mut(local),
+			Used::Lent(roots, _) => roots.lends_mut(),
+			Used::Shared(_) | Used::Local(_) => unreachable!("a mutable lend is of an exclusive borrow"),
+		}
+	}
+}
+
+impl<T> Deref for Used<'_, T> {
+	type Target = T;
+	fn deref(&self) -> &T {
+		match self {
+			Used::Shared(shared) => shared,
+			Used::Local(local) => local,
+			Used::Exclusive(exclusive) => exclusive,
+			// SAFETY: its lenders are held, so the value stands.
+			Used::Lent(_, ptr) => unsafe { &**ptr },
+		}
+	}
+}
+
+impl<T> DerefMut for Used<'_, T> {
+	fn deref_mut(&mut self) -> &mut T {
+		match self {
+			Used::Exclusive(exclusive) => exclusive,
+			// SAFETY: held exclusively, as only `used_mut` holds a `RefMut`'s node.
+			Used::Lent(_, ptr) => unsafe { &mut **ptr },
+			Used::Shared(_) | Used::Local(_) => unreachable!("a shared borrow is not changed"),
+		}
+	}
+}
+
+/// A copy of the bytes a `Ref<str>` or `Ref<[u8]>` borrows, as `to_string` or `to_vec` makes.
+///
+/// # Safety
+/// `r` is a borrow Rust lent of `r.len` bytes, as [`Ref::hold`]'s contract says.
+pub unsafe fn ref_bytes(r: Ref, what: &str) -> Result<Buf, Status> {
+	if r.is_owned() {
+		fail(what, "a borrow of bytes names no lender, as no `_ref` function returns")
+	}
+	// SAFETY: the caller's contract.
+	let _held = unsafe { r.hold(Use::Shared { sync: true }) }?;
+	// SAFETY: held, its lenders stand, so the bytes do.
+	Ok(Buf::vec(
+		unsafe { std::slice::from_raw_parts(r.ptr.cast::<u8>(), r.len) }.to_vec(),
+	))
+}
+
 pub struct SharedArc<T> {
 	object: Arc<Object<T>>,
 	ticket: Ticket,

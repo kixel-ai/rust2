@@ -33,9 +33,9 @@ use rust2_ir::help::{BOTH, DEEPER, NOT_INFERRED, UNHELD, UNMET};
 use rust2_ir::report::{Refusal, Report, Why};
 
 use crate::ir::{
-	Access, Api, Callback, Closure, Collection, Constant, Dyn, Enum, Family, Field, Function, FutureOutput, Held, Home,
-	Int, Jni, Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task, TaskKind, Traits,
-	Type, Variant,
+	Access, Api, Arg, Callback, Closure, Collection, Constant, Dyn, Enum, Family, Field, Function, FutureOutput, Held,
+	Home, Int, Jni, Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task, TaskKind,
+	Traits, Type, Variant,
 };
 use crate::span::Spans;
 
@@ -229,6 +229,10 @@ struct Collector<'a, 'tcx> {
 	/// Whether the return being mapped may be a borrow of an object that is not `Clone`,
 	/// lent from the receiver's handle.
 	lending: std::cell::Cell<bool>,
+	/// While a function's return maps, whether it borrows an object that is not `Clone`
+	/// which no lent handle stands for, as only C's `std_ref` carries: `None` elsewhere, where
+	/// such a borrow is refused.
+	strict: std::cell::Cell<Option<bool>>,
 	bytes: Option<DefId>,
 	/// `jni::Env` and `jni::objects::JObject`, where some crate builds with jni.
 	jni: Option<Jnis>,
@@ -556,6 +560,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			left_out: Default::default(),
 			impls: Default::default(),
 			lending: Default::default(),
+			strict: Default::default(),
 			bytes,
 			jni,
 			vec_iter,
@@ -2272,6 +2277,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 					derefs: 0,
 					leaf: false,
 					ties: false,
+					lenders: Vec::new(),
+					strict: false,
 					access,
 					instance: None,
 					home: Home::default(),
@@ -3206,6 +3213,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 						derefs: 0,
 						leaf: copied,
 						ties,
+						lenders: Vec::new(),
+						strict: false,
 						access: Access::Field {
 							set,
 							through: !assigned,
@@ -3220,6 +3229,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let lent = lends && lent(&get);
 						let mut getter = accessor(Receiver::Ref, Vec::new(), get, false);
 						getter.lends = lent;
+						// What it reads is lent from its receiver.
+						if borrows(&getter.ok) {
+							getter.lenders = vec![Arg::Receiver];
+						}
 						accessors.push(getter);
 					}
 					if let Some(set) = set {
@@ -3953,7 +3966,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// Each parameter at the item's own type parameters, which tell a future whose output
 		// the call returns from one it only drops.
 		let generic = self.generic_sig(def_id);
+		// Where each Rust input C passes lands among `params`, by its input's place.
+		let mut starts = Vec::new();
 		for (i, ty) in inputs {
+			starts.push((i, params.len()));
 			// C passes nothing for `()`, the one value of its type. A callback's stays
 			// refused: the glue's implementation of its trait names every parameter.
 			if ty.is_unit() && !callback {
@@ -4079,6 +4095,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 				Err(why) => errs.push(why),
 			}
 		}
+		starts.push((usize::MAX, params.len()));
+		let places: Vec<(usize, usize)> = (starts.windows(2))
+			.filter(|pair| pair[1].1 > pair[0].1)
+			.map(|pair| pair[0])
+			.collect();
 		let task = tasks.pop();
 		if !tasks.is_empty() {
 			errs.push(why("several task parameters", ""));
@@ -4194,6 +4215,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		let ret = |ty: Ty<'tcx>| {
 			self.lending
 				.set(lendable && !future && matches!(ty.kind(), ty::Ref(_, _, ty::Mutability::Not)));
+			self.strict.set(Some(false));
 			let mapped = self.ret(ty);
 			self.lending.set(false);
 			mapped
@@ -4284,6 +4306,42 @@ impl<'tcx> Collector<'_, 'tcx> {
 				}
 			}
 		}
+		// A borrowed object that is not `Clone`, which no lent handle stands for, crosses as a
+		// `std_ref` alone, from a synchronous call returning it bare: a binding still on lent
+		// handles refuses it, as `rust2-ffi`'s export says.
+		let strict = self.strict.take().unwrap_or(false) && ok.is_ok();
+		if strict && (future || callback || collect) {
+			errs.push(why("borrowed return that is not Clone", ok_ty.peel_refs().to_string()));
+		}
+		let strict = strict && !future && !callback && !collect;
+		// The arguments what it returns borrows from: those whose borrows outlive a lifetime it
+		// names, which rustc's region constraints relate, but `'static` and an instance's.
+		let lenders = match future {
+			true => Vec::new(),
+			false => {
+				let returned = match unbound.output().kind() {
+					ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+					_ => unbound.output(),
+				};
+				let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
+					.filter(|region| !region.is_static() && !matches!(region.kind(), ty::ReErased))
+					.collect();
+				while let Some(&(long, _)) = (outlives.iter())
+					.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
+				{
+					outliving.push(long);
+				}
+				(unbound.inputs().iter().enumerate())
+					.filter(|(_, input)| self.lifetimes(**input).1.iter().any(|r| outliving.contains(r)))
+					.map(|(n, _)| match (n, receiver.is_some()) {
+						(0, true) => Arg::Receiver,
+						(n, _) => (places.iter())
+							.find(|&&(at, _)| at == n)
+							.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
+					})
+					.collect()
+			}
+		};
 		let lends = ok.as_ref().is_ok_and(lent) && !self.is_clone(ok_ty.peel_refs());
 		let lends_mut = exclusive.is_some() && !future && !collect && matches!(ok, Ok(Type::Object(_)));
 		// The borrow `borrows` let through is the lend's, or nothing may hold it.
@@ -4355,6 +4413,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 				derefs: 0,
 				leaf,
 				ties,
+				lenders,
+				strict,
 				access: Access::Call,
 				instance,
 				home: Home::default(),
@@ -6533,6 +6593,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 				derefs: 0,
 				leaf: false,
 				ties: false,
+				lenders: Vec::new(),
+				strict: false,
 				access: Access::Const,
 				instance: None,
 				home: Home::default(),
@@ -6699,6 +6761,14 @@ impl<'tcx> Collector<'_, 'tcx> {
 							&& self.lending.take() =>
 					{
 						return Ok(Type::Option(Box::new(Type::Ref(Mutability::Not, object.clone()))));
+					}
+					// A function's own borrowed return of an object, as a `std_ref` lent from the
+					// arguments it borrows, which [`Self::function`] checks.
+					(Type::Object(_), Pos::Return, _)
+						if self.opaque_value(*inner).is_none()
+							&& let Some(strict) = self.strict.get() =>
+					{
+						self.strict.set(Some(strict || !self.is_clone(*inner)));
 					}
 					// A slice's clone is a `Vec` of its elements' clones.
 					(_, Pos::Return | Pos::Returned, _)

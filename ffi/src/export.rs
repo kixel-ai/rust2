@@ -31,6 +31,19 @@ impl Backend for Ffi {
 		// What Swift refuses fails the export too, so the census lists it with the rest.
 		let (api, swift) = swift_refused(api, lib);
 		report.refusals.extend(swift);
+		// So does what only C's `std_ref` carries, which every other binding refuses.
+		report
+			.refusals
+			.extend(lent_refusals(&abi).into_iter().map(|(kind, function, _)| Refusal {
+				path: function.shown[1..].join("::"),
+				kind,
+				span: function.span,
+				why: vec![Why {
+					construct: rust2_ir::help::STD_REF,
+					detail: String::new(),
+					note: None,
+				}],
+			}));
 		census::render(&api, report, &abi.clashes, at)
 	}
 
@@ -91,6 +104,14 @@ impl Backend for Ffi {
 				err = err.help(help);
 			}
 			diagnostics.push(err);
+		}
+		for (kind, function, why) in lent_refusals(&abi) {
+			let what = format!(
+				"rust2-ffi: cannot export {kind} `{}`: {why}",
+				function.shown[1..].join("::")
+			);
+			let help = rust2_ir::help::of(rust2_ir::help::STD_REF).expect("a note for each construct");
+			diagnostics.push(Diagnostic::new(Some(function.span), what).help(help));
 		}
 		for (constant, why) in crate::gate::refusals(api) {
 			let targets = api.named(constant.on).join(", ");
@@ -215,6 +236,45 @@ fn locked(
 		diagnostics.push(Diagnostic::new(span, what).help(help.clone()));
 	}
 	breaks.is_empty()
+}
+
+/// The bindings still on lent handles, each of which refuses a function only C's `std_ref`
+/// carries until it moves onto `std_ref`.
+const LENT_BINDINGS: &str = "C++, Go, Kotlin, Python, Swift, and TypeScript";
+
+/// Each function only C's `std_ref` carries, which every binding still on lent handles
+/// refuses, with its kind and why: also C, where its `_ref` twin cannot return it.
+fn lent_refusals<'a>(abi: &Abi<'a>) -> Vec<(&'static str, &'a ir::Function, String)> {
+	let api = abi.api;
+	let records =
+		(api.records.iter().enumerate()).map(|(i, r)| (Some(crate::abi::Ty::Struct(abi.record(i))), &r.methods));
+	let enums = (api.enums.iter().enumerate()).map(|(i, e)| (Some(abi.ty(&ir::Type::Enum(i))), &e.methods));
+	let objects = (api.objects.iter().enumerate()).map(|(i, o)| {
+		let owner = crate::abi::Ty::Handle {
+			name: abi.object(i),
+			constant: false,
+		};
+		(Some(owner), &o.methods)
+	});
+	let functions = std::iter::once((None, &api.functions));
+	(records.chain(enums).chain(objects).chain(functions))
+		.flat_map(|(owner, functions)| functions.iter().map(move |f| (owner.clone(), f)))
+		.filter(|(_, function)| function.strict)
+		.map(|(owner, function)| {
+			let kind = match owner {
+				Some(_) => "method",
+				None => "fn",
+			};
+			let mut why = format!(
+				"returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: {LENT_BINDINGS} refuse it until each takes a `std_ref`"
+			);
+			let carried = (abi.twin(function, owner.as_ref())).is_some_and(|twin| twin.returns.is_some());
+			if !carried {
+				why.push_str(", and C's `_ref` twin cannot return it either, as it borrows an argument that crosses as no `std_ref`, such as text");
+			}
+			(kind, function, why)
+		})
+		.collect()
 }
 
 /// `api` without what Swift refuses, and each it refuses as a census refusal: to a fixed
@@ -347,7 +407,7 @@ mod tests {
 	/// change the facade, so a new construct lands with its note.
 	#[test]
 	fn every_refusal_has_help() {
-		let mut found = vec![BOTH.to_string()];
+		let mut found = vec![BOTH.to_string(), rust2_ir::help::STD_REF.to_string()];
 		for source in [include_str!("../extract/src/collect.rs"), include_str!("swift.rs")] {
 			let stream: TokenStream = source.parse().expect("the source tokenizes");
 			constructs(stream, &mut found);

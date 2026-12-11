@@ -455,6 +455,20 @@ func (self *Board) Best() (*Counter, error)
 func (self *Board) Close() error
 func (self *Board) IntoCounters() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
 func (self *Board) Ranked() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
+type Book struct {
+	Handle_ *p_rt.Handle_
+}
+func FirstOver(shelf *Shelf, than *Book) (*Book, error)
+func NewBook(title p_std.Str, pages uint32) *Book
+func Thicker(a *Book, b *Book) (*Book, error)
+func (self *Book) Clone() (*Book, error)
+func (self *Book) Close() error
+func (self *Book) Equal(other *Book) (bool, error)
+func (self *Book) GoString() string
+func (self *Book) Pages() (uint32, error)
+func (self *Book) Retitle(title p_std.Str) error
+func (self *Book) Same(other_ *Book) (bool, error)
+func (self *Book) Title() (p_std.Str, error)
 type Booth struct {
 	Mark *Mark
 }
@@ -2029,6 +2043,15 @@ func (self *Sheet) Lines() (uint32, error)
 func (self *Sheet) TitleGet() (p_std.Str, error)
 func (self *Sheet) TitleSet(value p_std.Str) error
 func (self *Sheet) Write(line p_std.Str) error
+type Shelf struct {
+	Handle_ *p_rt.Handle_
+}
+func NewShelf(label p_std.Str) *Shelf
+func (self *Shelf) Add(book *Book) error
+func (self *Shelf) Book(at uint32) (*Book, error)
+func (self *Shelf) BookMut(at uint32) (*Book, error)
+func (self *Shelf) Close() error
+func (self *Shelf) Label() (p_std.Str, error)
 type Site struct {
 	Handle_ *p_rt.Handle_
 }

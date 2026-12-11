@@ -348,6 +348,9 @@ struct Api {
 	/// Each function taking a future of a concrete output over futures of that output, run
 	/// natively, which each binding's `outputs` case prints too.
 	outputs: String,
+	/// The borrows `_ref` functions return, used through others, run natively, which C's
+	/// `refs` case prints too.
+	refs: String,
 }
 
 impl Api {
@@ -532,6 +535,7 @@ fn api() -> &'static Api {
 			transcript: example("transcript"),
 			payloads: example("payloads"),
 			outputs: example("outputs"),
+			refs: example("refs"),
 		}
 	})
 }
@@ -726,6 +730,10 @@ fn api_c() {
 		api.outputs,
 		"the C outputs differ from the native ones"
 	);
+	// The borrows `_ref` functions return, checked on each use as Rust's borrow checker
+	// checks them.
+	let refs = native_case(&exe, Some("refs"), true);
+	assert_eq!(printed(&refs), api.refs, "the C refs differ from the native ones");
 
 	// Each broken contract aborts, naming the function and what broke.
 	for (case, message) in [
@@ -933,7 +941,7 @@ fn api_valgrind() {
 	};
 	cxx(&link, 17, true, &manifest_dir().join("tests").join("api.cpp"), &cpp);
 	for (exe, cases) in [
-		(&c, &["statuses", "threads", "outputs"][..]),
+		(&c, &["statuses", "threads", "outputs", "refs"][..]),
 		(&cpp, &["futures", "lifetimes", "checks", "outputs"]),
 	] {
 		for case in std::iter::once(None).chain(cases.iter().copied().map(Some)) {

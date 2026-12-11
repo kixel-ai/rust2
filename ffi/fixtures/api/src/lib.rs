@@ -6925,3 +6925,84 @@ pub fn word_counts(text: &str) -> std::collections::HashMap<String, u32> {
 pub fn count_of(counts: std::collections::HashMap<String, u32>, word: &str) -> u32 {
 	counts.get(word).copied().unwrap_or(0)
 }
+
+/// A book, lent by reference from a [`Shelf`] or another book: an object, since a field is
+/// private.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Book {
+	title: String,
+	pages: u32,
+}
+
+impl Book {
+	pub fn new(title: &str, pages: u32) -> Book {
+		Book {
+			title: title.to_string(),
+			pages,
+		}
+	}
+
+	/// Its title, lent from it.
+	pub fn title(&self) -> &str {
+		&self.title
+	}
+
+	pub fn pages(&self) -> u32 {
+		self.pages
+	}
+
+	pub fn retitle(&mut self, title: &str) {
+		self.title = title.to_string();
+	}
+
+	/// Whether `other` has its title.
+	pub fn same(&self, other: &Book) -> bool {
+		self.title == other.title
+	}
+}
+
+/// Books under a label, each lent by reference.
+pub struct Shelf {
+	label: String,
+	books: Vec<Book>,
+}
+
+impl Shelf {
+	pub fn new(label: &str) -> Shelf {
+		Shelf {
+			label: label.to_string(),
+			books: Vec::new(),
+		}
+	}
+
+	pub fn add(&mut self, book: Book) {
+		self.books.push(book);
+	}
+
+	/// The book at `at`, lent from the shelf.
+	pub fn book(&self, at: u32) -> &Book {
+		&self.books[at as usize]
+	}
+
+	/// The book at `at`, lent mutably from the shelf.
+	pub fn book_mut(&mut self, at: u32) -> &mut Book {
+		&mut self.books[at as usize]
+	}
+
+	/// Its label, lent from it.
+	pub fn label(&self) -> &str {
+		&self.label
+	}
+}
+
+/// The thicker of `a` and `b`, lent from both.
+pub fn thicker<'a>(a: &'a Book, b: &'a Book) -> &'a Book {
+	if b.pages > a.pages { b } else { a }
+}
+
+/// The first book of `shelf` thicker than `than`, or its first: lent from the shelf alone.
+pub fn first_over<'a>(shelf: &'a Shelf, than: &Book) -> &'a Book {
+	(shelf.books.iter())
+		.find(|book| book.pages > than.pages)
+		.unwrap_or(&shelf.books[0])
+}
