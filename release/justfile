@@ -2,7 +2,8 @@
 #
 # rust2-release, the workspace releaser, invoked from the repo root as `just release <recipe>`. A
 # member of the root's stable workspace: each recipe names its package, as cargo would otherwise
-# reach every member.
+# reach every member. cargo shear, which reads every member even then, runs for the whole
+# workspace in the lint (sh/dispatch.sh) and the root's `just fix` instead.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -20,7 +21,6 @@ check:
 # Everything `check` verifies besides the clippy compile, which `test` enforces in one pass.
 lint:
     cargo fmt -p rust2-release --check
-    cargo shear -p rust2-release
     cargo sort --check --no-format
 
 # Run the tests, enforcing clippy from the same compile. A binary has no doctests. `test-stub` lets
@@ -32,5 +32,4 @@ test *args:
 fix:
     cargo clippy --locked --fix --allow-staged --allow-dirty -p rust2-release --all-targets
     cargo fmt -p rust2-release
-    cargo shear --fix -p rust2-release
     cargo sort --no-format

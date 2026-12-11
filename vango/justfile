@@ -2,7 +2,8 @@
 #
 # The build cache and its daemon, invoked from the repo root as `just vango <recipe>`. Members of
 # the root's stable workspace: each recipe names their packages, as cargo would otherwise reach
-# every member.
+# every member. cargo shear, which reads every member even then, runs for the whole workspace in
+# the lint (sh/dispatch.sh) and the root's `just fix` instead.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -18,12 +19,10 @@ check: lint
 # Apply formatters without changing program behavior.
 fix:
     cargo fmt {{ packages }}
-    cargo shear --fix {{ packages }}
     cargo sort --no-format crates/vango-cache crates/vangod
 
 lint:
     cargo fmt {{ packages }} --check
-    cargo shear {{ packages }}
     cargo sort --check --no-format crates/vango-cache crates/vangod
 
 [positional-arguments]

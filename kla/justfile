@@ -2,7 +2,9 @@
 #
 # The model checker, invoked from the repo root as `just kla <recipe>`. A member of the root's
 # stable workspace, on moq's stable toolchain, which the root's rust-toolchain.toml pins: each
-# recipe names its package, as cargo would otherwise reach every member.
+# recipe names its package, as cargo would otherwise reach every member. cargo shear, which
+# reads every member even then, runs for the whole workspace in the lint (sh/dispatch.sh) and
+# the root's `just fix` instead.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -20,7 +22,6 @@ check:
 # Everything `check` verifies besides the clippy compile, which `test` enforces in one pass.
 lint:
     cargo fmt -p kla --check
-    cargo shear -p kla
     cargo sort --check --no-format
 
 # Run the unit tests, enforcing clippy from the same compile, then the doctests nextest cannot run.
@@ -33,5 +34,4 @@ test *args:
 fix:
     cargo clippy --locked --fix --allow-staged --allow-dirty -p kla --all-targets
     cargo fmt -p kla
-    cargo shear --fix -p kla
     cargo sort --no-format
