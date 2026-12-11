@@ -1,0 +1,180 @@
+use std::{
+	io,
+	path::{Path, PathBuf},
+};
+
+use crate::{Error, Namespace, Result, store::Scope};
+
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(unix)]
+pub(crate) use unix::{Listener, Stream, receive_file, send_file};
+#[cfg(windows)]
+pub(crate) use windows::{Listener, Stream};
+
+/// A local cache endpoint and its expected daemon identity.
+#[derive(Clone, Debug)]
+pub struct Endpoint {
+	path: PathBuf,
+	#[cfg(unix)]
+	owner: u32,
+}
+
+impl Endpoint {
+	/// Discover the single-user socket or named pipe.
+	pub fn local() -> Result<Self> {
+		#[cfg(unix)]
+		{
+			let dir = match std::env::var_os("XDG_RUNTIME_DIR") {
+				Some(dir) => PathBuf::from(dir),
+				#[cfg(target_os = "macos")]
+				None => unix::mac_runtime_dir()?,
+				#[cfg(not(target_os = "macos"))]
+				None => return Err(Error::Invalid("set XDG_RUNTIME_DIR or choose a system socket")),
+			};
+			Self::at(dir.join("vango.sock"))
+		}
+		#[cfg(windows)]
+		Self::at(windows::default_pipe()?)
+	}
+
+	/// Use an explicit single-user socket or named pipe.
+	pub fn at(path: impl Into<PathBuf>) -> Result<Self> {
+		let path = path.into();
+		#[cfg(unix)]
+		{
+			if !path.is_absolute() {
+				return Err(Error::Invalid("Unix socket path must be absolute"));
+			}
+			Ok(Self {
+				path,
+				owner: rustix::process::geteuid().as_raw(),
+			})
+		}
+		#[cfg(windows)]
+		{
+			if !path.to_string_lossy().starts_with(r"\\.\pipe\") {
+				return Err(Error::Invalid("expected a local Windows named pipe path"));
+			}
+			Ok(Self { path })
+		}
+	}
+
+	/// Select one of the system daemon's sockets.
+	#[cfg(target_os = "linux")]
+	pub fn system(role: Role) -> Self {
+		Self::system_at(Path::new("/run/vango"), role)
+	}
+
+	#[cfg(target_os = "linux")]
+	pub(crate) fn system_at(directory: &Path, role: Role) -> Self {
+		Self {
+			path: directory.join(role.socket()),
+			owner: 0,
+		}
+	}
+
+	/// The socket or pipe name used by the endpoint.
+	pub fn path(&self) -> &Path {
+		&self.path
+	}
+
+	pub(crate) async fn connect(&self) -> Result<Stream> {
+		#[cfg(unix)]
+		return unix::connect(self).await;
+		#[cfg(windows)]
+		windows::connect(self).await
+	}
+}
+
+/// A Linux system socket's fixed role and kernel-enforced group.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, Debug)]
+pub struct SystemSocket {
+	pub role: Role,
+	pub group: u32,
+}
+
+/// A system socket's mutually isolated visibility and trust role.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Role {
+	Admin,
+	Agent,
+	NixPublic,
+	NixPrivate,
+	CiPublic,
+	CiPrivate,
+	ReleasePublic,
+	ReleasePrivate,
+}
+
+#[cfg(target_os = "linux")]
+impl Role {
+	/// The fixed basename under /run/vango.
+	pub fn socket(self) -> &'static str {
+		match self {
+			Self::Admin => "admin.sock",
+			Self::Agent => "agent.sock",
+			Self::NixPublic => "nix-public.sock",
+			Self::NixPrivate => "nix-private.sock",
+			Self::CiPublic => "ci-public.sock",
+			Self::CiPrivate => "ci-private.sock",
+			Self::ReleasePublic => "release-public.sock",
+			Self::ReleasePrivate => "release-private.sock",
+		}
+	}
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Access {
+	Owner,
+	#[cfg(target_os = "linux")]
+	System(Role, u32),
+}
+
+impl Access {
+	pub fn admin(self) -> Result<()> {
+		match self {
+			Self::Owner => Ok(()),
+			#[cfg(target_os = "linux")]
+			Self::System(Role::Admin, 0) => Ok(()),
+			#[cfg(target_os = "linux")]
+			Self::System(..) => Err(denied()),
+		}
+	}
+
+	pub fn scope(self, namespace: Namespace, _write: bool) -> Result<Scope> {
+		let uid = match self {
+			Self::Owner if namespace == Namespace::Local => 0,
+			#[cfg(target_os = "linux")]
+			Self::System(role, uid) => {
+				let permitted = match (role, namespace) {
+					(Role::Agent, Namespace::Agent)
+					| (Role::CiPublic, Namespace::Public)
+					| (Role::CiPrivate, Namespace::Private)
+					| (Role::ReleasePublic, Namespace::ReleasePublic)
+					| (Role::ReleasePrivate, Namespace::ReleasePrivate) => true,
+					(Role::Agent | Role::NixPublic, Namespace::Public)
+					| (Role::NixPrivate, Namespace::Private)
+					| (Role::NixPublic | Role::CiPublic, Namespace::ReleasePublic)
+					| (Role::NixPrivate | Role::CiPrivate, Namespace::ReleasePrivate) => !_write,
+					_ => false,
+				};
+				if !permitted {
+					return Err(denied());
+				}
+				if namespace == Namespace::Agent { uid } else { 0 }
+			}
+			_ => return Err(denied()),
+		};
+		Ok(Scope { namespace, uid })
+	}
+}
+
+pub(super) fn denied() -> Error {
+	io::Error::new(io::ErrorKind::PermissionDenied, "cache scope denied").into()
+}

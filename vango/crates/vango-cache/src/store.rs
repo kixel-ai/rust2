@@ -1,0 +1,607 @@
+use std::{
+	collections::HashMap,
+	fs::{self, File, OpenOptions},
+	io,
+	path::{Path, PathBuf},
+	sync::{Arc, Mutex, MutexGuard},
+};
+
+use rusqlite::{Connection, OptionalExtension, params};
+use tempfile::TempDir;
+
+use crate::{
+	ActionResult, CommitOutcome, Digest, Error, Gc, InputSet, Namespace, Result, Stats,
+	model::{FRAME, INLINE, RECENT_SETS},
+	protocol::Offer,
+};
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct Scope {
+	pub namespace: Namespace,
+	pub uid: u32,
+}
+
+impl Scope {
+	fn name(self) -> String {
+		match self.namespace {
+			Namespace::Local => "local".into(),
+			Namespace::Agent => format!("agent/{}", self.uid),
+			Namespace::Public => "public".into(),
+			Namespace::Private => "private".into(),
+			Namespace::ReleasePublic => "release/public".into(),
+			Namespace::ReleasePrivate => "release/private".into(),
+		}
+	}
+}
+
+pub(crate) struct Store {
+	root: PathBuf,
+	limit: u64,
+	state: Mutex<State>,
+	pins: Mutex<HashMap<(Scope, Digest), usize>>,
+	stats: Mutex<Stats>,
+	_lock: File,
+}
+
+struct State {
+	db: Connection,
+	clock: i64,
+}
+
+pub(crate) struct Lease {
+	store: Arc<Store>,
+	scope: Scope,
+	pub result: ActionResult,
+}
+
+pub(crate) struct Staged {
+	pub dir: TempDir,
+	pub digests: Vec<Option<Digest>>,
+}
+
+pub(crate) enum Delivery {
+	Inline(Vec<u8>),
+	Blob(PathBuf),
+}
+
+impl Store {
+	pub fn open(root: &Path, limit: u64) -> Result<Self> {
+		if limit <= INLINE || limit > i64::MAX as u64 / 2 {
+			return Err(Error::Invalid("cache budget is outside the supported range"));
+		}
+		private_dir(root)?;
+		let root = root.canonicalize()?;
+		let lock = OpenOptions::new()
+			.create(true)
+			.truncate(false)
+			.write(true)
+			.open(root.join("lock"))?;
+		lock.try_lock().map_err(io::Error::from)?;
+
+		let cas = root.join("cas");
+		let staging = root.join("staging");
+		fs::create_dir_all(&cas)?;
+		remove_staging(&staging)?;
+		fs::create_dir(&staging)?;
+		sync_dir(&root)?;
+
+		let db = Connection::open(root.join("index.sqlite"))?;
+		db.execute_batch(
+			"PRAGMA journal_mode=WAL;
+			 PRAGMA synchronous=FULL;
+			 PRAGMA cache_size=-8192;
+			 PRAGMA temp_store=FILE;
+			 PRAGMA mmap_size=0;
+			 PRAGMA foreign_keys=ON;
+			 CREATE TABLE IF NOT EXISTS actions (
+			   scope TEXT NOT NULL,
+			   key BLOB NOT NULL,
+			   used INTEGER NOT NULL,
+			   record BLOB NOT NULL,
+			   size INTEGER NOT NULL,
+			   PRIMARY KEY(scope, key)
+			 ) WITHOUT ROWID;
+			 CREATE INDEX IF NOT EXISTS oldest ON actions(used);
+			 CREATE TABLE IF NOT EXISTS blobs (
+			   digest BLOB PRIMARY KEY,
+			   refs INTEGER NOT NULL CHECK(refs >= 0),
+			   size INTEGER NOT NULL
+			 ) WITHOUT ROWID;
+			 CREATE INDEX IF NOT EXISTS unreferenced ON blobs(refs) WHERE refs = 0;
+			 CREATE TABLE IF NOT EXISTS outputs (
+			   scope TEXT NOT NULL,
+			   key BLOB NOT NULL,
+			   ordinal INTEGER NOT NULL,
+			   data BLOB,
+			   digest BLOB REFERENCES blobs(digest),
+			   PRIMARY KEY(scope, key, ordinal),
+			   FOREIGN KEY(scope, key) REFERENCES actions(scope, key) ON DELETE CASCADE,
+			   CHECK((data IS NULL) != (digest IS NULL))
+			 ) WITHOUT ROWID;
+			 CREATE TABLE IF NOT EXISTS observations (
+			   scope TEXT NOT NULL,
+			   invocation BLOB NOT NULL,
+			   used INTEGER NOT NULL,
+			   key BLOB NOT NULL,
+			   inputs BLOB NOT NULL,
+			   PRIMARY KEY(scope, invocation, used),
+			   FOREIGN KEY(scope, key) REFERENCES actions(scope, key) ON DELETE CASCADE
+			 ) WITHOUT ROWID;
+			 CREATE INDEX IF NOT EXISTS observed_action ON observations(scope, key);
+			 CREATE TABLE IF NOT EXISTS usage (bytes INTEGER NOT NULL);
+			 INSERT INTO usage SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM usage);",
+		)?;
+		let clock = db.query_row("SELECT COALESCE(MAX(used), 0) FROM actions", [], |row| row.get(0))?;
+		let store = Self {
+			root,
+			limit,
+			state: Mutex::new(State { db, clock }),
+			pins: Mutex::new(HashMap::new()),
+			stats: Mutex::new(Stats::default()),
+			_lock: lock,
+		};
+		store.recover()?;
+		Ok(store)
+	}
+
+	fn state(&self) -> MutexGuard<'_, State> {
+		self.state.lock().expect("cache index lock poisoned")
+	}
+
+	fn blob_path(&self, digest: Digest) -> PathBuf {
+		let hex = digest.to_hex();
+		self.root
+			.join("cas")
+			.join(&hex[..2])
+			.join(&hex[2..4])
+			.join(hex.as_str())
+	}
+
+	fn recover(&self) -> Result<()> {
+		let state = self.state();
+		let mut query = state.db.prepare("SELECT digest, size FROM blobs WHERE refs > 0")?;
+		let mut rows = query.query([])?;
+		while let Some(row) = rows.next()? {
+			let digest = decode_digest(&row.get::<_, Vec<u8>>(0)?)?;
+			check_blob(&self.blob_path(digest), db_size(row, 1)?)?;
+		}
+		drop(rows);
+		state.db.execute("DELETE FROM blobs WHERE refs = 0", [])?;
+
+		let mut known = state.db.prepare("SELECT 1 FROM blobs WHERE digest = ?1")?;
+		for prefix in fs::read_dir(self.root.join("cas"))? {
+			for suffix in fs::read_dir(prefix?.path())? {
+				for blob in fs::read_dir(suffix?.path())? {
+					let blob = blob?;
+					let digest: Digest = blob
+						.file_name()
+						.to_string_lossy()
+						.parse()
+						.map_err(|_| Error::Corrupt("invalid CAS filename"))?;
+					if self.blob_path(digest) != blob.path() {
+						return Err(Error::Corrupt("blob outside its digest shard"));
+					}
+					if !known.exists([digest.as_bytes().as_slice()])? {
+						remove_blob(&blob.path())?;
+					}
+				}
+			}
+		}
+		Ok(())
+	}
+
+	pub fn begin(&self) -> Result<Staged> {
+		Ok(Staged {
+			dir: tempfile::tempdir_in(self.root.join("staging"))?,
+			digests: Vec::new(),
+		})
+	}
+
+	pub fn commit(&self, scope: Scope, offer: Offer, staged: Staged) -> Result<CommitOutcome> {
+		let result = offer.result;
+		let metadata = serde_json::to_vec(&result)?;
+		if metadata.len() > FRAME {
+			return Err(Error::Invalid("action result exceeds the metadata limit"));
+		}
+		let observation = result
+			.observation
+			.as_ref()
+			.map(|observation| Ok::<_, Error>((observation.invocation, observation.inputs.encode()?)))
+			.transpose()?;
+		let inline_size = result
+			.outputs
+			.iter()
+			.filter(|output| output.size < INLINE)
+			.map(|output| output.size)
+			.sum::<u64>();
+		let size = metadata.len() as u64 + inline_size;
+		let mut added = size;
+		let scope = scope.name();
+		let key = result.key.as_bytes().as_slice();
+		let mut state = self.state();
+		let used = state.tick();
+		let tx = state.db.transaction()?;
+		if tx
+			.query_row(
+				"SELECT 1 FROM actions WHERE scope = ?1 AND key = ?2",
+				params![scope, key],
+				|_| Ok(()),
+			)
+			.optional()?
+			.is_some()
+		{
+			return Ok(CommitOutcome::AlreadyPresent);
+		}
+		tx.execute(
+			"INSERT INTO actions VALUES (?1, ?2, ?3, ?4, ?5)",
+			params![scope, key, used, metadata, size as i64],
+		)?;
+
+		for (index, (output, digest)) in result.outputs.iter().zip(&staged.digests).enumerate() {
+			let path = staged.path(index);
+			match digest {
+				Some(digest) => {
+					let bytes = digest.as_bytes().as_slice();
+					let dest = self.blob_path(*digest);
+					let exists = tx
+						.query_row("SELECT size FROM blobs WHERE digest = ?1", [bytes], |row| {
+							db_size(row, 0)
+						})
+						.optional()?;
+					if let Some(size) = exists {
+						if size != output.size {
+							return Err(Error::Corrupt("blob size differs for the same digest"));
+						}
+					} else {
+						self.install(&path, &dest, output.size)?;
+						added += output.size;
+						tx.execute(
+							"INSERT INTO blobs VALUES (?1, 0, ?2)",
+							params![bytes, output.size as i64],
+						)?;
+					}
+					check_blob(&dest, output.size)?;
+					tx.execute(
+						"INSERT INTO outputs VALUES (?1, ?2, ?3, NULL, ?4)",
+						params![scope, key, index as u32, bytes],
+					)?;
+				}
+				None => {
+					let data = if output.size == 0 { Vec::new() } else { fs::read(path)? };
+					if data.len() as u64 != output.size || output.size >= INLINE {
+						return Err(Error::Corrupt("inline output length differs from its record"));
+					}
+					tx.execute(
+						"INSERT INTO outputs VALUES (?1, ?2, ?3, ?4, NULL)",
+						params![scope, key, index as u32, data],
+					)?;
+				}
+			}
+		}
+		tx.execute(
+			"UPDATE blobs SET refs = refs + 1 WHERE digest IN (
+			   SELECT digest FROM outputs WHERE scope = ?1 AND key = ?2 AND digest IS NOT NULL)",
+			params![scope, key],
+		)?;
+		if let Some((invocation, inputs)) = observation {
+			let invocation = invocation.as_bytes().as_slice();
+			tx.execute(
+				"INSERT INTO observations VALUES (?1, ?2, ?3, ?4, ?5)",
+				params![scope, invocation, used, key, inputs],
+			)?;
+			tx.execute(
+				"DELETE FROM observations WHERE scope = ?1 AND invocation = ?2 AND used IN (
+				   SELECT used FROM observations WHERE scope = ?1 AND invocation = ?2 ORDER BY used DESC LIMIT -1 OFFSET ?3)",
+				params![scope, invocation, RECENT_SETS],
+			)?;
+		}
+		tx.execute("UPDATE usage SET bytes = bytes + ?1", [added as i64])?;
+		tx.commit()?;
+		self.collect(&mut state, self.limit)?;
+		Ok(CommitOutcome::Stored)
+	}
+
+	fn install(&self, source: &Path, dest: &Path, size: u64) -> Result<()> {
+		let suffix = dest.parent().expect("digest shard");
+		let prefix = suffix.parent().expect("digest prefix");
+		let cas = prefix.parent().expect("CAS root");
+		fs::create_dir_all(suffix)?;
+		if dest.exists() {
+			// An interrupted transaction can leave a fully written, unindexed blob.
+			check_blob(dest, size)?;
+		} else {
+			move_blob(source, dest)?;
+		}
+		sync_dir(suffix)?;
+		sync_dir(prefix)?;
+		sync_dir(cas)?;
+		Ok(())
+	}
+
+	pub fn resolve(self: &Arc<Self>, scope: Scope, key: Digest) -> Result<Option<Lease>> {
+		let mut state = self.state();
+		let name = scope.name();
+		let bytes = key.as_bytes().as_slice();
+		let data = state
+			.db
+			.query_row(
+				"SELECT record FROM actions WHERE scope = ?1 AND key = ?2",
+				params![name, bytes],
+				|row| row.get::<_, Vec<u8>>(0),
+			)
+			.optional()?;
+		let Some(data) = data else {
+			let mut stats = self.stats.lock().expect("stats lock poisoned");
+			stats.local_misses = stats.local_misses.saturating_add(1);
+			return Ok(None);
+		};
+		let result = serde_json::from_slice(&data)?;
+		let used = state.tick();
+		state.db.execute(
+			"UPDATE actions SET used = ?3 WHERE scope = ?1 AND key = ?2",
+			params![name, bytes, used],
+		)?;
+		*self
+			.pins
+			.lock()
+			.expect("pin lock poisoned")
+			.entry((scope, key))
+			.or_default() += 1;
+		Ok(Some(Lease {
+			store: self.clone(),
+			scope,
+			result,
+		}))
+	}
+
+	pub fn input_sets(&self, scope: Scope, invocation: Digest) -> Result<Vec<InputSet>> {
+		let state = self.state();
+		let mut stmt = state
+			.db
+			.prepare("SELECT inputs FROM observations WHERE scope = ?1 AND invocation = ?2 ORDER BY used DESC")?;
+		let mut rows = stmt.query(params![scope.name(), invocation.as_bytes().as_slice()])?;
+		let mut sets = Vec::new();
+		while let Some(row) = rows.next()? {
+			sets.push(serde_json::from_slice(&row.get::<_, Vec<u8>>(0)?)?);
+		}
+		Ok(sets)
+	}
+
+	pub fn stats(&self) -> Result<Stats> {
+		let state = self.state();
+		let mut stats = *self.stats.lock().expect("stats lock poisoned");
+		stats.actions = state
+			.db
+			.query_row("SELECT COUNT(*) FROM actions", [], |row| db_size(row, 0))?;
+		stats.blobs = state
+			.db
+			.query_row("SELECT COUNT(*) FROM blobs", [], |row| db_size(row, 0))?;
+		stats.bytes = total(&state.db)?;
+		Ok(stats)
+	}
+
+	pub fn gc(&self, retain: u64) -> Result<Gc> {
+		self.collect(&mut self.state(), retain)
+	}
+
+	fn collect(&self, state: &mut State, retain: u64) -> Result<Gc> {
+		let mut gc = Gc {
+			bytes_remaining: total(&state.db)?,
+			..Gc::default()
+		};
+		let mut after = 0;
+		while gc.bytes_remaining > retain {
+			let mut stmt = state
+				.db
+				.prepare("SELECT scope, key, used, size FROM actions WHERE used > ?1 ORDER BY used")?;
+			let mut rows = stmt.query([after])?;
+			let mut victim = None;
+			while let Some(row) = rows.next()? {
+				let name: String = row.get(0)?;
+				let key: Vec<u8> = row.get(1)?;
+				after = row.get(2)?;
+				let digest = decode_digest(&key)?;
+				if !self
+					.pins
+					.lock()
+					.expect("pin lock poisoned")
+					.keys()
+					.any(|(scope, pinned)| *pinned == digest && scope.name() == name)
+				{
+					victim = Some((name, key, db_size(row, 3)?));
+					break;
+				}
+			}
+			drop(rows);
+			drop(stmt);
+			let Some((name, key, inline)) = victim else { break };
+			let tx = state.db.transaction()?;
+			tx.execute(
+				"UPDATE blobs SET refs = refs - 1 WHERE digest IN (
+				   SELECT digest FROM outputs WHERE scope = ?1 AND key = ?2 AND digest IS NOT NULL)",
+				params![name, key],
+			)?;
+			tx.execute("DELETE FROM actions WHERE scope = ?1 AND key = ?2", params![name, key])?;
+			let mut stmt = tx.prepare("SELECT digest, size FROM blobs WHERE refs = 0")?;
+			let mut rows = stmt.query([])?;
+			let mut dead = Vec::new();
+			let mut freed = inline;
+			while let Some(row) = rows.next()? {
+				dead.push(decode_digest(&row.get::<_, Vec<u8>>(0)?)?);
+				freed += db_size(row, 1)?;
+			}
+			drop(rows);
+			drop(stmt);
+			tx.execute("DELETE FROM blobs WHERE refs = 0", [])?;
+			tx.execute("UPDATE usage SET bytes = bytes - ?1", [freed as i64])?;
+			tx.commit()?;
+
+			// SQLite must durably forget the last reference before the file can disappear.
+			for digest in &dead {
+				remove_blob(&self.blob_path(*digest))?;
+			}
+			gc.actions_removed += 1;
+			gc.blobs_removed += dead.len() as u64;
+			gc.bytes_remaining -= freed;
+		}
+		Ok(gc)
+	}
+}
+
+impl State {
+	fn tick(&mut self) -> i64 {
+		self.clock += 1;
+		self.clock
+	}
+}
+
+impl Staged {
+	pub fn path(&self, index: usize) -> PathBuf {
+		self.dir.path().join(index.to_string())
+	}
+}
+
+#[cfg(windows)]
+impl Drop for Staged {
+	fn drop(&mut self) {
+		if let Ok(files) = fs::read_dir(self.dir.path()) {
+			for file in files.flatten() {
+				let _ = make_deletable(&file.path());
+			}
+		}
+	}
+}
+
+impl Lease {
+	pub fn output(&self, index: usize) -> Result<Delivery> {
+		let metadata = self.result.outputs.get(index).ok_or(Error::Invalid("unknown output"))?;
+		let state = self.store.state();
+		let (inline, digest) = state.db.query_row(
+			"SELECT data, digest FROM outputs WHERE scope = ?1 AND key = ?2 AND ordinal = ?3",
+			params![self.scope.name(), self.result.key.as_bytes().as_slice(), index as u32],
+			|row| Ok((row.get::<_, Option<Vec<u8>>>(0)?, row.get::<_, Option<Vec<u8>>>(1)?)),
+		)?;
+		match (inline, digest) {
+			(Some(data), None) if data.len() as u64 == metadata.size => Ok(Delivery::Inline(data)),
+			(None, Some(digest)) => {
+				let path = self.store.blob_path(decode_digest(&digest)?);
+				check_blob(&path, metadata.size)?;
+				Ok(Delivery::Blob(path))
+			}
+			_ => Err(Error::Corrupt("invalid output payload")),
+		}
+	}
+
+	pub fn used(&self) {
+		let mut stats = self.store.stats.lock().expect("stats lock poisoned");
+		stats.local_hits = stats.local_hits.saturating_add(1);
+		let ns = self.result.cpu_time.as_nanos().min(u128::from(u64::MAX)) as u64;
+		stats.compile_cpu_ns_saved = stats.compile_cpu_ns_saved.saturating_add(ns);
+	}
+}
+
+impl Drop for Lease {
+	fn drop(&mut self) {
+		let mut pins = self.store.pins.lock().expect("pin lock poisoned");
+		let key = (self.scope, self.result.key);
+		let count = pins.get_mut(&key).expect("active lease has a pin");
+		*count -= 1;
+		if *count == 0 {
+			pins.remove(&key);
+		}
+	}
+}
+
+fn total(db: &Connection) -> Result<u64> {
+	Ok(db.query_row("SELECT bytes FROM usage", [], |row| db_size(row, 0))?)
+}
+
+fn db_size(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+	let value = row.get::<_, i64>(index)?;
+	u64::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, value))
+}
+
+fn decode_digest(bytes: &[u8]) -> Result<Digest> {
+	Digest::from_slice(bytes).map_err(|_| Error::Corrupt("invalid indexed digest"))
+}
+
+fn check_blob(path: &Path, size: u64) -> Result<()> {
+	let metadata = path.symlink_metadata()?;
+	if !metadata.is_file() || !metadata.permissions().readonly() || metadata.len() != size {
+		return Err(Error::Corrupt("invalid immutable blob"));
+	}
+	Ok(())
+}
+
+fn private_dir(path: &Path) -> Result<()> {
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+		fs::DirBuilder::new().recursive(true).mode(0o700).create(path)?;
+		let status = path.symlink_metadata()?;
+		if !status.is_dir() || status.mode() & 0o077 != 0 || status.uid() != rustix::process::geteuid().as_raw() {
+			return Err(Error::Invalid("cache directory must be private and daemon-owned"));
+		}
+	}
+	#[cfg(windows)]
+	fs::create_dir_all(path)?;
+	Ok(())
+}
+
+fn remove_staging(path: &Path) -> Result<()> {
+	if !path.exists() {
+		return Ok(());
+	}
+	#[cfg(windows)]
+	for stage in fs::read_dir(path)? {
+		for file in fs::read_dir(stage?.path())? {
+			let file = file?.path();
+			make_deletable(&file)?;
+		}
+	}
+	fs::remove_dir_all(path)?;
+	Ok(())
+}
+
+fn remove_blob(path: &Path) -> Result<()> {
+	#[cfg(windows)]
+	make_deletable(path)?;
+	fs::remove_file(path)?;
+	Ok(())
+}
+
+#[cfg(windows)]
+fn make_deletable(path: &Path) -> io::Result<()> {
+	let mut permissions = path.metadata()?.permissions();
+	permissions.set_readonly(false);
+	fs::set_permissions(path, permissions)
+}
+
+#[cfg(unix)]
+fn sync_dir(path: &Path) -> io::Result<()> {
+	File::open(path)?.sync_all()
+}
+
+#[cfg(windows)]
+fn sync_dir(_path: &Path) -> io::Result<()> {
+	Ok(())
+}
+
+#[cfg(unix)]
+fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
+	fs::rename(source, dest)
+}
+
+#[cfg(windows)]
+fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
+	use std::os::windows::ffi::OsStrExt;
+	use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
+
+	let source: Vec<_> = source.as_os_str().encode_wide().chain([0]).collect();
+	let dest: Vec<_> = dest.as_os_str().encode_wide().chain([0]).collect();
+	// Both names are NUL-terminated for the duration of the call.
+	if unsafe { MoveFileExW(source.as_ptr(), dest.as_ptr(), MOVEFILE_WRITE_THROUGH) } == 0 {
+		return Err(io::Error::last_os_error());
+	}
+	Ok(())
+}

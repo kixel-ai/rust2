@@ -14,7 +14,7 @@ Decided 2026-12-10 (maintainer, `/quest-plan`):
 Implementation:
 - **Same binary, shared store, per-namespace trust isolation, zero Postgres (`vangod --serve`):**
   - Serve the immutable CAS, per-action input-set index, atomic ActionResult commit, batch blob existence checks, and optional in-flight cold-dep claims over HTTP/2 directly from the same `/var/cache/vango` store that local builds on `nixos` use (eliminating the 93 GiB co-located duplication and PostgreSQL's 29.7 GiB RSS).
-  - Authenticate with static bearer tokens and GitHub Actions OIDC JWTs scoped to per-namespace read/write grants (read-only on untrusted PRs and tags; trusted write opt-in for agents and protected branches). Local commits uploaded by `vangod`'s background queue always publish strictly under the submitter's namespace and credential grant from [daemon-cas](/quest/m0/vango-cache/daemon-cas.md) so untrusted local or Nix sandbox writes can never leak into trusted merge-queue or release namespaces.
+  - Authenticate with static bearer tokens and GitHub Actions OIDC JWTs scoped to per-namespace read/write grants (read-only on untrusted PRs and tags; trusted write opt-in for agents and protected branches). Local commits uploaded by `vangod`'s background queue always publish strictly under the submitter's namespace and credential grant from [the local cache](/vango/README.md) so untrusted local or Nix sandbox writes can never leak into trusted merge-queue or release namespaces.
   - **Pinned two-step remote restores:** when `get_action` (or batch lookup) returns an `ActionResult`, issue a short-lived server-side pin/lease (e.g., 60s, renewable during transfer) keeping that action and its referenced blobs exempt from GC while the client fetches blobs, and treat any unexpected remote 404 (such as an expired lease or S3 object expiry) cleanly as a cache miss rather than a fatal error.
 - **Resilient streaming transport, budgets, and ephemeral runner flush:**
   - Stream blobs directly from disk with **LZ4** compression on LAN/Tailscale links and **zstd** on WAN/S3 links, avoiding whole-blob RAM buffering.
@@ -27,7 +27,3 @@ Implementation:
   - Keep remote reads behind a small `RemoteCas` (`get_blob`, `get_action`, `get_input_sets`) trait so `kixel-fs` ([kixel-ai/kixel.ai#594](https://github.com/kixel-ai/kixel.ai/issues/594)) gossiped bloom-filter mesh reads can replace or front the single `nixos` hub without changing local storage or ActionResult schemas.
 - **Verification:**
   - End-to-end integration tests with a live local `vangod` client against a `vangod --serve` HTTP/2 server and a mock S3 server covering: slow-link streaming uploads past 30s without timeout, `vangod flush` guaranteeing a subsequent cold hosted run hits S3/HTTP, server-down circuit breaker (<1s fallback), concurrent two-step remote restore + aggressive GC maintaining zero 404s under active leases (and clean miss fallback on expired lease), OIDC/bearer namespace isolation across trust tiers, `HEAD`-before-`PUT` deduplication, and bounded server RSS under concurrent blob streams.
-
-## Required
-
-- [Persistent vangod local daemon, refcounted CAS, and in-flight dedup](/quest/m0/vango-cache/daemon-cas.md) - provides the refcounted ActionResult/blob CAS, trust-tier namespaces, and daemon runtime

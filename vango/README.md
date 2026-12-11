@@ -1,0 +1,35 @@
+# Vango local build cache
+
+`vangod` keeps a persistent local action cache. Build tools use the `vango-cache` library to commit successful results, query prior input observations, restore outputs, and share cold dependency builds.
+
+## Run the daemon
+
+With the repository's stable Rust toolchain, run `cargo install --path vango/crates/vangod --locked`. Start a single-user daemon with `vangod serve`. On Linux the owner-only socket defaults to `$XDG_RUNTIME_DIR/vango.sock`. macOS also supports an owner-only socket under its per-user temporary directory. Windows uses a local named pipe restricted to the current user. Use `--socket` to select another endpoint and `serve --directory` to select a cache directory.
+
+`vangod status` checks the daemon. `vangod stats --json` prints local hits, misses, remote hits, and saved compile CPU nanoseconds since daemon startup. Producers report user plus system CPU time. A hit counts when the client finishes the lease and reports using it. The remote hit counter is reserved for remote cache integration. `vangod gc --retain-bytes 0` evicts all unpinned results. The daemon also collects after commits to its `--max-bytes` budget.
+
+## Linux shared hosts
+
+Run `vangod --system serve` as the system service and configure the role sockets with repeated `--group ROLE=GID` flags. Each enabled role needs a distinct GID. Group membership and Nix sandbox socket mounts must match the slot's trust and visibility. Do not put a public sandbox identity in a private or trusted writer group. The daemon owns the cache directory and listens under `/run/vango`. Its owner-only `admin.sock` serves status, stats, and GC.
+
+| Role | Read | Write |
+| --- | --- | --- |
+| `agent` | Public, own UID's agent cache | Own UID's agent cache |
+| `nix-public` | Public, public release | |
+| `nix-private` | Private, private release | |
+| `ci-public` | Public, public release | Public |
+| `ci-private` | Private, private release | Private |
+| `release-public` | Public release | Public release |
+| `release-private` | Private release | Private release |
+
+A blob is available only as an output of an action authorized by the connected socket. Unix clients receive open read-only file descriptors. The Windows single-user pipe sends paths from the same user's cache directory.
+
+## Client behavior
+
+- Compute the action key from the complete invocation and its inputs. Commit via `Client::commit`. Concurrent commits of the same key keep the first complete result.
+- Store raw rustc JSON diagnostics as `Artifact::Diagnostics`. Use `DiagnosticPolicy::evaluate` for post-compile warning promotion. Native compiler flags that change results or exit status belong in the action key.
+- Use `Client::claim` on a pre-discovery key for cold non-workspace dependencies. The elected producer publishes its observed inputs and result. A waiter supplies a function that rehashes each input in its own worktree. A missing or changed input means a local compile.
+- Restore files by logical output index to a caller-selected path. The client stages each output beside its destination and then atomically renames it. Immutable, non-executable outputs may share a read-only hardlink when reflinks are unavailable. Mark outputs that consumers edit as writable.
+- Call `CacheHit::finish` after consuming the outputs. Dropping the connection or ending the lease releases the pin. Read and restore helpers renew the lease while they work.
+
+The SQLite WAL index roots the CAS in committed actions. Outputs under 128 KiB are part of the action record. Larger outputs use immutable BLAKE3 files. Startup checks referenced files and removes abandoned uploads and unpublished blobs. A commit streams file bytes and uses a bounded metadata message. Each invocation retains up to four recent input observations, with up to 4 KiB per observation.

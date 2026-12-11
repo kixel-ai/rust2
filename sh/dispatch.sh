@@ -77,6 +77,8 @@ declare -A scope=(
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
     [kla]='^(kla/|sh/frozen\.py$)'
+    # The build cache and daemon, on the repo's stable toolchain.
+    [vango]='^vango/'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
     [driver]="^(driver/|$nightly)"
@@ -92,7 +94,7 @@ declare -A scope=(
 # The modules only their own diff, or the nightly's gate job, selects.
 own='^lean$'
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release kla driver ffi ts lean)
+modules=(lint quest sh package release kla vango driver ffi ts lean)
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
@@ -282,6 +284,7 @@ check_ffi() {
     just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
 }
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_vango() { just --justfile vango/justfile "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
@@ -308,6 +311,7 @@ test_package_std() {
     "$python" -I ffi/release/std.py --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
+test_vango() { just --justfile vango/justfile test; }
 test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
