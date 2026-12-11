@@ -225,6 +225,7 @@ pub fn sited(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 		14 => deque.clone().rotate_left(at + 3),
 		15 => deque.clone().rotate_right(at + 3),
 		16 => out.extend(deque.clone().split_off(at + 3)),
+		// Case 16's site again, so the cases after it keep their numbers.
 		17 => out.extend(VecDeque::from([n]).split_off(at + 2)),
 		18 => {
 			let mutex = Mutex::new(n);
