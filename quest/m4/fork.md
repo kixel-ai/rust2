@@ -66,6 +66,11 @@ Each names what the fork changes, the measured gain on moq, and its source.
   - Separating frontend options from `--emit` lets already-persisted `typeck_root` (`7.63G` ins / `26.5%` of `check` on `moq-net` async; `3.15G` / `26.3%` on `--no-default-features`, ~10–14% of `dev build` CPU) survive across **separate sequential `vango check` → `vango build` commands** of the same profile (`cfg`, `debug-assertions`, and `overflow-checks` identical). Neither pre-steal `mir_built` nor `mir_borrowck`'s return value is persisted on disk today (MIR lowering during `build` must recompute them unless the fork also persists them), `parse`/`expand`/`resolve`/`lower_to_hir` (~13% of `check`) still reruns to fingerprint HIR, inline `#[cfg(test)]` still splits ASTs (`moq-dev/moq#11227`), and standard `dev` → `release` cannot reuse frontend state on any current `moq` or `rust2` profile pair because `release` turns off `debug-assertions`, `overflow-checks`, and `incremental`.
   - Both `moq` and `rust2` already fuse `clippy-driver` into test builds on stock Cargo (`RUSTC_WORKSPACE_WRAPPER=clippy-driver`, carried into [vango](/quest/m1/vango/graph-and-cache.md)), so only sequential `check` → `build` reuse remains a `rustc`-fork lever.
 
+- **Path-canonical `-C incremental` and deterministic incremental `.rlib` object names (cross-OS incremental sharing).**
+  Added 2026-12-10 (maintainer, `/quest-plan` `vango-cache`): ✅ keep [vango-cache](/quest/m0/vango-cache/README.md) on stock `rustc` first (using Linux unprivileged mount namespaces for cross-worktree seeded incremental) and evaluate these two surgical `rustc` patches once live fleet hit rates are measured (rejected: shipping a custom patched `rustc` toolchain from day one).
+  - **Path-canonical `-C incremental` (`-Z incremental-canonical-root`):** `rustc` hashes real `cwd` and `--out-dir` into its incremental session and dep-graph fingerprints, blocking cross-worktree incremental seeding on macOS (`mini`, `kixtop`) and Windows, which lack Linux mount namespaces. Normalizing checkout/output roots inside `rustc_incremental` unlocks cross-worktree seeded incremental on all three OSes.
+  - **Deterministic CGU object names inside incremental `.rlib`s:** stock `rustc` assigns session-dependent object member names inside `.rlib` archives compiled with `-C incremental`, changing downstream archive hashes even when codegen is identical. Stabilizing member naming lets downstream crates hit the shared cache cleanly after an incremental rebuild.
+
 - **Dev-mode polymorphic generics / MIR-level erasure inside rustc (ceiling above library-level rust-lite).**
   Added 2026-12-09 from the `rust-lite` CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
   - `moq_net` instantiates 35,599 mono items (71.8% multi-inst; `alloc::btree` 22.4% + `hashbrown` 6.7%), `moq_relay` 9,807 (68.3% multi-inst; `tokio::spawn` 16.5%), `moq_tokio` 20,534 (60.1% multi-inst), and `moq_auth` spends 46.1% of its LLVM IR in generic `serde`.
@@ -121,16 +126,18 @@ combining `vango` and a `rustc` fork from day one).
 
 ## Waiting
 
-- Maintainer: once `vango` and `rust-lite` establish the stock-`rustc` ceiling, decide
+- Maintainer: once [vango-cache](/quest/m0/vango-cache/parity-and-cutover.md), `vango`, and `rust-lite` establish the stock-`rustc` fleet hit-rate and build-speed ceiling, decide
   whether the remaining `rustc`-only reasons above (stable `DefIndex`/SVH header-only
   `.rmeta` early cutoff, split `Options::dep_tracking_hash` for same-profile sequential
-  `check` → `build` frontend reuse, or dev-mode polymorphic generics for third-party crates)
-  pay for carrying a `rustc` fork.
-  - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual third-party CPU justifies it
-  - Fork `rustc` - take on compiler upkeep for MIR-level polymorphic generics, stable `DefIndex`/SVH cutoff, and split `Options::dep_tracking_hash` reuse
+  `check` -> `build` frontend reuse, path-canonical `-C incremental` plus deterministic
+  incremental `.rlib` object names for cross-OS incremental sharing, or dev-mode
+  polymorphic generics for third-party crates) pay for carrying a `rustc` fork.
+  - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual cross-OS incremental or third-party CPU justifies it
+  - Fork `rustc` - take on compiler upkeep for path-canonical `-C incremental` + deterministic incremental `.rlib`s, MIR-level polymorphic generics, stable `DefIndex`/SVH cutoff, and split `Options::dep_tracking_hash` reuse
 
 ## Required
 
+- [Benchmark vango-cache parity against mbx 2.0 and file fleet cutover issues](/quest/m0/vango-cache/parity-and-cutover.md) - establishes stock-`rustc` fleet cache hit rates across Linux, macOS, and Windows
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
 - [rust-lite: dev-erased primitives and zero-syn reflection](/quest/m2/rust-lite/README.md) - establishes the library-level monomorphization ceiling
 
