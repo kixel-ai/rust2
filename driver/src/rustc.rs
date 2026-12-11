@@ -42,8 +42,8 @@ pub enum Invocation {
 	},
 	/// Cargo or its cache called this executable as rustc, with only compiler arguments.
 	Direct,
-	/// The cache the driver handed a compile to ran it as a wrapper again, which would hand
-	/// the compile back without end.
+	/// The cache the driver handed a compile to ran it as a wrapper again, with the compiler
+	/// to wrap: it compiles the crate itself, rather than hand it back without end.
 	Reentered,
 }
 
@@ -99,9 +99,10 @@ impl Invocation {
 		rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
 		let (compiler, exe) = match self {
 			Self::Direct => return compile(&args, None),
-			Self::Reentered => early.early_fatal(format!(
-				"{tool}: the compiler cache in RUSTC_WRAPPER ran this driver as its wrapper for a compile the driver handed it"
-			)),
+			Self::Reentered => {
+				args.remove(1);
+				return compile(&args, None);
+			}
 			Self::Workspace { compiler, exe } => (compiler, exe),
 			Self::Wrapper => {
 				let exe = env::current_exe()

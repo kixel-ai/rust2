@@ -1,7 +1,7 @@
 //! A compiler cache in `RUSTC_WRAPPER`, as mbx's Cargo shim keeps it when it defers to the
 //! audit's wrapper, compiles every crate the audit does not collect, with the driver as its
-//! compiler, while the driver collects each local crate itself. The driver neither hands a
-//! compile to itself nor to a cache that runs it as a wrapper again.
+//! compiler, while the driver collects each local crate itself. The driver never hands a
+//! compile to itself, and compiles one itself when the cache runs it as a wrapper again.
 
 #![cfg(unix)]
 
@@ -78,12 +78,9 @@ fn cache_compiles_what_the_audit_does_not_collect() {
 	succeeded(compile("registry", Path::new(driver), false));
 	assert!(dir.join("registry.rmeta").is_file());
 
-	let reentered = compile("registry", &cache, true);
-	let stderr = String::from_utf8_lossy(&reentered.stderr);
-	assert!(
-		!reentered.status.success() && stderr.contains("ran this driver as its wrapper"),
-		"{stderr}"
-	);
+	std::fs::remove_file(dir.join("registry.rmeta")).unwrap();
+	succeeded(compile("registry", &cache, true));
+	assert!(dir.join("registry.rmeta").is_file());
 	assert_eq!(logged().lines().count(), 2, "the driver handed the compile over again");
 	std::fs::remove_dir_all(&dir).unwrap();
 }
