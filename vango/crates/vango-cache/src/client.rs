@@ -11,7 +11,7 @@ use tokio::{
 
 use crate::{
 	ActionResult, CommitOutcome, Digest, Endpoint, Error, Gc, InputSet, Mode, Namespace, Payload, RestoreMethod,
-	Result, Stats, Submission,
+	Result, Stats, Status, Submission, Uploads,
 	ipc::Stream,
 	model::{CachedOutput, INLINE, RECENT_SETS},
 	protocol::{
@@ -72,10 +72,27 @@ impl Client {
 		Ok(stream)
 	}
 
-	/// Check that the daemon accepts administrator requests.
-	pub async fn status(&self) -> Result<()> {
+	/// Check that the daemon accepts administrator requests, and read its remote cache's state.
+	pub async fn status(&self) -> Result<Status> {
 		let mut stream = self.request(Request::Status).await?;
-		ready(&mut stream).await
+		match reply(&mut stream).await? {
+			Reply::Status(status) => Ok(status),
+			_ => Err(unexpected()),
+		}
+	}
+
+	/// Wait until every commit queued for the remote cache has uploaded or failed, as before an
+	/// ephemeral runner ends, and return upload counts since the daemon started.
+	pub async fn flush(&self) -> Result<Uploads> {
+		let mut stream = self.request(Request::Flush).await?;
+		let Reply::Waiting = reply(&mut stream).await? else {
+			return Err(unexpected());
+		};
+		// Uploads can outlast an IPC frame's idle timeout.
+		match slow_reply(&mut stream).await? {
+			Reply::Flushed(uploads) => Ok(uploads),
+			_ => Err(unexpected()),
+		}
 	}
 
 	/// Read daemon-wide local and remote hit counters and saved compile CPU time.
@@ -95,15 +112,15 @@ impl Client {
 			return Err(unexpected());
 		};
 		// Collection can outlast an IPC frame's idle timeout.
-		let first = stream.read_u8().await?;
-		match failure(receive_started(&mut stream, first).await?)? {
+		match slow_reply(&mut stream).await? {
 			Reply::Gc(gc) => Ok(gc),
 			_ => Err(unexpected()),
 		}
 	}
 
-	/// Resolve an action key computed with that invocation's complete inputs. `Error::Busy` means the
-	/// daemon's store work pool or this socket's buffers stayed full for their bounded wait; compile locally.
+	/// Resolve an action key computed with that invocation's complete inputs, fetching a local miss
+	/// from the daemon's remote cache if it has one. `Error::Busy` means the daemon's store work pool or
+	/// this socket's buffers stayed full for their bounded wait; compile locally.
 	pub async fn lookup(&self, key: Digest) -> Result<Option<CacheHit>> {
 		let mut stream = self
 			.request(Request::Get {
@@ -111,7 +128,8 @@ impl Client {
 				key,
 			})
 			.await?;
-		match reply(&mut stream).await? {
+		// A remote fetch can outlast an IPC frame's idle timeout. It fails once it stops making progress.
+		match slow_reply(&mut stream).await? {
 			Reply::Hit(result) => {
 				let result: ActionResult = serde_json::from_str(result.get())?;
 				if result.key != key {
@@ -134,7 +152,9 @@ impl Client {
 			.await?;
 		let mut sets = Vec::new();
 		loop {
-			match reply(&mut stream).await? {
+			// Sets fetched from the remote cache can outlast an IPC frame's idle timeout. The fetch fails once
+			// it stops making progress.
+			match slow_reply(&mut stream).await? {
 				Reply::InputSet(set) if sets.len() < RECENT_SETS as usize => {
 					sets.push(serde_json::from_str(set.get())?)
 				}
@@ -410,11 +430,16 @@ async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<Com
 	committed(stream).await
 }
 
+/// Read a reply the daemon may take longer than an IPC frame's idle timeout to start.
+async fn slow_reply(stream: &mut Stream) -> Result<Reply> {
+	let first = stream.read_u8().await?;
+	failure(receive_started(stream, first).await?)
+}
+
 /// Read a streamed upload's outcome. The daemon finishes the upload however long its pool stays full, so
 /// the outcome can outlast an IPC frame's idle timeout.
 pub(crate) async fn committed(stream: &mut Stream) -> Result<CommitOutcome> {
-	let first = stream.read_u8().await?;
-	match failure(receive_started(stream, first).await?)? {
+	match slow_reply(stream).await? {
 		Reply::Committed(outcome) => Ok(outcome),
 		_ => Err(unexpected()),
 	}

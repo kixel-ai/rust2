@@ -20,11 +20,6 @@ ts *args:
 ffi *args:
     @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ffi/justfile") }} "$@"
 
-# Run a model checker recipe.
-[no-cd, positional-arguments]
-kla *args:
-    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "kla/justfile") }} "$@"
-
 # Run a local build cache recipe.
 [no-cd, positional-arguments]
 vango *args:
@@ -86,6 +81,5 @@ fix:
     just ts fix
     just ffi fix
     just driver fix
-    just kla fix
     just release fix
     just vango fix
