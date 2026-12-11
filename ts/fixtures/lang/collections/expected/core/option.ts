@@ -11,7 +11,7 @@ import type * as Nibble from "../collections.Nibble.ts";
 import type * as Picky from "../collections.Picky.ts";
 import type * as Probe from "../collections.Probe.ts";
 import type * as Rank from "../collections.Rank.ts";
-import type * as collections_Tally from "../collections.Tally.ts";
+import type * as Tally from "../collections.Tally.ts";
 
 export function isSomeAnd$1s2u5lz(self: rs.u8 | undefined, f: (a0: rs.u8) => boolean): boolean {
 	if (self === undefined) {
@@ -172,11 +172,11 @@ export function mapOr$01sdt8z(self: Probe.Probe | undefined, default_: rs.u16, f
 	return f(copy$collections_Probe(t));
 }
 
-export function mapOr$1bpk4qm(self: collections_Tally.Tally | undefined, default_: rs.u8, f: (a0: collections_Tally.Tally) => rs.u8): rs.u8 {
+export function mapOr$1bpk4qm(self: Tally.Tally | undefined, default_: rs.u8, f: (a0: Tally.Tally) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	const t: collections_Tally.Tally = self;
+	const t: Tally.Tally = self;
 	return f(copy$collections_Tally(t));
 }
 
@@ -229,7 +229,7 @@ export function mapOr$0vkblkh(self: Probe.Probe | undefined, default_: rs.u16, f
 	return f(self);
 }
 
-export function mapOr$07jk2xl(self: collections_Tally.Tally | undefined, default_: rs.u8, f: (a0: collections_Tally.Tally) => rs.u8): rs.u8 {
+export function mapOr$07jk2xl(self: Tally.Tally | undefined, default_: rs.u8, f: (a0: Tally.Tally) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
@@ -301,11 +301,11 @@ export function mapOr$0z1gspe(self: [Probe.Probe, rs.u16] | undefined, default_:
 	return f(copy$tuple2_collections_Probe_u16(t));
 }
 
-export function mapOr$0z5dljc(self: [Rank.Rank, collections_Tally.Tally] | undefined, default_: rs.u8, f: (a0: [Rank.Rank, collections_Tally.Tally]) => rs.u8): rs.u8 {
+export function mapOr$0z5dljc(self: [Rank.Rank, Tally.Tally] | undefined, default_: rs.u8, f: (a0: [Rank.Rank, Tally.Tally]) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	const t: [Rank.Rank, collections_Tally.Tally] = self;
+	const t: [Rank.Rank, Tally.Tally] = self;
 	return f(copy$tuple2_collections_Rank_collections_Tally(t));
 }
 
