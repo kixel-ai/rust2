@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "vango", "ir", "step", "driver", "ffi", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "step", "driver", "ffi", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "kla", "vango", "ir", "step"]
+STABLE = ["package", "release", "vango", "ir", "step"]
 NIGHTLY = ["driver", "ffi", "ts"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
@@ -121,7 +121,6 @@ class SelectTests(unittest.TestCase):
             # The drivers build the stable workspace's rust2-ir and rust2-step by path.
             (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
-            (["kla/src/lib.rs"], ["lint", "quest", "kla"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
@@ -149,7 +148,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(paths=paths):
                 self.change(*paths)
                 self.assertEqual(self.select(), expected)
-                self.reset()
 
     def test_the_driver_selects_its_dependents(self):
         self.change("nightly/driver/src/lib.rs")
@@ -167,7 +165,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
-                self.reset()
         for path in (
             "nightly/ts/src/bin/tool.rs",
             "nightly/ts/benches/new.rs",
@@ -179,24 +176,24 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
-                self.reset()
 
     def test_cargo_discovery_paths_select_the_stable_workspace(self):
-        for path in ("kla/Cargo.toml", "release/Cargo.toml", "vango/crates/vangod/Cargo.toml"):
+        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE])
-                self.reset()
         # rust2-std is under ffi/, whose package fingerprints it, but no driver loads it.
         self.change("ffi/std/Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
         self.reset()
-        for path in ("kla/tests/new.rs", "release/src/bin/tool.rs", "ffi/std/README.md"):
+        for path, expected in (
+            ("vango/crates/vangod/tests/new.rs", STABLE),
+            ("release/src/bin/tool.rs", STABLE),
+            ("ffi/std/README.md", [*STABLE, "ffi"]),
+        ):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select()[:8], ["lint", "quest", *STABLE])
-                self.assertNotIn("driver", self.select())
-                self.reset()
+                self.assertEqual(self.select(), ["lint", "quest", *expected])
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace loads rust2-ir and rust2-step, path dependencies of its members.
@@ -204,12 +201,10 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
-                self.reset()
         for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md"):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
-                self.reset()
 
     def test_the_fixture_workspaces_select_only_their_module(self):
         # Each is a workspace of its own, which cargo never reads for the nightly workspace's.
@@ -226,7 +221,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", module])
-                self.reset()
         for path, module in (
             ("ffi/fixtures/next/Cargo.toml", "ffi"),
             ("ffi/fixtures/api/examples/new.rs", "ffi"),
@@ -237,7 +231,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", module])
-                self.reset()
 
     def test_a_standalone_workspace_beside_the_members_selects_only_its_module(self):
         # A crate in a workspace of its own, such as a fixture with its own lockfile, is no
@@ -256,7 +249,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
-                self.reset()
         for path, expected in (
             ("nightly/ts/fixtures/bindgen/src/main.rs", ["lint", "quest", "ts"]),
             ("nightly/ts/fixtures/bindgen/tests/new.rs", ["lint", "quest", "ts"]),
@@ -267,7 +259,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), expected)
-                self.reset()
 
     def test_an_implicit_member_selects_the_nightly_workspace(self):
         # Cargo makes a path dependency within the workspace a member, though the root
@@ -284,7 +275,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest"] + own)
-                self.reset()
 
     def test_paths_take_a_status(self):
         for line, expected in (
@@ -309,12 +299,10 @@ class SelectTests(unittest.TestCase):
                 # dispatch's own tests copy the manifest.
                 sh = ["sh"] if path == "nightly/Cargo.toml" else []
                 self.assertEqual(self.select(), ["lint", "quest", *sh, *NIGHTLY])
-                self.reset()
         for path in ("Cargo.lock", ".config/nextest.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE])
-                self.reset()
         # The nightly workspace reads the stable one's manifest to place the crates it shares.
         self.change("Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", "sh", *STABLE, *NIGHTLY])
@@ -340,7 +328,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest"])
-                self.reset()
 
     def test_a_lint_only_path_a_module_claims_selects_it(self):
         # package's tests check std.yml and bindings.yml.
@@ -348,7 +335,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", "package"])
-                self.reset()
 
     def test_other_prose_in_a_project_still_selects_it(self):
         for path, expected in (
@@ -361,14 +347,12 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
-                self.reset()
 
     def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
-        for project in ("ffi", "nightly/ts", "nightly/driver", "kla", "release", "vango"):
+        for project in ("ffi", "nightly/ts", "nightly/driver", "release", "vango"):
             with self.subTest(project=project):
                 self.change(f"{project}/justfile")
                 self.assertEqual(self.select(), ["lint", "quest", project.removeprefix("nightly/")])
-                self.reset()
         # The moq pin is in a workspace of its own.
         model = "nightly/ts/fixtures/model/Cargo.toml"
         self.add(model)
@@ -381,9 +365,9 @@ class SelectTests(unittest.TestCase):
 
     def test_root_just_opens_only_the_requested_project(self):
         shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
-        self.add("kla/justfile", "nightly/ts/justfile")
+        self.add("release/justfile", "nightly/ts/justfile")
         (self.repo / "nightly/ts/justfile").write_text("this justfile cannot be parsed\n")
-        (self.repo / "kla/justfile").write_text(
+        (self.repo / "release/justfile").write_text(
             '[positional-arguments]\n'
             'probe first second third:\n'
             '    @printf "%s\\n" "$PWD" {{ quote(invocation_directory()) }} "$@"\n'
@@ -392,15 +376,15 @@ class SelectTests(unittest.TestCase):
         )
         caller = self.repo / "sh"
         result = subprocess.run(
-            ["just", "kla", "probe", "with space", "", "--flag", "next"],
+            ["just", "release", "probe", "with space", "", "--flag", "next"],
             cwd=caller, env=self.env, stdin=NO_INPUT, text=True, capture_output=True, check=True,
         )
         # Each directory as the recipe's bash spells it, which on Windows is /tmp/..., not C:\...
-        kla, caller = (
+        release, caller = (
             subprocess.run(["bash", "-c", 'cd "$1" && pwd', "-", path], env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-            for path in (self.repo / "kla", caller)
+            for path in (self.repo / "release", caller)
         )
-        self.assertEqual(result.stdout.splitlines(), [kla, caller, "with space", "", "--flag", "next"])
+        self.assertEqual(result.stdout.splitlines(), [release, caller, "with space", "", "--flag", "next"])
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (
@@ -437,8 +421,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), EVERYTHING)
-                self.git("checkout", "-q", ".")
-                self.reset()
 
     def test_all_selects_everything(self):
         self.assertEqual(self.select("--all"), EVERYTHING)
@@ -676,7 +658,6 @@ class LaneTests(unittest.TestCase):
             "test_package": 'echo "package $(git rev-parse "$release")"',
             "test_package_std": ":",
             "test_package_semver": ":",
-            "test_kla_frozen": 'echo "kla $(git rev-parse "$release")"',
         }
         for lane, body in stubs.items():
             text, count = re.subn(rf"^{lane}\(\) \{{[^\n]*\}}$|^{lane}\(\) \{{.*?^\}}$", f"{lane}() {{ {body}; }}", text, count=1,
@@ -701,13 +682,11 @@ class LaneTests(unittest.TestCase):
         stale = self.git("rev-parse", "origin/release")
         fresh = self.advance_release(origin)
         self.assertNotEqual(stale, fresh)
-        for module in ("package", "kla"):
-            with self.subTest(module=module):
-                self.git("update-ref", "refs/remotes/origin/release", stale)
-                result = self.dispatch("test", f"--only={module}")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), f"[{module}] {module} {fresh}" if module == "package" else f"[kla_frozen] kla {fresh}")
-                self.assertNotIn("warning", result.stderr)
+        self.git("update-ref", "refs/remotes/origin/release", stale)
+        result = self.dispatch("test", "--only=package")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), f"[package] package {fresh}")
+        self.assertNotIn("warning", result.stderr)
 
     def test_an_unreachable_remote_leaves_the_held_release_with_a_warning(self):
         origin = self.remote()

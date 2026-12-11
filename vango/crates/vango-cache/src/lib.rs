@@ -6,6 +6,7 @@ mod diagnostic;
 mod ipc;
 mod model;
 mod protocol;
+mod remote;
 mod restore;
 mod store;
 
@@ -13,15 +14,17 @@ use std::io;
 
 pub use blake3::{Hash as Digest, Hasher};
 pub use client::{CacheHit, Claim, Client, Producer, Waiter};
+pub use daemon::hub::{Grants, Hub, Oidc};
 pub use daemon::{Config, Daemon};
 pub use diagnostic::{DiagnosticOutcome, DiagnosticPolicy};
 pub use ipc::Endpoint;
 #[cfg(target_os = "linux")]
 pub use ipc::{Role, SystemSocket};
 pub use model::{
-	ActionResult, Artifact, CachedOutput, CommitOutcome, Gc, InputSet, Mode, Namespace, Observation, Output, Payload,
-	Stats, Submission,
+	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Gc, Health, InputSet, Mode, Namespace, Observation,
+	Output, Payload, RemoteStatus, Stats, Status, Submission, Uploads,
 };
+pub use remote::Remote;
 pub use restore::RestoreMethod;
 
 /// A transport, store, or request failure.
@@ -41,6 +44,9 @@ pub enum Error {
 	/// Compile locally.
 	#[error("cache daemon is busy")]
 	Busy,
+	/// An upload referenced a blob by digest that its namespace does not hold. Resend it whole.
+	#[error("cache upload omitted a blob its namespace lacks")]
+	Omitted,
 	#[error("cache invariant failed: {0}")]
 	Corrupt(&'static str),
 	#[error("cache worker failed: {0}")]

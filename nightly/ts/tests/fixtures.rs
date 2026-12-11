@@ -597,6 +597,19 @@ fn native(name: &str, out: &Path, workspace: &Path, package: &str, build: &[&str
 	wasm
 }
 
+/// Run `native`, a fixture's native build, on a thread of its own while `translate`, its
+/// translation, runs, returning both: neither reads what the other writes, so a rebuild waits
+/// for the longer of the two rather than their sum, and a cold one's translation doesn't
+/// queue behind other tests' native builds on the shared target directory's lock.
+fn overlapped<N: Send, T>(native: impl FnOnce() -> N + Send, translate: impl FnOnce() -> T) -> (N, T) {
+	std::thread::scope(|scope| {
+		let native = scope.spawn(native);
+		let translated = translate();
+		let built = native.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+		(built, translated)
+	})
+}
+
 /// Run the native module `wasm` and the translation in `out`, through its module `entry`,
 /// on the same inputs: `wasm` with wasm-bindgen's JS `glue`, the `_bg.js` its CLI made, if
 /// it imports any. A step, replayed while Node, the modules, the harness's scripts, and the
@@ -642,9 +655,10 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 
 #[test]
 fn codec() {
-	// Natively first, which lists the sources the translation reads too.
-	let wasm = native_for("codec", &out_of("codec"), &workspace(), "codec-fixture", &[]);
-	let out = translated("codec");
+	let (wasm, out) = overlapped(
+		|| native_for("codec", &out_of("codec"), &workspace(), "codec-fixture", &[]),
+		|| translated("codec"),
+	);
 	snapshot("codec", &generated(&out));
 	step::write(&out.join("shake.ts"), SHAKE);
 	step::copy(&fixture("codec").join("caller.ts"), &out.join("caller.ts"));
@@ -657,14 +671,18 @@ fn codec() {
 /// moq-net's model at the moq pin, translated with the harness as one program.
 #[test]
 fn model() {
-	let wasm = native_for(
-		"model",
-		&out_of("model"),
-		&fixture("model").join("Cargo.toml"),
-		"model-fixture",
-		&["--config", GETRANDOM],
+	let (wasm, out) = overlapped(
+		|| {
+			native_for(
+				"model",
+				&out_of("model"),
+				&fixture("model").join("Cargo.toml"),
+				"model-fixture",
+				&["--config", GETRANDOM],
+			)
+		},
+		|| translated("model"),
 	);
-	let out = translated("model");
 	snapshot("model", &generated(&out));
 	step::copy(&fixture("model").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
@@ -926,12 +944,14 @@ fn lang(group: &str, feature: Option<&str>) {
 		),
 	};
 	let package = format!("lang-{group}-fixture");
-	let wasm = native_for(&name, &out, &workspace(), &package, &build);
 	let mut cmd = match feature {
 		None => plain(&name, &generated(&out)),
 		Some(feature) => featured(&name, feature, &generated(&out), "build"),
 	};
-	translate_for(&mut cmd, &name, &out, &[], &expected);
+	let (wasm, ()) = overlapped(
+		|| native_for(&name, &out, &workspace(), &package, &build),
+		|| translate_for(&mut cmd, &name, &out, &[], &expected),
+	);
 	snapshot(&expected, &generated(&out));
 	// Hand-written callers, type-checked against the output they call: `lang.ts` runs the
 	// harness, and a fixture's own name the inputs it covers, accept the one difference from
@@ -957,21 +977,27 @@ fn lang(group: &str, feature: Option<&str>) {
 /// A copy that only one write in the crate keeps, of each kind: one per feature.
 #[test]
 fn share() {
-	let wasm = native_for("share", &out_of("share"), &workspace(), "share-fixture", &[]);
-	let out = translated("share");
+	let (wasm, out) = overlapped(
+		|| native_for("share", &out_of("share"), &workspace(), "share-fixture", &[]),
+		|| translated("share"),
+	);
 	snapshot("share", &generated(&out));
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
 	for feature in ["call", "pointer", "unwritten"] {
 		let out = scratch().join("share").join(feature);
 		let build = ["--features", feature];
-		let wasm = native_for("share", &out, &workspace(), "share-fixture", &build);
-		translate_for(
-			&mut featured("share", feature, &generated(&out), "build"),
-			"share",
-			&out,
-			&[],
-			&format!("share with {feature}"),
+		let (wasm, ()) = overlapped(
+			|| native_for("share", &out, &workspace(), "share-fixture", &build),
+			|| {
+				translate_for(
+					&mut featured("share", feature, &generated(&out), "build"),
+					"share",
+					&out,
+					&[],
+					&format!("share with {feature}"),
+				)
+			},
 		);
 		typecheck(&out);
 		compare(&wasm, &out, "harness.ts", 1_000, None);
@@ -982,8 +1008,10 @@ fn share() {
 /// executor logs every poll, wake, and drop as the fixture's native one does.
 #[test]
 fn task() {
-	let wasm = native_for("task", &out_of("task"), &workspace(), "task-fixture", &[]);
-	let out = translated("task");
+	let (wasm, out) = overlapped(
+		|| native_for("task", &out_of("task"), &workspace(), "task-fixture", &[]),
+		|| translated("task"),
+	);
 	snapshot("task", &generated(&out));
 	task_differential(&wasm, &out);
 }
@@ -1023,26 +1051,31 @@ export const run = (input: rs.ByteSlice) => script(rs.byteSliceView(input));
 /// the fixture's other lockfile. What translation refuses fails at its span.
 #[test]
 fn bindgen() {
-	let native_out = out_of("bindgen");
-	let wasm = native_for(
-		"bindgen",
-		&native_out,
-		&fixture("bindgen").join("Cargo.toml"),
-		"bindgen-fixture",
-		&[],
-	);
 	let glue = scratch().join("bindgen").join("glue");
-	Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&glue),
-		reads: &[&wasm],
-		writes: &[&glue],
-	}
-	.run(
-		Command::new("wasm-bindgen")
-			.args(["--target", "bundler", "--out-dir"])
-			.arg(&glue)
-			.arg(&wasm),
+	let (wasm, out) = overlapped(
+		|| {
+			let wasm = native_for(
+				"bindgen",
+				&out_of("bindgen"),
+				&fixture("bindgen").join("Cargo.toml"),
+				"bindgen-fixture",
+				&[],
+			);
+			Step {
+				tests: &crate::TESTS,
+				stamp: &step::stamp(&glue),
+				reads: &[&wasm],
+				writes: &[&glue],
+			}
+			.run(
+				Command::new("wasm-bindgen")
+					.args(["--target", "bundler", "--out-dir"])
+					.arg(&glue)
+					.arg(&wasm),
+			);
+			wasm
+		},
+		|| translated("bindgen"),
 	);
 	// Named after the module wasm-bindgen reads.
 	let stem = wasm.file_stem().unwrap().to_str().unwrap();
@@ -1050,7 +1083,6 @@ fn bindgen() {
 	// Each case as many times as `model`'s, of about as many steps.
 	let cases = 300;
 
-	let out = translated("bindgen");
 	snapshot("bindgen", &generated(&out));
 	step::copy(&fixture("bindgen").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
@@ -1123,21 +1155,27 @@ fn encoder() {
 	let flags = format!("{} --cfg=web_sys_unstable_apis", remap());
 	let out = scratch().join("encoder").join("out");
 	let workspace = fixture("encoder").join("Cargo.toml");
-	let wasm = native("encoder", &out, &workspace, "encoder-fixture", &[], &flags);
 	let glue = scratch().join("encoder").join("glue");
-	let status = Command::new("wasm-bindgen")
-		.args(["--target", "web", "--out-dir"])
-		.arg(&glue)
-		.arg(&wasm)
-		.status()
-		.expect("running wasm-bindgen, which the dev shell provides");
-	assert!(status.success(), "wasm-bindgen failed on {}", wasm.display());
-
 	let config = fixture("encoder").join("ts.toml");
-	let output = driver_command("encoder", &config, &["--out".as_ref(), out.as_ref()], "build")
-		.env("RUSTFLAGS", &flags)
-		.output()
-		.expect("running rust2-ts");
+	let (wasm, output) = overlapped(
+		|| {
+			let wasm = native("encoder", &out, &workspace, "encoder-fixture", &[], &flags);
+			let status = Command::new("wasm-bindgen")
+				.args(["--target", "web", "--out-dir"])
+				.arg(&glue)
+				.arg(&wasm)
+				.status()
+				.expect("running wasm-bindgen, which the dev shell provides");
+			assert!(status.success(), "wasm-bindgen failed on {}", wasm.display());
+			wasm
+		},
+		|| {
+			driver_command("encoder", &config, &["--out".as_ref(), out.as_ref()], "build")
+				.env("RUSTFLAGS", &flags)
+				.output()
+				.expect("running rust2-ts")
+		},
+	);
 	assert!(
 		output.status.success(),
 		"translating encoder failed:\n{}",
@@ -1330,8 +1368,10 @@ fn argument_text(rest: &str) -> &str {
 /// binding it can't make.
 #[test]
 fn bind() {
-	let wasm = native_for("bind", &out_of("bind"), &workspace(), "bind-fixture", &[]);
-	let out = translated("bind");
+	let (wasm, out) = overlapped(
+		|| native_for("bind", &out_of("bind"), &workspace(), "bind-fixture", &[]),
+		|| translated("bind"),
+	);
 	snapshot("bind", &generated(&out));
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
@@ -1389,8 +1429,10 @@ fn bind() {
 /// suffixes are alike.
 #[test]
 fn crates() {
-	let wasm = native_for("crates", &out_of("crates"), &workspace(), "crates-fixture", &[]);
-	let out = translated("crates");
+	let (wasm, out) = overlapped(
+		|| native_for("crates", &out_of("crates"), &workspace(), "crates-fixture", &[]),
+		|| translated("crates"),
+	);
 	snapshot("crates", &generated(&out));
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
@@ -1719,8 +1761,10 @@ const GETRANDOM: &str = r#"profile.differential.package.getrandom.rustflags=["--
 #[test]
 fn stock() {
 	let build = ["--config", GETRANDOM];
-	let wasm = native_for("stock", &out_of("stock"), &workspace(), "stock-fixture", &build);
-	let out = translated("stock");
+	let (wasm, out) = overlapped(
+		|| native_for("stock", &out_of("stock"), &workspace(), "stock-fixture", &build),
+		|| translated("stock"),
+	);
 	snapshot("stock", &generated(&out));
 	// A hand-written caller, which names the cases and inputs the generated ones never reach.
 	step::copy(&fixture("stock").join("caller.ts"), &out.join("caller.ts"));
@@ -1734,8 +1778,10 @@ fn stock() {
 /// errors, and when each waiting task was woken and became ready.
 #[test]
 fn tokio() {
-	let wasm = native_for("tokio", &out_of("tokio"), &workspace(), "tokio-fixture", &[]);
-	let out = translated("tokio");
+	let (wasm, out) = overlapped(
+		|| native_for("tokio", &out_of("tokio"), &workspace(), "tokio-fixture", &[]),
+		|| translated("tokio"),
+	);
 	snapshot("tokio", &generated(&out));
 	// A hand-written caller, which names the cases and the scripts random steps rarely reach.
 	step::copy(&fixture("tokio").join("caller.ts"), &out.join("caller.ts"));

@@ -9,7 +9,8 @@ pub(crate) const FRAME: usize = 1024 * 1024;
 pub(crate) const RECENT_SETS: u32 = 4;
 
 /// Visibility and trust boundary for an action or an input observation.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Namespace {
 	Local,
 	Agent,
@@ -17,6 +18,38 @@ pub enum Namespace {
 	Private,
 	ReleasePublic,
 	ReleasePrivate,
+}
+
+impl Namespace {
+	/// The name used in remote paths, object keys, and grant files.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Local => "local",
+			Self::Agent => "agent",
+			Self::Public => "public",
+			Self::Private => "private",
+			Self::ReleasePublic => "release-public",
+			Self::ReleasePrivate => "release-private",
+		}
+	}
+}
+
+impl std::str::FromStr for Namespace {
+	type Err = Error;
+
+	fn from_str(name: &str) -> Result<Self> {
+		[
+			Self::Local,
+			Self::Agent,
+			Self::Public,
+			Self::Private,
+			Self::ReleasePublic,
+			Self::ReleasePrivate,
+		]
+		.into_iter()
+		.find(|namespace| namespace.as_str() == name)
+		.ok_or(Error::Invalid("unknown namespace"))
+	}
 }
 
 /// Client-side names and digests of inputs observed during a build.
@@ -166,4 +199,55 @@ pub struct Gc {
 	pub actions_removed: u64,
 	pub blobs_removed: u64,
 	pub bytes_remaining: u64,
+}
+
+/// The daemon's state, as `vangod status --json` reports it.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Status {
+	/// The configured remote cache, if any.
+	pub remote: Option<RemoteStatus>,
+}
+
+/// The remote cache's reachability and upload queue.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RemoteStatus {
+	pub backend: Backend,
+	pub health: Health,
+	/// Uploads queued or in flight.
+	pub queued: u64,
+	pub uploads: Uploads,
+}
+
+/// A remote cache backend.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Backend {
+	/// Another `vangod` serving its store over HTTP/2.
+	Hub,
+	/// An immutable S3-compatible bucket, such as AWS S3, Cloudflare R2, or Backblaze B2.
+	S3,
+}
+
+/// Whether the daemon currently sends requests to its remote.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Health {
+	Healthy,
+	/// The remote asked clients to slow down (HTTP 429 or 503), so lookups miss until it recovers.
+	Throttled,
+	/// A connection failed. Lookups miss and uploads fail until a background probe reconnects.
+	Unreachable,
+}
+
+/// Remote upload outcomes since the daemon started.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Uploads {
+	/// Actions the remote stored.
+	pub stored: u64,
+	/// Actions the remote already had.
+	pub present: u64,
+	/// Actions in namespaces the remote credential cannot write.
+	pub denied: u64,
+	/// Actions that could not be uploaded, such as while the remote was unreachable.
+	pub failed: u64,
 }

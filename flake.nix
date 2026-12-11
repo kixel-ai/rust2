@@ -267,7 +267,6 @@
                   members = [
                     ./ffi/ir
                     ./ffi/std
-                    ./kla
                     ./release
                     ./step
                     ./vango
@@ -631,7 +630,6 @@
           devShells.default = driverShell defaultTools;
           # `nix eval --json .#toolVersions`, which sh/check-mise.py reads.
           legacyPackages = { inherit toolVersions; };
-          devShells.kla = shell { };
           devShells.release = shell { tools = [ releaseTools ]; };
           devShells.driver = driverShell [ ];
           devShells.ts = driverShell tsTools;

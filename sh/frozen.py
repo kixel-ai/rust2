@@ -3,7 +3,7 @@
 
 usage: sh/frozen.py REF CRATE...
 
-Each CRATE is a crate's directory from the repository root, such as `kla`. Its version must not
+Each CRATE is a crate's directory from the repository root, such as `ffi/std`. Its version must not
 be older than REF's, and while it equals REF's, the files `cargo package --list` packages from
 the checkout must match those it packages from REF's tree, byte for byte: a change to what a
 release ships needs its next version. A crate is known by its package's name, so one REF holds
