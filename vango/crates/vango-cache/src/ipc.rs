@@ -10,19 +10,29 @@ mod test;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 #[cfg(unix)]
 pub(crate) use unix::{Listener, Stream, receive_file, send_file};
 #[cfg(windows)]
 pub(crate) use windows::{Listener, Stream};
 
-/// A local cache endpoint and its expected daemon identity.
+/// A local cache endpoint and how the client authenticates the daemon behind it.
 #[derive(Clone, Debug)]
 pub struct Endpoint {
 	path: PathBuf,
 	#[cfg(unix)]
-	owner: u32,
+	trust: Trust,
+}
+
+#[cfg(unix)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Trust {
+	/// The listening process runs as this UID.
+	Peer(u32),
+	/// A supervisor mounted the socket, as in a Nix build, whose user namespace hides the daemon's UID.
+	#[cfg(target_os = "linux")]
+	Mount,
 }
 
 impl Endpoint {
@@ -53,7 +63,7 @@ impl Endpoint {
 			}
 			Ok(Self {
 				path,
-				owner: rustix::process::geteuid().as_raw(),
+				trust: Trust::Peer(rustix::process::geteuid().as_raw()),
 			})
 		}
 		#[cfg(windows)]
@@ -65,7 +75,8 @@ impl Endpoint {
 		}
 	}
 
-	/// Select one of the system daemon's sockets.
+	/// Select one of the system daemon's sockets. Nix roles trust the socket the build's supervisor
+	/// mounted, since the build's user namespace cannot name root. Other roles require a root peer.
 	#[cfg(target_os = "linux")]
 	pub fn system(role: Role) -> Self {
 		Self::system_at(Path::new("/run/vango"), role)
@@ -75,7 +86,10 @@ impl Endpoint {
 	pub(crate) fn system_at(directory: &Path, role: Role) -> Self {
 		Self {
 			path: directory.join(role.socket()),
-			owner: 0,
+			trust: match role {
+				Role::NixPublic | Role::NixPrivate => Trust::Mount,
+				_ => Trust::Peer(0),
+			},
 		}
 	}
 

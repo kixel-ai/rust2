@@ -9,6 +9,10 @@ use tokio::{
 use crate::{ActionResult, CommitOutcome, Digest, Error, Gc, InputSet, Namespace, Result, Stats, model::FRAME};
 
 pub(crate) const IDLE: Duration = Duration::from_secs(30);
+/// The longest a request waits for a shared pool slot before the daemon replies `Busy`.
+pub(crate) const QUEUE: Duration = Duration::from_secs(5);
+/// The longest a dedup claim stays parked before its waiters compile locally.
+pub(crate) const CLAIM: Duration = Duration::from_secs(10 * 60);
 pub(crate) const CHUNK: usize = 64 * 1024;
 
 #[derive(Deserialize, Serialize)]
@@ -54,6 +58,8 @@ pub(crate) enum Restore {
 pub(crate) enum Reply {
 	Ready,
 	Refused(String),
+	Busy,
+	Corrupt,
 	Stats(Stats),
 	Gc(Gc),
 	Hit(ActionResult),
@@ -101,8 +107,18 @@ pub(crate) async fn receive_started<T: DeserializeOwned>(
 }
 
 pub(crate) async fn reply(stream: &mut (impl AsyncRead + Unpin)) -> Result<Reply> {
-	match receive(stream).await? {
+	let reply = receive(stream).await?;
+	failure(reply)
+}
+
+/// Turn the daemon's failure replies into typed errors.
+pub(crate) fn failure(reply: Reply) -> Result<Reply> {
+	match reply {
 		Reply::Refused(reason) => Err(Error::Refused(reason)),
+		Reply::Busy => Err(Error::Busy),
+		Reply::Corrupt => Err(Error::Corrupt(
+			"cache daemon found a damaged blob and invalidated its actions",
+		)),
 		reply => Ok(reply),
 	}
 }

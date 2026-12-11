@@ -1,5 +1,5 @@
 use std::{
-	collections::HashMap,
+	collections::{BTreeSet, HashMap},
 	fs::{self, File, OpenOptions},
 	io,
 	path::{Path, PathBuf},
@@ -15,7 +15,13 @@ use crate::{
 	protocol::Offer,
 };
 
+#[cfg(windows)]
+mod windows;
+
 const EVICTION_BATCH: u64 = 64;
+const MARKER: &str = ".vango-cache-v1";
+#[cfg(unix)]
+const SEALED: u32 = 0o444;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct Scope {
@@ -63,7 +69,13 @@ pub(crate) struct Staged {
 
 pub(crate) enum Delivery {
 	Inline(Vec<u8>),
-	Blob(PathBuf),
+	/// A checked blob: its open file for Unix clients, or its path for a same-account Windows client.
+	Blob {
+		#[cfg(unix)]
+		file: File,
+		#[cfg(windows)]
+		path: PathBuf,
+	},
 }
 
 impl Store {
@@ -71,11 +83,17 @@ impl Store {
 		if limit <= INLINE || limit > i64::MAX as u64 / 2 {
 			return Err(Error::Invalid("cache budget is outside the supported range"));
 		}
-		private_dir(root)?;
+		let created = private_dir(root)?;
 		let root = root.canonicalize()?;
-		let marker = root.join(".vango-cache-v1");
-		if !marker.try_exists()? && fs::read_dir(&root)?.next().transpose()?.is_some() && !marker.try_exists()? {
-			return Err(Error::Invalid("cache directory must be empty or contain a Vango store"));
+		let marker = root.join(MARKER);
+		if !marker.try_exists()? {
+			// Windows trusts only a directory whose protected ACL vangod set itself.
+			if cfg!(windows) && !created {
+				return Err(Error::Invalid("Windows cache directory must be created by vangod"));
+			}
+			if fs::read_dir(&root)?.next().transpose()?.is_some() {
+				return Err(Error::Invalid("cache directory must be empty or contain a Vango store"));
+			}
 		}
 		let lock = OpenOptions::new()
 			.create(true)
@@ -166,14 +184,19 @@ impl Store {
 	}
 
 	fn recover(&self) -> Result<()> {
-		let state = self.state();
+		let mut state = self.state();
+		let mut damaged = Vec::new();
 		let mut query = state.db.prepare("SELECT digest, size FROM blobs WHERE refs > 0")?;
 		let mut rows = query.query([])?;
 		while let Some(row) = rows.next()? {
 			let digest = decode_digest(&row.get::<_, Vec<u8>>(0)?)?;
-			check_blob(&self.blob_path(digest), db_size(row, 1)?)?;
+			if open_blob(&self.blob_path(digest), db_size(row, 1)?)?.is_none() {
+				damaged.push(digest);
+			}
 		}
 		drop(rows);
+		drop(query);
+		self.invalidate(&mut state, &damaged)?;
 		state.db.execute("DELETE FROM blobs WHERE refs = 0", [])?;
 
 		let mut known = state.db.prepare("SELECT 1 FROM blobs WHERE digest = ?1")?;
@@ -195,6 +218,47 @@ impl Store {
 				}
 			}
 		}
+		Ok(())
+	}
+
+	/// Report damaged referenced blobs and drop every action using them in one transaction, so a later
+	/// repair of the same digest cannot revive an action recorded against the damaged copy.
+	fn invalidate(&self, state: &mut State, damaged: &[Digest]) -> Result<()> {
+		if damaged.is_empty() {
+			return Ok(());
+		}
+		let tx = state.db.transaction()?;
+		let mut victims = BTreeSet::new();
+		{
+			let mut users = tx.prepare(
+				"SELECT DISTINCT actions.scope, actions.key, actions.size FROM outputs
+				   JOIN actions ON actions.scope = outputs.scope AND actions.key = outputs.key
+				   WHERE outputs.digest = ?1",
+			)?;
+			for digest in damaged {
+				let mut rows = users.query([digest.as_bytes().as_slice()])?;
+				while let Some(row) = rows.next()? {
+					victims.insert((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?, db_size(row, 2)?));
+				}
+			}
+		}
+		let mut freed = 0;
+		for (scope, key, size) in &victims {
+			remove_action(&tx, scope, key)?;
+			freed += size;
+		}
+		let (dead, blob_bytes) = drop_unreferenced(&tx)?;
+		tx.execute("UPDATE usage SET bytes = bytes - ?1", [(freed + blob_bytes) as i64])?;
+		tx.commit()?;
+		for digest in &dead {
+			remove_blob(&self.blob_path(*digest))?;
+		}
+		for digest in damaged {
+			eprintln!("vangod: damaged blob {digest}");
+		}
+		eprintln!("vangod: invalidated {} actions using damaged blobs", victims.len());
+		let mut stats = self.stats.lock().expect("stats lock poisoned");
+		stats.damaged_blobs = stats.damaged_blobs.saturating_add(damaged.len() as u64);
 		Ok(())
 	}
 
@@ -227,6 +291,27 @@ impl Store {
 		let scope = scope.name();
 		let key = result.key.as_bytes().as_slice();
 		let mut state = self.state();
+		let mut damaged = Vec::new();
+		for (output, digest) in result.outputs.iter().zip(&staged.digests) {
+			let Some(digest) = *digest else { continue };
+			let indexed = state
+				.db
+				.query_row(
+					"SELECT size FROM blobs WHERE digest = ?1",
+					[digest.as_bytes().as_slice()],
+					|row| db_size(row, 0),
+				)
+				.optional()?;
+			match indexed {
+				Some(size) if size != output.size => {
+					return Err(Error::Corrupt("blob size differs for the same digest"));
+				}
+				Some(size) if open_blob(&self.blob_path(digest), size)?.is_none() => damaged.push(digest),
+				_ => {}
+			}
+		}
+		// Unindex a damaged copy before committing, so this commit installs the fresh one.
+		self.invalidate(&mut state, &damaged)?;
 		let used = state.tick();
 		let tx = state.db.transaction()?;
 		if tx
@@ -251,24 +336,17 @@ impl Store {
 				Some(digest) => {
 					let bytes = digest.as_bytes().as_slice();
 					let dest = self.blob_path(*digest);
-					let exists = tx
-						.query_row("SELECT size FROM blobs WHERE digest = ?1", [bytes], |row| {
-							db_size(row, 0)
-						})
+					let indexed = tx
+						.query_row("SELECT 1 FROM blobs WHERE digest = ?1", [bytes], |_| Ok(()))
 						.optional()?;
-					if let Some(size) = exists {
-						if size != output.size {
-							return Err(Error::Corrupt("blob size differs for the same digest"));
-						}
-					} else {
-						self.install(&path, &dest, output.size)?;
+					if indexed.is_none() {
+						self.install(&path, &dest)?;
 						added += output.size;
 						tx.execute(
 							"INSERT INTO blobs VALUES (?1, 0, ?2)",
 							params![bytes, output.size as i64],
 						)?;
 					}
-					check_blob(&dest, output.size)?;
 					tx.execute(
 						"INSERT INTO outputs VALUES (?1, ?2, ?3, NULL, ?4)",
 						params![scope, key, index as u32, bytes],
@@ -310,17 +388,13 @@ impl Store {
 		Ok(CommitOutcome::Stored)
 	}
 
-	fn install(&self, source: &Path, dest: &Path, size: u64) -> Result<()> {
+	fn install(&self, source: &Path, dest: &Path) -> Result<()> {
 		let suffix = dest.parent().expect("digest shard");
 		let prefix = suffix.parent().expect("digest prefix");
 		let cas = prefix.parent().expect("CAS root");
 		fs::create_dir_all(suffix)?;
-		if dest.exists() {
-			// An interrupted transaction can leave a fully written, unindexed blob.
-			check_blob(dest, size)?;
-		} else {
-			move_blob(source, dest)?;
-		}
+		// Replace any unindexed file at this path. Only the staged copy was hashed.
+		move_blob(source, dest)?;
 		sync_dir(suffix)?;
 		sync_dir(prefix)?;
 		sync_dir(cas)?;
@@ -452,22 +526,10 @@ impl Store {
 			drop(rows);
 			drop(stmt);
 			let Some((name, key, inline)) = victim else { break };
-			tx.execute(
-				"UPDATE blobs SET refs = refs - 1 WHERE digest IN (
-				   SELECT digest FROM outputs WHERE scope = ?1 AND key = ?2 AND digest IS NOT NULL)",
-				params![name, key],
-			)?;
-			tx.execute("DELETE FROM actions WHERE scope = ?1 AND key = ?2", params![name, key])?;
-			let mut stmt = tx.prepare("SELECT digest, size FROM blobs WHERE refs = 0")?;
-			let mut rows = stmt.query([])?;
-			let mut freed = inline;
-			while let Some(row) = rows.next()? {
-				dead.push(decode_digest(&row.get::<_, Vec<u8>>(0)?)?);
-				freed += db_size(row, 1)?;
-			}
-			drop(rows);
-			drop(stmt);
-			tx.execute("DELETE FROM blobs WHERE refs = 0", [])?;
+			remove_action(&tx, &name, &key)?;
+			let (blobs, blob_bytes) = drop_unreferenced(&tx)?;
+			dead.extend(blobs);
+			let freed = inline + blob_bytes;
 			tx.execute("UPDATE usage SET bytes = bytes - ?1", [freed as i64])?;
 			gc.actions_removed += 1;
 			gc.bytes_remaining -= freed;
@@ -511,18 +573,36 @@ impl Drop for Staged {
 impl Lease {
 	pub fn output(&self, index: usize) -> Result<Delivery> {
 		let metadata = self.result.outputs.get(index).ok_or(Error::Invalid("unknown output"))?;
-		let state = self.store.state();
-		let (inline, digest) = state.db.query_row(
-			"SELECT data, digest FROM outputs WHERE scope = ?1 AND key = ?2 AND ordinal = ?3",
-			params![self.scope.name(), self.result.key.as_bytes().as_slice(), index as u32],
-			|row| Ok((row.get::<_, Option<Vec<u8>>>(0)?, row.get::<_, Option<Vec<u8>>>(1)?)),
-		)?;
-		match (inline, digest) {
+		let mut state = self.store.state();
+		let row = state
+			.db
+			.query_row(
+				"SELECT data, digest FROM outputs WHERE scope = ?1 AND key = ?2 AND ordinal = ?3",
+				params![self.scope.name(), self.result.key.as_bytes().as_slice(), index as u32],
+				|row| Ok((row.get::<_, Option<Vec<u8>>>(0)?, row.get::<_, Option<Vec<u8>>>(1)?)),
+			)
+			.optional()?;
+		match row.ok_or(Error::Corrupt("leased action was invalidated"))? {
 			(Some(data), None) if data.len() as u64 == metadata.size => Ok(Delivery::Inline(data)),
 			(None, Some(digest)) => {
-				let path = self.store.blob_path(decode_digest(&digest)?);
-				check_blob(&path, metadata.size)?;
-				Ok(Delivery::Blob(path))
+				let digest = decode_digest(&digest)?;
+				let path = self.store.blob_path(digest);
+				match open_blob(&path, metadata.size)? {
+					Some(file) => {
+						#[cfg(windows)]
+						drop(file);
+						Ok(Delivery::Blob {
+							#[cfg(unix)]
+							file,
+							#[cfg(windows)]
+							path,
+						})
+					}
+					None => {
+						self.store.invalidate(&mut state, &[digest])?;
+						Err(Error::Corrupt("damaged blob"))
+					}
+				}
 			}
 			_ => Err(Error::Corrupt("invalid output payload")),
 		}
@@ -561,27 +641,87 @@ fn decode_digest(bytes: &[u8]) -> Result<Digest> {
 	Digest::from_slice(bytes).map_err(|_| Error::Corrupt("invalid indexed digest"))
 }
 
-fn check_blob(path: &Path, size: u64) -> Result<()> {
-	let metadata = path.symlink_metadata()?;
-	if !metadata.is_file() || !metadata.permissions().readonly() || metadata.len() != size {
-		return Err(Error::Corrupt("invalid immutable blob"));
-	}
+/// Decrement each blob the action uses once, then delete the action and its outputs and observations.
+fn remove_action(tx: &rusqlite::Transaction<'_>, scope: &str, key: &[u8]) -> Result<()> {
+	tx.execute(
+		"UPDATE blobs SET refs = refs - 1 WHERE digest IN (
+		   SELECT digest FROM outputs WHERE scope = ?1 AND key = ?2 AND digest IS NOT NULL)",
+		params![scope, key],
+	)?;
+	tx.execute("DELETE FROM actions WHERE scope = ?1 AND key = ?2", params![scope, key])?;
 	Ok(())
 }
 
-fn private_dir(path: &Path) -> Result<()> {
+/// Unindex blobs no action references, returning their digests and total size.
+fn drop_unreferenced(tx: &rusqlite::Transaction<'_>) -> Result<(Vec<Digest>, u64)> {
+	let mut dead = Vec::new();
+	let mut bytes = 0;
+	let mut stmt = tx.prepare("SELECT digest, size FROM blobs WHERE refs = 0")?;
+	let mut rows = stmt.query([])?;
+	while let Some(row) = rows.next()? {
+		dead.push(decode_digest(&row.get::<_, Vec<u8>>(0)?)?);
+		bytes += db_size(row, 1)?;
+	}
+	drop(rows);
+	drop(stmt);
+	tx.execute("DELETE FROM blobs WHERE refs = 0", [])?;
+	Ok((dead, bytes))
+}
+
+/// Open a blob without following links and check the descriptor, so the checked file is the one served.
+/// `None` means the blob is missing or damaged: not a sealed regular file of the recorded size.
+fn open_blob(path: &Path, size: u64) -> io::Result<Option<File>> {
+	let mut options = OpenOptions::new();
+	options.read(true);
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::OpenOptionsExt;
+		options.custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
+	}
+	#[cfg(windows)]
+	{
+		use std::os::windows::fs::OpenOptionsExt;
+		options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+	}
+	let file = match options.open(path) {
+		Ok(file) => file,
+		Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+		#[cfg(unix)]
+		Err(error) if error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => return Ok(None),
+		Err(error) => return Err(error),
+	};
+	let metadata = file.metadata()?;
+	#[cfg(unix)]
+	let sealed = {
+		use std::os::unix::fs::MetadataExt;
+		metadata.mode() & 0o7777 == SEALED
+	};
+	#[cfg(windows)]
+	let sealed = metadata.permissions().readonly();
+	Ok((metadata.is_file() && sealed && metadata.len() == size).then_some(file))
+}
+
+/// Create the cache directory or check an existing one, returning whether this call created it.
+fn private_dir(path: &Path) -> Result<bool> {
+	if let Some(parent) = path.parent() {
+		fs::create_dir_all(parent)?;
+	}
 	#[cfg(unix)]
 	{
 		use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-		fs::DirBuilder::new().recursive(true).mode(0o700).create(path)?;
+		let created = match fs::DirBuilder::new().mode(0o700).create(path) {
+			Ok(()) => true,
+			Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
+			Err(error) => return Err(error.into()),
+		};
 		let status = path.symlink_metadata()?;
 		if !status.is_dir() || status.mode() & 0o077 != 0 || status.uid() != rustix::process::geteuid().as_raw() {
 			return Err(Error::Invalid("cache directory must be private and daemon-owned"));
 		}
+		Ok(created)
 	}
 	#[cfg(windows)]
-	fs::create_dir_all(path)?;
-	Ok(())
+	windows::protected_dir(path)
 }
 
 fn remove_staging(path: &Path) -> Result<()> {
@@ -599,11 +739,17 @@ fn remove_staging(path: &Path) -> Result<()> {
 	Ok(())
 }
 
+/// Unlink a blob file. A missing file is already gone, as when a damaged blob was deleted.
 fn remove_blob(path: &Path) -> Result<()> {
 	#[cfg(windows)]
-	make_deletable(path)?;
-	fs::remove_file(path)?;
-	Ok(())
+	match make_deletable(path) {
+		Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+		result => result?,
+	}
+	match fs::remove_file(path) {
+		Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+		result => Ok(result?),
+	}
 }
 
 #[cfg(windows)]
@@ -635,12 +781,24 @@ fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
 	use std::os::windows::ffi::OsStrExt;
-	use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
+	use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW};
 
+	// Windows refuses to replace a read-only file.
+	match make_deletable(dest) {
+		Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+		_ => {}
+	}
 	let source: Vec<_> = source.as_os_str().encode_wide().chain([0]).collect();
 	let dest: Vec<_> = dest.as_os_str().encode_wide().chain([0]).collect();
 	// Both names are NUL-terminated for the duration of the call.
-	if unsafe { MoveFileExW(source.as_ptr(), dest.as_ptr(), MOVEFILE_WRITE_THROUGH) } == 0 {
+	if unsafe {
+		MoveFileExW(
+			source.as_ptr(),
+			dest.as_ptr(),
+			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+		)
+	} == 0
+	{
 		return Err(io::Error::last_os_error());
 	}
 	Ok(())

@@ -19,7 +19,7 @@ use tokio::{
 	time::timeout,
 };
 
-use super::{Access, Endpoint, denied};
+use super::{Access, Endpoint, Trust, denied};
 #[cfg(target_os = "linux")]
 use super::{Role, SystemSocket};
 use crate::{
@@ -41,23 +41,18 @@ pub(crate) struct Listener {
 impl Listener {
 	pub fn local(endpoint: &Endpoint) -> Result<Self> {
 		#[cfg(target_os = "linux")]
-		return Self::bind(endpoint, None);
+		return Self::bind(&endpoint.path, None);
 		#[cfg(not(target_os = "linux"))]
-		Self::bind(endpoint)
+		Self::bind(&endpoint.path)
 	}
 
 	#[cfg(target_os = "linux")]
 	pub fn system(root: &std::path::Path, config: SystemSocket) -> Result<Self> {
-		let owner = rustix::process::geteuid().as_raw();
-		let endpoint = Endpoint {
-			path: root.join(config.role.socket()),
-			owner,
-		};
-		Self::bind(&endpoint, Some(config))
+		Self::bind(&root.join(config.role.socket()), Some(config))
 	}
 
-	fn bind(endpoint: &Endpoint, #[cfg(target_os = "linux")] system: Option<SystemSocket>) -> Result<Self> {
-		let path = &endpoint.path;
+	fn bind(path: &std::path::Path, #[cfg(target_os = "linux")] system: Option<SystemSocket>) -> Result<Self> {
+		let owner = rustix::process::geteuid().as_raw();
 		let parent = path.parent().ok_or(Error::Invalid("socket needs a parent directory"))?;
 		#[cfg(target_os = "linux")]
 		let shared = system.is_some();
@@ -66,7 +61,7 @@ impl Listener {
 		let (mode, forbidden) = if shared { (0o755, 0o022) } else { (0o700, 0o077) };
 		fs::DirBuilder::new().recursive(true).mode(mode).create(parent)?;
 		let metadata = parent.symlink_metadata()?;
-		if !metadata.is_dir() || metadata.uid() != endpoint.owner || metadata.mode() & forbidden != 0 {
+		if !metadata.is_dir() || metadata.uid() != owner || metadata.mode() & forbidden != 0 {
 			return Err(Error::Invalid("socket directory has unsafe ownership or permissions"));
 		}
 		if shared {
@@ -84,9 +79,7 @@ impl Listener {
 			.open(parent.join(lock_name))?;
 		lock.try_lock().map_err(io::Error::from)?;
 		match path.symlink_metadata() {
-			Ok(metadata) if metadata.file_type().is_socket() && metadata.uid() == endpoint.owner => {
-				fs::remove_file(path)?
-			}
+			Ok(metadata) if metadata.file_type().is_socket() && metadata.uid() == owner => fs::remove_file(path)?,
 			Ok(_) => return Err(Error::Invalid("socket path is already occupied")),
 			Err(error) if error.kind() == io::ErrorKind::NotFound => {}
 			Err(error) => return Err(error.into()),
@@ -113,8 +106,8 @@ impl Listener {
 		fs::rename(hidden, path)?;
 		Ok(Self {
 			socket,
-			path: path.clone(),
-			owner: endpoint.owner,
+			path: path.to_path_buf(),
+			owner,
 			#[cfg(target_os = "linux")]
 			role: system.map(|config| config.role),
 			_lock: lock,
@@ -148,11 +141,89 @@ impl Drop for Listener {
 }
 
 pub(super) async fn connect(endpoint: &Endpoint) -> Result<Stream> {
-	let stream = UnixStream::connect(&endpoint.path).await?;
-	if stream.peer_cred()?.uid() != endpoint.owner {
-		return Err(denied());
+	match endpoint.trust {
+		Trust::Peer(owner) => {
+			let stream = UnixStream::connect(&endpoint.path).await?;
+			if stream.peer_cred()?.uid() != owner {
+				return Err(denied());
+			}
+			Ok(stream)
+		}
+		#[cfg(target_os = "linux")]
+		Trust::Mount => {
+			mounted(&endpoint.path)?;
+			Ok(UnixStream::connect(&endpoint.path).await?)
+		}
 	}
-	Ok(stream)
+}
+
+/// Accept a socket only where no unprivileged account could have placed it: the socket and each
+/// ancestor belong to root, or inside a user namespace to an owner outside it (the build's supervisor),
+/// and no ancestor lets group or others replace its child.
+#[cfg(target_os = "linux")]
+fn mounted(path: &std::path::Path) -> Result<()> {
+	let owners = Owners::current()?;
+	for (depth, component) in path.ancestors().enumerate() {
+		let metadata = component.symlink_metadata()?;
+		let placed = match depth {
+			0 => metadata.file_type().is_socket(),
+			// In a sticky directory, others cannot rename or remove the trusted child below it.
+			_ => metadata.is_dir() && (metadata.mode() & 0o022 == 0 || metadata.mode() & 0o1000 != 0),
+		};
+		if !placed || !owners.trusted(metadata.uid()) {
+			return Err(denied());
+		}
+	}
+	Ok(())
+}
+
+/// The owners this process cannot impersonate: host root, and in a user namespace any unmapped owner,
+/// which the kernel reports as the overflow UID.
+#[cfg(target_os = "linux")]
+pub(super) struct Owners {
+	root: bool,
+	overflow: Option<u32>,
+}
+
+#[cfg(target_os = "linux")]
+impl Owners {
+	fn current() -> Result<Self> {
+		let map = fs::read_to_string("/proc/self/uid_map")?;
+		let overflow = fs::read_to_string("/proc/sys/kernel/overflowuid")?;
+		let overflow = overflow
+			.trim()
+			.parse()
+			.map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid overflow UID"))?;
+		Self::parse(&map, overflow)
+	}
+
+	pub(super) fn parse(map: &str, overflow: u32) -> Result<Self> {
+		let mut ranges = Vec::new();
+		for line in map.lines() {
+			let fields: Vec<u64> = line
+				.split_whitespace()
+				.map(str::parse)
+				.collect::<std::result::Result<_, _>>()
+				.map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid UID map"))?;
+			let [inside, outside, count] = fields[..] else {
+				return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid UID map").into());
+			};
+			ranges.push((inside, outside, count));
+		}
+		let mapped = |uid: u32| {
+			ranges
+				.iter()
+				.any(|&(inside, _, count)| (inside..inside + count).contains(&u64::from(uid)))
+		};
+		Ok(Self {
+			root: ranges.iter().any(|&(inside, outside, _)| inside == 0 && outside == 0),
+			overflow: (!mapped(overflow)).then_some(overflow),
+		})
+	}
+
+	pub(super) fn trusted(&self, uid: u32) -> bool {
+		(uid == 0 && self.root) || Some(uid) == self.overflow
+	}
 }
 
 #[cfg(target_os = "macos")]

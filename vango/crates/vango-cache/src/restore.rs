@@ -57,7 +57,7 @@ impl Source {
 				Err(error) => return Err(error),
 			}
 			#[cfg(unix)]
-			if _mode == Mode::Immutable {
+			if shareable(file, _mode)? {
 				match hardlink(file, staged) {
 					Ok(()) => return Ok(RestoreMethod::Hardlink),
 					Err(error) if unavailable(&error) => {}
@@ -92,6 +92,19 @@ fn reflink(src: &File, dest: &Path) -> io::Result<()> {
 fn reflink(src: &File, dest: &Path) -> io::Result<()> {
 	use rustix::fs::{CWD, CloneFlags, fclonefileat};
 	fclonefileat(src, CWD, dest, CloneFlags::NOOWNERCOPY).map_err(io::Error::from)
+}
+
+/// A hardlink shares the CAS inode. Allow it only for the sealed mode, and only when this process can
+/// neither change the inode's mode nor write it: it does not own the inode and is not root.
+#[cfg(unix)]
+fn shareable(file: &File, mode: Mode) -> io::Result<bool> {
+	use std::os::unix::fs::MetadataExt;
+	let metadata = file.metadata()?;
+	let user = rustix::process::geteuid().as_raw();
+	Ok(mode == Mode::READ_ONLY
+		&& metadata.mode() & 0o7777 == Mode::READ_ONLY.bits()
+		&& metadata.uid() != user
+		&& user != 0)
 }
 
 #[cfg(target_os = "linux")]
@@ -155,14 +168,10 @@ fn unavailable(error: &io::Error) -> bool {
 #[cfg(unix)]
 fn set_mode(path: &Path, mode: Mode) -> io::Result<()> {
 	use std::os::unix::fs::PermissionsExt;
-	let mode = match mode {
-		Mode::Immutable => 0o444,
-		Mode::Writable => 0o644,
-		Mode::Executable => 0o755,
-	};
-	fs::set_permissions(path, fs::Permissions::from_mode(mode))
+	fs::set_permissions(path, fs::Permissions::from_mode(mode.bits()))
 }
 
+/// Windows restores stay writable so a later restore can replace them.
 #[cfg(windows)]
 fn set_mode(_path: &Path, _mode: Mode) -> io::Result<()> {
 	Ok(())

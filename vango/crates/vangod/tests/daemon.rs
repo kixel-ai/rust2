@@ -8,8 +8,8 @@ use std::{
 
 use tempfile::TempDir;
 use vango_cache::{
-	Artifact, Claim, Client, CommitOutcome, DiagnosticOutcome, DiagnosticPolicy, Digest, Endpoint, InputSet, Mode,
-	Namespace, Observation, Output, Payload, Stats, Submission,
+	Artifact, Claim, Client, CommitOutcome, DiagnosticOutcome, DiagnosticPolicy, Digest, Endpoint, Error, InputSet,
+	Mode, Namespace, Observation, Output, Payload, Stats, Submission,
 };
 
 const INLINE: usize = 128 * 1024;
@@ -80,6 +80,25 @@ impl Fixture {
 	fn client(&self) -> Client {
 		Client::new(self.endpoint.clone(), Namespace::Local)
 	}
+
+	fn assert_refused(&self) {
+		let mut instance = Instance {
+			child: self
+				.command()
+				.args(["serve", "--directory"])
+				.arg(self.directory())
+				.stdout(Stdio::piped())
+				.stderr(Stdio::null())
+				.spawn()
+				.unwrap(),
+		};
+		let mut output = String::new();
+		BufReader::new(instance.child.stdout.take().unwrap())
+			.read_line(&mut output)
+			.unwrap();
+		assert!(output.is_empty(), "daemon opened {}", self.directory().display());
+		assert!(!instance.child.wait().unwrap().success());
+	}
 }
 
 impl Drop for Instance {
@@ -93,11 +112,10 @@ fn hash(bytes: impl AsRef<[u8]>) -> Digest {
 	vango_cache::Hasher::new().update(bytes.as_ref()).finalize()
 }
 
-fn artifact(name: &str, mode: Mode, bytes: Vec<u8>) -> Output {
+fn artifact(name: &str, mode: Mode, data: Vec<u8>) -> Output {
 	Output {
 		artifact: Artifact::File(name.into()),
-		mode,
-		payload: Payload::Bytes(bytes),
+		payload: Payload::Bytes { data, mode },
 	}
 }
 
@@ -148,22 +166,40 @@ fn opening_an_unrelated_directory_preserves_its_staging_files() {
 	}
 	let file = unrelated.join("keep");
 	fs::write(&file, b"unrelated").unwrap();
-	let result = fixture
-		.command()
-		.args(["serve", "--directory"])
-		.arg(fixture.directory())
-		.stdout(Stdio::piped())
-		.stderr(Stdio::null())
-		.spawn()
-		.unwrap();
-	let mut instance = Instance { child: result };
-	let mut output = String::new();
-	BufReader::new(instance.child.stdout.take().unwrap())
-		.read_line(&mut output)
-		.unwrap();
+	fixture.assert_refused();
 	assert_eq!(fs::read(file).unwrap(), b"unrelated");
-	assert!(output.is_empty(), "daemon accepted an unrelated directory");
-	assert!(!instance.child.wait().unwrap().success());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_opens_only_a_store_it_protected() {
+	let fixture = Fixture::new();
+	let icacls = |change: &[&str]| {
+		let status = Command::new("icacls")
+			.arg(fixture.directory())
+			.args(change)
+			.status()
+			.unwrap();
+		assert!(status.success());
+	};
+	// Provisioned by someone else, even with a protected ACL naming only SYSTEM, Administrators, and the user.
+	fs::create_dir(fixture.directory()).unwrap();
+	let user = format!("{}:(OI)(CI)F", std::env::var("USERNAME").unwrap());
+	icacls(&[
+		"/inheritance:r",
+		"/grant:r",
+		"*S-1-5-18:(OI)(CI)F",
+		"*S-1-5-32-544:(OI)(CI)F",
+		&user,
+	]);
+	fixture.assert_refused();
+	fs::remove_dir(fixture.directory()).unwrap();
+	drop(fixture.start(CACHE_BYTES));
+	// Everyone.
+	icacls(&["/grant", "*S-1-1-0:(R)"]);
+	fixture.assert_refused();
+	icacls(&["/remove:g", "*S-1-1-0"]);
+	drop(fixture.start(CACHE_BYTES));
 }
 
 #[tokio::test]
@@ -172,7 +208,7 @@ async fn explicit_gc_reclaims_inline_index_space() {
 	let _daemon = fixture.start(CACHE_BYTES);
 	let client = fixture.client();
 	for index in 0_u8..129 {
-		let inline = artifact("stdout", Mode::Writable, vec![index; 48 * 1024]);
+		let inline = artifact("stdout", Mode::WRITABLE, vec![index; 48 * 1024]);
 		client.commit(action(hash([index]), vec![inline])).await.unwrap();
 	}
 	let index = fixture.directory().join("index.sqlite");
@@ -195,8 +231,8 @@ async fn lease_keeps_shared_blobs_and_hides_uncommitted_outputs() {
 	let b = hash("new");
 	let outputs = || {
 		vec![
-			artifact("lib.rlib", Mode::Immutable, bytes.clone()),
-			artifact("lib-second.rlib", Mode::Writable, bytes.clone()),
+			artifact("lib.rlib", Mode::READ_ONLY, bytes.clone()),
+			artifact("lib-second.rlib", Mode::WRITABLE, bytes.clone()),
 		]
 	};
 	assert_eq!(
@@ -208,18 +244,8 @@ async fn lease_keeps_shared_blobs_and_hides_uncommitted_outputs() {
 	let upload = client.commit(action(b, outputs()));
 	let restore = first.restore(0, fixture.root.path().join("restored"));
 	let (_, method) = tokio::join!(upload, restore);
-	let method = method.unwrap();
+	assert_ne!(method.unwrap(), vango_cache::RestoreMethod::Hardlink);
 	assert_eq!(fs::read(fixture.root.path().join("restored")).unwrap(), bytes);
-	#[cfg(unix)]
-	if method == vango_cache::RestoreMethod::Hardlink {
-		use std::os::unix::fs::MetadataExt;
-		assert_eq!(
-			fs::metadata(fixture.root.path().join("restored")).unwrap().ino(),
-			fs::metadata(cas_path(&fixture.directory(), digest)).unwrap().ino()
-		);
-	}
-	#[cfg(windows)]
-	assert_ne!(method, vango_cache::RestoreMethod::Hardlink);
 	assert_eq!(client.stats().await.unwrap().blobs, 1);
 
 	let gc = client.gc(0).await.unwrap();
@@ -248,8 +274,8 @@ async fn lease_keeps_shared_blobs_and_hides_uncommitted_outputs() {
 		.commit(action(
 			hash("dup"),
 			vec![
-				artifact("duplicate", Mode::Writable, vec![]),
-				artifact("duplicate", Mode::Immutable, vec![1]),
+				artifact("duplicate", Mode::WRITABLE, vec![]),
+				artifact("duplicate", Mode::READ_ONLY, vec![1]),
 			],
 		))
 		.await;
@@ -265,7 +291,7 @@ async fn daemon_restart_recovers_roots_and_discards_abandoned_files() {
 	let key = hash("persisted");
 	let data = vec![9; INLINE];
 	client
-		.commit(action(key, vec![artifact("lib", Mode::Writable, data.clone())]))
+		.commit(action(key, vec![artifact("lib", Mode::WRITABLE, data.clone())]))
 		.await
 		.unwrap();
 	drop(daemon); // Kill without giving SQLite or the server an orderly shutdown.
@@ -335,8 +361,10 @@ async fn waiters_validate_the_producers_inputs_and_keep_raw_diagnostics() {
 	let two = two.wait(move |name| fs::read(changed_tree.join(name)).map(hash));
 	let metadata = Output {
 		artifact: Artifact::Diagnostics,
-		mode: Mode::Writable,
-		payload: Payload::Bytes(diagnostics.to_vec()),
+		payload: Payload::Bytes {
+			data: diagnostics.to_vec(),
+			mode: Mode::WRITABLE,
+		},
 	};
 	let publish = producer.publish(Submission {
 		observation: Some(observation.clone()),
@@ -422,7 +450,6 @@ async fn daemon_rss_stays_bounded_under_blob_churn() {
 				hash([index]),
 				vec![Output {
 					artifact: Artifact::File("large.rlib".into()),
-					mode: Mode::Writable,
 					payload: Payload::File(fixture.root.path().join("bulk")),
 				}],
 			))
@@ -463,7 +490,7 @@ async fn lru_and_blob_count_match_a_randomized_reference_model() {
 		let earlier = oldest_first.iter().position(|(id, _)| *id == key);
 		match (seed >> 56) % 5 {
 			0 | 1 => {
-				let submitted = action(digest, vec![artifact("output", Mode::Immutable, vec![blob; INLINE])]);
+				let submitted = action(digest, vec![artifact("output", Mode::READ_ONLY, vec![blob; INLINE])]);
 				let committed = client.commit(submitted).await.unwrap();
 				if earlier.is_some() {
 					assert_eq!(committed, CommitOutcome::AlreadyPresent);
@@ -516,4 +543,164 @@ async fn lru_and_blob_count_match_a_randomized_reference_model() {
 		hit.finish(true).await.unwrap();
 	}
 	assert_eq!(client.gc(0).await.unwrap().bytes_remaining, 0);
+}
+
+/// Make a blob writable and overwrite it in place, as a buggy or hostile local process could.
+fn damage(blob: &Path) {
+	let mut permissions = fs::metadata(blob).unwrap().permissions();
+	#[expect(clippy::permissions_set_readonly_false, reason = "the test damages its own cache")]
+	permissions.set_readonly(false);
+	fs::set_permissions(blob, permissions).unwrap();
+	fs::write(blob, b"damaged").unwrap();
+}
+
+/// Actions `a` and `b` share blobs `damaged` and `shared`. Action `c` uses only `shared`.
+async fn commit_sharing_actions(client: &Client) -> (Digest, Digest) {
+	let damaged = vec![1; INLINE];
+	let shared = vec![2; INLINE];
+	for key in ["a", "b"] {
+		let outputs = vec![
+			artifact("damaged", Mode::READ_ONLY, damaged.clone()),
+			artifact("shared", Mode::READ_ONLY, shared.clone()),
+		];
+		client.commit(action(hash(key), outputs)).await.unwrap();
+	}
+	let outputs = vec![artifact("shared", Mode::READ_ONLY, shared.clone())];
+	client.commit(action(hash("c"), outputs)).await.unwrap();
+	(hash(&damaged), hash(&shared))
+}
+
+/// After `a` and `b` are invalidated, `c` keeps the shared blob and the byte count is exact.
+async fn assert_only_c_remains(fixture: &Fixture, client: &Client, shared: Digest) {
+	assert!(client.lookup(hash("a")).await.unwrap().is_none());
+	assert!(client.lookup(hash("b")).await.unwrap().is_none());
+	let mut hit = client.lookup(hash("c")).await.unwrap().unwrap();
+	let destination = fixture.root.path().join("c");
+	hit.restore(0, destination.clone()).await.unwrap();
+	hit.finish(true).await.unwrap();
+	assert_eq!(fs::read(destination).unwrap(), vec![2; INLINE]);
+	let stats = client.stats().await.unwrap();
+	assert_eq!((stats.actions, stats.blobs, stats.damaged_blobs), (1, 1, 1));
+	let gc = client.gc(0).await.unwrap();
+	assert_eq!((gc.actions_removed, gc.blobs_removed, gc.bytes_remaining), (1, 1, 0));
+	assert!(!cas_path(&fixture.directory(), shared).exists());
+}
+
+#[tokio::test]
+async fn a_damaged_blob_invalidates_every_action_using_it() {
+	let fixture = Fixture::new();
+	let _daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	let (damaged, shared) = commit_sharing_actions(&client).await;
+	damage(&cas_path(&fixture.directory(), damaged));
+	let mut hit = client.lookup(hash("a")).await.unwrap().unwrap();
+	let read = hit.read(0, |_| Ok(())).await;
+	assert!(matches!(read, Err(Error::Corrupt(_))), "{read:?}");
+	drop(hit);
+	assert_only_c_remains(&fixture, &client, shared).await;
+	// A fresh commit repairs the blob, and neither invalidated action comes back with it.
+	let outputs = vec![artifact("repaired", Mode::READ_ONLY, vec![1; INLINE])];
+	client.commit(action(hash("d"), outputs)).await.unwrap();
+	assert!(client.lookup(hash("a")).await.unwrap().is_none());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_blob_with_any_other_mode_is_damaged() {
+	use std::os::unix::fs::PermissionsExt;
+	let fixture = Fixture::new();
+	let _daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	let (damaged, shared) = commit_sharing_actions(&client).await;
+	// Still read-only and the same size, but not the sealed mode.
+	fs::set_permissions(
+		cas_path(&fixture.directory(), damaged),
+		fs::Permissions::from_mode(0o400),
+	)
+	.unwrap();
+	let mut hit = client.lookup(hash("b")).await.unwrap().unwrap();
+	assert!(matches!(hit.read(0, |_| Ok(())).await, Err(Error::Corrupt(_))));
+	drop(hit);
+	assert_only_c_remains(&fixture, &client, shared).await;
+}
+
+#[tokio::test]
+async fn restart_reports_damaged_blobs_instead_of_refusing_to_boot() {
+	let fixture = Fixture::new();
+	let daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	let (damaged, shared) = commit_sharing_actions(&client).await;
+	drop(daemon);
+	damage(&cas_path(&fixture.directory(), damaged));
+	let _daemon = fixture.start(CACHE_BYTES);
+	assert!(!cas_path(&fixture.directory(), damaged).exists());
+	assert_only_c_remains(&fixture, &client, shared).await;
+}
+
+#[tokio::test]
+async fn commit_replaces_an_unindexed_file_at_the_blob_path() {
+	let fixture = Fixture::new();
+	let _daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	let data = vec![3; INLINE];
+	let blob = cas_path(&fixture.directory(), hash(&data));
+	fs::create_dir_all(blob.parent().unwrap()).unwrap();
+	// A same-size, sealed impostor, as an interrupted commit or a local process could leave.
+	fs::write(&blob, vec![4; INLINE]).unwrap();
+	let mut permissions = fs::metadata(&blob).unwrap().permissions();
+	permissions.set_readonly(true);
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		permissions = fs::Permissions::from_mode(0o444);
+	}
+	fs::set_permissions(&blob, permissions).unwrap();
+	let outputs = vec![artifact("lib", Mode::READ_ONLY, data.clone())];
+	client.commit(action(hash("impostor"), outputs)).await.unwrap();
+	let mut hit = client.lookup(hash("impostor")).await.unwrap().unwrap();
+	let read = hit
+		.read(0, |file| {
+			let mut read = Vec::new();
+			file.read_to_end(&mut read)?;
+			Ok(read)
+		})
+		.await
+		.unwrap();
+	hit.finish(true).await.unwrap();
+	assert_eq!(read, data);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn restores_apply_the_producers_mode_without_sharing_an_owned_inode() {
+	use std::os::unix::fs::{MetadataExt, PermissionsExt};
+	let fixture = Fixture::new();
+	let _daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	let produced = fixture.root.path().join("produced");
+	fs::write(&produced, vec![6; INLINE]).unwrap();
+	fs::set_permissions(&produced, fs::Permissions::from_mode(0o750)).unwrap();
+	let outputs = vec![
+		Output {
+			artifact: Artifact::File("tool".into()),
+			payload: Payload::File(produced),
+		},
+		artifact("sealed", Mode::READ_ONLY, vec![8; INLINE]),
+	];
+	client.commit(action(hash("modes"), outputs)).await.unwrap();
+	let mut hit = client.lookup(hash("modes")).await.unwrap().unwrap();
+	assert_eq!(hit.result().outputs[0].mode, Mode::new(0o750).unwrap());
+	for (index, mode) in [(0, 0o750), (1, 0o444)] {
+		let destination = fixture.root.path().join(format!("restored-{index}"));
+		// The daemon runs as this user, who could chmod and rewrite a shared CAS inode.
+		assert_ne!(
+			hit.restore(index, destination.clone()).await.unwrap(),
+			vango_cache::RestoreMethod::Hardlink
+		);
+		let restored = fs::metadata(&destination).unwrap();
+		assert_eq!(restored.mode() & 0o7777, mode);
+		let blob = cas_path(&fixture.directory(), hash(fs::read(&destination).unwrap()));
+		assert_ne!(restored.ino(), fs::metadata(blob).unwrap().ino());
+	}
+	hit.finish(true).await.unwrap();
 }

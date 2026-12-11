@@ -6,17 +6,26 @@ use std::{
 use tokio::{
 	io::AsyncReadExt,
 	task::spawn_blocking,
-	time::{Instant, interval_at},
+	time::{Instant, interval_at, timeout},
 };
 
 use crate::{
-	ActionResult, CommitOutcome, Digest, Endpoint, Error, Gc, InputSet, Namespace, Payload, RestoreMethod, Result,
-	Stats, Submission,
+	ActionResult, CommitOutcome, Digest, Endpoint, Error, Gc, InputSet, Mode, Namespace, Payload, RestoreMethod,
+	Result, Stats, Submission,
 	ipc::Stream,
 	model::{CachedOutput, INLINE, RECENT_SETS},
-	protocol::{CHUNK, IDLE, Offer, Reply, Request, Restore, read_bytes, reply, send, write_bytes},
+	protocol::{
+		CHUNK, CLAIM, IDLE, Offer, Reply, Request, Restore, failure, idle, read_bytes, receive_started, reply, send,
+		write_bytes,
+	},
 	restore::Source,
 };
+
+/// An output's bytes, held open from measurement through upload.
+enum Upload {
+	Bytes(Vec<u8>),
+	File(tokio::fs::File),
+}
 
 /// Connects actions in a single namespace through an authenticated local endpoint.
 #[derive(Clone, Debug)]
@@ -80,13 +89,19 @@ impl Client {
 	/// Evict oldest unpinned results until the cache reaches the requested retained size.
 	pub async fn gc(&self, retain: u64) -> Result<Gc> {
 		let mut stream = self.request(Request::Gc { retain }).await?;
-		match reply_after_wait(&mut stream).await? {
+		let Reply::Waiting = reply(&mut stream).await? else {
+			return Err(unexpected());
+		};
+		// Collection can outlast an IPC frame's idle timeout.
+		let first = stream.read_u8().await?;
+		match failure(receive_started(&mut stream, first).await?)? {
 			Reply::Gc(gc) => Ok(gc),
 			_ => Err(unexpected()),
 		}
 	}
 
-	/// Resolve an action key computed with that invocation's complete inputs.
+	/// Resolve an action key computed with that invocation's complete inputs. `Error::Busy` means the
+	/// daemon's restore slots stayed full for its bounded wait; compile locally.
 	pub async fn lookup(&self, key: Digest) -> Result<Option<CacheHit>> {
 		let mut stream = self
 			.request(Request::Get {
@@ -94,7 +109,7 @@ impl Client {
 				key,
 			})
 			.await?;
-		match reply_after_wait(&mut stream).await? {
+		match reply(&mut stream).await? {
 			Reply::Hit(result) if result.key == key => Ok(Some(CacheHit { stream, result })),
 			Reply::Miss => Ok(None),
 			_ => Err(unexpected()),
@@ -131,7 +146,8 @@ impl Client {
 		upload(&mut stream, payloads).await
 	}
 
-	/// Elect a producer for a cold non-workspace dependency.
+	/// Elect a producer for a cold non-workspace dependency. A claim lapses after ten minutes: its
+	/// waiters compile locally and the producer's `publish` fails, so commit the result instead.
 	pub async fn claim(&self, invocation: Digest) -> Result<Claim> {
 		let mut stream = self
 			.request(Request::Claim {
@@ -157,14 +173,16 @@ impl Waiter {
 		mut self,
 		hash_input: impl FnMut(&str) -> io::Result<Digest> + Send + 'static,
 	) -> Result<Option<CacheHit>> {
-		// A healthy producer can compile longer than the idle timeout of an IPC frame.
-		let first = self.stream.read_u8().await?;
-		let reply: Reply = crate::protocol::receive_started(&mut self.stream, first).await?;
+		// A healthy producer can compile longer than the idle timeout of an IPC frame, and the daemon
+		// releases waiters when the claim lapses.
+		let first = timeout(CLAIM + IDLE, self.stream.read_u8())
+			.await
+			.map_err(|_| idle())??;
+		let reply = failure(receive_started(&mut self.stream, first).await?)?;
 		drop(self.stream);
 		let key = match reply {
 			Reply::Published(Some(key)) => key,
 			Reply::Published(None) => return Ok(None),
-			Reply::Refused(reason) => return Err(Error::Refused(reason)),
 			_ => return Err(unexpected()),
 		};
 		let Some(mut hit) = self.client.lookup(key).await? else {
@@ -241,24 +259,24 @@ impl CacheHit {
 			.ok_or(Error::Invalid("unknown output"))?
 			.size;
 		send(&mut self.stream, &Restore::Read { index }).await?;
-		match reply(&mut self.stream).await? {
+		let file = match reply(&mut self.stream).await? {
 			Reply::Inline if size < INLINE => {
 				let mut data = vec![0; size as usize];
 				read_bytes(&mut self.stream, &mut data).await?;
-				Ok(Source::Inline(data))
+				return Ok(Source::Inline(data));
 			}
 			#[cfg(unix)]
-			Reply::Blob if size >= INLINE => {
-				let file = crate::ipc::receive_file(&self.stream).await?;
-				Ok(Source::File(file))
-			}
+			Reply::Blob if size >= INLINE => crate::ipc::receive_file(&self.stream).await?,
+			// The daemon admits only its own account, which may open its store's files.
 			#[cfg(windows)]
-			Reply::Blob(path) if size >= INLINE => {
-				let file = std::fs::File::open(&path)?;
-				Ok(Source::File(file))
-			}
-			_ => Err(unexpected()),
+			Reply::Blob(path) if size >= INLINE => std::fs::File::open(&path)?,
+			_ => return Err(unexpected()),
+		};
+		let metadata = file.metadata()?;
+		if !metadata.is_file() || metadata.len() != size {
+			return Err(Error::Corrupt("cache blob differs from its record"));
 		}
+		Ok(Source::File(file))
 	}
 
 	async fn work<T: Send + 'static>(&mut self, work: impl FnOnce() -> io::Result<T> + Send + 'static) -> Result<T> {
@@ -281,39 +299,27 @@ async fn ready(stream: &mut Stream) -> Result<()> {
 	}
 }
 
-async fn reply_after_wait(stream: &mut Stream) -> Result<Reply> {
-	match reply(stream).await? {
-		Reply::Waiting => {
-			let first = stream.read_u8().await?;
-			match crate::protocol::receive_started(stream, first).await? {
-				Reply::Refused(reason) => Err(Error::Refused(reason)),
-				result => Ok(result),
-			}
-		}
-		result => Ok(result),
-	}
-}
-
-async fn prepare(submission: Submission) -> Result<(Offer, Vec<(u64, Payload)>)> {
+async fn prepare(submission: Submission) -> Result<(Offer, Vec<(u64, Upload)>)> {
 	let mut outputs = Vec::with_capacity(submission.outputs.len());
 	let mut payloads = Vec::with_capacity(submission.outputs.len());
 	for output in submission.outputs {
-		let size = match &output.payload {
-			Payload::Bytes(bytes) => bytes.len() as u64,
+		let (size, mode, upload) = match output.payload {
+			Payload::Bytes { data, mode } => (data.len() as u64, mode, Upload::Bytes(data)),
 			Payload::File(path) => {
-				let metadata = tokio::fs::metadata(path).await?;
+				let file = tokio::fs::File::open(path).await?;
+				let metadata = file.metadata().await?;
 				if !metadata.is_file() {
 					return Err(Error::Invalid("output payload must be a regular file"));
 				}
-				metadata.len()
+				(metadata.len(), file_mode(&metadata)?, Upload::File(file))
 			}
 		};
 		outputs.push(CachedOutput {
 			artifact: output.artifact,
-			mode: output.mode,
+			mode,
 			size,
 		});
-		payloads.push((size, output.payload));
+		payloads.push((size, upload));
 	}
 	let offer = Offer {
 		result: ActionResult {
@@ -327,14 +333,28 @@ async fn prepare(submission: Submission) -> Result<(Offer, Vec<(u64, Payload)>)>
 	Ok((offer, payloads))
 }
 
-async fn upload(stream: &mut Stream, payloads: Vec<(u64, Payload)>) -> Result<CommitOutcome> {
+#[cfg(unix)]
+fn file_mode(metadata: &std::fs::Metadata) -> Result<Mode> {
+	use std::os::unix::fs::PermissionsExt;
+	Mode::new(metadata.permissions().mode() & 0o777)
+}
+
+#[cfg(windows)]
+fn file_mode(metadata: &std::fs::Metadata) -> Result<Mode> {
+	Ok(if metadata.permissions().readonly() {
+		Mode::READ_ONLY
+	} else {
+		Mode::WRITABLE
+	})
+}
+
+async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<CommitOutcome> {
 	ready(stream).await?;
 	let mut buffer = vec![0; CHUNK];
 	for (size, payload) in payloads {
 		match payload {
-			Payload::Bytes(data) => write_bytes(stream, &data).await?,
-			Payload::File(path) => {
-				let mut file = tokio::fs::File::open(path).await?;
+			Upload::Bytes(data) => write_bytes(stream, &data).await?,
+			Upload::File(mut file) => {
 				let mut remaining = size;
 				while remaining > 0 {
 					let count = remaining.min(buffer.len() as u64) as usize;

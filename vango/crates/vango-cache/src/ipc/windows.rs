@@ -24,8 +24,8 @@ use windows_sys::Win32::{
 		TokenUser,
 	},
 	System::{
-		Pipes::WaitNamedPipeW,
-		Threading::{GetCurrentProcess, OpenProcessToken},
+		Pipes::{GetNamedPipeClientProcessId, WaitNamedPipeW},
+		Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION},
 	},
 };
 
@@ -43,6 +43,7 @@ pub(crate) struct Listener {
 	endpoint: Endpoint,
 	current: NamedPipeServer,
 	descriptor: Local,
+	user: Identity,
 }
 
 impl Listener {
@@ -68,6 +69,7 @@ impl Listener {
 			endpoint: endpoint.clone(),
 			current,
 			descriptor,
+			user: identity,
 		})
 	}
 
@@ -81,7 +83,8 @@ impl Listener {
 			};
 			let next = create(&self.endpoint, &self.descriptor, false)?;
 			let client = std::mem::replace(&mut self.current, next);
-			if connected {
+			// Clients reopen blobs by path, so only the daemon's own account may restore.
+			if connected && same_account(&client, &self.user)? {
 				return Ok((Box::new(client), Access::Owner));
 			}
 		}
@@ -160,19 +163,43 @@ pub(super) async fn connect(endpoint: &Endpoint) -> Result<Stream> {
 	Ok(Box::new(pipe))
 }
 
-struct Identity(Vec<usize>);
+/// Whether the pipe's client process runs as the daemon's account.
+fn same_account(pipe: &NamedPipeServer, user: &Identity) -> io::Result<bool> {
+	let mut pid = 0;
+	// The pipe handle is a connected server end and the output is writable.
+	if unsafe { GetNamedPipeClientProcessId(pipe.as_raw_handle(), &mut pid) } == 0 {
+		return Err(io::Error::last_os_error());
+	}
+	// A limited query of a process needs no privilege over a same-account process.
+	let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+	if process.is_null() {
+		return Ok(false);
+	}
+	// OpenProcess returned ownership of the handle.
+	let process = unsafe { OwnedHandle::from_raw_handle(process) };
+	let peer = identity_of(process.as_raw_handle())?;
+	// Both SIDs live in their identity buffers.
+	Ok(unsafe { EqualSid(peer.sid(), user.sid()) } != 0)
+}
+
+pub(crate) struct Identity(Vec<usize>);
 
 impl Identity {
-	fn sid(&self) -> PSID {
+	pub(crate) fn sid(&self) -> PSID {
 		// GetTokenInformation wrote a TOKEN_USER at the start of this aligned buffer.
 		unsafe { (*self.0.as_ptr().cast::<TOKEN_USER>()).User.Sid }
 	}
 }
 
-fn identity() -> io::Result<Identity> {
+pub(crate) fn identity() -> io::Result<Identity> {
+	// The pseudo-handle identifies this process.
+	identity_of(unsafe { GetCurrentProcess() })
+}
+
+fn identity_of(process: windows_sys::Win32::Foundation::HANDLE) -> io::Result<Identity> {
 	let mut token = null_mut();
-	// The pseudo-handle identifies this process, and the token output is writable.
-	if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+	// The process handle allows a limited query, and the token output is writable.
+	if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == 0 {
 		return Err(io::Error::last_os_error());
 	}
 	// OpenProcessToken returned ownership of the handle.
@@ -200,7 +227,7 @@ fn identity() -> io::Result<Identity> {
 	Ok(Identity(buffer))
 }
 
-fn sid_string(sid: PSID) -> io::Result<String> {
+pub(crate) fn sid_string(sid: PSID) -> io::Result<String> {
 	let mut text = null_mut();
 	// The SID is live and the call allocates a NUL-terminated string.
 	if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
@@ -217,7 +244,7 @@ fn sid_string(sid: PSID) -> io::Result<String> {
 	}
 }
 
-struct Local(*mut std::ffi::c_void);
+pub(crate) struct Local(pub(crate) *mut std::ffi::c_void);
 
 // The security descriptor has no thread affinity and is used read-only.
 unsafe impl Send for Local {}
