@@ -33,7 +33,7 @@ Grounded in the 2026-12-09 single-test-binary spike on `swole`, `rust2-ffi`, and
 ## Related
 
 - [Unified host/target profiles and panic=abort builds in vango](/quest/m1/vango/profiles-and-abort.md) - supplies the `panic=abort` and `panic=unwind` lanes that define unified link groups
-- [Fold swole test into vango test](/quest/m1/vango/test-runner.md) - consumes the per-target launch table and object/rlib digests
+- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - consumes the per-target launch table and object/rlib digests
 - [Eliminate duplicate lib and bin test compilation in vango](/quest/m2/vango-dedup-lib-test.md) - pairs single-binary linking with eliminating duplicate `lib`/`bin` compiles
 - [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m2/vango-elf-splicing.md) - splices dirty CGUs and surgical overlays directly into the binaries linked here
 - [Per-test affected selection in vango test](/quest/m2/vango-affected-tests.md) - cuts inner-loop `test-run` CPU over the unified binaries built here

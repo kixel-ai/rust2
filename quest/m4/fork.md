@@ -126,16 +126,18 @@ combining `vango` and a `rustc` fork from day one).
 
 ## Waiting
 
-- Maintainer: once `vango` and `rust-lite` establish the stock-`rustc` ceiling, decide
+- Maintainer: once [vango-cache](/quest/m0/vango-cache/parity-and-cutover.md), `vango`, and `rust-lite` establish the stock-`rustc` fleet hit-rate and build-speed ceiling, decide
   whether the remaining `rustc`-only reasons above (stable `DefIndex`/SVH header-only
   `.rmeta` early cutoff, split `Options::dep_tracking_hash` for same-profile sequential
-  `check` → `build` frontend reuse, or dev-mode polymorphic generics for third-party crates)
-  pay for carrying a `rustc` fork.
-  - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual third-party CPU justifies it
-  - Fork `rustc` - take on compiler upkeep for MIR-level polymorphic generics, stable `DefIndex`/SVH cutoff, and split `Options::dep_tracking_hash` reuse
+  `check` -> `build` frontend reuse, path-canonical `-C incremental` plus deterministic
+  incremental `.rlib` object names for cross-OS incremental sharing, or dev-mode
+  polymorphic generics for third-party crates) pay for carrying a `rustc` fork.
+  - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual cross-OS incremental or third-party CPU justifies it
+  - Fork `rustc` - take on compiler upkeep for path-canonical `-C incremental` + deterministic incremental `.rlib`s, MIR-level polymorphic generics, stable `DefIndex`/SVH cutoff, and split `Options::dep_tracking_hash` reuse
 
 ## Required
 
+- [Benchmark vango-cache parity against mbx 2.0 and file fleet cutover issues](/quest/m0/vango-cache/parity-and-cutover.md) - establishes stock-`rustc` fleet cache hit rates across Linux, macOS, and Windows
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
 - [rust-lite: dev-erased primitives and zero-syn reflection](/quest/m2/rust-lite/README.md) - establishes the library-level monomorphization ceiling
 
