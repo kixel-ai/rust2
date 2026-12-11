@@ -6,7 +6,7 @@
 #![allow(dead_code, reason = "fields only `Debug` reads")]
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, LinkedList, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque};
 use std::fmt::{self, Debug, Display};
 use std::ops::{Range, RangeToInclusive};
 use std::rc::Rc;
@@ -1716,8 +1716,8 @@ pub fn sources(data: &[u8], out: &mut Vec<u8>) {
 
 /// A `BTreeSet`'s set operations' `Debug`, each the way std picked to make it and what that
 /// reads: merged, each key of the smaller looked up in a set 16 times its size, or answered
-/// by where the sets meet, fresh and part read, plain and pretty. And each `ExtractIf`'s: a
-/// list's the item it reads next, a hash map's and set's nothing.
+/// by where the sets meet, fresh and part read, plain and pretty. And a hash map's and set's
+/// `ExtractIf`'s, which write nothing.
 pub fn sets(data: &[u8], out: &mut Vec<u8>) {
 	let at = |i: usize| data.get(i).copied().unwrap_or(0);
 	let front = usize::from(at(0) % 4);
@@ -1763,14 +1763,6 @@ pub fn sets(data: &[u8], out: &mut Vec<u8>) {
 	let it = fronts(pairs.difference(&more), front);
 	put(out, &format!("{it:#?}"));
 
-	let mut list: LinkedList<u8> = data.iter().take(6).copied().collect();
-	let it = fronts(list.extract_if(|x| *x % 2 == 0), front);
-	put(out, &format!("{it:?}|{it:#?}|{it:x?}"));
-	drop(it);
-	let mut pairs: LinkedList<Pair> = data.iter().take(3).map(|&x| Pair(x, 2)).collect();
-	let it = fronts(pairs.extract_if(|p| p.0 % 3 == 0), front);
-	put(out, &format!("{it:?}"));
-	drop(it);
 	let mut map: HashMap<u8, u8> = data.iter().map(|&x| (x, x)).collect();
 	let mut set: HashSet<u8> = data.iter().copied().collect();
 	put(

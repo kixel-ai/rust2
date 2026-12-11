@@ -968,9 +968,7 @@ pub fn adapted(data: &[u8], out: &mut Vec<u8>) {
 		*x ^= *y;
 		*y = 0;
 	}
-	let lists = <std::collections::linked_list::IterMut<'_, u8>>::default();
-	let owned = <std::collections::linked_list::IntoIter<&mut u8>>::default();
-	for x in std::iter::Empty::default().chain(&mut v).chain(lists).chain(owned) {
+	for x in std::iter::Empty::default().chain(&mut v) {
 		*x = x.wrapping_sub(1);
 	}
 	out.extend(&v);

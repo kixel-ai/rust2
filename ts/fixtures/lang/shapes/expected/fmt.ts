@@ -6252,8 +6252,8 @@ export function fronts$sources_slice_Windows_u8(it: rs.Iter<rs.ByteSlice>, front
 /**
  * A `BTreeSet`'s set operations' `Debug`, each the way std picked to make it and what that
  * reads: merged, each key of the smaller looked up in a set 16 times its size, or answered
- * by where the sets meet, fresh and part read, plain and pretty. And each `ExtractIf`'s: a
- * list's the item it reads next, a hash map's and set's nothing.
+ * by where the sets meet, fresh and part read, plain and pretty. And a hash map's and set's
+ * `ExtractIf`'s, which write nothing.
  */
 export function sets(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const at: (a0: rs.usize) => rs.u8 = (i: rs.usize): rs.u8 => {
@@ -6294,29 +6294,29 @@ export function sets(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		const _75: rs.Iter<rs.u8> = rs.btreeDifference(_69[0], _69[1]);
 		const part = fronts$sets_collections_btree_set_Difference_u8(_75, front);
-		const args19 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part, f, rs.u8Debug, "Difference")];
-		const _80: rs.String = rs.fmtFormat([args19[0], "|", rs.fmtSpec({ alternate: true }, args19[0])]);
+		const args15 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part, f, rs.u8Debug, "Difference")];
+		const _80: rs.String = rs.fmtFormat([args15[0], "|", rs.fmtSpec({ alternate: true }, args15[0])]);
 		const _79: rs.String = _80;
 		const _77: string = _79.v;
 		put(out, _77);
 		const _89: rs.Iter<rs.u8> = rs.btreeIntersection(_69[0], _69[1]);
 		const part2 = fronts$sets_collections_btree_set_Intersection_u8(_89, front);
-		const args20 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part2, f, rs.u8Debug, "Intersection")];
-		const _94: rs.String = rs.fmtFormat([args20[0], "|", rs.fmtSpec({ alternate: true }, args20[0])]);
+		const args16 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part2, f, rs.u8Debug, "Intersection")];
+		const _94: rs.String = rs.fmtFormat([args16[0], "|", rs.fmtSpec({ alternate: true }, args16[0])]);
 		const _93: rs.String = _94;
 		const _91: string = _93.v;
 		put(out, _91);
 		const _103: rs.Iter<rs.u8> = rs.btreeUnion(_69[0], _69[1]);
 		const part3 = fronts$sets_collections_btree_set_Union_u8(_103, front);
-		const args21 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part3, f, rs.u8Debug, "Union")];
-		const _108: rs.String = rs.fmtFormat([args21[0], "|", rs.fmtSpec({ alternate: true }, args21[0])]);
+		const args17 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part3, f, rs.u8Debug, "Union")];
+		const _108: rs.String = rs.fmtFormat([args17[0], "|", rs.fmtSpec({ alternate: true }, args17[0])]);
 		const _107: rs.String = _108;
 		const _105: string = _107.v;
 		put(out, _105);
 		const _117: rs.Iter<rs.u8> = rs.btreeSymmetricDifference(_69[0], _69[1]);
 		const part4 = fronts$sets_collections_btree_set_SymmetricDifference_u8(_117, front);
-		const args22 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part4, f, rs.u8Debug, "SymmetricDifference")];
-		const _122: rs.String = rs.fmtFormat([args22[0], "|", rs.fmtSpec({ alternate: true }, args22[0])]);
+		const args18 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part4, f, rs.u8Debug, "SymmetricDifference")];
+		const _122: rs.String = rs.fmtFormat([args18[0], "|", rs.fmtSpec({ alternate: true }, args18[0])]);
 		const _121: rs.String = _122;
 		const _119: string = _121.v;
 		put(out, _119);
@@ -6336,67 +6336,39 @@ export function sets(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const more: rs.BTreeSet<[rs.u8, rs.char]> = rs.btreeExtendKeys(rs.btreeNew(rs.cmpTuple<[rs.u8, rs.char], rs.Ordering>([rs.cmp, rs.cmp])) as rs.BTreeSet<[rs.u8, rs.char]>, _135, true, undefined, undefined, 8, true);
 	const _140: rs.Iter<[rs.u8, rs.char]> = rs.btreeUnion(pairs, more);
 	const part5 = fronts$sets_collections_btree_set_Union_tuple2_u8_char(_140, front);
-	const args23 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part5, f, (value: [rs.u8, rs.char], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.fmtCharDebug(value[1], f)], f), "Union")];
-	const _147: rs.String = rs.fmtFormat([args23[0], "|", rs.fmtSpec({ debugHex: "x" }, args23[0])]);
+	const args19 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part5, f, (value: [rs.u8, rs.char], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.fmtCharDebug(value[1], f)], f), "Union")];
+	const _147: rs.String = rs.fmtFormat([args19[0], "|", rs.fmtSpec({ debugHex: "x" }, args19[0])]);
 	const _146: rs.String = _147;
 	const _144: string = _146.v;
 	put(out, _144);
 	const _156: rs.Iter<[rs.u8, rs.char]> = rs.btreeDifference(pairs, more);
 	const part6 = fronts$sets_collections_btree_set_Difference_tuple2_u8_char(_156, front);
-	const args24 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part6, f, (value: [rs.u8, rs.char], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.fmtCharDebug(value[1], f)], f), "Difference")];
-	const _163: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args24[0])]);
+	const args20 = [(f: rs.Formatter) => rs.fmtBTreeSetOp(part6, f, (value: [rs.u8, rs.char], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.fmtCharDebug(value[1], f)], f), "Difference")];
+	const _163: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args20[0])]);
 	const _162: rs.String = _163;
 	const _160: string = _162.v;
 	put(out, _160);
-	const _174: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _173: rs.Iter<rs.u8> = rs.iterTake(_174, 6);
-	const _172: rs.Iter<rs.u8> = _173;
-	const list: rs.LinkedList<rs.u8> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.u8>, _172);
-	const _176: rs.Iter<rs.u8> = rs.listExtractIfMut(list, (x4: rs.Place<rs.u8>): boolean => {
-		return rs.u8Rem(x4.v, 2) === 0;
+	const _173: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _172: rs.Iter<[rs.u8, rs.u8]> = rs.iterMap(_173, (_210: rs.u8): [rs.u8, rs.u8] => {
+		const x4: rs.u8 = _210;
+		return [x4, x4] as [rs.u8, rs.u8];
 	});
-	const it7: rs.Iter<rs.u8> = fronts$sets_collections_linked_list_ExtractIf_u8_fmt_sets_closure5(_176, front);
-	const args25 = [(f: rs.Formatter) => rs.fmtListExtractIf(it7, f, rs.u8Debug)];
-	const _182: rs.String = rs.fmtFormat([args25[0], "|", rs.fmtSpec({ alternate: true }, args25[0]), "|", rs.fmtSpec({ debugHex: "x" }, args25[0])]);
-	const _181: rs.String = _182;
-	const _179: string = _181.v;
-	put(out, _179);
-	const _194: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _193: rs.Iter<rs.u8> = rs.iterTake(_194, 3);
-	const _192: rs.Iter<Pair.Pair> = rs.iterMap(_193, (_210: rs.u8): Pair.Pair => {
-		return { _0: _210, _1: 2 };
-	});
-	const pairs2: rs.LinkedList<Pair.Pair> = rs.listExtend(rs.listNew() as rs.LinkedList<Pair.Pair>, _192);
-	const _196: rs.Iter<Pair.Pair> = rs.listExtractIf(pairs2, (p: Pair.Pair): boolean => {
-		return rs.u8Rem(p._0, 3) === 0;
-	});
-	const it8: rs.Iter<Pair.Pair> = fronts$sets_collections_linked_list_ExtractIf_fmt_Pair_fmt_sets_closure7(_196, front);
-	const args26 = [(f: rs.Formatter) => rs.fmtListExtractIf(it8, f, (value: Pair.Pair, f: rs.Formatter) => Pair.fmt$fmt_Debug(value, f))];
-	const _202: rs.String = rs.fmtFormat([args26[0]]);
-	const _201: rs.String = _202;
-	const _199: string = _201.v;
-	put(out, _199);
-	const _213: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _212: rs.Iter<[rs.u8, rs.u8]> = rs.iterMap(_213, (_211: rs.u8): [rs.u8, rs.u8] => {
-		const x6: rs.u8 = _211;
-		return [x6, x6] as [rs.u8, rs.u8];
-	});
-	const map: rs.HashMap<rs.u8, rs.u8> = rs.hashExtend(rs.hashNew() as rs.HashMap<rs.u8, rs.u8>, _212, undefined, undefined, undefined, 469762048);
-	const _216: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _215: rs.Iter<rs.u8> = _216;
-	const set: rs.HashSet<rs.u8> = rs.hashExtendKeys(rs.hashNew() as rs.HashSet<rs.u8>, _215, undefined, undefined, 469762048);
-	rs.hashExtractIfMut(map, (k: rs.u8, _310: rs.Place<rs.u8>): boolean => {
+	const map: rs.HashMap<rs.u8, rs.u8> = rs.hashExtend(rs.hashNew() as rs.HashMap<rs.u8, rs.u8>, _172, undefined, undefined, undefined, 469762048);
+	const _176: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _175: rs.Iter<rs.u8> = _176;
+	const set: rs.HashSet<rs.u8> = rs.hashExtendKeys(rs.hashNew() as rs.HashSet<rs.u8>, _175, undefined, undefined, 469762048);
+	rs.hashExtractIfMut(map, (k: rs.u8, _38: rs.Place<rs.u8>): boolean => {
 		return k > 9;
 	});
 	rs.hashExtractKeysIf(set, (k2: rs.u8): boolean => {
 		return k2 > 9;
 	});
-	const _231: rs.Fmt = (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "ExtractIf"));
-	const args27 = [_231, (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "ExtractIf"))];
-	const _221: rs.String = rs.fmtFormat([args27[0], "|", rs.fmtSpec({ alternate: true }, args27[1])]);
-	const _220: rs.String = _221;
-	const _218: string = _220.v;
-	put(out, _218);
+	const _191: rs.Fmt = (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "ExtractIf"));
+	const args21 = [_191, (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "ExtractIf"))];
+	const _181: rs.String = rs.fmtFormat([args21[0], "|", rs.fmtSpec({ alternate: true }, args21[1])]);
+	const _180: rs.String = _181;
+	const _178: string = _180.v;
+	put(out, _178);
 }
 
 export function fronts$sets_collections_btree_set_Difference_tuple2_u8_char(it: rs.Iter<[rs.u8, rs.char]>, front: rs.usize): rs.Iter<[rs.u8, rs.char]> {
@@ -6455,28 +6427,6 @@ export function fronts$sets_collections_btree_set_Union_tuple2_u8_char(it: rs.It
 }
 
 export function fronts$sets_collections_btree_set_Union_u8(it: rs.Iter<rs.u8>, front: rs.usize): rs.Iter<rs.u8> {
-	let iterStart: rs.usize = 0;
-	const iterEnd: rs.usize = front;
-	while (true) {
-		if (!(iterStart++ < iterEnd)) {
-			return it;
-		}
-		rs.iterToOption(it.next());
-	}
-}
-
-export function fronts$sets_collections_linked_list_ExtractIf_fmt_Pair_fmt_sets_closure7(it: rs.Iter<Pair.Pair>, front: rs.usize): rs.Iter<Pair.Pair> {
-	let iterStart: rs.usize = 0;
-	const iterEnd: rs.usize = front;
-	while (true) {
-		if (!(iterStart++ < iterEnd)) {
-			return it;
-		}
-		rs.iterToOption(it.next());
-	}
-}
-
-export function fronts$sets_collections_linked_list_ExtractIf_u8_fmt_sets_closure5(it: rs.Iter<rs.u8>, front: rs.usize): rs.Iter<rs.u8> {
 	let iterStart: rs.usize = 0;
 	const iterEnd: rs.usize = front;
 	while (true) {

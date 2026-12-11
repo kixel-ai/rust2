@@ -2240,16 +2240,16 @@ export function cloneFromSteps$array160_u64(data: rs.ByteSlice, make: (a0: rs.u8
 			const part = rs.usizeAdd(from, j2);
 			return held(part);
 		};
-		const _411: rs.Iter<rs.Vec<rs.u64[]>> = rs.iterMap(new rs.Range(0, n), _610);
-		return rs.iterToVec(_411, undefined, 12, true);
+		const _410: rs.Iter<rs.Vec<rs.u64[]>> = rs.iterMap(new rs.Range(0, n), _610);
+		return rs.iterToVec(_410, undefined, 12, true);
 	};
 	const sources: (a0: rs.usize, a1: rs.usize) => rs.Vec<rs.Vec<rs.u64[]>> = (from2: rs.usize, n2: rs.usize): rs.Vec<rs.Vec<rs.u64[]>> => {
 		const _612: (a0: rs.usize) => rs.Vec<rs.u64[]> = (j3: rs.usize): rs.Vec<rs.u64[]> => {
 			const part2 = rs.usizeAdd(from2, j3);
 			return source(part2);
 		};
-		const _413: rs.Iter<rs.Vec<rs.u64[]>> = rs.iterMap(new rs.Range(0, n2), _612);
-		return rs.iterToVec(_413, undefined, 12, true);
+		const _412: rs.Iter<rs.Vec<rs.u64[]>> = rs.iterMap(new rs.Range(0, n2), _612);
+		return rs.iterToVec(_412, undefined, 12, true);
 	};
 	const _17: (a0: rs.Slice<rs.Vec<rs.u64[]>>, a1: rs.ByteVec) => undefined = (vs: rs.Slice<rs.Vec<rs.u64[]>>, out2: rs.ByteVec): undefined => {
 		put(out2, vs.length);
@@ -2406,71 +2406,55 @@ export function cloneFromSteps$array160_u64(data: rs.ByteSlice, make: (a0: rs.u8
 	const _267: rs.Vec<rs.Vec<rs.u64[]>> = rs.iterToVec(_268, undefined, 12, true);
 	const part19 = rs.sliceFrom(_267.items);
 	_17(part19, out);
-	const part20 = len(54);
-	const _273: rs.Vec<rs.Vec<rs.u64[]>> = holds(55, part20);
-	const _272: rs.Iter<rs.Vec<rs.u64[]>> = rs.vecIntoIter(_273);
-	const list: rs.LinkedList<rs.Vec<rs.u64[]>> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.Vec<rs.u64[]>>, _272);
-	const part21 = len(58);
-	const _284: rs.Vec<rs.Vec<rs.u64[]>> = sources(59, part21);
-	const _283: rs.Iter<rs.Vec<rs.u64[]>> = rs.vecIntoIter(_284);
-	const _282: rs.LinkedList<rs.Vec<rs.u64[]>> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.Vec<rs.u64[]>>, _283);
-	rs.listCloneFrom(list, _282, (a015: rs.Vec<rs.u64[]>): rs.Vec<rs.u64[]> => {
+	const part20 = len(62);
+	const _272: rs.Vec<rs.Vec<rs.u64[]>> = holds(63, part20);
+	const deque: rs.VecDeque<rs.Vec<rs.u64[]>> = rs.dequeFromVec(_272, 12) as rs.VecDeque<rs.Vec<rs.u64[]>>;
+	const part21 = len(66);
+	const _282: rs.Vec<rs.Vec<rs.u64[]>> = sources(67, part21);
+	const _281: rs.VecDeque<rs.Vec<rs.u64[]>> = rs.dequeFromVec(_282, 12) as rs.VecDeque<rs.Vec<rs.u64[]>>;
+	rs.dequeCloneFrom(deque, _281, (a015: rs.Vec<rs.u64[]>): rs.Vec<rs.u64[]> => {
 		return rs.vecFrom(a015.items.map(copy$array_u64));
-	}, undefined, rs.vecCloneFromFn(1280, copy$array_u64));
-	const _297: rs.LinkedList<rs.Vec<rs.u64[]>> = list;
-	const _296: rs.Iter<rs.Vec<rs.u64[]>> = rs.listIter(_297);
-	const _295: rs.Vec<rs.Vec<rs.u64[]>> = rs.iterToVec(_296, undefined, 12, true);
-	const part22 = rs.sliceFrom(_295.items);
-	_17(part22, out);
-	const part23 = len(62);
-	const _299: rs.Vec<rs.Vec<rs.u64[]>> = holds(63, part23);
-	const deque: rs.VecDeque<rs.Vec<rs.u64[]>> = rs.dequeFromVec(_299, 12) as rs.VecDeque<rs.Vec<rs.u64[]>>;
-	const part24 = len(66);
-	const _309: rs.Vec<rs.Vec<rs.u64[]>> = sources(67, part24);
-	const _308: rs.VecDeque<rs.Vec<rs.u64[]>> = rs.dequeFromVec(_309, 12) as rs.VecDeque<rs.Vec<rs.u64[]>>;
-	rs.dequeCloneFrom(deque, _308, (a016: rs.Vec<rs.u64[]>): rs.Vec<rs.u64[]> => {
-		return rs.vecFrom(a016.items.map(copy$array_u64));
 	});
-	const _321: rs.VecDeque<rs.Vec<rs.u64[]>> = deque;
-	const _320: rs.Vec<rs.Vec<rs.u64[]>> = rs.dequeToVec(_321);
-	const part25 = rs.sliceFrom(_320.items);
-	_17(part25, out);
-	const _323: rs.Vec<rs.u64[]> = held(70);
-	let heap: rs.BinaryHeap<rs.u64[]> = rs.heapFrom(_323, rs.cmpLe(rs.cmpSlice(rs.cmp)), rs.cmpGe(rs.cmpSlice(rs.cmp)), rs.cmpLt(rs.cmpSlice(rs.cmp)));
-	const _330: rs.Vec<rs.u64[]> = source(71);
-	const _329: rs.BinaryHeap<rs.u64[]> = rs.heapFrom(_330, rs.cmpLe(rs.cmpSlice(rs.cmp)), rs.cmpGe(rs.cmpSlice(rs.cmp)), rs.cmpLt(rs.cmpSlice(rs.cmp)));
-	heap = rs.heapCloneFrom(heap, _329, 1280, copy$array_u64);
-	const _340: rs.BinaryHeap<rs.u64[]> = heap;
-	const part26 = rs.sliceFrom([_340]);
-	_17(part26, out);
-	const _343: rs.Vec<rs.u64[]> = held(72);
-	const heaps: rs.BinaryHeap<rs.u64[]>[] = [rs.heapFrom(_343, rs.cmpLe(rs.cmpSlice(rs.cmp)), rs.cmpGe(rs.cmpSlice(rs.cmp)), rs.cmpLt(rs.cmpSlice(rs.cmp)))];
-	const _347: rs.Slice<rs.BinaryHeap<rs.u64[]>> = rs.sliceFrom(heaps);
-	const _351: rs.Vec<rs.u64[]> = source(73);
-	const _348: rs.Slice<rs.BinaryHeap<rs.u64[]>> = rs.sliceFrom([rs.heapFrom(_351, rs.cmpLe(rs.cmpSlice(rs.cmp)), rs.cmpGe(rs.cmpSlice(rs.cmp)), rs.cmpLt(rs.cmpSlice(rs.cmp)))]);
-	rs.sliceCloneFromSlice(_347, _348, (a017: rs.BinaryHeap<rs.u64[]>): rs.BinaryHeap<rs.u64[]> => {
-		return rs.heapClone(a017, copy$array_u64);
+	const _294: rs.VecDeque<rs.Vec<rs.u64[]>> = deque;
+	const _293: rs.Vec<rs.Vec<rs.u64[]>> = rs.dequeToVec(_294);
+	const part22 = rs.sliceFrom(_293.items);
+	_17(part22, out);
+	const _296: rs.Vec<rs.u64[]> = held(70);
+	let heap: rs.BinaryHeap<rs.u64[]> = rs.heapFrom(_296, rs.cmpLe(rs.cmpSlice(rs.cmp)), rs.cmpGe(rs.cmpSlice(rs.cmp)), rs.cmpLt(rs.cmpSlice(rs.cmp)));
+	const _303: rs.Vec<rs.u64[]> = source(71);
+	const _302: rs.BinaryHeap<rs.u64[]> = rs.heapFrom(_303, rs.cmpLe(rs.cmpSlice(rs.cmp)), rs.cmpGe(rs.cmpSlice(rs.cmp)), rs.cmpLt(rs.cmpSlice(rs.cmp)));
+	heap = rs.heapCloneFrom(heap, _302, 1280, copy$array_u64);
+	const _313: rs.BinaryHeap<rs.u64[]> = heap;
+	const part23 = rs.sliceFrom([_313]);
+	_17(part23, out);
+	const _316: rs.Vec<rs.u64[]> = held(72);
+	const heaps: rs.BinaryHeap<rs.u64[]>[] = [rs.heapFrom(_316, rs.cmpLe(rs.cmpSlice(rs.cmp)), rs.cmpGe(rs.cmpSlice(rs.cmp)), rs.cmpLt(rs.cmpSlice(rs.cmp)))];
+	const _320: rs.Slice<rs.BinaryHeap<rs.u64[]>> = rs.sliceFrom(heaps);
+	const _324: rs.Vec<rs.u64[]> = source(73);
+	const _321: rs.Slice<rs.BinaryHeap<rs.u64[]>> = rs.sliceFrom([rs.heapFrom(_324, rs.cmpLe(rs.cmpSlice(rs.cmp)), rs.cmpGe(rs.cmpSlice(rs.cmp)), rs.cmpLt(rs.cmpSlice(rs.cmp)))]);
+	rs.sliceCloneFromSlice(_320, _321, (a016: rs.BinaryHeap<rs.u64[]>): rs.BinaryHeap<rs.u64[]> => {
+		return rs.heapClone(a016, copy$array_u64);
 	}, undefined, rs.heapCloneFromFn(1280, copy$array_u64));
-	const _355: rs.usize = rs.vecCapacity(heaps[0], 1280);
-	put(out, _355);
-	const _361: rs.Vec<rs.u64[]> = held(74);
-	const deques: rs.VecDeque<rs.u64[]>[] = [rs.dequeFromVec(_361, 1280) as rs.VecDeque<rs.u64[]>];
-	const _365: rs.Slice<rs.VecDeque<rs.u64[]>> = rs.sliceFrom(deques);
-	const _369: rs.Vec<rs.u64[]> = source(75);
-	const _366: rs.Slice<rs.VecDeque<rs.u64[]>> = rs.sliceFrom([rs.dequeFromVec(_369, 1280) as rs.VecDeque<rs.u64[]>]);
-	rs.sliceCloneFromSlice(_365, _366, (a018: rs.VecDeque<rs.u64[]>): rs.VecDeque<rs.u64[]> => {
-		return rs.dequeClone(a018, copy$array_u64);
+	const _328: rs.usize = rs.vecCapacity(heaps[0], 1280);
+	put(out, _328);
+	const _334: rs.Vec<rs.u64[]> = held(74);
+	const deques: rs.VecDeque<rs.u64[]>[] = [rs.dequeFromVec(_334, 1280) as rs.VecDeque<rs.u64[]>];
+	const _338: rs.Slice<rs.VecDeque<rs.u64[]>> = rs.sliceFrom(deques);
+	const _342: rs.Vec<rs.u64[]> = source(75);
+	const _339: rs.Slice<rs.VecDeque<rs.u64[]>> = rs.sliceFrom([rs.dequeFromVec(_342, 1280) as rs.VecDeque<rs.u64[]>]);
+	rs.sliceCloneFromSlice(_338, _339, (a017: rs.VecDeque<rs.u64[]>): rs.VecDeque<rs.u64[]> => {
+		return rs.dequeClone(a017, copy$array_u64);
 	}, undefined, rs.dequeCloneFromFn(copy$array_u64));
-	const _373: rs.usize = rs.dequeCapacity(deques[0]);
-	put(out, _373);
+	const _346: rs.usize = rs.dequeCapacity(deques[0]);
+	put(out, _346);
 	let pair: [rs.Vec<rs.u64[]>, rs.u8] = [held(76), 0];
-	pair = rs.tupleClone([source(77), 1] as [rs.Vec<rs.u64[]>, rs.u8], [(a019: rs.Vec<rs.u64[]>): rs.Vec<rs.u64[]> => {
-		return rs.vecFrom(a019.items.map(copy$array_u64));
+	pair = rs.tupleClone([source(77), 1] as [rs.Vec<rs.u64[]>, rs.u8], [(a018: rs.Vec<rs.u64[]>): rs.Vec<rs.u64[]> => {
+		return rs.vecFrom(a018.items.map(copy$array_u64));
 	}, undefined]);
 	let holder: Holds.Holds<rs.u64[]> = new Holds.Holds(held(78));
 	holder = Holds.clone$Clone_array160_u64(new Holds.Holds(source(79)));
-	const part27 = rs.sliceFrom([pair[0], holder._0 as rs.Vec<rs.u64[]>]);
-	_17(part27, out);
+	const part24 = rs.sliceFrom([pair[0], holder._0 as rs.Vec<rs.u64[]>]);
+	_17(part24, out);
 }
 
 export function cloneFromSteps$tuple2_u64_u8(data: rs.ByteSlice, make: (a0: rs.u8) => [rs.u64, rs.u8], out: rs.ByteVec): void {
@@ -2526,16 +2510,16 @@ export function cloneFromSteps$tuple2_u64_u8(data: rs.ByteSlice, make: (a0: rs.u
 			const part = rs.usizeAdd(from, j2);
 			return held(part);
 		};
-		const _411: rs.Iter<rs.Vec<[rs.u64, rs.u8]>> = rs.iterMap(new rs.Range(0, n), _610);
-		return rs.iterToVec(_411, undefined, 12, true);
+		const _410: rs.Iter<rs.Vec<[rs.u64, rs.u8]>> = rs.iterMap(new rs.Range(0, n), _610);
+		return rs.iterToVec(_410, undefined, 12, true);
 	};
 	const sources: (a0: rs.usize, a1: rs.usize) => rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = (from2: rs.usize, n2: rs.usize): rs.Vec<rs.Vec<[rs.u64, rs.u8]>> => {
 		const _612: (a0: rs.usize) => rs.Vec<[rs.u64, rs.u8]> = (j3: rs.usize): rs.Vec<[rs.u64, rs.u8]> => {
 			const part2 = rs.usizeAdd(from2, j3);
 			return source(part2);
 		};
-		const _413: rs.Iter<rs.Vec<[rs.u64, rs.u8]>> = rs.iterMap(new rs.Range(0, n2), _612);
-		return rs.iterToVec(_413, undefined, 12, true);
+		const _412: rs.Iter<rs.Vec<[rs.u64, rs.u8]>> = rs.iterMap(new rs.Range(0, n2), _612);
+		return rs.iterToVec(_412, undefined, 12, true);
 	};
 	const _17: (a0: rs.Slice<rs.Vec<[rs.u64, rs.u8]>>, a1: rs.ByteVec) => undefined = (vs: rs.Slice<rs.Vec<[rs.u64, rs.u8]>>, out2: rs.ByteVec): undefined => {
 		put(out2, vs.length);
@@ -2692,71 +2676,55 @@ export function cloneFromSteps$tuple2_u64_u8(data: rs.ByteSlice, make: (a0: rs.u
 	const _267: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = rs.iterToVec(_268, undefined, 12, true);
 	const part19 = rs.sliceFrom(_267.items);
 	_17(part19, out);
-	const part20 = len(54);
-	const _273: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = holds(55, part20);
-	const _272: rs.Iter<rs.Vec<[rs.u64, rs.u8]>> = rs.vecIntoIter(_273);
-	const list: rs.LinkedList<rs.Vec<[rs.u64, rs.u8]>> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.Vec<[rs.u64, rs.u8]>>, _272);
-	const part21 = len(58);
-	const _284: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = sources(59, part21);
-	const _283: rs.Iter<rs.Vec<[rs.u64, rs.u8]>> = rs.vecIntoIter(_284);
-	const _282: rs.LinkedList<rs.Vec<[rs.u64, rs.u8]>> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.Vec<[rs.u64, rs.u8]>>, _283);
-	rs.listCloneFrom(list, _282, (a015: rs.Vec<[rs.u64, rs.u8]>): rs.Vec<[rs.u64, rs.u8]> => {
+	const part20 = len(62);
+	const _272: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = holds(63, part20);
+	const deque: rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>> = rs.dequeFromVec(_272, 12) as rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>>;
+	const part21 = len(66);
+	const _282: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = sources(67, part21);
+	const _281: rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>> = rs.dequeFromVec(_282, 12) as rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>>;
+	rs.dequeCloneFrom(deque, _281, (a015: rs.Vec<[rs.u64, rs.u8]>): rs.Vec<[rs.u64, rs.u8]> => {
 		return rs.vecFrom(a015.items.map(copy$tuple2_u64_u8));
-	}, undefined, rs.vecCloneFromFn(16, copy$tuple2_u64_u8));
-	const _297: rs.LinkedList<rs.Vec<[rs.u64, rs.u8]>> = list;
-	const _296: rs.Iter<rs.Vec<[rs.u64, rs.u8]>> = rs.listIter(_297);
-	const _295: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = rs.iterToVec(_296, undefined, 12, true);
-	const part22 = rs.sliceFrom(_295.items);
-	_17(part22, out);
-	const part23 = len(62);
-	const _299: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = holds(63, part23);
-	const deque: rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>> = rs.dequeFromVec(_299, 12) as rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>>;
-	const part24 = len(66);
-	const _309: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = sources(67, part24);
-	const _308: rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>> = rs.dequeFromVec(_309, 12) as rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>>;
-	rs.dequeCloneFrom(deque, _308, (a016: rs.Vec<[rs.u64, rs.u8]>): rs.Vec<[rs.u64, rs.u8]> => {
-		return rs.vecFrom(a016.items.map(copy$tuple2_u64_u8));
 	});
-	const _321: rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>> = deque;
-	const _320: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = rs.dequeToVec(_321);
-	const part25 = rs.sliceFrom(_320.items);
-	_17(part25, out);
-	const _323: rs.Vec<[rs.u64, rs.u8]> = held(70);
-	let heap: rs.BinaryHeap<[rs.u64, rs.u8]> = rs.heapFrom(_323, rs.cmpLe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpGe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpLt(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])));
-	const _330: rs.Vec<[rs.u64, rs.u8]> = source(71);
-	const _329: rs.BinaryHeap<[rs.u64, rs.u8]> = rs.heapFrom(_330, rs.cmpLe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpGe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpLt(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])));
-	heap = rs.heapCloneFrom(heap, _329, 16, copy$tuple2_u64_u8);
-	const _340: rs.BinaryHeap<[rs.u64, rs.u8]> = heap;
-	const part26 = rs.sliceFrom([_340]);
-	_17(part26, out);
-	const _343: rs.Vec<[rs.u64, rs.u8]> = held(72);
-	const heaps: rs.BinaryHeap<[rs.u64, rs.u8]>[] = [rs.heapFrom(_343, rs.cmpLe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpGe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpLt(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])))];
-	const _347: rs.Slice<rs.BinaryHeap<[rs.u64, rs.u8]>> = rs.sliceFrom(heaps);
-	const _351: rs.Vec<[rs.u64, rs.u8]> = source(73);
-	const _348: rs.Slice<rs.BinaryHeap<[rs.u64, rs.u8]>> = rs.sliceFrom([rs.heapFrom(_351, rs.cmpLe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpGe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpLt(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])))]);
-	rs.sliceCloneFromSlice(_347, _348, (a017: rs.BinaryHeap<[rs.u64, rs.u8]>): rs.BinaryHeap<[rs.u64, rs.u8]> => {
-		return rs.heapClone(a017, copy$tuple2_u64_u8);
+	const _294: rs.VecDeque<rs.Vec<[rs.u64, rs.u8]>> = deque;
+	const _293: rs.Vec<rs.Vec<[rs.u64, rs.u8]>> = rs.dequeToVec(_294);
+	const part22 = rs.sliceFrom(_293.items);
+	_17(part22, out);
+	const _296: rs.Vec<[rs.u64, rs.u8]> = held(70);
+	let heap: rs.BinaryHeap<[rs.u64, rs.u8]> = rs.heapFrom(_296, rs.cmpLe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpGe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpLt(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])));
+	const _303: rs.Vec<[rs.u64, rs.u8]> = source(71);
+	const _302: rs.BinaryHeap<[rs.u64, rs.u8]> = rs.heapFrom(_303, rs.cmpLe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpGe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpLt(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])));
+	heap = rs.heapCloneFrom(heap, _302, 16, copy$tuple2_u64_u8);
+	const _313: rs.BinaryHeap<[rs.u64, rs.u8]> = heap;
+	const part23 = rs.sliceFrom([_313]);
+	_17(part23, out);
+	const _316: rs.Vec<[rs.u64, rs.u8]> = held(72);
+	const heaps: rs.BinaryHeap<[rs.u64, rs.u8]>[] = [rs.heapFrom(_316, rs.cmpLe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpGe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpLt(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])))];
+	const _320: rs.Slice<rs.BinaryHeap<[rs.u64, rs.u8]>> = rs.sliceFrom(heaps);
+	const _324: rs.Vec<[rs.u64, rs.u8]> = source(73);
+	const _321: rs.Slice<rs.BinaryHeap<[rs.u64, rs.u8]>> = rs.sliceFrom([rs.heapFrom(_324, rs.cmpLe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpGe(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])), rs.cmpLt(rs.cmpTuple<[rs.u64, rs.u8], rs.Ordering | undefined>([rs.cmp, rs.cmp])))]);
+	rs.sliceCloneFromSlice(_320, _321, (a016: rs.BinaryHeap<[rs.u64, rs.u8]>): rs.BinaryHeap<[rs.u64, rs.u8]> => {
+		return rs.heapClone(a016, copy$tuple2_u64_u8);
 	}, undefined, rs.heapCloneFromFn(16, copy$tuple2_u64_u8));
-	const _355: rs.usize = rs.vecCapacity(heaps[0], 16);
-	put(out, _355);
-	const _361: rs.Vec<[rs.u64, rs.u8]> = held(74);
-	const deques: rs.VecDeque<[rs.u64, rs.u8]>[] = [rs.dequeFromVec(_361, 16) as rs.VecDeque<[rs.u64, rs.u8]>];
-	const _365: rs.Slice<rs.VecDeque<[rs.u64, rs.u8]>> = rs.sliceFrom(deques);
-	const _369: rs.Vec<[rs.u64, rs.u8]> = source(75);
-	const _366: rs.Slice<rs.VecDeque<[rs.u64, rs.u8]>> = rs.sliceFrom([rs.dequeFromVec(_369, 16) as rs.VecDeque<[rs.u64, rs.u8]>]);
-	rs.sliceCloneFromSlice(_365, _366, (a018: rs.VecDeque<[rs.u64, rs.u8]>): rs.VecDeque<[rs.u64, rs.u8]> => {
-		return rs.dequeClone(a018, copy$tuple2_u64_u8);
+	const _328: rs.usize = rs.vecCapacity(heaps[0], 16);
+	put(out, _328);
+	const _334: rs.Vec<[rs.u64, rs.u8]> = held(74);
+	const deques: rs.VecDeque<[rs.u64, rs.u8]>[] = [rs.dequeFromVec(_334, 16) as rs.VecDeque<[rs.u64, rs.u8]>];
+	const _338: rs.Slice<rs.VecDeque<[rs.u64, rs.u8]>> = rs.sliceFrom(deques);
+	const _342: rs.Vec<[rs.u64, rs.u8]> = source(75);
+	const _339: rs.Slice<rs.VecDeque<[rs.u64, rs.u8]>> = rs.sliceFrom([rs.dequeFromVec(_342, 16) as rs.VecDeque<[rs.u64, rs.u8]>]);
+	rs.sliceCloneFromSlice(_338, _339, (a017: rs.VecDeque<[rs.u64, rs.u8]>): rs.VecDeque<[rs.u64, rs.u8]> => {
+		return rs.dequeClone(a017, copy$tuple2_u64_u8);
 	}, undefined, rs.dequeCloneFromFn(copy$tuple2_u64_u8));
-	const _373: rs.usize = rs.dequeCapacity(deques[0]);
-	put(out, _373);
+	const _346: rs.usize = rs.dequeCapacity(deques[0]);
+	put(out, _346);
 	let pair: [rs.Vec<[rs.u64, rs.u8]>, rs.u8] = [held(76), 0];
-	pair = rs.tupleClone([source(77), 1] as [rs.Vec<[rs.u64, rs.u8]>, rs.u8], [(a019: rs.Vec<[rs.u64, rs.u8]>): rs.Vec<[rs.u64, rs.u8]> => {
-		return rs.vecFrom(a019.items.map(copy$tuple2_u64_u8));
+	pair = rs.tupleClone([source(77), 1] as [rs.Vec<[rs.u64, rs.u8]>, rs.u8], [(a018: rs.Vec<[rs.u64, rs.u8]>): rs.Vec<[rs.u64, rs.u8]> => {
+		return rs.vecFrom(a018.items.map(copy$tuple2_u64_u8));
 	}, undefined]);
 	let holder: Holds.Holds<[rs.u64, rs.u8]> = new Holds.Holds(held(78));
 	holder = Holds.clone$Clone_tuple2_u64_u8(new Holds.Holds(source(79)));
-	const part27 = rs.sliceFrom([pair[0], holder._0 as rs.Vec<[rs.u64, rs.u8]>]);
-	_17(part27, out);
+	const part24 = rs.sliceFrom([pair[0], holder._0 as rs.Vec<[rs.u64, rs.u8]>]);
+	_17(part24, out);
 }
 
 export function cloneFromSteps$u16(data: rs.ByteSlice, make: (a0: rs.u8) => rs.u16, out: rs.ByteVec): void {
@@ -2812,16 +2780,16 @@ export function cloneFromSteps$u16(data: rs.ByteSlice, make: (a0: rs.u8) => rs.u
 			const part = rs.usizeAdd(from, j2);
 			return held(part);
 		};
-		const _411: rs.Iter<rs.Vec<rs.u16>> = rs.iterMap(new rs.Range(0, n), _610);
-		return rs.iterToVec(_411, undefined, 12, true);
+		const _410: rs.Iter<rs.Vec<rs.u16>> = rs.iterMap(new rs.Range(0, n), _610);
+		return rs.iterToVec(_410, undefined, 12, true);
 	};
 	const sources: (a0: rs.usize, a1: rs.usize) => rs.Vec<rs.Vec<rs.u16>> = (from2: rs.usize, n2: rs.usize): rs.Vec<rs.Vec<rs.u16>> => {
 		const _612: (a0: rs.usize) => rs.Vec<rs.u16> = (j3: rs.usize): rs.Vec<rs.u16> => {
 			const part2 = rs.usizeAdd(from2, j3);
 			return source(part2);
 		};
-		const _413: rs.Iter<rs.Vec<rs.u16>> = rs.iterMap(new rs.Range(0, n2), _612);
-		return rs.iterToVec(_413, undefined, 12, true);
+		const _412: rs.Iter<rs.Vec<rs.u16>> = rs.iterMap(new rs.Range(0, n2), _612);
+		return rs.iterToVec(_412, undefined, 12, true);
 	};
 	const _17: (a0: rs.Slice<rs.Vec<rs.u16>>, a1: rs.ByteVec) => undefined = (vs: rs.Slice<rs.Vec<rs.u16>>, out2: rs.ByteVec): undefined => {
 		put(out2, vs.length);
@@ -2978,71 +2946,55 @@ export function cloneFromSteps$u16(data: rs.ByteSlice, make: (a0: rs.u8) => rs.u
 	const _267: rs.Vec<rs.Vec<rs.u16>> = rs.iterToVec(_268, undefined, 12, true);
 	const part19 = rs.sliceFrom(_267.items);
 	_17(part19, out);
-	const part20 = len(54);
-	const _273: rs.Vec<rs.Vec<rs.u16>> = holds(55, part20);
-	const _272: rs.Iter<rs.Vec<rs.u16>> = rs.vecIntoIter(_273);
-	const list: rs.LinkedList<rs.Vec<rs.u16>> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.Vec<rs.u16>>, _272);
-	const part21 = len(58);
-	const _284: rs.Vec<rs.Vec<rs.u16>> = sources(59, part21);
-	const _283: rs.Iter<rs.Vec<rs.u16>> = rs.vecIntoIter(_284);
-	const _282: rs.LinkedList<rs.Vec<rs.u16>> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.Vec<rs.u16>>, _283);
-	rs.listCloneFrom(list, _282, (a015: rs.Vec<rs.u16>): rs.Vec<rs.u16> => {
+	const part20 = len(62);
+	const _272: rs.Vec<rs.Vec<rs.u16>> = holds(63, part20);
+	const deque: rs.VecDeque<rs.Vec<rs.u16>> = rs.dequeFromVec(_272, 12) as rs.VecDeque<rs.Vec<rs.u16>>;
+	const part21 = len(66);
+	const _282: rs.Vec<rs.Vec<rs.u16>> = sources(67, part21);
+	const _281: rs.VecDeque<rs.Vec<rs.u16>> = rs.dequeFromVec(_282, 12) as rs.VecDeque<rs.Vec<rs.u16>>;
+	rs.dequeCloneFrom(deque, _281, (a015: rs.Vec<rs.u16>): rs.Vec<rs.u16> => {
 		return rs.vecFrom(a015.items.slice());
-	}, undefined, rs.vecCloneFromFn(2));
-	const _297: rs.LinkedList<rs.Vec<rs.u16>> = list;
-	const _296: rs.Iter<rs.Vec<rs.u16>> = rs.listIter(_297);
-	const _295: rs.Vec<rs.Vec<rs.u16>> = rs.iterToVec(_296, undefined, 12, true);
-	const part22 = rs.sliceFrom(_295.items);
-	_17(part22, out);
-	const part23 = len(62);
-	const _299: rs.Vec<rs.Vec<rs.u16>> = holds(63, part23);
-	const deque: rs.VecDeque<rs.Vec<rs.u16>> = rs.dequeFromVec(_299, 12) as rs.VecDeque<rs.Vec<rs.u16>>;
-	const part24 = len(66);
-	const _309: rs.Vec<rs.Vec<rs.u16>> = sources(67, part24);
-	const _308: rs.VecDeque<rs.Vec<rs.u16>> = rs.dequeFromVec(_309, 12) as rs.VecDeque<rs.Vec<rs.u16>>;
-	rs.dequeCloneFrom(deque, _308, (a016: rs.Vec<rs.u16>): rs.Vec<rs.u16> => {
-		return rs.vecFrom(a016.items.slice());
 	});
-	const _321: rs.VecDeque<rs.Vec<rs.u16>> = deque;
-	const _320: rs.Vec<rs.Vec<rs.u16>> = rs.dequeToVec(_321);
-	const part25 = rs.sliceFrom(_320.items);
-	_17(part25, out);
-	const _323: rs.Vec<rs.u16> = held(70);
-	let heap: rs.BinaryHeap<rs.u16> = rs.heapFrom(_323, rs.le, rs.ge, rs.lt);
-	const _330: rs.Vec<rs.u16> = source(71);
-	const _329: rs.BinaryHeap<rs.u16> = rs.heapFrom(_330, rs.le, rs.ge, rs.lt);
-	heap = rs.heapCloneFrom(heap, _329, 2);
-	const _340: rs.BinaryHeap<rs.u16> = heap;
-	const part26 = rs.sliceFrom([_340]);
-	_17(part26, out);
-	const _343: rs.Vec<rs.u16> = held(72);
-	const heaps: rs.BinaryHeap<rs.u16>[] = [rs.heapFrom(_343, rs.le, rs.ge, rs.lt)];
-	const _347: rs.Slice<rs.BinaryHeap<rs.u16>> = rs.sliceFrom(heaps);
-	const _351: rs.Vec<rs.u16> = source(73);
-	const _348: rs.Slice<rs.BinaryHeap<rs.u16>> = rs.sliceFrom([rs.heapFrom(_351, rs.le, rs.ge, rs.lt)]);
-	rs.sliceCloneFromSlice(_347, _348, (a017: rs.BinaryHeap<rs.u16>): rs.BinaryHeap<rs.u16> => {
-		return rs.heapClone(a017, undefined);
+	const _294: rs.VecDeque<rs.Vec<rs.u16>> = deque;
+	const _293: rs.Vec<rs.Vec<rs.u16>> = rs.dequeToVec(_294);
+	const part22 = rs.sliceFrom(_293.items);
+	_17(part22, out);
+	const _296: rs.Vec<rs.u16> = held(70);
+	let heap: rs.BinaryHeap<rs.u16> = rs.heapFrom(_296, rs.le, rs.ge, rs.lt);
+	const _303: rs.Vec<rs.u16> = source(71);
+	const _302: rs.BinaryHeap<rs.u16> = rs.heapFrom(_303, rs.le, rs.ge, rs.lt);
+	heap = rs.heapCloneFrom(heap, _302, 2);
+	const _313: rs.BinaryHeap<rs.u16> = heap;
+	const part23 = rs.sliceFrom([_313]);
+	_17(part23, out);
+	const _316: rs.Vec<rs.u16> = held(72);
+	const heaps: rs.BinaryHeap<rs.u16>[] = [rs.heapFrom(_316, rs.le, rs.ge, rs.lt)];
+	const _320: rs.Slice<rs.BinaryHeap<rs.u16>> = rs.sliceFrom(heaps);
+	const _324: rs.Vec<rs.u16> = source(73);
+	const _321: rs.Slice<rs.BinaryHeap<rs.u16>> = rs.sliceFrom([rs.heapFrom(_324, rs.le, rs.ge, rs.lt)]);
+	rs.sliceCloneFromSlice(_320, _321, (a016: rs.BinaryHeap<rs.u16>): rs.BinaryHeap<rs.u16> => {
+		return rs.heapClone(a016, undefined);
 	}, undefined, rs.heapCloneFromFn(2));
-	const _355: rs.usize = rs.vecCapacity(heaps[0], 2);
-	put(out, _355);
-	const _361: rs.Vec<rs.u16> = held(74);
-	const deques: rs.VecDeque<rs.u16>[] = [rs.dequeFromVec(_361, 2) as rs.VecDeque<rs.u16>];
-	const _365: rs.Slice<rs.VecDeque<rs.u16>> = rs.sliceFrom(deques);
-	const _369: rs.Vec<rs.u16> = source(75);
-	const _366: rs.Slice<rs.VecDeque<rs.u16>> = rs.sliceFrom([rs.dequeFromVec(_369, 2) as rs.VecDeque<rs.u16>]);
-	rs.sliceCloneFromSlice(_365, _366, (a018: rs.VecDeque<rs.u16>): rs.VecDeque<rs.u16> => {
-		return rs.dequeClone(a018);
+	const _328: rs.usize = rs.vecCapacity(heaps[0], 2);
+	put(out, _328);
+	const _334: rs.Vec<rs.u16> = held(74);
+	const deques: rs.VecDeque<rs.u16>[] = [rs.dequeFromVec(_334, 2) as rs.VecDeque<rs.u16>];
+	const _338: rs.Slice<rs.VecDeque<rs.u16>> = rs.sliceFrom(deques);
+	const _342: rs.Vec<rs.u16> = source(75);
+	const _339: rs.Slice<rs.VecDeque<rs.u16>> = rs.sliceFrom([rs.dequeFromVec(_342, 2) as rs.VecDeque<rs.u16>]);
+	rs.sliceCloneFromSlice(_338, _339, (a017: rs.VecDeque<rs.u16>): rs.VecDeque<rs.u16> => {
+		return rs.dequeClone(a017);
 	}, undefined, rs.dequeCloneFromFn());
-	const _373: rs.usize = rs.dequeCapacity(deques[0]);
-	put(out, _373);
+	const _346: rs.usize = rs.dequeCapacity(deques[0]);
+	put(out, _346);
 	let pair: [rs.Vec<rs.u16>, rs.u8] = [held(76), 0];
-	pair = rs.tupleClone([source(77), 1] as [rs.Vec<rs.u16>, rs.u8], [(a019: rs.Vec<rs.u16>): rs.Vec<rs.u16> => {
-		return rs.vecFrom(a019.items.slice());
+	pair = rs.tupleClone([source(77), 1] as [rs.Vec<rs.u16>, rs.u8], [(a018: rs.Vec<rs.u16>): rs.Vec<rs.u16> => {
+		return rs.vecFrom(a018.items.slice());
 	}, undefined]);
 	let holder: Holds.Holds<rs.u16> = new Holds.Holds(held(78));
 	holder = Holds.clone$Clone_u16(new Holds.Holds(source(79)));
-	const part27 = rs.sliceFrom([pair[0], holder._0 as rs.Vec<rs.u16>]);
-	_17(part27, out);
+	const part24 = rs.sliceFrom([pair[0], holder._0 as rs.Vec<rs.u16>]);
+	_17(part24, out);
 }
 
 export function cloneFromSteps$u8(data: rs.ByteSlice, make: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
@@ -3098,16 +3050,16 @@ export function cloneFromSteps$u8(data: rs.ByteSlice, make: (a0: rs.u8) => rs.u8
 			const part = rs.usizeAdd(from, j2);
 			return held(part);
 		};
-		const _411: rs.Iter<rs.ByteVec> = rs.iterMap(new rs.Range(0, n), _610);
-		return rs.iterToVec(_411, undefined, 12, true);
+		const _410: rs.Iter<rs.ByteVec> = rs.iterMap(new rs.Range(0, n), _610);
+		return rs.iterToVec(_410, undefined, 12, true);
 	};
 	const sources: (a0: rs.usize, a1: rs.usize) => rs.Vec<rs.ByteVec> = (from2: rs.usize, n2: rs.usize): rs.Vec<rs.ByteVec> => {
 		const _612: (a0: rs.usize) => rs.ByteVec = (j3: rs.usize): rs.ByteVec => {
 			const part2 = rs.usizeAdd(from2, j3);
 			return source(part2);
 		};
-		const _413: rs.Iter<rs.ByteVec> = rs.iterMap(new rs.Range(0, n2), _612);
-		return rs.iterToVec(_413, undefined, 12, true);
+		const _412: rs.Iter<rs.ByteVec> = rs.iterMap(new rs.Range(0, n2), _612);
+		return rs.iterToVec(_412, undefined, 12, true);
 	};
 	const _17: (a0: rs.Slice<rs.ByteVec>, a1: rs.ByteVec) => undefined = (vs: rs.Slice<rs.ByteVec>, out2: rs.ByteVec): undefined => {
 		put(out2, vs.length);
@@ -3264,71 +3216,55 @@ export function cloneFromSteps$u8(data: rs.ByteSlice, make: (a0: rs.u8) => rs.u8
 	const _267: rs.Vec<rs.ByteVec> = rs.iterToVec(_268, undefined, 12, true);
 	const part19 = rs.sliceFrom(_267.items);
 	_17(part19, out);
-	const part20 = len(54);
-	const _273: rs.Vec<rs.ByteVec> = holds(55, part20);
-	const _272: rs.Iter<rs.ByteVec> = rs.vecIntoIter(_273);
-	const list: rs.LinkedList<rs.ByteVec> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.ByteVec>, _272);
-	const part21 = len(58);
-	const _284: rs.Vec<rs.ByteVec> = sources(59, part21);
-	const _283: rs.Iter<rs.ByteVec> = rs.vecIntoIter(_284);
-	const _282: rs.LinkedList<rs.ByteVec> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.ByteVec>, _283);
-	rs.listCloneFrom(list, _282, (a015: rs.ByteVec): rs.ByteVec => {
+	const part20 = len(62);
+	const _272: rs.Vec<rs.ByteVec> = holds(63, part20);
+	const deque: rs.VecDeque<rs.ByteVec> = rs.dequeFromVec(_272, 12) as rs.VecDeque<rs.ByteVec>;
+	const part21 = len(66);
+	const _282: rs.Vec<rs.ByteVec> = sources(67, part21);
+	const _281: rs.VecDeque<rs.ByteVec> = rs.dequeFromVec(_282, 12) as rs.VecDeque<rs.ByteVec>;
+	rs.dequeCloneFrom(deque, _281, (a015: rs.ByteVec): rs.ByteVec => {
 		return rs.byteVecFrom(rs.byteVecView(a015));
-	}, undefined, rs.byteVecCloneFromFn());
-	const _297: rs.LinkedList<rs.ByteVec> = list;
-	const _296: rs.Iter<rs.ByteVec> = rs.listIter(_297);
-	const _295: rs.Vec<rs.ByteVec> = rs.iterToVec(_296, undefined, 12, true);
-	const part22 = rs.sliceFrom(_295.items);
-	_17(part22, out);
-	const part23 = len(62);
-	const _299: rs.Vec<rs.ByteVec> = holds(63, part23);
-	const deque: rs.VecDeque<rs.ByteVec> = rs.dequeFromVec(_299, 12) as rs.VecDeque<rs.ByteVec>;
-	const part24 = len(66);
-	const _309: rs.Vec<rs.ByteVec> = sources(67, part24);
-	const _308: rs.VecDeque<rs.ByteVec> = rs.dequeFromVec(_309, 12) as rs.VecDeque<rs.ByteVec>;
-	rs.dequeCloneFrom(deque, _308, (a016: rs.ByteVec): rs.ByteVec => {
-		return rs.byteVecFrom(rs.byteVecView(a016));
 	});
-	const _321: rs.VecDeque<rs.ByteVec> = deque;
-	const _320: rs.Vec<rs.ByteVec> = rs.dequeToVec(_321);
-	const part25 = rs.sliceFrom(_320.items);
-	_17(part25, out);
-	const _323: rs.ByteVec = held(70);
-	let heap: rs.BinaryHeap<rs.u8> = rs.heapFrom(rs.byteVecToVec(_323), rs.le, rs.ge, rs.lt);
-	const _330: rs.ByteVec = source(71);
-	const _329: rs.BinaryHeap<rs.u8> = rs.heapFrom(rs.byteVecToVec(_330), rs.le, rs.ge, rs.lt);
-	heap = rs.heapCloneFrom(heap, _329, 1);
-	const _340: rs.BinaryHeap<rs.u8> = heap;
-	const part26 = rs.sliceFrom([rs.byteVecFromVec(_340)]);
-	_17(part26, out);
-	const _343: rs.ByteVec = held(72);
-	const heaps: rs.BinaryHeap<rs.u8>[] = [rs.heapFrom(rs.byteVecToVec(_343), rs.le, rs.ge, rs.lt)];
-	const _347: rs.Slice<rs.BinaryHeap<rs.u8>> = rs.sliceFrom(heaps);
-	const _351: rs.ByteVec = source(73);
-	const _348: rs.Slice<rs.BinaryHeap<rs.u8>> = rs.sliceFrom([rs.heapFrom(rs.byteVecToVec(_351), rs.le, rs.ge, rs.lt)]);
-	rs.sliceCloneFromSlice(_347, _348, (a017: rs.BinaryHeap<rs.u8>): rs.BinaryHeap<rs.u8> => {
-		return rs.heapClone(a017, undefined);
+	const _294: rs.VecDeque<rs.ByteVec> = deque;
+	const _293: rs.Vec<rs.ByteVec> = rs.dequeToVec(_294);
+	const part22 = rs.sliceFrom(_293.items);
+	_17(part22, out);
+	const _296: rs.ByteVec = held(70);
+	let heap: rs.BinaryHeap<rs.u8> = rs.heapFrom(rs.byteVecToVec(_296), rs.le, rs.ge, rs.lt);
+	const _303: rs.ByteVec = source(71);
+	const _302: rs.BinaryHeap<rs.u8> = rs.heapFrom(rs.byteVecToVec(_303), rs.le, rs.ge, rs.lt);
+	heap = rs.heapCloneFrom(heap, _302, 1);
+	const _313: rs.BinaryHeap<rs.u8> = heap;
+	const part23 = rs.sliceFrom([rs.byteVecFromVec(_313)]);
+	_17(part23, out);
+	const _316: rs.ByteVec = held(72);
+	const heaps: rs.BinaryHeap<rs.u8>[] = [rs.heapFrom(rs.byteVecToVec(_316), rs.le, rs.ge, rs.lt)];
+	const _320: rs.Slice<rs.BinaryHeap<rs.u8>> = rs.sliceFrom(heaps);
+	const _324: rs.ByteVec = source(73);
+	const _321: rs.Slice<rs.BinaryHeap<rs.u8>> = rs.sliceFrom([rs.heapFrom(rs.byteVecToVec(_324), rs.le, rs.ge, rs.lt)]);
+	rs.sliceCloneFromSlice(_320, _321, (a016: rs.BinaryHeap<rs.u8>): rs.BinaryHeap<rs.u8> => {
+		return rs.heapClone(a016, undefined);
 	}, undefined, rs.heapCloneFromFn(1));
-	const _355: rs.usize = rs.vecCapacity(heaps[0], 1);
-	put(out, _355);
-	const _361: rs.ByteVec = held(74);
-	const deques: rs.VecDeque<rs.u8>[] = [rs.dequeFromVec(rs.byteVecToVec(_361), 1, true) as rs.VecDeque<rs.u8>];
-	const _365: rs.Slice<rs.VecDeque<rs.u8>> = rs.sliceFrom(deques);
-	const _369: rs.ByteVec = source(75);
-	const _366: rs.Slice<rs.VecDeque<rs.u8>> = rs.sliceFrom([rs.dequeFromVec(rs.byteVecToVec(_369), 1, true) as rs.VecDeque<rs.u8>]);
-	rs.sliceCloneFromSlice(_365, _366, (a018: rs.VecDeque<rs.u8>): rs.VecDeque<rs.u8> => {
-		return rs.dequeClone(a018);
+	const _328: rs.usize = rs.vecCapacity(heaps[0], 1);
+	put(out, _328);
+	const _334: rs.ByteVec = held(74);
+	const deques: rs.VecDeque<rs.u8>[] = [rs.dequeFromVec(rs.byteVecToVec(_334), 1, true) as rs.VecDeque<rs.u8>];
+	const _338: rs.Slice<rs.VecDeque<rs.u8>> = rs.sliceFrom(deques);
+	const _342: rs.ByteVec = source(75);
+	const _339: rs.Slice<rs.VecDeque<rs.u8>> = rs.sliceFrom([rs.dequeFromVec(rs.byteVecToVec(_342), 1, true) as rs.VecDeque<rs.u8>]);
+	rs.sliceCloneFromSlice(_338, _339, (a017: rs.VecDeque<rs.u8>): rs.VecDeque<rs.u8> => {
+		return rs.dequeClone(a017);
 	}, undefined, rs.dequeCloneFromFn());
-	const _373: rs.usize = rs.dequeCapacity(deques[0]);
-	put(out, _373);
+	const _346: rs.usize = rs.dequeCapacity(deques[0]);
+	put(out, _346);
 	let pair: [rs.ByteVec, rs.u8] = [held(76), 0];
-	pair = rs.tupleClone([source(77), 1] as [rs.ByteVec, rs.u8], [(a019: rs.ByteVec): rs.ByteVec => {
-		return rs.byteVecFrom(rs.byteVecView(a019));
+	pair = rs.tupleClone([source(77), 1] as [rs.ByteVec, rs.u8], [(a018: rs.ByteVec): rs.ByteVec => {
+		return rs.byteVecFrom(rs.byteVecView(a018));
 	}, undefined]);
 	let holder: Holds.Holds<rs.u8> = new Holds.Holds(held(78));
 	holder = Holds.clone$Clone_u8(new Holds.Holds(source(79)));
-	const part27 = rs.sliceFrom([pair[0], holder._0 as rs.ByteVec]);
-	_17(part27, out);
+	const part24 = rs.sliceFrom([pair[0], holder._0 as rs.ByteVec]);
+	_17(part24, out);
 }
 
 export function cloneFromSteps$unit(data: rs.ByteSlice, make: (a0: rs.u8) => undefined, out: rs.ByteVec): void {
@@ -3384,16 +3320,16 @@ export function cloneFromSteps$unit(data: rs.ByteSlice, make: (a0: rs.u8) => und
 			const part = rs.usizeAdd(from, j2);
 			return held(part);
 		};
-		const _411: rs.Iter<rs.Vec<undefined>> = rs.iterMap(new rs.Range(0, n), _610);
-		return rs.iterToVec(_411, undefined, 12, true);
+		const _410: rs.Iter<rs.Vec<undefined>> = rs.iterMap(new rs.Range(0, n), _610);
+		return rs.iterToVec(_410, undefined, 12, true);
 	};
 	const sources: (a0: rs.usize, a1: rs.usize) => rs.Vec<rs.Vec<undefined>> = (from2: rs.usize, n2: rs.usize): rs.Vec<rs.Vec<undefined>> => {
 		const _612: (a0: rs.usize) => rs.Vec<undefined> = (j3: rs.usize): rs.Vec<undefined> => {
 			const part2 = rs.usizeAdd(from2, j3);
 			return source(part2);
 		};
-		const _413: rs.Iter<rs.Vec<undefined>> = rs.iterMap(new rs.Range(0, n2), _612);
-		return rs.iterToVec(_413, undefined, 12, true);
+		const _412: rs.Iter<rs.Vec<undefined>> = rs.iterMap(new rs.Range(0, n2), _612);
+		return rs.iterToVec(_412, undefined, 12, true);
 	};
 	const _17: (a0: rs.Slice<rs.Vec<undefined>>, a1: rs.ByteVec) => undefined = (vs: rs.Slice<rs.Vec<undefined>>, out2: rs.ByteVec): undefined => {
 		put(out2, vs.length);
@@ -3550,71 +3486,55 @@ export function cloneFromSteps$unit(data: rs.ByteSlice, make: (a0: rs.u8) => und
 	const _267: rs.Vec<rs.Vec<undefined>> = rs.iterToVec(_268, undefined, 12, true);
 	const part19 = rs.sliceFrom(_267.items);
 	_17(part19, out);
-	const part20 = len(54);
-	const _273: rs.Vec<rs.Vec<undefined>> = holds(55, part20);
-	const _272: rs.Iter<rs.Vec<undefined>> = rs.vecIntoIter(_273);
-	const list: rs.LinkedList<rs.Vec<undefined>> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.Vec<undefined>>, _272);
-	const part21 = len(58);
-	const _284: rs.Vec<rs.Vec<undefined>> = sources(59, part21);
-	const _283: rs.Iter<rs.Vec<undefined>> = rs.vecIntoIter(_284);
-	const _282: rs.LinkedList<rs.Vec<undefined>> = rs.listExtend(rs.listNew() as rs.LinkedList<rs.Vec<undefined>>, _283);
-	rs.listCloneFrom(list, _282, (a015: rs.Vec<undefined>): rs.Vec<undefined> => {
+	const part20 = len(62);
+	const _272: rs.Vec<rs.Vec<undefined>> = holds(63, part20);
+	const deque: rs.VecDeque<rs.Vec<undefined>> = rs.dequeFromVec(_272, 12) as rs.VecDeque<rs.Vec<undefined>>;
+	const part21 = len(66);
+	const _282: rs.Vec<rs.Vec<undefined>> = sources(67, part21);
+	const _281: rs.VecDeque<rs.Vec<undefined>> = rs.dequeFromVec(_282, 12) as rs.VecDeque<rs.Vec<undefined>>;
+	rs.dequeCloneFrom(deque, _281, (a015: rs.Vec<undefined>): rs.Vec<undefined> => {
 		return rs.vecFrom(a015.items.slice());
-	}, undefined, rs.vecCloneFromFn(0));
-	const _297: rs.LinkedList<rs.Vec<undefined>> = list;
-	const _296: rs.Iter<rs.Vec<undefined>> = rs.listIter(_297);
-	const _295: rs.Vec<rs.Vec<undefined>> = rs.iterToVec(_296, undefined, 12, true);
-	const part22 = rs.sliceFrom(_295.items);
-	_17(part22, out);
-	const part23 = len(62);
-	const _299: rs.Vec<rs.Vec<undefined>> = holds(63, part23);
-	const deque: rs.VecDeque<rs.Vec<undefined>> = rs.dequeFromVec(_299, 12) as rs.VecDeque<rs.Vec<undefined>>;
-	const part24 = len(66);
-	const _309: rs.Vec<rs.Vec<undefined>> = sources(67, part24);
-	const _308: rs.VecDeque<rs.Vec<undefined>> = rs.dequeFromVec(_309, 12) as rs.VecDeque<rs.Vec<undefined>>;
-	rs.dequeCloneFrom(deque, _308, (a016: rs.Vec<undefined>): rs.Vec<undefined> => {
-		return rs.vecFrom(a016.items.slice());
 	});
-	const _321: rs.VecDeque<rs.Vec<undefined>> = deque;
-	const _320: rs.Vec<rs.Vec<undefined>> = rs.dequeToVec(_321);
-	const part25 = rs.sliceFrom(_320.items);
-	_17(part25, out);
-	const _323: rs.Vec<undefined> = held(70);
-	let heap: rs.BinaryHeap<undefined> = rs.heapFrom(_323, rs.cmpLe(rs.cmpNothing), rs.cmpGe(rs.cmpNothing), rs.cmpLt(rs.cmpNothing));
-	const _330: rs.Vec<undefined> = source(71);
-	const _329: rs.BinaryHeap<undefined> = rs.heapFrom(_330, rs.cmpLe(rs.cmpNothing), rs.cmpGe(rs.cmpNothing), rs.cmpLt(rs.cmpNothing));
-	heap = rs.heapCloneFrom(heap, _329, 0);
-	const _340: rs.BinaryHeap<undefined> = heap;
-	const part26 = rs.sliceFrom([_340]);
-	_17(part26, out);
-	const _343: rs.Vec<undefined> = held(72);
-	const heaps: rs.BinaryHeap<undefined>[] = [rs.heapFrom(_343, rs.cmpLe(rs.cmpNothing), rs.cmpGe(rs.cmpNothing), rs.cmpLt(rs.cmpNothing))];
-	const _347: rs.Slice<rs.BinaryHeap<undefined>> = rs.sliceFrom(heaps);
-	const _351: rs.Vec<undefined> = source(73);
-	const _348: rs.Slice<rs.BinaryHeap<undefined>> = rs.sliceFrom([rs.heapFrom(_351, rs.cmpLe(rs.cmpNothing), rs.cmpGe(rs.cmpNothing), rs.cmpLt(rs.cmpNothing))]);
-	rs.sliceCloneFromSlice(_347, _348, (a017: rs.BinaryHeap<undefined>): rs.BinaryHeap<undefined> => {
-		return rs.heapClone(a017, undefined);
+	const _294: rs.VecDeque<rs.Vec<undefined>> = deque;
+	const _293: rs.Vec<rs.Vec<undefined>> = rs.dequeToVec(_294);
+	const part22 = rs.sliceFrom(_293.items);
+	_17(part22, out);
+	const _296: rs.Vec<undefined> = held(70);
+	let heap: rs.BinaryHeap<undefined> = rs.heapFrom(_296, rs.cmpLe(rs.cmpNothing), rs.cmpGe(rs.cmpNothing), rs.cmpLt(rs.cmpNothing));
+	const _303: rs.Vec<undefined> = source(71);
+	const _302: rs.BinaryHeap<undefined> = rs.heapFrom(_303, rs.cmpLe(rs.cmpNothing), rs.cmpGe(rs.cmpNothing), rs.cmpLt(rs.cmpNothing));
+	heap = rs.heapCloneFrom(heap, _302, 0);
+	const _313: rs.BinaryHeap<undefined> = heap;
+	const part23 = rs.sliceFrom([_313]);
+	_17(part23, out);
+	const _316: rs.Vec<undefined> = held(72);
+	const heaps: rs.BinaryHeap<undefined>[] = [rs.heapFrom(_316, rs.cmpLe(rs.cmpNothing), rs.cmpGe(rs.cmpNothing), rs.cmpLt(rs.cmpNothing))];
+	const _320: rs.Slice<rs.BinaryHeap<undefined>> = rs.sliceFrom(heaps);
+	const _324: rs.Vec<undefined> = source(73);
+	const _321: rs.Slice<rs.BinaryHeap<undefined>> = rs.sliceFrom([rs.heapFrom(_324, rs.cmpLe(rs.cmpNothing), rs.cmpGe(rs.cmpNothing), rs.cmpLt(rs.cmpNothing))]);
+	rs.sliceCloneFromSlice(_320, _321, (a016: rs.BinaryHeap<undefined>): rs.BinaryHeap<undefined> => {
+		return rs.heapClone(a016, undefined);
 	}, undefined, rs.heapCloneFromFn(0));
-	const _355: rs.usize = rs.vecCapacity(heaps[0], 0);
-	put(out, _355);
-	const _361: rs.Vec<undefined> = held(74);
-	const deques: rs.VecDeque<undefined>[] = [rs.dequeFromVec(_361, 0) as rs.VecDeque<undefined>];
-	const _365: rs.Slice<rs.VecDeque<undefined>> = rs.sliceFrom(deques);
-	const _369: rs.Vec<undefined> = source(75);
-	const _366: rs.Slice<rs.VecDeque<undefined>> = rs.sliceFrom([rs.dequeFromVec(_369, 0) as rs.VecDeque<undefined>]);
-	rs.sliceCloneFromSlice(_365, _366, (a018: rs.VecDeque<undefined>): rs.VecDeque<undefined> => {
-		return rs.dequeClone(a018);
+	const _328: rs.usize = rs.vecCapacity(heaps[0], 0);
+	put(out, _328);
+	const _334: rs.Vec<undefined> = held(74);
+	const deques: rs.VecDeque<undefined>[] = [rs.dequeFromVec(_334, 0) as rs.VecDeque<undefined>];
+	const _338: rs.Slice<rs.VecDeque<undefined>> = rs.sliceFrom(deques);
+	const _342: rs.Vec<undefined> = source(75);
+	const _339: rs.Slice<rs.VecDeque<undefined>> = rs.sliceFrom([rs.dequeFromVec(_342, 0) as rs.VecDeque<undefined>]);
+	rs.sliceCloneFromSlice(_338, _339, (a017: rs.VecDeque<undefined>): rs.VecDeque<undefined> => {
+		return rs.dequeClone(a017);
 	}, undefined, rs.dequeCloneFromFn());
-	const _373: rs.usize = rs.dequeCapacity(deques[0]);
-	put(out, _373);
+	const _346: rs.usize = rs.dequeCapacity(deques[0]);
+	put(out, _346);
 	let pair: [rs.Vec<undefined>, rs.u8] = [held(76), 0];
-	pair = rs.tupleClone([source(77), 1] as [rs.Vec<undefined>, rs.u8], [(a019: rs.Vec<undefined>): rs.Vec<undefined> => {
-		return rs.vecFrom(a019.items.slice());
+	pair = rs.tupleClone([source(77), 1] as [rs.Vec<undefined>, rs.u8], [(a018: rs.Vec<undefined>): rs.Vec<undefined> => {
+		return rs.vecFrom(a018.items.slice());
 	}, undefined]);
 	let holder: Holds.Holds<undefined> = new Holds.Holds(held(78));
 	holder = Holds.clone$Clone_unit(new Holds.Holds(source(79)));
-	const part27 = rs.sliceFrom([pair[0], holder._0 as rs.Vec<undefined>]);
-	_17(part27, out);
+	const part24 = rs.sliceFrom([pair[0], holder._0 as rs.Vec<undefined>]);
+	_17(part24, out);
 }
 
 /** A `VecDeque`, as `vecs` steps a `Vec`. */

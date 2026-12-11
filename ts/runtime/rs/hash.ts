@@ -25,7 +25,6 @@ import {
 	u64FromHalves,
 	u128Cast,
 } from "./int.ts";
-import type { LinkedList } from "./collections.ts";
 import type { String as RsString } from "./str.ts";
 import type { Arc } from "./task.ts";
 import { utf8Encode } from "./utf8.ts";
@@ -712,14 +711,6 @@ export function hashInts(size: 1 | 2 | 4 | 8 | 16): (items: Elements<number | Li
 	return (items, s) => {
 		s.prefix(sliceLength(items));
 		s.ints(items instanceof Slice ? sliceItems(items) : sliceData(items), size);
-	};
-}
-
-/** `Hash::hash` of a `LinkedList`: its length as a `usize`, then its items' in order. */
-export function hashList<T>(hash: (value: T, s: Hasher) => void): (value: LinkedList<T>, s: Hasher) => void {
-	return (value, s) => {
-		s.prefix(value.n);
-		for (let node = value.h; node !== undefined; node = node.x) hash(node.v, s);
 	};
 }
 

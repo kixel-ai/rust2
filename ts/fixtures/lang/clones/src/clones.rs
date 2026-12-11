@@ -4,7 +4,7 @@
 //! element by its own `Clone`, and `vec![x; n]`, as std's `from_elem` clones and drops `x`.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, LinkedList, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 /// Logs its id as it drops, and as it is cloned, the id with the high bit set: its clone's
@@ -862,12 +862,7 @@ pub fn clone_froms(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 			let mut slots = [slot(11), slot(12)];
 			slots.clone_from(&[slot(13), slot(14)]);
 			flush(&log, out);
-			let mut list: LinkedList<Kept> = (0..len(15)).map(|i| kept(16 + i)).collect();
-			let other: LinkedList<Kept> = (0..len(20)).map(|i| kept(21 + i)).collect();
-			flush(&log, out);
-			list.clone_from(&other);
-			flush(&log, out);
-			drop((a, b, grid, some, slots, list, other));
+			drop((a, b, grid, some, slots));
 			flush(&log, out);
 		}
 	}
