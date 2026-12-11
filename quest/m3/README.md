@@ -2,7 +2,7 @@
 
 ## Goal
 
-Work that waits on upstream, `moq`, a release cut, or evidence, plus low-priority follow-ups: upstream build-speed levers ([relink](/quest/m3/relink.md), [TPDE](/quest/m3/tpde.md), [generation-time](/quest/m3/generation-time.md)), low-priority `rust2-ts` follow-ups ([ts-model](/quest/m3/ts-model/README.md), [ts-configless](/quest/m3/ts-configless.md), [ts-fuzz](/quest/m3/ts-fuzz.md), [ts-tsrs](/quest/m3/ts-tsrs.md)), parked/upstream waits (`nightly-batch`, `ffi-shipping-facade`, `session-quic`, `swift-async-reader`, `swift-bytes-span`, `ts-fma-allowance`, `vango-macos-warm-host`), recurring watches ([semver-checks-watch](/quest/m3/semver-checks-watch.md), [ts-ecosystem-watch](/quest/m3/ts-ecosystem-watch.md)), and the ABI 2 release-cut gate ([verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
+Work that waits on upstream, `moq`, a release cut, or evidence, plus low-priority follow-ups: upstream build-speed levers ([relink](/quest/m3/relink.md), [TPDE](/quest/m3/tpde.md), [generation-time](/quest/m3/generation-time.md)), low-priority `rust2-ts` follow-ups ([ts-model](/quest/m3/ts-model/README.md), [ts-configless](/quest/m3/ts-configless.md), [ts-fuzz](/quest/m3/ts-fuzz.md), [ts-tsrs](/quest/m3/ts-tsrs.md)), upstream waits (`nightly-batch`, `ffi-shipping-facade`, `session-quic`, `swift-async-reader`, `swift-bytes-span`, `ts-fma-allowance`, `vango-macos-warm-host`), recurring watches ([semver-checks-watch](/quest/m3/semver-checks-watch.md), [ts-ecosystem-watch](/quest/m3/ts-ecosystem-watch.md)), and the ABI 2 release-cut gate ([verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
 
 ## Plan
 
