@@ -135,16 +135,16 @@ class SelectTests(unittest.TestCase):
 
     def test_cargo_discovery_paths_select_the_nightly_workspace(self):
         # Cargo loads every member's manifest and looks for its targets and README.
-        for path in ("driver/Cargo.toml", "ffi/ir/Cargo.toml"):
+        for path in ("ts/Cargo.toml", "ffi/ir/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
                 self.reset()
         for path in (
-            "driver/src/main.rs",
-            "driver/src/bin/tool.rs",
-            "driver/tests/audit.rs",
-            "driver/README.md",
+            "ffi/ir/src/main.rs",
+            "ts/src/bin/tool.rs",
+            "ts/benches/new.rs",
+            "ffi/ir/README.md",
             "ffi/tests/new.rs",
             "ts/examples/new.rs",
             "ffi/extract/src/lib.rs",
@@ -215,7 +215,7 @@ class SelectTests(unittest.TestCase):
     def test_an_implicit_member_selects_the_nightly_workspace(self):
         # Cargo makes a path dependency within the workspace a member, though the root
         # manifest never lists it.
-        self.change("driver/dep/Cargo.toml")
+        self.change("ts/dep/Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_an_addition_beside_globbed_members_selects_the_nightly_workspace(self):
