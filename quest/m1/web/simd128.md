@@ -20,4 +20,5 @@ Implementation and verification:
 
 ## Related
 
-- [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - retires `ffi/release/package.py` into `rust2-wasm`
+- [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - provides the standalone `rust2-wasm` crate
+- [Port all 8 FFI target packagers to Rust and retire package.py](/quest/m1/repo-restructure/rust2-pack-targets.md) - migrates `ffi/release/package.py`'s Web packaging into `ffi/wasm`

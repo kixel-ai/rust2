@@ -69,7 +69,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				Std::Vec
 				| Std::VecDeque
 				| Std::String
-				| Std::LinkedList
 				| Std::BinaryHeap
 				| Std::BTreeMap
 				| Std::BTreeSet
@@ -87,7 +86,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 	/// What a move of a `ty` out of where it is kept, as `ptr::read` makes, would copy that no
 	/// JS copy splits from the original as Rust's read does, if anything, and why: a
 	/// collection held by value, a `Vec` of other than bytes, a `VecDeque`, a `String`, a
-	/// map, a set, or a list, whose JS object keeps its length with its storage, sharing the
+	/// map, or a set, whose JS object keeps its length with its storage, sharing the
 	/// storage while each keeps a length of its own; a closure whose captures its copy
 	/// would split, or a coroutine, whose state is the JS function's or generator's own; or
 	/// a library object whose inline state only its runtime class knows, which the copy
@@ -116,7 +115,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					Std::VecDeque
 					| Std::BinaryHeap
 					| Std::String
-					| Std::LinkedList
 					| Std::BTreeMap
 					| Std::BTreeSet
 					| Std::HashMap

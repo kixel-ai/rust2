@@ -4,7 +4,7 @@
 
 Align `rust2-ts`'s public crate-boundary types (`Bytes`, `ReadonlyBytes`, non-slab transferable `Uint8Array<ArrayBuffer>`, `Duration`, `u64`/`u128`, `Ref<T>`, `RefMut<T>`, `Owned<T>`, `ScopedRef<T, S>`, `std.Result`, `std.Call<T>` for exported `async fn`s, and `Symbol.dispose` with `FinalizationRegistry` leak checks) with `@rust2/std` so separate `rust2-ts` and `rust2-wasm` outputs interoperate seamlessly in one JS program.
 
-Non-goals: adding runtime borrow checks to internal translated calls (internal code stays unchecked using `rustc`'s borrow proofs), pruning exotic `std` mirrors (split to [prune-exotic-std](/quest/m1/ts-simplify/prune-exotic-std.md)), or adding automatic/CLI WASM fallback inside `rust2-ts`.
+Non-goals: adding runtime borrow checks to internal translated calls (internal code stays unchecked using `rustc`'s borrow proofs), pruning exotic `std` mirrors (done in `prune-exotic-std`), or adding automatic/CLI WASM fallback inside `rust2-ts`.
 
 ## Plan
 

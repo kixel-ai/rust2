@@ -17,7 +17,7 @@ Implements the core packaging split for [prebuilt rust2-ts releases](/quest/m2/t
   - **Pin nightly `CARGO` and `RUSTC`:** `ts/src/cli.rs` relies on `-Zbuild-std` and `CARGO_UNSTABLE_SEPARATE_NIGHTLIES=true`, and `ts/src/driver.rs` queries the wrapped `rustc` for the commit and `rust-src` panic locations. With stable as the `rustup` default, setting only `CARGO` can still leave Cargo passing stable `rustc`. Have the `rust2-ts` launcher set BOTH `CARGO` and `RUSTC` to the resolved pinned nightly's binaries for `Wrap::All` and the MIR sysroot build (respecting explicit overrides such as Nix's wrapper or `RUST2_CARGO_SHIM`).
   - **Remove out-of-package `build = "../driver/rpath.rs"` from `ts/Cargo.toml`:** `ts/Cargo.toml` currently points at `../driver/rpath.rs`, which is outside the `rust2-ts` package and cannot be packaged for crates.io (`cargo package --locked`). Drop `build = "../driver/rpath.rs"` from `ts/Cargo.toml` (relying on the launcher's library-path setup at runtime and `flake.nix`'s `RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib"` for Nix builds), and never embed build-host absolute rpaths into prebuilt binaries.
 - **Loud toolchain verification + explicit `setup` subcommand:**
-  - Embed the pinned nightly channel (`nightly-2026-11-12` read from `rust-toolchain.toml` at build time), required components (`rustc-dev`, `rust-src`; verify in this PR whether `llvm-tools` is actually needed by `rust2-ts` at runtime and drop it from `rust2-ts`'s user requirements if unused), and required target (`wasm32-unknown-unknown`).
+  - Embed the pinned nightly channel (`nightly-2026-11-12` read from `nightly/rust-toolchain.toml` after [workspace-flip](/quest/m1/repo-restructure/workspace-flip.md), or root `rust-toolchain.toml` before it) at build time, required components (`rustc-dev`, `rust-src`; verify in this PR whether `llvm-tools` is actually needed by `rust2-ts` at runtime and drop it from `rust2-ts`'s user requirements if unused), and required target (`wasm32-unknown-unknown`).
   - On a plain run, if the pinned nightly, any required component, or the target is missing from `rustup` (and no explicit Nix sysroot override is set), fail immediately with the exact single copy-pasteable `rustup toolchain install nightly-<date> --component ... --target ...` command (never downloading silently).
   - Add an explicit opt-in `rust2-ts setup` subcommand that runs that `rustup` install command and warms the user-cached MIR sysroot in one step.
 - **Shared OS user-cached MIR sysroot (`RUST2_SYSROOT`):**
@@ -27,4 +27,8 @@ Implements the core packaging split for [prebuilt rust2-ts releases](/quest/m2/t
   - Measure and record the one-time cold MIR sysroot build wall time and cache size in the PR body (confirming the user-cache design beats hosting prebuilt sysroot tarballs).
 
 Tests: unit and integration tests covering (1) launcher invoking sibling driver without build-host rpath, (2) missing toolchain / missing component / missing target error messages containing the exact `rustup` command, (3) `rust2-ts` running when default `cargo` on `PATH` is stable, (4) cold build and warm reuse of the user-cached MIR sysroot plus atomic concurrent creation, and (5) `flake.nix` `packages.ts` and `just ts test` / `just ffi test` passing end-to-end.
+
+## Related
+
+- [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - relocates `driver/` and `ts/` under `nightly/`
 
