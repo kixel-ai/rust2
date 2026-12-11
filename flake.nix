@@ -288,11 +288,12 @@
                 RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 buildInputs = driverLibs;
-                # It checks with its own nightly's cargo and rustc, which build scripts run
-                # as `$RUSTC`, unless the caller names others.
+                # It checks with the caller's cargo, so a Cargo shim its dev shell puts first,
+                # such as mbx's, caches the dependencies, or else with its own nightly's; build
+                # scripts run its nightly's rustc as `$RUSTC`, unless the caller names another.
                 postInstall = ''
                   wrapProgram $out/bin/rust2-lite \
-                    --set-default CARGO ${tsToolchain}/bin/cargo \
+                    --suffix PATH : ${tsToolchain}/bin \
                     --set-default RUSTC ${tsToolchain}/bin/rustc
                 '';
                 # The tests run cargo on a fixture workspace: `just driver test` runs them.

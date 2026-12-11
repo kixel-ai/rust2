@@ -151,7 +151,8 @@ struct Internal;
 #[derive(serde::Serialize)]
 pub struct Config;
 
-/// Five distinct `HashMap`s, one past the limit, and one `BTreeMap`.
+/// Six distinct `HashMap`s, two past the limit, the last first seen inside std's `vec!`,
+/// which reports where it is called; and one `BTreeMap`.
 pub fn collections() -> usize {
 	let a: HashMap<u8, u8> = HashMap::new();
 	let b: HashMap<u8, u16> = HashMap::new();
@@ -160,5 +161,6 @@ pub fn collections() -> usize {
 	let e: HashMap<u16, u8> = HashMap::new(); //~ collection_instantiations
 	let again: HashMap<u8, u8> = HashMap::new();
 	let f: BTreeMap<u8, u8> = BTreeMap::new();
-	a.len() + b.len() + c.len() + d.len() + e.len() + again.len() + f.len()
+	let g = vec![HashMap::<u32, u8>::new(); 1]; //~ collection_instantiations
+	a.len() + b.len() + c.len() + d.len() + e.len() + again.len() + f.len() + g.len()
 }

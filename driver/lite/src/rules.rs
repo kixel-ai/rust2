@@ -223,7 +223,18 @@ impl Pass {
 
 /// Emit `lint` at `span`, at the levels in force at `owner`'s node.
 fn lint(tcx: TyCtxt<'_>, lint: &'static Lint, owner: LocalDefId, span: Span, message: Message) {
-	tcx.emit_node_span_lint(lint, tcx.local_def_id_to_hir_id(owner), span, message);
+	emit(tcx, lint, tcx.local_def_id_to_hir_id(owner), span, message);
+}
+
+/// Emit `lint` at the levels in force at `node`, at `span` as rustc renders it: a span in
+/// another crate's source, such as inside std's `vec!`, moves to its call site in this crate.
+/// Cargo's JSON, which the CLI lists, keeps the span as emitted.
+fn emit(tcx: TyCtxt<'_>, lint: &'static Lint, node: hir::HirId, span: Span, message: Message) {
+	let span = match tcx.sess.source_map().is_imported(span) {
+		true => span.source_callsite(),
+		false => span,
+	};
+	tcx.emit_node_span_lint(lint, node, span, message);
 }
 
 /// A lint's message, and how to fix what it found.
@@ -456,7 +467,8 @@ impl<'tcx> Visitor<'tcx> for Walk<'_, 'tcx> {
 				_ => None,
 			};
 			if let Some(what) = what {
-				self.tcx.emit_node_span_lint(
+				emit(
+					self.tcx,
 					ASYNC_CODE,
 					expr.hir_id,
 					expr.span,
@@ -513,7 +525,8 @@ impl<'tcx> Walk<'_, 'tcx> {
 		if boxed_dyn(tcx, future) {
 			return;
 		}
-		tcx.emit_node_span_lint(
+		emit(
+			tcx,
 			UNBOXED_SPAWN,
 			expr.hir_id,
 			expr.span,

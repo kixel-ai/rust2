@@ -48,9 +48,13 @@ pub *args:
     {{ run_driver }}"$exe" "$@"
 
 # Lint a workspace against rust-lite's compile-CPU rules, from where it is invoked: `just driver lite --help`.
-[no-cd]
+[no-cd, positional-arguments]
 lite *args:
-    cargo run --quiet --locked --release --manifest-path {{ quote(source_directory() / "Cargo.toml") }} --package rust2-lite -- {{ args }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    unset CARGO
+    exe=$({{ build_driver }} rust2-lite --bin rust2-lite | jq --binary -er '.executable // empty')
+    {{ run_driver }}"$exe" "$@"
 
 # Translate a crate's pure subset to Lean 4, from where it is invoked: `just driver lean --help`.
 [no-cd, positional-arguments]
