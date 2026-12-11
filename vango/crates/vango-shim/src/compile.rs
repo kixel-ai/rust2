@@ -54,8 +54,7 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 		|| name.starts_with("CARGO") && name != "CARGO_MAKEFLAGS";
 	let embedded = COMPILER.contains(&name)
 		|| name.ends_with("_DEPLOYMENT_TARGET")
-		|| links
-			&& (LINKER.contains(&name) || name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part)));
+		|| links && (LINKER.contains(&name) || name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part)));
 	if located {
 		Some(Keying::Located)
 	} else if embedded {

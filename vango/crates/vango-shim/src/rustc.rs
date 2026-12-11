@@ -142,8 +142,9 @@ impl Unit {
 			};
 			// Rustc spells `-C` and `-Z` options with `_` and accepts `-` for it.
 			let option = matches!(flag, "-C" | "--codegen" | "-Z")
-				.then(|| value.split_once('=').map(|(option, value)| (option.replace('-', "_"), value)))
-				.flatten();
+				.then_some(&value)
+				.and_then(|value| value.split_once('='))
+				.map(|(option, value)| (option.replace('-', "_"), value));
 			// A linker argument can reach the output, as `-Wl,-rpath,<dir>` does.
 			let embedded = option.as_ref().is_some_and(|(option, _)| option.contains("link_arg"));
 			match flag {
