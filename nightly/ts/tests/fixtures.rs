@@ -51,7 +51,6 @@ fn symlink(target: &Path, link: &Path) {
 	}
 }
 
-
 /// `path` with `suffix` appended to its name: where a file about the output directory `path`
 /// goes, beside it, outside what a step reads of it.
 fn beside(path: &Path, suffix: &str) -> PathBuf {

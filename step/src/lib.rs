@@ -647,59 +647,62 @@ pub fn write(path: &Path, text: impl AsRef<[u8]>) {
 }
 
 impl Tests {
-/// What `init` makes, once per test run, under the lock `name` in the scratch directory.
-/// nextest runs each test in its own process: the first to get here runs `init` and saves
-/// what it made, or the panic that ended it, tagged with the run's ID, and the rest read it
-/// back, rather than each running `init` again while the others wait, or removing what a
-/// step of theirs reads. A failed `init` so fails every test waiting on it at once, with its
-/// message, instead of each retrying it in turn until the run times out.
-pub fn once<'a, T: Serialize + DeserializeOwned>(
-	&self,
-	cell: &'a OnceLock<T>,
-	name: &str,
-	init: impl FnOnce() -> T,
-) -> &'a T {
-	cell.get_or_init(|| {
-		let locks = self.scratch().join("locks");
-		std::fs::create_dir_all(&locks).unwrap();
-		let path = locks.join(name);
-		// Not truncated: on Windows, another process may hold the lock this one waits for.
-		let lock = std::fs::OpenOptions::new()
-			.create(true)
-			.write(true)
-			.truncate(false)
-			.open(&path)
-			.unwrap_or_else(|err| panic!("creating {}: {err}", path.display()));
-		// Released as `lock` drops, after `init` and its outcome is saved.
-		lock.lock()
-			.unwrap_or_else(|err| panic!("locking {}: {err}", path.display()));
-		let saved = path.with_extension("json");
-		// A value another build of the tests saved may not parse, but its run was another.
-		if let Ok(bytes) = std::fs::read(&saved)
-			&& let Ok((ran, outcome)) = serde_json::from_slice::<(String, Result<T, String>)>(&bytes)
-			&& ran == *run()
-		{
-			return outcome
-				.unwrap_or_else(|message| panic!("the shared build `{name}` failed earlier in this run:\n{message}"));
-		}
-		let outcome = catch_unwind(AssertUnwindSafe(init)).map_err(|payload| {
-			let message = (payload.downcast_ref::<String>().map(String::as_str))
-				.or_else(|| payload.downcast_ref::<&str>().copied())
-				.unwrap_or("a panic without a message")
-				.to_string();
-			(message, payload)
-		});
-		let saved_outcome = outcome.as_ref().map_err(|(message, _)| message);
-		write(&saved, serde_json::to_vec(&(run(), saved_outcome)).unwrap());
-		outcome.unwrap_or_else(|(_, payload)| resume_unwind(payload))
-	})
-}
+	/// What `init` makes, once per test run, under the lock `name` in the scratch directory.
+	/// nextest runs each test in its own process: the first to get here runs `init` and saves
+	/// what it made, or the panic that ended it, tagged with the run's ID, and the rest read it
+	/// back, rather than each running `init` again while the others wait, or removing what a
+	/// step of theirs reads. A failed `init` so fails every test waiting on it at once, with its
+	/// message, instead of each retrying it in turn until the run times out.
+	pub fn once<'a, T: Serialize + DeserializeOwned>(
+		&self,
+		cell: &'a OnceLock<T>,
+		name: &str,
+		init: impl FnOnce() -> T,
+	) -> &'a T {
+		cell.get_or_init(|| {
+			let locks = self.scratch().join("locks");
+			std::fs::create_dir_all(&locks).unwrap();
+			let path = locks.join(name);
+			// Not truncated: on Windows, another process may hold the lock this one waits for.
+			let lock = std::fs::OpenOptions::new()
+				.create(true)
+				.write(true)
+				.truncate(false)
+				.open(&path)
+				.unwrap_or_else(|err| panic!("creating {}: {err}", path.display()));
+			// Released as `lock` drops, after `init` and its outcome is saved.
+			lock.lock()
+				.unwrap_or_else(|err| panic!("locking {}: {err}", path.display()));
+			let saved = path.with_extension("json");
+			// A value another build of the tests saved may not parse, but its run was another.
+			if let Ok(bytes) = std::fs::read(&saved)
+				&& let Ok((ran, outcome)) = serde_json::from_slice::<(String, Result<T, String>)>(&bytes)
+				&& ran == *run()
+			{
+				return outcome.unwrap_or_else(|message| {
+					panic!("the shared build `{name}` failed earlier in this run:\n{message}")
+				});
+			}
+			let outcome = catch_unwind(AssertUnwindSafe(init)).map_err(|payload| {
+				let message = (payload.downcast_ref::<String>().map(String::as_str))
+					.or_else(|| payload.downcast_ref::<&str>().copied())
+					.unwrap_or("a panic without a message")
+					.to_string();
+				(message, payload)
+			});
+			let saved_outcome = outcome.as_ref().map_err(|(message, _)| message);
+			write(&saved, serde_json::to_vec(&(run(), saved_outcome)).unwrap());
+			outcome.unwrap_or_else(|(_, payload)| resume_unwind(payload))
+		})
+	}
 
-/// The driver's binary, as [`build`] builds it, once a run, as [`Tests::once`] shares it.
-pub fn driver(&self) -> &'static Path {
-	static DRIVER: OnceLock<PathBuf> = OnceLock::new();
-	self.once(&DRIVER, "driver", || build(self.target(), self.driver, self.driver_dir()))
-}
+	/// The driver's binary, as [`build`] builds it, once a run, as [`Tests::once`] shares it.
+	pub fn driver(&self) -> &'static Path {
+		static DRIVER: OnceLock<PathBuf> = OnceLock::new();
+		self.once(&DRIVER, "driver", || {
+			build(self.target(), self.driver, self.driver_dir())
+		})
+	}
 }
 
 /// The binary of `name`, the package in `dir` of the workspace it names, as cargo builds it

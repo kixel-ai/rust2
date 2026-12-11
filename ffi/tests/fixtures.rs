@@ -165,7 +165,6 @@ fn run(cmd: &mut Command) -> Output {
 	output
 }
 
-
 /// Export the fixture `name` into `out` for `targets` into one binding, else the host,
 /// with these cargo args, which must succeed.
 fn export(name: &str, out: &Path, targets: &[&str], cargo: &[&str]) {
