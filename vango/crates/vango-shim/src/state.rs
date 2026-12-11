@@ -8,9 +8,10 @@ use std::{
 
 use vango_cache::{Digest, Hasher};
 
-/// A file changed this recently could change again within the filesystem's timestamp granularity, so its
-/// digest is never memoized.
-const RACY: Duration = Duration::from_secs(2);
+/// A file changed this recently could change again within the filesystem's timestamp granularity, a
+/// kernel clock tick of at most 10 ms, so its digest is not memoized. Cargo's dependents read a crate's
+/// outputs moments after rustc writes them, so a longer window rehashes every fresh rlib per dependent.
+const RACY: Duration = Duration::from_millis(100);
 
 pub struct State {
 	dir: PathBuf,
@@ -37,7 +38,10 @@ impl State {
 	pub fn digest(&self, path: &Path) -> io::Result<Digest> {
 		let metadata = fs::metadata(path)?;
 		if !metadata.is_file() {
-			return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("{} is not a file", path.display())));
+			return Err(io::Error::new(
+				io::ErrorKind::InvalidInput,
+				format!("{} is not a file", path.display()),
+			));
 		}
 		let memo = self.memo(path, &metadata);
 		if let Some(memo) = &memo
@@ -86,7 +90,9 @@ impl State {
 			return Ok(path);
 		}
 		fs::create_dir_all(&dir)?;
-		let staged = tempfile::Builder::new().prefix(".link").make_in(&dir, |staged| place(&exe, staged))?;
+		let staged = tempfile::Builder::new()
+			.prefix(".link")
+			.make_in(&dir, |staged| place(&exe, staged))?;
 		staged.persist(&path).map_err(|error| error.error)?;
 		Ok(path)
 	}
@@ -106,7 +112,10 @@ fn place(exe: &Path, staged: &Path) -> io::Result<()> {
 fn changed(metadata: &fs::Metadata) -> Option<SystemTime> {
 	use std::os::unix::fs::MetadataExt;
 	let ctime = SystemTime::UNIX_EPOCH
-		+ Duration::new(u64::try_from(metadata.ctime()).ok()?, u32::try_from(metadata.ctime_nsec()).ok()?);
+		+ Duration::new(
+			u64::try_from(metadata.ctime()).ok()?,
+			u32::try_from(metadata.ctime_nsec()).ok()?,
+		);
 	Some(ctime.max(metadata.modified().ok()?))
 }
 
@@ -134,7 +143,11 @@ fn identity(hasher: &mut Hasher, metadata: &fs::Metadata) {
 #[cfg(windows)]
 fn identity(hasher: &mut Hasher, metadata: &fs::Metadata) {
 	use std::os::windows::fs::MetadataExt;
-	for value in [metadata.file_size(), metadata.last_write_time(), metadata.creation_time()] {
+	for value in [
+		metadata.file_size(),
+		metadata.last_write_time(),
+		metadata.creation_time(),
+	] {
 		hasher.update(&value.to_le_bytes());
 	}
 }

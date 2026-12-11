@@ -33,7 +33,7 @@ Grounded in the 2026-12-09 live prototype on `kla` (stock stable `rustc 1.98.1`,
 ## Required
 
 - [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the `vango` DAG scheduler and local cache integration
-- [Drop-in vango-shim with linker depfiles, Linux mount canonicalization, and input tracing](/quest/m0/vango-cache/shim-and-tracing.md) - provides the reusable Linux canonical mount namespace (`/vango/ws`, `/vango/out/<unit>`) and CoW incremental seed store in `vango-cache`
+- [Linux canonical mounts, seccomp read tracing, and incremental seeds for vango-shim](/quest/m0/vango-cache/shim-and-tracing.md) - provides the reusable Linux canonical mount namespace (`/vango/ws`, `/vango/out/<unit>`) and CoW incremental seed store in `vango-cache`
 
 ## Related
 

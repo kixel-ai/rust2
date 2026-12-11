@@ -32,9 +32,13 @@ pub enum Report {
 #[derive(Debug, Eq, PartialEq)]
 pub enum Method {
 	/// lld, GNU ld 2.35+, and mold write a Makefile depfile.
-	DepFile { driver: bool },
+	DepFile {
+		driver: bool,
+	},
 	/// Apple ld64 writes its binary `-dependency_info`.
-	DependencyInfo { driver: bool },
+	DependencyInfo {
+		driver: bool,
+	},
 	/// wasm-ld has no depfile, but `--trace` prints each input on stdout.
 	Trace,
 	Unsupported(String),
@@ -112,7 +116,11 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		.tempfile_in(report.parent().unwrap_or(Path::new(".")))?
 		.into_temp_path();
 	let mut command = Command::new(&linker);
-	command.args(args).env_remove(LINKER).env_remove(REPORT).env_remove(TARGET);
+	command
+		.args(args)
+		.env_remove(LINKER)
+		.env_remove(REPORT)
+		.env_remove(TARGET);
 	let listed = listing.as_os_str();
 	match &method {
 		Method::DepFile { driver: true } => command.arg(concat_os("-Wl,--dependency-file=", listed)),
@@ -137,10 +145,12 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		// An archive member prints as `archive(member)`.
 		Method::Trace => Ok(traced
 			.into_iter()
-			.map(|line| match line.strip_suffix(')').and_then(|line| line.rsplit_once('(')) {
-				Some((archive, _)) => archive.to_owned(),
-				None => line,
-			})
+			.map(
+				|line| match line.strip_suffix(')').and_then(|line| line.rsplit_once('(')) {
+					Some((archive, _)) => archive.to_owned(),
+					None => line,
+				},
+			)
 			.collect()),
 		Method::Unsupported(reason) => Err(reason),
 	};
@@ -153,7 +163,11 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 	};
 	let mut line = serde_json::to_vec(&report_line)?;
 	line.push(b'\n');
-	fs::OpenOptions::new().append(true).create(true).open(&report)?.write_all(&line)?;
+	fs::OpenOptions::new()
+		.append(true)
+		.create(true)
+		.open(&report)?
+		.write_all(&line)?;
 	Ok(ExitCode::SUCCESS)
 }
 

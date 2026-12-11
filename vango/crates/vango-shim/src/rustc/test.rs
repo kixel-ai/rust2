@@ -63,7 +63,16 @@ fn passes_non_compiles() {
 	let mut printing = CARGO.to_vec();
 	printing.push("--print=cfg");
 	assert!(Unit::plan(&os(&printing)).is_err());
-	let check: Vec<&str> = CARGO.iter().map(|arg| if *arg == "--emit=dep-info,link" { "--emit=metadata" } else { arg }).collect();
+	let check: Vec<&str> = CARGO
+		.iter()
+		.map(|arg| {
+			if *arg == "--emit=dep-info,link" {
+				"--emit=metadata"
+			} else {
+				arg
+			}
+		})
+		.collect();
 	assert!(Unit::plan(&os(&check)).is_err());
 }
 

@@ -15,10 +15,7 @@ fn rustc_dep_info() {
 #[test]
 fn lld_dependency_file() {
 	let text = "out/m: \\\n  /lib/crt1.o \\\n  C:\\lib\\x$$y.a \\\n  /a\\#b.o\n\n/lib/crt1.o:\n";
-	assert_eq!(
-		Make::parse(text).inputs,
-		["/lib/crt1.o", "C:\\lib\\x$y.a", "/a#b.o"]
-	);
+	assert_eq!(Make::parse(text).inputs, ["/lib/crt1.o", "C:\\lib\\x$y.a", "/a#b.o"]);
 }
 
 #[test]

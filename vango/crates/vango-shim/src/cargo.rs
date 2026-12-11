@@ -13,7 +13,10 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
 		}
 	};
 	let name = args.first().cloned().unwrap_or_else(|| "cargo".into());
-	let name = std::path::Path::new(&name).file_name().unwrap_or(name.as_ref()).to_os_string();
+	let name = std::path::Path::new(&name)
+		.file_name()
+		.unwrap_or(name.as_ref())
+		.to_os_string();
 	let real = env::var_os("PATH")
 		.iter()
 		.flat_map(env::split_paths)

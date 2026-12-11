@@ -27,5 +27,9 @@ Implementation:
 
 ## Required
 
-- [Drop-in vango-shim with linker depfiles, Linux mount canonicalization, and input tracing](/quest/m0/vango-cache/shim-and-tracing.md) - provides the drop-in Cargo/rustc/cc shim and Linux canonical tracing
+- [Linux canonical mounts, seccomp read tracing, and incremental seeds for vango-shim](/quest/m0/vango-cache/shim-and-tracing.md) - provides Linux canonical tracing and seeded incremental
+- [Cache build-script runs and HOST_CC/HOST_CXX compiles in vango-shim](/quest/m0/vango-cache/build-scripts.md) - caches `-sys` crates' native builds
+- [Forward rust2-ts's unselected crates to an outer vango-shim](/quest/m0/vango-cache/driver-forwarding.md) - caches `rust2-ts` cold dependencies
+- [Verify vango-shim on macOS and track MSVC link inputs on Windows](/quest/m0/vango-cache/macos-windows-links.md) - provides the macOS and Windows rows
+- [Commit vango-shim results off Cargo's critical path](/quest/m0/vango-cache/async-commit.md) - removes the cold-build overhead parity measures
 - [HTTP/2 tailnet hub in vangod and immutable S3/R2/B2 CI backend](/quest/m0/vango-cache/remote-hub-and-s3.md) - provides the remote HTTP/2 hub and S3/R2/B2 CI backend

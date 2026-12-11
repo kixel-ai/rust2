@@ -1,6 +1,8 @@
 //! The daemon connection: which namespaces this process reads, in order, and the one it writes.
 
-use vango_cache::{CacheHit, Claim, Client, CommitOutcome, Digest, Endpoint, Error, InputSet, Namespace, Result, Submission};
+use vango_cache::{
+	CacheHit, Claim, Client, CommitOutcome, Digest, Endpoint, Error, InputSet, Namespace, Result, Submission,
+};
 
 pub struct Cache {
 	reads: Vec<Client>,
@@ -33,10 +35,16 @@ impl Cache {
 				Role::NixPrivate,
 				Role::NixPublic,
 			];
-			let mut usable = roles.into_iter().map(|role| (role, Endpoint::system(role))).filter(|(_, endpoint)| {
-				rustix::fs::access(endpoint.path(), rustix::fs::Access::READ_OK | rustix::fs::Access::WRITE_OK)
+			let mut usable = roles
+				.into_iter()
+				.map(|role| (role, Endpoint::system(role)))
+				.filter(|(_, endpoint)| {
+					rustix::fs::access(
+						endpoint.path(),
+						rustix::fs::Access::READ_OK | rustix::fs::Access::WRITE_OK,
+					)
 					.is_ok()
-			});
+				});
 			if let Some((role, endpoint)) = usable.next() {
 				if let Some((other, _)) = usable.next() {
 					return Err(Error::Refused(format!(

@@ -25,7 +25,10 @@ impl Fixture {
 		let config = Config::local(root.path().join("store"), 1 << 30, endpoint.clone());
 		let (ready, bound) = mpsc::channel();
 		thread::spawn(move || {
-			let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+			let runtime = tokio::runtime::Builder::new_current_thread()
+				.enable_all()
+				.build()
+				.unwrap();
 			runtime.block_on(async {
 				let daemon = Daemon::bind(config).unwrap();
 				ready.send(()).unwrap();
@@ -52,7 +55,10 @@ impl Fixture {
 	}
 
 	fn write_dep(&self) {
-		write(&self.dep().join("Cargo.toml"), "[package]\nname = \"dep\"\nversion = \"1.0.0\"\nedition = \"2024\"\n");
+		write(
+			&self.dep().join("Cargo.toml"),
+			"[package]\nname = \"dep\"\nversion = \"1.0.0\"\nedition = \"2024\"\n",
+		);
 		write(
 			&self.dep().join("src/lib.rs"),
 			"pub fn base() -> u32 {\n\tlet unused = 1;\n\t35\n}\n",
@@ -62,9 +68,18 @@ impl Fixture {
 	/// A workspace whose app adds the dependency, a member, and a build script's cfg to 42.
 	fn workspace(&self, name: &str) -> PathBuf {
 		let ws = self.path(name);
-		write(&ws.join("Cargo.toml"), "[workspace]\nmembers = [\"app\", \"util\"]\nresolver = \"3\"\n");
-		write(&ws.join("util/Cargo.toml"), "[package]\nname = \"util\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");
-		write(&ws.join("util/src/lib.rs"), "pub fn util() -> u32 {\n\tlet five = 5;\n\tfive\n}\n");
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers = [\"app\", \"util\"]\nresolver = \"3\"\n",
+		);
+		write(
+			&ws.join("util/Cargo.toml"),
+			"[package]\nname = \"util\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+		);
+		write(
+			&ws.join("util/src/lib.rs"),
+			"pub fn util() -> u32 {\n\tlet five = 5;\n\tfive\n}\n",
+		);
 		write(
 			&ws.join("app/Cargo.toml"),
 			&format!(
@@ -95,7 +110,10 @@ impl Fixture {
 		let mut command = Command::new(program);
 		for (name, _) in env::vars_os() {
 			let name = name.to_string_lossy();
-			if ["CARGO", "RUST", "MBX", "CLIPPY"].iter().any(|prefix| name.starts_with(prefix)) {
+			if ["CARGO", "RUST", "MBX", "CLIPPY"]
+				.iter()
+				.any(|prefix| name.starts_with(prefix))
+			{
 				command.env_remove(&*name);
 			}
 		}
@@ -222,7 +240,11 @@ fn changed_inputs_miss_and_reverts_hit() {
 	fixture.cargo(&ws, &["build"]);
 	assert_eq!(app(&ws), "42 unset\n");
 	let after = fixture.stats();
-	assert_eq!(after.local_hits - before.local_hits, 3, "util, app's library, and app's binary");
+	assert_eq!(
+		after.local_hits - before.local_hits,
+		3,
+		"util, app's library, and app's binary"
+	);
 
 	// A variable the crate reads through `option_env!` keys its result.
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
@@ -235,7 +257,10 @@ fn changed_inputs_miss_and_reverts_hit() {
 fn linked_object_keys_the_binary() {
 	let fixture = Fixture::new();
 	let ws = fixture.path("linked");
-	write(&ws.join("Cargo.toml"), "[package]\nname = \"linked\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");
+	write(
+		&ws.join("Cargo.toml"),
+		"[package]\nname = \"linked\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	);
 	write(
 		&ws.join("src/main.rs"),
 		"unsafe extern \"C\" {\n\tfn vango_marker() -> i32;\n}\n\nfn main() {\n\tprintln!(\"{}\", unsafe { vango_marker() });\n}\n",
@@ -306,7 +331,10 @@ fn other_workspace_wrappers_run_uncached() {
 	let ws = fixture.workspace("wrapped");
 	let log = fixture.path("wrapper.log");
 	let wrapper = fixture.path("wrapper.sh");
-	write(&wrapper, &format!("#!/bin/sh\necho \"$*\" >> {}\nexec \"$@\"\n", log.display()));
+	write(
+		&wrapper,
+		&format!("#!/bin/sh\necho \"$*\" >> {}\nexec \"$@\"\n", log.display()),
+	);
 	#[cfg(unix)]
 	{
 		use std::os::unix::fs::PermissionsExt;

@@ -1,10 +1,6 @@
 //! What one rustc invocation compiles, from the arguments Cargo passed its wrapper.
 
-use std::{
-	ffi::OsString,
-	fs,
-	path::PathBuf,
-};
+use std::{ffi::OsString, fs, path::PathBuf};
 
 /// Options whose value is the next argument when not joined with `=`.
 const VALUED: &[&str] = &[
@@ -110,7 +106,10 @@ impl Unit {
 		let mut i = 0;
 		while i < args.len() {
 			let arg = args[i].as_str();
-			let (flag, value) = match VALUED.iter().find_map(|flag| split(arg, flag).map(|value| (*flag, value))) {
+			let (flag, value) = match VALUED
+				.iter()
+				.find_map(|flag| split(arg, flag).map(|value| (*flag, value)))
+			{
 				Some((flag, Some(value))) => (flag, value),
 				Some((flag, None)) => {
 					i += 1;
@@ -198,8 +197,12 @@ impl Unit {
 
 	/// Whether rustc could have written this file in the output directory for this crate.
 	pub fn owns(&self, name: &str) -> bool {
-		let name = name.strip_prefix("lib").filter(|rest| rest.starts_with(&self.stem)).unwrap_or(name);
-		name.strip_prefix(&self.stem).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+		let name = name
+			.strip_prefix("lib")
+			.filter(|rest| rest.starts_with(&self.stem))
+			.unwrap_or(name);
+		name.strip_prefix(&self.stem)
+			.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 	}
 }
 

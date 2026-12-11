@@ -186,7 +186,13 @@ impl Session {
 			identity.push(which(program).map_err(|error| error.to_string())?);
 		}
 		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
-		let target_libdir = unit.sysroot.as_ref().map_or(&sysroot, |path| path).join("lib/rustlib").join(&target).join("lib");
+		let target_libdir = unit
+			.sysroot
+			.as_ref()
+			.map_or(&sysroot, |path| path)
+			.join("lib/rustlib")
+			.join(&target)
+			.join("lib");
 		for dir in [&libdir, &target_libdir] {
 			let mut files: Vec<PathBuf> = fs::read_dir(dir)
 				.map_err(|error| format!("listing {}: {error}", dir.display()))?
@@ -223,7 +229,11 @@ impl Session {
 			field(&[u8::from(path.is_some())]);
 		}
 		let roots = Roots::new(named);
-		let normalize = |text: &[u8]| roots.normalize(text).map_err(|_| "an argument already holds a path token");
+		let normalize = |text: &[u8]| {
+			roots
+				.normalize(text)
+				.map_err(|_| "an argument already holds a path token")
+		};
 		for arg in &unit.args {
 			field(&normalize(arg.as_bytes())?);
 		}
@@ -321,7 +331,10 @@ impl Session {
 		};
 		let committed = match producer {
 			Some(producer) => producer.publish(submission).await,
-			None => cache.commit(submission).await.map(|_| vango_cache::CommitOutcome::Stored),
+			None => cache
+				.commit(submission)
+				.await
+				.map(|_| vango_cache::CommitOutcome::Stored),
 		};
 		if let Err(error) = committed {
 			warn(&error);
@@ -334,7 +347,8 @@ impl Session {
 		for set in cache.input_sets(self.invocation).await? {
 			let resolver = self.resolver.clone();
 			let candidate = set.clone();
-			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name))).await??;
+			let matches =
+				tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name))).await??;
 			if matches && let Some(hit) = cache.lookup(self.key(&set)).await? {
 				return Ok(Some(hit));
 			}
@@ -346,7 +360,10 @@ impl Session {
 		let mut hasher = Hasher::new();
 		hasher.update(self.invocation.as_bytes());
 		for (name, digest) in &inputs.0 {
-			hasher.update(&(name.len() as u64).to_le_bytes()).update(name.as_bytes()).update(digest.as_bytes());
+			hasher
+				.update(&(name.len() as u64).to_le_bytes())
+				.update(name.as_bytes())
+				.update(digest.as_bytes());
 		}
 		hasher.finalize()
 	}
@@ -394,7 +411,9 @@ impl Session {
 		let mut command = command(&self.call);
 		let report = match &self.unit.link {
 			Some(linker) => {
-				let linker = linker.clone().unwrap_or_else(|| rustc::default_linker(&self.target).to_owned());
+				let linker = linker
+					.clone()
+					.unwrap_or_else(|| rustc::default_linker(&self.target).to_owned());
 				let trampoline = self.resolver.state.trampoline(&linker)?;
 				let report = tempfile::Builder::new()
 					.prefix(".vango-link")
@@ -484,7 +503,10 @@ impl Session {
 			if modified > compiled.started {
 				return Err(format!("input {} changed during the compile", path.display()));
 			}
-			let name = self.resolver.file_name(&path).ok_or("an input path is not UTF-8 or holds a token")?;
+			let name = self
+				.resolver
+				.file_name(&path)
+				.ok_or("an input path is not UTF-8 or holds a token")?;
 			let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
 			inputs.insert(name, digest);
 		}
@@ -498,7 +520,9 @@ impl Session {
 			let path = self.out_dir.join(&name);
 			let payload = if self.dep_info(&name) {
 				Payload::Bytes {
-					data: roots.normalize(&dep_info_text).map_err(|_| "dep-info holds a path token")?,
+					data: roots
+						.normalize(&dep_info_text)
+						.map_err(|_| "dep-info holds a path token")?,
 					mode: Mode::WRITABLE,
 				}
 			} else {
@@ -509,7 +533,10 @@ impl Session {
 				payload,
 			});
 		}
-		for (artifact, bytes) in [(Artifact::Stdout, &compiled.stdout), (Artifact::Stderr, &compiled.stderr)] {
+		for (artifact, bytes) in [
+			(Artifact::Stdout, &compiled.stdout),
+			(Artifact::Stderr, &compiled.stderr),
+		] {
 			if !bytes.is_empty() {
 				submitted.push(Output {
 					artifact,
@@ -592,7 +619,11 @@ fn walk(path: &Path, name: String, files: &mut HashMap<String, Stamp>) -> io::Re
 /// A stored output name, refused if it could escape the output directory.
 fn checked(name: &str) -> vango_cache::Result<&str> {
 	let path = Path::new(name);
-	if path.is_absolute() || path.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+	if path.is_absolute()
+		|| path
+			.components()
+			.any(|part| !matches!(part, std::path::Component::Normal(_)))
+	{
 		return Err(Error::Corrupt("stored output name leaves the output directory"));
 	}
 	Ok(name)
@@ -614,7 +645,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Copy a child's stream to ours as it arrives, so Cargo sees rustc's artifact notices live, and keep it.
-fn tee(mut from: impl Read + Send + 'static, mut to: impl Write + Send + 'static) -> thread::JoinHandle<io::Result<Vec<u8>>> {
+fn tee(
+	mut from: impl Read + Send + 'static,
+	mut to: impl Write + Send + 'static,
+) -> thread::JoinHandle<io::Result<Vec<u8>>> {
 	thread::spawn(move || {
 		let mut kept = Vec::new();
 		let mut buffer = [0; 64 * 1024];

@@ -39,7 +39,10 @@ fn matches_only_whole_components() {
 	}
 	assert_eq!(roots.normalize(b"\"/home/u/wt\"").unwrap(), b"\"\x01ws\x01\"");
 	assert_eq!(roots.normalize(b"-L/home/u/wt/x").unwrap(), b"-L/home/u/wt/x");
-	assert_eq!(roots.normalize(b"dependency=/home/u/wt/x").unwrap(), b"dependency=\x01ws\x01/x");
+	assert_eq!(
+		roots.normalize(b"dependency=/home/u/wt/x").unwrap(),
+		b"dependency=\x01ws\x01/x"
+	);
 }
 
 #[test]
@@ -47,7 +50,10 @@ fn json_escaped_spelling() {
 	let roots = Roots::new([("ws", Some(Path::new(r"C:\w")))]);
 	let text = br#"{"file":"C:\\w\\src\\lib.rs"} C:\w\src"#;
 	let normalized = roots.normalize(text).unwrap();
-	assert_eq!(normalized, b"{\"file\":\"\x01ws/json\x01\\\\src\\\\lib.rs\"} \x01ws\x01\\src");
+	assert_eq!(
+		normalized,
+		b"{\"file\":\"\x01ws/json\x01\\\\src\\\\lib.rs\"} \x01ws\x01\\src"
+	);
 	assert_eq!(roots.expand(&normalized), text);
 }
 

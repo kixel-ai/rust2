@@ -19,5 +19,5 @@ Split from [seeded-incremental](/quest/m1/vango/seeded-incremental.md) into `m2`
 
 ## Required
 
-- [Drop-in vango-shim with linker depfiles, Linux mount canonicalization, and input tracing](/quest/m0/vango-cache/shim-and-tracing.md) - provides the reusable Linux canonical mount namespace and local CoW incremental seed store in `vango-cache`
+- [Linux canonical mounts, seccomp read tracing, and incremental seeds for vango-shim](/quest/m0/vango-cache/shim-and-tracing.md) - provides the reusable Linux canonical mount namespace and local CoW incremental seed store in `vango-cache`
 - [Canonical-mount seeded incremental across local worktrees in vango](/quest/m1/vango/seeded-incremental.md) - wires `vango`'s stable build-unit IDs and runtime mount contract onto the local seed store

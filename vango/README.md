@@ -1,12 +1,25 @@
 # Vango local build cache
 
-`vangod` keeps a persistent local action cache. Build tools use the `vango-cache` library to commit successful results, query prior input observations, restore outputs, and share cold dependency builds.
+`vangod` keeps a persistent local action cache. Build tools use the `vango-cache` library to commit successful results, query prior input observations, restore outputs, and share cold dependency builds. `vango-shim` puts stock Cargo builds on it.
 
 ## Run the daemon
 
 From `vango/`, run `cargo install --path crates/vangod --locked`. Start a single-user daemon with `vangod serve`. On Linux the owner-only socket defaults to `$XDG_RUNTIME_DIR/vango.sock`. macOS also supports an owner-only socket under the account's fixed temporary directory, which a shell's own `$TMPDIR`, such as `nix develop`'s, does not move. Windows uses a local named pipe restricted to the current user. Use `--socket` to select another endpoint and `serve --directory` to select an empty directory or reopen an existing Vango store. On Windows the daemon creates the directory itself with a protected ACL granting only SYSTEM, Administrators, and its own account, and refuses to open a directory it did not create or whose ACL grants anyone else.
 
 `vangod status` checks the daemon. `vangod stats --json` prints local hits, misses, remote hits, saved compile CPU nanoseconds, and damaged blobs since daemon startup. Producers report user plus system CPU time. A hit counts when the client finishes the lease and reports using it. The remote hit counter is reserved for remote cache integration. `vangod gc --retain-bytes 0` evicts all unpinned results. Without `--retain-bytes`, it collects to the `--max-bytes` budget and reclaims index space. The daemon also collects to that budget after commits.
+
+## Build through vango-shim
+
+`vango-shim` is Cargo's `RUSTC_WRAPPER`. Install it with `cargo install --path crates/vango-shim --locked` and set `RUSTC_WRAPPER=vango-shim`, or link it as `cargo` ahead of the real one on `PATH` so it sets the wrapper itself, keeping any wrapper already set. It uses the single-user daemon's socket when that exists, else the one `/run/vango` role socket the process may open, reading that role's namespaces in order and writing its own. When no daemon answers, it warns and compiles locally.
+
+- **Key**: the compiler's identity (every program Cargo chained, `librustc_driver`, and the target's standard library, by content), the target, every rustc argument verbatim, and Cargo's, rustc's, clippy's, and the linker drivers' environment variables. Workspace, target, `CARGO_HOME`, and sysroot paths become tokens first, so other worktrees share results. No flag is stripped or refused.
+- **Inputs**: the files rustc's dep-info names, `--extern` crates, bundled static libraries, the variables dep-info's `env-dep` lines name (by their raw value), and every file the linker read. A later compile rehashes the four most recent input sets in its own worktree before looking a result up. A result is kept only when every input predates the compile.
+- **Linking**: the shim passes rustc `-C linker=` a trampoline named like the real linker, so rustc infers the same flavor, and runs the real one with its reporting flag: `--dependency-file` for lld, GNU ld, and mold (`-Wl,` through a C driver), `-dependency_info` for Apple ld64, and `--trace` for wasm-ld. gold and MSVC linkers report nothing, so those links build uncached.
+- **Outputs**: the files rustc wrote for the crate in `--out-dir`, plus its stdout and stderr. Dep-info, stdout, and stderr are stored with path tokens and restored with this worktree's paths, so Cargo's freshness checks, artifact notices, and diagnostics name it. A failed compile is not stored.
+- **Pass-through**: probes, `--print`, stdin, `-o`, and compiles without dep-info run uncached. So do workspace crates under a `RUSTC_WORKSPACE_WRAPPER` other than `clippy-driver`, since such a wrapper, as rust2's drivers do, can write files the shim cannot see.
+- **Cold dependencies**: a crate under `CARGO_HOME` claims its pre-discovery key, so concurrent builds in other worktrees wait for one producer.
+
+A crate whose `env!` or `option_env!` reads a worktree path, such as `OUT_DIR`, `CARGO_MANIFEST_DIR`, or `CARGO_BIN_EXE_*`, and every crate that depends on it, misses in another worktree, since the binary embeds that path. `bench/build/vango-shim.sh` measures the shim on this workspace.
 
 ## Linux shared hosts
 
