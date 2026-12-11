@@ -29,7 +29,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate as rt;
-use crate::relay::{ActingGuard, Job, Kind, Outcome, Run};
+use crate::relay::{ActingGuard, Job, Outcome, Run};
 
 pub type Env = *mut c_void;
 pub type Value = *mut c_void;
@@ -1708,7 +1708,7 @@ impl Home {
 			result.write(f(&mut out));
 		});
 		// SAFETY: this thread waits below until the job ran, so `run` outlives its use.
-		let (job, submitted) = Job::submit(unsafe { Run::new(&mut run) }, Kind::Node);
+		let (job, submitted) = Job::submit(unsafe { Run::new(&mut run) });
 		if !self.push(Task::Call(job)) {
 			rt::fail(what, "the JavaScript it calls into has exited");
 		}
@@ -1760,7 +1760,7 @@ impl Home {
 		// The worker is this thread now, so what this one runs meanwhile but a job the worker
 		// waits on, which acts as the worker, acts as another.
 		let stand = rt::Stand::default();
-		let mut acting = Some(ActingGuard::enter(stand.id(), Kind::Node));
+		let mut acting = Some(ActingGuard::enter(stand.id()));
 		// Once `run` returns, run only what was queued by then, which `done` counts: such as a
 		// free its call made, which Rust ran before it returned. What is queued later the
 		// event loop was told of, so a steady producer can't hold this thread.
@@ -1990,7 +1990,7 @@ impl Lent {
 			holder,
 		} = unsafe { call.read() };
 		{
-			let _acting = ActingGuard::enter(acting, Kind::Node);
+			let _acting = ActingGuard::enter(acting);
 			// A panic here would leave JavaScript's thread waiting forever, so it aborts, as
 			// one through the C ABI would.
 			// SAFETY: the lending thread waits until `done`.
@@ -2044,7 +2044,7 @@ pub fn from_js() -> bool {
 
 /// The thread this one acts as for the handles it borrows, if another: one waiting on it.
 pub fn acting() -> Option<usize> {
-	Kind::Node.acting()
+	crate::relay::acting()
 }
 
 /// The thread-safe function's finalizer, as the environment is torn down and before Node frees

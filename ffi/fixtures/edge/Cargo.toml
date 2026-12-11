@@ -1,6 +1,6 @@
 [package]
 name = "edge-fixture"
-description = "A small API, whose generated Dart has no use for most of its runtime"
+description = "A second small API, exported beside the api fixture's to check that they share rust2-std"
 version = "0.0.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"

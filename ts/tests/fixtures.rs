@@ -2,9 +2,20 @@
 //! type-checked with `tsc`, and, if it has a harness, run against its native build.
 //!
 //! `UPDATE_EXPECT=1 just ts test --test fixtures` rewrites the snapshots.
+//!
+//! Each translation, native build, type check, and differential run is a [`Step`], replayed
+//! while everything it reads is unchanged, so a run after an edit runs only what the edit
+//! reaches.
+
+// rust2-ffi's steps, shared rather than copied; `sh/dispatch.sh` maps it to these tests too.
+#[path = "../../ffi/tests/fixtures/step.rs"]
+#[expect(dead_code, reason = "rust2-ffi's steps include some these tests have no use for")]
+mod step;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+use step::Step;
 
 const TARGET: &str = "wasm32-unknown-unknown";
 
@@ -42,6 +53,139 @@ fn symlink(target: &Path, link: &Path) {
 	}
 }
 
+/// What `cmd` printed, which [`step`] runs it for.
+fn output(cmd: &mut Command) -> Output {
+	cmd.output().unwrap_or_else(|err| panic!("running {cmd:?}: {err}"))
+}
+
+/// Asserts `cmd` succeeded, printing what it printed if not.
+fn check(cmd: &Command, output: &Output) {
+	assert!(
+		output.status.success(),
+		"{cmd:?} failed with {}:\n{}{}",
+		output.status,
+		String::from_utf8_lossy(&output.stdout),
+		String::from_utf8_lossy(&output.stderr)
+	);
+}
+
+/// `path` with `suffix` appended to its name: where a file about the output directory `path`
+/// goes, beside it, outside what a step reads of it.
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+	let mut name = path.as_os_str().to_owned();
+	name.push(suffix);
+	name.into()
+}
+
+/// Where the driver writes the translation for `out`, beside it at its depth, so the source
+/// maps' relative paths hold in both: `out` is a copy with the hand-written callers beside the
+/// translation, which in the driver's own directory would change what a replay finds there.
+fn generated(out: &Path) -> PathBuf {
+	beside(out, ".gen")
+}
+
+/// What translating fixture `name`, or building it natively, reads besides its program,
+/// arguments, and environment: the fixture's files, the files beside each directory above it
+/// up to `fixtures/`, such as the `lang` fixtures' harness and the fixtures' workspace's
+/// manifest and lockfile, cargo's config wherever cargo reads it, and `inputs`. Left out is
+/// what only the checks after translation read, or what a test writes: a fixture's snapshots
+/// (`expected/`), hand-written callers and expected errors beside its manifest, the shared
+/// callers, and the target directory `just ts lint` builds a fixture of its own workspace in.
+/// [`native`] checks that cargo compiled nothing outside these.
+fn fixture_reads(name: &str, inputs: &[&Path]) -> Vec<PathBuf> {
+	let fixtures = manifest_dir().join("fixtures");
+	let dir = fixture(name);
+	let downstream = |path: &Path| path.extension().is_some_and(|e| e == "ts" || e == "txt" || e == "md");
+	let mut reads = Vec::new();
+	let mut stack = vec![dir.clone()];
+	while let Some(next) = stack.pop() {
+		for entry in std::fs::read_dir(&next).unwrap() {
+			let entry = entry.unwrap();
+			let path = entry.path();
+			if entry.file_type().unwrap().is_dir() {
+				if !["target", "expected"].iter().any(|skip| entry.file_name() == *skip) {
+					stack.push(path);
+				}
+			} else if next != dir || !downstream(&path) {
+				reads.push(path);
+			}
+		}
+	}
+	for shared in dir.ancestors().skip(1).take_while(|up| up.starts_with(&fixtures)) {
+		for entry in std::fs::read_dir(shared).unwrap() {
+			let entry = entry.unwrap();
+			if entry.file_type().unwrap().is_file() && !downstream(&entry.path()) {
+				reads.push(entry.path());
+			}
+		}
+	}
+	reads.sort();
+	let home = std::env::var_os("CARGO_HOME")
+		.map(PathBuf::from)
+		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+	for config in dir.ancestors().map(|up| up.join(".cargo")).chain(home) {
+		reads.extend([config.join("config.toml"), config.join("config")]);
+	}
+	reads.extend(inputs.iter().map(|input| input.to_path_buf()));
+	reads
+}
+
+/// The sources the make-style dep-info at `path` lists for its one target.
+fn dep_sources(path: &Path) -> Vec<PathBuf> {
+	let text = std::fs::read_to_string(path).unwrap_or_else(|err| panic!("reading {}: {err}", path.display()));
+	let line = text.lines().next().unwrap_or_default();
+	let (_, sources) = line
+		.split_once(": ")
+		.unwrap_or_else(|| panic!("{} names no target", path.display()));
+	// Make escapes a space in a path with a backslash.
+	let mut paths = Vec::new();
+	let mut current = String::new();
+	let mut chars = sources.chars();
+	while let Some(c) = chars.next() {
+		match c {
+			'\\' if chars.clone().next() == Some(' ') => current.push(chars.next().unwrap()),
+			' ' => paths.extend((!current.is_empty()).then(|| PathBuf::from(std::mem::take(&mut current)))),
+			c => current.push(c),
+		}
+	}
+	paths.extend((!current.is_empty()).then(|| PathBuf::from(current)));
+	paths
+}
+
+/// `paths` as the borrowed list a [`Step`] takes.
+fn refs(paths: &[PathBuf]) -> Vec<&Path> {
+	paths.iter().map(PathBuf::as_path).collect()
+}
+
+/// `cmd`, the driver on fixture `name` writing `written`, as a step whose stamp is beside it:
+/// replayed while the driver, its arguments, environment, and what it reads,
+/// [`fixture_reads`] with `inputs`, are unchanged. Expected to succeed unless `fails`.
+fn driven(cmd: &mut Command, name: &str, written: &Path, inputs: &[&Path], fails: bool) -> Output {
+	let reads = fixture_reads(name, inputs);
+	let step = Step {
+		stamp: &step::stamp(written),
+		reads: &refs(&reads),
+		writes: &[written],
+	};
+	match fails {
+		false => step.attempt(cmd),
+		true => step.output(cmd),
+	}
+}
+
+/// Translate fixture `name` with `cmd`, the driver writing [`generated`] for `out`, as a step
+/// ([`driven`]), failing with its errors if it fails, then make `out` its copy.
+fn translate_for(cmd: &mut Command, name: &str, out: &Path, inputs: &[&Path], what: &str) {
+	let generated = generated(out);
+	let output = driven(cmd, name, &generated, inputs, false);
+	assert!(
+		output.status.success(),
+		"translating {what} failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	step::mirror(&generated, out);
+}
+
 fn cargo() -> Command {
 	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 	cmd.env_remove("RUSTC_WORKSPACE_WRAPPER")
@@ -72,8 +216,25 @@ fn driver_command(name: &str, config: &Path, args: &[&std::ffi::OsStr], build: &
 	driver_at(&fixture(name).join("Cargo.toml"), config, args, build)
 }
 
-/// The command that runs the driver on the package of `manifest`.
+/// The command that runs the driver on the package of `manifest`, in the build directory
+/// `build` has for the package where a prebuilt MIR sysroot is set: cargo locks a target
+/// directory for the whole of a check, which holds the whole translation, so packages sharing
+/// one would translate one at a time. Without one, each directory would build std from
+/// source, so they share `build`'s.
 fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &str) -> Command {
+	let mut target = scratch().join(build);
+	if std::env::var_os("RUST2_TS_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
+		let package = manifest.parent().unwrap();
+		let rel = (package.strip_prefix(manifest_dir().join("fixtures")))
+			.or_else(|_| package.strip_prefix(scratch()))
+			.unwrap_or_else(|_| {
+				panic!(
+					"{} is neither a fixture nor in the scratch directory",
+					package.display()
+				)
+			});
+		target.push(rel);
+	}
 	let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-ts"));
 	command
 		.arg("--config")
@@ -81,7 +242,7 @@ fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &
 		.arg("--manifest-path")
 		.arg(manifest)
 		.args(args)
-		.env("CARGO_TARGET_DIR", scratch().join(build))
+		.env("CARGO_TARGET_DIR", target)
 		.env("RUSTFLAGS", remap());
 	command
 }
@@ -92,7 +253,8 @@ fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &
 /// crate, which the locations of their panics must follow as native does.
 fn remap() -> String {
 	static FLAGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-	FLAGS.get_or_init(remap_flags).clone()
+	// Once a test run, rather than a `cargo fetch` in each test's process.
+	step::once(&FLAGS, "remap", remap_flags).clone()
 }
 
 /// The flags [`remap`] gives, once the lockfile's crates are unpacked, so they don't
@@ -136,19 +298,26 @@ fn remap_flags() -> String {
 	flags
 }
 
-/// Run the driver on a fixture, returning its output directory and what it printed.
-fn translate(name: &str) -> (PathBuf, Output) {
-	let out = scratch().join(name).join("out");
-	let config = fixture(name).join("ts.toml");
-	let output = driver(name, &config, &["--out".as_ref(), out.as_ref()], "build");
-	(out, output)
+/// The output directory of fixture `name`'s translation with its `ts.toml`.
+fn out_of(name: &str) -> PathBuf {
+	scratch().join(name).join("out")
 }
 
-/// The driver on fixture `name`'s `ts.toml` into `out`, its crate built with `feature`.
-fn featured(name: &str, feature: &str, out: &Path, build: &str) -> Command {
+/// The driver on fixture `name`'s `ts.toml` into the directory `into`.
+fn plain(name: &str, into: &Path) -> Command {
+	driver_command(
+		name,
+		&fixture(name).join("ts.toml"),
+		&["--out".as_ref(), into.as_ref()],
+		"build",
+	)
+}
+
+/// The driver on fixture `name`'s `ts.toml` into `into`, its crate built with `feature`.
+fn featured(name: &str, feature: &str, into: &Path, build: &str) -> Command {
 	let args = [
 		"--out".as_ref(),
-		out.as_os_str(),
+		into.as_os_str(),
 		"--".as_ref(),
 		"--features".as_ref(),
 		feature.as_ref(),
@@ -156,23 +325,10 @@ fn featured(name: &str, feature: &str, out: &Path, build: &str) -> Command {
 	driver_command(name, &fixture(name).join("ts.toml"), &args, build)
 }
 
-/// Run `command`, the translation of `what`, failing with its errors if it fails.
-fn succeed(command: &mut Command, what: &str) {
-	let output = command.output().expect("running rust2-ts");
-	assert!(
-		output.status.success(),
-		"translating {what} failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-}
-
+/// Translate fixture `name` with its `ts.toml` into [`out_of`] it, as [`translate_for`] does.
 fn translated(name: &str) -> PathBuf {
-	let (out, output) = translate(name);
-	assert!(
-		output.status.success(),
-		"translating {name} failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
+	let out = out_of(name);
+	translate_for(&mut plain(name, &generated(&out)), name, &out, &[], name);
 	out
 }
 
@@ -368,7 +524,9 @@ fn diff(want: &str, got: &str) -> String {
 	out
 }
 
-/// Type-check the output as strict, erasable TypeScript, which Node runs as is.
+/// Type-check the output as strict, erasable TypeScript, which Node runs as is, as a step:
+/// replayed while `tsc`, the output, the settings it extends, and any `@types` it would find
+/// above the output are unchanged.
 fn typecheck(out: &Path) {
 	// The runtime's settings: strict, and erasable so Node runs it as is.
 	let runtime = manifest_dir().join("runtime").join("tsconfig.json");
@@ -376,12 +534,15 @@ fn typecheck(out: &Path) {
 		"{{ \"extends\": {:?}, \"files\": [], \"include\": [\"**/*.ts\"] }}\n",
 		runtime.display().to_string()
 	);
-	std::fs::write(out.join("tsconfig.json"), config).unwrap();
-	let output = Command::new("tsc")
-		.arg("-p")
-		.arg(out)
-		.output()
-		.expect("running tsc, which the dev shell provides");
+	step::write(&out.join("tsconfig.json"), config);
+	let mut reads = vec![out.to_path_buf(), runtime];
+	reads.extend(out.ancestors().map(|up| up.join("node_modules").join("@types")));
+	let output = Step {
+		stamp: &beside(out, ".tsc.stamp"),
+		reads: &refs(&reads),
+		writes: &[],
+	}
+	.attempt(Command::new("tsc").arg("-p").arg(out));
 	assert!(
 		output.status.success(),
 		"tsc rejected the output:\n{}",
@@ -389,20 +550,23 @@ fn typecheck(out: &Path) {
 	);
 }
 
-/// Run the harness natively, as wasm32, and translated, on the same inputs: the
-/// translated side through `entry`, a module in `out`. `build` are the native build's
-/// arguments, such as `--features`, in the workspace whose manifest is `workspace`.
-fn differential(workspace: &Path, package: &str, build: &[&str], out: &Path, entry: &str, cases: u32) {
-	let wasm = native(workspace, package, build, &remap());
-	compare(&wasm, out, entry, cases, None);
+/// The fixture `name`'s harness built natively, as wasm32, in the workspace whose manifest is
+/// `workspace`, with `build`, its arguments such as `--features`: the module, beside `out`,
+/// the translation's directory, as [`native`] builds it with the remapped paths.
+fn native_for(name: &str, out: &Path, workspace: &Path, package: &str, build: &[&str]) -> PathBuf {
+	native(name, out, workspace, package, build, &remap())
 }
 
-/// Build the harness natively, as wasm32, with `RUSTFLAGS` `flags`, returning its module.
-fn native(workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathBuf {
+/// Build fixture `name`'s harness natively, as wasm32, with `RUSTFLAGS` `flags`, as a step,
+/// returning its module, which goes beside `out`: replayed while cargo, its arguments, and
+/// what the fixture reads ([`fixture_reads`]) are unchanged. Each real build checks cargo's
+/// dep-info against those reads.
+fn native(name: &str, out: &Path, workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathBuf {
 	// Not under `-Zfine-grain-locking`: cold, parallel cargos on it deadlock on the package cache.
 	let target_dir = scratch().join("wasm");
-	let status = cargo()
-		.args([
+	let command = || {
+		let mut cmd = cargo();
+		cmd.args([
 			"build",
 			"--locked",
 			"--package",
@@ -418,32 +582,68 @@ fn native(workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathB
 		.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
 		.env("RUSTFLAGS", flags)
 		.arg("--manifest-path")
-		.arg(workspace)
-		.status()
-		.expect("running cargo");
-	assert!(status.success(), "building {package} for {TARGET} failed");
-	target_dir
-		.join(TARGET)
-		.join(PROFILE)
-		.join(format!("{}.wasm", package.replace('-', "_")))
+		.arg(workspace);
+		cmd
+	};
+	let wasm = beside(out, ".wasm");
+	let reads = fixture_reads(name, &[workspace]);
+	// A copy of its own, as another build of the package, with other features, writes cargo's.
+	Step {
+		stamp: &step::stamp(&wasm),
+		reads: &refs(&reads),
+		writes: &[&wasm],
+	}
+	.check(&command(), || {
+		let status = command().status().expect("running cargo");
+		assert!(status.success(), "building {package} for {TARGET} failed");
+		let built = target_dir.join(TARGET).join(PROFILE).join(package.replace('-', "_"));
+		// Every local file cargo compiled, which a `#[path]` can reach anywhere, must be one
+		// the fixture's steps read, or an edit to it would replay a stale step.
+		for source in dep_sources(&built.with_extension("d")) {
+			let source = lexical(&source);
+			assert!(
+				reads.iter().any(|read| source.starts_with(read)),
+				"{name} compiles {}, which its steps don't read: keep it in the fixture or beside it",
+				source.display()
+			);
+		}
+		step::copy(&built.with_extension("wasm"), &wasm);
+	});
+	wasm
 }
 
 /// Run the native module `wasm` and the translation in `out`, through its module `entry`,
 /// on the same inputs: `wasm` with wasm-bindgen's JS `glue`, the `_bg.js` its CLI made, if
-/// it imports any.
+/// it imports any. A step, replayed while Node, the modules, the harness's scripts, and the
+/// arguments are unchanged.
 fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>) {
-	std::fs::write(out.join("package.json"), "{ \"type\": \"module\" }\n").unwrap();
+	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
+	let tests = manifest_dir().join("tests");
+	// Every script beside the harness, which it may import.
+	let mut reads: Vec<PathBuf> = std::fs::read_dir(&tests)
+		.unwrap()
+		.map(|entry| entry.unwrap().path())
+		.filter(|path| path.extension().is_some_and(|e| e == "ts"))
+		.collect();
+	reads.sort();
+	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
+	// The glue's directory, whose other modules it imports.
+	reads.extend(glue.map(|glue| glue.parent().unwrap().to_path_buf()));
 	// One thread: the cases run one at a time, and V8's background compilers and
 	// collectors would spend more CPU than they save.
-	let output = Command::new("node")
-		.arg("--single-threaded")
-		.arg(manifest_dir().join("tests").join("differential.ts"))
+	let mut cmd = Command::new("node");
+	cmd.arg("--single-threaded")
+		.arg(tests.join("differential.ts"))
 		.arg(wasm)
 		.arg(out.join(entry))
 		.arg(cases.to_string())
-		.args(glue)
-		.output()
-		.expect("running node, which the dev shell provides");
+		.args(glue);
+	let output = Step {
+		stamp: &beside(out, ".node.stamp"),
+		reads: &refs(&reads),
+		writes: &[],
+	}
+	.attempt(&mut cmd);
 	let stdout = String::from_utf8_lossy(&output.stdout);
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(
@@ -456,31 +656,33 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 
 #[test]
 fn codec() {
+	// Natively first, which lists the sources the translation reads too.
+	let wasm = native_for("codec", &out_of("codec"), &workspace(), "codec-fixture", &[]);
 	let out = translated("codec");
-	snapshot("codec", &out);
-	std::fs::write(out.join("shake.ts"), SHAKE).unwrap();
-	std::fs::copy(fixture("codec").join("caller.ts"), out.join("caller.ts")).unwrap();
+	snapshot("codec", &generated(&out));
+	step::write(&out.join("shake.ts"), SHAKE);
+	step::copy(&fixture("codec").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
 	// As many random inputs per case as each had of 20,000 picked by their first byte.
-	differential(&workspace(), "codec-fixture", &[], &out, "caller.ts", 2_300);
+	compare(&wasm, &out, "caller.ts", 2_300, None);
 	shake(&out);
 }
 
 /// moq-net's model at the moq pin, translated with the harness as one program.
 #[test]
 fn model() {
-	let out = translated("model");
-	snapshot("model", &out);
-	std::fs::copy(fixture("model").join("caller.ts"), out.join("caller.ts")).unwrap();
-	typecheck(&out);
-	differential(
+	let wasm = native_for(
+		"model",
+		&out_of("model"),
 		&fixture("model").join("Cargo.toml"),
 		"model-fixture",
 		&["--config", GETRANDOM],
-		&out,
-		"caller.ts",
-		2_000,
 	);
+	let out = translated("model");
+	snapshot("model", &generated(&out));
+	step::copy(&fixture("model").join("caller.ts"), &out.join("caller.ts"));
+	typecheck(&out);
+	compare(&wasm, &out, "caller.ts", 2_000, None);
 }
 
 /// A caller of two functions of a type, through its module, as moq's TypeScript calls
@@ -505,11 +707,13 @@ fn shake(out: &Path) {
 		),
 	];
 	for (bundler, args) in bundlers {
-		let output = Command::new(bundler)
-			.args(args)
-			.arg(out.join("shake.ts"))
-			.output()
-			.unwrap_or_else(|err| panic!("running {bundler}, which the dev shell provides: {err}"));
+		// Replayed while the bundler and the output it bundles are unchanged.
+		let output = Step {
+			stamp: &beside(out, &format!(".{bundler}.stamp")),
+			reads: &[out],
+			writes: &[],
+		}
+		.attempt(Command::new(bundler).args(args).arg(out.join("shake.ts")));
 		let bundle = String::from_utf8_lossy(&output.stdout);
 		assert!(
 			output.status.success(),
@@ -604,11 +808,11 @@ fn source_order() {
 #[test]
 fn stable_names() {
 	let out = translated("names");
-	snapshot("names", &out);
+	snapshot("names", &generated(&out));
 	typecheck(&out);
 	let added = r#"roots = ["added", "run"]"#;
 	let more = rooted("names", r#"roots = ["run"]"#, "added", added);
-	kept(&sources(&out), &more, added);
+	kept(&sources(&generated(&out)), &more, added);
 }
 
 /// Translate fixture `name` into `file` with its config's `roots` line replaced by `with`.
@@ -616,11 +820,16 @@ fn rooted(name: &str, roots: &str, file: &str, with: &str) -> Vec<(PathBuf, Stri
 	let config = std::fs::read_to_string(fixture(name).join("ts.toml")).unwrap();
 	assert!(config.contains(roots), "{name}'s roots changed: update this test");
 	let dir = scratch().join(name).join("order");
-	std::fs::create_dir_all(&dir).unwrap();
 	let path = dir.join(format!("{file}.toml"));
-	std::fs::write(&path, config.replace(roots, with)).unwrap();
+	step::write(&path, config.replace(roots, with));
 	let out = dir.join(file);
-	let output = driver(name, &path, &["--out".as_ref(), out.as_ref()], "order");
+	let output = driven(
+		&mut driver_command(name, &path, &["--out".as_ref(), out.as_ref()], "order"),
+		name,
+		&out,
+		&[&path],
+		false,
+	);
 	assert!(
 		output.status.success(),
 		"translating {name} with {with} failed:\n{}",
@@ -689,8 +898,12 @@ mod lang {
 	fn panics_without_debug_assertions() {
 		let name = "lang/panics";
 		let out = super::scratch().join(name).join("nodebug");
-		super::succeed(
-			super::featured(name, "hook", &out, "nodebug-build").env("CARGO_PROFILE_DEV_DEBUG_ASSERTIONS", "false"),
+		super::translate_for(
+			super::featured(name, "hook", &super::generated(&out), "nodebug-build")
+				.env("CARGO_PROFILE_DEV_DEBUG_ASSERTIONS", "false"),
+			name,
+			&out,
+			&[],
 			&format!("{name} without debug assertions"),
 		);
 	}
@@ -775,17 +988,21 @@ mod lang {
 fn lang(module: &str, feature: Option<&str>) {
 	let name = format!("lang/{module}");
 	let (out, build, expected) = match feature {
-		None => (translated(&name), vec![], name.clone()),
-		Some(feature) => {
-			let out = scratch().join(&name).join(feature);
-			succeed(
-				&mut featured(&name, feature, &out, "build"),
-				&format!("{name} with {feature}"),
-			);
-			(out, vec!["--features", feature], format!("{name}/{feature}"))
-		}
+		None => (out_of(&name), vec![], name.clone()),
+		Some(feature) => (
+			scratch().join(&name).join(feature),
+			vec!["--features", feature],
+			format!("{name}/{feature}"),
+		),
 	};
-	snapshot(&expected, &out);
+	let package = format!("lang-{module}-fixture");
+	let wasm = native_for(&name, &out, &workspace(), &package, &build);
+	let mut cmd = match feature {
+		None => plain(&name, &generated(&out)),
+		Some(feature) => featured(&name, feature, &generated(&out), "build"),
+	};
+	translate_for(&mut cmd, &name, &out, &[], &expected);
+	snapshot(&expected, &generated(&out));
 	// Hand-written callers, type-checked against the output they call: `lang.ts` runs the
 	// harness, and a fixture's own name the inputs it covers, accept the one difference from
 	// native it accepts, or mix integer types, which `tsc` must refuse.
@@ -795,7 +1012,7 @@ fn lang(module: &str, feature: Option<&str>) {
 		for file in std::fs::read_dir(&dir).unwrap() {
 			let path = file.unwrap().path();
 			if path.extension().is_some_and(|e| e == "ts") {
-				std::fs::copy(&path, out.join(path.file_name().unwrap())).unwrap();
+				step::copy(&path, &out.join(path.file_name().unwrap()));
 				if path.file_name().unwrap() == "caller.ts" {
 					entry = "caller.ts";
 				}
@@ -804,38 +1021,30 @@ fn lang(module: &str, feature: Option<&str>) {
 	}
 	typecheck(&out);
 	// As many random inputs per case as when one fixture held every module.
-	differential(
-		&workspace(),
-		&format!("lang-{module}-fixture"),
-		&build,
-		&out,
-		entry,
-		151,
-	);
+	compare(&wasm, &out, entry, 151, None);
 }
 
 /// A copy that only one write in the crate keeps, of each kind: one per feature.
 #[test]
 fn share() {
+	let wasm = native_for("share", &out_of("share"), &workspace(), "share-fixture", &[]);
 	let out = translated("share");
-	snapshot("share", &out);
+	snapshot("share", &generated(&out));
 	typecheck(&out);
-	differential(&workspace(), "share-fixture", &[], &out, "harness.ts", 1_000);
+	compare(&wasm, &out, "harness.ts", 1_000, None);
 	for feature in ["call", "pointer", "unwritten"] {
 		let out = scratch().join("share").join(feature);
-		succeed(
-			&mut featured("share", feature, &out, "build"),
+		let build = ["--features", feature];
+		let wasm = native_for("share", &out, &workspace(), "share-fixture", &build);
+		translate_for(
+			&mut featured("share", feature, &generated(&out), "build"),
+			"share",
+			&out,
+			&[],
 			&format!("share with {feature}"),
 		);
 		typecheck(&out);
-		differential(
-			&workspace(),
-			"share-fixture",
-			&["--features", feature],
-			&out,
-			"harness.ts",
-			1_000,
-		);
+		compare(&wasm, &out, "harness.ts", 1_000, None);
 	}
 }
 
@@ -843,19 +1052,19 @@ fn share() {
 /// executor logs every poll, wake, and drop as the fixture's native one does.
 #[test]
 fn task() {
+	let wasm = native_for("task", &out_of("task"), &workspace(), "task-fixture", &[]);
 	let out = translated("task");
-	snapshot("task", &out);
-	task_differential(&out);
+	snapshot("task", &generated(&out));
+	task_differential(&wasm, &out);
 }
 
-fn task_differential(out: &Path) {
+fn task_differential(wasm: &Path, out: &Path) {
 	// Beside the translation, which `tsc` and Node both import it from on every host, by a
 	// name no module's file can have.
-	std::fs::copy(
-		manifest_dir().join("tests").join("task.ts"),
-		out.join("task-harness.ts"),
-	)
-	.unwrap();
+	step::copy(
+		&manifest_dir().join("tests").join("task.ts"),
+		&out.join("task-harness.ts"),
+	);
 	let text = r#"import * as rs from "./rs.ts";
 import * as Log from "./log.Log.ts";
 import * as Channel from "./model.Channel.ts";
@@ -871,10 +1080,10 @@ const fixture = { Pending: rs.Pending, u64: { of: rs.u64Of }, string: rs.stringF
 const script = harness(fixture);
 export const run = (input: rs.ByteSlice) => script(rs.byteSliceView(input));
 "#;
-	std::fs::write(out.join("caller.ts"), text).unwrap();
+	step::write(&out.join("caller.ts"), text);
 	typecheck(out);
 	// Each step as often in random scripts as its share of 20,000 that mixed every step.
-	differential(&workspace(), "task-fixture", &[], out, "caller.ts", 800);
+	compare(wasm, out, "caller.ts", 800, None);
 }
 
 /// js-sys's and web-sys's imports, and the fixture's own of each kind, as direct JS calls.
@@ -884,22 +1093,35 @@ export const run = (input: rs.ByteSlice) => script(rs.byteSliceView(input));
 /// the fixture's other lockfile. What translation refuses fails at its span.
 #[test]
 fn bindgen() {
-	let wasm = native(&fixture("bindgen").join("Cargo.toml"), "bindgen-fixture", &[], &remap());
+	let native_out = out_of("bindgen");
+	let wasm = native_for(
+		"bindgen",
+		&native_out,
+		&fixture("bindgen").join("Cargo.toml"),
+		"bindgen-fixture",
+		&[],
+	);
 	let glue = scratch().join("bindgen").join("glue");
-	let status = Command::new("wasm-bindgen")
-		.args(["--target", "bundler", "--out-dir"])
-		.arg(&glue)
-		.arg(&wasm)
-		.status()
-		.expect("running wasm-bindgen, which the dev shell provides");
-	assert!(status.success(), "wasm-bindgen failed on {}", wasm.display());
-	let (glued, js) = (glue.join("bindgen_fixture_bg.wasm"), glue.join("bindgen_fixture_bg.js"));
+	Step {
+		stamp: &step::stamp(&glue),
+		reads: &[&wasm],
+		writes: &[&glue],
+	}
+	.run(
+		Command::new("wasm-bindgen")
+			.args(["--target", "bundler", "--out-dir"])
+			.arg(&glue)
+			.arg(&wasm),
+	);
+	// Named after the module wasm-bindgen reads.
+	let stem = wasm.file_stem().unwrap().to_str().unwrap();
+	let (glued, js) = (glue.join(format!("{stem}_bg.wasm")), glue.join(format!("{stem}_bg.js")));
 	// Each case as many times as `model`'s, of about as many steps.
 	let cases = 300;
 
 	let out = translated("bindgen");
-	snapshot("bindgen", &out);
-	std::fs::copy(fixture("bindgen").join("caller.ts"), out.join("caller.ts")).unwrap();
+	snapshot("bindgen", &generated(&out));
+	step::copy(&fixture("bindgen").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
 	compare(&glued, &out, "caller.ts", cases, Some(&js));
 
@@ -914,35 +1136,30 @@ fn bindgen() {
 		"src/harness.rs",
 		"src/imports.rs",
 	] {
-		let to = next.join(file);
-		std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-		std::fs::copy(fixture("bindgen").join(file), to).unwrap();
+		step::copy(&fixture("bindgen").join(file), &next.join(file));
 	}
-	std::fs::copy(
-		fixture("bindgen").join("wasm-bindgen-0.2.130.lock"),
-		next.join("Cargo.lock"),
-	)
-	.unwrap();
-	std::fs::copy(
-		manifest_dir().join("fixtures").join("wasm.rs"),
-		scratch().join("bindgen").join("wasm.rs"),
-	)
-	.unwrap();
-	let out = scratch().join("bindgen").join("next-out");
-	let output = driver_at(
-		&next.join("Cargo.toml"),
-		&next.join("ts.toml"),
-		&["--out".as_ref(), out.as_ref()],
-		"build",
-	)
-	.output()
-	.expect("running rust2-ts");
-	assert!(
-		output.status.success(),
-		"translating bindgen at the next schema failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
+	step::copy(
+		&fixture("bindgen").join("wasm-bindgen-0.2.130.lock"),
+		&next.join("Cargo.lock"),
 	);
-	std::fs::copy(fixture("bindgen").join("caller.ts"), out.join("caller.ts")).unwrap();
+	let wasm_rs = scratch().join("bindgen").join("wasm.rs");
+	step::copy(&manifest_dir().join("fixtures").join("wasm.rs"), &wasm_rs);
+	let out = scratch().join("bindgen").join("next-out");
+	// The copy, made of what the fixture's reads hold, and the sources its native build lists.
+	let inputs = [next.clone(), wasm_rs];
+	translate_for(
+		&mut driver_at(
+			&next.join("Cargo.toml"),
+			&next.join("ts.toml"),
+			&["--out".as_ref(), generated(&out).as_ref()],
+			"build",
+		),
+		"bindgen",
+		&out,
+		&refs(&inputs),
+		"bindgen at the next schema",
+	);
+	step::copy(&fixture("bindgen").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
 	compare(&glued, &out, "caller.ts", cases, Some(&js));
 
@@ -954,7 +1171,14 @@ fn bindgen() {
 		"--features".as_ref(),
 		"refused".as_ref(),
 	];
-	let output = driver("bindgen", &fixture("bindgen").join("refused.toml"), &args, "build");
+	let config = fixture("bindgen").join("refused.toml");
+	let output = driven(
+		&mut driver_command("bindgen", &config, &args, "build"),
+		"bindgen",
+		&out,
+		&[],
+		true,
+	);
 	rejected(&out, &output, &fixture("bindgen").join("refused.txt"));
 }
 
@@ -966,7 +1190,9 @@ fn bindgen() {
 fn encoder() {
 	// WebCodecs is behind web-sys's unstable APIs, in both builds.
 	let flags = format!("{} --cfg=web_sys_unstable_apis", remap());
-	let wasm = native(&fixture("encoder").join("Cargo.toml"), "encoder-fixture", &[], &flags);
+	let out = scratch().join("encoder").join("out");
+	let workspace = fixture("encoder").join("Cargo.toml");
+	let wasm = native("encoder", &out, &workspace, "encoder-fixture", &[], &flags);
 	let glue = scratch().join("encoder").join("glue");
 	let status = Command::new("wasm-bindgen")
 		.args(["--target", "web", "--out-dir"])
@@ -976,7 +1202,6 @@ fn encoder() {
 		.expect("running wasm-bindgen, which the dev shell provides");
 	assert!(status.success(), "wasm-bindgen failed on {}", wasm.display());
 
-	let out = scratch().join("encoder").join("out");
 	let config = fixture("encoder").join("ts.toml");
 	let output = driver_command("encoder", &config, &["--out".as_ref(), out.as_ref()], "build")
 		.env("RUSTFLAGS", &flags)
@@ -992,7 +1217,7 @@ fn encoder() {
 
 	let output = Command::new("bun")
 		.arg(manifest_dir().join("tests").join("browser.ts"))
-		.arg(glue.join("encoder_fixture.js"))
+		.arg(glue.join(wasm.with_extension("js").file_name().unwrap()))
 		.arg(out.join("harness.ts"))
 		.arg(scratch().join("encoder").join("page"))
 		.output()
@@ -1009,7 +1234,8 @@ fn encoder() {
 /// Each construct outside the subset fails with its span, and nothing is written.
 #[test]
 fn reject() {
-	let (out, output) = translate("reject");
+	let out = out_of("reject");
+	let output = driven(&mut plain("reject", &out), "reject", &out, &[], true);
 	rejected(&out, &output, &fixture("reject").join("expected.txt"));
 }
 
@@ -1021,15 +1247,21 @@ fn spans() {
 	let config = fixture("reject").join("spans.toml");
 	let out = scratch().join("spans").join("out");
 	// A build of its own, which `reject`'s, of the same crate, would race.
-	let output = driver("reject", &config, &["--out".as_ref(), out.as_ref()], "spans-build");
-	assert!(
-		output.status.success(),
-		"translating spans failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
+	translate_for(
+		&mut driver_command(
+			"reject",
+			&config,
+			&["--out".as_ref(), generated(&out).as_ref()],
+			"spans-build",
+		),
+		"reject",
+		&out,
+		&[&config],
+		"spans",
 	);
 	let mut diagnostics = String::new();
 	// The fixture's own modules, not std's it reaches.
-	for (rel, text) in sources(&out)
+	for (rel, text) in sources(&generated(&out))
 		.into_iter()
 		.filter(|(rel, _)| rel.to_string_lossy().starts_with("spans"))
 	{
@@ -1038,12 +1270,11 @@ fn spans() {
 		}
 	}
 	let bin = scratch().join("spans").join("bin");
-	std::fs::create_dir_all(&bin).unwrap();
-	std::fs::write(bin.join("diagnostics.txt"), diagnostics).unwrap();
+	step::write(&bin.join("diagnostics.txt"), diagnostics);
 	// An executable, since rust2-ts runs `tsc` by its bare name, which on Windows finds only
 	// an `.exe`.
 	let stub = bin.join("tsc.rs");
-	std::fs::write(
+	step::write(
 		&stub,
 		format!(
 			r#"fn main() {{
@@ -1057,24 +1288,33 @@ fn spans() {
 "#,
 			bin.join("diagnostics.txt")
 		),
+	);
+	let tsc = bin.join(format!("tsc{}", std::env::consts::EXE_SUFFIX));
+	Step {
+		stamp: &beside(&bin, ".tsc.stamp"),
+		reads: &[&stub],
+		writes: &[&tsc],
+	}
+	.run(
+		Command::new("rustc")
+			.args(["--edition=2024", "-o"])
+			.arg(&tsc)
+			.arg(&stub),
+	);
+	let path = std::env::join_paths(
+		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
 	)
 	.unwrap();
-	let tsc = bin.join(format!("tsc{}", std::env::consts::EXE_SUFFIX));
-	let status = Command::new("rustc")
-		.args(["--edition=2024", "-o"])
-		.arg(&tsc)
-		.arg(&stub)
-		.status()
-		.expect("running rustc");
-	assert!(status.success(), "building the stand-in tsc failed");
-	let path =
-		std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())))
-			.unwrap();
-	let output = driver_command("reject", &config, &["--out".as_ref(), out.as_ref()], "spans-build")
-		.env("PATH", path)
-		.output()
-		.expect("running rust2-ts");
-	rejected(&out, &output, &fixture("reject").join("spans.txt"));
+	// Apart from the translation the stub's diagnostics came from, which a step replays.
+	let stubbed = scratch().join("spans").join("stubbed");
+	let output = driven(
+		driver_command("reject", &config, &["--out".as_ref(), stubbed.as_ref()], "spans-build").env("PATH", path),
+		"reject",
+		&stubbed,
+		&[&config, &tsc, &bin.join("diagnostics.txt")],
+		true,
+	);
+	rejected(&stubbed, &output, &fixture("reject").join("spans.txt"));
 }
 
 /// Where `tsc` would report a mistyped `return` or argument in the module `text`: each
@@ -1158,10 +1398,11 @@ fn argument_text(rest: &str) -> &str {
 /// binding it can't make.
 #[test]
 fn bind() {
+	let wasm = native_for("bind", &out_of("bind"), &workspace(), "bind-fixture", &[]);
 	let out = translated("bind");
-	snapshot("bind", &out);
+	snapshot("bind", &generated(&out));
 	typecheck(&out);
-	differential(&workspace(), "bind-fixture", &[], &out, "harness.ts", 1_000);
+	compare(&wasm, &out, "harness.ts", 1_000, None);
 	// Each through a symlink, as a linked target directory reaches its output, though `tsc`
 	// names each file from the real directory.
 	let real = scratch().join("bind").join("real");
@@ -1173,7 +1414,13 @@ fn bind() {
 	for config in ["wrong", "refused"] {
 		let out = linked.join(config);
 		let toml = fixture("bind").join(format!("{config}.toml"));
-		let output = driver("bind", &toml, &["--out".as_ref(), out.as_ref()], "build");
+		let output = driven(
+			&mut driver_command("bind", &toml, &["--out".as_ref(), out.as_ref()], "build"),
+			"bind",
+			&out,
+			&[],
+			true,
+		);
 		assert!(
 			!out.join("bind/blob.ts").exists(),
 			"a failed translation left a binding's file"
@@ -1184,7 +1431,13 @@ fn bind() {
 	// root reaches, refuses nothing in it.
 	let census = scratch().join("bind").join("census.md");
 	let config = fixture("bind").join("ts.toml");
-	let output = driver("bind", &config, &["--census".as_ref(), census.as_ref()], "census");
+	let output = driven(
+		&mut driver_command("bind", &config, &["--census".as_ref(), census.as_ref()], "census"),
+		"bind",
+		&census,
+		&[],
+		false,
+	);
 	assert!(
 		output.status.success(),
 		"the census of bind failed:\n{}",
@@ -1204,10 +1457,11 @@ fn bind() {
 /// suffixes are alike.
 #[test]
 fn crates() {
+	let wasm = native_for("crates", &out_of("crates"), &workspace(), "crates-fixture", &[]);
 	let out = translated("crates");
-	snapshot("crates", &out);
+	snapshot("crates", &generated(&out));
 	typecheck(&out);
-	differential(&workspace(), "crates-fixture", &[], &out, "harness.ts", 1_000);
+	compare(&wasm, &out, "harness.ts", 1_000, None);
 	let cases: [(&str, &str, &[&str]); 3] = [
 		("refused", "refused.toml", &[]),
 		("shared", "ts.toml", &["--", "--features", "shared"]),
@@ -1217,7 +1471,13 @@ fn crates() {
 		let out = scratch().join("crates").join(case);
 		let mut args: Vec<&std::ffi::OsStr> = vec!["--out".as_ref(), out.as_ref()];
 		args.extend(cargo.iter().map(std::ffi::OsStr::new));
-		let output = driver("crates", &fixture("crates").join(config), &args, "build");
+		let output = driven(
+			&mut driver_command("crates", &fixture("crates").join(config), &args, "build"),
+			"crates",
+			&out,
+			&[],
+			true,
+		);
 		rejected(&out, &output, &fixture("crates").join(format!("{case}.txt")));
 	}
 }
@@ -1401,7 +1661,13 @@ fn item(line: &str) -> Option<String> {
 fn census() {
 	let census = scratch().join("census").join("census.md");
 	let config = fixture("census").join("ts.toml");
-	let output = driver("census", &config, &["--census".as_ref(), census.as_ref()], "census");
+	let output = driven(
+		&mut driver_command("census", &config, &["--census".as_ref(), census.as_ref()], "census"),
+		"census",
+		&census,
+		&[],
+		false,
+	);
 	assert!(
 		output.status.success(),
 		"the census failed:\n{}",
@@ -1419,7 +1685,13 @@ fn census() {
 fn reject_census() {
 	let census = scratch().join("reject").join("census.md");
 	let config = fixture("reject").join("census.toml");
-	let output = driver("reject", &config, &["--census".as_ref(), census.as_ref()], "census");
+	let output = driven(
+		&mut driver_command("reject", &config, &["--census".as_ref(), census.as_ref()], "census"),
+		"reject",
+		&census,
+		&[],
+		false,
+	);
 	assert!(
 		output.status.success(),
 		"the census of reject failed:\n{}",
@@ -1444,47 +1716,66 @@ fn reject_census() {
 /// another path, which is all that tells sysroots apart.
 #[test]
 fn sysroot() {
-	let Some(std) = std::env::var("RUST2_TS_SYSROOT").ok().filter(|dir| !dir.is_empty()) else {
-		// Each target directory checks its own std instead.
-		return;
-	};
-	let name = Path::new(&std).file_name().unwrap().to_str().unwrap();
-	let other = format!("{std}/../{name}");
-	let dir = scratch().join("sysroot");
-	let _ = std::fs::remove_dir_all(&dir);
-	let checked = |sysroot: &str| {
-		let output = Command::new(env!("CARGO_BIN_EXE_rust2-ts"))
-			.arg("--config")
-			.arg(fixture("census").join("ts.toml"))
-			.arg("--census")
-			.arg(dir.join("census.md"))
-			.env("CARGO_TARGET_DIR", dir.join("build"))
-			.env("RUST2_TS_SYSROOT", sysroot)
-			.output()
-			.expect("running rust2-ts");
-		let stderr = String::from_utf8_lossy(&output.stderr);
-		assert!(
-			output.status.success(),
-			"the census against {sysroot} failed:\n{stderr}"
+	unless_passed("sysroot", "census", || {
+		let Some(std) = std::env::var("RUST2_TS_SYSROOT").ok().filter(|dir| !dir.is_empty()) else {
+			// Each target directory checks its own std instead.
+			return;
+		};
+		let name = Path::new(&std).file_name().unwrap().to_str().unwrap();
+		let other = format!("{std}/../{name}");
+		let dir = scratch().join("sysroot");
+		let _ = std::fs::remove_dir_all(&dir);
+		let checked = |sysroot: &str| {
+			let output = Command::new(env!("CARGO_BIN_EXE_rust2-ts"))
+				.arg("--config")
+				.arg(fixture("census").join("ts.toml"))
+				.arg("--census")
+				.arg(dir.join("census.md"))
+				.env("CARGO_TARGET_DIR", dir.join("build"))
+				.env("RUST2_TS_SYSROOT", sysroot)
+				.output()
+				.expect("running rust2-ts");
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			assert!(
+				output.status.success(),
+				"the census against {sysroot} failed:\n{stderr}"
+			);
+			stderr
+				.lines()
+				.filter_map(|line| line.trim_start().strip_prefix("Checking "))
+				.map(|line| line.split(' ').next().unwrap().to_string())
+				.collect::<Vec<_>>()
+		};
+		let all = checked(&std);
+		assert!(all.iter().any(|c| c == "bytes"), "bytes was not checked: {all:?}");
+		assert_eq!(
+			checked(&other),
+			all,
+			"switching to {other} kept a crate checked against {std}"
 		);
-		stderr
-			.lines()
-			.filter_map(|line| line.trim_start().strip_prefix("Checking "))
-			.map(|line| line.split(' ').next().unwrap().to_string())
-			.collect::<Vec<_>>()
-	};
-	let all = checked(&std);
-	assert!(all.iter().any(|c| c == "bytes"), "bytes was not checked: {all:?}");
-	assert_eq!(
-		checked(&other),
-		all,
-		"switching to {other} kept a crate checked against {std}"
-	);
-	assert_eq!(
-		checked(&std),
-		["census-fixture"],
-		"switching back to {std} checked its crates again"
-	);
+		assert_eq!(
+			checked(&std),
+			["census-fixture"],
+			"switching back to {std} checked its crates again"
+		);
+	});
+}
+
+/// Runs `test`, a test of the driver's own behavior on fixture `name` that steps can't
+/// replay piece by piece, unless it passed last with this build of the tests and of the
+/// driver, and with what the fixture reads unchanged.
+fn unless_passed(test: &str, name: &str, run: impl FnOnce()) {
+	let tests = std::env::current_exe().unwrap();
+	let mut cmd = Command::new(&tests);
+	cmd.arg(test);
+	let driver = PathBuf::from(env!("CARGO_BIN_EXE_rust2-ts"));
+	let reads = fixture_reads(name, &[&driver]);
+	Step {
+		stamp: &scratch().join(format!("{test}.stamp")),
+		reads: &refs(&reads),
+		writes: &[],
+	}
+	.check(&cmd, run);
 }
 
 /// Selects the fixture's own getrandom backend, which `rand::rng()` seeds from natively:
@@ -1495,27 +1786,15 @@ const GETRANDOM: &str = r#"profile.differential.package.getrandom.rustflags=["--
 /// it picks getrandom's backend itself, as a browser's binary would.
 #[test]
 fn stock() {
-	let out = scratch().join("stock").join("out");
-	let config = fixture("stock").join("ts.toml");
-	let output = driver("stock", &config, &["--out".as_ref(), out.as_ref()], "build");
-	assert!(
-		output.status.success(),
-		"translating stock failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	snapshot("stock", &out);
+	let build = ["--config", GETRANDOM];
+	let wasm = native_for("stock", &out_of("stock"), &workspace(), "stock-fixture", &build);
+	let out = translated("stock");
+	snapshot("stock", &generated(&out));
 	// A hand-written caller, which names the cases and inputs the generated ones never reach.
-	std::fs::copy(fixture("stock").join("caller.ts"), out.join("caller.ts")).unwrap();
+	step::copy(&fixture("stock").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
 	// As many random inputs per case as each had of 5,000 picked by their first byte.
-	differential(
-		&workspace(),
-		"stock-fixture",
-		&["--config", GETRANDOM],
-		&out,
-		"caller.ts",
-		320,
-	);
+	compare(&wasm, &out, "caller.ts", 320, None);
 }
 
 /// tokio's `sync` channels and `select!`, which translation maps without a binding or
@@ -1523,19 +1802,13 @@ fn stock() {
 /// errors, and when each waiting task was woken and became ready.
 #[test]
 fn tokio() {
-	let out = scratch().join("tokio").join("out");
-	let config = fixture("tokio").join("ts.toml");
-	let output = driver("tokio", &config, &["--out".as_ref(), out.as_ref()], "build");
-	assert!(
-		output.status.success(),
-		"translating tokio failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	snapshot("tokio", &out);
+	let wasm = native_for("tokio", &out_of("tokio"), &workspace(), "tokio-fixture", &[]);
+	let out = translated("tokio");
+	snapshot("tokio", &generated(&out));
 	// A hand-written caller, which names the cases and the scripts random steps rarely reach.
-	std::fs::copy(fixture("tokio").join("caller.ts"), out.join("caller.ts")).unwrap();
+	step::copy(&fixture("tokio").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
-	differential(&workspace(), "tokio-fixture", &[], &out, "caller.ts", 2000);
+	compare(&wasm, &out, "caller.ts", 2000, None);
 }
 
 /// A translation over earlier output retires its stale modules and their maps, and leaves
@@ -1543,113 +1816,115 @@ fn tokio() {
 /// write, or behind a link, fails the translation before anything changes.
 #[test]
 fn regenerate() {
-	const HEADER: &str = "// Generated by rust2-ts. Do not edit.\n";
-	let dir = scratch().join("names").join("regenerate");
-	let _ = std::fs::remove_dir_all(&dir);
-	let (out, outside) = (dir.join("out"), dir.join("outside"));
-	let config = fixture("names").join("ts.toml");
-	// Its own build, which a concurrent translation of the same fixture would race.
-	let run = || driver("names", &config, &["--out".as_ref(), out.as_ref()], "regenerate");
-	let output = run();
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	let first = sources(&out);
-
-	let write = |path: &Path, text: &str| {
-		std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-		std::fs::write(path, text).unwrap();
-	};
-	let stale = [
-		"stale.ts",
-		"stale.ts.map",
-		"old/deep.ts",
-		"old/deep.ts.map",
-		"mixed/deep.ts",
-	];
-	for file in stale {
-		// A translated module names its map; the map's own text doesn't matter.
-		let name = Path::new(file).file_name().unwrap().to_str().unwrap();
-		write(&out.join(file), &format!("{HEADER}//# sourceMappingURL={name}.map\n"));
-	}
-	let kept = [
-		("notes.ts", "// mine\n"),
-		("notes.ts.map", "{}"),
-		("orphan.ts.map", "{}"),
-		// The runtime names no map, so one beside it is another tool's.
-		("rs.ts.map", "{}"),
-		("mixed/mine.txt", "mine"),
-	];
-	for (file, text) in kept {
-		write(&out.join(file), text);
-	}
-	std::fs::create_dir_all(out.join("empty")).unwrap();
-	let linked = [("linked.ts", HEADER), ("linked.ts.map", "{}"), ("target.ts", HEADER)];
-	for (file, text) in linked {
-		write(&outside.join(file), text);
-	}
-	symlink(&outside, &out.join("link"));
-	symlink(&outside.join("linked.ts"), &out.join("file.ts"));
-
-	let output = run();
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	assert_eq!(sources(&out), first);
-	for file in stale {
-		assert!(!out.join(file).exists(), "{file} stayed");
-	}
-	assert!(!out.join("old").exists(), "old/ stayed");
-	for (file, text) in kept {
-		assert_eq!(std::fs::read_to_string(out.join(file)).unwrap(), text, "{file}");
-	}
-	assert!(out.join("empty").is_dir());
-	for (file, text) in linked {
-		assert_eq!(std::fs::read_to_string(outside.join(file)).unwrap(), text, "{file}");
-		assert_eq!(std::fs::read_to_string(out.join("link").join(file)).unwrap(), text);
-	}
-	assert!(out.join("file.ts").is_symlink());
-
-	// A module's file that isn't the translator's, one behind a link, then a map that isn't a file.
-	let bytes = out.join("bytes.ts");
-	let generated = std::fs::read_to_string(&bytes).unwrap();
-	let refused = |want: &str| {
-		let before = sources(&out);
+	unless_passed("regenerate", "names", || {
+		const HEADER: &str = "// Generated by rust2-ts. Do not edit.\n";
+		let dir = scratch().join("names").join("regenerate");
+		let _ = std::fs::remove_dir_all(&dir);
+		let (out, outside) = (dir.join("out"), dir.join("outside"));
+		let config = fixture("names").join("ts.toml");
+		// Its own build, which a concurrent translation of the same fixture would race.
+		let run = || driver("names", &config, &["--out".as_ref(), out.as_ref()], "regenerate");
 		let output = run();
-		let stderr = String::from_utf8_lossy(&output.stderr);
-		assert!(!output.status.success() && stderr.contains(want), "{stderr}");
-		assert_eq!(sources(&out), before, "a refused translation changed the output");
-	};
-	write(&bytes, "// mine\n");
-	refused("bytes.ts isn't from rust2-ts");
-	assert_eq!(std::fs::read_to_string(&bytes).unwrap(), "// mine\n");
-	std::fs::remove_file(&bytes).unwrap();
-	symlink(&outside.join("target.ts"), &bytes);
-	refused("bytes.ts is a link");
-	assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
-	std::fs::remove_file(&bytes).unwrap();
-	write(&bytes, &generated);
-	// A map's destination that isn't a file, beside the generated module that names it.
-	let map = out.join("bytes.ts.map");
-	let generated_map = std::fs::read_to_string(&map).unwrap();
-	std::fs::remove_file(&map).unwrap();
-	std::fs::create_dir(&map).unwrap();
-	refused("bytes.ts.map isn't from rust2-ts");
-	std::fs::remove_dir(&map).unwrap();
-	write(&map, &generated_map);
-	let output = run();
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	assert_eq!(sources(&out), first);
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		let first = sources(&out);
 
-	// The type check's scratch project, behind a link.
-	symlink(&outside.join("target.ts"), &out.join("rs/bind.json"));
-	refused("bind.json is a link");
-	assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
+		let write = |path: &Path, text: &str| {
+			std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+			std::fs::write(path, text).unwrap();
+		};
+		let stale = [
+			"stale.ts",
+			"stale.ts.map",
+			"old/deep.ts",
+			"old/deep.ts.map",
+			"mixed/deep.ts",
+		];
+		for file in stale {
+			// A translated module names its map; the map's own text doesn't matter.
+			let name = Path::new(file).file_name().unwrap().to_str().unwrap();
+			write(&out.join(file), &format!("{HEADER}//# sourceMappingURL={name}.map\n"));
+		}
+		let kept = [
+			("notes.ts", "// mine\n"),
+			("notes.ts.map", "{}"),
+			("orphan.ts.map", "{}"),
+			// The runtime names no map, so one beside it is another tool's.
+			("rs.ts.map", "{}"),
+			("mixed/mine.txt", "mine"),
+		];
+		for (file, text) in kept {
+			write(&out.join(file), text);
+		}
+		std::fs::create_dir_all(out.join("empty")).unwrap();
+		let linked = [("linked.ts", HEADER), ("linked.ts.map", "{}"), ("target.ts", HEADER)];
+		for (file, text) in linked {
+			write(&outside.join(file), text);
+		}
+		symlink(&outside, &out.join("link"));
+		symlink(&outside.join("linked.ts"), &out.join("file.ts"));
 
-	// Which a translation of the runtime alone, which type-checks nothing, never touches.
-	let roots = dir.join("runtime.toml");
-	let names = std::fs::read_to_string(&config).unwrap();
-	std::fs::write(&roots, names.replace(r#"roots = ["run"]"#, "roots = []")).unwrap();
-	let output = driver("names", &roots, &["--out".as_ref(), out.as_ref()], "regenerate");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	assert!(sources(&out).is_empty());
-	assert!(out.join("rs/bind.json").is_symlink());
+		let output = run();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		assert_eq!(sources(&out), first);
+		for file in stale {
+			assert!(!out.join(file).exists(), "{file} stayed");
+		}
+		assert!(!out.join("old").exists(), "old/ stayed");
+		for (file, text) in kept {
+			assert_eq!(std::fs::read_to_string(out.join(file)).unwrap(), text, "{file}");
+		}
+		assert!(out.join("empty").is_dir());
+		for (file, text) in linked {
+			assert_eq!(std::fs::read_to_string(outside.join(file)).unwrap(), text, "{file}");
+			assert_eq!(std::fs::read_to_string(out.join("link").join(file)).unwrap(), text);
+		}
+		assert!(out.join("file.ts").is_symlink());
+
+		// A module's file that isn't the translator's, one behind a link, then a map that isn't a file.
+		let bytes = out.join("bytes.ts");
+		let generated = std::fs::read_to_string(&bytes).unwrap();
+		let refused = |want: &str| {
+			let before = sources(&out);
+			let output = run();
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			assert!(!output.status.success() && stderr.contains(want), "{stderr}");
+			assert_eq!(sources(&out), before, "a refused translation changed the output");
+		};
+		write(&bytes, "// mine\n");
+		refused("bytes.ts isn't from rust2-ts");
+		assert_eq!(std::fs::read_to_string(&bytes).unwrap(), "// mine\n");
+		std::fs::remove_file(&bytes).unwrap();
+		symlink(&outside.join("target.ts"), &bytes);
+		refused("bytes.ts is a link");
+		assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
+		std::fs::remove_file(&bytes).unwrap();
+		write(&bytes, &generated);
+		// A map's destination that isn't a file, beside the generated module that names it.
+		let map = out.join("bytes.ts.map");
+		let generated_map = std::fs::read_to_string(&map).unwrap();
+		std::fs::remove_file(&map).unwrap();
+		std::fs::create_dir(&map).unwrap();
+		refused("bytes.ts.map isn't from rust2-ts");
+		std::fs::remove_dir(&map).unwrap();
+		write(&map, &generated_map);
+		let output = run();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		assert_eq!(sources(&out), first);
+
+		// The type check's scratch project, behind a link.
+		symlink(&outside.join("target.ts"), &out.join("rs/bind.json"));
+		refused("bind.json is a link");
+		assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
+
+		// Which a translation of the runtime alone, which type-checks nothing, never touches.
+		let roots = dir.join("runtime.toml");
+		let names = std::fs::read_to_string(&config).unwrap();
+		std::fs::write(&roots, names.replace(r#"roots = ["run"]"#, "roots = []")).unwrap();
+		let output = driver("names", &roots, &["--out".as_ref(), out.as_ref()], "regenerate");
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		assert!(sources(&out).is_empty());
+		assert!(out.join("rs/bind.json").is_symlink());
+	});
 }
 
 /// A map names its sources from the output's path as written, as a consumer resolving them
@@ -1657,16 +1932,18 @@ fn regenerate() {
 /// target directory linked into a cache does.
 #[test]
 fn maps_through_a_link() {
-	let dir = scratch().join("names").join("linked");
-	let _ = std::fs::remove_dir_all(&dir);
-	let real = dir.join("elsewhere").join("deeper");
-	std::fs::create_dir_all(&real).unwrap();
-	let out = dir.join("out");
-	symlink(&real, &out);
-	let config = fixture("names").join("ts.toml");
-	// Its own build, which a concurrent translation of the same fixture would race.
-	let output = driver("names", &config, &["--out".as_ref(), out.as_ref()], "linked");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	assert!(!sources(&out).is_empty());
-	maps(&out);
+	unless_passed("maps_through_a_link", "names", || {
+		let dir = scratch().join("names").join("linked");
+		let _ = std::fs::remove_dir_all(&dir);
+		let real = dir.join("elsewhere").join("deeper");
+		std::fs::create_dir_all(&real).unwrap();
+		let out = dir.join("out");
+		symlink(&real, &out);
+		let config = fixture("names").join("ts.toml");
+		// Its own build, which a concurrent translation of the same fixture would race.
+		let output = driver("names", &config, &["--out".as_ref(), out.as_ref()], "linked");
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		assert!(!sources(&out).is_empty());
+		maps(&out);
+	});
 }

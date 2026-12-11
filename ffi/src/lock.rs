@@ -1269,29 +1269,18 @@ mod tests {
 			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
 			"an added trait passes structurally"
 		);
-		let names = |api: &Api, language: &str| {
-			let abi = Abi::new(api, "lock");
-			match language {
-				"Swift" => crate::swift::generate(&abi, "lock", 0).unwrap().names,
-				_ => crate::dart::generate(&abi, "lock", 0).unwrap().names,
-			}
-		};
-		for (language, renamed) in [
-			("Swift", "`default` is now `default_`"),
-			("Dart", "`debug` is now `debug_`"),
-		] {
-			let changes = name_breaks(
-				&BTreeMap::from([(language.into(), names(&base, language))]),
-				&BTreeMap::from([(language.into(), names(&now, language))]),
-				&base,
-				&Abi::new(&now, "lock"),
-			);
-			assert!(
-				changes.iter().any(|c| c.what.contains(renamed)),
-				"{language}: {:?}",
-				changes.iter().map(|c| &c.what).collect::<Vec<_>>()
-			);
-		}
+		let names = |api: &Api| crate::swift::generate(&Abi::new(api, "lock"), "lock", 0).unwrap().names;
+		let changes = name_breaks(
+			&BTreeMap::from([("Swift".into(), names(&base))]),
+			&BTreeMap::from([("Swift".into(), names(&now))]),
+			&base,
+			&Abi::new(&now, "lock"),
+		);
+		assert!(
+			changes.iter().any(|c| c.what.contains("`default` is now `default_`")),
+			"{:?}",
+			changes.iter().map(|c| &c.what).collect::<Vec<_>>()
+		);
 	}
 
 	/// A method whose JVM name moves past `Object`'s `wait(long)` moves again once a method

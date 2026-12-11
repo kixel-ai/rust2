@@ -180,7 +180,7 @@ fn baseline_names<'b>(diagnostics: &mut Diagnostics, base: &'b Target) -> Option
 		diagnostics.push(Diagnostic::new(None, what));
 		return None;
 	};
-	if ["C++", "Kotlin", "Swift", "Go", "Dart", "Python"]
+	if ["C++", "Kotlin", "Swift", "Go", "Python"]
 		.iter()
 		.any(|language| !names.contains_key(*language))
 	{

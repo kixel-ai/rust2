@@ -412,7 +412,7 @@ inline bool push(const ::std::shared_ptr<world> &w, task *t) {
 
 // The holder of the borrow the last call into Rust this thread made met, if another thread
 // ran it: the status it wrote reaches this thread, so the holder named there must too, as
-// rust2-std's `Carry` brings it back for Node and Dart.
+// rust2-std's `Carry` brings it back for Node.
 struct carry {
 	bool off = false;
 	const char *holder = nullptr;
