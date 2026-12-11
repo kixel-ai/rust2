@@ -70,11 +70,20 @@ impl Call {
 	}
 }
 
+/// How the key hashes an argument or environment value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Keying {
+	/// Root paths in it become tokens, since it only locates inputs and outputs.
+	Located,
+	/// Hashed as written, since the output can embed it, as a linker's `-rpath` does.
+	Embedded,
+}
+
 /// A compile the cache can serve.
 #[derive(Debug)]
 pub struct Unit {
 	/// Rustc's arguments with argfiles read, which the key hashes.
-	pub args: Vec<String>,
+	pub args: Vec<(Keying, String)>,
 	pub out_dir: PathBuf,
 	/// Every output file's name starts with this, after an optional `lib`.
 	pub stem: String,
@@ -83,7 +92,8 @@ pub struct Unit {
 	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
 	pub link: Option<Option<String>>,
 	pub externs: Vec<PathBuf>,
-	/// Static native libraries rustc bundles into an rlib itself.
+	/// Static native libraries rustc may bundle into an rlib itself: every archive in a native search
+	/// directory, since a `#[link(kind = "static")]` in the source names one without an argument.
 	pub statics: Vec<PathBuf>,
 }
 
@@ -91,6 +101,7 @@ impl Unit {
 	/// Read the arguments, or say why the call passes through uncached.
 	pub fn plan(args: &[OsString]) -> Result<Self, String> {
 		let args = expand(args)?;
+		let mut keyed = Vec::with_capacity(args.len());
 		let mut crate_name = None;
 		let mut out_dir = None;
 		let mut extra = String::new();
@@ -103,35 +114,35 @@ impl Unit {
 		let mut externs = Vec::new();
 		let mut search = Vec::new();
 		let mut statics = Vec::new();
-		let mut i = 0;
-		while i < args.len() {
-			let arg = args[i].as_str();
-			let (flag, value) = match VALUED
+		let mut args = args.into_iter();
+		while let Some(arg) = args.next() {
+			let Some((flag, joined)) = VALUED
 				.iter()
-				.find_map(|flag| split(arg, flag).map(|value| (*flag, value)))
-			{
-				Some((flag, Some(value))) => (flag, value),
-				Some((flag, None)) => {
-					i += 1;
-					(flag, args.get(i).ok_or(format!("{flag} needs a value"))?.as_str())
+				.find_map(|flag| split(&arg, flag).map(|value| (*flag, value.map(str::to_owned))))
+			else {
+				match arg.as_str() {
+					"--test" => test = true,
+					"-" => return Err("reads stdin".into()),
+					"-V" | "-vV" | "--version" | "-h" | "--help" => return Err("not a compile".into()),
+					_ => {}
 				}
-				None => {
-					match arg {
-						"--test" => test = true,
-						"-" => return Err("reads stdin".into()),
-						"-V" | "-vV" | "--version" | "-h" | "--help" => return Err("not a compile".into()),
-						_ => {}
-					}
-					i += 1;
-					continue;
-				}
+				keyed.push((Keying::Located, arg));
+				continue;
 			};
-			i += 1;
+			let value = match &joined {
+				Some(value) => value.clone(),
+				None => args.next().ok_or(format!("{flag} needs a value"))?,
+			};
+			// A linker argument can reach the output, as `-Wl,-rpath,<dir>` does.
+			let embedded = matches!(flag, "-C" | "--codegen" | "-Z")
+				&& value
+					.split_once('=')
+					.is_some_and(|(option, _)| option.contains("link-arg"));
 			match flag {
-				"--crate-name" => crate_name = Some(value.to_owned()),
-				"--out-dir" => out_dir = Some(PathBuf::from(value)),
-				"--target" => target = Some(value.to_owned()),
-				"--sysroot" => sysroot = Some(PathBuf::from(value)),
+				"--crate-name" => crate_name = Some(value.clone()),
+				"--out-dir" => out_dir = Some(PathBuf::from(&value)),
+				"--target" => target = Some(value.clone()),
+				"--sysroot" => sysroot = Some(PathBuf::from(&value)),
 				"--crate-type" => crate_types.extend(value.split(',').map(str::to_owned)),
 				"--emit" => emits.extend(value.split(',').map(str::to_owned)),
 				"--print" | "--explain" => return Err("prints".into()),
@@ -148,19 +159,24 @@ impl Unit {
 					}
 				}
 				"-L" => {
-					let (kind, dir) = value.split_once('=').unwrap_or(("all", value));
+					let (kind, dir) = value.split_once('=').unwrap_or(("all", &value));
 					if matches!(kind, "native" | "all") {
 						search.push(PathBuf::from(dir));
 					}
 				}
 				"-l" => {
-					let (kind, name) = value.split_once('=').unwrap_or(("dylib", value));
+					let (kind, name) = value.split_once('=').unwrap_or(("dylib", &value));
 					let name = name.split_once(':').map_or(name, |(name, _)| name);
 					if kind.split(':').next() == Some("static") {
 						statics.push(name.to_owned());
 					}
 				}
 				_ => {}
+			}
+			let keying = if embedded { Keying::Embedded } else { Keying::Located };
+			match joined {
+				Some(_) => keyed.push((keying, arg)),
+				None => keyed.extend([(Keying::Located, arg), (keying, value)]),
 			}
 		}
 		let crate_name = crate_name.ok_or("names no crate")?;
@@ -179,12 +195,13 @@ impl Unit {
 				|| crate_types
 					.iter()
 					.any(|kind| matches!(kind.as_str(), "bin" | "dylib" | "cdylib" | "proc-macro")));
-		let statics = statics
+		let mut statics = statics
 			.into_iter()
 			.map(|name| find_static(&search, &name))
-			.collect::<Result<_, _>>()?;
+			.collect::<Result<Vec<_>, _>>()?;
+		statics.extend(archives(&search)?);
 		Ok(Self {
-			args,
+			args: keyed,
 			stem: format!("{crate_name}{extra}"),
 			out_dir,
 			target,
@@ -235,24 +252,56 @@ fn expand(args: &[OsString]) -> Result<Vec<String>, String> {
 	Ok(out)
 }
 
+/// The file an `-l static` names, as is for `+verbatim`, or as rustc spells an archive.
 fn find_static(search: &[PathBuf], name: &str) -> Result<PathBuf, String> {
 	search
 		.iter()
-		.flat_map(|dir| [dir.join(format!("lib{name}.a")), dir.join(format!("{name}.lib"))])
+		.flat_map(|dir| {
+			[
+				dir.join(name),
+				dir.join(format!("lib{name}.a")),
+				dir.join(format!("{name}.lib")),
+			]
+		})
 		.find(|path| path.is_file())
 		.ok_or(format!("static library {name} is not in a search path"))
 }
 
-/// The linker rustc runs for a target when no `-C linker` names one.
-pub fn default_linker(target: &str) -> &'static str {
-	if target.contains("-msvc") {
-		"link.exe"
-	} else if target == "wasm32-wasip2" {
-		"wasm-component-ld"
-	} else if target.starts_with("wasm") {
-		"rust-lld"
-	} else {
-		"cc"
+/// Every archive in the search directories, sorted so the list does not depend on the directory order.
+fn archives(search: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+	let mut found = Vec::new();
+	for dir in search {
+		let entries = match fs::read_dir(dir) {
+			Ok(entries) => entries,
+			// Rustc ignores a search directory that does not exist.
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+			Err(error) => return Err(format!("listing {}: {error}", dir.display())),
+		};
+		for entry in entries {
+			let path = entry
+				.map_err(|error| format!("listing {}: {error}", dir.display()))?
+				.path();
+			if path.extension().is_some_and(|ext| ext == "a" || ext == "lib") && path.is_file() {
+				found.push(path);
+			}
+		}
+	}
+	found.sort();
+	found.dedup();
+	Ok(found)
+}
+
+/// The linker rustc runs for a target when no `-C linker` names one, for the targets whose default the
+/// shim knows. Rustc's per-target defaults elsewhere, such as `x86_64-w64-mingw32-gcc` for windows-gnu
+/// or `rust-lld` for bare-metal targets, are not visible to a wrapper.
+pub fn default_linker(target: &str) -> Option<&'static str> {
+	match target {
+		"wasm32-wasip2" => Some("wasm-component-ld"),
+		"wasm32-unknown-unknown" | "wasm32-wasip1" | "wasm32-wasip1-threads" => Some("rust-lld"),
+		_ if target.contains("-apple-") || target.contains("-linux-gnu") || target.contains("-linux-musl") => {
+			Some("cc")
+		}
+		_ => None,
 	}
 }
 

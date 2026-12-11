@@ -1,7 +1,7 @@
-//! The shim's per-user directory: memoized file digests and the linker trampolines.
+//! The shim's per-user directory: memoized file digests and the trampolines it runs as.
 
 use std::{
-	fs, io,
+	env, fs, io,
 	path::{Path, PathBuf},
 	time::{Duration, SystemTime},
 };
@@ -13,28 +13,48 @@ use vango_cache::{Digest, Hasher};
 /// outputs moments after rustc writes them, so a longer window rehashes every fresh rlib per dependent.
 const RACY: Duration = Duration::from_millis(100);
 
+/// The memo is a fixed table of slots, chosen by path, so it never grows: a rewritten file or another
+/// worktree's file overwrites its slot, and a collision only costs a rehash. 2^17 slots of 64 bytes is
+/// an 8 MiB sparse file.
+const SLOTS: u64 = 1 << 17;
+/// A slot is the digest, then a tag binding it to the file's path and identity, so a slot another file
+/// wrote, or two processes' interleaved writes, never read back as this file's digest.
+const SLOT: usize = 64;
+
 pub struct State {
 	dir: PathBuf,
+	memo: fs::File,
 }
 
 impl State {
+	/// The per-user cache directory, or a private one under the temporary directory where the home is not
+	/// writable, as in a Nix build sandbox.
 	pub fn open() -> io::Result<Self> {
-		#[cfg(target_os = "windows")]
-		let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-		#[cfg(target_os = "macos")]
-		let base = std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Caches"));
-		#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-		let base = std::env::var_os("XDG_CACHE_HOME")
-			.map(PathBuf::from)
-			.or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")));
-		let dir = base
-			.ok_or_else(|| io::Error::other("no per-user cache directory"))?
-			.join("vango-shim");
-		fs::create_dir_all(dir.join("digests"))?;
-		Ok(Self { dir })
+		match per_user().map(Self::at) {
+			Some(Ok(state)) => Ok(state),
+			_ => Self::at(private_temp(&env::temp_dir())?),
+		}
 	}
 
-	/// The content digest of a regular file, memoized by its identity and change times.
+	fn at(dir: PathBuf) -> io::Result<Self> {
+		fs::create_dir_all(&dir)?;
+		let memo = fs::OpenOptions::new()
+			.read(true)
+			.write(true)
+			.create(true)
+			.truncate(false)
+			.open(dir.join("memo"))?;
+		if memo.metadata()?.len() != SLOTS * SLOT as u64 {
+			memo.set_len(SLOTS * SLOT as u64)?;
+		}
+		Ok(Self { dir, memo })
+	}
+
+	pub fn dir(&self) -> &Path {
+		&self.dir
+	}
+
+	/// The content digest of a regular file, memoized by its path, identity, and change times.
 	pub fn digest(&self, path: &Path) -> io::Result<Digest> {
 		let metadata = fs::metadata(path)?;
 		if !metadata.is_file() {
@@ -43,47 +63,48 @@ impl State {
 				format!("{} is not a file", path.display()),
 			));
 		}
-		let memo = self.memo(path, &metadata);
-		if let Some(memo) = &memo
-			&& let Ok(bytes) = fs::read(memo)
-			&& let Ok(bytes) = <[u8; 32]>::try_from(bytes)
-		{
-			return Ok(Digest::from_bytes(bytes));
+		let settled = changed(&metadata)
+			.is_some_and(|changed| SystemTime::now().duration_since(changed).is_ok_and(|age| age >= RACY));
+		let offset = slot(path);
+		if settled {
+			let mut bytes = [0; SLOT];
+			if read_at(&self.memo, &mut bytes, offset).is_ok() {
+				let digest = Digest::from_bytes(bytes[..32].try_into().expect("32 bytes"));
+				if tag(path, &metadata, &digest) == bytes[32..] {
+					return Ok(digest);
+				}
+			}
 		}
 		let mut hasher = Hasher::new();
 		hasher.update_reader(fs::File::open(path)?)?;
 		let digest = hasher.finalize();
-		if let Some(memo) = memo {
-			let parent = memo.parent().expect("memo has a shard directory");
-			fs::create_dir_all(parent)?;
-			let mut staged = tempfile::NamedTempFile::new_in(parent)?;
-			io::Write::write_all(&mut staged, digest.as_bytes())?;
-			staged.persist(memo).map_err(|error| error.error)?;
+		if settled {
+			let mut bytes = [0; SLOT];
+			bytes[..32].copy_from_slice(digest.as_bytes());
+			bytes[32..].copy_from_slice(&tag(path, &metadata, &digest));
+			// A memo that cannot be written only costs the next caller a rehash.
+			let _ = write_at(&self.memo, &bytes, offset);
 		}
 		Ok(digest)
 	}
 
-	fn memo(&self, path: &Path, metadata: &fs::Metadata) -> Option<PathBuf> {
-		let changed = changed(metadata)?;
-		if SystemTime::now().duration_since(changed).is_ok_and(|age| age < RACY) {
-			return None;
-		}
-		let mut hasher = Hasher::new();
-		hasher.update(path.as_os_str().as_encoded_bytes());
-		identity(&mut hasher, metadata);
-		let name = hasher.finalize().to_hex();
-		Some(self.dir.join("digests").join(&name[..2]).join(&name[2..]))
-	}
-
-	/// A directory of trampolines named as rustc's chosen linker, so rustc infers the same linker flavor
-	/// from the name while running this executable.
-	pub fn trampoline(&self, linker: &str) -> io::Result<PathBuf> {
-		let name = Path::new(linker)
+	/// A file named `name` that runs this executable: a linker's name, so rustc infers the same linker
+	/// flavor while running the shim, or `vango-shim`, so Cargo runs the shim as a wrapper even when this
+	/// executable is a hard link named `cargo`.
+	pub fn trampoline(&self, name: &str) -> io::Result<PathBuf> {
+		let mut name = Path::new(name)
 			.file_name()
-			.ok_or_else(|| io::Error::other(format!("linker {linker} has no file name")))?;
-		let exe = std::env::current_exe()?;
+			.ok_or_else(|| io::Error::other(format!("{name} has no file name")))?
+			.to_os_string();
+		// Windows only starts a file with an executable extension.
+		if cfg!(windows) && Path::new(&name).extension().is_none() {
+			name.push(".exe");
+		}
+		let exe = env::current_exe()?;
 		let mut hasher = Hasher::new();
 		hasher.update(exe.as_os_str().as_encoded_bytes());
+		// A hard link or copy keeps the executable it was made from, so an upgrade needs new ones.
+		identity(&mut hasher, &fs::metadata(&exe)?);
 		let dir = self.dir.join("link").join(&hasher.finalize().to_hex()[..16]);
 		let path = dir.join(name);
 		if fs::symlink_metadata(&path).is_ok() {
@@ -96,6 +117,102 @@ impl State {
 		staged.persist(&path).map_err(|error| error.error)?;
 		Ok(path)
 	}
+}
+
+#[cfg(target_os = "windows")]
+fn per_user() -> Option<PathBuf> {
+	Some(PathBuf::from(env::var_os("LOCALAPPDATA")?).join("vango-shim"))
+}
+
+#[cfg(target_os = "macos")]
+fn per_user() -> Option<PathBuf> {
+	Some(PathBuf::from(env::var_os("HOME")?).join("Library/Caches/vango-shim"))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn per_user() -> Option<PathBuf> {
+	let base = env::var_os("XDG_CACHE_HOME")
+		.map(PathBuf::from)
+		.or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".cache")))?;
+	Some(base.join("vango-shim"))
+}
+
+/// A directory under the shared temporary directory that only this user can write, refused when someone
+/// else made it, since its memo and trampolines decide what the shim trusts and runs.
+#[cfg(unix)]
+fn private_temp(temp: &Path) -> io::Result<PathBuf> {
+	use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+	let uid = rustix::process::geteuid().as_raw();
+	let dir = temp.join(format!("vango-shim-{uid}"));
+	match fs::DirBuilder::new().mode(0o700).create(&dir) {
+		Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+		_ => {}
+	}
+	let metadata = fs::symlink_metadata(&dir)?;
+	if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o077 != 0 {
+		return Err(io::Error::other(format!(
+			"{} is not a directory only this user can write",
+			dir.display()
+		)));
+	}
+	Ok(dir)
+}
+
+/// Windows gives each user a temporary directory of their own.
+#[cfg(windows)]
+fn private_temp(temp: &Path) -> io::Result<PathBuf> {
+	Ok(temp.join("vango-shim"))
+}
+
+fn slot(path: &Path) -> u64 {
+	let mut hasher = Hasher::new();
+	hasher.update(path.as_os_str().as_encoded_bytes());
+	let index = u64::from_le_bytes(hasher.finalize().as_bytes()[..8].try_into().expect("8 bytes"));
+	(index % SLOTS) * SLOT as u64
+}
+
+fn tag(path: &Path, metadata: &fs::Metadata, digest: &Digest) -> [u8; 32] {
+	let mut hasher = Hasher::new();
+	hasher
+		.update(&(path.as_os_str().len() as u64).to_le_bytes())
+		.update(path.as_os_str().as_encoded_bytes());
+	identity(&mut hasher, metadata);
+	hasher.update(digest.as_bytes());
+	*hasher.finalize().as_bytes()
+}
+
+#[cfg(unix)]
+fn read_at(file: &fs::File, bytes: &mut [u8], offset: u64) -> io::Result<()> {
+	std::os::unix::fs::FileExt::read_exact_at(file, bytes, offset)
+}
+
+#[cfg(unix)]
+fn write_at(file: &fs::File, bytes: &[u8], offset: u64) -> io::Result<()> {
+	std::os::unix::fs::FileExt::write_all_at(file, bytes, offset)
+}
+
+#[cfg(windows)]
+fn read_at(file: &fs::File, mut bytes: &mut [u8], mut offset: u64) -> io::Result<()> {
+	while !bytes.is_empty() {
+		match std::os::windows::fs::FileExt::seek_read(file, bytes, offset)? {
+			0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+			read => {
+				bytes = &mut bytes[read..];
+				offset += read as u64;
+			}
+		}
+	}
+	Ok(())
+}
+
+#[cfg(windows)]
+fn write_at(file: &fs::File, mut bytes: &[u8], mut offset: u64) -> io::Result<()> {
+	while !bytes.is_empty() {
+		let written = std::os::windows::fs::FileExt::seek_write(file, bytes, offset)?;
+		bytes = &bytes[written..];
+		offset += written as u64;
+	}
+	Ok(())
 }
 
 #[cfg(unix)]
@@ -151,3 +268,6 @@ fn identity(hasher: &mut Hasher, metadata: &fs::Metadata) {
 		hasher.update(&value.to_le_bytes());
 	}
 }
+
+#[cfg(test)]
+mod test;

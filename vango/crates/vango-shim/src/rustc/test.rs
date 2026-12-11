@@ -84,3 +84,54 @@ fn reads_argfiles() {
 	let unit = Unit::plan(&os(&["--crate-name", "app", &format!("@{}", argfile.display())])).unwrap();
 	assert_eq!(unit.stem, "app-0a1b");
 }
+
+#[test]
+fn keys_linker_arguments_as_written() {
+	let mut args = CARGO.to_vec();
+	args.extend([
+		"-C",
+		"link-arg=-Wl,-rpath,/w/lib",
+		"-Clink-args=-Wl,-rpath,/w/x",
+		"-C",
+		"opt-level=3",
+	]);
+	let unit = Unit::plan(&os(&args)).unwrap();
+	let embedded: Vec<&str> = unit
+		.args
+		.iter()
+		.filter(|(keying, _)| *keying == Keying::Embedded)
+		.map(|(_, arg)| arg.as_str())
+		.collect();
+	assert_eq!(embedded, ["link-arg=-Wl,-rpath,/w/lib", "-Clink-args=-Wl,-rpath,/w/x"]);
+	assert!(unit.args.contains(&(Keying::Located, "--out-dir".into())));
+}
+
+#[test]
+fn keys_every_archive_in_native_search_directories() {
+	let dir = tempfile::tempdir().unwrap();
+	for name in ["libb.a", "a.lib", "liba.so", "notes.txt"] {
+		fs::write(dir.path().join(name), name).unwrap();
+	}
+	let mut args = CARGO.to_vec();
+	let native = format!("native={}", dir.path().display());
+	args.extend(["-L", &native, "-L", "dependency=/nowhere", "-L", "native=/nowhere"]);
+	let unit = Unit::plan(&os(&args)).unwrap();
+	assert_eq!(unit.statics, [dir.path().join("a.lib"), dir.path().join("libb.a")]);
+}
+
+#[test]
+fn knows_only_some_default_linkers() {
+	assert_eq!(default_linker("x86_64-unknown-linux-gnu"), Some("cc"));
+	assert_eq!(default_linker("aarch64-apple-darwin"), Some("cc"));
+	assert_eq!(default_linker("wasm32-wasip1"), Some("rust-lld"));
+	assert_eq!(default_linker("wasm32-wasip2"), Some("wasm-component-ld"));
+	for target in [
+		"x86_64-pc-windows-gnu",
+		"x86_64-pc-windows-msvc",
+		"thumbv7em-none-eabihf",
+		"x86_64-unknown-uefi",
+		"wasm32-unknown-emscripten",
+	] {
+		assert_eq!(default_linker(target), None, "{target}");
+	}
+}

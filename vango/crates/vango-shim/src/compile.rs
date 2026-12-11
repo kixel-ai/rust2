@@ -21,18 +21,18 @@ use crate::{
 	cache::Cache,
 	depfile, exit, link, replace,
 	roots::Roots,
-	rustc::{self, Call, Unit},
+	rustc::{self, Call, Keying, Unit},
 	state::State,
-	which,
+	which, which_in,
 };
 
 /// Bumped when the key or stored layout changes meaning.
 const VERSION: &str = "vango-shim/1";
 
-/// Environment rustc, a proc macro, or a linker driver may read without a dep-info record.
-fn keyed_env(name: &str) -> bool {
+/// How the key hashes an environment variable rustc, a proc macro, or a linker driver may read without a
+/// dep-info record, or `None` for one it ignores.
+fn keyed_env(name: &str) -> Option<Keying> {
 	const EXACT: &[&str] = &[
-		"OUT_DIR",
 		"RUSTC_BOOTSTRAP",
 		"SDKROOT",
 		"LIBRARY_PATH",
@@ -46,12 +46,22 @@ fn keyed_env(name: &str) -> bool {
 		"ZERO_AR_DATE",
 	];
 	const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
-	EXACT.contains(&name)
-		|| name.ends_with("_DEPLOYMENT_TARGET")
+	// Cargo's own variables locate the package and its outputs. The toolchain's, such as `LD_RUN_PATH`
+	// or `NIX_LDFLAGS`, can reach the output as an rpath, so they key as written.
+	let located = name == "OUT_DIR"
 		|| name.starts_with("CLIPPY_")
 		|| name.starts_with("__CARGO_")
-		|| name.starts_with("CARGO") && name != "CARGO_MAKEFLAGS"
-		|| name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part))
+		|| name.starts_with("CARGO") && name != "CARGO_MAKEFLAGS";
+	let embedded = EXACT.contains(&name)
+		|| name.ends_with("_DEPLOYMENT_TARGET")
+		|| name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part));
+	if located {
+		Some(Keying::Located)
+	} else if embedded {
+		Some(Keying::Embedded)
+	} else {
+		None
+	}
 }
 
 pub fn run(call: Call) -> ExitCode {
@@ -64,12 +74,33 @@ pub fn run(call: Call) -> ExitCode {
 	if call.programs.len() > 1 && !stem_is(&call.programs[0], "clippy-driver") {
 		return replace(command(&call));
 	}
-	match Session::new(call, unit) {
+	match Session::new(&call, &unit) {
 		Ok(session) => session.run(),
-		Err((call, error)) => {
+		Err(Uncached::Unsupported) => replace(command(&call)),
+		Err(Uncached::Failed(error)) => {
 			eprintln!("vango-shim: compiling without the cache: {error}");
 			replace(command(&call))
 		}
+	}
+}
+
+/// Why a unit compiles without the cache.
+enum Uncached {
+	/// The shim cannot observe this unit whole, which is routine.
+	Unsupported,
+	/// The shim failed, which the build survives but its user should hear about.
+	Failed(String),
+}
+
+impl From<String> for Uncached {
+	fn from(error: String) -> Self {
+		Self::Failed(error)
+	}
+}
+
+impl From<&str> for Uncached {
+	fn from(error: &str) -> Self {
+		Self::Failed(error.to_owned())
 	}
 }
 
@@ -119,9 +150,9 @@ fn env_digest(name: &str) -> Digest {
 	hasher.finalize()
 }
 
-struct Session {
-	call: Call,
-	unit: Unit,
+struct Session<'a> {
+	call: &'a Call,
+	unit: &'a Unit,
 	cwd: PathBuf,
 	out_dir: PathBuf,
 	target: String,
@@ -129,31 +160,12 @@ struct Session {
 	invocation: Digest,
 	/// A crate from Cargo's home, which other worktrees compile identically.
 	cold: bool,
+	/// The trampoline rustc links through and the real linker it runs, when the crate links.
+	linker: Option<(PathBuf, PathBuf)>,
 }
 
-type Refused = (Call, String);
-
-impl Session {
-	fn new(call: Call, unit: Unit) -> Result<Self, Refused> {
-		match Self::prepare(&call, &unit) {
-			Ok(parts) => {
-				let (cwd, out_dir, target, resolver, invocation, cold) = parts;
-				Ok(Self {
-					call,
-					unit,
-					cwd,
-					out_dir,
-					target,
-					resolver,
-					invocation,
-					cold,
-				})
-			}
-			Err(error) => Err((call, error)),
-		}
-	}
-
-	fn prepare(call: &Call, unit: &Unit) -> Result<(PathBuf, PathBuf, String, Resolver, Digest, bool), String> {
+impl<'a> Session<'a> {
+	fn new(call: &'a Call, unit: &'a Unit) -> Result<Self, Uncached> {
 		let state = State::open().map_err(|error| format!("opening the shim's directory: {error}"))?;
 		let cwd = env::current_dir().map_err(|error| format!("reading the working directory: {error}"))?;
 		let out_dir = cwd.join(&unit.out_dir);
@@ -168,10 +180,36 @@ impl Session {
 			let mut lines = printed.lines();
 			(lines.next(), lines.next())
 		}) else {
-			return Err(format!("{} printed no sysroot and host", compiler.display()));
+			return Err(format!("{} printed no sysroot and host", compiler.display()).into());
 		};
 		let sysroot = PathBuf::from(sysroot);
 		let target = unit.target.clone().unwrap_or_else(|| host.to_owned());
+		// The linker this build would run, which the key names so a `PATH` that now selects another
+		// toolchain misses. MSVC linkers report nothing, and rustc's default for a target the shim does not
+		// know may be other than any name it could guess, so those links build uncached.
+		let linker = match &unit.link {
+			None => None,
+			Some(_) if target.contains("-msvc") => return Err(Uncached::Unsupported),
+			Some(linker) => {
+				let name = match linker {
+					Some(linker) => linker.as_str(),
+					None => rustc::default_linker(&target).ok_or(Uncached::Unsupported)?,
+				};
+				// A linker that is not there fails the same in rustc, which says so in its own words.
+				let tools = unit
+					.sysroot
+					.as_ref()
+					.map_or(&sysroot, |path| path)
+					.join("lib/rustlib")
+					.join(host)
+					.join("bin");
+				let path = which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
+				let trampoline = state
+					.trampoline(name)
+					.map_err(|error| format!("placing the linker trampoline: {error}"))?;
+				Some((trampoline, path))
+			}
+		};
 
 		let mut key = Hasher::new();
 		let mut field = |bytes: &[u8]| {
@@ -180,7 +218,7 @@ impl Session {
 		field(VERSION.as_bytes());
 		field(target.as_bytes());
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
-		// standard library, by content.
+		// standard library, by content, then the linker's.
 		let mut identity = Vec::new();
 		for program in &call.programs {
 			identity.push(which(program).map_err(|error| error.to_string())?);
@@ -206,6 +244,7 @@ impl Session {
 			files.sort();
 			identity.extend(files);
 		}
+		identity.extend(linker.as_ref().map(|(_, path)| path.clone()));
 		for path in identity {
 			let digest = state
 				.digest(&path)
@@ -229,37 +268,55 @@ impl Session {
 			field(&[u8::from(path.is_some())]);
 		}
 		let roots = Roots::new(named);
-		let normalize = |text: &[u8]| {
-			roots
-				.normalize(text)
-				.map_err(|_| "an argument already holds a path token")
+		let mut keyed = |keying: Keying, bytes: &[u8]| -> Result<(), Uncached> {
+			match keying {
+				Keying::Located => {
+					field(b"located");
+					field(
+						&roots
+							.normalize(bytes)
+							.map_err(|_| "an argument already holds a path token")?,
+					);
+				}
+				Keying::Embedded => {
+					field(b"embedded");
+					field(bytes);
+				}
+			}
+			Ok(())
 		};
-		for arg in &unit.args {
-			field(&normalize(arg.as_bytes())?);
+		for (keying, arg) in &unit.args {
+			keyed(*keying, arg.as_bytes())?;
 		}
-		let mut vars: Vec<(String, OsString)> = env::vars_os()
-			.filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
-			.filter(|(name, _)| keyed_env(name))
+		let mut vars: Vec<(String, Keying, OsString)> = env::vars_os()
+			.filter_map(|(name, value)| {
+				let name = name.into_string().ok()?;
+				let keying = keyed_env(&name)?;
+				Some((name, keying, value))
+			})
 			.collect();
-		vars.sort();
-		for (name, value) in vars {
-			field(name.as_bytes());
-			field(&normalize(value.as_encoded_bytes())?);
+		vars.sort_by(|a, b| a.0.cmp(&b.0));
+		for (name, keying, value) in vars {
+			keyed(Keying::Embedded, name.as_bytes())?;
+			keyed(keying, value.as_encoded_bytes())?;
 		}
 		let cold = env::var_os("CARGO_MANIFEST_DIR")
 			.zip(cargo_home.as_ref())
 			.is_some_and(|(dir, home)| Path::new(&dir).starts_with(home));
-		Ok((
+		Ok(Self {
+			call,
+			unit,
 			cwd,
 			out_dir,
 			target,
-			Resolver {
+			resolver: Resolver {
 				roots: Arc::new(roots),
 				state: Arc::new(state),
 			},
-			key.finalize(),
+			invocation: key.finalize(),
 			cold,
-		))
+			linker,
+		})
 	}
 
 	fn run(self) -> ExitCode {
@@ -267,7 +324,7 @@ impl Session {
 			Ok(runtime) => runtime,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting a runtime: {error}");
-				return replace(command(&self.call));
+				return replace(command(self.call));
 			}
 		};
 		runtime.block_on(self.serve())
@@ -278,7 +335,7 @@ impl Session {
 			Ok(cache) => cache,
 			Err(error) => {
 				warn(&error);
-				return replace(command(&self.call));
+				return replace(command(self.call));
 			}
 		};
 		match self.find(&cache).await {
@@ -313,7 +370,14 @@ impl Session {
 			Some(Claim::Produce(producer)) => Some(producer),
 			None => None,
 		};
-		let compiled = match self.compile() {
+		let launch = match self.launch() {
+			Ok(launch) => launch,
+			Err(error) => {
+				eprintln!("vango-shim: compiling without the cache: {error}");
+				return replace(command(self.call));
+			}
+		};
+		let compiled = match launch.run() {
 			Ok(compiled) => compiled,
 			Err(error) => {
 				eprintln!("vango-shim: running {}: {error}", self.call.programs[0].display());
@@ -347,8 +411,11 @@ impl Session {
 		for set in cache.input_sets(self.invocation).await? {
 			let resolver = self.resolver.clone();
 			let candidate = set.clone();
-			let matches =
-				tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name))).await??;
+			// An input another worktree read that this one cannot, such as a path that is a directory here,
+			// rules out only that observation.
+			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
+				.await?
+				.unwrap_or(false);
 			if matches && let Some(hit) = cache.lookup(self.key(&set)).await? {
 				return Ok(Some(hit));
 			}
@@ -406,43 +473,30 @@ impl Session {
 		name.strip_suffix(".d") == Some(&self.unit.stem)
 	}
 
-	fn compile(&self) -> io::Result<Compiled> {
-		let before = snapshot(&self.out_dir, &self.unit)?;
-		let mut command = command(&self.call);
-		let report = match &self.unit.link {
-			Some(linker) => {
-				let linker = linker
-					.clone()
-					.unwrap_or_else(|| rustc::default_linker(&self.target).to_owned());
-				let trampoline = self.resolver.state.trampoline(&linker)?;
+	/// The compile as the shim runs it, through the linker trampoline when the crate links.
+	fn launch(&self) -> io::Result<Launch> {
+		let before = snapshot(&self.out_dir, self.unit)?;
+		let mut command = command(self.call);
+		let report = match &self.linker {
+			Some((trampoline, linker)) => {
 				let report = tempfile::Builder::new()
 					.prefix(".vango-link")
-					.tempfile_in(&self.out_dir)?
+					.tempfile_in(self.resolver.state.dir())?
 					.into_temp_path();
 				let mut arg = OsString::from("linker=");
-				arg.push(&trampoline);
+				arg.push(trampoline);
 				command
 					.arg("-C")
 					.arg(arg)
-					.env(link::LINKER, &linker)
+					.env(link::LINKER, linker)
 					.env(link::REPORT, &report)
 					.env(link::TARGET, &self.target);
 				Some(report)
 			}
 			None => None,
 		};
-		let started = SystemTime::now();
-		let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
-		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
-		let status = child.wait()?;
-		let cpu = children_cpu();
-		Ok(Compiled {
-			status,
-			stdout: stdout.join().expect("tee thread")?,
-			stderr: stderr.join().expect("tee thread")?,
-			cpu,
-			started,
+		Ok(Launch {
+			command,
 			before,
 			report,
 		})
@@ -451,7 +505,7 @@ impl Session {
 	/// The result and observed inputs, or why they cannot be cached.
 	fn submission(&self, compiled: Compiled) -> Result<Submission, String> {
 		let roots = &self.resolver.roots;
-		let produced: Vec<String> = snapshot(&self.out_dir, &self.unit)
+		let produced: Vec<String> = snapshot(&self.out_dir, self.unit)
 			.map_err(|error| error.to_string())?
 			.into_iter()
 			.filter(|(name, stamp)| compiled.before.get(name) != Some(stamp))
@@ -472,9 +526,8 @@ impl Session {
 			let mut linked = false;
 			for line in text.lines() {
 				match serde_json::from_str(line).map_err(|error| error.to_string())? {
-					link::Report::Inputs { linker, inputs } => {
+					link::Report::Inputs(inputs) => {
 						linked = true;
-						paths.push(self.cwd.join(linker));
 						for input in inputs {
 							let input = self.cwd.join(input);
 							// Rustc's own temporaries, gone once it links.
@@ -555,6 +608,32 @@ impl Session {
 			}),
 			cpu_time: compiled.cpu,
 			outputs: submitted,
+		})
+	}
+}
+
+struct Launch {
+	command: Command,
+	before: HashMap<String, Stamp>,
+	report: Option<tempfile::TempPath>,
+}
+
+impl Launch {
+	fn run(mut self) -> io::Result<Compiled> {
+		let started = SystemTime::now();
+		let mut child = self.command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
+		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
+		let status = child.wait()?;
+		let cpu = children_cpu();
+		Ok(Compiled {
+			status,
+			stdout: stdout.join().expect("tee thread")?,
+			stderr: stderr.join().expect("tee thread")?,
+			cpu,
+			started,
+			before: self.before,
+			report: self.report,
 		})
 	}
 }

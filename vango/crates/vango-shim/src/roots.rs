@@ -5,12 +5,12 @@ use std::path::Path;
 /// A token marks itself with bytes no path or diagnostic contains, so expanding never touches other text.
 const MARK: u8 = 0x01;
 
-/// One root's raw spelling and its JSON-escaped spelling, which differ only for paths with `\` or `"`.
+/// One root's spellings, each with its own token: raw, JSON-escaped (which differs only for a path with
+/// `\` or `"`), and dep-info-escaped (which differs only for a path with a space, as rustc writes `\ `).
 struct Root {
-	token: Vec<u8>,
-	raw: Vec<u8>,
-	json_token: Vec<u8>,
-	json: Vec<u8>,
+	/// The raw spelling's length, which orders nested roots.
+	len: usize,
+	spellings: Vec<(Vec<u8>, Vec<u8>)>,
 }
 
 /// The prefixes one invocation rewrites, longest first so a nested root wins over its parent.
@@ -33,15 +33,21 @@ impl Roots {
 					return None;
 				}
 				let json = serde_json::to_string(raw).expect("a string serializes");
+				let token = |kind: &str| [&[MARK], name.as_bytes(), kind.as_bytes(), &[MARK]].concat();
+				// Every root has every token, so another invocation's spelling always expands. Equal spellings
+				// normalize to the first.
+				let spellings = vec![
+					(raw.as_bytes().to_vec(), token("")),
+					(json.as_bytes()[1..json.len() - 1].to_vec(), token("/json")),
+					(raw.replace(' ', "\\ ").into_bytes(), token("/dep")),
+				];
 				Some(Root {
-					token: [&[MARK], name.as_bytes(), &[MARK]].concat(),
-					raw: raw.as_bytes().to_vec(),
-					json_token: [&[MARK], name.as_bytes(), b"/json", &[MARK]].concat(),
-					json: json.as_bytes()[1..json.len() - 1].to_vec(),
+					len: raw.len(),
+					spellings,
 				})
 			})
 			.collect();
-		roots.sort_by_key(|root| std::cmp::Reverse(root.raw.len()));
+		roots.sort_by_key(|root| std::cmp::Reverse(root.len));
 		Self { roots }
 	}
 
@@ -55,7 +61,7 @@ impl Roots {
 		'scan: while i < text.len() {
 			if i == 0 || !path_byte(text[i - 1]) {
 				for root in &self.roots {
-					for (spelling, token) in [(&root.raw, &root.token), (&root.json, &root.json_token)] {
+					for (spelling, token) in &root.spellings {
 						let end = i + spelling.len();
 						if text[i..].starts_with(spelling) && text.get(end).is_none_or(|&next| !name_byte(next)) {
 							out.extend_from_slice(token);
@@ -84,7 +90,7 @@ impl Roots {
 		'scan: while i < text.len() {
 			if text[i] == MARK {
 				for root in &self.roots {
-					for (token, spelling) in [(&root.token, &root.raw), (&root.json_token, &root.json)] {
+					for (spelling, token) in &root.spellings {
 						if text[i..].starts_with(token) {
 							out.extend_from_slice(spelling);
 							i += token.len();

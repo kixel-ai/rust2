@@ -69,6 +69,12 @@ fn exit(status: ExitStatus) -> ExitCode {
 
 /// The file a program name runs: a path as is, or a bare name through `PATH`.
 fn which(program: &OsStr) -> io::Result<PathBuf> {
+	which_in(program, &[])
+}
+
+/// The file a program name runs with `first` ahead of `PATH`, as rustc puts its sysroot's tools ahead of
+/// `PATH` for the linker.
+fn which_in(program: &OsStr, first: &[PathBuf]) -> io::Result<PathBuf> {
 	let path = Path::new(program);
 	if path.components().count() > 1 {
 		return Ok(path.to_path_buf());
@@ -80,9 +86,11 @@ fn which(program: &OsStr) -> io::Result<PathBuf> {
 	} else {
 		vec![OsString::new()]
 	};
-	env::var_os("PATH")
+	let path_dirs = env::var_os("PATH");
+	first
 		.iter()
-		.flat_map(env::split_paths)
+		.cloned()
+		.chain(path_dirs.iter().flat_map(env::split_paths))
 		.flat_map(|dir| {
 			exts.iter().map(move |ext| {
 				let mut name = program.to_os_string();

@@ -370,3 +370,117 @@ fn missing_daemon_compiles_locally() {
 	assert!(output.contains("compiling without the cache"), "{output}");
 	assert_eq!(app(&ws), "42 unset\n");
 }
+
+#[test]
+fn embedded_rpath_keys_the_binary() {
+	let fixture = Fixture::new();
+	let build = |name: &str| {
+		let ws = fixture.workspace(name);
+		write(
+			&ws.join("app/build.rs"),
+			"fn main() {\n\tprintln!(\"cargo::rerun-if-changed=build.rs\");\n\tprintln!(\"cargo::rustc-check-cfg=cfg(generated)\");\n\tprintln!(\"cargo::rustc-cfg=generated\");\n\tprintln!(\"cargo::rustc-link-arg-bins=-Wl,-rpath,{}/lib\", std::env::var(\"CARGO_MANIFEST_DIR\").unwrap());\n}\n",
+		);
+		fixture.cargo(&ws, &["build"]);
+		ws
+	};
+	build("a");
+	let b = build("b");
+	// The binary embeds its worktree's rpath, so only it misses.
+	assert_eq!(fixture.stats().local_hits, UNITS - 1);
+	let binary = fs::read(b.join("target/debug/app")).unwrap();
+	let rpath = format!("{}/app/lib", b.display());
+	assert!(binary.windows(rpath.len()).any(|window| window == rpath.as_bytes()));
+}
+
+#[test]
+fn static_archive_from_link_attribute_keys_the_rlib() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("native");
+	write(
+		&ws.join("app/build.rs"),
+		"use std::{env, process::Command};\n\nfn main() {\n\tprintln!(\"cargo::rerun-if-changed=marker.c\");\n\tprintln!(\"cargo::rustc-check-cfg=cfg(generated)\");\n\tprintln!(\"cargo::rustc-cfg=generated\");\n\tlet out = env::var(\"OUT_DIR\").unwrap();\n\tassert!(Command::new(\"cc\").args([\"-c\", \"marker.c\", \"-o\"]).arg(format!(\"{out}/marker.o\")).status().unwrap().success());\n\tassert!(Command::new(\"ar\").arg(\"rcs\").arg(format!(\"{out}/libmarker.a\")).arg(format!(\"{out}/marker.o\")).status().unwrap().success());\n\tprintln!(\"cargo::rustc-link-search=native={out}\");\n}\n",
+	);
+	// No `-l` argument names the archive: only the attribute does, and rustc bundles it into the rlib.
+	write(
+		&ws.join("app/src/lib.rs"),
+		"#[link(name = \"marker\", kind = \"static\")]\nunsafe extern \"C\" {\n\tfn vango_marker() -> i32;\n}\n\n#[cfg(generated)]\npub fn value() -> u32 {\n\tdep::base() + util::util() + unsafe { vango_marker() } as u32\n}\n\npub fn configured() -> &'static str {\n\t\"unset\"\n}\n",
+	);
+	let build = |value: u32| {
+		write(
+			&ws.join("app/marker.c"),
+			&format!("int vango_marker(void) {{ return {value}; }}\n"),
+		);
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	assert_eq!(build(2), "42 unset\n");
+	assert_eq!(build(3), "43 unset\n");
+	let before = fixture.stats().local_hits;
+	assert_eq!(build(2), "42 unset\n");
+	assert_eq!(
+		fixture.stats().local_hits - before,
+		2,
+		"the reverted rlib and binary hit"
+	);
+}
+
+#[test]
+fn another_linker_on_path_misses() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("toolchain");
+	fixture.cargo(&ws, &["build"]);
+	// Another `cc` ahead on PATH, while the first stays installed.
+	let bin = fixture.path("other-cc");
+	let cc = String::from_utf8(run(Command::new("sh").args(["-c", "command -v cc"])).stdout).unwrap();
+	write(&bin.join("cc"), &format!("#!/bin/sh\nexec {} \"$@\"\n", cc.trim()));
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		fs::set_permissions(bin.join("cc"), fs::Permissions::from_mode(0o755)).unwrap();
+	}
+	fixture.cargo(&ws, &["clean"]);
+	let path = env::join_paths(std::iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap()))).unwrap();
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command.arg("build").env("PATH", path);
+	run(command);
+	// The build script and the binary link through the new `cc`, so only dep, util, and app's library hit.
+	assert_eq!(fixture.stats().local_hits, UNITS - 2);
+}
+
+#[test]
+fn cargo_shim_copied_as_cargo_wraps_rustc() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("copied");
+	let bin = fixture.path("shim-bin");
+	fs::create_dir_all(&bin).unwrap();
+	fs::copy(SHIM, bin.join("cargo")).unwrap();
+	let real = PathBuf::from(env::var("CARGO").unwrap());
+	let path = env::join_paths(
+		[bin.clone(), real.parent().unwrap().to_path_buf()]
+			.into_iter()
+			.chain(env::split_paths(&env::var_os("PATH").unwrap())),
+	)
+	.unwrap();
+	let mut command = fixture.command(&ws, &bin.join("cargo").display().to_string());
+	command.arg("build").env_remove("RUSTC_WRAPPER").env("PATH", path);
+	run(command);
+	assert_eq!(fixture.stats().actions, UNITS);
+}
+
+#[test]
+fn unwritable_cache_home_still_caches() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("sandbox");
+	let file = fixture.path("not-a-directory");
+	write(&file, "");
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command
+		.arg("build")
+		.env("XDG_CACHE_HOME", &file)
+		.env("HOME", &file)
+		.env("TMPDIR", fixture.path("tmp"));
+	fs::create_dir_all(fixture.path("tmp")).unwrap();
+	let output = text(&run(command));
+	assert!(!output.contains("compiling without the cache"), "{output}");
+	assert_eq!(fixture.stats().actions, UNITS);
+}

@@ -5,16 +5,16 @@ use std::{
 	env,
 	ffi::OsString,
 	fs,
-	io::{self, BufRead, Write},
+	io::{self, Write},
 	path::{Path, PathBuf},
 	process::{Command, ExitCode, Stdio},
 };
 
 use serde::{Deserialize, Serialize};
 
-use crate::{depfile, exit, which};
+use crate::{depfile, exit};
 
-/// The linker rustc would have run, as the wrapper found it.
+/// The linker rustc would have run, resolved by the wrapper to the file it keyed.
 pub const LINKER: &str = "VANGO_SHIM_LINKER";
 /// The file each link appends its `Report` to.
 pub const REPORT: &str = "VANGO_SHIM_LINK_REPORT";
@@ -24,7 +24,7 @@ pub const TARGET: &str = "VANGO_SHIM_TARGET";
 /// One successful link's inputs, or why it could not report them.
 #[derive(Debug, Deserialize, Serialize)]
 pub enum Report {
-	Inputs { linker: PathBuf, inputs: Vec<PathBuf> },
+	Inputs(Vec<PathBuf>),
 	Unsupported(String),
 }
 
@@ -107,14 +107,19 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
 }
 
 fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
-	let var = |name| env::var(name).map_err(|_| io::Error::other(format!("{name} is not set")));
-	let (linker, report, target) = (var(LINKER)?, PathBuf::from(var(REPORT)?), var(TARGET)?);
+	let var = |name| env::var_os(name).ok_or_else(|| io::Error::other(format!("{name} is not set")));
+	let (linker, report) = (PathBuf::from(var(LINKER)?), PathBuf::from(var(REPORT)?));
+	let target = var(TARGET)?
+		.into_string()
+		.map_err(|_| io::Error::other("the target is not UTF-8"))?;
 	let args = &args[1..];
-	let method = Method::detect(&linker, args, &target);
+	let method = Method::detect(&linker.to_string_lossy(), args, &target);
 	let listing = tempfile::Builder::new()
 		.prefix(".vango-link")
 		.tempfile_in(report.parent().unwrap_or(Path::new(".")))?
 		.into_temp_path();
+	// The wrapper resolved the linker to a path, since a bare name could find this trampoline again, as
+	// Windows searches the running executable's directory first.
 	let mut command = Command::new(&linker);
 	command
 		.args(args)
@@ -131,37 +136,27 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		Method::Unsupported(_) => &mut command,
 	};
 	let mut child = command.spawn()?;
-	let traced = match child.stdout.take() {
-		Some(stdout) => io::BufReader::new(stdout).lines().collect::<io::Result<Vec<_>>>()?,
-		None => Vec::new(),
+	let mut traced = Vec::new();
+	let read = match child.stdout.take() {
+		Some(mut stdout) => io::Read::read_to_end(&mut stdout, &mut traced).map(drop),
+		None => Ok(()),
 	};
 	let status = child.wait()?;
 	if !status.success() {
+		io::stdout().write_all(&traced)?;
 		return Ok(exit(status));
 	}
-	let inputs = match method {
-		Method::DepFile { .. } => Ok(depfile::Make::parse(&fs::read_to_string(&listing)?).inputs),
-		Method::DependencyInfo { .. } => depfile::dependency_info(&fs::read(&listing)?).map_err(String::from),
-		// An archive member prints as `archive(member)`.
-		Method::Trace => Ok(traced
-			.into_iter()
-			.map(
-				|line| match line.strip_suffix(')').and_then(|line| line.rsplit_once('(')) {
-					Some((archive, _)) => archive.to_owned(),
-					None => line,
-				},
-			)
-			.collect()),
-		Method::Unsupported(reason) => Err(reason),
-	};
-	let report_line = match inputs {
-		Ok(inputs) => Report::Inputs {
-			linker: which(OsString::from(&linker).as_ref())?,
-			inputs: inputs.into_iter().map(PathBuf::from).collect(),
-		},
+	// The link succeeded, so nothing past here fails it: a report it cannot read makes it uncacheable.
+	let line = match read
+		.map_err(|error| error.to_string())
+		.and_then(|()| inputs(method, &listing, traced))
+	{
+		Ok(inputs) if inputs.is_empty() => Report::Unsupported("the linker reported no inputs".into()),
+		Ok(inputs) => Report::Inputs(inputs),
 		Err(reason) => Report::Unsupported(reason),
 	};
-	let mut line = serde_json::to_vec(&report_line)?;
+	// A lost report would leave the wrapper another link's inputs alone, so failing to write it fails.
+	let mut line = serde_json::to_vec(&line)?;
 	line.push(b'\n');
 	fs::OpenOptions::new()
 		.append(true)
@@ -169,6 +164,30 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		.open(&report)?
 		.write_all(&line)?;
 	Ok(ExitCode::SUCCESS)
+}
+
+fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf>, String> {
+	let read = |listing| fs::read(listing).map_err(|error| format!("reading the linker's report: {error}"));
+	let inputs = match method {
+		Method::DepFile { .. } => {
+			let text = String::from_utf8(read(listing)?).map_err(|_| "the linker's depfile is not UTF-8")?;
+			depfile::Make::parse(&text).inputs
+		}
+		Method::DependencyInfo { .. } => depfile::dependency_info(&read(listing)?)?,
+		// An archive member prints as `archive(member)`.
+		Method::Trace => String::from_utf8(traced)
+			.map_err(|_| "the linker's trace is not UTF-8")?
+			.lines()
+			.map(
+				|line| match line.strip_suffix(')').and_then(|line| line.rsplit_once('(')) {
+					Some((archive, _)) => archive.to_owned(),
+					None => line.to_owned(),
+				},
+			)
+			.collect(),
+		Method::Unsupported(reason) => return Err(reason),
+	};
+	Ok(inputs.into_iter().map(PathBuf::from).collect())
 }
 
 fn concat_os(prefix: &str, path: &std::ffi::OsStr) -> OsString {

@@ -62,3 +62,14 @@ fn refuses_text_with_a_token() {
 	assert!(roots().normalize(b"a\x01ws\x01").is_err());
 	assert!(!roots().resolves(b"\x01gone\x01/x"));
 }
+
+#[test]
+fn dep_info_escaped_spelling() {
+	let roots = Roots::new([("ws", Some(Path::new("/home/u/My Projects/wt")))]);
+	let text = br"/home/u/My\ Projects/wt/target/x.d: /home/u/My\ Projects/wt/src/lib.rs";
+	let normalized = roots.normalize(text).unwrap();
+	assert_eq!(normalized, b"\x01ws/dep\x01/target/x.d: \x01ws/dep\x01/src/lib.rs");
+	assert_eq!(roots.expand(&normalized), text);
+	let other = Roots::new([("ws", Some(Path::new("/b")))]);
+	assert_eq!(other.expand(&normalized), b"/b/target/x.d: /b/src/lib.rs");
+}
