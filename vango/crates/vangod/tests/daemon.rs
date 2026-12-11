@@ -496,29 +496,40 @@ async fn observations_are_recent_per_invocation_and_never_cross_namespaces() {
 #[tokio::test]
 async fn recommitting_a_cached_action_records_its_trimmed_observation_again() {
 	let fixture = Fixture::new();
-	let _daemon = fixture.start(CACHE_BYTES);
+	let daemon = fixture.start(CACHE_BYTES);
 	let client = fixture.client();
 	let invocation = hash("trimmed");
-	let commit = |input: u8| {
+	let submission = |invocation: Digest, input: u8| {
 		let inputs = InputSet([("src/lib.rs".to_owned(), hash([input]))].into());
+		let observation = Observation {
+			invocation,
+			inputs: inputs.clone(),
+		};
 		let submission = Submission {
-			observation: Some(Observation {
-				invocation,
-				inputs: inputs.clone(),
-			}),
+			observation: Some(observation),
 			..action(hash([input]), vec![])
 		};
-		let client = client.clone();
-		async move { (client.commit(submission).await.unwrap(), inputs) }
+		(submission, inputs)
 	};
-	let (_, main) = commit(0).await;
+	let (main, inputs) = submission(invocation, 0);
+	client.commit(main).await.unwrap();
 	// Four newer input sets of the same invocation trim main's observation, but not its action.
 	for input in 1..=4 {
-		commit(input).await;
+		client.commit(submission(invocation, input).0).await.unwrap();
 	}
-	assert!(!client.input_sets(invocation).await.unwrap().contains(&main));
-	assert_eq!(commit(0).await.0, CommitOutcome::AlreadyPresent);
-	assert_eq!(client.input_sets(invocation).await.unwrap()[0], main);
+	assert!(!client.input_sets(invocation).await.unwrap().contains(&inputs));
+	// A recommit restores the stored observation, never one it offers under another invocation.
+	let other = hash("another invocation");
+	let (recommit, _) = submission(other, 0);
+	assert_eq!(client.commit(recommit).await.unwrap(), CommitOutcome::AlreadyPresent);
+	assert_eq!(client.input_sets(invocation).await.unwrap()[0], inputs);
+	assert!(client.input_sets(other).await.unwrap().is_empty());
+	// After a restart, the next commit's tick still follows the restored observation's.
+	drop(daemon);
+	let _daemon = fixture.start(CACHE_BYTES);
+	let (next, newest) = submission(invocation, 5);
+	assert_eq!(client.commit(next).await.unwrap(), CommitOutcome::Stored);
+	assert_eq!(client.input_sets(invocation).await.unwrap()[..2], [newest, inputs]);
 }
 
 #[cfg(target_os = "linux")]

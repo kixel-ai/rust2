@@ -161,7 +161,12 @@ impl Store {
 			 CREATE TABLE IF NOT EXISTS usage (bytes INTEGER NOT NULL);
 			 INSERT INTO usage SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM usage);",
 		)?;
-		let clock = db.query_row("SELECT COALESCE(MAX(used), 0) FROM actions", [], |row| row.get(0))?;
+		// A recommit gives an observation a newer tick than its action's, so the clock resumes past both.
+		let clock = db.query_row(
+			"SELECT MAX((SELECT COALESCE(MAX(used), 0) FROM actions), (SELECT COALESCE(MAX(used), 0) FROM observations))",
+			[],
+			|row| row.get(0),
+		)?;
 		let store = Self {
 			root,
 			limit,
@@ -332,14 +337,23 @@ impl Store {
 		self.invalidate(&mut state, &damaged)?;
 		let used = state.tick();
 		let tx = state.db.transaction()?;
-		let present = tx
+		let stored = tx
 			.query_row(
-				"SELECT 1 FROM actions WHERE scope = ?1 AND key = ?2",
+				"SELECT record FROM actions WHERE scope = ?1 AND key = ?2",
 				params![scope, key],
-				|_| Ok(()),
+				|row| row.get::<_, Vec<u8>>(0),
 			)
-			.optional()?
-			.is_some();
+			.optional()?;
+		let present = stored.is_some();
+		// A cached action's own observation, which trimming may have dropped, is recorded as the newest
+		// again. The offered one is not, so a repeat commit adds no row its action was not charged for.
+		let observation = match stored {
+			Some(record) => serde_json::from_slice::<ActionResult>(&record)?
+				.observation
+				.map(|observation| Ok::<_, Error>((observation.invocation, serde_json::to_vec(&observation.inputs)?)))
+				.transpose()?,
+			None => observation,
+		};
 		if !present {
 			tx.execute(
 				"INSERT INTO actions VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -387,7 +401,6 @@ impl Store {
 			)?;
 			tx.execute("UPDATE usage SET bytes = bytes + ?1", [added as i64])?;
 		}
-		// A present action's own observation may have been trimmed, so record it as the newest again.
 		if let Some((invocation, inputs)) = observation {
 			let invocation = invocation.as_bytes().as_slice();
 			tx.execute(

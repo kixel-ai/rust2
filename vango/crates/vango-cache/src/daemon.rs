@@ -33,11 +33,12 @@ use crate::{
 const SLOTS: usize = 8;
 const CONNECTIONS_PER_SOCKET: usize = 32;
 const CLAIMS_PER_SOCKET: usize = 256;
-/// Bytes a socket's peers may hold in daemon memory at once: their messages in either direction, leased
-/// records, and upload buffers. Eight sockets hold at most 32 MiB.
+/// Bytes a socket's peers may hold in daemon memory at once: their requests, the replies that carry
+/// records, leased records, and upload buffers. Eight sockets hold at most 32 MiB.
 const BUFFERS_PER_SOCKET: usize = 4 * 1024 * 1024;
-// The largest lease, a full-size record and its parsed result, fits an idle socket's budget.
-const _: () = assert!(BUFFERS_PER_SOCKET >= 2 * FRAME + CHUNK);
+// The largest hit, a full-size record held twice by its lease and once more in its reply, fits an idle
+// socket's budget beside its small request.
+const _: () = assert!(BUFFERS_PER_SOCKET > 3 * FRAME);
 
 /// Where the daemon listens and how much disk space its CAS retains.
 pub struct Config {
@@ -336,7 +337,8 @@ impl Server {
 
 	async fn restore(&self, peer: &mut Peer, lease: Lease) -> Result<()> {
 		let _lease = peer.charge(lease.held())?;
-		peer.send(Reply::Hit(lease.result.clone())).await?;
+		let hit = frame(&Reply::Hit(lease.result.clone()))?;
+		peer.write(&hit).await?;
 		let lease = Arc::new(lease);
 		loop {
 			let (message, _) = peer.receive(None).await?;
@@ -431,7 +433,7 @@ impl Server {
 		if bytes > self.byte_budget {
 			return Err(Error::Invalid("action exceeds the cache budget"));
 		}
-		// Concurrent uploads share the budget. A full budget is transient.
+		// Concurrent uploads from every socket share the staging budget, and a full one replies `Busy`.
 		self.staged_bytes
 			.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
 				current.checked_add(bytes).filter(|total| *total <= self.byte_budget)
@@ -490,13 +492,12 @@ impl Peer {
 		receive_charged(&mut self.stream, first, |size| charge(buffers, size)).await
 	}
 
-	/// Write a reply, charged while the peer reads it.
+	/// Write a small control reply. It is not charged, so a reply after finished work never turns `Busy`.
 	async fn send(&mut self, reply: Reply) -> Result<()> {
-		let frame = frame(&reply)?;
-		drop(reply);
-		self.write(&frame).await
+		send(&mut self.stream, &reply).await
 	}
 
+	/// Write bytes that can reach a full message, charged while the peer reads them.
 	async fn write(&mut self, bytes: &[u8]) -> Result<()> {
 		let _bytes = self.charge(bytes.len())?;
 		write_whole(&mut self.stream, bytes).await
