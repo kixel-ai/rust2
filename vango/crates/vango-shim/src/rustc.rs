@@ -1,6 +1,10 @@
 //! What one rustc invocation compiles, from the arguments Cargo passed its wrapper.
 
-use std::{ffi::OsString, fs, path::PathBuf};
+use std::{
+	ffi::OsString,
+	fs,
+	path::{Path, PathBuf},
+};
 
 /// Options whose value is the next argument when not joined with `=`.
 const VALUED: &[&str] = &[
@@ -92,14 +96,17 @@ pub struct Unit {
 	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
 	pub link: Option<Option<String>>,
 	pub externs: Vec<PathBuf>,
-	/// Static native libraries rustc may bundle into an rlib itself: every archive in a native search
-	/// directory, since a `#[link(kind = "static")]` in the source names one without an argument.
+	/// Static native libraries rustc may bundle into an rlib itself: each `-l static` one, and every
+	/// archive in a native search directory under the crate's own build script's `OUT_DIR`, since a
+	/// `#[link(kind = "static")]` in the source names one without an argument. Cargo passes a `-sys`
+	/// crate's search directories to all of its dependents too, whose archives there are not theirs.
 	pub statics: Vec<PathBuf>,
 }
 
 impl Unit {
-	/// Read the arguments, or say why the call passes through uncached.
-	pub fn plan(args: &[OsString]) -> Result<Self, String> {
+	/// Read the arguments, given the `OUT_DIR` Cargo sets for a crate with a build script, or say why the
+	/// call passes through uncached.
+	pub fn plan(args: &[OsString], build_out: Option<&Path>) -> Result<Self, String> {
 		let args = expand(args)?;
 		let mut keyed = Vec::with_capacity(args.len());
 		let mut crate_name = None;
@@ -133,11 +140,12 @@ impl Unit {
 				Some(value) => value.clone(),
 				None => args.next().ok_or(format!("{flag} needs a value"))?,
 			};
+			// Rustc spells `-C` and `-Z` options with `_` and accepts `-` for it.
+			let option = matches!(flag, "-C" | "--codegen" | "-Z")
+				.then(|| value.split_once('=').map(|(option, value)| (option.replace('-', "_"), value)))
+				.flatten();
 			// A linker argument can reach the output, as `-Wl,-rpath,<dir>` does.
-			let embedded = matches!(flag, "-C" | "--codegen" | "-Z")
-				&& value
-					.split_once('=')
-					.is_some_and(|(option, _)| option.contains("link-arg"));
+			let embedded = option.as_ref().is_some_and(|(option, _)| option.contains("link_arg"));
 			match flag {
 				"--crate-name" => crate_name = Some(value.clone()),
 				"--out-dir" => out_dir = Some(PathBuf::from(&value)),
@@ -147,8 +155,8 @@ impl Unit {
 				"--emit" => emits.extend(value.split(',').map(str::to_owned)),
 				"--print" | "--explain" => return Err("prints".into()),
 				"-o" => return Err("names its output file".into()),
-				"-C" | "--codegen" => match value.split_once('=') {
-					Some(("extra-filename", value)) => extra = value.to_owned(),
+				"-C" | "--codegen" => match option.as_ref().map(|(option, value)| (option.as_str(), *value)) {
+					Some(("extra_filename", value)) => extra = value.to_owned(),
 					Some(("linker", value)) => linker = Some(value.to_owned()),
 					_ => {}
 				},
@@ -199,7 +207,11 @@ impl Unit {
 			.into_iter()
 			.map(|name| find_static(&search, &name))
 			.collect::<Result<Vec<_>, _>>()?;
-		statics.extend(archives(&search)?);
+		let own: Vec<PathBuf> = search
+			.into_iter()
+			.filter(|dir| build_out.is_some_and(|out| dir.starts_with(out)))
+			.collect();
+		statics.extend(archives(&own)?);
 		Ok(Self {
 			args: keyed,
 			stem: format!("{crate_name}{extra}"),

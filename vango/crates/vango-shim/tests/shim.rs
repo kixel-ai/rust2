@@ -425,6 +425,42 @@ fn static_archive_from_link_attribute_keys_the_rlib() {
 }
 
 #[test]
+fn per_worktree_linker_variables_key_only_links() {
+	let fixture = Fixture::new();
+	let build = |name: &str| {
+		let ws = fixture.workspace(name);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("LD_RUN_PATH", ws.join("lib"));
+		run(command);
+	};
+	build("a");
+	build("b");
+	// The build script and the binary link, so a linker's rpath variable keys them alone.
+	assert_eq!(fixture.stats().local_hits, UNITS - 2);
+}
+
+#[test]
+fn dependency_search_directory_archives_key_only_their_crate() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("sys");
+	// util plays a `-sys` crate: Cargo passes its build script's search directory to app too.
+	write(
+		&ws.join("util/build.rs"),
+		"use std::{env, fs};\n\nfn main() {\n\tprintln!(\"cargo::rerun-if-changed=extra.txt\");\n\tlet out = env::var(\"OUT_DIR\").unwrap();\n\tfs::copy(\"extra.txt\", format!(\"{out}/libextra.a\")).unwrap();\n\tprintln!(\"cargo::rustc-link-search=native={out}\");\n}\n",
+	);
+	let build = |text: &str| {
+		write(&ws.join("util/extra.txt"), text);
+		fixture.cargo(&ws, &["build"]);
+	};
+	build("one");
+	let before = fixture.stats().local_hits;
+	build("two");
+	// util misses on the archive in its own search directory, and its unchanged rlib lets app's library
+	// and binary hit.
+	assert_eq!(fixture.stats().local_hits - before, 2);
+}
+
+#[test]
 fn another_linker_on_path_misses() {
 	let fixture = Fixture::new();
 	let ws = fixture.workspace("toolchain");

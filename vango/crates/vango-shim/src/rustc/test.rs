@@ -40,7 +40,7 @@ const CARGO: &[&str] = &[
 
 #[test]
 fn plans_cargo_bin() {
-	let unit = Unit::plan(&os(CARGO)).unwrap();
+	let unit = Unit::plan(&os(CARGO), None).unwrap();
 	assert_eq!(unit.stem, "app-0a1b");
 	assert_eq!(unit.out_dir, PathBuf::from("/w/target/debug/deps"));
 	assert_eq!(unit.link, Some(None));
@@ -53,16 +53,16 @@ fn plans_cargo_bin() {
 
 	let mut linked = CARGO.to_vec();
 	linked.extend(["-C", "linker=/x/clang", "-Clinker=/y/cc"]);
-	assert_eq!(Unit::plan(&os(&linked)).unwrap().link, Some(Some("/y/cc".into())));
+	assert_eq!(Unit::plan(&os(&linked), None).unwrap().link, Some(Some("/y/cc".into())));
 }
 
 #[test]
 fn passes_non_compiles() {
-	assert!(Unit::plan(&os(&["-vV"])).is_err());
-	assert!(Unit::plan(&os(&["-", "--crate-name", "___", "--print=file-names"])).is_err());
+	assert!(Unit::plan(&os(&["-vV"]), None).is_err());
+	assert!(Unit::plan(&os(&["-", "--crate-name", "___", "--print=file-names"]), None).is_err());
 	let mut printing = CARGO.to_vec();
 	printing.push("--print=cfg");
-	assert!(Unit::plan(&os(&printing)).is_err());
+	assert!(Unit::plan(&os(&printing), None).is_err());
 	let check: Vec<&str> = CARGO
 		.iter()
 		.map(|arg| {
@@ -73,7 +73,7 @@ fn passes_non_compiles() {
 			}
 		})
 		.collect();
-	assert!(Unit::plan(&os(&check)).is_err());
+	assert!(Unit::plan(&os(&check), None).is_err());
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn reads_argfiles() {
 	let dir = tempfile::tempdir().unwrap();
 	let argfile = dir.path().join("args");
 	fs::write(&argfile, CARGO[2..].join("\n")).unwrap();
-	let unit = Unit::plan(&os(&["--crate-name", "app", &format!("@{}", argfile.display())])).unwrap();
+	let unit = Unit::plan(&os(&["--crate-name", "app", &format!("@{}", argfile.display())]), None).unwrap();
 	assert_eq!(unit.stem, "app-0a1b");
 }
 
@@ -92,31 +92,76 @@ fn keys_linker_arguments_as_written() {
 		"-C",
 		"link-arg=-Wl,-rpath,/w/lib",
 		"-Clink-args=-Wl,-rpath,/w/x",
+		"-Clink_arg=-Wl,-rpath,/w/y",
+		"-C",
+		"link_args=-Wl,-rpath,/w/z",
+		"-Zpre-link-args=-Wl,-rpath,/w/p",
 		"-C",
 		"opt-level=3",
 	]);
-	let unit = Unit::plan(&os(&args)).unwrap();
+	let unit = Unit::plan(&os(&args), None).unwrap();
 	let embedded: Vec<&str> = unit
 		.args
 		.iter()
 		.filter(|(keying, _)| *keying == Keying::Embedded)
 		.map(|(_, arg)| arg.as_str())
 		.collect();
-	assert_eq!(embedded, ["link-arg=-Wl,-rpath,/w/lib", "-Clink-args=-Wl,-rpath,/w/x"]);
+	assert_eq!(
+		embedded,
+		[
+			"link-arg=-Wl,-rpath,/w/lib",
+			"-Clink-args=-Wl,-rpath,/w/x",
+			"-Clink_arg=-Wl,-rpath,/w/y",
+			"link_args=-Wl,-rpath,/w/z",
+			"-Zpre-link-args=-Wl,-rpath,/w/p",
+		]
+	);
 	assert!(unit.args.contains(&(Keying::Located, "--out-dir".into())));
 }
 
 #[test]
-fn keys_every_archive_in_native_search_directories() {
-	let dir = tempfile::tempdir().unwrap();
-	for name in ["libb.a", "a.lib", "liba.so", "notes.txt"] {
-		fs::write(dir.path().join(name), name).unwrap();
-	}
+fn reads_underscore_codegen_options() {
 	let mut args = CARGO.to_vec();
-	let native = format!("native={}", dir.path().display());
-	args.extend(["-L", &native, "-L", "dependency=/nowhere", "-L", "native=/nowhere"]);
-	let unit = Unit::plan(&os(&args)).unwrap();
-	assert_eq!(unit.statics, [dir.path().join("a.lib"), dir.path().join("libb.a")]);
+	args.extend(["-C", "extra_filename=-ffff"]);
+	assert_eq!(Unit::plan(&os(&args), None).unwrap().stem, "app-ffff");
+}
+
+#[test]
+fn keys_archives_in_the_crates_own_out_dir() {
+	let own = tempfile::tempdir().unwrap();
+	let sys = tempfile::tempdir().unwrap();
+	let out = own.path().join("out");
+	fs::create_dir(&out).unwrap();
+	for dir in [&out, &sys.path().to_owned()] {
+		for name in ["libb.a", "a.lib", "liba.so", "notes.txt"] {
+			fs::write(dir.join(name), name).unwrap();
+		}
+	}
+	fs::write(sys.path().join("libnamed.a"), "").unwrap();
+	let mut args = CARGO.to_vec();
+	let native = format!("native={}", out.display());
+	let all = sys.path().display().to_string();
+	args.extend([
+		"-L",
+		&native,
+		"-L",
+		&all,
+		"-L",
+		"dependency=/nowhere",
+		"-L",
+		"native=/nowhere",
+		"-l",
+		"static=named",
+	]);
+	let unit = Unit::plan(&os(&args), Some(&out)).unwrap();
+	// Another crate's search directory, as Cargo passes a `-sys` crate's to its dependents, adds only
+	// the archive an `-l static` names.
+	assert_eq!(
+		unit.statics,
+		[sys.path().join("libnamed.a"), out.join("a.lib"), out.join("libb.a")]
+	);
+	let unit = Unit::plan(&os(&args), None).unwrap();
+	assert_eq!(unit.statics, [sys.path().join("libnamed.a")]);
 }
 
 #[test]

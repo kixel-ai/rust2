@@ -29,12 +29,11 @@ use crate::{
 /// Bumped when the key or stored layout changes meaning.
 const VERSION: &str = "vango-shim/1";
 
-/// How the key hashes an environment variable rustc, a proc macro, or a linker driver may read without a
-/// dep-info record, or `None` for one it ignores.
-fn keyed_env(name: &str) -> Option<Keying> {
-	const EXACT: &[&str] = &[
-		"RUSTC_BOOTSTRAP",
-		"SDKROOT",
+/// How the key hashes an environment variable rustc, a proc macro, or, for a crate that `links`, a linker
+/// driver may read without a dep-info record, or `None` for one it ignores.
+fn keyed_env(name: &str, links: bool) -> Option<Keying> {
+	const COMPILER: &[&str] = &["RUSTC_BOOTSTRAP", "SDKROOT"];
+	const LINKER: &[&str] = &[
 		"LIBRARY_PATH",
 		"LD_RUN_PATH",
 		"COMPILER_PATH",
@@ -46,15 +45,17 @@ fn keyed_env(name: &str) -> Option<Keying> {
 		"ZERO_AR_DATE",
 	];
 	const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
-	// Cargo's own variables locate the package and its outputs. The toolchain's, such as `LD_RUN_PATH`
-	// or `NIX_LDFLAGS`, can reach the output as an rpath, so they key as written.
+	// Cargo's own variables locate the package and its outputs. The linker driver's, such as `LD_RUN_PATH`
+	// or `NIX_LDFLAGS`, can reach the output as an rpath, so they key as written, but only where a linker
+	// runs: a dev shell's per-checkout flags would otherwise split every library crate by worktree.
 	let located = name == "OUT_DIR"
 		|| name.starts_with("CLIPPY_")
 		|| name.starts_with("__CARGO_")
 		|| name.starts_with("CARGO") && name != "CARGO_MAKEFLAGS";
-	let embedded = EXACT.contains(&name)
+	let embedded = COMPILER.contains(&name)
 		|| name.ends_with("_DEPLOYMENT_TARGET")
-		|| name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part));
+		|| links
+			&& (LINKER.contains(&name) || name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part)));
 	if located {
 		Some(Keying::Located)
 	} else if embedded {
@@ -65,7 +66,8 @@ fn keyed_env(name: &str) -> Option<Keying> {
 }
 
 pub fn run(call: Call) -> ExitCode {
-	let unit = match Unit::plan(&call.args) {
+	let build_out = env::var_os("OUT_DIR").map(PathBuf::from);
+	let unit = match Unit::plan(&call.args, build_out.as_deref()) {
 		Ok(unit) => unit,
 		Err(_) => return replace(command(&call)),
 	};
@@ -291,7 +293,7 @@ impl<'a> Session<'a> {
 		let mut vars: Vec<(String, Keying, OsString)> = env::vars_os()
 			.filter_map(|(name, value)| {
 				let name = name.into_string().ok()?;
-				let keying = keyed_env(&name)?;
+				let keying = keyed_env(&name, unit.link.is_some())?;
 				Some((name, keying, value))
 			})
 			.collect();
