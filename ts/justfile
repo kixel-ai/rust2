@@ -136,7 +136,7 @@ bench checkout="" route="": (moq checkout)
     # The translators, built as a consumer installs them; bench/build.ts times each route's
     # build with them.
     cargo build --locked --quiet --release
-    cargo build --locked --quiet --release --manifest-path ../ffi/Cargo.toml --package rust2-ffi --package rust2-driver
+    cargo build --locked --quiet --release --manifest-path ../ffi/Cargo.toml
     cargo build --locked --quiet --package codec-fixture --example bench --release
     cargo build --locked --quiet --package task-fixture --example handoff --release
     # moq's hand-written TS imports its npm dependencies; its postinstall builds libav.

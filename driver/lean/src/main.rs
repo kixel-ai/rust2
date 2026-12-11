@@ -1,7 +1,7 @@
 //! rust2-lean: translate a pure subset of a crate's MIR to Lean 4.
 //!
 //! The binary is two programs, as the other drivers are. Run directly, it is the CLI: it
-//! runs `cargo check` on a package with itself as rustc's wrapper. Run by cargo as that wrapper, it
+//! runs `cargo check` on a package with itself as rustc. Run by cargo as that wrapper, it
 //! is rustc, which translates the package's library from the functions the CLI names once
 //! rustc has checked it.
 

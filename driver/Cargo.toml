@@ -8,14 +8,9 @@ repository = "https://github.com/kixel-ai/rust2"
 # A path dependency of the drivers: it only builds on
 # their pinned nightly.
 publish = false
-build = "rpath.rs"
 
 [package.metadata.rust-analyzer]
 rustc_private = true
-
-[[bin]]
-name = "rust2-rustc"
-path = "src/bin/rust2-rustc.rs"
 
 [dependencies]
 
