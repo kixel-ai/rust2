@@ -187,7 +187,7 @@ class Ts:
     """moq-net's codec through rust2-ts, type-checked with a TypeScript caller, run on Node."""
 
     name = "ts"
-    rev = pin("ts/fixtures/model/Cargo.toml", r'moq-net = \{[^\n]*\brev = "([0-9a-f]{40})"')
+    rev = pin("nightly/ts/fixtures/model/Cargo.toml", r'moq-net = \{[^\n]*\brev = "([0-9a-f]{40})"')
     edited = "rs/moq-net/src/coding/varint.rs"
 
     def native(self, consumer):
@@ -200,11 +200,11 @@ class Ts:
 
     def tools(self):
         # A release build, as consumers run it.
-        self.exe = self.run.binary(ROOT / "ts", "--release", "--bin", "rust2-ts")
+        self.exe = self.run.binary(ROOT / "nightly/ts", "--release", "--bin", "rust2-ts")
 
     def verifier(self):
-        # From ts/, as its recipe runs, which resolves a relative RUST2_TS_SYSROOT.
-        return self.exe, ROOT / "ts"
+        # From nightly/ts/, as its recipe runs, which resolves a relative RUST2_TS_SYSROOT.
+        return self.exe, ROOT / "nightly/ts"
 
     def clean(self, tree):
         for d in (self.out, tree / "target"):
@@ -214,14 +214,14 @@ class Ts:
         r, out = self.run, self.out
         for f in ("consumer.ts", "stale.ts"):
             (out / f).unlink(missing_ok=True)
-        r.stage("translate", self.exe, *self.translate(tree, out), cwd=ROOT / "ts")
-        (out / "tsconfig.json").write_text(f'{{ "extends": "{ROOT}/ts/runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }}\n')
+        r.stage("translate", self.exe, *self.translate(tree, out), cwd=ROOT / "nightly/ts")
+        (out / "tsconfig.json").write_text(f'{{ "extends": "{ROOT}/nightly/ts/runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }}\n')
         shutil.copy(HERE / f"consumers/{consumer}.ts", out / "consumer.ts")
         r.stage("tsc", "tsc", "-p", out)
         return r.stage("run", "node", out / "consumer.ts", capture=True).stdout.strip()
 
     def translate(self, tree, out):
-        return ["--config", ROOT / "ts/moq/ts.toml", "--manifest-path", tree / "rs/moq-net/Cargo.toml", "--out", out]
+        return ["--config", ROOT / "nightly/ts/moq/ts.toml", "--manifest-path", tree / "rs/moq-net/Cargo.toml", "--out", out]
 
     def generated(self, out):
         return {p.relative_to(out): p for p in out.rglob("*.ts*") if p.name not in ("consumer.ts", "stale.ts")}

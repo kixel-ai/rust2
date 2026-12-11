@@ -2,7 +2,7 @@
 
 ## Goal
 
-[rust2-ts](/ts/README.md) translates any pure safe-Rust crate's whole `pub` API with no `ts.toml`: the package is the crate it runs on, every `pub` item is a root, a `pub` type's `Display` and `Debug` come along with it, `[bind]` is retired, and `--cfg rust2_ts` is removed from `ts/src/profile.toml`.
+[rust2-ts](/nightly/ts/README.md) translates any pure safe-Rust crate's whole `pub` API with no `ts.toml`: the package is the crate it runs on, every `pub` item is a root, a `pub` type's `Display` and `Debug` come along with it, `[bind]` is retired, and `--cfg rust2_ts` is removed from `ts/src/profile.toml`.
 
 Non-goals: translating `unsafe`/compute crates like whole `moq-net` (including `zlib-rs` and Tokio's runtime), which stay on `rust2-wasm` per [ts-simplify](/quest/m1/ts-simplify/README.md).
 

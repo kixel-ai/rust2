@@ -35,7 +35,7 @@ export interface Tools {
 	ts: string;
 	/** rust2-ffi's release binary. */
 	ffi: string;
-	/** ts/, which `fixtures/` is in. */
+	/** nightly/ts/, which `fixtures/` is in. */
 	root: string;
 	/** Where the routes' files go. */
 	out: string;

@@ -1,30 +1,28 @@
 #!/usr/bin/env just --justfile
 #
 # The C exporter, invoked from the repo root as `just ffi <recipe>`. Its crates are members
-# of the nightly workspace, and its fixtures a workspace of their own, on rust-toolchain.toml's
-# nightly, which the dev shell exports as RUST2_TS_TOOLCHAIN; without it, rustup reads the same
-# file.
+# of the nightly workspace, and its fixtures a workspace of their own, on
+# nightly/rust-toolchain.toml's nightly, which the dev shell exports as RUST2_TS_TOOLCHAIN;
+# without it, rustup takes the same channel from RUSTUP_TOOLCHAIN, as these recipes run outside
+# nightly/, where rustup would read the stable workspace's file.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # mbx's Cargo shim, which the dev shell exports, stays ahead of the nightly so cargo still builds through it.
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
 export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
+nightly_match := replace_regex(read(source_directory() / "../nightly/rust-toolchain.toml"), '(?s).*\nchannel = "([^"]+)".*', '$1')
+export RUSTUP_TOOLCHAIN := if nightly_match =~ '^nightly-[0-9-]+$' { nightly_match } else { error("no nightly channel in nightly/rust-toolchain.toml") }
 clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
 # Clippy enforced from the compile itself, which the exporter and the tests share.
 clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver)
-# Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
-# for a command that would otherwise reach every module's: a recipe line's prefix. Paths
-# compare with forward slashes, as Windows' metadata names them with backslashes. Binary output
-# keeps Windows jq from adding CRs to the flags.
-own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq --binary -r --arg dir " + quote(file_name(source_directory()) + "/") + " '(.workspace_root | gsub(\"\\\\\\\\\"; \"/\")) as $root | [.packages[] | select(.manifest_path | gsub(\"\\\\\\\\\"; \"/\") | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
 
 # Every export a recipe runs but `run` builds its glue with the caller's RUST2_STD or this
 # checkout's runtime, which crates.io may not hold yet, in place of the published rust2-std.
-export RUST2_STD := env("RUST2_STD", source_directory() / "runtime" / "std")
+export RUST2_STD := env("RUST2_STD", source_directory() / "std")
 
 # The exporter. Building under clippy-driver with build.warnings=deny shares the compiled
-# binary with the `cargo build --bin` the fixture tests run (ffi/tests/fixtures/driver.rs), in the
+# binary with the `cargo build --bin` the fixture tests run (step/src/lib.rs), in the
 # environment they inherit from `nextest`; the driver itself clears both variables on inner cargo
 # calls so target crates never inherit them.
 exporter_env := "env " + clippy + " cargo"
@@ -37,20 +35,20 @@ exporter_env := "env " + clippy + " cargo"
 # on Linux and macOS, and on Windows, whose DLLs load through PATH, the sysroot's bin does.
 exporter := "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq --binary -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + (if os_family() == "windows" { "PATH=\"$(cygpath -u \"$(rustc --print sysroot)\")/bin:$PATH\" " } else { "" }) + "\"$rust2_ffi\""
 
-# `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
+# `cargo nextest run`, which bounds a hung test by nightly/.config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
 # Every recipe builds under clippy, since cargo rebuilds the workspace when its wrapper changes.
 nextest := clippy + " cargo nextest run --locked"
 # The exporter's integration tests, a package apart from it, which holds `--test fixtures`.
 tests := "-p rust2-ffi-tests"
 # The exporter's crates and its tests, which cargo run from this directory would otherwise
-# narrow to rust2-ffi.
-crates := "-p rust2-ffi -p rust2-extract -p rust2-ir " + tests
+# narrow to rust2-ffi. rust2-ir is the stable workspace's, which `just ci` checks there.
+crates := "-p rust2-ffi -p rust2-extract " + tests
 # The fixtures, a workspace of their own beside the nightly workspace, with their own lockfile.
 fixtures := "fixtures/Cargo.toml"
 
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
-# the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
+# the model fixture's in nightly/ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
 moq_rev := "ad55afde10fea23363751fe1b1426b4db38b6864"
 
 # Deny a future hard error while the moq pin can still move, and ask rustc which native
@@ -78,7 +76,7 @@ check:
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
-    {{ own }}cargo fmt --check $packages
+    cargo fmt --check {{ crates }}
     cargo fmt --check --all --manifest-path {{ fixtures }}
     cargo shear fixtures
     cargo sort --workspace --check --no-format fixtures
@@ -143,7 +141,7 @@ sanitize:
 # Apply formatters without changing program behavior.
 fix:
     cargo clippy --locked --fix --allow-staged --allow-dirty {{ crates }} --all-targets
-    {{ own }}cargo fmt $packages
+    cargo fmt {{ crates }}
     cargo fmt --all --manifest-path {{ fixtures }}
     cargo shear --fix fixtures
     cargo sort --workspace --no-format fixtures
@@ -454,7 +452,7 @@ bench-run rounds="3": mbx-shim mir-sysroot
     }
     build() {
         wipe
-        local ffi=../target/release/rust2-ffi
+        local ffi=../nightly/target/release/rust2-ffi
         local native=(--manifest-path .work/moq-ffi/Cargo.toml --out "$scratch/moq")
         local web=(--manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out "$scratch/moq-web")
         # Each export writes into an emptied output too, as the cold one does.

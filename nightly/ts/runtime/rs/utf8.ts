@@ -14,7 +14,7 @@ const ENCODE_SHORT = 64;
 
 /**
  * The longest byte run a loop decodes, past which `TextDecoder` wins in Chrome. Firefox's
- * wins at any length, but Chrome decides (`ts/README.md`).
+ * wins at any length, but Chrome decides (`nightly/ts/README.md`).
  */
 const DECODE_SHORT = 32;
 

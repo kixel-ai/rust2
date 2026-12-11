@@ -2,8 +2,8 @@
 #
 # The TypeScript driver, invoked from the repo root as `just ts <recipe>`. Its crate is a
 # member of the nightly workspace, and its fixtures workspaces of their own, on
-# rust-toolchain.toml's nightly, which the dev shell exports as RUST2_TS_TOOLCHAIN; without it,
-# rustup reads the same file.
+# nightly/rust-toolchain.toml's nightly, which the dev shell exports as RUST2_TS_TOOLCHAIN;
+# without it, rustup reads the same file, from the recipes' directory under nightly/.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -148,11 +148,11 @@ bench checkout="" route="": (moq checkout)
     # The translators, built as a consumer installs them; bench/build.ts times each route's
     # build with them.
     cargo build --locked --quiet --release
-    cargo build --locked --quiet --release --manifest-path ../ffi/Cargo.toml
+    cargo build --locked --quiet --release --manifest-path ../../ffi/Cargo.toml
     cargo build --locked --quiet --manifest-path {{ fixtures }} --target-dir ../target --package codec-fixture --example bench --release
     cargo build --locked --quiet --manifest-path {{ fixtures }} --target-dir ../target --package task-fixture --example handoff --release
     # moq's hand-written TS imports its npm dependencies; its postinstall builds libav.
     (cd "$src" && bun install --frozen-lockfile --ignore-scripts --filter @moq/net)
     # rust2-ffi's export builds with the checkout's rust2-std, as ffi/justfile's do.
-    RUST2_STD="$PWD/../ffi/std" bun bench/main.ts --rust2-ts ../target/release/rust2-ts --rust2-ffi ../target/release/rust2-ffi --moq "$src" --out target/bench \
+    RUST2_STD="$PWD/../../ffi/std" bun bench/main.ts --rust2-ts ../target/release/rust2-ts --rust2-ffi ../target/release/rust2-ffi --moq "$src" --out target/bench \
         --native ../target/release/examples/bench --task-native ../target/release/examples/handoff "${route[@]}"

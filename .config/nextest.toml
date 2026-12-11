@@ -1,4 +1,4 @@
-# rust2-std's unit tests, its own workspace, whose packages nextest.toml's filters don't name.
+# The stable workspace's tests; the drivers' are nightly/'s, with nightly/.config/nextest.toml.
 
 # A hung test fails at the bound instead of holding the run until the job's timeout.
 [profile.default]

@@ -4,7 +4,7 @@
 
 Add a configless `vango lint` subcommand (with `--fix`) built on `vango`'s shared workspace graph reader that parses `Cargo.toml`, `Cargo.lock`, and workspace sources once in memory to check manifest sorting, unused dependencies, and structural workspace boundaries in a single pass, replacing `rust2`'s `cargo-sort` and `cargo-shear` runs across all workspaces and cutting manifest/graph lint CPU for `rust2` and `moq-dev/moq`.
 
-Non-goals: replacing upstream `cargo-deny` (crate bans, advisories, licenses) or `cargo-hakari` (workspace-hack generation and diffing), introducing a new config file or per-repo ban DSL, or duplicating `rust2-lite`'s `rustc`-level compile-CPU boundary lints ([driver/lite/README.md](/driver/lite/README.md)).
+Non-goals: replacing upstream `cargo-deny` (crate bans, advisories, licenses) or `cargo-hakari` (workspace-hack generation and diffing), introducing a new config file or per-repo ban DSL, or duplicating `rust2-lite`'s `rustc`-level compile-CPU boundary lints ([driver/lite/README.md](/nightly/driver/lite/README.md)).
 
 ## Plan
 

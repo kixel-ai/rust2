@@ -317,7 +317,7 @@ still pays it.
 ### Leaf bodies
 
 A method's body, and a `Deref`'s on the way to a member, is a leaf when its MIR
-([`leaf.rs`](../../ffi/extract/src/leaf.rs)) calls only bodies proven the same way and core's
+([`leaf.rs`](../../nightly/extract/src/leaf.rs)) calls only bodies proven the same way and core's
 intrinsics that only compute, drops nothing whose drop runs other code, has no loop, no
 recursion, no assertion, and no static. So `demand.start()` and `group::Producer`'s
 `start`, through its `Deref`, are leaves, as are 91 more of the stand-in's methods and
@@ -592,7 +592,7 @@ What limits each shape:
 
 So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
 managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser
-codec is no part of the gap: [`just ts bench`](../../ts/README.md#bench) on the same host
+codec is no part of the gap: [`just ts bench`](../../nightly/ts/README.md#bench) on the same host
 decoded a frame header in 22 to 30 ns through rust2-wasm in Node, Chromium, and Firefox,
 amortized over the 50 to 60 headers one call decodes, within 3 ns of the hand-boundary wasm
 build with its copies, and a call of one group header, `group/lite-07`, paid 76 to 172 ns

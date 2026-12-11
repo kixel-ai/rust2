@@ -1458,7 +1458,7 @@ once, as natively, and on `rs.spawn`; its hand-written route is the same handoff
 promises, as moq's TypeScript writes it.
 
 An A/B run times another translator's output as one more route: run `just ts bench` in
-the other checkout, then pass its output directory, absolute or relative to `ts/`.
+the other checkout, then pass its output directory, absolute or relative to `nightly/ts/`.
 
 ```bash
 nix develop .#bench --command just ts bench --route main="$HOME/rust2-main/ts/target/bench"

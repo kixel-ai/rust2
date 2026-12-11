@@ -13,7 +13,7 @@ default:
 # Run a TypeScript driver recipe.
 [no-cd, positional-arguments]
 ts *args:
-    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ts/justfile") }} "$@"
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "nightly/ts/justfile") }} "$@"
 
 # Run an FFI exporter recipe.
 [no-cd, positional-arguments]
@@ -38,7 +38,7 @@ release *args:
 # Run a compiler driver recipe.
 [no-cd, positional-arguments]
 driver *args:
-    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "driver/justfile") }} "$@"
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "nightly/driver/justfile") }} "$@"
 
 # Lint what the branch changed since BASE: the merge group's base, or origin/main locally.
 check $BASE="":
@@ -80,9 +80,9 @@ fix:
     nixfmt flake.nix
     cargo shear --fix
     cargo sort --workspace --no-format
-    cargo fmt --manifest-path ffi/std/Cargo.toml
-    cargo shear --fix ffi/std
-    cargo sort --no-format ffi/std
+    cargo shear --fix nightly
+    cargo sort --workspace --no-format nightly
+    cargo fmt -p rust2-std -p rust2-ir -p rust2-step
     just ts fix
     just ffi fix
     just driver fix

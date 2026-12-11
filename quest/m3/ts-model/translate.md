@@ -2,7 +2,7 @@
 
 ## Goal
 
-[rust2-ts](/ts/README.md) translates `moq-net`'s model layer, with the workspace crates it
+[rust2-ts](/nightly/ts/README.md) translates `moq-net`'s model layer, with the workspace crates it
 calls (`kio`, with its clock), as it translates the codec today, with a differential harness
 and `frames.ts` workload, without regressing native Rust hot-path performance in `kio::log`
 or `moq_net::model::frame::Segment`.
@@ -25,7 +25,7 @@ model translation via standard single-threaded
 Prior settled context (carried from the epic before splitting `translate.md` and
 `routes.md`):
 
-- `u128` stays on the [wide-integer](/ts/README.md#design) representation (decided
+- `u128` stays on the [wide-integer](/nightly/ts/README.md#design) representation (decided
   2026-10-23).
 - `smallvec::SmallVec` maps into the runtime as `rs.Vec` under rule 2 of
   [m3's unsafe policy](/quest/m3/README.md) (decided 2026-11-07; rejected: `moq` dropping
