@@ -58,7 +58,7 @@ Public API: the translator's output for `moq-net`'s model.
 ## Waiting
 
 - Maintainer (action): replan the [model epic](/quest/m3/ts-model/README.md)'s 2026-12-07 and
-  2026-12-10 backend decisions with `/quest-plan`. Both rest on moq shipping single-threaded
+  2026-12-10 backend decisions. Both rest on moq shipping single-threaded
   `wasm32` safe backends for `kio::log` and `Segment`, but moq closed
   [moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103) as not planned on 2026-12-08:
   moq has no `wasm32` CI, and [moq-dev/moq#11091](https://github.com/moq-dev/moq/pull/11091)

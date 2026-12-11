@@ -16,7 +16,7 @@ Decided 2026-12-05 (maintainer, [PR #1403](https://github.com/kixel-ai/rust2/pul
 
 ## Waiting
 
-- Maintainer (action): replan this quest's Goal and Plan with `/quest-plan` before anyone starts it. A 2026-12-11 pre-start advisor found that the per-language `std` packages link no Rust and that each web export has its own wasm memory, so construction alone cannot intern. It also found that `Der::from_slice` and `CertificateDer::from_slice` are already interned, and that the quest should follow `check-once`. The findings are in [#1606](https://github.com/kixel-ai/rust2/issues/1606). Delete this item once the Plan names where interning happens.
+- Maintainer (action): replan this quest's Goal and Plan before anyone starts it. A 2026-12-11 pre-start advisor found that the per-language `std` packages link no Rust and that each web export has its own wasm memory, so construction alone cannot intern. It also found that `Der::from_slice` and `CertificateDer::from_slice` are already interned, and that the quest should follow `check-once`. The findings are in [#1606](https://github.com/kixel-ai/rust2/issues/1606). Delete this item once the Plan names where interning happens.
 
 ## Closes
 
