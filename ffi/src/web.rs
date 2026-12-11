@@ -39,7 +39,6 @@ use crate::ir::{Access, Closure, Collection, Family, Function, FutureOutput, Int
 use rust2_ir::{Package, StableHasher};
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
-const RN_RUNTIME: &str = include_str!("../runtime/rt.rn.ts");
 const NODE_RUNTIME: &str = include_str!("../runtime/rt.node.ts");
 const STD: &str = include_str!("../runtime/std.ts");
 const STD_PACKAGE: &str = include_str!("../runtime/std.json");
@@ -74,45 +73,37 @@ pub fn wasi() -> &'static [&'static str] {
 	})
 }
 
-/// What the generator writes: each TypeScript file by its name under `web/`, the Rust glue
-/// the crate's `web` or `node` feature builds, and React Native's JSI module, each of its
-/// native files by its path in the package.
+/// What the generator writes: each TypeScript file by its name under `web/`, and the Rust
+/// glue the crate's `web` or `node` feature builds.
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) files: Vec<(String, String)>,
 	pub(crate) glue: String,
-	pub(crate) jsi: Vec<(String, String)>,
 }
 
 /// What each generated file holds where its binding's glue contract goes, as hex digits, until
 /// [`seal`] writes it: control characters, which no name or doc a file holds carries.
 pub(crate) const GLUE: &str = "\u{1}rust2 glue\u{1}";
 
-/// Write the glue contract of a binding into each of its files, `files`, its Rust `glue`, and
-/// its `jsi` module: the C header's `contract` hashed with every one of them and `runtimes`,
-/// the sources the native side builds beside them, so a native build and TypeScript of
-/// different generations, even of one C header, refuse each other at `load`.
-fn seal(
-	contract: u64,
-	files: &mut [(String, String)],
-	glue: &mut String,
-	jsi: &mut [(String, String)],
-	runtimes: &[&str],
-) {
+/// Write the glue contract of a binding into each of its files, `files`, and its Rust `glue`:
+/// the C header's `contract` hashed with every one of them and `runtimes`, the sources the
+/// native side builds beside them, so a native build and TypeScript of different
+/// generations, even of one C header, refuse each other at `load`.
+fn seal(contract: u64, files: &mut [(String, String)], glue: &mut String, runtimes: &[&str]) {
 	let mut hasher = StableHasher::new();
 	hasher.write_u64(contract);
 	let mut part = |text: &str| {
 		hasher.write_usize(text.len());
 		hasher.write(text.as_bytes());
 	};
-	for (name, text) in files.iter().chain(jsi.iter()) {
+	for (name, text) in files.iter() {
 		part(name);
 		part(text);
 	}
 	part(glue);
 	runtimes.iter().for_each(|runtime| part(runtime));
 	let hex = format!("{:016x}", Hasher::finish(&hasher));
-	for text in (files.iter_mut().chain(jsi.iter_mut()).map(|(_, text)| text)).chain([glue]) {
+	for text in (files.iter_mut().map(|(_, text)| text)).chain([glue]) {
 		if text.contains(GLUE) {
 			*text = text.replace(GLUE, &hex);
 		}
@@ -301,7 +292,7 @@ pub(crate) fn node(abi: &Abi<'_>, facade: &Package, contract: u64) -> Result<Opt
 
 /// The targets Node's binding serves, one bit each: each native one whose pointer is 64 bits
 /// and little-endian, which lays out the C ABI's structs as its TypeScript reads them.
-pub(crate) fn node_mask(abi: &Abi<'_>) -> u64 {
+fn node_mask(abi: &Abi<'_>) -> u64 {
 	(abi.api.targets.iter().enumerate())
 		.filter(|(_, target)| node_target(target))
 		.fold(0u64, |mask, (i, _)| mask | 1 << i)
@@ -343,52 +334,8 @@ fn node_target(target: &str) -> bool {
 enum Mode {
 	/// The web's, over the `.wasm`.
 	Web,
-	/// React Native's, forwarding each call to its JSI module.
-	Jsi,
 	/// Node's, over the Node-API addon, reading the native C ABI's layouts.
 	Node,
-}
-
-/// React Native's TypeScript for `abi`'s items: the web's API, each function forwarding to
-/// the JSI module [`crate::jsi`] writes, serving every target but wasm32's; or none if the
-/// API serves no other.
-pub(crate) fn react_native(abi: &Abi<'_>, facade: &Package, contract: u64) -> Result<Option<Output>, String> {
-	let mask = native_mask(abi.api);
-	if mask == 0 {
-		return Ok(None);
-	}
-	emit(abi, facade, contract, mask, Mode::Jsi).map(Some)
-}
-
-/// The targets React Native's binding serves, one bit each: every one but wasm32's.
-pub(crate) fn native_mask(api: &crate::ir::Api) -> u64 {
-	(api.targets.iter().enumerate())
-		.filter(|(_, target)| !target.starts_with("wasm32"))
-		.fold(0u64, |mask, (i, _)| mask | 1 << i)
-}
-
-/// React Native's runtime: its own, with each region of the web's marked shared in place
-/// of its `// #shared` line.
-fn rn_runtime() -> String {
-	let mut shared = String::new();
-	let mut rest = RUNTIME;
-	while let Some(at) = rest.find("// #region shared\n") {
-		let body = &rest[at + "// #region shared\n".len()..];
-		let end = body
-			.find("// #endregion shared\n")
-			.expect("rt.ts closes each shared region");
-		shared.push_str(&body[..end]);
-		rest = &body[end..];
-	}
-	RN_RUNTIME.replacen("// #shared\n", &shared, 1)
-}
-
-/// `runtime` without the marks of the regions React Native's shares, which mean nothing to it.
-fn unshared(runtime: &str) -> String {
-	(runtime.lines())
-		.filter(|line| !matches!(*line, "// #region shared" | "// #endregion shared"))
-		.map(|line| format!("{line}\n"))
-		.collect()
 }
 
 /// Node's runtime: the web's, with each region `// #region web <name>` in place of the one
@@ -445,12 +392,10 @@ fn indices(mask: u64) -> Vec<String> {
 /// The TypeScript serving the targets of `mask`, as `mode`'s binding.
 fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -> Result<Output, String> {
 	let packages = &facade.name;
-	let jsi = mode == Mode::Jsi;
 	let node = mode == Mode::Node;
 	let mut g = Gen {
 		abi,
 		mask,
-		jsi,
 		node,
 		space: abi.space(if node { "node" } else { "web" }),
 		calls: BTreeMap::new(),
@@ -487,9 +432,8 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 	let space = g.space.clone();
 	let mut files = Vec::new();
 	let runtime = match mode {
-		Mode::Jsi => rn_runtime(),
-		Mode::Node => unshared(&node_runtime()),
-		Mode::Web => unshared(RUNTIME),
+		Mode::Node => node_runtime(),
+		Mode::Web => RUNTIME.to_string(),
 	};
 	files.push(("rt.ts".to_string(), runtime));
 	// The glue's helpers, which the modules import whole.
@@ -514,9 +458,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		module_imports(&body),
 		type_imports(&refs, "glue")
 	);
-	if !jsi {
-		files.push(("glue.ts".to_string(), glue));
-	}
+	files.push(("glue.ts".to_string(), glue));
 	// Each module's local name of each export it renames, which its own links name.
 	let locals: HashMap<String, HashMap<String, String>> = (g.modules.iter())
 		.map(|(name, module)| {
@@ -526,17 +468,14 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		.collect();
 	let mut index = g.modules.remove("index").unwrap_or_default();
 	let what = match mode {
-		Mode::Jsi => "for React Native",
 		Mode::Node => "for Node",
 		Mode::Web => "for the web",
 	};
 	let mut out = format!(
 		"// Generated by rust2-ffi: TypeScript over the C ABI of the pub API of {packages}, {what}. Do not edit.\n\n\
-		import * as rt from \"./rt.ts\";\n"
+		import * as rt from \"./rt.ts\";\n\
+		import * as g from \"./glue.ts\";\n"
 	);
-	if !jsi {
-		out.push_str("import * as g from \"./glue.ts\";\n");
-	}
 	if uses(&index.body, "std.") {
 		out.push_str(&std_import());
 	}
@@ -558,16 +497,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 			format!(" {} ", entries.join(", "))
 		}
 	};
-	if jsi {
-		let _ = write!(
-			out,
-			"\n/**\n * Install the JSI module the app's library holds into this JavaScript runtime, before any\n * other call, and check that it was built with this binding: React Native's TurboModule\n * `{module}` installs it, unless a host installed `globalThis.{global}` itself.\n */\nexport function load(): Promise<void> {{\n\treturn rt.load({{ global: \"{global}\", module: \"{module}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}] }});\n}}\n\n{}",
-			indices(mask).join(", "),
-			index.body,
-			global = crate::jsi::global(p),
-			module = crate::jsi::module(p),
-		);
-	} else if node {
+	if node {
 		let _ = write!(
 			out,
 			"\n/**\n * Load the Node-API addon `cargo build --features node` made of the crate this binding was\n * generated with, from `path`, before any other call, and check that it was built with this\n * binding. By default it is `{p}.node` beside this module, as the package holds it. Node,\n * Bun, and Deno load it.\n */\nexport function load(path: string | URL = new URL(\"./{p}.node\", import.meta.url)): Promise<void> {{\n\treturn rt.load(path, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports }});\n}}\n\n{}",
@@ -643,11 +573,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		}
 	}
 	// The native side, now, so the glue contract covers it with the TypeScript.
-	let (mut glue, mut jsi, runtimes): (String, Vec<(String, String)>, &[&str]) = match mode {
-		Mode::Jsi => {
-			let jsi = crate::jsi::generate(abi, packages, mask, &g.hosts, &g.holders)?;
-			(String::new(), jsi, &[])
-		}
+	let (mut glue, runtimes): (String, &[&str]) = match mode {
 		Mode::Node => {
 			let rust = format!(
 				"{}{}/// The glue contract, which `load` checks before any other call.\nfn {space}_contract() -> u64 {{\n\t0x{GLUE}\n}}\n\n",
@@ -664,7 +590,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 				&g.kind_frees,
 				&g.handle_frees,
 			);
-			(glue, Vec::new(), &[crate::node::STD, crate::node::RELAY])
+			(glue, &[crate::node::STD, crate::node::RELAY])
 		}
 		Mode::Web => {
 			let glue = format!(
@@ -682,10 +608,10 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 				#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_abort(ptr: *const u8, len: usize) {{\n\tlet text = unsafe {{ std::slice::from_raw_parts(ptr, len) }};\n\trt::fail(\"web\", &String::from_utf8_lossy(text))\n}}\n\n{}",
 				g.rust
 			);
-			(glue, Vec::new(), &[GLUE_RUNTIME])
+			(glue, &[GLUE_RUNTIME])
 		}
 	};
-	seal(contract, &mut files, &mut glue, &mut jsi, runtimes);
+	seal(contract, &mut files, &mut glue, runtimes);
 	// Each module's JavaScript and declarations, a share of the modules a thread.
 	let threads = std::thread::available_parallelism().map_or(1, usize::from);
 	let share = files.len().div_ceil(threads).max(1);
@@ -720,13 +646,8 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		names: g.locked,
 		files,
 		glue,
-		jsi,
 	})
 }
-
-/// The React Native release the JSI module is tested against, the oldest its package takes,
-/// as the module needs recent JSI, such as runtime data, and no older release is tested.
-const REACT_NATIVE: &str = "0.88.1";
 
 /// The npm package the binding is, named and versioned as the facade: each module by its
 /// name, the runtime as `<package>/rt`, and the module `cargo build` makes, which the
@@ -745,25 +666,6 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 			json(&facade.version),
 			json(&format!(
 				"The pub API of {} for Node, generated by rust2-ffi",
-				facade.name
-			)),
-			module("index"),
-			module("*"),
-			std_name = std_name,
-			std = std,
-		);
-	}
-	if mode == Mode::Jsi {
-		// Metro resolves `exports`, and the native sources build in the app: the JSI module
-		// through the podspec on iOS and `android/` on Android, with the TurboModule of the
-		// codegen spec `specs/` holds, and the Rust library built for each in `libs/`.
-		let turbo = crate::jsi::module(lib);
-		return format!(
-			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./*\": {}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"cpp\", \"include\", \"specs\", \"ios\", \"android\", \"libs\", \"*.podspec\", \"react-native.config.cjs\"],\n\t\"peerDependencies\": {{\n\t\t{std_name}: {std},\n\t\t\"react-native\": \">={REACT_NATIVE}\"\n\t}},\n\t\"codegenConfig\": {{\n\t\t\"name\": \"{turbo}Spec\",\n\t\t\"type\": \"modules\",\n\t\t\"jsSrcsDir\": \"specs\"\n\t}}\n}}\n",
-			json(&facade.name),
-			json(&facade.version),
-			json(&format!(
-				"The pub API of {} for React Native, generated by rust2-ffi",
 				facade.name
 			)),
 			module("index"),
@@ -877,9 +779,6 @@ struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// The API's targets the binding serves, one bit each.
 	mask: u64,
-	/// Whether it is React Native's, whose functions forward to its JSI module rather than
-	/// lowering into wasm's memory.
-	jsi: bool,
 	/// Whether it is Node's, which lowers into the memory its addon lends at the native C
 	/// ABI's layouts, whose pointers and `usize` are 64 bits.
 	node: bool,
@@ -1078,9 +977,9 @@ impl<'a> Gen<'a> {
 			Type::Bool => "boolean".to_string(),
 			Type::Int(Int::U64) | Type::NonZero(Int::U64) => "std.u64".to_string(),
 			Type::Int(Int::I64) | Type::NonZero(Int::I64) => "std.i64".to_string(),
-			// React Native's targets hold a `usize` of 64 bits, past a safe integer.
-			Type::Int(Int::Usize) | Type::NonZero(Int::Usize) if self.jsi || self.node => "std.u64".to_string(),
-			Type::Int(Int::Isize) | Type::NonZero(Int::Isize) if self.jsi || self.node => "std.i64".to_string(),
+			// Node's targets hold a `usize` of 64 bits, past a safe integer.
+			Type::Int(Int::Usize) | Type::NonZero(Int::Usize) if self.node => "std.u64".to_string(),
+			Type::Int(Int::Isize) | Type::NonZero(Int::Isize) if self.node => "std.i64".to_string(),
 			Type::F32 => "std.f32".to_string(),
 			Type::F64 => "std.f64".to_string(),
 			Type::Int(_) | Type::NonZero(_) | Type::Char => "number".to_string(),
@@ -1774,7 +1673,7 @@ impl<'a> Gen<'a> {
 
 	/// What `ty` crosses as if a hash collection held as a `Map` or `Set`.
 	fn native(&self, ty: &Type) -> Option<Native> {
-		native(ty, self.jsi || self.node)
+		native(ty, self.node)
 	}
 
 	/// Node's `usize` or `isize` type `ty` as the 64-bit integer it is there.
@@ -3208,10 +3107,10 @@ impl Gen<'_> {
 			);
 			self.locked
 				.insert(format!("const {}", constant.path.join("::")), name.clone());
-			// React Native's targets hold a `usize` of 64 bits, as `tt` types one.
+			// Node's targets hold a `usize` of 64 bits, as `tt` types one.
 			let literal = match constant.value {
-				Literal::Int(Int::Usize, v) if self.jsi || self.node => Literal::Int(Int::U64, v),
-				Literal::Int(Int::Isize, v) if self.jsi || self.node => Literal::Int(Int::I64, v),
+				Literal::Int(Int::Usize, v) if self.node => Literal::Int(Int::U64, v),
+				Literal::Int(Int::Isize, v) if self.node => Literal::Int(Int::I64, v),
 				literal => literal,
 			};
 			let value = match literal {
@@ -3237,19 +3136,8 @@ impl Gen<'_> {
 			if local != name {
 				self.out().renames.insert(local.clone(), name.clone());
 			}
-			// React Native's one package serves each of its targets, so one only some have is
-			// a function, which throws on any other, as a function the target lacks does: an
-			// `export const` cannot throw.
-			let declared = match constant.on.0 & self.mask == self.mask {
-				true => format!("export const {local}: {ty} = {value};"),
-				false => format!(
-					"export function {local}(): {ty} {{\n\trt.on([{}], \"{}\");\n\treturn {value};\n}}",
-					indices(constant.on.0 & self.mask).join(", "),
-					abi.constant(&constant.path)
-				),
-			};
 			let code = format!(
-				"{}{declared}\n\n",
+				"{}export const {local}: {ty} = {value};\n\n",
 				docs(&constant.docs, constant.deprecated.as_deref(), "")
 			);
 			self.out().body.push_str(&code);
@@ -3686,39 +3574,26 @@ impl Gen<'_> {
 			}
 		};
 		// Each function emitted for the trait `t` as `member`, recorded as the trait's.
-		// What React Native's function returns of its JSI module's C function `what`, which
-		// takes the trait's parameters.
-		let bare = self.bare(c_).to_string();
-		let forward = move |what: &str, args: &str| format!("rt.n.{bare}_{what}({args})");
-		let mut emit = |g: &mut Self,
-		                t: &str,
-		                member: &str,
-		                doc: &str,
-		                params: &str,
-		                ret_t: &str,
-		                body: Vec<String>,
-		                fwd: String| {
-			crate::lock::trait_member(&mut g.locked, abi.api.shown(ty), t, member);
-			taken.insert(member.to_string());
-			let (local, rename) = match RESERVED.contains(&member) {
-				true => (format!("{member}$"), true),
-				false => (member.to_string(), false),
+		let mut emit =
+			|g: &mut Self, t: &str, member: &str, doc: &str, params: &str, ret_t: &str, body: Vec<String>| {
+				crate::lock::trait_member(&mut g.locked, abi.api.shown(ty), t, member);
+				taken.insert(member.to_string());
+				let (local, rename) = match RESERVED.contains(&member) {
+					true => (format!("{member}$"), true),
+					false => (member.to_string(), false),
+				};
+				let body = g.frame(&body);
+				let body = match g.lacks(on, &format!("{name}.{member}")) {
+					Some(check) => format!("\t{check}\n{body}"),
+					None => body,
+				};
+				let code = format!("/** {doc} */\nexport function {local}({params}): {ret_t} {{\n{body}\n}}\n\n");
+				let module = g.out();
+				module.body.push_str(&code);
+				if rename {
+					module.renames.insert(local, member.to_string());
+				}
 			};
-			let body = match g.jsi {
-				true => indent(&fwd),
-				false => g.frame(&body),
-			};
-			let body = match g.lacks(on, &format!("{name}.{member}")) {
-				Some(check) => format!("\t{check}\n{body}"),
-				None => body,
-			};
-			let code = format!("/** {doc} */\nexport function {local}({params}): {ret_t} {{\n{body}\n}}\n\n");
-			let module = g.out();
-			module.body.push_str(&code);
-			if rename {
-				module.renames.insert(local, member.to_string());
-			}
-		};
 		let text = |g: &mut Self, what: &str| -> Vec<String> {
 			let mut lines = vec![this(g, "self", "a$")];
 			let ret = g.invoke(
@@ -3740,7 +3615,6 @@ impl Gen<'_> {
 				&format!("self: {name}"),
 				"string",
 				body,
-				format!("return {};", forward("to_string", "self")),
 			);
 		}
 		if t.debug {
@@ -3753,7 +3627,6 @@ impl Gen<'_> {
 				&format!("self: {name}"),
 				"string",
 				body,
-				format!("return {};", forward("debug", "self")),
 			);
 		}
 		if object && t.clone {
@@ -3773,7 +3646,6 @@ impl Gen<'_> {
 				&format!("self: {name}"),
 				&name,
 				lines,
-				format!("return {};", forward("clone", "self")),
 			);
 		}
 		let plain = matches!(ty, Type::Enum(i) if abi.api.enums[*i].plain());
@@ -3791,7 +3663,6 @@ impl Gen<'_> {
 				&format!("a: {name}, b: {name}"),
 				"boolean",
 				lines,
-				format!("return {};", forward("eq", "a, b")),
 			);
 			if t.hash {
 				let mut lines = vec![this(self, "self", "a$")];
@@ -3807,7 +3678,6 @@ impl Gen<'_> {
 					&format!("self: {name}"),
 					"std.u64",
 					lines,
-					format!("return {};", forward("hash", "self")),
 				);
 			}
 		}
@@ -3841,23 +3711,7 @@ impl Gen<'_> {
 					)
 				}
 			};
-			let fwd = match suffix {
-				"cmp" => format!("return {};", forward("cmp", "a, b")),
-				_ => format!(
-					"const c$ = {};\nreturn c$ === 2 ? undefined : c$;",
-					forward("partial_cmp", "a, b")
-				),
-			};
-			emit(
-				self,
-				t,
-				member,
-				doc,
-				&format!("a: {name}, b: {name}"),
-				ret_t,
-				lines,
-				fwd,
-			);
+			emit(self, t, member, doc, &format!("a: {name}, b: {name}"), ret_t, lines);
 		}
 		if t.default {
 			let ret_c = match object {
@@ -3877,8 +3731,7 @@ impl Gen<'_> {
 			let ret = self.invoke(&sig(what, &[], ret_c, false), Vec::new(), &mut lines);
 			let value = self.result(ty, &ret);
 			lines.push(format!("return {value};"));
-			let fwd = format!("return {};", forward("default", ""));
-			emit(self, "Default", "default", "Rust's `Default`.", "", &name, lines, fwd);
+			emit(self, "Default", "default", "Rust's `Default`.", "", &name, lines);
 		}
 	}
 }
@@ -4146,8 +3999,6 @@ impl Gen<'_> {
 					args.push(a);
 				}
 				// A promise whose value, once Rust's poll is ready, the glue sets in its slot.
-				// The JSI module converts it itself.
-				(Type::ValueFuture(_), _) if self.jsi => {}
 				(Type::ValueFuture(output), c) => {
 					let l = self.layout(c);
 					let set = self.value_future(output);
@@ -4399,16 +4250,7 @@ impl Gen<'_> {
 			self.out().renames.insert(local.clone(), member.clone());
 		}
 		let text = self.function_docs(function, text);
-		let body = match self.jsi {
-			// The JSI module lowers and lifts each value itself, by the C function's name.
-			true => {
-				let args: Vec<&str> = (receiver.map(|_| "self").into_iter())
-					.chain(names.iter().map(String::as_str))
-					.collect();
-				format!("\treturn rt.n.{}({});", self.bare(&c_name), args.join(", "))
-			}
-			false => self.frame(&lines),
-		};
+		let body = self.frame(&lines);
 		// Node's one package serves each of its targets: a function only some have fails on
 		// the others before it reaches Rust, as the library's target says.
 		let body = match self.lacks(function.on, &c_name) {
@@ -4472,25 +4314,18 @@ mod tests {
 	/// or to a runtime, seals otherwise, each file holding the same hex digits.
 	#[test]
 	fn seal_hashes_every_file() {
-		let sealed = |ts: &str, rust: &str, cpp: &str, runtime: &str| {
+		let sealed = |ts: &str, rust: &str, runtime: &str| {
 			let mut files = vec![("index.ts".to_string(), format!("glue: 0x{GLUE}n; {ts}"))];
 			let mut glue = format!("0x{GLUE} {rust}");
-			let mut jsi = vec![("cpp/api_jsi.cpp".to_string(), format!("0x{GLUE}ULL {cpp}"))];
-			seal(7, &mut files, &mut glue, &mut jsi, &[runtime]);
+			seal(7, &mut files, &mut glue, &[runtime]);
 			let hex = glue[2..18].to_string();
 			assert!(hex.bytes().all(|b| b.is_ascii_hexdigit()), "{glue}");
 			assert_eq!(files[0].1, format!("glue: 0x{hex}n; {ts}"));
-			assert_eq!(jsi[0].1, format!("0x{hex}ULL {cpp}"));
 			hex
 		};
-		let base = sealed("a", "b", "c", "d");
-		assert_eq!(base, sealed("a", "b", "c", "d"));
-		for other in [
-			sealed("a2", "b", "c", "d"),
-			sealed("a", "b2", "c", "d"),
-			sealed("a", "b", "c2", "d"),
-			sealed("a", "b", "c", "d2"),
-		] {
+		let base = sealed("a", "b", "c");
+		assert_eq!(base, sealed("a", "b", "c"));
+		for other in [sealed("a2", "b", "c"), sealed("a", "b2", "c"), sealed("a", "b", "c2")] {
 			assert_ne!(base, other);
 		}
 	}
@@ -4581,10 +4416,10 @@ mod tests {
 		assert_eq!(field_names(&fields(&["tag", "foo", "foo_"])), ["tag", "foo", "foo2"]);
 	}
 
-	/// React Native's package reads a constant some of its targets lack through a check of the
-	/// library's target, and keeps one they all have a constant.
+	/// Node's package keeps a constant all its targets have a constant, whatever targets it
+	/// does not serve lack, and refuses one some of its own lack, which has no form there.
 	#[test]
-	fn react_native_constant_on_some_targets() {
+	fn node_constant_on_some_targets() {
 		let constant = |name: &str, on: u64| crate::ir::Constant {
 			path: vec!["ns".into(), name.into()],
 			home: crate::ir::Home {
@@ -4599,8 +4434,8 @@ mod tests {
 		};
 		let mut api = crate::ir::Api::of(vec![]);
 		api.targets = [
-			"aarch64-linux-android",
-			"armv7-linux-androideabi",
+			"aarch64-unknown-linux-gnu",
+			"x86_64-unknown-linux-gnu",
 			"wasm32-unknown-unknown",
 		]
 		.map(String::from)
@@ -4612,16 +4447,19 @@ mod tests {
 			dir: Default::default(),
 			features: vec![],
 		};
-		// On both native targets, though not the web's, which the package does not serve;
-		// and on one of them alone.
-		api.constants = vec![constant("BOTH", 0b011), constant("WIDE", 0b101)];
-		let abi = Abi::new(&api, "ns");
-		let output = react_native(&abi, &facade, 0).unwrap().expect("a native target");
+		// On both of Node's targets, though not the web's, which the package does not serve.
+		api.constants = vec![constant("BOTH", 0b011)];
+		let output = node(&Abi::new(&api, "ns"), &facade, 0)
+			.unwrap()
+			.expect("a target Node serves");
 		let index = &output.files.iter().find(|(name, _)| name == "index.ts").unwrap().1;
 		assert!(index.contains("export const BOTH: boolean = true;"), "{index}");
+		// On one of them alone.
+		api.constants.push(constant("WIDE", 0b101));
+		let err = node(&Abi::new(&api, "ns"), &facade, 0).err().expect("WIDE is refused");
 		assert!(
-			index.contains("export function WIDE(): boolean {\n\trt.on([0], \"NS_WIDE\");\n\treturn true;\n}"),
-			"{index}"
+			err.contains("const `ns::WIDE` is missing on the Node target(s) x86_64-unknown-linux-gnu"),
+			"{err}"
 		);
 	}
 

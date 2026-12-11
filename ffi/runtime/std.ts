@@ -1,4 +1,4 @@
-// @rust2/std: what every rust2-ffi binding for the web, Node, and React Native shares, the
+// @rust2/std: what every rust2-ffi binding for the web and Node shares, the
 // same in every export, so two exports in one app agree on each type: Rust's integers past
 // 32 bits and its floats' NaNs, `Result`, `Duration`, addresses, `Bytes` a call returned,
 // the errors of run-time checks, and futures as promises. It names no export's C function:
@@ -498,8 +498,7 @@ export class Bytes {
 		if (--this.#h === 0) this.#lender?.free(this.#lent, this);
 	}
 
-	// The key, whose initializer hands out the accessors: not a static block, which React
-	// Native's Babel preset refuses.
+	// The key, whose initializer hands out the accessors.
 	static #minting = (() => {
 		bytesMade = (lender, lent, length, copy) => new Bytes(minting, lender, lent, length, copy);
 		bytesArgOf = (b, lender, hold) => {

@@ -36,8 +36,8 @@ replace it to accept a break.
 construct the export refuses, instead of exporting.
 
 rust2-ffi --std <dir> writes the std packages every export's bindings depend on, as this
-rust2-ffi holds them, instead: <dir>/web, the npm package @rust2/std, which the web, Node,
-and React Native bindings import.";
+rust2-ffi holds them, instead: <dir>/web, the npm package @rust2/std, which the web and Node
+bindings import.";
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
 	match try_run(args) {

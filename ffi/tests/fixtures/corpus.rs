@@ -452,9 +452,8 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 
 /// Build each language's binding of the export at `out`: C and C++ programs including its
 /// headers, compiled but not linked, since a library may call what this host lacks; the Kotlin compiled; the Python imported;
-/// the Go vetted; and the C# compiled for
-/// .NET and as Unity compiles it, with [`swift`] apart. Each check that passed replays while
-/// what it reads is unchanged.
+/// and the Go vetted, with [`swift`] apart. Each check that passed replays while what it reads
+/// is unchanged.
 fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'static str, Output)> {
 	let staticlib = built.lib.join(format!("lib{lib}.a"));
 	let include = out.join("include");
@@ -468,7 +467,6 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		&cpp,
 		format!("#include <{lib}.hpp>\n\nint main() {{\n\treturn 0;\n}}\n"),
 	);
-	let unity = manifest_dir().join("tests/unity.cs");
 	let checked = |stage, name: &str, reads: &[&Path], cmd: &mut Command| check(dir, stage, name, reads, cmd);
 	checked(
 		"C",
@@ -533,28 +531,6 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 				.env("GOTOOLCHAIN", "local"),
 		)?;
 	}
-	let csharp = out.join("csharp").join(format!("{lib}.cs"));
-	// Each compile references Rust2.Std.dll, which a change to `runtime/std.cs` rebuilds.
-	checked(
-		"C#",
-		"csharp",
-		&[&csharp, super::std_dll(super::Dotnet::Library)],
-		&mut super::csc_command(
-			super::Dotnet::Library,
-			&dir.join("csharp").join(format!("{lib}.dll")),
-			&[&csharp],
-		),
-	)?;
-	checked(
-		"C# for Unity",
-		"csharp-unity",
-		&[&csharp, &unity, super::std_dll(super::Dotnet::Unity)],
-		&mut super::csc_command(
-			super::Dotnet::Unity,
-			&dir.join("csharp-unity").join(format!("{lib}.dll")),
-			&[&csharp, &unity],
-		),
-	)?;
 	Ok(())
 }
 

@@ -8,7 +8,7 @@ Non-goals: splitting direct-FFI (`rust2-py`/`rust2-kt`) or JS/TS (`rust2-wasm`/`
 
 ## Plan
 
-Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ split the C-ABI backends onto stable Rust using short names (`rust2-c`, `rust2-cpp`, `rust2-swift`, `rust2-go`) after [delete-unused-ffi-targets](/quest/m0/delete-unused-ffi-targets.md) removes C# and Dart.
+Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ split the C-ABI backends onto stable Rust using short names (`rust2-c`, `rust2-cpp`, `rust2-swift`, `rust2-go`) after delete-unused-ffi-targets removes C# and Dart.
 Amended 2026-12-11 (maintainer, `/quest-plan` and PR #1602 review in `rust2`): ✅ gate only on [workspace-flip](/quest/m1/repo-restructure/workspace-flip.md) so each crate lands directly under `ffi/{c,cpp,swift,go}/` in the root stable workspace as a vertical slice (generator, runtime assets, target tests, `moq` check), making only path-only updates in `ffi/release/package.py` (including baseline archive path mappings for moved files such as `std.hpp`) so legacy std freeze and packaging checks stay green until [rust2-pack-targets](/quest/m1/repo-restructure/rust2-pack-targets.md) ports packaging to Rust right afterward.
 
 - Add `ffi/c` (`rust2-c`), `ffi/cpp` (`rust2-cpp`), `ffi/swift` (`rust2-swift`), and `ffi/go` (`rust2-go`) directly to the root stable workspace, all depending on `rust2-ir` and `rust2-c` with zero `rustc_private` dependencies.
@@ -19,5 +19,4 @@ Amended 2026-12-11 (maintainer, `/quest-plan` and PR #1602 review in `rust2`): �
 
 ## Required
 
-- [Delete C#/Unity and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - removes C# before splitting the remaining C-ABI backends
 - [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - provides the root stable workspace so new crates land once in their final layout

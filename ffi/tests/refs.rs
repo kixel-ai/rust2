@@ -685,16 +685,14 @@ fn shared_joins_walk_once() {
 fn home_node_is_its_thread_s() {
 	let cell: *const c_void = std::ptr::from_ref(Box::leak(Box::new(Cell::new(3u32)))).cast();
 	let get = |r: Ref| with(r, false, |c: &Cell<u32>| c.get());
-	// SAFETY: ids no thread holds, which this one acts as in turn.
-	let was = unsafe { rt::act(2 << 20) };
+	// Ids no thread holds, which this one acts as in turn.
+	let was = rt::act(2 << 20);
 	let first = Ref::new_local(cell, 0, &[], true);
-	// SAFETY: as above.
-	unsafe { rt::act(4 << 20) };
+	rt::act(4 << 20);
 	let second = Ref::new_local(cell, 0, &[], true);
 	assert_eq!(first, second);
 	assert_eq!(get(first), Ok(3));
-	// SAFETY: as above.
-	unsafe { rt::act(was) };
+	rt::act(was);
 	assert_eq!(get(first), Ok(3));
 	assert_eq!(
 		std::thread::spawn(move || get(first)).join().unwrap(),
@@ -713,14 +711,13 @@ fn not_send_stays_on_the_thread_itself() {
 	let m = Ref::new_mut(cell, 0, &[], false);
 	assert_eq!(with(shared, false, |c: &Cell<u32>| c.get()), Ok(3));
 	let other = std::thread::spawn(move || {
-		// SAFETY: this thread acts as the test's, which waits on it.
-		let was = unsafe { rt::act(me) };
+		// This thread acts as the test's, which waits on it.
+		let was = rt::act(me);
 		let got = (
 			with(shared, false, |c: &Cell<u32>| c.get()),
 			with_mut(m, |c: &mut Cell<u32>| c.get()),
 		);
-		// SAFETY: as above.
-		unsafe { rt::act(was) };
+		rt::act(was);
 		got
 	});
 	assert_eq!(other.join().unwrap(), (Err(Status::Thread), Err(Status::Thread)));

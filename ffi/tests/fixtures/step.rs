@@ -478,7 +478,6 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"NODE",
 		"DENO",
 		"BUN",
-		"DOTNET",
 		"DYLD_",
 		// The MIR sysroot a web export builds against, or else `-Zbuild-std`.
 		"RUST2_TS_SYSROOT",

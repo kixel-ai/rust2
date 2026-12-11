@@ -30,10 +30,6 @@ Implementation:
   - Update `flake.nix` (`workspaceSrc`, `workspaceStubs`, `packages.{ts,ffi,release,lite}`, `RUST2_TS_TOOLCHAIN` reading `nightly/rust-toolchain.toml`, `rust2-ts-std` reading `nightly/ts/src/profile.toml`), `justfile`, sub-justfiles, `sh/dispatch.sh`, `sh/coverage.py`, `sh/canary.sh`, `.github/workflows/*.yml`, `README.md`, `AGENTS.md`, and active quests that name the root nightly (`quest/m0/nightly-bump.md`, `quest/m2/driver-launcher-sysroot.md`, `quest/m2/ts-release/README.md`).
   - Verify `just ci` and `quest check` pass cleanly across both workspaces (and `sh/frozen.py` still catches edits to `ffi/std` and `kla`).
 
-## Required
-
-- [Delete C#/Unity and React Native targets from rust2-ffi](/quest/m0/delete-unused-ffi-targets.md) - avoids relocating deleted targets
-
 ## Related
 
 - [Warm foreign compiler daemons and cross-worktree action CAS in vangod](/quest/m1/vango/foreign-actions.md) - backs `step/` with `vango exec` foreign actions

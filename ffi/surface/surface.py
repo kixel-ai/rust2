@@ -5,13 +5,13 @@ usage: surface.py [--check] [--std <dir>] <export> <dir> [<file>...]
 Writes into <dir> one file per language the export generated, or only the files named: the
 declarations a caller of that language sees, without bodies, comments, or anything private,
 so a change to what a generator renders shows in the file's diff. With --check, it writes
-nothing and fails with the diff where <dir> differs. With --std, the web, Node, and React
-Native bindings' imports of `@rust2/std` read the declarations `rust2-ffi --std <dir>` wrote.
+nothing and fails with the diff where <dir> differs. With --std, the web and Node bindings'
+imports of `@rust2/std` read the declarations `rust2-ffi --std <dir>` wrote.
 
 Each comes from the language's own tool where one reads source: Python's `ast` for the
 stub a type checker reads, `go doc -all` for Go, and `tsc` for the declarations of the web
-binding, React Native's, and Node's. C, C++, Kotlin, Swift, and C# have none that runs
-without a build, so an outline of the generated source keeps each public declaration up to its body.
+binding and Node's. C, C++, Kotlin, and Swift have none that runs without a build, so an
+outline of the generated source keeps each public declaration up to its body.
 """
 
 import ast
@@ -28,8 +28,6 @@ from pathlib import Path
 
 # rust2-std's Swift package's source, which no export carries.
 STD_SWIFT = Path(__file__).resolve().parent.parent / "runtime" / "std.swift"
-# Rust2.Std's source, which every export's C# references rather than holds.
-STD_CSHARP = Path(__file__).resolve().parent.parent / "runtime" / "std.cs"
 
 
 class Malformed(Exception):
@@ -73,7 +71,7 @@ def scan(text, i, lang, code, masked, close):
             blank(code, i, end)
             blank(masked, i, end)
             i = end
-        elif c == '"' or (c == "'" and lang in ("cpp", "c", "kotlin", "csharp")):
+        elif c == '"' or (c == "'" and lang in ("cpp", "c", "kotlin")):
             i = string(text, i, lang, code, masked)
         elif close is not None and c == close and depth == 0:
             return i
@@ -110,8 +108,6 @@ def string(text, i, lang, code, masked):
     """Scan the string literal at `i`, masking its contents; return the offset past it."""
     if lang in ("c", "cpp") and i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_") and text[i - 1] == "R":
         raise Malformed("a C++ raw string")
-    if lang == "csharp" and (text[max(i - 1, 0):i] == "@" or text[max(i - 2, 0):i] == "@$" or text.startswith('"""', i)):
-        raise Malformed("a C# verbatim or raw string")
     quote = text[i]
     triple = lang in ("kotlin", "swift") and text.startswith(quote * 3, i)
     delim = quote * 3 if triple else quote
@@ -200,10 +196,6 @@ def assignment(masked):
         k = m.start()
         if k in top and not re.search(r"\boperator\s*\S*$", masked[:k]):
             return k
-    # C#'s expression body, not C++'s `operator<=>`.
-    for m in re.finditer(r"(?<!<)=>", masked):
-        if m.start() in top:
-            return m.start()
     return None
 
 
@@ -220,15 +212,10 @@ def c_header(text):
     return "".join(line.rstrip() + "\n" for line in code.splitlines() if line.strip())
 
 
-# C++ and C#: declarations end at `;` or a body's `}`, at any indentation.
+# C++: declarations end at `;` or a body's `}`, at any indentation.
 
 CPP_TYPE = re.compile(r"^(?:template\s*<.*?>\s*)?(class|struct|union|enum|namespace)\b(?!\s*\w+\s*\*)")
 ACCESS = re.compile(r"^(public|private|protected)$")
-# A C# declaration's modifiers, after its attributes, then a type's keyword.
-CSHARP_MODIFIERS = re.compile(
-    r"^(?:(?:public|internal|private|protected|static|sealed|abstract|unsafe|partial|readonly|ref|new|file|"
-    r"override|virtual|extern|const|implicit|explicit|async|volatile)\s+)*")
-CSHARP_TYPE = re.compile(r"(class|struct|interface|enum|namespace|record)\b")
 ATTRIBUTE = re.compile(r"\[\[.*?\]\]|\b[A-Z][A-Z0-9_]*\([^()]*\)")
 
 
@@ -237,55 +224,6 @@ def braced(text, lang):
     out = []
     Braced(code, masked, lang, out).scope(0, len(code), 0, "file", True)
     return "".join(line + "\n" for line in prune(out))
-
-
-def cs_defined(text, symbols):
-    """C# source as its compiler reads it with `symbols` defined: each `#if` of one symbol or
-    its negation resolved, with its `#else` and `#endif`, and the lines it leaves out blank."""
-    out, stack = [], []
-    for line in text.split("\n"):
-        s = line.strip()
-        m = re.fullmatch(r"#if\s+(!?)(\w+)", s)
-        if m:
-            stack.append(((m[2] in symbols) != bool(m[1]), False))
-        elif s == "#else":
-            if not stack or stack[-1][1]:
-                raise Malformed("an #else without its #if")
-            stack[-1] = (not stack[-1][0], True)
-        elif s == "#endif":
-            if not stack:
-                raise Malformed("an #endif without its #if")
-            stack.pop()
-        elif re.match(r"#(if|elif)\b", s):
-            raise Malformed(f"a condition other than one symbol: {s}")
-        else:
-            out.append(line if all(taken for taken, _ in stack) else "")
-            continue
-        out.append("")
-    if stack:
-        raise Malformed("an #if without its #endif")
-    return "\n".join(out)
-
-
-def cs_flavors(text, symbol):
-    """`text`'s outline with `symbol` defined and without, the lines only one has inside
-    `#if`, since a conditional the outline keeps can split a declaration from its attributes."""
-    on = braced(cs_defined(text, {symbol}), "csharp").splitlines()
-    off = braced(cs_defined(text, set()), "csharp").splitlines()
-    out = []
-    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, on, off, autojunk=False).get_opcodes():
-        if op == "equal":
-            out += on[i1:i2]
-            continue
-        first = (on[i1:i2] or off[j1:j2])[0]
-        indent = first[:len(first) - len(first.lstrip())]
-        out.append(f"{indent}#if {symbol}" if i2 > i1 else f"{indent}#if !{symbol}")
-        out += on[i1:i2]
-        if i2 > i1 and j2 > j1:
-            out.append(f"{indent}#else")
-        out += off[j1:j2]
-        out.append(f"{indent}#endif")
-    return "".join(line + "\n" for line in out)
 
 
 class Braced:
@@ -327,10 +265,7 @@ class Braced:
                         j += 1
                         continue
                     break
-                line = squash(code[i:j].replace("\\\n", " "))
-                # A C# warning's pragma is no API.
-                if not (self.lang == "csharp" and line.startswith("#pragma")):
-                    self.emit(level, line)
+                self.emit(level, squash(code[i:j].replace("\\\n", " ")))
                 i = hs = j
                 continue
             if c in "([" or c == "{" and depth > 0:
@@ -388,9 +323,6 @@ class Braced:
     def nested(self, hmask):
         """The kind of scope a `{` after `hmask` opens, or None for a body."""
         head = squash(hmask)
-        if self.lang == "csharp":
-            m = CSHARP_TYPE.match(cs_unmodified(head))
-            return m and m.group(1)
         if head.startswith('extern "') or head == "extern _":
             return "namespace"
         m = CPP_TYPE.match(head)
@@ -403,15 +335,10 @@ class Braced:
 
     def typed(self, header, hmask, kind, i, j, level):
         head = squash(header)
-        if self.lang == "csharp":
-            if kind != "namespace" and not cs_visible(squash(hmask)):
+        if kind == "namespace" and re.search(r"\b(detail|)$", head.split("{")[0]):
+            if re.fullmatch(r"namespace(\s+\w+)*\s+detail|namespace", head):
                 return
-            public = True
-        else:
-            if kind == "namespace" and re.search(r"\b(detail|)$", head.split("{")[0]):
-                if re.fullmatch(r"namespace(\s+\w+)*\s+detail|namespace", head):
-                    return
-            public = kind in ("struct", "union", "namespace", "enum")
+        public = kind in ("struct", "union", "namespace", "enum")
         self.emit(level, head + " {")
         start = i + 1
         if kind == "enum":
@@ -428,38 +355,6 @@ class Braced:
     def declaration(self, header, hmask, level, kind, body=None):
         head = squash(header)
         if not head:
-            return
-        if self.lang == "csharp":
-            if head.startswith("using ") or kind != "interface" and not cs_visible(squash(hmask)):
-                return
-            cut = assignment(hmask)
-            end = len(header) if cut is None or re.search(r"\bconst\b", cs_attributed(squash(hmask))) else cut
-            init = first(hmask[:end], re.compile(r"\)\s*:"))
-            if init is not None:
-                # A constructor's `: base(...)` or `: this(...)`.
-                end = init + 1
-            line = squash(header[:end])
-            # A property, by its accessors: a body of them, or an expression body's getter.
-            if not cs_parameters(hmask[:end]) and kind not in ("enum",):
-                if body is not None:
-                    # Its accessors, at its body's depth zero, each with the modifiers that keep it
-                    # visible outside the assembly.
-                    top = set(depth0(body))
-                    flat = "".join(c if k in top else " " for k, c in enumerate(body))
-                    # An accessor's expression body runs to its `;`, so a `set` inside it is no accessor.
-                    flat = re.sub(r"=>[^;]*", lambda m: "=>" + " " * (len(m.group()) - 2), flat)
-                    accessors = [" ".join(v.split() + [a]) for v, a in re.findall(
-                        r"(?:^|[;}\]\s])((?:(?:public|private|protected|internal)\s+)*)(get|set|init)\s*(?=[;{]|=>)", flat)
-                        if "private" not in v.split() and v.split() != ["internal"]]
-                    if not accessors:
-                        raise Malformed(f"a C# body that is no type, method, or property: {line[:80]}")
-                    line += " { " + " ".join(a + ";" for a in accessors) + " }"
-                    self.emit(level, line)
-                    return
-                if cut is not None and hmask[cut:cut + 2] == "=>":
-                    self.emit(level, line + " { get; }")
-                    return
-            self.emit(level, line + ";")
             return
         if (friended(hmask) and not self.friend(hmask)) or head.startswith("static_assert"):
             return
@@ -479,49 +374,6 @@ class Braced:
 
     def emit(self, level, line):
         self.out.append("\t" * level + line)
-
-
-def cs_attributed(head):
-    """A C# declaration's masked head without its attributes, each to its balanced `]`."""
-    i = 0
-    while head.startswith("[", i):
-        depth = 0
-        for k in range(i, len(head)):
-            depth += {"[": 1, "]": -1}.get(head[k], 0)
-            if depth == 0:
-                break
-        else:
-            raise Malformed(f"an unclosed C# attribute: {head[:80]}")
-        i = k + 1
-        while i < len(head) and head[i].isspace():
-            i += 1
-    return head[i:]
-
-
-def cs_unmodified(head):
-    """A C# declaration's head without its attributes and modifiers."""
-    head = cs_attributed(head)
-    return head[CSHARP_MODIFIERS.match(head).end():]
-
-
-def cs_parameters(hmask):
-    """Whether a C# member's header has a parameter list: a `(` at depth zero right after its
-    name, type parameters, or operator, where a tuple type's follows a space, `<`, or `,`."""
-    top = set(depth0(hmask))
-    return any(c == "(" and k in top and k > 0 and (
-        hmask[k - 1].isalnum() or hmask[k - 1] in "_>" or re.search(r"\boperator\s*\S+$", hmask[:k]))
-        for k, c in enumerate(hmask))
-
-
-def cs_visible(head):
-    """Whether a C# declaration's modifiers make it visible outside its assembly."""
-    head = cs_attributed(head)
-    modifiers = head[:CSHARP_MODIFIERS.match(head).end()]
-    # `private protected` reaches only subclasses in its own assembly, and a protected override
-    # nothing its base does not declare, such as a sealed object's of `RustObject`'s hooks.
-    if re.search(r"\bprotected\b", modifiers) and re.search(r"\boverride\b", modifiers):
-        return False
-    return re.search(r"\b(public|protected)\b", modifiers) is not None and re.search(r"\bprivate\b", modifiers) is None
 
 
 def qualified(hmask):
@@ -911,14 +763,7 @@ def undocumented(text):
     return "\n".join(out).strip("\n") + "\n\n"
 
 
-# The web binding, React Native's, and Node's: tsc's declarations of their modules.
-
-# What React Native's runtime imports of `react-native`, off a React Native app.
-REACT_NATIVE = """declare module "react-native" {
-  export type TurboModule = object;
-  export const TurboModuleRegistry: { getEnforcing<T>(name: string): T };
-}
-"""
+# The web binding and Node's: tsc's declarations of their modules.
 
 
 def posix(path):
@@ -931,9 +776,6 @@ def web_declarations(root, std):
     """`root`'s modules declared, each import of `@rust2/std` read from `std`'s declarations."""
     sources = sorted((p for p in root.glob("*.ts") if not p.name.endswith(".d.ts")), key=posix)
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
-        ambient = Path(tmp) / "ambient" / "react-native.d.ts"
-        ambient.parent.mkdir()
-        ambient.write_text(REACT_NATIVE, encoding="utf-8")
         options = {
             "declaration": True, "emitDeclarationOnly": True, "removeComments": True, "strict": True,
             "skipLibCheck": True, "target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"],
@@ -949,7 +791,7 @@ def web_declarations(root, std):
         config = Path(tmp) / "tsconfig.json"
         config.write_text(json.dumps({
             "compilerOptions": options,
-            "files": [str(p.resolve()) for p in [ambient, *sources]],
+            "files": [str(p.resolve()) for p in sources],
         }), encoding="utf-8")
         result = subprocess.run(["tsc", "--project", str(config)], capture_output=True, text=True)
         if result.returncode != 0:
@@ -985,24 +827,12 @@ def files(export, std=None):
     if kotlin:
         surfaces["kotlin.kt"] = lambda: joined(kotlin, lambda t: indented(t, "kotlin"), "// {}",
                                                lambda source: source.relative_to(export / "kotlin").as_posix())
-    for lang, glob, name, outline, label in [
-        ("swift", "swift/*.swift", "swift.swift", lambda t: indented(t, "swift"), "// {}"),
-        ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),
-    ]:
-        sources = sorted(export.glob(glob), key=posix)
+    swift = sorted(export.glob("swift/*.swift"), key=posix)
+    if swift:
         # rust2-std's Swift, Rust2Std, which every export's imports and re-exports, last.
-        if sources and lang == "swift":
-            sources.append(STD_SWIFT)
-        std_names = {STD_SWIFT: "Rust2Std/std.swift"}
-        if sources:
-            surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(
-                sources, outline, label, lambda source: std_names.get(source, source.name))
-    if "csharp.cs" in surfaces:
-        # Rust2.Std, the package every export's C# references, last, built with .NET 10's `NET`
-        # and without, for .NET Standard 2.1.
-        export_cs = surfaces["csharp.cs"]
-        surfaces["csharp.cs"] = lambda: export_cs() + "\n" + joined(
-            [STD_CSHARP], lambda t: cs_flavors(t, "NET"), "// {}", lambda _: "Rust2.Std")
+        surfaces["swift.swift"] = lambda: joined(
+            [*swift, STD_SWIFT], lambda t: indented(t, "swift"), "// {}",
+            lambda source: "Rust2Std/std.swift" if source == STD_SWIFT else source.name)
     # rust2_std's module, which every export's imports, last, by its path.
     python = (sorted(export.glob("python/*.py"), key=posix)
               + sorted(export.glob("python/rust2_std/*.py"), key=posix))
@@ -1013,8 +843,6 @@ def files(export, std=None):
         surfaces["go.txt"] = lambda: go_doc(export / "go")
     if (export / "web").is_dir():
         surfaces["web.d.ts"] = lambda: web_declarations(export / "web", std)
-    if (export / "react-native").is_dir():
-        surfaces["react-native.d.ts"] = lambda: web_declarations(export / "react-native", std)
     if (export / "node").is_dir():
         surfaces["node.d.ts"] = lambda: web_declarations(export / "node", std)
     return surfaces

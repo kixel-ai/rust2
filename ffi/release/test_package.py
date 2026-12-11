@@ -8,7 +8,6 @@ import io
 import json
 import os
 import plistlib
-import queue
 import re
 import shlex
 from pathlib import Path
@@ -1135,12 +1134,11 @@ class Std(unittest.TestCase):
         # whose builder writes release's package to compare.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            # std.cs, std.swift, and its module map for the base's builder, which writes every language's package; the C# and Swift packages'
-            # own test covers it, so the mocked packages below leave it out.
+            # The base's builder writes only the packages the check asks of it, so the Swift package,
+            # whose own test covers it and which the mocked packages below leave out, needs none of its files.
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
                          "ffi/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "ffi/runtime/std.py",
-                         "ffi/runtime/std.cs", "ffi/runtime/std.swift",
-                         "ffi/runtime/module.modulemap", "LICENSE-APACHE", "LICENSE-MIT",
+                         "LICENSE-APACHE", "LICENSE-MIT",
                          *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
@@ -1163,16 +1161,17 @@ class Std(unittest.TestCase):
                      "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
                      "python": {"rust2_std/__init__.py": module}}
             # The base's builder writes the same packages each time a commit is checked, so each
-            # commit's build, a C# compile among them, runs once rather than once per check.
+            # commit's build of them runs once rather than once per check.
             builds, build, built = Path(self.enterContext(tempfile.TemporaryDirectory())), package.std_built_at, {}
 
-            def built_once(base, _tmp):
+            def built_once(base, _tmp, languages):
                 commit = subprocess.run(["git", "rev-parse", "--verify", f"{base}^{{commit}}"], cwd=root, check=True,
                                         capture_output=True, text=True).stdout.strip()
-                if commit not in built:
-                    (builds / commit).mkdir()
-                    built[commit] = build(base, builds / commit)
-                return built[commit]
+                key = (commit, *languages)
+                if key not in built:
+                    (builds / "-".join(key)).mkdir()
+                    built[key] = build(base, builds / "-".join(key), languages)
+                return built[key]
 
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
                   mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ()),
@@ -1643,30 +1642,6 @@ class Std(unittest.TestCase):
                          "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
                 self.assertIn(f"{root}/{path}", names)
 
-    def test_the_csharp_package_is_the_assembly_for_each_framework(self):
-        version = package.std_version("csharp")
-        with tempfile.TemporaryDirectory() as tmp:
-            nupkg = package.std_csharp(Path(tmp))
-            self.assertEqual(nupkg.name, f"Rust2.Std.{version}.nupkg")
-            self.assertEqual(nupkg.read_bytes(), package.std_csharp(Path(tmp) / "again").read_bytes())
-            with zipfile.ZipFile(nupkg) as archive:
-                names = set(archive.namelist())
-                nuspec = archive.read("Rust2.Std.nuspec").decode()
-            for framework in ("net10.0", "netstandard2.1"):
-                self.assertIn(f"lib/{framework}/Rust2.Std.dll", names)
-                self.assertIn(f"lib/{framework}/Rust2.Std.xml", names)
-            self.assertLessEqual({"[Content_Types].xml", "_rels/.rels", "LICENSE-MIT", "LICENSE-APACHE"}, names)
-            self.assertIn(f"<version>{version}</version>", nuspec)
-            self.assertIn('<license type="expression">MIT OR Apache-2.0</license>', nuspec)
-            # A runtime declaring another ABI than std.h's is refused, as its package's version would lie.
-            source = Path(tmp) / "std.cs"
-            text = package.STD_FILES["csharp"]["std.cs"].read_text(encoding="utf-8")
-            abi, _ = package.std_parts("csharp", version)
-            source.write_text(text.replace(f"public static readonly uint Abi = {abi};", f"public static readonly uint Abi = {abi + 1};"))
-            with mock.patch.object(package, "STD_FILES", {**package.STD_FILES, "csharp": {"std.cs": source}}):
-                with self.assertRaisesRegex(SystemExit, f"holds std ABI {abi + 1}, and std.h {abi}"):
-                    package.std_csharp(Path(tmp) / "mismatched")
-
     def test_the_swift_package_is_rust2_std_over_std_hs_module(self):
         with tempfile.TemporaryDirectory() as tmp:
             archive = package.std_swift(Path(tmp))
@@ -1888,47 +1863,6 @@ COMDAT group section [   12] `.group' [_ZN4core3fmt5write17h0123E] contains 1 se
                 made.append(package.pack(root, Path(tmp) / f"out{n}{suffix}", 1_700_000_000, {"z.txt"}).read_bytes())
             self.assertEqual(made[0], made[1])
             self.assertEqual(made[2], made[3])
-
-
-class AppLog(unittest.TestCase):
-    """What the React Native consumer reads from the device's log, in logcat's brief format."""
-
-    def log(self, *lines):
-        log = object.__new__(package.Logcat)
-        log.lines, log.pid = queue.Queue(), None
-        for line in lines:
-            log.lines.put(line)
-        log.lines.put(None)
-        return log
-
-    def output(self, *lines):
-        with mock.patch("sys.stderr"):
-            return self.log(*lines).output()
-
-    START = ("--------- beginning of main", "I/ReactNativeJS( 4321): Running \"Consumer\"",
-             "I/ReactNativeJS( 4321): rust2: start")
-
-    def test_decodes_the_check_output(self):
-        self.assertEqual(self.output(*self.START, "I/ReactNativeJS( 4321): rust2: aGk=", "I/chromium( 4321): rust2: Ym9vbQ==",
-                                     "I/ReactNativeJS( 4321): rust2: exit 0"), b"hi")
-
-    def test_fails_on_the_apps_crash(self):
-        for line in ("F/libc    ( 4321): Fatal signal 6 (SIGABRT), code -6 in tid 4340 (1.ui)",
-                     "F/DEBUG   (  999): pid: 4321, tid: 4340, name: 1.ui  >>> dev.rust2.consumer <<<",
-                     "E/AndroidRuntime( 4321): Process: dev.rust2.consumer, PID: 4321"):
-            with self.subTest(line), self.assertRaisesRegex(SystemExit, "crashed"):
-                self.output(*self.START, line)
-
-    def test_ignores_another_process_crash(self):
-        self.assertEqual(self.output(
-            *self.START, "F/libc    (  777): Fatal signal 11 (SIGSEGV)",
-            "F/DEBUG   (  999): pid: 777, tid: 777, name: foo  >>> com.android.phone <<<",
-            "E/AndroidRuntime(  777): Process: com.android.phone, PID: 777",
-            "I/ReactNativeJS( 4321): rust2: exit 0"), b"")
-
-    def test_fails_on_a_nonzero_exit(self):
-        with self.assertRaisesRegex(SystemExit, "exit 1"):
-            self.output(*self.START, "I/ReactNativeJS( 4321): rust2: exit 1")
 
 
 class Sdist(unittest.TestCase):
@@ -2211,7 +2145,7 @@ class Template(unittest.TestCase):
     def test_web_lines_follow_the_scope(self):
         shipped = package.template(info("/src"), "rs/moq-ffi/Cargo.toml", "a" * 40, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi", "moq")
         self.assertIn("\n      web-manifest-path: rs/moq-ffi/Cargo.toml\n      scope: moq\n", shipped)
-        self.assertIn("@moq/moq-ffi on npm and JSR, and the React Native package, @moq/moq-ffi-rn on npm", shipped)
+        self.assertIn("@moq/moq-ffi on npm and JSR: delete both lines to ship none.", shipped)
         none = package.template(info("/src"), "rs/moq-ffi/Cargo.toml", "a" * 40, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi")
         self.assertIn("      # web-manifest-path: rs/moq-ffi/Cargo.toml\n", none)
         self.assertNotIn("\n      web-manifest-path:", none)
@@ -2510,61 +2444,6 @@ class Web(unittest.TestCase):
                 package.consume_python(check, Path(tmp) / "native.txt", None)
 
 
-
-class ReactNative(unittest.TestCase):
-    CMAKE = ("target_link_libraries(rust2_moq jsi reactnative react_codegen_Rust2MoqSpec\n"
-             "\t${CMAKE_CURRENT_SOURCE_DIR}/../libs/android/${ANDROID_ABI}/libmoq.a log dl m)\n")
-    PODSPEC = ('  s.source_files = "cpp/*.{h,cpp}", "ios/*.mm", "include/*.h"\n'
-               '  s.vendored_frameworks = "libs/ios/moq.xcframework"\n'
-               "  install_modules_dependencies(s)\nend\n")
-
-    def test_names_beside_the_web_package(self):
-        self.assertEqual(package.rn_package_name(info("/src"), "moq"), "@moq/moq-ffi-rn")
-        for scope in ("Moq", "-moq", ""):
-            with self.assertRaises(SystemExit):
-                package.rn_package_name(info("/src"), scope)
-        with self.assertRaises(SystemExit):
-            package.rn_package_name(info("/src", name="Moq"), "moq")
-
-    def test_cmake_links_what_rustc_names_beside_its_own(self):
-        linked = package.rn_cmake(self.CMAKE, "moq", "-lunwind -ldl -llog -lunwind -ldl -lm -lc")
-        self.assertIn("/libmoq.a log dl m unwind c)\n", linked)
-        self.assertEqual(package.rn_cmake(self.CMAKE, "moq", "-ldl -llog"), self.CMAKE)
-        with self.assertRaisesRegex(SystemExit, "update the packager"):
-            package.rn_cmake(self.CMAKE.replace(" log dl m", " log"), "moq", "-ldl")
-        with self.assertRaisesRegex(SystemExit, "unsupported"):
-            package.rn_cmake(self.CMAKE, "moq", "-ldl -Wl,--as-needed")
-
-    def test_podspec_links_frameworks_and_bundles_the_manifest(self):
-        spec = package.rn_podspec(self.PODSPEC, "moq", "-framework Security -framework CoreFoundation -liconv -lSystem -lc -lm "
-                                  "-framework Security", "Rust2MoqPrivacy")
-        self.assertIn('  s.frameworks = ["Security", "CoreFoundation"]\n  s.libraries = ["iconv", "System", "c", "m"]\n'
-                      '  s.resource_bundles = { "Rust2MoqPrivacy" => ["ios/PrivacyInfo.xcprivacy"] }\n'
-                      "  install_modules_dependencies(s)\nend\n", spec)
-        with self.assertRaisesRegex(SystemExit, "update the packager"):
-            package.rn_podspec(self.PODSPEC.replace("moq.xcframework", "other.xcframework"), "moq", "-lc", "Rust2MoqPrivacy")
-        with self.assertRaisesRegex(SystemExit, "unsupported"):
-            package.rn_podspec(self.PODSPEC, "moq", "-lc -weak_framework Foo", "Rust2MoqPrivacy")
-
-    def test_slices_agree_on_their_libraries(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            one, two = Path(tmp) / "one.txt", Path(tmp) / "two.txt"
-            one.write_text("-ldl -llog\n")
-            two.write_text("-ldl -llog\n")
-            self.assertEqual(package.agreed([one, two], "Android"), "-ldl -llog")
-            two.write_text("-ldl -llog -lz\n")
-            with self.assertRaisesRegex(SystemExit, "different native libraries"):
-                package.agreed([one, two], "Android")
-
-    def test_check_imports_the_package(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            check = Path(tmp) / "check.ts"
-            check.write_text('import * as moq from "./react-native/index.ts";\nimport * as Client from "./react-native/Client.ts";\n')
-            self.assertEqual(package.check_program(check, "@moq/moq-ffi-rn", "react-native"),
-                             'import * as moq from "@moq/moq-ffi-rn";\nimport * as Client from "@moq/moq-ffi-rn/Client";\n')
-            check.write_text('import * as moq from "./react-native/nested/index.ts";\n')
-            with self.assertRaises(SystemExit):
-                package.check_program(check, "@moq/moq-ffi-rn", "react-native")
 
 class SizeReport(unittest.TestCase):
     def test_reports_each_package_and_library_and_their_total(self):
