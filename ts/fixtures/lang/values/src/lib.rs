@@ -49,7 +49,7 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("counts::cloned_rcs", |_, data, out| counts::cloned_rcs(data, out)),
 		("counts::copies", |_, data, out| counts::copies(data, out)),
 		("counts::addressed_arcs", |_, data, out| {
-		counts::addressed_arcs(data, out)
+			counts::addressed_arcs(data, out)
 		}),
 		("counts::addressed_rcs", |_, data, out| counts::addressed_rcs(data, out)),
 		("counts::pointed_arcs", |_, data, out| counts::pointed_arcs(data, out)),
@@ -60,7 +60,8 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("cows::clone_froms", cows::clone_froms),
 		("cows::variants", cows::variants),
 		("defaults::defaults", |_, data, out| defaults::defaults(data, out)),
-		("drops::drops", drops::drops), ("drops::if_lets", drops::if_lets),
+		("drops::drops", drops::drops),
+		("drops::if_lets", drops::if_lets),
 		("holds::holds", holds::holds),
 		("manual::arcs", |_, data, out| manual::arcs(data, out)),
 		("manual::needs_drops", |_, data, out| manual::needs_drops(data, out)),
