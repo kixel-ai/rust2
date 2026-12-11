@@ -40,13 +40,12 @@ opt-level = 3
 [profile.dev.package.rust2-ir]
 opt-level = 3
 
-# rust2-ffi's integration tests: the loom models and the runtime's tests run the runtime's code
-# at this level, which their bounds in .config/nextest.toml were measured at.
-[profile.dev.package.rust2-ffi-tests]
-opt-level = 3
-
 # The loom models spend their time in loom's scheduler: optimized, the slowest takes about
 # 4 seconds here rather than 20, which keeps it well inside its bound on a hosted runner
-# beside the fixtures' builds and the coverage job's strace.
+# beside the fixtures' builds and the coverage job's strace. rust2-ffi-tests, which holds the
+# models and the runtime code they run, stays unoptimized: an edit to fixtures.rs rebuilds in
+# 3 CPU seconds rather than 44 at opt-level 1 and 69 at 3, while the models cost 25 CPU seconds
+# in all rather than 20, the slowest 6 (medians of 5 alternating trials,
+# bench/ffi/tests_opt_level.py), and the warm ffi test phase moved within its noise.
 [profile.dev.package.loom]
 opt-level = 3
