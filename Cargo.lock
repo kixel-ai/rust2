@@ -1713,6 +1713,7 @@ dependencies = [
  "oxc_sourcemap 9.0.0",
  "rust2-driver",
  "serde",
+ "serde_json",
  "toml",
 ]
 
