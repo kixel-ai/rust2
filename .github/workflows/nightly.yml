@@ -46,12 +46,23 @@ jobs:
     name: Gate (lean)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -102,12 +113,23 @@ jobs:
     name: Driver tests (Windows MSVC)
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - name: Install just and nextest
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
@@ -125,12 +147,23 @@ jobs:
     name: Packages
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -152,12 +185,23 @@ jobs:
     name: Benchmark
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -176,6 +220,9 @@ jobs:
     name: Stage moq's API (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -198,6 +245,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - if: runner.os == 'Linux'
         uses: ./.github/actions/nix
@@ -246,12 +301,23 @@ jobs:
     # The export takes about 37 minutes, its protocol scripts 11, and moq/moq.ts builds
     # Hermes from source first.
     timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -303,12 +369,23 @@ jobs:
     name: Shapes in every language
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -350,12 +427,23 @@ jobs:
     name: Web binding in browsers
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -368,12 +456,23 @@ jobs:
     name: Export to C under sanitizers and Miri
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -387,6 +486,9 @@ jobs:
     name: Export moq-net to C++ (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -404,6 +506,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       # No Nix: its dev shell would replace the system compiler under test. The runner's
       # rustup installs rust-toolchain.toml's channel.
@@ -443,12 +553,23 @@ jobs:
     name: Export to Kotlin on Android
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -530,12 +651,23 @@ jobs:
     name: React Native on Hermes
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -548,12 +680,23 @@ jobs:
     name: React Native on Android
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 
@@ -574,12 +717,23 @@ jobs:
     name: React Native on iOS
     runs-on: macos-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       # No Nix, as the C++ job: Xcode's toolchain builds the app. The runner's rustup
       # installs rust-toolchain.toml's channel, and the simulator's target.
@@ -645,12 +799,23 @@ jobs:
     name: Census moq-net and kio
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - uses: ./.github/actions/nix
 

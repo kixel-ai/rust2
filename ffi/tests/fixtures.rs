@@ -4643,9 +4643,6 @@ fn api_react_native_host() {
 	}
 }
 
-/// The React Native release the device tests' app is made with.
-const REACT_NATIVE: &str = "0.88.1";
-
 /// The api fixture's React Native package in a new React Native app, built for release, on
 /// the 64-bit Android device adb reaches: the package as `npm pack` makes it of the export,
 /// with the library the NDK builds for the device's ABI in its `libs/`, autolinked as an
@@ -4895,8 +4892,22 @@ fn react_native_export(dir: &Path, target: &str) -> PathBuf {
 }
 
 /// A new React Native app in `dir`, depending on the packed `package`, which runs
-/// `tests/react-native.ts` and its checks over the package.
+/// `tests/react-native.ts` and its checks over the package. `tests/react-native-app`'s
+/// `package-lock.json` pins every npm package the app installs, as `Cargo.lock` pins the
+/// crates: the app's own, and the CLI and template that make it, so no install resolves
+/// afresh from the registry, and only the reviewed tree's scripts run. A React Native bump
+/// regenerates both: the new template's `package.json` with the two devDependencies this one
+/// adds to it, then `npm install --package-lock-only`.
 fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
+	let files = manifest_dir().join("tests").join("react-native-app");
+	let manifest = files.join("package.json");
+	let lock = files.join("package-lock.json");
+	let pinned: serde_json::Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+	let ci = |dir: &Path| {
+		step::copy(&manifest, &dir.join("package.json"));
+		step::copy(&lock, &dir.join("package-lock.json"));
+		run(Command::new(NPM).args(["ci", "--silent"]).current_dir(dir));
+	};
 	let packed = run(Command::new(NPM)
 		.args(["pack", "--silent", "--pack-destination"])
 		.arg(dir)
@@ -4910,34 +4921,49 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
 	let app = dir.join("Consumer");
 	if !app.exists() {
-		run(Command::new("npx")
+		// The pinned CLI makes the app of the pinned template, both installed apart from it,
+		// and the app takes its place once checked, so a rerun never skips the check.
+		let tools = dir.join("tools");
+		ci(&tools);
+		let made = tools.join("Consumer");
+		step::remove(&made);
+		let modules = tools.join("node_modules").join("@react-native-community");
+		run(Command::new("node")
+			.arg(modules.join("cli/build/bin.js"))
+			.args(["init", "Consumer", "--version"])
+			.arg(pinned["dependencies"]["react-native"].as_str().unwrap())
+			.arg("--template")
+			.arg(modules.join("template"))
 			.args([
-				"--yes",
-				"@react-native-community/cli@21.0.0",
-				"init",
-				"Consumer",
-				"--version",
-				REACT_NATIVE,
-			])
-			.args([
+				"--skip-install",
 				"--skip-git-init",
 				"--install-pods",
 				"false",
 				"--package-name",
 				"dev.rust2.consumer",
 			])
-			.current_dir(dir));
+			.current_dir(&tools));
+		// The pinned manifest is the template's with the packages the check adds.
+		let template: serde_json::Value =
+			serde_json::from_slice(&std::fs::read(made.join("package.json")).unwrap()).unwrap();
+		for (section, packages) in ["dependencies", "devDependencies"].map(|s| (s, &template[s])) {
+			for (name, version) in packages.as_object().unwrap() {
+				assert_eq!(
+					&pinned[section][name], version,
+					"tests/react-native-app/package.json pins the template's {section} {name}"
+				);
+			}
+		}
+		std::fs::rename(&made, &app).unwrap();
+		step::remove(&tools);
 	}
+	ci(&app);
+	// The packed packages beside the pinned tree, whose `--offline` resolves nothing more.
 	run(Command::new(NPM)
-		.args([
-			"install",
-			"--silent",
-			"@babel/plugin-transform-explicit-resource-management@^7",
-		])
+		.args(["install", "--silent", "--offline"])
 		.arg(&std_tarball)
 		.arg(&tarball)
 		.current_dir(&app));
-	let files = manifest_dir().join("tests").join("react-native-app");
 	step::copy(&files.join("index.js"), &app.join("index.js"));
 	step::copy(&files.join("babel.config.js"), &app.join("babel.config.js"));
 	let check = app.join("check");
