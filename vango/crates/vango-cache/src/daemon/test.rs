@@ -341,7 +341,9 @@ async fn an_overflowing_upload_frees_its_share_for_uploads_that_fit() {
 	assert!(matches!(ready.unwrap(), Reply::Ready));
 	let (mut overflows, ready) = offer(&fixture, 0, "overflows", (share / 2 + 4 * MIB) as u64).await;
 	assert!(matches!(ready.unwrap(), Reply::Ready));
+	// The paused clock moves only once the daemon has staged every byte it was sent.
 	fits.write_all(&vec![7; share / 2]).await.unwrap();
+	tokio::time::sleep(Duration::from_millis(1)).await;
 	// The second overflows the share and drains the rest of its upload, which its peer has not sent yet.
 	overflows.write_all(&vec![7; share / 2 + MIB]).await.unwrap();
 	tokio::time::sleep(Duration::from_millis(1)).await;
