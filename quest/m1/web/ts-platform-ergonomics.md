@@ -2,15 +2,15 @@
 
 ## Goal
 
-Extend `@rust2/std` and generated TypeScript bindings (`web/`, `node/`, `react-native/`, and `rust2-ts`'s boundary) with `call.withSignal(signal)` on `std.Call<T>`, strict transferable `Uint8Array<ArrayBuffer>` vs `ReadonlyBytes` typing on owned byte copies, `Iterator.prototype` inheritance on owned-item lazy iterators, `std.scopedAsync` (`Symbol.asyncDispose` / `await using` with `SuppressedError`), and `isolatedDeclarations` + `erasableSyntaxOnly` verification before `moq` locks v1.
+Extend `@rust2/std` and generated TypeScript bindings (`web/`, `node/`, and `rust2-ts`'s boundary) with `call.withSignal(signal)` on `std.Call<T>`, strict transferable `Uint8Array<ArrayBuffer>` vs `ReadonlyBytes` typing on owned byte copies, `Iterator.prototype` inheritance on owned-item lazy iterators, `std.scopedAsync` (`Symbol.asyncDispose` / `await using` with `SuppressedError`), and `isolatedDeclarations` + `erasableSyntaxOnly` verification before `moq` locks v1.
 
-Non-goals: adding a trailing `{ signal?: AbortSignal }` parameter to every exported async function, auto-wiring Rust `async fn close` methods to `Symbol.asyncDispose`, Web Streams adapters or template-literal smart constructors (split to [web-streams-and-literals](/quest/m1/web/web-streams-and-literals.md)), or introducing external runtime dependencies into `@rust2/std`.
+Non-goals: adding a trailing `{ signal?: AbortSignal }` parameter to every exported async function, auto-wiring Rust `async fn close` methods to `Symbol.asyncDispose`, Web Streams adapters (split to [web-streams](/quest/m1/web/web-streams.md)), or introducing external runtime dependencies into `@rust2/std`.
 
 ## Plan
 
 Decided 2026-12-07 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
-- ✅ Add `call.withSignal(signal)` on `std.Call<T>` rather than a trailing `options?: { signal?: AbortSignal }` parameter on every exported async function, preserving 1:1 parameter arity across web, Node, React Native, and `rust2-ts` (rejected: trailing options parameter).
-- ✅ Limit `Symbol.asyncDispose` (`await using`) to `std.scopedAsync` / `AsyncDisposableStack` integration and Worker-hosted handles/instances (in [worker-proxy](/quest/m1/web/worker-proxy.md)), keeping Rust `Drop` strictly on `Symbol.dispose` (rejected: auto-wiring Rust `async fn close` methods).
+- ✅ Add `call.withSignal(signal)` on `std.Call<T>` rather than a trailing `options?: { signal?: AbortSignal }` parameter on every exported async function, preserving 1:1 parameter arity across web, Node, and `rust2-ts` (rejected: trailing options parameter).
+- ✅ Limit `Symbol.asyncDispose` (`await using`) to `std.scopedAsync` / `AsyncDisposableStack` integration, keeping Rust `Drop` strictly on `Symbol.dispose` (rejected: auto-wiring Rust `async fn close` methods).
 - ✅ Unify transferable owned byte arrays as standalone `Uint8Array<ArrayBuffer>` (never sharing an 8 KiB slab across `rust2-ts` boundaries, which [prune-std-and-boundary-ref](/quest/m1/ts-simplify/prune-std-and-boundary-ref.md) enforces by emitting non-slab buffers at `rust2-ts` crate boundaries) and borrowed `&[u8]` as `ReadonlyBytes` (`Ref<[u8]>` with `.slice(): Uint8Array<ArrayBuffer>` and `std.copyBytes()`).
 
 Implementation and verification:

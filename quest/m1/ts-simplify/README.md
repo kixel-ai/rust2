@@ -17,5 +17,5 @@ Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
 
 ## Related
 
-- [rust2-wasm](/quest/m2/wasm/README.md) - holds `dom-boundary-bench` and caller-sized relinking
+- [rust2-wasm](/quest/m2/wasm/README.md) - holds `dom-boundary-bench`
 - [Prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) - waits on this simplification epic

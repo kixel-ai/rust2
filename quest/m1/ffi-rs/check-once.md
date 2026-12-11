@@ -4,7 +4,7 @@
 
 Every binding checks a value Rust cannot hold once, where it converts into the runtime's
 type, as [AGENTS.md](/AGENTS.md) requires, rather than in each call it passes through: text,
-`char`, and `NonZero<T>` in Dart and TypeScript (web, Node, and React Native).
+`char`, and `NonZero<T>` in TypeScript (web and Node).
 
 Go, Python, and Kotlin check text, `char`, and `NonZero` as they are made: Go's `std.Str`,
 `std.Scalar`, and `std.NonZero[T]` are structs made by checking constructors, Python's
@@ -15,7 +15,7 @@ value classes checked in their constructors, which also wrap `usize`, `isize`, a
 (Kotlin's `rust2.std.InvalidValueException`). CPython's and JNI's glue pass a `Str`'s UTF-8
 to Rust as a `Buf::text` view, which `rust2-std` reads as text unchecked. The C ABI glue,
 Go's included, still checks the UTF-8 of each string a call takes, since any C caller
-reaches it, and Dart's and TypeScript's calls go through it.
+reaches it, and TypeScript's calls go through it.
 
 ## Plan
 
@@ -55,6 +55,7 @@ React Native's JSI glue now encodes each string's UTF-16 to UTF-8 in C++ (`utf8`
 the glue reads a `Str`'s bytes as an `ArrayBuffer` view and passes them to the checked C ABI,
 moving encoding and lone-surrogate checking into `Str`'s constructor so the glue converts nothing.
 
-Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit):
+Amended 2026-12-10 (maintainer, `/quest-plan` backlog and portfolio audits):
 - ✅ Drop the 2026-11-29 `std.Bool`/`std.U32` primitive alias requirement (matching Go, Python, and Kotlin already landed on `main`).
 - ✅ For TypeScript on unreleased ABI 2 (`0.2.0`), break `std.char` in place to accept a single Unicode scalar string (matching [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md)), rather than keeping ABI-1 numeric `std.char(number)` beside `std.charFrom`.
+- ✅ Scope the remaining work to TypeScript (web and Node) only after Dart and React Native were cut in [delete-unused-ffi-targets](/quest/m0/delete-unused-ffi-targets.md).

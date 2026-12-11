@@ -1,8 +1,8 @@
-# [S] Cache the four drivers' compiles by moving their code into libraries
+# [S] Cache the drivers' compiles by moving their code into libraries
 
 ## Goal
 
-Each of the four driver crates (`rust2-ffi`, `rust2-ts`, `rust2-lean`, `rust2-pub`) keeps its code in a library with a shim `src/main.rs`, so mbx serves their compiles on Linux and only the sub-second final link of each binary still bypasses it on the sysroot rpath.
+Each kept driver crate (`rust2-ffi` and `rust2-ts`) keeps its code in a library with a shim `src/main.rs`, so mbx serves their compiles on Linux and only the sub-second final link of each binary still bypasses it on the sysroot rpath.
 
 Non-goals: dropping or moving the rpath, modeling `-Wl,-rpath` in mbx, and splitting a driver into a launcher and a sibling driver.
 
@@ -21,7 +21,7 @@ Each `src/main.rs` shrinks to the entry point: `#![feature(rustc_private)]`, `ex
 
 `rust2-ffi`'s reuse key hashes the running executable (`ffi/src/reuse.rs`), which still changes whenever the library does, so the fixtures' caches stay correct with no change.
 
-Verify on Linux, where the bypass is: before and after, `mbx analyze` on the four-package build from an emptied target with a filled store. After, each driver's library is a hit and the only `unmodeled-link-argument` bypasses left are the four binaries' links; record both reports and the uncached seconds in the PR. Run each binary directly with `LD_LIBRARY_PATH` unset to show the rpath still serves it.
+Verify on Linux, where the bypass is: before and after, `mbx analyze` on the driver build (`rust2-ffi`, `rust2-ts`, plus any other driver still in the workspace before [delete-lean-and-pub](/quest/m0/delete-lean-and-pub.md) lands) from an emptied target with a filled store. After, each driver's library is a hit and the only `unmodeled-link-argument` bypasses left are the binaries' links; record both reports and the uncached seconds in the PR. Run each binary directly with `LD_LIBRARY_PATH` unset to show the rpath still serves it.
 
 ## Hosts
 
