@@ -4,7 +4,7 @@
 # on the same nightly, so a fixture's manifest reaches only its module; kla and rust2-std are
 # workspaces of their own on stable.
 [workspace]
-members = ["driver", "ffi", "ffi/extract", "ffi/ir", "ts"]
+members = ["driver", "driver/lite", "ffi", "ffi/extract", "ffi/ir", "ts"]
 resolver = "3"
 
 [workspace.package]

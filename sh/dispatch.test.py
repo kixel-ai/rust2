@@ -133,9 +133,15 @@ class SelectTests(unittest.TestCase):
         self.change("driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
+    def test_rust2_lite_sources_skip_the_drivers_dependents(self):
+        self.change("driver/lite/src/rules.rs")
+        self.assertEqual(self.select(), ["lint", "quest", "driver"])
+        self.change("driver/src/lib.rs")
+        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
+
     def test_cargo_discovery_paths_select_the_nightly_workspace(self):
         # Cargo loads every member's manifest and looks for its targets and README.
-        for path in ("ts/Cargo.toml", "ffi/ir/Cargo.toml"):
+        for path in ("ts/Cargo.toml", "ffi/ir/Cargo.toml", "driver/lite/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])

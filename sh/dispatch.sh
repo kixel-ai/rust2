@@ -190,8 +190,9 @@ else
             [[ -n "$standalone" && "$path" =~ ^($standalone)/ && ! "$path" =~ ^($standalone)/main\.rs$ ]] ||
                 echo "$path"
         done | grep . || true)
-        # ffi and ts build the driver front end, without its Just recipes.
-        front=$(grep -vE '^driver/justfile$' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without its Just recipes or rust2-lite
+        # beside it.
+        front=$(grep -vE '^driver/(lite/|justfile$)' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed

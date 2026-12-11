@@ -1,0 +1,26 @@
+[package]
+name = "rust2-lite"
+description = "Lint a workspace's crates against rust-lite's compile-CPU rules"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kixel-ai/rust2"
+# It only builds on the pinned nightly.
+publish = false
+build = "../rpath.rs"
+
+[package.metadata.rust-analyzer]
+rustc_private = true
+
+[[bin]]
+name = "rust2-lite"
+path = "src/main.rs"
+# A shim: the unit tests are the library's, and an empty harness would only link rustc_driver.
+test = false
+
+[dependencies]
+rust2-driver = { path = ".." }
+serde_json = "1.0.154"
+
+[lints]
+workspace = true
