@@ -279,7 +279,7 @@ class SelectTests(unittest.TestCase):
             ("kla", ["kla"]),
             ("vango", ["vango"]),
             ("release", ["release"]),
-            ("ffi/runtime/std", ["package", "ffi"]),
+            ("ffi/std", ["package", "ffi"]),
         ):
             with self.subTest(project=project):
                 self.change(f"{project}/rust-toolchain.toml")

@@ -182,7 +182,7 @@ fn runtime_names_swift() {
 /// [`runtime_names`]'s package and its export, made once per run for both its tests.
 fn runtime_names_exported() -> &'static (PathBuf, PathBuf) {
 	static EXPORTED: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
-	step::once(&EXPORTED, "runtime_names", runtime_names_export)
+	crate::TESTS.once(&EXPORTED, "runtime_names", runtime_names_export)
 }
 
 fn runtime_names_export() -> (PathBuf, PathBuf) {
@@ -567,6 +567,7 @@ fn check(
 ) -> Result<(), (&'static str, Output)> {
 	let stamp = dir.join("checks").join(format!("{name}.stamp"));
 	let output = step::Step {
+		tests: &crate::TESTS,
 		stamp: &stamp,
 		reads,
 		writes: &[],

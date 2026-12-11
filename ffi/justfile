@@ -1125,6 +1125,6 @@ standin checkout="" web="":
 # Check out the pinned moq revision in .work/moq, apart from `just ts`'s so neither recipe touches the other's checkout, copying the objects its clone already has.
 [private]
 moq-pin:
-    [ -d .work/moq/.git ] || git clone --quiet --filter=blob:none --reference-if-able ../ts/.work/moq --dissociate https://github.com/moq-dev/moq .work/moq
+    [ -d .work/moq/.git ] || git clone --quiet --filter=blob:none --reference-if-able ../nightly/ts/.work/moq --dissociate https://github.com/moq-dev/moq .work/moq
     GIT_NO_LAZY_FETCH=1 git -C .work/moq cat-file -e {{ moq_rev }}^{commit} 2> /dev/null || git -C .work/moq fetch --quiet origin {{ moq_rev }}
     git -C .work/moq checkout --quiet --detach {{ moq_rev }}

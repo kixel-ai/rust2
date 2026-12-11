@@ -25,7 +25,7 @@ WORK = ROOT / ".work/generation"
 OUT = ROOT / "target/generation"
 # Both FFI exports, timed and verifying, build against the checkout's rust2-std, which crates.io
 # may not hold yet.
-STD = {"RUST2_STD": str(ROOT / "ffi/runtime/std")}
+STD = {"RUST2_STD": str(ROOT / "ffi/std")}
 MOQ = "https://github.com/moq-dev/moq"
 # What the glue's `libmoq.a` links against, as `--print=native-static-libs` names it.
 NATIVE = (

@@ -154,5 +154,5 @@ bench checkout="" route="": (moq checkout)
     # moq's hand-written TS imports its npm dependencies; its postinstall builds libav.
     (cd "$src" && bun install --frozen-lockfile --ignore-scripts --filter @moq/net)
     # rust2-ffi's export builds with the checkout's rust2-std, as ffi/justfile's do.
-    RUST2_STD="$PWD/../ffi/runtime/std" bun bench/main.ts --rust2-ts ../target/release/rust2-ts --rust2-ffi ../target/release/rust2-ffi --moq "$src" --out target/bench \
+    RUST2_STD="$PWD/../ffi/std" bun bench/main.ts --rust2-ts ../target/release/rust2-ts --rust2-ffi ../target/release/rust2-ffi --moq "$src" --out target/bench \
         --native ../target/release/examples/bench --task-native ../target/release/examples/handoff "${route[@]}"

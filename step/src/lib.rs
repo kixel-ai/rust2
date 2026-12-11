@@ -1,9 +1,13 @@
-//! Build steps the tests run, each replayed from a stamp while what it reads is unchanged,
-//! and file writes that leave a file alone when it already holds what they would write.
+//! Build steps a driver's integration tests run, each replayed from a stamp while what it reads
+//! is unchanged, and file writes that leave a file alone when it already holds what they would
+//! write.
 //!
 //! The target directory's `tmp`, where the steps write, persists between runs, so a second
 //! run of the tests compiles and links nothing it did not change. Keys are on content, not
 //! mtimes: the export rewrites nothing unchanged, but a copy or a checkout still moves them.
+//!
+//! The tests name their driver and Cargo's directories for them with [`tests!`], which reads
+//! what Cargo gives only an integration test: a library cannot.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -18,20 +22,80 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-#[path = "driver.rs"]
-mod driver;
+/// A driver's integration tests: the driver they run and where Cargo builds them. Made by
+/// [`tests!`] in the tests' own crate, once, as a `static`.
+pub struct Tests {
+	/// The driver's package, whose directory holds the tests' package.
+	driver: &'static str,
+	/// The tests' package's directory, `CARGO_MANIFEST_DIR`.
+	manifest: &'static str,
+	/// The target directory's `tmp`, `CARGO_TARGET_TMPDIR`, which Cargo names only to an
+	/// integration test.
+	tmp: &'static str,
+}
+
+/// The [`Tests`] of the integration test this expands in, which run the driver `$driver`.
+#[macro_export]
+macro_rules! tests {
+	($driver:expr) => {
+		$crate::Tests::new($driver, env!("CARGO_MANIFEST_DIR"), env!("CARGO_TARGET_TMPDIR"))
+	};
+}
+
+impl Tests {
+	/// The tests of `driver` in the package at `manifest`, whose target's `tmp` is `tmp`: use
+	/// [`tests!`], which names Cargo's.
+	pub const fn new(driver: &'static str, manifest: &'static str, tmp: &'static str) -> Self {
+		Self { driver, manifest, tmp }
+	}
+
+	/// The driver's package's directory, which holds the tests' package.
+	pub fn driver_dir(&self) -> &'static Path {
+		Path::new(self.manifest).parent().unwrap()
+	}
+
+	/// The target directory the tests and the driver build in.
+	fn target(&self) -> &'static Path {
+		Path::new(self.tmp).parent().unwrap()
+	}
+
+	/// The tests' scratch, apart from every other driver's in the target's shared `tmp`.
+	pub fn scratch(&self) -> PathBuf {
+		let dir = Path::new(self.tmp).join(self.driver);
+		std::fs::create_dir_all(&dir).unwrap();
+		dir
+	}
+}
 
 /// A build step: its stamp holds the key it last ran with, what it printed, and a digest of
 /// what it wrote, so a run with the same key replays that output instead of running it.
-pub(crate) struct Step<'a> {
+pub struct Step<'a> {
+	/// The tests whose step it is, which a program they built is known by.
+	pub tests: &'a Tests,
 	/// Where the key and the output are kept between runs.
-	pub(crate) stamp: &'a Path,
+	pub stamp: &'a Path,
 	/// The files and directories the step reads besides its program, by content.
-	pub(crate) reads: &'a [&'a Path],
+	pub reads: &'a [&'a Path],
 	/// The files and directories it writes, which a replay needs as it left them; each is
 	/// removed before the step runs, so nothing an earlier run wrote outlives it, unless the
 	/// step updates them itself.
-	pub(crate) writes: &'a [&'a Path],
+	pub writes: &'a [&'a Path],
+}
+
+/// What `cmd` printed, run to its end.
+pub fn output(cmd: &mut Command) -> Output {
+	cmd.output().unwrap_or_else(|err| panic!("running {cmd:?}: {err}"))
+}
+
+/// Asserts `cmd` succeeded, printing what it printed if not.
+pub fn check(cmd: &Command, output: &Output) {
+	assert!(
+		output.status.success(),
+		"{cmd:?} failed with {}:\n{}{}",
+		output.status,
+		String::from_utf8_lossy(&output.stdout),
+		String::from_utf8_lossy(&output.stderr)
+	);
 }
 
 impl Step<'_> {
@@ -39,7 +103,7 @@ impl Step<'_> {
 	/// thread case or a protocol script: under `RUST2_FRESH`, which the nightly sets, it
 	/// forgets its last run, so the nightly samples scheduling afresh each day while edits
 	/// and the merge queue replay it.
-	pub(crate) fn scheduled(self) -> Self {
+	pub fn scheduled(self) -> Self {
 		if std::env::var_os("RUST2_FRESH").is_some() {
 			remove(self.stamp);
 		}
@@ -47,37 +111,37 @@ impl Step<'_> {
 	}
 
 	/// The output of `cmd`, which must succeed.
-	pub(crate) fn run(&self, cmd: &mut Command) -> Output {
+	pub fn run(&self, cmd: &mut Command) -> Output {
 		let output = self.attempt(cmd);
-		super::check(cmd, &output);
+		check(cmd, &output);
 		output
 	}
 
 	/// The output of `cmd`, replayed only where it succeeded, for a caller that reports a
 	/// failure rather than panicking on it.
-	pub(crate) fn attempt(&self, cmd: &mut Command) -> Output {
+	pub fn attempt(&self, cmd: &mut Command) -> Output {
 		self.execute(cmd, true, false)
 	}
 
 	/// The output of `cmd`, which must succeed, left to update its writes in place, as the
 	/// exporter does: it rewrites only what changed and prunes what it no longer writes, so a
 	/// build reading its files sees new times only where their content changed.
-	pub(crate) fn update(&self, cmd: &mut Command) -> Output {
+	pub fn update(&self, cmd: &mut Command) -> Output {
 		let output = self.execute(cmd, true, true);
-		super::check(cmd, &output);
+		check(cmd, &output);
 		output
 	}
 
 	/// The output of `cmd`, which the test expects to fail, as a compile of a broken case.
-	pub(crate) fn output(&self, cmd: &mut Command) -> Output {
+	pub fn output(&self, cmd: &mut Command) -> Output {
 		self.execute(cmd, false, false)
 	}
 
 	/// Runs `check`, which runs programs as `cmd` does over `reads` and panics where what one
 	/// did is wrong, unless it passed last with the same key and its writes are intact.
 	/// A check that fails keeps no stamp.
-	pub(crate) fn check(&self, cmd: &Command, check: impl FnOnce()) {
-		let key = key(cmd, self.reads);
+	pub fn check(&self, cmd: &Command, check: impl FnOnce()) {
+		let key = key(self.tests, cmd, self.reads);
 		if let Err(miss) = self.replay(&key) {
 			self.missed(&miss);
 		} else {
@@ -99,7 +163,7 @@ impl Step<'_> {
 	/// expected failure is kept only while the test passes, as its caller checks it is the
 	/// right one afterwards: see [`unless_panicking`].
 	fn execute(&self, cmd: &mut Command, success: bool, in_place: bool) -> Output {
-		let key = key(cmd, self.reads);
+		let key = key(self.tests, cmd, self.reads);
 		if !success {
 			unless_panicking(self.stamp);
 		}
@@ -115,7 +179,7 @@ impl Step<'_> {
 				remove(path);
 			}
 		}
-		let output = super::output(cmd);
+		let output = output(cmd);
 		let ended = output.status.code().is_some() || (!success && aborted(output.status));
 		if output.status.success() == success && ended {
 			self.record(&key, &output);
@@ -255,7 +319,7 @@ thread_local! {
 
 /// What `f` returns or the panic it raises, which the test expects of it, as `catch_unwind`
 /// gives them; that panic, unlike any other, keeps the expected failures' stamps.
-pub(crate) fn caught<R>(f: impl FnOnce() -> R) -> std::thread::Result<R> {
+pub fn caught<R>(f: impl FnOnce() -> R) -> std::thread::Result<R> {
 	CATCHING.set(true);
 	let result = catch_unwind(AssertUnwindSafe(f));
 	CATCHING.set(false);
@@ -319,9 +383,9 @@ fn status(raw: i64) -> ExitStatus {
 /// What a step's output depends on besides its own files: its program, by path and version
 /// or, for one the tests built, its bytes, its arguments, directory, and environment, and
 /// the content of each file it `reads`.
-fn key(cmd: &Command, reads: &[&Path]) -> String {
+fn key(tests: &Tests, cmd: &Command, reads: &[&Path]) -> String {
 	let (found, program) = program(cmd);
-	let identity = match built(&program) {
+	let identity = match built(tests, &program) {
 		Some(bytes) => format!("bytes {bytes:016x}"),
 		None => format!("version {:?}", version(&found)),
 	};
@@ -375,8 +439,8 @@ fn find(name: &Path) -> PathBuf {
 /// The digest of `program` if the tests built it, as they build the exporter and each test
 /// program, in the target directory: it has no version to ask. Digested once in a process
 /// for each build of it, known by its time and size, as the exporter is large.
-fn built(program: &Path) -> Option<u64> {
-	let target = std::fs::canonicalize(Path::new(env!("CARGO_TARGET_TMPDIR")).parent()?).ok()?;
+fn built(tests: &Tests, program: &Path) -> Option<u64> {
+	let target = std::fs::canonicalize(tests.target()).ok()?;
 	if !program.starts_with(target) {
 		return None;
 	}
@@ -505,7 +569,7 @@ fn inherited() -> &'static [(OsString, OsString)] {
 
 /// `PATH` without the directories in the temporary one, where a shell, or a Cargo shim's
 /// session, puts what it makes anew each run.
-pub(crate) fn path() -> OsString {
+pub fn path() -> OsString {
 	let temp = std::env::temp_dir();
 	let path = std::env::var_os("PATH").unwrap_or_default();
 	let kept = std::env::split_paths(&path).filter(|dir| !dir.starts_with(&temp));
@@ -553,7 +617,7 @@ fn walk(path: &Path, rel: &Path, hasher: &mut DefaultHasher) {
 }
 
 /// Remove the file or directory at `path`, if there is one.
-pub(crate) fn remove(path: &Path) {
+pub fn remove(path: &Path) {
 	let removed = match std::fs::symlink_metadata(path) {
 		Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
 		Ok(_) => std::fs::remove_file(path),
@@ -564,7 +628,7 @@ pub(crate) fn remove(path: &Path) {
 }
 
 /// Write `text` to `path` unless it already holds it, creating its directory.
-pub(crate) fn write(path: &Path, text: impl AsRef<[u8]>) {
+pub fn write(path: &Path, text: impl AsRef<[u8]>) {
 	let text = text.as_ref();
 	if std::fs::read(path).is_ok_and(|old| old == text) {
 		return;
@@ -582,19 +646,21 @@ pub(crate) fn write(path: &Path, text: impl AsRef<[u8]>) {
 	std::fs::rename(&partial, path).unwrap_or_else(|err| panic!("writing {}: {err}", path.display()));
 }
 
+impl Tests {
 /// What `init` makes, once per test run, under the lock `name` in the scratch directory.
 /// nextest runs each test in its own process: the first to get here runs `init` and saves
 /// what it made, or the panic that ended it, tagged with the run's ID, and the rest read it
 /// back, rather than each running `init` again while the others wait, or removing what a
 /// step of theirs reads. A failed `init` so fails every test waiting on it at once, with its
 /// message, instead of each retrying it in turn until the run times out.
-pub(crate) fn once<'a, T: Serialize + DeserializeOwned>(
+pub fn once<'a, T: Serialize + DeserializeOwned>(
+	&self,
 	cell: &'a OnceLock<T>,
 	name: &str,
 	init: impl FnOnce() -> T,
 ) -> &'a T {
 	cell.get_or_init(|| {
-		let locks = super::scratch().join("locks");
+		let locks = self.scratch().join("locks");
 		std::fs::create_dir_all(&locks).unwrap();
 		let path = locks.join(name);
 		// Not truncated: on Windows, another process may hold the lock this one waits for.
@@ -629,13 +695,51 @@ pub(crate) fn once<'a, T: Serialize + DeserializeOwned>(
 	})
 }
 
-/// The binary of [`DRIVER`](super::DRIVER), as [`driver::build`] builds it, once a run, as
-/// [`once`] shares it.
-pub(crate) fn driver() -> &'static Path {
+/// The driver's binary, as [`build`] builds it, once a run, as [`Tests::once`] shares it.
+pub fn driver(&self) -> &'static Path {
 	static DRIVER: OnceLock<PathBuf> = OnceLock::new();
-	once(&DRIVER, "driver", || {
-		driver::build(super::DRIVER, &super::manifest_dir())
-	})
+	self.once(&DRIVER, "driver", || build(self.target(), self.driver, self.driver_dir()))
+}
+}
+
+/// The binary of `name`, the package in `dir` of the workspace it names, as cargo builds it
+/// now, so no test runs a stale one, failing with cargo's errors where it does not build.
+/// Cargo gives a package's tests no other package's binary, and an artifact dependency on the
+/// driver would be fingerprinted, rebuilding the tests on every edit to it. It builds in the
+/// tests' profile and `target` directory and in their environment, wrappers and toolchain
+/// included, so it reuses what another `cargo build --bin` of it there built, as
+/// ffi/justfile's exporter does.
+fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
+	// The tests' profile, which their debug assertions tell: `dev`, or `release`, as
+	// `just ffi corpus` builds in to time the exporter.
+	let profile = if cfg!(debug_assertions) { "dev" } else { "release" };
+	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+	cmd.args([
+		"build",
+		"--locked",
+		"--quiet",
+		"--message-format=json-render-diagnostics",
+	])
+	.args(["--profile", profile, "--package", name, "--bin", name])
+	.arg("--target-dir")
+	.arg(target)
+	.current_dir(dir);
+	let output = cmd.output().unwrap_or_else(|err| panic!("running {cmd:?}: {err}"));
+	assert!(
+		output.status.success(),
+		"{cmd:?} failed with {}:\n{}",
+		output.status,
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let built: Vec<PathBuf> = (output.stdout.split(|&b| b == b'\n'))
+		.filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
+		.filter(|message| message["reason"] == "compiler-artifact" && message["target"]["name"] == name)
+		.filter_map(|message| message["executable"].as_str().map(PathBuf::from))
+		.collect();
+	match &built[..] {
+		[driver] => driver.clone(),
+		_ => panic!("{cmd:?} built {built:?}, not one {name}"),
+	}
 }
 
 /// The test run's ID: nextest's, shared by every test process of one run, or under cargo
@@ -653,39 +757,15 @@ fn run() -> &'static String {
 	})
 }
 
-/// A shared build that panics fails each test that waits on it with its message, without
-/// running again: a fresh cell stands in for another test process of the run.
-#[test]
-fn once_fails_waiters() {
-	let name = "once-fails-waiters";
-	let first = OnceLock::<u32>::new();
-	let failed = caught(|| *once(&first, name, || panic!("the build broke")));
-	let message = failed.err().and_then(|p| p.downcast::<&str>().ok());
-	assert_eq!(message.as_deref(), Some(&"the build broke"));
-	for _ in 0..3 {
-		let waiter = OnceLock::<u32>::new();
-		let failed = caught(|| *once(&waiter, name, || panic!("a waiter ran the build again")));
-		let message = *failed.unwrap_err().downcast::<String>().unwrap();
-		assert_eq!(
-			message,
-			format!("the shared build `{name}` failed earlier in this run:\nthe build broke")
-		);
-	}
-	// One that succeeds is read back as it was made.
-	let name = "once-made";
-	assert_eq!(*once(&OnceLock::<u32>::new(), name, || 7), 7);
-	assert_eq!(*once(&OnceLock::<u32>::new(), name, || panic!("ran again")), 7);
-}
-
 /// Copy the file `from` to `to` unless `to` already holds what it holds.
-pub(crate) fn copy(from: &Path, to: &Path) {
+pub fn copy(from: &Path, to: &Path) {
 	let bytes = std::fs::read(from).unwrap_or_else(|err| panic!("reading {}: {err}", from.display()));
 	write(to, bytes);
 }
 
 /// Make the directory `to` a copy of `from`, rewriting only what differs and removing what
 /// `from` lacks.
-pub(crate) fn mirror(from: &Path, to: &Path) {
+pub fn mirror(from: &Path, to: &Path) {
 	std::fs::create_dir_all(to).unwrap();
 	let mut names = Vec::new();
 	for entry in std::fs::read_dir(from).unwrap() {
@@ -713,7 +793,7 @@ pub(crate) fn mirror(from: &Path, to: &Path) {
 }
 
 /// The stamp of a step that writes `output`: beside it, named after all of it.
-pub(crate) fn stamp(output: &Path) -> PathBuf {
+pub fn stamp(output: &Path) -> PathBuf {
 	let mut name = output.as_os_str().to_owned();
 	name.push(".stamp");
 	name.into()
@@ -721,7 +801,7 @@ pub(crate) fn stamp(output: &Path) -> PathBuf {
 
 /// Runs `jobs`, each its own build, on as many threads as the host has CPUs, and returns
 /// once all have: a job that panics fails the caller after the others finish.
-pub(crate) fn parallel<'a>(jobs: Vec<Box<dyn FnOnce() + Send + 'a>>) {
+pub fn parallel<'a>(jobs: Vec<Box<dyn FnOnce() + Send + 'a>>) {
 	let width = std::thread::available_parallelism()
 		.map_or(1, |n| n.get())
 		.min(jobs.len());

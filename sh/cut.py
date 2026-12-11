@@ -17,7 +17,9 @@ import sys
 import tomllib
 
 STD_JSON = "ffi/release/std.json"
-CRATES = {"rust2-std": "ffi/runtime/std/Cargo.toml", "kla": "kla/Cargo.toml"}
+# Each crate the cut releases, known by its package's name wherever a ref holds it, as a move
+# between release and main keeps it the same crate.
+CRATES = ("rust2-std", "kla")
 
 
 def git(*args, check=True):
@@ -40,10 +42,16 @@ def versions(ref):
     text = show(ref, STD_JSON)
     if text is not None:
         found.update({f"std package {k}": v for k, v in json.loads(text).items()})
-    for name, manifest in CRATES.items():
-        text = show(ref, manifest)
-        if text is not None:
-            found[name] = tomllib.loads(text)["package"]["version"]
+    for name in CRATES:
+        listed = git("grep", "-l", "-E", f'^name = "{name}"$', ref, "--", "*Cargo.toml", check=False)
+        if listed.returncode not in (0, 1):
+            raise SystemExit(f"error: git grep: {listed.stderr.strip()}")
+        held = [tomllib.loads(git("show", line).stdout)["package"] for line in listed.stdout.splitlines()]
+        held = [package["version"] for package in held if package.get("name") == name]
+        if len(held) > 1:
+            raise SystemExit(f"error: {ref} holds {name} more than once")
+        if held:
+            found[name] = held[0]
     return found
 
 

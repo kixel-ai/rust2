@@ -79,7 +79,7 @@ export's own `<prefix>` that no proxy serves, and optional inputs the caller's t
 `python-check`, `swift-check`, `c-check`, `go-check`, `kotlin-check`, and `web-check`
 programs that must print it through the installed packages, `reproduce`, which builds
 everything twice, from two checkouts, and `checkout-std`, which builds the glue with the
-checkout's own `ffi/runtime/std` rather than the published `rust2-std`, as rust2's own tests
+checkout's own `ffi/std` rather than the published `rust2-std`, as rust2's own tests
 do, since a branch that bumps it publishes only once it merges. Without a check, a consumer only imports the module,
 links a function of each C and C++ header, or loads the Kotlin library. A `c-check` is C
 or C++ by its extension. The Kotlin library takes `maven-group`,
@@ -381,7 +381,7 @@ each language, published once by rust2, so two exports in one program share it: 
 
 - **Versions.** Each language's std package has its own version, `0.<ABI>.<patch>`, in
   [`std.json`](std.json). It shares only the line, `0.<ABI>`, with the
-  [`rust2-std`](../runtime/std/Cargo.toml) crate, whose 0.x minor is `rust2_std::ABI` too, and
+  [`rust2-std`](../std/Cargo.toml) crate, whose 0.x minor is `rust2_std::ABI` too, and
   advances its patch for its own fixes, with no crate release. Go's is `<ABI>.<patch>.0`
   instead: its major version is the ABI, as Go's semantic import versioning bounds a
   requirement by its major alone. `package.py std --check`, which

@@ -1,13 +1,15 @@
 //! A crate the driver compiles incrementally writes the metadata a compile from an empty
 //! incremental directory writes, after edits that keep every item's line and column, which
 //! rustc alone answers with the last session's metadata. The check is the driver front
-//! end's (driver/src/metadata.rs), which rust2-ffi shares.
+//! end's (nightly/driver/src/metadata.rs), which rust2-ffi shares.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-#[path = "../../ffi/tests/fixtures/driver.rs"]
-mod driver;
+use rust2_step::Tests;
+
+/// The tests of rust2-ts, whose driver they build.
+static TESTS: Tests = rust2_step::tests!("rust2-ts");
 
 /// The crate's module, through edits rustc's query hashes all miss: a longer comment above
 /// the item, another after it, and back.
@@ -25,9 +27,9 @@ fn warm_metadata_names_current_sources() {
 	std::fs::create_dir_all(dir.join("src")).unwrap();
 	std::fs::write(dir.join("src/lib.rs"), "pub mod m;\n").unwrap();
 	// As cargo runs it, wrapping rustc, for a crate it compiles plainly: no translation is configured.
-	let exe = driver::build("rust2-ts", Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap());
+	let exe = TESTS.driver();
 	let driver = || {
-		let mut cmd = Command::new(&exe);
+		let mut cmd = Command::new(exe);
 		cmd.arg("rustc").env_remove("RUST2_TS_CONFIG");
 		cmd
 	};

@@ -10,17 +10,11 @@ keywords = ["model-checking", "state-machine", "verification", "tla"]
 categories = ["development-tools::testing"]
 exclude = ["/bench"]
 
-[workspace]
-# Its own workspace on moq's stable toolchain, rust-toolchain.toml here, apart from the drivers' nightly.
-resolver = "3"
-
-[workspace.lints.clippy]
-# Every suppression says why, so the next lint audit can judge it.
-allow_attributes_without_reason = "warn"
-
 [dependencies]
 hashbrown = { version = "0.17.2", default-features = false }
 siphasher = { version = "1.0.4", default-features = false }
 
-[lints]
-workspace = true
+# Its own lints rather than the workspace's, so sh/frozen.py can package it from a ref alone.
+[lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"

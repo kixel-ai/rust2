@@ -6,8 +6,9 @@ usage: sh/frozen.py REF CRATE...
 Each CRATE is a crate's directory from the repository root, such as `kla`. Its version must not
 be older than REF's, and while it equals REF's, the files `cargo package --list` packages from
 the checkout must match those it packages from REF's tree, byte for byte: a change to what a
-release ships needs its next version. A crate REF lacks is new. REF must name a commit, as a
-missing `release` would otherwise pass every version as unreleased.
+release ships needs its next version. A crate is known by its package's name, so one REF holds
+at another path, as before a move, compares with that; a crate REF lacks is new. REF must name a
+commit, as a missing `release` would otherwise pass every version as unreleased.
 """
 
 import io
@@ -60,27 +61,48 @@ def packaged(directory):
     return files
 
 
+def located(ref, crate, name):
+    """The directory of the crate named `name` in REF: `crate`'s own, or where REF held it before
+    a move; None if REF lacks it."""
+    if git("ls-tree", ref, "--", f"{crate}/Cargo.toml"):
+        return crate
+    listed = subprocess.run(["git", "grep", "-l", "-E", f'^name = "{re.escape(name)}"$', ref, "--", "*Cargo.toml"],
+                            cwd=ROOT, capture_output=True, text=True)
+    if listed.returncode not in (0, 1):
+        raise SystemExit(f"error: git grep: {listed.stderr.strip()}")
+    held = [line.split(":", 1)[1] for line in listed.stdout.splitlines()
+            if tomllib.loads(git("show", line).decode()).get("package", {}).get("name") == name]
+    if len(held) > 1:
+        raise SystemExit(f"error: {ref} holds {name} at {', '.join(held)}")
+    return posixpath.dirname(held[0]) if held else None
+
+
 def check(ref, crate):
     """Fail if the checkout's `crate` changes what REF's packages under REF's version."""
     manifest = f"{crate}/Cargo.toml"
-    ours, numbers = version(crate, (ROOT / manifest).read_text(encoding="utf-8"))
-    if not git("ls-tree", ref, "--", manifest):
+    text = (ROOT / manifest).read_text(encoding="utf-8")
+    ours, numbers = version(crate, text)
+    theirs_dir = located(ref, crate, tomllib.loads(text)["package"]["name"])
+    if theirs_dir is None:
         return
-    theirs, before = version(crate, git("show", f"{ref}:{manifest}").decode())
+    theirs, before = version(crate, git("show", f"{ref}:{theirs_dir}/Cargo.toml").decode())
     if numbers < before:
         raise SystemExit(f"error: {crate} {ours} is older than the {theirs} {ref} holds")
     if numbers > before:
         return
     with tempfile.TemporaryDirectory() as tmp:
         # With what the crate's symlinks name, such as rust2-std's licenses at the root.
-        links = [line.split("\t", 1)[1] for line in git("ls-tree", "-r", ref, "--", crate).decode().splitlines()
+        links = [line.split("\t", 1)[1] for line in git("ls-tree", "-r", ref, "--", theirs_dir).decode().splitlines()
                  if line.startswith("120000 ")]
         targets = {posixpath.normpath(posixpath.join(posixpath.dirname(link), git("show", f"{ref}:{link}").decode()))
                    for link in links}
-        archive = git("archive", "--format=tar", ref, "--", crate, *sorted(targets))
+        archive = git("archive", "--format=tar", ref, "--", theirs_dir, *sorted(targets))
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(tmp, filter="data")
-        released = packaged(Path(tmp) / crate)
+        # A workspace of the crate alone where the repository's stood, for a member, which
+        # inherits nothing from it but may name it: a crate with a workspace of its own ignores it.
+        (Path(tmp) / "Cargo.toml").write_text(f'[workspace]\nmembers = ["{theirs_dir}"]\nresolver = "3"\n')
+        released = packaged(Path(tmp) / theirs_dir)
     current = packaged(ROOT / crate)
     changed = sorted(p for p in current.keys() | released.keys() if current.get(p) != released.get(p))
     if changed:

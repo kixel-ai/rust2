@@ -67,7 +67,7 @@ jobs:
       # rust-toolchain.toml names, and cargo reads its own workspace's lockfile.
       - name: Publish
         if: steps.check.outputs.state == 'new'
-        working-directory: ffi/runtime/std
+        working-directory: ffi/std
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: cargo publish --locked

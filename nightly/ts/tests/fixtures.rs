@@ -7,34 +7,28 @@
 //! while everything it reads is unchanged, so a run after an edit runs only what the edit
 //! reaches.
 
-// rust2-ffi's steps, shared rather than copied; `sh/dispatch.sh` maps it to these tests too.
-#[path = "../../ffi/tests/fixtures/step.rs"]
-#[expect(dead_code, reason = "rust2-ffi's steps include some these tests have no use for")]
-mod step;
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use step::Step;
+use rust2_step as step;
+use step::{Step, Tests};
 
 const TARGET: &str = "wasm32-unknown-unknown";
 
 /// The native side's profile, from `Cargo.toml`.
 const PROFILE: &str = "differential";
 
-/// The driver the tests run, whose package's directory holds theirs.
-const DRIVER: &str = "rust2-ts";
+/// The tests of rust2-ts, whose package's directory holds theirs.
+static TESTS: Tests = step::tests!("rust2-ts");
 
 /// rust2-ts's directory, which holds this package.
 fn manifest_dir() -> PathBuf {
-	Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+	TESTS.driver_dir().to_path_buf()
 }
 
 /// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(DRIVER);
-	std::fs::create_dir_all(&dir).unwrap();
-	dir
+	TESTS.scratch()
 }
 
 /// Link `link` to `target`, an existing directory or file.
@@ -57,21 +51,6 @@ fn symlink(target: &Path, link: &Path) {
 	}
 }
 
-/// What `cmd` printed, which [`step`] runs it for.
-fn output(cmd: &mut Command) -> Output {
-	cmd.output().unwrap_or_else(|err| panic!("running {cmd:?}: {err}"))
-}
-
-/// Asserts `cmd` succeeded, printing what it printed if not.
-fn check(cmd: &Command, output: &Output) {
-	assert!(
-		output.status.success(),
-		"{cmd:?} failed with {}:\n{}{}",
-		output.status,
-		String::from_utf8_lossy(&output.stdout),
-		String::from_utf8_lossy(&output.stderr)
-	);
-}
 
 /// `path` with `suffix` appended to its name: where a file about the output directory `path`
 /// goes, beside it, outside what a step reads of it.
@@ -167,6 +146,7 @@ fn refs(paths: &[PathBuf]) -> Vec<&Path> {
 fn driven(cmd: &mut Command, name: &str, written: &Path, inputs: &[&Path], fails: bool) -> Output {
 	let reads = fixture_reads(name, inputs);
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(written),
 		reads: &refs(&reads),
 		writes: &[written],
@@ -239,7 +219,7 @@ fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &
 			});
 		target.push(rel);
 	}
-	let mut command = Command::new(step::driver());
+	let mut command = Command::new(TESTS.driver());
 	command
 		.arg("--config")
 		.arg(config)
@@ -258,7 +238,7 @@ fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &
 fn remap() -> String {
 	static FLAGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 	// Once a test run, rather than a `cargo fetch` in each test's process.
-	step::once(&FLAGS, "remap", remap_flags).clone()
+	TESTS.once(&FLAGS, "remap", remap_flags).clone()
 }
 
 /// The flags [`remap`] gives, once the lockfile's crates are unpacked, so they don't
@@ -542,6 +522,7 @@ fn typecheck(out: &Path) {
 	let mut reads = vec![out.to_path_buf(), runtime];
 	reads.extend(out.ancestors().map(|up| up.join("node_modules").join("@types")));
 	let output = Step {
+		tests: &crate::TESTS,
 		stamp: &beside(out, ".tsc.stamp"),
 		reads: &refs(&reads),
 		writes: &[],
@@ -593,6 +574,7 @@ fn native(name: &str, out: &Path, workspace: &Path, package: &str, build: &[&str
 	let reads = fixture_reads(name, &[workspace]);
 	// A copy of its own, as another build of the package, with other features, writes cargo's.
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&wasm),
 		reads: &refs(&reads),
 		writes: &[&wasm],
@@ -643,6 +625,7 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 		.arg(cases.to_string())
 		.args(glue);
 	let output = Step {
+		tests: &crate::TESTS,
 		stamp: &beside(out, ".node.stamp"),
 		reads: &refs(&reads),
 		writes: &[],
@@ -713,6 +696,7 @@ fn shake(out: &Path) {
 	for (bundler, args) in bundlers {
 		// Replayed while the bundler and the output it bundles are unchanged.
 		let output = Step {
+			tests: &crate::TESTS,
 			stamp: &beside(out, &format!(".{bundler}.stamp")),
 			reads: &[out],
 			writes: &[],
@@ -1050,6 +1034,7 @@ fn bindgen() {
 	);
 	let glue = scratch().join("bindgen").join("glue");
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&glue),
 		reads: &[&wasm],
 		writes: &[&glue],
@@ -1238,6 +1223,7 @@ fn spans() {
 	);
 	let tsc = bin.join(format!("tsc{}", std::env::consts::EXE_SUFFIX));
 	Step {
+		tests: &crate::TESTS,
 		stamp: &beside(&bin, ".tsc.stamp"),
 		reads: &[&stub],
 		writes: &[&tsc],
@@ -1673,7 +1659,7 @@ fn sysroot() {
 		let dir = scratch().join("sysroot");
 		let _ = std::fs::remove_dir_all(&dir);
 		let checked = |sysroot: &str| {
-			let output = Command::new(step::driver())
+			let output = Command::new(TESTS.driver())
 				.arg("--config")
 				.arg(fixture("census").join("ts.toml"))
 				.arg("--census")
@@ -1715,8 +1701,9 @@ fn unless_passed(test: &str, name: &str, run: impl FnOnce()) {
 	let tests = std::env::current_exe().unwrap();
 	let mut cmd = Command::new(&tests);
 	cmd.arg(test);
-	let reads = fixture_reads(name, &[step::driver()]);
+	let reads = fixture_reads(name, &[TESTS.driver()]);
 	Step {
+		tests: &crate::TESTS,
 		stamp: &scratch().join(format!("{test}.stamp")),
 		reads: &refs(&reads),
 		writes: &[],

@@ -80,9 +80,9 @@ fix:
     nixfmt flake.nix
     cargo shear --fix
     cargo sort --workspace --no-format
-    cargo fmt --manifest-path ffi/runtime/std/Cargo.toml
-    cargo shear --fix ffi/runtime/std
-    cargo sort --no-format ffi/runtime/std
+    cargo fmt --manifest-path ffi/std/Cargo.toml
+    cargo shear --fix ffi/std
+    cargo sort --no-format ffi/std
     just ts fix
     just ffi fix
     just driver fix

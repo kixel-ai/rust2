@@ -255,7 +255,7 @@ check_lint() {
 check_quest() { quest check; }
 # rust2-std, its own workspace on moq's stable toolchain, which the dev shell's PATH holds.
 check_package() {
-    local std=ffi/runtime/std
+    local std=ffi/std
     cargo clippy --locked --manifest-path "$std/Cargo.toml" --all-targets --all-features -- -D warnings
     cargo fmt --check --manifest-path "$std/Cargo.toml"
     cargo shear "$std"
@@ -295,7 +295,7 @@ test_sh() {
 test_package() {
     # rust2-std, its own workspace, which nextest.toml's package filters would refuse. It has
     # no unit tests of its own yet, so an empty run passes.
-    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml --no-tests=pass
+    cargo nextest run --locked --manifest-path ffi/std/Cargo.toml --all-features --config-file .config/nextest-std.toml --no-tests=pass
     "$python" -I ffi/release/test_package.py
 }
 # std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
@@ -306,7 +306,7 @@ test_package_semver() { "$python" -I ffi/release/test_std.py; }
 # registry, so no publish races the check.
 release=origin/release
 test_package_std() {
-    "$python" -I sh/frozen.py "$release" ffi/runtime/std
+    "$python" -I sh/frozen.py "$release" ffi/std
     "$python" -I ffi/release/std.py --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }

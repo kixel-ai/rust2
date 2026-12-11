@@ -37,7 +37,7 @@ on:
         default: false
         type: boolean
       checkout-std:
-        description: Build the glue with the rust2-std of the caller's own checkout, ffi/runtime/std, which crates.io may not hold yet, in place of the published one; for rust2's own tests, as no other checkout holds it
+        description: Build the glue with the rust2-std of the caller's own checkout, ffi/std, which crates.io may not hold yet, in place of the published one; for rust2's own tests, as no other checkout holds it
         default: false
         type: boolean
       c-check:
@@ -402,7 +402,7 @@ jobs:
           GO_MODULE: ${{ inputs.go-module }}
           # Each build's own checkout's runtime, which the export names relative to itself, so
           # both builds write the same manifest.
-          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/runtime/std', github.workspace) || '' }}
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/std', github.workspace) || '' }}
         run: |
           read -ra targets <<< "$TARGETS"
           baseline=()
@@ -454,7 +454,7 @@ jobs:
           GO_MODULE: ${{ inputs.go-module }}
           HOST: ${{ matrix.host }}
           GROUP: ${{ inputs.maven-group }}
-          RUST2_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/runtime/std', github.workspace) || '' }}
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/std', github.workspace) || '' }}
         run: |
           read -ra targets <<< "$TARGETS"
           kotlin=()
@@ -947,8 +947,8 @@ jobs:
           WEB_EXAMPLE: ${{ inputs.web-example }}
           WEB_CHECK: ${{ inputs.web-check }}
           REPRODUCE: ${{ inputs.reproduce }}
-          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/runtime/std', github.workspace) || '' }}
-          AGAIN_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/runtime/std', github.workspace) || '' }}
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/std', github.workspace) || '' }}
+          AGAIN_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/std', github.workspace) || '' }}
         run: |
           if [[ "$(realpath -m "source/$WEB_MANIFEST")" == "$(realpath -m "source/$MANIFEST")" ]]; then
             if [[ -n "$WEB_FEATURES$WEB_EXAMPLE" ]]; then

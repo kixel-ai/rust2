@@ -12,15 +12,8 @@ rust-version = "1.87"
 description = "The runtime every rust2-ffi export's glue shares"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
-
-# Its own workspace on stable, apart from the exporter's nightly, so crates.io's build of it is
-# the one checked here.
-[workspace]
-resolver = "3"
-
-[workspace.lints.clippy]
-# Every suppression says why, so the next lint audit can judge it.
-allow_attributes_without_reason = "warn"
+# The stable workspace's, which ffi/'s rust2-ffi, of nightly/'s, would otherwise claim it for.
+workspace = "../.."
 
 [lib]
 path = "lib.rs"
@@ -35,5 +28,8 @@ web = []
 # buffer becomes a `Vec`, which 1.9 and 1.10.0 leak.
 bytes = "1.10.1"
 
-[lints]
-workspace = true
+# Its own lints rather than the workspace's, so sh/frozen.py and ffi/release/std.py can check it
+# from a copy alone.
+[lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"

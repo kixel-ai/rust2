@@ -1,4 +1,4 @@
-//! A model check of the runtime's lender nodes, `runtime/std/lend.rs`, under loom: a borrow
+//! A model check of the runtime's lender nodes, `std/lend.rs`, under loom: a borrow
 //! naming a node checks it while its lender closes, its node is freed, and a new value takes
 //! the node, in one mode of lock, a `Sync` value's count. A use reads the lender's value only
 //! while it stands, so it never races the value's drop, and never mistakes the new value's
@@ -67,10 +67,10 @@ impl<T> StaticMutex<T> {
 	}
 }
 
-#[path = "../runtime/std/borrow.rs"]
+#[path = "../std/borrow.rs"]
 #[allow(dead_code, reason = "the model drives part of what the runtime uses")]
 mod borrow;
-#[path = "../runtime/std/lend.rs"]
+#[path = "../std/lend.rs"]
 #[allow(dead_code, reason = "the model drives part of what the runtime uses")]
 mod lend;
 #[path = "loom/verdict.rs"]

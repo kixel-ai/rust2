@@ -6,7 +6,7 @@
 
 #![allow(
 	clippy::duplicate_mod,
-	reason = "each test mounts runtime/std/lib.rs in its own module scope"
+	reason = "each test mounts std/lib.rs in its own module scope"
 )]
 
 mod abi;
