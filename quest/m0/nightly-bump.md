@@ -26,8 +26,8 @@ links `rustc_private`. The period is the maintainer's to change.
   quest's.
 - The finishing PR re-creates this file at the same path with a `Scheduled` date six
   weeks later and carries forward what the run learned.
-- Once [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) publish `rust2-driver` and
-  `rust2-ts` to crates.io, mark the bump commit breaking (`!:`) so `rust2-release`
+- Once [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) publish `rust2-driver-launch`,
+  `rust2-driver`, and `rust2-ts` to crates.io, mark the bump commit breaking (`!:`) so `rust2-release`
   advances the shared-minor group to `0.(MINOR+1).0`.
 
 What the 2026-10-15 to 2026-11-12 run learned:
