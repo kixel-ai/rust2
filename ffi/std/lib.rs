@@ -1566,32 +1566,62 @@ pub fn thread() -> usize {
 
 /// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
 /// used on its thread alone, so its borrows there share one id, as Rust's do. The id is the
-/// address of a 2-aligned slot the thread takes once from chunks never freed, so no later
+/// address of the thread's [`IdSlot`].
+fn os_thread() -> usize {
+	std::ptr::from_ref(id_slot()).addr()
+}
+
+thread_local!(static ID: Cell<Option<&'static IdSlot>> = const { Cell::new(None) });
+
+/// This OS thread's [`IdSlot`], which it takes once from chunks never freed, so no later
 /// thread takes it, as one would a thread-local's, and a borrow that outlives its thread, as
 /// a derived node's tag does, passes no check on another.
-fn os_thread() -> usize {
+fn id_slot() -> &'static IdSlot {
 	/// Id slots per chunk.
 	const CHUNK: usize = 64;
 	/// Every chunk of id slots, the last with how many it has handed out: kept in a static,
 	/// as the node pools keep theirs, so leak checkers reach them.
-	static IDS: StaticMutex<(Vec<&'static [u16]>, usize)> = StaticMutex::new((Vec::new(), CHUNK));
-	thread_local!(static ID: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+	static IDS: StaticMutex<(Vec<&'static [IdSlot]>, usize)> = StaticMutex::new((Vec::new(), CHUNK));
 	ID.with(|id| match id.get() {
-		0 => {
+		None => {
 			let mut ids = IDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 			let (chunks, used) = &mut *ids;
 			if *used == CHUNK {
-				chunks.push(Box::leak(vec![0u16; CHUNK].into_boxed_slice()));
+				chunks.push(Box::leak((0..CHUNK).map(|_| IdSlot::default()).collect()));
 				*used = 0;
 			}
 			let chunk = chunks.last().expect("a chunk was just made");
-			let mine = std::ptr::from_ref(&chunk[*used]) as usize;
+			let mine = &chunk[*used];
 			*used += 1;
-			id.set(mine);
+			id.set(Some(mine));
+			// The thread's record marks the slot exited as it drops.
+			Thread::watch_exit();
 			mine
 		}
-		mine => mine,
+		Some(mine) => mine,
 	})
+}
+
+/// A thread's id slot, whose address is its [`os_thread`] id: 2-aligned, so the id is even.
+#[derive(Default)]
+#[repr(align(2))]
+pub(crate) struct IdSlot {
+	/// Set once the thread's record ran what other threads queued for it, in its thread
+	/// locals' teardown.
+	exited: AtomicBool,
+}
+
+impl IdSlot {
+	/// Whether the thread exited: what stays on it is then used nowhere but in the rest of
+	/// its own teardown.
+	pub(crate) fn exited(&self) -> bool {
+		self.exited.load(Ordering::Acquire)
+	}
+}
+
+/// Mark this thread exited, if it took an id, as its record's teardown ends.
+fn exit_thread() {
+	let _ = ID.try_with(|id| id.get().map(|mine| mine.exited.store(true, Ordering::Release)));
 }
 
 /// A [`thread`] id no thread holds, for one whose id another thread acts as meanwhile, as a
