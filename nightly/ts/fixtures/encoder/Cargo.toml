@@ -1,6 +1,6 @@
 [package]
 name = "encoder-fixture"
-description = "web-codecs' VideoEncoder calls over web-sys, with its closures and promises, which translate to direct JS calls"
+description = "web-rs's web-codecs, stock, driving WebCodecs' encoders and decoders over web-sys, which translate to direct JS calls"
 version = "0.0.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
@@ -17,19 +17,11 @@ crate-type = ["lib", "cdylib"]
 [dependencies]
 bytes = "1"
 js-sys = "0.3.106"
-tokio = { version = "1.54.1", default-features = false, features = ["sync", "macros"] }
 wasm-bindgen = "0.2.129"
 wasm-bindgen-futures = "0.4.79"
+web-codecs = "0.3.10"
 web-sys = { version = "0.3.106", features = [
-    "EncodedVideoChunk",
-    "EncodedVideoChunkType",
-    "LatencyMode",
-    "VideoDecoderConfig",
-    "VideoEncoder",
-    "VideoEncoderConfig",
-    "VideoEncoderEncodeOptions",
-    "VideoEncoderInit",
-    "VideoEncoderSupport",
+    "AudioData",
     "VideoFrame",
     "VideoFrameBufferInit",
     "VideoPixelFormat",

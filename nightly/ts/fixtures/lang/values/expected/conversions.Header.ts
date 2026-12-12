@@ -32,21 +32,21 @@ export function put(self: Header, out: rs.ByteVec): void {
 
 /** Adds `by` to its tag through a slice of one of it. */
 export function bump(self: Header, by: rs.u8): void {
-	let mirror!: rs.ByteMirror | undefined;
+	let mirror!: rs.Mirror | undefined;
 	const _4: rs.ByteSlice = (mirror = rs.byteMirror(rs.place(() => self.tag, (value) => self.tag = value))).s;
 	const iterS: Uint8Array = _4.data;
 	let iterI: number = _4.start;
 	const iterE: number = _4.start + _4.length;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	while (true) {
 		const _7: number | rs.Done = iterI < iterE ? iterI++ : rs.DONE;
-		rs.byteMirrorFlush(mirror);
+		rs.mirrorFlush(mirror);
 		if (_7 === rs.DONE) {
 			break;
 		}
 		const _12: rs.u8 = iterS[_7];
 		iterS[_7] = rs.u8WrappingAdd(_12, by);
-		rs.byteMirrorFlush(mirror);
+		rs.mirrorFlush(mirror);
 	}
 }
 
