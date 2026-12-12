@@ -32,4 +32,4 @@ Implementation:
 - [Cache build-script runs and HOST_CC/HOST_CXX compiles in vango-shim](/quest/m0/vango-cache/build-scripts.md) - caches `-sys` crates' native builds
 - [Forward rust2-ts's unselected crates to an outer vango-shim](/quest/m0/vango-cache/driver-forwarding.md) - caches `rust2-ts` cold dependencies
 - [Verify vango-shim on macOS and track MSVC link inputs on Windows](/quest/m0/vango-cache/macos-windows-links.md) - provides the macOS and Windows rows
-- [Commit vango-shim results off Cargo's critical path](/quest/m0/vango-cache/async-commit.md) - removes the cold-build overhead parity measures
+- [Cut vango-shim's remaining cold-build overhead](/quest/m0/vango-cache/cold-overhead.md) - removes the cold-build overhead parity measures

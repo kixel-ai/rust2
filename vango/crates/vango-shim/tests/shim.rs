@@ -137,13 +137,17 @@ impl Fixture {
 		run(command)
 	}
 
+	/// The daemon's counters once every commit the shim left running after its build returned has settled.
 	fn stats(&self) -> Stats {
 		let client = Client::new(self.endpoint.clone(), Namespace::Local);
 		tokio::runtime::Builder::new_current_thread()
 			.enable_all()
 			.build()
 			.unwrap()
-			.block_on(client.stats())
+			.block_on(async {
+				client.flush().await?;
+				client.stats().await
+			})
 			.unwrap()
 	}
 }
