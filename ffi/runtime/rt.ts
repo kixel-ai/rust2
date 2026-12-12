@@ -45,6 +45,9 @@ import {
 	type SocketAddr,
 	type SocketAddrV4,
 	type SocketAddrV6,
+	type Str,
+	strFromRust,
+	strUtf8,
 	type u128,
 	type U128Limbs,
 	type u64,
@@ -208,11 +211,6 @@ function placePut(p: number, at: number): void {
 /** A copy of the `len` bytes at `ptr`. */
 function lentCopy(ptr: Addr, len: number): Uint8Array<ArrayBuffer> {
 	return mem().slice(ptr, ptr + len);
-}
-
-/** The text of the `len` bytes of UTF-8 at `ptr`, as `decoder` decodes it. */
-function lentText(ptr: Addr, len: number, decoder: TextDecoder): string {
-	return decoder.decode(mem().subarray(ptr, ptr + len));
 }
 
 /** The byte at `ptr + i`. */
@@ -738,7 +736,6 @@ export function typedBytes(v: unknown, kind: string, size: number): Uint8Array {
 
 const encoder = new TextEncoder();
 // A leading U+FEFF is text Rust holds, not a mark to drop.
-const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const loose = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** `text`'s UTF-8, throwing where it holds a lone surrogate, which no Rust string does. */
@@ -747,14 +744,14 @@ export function encoded(text: string): Uint8Array {
 	return encoder.encode(text);
 }
 
-/** Write a view of `text`'s UTF-8 on the stack into the buffer at `dst`. */
-export function putStr(dst: number, text: string): void {
-	if (!text.isWellFormed()) throw new RangeError("a string holds a lone surrogate, which no Rust string does");
-	const max = text.length * 3;
-	const p = alloc(max, 1);
-	const { written } = encoder.encodeInto(text, mem().subarray(p, p + max));
+/** Write a view of a copy of `text`'s UTF-8 on the stack into the buffer at `dst`: checked as it was made, so no check here. */
+export function putStr(dst: number, text: Str): void {
+	const utf8 = strUtf8(text);
+	const n = utf8.length;
+	const p = alloc(n, 1);
+	mem().set(utf8, p);
 	placePut(dst, p);
-	lenPut(dst + WORD, written);
+	lenPut(dst + WORD, n);
 	lenPut(dst + 2 * WORD, 0);
 }
 
@@ -822,10 +819,9 @@ export function bytesLent(p: number): Uint8Array {
 	return lentCopy(addrGet(p), lenGet(p + WORD));
 }
 
-/** The text of the UTF-8 the buffer at `p` views. */
-export function strLent(p: number): string {
-	const len = lenGet(p + WORD);
-	return len === 0 ? "" : lentText(addrGet(p), len, strict);
+/** The text of a copy of the UTF-8 the buffer at `p` views. */
+export function strLent(p: number): Str {
+	return strFromRust(lentCopy(addrGet(p), lenGet(p + WORD)));
 }
 
 /** A copy of the bytes of the buffer Rust returned at `p`, which it frees. */
@@ -948,18 +944,17 @@ export function returnedBytes(p: number): Bytes {
 }
 
 /** The text of the buffer Rust returned at `p`, which it frees. */
-export function str(p: number): string {
+export function str(p: number): Str {
 	const out = strLent(p);
 	w[`${prefix}_buf_free`](p);
 	return out;
 }
 
 /** Rust's own copy of `text`, as `buf_copy` makes it, written at `dst`: what a closure returns. */
-export function copied(dst: number, text: string, message = false): void {
+export function copied(dst: number, text: Str): void {
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
-	if (message) putBytes(view, encoder.encode(text));
-	else putStr(view, text);
+	putStr(view, text);
 	s.d++;
 	w[`${prefix}_buf_copy`](dst, view);
 	s.d--;
@@ -1356,7 +1351,8 @@ export function readerOf(dst: number, reader: Reader): void {
 
 /** Write the error `e` a reader threw at `err`, as an `io::Error`'s message. */
 function readerError(err: number, e: unknown): false {
-	copied(err, e instanceof Error ? e.message : String(e), true);
+	// A lone surrogate of the message is replaced: it says what failed, which no caller checks.
+	copiedBytes(err, encoder.encode(e instanceof Error ? e.message : String(e)));
 	return false;
 }
 

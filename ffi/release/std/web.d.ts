@@ -191,14 +191,10 @@ export type Waker = {
 };
 /** `v`, unless it is no integer from `min` through `max`, which throws naming `what`. */
 export declare function int(v: number, min: number, max: number, what: string): number;
-/** A `NonZero`'s integer, which throws if zero. */
-export declare function nonZero<T extends number | u64 | i64 | u128 | i128>(v: T): T;
 /** An `f32` as a number: a NaN of its own bits as `NaN`, which loses them. */
 export declare function f32Number(v: f32): number;
 /** An `f64` as a number: a NaN of its own bits as `NaN`, which loses them. */
 export declare function f64Number(v: f64): number;
-/** A `char`: a Unicode scalar value. */
-export declare function char(v: number): number;
 /** The `u64` of its halves, each a uint32. */
 export declare function u64Of(hi: number, lo: number): u64;
 /** The `i64` of its halves, `hi` an int32 and `lo` a uint32. */
@@ -294,6 +290,87 @@ export declare function bytesIsLent(b: Bytes): boolean;
 export declare function bytesClosed(b: Bytes): boolean;
 /** A binding runtime's only: a copy's view, throwing if it is closed, or none for Rust's lent buffer. */
 export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
+/**
+* Rust's text, a `String` or a `&str`: its UTF-8, checked once as it is made, by
+* [str] of a string, which throws for a lone surrogate, which UTF-8 has no form of, or by
+* [strFromUtf8] of bytes, which throws unless they are UTF-8. So a call taking one copies
+* its bytes into Rust and checks nothing. `toString()` gives the string, and `utf8()` a copy
+* of its bytes. Two compare as Rust's text does only by their strings: as objects, `===`
+* compares their identity.
+*/
+export declare class Str {
+	#private;
+	private constructor();
+	/** Its text as a string. */
+	toString(): string;
+	/** Its text, as `JSON.stringify` writes it. */
+	toJSON(): string;
+	/** A copy of its UTF-8. */
+	utf8(): Uint8Array<ArrayBuffer>;
+}
+/** The `Str` of `text`, which throws a `RangeError` where it holds a lone surrogate, which no Rust text does. */
+export declare function str(text: string): Str;
+/** The `Str` of a copy of `utf8`, which throws a `TypeError` unless it is UTF-8. */
+export declare function strFromUtf8(utf8: Uint8Array): Str;
+/**
+* A binding runtime's only: the text Rust returned, its UTF-8 copied out, a view no other
+* holds, decoded only once read.
+*/
+export declare function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str;
+/**
+* A binding runtime's only: the UTF-8 `s` holds, which it copies into Rust and never writes,
+* throwing a `TypeError` unless `s` is a `Str`.
+*/
+export declare function strUtf8(s: Str): Uint8Array<ArrayBuffer>;
+/**
+* Rust's `char`: a Unicode scalar value, checked once as it is made, by [char] of a string of
+* one, or by [charCode] of its code point. `codePoint` gives the number, and `toString()` the
+* string of one. As objects, `===` compares their identity.
+*/
+export declare class Char {
+	#private;
+	private constructor();
+	/** Its code point. */
+	get codePoint(): number;
+	/** Its string, of the one code point. */
+	toString(): string;
+	/** Its string, as `JSON.stringify` writes it. */
+	toJSON(): string;
+}
+/**
+* The `Char` of `text`, a string of exactly one Unicode scalar value, which throws a
+* `RangeError` for anything else: an empty string, more than one, or a lone surrogate.
+*/
+export declare function char(text: string): Char;
+/** The `Char` of the code point `code`, which throws a `RangeError` unless it is a Unicode scalar value. */
+export declare function charCode(code: number): Char;
+/** A binding runtime's only: the code point `c` holds, throwing a `TypeError` unless it is a `Char`. */
+export declare function charOf(c: Char): number;
+/** Any of Rust's integers, as it crosses. */
+type Integer = number | u64 | i64 | u128 | i128;
+/**
+* Rust's `NonZero<T>` of an integer: one that is not zero, checked once as [nonZero] makes
+* it, which also takes a copy of limbs, so no later write or getter changes it. Its width is
+* checked where a call takes it, as any integer's is. `value` gives the integer. As objects,
+* `===` compares their identity.
+*/
+export declare class NonZero<T extends Integer> {
+	#private;
+	private constructor();
+	/** Its integer. */
+	get value(): T;
+	/** Its integer in decimal. */
+	toString(): string;
+	/** Its integer, as `JSON.stringify` writes it: limbs as their object. */
+	toJSON(): T;
+}
+/**
+* The `NonZero` of `v`, which throws a `RangeError` for zero or for what is no integer: of
+* limbs, a copy of their words, each read once, so a getter's value is the one kept.
+*/
+export declare function nonZero<T extends Integer>(v: T): NonZero<T>;
+/** A binding runtime's only: the integer `n` holds, throwing a `TypeError` unless it is a `NonZero`. */
+export declare function nonZeroGet<T extends Integer>(n: NonZero<T>): T;
 /**
 * A binding runtime's only: the error of the call `what`, which failed a run-time check with
 * status `n`, naming `holder`, what holds the borrow it met, if known.

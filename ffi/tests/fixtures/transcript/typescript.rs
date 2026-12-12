@@ -21,15 +21,15 @@ export function _text(data: Uint8Array | std.Bytes): string {
 	return _decoder.decode(data.slice());
 }
 
-/** A string's length in UTF-8 bytes, as Rust's `len`. */
-export function _utf8Len(text: string): number {
-	return rt.encoded(text).length;
+/** Text's length in UTF-8 bytes, as Rust's `len`. */
+export function _utf8Len(text: std.Str): number {
+	return text.utf8().length;
 }
 
-/** A string as Rust's `Debug` prints it. */
-export function _quoted(s: string): string {
+/** Text as Rust's `Debug` prints it. */
+export function _quoted(s: std.Str): string {
 	let out = '"';
-	for (const c of s) {
+	for (const c of String(s)) {
 		switch (c) {
 			case '"':
 			case "\\":
@@ -340,18 +340,18 @@ fn block(ty: &Type) -> Option<&Type> {
 fn wide(ty: &Type, p64: bool) -> Option<&'static str> {
 	match ty {
 		// Node's targets are 64-bit, whose pointer-sized integers are wide.
-		Type::Int(Int::Usize) | Type::NonZero(Int::Usize) if p64 => Some("u64"),
-		Type::Int(Int::Isize) | Type::NonZero(Int::Isize) if p64 => Some("i64"),
-		Type::Int(Int::U64) | Type::NonZero(Int::U64) => Some("u64"),
-		Type::Int(Int::I64) | Type::NonZero(Int::I64) => Some("i64"),
-		Type::U128 | Type::NonZeroU128 => Some("u128"),
-		Type::I128 | Type::NonZeroI128 => Some("i128"),
+		Type::Int(Int::Usize) if p64 => Some("u64"),
+		Type::Int(Int::Isize) if p64 => Some("i64"),
+		Type::Int(Int::U64) => Some("u64"),
+		Type::Int(Int::I64) => Some("i64"),
+		Type::U128 => Some("u128"),
+		Type::I128 => Some("i128"),
 		_ => None,
 	}
 }
 
 /// The class a hash collection `ty` crosses as, `Map` or `Set`, where `SameValueZero` is
-/// Rust's `Eq` for its key: a `bool`, a number, or a string, not a `wide` integer.
+/// Rust's `Eq` for its key: a `bool` or a number, not a `wide` integer.
 fn native(ty: &Type, p64: bool) -> Option<&'static str> {
 	let (class, key) = match ty {
 		Type::List(Collection::HashMap, pair) => match &**pair {
@@ -363,7 +363,7 @@ fn native(ty: &Type, p64: bool) -> Option<&'static str> {
 	};
 	match key {
 		key if wide(key, p64).is_some() => None,
-		Type::Bool | Type::Int(_) | Type::Char | Type::String => Some(class),
+		Type::Bool | Type::Int(_) => Some(class),
 		_ => None,
 	}
 }
@@ -699,9 +699,11 @@ impl Emitter<'_> {
 		match ty {
 			Type::Unit => "undefined".to_string(),
 			Type::Bool => "boolean".to_string(),
+			ty if let Some(int) = held(ty) => format!("std.NonZero<{}>", self.ts(&int)),
 			ty if wide(ty, self.p64).is_some() => format!("std.{}", wide(ty, self.p64).unwrap()),
-			Type::Int(_) | Type::NonZero(_) | Type::F32 | Type::F64 | Type::Char => "number".to_string(),
-			Type::Str | Type::String => "string".to_string(),
+			Type::Int(_) | Type::F32 | Type::F64 => "number".to_string(),
+			Type::Char => "std.Char".to_string(),
+			Type::Str | Type::String => "std.Str".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes | Type::Array(_) => "Uint8Array".to_string(),
 			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
 			Type::Duration => "std.Duration".to_string(),
@@ -785,6 +787,9 @@ impl Emitter<'_> {
 	/// `v`, a value of `ty`, as a string the way Rust formats it with `spec`.
 	fn show(&mut self, v: &str, ty: &Type, spec: Spec) -> String {
 		let ty = unref(ty).base().clone();
+		if let Some(int) = held(&ty) {
+			return self.show(&format!("{v}.value"), &int, spec);
+		}
 		match spec {
 			Spec::Hex(width) => return format!("_hex({}, {width})", big(v, &ty, self.p64)),
 			Spec::Padded(width) => {
@@ -795,10 +800,10 @@ impl Emitter<'_> {
 		}
 		match &ty {
 			Type::Bool => v.to_string(),
-			Type::String | Type::Str => v.to_string(),
-			Type::Char => format!("String.fromCodePoint({v})"),
+			// Each a `toString`, which a template literal calls.
+			Type::String | Type::Str | Type::Char => v.to_string(),
 			ty if wide(ty, self.p64).is_some() => format!("_{}({v})", wide(ty, self.p64).unwrap()),
-			Type::Int(_) | Type::NonZero(_) => v.to_string(),
+			Type::Int(_) => v.to_string(),
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => self.text(v, &ty),
 			ty => panic!("Display of {ty:?}"),
 		}
@@ -845,10 +850,13 @@ impl Emitter<'_> {
 			};
 			return format!("_list({v}, (x) => {shown})");
 		}
+		if let Some(int) = held(&ty) {
+			return self.debug(&format!("{v}.value"), &int);
+		}
 		match &ty {
 			Type::Bool => format!("`${{{v}}}`"),
 			ty if wide(ty, self.p64).is_some() => format!("_{}({v})", wide(ty, self.p64).unwrap()),
-			Type::Int(_) | Type::NonZero(_) => format!("`${{{v}}}`"),
+			Type::Int(_) => format!("`${{{v}}}`"),
 			Type::String | Type::Str => format!("_quoted({v})"),
 			// An option inside another is a `std.Option`.
 			Type::Option(inner) if let Type::Option(some) = inner.base() => {
@@ -933,10 +941,10 @@ impl Emitter<'_> {
 			Kind::Bool(b) => b.to_string(),
 			Kind::Int(n) => int(*n, unref(&e.ty).base(), self.p64),
 			Kind::Float(f) => float(*f),
-			Kind::Char(c) => (*c as u32).to_string(),
+			Kind::Char(c) => format!("std.charCode(0x{:x})", *c as u32),
 			Kind::Str(s) => match unref(&e.ty).base() {
 				Type::Path | Type::PathBuf => format!("rt.pathFrom({})", string(s)),
-				_ => string(s),
+				_ => format!("std.str({})", string(s)),
 			},
 			Kind::Bytes(b) => bytes(b),
 			Kind::Duration(secs, nanos) => {
@@ -1104,10 +1112,11 @@ impl Emitter<'_> {
 				match name.starts_with(|c: char| c.is_ascii_uppercase()) {
 					// A unit struct: a value of the language's own class.
 					true => format!("new hook.{name}({})", args.join(", ")),
-					false => format!("hook.{}({})", camel(name), args.join(", ")),
+					// The hook's text is the language's own string.
+					false => text(format!("hook.{}({})", camel(name), args.join(", ")), &e.ty),
 				}
 			}
-			Kind::Format(pieces) => self.pieces(pieces),
+			Kind::Format(pieces) => text(self.pieces(pieces), &e.ty),
 			Kind::Join { items, pat, body, sep } => {
 				let Type::List(_, item) = unref(&items.ty).base() else {
 					panic!("a join over {:?}", items.ty)
@@ -1125,7 +1134,8 @@ impl Emitter<'_> {
 				let body = self.expr(body);
 				self.closures -= 1;
 				let arrow = self.arrow(&target, places, body);
-				format!("Array.from({items}, {arrow}).join({})", string(sep))
+				// `join` takes each item's `toString`, a `Str`'s its text.
+				text(format!("Array.from({items}, {arrow}).join({})", string(sep)), &e.ty)
 			}
 			Kind::MapOr {
 				option,
@@ -1151,7 +1161,7 @@ impl Emitter<'_> {
 				};
 				format!("{helper}({option}, {none}, {arrow})")
 			}
-			Kind::Utf8(inner) => format!("_text({})", self.expr(inner)),
+			Kind::Utf8(inner) => format!("std.str(_text({}))", self.expr(inner)),
 			Kind::Len(inner) => {
 				let v = self.expr(inner);
 				match unref(&inner.ty).base() {
@@ -1166,6 +1176,20 @@ impl Emitter<'_> {
 		let ty = unref(&a.ty).base().clone();
 		let (x, y) = (self.expr(a), self.expr(b));
 		let (x, y) = (self.lent(a, x), self.lent(b, y));
+		// A `NonZero` computes on its integer, then is checked again as it is made.
+		if let Some(int) = held(&ty) {
+			let v = self.arith(op, &format!("{x}.value"), &format!("{y}.value"), &int);
+			return match op {
+				Op::Add | Op::Sub | Op::Mul | Op::Rem => format!("std.nonZero({v})"),
+				_ => v,
+			};
+		}
+		self.arith(op, &x, &y, &ty)
+	}
+
+	/// `op` of `x` and `y`, each a value of `ty`, which holds no `NonZero`.
+	fn arith(&mut self, op: Op, x: &str, y: &str, ty: &Type) -> String {
+		let (x, y, ty) = (x.to_string(), y.to_string(), ty.clone());
 		match op {
 			Op::Eq => self.equal(&x, &y, &ty),
 			Op::Ne => format!("!{}", self.equal(&x, &y, &ty)),
@@ -1206,7 +1230,7 @@ impl Emitter<'_> {
 							_ => format!("std.{}FromBig({joined})", wide(&ty, self.p64).unwrap()),
 						}
 					}
-					None if matches!(ty, Type::Int(_) | Type::NonZero(_) | Type::F32 | Type::F64) => {
+					None if matches!(ty, Type::Int(_) | Type::F32 | Type::F64) => {
 						format!("({x} {symbol} {y})")
 					}
 					None => panic!("{op:?} of {ty:?}"),
@@ -1228,9 +1252,11 @@ impl Emitter<'_> {
 				let module = self.module(ty);
 				format!("{module}.{}({x}, {y})", self.t.member(LANGUAGE, ty, "PartialEq"))
 			}
-			Type::Bool | Type::Int(_) | Type::NonZero(_) | Type::Char | Type::String | Type::Str => {
-				format!("({x} === {y})")
-			}
+			ty if let Some(int) = held(ty) => self.equal(&format!("{x}.value"), &format!("{y}.value"), &int),
+			Type::Bool | Type::Int(_) => format!("({x} === {y})"),
+			// Each an object, which `===` compares by identity.
+			Type::Char => format!("({x}.codePoint === {y}.codePoint)"),
+			Type::String | Type::Str => format!("(String({x}) === String({y}))"),
 			ty => panic!("== of {ty:?}"),
 		}
 	}
@@ -1427,6 +1453,9 @@ fn big(v: &str, ty: &Type, p64: bool) -> String {
 /// An integer literal of `ty`: a number while it is a safe integer, else its type's form.
 fn int(n: Num, ty: &Type, p64: bool) -> String {
 	const SAFE: u128 = (1 << 53) - 1;
+	if let Some(int) = held(ty) {
+		return format!("std.nonZero({})", self::int(n, &int, p64));
+	}
 	match ty {
 		ty if wide(ty, p64).is_some() => match n.magnitude <= SAFE {
 			true => n.to_string(),
@@ -1434,12 +1463,12 @@ fn int(n: Num, ty: &Type, p64: bool) -> String {
 		},
 		// Otherwise the target is wasm32, whose pointer is 32 bits: a literal past them,
 		// which no Rust for wasm32 spells, is the bound `MAX` or `MIN` is on a 64-bit host.
-		Type::Int(Int::Usize) | Type::NonZero(Int::Usize) => match (n.negative, n.magnitude) {
+		Type::Int(Int::Usize) => match (n.negative, n.magnitude) {
 			(false, m) if m <= u128::from(u32::MAX) => n.to_string(),
 			(false, m) if m == u128::from(u64::MAX) => u32::MAX.to_string(),
 			_ => panic!("{n} as wasm32's usize"),
 		},
-		Type::Int(Int::Isize) | Type::NonZero(Int::Isize) => {
+		Type::Int(Int::Isize) => {
 			let v = if n.negative {
 				-(n.magnitude as i128)
 			} else {
@@ -1452,8 +1481,27 @@ fn int(n: Num, ty: &Type, p64: bool) -> String {
 				_ => panic!("{n} as wasm32's isize"),
 			}
 		}
-		Type::Int(_) | Type::NonZero(_) => n.to_string(),
+		Type::Int(_) => n.to_string(),
 		ty => panic!("an integer literal as {ty:?}"),
+	}
+}
+
+/// The integer type a `NonZero` of `ty` holds, if it is one: the runtime's `std.NonZero`
+/// holds it as `value`.
+fn held(ty: &Type) -> Option<Type> {
+	match ty {
+		Type::NonZero(int) => Some(Type::Int(*int)),
+		Type::NonZeroU128 => Some(Type::U128),
+		Type::NonZeroI128 => Some(Type::I128),
+		_ => None,
+	}
+}
+
+/// The language's own string `v` as a `std.Str`, where `ty` is Rust's text.
+fn text(v: String, ty: &Type) -> String {
+	match unref(ty).base() {
+		Type::Str | Type::String => format!("std.str({v})"),
+		_ => v,
 	}
 }
 
