@@ -47,7 +47,7 @@ build=(env PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TS_TOOLCHAIN/bin:
     RUSTC_WORKSPACE_WRAPPER="$RUST2_TS_TOOLCHAIN/bin/clippy-driver" cargo build --locked --manifest-path "$manifest" --bin rust2-ffi)
 case $mode in
     cold)
-        mbx clean .
+        mbx clean nightly
         rm -rf nightly/target ffi/target
         row phase just test --only=ffi
         ;;
