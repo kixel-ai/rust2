@@ -2314,8 +2314,8 @@ device's ABI, which ANDROID_HOME and ANDROID_NDK_HOME locate, under ART's CheckJ
 reads the library's segment alignment with `readelf`, which must be 16 KB, and checks that a
 failed check and a panic reach logcat and bionic's abort message, which the tombstone shows.
 Nightly runs it on an x86_64 emulator at API 24, the oldest moq's Android library supports, at
-API 35, and at API 35 on an image whose kernel pages by 16 KB, and on a 32-bit x86 one at API
-24, as moq's armv7 build is 32-bit.
+API 35, and at API 36 on an image whose kernel pages by 16 KB (API 35's corrupts a busy VM's
+heap), and on a 32-bit x86 one at API 24, as moq's armv7 build is 32-bit.
 `tests/node.ts` runs `tests/api.ts`'s script and its cases through the Node binding on
 Node, Deno, and Bun, over the addon the fixture's crate builds with `--features node`: the
 transcript must be native Rust's, each case must pass, and each contract it breaks must
