@@ -56,7 +56,7 @@ pub(crate) const fn lent(state: u64) -> u64 {
 /// The tag of a lender's address naming a derived node (`refs.rs`), not a value's own.
 pub(crate) const DERIVED: usize = 1;
 /// The tag of a value's own node whose value is not `Sync`, so a use holds it on one thread,
-/// or pins it for a `Sync` referent.
+/// or pins it for a `Sync` referent or a `RefMut`'s own use.
 pub(crate) const LOCAL: usize = 2;
 /// The bits of a lender's address its tags take: every node is 8-aligned.
 pub(crate) const TAGS: usize = 7;

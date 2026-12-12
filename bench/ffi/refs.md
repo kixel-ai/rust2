@@ -318,9 +318,10 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
    The [`!Sync` future lender fix](https://github.com/kixel-ai/rust2/pull/1320) takes a
    lighter hold for a `Sync` view than the drop-glue rule above: each use of a view lent
    through a `!Sync` lender, a future's included, pins that lender, which any number of
-   views share from any thread, while a direct borrow of the lender is refused, so polling
-   or dropping the future on another thread, where Rust's `Send` lets it move, never
-   shares the lender.
+   views share from any thread, beside shared borrows of the lender on any one thread,
+   while an exclusive borrow, move, or close of the lender is refused, so polling or
+   dropping the future on another thread, where Rust's `Send` lets it move, never
+   shares the lender across two.
 
 5. **Reconciliation with `ffi-rs`.**
    - [Mutable containers](/quest/m1/ffi-rs/mut-containers.md): its `std.Vec<T>`,
