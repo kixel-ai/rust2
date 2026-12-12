@@ -48,7 +48,7 @@ printable = ["coding::DecodeError"]
 # Hand-written TypeScript that stands in for an item, by its path from the crate root or
 # else from a crate it depends on: a function, or a type and its functions.
 [bind]
-"model::flate::Encoder" = "bind/encoder.ts"
+"model::clock::now" = "bind/clock.ts"
 "util::TaskSet" = { file = "bind/tasks.ts", drop = true }
 ```
 
@@ -79,7 +79,7 @@ and each type a module of its own beside it, holding the type and its functions
 from. `rs.ts` beside them is the
 runtime: what std does that JS does not, with iterators in `rs/iter.ts`, `str`'s searches
 in `rs/str.ts`, the ASCII methods of `u8`, `char`, `[u8]`, and `str` in `rs/ascii.ts`, `char`'s Unicode classes, case maps, escapes, and encodings, and `str`'s case maps and escapes, in `rs/char.ts`, collections in `rs/collections.ts`, hashing in `rs/hash.ts`, ownership, atomics, and async in
-`rs/task.ts`, `f64`'s and `f32`'s methods in `rs/float.ts`, `Duration` in `rs/time.ts`, tokio's channels in `rs/tokio.ts`, `TypeId` in `rs/any.ts`, and collection reservation errors in `rs/alloc.ts`. What translates from std's own MIR,
+`rs/task.ts`, `f64`'s and `f32`'s methods in `rs/float.ts`, `Duration` in `rs/time.ts`, tokio's channels in `rs/tokio.ts`, `TypeId` in `rs/any.ts`, collection reservation errors in `rs/alloc.ts`, and flate2's streams in `rs/flate.ts`, over the module in `rs/flate/`. What translates from std's own MIR,
 `Option`'s, `Result`'s, and `Poll`'s methods, `==` of std's errors, `==` and ordering of a `Result` and a `Poll`, `cmp::max` and `min`, and the `str::parse` and
 `from_str_radix` of an integer or a `NonZero` and `bool`'s `str::parse`, goes in a module under its crate's name, as
 `core/option.ts` holds `map$1cf8u0y`. A dependency's modules go
@@ -846,6 +846,23 @@ of them:
   `try_next_u32` and `try_next_u64` as `rand`'s are, bit for bit: `rand`'s own seeded
   generators, such as `StdRng`, are refused, and so is a `rand` built with its `unbiased`
   feature, whose sampler loops where the biased one the runtime mirrors does not.
+- flate2's `Compress` and `Decompress`, on its `zlib-rs` backend, run zlib-rs itself,
+  compiled to WASM: `nightly/ts/flate`, a facade over flate2 1.1.11 and zlib-rs 0.6.8,
+  which rust2-ffi exports and builds for `wasm32-wasip1`. A translation that makes either
+  stream writes the module and its binding to `rs/flate/`, from the directory
+  `RUST2_TS_FLATE` names, where `just ts flate` builds it, and its caller awaits `load()`
+  of `rs/flate/load.ts` once, before the first stream, which otherwise throws; each call
+  after is synchronous. The binding imports `@rust2/std`, which `rust2-ffi --std` writes and
+  `just ts flate` puts in `target/flate/std/web`,
+  and reads ES2024's string checks. Each Rust stream owns one in WASM, which its drop
+  releases. `new`, `reset`, `total_in`, `total_out`, `compress`, and `decompress` map, with
+  every `FlushCompress` and `FlushDecompress`, flate2's `Status`, and its errors, which
+  translate from flate2's source: a call copies the input and the whole output buffer in,
+  since zlib-rs writes past what it reports produced, and back the buffer up to its last
+  changed byte, and keeps the totals as `u64`s. A level past 9 panics as flate2's debug
+  assertion does; zlib-rs's own debug assertions are not kept. Another backend, a trait
+  of either stream, and every other method, such as `set_dictionary` or
+  `compress_vec`, are refused at the call. A census needs no module.
 - tokio's `sync::mpsc`, bounded and unbounded, `sync::watch`, and `sync::oneshot` map to
   `rs/tokio.ts`, which keeps each channel's waiters in queues it wakes as tokio's do: a
   bounded channel's senders wait for room in turn, first come first served, each permit
@@ -1360,6 +1377,16 @@ an edit reruns only the steps that read what it changed.
   were woken and became ready. It waits on a frame or a close with a biased `select!`, as
   web-codecs' decoder does, and on two channels with an unbiased one, one branch ready at
   a time. `caller.ts` names the scripts that panic as tokio does.
+- `flate` calls flate2's streams, on zlib-rs's WASM module, against flate2 natively, by
+  scripts of calls its input picks: chunk splits, empty, small, and full buffers, every flush,
+  resets, and malformed and truncated input, logging each call's result, consumed and
+  produced bytes, totals, and whole output buffer. It vendors moq's DEFLATE framing (moq
+  a2091991's `model/flate.rs`) and runs groups of frames through it, empty ones included,
+  sharing history within a group and none across, malformed frames, and upstream's
+  31,751-byte case with 8 KiB buffers, logging the compressed bytes. `caller.ts` awaits the
+  module and names the cases that fail or panic: a zlib header that needs a dictionary,
+  compressing after `Finish`, level 10, and a truncated stream read a byte at a time.
+  `flate_unset` checks that a translation without `RUST2_TS_FLATE` fails at the call.
 - `bind` binds `buf::Blob`, a renamed dependency's type with `unsafe` inside, and a function and a type of its own that read through raw
   pointers, the type dropping an `Arc` where Rust drops it, to the TS in `bind/`. It keys
   hash and B-tree collections by `Blob` and by `key::Nibble`, a JS number equal to another

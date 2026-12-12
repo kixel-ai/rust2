@@ -225,6 +225,9 @@ pub(crate) enum Std {
 	/// A handle of one of tokio's sync channels, or what one lends: a class of
 	/// `rs/tokio.ts`'s, which [`super::tokio::Handle`] names.
 	Sync,
+	/// flate2's `Compress` or `Decompress`: a class of `rs/flate.ts`'s, which
+	/// [`super::flate::Stream`] names.
+	Flate,
 }
 
 impl Std {
@@ -2404,6 +2407,22 @@ fn mapping<'tcx>(
 			true => Expr::rs("byteSliceView", args).method("reverse", Vec::new()),
 			false => Expr::rs("sliceReverse", args),
 		},
+		// `needle == &self[..n]`, or of its last `n`, as std compares them: each pair in
+		// order, the needle's first, until one differs.
+		("slice", "starts_with" | "ends_with") => {
+			let elem = targ(gargs, 0);
+			let f = match (name.as_str(), byte(elem)) {
+				("starts_with", true) => "byteSliceStartsWith",
+				("starts_with", false) => "sliceStartsWith",
+				(_, true) => "byteSliceEndsWith",
+				(_, false) => "sliceEndsWith",
+			};
+			let mut values = args;
+			if !byte(elem) {
+				values.push(super::collections::eq_fn(b, elem, span));
+			}
+			Expr::rs(f, values)
+		}
 		("slice", "contains") => {
 			let elem = targ(gargs, 0);
 			let [s, x] = <[Expr; 2]>::try_from(args).ok()?;
