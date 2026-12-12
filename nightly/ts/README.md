@@ -1283,7 +1283,7 @@ Each translation, native build, `tsc` check, and differential run replays from a
 in the target directory's scratch while everything it reads is unchanged, by content: the
 program's bytes or version, its arguments and environment, the fixture with the files it
 shares, which its native build fails unless cargo compiled nothing else, and, for Node, the
-output, the module, and every script in `tests/`. An unchanged run translates nothing, and
+output, the module, and every script in `tests/` but the fuzzer, `fuzz.ts`. An unchanged run translates nothing, and
 an edit reruns only the steps that read what it changed.
 
 - `codec` vendors moq-net's sync codec, which a harness outside the crate could not reach,
