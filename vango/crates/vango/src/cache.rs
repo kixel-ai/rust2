@@ -224,7 +224,10 @@ impl Inputs<'_> {
 				"--remap-path-prefix" => arg.strip_suffix("=.").map(|from| ("=.", from)),
 				"--extern" => arg.split_once('='),
 				"-L" => arg.strip_prefix("dependency=").map(|p| ("dependency", p)),
-				"-C" => arg.strip_prefix("incremental=").map(|p| ("incremental", p)),
+				"-C" => arg
+					.strip_prefix("incremental=")
+					.map(|p| ("incremental", p))
+					.or_else(|| arg.strip_prefix("linker=").map(|p| ("linker", p))),
 				_ => None,
 			};
 			if let Some((prefix, path)) = path {

@@ -194,6 +194,160 @@ fn tests_run_like_cargo() {
 	assert!(stdout.contains("binary_prints_the_line ... ok"));
 }
 
+/// The sorted `test result:` lines of a test run, without timings.
+fn results(stdout: &[u8]) -> Vec<String> {
+	let mut lines: Vec<String> = String::from_utf8_lossy(stdout)
+		.lines()
+		.filter(|l| l.starts_with("test result:"))
+		.map(|l| l.split("; finished").next().unwrap().to_owned())
+		.collect();
+	lines.sort();
+	lines
+}
+
+#[test]
+fn test_targets_share_one_binary_unless_they_would_differ() {
+	let harness = Harness::new();
+	// A crate with a constructor that only some targets link.
+	let workspace = harness.root.join("Cargo.toml");
+	let manifest = fs::read_to_string(&workspace).unwrap().replace("\"optional\"]", "\"optional\", \"announcer\"]");
+	fs::write(&workspace, manifest).unwrap();
+	fs::create_dir_all(harness.root.join("announcer/src")).unwrap();
+	fs::write(
+		harness.root.join("announcer/Cargo.toml"),
+		"[package]\nname = \"announcer\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	)
+	.unwrap();
+	fs::write(
+		harness.root.join("announcer/src/lib.rs"),
+		r#"
+extern "C" fn announce() { println!("crate constructor ran"); }
+#[used]
+#[unsafe(link_section = ".init_array")]
+static ANNOUNCE: extern "C" fn() = announce;
+pub fn linked() {}
+"#,
+	)
+	.unwrap();
+	let helper = harness.root.join("helper/Cargo.toml");
+	let manifest = fs::read_to_string(&helper).unwrap() + "\n[dev-dependencies]\nannouncer = { path = \"../announcer\" }\n";
+	fs::write(&helper, manifest).unwrap();
+	let status = fixture::cargo()
+		.args(["generate-lockfile", "--offline"])
+		.current_dir(&harness.root)
+		.status()
+		.unwrap();
+	assert!(status.success());
+	let tests = harness.root.join("helper/tests");
+	fs::create_dir_all(&tests).unwrap();
+	for (name, source) in [
+		("plain", "#[test] fn plain() { let _ = helper::testing(); }"),
+		("other", "#[test] fn other() { assert_eq!(1 + 1, 2); }"),
+		("linked_a", "#[test] fn a() { announcer::linked(); }"),
+		("linked_b", "#[test] fn b() { announcer::linked(); }"),
+		// Each check below fails if its target runs from the shared binary.
+		(
+			"alloc",
+			r#"
+use std::{alloc::{GlobalAlloc, Layout, System}, sync::atomic::{AtomicUsize, Ordering}};
+static COUNT: AtomicUsize = AtomicUsize::new(0);
+struct Counting;
+unsafe impl GlobalAlloc for Counting {
+	unsafe fn alloc(&self, layout: Layout) -> *mut u8 { COUNT.fetch_add(1, Ordering::Relaxed); unsafe { System.alloc(layout) } }
+	unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) { unsafe { System.dealloc(ptr, layout) } }
+}
+#[global_allocator]
+static GLOBAL: Counting = Counting;
+#[test] fn counts() { let before = COUNT.load(Ordering::Relaxed); drop(vec![1u8; 9]); assert!(COUNT.load(Ordering::Relaxed) > before); }
+"#,
+		),
+		(
+			"exe",
+			r#"#[test] fn names_itself() { let exe = std::env::current_exe().unwrap(); assert!(exe.file_name().unwrap().to_str().unwrap().starts_with("exe-")); }"#,
+		),
+		(
+			"ctor",
+			r#"
+extern "C" fn announce() { println!("test constructor ran"); }
+#[used]
+#[unsafe(link_section = ".init_array")]
+static ANNOUNCE: extern "C" fn() = announce;
+#[test] fn constructed() {}
+"#,
+		),
+		("dup_a", "#[unsafe(no_mangle)] pub extern \"C\" fn vango_fixture_dup() -> u32 { 1 }\n#[test] fn a() { assert_eq!(vango_fixture_dup(), 1); }"),
+		("dup_b", "#[unsafe(no_mangle)] pub extern \"C\" fn vango_fixture_dup() -> u32 { 2 }\n#[test] fn b() { assert_eq!(vango_fixture_dup(), 2); }"),
+	] {
+		fs::write(tests.join(format!("{name}.rs")), source).unwrap();
+	}
+	let output = harness.vango(&["test", "--workspace"]);
+	let cargo = fixture::cargo()
+		.args(["test", "--locked", "--workspace"])
+		.current_dir(&harness.root)
+		.output()
+		.unwrap();
+	assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
+	assert_eq!(results(&output.stdout), results(&cargo.stdout));
+	for line in ["test constructor ran", "crate constructor ran"] {
+		let count = |stdout: &[u8]| String::from_utf8_lossy(stdout).matches(line).count();
+		assert_eq!(count(&output.stdout), count(&cargo.stdout), "{line}");
+	}
+
+	let table: serde_json::Value =
+		serde_json::from_slice(&fs::read(harness.root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
+	let launch = |package: &str, target: &str| {
+		table
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|l| l["package"] == package && l["target"] == target)
+			.unwrap_or_else(|| panic!("no launch for {package} {target} in {table:#}"))
+			.clone()
+	};
+	for (target, reason) in [
+		("alloc", "global-allocator"),
+		("exe", "current-exe"),
+		("ctor", "section"),
+		("dup_a", "symbol"),
+		("dup_b", "symbol"),
+	] {
+		let launch = launch("helper", target);
+		assert_eq!(launch["isolated"], reason, "{launch:#}");
+		assert!(launch["test_id"].is_null());
+	}
+	// Every other harness, the custom one and the proc macro's own tests included, shares one binary.
+	let shared: Vec<_> = [
+		("helper", "plain"),
+		("helper", "other"),
+		("app", "app"),
+		("app", "run"),
+		("app", "custom"),
+		("macros", "macros"),
+		("macros", "expand"),
+	]
+	.into_iter()
+	.map(|(package, target)| launch(package, target))
+	.collect();
+	for launch in &shared {
+		assert!(launch["isolated"].is_null(), "{launch:#}");
+		assert!(launch["test_id"].is_string(), "{launch:#}");
+		assert_eq!(launch["executable"], shared[0]["executable"]);
+	}
+	// The targets linking the constructor's crate share a binary of their own.
+	let (a, b) = (launch("helper", "linked_a"), launch("helper", "linked_b"));
+	assert!(a["isolated"].is_null() && a["test_id"].is_string(), "{a:#}");
+	assert_eq!(a["executable"], b["executable"]);
+	assert_ne!(a["executable"], shared[0]["executable"]);
+
+	// Nothing changed: the links are fresh too. A wiped target restores them from the daemon.
+	let (_, _, ran) = Harness::counts(&harness.vango(&["test", "--workspace", "--no-run"]));
+	assert_eq!(ran, 0);
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	let restored = harness.vango(&["test", "--workspace"]);
+	assert_eq!(Harness::counts(&restored).2, 0);
+	assert_eq!(results(&restored.stdout), results(&cargo.stdout));
+}
+
 #[test]
 fn worktrees_share_only_relocatable_actions() {
 	let mut harness = Harness::new();
