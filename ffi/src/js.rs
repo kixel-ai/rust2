@@ -1,7 +1,7 @@
 //! The JavaScript and declarations of each TypeScript module the web binding writes, so a
 //! registry's consumer runs it with no TypeScript loader: Node refuses to strip types under
 //! `node_modules`. The modules hold only syntax type stripping erases, and every export
-//! states its type, so each file's declarations come from it alone, as JSR requires too.
+//! states its type, so each file's declarations come from it alone.
 
 use std::path::Path;
 

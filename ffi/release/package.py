@@ -176,16 +176,12 @@ LINK = Path("C:/rust2-ffi") if sys.platform == "win32" else Path("/tmp/rust2-ffi
 # an Apple build at a deployment target of its own builds apart, since cargo does not rebuild
 # for a changed one.
 SHARED_DIR = "target-python"
-# The target the web binding serves, whose module the npm and JSR packages hold.
+# The target the web binding serves, whose module the npm package holds.
 WEB_TARGET = "wasm32-wasip1"
 # The published module's flags beyond rustc's defaults: Baseline SIMD, which every engine the
 # web binding supports runs (bench/ffi/simd128.md). The exporter's check takes them too, so
 # the build matches its check, as a consumer's own `cargo build` and export without them do.
 WEB_RUSTFLAGS = ["-Ctarget-feature=+simd128"]
-# JSR's cap on a version's files, unpacked.
-JSR_LIMIT = 20 * 1024 * 1024
-# The license file names JSR reads, in any case.
-JSR_LICENSES = {"license", "license.md", "license.txt", "licence", "licence.md", "licence.txt"}
 # The bundlers the web package's consumers build with, as an app would take them from npm.
 BUNDLERS = {"vite": "8.3.8", "webpack": "5.112.2", "webpack-cli": "7.3.1"}
 # Runs a WASI command module on Node: native Rust's output on the web binding's target.
@@ -2343,9 +2339,7 @@ def rust2_ffi(*args, env=None):
 
 
 # The npm package every web and Node binding imports what each export shares from,
-# which rust2 publishes at its own version in `std.json` (README.md's std packages). A JSR
-# package imports it from npm too, so a Deno app holds one copy of it whichever registry each
-# binding came from.
+# which rust2 publishes at its own version in `std.json` (README.md's std packages).
 STD_NAME = "@rust2/std"
 
 
@@ -2377,14 +2371,6 @@ def std_tarball(dist):
     if len(tarballs) != 1:
         raise SystemExit(f"{dist}/std holds {len(tarballs)} npm tarballs of {STD_NAME}")
     return tarballs[0]
-
-
-def jsr_imports(ts, dependencies):
-    """The TypeScript module `ts` importing each of the npm `dependencies` from npm, as a JSR
-    package names it, `npm:<name>@<range>`: the same module a Deno app's npm bindings import."""
-    for name, spec in dependencies.items():
-        ts = ts.replace(f'from "{name}";', f'from "npm:{name}@{spec}";')
-    return ts
 
 
 def version_key(version):
@@ -3270,93 +3256,42 @@ def consume_go(proxy, check, native):
 
 
 def package_name(info, scope):
-    """The web package's name on npm and JSR, `@<scope>/<crate>`, refusing what JSR cannot spell."""
+    """The web package's name on npm, `@<scope>/<crate>`, refusing what npm takes for no new package."""
     name = f"@{scope}/{info['name']}"
-    if not re.fullmatch(r"@[a-z0-9][a-z0-9-]{1,19}/[a-z0-9][a-z0-9-]{1,57}", name):
-        raise SystemExit(f"{name} is no JSR package name: a scope and crate name of lowercase letters, digits, and hyphens")
+    if len(name) > 214 or not re.fullmatch(r"@[a-z0-9-][a-z0-9._-]*/[a-z0-9-][a-z0-9._-]*", name):
+        raise SystemExit(f"{name} is no npm package name: a scope and crate name of at most 214 characters in all, "
+                         "of lowercase letters, digits, hyphens, dots, and underscores, neither starting with a dot or underscore")
     return name
 
 
-def wasm_without_names(path):
-    """Remove the Wasm custom name section without rewriting any other bytes."""
-    data = memoryview(path.read_bytes())
-    if data[:8] != b"\0asm\1\0\0\0":
-        raise SystemExit(f"{path}: invalid WebAssembly header at byte 0")
-
-    def u32(start, end):
-        value = 0
-        for shift, offset in enumerate(range(start, min(start + 5, end))):
-            byte = data[offset]
-            if shift == 4 and byte > 0x0f:
-                break
-            value |= (byte & 0x7f) << (7 * shift)
-            if byte < 0x80:
-                return value, offset + 1
-        raise SystemExit(f"{path}: invalid WebAssembly u32 at byte {start}")
-
-    stripped = bytearray(data[:8])
-    start = 8
-    while start < len(data):
-        size, payload = u32(start + 1, len(data))
-        end = payload + size
-        if end > len(data):
-            raise SystemExit(f"{path}: truncated WebAssembly section at byte {start}")
-        if data[start] == 0:
-            length, name = u32(payload, end)
-            if name + length > end:
-                raise SystemExit(f"{path}: truncated WebAssembly custom section name at byte {name}")
-            if data[name:name + length] == b"name":
-                start = end
-                continue
-        stripped.extend(data[start:end])
-        start = end
-    return stripped
-
-
 def web_package(info, web_dir, wasm, scope, out):
-    """The npm package, the JavaScript and declarations, and the JSR package, the TypeScript,
-    each with the module beside them where `load` finds it and the license files."""
+    """The npm package: the JavaScript and declarations, with the module beside them where
+    `load` finds it, and the license files."""
     web_dir, out = Path(web_dir), Path(out)
     lib, name = info["lib"], package_name(info, scope)
     manifest = json.loads((web_dir / "package.json").read_text(encoding="utf-8"))
     if manifest["version"] != info["version"]:
         raise SystemExit(f"the export's package.json is {manifest['version']}, not the crate's {info['version']}")
-    jsr_wasm = wasm_without_names(wasm)
-    npm, jsr = out / "npm", out / "jsr"
+    npm = out / "npm"
     # A tarball of an earlier build, which `consume-web` would find beside this one.
     for tarball in out.glob("*.tgz") if out.exists() else []:
         tarball.unlink()
-    files = licenses(info)
-    # JSR takes a license from jsr.json's field, which Cargo's `license` fills, or else from
-    # a file by one of its own names.
-    jsr_names = {path: path.name for path in files}
-    if not info["license"] and not any(path.name.lower() in JSR_LICENSES for path in files):
-        if len(files) != 1:
-            raise SystemExit(f"JSR needs Cargo's `license`, or one license file, not {[p.name for p in files]}")
-        jsr_names = {files[0]: "LICENSE"}
-    for part in (npm, jsr):
-        if part.exists():
-            shutil.rmtree(part)
-        part.mkdir(parents=True)
-        for path in files:
-            shutil.copy(path, part / (jsr_names[path] if part == jsr else path.name))
-    # The npm copy in the same artifact retains the function names for symbolized debugging.
+    if npm.exists():
+        shutil.rmtree(npm)
+    npm.mkdir(parents=True)
+    for path in licenses(info):
+        shutil.copy(path, npm)
+    # The module keeps its function names for symbolized debugging.
     shutil.copy(wasm, npm / f"{lib}.wasm")
-    (jsr / f"{lib}.wasm").write_bytes(jsr_wasm)
     if manifest.get("dependencies"):
         raise SystemExit(f"the export's package.json depends on {sorted(manifest['dependencies'])}: a web package has peers alone")
     dependencies = manifest.get("peerDependencies", {})
     if set(dependencies) != {STD_NAME}:
         raise SystemExit(f"the export's package.json has the peers {sorted(dependencies)}, not {STD_NAME} alone")
-    modules = []
     for path in sorted(web_dir.iterdir()):
         if path.name.endswith(".d.ts") or path.suffix == ".js":
             shutil.copy(path, npm)
-        elif path.suffix == ".ts":
-            (jsr / path.name).write_text(jsr_imports(path.read_text(encoding="utf-8"), dependencies), newline="\n",
-                                         encoding="utf-8")
-            modules.append(path.stem)
-    if "index" not in modules:
+    if not (npm / "index.js").is_file():
         raise SystemExit(f"{web_dir} holds no web binding")
     # What Cargo says of the package, beside what the export wrote.
     said = {"name": name, "version": info["version"]}
@@ -3372,15 +3307,7 @@ def web_package(info, web_dir, wasm, scope, out):
     # npm packs a license file by a name of its own only if `files` names it.
     manifest["files"] = manifest["files"] + [p.name for p in licenses(info) if p.name not in manifest["files"]]
     (npm / "package.json").write_text(json.dumps(manifest, indent="\t") + "\n", newline="\n", encoding="utf-8")
-    # JSR takes no export pattern: each module by its name. The module ships unexported,
-    # as Deno would link an exported one as a module of its own, whose imports none serves.
-    exports = {".": "./index.ts", **{f"./{m}": f"./{m}.ts" for m in modules if m != "index"}}
-    config = {"name": name, "version": info["version"]}
-    if info["license"]:
-        config["license"] = info["license"]
-    config["exports"] = exports
-    (jsr / "jsr.json").write_text(json.dumps(config, indent="\t") + "\n", newline="\n", encoding="utf-8")
-    return npm, jsr
+    return npm
 
 
 def ndk_prebuilt():
@@ -4308,7 +4235,7 @@ def proves(export_dir, feature):
 
 
 def web(args):
-    """The web binding's npm tarball and JSR package, and native Rust's output on its target."""
+    """The web binding's npm tarball, and native Rust's output on its target."""
     info = facts(args.manifest_path)
     if args.version and info["version"] != args.version:
         raise SystemExit(f"{info['name']} is {info['version']}, not the release's {args.version}")
@@ -4334,7 +4261,7 @@ def web(args):
                       env=web_env(inside, through, profile))
     sys.stderr.write(built.stderr)
     wasm = export_dir / "target" / WEB_TARGET / "release" / f"{info['lib']}.wasm"
-    npm, _ = web_package(info, export_dir / "web", wasm, args.scope, out)
+    npm = web_package(info, export_dir / "web", wasm, args.scope, out)
     std_package(out / "std")
     # Its own, as the web crate's dependencies are not the native export's.
     (out / "sbom.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", "web"))
@@ -4342,7 +4269,6 @@ def web(args):
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
     report_sizes("Web npm package", [out / packed], "npm", args.size_limit_percent)
-    report_sizes("Web JSR package", [out / "jsr"], "jsr", args.size_limit_percent)
     shutil.rmtree(export_dir)
     if args.example:
         if args.example not in info["examples"]:
@@ -4375,8 +4301,7 @@ def check_program(check, name):
 
 def consume_web(dist, check, native, chrome):
     """Install the npm tarball into a new project, as an app would, and run the check, or else
-    a load, on Node, Deno, and Bun and in Vite and webpack's bundles over HTTP. Run the
-    check against the JSR package in Deno and validate the package as publishing it would."""
+    a load, on Node, Deno, and Bun and in Vite and webpack's bundles over HTTP."""
     executable = shutil.which(chrome)
     if not executable:
         raise SystemExit(f"Chrome executable {chrome!r} not found; pass --chrome with its path")
@@ -4443,28 +4368,11 @@ try {{
         if expected is not None:
             for consumer, transcript in json.loads(browser.stdout).items():
                 compare(expected, transcript.encode("utf-8"), f"{consumer}'s installed package")
-        jsr = dist / "jsr"
-        config = json.loads((jsr / "jsr.json").read_text(encoding="utf-8"))
-        imports = {config["name"] + export[1:]: (jsr / path).as_uri() for export, path in config["exports"].items()}
-        (clean / "import-map.json").write_text(json.dumps({"imports": imports}), encoding="utf-8")
-        deno = ["deno", "run", "--allow-read", "--allow-env"]
         consumers = {
             "Node": ["node", "check.ts"],
-            "Deno": [*deno, "check.ts"],
-            "Deno (JSR)": [*deno, "--import-map", "import-map.json", "check.ts"],
+            "Deno": ["deno", "run", "--allow-read", "--allow-env", "check.ts"],
             "Bun": ["bun", "check.ts"],
         }
-        # JSR's own checks of the TypeScript package, its types against Deno's included, in a
-        # workspace whose node_modules, which Deno reads its `npm:` imports from, holds the
-        # `@rust2/std` its build packed.
-        workspace = clean / "jsr"
-        shutil.copytree(jsr, workspace / "binding")
-        (workspace / "deno.json").write_text('{ "nodeModulesDir": "manual", "workspace": ["./binding"] }\n', encoding="utf-8")
-        (workspace / "package.json").write_text(json.dumps({"private": True, "dependencies": {STD_NAME: f"file:{std}"}}) + "\n",
-                                                encoding="utf-8")
-        run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=workspace, capture_output=True)
-        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=workspace, capture_output=True,
-            env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
         for consumer, command in consumers.items():
             result = subprocess.run([str(a) for a in command], capture_output=True, cwd=clean,
                                     env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
@@ -4490,10 +4398,10 @@ def template(info, manifest, rust2, mirror, go_module, scope=None, group=None):
     indent = "      "
     if scope:
         name = package_name(info, scope)
-        web = (f"{indent}# The web package, {name} on npm and JSR: delete both lines to ship none.\n"
+        web = (f"{indent}# The web package, {name} on npm: delete both lines to ship none.\n"
                f"{indent}web-manifest-path: {manifest}\n{indent}scope: {scope}")
     else:
-        web = (f"{indent}# For a crate that builds for wasm32-wasip1, the web package on npm and JSR, @<scope>/{info['name']}:\n"
+        web = (f"{indent}# For a crate that builds for wasm32-wasip1, the web package on npm, @<scope>/{info['name']}:\n"
                f"{indent}# web-manifest-path: {manifest}\n{indent}# scope: <scope>")
     if group:
         if not MAVEN_GROUP.fullmatch(group):
@@ -4567,8 +4475,8 @@ def init(args):
 # The most of one file each registry or host takes: npm's registry refuses a publish body over
 # 256 MiB, which carries the tarball in base64, so a tarball over three quarters of that; PyPI
 # refuses a file over 100 MiB unless the project asks for more; GitHub a release asset over
-# 2 GiB; Go a module zip, or its files unpacked, over 500 MiB; and JSR a version's files over 20 MiB.
-SIZE_LIMITS = {"npm": (256 << 20) * 3 // 4, "pypi": 100 << 20, "github": 2 << 30, "go": GO_ZIP_MAX, "jsr": JSR_LIMIT}
+# 2 GiB; and Go a module zip, or its files unpacked, over 500 MiB.
+SIZE_LIMITS = {"npm": (256 << 20) * 3 // 4, "pypi": 100 << 20, "github": 2 << 30, "go": GO_ZIP_MAX}
 # The registries whose limit holds for a package's files unpacked as well.
 UNPACKED_LIMITS = {"go"}
 # A native library's name, or one a package compresses it under.
@@ -4618,11 +4526,7 @@ def size_report(title, paths, registry=None, limit_percent=100):
         if path.is_dir():
             files = sorted(p for p in path.rglob("*") if p.is_file())
             size = sum(p.stat().st_size for p in files)
-            name = path.name
-            if registry == "jsr" and (path / "jsr.json").is_file():
-                manifest = json.loads((path / "jsr.json").read_text(encoding="utf-8"))
-                name = f"{manifest['name']}@{manifest['version']}"
-            packages.append((name, size, size))
+            packages.append((path.name, size, size))
             for p in files:
                 libraries += bundled_libraries(p, f"{path.name}/{p.relative_to(path).as_posix()}")
         elif path.is_file():
@@ -4716,10 +4620,10 @@ def main():
     p.add_argument("--old", help="the previous release's api.json; none for a first release")
     p.add_argument("--new", required=True)
     p.add_argument("--since", default="", help="the previous release's version")
-    p = sub.add_parser("web", help="export, build, and pack the web binding for npm and JSR")
+    p = sub.add_parser("web", help="export, build, and pack the web binding for npm")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--features", default="")
-    p.add_argument("--scope", required=True, help="the npm and JSR scope, without its @")
+    p.add_argument("--scope", required=True, help="the npm scope, without its @")
     p.add_argument("--version", default="", help="the release's version, which the crate's must equal")
     p.add_argument("--example", default="")
     p.add_argument("--out", required=True)
@@ -4829,7 +4733,7 @@ def main():
     p.add_argument("--go-module", required=True, metavar="PATH",
                    help="the Go module's path, which a proxy you run serves, /vN suffix included")
     p.add_argument("--rust2", help="the rust2 commit to pin; this checkout's by default")
-    p.add_argument("--scope", help="the npm and JSR scope of the crate's web package, without its @; without it, none ships")
+    p.add_argument("--scope", help="the npm scope of the crate's web package, without its @; without it, none ships")
     p.add_argument("--maven-group", help="the Maven groupId of the crate's Kotlin binding, a namespace you hold on Central; without it, none ships")
     args = parser.parse_args()
     pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
