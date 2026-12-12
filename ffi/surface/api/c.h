@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x630bba353ef9547cULL)
+#define API_CONTRACT ((uint64_t)0x1dca823468363a00ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -668,6 +668,10 @@ typedef struct api_tuple_bytes_u32 {
 	std_buf _0;
 	uint32_t _1;
 } api_tuple_bytes_u32;
+typedef struct api_tuple_u32_option_Badge {
+	uint32_t _0;
+	api_Badge *_1;
+} api_tuple_u32_option_Badge;
 typedef struct api_tuple_u32_u32 {
 	uint32_t _0;
 	uint32_t _1;
@@ -753,6 +757,9 @@ typedef struct api_Regs {
 typedef struct api_Extent {
 	uint64_t opaque[2];
 } api_Extent;
+typedef struct api_MaybeBadged {
+	api_Badge *badge;
+} api_MaybeBadged;
 typedef struct api_Loose {
 	uint32_t opaque[2];
 } api_Loose;
@@ -1581,6 +1588,9 @@ bool api_Badged_eq(const api_Badged *a, const api_Badged *b, std_status *status)
 API_MUST_USE api_Badged api_Badged_default(void);
 API_MUST_USE api_Badged api_Badged_default_homed(void);
 bool api_Badged_on_own_thread(const api_Badged *self, std_status *status);
+void api_MaybeBadged_free(api_MaybeBadged *self);
+API_MUST_USE api_MaybeBadged api_MaybeBadged_default(void);
+API_MUST_USE api_MaybeBadged api_MaybeBadged_default_homed(void);
 bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
 API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
 api_Loose api_Loose_new(uint32_t n, uint32_t tag);
@@ -1821,7 +1831,10 @@ void api_Badging_free(api_Badging *self);
 API_MUST_USE api_Badging api_Badging_default(void);
 API_MUST_USE api_Badging api_Badging_default_homed(void);
 API_MUST_USE api_Badge *api_Badging_badge(const api_Badging *self, std_status *status);
+API_MUST_USE api_Badge *api_Badging_badge_homed(const api_Badging *self, std_status *status);
 bool api_Badging_on_own_thread(const api_Badging *self, std_status *status);
+API_MUST_USE api_Local *api_Badging_local(const api_Badging *self, std_status *status);
+API_MUST_USE api_Local *api_Badging_local_homed(const api_Badging *self, std_status *status);
 void api_Labelled_free(api_Labelled *self);
 bool api_Labelled_eq(const api_Labelled *a, const api_Labelled *b);
 API_MUST_USE std_buf api_Labelled_debug(const api_Labelled *self);
@@ -1892,7 +1905,7 @@ static inline std_ref api_Board_as_mut(api_Board *self) {
 API_MUST_USE api_Board *api_Board_new(api_vec_tuple_string_Counter counters, std_status *status);
 API_MUST_USE api_vec_tuple_string_Counter api_Board_into_counters(api_Board *self, std_status *status);
 API_MUST_USE api_vec_tuple_string_Counter api_Board_ranked(const api_Board *self, std_status *status);
-api_vec_tuple_string_Counter api_Board_ranked_ref(std_ref self, std_status *status);
+API_MUST_USE api_vec_tuple_string_Counter api_Board_ranked_ref(std_ref self, std_status *status);
 API_MUST_USE api_Counter *api_Board_best(const api_Board *self, std_status *status);
 API_MUST_USE api_Counter *api_Board_best_ref(std_ref self, std_status *status);
 void api_Tab_free(api_Tab *self);
@@ -2117,7 +2130,6 @@ std_ref api_Folio_hasp_get_ref(std_ref self, std_status *status);
 void api_Folio_hasp_set(api_Folio *self, api_Hasp *value, std_status *status);
 void api_Folio_hasp_set_ref(std_ref self, api_Hasp *value, std_status *status);
 API_MUST_USE api_Hasp *api_Folio_dock_get(const api_Folio *self, std_status *status);
-std_ref api_Folio_dock_get_ref(std_ref self, std_status *status);
 API_MUST_USE api_Folio *api_Folio_new(uint16_t page, std_buf title);
 uint8_t api_Folio_seed(const api_Folio *self, std_status *status);
 uint8_t api_Folio_seed_ref(std_ref self, std_status *status);
@@ -2364,7 +2376,7 @@ static inline std_ref api_Codecs_as_mut(api_Codecs *self) {
 }
 API_MUST_USE api_Codecs *api_Codecs_default(void);
 API_MUST_USE api_vec_tls_Codec api_Codecs_list_get(const api_Codecs *self, std_status *status);
-api_vec_tls_Codec api_Codecs_list_get_ref(std_ref self, std_status *status);
+API_MUST_USE api_vec_tls_Codec api_Codecs_list_get_ref(std_ref self, std_status *status);
 void api_Codecs_list_set(api_Codecs *self, api_vec_tls_Codec value, std_status *status);
 void api_Codecs_list_set_ref(std_ref self, api_vec_tls_Codec value, std_status *status);
 API_MUST_USE api_Codecs *api_Codecs_new(void);
@@ -2426,19 +2438,19 @@ static inline std_ref api_Trail_as_mut(api_Trail *self) {
 }
 API_MUST_USE api_Trail *api_Trail_new(api_vec_Point points, api_vec_string names);
 API_MUST_USE api_vec_Point api_Trail_points(const api_Trail *self, std_status *status);
-api_vec_Point api_Trail_points_ref(std_ref self, std_status *status);
+API_MUST_USE api_vec_Point api_Trail_points_ref(std_ref self, std_status *status);
 API_MUST_USE api_vec_Label api_Trail_labels(const api_Trail *self, std_status *status);
-api_vec_Label api_Trail_labels_ref(std_ref self, std_status *status);
+API_MUST_USE api_vec_Label api_Trail_labels_ref(std_ref self, std_status *status);
 API_MUST_USE api_vec_Point api_Trail_iter(const api_Trail *self, std_status *status);
-api_vec_Point api_Trail_iter_ref(std_ref self, std_status *status);
+API_MUST_USE api_vec_Point api_Trail_iter_ref(std_ref self, std_status *status);
 API_MUST_USE api_vec_string api_Trail_names(const api_Trail *self, std_status *status);
-api_vec_string api_Trail_names_ref(std_ref self, std_status *status);
+API_MUST_USE api_vec_string api_Trail_names_ref(std_ref self, std_status *status);
 API_MUST_USE api_vec_Point api_Trail_beyond(const api_Trail *self, int32_t x, std_status *status);
-api_vec_Point api_Trail_beyond_ref(std_ref self, int32_t x, std_status *status);
+API_MUST_USE api_vec_Point api_Trail_beyond_ref(std_ref self, int32_t x, std_status *status);
 API_MUST_USE std_buf api_Trail_bytes(const api_Trail *self, std_status *status);
 API_MUST_USE std_buf api_Trail_bytes_ref(std_ref self, std_status *status);
 API_MUST_USE api_vec_Label api_Trail_drain(api_Trail *self, std_status *status);
-api_vec_Label api_Trail_drain_ref(std_ref self, std_status *status);
+API_MUST_USE api_vec_Label api_Trail_drain_ref(std_ref self, std_status *status);
 void api_Worker_free(api_Worker *self);
 static inline std_ref api_Worker_as_ref(const api_Worker *self) {
 	std_ref borrowed = { self, 0, NULL, 0 };
@@ -2506,6 +2518,8 @@ static inline std_ref api_Shelf_as_mut(api_Shelf *self) {
 	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
+API_MUST_USE std_buf api_Shelf_genre_get(const api_Shelf *self, std_status *status);
+API_MUST_USE std_buf api_Shelf_genre_get_ref(std_ref self, std_status *status);
 API_MUST_USE api_Shelf *api_Shelf_new(std_buf label);
 void api_Shelf_add(api_Shelf *self, api_Book *book, std_status *status);
 void api_Shelf_add_ref(std_ref self, api_Book *book, std_status *status);
@@ -3085,7 +3099,7 @@ void api_Token_id_set(api_Token *self, uint32_t value, std_status *status);
 void api_Token_id_set_ref(std_ref self, uint32_t value, std_status *status);
 API_MUST_USE api_Token *api_Token_new(uint32_t id);
 API_MUST_USE api_vec_Token api_Token_twice(const api_Token *self, std_status *status);
-api_vec_Token api_Token_twice_ref(std_ref self, std_status *status);
+API_MUST_USE api_vec_Token api_Token_twice_ref(std_ref self, std_status *status);
 void api_Stack_free(api_Stack *self);
 void api_Stack_drop(api_Stack *self, std_status *status);
 static inline std_ref api_Stack_as_ref(const api_Stack *self) {
@@ -3811,6 +3825,14 @@ bool api_badges_on_own_thread(api_vec_Badged badges, std_status *status);
 api_option_u32 api_badges_held(api_vec_Badged badges, std_status *status);
 bool api_badged_fill(api_option_Badged slot, api_option_Badged *slot_out, std_status *status);
 bool api_badged_fill_homed(api_option_Badged slot, api_option_Badged *slot_out, std_status *status);
+API_MUST_USE api_Local *api_local_by_badges(api_vec_Badged badges, std_status *status);
+API_MUST_USE api_Local *api_local_by_badges_homed(api_vec_Badged badges, std_status *status);
+API_MUST_USE api_Local *api_local_by_badging(api_Badging badging, std_status *status);
+API_MUST_USE api_Local *api_local_by_badging_homed(api_Badging badging, std_status *status);
+API_MUST_USE api_Local *api_local_by_maybe(api_MaybeBadged maybe, std_status *status);
+API_MUST_USE api_Local *api_local_by_maybe_homed(api_MaybeBadged maybe, std_status *status);
+API_MUST_USE api_Local *api_local_by_pair(api_tuple_u32_option_Badge pair, std_status *status);
+API_MUST_USE api_Local *api_local_by_pair_homed(api_tuple_u32_option_Badge pair, std_status *status);
 API_MUST_USE api_Local *api_local_or_new(const api_Local *local, std_status *status);
 API_MUST_USE api_Local *api_local_or_new_homed(const api_Local *local, std_status *status);
 typedef struct api_local_or_new_later_future api_local_or_new_later_future;

@@ -1119,7 +1119,7 @@ fun owned() {
 	// A failed check refuses the call before it moves anything, so the lent counter stays open.
 	Registry.new(Counter.new(Str("r"), 3u)).edit { lent ->
 		val refused = runCatching { returnMoved(lent, false) }.exceptionOrNull()
-		check(refused is IllegalStateException && refused.message == "returnMoved: a handle a call lent is borrowed exclusively or moved out", "a lent counter refuses the move: $refused")
+		check(refused is IllegalStateException && refused.message == "returnMoved: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one", "a lent counter refuses the move: $refused")
 		check(lent.get() == 3uL, "a call a check refused leaves its moved argument open")
 		false
 	}

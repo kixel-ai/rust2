@@ -1834,3 +1834,14 @@ pub fn first_lone<'a>(a: &'a Lone, _b: &Lone) -> &'a Lone {
 pub fn named_lone<'a>(_name: &'a str, lone: &'a Lone) -> &'a Lone {
 	lone
 }
+
+/// A `'static` `Lone`, which names no lender for C's `std_ref` to check, so not even C
+/// carries it yet.
+pub fn static_lone() -> &'static Lone {
+	&LONE
+}
+
+/// The first of two, lent from it alone, which is not `Send`, so not even C carries it yet.
+pub fn first_homebound<'a>(a: &'a Homebound, _b: &Homebound) -> &'a Homebound {
+	a
+}

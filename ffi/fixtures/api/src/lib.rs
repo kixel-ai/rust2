@@ -7012,6 +7012,8 @@ impl Book {
 pub struct Shelf {
 	label: String,
 	books: Vec<Book>,
+	/// Its genre, a `'static` borrow its getter reads, which outlives the shelf.
+	pub genre: &'static str,
 }
 
 impl Shelf {
@@ -7019,6 +7021,7 @@ impl Shelf {
 		Shelf {
 			label: label.to_string(),
 			books: Vec::new(),
+			genre: "novel",
 		}
 	}
 

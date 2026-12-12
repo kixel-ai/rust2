@@ -3229,8 +3229,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let lent = lends && lent(&get);
 						let mut getter = accessor(Receiver::Ref, Vec::new(), get, false);
 						getter.lends = lent;
-						// What it reads is lent from its receiver.
-						if borrows(&getter.ok) {
+						// What it reads from a field it holds is lent from its receiver; what it
+						// reads through a reference the field holds is that reference's, which
+						// outlives the receiver, as every lifetime an object holds is `'static`.
+						if assigned && borrows(&getter.ok) {
 							getter.lenders = vec![Arg::Receiver];
 						}
 						accessors.push(getter);

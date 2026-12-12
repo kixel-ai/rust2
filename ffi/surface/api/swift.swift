@@ -1218,6 +1218,7 @@ public struct Tag: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func tagged(_ n: inout Swift.UInt32, _ f: @Sendable () -> Swift.Unicode.Scalar) throws -> Swift.String
 }
 public struct Shelf: ~Copyable, @unchecked Sendable {
+	@inlinable public var genreGet: Swift.String { get }
 	@inlinable public static func new(_ label: Swift.String) -> Shelf
 	@inlinable public mutating func add(_ book: consuming Book) throws
 	@inlinable public func book(_ at: Swift.UInt32) throws -> Book

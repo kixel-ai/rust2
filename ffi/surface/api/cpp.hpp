@@ -374,6 +374,7 @@ namespace api {
 	class RUST2_FFI_CONSUMABLE Shelf {
 		RUST2_FFI_UNCONSUMED Shelf(Shelf &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Shelf &operator=(Shelf &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::buf genre_get() const;
 		static ::api::Shelf new_(::api::input label);
 		RUST2_FFI_CALLABLE void add(::api::Book book);
 		RUST2_FFI_CALLABLE ::api::Book book(::std::uint32_t at) const;

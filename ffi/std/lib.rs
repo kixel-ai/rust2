@@ -122,10 +122,11 @@ pub enum Status {
 	Borrowed = 3,
 	/// A value that is not `Sync` is borrowed on another thread.
 	Thread = 4,
-	/// A handle a call lent is borrowed exclusively or moved out.
+	/// A handle a call lent is borrowed exclusively or moved out, or a shared borrow is used
+	/// as a `&mut` one.
 	Lent = 5,
-	/// A handle lent from another is invalid: the other was borrowed exclusively, moved out,
-	/// or freed since.
+	/// A handle or borrow lent from another is invalid: the other was borrowed exclusively,
+	/// moved out, or freed since.
 	Outlived = 6,
 	/// A value that is not `Send` is used on another thread than the one that made it.
 	NotSend = 7,
@@ -154,9 +155,9 @@ impl Status {
 			Self::Exclusive => c"a handle is borrowed exclusively",
 			Self::Borrowed => c"a handle is already borrowed",
 			Self::Thread => c"a handle is borrowed on another thread",
-			Self::Lent => c"a handle a call lent is borrowed exclusively or moved out",
+			Self::Lent => c"a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 			Self::Outlived => {
-				c"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
+				c"a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
 			}
 			Self::NotSend => c"a value that is not Send is used on another thread than the one that made it",
 		}
@@ -2831,13 +2832,24 @@ impl<O: Deref<Target = Object<T>>, T> Drop for ExclusiveGuard<O, T> {
 	}
 }
 
-/// A call's borrow of a value C passes as a `std_ref`: of an owned handle, which the call
-/// borrows as it would the handle, or of a borrow Rust lent, whose lenders it holds.
+/// A call's shared borrow of a value C passes as a `std_ref`: of an owned handle, which the
+/// call borrows as it would the handle, or of a borrow Rust lent, whose lenders it holds.
+#[expect(
+	clippy::large_enum_variant,
+	reason = "a guard on one call's stack, which boxing its roots would make allocate on every call"
+)]
 pub enum Used<'a, T> {
 	Shared(Shared<'a, T>),
 	Local(Local<'a, T>),
+	/// A borrow Rust lent, of the value at the pointer, held shared as its lenders say.
+	Lent(Roots, *const T),
+}
+
+/// A call's exclusive borrow of a value C passes as a `std_ref`, as [`Used`] is a shared one.
+pub enum UsedMut<'a, T> {
 	Exclusive(Exclusive<'a, T>),
-	/// A borrow Rust lent, of the value at the pointer, held as its lenders say.
+	/// A `&mut` borrow Rust lent, of the value at the pointer, held exclusively as its
+	/// lenders say.
 	Lent(Roots, *mut T),
 }
 
@@ -2855,7 +2867,7 @@ impl<T> Object<T> {
 			// SAFETY: the caller's contract.
 			true => Used::Shared(unsafe { Self::borrow(r.ptr, what) }?),
 			// SAFETY: as above.
-			false => Used::Lent(unsafe { r.hold(Use::Shared { sync: true }) }?, r.ptr.cast_mut().cast()),
+			false => Used::Lent(unsafe { r.hold(Use::Shared { sync: true }) }?, r.ptr.cast()),
 		})
 	}
 
@@ -2868,7 +2880,7 @@ impl<T> Object<T> {
 			// SAFETY: the caller's contract.
 			true => Used::Local(unsafe { Self::borrow_local(r.ptr, what) }?),
 			// SAFETY: as above.
-			false => Used::Lent(unsafe { r.hold(Use::Shared { sync: false }) }?, r.ptr.cast_mut().cast()),
+			false => Used::Lent(unsafe { r.hold(Use::Shared { sync: false }) }?, r.ptr.cast()),
 		})
 	}
 
@@ -2877,13 +2889,13 @@ impl<T> Object<T> {
 	///
 	/// # Safety
 	/// As [`Self::used`].
-	pub unsafe fn used_mut<'a>(r: Ref, what: &str) -> Result<Used<'a, T>, Status> {
+	pub unsafe fn used_mut<'a>(r: Ref, what: &str) -> Result<UsedMut<'a, T>, Status> {
 		Ok(match r.is_owned() {
 			true if !r.is_owned_mut() => return Err(Status::Lent),
 			// SAFETY: the caller's contract.
-			true => Used::Exclusive(unsafe { Self::borrow_mut(r.ptr, what) }?),
+			true => UsedMut::Exclusive(unsafe { Self::borrow_mut(r.ptr, what) }?),
 			// SAFETY: as above.
-			false => Used::Lent(unsafe { r.hold(Use::Exclusive) }?, r.ptr.cast_mut().cast()),
+			false => UsedMut::Lent(unsafe { r.hold(Use::Exclusive) }?, r.ptr.cast_mut().cast()),
 		})
 	}
 }
@@ -2895,17 +2907,17 @@ impl<T> Used<'_, T> {
 			Used::Shared(shared) => shared.lends(),
 			Used::Local(local) => local.lends(),
 			Used::Lent(roots, _) => roots.lends(),
-			Used::Exclusive(_) => unreachable!("a shared lend is of a shared borrow"),
 		}
 	}
+}
 
+impl<T> UsedMut<'_, T> {
 	/// The lender a `&mut T`, or a `&T` through it, this call returns lent from the value
 	/// names: `local` if the value is not `Sync`.
 	pub fn lends_mut(&mut self, local: bool) -> Lend {
 		match self {
-			Used::Exclusive(exclusive) => exclusive.lends_mut(local),
-			Used::Lent(roots, _) => roots.lends_mut(),
-			Used::Shared(_) | Used::Local(_) => unreachable!("a mutable lend is of an exclusive borrow"),
+			UsedMut::Exclusive(exclusive) => exclusive.lends_mut(local),
+			UsedMut::Lent(roots, _) => roots.lends_mut(),
 		}
 	}
 }
@@ -2916,20 +2928,29 @@ impl<T> Deref for Used<'_, T> {
 		match self {
 			Used::Shared(shared) => shared,
 			Used::Local(local) => local,
-			Used::Exclusive(exclusive) => exclusive,
 			// SAFETY: its lenders are held, so the value stands.
 			Used::Lent(_, ptr) => unsafe { &**ptr },
 		}
 	}
 }
 
-impl<T> DerefMut for Used<'_, T> {
+impl<T> Deref for UsedMut<'_, T> {
+	type Target = T;
+	fn deref(&self) -> &T {
+		match self {
+			UsedMut::Exclusive(exclusive) => exclusive,
+			// SAFETY: its lenders are held, so the value stands.
+			UsedMut::Lent(_, ptr) => unsafe { &**ptr },
+		}
+	}
+}
+
+impl<T> DerefMut for UsedMut<'_, T> {
 	fn deref_mut(&mut self) -> &mut T {
 		match self {
-			Used::Exclusive(exclusive) => exclusive,
+			UsedMut::Exclusive(exclusive) => exclusive,
 			// SAFETY: held exclusively, as only `used_mut` holds a `RefMut`'s node.
-			Used::Lent(_, ptr) => unsafe { &mut **ptr },
-			Used::Shared(_) | Used::Local(_) => unreachable!("a shared borrow is not changed"),
+			UsedMut::Lent(_, ptr) => unsafe { &mut **ptr },
 		}
 	}
 }

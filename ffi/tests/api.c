@@ -444,6 +444,11 @@ static int refs(void) {
 			: "false"
 	);
 	api_Book_free(dune);
+	/* A 'static field's borrow names no lender, so it outlives the shelf it was read from. */
+	api_Shelf *spare = api_Shelf_new(str("spare"));
+	std_buf genre = api_Shelf_genre_get_ref(api_Shelf_as_ref(spare), &status);
+	api_Shelf_free(spare);
+	print("genre ", genre, "\n");
 	failed |= expect("each use that Rust accepts", status, 0);
 
 	/* let first = shelf.book(0); shelf.add(..); first.pages() // refused */

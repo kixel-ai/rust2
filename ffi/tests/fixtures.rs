@@ -531,7 +531,7 @@ macro_rules! outlived {
 	($what:literal) => {
 		concat!(
 			$what,
-			": a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
+			": a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
 		)
 	};
 }
@@ -739,7 +739,7 @@ fn api_c() {
 		("lent", "api_Registry_edit: a lent handle was freed"),
 		(
 			"lent moved",
-			"api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+			"api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("null", "api_Registry_edit: a function is null"),
 		("returned", "api_made: a returned buffer is not one buf_copy made"),
@@ -747,7 +747,7 @@ fn api_c() {
 		("outlived", outlived!("api_Meter_count")),
 		(
 			"lent shared",
-			"api_Meter_reset: a handle a call lent is borrowed exclusively or moved out",
+			"api_Meter_reset: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("target", "api_wasm_only: it is not on this library's target"),
 		(
@@ -1448,7 +1448,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		),
 		(
 			"lent moved",
-			"Counter::into_label: a handle a call lent is borrowed exclusively or moved out",
+			"Counter::into_label: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("lent kept", "a lent object was moved out of"),
 		("overread", "api_tail: a reader read more than it was asked"),
@@ -2718,7 +2718,7 @@ fn kotlin(
 		("lent kept", "Counter is closed"),
 		(
 			"lent moved",
-			"Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out",
+			"Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("panicked", "called `Option::unwrap()` on a `None` value"),
 		("callback threw", "api::Log::log: a call into Kotlin threw"),
@@ -2918,7 +2918,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path) {
 		("lent held", "Counter: a call still holds it when its lend ends"),
 		(
 			"lent moved",
-			"RuntimeError: Counter.into_label: a handle a call lent is borrowed exclusively or moved out",
+			"RuntimeError: Counter.into_label: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("callback threw", "api::Log::log: a call into Python raised"),
 		("foreign cancelled", "a future Rust polls raised"),
@@ -3702,7 +3702,7 @@ const WEB_BROKEN: [(&str, &str); 9] = [
 	("lent kept", "Counter is closed"),
 	(
 		"lent moved",
-		"a closure: a call into JavaScript threw Error: Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out",
+		"a closure: a call into JavaScript threw Error: Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 	),
 	(
 		"callback threw",
@@ -4571,7 +4571,7 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	for (case, message) in [
 		(
 			"lent moved",
-			"Counter.IntoLabel: a handle a call lent is borrowed exclusively or moved out",
+			"Counter.IntoLabel: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("nil reader", "a nil io.ReadSeeker"),
 		("returned zero", "a zero Moment, which only Rust makes"),

@@ -849,7 +849,8 @@ typedef struct {future} {{
 			}
 			return;
 		}
-		// A function only a `std_ref` carries has its twin alone.
+		// A function only a `std_ref` carries has no legacy form, only its twin, though the
+		// export refuses it until every binding takes a `std_ref`.
 		if !function.strict {
 			for sig in std::iter::once(export.call.clone()).chain(export.homed_call()) {
 				let prototype = self.prototype(&sig, self.abi.returns_owned(&function.ok), function.err.is_some());
@@ -875,7 +876,9 @@ typedef struct {future} {{
 				));
 			}
 			self.out.push_str(&comment(&docs, ""));
-			let prototype = self.prototype(&twin.export.call, false, function.err.is_some());
+			// A returned `std_ref` owns nothing; any other return is the function's own.
+			let owns = twin.returns.is_none() && self.abi.returns_owned(&function.ok);
+			let prototype = self.prototype(&twin.export.call, owns, function.err.is_some());
 			self.line(prototype);
 		}
 	}

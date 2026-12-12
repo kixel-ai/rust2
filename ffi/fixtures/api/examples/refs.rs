@@ -22,4 +22,8 @@ fn main() {
 	drop(other);
 	println!("first over {}", over.title());
 	println!("same {}", shelf.book(0).same(&Book::new("dune", 1)));
+	let spare = Shelf::new("spare");
+	let genre = spare.genre;
+	drop(spare);
+	println!("genre {genre}");
 }

@@ -276,13 +276,64 @@ fn lent_refusals<'a>(abi: &Abi<'a>) -> Vec<(&'static str, &'a ir::Function, Stri
 			let mut why = format!(
 				"returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: {LENT_BINDINGS} refuse it until each takes a `std_ref`"
 			);
-			let carried = (abi.twin(function, owner.as_ref())).is_some_and(|twin| twin.returns.is_some());
-			if !carried {
-				why.push_str(", and C's `_ref` twin cannot return it either, as it borrows an argument that crosses as no `std_ref`, such as text");
+			if let Some(uncarried) = uncarried(abi, function, owner.as_ref()) {
+				why.push_str(&format!(", and C cannot return it either, as {uncarried}"));
 			}
 			(kind, function, why)
 		})
 		.collect()
+}
+
+/// Why C's `_ref` twin of `function`, a method of `owner` if it has one, returns no `std_ref`
+/// of the borrow it returns, if it does not: the first of what [`Abi::twin`] requires that
+/// it lacks.
+fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&crate::abi::Ty>) -> Option<String> {
+	if (abi.twin(function, owner)).is_some_and(|twin| twin.returns.is_some()) {
+		return None;
+	}
+	if function.lenders.is_empty() {
+		return Some("its borrow is `'static`, which names no lender for a `std_ref` to check".to_string());
+	}
+	// Why a borrow of `ty` crosses as no `std_ref`, if it does not.
+	let unref = |ty: &ir::Type| match ty {
+		ir::Type::Ref(_, inner) => match **inner {
+			ir::Type::Object(i) => {
+				(abi.unrefable(i)).map(|why| format!("`{}` is {why}", abi.api.objects[i].shown[1..].join("::")))
+			}
+			ir::Type::Str => Some("text has no lender node yet".to_string()),
+			_ => Some("only an object's does".to_string()),
+		},
+		_ => Some("only an object's borrow does".to_string()),
+	};
+	for lender in &function.lenders {
+		let (name, why) = match lender {
+			ir::Arg::Receiver => {
+				let object = match owner {
+					Some(crate::abi::Ty::Handle { name, .. }) => {
+						(abi.types_named(name).iter()).find_map(|ty| match ty {
+							ir::Type::Object(i) => Some(*i),
+							_ => None,
+						})
+					}
+					_ => None,
+				};
+				let why = match object {
+					Some(i) => unref(&ir::Type::Ref(ir::Mutability::Not, Box::new(ir::Type::Object(i)))),
+					None => Some("it is a value C copies".to_string()),
+				};
+				("self", why)
+			}
+			ir::Arg::Param(n) => (function.params[*n].name.as_str(), unref(&function.params[*n].ty)),
+			ir::Arg::Unpassed => return Some("it borrows an input C does not pass".to_string()),
+		};
+		if let Some(why) = why {
+			return Some(format!("it borrows `{name}`, which crosses as no `std_ref`: {why}"));
+		}
+	}
+	if let Some(why) = unref(&function.ok) {
+		return Some(format!("what it returns crosses as no `std_ref`: {why}"));
+	}
+	Some("it has no `_ref` twin, which only a synchronous call on its caller's thread has".to_string())
 }
 
 /// `api` without what Swift refuses, and each it refuses as a census refusal: to a fixed

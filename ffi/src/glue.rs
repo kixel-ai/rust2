@@ -3640,7 +3640,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	/// An exported function, a method of `owner` if it has one: its C type, and its type.
 	fn function(&mut self, function: &Function, owner: Option<(&Ty, Type)>) {
 		let on = std::mem::replace(&mut self.on, function.on);
-		// A function only a `std_ref` carries has its twin alone.
+		// A function only a `std_ref` carries has no legacy form, only its twin, though the
+		// export refuses it until every binding takes a `std_ref`.
 		if !function.strict {
 			let name = self.abi.function_name(function, owner.as_ref().map(|(ty, _)| *ty));
 			*self.holder.borrow_mut() = Some(name);

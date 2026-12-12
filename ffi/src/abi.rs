@@ -416,10 +416,13 @@ pub(crate) const STATUSES: [(&str, &str); 7] = [
 	("exclusive", "another call or future borrows the value exclusively"),
 	("borrowed", "another call or future borrows the value"),
 	("thread", "a value that is not Sync is borrowed on another thread"),
-	("lent", "a handle a call lent is borrowed exclusively or moved out"),
+	(
+		"lent",
+		"a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
+	),
 	(
 		"outlived",
-		"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since",
+		"a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since",
 	),
 	(
 		"not_send",
@@ -1868,8 +1871,20 @@ impl<'a> Abi<'a> {
 	/// exclusive lend, whose handle alone gives it back; and it is not `Copy`, whose borrow
 	/// crosses as its copy.
 	pub(crate) fn refable(&self, i: usize) -> bool {
+		self.unrefable(i).is_none()
+	}
+
+	/// Why a borrow of object `i` crosses a `_ref` twin as no `std_ref`, if it does not: see
+	/// [`Self::refable`].
+	pub(crate) fn unrefable(&self, i: usize) -> Option<&'static str> {
 		let object = &self.api.objects[i];
-		object.opaque.is_none() && object.send && !object.copy && !self.held[i]
+		match () {
+			_ if object.opaque.is_some() => Some("another crate's value held erased"),
+			_ if !object.send => Some("not Send"),
+			_ if object.copy => Some("Copy, so its borrow crosses as its copy"),
+			_ if self.held[i] => Some("a lender of a value holding an exclusive lend"),
+			_ => None,
+		}
 	}
 
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if

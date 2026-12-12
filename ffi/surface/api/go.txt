@@ -2070,6 +2070,7 @@ func (self *Shelf) Add(book *Book) error
 func (self *Shelf) Book(at uint32) (*Book, error)
 func (self *Shelf) BookMut(at uint32) (*Book, error)
 func (self *Shelf) Close() error
+func (self *Shelf) GenreGet() (p_std.Str, error)
 func (self *Shelf) Label() (p_std.Str, error)
 type Site struct {
 	Handle_ *p_rt.Handle_

@@ -1096,6 +1096,7 @@ class Tag internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 }
 class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
+	val genreGet: rust2.std.Str
 	fun add(book: api.Book)
 	@kotlin.jvm.JvmName("book") fun book(at: kotlin.UInt): api.Book
 	@kotlin.jvm.JvmName("bookMut") fun bookMut(at: kotlin.UInt): api.Book

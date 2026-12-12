@@ -515,8 +515,8 @@ in the [generation benchmark](../bench/generation/README.md).
   where the borrow is `'static`, naming none, or where a packed struct's getter reads an
   unaligned field out into a temporary; a lent handle's twin exists only where it returns a
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
-  other than `&self` alone, has its twin alone, and every other binding refuses it with a
-  source span until it takes a `std_ref`, failing the export.
+  other than `&self` alone, has no legacy form, and every other binding refuses it with a
+  source span, so it fails the whole export until every binding takes a `std_ref`.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0xb46eb700284ce420ULL)
+#define MOQ_CONTRACT ((uint64_t)0x2f9569761531f325ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)2)
@@ -3405,7 +3405,7 @@ MOQ_MUST_USE moq_Prefixes *moq_Prefixes_rebase_ref(std_ref self, std_buf root, s
 MOQ_MUST_USE bool moq_Prefixes_rooted(const moq_Prefixes *self, std_buf root, moq_Prefixes **out, moq_InvalidPrefix *err, std_status *status);
 MOQ_MUST_USE bool moq_Prefixes_rooted_ref(std_ref self, std_buf root, moq_Prefixes **out, moq_InvalidPrefix *err, std_status *status);
 MOQ_MUST_USE moq_vec_Prefix moq_Prefixes_iter(const moq_Prefixes *self, std_status *status);
-moq_vec_Prefix moq_Prefixes_iter_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_Prefix moq_Prefixes_iter_ref(std_ref self, std_status *status);
 size_t moq_Prefixes_len(const moq_Prefixes *self, std_status *status);
 size_t moq_Prefixes_len_ref(std_ref self, std_status *status);
 bool moq_Prefixes_is_empty(const moq_Prefixes *self, std_status *status);
@@ -3603,7 +3603,7 @@ MOQ_MUST_USE moq_Versions *moq_Versions_clone_ref(std_ref self, std_status *stat
 MOQ_MUST_USE std_buf moq_Versions_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Versions *moq_Versions_default(void);
 MOQ_MUST_USE moq_vec_string moq_Versions_alpns(const moq_Versions *self, std_status *status);
-moq_vec_string moq_Versions_alpns_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_string moq_Versions_alpns_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Versions *moq_Versions_filter(const moq_Versions *self, const moq_Versions *other, std_status *status);
 MOQ_MUST_USE moq_Versions *moq_Versions_filter_ref(std_ref self, std_ref other, std_status *status);
 MOQ_MUST_USE moq_Version *moq_Versions_select(const moq_Versions *self, const moq_Version *version, std_status *status);
@@ -3611,7 +3611,7 @@ MOQ_MUST_USE moq_Version *moq_Versions_select_ref(std_ref self, const moq_Versio
 bool moq_Versions_contains(const moq_Versions *self, const moq_Version *version, std_status *status);
 bool moq_Versions_contains_ref(std_ref self, const moq_Version *version, std_status *status);
 MOQ_MUST_USE moq_vec_Version moq_Versions_iter(const moq_Versions *self, std_status *status);
-moq_vec_Version moq_Versions_iter_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_Version moq_Versions_iter_ref(std_ref self, std_status *status);
 void moq_clock_Clock_free(moq_clock_Clock *self);
 bool moq_clock_Clock_borrowed(const moq_clock_Clock *self);
 static inline std_ref moq_clock_Clock_as_ref(const moq_clock_Clock *self) {
@@ -3816,7 +3816,7 @@ MOQ_MUST_USE moq_hang_catalog_Echo *moq_hang_Catalog_echo_get_ref(std_ref self, 
 void moq_hang_Catalog_echo_set(moq_hang_Catalog *self, moq_hang_catalog_Echo *value, std_status *status);
 void moq_hang_Catalog_echo_set_ref(std_ref self, moq_hang_catalog_Echo *value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_include_get(const moq_hang_Catalog *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_include_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_include_get_ref(std_ref self, std_status *status);
 void moq_hang_Catalog_include_set(moq_hang_Catalog *self, moq_vec_tuple_string_hang_catalog_Include value, std_status *status);
 void moq_hang_Catalog_include_set_ref(std_ref self, moq_vec_tuple_string_hang_catalog_Include value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Skipped *moq_hang_Catalog_skipped_get(const moq_hang_Catalog *self, std_status *status);
@@ -3888,7 +3888,7 @@ MOQ_MUST_USE moq_hang_catalog_Echo *moq_hang_Catalog_Extra_echo_get_ref(std_ref 
 void moq_hang_Catalog_Extra_echo_set(moq_hang_Catalog_Extra *self, moq_hang_catalog_Echo *value, std_status *status);
 void moq_hang_Catalog_Extra_echo_set_ref(std_ref self, moq_hang_catalog_Echo *value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_Extra_include_get(const moq_hang_Catalog_Extra *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_Extra_include_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_Extra_include_get_ref(std_ref self, std_status *status);
 void moq_hang_Catalog_Extra_include_set(moq_hang_Catalog_Extra *self, moq_vec_tuple_string_hang_catalog_Include value, std_status *status);
 void moq_hang_Catalog_Extra_include_set_ref(std_ref self, moq_vec_tuple_string_hang_catalog_Include value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Extra *moq_hang_Catalog_Extra_ext_get(const moq_hang_Catalog_Extra *self, std_status *status);
@@ -3961,7 +3961,7 @@ MOQ_MUST_USE moq_hang_catalog_Echo *moq_hang_Catalog_Ext_echo_get_ref(std_ref se
 void moq_hang_Catalog_Ext_echo_set(moq_hang_Catalog_Ext *self, moq_hang_catalog_Echo *value, std_status *status);
 void moq_hang_Catalog_Ext_echo_set_ref(std_ref self, moq_hang_catalog_Echo *value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_Ext_include_get(const moq_hang_Catalog_Ext *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_Ext_include_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_Include moq_hang_Catalog_Ext_include_get_ref(std_ref self, std_status *status);
 void moq_hang_Catalog_Ext_include_set(moq_hang_Catalog_Ext *self, moq_vec_tuple_string_hang_catalog_Include value, std_status *status);
 void moq_hang_Catalog_Ext_include_set_ref(std_ref self, moq_vec_tuple_string_hang_catalog_Include value, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Ext *moq_hang_Catalog_Ext_ext_get(const moq_hang_Catalog_Ext *self, std_status *status);
@@ -4131,7 +4131,7 @@ MOQ_MUST_USE moq_mux_Source *moq_mux_Source_clone(const moq_mux_Source *self, st
 MOQ_MUST_USE moq_mux_Source *moq_mux_Source_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_Source *moq_mux_Source_new(moq_origin_Consumer *origin, moq_broadcast_Consumer *broadcast, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_echo_Rendition moq_mux_Source_stats(const moq_mux_Source *self, std_status *status);
-moq_vec_tuple_string_hang_echo_Rendition moq_mux_Source_stats_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_echo_Rendition moq_mux_Source_stats_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Consumer *moq_mux_Source_broadcast(const moq_mux_Source *self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Consumer *moq_mux_Source_broadcast_ref(std_ref self, std_status *status);
 typedef struct moq_mux_Source_catalog_Extra_future moq_mux_Source_catalog_Extra_future;
@@ -4430,7 +4430,7 @@ MOQ_MUST_USE moq_moq_tokio_tcp_TlsAcceptor *moq_tokio_Server_tls_acceptor_ref(st
 MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_Server_certificates(const moq_tokio_Server *self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_Server_certificates_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_moq_tokio_accept_Health moq_tokio_Server_accept_health(const moq_tokio_Server *self, std_status *status);
-moq_vec_moq_tokio_accept_Health moq_tokio_Server_accept_health_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_moq_tokio_accept_Health moq_tokio_Server_accept_health_ref(std_ref self, std_status *status);
 typedef struct moq_tokio_Server_bind_future moq_tokio_Server_bind_future;
 MOQ_MUST_USE moq_tokio_Server_bind_future *moq_tokio_Server_bind(moq_tokio_Server *self, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_Server_bind_start(moq_tokio_Server *self, moq_tokio_server_Listener **out, moq_tokio_Error **err, moq_tokio_Server_bind_future **future, std_status *status);
@@ -4810,7 +4810,7 @@ MOQ_MUST_USE moq_auth_Handle *moq_server_Handshake_auth_ref(std_ref self, std_st
 MOQ_MUST_USE moq_auth_Requests *moq_server_Handshake_requests(moq_server_Handshake *self, std_status *status);
 MOQ_MUST_USE moq_auth_Requests *moq_server_Handshake_requests_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_option_setup_Token moq_server_Handshake_token(const moq_server_Handshake *self, std_status *status);
-moq_option_setup_Token moq_server_Handshake_token_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_option_setup_Token moq_server_Handshake_token_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_server_Handshake *moq_server_Handshake_with_publisher_Producer(moq_server_Handshake *self, const moq_origin_Producer *publish, std_status *status);
 MOQ_MUST_USE moq_server_Handshake *moq_server_Handshake_with_publisher_Producer_ref(moq_server_Handshake *self, std_ref publish, std_status *status);
 MOQ_MUST_USE moq_server_Handshake *moq_server_Handshake_with_publisher_Consumer(moq_server_Handshake *self, const moq_origin_Consumer *publish, std_status *status);
@@ -4919,13 +4919,13 @@ bool moq_stats_Snapshot_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Snapshot_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Snapshot *moq_stats_Snapshot_default(void);
 MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Message_stats_Totals moq_stats_Snapshot_control(const moq_stats_Snapshot *self, std_status *status);
-moq_vec_tuple_stats_Tier_stats_Message_stats_Totals moq_stats_Snapshot_control_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Message_stats_Totals moq_stats_Snapshot_control_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Role_stats_Traffic moq_stats_Snapshot_traffic(const moq_stats_Snapshot *self, std_status *status);
-moq_vec_tuple_stats_Tier_stats_Role_stats_Traffic moq_stats_Snapshot_traffic_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Role_stats_Traffic moq_stats_Snapshot_traffic_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Presence moq_stats_Snapshot_sessions(const moq_stats_Snapshot *self, std_status *status);
-moq_vec_tuple_stats_Tier_stats_Presence moq_stats_Snapshot_sessions_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Presence moq_stats_Snapshot_sessions_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Activity moq_stats_Snapshot_activity(const moq_stats_Snapshot *self, std_status *status);
-moq_vec_tuple_stats_Tier_stats_Activity moq_stats_Snapshot_activity_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Activity moq_stats_Snapshot_activity_ref(std_ref self, std_status *status);
 void moq_stats_Report_free(moq_stats_Report *self);
 void moq_stats_Report_drop(moq_stats_Report *self, std_status *status);
 static inline std_ref moq_stats_Report_as_ref(const moq_stats_Report *self) {
@@ -4942,11 +4942,11 @@ MOQ_MUST_USE moq_stats_Report *moq_stats_Report_clone_ref(std_ref self, std_stat
 MOQ_MUST_USE std_buf moq_stats_Report_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Report *moq_stats_Report_default(void);
 MOQ_MUST_USE moq_vec_stats_TrafficEntry moq_stats_Report_traffic_get(const moq_stats_Report *self, std_status *status);
-moq_vec_stats_TrafficEntry moq_stats_Report_traffic_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_stats_TrafficEntry moq_stats_Report_traffic_get_ref(std_ref self, std_status *status);
 void moq_stats_Report_traffic_set(moq_stats_Report *self, moq_vec_stats_TrafficEntry value, std_status *status);
 void moq_stats_Report_traffic_set_ref(std_ref self, moq_vec_stats_TrafficEntry value, std_status *status);
 MOQ_MUST_USE moq_vec_stats_SessionEntry moq_stats_Report_sessions_get(const moq_stats_Report *self, std_status *status);
-moq_vec_stats_SessionEntry moq_stats_Report_sessions_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_stats_SessionEntry moq_stats_Report_sessions_get_ref(std_ref self, std_status *status);
 void moq_stats_Report_sessions_set(moq_stats_Report *self, moq_vec_stats_SessionEntry value, std_status *status);
 void moq_stats_Report_sessions_set_ref(std_ref self, moq_vec_stats_SessionEntry value, std_status *status);
 void moq_stats_TrafficEntry_free(moq_stats_TrafficEntry *self);
@@ -6533,7 +6533,7 @@ bool moq_track_Subscription_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Subscription_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Subscription_default(void);
 MOQ_MUST_USE moq_vec_track_Range moq_track_Subscription_ranges_get(const moq_track_Subscription *self, std_status *status);
-moq_vec_track_Range moq_track_Subscription_ranges_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_track_Range moq_track_Subscription_ranges_get_ref(std_ref self, std_status *status);
 void moq_track_Subscription_ranges_set(moq_track_Subscription *self, moq_vec_track_Range value, std_status *status);
 void moq_track_Subscription_ranges_set_ref(std_ref self, moq_vec_track_Range value, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Subscription_with_ranges(moq_track_Subscription *self, moq_vec_track_Range ranges, std_status *status);
@@ -6979,7 +6979,7 @@ std_ref moq_hang_stats_Snapshot_transport_get_ref(std_ref self, std_status *stat
 void moq_hang_stats_Snapshot_transport_set(moq_hang_stats_Snapshot *self, moq_hang_stats_Transport *value, std_status *status);
 void moq_hang_stats_Snapshot_transport_set_ref(std_ref self, moq_hang_stats_Transport *value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_hang_stats_Snapshot_renditions_get(const moq_hang_stats_Snapshot *self, std_status *status);
-moq_vec_tuple_string_hang_stats_Rendition moq_hang_stats_Snapshot_renditions_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_hang_stats_Snapshot_renditions_get_ref(std_ref self, std_status *status);
 void moq_hang_stats_Snapshot_renditions_set(moq_hang_stats_Snapshot *self, moq_vec_tuple_string_hang_stats_Rendition value, std_status *status);
 void moq_hang_stats_Snapshot_renditions_set_ref(std_ref self, moq_vec_tuple_string_hang_stats_Rendition value, std_status *status);
 void moq_hang_stats_Snapshot_string_free(moq_hang_stats_Snapshot_string *self);
@@ -7004,7 +7004,7 @@ std_ref moq_hang_stats_Snapshot_string_transport_get_ref(std_ref self, std_statu
 void moq_hang_stats_Snapshot_string_transport_set(moq_hang_stats_Snapshot_string *self, moq_hang_stats_Transport *value, std_status *status);
 void moq_hang_stats_Snapshot_string_transport_set_ref(std_ref self, moq_hang_stats_Transport *value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_hang_stats_Snapshot_string_renditions_get(const moq_hang_stats_Snapshot_string *self, std_status *status);
-moq_vec_tuple_string_hang_stats_Rendition moq_hang_stats_Snapshot_string_renditions_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_hang_stats_Snapshot_string_renditions_get_ref(std_ref self, std_status *status);
 void moq_hang_stats_Snapshot_string_renditions_set(moq_hang_stats_Snapshot_string *self, moq_vec_tuple_string_hang_stats_Rendition value, std_status *status);
 void moq_hang_stats_Snapshot_string_renditions_set_ref(std_ref self, moq_vec_tuple_string_hang_stats_Rendition value, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_stats_Snapshot_string_ext_get(const moq_hang_stats_Snapshot_string *self, std_status *status);
@@ -7115,7 +7115,7 @@ std_ref moq_hang_echo_Snapshot_transport_get_ref(std_ref self, std_status *statu
 void moq_hang_echo_Snapshot_transport_set(moq_hang_echo_Snapshot *self, moq_hang_stats_Transport *value, std_status *status);
 void moq_hang_echo_Snapshot_transport_set_ref(std_ref self, moq_hang_stats_Transport *value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_echo_Rendition moq_hang_echo_Snapshot_renditions_get(const moq_hang_echo_Snapshot *self, std_status *status);
-moq_vec_tuple_string_hang_echo_Rendition moq_hang_echo_Snapshot_renditions_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_echo_Rendition moq_hang_echo_Snapshot_renditions_get_ref(std_ref self, std_status *status);
 void moq_hang_echo_Snapshot_renditions_set(moq_hang_echo_Snapshot *self, moq_vec_tuple_string_hang_echo_Rendition value, std_status *status);
 void moq_hang_echo_Snapshot_renditions_set_ref(std_ref self, moq_vec_tuple_string_hang_echo_Rendition value, std_status *status);
 void moq_hang_echo_Snapshot_string_free(moq_hang_echo_Snapshot_string *self);
@@ -7140,7 +7140,7 @@ std_ref moq_hang_echo_Snapshot_string_transport_get_ref(std_ref self, std_status
 void moq_hang_echo_Snapshot_string_transport_set(moq_hang_echo_Snapshot_string *self, moq_hang_stats_Transport *value, std_status *status);
 void moq_hang_echo_Snapshot_string_transport_set_ref(std_ref self, moq_hang_stats_Transport *value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_echo_Rendition moq_hang_echo_Snapshot_string_renditions_get(const moq_hang_echo_Snapshot_string *self, std_status *status);
-moq_vec_tuple_string_hang_echo_Rendition moq_hang_echo_Snapshot_string_renditions_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_echo_Rendition moq_hang_echo_Snapshot_string_renditions_get_ref(std_ref self, std_status *status);
 void moq_hang_echo_Snapshot_string_renditions_set(moq_hang_echo_Snapshot_string *self, moq_vec_tuple_string_hang_echo_Rendition value, std_status *status);
 void moq_hang_echo_Snapshot_string_renditions_set_ref(std_ref self, moq_vec_tuple_string_hang_echo_Rendition value, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_echo_Snapshot_string_ext_get(const moq_hang_echo_Snapshot_string *self, std_status *status);
@@ -7459,7 +7459,7 @@ moq_hang_health_Verdict moq_hang_health_Connection_verdict_get_ref(std_ref self,
 void moq_hang_health_Connection_verdict_set(moq_hang_health_Connection *self, moq_hang_health_Verdict value, std_status *status);
 void moq_hang_health_Connection_verdict_set_ref(std_ref self, moq_hang_health_Verdict value, std_status *status);
 MOQ_MUST_USE moq_vec_hang_health_Evidence moq_hang_health_Connection_evidence_get(const moq_hang_health_Connection *self, std_status *status);
-moq_vec_hang_health_Evidence moq_hang_health_Connection_evidence_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_hang_health_Evidence moq_hang_health_Connection_evidence_get_ref(std_ref self, std_status *status);
 void moq_hang_health_Connection_evidence_set(moq_hang_health_Connection *self, moq_vec_hang_health_Evidence value, std_status *status);
 void moq_hang_health_Connection_evidence_set_ref(std_ref self, moq_vec_hang_health_Evidence value, std_status *status);
 bool moq_hang_health_Connection_stale_get(const moq_hang_health_Connection *self, std_status *status);
@@ -7496,7 +7496,7 @@ moq_hang_health_Verdict moq_hang_health_Rendition_verdict_get_ref(std_ref self, 
 void moq_hang_health_Rendition_verdict_set(moq_hang_health_Rendition *self, moq_hang_health_Verdict value, std_status *status);
 void moq_hang_health_Rendition_verdict_set_ref(std_ref self, moq_hang_health_Verdict value, std_status *status);
 MOQ_MUST_USE moq_vec_hang_health_Evidence moq_hang_health_Rendition_evidence_get(const moq_hang_health_Rendition *self, std_status *status);
-moq_vec_hang_health_Evidence moq_hang_health_Rendition_evidence_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_hang_health_Evidence moq_hang_health_Rendition_evidence_get_ref(std_ref self, std_status *status);
 void moq_hang_health_Rendition_evidence_set(moq_hang_health_Rendition *self, moq_vec_hang_health_Evidence value, std_status *status);
 void moq_hang_health_Rendition_evidence_set_ref(std_ref self, moq_vec_hang_health_Evidence value, std_status *status);
 moq_option_u64 moq_hang_health_Rendition_frames_get(const moq_hang_health_Rendition *self, std_status *status);
@@ -7531,7 +7531,7 @@ MOQ_MUST_USE moq_hang_catalog_Extra *moq_hang_catalog_Extra_default(void);
 MOQ_MUST_USE moq_Json *moq_hang_catalog_Extra_get(const moq_hang_catalog_Extra *self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_Json *moq_hang_catalog_Extra_get_ref(std_ref self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_Json moq_hang_catalog_Extra_iter(const moq_hang_catalog_Extra *self, std_status *status);
-moq_vec_tuple_string_Json moq_hang_catalog_Extra_iter_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_Json moq_hang_catalog_Extra_iter_ref(std_ref self, std_status *status);
 size_t moq_hang_catalog_Extra_len(const moq_hang_catalog_Extra *self, std_status *status);
 size_t moq_hang_catalog_Extra_len_ref(std_ref self, std_status *status);
 bool moq_hang_catalog_Extra_is_empty(const moq_hang_catalog_Extra *self, std_status *status);
@@ -7558,27 +7558,27 @@ bool moq_hang_catalog_Skipped_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Skipped_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Skipped *moq_hang_catalog_Skipped_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_video_get(const moq_hang_catalog_Skipped *self, std_status *status);
-moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_video_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_video_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Skipped_video_set(moq_hang_catalog_Skipped *self, moq_vec_tuple_string_u64 value, std_status *status);
 void moq_hang_catalog_Skipped_video_set_ref(std_ref self, moq_vec_tuple_string_u64 value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_audio_get(const moq_hang_catalog_Skipped *self, std_status *status);
-moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_audio_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_audio_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Skipped_audio_set(moq_hang_catalog_Skipped *self, moq_vec_tuple_string_u64 value, std_status *status);
 void moq_hang_catalog_Skipped_audio_set_ref(std_ref self, moq_vec_tuple_string_u64 value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_text_get(const moq_hang_catalog_Skipped *self, std_status *status);
-moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_text_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_text_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Skipped_text_set(moq_hang_catalog_Skipped *self, moq_vec_tuple_string_u64 value, std_status *status);
 void moq_hang_catalog_Skipped_text_set_ref(std_ref self, moq_vec_tuple_string_u64 value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_json_get(const moq_hang_catalog_Skipped *self, std_status *status);
-moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_json_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_json_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Skipped_json_set(moq_hang_catalog_Skipped *self, moq_vec_tuple_string_u64 value, std_status *status);
 void moq_hang_catalog_Skipped_json_set_ref(std_ref self, moq_vec_tuple_string_u64 value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_binary_get(const moq_hang_catalog_Skipped *self, std_status *status);
-moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_binary_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_binary_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Skipped_binary_set(moq_hang_catalog_Skipped *self, moq_vec_tuple_string_u64 value, std_status *status);
 void moq_hang_catalog_Skipped_binary_set_ref(std_ref self, moq_vec_tuple_string_u64 value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_include_get(const moq_hang_catalog_Skipped *self, std_status *status);
-moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_include_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_include_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Skipped_include_set(moq_hang_catalog_Skipped *self, moq_vec_tuple_string_u64 value, std_status *status);
 void moq_hang_catalog_Skipped_include_set_ref(std_ref self, moq_vec_tuple_string_u64 value, std_status *status);
 bool moq_hang_catalog_Skipped_is_empty(const moq_hang_catalog_Skipped *self, std_status *status);
@@ -7624,7 +7624,7 @@ bool moq_hang_catalog_Audio_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Audio_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Audio *moq_hang_catalog_Audio_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_renditions_get(const moq_hang_catalog_Audio *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_renditions_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_renditions_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Audio_renditions_set(moq_hang_catalog_Audio *self, moq_vec_tuple_string_hang_catalog_AudioConfig value, std_status *status);
 void moq_hang_catalog_Audio_renditions_set_ref(std_ref self, moq_vec_tuple_string_hang_catalog_AudioConfig value, std_status *status);
 MOQ_MUST_USE bool moq_hang_catalog_Audio_insert(moq_hang_catalog_Audio *self, std_buf name, moq_hang_catalog_AudioConfig *config, moq_hang_Error **err, std_status *status);
@@ -7634,9 +7634,9 @@ MOQ_MUST_USE moq_hang_catalog_AudioConfig *moq_hang_catalog_Audio_remove_ref(std
 bool moq_hang_catalog_Audio_is_empty(const moq_hang_catalog_Audio *self, std_status *status);
 bool moq_hang_catalog_Audio_is_empty_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_enabled(const moq_hang_catalog_Audio *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_enabled_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_enabled_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_ranked(const moq_hang_catalog_Audio *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_ranked_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_ranked_ref(std_ref self, std_status *status);
 void moq_hang_catalog_AudioConfig_free(moq_hang_catalog_AudioConfig *self);
 void moq_hang_catalog_AudioConfig_drop(moq_hang_catalog_AudioConfig *self, std_status *status);
 static inline std_ref moq_hang_catalog_AudioConfig_as_ref(const moq_hang_catalog_AudioConfig *self) {
@@ -7666,7 +7666,7 @@ MOQ_MUST_USE std_buf moq_hang_catalog_AudioConfig_label_get_ref(std_ref self, st
 void moq_hang_catalog_AudioConfig_label_set(moq_hang_catalog_AudioConfig *self, std_buf value, std_status *status);
 void moq_hang_catalog_AudioConfig_label_set_ref(std_ref self, std_buf value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_AudioCodec moq_hang_catalog_AudioConfig_codec_get(const moq_hang_catalog_AudioConfig *self, std_status *status);
-moq_hang_catalog_AudioCodec moq_hang_catalog_AudioConfig_codec_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_AudioCodec moq_hang_catalog_AudioConfig_codec_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_AudioConfig_codec_set(moq_hang_catalog_AudioConfig *self, moq_hang_catalog_AudioCodec value, std_status *status);
 void moq_hang_catalog_AudioConfig_codec_set_ref(std_ref self, moq_hang_catalog_AudioCodec value, std_status *status);
 uint32_t moq_hang_catalog_AudioConfig_sample_rate_get(const moq_hang_catalog_AudioConfig *self, std_status *status);
@@ -7678,7 +7678,7 @@ uint32_t moq_hang_catalog_AudioConfig_channel_count_get_ref(std_ref self, std_st
 void moq_hang_catalog_AudioConfig_channel_count_set(moq_hang_catalog_AudioConfig *self, uint32_t value, std_status *status);
 void moq_hang_catalog_AudioConfig_channel_count_set_ref(std_ref self, uint32_t value, std_status *status);
 MOQ_MUST_USE moq_option_hang_catalog_AudioLayout moq_hang_catalog_AudioConfig_layout_get(const moq_hang_catalog_AudioConfig *self, std_status *status);
-moq_option_hang_catalog_AudioLayout moq_hang_catalog_AudioConfig_layout_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_option_hang_catalog_AudioLayout moq_hang_catalog_AudioConfig_layout_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_AudioConfig_layout_set(moq_hang_catalog_AudioConfig *self, moq_option_hang_catalog_AudioLayout value, std_status *status);
 void moq_hang_catalog_AudioConfig_layout_set_ref(std_ref self, moq_option_hang_catalog_AudioLayout value, std_status *status);
 moq_option_u64 moq_hang_catalog_AudioConfig_bitrate_get(const moq_hang_catalog_AudioConfig *self, std_status *status);
@@ -7730,7 +7730,7 @@ bool moq_hang_catalog_Binary_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Binary_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Binary *moq_hang_catalog_Binary_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_BinaryConfig moq_hang_catalog_Binary_tracks_get(const moq_hang_catalog_Binary *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_BinaryConfig moq_hang_catalog_Binary_tracks_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_BinaryConfig moq_hang_catalog_Binary_tracks_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Binary_tracks_set(moq_hang_catalog_Binary *self, moq_vec_tuple_string_hang_catalog_BinaryConfig value, std_status *status);
 void moq_hang_catalog_Binary_tracks_set_ref(std_ref self, moq_vec_tuple_string_hang_catalog_BinaryConfig value, std_status *status);
 MOQ_MUST_USE bool moq_hang_catalog_Binary_insert(moq_hang_catalog_Binary *self, std_buf name, moq_hang_catalog_BinaryConfig *config, moq_hang_Error **err, std_status *status);
@@ -7764,7 +7764,7 @@ MOQ_MUST_USE std_buf moq_hang_catalog_BinaryConfig_track_get_ref(std_ref self, s
 void moq_hang_catalog_BinaryConfig_track_set(moq_hang_catalog_BinaryConfig *self, std_buf value, std_status *status);
 void moq_hang_catalog_BinaryConfig_track_set_ref(std_ref self, std_buf value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Mode moq_hang_catalog_BinaryConfig_mode_get(const moq_hang_catalog_BinaryConfig *self, std_status *status);
-moq_hang_catalog_Mode moq_hang_catalog_BinaryConfig_mode_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Mode moq_hang_catalog_BinaryConfig_mode_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_BinaryConfig_mode_set(moq_hang_catalog_BinaryConfig *self, moq_hang_catalog_Mode value, std_status *status);
 void moq_hang_catalog_BinaryConfig_mode_set_ref(std_ref self, moq_hang_catalog_Mode value, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_BinaryConfig_mime_get(const moq_hang_catalog_BinaryConfig *self, std_status *status);
@@ -7784,7 +7784,7 @@ moq_option_duration moq_hang_catalog_BinaryConfig_delay_get_ref(std_ref self, st
 void moq_hang_catalog_BinaryConfig_delay_set(moq_hang_catalog_BinaryConfig *self, moq_option_duration value, std_status *status);
 void moq_hang_catalog_BinaryConfig_delay_set_ref(std_ref self, moq_option_duration value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_Json moq_hang_catalog_BinaryConfig_extra_get(const moq_hang_catalog_BinaryConfig *self, std_status *status);
-moq_vec_tuple_string_Json moq_hang_catalog_BinaryConfig_extra_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_Json moq_hang_catalog_BinaryConfig_extra_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_BinaryConfig_extra_set(moq_hang_catalog_BinaryConfig *self, moq_vec_tuple_string_Json value, std_status *status);
 void moq_hang_catalog_BinaryConfig_extra_set_ref(std_ref self, moq_vec_tuple_string_Json value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_BinaryConfig *moq_hang_catalog_BinaryConfig_new(moq_hang_catalog_Mode mode);
@@ -7865,7 +7865,7 @@ bool moq_hang_catalog_Json_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Json_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Json *moq_hang_catalog_Json_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_JsonConfig moq_hang_catalog_Json_tracks_get(const moq_hang_catalog_Json *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_JsonConfig moq_hang_catalog_Json_tracks_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_JsonConfig moq_hang_catalog_Json_tracks_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Json_tracks_set(moq_hang_catalog_Json *self, moq_vec_tuple_string_hang_catalog_JsonConfig value, std_status *status);
 void moq_hang_catalog_Json_tracks_set_ref(std_ref self, moq_vec_tuple_string_hang_catalog_JsonConfig value, std_status *status);
 MOQ_MUST_USE bool moq_hang_catalog_Json_insert(moq_hang_catalog_Json *self, std_buf name, moq_hang_catalog_JsonConfig *config, moq_hang_Error **err, std_status *status);
@@ -7899,7 +7899,7 @@ MOQ_MUST_USE std_buf moq_hang_catalog_JsonConfig_track_get_ref(std_ref self, std
 void moq_hang_catalog_JsonConfig_track_set(moq_hang_catalog_JsonConfig *self, std_buf value, std_status *status);
 void moq_hang_catalog_JsonConfig_track_set_ref(std_ref self, std_buf value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Mode moq_hang_catalog_JsonConfig_mode_get(const moq_hang_catalog_JsonConfig *self, std_status *status);
-moq_hang_catalog_Mode moq_hang_catalog_JsonConfig_mode_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Mode moq_hang_catalog_JsonConfig_mode_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_JsonConfig_mode_set(moq_hang_catalog_JsonConfig *self, moq_hang_catalog_Mode value, std_status *status);
 void moq_hang_catalog_JsonConfig_mode_set_ref(std_ref self, moq_hang_catalog_Mode value, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_JsonConfig_schema_get(const moq_hang_catalog_JsonConfig *self, std_status *status);
@@ -7919,7 +7919,7 @@ moq_option_duration moq_hang_catalog_JsonConfig_delay_get_ref(std_ref self, std_
 void moq_hang_catalog_JsonConfig_delay_set(moq_hang_catalog_JsonConfig *self, moq_option_duration value, std_status *status);
 void moq_hang_catalog_JsonConfig_delay_set_ref(std_ref self, moq_option_duration value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_Json moq_hang_catalog_JsonConfig_extra_get(const moq_hang_catalog_JsonConfig *self, std_status *status);
-moq_vec_tuple_string_Json moq_hang_catalog_JsonConfig_extra_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_Json moq_hang_catalog_JsonConfig_extra_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_JsonConfig_extra_set(moq_hang_catalog_JsonConfig *self, moq_vec_tuple_string_Json value, std_status *status);
 void moq_hang_catalog_JsonConfig_extra_set_ref(std_ref self, moq_vec_tuple_string_Json value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_JsonConfig *moq_hang_catalog_JsonConfig_new(moq_hang_catalog_Mode mode);
@@ -7962,7 +7962,7 @@ bool moq_hang_catalog_Text_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Text_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Text *moq_hang_catalog_Text_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_TextConfig moq_hang_catalog_Text_renditions_get(const moq_hang_catalog_Text *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_TextConfig moq_hang_catalog_Text_renditions_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_TextConfig moq_hang_catalog_Text_renditions_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Text_renditions_set(moq_hang_catalog_Text *self, moq_vec_tuple_string_hang_catalog_TextConfig value, std_status *status);
 void moq_hang_catalog_Text_renditions_set_ref(std_ref self, moq_vec_tuple_string_hang_catalog_TextConfig value, std_status *status);
 MOQ_MUST_USE bool moq_hang_catalog_Text_insert(moq_hang_catalog_Text *self, std_buf name, moq_hang_catalog_TextConfig *config, moq_hang_Error **err, std_status *status);
@@ -7996,11 +7996,11 @@ MOQ_MUST_USE std_buf moq_hang_catalog_TextConfig_track_get_ref(std_ref self, std
 void moq_hang_catalog_TextConfig_track_set(moq_hang_catalog_TextConfig *self, std_buf value, std_status *status);
 void moq_hang_catalog_TextConfig_track_set_ref(std_ref self, std_buf value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_TextFormat moq_hang_catalog_TextConfig_format_get(const moq_hang_catalog_TextConfig *self, std_status *status);
-moq_hang_catalog_TextFormat moq_hang_catalog_TextConfig_format_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_TextFormat moq_hang_catalog_TextConfig_format_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_TextConfig_format_set(moq_hang_catalog_TextConfig *self, moq_hang_catalog_TextFormat value, std_status *status);
 void moq_hang_catalog_TextConfig_format_set_ref(std_ref self, moq_hang_catalog_TextFormat value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_TextRole moq_hang_catalog_TextConfig_role_get(const moq_hang_catalog_TextConfig *self, std_status *status);
-moq_hang_catalog_TextRole moq_hang_catalog_TextConfig_role_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_TextRole moq_hang_catalog_TextConfig_role_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_TextConfig_role_set(moq_hang_catalog_TextConfig *self, moq_hang_catalog_TextRole value, std_status *status);
 void moq_hang_catalog_TextConfig_role_set_ref(std_ref self, moq_hang_catalog_TextRole value, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_TextConfig_lang_get(const moq_hang_catalog_TextConfig *self, std_status *status);
@@ -8111,7 +8111,7 @@ bool moq_hang_catalog_Video_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Video_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Video *moq_hang_catalog_Video_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_renditions_get(const moq_hang_catalog_Video *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_renditions_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_renditions_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Video_renditions_set(moq_hang_catalog_Video *self, moq_vec_tuple_string_hang_catalog_VideoConfig value, std_status *status);
 void moq_hang_catalog_Video_renditions_set_ref(std_ref self, moq_vec_tuple_string_hang_catalog_VideoConfig value, std_status *status);
 moq_option_hang_catalog_Display moq_hang_catalog_Video_display_get(const moq_hang_catalog_Video *self, std_status *status);
@@ -8133,9 +8133,9 @@ MOQ_MUST_USE moq_hang_catalog_VideoConfig *moq_hang_catalog_Video_remove_ref(std
 bool moq_hang_catalog_Video_is_empty(const moq_hang_catalog_Video *self, std_status *status);
 bool moq_hang_catalog_Video_is_empty_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_enabled(const moq_hang_catalog_Video *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_enabled_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_enabled_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_ranked(const moq_hang_catalog_Video *self, std_status *status);
-moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_ranked_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_ranked_ref(std_ref self, std_status *status);
 moq_option_hang_catalog_Orientation moq_hang_catalog_Video_orientation(const moq_hang_catalog_Video *self, const moq_hang_catalog_VideoConfig *config, std_status *status);
 moq_option_hang_catalog_Orientation moq_hang_catalog_Video_orientation_ref(std_ref self, std_ref config, std_status *status);
 MOQ_MUST_USE bool moq_hang_catalog_Video_set_properties(moq_hang_catalog_Video *self, moq_hang_catalog_VideoProperties *properties, moq_hang_Error **err, std_status *status);
@@ -8198,7 +8198,7 @@ MOQ_MUST_USE std_buf moq_hang_catalog_VideoConfig_label_get_ref(std_ref self, st
 void moq_hang_catalog_VideoConfig_label_set(moq_hang_catalog_VideoConfig *self, std_buf value, std_status *status);
 void moq_hang_catalog_VideoConfig_label_set_ref(std_ref self, std_buf value, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_VideoCodec moq_hang_catalog_VideoConfig_codec_get(const moq_hang_catalog_VideoConfig *self, std_status *status);
-moq_hang_catalog_VideoCodec moq_hang_catalog_VideoConfig_codec_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_VideoCodec moq_hang_catalog_VideoConfig_codec_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_VideoConfig_codec_set(moq_hang_catalog_VideoConfig *self, moq_hang_catalog_VideoCodec value, std_status *status);
 void moq_hang_catalog_VideoConfig_codec_set_ref(std_ref self, moq_hang_catalog_VideoCodec value, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_VideoConfig_description_get(const moq_hang_catalog_VideoConfig *self, std_status *status);
@@ -8230,7 +8230,7 @@ MOQ_MUST_USE moq_hang_catalog_Projection *moq_hang_catalog_VideoConfig_projectio
 void moq_hang_catalog_VideoConfig_projection_set(moq_hang_catalog_VideoConfig *self, moq_hang_catalog_Projection *value, std_status *status);
 void moq_hang_catalog_VideoConfig_projection_set_ref(std_ref self, moq_hang_catalog_Projection *value, std_status *status);
 MOQ_MUST_USE moq_option_hang_catalog_Stereo moq_hang_catalog_VideoConfig_stereo_get(const moq_hang_catalog_VideoConfig *self, std_status *status);
-moq_option_hang_catalog_Stereo moq_hang_catalog_VideoConfig_stereo_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_option_hang_catalog_Stereo moq_hang_catalog_VideoConfig_stereo_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_VideoConfig_stereo_set(moq_hang_catalog_VideoConfig *self, moq_option_hang_catalog_Stereo value, std_status *status);
 void moq_hang_catalog_VideoConfig_stereo_set_ref(std_ref self, moq_option_hang_catalog_Stereo value, std_status *status);
 bool moq_hang_catalog_VideoConfig_interlaced_get(const moq_hang_catalog_VideoConfig *self, std_status *status);
@@ -8640,7 +8640,7 @@ bool moq_mux_catalog_Producer_is_claimed_AudioConfig_ref(std_ref self, std_buf n
 bool moq_mux_catalog_Producer_is_claimed_TextConfig(const moq_mux_catalog_Producer *self, std_buf name, std_status *status);
 bool moq_mux_catalog_Producer_is_claimed_TextConfig_ref(std_ref self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_stats(const moq_mux_catalog_Producer *self, std_status *status);
-moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_stats_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_stats_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_json_snapshot_Config(const moq_mux_catalog_Producer *self, moq_track_Producer *track, moq_mux_json_Config *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_json_snapshot_Config_ref(std_ref self, moq_track_Producer *track, moq_mux_json_Config *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_json_snapshot_JsonConfig(const moq_mux_catalog_Producer *self, moq_track_Producer *track, moq_hang_catalog_JsonConfig *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
@@ -8793,7 +8793,7 @@ bool moq_mux_catalog_Producer_Extra_is_claimed_AudioConfig_ref(std_ref self, std
 bool moq_mux_catalog_Producer_Extra_is_claimed_TextConfig(const moq_mux_catalog_Producer_Extra *self, std_buf name, std_status *status);
 bool moq_mux_catalog_Producer_Extra_is_claimed_TextConfig_ref(std_ref self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_Extra_stats(const moq_mux_catalog_Producer_Extra *self, std_status *status);
-moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_Extra_stats_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_Extra_stats_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Extra_json_snapshot_Config(const moq_mux_catalog_Producer_Extra *self, moq_track_Producer *track, moq_mux_json_Config *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Extra_json_snapshot_Config_ref(std_ref self, moq_track_Producer *track, moq_mux_json_Config *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Extra_json_snapshot_JsonConfig(const moq_mux_catalog_Producer_Extra *self, moq_track_Producer *track, moq_hang_catalog_JsonConfig *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
@@ -8946,7 +8946,7 @@ bool moq_mux_catalog_Producer_Ext_is_claimed_AudioConfig_ref(std_ref self, std_b
 bool moq_mux_catalog_Producer_Ext_is_claimed_TextConfig(const moq_mux_catalog_Producer_Ext *self, std_buf name, std_status *status);
 bool moq_mux_catalog_Producer_Ext_is_claimed_TextConfig_ref(std_ref self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_Ext_stats(const moq_mux_catalog_Producer_Ext *self, std_status *status);
-moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_Ext_stats_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_hang_stats_Rendition moq_mux_catalog_Producer_Ext_stats_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Ext_json_snapshot_Config(const moq_mux_catalog_Producer_Ext *self, moq_track_Producer *track, moq_mux_json_Config *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Ext_json_snapshot_Config_ref(std_ref self, moq_track_Producer *track, moq_mux_json_Config *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Ext_json_snapshot_JsonConfig(const moq_mux_catalog_Producer_Ext *self, moq_track_Producer *track, moq_hang_catalog_JsonConfig *config, moq_mux_json_Options *options, moq_mux_json_Snapshot_Json **out, moq_mux_Error **err, std_status *status);
@@ -9365,7 +9365,7 @@ bool moq_mux_catalog_VideoHint_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_catalog_VideoHint_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_VideoHint *moq_mux_catalog_VideoHint_default(void);
 MOQ_MUST_USE moq_option_hang_catalog_VideoCodec moq_mux_catalog_VideoHint_codec_get(const moq_mux_catalog_VideoHint *self, std_status *status);
-moq_option_hang_catalog_VideoCodec moq_mux_catalog_VideoHint_codec_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_option_hang_catalog_VideoCodec moq_mux_catalog_VideoHint_codec_get_ref(std_ref self, std_status *status);
 void moq_mux_catalog_VideoHint_codec_set(moq_mux_catalog_VideoHint *self, moq_option_hang_catalog_VideoCodec value, std_status *status);
 void moq_mux_catalog_VideoHint_codec_set_ref(std_ref self, moq_option_hang_catalog_VideoCodec value, std_status *status);
 moq_option_u32 moq_mux_catalog_VideoHint_coded_width_get(const moq_mux_catalog_VideoHint *self, std_status *status);
@@ -13794,7 +13794,7 @@ MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_from_track_start(moq_track_Cons
 MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_from_track_poll(moq_mux_json_Consumer_Json_from_track_future *future, std_waker waker, moq_mux_json_Consumer_Json **out, moq_mux_Error **err);
 void moq_mux_json_Consumer_Json_from_track_future_free(moq_mux_json_Consumer_Json_from_track_future *future);
 MOQ_MUST_USE moq_hang_catalog_Mode moq_mux_json_Consumer_Json_mode(const moq_mux_json_Consumer_Json *self, std_status *status);
-moq_hang_catalog_Mode moq_mux_json_Consumer_Json_mode_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Mode moq_mux_json_Consumer_Json_mode_ref(std_ref self, std_status *status);
 typedef struct moq_mux_json_Consumer_Json_next_future moq_mux_json_Consumer_Json_next_future;
 MOQ_MUST_USE moq_mux_json_Consumer_Json_next_future *moq_mux_json_Consumer_Json_next(moq_mux_json_Consumer_Json *self, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_next_start(moq_mux_json_Consumer_Json *self, moq_moq_json_Timed_Json **out, moq_mux_Error **err, moq_mux_json_Consumer_Json_next_future **future, std_status *status);
@@ -14105,7 +14105,7 @@ MOQ_MUST_USE moq_tokio_tls_Connect *moq_tokio_tls_Connect_clone_ref(std_ref self
 MOQ_MUST_USE std_buf moq_tokio_tls_Connect_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Connect *moq_tokio_tls_Connect_default(void);
 MOQ_MUST_USE moq_vec_path moq_tokio_tls_Connect_root_get(const moq_tokio_tls_Connect *self, std_status *status);
-moq_vec_path moq_tokio_tls_Connect_root_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_path moq_tokio_tls_Connect_root_get_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Connect_root_set(moq_tokio_tls_Connect *self, moq_vec_path value, std_status *status);
 void moq_tokio_tls_Connect_root_set_ref(std_ref self, moq_vec_path value, std_status *status);
 moq_option_bool moq_tokio_tls_Connect_system_roots_get(const moq_tokio_tls_Connect *self, std_status *status);
@@ -14113,7 +14113,7 @@ moq_option_bool moq_tokio_tls_Connect_system_roots_get_ref(std_ref self, std_sta
 void moq_tokio_tls_Connect_system_roots_set(moq_tokio_tls_Connect *self, moq_option_bool value, std_status *status);
 void moq_tokio_tls_Connect_system_roots_set_ref(std_ref self, moq_option_bool value, std_status *status);
 MOQ_MUST_USE moq_vec_string moq_tokio_tls_Connect_fingerprint_get(const moq_tokio_tls_Connect *self, std_status *status);
-moq_vec_string moq_tokio_tls_Connect_fingerprint_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_string moq_tokio_tls_Connect_fingerprint_get_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Connect_fingerprint_set(moq_tokio_tls_Connect *self, moq_vec_string value, std_status *status);
 void moq_tokio_tls_Connect_fingerprint_set_ref(std_ref self, moq_vec_string value, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Identity *moq_tokio_tls_Connect_identity_get(const moq_tokio_tls_Connect *self, std_status *status);
@@ -14156,15 +14156,15 @@ MOQ_MUST_USE moq_tokio_tls_Listen *moq_tokio_tls_Listen_clone_ref(std_ref self, 
 MOQ_MUST_USE std_buf moq_tokio_tls_Listen_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Listen *moq_tokio_tls_Listen_default(void);
 MOQ_MUST_USE moq_vec_path moq_tokio_tls_Listen_cert_get(const moq_tokio_tls_Listen *self, std_status *status);
-moq_vec_path moq_tokio_tls_Listen_cert_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_path moq_tokio_tls_Listen_cert_get_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Listen_cert_set(moq_tokio_tls_Listen *self, moq_vec_path value, std_status *status);
 void moq_tokio_tls_Listen_cert_set_ref(std_ref self, moq_vec_path value, std_status *status);
 MOQ_MUST_USE moq_vec_path moq_tokio_tls_Listen_key_get(const moq_tokio_tls_Listen *self, std_status *status);
-moq_vec_path moq_tokio_tls_Listen_key_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_path moq_tokio_tls_Listen_key_get_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Listen_key_set(moq_tokio_tls_Listen *self, moq_vec_path value, std_status *status);
 void moq_tokio_tls_Listen_key_set_ref(std_ref self, moq_vec_path value, std_status *status);
 MOQ_MUST_USE moq_vec_string moq_tokio_tls_Listen_generate_get(const moq_tokio_tls_Listen *self, std_status *status);
-moq_vec_string moq_tokio_tls_Listen_generate_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_string moq_tokio_tls_Listen_generate_get_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Listen_generate_set(moq_tokio_tls_Listen *self, moq_vec_string value, std_status *status);
 void moq_tokio_tls_Listen_generate_set_ref(std_ref self, moq_vec_string value, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Identity *moq_tokio_tls_Listen_identity_get(const moq_tokio_tls_Listen *self, std_status *status);
@@ -14176,7 +14176,7 @@ bool moq_tokio_tls_Listen_require_get_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Listen_require_set(moq_tokio_tls_Listen *self, bool value, std_status *status);
 void moq_tokio_tls_Listen_require_set_ref(std_ref self, bool value, std_status *status);
 MOQ_MUST_USE moq_vec_path moq_tokio_tls_Listen_root_get(const moq_tokio_tls_Listen *self, std_status *status);
-moq_vec_path moq_tokio_tls_Listen_root_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_path moq_tokio_tls_Listen_root_get_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Listen_root_set(moq_tokio_tls_Listen *self, moq_vec_path value, std_status *status);
 void moq_tokio_tls_Listen_root_set_ref(std_ref self, moq_vec_path value, std_status *status);
 MOQ_MUST_USE bool moq_tokio_tls_Listen_load(const moq_tokio_tls_Listen *self, moq_tokio_tls_Serve **out, moq_tokio_tls_Error **err, std_status *status);
@@ -14223,7 +14223,7 @@ MOQ_MUST_USE std_buf moq_tokio_tls_PeerIdentity_debug(const moq_tokio_tls_PeerId
 MOQ_MUST_USE moq_tokio_tls_PeerIdentity *moq_tokio_tls_PeerIdentity_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_PeerIdentity_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_rustls_pki_types_CertificateDer moq_tokio_tls_PeerIdentity_chain(const moq_tokio_tls_PeerIdentity *self, std_status *status);
-moq_vec_rustls_pki_types_CertificateDer moq_tokio_tls_PeerIdentity_chain_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_rustls_pki_types_CertificateDer moq_tokio_tls_PeerIdentity_chain_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_PeerIdentity_fingerprint(const moq_tokio_tls_PeerIdentity *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_PeerIdentity_fingerprint_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_PeerIdentity_name(const moq_tokio_tls_PeerIdentity *self, std_status *status);
@@ -14250,7 +14250,7 @@ MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_tls_Certificates_clone_ref(st
 MOQ_MUST_USE std_buf moq_tokio_tls_Certificates_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_tokio_tls_Certificates_from_pem(std_buf chain, moq_tokio_tls_Certificates **out, moq_tokio_tls_Error **err);
 MOQ_MUST_USE moq_vec_string moq_tokio_tls_Certificates_fingerprints(const moq_tokio_tls_Certificates *self, std_status *status);
-moq_vec_string moq_tokio_tls_Certificates_fingerprints_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_string moq_tokio_tls_Certificates_fingerprints_ref(std_ref self, std_status *status);
 void moq_tokio_tls_KeyLog_free(moq_tokio_tls_KeyLog *self);
 static inline std_ref moq_tokio_tls_KeyLog_as_ref(const moq_tokio_tls_KeyLog *self) {
 	std_ref borrowed = { self, 0, NULL, 0 };
@@ -14307,7 +14307,7 @@ MOQ_MUST_USE moq_Url *moq_tokio_connect_Config_url_get_ref(std_ref self, std_sta
 void moq_tokio_connect_Config_url_set(moq_tokio_connect_Config *self, moq_Url *value, std_status *status);
 void moq_tokio_connect_Config_url_set_ref(std_ref self, moq_Url *value, std_status *status);
 MOQ_MUST_USE moq_vec_auth_Token moq_tokio_connect_Config_tokens_get(const moq_tokio_connect_Config *self, std_status *status);
-moq_vec_auth_Token moq_tokio_connect_Config_tokens_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_auth_Token moq_tokio_connect_Config_tokens_get_ref(std_ref self, std_status *status);
 void moq_tokio_connect_Config_tokens_set(moq_tokio_connect_Config *self, moq_vec_auth_Token value, std_status *status);
 void moq_tokio_connect_Config_tokens_set_ref(std_ref self, moq_vec_auth_Token value, std_status *status);
 moq_option_socket_addr moq_tokio_connect_Config_bind_get(const moq_tokio_connect_Config *self, std_status *status);
@@ -14327,7 +14327,7 @@ MOQ_MUST_USE moq_moq_tokio_cli_Bound *moq_tokio_connect_Config_timeout_get_ref(s
 void moq_tokio_connect_Config_timeout_set(moq_tokio_connect_Config *self, const moq_moq_tokio_cli_Bound *value, std_status *status);
 void moq_tokio_connect_Config_timeout_set_ref(std_ref self, const moq_moq_tokio_cli_Bound *value, std_status *status);
 MOQ_MUST_USE moq_vec_Version moq_tokio_connect_Config_version_get(const moq_tokio_connect_Config *self, std_status *status);
-moq_vec_Version moq_tokio_connect_Config_version_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_Version moq_tokio_connect_Config_version_get_ref(std_ref self, std_status *status);
 void moq_tokio_connect_Config_version_set(moq_tokio_connect_Config *self, moq_vec_Version value, std_status *status);
 void moq_tokio_connect_Config_version_set_ref(std_ref self, moq_vec_Version value, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_connect_Config_implementation_get(const moq_tokio_connect_Config *self, std_status *status);
@@ -14410,7 +14410,7 @@ MOQ_MUST_USE moq_tokio_listen_Config *moq_tokio_listen_Config_clone_ref(std_ref 
 MOQ_MUST_USE std_buf moq_tokio_listen_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_listen_Config *moq_tokio_listen_Config_default(void);
 MOQ_MUST_USE moq_option_tokio_listen_Bind moq_tokio_listen_Config_bind_get(const moq_tokio_listen_Config *self, std_status *status);
-moq_option_tokio_listen_Bind moq_tokio_listen_Config_bind_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_option_tokio_listen_Bind moq_tokio_listen_Config_bind_get_ref(std_ref self, std_status *status);
 void moq_tokio_listen_Config_bind_set(moq_tokio_listen_Config *self, moq_option_tokio_listen_Bind value, std_status *status);
 void moq_tokio_listen_Config_bind_set_ref(std_ref self, moq_option_tokio_listen_Bind value, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_tcp_Config *moq_tokio_listen_Config_tcp_get(const moq_tokio_listen_Config *self, std_status *status);
@@ -14422,7 +14422,7 @@ std_ref moq_tokio_listen_Config_unix_get_ref(std_ref self, std_status *status);
 void moq_tokio_listen_Config_unix_set(moq_tokio_listen_Config *self, moq_moq_tokio_unix_Config *value, std_status *status);
 void moq_tokio_listen_Config_unix_set_ref(std_ref self, moq_moq_tokio_unix_Config *value, std_status *status);
 MOQ_MUST_USE moq_vec_Version moq_tokio_listen_Config_version_get(const moq_tokio_listen_Config *self, std_status *status);
-moq_vec_Version moq_tokio_listen_Config_version_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_Version moq_tokio_listen_Config_version_get_ref(std_ref self, std_status *status);
 void moq_tokio_listen_Config_version_set(moq_tokio_listen_Config *self, moq_vec_Version value, std_status *status);
 void moq_tokio_listen_Config_version_set_ref(std_ref self, moq_vec_Version value, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_listen_Config_implementation_get(const moq_tokio_listen_Config *self, std_status *status);
@@ -14620,7 +14620,7 @@ moq_option_socket_addr moq_tokio_server_Listener_tcp_local_addr_ref(std_ref self
 MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_server_Listener_certificates(const moq_tokio_server_Listener *self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_server_Listener_certificates_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_moq_tokio_accept_Health moq_tokio_server_Listener_accept_health(const moq_tokio_server_Listener *self, std_status *status);
-moq_vec_moq_tokio_accept_Health moq_tokio_server_Listener_accept_health_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_moq_tokio_accept_Health moq_tokio_server_Listener_accept_health_ref(std_ref self, std_status *status);
 void moq_tokio_server_Request_free(moq_tokio_server_Request *self);
 void moq_tokio_server_Request_drop(moq_tokio_server_Request *self, std_status *status);
 static inline std_ref moq_tokio_server_Request_as_ref(const moq_tokio_server_Request *self) {
@@ -14682,7 +14682,7 @@ moq_option_non_zero_u64 moq_tokio_server_Request_peer_node_ref(std_ref self, std
 MOQ_MUST_USE std_buf moq_tokio_server_Request_peer_implementation(const moq_tokio_server_Request *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_peer_implementation_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_option_setup_Token moq_tokio_server_Request_token(const moq_tokio_server_Request *self, std_status *status);
-moq_option_setup_Token moq_tokio_server_Request_token_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_option_setup_Token moq_tokio_server_Request_token_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_PeerIdentity *moq_tokio_server_Request_peer_identity(const moq_tokio_server_Request *self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_PeerIdentity *moq_tokio_server_Request_peer_identity_ref(std_ref self, std_status *status);
 void moq_transport_memory_Config_free(moq_transport_memory_Config *self);
@@ -15093,11 +15093,11 @@ size_t moq_mux_codec_h264_Avcc_length_size_get_ref(std_ref self, std_status *sta
 void moq_mux_codec_h264_Avcc_length_size_set(moq_mux_codec_h264_Avcc *self, size_t value, std_status *status);
 void moq_mux_codec_h264_Avcc_length_size_set_ref(std_ref self, size_t value, std_status *status);
 MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h264_Avcc_sps_get(const moq_mux_codec_h264_Avcc *self, std_status *status);
-moq_vec_bytes moq_mux_codec_h264_Avcc_sps_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h264_Avcc_sps_get_ref(std_ref self, std_status *status);
 void moq_mux_codec_h264_Avcc_sps_set(moq_mux_codec_h264_Avcc *self, moq_vec_bytes value, std_status *status);
 void moq_mux_codec_h264_Avcc_sps_set_ref(std_ref self, moq_vec_bytes value, std_status *status);
 MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h264_Avcc_pps_get(const moq_mux_codec_h264_Avcc *self, std_status *status);
-moq_vec_bytes moq_mux_codec_h264_Avcc_pps_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h264_Avcc_pps_get_ref(std_ref self, std_status *status);
 void moq_mux_codec_h264_Avcc_pps_set(moq_mux_codec_h264_Avcc *self, moq_vec_bytes value, std_status *status);
 void moq_mux_codec_h264_Avcc_pps_set_ref(std_ref self, moq_vec_bytes value, std_status *status);
 moq_option_u32 moq_mux_codec_h264_Avcc_coded_width_get(const moq_mux_codec_h264_Avcc *self, std_status *status);
@@ -15215,15 +15215,15 @@ size_t moq_mux_codec_h265_Hvcc_length_size_get_ref(std_ref self, std_status *sta
 void moq_mux_codec_h265_Hvcc_length_size_set(moq_mux_codec_h265_Hvcc *self, size_t value, std_status *status);
 void moq_mux_codec_h265_Hvcc_length_size_set_ref(std_ref self, size_t value, std_status *status);
 MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h265_Hvcc_vps_get(const moq_mux_codec_h265_Hvcc *self, std_status *status);
-moq_vec_bytes moq_mux_codec_h265_Hvcc_vps_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h265_Hvcc_vps_get_ref(std_ref self, std_status *status);
 void moq_mux_codec_h265_Hvcc_vps_set(moq_mux_codec_h265_Hvcc *self, moq_vec_bytes value, std_status *status);
 void moq_mux_codec_h265_Hvcc_vps_set_ref(std_ref self, moq_vec_bytes value, std_status *status);
 MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h265_Hvcc_sps_get(const moq_mux_codec_h265_Hvcc *self, std_status *status);
-moq_vec_bytes moq_mux_codec_h265_Hvcc_sps_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h265_Hvcc_sps_get_ref(std_ref self, std_status *status);
 void moq_mux_codec_h265_Hvcc_sps_set(moq_mux_codec_h265_Hvcc *self, moq_vec_bytes value, std_status *status);
 void moq_mux_codec_h265_Hvcc_sps_set_ref(std_ref self, moq_vec_bytes value, std_status *status);
 MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h265_Hvcc_pps_get(const moq_mux_codec_h265_Hvcc *self, std_status *status);
-moq_vec_bytes moq_mux_codec_h265_Hvcc_pps_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_bytes moq_mux_codec_h265_Hvcc_pps_get_ref(std_ref self, std_status *status);
 void moq_mux_codec_h265_Hvcc_pps_set(moq_mux_codec_h265_Hvcc *self, moq_vec_bytes value, std_status *status);
 void moq_mux_codec_h265_Hvcc_pps_set_ref(std_ref self, moq_vec_bytes value, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_h265_Hvcc_parse(std_buf hvcc, moq_mux_codec_h265_Hvcc **out, moq_mux_codec_h265_Error **err);
@@ -15784,11 +15784,11 @@ bool moq_mux_container_ts_Mpegts_eq_ref(std_ref a, std_ref b, std_status *status
 MOQ_MUST_USE std_buf moq_mux_container_ts_Mpegts_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Mpegts *moq_mux_container_ts_Mpegts_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_mux_container_ts_Track moq_mux_container_ts_Mpegts_tracks_get(const moq_mux_container_ts_Mpegts *self, std_status *status);
-moq_vec_tuple_string_mux_container_ts_Track moq_mux_container_ts_Mpegts_tracks_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_string_mux_container_ts_Track moq_mux_container_ts_Mpegts_tracks_get_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_Mpegts_tracks_set(moq_mux_container_ts_Mpegts *self, moq_vec_tuple_string_mux_container_ts_Track value, std_status *status);
 void moq_mux_container_ts_Mpegts_tracks_set_ref(std_ref self, moq_vec_tuple_string_mux_container_ts_Track value, std_status *status);
 MOQ_MUST_USE moq_vec_mux_container_ts_Descriptor moq_mux_container_ts_Mpegts_program_descriptors_get(const moq_mux_container_ts_Mpegts *self, std_status *status);
-moq_vec_mux_container_ts_Descriptor moq_mux_container_ts_Mpegts_program_descriptors_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_mux_container_ts_Descriptor moq_mux_container_ts_Mpegts_program_descriptors_get_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_Mpegts_program_descriptors_set(moq_mux_container_ts_Mpegts *self, moq_vec_mux_container_ts_Descriptor value, std_status *status);
 void moq_mux_container_ts_Mpegts_program_descriptors_set_ref(std_ref self, moq_vec_mux_container_ts_Descriptor value, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Program *moq_mux_container_ts_Mpegts_program_get(const moq_mux_container_ts_Mpegts *self, std_status *status);
@@ -15796,7 +15796,7 @@ MOQ_MUST_USE moq_mux_container_ts_Program *moq_mux_container_ts_Mpegts_program_g
 void moq_mux_container_ts_Mpegts_program_set(moq_mux_container_ts_Mpegts *self, moq_mux_container_ts_Program *value, std_status *status);
 void moq_mux_container_ts_Mpegts_program_set_ref(std_ref self, moq_mux_container_ts_Program *value, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry moq_mux_container_ts_Mpegts_si_get(const moq_mux_container_ts_Mpegts *self, std_status *status);
-moq_vec_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry moq_mux_container_ts_Mpegts_si_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry moq_mux_container_ts_Mpegts_si_get_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_Mpegts_si_set(moq_mux_container_ts_Mpegts *self, moq_vec_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry value, std_status *status);
 void moq_mux_container_ts_Mpegts_si_set_ref(std_ref self, moq_vec_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry value, std_status *status);
 moq_option_u64 moq_mux_container_ts_Mpegts_mux_rate_get(const moq_mux_container_ts_Mpegts *self, std_status *status);
@@ -15937,7 +15937,7 @@ uint16_t moq_mux_container_ts_Track_pid_get_ref(std_ref self, std_status *status
 void moq_mux_container_ts_Track_pid_set(moq_mux_container_ts_Track *self, uint16_t value, std_status *status);
 void moq_mux_container_ts_Track_pid_set_ref(std_ref self, uint16_t value, std_status *status);
 MOQ_MUST_USE moq_vec_mux_container_ts_Descriptor moq_mux_container_ts_Track_descriptors_get(const moq_mux_container_ts_Track *self, std_status *status);
-moq_vec_mux_container_ts_Descriptor moq_mux_container_ts_Track_descriptors_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_mux_container_ts_Descriptor moq_mux_container_ts_Track_descriptors_get_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_Track_descriptors_set(moq_mux_container_ts_Track *self, moq_vec_mux_container_ts_Descriptor value, std_status *status);
 void moq_mux_container_ts_Track_descriptors_set_ref(std_ref self, moq_vec_mux_container_ts_Descriptor value, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Verbatim *moq_mux_container_ts_Track_verbatim_get(const moq_mux_container_ts_Track *self, std_status *status);
@@ -16410,7 +16410,7 @@ static inline std_ref moq_mux_container_ts_programs_Finished_as_mut(moq_mux_cont
 	return borrowed;
 }
 MOQ_MUST_USE moq_vec_broadcast_Producer moq_mux_container_ts_programs_Finished_broadcasts(const moq_mux_container_ts_programs_Finished *self, std_status *status);
-moq_vec_broadcast_Producer moq_mux_container_ts_programs_Finished_broadcasts_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_broadcast_Producer moq_mux_container_ts_programs_Finished_broadcasts_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_programs_Finished_stats(const moq_mux_container_ts_programs_Finished *self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_programs_Finished_stats_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_programs_Finished_abort(moq_mux_container_ts_programs_Finished *self, moq_Error *err_, std_status *status);
@@ -16472,7 +16472,7 @@ bool moq_mux_container_ts_stats_Snapshot_eq_ref(std_ref a, std_ref b, std_status
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Snapshot_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_stats_Snapshot_default(void);
 MOQ_MUST_USE moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Snapshot_streams_get(const moq_mux_container_ts_stats_Snapshot *self, std_status *status);
-moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Snapshot_streams_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Snapshot_streams_get_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_stats_Snapshot_streams_set(moq_mux_container_ts_stats_Snapshot *self, moq_vec_tuple_u16_mux_container_ts_stats_Stream value, std_status *status);
 void moq_mux_container_ts_stats_Snapshot_streams_set_ref(std_ref self, moq_vec_tuple_u16_mux_container_ts_stats_Stream value, std_status *status);
 uint64_t moq_mux_container_ts_stats_Snapshot_crc_error_get(const moq_mux_container_ts_stats_Snapshot *self, std_status *status);
@@ -16604,7 +16604,7 @@ bool moq_mux_container_ts_stats_Export_eq_ref(std_ref a, std_ref b, std_status *
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Export_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Export *moq_mux_container_ts_stats_Export_default(void);
 MOQ_MUST_USE moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Export_streams_get(const moq_mux_container_ts_stats_Export *self, std_status *status);
-moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Export_streams_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Export_streams_get_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_stats_Export_streams_set(moq_mux_container_ts_stats_Export *self, moq_vec_tuple_u16_mux_container_ts_stats_Stream value, std_status *status);
 void moq_mux_container_ts_stats_Export_streams_set_ref(std_ref self, moq_vec_tuple_u16_mux_container_ts_stats_Stream value, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Release *moq_mux_container_ts_stats_Export_release_get(const moq_mux_container_ts_stats_Export *self, std_status *status);
@@ -16693,7 +16693,7 @@ MOQ_MUST_USE moq_moq_tokio_Addrs *moq_moq_tokio_Addrs_new(moq_moq_tokio_connect_
 MOQ_MUST_USE moq_moq_tokio_Addrs *moq_moq_tokio_Addrs_or(moq_moq_tokio_Addrs *self, moq_moq_tokio_connect_Addr *addr, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_Addrs *moq_moq_tokio_Addrs_collect(moq_vec_moq_tokio_connect_Addr urls, std_status *status);
 MOQ_MUST_USE moq_vec_moq_tokio_connect_Addr moq_moq_tokio_Addrs_as_slice(const moq_moq_tokio_Addrs *self, std_status *status);
-moq_vec_moq_tokio_connect_Addr moq_moq_tokio_Addrs_as_slice_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_moq_tokio_connect_Addr moq_moq_tokio_Addrs_as_slice_ref(std_ref self, std_status *status);
 void moq_moq_tokio_cli_Deprecated_free(moq_moq_tokio_cli_Deprecated *self);
 void moq_moq_tokio_cli_Deprecated_drop(moq_moq_tokio_cli_Deprecated *self, std_status *status);
 static inline std_ref moq_moq_tokio_cli_Deprecated_as_ref(const moq_moq_tokio_cli_Deprecated *self) {
@@ -16895,7 +16895,7 @@ MOQ_MUST_USE std_buf moq_rustls_ClientConfig_debug(const moq_rustls_ClientConfig
 MOQ_MUST_USE moq_rustls_ClientConfig *moq_rustls_ClientConfig_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_ClientConfig_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_bytes moq_rustls_ClientConfig_alpn_protocols_get(const moq_rustls_ClientConfig *self, std_status *status);
-moq_vec_bytes moq_rustls_ClientConfig_alpn_protocols_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_bytes moq_rustls_ClientConfig_alpn_protocols_get_ref(std_ref self, std_status *status);
 void moq_rustls_ClientConfig_alpn_protocols_set(moq_rustls_ClientConfig *self, moq_vec_bytes value, std_status *status);
 void moq_rustls_ClientConfig_alpn_protocols_set_ref(std_ref self, moq_vec_bytes value, std_status *status);
 bool moq_rustls_ClientConfig_check_selected_alpn_get(const moq_rustls_ClientConfig *self, std_status *status);
@@ -16939,11 +16939,11 @@ MOQ_MUST_USE moq_rustls_TimeProvider *moq_rustls_ClientConfig_time_provider_get_
 void moq_rustls_ClientConfig_time_provider_set(moq_rustls_ClientConfig *self, moq_rustls_TimeProvider *value, std_status *status);
 void moq_rustls_ClientConfig_time_provider_set_ref(std_ref self, moq_rustls_TimeProvider *value, std_status *status);
 MOQ_MUST_USE moq_vec_rustls_CertDecompressor moq_rustls_ClientConfig_cert_decompressors_get(const moq_rustls_ClientConfig *self, std_status *status);
-moq_vec_rustls_CertDecompressor moq_rustls_ClientConfig_cert_decompressors_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_rustls_CertDecompressor moq_rustls_ClientConfig_cert_decompressors_get_ref(std_ref self, std_status *status);
 void moq_rustls_ClientConfig_cert_decompressors_set(moq_rustls_ClientConfig *self, moq_vec_rustls_CertDecompressor value, std_status *status);
 void moq_rustls_ClientConfig_cert_decompressors_set_ref(std_ref self, moq_vec_rustls_CertDecompressor value, std_status *status);
 MOQ_MUST_USE moq_vec_rustls_CertCompressor moq_rustls_ClientConfig_cert_compressors_get(const moq_rustls_ClientConfig *self, std_status *status);
-moq_vec_rustls_CertCompressor moq_rustls_ClientConfig_cert_compressors_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_rustls_CertCompressor moq_rustls_ClientConfig_cert_compressors_get_ref(std_ref self, std_status *status);
 void moq_rustls_ClientConfig_cert_compressors_set(moq_rustls_ClientConfig *self, moq_vec_rustls_CertCompressor value, std_status *status);
 void moq_rustls_ClientConfig_cert_compressors_set_ref(std_ref self, moq_vec_rustls_CertCompressor value, std_status *status);
 MOQ_MUST_USE moq_rustls_CompressionCache *moq_rustls_ClientConfig_cert_compression_cache_get(const moq_rustls_ClientConfig *self, std_status *status);
@@ -16974,7 +16974,7 @@ MOQ_MUST_USE std_buf moq_rustls_RootCertStore_debug(const moq_rustls_RootCertSto
 MOQ_MUST_USE moq_rustls_RootCertStore *moq_rustls_RootCertStore_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_RootCertStore_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_rustls_pki_types_TrustAnchor moq_rustls_RootCertStore_roots_get(const moq_rustls_RootCertStore *self, std_status *status);
-moq_vec_rustls_pki_types_TrustAnchor moq_rustls_RootCertStore_roots_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_rustls_pki_types_TrustAnchor moq_rustls_RootCertStore_roots_get_ref(std_ref self, std_status *status);
 void moq_rustls_RootCertStore_roots_set(moq_rustls_RootCertStore *self, moq_vec_rustls_pki_types_TrustAnchor value, std_status *status);
 void moq_rustls_RootCertStore_roots_set_ref(std_ref self, moq_vec_rustls_pki_types_TrustAnchor value, std_status *status);
 MOQ_MUST_USE moq_rustls_RootCertStore *moq_rustls_RootCertStore_empty(void);
@@ -16983,7 +16983,7 @@ void moq_rustls_RootCertStore_add_parsable_certificates_ref(std_ref self, moq_ve
 MOQ_MUST_USE bool moq_rustls_RootCertStore_add(moq_rustls_RootCertStore *self, moq_rustls_pki_types_CertificateDer *der, std_buf *err, std_status *status);
 MOQ_MUST_USE bool moq_rustls_RootCertStore_add_ref(std_ref self, moq_rustls_pki_types_CertificateDer *der, std_buf *err, std_status *status);
 MOQ_MUST_USE moq_vec_rustls_DistinguishedName moq_rustls_RootCertStore_subjects(const moq_rustls_RootCertStore *self, std_status *status);
-moq_vec_rustls_DistinguishedName moq_rustls_RootCertStore_subjects_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_rustls_DistinguishedName moq_rustls_RootCertStore_subjects_ref(std_ref self, std_status *status);
 bool moq_rustls_RootCertStore_is_empty(const moq_rustls_RootCertStore *self, std_status *status);
 bool moq_rustls_RootCertStore_is_empty_ref(std_ref self, std_status *status);
 size_t moq_rustls_RootCertStore_len(const moq_rustls_RootCertStore *self, std_status *status);
@@ -17150,7 +17150,7 @@ MOQ_MUST_USE std_buf moq_moq_tokio_listen_Resolved_debug(const moq_moq_tokio_lis
 MOQ_MUST_USE moq_moq_tokio_listen_Resolved *moq_moq_tokio_listen_Resolved_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_listen_Resolved_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_option_tokio_listen_Bind moq_moq_tokio_listen_Resolved_bind_get(const moq_moq_tokio_listen_Resolved *self, std_status *status);
-moq_option_tokio_listen_Bind moq_moq_tokio_listen_Resolved_bind_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_option_tokio_listen_Bind moq_moq_tokio_listen_Resolved_bind_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_listen_Resolved_bind_set(moq_moq_tokio_listen_Resolved *self, moq_option_tokio_listen_Bind value, std_status *status);
 void moq_moq_tokio_listen_Resolved_bind_set_ref(std_ref self, moq_option_tokio_listen_Bind value, std_status *status);
 MOQ_MUST_USE moq_Versions *moq_moq_tokio_listen_Resolved_versions_get(const moq_moq_tokio_listen_Resolved *self, std_status *status);
@@ -17475,7 +17475,7 @@ MOQ_MUST_USE bool moq_moq_tokio_connect_Addr_pinned(moq_Url *url, moq_vec_socket
 MOQ_MUST_USE moq_Url *moq_moq_tokio_connect_Addr_url(const moq_moq_tokio_connect_Addr *self, std_status *status);
 std_ref moq_moq_tokio_connect_Addr_url_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_socket_addr moq_moq_tokio_connect_Addr_addresses(const moq_moq_tokio_connect_Addr *self, std_status *status);
-moq_vec_socket_addr moq_moq_tokio_connect_Addr_addresses_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_socket_addr moq_moq_tokio_connect_Addr_addresses_ref(std_ref self, std_status *status);
 void moq_rustls_pki_types_TrustAnchor_free(moq_rustls_pki_types_TrustAnchor *self);
 void moq_rustls_pki_types_TrustAnchor_drop(moq_rustls_pki_types_TrustAnchor *self, std_status *status);
 static inline std_ref moq_rustls_pki_types_TrustAnchor_as_ref(const moq_rustls_pki_types_TrustAnchor *self) {
@@ -17645,15 +17645,15 @@ MOQ_MUST_USE moq_moq_tokio_unix_Allow *moq_moq_tokio_unix_Allow_clone_ref(std_re
 MOQ_MUST_USE std_buf moq_moq_tokio_unix_Allow_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_unix_Allow *moq_moq_tokio_unix_Allow_default(void);
 MOQ_MUST_USE moq_vec_u32 moq_moq_tokio_unix_Allow_uid_get(const moq_moq_tokio_unix_Allow *self, std_status *status);
-moq_vec_u32 moq_moq_tokio_unix_Allow_uid_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_u32 moq_moq_tokio_unix_Allow_uid_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_unix_Allow_uid_set(moq_moq_tokio_unix_Allow *self, moq_vec_u32 value, std_status *status);
 void moq_moq_tokio_unix_Allow_uid_set_ref(std_ref self, moq_vec_u32 value, std_status *status);
 MOQ_MUST_USE moq_vec_u32 moq_moq_tokio_unix_Allow_gid_get(const moq_moq_tokio_unix_Allow *self, std_status *status);
-moq_vec_u32 moq_moq_tokio_unix_Allow_gid_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_u32 moq_moq_tokio_unix_Allow_gid_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_unix_Allow_gid_set(moq_moq_tokio_unix_Allow *self, moq_vec_u32 value, std_status *status);
 void moq_moq_tokio_unix_Allow_gid_set_ref(std_ref self, moq_vec_u32 value, std_status *status);
 MOQ_MUST_USE moq_vec_i32 moq_moq_tokio_unix_Allow_pid_get(const moq_moq_tokio_unix_Allow *self, std_status *status);
-moq_vec_i32 moq_moq_tokio_unix_Allow_pid_get_ref(std_ref self, std_status *status);
+MOQ_MUST_USE moq_vec_i32 moq_moq_tokio_unix_Allow_pid_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_unix_Allow_pid_set(moq_moq_tokio_unix_Allow *self, moq_vec_i32 value, std_status *status);
 void moq_moq_tokio_unix_Allow_pid_set_ref(std_ref self, moq_vec_i32 value, std_status *status);
 void moq_kuic_sock_admission_Admitted_free(moq_kuic_sock_admission_Admitted *self);

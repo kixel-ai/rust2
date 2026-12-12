@@ -1754,6 +1754,7 @@ export { default$ as default, new$ as new };
 import * as rt from "./rt.ts";
 import type { Book } from "./Book.ts";
 export type Shelf = rt.Handle<"Shelf">;
+export declare function genreGet(self: Shelf): string;
 export declare function new$(label: string): Shelf;
 export declare function add(self: Shelf, book: Book): void;
 export declare function book(self: Shelf, at: number): Book;
