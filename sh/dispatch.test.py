@@ -490,11 +490,16 @@ class LaneTests(unittest.TestCase):
         self.bin = self.repo / "bin"
         self.host("Linux x86_64")
         self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
-        # The commands ffi's tests need, met whatever the host lacks, so only what a test
-        # declares is refused.
+        # The commands and variables ffi's tests need, met whatever the host lacks, so only
+        # what a test declares is refused.
         for line in DISPATCH.read_text().splitlines():
-            if line.startswith("needs test_ffi:") and not line.split()[2].startswith("'host="):
-                self.write(f"bin/{line.split()[2]}", "#!/usr/bin/env bash\n")
+            if not line.startswith("needs test_ffi:"):
+                continue
+            need = line.split()[2]
+            if need.startswith("env="):
+                self.env[need.removeprefix("env=")] = "set"
+            elif not need.startswith("'host="):
+                self.write(f"bin/{need}", "#!/usr/bin/env bash\n")
 
     def write(self, path, body):
         file = self.repo / path
@@ -613,6 +618,26 @@ class LaneTests(unittest.TestCase):
         self.assertEqual(self.refusals(result), ["==> refused test driver: needs rust2-no-such-command, which is not on PATH"])
         # The refusals are the run's last lines.
         self.assertEqual(result.stderr.splitlines()[-2:-1], self.refusals(result))
+
+    def test_an_unset_variable_refuses_what_needs_it(self):
+        # The driver's lane needs a variable naming a fetched path, and would fail if it ran.
+        script = self.repo / "sh/dispatch.sh"
+        text = script.read_text()
+        lane = "test_driver() { just driver test; }\n"
+        self.assertIn(lane, text)
+        script.write_text(text.replace(lane, "needs test_driver env=RUST2_FETCHED\ntest_driver() { exit 4; }\n"), newline="\n")
+        for value, status, refusals in (
+            (None, 3, ["==> refused test driver: needs $RUST2_FETCHED, which is not set"]),
+            ("", 3, ["==> refused test driver: needs $RUST2_FETCHED, which is not set"]),
+            ("/nix/store/fetched", 4, []),
+        ):
+            with self.subTest(value=value):
+                self.env.pop("RUST2_FETCHED", None)
+                if value is not None:
+                    self.env["RUST2_FETCHED"] = value
+                result = self.dispatch("test", "--only=driver")
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(self.refusals(result), refusals)
 
     def test_a_refusal_after_a_failed_module_is_still_named(self):
         # The lint fails at its first step, so the run ends before ffi's lanes start.

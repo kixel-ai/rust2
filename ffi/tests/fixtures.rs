@@ -1924,6 +1924,79 @@ fn api_kotlin() {
 	);
 }
 
+/// The api fixture's Kotlin, with its `rust2.std` package and the runtime its `_Native` holds,
+/// compiles as a release's does, by `release/package.py`'s `kotlin_classes`: against
+/// android.jar and no JDK, whose `System.getProperty` is nullable where a JDK's is not, with
+/// warnings as errors.
+#[test]
+fn api_kotlin_android_classes() {
+	let api = api();
+	let jar = PathBuf::from(
+		std::env::var_os("ANDROID_JAR")
+			.expect("ANDROID_JAR names the android.jar the Kotlin compiles against: run this in the dev shell"),
+	);
+	let release = manifest_dir().join("release");
+	let coroutines = PathBuf::from(coroutines());
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&scratch().join("api").join("kotlin-android")),
+		reads: &[&api.out.join("kotlin"), &release.join("package.py"), &jar, &coroutines],
+		writes: &[],
+	}
+	.run(
+		Command::new("python3")
+			.args([
+				"-I",
+				"-c",
+				"import sys; sys.path.insert(0, sys.argv[1]); import package; package.kotlin_classes('api', sys.argv[2], 'api')",
+			])
+			.arg(&release)
+			.arg(&api.out),
+	);
+}
+
+/// The api fixture exported for the Android `target` alone with [`WEB`], and its Kotlin
+/// compiled with `tests/api.kt`'s script and Kotlin's runtime into an app's jar, returned
+/// beside the export. `wide` is whether `target` has `WORD`, which a 32-bit one lacks, so
+/// the binding does: one declared in its package stands in for api.kt's check, and conflicts
+/// with the binding's if it has one after all.
+fn android_kotlin(target: &str, wide: bool) -> (PathBuf, PathBuf) {
+	let dir = scratch().join("api").join(target);
+	let out = dir.join("out");
+	export("api", &out, &[target, WEB], &API_CARGO);
+	let jar = dir.join("app.jar");
+	let script = kotlin_transcript();
+	let mut compile = kotlinc(&out, &script, &jar);
+	let word = dir.join("word.kt");
+	if !wide {
+		step::write(&word, "package api\n\nval WORD: rust2.std.USize? = null\n");
+		compile.arg(&word);
+	}
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&jar),
+		reads: &[
+			&out.join("kotlin"),
+			&manifest_dir().join("tests").join("api.kt"),
+			&script,
+			&manifest_dir().join("tests").join("protocol.kt"),
+			&PathBuf::from(coroutines()),
+			&word,
+		],
+		writes: &[&jar],
+	}
+	.run(compile.arg("-include-runtime"));
+	(out, jar)
+}
+
+/// `tests/api.kt` compiles against the binding of a 32-bit Android target, whose `usize`
+/// is narrower than the host's and which lacks `WORD`, as [`api_android`] compiles it for
+/// the x86 emulator: no device or NDK is needed to see it fail.
+#[test]
+fn api_kotlin_android_32_bit() {
+	android_kotlin("i686-linux-android", false);
+}
+
 /// The same script on Android: the classes, shrunk by R8 into an app's dex with only the
 /// generated rules keeping what JNI looks up, run on ART under CheckJNI on the device adb
 /// reaches against the library the NDK builds for its ABI, both for API 24, the oldest moq's
@@ -1947,8 +2020,7 @@ fn api_android() {
 		"x86" => ("i686-linux-android", false),
 		abi => panic!("the android shell's toolchain has no target for the device's ABI {abi}"),
 	};
-	let out = dir.join("out");
-	export("api", &out, &[target, WEB], &API_CARGO);
+	let (out, jar) = android_kotlin(target, wide);
 	run(cargo()
 		.args(["ndk", "--target", &abi, "--platform", "24", "--output-dir"])
 		.arg(dir.join("lib"))
@@ -2012,17 +2084,6 @@ fn api_android() {
 	// from it. Kotlin's annotations are on an app's classpath, not in its dex. The
 	// script's functions marked `OwnFrame` are kept too, as R8 would inline them into their
 	// caller, whose frame ART's interpreter keeps reaching what they held.
-	let jar = dir.join("app.jar");
-	let mut compile = kotlinc(&out, &kotlin_transcript(), &jar);
-	// Neither of a 32-bit device's targets has `WORD`, so the binding lacks it: one declared
-	// in its package stands in for api.kt's check, and conflicts with the binding's if it
-	// has one after all.
-	if !wide {
-		let word = dir.join("word.kt");
-		std::fs::write(&word, "package api\n\nval WORD: rust2.std.USize? = null\n").unwrap();
-		compile.arg(word);
-	}
-	run(compile.arg("-include-runtime"));
 	run(Command::new("jar")
 		.arg("xf")
 		.arg(coroutines())

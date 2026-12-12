@@ -2259,7 +2259,11 @@ after `close()` throws, that `Bytes` and their slices keep Rust's buffer, past t
 record they came from, until the GC frees it, that calls racing `close()` or the GC
 read live values, that the GC frees an object never closed left in an idle nursery or
 pushed out of one, and that each object of many threads' returns, closes, and drops is
-freed once, and breaks each runtime check, which must throw or abort with its message. `just ffi android` runs
+freed once, and breaks each runtime check, which must throw or abort with its message.
+`just ffi test` also compiles, with no device or NDK, what an Android build compiles: the
+binding and its `rust2.std` package as `release/package.py` compiles a release's, against the
+`android.jar` the dev shell fetches as ANDROID_JAR and no JDK, and `tests/api.kt` against the
+binding of a 32-bit Android target, which lacks the 64-bit targets' `WORD`. `just ffi android` runs
 the same on ART: the Kotlin and `tests/api.kt`, shrunk by R8 into an app's dex with only the
 generated rules keeping what JNI looks up, against the library built by the NDK for the
 device's ABI, which ANDROID_HOME and ANDROID_NDK_HOME locate, under ART's CheckJNI. It also
