@@ -1,10 +1,11 @@
-//! Calls into the translator's mappings of `bytes`, `hashbrown`, `hashlink`, `rand`,
-//! `smallvec`, `tracing`, and `arrayvec::ArrayString`. `rangemap` translates over std's
-//! B-tree. This config needs no bindings.
+//! Calls into the translator's mappings of `bytes`, `bytemuck`'s casts into bytes,
+//! `hashbrown`, `hashlink`, `rand`, `smallvec`, `tracing`, and `arrayvec::ArrayString`.
+//! `rangemap` translates over std's B-tree. This config needs no bindings.
 //!
 //! `harness::run` is the entry point both sides of the differential test run.
 
 mod buf;
+mod cast;
 mod fixed;
 pub mod harness;
 mod maps;
