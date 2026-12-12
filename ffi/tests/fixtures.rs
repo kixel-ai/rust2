@@ -2989,7 +2989,8 @@ fn api_free_threaded() {
 		let output = gil(suffix);
 		assert_eq!(output.status.code(), Some(1), "{suffix} was not refused: {output:?}");
 		assert!(
-			String::from_utf8_lossy(&output.stderr).contains("for CPython's stable ABI with a GIL, which this one lacks"),
+			String::from_utf8_lossy(&output.stderr)
+				.contains("for CPython's stable ABI with a GIL, which this one lacks"),
 			"{suffix} printed {output:?}"
 		);
 	}
