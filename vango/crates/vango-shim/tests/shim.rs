@@ -1,0 +1,676 @@
+//! Stock Cargo builds through the shim against a live daemon, compared with what an uncached build does.
+// Linux only until quest/m0/vango-cache/macos-windows-links.md verifies the other hosts.
+#![cfg(target_os = "linux")]
+
+use std::{
+	env, fs,
+	path::{Path, PathBuf},
+	process::{Command, Output},
+	sync::mpsc,
+	thread,
+};
+
+use tempfile::TempDir;
+use vango_cache::{Client, Config, Daemon, Endpoint, Namespace, Stats};
+
+const SHIM: &str = env!("CARGO_BIN_EXE_vango-shim");
+
+struct Fixture {
+	root: TempDir,
+	endpoint: Endpoint,
+}
+
+impl Fixture {
+	fn new() -> Self {
+		let root = tempfile::Builder::new().prefix("vango-shim").tempdir().unwrap();
+		let endpoint = Endpoint::at(root.path().join("run/vango.sock")).unwrap();
+		let config = Config::local(root.path().join("store"), 1 << 30, endpoint.clone());
+		let (ready, bound) = mpsc::channel();
+		thread::spawn(move || {
+			let runtime = tokio::runtime::Builder::new_current_thread()
+				.enable_all()
+				.build()
+				.unwrap();
+			runtime.block_on(async {
+				let daemon = Daemon::bind(config).unwrap();
+				ready.send(()).unwrap();
+				daemon.serve().await.unwrap();
+			});
+		});
+		bound.recv().unwrap();
+		let fixture = Self { root, endpoint };
+		fixture.write_dep();
+		fixture
+	}
+
+	fn path(&self, path: &str) -> PathBuf {
+		self.root.path().join(path)
+	}
+
+	fn cargo_home(&self) -> PathBuf {
+		self.path("cargo-home")
+	}
+
+	/// A dependency under Cargo's home, as a registry crate is, which the shim treats as cold.
+	fn dep(&self) -> PathBuf {
+		self.cargo_home().join("registry/src/fixture/dep-1.0.0")
+	}
+
+	fn write_dep(&self) {
+		write(
+			&self.dep().join("Cargo.toml"),
+			"[package]\nname = \"dep\"\nversion = \"1.0.0\"\nedition = \"2024\"\n",
+		);
+		write(
+			&self.dep().join("src/lib.rs"),
+			"pub fn base() -> u32 {\n\tlet unused = 1;\n\t35\n}\n",
+		);
+	}
+
+	/// A workspace whose app adds the dependency, a member, and a build script's cfg to 42.
+	fn workspace(&self, name: &str) -> PathBuf {
+		let ws = self.path(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers = [\"app\", \"util\"]\nresolver = \"3\"\n",
+		);
+		write(
+			&ws.join("util/Cargo.toml"),
+			"[package]\nname = \"util\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+		);
+		write(
+			&ws.join("util/src/lib.rs"),
+			"pub fn util() -> u32 {\n\tlet five = 5;\n\tfive\n}\n",
+		);
+		write(
+			&ws.join("app/Cargo.toml"),
+			&format!(
+				"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ndep = {{ path = {:?} }}\nutil = {{ path = \"../util\" }}\n",
+				self.dep()
+			),
+		);
+		write(
+			&ws.join("app/build.rs"),
+			"fn main() {\n\tprintln!(\"cargo::rerun-if-changed=build.rs\");\n\tprintln!(\"cargo::rustc-check-cfg=cfg(generated)\");\n\tprintln!(\"cargo::rustc-cfg=generated\");\n}\n",
+		);
+		write(
+			&ws.join("app/src/lib.rs"),
+			"#[cfg(generated)]\npub fn value() -> u32 {\n\tdep::base() + util::util() + 2\n}\n\npub fn configured() -> &'static str {\n\toption_env!(\"VANGO_FIXTURE\").unwrap_or(\"unset\")\n}\n",
+		);
+		write(
+			&ws.join("app/src/main.rs"),
+			"fn main() {\n\tprintln!(\"{} {}\", app::value(), app::configured());\n}\n",
+		);
+		write(
+			&ws.join("app/tests/it.rs"),
+			"#[test]\nfn value() {\n\tassert_eq!(app::value(), 42);\n}\n",
+		);
+		ws
+	}
+
+	fn command(&self, ws: &Path, program: &str) -> Command {
+		let mut command = Command::new(program);
+		for (name, _) in env::vars_os() {
+			let name = name.to_string_lossy();
+			if ["CARGO", "RUST", "MBX", "CLIPPY"]
+				.iter()
+				.any(|prefix| name.starts_with(prefix))
+			{
+				command.env_remove(&*name);
+			}
+		}
+		command
+			.current_dir(ws)
+			.env("CARGO_HOME", self.cargo_home())
+			.env("CARGO_NET_OFFLINE", "true")
+			.env("CARGO_INCREMENTAL", "0")
+			.env("CARGO_TERM_COLOR", "never")
+			.env("RUSTC_WRAPPER", SHIM)
+			.env("XDG_RUNTIME_DIR", self.endpoint.path().parent().unwrap())
+			.env("XDG_CACHE_HOME", self.path("xdg-cache"));
+		command
+	}
+
+	fn cargo(&self, ws: &Path, args: &[&str]) -> Output {
+		let mut command = self.command(ws, &env::var("CARGO").unwrap());
+		command.args(args);
+		run(command)
+	}
+
+	fn stats(&self) -> Stats {
+		let client = Client::new(self.endpoint.clone(), Namespace::Local);
+		tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap()
+			.block_on(client.stats())
+			.unwrap()
+	}
+}
+
+fn write(path: &Path, text: &str) {
+	fs::create_dir_all(path.parent().unwrap()).unwrap();
+	fs::write(path, text).unwrap();
+}
+
+fn run(command: impl std::borrow::BorrowMut<Command>) -> Output {
+	let mut command = command;
+	let command = command.borrow_mut();
+	let output = command.output().unwrap();
+	assert!(
+		output.status.success(),
+		"{command:?} failed\nstdout:\n{}\nstderr:\n{}",
+		String::from_utf8_lossy(&output.stdout),
+		String::from_utf8_lossy(&output.stderr)
+	);
+	output
+}
+
+fn text(output: &Output) -> String {
+	format!(
+		"{}{}",
+		String::from_utf8_lossy(&output.stdout),
+		String::from_utf8_lossy(&output.stderr)
+	)
+}
+
+fn app(ws: &Path) -> String {
+	String::from_utf8(run(Command::new(ws.join("target/debug/app"))).stdout).unwrap()
+}
+
+/// dep, util, app's build script, app's library, and app's binary.
+const UNITS: u64 = 5;
+
+#[test]
+fn another_worktree_hits_every_crate() {
+	let fixture = Fixture::new();
+	let a = fixture.workspace("a");
+	let built = fixture.cargo(&a, &["build", "--message-format=json"]);
+	assert_eq!(app(&a), "42 unset\n");
+	let stats = fixture.stats();
+	assert_eq!((stats.actions, stats.local_hits), (UNITS, 0), "{stats:?}");
+
+	let b = fixture.workspace("b");
+	let replayed = fixture.cargo(&b, &["build", "--message-format=json"]);
+	let stats = fixture.stats();
+	assert_eq!((stats.actions, stats.local_hits), (UNITS, UNITS), "{stats:?}");
+	assert_eq!(app(&b), "42 unset\n");
+	// Restored dep-info, artifact notices, and diagnostics name this worktree, never the producer's.
+	let replayed = text(&replayed);
+	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(replayed.contains("unused variable"), "{replayed}");
+	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
+		let path = entry.unwrap().path();
+		if path.extension().is_some_and(|ext| ext == "d") {
+			let deps = fs::read_to_string(&path).unwrap();
+			assert!(!deps.contains(a.to_str().unwrap()), "{}: {deps}", path.display());
+			assert!(deps.contains(b.to_str().unwrap()), "{}: {deps}", path.display());
+		}
+	}
+	// Cargo's own messages match the uncached build's, but for the worktree's path.
+	let normalize = |output: &str, ws: &Path| {
+		let mut lines: Vec<String> = output
+			.lines()
+			.filter(|line| line.contains("compiler-message"))
+			.map(|line| line.replace(ws.to_str().unwrap(), "<ws>"))
+			.collect();
+		lines.sort();
+		lines
+	};
+	assert_eq!(normalize(&text(&built), &a), normalize(&replayed, &b));
+	// Restored libraries and binaries embed no path into the producer's worktree, such as debug info's
+	// working directory, so backtraces and debuggers resolve sources in this one.
+	let producer = a.to_str().unwrap().as_bytes();
+	let mut restored = vec![b.join("target/debug/app")];
+	restored.extend(
+		fs::read_dir(b.join("target/debug/deps"))
+			.unwrap()
+			.map(|entry| entry.unwrap().path()),
+	);
+	for path in restored {
+		let bytes = fs::read(&path).unwrap();
+		assert!(
+			!bytes.windows(producer.len()).any(|window| window == producer),
+			"{} names {}",
+			path.display(),
+			a.display()
+		);
+	}
+	// The restored build is fresh to Cargo.
+	let again = text(&fixture.cargo(&b, &["build", "-v"]));
+	assert!(!again.contains("Running `"), "{again}");
+
+	fixture.cargo(&b, &["test"]);
+}
+
+#[test]
+fn changed_inputs_miss_and_reverts_hit() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("ws");
+	fixture.cargo(&ws, &["build"]);
+
+	let source = ws.join("util/src/lib.rs");
+	let original = fs::read_to_string(&source).unwrap();
+	fs::write(&source, original.replace("five = 5", "five = 6")).unwrap();
+	fixture.cargo(&ws, &["build"]);
+	assert_eq!(app(&ws), "43 unset\n");
+
+	fs::write(&source, original).unwrap();
+	let before = fixture.stats();
+	fixture.cargo(&ws, &["build"]);
+	assert_eq!(app(&ws), "42 unset\n");
+	let after = fixture.stats();
+	assert_eq!(
+		after.local_hits - before.local_hits,
+		3,
+		"util, app's library, and app's binary"
+	);
+
+	// A variable the crate reads through `option_env!` keys its result.
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command.args(["build"]).env("VANGO_FIXTURE", "set");
+	run(command);
+	assert_eq!(app(&ws), "42 set\n");
+}
+
+#[test]
+fn linked_object_keys_the_binary() {
+	let fixture = Fixture::new();
+	let ws = fixture.path("linked");
+	write(
+		&ws.join("Cargo.toml"),
+		"[package]\nname = \"linked\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	);
+	write(
+		&ws.join("src/main.rs"),
+		"unsafe extern \"C\" {\n\tfn vango_marker() -> i32;\n}\n\nfn main() {\n\tprintln!(\"{}\", unsafe { vango_marker() });\n}\n",
+	);
+	let object = fixture.path("marker.o");
+	let compile = |value: u32| {
+		let source = fixture.path("marker.c");
+		write(&source, &format!("int vango_marker(void) {{ return {value}; }}\n"));
+		run(Command::new("cc").arg("-c").arg(&source).arg("-o").arg(&object));
+	};
+	// Every flag rides in the key verbatim, with no allowlist to bypass.
+	let flags = format!("-C link-arg={} -C link-arg=-Wl,--threads=1", object.display());
+	let build = || {
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("RUSTFLAGS", &flags);
+		run(command);
+		String::from_utf8(run(Command::new(ws.join("target/debug/linked"))).stdout).unwrap()
+	};
+	compile(1);
+	assert_eq!(build(), "1\n");
+	assert_eq!(fixture.stats().actions, 1, "the link reported its inputs");
+
+	// The object's path and the compile's arguments stay the same: only the linker's report can tell.
+	compile(2);
+	fixture.cargo(&ws, &["clean"]);
+	assert_eq!(build(), "2\n");
+	assert_eq!(fixture.stats().local_hits, 0);
+
+	compile(1);
+	fixture.cargo(&ws, &["clean"]);
+	assert_eq!(build(), "1\n");
+	assert_eq!(fixture.stats().local_hits, 1);
+}
+
+#[test]
+fn wasm_link_reports_traced_inputs() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("wasm");
+	let build = || fixture.cargo(&ws, &["build", "--target", "wasm32-wasip1", "-p", "app"]);
+	build();
+	let stats = fixture.stats();
+	assert_eq!(stats.actions, UNITS, "{stats:?}");
+	fixture.cargo(&ws, &["clean"]);
+	build();
+	assert_eq!(fixture.stats().local_hits, UNITS);
+	assert!(ws.join("target/wasm32-wasip1/debug/app.wasm").is_file());
+}
+
+#[test]
+fn clippy_workspace_wrapper_replays_lints() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("clippy");
+	let build = || {
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("RUSTC_WORKSPACE_WRAPPER", "clippy-driver");
+		text(&run(command))
+	};
+	assert!(build().contains("let_and_return"));
+	fixture.cargo(&ws, &["clean"]);
+	let replayed = build();
+	assert!(replayed.contains("let_and_return"), "{replayed}");
+	assert_eq!(fixture.stats().local_hits, UNITS);
+}
+
+#[test]
+fn other_workspace_wrappers_run_uncached() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("wrapped");
+	let log = fixture.path("wrapper.log");
+	let wrapper = fixture.path("wrapper.sh");
+	write(
+		&wrapper,
+		&format!("#!/bin/sh\necho \"$*\" >> {}\nexec \"$@\"\n", log.display()),
+	);
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+	}
+	let build = || {
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("RUSTC_WORKSPACE_WRAPPER", &wrapper);
+		run(command);
+	};
+	let compiles = || {
+		fs::read_to_string(&log)
+			.unwrap()
+			.lines()
+			.filter(|line| line.contains("--crate-name util"))
+			.count()
+	};
+	build();
+	assert_eq!(compiles(), 1);
+	fixture.cargo(&ws, &["clean"]);
+	build();
+	assert_eq!(compiles(), 2, "the wrapper compiled the member again");
+	assert_eq!(fixture.stats().local_hits, 1, "only dep, outside the workspace, hit");
+}
+
+#[test]
+fn missing_daemon_compiles_locally() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("offline");
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command.arg("build").env("XDG_RUNTIME_DIR", fixture.path("nowhere"));
+	let output = text(&run(command));
+	assert!(output.contains("compiling without the cache"), "{output}");
+	assert_eq!(app(&ws), "42 unset\n");
+}
+
+#[test]
+fn embedded_rpath_keys_the_binary() {
+	let fixture = Fixture::new();
+	let build = |name: &str| {
+		let ws = fixture.workspace(name);
+		write(
+			&ws.join("app/build.rs"),
+			"fn main() {\n\tprintln!(\"cargo::rerun-if-changed=build.rs\");\n\tprintln!(\"cargo::rustc-check-cfg=cfg(generated)\");\n\tprintln!(\"cargo::rustc-cfg=generated\");\n\tprintln!(\"cargo::rustc-link-arg-bins=-Wl,-rpath,{}/lib\", std::env::var(\"CARGO_MANIFEST_DIR\").unwrap());\n}\n",
+		);
+		fixture.cargo(&ws, &["build"]);
+		ws
+	};
+	build("a");
+	let b = build("b");
+	// The binary embeds its worktree's rpath, so only it misses.
+	assert_eq!(fixture.stats().local_hits, UNITS - 1);
+	let binary = fs::read(b.join("target/debug/app")).unwrap();
+	let rpath = format!("{}/app/lib", b.display());
+	assert!(binary.windows(rpath.len()).any(|window| window == rpath.as_bytes()));
+}
+
+#[test]
+fn static_archive_from_link_attribute_keys_the_rlib() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("native");
+	write(
+		&ws.join("app/build.rs"),
+		"use std::{env, process::Command};\n\nfn main() {\n\tprintln!(\"cargo::rerun-if-changed=marker.c\");\n\tprintln!(\"cargo::rustc-check-cfg=cfg(generated)\");\n\tprintln!(\"cargo::rustc-cfg=generated\");\n\tlet out = env::var(\"OUT_DIR\").unwrap();\n\tassert!(Command::new(\"cc\").args([\"-c\", \"marker.c\", \"-o\"]).arg(format!(\"{out}/marker.o\")).status().unwrap().success());\n\tassert!(Command::new(\"ar\").arg(\"rcs\").arg(format!(\"{out}/libmarker.a\")).arg(format!(\"{out}/marker.o\")).status().unwrap().success());\n\tprintln!(\"cargo::rustc-link-search=native={out}\");\n}\n",
+	);
+	// No `-l` argument names the archive: only the attribute does, and rustc bundles it into the rlib.
+	write(
+		&ws.join("app/src/lib.rs"),
+		"#[link(name = \"marker\", kind = \"static\")]\nunsafe extern \"C\" {\n\tfn vango_marker() -> i32;\n}\n\n#[cfg(generated)]\npub fn value() -> u32 {\n\tdep::base() + util::util() + unsafe { vango_marker() } as u32\n}\n\npub fn configured() -> &'static str {\n\t\"unset\"\n}\n",
+	);
+	let build = |value: u32| {
+		write(
+			&ws.join("app/marker.c"),
+			&format!("int vango_marker(void) {{ return {value}; }}\n"),
+		);
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	assert_eq!(build(2), "42 unset\n");
+	assert_eq!(build(3), "43 unset\n");
+	let before = fixture.stats().local_hits;
+	assert_eq!(build(2), "42 unset\n");
+	assert_eq!(
+		fixture.stats().local_hits - before,
+		2,
+		"the reverted rlib and binary hit"
+	);
+}
+
+#[test]
+fn per_worktree_linker_variables_key_only_links() {
+	let fixture = Fixture::new();
+	let build = |name: &str| {
+		let ws = fixture.workspace(name);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("LD_RUN_PATH", ws.join("lib"));
+		run(command);
+	};
+	build("a");
+	build("b");
+	// The build script and the binary link, so a linker's rpath variable keys them alone.
+	assert_eq!(fixture.stats().local_hits, UNITS - 2);
+}
+
+#[test]
+fn dependency_search_directory_archives_key_only_their_crate() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("sys");
+	// util plays a `-sys` crate: Cargo passes its build script's search directory to app too.
+	write(
+		&ws.join("util/build.rs"),
+		"use std::{env, fs};\n\nfn main() {\n\tprintln!(\"cargo::rerun-if-changed=extra.txt\");\n\tlet out = env::var(\"OUT_DIR\").unwrap();\n\tfs::copy(\"extra.txt\", format!(\"{out}/libextra.a\")).unwrap();\n\tprintln!(\"cargo::rustc-link-search=native={out}\");\n}\n",
+	);
+	let build = |text: &str| {
+		write(&ws.join("util/extra.txt"), text);
+		fixture.cargo(&ws, &["build"]);
+	};
+	build("one");
+	let before = fixture.stats().local_hits;
+	build("two");
+	// util misses on the archive in its own search directory, and its unchanged rlib lets app's library
+	// and binary hit.
+	assert_eq!(fixture.stats().local_hits - before, 2);
+}
+
+#[test]
+fn another_linker_on_path_misses() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("toolchain");
+	fixture.cargo(&ws, &["build"]);
+	// Another `cc` ahead on PATH, while the first stays installed.
+	let bin = fixture.path("other-cc");
+	let cc = String::from_utf8(run(Command::new("sh").args(["-c", "command -v cc"])).stdout).unwrap();
+	write(&bin.join("cc"), &format!("#!/bin/sh\nexec {} \"$@\"\n", cc.trim()));
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		fs::set_permissions(bin.join("cc"), fs::Permissions::from_mode(0o755)).unwrap();
+	}
+	fixture.cargo(&ws, &["clean"]);
+	let path = env::join_paths(std::iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap()))).unwrap();
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command.arg("build").env("PATH", path);
+	run(command);
+	// The build script and the binary link through the new `cc`, so only dep, util, and app's library hit.
+	assert_eq!(fixture.stats().local_hits, UNITS - 2);
+}
+
+#[test]
+fn cargo_shim_copied_as_cargo_wraps_rustc() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("copied");
+	let bin = fixture.path("shim-bin");
+	fs::create_dir_all(&bin).unwrap();
+	fs::copy(SHIM, bin.join("cargo")).unwrap();
+	let real = PathBuf::from(env::var("CARGO").unwrap());
+	let path = env::join_paths(
+		[bin.clone(), real.parent().unwrap().to_path_buf()]
+			.into_iter()
+			.chain(env::split_paths(&env::var_os("PATH").unwrap())),
+	)
+	.unwrap();
+	let mut command = fixture.command(&ws, &bin.join("cargo").display().to_string());
+	command.arg("build").env_remove("RUSTC_WRAPPER").env("PATH", path);
+	run(command);
+	assert_eq!(fixture.stats().actions, UNITS);
+}
+
+#[test]
+fn unwritable_cache_home_still_caches() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("sandbox");
+	let file = fixture.path("not-a-directory");
+	write(&file, "");
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command
+		.arg("build")
+		.env("XDG_CACHE_HOME", &file)
+		.env("HOME", &file)
+		.env("TMPDIR", fixture.path("tmp"));
+	fs::create_dir_all(fixture.path("tmp")).unwrap();
+	let output = text(&run(command));
+	assert!(!output.contains("compiling without the cache"), "{output}");
+	assert_eq!(fixture.stats().actions, UNITS);
+}
+
+#[test]
+fn inherited_linker_variables_leave_other_children_alone() {
+	// A proc macro or build step that rustc starts inherits the variables the trampoline reads, and may run
+	// the shim again, such as through `cargo`. Only the trampoline itself links.
+	let fixture = Fixture::new();
+	let rustc = env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+	let mut command = Command::new(SHIM);
+	command
+		.args([&rustc, "--version"])
+		.env("VANGO_SHIM_TRAMPOLINE", fixture.path("link/cc"))
+		.env("VANGO_SHIM_LINKER", fixture.path("missing-linker"))
+		.env("VANGO_SHIM_LINK_REPORT", fixture.path("report"))
+		.env("VANGO_SHIM_TARGET", "x86_64-unknown-linux-gnu");
+	let output = String::from_utf8(run(command).stdout).unwrap();
+	assert!(output.starts_with("rustc "), "{output}");
+}
+
+#[test]
+fn comma_in_the_report_path_still_links() {
+	// The linker's report lands in the shim's directory, which a C driver's `-Wl,` would split at a comma.
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("comma");
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command.arg("build").env("XDG_CACHE_HOME", fixture.path("cache,home"));
+	let output = text(&run(command));
+	assert!(!output.contains("vango-shim:"), "{output}");
+	assert_eq!(fixture.stats().actions, UNITS, "every link reported its inputs");
+}
+
+#[test]
+fn unstored_result_warns() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("future");
+	// A source stamped after the compile starts looks edited mid-compile, so its result is not stored.
+	let source = fs::File::options()
+		.write(true)
+		.open(ws.join("util/src/lib.rs"))
+		.unwrap();
+	source
+		.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3600))
+		.unwrap();
+	let output = text(&fixture.cargo(&ws, &["build"]));
+	assert!(output.contains("vango-shim: not caching util-"), "{output}");
+	assert_eq!(fixture.stats().actions, UNITS - 1);
+	assert_eq!(app(&ws), "42 unset\n");
+}
+
+#[test]
+fn path_package_outside_the_workspace_keeps_its_own_paths() {
+	// Cargo runs a path package outside the workspace from that package's root, with an absolute source.
+	let fixture = Fixture::new();
+	let build = |name: &str| {
+		let ws = fixture.workspace(name);
+		let outside = fixture.path(&format!("{name}-outside"));
+		write(
+			&outside.join("Cargo.toml"),
+			"[package]\nname = \"outside\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+		);
+		write(
+			&outside.join("src/lib.rs"),
+			"pub fn outside() {\n\tlet unused = 1;\n}\n",
+		);
+		let manifest = ws.join("app/Cargo.toml");
+		let deps = fs::read_to_string(&manifest).unwrap();
+		write(&manifest, &format!("{deps}outside = {{ path = {outside:?} }}\n"));
+		(ws.clone(), outside, text(&fixture.cargo(&ws, &["build"])))
+	};
+	let (_, a_outside, _) = build("a");
+	let (b, b_outside, output) = build("b");
+	// Diagnostics name the package's own source, never a path relative to the wrong directory.
+	assert!(
+		output.contains(&format!("--> {}", b_outside.join("src/lib.rs").display())),
+		"{output}"
+	);
+	// Its outputs embed its root, so another copy of it misses rather than restoring the first's paths.
+	let producer = a_outside.to_str().unwrap().as_bytes();
+	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
+		let path = entry.unwrap().path();
+		let bytes = fs::read(&path).unwrap();
+		assert!(
+			!bytes.windows(producer.len()).any(|window| window == producer),
+			"{} names {}",
+			path.display(),
+			a_outside.display()
+		);
+	}
+}
+
+#[test]
+fn vendored_crate_in_another_worktree_misses() {
+	// `cargo vendor` keeps a crate's registry package id, so Cargo's `-C metadata` ignores where the vendor
+	// directory is, and Cargo compiles it from there with an absolute source.
+	let fixture = Fixture::new();
+	let build = |name: &str| {
+		let ws = fixture.workspace(name);
+		write(
+			&ws.join(".cargo/config.toml"),
+			"[source.crates-io]\nreplace-with = \"vendored\"\n\n[source.vendored]\ndirectory = \"vendor\"\n",
+		);
+		let vendored = ws.join("vendor/vendored");
+		write(
+			&vendored.join("Cargo.toml"),
+			"[package]\nname = \"vendored\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+		);
+		write(
+			&vendored.join("src/lib.rs"),
+			"pub fn vendored(value: Option<u32>) -> u32 {\n\tvalue.unwrap()\n}\n",
+		);
+		write(
+			&vendored.join(".cargo-checksum.json"),
+			"{\"files\":{},\"package\":null}",
+		);
+		let manifest = ws.join("app/Cargo.toml");
+		let deps = fs::read_to_string(&manifest).unwrap();
+		write(&manifest, &format!("{deps}vendored = \"0.1\"\n"));
+		fixture.cargo(&ws, &["build"]);
+		ws
+	};
+	let a = build("a");
+	let b = build("b");
+	// Its outputs embed its absolute root, so the second worktree misses rather than restoring the first's.
+	let producer = a.to_str().unwrap().as_bytes();
+	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
+		let path = entry.unwrap().path();
+		let bytes = fs::read(&path).unwrap();
+		assert!(
+			!bytes.windows(producer.len()).any(|window| window == producer),
+			"{} names {}",
+			path.display(),
+			a.display()
+		);
+	}
+}

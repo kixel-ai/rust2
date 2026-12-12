@@ -868,8 +868,8 @@ const STATUSES = [
 	"a handle is borrowed exclusively",
 	"a handle is already borrowed",
 	"a handle is borrowed on another thread",
-	"a handle a call lent is borrowed exclusively or moved out",
-	"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again",
+	"a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
+	"a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again",
 	"a value that is not Send is used on another thread than the one that made it",
 ];
 

@@ -201,6 +201,9 @@ impl Header<'_> {
 		self.line(format!(
 			"/** Free a buffer, any rust2 library's, through its owner's vtable. */\nvoid {p}_buf_free(std_buf buf);\n\n/** An owned copy of view's bytes: what a closure or reader C implements returns Rust,\n * which then owns it. */\n{upper}_MUST_USE std_buf {p}_buf_copy(std_buf view);\n\n/** A second owned buffer of an owned buffer's bytes, shared through its owner's vtable. */\n{upper}_MUST_USE std_buf {p}_buf_clone(std_buf buf);\n"
 		));
+		self.line(format!(
+			"/** An owned copy of the bytes a std_ref of a str or [u8] a _ref function returned borrows,\n * as Rust's to_string or to_vec makes: fails with STD_STATUS_OUTLIVED once what lent it\n * moved on. Its ptr and len may be read directly only while that has not. */\n{upper}_MUST_USE std_buf {p}_ref_bytes(std_ref borrowed, std_status *status);\n"
+		));
 		if api.unsent() {
 			self.line(format!(
 				"/** A value that is not Send, freed on another thread than the one that made it,\n * drops on that thread at its next call on such a value, or when it exits. A thread\n * running a loop that may call nothing for a while passes {p}_thread_wake a waker,\n * replacing any earlier one, which a free elsewhere wakes from its own thread as it\n * queues a drop: the waker then schedules {p}_thread_drain on the thread, which drops\n * each value queued for the thread it runs on. */\nvoid {p}_thread_wake(std_waker wake);\nvoid {p}_thread_drain(void);\n"
@@ -383,6 +386,22 @@ impl Header<'_> {
 			if object.shared {
 				self.line(format!("bool {}(const {name} *self);", abi::join(&name, "borrowed")));
 			}
+			if abi.refable(i) {
+				self.line(
+					comment(
+						"A borrow of the handle's value, `&T` or `&mut T`, as a _ref function takes it: checked as the handle on each call, it lives as the handle does. A call taking a `&mut T` fails with STD_STATUS_LENT given the `&T` <T>_as_ref makes.",
+						"",
+					)
+					.trim_end(),
+				);
+				// The kind `rt::Ref::is_owned_mut` reads.
+				for (made, constant, kind) in [("as_ref", "const ", 0), ("as_mut", "", 1)] {
+					self.line(format!(
+						"static inline std_ref {}({constant}{name} *self) {{\n\tstd_ref borrowed = {{ self, 0, NULL, {kind} }};\n\treturn borrowed;\n}}",
+						abi::join(&name, made)
+					));
+				}
+			}
 			let t = object.traits;
 			let status = ", std_status *status";
 			if t.clone {
@@ -410,6 +429,46 @@ impl Header<'_> {
 			if t.debug {
 				let debug = self.member(&ty, "Debug", &name, "debug");
 				self.line(format!("{upper}_MUST_USE std_buf {debug}(const {name} *self{status});"));
+			}
+			if abi.refable(i) && (t.clone || t.eq || t.hash || t.ord != Order::None || t.display || t.debug) {
+				self.line(
+					comment(
+						"Each std trait's function again, taking std_refs, so a borrow a _ref function returned is cloned, compared, or printed as Rust's `&T` is.",
+						"",
+					)
+					.trim_end(),
+				);
+				let one = |ret: &str| format!("{ret}(std_ref self{status});");
+				let two = |ret: &str| format!("{ret}(std_ref a, std_ref b{status});");
+				let mut members = Vec::new();
+				if t.clone {
+					members.push(("Clone", "clone".to_string(), format!("{upper}_MUST_USE {name} *"), true));
+				}
+				if t.eq {
+					members.push(("PartialEq", "eq".to_string(), "bool ".to_string(), false));
+				}
+				if t.hash {
+					members.push(("Hash", "hash".to_string(), "uint64_t ".to_string(), true));
+				}
+				for (t, suffix) in comparisons(t.ord) {
+					members.push((t, suffix.to_string(), "int8_t ".to_string(), false));
+				}
+				if t.display {
+					members.push((
+						"Display",
+						"to_string".to_string(),
+						format!("{upper}_MUST_USE std_buf "),
+						true,
+					));
+				}
+				if t.debug {
+					members.push(("Debug", "debug".to_string(), format!("{upper}_MUST_USE std_buf "), true));
+				}
+				for (t, suffix, ret, alone) in members {
+					let f = self.member(&ty, &format!("{t} std_ref"), &name, &format!("{suffix}_ref"));
+					let ret = format!("{ret}{f}");
+					self.line(if alone { one(&ret) } else { two(&ret) });
+				}
 			}
 			if t.default {
 				let default = self.member(&ty, "Default", &name, "default");
@@ -790,8 +849,36 @@ typedef struct {future} {{
 			}
 			return;
 		}
-		for sig in std::iter::once(export.call.clone()).chain(export.homed_call()) {
-			let prototype = self.prototype(&sig, self.abi.returns_owned(&function.ok), function.err.is_some());
+		// A function only a `std_ref` carries has no legacy form, only its twin, though the
+		// export refuses it until every binding takes a `std_ref`.
+		if !function.strict {
+			for sig in std::iter::once(export.call.clone()).chain(export.homed_call()) {
+				let prototype = self.prototype(&sig, self.abi.returns_owned(&function.ok), function.err.is_some());
+				self.line(prototype);
+			}
+		}
+		if let Some(twin) = self.abi.twin(function, owner) {
+			let mut docs = format!(
+				"As {}, taking each borrowed object as a std_ref, which <T>_as_ref or <T>_as_mut makes of a handle, or a _ref function returned.",
+				export.call.name
+			);
+			if let Some((m, lent)) = twin.returns {
+				let what = match lent {
+					abi::Lent::Object(i) => self.abi.object(i).to_string(),
+					abi::Lent::Bytes => format!("bytes, which {}_ref_bytes copies,", self.abi.prefix),
+				};
+				let how = match m {
+					crate::ir::Mutability::Not => "a std_ref of",
+					crate::ir::Mutability::Mut => "a mutable std_ref of",
+				};
+				docs.push_str(&format!(
+					" Returns {how} {what} lent from what it borrows: a later call through it fails with STD_STATUS_OUTLIVED once that moved on."
+				));
+			}
+			self.out.push_str(&comment(&docs, ""));
+			// A returned `std_ref` owns nothing; any other return is the function's own.
+			let owns = twin.returns.is_none() && self.abi.returns_owned(&function.ok);
+			let prototype = self.prototype(&twin.export.call, owns, function.err.is_some());
 			self.line(prototype);
 		}
 	}
@@ -822,6 +909,7 @@ pub(crate) fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 		},
 		Ty::Future(n) => format!("{n} *{name}"),
 		Ty::Waker => space(&abi::std_c("waker")),
+		Ty::Ref => space(&abi::std_c("ref")),
 		Ty::ForeignFuture => space(&abi::std_c("foreign_future")),
 		Ty::PayloadFuture => space(&abi.rt("payload_future")),
 		Ty::Payload => space(&abi.rt("payload")),

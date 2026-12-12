@@ -3124,6 +3124,53 @@ impl Badging {
 	pub fn on_own_thread(&self) -> bool {
 		self.badge().is_none_or(|badge| badge.on_own_thread())
 	}
+
+	/// A new local, made where its badge stays, or on a home if it holds none, as one made
+	/// from none is.
+	pub fn local(&self) -> Local {
+		assert!(self.on_own_thread(), "a call on a badging runs off its badge's thread");
+		Local::new()
+	}
+}
+
+/// A record that may hold a [`Badge`].
+#[derive(Clone, Copy, Default)]
+pub struct MaybeBadged {
+	pub badge: Option<Badge>,
+}
+
+/// A new local, made where the first badge `badges` holds stays, or on a home with none, as
+/// one made from none is: a call taking a value that may hold no handle that is not `Send`
+/// leaves where it runs to the twin. Each badge must be on the thread it runs on.
+pub fn local_by_badges(badges: Vec<Badged>) -> Local {
+	assert!(
+		badges.iter().all(Badged::on_own_thread),
+		"a call runs off a badge's thread"
+	);
+	Local::new()
+}
+
+/// A new local, made where `badging`'s badge stays, or on a home if it holds none.
+pub fn local_by_badging(badging: &Badging) -> Local {
+	badging.local()
+}
+
+/// A new local, made where `maybe`'s badge stays, or on a home if it holds none.
+pub fn local_by_maybe(maybe: MaybeBadged) -> Local {
+	assert!(
+		maybe.badge.is_none_or(|badge| badge.on_own_thread()),
+		"a call runs off its badge's thread"
+	);
+	Local::new()
+}
+
+/// A new local, made where `pair`'s badge stays, or on a home if it holds none.
+pub fn local_by_pair(pair: (u32, Option<Badge>)) -> Local {
+	assert!(
+		pair.1.is_none_or(|badge| badge.on_own_thread()),
+		"a call runs off its badge's thread"
+	);
+	Local::new()
 }
 
 /// What [`Hooked`]'s and [`Forged`]'s `PartialEq` and [`Pinned`]'s drop run, on another thread they wait
@@ -6667,8 +6714,8 @@ impl Drop for Unwound {
 	}
 }
 
-/// How many calls of [`measured`], [`negated`], [`lettered`], [`bumped`], and [`stretched`]
-/// dropped what they held.
+/// How many calls of [`measured`], [`negated`], [`lettered`], [`bumped`], [`stretched`],
+/// [`lettered_soon`], [`lettered_later`], and [`lettered_with_local`] dropped what they held.
 pub fn unwound() -> u32 {
 	UNWOUND.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -6689,6 +6736,36 @@ pub fn negated(f: impl Fn() -> isize) -> isize {
 pub fn lettered(f: impl Fn() -> char) -> char {
 	let _held = Unwound;
 	f()
+}
+
+/// The letter `f` returns, called as the future is made: a future that is not `Send`, made
+/// on a home, or where `local` stays, so a closure's failed check unwinds out of a home's make.
+pub fn lettered_soon(local: Option<&Local>, f: impl Fn() -> char) -> impl Future<Output = char> + 'static {
+	let _ = local;
+	let _held = Unwound;
+	let letter = std::rc::Rc::new(f());
+	async move {
+		yielded(0).await;
+		*letter
+	}
+}
+
+/// The letter `f` returns, called by the future's first poll: a future that is not `Send`,
+/// made on a home, or where `local` stays, so a closure's failed check unwinds out of a
+/// home's poll.
+pub async fn lettered_later(local: Option<&Local>, f: impl Fn() -> char + 'static) -> char {
+	let _ = local;
+	let _here = std::rc::Rc::new(());
+	std::future::ready(()).await;
+	let _held = Unwound;
+	f()
+}
+
+/// The letter `f` returns of a new local lent it, called by the future's first poll: the
+/// future is `Send`, but the local it lends `f` is not, so it stays on the home that made it.
+pub async fn lettered_with_local(f: impl Fn(&Local) -> char + Send + 'static) -> char {
+	let _held = Unwound;
+	f(&Local::new())
 }
 
 /// `n` bumped, then the letter `f` returns: a caller catching `f`'s failure sees the bump.
@@ -6929,4 +7006,106 @@ pub fn count_of(counts: std::collections::HashMap<String, u32>, word: &str) -> u
 /// Each of `counts` with its count doubled: a `HashMap` keyed by an integer, both ways.
 pub fn doubled_counts(counts: std::collections::HashMap<u32, u32>) -> std::collections::HashMap<u32, u32> {
 	counts.into_iter().map(|(k, v)| (k, v * 2)).collect()
+}
+
+/// A book, lent by reference from a [`Shelf`] or another book: an object, since a field is
+/// private.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Book {
+	title: String,
+	pages: u32,
+}
+
+impl Book {
+	pub fn new(title: &str, pages: u32) -> Book {
+		Book {
+			title: title.to_string(),
+			pages,
+		}
+	}
+
+	/// Its title, lent from it.
+	pub fn title(&self) -> &str {
+		&self.title
+	}
+
+	pub fn pages(&self) -> u32 {
+		self.pages
+	}
+
+	pub fn retitle(&mut self, title: &str) {
+		self.title = title.to_string();
+	}
+
+	/// Whether `other` has its title.
+	pub fn same(&self, other: &Book) -> bool {
+		self.title == other.title
+	}
+}
+
+/// Books under a label, each lent by reference.
+pub struct Shelf {
+	label: String,
+	books: Vec<Book>,
+	/// Its genre, a `'static` borrow its getter reads, which outlives the shelf.
+	pub genre: &'static str,
+}
+
+impl Shelf {
+	pub fn new(label: &str) -> Shelf {
+		Shelf {
+			label: label.to_string(),
+			books: Vec::new(),
+			genre: "novel",
+		}
+	}
+
+	pub fn add(&mut self, book: Book) {
+		self.books.push(book);
+	}
+
+	/// The book at `at`, lent from the shelf.
+	pub fn book(&self, at: u32) -> &Book {
+		&self.books[at as usize]
+	}
+
+	/// The book at `at`, lent mutably from the shelf.
+	pub fn book_mut(&mut self, at: u32) -> &mut Book {
+		&mut self.books[at as usize]
+	}
+
+	/// Its label, lent from it.
+	pub fn label(&self) -> &str {
+		&self.label
+	}
+}
+
+/// The thicker of `a` and `b`, lent from both.
+pub fn thicker<'a>(a: &'a Book, b: &'a Book) -> &'a Book {
+	if b.pages > a.pages { b } else { a }
+}
+
+/// The first book of `shelf` thicker than `than`, or its first: lent from the shelf alone.
+pub fn first_over<'a>(shelf: &'a Shelf, than: &Book) -> &'a Book {
+	(shelf.books.iter())
+		.find(|book| book.pages > than.pages)
+		.unwrap_or(&shelf.books[0])
+}
+
+/// A book held unaligned, which its getter clones out of a copy it reads, as no borrow
+/// reaches an unaligned field.
+#[repr(C, packed)]
+pub struct Satchel {
+	seed: u8,
+	pub book: Book,
+}
+
+impl Satchel {
+	pub fn new(book: Book) -> Satchel {
+		Satchel { seed: 0, book }
+	}
+
+	pub fn seed(&self) -> u8 {
+		self.seed
+	}
 }

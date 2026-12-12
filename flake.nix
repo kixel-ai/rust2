@@ -75,7 +75,7 @@
               })
             ];
           };
-          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain-stable.toml;
+          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           # Playwright's WPE build of WebKit, headless over Mesa's software EGL, so a host
           # with no GPU or display runs it: `webkit-headless <url>`. Its tip-of-tree engine
           # stands in for Safari, which has no Linux build.
@@ -97,43 +97,57 @@
           nightly = pkgs.rust-bin.nightly."2026-10-22".minimal.override {
             extensions = [ "rustc-codegen-cranelift-preview" ];
           };
-          # The nightly workspace's toolchain, kept off PATH so rust2-std and vango
-          # keep the stable one. The drivers' justfiles put it first for their recipes.
-          tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
-          # A driver's source: the nightly workspace's manifest and lockfile, every member's
-          # manifest, which cargo loads to build any one member, and `dirs`, what the driver
-          # builds. postPatch gives each member left out an empty crate root, so editing it
-          # leaves the package's derivation alone.
+          # The nightly workspace's toolchain, kept off PATH so the stable workspace keeps the
+          # stable one. The drivers' justfiles put it first for their recipes.
+          tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./nightly/rust-toolchain.toml;
+          # A package's source: a workspace's manifest and lockfile, in `root`, every manifest
+          # under `members`, which cargo loads to build any one member, and `dirs`, what the
+          # package builds. postPatch gives each crate left out an empty crate root, so editing it
+          # leaves the package's derivation alone. Without the fixtures, workspaces of their own
+          # that no package builds.
           workspaceSrc =
-            dirs:
+            {
+              root,
+              members,
+              dirs,
+            }:
             pkgs.lib.fileset.toSource {
               root = ./.;
-              # Without the fixtures, workspaces of their own that no package builds.
               fileset =
                 pkgs.lib.fileset.difference
                   (pkgs.lib.fileset.unions (
                     [
-                      ./Cargo.toml
-                      ./Cargo.lock
+                      (root + "/Cargo.toml")
+                      (root + "/Cargo.lock")
                     ]
-                    ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) [
-                      ./driver
-                      ./ffi
-                      ./ts
-                    ]
+                    ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) members
                     ++ dirs
                   ))
                   (
                     pkgs.lib.fileset.unions [
                       ./ffi/fixtures
-                      ./ts/fixtures
+                      ./nightly/ts/fixtures
                     ]
                   );
             };
+          # The nightly workspace, with rust2-ffi under ffi/ and the stable crates it depends on
+          # by path: rust2-ir and rust2-step, but not the stable workspace's manifest, which
+          # they leave alone.
+          nightlySrc =
+            dirs:
+            workspaceSrc {
+              root = ./nightly;
+              members = [
+                ./nightly
+                ./ffi
+                ./step
+              ];
+              inherit dirs;
+            };
           workspaceStubs = ''
-            for manifest in $(find driver ffi ts -name Cargo.toml); do
+            for manifest in $(find . -name Cargo.toml); do
               dir=''${manifest%/Cargo.toml}
-              if [ ! -e "$dir/src/lib.rs" ] && [ ! -e "$dir/src/main.rs" ]; then
+              if [ ! -e "$dir/src/lib.rs" ] && [ ! -e "$dir/src/main.rs" ] && [ ! -e "$dir/lib.rs" ]; then
                 mkdir -p "$dir/src" && touch "$dir/src/lib.rs"
               fi
             done
@@ -156,11 +170,11 @@
               mkdir -p sysroot/src && cd sysroot
               printf '[package]\nname = "sysroot"\nversion = "0.0.0"\nedition = "2024"\n' > Cargo.toml
               touch src/lib.rs
-              # The crates ts/src/cli.rs's STD names.
+              # The crates nightly/ts/src/cli.rs's STD names.
               cargo check --offline --target wasm32-unknown-unknown --target wasm32-wasip1 -Zbuild-std=core,alloc,std,panic_abort \
                 --config "source.crates-io.replace-with = 'vendored'" \
                 --config "source.vendored.directory = '${tsToolchain}/lib/rustlib/src/rust/library/vendor'" \
-                --config ${./ts/src/profile.toml}
+                --config ${./nightly/ts/src/profile.toml}
             '';
             installPhase = ''
               for target in wasm32-unknown-unknown wasm32-wasip1; do
@@ -180,13 +194,14 @@
                 pname = "rust2-ts";
                 version = "0.0.0";
                 # With the driver front end it shares, which it depends on by path.
-                src = workspaceSrc [
-                  ./ts
-                  ./driver
+                src = nightlySrc [
+                  ./nightly/ts
+                  ./nightly/driver
                 ];
                 postPatch = workspaceStubs;
-                buildAndTestSubdir = "ts";
-                cargoLock.lockFile = ./Cargo.lock;
+                cargoRoot = "nightly";
+                buildAndTestSubdir = "nightly/ts";
+                cargoLock.lockFile = ./nightly/Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ts"
@@ -212,10 +227,11 @@
               {
                 pname = "rust2-lite";
                 version = "0.0.0";
-                src = workspaceSrc [ ./driver ];
+                src = nightlySrc [ ./nightly/driver ];
                 postPatch = workspaceStubs;
-                buildAndTestSubdir = "driver/lite";
-                cargoLock.lockFile = ./Cargo.lock;
+                cargoRoot = "nightly";
+                buildAndTestSubdir = "nightly/driver/lite";
+                cargoLock.lockFile = ./nightly/Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-lite"
@@ -245,15 +261,25 @@
               {
                 pname = "rust2-release";
                 version = "0.0.0";
-                src = pkgs.lib.fileset.toSource {
-                  root = ./release;
-                  fileset = pkgs.lib.fileset.unions [
-                    ./release/Cargo.toml
-                    ./release/Cargo.lock
-                    ./release/src
+                # The stable workspace, every member's manifest, and its own sources.
+                src = workspaceSrc {
+                  root = ./.;
+                  members = [
+                    ./ffi/ir
+                    ./ffi/std
+                    ./release
+                    ./step
+                    ./vango
                   ];
+                  dirs = [ ./release/src ];
                 };
-                cargoLock.lockFile = ./release/Cargo.lock;
+                postPatch = workspaceStubs;
+                buildAndTestSubdir = "release";
+                cargoLock.lockFile = ./Cargo.lock;
+                cargoBuildFlags = [
+                  "--package"
+                  "rust2-release"
+                ];
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 postInstall = ''
                   wrapProgram $out/bin/rust2-release \
@@ -273,15 +299,17 @@
                 pname = "rust2-ffi";
                 version = "0.0.0";
                 # With the front end it shares, and the licenses `--std` packs.
-                src = workspaceSrc [
+                src = nightlySrc [
                   ./ffi
-                  ./driver
+                  ./nightly/driver
+                  ./nightly/extract
                   ./LICENSE-MIT
                   ./LICENSE-APACHE
                 ];
                 postPatch = workspaceStubs;
+                cargoRoot = "nightly";
                 buildAndTestSubdir = "ffi";
-                cargoLock.lockFile = ./Cargo.lock;
+                cargoLock.lockFile = ./nightly/Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ffi"
@@ -371,6 +399,10 @@
             cargo-shear
             cargo-sort
           ];
+          # stdenv's setup otherwise prepends `-rpath <checkout>/outputs/out/lib` to NIX_LDFLAGS, a
+          # directory no build installs to, which puts the checkout's path in every binary and makes
+          # each worktree's links differ.
+          NIX_NO_SELF_RPATH = "1";
           shell =
             {
               tools ? [ ],
@@ -383,6 +415,7 @@
                 RUST2_TS_SYSROOT = rust2-ts-std;
               }
               // {
+                inherit NIX_NO_SELF_RPATH;
                 packages = pkgs.lib.unique (
                   basePackages ++ pkgs.lib.concatMap (group: group.packages or [ ]) tools
                 );
@@ -408,11 +441,11 @@
                   ''
                   + pkgs.lib.optionalString drivers ''
                     # Each driver's recipes write scratch into a plain target/ beside them, which no
-                    # cargo build owns since the nightly workspace's is the root's. A link there is
+                    # cargo build owns since the nightly workspace's is nightly/target. A link there is
                     # mbx's, from a build of that directory as a workspace of its own, which mbx
                     # evicts as abandoned: drop it, so the scratch lands in the checkout.
                     root=$(git rev-parse --show-toplevel 2>/dev/null || true)
-                    for dir in driver ffi ts; do
+                    for dir in nightly/driver ffi nightly/ts; do
                       if [ -n "$root" ] && [ -L "$root/$dir/target" ]; then
                         rm "$root/$dir/target"
                       fi
@@ -452,12 +485,6 @@
                 mypy
                 pyright
               ];
-              # By path, so the ABI test interpreters leave the default python3 on PATH.
-              env = {
-                PYTHON_314T = "${pkgs.python314FreeThreading}/bin/python3.14t";
-                PYTHON_315T = "${pkgs.python315FreeThreading}/bin/python3.15t";
-                PYTHON_315 = "${pkgs.python315}/bin/python3.15";
-              };
             };
             # The swift wrapper doesn't copy swiftc's broken flag.
             swift.packages = pkgs.lib.optional (!pkgs.swift.swiftc.meta.broken) pkgs.swift;
@@ -531,9 +558,6 @@
                 # Kotlin's, which puts its java on PATH.
                 jdk = pkgs.jre;
                 clang = pkgs.llvmPackages_23.clang;
-                python314t = pkgs.python314FreeThreading;
-                python315t = pkgs.python315FreeThreading;
-                python315 = pkgs.python315;
               };
               # By name, which a broken package such as swift on some systems still has.
               names = map (package: package.name) (builtins.attrValues packages);
@@ -598,6 +622,7 @@
                 wild
               ];
             RUST2_BENCH_NIGHTLY = "${nightly}/bin";
+            inherit NIX_NO_SELF_RPATH;
           };
           devShells.default = driverShell defaultTools;
           # `nix eval --json .#toolVersions`, which sh/check-mise.py reads.
@@ -648,26 +673,19 @@
           });
           # `just ffi sanitize` builds the glue with the nightly's sanitizers, linked by clang,
           # runs it under the nightly's Miri and Valgrind, and runs the Python on a debug build of
-          # the newest CPython and on a free-threaded one under ThreadSanitizer, which nothing
-          # caches. llvm-symbolizer names a report's frames.
+          # the newest CPython, which nothing caches. llvm-symbolizer names a report's frames.
           devShells.sanitize = self.devShells.${system}.clang.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [
               pkgs.llvm
               pkgs.valgrind
             ];
             RUST2_PYTHON_DEBUG = "${pkgs.python315.override { enableDebug = true; }}/bin/python3";
-            # Built by clang, whose ThreadSanitizer runtime the interpreter links and exports for
-            # the extension it loads; its own reports during the build fail nothing.
-            RUST2_PYTHON_TSAN = "${
-              (pkgs.python315FreeThreading.override { stdenv = pkgs.clangStdenv; }).overrideAttrs (old: {
-                configureFlags = old.configureFlags ++ [ "--with-thread-sanitizer" ];
-                TSAN_OPTIONS = "exitcode=0:report_bugs=0";
-              })
-            }/bin/python3.15t";
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
-              extensions = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.components ++ [
-                "miri"
-              ];
+              extensions =
+                (builtins.fromTOML (builtins.readFile ./nightly/rust-toolchain.toml)).toolchain.components
+                ++ [
+                  "miri"
+                ];
             };
           });
           # `just ffi android` builds the Kotlin's library for an Android device, with the NDK
@@ -677,12 +695,14 @@
           devShells.android = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.cargo-ndk ];
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
-              targets = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.targets ++ [
-                "aarch64-linux-android"
-                "armv7-linux-androideabi"
-                "i686-linux-android"
-                "x86_64-linux-android"
-              ];
+              targets =
+                (builtins.fromTOML (builtins.readFile ./nightly/rust-toolchain.toml)).toolchain.targets
+                ++ [
+                  "aarch64-linux-android"
+                  "armv7-linux-androideabi"
+                  "i686-linux-android"
+                  "x86_64-linux-android"
+                ];
             };
           });
           formatter = pkgs.nixfmt;

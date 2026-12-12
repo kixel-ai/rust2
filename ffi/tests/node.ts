@@ -299,7 +299,20 @@ async function threads(): Promise<void> {
 	// home too, as one made from none is.
 	const slot: std.Place<Badged.Badged | undefined> = { v: undefined };
 	ok(api.badgedFill(slot), "a call filling an empty place runs on its home");
+	// So is a local made beside a list, enum, record, or tuple holding no badge, as one made
+	// from none is.
+	const besides = [
+		api.localByBadges([]),
+		api.localByBadging({ tag: "Blank" }),
+		Badging.local({ tag: "Blank" }),
+		api.localByMaybe({ badge: undefined }),
+		api.localByPair([1, undefined]),
+	];
 	holder[Symbol.dispose]();
+	for (const beside of besides) {
+		ok(Local.onOwnThread(beside) && Local.bump(beside) === 1, "a local made beside no badge lives on a home");
+		beside[Symbol.dispose]();
+	}
 	ok(Badged.onOwnThread(slot.v!), "a record made in an empty place lives on a home");
 	slot.v!.badge[Symbol.dispose]();
 	// A future lending a value that is not Send after a yield polls on the home it was made on,

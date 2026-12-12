@@ -1,0 +1,213 @@
+//! The shim as rustc's linker: run the real linker with the flag its flavor uses to report every file it
+//! read, since rustc discards a successful linker's output.
+
+use std::{
+	env,
+	ffi::OsString,
+	fs,
+	io::{self, Write},
+	path::{Path, PathBuf},
+	process::{Command, ExitCode, Stdio},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{depfile, exit};
+
+/// The trampoline the wrapper passed as `-C linker`. Rustc's other children, such as a proc macro running
+/// `cargo`, inherit these variables, so only a process started by this path links.
+pub const TRAMPOLINE: &str = "VANGO_SHIM_TRAMPOLINE";
+/// The linker rustc would have run, resolved by the wrapper to the file it keyed.
+pub const LINKER: &str = "VANGO_SHIM_LINKER";
+/// The file each link appends its `Report` to.
+pub const REPORT: &str = "VANGO_SHIM_LINK_REPORT";
+/// The target triple, which picks the reporting flag for a C compiler driver.
+pub const TARGET: &str = "VANGO_SHIM_TARGET";
+
+/// One successful link's inputs, or why it could not report them.
+#[derive(Debug, Deserialize, Serialize)]
+pub enum Report {
+	Inputs(Vec<PathBuf>),
+	Unsupported(String),
+}
+
+/// How a linker reports what it read.
+#[derive(Debug, Eq, PartialEq)]
+pub enum Method {
+	/// lld, GNU ld 2.35+, and mold write a Makefile depfile.
+	DepFile {
+		driver: bool,
+	},
+	/// Apple ld64 writes its binary `-dependency_info`.
+	DependencyInfo {
+		driver: bool,
+	},
+	/// wasm-ld has no depfile, but `--trace` prints each input on stdout.
+	Trace,
+	Unsupported(String),
+}
+
+impl Method {
+	/// Pick from the linker's name, an lld `-flavor` argument, and the target, as rustc does.
+	pub fn detect(linker: &str, args: &[OsString], target: &str) -> Self {
+		let stem = Path::new(linker)
+			.file_stem()
+			.and_then(|stem| stem.to_str())
+			.unwrap_or_default();
+		let flavor = match args {
+			[flag, flavor, ..] if flag == "-flavor" => flavor.to_str(),
+			_ => None,
+		};
+		let apple = target.contains("-apple-");
+		let has = |flag: &str| args.iter().any(|arg| arg == flag);
+		match (flavor, stem) {
+			(Some("wasm"), _) => Self::Trace,
+			(Some("gnu" | "ld"), _) => Self::DepFile { driver: false },
+			(Some("darwin" | "ld64"), _) => Self::DependencyInfo { driver: false },
+			(Some(flavor), _) => Self::Unsupported(format!("lld flavor {flavor}")),
+			(None, "wasm-ld") => Self::Trace,
+			(None, "rust-lld" | "lld") if target.starts_with("wasm") => Self::Trace,
+			(None, "ld64" | "ld64.lld") => Self::DependencyInfo { driver: false },
+			(None, "ld" | "ld.lld" | "ld.bfd" | "ld.mold" | "mold") if apple && stem == "ld" => {
+				Self::DependencyInfo { driver: false }
+			}
+			(None, "ld" | "ld.lld" | "ld.bfd" | "ld.mold" | "mold") => Self::DepFile { driver: false },
+			(None, "ld.gold") => Self::Unsupported("gold writes no depfile".into()),
+			(None, "link" | "lld-link") => Self::Unsupported("MSVC linkers are not supported yet".into()),
+			(None, stem) if driver(stem) => {
+				if has("-fuse-ld=gold") {
+					Self::Unsupported("gold writes no depfile".into())
+				} else if apple {
+					Self::DependencyInfo { driver: true }
+				} else if target.starts_with("wasm") || target.contains("-msvc") {
+					Self::Unsupported(format!("C driver {stem} for {target}"))
+				} else {
+					Self::DepFile { driver: true }
+				}
+			}
+			(None, stem) if stem.ends_with("-ld") => Self::DepFile { driver: false },
+			(None, stem) => Self::Unsupported(format!("unknown linker {stem}")),
+		}
+	}
+}
+
+/// A C or C++ compiler driver, which forwards `-Xlinker` arguments to its linker.
+fn driver(stem: &str) -> bool {
+	["cc", "gcc", "clang", "c++", "g++", "clang++"]
+		.iter()
+		.any(|name| stem == *name || stem.ends_with(&format!("-{name}")))
+}
+
+/// Whether this process is rustc running the trampoline, rather than another child that inherited its
+/// environment.
+pub fn invoked(args: &[OsString]) -> bool {
+	env::var_os(TRAMPOLINE).is_some_and(|trampoline| args.first() == Some(&trampoline))
+}
+
+/// Run as the linker. Rustc reports a failure with the linker's own output, so this only adds a flag.
+pub fn run(args: Vec<OsString>) -> ExitCode {
+	match link(args) {
+		Ok(code) => code,
+		Err(error) => {
+			eprintln!("vango-shim: linking: {error}");
+			ExitCode::FAILURE
+		}
+	}
+}
+
+fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
+	let var = |name| env::var_os(name).ok_or_else(|| io::Error::other(format!("{name} is not set")));
+	let (linker, report) = (PathBuf::from(var(LINKER)?), PathBuf::from(var(REPORT)?));
+	let target = var(TARGET)?
+		.into_string()
+		.map_err(|_| io::Error::other("the target is not UTF-8"))?;
+	let args = &args[1..];
+	let method = Method::detect(&linker.to_string_lossy(), args, &target);
+	let listing = tempfile::Builder::new()
+		.prefix(".vango-link")
+		.tempfile_in(report.parent().unwrap_or(Path::new(".")))?
+		.into_temp_path();
+	// The wrapper resolved the linker to a path, since a bare name could find this trampoline again, as
+	// Windows searches the running executable's directory first.
+	let mut command = Command::new(&linker);
+	command
+		.args(args)
+		.env_remove(TRAMPOLINE)
+		.env_remove(LINKER)
+		.env_remove(REPORT)
+		.env_remove(TARGET);
+	let listed = listing.as_os_str();
+	// `-Xlinker` forwards one argument whole, where `-Wl,` would split a path at its commas.
+	match &method {
+		Method::DepFile { driver: true } => command.arg("-Xlinker").arg(concat_os("--dependency-file=", listed)),
+		Method::DepFile { driver: false } => command.arg(concat_os("--dependency-file=", listed)),
+		Method::DependencyInfo { driver: true } => {
+			command.args(["-Xlinker", "-dependency_info", "-Xlinker"]).arg(listed)
+		}
+		Method::DependencyInfo { driver: false } => command.arg("-dependency_info").arg(listed),
+		Method::Trace => command.arg("--trace").stdout(Stdio::piped()),
+		Method::Unsupported(_) => &mut command,
+	};
+	let mut child = command.spawn()?;
+	let mut traced = Vec::new();
+	let read = match child.stdout.take() {
+		Some(mut stdout) => io::Read::read_to_end(&mut stdout, &mut traced).map(drop),
+		None => Ok(()),
+	};
+	let status = child.wait()?;
+	if !status.success() {
+		io::stdout().write_all(&traced)?;
+		return Ok(exit(status));
+	}
+	// The link succeeded, so nothing past here fails it: a report it cannot read makes it uncacheable.
+	let line = match read
+		.map_err(|error| error.to_string())
+		.and_then(|()| inputs(method, &listing, traced))
+	{
+		Ok(inputs) if inputs.is_empty() => Report::Unsupported("the linker reported no inputs".into()),
+		Ok(inputs) => Report::Inputs(inputs),
+		Err(reason) => Report::Unsupported(reason),
+	};
+	// A lost report would leave the wrapper another link's inputs alone, so failing to write it fails.
+	let mut line = serde_json::to_vec(&line)?;
+	line.push(b'\n');
+	fs::OpenOptions::new()
+		.append(true)
+		.create(true)
+		.open(&report)?
+		.write_all(&line)?;
+	Ok(ExitCode::SUCCESS)
+}
+
+fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf>, String> {
+	let read = |listing| fs::read(listing).map_err(|error| format!("reading the linker's report: {error}"));
+	let inputs = match method {
+		Method::DepFile { .. } => {
+			let text = String::from_utf8(read(listing)?).map_err(|_| "the linker's depfile is not UTF-8")?;
+			depfile::Make::parse(&text).inputs
+		}
+		Method::DependencyInfo { .. } => depfile::dependency_info(&read(listing)?)?,
+		// An archive member prints as `archive(member)`.
+		Method::Trace => String::from_utf8(traced)
+			.map_err(|_| "the linker's trace is not UTF-8")?
+			.lines()
+			.map(
+				|line| match line.strip_suffix(')').and_then(|line| line.rsplit_once('(')) {
+					Some((archive, _)) => archive.to_owned(),
+					None => line.to_owned(),
+				},
+			)
+			.collect(),
+		Method::Unsupported(reason) => return Err(reason),
+	};
+	Ok(inputs.into_iter().map(PathBuf::from).collect())
+}
+
+fn concat_os(prefix: &str, path: &std::ffi::OsStr) -> OsString {
+	let mut arg = OsString::from(prefix);
+	arg.push(path);
+	arg
+}
+
+#[cfg(test)]
+mod test;

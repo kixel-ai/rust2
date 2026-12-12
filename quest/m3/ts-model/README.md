@@ -2,56 +2,60 @@
 
 ## Goal
 
-[rust2-ts](/ts/README.md) translates `moq-net`'s model layer (with `kio`) and compares its
-generated `pub` API against `rust2-wasm` on `bench/ffi`'s model cases without degrading
-native Rust hot-path performance in `kio::log` or `moq_net::model::frame::Segment`.
+[rust2-ts](/nightly/ts/README.md) translates the safe build of `moq-net`'s model, including
+compressed tracks. Compare its public API with `rust2-wasm` on the same model
+cases while preserving native hot-path performance.
 
 ## Plan
 
-Decided with the maintainer on 2026-11-09, in the quest audit: ✅ WASM ships, and the
-translation must beat it. [rust2-wasm](/quest/m2/wasm/README.md) is `moq`'s browser route,
-and its gate compares this translation against it; `moq` adopts the translation only where
-the measurements show it faster or smaller. This supersedes the 2026-11-01 decision that
-the translated model alone was `moq`'s browser route (rejected: JS-only staying the goal;
-pausing the translator).
+[Decided 2026-12-11 by the maintainer](https://github.com/kixel-ai/rust2/pull/1625#issuecomment-7645486077)
+in `/quest-run`, superseding the December 7 and 10 backend plans.
 
-Decided with the maintainer on 2026-11-12, in the quest audit: ✅ move this epic to `m3`
-with a `Required` on [the WASM gate](/quest/m2/wasm/README.md) (deferred then while `#722`
-held its branch; applied on 2026-12-07). Also split the model fixture's `moq` pin from the
-exporter's ([kixel-ai/rust2#794](https://github.com/kixel-ai/rust2/pull/794)).
+- ✅ Translate safe Rust. A consumer's own crate whose hot path needs `unsafe`
+  gates it behind a Cargo feature, supplies a safe implementation with the feature
+  off and tests both builds in native CI. This is [AGENTS.md's](/AGENTS.md)
+  exception to the configless rule; `std`, common crates and crates `rust2-wasm`
+  serves stay exempt under the [standing policy](/quest/m3/README.md). The
+  model path this plan translates is not exempt, though `moq-net` as a whole
+  also ships through `rust2-wasm`. Moq owns the log and
+  frame storage, forwards `moq-net/fast` to `kio/fast` and compares both paths.
+  Rejected built-in TypeScript mappings of private layouts, compiler-supplied
+  Rust replacements and wasm32-only twins. [Moq has no wasm32 CI](https://github.com/moq-dev/moq/issues/11103#issuecomment-7505735602).
+  [The storage check](/quest/m3/ts-model/log.md) owns the upstream wait and pin.
+- ✅ Beyond [standard library and common crate support](/quest/m3/README.md),
+  allow bindings only for generic types with web or JS equivalents through a
+  [dedicated web types crate](/quest/m3/ts-web-types.md). Reject application
+  bindings, including substitutes for moq's clock, tasks or storage.
+- ✅ Call [zlib-rs compiled to WASM](/quest/m3/ts-model/deflate.md) from
+  TypeScript. This explicit compute dependency preserves synchronous flush.
+  Reject automatic WASM fallback for unsupported Rust.
+- ✅ Keep the independent model pin and [comparison](/quest/m3/ts-model/routes.md)
+  in m3. Whole `moq-net` still ships via `rust2-wasm`. The
+  [DOM benchmark](/quest/m2/wasm/dom-boundary-bench.md) guides the crate split.
+  Neither effort gates the other. Moq considers translation only where it
+  measures faster or smaller.
 
-Decided with the maintainer on 2026-12-07 (`/quest-plan` in `rust2`), after `moq-dev/moq`
-deleted `quest/m3/rs2ts-model-subset.md` and `quest/m3/safe-path.md` to protect native Rust
-hot paths:
+**Dependency inventory.** Start from [moq's manifests and source](https://github.com/moq-dev/moq/tree/a2091991cea45431abed0babce86ae81fe0d4070/rs)
+with defaults, sessions and fuzzing off. At each pin check Cargo's resolved
+features and the actual calls, types and drops reached from the model roots.
+A manifest entry alone says nothing about which bodies translate.
 
-- ✅ **Keep `ts-model` alive in `m3` behind the WASM gate via a single-threaded `wasm32`
-  safe backend in `kio` and `moq-net`:** ship `moq-net` to browsers via `rust2-wasm` first,
-  keep `ts-model` waiting on [the WASM gate](/quest/m2/wasm/README.md) (and therefore on
-  [dom-boundary-bench](/quest/m2/wasm/dom-boundary-bench.md)), and settle the model's
-  translation path now through standard
-  `#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]` safe backends for
-  `kio::log` and `moq_net::model::frame::Segment`
-  ([moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103)). Native builds keep the
-  Verus-proved lock-free `kio::log` and raw-pointer `Segment` untouched, `rust2-wasm` drops
-  `crossbeam-epoch` on single-threaded `wasm32`, `moq`'s `wasm32` CI exercises the safe
-  backend, and no `rust2`-specific `#[cfg(rust2_ts)]` flag or `moq`-specific lowering in
-  `rust2-ts` is added. This supersedes the 2026-11-07 no-twins decision for single-threaded
-  `wasm32` targets (a narrow target-boundary exception to `AGENTS.md`'s stock-crate rule,
-  since single-threaded `wasm32` genuinely lacks threads and benefits `rust2-wasm` too) and
-  supersedes the 2026-11-09 rejection of freezing model work behind the gate (rejected:
-  deleting `ts-model`; parking without a path; Cargo feature flag; mapping `kio::log` and
-  `Segment` inside `rust2-ts`; leaving the backend strategy undecided until after
-  `dom-boundary-bench`).
-- ✅ **Move `routes.md` here from `m2/wasm/`:** unblocks
-  [the WASM gate](/quest/m2/wasm/README.md) (and `moq-dev/moq`'s `@moq/net` WASM adoption)
-  so the gate evaluates on [dom-boundary-bench](/quest/m2/wasm/dom-boundary-bench.md)
-  and the existing codec routes without waiting on `ts-model`, while keeping the `bench/ffi`
-  model comparison sequenced right after [translate.md](/quest/m3/ts-model/translate.md).
-  This supersedes the 2026-11-12 part that made `routes.md` a prerequisite of the gate
-  (rejected: deleting `routes.md`; keeping `routes.md` inside `m2/wasm/`).
+| Dependency | Treatment on the model path |
+| --- | --- |
+| `moq-net`, `kio`, `kixel-net` | Translate safe source, including inline `Path` and the safe log and segment. Gate unsafe implementations and the log's `crossbeam-epoch` dependency behind `fast`. |
+| `core`, `alloc`, `std` | Use the runtime's checked operations, including synchronization, time and collections. |
+| `bytes`, `hashbrown` (including its hasher), `smallvec`, `arrayvec` | Use [stock safe API mappings](/nightly/ts/src/lower/stock.rs) for byte owners, tables, `SmallVec` and `ArrayString`. The model's `ArrayVec` batches need test, fuzz or async features. |
+| `rangemap`, `slab` | Translate range maps and sets from safe source over mapped B-trees. Model slots are now local safe Rust. Only the async priority queue uses `slab` directly. |
+| `rand`, `rand_core`, `getrandom`, `tracing` and `tracing-core` | Use stock RNG and subscriber-free tracing semantics. Check reached calls, including enablement and lazy arguments. |
+| `serde`, `serde_core`, `thiserror`, `num_enum`, `kio-macros` and derives | Check reached safe code after expansion. Proc macros run on the build host. |
+| `url`, `futures`, Tokio, `libc` | Check they stay outside the reached browser model. Session, runtime and native clock dependencies can still appear in a lockfile. |
+| `flate2`, `zlib-rs` | Call the pinned WASM codec through the reached safe streaming API. |
 
-Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ keep `ts-model` in `m3` waiting only on `moq-dev/moq#11103` (dropping the retired kill-switch `Required` on [m2/wasm](/quest/m2/wasm/README.md)). moq closed that issue as not planned on 2026-12-08, so [translate.md](/quest/m3/ts-model/translate.md) now waits on a replan of these backend decisions.
+Refuse any unsupported operation at its Rust span. For each newly reached
+dependency, translate safe code, cover its generic safe API like std with a
+Rust differential, or keep the unsafe path behind the upstream feature.
+Never exempt a whole crate by name.
 
 ## Related
 
-- [rust2-wasm](/quest/m2/wasm/README.md) - compares DOM/Web-API pipelines and crate-split trade-offs against `rust2-ts`
+- [rust2-wasm](/quest/m2/wasm/README.md) - browser delivery and crate-split measurements

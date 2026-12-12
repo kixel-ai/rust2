@@ -2,7 +2,7 @@
 
 ## Goal
 
-The nightly every driver here links (the root `rust-toolchain.toml`, the nightly workspace's)
+The nightly every driver here links (`nightly/rust-toolchain.toml`, the nightly workspace's)
 moves to a current one, with `flake.lock`'s rust-overlay bumped to name it. This quest recurs: the PR that finishes a run creates the next.
 
 ## Plan

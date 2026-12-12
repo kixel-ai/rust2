@@ -176,6 +176,9 @@ func Len(payload p_std.Bytes) uint
 func LentBack(value p_std.Bytes) p_std.Bytes
 func Less(value uint32, value2 uint32) uint32
 func Lettered(f func() p_std.Scalar) p_std.Scalar
+func LetteredLater(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
+func LetteredSoon(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
+func LetteredWithLocal(ctx context.Context, f func(*Local) p_std.Scalar) (p_std.Scalar, error)
 func LevelLater(ctx context.Context, dial Dial) (uint64, error)
 func LocalLater(ctx context.Context, n uint32) (uint32, error)
 func LocalWaiterPollReady(ctx context.Context, n uint32) (uint32, error)
@@ -404,16 +407,19 @@ func (self Badged) OnOwnThread() (bool, error)
 type Badging interface {
 	Badge() (*Badge, error)
 	OnOwnThread() (bool, error)
+	Local() (*Local, error)
 }
 func BadgingDefault() Badging
 type BadgingBadge struct {
 	V0 *Badge
 }
 func (self BadgingBadge) Badge() (*Badge, error)
+func (self BadgingBadge) Local() (*Local, error)
 func (self BadgingBadge) OnOwnThread() (bool, error)
 type BadgingBlank struct {
 }
 func (self BadgingBlank) Badge() (*Badge, error)
+func (self BadgingBlank) Local() (*Local, error)
 func (self BadgingBlank) OnOwnThread() (bool, error)
 type Barrier struct {
 	Handle_ *p_rt.Handle_
@@ -456,6 +462,20 @@ func (self *Board) Best() (*Counter, error)
 func (self *Board) Close() error
 func (self *Board) IntoCounters() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
 func (self *Board) Ranked() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
+type Book struct {
+	Handle_ *p_rt.Handle_
+}
+func FirstOver(shelf *Shelf, than *Book) (*Book, error)
+func NewBook(title p_std.Str, pages uint32) *Book
+func Thicker(a *Book, b *Book) (*Book, error)
+func (self *Book) Clone() (*Book, error)
+func (self *Book) Close() error
+func (self *Book) Equal(other *Book) (bool, error)
+func (self *Book) GoString() string
+func (self *Book) Pages() (uint32, error)
+func (self *Book) Retitle(title p_std.Str) error
+func (self *Book) Same(other_ *Book) (bool, error)
+func (self *Book) Title() (p_std.Str, error)
 type Booth struct {
 	Mark *Mark
 }
@@ -1437,6 +1457,10 @@ type Local struct {
 	Handle_ *p_rt.Handle_
 }
 func LocalAfter(ctx context.Context) (*Local, error)
+func LocalByBadges(badges []Badged) (*Local, error)
+func LocalByBadging(badging Badging) (*Local, error)
+func LocalByMaybe(maybe MaybeBadged) (*Local, error)
+func LocalByPair(pair p_rt.Tuple2[uint32, *Badge]) (*Local, error)
 func LocalDefault() *Local
 func LocalOrNew(local *Local) (*Local, error)
 func LocalOrNewLater(ctx context.Context, local *Local) (*Local, error)
@@ -1528,6 +1552,10 @@ func (self *Marker) XGet() (int32, error)
 func (self *Marker) XSet(value int32) error
 func (self *Marker) YGet() (int32, error)
 func (self *Marker) YSet(value int32) error
+type MaybeBadged struct {
+	Badge *Badge
+}
+func MaybeBadgedDefault() MaybeBadged
 type Measure struct {
 	Value   float64
 	Numbers Numbers
@@ -1972,6 +2000,14 @@ type RightU8 struct {
 }
 func (self RightU8) Equal(other RightU8) bool
 func (self RightU8) GoString() string
+type Satchel struct {
+	Handle_ *p_rt.Handle_
+}
+func NewSatchel(book *Book) (*Satchel, error)
+func (self *Satchel) BookGet() (*Book, error)
+func (self *Satchel) BookSet(value *Book) error
+func (self *Satchel) Close() error
+func (self *Satchel) Seed() (uint8, error)
 type Scan interface {
 	Scan(payload []byte, rest *[]byte) uint64
 }
@@ -2030,6 +2066,16 @@ func (self *Sheet) Lines() (uint32, error)
 func (self *Sheet) TitleGet() (p_std.Str, error)
 func (self *Sheet) TitleSet(value p_std.Str) error
 func (self *Sheet) Write(line p_std.Str) error
+type Shelf struct {
+	Handle_ *p_rt.Handle_
+}
+func NewShelf(label p_std.Str) *Shelf
+func (self *Shelf) Add(book *Book) error
+func (self *Shelf) Book(at uint32) (*Book, error)
+func (self *Shelf) BookMut(at uint32) (*Book, error)
+func (self *Shelf) Close() error
+func (self *Shelf) GenreGet() (p_std.Str, error)
+func (self *Shelf) Label() (p_std.Str, error)
 type Site struct {
 	Handle_ *p_rt.Handle_
 }

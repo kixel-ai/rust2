@@ -1,0 +1,17 @@
+[package]
+name = "rust2-step"
+description = "Build steps a driver's integration tests replay while what they read is unchanged"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kixel-ai/rust2"
+publish = false
+
+[dependencies]
+serde = "1.0.228"
+serde_json = "1.0.154"
+
+# Its own lints rather than the stable workspace's, as nightly/'s tests build it by path.
+[lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"

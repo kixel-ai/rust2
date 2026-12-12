@@ -13,7 +13,7 @@ No `Ref<T>` exists yet, so a model stands in for the runtime: the `refs-spike` c
 [`be7fb8ab`](https://github.com/kixel-ai/rust2/commit/be7fb8abf59a8d3781469b41778c0ba1d459c0ff)
 (`bench/ffi/refs/`, removed after; [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322)'s
 first commit), which mounts the runtime's own
-[`borrow.rs`](/ffi/runtime/std/borrow.rs) for its locks and adds lender nodes, `Ref`,
+[`borrow.rs`](/ffi/std/borrow.rs) for its locks and adds lender nodes, `Ref`,
 `RefMut`, and a borrowing-struct handle for iterators and guards. Each glue function in it
 stands in for what the exporter would generate for one signature shape, such as
 `fn f<'a>(&'a A, &'a B) -> &'a C`.
@@ -341,7 +341,7 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      borrowed parameter and receiver's one C shape, and nodes replace `Object::lent`,
      `Lender`, and `Object::lender_local` outright, leaving no second lending path, since
      no binding package depends on rust2-std yet. The new item changes
-     [`abi.txt`](/ffi/runtime/std/abi.txt), so the crate's ABI number and minor version
+     [`abi.txt`](/ffi/std/abi.txt), so the crate's ABI number and minor version
      move as [`tests/abi.rs`](/ffi/tests/abi.rs) requires. The status codes stay
      (`Outlived`, `Exclusive`, `Borrowed`, `Thread`, `Lent`).
 

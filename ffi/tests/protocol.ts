@@ -42,8 +42,8 @@ const STATUSES: [string, string][] = [
 	["a handle is borrowed exclusively", "exclusive"],
 	["a handle is already borrowed", "borrowed"],
 	["a handle is borrowed on another thread", "thread"],
-	["a handle a call lent is borrowed exclusively or moved out", "lent"],
-	["a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again", "outlived"],
+	["a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one", "lent"],
+	["a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again", "outlived"],
 	["a value that is not Send is used on another thread than the one that made it", "not_send"],
 ];
 

@@ -22,7 +22,7 @@ use rust2_ir::SourceSpan;
 
 use crate::ir::{
 	Access, Api, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability, On,
-	Order, Param, Receiver, Type,
+	Order, Param, Read, Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
@@ -122,6 +122,8 @@ pub(crate) enum Ty {
 	Data,
 	/// A JNI value's pointer, a `JNIEnv *` or a `jobject`, which only Kotlin's glue passes.
 	Jni(Jni),
+	/// `std_ref`: a borrow C holds between calls, which only C's `_ref` twins take and return.
+	Ref,
 }
 
 /// A C function: its name, parameters, and return type.
@@ -201,7 +203,7 @@ pub(crate) fn std_c(name: &str) -> String {
 /// `rust2_std::ABI`, the number of the std ABI this exporter's runtime has, which its
 /// `rust2/std.h` defines as `STD_ABI`.
 pub(crate) fn std_abi() -> u32 {
-	let runtime = include_str!("../runtime/std/lib.rs");
+	let runtime = include_str!("../std/lib.rs");
 	(runtime.lines())
 		.find_map(|line| {
 			line.strip_prefix("pub const ABI: u32 = ")?
@@ -264,6 +266,28 @@ pub(crate) fn holder(function: &Function, name: &str) -> String {
 		(false, true) => format!("the value {name} returned"),
 		(false, false) => format!("a running call of {name}"),
 	}
+}
+
+/// What a `_ref` twin returns as a `std_ref`: a borrow of object `i`'s value, or of the bytes
+/// of a `str` or `[u8]`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Lent {
+	Object(usize),
+	Bytes,
+}
+
+/// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
+/// an object it takes, its receiver's included, and returning one for the borrow it returns,
+/// so it takes the borrows other calls returned. Every other argument crosses as the
+/// function's own form passes it.
+pub(crate) struct Twin {
+	pub(crate) export: Export,
+	/// The object of its receiver, if that crosses as a `std_ref`.
+	pub(crate) receiver: Option<usize>,
+	/// The object of each parameter that crosses as a `std_ref`, by its place.
+	pub(crate) params: Vec<Option<usize>>,
+	/// What it returns as a `std_ref`, and whether that is a `&mut`.
+	pub(crate) returns: Option<(crate::ir::Mutability, Lent)>,
 }
 
 /// The C side of an exported function.
@@ -392,10 +416,13 @@ pub(crate) const STATUSES: [(&str, &str); 7] = [
 	("exclusive", "another call or future borrows the value exclusively"),
 	("borrowed", "another call or future borrows the value"),
 	("thread", "a value that is not Sync is borrowed on another thread"),
-	("lent", "a handle a call lent is borrowed exclusively or moved out"),
+	(
+		"lent",
+		"a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
+	),
 	(
 		"outlived",
-		"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since",
+		"a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since",
 	),
 	(
 		"not_send",
@@ -1839,6 +1866,132 @@ impl<'a> Abi<'a> {
 		}
 	}
 
+	/// Whether a borrow of object `i` crosses a `_ref` twin as a `std_ref`: its value is
+	/// Rust's own, not another crate's held erased, and `Send`; it lends no value holding an
+	/// exclusive lend, whose handle alone gives it back; and it is not `Copy`, whose borrow
+	/// crosses as its copy.
+	pub(crate) fn refable(&self, i: usize) -> bool {
+		self.unrefable(i).is_none()
+	}
+
+	/// Why a borrow of object `i` crosses a `_ref` twin as no `std_ref`, if it does not: see
+	/// [`Self::refable`].
+	pub(crate) fn unrefable(&self, i: usize) -> Option<&'static str> {
+		let object = &self.api.objects[i];
+		match () {
+			_ if object.opaque.is_some() => Some("another crate's value held erased"),
+			_ if !object.send => Some("not Send"),
+			_ if object.copy => Some("Copy, so its borrow crosses as its copy"),
+			_ if self.held[i] => Some("a lender of a value holding an exclusive lend"),
+			_ => None,
+		}
+	}
+
+	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
+	/// it takes or returns a borrow a `std_ref` carries: a synchronous call that runs on its
+	/// caller's thread and lends nothing it holds past the call but what it returns.
+	pub(crate) fn twin(&self, function: &Function, owner: Option<&Ty>) -> Option<Twin> {
+		if function.future || function.jni() || function.lends_mut || function.holds || function.task.is_some() {
+			return None;
+		}
+		let mut export = self.export(function, owner);
+		if export.homed {
+			return None;
+		}
+		let receiver = match (function.receiver, owner) {
+			(Some(Receiver::Ref | Receiver::Mut), Some(Ty::Handle { name, .. })) => (self.types_named(name).iter())
+				.find_map(|ty| match ty {
+					Type::Object(i) if self.refable(*i) => Some(*i),
+					_ => None,
+				}),
+			_ => None,
+		};
+		let params: Vec<Option<usize>> = (function.params.iter())
+			.map(|param| match &param.ty {
+				Type::Ref(_, inner) => match **inner {
+					Type::Object(i) if self.refable(i) => Some(i),
+					_ => None,
+				},
+				_ => None,
+			})
+			.collect();
+		// A borrow it returns is a `std_ref` where it borrows from arguments and each is one,
+		// whose lender it names; a `'static` borrow names none, so it crosses as before. So
+		// does a packed struct's unaligned field, which its getter reads out into a temporary
+		// no borrow outlives.
+		let unaligned = matches!(
+			function.access,
+			Access::Field {
+				read: Read::Copy | Read::Take,
+				through: false,
+				..
+			}
+		);
+		let lent = !unaligned
+			&& !function.lenders.is_empty()
+			&& (function.lenders.iter()).all(|arg| match arg {
+				crate::ir::Arg::Receiver => receiver.is_some(),
+				crate::ir::Arg::Param(n) => params[*n].is_some(),
+				crate::ir::Arg::Unpassed => false,
+			});
+		let returns = match &function.ok {
+			Type::Ref(m, inner) if lent => match **inner {
+				Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
+				Type::Str | Type::Slice => Some((*m, Lent::Bytes)),
+				_ => None,
+			},
+			_ => None,
+		};
+		// A lent handle stands for what it returns but where that is a `std_ref`, which only a
+		// handle's own borrow makes.
+		if (receiver.is_none() && params.iter().all(Option::is_none) && returns.is_none())
+			|| (function.lends && returns.is_none())
+		{
+			return None;
+		}
+		let call = &mut export.call;
+		call.name = join(&call.name, "ref");
+		if receiver.is_some() {
+			call.params[0].1 = Ty::Ref;
+		}
+		for (param, _) in function
+			.params
+			.iter()
+			.zip(&params)
+			.filter(|(_, object)| object.is_some())
+		{
+			let name = escape(&param.name);
+			let at = (call.params.iter())
+				.position(|(n, _)| *n == name)
+				.expect("a C parameter for each");
+			call.params[at].1 = Ty::Ref;
+		}
+		if returns.is_some() {
+			match function.err {
+				Some(_) => {
+					let out = (call.params.iter_mut())
+						.find(|(n, _)| n == "out")
+						.expect("a fallible call writes its value out");
+					out.1 = Ty::Out(Box::new(Ty::Ref));
+				}
+				None => call.ret = Ty::Ref,
+			}
+		}
+		// A use of a borrow fails once what lent it moved on.
+		if call.status().is_none() {
+			call.params.push((
+				beside(function, &[], "status".to_string()),
+				Ty::Out(Box::new(Ty::Status)),
+			));
+		}
+		Some(Twin {
+			export,
+			receiver,
+			params,
+			returns,
+		})
+	}
+
 	/// Whether a value of `ty` holds a handle that is not `Send`, its own or one its records
 	/// and enums hold, so a call making one without taking one runs on a home.
 	pub(crate) fn unsent(&self, ty: &Type) -> bool {
@@ -1865,13 +2018,18 @@ impl<'a> Abi<'a> {
 			(Some(_), Some(Ty::Handle { name, .. })) => {
 				(self.types_named(name).iter()).any(|ty| matches!(ty, Type::Object(i) if !self.api.objects[*i].send))
 			}
-			(Some(_), Some(owner)) => self.value_named(owner).is_some_and(|ty| unsent(&ty)),
+			(Some(_), Some(owner)) => self
+				.value_named(owner)
+				.is_some_and(|ty| self.always_unsent(&ty, &mut Vec::new())),
 			_ => false,
 		};
-		// A handle that may be absent leaves the call to a home when it is: the twin runs it
-		// where the first present one stays, else on a home. A JNI env is its thread's, so a
-		// call taking one stays there.
-		makes && !receiver && !function.jni() && function.params.iter().all(|p| self.optional(&p.ty) || !unsent(&p.ty))
+		// A handle that may be absent, such as in an empty list or a variant holding none,
+		// leaves the call to a home when it is: the twin runs it where the first present one
+		// stays, else on a home. A JNI env is its thread's, so a call taking one stays there.
+		makes
+			&& !receiver
+			&& !function.jni()
+			&& !(function.params.iter()).any(|p| self.always_unsent(&p.ty, &mut Vec::new()))
 	}
 
 	/// Whether `function` is `async` and its future may stay on the thread that made it, so a
@@ -1906,14 +2064,35 @@ impl<'a> Abi<'a> {
 		}
 	}
 
-	/// Whether `ty` is an `Option` holding a handle that is not `Send`, by value or in a
-	/// `&mut` place, which leaves the call to a home when absent.
-	fn optional(&self, ty: &Type) -> bool {
-		match ty {
-			Type::Option(_) => self.unsent(ty),
-			Type::Ref(Mutability::Mut, inner) => matches!(&**inner, Type::Option(_)) && self.unsent(inner),
-			_ => false,
+	/// Whether every value of `ty` holds a handle that is not `Send`, whose thread then
+	/// decides where a call taking it runs: never one that may hold none, such as an
+	/// `Option`, a list, or an enum with a variant holding none. `within` holds the records
+	/// and enums being walked, as `(is_enum, index)`: one met again inside itself is taken to
+	/// hold none, which at worst gives the call a twin it does not need, never misroutes it.
+	fn always_unsent(&self, ty: &Type, within: &mut Vec<(bool, usize)>) -> bool {
+		let key = match ty {
+			Type::Object(i) => return !self.api.objects[*i].send,
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => return self.always_unsent(inner, within),
+			Type::Result(ok, err) => return self.always_unsent(ok, within) && self.always_unsent(err, within),
+			Type::Tuple(elements) => return elements.iter().any(|ty| self.always_unsent(ty, within)),
+			Type::Record(i) => (false, *i),
+			Type::Enum(i) => (true, *i),
+			_ => return false,
+		};
+		if within.contains(&key) {
+			return false;
 		}
+		within.push(key);
+		let always = match key {
+			(false, i) => (self.api.records[i].fields.iter()).any(|f| self.always_unsent(&f.ty, within)),
+			(true, i) => {
+				let variants = &self.api.enums[i].variants;
+				!variants.is_empty()
+					&& (variants.iter()).all(|v| v.fields.iter().any(|f| self.always_unsent(&f.ty, within)))
+			}
+		};
+		within.pop();
+		always
 	}
 
 	/// Whether a call of `function`, a method of `owner` if it has one, takes a `status` to
@@ -2153,6 +2332,7 @@ impl<'a> Abi<'a> {
 			"status_holder",
 			"buf",
 			"buf_free",
+			"ref_bytes",
 			"u128",
 			"duration",
 			"socket_addr",
@@ -2293,6 +2473,24 @@ impl<'a> Abi<'a> {
 			if object.shared {
 				self.claim(join(&name, "borrowed"), what.clone(), object.span, Self::made(&item));
 			}
+			if self.refable(i) {
+				let t = object.traits;
+				let traits = [
+					(t.clone, "clone_ref"),
+					(t.eq, "eq_ref"),
+					(t.hash, "hash_ref"),
+					(t.ord != Order::None, "partial_cmp_ref"),
+					(t.ord == Order::Total, "cmp_ref"),
+					(t.display, "to_string_ref"),
+					(t.debug, "debug_ref"),
+				];
+				let made = ["as_ref", "as_mut"]
+					.into_iter()
+					.chain(traits.into_iter().filter_map(|(has, f)| has.then_some(f)));
+				for made in made {
+					self.claim(join(&name, made), what.clone(), object.span, Self::made(&item));
+				}
+			}
 			self.claim_traits(&item, &name, &what, object.span, object.traits, false);
 			self.claim_default_homed(&item, &name, &what, object.span, object.traits, &Type::Object(i));
 			self.claim(
@@ -2366,6 +2564,17 @@ impl<'a> Abi<'a> {
 			}
 			for homed in export.homed_call().into_iter().chain(export.homed_start()) {
 				self.claim(homed.name, what.clone(), function.span, Self::made(&item));
+			}
+			// A twin joins its function's own name, so it ranks as that respelled: a name made
+			// from its type, as a trait's twin is, keeps the name, and the function steps,
+			// moving its twin with it.
+			if let Some(twin) = self.twin(function, owner.as_ref()) {
+				let respelled = Some(Owner {
+					item: item.clone(),
+					own: true,
+					spelled: false,
+				});
+				self.claim(twin.export.call.name, what.clone(), function.span, respelled);
 			}
 			types.extend(function.params.iter().map(|p| &p.ty));
 			// A tuple returned whole is written element by element, with no struct of its own.
@@ -3099,578 +3308,4 @@ pub(crate) fn dyn_wrap(form: Dyn, expr: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::{apart, defined, distinct, escape, named, named_apart, past_cycles, shortest, underscored, unique};
-	use crate::ir::{Function, Int, Type};
-
-	/// Whether C or C++ reserves `name` in any scope: one holding `__`, or starting with `_`
-	/// and a capital.
-	fn reserved(name: &str) -> bool {
-		name.contains("__") || super::reserved(name)
-	}
-
-	/// Each macro's stem, and it with one `_`, escape apart, to neither a macro nor a name C
-	/// or C++ reserves. More `_`s make a reserved name, which unreserves onto one of these two.
-	#[test]
-	fn escapes_keep_apart_from_every_macro() {
-		let macros = include_str!("macros.txt").lines().filter(|line| !line.starts_with('#'));
-		for stem in macros.map(|m| m.trim_end_matches('_')) {
-			let escaped = [escape(stem), escape(&format!("{stem}_"))];
-			assert_ne!(escaped[0], escaped[1], "{stem}'s names escape alike");
-			for e in &escaped {
-				assert!(!defined(e) && !reserved(e), "{stem} escapes to {e}");
-			}
-		}
-	}
-
-	#[test]
-	fn escapes_step_past_keywords_and_macros() {
-		// A keyword, or a name the ABI's own parameters take, takes `_`, past which the name
-		// with `_` steps.
-		assert_eq!(escape("new"), "new_");
-		assert_eq!(escape("new_"), "new_2");
-		assert_eq!(escape("out"), "out_");
-		assert_eq!(escape("out0"), "out0_");
-		assert_eq!(escape("out0_"), "out0_2");
-		// C defines `bool` as a macro too, which takes one `_` all the same.
-		assert_eq!(escape("bool"), "bool_");
-		assert_eq!(escape("bool_"), "bool_2");
-		// Any other name keeps its own, a macro's moving to the next of its stem's names.
-		assert_eq!(escape("value_"), "value_");
-		assert_eq!(escape("unix"), "unix_");
-		assert_eq!(escape("unix_"), "unix_2");
-		assert_eq!(escape("errno"), "errno_");
-		// Past `ABDAY_2`, ..., `ABDAY_7`, which `<langinfo.h>` defines.
-		assert_eq!(escape("ABDAY_1"), "ABDAY_1_");
-		assert_eq!(escape("ABDAY_1_"), "ABDAY_1_2");
-		// A table's member takes Rust's keywords and `free` as keywords too.
-		let method = super::member_named;
-		assert_eq!(method("free"), "free_");
-		assert_eq!(method("free_"), "free_2");
-		assert_eq!(method("type"), "type_");
-		assert_eq!(method("type_"), "type_2");
-		assert_eq!(method("delete"), "delete_");
-		// A union's member takes `tag`, the enum's own, as a keyword too.
-		let variant = super::variant_member;
-		assert_eq!(variant("Tag"), "tag_");
-		assert_eq!(variant("Tag_"), "tag_2");
-		assert_eq!(variant("Tags"), "tags");
-		assert_eq!(variant("New"), "new_");
-	}
-
-	#[test]
-	fn reserved_names_escape_unreserved() {
-		// serde's derived `Deserialize::deserialize` parameter.
-		assert_eq!(escape("__deserializer"), "deserializer");
-		assert_eq!(escape("_Bool"), "Bool");
-		assert_eq!(escape("__cplusplus"), "cplusplus");
-		assert_eq!(escape("__cplusplus_"), "cplusplus_");
-		assert_eq!(escape("a__b"), "a_b");
-		// `_` alone is a wildcard to Rust's glue and most bindings, so it steps on.
-		assert_eq!(escape("__"), "_2");
-		assert_eq!(escape("___"), "_2");
-		assert_eq!(super::member_named("__"), "_2");
-		assert_eq!(super::variant_member("__"), "_2");
-		assert_eq!(escape("__1"), "_1");
-		// Unreserved, it escapes as any other name, keywords and macros included.
-		assert_eq!(escape("__new"), "new_");
-		assert_eq!(escape("EOF__"), "EOF_2");
-		assert_eq!(escape("_STRING_H"), "STRING_H");
-		// C++ reserves a lowercase `_x` only in the global namespace, which holds no field or
-		// parameter, and C only at file scope.
-		assert_eq!(escape("_bool"), "_bool");
-		assert_eq!(escape("_1"), "_1");
-	}
-
-	/// Every identifier of up to five of `_`, `a`, `A`, `1`, and the keywords' and macros' with
-	/// trailing `_`s, escapes to a name neither C nor C++ reserves or defines, nor `_`; and two escape
-	/// alike only where one is reserved or ends in `_` and a number, which a scope refuses.
-	#[test]
-	fn no_escape_is_reserved() {
-		let mut rust: Vec<String> = vec![String::new()];
-		let mut all = Vec::new();
-		for _ in 0..5 {
-			rust = (rust.iter())
-				.flat_map(|name| "_aA1".chars().map(move |c| format!("{name}{c}")))
-				.collect();
-			all.extend(rust.iter().filter(|n| !n.starts_with('1') && *n != "_").cloned());
-		}
-		for stem in ["new", "out", "out0", "data", "bool", "unix", "errno", "EOF", "ABDAY_1"] {
-			all.extend((0..3).map(|n| format!("{stem}{}", "_".repeat(n))));
-		}
-		let mut by: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-		for name in &all {
-			let e = escape(name);
-			assert!(!reserved(&e) && !defined(&e) && e != "_", "{name} escapes to {e}");
-			let numbered = |name: &str| name.rsplit_once('_').is_some_and(|(_, n)| n.parse::<u32>().is_ok());
-			let plain = |name: &str| !reserved(name) && !numbered(name);
-			if let Some(other) = by.insert(e.clone(), name.clone()) {
-				assert!(!plain(name) || !plain(&other), "{other} and {name} both escape to {e}");
-			}
-		}
-	}
-
-	/// The C names of `functions`, each free and named as its string, with `params` given
-	/// to the first.
-	fn c_names(functions: &[&str], params: &[&str]) -> (Vec<String>, Vec<super::Clash>) {
-		let mut functions: Vec<Function> = functions.iter().map(|name| Function::bare(name)).collect();
-		functions[0].params = (params.iter())
-			.map(|name| crate::ir::Param {
-				name: name.to_string(),
-				ty: Type::Int(Int::U8),
-				interned: false,
-			})
-			.collect();
-		let api = crate::ir::Api::of(functions);
-		let abi = super::Abi::new(&api, "ns");
-		let names = (api.functions.iter()).map(|f| abi.export(f, None).call.name).collect();
-		(names, abi.clashes)
-	}
-
-	/// Each output a future C implements takes a stem of its own, as its setter writes the
-	/// very type the call reads: `Vec<u8>` apart from `Bytes`, and two nestings of tuples a
-	/// key spells alike apart from each other.
-	#[test]
-	fn outputs_keep_apart() {
-		let u8_ = || Type::Int(Int::U8);
-		let outputs = [
-			Type::Vec,
-			Type::Bytes,
-			Type::Box(Box::new(u8_())),
-			u8_(),
-			Type::Tuple(vec![Type::Tuple(vec![u8_()]), u8_()]),
-			Type::Tuple(vec![Type::Tuple(vec![u8_(), u8_()])]),
-		];
-		let output = |ok: &Type| crate::ir::FutureOutput {
-			ok: ok.clone(),
-			err: None,
-		};
-		let functions = (outputs.iter().enumerate())
-			.map(|(i, ok)| {
-				let mut function = Function::bare(&format!("f{i}"));
-				function.params = vec![crate::ir::Param {
-					name: "future".to_string(),
-					ty: Type::ValueFuture(Box::new(output(ok))),
-					interned: false,
-				}];
-				function
-			})
-			.collect();
-		let api = crate::ir::Api::of(functions);
-		let abi = super::Abi::new(&api, "ns");
-		let stems: std::collections::BTreeSet<String> = outputs.iter().map(|ok| abi.output(&output(ok))).collect();
-		assert_eq!(stems.len(), outputs.len(), "{stems:?}");
-		assert!(stems.contains("ns_vec_u8") && stems.contains("ns_bytes"), "{stems:?}");
-	}
-
-	/// Two outputs whose stems differ only by a trailing `_`, as a tuple of a record `X_` and
-	/// a record `tuple_u8_X` spell, which every name joined to them would share, step apart.
-	#[test]
-	fn outputs_keep_apart_past_a_trailing_underscore() {
-		let record = |name: &str| crate::ir::Record {
-			path: vec!["ns".into(), name.into()],
-			home: crate::ir::Home {
-				krate: "ns".into(),
-				outside: 1,
-			},
-			shown: vec!["ns".into(), name.into()],
-			args: vec![],
-			span: rust2_ir::SourceSpan::DUMMY,
-			on: crate::ir::On::ALL,
-			docs: String::new(),
-			deprecated: None,
-			fields: vec![],
-			tuple: false,
-			methods: vec![],
-			traits: Default::default(),
-			opaque: None,
-			sizes: Default::default(),
-		};
-		let outputs = [Type::Tuple(vec![Type::Int(Int::U8), Type::Record(0)]), Type::Record(1)];
-		let output = |ok: &Type| crate::ir::FutureOutput {
-			ok: ok.clone(),
-			err: None,
-		};
-		let functions = (outputs.iter().enumerate())
-			.map(|(i, ok)| {
-				let mut function = Function::bare(&format!("f{i}"));
-				function.params = vec![crate::ir::Param {
-					name: "future".to_string(),
-					ty: Type::ValueFuture(Box::new(output(ok))),
-					interned: false,
-				}];
-				function
-			})
-			.collect();
-		let mut api = crate::ir::Api::of(functions);
-		api.records = vec![record("X_"), record("tuple_u8_X")];
-		let abi = super::Abi::new(&api, "ns");
-		let futures: std::collections::BTreeSet<String> = (outputs.iter())
-			.map(|ok| super::Abi::output_future(&abi.output(&output(ok))))
-			.collect();
-		assert_eq!(futures.len(), outputs.len(), "{futures:?}");
-	}
-
-	/// A name a join respells steps past those Rust spells so, and past each name a step
-	/// already took, never making `__`.
-	#[test]
-	fn a_respelled_name_steps_past_rusts_own() {
-		let (names, clashes) = c_names(&["__x", "x", "x_", "_x_", "a__b"], &[]);
-		assert_eq!(names, ["ns_x_2", "ns_x", "ns_x_", "ns_x_3", "ns_a_b"]);
-		assert!(clashes.is_empty(), "{clashes:?}");
-	}
-
-	/// Two names of one scope that escape alike are refused, which C would otherwise read as
-	/// one parameter declared twice.
-	#[test]
-	fn a_scope_refuses_names_that_escape_alike() {
-		let (_, clashes) = c_names(&["pick"], &["_A", "A"]);
-		let refused: Vec<_> = clashes
-			.iter()
-			.map(|(name, (first, _), (second, _))| (name.as_str(), first.as_str(), second.as_str()))
-			.collect();
-		assert_eq!(
-			refused,
-			[("A", "parameter `_A` of fn `ns::pick`", "parameter `A` of fn `ns::pick`")]
-		);
-		// A keyword and it with `_` escape apart.
-		let (_, clashes) = c_names(&["pick"], &["new", "new_", "out"]);
-		assert!(clashes.is_empty(), "{clashes:?}");
-	}
-
-	#[test]
-	fn joins_keep_one_underscore_of_each_run() {
-		assert_eq!(super::join("api_Status_", "eq"), "api_Status_eq");
-		assert_eq!(super::join("api_Status", "eq"), "api_Status_eq");
-		assert_eq!(super::join("api", "__all__"), "api_all_");
-		assert_eq!(super::join("by_", "data"), "by_data");
-		assert_eq!(super::stem("api_Status_"), "api_Status");
-		assert_eq!(
-			format!("{}_eq", super::stem("api_Status_")),
-			super::join("api_Status_", "eq")
-		);
-	}
-
-	#[test]
-	fn a_prefix_keeps_whole_and_unreserved() {
-		for (lib, prefix) in [
-			("moq", "moq"),
-			("a__b", "a_b"),
-			("api__", "api"),
-			("_Api", "Api"),
-			("_x_1", "x_1"),
-		] {
-			assert_eq!(super::prefix(lib).as_deref(), Some(prefix), "{lib}");
-		}
-		for lib in ["_", "__", "_1a"] {
-			assert_eq!(super::prefix(lib), None, "{lib}");
-		}
-		// Every name made of a library `api__`'s items starts with its prefix and `_`.
-		let api = crate::ir::Api::of(vec![Function::bare("f")]);
-		let abi = super::Abi::new(&api, "api__");
-		assert_eq!(abi.prefix, "api");
-		assert_eq!(abi.export(&api.functions[0], None).call.name, "api_f");
-	}
-
-	#[test]
-	fn past_cycles_marks_what_a_cycle_reaches() {
-		// 0 lends itself and 1; 2 lends 3 and 3 lends 2, which lends 4; 5 lends 6.
-		let edges = [vec![0, 1], vec![], vec![3, 4], vec![2], vec![], vec![6], vec![]];
-		assert_eq!(past_cycles(&edges), [true, true, true, true, true, false, false]);
-	}
-
-	/// Each item's [`apart`] name, by its path's segments.
-	fn names(items: &[&[&str]]) -> Vec<String> {
-		let items: Vec<Vec<String>> = (items.iter())
-			.map(|segments| segments.iter().map(|s| s.to_string()).collect())
-			.collect();
-		apart(items.iter().map(Vec::as_slice))
-	}
-
-	#[test]
-	fn splits_only_names_that_join_alike() {
-		// The split comes after the segments the clashing names share, so one whose rest is
-		// a single segment keeps its name.
-		assert_eq!(
-			names(&[
-				&["tokio", "ConnectError"],
-				&["tokio", "connect", "Error"],
-				&["tokio", "Client"]
-			]),
-			["TokioConnectError", "TokioConnect_Error", "TokioClient"]
-		);
-		// Both split where neither's rest is a single segment.
-		assert_eq!(names(&[&["a", "b_c", "Dx"], &["a", "b", "CDx"]]), ["ABC_Dx", "AB_CDx"]);
-		// Segments apart only by case still match, for the claim to refuse.
-		assert_eq!(
-			names(&[&["connect", "X"], &["Connect", "X"]]),
-			["Connect_X", "Connect_X"]
-		);
-	}
-
-	#[test]
-	fn unique_keeps_names_their_own() {
-		let names = |names: &[&str], taken: &[&str]| {
-			unique(names.iter().map(|n| n.to_string()).collect(), |n| taken.contains(&n))
-		};
-		// A later alike one, or one taken, takes a `_`, past any that is another's own.
-		assert_eq!(names(&["A", "A", "A_"], &[]), ["A", "A__", "A_"]);
-		assert_eq!(names(&["String", "B"], &["String"]), ["String_", "B"]);
-	}
-
-	#[test]
-	fn named_keeps_names_apart_in_either_order() {
-		// Camel case, which drops a trailing `_`: a name reads back as its Rust if it is that
-		// Rust's own snake case.
-		let names = |rust: &[&str], taken: &[&str]| {
-			let spelled = rust.iter().map(|name| name.trim_end_matches('_').to_string()).collect();
-			let own = |rust: &str, name: &str| name == rust;
-			named(rust, spelled, own, |_, name| taken.contains(&name), underscored)
-		};
-		// The name spelled as Rust's keeps it, and the other recovers Rust's `_`, in either order.
-		assert_eq!(names(&["new_", "new"], &[]), ["new_", "new"]);
-		assert_eq!(names(&["new", "new_"], &[]), ["new", "new_"]);
-		// Those that move go in Rust's name order, whatever the scope's.
-		assert_eq!(names(&["a__", "a", "a_"], &[]), ["a__", "a", "a_"]);
-		// Where none is spelled as Rust's, the first in Rust's order takes the spelling.
-		assert_eq!(names(&["a__", "a_"], &[]), ["a_", "a"]);
-		// A name taken moves even where it is Rust's own.
-		assert_eq!(names(&["a_", "a"], &["a"]), ["a__", "a_"]);
-		// Two that read back alike as Rust's own both move, in the scope's order where Rust's
-		// names are alike too.
-		let spelled = vec!["x".to_string(), "x".to_string()];
-		assert_eq!(
-			named(&["x", "x"], spelled, |_, _| true, |_, _| false, underscored),
-			["x", "x_"]
-		);
-	}
-
-	#[test]
-	fn named_apart_keeps_a_name_where_nothing_clashes() {
-		// Each item's space: 0 and 1 apart, 2 in both.
-		let names = |rust: &[&str], spaces: &[u8]| {
-			let spelled = rust.iter().map(|name| name.trim_end_matches('_').to_string()).collect();
-			let clash = |k: usize, a: &str, j: usize, b: &str| {
-				a == b && (spaces[k] == spaces[j] || spaces[k] == 2 || spaces[j] == 2)
-			};
-			named_apart(
-				rust,
-				spelled,
-				|rust, name| name == rust,
-				|_, _| false,
-				underscored,
-				clash,
-			)
-		};
-		// Apart, both keep `open`, in either order.
-		assert_eq!(names(&["open_", "open"], &[1, 0]), ["open", "open"]);
-		assert_eq!(names(&["open", "open_"], &[0, 1]), ["open", "open"]);
-		// One in both spaces clashes with each, and Rust's own keeps the name.
-		assert_eq!(names(&["open_", "open"], &[2, 0]), ["open_", "open"]);
-		assert_eq!(names(&["open", "open_"], &[1, 2]), ["open", "open_"]);
-		// One whose spelling only it finds taken, as a Swift function's is where an enum case
-		// holds one of its overloads, moves, and leaves the spelling to the other that reads
-		// back as its Rust, not to `FOO_BAR`, which comes first in Rust's order.
-		let spelled = vec!["fooBar".to_string(); 3];
-		let clash = |_: usize, a: &str, _: usize, b: &str| a == b;
-		let taken = |k: usize, name: &str| k == 0 && name == "fooBar";
-		let own = |rust: &str, _: &str| rust != "FOO_BAR";
-		let rust = ["foo_bar", "fooBar", "FOO_BAR"];
-		let names = named_apart(&rust, spelled, own, taken, underscored, clash);
-		assert_eq!(names, ["fooBar__", "fooBar", "fooBar_"]);
-	}
-
-	#[test]
-	fn distinct_params_number_the_one_not_spelled_as_rust() {
-		let params = |names: &[&str]| -> Vec<crate::ir::Param> {
-			(names.iter())
-				.map(|name| crate::ir::Param {
-					name: name.to_string(),
-					ty: crate::ir::Type::Bool,
-					interned: false,
-				})
-				.collect()
-		};
-		let camel = |name: &str| name.trim_end_matches('_').to_string();
-		let names = |names: &[&str]| distinct(&params(names), camel, |_| false);
-		// Rust's `new` keeps `new` in either order, and a number never ends a name in `_`.
-		assert_eq!(names(&["new_", "new"]), ["new2", "new"]);
-		assert_eq!(names(&["new", "new_"]), ["new", "new2"]);
-		// A step skips a name another keeps, and one taken.
-		assert_eq!(names(&["a_", "a", "a2"]), ["a3", "a", "a2"]);
-		let receiving = distinct(&params(&["self_"]), camel, |name| name == "self");
-		assert_eq!(receiving, ["self2"]);
-	}
-
-	#[test]
-	fn underscored_steps_before_labels() {
-		assert_eq!(underscored("delete", 1), "delete_");
-		assert_eq!(underscored("delete(_:_:)", 2), "delete__(_:_:)");
-	}
-
-	/// Each instance's arguments, each by its path's segments, whose forms are their
-	/// suffixes, shortest first.
-	fn group(instances: &[&[&[&str]]]) -> Vec<Vec<Vec<String>>> {
-		(instances.iter())
-			.map(|args| {
-				(args.iter())
-					.map(|segments| {
-						(1..=segments.len())
-							.map(|len| segments[segments.len() - len..].join("_"))
-							.collect()
-					})
-					.collect()
-			})
-			.collect()
-	}
-
-	#[test]
-	fn lengthens_only_where_instances_clash() {
-		// Only the clashing arguments lengthen, a segment a round, until they differ.
-		let names = shortest(&group(&[
-			&[&["a", "x", "foo"], &["u8"]],
-			&[&["b", "x", "foo"], &["u8"]],
-			&[&["foo"], &["u16"]],
-			&[&["c", "bar"], &["u8"]],
-		]));
-		assert_eq!(names, ["a_x_foo_u8", "b_x_foo_u8", "foo_u16", "bar_u8"]);
-		// One with no more segments keeps its name while the other lengthens.
-		assert_eq!(
-			shortest(&group(&[&[&["foo"]], &[&["polar", "foo"]]])),
-			["foo", "polar_foo"]
-		);
-	}
-
-	#[test]
-	fn names_apart_from_order() {
-		let instances: [&[&[&str]]; 3] = [&[&["x", "foo"]], &[&["y", "foo"]], &[&["bar"]]];
-		let forward = shortest(&group(&instances));
-		let mut reversed = shortest(&group(&[instances[2], instances[1], instances[0]]));
-		reversed.reverse();
-		assert_eq!(forward, ["x_foo", "y_foo", "bar"]);
-		assert_eq!(forward, reversed);
-	}
-
-	#[test]
-	fn holders_name_what_keeps_the_borrow() {
-		let named = |future: bool, eager: bool, holds: bool, lends_mut: bool| {
-			let function = Function {
-				future,
-				eager,
-				holds,
-				lends_mut,
-				..Function::bare("make")
-			};
-			super::holder(&function, "Counter.make")
-		};
-		assert_eq!(named(true, false, false, false), "an unfinished future of Counter.make");
-		assert_eq!(named(true, true, true, false), "an unfinished future of Counter.make");
-		// An eager future that keeps no argument borrowed them only for its call.
-		assert_eq!(named(true, true, false, false), "a running call of Counter.make");
-		assert_eq!(named(false, false, false, true), "the value Counter.make returned");
-		assert_eq!(named(false, false, false, false), "a running call of Counter.make");
-	}
-
-	/// A call runs on a home when a value that is not `Send` may escape it: one it returns,
-	/// one a callback it takes is handed, or one a `&mut` place it takes holds, unless a
-	/// handle it takes that must be present decides its thread.
-	#[test]
-	fn homes_calls_a_value_that_is_not_send_may_escape() {
-		use crate::ir::{Callback, Closure, Dyn, Home, Mutability, Object, On, Param, Traits};
-		use rust2_ir::SourceSpan;
-
-		let object = |name: &str, send: bool| Object {
-			path: vec!["ns".into(), name.into()],
-			shown: vec!["ns".into(), name.into()],
-			home: Home {
-				krate: "ns".into(),
-				outside: 1,
-			},
-			args: vec![],
-			span: SourceSpan::DUMMY,
-			on: On::ALL,
-			docs: String::new(),
-			deprecated: None,
-			sync: send,
-			send,
-			copy: false,
-			shared: false,
-			lifetimes: 0,
-			methods: vec![],
-			traits: Traits::default(),
-			variants: vec![],
-			foreign: false,
-			opaque: None,
-		};
-		let param = |ty: Type| Param {
-			name: "p".into(),
-			ty,
-			interned: false,
-		};
-		let local = || Type::Object(0);
-		let counter = || Type::Object(1);
-		let boxed = Box::new;
-		let lent = |ty: Type| Type::Ref(Mutability::Not, boxed(ty));
-		let place = |ty: Type| Type::Ref(Mutability::Mut, boxed(ty));
-		let closure = |params: Vec<Type>| {
-			Type::Closure(Box::new(Closure {
-				params,
-				ok: Type::Int(Int::U32),
-				err: None,
-				kept: false,
-			}))
-		};
-		let mut api = crate::ir::Api::of(vec![]);
-		api.objects = vec![object("Local", false), object("Counter", true)];
-		let mut visit = Function::bare("visit");
-		visit.params = vec![param(lent(local()))];
-		api.callbacks = vec![Callback {
-			path: vec!["ns".into(), "Visitor".into()],
-			home: Home {
-				krate: "ns".into(),
-				outside: 1,
-			},
-			span: SourceSpan::DUMMY,
-			on: On::ALL,
-			deprecated: None,
-			docs: String::new(),
-			methods: vec![visit],
-		}];
-		let abi = super::Abi::new(&api, "ns");
-		let homed = |params: Vec<Type>| {
-			let mut function = Function::bare("f");
-			function.params = params.into_iter().map(param).collect();
-			abi.homed(&function, None)
-		};
-
-		// Handed to a closure, lent or owned, directly or nested, or to a callback trait's method.
-		assert!(homed(vec![closure(vec![lent(local())])]));
-		assert!(homed(vec![closure(vec![local()])]));
-		assert!(homed(vec![closure(vec![Type::Option(boxed(lent(local())))])]));
-		assert!(homed(vec![Type::Option(boxed(closure(vec![lent(local())])))]));
-		assert!(homed(vec![Type::Callback(0, Dyn::Impl)]));
-		// A closure handed only `Send` values, or none, keeps the call where it is.
-		assert!(!homed(vec![closure(vec![lent(counter())])]));
-		assert!(!homed(vec![closure(vec![])]));
-		// A `&mut` place that may be empty runs where its handle stays if it holds one, else
-		// on a home: the twin decides.
-		assert!(homed(vec![place(Type::Option(boxed(local())))]));
-		// One that must hold a handle, or a handle taken beside the closure, decides the thread.
-		assert!(!homed(vec![place(local())]));
-		assert!(!homed(vec![lent(local()), closure(vec![lent(local())])]));
-		assert!(homed(vec![place(Type::Option(boxed(Type::Tuple(vec![
-			local(),
-			counter()
-		]))))]));
-		// A `&mut` place of `Send` values only escapes nothing.
-		assert!(!homed(vec![place(Type::Option(boxed(counter())))]));
-		// A `Send` future handing its callback such a value polls where it was made, as one
-		// that is not `Send` does.
-		let mut later = Function::bare("later");
-		later.future = true;
-		later.params = vec![param(closure(vec![lent(local())]))];
-		assert!(abi.unsent_future(&later) && abi.homed(&later, None));
-		later.params = vec![param(closure(vec![lent(counter())]))];
-		assert!(!abi.unsent_future(&later) && !abi.homed(&later, None));
-	}
-}
+mod test;

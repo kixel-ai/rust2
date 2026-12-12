@@ -2,6 +2,8 @@
 //! publishing through real `cargo publish` to a mock registry that also fakes GitHub Actions OIDC,
 //! crates.io Trusted Publishing, and GitHub Releases.
 
+mod seed;
+
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -46,13 +48,28 @@ const BETA: &str = "\n[dependencies]\nalpha.workspace = true\n";
 const GAMMA: &str = "\n# The pin stays a pin.\n[dependencies]\nalpha = { path = \"../alpha\", version = \"=0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n";
 
 impl Fixture {
+	/// A workspace of `crates`, each `(name, version line, manifest tail)`, under a root manifest
+	/// with `root` appended, committed and pushed to `origin`.
 	fn new(root: &str, crates: &[(&str, &str, &str)]) -> Self {
-		let dir = tempfile::tempdir().unwrap();
-		let base = dir.path().to_path_buf();
-		let base = base.as_path();
-		let repo = base.join("repo");
+		// A root naming `{base}` commits this fixture's own path, which no copy may share.
+		if root.contains("{base}") {
+			return Fixture::build(root, crates);
+		}
+		let dir = seed::copy(&format!("new {root:?} {crates:?}"), || {
+			Fixture::build(root, crates)._dir
+		});
+		let fixture = Fixture::at(dir);
+		// Point the copy's checkout and origin at its own directory. Git escapes the path itself.
+		fixture.git(&["remote", "set-url", "origin", fixture.origin.to_str().unwrap()]);
+		fixture.hook();
+		fixture
+	}
+
+	/// The fixture laid out in `dir`, with its index's download template pointing there.
+	fn at(dir: tempfile::TempDir) -> Self {
+		let base = dir.path();
 		let fixture = Fixture {
-			root: repo.clone(),
+			root: base.join("repo"),
 			index: base.join("index"),
 			dl: base.join("dl"),
 			home: base.join("cargo-home"),
@@ -62,25 +79,38 @@ impl Fixture {
 			api: Cell::new(Api::Stub),
 			_dir: dir,
 		};
-		std::fs::create_dir_all(&fixture.dl).unwrap();
 		write(
 			&fixture.index.join("config.json"),
 			&json!({"dl": format!("{}/{{crate}}-{{version}}.crate", file_url(&fixture.dl))}).to_string(),
 		);
+		fixture
+	}
+
+	fn build(root: &str, crates: &[(&str, &str, &str)]) -> Self {
+		let fixture = Fixture::at(tempfile::tempdir().unwrap());
+		let base = fixture.root.parent().unwrap();
+		let repo = &fixture.root;
+		std::fs::create_dir_all(&fixture.dl).unwrap();
 		write(&fixture.log, "");
 		write(&fixture.reject, "");
 
 		// Another package named `alpha` at the member's version, from git, so `Cargo.lock` holds
-		// an external entry sharing a bumped member's name and version, as moq's does.
-		let ext = base.join("ext");
-		write(
-			&ext.join("Cargo.toml"),
-			"[package]\nname = \"alpha\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-		);
-		write(&ext.join("src/lib.rs"), "pub fn old() {}\n");
-		git_in(&ext, &["init", "-q", "-b", "main"]);
-		git_in(&ext, &["add", "-A"]);
-		git_in(&ext, &["commit", "-q", "-m", "ext"]);
+		// an external entry sharing a bumped member's name and version, as moq's does, for the
+		// crates naming `{ext}`. No test writes to it, so every fixture shares one.
+		let ext = crates.iter().any(|(.., tail)| tail.contains("{ext}")).then(|| {
+			seed::path("ext", || {
+				let ext = tempfile::tempdir().unwrap();
+				write(
+					&ext.path().join("Cargo.toml"),
+					"[package]\nname = \"alpha\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+				);
+				write(&ext.path().join("src/lib.rs"), "pub fn old() {}\n");
+				git_in(ext.path(), &["init", "-q", "-b", "main"]);
+				git_in(ext.path(), &["add", "-A"]);
+				git_in(ext.path(), &["commit", "-q", "-m", "ext"]);
+				ext
+			})
+		});
 
 		let members: Vec<String> = crates.iter().map(|(name, ..)| format!("\"{name}\"")).collect();
 		write(
@@ -92,7 +122,10 @@ impl Fixture {
 			),
 		);
 		for (name, version, tail) in crates {
-			let tail = tail.replace("{ext}", &file_url(&ext));
+			let tail = match &ext {
+				Some(ext) => tail.replace("{ext}", &file_url(ext)),
+				None => tail.to_string(),
+			};
 			write(
 				&repo.join(name).join("Cargo.toml"),
 				&format!(
@@ -104,10 +137,25 @@ impl Fixture {
 		write(&repo.join(".gitignore"), "/target\n");
 		write(&repo.join("docs.txt"), "docs\n");
 
-		let origin = base.join("origin.git");
-		git_in(base, &["init", "-q", "--bare", origin.to_str().unwrap()]);
-		// The origin accepts a release tag only once the index lists its version, and logs it.
-		let hook = origin.join("hooks/pre-receive");
+		git_in(base, &["init", "-q", "--bare", fixture.origin.to_str().unwrap()]);
+		fixture.hook();
+		fixture.git(&["init", "-q", "-b", "main"]);
+		fixture.git(&["remote", "add", "origin", fixture.origin.to_str().unwrap()]);
+		let status = fixture
+			.cargo()
+			.args(["generate-lockfile", "--quiet", "--manifest-path"])
+			.arg(repo.join("Cargo.toml"))
+			.status()
+			.unwrap();
+		assert!(status.success());
+		fixture.commit("chore: init");
+		fixture
+	}
+
+	/// The origin's hook, which accepts a release tag only once the index lists its version, and
+	/// logs it.
+	fn hook(&self) {
+		let hook = self.origin.join("hooks/pre-receive");
 		write(
 			&hook,
 			&format!(
@@ -121,9 +169,9 @@ while read -r old new ref; do
 	echo "tag $tag" >> {log}
 done
 "#,
-				reject = slashed(&fixture.reject),
-				index = slashed(&fixture.index),
-				log = slashed(&fixture.log),
+				reject = slashed(&self.reject),
+				index = slashed(&self.index),
+				log = slashed(&self.log),
 			),
 		);
 		#[cfg(unix)]
@@ -131,18 +179,6 @@ done
 			use std::os::unix::fs::PermissionsExt;
 			std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
 		}
-
-		fixture.git(&["init", "-q", "-b", "main"]);
-		fixture.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
-		let status = fixture
-			.cargo()
-			.args(["generate-lockfile", "--quiet", "--manifest-path"])
-			.arg(repo.join("Cargo.toml"))
-			.status()
-			.unwrap();
-		assert!(status.success());
-		fixture.commit("chore: init");
-		fixture
 	}
 
 	/// The `alpha`, `beta`, `gamma`, `internal` workspace.
@@ -205,41 +241,45 @@ done
 
 	/// Publish each publishable crate not yet in the index by hand, as crates.io would, and tag it.
 	fn publish_by_hand(&self) {
-		let packed = self.root.parent().unwrap().join("packed");
-		let meta = self.metadata();
-		let mut cargo = self.cargo();
-		cargo
-			.current_dir(&self.root)
-			.args(["package", "--no-verify", "--offline", "--quiet", "--target-dir"])
-			.arg(&packed)
-			.arg("--manifest-path")
-			.arg(self.root.join("Cargo.toml"));
-		let publishable: Vec<&Value> = meta["packages"]
-			.as_array()
-			.unwrap()
-			.iter()
-			.filter(|p| p["publish"] != json!([]))
+		let pending: Vec<(String, String)> = members(&self.root)
+			.into_iter()
+			.filter(|(name, version, publish)| *publish && !self.listed(name).contains(version))
+			.map(|(name, version, _)| (name, version))
 			.collect();
-		for package in &publishable {
-			cargo.args(["-p", package["name"].as_str().unwrap()]);
-		}
-		assert!(cargo.status().unwrap().success());
-		for package in publishable {
-			let (name, version) = (package["name"].as_str().unwrap(), package["version"].as_str().unwrap());
-			if self.listed(name).contains(version) {
-				continue;
+		if !pending.is_empty() {
+			let packed = self.root.parent().unwrap().join("packed");
+			let mut cargo = self.cargo();
+			cargo
+				.current_dir(&self.root)
+				.args(["package", "--no-verify", "--offline", "--quiet", "--target-dir"])
+				.arg(&packed)
+				.arg("--manifest-path")
+				.arg(self.root.join("Cargo.toml"));
+			for (name, _) in &pending {
+				cargo.args(["-p", name]);
 			}
-			let bytes = std::fs::read(packed.join(format!("package/{name}-{version}.crate"))).unwrap();
-			add_to_index(
-				&self.index,
-				&self.dl,
-				json!({"name": name, "vers": version, "deps": [], "features": {}}),
-				&bytes,
-			);
-			self.git(&["tag", &format!("{name}-v{version}")]);
+			assert!(cargo.status().unwrap().success());
+			for (name, version) in &pending {
+				let bytes = std::fs::read(packed.join(format!("package/{name}-{version}.crate"))).unwrap();
+				add_to_index(
+					&self.index,
+					&self.dl,
+					json!({"name": name, "vers": version, "deps": [], "features": self.features(name)}),
+					&bytes,
+				);
+				self.git(&["tag", &format!("{name}-v{version}")]);
+			}
 		}
 		self.git(&["push", "-q", "origin", "--tags"]);
 		write(&self.log, "");
+	}
+
+	/// The `[features]` table of `name`'s manifest, as the index records it.
+	fn features(&self, name: &str) -> Value {
+		let manifest: toml::Table = self.read(&format!("{name}/Cargo.toml")).parse().unwrap();
+		manifest
+			.get("features")
+			.map_or_else(|| json!({}), |features| serde_json::to_value(features).unwrap())
 	}
 
 	/// The versions the index lists for `name`.
@@ -254,24 +294,6 @@ done
 					.to_string()
 			})
 			.collect()
-	}
-
-	fn metadata(&self) -> Value {
-		let output = self
-			.cargo()
-			.args([
-				"metadata",
-				"--no-deps",
-				"--offline",
-				"--format-version",
-				"1",
-				"--manifest-path",
-			])
-			.arg(self.root.join("Cargo.toml"))
-			.output()
-			.unwrap();
-		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-		serde_json::from_slice(&output.stdout).unwrap()
 	}
 
 	/// Run `rust2-release` with `args` against `index`, offline but for that index.
@@ -396,6 +418,55 @@ fn file_url(path: &Path) -> String {
 fn write(path: &Path, text: &str) {
 	std::fs::create_dir_all(path.parent().unwrap()).unwrap();
 	std::fs::write(path, text).unwrap();
+}
+
+/// Each workspace member's `(name, version, publishable)`, read from the manifests as Cargo would.
+fn members(root: &Path) -> Vec<(String, String, bool)> {
+	let read = |dir: &Path| -> toml::Table {
+		std::fs::read_to_string(dir.join("Cargo.toml"))
+			.unwrap()
+			.parse()
+			.unwrap()
+	};
+	let manifest = read(root);
+	let workspace = &manifest["workspace"];
+	let mut dirs: Vec<PathBuf> = workspace["members"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|member| {
+			let member = member.as_str().unwrap();
+			assert!(!member.contains('*'), "a fixture lists its members without globs");
+			root.join(member)
+		})
+		.collect();
+	if manifest.contains_key("package") {
+		dirs.insert(0, root.to_path_buf());
+	}
+	dirs.iter()
+		.map(|dir| {
+			let manifest = read(dir);
+			let package = &manifest["package"];
+			let version = match package.get("version") {
+				None => "0.0.0",
+				Some(toml::Value::String(version)) => version,
+				Some(inherited) => {
+					assert_eq!(inherited.get("workspace"), Some(&toml::Value::Boolean(true)));
+					workspace["package"]["version"].as_str().unwrap()
+				}
+			};
+			let publish = match package.get("publish") {
+				None => true,
+				Some(toml::Value::Boolean(publish)) => *publish,
+				Some(registries) => !registries.as_array().unwrap().is_empty(),
+			};
+			(
+				package["name"].as_str().unwrap().to_string(),
+				version.to_string(),
+				publish,
+			)
+		})
+		.collect()
 }
 
 fn index_path(name: &str) -> String {
@@ -827,13 +898,7 @@ fn a_build_script_resolves_unpublished_and_published_siblings() {
 		"alpha/Cargo.toml",
 		&format!("{manifest}\n[dev-dependencies]\nbindings = {{ path = \"../bindings\", version = \"0.1.0\" }}\n"),
 	);
-	let status = fixture
-		.cargo()
-		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
-		.arg(fixture.root.join("Cargo.toml"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	update_lock(&fixture);
 	fixture.commit("fix(alpha): edge");
 
 	// The nested Cargo, offline, finds `alpha` 0.1.1 only in the packaged batch and `beta` 0.1.0
@@ -887,6 +952,17 @@ fn a_versioned_dev_dependency_packages_after_its_sibling() {
 	assert_fixed_point(&fixture, &plan);
 }
 
+/// Bring `Cargo.lock` up to date with the manifests, offline.
+fn update_lock(fixture: &Fixture) {
+	let status = fixture
+		.cargo()
+		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+}
+
 /// `crates`, published at 0.1.0 with the workspace requiring each, then given `dev` as
 /// `(crate, dev-dependencies table body)`.
 fn dev_linked(crates: &[(&str, &str)], dev: &[(&str, &str)]) -> Fixture {
@@ -905,15 +981,82 @@ fn dev_linked(crates: &[(&str, &str)], dev: &[(&str, &str)]) -> Fixture {
 		let manifest = fixture.read(&path);
 		fixture.edit(&path, &format!("{manifest}\n[dev-dependencies]\n{table}"));
 	}
-	let status = fixture
-		.cargo()
-		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
-		.arg(fixture.root.join("Cargo.toml"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	update_lock(&fixture);
 	fixture.commit("test: dev-dependencies");
 	fixture
+}
+
+#[test]
+fn a_forwarded_feature_stages_the_older_version_that_has_it() {
+	// `beta` 0.1.0 has `new`; the published 0.1.1 dropped it, and the workspace has it back. `alpha`
+	// tests with `beta/new` and, the first of two mutual dev-dependents, packages before `beta`
+	// from the published 0.1.0, which must be staged beside the latest 0.1.1.
+	let fixture = dev_linked(&[("alpha", ""), ("beta", "\n[features]\nnew = []\n")], &[]);
+	let with_new = fixture.read("beta/Cargo.toml");
+	fixture.edit(
+		"beta/Cargo.toml",
+		&with_new.replace("new = []\n", "").replace("0.1.0\"\n", "0.1.1\"\n"),
+	);
+	update_lock(&fixture);
+	fixture.commit("fix(beta): drop new");
+	fixture.publish_by_hand();
+	fixture.edit(
+		"beta/Cargo.toml",
+		&format!(
+			"{}\n[dev-dependencies]\nalpha.workspace = true\n",
+			with_new.replace("0.1.0\"\n", "0.1.1\"\n")
+		),
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!(
+			"{}\n[features]\nf = [\"beta/new\"]\n\n[dev-dependencies]\nbeta.workspace = true\n",
+			fixture.read("alpha/Cargo.toml")
+		),
+	);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	update_lock(&fixture);
+	fixture.commit("fix: edges");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.1".into(), "0.1.2".into()),
+		]
+	);
+}
+
+#[test]
+fn a_forwarded_feature_no_published_version_has_is_refused_up_front() {
+	// `beta` has `new` but its index entry lists none, and it does not release, so nothing could
+	// ever give `alpha`'s package the feature.
+	let fixture = dev_linked(&[("alpha", ""), ("beta", "\n[features]\nnew = []\n")], &[]);
+	let path = fixture.index.join(index_path("beta"));
+	write(
+		&path,
+		&std::fs::read_to_string(&path)
+			.unwrap()
+			.replace("\"features\":{\"new\":[]}", "\"features\":{}"),
+	);
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!(
+			"{}\n[features]\nf = [\"b/new\"]\n\n[dev-dependencies]\nb = {{ package = \"beta\", path = \"../beta\", version = \"0.1.0\" }}\n",
+			fixture.read("alpha/Cargo.toml")
+		),
+	);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	update_lock(&fixture);
+	fixture.commit("fix(alpha): test with new");
+
+	let error = fixture.bump().unwrap_err();
+	assert!(
+		error.contains("alpha depends on b (beta) ^0.1.0 with features new, which no published version provides"),
+		"{error}"
+	);
 }
 
 /// `alpha` and `beta`, each a versioned dev-dependency of the other.
@@ -951,8 +1094,25 @@ fn a_crate_outside_the_batch_never_waits_in_the_order() {
 
 #[test]
 fn a_dev_dependency_off_the_cycle_still_waits_for_its_sibling() {
-	// `beta` and `gamma` test with each other, which only relaxing one of them can order; `alpha`
-	// tests with a feature only `beta`'s next version has, so it must still wait for `beta`.
+	off_the_cycle_alpha("[dev-dependencies]\nbeta = { workspace = true, features = [\"new\"] }\n");
+}
+
+#[test]
+fn a_feature_forwarded_to_a_dev_dependency_waits_for_its_sibling() {
+	off_the_cycle_alpha("[features]\nf = [\"beta/new\"]\n\n[dev-dependencies]\nbeta.workspace = true\n");
+}
+
+#[test]
+fn a_feature_forwarded_to_a_renamed_dev_dependency_waits_for_its_sibling() {
+	off_the_cycle_alpha(
+		"[features]\nf = [\"b/new\"]\n\n[dev-dependencies]\nb = { package = \"beta\", path = \"../beta\", version = \"0.1.0\" }\n",
+	);
+}
+
+/// `beta` and `gamma` test with each other, which only relaxing one of them can order; `alpha`
+/// tests with a feature only `beta`'s next version has, requested as `alpha_tail` says, so it
+/// must still wait for `beta`.
+fn off_the_cycle_alpha(alpha_tail: &str) {
 	let fixture = dev_linked(
 		&[("alpha", ""), ("beta", ""), ("gamma", "")],
 		&[
@@ -965,18 +1125,9 @@ fn a_dev_dependency_off_the_cycle_still_waits_for_its_sibling() {
 	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.edit("gamma/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	let alpha = fixture.read("alpha/Cargo.toml");
-	fixture.edit(
-		"alpha/Cargo.toml",
-		&format!("{alpha}\n[dev-dependencies]\nbeta = {{ workspace = true, features = [\"new\"] }}\n"),
-	);
+	fixture.edit("alpha/Cargo.toml", &format!("{alpha}\n{alpha_tail}"));
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
-	let status = fixture
-		.cargo()
-		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
-		.arg(fixture.root.join("Cargo.toml"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	update_lock(&fixture);
 	fixture.commit("fix: edges");
 
 	let partial = fixture.plan();

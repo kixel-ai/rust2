@@ -2,20 +2,17 @@
 //! Python's values and the C ABI's, the handles objects own, and the queue a future's
 //! and a waker's wakes reach the event loop through.
 //!
-//! A thread is attached while it may touch Python: it holds the GIL, or in a free-threaded
-//! CPython, which has none, an attached thread state, as a call from Python does. The glue
-//! is attached only while it touches Python: it detaches around each call into the C ABI,
-//! so Rust may call Python back from any thread, as a lent closure or a trait method,
-//! while the caller waits. A wake never attaches: it queues a token and writes a byte to a
+//! A thread is attached while it may touch Python: it holds the GIL, as a call from Python
+//! does. The glue is attached only while it touches Python: it detaches around each call
+//! into the C ABI, so Rust may call Python back from any thread, as a lent closure or a
+//! trait method, while the caller waits. A wake never attaches: it queues a token and writes a byte to a
 //! socket the event loop reads, and the loop does the rest. A wake on the loop's own
 //! thread, during a call, writes nothing: the call schedules the loop's dispatch once it
 //! returns.
 //!
 //! The runtime never relies on the GIL for its own state: what threads share is atomic,
 //! behind a lock no Python runs under, or set once. The `python` feature builds it on the
-//! stable ABI, `abi3`, for CPython 3.11 and later with a GIL, and `python-abi3t` on `abi3t`
-//! (PEP 803), for CPython 3.15 and later with or without one, where an object's data lies
-//! past a header whose size only the interpreter knows.
+//! stable ABI, `abi3`, for CPython 3.11 and later with a GIL.
 
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::{CStr, c_char, c_int, c_void};
@@ -27,9 +24,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub use pyo3_ffi::*;
 
 use crate::rt;
-
-#[cfg(all(feature = "python", feature = "python-abi3t"))]
-compile_error!("the `python` and `python-abi3t` features build two extensions: enable one");
 
 /// A Python exception is set, for the caller to return null with.
 pub struct Raised;
@@ -1111,15 +1105,9 @@ pub fn bytes_in(obj: *mut PyObject, s: &mut Scope, take: bool) -> R<rt::Buf> {
 				rt::Buf { ptr, len, ..shared }
 			}
 			(false, _) => {
-				let exporter = match exporter(obj) {
-					Ok(exporter) => exporter,
-					Err(err) => {
-						PyBuffer_Release(&mut view);
-						return Err(err);
-					}
-				};
 				let mut copy = Vec::with_capacity(len);
-				snapshot(&exporter, ptr, copy.as_mut_ptr(), len);
+				// The GIL keeps every Python writer out.
+				std::ptr::copy_nonoverlapping(ptr, copy.as_mut_ptr(), len);
 				copy.set_len(len);
 				match take {
 					true => {
@@ -1233,7 +1221,6 @@ pub fn block_in<T: Number>(obj: *mut PyObject, s: &mut Scope) -> R<rt::List<T>> 
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		// SAFETY: `Py_buffer` is plain data, which the call fills.
-		let exporter = exporter(obj)?;
 		let mut view: Py_buffer = std::mem::zeroed();
 		if PyObject_GetBuffer(obj, &mut view, PyBUF_C_CONTIGUOUS | PyBUF_FORMAT) != 0 {
 			return Err(Raised);
@@ -1254,8 +1241,13 @@ pub fn block_in<T: Number>(obj: *mut PyObject, s: &mut Scope) -> R<rt::List<T>> 
 		}
 		let len = view.len as usize / size_of::<T>();
 		let mut items = Vec::<T>::with_capacity(len);
-		// A byte copy, as the buffer need not be aligned for `T`.
-		snapshot(&exporter, view.buf.cast_const().cast(), items.as_mut_ptr().cast(), len * size_of::<T>());
+		// A byte copy, as the buffer need not be aligned for `T`; the GIL keeps every Python
+		// writer out.
+		std::ptr::copy_nonoverlapping::<u8>(
+			view.buf.cast_const().cast(),
+			items.as_mut_ptr().cast(),
+			len * size_of::<T>(),
+		);
 		items.set_len(len);
 		PyBuffer_Release(&mut view);
 		let items = Box::new(items);
@@ -1266,64 +1258,6 @@ pub fn block_in<T: Number>(obj: *mut PyObject, s: &mut Scope) -> R<rt::List<T>> 
 		};
 		s.arrays.push(items);
 		Ok(list)
-	}
-}
-
-/// What a buffer copy locks: under `abi3t` the object whose critical section its writers
-/// take, nothing where the GIL keeps them out.
-#[cfg(feature = "python-abi3t")]
-type Exporter = Obj;
-#[cfg(not(feature = "python-abi3t"))]
-type Exporter = ();
-
-/// The [`Exporter`] of `obj`'s buffer: `obj`, or a `memoryview`'s own exporter, whose bytes
-/// it shares and whose writes, such as a `bytearray`'s, lock that one.
-///
-/// # Safety
-/// The thread is attached, and `obj` is live.
-unsafe fn exporter(obj: *mut PyObject) -> R<Exporter> {
-	#[cfg(feature = "python-abi3t")]
-	// SAFETY: the caller's contract.
-	unsafe {
-		if PyMemoryView_Check(obj) == 0 {
-			return Ok(Obj::borrowed(obj));
-		}
-		let base = Obj::new(PyObject_GetAttrString(obj, c"obj".as_ptr()))?;
-		Ok(match is_none(base.ptr()) {
-			true => Obj::borrowed(obj),
-			false => base,
-		})
-	}
-	#[cfg(not(feature = "python-abi3t"))]
-	{
-		let _ = obj;
-		Ok(())
-	}
-}
-
-/// Copy `len` bytes at `src`, of a buffer `exporter` exports, to `dst`, as another thread
-/// may write them meanwhile without a GIL: inside the exporter's critical section, which a
-/// free-threaded CPython's `bytearray` takes to write, and through no Rust reference, which
-/// would claim the bytes unchanged. A writer that takes no lock, such as an `array.array`'s
-/// or a `memoryview`'s item assignment, tears the copy as it tears CPython's own, such as
-/// `bytes(view)`.
-///
-/// # Safety
-/// The thread is attached, and `src` is `len` bytes of a buffer `exporter` exports.
-unsafe fn snapshot(exporter: &Exporter, src: *const u8, dst: *mut u8, len: usize) {
-	#[cfg(feature = "python-abi3t")]
-	// SAFETY: the caller's contract; the section ends before the thread detaches.
-	unsafe {
-		let mut section = std::mem::MaybeUninit::<PyCriticalSection>::uninit();
-		PyCriticalSection_Begin(section.as_mut_ptr(), exporter.ptr());
-		std::ptr::copy_nonoverlapping(src, dst, len);
-		PyCriticalSection_End(section.as_mut_ptr());
-	}
-	#[cfg(not(feature = "python-abi3t"))]
-	// SAFETY: the caller's contract; the GIL keeps every Python writer out.
-	unsafe {
-		let () = *exporter;
-		std::ptr::copy_nonoverlapping(src, dst, len);
 	}
 }
 
@@ -1452,40 +1386,19 @@ pub fn value_out<T: Copy>(index: usize, value: T) -> R<Obj> {
 /// # Safety
 /// `obj` is a live `Value`.
 unsafe fn value_head(obj: *mut PyObject) -> *mut ValueHead {
-	#[cfg(not(feature = "python-abi3t"))]
 	// SAFETY: the caller's contract.
-	unsafe {
-		obj.byte_add(VALUE_DATA).cast()
-	}
-	#[cfg(feature = "python-abi3t")]
-	// SAFETY: the caller's contract.
-	unsafe {
-		data::<u8>(obj, &VALUE_BASE).byte_add(VALUE_DATA).cast()
-	}
+	unsafe { obj.byte_add(VALUE_DATA).cast() }
 }
 
-/// The bytes of `obj`, a `Value`, which end it, as its class keeps no fields of its own:
-/// past its data, or under `abi3t` at the type's basic size, where `Py_TPFLAGS_ITEMS_AT_END`
-/// puts them.
+/// The bytes of `obj`, a `Value`, which end it, past its data, as its class keeps no fields
+/// of its own.
 ///
 /// # Safety
 /// `obj` is a live `Value`.
 unsafe fn value_bytes(obj: *mut PyObject) -> *mut u8 {
-	#[cfg(not(feature = "python-abi3t"))]
 	// SAFETY: the caller's contract.
-	unsafe {
-		value_head(obj).add(1).cast()
-	}
-	#[cfg(feature = "python-abi3t")]
-	// SAFETY: the caller's contract.
-	unsafe {
-		obj.byte_add(VALUE_SIZE.load(Ordering::Relaxed)).cast()
-	}
+	unsafe { value_head(obj).add(1).cast() }
 }
-
-/// The basic size of `Value`, read once it is made: where a value's bytes start.
-#[cfg(feature = "python-abi3t")]
-static VALUE_SIZE: AtomicUsize = AtomicUsize::new(0);
 
 /// Bytes Rust lends a callback for its call, copied into `bytes`.
 pub fn lent_bytes(buf: rt::Buf) -> R<Obj> {
@@ -2262,7 +2175,7 @@ impl Lend {
 /// `obj` is live, and of a class that subclasses `Object`.
 unsafe fn handle_of(obj: *mut PyObject) -> *mut Handle {
 	// SAFETY: the caller's contract.
-	unsafe { data(obj, &OBJECT) }
+	unsafe { data(obj) }
 }
 
 /// A new object of the class registered at `index` owning `raw`, which `free` frees.
@@ -2404,7 +2317,7 @@ const fn weak_members(offset: usize) -> [PyMemberDef; 2] {
 			name: c"__weaklistoffset__".as_ptr(),
 			type_code: Py_T_PYSSIZET,
 			offset: offset as Py_ssize_t,
-			flags: Py_READONLY | RELATIVE,
+			flags: Py_READONLY,
 			doc: null(),
 		},
 		PyMemberDef {
@@ -2424,7 +2337,6 @@ static VALUE_MEMBERS: Table<PyMemberDef, 2> = Table::new(weak_members(VALUE_DATA
 type Class = OnceLock<Static>;
 
 /// The header of an object, before its type's data, where the stable ABI fixes its size.
-#[cfg(not(feature = "python-abi3t"))]
 #[repr(C)]
 struct Embedded<H, T> {
 	head: H,
@@ -2432,54 +2344,24 @@ struct Embedded<H, T> {
 }
 
 /// Where a runtime type's data starts in an object: past its header, as the stable ABI
-/// lays it out, or under `abi3t` at the data `PyObject_GetTypeData` finds, from which a
-/// member's offset is relative.
-#[cfg(not(feature = "python-abi3t"))]
+/// lays it out.
 const DATA: usize = std::mem::offset_of!(Embedded<PyObject, Handle>, data);
-#[cfg(feature = "python-abi3t")]
-const DATA: usize = 0;
 
-/// [`DATA`] of `Value`, whose header varies in size by its items. Under `abi3t` its data
-/// starts where the interpreter puts it, past `object`'s header, where a variable-size
-/// object keeps its item count, `ob_size`, which the data leaves room for.
-#[cfg(not(feature = "python-abi3t"))]
+/// [`DATA`] of `Value`, whose header varies in size by its items.
 const VALUE_DATA: usize = std::mem::offset_of!(Embedded<PyVarObject, ValueHead>, data);
-#[cfg(feature = "python-abi3t")]
-const VALUE_DATA: usize = size_of::<Py_ssize_t>();
 
-/// The flag a member's offset within the type's data takes: none where the data's place is
-/// fixed.
-#[cfg(not(feature = "python-abi3t"))]
-const RELATIVE: c_int = 0;
-#[cfg(feature = "python-abi3t")]
-const RELATIVE: c_int = Py_RELATIVE_OFFSET;
-
-/// The spec's basic size of a runtime type whose data is a `T`: the whole object's, or under
-/// `abi3t` the negated size of its data alone, which the interpreter places past a header
-/// of its own (PEP 697).
+/// The spec's basic size of a runtime type whose data is a `T`.
 const fn basicsize<T>() -> c_int {
-	#[cfg(not(feature = "python-abi3t"))]
-	return (DATA + size_of::<T>()) as c_int;
-	#[cfg(feature = "python-abi3t")]
-	return -(size_of::<T>() as c_int);
+	(DATA + size_of::<T>()) as c_int
 }
 
-/// The `T` the type `class` holds in `obj`.
+/// The `T` a runtime type holds in `obj`.
 ///
 /// # Safety
-/// `obj` is live and an instance of `class`, whose data is a `T`.
-unsafe fn data<T>(obj: *mut PyObject, class: &Class) -> *mut T {
-	#[cfg(not(feature = "python-abi3t"))]
-	{
-		let _ = class;
-		// SAFETY: the caller's contract; every runtime type's data has a pointer's alignment.
-		unsafe { obj.byte_add(DATA).cast() }
-	}
-	#[cfg(feature = "python-abi3t")]
-	// SAFETY: the caller's contract.
-	unsafe {
-		PyObject_GetTypeData(obj, class.get().expect("made with the module").ptr().cast()).cast()
-	}
+/// `obj` is live and an instance of a runtime type whose data is a `T`.
+unsafe fn data<T>(obj: *mut PyObject) -> *mut T {
+	// SAFETY: the caller's contract; every runtime type's data has a pointer's alignment.
+	unsafe { obj.byte_add(DATA).cast() }
 }
 
 /// Free an instance of a heap type, and the reference to its type it held.
@@ -2508,7 +2390,7 @@ struct Bytes {
 /// `obj` is a live `Bytes`.
 unsafe fn bytes_of(obj: *mut PyObject) -> *mut Bytes {
 	// SAFETY: the caller's contract.
-	unsafe { data(obj, &BYTES) }
+	unsafe { data(obj) }
 }
 
 static BYTES: Class = OnceLock::new();
@@ -2516,8 +2398,7 @@ static BYTES: Class = OnceLock::new();
 /// A reference kept for the interpreter's life.
 struct Static(Obj);
 
-// SAFETY: touched only by threads attached to the interpreter, which counts its references
-// atomically where it has no GIL.
+// SAFETY: touched only by threads attached to the interpreter, which hold the GIL.
 unsafe impl Send for Static {}
 // SAFETY: as above.
 unsafe impl Sync for Static {}
@@ -2545,7 +2426,7 @@ static LENT: Class = OnceLock::new();
 /// `obj` is a live `Lent`.
 unsafe fn lent_of(obj: *mut PyObject) -> *mut Lent {
 	// SAFETY: the caller's contract.
-	unsafe { data(obj, &LENT) }
+	unsafe { data(obj) }
 }
 
 /// A [`Lent`] of Rust's `len` bytes at `buf`.
@@ -2865,7 +2746,7 @@ struct QueueObj {
 /// `obj` is a live `Queue`.
 unsafe fn queue_obj(obj: *mut PyObject) -> *mut QueueObj {
 	// SAFETY: the caller's contract.
-	unsafe { data(obj, &QUEUE) }
+	unsafe { data(obj) }
 }
 
 unsafe extern "C" fn queue_new(class: *mut PyTypeObject, args: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
@@ -2956,7 +2837,7 @@ struct NodeObj {
 /// `obj` is a live `Node`.
 unsafe fn node_obj(obj: *mut PyObject) -> *mut NodeObj {
 	// SAFETY: the caller's contract.
-	unsafe { data(obj, &NODE) }
+	unsafe { data(obj) }
 }
 
 unsafe extern "C" fn node_new(class: *mut PyTypeObject, args: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
@@ -3039,42 +2920,21 @@ fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
 		unsafe { PyErr_Clear() };
 		return expected_named(obj, "Waker");
 	}
-	// SAFETY: the thread is attached, and `given` is the C waker `capsule` holds.
-	let waker = unsafe { take_std_waker(&capsule, given) };
+	// Taken, leaving it without functions, so the capsule's destructor releases nothing.
+	// SAFETY: the thread is attached, and `given` is the C waker `capsule` holds, which the GIL
+	// keeps every other taker out of.
+	let waker = unsafe {
+		given.replace(rt::Waker {
+			wake: None,
+			drop: None,
+			data: null_mut(),
+		})
+	};
 	if waker.wake.is_none() {
 		// Taken already: a no-op waker would leave its future pending for good.
 		return expected_named(obj, "Waker");
 	}
 	Ok(waker)
-}
-
-/// The C waker `given` holds, leaving it without functions, so the capsule's destructor
-/// releases nothing. Without a GIL, another thread may take the same capsule at once, so the
-/// take runs inside the capsule's critical section, which every export's take shares.
-///
-/// # Safety
-/// The thread is attached, and `given` is the C waker of the `STD_WAKER` capsule `capsule`.
-unsafe fn take_std_waker(capsule: &Obj, given: *mut rt::Waker) -> rt::Waker {
-	let empty = rt::Waker {
-		wake: None,
-		drop: None,
-		data: null_mut(),
-	};
-	#[cfg(feature = "python-abi3t")]
-	// SAFETY: the caller's contract; the section ends before the thread detaches.
-	unsafe {
-		let mut section = std::mem::MaybeUninit::<PyCriticalSection>::uninit();
-		PyCriticalSection_Begin(section.as_mut_ptr(), capsule.ptr());
-		let waker = given.replace(empty);
-		PyCriticalSection_End(section.as_mut_ptr());
-		waker
-	}
-	#[cfg(not(feature = "python-abi3t"))]
-	// SAFETY: the caller's contract; the GIL keeps every other taker out.
-	unsafe {
-		let _ = capsule;
-		given.replace(empty)
-	}
 }
 
 /// `waker` in a capsule of the name [`STD_WAKER`], which releases it unless another export's
@@ -3434,7 +3294,7 @@ struct ReturnedObj {
 /// `obj` is a live `Returned`.
 unsafe fn returned_obj(obj: *mut PyObject) -> *mut ReturnedObj {
 	// SAFETY: the caller's contract.
-	unsafe { data(obj, &RETURNED) }
+	unsafe { data(obj) }
 }
 
 /// A waker Rust returned, as a `Waker` whose node is a `Returned`.
@@ -3489,7 +3349,7 @@ pub struct Future {
 	/// twice does.
 	claimed: AtomicBool,
 	/// What a poll and a close share, which no Python runs under the lock of: a poll runs
-	/// without the GIL, or under none, while another thread may close it.
+	/// without the GIL while another thread may close it.
 	state: Mutex<FutureState>,
 }
 
@@ -3700,7 +3560,7 @@ impl Future {
 /// `obj` is a live `Future` [`start`] made.
 unsafe fn future_of<'a>(obj: *mut PyObject) -> &'a Future {
 	// SAFETY: the caller's contract.
-	unsafe { &*data::<Future>(obj, &FUTURE) }
+	unsafe { &*data::<Future>(obj) }
 }
 
 static PENDING: Class = OnceLock::new();
@@ -3749,7 +3609,7 @@ pub unsafe fn start(raw: *mut c_void, poll: Poll, free: unsafe fn(*mut c_void), 
 				node: None,
 			})),
 		};
-		std::ptr::write(data::<Future>(obj.ptr(), &FUTURE), future);
+		std::ptr::write(data::<Future>(obj.ptr()), future);
 		Ok(obj)
 	}
 }
@@ -3799,7 +3659,7 @@ unsafe extern "C" fn future_dealloc(obj: *mut PyObject) {
 	// SAFETY: Python deallocates a `Future` once, which no poll holds.
 	unsafe {
 		future_of(obj).close();
-		std::ptr::drop_in_place(data::<Future>(obj, &FUTURE));
+		std::ptr::drop_in_place(data::<Future>(obj));
 		dealloc(obj);
 	}
 }
@@ -3997,7 +3857,6 @@ const MOD_NAME: u16 = 100;
 const MOD_METHODS: u16 = 103;
 const MOD_EXEC: u16 = 85;
 const MOD_MULTIPLE_INTERPRETERS: u16 = 86;
-const MOD_GIL: u16 = 87;
 const SLOT_STATIC: u16 = 0x2;
 const SLOT_INTPTR: u16 = 0x4;
 
@@ -4015,8 +3874,7 @@ struct AbiInfo {
 // SAFETY: plain data, never written.
 unsafe impl Sync for AbiInfo {}
 
-/// The stable ABI, for the GIL alone from 3.11, or under `abi3t` with or without it from 3.15.
-#[cfg(not(feature = "python-abi3t"))]
+/// The stable ABI, for the GIL alone from 3.11.
 static ABI: AbiInfo = AbiInfo {
 	major: 1,
 	minor: 0,
@@ -4024,19 +3882,11 @@ static ABI: AbiInfo = AbiInfo {
 	build: 0x030b_0000,
 	abi: 0x030b_0000,
 };
-#[cfg(feature = "python-abi3t")]
-static ABI: AbiInfo = AbiInfo {
-	major: 1,
-	minor: 0,
-	flags: 0x1 | 0x2 | 0x4,
-	build: 0x030f_0000,
-	abi: 0x030f_0000,
-};
 
 /// The module `PyModExport_` returns, from CPython 3.15: its ABI, name, and functions, the
-/// runtime's types, made as it executes, that it leaves the GIL off, and that it loads in
-/// the main interpreter alone, as its types are the process's.
-pub struct Export([Slot; 7]);
+/// runtime's types, made as it executes, and that it loads in the main interpreter alone, as
+/// its types are the process's.
+pub struct Export([Slot; 6]);
 
 // SAFETY: plain data Python only reads.
 unsafe impl Sync for Export {}
@@ -4057,7 +3907,6 @@ impl Export {
 			slot(MOD_METHODS, SLOT_STATIC, methods.cast()),
 			slot(MOD_EXEC, 0, exec as *mut c_void),
 			slot(MOD_MULTIPLE_INTERPRETERS, SLOT_INTPTR, null_mut()),
-			slot(MOD_GIL, SLOT_INTPTR, std::ptr::without_provenance_mut(1)),
 			slot(0, 0, null_mut()),
 		])
 	}
@@ -4083,7 +3932,6 @@ unsafe extern "C" fn exec(module: *mut PyObject) -> c_int {
 }
 
 /// The module CPython before 3.15 makes from `PyInit_`.
-#[cfg(not(feature = "python-abi3t"))]
 static MODULE: Table<PyModuleDef, 1> = Table::new([PyModuleDef {
 	m_base: PyModuleDef_HEAD_INIT,
 	m_name: null(),
@@ -4102,7 +3950,6 @@ static MODULE: Table<PyModuleDef, 1> = Table::new([PyModuleDef {
 /// # Safety
 /// Python calls the module's `PyInit_` with the GIL held, and `methods` and `members` are
 /// the glue's static tables, of `n` members.
-#[cfg(not(feature = "python-abi3t"))]
 pub unsafe fn init(name: &'static CStr, methods: *mut PyMethodDef, members: *mut Member, n: usize) -> *mut PyObject {
 	let _ = INSTALL.set(Install(members, n));
 	// SAFETY: the caller's contract: the GIL guards the definition, which CPython writes.
@@ -4141,7 +3988,7 @@ unsafe fn runtime(module: *mut PyObject) -> R<()> {
 			slot(0, null_mut()),
 		])?;
 		// Its items are a value's bytes, past its data.
-		add_type(module, &VALUE_BASE, c"Value", (value_size(), 1), base | ITEMS_AT_END, &mut [
+		add_type(module, &VALUE_BASE, c"Value", (value_size(), 1), base, &mut [
 			slot(Py_tp_dealloc, value_dealloc as *mut c_void),
 			slot(Py_tp_members, VALUE_MEMBERS.ptr().cast()),
 			slot(
@@ -4150,12 +3997,6 @@ unsafe fn runtime(module: *mut PyObject) -> R<()> {
 			),
 			slot(0, null_mut()),
 		])?;
-		#[cfg(feature = "python-abi3t")]
-		{
-			let class = VALUE_BASE.get().expect("made above").ptr();
-			let size = Obj::new(PyObject_GetAttrString(class, c"__basicsize__".as_ptr()))?;
-			VALUE_SIZE.store(int_in(size.ptr())?, Ordering::Relaxed);
-		}
 		add_type(module, &FUTURE, c"Future", (basicsize::<Future>(), 0), base, &mut [
 			slot(Py_tp_dealloc, future_dealloc as *mut c_void),
 			slot(Py_tp_methods, FUTURE_METHODS.ptr().cast()),
@@ -4222,18 +4063,8 @@ unsafe fn runtime(module: *mut PyObject) -> R<()> {
 
 /// The spec's basic size of `Value`, whose header varies in size by its items.
 const fn value_size() -> c_int {
-	#[cfg(not(feature = "python-abi3t"))]
-	return (VALUE_DATA + size_of::<ValueHead>()) as c_int;
-	#[cfg(feature = "python-abi3t")]
-	return -((VALUE_DATA + size_of::<ValueHead>()) as c_int);
+	(VALUE_DATA + size_of::<ValueHead>()) as c_int
 }
-
-/// The flag that puts a `Value`'s bytes at its end, which a type whose data the
-/// interpreter places must say.
-#[cfg(not(feature = "python-abi3t"))]
-const ITEMS_AT_END: u64 = 0;
-#[cfg(feature = "python-abi3t")]
-const ITEMS_AT_END: u64 = Py_TPFLAGS_ITEMS_AT_END as u64;
 
 const fn slot(slot: c_int, pfunc: *mut c_void) -> PyType_Slot {
 	PyType_Slot { slot, pfunc }

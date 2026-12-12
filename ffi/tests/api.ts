@@ -1782,7 +1782,7 @@ async function main(): Promise<void> {
 	// `load` takes by default.
 	const host = typeof process === "undefined" ? undefined : process;
 	const path = host?.env["RUST2_WASM"];
-	const module = host && path !== undefined ? await WebAssembly.compile(host.getBuiltinModule("node:fs").readFileSync(path)) : undefined;
+	const module = (source = host && path !== undefined ? await WebAssembly.compile(host.getBuiltinModule("node:fs").readFileSync(path)) : undefined);
 	// A load that fails leaves the next free to succeed, and a load while one runs is refused.
 	const glue = { prefix: "api", space: "api_web", file: "stale.ts", contract: 1n, glue: 1n, stdAbi: 0, target: 0, imports: g.imports, holders: {} };
 	const message = (p: Promise<void>) => p.then(() => "", (e: unknown) => (e instanceof Error ? e.message : String(e)));
@@ -1829,9 +1829,189 @@ async function run(which: string | undefined): Promise<void> {
 			return payloads();
 		case "outputs":
 			return outputs();
+		case "unload":
+			return unloading();
+		case "unload collected":
+			return unloadCollected();
 		default:
 			return broken(which);
 	}
+}
+
+/** What `main` loads the module from. */
+let source: WebAssembly.Module | undefined;
+
+const RUNNING = "unload: a call into the module is running";
+
+/** What `api.unload` throws, or `unloaded` if it returned. */
+function unloadRefused(): string {
+	try {
+		api.unload();
+		return "unloaded";
+	} catch (e) {
+		return e instanceof Error ? e.message : String(e);
+	}
+}
+
+/** `f` throws as a use of a `type` an unloaded instance made. */
+function stale(f: () => unknown, type: string, what: string): void {
+	throws(f, Error, what, (m) => m === `${type}: the module it belongs to was unloaded`);
+}
+
+/** `promise` rejects with an `Error` of `message`. */
+async function rejects(promise: Promise<unknown>, message: string, what: string): Promise<void> {
+	const settled = await within(
+		promise.then(
+			() => undefined,
+			(e: unknown) => e,
+		),
+		what,
+	);
+	check(settled instanceof Error && settled.message === message, `${what}: ${String(settled)}`);
+}
+
+/** A call that pends until its returned waker, which it hands `kept`, wakes it. */
+function pendingCall(kept: (waker: std.Waker) => void): Promise<string> {
+	let first = true;
+	return api.drive(Moment.new(0, 1000)!, (_now, waiter) => {
+		if (first) kept(Waiter.waker(waiter));
+		first = false;
+		return std.Ok(undefined);
+	});
+}
+
+/** What `unload` tears down: refused inside a call, it rejects pending calls and leaves
+ * what the instance made throwing once used, after which `load` loads it again, as after a
+ * panic aborted it. */
+async function unloading(): Promise<void> {
+	// Refused while any call runs: in a getter lowering an argument, and in a callback.
+	let inGetter = "";
+	const socket = {
+		ip: { octets: ipv6(1) },
+		get port() {
+			inGetter = unloadRefused();
+			return 80;
+		},
+		flowinfo: 0,
+		scopeId: 0,
+	};
+	check(api.sameSocketAddrV6(socket).port === 80, "a call whose getter unloads still runs");
+	check(inGetter === RUNNING, `unload in an argument's getter: ${inGetter}`);
+	let inCallback = "";
+	api.emit(
+		new CountLog(() => {
+			inCallback = unloadRefused();
+		}),
+		bytes(1),
+	);
+	check(inCallback === RUNNING, `unload in a callback: ${inCallback}`);
+
+	// What a live instance made, unloaded.
+	const counter = Counter.new("c", 1);
+	const checked = Token.new(1);
+	const lent = api.tokenBytes(7, 1 << 10);
+	check(std.bytesIsLent(lent), "bytes past the copy limit are lent");
+	let waker: std.Waker | undefined;
+	const call = pendingCall((w) => (waker = w));
+	check(waker !== undefined, "a pending call returned its waker");
+	// A promise given to Rust, which rejects only once the next instance is loaded.
+	const given = Promise.withResolvers<void>();
+	const awaiting = api.after(given.promise, 1);
+	api.unload();
+	check(unloadRefused() === "unloaded", "unloading again does nothing");
+	await rejects(call, "the module was unloaded before the call finished", "a pending call rejects once unloaded");
+	throws(() => Counter.new("c", 1), Error, "a call while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
+	throws(() => api.dropped(), Error, "a call of no arguments while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
+	const loading = api.load(source);
+	check(unloadRefused() === "unload: the module is loading", "unload refused while loading");
+	// A call while loading throws, past its `s.d++`, and leaves the instance the load finishes live.
+	throws(() => api.dropped(), Error, "a call while loading", () => true);
+	await loading;
+	// The new instance's own objects, likely at the addresses of the old ones, are untouched.
+	const fresh = Counter.new("d", 2);
+	stale(() => Counter.get(counter), "Counter", "an unloaded instance's object");
+	stale(() => lent.at(0), "Bytes", "an unloaded instance's lent bytes");
+	stale(() => lent.slice(), "Bytes", "an unloaded instance's lent bytes, sliced");
+	stale(() => Channel.send(Channel.new(), lent), "Bytes", "an unloaded instance's lent bytes passed to the next");
+	stale(() => waker!.wake(), "Waker", "an unloaded instance's waker");
+	stale(() => close(counter), "Counter", "disposing an unloaded instance's object");
+	close(counter);
+	stale(() => close(checked), "Token", "disposing an unloaded instance's checked object");
+	stale(() => close(lent), "Bytes", "disposing an unloaded instance's lent bytes");
+	close(lent);
+	stale(() => close(waker!), "Waker", "disposing an unloaded instance's waker");
+	close(waker!);
+	check(Counter.get(fresh) === 2 && api.dropped() === 0, "the new instance's objects are its own");
+	close(fresh);
+	await rejects(awaiting, "the module was unloaded before the call finished", "a call awaiting a promise rejects once unloaded");
+	given.reject(new Error("late"));
+	await step();
+	check(Counter.get(Counter.new("g", 4)) === 4, "a promise the unloaded instance took rejecting aborts nothing of the next");
+
+	// A panic in the runtime's own call into Rust, a free whose drop throws out of JavaScript,
+	// leaves no call running.
+	const logger = Logger.new(
+		new (class extends CountLog {
+			override close(): void {
+				throw new Error("a close failed");
+			}
+		})(),
+	);
+	throws(() => close(logger), Error, "a free that panics throws");
+	api.unload();
+	await api.load(source);
+
+	// A panic aborts the module, so every call throws, a pending one rejects with the abort
+	// once unloaded, and the next load runs again.
+	const behind = pendingCall(() => {});
+	throws(() => api.tail(new Overreader(), 1), WebAssembly.RuntimeError, "a panic traps");
+	throws(() => Counter.new("c", 1), Error, "a call after a panic", (m) => m === "the module aborted, so no call into it runs");
+	api.unload();
+	await rejects(behind, "the module aborted, so no call into it runs", "a pending call rejects with the abort once unloaded");
+	await api.load(source);
+	check(Counter.get(Counter.new("e", 3)) === 3, "a load after a panic runs");
+
+	// Load and unload again and again.
+	for (let i = 0; i < 3; i++) {
+		api.unload();
+		await api.load(source);
+		using c = Counter.new("f", i);
+		check(Counter.get(c) === i, `cycle ${i} runs`);
+	}
+	print("unload ok");
+}
+
+/** What the collector finds of an unloaded instance frees nothing of the next, and a
+ * callback a collected object's free runs refuses `unload`. */
+async function unloadCollected(): Promise<void> {
+	let inFinalizer = "";
+	unclosedLogger(
+		new (class extends CountLog {
+			override close(): void {
+				inFinalizer = unloadRefused();
+			}
+		})(),
+	);
+	await collect(() => inFinalizer !== "", "the collector frees a logger");
+	check(inFinalizer === RUNNING, `unload in a callback a collected free runs: ${inFinalizer}`);
+
+	// Registered with the collector: pushed out of the nursery undisposed, and a waker.
+	unclosed();
+	unclosedBytes(1 << 10);
+	fill();
+	unclosedWaker(() => {});
+	api.unload();
+	await api.load(source);
+	// The same allocations again, likely at the same addresses, kept alive.
+	const token = Token.new(3);
+	const kept = api.tokenBytes(8, 1 << 10);
+	fill();
+	await settle();
+	check(api.dropped() === 0, `the collector freed nothing of the new instance: ${api.dropped()} dropped`);
+	close(token);
+	close(kept);
+	check(api.dropped() === 2, "the new instance's own frees run");
+	print("unload collected ok");
 }
 
 await main();

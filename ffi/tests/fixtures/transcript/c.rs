@@ -1427,6 +1427,7 @@ impl Emitter<'_> {
 		let name = t.name(LANGUAGE, id).to_string();
 		let mut cargs = Vec::new();
 		let mut moved = Vec::new();
+		let mut rewritten = Vec::new();
 		if let Some(r) = receiver {
 			let owner = t.owner(id).expect("a method's type");
 			let v = self.expr(r);
@@ -1448,11 +1449,13 @@ impl Emitter<'_> {
 				}
 				_ => {
 					if f.receiver == Some(Receiver::Mut) {
-						assert!(
-							v.named && v.lv,
-							"{}: a value's &mut self on anything but a place",
-							t.key(id)
-						);
+						// Rust writes the value back in place, as through a `&mut` parameter, so
+						// the local owns what the call left in it.
+						let Kind::Var(local) = &r.kind else {
+							panic!("{}: a value's &mut self on anything but a local", t.key(id))
+						};
+						assert!(v.named && v.lv, "{}: a value's &mut self on a temporary", t.key(id));
+						rewritten.push(local.clone());
 					}
 					let v = self.place(v);
 					cargs.push(format!("&{}", v.c));
@@ -1460,7 +1463,6 @@ impl Emitter<'_> {
 			}
 		}
 		let mut written = Vec::new();
-		let mut rewritten = Vec::new();
 		for (a, param) in args.iter().zip(&f.params) {
 			match &param.ty {
 				Type::Closure(closure) => {

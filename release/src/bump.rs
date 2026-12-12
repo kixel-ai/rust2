@@ -147,6 +147,12 @@ fn package(
 	let mut roots = BTreeMap::<_, BTreeSet<_>>::new();
 	for krate in order.iter().filter(|c| ships(&c.name)) {
 		for dep in edited.edges(krate)?.into_iter().chain(edited.dev_edges(krate)?) {
+			// A sibling outside the batch has nothing left to publish, so nothing could resolve it.
+			ensure!(
+				ships(&dep.package) || best(&dep).is_some(),
+				"{} depends on {dep}, which no published version provides",
+				krate.name,
+			);
 			if !packaged_first.contains(dep.package.as_str())
 				&& let Some(entry) = best(&dep)
 			{

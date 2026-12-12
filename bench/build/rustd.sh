@@ -62,11 +62,6 @@ setup() {
     rm -f kla/rust-toolchain.toml
     repo release release
     repo ir ffi/ir
-    # rust2-ir is a member of the nightly workspace, whose drivers link rustc's internals:
-    # alone, on its own lockfile's versions.
-    cp "$root/Cargo.lock" ir/
-    printf '\n[workspace]\nresolver = "3"\n\n[workspace.lints.clippy]\nallow_attributes_without_reason = "warn"\n' >>ir/Cargo.toml
-    commit ir
     # The second worktree, for rustd's cross-worktree reuse.
     git -C kla worktree add -q "$T/kla-b"
 }
@@ -76,13 +71,12 @@ repo() {
     rm -rf "${1:?}"
     mkdir "$1"
     git -C "$root" archive "HEAD:$2" | tar -x -C "$1"
-    rm -f "$1/rust-toolchain.toml"
+    # Give each stable member a workspace of its own with the root's dependency versions.
+    sed -i '/^workspace = "/d' "$1/Cargo.toml"
+    printf '\n[workspace]\nresolver = "3"\n\n[workspace.lints.clippy]\nallow_attributes_without_reason = "warn"\n' >>"$1/Cargo.toml"
+    cp "$root/Cargo.lock" "$1/"
     git -C "$1" init -q
     printf 'target*\n' >"$1/.git/info/exclude"
-    commit "$1"
-}
-
-commit() {
     git -C "$1" add -A
     git -C "$1" -c user.email=bench@localhost -c user.name=bench commit -qm "$1"
 }
