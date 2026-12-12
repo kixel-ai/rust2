@@ -223,6 +223,59 @@ fn tests_run_like_cargo() {
 	assert!(stdout.contains("binary_prints_the_line ... ok"));
 }
 
+/// A `panic = "abort"` profile under Cargo's `panic-abort-tests` switch runs the tests as Cargo's
+/// `-Z panic-abort-tests` does, reusing the libraries `build` compiled; where rustc refuses unstable
+/// flags, the tests rebuild those libraries to unwind. A proc macro's lib tests unwind like the macro, where Cargo's fail to link, and its integration
+/// tests link the abort libraries.
+#[test]
+fn abort_tests_run_like_cargo_and_reuse_the_build() {
+	let results = |stdout: &[u8]| -> Vec<String> {
+		let mut lines: Vec<String> = String::from_utf8_lossy(stdout)
+			.lines()
+			.filter(|l| l.starts_with("test result:"))
+			.map(|l| l.split("; finished").next().unwrap().to_owned())
+			.collect();
+		lines.sort();
+		lines
+	};
+	let reused = |bootstrap: &str| {
+		let harness = Harness::new();
+		let vango = |args: &[&str]| {
+			let output = harness
+				.command(args)
+				.env("CARGO_PROFILE_DEV_PANIC", "abort")
+				.env("CARGO_UNSTABLE_PANIC_ABORT_TESTS", "true")
+				.env("RUSTC_BOOTSTRAP", bootstrap)
+				.output()
+				.unwrap();
+			assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+			output
+		};
+		vango(&["build", "-p", "app"]);
+		let test = vango(&["test", "-p", "app"]);
+		let macros = vango(&["test", "-p", "macros"]);
+		assert!(String::from_utf8_lossy(&macros.stdout).contains("test expands ... ok"));
+		let mut cargo = fixture::cargo();
+		cargo
+			.args(["test", "--locked", "-p", "app"])
+			.env("CARGO_PROFILE_DEV_PANIC", "abort")
+			.env("RUSTC_BOOTSTRAP", "1")
+			.current_dir(&harness.root);
+		if bootstrap == "1" {
+			cargo.args(["-Z", "panic-abort-tests"]);
+		}
+		let cargo = cargo.output().unwrap();
+		assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
+		assert_eq!(
+			results(&test.stdout),
+			results(&cargo.stdout),
+			"RUSTC_BOOTSTRAP={bootstrap}"
+		);
+		Harness::counts(&test).0
+	};
+	assert!(reused("1") > reused("-1"));
+}
+
 #[test]
 fn worktrees_share_only_relocatable_actions() {
 	let mut harness = Harness::new();

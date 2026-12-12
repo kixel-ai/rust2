@@ -149,7 +149,7 @@ fn main() {
 	),
 	(
 		"macros/tests/expand.rs",
-		"#[test] fn expands() { assert_eq!(macros::answer!(), 42); }",
+		"#[test] fn expands() { assert_eq!(macros::answer!(), 42); let _ = helper::testing(); }",
 	),
 	(
 		"macros/Cargo.toml",
@@ -336,7 +336,11 @@ pub fn scrub(command: &mut Command) {
 		command.env_remove(name);
 	}
 	for (name, _) in std::env::vars() {
-		if name.starts_with("CARGO_PROFILE_") || name.starts_with("CARGO_PKG_") || name == "CARGO_MANIFEST_DIR" {
+		if name.starts_with("CARGO_PROFILE_")
+			|| name.starts_with("CARGO_PKG_")
+			|| name.starts_with("CARGO_UNSTABLE_")
+			|| name == "CARGO_MANIFEST_DIR"
+		{
 			command.env_remove(name);
 		}
 	}

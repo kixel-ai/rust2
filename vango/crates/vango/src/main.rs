@@ -196,7 +196,16 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		command == UnitCommand::Test,
 	)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
-	let graph = unit::build(&workspace, &resolved, &profiles, command, common.release, &roots)?;
+	let graph = unit::build(
+		&workspace,
+		&resolved,
+		&profiles,
+		command,
+		common.release,
+		// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
+		config.panic_abort_tests && toolchain.unstable,
+		&roots,
+	)?;
 	let profile_dir = graph
 		.units
 		.first()
