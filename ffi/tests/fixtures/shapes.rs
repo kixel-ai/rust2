@@ -1642,7 +1642,8 @@ impl Built {
 		};
 		assert!(
 			wrong.is_empty() && lines.len() == expected.len(),
-			"{language}'s round trips differ from native Rust's in {} of {} lines, {} printed{drawn}:\n{wrong}{}",
+			"{language}'s round trips of {} differ from native Rust's in {} of {} lines, {} printed{drawn}:\n{wrong}{}",
+			self.name(),
 			wrong.lines().count(),
 			expected.len(),
 			lines.len(),
@@ -3227,9 +3228,11 @@ fn gated() -> &'static Built {
 /// it returns with them.
 fn nightly_shapes() -> &'static (Vec<Shape>, u64) {
 	static SHAPES: std::sync::OnceLock<(Vec<Shape>, u64)> = std::sync::OnceLock::new();
+	static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 	SHAPES.get_or_init(|| {
 		let mut all = shapes(SAMPLES);
-		let seed = day_seed();
+		// One seed for the run, which every test process shares, though it crosses midnight.
+		let seed = *crate::TESTS.once(&SEED, "seed", day_seed);
 		eprintln!("the nightly's new shapes are drawn from seed {seed}: RUST2_SHAPES_SEED={seed} reproduces them");
 		all.extend(drawn(seed, SAMPLES));
 		(all, seed)
@@ -3237,9 +3240,9 @@ fn nightly_shapes() -> &'static (Vec<Shape>, u64) {
 }
 
 /// How many shapes each of the nightly's crates holds. Every compile of a crate's glue,
-/// binding, and drivers grows with it, and a test compiles one at a time, so four tests at
-/// once fit the nightly runner's 16 GB however many shapes the nightly samples: 952 shapes
-/// in one crate take 10 GB in `cc1plus` beside 6.6 GB in `rustc`.
+/// binding, and drivers grows with it, and a test compiles one at a time: 952 shapes in one
+/// crate took 10 GB in `cc1plus` beside 6.6 GB in `rustc`, past the nightly runner's 16 GB,
+/// while four tests on crates of 128 took under 2 GB each.
 const CHUNK: usize = 128;
 
 /// The nightly's crate `k` of [`CHUNK`] shapes, built once. Its builds share their target
@@ -3266,7 +3269,9 @@ fn chunks() -> usize {
 const SAMPLES: usize = 64;
 
 /// The nightly's round trip of every crate in `language`, from a crate of its own: the
-/// tests running at once each build a different one rather than wait on the same.
+/// tests running at once each start on a different one, so one's drivers compile while
+/// another's crate builds, rather than all waiting on the same. Their cargo builds still
+/// take turns at the target directories they share.
 fn round_trip_all(language: &str, index: usize) {
 	let n = chunks();
 	for k in (0..n).map(|k| (k + index) % n) {

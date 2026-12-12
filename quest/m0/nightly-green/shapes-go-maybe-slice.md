@@ -12,11 +12,11 @@ Found by [#1643](https://github.com/kixel-ai/rust2/pull/1643), whose runner prob
 ./main.go:4603:59: in call to someOfNested, type []*std.Option[uint] of one(s.Make54(1)) does not match *std.Option[T] (cannot infer T)
 ```
 
-- The `Kind::Maybe` arm of `go()` picks `someOfNested` whenever `Make`'s Go result type contains `std.Option[`, which also matches a slice (or map) of options. That wrapper takes a `*std.Option[T]`, so the driver does not compile.
+- The `Kind::Maybe` arm of `go()` takes the `std.Option[` it finds anywhere in `Maybe`'s parameter, and in `Make`'s result, as the parameter's own `Option`. For this shape `Make` returns `[]*std.Option[uint]` and `Maybe` takes a pointer to that slice (`*[]*std.Option[uint]`), so the `std.Option[` is the slice's element type. The arm still picks `someOfNested`, which takes a `*std.Option[T]`, and the driver does not compile.
 - Before #1643 the job never reached the build: `go` ran past its 50-minute bound or the runner shut down first.
 
 Steps:
 
 - Add `Vec<Option<Option<usize>>>` to `gate()` so `just ci` covers it.
-- Choose the wrapper from the parameter's held type rather than a substring of `Make`'s: where `Make` returns the held type itself, wrap it in `std.Some` (`someOfNested` only where `Make` returns a `*std.Option[T]` of it), and keep the handle cases as they are.
+- Branch on the parameter's outer type rather than a substring: only a parameter that is itself `*std.Option[...]` takes an option wrapper (`someOf`, `someOfNested`, or a handle's, as now). Any other, such as `*[]*std.Option[uint]`, takes the address of `Make`'s value, `ptr(...)`.
 - Validate with `RUST2_SHAPES_SEED=20261211 just ffi shapes` reaching the Go program.
