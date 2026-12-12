@@ -1,19 +1,19 @@
-# [S] Decouple ts CI lane from ffi edits in sh/dispatch.sh
+# [S] Measure and narrow ts CI coupling to ffi edits in sh/dispatch.sh
 
 ## Goal
 
-Stop running the entire `ts` CI lane on every edit to `ffi/` by removing `ffi/(Cargo.toml|c/|ir/|src/|runtime/|std/|release/std.json)` from `scope[ts]` in `sh/dispatch.sh`, using a pinned prebuilt `zlib-rs` WASM fixture artifact for `nightly/ts/tests` on PRs while keeping live `rust2-ffi` -> `rust2-ts` interop verification in nightly and the `ffi` lane.
+Measure the `ts` CI lane's actual CPU on `ffi`-only PRs and eliminate unnecessary full `ts` test runs triggered by unrelated `ffi/` edits in `sh/dispatch.sh:108-110` without sacrificing PR-time coverage of the `rust2-ffi` -> `rust2-ts` (`flate` / `@rust2/std`) boundary.
 
-Non-goals: dropping `rust2-wasm` + `rust2-ts` interop coverage (it stays tested against the pinned artifact on every `ts` run and regenerated live on nightly/`ffi` boundary checks), or changing `rust2-ts`'s runtime behavior.
+Non-goals: letting breaking changes to `ffi/src/web.rs` or `@rust2/std` merge green and break nightly, dropping `rust2-wasm` + `rust2-ts` interop coverage, or changing `rust2-ts`'s runtime behavior.
 
 ## Plan
 
-Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`):
-- ✅ Break the `ffi -> ts` CI coupling in `sh/dispatch.sh:108-110` so `ffi` PRs stop paying a full `ts` test run solely to regenerate `nightly/ts`'s `zlib-rs` WASM fixture.
+Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`, tightened in PR review):
+- ✅ Measure how much CPU `scope[ts]` in `sh/dispatch.sh:108-110` spends on `ffi/`-only PRs, then narrow the `ffi -> ts` trigger so unrelated `ffi/` edits (such as Python/Kotlin/Swift/Go/C++ generators) stop running the full `ts` suite while preserving PR-time verification of the web/std boundary that `nightly/ts/tests/fixtures.rs`'s `flate` fixture actually consumes.
 
 Implementation:
-- Inspect how `nightly/ts/tests` currently builds `zlib-rs`'s WASM module via `rust2-ffi`, `rust2-c`, and `rust2-std` (triggered by `scope[ts]` in `sh/dispatch.sh:108-110`).
-- Commit or fetch a deterministic, version-checked prebuilt `zlib-rs` WASM fixture bundle (`.wasm` + generated `.js`/`.d.ts`) used by `nightly/ts/tests` by default, with a dedicated `just` target / env toggle (e.g. `RUST2_TS_LIVE_FFI=1`) that regenerates it live from `rust2-ffi`.
-- Remove the `ffi/` path patterns from `scope[ts]` in `sh/dispatch.sh` (keeping `nightly/(ts|driver|extract)/` and `step/`), and verify `sh/coverage.py` passes with zero unclaimed or misrouted paths.
-- Keep live `rust2-ffi` regeneration of the `zlib-rs` fixture checked in the nightly workflow (and whenever `@rust2/std` ABI changes) so cross-tool boundary drift is caught automatically without taxing every `ffi/` PR.
-- Verify with `sh/dispatch.sh` dry-runs that an `ffi/`-only diff triggers `ffi` (and `c`/`ir` as appropriate) without triggering `ts`, while a `nightly/ts/` diff still triggers `ts`.
+- **Measure first:** time `sh/dispatch.sh`'s `ts` lane on `ffi/`-only diffs (and break down `flate` WASM export vs the rest of `nightly/ts/tests`).
+- **Narrow `scope[ts]` and split the interop smoke test:**
+  - Restrict `ffi/` paths in `scope[ts]` (or a lightweight `ts-ffi-interop` sub-check) to the exact web/std/C-ABI boundary files `nightly/ts/tests/fixtures.rs`'s `flate` build reads (`ffi/src/web.rs`, `ffi/runtime/{std,rt}.ts`, `ffi/c/`, `ffi/ir/`, `ffi/std/`, `ffi/release/std.json` — and after [ffi-split](/quest/m1/ffi-split/README.md), only `rust2-js`/`rust2-wasm`/`rust2-c`/`rust2-ir`/`rust2-std`), excluding Python/Kotlin/Swift/Go/C++/Node-only backend edits.
+  - Run only the focused `flate` interop test when only those `ffi/` boundary files change (rather than the entire `rust2-ts` translator suite), keeping the full `ts` suite triggered on `nightly/(ts|driver|extract)/` and `step/`.
+  - Verify `sh/coverage.py` and `sh/dispatch.sh` dry-runs confirm Python/Kotlin/Swift/Go/C++ edits do not trigger `ts`, while `ffi/src/web.rs` / `@rust2/std` edits still run PR-time `flate` interop checks.

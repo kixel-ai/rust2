@@ -10,7 +10,7 @@ Non-goals: `std.scopedAsync` (moved alongside `std.scoped` to [ffi-ergonomics/ts
 
 Decided 2026-12-07 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
 - ✅ Add `call.withSignal(signal)` on `std.Call<T>` rather than a trailing `options?: { signal?: AbortSignal }` parameter on every exported async function, preserving 1:1 parameter arity across web, Node, and `rust2-ts` (rejected: trailing options parameter).
-- ✅ Limit `Symbol.asyncDispose` (`await using`) to `std.scopedAsync` / `AsyncDisposableStack` integration, keeping Rust `Drop` strictly on `Symbol.dispose` (rejected: auto-wiring Rust `async fn close` methods).
+- ✅ Keep Rust `Drop` strictly on `Symbol.dispose` (never auto-wiring Rust `async fn close` methods; `std.scopedAsync` / `Symbol.asyncDispose` moves alongside `std.scoped` to [ts-ergonomics](/quest/m2/ffi-ergonomics/ts-ergonomics.md)).
 - ✅ Unify transferable owned byte arrays as standalone `Uint8Array<ArrayBuffer>` (never sharing an 8 KiB slab across `rust2-ts` boundaries, which [prune-std-and-boundary-ref](/quest/m2/ts-simplify/prune-std-and-boundary-ref.md) enforces by emitting non-slab buffers at `rust2-ts` crate boundaries) and borrowed `&[u8]` as `ReadonlyBytes` (`Ref<[u8]>` with `.slice(): Uint8Array<ArrayBuffer>` and `std.copyBytes()`).
 
 Implementation and verification:
