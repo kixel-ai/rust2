@@ -401,9 +401,13 @@ each language, published once by rust2, so two exports in one program share it: 
   subdirectory (Go 1.25), from [`site/`](site): one page per module path, the path below the
   host with `.html`, which `package.py std --check` holds to the module, so a new ABI's
   `std/v<N>.html` lands with it. The Cloudflare Pages project `rust2-kixel-ai`, in the
-  account holding kixel.ai, serves `site/`; nothing deploys it yet, so after a change to
-  `site/` lands, deploy main's copy with `nix shell nixpkgs#wrangler -c wrangler pages deploy
-  ffi/release/site --project-name rust2-kixel-ai --branch main`. A go
+  account holding kixel.ai, serves `site/`, which [`site.yml`](/.github/workflows/site.yml) deploys with
+  wrangler on each push to main that changes it (or a dispatch on main), from the `site`
+  environment, which only main may deploy to, holding a Pages-edit-only `CLOUDFLARE_API_TOKEN` and
+  `CLOUDFLARE_ACCOUNT_ID`. It then runs [`verify_site.py`](verify_site.py), which fetches each page from
+  `https://rust2.kixel.ai` at its path with `?go-get=1` and fails unless it answers 200 with that
+  page's own `go-import` tag, retrying for the edge to revalidate, so a deploy that detached the
+  domain fails loudly. A go
   command older than 1.25 cannot read that field, so it fetches the module only through a
   proxy such as Go's default, not directly (`GOPROXY=direct`, or `rust2.kixel.ai` in
   `GOPRIVATE`). The Kotlin package's classes, which a newer kotlinc

@@ -1,0 +1,52 @@
+name: rust2-site
+
+# Deploys ffi/release/site, rust2.kixel.ai's go-import pages (ffi/release/README.md, "std packages"),
+# to the Cloudflare Pages project rust2-kixel-ai on each push to main that changes it, and on a
+# dispatch on main to redeploy. The `site` environment admits only main, never a pull request, and
+# holds a Pages-edit-only Cloudflare token. After the deploy, ffi/release/verify_site.py fetches every page
+# from the domain itself, so a deploy that left the domain detached or serving another page fails
+# the run instead of breaking `go get` quietly.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ffi/release/site/**
+      - ffi/release/verify_site.py
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The last deploy to run is the newest, so a queued run is never cancelled for a running one.
+concurrency:
+  group: site-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy rust2.kixel.ai
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: site
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      # The flake's nixpkgs, so the wrangler that runs is the one the lock pins.
+      - name: Deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: >-
+          nix shell --inputs-from . nixpkgs#wrangler --command
+          wrangler pages deploy ffi/release/site --project-name rust2-kixel-ai --branch main
+
+      - name: Verify the domain serves each page
+        run: python3 -I ffi/release/verify_site.py https://rust2.kixel.ai
