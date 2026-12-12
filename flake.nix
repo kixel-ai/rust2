@@ -267,6 +267,7 @@
                   members = [
                     ./ffi/c
                     ./ffi/ir
+                    ./ffi/pack
                     ./ffi/std
                     ./release
                     ./step
