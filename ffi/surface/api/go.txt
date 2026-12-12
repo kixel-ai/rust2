@@ -198,6 +198,7 @@ func Marked(apiMarked *Mark) (uint64, error)
 func MarkerY() int32
 func Measured(f func() uint) uint
 func Named(name p_std.Str) *p_std.Str
+func NamesListed(named *p_rt.Tuple2[*Counter, []p_rt.Tuple2[uint32, p_std.Str]]) (*p_rt.Tuple2[*Counter, []p_rt.Tuple2[uint32, p_std.Str]], error)
 func Negated(f func() int) int
 func NegatedWide(v p_std.I128) p_std.I128
 func NextChar(c p_std.Scalar) *p_std.Scalar
@@ -1054,9 +1055,11 @@ func CounterSeededPolarPoint(name p_std.Str, from PolarPoint) *Counter
 func CounterSeededSize(name p_std.Str, from p_dep.Size) *Counter
 func CounterSeededWrapU32(name p_std.Str, from WrapU32) *Counter
 func Counters(names []p_std.Str) []*Counter
+func NamesSorted(named p_rt.Tuple2[*Counter, map[uint32]p_std.Str]) (*Counter, []p_rt.Tuple2[uint32, p_std.Str], error)
 func NewCounter(name p_std.Str, start uint64) *Counter
 func Numbered(names []p_std.Str) []*Counter
 func Only(counter *Counter) (*Counter, error)
+func Regroup(outer p_rt.Tuple2[*Counter, p_rt.Tuple2[*Counter, uint32]]) (uint32, p_rt.Tuple2[uint32, *Counter], *Counter, error)
 func ReturnMoved(counter *Counter, fail bool) (*Counter, error)
 func (self *Counter) Add(n uint64) (uint64, error)
 func (self *Counter) AddTo(other_ *Counter) (bool, error)
@@ -1067,6 +1070,7 @@ func (self *Counter) Edited() (bool, error)
 func (self *Counter) Get() (uint64, error)
 func (self *Counter) GoString() string
 func (self *Counter) Halves() (*Counter, []uint32, error)
+func (self *Counter) HalvesListed() (*Counter, []uint32, error)
 func (self *Counter) IntoLabel(at *Point) (Label, error)
 func (self *Counter) IntoSum(close_ uint64) (uint64, error)
 func (self *Counter) Is(name p_std.Str) (bool, error)

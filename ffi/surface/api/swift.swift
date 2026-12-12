@@ -49,43 +49,27 @@ public struct FixedArray3<Element>: Swift.RandomAccessCollection, Swift.MutableC
 extension FixedArray3: Swift.Equatable where Element: Swift.Equatable {}
 extension FixedArray3: Swift.Hashable where Element: Swift.Hashable {}
 extension FixedArray3: Swift.Sendable where Element: Swift.Sendable {}
-@frozen public struct TupleCounterCounter: ~Copyable, Sendable {
-	public var _0: Counter
-	public var _1: Counter
-	@inlinable public init(_ _0: consuming Counter, _ _1: consuming Counter)
+@frozen public struct Tuple2<T0: ~Copyable, T1: ~Copyable>: ~Copyable {
+	public var _0: T0
+	public var _1: T1
+	@inlinable public init(_ _0: consuming T0, _ _1: consuming T1)
 }
-@frozen public struct TupleCounterMarkSeatChoice: ~Copyable, Sendable {
-	public var _0: Counter
-	public var _1: Mark
-	public var _2: Seat
-	public var _3: Choice
-	@inlinable public init(_ _0: consuming Counter, _ _1: Mark, _ _2: Seat, _ _3: Choice)
+extension Tuple2: Swift.Sendable where T0: Swift.Sendable & ~Copyable, T1: Swift.Sendable & ~Copyable {}
+@frozen public struct Tuple3<T0: ~Copyable, T1: ~Copyable, T2: ~Copyable>: ~Copyable {
+	public var _0: T0
+	public var _1: T1
+	public var _2: T2
+	@inlinable public init(_ _0: consuming T0, _ _1: consuming T1, _ _2: consuming T2)
 }
-@frozen public struct TupleCounterRefusal: ~Copyable, Sendable {
-	public var _0: Counter
-	public var _1: Refusal
-	@inlinable public init(_ _0: consuming Counter, _ _1: Refusal)
+extension Tuple3: Swift.Sendable where T0: Swift.Sendable & ~Copyable, T1: Swift.Sendable & ~Copyable, T2: Swift.Sendable & ~Copyable {}
+@frozen public struct Tuple4<T0: ~Copyable, T1: ~Copyable, T2: ~Copyable, T3: ~Copyable>: ~Copyable {
+	public var _0: T0
+	public var _1: T1
+	public var _2: T2
+	public var _3: T3
+	@inlinable public init(_ _0: consuming T0, _ _1: consuming T1, _ _2: consuming T2, _ _3: consuming T3)
 }
-@frozen public struct TupleCounterBytes: ~Copyable, Sendable {
-	public var _0: Counter
-	public var _1: Bytes
-	@inlinable public init(_ _0: consuming Counter, _ _1: Bytes)
-}
-@frozen public struct TupleCounterVecU32: ~Copyable, Sendable {
-	public var _0: Counter
-	public var _1: FixedArray2<Swift.UInt32>
-	@inlinable public init(_ _0: consuming Counter, _ _1: FixedArray2<Swift.UInt32>)
-}
-@frozen public struct TupleStringCounter: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: Counter
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming Counter)
-}
-@frozen public struct TupleStringJson: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: Json
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming Json)
-}
+extension Tuple4: Swift.Sendable where T0: Swift.Sendable & ~Copyable, T1: Swift.Sendable & ~Copyable, T2: Swift.Sendable & ~Copyable, T3: Swift.Sendable & ~Copyable {}
 public struct ArrayU8x4: Swift.Hashable, Swift.Sendable, Swift.MutableCollection, Swift.RandomAccessCollection {
 	@inlinable public init?(_ bytes: some Swift.Collection<Swift.UInt8>)
 	@inlinable public var startIndex: Swift.Int { get }
@@ -947,9 +931,9 @@ public enum Level: Sendable, CustomStringConvertible, Hashable, Comparable {
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
 public struct Board: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ counters: consuming UniqueArray<TupleStringCounter>) throws -> Board
-	@inlinable public consuming func intoCounters() throws -> UniqueArray<TupleStringCounter>
-	@inlinable public func ranked() throws -> UniqueArray<TupleStringCounter>
+	@inlinable public static func new(_ counters: consuming UniqueArray<Tuple2<Swift.String, Counter>>) throws -> Board
+	@inlinable public consuming func intoCounters() throws -> UniqueArray<Tuple2<Swift.String, Counter>>
+	@inlinable public func ranked() throws -> UniqueArray<Tuple2<Swift.String, Counter>>
 	@inlinable public func best() throws -> Counter
 }
 public struct Tab: ~Copyable, @unchecked Sendable {
@@ -1262,8 +1246,9 @@ public struct Counter: ~Copyable, @unchecked Sendable {
 	@inlinable public func addTo(_ other: inout Counter?) throws -> Swift.Bool
 	@inlinable public consuming func intoLabel(_ at: Point?) throws -> Label
 	@inlinable public mutating func rename(_ name: Swift.String) throws
-	@inlinable public consuming func split(_ at: Swift.UInt64) throws -> TupleCounterCounter
-	@inlinable public consuming func halves() throws -> TupleCounterVecU32
+	@inlinable public consuming func split(_ at: Swift.UInt64) throws -> Tuple2<Counter, Counter>
+	@inlinable public consuming func halves() throws -> Tuple2<Counter, FixedArray2<Swift.UInt32>>
+	@inlinable public consuming func halvesListed() throws -> Tuple2<Counter, [Swift.UInt32]>
 	@inlinable public func `is`(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public static func seededPoint(_ name: Swift.String, _ from: Point) -> Counter
 	@inlinable public static func seededCounter(_ name: Swift.String, _ from: borrowing Counter) throws -> Counter
@@ -1808,6 +1793,9 @@ public let WORD: Swift.UInt
 @inlinable public func readingBump(_ reading: inout Reading?)
 @inlinable nonisolated(nonsending) public func afterCounter(_ counter: borrowing Counter, _ first: @escaping @Sendable () async -> Void) async throws -> Swift.UInt64
 @inlinable public func advance(_ stage: Stage) -> Stage
+@inlinable public func namesSorted(_ named: consuming Tuple2<Counter, [Swift.UInt32: Swift.String]>) throws -> Tuple2<Counter, [(Swift.UInt32, Swift.String)]>
+@inlinable public func namesListed(_ named: consuming Tuple2<Counter, [(Swift.UInt32, Swift.String)]>?) throws -> Tuple2<Counter, [(Swift.UInt32, Swift.String)]>?
+@inlinable public func regroup(_ outer: consuming Tuple2<Counter, Tuple2<Counter, Swift.UInt32>>) throws -> Tuple3<Swift.UInt32, Tuple2<Swift.UInt32, Counter>, Counter>
 @inlinable public func only(_ counter: consuming Counter) throws -> Counter
 @inlinable public func widths(_ n: Swift.UInt64) -> (Swift.UInt8, Swift.Int16, Swift.UInt32, Swift.UInt64)
 @inlinable public func divide(_ a: Swift.UInt64, _ b: Swift.UInt64) throws -> (Swift.UInt64, Swift.UInt64)
@@ -1857,9 +1845,9 @@ public let WORD: Swift.UInt
 @inlinable public func reissue(_ ticket: Ticket, _ swap: @Sendable (Ticket) -> Ticket) -> Ticket
 @inlinable public func reissueLent(_ ticket: Ticket, _ swap: @Sendable (Ticket) -> Ticket) -> Ticket
 @inlinable public func seat(_ mark: Mark, _ row: Swift.UInt32) throws -> Seat
-@inlinable public func admit(_ entry: consuming TupleCounterMarkSeatChoice) throws -> Swift.UInt64
+@inlinable public func admit(_ entry: consuming Tuple4<Counter, Mark, Seat, Choice>) throws -> Swift.UInt64
 @inlinable public func choose(_ choice: Choice) throws -> Swift.UInt64
-@inlinable public func heft(_ marked: (Mark, Bytes), _ lent: Parcel, _ moved: consuming TupleCounterBytes) throws -> Swift.UInt64
+@inlinable public func heft(_ marked: (Mark, Bytes), _ lent: Parcel, _ moved: consuming Tuple2<Counter, Bytes>) throws -> Swift.UInt64
 @inlinable public func spend(_ e: consuming Counter, _ it: consuming Counter) throws -> Swift.UInt64
 @inlinable public func isKept(_ status: Status) -> Swift.Bool
 @inlinable public func attempt(_ check: @Sendable () throws -> Void) throws
@@ -2052,8 +2040,8 @@ public let WORD: Swift.UInt
 @inlinable public func longest(_ words: [Swift.String]) -> Swift.UInt
 @inlinable public func encode(_ value: borrowing Json) throws -> Swift.String
 @inlinable public func tagged(_ doc: consuming Json, _ tag: Swift.String) throws -> Json
-@inlinable public func entries(_ entries: consuming UniqueArray<TupleStringJson>, _ tag: Swift.String) throws -> UniqueArray<TupleStringJson>
-@inlinable public func sections(_ entries: consuming UniqueArray<TupleStringJson>) throws -> UniqueArray<TupleStringJson>
+@inlinable public func entries(_ entries: consuming UniqueArray<Tuple2<Swift.String, Json>>, _ tag: Swift.String) throws -> UniqueArray<Tuple2<Swift.String, Json>>
+@inlinable public func sections(_ entries: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws -> UniqueArray<Tuple2<Swift.String, Json>>
 @inlinable public func now() -> Instant
 @inlinable public func later(_ at: Instant, _ by: RustDuration) throws -> Instant
 @inlinable public func since(_ later: Instant, _ earlier: Instant) throws -> RustDuration
@@ -2066,7 +2054,7 @@ public let WORD: Swift.UInt
 @inlinable public func nexts(_ v4: SocketAddrV4, _ v6: SocketAddrV6) -> (SocketAddrV4, SocketAddrV6)
 @inlinable public func nextIps(_ v4: Ipv4Addr, _ v6: Ipv6Addr) -> (Ipv4Addr, Ipv6Addr)
 @inlinable public func flip(_ ip: IpAddr) -> IpAddr
-@inlinable public func reasons(_ pairs: consuming UniqueArray<TupleCounterRefusal>, _ last: consuming TupleCounterRefusal?) throws -> Swift.String
+@inlinable public func reasons(_ pairs: consuming UniqueArray<Tuple2<Counter, Refusal>>, _ last: consuming Tuple2<Counter, Refusal>?) throws -> Swift.String
 @inlinable public func excuse(_ note: Bytes, _ entry: (Bytes, Refusal)) throws -> Swift.UInt
 @inlinable public func relay(_ log: any Log, _ refusals: [Refusal]) throws -> Swift.UInt32
 @inlinable public func refuse(_ reason: Swift.String) throws -> Swift.UInt32
