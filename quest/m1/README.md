@@ -3,7 +3,7 @@
 ## Goal
 
 Work that `moq` (and `kixel-ai/code`) is waiting on now:
-- [rust2-ffi](/ffi/README.md): [ffi-split](/quest/m1/ffi-split/README.md) (stable per-language crates over `rust2-ir`), [ffi-refs](/quest/m1/ffi-refs/README.md) (core `std_ref` ABI, extractor region rules, C backend, and lazy iterators), [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) (per-language `Ref`/`RefMut` and native borrow/error surfaces wired directly into each split crate), [ffi-rs](/quest/m1/ffi-rs/README.md) (`check-once`, `mut-containers`, `moq-packages`), and v1 FFI correctness/runtime fixes.
+- [rust2-ffi](/ffi/README.md): [ffi-split](/quest/m1/ffi-split/README.md) (stable per-language crates over `rust2-ir`), [ffi-refs](/quest/m1/ffi-refs/README.md) (core `std_ref` ABI, extractor region rules, C backend, and lazy iterators), [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) (per-language `Ref`/`RefMut` and native borrow/error surfaces wired directly into each split crate), [ffi-rs](/quest/m1/ffi-rs/README.md) (`mut-containers`, `moq-packages`), and v1 FFI correctness/runtime fixes.
 - [web](/quest/m1/web/README.md): shipping web runtime (`unload()`, `+simd128`), `@rust2/std` Web Platform ergonomics, and Web Streams adapters.
 - [ts-simplify](/quest/m1/ts-simplify/README.md): slimming `rust2-ts` and aligning its public crate boundaries with `@rust2/std` ABI 2 (`ReadonlyBytes`, non-slab transferable `Uint8Array<ArrayBuffer>`, `std.Call<T>`).
 - [rust2-release](/release/README.md): PR-based `fix`/`additive`/`breaking` release flows replacing `release-plz`.

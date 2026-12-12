@@ -68,7 +68,8 @@ export function from$convert_From_ref_str_wasm_bindgen_JsValue(s: string): rs.Js
 }
 
 export function from$convert_From_String_wasm_bindgen_JsValue(s: rs.String): rs.JsValue {
-	return fromStr$wasm_bindgen_JsValue(s.v);
+	const _2: string = s.v;
+	return fromStr$wasm_bindgen_JsValue(_2);
 }
 
 export function asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self: rs.JsValue): rs.JsValue {
@@ -76,15 +77,18 @@ export function asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(se
 }
 
 export function from$convert_From_i32_wasm_bindgen_JsValue(n: rs.i32): rs.JsValue {
-	return fromF64$wasm_bindgen_JsValue(n + 0 as rs.f64);
+	const _2: rs.f64 = n + 0 as rs.f64;
+	return fromF64$wasm_bindgen_JsValue(_2);
 }
 
 export function from$convert_From_u32_wasm_bindgen_JsValue(n: rs.u32): rs.JsValue {
-	return fromF64$wasm_bindgen_JsValue(n + 0 as rs.f64);
+	const _2: rs.f64 = n + 0 as rs.f64;
+	return fromF64$wasm_bindgen_JsValue(_2);
 }
 
 export function from$convert_From_f64_wasm_bindgen_JsValue(n: rs.f64): rs.JsValue {
-	return fromF64$wasm_bindgen_JsValue(n);
+	const _2: rs.f64 = n;
+	return fromF64$wasm_bindgen_JsValue(_2);
 }
 
 export function from$convert_From_u64_wasm_bindgen_JsValue(arg: rs.u64): rs.JsValue {
@@ -93,7 +97,8 @@ export function from$convert_From_u64_wasm_bindgen_JsValue(arg: rs.u64): rs.JsVa
 
 export function fmt$fmt_Debug_wasm_bindgen_JsValue(self: rs.JsValue, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const part = asDebugString$wasm_bindgen_JsValue(self);
-	return rs.fmtWriteFmt(f, ["JsValue(", (f: rs.Formatter) => rs.fmtPad(f, part.v), ")"]);
+	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
+	return rs.fmtWriteFmt(f, ["JsValue(", args3[0], ")"]);
 }
 
 /**
@@ -108,8 +113,14 @@ export function unwrapThrow$wasm_bindgen_UnwrapThrowExt_String_Option_String(sel
 	const _9: string = loc.file;
 	const _11: rs.u32 = loc.line;
 	const _13: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, "called `Option::unwrap_throw()` on a `None` value"), (f: rs.Formatter) => rs.fmtPad(f, _9), (f: rs.Formatter) => rs.u32Display(_11, f), (f: rs.Formatter) => rs.u32Display(_13, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _16: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, "called `Option::unwrap_throw()` on a `None` value");
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _9);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_11, f);
+	const args3 = [_16, _17, _18, (f: rs.Formatter) => rs.u32Display(_13, f)];
+	const _5: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _5;
+	const _23: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_23));
 }
 
 /**
@@ -124,8 +135,14 @@ export function unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_futures_closure0
 	const _9: string = loc.file;
 	const _11: rs.u32 = loc.line;
 	const _13: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, "called `Option::unwrap_throw()` on a `None` value"), (f: rs.Formatter) => rs.fmtPad(f, _9), (f: rs.Formatter) => rs.u32Display(_11, f), (f: rs.Formatter) => rs.u32Display(_13, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _16: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, "called `Option::unwrap_throw()` on a `None` value");
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _9);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_11, f);
+	const args3 = [_16, _17, _18, (f: rs.Formatter) => rs.u32Display(_13, f)];
+	const _5: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _5;
+	const _23: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_23));
 }
 
 /**
@@ -140,8 +157,14 @@ export function unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_futures_closure0
 	const _9: string = loc.file;
 	const _11: rs.u32 = loc.line;
 	const _13: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, "called `Option::unwrap_throw()` on a `None` value"), (f: rs.Formatter) => rs.fmtPad(f, _9), (f: rs.Formatter) => rs.u32Display(_11, f), (f: rs.Formatter) => rs.u32Display(_13, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _16: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, "called `Option::unwrap_throw()` on a `None` value");
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _9);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_11, f);
+	const args3 = [_16, _17, _18, (f: rs.Formatter) => rs.u32Display(_13, f)];
+	const _5: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _5;
+	const _23: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_23));
 }
 
 /**
@@ -156,8 +179,14 @@ export function unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_run_closure0_Opt
 	const _9: string = loc.file;
 	const _11: rs.u32 = loc.line;
 	const _13: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, "called `Option::unwrap_throw()` on a `None` value"), (f: rs.Formatter) => rs.fmtPad(f, _9), (f: rs.Formatter) => rs.u32Display(_11, f), (f: rs.Formatter) => rs.u32Display(_13, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _16: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, "called `Option::unwrap_throw()` on a `None` value");
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _9);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_11, f);
+	const args3 = [_16, _17, _18, (f: rs.Formatter) => rs.u32Display(_13, f)];
+	const _5: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _5;
+	const _23: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_23));
 }
 
 /**
@@ -173,8 +202,14 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Prom
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, message), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
 }
 
 /**
@@ -190,8 +225,83 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Prom
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, message), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_AudioDecoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_AudioDecoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_AudioEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_AudioEncoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoDecoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoDecoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
 }
 
 /**
@@ -207,8 +317,14 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Prom
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, message), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
 }
 
 /**
@@ -224,8 +340,14 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Prom
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, message), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
 }
 
 /**
@@ -241,8 +363,83 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Prom
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, message), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_AudioDecoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_AudioDecoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_AudioEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_AudioEncoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoDecoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoDecoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
 }
 
 /**
@@ -258,8 +455,14 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Prom
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, message), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
 }
 
 /**
@@ -275,8 +478,14 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_harness_closures_closure
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, message), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
 }
 
 /**
@@ -292,8 +501,14 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_wasm_bindgen_closure_Was
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, message), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]).v));
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
 }
 
 /**
@@ -309,8 +524,15 @@ export function unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_
 	const _10: string = loc.file;
 	const _12: rs.u32 = loc.line;
 	const _14: rs.u32 = loc.col;
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, "called `Result::unwrap_throw()` on an `Err` value"), (f: rs.Formatter) => rs.fmtPad(f, _10), (f: rs.Formatter) => rs.u32Display(_12, f), (f: rs.Formatter) => rs.u32Display(_14, f), (f: rs.Formatter) => fmt$fmt_Debug_wasm_bindgen_JsValue(err, f)];
-	rs.jsThrow(new rs.global.Error(rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], "): ", args3[4]]).v));
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, "called `Result::unwrap_throw()` on an `Err` value");
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_14, f);
+	const args3 = [_18, _19, _20, _21, (f: rs.Formatter) => fmt$fmt_Debug_wasm_bindgen_JsValue(err, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], "): ", args3[4]]);
+	const msg: rs.String = _6;
+	const _26: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_26));
 }
 
 //# sourceMappingURL=wasm_bindgen.ts.map

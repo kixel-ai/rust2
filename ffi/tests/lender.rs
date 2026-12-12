@@ -197,9 +197,10 @@ mod home {
 	//! another thread's call as that thread, which the borrow the waited-on call holds refuses.
 	//! A value that is not `Send` is used on its home alone, so its borrows there share one id.
 
-	use super::rt::{Object, Status, Thread, Unsent};
+	use super::rt::{Object, Raised, Status, Thread, Unsent};
 	use std::cell::Cell;
 	use std::ffi::c_void;
+	use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 	use std::sync::mpsc;
 
 	/// A value that is `Send` but not `Sync`, borrowed on one thread at a time.
@@ -341,5 +342,39 @@ mod home {
 		unsafe { a.run(|| Pinned::free(pinned)) };
 		Thread::release(a);
 		Thread::release(b);
+	}
+
+	/// A failed check unwinding out of a call on a home, as a Kotlin closure's, unwinds on in
+	/// the thread waiting on it, through a home waiting in turn, which then serves the next.
+	#[test]
+	fn a_raised_check_unwinds_to_the_waiter() {
+		fn raise() -> u32 {
+			assert!(Thread::carries(), "a home's call carries what it raises");
+			resume_unwind(Box::new(Raised(Box::new(7u32))))
+		}
+		let (a, b) = (Thread::home(), Thread::home());
+		// SAFETY: homes, and the calls capture only the homes, which are `Sync`.
+		let caught = catch_unwind(AssertUnwindSafe(|| unsafe { a.run(|| b.run(raise)) }));
+		let raised = caught
+			.expect_err("the check unwinds to the caller")
+			.downcast::<Raised>();
+		assert_eq!(raised.expect("as raised").0.downcast_ref::<u32>(), Some(&7));
+		assert!(!Thread::carries(), "the caller is no home");
+		// SAFETY: as above.
+		assert_eq!(unsafe { a.run(|| b.run(|| 1)) }, 1, "the homes serve the next call");
+		Thread::release(a);
+		Thread::release(b);
+	}
+
+	/// A home a call took is given back however the call ends, so the next call takes it again.
+	#[test]
+	fn a_home_is_given_back_after_a_raised_check() {
+		// SAFETY: the calls capture nothing.
+		let first = unsafe { Thread::on_home(|| std::thread::current().id()) };
+		let caught = catch_unwind(|| unsafe { Thread::on_home(|| resume_unwind(Box::new(Raised(Box::new(()))))) });
+		assert!(caught.is_err_and(|raised| raised.is::<Raised>()));
+		// SAFETY: as above.
+		let again = unsafe { Thread::on_home(|| std::thread::current().id()) };
+		assert_eq!(first, again, "the home went idle once the call unwound");
 	}
 }

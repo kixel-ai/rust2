@@ -118,7 +118,15 @@ struct Done {
 	waiter: os::Thread,
 	/// The status holder the call left, as its status reaches the waiting thread.
 	holder: Carry,
+	/// The [`Raised`] the call unwound with, if any, which unwinds on in the waiting thread:
+	/// written before `ran`, and read once it is, as `run`'s result is.
+	raised: std::cell::UnsafeCell<Option<Box<dyn std::any::Any + Send>>>,
 }
+
+/// What a binding's failed check unwinds with, as a Kotlin closure's does: out of a call a
+/// home runs for another thread, it unwinds on in that thread, which waits below the call and
+/// throws it to the binding's caller. Any other panic on a home aborts there at once.
+pub struct Raised(pub Box<dyn std::any::Any + Send>);
 
 impl Job {
 	fn run(self) {
@@ -126,16 +134,23 @@ impl Job {
 			// SAFETY: queued for this thread, which owns it.
 			Job::Drop(dropped) => unsafe { (dropped.drop)(dropped.data) },
 			Job::Run(run) => {
-				// A panic would leave the waiting thread waiting forever, so it aborts, as
-				// one through the C ABI does.
 				let was = ACTING.with(|acting| acting.replace(run.caller));
+				let carried = CARRIES.with(|carries| carries.replace(true));
 				// SAFETY: the waiting thread keeps the call alive until `ran`.
-				if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { (run.call)(run.data) })).is_err() {
-					fail("a home", "a call panicked");
-				}
+				let ran = std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { (run.call)(run.data) }));
+				CARRIES.with(|carries| carries.set(carried));
 				ACTING.with(|acting| acting.set(was));
 				// SAFETY: as above; once `ran`, the waiter may return, so it is read first.
 				let done = unsafe { &*run.done };
+				if let Err(payload) = ran {
+					// A panic would leave the waiting thread waiting forever, so it aborts, as
+					// one through the C ABI does; a failed check unwinds on in the waiter.
+					if !payload.is::<Raised>() {
+						fail("a home", "a call panicked");
+					}
+					// SAFETY: the waiter reads it only once `ran`, which is set below.
+					unsafe { *done.raised.get() = Some(payload) };
+				}
 				let waiter = done.waiter.clone();
 				done.holder.keep();
 				done.ran.store(true, Ordering::Release);
@@ -154,6 +169,8 @@ impl Drop for Here {
 		if let Some(thread) = self.0.take() {
 			thread.exit();
 		}
+		// After what was queued ran, as that may use the borrows that stay on this thread.
+		super::exit_thread();
 	}
 }
 
@@ -162,6 +179,9 @@ thread_local!(static HERE: Here = const { Here(OnceCell::new(), Cell::new(false)
 // The id a home acts as, if not its own: its caller's in a call it runs, or a stand-in while
 // it waits on a call it made.
 thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
+
+// Whether this home runs a call another thread waits on, which carries a [`Raised`] back.
+thread_local!(static CARRIES: Cell<bool> = const { Cell::new(false) });
 
 /// The [`super::thread`] id this thread acts as for the handles it borrows, if a home acts
 /// as another: the caller of a call it runs, or a stand-in while it waits on a call it made,
@@ -253,6 +273,12 @@ impl Thread {
 			_ => false,
 		})
 		.unwrap_or(false)
+	}
+
+	/// Have this thread's record drop in its thread locals' teardown, so its id is marked
+	/// exited then.
+	pub(crate) fn watch_exit() {
+		let _ = HERE.try_with(|_| ());
 	}
 
 	/// Whether this is its thread.
@@ -436,6 +462,13 @@ impl Thread {
 		ACTING.with(|acting| acting.set(was));
 	}
 
+	/// Whether this thread is a home running a call another thread waits on: a [`Raised`]
+	/// unwinding out of it unwinds on in that thread, which a binding with no frame of its
+	/// own below on this one reads as somewhere to throw it.
+	pub fn carries() -> bool {
+		CARRIES.try_with(Cell::get).unwrap_or(false)
+	}
+
 	/// Whether this thread is a home.
 	pub fn homed() -> bool {
 		HERE.try_with(|here| here.0.get().is_some_and(|thread| thread.home))
@@ -453,7 +486,28 @@ impl Thread {
 		true
 	}
 
-	/// Run `f` on this home's thread, which this one waits for: at once if this is it.
+	/// Run `f` on a home no value lives on, which this thread waits for, then give the home
+	/// back, as [`Self::release`] does, however `f` ends.
+	///
+	/// # Safety
+	/// What `f` captures may be used on the home's thread while this waits.
+	pub unsafe fn on_home<R>(f: impl FnOnce() -> R) -> R {
+		struct Taken(Option<Arc<Thread>>);
+		impl Drop for Taken {
+			fn drop(&mut self) {
+				if let Some(home) = self.0.take() {
+					Thread::release(home);
+				}
+			}
+		}
+		let taken = Taken(Some(Self::home()));
+		let home = taken.0.as_deref().expect("taken until dropped");
+		// SAFETY: a home, and the caller's contract.
+		unsafe { home.run(f) }
+	}
+
+	/// Run `f` on this home's thread, which this one waits for: at once if this is it. A
+	/// [`Raised`] unwinding out of `f` there unwinds on here.
 	///
 	/// # Safety
 	/// It is a home, and what `f` captures may be used on its thread while this waits.
@@ -476,6 +530,7 @@ impl Thread {
 			ran: AtomicBool::new(false),
 			waiter: os::current(),
 			holder: Carry::new(),
+			raised: std::cell::UnsafeCell::new(None),
 		};
 		let run = Run {
 			call: invoker(&call),
@@ -502,6 +557,9 @@ impl Thread {
 			}
 		}
 		done.holder.give();
+		if let Some(raised) = done.raised.into_inner() {
+			std::panic::resume_unwind(raised);
+		}
 		// SAFETY: it ran, writing `out`.
 		unsafe { out.assume_init() }
 	}

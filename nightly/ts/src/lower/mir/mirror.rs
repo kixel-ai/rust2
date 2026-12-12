@@ -10,6 +10,10 @@
 //! the body holds it, such as in memory a parameter points at, a coroutine's state, or what
 //! the function returns, is refused, as is one an earlier run of the call made that may still
 //! be used.
+//!
+//! bytemuck's `cast_slice_mut` of a slice of numbers into its bytes copies them into a
+//! mirror the same way, an `rs.CastMirror`, written back into the numbers whose bytes
+//! changed.
 
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_index::bit_set::DenseBitSet;
@@ -31,6 +35,14 @@ const KEPT: &str = "a slice of one byte's place, which JS copies, kept where no 
 /// Why a slice of one byte's place that may still be used once its call makes another is
 /// refused.
 const AGAIN: &str = "a slice of one byte's place, which JS copies, that may still be used once the call makes another, which the variable written back from holds instead";
+
+/// Why a mutable cast of numbers into bytes kept where no local of the function holds it is
+/// refused.
+const CAST_KEPT: &str = "a cast of numbers into bytes, which JS copies, kept where no variable of the function holds it, such as in memory a parameter points at or in what the function returns, so the copy is never written back";
+
+/// Why a mutable cast of numbers into bytes that may still be used once its call makes
+/// another is refused.
+const CAST_AGAIN: &str = "a cast of numbers into bytes, which JS copies, that may still be used once the call makes another, which the variable written back from holds instead";
 
 /// The slices of one byte's place a body makes, and where each mirror is written back.
 #[derive(Default)]
@@ -77,8 +89,17 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 		}
 	}
 
-	/// Each call making a slice of one byte's place, its mirror's variable, and where that
-	/// is written back.
+	/// The cast of a slice of numbers into its bytes `func` makes, if bytemuck's
+	/// `cast_slice_mut` makes it, which is a mirror of them.
+	pub(super) fn cast_call(&self, func: &Operand<'tcx>) -> Option<crate::lower::bytemuck::Cast<'tcx>> {
+		let ty::FnDef(def_id, gargs) = *func.ty(&self.mir.local_decls, self.tcx).kind() else {
+			return None;
+		};
+		crate::lower::bytemuck::Cast::of(self.tcx, def_id, gargs.skip_binder()).filter(|c| c.mirrored())
+	}
+
+	/// Each call making a slice of one byte's place, or a mirror of a slice of numbers' bytes,
+	/// its mirror's variable, and where that is written back.
 	pub(super) fn find_mirrors(&mut self) {
 		let mir = self.mir;
 		let mut live = None;
@@ -93,16 +114,22 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 			else {
 				continue;
 			};
-			if data.is_cleanup || !self.byte_slice_call(func) {
+			if data.is_cleanup {
 				continue;
 			}
-			if self.byte_in_array(&args[0].node) {
+			let cast = self.cast_call(func).is_some();
+			if !cast && !self.byte_slice_call(func) {
+				continue;
+			}
+			if !cast && self.byte_in_array(&args[0].node) {
 				mirrors.views.insert(bb);
 				continue;
 			}
 			let site = mir.terminator_loc(bb);
 			let Some(held) = self.slice_holders(*destination) else {
-				mirrors.made.insert(bb, Made::Refused(KEPT));
+				mirrors
+					.made
+					.insert(bb, Made::Refused(if cast { CAST_KEPT } else { KEPT }));
 				continue;
 			};
 			// What may still hold the slice an earlier run of the call made, which the one
@@ -116,7 +143,9 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 				});
 				live.seek_after_primary_effect(site);
 				if held.iter().any(|h| live.get().contains(h)) {
-					mirrors.made.insert(bb, Made::Refused(AGAIN));
+					mirrors
+						.made
+						.insert(bb, Made::Refused(if cast { CAST_AGAIN } else { AGAIN }));
 					continue;
 				}
 			}
@@ -447,9 +476,15 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 	/// The slice of the byte at `p`, an `rs.Place`, that the call ending the block being
 	/// lowered makes, as its mirror's variable holds it.
 	pub(super) fn byte_slice_of(&mut self, p: Expr, span: rustc_span::Span) -> Expr {
+		self.mirrored(Expr::rs("byteMirror", vec![p]), span)
+	}
+
+	/// The slice of the mirror `made` makes, which the call ending the block being lowered
+	/// makes, as its mirror's variable holds it.
+	pub(super) fn mirrored(&mut self, made: Expr, span: rustc_span::Span) -> Expr {
 		match self.mirrors.made.get(&self.at.block) {
-			Some(Made::Var(name)) => Expr::ident(name).assign(Expr::rs("byteMirror", vec![p])).member("s"),
-			Some(Made::Unwritten) => Expr::rs("byteMirror", vec![p]).member("s"),
+			Some(Made::Var(name)) => Expr::ident(name).assign(made).member("s"),
+			Some(Made::Unwritten) => made.member("s"),
 			Some(&Made::Refused(why)) => self.err(span, why),
 			None => self.err(span, "a slice of one byte's place no call makes"),
 		}
@@ -476,7 +511,7 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 	fn mirror_flush(&mut self, names: Vec<String>, out: &mut Vec<Stmt>) {
 		let stmts = names
 			.into_iter()
-			.map(|name| StmtKind::Expr(Expr::rs("byteMirrorFlush", vec![Expr::ident(&name)])).at(None))
+			.map(|name| StmtKind::Expr(Expr::rs("mirrorFlush", vec![Expr::ident(&name)])).at(None))
 			.collect::<Vec<_>>();
 		if !stmts.is_empty() {
 			self.emit(stmts, false, out);

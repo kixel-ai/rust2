@@ -2178,24 +2178,24 @@ export function lentParam$u8(to: rs.Place<rs.u8>, data: rs.ByteSlice, out: rs.By
 	const other: rs.Place<rs.u8> = { v: undefined as never };
 	const by: rs.Place<rs.u8> = { v: undefined as never };
 	const r: rs.Place<rs.Place<rs.u8>> = { v: undefined as never };
-	let mirror!: rs.ByteMirror | undefined;
+	let mirror!: rs.Mirror | undefined;
 	const s: rs.ByteSlice = (mirror = rs.byteMirror(to)).s;
 	const _8: rs.u8 = make$conversions_Value_u8(data, 18);
 	const _7: rs.u8 = writeFirst$u8(s, _8);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	put$conversions_Value_u8(_7, out);
 	other.v = make$conversions_Value_u8(data, 19);
 	rs.idx(s, 0);
 	const swapped = s.data[s.start + 0];
 	s.data[s.start + 0] = other.v;
 	other.v = swapped;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	put$conversions_Value_u8(other.v, out);
 	rs.idx(s, 0);
 	const swapped2 = other.v;
 	other.v = s.data[s.start + 0];
 	s.data[s.start + 0] = swapped2;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	put$conversions_Value_u8(other.v, out);
 	const _30: rs.u8 = make$conversions_Value_u8(data, 20);
 	const _29: Uint8Array = Uint8Array.of(_30, make$conversions_Value_u8(data, 21));
@@ -2207,97 +2207,97 @@ export function lentParam$u8(to: rs.Place<rs.u8>, data: rs.ByteSlice, out: rs.By
 	const swapped3 = s.data[s.start + 0];
 	s.data[s.start + 0] = t.data[t.start + 1];
 	t.data[t.start + 1] = swapped3;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	rs.idx(t, 0);
 	rs.idx(s, 0);
 	const swapped4 = t.data[t.start + 0];
 	t.data[t.start + 0] = s.data[s.start + 0];
 	s.data[s.start + 0] = swapped4;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	rs.idx(t, 0);
 	put$conversions_Value_u8(t.data[t.start + 0], out);
 	rs.idx(t, 1);
 	put$conversions_Value_u8(t.data[t.start + 1], out);
 	rs.idx(s, 0);
 	const a: rs.ByteSlice = new rs.ByteSlice(s.data, s.start + 0, 1);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _77: Uint8Array = Uint8Array.of(make$conversions_Value_u8(data, 22));
 	const old4 = rs.byteSliceToArray(a);
 	a.data.set(_77, a.start);
 	const _76: Uint8Array = old4;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	put$conversions_Value_u8(_76[0], out);
 	by.v = make$conversions_Value_u8(data, 23);
 	rs.idx(s, 0);
 	const borrowed = s.start + 0;
 	r.v = rs.place(() => s.data[borrowed], (value) => s.data[borrowed] = value);
 	const _89: rs.Slice<rs.Place<rs.u8>> = rs.sliceOfPlace(r);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const old5 = rs.sliceReplaceAll(_89, [by]);
 	const _88: rs.Place<rs.u8>[] = old5;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _93: rs.u8 = make$conversions_Value_u8(data, 24);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	_88[0].v = _93;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	put$conversions_Value_u8(r.v.v, out);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	rs.idx(s, 0);
 	put$conversions_Value_u8(s.data[s.start + 0], out);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	rs.idx(s, 0);
 	const borrowed2 = s.data;
 	const borrowed3 = s.start + 0;
 	const _105: rs.Cell<rs.u8> = rs.cellOfPlace(rs.place(() => borrowed2[borrowed3], (value2) => borrowed2[borrowed3] = value2));
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _111: rs.u8 = make$conversions_Value_u8(data, 25);
 	const _104: rs.u8 = rs.cellReplace(_105, _111);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	put$conversions_Value_u8(_104, out);
 	rs.idx(s, 0);
 	const _115: rs.ByteSlice = new rs.ByteSlice(s.data, s.start + 0, 1);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _114: rs.Cell<Uint8Array> = rs.cellOfPlace(rs.partPlace(rs.byteSliceView(_115)));
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _121: Uint8Array = Uint8Array.of(make$conversions_Value_u8(data, 26));
 	const pointer = rs.byteSliceFrom(_114.v);
 	const old6 = rs.byteSliceToArray(pointer);
 	rs.byteSliceSet(pointer, _121);
 	const _113: Uint8Array = old6;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const old: rs.u8 = _113[0];
 	put$conversions_Value_u8(old, out);
 	rs.idx(s, 0);
 	const a2: rs.ByteSlice = new rs.ByteSlice(s.data, s.start + 0, 1);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _133: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceOne(a2, 1);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _134: Uint8Array = Uint8Array.of(make$conversions_Value_u8(data, 27));
 	const _132: Uint8Array = replaceFirst$u8(_133, _134);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const old2: rs.u8 = _132[0];
 	put$conversions_Value_u8(old2, out);
 	rs.idx(s, 0);
 	const _139: rs.ByteSlice = new rs.ByteSlice(s.data, s.start + 0, 1);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const b: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceOne(_139, 1);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _147: rs.Cell<Uint8Array[]> = rs.cellOfArraySlice(b);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _148: Uint8Array[] = [Uint8Array.of(make$conversions_Value_u8(data, 28))];
 	const pointer2 = rs.cellArray(_147, rs.arraySliceOf(rs.byteSliceFrom));
 	const old7 = rs.arraySliceCopy(pointer2);
 	rs.arraySliceSet(pointer2, _148);
 	const _146: Uint8Array[] = old7;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const old3: rs.u8 = _146[0][0];
 	put$conversions_Value_u8(old3, out);
 	rs.idx(s, 0);
 	s.data[s.start + 0] = other.v;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	rs.idx(s, 0);
 	put$conversions_Value_u8(s.data[s.start + 0], out);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 }
 
 /**
@@ -7038,7 +7038,7 @@ export function lentOne$u64(data: rs.ByteSlice, out: rs.ByteVec): void {
 export function lentOne$u8(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const a = new Uint8Array(1);
 	const c = new Uint8Array(1);
-	let mirror!: rs.ByteMirror | undefined;
+	let mirror!: rs.Mirror | undefined;
 	const _7: rs.u8 = make$conversions_Value_u8(data, 0);
 	const _8: rs.u8 = make$conversions_Value_u8(data, 3);
 	const _6: [rs.u8, rs.u8, rs.u8] = [_7, _8, make$conversions_Value_u8(data, 6)];
@@ -7063,7 +7063,7 @@ export function lentOne$u8(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _34: rs.ByteSlice = (mirror = rs.byteMirror(rs.place(() => borrowed.value, (value) => borrowed.value = value))).s;
 	const _36: rs.u8 = make$conversions_Value_u8(data, 7);
 	const old2: rs.u8 = writeFirst$u8(_34, _36);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	put$conversions_Value_u8(old2, out);
 	put$conversions_Value_u8(held.value, out);
 	const at = rs.idx(v, 1);
@@ -11413,22 +11413,22 @@ export function readStr$ref_str(s: string, out: rs.ByteVec): void {
 
 /** Writes `value` through a slice of one of whatever byte `b` points at. */
 export function fillOne(b: rs.Place<rs.u8>, value: rs.u8): void {
-	let mirror!: rs.ByteMirror | undefined;
+	let mirror!: rs.Mirror | undefined;
 	const _4: rs.ByteSlice = (mirror = rs.byteMirror(b)).s;
 	rs.byteSliceFill(_4, value);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 }
 
 /** Pushes the byte a slice of one of `b` reads, then adds `by` through it. */
 export function readAdd(b: rs.Place<rs.u8>, by: rs.u8, out: rs.ByteVec): void {
-	let mirror!: rs.ByteMirror | undefined;
+	let mirror!: rs.Mirror | undefined;
 	const s: rs.ByteSlice = (mirror = rs.byteMirror(b)).s;
 	const _6: rs.u8 = s.data[s.start + 0];
 	rs.byteVecPush(out, _6);
 	const _10: rs.u8 = s.data[s.start + 0];
 	const _9: rs.u8 = rs.u8WrappingAdd(_10, by);
 	s.data[s.start + 0] = _9;
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 }
 
 /** Adds `by` to the byte `s` holds, then gives it back, as an error if it is odd. */
@@ -11449,10 +11449,10 @@ export function addChecked(s: rs.ByteSlice, by: rs.u8): rs.Result<rs.u8, rs.u8> 
 
 /** [`add_checked`] of a slice of one of `b`, whose result it returns as is. */
 export function addThrough(b: rs.Place<rs.u8>, by: rs.u8): rs.Result<rs.u8, rs.u8> {
-	let mirror!: rs.ByteMirror | undefined;
+	let mirror!: rs.Mirror | undefined;
 	const _3: rs.ByteSlice = (mirror = rs.byteMirror(b)).s;
 	const _0: rs.Result<rs.u8, rs.u8> = addChecked(_3, by);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	return _0;
 }
 
@@ -11467,20 +11467,20 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	const b: rs.Place<rs.u8> = { v: undefined as never };
 	const r: rs.Place<rs.Place<rs.u8>> = { v: undefined as never };
 	let _295!: Uint8Array;
-	let mirror!: rs.ByteMirror | undefined;
-	let mirror10!: rs.ByteMirror | undefined;
-	let mirror11!: rs.ByteMirror | undefined;
-	let mirror12!: rs.ByteMirror | undefined;
-	let mirror13!: rs.ByteMirror | undefined;
-	let mirror14!: rs.ByteMirror | undefined;
-	let mirror2!: rs.ByteMirror | undefined;
-	let mirror3!: rs.ByteMirror | undefined;
-	let mirror4!: rs.ByteMirror | undefined;
-	let mirror5!: rs.ByteMirror | undefined;
-	let mirror6!: rs.ByteMirror | undefined;
-	let mirror7!: rs.ByteMirror | undefined;
-	let mirror8!: rs.ByteMirror | undefined;
-	let mirror9!: rs.ByteMirror | undefined;
+	let mirror!: rs.Mirror | undefined;
+	let mirror10!: rs.Mirror | undefined;
+	let mirror11!: rs.Mirror | undefined;
+	let mirror12!: rs.Mirror | undefined;
+	let mirror13!: rs.Mirror | undefined;
+	let mirror14!: rs.Mirror | undefined;
+	let mirror2!: rs.Mirror | undefined;
+	let mirror3!: rs.Mirror | undefined;
+	let mirror4!: rs.Mirror | undefined;
+	let mirror5!: rs.Mirror | undefined;
+	let mirror6!: rs.Mirror | undefined;
+	let mirror7!: rs.Mirror | undefined;
+	let mirror8!: rs.Mirror | undefined;
+	let mirror9!: rs.Mirror | undefined;
 	const at: (a0: rs.usize) => rs.u8 = (i2: rs.usize): rs.u8 => {
 		const _4: rs.u8 | undefined = rs.byteSliceGet(data, i2);
 		const _3: rs.u8 | undefined = _4;
@@ -11501,13 +11501,13 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	const borrowed = h;
 	const _38: rs.ByteSlice = (mirror = rs.byteMirror(rs.place(() => borrowed.tag, (value) => borrowed.tag = value))).s;
 	const _36: boolean = conversions_Cursor.readExact(cursor, _38);
-	rs.byteMirrorFlush(mirror);
+	rs.mirrorFlush(mirror);
 	const _35: rs.u8 = _36 ? 1 : 0;
 	rs.byteVecPush(out, _35);
 	const borrowed2 = h.pair;
 	const _44: rs.ByteSlice = (mirror2 = rs.byteMirror(rs.place(() => borrowed2[1], (value2) => borrowed2[1] = value2))).s;
 	const _42: boolean = conversions_Cursor.readExact(cursor, _44);
-	rs.byteMirrorFlush(mirror2);
+	rs.mirrorFlush(mirror2);
 	const _41: rs.u8 = _42 ? 1 : 0;
 	rs.byteVecPush(out, _41);
 	const _50: rs.ByteSlice = new rs.ByteSlice(h.bytes, 1, 1);
@@ -11521,7 +11521,7 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	rs.byteVecPush(out, _60);
 	const _64: rs.u8 = at(7);
 	rs.byteSliceFill(s, _64);
-	rs.byteMirrorFlush(mirror3);
+	rs.mirrorFlush(mirror3);
 	const _69: rs.u8 = at(8);
 	Header.bump(h, _69);
 	Header.put(h, out);
@@ -11529,20 +11529,20 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	const s2: rs.ByteSlice = (mirror4 = rs.byteMirror(rs.place(() => borrowed4.tag, (value4) => borrowed4.tag = value4))).s;
 	rs.idx(s2, 0);
 	s2.data[s2.start + 0] = s2.data[s2.start + 0] ^ 85;
-	rs.byteMirrorFlush(mirror4);
+	rs.mirrorFlush(mirror4);
 	const t: rs.ByteSlice = rs.byteSliceRange(s2, 0);
-	rs.byteMirrorFlush(mirror4);
+	rs.mirrorFlush(mirror4);
 	rs.idx(t, 0);
 	const _82: rs.u8 = t.data[t.start + 0];
 	const _81: rs.u8 = rs.intRotateLeft(_82, 1, 8, false);
 	rs.idx(t, 0);
 	t.data[t.start + 0] = _81;
-	rs.byteMirrorFlush(mirror4);
+	rs.mirrorFlush(mirror4);
 	const _91: rs.u8 = at(9);
 	const borrowed5 = h.pair;
 	const _94: rs.ByteSlice = (mirror5 = rs.byteMirror(rs.place(() => borrowed5[0], (value5) => borrowed5[0] = value5))).s;
 	_94.data.set(Uint8Array.of(_91), _94.start);
-	rs.byteMirrorFlush(mirror5);
+	rs.mirrorFlush(mirror5);
 	const _97: Uint8Array = Uint8Array.of(h.tag, h.pair[0]);
 	rs.iterExtendBytes(out, rs.iterSlice(_97), undefined, true);
 	const borrowed6 = h.pair;
@@ -11554,13 +11554,13 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	const swapped = _102.data[_102.start + 0];
 	_102.data[_102.start + 0] = _109.data[_109.start + 0];
 	_109.data[_109.start + 0] = swapped;
-	rs.byteMirrorFlush(mirror6);
-	rs.byteMirrorFlush(mirror7);
+	rs.mirrorFlush(mirror6);
+	rs.mirrorFlush(mirror7);
 	const borrowed8 = h;
 	const _116: rs.ByteSlice = (mirror8 = rs.byteMirror(rs.place(() => borrowed8.tag, (value8) => borrowed8.tag = value8))).s;
 	const _118: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(at(10)));
 	rs.byteSliceCopyFromSlice(_116, _118);
-	rs.byteMirrorFlush(mirror8);
+	rs.mirrorFlush(mirror8);
 	Header.put(h, out);
 	const borrowed9 = h;
 	const s3: rs.ByteSlice = (mirror9 = rs.byteMirror(rs.place(() => borrowed9.tag, (value9) => borrowed9.tag = value9))).s;
@@ -11573,10 +11573,10 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	};
 	const part = at(11);
 	set(part);
-	rs.byteMirrorFlush(mirror9);
+	rs.mirrorFlush(mirror9);
 	const part2 = at(12);
 	set(part2);
-	rs.byteMirrorFlush(mirror9);
+	rs.mirrorFlush(mirror9);
 	const _142: rs.u8 = h.tag;
 	rs.byteVecPush(out, _142);
 	const borrowed10 = h.pair;
@@ -11584,17 +11584,17 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	const borrowed11 = h.pair;
 	const _144: rs.ByteSlice[] = [_145, (mirror11 = rs.byteMirror(rs.place(() => borrowed11[1], (value11) => borrowed11[1] = value11))).s];
 	const v: rs.Vec<rs.ByteSlice> = rs.vecFrom(_144);
-	rs.byteMirrorFlush(mirror10);
-	rs.byteMirrorFlush(mirror11);
+	rs.mirrorFlush(mirror10);
+	rs.mirrorFlush(mirror11);
 	const iterS: rs.ByteSlice[] = v.items;
 	let iterI: number = 0;
 	const iterE: number = v.items.length;
-	rs.byteMirrorFlush(mirror10);
-	rs.byteMirrorFlush(mirror11);
+	rs.mirrorFlush(mirror10);
+	rs.mirrorFlush(mirror11);
 	while (true) {
 		const _152: number | rs.Done = iterI < iterE ? iterI++ : rs.DONE;
-		rs.byteMirrorFlush(mirror10);
-		rs.byteMirrorFlush(mirror11);
+		rs.mirrorFlush(mirror10);
+		rs.mirrorFlush(mirror11);
 		if (_152 === rs.DONE) {
 			break;
 		}
@@ -11606,26 +11606,26 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 		rs.idx(iterS[_152], 0);
 		const _304: rs.ByteSlice = iterS[_152];
 		_304.data[_304.start + 0] = _156;
-		rs.byteMirrorFlush(mirror10);
-		rs.byteMirrorFlush(mirror11);
+		rs.mirrorFlush(mirror10);
+		rs.mirrorFlush(mirror11);
 	}
 	const _170: rs.Slice<rs.ByteSlice> = rs.sliceFrom(v.items);
-	rs.byteMirrorFlush(mirror10);
-	rs.byteMirrorFlush(mirror11);
+	rs.mirrorFlush(mirror10);
+	rs.mirrorFlush(mirror11);
 	rs.sliceSwap(_170, 0, 1);
-	rs.byteMirrorFlush(mirror10);
-	rs.byteMirrorFlush(mirror11);
+	rs.mirrorFlush(mirror10);
+	rs.mirrorFlush(mirror11);
 	const at2 = rs.idx(v.items, 0);
-	rs.byteMirrorFlush(mirror10);
-	rs.byteMirrorFlush(mirror11);
+	rs.mirrorFlush(mirror10);
+	rs.mirrorFlush(mirror11);
 	rs.idx(v.items[at2], 0);
 	const _306: rs.ByteSlice = v.items[at2];
 	const _307: rs.ByteSlice = v.items[at2];
 	_306.data[_306.start + 0] = _307.data[_307.start + 0] ^ 1;
-	rs.byteMirrorFlush(mirror10);
-	rs.byteMirrorFlush(mirror11);
-	rs.byteMirrorFlush(mirror10);
-	rs.byteMirrorFlush(mirror11);
+	rs.mirrorFlush(mirror10);
+	rs.mirrorFlush(mirror11);
+	rs.mirrorFlush(mirror10);
+	rs.mirrorFlush(mirror11);
 	Header.put(h, out);
 	const borrowed12 = h;
 	const s4: rs.ByteSlice = (mirror12 = rs.byteMirror(rs.place(() => borrowed12.tag, (value12) => borrowed12.tag = value12))).s;
@@ -11634,9 +11634,9 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	const _184: rs.u8 = rs.u8WrappingAdd(_185, 1);
 	rs.idx(s4, 0);
 	s4.data[s4.start + 0] = _184;
-	rs.byteMirrorFlush(mirror12);
+	rs.mirrorFlush(mirror12);
 	const copy: rs.ByteVec = rs.byteSliceToByteVec(s4);
-	rs.byteMirrorFlush(mirror12);
+	rs.mirrorFlush(mirror12);
 	const _196: rs.u8 = at(14);
 	h.tag = _196;
 	const _200: rs.ByteSlice = rs.byteVecSlice(copy);
@@ -11655,7 +11655,7 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 		const borrowed14 = h;
 		const _221: rs.ByteSlice = (mirror13 = rs.byteMirror(rs.place(() => borrowed14.tag, (value14) => borrowed14.tag = value14))).s;
 		conversions_Cursor.readExact(cursor, _221);
-		rs.byteMirrorFlush(mirror13);
+		rs.mirrorFlush(mirror13);
 		const _224: rs.u8 = h.tag;
 		const _223: rs.u8 = rs.u8WrappingAdd(_224, i);
 		h.tag = _223;
@@ -11668,7 +11668,7 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	const _231: rs.ByteSlice = (mirror14 = rs.byteMirror(rs.place(() => borrowed15.uninit, (value15) => borrowed15.uninit = value15))).s;
 	rs.idx(_231, 0);
 	_231.data[_231.start + 0] = _227;
-	rs.byteMirrorFlush(mirror14);
+	rs.mirrorFlush(mirror14);
 	const _239: rs.u8 = h.uninit;
 	const _238: rs.u8 = _239;
 	rs.byteVecPush(out, _238);

@@ -26,10 +26,14 @@ if [[ "$action" != refused && ($# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (
 fi
 
 host=$(uname -sm)
-# Why this host can't run what NEED names, if it can't: a command on PATH, or host=<uname -sm>.
+# Why this host can't run what NEED names, if it can't: a command on PATH, host=<uname -sm>, or
+# env=<NAME>, a variable the dev shell sets to a path it fetched.
 refusal() {
     if [[ "$1" == host=* ]]; then
         [[ "$host" == "${1#host=}" ]] || echo "runs only on ${1#host=}, not $host"
+    elif [[ "$1" == env=* ]]; then
+        local name=${1#env=}
+        [[ -n "${!name:-}" ]] || echo "needs \$$name, which is not set"
     elif ! command -v "$1" >/dev/null; then
         echo "needs $1, which is not on PATH"
     fi
@@ -231,7 +235,7 @@ fi
 # a step within one as FUNCTION:STEP, which the function runs only if `runs ITEM`. A lane's
 # recipe asks `refused LANE` for the steps it leaves out, each a test's nextest name, which reads
 # each `needs` line as text, so each stays one line of literal words. NEED is a command on PATH,
-# such as nix, or host=<uname -sm>. PATHS, a pattern of changed paths, runs a step only when one
+# such as nix, host=<uname -sm>, or env=<NAME>, a variable naming a fetched path. PATHS, a pattern of changed paths, runs a step only when one
 # matches, and always under --all and --only.
 declare -A need=() paths=() refused=()
 declared=()
@@ -266,9 +270,12 @@ check_lint() {
     cargo sort --workspace --check --no-format nightly
 }
 check_quest() { quest check; }
-# rust2-std, on the stable workspace, with every feature an export's glue may build it with.
+# rust2-std, on the stable workspace, with every feature an export's glue may build it with, and
+# on a 32-bit target, whose u64 aligns to 4, so a layout or usize assumption fails here rather
+# than in the nightly's 32-bit Android build. `node` builds only for 64-bit targets.
 check_package() {
     cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
+    cargo check --locked --target i686-unknown-linux-gnu -p rust2-std
     cargo fmt --check -p rust2-std
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
@@ -338,6 +345,8 @@ needs test_ffi:std_swift_unsafe_bridge swiftc
 needs test_ffi:two_exports_share_std_swift swiftc
 needs test_ffi:shapes::gate::swift swiftc
 needs test_ffi:corpus::runtime_names_swift swiftc
+# The android.jar the Kotlin binding compiles against, which mise.windows.toml lacks.
+needs test_ffi:api_kotlin_android_classes env=ANDROID_JAR
 test_ffi() { just ffi test; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {

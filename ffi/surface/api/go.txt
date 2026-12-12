@@ -96,6 +96,7 @@ func Described(results []p_std.Result[uint32, p_std.Str]) p_std.Str
 func Digit(r *p_std.Bytes) (uint8, error)
 func Divide(a uint64, b uint64) (uint64, uint64, error)
 func Doubled(value **uint32) **uint32
+func DoubledCounts(counts map[uint32]uint32) map[uint32]uint32
 func DoubledI64(items []int64) []int64
 func DoubledResults(results []p_std.Result[uint32, p_std.Str]) []p_std.Result[uint32, p_std.Str]
 func DoubledTtl(ttl p_std.Duration) p_std.Duration
@@ -175,6 +176,9 @@ func Len(payload p_std.Bytes) uint
 func LentBack(value p_std.Bytes) p_std.Bytes
 func Less(value uint32, value2 uint32) uint32
 func Lettered(f func() p_std.Scalar) p_std.Scalar
+func LetteredLater(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
+func LetteredSoon(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
+func LetteredWithLocal(ctx context.Context, f func(*Local) p_std.Scalar) (p_std.Scalar, error)
 func LevelLater(ctx context.Context, dial Dial) (uint64, error)
 func LocalLater(ctx context.Context, n uint32) (uint32, error)
 func LocalWaiterPollReady(ctx context.Context, n uint32) (uint32, error)
@@ -194,6 +198,7 @@ func Marked(apiMarked *Mark) (uint64, error)
 func MarkerY() int32
 func Measured(f func() uint) uint
 func Named(name p_std.Str) *p_std.Str
+func NamesListed(named *p_rt.Tuple2[*Counter, []p_rt.Tuple2[uint32, p_std.Str]]) (*p_rt.Tuple2[*Counter, []p_rt.Tuple2[uint32, p_std.Str]], error)
 func Negated(f func() int) int
 func NegatedWide(v p_std.I128) p_std.I128
 func NextChar(c p_std.Scalar) *p_std.Scalar
@@ -458,6 +463,20 @@ func (self *Board) Best() (*Counter, error)
 func (self *Board) Close() error
 func (self *Board) IntoCounters() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
 func (self *Board) Ranked() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
+type Book struct {
+	Handle_ *p_rt.Handle_
+}
+func FirstOver(shelf *Shelf, than *Book) (*Book, error)
+func NewBook(title p_std.Str, pages uint32) *Book
+func Thicker(a *Book, b *Book) (*Book, error)
+func (self *Book) Clone() (*Book, error)
+func (self *Book) Close() error
+func (self *Book) Equal(other *Book) (bool, error)
+func (self *Book) GoString() string
+func (self *Book) Pages() (uint32, error)
+func (self *Book) Retitle(title p_std.Str) error
+func (self *Book) Same(other_ *Book) (bool, error)
+func (self *Book) Title() (p_std.Str, error)
 type Booth struct {
 	Mark *Mark
 }
@@ -1036,9 +1055,11 @@ func CounterSeededPolarPoint(name p_std.Str, from PolarPoint) *Counter
 func CounterSeededSize(name p_std.Str, from p_dep.Size) *Counter
 func CounterSeededWrapU32(name p_std.Str, from WrapU32) *Counter
 func Counters(names []p_std.Str) []*Counter
+func NamesSorted(named p_rt.Tuple2[*Counter, map[uint32]p_std.Str]) (*Counter, []p_rt.Tuple2[uint32, p_std.Str], error)
 func NewCounter(name p_std.Str, start uint64) *Counter
 func Numbered(names []p_std.Str) []*Counter
 func Only(counter *Counter) (*Counter, error)
+func Regroup(outer p_rt.Tuple2[*Counter, p_rt.Tuple2[*Counter, uint32]]) (uint32, p_rt.Tuple2[uint32, *Counter], *Counter, error)
 func ReturnMoved(counter *Counter, fail bool) (*Counter, error)
 func (self *Counter) Add(n uint64) (uint64, error)
 func (self *Counter) AddTo(other_ *Counter) (bool, error)
@@ -1049,6 +1070,7 @@ func (self *Counter) Edited() (bool, error)
 func (self *Counter) Get() (uint64, error)
 func (self *Counter) GoString() string
 func (self *Counter) Halves() (*Counter, []uint32, error)
+func (self *Counter) HalvesListed() (*Counter, []uint32, error)
 func (self *Counter) IntoLabel(at *Point) (Label, error)
 func (self *Counter) IntoSum(close_ uint64) (uint64, error)
 func (self *Counter) Is(name p_std.Str) (bool, error)
@@ -1982,6 +2004,14 @@ type RightU8 struct {
 }
 func (self RightU8) Equal(other RightU8) bool
 func (self RightU8) GoString() string
+type Satchel struct {
+	Handle_ *p_rt.Handle_
+}
+func NewSatchel(book *Book) (*Satchel, error)
+func (self *Satchel) BookGet() (*Book, error)
+func (self *Satchel) BookSet(value *Book) error
+func (self *Satchel) Close() error
+func (self *Satchel) Seed() (uint8, error)
 type Scan interface {
 	Scan(payload []byte, rest *[]byte) uint64
 }
@@ -2040,6 +2070,16 @@ func (self *Sheet) Lines() (uint32, error)
 func (self *Sheet) TitleGet() (p_std.Str, error)
 func (self *Sheet) TitleSet(value p_std.Str) error
 func (self *Sheet) Write(line p_std.Str) error
+type Shelf struct {
+	Handle_ *p_rt.Handle_
+}
+func NewShelf(label p_std.Str) *Shelf
+func (self *Shelf) Add(book *Book) error
+func (self *Shelf) Book(at uint32) (*Book, error)
+func (self *Shelf) BookMut(at uint32) (*Book, error)
+func (self *Shelf) Close() error
+func (self *Shelf) GenreGet() (p_std.Str, error)
+func (self *Shelf) Label() (p_std.Str, error)
 type Site struct {
 	Handle_ *p_rt.Handle_
 }

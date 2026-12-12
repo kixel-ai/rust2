@@ -1119,7 +1119,7 @@ fun owned() {
 	// A failed check refuses the call before it moves anything, so the lent counter stays open.
 	Registry.new(Counter.new(Str("r"), 3u)).edit { lent ->
 		val refused = runCatching { returnMoved(lent, false) }.exceptionOrNull()
-		check(refused is IllegalStateException && refused.message == "returnMoved: a handle a call lent is borrowed exclusively or moved out", "a lent counter refuses the move: $refused")
+		check(refused is IllegalStateException && refused.message == "returnMoved: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one", "a lent counter refuses the move: $refused")
 		check(lent.get() == 3uL, "a call a check refused leaves its moved argument open")
 		false
 	}
@@ -1200,6 +1200,26 @@ fun unwinds() {
 	check(tag.tagged(bumps) { Scalar('b') } == Str("ab"), "the receiver is whole after")
 	check(stretched(object : Stretch { override fun stretch() = USize(2u) }) == USize(3u), "a callback's usize crosses")
 	check(Spawned.new { if (rejects { lettered { Scalar(0xD800) } }) 1u else 0u }.join() == 1u, "on a thread Rust attached, it unwinds to the native method the task called")
+	// A future that is not Send is made and polled on a home, a thread Rust owns, which
+	// carries a closure's failed check back to the Kotlin call waiting on it: on a fresh home,
+	// or on the home a local made by a homed future stays on.
+	val homed = runBlocking(Dispatchers.Default) { localOrNewLater(null) }
+	for (local in listOf(null, homed)) {
+		val at = if (local == null) "a fresh home" else "a local's home"
+		val made = unwound()
+		val soon = runCatching { runBlocking { letteredSoon(local) { Scalar(0xD800) } } }.exceptionOrNull()
+		check(soon is IllegalArgumentException && unwound() == made + 1u, "a closure's failed check in a make on $at throws: $soon")
+		val later = runCatching { runBlocking { letteredLater(local) { Scalar(0xD800) } } }.exceptionOrNull()
+		check(later is IllegalArgumentException && unwound() == made + 2u, "a closure's failed check in a first poll on $at throws: $later")
+		check(runBlocking { letteredSoon(local) { Scalar('a') } } == Scalar('a') && runBlocking { letteredLater(local) { Scalar('b') } } == Scalar('b'), "a make and poll on $at return after")
+	}
+	homed.close()
+	// A Send future lending its closure a local stays on the home that made it.
+	val lent = unwound()
+	val lending = runCatching { runBlocking { letteredWithLocal { Scalar(0xD800) } } }.exceptionOrNull()
+	check(lending is IllegalArgumentException && unwound() == lent + 1u, "a closure lent a local throws on its home: $lending")
+	check(runBlocking { letteredWithLocal { local -> Scalar('a' + local.bump().toInt()) } } == Scalar('b'), "a lending future returns after")
+	check(lettered { Scalar('c') } == Scalar('c'), "an ordinary call returns after")
 	val start = Moment.new(0u, 1000u)!!
 	for (pending in 0..1) {
 		var calls = 0

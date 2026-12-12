@@ -6,6 +6,7 @@
 // before it wins and disarms it, and a cancelled accept leaves no timer behind.
 // A queue the caller enters stays the ambient clock across calls, as it would natively, until
 // its guard drops back to the module's own.
+// Unloading the module clears its timer.
 // It runs on Node, Deno, or Bun from beside the binding, with RUST2_WASM naming the module,
 // and prints `ok`.
 
@@ -152,5 +153,24 @@ check(armed().join() === `${now + 1000}`, `the module's clock did not take the s
 await advance(1000);
 check(own.state === undefined && queued.state === "pending", `after the module's deadline: ${own.state}, ${queued.state}`);
 queue[Symbol.dispose]();
+
+// Unloading the module clears its clock's timer, as its deadlines were the instance's, and
+// a module loaded again arms its own.
+let unloaded: unknown;
+clock.accept(secs(5), never).catch((e) => {
+	unloaded = e;
+});
+await settle();
+check(timers.size === 1, `the accept armed ${armed()}`);
+clock.unload();
+await settle();
+check(timers.size === 0, `a timer outlived the unloaded module: ${armed()}`);
+check(unloaded instanceof Error && !(unloaded instanceof std.Cancelled), `the unloaded accept settled with ${String(unloaded)}`);
+await clock.load(fs.readFileSync(process.env.RUST2_WASM!));
+const reloaded = watch(clock.accept(secs(1), never));
+await settle();
+check(armed().join() === `${now + 1000}`, `the reloaded module armed ${armed()}`);
+await advance(1000);
+check(reloaded.state === false, `the reloaded accept did not expire: ${reloaded.state}`);
 
 process.stdout.write("ok\n");

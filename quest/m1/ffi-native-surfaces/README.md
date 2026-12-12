@@ -4,7 +4,7 @@
 
 Adopt sound, zero-cost native language features across all six kept `rust2-ffi` binding languages (C++, TypeScript Web/Node, Swift, Kotlin, Python, Go, plus `rust2-ts`'s boundary) on a case-by-case basis before `moq` locks v1, targeting the latest stable compiler features of every language where supported hosts allow (dropping C++17 and C++20 for C++23 while keeping C11, with zero experimental compiler flags in consumers) so each language expresses Rust ownership, borrows, lazy iterators, errors, and resource scoping natively over `rust2-std`'s uniform four-word `std_ref` ABI, with zero `as` casts ever required from TypeScript callers.
 
-Non-goals: duplicating [check-once](/quest/m1/ffi-rs/check-once.md) or [swift-bytes-span](/quest/m3/swift-bytes-span.md), requiring experimental compiler flags in consumer builds (such as Swift's `-enable-experimental-feature Lifetimes` or Kotlin's beta `-Xcontext-parameters`), supporting cut targets (C#/Unity, Dart/Flutter, React Native), or dropping runtime safety checks where a host language has escape hatches (aliasing, `any`, casts, hidden closure captures).
+Non-goals: duplicating the check-once value wrappers every binding has ([kixel-ai/rust2#1624](https://github.com/kixel-ai/rust2/pull/1624) landed TypeScript's) or [swift-bytes-span](/quest/m3/swift-bytes-span.md), requiring experimental compiler flags in consumer builds (such as Swift's `-enable-experimental-feature Lifetimes` or Kotlin's beta `-Xcontext-parameters`), supporting cut targets (C#/Unity, Dart/Flutter, React Native), or dropping runtime safety checks where a host language has escape hatches (aliasing, `any`, casts, hidden closure captures).
 
 ## Plan
 
@@ -28,6 +28,5 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 ## Related
 
 - [Ref and RefMut](/quest/m1/ffi-refs/README.md) - provides the underlying `rust2-std` `std_ref` ABI and lender-node runtime
-- [Check-once value wrappers](/quest/m1/ffi-rs/check-once.md) - owns `std.Str`, `NonZero<T>`, and `char` checked scalar wrappers
 - [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates each language backend so per-language surfaces stay cleanly separated
 - [Watch TypeScript ecosystem for Rust-like safety patterns](/quest/m3/ts-ecosystem-watch.md) - quarterly review of new TS releases and safety libraries

@@ -17,7 +17,8 @@ import { asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue as wasm_b
  * it's recommended to use that instead.
  */
 export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(self: rs.JsValue): boolean {
-	return isTypeOf$wasm_bindgen_JsCast_js_sys_Error(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return isTypeOf$wasm_bindgen_JsCast_js_sys_Error(_2);
 }
 
 /**
@@ -34,7 +35,8 @@ export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(se
  * it's recommended to use that instead.
  */
 export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(self: rs.JsValue): boolean {
-	return isTypeOf$wasm_bindgen_JsCast_js_sys_Object(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return isTypeOf$wasm_bindgen_JsCast_js_sys_Object(_2);
 }
 
 /**
@@ -49,7 +51,8 @@ export function dynInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(s
 	if (!hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(self)) {
 		return rs.Err(self);
 	}
-	return rs.Ok(uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(self));
+	const _5: rs.JsValue = self;
+	return rs.Ok(uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(_5));
 }
 
 /**
@@ -65,6 +68,149 @@ export function dynRef$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(sel
 		return rs.None;
 	}
 	return uncheckedRef$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(self);
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_AudioDataCopyToOptions(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_AudioDataInit(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_AudioDecoderConfig(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_AudioDecoderInit(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_AudioEncoderConfig(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_AudioEncoderInit(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_EncodedAudioChunkInit(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_EncodedVideoChunkInit(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_VideoColorSpaceInit(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_VideoDecoderConfig(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_VideoDecoderInit(self: rs.JsValue): rs.JsValue {
+	return self;
 }
 
 /**
@@ -154,6 +300,45 @@ export function uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Ob
  * then this method may cause runtime exceptions in both Rust and JS, this
  * should be used with caution.
  */
+export function uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_web_sys_AudioData(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_web_sys_AudioDecoderConfig(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_web_sys_EncodedAudioChunk(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
 export function uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_web_sys_EncodedVideoChunk(self: rs.JsValue): rs.JsValue {
 	return self;
 }
@@ -168,6 +353,58 @@ export function uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_web_sys_E
  * should be used with caution.
  */
 export function uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_web_sys_VideoDecoderConfig(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_web_sys_VideoFrame(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_web_sys_AudioDecoderSupport_web_sys_AudioDecoderSupport(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_web_sys_AudioEncoderSupport_web_sys_AudioEncoderSupport(self: rs.JsValue): rs.JsValue {
+	return self;
+}
+
+/**
+ * Performs a zero-cost unchecked cast into the specified type.
+ *
+ * This method will convert the `self` value to the type `T`, where both
+ * `self` and `T` are simple wrappers around `JsValue`. This method **does
+ * not check whether `self` is an instance of `T`**. If used incorrectly
+ * then this method may cause runtime exceptions in both Rust and JS, this
+ * should be used with caution.
+ */
+export function uncheckedInto$wasm_bindgen_JsCast_web_sys_VideoDecoderSupport_web_sys_VideoDecoderSupport(self: rs.JsValue): rs.JsValue {
 	return self;
 }
 
