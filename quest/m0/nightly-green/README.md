@@ -14,6 +14,7 @@ Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fi
 |---|---|---|---|
 | Shapes in every language (`swift`) | 2026-12-08 | Swift traps with `a buffer has no owner to share` on a `Vec<u8>` inside an aggregate, on every seed; hidden until the runner stopped shutting down ([#1643](https://github.com/kixel-ai/rust2/pull/1643)) | [shapes-swift-buffer-owner](/quest/m0/nightly-green/shapes-swift-buffer-owner.md) |
 | Shapes in every language (`go`) | 2026-12-08 | The Go driver does not build for a `maybe_N` of a list of options, drawn on some seeds | [shapes-go-maybe-slice](/quest/m0/nightly-green/shapes-go-maybe-slice.md) |
+| Binding packages / moq stand-in / web | 2026-12-08 | The stand-in's JSR package passed its 95% alert of JSR's 20 MiB cap (95.14%); moq drops JSR | [moq-web-jsr](/quest/m0/nightly-green/moq-web-jsr.md) |
 | Binding packages / api fixture / build (windows) | 2026-12-10, once | A rebuild of the MSVC `api.lib` made other bytes | [msvc-api-lib-rebuild](/quest/m0/nightly-green/msvc-api-lib-rebuild.md) |
 
 The `nix.kixel.quest` downloads that answered a resumed `Range` request with 200 ([kixel-ai/quest#1625](https://github.com/kixel-ai/quest/issues/1625), moved from [kixel-ai/dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736), both closed) last failed a job on 2026-12-09: the two NARs that failed then answer 206 as of 2026-12-11, and Valgrind has passed every scheduled run since 2026-12-07.
