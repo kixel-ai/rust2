@@ -67,6 +67,7 @@ export { default$ as default };
 
 // Badging.ts
 import type { Badge } from "./Badge.ts";
+import type { Local } from "./Local.ts";
 export type Badging = {
     tag: "Blank";
 } | {
@@ -76,6 +77,7 @@ export type Badging = {
 export declare function default$(): Badging;
 export declare function badge(self: Badging): Badge | undefined;
 export declare function onOwnThread(self: Badging): boolean;
+export declare function local(self: Badging): Local;
 export { default$ as default };
 
 // Batch.ts
@@ -1142,6 +1144,14 @@ export declare function ySet(self: Marker, value: number): void;
 export declare function offset(self: Marker, dx: number, dy: number): Point;
 export { new$ as new };
 
+// MaybeBadged.ts
+import type { Badge } from "./Badge.ts";
+export type MaybeBadged = {
+    badge: Badge | undefined;
+};
+export declare function default$(): MaybeBadged;
+export { default$ as default };
+
 // Measure.ts
 import * as std from "@rust2/std";
 import type { Numbers } from "./Numbers.ts";
@@ -2123,6 +2133,7 @@ import * as std from "@rust2/std";
 import type { A } from "./A.ts";
 import type { Atlas } from "./Atlas.ts";
 import type { B } from "./B.ts";
+import type { Badge } from "./Badge.ts";
 import type { Badged } from "./Badged.ts";
 import type { Badging } from "./Badging.ts";
 import type { Booth } from "./Booth.ts";
@@ -2184,6 +2195,7 @@ import type { LongArray } from "./LongArray.ts";
 import type { Loose } from "./Loose.ts";
 import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
+import type { MaybeBadged } from "./MaybeBadged.ts";
 import type { Measure } from "./Measure.ts";
 import type { Moment } from "./Moment.ts";
 import type { NeedleF32 } from "./NeedleF32.ts";
@@ -2446,6 +2458,7 @@ export declare function r_Lamp(p: number, o: boolean): Lamp;
 export declare function r_Limits_bytes(p: number, o: boolean): LimitsBytes;
 export declare function r_LongArray(p: number, o: boolean): LongArray;
 export declare function r_Loose(p: number, o: boolean): Loose;
+export declare function r_MaybeBadged(p: number, o: boolean): MaybeBadged;
 export declare function r_Measure(p: number, o: boolean): Measure;
 export declare function r_Moment(p: number, o: boolean): Moment;
 export declare function r_NonZeros(p: number, o: boolean): NonZeros;
@@ -2688,6 +2701,7 @@ export declare function w_Limits_duration(p: number, v: LimitsDuration): void;
 export declare function w_LogCount(p: number, v: LogCount): void;
 export declare function w_LongArray(p: number, v: LongArray): void;
 export declare function w_Loose(p: number, v: Loose): void;
+export declare function w_MaybeBadged(p: number, v: MaybeBadged): void;
 export declare function w_Measure(p: number, v: Measure): void;
 export declare function w_Moment(p: number, v: Moment): void;
 export declare function w_Needle_f32(p: number, v: NeedleF32): void;
@@ -2823,6 +2837,7 @@ export declare function w_tuple_string_Ticket(p: number, v: [string, Ticket]): v
 export declare function w_tuple_string_u32(p: number, v: [string, number]): void;
 export declare function w_tuple_tuple_u8_u16_u32(p: number, v: [[number, number], number]): void;
 export declare function w_tuple_tuple_u8_u16_u32_(p: number, v: [[number, number, number]]): void;
+export declare function w_tuple_u32_option_Badge(p: number, v: [number, Badge | undefined]): void;
 export declare function w_tuple_u32_u32(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16_u32(p: number, v: [number, number, number]): void;
@@ -2916,7 +2931,9 @@ export declare const imports: {
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { Area } from "./Area.ts";
+import type { Badge } from "./Badge.ts";
 import type { Badged } from "./Badged.ts";
+import type { Badging } from "./Badging.ts";
 import type { Batch } from "./Batch.ts";
 import type { Batch2 } from "./Batch2.ts";
 import type { Beat } from "./Beat.ts";
@@ -2964,6 +2981,7 @@ import type { Local } from "./Local.ts";
 import type { Log } from "./Log.ts";
 import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
+import type { MaybeBadged } from "./MaybeBadged.ts";
 import type { Moment } from "./Moment.ts";
 import type { Name } from "./Name.ts";
 import type { NeedleF32 } from "./NeedleF32.ts";
@@ -3207,6 +3225,10 @@ export declare function localsDropped(): number;
 export declare function badgesOnOwnThread(badges: Badged[]): boolean;
 export declare function badgesHeld(badges: Badged[] | undefined): number | undefined;
 export declare function badgedFill(slot: std.Place<Badged | undefined>): boolean;
+export declare function localByBadges(badges: Badged[]): Local;
+export declare function localByBadging(badging: Badging): Local;
+export declare function localByMaybe(maybe: MaybeBadged): Local;
+export declare function localByPair(pair: [number, Badge | undefined]): Local;
 export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;

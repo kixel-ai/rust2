@@ -442,8 +442,9 @@ in the [generation benchmark](../bench/generation/README.md).
   passes `<prefix>_thread_wake` a waker, which such a free wakes so the loop schedules
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
   nothing may drop it. A function that makes such a value, or hands one to a closure or
-  callback it takes, or to a `&mut` place, from which it may escape the call, taking none or
-  only in an `Option` or a `&mut Option`, has a twin `<name>_homed` of the same signature, as do its future's start,
+  callback it takes, or to a `&mut` place, from which it may escape the call, taking none it
+  must hold (one only in an `Option`, a list, or an enum with a variant holding none, as its
+  receiver or nested in a record, tuple, box, or reference, may be absent), has a twin `<name>_homed` of the same signature, as do its future's start,
   `<name>_start_homed`, and `Default`'s of a type holding one, a record or enum included,
   `<T>_default_homed`: with no such value passed,
   it runs on a home, a thread Rust owns, which the value then stays on, and each later

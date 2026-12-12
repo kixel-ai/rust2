@@ -1156,6 +1156,10 @@ namespace api {
 		static Badged default_();
 		bool on_own_thread() const;
 	};
+	struct MaybeBadged {
+		::std::optional<::api::Badge> badge;
+		static MaybeBadged default_();
+	};
 	class Loose {
 		friend bool operator==(const Loose &a_2, const Loose &b_);
 		friend bool operator!=(const Loose &a_2, const Loose &b_);
@@ -1813,6 +1817,7 @@ namespace api {
 	inline Badging Badging_default();
 	inline ::std::optional<::api::Badge> Badging_badge(const ::api::Badging &self);
 	inline bool Badging_on_own_thread(const ::api::Badging &self);
+	inline ::api::Local Badging_local(const ::api::Badging &self);
 	inline bool operator==(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline bool operator!=(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline ::api::buf Labelled_debug(const ::api::Labelled &self);
@@ -1981,6 +1986,10 @@ namespace api {
 	inline bool badges_on_own_thread(const ::std::vector<::api::Badged> &badges);
 	inline ::std::optional<::std::uint32_t> badges_held(const ::std::optional<::std::vector<::api::Badged>> &badges);
 	inline bool badged_fill(::std::optional<::api::Badged> &slot);
+	inline ::api::Local local_by_badges(const ::std::vector<::api::Badged> &badges);
+	inline ::api::Local local_by_badging(const ::api::Badging &badging);
+	inline ::api::Local local_by_maybe(const ::api::MaybeBadged &maybe);
+	inline ::api::Local local_by_pair(const ::std::tuple<::std::uint32_t, ::std::optional<::api::Badge>> &pair);
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
@@ -2436,6 +2445,7 @@ namespace api {
 	class Regs;
 	class Extent;
 	struct Badged;
+	struct MaybeBadged;
 	class Loose;
 	struct Pair_Size_u8;
 	struct Pair_non_zero_u16;

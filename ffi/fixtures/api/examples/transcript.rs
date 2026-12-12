@@ -1244,6 +1244,31 @@ fn main() {
 	println!("local {bumped} {}", shared.bump());
 	println!("local fresh {}", api::local_or_new(None).bump());
 	println!("local either {}", api::bump_either(None, &shared));
+	// A local made beside values that may hold no handle that is not `Send` is made where the
+	// first one present stays, or with none where a local made from nothing would be, and
+	// used and dropped there.
+	let badged = api::Badged::default();
+	let badge = api::Badged::default().badge;
+	println!(
+		"local by badges {} {}",
+		api::local_by_badges(vec![]).bump(),
+		api::local_by_badges(vec![badged]).bump()
+	);
+	println!(
+		"local by badging {} {}",
+		api::local_by_badging(&api::Badging::Blank).bump(),
+		api::local_by_badging(&api::Badging::Badge(badge)).bump()
+	);
+	println!(
+		"local by maybe {} {}",
+		api::local_by_maybe(api::MaybeBadged { badge: None }).bump(),
+		api::local_by_maybe(api::MaybeBadged { badge: Some(badge) }).bump()
+	);
+	println!(
+		"local by pair {} {}",
+		api::local_by_pair((1, None)).bump(),
+		api::local_by_pair((2, Some(badge))).bump()
+	);
 	local_later(&local);
 	// A `&mut self` method of a record and of a data enum writes back the caller's copy.
 	let mut walk = api::Walk {

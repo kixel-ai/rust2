@@ -403,16 +403,19 @@ func (self Badged) OnOwnThread() (bool, error)
 type Badging interface {
 	Badge() (*Badge, error)
 	OnOwnThread() (bool, error)
+	Local() (*Local, error)
 }
 func BadgingDefault() Badging
 type BadgingBadge struct {
 	V0 *Badge
 }
 func (self BadgingBadge) Badge() (*Badge, error)
+func (self BadgingBadge) Local() (*Local, error)
 func (self BadgingBadge) OnOwnThread() (bool, error)
 type BadgingBlank struct {
 }
 func (self BadgingBlank) Badge() (*Badge, error)
+func (self BadgingBlank) Local() (*Local, error)
 func (self BadgingBlank) OnOwnThread() (bool, error)
 type Barrier struct {
 	Handle_ *p_rt.Handle_
@@ -1436,6 +1439,10 @@ type Local struct {
 	Handle_ *p_rt.Handle_
 }
 func LocalAfter(ctx context.Context) (*Local, error)
+func LocalByBadges(badges []Badged) (*Local, error)
+func LocalByBadging(badging Badging) (*Local, error)
+func LocalByMaybe(maybe MaybeBadged) (*Local, error)
+func LocalByPair(pair p_rt.Tuple2[uint32, *Badge]) (*Local, error)
 func LocalDefault() *Local
 func LocalOrNew(local *Local) (*Local, error)
 func LocalOrNewLater(ctx context.Context, local *Local) (*Local, error)
@@ -1527,6 +1534,10 @@ func (self *Marker) XGet() (int32, error)
 func (self *Marker) XSet(value int32) error
 func (self *Marker) YGet() (int32, error)
 func (self *Marker) YSet(value int32) error
+type MaybeBadged struct {
+	Badge *Badge
+}
+func MaybeBadgedDefault() MaybeBadged
 type Measure struct {
 	Value   float64
 	Numbers Numbers

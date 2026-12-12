@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x7d55404202c95d01ULL)
+#define API_CONTRACT ((uint64_t)0x768ae6203d020809ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -664,6 +664,10 @@ typedef struct api_tuple_bytes_u32 {
 	std_buf _0;
 	uint32_t _1;
 } api_tuple_bytes_u32;
+typedef struct api_tuple_u32_option_Badge {
+	uint32_t _0;
+	api_Badge *_1;
+} api_tuple_u32_option_Badge;
 typedef struct api_tuple_u32_u32 {
 	uint32_t _0;
 	uint32_t _1;
@@ -749,6 +753,9 @@ typedef struct api_Regs {
 typedef struct api_Extent {
 	uint64_t opaque[2];
 } api_Extent;
+typedef struct api_MaybeBadged {
+	api_Badge *badge;
+} api_MaybeBadged;
 typedef struct api_Loose {
 	uint32_t opaque[2];
 } api_Loose;
@@ -1577,6 +1584,9 @@ bool api_Badged_eq(const api_Badged *a, const api_Badged *b, std_status *status)
 API_MUST_USE api_Badged api_Badged_default(void);
 API_MUST_USE api_Badged api_Badged_default_homed(void);
 bool api_Badged_on_own_thread(const api_Badged *self, std_status *status);
+void api_MaybeBadged_free(api_MaybeBadged *self);
+API_MUST_USE api_MaybeBadged api_MaybeBadged_default(void);
+API_MUST_USE api_MaybeBadged api_MaybeBadged_default_homed(void);
 bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
 API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
 api_Loose api_Loose_new(uint32_t n, uint32_t tag);
@@ -1817,7 +1827,10 @@ void api_Badging_free(api_Badging *self);
 API_MUST_USE api_Badging api_Badging_default(void);
 API_MUST_USE api_Badging api_Badging_default_homed(void);
 API_MUST_USE api_Badge *api_Badging_badge(const api_Badging *self, std_status *status);
+API_MUST_USE api_Badge *api_Badging_badge_homed(const api_Badging *self, std_status *status);
 bool api_Badging_on_own_thread(const api_Badging *self, std_status *status);
+API_MUST_USE api_Local *api_Badging_local(const api_Badging *self, std_status *status);
+API_MUST_USE api_Local *api_Badging_local_homed(const api_Badging *self, std_status *status);
 void api_Labelled_free(api_Labelled *self);
 bool api_Labelled_eq(const api_Labelled *a, const api_Labelled *b);
 API_MUST_USE std_buf api_Labelled_debug(const api_Labelled *self);
@@ -2835,6 +2848,14 @@ bool api_badges_on_own_thread(api_vec_Badged badges, std_status *status);
 api_option_u32 api_badges_held(api_vec_Badged badges, std_status *status);
 bool api_badged_fill(api_option_Badged slot, api_option_Badged *slot_out, std_status *status);
 bool api_badged_fill_homed(api_option_Badged slot, api_option_Badged *slot_out, std_status *status);
+API_MUST_USE api_Local *api_local_by_badges(api_vec_Badged badges, std_status *status);
+API_MUST_USE api_Local *api_local_by_badges_homed(api_vec_Badged badges, std_status *status);
+API_MUST_USE api_Local *api_local_by_badging(api_Badging badging, std_status *status);
+API_MUST_USE api_Local *api_local_by_badging_homed(api_Badging badging, std_status *status);
+API_MUST_USE api_Local *api_local_by_maybe(api_MaybeBadged maybe, std_status *status);
+API_MUST_USE api_Local *api_local_by_maybe_homed(api_MaybeBadged maybe, std_status *status);
+API_MUST_USE api_Local *api_local_by_pair(api_tuple_u32_option_Badge pair, std_status *status);
+API_MUST_USE api_Local *api_local_by_pair_homed(api_tuple_u32_option_Badge pair, std_status *status);
 API_MUST_USE api_Local *api_local_or_new(const api_Local *local, std_status *status);
 API_MUST_USE api_Local *api_local_or_new_homed(const api_Local *local, std_status *status);
 typedef struct api_local_or_new_later_future api_local_or_new_later_future;
