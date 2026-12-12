@@ -215,9 +215,14 @@ fn backend<'tcx>(tcx: TyCtxt<'tcx>, stream: Ty<'tcx>) -> Option<String> {
 /// lockfile pins, if it is not: a registry crate's source is under `zlib-rs-<version>`.
 fn zlib_rs_version(tcx: TyCtxt<'_>) -> Option<String> {
 	let pinned = pinned_zlib_rs();
-	let krate = tcx.crates(()).iter().find(|&&krate| tcx.crate_name(krate).as_str() == "zlib_rs")?;
+	let krate = tcx
+		.crates(())
+		.iter()
+		.find(|&&krate| tcx.crate_name(krate).as_str() == "zlib_rs")?;
 	let file = tcx.sess.source_map().span_to_filename(tcx.def_span(krate.as_def_id()));
-	let file = file.display(rustc_span::RemapPathScopeComponents::DIAGNOSTICS).to_string();
+	let file = file
+		.display(rustc_span::RemapPathScopeComponents::DIAGNOSTICS)
+		.to_string();
 	let version = crate::program::slashed(std::path::Path::new(&file))
 		.split('/')
 		.find_map(|dir| dir.strip_prefix("zlib-rs-").map(str::to_string));
@@ -235,7 +240,9 @@ fn zlib_rs_version(tcx: TyCtxt<'_>) -> Option<String> {
 /// The zlib-rs version `nightly/ts/flate`'s lockfile pins, which the WASM module is built from.
 fn pinned_zlib_rs() -> &'static str {
 	let lock = include_str!("../../flate/Cargo.lock");
-	let (_, rest) = lock.split_once("name = \"zlib-rs\"\nversion = \"").expect("the facade's lockfile pins zlib-rs");
+	let (_, rest) = lock
+		.split_once("name = \"zlib-rs\"\nversion = \"")
+		.expect("the facade's lockfile pins zlib-rs");
 	rest.split_once('"').expect("a quoted version").0
 }
 
