@@ -743,6 +743,44 @@ fn not_sync_root_halves_cross_threads() {
 	assert_eq!((get(a), get(b)), (Err(Status::Outlived), Err(Status::Outlived)));
 }
 
+/// `let (c, m, p) = cells.parts();` of `cells: [Cell<u32>; 3]`: a `&Cell`, a `&mut Cell`, and
+/// a `&mut` of the third cell that is not `Send`, all from one loan. Each is used beside the
+/// others on one thread, `m` on another too, and `c` and `p` on theirs alone.
+#[test]
+fn not_sync_root_mixed_loan_borrows() {
+	type Cells3 = Object<[Cell<u32>; 3]>;
+	let root = Cells3::new([Cell::new(1), Cell::new(2), Cell::new(3)]);
+	let (c, m, p) = {
+		// SAFETY: as in `Handle::with`.
+		let mut value = unsafe { Cells3::borrow_mut(root, WHAT) }.unwrap();
+		let [x, y, z] = value
+			.each_mut()
+			.map(|cell| std::ptr::from_mut(cell).cast_const().cast());
+		let lend = value.lends_mut(true);
+		(
+			Ref::new_local(x, 0, &[lend], true),
+			Ref::new_mut(y, 0, &[lend], true),
+			Ref::new_mut(z, 0, &[lend], false),
+		)
+	};
+	let shared = Use::Shared { sync: false };
+	// SAFETY: as in `with`.
+	let held = unsafe { c.hold(shared) }.unwrap();
+	assert_eq!((get(m), get(p)), (Ok(2), Ok(3)));
+	assert_eq!(std::thread::scope(|s| s.spawn(|| set(m, 4)).join().unwrap()), Ok(2));
+	assert_eq!(
+		std::thread::scope(|s| s.spawn(|| get(c)).join().unwrap()),
+		Err(Status::Thread)
+	);
+	drop(held);
+	assert_eq!(beside(m, shared, || get(p)), Err(Status::Thread));
+	assert_eq!(beside(p, shared, || get(m)), Ok(4));
+	assert_eq!(
+		beside(p, Use::Exclusive, || with(c, false, |c: &Cell<u32>| c.get())),
+		Err(Status::Thread)
+	);
+}
+
 /// What Rust refuses of a value that is not `Sync` stays refused across threads: one half
 /// used on two at once, the value used directly while a half is, two `&` of the value, and a
 /// `RefMut` that is not `Send` on any thread but its own.
