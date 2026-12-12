@@ -2314,8 +2314,8 @@ device's ABI, which ANDROID_HOME and ANDROID_NDK_HOME locate, under ART's CheckJ
 reads the library's segment alignment with `readelf`, which must be 16 KB, and checks that a
 failed check and a panic reach logcat and bionic's abort message, which the tombstone shows.
 Nightly runs it on an x86_64 emulator at API 24, the oldest moq's Android library supports, at
-API 35, and at API 35 on an image whose kernel pages by 16 KB, and on a 32-bit x86 one at API
-24, as moq's armv7 build is 32-bit.
+API 35, and at API 36 on an image whose kernel pages by 16 KB (API 35's corrupts a busy VM's
+heap), and on a 32-bit x86 one at API 24, as moq's armv7 build is 32-bit.
 `tests/node.ts` runs `tests/api.ts`'s script and its cases through the Node binding on
 Node, Deno, and Bun, over the addon the fixture's crate builds with `--features node`: the
 transcript must be native Rust's, each case must pass, and each contract it breaks must
@@ -2357,7 +2357,8 @@ leaf alone and in each wrapper, then nested to depth 3 from a fixed seed, and em
 of `make_N(seed)`, `echo_N(v)`, and `digest_N(&v)` per shape, with the shape in each
 position a binding maps apart: a closure's parameter and return, a future, a `Result`'s
 value and error, a `&mut` written back, beside other parameters, an `Option<&T>`, an
-object's methods, and a trait a caller implements. A digest hashes floats by their bits,
+object's methods, and a trait a caller implements; the nightly's shapes go in crates of 128,
+each compile of which fits beside three others on its runner. A digest hashes floats by their bits,
 so a NaN's payload counts, and the sampler draws signaling and quiet NaNs. Its census
 decides what exports, so a shape refused by design, for a construct `BY_DESIGN` names
 (such as a closure's signature or a nested `Option`), is left out rather than failed, and
