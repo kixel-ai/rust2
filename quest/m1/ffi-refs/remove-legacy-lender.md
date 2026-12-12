@@ -8,18 +8,11 @@ Non-goals: changing `std_ref`'s four-word ABI, `<T>_as_ref`/`<T>_as_mut` and `<p
 
 ## Plan
 
-Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.md](/quest/m1/ffi-refs/README.md)).
+Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.md](/quest/m1/ffi-refs/README.md)). This quest runs last, after the last binding migrates: each language's quest in ffi-native-surfaces switches over in place with no dual surface, and C keeps its `_ref` names and legacy forms until this quest deletes them (rejected: deleting now with refusals in unmigrated bindings; one XL PR migrating every binding).
 
 - Delete C's legacy form of each function that has a twin and the `_ref` naming, so the naming fixpoint in `abi.rs` names each `std_ref` form as its function, [PR #1666](https://github.com/kixel-ai/rust2/pull/1666)'s `&str`/`&[u8]` twins included. [PR #1653](https://github.com/kixel-ai/rust2/pull/1653)'s `c` feature gate stays only around what C alone still calls, such as `<prefix>_ref_bytes` if no other binding calls it, and is deleted with `rust2_ffi_c_abi`'s `c` arm if nothing is left.
 - Delete `Object::lent`, `Lender`, `Object::lender_local`, borrowed-return cloning, and every helper only they use, from `rust2-std` and each binding's runtime.
 - Update `ffi/README.md`'s `_ref` twins and lent-handle sections to describe the one form, `abi.txt`, and the `surface/` snapshots; `ffi/tests/abi.rs` and every binding's differential suite pass with only `std_ref`.
-
-## Waiting
-
-- Maintainer: When do C's legacy forms and the lent-handle runtime go, given that C++, Swift, Go, and web call C's legacy forms through the shared C header today, and Python, Kotlin, and Node build their lent handles on `Object::lent`/`Lender`?
-  - After the last binding migrates (Recommended) - each binding's quest in ffi-native-surfaces replaces its own use of the legacy path in place, so no binding ever carries both, and this quest deletes what is left once the last lands; nothing regresses for moq meanwhile, at the cost of C keeping the `_ref` suffix and its legacy forms until then
-  - Now, refusing in unmigrated bindings - the next PR deletes the legacy forms and lent handles and renames the twins, and every binding that has not migrated refuses at its span each function only `std_ref` now carries (every `&self` or `&T` method of an object in C++, Swift, Go, and web, and every borrowed return of a non-`Clone` object in all six), so moq's non-C bindings lose most object methods until their quests land
-  - Now, in one PR migrating every binding - no refusals and no wait, but one XL PR moving C++, Swift, Go, and web off C's legacy forms and Python, Kotlin, and Node off lent handles, ahead of ffi-split's per-crate order and folding six ffi-native-surfaces quests' wiring together
 
 ## Required
 
