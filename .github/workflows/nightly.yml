@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, lint quest sh package release driver vango ir step]
+        modules: [ffi, ts, lint quest sh package release driver vango ir step xtask]
 
     steps:
       - name: Checkout
