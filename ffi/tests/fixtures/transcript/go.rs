@@ -1858,7 +1858,7 @@ fn describe(kind: &Kind) -> String {
 }
 
 /// The key, and a map's value or `None` for a set, of a hash map or set that crosses as Go's
-/// own `map`, as `src/abi.rs`'s `native_key` has it with strings native.
+/// own `map`, as `c/src/abi.rs`'s `native_key` has it with strings native.
 fn native(ty: &Type) -> Option<(&Type, Option<&Type>)> {
 	let (key, value) = match ty {
 		Type::List(Collection::HashMap, pair) => match &**pair {

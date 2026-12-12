@@ -1,5 +1,7 @@
 //! A small path-only workspace exercising features, build scripts, `links` metadata, proc macros,
-//! profiles, and every target kind, written to a fresh directory.
+//! profiles, every target kind, member globs, `default-members`, `[workspace.package]` and
+//! `[workspace.dependencies]` inheritance, auto-discovered targets, and a path dependency on a
+//! package of another workspace, written to a fresh directory.
 
 use std::{
 	fs,
@@ -11,8 +13,17 @@ const FILES: &[(&str, &str)] = &[
 	(
 		"Cargo.toml",
 		r#"[workspace]
-members = ["app", "macros", "dep", "sys", "codegen", "helper", "optional"]
+members = ["app", "macros", "dep", "sys", "codegen", "helper", "optional", "tools/*"]
+default-members = ["app", "tools/*"]
+exclude = ["outer"]
 resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+helper = { path = "helper", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -51,6 +62,7 @@ dep = { path = "../dep", optional = false }
 macros = { path = "../macros" }
 renamed = { package = "optional-pkg", path = "../optional", optional = true }
 sys = { path = "../sys" }
+outer-lib = { path = "../outer/lib" }
 
 [target.'cfg(windows)'.dependencies]
 helper = { path = "../helper", features = ["windows-only"] }
@@ -190,11 +202,11 @@ speed = []
 extra = ["helper/extra"]
 
 [dependencies]
-helper = { path = "../helper", optional = true }
+helper = { workspace = true, optional = true }
 
 # Only a test of `dep` itself may unify these features.
 [dev-dependencies]
-helper = { path = "../helper", features = ["windows-only"] }
+helper = { workspace = true, features = ["windows-only"] }
 "#,
 	),
 	(
@@ -275,8 +287,8 @@ extra = []
 		"helper/Cargo.toml",
 		r#"[package]
 name = "helper"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [features]
 testing = []
@@ -293,6 +305,50 @@ pub fn testing() -> bool {
 	cfg!(feature = "testing")
 }
 "#,
+	),
+	(
+		"tools/gen/Cargo.toml",
+		r#"[package]
+name = "tools-gen"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "explicit"
+path = "src/explicit.rs"
+"#,
+	),
+	("tools/gen/src/lib.rs", "//! Auto-discovered library.\n"),
+	("tools/gen/src/main.rs", "fn main() {}\n"),
+	("tools/gen/src/explicit.rs", "fn main() {}\n"),
+	("tools/gen/src/bin/file.rs", "fn main() {}\n"),
+	("tools/gen/src/bin/dir/main.rs", "fn main() {}\n"),
+	("tools/gen/examples/demo.rs", "fn main() {}\n"),
+	("tools/gen/examples/nested/main.rs", "fn main() {}\n"),
+	("tools/gen/tests/check.rs", "#[test] fn passes() {}\n"),
+	("tools/gen/benches/speed.rs", "fn main() {}\n"),
+	(
+		"outer/Cargo.toml",
+		r#"[workspace]
+members = ["lib"]
+resolver = "3"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+"#,
+	),
+	(
+		"outer/lib/Cargo.toml",
+		r#"[package]
+name = "outer-lib"
+version.workspace = true
+edition.workspace = true
+"#,
+	),
+	(
+		"outer/lib/src/lib.rs",
+		"//! A path dependency inheriting from a workspace of its own.\n",
 	),
 ];
 

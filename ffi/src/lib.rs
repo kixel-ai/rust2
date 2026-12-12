@@ -12,14 +12,10 @@
 // Links the compiler's dylib, which holds the rustc crates rust2-extract uses, into the unit tests.
 extern crate rustc_driver;
 
-mod abi;
-mod c;
 mod census;
 mod cli;
 mod cpp;
-mod doc;
 mod export;
-mod gate;
 mod glue;
 mod go;
 mod js;

@@ -79,6 +79,15 @@ pub struct Ref {
 const _: () =
 	assert!(std::mem::offset_of!(Ref, epoch_and_kind) == (3 * size_of::<usize>()).next_multiple_of(align_of::<u64>()));
 
+/// `std_str_ref`: a [`Ref`] of a `str`, whose bytes are UTF-8. Only `<prefix>_str_as_ref`,
+/// which checks them once, and a `_ref` function returning a `&str` make one, so C's types
+/// keep a `&[u8]` borrow from passing as a `&str`, and a use checks no bytes again.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StrRef {
+	pub bytes: Ref,
+}
+
 // SAFETY: a `Ref` is checked on each use against its lenders, whose locks hold a value that
 // is not `Sync` on one thread at a time, and whose derived node names the one thread a `&T`
 // of a value that is not `Sync` stays on.

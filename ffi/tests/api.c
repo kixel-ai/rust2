@@ -394,14 +394,30 @@ static int expect(const char *what, std_status status, std_status want) {
 }
 
 /* Print the bytes a std_ref of a str borrows. */
-static void print_ref(const char *before, std_ref text, const char *after) {
+static void print_ref(const char *before, std_str_ref text, const char *after) {
 	std_status status = 0;
-	std_buf copy = api_ref_bytes(text, &status);
+	std_buf copy = api_ref_bytes(text.bytes, &status);
 	if (status != 0) {
 		fprintf(stderr, "reading a str borrow wrote %d\n", status);
 		exit(1);
 	}
 	print(before, copy, after);
+}
+
+/* Print the bytes a [u8] borrow names, as Rust's {:?} prints a slice. */
+static void print_bytes(const char *before, std_ref borrowed) {
+	std_status status = 0;
+	std_buf copy = api_ref_bytes(borrowed, &status);
+	if (status != 0) {
+		fprintf(stderr, "reading a [u8] borrow wrote %d\n", status);
+		exit(1);
+	}
+	printf("%s[", before);
+	for (size_t i = 0; i < copy.len; i++) {
+		printf("%s%u", i ? ", " : "", copy.ptr[i]);
+	}
+	printf("]\n");
+	api_buf_free(copy);
 }
 
 /* The borrows _ref functions return, used through other _ref functions: printing what
@@ -449,6 +465,23 @@ static int refs(void) {
 	std_buf genre = api_Shelf_genre_get_ref(api_Shelf_as_ref(spare), &status);
 	api_Shelf_free(spare);
 	print("genre ", genre, "\n");
+	/* A str a borrow is lent from crosses as a std_str_ref of an owned buffer, checked to be
+	 * UTF-8 once as it is made, and a [u8] as a std_ref. */
+	std_buf text = api_buf_copy(str("hello wide world"));
+	std_str_ref word = api_first_word_ref(api_str_as_ref(text), &status);
+	print_ref("word ", word, " ");
+	print_ref("", api_first_word_ref(word, &status), "\n");
+	const uint8_t three[] = {1, 2, 3};
+	std_buf bytes = api_buf_copy((std_buf){.ptr = three, .len = 3});
+	print_bytes("head ", api_head_ref(api_buf_as_ref(bytes), 2, &status));
+	api_buf_free(bytes);
+	/* An interned str is 'static, so it lends no borrow, and its twin is its own form. */
+	print("interned ", api_interned_name(str("kept")), "\n");
+	/* A str's bytes pass as a [u8], as Rust's as_bytes. */
+	print_bytes("bytes ", api_head_ref(word.bytes, 3, &status));
+	std_buf persuasion = api_buf_copy(str("persuasion"));
+	std_ref titled = api_Shelf_titled_ref(api_Shelf_as_ref(shelf), api_str_as_ref(persuasion), &status);
+	printf("titled %u\n", api_Book_pages_ref(titled, &status));
 	failed |= expect("each use that Rust accepts", status, 0);
 
 	/* let first = shelf.book(0); shelf.add(..); first.pages() // refused */
@@ -460,7 +493,7 @@ static int refs(void) {
 	/* let m = shelf.book_mut(1); shelf.label(); m.retitle(..) // refused */
 	status = 0;
 	second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
-	api_buf_free(api_ref_bytes(api_Shelf_label_ref(api_Shelf_as_ref(shelf), &status), &status));
+	api_buf_free(api_ref_bytes(api_Shelf_label_ref(api_Shelf_as_ref(shelf), &status).bytes, &status));
 	api_Book_retitle_ref(second, str("x"), &status);
 	failed |= expect("a &mut borrow used past a shared use of its lender", status, STD_STATUS_OUTLIVED);
 
@@ -493,7 +526,7 @@ static int refs(void) {
 	api_Satchel *satchel = api_Satchel_new(api_Book_new(str("kim"), 2), &status);
 	api_Book *carried = api_Satchel_book_get_ref(api_Satchel_as_ref(satchel), &status);
 	api_Satchel_free(satchel);
-	std_buf kim = api_ref_bytes(api_Book_title_ref(api_Book_as_ref(carried), &status), &status);
+	std_buf kim = api_ref_bytes(api_Book_title_ref(api_Book_as_ref(carried), &status).bytes, &status);
 	failed |= expect("a book cloned out of a freed satchel", status, 0);
 	if (kim.len != 3 || memcmp(kim.ptr, "kim", 3) != 0) {
 		fprintf(stderr, "a satchel's book reads %.*s, not kim\n", (int)kim.len, (const char *)kim.ptr);
@@ -522,12 +555,48 @@ static int refs(void) {
 	status = 0;
 	other = api_Book_new(str("hamlet"), 100);
 	over = api_first_over_ref(api_Shelf_as_ref(shelf), api_Book_as_ref(other), &status);
-	std_ref title = api_Book_title_ref(api_Book_as_ref(other), &status);
+	std_str_ref title = api_Book_title_ref(api_Book_as_ref(other), &status);
 	api_Book_free(other);
 	DISCARD(api_Book_pages_ref(over, &status));
 	failed |= expect("a borrow of the shelf past the book's free", status, 0);
-	api_buf_free(api_ref_bytes(title, &status));
+	api_buf_free(api_ref_bytes(title.bytes, &status));
 	failed |= expect("a str of a freed book", status, STD_STATUS_OUTLIVED);
+
+	/* let word = first_word(&text); drop(text); word.len() // refused */
+	status = 0;
+	api_buf_free(text);
+	api_buf_free(api_ref_bytes(word.bytes, &status));
+	failed |= expect("a str borrow of a freed buffer", status, STD_STATUS_OUTLIVED);
+	status = 0;
+	std_str_ref passed = api_first_word_ref(word, &status);
+	(void)passed;
+	failed |= expect("a str borrow of a freed buffer, passed on", status, STD_STATUS_OUTLIVED);
+
+	/* let b = shelf.titled(&title); drop(title); b.pages() // refused, though the shelf stands */
+	status = 0;
+	titled = api_Shelf_titled_ref(api_Shelf_as_ref(shelf), api_str_as_ref(persuasion), &status);
+	DISCARD(api_Book_pages_ref(titled, &status));
+	failed |= expect("a borrow of a shelf and a title", status, 0);
+	api_buf_free(persuasion);
+	DISCARD(api_Book_pages_ref(titled, &status));
+	failed |= expect("a borrow of a shelf and a freed title", status, STD_STATUS_OUTLIVED);
+
+	/* let t = String::from(..); let w = first_word(&t); same_string(t); w.len() // refused */
+	status = 0;
+	std_buf taken = api_buf_copy(str("moved away"));
+	word = api_first_word_ref(api_str_as_ref(taken), &status);
+	api_buf_free(api_same_string(taken));
+	api_buf_free(api_ref_bytes(word.bytes, &status));
+	failed |= expect("a str borrow of a buffer moved into a call", status, STD_STATUS_OUTLIVED);
+
+	/* A slice of an owned buffer lends from the same owner. */
+	status = 0;
+	std_buf whole = api_buf_copy(str("one two"));
+	std_buf tail = {.ptr = whole.ptr + 4, .len = 3, .owner = whole.owner};
+	print_ref("tail ", api_first_word_ref(api_str_as_ref(tail), &status), "\n");
+	failed |= expect("a borrow of a slice of an owned buffer", status, 0);
+	api_buf_free(whole);
+
 	status = 0;
 	api_Shelf_free(shelf);
 	DISCARD(api_Book_pages_ref(over, &status));
@@ -2536,6 +2605,15 @@ static int broken(const char *which) {
 	} else if (strcmp(which, "utf8") == 0) {
 		std_buf bad = {.ptr = (const uint8_t *)"\xff", .len = 1};
 		api_buf_free(api_greet(bad, API_SHAPE_CIRCLE));
+	} else if (strcmp(which, "str utf8") == 0) {
+		std_buf bad = api_buf_copy((std_buf){.ptr = (const uint8_t *)"\xff", .len = 1});
+		std_str_ref refused = api_str_as_ref(bad);
+		(void)refused;
+	} else if (strcmp(which, "str split") == 0) {
+		/* Each byte UTF-8 owns, but a range ending inside a char's encoding is no str. */
+		std_buf e = api_buf_copy(str("\xc3\xa9"));
+		std_str_ref refused = api_str_as_ref((std_buf){.ptr = e.ptr, .len = 1, .owner = e.owner});
+		(void)refused;
 	} else if (strcmp(which, "finished") == 0) {
 		api_Channel *channel = api_Channel_new();
 		api_Channel_send(channel, str("x"), NULL);

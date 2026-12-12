@@ -99,7 +99,7 @@ export declare class UnitError extends Error {
 }
 /**
 * The `None` of an `Option` whose `Some` may be `undefined`, as `Option<()>`'s is. Registered,
-* so two copies of this package in one app, as npm's and JSR's are, agree on it.
+* so two copies of this package in one app, as a conflicting peer installs, agree on it.
 */
 export declare const None: unique symbol;
 export type None = typeof None;

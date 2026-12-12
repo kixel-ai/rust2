@@ -73,3 +73,21 @@ fn dep_info_escaped_spelling() {
 	let other = Roots::new([("ws", Some(Path::new("/b")))]);
 	assert_eq!(other.expand(&normalized), b"/b/target/x.d: /b/src/lib.rs");
 }
+
+#[cfg(unix)]
+#[test]
+fn canonical_spelling_normalizes_to_the_same_token() {
+	let dir = tempfile::tempdir().unwrap();
+	let real = dir.path().canonicalize().unwrap().join("real");
+	std::fs::create_dir(&real).unwrap();
+	let link = dir.path().join("link");
+	std::os::unix::fs::symlink(&real, &link).unwrap();
+	let roots = Roots::new([("ws", Some(link.as_path()))]);
+	let traced = format!("{}/src/lib.rs", real.display());
+	let normalized = roots.normalize(traced.as_bytes()).unwrap();
+	assert_eq!(normalized, b"\x01ws\x01/src/lib.rs");
+	assert_eq!(
+		roots.expand(&normalized),
+		format!("{}/src/lib.rs", link.display()).as_bytes()
+	);
+}
