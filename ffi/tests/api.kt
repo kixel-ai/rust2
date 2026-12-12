@@ -330,12 +330,6 @@ open class Broken : java.nio.channels.SeekableByteChannel {
 }
 
 /**
- * What the transcript's script says only in Rust: Kotlin's own errors, equality, and
- * conversions, each value the Kotlin type holds and Rust's cannot, which throws, and each
- * conversion to and from the idiomatic type, which throws where the other cannot hold a
- * value exactly.
- */
-/**
  * A `HashMap` or `HashSet` of a non-native key is a list in Rust's iteration order, which a
  * record's and a variant's `equals` compare in any order, as Rust's `==` does, and `hashCode`
  * leaves out, wherever a field nests one, and every other list in order: each
@@ -396,6 +390,12 @@ fun hashCollections() {
 	agree(nan, nan.copy(weights = nan.weights.reversed()), false, "a NaN value is unequal")
 }
 
+/**
+ * What the transcript's script says only in Rust: Kotlin's own errors, equality, and
+ * conversions, each value the Kotlin type holds and Rust's cannot, which throws, and each
+ * conversion to and from the idiomatic type, which throws where the other cannot hold a
+ * value exactly.
+ */
 fun checks() {
 	val two = java.math.BigInteger.valueOf(2)
 	for (v in listOf(two.pow(128), java.math.BigInteger.ONE.negate())) {

@@ -441,7 +441,7 @@ def hash_collections():
 		check((a == b) is equal and (b == a) is equal and (a != b) is not equal, what)
 		check(api.same_grid(a, b) is equal, f"Rust agrees: {what}")
 
-	permuted = copy.replace(
+	permuted = dataclasses.replace(
 		g,
 		cells=rev(g.cells),
 		marked=rev(g.marked),
@@ -461,30 +461,30 @@ def hash_collections():
 
 	# A changed value, a set's member another, or an ordered list reordered, is unequal.
 	(c, v), *rest = g.cells
-	agree(g, copy.replace(g, cells=[*rest, (c, v + 1)]), False, "a map's changed value")
-	agree(g, copy.replace(g, marked=[*g.marked[1:], api.Cell(99, 99)]), False, "a set's other member")
-	agree(g, copy.replace(g, marked=g.marked[1:]), False, "a set of fewer members")
+	agree(g, dataclasses.replace(g, cells=[*rest, (c, v + 1)]), False, "a map's changed value")
+	agree(g, dataclasses.replace(g, marked=[*g.marked[1:], api.Cell(99, 99)]), False, "a set's other member")
+	agree(g, dataclasses.replace(g, marked=g.marked[1:]), False, "a set of fewer members")
 	(k, v), *rest = g.weights
-	agree(g, copy.replace(g, weights=[*rest, (k, v + 0.5)]), False, "a map's changed float value")
-	agree(g, copy.replace(g, links={**g.links, 1: [*g.links[1][1:], (9, 9)]}), False, "a nested set's other member")
-	agree(g, copy.replace(g, layers=rev(g.layers)), False, "a Vec of maps reordered")
-	agree(g, copy.replace(g, path=rev(g.path)), False, "a Vec of cells reordered")
-	agree(g, copy.replace(g, pair=(g.pair[0] + 1, g.pair[1])), False, "a tuple's other element")
-	agree(g, copy.replace(g, spare=None), False, "None beside a set")
-	agree(g, copy.replace(g, layered=rust2_std.Option(None)), False, "Some(None) beside Some of a set")
-	agree(g, copy.replace(g, layered=None), False, "None beside Some(Some) of a set")
-	agree(g, copy.replace(g, outcome=rust2_std.Err(api.Str("x"))), False, "Err beside Ok of a set")
-	agree(g, copy.replace(g, marks=api.Marks.Blank()), False, "another variant")
+	agree(g, dataclasses.replace(g, weights=[*rest, (k, v + 0.5)]), False, "a map's changed float value")
+	agree(g, dataclasses.replace(g, links={**g.links, 1: [*g.links[1][1:], (9, 9)]}), False, "a nested set's other member")
+	agree(g, dataclasses.replace(g, layers=rev(g.layers)), False, "a Vec of maps reordered")
+	agree(g, dataclasses.replace(g, path=rev(g.path)), False, "a Vec of cells reordered")
+	agree(g, dataclasses.replace(g, pair=(g.pair[0] + 1, g.pair[1])), False, "a tuple's other element")
+	agree(g, dataclasses.replace(g, spare=None), False, "None beside a set")
+	agree(g, dataclasses.replace(g, layered=rust2_std.Option(None)), False, "Some(None) beside Some of a set")
+	agree(g, dataclasses.replace(g, layered=None), False, "None beside Some(Some) of a set")
+	agree(g, dataclasses.replace(g, outcome=rust2_std.Err(api.Str("x"))), False, "Err beside Ok of a set")
+	agree(g, dataclasses.replace(g, marks=api.Marks.Blank()), False, "another variant")
 	# A repeated item counts once, and a repeated key's last value, as Rust builds them.
 	c, d = g.marked[0], g.marked[1]
-	agree(g, copy.replace(g, marked=[*g.marked, c]), True, "a set's repeated member counts once")
-	agree(copy.replace(g, marked=[c, c]), copy.replace(g, marked=[c, d]), False, "a repeat is no other member")
+	agree(g, dataclasses.replace(g, marked=[*g.marked, c]), True, "a set's repeated member counts once")
+	agree(dataclasses.replace(g, marked=[c, c]), dataclasses.replace(g, marked=[c, d]), False, "a repeat is no other member")
 	(k, v), *_ = g.cells
-	agree(g, copy.replace(g, cells=[(k, v + 1), *g.cells]), True, "a repeated key's last value counts")
-	agree(g, copy.replace(g, cells=[*g.cells, (k, v + 1)]), False, "a repeated key's last value differs")
+	agree(g, dataclasses.replace(g, cells=[(k, v + 1), *g.cells]), True, "a repeated key's last value counts")
+	agree(g, dataclasses.replace(g, cells=[*g.cells, (k, v + 1)]), False, "a repeated key's last value differs")
 	# A NaN, which Rust's `==` takes as unequal to itself, even in a map crossing as a list.
-	nan = copy.replace(g, weights=[(k, math.nan) for k, _ in g.weights])
-	agree(nan, copy.replace(nan, weights=rev(nan.weights)), False, "a NaN value is unequal")
+	nan = dataclasses.replace(g, weights=[(k, math.nan) for k, _ in g.weights])
+	agree(nan, dataclasses.replace(nan, weights=rev(nan.weights)), False, "a NaN value is unequal")
 
 
 def checks():

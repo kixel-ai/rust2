@@ -187,6 +187,88 @@ const IMPORTS: &str = "\
 /// The module's `@_deprecated`, which `TAKEN` keeps an export from shadowing.
 const DEPRECATOR: &str = "_T = _typing.TypeVar(\"_T\")\n\nif _typing.TYPE_CHECKING:\n\tfrom typing_extensions import deprecated as _deprecated\nelse:\n\n\tdef _deprecated(message: _str, /) -> _typing.Callable[[_T], _T]:\n\t\t\"\"\"Marks a deprecated item for type checkers.\"\"\"\n\t\treturn lambda item: item\n";
 
+/// The helpers a record's or variant's `__eq__` compares an [`Unordered`] field through, each
+/// beside those it calls, which the module defines only where its records call them, as
+/// pyright strict refuses a private function nothing calls.
+const UNORDERED: &[(&str, &[&str], &str)] = &[
+	(
+		"_distinct",
+		&[],
+		"def _distinct(a: _typing.Sequence[_T], same: _typing.Callable[[_T, _T], _bool], /) -> _list[_T]:\n\
+		\t\"\"\"a's items, each of a repeat only its last, as Rust builds a hash collection of them.\"\"\"\n\
+		\txs = _list(a)\n\
+		\treturn [x for i, x in _enumerate(xs) if not _any(same(x, y) for y in xs[i + 1 :])]\n\n\n",
+	),
+	(
+		"_hashset",
+		&[],
+		"def _hashset(a: _typing.Sequence[_T], b: _typing.Sequence[_T], /) -> _bool:\n\
+		\t\"\"\"Whether a and b, a HashSet's items, which cross in Rust's iteration order, hold the\n\
+		\tsame items in any order, a repeat counting once.\"\"\"\n\
+		\treturn _all(_any(_same(x, y) for y in b) for x in a) and _all(_any(_same(x, y) for x in a) for y in b)\n\n\n",
+	),
+	(
+		"_hashmap",
+		&["_distinct"],
+		"def _hashmap(\n\
+		\ta: _typing.Sequence[_tuple[_U, _T]], b: _typing.Sequence[_tuple[_U, _T]], eq: _typing.Callable[[_T, _T], _bool], /\n\
+		) -> _bool:\n\
+		\t\"\"\"Whether a and b, a HashMap's pairs, which cross in Rust's iteration order, hold the\n\
+		\tsame keys in any order, each of eq values, a repeated key's last value counting. Its keys\n\
+		\tthen unique, equal counts and each of a's pairs matching one of b's pair them all.\"\"\"\n\
+		\tkeys: _typing.Callable[[_tuple[_U, _T], _tuple[_U, _T]], _bool] = lambda x, y: _same(x[0], y[0])\n\
+		\tm, n = _distinct(a, keys), _distinct(b, keys)\n\
+		\treturn _len(m) == _len(n) and _all(_any(_same(k, l) and eq(v, w) for l, w in n) for k, v in m)\n\n\n",
+	),
+	(
+		"_seq",
+		&[],
+		"def _seq(a: _typing.Sequence[_T], b: _typing.Sequence[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b hold equal items in order.\"\"\"\n\
+		\treturn _len(a) == _len(b) and _all(eq(x, y) for x, y in _zip(a, b))\n\n\n",
+	),
+	(
+		"_map",
+		&[],
+		"def _map(a: _typing.Mapping[_U, _T], b: _typing.Mapping[_U, _T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b hold the same keys, each of equal values.\"\"\"\n\
+		\treturn a.keys() == b.keys() and _all(eq(v, b[k]) for k, v in a.items())\n\n\n",
+	),
+	(
+		"_opt",
+		&[],
+		"def _opt(a: _T | None, b: _T | None, eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b are both None, or both values that are equal.\"\"\"\n\
+		\tif a is None or b is None:\n\
+		\t\treturn a is None and b is None\n\
+		\treturn eq(a, b)\n\n\n",
+	),
+	(
+		"_some",
+		&["_opt"],
+		"def _some(a: _std.Option[_T], b: _std.Option[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b, each an `Option` inside another, hold equal values.\"\"\"\n\
+		\treturn _opt(a.value, b.value, eq)\n\n\n",
+	),
+	(
+		"_res",
+		&[],
+		"def _res(\n\
+		\ta: _std.Result[_T, _U],\n\
+		\tb: _std.Result[_T, _U],\n\
+		\tok: _typing.Callable[[_T, _T], _bool],\n\
+		\terr: _typing.Callable[[_U, _U], _bool],\n\
+		\t/,\n\
+		) -> _bool:\n\
+		\t\"\"\"Whether a and b are both `Ok` of equal values, or both `Err` of equal errors.\"\"\"\n\
+		\tif _isinstance(a, _std.Ok) and _isinstance(b, _std.Ok):\n\
+		\t\treturn ok(a.value, b.value)\n\
+		\tif _isinstance(a, _std.Err) and _isinstance(b, _std.Err):\n\
+		\t\treturn err(a.error, b.error)\n\
+		\treturn False\n\n\n",
+	),
+];
+
 /// Any buffer, as Python before 3.12's `collections.abc.Buffer` spells it.
 const BUFFER: &str = "_bytes | _bytearray | _memoryview";
 
@@ -294,6 +376,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		hasher.write(part.as_bytes());
 	}
 	let contract = Hasher::finish(&hasher);
+	let unordered = unordered_helpers(&body);
 	// Every export, which pyright strict counts as used, so a stub of a Rust `pub fn _x` that
 	// only type checkers read passes, and which `from <prefix> import *` reaches, a name
 	// starting with `_` too. The runtime's public classes join them, as annotations name them.
@@ -347,50 +430,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\treturn _memoryview(_typing.cast(\"_bytes\", a)) == _memoryview(_typing.cast(\"_bytes\", b))\n\
 		\texcept _TypeError:\n\
 		\t\treturn a == b\n\n\n\
-		def _distinct(a: _typing.Sequence[_T], same: _typing.Callable[[_T, _T], _bool], /) -> _list[_T]:\n\
-		\t\"\"\"a's items, each of a repeat only its last, as Rust builds a hash collection of them.\"\"\"\n\
-		\txs = _list(a)\n\
-		\treturn [x for i, x in _enumerate(xs) if not _any(same(x, y) for y in xs[i + 1 :])]\n\n\n\
-		def _hashset(a: _typing.Sequence[_T], b: _typing.Sequence[_T], /) -> _bool:\n\
-		\t\"\"\"Whether a and b, a HashSet's items, which cross in Rust's iteration order, hold the\n\
-		\tsame items in any order, a repeat counting once.\"\"\"\n\
-		\treturn _all(_any(_same(x, y) for y in b) for x in a) and _all(_any(_same(x, y) for x in a) for y in b)\n\n\n\
-		def _hashmap(\n\
-		\ta: _typing.Sequence[_tuple[_U, _T]], b: _typing.Sequence[_tuple[_U, _T]], eq: _typing.Callable[[_T, _T], _bool], /\n\
-		) -> _bool:\n\
-		\t\"\"\"Whether a and b, a HashMap's pairs, which cross in Rust's iteration order, hold the\n\
-		\tsame keys in any order, each of eq values, a repeated key's last value counting. Its keys\n\
-		\tthen unique, equal counts and each of a's pairs matching one of b's pair them all.\"\"\"\n\
-		\tkeys: _typing.Callable[[_tuple[_U, _T], _tuple[_U, _T]], _bool] = lambda x, y: _same(x[0], y[0])\n\
-		\tm, n = _distinct(a, keys), _distinct(b, keys)\n\
-		\treturn _len(m) == _len(n) and _all(_any(_same(k, l) and eq(v, w) for l, w in n) for k, v in m)\n\n\n\
-		def _seq(a: _typing.Sequence[_T], b: _typing.Sequence[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b hold equal items in order.\"\"\"\n\
-		\treturn _len(a) == _len(b) and _all(eq(x, y) for x, y in _zip(a, b))\n\n\n\
-		def _map(a: _typing.Mapping[_U, _T], b: _typing.Mapping[_U, _T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b hold the same keys, each of equal values.\"\"\"\n\
-		\treturn a.keys() == b.keys() and _all(eq(v, b[k]) for k, v in a.items())\n\n\n\
-		def _opt(a: _T | None, b: _T | None, eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b are both None, or both values that are equal.\"\"\"\n\
-		\tif a is None or b is None:\n\
-		\t\treturn a is None and b is None\n\
-		\treturn eq(a, b)\n\n\n\
-		def _some(a: _std.Option[_T], b: _std.Option[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b, each an `Option` inside another, hold equal values.\"\"\"\n\
-		\treturn _opt(a.value, b.value, eq)\n\n\n\
-		def _res(\n\
-		\ta: _std.Result[_T, _U],\n\
-		\tb: _std.Result[_T, _U],\n\
-		\tok: _typing.Callable[[_T, _T], _bool],\n\
-		\terr: _typing.Callable[[_U, _U], _bool],\n\
-		\t/,\n\
-		) -> _bool:\n\
-		\t\"\"\"Whether a and b are both `Ok` of equal values, or both `Err` of equal errors.\"\"\"\n\
-		\tif _isinstance(a, _std.Ok) and _isinstance(b, _std.Ok):\n\
-		\t\treturn ok(a.value, b.value)\n\
-		\tif _isinstance(a, _std.Err) and _isinstance(b, _std.Err):\n\
-		\t\treturn err(a.error, b.error)\n\
-		\treturn False\n\n\n\
+		{unordered}\
 		def _load() -> _object:\n\
 		\timport importlib.machinery\n\
 		\timport importlib.util\n\
@@ -3125,6 +3165,22 @@ fn number(ty: &Type) -> &'static str {
 /// [`abi::native_key`] says: Python compares a `str` by its code points, as Rust's `Eq` does.
 fn native(ty: &Type) -> bool {
 	matches!(ty, Type::List(collection, inner) if abi::native_key(collection, inner, true).is_some())
+}
+
+/// The [`UNORDERED`] helpers `body` calls, with each helper they call, in definition order.
+fn unordered_helpers(body: &str) -> String {
+	let calls = |name: &str| {
+		(body.match_indices(&format!("{name}(")))
+			.any(|(i, _)| !body[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.'))
+	};
+	let mut used: BTreeSet<&str> = (UNORDERED.iter()).map(|(name, ..)| *name).filter(|name| calls(name)).collect();
+	// Each helper's callees sit before it, so one pass from the end reaches them all.
+	for (name, callees, _) in UNORDERED.iter().rev() {
+		if used.contains(name) {
+			used.extend(callees.iter().copied());
+		}
+	}
+	(UNORDERED.iter()).filter(|(name, ..)| used.contains(name)).map(|(.., def)| *def).collect()
 }
 
 /// The key and value of a map's pair.
