@@ -3,7 +3,18 @@
 # workspace, on its own toolchain; the fixtures under ffi/ and nightly/ts are workspaces of
 # their own.
 [workspace]
-members = ["ffi/ir", "ffi/std", "release", "step", "vango/crates/vango", "vango/crates/vango-cache", "vango/crates/vango-shim", "vango/crates/vangod"]
+members = [
+    "ffi/c",
+    "ffi/ir",
+    "ffi/std",
+    "release",
+    "step",
+    "vango/crates/vango",
+    "vango/crates/vango-cache",
+    "vango/crates/vango-shim",
+    "vango/crates/vangod",
+    "xtask",
+]
 # rust2-ffi and its tests live under ffi/ but belong to nightly/'s workspace, which their
 # manifests name.
 exclude = ["ffi", "nightly"]

@@ -20,9 +20,8 @@ roots = [
 ]
 
 [bind]
-# DEFLATE and the clock, which JS has its own of.
-"model::flate::Encoder" = "bind/encoder.ts"
-"model::flate::Decoder" = "bind/decoder.ts"
+# The clock, which JS has its own of. DEFLATE translates, its flate2 streams running
+# zlib-rs's WASM module.
 "model::clock::now" = "bind/clock.ts"
 "model::clock::wall" = "bind/clock.ts"
 "model::clock::anchor" = "bind/clock.ts"

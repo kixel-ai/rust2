@@ -500,6 +500,52 @@ class Reproducible(unittest.TestCase):
             flags = package.reproducible(info(tmp), nested, "x86_64-unknown-linux-gnu")["CARGO_ENCODED_RUSTFLAGS"]
             self.assertIn(f"--remap-path-prefix={Path(tmp).parent / 'std'}=/rust2-std", flags.split("\x1f"))
 
+    def test_the_web_module_builds_with_the_flags_its_check_had(self):
+        simd = "-Ctarget-feature=+simd128"
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CARGO_HOME": tmp + "/home"}):
+            for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
+                os.environ.pop(key, None)
+            profile = {"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"}
+            with mock.patch.object(package, "rust2_ffi") as ran:
+                package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp, env=profile)
+                package.exporter("Cargo.toml", "", "--target", "x86_64-unknown-linux-gnu", "--out", tmp)
+            web, native = (call.kwargs["env"] for call in ran.call_args_list)
+            # The target's own, which leave the exporter's host build alone; the check takes the build's profile.
+            self.assertEqual(web["CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS"], simd)
+            self.assertEqual(web["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+            self.assertNotIn("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", native)
+            flags = package.web_env(info(tmp), Path(tmp) / "export", profile)
+            self.assertEqual(flags["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+            self.assertEqual(flags["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")[-1], simd)
+            # A caller's flags, which cargo prefers to the target's, carry it in the check and the build alike.
+            for key, value, want in [("RUSTFLAGS", "--cfg foo", "--cfg foo " + simd),
+                                     ("CARGO_ENCODED_RUSTFLAGS", "--cfg\x1ffoo", "--cfg\x1ffoo\x1f" + simd),
+                                     ("CARGO_ENCODED_RUSTFLAGS", "", simd)]:
+                with self.subTest(key=key, value=value), mock.patch.dict(os.environ, {key: value}), \
+                        mock.patch.object(package, "rust2_ffi") as ran:
+                    package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp)
+                    self.assertEqual(ran.call_args.kwargs["env"][key], want)
+                    built = package.web_env(info(tmp), Path(tmp) / "export", {})["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+                    self.assertEqual([flag for flag in built if not flag.startswith("--remap")], want.replace(" ", "\x1f").split("\x1f"))
+
+    def test_the_web_proof_names_its_target_features(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build.rs"
+            build.write_text('const CHECKED: &[(&str, &str)] = &[("TARGET_FEATURE", "bulk-memory,simd128,sign-ext")];\n')
+            self.assertTrue(package.proves(tmp, "simd128"))
+            build.write_text('const CHECKED: &[(&str, &str)] = &[("TARGET_FEATURE", "bulk-memory,simd1280")]; // simd128\n')
+            self.assertFalse(package.proves(tmp, "simd128"))
+            # No check to match, as where `bench` sets debug assertions beside `release`: nothing is proven either way.
+            build.write_text("const CHECKED: &[Checked] = &[];\n")
+            self.assertTrue(package.proves(tmp, "simd128"))
+
+    def test_the_exporter_builds_at_its_own_opt_level(self):
+        with mock.patch.object(package, "run") as ran:
+            package.rust2_ffi("--target", package.WEB_TARGET, env={"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"})
+        args = [str(a) for a in ran.call_args.args]
+        self.assertIn("profile.release.opt-level=3", args[:args.index("--", args.index("rust2-ffi"))])
+        self.assertEqual(ran.call_args.kwargs["env"]["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+
     def test_licenses_fall_back_to_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1122,13 +1168,13 @@ class Std(unittest.TestCase):
             root = Path(tmp)
             # The base's builder writes only the packages the check asks of it, so the Swift package,
             # whose own test covers it and which the mocked packages below leave out, needs none of its files.
-            for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
-                         "ffi/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "ffi/runtime/std.py",
+            for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/c/runtime/std.h",
+                         "ffi/c/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "ffi/runtime/std.py",
                          "LICENSE-APACHE", "LICENSE-MIT",
                          *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
-            versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
+            versions, header, license = root / "ffi/release/std.json", root / "ffi/c/runtime/std.h", root / "LICENSE-MIT"
             kotlin, module = root / "ffi/runtime/types.kt", root / "ffi/runtime/std.py"
             version = package.std_version("c")
             abi, patch = package.std_parts("c", version)
@@ -1143,7 +1189,7 @@ class Std(unittest.TestCase):
             git("init", "-q")
             git("add", ".")
             git("commit", "-q", "-m", "base")
-            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"},
+            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/c/runtime/std.hpp"},
                      "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
                      "python": {"rust2_std/__init__.py": module}}
             # The base's builder writes the same packages each time a commit is checked, so each
@@ -1548,7 +1594,7 @@ class Std(unittest.TestCase):
     def test_a_changed_go_module_needs_its_next_patch_against_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for path in ("ffi/release/std.json", "ffi/runtime/std.h", "LICENSE-APACHE", "LICENSE-MIT",
+            for path in ("ffi/release/std.json", "ffi/c/runtime/std.h", "LICENSE-APACHE", "LICENSE-MIT",
                          *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
@@ -1563,7 +1609,7 @@ class Std(unittest.TestCase):
             git("init", "-q")
             git("add", ".")
             git("commit", "-q", "-m", "base")
-            files = {"c": {"include/rust2/std.h": root / "ffi/runtime/std.h"}}
+            files = {"c": {"include/rust2/std.h": root / "ffi/c/runtime/std.h"}}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
                   mock.patch.object(package, "STD_FILES", files),
                   mock.patch.object(package, "std_built_at", lambda *_: {"c": package.std_c(root / "c")}),
@@ -1765,8 +1811,11 @@ __cxa_thread_atexit_impl w
         with tempfile.TemporaryDirectory() as export:
             # What only a binding's feature builds, such as JNI's, stays out of a static library.
             Path(export, "exports.txt").write_text("# Generated.\nJava_api_1contract kotlin\napi_Batch_drop_signal\n"
-                                                   "api_buf_free\napi_ü̈\n", encoding="utf-8")
+                                                   "api_buf_free\napi_ref_bytes c\napi_ü̈\n", encoding="utf-8")
             self.assertEqual(package.c_abi(export, "x86_64-unknown-linux-gnu"), {"api_Batch_drop_signal", "api_buf_free", "api_ü̈"})
+            # What only C calls stays out of every static library but the C and C++ one's.
+            self.assertEqual(package.c_abi(export, "x86_64-unknown-linux-gnu", ("c",)),
+                             {"api_Batch_drop_signal", "api_buf_free", "api_ref_bytes", "api_ü̈"})
             self.assertEqual(package.c_abi(export, "aarch64-apple-darwin"), {"_api_Batch_drop_signal", "_api_buf_free", "_api_ü̈"})
             Path(export, "exports.txt").write_text("# Generated.\nJava_api_1contract kotlin\n", encoding="utf-8")
             with self.assertRaises(SystemExit):
@@ -2141,7 +2190,7 @@ class Template(unittest.TestCase):
     def test_web_lines_follow_the_scope(self):
         shipped = package.template(info("/src"), "rs/moq-ffi/Cargo.toml", "a" * 40, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi", "moq")
         self.assertIn("\n      web-manifest-path: rs/moq-ffi/Cargo.toml\n      scope: moq\n", shipped)
-        self.assertIn("@moq/moq-ffi on npm and JSR: delete both lines to ship none.", shipped)
+        self.assertIn("@moq/moq-ffi on npm: delete both lines to ship none.", shipped)
         none = package.template(info("/src"), "rs/moq-ffi/Cargo.toml", "a" * 40, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi")
         self.assertIn("      # web-manifest-path: rs/moq-ffi/Cargo.toml\n", none)
         self.assertNotIn("\n      web-manifest-path:", none)
@@ -2279,17 +2328,15 @@ def web_export(root, version="0.4.12"):
 
 
 class Web(unittest.TestCase):
-    def test_npm_and_jsr_layouts(self):
+    def test_npm_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "LICENSE-MIT").write_text("MIT\n")
             web = web_export(root / "export")
-            npm, jsr = package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out")
+            npm = package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out")
             self.assertEqual(sorted(p.name for p in npm.iterdir()), [
                 "LICENSE-MIT", "Session.d.ts", "Session.js", "glue.d.ts", "glue.js", "index.d.ts", "index.js",
                 "moq.wasm", "package.json", "rt.d.ts", "rt.js"])
-            self.assertEqual(sorted(p.name for p in jsr.iterdir()), [
-                "LICENSE-MIT", "Session.ts", "glue.ts", "index.ts", "jsr.json", "moq.wasm", "rt.ts"])
             manifest = package.json.loads((npm / "package.json").read_text())
             self.assertEqual(list(manifest)[:6], ["name", "version", "description", "license", "repository", "type"])
             self.assertEqual(manifest["name"], "@moq/moq-ffi")
@@ -2299,11 +2346,6 @@ class Web(unittest.TestCase):
             self.assertIn("LICENSE-MIT", manifest["files"])
             self.assertEqual(manifest["peerDependencies"], {"@rust2/std": "^0.1.1"})
             self.assertNotIn("dependencies", manifest)
-            config = package.json.loads((jsr / "jsr.json").read_text())
-            self.assertEqual(config["name"], "@moq/moq-ffi")
-            self.assertEqual(config["exports"], {".": "./index.ts", "./Session": "./Session.ts", "./glue": "./glue.ts", "./rt": "./rt.ts"})
-            # JSR's modules import `@rust2/std` from npm, by the range npm's takes as a peer.
-            self.assertEqual((jsr / "rt.ts").read_text(), '// rt\nimport * as std from "npm:@rust2/std@^0.1.1";\n')
 
     def test_refuses_a_dependency_besides_std(self):
         for field, change, refusal in [
@@ -2319,42 +2361,15 @@ class Web(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, refusal):
                     package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out")
 
-    def test_only_jsr_wasm_loses_the_name_section(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            web = web_export(root / "export")
-            wasm = root / "export/moq.wasm"
-            # An empty type vector, a module name, and another custom section with a
-            # multibyte length whose name starts with the same four bytes.
-            core = wasm.read_bytes() + b"\1\1\0"
-            names = b"\0\11\4name\0\2\1m"
-            other = b"\0\x80\1\10name-ext" + b"x" * 119
-            wasm.write_bytes(core + names + other)
-            npm, jsr = package.web_package(info(root), web, wasm, "moq", root / "out")
-            self.assertEqual((npm / "moq.wasm").read_bytes(), core + names + other)
-            self.assertEqual((jsr / "moq.wasm").read_bytes(), core + other)
-            self.assertEqual(wasm.read_bytes(), core + names + other)
-
-    def test_refuses_truncated_wasm_section(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            wasm = Path(tmp) / "moq.wasm"
-            wasm.write_bytes(b"\0asm\1\0\0\0\0\1\4")
-            with self.assertRaisesRegex(SystemExit, "truncated WebAssembly custom section name at byte 11"):
-                package.wasm_without_names(wasm)
-
-    def test_names_a_lone_license_file_for_jsr(self):
+    def test_packs_a_license_file_by_its_own_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "terms.txt").write_text("Terms\n")
             web = web_export(root / "export")
             unlicensed = info(root, license=None, license_file="terms.txt")
-            npm, jsr = package.web_package(unlicensed, web, root / "export/moq.wasm", "moq", root / "out")
-            self.assertTrue((npm / "terms.txt").is_file())
-            self.assertEqual((jsr / "LICENSE").read_text(), "Terms\n")
-            self.assertFalse((jsr / "terms.txt").exists())
-            (root / "terms.txt").unlink()
-            with self.assertRaises(SystemExit):
-                package.web_package(info(root, license=None), web, root / "export/moq.wasm", "moq", root / "out")
+            npm = package.web_package(unlicensed, web, root / "export/moq.wasm", "moq", root / "out")
+            self.assertEqual((npm / "terms.txt").read_text(), "Terms\n")
+            self.assertIn("terms.txt", package.json.loads((npm / "package.json").read_text())["files"])
 
     def test_size_unless_the_crate_chooses(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2380,13 +2395,14 @@ class Web(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out")
 
-    def test_names_jsr_can_spell(self):
+    def test_names_it_can_spell(self):
         self.assertEqual(package.package_name(info("/src"), "moq"), "@moq/moq-ffi")
-        for scope in ("Moq", "-moq", "moq_dev", "m"):
+        self.assertEqual(package.package_name(info("/src", name="moq_ffi"), "m.dev"), "@m.dev/moq_ffi")
+        for scope in ("Moq", "_moq", ".moq", "moq dev", "moq/dev", "m" * 206):
             with self.assertRaises(SystemExit):
                 package.package_name(info("/src"), scope)
         with self.assertRaises(SystemExit):
-            package.package_name(info("/src", name="moq_ffi"), "moq")
+            package.package_name(info("/src", name="Moq-ffi"), "moq")
 
     def test_check_imports_the_package(self):
         with tempfile.TemporaryDirectory() as tmp:

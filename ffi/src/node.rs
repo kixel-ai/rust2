@@ -6,10 +6,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use crate::abi::{Ty, is_status};
-use crate::glue::rs;
 use crate::ir::Int;
 use crate::web::{Cross, NodeSig};
+use rust2_c::abi::{Ty, is_status};
+use rust2_c::glue::rs;
 
 /// rust2-std's Node-API runtime, which the addon links, and whose natives Node's runtime calls.
 pub(crate) const STD: &str = include_str!("../std/node.rs");

@@ -71,6 +71,11 @@ const WASM: &str = "wasm32-unknown-unknown";
 /// imports its platform, which the web binding implements with web APIs.
 const WEB: &str = "wasm32-wasip1";
 
+/// The flags the release builder (`ffi/release/package.py`'s `WEB_RUSTFLAGS`) checks and
+/// builds [`WEB`]'s module with, which every export here checks with too, so the module each
+/// test builds is the one a published package holds, built as its check was.
+const WEB_RUSTFLAGS: &str = "-Ctarget-feature=+simd128";
+
 /// npm, which Windows installs as a batch launcher alone, which Rust finds only by its full name.
 const NPM: &str = if cfg!(windows) { "npm.cmd" } else { "npm" };
 
@@ -136,7 +141,8 @@ fn cargo() -> Command {
 /// this checkout's runtime, not the `rust2-std` crates.io holds.
 fn rust2_ffi() -> Command {
 	let mut cmd = Command::new(TESTS.driver());
-	cmd.env("RUST2_STD", manifest_dir().join("std"));
+	cmd.env("RUST2_STD", manifest_dir().join("std"))
+		.env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", WEB_RUSTFLAGS);
 	cmd
 }
 
@@ -463,7 +469,7 @@ fn api() -> &'static Api {
 		// One binding for the host and wasm32, which the web binding runs.
 		export("api", &out, &binding_targets(), &API_CARGO);
 		let target = scratch().join("api").join("glue");
-		let build = |target: &Path, feature: &str, flags: &str| {
+		let build = |target: &Path, feature: &str| {
 			run(cargo()
 				.arg("build")
 				.arg("--quiet")
@@ -474,14 +480,14 @@ fn api() -> &'static Api {
 				.arg(target)
 				.args(["--features", feature])
 				// Glue the exporter writes builds without warnings.
-				.env("RUSTFLAGS", format!("-D warnings --print=native-static-libs {flags}")))
+				.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
 		};
 		// The CPython extension's symbols would leave the C programs' links undefined, so
 		// it builds apart, before the library they link, and is copied beside the Python.
 		// Each build has its own target directory, since cargo keeps one fingerprint of a
 		// package across its features, and each build would make the other's stale.
 		let python = scratch().join("api").join("glue-python");
-		build(&python, "python", "");
+		build(&python, "python");
 		assert_only_entries(
 			&python.join("debug").join(PYTHON_LIB),
 			&["PyInit__api", "PyModExport__api"],
@@ -491,9 +497,9 @@ fn api() -> &'static Api {
 		let python_dir = scratch().join("api").join("python");
 		step::copy(&python.join("debug").join(PYTHON_LIB), &python_dir.join(PYTHON_LIB));
 		copy_python(&out, "api", &python_dir);
-		// The shared library Kotlin loads, which also exports the C functions every other
-		// binding's program links.
-		let built = build(&target, "kotlin", C_ABI);
+		// The shared library Kotlin loads, which `c` makes also export the C functions every
+		// other binding's program links.
+		let built = build(&target, "kotlin,c");
 		let native = native_libs(&built);
 		let example = |name: &str| {
 			let ran = run(cargo()
@@ -658,6 +664,15 @@ fn assert_only_entries(lib: &Path, entries: &[&str]) {
 fn api_exports() {
 	let api = api();
 	let listed = std::fs::read_to_string(api.out.join("exports.txt")).unwrap();
+	// What only C calls builds only under `c`, so Swift's, Go's, and the web's libraries lack it.
+	for only in [
+		"api_ref_bytes c",
+		"api_buf_as_ref c",
+		"api_str_as_ref c",
+		"api_Book_title_ref c",
+	] {
+		assert!(listed.lines().any(|line| line == only), "exports.txt lacks `{only}`");
+	}
 	let mangle = if cfg!(target_os = "macos") { "_" } else { "" };
 	let mut want: Vec<String> = (listed.lines())
 		.filter(|line| !line.starts_with('#'))
@@ -665,7 +680,7 @@ fn api_exports() {
 			let mut words = line.split(' ');
 			let name = words.next().unwrap();
 			let features: Vec<&str> = words.collect();
-			let built = features.is_empty() || features.contains(&"kotlin");
+			let built = features.is_empty() || features.iter().any(|f| ["kotlin", "c"].contains(f));
 			built.then(|| format!("{mangle}{name}"))
 		})
 		.collect();
@@ -701,6 +716,7 @@ fn api_c() {
 		"the C transcript differs from the native one"
 	);
 	header_wasm32(api);
+	str_ref_typed(api);
 	// A non-null status takes each failed check, which changed nothing.
 	native_case(&exe, Some("statuses"), true);
 	// A value that is not Send stays on its thread; one freed after that exited leaks.
@@ -726,6 +742,8 @@ fn api_c() {
 		("moved", "api_Counter_get: a handle's value was moved out"),
 		("borrowed", "api_Channel_clear: a handle is already borrowed"),
 		("utf8", "api_greet: a string is not UTF-8"),
+		("str utf8", "api_str_as_ref: a string is not UTF-8"),
+		("str split", "api_str_as_ref: a string is not UTF-8"),
 		(
 			"finished",
 			"api_Channel_recv_poll: a future is polled after it finished",
@@ -772,6 +790,46 @@ fn api_c() {
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "{case} printed {stderr}");
 	}
+}
+
+/// That C's types keep a `&[u8]` borrow, a `std_ref`, from passing as a `&str`, which takes
+/// only a `std_str_ref`, checked to be UTF-8 as `<prefix>_str_as_ref` made it: the same call
+/// compiles given one.
+fn str_ref_typed(api: &Api) {
+	let dir = scratch().join("api");
+	let compile = |name: &str, made: &str| {
+		let src = dir.join(format!("{name}.c"));
+		std::fs::write(
+			&src,
+			format!(
+				"#include \"api.h\"\n\nvoid f(std_buf text);\nvoid f(std_buf text) {{\n\tstd_status status = 0;\n\t\
+				std_str_ref word = api_first_word_ref(api_{made}(text), &status);\n\t(void)word;\n}}\n"
+			),
+		)
+		.unwrap();
+		output(
+			cc().args([
+				"-std=c11",
+				"-pedantic",
+				"-Wall",
+				"-Wextra",
+				"-Werror",
+				"-fsyntax-only",
+				"-I",
+			])
+			.arg(api.out.join("include"))
+			.arg(&src),
+		)
+	};
+	let made = compile("str_ref", "str_as_ref");
+	assert!(made.status.success(), "a std_str_ref passes as a &str: {made:?}");
+	let refused = compile("bytes_ref", "buf_as_ref");
+	failed(&refused, "a std_ref passed as a &str");
+	let stderr = String::from_utf8_lossy(&refused.stderr);
+	assert!(
+		stderr.contains("std_str_ref"),
+		"a std_ref passed as a &str printed {stderr}"
+	);
 }
 
 /// The header compiled for wasm32, its other target, which tests/api.c cannot reach: it
@@ -971,6 +1029,7 @@ fn sanitized_glue(sanitizer: &str) -> (PathBuf, Vec<String>) {
 	};
 	let built = run(cargo()
 		.args(["build", "--quiet", "--locked", "-Zbuild-std", "--target", host()])
+		.args(["--features", "c"])
 		.arg("--manifest-path")
 		.arg(api.out.join("Cargo.toml"))
 		.arg("--target-dir")
@@ -1183,7 +1242,7 @@ fn std_swift_unsafe_bridge() {
 			"-typecheck",
 		])
 		.arg("-I")
-		.arg(manifest_dir().join("runtime"))
+		.arg(manifest_dir().join("target").join("swift-std-c"))
 		.arg(&file);
 		cmd
 	};
@@ -2904,10 +2963,6 @@ fn no_core(cmd: &mut Command) -> &mut Command {
 	cmd
 }
 
-/// The `RUSTFLAGS` that keep the C functions exported in a build whose features, such as
-/// `kotlin`, would otherwise leave them out, so one library serves every binding's test.
-pub(crate) const C_ABI: &str = "--cfg rust2_ffi_c_abi";
-
 /// The library `python/api.py` loads from beside itself.
 const PYTHON_LIB: &str = match (cfg!(windows), cfg!(target_os = "macos")) {
 	(true, _) => "api.dll",
@@ -3670,7 +3725,12 @@ fn web() -> &'static Web {
 			.arg("--target-dir")
 			.arg(&target)
 			.args(["--target", WEB, "--features", "web"])
-			.env("RUSTFLAGS", "-D warnings"));
+			.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
+		let proof = std::fs::read_to_string(api.out.join("build.rs")).unwrap();
+		assert!(
+			proof.contains("simd128"),
+			"the export's proof of {WEB} lacks {WEB_RUSTFLAGS}, so its module builds unproven"
+		);
 		step::mirror(&api.out.join("web"), &dir.join("web"));
 		install_std(&dir);
 		step::copy(&manifest_dir().join("tests").join("api.ts"), &dir.join("api.ts"));
@@ -3687,7 +3747,7 @@ fn web() -> &'static Web {
 		step::write(&dir.join("tsconfig.json"), TSCONFIG);
 		// It emits nothing, so its check replays while the directory is unchanged.
 		replayed("tsc/web", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true, false);
-		// Deno's own types too, which JSR checks a package with as it publishes.
+		// Deno's own types too, as Deno runs the binding.
 		run(Command::new("deno")
 			.args(["check", "api.ts", "protocol.ts"])
 			.current_dir(&dir)
@@ -5698,7 +5758,8 @@ fn lacks() {
 		.arg(out.join("Cargo.toml"))
 		.arg("--target-dir")
 		.arg(&target)
-		.args(["--target", WEB, "--features", "web"]));
+		.args(["--target", WEB, "--features", "web"])
+		.env("RUSTFLAGS", WEB_RUSTFLAGS));
 	let wasm = std::fs::read(target.join(WEB).join("debug").join("lacks.wasm")).unwrap();
 	// The WASI functions the runtime implements, each a method of its `wasi` object.
 	let runtime = std::fs::read_to_string(manifest_dir().join("runtime/rt.ts")).unwrap();
@@ -6393,8 +6454,8 @@ fn argfile() {
 /// line, which the cache keys it by. A crate of the workspace's own that the export only
 /// compiles the exporter hands back to the cache, as cargo runs a crate outside it.
 /// A sibling crate compiled with its workspace's root remapped, as mbx's
-/// `share_workspace_root` remaps its session's root, keeps the spans an export records for
-/// its items relative to the workspace. A refusal or baseline break still points at the
+/// `share_workspace_root` remaps its session's root and vango-shim remaps a member's working
+/// directory to `.`, keeps the spans an export records for its items relative to the workspace. A refusal or baseline break still points at the
 /// local file and shows the item's source, even when the remapped name has no local path.
 #[cfg(unix)]
 #[test]
@@ -6440,15 +6501,30 @@ fn remapped_spans() {
 				"#!/bin/sh\ncase \" $* \" in\n*' --crate-name remapped '*) exec \"$@\" ;;\nesac\n\
 				exec \"$@\" \"--remap-path-prefix=$MBX_WORKSPACE_ROOT=\\${workspace}\"\n",
 			),
+			// vango-shim compiles each crate but the facade too, from the workspace's root.
+			(
+				"shim.sh",
+				"#!/bin/sh\ncase \" $* \" in\n*' --crate-name remapped '*) exec \"$@\" ;;\nesac\n\
+				exec \"$@\" \"--remap-path-prefix=$PWD=.\"\n",
+			),
 		],
 	);
-	let wrapper = root.join("remap.sh");
-	std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	for wrapper in ["remap.sh", "shim.sh"] {
+		std::fs::set_permissions(root.join(wrapper), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	}
+	/// The compiler cache an export runs under.
+	#[derive(Clone, Copy)]
+	enum Cache<'a> {
+		Plain,
+		/// mbx, with its session's root.
+		Mbx(&'a Path),
+		Shim,
+	}
 	let linked = scratch.join("remapped_spans_link");
 	if std::fs::symlink_metadata(&linked).is_err() {
 		std::os::unix::fs::symlink(&root, &linked).unwrap();
 	}
-	let exporter = |name: &str, workspace: &Path, session: Option<&Path>| {
+	let exporter = |name: &str, workspace: &Path, cache: Cache| {
 		let out = root.join(name);
 		// Cargo's fingerprint lacks the flag a wrapper adds, so a sibling built without it stays.
 		let build = root.join(format!("build-{name}"));
@@ -6462,13 +6538,21 @@ fn remapped_spans() {
 			.env("CARGO_TARGET_DIR", &build)
 			.env_remove("RUSTC_WRAPPER")
 			.env_remove("MBX_WORKSPACE_ROOT");
-		if let Some(session) = session {
-			export.env("RUSTC_WRAPPER", &wrapper).env("MBX_WORKSPACE_ROOT", session);
+		match cache {
+			Cache::Plain => {}
+			Cache::Mbx(session) => {
+				export
+					.env("RUSTC_WRAPPER", root.join("remap.sh"))
+					.env("MBX_WORKSPACE_ROOT", session);
+			}
+			Cache::Shim => {
+				export.env("RUSTC_WRAPPER", root.join("shim.sh"));
+			}
 		}
 		export
 	};
-	let spans = |name: &str, workspace: &Path, session: Option<&Path>| {
-		let mut export = exporter(name, workspace, session);
+	let spans = |name: &str, workspace: &Path, cache: Cache| {
+		let mut export = exporter(name, workspace, cache);
 		run(&mut export);
 		let api: serde_json::Value =
 			serde_json::from_slice(&std::fs::read(root.join(name).join("api.json")).unwrap()).unwrap();
@@ -6486,20 +6570,21 @@ fn remapped_spans() {
 		}
 		spans
 	};
-	let plain = spans("plain", &root, None);
+	let plain = spans("plain", &root, Cache::Plain);
 	for file in ["src/lib.rs", "sibling/src/lib.rs", "sibling/src/items.rs"] {
 		assert!(
 			plain.iter().any(|span| span["root"] == 0 && span["file"] == file),
 			"no span in {file}: {plain:?}"
 		);
 	}
-	assert_eq!(spans("remapped", &root, Some(&root)), plain);
+	assert_eq!(spans("remapped", &root, Cache::Mbx(&root)), plain);
 	// A session outside the workspace, as the tests' own holds each export under it.
-	assert_eq!(spans("session", &root, Some(&scratch)), plain);
-	assert_eq!(spans("linked", &linked, None), plain);
+	assert_eq!(spans("session", &root, Cache::Mbx(&scratch)), plain);
+	assert_eq!(spans("shim", &root, Cache::Shim), plain);
+	assert_eq!(spans("linked", &linked, Cache::Plain), plain);
 
-	let diagnostics = |name: &str, session: Option<&Path>, args: &[&str], expected: &[(&str, &str)]| {
-		let output = output(exporter(name, &root, session).args(args));
+	let diagnostics = |name: &str, cache: Cache, args: &[&str], expected: &[(&str, &str)]| {
+		let output = output(exporter(name, &root, cache).args(args));
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(!output.status.success(), "{stderr}");
 		let path = root.join("sibling/src/items.rs");
@@ -6512,14 +6597,15 @@ fn remapped_spans() {
 			assert!(block.contains(source), "{block}");
 		}
 	};
-	for (name, session) in [
-		("plain", None),
-		("remapped", Some(root.as_path())),
-		("session", Some(scratch.as_path())),
+	for (name, cache) in [
+		("plain", Cache::Plain),
+		("remapped", Cache::Mbx(&root)),
+		("session", Cache::Mbx(&scratch)),
+		("shim", Cache::Shim),
 	] {
 		diagnostics(
 			&format!("{name}-refusal"),
-			session,
+			cache,
 			&["--", "--features", "refuse"],
 			&[
 				(
@@ -6531,7 +6617,7 @@ fn remapped_spans() {
 		);
 		diagnostics(
 			&format!("{name}-break"),
-			session,
+			cache,
 			&[
 				"--baseline",
 				root.join("plain/api.json").to_str().unwrap(),

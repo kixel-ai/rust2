@@ -149,9 +149,9 @@ fix:
     cargo shear --fix fixtures
     cargo sort --workspace --no-format fixtures
 
-# Write src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
+# Write c/src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
 macros:
-    src/macros.sh
+    c/src/macros.sh
 
 # Run the exporter: `just ffi run --manifest-path <Cargo.toml> --out <dir>`. Its export depends
 # on the published rust2-std, which builds from any checkout, unless the caller sets RUST2_STD.
@@ -670,22 +670,27 @@ swift-module *flags: swift-collections swift-std
     mkdir -p target/swift
     swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 {{ flags }} -parse-as-library -module-name Moq -emit-module -emit-module-path target/swift/Moq.swiftmodule -emit-library -static -I "$out" -I target/swift-collections/build -I target/swift-std -I "$out/../include/rust2" "$out/moq.swift" -o target/swift/libMoq.a
 
-# Build rust2-std's Swift, the module Rust2Std every export's Swift imports, from runtime/std.swift over std.h's clang module in runtime/, into target/swift-std: its module and static library, optimized, as a package resolved by version builds it. A consumer finds std.h's module beside the export's copy, its include/rust2.
+# Build rust2-std's Swift, the module Rust2Std every export's Swift imports, from runtime/std.swift over std.h's clang module, c/runtime/std.h with runtime/module.modulemap, into target/swift-std: its module and static library, optimized, as a package resolved by version builds it. A consumer finds std.h's module beside the export's copy, its include/rust2.
 [private]
 swift-std:
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/swift-std
+    # std.h's clang module, beside std.h as an export's include/rust2 holds them, apart from
+    # $out: clang reads every module map in the subdirectories of a search path such as $out,
+    # where this one would define CRust2Std again beside the export's.
+    c=target/swift-std-c
     # Built once for each source and compiler, each its own assignment so a failure stops here.
     # macOS has shasum, not coreutils' sha256sum, outside the dev shell, as the nightly runs it.
     if [ "$(uname)" = Darwin ]; then sha=(shasum -a 256); else sha=(sha256sum); fi
-    digest=$(cat runtime/std.swift runtime/std.h runtime/module.modulemap | "${sha[@]}")
+    digest=$(cat runtime/std.swift c/runtime/std.h runtime/module.modulemap | "${sha[@]}")
     compiler=$(swiftc --version 2>&1)
     stamp="$digest $compiler"
-    [ "$(cat "$out/stamp" 2> /dev/null)" != "$stamp" ] || exit 0
-    rm -rf "$out"
-    mkdir -p "$out"
-    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 -O -parse-as-library -module-name Rust2Std -emit-module -emit-module-path "$out/Rust2Std.swiftmodule" -emit-library -static -I runtime runtime/std.swift -o "$out/libRust2Std.a"
+    [ "$(cat "$out/stamp" 2> /dev/null)" != "$stamp" ] || [ ! -f "$c/module.modulemap" ] || exit 0
+    rm -rf "$out" "$c"
+    mkdir -p "$out" "$c"
+    cp c/runtime/std.h runtime/module.modulemap "$c/"
+    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 -O -parse-as-library -module-name Rust2Std -emit-module -emit-module-path "$out/Rust2Std.swiftmodule" -emit-library -static -I "$c" runtime/std.swift -o "$out/libRust2Std.a"
     echo "$stamp" > "$out/stamp"
 
 # Build swift-collections' BasicContainers, which the generated Swift imports, and the modules it imports, at the pinned revision with Swift on PATH, into target/swift-collections/build: a module and a static library each, as its package's manifest for Swift 6.2 builds them.
@@ -807,10 +812,10 @@ moq-c checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    # Exercise the optional Kotlin glue in the C gate's static build, keeping the C functions
-    # its feature alone leaves out. Python's symbols would leave the C link undefined.
-    export RUSTFLAGS="{{ moq_rustflags }} --cfg rust2_ffi_c_abi"
-    cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin 2>&1 | tee target/moq-c-build.log
+    # Exercise the optional Kotlin glue in the C gate's static build, with `c` keeping the C
+    # functions its feature alone leaves out. Python's symbols would leave the C link undefined.
+    export RUSTFLAGS="{{ moq_rustflags }}"
+    cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin,c 2>&1 | tee target/moq-c-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-c-build.log > target/moq-c-native
     read -ra native < target/moq-c-native
     if [ "{{ os() }}" = windows ]; then
@@ -973,10 +978,10 @@ moq-export checkout="" features="python c kotlin node": (moq-write checkout)
                 mv "$out/target/release/$lib" "$out/python/$lib"
                 ;;
             c)
-                # The library C links, with no binding feature.
+                # The library C links, with no binding feature but what only C calls.
                 # tee opens the log before Cargo creates the target directory.
                 mkdir -p "$out/target"
-                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" 2>&1 | tee "$out/target/moq-build.log"
+                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features c 2>&1 | tee "$out/target/moq-build.log"
                 sed -n 's/^note: native-static-libs: //p' "$out/target/moq-build.log" > "$out/target/moq-native"
                 ;;
             kotlin | node)

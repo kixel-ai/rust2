@@ -13,7 +13,7 @@ nonce=$(date +%s%N)
 log=$out/$level-$mode-$nonce
 
 # Restore the original bytes, including any local changes, even if the trial fails.
-edit=ffi/src/c.rs
+edit=ffi/src/go.rs
 manifest=nightly/Cargo.toml
 cp "$manifest" "$log.toml"
 cp "$edit" "$log.rs"
@@ -53,7 +53,7 @@ case $mode in
         ;;
     warm)
         # A message no export prints, unique per trial so no store serves the edited crate.
-        needle='the export refuses a constant C cannot gate'
+        needle='names no system libraries: stage it again with this rust2-ffi'
         grep -qF "$needle" "$edit"
         sed -i "s/$needle/$needle ($nonce)/" "$edit"
         row build "${build[@]}"

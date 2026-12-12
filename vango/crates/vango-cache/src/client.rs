@@ -24,7 +24,7 @@ use crate::{
 /// An output's bytes, held open from measurement through upload.
 enum Upload {
 	Bytes(Vec<u8>),
-	/// A file and the modification time it had when measured, which an in-place rewrite changes.
+	/// A file and the modification time it had when measured, which an in-place rewrite moves later.
 	File(tokio::fs::File, Option<std::time::SystemTime>),
 }
 
@@ -37,8 +37,9 @@ pub struct Commit {
 }
 
 impl Commit {
-	/// Stream the outputs and read the commit's outcome. An output rewritten in place since `begin`
-	/// fails the upload, and the daemon commits nothing.
+	/// Stream the outputs and read the commit's outcome. An output whose length changed or whose
+	/// modification time moved later since `begin`, as an in-place write leaves it, fails the upload, and
+	/// the daemon commits nothing.
 	pub async fn finish(mut self) -> Result<CommitOutcome> {
 		upload(&mut self.stream, self.payloads).await
 	}
@@ -456,9 +457,15 @@ async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<Com
 				if file.read(&mut buffer[..1]).await? != 0 {
 					return Err(Error::Invalid("output grew during upload"));
 				}
-				// Dropping the stream before its final frame discards the staged upload.
+				// Dropping the stream before its final frame discards the staged upload. A write moves the
+				// modification time later, while Cargo sets a check build's outputs back to the job's start
+				// once rustc exits, leaving their bytes as measured.
 				let metadata = file.metadata().await?;
-				if metadata.len() != size || metadata.modified().ok() != modified {
+				let rewritten = match (modified, metadata.modified().ok()) {
+					(Some(measured), Some(now)) => now > measured,
+					(measured, now) => measured != now,
+				};
+				if metadata.len() != size || rewritten {
 					return Err(Error::Invalid("output changed during upload"));
 				}
 			}

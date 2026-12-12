@@ -98,7 +98,7 @@
             extensions = [ "rustc-codegen-cranelift-preview" ];
           };
           # The nightly workspace's toolchain, kept off PATH so the stable workspace keeps the
-          # stable one. The drivers' justfiles put it first for their recipes.
+          # stable one. The drivers' justfiles and xtask's toolchain builder put it first for their recipes.
           tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./nightly/rust-toolchain.toml;
           # A package's source: a workspace's manifest and lockfile, in `root`, every manifest
           # under `members`, which cargo loads to build any one member, and `dirs`, what the
@@ -131,7 +131,7 @@
                   );
             };
           # The nightly workspace, with rust2-ffi under ffi/ and the stable crates it depends on
-          # by path: rust2-ir and rust2-step, but not the stable workspace's manifest, which
+          # by path: rust2-ir, rust2-c, and rust2-step, but not the stable workspace's manifest, which
           # they leave alone.
           nightlySrc =
             dirs:
@@ -265,11 +265,13 @@
                 src = workspaceSrc {
                   root = ./.;
                   members = [
+                    ./ffi/c
                     ./ffi/ir
                     ./ffi/std
                     ./release
                     ./step
                     ./vango
+                    ./xtask
                   ];
                   dirs = [ ./release/src ];
                 };
@@ -449,13 +451,13 @@
                 # The pinned toolchain goes on PATH ahead of everything the host had, which
                 # shadows the Cargo shim `mbx setup` installs. Put it back in front, as moq's dev
                 # shell does, so cargo builds through mbx's cache wherever the host set one up,
-                # the land gate included. The nightly projects' justfiles keep it ahead of their
+                # the land gate included. The nightly projects' recipes keep it ahead of their
                 # toolchain through RUST2_CARGO_SHIM. `setup --status` names the shim on its first
                 # line even when it is missing, and its exit code also fails over unrelated setup,
                 # so only the shim existing decides.
                 shellHook = (
                   ''
-                    # An outer shell's shim must not outlive a host without one: the justfiles
+                    # An outer shell's shim must not outlive a host without one: the recipes
                     # would still put its directory ahead of the toolchain.
                     unset RUST2_CARGO_SHIM
                     shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
@@ -642,6 +644,8 @@
                 hyperfine
                 cargo-nextest
                 measureme
+                # vango.sh hashes the hub token it grants.
+                b3sum
               ]
               # The alternative linkers the stable variants measure are ELF-only.
               ++ lib.optionals stdenv.hostPlatform.isLinux [
@@ -669,7 +673,7 @@
           # `just ts bench` adds Chrome and Firefox as engines, and `just ffi browsers` runs the
           # web binding's test in them, and in WebKit on Linux, which stands in for Safari. Apart for
           # their size. Binaryen's wasm2js lowers the bench's wasm32 build to JavaScript for its
-          # wasm2js route.
+          # wasm2js route, and bench/ffi/simd128.sh compresses modules with brotli.
           devShells.bench = self.devShells.${system}.default.overrideAttrs (
             old:
             {
@@ -679,6 +683,7 @@
                   pkgs.chromium
                   pkgs.firefox
                   pkgs.binaryen
+                  pkgs.brotli
                 ]
                 ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ webkit-headless ]
                 # `just ffi count` counts the programs' instructions with swole, on x86_64 Linux only.
