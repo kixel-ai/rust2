@@ -179,7 +179,10 @@ impl Linkers {
 	/// Resolve each platform's linker once, and only when some unit links.
 	pub fn new(session: &Session) -> Result<Self> {
 		if !session.graph.units.iter().any(links) {
-			return Ok(Self { host: None, target: None });
+			return Ok(Self {
+				host: None,
+				target: None,
+			});
 		}
 		let toolchain = &session.toolchain;
 		Ok(Self {
@@ -241,7 +244,11 @@ fn identity(toolchain: &Toolchain, platform: &Platform) -> Result<Option<Digest>
 
 /// The `PATH` rustc runs its linker with: the toolchain's own tools, then the inherited one.
 fn tool_path(toolchain: &Toolchain) -> Vec<PathBuf> {
-	let bin = toolchain.sysroot.join("lib/rustlib").join(&toolchain.host.triple).join("bin");
+	let bin = toolchain
+		.sysroot
+		.join("lib/rustlib")
+		.join(&toolchain.host.triple)
+		.join("bin");
 	let mut path = vec![bin.clone(), bin.join("self-contained")];
 	if let Some(existing) = env::var_os("PATH") {
 		path.extend(env::split_paths(&existing));
