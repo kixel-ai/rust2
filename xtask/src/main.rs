@@ -204,6 +204,8 @@ fn fix(repo: &Repo) -> Result<()> {
 		"-p",
 		"rust2-ir",
 		"-p",
+		"rust2-c",
+		"-p",
 		"rust2-step",
 		"-p",
 		"xtask",
