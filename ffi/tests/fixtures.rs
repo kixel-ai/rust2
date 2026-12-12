@@ -2107,11 +2107,18 @@ fn api_android() {
 		let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
 		let (pid, rest) = stdout.split_once('\n').unwrap_or((&stdout, ""));
 		let pid = pid.trim().to_string();
-		assert!(pid.parse::<u32>().is_ok(), "{case} printed no process id first: {stdout}");
+		assert!(
+			pid.parse::<u32>().is_ok(),
+			"{case} printed no process id first: {stdout}"
+		);
 		output.stdout = rest.as_bytes().to_vec();
 		// adb's status is the shell's: 128 and the signal for a VM it killed. A case meant to
 		// fail aborts, with SIGABRT.
-		let signal = output.status.code().filter(|code| (129..=192).contains(code)).map(|code| code - 128);
+		let signal = output
+			.status
+			.code()
+			.filter(|code| (129..=192).contains(code))
+			.map(|code| code - 128);
 		if let Some(signal) = signal.filter(|&signal| success || signal != 6) {
 			let dump = tombstone(&adb, &pid, None);
 			panic!(
