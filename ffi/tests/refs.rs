@@ -781,6 +781,63 @@ fn not_sync_root_mixed_loan_borrows() {
 	);
 }
 
+/// `let c: &Cell<u32> = cells.first(); thread::spawn(|| c.get())` of `cells: [Cell<u32>; 2]`
+/// through a `&mut` loan, directly or through a `RefMut` of the pair: a `&Cell` stays on its
+/// thread. The loan holds the value from any thread, so only the thread's id keeps the `&Cell`
+/// on one: a home running a call for the thread, acting as it, uses it, and the thread itself,
+/// under a stand-in id while it waits on that call, is refused, else both would at once.
+#[test]
+fn not_sync_loan_ref_stays_on_one_thread() {
+	let root = Cells2::new([Cell::new(1), Cell::new(2)]);
+	let me = rt::thread();
+	// While a home acting as this thread holds `r`, this one uses it under a stand-in id.
+	let both = |r: Ref| {
+		let (held, used) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+		std::thread::scope(|s| {
+			s.spawn(|| {
+				let was = rt::act(me);
+				// SAFETY: as in `with`.
+				let hold = unsafe { r.hold(Use::Shared { sync: false }) }.unwrap();
+				held.wait();
+				used.wait();
+				drop(hold);
+				rt::act(was);
+			});
+			held.wait();
+			let was = rt::act(2 << 20);
+			let got = get(r);
+			rt::act(was);
+			used.wait();
+			got
+		})
+	};
+
+	let direct = {
+		// SAFETY: as in `Handle::with`.
+		let mut value = unsafe { Cells2::borrow_mut(root, WHAT) }.unwrap();
+		let first = std::ptr::from_ref(&value[0]).cast();
+		Ref::new_local(first, 0, &[value.lends_mut(true)], true)
+	};
+	assert_eq!(both(direct), Err(Status::Thread));
+	assert_eq!(get(direct), Ok(1));
+
+	let m = {
+		// SAFETY: as in `Handle::with`.
+		let mut value = unsafe { Cells2::borrow_mut(root, WHAT) }.unwrap();
+		let ptr: *mut [Cell<u32>; 2] = &mut *value;
+		Ref::new_mut(ptr.cast_const().cast(), 0, &[value.lends_mut(true)], true)
+	};
+	let through = {
+		// SAFETY: as in `with_mut`.
+		let mut held = unsafe { m.hold(Use::Exclusive) }.unwrap();
+		// SAFETY: `m`'s referent, which `held` holds.
+		let pair = unsafe { &*m.ptr.cast::<[Cell<u32>; 2]>() };
+		Ref::new_local(std::ptr::from_ref(&pair[1]).cast(), 0, &[held.lends_mut()], true)
+	};
+	assert_eq!(both(through), Err(Status::Thread));
+	assert_eq!(get(through), Ok(2));
+}
+
 /// What Rust refuses of a value that is not `Sync` stays refused across threads: one half
 /// used on two at once, the value used directly while a half is, two `&` of the value, and a
 /// `RefMut` that is not `Send` on any thread but its own.

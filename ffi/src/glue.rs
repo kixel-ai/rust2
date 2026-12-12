@@ -4390,7 +4390,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			(_, Mutability::Mut) => format!("rt::Ref::new_mut(p, n, &[{lends}], true)"),
 			(abi::Lent::Object(i), Mutability::Not) if !objects[i].sync => {
 				// Acting as the thread that made it, where its lenders are `Send` and none
-				// is `Sync`, so their locks keep it on one thread.
+				// is `Sync`, so their locks, or, through a `&mut` loan, its use under that
+				// thread's id alone, keep it on one thread.
 				let send = lenders.iter().all(|(_, j, _)| !objects[*j].sync);
 				format!("rt::Ref::new_local(p, n, &[{lends}], {send})")
 			}
