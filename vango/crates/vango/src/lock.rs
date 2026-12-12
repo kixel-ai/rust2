@@ -27,6 +27,8 @@ pub struct Entry {
 #[derive(Debug)]
 pub struct Lock {
 	pub entries: Vec<Entry>,
+	/// `[[patch.unused]]`: each `[patch]` replacement no declaration accepted, by name and source.
+	pub unused_patches: Vec<(String, Option<String>)>,
 	by_key: HashMap<(String, Version, Option<String>), usize>,
 	by_name: HashMap<String, Vec<usize>>,
 }
@@ -38,9 +40,22 @@ struct File {
 	#[serde(default)]
 	package: Vec<Spanned<RawEntry>>,
 	#[serde(default)]
-	patch: Option<toml::Value>,
+	patch: Option<RawPatch>,
 	#[serde(default)]
 	metadata: Option<Spanned<toml::Table>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPatch {
+	#[serde(default)]
+	unused: Vec<RawUnused>,
+}
+
+#[derive(Deserialize)]
+struct RawUnused {
+	name: String,
+	source: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -82,7 +97,12 @@ impl Lock {
 				"`[metadata]` belongs to lockfile versions before 3".into(),
 			));
 		}
-		let _ = file.patch;
+		let unused_patches = file
+			.patch
+			.into_iter()
+			.flat_map(|patch| patch.unused)
+			.map(|unused| (unused.name, unused.source))
+			.collect();
 		let mut entries = Vec::with_capacity(file.package.len());
 		let mut by_key = HashMap::new();
 		let mut by_name = HashMap::new();
@@ -114,6 +134,7 @@ impl Lock {
 		}
 		let mut lock = Self {
 			entries,
+			unused_patches,
 			by_key,
 			by_name,
 		};

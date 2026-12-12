@@ -438,6 +438,7 @@ impl Loader {
 			lock: &lock,
 			path_index: &path_index,
 			patches: &patches,
+			root: &root_manifest,
 		};
 		let mut packages: HashMap<PackageId, Package> = HashMap::new();
 		let mut lints = HashMap::new();
@@ -653,23 +654,35 @@ struct Resolver<'a> {
 	lock: &'a Lock,
 	path_index: &'a HashMap<(String, Version), PathBuf>,
 	patches: &'a [Patch],
+	/// The manifest `patches` come from.
+	root: &'a Manifest,
 }
 
 impl Resolver<'_> {
 	/// The entry `dep` of the package at `owner` resolves to, if the lock lists one.
 	fn resolve(&mut self, owner: usize, dep: &Dependency) -> Result<Option<usize>> {
+		// A `[patch]` whose replacement satisfies the declaration replaces its source outright.
+		let patch = self.patch_for(dep);
 		let candidates: Vec<usize> = self.lock.entries[owner]
 			.dependencies
 			.iter()
 			.copied()
 			.filter(|&index| {
 				let entry = &self.lock.entries[index];
-				entry.name == dep.name
-					&& self.source_matches(&dep.source, &dep.name, entry)
-					&& self.req_matches(dep, entry)
+				let source = patch.map_or(&dep.source, |p| &p.replacement);
+				entry.name == dep.name && self.provides(source, entry) && self.req_matches(dep, &entry.version)
 			})
 			.collect();
 		match candidates.as_slice() {
+			// `cargo --locked` refuses a lock that predates the patch rather than build the unpatched crate.
+			[] if let Some(patch) = patch => Err(self.root.error(
+				patch.span.clone(),
+				format_args!(
+					"`Cargo.lock` does not lock this `[patch]` for {}'s `{}`; run `cargo update`",
+					self.lock.entries[owner].name,
+					dep.toml_name()
+				),
+			)),
 			[] => Ok(None),
 			[one] => Ok(Some(*one)),
 			_ => bail!(
@@ -680,39 +693,52 @@ impl Resolver<'_> {
 		}
 	}
 
-	fn req_matches(&self, dep: &Dependency, entry: &Entry) -> bool {
-		// A path or git declaration with no `version` accepts any version, prereleases included.
-		let unversioned = !matches!(dep.source, DeclaredSource::CratesIo) && dep.req == semver::VersionReq::STAR;
-		unversioned || dep.req.matches(&entry.version)
+	/// The `[patch]` that applies to `dep`: one for its name and source whose replacement's
+	/// version satisfies it. A path replacement's version is its manifest's. A git replacement's
+	/// is whatever the lock records from that source; one the lock records nowhere, not even as
+	/// unused, postdates the lock and applies, so that the stale lock is refused.
+	fn patch_for(&self, dep: &Dependency) -> Option<&Patch> {
+		self.patches.iter().find(|patch| {
+			patch.name == dep.name
+				&& same_patched(&patch.patched, &dep.source)
+				&& match &patch.replacement {
+					DeclaredSource::Path(dir) => self.path_index.iter().any(|((name, version), path)| {
+						*name == dep.name && path.parent() == Some(dir.as_path()) && self.req_matches(dep, version)
+					}),
+					replacement => {
+						let mut locked = self
+							.lock
+							.entries
+							.iter()
+							.filter(|entry| entry.name == dep.name && self.provides(replacement, entry))
+							.peekable();
+						if locked.peek().is_some() {
+							locked.any(|entry| self.req_matches(dep, &entry.version))
+						} else {
+							!self.lock.unused_patches.iter().any(|(name, source)| {
+								*name == dep.name && source.as_deref().is_some_and(|source| from_git(replacement, source))
+							})
+						}
+					}
+				}
+		})
 	}
 
-	fn source_matches(&self, declared: &DeclaredSource, name: &str, entry: &Entry) -> bool {
-		self.provides(declared, entry)
-			|| self
-				.patches
-				.iter()
-				.any(|p| p.name == name && same_patched(&p.patched, declared) && self.provides(&p.replacement, entry))
+	fn req_matches(&self, dep: &Dependency, version: &Version) -> bool {
+		// A path or git declaration with no `version` accepts any version, prereleases included.
+		let unversioned = !matches!(dep.source, DeclaredSource::CratesIo) && dep.req == semver::VersionReq::STAR;
+		unversioned || dep.req.matches(version)
 	}
 
 	/// Whether `entry` comes from `source`.
-	fn provides(&self, source: &DeclaredSource, entry: &Entry) -> bool {
-		match (source, &entry.source) {
+	fn provides(&self, declared: &DeclaredSource, entry: &Entry) -> bool {
+		match (declared, &entry.source) {
 			(DeclaredSource::Path(dir), None) => self
 				.path_index
 				.get(&(entry.name.clone(), entry.version.clone()))
 				.is_some_and(|path| path.parent() == Some(dir.as_path())),
 			(DeclaredSource::CratesIo, Some(source)) => source == source::CRATES_IO,
-			(DeclaredSource::Git { url, reference, .. }, Some(source)) => {
-				let Ok(LockSource::Git(git)) = LockSource::parse(source) else {
-					return false;
-				};
-				let reference = reference.as_ref().map(|r| {
-					let text = r.to_string();
-					let (key, value) = text.split_once('=').expect("a reference renders `key=value`");
-					(key.to_owned(), value.to_owned())
-				});
-				same_git(url, &git.url) && reference == git.reference
-			}
+			(DeclaredSource::Git { .. }, Some(source)) => from_git(declared, source),
 			_ => false,
 		}
 	}
@@ -741,6 +767,22 @@ impl Resolver<'_> {
 			}
 		}
 	}
+}
+
+/// Whether the lock source string `locked` is the git source `declared` names.
+fn from_git(declared: &DeclaredSource, locked: &str) -> bool {
+	let DeclaredSource::Git { url, reference, .. } = declared else {
+		return false;
+	};
+	let Ok(LockSource::Git(git)) = LockSource::parse(locked) else {
+		return false;
+	};
+	let reference = reference.as_ref().map(|r| {
+		let text = r.to_string();
+		let (key, value) = text.split_once('=').expect("a reference renders `key=value`");
+		(key.to_owned(), value.to_owned())
+	});
+	same_git(url, &git.url) && reference == git.reference
 }
 
 fn same_patched(patched: &DeclaredSource, declared: &DeclaredSource) -> bool {

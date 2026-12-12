@@ -460,3 +460,87 @@ fn reads_git_packages_from_their_checkout() {
 		"{manifests:#?}"
 	);
 }
+
+/// A same-version `[patch.crates-io]` added without `cargo update` leaves the lock on the
+/// registry package. `cargo --locked` refuses that lock, so vango must too, rather than build the
+/// unpatched crate. Once the lock takes the patch, the declaration resolves to the replacement.
+#[test]
+fn refuses_a_lock_that_predates_a_patch() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	let home = tempfile::tempdir().unwrap();
+	let unpacked = home
+		.path()
+		.join("registry/src/index.crates.io-1949cf8c6b5b557f/far-1.0.0");
+	let outside = tempfile::tempdir().unwrap();
+	let patched = outside.path().join("far");
+	for dir in [&unpacked, &patched] {
+		fs::create_dir_all(dir.join("src")).unwrap();
+		fs::write(
+			dir.join("Cargo.toml"),
+			"[package]\nname = \"far\"\nversion = \"1.0.0\"\nedition = \"2021\"\n",
+		)
+		.unwrap();
+		fs::write(dir.join("src/lib.rs"), "").unwrap();
+	}
+	fs::write(unpacked.join(".cargo-ok"), "{\"v\":1}").unwrap();
+	rewrite(
+		&root.join("helper/Cargo.toml"),
+		"[features]",
+		"[dependencies]\nfar = \"1\"\n\n[features]",
+	);
+	let lock = root.join("Cargo.lock");
+	rewrite(
+		&lock,
+		"name = \"helper\"\nversion = \"0.1.0\"\n",
+		"name = \"helper\"\nversion = \"0.1.0\"\ndependencies = [\"far\"]\n",
+	);
+	let registry = "\n[[package]]\nname = \"far\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+	let mut text = fs::read_to_string(&lock).unwrap();
+	text += registry;
+	fs::write(&lock, &text).unwrap();
+	let mut manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap();
+	manifest += &format!("\n[patch.crates-io]\nfar = {{ path = {:?} }}\n", patched.to_str().unwrap());
+	fs::write(root.join("Cargo.toml"), &manifest).unwrap();
+	let line = manifest.lines().count();
+	let run = || {
+		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut vango);
+		vango.arg("metadata").env("CARGO_HOME", home.path()).current_dir(&root);
+		vango
+	};
+
+	let output = run().output().unwrap();
+	let error = String::from_utf8(output.stderr).unwrap();
+	assert!(
+		!output.status.success()
+			&& error.contains(&format!("Cargo.toml:{line}:7: `Cargo.lock` does not lock this `[patch]` for helper's `far`")),
+		"{error}"
+	);
+
+	fs::write(&lock, text.replace(registry, "\n[[package]]\nname = \"far\"\nversion = \"1.0.0\"\n")).unwrap();
+	let metadata = json(run());
+	let fars: Vec<&str> = metadata["packages"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|p| p["name"] == "far")
+		.map(|p| p["manifest_path"].as_str().unwrap())
+		.collect();
+	assert_eq!(fars, [patched.join("Cargo.toml").to_str().unwrap()]);
+}
+
+/// Cargo reads `[replace]` from the workspace root only and ignores it in other manifests.
+#[test]
+fn ignores_replace_outside_the_root() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	let outer = root.join("outer/Cargo.toml");
+	let mut manifest = fs::read_to_string(&outer).unwrap();
+	manifest += "\n[replace]\n\"outer-lib:0.2.0\" = { path = \"lib\" }\n";
+	fs::write(&outer, manifest).unwrap();
+	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut vango);
+	vango.arg("metadata").current_dir(&root);
+	json(vango);
+}

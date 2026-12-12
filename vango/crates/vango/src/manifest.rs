@@ -251,7 +251,7 @@ impl Manifest {
 		Ok(manifest)
 	}
 
-	fn error(&self, span: Range<usize>, message: impl Display) -> anyhow::Error {
+	pub fn error(&self, span: Range<usize>, message: impl Display) -> anyhow::Error {
 		span_error(&self.path, &self.text, span, message)
 	}
 
@@ -270,9 +270,6 @@ impl Manifest {
 			&& let Some(key) = hints.get_ref().keys().find(|k| *k != "mostly-unused")
 		{
 			return Err(self.error(hints.span(), format!("vango does not support `hints.{key}`")));
-		}
-		if let Some(replace) = &self.toml.replace {
-			return Err(self.error(replace.span(), "vango does not support `[replace]`; use `[patch]`"));
 		}
 		let _ = &self.toml.badges;
 		Ok(())
@@ -344,8 +341,12 @@ impl Manifest {
 		self.toml.workspace.as_ref()?.lints.as_ref()
 	}
 
-	/// `[patch.<source>]` entries, with paths resolved against `self`'s directory.
+	/// The workspace root's `[patch.<source>]` entries, with paths resolved against `self`'s
+	/// directory. Cargo reads `[patch]` and `[replace]` from the root only and ignores them elsewhere.
 	pub fn patches(&self) -> Result<Vec<Patch>> {
+		if let Some(replace) = &self.toml.replace {
+			return Err(self.error(replace.span(), "vango does not support `[replace]`; use `[patch]`"));
+		}
 		let mut out = Vec::new();
 		for (source, entries) in self.toml.patch.iter().flatten() {
 			let patched = if source == "crates-io" {
@@ -371,6 +372,7 @@ impl Manifest {
 					patched: patched.clone(),
 					name: declared.name,
 					replacement: declared.source,
+					span: dep.span(),
 				});
 			}
 		}
@@ -975,6 +977,7 @@ pub struct Patch {
 	pub patched: DeclaredSource,
 	pub name: String,
 	pub replacement: DeclaredSource,
+	pub span: Range<usize>,
 }
 
 fn crate_types(manifest: &Manifest, types: &[String]) -> Result<Vec<CrateType>> {
