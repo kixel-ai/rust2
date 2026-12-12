@@ -34,6 +34,7 @@ splitting a monolithic facade into per-crate binding packages over a shared `rs`
 size](caller-size.md) measures the web module cut to what one caller names, by metadce and
 by linking its LTO object again. [Ref, RefMut, and lazy iterators](refs.md) models runtime-checked
 borrows and lazy borrowing iterators against today's lent handles and eager collection.
+[Baseline Wasm SIMD](simd128.md) measures the web module built with `+simd128`.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|
