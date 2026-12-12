@@ -25,6 +25,7 @@ fn cpu_time_leaves_out_earlier_children() {
 		before: HashMap::new(),
 		report: None,
 		traced: false,
+		dep_info: None,
 	}
 	.run()
 	.unwrap();

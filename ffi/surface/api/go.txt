@@ -252,6 +252,7 @@ func Rows(points []Point) []p_rt.Tuple3[p_std.Str, Shape, Point]
 func Same(a float64, b float64) int32
 func SameChar(v p_std.Scalar) p_std.Scalar
 func SameDuration(v p_std.Duration) p_std.Duration
+func SameGrid(a Grid, b Grid) bool
 func SameIpAddr(v p_std.IpAddr) p_std.IpAddr
 func SameIsize(v int) int
 func SamePath(v string) (string, error)
@@ -535,6 +536,12 @@ type Cancelled struct {
 }
 func (self Cancelled) Equal(other Cancelled) bool
 func (self Cancelled) GoString() string
+type Cell struct {
+	Row uint32
+	Col uint32
+}
+func (self Cell) Equal(other Cell) bool
+func (self Cell) GoString() string
 type Channel struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1267,6 +1274,23 @@ func (self *Gauge) Later(ctx context.Context) (uint64, error)
 func (self *Gauge) Level() (uint64, error)
 func (self *Gauge) Reaches(ctx context.Context, this uint64) (bool, error)
 func (self *Gauge) Set(level uint64) error
+type Grid struct {
+	Named   map[p_std.Str]uint32
+	Cells   []p_rt.Tuple2[Cell, uint32]
+	Marked  []Cell
+	Links   map[uint32][]p_rt.Tuple2[uint32, uint32]
+	Layers  [][]p_rt.Tuple2[Cell, uint32]
+	Weights []p_rt.Tuple2[Cell, float64]
+	Spare   *[]Cell
+	Layered *p_std.Option[[]Cell]
+	Outcome p_std.Result[[]Cell, p_std.Str]
+	Pair    p_rt.Tuple2[uint32, []Cell]
+	Path    []Cell
+	Marks   Marks
+}
+func NewGrid(n uint32) Grid
+func (self Grid) Equal(other Grid) bool
+func (self Grid) GoString() string
 type Guarded struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1556,6 +1580,19 @@ func (self *Marker) XGet() (int32, error)
 func (self *Marker) XSet(value int32) error
 func (self *Marker) YGet() (int32, error)
 func (self *Marker) YSet(value int32) error
+type Marks interface {
+	GoString() string
+	Equal(other Marks) bool
+}
+type MarksBlank struct {
+}
+func (self MarksBlank) Equal(other Marks) bool
+func (self MarksBlank) GoString() string
+type MarksCells struct {
+	V0 []Cell
+}
+func (self MarksCells) Equal(other Marks) bool
+func (self MarksCells) GoString() string
 type MaybeBadged struct {
 	Badge *Badge
 }

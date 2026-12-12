@@ -1,4 +1,5 @@
-//! One rustc invocation: look its result up, restore it, or compile it and commit what it read and wrote.
+//! One rustc or rustdoc invocation: look its result up, restore it, or run it and commit what it read and
+//! wrote.
 
 use std::{
 	collections::{BTreeMap, HashMap},
@@ -19,10 +20,11 @@ use vango_cache::{
 };
 
 use crate::{
+	background::{self, Background},
 	cache::Cache,
 	depfile, exit, link, replace,
 	roots::Roots,
-	rustc::{self, Call, Keying, Unit},
+	rustc::{self, Call, Keying, Tool, Unit},
 	state::State,
 	which, which_in,
 };
@@ -76,12 +78,17 @@ pub fn run(call: Call) -> ExitCode {
 	if call.programs.len() > 1 && !stem_is(&call.programs[0], "clippy-driver") {
 		return replace(command(&call));
 	}
-	match Session::new(&call, &unit) {
+	cached(&call, &unit)
+}
+
+/// Serve a planned unit from the cache, or run it and store its result.
+pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
+	match Session::new(call, unit) {
 		Ok(session) => session.run(),
-		Err(Uncached::Unsupported) => replace(command(&call)),
+		Err(Uncached::Unsupported) => replace(command(call)),
 		Err(Uncached::Failed(error)) => {
 			eprintln!("vango-shim: compiling without the cache: {error}");
-			replace(command(&call))
+			replace(command(call))
 		}
 	}
 }
@@ -110,7 +117,7 @@ fn stem_is(program: &OsString, name: &str) -> bool {
 	Path::new(program).file_stem().is_some_and(|stem| stem == name)
 }
 
-fn command(call: &Call) -> Command {
+pub fn command(call: &Call) -> Command {
 	let mut command = Command::new(&call.programs[0]);
 	command.args(&call.programs[1..]).args(&call.args);
 	command
@@ -230,17 +237,22 @@ impl<'a> Session<'a> {
 		let cwd = env::current_dir().map_err(|error| format!("reading the working directory: {error}"))?;
 		let out_dir = cwd.join(&unit.out_dir);
 		let compiler = which(call.compiler()).map_err(|error| error.to_string())?;
-		let printed = Command::new(&compiler)
+		// Rustdoc prints no sysroot, so the rustc beside it, which a rustup proxy resolves alike, does.
+		let probe = match unit.tool {
+			Tool::Rustc => compiler.clone(),
+			Tool::RustdocJson => compiler.with_file_name(format!("rustc{}", env::consts::EXE_SUFFIX)),
+		};
+		let printed = Command::new(&probe)
 			.args(["--print", "sysroot", "--print", "host-tuple"])
 			.stderr(Stdio::inherit())
 			.output()
-			.map_err(|error| format!("asking {} for its sysroot: {error}", compiler.display()))?;
+			.map_err(|error| format!("asking {} for its sysroot: {error}", probe.display()))?;
 		let printed = String::from_utf8(printed.stdout).map_err(|_| "the compiler printed non-UTF-8")?;
 		let (Some(sysroot), Some(host)) = ({
 			let mut lines = printed.lines();
 			(lines.next(), lines.next())
 		}) else {
-			return Err(format!("{} printed no sysroot and host", compiler.display()).into());
+			return Err(format!("{} printed no sysroot and host", probe.display()).into());
 		};
 		let sysroot = PathBuf::from(sysroot);
 		let target = unit.target.clone().unwrap_or_else(|| host.to_owned());
@@ -282,10 +294,17 @@ impl<'a> Session<'a> {
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
-		// standard library, by content, then the linker's.
+		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,
+		// which holds rustdoc itself, so that keys too.
 		let mut identity = Vec::new();
 		for program in &call.programs {
 			identity.push(which(program).map_err(|error| error.to_string())?);
+		}
+		if unit.tool == Tool::RustdocJson {
+			let rustdoc = sysroot.join("bin").join(compiler.file_name().unwrap_or_default());
+			if rustdoc.is_file() {
+				identity.push(rustdoc);
+			}
 		}
 		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
 		let target_libdir = unit
@@ -391,8 +410,9 @@ impl<'a> Session<'a> {
 		});
 		// Any other package keeps its absolute root, which its outputs embed. Cargo's `-C metadata` does not
 		// always tie that root to the key (a crate vendored into the worktree keeps its registry id), so
-		// the key names it: raw, unless it is under Cargo's home, which every worktree shares.
-		if remap.is_none() {
+		// the key names it: raw, unless it is under Cargo's home, which every worktree shares. Rustdoc's
+		// JSON is stored with path tokens, so it embeds no root.
+		if remap.is_none() && unit.tool == Tool::Rustc {
 			field(b"root");
 			match cargo_home.as_ref().and_then(|home| cwd.strip_prefix(home).ok()) {
 				Some(path) => {
@@ -437,6 +457,13 @@ impl<'a> Session<'a> {
 	}
 
 	fn run(self) -> ExitCode {
+		let background = match background::split() {
+			Ok(background) => background,
+			Err(error) => {
+				eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
+				return replace(command(self.call));
+			}
+		};
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
@@ -444,10 +471,10 @@ impl<'a> Session<'a> {
 				return replace(command(self.call));
 			}
 		};
-		runtime.block_on(self.serve())
+		runtime.block_on(self.serve(background))
 	}
 
-	async fn serve(self) -> ExitCode {
+	async fn serve(self, background: Background) -> ExitCode {
 		let cache = match Cache::discover() {
 			Ok(cache) => cache,
 			Err(error) => {
@@ -514,14 +541,22 @@ impl<'a> Session<'a> {
 				return code;
 			}
 		};
-		let committed = match producer {
-			Some(producer) => producer.publish(submission).await,
-			None => cache
-				.commit(submission)
-				.await
-				.map(|_| vango_cache::CommitOutcome::Stored),
+		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
+		// counts the commit as in flight, so `vangod flush` waits for it.
+		let commit = match producer {
+			Some(producer) => producer.begin(submission).await.map(Some),
+			None => cache.begin(submission).await,
 		};
-		match committed {
+		let commit = match commit {
+			Ok(Some(commit)) => commit,
+			Ok(None) | Err(Error::Busy) => return code,
+			Err(error) => {
+				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
+				return code;
+			}
+		};
+		background.detach(&self.resolver.state.dir().join("background.log"));
+		match commit.finish().await {
 			Ok(_) | Err(Error::Busy) => {}
 			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
 		}
@@ -568,10 +603,10 @@ impl<'a> Session<'a> {
 					if let Some(parent) = destination.parent() {
 						fs::create_dir_all(parent)?;
 					}
-					if self.dep_info(name) {
+					if self.tokenized(name) {
 						let text = hit.read(index, read_all).await?;
 						if !self.resolver.roots.resolves(&text) {
-							return Err(Error::Corrupt("stored dep-info names a root this invocation lacks"));
+							return Err(Error::Corrupt("a stored output names a root this invocation lacks"));
 						}
 						write_atomic(&destination, &self.resolver.roots.expand(&text))?;
 					} else {
@@ -603,9 +638,33 @@ impl<'a> Session<'a> {
 			&& !matches!(input, Input::Listing(_) if self.target_dir.as_ref().is_some_and(|dir| path.starts_with(dir)))
 	}
 
+	/// Whether an output is stored with path tokens and restored with this invocation's paths.
+	fn tokenized(&self, name: &str) -> bool {
+		match self.unit.tool {
+			Tool::Rustc => self.dep_info(name),
+			Tool::RustdocJson => true,
+		}
+	}
+
 	/// The compile as the shim runs it, through the linker trampoline when the crate links.
 	fn launch(&self) -> io::Result<Launch> {
 		let before = snapshot(&self.out_dir, self.unit)?;
+		let dep_info = match self.unit.tool {
+			Tool::Rustc => None,
+			Tool::RustdocJson => {
+				let dir = tempfile::Builder::new()
+					.prefix(".vango-doc")
+					.tempdir_in(self.resolver.state.dir())?;
+				let path = dir.path().join(format!("{}.d", self.unit.stem));
+				let path = path
+					.to_str()
+					.filter(|path| !path.contains(','))
+					.ok_or_else(|| io::Error::other(format!("{} is not UTF-8 or holds a comma", path.display())))?;
+				let mut run = command(self.call);
+				run.arg(format!("--emit=dep-info={path}"));
+				Some(DepInfo { command: run, dir })
+			}
+		};
 		let mut command = command(self.call);
 		command.args(&self.remap);
 		let report = match &self.linker {
@@ -632,6 +691,7 @@ impl<'a> Session<'a> {
 			before,
 			report,
 			traced: self.traced,
+			dep_info,
 		})
 	}
 
@@ -644,11 +704,17 @@ impl<'a> Session<'a> {
 			.filter(|(name, stamp)| compiled.before.get(name) != Some(stamp))
 			.map(|(name, _)| name)
 			.collect();
-		let dep_info = produced
-			.iter()
-			.find(|name| self.dep_info(name))
-			.ok_or("rustc wrote no dep-info")?;
-		let dep_info_text = fs::read(self.out_dir.join(dep_info)).map_err(|error| error.to_string())?;
+		let dep_info = match &compiled.dep_info {
+			Some((status, _)) if !status.success() => return Err("rustdoc's dep-info run failed".into()),
+			Some((_, dir)) => dir.path().join(format!("{}.d", self.unit.stem)),
+			None => self.out_dir.join(
+				produced
+					.iter()
+					.find(|name| self.dep_info(name))
+					.ok_or("rustc wrote no dep-info")?,
+			),
+		};
+		let dep_info_text = fs::read(&dep_info).map_err(|error| error.to_string())?;
 		let make = depfile::Make::parse(std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?);
 
 		let mut paths: Vec<PathBuf> = make.inputs.iter().map(|input| self.cwd.join(input)).collect();
@@ -737,11 +803,12 @@ impl<'a> Session<'a> {
 		let mut submitted = Vec::new();
 		for name in produced {
 			let path = self.out_dir.join(&name);
-			let payload = if self.dep_info(&name) {
+			let payload = if self.tokenized(&name) {
+				let text = fs::read(&path).map_err(|error| error.to_string())?;
 				Payload::Bytes {
 					data: roots
-						.normalize(&dep_info_text)
-						.map_err(|_| "dep-info holds a path token")?,
+						.normalize(&text)
+						.map_err(|_| format!("{name} holds a path token"))?,
 					mode: Mode::WRITABLE,
 				}
 			} else {
@@ -783,11 +850,31 @@ struct Launch {
 	before: HashMap<String, Stamp>,
 	report: Option<tempfile::TempPath>,
 	traced: bool,
+	dep_info: Option<DepInfo>,
+}
+
+/// Rustdoc's second run, alongside the first, writing only dep-info into its own directory.
+struct DepInfo {
+	command: Command,
+	dir: tempfile::TempDir,
 }
 
 impl Launch {
 	fn run(mut self) -> io::Result<Compiled> {
 		let started = SystemTime::now();
+		// Its diagnostics repeat the first run's.
+		let dep_info = match self.dep_info {
+			Some(mut dep_info) => Some((
+				dep_info
+					.command
+					.stdin(Stdio::null())
+					.stdout(Stdio::null())
+					.stderr(Stdio::null())
+					.spawn()?,
+				dep_info.dir,
+			)),
+			None => None,
+		};
 		self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
 		let (mut child, trace) = if self.traced {
 			let (child, trace) = Trace::spawn(self.command)?;
@@ -797,7 +884,15 @@ impl Launch {
 		};
 		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
 		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
-		let (status, cpu) = wait(&mut child)?;
+		let (status, mut cpu) = wait(&mut child)?;
+		let dep_info = match dep_info {
+			Some((mut child, dir)) => {
+				let (status, time) = wait(&mut child)?;
+				cpu += time;
+				Some((status, dir))
+			}
+			None => None,
+		};
 		Ok(Compiled {
 			status,
 			stdout: stdout.join().expect("tee thread")?,
@@ -807,6 +902,7 @@ impl Launch {
 			before: self.before,
 			report: self.report,
 			reads: trace.map(Trace::finish),
+			dep_info,
 		})
 	}
 }
@@ -821,6 +917,8 @@ struct Compiled {
 	report: Option<tempfile::TempPath>,
 	/// What the compile touched, when it ran traced.
 	reads: Option<io::Result<Reads>>,
+	/// The dep-info run's status and the directory it wrote to, for rustdoc.
+	dep_info: Option<(std::process::ExitStatus, tempfile::TempDir)>,
 }
 
 /// A file's identity and change time, which a rewrite changes.

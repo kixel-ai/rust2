@@ -138,6 +138,11 @@ jobs:
       - name: Build
         run: nix build .#ts .#ffi
 
+      # A fresh salt for the differential tests' random inputs, so each night samples new ones:
+      # the log and a failure print it, and RUST2_TS_SALT=<salt> repeats the run.
+      - name: Salt
+        run: echo "RUST2_TS_SALT=0x$(od -An -N8 -tx8 /dev/urandom | tr -d ' ')" | tee -a "$GITHUB_ENV"
+
       # The fixtures against std checked in their own target directories, as outside Nix,
       # whose snapshots hold the flake's sysroot to the same output.
       - name: Fixtures without the sysroot
@@ -147,6 +152,39 @@ jobs:
       # carries, against the same build as the step before.
       - name: Encoder in Chromium
         run: nix develop .#bench --command env RUST2_TS_SYSROOT= just ts test --profile nightly --run-ignored only --test fixtures -- --exact encoder
+
+  fuzz:
+    name: Fuzz the codec
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Scheduled runs on main write the mbx cache, which seeds a new Cargo.lock's
+          # task manifest from Git history.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
+
+      - uses: ./.github/actions/nix
+
+      # A fresh salt for the differential tests' random inputs, so each night samples new ones:
+      # the log and a failure print it, and RUST2_TS_SALT=<salt> repeats the run.
+      - name: Salt
+        run: echo "RUST2_TS_SALT=0x$(od -An -N8 -tx8 /dev/urandom | tr -d ' ')" | tee -a "$GITHUB_ENV"
+
+      # The codec's translation, coverage-guided, against its wasm32 build.
+      - name: Fuzz
+        run: nix develop --command just ts test --profile nightly --run-ignored only --test fixtures -- --exact codec_fuzz
 
   bench:
     name: Benchmark
@@ -567,10 +605,10 @@ jobs:
 
       # An image whose kernel pages by 16 KB, as Google Play requires of 64-bit libraries from
       # 2027-02-01: the library must load there, and its segments must align to that.
-      - name: API 35, 16 KB pages
+      - name: API 36, 16 KB pages
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis_ps16k
           arch: x86_64
           script: |
@@ -729,7 +767,7 @@ jobs:
   # schedule, which runs main, gets the write token: a dispatch can run any branch.
   report:
     name: Report
-    needs: [bindings, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-bench, census, vango-system]
+    needs: [bindings, coverage, driver-windows, ts, fuzz, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-bench, census, vango-system]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
