@@ -20,7 +20,11 @@ pub(crate) fn run(args: Vec<String>) -> ExitCode {
 		let _ = RUSTC.set(rustc.clone());
 	}
 	rust2_driver::rustc::run("rust2-ts", args, |args, added| {
-		let sysroot = cli::sysroot()?;
+		// The CLI's, which names it for every compile, so a wrapped call builds none.
+		let sysroot = (rust2_driver::launch::sysroot::given(cli::TARGET)?)
+			.map(|dir| dir.into_os_string().into_string())
+			.transpose()
+			.map_err(|dir| format!("the sysroot {} is not UTF-8", dir.display()))?;
 		// Cargo's query of the compiler, whose answer it hashes into every unit's fingerprint
 		// and `-C metadata`: the sysroot is part of what compiles them, so a target
 		// directory keeps what it checks against each sysroot apart.

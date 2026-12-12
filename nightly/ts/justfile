@@ -17,6 +17,10 @@ clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver
 # keeps Windows jq from adding CRs to the flags.
 own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq --binary -r --arg dir " + quote(file_name(source_directory()) + "/") + " '(.workspace_root | gsub(\"\\\\\\\\\"; \"/\")) as $root | [.packages[] | select(.manifest_path | gsub(\"\\\\\\\\\"; \"/\") | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
 
+# Builds the launcher and the driver beside it, which it runs, printing the launcher's path:
+# Cargo's report, which follows the caller's target directory, of its executable.
+launcher := "cargo build --locked --quiet --bins --message-format=json-render-diagnostics | jq --binary -er 'select(.reason == \"compiler-artifact\" and .target.name == \"rust2-ts\") | .executable'"
+
 # The fixtures but model, bindgen, and encoder, a workspace of their own beside the nightly
 # workspace, with their own lockfile.
 fixtures := "fixtures/Cargo.toml"
@@ -92,9 +96,9 @@ fix:
     cargo sort --no-format fixtures/bindgen
     cargo sort --no-format fixtures/encoder
 
-# Run the driver: `just ts run --config <ts.toml> --out <dir>`.
+# Run the driver: `just ts run --config <ts.toml> --out <dir>`, or `just ts run setup`.
 run *args:
-    cargo run --locked --quiet -- {{ args }}
+    exe=$({{ launcher }}) && "$exe" {{ args }}
 
 # Translate moq-net's codec and type-check it, from the pinned moq revision or a checkout.
 moq checkout="":
@@ -106,7 +110,8 @@ moq checkout="":
         src=.work/moq
     fi
     out=target/moq-ts
-    CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo run --locked --quiet -- --config moq/ts.toml --manifest-path "$src/rs/moq-net/Cargo.toml" --out "$out"
+    exe=$(CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} {{ launcher }})
+    "$exe" --config moq/ts.toml --manifest-path "$src/rs/moq-net/Cargo.toml" --out "$out"
     # By its path from $out, which Windows' tsc reads, as it can't Git Bash's $PWD.
     printf '{ "extends": "../../runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }\n' > "$out/tsconfig.json"
     tsc -p "$out"
@@ -120,9 +125,10 @@ census checkout="":
         just moq-pin
         src=.work/moq
     fi
-    cargo run --locked --quiet -- --config moq/net.toml --manifest-path "$src/rs/moq-net/Cargo.toml" --census target/census/moq-net.md
-    cargo run --locked --quiet -- --config moq/model.toml --manifest-path "$src/rs/moq-net/Cargo.toml" --census target/census/model.md
-    cargo run --locked --quiet -- --config moq/kio.toml --manifest-path "$src/rs/kio/Cargo.toml" --census target/census/kio.md
+    exe=$({{ launcher }})
+    "$exe" --config moq/net.toml --manifest-path "$src/rs/moq-net/Cargo.toml" --census target/census/moq-net.md
+    "$exe" --config moq/model.toml --manifest-path "$src/rs/moq-net/Cargo.toml" --census target/census/model.md
+    "$exe" --config moq/kio.toml --manifest-path "$src/rs/kio/Cargo.toml" --census target/census/kio.md
 
 # Check out the pinned moq revision in .work/moq.
 [private]
@@ -145,9 +151,9 @@ bench checkout="" route="": (moq checkout)
     [ -n "$src" ] || src=.work/moq
     route=()
     [ -z "{{ route }}" ] || route=(--route "{{ route }}")
-    # The translators, built as a consumer installs them; bench/build.ts times each route's
-    # build with them.
-    cargo build --locked --quiet --release
+    # The translators, built as a consumer installs them, rust2-ts's launcher with its driver;
+    # bench/build.ts times each route's build with them.
+    cargo build --locked --quiet --release --bins
     cargo build --locked --quiet --release --manifest-path ../../ffi/Cargo.toml
     cargo build --locked --quiet --manifest-path {{ fixtures }} --target-dir ../target --package codec-fixture --example bench --release
     cargo build --locked --quiet --manifest-path {{ fixtures }} --target-dir ../target --package task-fixture --example handoff --release

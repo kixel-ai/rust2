@@ -80,6 +80,4 @@ pub(crate) mod env {
 	pub(crate) const OUT: &str = "RUST2_TS_OUT";
 	/// Where to write a census instead of translating, absolute.
 	pub(crate) const CENSUS: &str = "RUST2_TS_CENSUS";
-	/// A sysroot of std checked for translation, which flake.nix builds once per toolchain.
-	pub(crate) const SYSROOT: &str = "RUST2_TS_SYSROOT";
 }

@@ -22,6 +22,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+#[cfg(test)]
+mod test;
+
 /// A driver's integration tests: the driver they run and where Cargo builds them. Made by
 /// [`tests!`] in the tests' own crate. Use one static per test binary, since [`Tests::driver`]
 /// caches the executable for that binary.
@@ -438,13 +441,28 @@ fn find(name: &Path) -> PathBuf {
 }
 
 /// The digest of `program` if the tests built it, as they build the exporter and each test
-/// program, in the target directory: it has no version to ask. Digested once in a process
-/// for each build of it, known by its time and size, as the exporter is large.
+/// program, in the target directory: it has no version to ask. The driver's launcher digests
+/// with every binary its package built, which it runs, so an edit to the driver alone is
+/// another key. Digested once in a process for each build of it, known by its time and
+/// size, as the exporter is large.
 fn built(tests: &Tests, program: &Path) -> Option<u64> {
 	let target = std::fs::canonicalize(tests.target()).ok()?;
 	if !program.starts_with(target) {
 		return None;
 	}
+	let bins = DRIVER
+		.get()
+		.filter(|driver| std::fs::canonicalize(&driver.exe).is_ok_and(|exe| exe == program))
+		.map_or_else(|| vec![program.to_path_buf()], |driver| driver.bins.clone());
+	let mut hasher = DefaultHasher::new();
+	for bin in bins {
+		hasher.write_u64(digest_once(&bin));
+	}
+	Some(hasher.finish())
+}
+
+/// [`digest`] of the file `program`, once in a process for each build of it.
+fn digest_once(program: &Path) -> u64 {
 	/// A build of a program, by its path, time, and size.
 	type Build = (PathBuf, std::time::SystemTime, u64);
 	static BUILT: OnceLock<Mutex<HashMap<Build, u64>>> = OnceLock::new();
@@ -452,11 +470,11 @@ fn built(tests: &Tests, program: &Path) -> Option<u64> {
 	let id = (program.to_path_buf(), meta.modified().unwrap(), meta.len());
 	let built = BUILT.get_or_init(Default::default);
 	if let Some(digest) = built.lock().unwrap().get(&id) {
-		return Some(*digest);
+		return *digest;
 	}
 	let digest = digest(&[program]);
 	built.lock().unwrap().insert(id, digest);
-	Some(digest)
+	digest
 }
 
 /// What the program at `found` says its version is, asked once each run by the name the
@@ -544,8 +562,10 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"DENO",
 		"BUN",
 		"DYLD_",
-		// The MIR sysroot a web export builds against, or else `-Zbuild-std`.
-		"RUST2_TS_SYSROOT",
+		// The MIR sysroot a web export and a translation build against, or else the user
+		// cache's, and the toolchain a launcher runs its driver on.
+		"RUST2_SYSROOT",
+		"RUST2_TS_TOOLCHAIN",
 	];
 	// A Nix shell's own build directory, which each shell makes anew.
 	const VOLATILE: &[&str] = &["NIX_BUILD_TOP"];
@@ -697,23 +717,41 @@ impl Tests {
 		})
 	}
 
-	/// The driver's binary, as [`build`] builds it, once a run, as [`Tests::once`] shares it.
+	/// The driver's binary, as [`build`] builds it, once a run, as [`Tests::once`] shares it:
+	/// the one named as its package, a launcher where the package has one, beside the rest.
 	pub fn driver(&self) -> &'static Path {
-		static DRIVER: OnceLock<PathBuf> = OnceLock::new();
-		self.once(&DRIVER, "driver", || {
-			build(self.target(), self.driver, self.driver_dir())
-		})
+		static SHARED: OnceLock<(PathBuf, Vec<PathBuf>)> = OnceLock::new();
+		let (exe, bins) = self.once(&SHARED, "driver", || {
+			let driver = build(self.target(), self.driver, self.driver_dir());
+			(driver.exe, driver.bins)
+		});
+		let driver = Driver {
+			exe: exe.clone(),
+			bins: bins.clone(),
+		};
+		&DRIVER.get_or_init(|| driver).exe
 	}
 }
 
-/// The binary of `name`, the package in `dir` of the workspace it names, as cargo builds it
-/// now, so no test runs a stale one, failing with cargo's errors where it does not build.
+/// The binaries of a driver's package, as [`build`] built them.
+struct Driver {
+	/// The one named as the package, which the tests run.
+	exe: PathBuf,
+	/// Every one, which a step running `exe` keys on, as a launcher runs the rest.
+	bins: Vec<PathBuf>,
+}
+
+/// The driver this process's tests built, which [`built`] keys a step running it on.
+static DRIVER: OnceLock<Driver> = OnceLock::new();
+
+/// The binaries of `name`, the package in `dir` of the workspace it names, as cargo builds them
+/// now, so no test runs a stale one, failing with cargo's errors where they do not build.
 /// Cargo gives a package's tests no other package's binary, and an artifact dependency on the
 /// driver would be fingerprinted, rebuilding the tests on every edit to it. It builds in the
 /// tests' profile and `target` directory and in their environment, wrappers and toolchain
-/// included, so it reuses what another `cargo build --bin` of it there built, as
+/// included, so it reuses what another `cargo build --bins` of it there built, as
 /// ffi/justfile's exporter does.
-fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
+fn build(target: &Path, name: &str, dir: &Path) -> Driver {
 	// The tests' profile, which their debug assertions tell: `dev`, or `release`, as
 	// `just ffi corpus` builds in to time the exporter.
 	let profile = if cfg!(debug_assertions) { "dev" } else { "release" };
@@ -724,7 +762,7 @@ fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
 		"--quiet",
 		"--message-format=json-render-diagnostics",
 	])
-	.args(["--profile", profile, "--package", name, "--bin", name])
+	.args(["--profile", profile, "--package", name, "--bins"])
 	.arg("--target-dir")
 	.arg(target)
 	.current_dir(dir);
@@ -735,13 +773,19 @@ fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
 		output.status,
 		String::from_utf8_lossy(&output.stderr)
 	);
-	let built: Vec<PathBuf> = (output.stdout.split(|&b| b == b'\n'))
+	let built: Vec<(String, PathBuf)> = (output.stdout.split(|&b| b == b'\n'))
 		.filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
-		.filter(|message| message["reason"] == "compiler-artifact" && message["target"]["name"] == name)
-		.filter_map(|message| message["executable"].as_str().map(PathBuf::from))
+		.filter(|message| message["reason"] == "compiler-artifact")
+		.filter_map(|message| {
+			let exe = message["executable"].as_str()?;
+			Some((message["target"]["name"].as_str()?.to_string(), PathBuf::from(exe)))
+		})
 		.collect();
-	match &built[..] {
-		[driver] => driver.clone(),
+	let named: Vec<_> = built.iter().filter(|(target, _)| target == name).collect();
+	let mut bins: Vec<_> = built.iter().map(|(_, exe)| exe.clone()).collect();
+	bins.sort();
+	match &named[..] {
+		[(_, exe)] => Driver { exe: exe.clone(), bins },
 		_ => panic!("{cmd:?} built {built:?}, not one {name}"),
 	}
 }

@@ -138,15 +138,15 @@ jobs:
       - name: Build
         run: nix build .#ts .#ffi
 
-      # The fixtures against std checked in their own target directories, as outside Nix,
-      # whose snapshots hold the flake's sysroot to the same output.
+      # The fixtures against the MIR sysroot the launcher builds into a cold user cache, as
+      # outside Nix, whose snapshots hold the flake's sysroot to the same output.
       - name: Fixtures without the sysroot
-        run: nix develop --command env RUST2_TS_SYSROOT= just ts test --test fixtures
+        run: nix develop --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --test fixtures
 
       # WebCodecs' encoder both ways in headless Chromium, which only the bench shell
-      # carries, against the same build as the step before.
+      # carries, against the same build and user cache as the step before.
       - name: Encoder in Chromium
-        run: nix develop .#bench --command env RUST2_TS_SYSROOT= just ts test --profile nightly --run-ignored only --test fixtures -- --exact encoder
+        run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact encoder
 
   bench:
     name: Benchmark

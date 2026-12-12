@@ -4,12 +4,22 @@ A rustc driver that translates a subset of Rust to TypeScript with source maps, 
 
 ```bash
 rust2-ts --config ts.toml (--out dir | --census file.md) [--manifest-path Cargo.toml] [-- cargo args]
+rust2-ts setup
 ```
 
-It runs `cargo check` on the package with itself as `RUSTC_WRAPPER`, for
-`wasm32-unknown-unknown`, against std checked from source with every function's MIR. The flake's
-package and dev shell check it once per toolchain and pass it as `RUST2_TS_SYSROOT`; without
-that, each target directory checks it with `-Zbuild-std`, which needs the toolchain's `rust-src`. Where the
+`rust2-ts` is a launcher that links nothing of rustc's, beside the `rust2-ts-driver` it runs, which links
+the pinned nightly's `librustc_driver`. The launcher finds that nightly from rustup, or from `RUST2_TS_TOOLCHAIN`,
+the root of a toolchain, as the flake's package and dev shell set it, and needs its `rust-src`. A missing toolchain or
+component fails with the exact `rustup toolchain install` command, and never downloads anything; `rust2-ts setup`
+runs that command and builds std's MIR (below) in one step. The launcher runs the driver with the nightly's libraries
+on the loader's path and its `cargo` and `rustc`, whatever the caller's are, so it runs when the default toolchain is
+stable.
+
+It runs `cargo check` on the package with the launcher as `RUSTC_WRAPPER`, for
+`wasm32-unknown-unknown`, against std checked from source with every function's MIR. That sysroot is built once
+per toolchain, target, and profile, offline from `rust-src`, into the user's cache directory (`$XDG_CACHE_HOME` or
+`~/.cache` on Linux, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, under `rust2/sysroot`), or taken from
+`RUST2_SYSROOT`, as the flake's package and dev shell check it once per toolchain. Where the
 package builds with getrandom or uuid, which refuse wasm32 until a binary picks their source of randomness, cargo checks it
 as a dependency of a root package that picks `crypto.getRandomValues` by the feature each documents, as a browser's binary
 would, in a workspace that resolves as the package's own: its lockfile, patches, and dev profile, and its paths,

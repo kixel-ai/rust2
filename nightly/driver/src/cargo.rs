@@ -122,7 +122,7 @@ fn parse(args: &[String], usage: &str, configured: bool) -> Result<Option<Args<O
 	}))
 }
 
-/// A `cargo check` of one package's library, with this executable as rustc.
+/// A `cargo check` of one package's library, with this executable, or its launcher, as rustc.
 pub struct Check<'a> {
 	/// The driver's name, which names its target directory.
 	pub tool: &'a str,
@@ -202,7 +202,7 @@ impl Check<'_> {
 	/// then: an edit leaves the package stale, which cargo recompiles with its
 	/// incremental state, a clean would delete.
 	pub fn run(&self) -> Result<ExitCode, String> {
-		let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
+		let exe = crate::launch::exe().map_err(|err| format!("finding this executable: {err}"))?;
 		let target_dir = match self.target_dir {
 			Some(dir) => dir.to_path_buf(),
 			None => target_dir(self.tool, Some(self.manifest))?,

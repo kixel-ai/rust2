@@ -395,7 +395,7 @@ mbx-shim:
 # Fail unless the dev shell's MIR sysroot is set, which bench-run's web rows measure the export over and report.py names, before anything builds.
 [private]
 mir-sysroot:
-    @[ -n "${RUST2_TS_SYSROOT:-}" ] || { echo "RUST2_TS_SYSROOT is unset or empty: run this in the dev shell" >&2; exit 1; }
+    @[ -n "${RUST2_SYSROOT:-}" ] || { echo "RUST2_SYSROOT is unset or empty: run this in the dev shell" >&2; exit 1; }
 
 # Run what bench-build built: each program `rounds` times into target/bench/raw.tsv, and the export, native and web, cold and warm through mbx, and its crate's build, beside moq's, each round into target/bench/build.tsv, with the 1-minute load average over each run, and their medians and the export's sizes into target/bench/report.md.
 bench-run rounds="3": mbx-shim mir-sysroot
