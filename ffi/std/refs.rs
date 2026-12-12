@@ -230,7 +230,10 @@ impl Derived {
 		node.thread.store(thread, Relaxed);
 		// Only this thread makes a node that stays on it itself.
 		let slot = (thread & ITSELF != 0).then(id_slot);
-		node.slot.store(slot.map_or(std::ptr::null_mut(), |slot| std::ptr::from_ref(slot).cast_mut()), Relaxed);
+		node.slot.store(
+			slot.map_or(std::ptr::null_mut(), |slot| std::ptr::from_ref(slot).cast_mut()),
+			Relaxed,
+		);
 		node.kept.store(slot.is_some_and(IdSlot::exited), Relaxed);
 		let lend = node.lend(0);
 		let generation = node.generation.load(Relaxed) + 1;

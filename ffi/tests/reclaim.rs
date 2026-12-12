@@ -81,7 +81,6 @@ fn unnamed(status: Status) -> Status {
 	status
 }
 
-
 /// loom's thread locals, which it never drops here, as `lend.rs`'s model says.
 macro_rules! thread_local {
 	($(#[$attr:meta])* static $name:ident: $t:ty = const { $($init:tt)* }) => {
