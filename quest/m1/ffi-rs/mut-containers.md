@@ -50,6 +50,8 @@ Decided 2026-11-30 (maintainer, /quest-run):
 Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit):
 - ✅ This quest is the sole owner of `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles (reconciled with [references](/quest/m1/ffi-refs/references.md), which keeps shared `&Vec`/`&[u8]`/`&[T]`/`&Bytes` on strict `.as_ref()` and skips parallel value-node handles for mutable containers), and drops the redundant `std.Bool`/`std.U32` primitive alias mandate (matching Go, Python, and Kotlin already landed on `main`).
 
+Amended 2026-12-12 (maintainer, [kixel-ai/rust2#1133](https://github.com/kixel-ai/rust2/pull/1133) advisor): ✅ in TypeScript, a by-value or returned `Bytes`, inside a record, list, or enum too, is `@rust2/std`'s immutable `std.Bytes` per [ts-bytes](/quest/m1/ffi-native-surfaces/ts-bytes.md), so a record may hold one; it needs no dispose, since the collector frees it.
+
 ## Required
 
 - [Core std_ref ABI and C references](/quest/m1/ffi-refs/references.md) - a `&mut` container handle borrows through `RefMut<T>`'s rules

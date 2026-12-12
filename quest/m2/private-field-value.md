@@ -36,8 +36,8 @@ Decided 2026-11-30 (maintainer, /quest-run,
 [#1133](https://github.com/kixel-ai/rust2/pull/1133#issuecomment-7287067908)), for when this
 resumes:
 
-- ✅ Allow any number of private fields, with per-target offsets from the driver's layout
-  query asserted in the glue (rejected: one private field).
+- ✅ Allow any number of private fields (rejected: one private field). Their per-target
+  offsets from the driver's layout query are reversed below on 2026-12-12.
 - ✅ Require a derived `Clone` (rejected: seal without it).
 - ✅ A struct with a pub `&mut self` method seals, with the record written back after the
   call (rejected: stay an object).
@@ -46,8 +46,24 @@ resumes:
 - ✅ Stronger hiding: TypeScript under a runtime symbol key, Go unexported with conversions
   in the home package (rejected: as shipped).
 - ✅ Accept the moq API break (moot while moq's `Frame` has no private field).
-- Still open: the field-copy read gate (`<prefix>_proven()`), TypeScript payload lending,
-  the private-field type guard, and the `Copy` clone exemption.
+
+Decided 2026-12-12 (maintainer, on [#1133](https://github.com/kixel-ai/rust2/pull/1133)):
+
+- ✅ A binding reads a field-copy method's private field in place only where
+  `<prefix>_proven()` holds (rejected: always read in place).
+- ✅ TypeScript payload lending moves to [ts-bytes](/quest/m1/ffi-native-surfaces/ts-bytes.md),
+  which makes every TypeScript `Bytes` a `std.Bytes`, record fields included.
+- ✅ The glue copies the bytes the `pub` fields leave as one untyped block and never names a
+  private field's type. It asserts the struct's size and alignment, each `pub` field's offset
+  and size, and the block's size, and refuses no build. The no-padding rule stays for the
+  private region, so no uninitialized bytes cross. The README documents the remaining hole, a
+  `cfg`-switched, same-size, non-`Copy` private field, beside its other `PROVEN` gaps. This
+  reverses the per-target private-field offsets above, since `offset_of!` refuses private
+  fields (rejected: refusing the glue where `PROVEN` is false; refusing to seal `cfg`-gated
+  fields).
+- ✅ `Copy` values inside a sealed record need no derived `Clone`.
+- ✅ The draft's minor `Agent:` choices are accepted. Its branch is about 370 commits behind
+  `main`, so it is rewritten on `main` rather than rebased when it resumes.
 
 Prove it with a differential test against native Rust in the api fixture: a struct with a
 private `Copy` field and a `pub` non-`Copy` one, returned in a `Vec`, passed in a slice,
@@ -55,7 +71,7 @@ copied and changed, and read through a field-copy method, in every binding.
 
 ## Waiting
 
-- moq-dev/moq: a consumer has a struct crossing with a private field (none needs this while moq's `Frame::created` is `pub`). Kept in `m2` only because draft [PR #1133](https://github.com/kixel-ai/rust2/pull/1133) holds claim branch `quest/m2/private-field-value`; when one appears, resume that draft, settle the four open items above, and delete this item.
+- moq-dev/moq: a consumer has a struct crossing with a private field (none needs this while moq's `Frame::created` is `pub`). Kept in `m2` only because draft [PR #1133](https://github.com/kixel-ai/rust2/pull/1133) holds claim branch `quest/m2/private-field-value`; when one appears, resume that draft on `main` with the decisions above, and delete this item.
 
 ## Related
 
