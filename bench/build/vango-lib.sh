@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2154
 # Shared by vango.sh and proc-macros.sh, which source it after setting $bench, $release, and $ticks.
 # measure reads $scratch, $src, and $report, and start appends to the caller's daemons array.
 
@@ -73,4 +74,3 @@ measure() {
         + " | \(.time_cpu.value * 10 | round / 10) | \($daemon | tonumber / 100) | \(.time_wall_clock.value * 10 | round / 10) |"' \
         "$json" | tee -a "$report"
 }
-
