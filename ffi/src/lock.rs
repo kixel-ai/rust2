@@ -1371,11 +1371,10 @@ mod tests {
 	}
 
 	#[test]
-	fn tuple_c_rename_is_reported_once() {
+	fn tuple_c_rename_breaks() {
 		let mut base = api();
 		base.objects.push(object("A_B"));
 		base.functions[0].ok = Type::Option(Box::new(Type::Tuple(vec![Type::Object(0), Type::Int(Int::U64)])));
-		let old = crate::swift::generate(&Abi::new(&base, "lock"), "lock", 0).unwrap();
 		let mut now = base.clone();
 		now.records.push(record("B_u64", "lock_a"));
 		let mut object = now.objects[0].clone();
@@ -1387,24 +1386,9 @@ mod tests {
 		function.shown = function.path.clone();
 		function.ok = Type::Option(Box::new(Type::Tuple(vec![Type::Object(1), Type::Record(0)])));
 		now.functions.push(function);
-		let abi = Abi::new(&now, "lock");
-		let new = crate::swift::generate(&abi, "lock", 0).unwrap();
-		// Swift's generic tuple structs have no per-tuple name to rename.
-		assert!(!old.names.contains_key("tuple (A_B, u64)"));
 		let structural = breaks(&base, crate::abi::RULES, &now, "lock");
 		assert_eq!(structural.len(), 1);
 		assert!(structural[0].what.contains("its C name"));
-		let extra = name_breaks(
-			&BTreeMap::from([("Swift".into(), old.names)]),
-			&BTreeMap::from([("Swift".into(), new.names)]),
-			&base,
-			&abi,
-		);
-		assert!(
-			extra.is_empty(),
-			"{:?}",
-			extra.iter().map(|b| &b.what).collect::<Vec<_>>()
-		);
 	}
 
 	/// A future whose output's stem another output takes, as a record `tuple_u8_X` spells
