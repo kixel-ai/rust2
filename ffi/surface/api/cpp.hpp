@@ -1463,6 +1463,35 @@ namespace api {
 		static Walk default_();
 		::std::uint32_t step(::std::uint32_t n, ::api::input last_);
 	};
+	struct Cell {
+		::std::uint32_t row;
+		::std::uint32_t col;
+		friend bool operator==(const Cell &a_2, const Cell &b_);
+		friend bool operator!=(const Cell &a_2, const Cell &b_);
+		::api::buf debug() const;
+	};
+	struct Marks_Blank {
+	};
+	struct Marks_Cells {
+		::std::vector<::api::Cell> _0;
+	};
+	struct Grid {
+		::std::unordered_map<::api::buf, ::std::uint32_t> named;
+		::std::vector<::std::tuple<::api::Cell, ::std::uint32_t>> cells;
+		::std::vector<::api::Cell> marked;
+		::std::unordered_map<::std::uint32_t, ::std::vector<::std::tuple<::std::uint32_t, ::std::uint32_t>>> links;
+		::std::vector<::std::vector<::std::tuple<::api::Cell, ::std::uint32_t>>> layers;
+		::std::vector<::std::tuple<::api::Cell, double>> weights;
+		::std::optional<::std::vector<::api::Cell>> spare;
+		::std::optional<::api::option<::std::vector<::api::Cell>>> layered;
+		::api::result<::std::vector<::api::Cell>, ::api::buf> outcome;
+		::std::tuple<::std::uint32_t, ::std::vector<::api::Cell>> pair;
+		::std::vector<::api::Cell> path;
+		::api::Marks marks;
+		friend bool operator==(const Grid &a_2, const Grid &b_);
+		friend bool operator!=(const Grid &a_2, const Grid &b_);
+		::api::buf debug() const;
+	};
 	struct polar_Point {
 		::std::uint8_t turns;
 		::std::uint32_t distance;
@@ -1799,6 +1828,11 @@ namespace api {
 	inline bool operator==(const Dial &a_2, const Dial &b_);
 	inline bool operator==(const Knob &a_2, const Knob &b_);
 	inline bool operator==(const Walk &a_2, const Walk &b_);
+	inline bool operator==(const Cell &a_2, const Cell &b_);
+	inline bool operator==(const ::api::Marks &a_2, const ::api::Marks &b_);
+	inline bool operator!=(const ::api::Marks &a_2, const ::api::Marks &b_);
+	inline ::api::buf Marks_debug(const ::api::Marks &self);
+	inline bool operator==(const Grid &a_2, const Grid &b_);
 	inline bool operator==(const polar_Point &a_2, const polar_Point &b_);
 	inline bool operator==(const polar_Turn &a_2, const polar_Turn &b_);
 	inline bool operator==(const macros_Streams &a_2, const macros_Streams &b_);
@@ -2256,6 +2290,8 @@ namespace api {
 	inline ::api::i128 negated_wide(::api::i128 v);
 	inline ::std::unordered_map<::api::buf, ::std::uint32_t> word_counts(::api::input text);
 	inline ::std::uint32_t count_of(const ::std::unordered_map<::api::buf, ::std::uint32_t> &counts, ::api::input word);
+	inline ::api::Grid grid(::std::uint32_t n);
+	inline bool same_grid(const ::api::Grid &a_2, const ::api::Grid &b_);
 	inline ::std::unordered_map<::std::uint32_t, ::std::uint32_t> doubled_counts(const ::std::unordered_map<::std::uint32_t, ::std::uint32_t> &counts);
 	inline ::api::Book thicker(const ::api::Book &a_2, const ::api::Book &b_);
 	inline ::api::Book first_over(const ::api::Shelf &shelf, const ::api::Book &than);
@@ -2522,6 +2558,8 @@ namespace api {
 	struct Dial;
 	struct Knob;
 	struct Walk;
+	struct Cell;
+	struct Grid;
 	struct polar_Point;
 	struct polar_Turn;
 	struct macros_Streams;
@@ -2706,6 +2744,9 @@ namespace api {
 	struct Lamp_Off;
 	struct Lamp_On;
 	using Lamp = ::std::variant<Lamp_Off, Lamp_On>;
+	struct Marks_Blank;
+	struct Marks_Cells;
+	using Marks = ::std::variant<Marks_Blank, Marks_Cells>;
 	struct clash_Candidate_None;
 	struct clash_Candidate_Match;
 	using clash_Candidate = ::std::variant<clash_Candidate_None, clash_Candidate_Match>;
