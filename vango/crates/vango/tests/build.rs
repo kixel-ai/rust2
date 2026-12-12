@@ -200,18 +200,6 @@ fn tests_run_like_cargo() {
 	assert!(stdout.contains("binary_prints_the_line ... ok"));
 }
 
-/// The triple `rustc` builds for by default.
-fn host() -> String {
-	let output = Command::new("rustc").arg("-vV").output().unwrap();
-	assert!(output.status.success());
-	String::from_utf8(output.stdout)
-		.unwrap()
-		.lines()
-		.find_map(|line| line.strip_prefix("host: "))
-		.unwrap()
-		.to_owned()
-}
-
 /// `sys`'s build script, reporting the platform it builds for through the value `app` prints.
 const PLATFORM_SCRIPT: &str = r#"fn main() {
 	println!("cargo::rerun-if-changed=build.rs");
@@ -231,7 +219,7 @@ const PLATFORM_SCRIPT: &str = r#"fn main() {
 fn cross_compiles_target_units_only() {
 	let harness = Harness::new();
 	fs::write(harness.root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap();
-	let host = host();
+	let host = fixture::host();
 	harness.vango(&["build", "--workspace", "--target", "wasm32-wasip1"]);
 	let wasm = fs::read(harness.root.join("target/vango/wasm32-wasip1/debug/app.wasm")).unwrap();
 	assert!(wasm.starts_with(b"\0asm"));
@@ -263,6 +251,28 @@ fn cross_compiles_target_units_only() {
 		cargo_results(&harness.root, &["--workspace", "--target", &host])
 	);
 	harness.vango(&["test", "--workspace", "--no-run", "--target", "wasm32-wasip1"]);
+
+	// A runner matters only on a platform whose tests run: `RUSTFLAGS` keeps the target off this
+	// host-only runner, so `app`'s tests run directly while a proc macro's, which run on the host, refuse.
+	fs::create_dir(harness.root.join(".cargo")).unwrap();
+	fs::write(
+		harness.root.join(".cargo/config.toml"),
+		"[target.'cfg(not(my_platform))']\nrunner = \"unused\"\n",
+	)
+	.unwrap();
+	let test = |package: &str| {
+		harness
+			.command(&["test", "-p", package, "--target", &host])
+			.env("RUSTFLAGS", "--cfg my_platform")
+			.output()
+			.unwrap()
+	};
+	let output = test("app");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	let output = test("macros");
+	assert!(!output.status.success());
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(stderr.contains("runner"), "{stderr}");
 }
 
 #[test]

@@ -117,6 +117,7 @@ impl Platform {
 		match (self.cfg("target_os"), self.cfg("target_arch")) {
 			(Some("windows"), _) => Some("exe"),
 			(Some("emscripten"), _) => Some("js"),
+			(Some("uefi"), _) => Some("efi"),
 			(_, Some("wasm32" | "wasm64")) => Some("wasm"),
 			_ => None,
 		}
@@ -138,6 +139,9 @@ impl Platform {
 			.find(|f| f.extension().map(|e| e.to_str()) == extension.map(Some))
 	}
 }
+
+#[cfg(test)]
+mod test;
 
 fn run(program: &Path, args: &[&str], cwd: &Path) -> Result<String> {
 	let output = Command::new(program)

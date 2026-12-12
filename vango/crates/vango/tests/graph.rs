@@ -153,18 +153,6 @@ fn unit_graph_matches_cargo() {
 	assert_cases(&root, cases, &[]);
 }
 
-/// The triple `rustc` builds for by default.
-fn host() -> String {
-	let output = Command::new("rustc").arg("-vV").output().unwrap();
-	assert!(output.status.success());
-	String::from_utf8(output.stdout)
-		.unwrap()
-		.lines()
-		.find_map(|line| line.strip_prefix("host: "))
-		.unwrap()
-		.to_owned()
-}
-
 /// With `--target`, host units stay apart from target units even for the host's own triple, and each
 /// side resolves its platform's dependencies: the fixture's `cfg(windows)` dependency joins only the
 /// Windows target's units, and `RUSTFLAGS` reach only target units.
@@ -172,7 +160,7 @@ fn host() -> String {
 fn cross_target_graph_matches_cargo() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
-	let host = host();
+	let host = fixture::host();
 	let cases: &[(&str, &[&str])] = &[
 		("build", &["--workspace", "--target", &host]),
 		("test", &["--workspace", "--target", &host]),
@@ -221,6 +209,24 @@ fn configured_target_matches_cargo() {
 	.unwrap();
 	assert_cases(&root, &[("test", &["--workspace"])], &[]);
 	assert_cases(&root, &[("check", &["--workspace", "--target", "wasm32-wasip1"])], &[]);
+
+	// Several configured targets need `--target` to pick the one vango builds.
+	fs::write(
+		root.join(".cargo/config.toml"),
+		"[build]\ntarget = [\"x86_64-pc-windows-msvc\", \"wasm32-wasip1\"]\n",
+	)
+	.unwrap();
+	assert_cases(&root, &[("check", &["--workspace", "--target", "wasm32-wasip1"])], &[]);
+	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut vango);
+	let output = vango
+		.args(["units", "--of", "check"])
+		.current_dir(&root)
+		.output()
+		.unwrap();
+	assert!(!output.status.success());
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(stderr.contains("one `build.target` at a time"), "{stderr}");
 }
 
 #[test]

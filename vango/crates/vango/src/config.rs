@@ -42,8 +42,8 @@ pub struct Config {
 	pub jobs: Option<usize>,
 	pub rustc: PathBuf,
 	pub rustdoc: PathBuf,
-	/// `build.target`, the one platform to cross-compile for.
-	pub target: Option<String>,
+	/// `build.target`, the platforms to cross-compile for, of which vango takes at most one.
+	pub target: Vec<String>,
 	/// `[profile]` tables, overriding the manifest's key by key.
 	pub profiles: Table,
 }
@@ -127,7 +127,7 @@ impl Config {
 				"warnings" => self.deny_warnings = warnings(&string_of(value, "build.warnings")?)?,
 				"rustc" => self.rustc = string_of(value, "build.rustc")?.into(),
 				"rustdoc" => self.rustdoc = string_of(value, "build.rustdoc")?.into(),
-				"target" => self.target = Some(target(value)?),
+				"target" => self.target = targets(value)?,
 				key => bail!("vango does not support `build.{key}`"),
 			}
 		}
@@ -191,7 +191,7 @@ impl Config {
 			}
 		}
 		if let Some(value) = var("CARGO_BUILD_TARGET") {
-			self.target = Some(target(Value::String(value))?);
+			self.target = vec![value];
 		}
 		if let Some(value) = var("CARGO_BUILD_RUSTFLAGS") {
 			self.build_rustflags = Some(value.split_whitespace().map(String::from).collect());
@@ -334,21 +334,30 @@ fn target_matches(name: &str, triple: &str, cfg: &[cargo_platform::Cfg]) -> Resu
 	}
 }
 
-/// `build.target`: one triple, alone or in a list. Cargo's several targets at once and custom
-/// target specification files are out of scope.
-fn target(value: Value) -> Result<String> {
-	let triple = match value {
-		Value::String(triple) => triple,
-		Value::Array(mut triples) if triples.len() == 1 => string_of(triples.remove(0), "build.target")?,
-		Value::Array(_) => bail!("vango builds for one `build.target` at a time"),
+/// `build.target`: one triple, or a list of them.
+fn targets(value: Value) -> Result<Vec<String>> {
+	match value {
+		Value::String(triple) => Ok(vec![triple]),
+		Value::Array(triples) => triples.into_iter().map(|t| string_of(t, "build.target")).collect(),
 		_ => bail!("`build.target` must be a string or an array of strings"),
+	}
+}
+
+/// The one platform to cross-compile for: `--target`, else `build.target`. Cargo's several targets at
+/// once and custom target specification files are out of scope.
+pub fn select_target<'a>(flag: Option<&'a str>, config: &'a [String]) -> Result<Option<&'a str>> {
+	let triple = match (flag, config) {
+		(Some(triple), _) => triple,
+		(None, []) => return Ok(None),
+		(None, [triple]) => triple,
+		(None, _) => bail!("vango builds for one `build.target` at a time; pick one with `--target`"),
 	};
-	check_triple(&triple)?;
-	Ok(triple)
+	check_triple(triple)?;
+	Ok(Some(triple))
 }
 
 /// Refuse a target specification file, which vango does not support.
-pub fn check_triple(triple: &str) -> Result<()> {
+fn check_triple(triple: &str) -> Result<()> {
 	if triple.ends_with(".json") || triple.contains(['/', '\\']) {
 		bail!("vango does not support the target specification file `{triple}`");
 	}

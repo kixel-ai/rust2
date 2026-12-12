@@ -143,11 +143,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
 		} => {
 			let session = load(&common, UnitCommand::Test)?;
 			if !no_run {
-				for platform in [Some(&session.toolchain.host), session.toolchain.target.as_ref()]
-					.into_iter()
-					.flatten()
-				{
-					session.config.validate_runner(&platform.triple, &platform.cfg)?;
+				// Only the platforms tests run on can need a runner; a proc macro's tests run on the host.
+				for &root in &session.graph.roots {
+					let unit = &session.graph.units[root];
+					if matches!(unit.mode, unit::Mode::Test | unit::Mode::Doctest) {
+						let platform = session.toolchain.platform(unit.kind);
+						session.config.validate_runner(&platform.triple, &platform.cfg)?;
+					}
 				}
 			}
 			let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
@@ -187,10 +189,7 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let config = Config::load(&cwd)?;
 	let cargo = env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
 	let workspace = Workspace::load(&cargo, common.manifest_path.as_deref())?;
-	if let Some(target) = &common.target {
-		config::check_triple(target)?;
-	}
-	let target = common.target.as_deref().or(config.target.as_deref());
+	let target = config::select_target(common.target.as_deref(), &config.target)?;
 	let toolchain = Toolchain::probe(&config, &workspace.root, target)?;
 	let roots = select(&workspace, common, &cwd)?;
 	let request = Request {
