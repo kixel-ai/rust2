@@ -1,0 +1,10 @@
+//! rust2-ffi's target-agnostic release checks, which read what a release ref holds from git
+//! alone: `rust2-std`'s freeze ([`freeze`]) and the web std package's ([`web`]).
+
+pub mod freeze;
+pub mod git;
+pub mod web;
+
+pub use git::Repo;
+#[cfg(test)]
+mod scratch;
