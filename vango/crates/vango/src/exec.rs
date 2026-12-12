@@ -54,6 +54,18 @@ pub enum Origin {
 	Deferred,
 }
 
+impl Origin {
+	/// The word `-v` prints before an action.
+	pub fn label(self) -> &'static str {
+		match self {
+			Origin::Fresh => "Fresh",
+			Origin::Cache => "Cached",
+			Origin::Ran(_) => "Ran",
+			Origin::Deferred => "Deferred",
+		}
+	}
+}
+
 #[derive(Debug)]
 pub struct ScriptRun {
 	pub directives: Directives,
@@ -136,7 +148,12 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	};
 	let built = schedule(&context)?;
 	uplift(&context, &built)?;
-	let (tests, links) = link::tests(&context, &built)?;
+	// Each link takes a token, so hand this process's implicit one to them while it waits.
+	// Each link takes a token, so hand this process's implicit one to them while it waits.
+	context.jobserver.release_raw()?;
+	let linked = link::tests(&context, &built);
+	context.jobserver.acquire_raw()?;
+	let (tests, links) = linked?;
 	if !tests.is_empty() {
 		fs::write(
 			context.layout.dest.join("vango-tests.json"),
@@ -219,13 +236,11 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 					if context.session.verbose
 						&& let Ok(built) = &result
 					{
-						let origin = match built.origin {
-							Origin::Fresh => "Fresh",
-							Origin::Cache => "Cached",
-							Origin::Ran(_) => "Ran",
-							Origin::Deferred => "Deferred",
-						};
-						eprintln!("{origin:>9} {}", describe(context.session, &units[index]));
+						eprintln!(
+							"{:>9} {}",
+							built.origin.label(),
+							describe(context.session, &units[index])
+						);
 					}
 					let _ = sender.send(Event::Done(index, slot, Box::new(result)));
 				});
@@ -367,13 +382,16 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
 	let suffix = format!("-{meta}");
 	let sidecar = format!("{suffix}.");
+	let executable = session.toolchain.exe(&format!("{}{suffix}", crate_name(unit)));
 	for entry in fs::read_dir(&out_dir)? {
 		let entry = entry?;
 		let name = entry.file_name();
-		// So do a recorded link's objects, whose count follows the codegen units.
+		// So do a recorded link's objects, whose count follows the codegen units. A test linked alone
+		// writes the executable rustc would have, which must not join this compile's outputs.
 		if let Some(name) = name.to_str()
-			&& name.contains(&sidecar)
-			&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo") || name.contains(".vlink."))
+			&& ((name.contains(&sidecar)
+				&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo") || name.contains(".vlink.")))
+				|| (unit.mode == Mode::Test && name == executable))
 		{
 			fs::remove_file(entry.path())?;
 		}

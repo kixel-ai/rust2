@@ -375,7 +375,25 @@ static ANNOUNCE: extern "C" fn() = announce;
 		stderr.contains("Cached compiling test `linked_a` of helper"),
 		"{stderr}"
 	);
+	// The constructor crate's group names its crate relative to the profile, so its link restores too.
+	let linked = Path::new(a["executable"].as_str().unwrap())
+		.file_name()
+		.unwrap()
+		.to_str()
+		.unwrap()
+		.to_owned();
+	assert!(stderr.contains(&format!("Cached linking {linked}")), "{stderr}");
 	assert_eq!(results(&moved.stdout), results(&cargo.stdout));
+
+	// Relinking an edited target that links alone leaves its compile's outputs alone, so the next run
+	// finds both fresh instead of trading the old and new executables through the cache. One job
+	// leaves the links only the token this process holds.
+	let exe = harness.root.join("helper/tests/exe.rs");
+	fs::write(&exe, fs::read_to_string(&exe).unwrap() + "\n#[test] fn edited() {}\n").unwrap();
+	let edited = harness.vango(&["test", "--workspace", "--no-run", "-j1"]);
+	assert!(Harness::counts(&edited).2 > 0);
+	let (_, cached, ran) = Harness::counts(&harness.vango(&["test", "--workspace", "--no-run", "-j1"]));
+	assert_eq!((cached, ran), (0, 0));
 }
 
 #[test]

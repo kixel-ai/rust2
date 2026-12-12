@@ -15,6 +15,9 @@ fn only_lld_links_get_one_thread() {
 	// GNU ld and gold reject `--threads=1`.
 	assert_eq!(cc(&["x.o"]), None);
 	assert_eq!(cc(&["-fuse-ld=gold"]), None);
+	// The driver takes the last choice, so a user's later linker wins over rustc's lld.
+	assert_eq!(cc(&["-fuse-ld=lld", "-fuse-ld=bfd"]), None);
+	assert_eq!(cc(&["-fuse-ld=bfd", "-fuse-ld=lld"]), Some("-Wl,--threads=1"));
 	assert_eq!(single_thread(Path::new("/usr/bin/ld.lld"), &[]), Some("--threads=1"));
 	assert_eq!(single_thread(Path::new("rust-lld"), &[]), Some("--threads=1"));
 	assert_eq!(single_thread(Path::new("link.exe"), &[]), None);

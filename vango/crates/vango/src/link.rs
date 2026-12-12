@@ -43,10 +43,17 @@ const LINKER: &str = "VANGO_LINKER";
 /// The variable a unified test binary dispatches on.
 pub const TEST_ID: &str = "VANGO_TEST_ID";
 const SPEC: &str = ".vlink.json";
+/// The directory under the profile holding the trampolines.
+const TRAMPOLINES: &str = ".vango-link";
 
 /// Act as rustc's linker when vango runs as the trampoline.
 pub fn trampoline() -> Option<ExitCode> {
 	let mode = env::var_os(MODE)?;
+	// rustc's other descendants inherit the variable, so only a process started by this path links.
+	let arg0 = PathBuf::from(env::args_os().next()?);
+	if arg0.parent().and_then(Path::file_name) != Some(TRAMPOLINES.as_ref()) {
+		return None;
+	}
 	let result = match mode.to_str() {
 		Some(CAPTURE) => capture(),
 		Some(EXEC) => exec(),
@@ -132,7 +139,7 @@ pub fn install(session: &Session, layout: &Layout) -> Result<()> {
 
 fn trampoline_path(layout: &Layout, real: &Path) -> PathBuf {
 	let name = real.file_name().map_or_else(|| "cc".into(), |n| n.to_owned());
-	layout.dest.join(".vango-link").join(name)
+	layout.dest.join(TRAMPOLINES).join(name)
 }
 
 /// The linker rustc would run: the configured one, or the target's default `cc`.
@@ -158,11 +165,9 @@ pub fn single_thread(linker: &Path, args: &[String]) -> Option<&'static str> {
 	if matches!(name, "ld.lld" | "lld" | "rust-lld") {
 		return Some("--threads=1");
 	}
-	let lld = args.iter().any(|arg| {
-		arg.strip_prefix("-fuse-ld=")
-			.is_some_and(|ld| ld == "lld" || ld.ends_with("/ld.lld"))
-	});
-	lld.then_some("-Wl,--threads=1")
+	// The driver uses the last `-fuse-ld=`, so a later user choice overrides rustc's lld.
+	let ld = args.iter().rev().find_map(|arg| arg.strip_prefix("-fuse-ld="))?;
+	(ld == "lld" || ld.ends_with("/ld.lld")).then_some("-Wl,--threads=1")
 }
 
 /// The trampoline's arguments, expanding rustc's response files.
@@ -217,7 +222,7 @@ fn exit_code(status: ExitStatus) -> ExitCode {
 }
 
 /// One linker argument, recorded so a restore into another worktree resolves its own paths.
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum Arg {
 	Literal(String),
@@ -317,8 +322,8 @@ pub struct Launch {
 	pub test_id: Option<String>,
 	/// Why a captured target links alone, when it shares no binary.
 	pub isolated: Option<Isolation>,
-	/// The linked executable's content.
-	pub binary_digest: String,
+	/// The linked executable's content, before anything is spliced into it.
+	pub baseline_binary_digest: String,
 	/// This target's own objects, by content.
 	pub objects: Vec<String>,
 	/// Every crate this target links, by the digest of the unit that built it.
@@ -333,7 +338,8 @@ pub struct Launch {
 pub enum Isolation {
 	/// It defines its own `#[global_allocator]`, which would replace every other target's.
 	GlobalAllocator,
-	/// It reads `std::env::current_exe`, which would name the shared binary.
+	/// It reads `std::env::current_exe`, which would name the shared binary. Only the target's own
+	/// objects are checked, not the crates it links.
 	CurrentExe,
 	/// Its objects carry constructors or linker-collected sections, which would run or appear for
 	/// every target.
@@ -423,7 +429,7 @@ fn shim_symbol(name: &str) -> bool {
 
 /// Targets share a binary when they share a target triple, a panic strategy, every link flag, and the
 /// crates they link that carry constructors or collected sections.
-type GroupKey<'a> = (String, String, Vec<Option<&'a str>>, Vec<PathBuf>);
+type GroupKey<'a> = (String, String, Vec<Option<&'a Arg>>, Vec<PathBuf>);
 
 /// A recorded test link, resolved against this worktree.
 struct Member {
@@ -439,7 +445,8 @@ struct Member {
 enum Item {
 	Object(usize),
 	Rlib(PathBuf),
-	Flag(String),
+	/// A flag as recorded, so profile paths stay relative in group names and link keys.
+	Flag(Arg),
 }
 
 impl Member {
@@ -451,11 +458,11 @@ impl Member {
 	}
 
 	/// The arguments other than objects and crates, which must match to share a link.
-	fn skeleton(&self) -> Vec<Option<&str>> {
+	fn skeleton(&self) -> Vec<Option<&Arg>> {
 		let mut skeleton = Vec::new();
 		for item in &self.items {
 			match item {
-				Item::Flag(flag) => skeleton.push(Some(flag.as_str())),
+				Item::Flag(flag) => skeleton.push(Some(flag)),
 				_ if skeleton.last() == Some(&None) => {}
 				_ => skeleton.push(None),
 			}
@@ -506,7 +513,8 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 					.iter()
 					.find(|f| f.extension().is_none_or(|e| e == "exe"))
 					.context("the test compiled to no executable")?;
-				launches.push(launch(context, built, root, exe, None, None, Vec::new())?);
+				let digest = crate::cache::file_digest(exe)?.to_hex().to_string();
+				launches.push(launch(context, built, root, (exe, digest), None, None, Vec::new())?);
 			}
 		}
 	}
@@ -548,9 +556,15 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 		field(&mut hasher, triple.as_bytes());
 		field(&mut hasher, panic.as_bytes());
 		for flag in skeleton {
-			field(&mut hasher, flag.unwrap_or("\0gap").as_bytes());
+			match flag {
+				Some(Arg::Literal(flag)) => field(&mut hasher, format!("literal {flag}").as_bytes()),
+				Some(Arg::Profile(flag)) => field(&mut hasher, format!("profile {flag}").as_bytes()),
+				Some(Arg::Object(_)) => unreachable!("objects are items"),
+				None => field(&mut hasher, b"\0gap"),
+			}
 		}
 		for rlib in sections {
+			let rlib = rlib.strip_prefix(&context.layout.dest).unwrap_or(&rlib);
 			field(&mut hasher, rlib.as_os_str().as_encoded_bytes());
 		}
 		jobs.push((
@@ -566,7 +580,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	for index in alone {
 		jobs.push((vec![index], None));
 	}
-	let results: Vec<Result<(PathBuf, Origin)>> = std::thread::scope(|scope| {
+	let results: Vec<Result<Linked>> = std::thread::scope(|scope| {
 		let handles: Vec<_> = jobs
 			.iter()
 			.map(|(group, name)| {
@@ -574,7 +588,13 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 				scope.spawn(move || {
 					let _token = context.jobserver.acquire()?;
 					let group: Vec<&Member> = group.iter().map(|i| &members[*i]).collect();
-					link(context, built, &group, name.as_deref())
+					let (exe, origin) = link(context, built, &group, name.as_deref())?;
+					if session.verbose {
+						let file = exe.file_name().unwrap_or_default().display();
+						eprintln!("{:>9} linking {file}", origin.label());
+					}
+					let digest = crate::cache::file_digest(&exe)?.to_hex().to_string();
+					Ok(Linked { exe, origin, digest })
 				})
 			})
 			.collect();
@@ -585,7 +605,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	});
 	let mut origins = Vec::new();
 	for ((group, name), result) in jobs.iter().zip(results) {
-		let (exe, origin) = result?;
+		let Linked { exe, origin, digest } = result?;
 		origins.push(origin);
 		for &index in group {
 			let member = &members[index];
@@ -600,7 +620,15 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 				(None, Some(_)) => None,
 			};
 			let id = name.as_ref().map(|_| member.stem.clone());
-			launches.push(launch(context, built, member.unit, &exe, id, isolated, objects)?);
+			launches.push(launch(
+				context,
+				built,
+				member.unit,
+				(&exe, digest.clone()),
+				id,
+				isolated,
+				objects,
+			)?);
 		}
 	}
 	launches.sort_by_key(|l| graph.roots.iter().position(|r| *r == l.unit));
@@ -611,7 +639,7 @@ fn launch(
 	context: &Ctx,
 	built: &[Arc<Built>],
 	unit: usize,
-	exe: &Path,
+	(exe, digest): (&Path, String),
 	test_id: Option<String>,
 	isolated: Option<Isolation>,
 	objects: Vec<String>,
@@ -638,7 +666,7 @@ fn launch(
 		executable: exe.to_owned(),
 		test_id,
 		isolated,
-		binary_digest: crate::cache::file_digest(exe)?.to_hex().to_string(),
+		baseline_binary_digest: digest,
 		objects,
 		rlibs,
 		applied_patch_digests: Vec::new(),
@@ -676,16 +704,9 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 				objects.push(Object::inspect(&context.layout.deps.join(name))?);
 				items.push(Item::Object(objects.len() - 1));
 			}
-			Arg::Profile(rel) => {
-				let path = context.layout.dest.join(rel);
-				if path.extension().is_some_and(|e| e == "rlib") {
-					items.push(Item::Rlib(path));
-				} else {
-					items.push(Item::Flag(utf8(&path)?.to_owned()));
-				}
-			}
+			Arg::Profile(rel) if rel.ends_with(".rlib") => items.push(Item::Rlib(context.layout.dest.join(rel))),
 			Arg::Literal(arg) if arg.ends_with(".rlib") => items.push(Item::Rlib(arg.into())),
-			Arg::Literal(arg) => items.push(Item::Flag(arg)),
+			flag => items.push(Item::Flag(flag)),
 		}
 	}
 	let mains = objects.iter().filter(|o| o.main).count();
@@ -769,12 +790,8 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Resul
 	}
 	for (symbol, defining) in &defined {
 		// A target defines what a crate it does not link defines.
-		for &index in &remaining {
-			let own = members[index]
-				.objects
-				.iter()
-				.any(|o| !o.shim() && o.defines.contains(symbol));
-			if own && defining.iter().any(|r| !links(index, &partial[*r])) {
+		for &index in owners.get(symbol.as_str()).into_iter().flatten() {
+			if remaining.contains(&index) && defining.iter().any(|r| !links(index, &partial[*r])) {
 				isolated.entry(index).or_insert(Isolation::Symbol);
 			}
 		}
@@ -837,6 +854,13 @@ fn inspect_rlib(path: &Path) -> Result<Rlib> {
 		defines.extend(object.defines);
 	}
 	Ok(Rlib { section, defines })
+}
+
+/// A linked executable, hashed once for every target it runs.
+struct Linked {
+	exe: PathBuf,
+	origin: Origin,
+	digest: String,
 }
 
 /// Link one group, or one target alone, reusing an earlier link with the same key.
@@ -917,7 +941,11 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	let mut in_gap = false;
 	for item in &group[0].items {
 		if let Item::Flag(flag) = item {
-			args.push(flag.clone());
+			args.push(match flag {
+				Arg::Literal(flag) => flag.clone(),
+				Arg::Profile(rel) => utf8(&context.layout.dest.join(rel))?.to_owned(),
+				Arg::Object(_) => unreachable!("objects are items"),
+			});
 			in_gap = false;
 			continue;
 		}
