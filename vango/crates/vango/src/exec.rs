@@ -12,8 +12,8 @@ use std::{
 	time::SystemTime,
 };
 
+use crate::package::TargetKind;
 use anyhow::{Context, Result, bail};
-use cargo_metadata::TargetKind;
 use serde::Serialize;
 use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Output, Payload};
 
@@ -127,7 +127,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		.config
 		.target_dir
 		.clone()
-		.unwrap_or_else(|| session.workspace.metadata.target_directory.clone().into_std_path_buf());
+		.unwrap_or_else(|| session.workspace.root.join("target"));
 	let layout = Layout::new(&target_dir, &session.profile_dir);
 	fs::create_dir_all(&layout.dest)?;
 	let lock = fs::File::options()
@@ -352,7 +352,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	if let Some(driver) = driver {
 		extra.push(cache::digest_of(driver.version.as_bytes()));
 		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
-		extra.push(clippy_config(&invocation, package_dir.as_std_path())?);
+		extra.push(clippy_config(&invocation, package_dir)?);
 	}
 	extra.extend(deps.iter().map(|d| d.built.digest));
 	let inputs = Inputs {
@@ -829,11 +829,7 @@ fn metas(session: &Session) -> Result<Vec<String>> {
 		let mut hasher = Hasher::new();
 		hasher.update(b"vango-unit-v1\0");
 		let package = session.workspace.package(&unit.package);
-		if let Ok(path) = package
-			.manifest_path
-			.as_std_path()
-			.strip_prefix(&session.workspace.root)
-		{
+		if let Ok(path) = package.manifest_path.strip_prefix(&session.workspace.root) {
 			field(&mut hasher, path.as_os_str().as_encoded_bytes());
 			field(&mut hasher, package.name.as_bytes());
 			field(&mut hasher, package.version.to_string().as_bytes());

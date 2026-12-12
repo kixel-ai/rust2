@@ -12,8 +12,8 @@ use std::{
 	time::Duration,
 };
 
+use crate::package::CrateType;
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use cargo_metadata::CrateType;
 use object::{
 	Endian as _, Object as _, ObjectSection as _, ObjectSymbol as _,
 	read::{
