@@ -6,8 +6,9 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd -P)
-link=$(cd "$(dirname "$0")" && pwd -P)
-PATH=$(tr : '\n' <<<"$PATH" | grep -vxF "$link" | paste -sd: -)
+# Its directory as PATH spells it and resolved, since a temporary directory may sit behind a link.
+link=$(dirname "$0")
+PATH=$(tr : '\n' <<<"$PATH" | grep -vxF -e "$link" -e "$(cd "$link" && pwd -P)" | paste -sd: -)
 
 dir=$(pwd -P)
 until [ -e "$dir/rust-toolchain.toml" ] || [ -e "$dir/rust-toolchain" ] || [ "$dir" = / ]; do

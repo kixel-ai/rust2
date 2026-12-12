@@ -77,7 +77,7 @@ standin-web-package out="ffi/.work/standin-web":
     shim=$(mktemp -d)
     trap 'rm -rf "$shim"' EXIT
     ln -s "$PWD/sh/rustup-cargo.sh" "$shim/cargo"
-    # The nightly's moq-size-limit-percent.
+    # .github/workflows/nightly.yml's moq-size-limit-percent.
     PATH="$shim:$PATH" RUST2_STD="$PWD/ffi/std" {{ python }} -I ffi/release/package.py web --manifest-path ffi/.work/moq-ffi-web/Cargo.toml --scope kixel-ai --out {{ quote(out) }} --size-limit-percent 95
 
 # Apply formatters without changing program behavior.
