@@ -2,7 +2,7 @@
 
 ## Goal
 
-The nightly's `Binding packages / moq stand-in / web` job stops building and size-checking a JSR package for moq, whose stand-in JSR package fails the job over its 95% alert of JSR's 20 MiB cap (95.14% from the 2026-12-08 nightly, [run 48132413417](https://github.com/kixel-ai/rust2/actions/runs/48132413417), 95.18% on 2026-12-11, and 102.80% as last measured). moq's npm web package keeps being built, run, and size-checked. Non-goals: splitting moq's bindings per crate ([moq-packages](/quest/m1/ffi-rs/moq-packages.md)), and changing the npm package.
+The nightly's `Binding packages / moq stand-in / web` job stops building and size-checking a JSR package for moq. That package failed the job over its 95% alert of JSR's 20 MiB cap from 2026-12-08 through 2026-12-11 (95.14%, [run 48132413417](https://github.com/kixel-ai/rust2/actions/runs/48132413417); 95.18% on 2026-12-11), [#1641](https://github.com/kixel-ai/rust2/pull/1641) cut it to 93.69%, and the next moq pin refresh is expected to push it past the cap again ([moq-packages](/quest/m1/ffi-rs/moq-packages.md)). moq's npm web package keeps being built, run, and size-checked. Non-goals: splitting moq's bindings per crate ([moq-packages](/quest/m1/ffi-rs/moq-packages.md)), and changing the npm package.
 
 ## Plan
 
@@ -18,9 +18,9 @@ Facts as of `0ce329a0a`:
 Work, given the recommended option:
 
 - Delete the JSR package from `package.py` (its writer, imports rewrite, license fallback, `jsr` size registry, Deno JSR run, and `deno publish --dry-run`), its tests in `test_package.py`, `release.yml`'s `jsr` job and `jsr` environment, and JSR from `bindings.yml`'s input descriptions and comments.
-- Keep the Wasm custom `name` section stripping only if npm needs it; today only the JSR copy drops it.
-- Drop `moq-size-limit-percent` from `nightly.yml` and `bindings-test.yml`, restoring the moq stand-in's 90% alert, since its comment names the JSR package as the only reason; drop `--size-limit-percent 95` and JSR from the `standin-web-package` recipe in `justfile` ([#1663](https://github.com/kixel-ai/rust2/pull/1663)).
-- Remove JSR from `ffi/release/README.md`, `ffi/README.md`, `ffi/src/js.rs`, `ffi/runtime/std.ts`, `ffi/release/std/web.d.ts`, `ffi/tests/fixtures.rs`, `bench/ffi/README.md`'s size tables, and the JSR bullets of [moq-packages](/quest/m1/ffi-rs/moq-packages.md) and [ffi-baseline-signatures](/quest/m1/ffi-baseline-signatures.md).
+- Delete `wasm_without_names` and its test too: only the JSR copy strips the Wasm `name` section, and the npm copy keeps it for symbolized debugging (`bench/ffi/README.md`).
+- Drop `moq-size-limit-percent` from `nightly.yml` and `bindings-test.yml`, restoring the moq stand-in's 90% alert, since its comment names the JSR package as the only reason; in the `standin-web-package` recipe, drop JSR and set `--size-limit-percent 90` to match the nightly in `justfile` ([#1663](https://github.com/kixel-ai/rust2/pull/1663)).
+- Remove JSR from `ffi/release/README.md`, `ffi/README.md`, `ffi/src/js.rs`, `ffi/runtime/std.ts`, `ffi/release/std/web.d.ts`, `ffi/tests/fixtures.rs`, `bench/ffi/README.md`'s size tables and its line that the stand-in's alert sits at 95%, and the JSR and `moq-size-limit-percent` bullets of [moq-packages](/quest/m1/ffi-rs/moq-packages.md) and [ffi-baseline-signatures](/quest/m1/ffi-baseline-signatures.md).
 - Verify with `just standin-web-package` and the nightly's `moq stand-in / web` job on a manual Check.
 
 ## Waiting
