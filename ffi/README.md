@@ -1155,8 +1155,8 @@ the rest cross encoded.
   compares and hashes its UTF-8, and a `Scalar` its code point), so it compares and hashes whatever order its
   entries came in, a record's included, its values by contents as above. Of any other key
   it is a `List<K>` or a `List` of its pairs, in no promised order, which a record's or a
-  data variant's `equals` compares in any order and its `hashCode` hashes in none, as Rust's
-  `==` and `Hash` do, wherever a field nests it; a `BTreeSet<K>` or
+  data variant's `equals` compares in any order, as Rust's `==` does, wherever a field nests
+  it, and its `hashCode` leaves out; a `BTreeSet<K>` or
   `BTreeMap<K, V>` always is a `List`, in Rust's order, since no Kotlin collection keeps that order
   or every key's `Eq`. A `[T; N]` passed in of
   any other number of items throws `InvalidValueException` before the call, as Kotlin has no

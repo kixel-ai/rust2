@@ -1225,42 +1225,49 @@ object __Eq {
 		else -> a == b
 	}
 
-	/**
-	 * Whether [a] and [b], a `HashSet`'s items or a `HashMap`'s pairs, which cross in Rust's
-	 * iteration order, hold [eq] items in any order: each is unique, so equal sizes and each of
-	 * [a]'s matching one of [b]'s pair them all. [hash] agrees with [eq], so only items of one
-	 * hash are compared.
-	 */
-	fun <T> bag(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>, hash: (T) -> Int, eq: (T, T) -> Boolean): Boolean {
-		if (a.size != b.size) return false
-		val buckets = b.groupBy(hash)
-		return a.all { x -> buckets[hash(x)]?.any { eq(x, it) } == true }
+	/** [a]'s items, each of a repeat by [key] only its last, as Rust builds a hash collection of them. */
+	private fun <T> distinct(a: kotlin.collections.List<T>, key: (T) -> Any?): kotlin.collections.List<T> {
+		val seen = HashMap<Int, MutableList<Any?>>()
+		return a.asReversed().filter { x ->
+			val k = key(x)
+			val bucket = seen.getOrPut(hash(k)) { mutableListOf() }
+			bucket.none { same(k, it) }.also { if (it) bucket.add(k) }
+		}
 	}
 
-	/** A hash agreeing with [bag]: of no order, the sum of each item's. */
-	fun <T> bagHash(a: kotlin.collections.List<T>, hash: (T) -> Int): Int = a.sumOf { hash(it) }
+	/**
+	 * Whether [a] and [b], a `HashSet`'s items, which cross in Rust's iteration order, hold the
+	 * same items in any order, a repeat counting once.
+	 */
+	fun <T> set(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>): Boolean {
+		val m = distinct(a) { it }
+		val n = distinct(b) { it }.groupBy { hash(it) }
+		return m.size == n.values.sumOf { it.size } && m.all { x -> n[hash(x)]?.any { same(x, it) } == true }
+	}
+
+	/**
+	 * Whether [a] and [b], a `HashMap`'s pairs, which cross in Rust's iteration order, hold the
+	 * same keys in any order, each of [eq] values, a repeated key's last value counting. Its keys
+	 * then unique, equal sizes and each of [a]'s pairs matching one of [b]'s pair them all.
+	 */
+	fun <T, K, V> pairs(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>, key: (T) -> K, value: (T) -> V, eq: (V, V) -> Boolean): Boolean {
+		val m = distinct(a, key)
+		val n = distinct(b, key).groupBy { hash(key(it)) }
+		return m.size == n.values.sumOf { it.size } &&
+			m.all { x -> n[hash(key(x))]?.any { same(key(x), key(it)) && eq(value(x), value(it)) } == true }
+	}
 
 	/** Whether [a] and [b] hold [eq] items in order. */
 	fun <T> seq(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>, eq: (T, T) -> Boolean): Boolean =
 		a.size == b.size && a.indices.all { eq(a[it], b[it]) }
 
-	/** A hash agreeing with [seq], as a list's own. */
-	fun <T> seqHash(a: kotlin.collections.List<T>, hash: (T) -> Int): Int = a.fold(1) { h, v -> 31 * h + hash(v) }
-
 	/** Whether [a] and [b] hold the same keys, each of [eq] values. */
 	fun <K, V> map(a: kotlin.collections.Map<K, V>, b: kotlin.collections.Map<K, V>, eq: (V, V) -> Boolean): Boolean =
 		a.size == b.size && a.all { (k, v) -> b.containsKey(k) && eq(v, b.getValue(k)) }
 
-	/** A hash agreeing with [map], as a map's own: the sum of each entry's. */
-	fun <K, V> mapHash(a: kotlin.collections.Map<K, V>, hash: (V) -> Int): Int =
-		a.entries.sumOf { (k, v) -> (k?.hashCode() ?: 0) xor hash(v) }
-
 	/** Whether [a] and [b] are both null, or both [eq] values. */
 	fun <T : Any> opt(a: T?, b: T?, eq: (T, T) -> Boolean): Boolean =
 		if (a == null || b == null) a == null && b == null else eq(a, b)
-
-	/** A hash agreeing with [opt]. */
-	fun <T : Any> optHash(a: T?, hash: (T) -> Int): Int = if (a == null) 0 else 31 + hash(a)
 
 	/** Whether [a] and [b], each an `Option` inside another, are both `None` or both `Some` of [eq] values. */
 	fun <T> some(a: rust2.std.Option<T>, b: rust2.std.Option<T>, eq: (T, T) -> Boolean): Boolean = when {
@@ -1268,23 +1275,11 @@ object __Eq {
 		else -> a is rust2.std.Option.None && b is rust2.std.Option.None
 	}
 
-	/** A hash agreeing with [some]. */
-	fun <T> someHash(a: rust2.std.Option<T>, hash: (T) -> Int): Int = when (a) {
-		is rust2.std.Option.Some -> 31 + hash(a.value)
-		is rust2.std.Option.None -> 0
-	}
-
 	/** Whether [a] and [b] are both `Ok` of [ok] values or both `Err` of [err] errors. */
 	fun <T, E> res(a: rust2.std.Result<T, E>, b: rust2.std.Result<T, E>, ok: (T, T) -> Boolean, err: (E, E) -> Boolean): Boolean = when {
 		a is rust2.std.Result.Ok && b is rust2.std.Result.Ok -> ok(a.value, b.value)
 		a is rust2.std.Result.Err && b is rust2.std.Result.Err -> err(a.error, b.error)
 		else -> false
-	}
-
-	/** A hash agreeing with [res]. */
-	fun <T, E> resHash(a: rust2.std.Result<T, E>, ok: (T) -> Int, err: (E) -> Int): Int = when (a) {
-		is rust2.std.Result.Ok -> 31 + ok(a.value)
-		is rust2.std.Result.Err -> 62 + err(a.error)
 	}
 
 	/** A float's hash agreeing with [same]: -0.0 hashes as 0.0. */

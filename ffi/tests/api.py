@@ -438,7 +438,7 @@ def hash_collections():
 		return list(reversed(xs))
 
 	def agree(a, b, equal, what):
-		check((a == b) is equal and (a != b) is not equal, what)
+		check((a == b) is equal and (b == a) is equal and (a != b) is not equal, what)
 		check(api.same_grid(a, b) is equal, f"Rust agrees: {what}")
 
 	permuted = copy.replace(
@@ -475,6 +475,13 @@ def hash_collections():
 	agree(g, copy.replace(g, layered=None), False, "None beside Some(Some) of a set")
 	agree(g, copy.replace(g, outcome=rust2_std.Err(api.Str("x"))), False, "Err beside Ok of a set")
 	agree(g, copy.replace(g, marks=api.Marks.Blank()), False, "another variant")
+	# A repeated item counts once, and a repeated key's last value, as Rust builds them.
+	c, d = g.marked[0], g.marked[1]
+	agree(g, copy.replace(g, marked=[*g.marked, c]), True, "a set's repeated member counts once")
+	agree(copy.replace(g, marked=[c, c]), copy.replace(g, marked=[c, d]), False, "a repeat is no other member")
+	(k, v), *_ = g.cells
+	agree(g, copy.replace(g, cells=[(k, v + 1), *g.cells]), True, "a repeated key's last value counts")
+	agree(g, copy.replace(g, cells=[*g.cells, (k, v + 1)]), False, "a repeated key's last value differs")
 	# A NaN, which Rust's `==` takes as unequal to itself, even in a map crossing as a list.
 	nan = copy.replace(g, weights=[(k, math.nan) for k, _ in g.weights])
 	agree(nan, copy.replace(nan, weights=rev(nan.weights)), False, "a NaN value is unequal")

@@ -782,14 +782,17 @@ impl<'a> Gen<'a> {
 	}
 
 	/// The `equals` and `hashCode` of the class `name` of `fields`, by their contents, each
-	/// compared by its [`Unordered`] shape where it has one. A variant
+	/// compared by its [`Unordered`] shape where it has one, which `hashCode` leaves out. A variant
 	/// class may be named as anything they name, such as `Any`, `Int`, or `Native`, so they
 	/// reach the runtime through `_eq` and qualify each type; a qualifier in an expression,
 	/// such as `kotlin.`, would be shadowed by a field of its name.
 	fn contents(name: &str, fields: &[(String, Option<Unordered>)]) -> String {
 		let same = Unordered::Same;
+		// A field of a shape holds a hash collection, which has no `Hash`, so no Rust type
+		// hashing it reaches a hash the shape would agree with; leaving it out agrees.
 		let this: Vec<String> = (fields.iter())
-			.map(|(f, eq)| hashed(eq.as_ref().unwrap_or(&same), &format!("this.{f}"), 0))
+			.filter(|(_, eq)| eq.is_none())
+			.map(|(f, _)| format!("this.{f}"))
 			.collect();
 		let equal: Vec<String> = (fields.iter())
 			.map(|(f, eq)| {
@@ -5314,7 +5317,6 @@ fn int_literal(int: Int, v: i128) -> String {
 	}
 }
 
-/// The name of a tuple's field `k`, as `Pair`'s and `Triple`'s go on.
 /// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them, through
 /// `_eq`; `depth` names the parameters of each lambda inside apart.
 fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
@@ -5323,13 +5325,10 @@ fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
 		Unordered::Same => "_eq::same".to_string(),
 		eq => format!("{{ {x}, {y} -> {} }}", equal(eq, &x, &y, depth + 1)),
 	};
-	let hash = |eq: &Unordered| match eq {
-		Unordered::Same => "_eq::hash".to_string(),
-		eq => format!("{{ {x} -> {} }}", hashed(eq, &x, depth + 1)),
-	};
 	match eq {
 		Unordered::Same => format!("_eq.same({a}, {b})"),
-		Unordered::Bag(item) => format!("_eq.bag({a}, {b}, {}, {})", hash(item), by(item)),
+		Unordered::Set => format!("_eq.set({a}, {b})"),
+		Unordered::Pairs(value) => format!("_eq.pairs({a}, {b}, {{ it.first }}, {{ it.second }}, {})", by(value)),
 		Unordered::Seq(item) => format!("_eq.seq({a}, {b}, {})", by(item)),
 		Unordered::Map(value) => format!("_eq.map({a}, {b}, {})", by(value)),
 		Unordered::Opt(value) => format!("_eq.opt({a}, {b}, {})", by(value)),
@@ -5344,30 +5343,7 @@ fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
 	}
 }
 
-/// The hash of `a`, of the shape `eq`, agreeing with [`equal`].
-fn hashed(eq: &Unordered, a: &str, depth: usize) -> String {
-	let x = format!("a{depth}");
-	let hash = |eq: &Unordered| match eq {
-		Unordered::Same => "_eq::hash".to_string(),
-		eq => format!("{{ {x} -> {} }}", hashed(eq, &x, depth + 1)),
-	};
-	match eq {
-		Unordered::Same => a.to_string(),
-		Unordered::Bag(item) => format!("_eq.bagHash({a}, {})", hash(item)),
-		Unordered::Seq(item) => format!("_eq.seqHash({a}, {})", hash(item)),
-		Unordered::Map(value) => format!("_eq.mapHash({a}, {})", hash(value)),
-		Unordered::Opt(value) => format!("_eq.optHash({a}, {})", hash(value)),
-		Unordered::Wrapped(value) => format!("_eq.someHash({a}, {})", hash(value)),
-		Unordered::Res(ok, err) => format!("_eq.resHash({a}, {}, {})", hash(ok), hash(err)),
-		Unordered::Tuple(elements) => {
-			let each: Vec<String> = (elements.iter().enumerate())
-				.map(|(k, e)| hashed(e, &format!("{a}.{}", ordinal(k)), depth))
-				.collect();
-			format!("_eq.hashOf({})", each.join(", "))
-		}
-	}
-}
-
+/// The name of a tuple's field `k`, as `Pair`'s and `Triple`'s go on.
 fn ordinal(k: usize) -> String {
 	const ORDINALS: [&str; 12] = [
 		"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",

@@ -80,7 +80,10 @@ const TAKEN: &[&str] = &[
 	"_RuntimeError",
 	"_StopAsyncIteration",
 	"_same",
-	"_bag",
+	"_distinct",
+	"_hashset",
+	"_hashmap",
+	"_enumerate",
 	"_seq",
 	"_map",
 	"_opt",
@@ -164,6 +167,7 @@ const IMPORTS: &str = "\
 	from builtins import bytearray as _bytearray\n\
 	from builtins import bytes as _bytes\n\
 	from builtins import dict as _dict\n\
+	from builtins import enumerate as _enumerate\n\
 	from builtins import float as _float\n\
 	from builtins import int as _int\n\
 	from builtins import isinstance as _isinstance\n\
@@ -335,7 +339,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\te = _typing.cast(\"_std.Err[_object]\", a)\n\
 		\t\tf = _typing.cast(\"_std.Err[_object]\", b)\n\
 		\t\treturn _isinstance(b, _std.Err) and _same(e.error, f.error)\n\
-		\tif a is None or b is None or _isinstance(a, (_int, _float, _str, _set)):\n\
+		\tif a is None or b is None or _isinstance(a, (_int, _float, _str, _set, _Record)):\n\
 		\t\treturn a == b\n\
 		\ttry:\n\
 		\t\t# Any buffer, through a memoryview, which compares numbers as Rust does, where\n\
@@ -343,11 +347,22 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\treturn _memoryview(_typing.cast(\"_bytes\", a)) == _memoryview(_typing.cast(\"_bytes\", b))\n\
 		\texcept _TypeError:\n\
 		\t\treturn a == b\n\n\n\
-		def _bag(a: _typing.Sequence[_T], b: _typing.Sequence[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b, a HashSet's items or a HashMap's pairs, which cross in Rust's iteration\n\
-		\torder, hold equal items in any order: each is unique, so equal counts and each of a's\n\
-		\tmatching one of b's pair them all.\"\"\"\n\
-		\treturn _len(a) == _len(b) and _all(_any(eq(x, y) for y in b) for x in a)\n\n\n\
+		def _distinct(a: _typing.Sequence[_T], same: _typing.Callable[[_T, _T], _bool], /) -> _list[_T]:\n\
+		\t\"\"\"a's items, each of a repeat only its last, as Rust builds a hash collection of them.\"\"\"\n\
+		\treturn [x for i, x in _enumerate(a) if not _any(same(x, y) for y in a[i + 1 :])]\n\n\n\
+		def _hashset(a: _typing.Sequence[_T], b: _typing.Sequence[_T], /) -> _bool:\n\
+		\t\"\"\"Whether a and b, a HashSet's items, which cross in Rust's iteration order, hold the\n\
+		\tsame items in any order, a repeat counting once.\"\"\"\n\
+		\treturn _all(_any(_same(x, y) for y in b) for x in a) and _all(_any(_same(x, y) for x in a) for y in b)\n\n\n\
+		def _hashmap(\n\
+		\ta: _typing.Sequence[_tuple[_U, _T]], b: _typing.Sequence[_tuple[_U, _T]], eq: _typing.Callable[[_T, _T], _bool], /\n\
+		) -> _bool:\n\
+		\t\"\"\"Whether a and b, a HashMap's pairs, which cross in Rust's iteration order, hold the\n\
+		\tsame keys in any order, each of eq values, a repeated key's last value counting. Its keys\n\
+		\tthen unique, equal counts and each of a's pairs matching one of b's pair them all.\"\"\"\n\
+		\tkeys: _typing.Callable[[_tuple[_U, _T], _tuple[_U, _T]], _bool] = lambda x, y: _same(x[0], y[0])\n\
+		\tm, n = _distinct(a, keys), _distinct(b, keys)\n\
+		\treturn _len(m) == _len(n) and _all(_any(_same(k, l) and eq(v, w) for l, w in n) for k, v in m)\n\n\n\
 		def _seq(a: _typing.Sequence[_T], b: _typing.Sequence[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
 		\t\"\"\"Whether a and b hold equal items in order.\"\"\"\n\
 		\treturn _len(a) == _len(b) and _all(eq(x, y) for x, y in _zip(a, b))\n\n\n\
@@ -3139,7 +3154,8 @@ fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
 	};
 	match eq {
 		Unordered::Same => format!("_same({a}, {b})"),
-		Unordered::Bag(item) => format!("_bag({a}, {b}, {})", by(item)),
+		Unordered::Set => format!("_hashset({a}, {b})"),
+		Unordered::Pairs(value) => format!("_hashmap({a}, {b}, {})", by(value)),
 		Unordered::Seq(item) => format!("_seq({a}, {b}, {})", by(item)),
 		Unordered::Map(value) => format!("_map({a}, {b}, {})", by(value)),
 		Unordered::Opt(value) => format!("_opt({a}, {b}, {})", by(value)),

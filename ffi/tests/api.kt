@@ -337,14 +337,14 @@ open class Broken : java.nio.channels.SeekableByteChannel {
  */
 /**
  * A `HashMap` or `HashSet` of a non-native key is a list in Rust's iteration order, which a
- * record's and a variant's `equals` compare in any order and `hashCode` hashes in none, as
- * Rust's `==` and `Hash` do, wherever a field nests one, and every other list in order: each
+ * record's and a variant's `equals` compare in any order, as Rust's `==` does, and `hashCode`
+ * leaves out, wherever a field nests one, and every other list in order: each
  * against Rust's own `sameGrid`.
  */
 fun hashCollections() {
 	val g = grid(4u)
 	fun agree(a: Grid, b: Grid, equal: Boolean, what: String) {
-		check((a == b) == equal && (a.hashCode() == b.hashCode() || !equal), what)
+		check((a == b) == equal && (b == a) == equal && (a.hashCode() == b.hashCode() || !equal), what)
 		check(sameGrid(a, b) == equal, "Rust agrees: $what")
 	}
 	val layered = g.layered as rust2.std.Option.Some
@@ -385,6 +385,12 @@ fun hashCollections() {
 	agree(g, g.copy(layered = null), false, "None beside Some(Some) of a set")
 	agree(g, g.copy(outcome = rust2.std.Result.Err(Str("x"))), false, "Err beside Ok of a set")
 	agree(g, g.copy(marks = Marks.Blank), false, "another variant")
+	// A repeated item counts once, and a repeated key's last value, as Rust builds them.
+	val (c0, c1) = g.marked
+	agree(g, g.copy(marked = g.marked + c0), true, "a set's repeated member counts once")
+	agree(g.copy(marked = listOf(c0, c0)), g.copy(marked = listOf(c0, c1)), false, "a repeat is no other member")
+	agree(g, g.copy(cells = listOf(c to v + 1u) + g.cells), true, "a repeated key's last value counts")
+	agree(g, g.copy(cells = g.cells + (c to v + 1u)), false, "a repeated key's last value differs")
 	// A NaN, which Rust's `==` takes as unequal to itself, even in a map crossing as a list.
 	val nan = g.copy(weights = g.weights.map { (k, _) -> Tuple2(k, Double.NaN) })
 	agree(nan, nan.copy(weights = nan.weights.reversed()), false, "a NaN value is unequal")

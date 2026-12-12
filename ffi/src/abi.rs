@@ -593,9 +593,13 @@ pub(crate) fn native_key(collection: &Collection, inner: &Type, strings: bool) -
 pub(crate) enum Unordered {
 	/// Any value, by the binding's own Rust `==`.
 	Same,
-	/// A hash set's items, or a hash map's pairs, in any order: each is unique, so equal counts
-	/// and each of one's matching one of the other's pair them all.
-	Bag(Box<Unordered>),
+	/// A hash set's items in any order, a repeated one counting once, as Rust builds the set.
+	/// An item is a key, which holds nothing compared by its shape, as a hash collection has no
+	/// `Hash`.
+	Set,
+	/// A hash map's pairs in any order, of values of this shape, a repeated key's last value
+	/// counting, as Rust builds the map.
+	Pairs(Box<Unordered>),
 	/// A list's items, in order.
 	Seq(Box<Unordered>),
 	/// A native map's values, by key.
@@ -623,7 +627,6 @@ impl Unordered {
 	/// How a binding whose native maps and sets take `String` keys compares a value of `ty`,
 	/// unless it holds no hash collection that crosses as a list, whose order would count.
 	pub(crate) fn of(ty: &Type, nesting: Nesting) -> Option<Self> {
-		let or_same = |ty: &Type| Self::of(ty, nesting).unwrap_or(Self::Same);
 		match ty {
 			Type::List(..) if ty.block().is_some() => None,
 			Type::List(collection @ (Collection::HashMap | Collection::HashSet), inner) => {
@@ -633,7 +636,12 @@ impl Unordered {
 						Type::Tuple(pair) => Self::of(&pair[1], nesting).map(|v| Self::Map(Box::new(v))),
 						_ => None,
 					},
-					None => Some(Self::Bag(Box::new(or_same(inner)))),
+					None => Some(match &**inner {
+						Type::Tuple(pair) if *collection == Collection::HashMap => {
+							Self::Pairs(Box::new(Self::of(&pair[1], nesting).unwrap_or(Self::Same)))
+						}
+						_ => Self::Set,
+					}),
 				}
 			}
 			Type::List(_, inner) => Self::of(inner, nesting).map(|s| Self::Seq(Box::new(s))),
