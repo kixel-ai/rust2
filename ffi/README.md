@@ -502,7 +502,8 @@ in the [generation benchmark](../bench/generation/README.md).
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
-  `Send` object handle as a `std_ref`, and each `&str` or `&[u8]` the return borrows too,
+  `Send` object handle as a `std_ref`, and each `&str` or `&[u8]` the return borrows too
+  (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
   and returns a borrow of such an object, a `str`, or a slice as one, lent from those
   arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
   A `str` crosses as a `std_str_ref`, a `std_ref` whose bytes are UTF-8, so C's types keep a

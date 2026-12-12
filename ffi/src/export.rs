@@ -324,7 +324,16 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&crate::abi::
 				};
 				("self", why)
 			}
-			ir::Arg::Param(n) => (function.params[*n].name.as_str(), unref(&function.params[*n].ty)),
+			ir::Arg::Param(n) => {
+				let param = &function.params[*n];
+				let why = match param.interned {
+					true => Some(
+						"an interned `&str` or `&[u8]` is a leaked copy, which no buffer's borrow ends".to_string(),
+					),
+					false => unref(&param.ty),
+				};
+				(param.name.as_str(), why)
+			}
 			ir::Arg::Unpassed => return Some("it borrows an input C does not pass".to_string()),
 		};
 		if let Some(why) = why {
