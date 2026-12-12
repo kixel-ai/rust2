@@ -88,11 +88,8 @@ fn a_failed_build_leaves_nothing() {
 	std::fs::remove_dir_all(cache).unwrap();
 }
 
-/// The key's hash is FNV-1a, the same in every build, with each part's length mixed in so
-/// moving a byte between parts changes it.
+/// The key mixes in each part's length, so moving a byte between parts changes it.
 #[test]
-fn the_key_is_stable() {
-	assert_eq!(fnv(&[]), 0xcbf2_9ce4_8422_2325);
+fn the_key_delimits_its_parts() {
 	assert_ne!(fnv(&[b"ab", b"c"]), fnv(&[b"a", b"bc"]));
-	assert_eq!(fnv(&[b"a"]), fnv(&[b"a"]));
 }

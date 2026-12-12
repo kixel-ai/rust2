@@ -441,22 +441,21 @@ fn find(name: &Path) -> PathBuf {
 }
 
 /// The digest of `program` if the tests built it, as they build the exporter and each test
-/// program, in the target directory: it has no version to ask. The driver's launcher digests
-/// with every binary its package built, which it runs, so an edit to the driver alone is
-/// another key. Digested once in a process for each build of it, known by its time and
-/// size, as the exporter is large.
+/// program, in the target directory: it has no version to ask. A launcher digests with the
+/// `<name>-driver` beside it, which it runs, so an edit to the driver alone is another key.
+/// Digested once in a process for each build of it, known by its time and size, as the
+/// exporter is large.
 fn built(tests: &Tests, program: &Path) -> Option<u64> {
 	let target = std::fs::canonicalize(tests.target()).ok()?;
 	if !program.starts_with(target) {
 		return None;
 	}
-	let bins = DRIVER
-		.get()
-		.filter(|driver| std::fs::canonicalize(&driver.exe).is_ok_and(|exe| exe == program))
-		.map_or_else(|| vec![program.to_path_buf()], |driver| driver.bins.clone());
+	let stem = program.file_stem()?.to_string_lossy();
+	let driver = program.with_file_name(format!("{stem}-driver{}", std::env::consts::EXE_SUFFIX));
 	let mut hasher = DefaultHasher::new();
-	for bin in bins {
-		hasher.write_u64(digest_once(&bin));
+	hasher.write_u64(digest_once(program));
+	if driver.is_file() {
+		hasher.write_u64(digest_once(&driver));
 	}
 	Some(hasher.finish())
 }
@@ -718,40 +717,24 @@ impl Tests {
 	}
 
 	/// The driver's binary, as [`build`] builds it, once a run, as [`Tests::once`] shares it:
-	/// the one named as its package, a launcher where the package has one, beside the rest.
+	/// the one named as its package, a launcher where the package has one.
 	pub fn driver(&self) -> &'static Path {
-		static SHARED: OnceLock<(PathBuf, Vec<PathBuf>)> = OnceLock::new();
-		let (exe, bins) = self.once(&SHARED, "driver", || {
-			let driver = build(self.target(), self.driver, self.driver_dir());
-			(driver.exe, driver.bins)
-		});
-		let driver = Driver {
-			exe: exe.clone(),
-			bins: bins.clone(),
-		};
-		&DRIVER.get_or_init(|| driver).exe
+		static DRIVER: OnceLock<PathBuf> = OnceLock::new();
+		self.once(&DRIVER, "driver", || {
+			build(self.target(), self.driver, self.driver_dir())
+		})
 	}
 }
 
-/// The binaries of a driver's package, as [`build`] built them.
-struct Driver {
-	/// The one named as the package, which the tests run.
-	exe: PathBuf,
-	/// Every one, which a step running `exe` keys on, as a launcher runs the rest.
-	bins: Vec<PathBuf>,
-}
-
-/// The driver this process's tests built, which [`built`] keys a step running it on.
-static DRIVER: OnceLock<Driver> = OnceLock::new();
-
-/// The binaries of `name`, the package in `dir` of the workspace it names, as cargo builds them
-/// now, so no test runs a stale one, failing with cargo's errors where they do not build.
+/// The binary of `name`, the package in `dir` of the workspace it names, built now with the
+/// package's others, so no test runs a stale one, failing with cargo's errors where they do
+/// not build.
 /// Cargo gives a package's tests no other package's binary, and an artifact dependency on the
 /// driver would be fingerprinted, rebuilding the tests on every edit to it. It builds in the
 /// tests' profile and `target` directory and in their environment, wrappers and toolchain
 /// included, so it reuses what another `cargo build --bins` of it there built, as
 /// ffi/justfile's exporter does.
-fn build(target: &Path, name: &str, dir: &Path) -> Driver {
+fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
 	// The tests' profile, which their debug assertions tell: `dev`, or `release`, as
 	// `just ffi corpus` builds in to time the exporter.
 	let profile = if cfg!(debug_assertions) { "dev" } else { "release" };
@@ -782,10 +765,8 @@ fn build(target: &Path, name: &str, dir: &Path) -> Driver {
 		})
 		.collect();
 	let named: Vec<_> = built.iter().filter(|(target, _)| target == name).collect();
-	let mut bins: Vec<_> = built.iter().map(|(_, exe)| exe.clone()).collect();
-	bins.sort();
 	match &named[..] {
-		[(_, exe)] => Driver { exe: exe.clone(), bins },
+		[(_, exe)] => exe.clone(),
 		_ => panic!("{cmd:?} built {built:?}, not one {name}"),
 	}
 }
