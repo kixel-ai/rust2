@@ -868,8 +868,9 @@ of them:
   since zlib-rs writes past what it reports produced, and back the buffer up to its last
   changed byte, and keeps the totals as `u64`s. A level past 9 panics as flate2's debug
   assertion does; zlib-rs's own debug assertions are not kept. Another backend, a trait
-  of either stream, and every other method, such as `set_dictionary` or
-  `compress_vec`, are refused at the call. A census needs no module.
+  of either stream, every other method, such as `set_dictionary` or `compress_vec`, and a
+  program whose zlib-rs is not the facade's lockfile's, or not from a registry, are refused
+  at the call. A census needs no module.
 - tokio's `sync::mpsc`, bounded and unbounded, `sync::watch`, and `sync::oneshot` map to
   `rs/tokio.ts`, which keeps each channel's waiters in queues it wakes as tokio's do: a
   bounded channel's senders wait for room in turn, first come first served, each permit

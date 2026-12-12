@@ -127,9 +127,12 @@ flate:
     set -euo pipefail
     out=$PWD/target/flate
     rm -rf "$out/export" "$out/module"
-    # Run apart from cargo, without $CARGO, as ffi/justfile's exporter is.
+    # Built and run as ffi/justfile's exporter is: under clippy, so the build is shared, apart
+    # from cargo, without $CARGO, and on Windows with the sysroot's bin, where rustc_driver's DLL
+    # loads, on PATH.
     unset CARGO
-    ffi=$(cargo build --locked --quiet --bin rust2-ffi --manifest-path ../../ffi/Cargo.toml --message-format=json-render-diagnostics | jq --binary -r 'select(.executable != null) | .executable')
+    {{ if os_family() == "windows" { "export PATH=\"$(cygpath -u \"$(rustc --print sysroot)\")/bin:$PATH\"" } else { "" } }}
+    ffi=$(CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo build --locked --quiet --bin rust2-ffi --manifest-path ../../ffi/Cargo.toml --message-format=json-render-diagnostics | jq --binary -r 'select(.executable != null) | .executable')
     [ -n "$ffi" ]
     RUST2_STD=$(cd ../../ffi/std && pwd) "$ffi" --manifest-path flate/Cargo.toml --target wasm32-wasip1 --out "$out/export"
     cargo build --locked --quiet --release --features web --target wasm32-wasip1 --manifest-path "$out/export/Cargo.toml" --target-dir "$out/target"

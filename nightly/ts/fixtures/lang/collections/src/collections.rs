@@ -1531,6 +1531,11 @@ pub fn own_nes(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	put_eq(pa == pb, &log, out);
 	put_eq(pa != pb, &log, out);
 	put_eq(pa == b[..], &log, out);
+	// `starts_with` and `ends_with` compare as slices' `==` does, by `ne`.
+	put_eq(a.starts_with(&b[..b.len().min(2)]), &log, out);
+	put_eq(a.ends_with(&b[b.len().saturating_sub(2)..]), &log, out);
+	put_eq(b.starts_with(&a), &log, out);
+	put_eq(a.ends_with(&[]), &log, out);
 	put_eq(vec![a.clone(), a.clone()] == [a.clone(), b.clone()], &log, out);
 	put_eq(vec![a.clone(), b.clone()] != [a.clone(), a.clone()], &log, out);
 

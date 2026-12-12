@@ -98,8 +98,8 @@ pub(crate) fn call<'tcx>(
 		return Some(b.err(
 			span,
 			format!(
-				"`{}::{name}` of flate2's `{}`, which its WASM stream does not support",
-				tcx.item_name(tr),
+				"`{}::{name}` of `flate2::{}`, which its WASM stream does not support",
+				tcx.def_path_str(tr),
 				stream.name()
 			),
 		));
@@ -155,7 +155,7 @@ pub(crate) fn call<'tcx>(
 			return Some(b.err(
 				span,
 				format!(
-					"flate2's `{}::{name}`, which its WASM stream does not support: only `new`, `reset`, `total_in`, `total_out`, and `{}` map",
+					"`flate2::{}::{name}`, which its WASM stream does not support: only new, reset, total_in, total_out, and {} map",
 					stream.name(),
 					match stream {
 						Stream::Compress => "compress",
@@ -175,13 +175,14 @@ fn module(b: &mut Body<'_, '_, '_>) -> Result<(), String> {
 		return Ok(());
 	}
 	let missing = format!(
-		"flate2's streams run zlib-rs's WASM module, whose directory {}, which rust2-ts's flake package sets, names",
+		"flate2's streams run zlib-rs's WASM module, whose directory {}, which `just ts flate` builds and prints, names",
 		env::FLATE
 	);
 	let dir = std::env::var_os(env::FLATE)
 		.filter(|dir| !dir.is_empty())
 		.ok_or_else(|| format!("{missing}: it is not set"))?;
-	let dir = std::path::absolute(&dir).map_err(|err| format!("{missing}: {err}"))?;
+	// Absolute already: the CLI resolved it, as cargo runs this wrapper elsewhere.
+	let dir = std::path::PathBuf::from(dir);
 	for file in ["index.ts", crate::program::FLATE_WASM] {
 		if !dir.join(file).is_file() {
 			return Err(format!("{missing}: {} holds no {file}", dir.display()));
@@ -202,11 +203,40 @@ fn backend<'tcx>(tcx: TyCtxt<'tcx>, stream: Ty<'tcx>) -> Option<String> {
 		return Some("flate2's stream holds no backend's".into());
 	};
 	let module = tcx.def_path_str(tcx.parent(inner.did()));
-	(module != "flate2::ffi::zlib_rs").then(|| {
-		format!(
+	if module != "flate2::ffi::zlib_rs" {
+		return Some(format!(
 			"flate2's `{module}` backend, which translation does not run: it runs zlib-rs, which flate2's `zlib-rs` feature selects without its C zlib features, as WASM"
-		)
-	})
+		));
+	}
+	zlib_rs_version(tcx)
+}
+
+/// Why the program's zlib-rs is not the version the WASM module runs, which the facade's
+/// lockfile pins, if it is not: a registry crate's source is under `zlib-rs-<version>`.
+fn zlib_rs_version(tcx: TyCtxt<'_>) -> Option<String> {
+	let pinned = pinned_zlib_rs();
+	let krate = tcx.crates(()).iter().find(|&&krate| tcx.crate_name(krate).as_str() == "zlib_rs")?;
+	let file = tcx.sess.source_map().span_to_filename(tcx.def_span(krate.as_def_id()));
+	let file = file.display(rustc_span::RemapPathScopeComponents::DIAGNOSTICS).to_string();
+	let version = crate::program::slashed(std::path::Path::new(&file))
+		.split('/')
+		.find_map(|dir| dir.strip_prefix("zlib-rs-").map(str::to_string));
+	match version {
+		Some(version) if version == pinned => None,
+		Some(version) => Some(format!(
+			"zlib-rs {version}, which translation does not run: its WASM module is zlib-rs {pinned}"
+		)),
+		None => Some(format!(
+			"zlib-rs from {file}, whose version translation cannot tell: its WASM module is zlib-rs {pinned}, from a registry"
+		)),
+	}
+}
+
+/// The zlib-rs version `nightly/ts/flate`'s lockfile pins, which the WASM module is built from.
+fn pinned_zlib_rs() -> &'static str {
+	let lock = include_str!("../../flate/Cargo.lock");
+	let (_, rest) = lock.split_once("name = \"zlib-rs\"\nversion = \"").expect("the facade's lockfile pins zlib-rs");
+	rest.split_once('"').expect("a quoted version").0
 }
 
 /// `Compression::level` of `compression`, the level `Compress::new` takes.

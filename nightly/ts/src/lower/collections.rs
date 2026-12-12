@@ -3316,7 +3316,7 @@ pub(crate) fn eq_fn<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, span: Span) 
 
 /// `!<ty as PartialEq>::ne`, as a function: `eq_fn`'s, but through the crate's own `ne` of
 /// `ty` or of what a tuple or an `Arc` holds, which std's `ne` of each calls.
-fn not_ne_fn<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, span: Span) -> Expr {
+pub(crate) fn not_ne_fn<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, span: Span) -> Expr {
 	let ty = peel_eq(b, ty);
 	match ty.kind() {
 		_ if !own_ne(b, ty) => eq_fn(b, ty, span),

@@ -2408,7 +2408,7 @@ fn mapping<'tcx>(
 			false => Expr::rs("sliceReverse", args),
 		},
 		// `needle == &self[..n]`, or of its last `n`, as std compares them: each pair in
-		// order, the needle's first, until one differs.
+		// order, the needle's first, until `ne` finds one differs.
 		("slice", "starts_with" | "ends_with") => {
 			let elem = targ(gargs, 0);
 			let f = match (name.as_str(), byte(elem)) {
@@ -2419,7 +2419,7 @@ fn mapping<'tcx>(
 			};
 			let mut values = args;
 			if !byte(elem) {
-				values.push(super::collections::eq_fn(b, elem, span));
+				values.push(super::collections::not_ne_fn(b, elem, span));
 			}
 			Expr::rs(f, values)
 		}
@@ -2714,7 +2714,7 @@ fn mapping<'tcx>(
 				"retain_mut" => format!("retain{lend}"),
 				"dedup" if byte(elem) => "dedup".to_string(),
 				"dedup" => {
-					values.push(super::collections::eq_fn(b, elem, span));
+					values.push(super::collections::not_ne_fn(b, elem, span));
 					"dedupBy".to_string()
 				}
 				"dedup_by" => format!("dedupBy{lend}"),

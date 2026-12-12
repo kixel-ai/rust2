@@ -5638,324 +5638,353 @@ export function ownNes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		return !Picky.ne$cmp_PartialEq(a10, b10);
 	})(_116, _117);
 	putEq(_115, log, out);
-	const _125: rs.Vec<Picky.Picky> = rs.vecFrom(a.items.map(Picky.clone$Clone));
-	const _124: rs.Vec<Picky.Picky>[] = [_125, rs.vecFrom(a.items.map(Picky.clone$Clone))];
-	const _123: rs.Vec<rs.Vec<Picky.Picky>> = rs.vecFrom(_124);
-	const _131: rs.Vec<Picky.Picky> = rs.vecFrom(a.items.map(Picky.clone$Clone));
-	const _129: rs.Slice<rs.Vec<Picky.Picky>> = rs.sliceFrom([_131, rs.vecFrom(b.items.map(Picky.clone$Clone))]);
-	const _121: boolean = rs.eqSlice(rs.eqSlice((a11: Picky.Picky, b11: Picky.Picky): boolean => {
+	const _122: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _128: rs.usize = b.items.length;
+	const part5 = rs.min(_128, 2);
+	const slice = rs.sliceFrom(b.items);
+	const _124: rs.Slice<Picky.Picky> = rs.sliceRange(slice, 0, part5);
+	const _121: boolean = rs.sliceStartsWith(_122, _124, (a11: Picky.Picky, b11: Picky.Picky): boolean => {
 		return !Picky.ne$cmp_PartialEq(a11, b11);
-	}))(_123, _129);
+	});
 	putEq(_121, log, out);
-	const _141: rs.Vec<Picky.Picky> = rs.vecFrom(a.items.map(Picky.clone$Clone));
-	const _140: rs.Vec<Picky.Picky>[] = [_141, rs.vecFrom(b.items.map(Picky.clone$Clone))];
-	const _139: rs.Vec<rs.Vec<Picky.Picky>> = rs.vecFrom(_140);
-	const _147: rs.Vec<Picky.Picky> = rs.vecFrom(a.items.map(Picky.clone$Clone));
-	const _145: rs.Slice<rs.Vec<Picky.Picky>> = rs.sliceFrom([_147, rs.vecFrom(a.items.map(Picky.clone$Clone))]);
-	const _137: boolean = !rs.eqSlice(rs.eqSlice((a12: Picky.Picky, b12: Picky.Picky): boolean => {
+	const _133: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _139: rs.usize = b.items.length;
+	const part6 = rs.usizeSaturatingSub(_139, 2);
+	const slice2 = rs.sliceFrom(b.items);
+	const _135: rs.Slice<Picky.Picky> = rs.sliceRange(slice2, part6);
+	const _132: boolean = rs.sliceEndsWith(_133, _135, (a12: Picky.Picky, b12: Picky.Picky): boolean => {
 		return !Picky.ne$cmp_PartialEq(a12, b12);
-	}))(_139, _145);
-	putEq(_137, log, out);
+	});
+	putEq(_132, log, out);
+	const _144: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _146: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _143: boolean = rs.sliceStartsWith(_144, _146, (a13: Picky.Picky, b13: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a13, b13);
+	});
+	putEq(_143, log, out);
+	const _151: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _150: boolean = rs.sliceEndsWith(_151, rs.sliceFrom([]), (a14: Picky.Picky, b14: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a14, b14);
+	});
+	putEq(_150, log, out);
+	const _161: rs.Vec<Picky.Picky> = rs.vecFrom(a.items.map(Picky.clone$Clone));
+	const _160: rs.Vec<Picky.Picky>[] = [_161, rs.vecFrom(a.items.map(Picky.clone$Clone))];
+	const _159: rs.Vec<rs.Vec<Picky.Picky>> = rs.vecFrom(_160);
+	const _167: rs.Vec<Picky.Picky> = rs.vecFrom(a.items.map(Picky.clone$Clone));
+	const _165: rs.Slice<rs.Vec<Picky.Picky>> = rs.sliceFrom([_167, rs.vecFrom(b.items.map(Picky.clone$Clone))]);
+	const _157: boolean = rs.eqSlice(rs.eqSlice((a15: Picky.Picky, b15: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a15, b15);
+	}))(_159, _165);
+	putEq(_157, log, out);
+	const _177: rs.Vec<Picky.Picky> = rs.vecFrom(a.items.map(Picky.clone$Clone));
+	const _176: rs.Vec<Picky.Picky>[] = [_177, rs.vecFrom(b.items.map(Picky.clone$Clone))];
+	const _175: rs.Vec<rs.Vec<Picky.Picky>> = rs.vecFrom(_176);
+	const _183: rs.Vec<Picky.Picky> = rs.vecFrom(a.items.map(Picky.clone$Clone));
+	const _181: rs.Slice<rs.Vec<Picky.Picky>> = rs.sliceFrom([_183, rs.vecFrom(a.items.map(Picky.clone$Clone))]);
+	const _173: boolean = !rs.eqSlice(rs.eqSlice((a16: Picky.Picky, b16: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a16, b16);
+	}))(_175, _181);
+	putEq(_173, log, out);
 	const tuple: (a0: rs.Slice<Picky.Picky>) => [Picky.Picky, rs.u8, Picky.Picky] = (v3: rs.Slice<Picky.Picky>): [Picky.Picky, rs.u8, Picky.Picky] => {
 		const _33: Picky.Picky = one(v3, 0);
 		const _55: rs.u8 = _34(v3, 2) & 0xff;
 		return [_33, _55, one(v3, 1)] as [Picky.Picky, rs.u8, Picky.Picky];
 	};
-	const part5 = rs.sliceFrom(a.items);
-	const _158: [Picky.Picky, rs.u8, Picky.Picky] = tuple(part5);
-	const part6 = rs.sliceFrom(b.items);
-	const _164: [Picky.Picky, rs.u8, Picky.Picky] = tuple(part6);
-	const _156: boolean = !rs.eqTuple([(a13: Picky.Picky, b13: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a13, b13);
-	}, rs.same, (a14: Picky.Picky, b14: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a14, b14);
-	}])(_158, _164);
-	putEq(_156, log, out);
 	const part7 = rs.sliceFrom(a.items);
-	const _173: [Picky.Picky, rs.u8, Picky.Picky] = tuple(part7);
+	const _194: [Picky.Picky, rs.u8, Picky.Picky] = tuple(part7);
 	const part8 = rs.sliceFrom(b.items);
-	const _179: [Picky.Picky, rs.u8, Picky.Picky] = tuple(part8);
-	const _171: boolean = rs.eqTuple([Picky.eq$cmp_PartialEq, rs.same, Picky.eq$cmp_PartialEq])(_173, _179);
-	putEq(_171, log, out);
+	const _200: [Picky.Picky, rs.u8, Picky.Picky] = tuple(part8);
+	const _192: boolean = !rs.eqTuple([(a17: Picky.Picky, b17: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a17, b17);
+	}, rs.same, (a18: Picky.Picky, b18: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a18, b18);
+	}])(_194, _200);
+	putEq(_192, log, out);
 	const part9 = rs.sliceFrom(a.items);
-	const _188: [[Picky.Picky, rs.u8, Picky.Picky], rs.u8] = [tuple(part9), 1];
+	const _209: [Picky.Picky, rs.u8, Picky.Picky] = tuple(part9);
 	const part10 = rs.sliceFrom(b.items);
-	const _195: [[Picky.Picky, rs.u8, Picky.Picky], rs.u8] = [tuple(part10), 1];
-	const _186: boolean = !rs.eqTuple([rs.eqTuple([(a15: Picky.Picky, b15: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a15, b15);
-	}, rs.same, (a16: Picky.Picky, b16: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a16, b16);
-	}]), rs.same])(_188, _195);
-	putEq(_186, log, out);
-	const _206: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _205: rs.Vec<[Picky.Picky, rs.u8]> = each$collections_Picky_tuple2_collections_Picky_u8_collections_own_nes_closure6(_206, (p2: Picky.Picky): [Picky.Picky, rs.u8] => {
+	const _215: [Picky.Picky, rs.u8, Picky.Picky] = tuple(part10);
+	const _207: boolean = rs.eqTuple([Picky.eq$cmp_PartialEq, rs.same, Picky.eq$cmp_PartialEq])(_209, _215);
+	putEq(_207, log, out);
+	const part11 = rs.sliceFrom(a.items);
+	const _224: [[Picky.Picky, rs.u8, Picky.Picky], rs.u8] = [tuple(part11), 1];
+	const part12 = rs.sliceFrom(b.items);
+	const _231: [[Picky.Picky, rs.u8, Picky.Picky], rs.u8] = [tuple(part12), 1];
+	const _222: boolean = !rs.eqTuple([rs.eqTuple([(a19: Picky.Picky, b19: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a19, b19);
+	}, rs.same, (a20: Picky.Picky, b20: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a20, b20);
+	}]), rs.same])(_224, _231);
+	putEq(_222, log, out);
+	const _242: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _241: rs.Vec<[Picky.Picky, rs.u8]> = each$collections_Picky_tuple2_collections_Picky_u8_collections_own_nes_closure6(_242, (p2: Picky.Picky): [Picky.Picky, rs.u8] => {
 		return [Picky.clone$Clone(p2), p2._0 & 0xff] as [Picky.Picky, rs.u8];
 	});
-	const _210: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _209: rs.Vec<[Picky.Picky, rs.u8]> = each$collections_Picky_tuple2_collections_Picky_u8_collections_own_nes_closure7(_210, (p3: Picky.Picky): [Picky.Picky, rs.u8] => {
+	const _246: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _245: rs.Vec<[Picky.Picky, rs.u8]> = each$collections_Picky_tuple2_collections_Picky_u8_collections_own_nes_closure7(_246, (p3: Picky.Picky): [Picky.Picky, rs.u8] => {
 		return [Picky.clone$Clone(p3), p3._0 & 0xff] as [Picky.Picky, rs.u8];
 	});
-	const _203: boolean = rs.eqSlice(rs.eqTuple([(a17: Picky.Picky, b17: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a17, b17);
-	}, rs.same]))(_205, _209);
-	putEq(_203, log, out);
-	const _220: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _219: rs.Vec<[Picky.Picky, rs.u8]> = each$collections_Picky_tuple2_collections_Picky_u8_collections_own_nes_closure8(_220, (p4: Picky.Picky): [Picky.Picky, rs.u8] => {
+	const _239: boolean = rs.eqSlice(rs.eqTuple([(a21: Picky.Picky, b21: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a21, b21);
+	}, rs.same]))(_241, _245);
+	putEq(_239, log, out);
+	const _256: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _255: rs.Vec<[Picky.Picky, rs.u8]> = each$collections_Picky_tuple2_collections_Picky_u8_collections_own_nes_closure8(_256, (p4: Picky.Picky): [Picky.Picky, rs.u8] => {
 		return [Picky.clone$Clone(p4), p4._0 & 0xff] as [Picky.Picky, rs.u8];
 	});
-	const _217: rs.Slice<[Picky.Picky, rs.u8]> = rs.sliceFrom(_219.items);
-	const _227: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _226: rs.Vec<[Picky.Picky, rs.u8]> = each$collections_Picky_tuple2_collections_Picky_u8_collections_own_nes_closure9(_227, (p5: Picky.Picky): [Picky.Picky, rs.u8] => {
+	const _253: rs.Slice<[Picky.Picky, rs.u8]> = rs.sliceFrom(_255.items);
+	const _263: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _262: rs.Vec<[Picky.Picky, rs.u8]> = each$collections_Picky_tuple2_collections_Picky_u8_collections_own_nes_closure9(_263, (p5: Picky.Picky): [Picky.Picky, rs.u8] => {
 		return [Picky.clone$Clone(p5), p5._0 & 0xff] as [Picky.Picky, rs.u8];
 	});
-	const _224: rs.Slice<[Picky.Picky, rs.u8]> = rs.sliceFrom(_226.items);
-	const _214: boolean = !rs.eqSlice(rs.eqTuple([(a18: Picky.Picky, b18: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a18, b18);
-	}, rs.same]))(_217, _224);
-	putEq(_214, log, out);
-	const part11 = rs.sliceFrom(a.items);
-	const _233: [Picky.Picky | undefined] = [one(part11, 0)];
-	const part12 = rs.sliceFrom(b.items);
-	const _241: [Picky.Picky | undefined] = [one(part12, 0)];
-	const _231: boolean = !rs.eqTuple([rs.eqOption(Picky.eq$cmp_PartialEq)])(_233, _241);
-	putEq(_231, log, out);
-	const part13 = rs.sliceFrom(a.items);
-	const _252: [Picky.Picky] = [one(part13, 0)];
-	const part14 = rs.sliceFrom(b.items);
-	const _260: [Picky.Picky] = [one(part14, 0)];
-	const _250: boolean = !rs.eqTuple([Picky.eq$cmp_PartialEq])(_252, _260);
+	const _260: rs.Slice<[Picky.Picky, rs.u8]> = rs.sliceFrom(_262.items);
+	const _250: boolean = !rs.eqSlice(rs.eqTuple([(a22: Picky.Picky, b22: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a22, b22);
+	}, rs.same]))(_253, _260);
 	putEq(_250, log, out);
+	const part13 = rs.sliceFrom(a.items);
+	const _269: [Picky.Picky | undefined] = [one(part13, 0)];
+	const part14 = rs.sliceFrom(b.items);
+	const _277: [Picky.Picky | undefined] = [one(part14, 0)];
+	const _267: boolean = !rs.eqTuple([rs.eqOption(Picky.eq$cmp_PartialEq)])(_269, _277);
+	putEq(_267, log, out);
 	const part15 = rs.sliceFrom(a.items);
-	const _273: Picky.Picky = one(part15, 0);
-	const _271: [Picky.Picky] = [_273];
+	const _288: [Picky.Picky] = [one(part15, 0)];
 	const part16 = rs.sliceFrom(b.items);
-	const _281: Picky.Picky = one(part16, 0);
-	const _279: [Picky.Picky] = [_281];
-	const _269: boolean = !rs.eqTuple([(a19: Picky.Picky, b19: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a19, b19);
-	}])(_271, _279);
-	putEq(_269, log, out);
+	const _296: [Picky.Picky] = [one(part16, 0)];
+	const _286: boolean = !rs.eqTuple([Picky.eq$cmp_PartialEq])(_288, _296);
+	putEq(_286, log, out);
 	const part17 = rs.sliceFrom(a.items);
-	const _290: [Picky.Picky] = [one(part17, 0)];
+	const _309: Picky.Picky = one(part17, 0);
+	const _307: [Picky.Picky] = [_309];
 	const part18 = rs.sliceFrom(b.items);
-	const _298: [Picky.Picky] = [one(part18, 0)];
-	const _288: boolean = !rs.eqTuple([(a20: Picky.Picky, b20: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a20, b20);
-	}])(_290, _298);
-	putEq(_288, log, out);
-	const _310: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _309: rs.Vec<Picky.Picky | undefined> = each$collections_Picky_Option_collections_Picky_collections_own_nes_closure10(_310, (p6: Picky.Picky): Picky.Picky | undefined => {
+	const _317: Picky.Picky = one(part18, 0);
+	const _315: [Picky.Picky] = [_317];
+	const _305: boolean = !rs.eqTuple([(a23: Picky.Picky, b23: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a23, b23);
+	}])(_307, _315);
+	putEq(_305, log, out);
+	const part19 = rs.sliceFrom(a.items);
+	const _326: [Picky.Picky] = [one(part19, 0)];
+	const part20 = rs.sliceFrom(b.items);
+	const _334: [Picky.Picky] = [one(part20, 0)];
+	const _324: boolean = !rs.eqTuple([(a24: Picky.Picky, b24: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a24, b24);
+	}])(_326, _334);
+	putEq(_324, log, out);
+	const _346: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _345: rs.Vec<Picky.Picky | undefined> = each$collections_Picky_Option_collections_Picky_collections_own_nes_closure10(_346, (p6: Picky.Picky): Picky.Picky | undefined => {
 		return Picky.clone$Clone(p6);
 	});
-	const _314: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _313: rs.Vec<Picky.Picky | undefined> = each$collections_Picky_Option_collections_Picky_collections_own_nes_closure11(_314, (p7: Picky.Picky): Picky.Picky | undefined => {
+	const _350: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _349: rs.Vec<Picky.Picky | undefined> = each$collections_Picky_Option_collections_Picky_collections_own_nes_closure11(_350, (p7: Picky.Picky): Picky.Picky | undefined => {
 		return Picky.clone$Clone(p7);
 	});
-	const _307: boolean = rs.eqSlice(rs.eqOption(Picky.eq$cmp_PartialEq))(_309, _313);
-	putEq(_307, log, out);
-	const _321: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _320: rs.Vec<Picky.Picky> = each$collections_Picky_cmp_Reverse_collections_Picky_collections_own_nes_closure12(_321, (p8: Picky.Picky): Picky.Picky => {
+	const _343: boolean = rs.eqSlice(rs.eqOption(Picky.eq$cmp_PartialEq))(_345, _349);
+	putEq(_343, log, out);
+	const _357: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _356: rs.Vec<Picky.Picky> = each$collections_Picky_cmp_Reverse_collections_Picky_collections_own_nes_closure12(_357, (p8: Picky.Picky): Picky.Picky => {
 		return Picky.clone$Clone(p8);
 	});
-	const _325: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _324: rs.Vec<Picky.Picky> = each$collections_Picky_cmp_Reverse_collections_Picky_collections_own_nes_closure13(_325, (p9: Picky.Picky): Picky.Picky => {
+	const _361: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _360: rs.Vec<Picky.Picky> = each$collections_Picky_cmp_Reverse_collections_Picky_collections_own_nes_closure13(_361, (p9: Picky.Picky): Picky.Picky => {
 		return Picky.clone$Clone(p9);
 	});
-	const _318: boolean = rs.eqSlice(Picky.eq$cmp_PartialEq)(_320, _324);
-	putEq(_318, log, out);
-	const _332: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _331: rs.Vec<Picky.Picky> = each$collections_Picky_boxed_Box_collections_Picky_collections_own_nes_closure14(_332, (p10: Picky.Picky): Picky.Picky => {
-		const _317: Picky.Picky = Picky.clone$Clone(p10);
-		return _317;
+	const _354: boolean = rs.eqSlice(Picky.eq$cmp_PartialEq)(_356, _360);
+	putEq(_354, log, out);
+	const _368: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _367: rs.Vec<Picky.Picky> = each$collections_Picky_boxed_Box_collections_Picky_collections_own_nes_closure14(_368, (p10: Picky.Picky): Picky.Picky => {
+		const _321: Picky.Picky = Picky.clone$Clone(p10);
+		return _321;
 	});
-	const _336: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _335: rs.Vec<Picky.Picky> = each$collections_Picky_boxed_Box_collections_Picky_collections_own_nes_closure15(_336, (p11: Picky.Picky): Picky.Picky => {
-		const _319: Picky.Picky = Picky.clone$Clone(p11);
-		return _319;
+	const _372: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _371: rs.Vec<Picky.Picky> = each$collections_Picky_boxed_Box_collections_Picky_collections_own_nes_closure15(_372, (p11: Picky.Picky): Picky.Picky => {
+		const _322: Picky.Picky = Picky.clone$Clone(p11);
+		return _322;
 	});
-	const _329: boolean = rs.eqSlice((a21: Picky.Picky, b21: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a21, b21);
-	})(_331, _335);
-	putEq(_329, log, out);
-	const part19 = rs.sliceFrom(a.items);
-	const _340: Picky.Picky = one(part19, 0);
-	const arc: rs.Arc<Picky.Picky> = new rs.Arc(_340);
-	const _349: rs.Arc<Picky.Picky> = rs.arcClone(arc);
-	const _346: boolean = !rs.eqArc((a22: Picky.Picky, b22: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a22, b22);
-	}, true)(arc, _349);
-	putEq(_346, log, out);
-	_349[Symbol.dispose]();
-	const _356: rs.Arc<Picky.Picky> = rs.arcClone(arc);
-	const _353: boolean = rs.eqArc(Picky.eq$cmp_PartialEq, true)(arc, _356);
-	putEq(_353, log, out);
-	_356[Symbol.dispose]();
-	const part20 = rs.sliceFrom(a.items);
-	const _363: Picky.Picky = one(part20, 0);
-	const _362: rs.Arc<Picky.Picky> = new rs.Arc(_363);
-	const part21 = rs.sliceFrom(b.items);
-	const _370: Picky.Picky = one(part21, 0);
-	const _369: rs.Arc<Picky.Picky> = new rs.Arc(_370);
-	const _360: boolean = !rs.eqArc((a23: Picky.Picky, b23: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a23, b23);
-	}, true)(_362, _369);
-	putEq(_360, log, out);
-	_369[Symbol.dispose]();
-	_362[Symbol.dispose]();
-	const part22 = rs.sliceFrom(a.items);
-	const _377: [Picky.Picky, rs.f32] = [one(part22, 0), 0.5];
-	const floated: rs.Arc<[Picky.Picky, rs.f32]> = new rs.Arc(_377);
-	const _387: rs.Arc<[Picky.Picky, rs.f32]> = rs.arcClone(floated);
-	const _384: boolean = !rs.eqArc(rs.eqTuple([(a24: Picky.Picky, b24: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a24, b24);
-	}, rs.same]))(floated, _387);
-	putEq(_384, log, out);
-	_387[Symbol.dispose]();
-	const part23 = rs.sliceFrom(b.items);
-	const _395: [Picky.Picky, rs.f32] = [one(part23, 0), 0.5];
-	const _394: rs.Arc<[Picky.Picky, rs.f32]> = new rs.Arc(_395);
-	const _391: boolean = !rs.eqArc(rs.eqTuple([(a25: Picky.Picky, b25: Picky.Picky): boolean => {
+	const _365: boolean = rs.eqSlice((a25: Picky.Picky, b25: Picky.Picky): boolean => {
 		return !Picky.ne$cmp_PartialEq(a25, b25);
-	}, rs.same]))(floated, _394);
-	putEq(_391, log, out);
-	_394[Symbol.dispose]();
-	const part24 = rs.sliceFrom(a.items);
-	const _406: Picky.Picky = one(part24, 1);
-	const _405: rs.Arc<Picky.Picky> = new rs.Arc(_406);
-	const part25 = rs.sliceFrom(b.items);
-	const _413: Picky.Picky = one(part25, 1);
-	const _412: rs.Arc<Picky.Picky> = new rs.Arc(_413);
-	const _403: boolean = !rs.eqArc((a26: Picky.Picky, b26: Picky.Picky): boolean => {
+	})(_367, _371);
+	putEq(_365, log, out);
+	const part21 = rs.sliceFrom(a.items);
+	const _376: Picky.Picky = one(part21, 0);
+	const arc: rs.Arc<Picky.Picky> = new rs.Arc(_376);
+	const _385: rs.Arc<Picky.Picky> = rs.arcClone(arc);
+	const _382: boolean = !rs.eqArc((a26: Picky.Picky, b26: Picky.Picky): boolean => {
 		return !Picky.ne$cmp_PartialEq(a26, b26);
-	}, true)(_405, _412);
-	putEq(_403, log, out);
-	_412[Symbol.dispose]();
-	_405[Symbol.dispose]();
-	const _420: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const shared: rs.Vec<rs.Arc<Picky.Picky>> = each$collections_Picky_sync_Arc_collections_Picky_collections_own_nes_closure16(_420, (p12: Picky.Picky): rs.Arc<Picky.Picky> => {
-		const _322: Picky.Picky = Picky.clone$Clone(p12);
-		return new rs.Arc(_322);
-	});
-	const _426: rs.Vec<rs.Arc<Picky.Picky>> = rs.vecFrom(shared.items.map((a0: rs.Arc<Picky.Picky>): rs.Arc<Picky.Picky> => {
-		return rs.arcClone(a0);
-	}));
-	const _423: boolean = rs.eqSlice(rs.eqArc((a27: Picky.Picky, b27: Picky.Picky): boolean => {
+	}, true)(arc, _385);
+	putEq(_382, log, out);
+	_385[Symbol.dispose]();
+	const _392: rs.Arc<Picky.Picky> = rs.arcClone(arc);
+	const _389: boolean = rs.eqArc(Picky.eq$cmp_PartialEq, true)(arc, _392);
+	putEq(_389, log, out);
+	_392[Symbol.dispose]();
+	const part22 = rs.sliceFrom(a.items);
+	const _399: Picky.Picky = one(part22, 0);
+	const _398: rs.Arc<Picky.Picky> = new rs.Arc(_399);
+	const part23 = rs.sliceFrom(b.items);
+	const _406: Picky.Picky = one(part23, 0);
+	const _405: rs.Arc<Picky.Picky> = new rs.Arc(_406);
+	const _396: boolean = !rs.eqArc((a27: Picky.Picky, b27: Picky.Picky): boolean => {
 		return !Picky.ne$cmp_PartialEq(a27, b27);
-	}, true))(shared, _426);
-	putEq(_423, log, out);
-	rs.dropVec(_426);
-	const _434: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _433: rs.Vec<rs.Arc<Picky.Picky>> = each$collections_Picky_sync_Arc_collections_Picky_collections_own_nes_closure17(_434, (p13: Picky.Picky): rs.Arc<Picky.Picky> => {
-		const _323: Picky.Picky = Picky.clone$Clone(p13);
+	}, true)(_398, _405);
+	putEq(_396, log, out);
+	_405[Symbol.dispose]();
+	_398[Symbol.dispose]();
+	const part24 = rs.sliceFrom(a.items);
+	const _413: [Picky.Picky, rs.f32] = [one(part24, 0), 0.5];
+	const floated: rs.Arc<[Picky.Picky, rs.f32]> = new rs.Arc(_413);
+	const _423: rs.Arc<[Picky.Picky, rs.f32]> = rs.arcClone(floated);
+	const _420: boolean = !rs.eqArc(rs.eqTuple([(a28: Picky.Picky, b28: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a28, b28);
+	}, rs.same]))(floated, _423);
+	putEq(_420, log, out);
+	_423[Symbol.dispose]();
+	const part25 = rs.sliceFrom(b.items);
+	const _431: [Picky.Picky, rs.f32] = [one(part25, 0), 0.5];
+	const _430: rs.Arc<[Picky.Picky, rs.f32]> = new rs.Arc(_431);
+	const _427: boolean = !rs.eqArc(rs.eqTuple([(a29: Picky.Picky, b29: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a29, b29);
+	}, rs.same]))(floated, _430);
+	putEq(_427, log, out);
+	_430[Symbol.dispose]();
+	const part26 = rs.sliceFrom(a.items);
+	const _442: Picky.Picky = one(part26, 1);
+	const _441: rs.Arc<Picky.Picky> = new rs.Arc(_442);
+	const part27 = rs.sliceFrom(b.items);
+	const _449: Picky.Picky = one(part27, 1);
+	const _448: rs.Arc<Picky.Picky> = new rs.Arc(_449);
+	const _439: boolean = !rs.eqArc((a30: Picky.Picky, b30: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a30, b30);
+	}, true)(_441, _448);
+	putEq(_439, log, out);
+	_448[Symbol.dispose]();
+	_441[Symbol.dispose]();
+	const _456: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const shared: rs.Vec<rs.Arc<Picky.Picky>> = each$collections_Picky_sync_Arc_collections_Picky_collections_own_nes_closure16(_456, (p12: Picky.Picky): rs.Arc<Picky.Picky> => {
+		const _323: Picky.Picky = Picky.clone$Clone(p12);
 		return new rs.Arc(_323);
 	});
-	const _430: boolean = rs.eqSlice(rs.eqArc((a28: Picky.Picky, b28: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a28, b28);
-	}, true))(shared, _433);
-	putEq(_430, log, out);
-	rs.dropVec(_433);
-	const _440: [rs.Arc<Picky.Picky>, rs.u8] = [rs.arcClone(arc), 0];
-	const part26 = rs.sliceFrom(b.items);
-	const _446: Picky.Picky = one(part26, 0);
-	const _444: [rs.Arc<Picky.Picky>, rs.u8] = [new rs.Arc(_446), 0];
-	const _438: boolean = !rs.eqTuple([rs.eqArc((a29: Picky.Picky, b29: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a29, b29);
-	}, true), rs.same])(_440, _444);
-	putEq(_438, log, out);
-	drop$tuple2_sync_Arc_collections_Picky_u8(_444);
-	drop$tuple2_sync_Arc_collections_Picky_u8(_440);
-	const _456: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _455: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_456);
-	const _460: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _459: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_460);
-	const _453: boolean = rs.eqSeq((a30: Picky.Picky, b30: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a30, b30);
-	})(_455, _459);
-	putEq(_453, log, out);
-	const _467: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _466: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_467);
-	const _471: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _470: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_471);
-	const _464: boolean = !rs.eqSeq((a31: Picky.Picky, b31: Picky.Picky): boolean => {
+	const _462: rs.Vec<rs.Arc<Picky.Picky>> = rs.vecFrom(shared.items.map((a0: rs.Arc<Picky.Picky>): rs.Arc<Picky.Picky> => {
+		return rs.arcClone(a0);
+	}));
+	const _459: boolean = rs.eqSlice(rs.eqArc((a31: Picky.Picky, b31: Picky.Picky): boolean => {
 		return !Picky.ne$cmp_PartialEq(a31, b31);
-	})(_466, _470);
-	putEq(_464, log, out);
-	const _478: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _477: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_478);
-	const _475: boolean = rs.eqSeq((a32: Picky.Picky, b32: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a32, b32);
-	})(_477, b);
-	putEq(_475, log, out);
-	const _486: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _485: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_486);
-	const _490: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _483: boolean = rs.eqSeq((a33: Picky.Picky, b33: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a33, b33);
-	})(_485, _490);
-	putEq(_483, log, out);
-	const part27 = rs.sliceFrom(a.items);
-	const _496: [Picky.Picky] = [one(part27, 0)];
-	const part28 = rs.sliceFrom(b.items);
-	const _504: [Picky.Picky] = [one(part28, 0)];
-	const _494: boolean = !rs.eqTuple([Picky.eq$cmp_PartialEq])(_496, _504);
-	putEq(_494, log, out);
-	const part29 = rs.sliceFrom(a.items);
-	const _515: Picky.Picky = one(part29, 1);
-	const part30 = rs.sliceFrom(b.items);
-	const _522: Picky.Picky = one(part30, 1);
-	const _513: boolean = Picky.eq$cmp_PartialEq(_515, _522);
-	putEq(_513, log, out);
-	const _532: rs.Cow<Picky.Picky> = new rs.Borrowed(rs.sliceFrom(a.items));
-	const _531: [rs.Cow<Picky.Picky>, rs.Cow<Picky.Picky>] = [_532, rs.vecFrom(b.items.map(Picky.clone$Clone))];
-	const ca: rs.Cow<Picky.Picky> = _532;
-	const cb: rs.Cow<Picky.Picky> = _531[1];
-	const _539: boolean = rs.eqSlice((a34: Picky.Picky, b34: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a34, b34);
-	})(rs.cowSlice(ca), rs.cowSlice(cb));
-	putEq(_539, log, out);
-	const _544: boolean = !rs.eqSlice((a35: Picky.Picky, b35: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a35, b35);
-	})(rs.cowSlice(ca), rs.cowSlice(cb));
-	putEq(_544, log, out);
-	const _553: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _549: boolean = rs.eqSlice((a36: Picky.Picky, b36: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a36, b36);
-	})(rs.cowSlice(ca), _553);
-	putEq(_549, log, out);
-	const _557: boolean = !rs.eqSlice((a37: Picky.Picky, b37: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a37, b37);
-	})(rs.cowSlice(cb), a);
-	putEq(_557, log, out);
-	const _562: boolean = rs.eqSlice((a38: Picky.Picky, b38: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a38, b38);
-	})(b, rs.cowSlice(ca));
-	putEq(_562, log, out);
-	const _570: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const _567: boolean = !rs.eqSlice((a39: Picky.Picky, b39: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a39, b39);
-	})(_570, rs.cowSlice(cb));
-	putEq(_567, log, out);
-	const _576: rs.Slice<Picky.Picky> = rs.cowSlice(cb);
-	const _578: rs.Slice<Picky.Picky> = rs.sliceFrom(pa);
-	const _575: boolean = rs.eqSlice((a40: Picky.Picky, b40: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a40, b40);
-	})(_576, _578);
-	putEq(_575, log, out);
-	const _581: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
-	const owned: rs.Vec<rs.Cow<Picky.Picky>> = each$collections_Picky_borrow_Cow_slice_collections_Picky_collections_own_nes_closure18(_581, (p14: Picky.Picky): rs.Cow<Picky.Picky> => {
-		const _414: Picky.Picky[] = [Picky.clone$Clone(p14)];
-		return rs.vecFrom(_414);
+	}, true))(shared, _462);
+	putEq(_459, log, out);
+	rs.dropVec(_462);
+	const _470: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _469: rs.Vec<rs.Arc<Picky.Picky>> = each$collections_Picky_sync_Arc_collections_Picky_collections_own_nes_closure17(_470, (p13: Picky.Picky): rs.Arc<Picky.Picky> => {
+		const _325: Picky.Picky = Picky.clone$Clone(p13);
+		return new rs.Arc(_325);
 	});
-	const _586: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
-	const _585: rs.Iter<rs.Slice<Picky.Picky>> = rs.sliceChunks(_586, 1);
-	const _584: rs.Iter<rs.Cow<Picky.Picky>> = rs.iterMap(_585, (a02: rs.Slice<Picky.Picky>): rs.Cow<Picky.Picky> => {
+	const _466: boolean = rs.eqSlice(rs.eqArc((a32: Picky.Picky, b32: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a32, b32);
+	}, true))(shared, _469);
+	putEq(_466, log, out);
+	rs.dropVec(_469);
+	const _476: [rs.Arc<Picky.Picky>, rs.u8] = [rs.arcClone(arc), 0];
+	const part28 = rs.sliceFrom(b.items);
+	const _482: Picky.Picky = one(part28, 0);
+	const _480: [rs.Arc<Picky.Picky>, rs.u8] = [new rs.Arc(_482), 0];
+	const _474: boolean = !rs.eqTuple([rs.eqArc((a33: Picky.Picky, b33: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a33, b33);
+	}, true), rs.same])(_476, _480);
+	putEq(_474, log, out);
+	drop$tuple2_sync_Arc_collections_Picky_u8(_480);
+	drop$tuple2_sync_Arc_collections_Picky_u8(_476);
+	const _492: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _491: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_492);
+	const _496: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _495: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_496);
+	const _489: boolean = rs.eqSeq((a34: Picky.Picky, b34: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a34, b34);
+	})(_491, _495);
+	putEq(_489, log, out);
+	const _503: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _502: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_503);
+	const _507: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _506: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_507);
+	const _500: boolean = !rs.eqSeq((a35: Picky.Picky, b35: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a35, b35);
+	})(_502, _506);
+	putEq(_500, log, out);
+	const _514: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _513: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_514);
+	const _511: boolean = rs.eqSeq((a36: Picky.Picky, b36: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a36, b36);
+	})(_513, b);
+	putEq(_511, log, out);
+	const _522: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _521: rs.VecDeque<Picky.Picky> = wrapped$collections_Picky(_522);
+	const _526: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _519: boolean = rs.eqSeq((a37: Picky.Picky, b37: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a37, b37);
+	})(_521, _526);
+	putEq(_519, log, out);
+	const part29 = rs.sliceFrom(a.items);
+	const _532: [Picky.Picky] = [one(part29, 0)];
+	const part30 = rs.sliceFrom(b.items);
+	const _540: [Picky.Picky] = [one(part30, 0)];
+	const _530: boolean = !rs.eqTuple([Picky.eq$cmp_PartialEq])(_532, _540);
+	putEq(_530, log, out);
+	const part31 = rs.sliceFrom(a.items);
+	const _551: Picky.Picky = one(part31, 1);
+	const part32 = rs.sliceFrom(b.items);
+	const _558: Picky.Picky = one(part32, 1);
+	const _549: boolean = Picky.eq$cmp_PartialEq(_551, _558);
+	putEq(_549, log, out);
+	const _568: rs.Cow<Picky.Picky> = new rs.Borrowed(rs.sliceFrom(a.items));
+	const _567: [rs.Cow<Picky.Picky>, rs.Cow<Picky.Picky>] = [_568, rs.vecFrom(b.items.map(Picky.clone$Clone))];
+	const ca: rs.Cow<Picky.Picky> = _568;
+	const cb: rs.Cow<Picky.Picky> = _567[1];
+	const _575: boolean = rs.eqSlice((a38: Picky.Picky, b38: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a38, b38);
+	})(rs.cowSlice(ca), rs.cowSlice(cb));
+	putEq(_575, log, out);
+	const _580: boolean = !rs.eqSlice((a39: Picky.Picky, b39: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a39, b39);
+	})(rs.cowSlice(ca), rs.cowSlice(cb));
+	putEq(_580, log, out);
+	const _589: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _585: boolean = rs.eqSlice((a40: Picky.Picky, b40: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a40, b40);
+	})(rs.cowSlice(ca), _589);
+	putEq(_585, log, out);
+	const _593: boolean = !rs.eqSlice((a41: Picky.Picky, b41: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a41, b41);
+	})(rs.cowSlice(cb), a);
+	putEq(_593, log, out);
+	const _598: boolean = rs.eqSlice((a42: Picky.Picky, b42: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a42, b42);
+	})(b, rs.cowSlice(ca));
+	putEq(_598, log, out);
+	const _606: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const _603: boolean = !rs.eqSlice((a43: Picky.Picky, b43: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a43, b43);
+	})(_606, rs.cowSlice(cb));
+	putEq(_603, log, out);
+	const _612: rs.Slice<Picky.Picky> = rs.cowSlice(cb);
+	const _614: rs.Slice<Picky.Picky> = rs.sliceFrom(pa);
+	const _611: boolean = rs.eqSlice((a44: Picky.Picky, b44: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a44, b44);
+	})(_612, _614);
+	putEq(_611, log, out);
+	const _617: rs.Slice<Picky.Picky> = rs.sliceFrom(a.items);
+	const owned: rs.Vec<rs.Cow<Picky.Picky>> = each$collections_Picky_borrow_Cow_slice_collections_Picky_collections_own_nes_closure18(_617, (p14: Picky.Picky): rs.Cow<Picky.Picky> => {
+		const _412: Picky.Picky[] = [Picky.clone$Clone(p14)];
+		return rs.vecFrom(_412);
+	});
+	const _622: rs.Slice<Picky.Picky> = rs.sliceFrom(b.items);
+	const _621: rs.Iter<rs.Slice<Picky.Picky>> = rs.sliceChunks(_622, 1);
+	const _620: rs.Iter<rs.Cow<Picky.Picky>> = rs.iterMap(_621, (a02: rs.Slice<Picky.Picky>): rs.Cow<Picky.Picky> => {
 		return new rs.Borrowed(a02);
 	});
-	const borrowed: rs.Vec<rs.Cow<Picky.Picky>> = rs.iterToVec(_584, undefined, 12, true);
-	const _589: boolean = !rs.eqSlice(rs.cowBy(rs.eqSlice((a41: Picky.Picky, b41: Picky.Picky): boolean => {
-		return !Picky.ne$cmp_PartialEq(a41, b41);
+	const borrowed: rs.Vec<rs.Cow<Picky.Picky>> = rs.iterToVec(_620, undefined, 12, true);
+	const _625: boolean = !rs.eqSlice(rs.cowBy(rs.eqSlice((a45: Picky.Picky, b45: Picky.Picky): boolean => {
+		return !Picky.ne$cmp_PartialEq(a45, b45);
 	})))(owned, borrowed);
-	putEq(_589, log, out);
+	putEq(_625, log, out);
 	rs.dropVec(shared);
 	floated[Symbol.dispose]();
 	arc[Symbol.dispose]();
