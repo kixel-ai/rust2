@@ -322,30 +322,32 @@ Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retir
 
 ## Nix builds for moq
 
-Decided on 2026-10-26: moq explores crate2nix, and keeps its crane layers as they are.
+moq builds its release packages with crate2nix (`nix/crates.nix` on the generated `rs/Cargo.nix`), a derivation per crate so the Nix store itself is the cache, and dropped crane.
+`just bench-nix` measures those builds (`moq-relay`, then `moq-cli`) against cargo through mbx, in retired instructions, at the moq pin, features, and rustflags in [nix.toml](nix.toml) and [nix.nix](nix.nix):
 
-A since-deleted `just bench-nix` measured moq's Nix release builds (`moq-relay`, then `moq-cli`) in CPU time, built each way they could share compilations:
+- `crate2nix`: moq's flake package as it is; [nix.nix](nix.nix) evaluates moq's overlay on its locked nixpkgs to the same derivation as `nix build github:moq-dev/moq#moq-relay`. It builds in a private store that substitutes only cache.nixos.org, so no moq crate comes from nix.moq.dev.
+- `cargo-mbx`: `mbx build --release` outside Nix, with the same toolchain, a fresh target directory per build, and a private mbx store and config, with no remote cache and no incremental state, as a CI runner builds.
 
-- `crane`: moq's flake as it is, a dependency layer and a workspace layer per package.
-- `crane-mbx`: the same packages with no dependency layer, every compilation going through mbx on a store mounted into the sandbox.
-- `crate2nix`: a derivation per crate, from `crate2nix generate`, so the Nix store itself is the cache.
-- `cargo-mbx`: cargo through mbx outside Nix, with a fresh target directory per build.
+The scenarios run in order on each variant's store, so only the first is cold: `clean` builds the first package from nothing, `second-package` the second, `edit-hub` the first after a function appended to moq-net's crate root, and `lock-bump` the first after `cargo update` of one dependency (crate2nix also reruns `crate2nix generate`, as `just rs cargo-nix` does). `just bench-nix --variant NAME` runs one variant, and each run writes `target/bench/nix/<UTC time>/report.md`.
 
-Its scenarios ran in order on a private store, so only the first was cold: `clean` builds the first package from nothing, `second-package` the second, `edit-hub` the first after the moq-net body edit, and `lock-bump` the first after `cargo update` of one dependency.
+Measured on 2026-12-12 on a busy 32-CPU Ryzen 9 9950X, in billions of instructions, at moq [`1a0f186`](https://github.com/moq-dev/moq/commit/1a0f18616603d30f80480c8ee7197d3c1d5844eb), with mbx 2.0.1 and crate2nix 0.15.0:
 
-Measured on 2026-10-25 and 2026-10-26 on a busy 32-CPU host, in billions of instructions, at moq [`011402e`](https://github.com/moq-dev/moq/commit/011402e005f6c8efeff07c46535fa2cfa95f021e):
-
-| scenario | crane | crane-mbx | crate2nix | cargo-mbx |
+| scenario | crate2nix | cargo-mbx | crate2nix over cargo-mbx | compiled (crate2nix / cargo-mbx) |
 | --- | ---: | ---: | ---: | ---: |
-| `clean` | 3681 | 3377 | 4672 | 3378 |
-| `second-package` | 5926 | 3945 | 6999 | 3924 |
-| `edit-hub` | 1365 | 1351 | 1509 | 1276 |
-| `lock-bump` | 3681 | 1123 | 1255 | 1113 |
-| total, evaluation included | 14756 | 9894 | 14538 | 9692 |
+| `clean` | 4410 | 3822 | +15% | 287 / 362 |
+| `second-package` | 6231 | 4964 | +26% | 243 / 265 |
+| `edit-hub` | 1990 | 1913 | +4% | 8 / 9 |
+| `lock-bump` | 1485 | 1386 | +7% | 13 / 14 |
+| total | 14154 | 12085 | +17% | |
 
-- A lockfile bump costs crane a full dependency rebuild; the per-crate caches rebuild hyper and the 12 crates above it, about a third of crane's cost, most of it moq-relay's fat-LTO link.
-- moq-cli shares 285 of its 548 compilations with moq-relay; the rest are crates or feature sets moq-relay does not build. crane shares none, and its dependency layer runs a `cargo check` of every dependency before building them.
-- crate2nix costs 27% more than crane on a clean build and 18% more on the second package. Cargo compiles a dependency that only fat LTO reads to bitcode alone, and build scripts and proc macros at opt-level 0; buildRustCrate compiles every crate to machine code and bitcode at opt-level 3.
+crate2nix's total includes 37 billion instructions of Nix evaluation, the first of it populating the empty store; `crate2nix generate` took 3.5 CPU seconds at the pinned lockfile and 0.4 after the bump.
+
+- In October (moq [`011402e`](https://github.com/moq-dev/moq/commit/011402e005f6c8efeff07c46535fa2cfa95f021e), mbx 1.x, before `nix/crates.nix` built proc macros and build scripts at opt-level 0 and dependencies to bitcode alone), unpatched crate2nix (14538) ran 50% over cargo-mbx (9692), crane 52% (14756), and crane-mbx 2% (9894). The moq rev, mbx, and harness all changed since, so only the ratios compare: the gap narrowed from 50% to 17%.
+- Most of what remains is likely `hostKeys`, which the benchmark does not vary. crate2nix gives a crate one derivation for host and target, so `nix/crates.nix` compiles every crate a build script or proc macro anywhere in the workspace reaches to optimized machine code, where cargo compiles the target copy to bitcode alone and a host copy, only when that package needs one, at opt-level 0. The set spans the whole workspace (478 crates, 67 of them proc macros, including runtime crates such as `ring`, `hashbrown`, and `zerovec`), so in `moq-relay`'s closure 185 of 288 crate derivations are optimized machine code and only 80 are bitcode alone. cargo runs more compilations on the clean build (362 mbx actions against 287 crate derivations, not directly comparable counts), and still fewer instructions.
+- `second-package` widens the gap most: moq-cli's own crates and feature sets rebuild in both, and each crate2nix crate costs more.
+- An edit or a lockfile bump rebuilds about as many crates either way, so both cost within 7%; the difference is per-crate cost, not invalidation.
+- mbx serves none of the Nix builds: the sandbox keeps its store out unless one is mounted past it, as October's crane-mbx did at the cost of the sandbox's reproducibility.
+- The upkeep crate2nix adds is `rs/Cargo.nix`, regenerated and committed with each lockfile or manifest change (`just check` fails while it is stale), at a few CPU seconds a regeneration.
 
 ## Dev dynamic linking and mbx's uncached compilations
 

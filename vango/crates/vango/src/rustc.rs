@@ -5,8 +5,8 @@ use std::{
 	path::{Path, PathBuf},
 };
 
+use crate::package::{CrateType, Package, TargetKind};
 use anyhow::{Context, Result, bail};
-use cargo_metadata::{CrateType, Package, TargetKind};
 use cargo_platform::Cfg;
 
 use crate::{
@@ -82,7 +82,7 @@ pub fn compile(
 
 	let test = unit.mode == Mode::Test;
 	if test {
-		if workspace.custom_harness(&unit.package, &unit.target) {
+		if !unit.target.harness {
 			args.extend(["--cfg".into(), "test".into()]);
 		} else {
 			args.push("--test".into());
@@ -413,7 +413,7 @@ pub fn package_env(session: &Session, package: &Package, unit: &Unit) -> Result<
 			env.insert(name.clone(), value.value.clone());
 		}
 	}
-	let manifest = package.manifest_path.as_std_path();
+	let manifest = package.manifest_path.as_path();
 	let dir = manifest.parent().context("manifest has no directory")?;
 	let version = &package.version;
 	let mut set = |name: &str, value: String| {
@@ -526,7 +526,6 @@ pub fn script_run(
 		.manifest_path
 		.parent()
 		.context("manifest has no directory")?
-		.as_std_path()
 		.to_owned();
 	Ok(Invocation {
 		program: script.to_owned(),
@@ -555,7 +554,7 @@ pub fn doctest(
 		"--test".into(),
 		source_path(session, unit)?,
 		"--test-run-directory".into(),
-		dir.to_string(),
+		utf8(dir)?.to_owned(),
 	];
 	args.extend(target_args(layouts, unit.kind, platform)?);
 	if is_proc_macro(package) {
@@ -622,7 +621,7 @@ pub fn doctest(
 
 /// The source path as Cargo passes it: relative to the workspace root when inside it.
 fn source_path(session: &Session, unit: &Unit) -> Result<String> {
-	let path = unit.target.src_path.as_std_path();
+	let path = unit.target.src_path.as_path();
 	let path = path.strip_prefix(&session.workspace.root).unwrap_or(path);
 	Ok(utf8(path)?.to_owned())
 }

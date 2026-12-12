@@ -7,8 +7,8 @@
 
 use std::{collections::BTreeMap, env};
 
+use crate::package::Package;
 use anyhow::{Context, Result, bail};
-use cargo_metadata::Package;
 use serde::Deserialize;
 use toml::{Table, Value};
 

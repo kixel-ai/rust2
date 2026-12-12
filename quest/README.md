@@ -10,7 +10,7 @@ Keep the repository's living work organized as visible, versioned quests, groupe
 - **m1** holds work with a consumer waiting on it now:
   - [repo-restructure](/quest/m1/repo-restructure/README.md) (stable-root workspace flip + `nightly/` isolation, shared `step/` harness, `ffi/pack` + `oxc` + Rust surfaces, `xtask/`, and modular `nix/` + generated `mise.windows.toml`),
   - [rust2-ffi](/ffi/README.md) (`ffi-split`, `ffi-refs`, `ffi-native-surfaces`, `ffi-rs`, and v1 fixes) for `moq`'s binding switch and `kixel-ai/code`,
-  - [web](/quest/m1/web/README.md) (`unload()`, `+simd128`, `kio-timers`, `@rust2/std` Web Platform ergonomics, and Web Streams),
+  - [web](/quest/m1/web/README.md) (`unload()`, `+simd128`, `@rust2/std` Web Platform ergonomics, and Web Streams),
   - [ts-simplify](/quest/m1/ts-simplify/README.md) (pure safe-Rust DOM/orchestration translator sharing `@rust2/std` ABI 2 alongside `rust2-wasm`),
   - [rust2-release](/release/README.md) (fast Rust workspace releaser replacing `release-plz`), and
   - [vango](/quest/m1/vango/README.md) (stock-`rustc` Cargo replacement and fleet-CPU build/test orchestrator).

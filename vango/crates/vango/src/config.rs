@@ -21,10 +21,7 @@ const INERT: &[&str] = &[
 	"http",
 	"install",
 	"net",
-	"patch",
-	"registries",
 	"registry",
-	"source",
 	"term",
 ];
 
@@ -114,6 +111,11 @@ impl Config {
 				"env" => config.env_table(value)?,
 				"target" => config.target_tables(value)?,
 				"profile" => config.profiles = table_of(value, "profile")?,
+				// vango reads `[patch]` and `[source]` from manifests only, and crates.io only.
+				"patch" | "source" if table_of(value.clone(), &key)?.is_empty() => {}
+				"patch" => bail!("vango does not support `[patch]` in configuration; put it in the root manifest"),
+				"source" => bail!("vango does not support source replacement (`[source]`)"),
+				"registries" => registries(value)?,
 				"unstable" => config.unstable(value)?,
 				key if INERT.contains(&key) => {}
 				key => bail!("vango does not support the `{key}` configuration table"),
@@ -195,6 +197,9 @@ impl Config {
 
 	/// Apply `CARGO_*` variables, which take precedence over every file.
 	fn environment(&mut self) -> Result<()> {
+		if let Some(protocol) = var("CARGO_REGISTRIES_CRATES_IO_PROTOCOL") {
+			sparse(&protocol)?;
+		}
 		if let Some(value) = var("RUSTC").or_else(|| var("CARGO_BUILD_RUSTC")) {
 			self.rustc = value.into();
 		}
@@ -400,6 +405,30 @@ fn check_triple(triple: &str) -> Result<()> {
 
 fn triple_env_name(triple: &str) -> String {
 	triple.replace('_', "-")
+}
+
+/// `[registries]`: alternate registries are refused where a dependency names one, so only
+/// crates.io's protocol, which decides where its packages unpack, matters here.
+fn registries(value: Value) -> Result<()> {
+	for (name, registry) in table_of(value, "registries")? {
+		if name != "crates-io" {
+			continue;
+		}
+		for (key, value) in table_of(registry, "registries.crates-io")? {
+			match key.as_str() {
+				"protocol" => sparse(&string_of(value, "registries.crates-io.protocol")?)?,
+				key => bail!("vango does not support `registries.crates-io.{key}`"),
+			}
+		}
+	}
+	Ok(())
+}
+
+fn sparse(protocol: &str) -> Result<()> {
+	if protocol != "sparse" {
+		bail!("vango reads crates.io packages fetched over the sparse protocol, not `{protocol}`");
+	}
+	Ok(())
 }
 
 /// `CARGO_HOME`, defaulting to `~/.cargo`.
