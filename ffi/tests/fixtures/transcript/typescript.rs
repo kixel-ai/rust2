@@ -1173,18 +1173,13 @@ impl Emitter<'_> {
 	}
 
 	fn binary(&mut self, op: Op, a: &Expr, b: &Expr) -> String {
-		let ty = unref(&a.ty).base().clone();
 		let (x, y) = (self.expr(a), self.expr(b));
 		let (x, y) = (self.lent(a, x), self.lent(b, y));
-		// A `NonZero` computes on its integer, then is checked again as it is made.
-		if let Some(int) = held(&ty) {
-			let v = self.arith(op, &format!("{x}.value"), &format!("{y}.value"), &int);
-			return match op {
-				Op::Add | Op::Sub | Op::Mul | Op::Rem => format!("std.nonZero({v})"),
-				_ => v,
-			};
-		}
-		self.arith(op, &x, &y, &ty)
+		// A `NonZero` on either side computes on its integer: Rust gives it no `+`, `-`, or
+		// `*`, and `n % nonzero` is a plain integer, so no result is a `NonZero` again.
+		let (x, xi) = unheld(a, x);
+		let (y, yi) = unheld(b, y);
+		self.arith(op, &x, &y, &xi.or(yi).unwrap_or_else(|| unref(&a.ty).base().clone()))
 	}
 
 	/// `op` of `x` and `y`, each a value of `ty`, which holds no `NonZero`.
@@ -1494,6 +1489,14 @@ fn held(ty: &Type) -> Option<Type> {
 		Type::NonZeroU128 => Some(Type::U128),
 		Type::NonZeroI128 => Some(Type::I128),
 		_ => None,
+	}
+}
+
+/// `v`, of `e`'s type, as the integer it holds where that is a `NonZero`, and that integer's type.
+fn unheld(e: &Expr, v: String) -> (String, Option<Type>) {
+	match held(unref(&e.ty).base()) {
+		Some(int) => (format!("{v}.value"), Some(int)),
+		None => (v, None),
 	}
 }
 

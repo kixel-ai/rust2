@@ -295,9 +295,10 @@ export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
 * Rust's text, a `String` or a `&str`: its UTF-8, checked once as it is made, by
 * [str] of a string, which throws for a lone surrogate, which UTF-8 has no form of, or by
 * [strFromUtf8] of bytes, which throws unless they are UTF-8. So a call taking one copies
-* its bytes into Rust and checks nothing. `toString()` gives the string, and `utf8()` a copy
-* of its bytes. Two compare as Rust's text does only by their strings: as objects, `===`
-* compares their identity.
+* its bytes into Rust with no check or encoding in JavaScript; Rust's shared glue still
+* checks them. `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
+* as Rust's text does only by their strings: as objects, `===` compares their identity. A
+* private field crosses no `postMessage`, so send `String(s)` or `s.utf8()` to a worker.
 */
 export declare class Str {
 	#private;
