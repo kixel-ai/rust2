@@ -11,7 +11,9 @@ Decided with the maintainer on 2026-11-12, in the quest audit: ✅ a recurring b
 every six weeks, one Rust release cycle. Nothing ends the recurrence while a driver here
 links `rustc_private`. The period is the maintainer's to change.
 
-- Each run: bump the toolchain file and the overlay, port every driver to rustc's changed
+- Each run: bump the toolchain file, the launcher's `CHANNEL`
+  (`nightly/driver/launch/src/lib.rs`, which `sh/canary.sh` rewrites with it), and the
+  overlay, port every driver to rustc's changed
   internals and std's changed behavior, and pass `just gate`. Differential output must
   not change. A code snapshot that moves is a finding to explain in the PR, by its cause,
   before it is regenerated.
@@ -26,8 +28,8 @@ links `rustc_private`. The period is the maintainer's to change.
   quest's.
 - The finishing PR re-creates this file at the same path with a `Scheduled` date six
   weeks later and carries forward what the run learned.
-- Once [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) publish `rust2-driver` and
-  `rust2-ts` to crates.io, mark the bump commit breaking (`!:`) so `rust2-release`
+- Once [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) publish `rust2-driver-launch`,
+  `rust2-driver`, and `rust2-ts` to crates.io, mark the bump commit breaking (`!:`) so `rust2-release`
   advances the shared-minor group to `0.(MINOR+1).0`.
 
 What the 2026-10-15 to 2026-11-12 run learned:
