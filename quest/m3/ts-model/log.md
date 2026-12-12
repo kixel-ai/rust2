@@ -14,8 +14,8 @@ in JS. The fast build retains the proved lock-free log and raw segment.
 
 Advance the [model fixture](/nightly/ts/fixtures/model/Cargo.toml) and lockfile to
 the landed revision with [explicit IDs](https://github.com/moq-dev/moq/pull/10624)
-and safe storage. Set `default-features = false` on moq-net and on the matching
-direct kio dependency. Check the resolved normal graph for both fixture targets,
+and safe storage. Keep `default-features = false` on moq-net, the fixture's only direct moq dependency,
+which forwards to kio. Check the resolved normal graph for both fixture targets,
 including the kixel-net edge. Fail if either fast path or the log's epoch
 dependency is selected. Prove the check catches a second edge enabling fast.
 Keep the codec canary green.

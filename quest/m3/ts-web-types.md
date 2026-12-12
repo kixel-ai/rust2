@@ -12,7 +12,7 @@ directly, with the same behavior as the Rust caller in a browser.
 Confine the browser binding exception to generic types with a direct web or JS
 equivalent. Reject per-consumer bindings and private implementation substitutes.
 
-Put `rust2-web` under `ts/web/` in rust2, beside the translator and its browser
+Put `rust2-web` under `nightly/ts/web/` in rust2, beside the translator and its browser
 tests. Start with a safe Rust surface over `web-sys`'s `EncodedVideoChunk`.
 Reuse the [wasm-bindgen import lowering](/quest/m2/ts-wasm-bindgen.md) for
 the JS constructor, getters and `copyTo`. Keep checks and conversions in Rust.
