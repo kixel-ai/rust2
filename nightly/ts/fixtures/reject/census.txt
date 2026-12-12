@@ -497,8 +497,8 @@ reject/src/statics.rs:statics+1:11: raw pointer dereference is not supported
 reject/src/strs.rs:cow_borrowed+1:2: unsupported call to `std::borrow::Cow::<'_, str>::is_borrowed`
 reject/src/strs.rs:cow_bytes+1:2: unsupported call to `std::borrow::Cow::<'_, [u8]>::is_borrowed`
 reject/src/strs.rs:cow_made+2:53: constructing `std::borrow::Cow<'_, std::sync::Arc<u8>>`
-reject/src/strs.rs:str_bytes_mut+1:13: unsupported call to `bytemuck::core::str::<impl str>::as_bytes_mut`
-reject/src/strs.rs:str_bytes_mut+2:13: `bytemuck::core::str::<impl str>::get_unchecked_mut` with a mutable reference to a value JS copies, which its mapping would copy
+reject/src/strs.rs:str_bytes_mut+1:13: unsupported call to `core::str::<impl str>::as_bytes_mut`
+reject/src/strs.rs:str_bytes_mut+2:13: `core::str::<impl str>::get_unchecked_mut` with a mutable reference to a value JS copies, which its mapping would copy
 reject/src/strs.rs:str_from_bytes_mut+1:20: `std::str::from_utf8_mut` with a mutable reference to a value JS copies, which its mapping would copy
 reject/src/values.rs:Beside+0:1: union `values::Beside` is not supported
 reject/src/values.rs:Bits+0:1: union `values::Bits` is not supported
@@ -513,8 +513,8 @@ reject/src/values.rs:Sprawl+0:1: `values::Sprawl<S>` is not supported: it holds 
 reject/src/values.rs:Spread+0:1: `values::Spread<S>` is not supported: it holds itself at ever other arguments, whose projections name new instances or projections past the crate's recursion limit
 reject/src/values.rs:addr_parsed+0:32: unsupported type `std::net::AddrParseError` from another crate
 reject/src/values.rs:addr_parsed+0:32: unsupported type `std::net::Ipv4Addr` from another crate
-reject/src/values.rs:addr_parsed+1:4: unsupported call to `bytemuck::core::str::<impl str>::parse::<std::net::Ipv4Addr>`
-reject/src/values.rs:ascii_octal+1:4: unsupported call to `bytemuck::core::num::<impl u8>::is_ascii_octdigit`
+reject/src/values.rs:addr_parsed+1:4: unsupported call to `core::str::<impl str>::parse::<std::net::Ipv4Addr>`
+reject/src/values.rs:ascii_octal+1:4: unsupported call to `core::num::<impl u8>::is_ascii_octdigit`
 reject/src/values.rs:beside+1:11: a field of union `values::Beside<T>` read apart from its place
 reject/src/values.rs:bits+1:10: union construction is not supported
 reject/src/values.rs:bits+2:11: a field of union `values::Bits` read apart from its place
@@ -544,7 +544,7 @@ reject/src/values.rs:projected_deep+0:23: `values::Links<values::Succ<values::Su
 reject/src/values.rs:projected_flow+0:23: `values::Flowing<u8>` is not supported: its field `flow` is `std::ops::ControlFlow<<S as values::Breaks>::Break, u8>`, typed as a result that breaks with `<S as values::Breaks>::Break`, which `std::ops::ControlFlow<std::option::Option<!>, u8>` is not, as it breaks with what `?` makes
 reject/src/values.rs:projected_fork+0:38: `values::Fork<values::Wrapped<u8>>` is not supported: its projections' values nest instances past the crate's recursion limit
 reject/src/values.rs:projected_fork+1:2: `values::Fork<values::Wrapped<u8>>` is not supported: its projections' values nest instances past the crate's recursion limit
-reject/src/values.rs:projected_fork+1:7: `values::Fork<values::Wrapped<u8>>` is not supported: its projections' values nest instances past the crate's recursion limit, in `bytemuck::core::bool::<impl bool>::then_some`
+reject/src/values.rs:projected_fork+1:7: `values::Fork<values::Wrapped<u8>>` is not supported: its projections' values nest instances past the crate's recursion limit, in `core::bool::<impl bool>::then_some`
 reject/src/values.rs:projected_fork+1:17: `values::Fork<values::Wrapped<u8>>` is not supported: its projections' values nest instances past the crate's recursion limit
 reject/src/values.rs:projected_fork+1:23: `values::Fork<values::Wrapped<u8>>` is not supported: its projections' values nest instances past the crate's recursion limit, in `std::option::Option::<std::option::Option<T>>::flatten`
 reject/src/values.rs:projected_future+0:25: `values::Awaiting<u8>` is not supported: its field `future` holds a future of `std::task::Poll<u8>`, which can be `rs.Pending`, as the future's own `Pending` is
