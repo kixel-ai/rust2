@@ -82,6 +82,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		holders: BTreeMap::new(),
 		payload: String::new(),
 		fixed: BTreeMap::new(),
+		tuples: HashMap::new(),
 	};
 	for name in g.classes.values() {
 		g.names.insert(name.clone(), "a type".to_string());
@@ -363,6 +364,9 @@ struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
 	classes: HashMap<String, String>,
+	/// Each noncopyable tuple's struct, by its [`Gen::layout`], since C names alike tuples
+	/// Swift holds apart, as `(T, Vec<u32>)` and `(T, [u32; 2])`.
+	tuples: HashMap<String, String>,
 	/// The types, then the top-level functions and constants, then `Native`'s additions.
 	types: String,
 	top: String,
@@ -440,6 +444,13 @@ impl<'a> Gen<'a> {
 	/// spells it and [`abi::assert_apart`] checks.
 	fn distinct(&self, rust: &str, members: &[String]) {
 		abi::assert_apart(rust, "Swift", members, |a, b| a == b);
+	}
+
+	/// The Swift types of a noncopyable tuple's `elements`, which tell its struct apart from
+	/// another C names alike.
+	fn layout(&self, elements: &[Type]) -> String {
+		let types: Vec<String> = elements.iter().map(|e| self.sw(&strip_nested_refs(e))).collect();
+		types.join(", ")
 	}
 
 	/// Whether Swift's value of `ty` is noncopyable: it holds an object's struct.
@@ -601,7 +612,12 @@ impl<'a> Gen<'a> {
 			Type::Tuple(elements) => match &elements[..] {
 				// Swift has no tuple of one: it is its element, which loses nothing.
 				[element] => self.sw(element),
-				elements if self.unique(ty) => self.class(&abi.tuple(elements)),
+				elements if self.unique(ty) => {
+					let layout = self.layout(elements);
+					let name = self.tuples.get(&layout);
+					name.unwrap_or_else(|| panic!("no struct for the tuple `({layout})`"))
+						.clone()
+				}
 				elements => {
 					let elements: Vec<String> = elements.iter().map(|e| self.sw(e)).collect();
 					format!("({})", elements.join(", "))
@@ -1021,7 +1037,7 @@ impl<'a> Gen<'a> {
 		let methods = (api.records.iter().flat_map(|r| &r.methods))
 			.chain(api.enums.iter().flat_map(|e| &e.methods))
 			.chain(api.objects.iter().flat_map(|o| &o.methods));
-		let mut tuples = BTreeMap::new();
+		let mut tuples = Vec::new();
 		for function in api.functions.iter().chain(methods) {
 			let types = (function.params.iter().map(|p| &p.ty))
 				.chain([&function.ok])
@@ -1032,7 +1048,7 @@ impl<'a> Gen<'a> {
 						&& elements.len() > 1
 						&& self.unique(ty)
 					{
-						tuples.insert(abi.tuple(elements), elements.clone());
+						tuples.push(elements.iter().map(strip_nested_refs).collect::<Vec<_>>());
 					}
 				});
 			}
@@ -1041,17 +1057,40 @@ impl<'a> Gen<'a> {
 		for (n, unique) in self.fixed_arrays() {
 			self.fixed_array(n, unique);
 		}
-		// Each named before any is written, since one tuple's fields may name another.
-		for c in tuples.keys() {
-			let name = self.claim(&self.class(c), &[], format!("the tuple `{c}`"));
-			self.locked.insert(
-				format!("tuple {}", abi.spell(&Type::Tuple(tuples[c].clone()))),
-				name.clone(),
-			);
-			self.classes.insert(c.clone(), name);
+		// Each named before any is written, since one tuple's fields may name another: those
+		// it holds first, as its layout spells their names. Tuples C names alike but Swift
+		// holds apart take the C name's struct name in the order of their layouts, a `_` past
+		// the one before, whatever order the export holds them in.
+		let nested = |elements: &[Type]| {
+			let mut n = 0;
+			for e in elements {
+				crate::ir::each(e, &mut |ty| {
+					n += usize::from(matches!(ty, Type::Tuple(inner) if inner.len() > 1 && self.unique(ty)));
+				});
+			}
+			n
+		};
+		let mut tuples: Vec<(usize, String, Vec<Type>)> =
+			tuples.into_iter().map(|e| (nested(&e), abi.tuple(&e), e)).collect();
+		tuples.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+		let mut named = Vec::new();
+		for group in tuples.chunk_by(|a, b| (a.0, &a.1) == (b.0, &b.1)) {
+			let c = &group[0].1;
+			let mut layouts: BTreeMap<String, &Vec<Type>> = BTreeMap::new();
+			for (_, _, elements) in group {
+				layouts.entry(self.layout(elements)).or_insert(elements);
+			}
+			for (layout, elements) in layouts {
+				let name = self.claim(&self.class(c), &[], format!("the tuple `({layout})`"));
+				let key = format!("tuple {}", abi.spell(&Type::Tuple(elements.clone())));
+				self.locked.insert(format!("{key} / as ({layout})"), name.clone());
+				self.locked.insert(key, name.clone());
+				self.tuples.insert(layout, name.clone());
+				named.push((name, elements.clone()));
+			}
 		}
-		for (c, elements) in &tuples {
-			self.tuple(c, elements);
+		for (name, elements) in &named {
+			self.tuple(name, elements);
 		}
 		for (c, n) in &abi.arrays {
 			// Its bytes inline, in C's struct, as `InlineArray` would hold them from macOS 26.
@@ -1186,8 +1225,7 @@ impl<'a> Gen<'a> {
 
 	/// The struct of a tuple holding an object's struct, which a Swift tuple cannot hold:
 	/// its fields `_0`, `_1`, ... are the tuple's elements.
-	fn tuple(&mut self, c: &str, elements: &[Type]) {
-		let name = self.class(c);
+	fn tuple(&mut self, name: &str, elements: &[Type]) {
 		let types: Vec<String> = elements.iter().map(|e| self.sw(e)).collect();
 		let fields: String = (types.iter().enumerate())
 			.map(|(n, sw)| format!("\tpublic var _{n}: {sw}\n"))

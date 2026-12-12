@@ -452,6 +452,29 @@ impl Counter {
 		let halves = [self.value as u32, (self.value >> 32) as u32];
 		(self, halves)
 	}
+
+	/// The counter and its value's halves in a list: a tuple whose C name `halves`' shares,
+	/// which Swift holds as a struct apart from `halves`'.
+	pub fn halves_listed(self) -> (Counter, Vec<u32>) {
+		let (counter, halves) = self.halves();
+		(counter, halves.to_vec())
+	}
+}
+
+/// `named`'s counter and names, sorted: tuples of an object and a map whose C names share
+/// one stem, which Swift holds as a `Dictionary` and a list apart.
+pub fn names_sorted(
+	named: (Counter, std::collections::HashMap<u32, String>),
+) -> (Counter, std::collections::BTreeMap<u32, String>) {
+	(named.0, named.1.into_iter().collect())
+}
+
+/// `named`'s counter and names as pairs, in order, if any: tuples beside `names_sorted`'s
+/// that C names alike, in an `Option`, so each is a C struct.
+pub fn names_listed(
+	named: Option<(Counter, std::collections::BTreeMap<u32, String>)>,
+) -> Option<(Counter, Vec<(u32, String)>)> {
+	named.map(|(counter, names)| (counter, names.into_iter().collect()))
 }
 
 /// What only Kotlin exports: a method taking the env of the Java thread calling.

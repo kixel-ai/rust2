@@ -361,7 +361,8 @@ and Swift a tuple's struct, keyed by kind and Rust path, as `type api::Point / f
 and old and new names at the item's span. An error type's exception class is known by its
 error type and the type the language holds it as, since Kotlin's `UShortArray` and
 `List<UShort>` may share one error type: one added beside another adds a class, and a
-native type respelled or gone breaks nothing while a class still bears its old name. Staged `--api` files have no binding names; a
+native type respelled or gone breaks nothing while a class still bears its old name. Swift's
+tuple struct is known the same way, by its Rust spelling and its elements' Swift types. Staged `--api` files have no binding names; a
 baseline must be a complete export. An older baseline without name tables still has its
 structure checked, reporting each break before the error that it lacks names, so its
 re-export with this version accepts no break that check would have caught. A binding
@@ -1480,7 +1481,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   shares an `Arc`'s object or moves an owned one's value into a new `Arc` once, after which
   a call on it throws. A tuple holding one is a generated struct, `TupleStringCounter`, whose
   fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
-  `UniqueArray`. Since an optional holds one only by consuming it, an `Option<&T>` of one
+  `UniqueArray`. Tuples C names alike but Swift holds apart, as `(Counter, [u32; 2])` and
+  `(Counter, Vec<u32>)`, each take the name in the order of their elements' Swift types,
+  a `_` past the one before: `TupleCounterVecU32` and `TupleCounterVecU32_`. Since an optional holds one only by consuming it, an `Option<&T>` of one
   is an overload with and without it, labelled by its name, as a defaulted argument is:
   `clamped()`, `clamped(low:)`, `clamped(high:)` and `clamped(low:high:)`, up to two per
   function; `Option<&mut T>` is `inout T?`. `Clone` is `clone()`, and `PartialEq` is `==`, which Swift 6.4 makes

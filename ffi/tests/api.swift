@@ -480,6 +480,20 @@ func checks() {
 				== "a refused: x, b refused: y",
 			"reasons moves a struct and a class out of a list and an option"
 		)
+		// Tuples C names alike, as a list and an array do, are each a struct of their own.
+		let fixed = try! Counter.new("h", (7 << 32) | 5).halves()
+		let listed = try! Counter.new("l", (7 << 32) | 5).halvesListed()
+		check(fixed._1.items == [5, 7] && listed._1 == [5, 7], "a list and an array beside a class cross apart")
+		check(try! fixed._0.get() == listed._0.get(), "each tuple keeps its class")
+		// As are a map Swift holds as a `Dictionary` and one it holds as pairs.
+		let sorted = try! namesSorted(TupleCounterVecTupleU32String_(Counter.new("m", 1), [2: "b", 1: "a"]))
+		check(sorted._1.map(\.0) == [1, 2] && sorted._1.map(\.1) == ["a", "b"], "a Dictionary beside a class crosses sorted")
+		if let entries = try! namesListed(TupleCounterVecTupleU32String(Counter.new("n", 4), [(3, "c")])) {
+			check(entries._1.map(\.0) == [3] && entries._1.map(\.1) == ["c"], "pairs beside a class cross in an Option")
+			check(try! entries._0.get() == 4, "the Option's tuple keeps its class")
+		} else {
+			check(false, "namesListed returned nil for a tuple")
+		}
 		// A class a move closed throws for each later call nesting it, and a protocol's
 		// member, which cannot throw, traps (the "witness" case).
 		let kept = closedRefusal()

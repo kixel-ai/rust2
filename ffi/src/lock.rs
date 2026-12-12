@@ -160,6 +160,18 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 	for (spelled, (_, span)) in &index.tuples {
 		locations.insert(format!("tuple {spelled}"), (*span, format!("tuple `{spelled}`")));
 	}
+	// A tuple returned whole has no C struct, as C returns it through an out pointer per
+	// element, but a binding may still name a type for it, as Swift does one holding an object.
+	let functions = (api.functions.iter())
+		.chain(api.records.iter().flat_map(|r| &r.methods))
+		.chain(api.enums.iter().flat_map(|e| &e.methods))
+		.chain(api.objects.iter().flat_map(|o| &o.methods));
+	for function in functions {
+		if let Type::Tuple(_) = &function.ok {
+			let spelled = abi.spell(&crate::c::strip_nested_refs(&function.ok));
+			(locations.entry(format!("tuple {spelled}"))).or_insert((function.span, format!("tuple `{spelled}`")));
+		}
+	}
 	for callback in &api.callbacks {
 		for method in &callback.methods {
 			locations.insert(
@@ -233,10 +245,10 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 				continue;
 			}
 			let new = current.get(key);
-			// An exception known by its key alone names one class of several the key may have,
-			// as a baseline from before they were known apart wrote it, and one known by a
-			// native type no class has now was respelled or dropped: kept while one has it.
-			if key.starts_with("error ")
+			// An exception or a tuple known by its key alone names one type of several the key
+			// may have, as a baseline from before they were known apart wrote it, and one known
+			// by a native type no type has now was respelled or dropped: kept while one has it.
+			if (key.starts_with("error ") || key.starts_with("tuple "))
 				&& (key == owner || new.is_none())
 				&& (current.range(format!("{owner} / as ")..))
 					.take_while(|(k, _)| k.starts_with(&format!("{owner} / as ")))
@@ -1027,7 +1039,7 @@ fn signature(ours: &Function, theirs: &Function) -> Vec<String> {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::ir::{Home, Int, Record};
+	use crate::ir::{Collection, Home, Int, Record};
 
 	fn api() -> Api {
 		Api {
@@ -1404,6 +1416,65 @@ mod tests {
 			extra.is_empty(),
 			"{:?}",
 			extra.iter().map(|b| &b.what).collect::<Vec<_>>()
+		);
+	}
+
+	/// Swift's structs for `(A, Vec<u32>)` and `(A, [u32; 2])`, which C names alike, in an
+	/// API returning each whole: theirs, in order of `fns`.
+	fn swift_tuples(fns: &[(&str, Collection)]) -> (Api, BTreeMap<String, String>) {
+		let mut api = api();
+		api.objects.push(object("A"));
+		api.functions = (fns.iter())
+			.map(|(name, c)| {
+				let mut function = api.functions[0].clone();
+				function.path[1] = (*name).into();
+				function.shown = function.path.clone();
+				let list = Type::List(*c, Box::new(Type::Int(Int::U32)));
+				function.ok = Type::Tuple(vec![Type::Object(0), list]);
+				function
+			})
+			.collect();
+		let names = crate::swift::generate(&Abi::new(&api, "lock"), "lock", 0)
+			.unwrap()
+			.names;
+		(api, names)
+	}
+
+	/// Swift tuples C names alike take apart names the export's order leaves alone.
+	#[test]
+	fn swift_tuples_named_alike_ignore_export_order() {
+		let (_, ordered) = swift_tuples(&[("listed", Collection::Vec), ("fixed", Collection::Array(2))]);
+		let (_, reversed) = swift_tuples(&[("fixed", Collection::Array(2)), ("listed", Collection::Vec)]);
+		let tuples = |names: &BTreeMap<String, String>| -> BTreeMap<String, String> {
+			(names.iter())
+				.filter(|(key, _)| key.starts_with("tuple "))
+				.map(|(key, name)| (key.clone(), name.clone()))
+				.collect()
+		};
+		assert_eq!(tuples(&ordered), tuples(&reversed));
+		let key = "tuple (A, vec_u32)";
+		let listed = &ordered[&format!("{key} / as (A, [Swift.UInt32])")];
+		let fixed = &ordered[&format!("{key} / as (A, FixedArray2<Swift.UInt32>)")];
+		assert_eq!((fixed.as_str(), listed.as_str()), ("TupleAVecU32", "TupleAVecU32_"));
+	}
+
+	/// A Swift tuple that loses its name to one C names alike, added beside it, breaks, though
+	/// each is returned whole and so has no C struct.
+	#[test]
+	fn swift_tuple_losing_its_name_breaks() {
+		let (base, old) = swift_tuples(&[("listed", Collection::Vec)]);
+		let (now, new) = swift_tuples(&[("listed", Collection::Vec), ("fixed", Collection::Array(2))]);
+		let abi = Abi::new(&now, "lock");
+		let found = name_breaks(
+			&BTreeMap::from([("Swift".into(), old)]),
+			&BTreeMap::from([("Swift".into(), new)]),
+			&base,
+			&abi,
+		);
+		let found: Vec<&String> = found.iter().map(|b| &b.what).collect();
+		assert_eq!(
+			found,
+			["tuple `(A, vec_u32)` / as (A, [Swift.UInt32]): its Swift name `TupleAVecU32` is now `TupleAVecU32_`"],
 		);
 	}
 
