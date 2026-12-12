@@ -119,6 +119,20 @@ impl Translate {
 }
 
 impl Callbacks for Translate {
+	fn config(&mut self, config: &mut rustc_interface::interface::Config) {
+		// rustc prints a crate through any dependency that re-exports its root, such as
+		// bytemuck's `pub use ::core as __core` naming core's items `bytemuck::core::...`;
+		// without a crate root in the map, every crate prints by its own name.
+		config.override_queries = Some(|_, providers| {
+			providers.queries.visible_parent_map = |tcx, ()| {
+				let map = (rustc_interface::DEFAULT_QUERY_PROVIDERS.queries.visible_parent_map)(tcx, ());
+				map.into_items()
+					.filter(|(child, _)| child.as_crate_root().is_none())
+					.into()
+			};
+		});
+	}
+
 	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		if tcx.dcx().has_errors().is_some() {
 			return Compilation::Stop;
