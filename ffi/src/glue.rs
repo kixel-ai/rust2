@@ -255,7 +255,7 @@ impl Crate<'_> {
 	/// `swift/<prefix>.swift` with the clang module it imports the header through, and
 	/// `go/<prefix>.go`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
-		let manifest = rust2_c::glue::manifest(self.abi, self.cargo, out)?;
+		let manifest = rust2_c::glue::manifest(self.abi, self.cargo, out, crate::web::TARGET)?;
 		// Only Kotlin passes a JNI value, so every other language exports the rest.
 		let rest = self.abi.api.without_jni();
 		let rest = self.abi.without_jni(&rest);
@@ -266,13 +266,14 @@ impl Crate<'_> {
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
 		let (packages, facade) = (&packages, &self.cargo.facade);
+		let kio = rust2_c::glue::kio(self.abi, self.cargo, crate::web::TARGET);
 		let (cpp, kotlin, python, swift, go, web, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
 			let swift = s.spawn(|| crate::swift::generate(rest, packages, contract));
 			let go = s.spawn(|| crate::go::generate(rest, packages, contract, module));
-			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
+			let web = s.spawn(|| crate::web::generate(rest, facade, contract, kio.as_deref()));
 			let node = s.spawn(|| crate::web::node(rest, facade, contract));
 			Ok::<_, String>((
 				join(cpp)?,
@@ -312,6 +313,7 @@ impl Crate<'_> {
 			contract,
 			web: web.is_some(),
 			node: node.is_some(),
+			clock: web.is_some() && kio.is_some(),
 		}
 		.generate();
 		let mut modules: Vec<(&str, &[&str])> =
@@ -357,6 +359,9 @@ impl Crate<'_> {
 		if let Some(web) = web {
 			output.file(&out.join("src/web/mod.rs"), &web.glue);
 			output.file(&out.join("src/web/runtime.rs"), crate::web::GLUE_RUNTIME);
+			if kio.is_some() {
+				output.file(&out.join("src/web/clock.rs"), crate::web::CLOCK_RUNTIME);
+			}
 			for (path, text) in &web.files {
 				output.file(&out.join("web").join(path), text);
 			}

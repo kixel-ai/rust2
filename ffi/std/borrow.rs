@@ -9,12 +9,19 @@
 //! waits it out, which takes a scan or a few instructions and runs no code but this, so the
 //! check refuses exactly what the count alone would.
 //!
+//! A value that is not `Sync` is held on one thread at a time by that thread's id in place of
+//! the count, and pinned, for a `Sync` view or a `&mut` child of it that any thread may use,
+//! by a count of its own beside it, so pins and one thread's hold run at once. A pin and
+//! whatever would conflict with it (as above, but a thread's hold) meet as a shared borrow
+//! and a revocation do: each publishes itself, then reads the other's word, and a pin still
+//! reading is waited out.
+//!
 //! The runtime compiles this beside `lib.rs`, and `ffi/tests/borrow.rs` under loom, each with
 //! its own `atomic`, `relax`, and `Status`.
 
 use super::Status;
 use super::atomic::Ordering::{Acquire, Relaxed, Release, SeqCst};
-use super::atomic::{AtomicBool, AtomicUsize, fence};
+use super::atomic::{AtomicBool, AtomicU64, AtomicUsize, fence};
 use super::relax;
 
 /// The value is borrowed exclusively.
@@ -29,6 +36,13 @@ const REVOKING: usize = usize::MAX - 3;
 
 /// Marks a slot whose reader has yet to see whether the bias still stands.
 const PENDING: usize = 1;
+
+/// One pin still reading the state, in [`Borrow::pins`]' low 24 bits: at most one a thread,
+/// and no system runs 2^24 threads at once.
+const PINNING: u64 = 1;
+/// One pin held, in [`Borrow::pins`]' bits above: each is a borrow live in memory, of which no
+/// address space holds 2^40.
+const PIN: u64 = 1 << 24;
 
 /// The slots biased shared borrows publish their handles in: a column per thread and a
 /// row per handle, so slots of two threads lie a column apart and never share a cache line
@@ -67,11 +81,14 @@ impl<'a> Table<'a> {
 pub struct Borrow {
 	/// The count of shared borrows outside the table, or [`EXCLUSIVE`], [`RESERVED`], or
 	/// [`TAKEN`]. A value that is not `Sync` holds instead the id of the thread borrowing it,
-	/// which is even, or an odd `2n - 1` for `n` [pins](Self::pin).
+	/// which is even.
 	pub state: AtomicUsize,
 	/// Set while shared borrows may sit in the table: only by one holding the count, and
 	/// cleared only by one holding the value exclusively, once no slot names it.
 	pub(super) bias: AtomicBool,
+	/// The [pins](Self::pin) of a value that is not `Sync`, in [`PIN`]s, beside those still
+	/// reading the state, in [`PINNING`]s.
+	pins: AtomicU64,
 }
 
 impl Borrow {
@@ -79,6 +96,7 @@ impl Borrow {
 		Self {
 			state: AtomicUsize::new(state),
 			bias: AtomicBool::new(false),
+			pins: AtomicU64::new(0),
 		}
 	}
 
@@ -198,12 +216,26 @@ impl Borrow {
 				Err(_) => return Err(Status::Borrowed),
 			}
 		}
-		if !self.revoke(table) {
+		if self.pinned() || !self.revoke(table) {
 			self.state.store(0, Release);
 			return Err(Status::Borrowed);
 		}
 		self.state.store(to, Release);
 		Ok(())
+	}
+
+	/// Holding the state at [`REVOKING`], whether a pin holds the value, once each pin still
+	/// reading the state is done: as in [`Self::scan`], so a pin either finds the mark or is
+	/// found here.
+	fn pinned(&self) -> bool {
+		fence(SeqCst);
+		let mut spins = 0;
+		loop {
+			match self.pins.load(Acquire) {
+				pins if pins & (PIN - 1) != 0 => relax(&mut spins),
+				pins => return pins != 0,
+			}
+		}
 	}
 
 	/// Borrow a value that is not `Sync` on the thread whose id, even and nonzero, is `me`:
@@ -221,55 +253,49 @@ impl Borrow {
 					continue;
 				}
 				Err(TAKEN) => Err(Status::Moved),
-				// A pin, or `EXCLUSIVE` or `RESERVED`, which are odd too.
+				// `EXCLUSIVE` or `RESERVED`, which are odd, unlike an id.
 				Err(state) if state & 1 == 1 => Err(Status::Exclusive),
 				Err(_) => Err(Status::Thread),
 			};
 		}
 	}
 
-	/// Pin a value that is not `Sync` for a `Sync` view lent from it, which any thread may
-	/// use: any number of pins hold it together, from and released on any thread, and keep
-	/// out any local borrow, exclusive borrow, or move meanwhile. `me` gives the id of this
-	/// thread, to tell a local borrow here from one on another thread.
-	pub fn pin(&self, me: impl FnOnce() -> usize) -> Result<(), Status> {
+	/// Pin a value that is not `Sync` for a `Sync` view or a `&mut` child lent from it, which
+	/// any thread may use: any number of pins hold it together, beside one thread's local
+	/// borrows, from and released on any thread, and keep out any exclusive borrow,
+	/// reservation, or move meanwhile.
+	pub fn pin(&self) -> Result<(), Status> {
 		let mut spins = 0;
-		let mut state = self.state.load(Relaxed);
 		loop {
-			let next = match state {
-				0 => 1,
-				REVOKING => {
-					relax(&mut spins);
-					state = self.state.load(Relaxed);
-					continue;
+			// A revocation in progress is waited out first, so pins arriving meanwhile never
+			// keep it waiting on them.
+			while self.state.load(Relaxed) == REVOKING {
+				relax(&mut spins);
+			}
+			// Published before the state is read, as `take` marks the state before it reads
+			// this, so it either stops this pin here or finds it, waiting for it to settle.
+			self.pins.fetch_add(PINNING, Relaxed);
+			fence(SeqCst);
+			let refused = match self.state.load(Acquire) {
+				REVOKING => None,
+				TAKEN => Some(Status::Moved),
+				EXCLUSIVE | RESERVED => Some(Status::Exclusive),
+				_ => {
+					self.pins.fetch_add(PIN - PINNING, Relaxed);
+					return Ok(());
 				}
-				TAKEN => return Err(Status::Moved),
-				EXCLUSIVE | RESERVED => return Err(Status::Exclusive),
-				// Each pin is a live borrow in memory, so the count never reaches `REVOKING`.
-				pins if pins & 1 == 1 => pins + 2,
-				owner if owner == me() => return Err(Status::Borrowed),
-				_ => return Err(Status::Thread),
 			};
-			match self.state.compare_exchange(state, next, Acquire, Relaxed) {
-				Ok(_) => return Ok(()),
-				Err(now) => state = now,
+			// Gone before this waits, as what revokes waits for it.
+			self.pins.fetch_sub(PINNING, Relaxed);
+			if let Some(status) = refused {
+				return Err(status);
 			}
 		}
 	}
 
 	/// End a pin [`Self::pin`] took, on any thread.
 	pub fn unpin(&self) {
-		let mut state = self.state.load(Relaxed);
-		loop {
-			let next = match state {
-				1 => 0,
-				pins => pins - 2,
-			};
-			match self.state.compare_exchange(state, next, Release, Relaxed) {
-				Ok(_) => return,
-				Err(now) => state = now,
-			}
-		}
+		self.pins.fetch_sub(PIN, Release);
 	}
 
 	/// Let go of the value: end an exclusive borrow, a reservation, or a thread's last local
@@ -280,13 +306,13 @@ impl Borrow {
 
 	/// Whether any borrow holds the value, as a move would find it.
 	pub fn borrowed(&self, table: &Table<'_>) -> bool {
-		!matches!(self.state.load(Acquire), 0 | TAKEN) || self.listed(table)
+		!matches!(self.state.load(Acquire), 0 | TAKEN) || self.pins.load(Acquire) >= PIN || self.listed(table)
 	}
 
-	/// Whether the state is `state` and no slot names this, as a lent handle's must be
+	/// Whether the state is `state` and no pin or slot names this, as a lent handle's must be
 	/// when its lend ends.
 	pub fn is(&self, table: &Table<'_>, state: usize) -> bool {
-		self.state.load(Acquire) == state && !self.listed(table)
+		self.state.load(Acquire) == state && self.pins.load(Acquire) < PIN && !self.listed(table)
 	}
 
 	/// Holding the count against any new shared borrow, clear the bias unless a slot names

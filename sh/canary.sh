@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Point nightly/rust-toolchain.toml, the nightly every driver links, at the newest one
 # rust-overlay names that ships each component and target the file lists, and print it:
-# canary.yml's toolchain, whose failures are a nightly bump's work list. It rewrites flake.lock
-# and the toolchain file in place; commit neither.
+# canary.yml's toolchain, whose failures are a nightly bump's work list. It rewrites flake.lock,
+# the toolchain file, and the channel the drivers' launcher looks for in place; commit none.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -26,4 +26,7 @@ version=$(nix eval --raw --impure --expr '
 channel="nightly-${version##*-nightly-}"
 sed -i "s/^channel = \".*\"/channel = \"$channel\"/" nightly/rust-toolchain.toml
 grep -q "^channel = \"$channel\"$" nightly/rust-toolchain.toml
+launch=nightly/driver/launch/src/lib.rs
+sed -i "s/^pub const CHANNEL: &str = \".*\";/pub const CHANNEL: \&str = \"$channel\";/" "$launch"
+grep -q "^pub const CHANNEL: &str = \"$channel\";$" "$launch"
 echo "$channel"

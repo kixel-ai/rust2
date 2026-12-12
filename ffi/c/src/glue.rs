@@ -253,6 +253,17 @@ fn dependency(krate: &str) -> String {
 	format!("{krate}_export")
 }
 
+/// The crate the glue names kio by where the API serves `web`, the web module's target, and
+/// the facade builds with kio: the module runs no Tokio reactor for its host timers, so its
+/// ambient timers arm on the module's own clock, which kio has from 0.7.
+pub fn kio(abi: &Abi<'_>, cargo: &Cargo, web: &str) -> Option<String> {
+	abi.api.targets.iter().find(|t| *t == web)?;
+	match cargo.facade.lib == "kio" {
+		true => Some(dependency("kio")),
+		false => cargo.crates.contains_key("kio").then(|| reached("kio")),
+	}
+}
+
 /// The name the crate depends on a crate the facade does not re-export by, apart from the
 /// facade's even when they share a name. `bytes` is the crate's own too, which cargo refuses
 /// to depend on twice under two names, so it keeps its own.
@@ -338,15 +349,27 @@ const C_ONLY: &str = "#[cfg(feature = \"c\")]\n";
 /// them, so LLVM drops the thunks and inlines each body into its one caller.
 const C_EXPORT: &str = "#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n";
 
-/// The macro [`unwinding`] writes each `unsafe` C function through.
-const EXPORT: &str = "/// A C function, which under `kotlin` calls its body as `C-unwind` by the first name, as the\n/// JNI glue calls it, so a Kotlin closure's failed check unwinds through it to the native\n/// method below: through this one, as C and every other binding call it, any unwinding\n/// aborts, as a panic does.\nmacro_rules! export {\n\t($unwind:ident $(#[$m:meta])* fn $name:ident($($p:ident: $t:ty),* $(,)?) $(-> $r:ty)? $body:block) => {\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\t#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? $body\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? {\n\t\t\tunsafe { $unwind($($p),*) }\n\t\t}\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C-unwind\" fn $unwind($($p: $t),*) $(-> $r)? $body\n\t};\n}\n\n";
+/// The macro [`unwinding`] writes each `unsafe` C function through, which with `clock` first
+/// enters the web module's clock, until the call returns, on the web.
+fn export_macro(clock: bool) -> String {
+	let body = match clock {
+		true => {
+			"{\n\t\t\t#[cfg(all(feature = \"web\", target_arch = \"wasm32\"))]\n\t\t\tlet _clock = crate::web::clock();\n\t\t\t$body\n\t\t}"
+		}
+		false => "$body",
+	};
+	format!(
+		"/// A C function, which under `kotlin` calls its body as `C-unwind` by the first name, as the\n/// JNI glue calls it, so a Kotlin closure's failed check unwinds through it to the native\n/// method below: through this one, as C and every other binding call it, any unwinding\n/// aborts, as a panic does.\nmacro_rules! export {{\n\t($unwind:ident $(#[$m:meta])* fn $name:ident($($p:ident: $t:ty),* $(,)?) $(-> $r:ty)? $body:block) => {{\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\t#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? {body}\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n\t\tpub unsafe extern \"C\" fn $name($($p: $t),*) $(-> $r)? {{\n\t\t\tunsafe {{ $unwind($($p),*) }}\n\t\t}}\n\n\t\t#[cfg(feature = \"kotlin\")]\n\t\t$(#[$m])*\n\t\tpub unsafe extern \"C-unwind\" fn $unwind($($p: $t),*) $(-> $r)? $body\n\t}};\n}}\n\n"
+	)
+}
 
-/// `lib`, the crate's code, with each C function exported under `rust2_ffi_c_abi` alone, each `unsafe` one written through [`EXPORT`]'s
+/// `lib`, the crate's code, with each C function exported under `rust2_ffi_c_abi` alone, each `unsafe` one written through [`export_macro`]'s
 /// macro, defined before the first, its body named in `space`, which no C name is or starts
 /// with and a `_`.
-fn unwinding(lib: &str, space: &str) -> String {
+fn unwinding(lib: &str, space: &str, clock: bool) -> String {
 	const FN: &str = "pub unsafe extern \"C\" fn ";
-	let mut out = String::with_capacity(lib.len() + EXPORT.len());
+	let export = export_macro(clock);
+	let mut out = String::with_capacity(lib.len() + export.len());
 	let mut defined = false;
 	let mut lines = lib.split_inclusive('\n').peekable();
 	while let Some(line) = lines.next() {
@@ -364,7 +387,7 @@ fn unwinding(lib: &str, space: &str) -> String {
 			continue;
 		};
 		if !defined {
-			out.push_str(EXPORT);
+			out.push_str(&export);
 			defined = true;
 		}
 		let head = &head[FN.len()..];
@@ -516,7 +539,8 @@ impl Manifest {
 
 /// The manifest of the crate of `abi` written into `out`, with the facade and its
 /// dependencies as `cargo` resolved them, each path relative to `out`.
-pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path) -> Result<Manifest, String> {
+/// `web` is the web module's target.
+pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<Manifest, String> {
 	// Cargo unifies in what the facade enables in its dependencies.
 	let facade = &cargo.facade;
 	let paths = Paths::of(out)?;
@@ -570,7 +594,16 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path) -> Result<Manifest, St
 			.map(|(_, t)| t.clone())
 			.collect(),
 	});
-	for r in api.reached.iter().chain(&jni) {
+	// kio, on the web, where the facade builds with it, whose timers the module's own
+	// clock serves, unless the API names it there already.
+	let clock = kio(abi, cargo, web)
+		.filter(|kio| *kio == reached("kio"))
+		.filter(|_| !(api.reached.iter()).any(|r| r.krate == "kio" && r.targets.iter().any(|t| t == web)));
+	let clock = clock.map(|_| crate::ir::Reached {
+		krate: "kio".to_string(),
+		targets: vec![web.to_string()],
+	});
+	for r in api.reached.iter().chain(&jni).chain(&clock) {
 		let Some(keys) = cargo.crates.get(&r.krate) else {
 			return Err(format!(
 				"the facade builds with no crate `{}` here, which the API names",
@@ -873,6 +906,8 @@ pub struct Lib<'a> {
 	pub web: bool,
 	/// Whether the API serves Node, whose addon the crate's `node` feature builds.
 	pub node: bool,
+	/// Whether each C function enters the web module's clock, which kio's timers arm on.
+	pub clock: bool,
 }
 
 /// The crate's C functions.
@@ -905,7 +940,7 @@ impl Lib<'_> {
 			c_only: false,
 		};
 		generator.lib();
-		let lib = unwinding(&generator.out, &generator.unwind);
+		let lib = unwinding(&generator.out, &generator.unwind, self.clock);
 		Glue { c: generator.out, lib }
 	}
 }
@@ -4355,7 +4390,7 @@ fn manifest_paths_are_relative_to_the_export() {
 #[test]
 fn unwinding_exports_each_c_function_under_c_abi_alone() {
 	let lib = "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn api_a() {\n}\n#[unsafe(no_mangle)]\npub extern \"C\" fn api_b() {}\n";
-	let out = unwinding(lib, "api_");
+	let out = unwinding(lib, "api_", false);
 	assert!(!out.contains("#[unsafe(no_mangle)]\npub"), "{out}");
 	assert_eq!(
 		out.matches("#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\npub extern \"C\" fn api_b")

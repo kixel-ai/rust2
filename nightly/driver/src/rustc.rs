@@ -55,7 +55,8 @@ impl Invocation {
 	/// Recognize either wrapping protocol, or a direct compiler call marked by the CLI or by
 	/// a compile the driver handed to its cache.
 	pub fn detect(args: &[String]) -> Option<Self> {
-		let current = env::current_exe().ok();
+		// The CLI marks its calls with its launcher's path, which cargo runs.
+		let current = crate::launch::exe().ok();
 		let marked = |var: &str| {
 			env::var_os(var)
 				.map(PathBuf::from)
@@ -111,7 +112,7 @@ impl Invocation {
 			}
 			Self::Workspace { compiler, exe } => (compiler, exe),
 			Self::Wrapper => {
-				let exe = env::current_exe()
+				let exe = crate::launch::exe()
 					.unwrap_or_else(|err| early.early_fatal(format!("{tool}: finding this executable: {err}")));
 				(exe.to_string_lossy().into_owned(), exe)
 			}

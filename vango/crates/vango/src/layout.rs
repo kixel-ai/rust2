@@ -1,11 +1,42 @@
 //! Where each unit writes its outputs, under `<target-dir>/vango/<profile>`, apart from Cargo's own state.
+//! With `--target`, target units write under `<target-dir>/vango/<triple>/<profile>` instead, as Cargo
+//! splits `target/<triple>/<profile>` from the host's `target/<profile>`.
 
 use std::path::{Path, PathBuf};
 
-use crate::unit::Unit;
+use crate::unit::{CompileKind, Unit};
+
+/// The host's layout and, with `--target`, the target's.
+pub struct Layouts {
+	pub host: Layout,
+	pub target: Option<Layout>,
+}
+
+impl Layouts {
+	pub fn new(target_dir: &Path, profile_dir: &str, triple: Option<&str>) -> Self {
+		Self {
+			host: Layout::new(target_dir, profile_dir, None),
+			target: triple.map(|triple| Layout::new(target_dir, profile_dir, Some(triple))),
+		}
+	}
+
+	/// Where units of `kind` write.
+	pub fn get(&self, kind: CompileKind) -> &Layout {
+		match (kind, &self.target) {
+			(CompileKind::Target, Some(target)) => target,
+			_ => &self.host,
+		}
+	}
+
+	pub fn all(&self) -> impl Iterator<Item = &Layout> {
+		std::iter::once(&self.host).chain(&self.target)
+	}
+}
 
 pub struct Layout {
-	/// `<target-dir>/vango/<profile>`, where final binaries are copied.
+	/// `<target-dir>/vango`, which every layout shares and cache keys name paths relative to.
+	pub root: PathBuf,
+	/// `<target-dir>/vango/[<triple>/]<profile>`, where final binaries are copied.
 	pub dest: PathBuf,
 	/// Every crate's compiler outputs.
 	pub deps: PathBuf,
@@ -18,14 +49,19 @@ pub struct Layout {
 }
 
 impl Layout {
-	pub fn new(target_dir: &Path, profile_dir: &str) -> Self {
-		let dest = target_dir.join("vango").join(profile_dir);
+	fn new(target_dir: &Path, profile_dir: &str, triple: Option<&str>) -> Self {
+		let root = target_dir.join("vango");
+		let dest = match triple {
+			Some(triple) => root.join(triple).join(profile_dir),
+			None => root.join(profile_dir),
+		};
 		Self {
 			deps: dest.join("deps"),
 			build: dest.join("build"),
 			incremental: dest.join("incremental"),
 			stamps: dest.join(".fingerprint"),
-			tmp: target_dir.join("vango").join("tmp"),
+			tmp: root.join("tmp"),
+			root,
 			dest,
 		}
 	}

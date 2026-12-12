@@ -24,10 +24,6 @@ Implements the zero-friction CLI ergonomics for [prebuilt rust2-ts releases](/qu
 
 Tests: CLI unit tests for `--version`/`-V`, `--flag=value`, optional `--config`, and `tsc` discovery/gating; fixture integration tests translating a pure-Rust fixture with no `ts.toml` and no `tsc` on `PATH`, plus confirming `--check` and `[bind]` still fail loudly at the Rust span when `tsc` rejects output or is missing.
 
-## Required
-
-- [Shared driver launcher, setup subcommand, and user-cached MIR sysroot](/quest/m2/driver-launcher-sysroot.md) - provides the launcher entry point and embedded pinned-nightly metadata that `--version` prints
-
 ## Related
 
 - [rust2-ts with no ts.toml](/quest/m3/ts-configless.md) - finishes removing `ts.toml`, `[bind]`, and `--cfg rust2_ts` once remaining `--config` callers migrate

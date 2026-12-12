@@ -1421,10 +1421,30 @@ function polled(f: Foreign, waker: number): boolean {
 	return false;
 }
 
+/** The module's clock reached the deadline its timer was armed for: Rust advances it. */
+function deadlined(): void {
+	inst.deadline = undefined;
+	if (!live()) return;
+	const m = enter();
+	try {
+		s.d++;
+		w[`${inst.space}_deadline`]();
+		s.d--;
+	} finally {
+		leave(m);
+	}
+}
+
 /** The functions the module imports from `rust2`: the C functions of what JavaScript implements. */
 function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<string, unknown> {
 	return {
 		...extra,
+		// Arm the clock's timer in place of the last, or with a negative `ms` disarm it. A
+		// timer cut short by `setTimeout`'s limit fires early, and Rust arms it again.
+		rust2_deadline(ms: number) {
+			if (inst.deadline !== undefined) clearTimeout(inst.deadline);
+			inst.deadline = ms < 0 ? undefined : setTimeout(deadlined, Math.min(Math.ceil(ms), 2 ** 31 - 1));
+		},
 		rust2_wake(t: number) {
 			const wake = inst.wakes.get(t);
 			if (wake) queueMicrotask(wake);
@@ -1635,6 +1655,8 @@ type Instance = {
 	/** The line the module is writing to stdout and to stderr, and each one's decoder, which keeps a character a write splits for the next. */
 	readonly text: { out: string; err: string };
 	readonly streams: readonly [TextDecoder, TextDecoder];
+	/** The one timer the module's clock arms, for the earliest of kio's deadlines, if any, which `reset` clears. */
+	deadline: ReturnType<typeof setTimeout> | undefined;
 };
 
 /** A new instance's state, of the library of C prefix `prefix` and glue namespace `space`. */
@@ -1654,6 +1676,7 @@ function instance(prefix: string, space: string, holders: Readonly<Record<string
 		pendingCalls: 0,
 		text: { out: "", err: "" },
 		streams: [new TextDecoder("utf-8", { ignoreBOM: true }), new TextDecoder("utf-8", { ignoreBOM: true })],
+		deadline: undefined,
 	};
 }
 
@@ -1830,6 +1853,8 @@ export function unload(): void {
 
 /** Set every binding of an instance as no module is loaded: what `unload` and a refused load leave. */
 function reset(): void {
+	// Its deadlines were the instance's, and a live timer would keep Node's event loop alive.
+	if (inst.deadline !== undefined) clearTimeout(inst.deadline);
 	loaded = false;
 	w = unloadedExports;
 	memory = undefined;

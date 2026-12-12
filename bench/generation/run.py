@@ -52,11 +52,11 @@ class Run:
         self.results = results
         self.row = None
         env = dict(os.environ)
-        for var in ("RUST2_TS_TOOLCHAIN", "RUST2_CARGO_SHIM"):
+        for var in ("RUST2_TOOLCHAIN", "RUST2_CARGO_SHIM"):
             if not env.get(var):
                 sys.exit(f"{var} is unset: run this in the dev shell after `mbx setup`")
         # As the recipes' justfiles put it: mbx's Cargo shim ahead of the pinned nightly.
-        env["PATH"] = f"{env['RUST2_CARGO_SHIM']}:{env['RUST2_TS_TOOLCHAIN']}/bin:{env['PATH']}"
+        env["PATH"] = f"{env['RUST2_CARGO_SHIM']}:{env['RUST2_TOOLCHAIN']}/bin:{env['PATH']}"
         env.pop("CARGO", None)
         # The local compiler cache alone: a remote's latency and failures are not the edit's.
         for var in ("MBX_REMOTE_URL", "MBX_REMOTE_TOKEN_FILE"):
@@ -81,18 +81,19 @@ class Run:
             sys.exit(f"failed ({done.returncode}): {' '.join(map(str, cmd))}")
         return done
 
-    def binary(self, cwd, *args, env=None):
-        """The executable `cargo build` builds in `cwd` with `args`, as its recipe's `cargo run` does."""
+    def binary(self, cwd, name, *args, env=None):
+        """The executable `name` that `cargo build` builds in `cwd` with `args`, beside every other it builds, which it may run."""
         built = self.sh("cargo", "build", "--locked", "--message-format=json-render-diagnostics", *args, cwd=cwd, env=env, capture=True)
-        exes = [m["executable"] for m in map(json.loads, built.stdout.splitlines()) if m.get("reason") == "compiler-artifact" and m.get("executable")]
-        if len(exes) != 1:
-            sys.exit(f"cargo build in {cwd} built {len(exes)} executables, not one")
-        # A copy: mbx collects a managed target directory, executables included, when its
-        # disk runs short, which a run of many minutes can meet.
-        exe = OUT / "bin" / Path(exes[0]).name
-        exe.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(exes[0], exe)
-        return exe
+        exes = {m["target"]["name"]: m["executable"] for m in map(json.loads, built.stdout.splitlines()) if m.get("reason") == "compiler-artifact" and m.get("executable")}
+        if name not in exes:
+            sys.exit(f"cargo build in {cwd} built {sorted(exes)}, not {name}")
+        # Copies, side by side, as a launcher finds its driver: mbx collects a managed target
+        # directory, executables included, when its disk runs short, which a run of many
+        # minutes can meet.
+        (OUT / "bin").mkdir(parents=True, exist_ok=True)
+        for exe in exes.values():
+            shutil.copy2(exe, OUT / "bin" / Path(exe).name)
+        return OUT / "bin" / Path(exes[name]).name
 
     def stage(self, name, *cmd, cwd=ROOT, env=None, capture=False):
         """Run one timed stage of the current row: wall and CPU seconds, and the load."""
@@ -145,7 +146,7 @@ class Ffi:
     def tools(self):
         # A release build, as consumers run it, run apart from cargo as ffi/justfile's
         # exporter recipe runs it.
-        self.exe = self.run.binary(ROOT / "ffi", "--release", "--bin", "rust2-ffi")
+        self.exe = self.run.binary(ROOT / "ffi", "rust2-ffi", "--release", "--bin", "rust2-ffi")
         self.linker = []
         if sys.platform.startswith("linux"):
             libdir = self.run.sh("rustc", "--print", "target-libdir", capture=True).stdout.strip()
@@ -199,11 +200,11 @@ class Ts:
         self.out = OUT / "ts"
 
     def tools(self):
-        # A release build, as consumers run it.
-        self.exe = self.run.binary(ROOT / "nightly/ts", "--release", "--bin", "rust2-ts")
+        # A release build, as consumers run it: the launcher, and the driver it runs.
+        self.exe = self.run.binary(ROOT / "nightly/ts", "rust2-ts", "--release", "--bins")
 
     def verifier(self):
-        # From nightly/ts/, as its recipe runs, which resolves a relative RUST2_TS_SYSROOT.
+        # From nightly/ts/, as its recipe runs, which resolves a relative RUST2_SYSROOT.
         return self.exe, ROOT / "nightly/ts"
 
     def clean(self, tree):

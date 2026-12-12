@@ -93,8 +93,8 @@ def loom(exe):
 
 def main():
 	# The merge queue's ffi recipes build on the nightly, mbx's Cargo shim ahead of it (ffi/justfile).
-	nightly = os.environ.get("RUST2_TS_TOOLCHAIN")
-	assert nightly, "run inside the dev shell, which exports RUST2_TS_TOOLCHAIN"
+	nightly = os.environ.get("RUST2_TOOLCHAIN")
+	assert nightly, "run inside the dev shell, which exports RUST2_TOOLCHAIN"
 	shim = os.environ.get("RUST2_CARGO_SHIM")
 	os.environ["PATH"] = os.pathsep.join([*([shim] if shim else []), f"{nightly}/bin", os.environ["PATH"]])
 	rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 5

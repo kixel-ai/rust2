@@ -194,44 +194,145 @@ fn build_script_inputs_key_the_cache() {
 	assert!(harness.app().starts_with("hello "));
 }
 
+/// Each test binary's `test result:` line without its timing, sorted.
+fn results(stdout: &[u8]) -> Vec<String> {
+	let mut results: Vec<String> = String::from_utf8_lossy(stdout)
+		.lines()
+		.filter(|l| l.starts_with("test result:"))
+		.map(|l| l.split("; finished").next().unwrap().to_owned())
+		.collect();
+	results.sort();
+	results
+}
+
+/// Run `cargo test` with `args` and return its results.
+fn cargo_results(root: &Path, args: &[&str]) -> Vec<String> {
+	let cargo = fixture::cargo()
+		.args(["test", "--locked"])
+		.args(args)
+		.current_dir(root)
+		.output()
+		.unwrap();
+	assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
+	results(&cargo.stdout)
+}
+
 #[test]
 fn tests_run_like_cargo() {
 	let harness = Harness::new();
 	let output = harness.vango(&["test", "--workspace"]);
 	let stdout = String::from_utf8_lossy(&output.stdout);
-	let results: Vec<&str> = stdout.lines().filter(|l| l.starts_with("test result:")).collect();
-	let cargo = fixture::cargo()
-		.args(["test", "--locked", "--workspace"])
-		.current_dir(&harness.root)
-		.output()
-		.unwrap();
-	assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
-	let cargo_stdout = String::from_utf8_lossy(&cargo.stdout);
-	let expected: Vec<&str> = cargo_stdout.lines().filter(|l| l.starts_with("test result:")).collect();
-	let counts = |lines: &[&str]| -> Vec<String> {
-		let mut counts: Vec<String> = lines
-			.iter()
-			.map(|l| l.split("; finished").next().unwrap().to_owned())
-			.collect();
-		counts.sort();
-		counts
-	};
-	assert_eq!(counts(&results), counts(&expected));
+	assert_eq!(results(&output.stdout), cargo_results(&harness.root, &["--workspace"]));
 	assert!(stdout.contains("test test::doubles ... ok"));
 	assert!(stdout.contains("custom harness ran"));
 	assert!(stdout.contains("test expands ... ok"));
 	assert!(stdout.contains("binary_prints_the_line ... ok"));
 }
 
-/// The sorted `test result:` lines of a test run, without timings.
-fn results(stdout: &[u8]) -> Vec<String> {
-	let mut lines: Vec<String> = String::from_utf8_lossy(stdout)
-		.lines()
-		.filter(|l| l.starts_with("test result:"))
-		.map(|l| l.split("; finished").next().unwrap().to_owned())
-		.collect();
-	lines.sort();
-	lines
+/// `sys`'s build script, reporting the platform it builds for through the value `app` prints.
+const PLATFORM_SCRIPT: &str = r#"fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
+	println!("cargo::metadata=value=7");
+	let var = |name: &str| std::env::var(name).unwrap();
+	let out = var("OUT_DIR");
+	let value = format!("target={} host={} arch={}", var("TARGET"), var("HOST"), var("CARGO_CFG_TARGET_ARCH"));
+	std::fs::create_dir_all(format!("{out}/nested")).unwrap();
+	std::fs::write(format!("{out}/nested/value.txt"), value).unwrap();
+}
+"#;
+
+/// With `--target`, target units compile for the target into their own directory while build scripts
+/// and proc macros compile for the host, and a build script describes the platform of the crate it
+/// builds for. The host's own triple builds the same way and its tests run like Cargo's.
+#[test]
+fn cross_compiles_target_units_only() {
+	let harness = Harness::new();
+	fs::write(harness.root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap();
+	let host = fixture::host();
+	harness.vango(&["build", "--workspace", "--target", "wasm32-wasip1"]);
+	let wasm = fs::read(harness.root.join("target/vango/wasm32-wasip1/debug/app.wasm")).unwrap();
+	assert!(wasm.starts_with(b"\0asm"));
+	let reported = format!("target=wasm32-wasip1 host={host} arch=wasm32");
+	assert!(wasm.windows(reported.len()).any(|w| w == reported.as_bytes()));
+	let names = |dir: &str| -> Vec<String> {
+		fs::read_dir(harness.root.join(dir))
+			.unwrap()
+			.map(|e| e.unwrap().file_name().into_string().unwrap())
+			.collect()
+	};
+	let host_deps = names("target/vango/debug/deps");
+	let target_deps = names("target/vango/wasm32-wasip1/debug/deps");
+	assert!(host_deps.iter().any(|n| n.starts_with("libmacros-")));
+	assert!(host_deps.iter().all(|n| !n.starts_with("libapp-")));
+	assert!(target_deps.iter().any(|n| n.starts_with("libapp-")));
+	assert!(target_deps.iter().all(|n| !n.starts_with("libmacros-")));
+	// A build script compiles for the host, and its run for the target writes beside the target's units.
+	assert!(names("target/vango/debug/build").iter().any(|n| n.starts_with("sys-")));
+	let runs = names("target/vango/wasm32-wasip1/debug/build");
+	assert!(runs.iter().any(|n| n.starts_with("sys-")));
+
+	// `host-tuple` names the host's own triple, as in Cargo.
+	harness.vango(&["build", "--workspace", "--target", "host-tuple"]);
+	let line = run(&harness.root.join(format!("target/vango/{host}/debug/app")));
+	assert!(line.contains(&format!("target={host} host={host} arch=")), "{line}");
+	let output = harness.vango(&["test", "--workspace", "--target", &host]);
+	assert_eq!(
+		results(&output.stdout),
+		cargo_results(&harness.root, &["--workspace", "--target", &host])
+	);
+	// Target tests link together in the target's directory, and the proc macro's host tests apart in
+	// the host's, so no group mixes the two sides.
+	if cfg!(target_os = "linux") {
+		let table: serde_json::Value = serde_json::from_slice(
+			&fs::read(harness.root.join(format!("target/vango/{host}/debug/vango-tests.json"))).unwrap(),
+		)
+		.unwrap();
+		let launches = table.as_array().unwrap();
+		let launch = |package: &str, target: &str| {
+			launches
+				.iter()
+				.find(|l| l["package"] == package && l["target"] == target)
+				.unwrap_or_else(|| panic!("no launch for {package} {target} in {table:#}"))
+		};
+		let executable = |launch: &serde_json::Value| PathBuf::from(launch["executable"].as_str().unwrap());
+		let (app, run, expand) = (launch("app", "app"), launch("app", "run"), launch("macros", "expand"));
+		for shared in [app, run, expand] {
+			assert!(shared["test_id"].is_string(), "{shared:#}");
+			assert_eq!(executable(shared), executable(app));
+		}
+		let target_deps = harness.root.join(format!("target/vango/{host}/debug/deps"));
+		assert!(executable(app).starts_with(&target_deps), "{app:#}");
+		// The proc macro's own tests are the only host test, so they link alone.
+		let macros = launch("macros", "macros");
+		assert_eq!(macros["isolated"], "alone", "{macros:#}");
+		assert!(
+			executable(macros).starts_with(harness.root.join("target/vango/debug/deps")),
+			"{macros:#}"
+		);
+	}
+	harness.vango(&["test", "--workspace", "--no-run", "--target", "wasm32-wasip1"]);
+
+	// A runner matters only on a platform whose tests run: `RUSTFLAGS` keeps the target off this
+	// host-only runner, so `app`'s tests run directly while a proc macro's, which run on the host, refuse.
+	fs::create_dir(harness.root.join(".cargo")).unwrap();
+	fs::write(
+		harness.root.join(".cargo/config.toml"),
+		"[target.'cfg(not(my_platform))']\nrunner = \"unused\"\n",
+	)
+	.unwrap();
+	let test = |package: &str| {
+		harness
+			.command(&["test", "-p", package, "--target", &host])
+			.env("RUSTFLAGS", "--cfg my_platform")
+			.output()
+			.unwrap()
+	};
+	let output = test("app");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	let output = test("macros");
+	assert!(!output.status.success());
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(stderr.contains("runner"), "{stderr}");
 }
 
 #[test]
@@ -662,6 +763,99 @@ fn refused_commit_keeps_the_local_result() {
 	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (1, 0, 0));
 }
 
+/// A `vango-driver` stand-in: it logs each mode it runs in and compiles as stock rustc would,
+/// a `test` without the library, and refuses every overlay under `STUB_REFUSE`. Under
+/// `STUB_OLD` it names another compiler.
+const STUB: &str = r#"
+use std::io::Write;
+use std::process::{Command, exit};
+
+fn main() {
+	let mut args: Vec<String> = std::env::args().skip(1).collect();
+	if args == ["-vV"] && std::env::var_os("STUB_OLD").is_some() {
+		println!("rustc 0.0.0");
+		return;
+	}
+	let log = |mode: &str| {
+		let dir = std::env::current_exe().unwrap().parent().unwrap().to_owned();
+		let mut file = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("modes")).unwrap();
+		writeln!(file, "{mode}").unwrap();
+	};
+	match args.first().map(String::as_str) {
+		Some("lib") => {
+			args.remove(0);
+			log("lib");
+		}
+		Some("test") => {
+			args.remove(0);
+			if std::env::var_os("STUB_REFUSE").is_some() {
+				eprintln!("vango-driver: refused: the stub refuses");
+				exit(3);
+			}
+			log("test");
+			let lib = args.iter().position(|arg| arg.starts_with("__vango_lib=")).unwrap();
+			args.drain(lib - 1..=lib);
+		}
+		_ => {}
+	}
+	exit(Command::new("rustc").args(&args).status().unwrap().code().unwrap_or(1));
+}
+"#;
+
+/// `vango test -p app` with the stub on `PATH` and `vars` set, on a fresh daemon: the modes the
+/// stub ran in, and vango's stderr.
+fn with_stub(vars: &[&str]) -> (String, String) {
+	let harness = Harness::new();
+	let bin = harness._dir.path().join("driver");
+	fs::create_dir_all(&bin).unwrap();
+	fs::write(bin.join("stub.rs"), STUB).unwrap();
+	let exe = bin.join(format!("vango-driver{}", std::env::consts::EXE_SUFFIX));
+	let status = Command::new("rustc")
+		.arg("--edition=2024")
+		.arg(bin.join("stub.rs"))
+		.arg("-o")
+		.arg(&exe)
+		.status()
+		.unwrap();
+	assert!(status.success());
+	let path = std::env::join_paths(
+		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+	)
+	.unwrap();
+	let mut command = harness.command(&["test", "-p", "app", "-v"]);
+	command.env("PATH", &path);
+	for var in vars {
+		command.env(var, "1");
+	}
+	let output = command.output().unwrap();
+	let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+	assert!(output.status.success(), "{stderr}");
+	assert!(String::from_utf8_lossy(&output.stdout).contains("test test::doubles ... ok"));
+	(fs::read_to_string(bin.join("modes")).unwrap_or_default(), stderr)
+}
+
+#[test]
+fn a_matching_driver_compiles_unit_tests_over_the_lib() {
+	let count = |modes: &str, mode: &str| modes.lines().filter(|line| *line == mode).count();
+
+	// Every member lib compiles through the driver, and app's unit tests, whose lib its
+	// integration test links anyway, over it.
+	let (modes, _) = with_stub(&[]);
+	assert!(count(&modes, "lib") > 1, "{modes}");
+	assert_eq!(count(&modes, "test"), 1, "{modes}");
+
+	// A driver of another compiler never runs.
+	assert_eq!(with_stub(&["STUB_OLD"]).0, "");
+
+	// A refused overlay compiles with stock `--test` in the same action.
+	let (modes, stderr) = with_stub(&["STUB_REFUSE"]);
+	assert_eq!(count(&modes, "test"), 0, "{modes}");
+	assert!(
+		stderr.contains("fell back to `--test`: vango-driver: refused: the stub refuses"),
+		"{stderr}"
+	);
+}
+
 /// The `clippy-driver` beside the toolchain running the tests.
 fn clippy_driver() -> std::ffi::OsString {
 	std::env::var_os("RUSTC_WORKSPACE_WRAPPER").unwrap_or_else(|| "clippy-driver".into())
@@ -792,6 +986,59 @@ fn clippy_results_key_on_its_release_not_its_path() {
 	std::os::unix::fs::symlink(&driver, &elsewhere).unwrap();
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
 	assert_eq!(build(&elsewhere), (0, 1, 0));
+}
+
+#[cfg(unix)]
+#[test]
+fn links_key_the_linker_by_content_not_path() {
+	let harness = Harness::new();
+	let inherited = std::env::var_os("PATH").unwrap();
+	let build_with = |dirs: &[&Path], rustflags: &str| {
+		let path = std::env::join_paths(
+			dirs.iter()
+				.map(|d| d.to_path_buf())
+				.chain(std::env::split_paths(&inherited)),
+		);
+		let output = harness
+			.command(&["build", "-p", "macros"])
+			.env("PATH", path.unwrap())
+			.env("RUSTFLAGS", rustflags)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+		Harness::counts(&output)
+	};
+	let build = |dirs: &[&Path]| build_with(dirs, "");
+	assert_eq!(build(&[]), (0, 0, 1));
+	// Another checkout's dev shell puts its own directory first: the proc macro restores.
+	let empty = harness.root.parent().unwrap().join("worktree-bin");
+	fs::create_dir(&empty).unwrap();
+	assert_eq!(build(&[&empty]), (0, 1, 0));
+	// A `PATH` that selects a different `cc` links anew.
+	let real = std::env::split_paths(&inherited)
+		.map(|dir| dir.join("cc"))
+		.find(|cc| cc.is_file())
+		.unwrap();
+	let wrapper = |dir: &str, name: &str, comment: &str| {
+		let dir = harness.root.parent().unwrap().join(dir);
+		fs::create_dir_all(&dir).unwrap();
+		let path = dir.join(name);
+		fs::write(
+			&path,
+			format!("#!/bin/sh\n# {comment}\nexec '{}' \"$@\"\n", real.display()),
+		)
+		.unwrap();
+		let mut permissions = fs::metadata(&path).unwrap().permissions();
+		std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+		fs::set_permissions(&path, permissions).unwrap();
+		dir
+	};
+	assert_eq!(build(&[&wrapper("other-bin", "cc", "other")]), (0, 0, 1));
+	// A linker rustflags name is the one keyed, not the default `cc`.
+	let flags = "-C linker=vango-test-cc";
+	assert_eq!(build_with(&[&wrapper("one", "vango-test-cc", "one")], flags), (0, 0, 1));
+	assert_eq!(build_with(&[&wrapper("two", "vango-test-cc", "two")], flags), (0, 0, 1));
 }
 
 #[test]

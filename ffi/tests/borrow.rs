@@ -1,7 +1,7 @@
 //! A model check of the runtime's borrow state, `std/borrow.rs`, under loom: every
 //! interleaving of shared borrows, through the table or the count, against an exclusive
 //! borrow, a move, or a drop, and pins and local borrows of a value that is not `Sync`
-//! against each other, within a preemption bound. Each borrow reads or writes a loom
+//! beside each other and against those, within a preemption bound. Each borrow reads or writes a loom
 //! cell, which fails the model on any access the borrow check let race, and each outcome
 //! is checked against what a serial order would allow.
 
@@ -79,10 +79,9 @@ impl Handle {
 		Ok(())
 	}
 
-	/// Read a value that is not `Sync` under a pin, from the thread whose id is `me`, if
-	/// granted.
-	fn pinned(&self, me: usize) -> Result<u64, Status> {
-		self.borrow.pin(|| me)?;
+	/// Read a value that is not `Sync` under a pin, if granted.
+	fn pinned(&self) -> Result<u64, Status> {
+		self.borrow.pin()?;
 		let value = self.value.with(|value| unsafe { *value });
 		self.borrow.unpin();
 		Ok(value)
@@ -109,11 +108,12 @@ impl Handle {
 		}
 	}
 
-	/// No slot names the handle, nor does the count, once every borrow ended.
+	/// No slot names the handle, nor does the count or a pin, once every borrow ended.
 	fn settled(&self) {
 		assert!(self.slots.iter().all(|slot| slot.load(atomic::Ordering::Relaxed) == 0));
 		let state = self.borrow.state.load(atomic::Ordering::Relaxed);
 		assert!(matches!(state, 0 | TAKEN), "state {state:#x}");
+		assert!(!self.borrow.borrowed(&self.table()));
 	}
 }
 
@@ -237,12 +237,12 @@ fn shared_column_and_close() {
 	});
 }
 
-/// The ids of three threads, as the runtime's `thread` gives them: even, so a pin's odd
-/// count is never one.
+/// The ids of three threads, as the runtime's `thread` gives them: even.
 const IDS: [usize; 3] = [2, 4, 6];
 
-/// A pin, a local borrow on another thread, and a writer, of a value that is not `Sync`:
-/// none races another, and each refusal names what held the value.
+/// A pin, a local borrow on another thread, and a writer, of a value that is not `Sync`: the
+/// pin and the local borrow hold it together, neither races the writer, and each refusal
+/// names what held the value.
 #[test]
 fn pin_against_local_and_writer() {
 	let Some(_pass) = verdict::needed() else {
@@ -251,15 +251,13 @@ fn pin_against_local_and_writer() {
 	model(|| {
 		let handle = Handle::new(1, 1, false);
 		let (pinner, local) = (handle.clone(), handle.clone());
-		let pinner = thread::spawn(move || pinner.pinned(IDS[0]));
+		let pinner = thread::spawn(move || pinner.pinned());
 		let local = thread::spawn(move || local.local(IDS[1]));
 		let wrote = handle.write();
 		let (pinned, local) = (pinner.join().unwrap(), local.join().unwrap());
-		assert!(
-			matches!(pinned, Ok(0 | 1) | Err(Status::Thread | Status::Exclusive)),
-			"{pinned:?}"
-		);
+		assert!(matches!(pinned, Ok(0 | 1) | Err(Status::Exclusive)), "{pinned:?}");
 		assert!(matches!(local, Ok(0 | 1) | Err(Status::Exclusive)), "{local:?}");
+		// Neither borrow refused the other: each refusal met the writer.
 		if let Err(status) = wrote {
 			assert_eq!(status, Status::Borrowed);
 			assert!(pinned.is_ok() || local.is_ok());
@@ -277,11 +275,10 @@ fn pins_share_against_close() {
 	};
 	model(|| {
 		let handle = Handle::new(1, 1, false);
-		let pinners: Vec<_> = IDS[..2]
-			.iter()
-			.map(|&me| {
+		let pinners: Vec<_> = (0..2)
+			.map(|_| {
 				let handle = handle.clone();
-				thread::spawn(move || handle.pinned(me))
+				thread::spawn(move || handle.pinned())
 			})
 			.collect();
 		let closed = handle.close();
@@ -303,29 +300,60 @@ fn pins_share_against_close() {
 	});
 }
 
+/// A pin racing two writes in turn: a pin the first write refused never refuses the second,
+/// which only a pin granted may, as a serial order would have it.
+#[test]
+fn refused_pin_refuses_no_write() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let handle = Handle::new(1, 1, false);
+		let pinner = handle.clone();
+		let pinner = thread::spawn(move || pinner.pinned());
+		let first = handle.write();
+		let second = handle.write();
+		let pinned = pinner.join().unwrap();
+		assert!(matches!(pinned, Ok(0..=2) | Err(Status::Exclusive)), "{pinned:?}");
+		for wrote in [first, second] {
+			if let Err(status) = wrote {
+				assert_eq!(status, Status::Borrowed);
+				assert!(pinned.is_ok(), "a refused pin refused a write");
+			}
+		}
+		handle.settled();
+	});
+}
+
 /// Each refusal between pins, local borrows, and an exclusive borrow, on one thread.
 #[test]
 fn pin_statuses() {
 	model(|| {
 		let handle = Handle::new(1, 1, false);
+		let table = handle.table();
 		let [me, other, _] = IDS;
 		let borrow = &handle.borrow;
+		// A pin beside a local borrow, on its thread or any other.
 		assert_eq!(borrow.local(me), Ok(true));
-		assert_eq!(borrow.pin(|| me), Err(Status::Borrowed));
-		assert_eq!(borrow.pin(|| other), Err(Status::Thread));
-		borrow.set(0);
 		for _ in 0..2 {
-			assert_eq!(borrow.pin(|| me), Ok(()));
+			assert_eq!(borrow.pin(), Ok(()));
 		}
-		assert_eq!(borrow.local(me), Err(Status::Exclusive));
-		assert_eq!(borrow.take(&handle.table(), EXCLUSIVE), Err(Status::Borrowed));
+		assert_eq!(borrow.local(me), Ok(false));
+		assert_eq!(borrow.local(other), Err(Status::Thread));
+		assert_eq!(borrow.take(&table, EXCLUSIVE), Err(Status::Borrowed));
+		borrow.set(0);
+		// Pins alone keep out an exclusive borrow, but not another thread's local one.
+		assert!(borrow.borrowed(&table));
+		assert_eq!(borrow.take(&table, EXCLUSIVE), Err(Status::Borrowed));
+		assert_eq!(borrow.local(other), Ok(true));
+		borrow.set(0);
 		borrow.unpin();
-		assert_eq!(borrow.local(other), Err(Status::Exclusive));
+		assert_eq!(borrow.take(&table, EXCLUSIVE), Err(Status::Borrowed));
 		borrow.unpin();
 		handle.settled();
-		borrow.take(&handle.table(), EXCLUSIVE).unwrap();
-		assert_eq!(borrow.pin(|| me), Err(Status::Exclusive));
+		borrow.take(&table, EXCLUSIVE).unwrap();
+		assert_eq!(borrow.pin(), Err(Status::Exclusive));
 		borrow.set(TAKEN);
-		assert_eq!(borrow.pin(|| me), Err(Status::Moved));
+		assert_eq!(borrow.pin(), Err(Status::Moved));
 	});
 }

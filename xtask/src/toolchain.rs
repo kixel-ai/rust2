@@ -106,7 +106,7 @@ impl Repo {
 		let file = self.root.join("nightly/rust-toolchain.toml");
 		let text = std::fs::read_to_string(&file).map_err(|err| Error::msg(format!("{}: {err}", file.display())))?;
 		let channel = channel(&text).ok_or_else(|| Error::msg(format!("{}: no nightly channel", file.display())))?;
-		let toolchain = std::env::var_os("RUST2_TS_TOOLCHAIN").filter(|dir| !dir.is_empty());
+		let toolchain = std::env::var_os("RUST2_TOOLCHAIN").filter(|dir| !dir.is_empty());
 		let nightly = match toolchain {
 			Some(dir) => {
 				let bin = PathBuf::from(dir).join("bin");

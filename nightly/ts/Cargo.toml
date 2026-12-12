@@ -10,7 +10,6 @@ publish = false
 # tests/ is a package of its own, rust2-ts-tests, so an edit to the library rebuilds none of
 # its tests: cargo builds each integration test against its package's library and dependencies.
 autotests = false
-build = "../driver/rpath.rs"
 
 [package.metadata.rust-analyzer]
 rustc_private = true
@@ -19,15 +18,23 @@ rustc_private = true
 [lib]
 doctest = false
 
+# The launcher, which links no rustc, so it starts wherever the pinned nightly is, and runs the
+# driver beside it: `crabx` archives both, and a test runs the launcher.
 [[bin]]
 name = "rust2-ts"
 path = "src/main.rs"
-# A shim: the unit tests are the library's, and an empty harness would only link rustc_driver.
+test = false
+
+# The driver, which links the nightly's rustc_driver. A shim: the unit tests are the library's.
+[[bin]]
+name = "rust2-ts-driver"
+path = "src/bin/rust2-ts-driver.rs"
 test = false
 
 [dependencies]
 oxc_sourcemap = "9.0.0"
 rust2-driver = { path = "../driver" }
+rust2-driver-launch = { path = "../driver/launch" }
 serde = { version = "1.0.228", features = ["derive"] }
 toml = "1.1.8"
 

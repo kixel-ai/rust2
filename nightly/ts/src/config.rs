@@ -80,8 +80,6 @@ pub(crate) mod env {
 	pub(crate) const OUT: &str = "RUST2_TS_OUT";
 	/// Where to write a census instead of translating, absolute.
 	pub(crate) const CENSUS: &str = "RUST2_TS_CENSUS";
-	/// A sysroot of std checked for translation, which flake.nix builds once per toolchain.
-	pub(crate) const SYSROOT: &str = "RUST2_TS_SYSROOT";
 	/// The directory of the zlib-rs WASM module flate2's streams run, rust2-ffi's web
 	/// binding of `nightly/ts/flate` with its `.wasm`, which `just ts flate` builds.
 	pub(crate) const FLATE: &str = "RUST2_TS_FLATE";

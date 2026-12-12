@@ -1166,12 +1166,15 @@ column is each warm cargo's own `mbx[cache]` line, the facade's check and then t
 | export | filling wall s | filling CPU s | warm wall s | warm CPU s | warm peak RSS | warm, mbx |
 |---|---|---|---|---|---|---|
 | web, std from the dev shell's MIR sysroot | 62.8 | 114.7 | 43.0 | 33.6 | 2.3 GiB | 174 hits, 1 bypassed; the walk's 4 hits, 2 bypassed |
-| web, `-Zbuild-std` (`RUST2_TS_SYSROOT=`) | 76.5 | 135.4 | 28.9 | 25.9 | 2.3 GiB | 205 hits, 1 bypassed; the walk's 4 hits, 2 bypassed |
+| web, `-Zbuild-std` in the export's own target directory (since replaced by the user cache's sysroot) | 76.5 | 135.4 | 28.9 | 25.9 | 2.3 GiB | 205 hits, 1 bypassed; the walk's 4 hits, 2 bypassed |
 
 - **Native**: every crate but the facade is served, and the warm export costs a tenth of
   the cold one's CPU.
 - **Web**: mbx serves every dependency crate, std's included under `-Zbuild-std`; the
   facade and the walk's glue still run, and the walk's 4 hits are mbx's too.
+  An export without `RUST2_SYSROOT` now checks std once into the user cache's MIR sysroot
+  rather than with `-Zbuild-std` in each target directory, so the first row stands for both;
+  `bench-run` requires the dev shell's, which `report.py` names.
 - **The walk**, the glue crate's second check, compiles the glue's build script and library
   under the wrapper, which analyzes the library and so cannot be served; cargo also
   requests 4 more compilations in the facade's target directory, which mbx serves.

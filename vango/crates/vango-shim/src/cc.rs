@@ -78,7 +78,7 @@ fn keyed_env(name: &str) -> Option<Keying> {
 		Some(Keying::Located)
 	} else if READ.contains(&name)
 		|| name.ends_with("_DEPLOYMENT_TARGET")
-		|| name.starts_with("NIX_") && compile::NIX.iter().any(|part| name.contains(part))
+		|| vango_cache::nix_var(name)
 	{
 		Some(Keying::Embedded)
 	} else {

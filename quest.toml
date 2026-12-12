@@ -1,5 +1,5 @@
 [repo]
-# The default shell's profile includes RUST2_TS_SYSROOT.
+# The default shell's profile includes RUST2_SYSROOT.
 cache = [
     "packages.strace",
     "devShells.default",

@@ -29,6 +29,30 @@ pub use remote::Remote;
 pub use restore::RestoreMethod;
 pub use trace::{Input, Reads, Trace};
 
+/// Whether a linker driver reads `name` in a way that can change what it links: search and rpath
+/// variables and Nix's wrapper settings. Both build tools key a linking action on these, as written,
+/// beside the resolved linker's content, rather than on `PATH`, which differs by host and checkout.
+pub fn linker_var(name: &str) -> bool {
+	const LINKER: &[&str] = &[
+		"LIBRARY_PATH",
+		"LD_RUN_PATH",
+		"COMPILER_PATH",
+		"GCC_EXEC_PREFIX",
+		"LIB",
+		"LIBPATH",
+		"LINK",
+		"_LINK_",
+		"ZERO_AR_DATE",
+	];
+	LINKER.contains(&name) || nix_var(name)
+}
+
+/// Whether `name` is a Nix compiler or linker wrapper setting that changes what the wrapper runs or passes.
+pub fn nix_var(name: &str) -> bool {
+	const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
+	name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part))
+}
+
 /// A transport, store, or request failure.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

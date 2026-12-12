@@ -111,8 +111,7 @@ is an upper bound on what a per-caller build ships.
 ## Limits
 
 - The subscriber runs over moq-net's in-memory transport, not WebTransport, which the binding
-  cannot yet drive. Its server disables its accept deadline: the default arms a kio timer that
-  needs a Tokio runtime, which panics in the module.
+  cannot yet drive.
 - Roots come from the names a minified bundle keeps: generated calls name each export as a
   property of the module's exports, which minifiers keep. A bundler that mangles properties
   would hide them, and the replay would fail rather than pass.
