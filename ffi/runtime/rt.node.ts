@@ -92,19 +92,6 @@ function lentCopy(ptr: Addr, len: number): Uint8Array<ArrayBuffer> {
 	}
 }
 
-/** The text of the `len` bytes of UTF-8 at `ptr`, as `decoder` decodes it, through the scratch memory as [lentCopy] copies. */
-function lentText(ptr: Addr, len: number, decoder: TextDecoder): string {
-	if (len > LEND) return decoder.decode(lentCopy(ptr, len));
-	const m = top;
-	try {
-		const at = alloc(len, 1);
-		w.$copy(at, ptr, len);
-		return decoder.decode(bytes.subarray(at, at + len));
-	} finally {
-		top = m;
-	}
-}
-
 /** The byte at `ptr + i`. */
 function lentByte(ptr: Addr, i: number): number {
 	return w.$byte(ptr, i);

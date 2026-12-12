@@ -7033,6 +7033,11 @@ pub fn count_of(counts: std::collections::HashMap<String, u32>, word: &str) -> u
 	counts.get(word).copied().unwrap_or(0)
 }
 
+/// Each of `counts` with its count doubled: a `HashMap` keyed by an integer, both ways.
+pub fn doubled_counts(counts: std::collections::HashMap<u32, u32>) -> std::collections::HashMap<u32, u32> {
+	counts.into_iter().map(|(k, v)| (k, v * 2)).collect()
+}
+
 /// A book, lent by reference from a [`Shelf`] or another book: an object, since a field is
 /// private.
 #[derive(Clone, Debug, PartialEq)]

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x6bca1ad54d63e589ULL)
+#define API_CONTRACT ((uint64_t)0xe1a0e84210079ba0ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -427,6 +427,16 @@ typedef struct api_vec_tuple_u32_string {
 	void *owner;
 } api_vec_tuple_u32_string;
 void api_vec_tuple_u32_string_free(api_vec_tuple_u32_string vec);
+typedef struct api_tuple_u32_u32 {
+	uint32_t _0;
+	uint32_t _1;
+} api_tuple_u32_u32;
+typedef struct api_vec_tuple_u32_u32 {
+	const api_tuple_u32_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_u32_u32;
+void api_vec_tuple_u32_u32_free(api_vec_tuple_u32_u32 vec);
 typedef struct api_vec_u16 {
 	const uint16_t *ptr;
 	size_t len;
@@ -702,10 +712,6 @@ typedef struct api_tuple_u32_option_Badge {
 	uint32_t _0;
 	api_Badge *_1;
 } api_tuple_u32_option_Badge;
-typedef struct api_tuple_u32_u32 {
-	uint32_t _0;
-	uint32_t _1;
-} api_tuple_u32_u32;
 typedef struct api_Parcel {
 	api_Mark *mark;
 	std_buf payload;
@@ -4186,6 +4192,7 @@ uint64_t api_sum_triples(api_vec_vec_u32 v);
 std_u128 api_negated_wide(std_u128 v);
 API_MUST_USE api_vec_tuple_string_u32 api_word_counts(std_buf text);
 uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);
+API_MUST_USE api_vec_tuple_u32_u32 api_doubled_counts(api_vec_tuple_u32_u32 counts);
 API_MUST_USE api_Book *api_thicker(const api_Book *a, const api_Book *b, std_status *status);
 std_ref api_thicker_ref(std_ref a, std_ref b, std_status *status);
 API_MUST_USE api_Book *api_first_over(const api_Shelf *shelf, const api_Book *than, std_status *status);
