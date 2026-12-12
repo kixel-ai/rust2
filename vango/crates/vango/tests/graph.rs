@@ -255,3 +255,110 @@ rustc = "unused"
 		.current_dir(&root);
 	assert_eq!(normalize(&graph(cargo)), normalize(&graph(vango)));
 }
+
+/// With unstable features, a `panic = "abort"` profile reaches the tests, as Cargo's
+/// `-Z panic-abort-tests` builds them, so the tests link the same dependency units as `build`.
+/// Without them, tests unwind, as stable Cargo builds them.
+#[test]
+fn abort_profile_reaches_tests_only_with_unstable_features() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	let units = |of: &str, bootstrap: bool| {
+		let mut cargo = fixture::cargo();
+		cargo
+			.args([of, "--unit-graph", "-Z", "unstable-options", "--locked", "-p", "app"])
+			.env("RUSTC_BOOTSTRAP", "1")
+			.env("CARGO_PROFILE_DEV_PANIC", "abort")
+			.current_dir(&root);
+		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut vango);
+		vango
+			.args(["units", "--of", of, "-p", "app"])
+			.env("CARGO_PROFILE_DEV_PANIC", "abort")
+			.current_dir(&root);
+		if bootstrap {
+			cargo.args(["-Z", "panic-abort-tests"]);
+			vango.env("RUSTC_BOOTSTRAP", "1");
+		} else {
+			vango.env("RUSTC_BOOTSTRAP", "-1");
+		}
+		let actual = graph(vango);
+		assert_eq!(
+			normalize(&actual),
+			normalize(&graph(cargo)),
+			"{of} bootstrap={bootstrap}"
+		);
+		normalize(&actual).0
+	};
+	// Lib units, without the profile's name, which only names the `debug` output directory both
+	// commands share.
+	let libs = |units: &Units| -> BTreeSet<Key> {
+		units
+			.keys()
+			.filter(|k| k.3 == "build" && k.2.iter().any(|kind| kind == "lib"))
+			.map(|k| {
+				let mut k = k.clone();
+				k.5 = k.5.split_once(' ').unwrap().1.to_owned();
+				k
+			})
+			.collect()
+	};
+	let build = libs(&units("build", true));
+	let abort = libs(&units("test", true));
+	assert!(abort.is_superset(&build));
+	// Unwinding tests link a second copy of each library their binaries also link.
+	assert!(libs(&units("test", false)).len() > abort.len());
+	assert_eq!(libs(&units("build", false)), build);
+}
+
+/// A `package."*"` override reaches a non-member's target unit but not its host unit, which keeps
+/// the `build-override` profile.
+#[test]
+fn wildcard_override_skips_host_units() {
+	let dir = tempfile::tempdir().unwrap();
+	let outside = tempfile::tempdir().unwrap();
+	fs::create_dir(outside.path().join("src")).unwrap();
+	fs::write(
+		outside.path().join("Cargo.toml"),
+		"[package]\nname='shared'\nversion='0.1.0'\nedition='2024'\n",
+	)
+	.unwrap();
+	fs::write(outside.path().join("src/lib.rs"), "").unwrap();
+	let root = fixture::write(dir.path());
+	let path = outside.path().to_str().unwrap();
+	let workspace = root.join("Cargo.toml");
+	let text = fs::read_to_string(&workspace).unwrap();
+	fs::write(
+		workspace,
+		format!("{text}\n[profile.dev.package.\"*\"]\nopt-level = 2\n"),
+	)
+	.unwrap();
+	let manifest = root.join("app/Cargo.toml");
+	let text = fs::read_to_string(&manifest).unwrap();
+	let dep = format!("shared = {{ path = {path:?} }}");
+	fs::write(
+		manifest,
+		text.replace("[dependencies]", &format!("[dependencies]\n{dep}"))
+			.replace("[build-dependencies]", &format!("[build-dependencies]\n{dep}")),
+	)
+	.unwrap();
+	let status = fixture::cargo()
+		.args(["generate-lockfile", "--offline"])
+		.current_dir(&root)
+		.status()
+		.unwrap();
+	assert!(status.success());
+	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut vango);
+	vango.args(["units", "-p", "app"]).current_dir(&root);
+	let mut levels: Vec<String> = graph(vango)["units"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|u| u["target"]["name"] == "shared")
+		.map(|u| u["profile"]["opt_level"].as_str().unwrap().to_owned())
+		.collect();
+	levels.sort();
+	// The host unit keeps `build-override`'s level; the target unit takes the wildcard.
+	assert_eq!(levels, ["1", "2"]);
+}

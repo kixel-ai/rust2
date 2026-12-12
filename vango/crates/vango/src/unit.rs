@@ -102,17 +102,22 @@ struct Builder<'a> {
 	resolved: &'a Resolved,
 	profiles: &'a Profiles,
 	profile: &'a str,
+	/// Whether test harnesses keep the profile's `panic` strategy, which rustc allows only with
+	/// `-Z panic-abort-tests`. Otherwise tests and everything they link unwind, as Cargo builds them.
+	abort_tests: bool,
 	units: Vec<Unit>,
 	interned: HashMap<Key, usize>,
 }
 
-/// Build the graph for `command` over `roots`.
+/// Build the graph for `command` over `roots`. With `unstable`, tests keep a `panic = "abort"`
+/// profile, so `build`, `check`, and `test` share one abort graph, as Cargo's `-Z panic-abort-tests`.
 pub fn build(
 	workspace: &Workspace,
 	resolved: &Resolved,
 	profiles: &Profiles,
 	command: Command,
 	release: bool,
+	unstable: bool,
 	roots: &[PackageId],
 ) -> Result<Graph> {
 	let profile = match (command, release) {
@@ -125,6 +130,7 @@ pub fn build(
 		resolved,
 		profiles,
 		profile,
+		abort_tests: unstable,
 		units: Vec::new(),
 		interned: HashMap::new(),
 	};
@@ -171,7 +177,7 @@ impl Builder<'_> {
 	/// A unit the command asked for. Even a proc macro's own root takes the target profile, not the host
 	/// defaults, though its features resolve for the host.
 	fn root(&mut self, id: &PackageId, target: &Target, mode: Mode, for_: For) -> Result<usize> {
-		let panic_ok = !matches!(mode, Mode::Test | Mode::Doctest);
+		let panic_ok = self.abort_tests || !matches!(mode, Mode::Test | Mode::Doctest);
 		self.make(id, target, mode, for_, false, panic_ok)
 	}
 
@@ -204,7 +210,7 @@ impl Builder<'_> {
 			self.workspace.is_local(id),
 			host_profile,
 		)?;
-		if host || !panic_ok || matches!(mode, Mode::Test | Mode::Doctest) {
+		if host || !panic_ok {
 			profile.panic = Panic::Unwind;
 		}
 		self.intern(id, target, mode, features, profile, host, for_, panic_ok)
@@ -333,7 +339,7 @@ impl Builder<'_> {
 			.filter(|e| e.kind == Kind::Normal || (dev && e.kind == Kind::Dev))
 			.cloned()
 			.collect();
-		let dep_panic_ok = panic_ok && !matches!(mode, Mode::Test | Mode::Doctest);
+		let dep_panic_ok = panic_ok && (self.abort_tests || !matches!(mode, Mode::Test | Mode::Doctest));
 		for edge in edges {
 			let dep_package = self.workspace.package(&edge.package);
 			let dep_mode = if check && !is_proc_macro(dep_package) {

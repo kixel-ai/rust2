@@ -21,6 +21,8 @@ pub struct Toolchain {
 	pub cfg: Vec<Cfg>,
 	pub rustflags: Vec<String>,
 	pub sysroot: PathBuf,
+	/// Whether rustc accepts `-Z` flags: a nightly or dev channel, or `RUSTC_BOOTSTRAP=1`.
+	pub unstable: bool,
 }
 
 impl Toolchain {
@@ -51,6 +53,17 @@ impl Toolchain {
 		}
 		config.validate_targets(&host, &cfg)?;
 		let sysroot = run(rustc, &["--print", "sysroot"], cwd)?.trim().into();
+		let release = version
+			.lines()
+			.find_map(|line| line.strip_prefix("release: "))
+			.context("`rustc -vV` names no release")?;
+		// rustc's own rule: `1` unlocks any channel, `-1` locks even nightly, and a crate list
+		// unlocks only those crates, which vango cannot rely on for every unit.
+		let unstable = match std::env::var("RUSTC_BOOTSTRAP").as_deref() {
+			Ok("1") => true,
+			Ok("-1") => false,
+			_ => release.contains("-nightly") || release.contains("-dev"),
+		};
 		Ok(Self {
 			rustc: rustc.to_owned(),
 			rustdoc: config.rustdoc.clone(),
@@ -59,6 +72,7 @@ impl Toolchain {
 			host,
 			cfg,
 			sysroot,
+			unstable,
 		})
 	}
 

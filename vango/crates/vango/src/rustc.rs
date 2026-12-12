@@ -110,6 +110,9 @@ pub fn compile(
 	}
 	if profile.panic == Panic::Abort && !is_proc_macro(package) {
 		args.extend(["-C".into(), "panic=abort".into()]);
+		if test {
+			args.extend(["-Z".into(), "panic-abort-tests".into()]);
+		}
 	}
 	match session.graph.codegen[index] {
 		Codegen::Object => args.extend(["-C".into(), "embed-bitcode=no".into()]),
@@ -533,6 +536,10 @@ pub fn doctest(
 		if let Some(name) = dep.extern_name {
 			args.extend(["--extern".into(), format!("{name}={}", utf8(extern_file(dep)?)?)]);
 		}
+	}
+	// Doctests link the same abort dependencies as the unit tests.
+	if unit.profile.panic == Panic::Abort && !is_proc_macro(package) {
+		args.extend(["-C", "panic=abort", "-Z", "panic-abort-tests"].map(String::from));
 	}
 	for feature in &unit.features {
 		args.extend(["--cfg".into(), format!("feature=\"{feature}\"")]);
