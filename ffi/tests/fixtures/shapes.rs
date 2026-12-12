@@ -1151,9 +1151,15 @@ struct Crate {
 	transcript: String,
 }
 
+/// The example that runs the crate `name`'s script, named apart from every other crate's
+/// in the target directories they share.
+fn script_name(name: &str) -> String {
+	format!("{name}_script")
+}
+
 /// Write the crate of `shapes` named `name` in the scratch directory, ask the exporter what
-/// exports, and run its script natively.
-fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
+/// exports, and run its script natively, building in `targets`.
+fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Crate {
 	let dir = scratch().join(name);
 	let mut emit = Emit {
 		items: String::new(),
@@ -1189,7 +1195,7 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 	super::step::copy(&lock, &all.join("Cargo.lock"));
 
 	// What the census refuses, the crate leaves out, as the export would fail on it.
-	let refused = refused(&all, name);
+	let refused = refused(&all, name, &targets.join("census"));
 	let exported = |item: Item, n: usize| item.paths(n).iter().all(|path| !refused.absent.contains(path));
 	let mut kept = lib;
 	for path in &refused.refused {
@@ -1269,11 +1275,12 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 		let _ = writeln!(script, "fn shape_{n}() {{\n{lines}}}\n");
 	}
 	script.push_str(&sinks);
-	super::write_all(&dir, &[("examples/transcript.rs", &script)]);
+	let example = script_name(name);
+	super::write_all(&dir, &[(&format!("examples/{example}.rs"), &script)]);
 	// Apart from the exporter's build, which cleans the crate each time.
 	let transcript = run(cargo()
-		.args(["run", "--quiet", "--example", "transcript"])
-		.env("CARGO_TARGET_DIR", dir.join("native"))
+		.args(["run", "--quiet", "--example", &example])
+		.env("CARGO_TARGET_DIR", targets.join("native"))
 		.current_dir(&dir));
 	Crate {
 		dir,
@@ -1297,8 +1304,9 @@ fn main() {
 ";
 
 /// What the census of the crate `name` in `dir` says does not export: what it refuses, Swift's
-/// refusals included, and what leaves itself out. Replayed while the crate is unchanged.
-fn refused(dir: &Path, name: &str) -> Refused {
+/// refusals included, and what leaves itself out, checked in `target`. Replayed while the
+/// crate is unchanged.
+fn refused(dir: &Path, name: &str, target: &Path) -> Refused {
 	let census = dir.join("census");
 	let reads = super::package_reads(dir);
 	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
@@ -1314,7 +1322,7 @@ fn refused(dir: &Path, name: &str) -> Refused {
 			.arg(dir.join("Cargo.toml"))
 			.arg("--census")
 			.arg(&census)
-			.env("CARGO_TARGET_DIR", dir.join("build")),
+			.env("CARGO_TARGET_DIR", target),
 	);
 	let report = std::fs::read_to_string(census.join(format!("{name}.md"))).unwrap();
 	let mut unexpected = Vec::new();
@@ -1479,15 +1487,18 @@ struct Built {
 	lib: PathBuf,
 	/// What a program linking the static library links besides, as rustc prints it.
 	native: Vec<String>,
+	/// Where its builds go, which other crates of shapes may share: each build names what
+	/// it makes after its crate.
+	targets: PathBuf,
 	/// The web binding's module and native transcript, built for the web test alone.
 	#[serde(skip)]
 	web: std::sync::OnceLock<(PathBuf, String)>,
 }
 
-/// Emit, census, export, and build the crate of `shapes` named `name`, those past the fixed
-/// set drawn from the seed `drawn`, if any.
-fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
-	let krate = emit(name, shapes, drawn);
+/// Emit, census, export, and build the crate of `shapes` named `name` in `targets`, those
+/// past the fixed set drawn from the seed `drawn`, if any.
+fn build(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Built {
+	let krate = emit(name, shapes, drawn, targets);
 	let out = krate.dir.join("out");
 	super::package_exported(
 		super::rust2_ffi()
@@ -1501,11 +1512,11 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 					.into_iter()
 					.flat_map(|target| ["--target", target]),
 			)
-			.env("CARGO_TARGET_DIR", krate.dir.join("build")),
+			.env("CARGO_TARGET_DIR", targets.join("build")),
 		&krate.dir,
 		&out,
 	);
-	let target = krate.dir.join("glue");
+	let target = targets.join("glue");
 	let build = |target: &Path, feature: &str, flags: &str| {
 		run(cargo()
 			.args(["build", "--quiet", "--locked", "--manifest-path"])
@@ -1518,7 +1529,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	// As the api fixture's: the CPython extension builds apart, in a target directory of its
 	// own, and is copied beside a copy of the Python, as the export's directory holds only
 	// what it wrote, which its stamp digests.
-	let glue_python = krate.dir.join("glue-python");
+	let glue_python = targets.join("glue-python");
 	build(&glue_python, "python", "");
 	let lib = super::shared(name);
 	let python = krate.dir.join("python");
@@ -1532,6 +1543,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 		python,
 		lib: target.join("debug"),
 		native,
+		targets: targets.to_path_buf(),
 		web: std::sync::OnceLock::new(),
 	}
 }
@@ -1547,7 +1559,7 @@ impl Built {
 	fn web(&self) -> &(PathBuf, String) {
 		self.web.get_or_init(|| {
 			let name = self.name();
-			let glue = self.krate.dir.join("glue-web");
+			let glue = self.targets.join("glue-web");
 			run(cargo()
 				.args(["build", "--quiet", "--locked", "--manifest-path"])
 				.arg(self.out.join("Cargo.toml"))
@@ -1555,9 +1567,10 @@ impl Built {
 				.arg(&glue)
 				.args(["--target", super::WEB, "--features", "web"])
 				.env("RUSTFLAGS", "-D warnings"));
-			let native = self.krate.dir.join("native-web");
+			let native = self.targets.join("native-web");
+			let example = script_name(&name);
 			run(cargo()
-				.args(["build", "--quiet", "--example", "transcript"])
+				.args(["build", "--quiet", "--example", &example])
 				.args(["--target", super::WEB])
 				.env("CARGO_TARGET_DIR", &native)
 				.current_dir(&self.krate.dir));
@@ -1565,7 +1578,7 @@ impl Built {
 				.join(super::WEB)
 				.join("debug")
 				.join("examples")
-				.join("transcript.wasm");
+				.join(format!("{example}.wasm"));
 			let transcript = run(Command::new("node")
 				.args(["--no-warnings", "--input-type=module", "-e", super::WASI_MAIN])
 				.arg(wasm));
@@ -1629,7 +1642,8 @@ impl Built {
 		};
 		assert!(
 			wrong.is_empty() && lines.len() == expected.len(),
-			"{language}'s round trips differ from native Rust's in {} of {} lines, {} printed{drawn}:\n{wrong}{}",
+			"{language}'s round trips of {} differ from native Rust's in {} of {} lines, {} printed{drawn}:\n{wrong}{}",
+			self.name(),
 			wrong.lines().count(),
 			expected.len(),
 			lines.len(),
@@ -3142,7 +3156,7 @@ fn round_trip(built: &Built, language: &str) {
 			let module = dir.join("module");
 			let export = module.join("export");
 			step::mirror(&built.out.join("go"), &export);
-			let lib = super::go_staticlib(&built.out, &built.krate.dir.join("glue-go"), &name, built.staticlib());
+			let lib = super::go_staticlib(&built.out, &built.targets.join("glue-go"), &name, built.staticlib());
 			super::go_library(&lib, &export);
 			let source = std::fs::read_to_string(export.join(&name).join(format!("{name}.go"))).unwrap();
 			let rt = std::fs::read_to_string(export.join("rt").join("types.go")).unwrap_or_default();
@@ -3205,27 +3219,71 @@ fn round_trip(built: &Built, language: &str) {
 /// The gate's subset of shapes, built once.
 fn gated() -> &'static Built {
 	static BUILT: std::sync::OnceLock<Built> = std::sync::OnceLock::new();
-	crate::TESTS.once(&BUILT, "shapes", || build("shapes", &gate(), None))
+	crate::TESTS.once(&BUILT, "shapes", || {
+		build("shapes", &gate(), None, &scratch().join("shapes"))
+	})
 }
 
-/// The nightly's shapes, built once: the fixed set, then as many again drawn from the
-/// day's seed.
-fn sampled() -> &'static Built {
-	static BUILT: std::sync::OnceLock<Built> = std::sync::OnceLock::new();
-	crate::TESTS.once(&BUILT, "sampled", || {
+/// The nightly's shapes: the fixed set, then as many again drawn from the day's seed, which
+/// it returns with them.
+fn nightly_shapes() -> &'static (Vec<Shape>, u64) {
+	static SHAPES: std::sync::OnceLock<(Vec<Shape>, u64)> = std::sync::OnceLock::new();
+	static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+	SHAPES.get_or_init(|| {
 		let mut all = shapes(SAMPLES);
-		let seed = day_seed();
+		// One seed for the run, which every test process shares, though it crosses midnight.
+		let seed = *crate::TESTS.once(&SEED, "seed", day_seed);
 		eprintln!("the nightly's new shapes are drawn from seed {seed}: RUST2_SHAPES_SEED={seed} reproduces them");
 		all.extend(drawn(seed, SAMPLES));
-		build("sampled", &all, Some(seed))
+		(all, seed)
 	})
+}
+
+/// How many shapes each of the nightly's crates holds. Every compile of a crate's glue,
+/// binding, and drivers grows with it, and a test compiles one at a time: 952 shapes in one
+/// crate took 10 GB in `cc1plus` beside 6.6 GB in `rustc`, past the nightly runner's 16 GB,
+/// while four tests on crates of 128 took under 2 GB each.
+const CHUNK: usize = 128;
+
+/// The nightly's crate `k` of [`CHUNK`] shapes, built once. Its builds share their target
+/// directories with the other crates', which then compile the shapes' dependencies once.
+fn sampled(k: usize) -> &'static Built {
+	static BUILT: std::sync::LazyLock<Vec<std::sync::OnceLock<Built>>> =
+		std::sync::LazyLock::new(|| (0..chunks()).map(|_| std::sync::OnceLock::new()).collect());
+	let (all, seed) = nightly_shapes();
+	let name = format!("sampled{k}");
+	crate::TESTS.once(&BUILT[k], &name, || {
+		let shapes = &all[k * CHUNK..all.len().min((k + 1) * CHUNK)];
+		// The fixed set comes first, so a crate past its end holds drawn shapes.
+		let drawn = ((k + 1) * CHUNK > all.len() - SAMPLES).then_some(*seed);
+		build(&name, shapes, drawn, &scratch().join("sampled"))
+	})
+}
+
+/// How many crates the nightly's shapes take.
+fn chunks() -> usize {
+	nightly_shapes().0.len().div_ceil(CHUNK)
 }
 
 /// How many shapes the nightly samples from each seed.
 const SAMPLES: usize = 64;
 
+/// The nightly's round trip of every crate in `language`, from a crate of its own: the
+/// tests running at once each start on a different one, so one's drivers compile while
+/// another's crate builds, rather than all waiting on the same. Their cargo builds still
+/// take turns at the target directories they share.
+fn round_trip_all(language: &str, index: usize) {
+	let n = chunks();
+	for k in (0..n).map(|k| (k + index) % n) {
+		round_trip(sampled(k), language);
+	}
+}
+
 macro_rules! languages {
 	($($language:ident),*) => {
+		/// Each language, in the order of its tests' modules.
+		const LANGUAGES: &[&str] = &[$(stringify!($language)),*];
+
 		mod gate {
 			$(
 				#[test]
@@ -3240,7 +3298,9 @@ macro_rules! languages {
 				#[test]
 				#[ignore = "the nightly's: every sampled shape, just ffi shapes"]
 				fn $language() {
-					super::round_trip(super::sampled(), stringify!($language));
+					let language = stringify!($language);
+					let index = super::LANGUAGES.iter().position(|l| *l == language).unwrap();
+					super::round_trip_all(language, index);
 				}
 			)*
 		}
