@@ -1624,6 +1624,31 @@ mod tests {
 		);
 	}
 
+	/// A method named as a std trait's function steps past it, and its `_ref` twin past the
+	/// trait's twin, while the type keeps its name.
+	#[test]
+	fn a_trait_twin_keeps_its_type_s_name() {
+		let mut api = api();
+		let mut logger = object("Logger");
+		logger.traits.debug = true;
+		let mut debug = api.functions[0].clone();
+		debug.path = vec!["lock".into(), "Logger".into(), "debug".into()];
+		debug.shown = debug.path.clone();
+		debug.receiver = Some(crate::ir::Receiver::Ref);
+		logger.methods.push(debug);
+		api.objects.push(logger);
+		let abi = Abi::new(&api, "lock");
+		assert_eq!(abi.object(0), "lock_Logger");
+		let owner = Ty::Handle {
+			name: abi.object(0),
+			constant: false,
+		};
+		let method = &api.objects[0].methods[0];
+		let twin = abi.twin(method, Some(&owner)).expect("a twin of a `&self` method");
+		assert_eq!(abi.export(method, Some(&owner)).call.name, "lock_Logger_debug_2");
+		assert_eq!(twin.export.call.name, "lock_Logger_debug_2_ref");
+	}
+
 	#[test]
 	fn ties_is_not_a_break() {
 		let base = api();

@@ -2524,8 +2524,16 @@ impl<'a> Abi<'a> {
 			for homed in export.homed_call().into_iter().chain(export.homed_start()) {
 				self.claim(homed.name, what.clone(), function.span, Self::made(&item));
 			}
+			// A twin joins its function's own name, so it ranks as that respelled: a name made
+			// from its type, as a trait's twin is, keeps the name, and the function steps,
+			// moving its twin with it.
 			if let Some(twin) = self.twin(function, owner.as_ref()) {
-				self.claim(twin.export.call.name, what.clone(), function.span, Self::made(&item));
+				let respelled = Some(Owner {
+					item: item.clone(),
+					own: true,
+					spelled: false,
+				});
+				self.claim(twin.export.call.name, what.clone(), function.span, respelled);
 			}
 			types.extend(function.params.iter().map(|p| &p.ty));
 			// A tuple returned whole is written element by element, with no struct of its own.
