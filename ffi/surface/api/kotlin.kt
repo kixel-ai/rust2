@@ -420,6 +420,19 @@ data class Walk(@get:kotlin.jvm.JvmName("getTaken") val taken: kotlin.UInt, val 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Walk
 	}
 }
+data class Cell(@get:kotlin.jvm.JvmName("getRow") val row: kotlin.UInt, @get:kotlin.jvm.JvmName("getCol") val col: kotlin.UInt) {
+	fun debug(): kotlin.String
+	companion object {}
+}
+data class Tuple2<T1, T2>(val first: T1, val second: T2) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
+data class Grid(val named: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, val cells: kotlin.collections.List<kotlin.Pair<api.Cell, kotlin.UInt>>, val marked: kotlin.collections.List<api.Cell>, val links: kotlin.collections.Map<kotlin.UInt, kotlin.collections.List<kotlin.Pair<kotlin.UInt, kotlin.UInt>>>, val layers: kotlin.collections.List<kotlin.collections.List<kotlin.Pair<api.Cell, kotlin.UInt>>>, val weights: kotlin.collections.List<api.Tuple2<api.Cell, kotlin.Double>>, val spare: kotlin.collections.List<api.Cell>?, val layered: rust2.std.Option<kotlin.collections.List<api.Cell>>?, val outcome: rust2.std.Result<kotlin.collections.List<api.Cell>, rust2.std.Str>, val pair: kotlin.Pair<kotlin.UInt, kotlin.collections.List<api.Cell>>, val path: kotlin.collections.List<api.Cell>, val marks: api.Marks) {
+	fun debug(): kotlin.String
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
 data class PolarPoint(@get:kotlin.jvm.JvmName("getTurns") val turns: kotlin.UByte, @get:kotlin.jvm.JvmName("getDistance") val distance: kotlin.UInt) {
 	fun debug(): kotlin.String
 	companion object {}
@@ -681,6 +694,14 @@ sealed class Lamp {
 	}
 	fun debug(): kotlin.String
 	fun toggle(): kotlin.Pair<api.Lamp, kotlin.Boolean>
+}
+sealed class Marks {
+	data object Blank : Marks()
+	data class Cells(val _0: kotlin.collections.List<api.Cell>) : Marks() {
+		override fun equals(other: kotlin.Any?): kotlin.Boolean
+		override fun hashCode(): kotlin.Int
+	}
+	fun debug(): kotlin.String
 }
 sealed class ClashCandidate {
 	data object None : ClashCandidate()
@@ -1125,10 +1146,6 @@ class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(size: api.Size): api.Area
 	}
-}
-data class Tuple2<T1, T2>(val first: T1, val second: T2) {
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
 }
 class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -2217,6 +2234,8 @@ fun sumTriples(v: kotlin.collections.List<kotlin.UIntArray>): kotlin.ULong
 fun negatedWide(v: rust2.std.I128): rust2.std.I128
 fun wordCounts(text: rust2.std.Str): kotlin.collections.Map<rust2.std.Str, kotlin.UInt>
 fun countOf(counts: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, word: rust2.std.Str): kotlin.UInt
+@kotlin.jvm.JvmName("grid") fun grid(n: kotlin.UInt): api.Grid
+fun sameGrid(a: api.Grid, b: api.Grid): kotlin.Boolean
 fun doubledCounts(counts: kotlin.collections.Map<kotlin.UInt, kotlin.UInt>): kotlin.collections.Map<kotlin.UInt, kotlin.UInt>
 fun internedName(name: rust2.std.Str): rust2.std.Str
 fun firstWord(text: rust2.std.Str): rust2.std.Str

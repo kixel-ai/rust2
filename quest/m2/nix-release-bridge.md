@@ -22,5 +22,5 @@ Historical October baseline in [bench/build/README.md](/bench/build/README.md#ni
 ## Related
 
 - [Build Cargo workspaces directly with vango over stock rustc](/vango/README.md) - core `vango` DAG and cache engine if a follow-up release bridge is chosen
-- [Unified host/target profiles and panic=abort builds in vango](/quest/m1/vango/profiles-and-abort.md) - host vs target optimization profiles in `vango`
+- [Optimized third-party dependency defaults in vango](/quest/m1/vango/dependency-opt-defaults.md) - host vs target optimization profiles in `vango`
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - parent `vango` dev/test epic

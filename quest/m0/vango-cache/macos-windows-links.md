@@ -11,3 +11,4 @@ Found in [kixel-ai/rust2#1605](https://github.com/kixel-ai/rust2/pull/1605). Its
 - macOS: run the shim's integration tests on `mini` or `kixtop`, then add a test linking an object whose contents change at a fixed path, as the Linux test does.
 - Windows: the shim already interposes the linker, which sees its exact argv and output. `/VERBOSE:LIB` prints `Searching <lib>:` lines, which `link.exe` writes to stdout and rustc discards on success. Parse them, add the object and `.lib` arguments rustc passed, and hash the MSVC toolset, Windows SDK, and CRT directories `LIB` names. Verify that list against a `link.exe /VERBOSE` run on the pinned toolchain.
 - Record the CPU time of child processes on Windows (`GetProcessTimes`), which today reports zero.
+- Return to Cargo before uploading on Windows too. `vango-shim/src/background.rs` forks a detached uploader on Unix; on Windows the shim still uploads before it exits.

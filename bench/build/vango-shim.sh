@@ -35,9 +35,12 @@ build() {
     while IFS= read -r name; do
         unset+=(-u "$name")
     done < <(env | grep -oE '^(CARGO|RUSTC|MBX)[^=]*' || true)
+    # The shim's compiles run in processes Cargo never waits for, so user and sys leave them out under it.
     env "${unset[@]}" RUSTC_WRAPPER="$3" XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
         /usr/bin/time -f "$1: wall %es user %Us sys %Ss" \
         "$cargo" build "${packages[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml"
+    # The shim uploads after Cargo returns, so the next build waits for this one's results.
+    "$release/vangod" --socket "$scratch/run/vango.sock" flush >/dev/null
 }
 
 shim=$release/vango-shim

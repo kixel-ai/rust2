@@ -34,6 +34,7 @@ splitting a monolithic facade into per-crate binding packages over a shared `rs`
 size](caller-size.md) measures the web module cut to what one caller names, by metadce and
 by linking its LTO object again. [Ref, RefMut, and lazy iterators](refs.md) models runtime-checked
 borrows and lazy borrowing iterators against today's lent handles and eager collection.
+[Baseline Wasm SIMD](simd128.md) measures the web module built with `+simd128`.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|
@@ -1608,6 +1609,7 @@ At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and t
 
 The old pin at today's rust2 is within 0.03 MiB of the 16.04 MiB measured above, so rust2's own changes since added almost nothing, and the module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
 The stand-in's nightly alert sits at 95% until [moq-packages](/quest/m1/ffi-rs/moq-packages.md) splits it per crate.
+`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints these tables, so a bisect runs it at each commit.
 
 With the moq pin unchanged, rust2 alone then grew the package to 95.18% in the 2026-12-11 nightly.
 Packaging it the same way at each rust2 commit, on the toolchain each built the module with then (the nightly, before [kixel-ai/rust2#1618](https://github.com/kixel-ai/rust2/pull/1618) made the root workspace stable), put the growth in the Wasm module's exported functions, whose TypeScript stayed at 5.23 MiB:

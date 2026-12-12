@@ -642,6 +642,8 @@
                 hyperfine
                 cargo-nextest
                 measureme
+                # vango.sh hashes the hub token it grants.
+                b3sum
               ]
               # The alternative linkers the stable variants measure are ELF-only.
               ++ lib.optionals stdenv.hostPlatform.isLinux [
@@ -669,7 +671,7 @@
           # `just ts bench` adds Chrome and Firefox as engines, and `just ffi browsers` runs the
           # web binding's test in them, and in WebKit on Linux, which stands in for Safari. Apart for
           # their size. Binaryen's wasm2js lowers the bench's wasm32 build to JavaScript for its
-          # wasm2js route.
+          # wasm2js route, and bench/ffi/simd128.sh compresses modules with brotli.
           devShells.bench = self.devShells.${system}.default.overrideAttrs (
             old:
             {
@@ -679,6 +681,7 @@
                   pkgs.chromium
                   pkgs.firefox
                   pkgs.binaryen
+                  pkgs.brotli
                 ]
                 ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ webkit-headless ]
                 # `just ffi count` counts the programs' instructions with swole, on x86_64 Linux only.
