@@ -1,30 +1,31 @@
-# [M] Translate the streaming DEFLATE calls used by compressed tracks
+# [M] Call zlib-rs WASM from translated compressed tracks
 
 ## Goal
 
-The model's `flate` module translates from stock Rust, including synchronous raw
-DEFLATE across frames, with identical compressed bytes, decoded payloads and
-failures. Rust2 supplies the codec without a consumer binding.
+Translated TypeScript calls the same synchronous raw DEFLATE backend as moq.
+Compressed bytes, decoded payloads and errors match Rust across frames.
 
 ## Plan
 
-**Agent proposal.** Map the reached `flate2::Compress` and `Decompress` operations
-at their safe API. At rust2 packaging time, generate a JS runtime module from a
-small facade over the pinned `flate2`/`zlib-rs` build using the checked wasm32
-and Binaryen `wasm2js` path in [the bench](/ts/bench/build.ts). Keep the facade's
-byte buffers and handles internal, preserve full-width counters, and ship the
-generated JS with its typed adapter only to translations that reach it. Consumers
-need neither Binaryen nor a WASM loader. Refuse unverified backend/version/feature
-combinations at the call span.
+✅ [December 11 decision](https://github.com/kixel-ai/rust2/pull/1625#issuecomment-7645486077).
+Compile a small Rust facade over the pinned `flate2` and `zlib-rs` to
+WASM with moq's backend features. Reject a handwritten TypeScript port and `wasm2js` conversion. The browser's
+`CompressionStream` cannot sync-flush each frame. Exclude `miniz_oxide` while
+[its sync flush can truncate output](https://github.com/Frommi/miniz_oxide/issues/210).
 
-Keep framing, sync-flush marker handling and output bounds in the translated model.
-Differentially test against Rust with the same backend and features. Compare each
-call's consumed and produced bytes, status, errors and totals across chunk splits,
-full output buffers, empty input, dictionary reuse, reset, malformed and truncated
-streams. Compare compressed bytes directly, since a round trip can hide drift.
+Expose only the reached safe `Compress` and `Decompress` operations through
+`rust2-wasm`. Package the module and typed adapter only for translations that
+reach them. Initialize WASM before model calls, fail setup if loading fails,
+and keep each subsequent call synchronous. Maintain one stream per Rust owner,
+copy only the input and produced output across the boundary, preserve full-width
+totals, reset on the Rust reset and release on drop. Reject unsupported backend,
+feature or API combinations at the Rust call span. Document this explicit
+dependency in [the translator guide](/ts/README.md) when it ships.
 
-## Waiting
-
-- Maintainer: Compressed tracks require synchronous per-frame sync flush and exact zlib-rs output. How should rust2 supply that codec in plain JS?
-  - Generate JS from the pinned codec with wasm2js (Recommended) - Reuse the Rust algorithm and existing bench toolchain. Include the generated module and buffer copies in measurements.
-  - Port the codec to TypeScript - Avoid the generated linear memory and build step, but maintain byte-level agreement with zlib-rs on every update.
+Leave [moq's framing](https://github.com/moq-dev/moq/blob/a2091991cea45431abed0babce86ae81fe0d4070/rs/moq-net/src/model/flate.rs),
+marker removal and restoration, size bounds and error handling in the translated
+Rust. Compare each call against Rust with the same backend, including consumed
+and produced bytes, totals, status and errors. Cover chunk splits, full buffers,
+empty frames, shared history, independent groups, reset, malformed and truncated
+input. Include the upstream 31,751-byte case with 8 KiB buffers and compare
+compressed bytes directly. A round trip alone can hide drift.
