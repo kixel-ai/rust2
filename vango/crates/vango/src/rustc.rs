@@ -108,7 +108,8 @@ pub fn compile(
 	if profile.opt_level != "0" {
 		args.extend(["-C".into(), format!("opt-level={}", profile.opt_level)]);
 	}
-	if profile.panic == Panic::Abort && !is_proc_macro(package) {
+	// Host units, a proc macro's own lib included, already resolve to unwind.
+	if profile.panic == Panic::Abort {
 		args.extend(["-C".into(), "panic=abort".into()]);
 		if test {
 			args.extend(["-Z".into(), "panic-abort-tests".into()]);
@@ -538,7 +539,7 @@ pub fn doctest(
 		}
 	}
 	// Doctests link the same abort dependencies as the unit tests.
-	if unit.profile.panic == Panic::Abort && !is_proc_macro(package) {
+	if unit.profile.panic == Panic::Abort {
 		args.extend(["-C", "panic=abort", "-Z", "panic-abort-tests"].map(String::from));
 	}
 	for feature in &unit.features {

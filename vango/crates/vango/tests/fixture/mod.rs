@@ -146,7 +146,7 @@ fn main() {
 	),
 	(
 		"macros/tests/expand.rs",
-		"#[test] fn expands() { assert_eq!(macros::answer!(), 42); }",
+		"#[test] fn expands() { assert_eq!(macros::answer!(), 42); let _ = helper::testing(); }",
 	),
 	(
 		"macros/Cargo.toml",

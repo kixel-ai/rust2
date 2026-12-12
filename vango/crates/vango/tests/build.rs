@@ -196,7 +196,8 @@ fn tests_run_like_cargo() {
 
 /// A `panic = "abort"` profile with unstable features runs the tests as Cargo's `-Z panic-abort-tests`
 /// does, reusing the libraries `build` compiled; without them, the tests rebuild those libraries to
-/// unwind. A proc macro's own tests unwind like the macro, where Cargo's fail to link.
+/// unwind. A proc macro's lib tests unwind like the macro, where Cargo's fail to link, and its integration
+/// tests link the abort libraries.
 #[test]
 fn abort_tests_run_like_cargo_and_reuse_the_build() {
 	let results = |stdout: &[u8]| -> Vec<String> {
