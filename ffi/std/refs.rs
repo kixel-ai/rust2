@@ -15,10 +15,11 @@
 //! allows, and one passed twice to one call is refused.
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
-//! returns. No value owns one and none is freed by C: a scan of every derived node gives the
-//! dead ones back once the free ones run out, and the pool doubles whenever a scan frees
-//! fewer than half, when more than half are live, so past its first batch it holds fewer than
-//! four times as many as ever lived at once. A thread making the same join or `&T` of a value
+//! returns, or once the thread it stays on exits, unless it is a `RefMut`'s that lent a
+//! borrow, which may be used on another thread. No value owns one and none is freed by C: a
+//! scan of every derived node gives the dead ones back once the free ones run out, and the
+//! pool doubles whenever a scan frees fewer than half, when more than half are live, so past
+//! its first batch it holds fewer than four times as many as ever lived at once. A thread making the same join or `&T` of a value
 //! that is not `Sync` again, as a getter polled in a loop does, gets the node it made before
 //! while that stands. A use may read a derived node as the scan frees it, so a node's fields
 //! are atomics, read as a sequence lock is: a read stands only if the node's state, which its
@@ -34,9 +35,9 @@ use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 
 use super::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
-use super::atomic::{AtomicPtr, AtomicU64, AtomicUsize, fence};
+use super::atomic::{AtomicBool, AtomicPtr, AtomicU64, AtomicUsize, fence};
 use super::lend::{self, DERIVED, EPOCH, EXCL, HELD, LENT_MUT, Lend, Node, ONE, TAGS, USER, USERS, lent};
-use super::{NO_COLUMN, StaticMutex, Status, os_thread, thread, unnamed};
+use super::{NO_COLUMN, StaticMutex, Status, exited, os_thread, thread, unnamed};
 
 /// The tag of a derived node's address naming a `RefMut`'s own node, which a use holds, not
 /// one it only passes through.
@@ -97,9 +98,10 @@ pub struct Derived {
 	/// An address of 0 is none.
 	parents: [Parent; 2],
 	/// The [`thread`] a `&T` of a value that is not `Sync`, or a `RefMut` of one that is not
-	/// `Send`, stays on, tagged [`ITSELF`] for no other acting as it; [`GONE`] once a home
-	/// node's thread exits; or 0 for any.
+	/// `Send`, stays on, tagged [`ITSELF`] for no other acting as it, or 0 for any.
 	thread: AtomicUsize,
+	/// Whether a `RefMut`'s node lent a borrow, which may outlive the thread it stays on.
+	lent: AtomicBool,
 	/// The thread whose uses hold a `RefMut`'s node while its state has [`ONE`], else 0:
 	/// written only by that thread.
 	holder: AtomicUsize,
@@ -145,9 +147,6 @@ impl Parent {
 		self.state.store(lend.state, Relaxed);
 	}
 }
-
-/// The [`Derived::thread`] of a home node whose thread exited.
-const GONE: usize = usize::MAX;
 
 /// The tag of a [`Derived::thread`] naming a thread itself, rather than whichever acts as it:
 /// thread ids are even.
@@ -201,6 +200,7 @@ impl Derived {
 			generation: AtomicU64::new(1),
 			parents: [Parent::none(), Parent::none()],
 			thread: AtomicUsize::new(0),
+			lent: AtomicBool::new(false),
 			holder: AtomicUsize::new(0),
 			locals: AtomicUsize::new(0),
 		}
@@ -223,22 +223,28 @@ impl Derived {
 		node.parents[0].set(parents[0]);
 		node.parents[1].set(parents[1]);
 		node.thread.store(thread, Relaxed);
+		node.lent.store(false, Relaxed);
 		let lend = node.lend(0);
 		let generation = node.generation.load(Relaxed) + 1;
 		node.generation.store(generation, Release);
 		Made { node, generation, lend }
 	}
 
-	/// Free this node if a lender it names moved on, or its thread exited, and no use holds
-	/// it: whether it did. Only a scan frees, under the pool's lock, so a node live here stays
-	/// so until this returns.
+	/// Free this node if a lender it names moved on, or it stays on a thread that exited and
+	/// lent nothing, and no use holds it: whether it did. Only a scan frees, under the pool's
+	/// lock, so a node live here stays so until this returns.
 	fn reclaim(&'static self) -> bool {
 		let generation = self.generation.load(Acquire);
 		if generation & 1 == 1 {
 			return false;
 		}
-		let dead =
-			self.thread.load(Relaxed) == GONE || self.parents.iter().filter_map(Parent::get).any(|lend| !lend.stands());
+		// A `&T` lent through a node that stays on its thread names that node's lenders
+		// ([`Roots::lends`]), but one lent from a `RefMut` names the `RefMut`'s node, which so
+		// stays until its lender moves on. The exit is marked after the thread's last use, and
+		// `lent` is written on it.
+		let on = self.thread.load(Relaxed);
+		let dead = (on & ITSELF != 0 && exited(on & !ITSELF) && !self.lent.load(Relaxed))
+			|| self.parents.iter().filter_map(Parent::get).any(|lend| !lend.stands());
 		if !dead {
 			return false;
 		}
@@ -594,7 +600,10 @@ impl Roots {
 	/// reborrow names it.
 	pub fn lends(&self) -> Lend {
 		match (&self.own, self.origin) {
-			(Some(own), _) => own.node.lend(MUT),
+			(Some(own), _) => {
+				own.node.lent.store(true, Relaxed);
+				own.node.lend(MUT)
+			}
 			(None, Some(origin)) => match lender(origin) {
 				// Held, so it stands, as do its fields.
 				Lender::Through(node) => match node.read(|| true) {
@@ -617,6 +626,7 @@ impl Roots {
 			.filter(|own| own.how == Use::Exclusive)
 			.expect("only a `RefMut`'s `&mut` use lends mutably");
 		let node = own.node;
+		node.lent.store(true, Relaxed);
 		let state = *own.loan.get_or_insert_with(|| lend::bump(&node.state, true));
 		Lend {
 			state,
@@ -749,7 +759,7 @@ impl Ref {
 				let stands = || node.generation.load(Relaxed) == generation;
 				let (parents, on) = node.read(stands).ok_or(Status::Outlived)?;
 				if !here(on) {
-					return Err(Status::Thread);
+					return Err(away(on));
 				}
 				parents.into_iter().flatten().for_each(|lend| walk.push(lend));
 			}
@@ -779,7 +789,7 @@ impl Ref {
 					// A `&T` of a referent that is not `Sync` stays on its thread, though what
 					// is lent from it need not.
 					if on != 0 && Some(lend) == origin && !here(on) {
-						return Err(Status::Thread);
+						return Err(away(on));
 					}
 					parents
 				}
@@ -804,6 +814,15 @@ fn here(on: usize) -> bool {
 		0 => true,
 		itself if itself & ITSELF != 0 => itself & !ITSELF == os_thread(),
 		on => on == thread() || on == os_thread(),
+	}
+}
+
+/// Why a borrow staying on the thread `on` may not be used here: it outlived that thread if
+/// that thread itself exited, as a scan may free its node.
+fn away(on: usize) -> Status {
+	match on & ITSELF != 0 && exited(on & !ITSELF) {
+		true => Status::Outlived,
+		false => Status::Thread,
 	}
 }
 
@@ -878,19 +897,18 @@ fn derive(parents: [Option<Lend>; 2], thread: usize) -> Lend {
 }
 
 /// This thread's home node, which a `&T` of a value that is not `Sync` with no lender names,
-/// and which its thread's exit ends.
+/// and which a scan frees once its thread exits.
 fn home() -> Lend {
-	struct Home(&'static Derived);
-	impl Drop for Home {
-		fn drop(&mut self) {
-			lend::bump(&self.0.state, false);
-			self.0.thread.store(GONE, Relaxed);
-		}
-	}
-	thread_local!(static HOME: Home = Home(Derived::make([None, None], os_thread() | ITSELF).node));
-	HOME.try_with(|home| home.0.lend(0))
-		// Past this thread's teardown, a node of its own, which the thread outlives.
-		.unwrap_or_else(|_| Derived::make([None, None], os_thread() | ITSELF).lend)
+	let on = os_thread() | ITSELF;
+	thread_local!(static HOME: Cell<Option<(&'static Derived, u64)>> = const { Cell::new(None) });
+	let again = HOME
+		.with(|home| home.get())
+		.and_then(|(node, generation)| node.again(generation, [None, None], on));
+	again.unwrap_or_else(|| {
+		let Made { node, generation, lend } = Derived::make([None, None], on);
+		HOME.with(|home| home.set(Some((node, generation))));
+		lend
+	})
 }
 
 /// How many derived nodes the pool has made, which a test reads to see it reclaim them.

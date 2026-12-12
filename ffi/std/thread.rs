@@ -255,6 +255,13 @@ impl Thread {
 		.unwrap_or(false)
 	}
 
+	/// Exit this thread's record ahead of its thread locals' teardown reaching it, so what
+	/// other threads queued for it runs before its id is marked exited: a value freed later
+	/// leaks, as it would after the record's own exit.
+	pub(crate) fn exit_here() {
+		let _ = HERE.try_with(|here| here.0.get().map(|thread| thread.exit()));
+	}
+
 	/// Whether this is its thread.
 	pub fn is_here(&self) -> bool {
 		HERE.try_with(|here| here.0.get().is_some_and(|thread| std::ptr::eq(&**thread, self)))

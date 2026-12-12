@@ -1565,7 +1565,7 @@ pub fn thread() -> usize {
 
 /// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
 /// used on its thread alone, so its borrows there share one id, as Rust's do. The id is the
-/// address of a 2-aligned slot the thread takes once from chunks never freed, so no later
+/// address of a 2-aligned [`IdSlot`] the thread takes once from chunks never freed, so no later
 /// thread takes it, as one would a thread-local's, and a borrow that outlives its thread, as
 /// a derived node's tag does, passes no check on another.
 fn os_thread() -> usize {
@@ -1573,24 +1573,57 @@ fn os_thread() -> usize {
 	const CHUNK: usize = 64;
 	/// Every chunk of id slots, the last with how many it has handed out: kept in a static,
 	/// as the node pools keep theirs, so leak checkers reach them.
-	static IDS: StaticMutex<(Vec<&'static [u16]>, usize)> = StaticMutex::new((Vec::new(), CHUNK));
-	thread_local!(static ID: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+	static IDS: StaticMutex<(Vec<&'static [IdSlot]>, usize)> = StaticMutex::new((Vec::new(), CHUNK));
+	thread_local!(static ID: Cell<usize> = const { Cell::new(0) });
+	/// Marks the thread's slot exited at its thread locals' teardown, once what other threads
+	/// queued for it has run, as that may still use the borrows that stay on it.
+	struct Exit;
+	impl Drop for Exit {
+		fn drop(&mut self) {
+			Thread::exit_here();
+			id_slot(os_thread()).exited.store(true, Ordering::Release);
+		}
+	}
+	thread_local!(static EXIT: Exit = const { Exit });
 	ID.with(|id| match id.get() {
 		0 => {
 			let mut ids = IDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 			let (chunks, used) = &mut *ids;
 			if *used == CHUNK {
-				chunks.push(Box::leak(vec![0u16; CHUNK].into_boxed_slice()));
+				chunks.push(Box::leak((0..CHUNK).map(|_| IdSlot::default()).collect()));
 				*used = 0;
 			}
 			let chunk = chunks.last().expect("a chunk was just made");
-			let mine = std::ptr::from_ref(&chunk[*used]) as usize;
+			let mine = std::ptr::from_ref(&chunk[*used]).expose_provenance();
 			*used += 1;
 			id.set(mine);
+			// A thread first taking its id in its teardown, past `EXIT`'s, is never marked
+			// exited, so what stays on it is kept.
+			let _ = EXIT.try_with(|_| ());
 			mine
 		}
 		mine => mine,
 	})
+}
+
+/// A thread's [`os_thread`] id slot, whose address is the id.
+#[derive(Default)]
+#[repr(align(2))]
+struct IdSlot {
+	/// Set once the thread's thread locals' teardown has run what other threads queued for it.
+	exited: AtomicBool,
+}
+
+/// Whether the thread whose [`os_thread`] id is `id` exited: what stays on it is then used
+/// nowhere.
+fn exited(id: usize) -> bool {
+	id_slot(id).exited.load(Ordering::Acquire)
+}
+
+/// The slot whose address is the [`os_thread`] id `id`.
+fn id_slot(id: usize) -> &'static IdSlot {
+	// SAFETY: every `os_thread` id is the exposed address of a slot that is never freed.
+	unsafe { &*std::ptr::with_exposed_provenance::<IdSlot>(id) }
 }
 
 /// A [`thread`] id no thread holds, for one whose id another thread acts as meanwhile, as a
