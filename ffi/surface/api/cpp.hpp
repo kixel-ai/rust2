@@ -2258,6 +2258,7 @@ namespace api {
 	inline ::std::unordered_map<::api::buf, ::std::uint32_t> word_counts(::api::input text);
 	inline ::std::uint32_t count_of(const ::std::unordered_map<::api::buf, ::std::uint32_t> &counts, ::api::input word);
 	inline ::std::unordered_map<::std::uint32_t, ::std::uint32_t> doubled_counts(const ::std::unordered_map<::std::uint32_t, ::std::uint32_t> &counts);
+	inline ::api::buf interned_name(::api::input name);
 	inline ::api::buf first_word(::api::input text);
 	inline ::api::buf head(::api::input bytes, ::std::uint32_t n);
 	inline ::api::Book thicker(const ::api::Book &a_2, const ::api::Book &b_);

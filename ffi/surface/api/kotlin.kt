@@ -2218,6 +2218,7 @@ fun negatedWide(v: rust2.std.I128): rust2.std.I128
 fun wordCounts(text: rust2.std.Str): kotlin.collections.Map<rust2.std.Str, kotlin.UInt>
 fun countOf(counts: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, word: rust2.std.Str): kotlin.UInt
 fun doubledCounts(counts: kotlin.collections.Map<kotlin.UInt, kotlin.UInt>): kotlin.collections.Map<kotlin.UInt, kotlin.UInt>
+fun internedName(name: rust2.std.Str): rust2.std.Str
 fun firstWord(text: rust2.std.Str): rust2.std.Str
 @kotlin.jvm.JvmName("head") fun head(bytes: rust2.std.Bytes, n: kotlin.UInt): rust2.std.Bytes
 fun thicker(a: api.Book, b: api.Book): api.Book

@@ -475,6 +475,8 @@ static int refs(void) {
 	std_buf bytes = api_buf_copy((std_buf){.ptr = three, .len = 3});
 	print_bytes("head ", api_head_ref(api_buf_as_ref(bytes), 2, &status));
 	api_buf_free(bytes);
+	/* An interned str is 'static, so it lends no borrow, and its twin is its own form. */
+	print("interned ", api_interned_name(str("kept")), "\n");
 	/* A str's bytes pass as a [u8], as Rust's as_bytes. */
 	print_bytes("bytes ", api_head_ref(word.bytes, 3, &status));
 	std_buf persuasion = api_buf_copy(str("persuasion"));

@@ -151,6 +151,7 @@ func Hex(payload p_std.Bytes) p_std.Str
 func Hook(f func()) error
 func Host(url *p_url.Url) (*p_std.Str, error)
 func Indices(len_ uint) p_rt.RangeUsize
+func InternedName(name p_std.Str) p_std.Str
 func IsFamily(family Family) bool
 func IsKept(status Status) bool
 func IsSharedGauge(gauge *Gauge, level uint64) (bool, error)

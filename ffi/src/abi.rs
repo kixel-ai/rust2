@@ -1918,13 +1918,16 @@ impl<'a> Abi<'a> {
 			_ => None,
 		};
 		// A `&str` or `&[u8]` crosses as a `std_ref` only where what it returns borrows it:
-		// any other is used for the call alone, as the buffer its own form takes is.
+		// any other is used for the call alone, as the buffer its own form takes is. An
+		// interned one is `'static`, a leaked copy, which no buffer's borrow ends.
 		let mut params: Vec<Option<Lent>> = (function.params.iter().enumerate())
 			.map(|(n, param)| match &param.ty {
 				Type::Ref(m, inner) => match **inner {
 					Type::Object(i) if self.refable(i) => Some(Lent::Object(i)),
 					Type::Str | Type::Slice
-						if *m == Mutability::Not && function.lenders.contains(&crate::ir::Arg::Param(n)) =>
+						if *m == Mutability::Not
+							&& !param.interned
+							&& function.lenders.contains(&crate::ir::Arg::Param(n)) =>
 					{
 						Some(Lent::Bytes)
 					}

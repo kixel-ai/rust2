@@ -2135,6 +2135,7 @@ public let WORD: Swift.UInt
 @inlinable public func wordCounts(_ text: Swift.String) -> [(Swift.String, Swift.UInt32)]
 @inlinable public func countOf(_ counts: [(Swift.String, Swift.UInt32)], _ word: Swift.String) -> Swift.UInt32
 @inlinable public func doubledCounts(_ counts: [Swift.UInt32: Swift.UInt32]) -> [Swift.UInt32: Swift.UInt32]
+@inlinable public func internedName(_ name: Swift.String) -> Swift.String
 @inlinable public func firstWord(_ text: Swift.String) -> Swift.String
 @inlinable public func head(_ bytes: borrowing Swift.Span<Swift.UInt8>, _ n: Swift.UInt32) -> Bytes
 @inlinable public func thicker(_ a: borrowing Book, _ b: borrowing Book) throws -> Book

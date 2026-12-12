@@ -512,10 +512,9 @@ in the [generation benchmark](../bench/generation/README.md).
   them, which a `buf_free` or a move into a call ends (a view first takes an owner through
   `<prefix>_buf_copy`), and `<prefix>_str_as_ref(buf)` a `std_str_ref` of them, checked to be
   UTF-8 there, once, aborting where they are not, so no use checks them again; a returned one
-  passes back in as is. `<prefix>_ref_bytes` copies a borrowed `str` or slice
-  into a buffer, and each std trait's
-  function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`, `<T>_debug_ref`, ...), so a
-  borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
+  passes back in as is. `<prefix>_ref_bytes` copies a borrowed slice, or a `str`'s `bytes`,
+  into a buffer, and each std trait's function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`,
+  `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
   `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free, and with
   `STD_STATUS_LENT` where a shared borrow, `<T>_as_ref`'s too, is used as `&mut`. A twin
   returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`

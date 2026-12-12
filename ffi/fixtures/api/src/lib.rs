@@ -7118,6 +7118,12 @@ impl Shelf {
 	}
 }
 
+/// `name` itself: its bound makes it live as long as the program, so a binding interns it,
+/// and lends the interned copy back.
+pub fn interned_name<'a: 'static>(name: &'a str) -> &'a str {
+	name
+}
+
 /// The first word of `text`, lent from it.
 pub fn first_word(text: &str) -> &str {
 	text.split(' ').next().unwrap_or_default()

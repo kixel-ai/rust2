@@ -3627,6 +3627,7 @@ export declare function negatedWide(v: std.i128): std.i128;
 export declare function wordCounts(text: std.Str): ([std.Str, number])[];
 export declare function countOf(counts: ([std.Str, number])[], word: std.Str): number;
 export declare function doubledCounts(counts: Map<number, number>): Map<number, number>;
+export declare function internedName(name: std.Str): std.Str;
 export declare function firstWord(text: std.Str): std.Str;
 export declare function head(bytes: Uint8Array | std.Bytes, n: number): std.Bytes;
 export declare function thicker(a: Book, b: Book): Book;
