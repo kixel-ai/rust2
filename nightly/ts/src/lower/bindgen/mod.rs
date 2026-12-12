@@ -170,8 +170,8 @@ pub(crate) fn glue<'tcx>(t: &Translator<'_, 'tcx>, instance: Instance<'tcx>) -> 
 				"`jspi_block_on_promise`, which suspends the WASM stack on a promise, as no JS call can",
 			));
 		}
-		// A typed array's, which copies through a raw pointer into its `Vec`'s spare capacity:
-		// the array's items, converted as an import's `Vec` result is.
+		// An array's, whose typed arrays copy through a raw pointer into the `Vec`'s spare
+		// capacity: the array's items, converted as an import's `Vec` result is.
 		("js_sys", "to_vec")
 			if let Some(imp) = tcx.inherent_impl_of_assoc(did)
 				&& represented(tcx.type_of(imp).instantiate_identity().skip_norm_wip()) =>

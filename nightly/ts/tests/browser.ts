@@ -36,7 +36,8 @@ try {
 </script>`;
 await Bun.write(join(out, "index.html"), page);
 
-// A page that posts nothing for this long has hung: it encodes three tiny frames.
+// A page that posts nothing for this long has hung: it codes a few tiny frames and
+// finishes both sides in seconds.
 const stallMs = 60_000;
 const { promise, resolve: done, reject } = Promise.withResolvers<{ want: string; got: string }>();
 const server = Bun.serve({
