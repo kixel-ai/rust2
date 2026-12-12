@@ -116,9 +116,9 @@ fn takes_cl_as_the_default_only_in_its_developer_shell() {
 		("VSCMD_ARG_TGT_ARCH", "x64"),
 		("PATH", path),
 	];
-	assert_eq!(default_compiler(triple, &env(&shell)), Some(DefaultCompiler::Msvc));
+	assert_eq!(default_compiler(triple, &env(&shell), &mut Vec::new()), Some(DefaultCompiler::Msvc));
 	assert_eq!(
-		default_compiler("x86_64-unknown-linux-gnu", &env(&[])),
+		default_compiler("x86_64-unknown-linux-gnu", &env(&[]), &mut Vec::new()),
 		Some(DefaultCompiler::Gnu)
 	);
 	// Outside the shell, for another architecture, or without `cl.exe` on `PATH`, `cc` finds Visual
@@ -128,16 +128,16 @@ fn takes_cl_as_the_default_only_in_its_developer_shell() {
 		&[shell[0], ("VSCMD_ARG_TGT_ARCH", "x86"), shell[2]][..],
 		&[shell[0], shell[1], ("PATH", "/nowhere")],
 	] {
-		assert_eq!(default_compiler(triple, &env(vars)), None, "{vars:?}");
+		assert_eq!(default_compiler(triple, &env(vars), &mut Vec::new()), None, "{vars:?}");
 	}
-	assert_eq!(default_compiler("x86_64-pc-windows-gnu", &env(&shell)), None);
+	assert_eq!(default_compiler("x86_64-pc-windows-gnu", &env(&shell), &mut Vec::new()), None);
 }
 
 #[test]
 fn keys_and_nests_on_the_compiler_the_build_chose() {
 	let triple = "x86_64-unknown-linux-gnu";
 	let given = env(&[("HOST", triple), ("TARGET", triple), ("CC", "gcc -O2")]);
-	let (keyed, interposed) = environments(given);
+	let (keyed, interposed, _) = environments(given);
 	// `rerun-if-env-changed=CC` hashes the compiler chosen, not the trampoline that stands in for it.
 	assert_eq!(get(&keyed, "CC"), Some("gcc -O2"));
 	let trampoline = get(&interposed, "CC").unwrap().to_owned();
@@ -145,7 +145,7 @@ fn keys_and_nests_on_the_compiler_the_build_chose() {
 
 	// A nested `cargo` inherits the outer run's trampoline and map, and its script keys and runs the
 	// same compiler rather than a trampoline wrapping itself.
-	let (keyed, interposed) = environments(interposed);
+	let (keyed, interposed, _) = environments(interposed);
 	assert_eq!(get(&keyed, "CC"), Some("gcc -O2"));
 	assert_eq!(get(&keyed, cc::COMPILERS), None);
 	assert_eq!(compilers(&interposed)[get(&interposed, "CC").unwrap()], "gcc -O2");

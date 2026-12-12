@@ -74,22 +74,31 @@ fn real(binary: &Path) -> PathBuf {
 
 /// The trampoline is a file of its own, written now: Cargo calls a script's compile stale when a build
 /// dependency's output is newer than the script's binary, which a link would give the shim's older mtime.
-/// On Unix it is a shell script that runs the shim with this marker and the path Cargo ran.
+/// On Unix it is a script whose `#!` line names the shim and this marker, so the kernel runs the shim with
+/// the path Cargo ran and no shell rewrites the environment: dash drops variables such as
+/// `CC_x86_64-unknown-linux-gnu`, whose names are not shell identifiers.
 #[cfg(unix)]
 fn place(exe: &Path, path: &Path) -> io::Result<()> {
 	use std::os::unix::fs::OpenOptionsExt;
-	let exe = exe
-		.to_str()
-		.ok_or_else(|| io::Error::other("the shim's path is not UTF-8"))?;
-	let quoted = exe.replace('\'', r"'\''");
-	let script = format!("#!/bin/sh\nexec '{quoted}' {MARKER} \"$0\"\n");
+	let line = [b"#!", exe.as_os_str().as_encoded_bytes(), b" ", MARKER.as_bytes(), b"\n"].concat();
+	// The kernel ends the interpreter at whitespace and reads only the line's first bytes.
+	if exe.as_os_str().as_encoded_bytes().iter().any(u8::is_ascii_whitespace) || line.len() > SHEBANG {
+		return Err(io::Error::other(format!(
+			"the shim's path {} holds whitespace or is too long for a `#!` line",
+			exe.display()
+		)));
+	}
 	let mut file = fs::OpenOptions::new()
 		.write(true)
 		.create_new(true)
 		.mode(0o755)
 		.open(path)?;
-	io::Write::write_all(&mut file, script.as_bytes())
+	io::Write::write_all(&mut file, &line)
 }
+
+/// The bytes of a `#!` line Linux reads (`BINPRM_BUF_SIZE`); macOS reads 512.
+#[cfg(unix)]
+const SHEBANG: usize = 256;
 
 /// On Windows, which starts only an executable, it is a copy of the shim, written rather than copied whole:
 /// `CopyFile` keeps the shim's mtime, and a precise `SystemTime::now()` set in its place can run ahead of
@@ -100,7 +109,7 @@ fn place(exe: &Path, path: &Path) -> io::Result<()> {
 	io::copy(&mut fs::File::open(exe)?, &mut file).map(drop)
 }
 
-/// What a Unix trampoline passes the shim before the path Cargo ran it by.
+/// What a Unix trampoline's `#!` line passes the shim, before the kernel adds the path Cargo ran.
 const MARKER: &str = "--vango-build-script";
 
 /// The build script this process stands in for: Cargo runs it by its `build-script-*` name, or the
@@ -145,7 +154,7 @@ fn keyed_env(name: &str) -> Option<Keying> {
 }
 
 pub fn run(real: PathBuf) -> ExitCode {
-	let (given, interposed) = environments(env::vars_os().collect());
+	let (given, interposed, chose) = environments(env::vars_os().collect());
 	let uncached = || replace(command(&real, &interposed));
 	let fresh = given
 		.get(&OsString::from("OUT_DIR"))
@@ -172,13 +181,13 @@ pub fn run(real: PathBuf) -> ExitCode {
 			return uncached();
 		}
 	};
-	runtime.block_on(serve(action, real, interposed))
+	runtime.block_on(serve(action, real, interposed, chose))
 }
 
-/// The environment as the build gave it, and the one the script runs in, its compilers interposed. A
-/// compiler variable an outer build script's run pointed at a trampoline, as a nested `cargo` inherits,
-/// maps back to the command it stands for.
-fn environments(mut given: Env) -> (Env, Env) {
+/// The environment as the build gave it, the one the script runs in, its compilers interposed, and the
+/// variables that chose them. A compiler variable an outer build script's run pointed at a trampoline, as a
+/// nested `cargo` inherits, maps back to the command it stands for.
+fn environments(mut given: Env) -> (Env, Env, Vec<String>) {
 	let compilers: BTreeMap<String, String> = given
 		.remove(&OsString::from(cc::COMPILERS))
 		.and_then(|json| serde_json::from_str(json.to_str()?).ok())
@@ -189,11 +198,12 @@ fn environments(mut given: Env) -> (Env, Env) {
 		}
 	}
 	let mut interposed = given.clone();
-	if let Err(error) = interpose(&mut interposed) {
+	let chose = interpose(&mut interposed).unwrap_or_else(|error| {
 		eprintln!("vango-shim: compiling C uncached: {error}");
 		interposed = given.clone();
-	}
-	(given, interposed)
+		Vec::new()
+	});
+	(given, interposed, chose)
 }
 
 fn command(real: &Path, env: &Env) -> Command {
@@ -202,7 +212,7 @@ fn command(real: &Path, env: &Env) -> Command {
 	command
 }
 
-async fn serve(action: Arc<Action>, real: PathBuf, env: Env) -> ExitCode {
+async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>) -> ExitCode {
 	let cache = match Cache::discover() {
 		Ok(cache) => cache,
 		Err(error) => {
@@ -271,6 +281,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env) -> ExitCode {
 		stdout: &stdout,
 		stderr: &stderr,
 		report: &report,
+		chose: &chose,
 	};
 	match observed.submission(invocation, cpu) {
 		Ok(Some(submission)) => native::store(&cache, producer, submission, "the build script").await,
@@ -358,6 +369,9 @@ struct Run<'a> {
 	stdout: &'a [u8],
 	stderr: &'a [u8],
 	report: &'a Path,
+	/// The variables `interpose` read: a default compiler it set ends `cc`'s search before the variables
+	/// after it, whose `rerun-if-env-changed` lines `cc` then never prints.
+	chose: &'a [String],
 }
 
 impl Run<'_> {
@@ -373,6 +387,7 @@ impl Run<'_> {
 		}
 		let mut paths = Vec::new();
 		let mut vars = directives.env;
+		vars.extend_from_slice(self.chose);
 		let mut tied = Vec::new();
 		for path in &directives.changed {
 			let path = action.cwd.join(path);
@@ -486,8 +501,9 @@ impl Directives {
 }
 
 /// Point the variables `cc` and other build tools read for the C and C++ compilers at trampolines that run
-/// the shim in its compiler mode, which runs the compiler they chose, wrapper and all.
-fn interpose(env: &mut Env) -> Result<(), String> {
+/// the shim in its compiler mode, which runs the compiler they chose, wrapper and all. Returns the
+/// variables it read beyond those the run's key holds.
+fn interpose(env: &mut Env) -> Result<Vec<String>, String> {
 	let get = |env: &Env, name: &str| {
 		env.get(&OsString::from(name))
 			.and_then(|value| value.to_str())
@@ -496,12 +512,13 @@ fn interpose(env: &mut Env) -> Result<(), String> {
 			.map(str::to_owned)
 	};
 	let (Some(host), Some(target)) = (get(env, "HOST"), get(env, "TARGET")) else {
-		return Ok(());
+		return Ok(Vec::new());
 	};
 	// `cc` prefers clang over its default for linker-plugin LTO, which a trampoline would hide.
 	let lto = get(env, "CARGO_ENCODED_RUSTFLAGS").is_some_and(|flags| flags.contains("linker-plugin-lto"));
 	let state = State::open().map_err(|error| format!("opening the shim's directory: {error}"))?;
 	let mut compilers = BTreeMap::new();
+	let mut read = Vec::new();
 	for (tool, default) in [("CC", "cc"), ("CXX", "c++")] {
 		// `cc`'s lookup order for each triple: the triple's variables, then the kind's, then the bare one
 		// for the target alone.
@@ -519,9 +536,10 @@ fn interpose(env: &mut Env) -> Result<(), String> {
 			if bare {
 				names.push(tool.to_owned());
 			}
+			read.extend(names.iter().cloned());
 			let (var, chosen) = match names.iter().find_map(|name| Some((name.clone(), get(env, name)?))) {
 				Some(set) => set,
-				None if kind == "HOST" && !lto => match default_compiler(triple, env) {
+				None if kind == "HOST" && !lto => match default_compiler(triple, env, &mut read) {
 					Some(DefaultCompiler::Gnu) => (format!("{kind}_{tool}"), default.to_owned()),
 					Some(DefaultCompiler::Msvc) => (format!("{kind}_{tool}"), "cl.exe".to_owned()),
 					None => continue,
@@ -550,7 +568,7 @@ fn interpose(env: &mut Env) -> Result<(), String> {
 		let json = serde_json::to_string(&compilers).expect("a map serializes");
 		env.insert(cc::COMPILERS.into(), json.into());
 	}
-	Ok(())
+	Ok(read)
 }
 
 /// The compiler `cc` picks for a native build with no variable set, where the shim knows it.
@@ -564,14 +582,18 @@ enum DefaultCompiler {
 	Msvc,
 }
 
-fn default_compiler(triple: &str, env: &Env) -> Option<DefaultCompiler> {
+/// Adds the variables it reads to `read`; the run's key holds `PATH` already.
+fn default_compiler(triple: &str, env: &Env, read: &mut Vec<String>) -> Option<DefaultCompiler> {
 	if ["-linux-gnu", "-linux-musl", "-apple-darwin"]
 		.iter()
 		.any(|os| triple.contains(os))
 	{
 		return Some(DefaultCompiler::Gnu);
 	}
-	let var = |name: &str| env.get(&OsString::from(name));
+	let mut var = |name: &str| {
+		read.push(name.to_owned());
+		env.get(&OsString::from(name))
+	};
 	let arch = match triple.split('-').next()? {
 		"x86_64" => "x64",
 		"i586" | "i686" => "x86",
@@ -581,7 +603,7 @@ fn default_compiler(triple: &str, env: &Env) -> Option<DefaultCompiler> {
 	let developer_shell = triple.ends_with("-msvc")
 		&& var("VCINSTALLDIR").is_some()
 		&& var("VSCMD_ARG_TGT_ARCH").is_some_and(|target| target == arch);
-	let on_path = var("PATH").is_some_and(|path| env::split_paths(path).any(|dir| dir.join("cl.exe").exists()));
+	let on_path = env.get(&OsString::from("PATH")).is_some_and(|path| env::split_paths(path).any(|dir| dir.join("cl.exe").exists()));
 	(developer_shell && on_path).then_some(DefaultCompiler::Msvc)
 }
 

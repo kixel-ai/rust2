@@ -92,6 +92,10 @@ impl State {
 	/// flavor while running the shim, or `vango-shim`, so Cargo runs the shim as a wrapper even when this
 	/// executable is a hard link named `cargo`.
 	pub fn trampoline(&self, name: &str) -> io::Result<PathBuf> {
+		self.trampoline_to(&env::current_exe()?, name)
+	}
+
+	fn trampoline_to(&self, exe: &Path, name: &str) -> io::Result<PathBuf> {
 		let mut name = Path::new(name)
 			.file_name()
 			.ok_or_else(|| io::Error::other(format!("{name} has no file name")))?
@@ -100,12 +104,7 @@ impl State {
 		if cfg!(windows) && Path::new(&name).extension().is_none() {
 			name.push(".exe");
 		}
-		let exe = env::current_exe()?;
-		let mut hasher = Hasher::new();
-		hasher.update(exe.as_os_str().as_encoded_bytes());
-		// A hard link or copy keeps the executable it was made from, so an upgrade needs new ones.
-		identity(&mut hasher, &fs::metadata(&exe)?);
-		let dir = self.dir.join("link").join(&hasher.finalize().to_hex()[..16]);
+		let dir = self.dir.join("link").join(&self.source(exe)?.to_hex()[..16]);
 		let path = dir.join(name);
 		if fs::symlink_metadata(&path).is_ok() {
 			return Ok(path);
@@ -113,9 +112,27 @@ impl State {
 		fs::create_dir_all(&dir)?;
 		let staged = tempfile::Builder::new()
 			.prefix(".link")
-			.make_in(&dir, |staged| place(&exe, staged))?;
+			.make_in(&dir, |staged| place(exe, staged))?;
 		staged.persist(&path).map_err(|error| error.error)?;
 		Ok(path)
+	}
+
+	/// What a trampoline runs, which names its directory. A symlink runs the path it names, so an upgrade in
+	/// place, which changes the file's identity, needs new ones.
+	#[cfg(unix)]
+	fn source(&self, exe: &Path) -> io::Result<Digest> {
+		let mut hasher = Hasher::new();
+		hasher.update(exe.as_os_str().as_encoded_bytes());
+		identity(&mut hasher, &fs::metadata(exe)?);
+		Ok(hasher.finalize())
+	}
+
+	/// A hard link or copy holds the executable's content, so every copy of one shim shares a directory:
+	/// a build script's run is a copy in its target directory, and keying on that path would leave another
+	/// copy here for every clean build.
+	#[cfg(windows)]
+	fn source(&self, exe: &Path) -> io::Result<Digest> {
+		self.digest(exe)
 	}
 }
 

@@ -794,7 +794,8 @@ fn vendored_crate_in_another_worktree_misses() {
 }
 
 /// Make util a `-sys` crate whose build script compiles a C source the way the `cc` crate does: through
-/// the compiler `HOST_CC` or `CC` names, with the headers in `include`, into an archive in `OUT_DIR`.
+/// the first compiler variable set in `cc`'s order, naming in `rerun-if-env-changed` only those it looked
+/// at, with the headers in `include`, into an archive in `OUT_DIR`.
 fn native_workspace(fixture: &Fixture, name: &str, base: u32) -> PathBuf {
 	let ws = fixture.workspace(name);
 	write(
@@ -803,10 +804,17 @@ fn native_workspace(fixture: &Fixture, name: &str, base: u32) -> PathBuf {
 
 fn main() {
 	println!("cargo::rerun-if-changed=native.c");
-	for var in ["HOST_CC", "CC", "NATIVE_VALUE"] {
+	println!("cargo::rerun-if-env-changed=NATIVE_VALUE");
+	let target = env::var("TARGET").unwrap();
+	let underscored = format!("CC_{}", target.replace(['-', '.'], "_"));
+	let mut cc = "cc".to_owned();
+	for var in [&format!("CC_{target}"), &underscored, "HOST_CC", "CC"] {
 		println!("cargo::rerun-if-env-changed={var}");
+		if let Ok(set) = env::var(var) {
+			cc = set;
+			break;
+		}
 	}
-	let cc = env::var("HOST_CC").or_else(|_| env::var("CC")).unwrap_or_else(|_| "cc".into());
 	let value = env::var("NATIVE_VALUE").unwrap_or_else(|_| "2".into());
 	let out = env::var("OUT_DIR").unwrap();
 	let mut words = cc.split_whitespace();
@@ -954,6 +962,48 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	fs::write(&source, original).unwrap();
 	assert_eq!(build(&a, "-O1", None), "42 unset\n");
 	assert_eq!(compiles(), 5, "the reverted compile hit");
+}
+
+/// The triple Cargo builds for by default.
+fn host() -> String {
+	let output = run(Command::new("rustc").arg("-vV"));
+	let text = String::from_utf8(output.stdout).unwrap();
+	text.lines().find_map(|line| line.strip_prefix("host: ")).unwrap().to_owned()
+}
+
+#[test]
+fn compiler_variables_reach_the_script_and_key_its_run() {
+	let fixture = Fixture::new();
+	let (logcc, compiles) = logcc(&fixture);
+	let host = host();
+	let named = format!("CC_{host}");
+	let vars: [&str; 4] = ["CC", "HOST_CC", &named, &format!("CC_{}", host.replace(['-', '.'], "_"))];
+	// Each compiler command differs, so its C compile cannot hit another's.
+	let build = |name: &str, var: Option<(&str, &str)>| {
+		let ws = native_workspace(&fixture, name, 3);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build");
+		for var in vars {
+			command.env_remove(var);
+		}
+		if let Some((var, flags)) = var {
+			command.env(var, format!("{} {flags}", logcc.display()));
+		}
+		fixture.run(command);
+		app(&ws)
+	};
+	assert_eq!(build("default", None), "42 unset\n");
+	assert_eq!(compiles(), 0, "the default compiler, not logcc");
+
+	// The `HOST_CC` the shim sets for the default ends `cc`'s search before `CC`, so the script never
+	// names it, but the run is keyed on it all the same.
+	assert_eq!(build("chosen", Some(("CC", "-O1"))), "42 unset\n");
+	assert_eq!(compiles(), 1, "setting CC missed the default's run");
+
+	// A variable whose name is no shell identifier reaches the script: no shell stands between Cargo and
+	// the script's binary.
+	assert_eq!(build("triple", Some((&named, "-O2"))), "42 unset\n");
+	assert_eq!(compiles(), 2, "the script compiled through {named}");
 }
 
 #[test]
