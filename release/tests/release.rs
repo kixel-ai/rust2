@@ -59,21 +59,8 @@ impl Fixture {
 			Fixture::build(root, crates)._dir
 		});
 		let fixture = Fixture::at(dir);
-		// Point the copy's checkout and origin at its own directory.
-		let config = fixture.root.join(".git/config");
-		let text = std::fs::read_to_string(&config).unwrap();
-		let url = format!("\turl = {}", fixture.origin.to_str().unwrap());
-		let text: Vec<&str> = text
-			.lines()
-			.map(|line| {
-				if line.starts_with("\turl = ") {
-					url.as_str()
-				} else {
-					line
-				}
-			})
-			.collect();
-		write(&config, &(text.join("\n") + "\n"));
+		// Point the copy's checkout and origin at its own directory. Git escapes the path itself.
+		fixture.git(&["remote", "set-url", "origin", fixture.origin.to_str().unwrap()]);
 		fixture.hook();
 		fixture
 	}
