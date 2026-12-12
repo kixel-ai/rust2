@@ -4,7 +4,7 @@
 
 On Linux, `vango-shim` runs cache misses in an unprivileged user and mount namespace (`unshare(CLONE_NEWUSER | CLONE_NEWNS)`, zero root) with a `seccomp_unotify` read tracer. The tracer adds undeclared reads, such as a proc macro's or `build.rs`'s untracked files, to the action's input set. Workspace crates seed their `-C incremental` directories across worktrees from `main`-commit snapshots stored as ordinary `vangod` results. Everything else stays on the portable path that `vango-shim` already ships: tokenized path keys, dep-info, `--extern`, and linker reports.
 
-Non-goals: a second seed store beside `vangod`'s role-isolated CAS, an `LD_PRELOAD` tracer, replacing Cargo's scheduler (owned by [graph-and-cache](/quest/m1/vango/graph-and-cache.md)), remote HTTP/2 or S3 transfer ([the remote cache](/vango/README.md#remote-cache)), switching `rust2` workflows off `mbx` before fleet deployment (owned by [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)), or patching `rustc` ([the rustc fork ledger](/quest/m4/fork.md)).
+Non-goals: a second seed store beside `vangod`'s role-isolated CAS, an `LD_PRELOAD` tracer, replacing Cargo's scheduler ([`vango`](/vango/README.md#build-with-vango) already does), remote HTTP/2 or S3 transfer ([the remote cache](/vango/README.md#remote-cache)), switching `rust2` workflows off `mbx` before fleet deployment (owned by [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)), or patching `rustc` ([the rustc fork ledger](/quest/m4/fork.md)).
 
 ## Plan
 

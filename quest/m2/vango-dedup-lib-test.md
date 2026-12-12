@@ -17,7 +17,7 @@ Grounded in the 2026-12-09 spike across `swole`, `rust2-ffi`/`rust2-ir`, and `mo
 - **Dual-entry `bin` (eliminating `bin` + `bin --test`)**:
   - Active only in the `panic=unwind` lane (`panic=abort` keeps a standalone `bin --test` harness so `libtest`'s `__RUST_TEST_INVOKE` self-re-exec never enters CLI `main()`).
   - Eligible only for binary crates with unit tests whose `test` cfg usage is strictly additive (`#[cfg(test)] mod`, standalone `#[test]` functions, and private `#[cfg(test)]` helper items—zero `cfg(not(test))`, `cfg_attr(test, ...)`, `cfg(any(test, ...))`, `cfg!(test)`, or `#[cfg(test)]` fields) so `CARGO_BIN_EXE_*` executes identical non-test code.
-  - **Skip or gate when tests hash `CARGO_BIN_EXE_*`**: if downstream tests or reuse caches hash the executable's bytes (e.g. `rust2-ffi`'s `ffi/tests/fixtures/step.rs` and `ffi/src/reuse.rs`), a unit-test-only edit changes the binary digest and invalidates expensive fixture runs (~80s each). Skip dual-entry for such bins unless an end-to-end measurement on a test-only edit (compile + downstream fixture/test reruns) proves net CPU savings. Historical compile-only spike measurement on `rust2-ffi` from before its code moved into a library, whose unit tests now fall under the overlay below (`opt-level = 3`, which also has additive `#[cfg(test)] fn reserved` at `ffi/src/cpp.rs:3013` and binary-hashed fixture caches): `128.34s + 115.64s = 243.98 CPU-s` (`72.3 MB`) → `130.23 CPU-s` (`41.2 MB`, `-46.6%` compile-only CPU), passing both CLI `--help` and 107/107 unit tests.
+  - **Skip or gate when tests hash `CARGO_BIN_EXE_*`**: if downstream tests or reuse caches hash the executable's bytes (e.g. `rust2-ffi`'s `ffi/tests/fixtures/step.rs` and `ffi/src/reuse.rs`), a unit-test-only edit changes the binary digest and invalidates expensive fixture runs (~80s each). Skip dual-entry for such bins unless an end-to-end measurement on a test-only edit (compile + downstream fixture/test reruns) proves net CPU savings. Before `rust2-ffi` moved into a library, the spike at `opt-level = 3` measured `128.34s + 115.64s = 243.98 CPU-s` (`72.3 MB`) → `130.23 CPU-s` (`41.2 MB`, `-46.6%` compile-only CPU), passing both CLI `--help` and 107/107 unit tests. The library’s unit tests and additive `#[cfg(test)] fn reserved` in `ffi/src/cpp.rs` now fall under the overlay below at the workspace dev default.
   - Inject a minimal safe `#![feature(custom_test_frameworks, test)] #![test_runner(crate::__vango_runner)]` wrapper in memory via `FileLoader` (zero source edits, zero `main()` rewriting via `::vango_test_shim::run(tests, || std::process::Termination::report(main()))`), keeping the `unsafe { std::env::remove_var("VANGO_RUN_TESTS") }` strip inside the external `vango_test_shim` crate so edition-2024 crates with `#![forbid(unsafe_code)]` compile cleanly. Fall back to standalone `bin --test` if dual-entry compilation fails.
 - **Private-visibility test overlay crate (Strategy 2A, eliminating `lib` + `lib --test`)**:
   - Compile each eligible workspace `lib` once without `--cfg test`, overriding `providers.queries.reachable_set` to include all local defs so private functions emit external linkage.
@@ -32,10 +32,6 @@ Grounded in the 2026-12-09 spike across `swole`, `rust2-ffi`/`rust2-ir`, and `mo
 ## Hosts
 
 - linux - relies on `bench/build` perf counters and ELF test linking
-
-## Required
-
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the DAG scheduler that replaces Cargo's rigid `lib` + `lib --test` graph
 
 ## Related
 

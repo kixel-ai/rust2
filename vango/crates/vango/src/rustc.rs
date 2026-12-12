@@ -1,0 +1,599 @@
+//! The `rustc`, `rustdoc`, and build-script command lines and environments Cargo would use for a unit.
+
+use std::{
+	collections::BTreeMap,
+	path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, bail};
+use cargo_metadata::{CrateType, Package, TargetKind};
+use cargo_platform::Cfg;
+
+use crate::{
+	Session,
+	exec::Built,
+	feature::is_proc_macro,
+	layout::{Layout, crate_name},
+	profile::{Debug, Panic, Strip, StripLevel},
+	script::LinkArgs,
+	unit::{Codegen, Mode, Unit},
+};
+
+/// A process to run: everything that decides its result except the files it reads.
+#[derive(Clone, Debug)]
+pub struct Invocation {
+	pub program: PathBuf,
+	pub args: Vec<String>,
+	/// Variables set over the inherited environment.
+	pub env: BTreeMap<String, String>,
+	pub cwd: PathBuf,
+}
+
+/// A dependency's finished unit, as a dependent sees it.
+pub struct DepView<'a> {
+	pub unit: &'a Unit,
+	pub built: &'a Built,
+	pub extern_name: Option<&'a str>,
+}
+
+/// Whether the unit's rustc runs a linker.
+pub fn links(unit: &Unit) -> bool {
+	match unit.mode {
+		Mode::Check | Mode::RunCustomBuild | Mode::Doctest => false,
+		Mode::Test => true,
+		Mode::Build => unit.target.crate_types.iter().any(|t| {
+			matches!(
+				t,
+				CrateType::Bin | CrateType::DyLib | CrateType::CDyLib | CrateType::ProcMacro | CrateType::StaticLib
+			)
+		}),
+	}
+}
+
+/// The `rustc` invocation for a compile unit.
+pub fn compile(
+	session: &Session,
+	layout: &Layout,
+	index: usize,
+	meta: &str,
+	deps: &[DepView],
+	primary: bool,
+) -> Result<Invocation> {
+	let workspace = &session.workspace;
+	let unit = &session.graph.units[index];
+	let package = workspace.package(&unit.package);
+	let local = workspace.is_local(&unit.package);
+	let profile = &unit.profile;
+	let mut args = vec!["--crate-name".to_owned(), crate_name(unit)];
+	args.push(format!("--edition={}", unit.target.edition.as_str()));
+	args.push(source_path(session, unit)?);
+	args.extend(
+		[
+			"--error-format=json",
+			"--json=diagnostic-rendered-ansi,artifacts,future-incompat",
+		]
+		.map(String::from),
+	);
+
+	let test = unit.mode == Mode::Test;
+	if test {
+		if workspace.custom_harness(&unit.package, &unit.target) {
+			args.extend(["--cfg".into(), "test".into()]);
+		} else {
+			args.push("--test".into());
+		}
+	} else {
+		for crate_type in &unit.target.crate_types {
+			args.extend(["--crate-type".into(), crate_type.to_string()]);
+		}
+	}
+	let lib = unit.is_lib() && !test;
+	args.push(
+		match (unit.mode, lib) {
+			(Mode::Check, _) => "--emit=dep-info,metadata",
+			(_, true)
+				if unit
+					.target
+					.crate_types
+					.iter()
+					.any(|t| matches!(t, CrateType::Lib | CrateType::RLib)) =>
+			{
+				"--emit=dep-info,metadata,link"
+			}
+			_ => "--emit=dep-info,link",
+		}
+		.into(),
+	);
+
+	if profile.opt_level != "0" {
+		args.extend(["-C".into(), format!("opt-level={}", profile.opt_level)]);
+	}
+	if profile.panic == Panic::Abort && !is_proc_macro(package) {
+		args.extend(["-C".into(), "panic=abort".into()]);
+	}
+	match session.graph.codegen[index] {
+		Codegen::Object => args.extend(["-C".into(), "embed-bitcode=no".into()]),
+		Codegen::Off => args.extend(["-C", "lto=off", "-C", "embed-bitcode=no"].map(String::from)),
+		Codegen::Bitcode => args.extend(["-C".into(), "linker-plugin-lto".into()]),
+		Codegen::Both => {}
+		Codegen::Thin => args.extend(["-C".into(), "lto=thin".into()]),
+		Codegen::Fat => args.extend(["-C".into(), "lto".into()]),
+	}
+	if let Some(units) = profile.codegen_units {
+		args.extend(["-C".into(), format!("codegen-units={units}")]);
+	}
+	let debug = match profile.debuginfo.level() {
+		Debug::None => None,
+		Debug::LineDirectivesOnly => Some("line-directives-only"),
+		Debug::LineTablesOnly => Some("line-tables-only"),
+		Debug::Limited => Some("1"),
+		Debug::Full => Some("2"),
+	};
+	if let Some(debug) = debug {
+		args.extend(["-C".into(), format!("debuginfo={debug}")]);
+		let split = profile
+			.split_debuginfo
+			.as_deref()
+			.or_else(|| session.toolchain.host.contains("-apple-").then_some("unpacked"));
+		if let Some(split) = split {
+			args.extend(["-C".into(), format!("split-debuginfo={split}")]);
+		}
+	}
+	let default_assertions = profile.opt_level == "0";
+	if profile.debug_assertions != default_assertions {
+		args.extend([
+			"-C".into(),
+			format!("debug-assertions={}", on(profile.debug_assertions)),
+		]);
+	}
+	if profile.overflow_checks != profile.debug_assertions {
+		args.extend(["-C".into(), format!("overflow-checks={}", on(profile.overflow_checks))]);
+	}
+	match profile.strip {
+		Strip::Resolved(StripLevel::Debuginfo) => args.extend(["-C".into(), "strip=debuginfo".into()]),
+		Strip::Resolved(StripLevel::Symbols) => args.extend(["-C".into(), "strip=symbols".into()]),
+		_ => {}
+	}
+	if profile.rpath {
+		args.extend(["-C".into(), "rpath".into()]);
+	}
+	for feature in &unit.features {
+		args.extend(["--cfg".into(), format!("feature=\"{feature}\"")]);
+	}
+	args.extend(check_cfg(package, workspace.check_cfg(&unit.package)));
+
+	args.extend(["-C".into(), format!("metadata={meta}")]);
+	args.extend(["-C".into(), format!("extra-filename=-{meta}")]);
+	let out_dir = layout.out_dir(unit, &package.name, meta);
+	args.extend(["--out-dir".into(), utf8(&out_dir)?.into()]);
+	if profile.incremental {
+		// Incremental state is keyed like the unit, and the driver and emit kinds are in the unit.
+		let dir = layout.incremental.join(format!("{}-{meta}", crate_name(unit)));
+		args.extend(["-C".into(), format!("incremental={}", utf8(&dir)?)]);
+	}
+	if let Some(linker) = session.config.linker(&session.toolchain.host, &session.toolchain.cfg)? {
+		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
+	}
+	args.extend(["-L".into(), format!("dependency={}", utf8(&layout.deps)?)]);
+
+	for dep in deps {
+		let Some(name) = dep.extern_name else {
+			continue;
+		};
+		let file = extern_file(dep)?;
+		args.extend(["--extern".into(), format!("{name}={}", utf8(file)?)]);
+	}
+	if unit.target.crate_types.contains(&CrateType::ProcMacro) {
+		args.extend(["--extern".into(), "proc_macro".into()]);
+	}
+	if !local {
+		args.extend(["--cap-lints".into(), "allow".into()]);
+	} else {
+		for lint in workspace.lints(&unit.package) {
+			args.push(format!("--{}={}", lint.level, lint.name));
+		}
+	}
+
+	let mut env = package_env(session, package, unit)?;
+	env.insert("CARGO_CRATE_NAME".into(), crate_name(unit));
+	if primary {
+		env.insert("CARGO_PRIMARY_PACKAGE".into(), "1".into());
+	}
+	if unit.target.kind.contains(&TargetKind::Bin) {
+		env.insert("CARGO_BIN_NAME".into(), unit.target.name.clone());
+	}
+	if test
+		&& unit
+			.target
+			.kind
+			.iter()
+			.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
+	{
+		env.insert("CARGO_TARGET_TMPDIR".into(), utf8(&layout.tmp)?.into());
+	}
+
+	bin_exes(deps, &mut env)?;
+
+	// The package's own build script applies to every one of its targets.
+	let own = deps
+		.iter()
+		.find(|d| d.unit.mode == Mode::RunCustomBuild && d.unit.package == unit.package);
+	if let Some(script) = own.and_then(|d| d.built.script.as_ref()) {
+		env.insert("OUT_DIR".into(), utf8(&script.out_dir)?.into());
+		for cfg in &script.directives.cfgs {
+			args.extend(["--cfg".into(), cfg.clone()]);
+		}
+		for cfg in &script.directives.check_cfgs {
+			args.extend(["--check-cfg".into(), cfg.clone()]);
+		}
+		for (name, value) in &script.directives.env {
+			env.insert(name.clone(), value.clone());
+		}
+		let has_lib = package.targets.iter().any(crate::unit::is_lib);
+		if unit.is_lib() || !has_lib {
+			for lib in &script.directives.link_libs {
+				args.extend(["-l".into(), lib.clone()]);
+			}
+		}
+		if links(unit) {
+			for (kind, arg) in &script.directives.link_args {
+				if link_arg_applies(kind, unit) {
+					args.extend(["-C".into(), format!("link-arg={arg}")]);
+				}
+			}
+		}
+	}
+	for dir in native_dirs(deps) {
+		args.extend(["-L".into(), dir]);
+	}
+	// Restricting remapping to debuginfo still leaves the original checkout in rmeta.
+	// Keep an explicit caller policy intact and pin any remaining literal paths on publication.
+	let flags = &session.toolchain.rustflags;
+	if !flags.iter().any(|f| f.starts_with("--remap-path-")) {
+		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(&workspace.root)?)]);
+	}
+	args.extend_from_slice(flags);
+
+	Ok(Invocation {
+		program: session.toolchain.rustc.clone(),
+		args,
+		env,
+		cwd: session.workspace.root.clone(),
+	})
+}
+
+/// `CARGO_BIN_EXE_<name>` for the package binaries an integration test depends on.
+fn bin_exes(deps: &[DepView], env: &mut BTreeMap<String, String>) -> Result<()> {
+	for dep in deps {
+		if dep.extern_name.is_none()
+			&& dep.unit.mode == Mode::Build
+			&& dep.unit.target.kind.contains(&TargetKind::Bin)
+			&& let Some(exe) = dep
+				.built
+				.files
+				.iter()
+				.find(|f| f.extension().is_none_or(|e| e == "exe"))
+		{
+			env.insert(format!("CARGO_BIN_EXE_{}", dep.unit.target.name), utf8(exe)?.into());
+		}
+	}
+	Ok(())
+}
+
+/// The environment Cargo gives a test process: the package's variables, its binaries, its build script's
+/// `rustc-env` values, and the integration-test scratch directory.
+pub fn runtime_env(
+	session: &Session,
+	layout: &Layout,
+	package: &Package,
+	unit: &Unit,
+	deps: &[DepView],
+) -> Result<BTreeMap<String, String>> {
+	let mut env = package_env(session, package, unit)?;
+	bin_exes(deps, &mut env)?;
+	if unit
+		.target
+		.kind
+		.iter()
+		.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
+	{
+		env.insert("CARGO_TARGET_TMPDIR".into(), utf8(&layout.tmp)?.into());
+	}
+	let own = deps
+		.iter()
+		.find(|d| d.unit.mode == Mode::RunCustomBuild && d.unit.package == unit.package);
+	if let Some(script) = own.and_then(|d| d.built.script.as_ref()) {
+		env.insert("OUT_DIR".into(), utf8(&script.out_dir)?.into());
+		env.extend(script.directives.env.iter().cloned());
+	}
+	Ok(env)
+}
+
+/// `-L` directories from every build script reachable through this unit's dependencies, deduplicated in
+/// first-seen order.
+pub fn native_dirs(deps: &[DepView]) -> Vec<String> {
+	let mut dirs = Vec::new();
+	for dep in deps {
+		let own = dep.built.script.iter().flat_map(|s| s.directives.link_search.iter());
+		for dir in own.chain(dep.built.native_dirs.iter()) {
+			if !dirs.contains(dir) {
+				dirs.push(dir.clone());
+			}
+		}
+	}
+	dirs
+}
+
+fn link_arg_applies(kind: &LinkArgs, unit: &Unit) -> bool {
+	let kinds = &unit.target.kind;
+	match kind {
+		LinkArgs::All => true,
+		LinkArgs::Bins => kinds.contains(&TargetKind::Bin),
+		LinkArgs::Bin(name) => kinds.contains(&TargetKind::Bin) && unit.target.name == *name,
+		LinkArgs::Tests => kinds.contains(&TargetKind::Test),
+		LinkArgs::Examples => kinds.contains(&TargetKind::Example),
+		LinkArgs::Benches => kinds.contains(&TargetKind::Bench),
+		LinkArgs::Cdylib => unit.target.crate_types.contains(&CrateType::CDyLib),
+	}
+}
+
+/// The file a dependent passes to `--extern`.
+pub fn extern_file<'a>(dep: &DepView<'a>) -> Result<&'a Path> {
+	let wanted: &[&str] = if dep.unit.mode == Mode::Check {
+		&["rmeta"]
+	} else if dep.unit.target.crate_types.contains(&CrateType::ProcMacro) {
+		&["so", "dylib", "dll"]
+	} else {
+		&["rlib", "so", "dylib", "dll"]
+	};
+	for extension in wanted {
+		if let Some(file) = dep
+			.built
+			.files
+			.iter()
+			.find(|f| f.extension().is_some_and(|e| e == *extension))
+		{
+			return Ok(file);
+		}
+	}
+	bail!("{} produced no crate file for dependents", dep.unit.target.name)
+}
+
+/// `--check-cfg` for the package's features and the cfgs Cargo always allows.
+fn check_cfg(package: &Package, extra: &[String]) -> Vec<String> {
+	let features: Vec<String> = package.features.keys().map(|f| format!("\"{f}\"")).collect();
+	let mut args = vec![
+		"--check-cfg".into(),
+		"cfg(docsrs,test)".into(),
+		"--check-cfg".into(),
+		format!("cfg(feature, values({}))", features.join(", ")),
+	];
+	for cfg in extra {
+		args.extend(["--check-cfg".into(), cfg.clone()]);
+	}
+	args
+}
+
+/// The `CARGO_PKG_*` variables and `[env]` configuration every action of a package sees.
+pub fn package_env(session: &Session, package: &Package, unit: &Unit) -> Result<BTreeMap<String, String>> {
+	let mut env = BTreeMap::new();
+	for (name, value) in &session.config.env {
+		if value.force || std::env::var_os(name).is_none() {
+			env.insert(name.clone(), value.value.clone());
+		}
+	}
+	let manifest = package.manifest_path.as_std_path();
+	let dir = manifest.parent().context("manifest has no directory")?;
+	let version = &package.version;
+	let mut set = |name: &str, value: String| {
+		env.insert(name.to_owned(), value);
+	};
+	set("CARGO", utf8(&cargo_path())?.into());
+	set("CARGO_MANIFEST_DIR", utf8(dir)?.into());
+	set("CARGO_MANIFEST_PATH", utf8(manifest)?.into());
+	set("CARGO_PKG_NAME", package.name.to_string());
+	set("CARGO_PKG_VERSION", version.to_string());
+	set("CARGO_PKG_VERSION_MAJOR", version.major.to_string());
+	set("CARGO_PKG_VERSION_MINOR", version.minor.to_string());
+	set("CARGO_PKG_VERSION_PATCH", version.patch.to_string());
+	set("CARGO_PKG_VERSION_PRE", version.pre.to_string());
+	set("CARGO_PKG_AUTHORS", package.authors.join(":"));
+	set("CARGO_PKG_DESCRIPTION", package.description.clone().unwrap_or_default());
+	set("CARGO_PKG_HOMEPAGE", package.homepage.clone().unwrap_or_default());
+	set("CARGO_PKG_REPOSITORY", package.repository.clone().unwrap_or_default());
+	set("CARGO_PKG_LICENSE", package.license.clone().unwrap_or_default());
+	set(
+		"CARGO_PKG_LICENSE_FILE",
+		package.license_file.as_ref().map(|p| p.to_string()).unwrap_or_default(),
+	);
+	set(
+		"CARGO_PKG_RUST_VERSION",
+		package.rust_version.as_ref().map(|v| v.to_string()).unwrap_or_default(),
+	);
+	set(
+		"CARGO_PKG_README",
+		package.readme.as_ref().map(|p| p.to_string()).unwrap_or_default(),
+	);
+	let _ = unit;
+	Ok(env)
+}
+
+/// The `cargo` that read the workspace, which build scripts may run again.
+pub fn cargo_path() -> PathBuf {
+	std::env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from)
+}
+
+/// The build-script run: its program, working directory, and Cargo's variables.
+pub fn script_run(
+	session: &Session,
+	unit: &Unit,
+	script: &Path,
+	out_dir: &Path,
+	deps: &[DepView],
+) -> Result<Invocation> {
+	let package = session.workspace.package(&unit.package);
+	let toolchain = &session.toolchain;
+	let mut env = package_env(session, package, unit)?;
+	let mut set = |name: &str, value: String| {
+		env.insert(name.to_owned(), value);
+	};
+	set("OUT_DIR", utf8(out_dir)?.into());
+	set("TARGET", toolchain.host.clone());
+	set("HOST", toolchain.host.clone());
+	set("NUM_JOBS", session.jobs.to_string());
+	set("OPT_LEVEL", unit.profile.opt_level.clone());
+	set("DEBUG", (unit.profile.debuginfo.level() != Debug::None).to_string());
+	set("PROFILE", if unit.profile.release { "release" } else { "debug" }.into());
+	set("RUSTC", utf8(&toolchain.rustc)?.into());
+	set("RUSTDOC", utf8(&toolchain.rustdoc)?.into());
+	let rustflags = &toolchain.rustflags;
+	set("CARGO_ENCODED_RUSTFLAGS", rustflags.join("\x1f"));
+	if let Some(linker) = session.config.linker(&toolchain.host, &toolchain.cfg)? {
+		set("RUSTC_LINKER", utf8(linker)?.into());
+	}
+	if let Some(links) = &package.links {
+		set("CARGO_MANIFEST_LINKS", links.clone());
+	}
+	for feature in &unit.features {
+		set(&format!("CARGO_FEATURE_{}", env_name(feature)), "1".into());
+	}
+	set("CARGO_CFG_FEATURE", unit.features.join(","));
+	let mut cfgs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+	for cfg in &toolchain.cfg {
+		match cfg {
+			Cfg::Name(name) if name.as_str() == "debug_assertions" => {}
+			Cfg::Name(name) => {
+				cfgs.entry(name.to_string()).or_default();
+			}
+			Cfg::KeyPair(key, value) => cfgs.entry(key.to_string()).or_default().push(value.clone()),
+		}
+	}
+	if unit.profile.debug_assertions {
+		cfgs.entry("debug_assertions".into()).or_default();
+	}
+	for (name, values) in cfgs {
+		set(&format!("CARGO_CFG_{}", env_name(&name)), values.join(","));
+	}
+	for dep in deps {
+		if dep.unit.mode != Mode::RunCustomBuild || dep.unit.package == unit.package {
+			continue;
+		}
+		let dep_package = session.workspace.package(&dep.unit.package);
+		let (Some(links), Some(script)) = (&dep_package.links, &dep.built.script) else {
+			continue;
+		};
+		for (key, value) in &script.directives.metadata {
+			set(&format!("DEP_{}_{}", env_name(links), env_name(key)), value.clone());
+		}
+	}
+	let cwd = package
+		.manifest_path
+		.parent()
+		.context("manifest has no directory")?
+		.as_std_path()
+		.to_owned();
+	Ok(Invocation {
+		program: script.to_owned(),
+		args: Vec::new(),
+		env,
+		cwd,
+	})
+}
+
+/// The `rustdoc --test` invocation that compiles and runs a library's doctests.
+pub fn doctest(
+	session: &Session,
+	layout: &Layout,
+	unit: &Unit,
+	deps: &[DepView],
+	test_args: &[String],
+) -> Result<Invocation> {
+	let package = session.workspace.package(&unit.package);
+	let dir = package.manifest_path.parent().context("manifest has no directory")?;
+	let mut args = vec![
+		format!("--edition={}", unit.target.edition.as_str()),
+		"--crate-name".into(),
+		crate_name(unit),
+		"--test".into(),
+		source_path(session, unit)?,
+		"--test-run-directory".into(),
+		dir.to_string(),
+		"-L".into(),
+		format!("dependency={}", utf8(&layout.deps)?),
+	];
+	if is_proc_macro(package) {
+		args.extend([
+			"--crate-type".into(),
+			"proc-macro".into(),
+			"--extern".into(),
+			"proc_macro".into(),
+		]);
+	}
+	for dep in deps {
+		if let Some(name) = dep.extern_name {
+			args.extend(["--extern".into(), format!("{name}={}", utf8(extern_file(dep)?)?)]);
+		}
+	}
+	for feature in &unit.features {
+		args.extend(["--cfg".into(), format!("feature=\"{feature}\"")]);
+	}
+	args.extend(check_cfg(package, session.workspace.check_cfg(&unit.package)));
+	let mut env = package_env(session, package, unit)?;
+	env.insert("CARGO_CRATE_NAME".into(), crate_name(unit));
+	let own = deps
+		.iter()
+		.find(|d| d.unit.mode == Mode::RunCustomBuild && d.unit.package == unit.package);
+	if let Some(script) = own.and_then(|d| d.built.script.as_ref()) {
+		env.insert("OUT_DIR".into(), utf8(&script.out_dir)?.into());
+		for cfg in &script.directives.cfgs {
+			args.extend(["--cfg".into(), cfg.clone()]);
+		}
+		for cfg in &script.directives.check_cfgs {
+			args.extend(["--check-cfg".into(), cfg.clone()]);
+		}
+		for (name, value) in &script.directives.env {
+			env.insert(name.clone(), value.clone());
+		}
+	}
+	for dir in native_dirs(deps) {
+		args.extend(["-L".into(), dir]);
+	}
+	for lint in session.workspace.lints(&unit.package) {
+		args.push(format!("--{}={}", lint.level, lint.name));
+	}
+	if let Some(linker) = session.config.linker(&session.toolchain.host, &session.toolchain.cfg)? {
+		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
+	}
+	if let Ok(flags) = std::env::var("RUSTDOCFLAGS") {
+		args.extend(flags.split_whitespace().map(String::from));
+	}
+	for arg in test_args {
+		args.extend(["--test-args".into(), arg.clone()]);
+	}
+	Ok(Invocation {
+		program: session.toolchain.rustdoc.clone(),
+		args,
+		env,
+		cwd: session.workspace.root.clone(),
+	})
+}
+
+/// The source path as Cargo passes it: relative to the workspace root when inside it.
+fn source_path(session: &Session, unit: &Unit) -> Result<String> {
+	let path = unit.target.src_path.as_std_path();
+	let path = path.strip_prefix(&session.workspace.root).unwrap_or(path);
+	Ok(utf8(path)?.to_owned())
+}
+
+pub fn env_name(name: &str) -> String {
+	name.to_uppercase().replace('-', "_")
+}
+
+fn on(value: bool) -> &'static str {
+	if value { "on" } else { "off" }
+}
+
+pub fn utf8(path: &Path) -> Result<&str> {
+	path.to_str()
+		.with_context(|| format!("{} is not UTF-8", path.display()))
+}
