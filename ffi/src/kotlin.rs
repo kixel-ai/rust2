@@ -31,7 +31,7 @@ use std::hash::Hasher;
 
 use rust2_ir::StableHasher;
 
-use crate::abi::{self, Abi, Ty, pascal};
+use crate::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
 use crate::c::{camel, indent, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{
@@ -774,19 +774,39 @@ impl<'a> Gen<'a> {
 		ty.holds_block() || self.abi.api.holds_float(ty)
 	}
 
-	/// The `equals` and `hashCode` of the class `name` of `fields`, by their contents. A variant
+	/// Whether a record's or variant's field of `ty` must compare through [`Gen::contents`]: as
+	/// [`Gen::by_contents`] says, or it holds a hash collection crossing as a list, whose order
+	/// a data class would count.
+	fn field_contents(&self, ty: &Type) -> bool {
+		self.by_contents(ty) || Unordered::of(ty, Nesting::First).is_some()
+	}
+
+	/// The `equals` and `hashCode` of the class `name` of `fields`, by their contents, each
+	/// compared by its [`Unordered`] shape where it has one, which `hashCode` leaves out. A variant
 	/// class may be named as anything they name, such as `Any`, `Int`, or `Native`, so they
 	/// reach the runtime through `_eq` and qualify each type; a qualifier in an expression,
 	/// such as `kotlin.`, would be shadowed by a field of its name.
-	fn contents(name: &str, fields: &[String]) -> String {
-		let this: Vec<String> = fields.iter().map(|f| format!("this.{f}")).collect();
-		let same: Vec<String> = fields
-			.iter()
-			.map(|f| format!("_eq.same(this.{f}, other.{f})"))
+	fn contents(name: &str, fields: &[(String, Option<Unordered>)]) -> String {
+		let same = Unordered::Same;
+		// A field of a shape holds a hash collection, which has no `Hash`, so no Rust type
+		// hashing it reaches a hash the shape would agree with; leaving it out agrees.
+		let this: Vec<String> = (fields.iter())
+			.filter(|(_, eq)| eq.is_none())
+			.map(|(f, _)| format!("this.{f}"))
+			.collect();
+		let equal: Vec<String> = (fields.iter())
+			.map(|(f, eq)| {
+				equal(
+					eq.as_ref().unwrap_or(&same),
+					&format!("this.{f}"),
+					&format!("other.{f}"),
+					0,
+				)
+			})
 			.collect();
 		format!(
 			"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = other is {name} && {}\n\n\toverride fun hashCode(): kotlin.Int = _eq.hashOf({})\n",
-			same.join(" && "),
+			equal.join(" && "),
 			this.join(", ")
 		)
 	}
@@ -800,7 +820,7 @@ impl<'a> Gen<'a> {
 			let fields: Vec<String> = (0..n).map(|k| format!("\tval {}: T{},\n", ordinal(k), k + 1)).collect();
 			let contents = Self::contents(
 				&format!("{name}<{}>", vec!["*"; n].join(", ")),
-				&(0..n).map(ordinal).collect::<Vec<_>>(),
+				&(0..n).map(|k| (ordinal(k), None)).collect::<Vec<_>>(),
 			);
 			let _ = write!(
 				self.types,
@@ -1297,7 +1317,7 @@ impl<'a> Gen<'a> {
 		arg.native.push(native.to_string());
 		match c {
 			Ty::Slot(_) => unreachable!("a setter passes its slot itself"),
-			Ty::Ref => unreachable!("only C's `_ref` twins take a `std_ref`"),
+			Ty::Ref | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
 			Ty::Bool => {
 				arg.exprs.push(e.to_string());
 				arg.rust_args.push(p);
@@ -2187,8 +2207,11 @@ impl<'a> Gen<'a> {
 			}
 		}
 		// A data class compares arrays by identity and floats by their bits, and Rust both by IEEE `==`.
-		if record.fields.iter().any(|f| self.by_contents(&f.ty)) {
-			let fields: Vec<String> = fields.iter().map(|(f, _)| f.clone()).collect();
+		// A data class compares a hash collection crossing as a list in order, and Rust in none.
+		if record.fields.iter().any(|f| self.field_contents(&f.ty)) {
+			let fields: Vec<(String, Option<Unordered>)> = (fields.iter().zip(&record.fields))
+				.map(|((field, _), f)| (field.clone(), Unordered::of(&f.ty, Nesting::First)))
+				.collect();
 			body.push(Self::contents(&name, &fields));
 		}
 		body.extend(java_members.iter().map(|m| indent(m)));
@@ -2508,8 +2531,11 @@ impl<'a> Gen<'a> {
 				}
 				false => {
 					let mut inner: Vec<String> = Vec::new();
-					if variant.fields.iter().any(|f| self.by_contents(&f.ty)) {
-						inner.push(indent(&Self::contents(&vname, &names)));
+					if variant.fields.iter().any(|f| self.field_contents(&f.ty)) {
+						let fields: Vec<(String, Option<Unordered>)> = (names.iter().zip(&variant.fields))
+							.map(|(field, f)| (field.clone(), Unordered::of(&f.ty, Nesting::First)))
+							.collect();
+						inner.push(indent(&Self::contents(&vname, &fields)));
 					}
 					inner.extend(java_members.iter().map(|m| indent_by(m, 2)));
 					if !java_statics.is_empty() {
@@ -4877,7 +4903,7 @@ fn settable(bare: &str) -> String {
 fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 	match c {
 		Ty::Slot(_) => ("jlong", "Long"),
-		Ty::Ref => unreachable!("only C's `_ref` twins take a `std_ref`"),
+		Ty::Ref | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
 		Ty::Struct(_) | Ty::In(_) if opaque_of(abi, c).is_some_and(|o| one_word(&o)) => ("jlong", "Long"),
 		Ty::Void => ("()", "Unit"),
 		Ty::Bool => ("jboolean", "Boolean"),
@@ -5290,6 +5316,32 @@ fn int_literal(int: Int, v: i128) -> String {
 		Int::I16 if v == i16::MIN as i128 => "Short.MIN_VALUE".to_string(),
 		Int::I32 if v == i32::MIN as i128 => "Int.MIN_VALUE".to_string(),
 		_ => v.to_string(),
+	}
+}
+
+/// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them, through
+/// `_eq`; `depth` names the parameters of each lambda inside apart.
+fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
+	let (x, y) = (format!("a{depth}"), format!("b{depth}"));
+	let by = |eq: &Unordered| match eq {
+		Unordered::Same => "_eq::same".to_string(),
+		eq => format!("{{ {x}, {y} -> {} }}", equal(eq, &x, &y, depth + 1)),
+	};
+	match eq {
+		Unordered::Same => format!("_eq.same({a}, {b})"),
+		Unordered::Set => format!("_eq.set({a}, {b})"),
+		Unordered::Pairs(value) => format!("_eq.pairs({a}, {b}, {{ it.first }}, {{ it.second }}, {})", by(value)),
+		Unordered::Seq(item) => format!("_eq.seq({a}, {b}, {})", by(item)),
+		Unordered::Map(value) => format!("_eq.map({a}, {b}, {})", by(value)),
+		Unordered::Opt(value) => format!("_eq.opt({a}, {b}, {})", by(value)),
+		Unordered::Wrapped(value) => format!("_eq.some({a}, {b}, {})", by(value)),
+		Unordered::Res(ok, err) => format!("_eq.res({a}, {b}, {}, {})", by(ok), by(err)),
+		Unordered::Tuple(elements) => {
+			let each: Vec<String> = (elements.iter().enumerate())
+				.map(|(k, e)| equal(e, &format!("{a}.{}", ordinal(k)), &format!("{b}.{}", ordinal(k)), depth))
+				.collect();
+			format!("({})", each.join(" && "))
+		}
 	}
 }
 

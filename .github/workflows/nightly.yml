@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, lint quest sh package release driver vango ir step]
+        modules: [ffi, ts, lint quest sh package release driver vango ir step xtask]
 
     steps:
       - name: Checkout
@@ -605,10 +605,10 @@ jobs:
 
       # An image whose kernel pages by 16 KB, as Google Play requires of 64-bit libraries from
       # 2027-02-01: the library must load there, and its segments must align to that.
-      - name: API 35, 16 KB pages
+      - name: API 36, 16 KB pages
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis_ps16k
           arch: x86_64
           script: |

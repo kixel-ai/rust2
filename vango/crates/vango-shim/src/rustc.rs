@@ -84,9 +84,20 @@ pub enum Keying {
 	Embedded,
 }
 
+/// The program a unit runs, which decides what it writes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Tool {
+	/// Rustc, whose outputs in `--out-dir` start with the stem, as written.
+	Rustc,
+	/// Rustdoc writing `<stem>.json`, which names extern crates by absolute path, so it is stored with path
+	/// tokens. Rustdoc writes no dep-info alongside JSON, so a second run with `--emit=dep-info` reports it.
+	RustdocJson,
+}
+
 /// A compile the cache can serve.
 #[derive(Debug)]
 pub struct Unit {
+	pub tool: Tool,
 	/// Rustc's arguments with argfiles read, which the key hashes.
 	pub args: Vec<(Keying, String)>,
 	pub out_dir: PathBuf,
@@ -96,6 +107,10 @@ pub struct Unit {
 	pub sysroot: Option<PathBuf>,
 	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
 	pub link: Option<Option<String>>,
+	/// `-C incremental`'s directory, whose session files change no output.
+	pub incremental: Option<PathBuf>,
+	/// `-L dependency=` and `-L crate=` directories, where rustc finds crates `--extern` does not name.
+	pub crates: Vec<PathBuf>,
 	pub externs: Vec<PathBuf>,
 	/// Static native libraries rustc may bundle into an rlib itself: each `-l static` one, and every
 	/// archive in a native search directory under the crate's own build script's `OUT_DIR`, since a
@@ -122,8 +137,10 @@ impl Unit {
 		let mut emits = Vec::new();
 		let mut test = false;
 		let mut linker = None;
+		let mut incremental = None;
 		let mut externs = Vec::new();
 		let mut search = Vec::new();
+		let mut crates = Vec::new();
 		let mut statics = Vec::new();
 		let mut remaps = false;
 		let mut relative_source = false;
@@ -168,6 +185,7 @@ impl Unit {
 				"-C" | "--codegen" => match option.as_ref().map(|(option, value)| (option.as_str(), *value)) {
 					Some(("extra_filename", value)) => extra = value.to_owned(),
 					Some(("linker", value)) => linker = Some(value.to_owned()),
+					Some(("incremental", value)) => incremental = Some(PathBuf::from(value)),
 					_ => {}
 				},
 				"--extern" => {
@@ -180,6 +198,9 @@ impl Unit {
 					let (kind, dir) = value.split_once('=').unwrap_or(("all", &value));
 					if matches!(kind, "native" | "all") {
 						search.push(PathBuf::from(dir));
+					}
+					if matches!(kind, "dependency" | "crate") {
+						crates.push(PathBuf::from(dir));
 					}
 				}
 				"-l" => {
@@ -223,12 +244,15 @@ impl Unit {
 			.collect();
 		statics.extend(archives(&own)?);
 		Ok(Self {
+			tool: Tool::Rustc,
 			args: keyed,
 			stem: format!("{crate_name}{extra}"),
 			out_dir,
 			target,
 			sysroot,
 			link: links.then_some(linker),
+			incremental,
+			crates,
 			externs,
 			statics,
 			remap_cwd: relative_source && !remaps,
@@ -237,6 +261,9 @@ impl Unit {
 
 	/// Whether rustc could have written this file in the output directory for this crate.
 	pub fn owns(&self, name: &str) -> bool {
+		if self.tool == Tool::RustdocJson {
+			return name.strip_suffix(".json") == Some(&self.stem);
+		}
 		let name = name
 			.strip_prefix("lib")
 			.filter(|rest| rest.starts_with(&self.stem))
@@ -247,7 +274,7 @@ impl Unit {
 }
 
 /// `--flag value`, `--flag=value`, or for a short flag `-Xvalue`.
-fn split<'a>(arg: &'a str, flag: &str) -> Option<Option<&'a str>> {
+pub fn split<'a>(arg: &'a str, flag: &str) -> Option<Option<&'a str>> {
 	let rest = arg.strip_prefix(flag)?;
 	if rest.is_empty() {
 		return Some(None);
@@ -259,7 +286,7 @@ fn split<'a>(arg: &'a str, flag: &str) -> Option<Option<&'a str>> {
 }
 
 /// Read `@path` argfiles, one argument per line, as rustc does.
-fn expand(args: &[OsString]) -> Result<Vec<String>, String> {
+pub fn expand(args: &[OsString]) -> Result<Vec<String>, String> {
 	let mut out = Vec::with_capacity(args.len());
 	for arg in args {
 		let arg = arg.to_str().ok_or("passes a non-UTF-8 argument")?;

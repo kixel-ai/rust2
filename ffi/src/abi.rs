@@ -124,6 +124,8 @@ pub(crate) enum Ty {
 	Jni(Jni),
 	/// `std_ref`: a borrow C holds between calls, which only C's `_ref` twins take and return.
 	Ref,
+	/// `std_str_ref`: a `std_ref` of a `str`, checked to be UTF-8 once, as it is made.
+	StrRef,
 }
 
 /// A C function: its name, parameters, and return type.
@@ -268,24 +270,33 @@ pub(crate) fn holder(function: &Function, name: &str) -> String {
 	}
 }
 
-/// What a `_ref` twin returns as a `std_ref`: a borrow of object `i`'s value, or of the bytes
-/// of a `str` or `[u8]`.
+/// What a `_ref` twin takes or returns as a `std_ref`: a borrow of object `i`'s value, or of
+/// the bytes of a `str` or `[u8]`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Lent {
 	Object(usize),
 	Bytes,
 }
 
+/// The C form of a borrow `ty` a `_ref` twin takes or returns: a `std_str_ref` for a `str`,
+/// whose type keeps a `&[u8]` from passing as one, else a `std_ref`.
+fn ref_ty(ty: &Type) -> Ty {
+	match ty {
+		Type::Ref(_, inner) if **inner == Type::Str => Ty::StrRef,
+		_ => Ty::Ref,
+	}
+}
+
 /// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
-/// an object it takes, its receiver's included, and returning one for the borrow it returns,
-/// so it takes the borrows other calls returned. Every other argument crosses as the
-/// function's own form passes it.
+/// an object it takes, its receiver's included, and for each `&str` or `&[u8]` the borrow it
+/// returns is lent from, and returning one for the borrow it returns, so it takes the borrows
+/// other calls returned. Every other argument crosses as the function's own form passes it.
 pub(crate) struct Twin {
 	pub(crate) export: Export,
 	/// The object of its receiver, if that crosses as a `std_ref`.
 	pub(crate) receiver: Option<usize>,
-	/// The object of each parameter that crosses as a `std_ref`, by its place.
-	pub(crate) params: Vec<Option<usize>>,
+	/// What each parameter that crosses as a `std_ref` borrows, by its place.
+	pub(crate) params: Vec<Option<Lent>>,
 	/// What it returns as a `std_ref`, and whether that is a `&mut`.
 	pub(crate) returns: Option<(crate::ir::Mutability, Lent)>,
 }
@@ -609,6 +620,100 @@ pub(crate) fn native_key(collection: &Collection, inner: &Type, strings: bool) -
 		Type::Bool | Type::Int(_) | Type::Char => Some(key.clone()),
 		Type::String if strings => Some(key.clone()),
 		_ => None,
+	}
+}
+
+/// How a binding compares a value as Rust's `==` does where the value holds a `HashMap` or
+/// `HashSet` of a key [`native_key`] refuses, which crosses as a list in Rust's iteration order:
+/// that list's order never counts, and every other list's and tuple's does. A record or enum
+/// inside compares by its own class's equality, which applies this to its own fields.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Unordered {
+	/// Any value, by the binding's own Rust `==`.
+	Same,
+	/// A hash set's items in any order, a repeated one counting once, as Rust builds the set.
+	/// An item is a key, which holds nothing compared by its shape, as a hash collection has no
+	/// `Hash`.
+	Set,
+	/// A hash map's pairs in any order, of values of this shape, a repeated key's last value
+	/// counting, as Rust builds the map.
+	Pairs(Box<Unordered>),
+	/// A list's items, in order.
+	Seq(Box<Unordered>),
+	/// A native map's values, by key.
+	Map(Box<Unordered>),
+	/// A value or the language's null.
+	Opt(Box<Unordered>),
+	/// An `Option` inside another, as the runtime's own `Option` class holds it.
+	Wrapped(Box<Unordered>),
+	/// A `Result`'s value or error.
+	Res(Box<Unordered>, Box<Unordered>),
+	/// A tuple's elements, each in its place.
+	Tuple(Vec<Unordered>),
+}
+
+/// How a binding holds an `Option` inside another: Python wraps each inner level in its
+/// runtime's `Option`, whose value is null for `None`, and Kotlin only the first, whose `None`
+/// is its own and whose value is the next level's nullable.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Nesting {
+	Each,
+	First,
+}
+
+impl Unordered {
+	/// How a binding whose native maps and sets take `String` keys compares a value of `ty`,
+	/// unless it holds no hash collection that crosses as a list, whose order would count.
+	pub(crate) fn of(ty: &Type, nesting: Nesting) -> Option<Self> {
+		match ty {
+			Type::List(..) if ty.block().is_some() => None,
+			Type::List(collection @ (Collection::HashMap | Collection::HashSet), inner) => {
+				match native_key(collection, inner, true) {
+					// A native set's key is a scalar or a string, which holds none.
+					Some(_) => match &**inner {
+						Type::Tuple(pair) => Self::of(&pair[1], nesting).map(|v| Self::Map(Box::new(v))),
+						_ => None,
+					},
+					None => Some(match &**inner {
+						Type::Tuple(pair) if *collection == Collection::HashMap => {
+							Self::Pairs(Box::new(Self::of(&pair[1], nesting).unwrap_or(Self::Same)))
+						}
+						_ => Self::Set,
+					}),
+				}
+			}
+			Type::List(_, inner) => Self::of(inner, nesting).map(|s| Self::Seq(Box::new(s))),
+			Type::Option(inner) => Self::some(inner, nesting).map(|s| Self::Opt(Box::new(s))),
+			Type::Result(ok, err) => match (Self::of(ok, nesting), Self::of(err, nesting)) {
+				(None, None) => None,
+				(ok, err) => Some(Self::Res(
+					Box::new(ok.unwrap_or(Self::Same)),
+					Box::new(err.unwrap_or(Self::Same)),
+				)),
+			},
+			Type::Tuple(elements) => {
+				let each: Vec<Option<Self>> = elements.iter().map(|e| Self::of(e, nesting)).collect();
+				(each.iter().any(Option::is_some))
+					.then(|| Self::Tuple(each.into_iter().map(|e| e.unwrap_or(Self::Same)).collect()))
+			}
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => Self::of(inner, nesting),
+			_ => None,
+		}
+	}
+
+	/// [`Unordered::of`] the `Some` of an `Option<ty>`.
+	fn some(ty: &Type, nesting: Nesting) -> Option<Self> {
+		match ty {
+			Type::Box(inner) | Type::Ref(_, inner) => Self::some(inner, nesting),
+			Type::Option(inner) => {
+				let value = match nesting {
+					Nesting::Each => Self::some(inner, nesting).map(|s| Self::Opt(Box::new(s))),
+					Nesting::First => Self::of(inner, nesting),
+				};
+				value.map(|s| Self::Wrapped(Box::new(s)))
+			}
+			ty => Self::of(ty, nesting),
+		}
 	}
 }
 
@@ -1906,10 +2011,20 @@ impl<'a> Abi<'a> {
 				}),
 			_ => None,
 		};
-		let params: Vec<Option<usize>> = (function.params.iter())
-			.map(|param| match &param.ty {
-				Type::Ref(_, inner) => match **inner {
-					Type::Object(i) if self.refable(i) => Some(i),
+		// A `&str` or `&[u8]` crosses as a `std_ref` only where what it returns borrows it:
+		// any other is used for the call alone, as the buffer its own form takes is. An
+		// interned one is `'static`, a leaked copy, which no buffer's borrow ends.
+		let mut params: Vec<Option<Lent>> = (function.params.iter().enumerate())
+			.map(|(n, param)| match &param.ty {
+				Type::Ref(m, inner) => match **inner {
+					Type::Object(i) if self.refable(i) => Some(Lent::Object(i)),
+					Type::Str | Type::Slice
+						if *m == Mutability::Not
+							&& !param.interned
+							&& function.lenders.contains(&crate::ir::Arg::Param(n)) =>
+					{
+						Some(Lent::Bytes)
+					}
 					_ => None,
 				},
 				_ => None,
@@ -1942,6 +2057,11 @@ impl<'a> Abi<'a> {
 			},
 			_ => None,
 		};
+		if returns.is_none() {
+			params
+				.iter_mut()
+				.for_each(|lent| _ = lent.take_if(|lent| *lent == Lent::Bytes));
+		}
 		// A lent handle stands for what it returns but where that is a `std_ref`, which only a
 		// handle's own borrow makes.
 		if (receiver.is_none() && params.iter().all(Option::is_none) && returns.is_none())
@@ -1964,17 +2084,18 @@ impl<'a> Abi<'a> {
 			let at = (call.params.iter())
 				.position(|(n, _)| *n == name)
 				.expect("a C parameter for each");
-			call.params[at].1 = Ty::Ref;
+			call.params[at].1 = ref_ty(&param.ty);
 		}
 		if returns.is_some() {
+			let ty = ref_ty(&function.ok);
 			match function.err {
 				Some(_) => {
 					let out = (call.params.iter_mut())
 						.find(|(n, _)| n == "out")
 						.expect("a fallible call writes its value out");
-					out.1 = Ty::Out(Box::new(Ty::Ref));
+					out.1 = Ty::Out(Box::new(ty));
 				}
-				None => call.ret = Ty::Ref,
+				None => call.ret = ty,
 			}
 		}
 		// A use of a borrow fails once what lent it moved on.
@@ -2346,6 +2467,8 @@ impl<'a> Abi<'a> {
 			"foreign_reader",
 			"buf_copy",
 			"buf_clone",
+			"buf_as_ref",
+			"str_as_ref",
 			"thread_wake",
 			"thread_drain",
 			"close_drain",

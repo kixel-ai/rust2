@@ -24,7 +24,25 @@ use crate::{
 /// An output's bytes, held open from measurement through upload.
 enum Upload {
 	Bytes(Vec<u8>),
-	File(tokio::fs::File),
+	/// A file and the modification time it had when measured, which an in-place rewrite moves later.
+	File(tokio::fs::File, Option<std::time::SystemTime>),
+}
+
+/// A commit the daemon has accepted and counts as in flight, with every output already open, so the
+/// producer may return before streaming them and later renames of its outputs do not change what it
+/// uploads.
+pub struct Commit {
+	stream: Stream,
+	payloads: Vec<(u64, Upload)>,
+}
+
+impl Commit {
+	/// Stream the outputs and read the commit's outcome. An output whose length changed or whose
+	/// modification time moved later since `begin`, as an in-place write leaves it, fails the upload, and
+	/// the daemon commits nothing.
+	pub async fn finish(mut self) -> Result<CommitOutcome> {
+		upload(&mut self.stream, self.payloads).await
+	}
 }
 
 /// Connects actions in a single namespace through an authenticated local endpoint.
@@ -81,8 +99,9 @@ impl Client {
 		}
 	}
 
-	/// Wait until every commit queued for the remote cache has uploaded or failed, as before an
-	/// ephemeral runner ends, and return upload counts since the daemon started.
+	/// Wait until every accepted commit has settled and every commit queued for the remote cache has
+	/// uploaded or failed, as before an ephemeral runner ends, and return remote upload counts since the
+	/// daemon started (all zero without a remote).
 	pub async fn flush(&self) -> Result<Uploads> {
 		let mut stream = self.request(Request::Flush).await?;
 		let Reply::Waiting = reply(&mut stream).await? else {
@@ -166,6 +185,12 @@ impl Client {
 
 	/// Stream and atomically publish a completed action.
 	pub async fn commit(&self, submission: Submission) -> Result<CommitOutcome> {
+		self.begin(submission).await?.finish().await
+	}
+
+	/// Open a completed action's outputs and have the daemon accept its offer, leaving the upload to
+	/// `Commit::finish`.
+	pub async fn begin(&self, submission: Submission) -> Result<Commit> {
 		let (offer, payloads) = prepare(submission).await?;
 		let mut stream = self
 			.request(Request::Commit {
@@ -174,7 +199,7 @@ impl Client {
 			})
 			.await?;
 		ready(&mut stream).await?;
-		upload(&mut stream, payloads).await
+		Ok(Commit { stream, payloads })
 	}
 
 	/// Elect a producer for a cold non-workspace dependency. A claim lapses after ten minutes: its
@@ -242,7 +267,12 @@ impl Waiter {
 impl Producer {
 	/// Publish the result and observed inputs for this producer's invocation. After the claim lapses,
 	/// this commits the result as `Client::commit` does.
-	pub async fn publish(mut self, submission: Submission) -> Result<CommitOutcome> {
+	pub async fn publish(self, submission: Submission) -> Result<CommitOutcome> {
+		self.begin(submission).await?.finish().await
+	}
+
+	/// `publish`, leaving the upload to `Commit::finish`. Waiters stay parked until it finishes.
+	pub async fn begin(mut self, submission: Submission) -> Result<Commit> {
 		if submission
 			.observation
 			.as_ref()
@@ -257,7 +287,10 @@ impl Producer {
 			Err(error) => Err(error),
 		};
 		match claimed {
-			Ok(()) => upload(&mut self.stream, payloads).await,
+			Ok(()) => Ok(Commit {
+				stream: self.stream,
+				payloads,
+			}),
 			// The daemon closes a lapsed claim's session.
 			Err(Error::Io(error))
 				if matches!(
@@ -268,7 +301,7 @@ impl Producer {
 				let namespace = self.client.namespace;
 				let mut stream = self.client.request(Request::Commit { namespace, offer }).await?;
 				ready(&mut stream).await?;
-				upload(&mut stream, payloads).await
+				Ok(Commit { stream, payloads })
 			}
 			Err(error) => Err(error),
 		}
@@ -365,7 +398,8 @@ async fn prepare(submission: Submission) -> Result<(Offer, Vec<(u64, Upload)>)> 
 				if !metadata.is_file() {
 					return Err(Error::Invalid("output payload must be a regular file"));
 				}
-				(metadata.len(), file_mode(&metadata)?, Upload::File(file))
+				let modified = metadata.modified().ok();
+				(metadata.len(), file_mode(&metadata)?, Upload::File(file, modified))
 			}
 		};
 		outputs.push(CachedOutput {
@@ -412,7 +446,7 @@ async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<Com
 					write_whole(stream, chunk).await?;
 				}
 			}
-			Upload::File(mut file) => {
+			Upload::File(mut file, modified) => {
 				let mut remaining = size;
 				while remaining > 0 {
 					let count = remaining.min(buffer.len() as u64) as usize;
@@ -422,6 +456,17 @@ async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<Com
 				}
 				if file.read(&mut buffer[..1]).await? != 0 {
 					return Err(Error::Invalid("output grew during upload"));
+				}
+				// Dropping the stream before its final frame discards the staged upload. A write moves the
+				// modification time later, while Cargo sets a check build's outputs back to the job's start
+				// once rustc exits, leaving their bytes as measured.
+				let metadata = file.metadata().await?;
+				let rewritten = match (modified, metadata.modified().ok()) {
+					(Some(measured), Some(now)) => now > measured,
+					(measured, now) => measured != now,
+				};
+				if metadata.len() != size || rewritten {
+					return Err(Error::Invalid("output changed during upload"));
 				}
 			}
 		}

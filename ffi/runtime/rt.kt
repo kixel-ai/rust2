@@ -1225,6 +1225,53 @@ object __Eq {
 		else -> a == b
 	}
 
+	/** A key of Rust's `Eq` and `Hash`, whose `equals` is [same] and whose `hashCode` is [hash]. */
+	private class Key(val value: Any?) {
+		override fun equals(other: Any?): Boolean = other is Key && __Eq.same(value, other.value)
+
+		override fun hashCode(): Int = __Eq.hash(value)
+	}
+
+	/**
+	 * Whether [a] and [b], a `HashSet`'s items, which cross in Rust's iteration order, hold the
+	 * same items in any order, a repeat counting once, as Rust builds the set.
+	 */
+	fun <T> set(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>): Boolean =
+		a.mapTo(HashSet()) { Key(it) } == b.mapTo(HashSet()) { Key(it) }
+
+	/**
+	 * Whether [a] and [b], a `HashMap`'s pairs, which cross in Rust's iteration order, hold the
+	 * same keys in any order, each of [eq] values, a repeated key's last value counting, as Rust
+	 * builds the map.
+	 */
+	fun <T, K, V> pairs(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>, key: (T) -> K, value: (T) -> V, eq: (V, V) -> Boolean): Boolean =
+		map(a.associate { Key(key(it)) to value(it) }, b.associate { Key(key(it)) to value(it) }, eq)
+
+	/** Whether [a] and [b] hold [eq] items in order. */
+	fun <T> seq(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>, eq: (T, T) -> Boolean): Boolean =
+		a.size == b.size && a.indices.all { eq(a[it], b[it]) }
+
+	/** Whether [a] and [b] hold the same keys, each of [eq] values. */
+	fun <K, V> map(a: kotlin.collections.Map<K, V>, b: kotlin.collections.Map<K, V>, eq: (V, V) -> Boolean): Boolean =
+		a.size == b.size && a.all { (k, v) -> b.containsKey(k) && eq(v, b.getValue(k)) }
+
+	/** Whether [a] and [b] are both null, or both [eq] values. */
+	fun <T : Any> opt(a: T?, b: T?, eq: (T, T) -> Boolean): Boolean =
+		if (a == null || b == null) a == null && b == null else eq(a, b)
+
+	/** Whether [a] and [b], each an `Option` inside another, are both `None` or both `Some` of [eq] values. */
+	fun <T> some(a: rust2.std.Option<T>, b: rust2.std.Option<T>, eq: (T, T) -> Boolean): Boolean = when {
+		a is rust2.std.Option.Some && b is rust2.std.Option.Some -> eq(a.value, b.value)
+		else -> a is rust2.std.Option.None && b is rust2.std.Option.None
+	}
+
+	/** Whether [a] and [b] are both `Ok` of [ok] values or both `Err` of [err] errors. */
+	fun <T, E> res(a: rust2.std.Result<T, E>, b: rust2.std.Result<T, E>, ok: (T, T) -> Boolean, err: (E, E) -> Boolean): Boolean = when {
+		a is rust2.std.Result.Ok && b is rust2.std.Result.Ok -> ok(a.value, b.value)
+		a is rust2.std.Result.Err && b is rust2.std.Result.Err -> err(a.error, b.error)
+		else -> false
+	}
+
 	/** A float's hash agreeing with [same]: -0.0 hashes as 0.0. */
 	private fun floatHash(v: Float): Int = if (v == 0.0f) 0 else v.hashCode()
 
