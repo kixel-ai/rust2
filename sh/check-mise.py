@@ -49,7 +49,7 @@ PINS = {
 }
 # The flake tools Windows goes without, and why. sh/dispatch.sh refuses what needs them.
 UNPINNED = {
-    "toolchain": "rustup installs Rust from the rust-toolchain files, which sh/check-toolchains.py checks",
+    "toolchain": "rustup installs Rust from the rust-toolchain files",
     "git": "Git for Windows, whose bash runs the recipes, is the host's",
     "nixfmt": "nixfmt has no native Windows build",
     "swift": "mise's swift backend can't install swift.org's Windows installer",

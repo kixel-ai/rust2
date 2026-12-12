@@ -11,8 +11,6 @@ mod corpus;
 mod protocol;
 #[path = "fixtures/shapes.rs"]
 mod shapes;
-#[path = "fixtures/step.rs"]
-mod step;
 #[path = "fixtures/transcript/mod.rs"]
 mod transcript;
 
@@ -23,19 +21,20 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::OnceLock;
 
-use step::Step;
+use rust2_step as step;
+use step::{Step, Tests, check, output};
 
-/// The driver the tests run, whose package's directory holds theirs.
-const DRIVER: &str = "rust2-ffi";
+/// The tests of rust2-ffi, whose package's directory holds theirs.
+static TESTS: Tests = step::tests!("rust2-ffi");
 
 /// rust2-ffi's directory, which holds this package.
 fn manifest_dir() -> PathBuf {
-	Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+	TESTS.driver_dir().to_path_buf()
 }
 
 /// The nightly workspace's root, whose toolchain the fixtures share.
 fn workspace_dir() -> PathBuf {
-	manifest_dir().parent().unwrap().to_path_buf()
+	manifest_dir().parent().unwrap().join("nightly")
 }
 
 /// The fixtures' own workspace, where cargo resolves a fixture by its package's name.
@@ -51,9 +50,7 @@ fn examples_dir() -> PathBuf {
 
 /// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(DRIVER);
-	std::fs::create_dir_all(&dir).unwrap();
-	dir
+	TESTS.scratch()
 }
 
 /// The host's target, which rustc builds for by default.
@@ -98,7 +95,7 @@ fn go_target() -> &'static str {
 	};
 	if target != host() {
 		static ADDED: OnceLock<()> = OnceLock::new();
-		step::once(&ADDED, "go-target", || {
+		TESTS.once(&ADDED, "go-target", || {
 			run(Command::new("rustup")
 				.args(["target", "add", target])
 				.current_dir(workspace_dir()));
@@ -138,8 +135,8 @@ fn cargo() -> Command {
 /// The exporter, whose check inherits the test run's cache session. The glue builds with
 /// this checkout's runtime, not the `rust2-std` crates.io holds.
 fn rust2_ffi() -> Command {
-	let mut cmd = Command::new(step::driver());
-	cmd.env("RUST2_STD", manifest_dir().join("runtime").join("std"));
+	let mut cmd = Command::new(TESTS.driver());
+	cmd.env("RUST2_STD", manifest_dir().join("std"));
 	cmd
 }
 
@@ -168,21 +165,6 @@ fn run(cmd: &mut Command) -> Output {
 	output
 }
 
-fn output(cmd: &mut Command) -> Output {
-	cmd.output().unwrap_or_else(|err| panic!("running {cmd:?}: {err}"))
-}
-
-/// Asserts `cmd` succeeded, printing what it printed if not.
-fn check(cmd: &Command, output: &Output) {
-	assert!(
-		output.status.success(),
-		"{cmd:?} failed with {}:\n{}{}",
-		output.status,
-		String::from_utf8_lossy(&output.stdout),
-		String::from_utf8_lossy(&output.stderr)
-	);
-}
-
 /// Export the fixture `name` into `out` for `targets` into one binding, else the host,
 /// with these cargo args, which must succeed.
 fn export(name: &str, out: &Path, targets: &[&str], cargo: &[&str]) {
@@ -200,6 +182,7 @@ fn exported(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
 	let reads = export_reads(out, inputs);
 	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(out),
 		reads: &reads,
 		writes: &[out],
@@ -212,6 +195,7 @@ fn refused(cmd: &mut Command, out: &Path, inputs: &[&Path]) -> Output {
 	let reads = export_reads(out, inputs);
 	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(out),
 		reads: &reads,
 		writes: &[out],
@@ -252,6 +236,7 @@ fn package_step(dir: &Path, out: &Path, dependencies: &[&str], run: impl FnOnce(
 	reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
 	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
 	run(&Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(out),
 		reads: &reads,
 		writes: &[out],
@@ -469,7 +454,7 @@ const API_CARGO: [&str; 4] = ["--profile", "dev", "--features", "doubled"];
 
 fn api() -> &'static Api {
 	static API: OnceLock<Api> = OnceLock::new();
-	step::once(&API, "api", || {
+	TESTS.once(&API, "api", || {
 		let out = scratch().join("api").join("out");
 		let features = ["--features", "doubled"];
 		// One binding for the host and wasm32, which the web binding runs.
@@ -593,6 +578,7 @@ fn api_c_exe(api: &Api) -> PathBuf {
 	let include = api.out.join("include");
 	let script = c_transcript();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&exe),
 		reads: &[&src, &thread, &include, &script, &api.staticlib()],
 		writes: &[&exe],
@@ -849,6 +835,7 @@ fn protocol_c(api: &Api, dir: &Path, flags: &[&str], lib: &Path, native: &[Strin
 	let thread = tests.join("thread.h");
 	let include = api.out.join("include");
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&exe),
 		reads: &[&src, &thread, &include, lib],
 		writes: &[&exe],
@@ -1317,6 +1304,7 @@ fn two_exports_share_kotlin_std() {
 	let sources = [api.out.join("kotlin"), out.join("kotlin").join("twin.kt"), main.clone()];
 	let reads: Vec<&Path> = sources.iter().map(PathBuf::as_path).chain([jar.as_path()]).collect();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&classes),
 		reads: &reads,
 		writes: &[&classes],
@@ -1618,6 +1606,7 @@ fn clang_strict(link: &Link, compiler: &OsString, lifetimes: bool, src: &Path, c
 		.arg(dir.join(format!("{stem}-{case}.o")));
 	let stamp = dir.join(format!("{stem}-{case}.stamp"));
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &stamp,
 		reads: &[src, include, generated],
 		writes: &[],
@@ -1656,6 +1645,7 @@ fn cxx(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path) {
 	let mut reads = vec![src, &link.include, &link.staticlib];
 	reads.extend(link.generated.as_deref());
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(exe),
 		reads: &reads,
 		writes: &[exe],
@@ -1848,6 +1838,7 @@ fn api_kotlin() {
 	let stdlib = kotlin_stdlib();
 	let classpath = std::env::join_paths([classes.as_path(), stdlib.as_path()]).unwrap();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&callers),
 		reads: &[&classes, &manifest_dir().join("tests").join("Caller.java"), &stdlib],
 		writes: &[&callers],
@@ -2230,6 +2221,7 @@ fn kotlin_classes(api: &Api) -> PathBuf {
 	let jar = PathBuf::from(coroutines());
 	let script = kotlin_transcript();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&classes),
 		reads: &[
 			&api.out.join("kotlin").join("api.kt"),
@@ -2306,6 +2298,7 @@ fn bundled_library(api: &Api, classpath: &[&Path]) {
 	let packed = scratch().join("api").join("bundled-xz").join(format!("{file}.xz"));
 	std::fs::create_dir_all(packed.parent().unwrap()).unwrap();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&packed),
 		reads: &[&library],
 		writes: &[&packed],
@@ -3069,6 +3062,7 @@ fn api_py_types() {
 	pyright.arg("-p").arg(&config).args([&module, &caller, &std]);
 	for (checker, mut cmd) in [("mypy", mypy), ("pyright", pyright)] {
 		let step = Step {
+			tests: &crate::TESTS,
 			stamp: &dir.join(format!("{checker}.stamp")),
 			reads: &[&module, &caller, &config, &std],
 			writes: &[],
@@ -3107,6 +3101,7 @@ fn api_swift() {
 		lib,
 	} = swift_api(api);
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &dir.join("typecheck.stamp"),
 		reads: &[&module, &include, &built, &std],
 		writes: &[],
@@ -3123,6 +3118,7 @@ fn api_swift() {
 	// The Clang module the test and the contract program import on Linux.
 	let nodump = manifest_dir().join("tests").join("nodump");
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&exe),
 		reads: &[
 			&test,
@@ -3178,6 +3174,7 @@ fn api_swift() {
 	let targets_test = manifest_dir().join("tests").join("targets.swift");
 	let targets = dir.join("targets-test");
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&targets),
 		reads: &[
 			&targets_test,
@@ -3218,6 +3215,7 @@ fn api_swift() {
 		("SPAN_KEPT", "lifetime-dependent variable 'kept' escapes its scope"),
 	] {
 		let step = Step {
+			tests: &crate::TESTS,
 			stamp: &dir.join(format!("{case}.stamp")),
 			reads: &[&test, &script, &nodump, &module, &include, &built, &std, &swiftmodule],
 			writes: &[],
@@ -3282,6 +3280,7 @@ fn api_swift() {
 	);
 	let exe = contract.join("contract");
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&exe),
 		reads: &[
 			&swift,
@@ -3398,6 +3397,7 @@ fn swift_api(api: &Api) -> SwiftApi {
 	let (built, std) = (collections_dir(), std_swift_dir());
 	let (swiftmodule, lib) = (dir.join("Api.swiftmodule"), dir.join("libApi.a"));
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &dir.join("Api.stamp"),
 		reads: &[&module, &include, &built, &std],
 		writes: &[&swiftmodule, &lib],
@@ -3405,7 +3405,7 @@ fn swift_api(api: &Api) -> SwiftApi {
 	// Once, under a lock: the Swift tests share its outputs, which a second build running
 	// beside the first would remove.
 	static BUILT: OnceLock<()> = OnceLock::new();
-	step::once(&BUILT, "swift", || {
+	TESTS.once(&BUILT, "swift", || {
 		std::fs::create_dir_all(&dir).unwrap();
 		step.run(
 			swiftc(&module, 13)
@@ -3457,6 +3457,7 @@ fn swift_protocol(scripts: &[protocol::Script]) {
 	let exe = dir.join(format!("protocol{EXE_SUFFIX}"));
 	let src = manifest_dir().join("tests").join("protocol.swift");
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&exe),
 		reads: &[
 			&src,
@@ -3541,7 +3542,7 @@ struct Web {
 
 fn web() -> &'static Web {
 	static WEB_BUILT: OnceLock<Web> = OnceLock::new();
-	step::once(&WEB_BUILT, "web", || {
+	TESTS.once(&WEB_BUILT, "web", || {
 		let api = api();
 		let dir = scratch().join("api").join("web");
 		let target = scratch().join("api").join("glue-web");
@@ -3587,7 +3588,7 @@ fn web() -> &'static Web {
 /// Node binding imports, as npm installs it.
 fn std_web() -> &'static Path {
 	static BUILT: OnceLock<PathBuf> = OnceLock::new();
-	step::once(&BUILT, "std", || {
+	TESTS.once(&BUILT, "std", || {
 		let dir = scratch().join("std");
 		run(rust2_ffi().arg("--std").arg(&dir));
 		dir.join("web")
@@ -3632,6 +3633,7 @@ impl From<Output> for Ran {
 fn replayed(name: &str, reads: &[&Path], cmd: &mut Command, success: bool, scheduled: bool) -> Output {
 	let stamp = scratch().join("runs").join(format!("{}.stamp", name.replace(' ', "-")));
 	let mut step = Step {
+		tests: &crate::TESTS,
 		stamp: &stamp,
 		reads,
 		writes: &[],
@@ -4092,7 +4094,7 @@ fn api_web_package() {
 /// `tests/api.ts`'s script and cases through it.
 fn node_dir() -> &'static Path {
 	static BUILT: OnceLock<PathBuf> = OnceLock::new();
-	step::once(&BUILT, "node", || {
+	TESTS.once(&BUILT, "node", || {
 		let api = api();
 		let dir = scratch().join("api").join("node");
 		let target = scratch().join("api").join("glue-node");
@@ -4427,7 +4429,7 @@ fn url(dir: &Path) -> String {
 /// recipe at once race on its checkout and build.
 fn swift_libs() -> Vec<PathBuf> {
 	static BUILT: OnceLock<()> = OnceLock::new();
-	step::once(&BUILT, "swift-libs", || {
+	TESTS.once(&BUILT, "swift-libs", || {
 		for recipe in ["swift-collections", "swift-std"] {
 			run(Command::new("just")
 				.arg("--justfile")
@@ -4508,6 +4510,7 @@ fn api_go() {
 	}
 	let vet = |name: &str, root: &Path| {
 		let step = Step {
+			tests: &crate::TESTS,
 			stamp: &dir.join(format!("{name}.stamp")),
 			reads: &[&module],
 			writes: &[],
@@ -4573,6 +4576,7 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	}
 	let targets = dir.join(format!("targets-test{EXE_SUFFIX}"));
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&targets),
 		reads: &[module, &api.go_staticlib()],
 		writes: &[&targets],
@@ -4715,6 +4719,7 @@ fn go_protocol_driver(built: &Path) -> PathBuf {
 /// Build the Go `module` into `exe` against the api fixture's static library.
 fn go_build(api: &Api, module: &Path, exe: &Path) {
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(exe),
 		reads: &[module, &api.go_staticlib()],
 		writes: &[exe],
@@ -4754,6 +4759,7 @@ fn go_module() {
 			cmd
 		};
 		Step {
+			tests: &crate::TESTS,
 			stamp: &step::stamp(out),
 			reads: &reads,
 			writes: &[out],
@@ -4820,19 +4826,9 @@ fn export_is_relocatable() {
 	];
 	let export = |checkout: PathBuf| {
 		write_all(&checkout, &files);
-		// The checkout's own runtime, which moves with it, as each of CI's builds has its own:
-		// what cargo would publish of it, without build output. What cargo generates, such as
-		// Cargo.toml.orig, is on no disk.
-		let runtime = manifest_dir().join("runtime").join("std");
-		let listed = run(cargo()
-			.args(["package", "--list", "--allow-dirty", "--offline"])
-			.current_dir(&runtime));
-		for name in String::from_utf8(listed.stdout).unwrap().lines() {
-			let source = runtime.join(name);
-			if source.is_file() {
-				step::write(&checkout.join("std").join(name), std::fs::read(&source).unwrap());
-			}
-		}
+		// Each checkout carries its own runtime. Its build output lives at the workspace root,
+		// so copying it directly avoids loading the whole stable workspace with cargo package.
+		step::mirror(&manifest_dir().join("std"), &checkout.join("std"));
 		let checkout = checkout.canonicalize().unwrap();
 		let out = checkout.join("out");
 		package_step(&checkout, &out, &["under", "std"], |step| {
@@ -5110,6 +5106,7 @@ fn go_library(lib: &Path, export: &Path) {
 	let stripped = export.parent().unwrap().with_extension("a");
 	let objcopy = llvm_objcopy();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&stripped),
 		reads: &[lib, objcopy],
 		writes: &[&stripped],
@@ -5301,6 +5298,7 @@ fn step_reruns_on_change() {
 	step::write(&input, "one");
 	let stamp = dir.join("init.stamp");
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &stamp,
 		reads: &[&input],
 		writes: &[&repo],
@@ -5330,6 +5328,7 @@ fn step_reruns_on_change() {
 
 	let stamp = dir.join("failed.stamp");
 	let failed = Step {
+		tests: &crate::TESTS,
 		stamp: &stamp,
 		reads: &[&input],
 		writes: &[],
@@ -6859,11 +6858,11 @@ fn channel() {
 /// root's stable toolchain on PATH behind the exporter's nightly, and rustup picks it from
 /// the root's `rust-toolchain.toml` unless the environment names another. Elsewhere, a
 /// standalone stable rustc earlier on PATH wins instead. mise's pins, on Windows, leave Rust to
-/// rustup, which gives `rust-toolchain-stable.toml`'s, as sh/dispatch.sh's stable check runs it.
+/// rustup, which gives the root's `rust-toolchain.toml`'s, as the stable workspace builds with.
 fn stable_rustc() -> PathBuf {
 	let root = manifest_dir().parent().unwrap().to_path_buf();
 	if std::env::var_os("RUST2_TOOLS").is_some_and(|tools| tools == "mise") {
-		let pin: toml::Table = std::fs::read_to_string(root.join("rust-toolchain-stable.toml"))
+		let pin: toml::Table = std::fs::read_to_string(root.join("rust-toolchain.toml"))
 			.unwrap()
 			.parse()
 			.unwrap();

@@ -18,7 +18,7 @@ only 7% of moq-net edits
 [kixel-ai/rust2#70](https://github.com/kixel-ai/rust2/pull/70)).
 [The rustc fork ledger](/quest/m4/fork.md) collects the reasons to change `rustc` itself;
 Cargo replacement moved to [vango](/quest/m1/vango/README.md) and crate-boundary erasure
-to the [rust2-lite](/driver/lite/README.md) linter after the 2026-12-09 CPU spike.
+to the [rust2-lite](/nightly/driver/lite/README.md) linter after the 2026-12-09 CPU spike.
 
 Closed on 2026-11-06: a compiler for a stricter Rust subset
 ([kixel-ai/rust2#615](https://github.com/kixel-ai/rust2/pull/615)). 61% of the

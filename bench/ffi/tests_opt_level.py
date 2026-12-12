@@ -2,7 +2,7 @@
 costs to rebuild, and the CPU each loom model and the runtime tests take to run.
 
 Rounds alternate the levels (3, 1, 0, 3, ...), so drift in the shared host's load spreads over
-all of them. Each trial sets the level in a table of the root Cargo.toml and builds untimed, then edits a
+all of them. Each trial sets the level in a table of nightly/Cargo.toml and builds untimed, then edits a
 string in fixtures.rs to a value no earlier build had, so mbx cannot serve it, and times
 `cargo test --no-run -p rust2-ffi-tests`. The loom models run straight from their binary, one
 process each, with their verdict stamps removed so none replays. CPU is getrusage's user plus
@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 LEVELS = (3, 1, 0)
-MANIFEST = Path("Cargo.toml")
+MANIFEST = Path("nightly/Cargo.toml")
 FIXTURES = Path("ffi/tests/fixtures.rs")
 NEEDLE = '"rustc -vV names the host'
 TABLE = re.compile(r"\[profile\.dev\.package\.rust2-ffi-tests\]\nopt-level = \d\n\n")
@@ -55,7 +55,8 @@ def set_level(text, level):
 
 def build():
 	wall, cpu, out = run_tree(
-		["cargo", "test", "--no-run", "-p", "rust2-ffi-tests", "--message-format=json-render-diagnostics"]
+		["cargo", "test", "--no-run", "-p", "rust2-ffi-tests", "--message-format=json-render-diagnostics"],
+		cwd=MANIFEST.parent,
 	)
 	exes = {}
 	for line in out.splitlines():
@@ -72,7 +73,7 @@ def loom(exe):
 	"""CPU seconds per loom model, each in its own process."""
 	# CARGO_TARGET_TMPDIR, where loom/verdict.rs keeps its stamps, is <target>/tmp.
 	meta = subprocess.run(
-		["cargo", "metadata", "--no-deps", "--format-version=1"], capture_output=True, check=True
+		["cargo", "metadata", "--no-deps", "--format-version=1"], cwd=MANIFEST.parent, capture_output=True, check=True
 	).stdout
 	verdicts = Path(json.loads(meta)["target_directory"]) / "tmp" / "verdicts"
 	shutil.rmtree(verdicts, ignore_errors=True)

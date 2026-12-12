@@ -21,7 +21,7 @@ use crate::ir::{
 use rust2_ir::Cargo;
 
 /// The manifest of `rust2-std`, the runtime the glue depends on, published to crates.io.
-const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
+const RUNTIME: &str = include_str!("../std/Cargo.toml");
 
 /// The `key` of `rust2-std`'s `[package]`: its `version`, `0.<ABI>.<patch>`, which the glue
 /// depends on, so any release of the runtime's ABI at least as new; or its `rust-version`.
@@ -35,7 +35,7 @@ pub(crate) fn runtime(key: &str) -> String {
 
 /// `rust2_std::ABI`, read from the runtime's source: what each binding checks its library's
 /// `<prefix>_std_abi()` against as it loads.
-pub(crate) const STD_ABI: u32 = std_abi(include_str!("../runtime/std/lib.rs"));
+pub(crate) const STD_ABI: u32 = std_abi(include_str!("../std/lib.rs"));
 
 /// The version `ffi/release/std.json` holds of rust2-std's package for `lang`.
 pub(crate) fn std_version(lang: &str) -> &'static str {

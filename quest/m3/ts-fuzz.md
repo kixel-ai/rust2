@@ -4,7 +4,7 @@
 
 A coverage-guided fuzzer (such as Jazzer.js) drives the codec fixture's `run(&[u8])`
 through the translation, with its wasm32 build as the oracle in the same process
-(`ts/tests/differential.ts`), and a nightly salt varies the differential tests' per-case
+(`nightly/ts/tests/differential.ts`), and a nightly salt varies the differential tests' per-case
 seeds, printing it so a failure reproduces.
 
 ## Plan
