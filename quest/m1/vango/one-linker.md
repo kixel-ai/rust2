@@ -8,7 +8,7 @@
 
 Found by `quest review` on [PR #1678](https://github.com/kixel-ai/rust2/pull/1678), which keys links by `link::identity` (its own rustflags scan) while `real_linker` still picks the configured linker for `route`, `plan`, `install`, and the unified `link`. A rustflags `-C linker` bypasses the trampoline, so the two never pick different programs for the same link today; the cost is two resolvers to keep in step and the relative-path case.
 
-- Fold `identity`'s rustflags scan into `real_linker`, returning a `Linker { name, path: Option<PathBuf>, digest: Option<Digest> }` per platform, and build `link::Linkers` from it.
+- Fold `identity`'s rustflags scan into `real_linker`, returning a `Linker { name, path: Option<PathBuf>, digest: Option<Digest> }` per platform.
 - Resolve a relative linker against the workspace root.
 - Share `vango-shim`'s per-triple default and executable lookup instead of the blanket `cc`: a `--target x86_64-pc-windows-gnu` link with no configured linker runs `x86_64-w64-mingw32-gcc` but keys the host's `cc` without `PATH`. Key `PATH` for a triple whose default is unknown.
 - Keep each platform's resolved linker on `Platform`, replacing the `Linkers` pair, and resolve it only when a unit of that platform links, so a `vango check --target` doesn't hash a configured cross-linker that is missing on this host.
