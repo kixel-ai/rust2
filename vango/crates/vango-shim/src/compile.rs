@@ -15,8 +15,8 @@ use std::{
 };
 
 use vango_cache::{
-	Artifact, CacheHit, Claim, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload, Reads,
-	Submission, Trace,
+	Artifact, CacheHit, Claim, Commit, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload,
+	Reads, Submission, Trace,
 };
 
 use crate::{
@@ -25,12 +25,16 @@ use crate::{
 	depfile, exit, link, replace,
 	roots::Roots,
 	rustc::{self, Call, Keying, Tool, Unit},
+	script,
 	state::State,
 	which, which_in,
 };
 
 /// Bumped when the key or stored layout changes meaning.
 const VERSION: &str = "vango-shim/3";
+
+/// The parts of a Nix compiler or linker wrapper's variable names that change what it runs or passes.
+pub const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
 
 /// How the key hashes an environment variable rustc, a proc macro, or, for a crate that `links`, a linker
 /// driver may read without a dep-info record, or `None` for one it ignores.
@@ -47,7 +51,6 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 		"_LINK_",
 		"ZERO_AR_DATE",
 	];
-	const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
 	// Cargo's own variables locate the package and its outputs. The linker driver's, such as `LD_RUN_PATH`
 	// or `NIX_LDFLAGS`, can reach the output as an rpath, so they key as written, but only where a linker
 	// runs: a dev shell's per-checkout flags would otherwise split every library crate by worktree.
@@ -85,12 +88,28 @@ pub fn run(call: Call) -> ExitCode {
 pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
 	match Session::new(call, unit) {
 		Ok(session) => session.run(),
-		Err(Uncached::Unsupported) => replace(command(call)),
+		Err(Uncached::Unsupported) => uncached(call, unit),
 		Err(Uncached::Failed(error)) => {
 			eprintln!("vango-shim: compiling without the cache: {error}");
-			replace(command(call))
+			uncached(call, unit)
 		}
 	}
+}
+
+/// Run a unit without the cache. A build script still gets its trampoline, so its run and the C compiles
+/// it starts are served even where its own compile is not, as on MSVC targets.
+fn uncached(call: &Call, unit: &Unit) -> ExitCode {
+	if !script::builds_script(unit) {
+		return replace(command(call));
+	}
+	let code = match command(call).status() {
+		Ok(status) => exit(status),
+		Err(error) => {
+			eprintln!("vango-shim: running {}: {error}", call.programs[0].display());
+			return ExitCode::FAILURE;
+		}
+	};
+	script::install(unit, code)
 }
 
 /// Why a unit compiles without the cache.
@@ -335,20 +354,7 @@ impl<'a> Session<'a> {
 			field(digest.as_bytes());
 		}
 
-		// Cargo tags both its target directory and, under `--target`, the target's own directory in it (named
-		// for a target spec file's stem), whose compiles still name the host's directory beside it.
-		let tagged = |dir: &Path| dir.join("CACHEDIR.TAG").is_file();
-		let triple = unit
-			.target
-			.as_deref()
-			.and_then(|target| Path::new(target.strip_suffix(".json").unwrap_or(target)).file_name());
-		let target_dir = out_dir
-			.ancestors()
-			.find(|dir| tagged(dir))
-			.map(|dir| match dir.parent() {
-				Some(parent) if triple.is_some() && dir.file_name() == triple && tagged(parent) => parent,
-				_ => dir,
-			});
+		let target_dir = target_dir(&out_dir, unit.target.as_deref());
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
@@ -458,30 +464,49 @@ impl<'a> Session<'a> {
 			Ok(background) => background,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
-				return replace(command(self.call));
+				return uncached(self.call, self.unit);
 			}
 		};
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting a runtime: {error}");
-				return replace(command(self.call));
+				return uncached(self.call, self.unit);
 			}
 		};
 		runtime.block_on(self.serve(background))
 	}
 
 	async fn serve(self, background: Background) -> ExitCode {
+		let (code, commit) = match self.produce().await {
+			Some(produced) => produced,
+			None => return uncached(self.call, self.unit),
+		};
+		// Cargo may run a build script as soon as Cargo has the compile's status, so its trampoline goes in
+		// before the shim detaches.
+		let code = script::install(self.unit, code);
+		if let Some(commit) = commit {
+			background.detach(&self.resolver.state.dir().join("background.log"));
+			match commit.finish().await {
+				Ok(_) | Err(Error::Busy) => {}
+				Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
+			}
+		}
+		code
+	}
+
+	/// Restore or run the compile, with the commit that stores a fresh result, or `None` to run it uncached.
+	async fn produce(&self) -> Option<(ExitCode, Option<Commit>)> {
 		let cache = match Cache::discover() {
 			Ok(cache) => cache,
 			Err(error) => {
 				warn(&error);
-				return replace(command(self.call));
+				return None;
 			}
 		};
 		match self.find(&cache).await {
 			Ok(Some(hit)) => match self.restore(hit).await {
-				Ok(()) => return ExitCode::SUCCESS,
+				Ok(()) => return Some((ExitCode::SUCCESS, None)),
 				Err(error) => warn(&error),
 			},
 			Ok(None) => {}
@@ -500,7 +525,7 @@ impl<'a> Session<'a> {
 				let resolver = self.resolver.clone();
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
-						Ok(()) => return ExitCode::SUCCESS,
+						Ok(()) => return Some((ExitCode::SUCCESS, None)),
 						Err(error) => warn(&error),
 					},
 					Ok(None) => {}
@@ -515,27 +540,27 @@ impl<'a> Session<'a> {
 			Ok(launch) => launch,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: {error}");
-				return replace(command(self.call));
+				return None;
 			}
 		};
 		let compiled = match launch.run() {
 			Ok(compiled) => compiled,
 			Err(error) => {
 				eprintln!("vango-shim: running {}: {error}", self.call.programs[0].display());
-				return ExitCode::FAILURE;
+				return Some((ExitCode::FAILURE, None));
 			}
 		};
 		let code = exit(compiled.status);
 		if !compiled.status.success() {
-			return code;
+			return Some((code, None));
 		}
 		// The compile built either way, so a result the shim cannot store only costs the next build.
 		let submission = match self.submission(compiled) {
 			Ok(submission) => submission,
-			Err(Uncached::Unsupported) => return code,
+			Err(Uncached::Unsupported) => return Some((code, None)),
 			Err(Uncached::Failed(error)) => {
 				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
-				return code;
+				return Some((code, None));
 			}
 		};
 		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
@@ -546,18 +571,13 @@ impl<'a> Session<'a> {
 		};
 		let commit = match commit {
 			Ok(Some(commit)) => commit,
-			Ok(None) | Err(Error::Busy) => return code,
+			Ok(None) | Err(Error::Busy) => return Some((code, None)),
 			Err(error) => {
 				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
-				return code;
+				return Some((code, None));
 			}
 		};
-		background.detach(&self.resolver.state.dir().join("background.log"));
-		match commit.finish().await {
-			Ok(_) | Err(Error::Busy) => {}
-			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
-		}
-		code
+		Some((code, Some(commit)))
 	}
 
 	/// The first recent observation whose inputs this worktree still has, and its stored result.
@@ -968,8 +988,23 @@ fn walk(path: &Path, name: String, files: &mut HashMap<String, Stamp>) -> io::Re
 	Ok(())
 }
 
+/// Cargo's target directory holding an output directory. Cargo tags both it and, under `--target`, the
+/// target's own directory in it (named for a target spec file's stem), whose compiles still name the
+/// host's directory beside it.
+pub fn target_dir<'a>(out_dir: &'a Path, target: Option<&str>) -> Option<&'a Path> {
+	let tagged = |dir: &Path| dir.join("CACHEDIR.TAG").is_file();
+	let triple = target.and_then(|target| Path::new(target.strip_suffix(".json").unwrap_or(target)).file_name());
+	out_dir
+		.ancestors()
+		.find(|dir| tagged(dir))
+		.map(|dir| match dir.parent() {
+			Some(parent) if triple.is_some() && dir.file_name() == triple && tagged(parent) => parent,
+			_ => dir,
+		})
+}
+
 /// A stored output name, refused if it could escape the output directory.
-fn checked(name: &str) -> vango_cache::Result<&str> {
+pub fn checked(name: &str) -> vango_cache::Result<&str> {
 	let path = Path::new(name);
 	if path.is_absolute()
 		|| path
@@ -981,13 +1016,13 @@ fn checked(name: &str) -> vango_cache::Result<&str> {
 	Ok(name)
 }
 
-fn read_all(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
+pub fn read_all(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
 	let mut bytes = Vec::new();
 	reader.read_to_end(&mut bytes)?;
 	Ok(bytes)
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 	let mut staged = tempfile::Builder::new()
 		.prefix(".vango-")
 		.tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
@@ -997,7 +1032,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Copy a child's stream to ours as it arrives, so Cargo sees rustc's artifact notices live, and keep it.
-fn tee(
+pub fn tee(
 	mut from: impl Read + Send + 'static,
 	mut to: impl Write + Send + 'static,
 ) -> thread::JoinHandle<io::Result<Vec<u8>>> {
@@ -1019,7 +1054,7 @@ fn tee(
 /// Wait for the compiler, with the user plus system time it and the children it waited for spent, which
 /// leaves out the shim's own earlier children, such as its sysroot probe.
 #[cfg(unix)]
-fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
+pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
 	use std::os::unix::process::ExitStatusExt;
 	let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
 	let mut status = 0;
@@ -1045,12 +1080,12 @@ fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus
 }
 
 #[cfg(not(unix))]
-fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
+pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
 	Ok((child.wait()?, Duration::ZERO))
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
-fn warn(error: &Error) {
+pub fn warn(error: &Error) {
 	if !matches!(error, Error::Busy) {
 		eprintln!("vango-shim: compiling without the cache: {error}");
 	}

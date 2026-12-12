@@ -35,8 +35,14 @@ pub(crate) enum Trust {
 	Mount,
 }
 
+/// The variable naming the local daemon's pipe on Windows, which points a client or daemon elsewhere, as
+/// `XDG_RUNTIME_DIR` does on Unix.
+#[cfg(windows)]
+const PIPE: &str = "VANGO_PIPE";
+
 impl Endpoint {
-	/// Discover the single-user socket or named pipe.
+	/// Discover the single-user socket or named pipe: on Unix `vango.sock` in `XDG_RUNTIME_DIR`, and on
+	/// Windows the pipe `VANGO_PIPE` names, else the user's own.
 	pub fn local() -> Result<Self> {
 		#[cfg(unix)]
 		{
@@ -50,7 +56,10 @@ impl Endpoint {
 			Self::at(dir.join("vango.sock"))
 		}
 		#[cfg(windows)]
-		Self::at(windows::default_pipe()?)
+		match std::env::var_os(PIPE) {
+			Some(pipe) => Self::at(pipe),
+			None => Self::at(windows::default_pipe()?),
+		}
 	}
 
 	/// Use an explicit single-user socket or named pipe.

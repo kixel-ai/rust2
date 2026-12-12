@@ -210,8 +210,8 @@ fn app(ws: &Path) -> String {
 	String::from_utf8(run(Command::new(ws.join("target/debug/app"))).stdout).unwrap()
 }
 
-/// dep, util, app's build script, app's library, and app's binary.
-const UNITS: u64 = 5;
+/// dep, util, app's build script and its run, app's library, and app's binary.
+const UNITS: u64 = 6;
 
 #[test]
 fn another_worktree_hits_every_crate() {
@@ -543,8 +543,9 @@ fn another_linker_on_path_misses() {
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 	command.arg("build").env("PATH", path);
 	fixture.run(command);
-	// The build script and the binary link through the new `cc`, so only dep, util, and app's library hit.
-	assert_eq!(fixture.stats().local_hits, UNITS - 2);
+	// The build script and the binary link through the new `cc`, and the script runs with the new PATH, so
+	// only dep, util, and app's library hit.
+	assert_eq!(fixture.stats().local_hits, UNITS - 3);
 }
 
 #[test]
@@ -791,6 +792,374 @@ fn vendored_crate_in_another_worktree_misses() {
 			a.display()
 		);
 	}
+}
+
+/// Make util a `-sys` crate whose build script compiles a C source the way the `cc` crate does: through
+/// the first compiler variable set in `cc`'s order, naming in `rerun-if-env-changed` only those it looked
+/// at, with the headers in `include`, into an archive in `OUT_DIR`.
+fn native_workspace(fixture: &Fixture, name: &str, base: u32) -> PathBuf {
+	let ws = fixture.workspace(name);
+	write(
+		&ws.join("util/build.rs"),
+		r#"use std::{env, process::Command};
+
+fn main() {
+	println!("cargo::rerun-if-changed=native.c");
+	println!("cargo::rerun-if-env-changed=NATIVE_VALUE");
+	let target = env::var("TARGET").unwrap();
+	let underscored = format!("CC_{}", target.replace(['-', '.'], "_"));
+	let mut cc = "cc".to_owned();
+	for var in [&format!("CC_{target}"), &underscored, "HOST_CC", "CC"] {
+		println!("cargo::rerun-if-env-changed={var}");
+		if let Ok(set) = env::var(var) {
+			cc = set;
+			break;
+		}
+	}
+	let value = env::var("NATIVE_VALUE").unwrap_or_else(|_| "2".into());
+	let out = env::var("OUT_DIR").unwrap();
+	let mut words = cc.split_whitespace();
+	let mut compile = Command::new(words.next().unwrap());
+	compile.args(words).args(["-O1", "-Iinclude", &format!("-DVALUE={value}"), "-c", "native.c", "-o"]);
+	assert!(compile.arg(format!("{out}/native.o")).status().unwrap().success());
+	let mut archive = Command::new("ar");
+	archive.arg("crs").arg(format!("{out}/libnative.a")).arg(format!("{out}/native.o"));
+	assert!(archive.status().unwrap().success());
+	println!("cargo::rustc-link-search=native={out}");
+	println!("cargo::rustc-link-lib=static=native");
+	println!("cargo::rustc-env=NATIVE_OUT={out}");
+}
+"#,
+	);
+	write(
+		&ws.join("util/native.c"),
+		"#include \"native.h\"\n\nint native_value(void) { return NATIVE_BASE + VALUE; }\n",
+	);
+	write(
+		&ws.join("util/include/native.h"),
+		&format!("#define NATIVE_BASE {base}\n"),
+	);
+	write(
+		&ws.join("util/src/lib.rs"),
+		"unsafe extern \"C\" {\n\tfn native_value() -> i32;\n}\n\npub fn util() -> u32 {\n\tunsafe { native_value() as u32 }\n}\n",
+	);
+	ws
+}
+
+/// Each file under the build script's `OUT_DIR`, by relative path.
+fn out_dir(ws: &Path, package: &str) -> Vec<(String, Vec<u8>)> {
+	let build = ws.join("target/debug/build");
+	let dir = fs::read_dir(&build)
+		.unwrap()
+		.map(|entry| entry.unwrap().path().join("out"))
+		.find(|out| {
+			out.parent()
+				.unwrap()
+				.file_name()
+				.unwrap()
+				.to_string_lossy()
+				.starts_with(&format!("{package}-"))
+				&& out.is_dir()
+		})
+		.unwrap();
+	let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(&dir)
+		.unwrap()
+		.map(|entry| {
+			let path = entry.unwrap().path();
+			(
+				path.file_name().unwrap().to_string_lossy().into_owned(),
+				fs::read(&path).unwrap(),
+			)
+		})
+		.collect();
+	files.sort();
+	files
+}
+
+/// A compiler wrapper that logs each run, as a build script's chosen `CC`, and a count of its compiles.
+fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
+	let log = fixture.path("cc.log");
+	let logcc = fixture.path("bin/logcc");
+	write(
+		&logcc,
+		&format!("#!/bin/sh\necho \"$*\" >> {}\nexec cc \"$@\"\n", log.display()),
+	);
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		fs::set_permissions(&logcc, fs::Permissions::from_mode(0o755)).unwrap();
+	}
+	let compiles =
+		move || fs::read_to_string(&log).map_or(0, |log| log.lines().filter(|line| line.contains(" -c ")).count());
+	(logcc, compiles)
+}
+
+#[test]
+fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
+	let fixture = Fixture::new();
+	let (logcc, compiles) = logcc(&fixture);
+	let build = |ws: &Path, flags: &str, value: Option<&str>| {
+		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("CC", format!("{} {flags}", logcc.display()));
+		if let Some(value) = value {
+			command.env("NATIVE_VALUE", value);
+		}
+		text(&fixture.run(command));
+		app(ws)
+	};
+
+	let a = native_workspace(&fixture, "a", 3);
+	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(compiles(), 1);
+	let before = fixture.stats();
+
+	// Another worktree restores the run whole: no compiler runs, `OUT_DIR` matches byte for byte, and the
+	// replayed directives name this worktree.
+	let b = native_workspace(&fixture, "b", 3);
+	assert_eq!(build(&b, "-O1", None), "42 unset\n");
+	assert_eq!(compiles(), 1, "the build script's run hit");
+	let after = fixture.stats();
+	assert_eq!(after.actions, before.actions, "{after:?}");
+	assert_eq!(
+		after.local_hits - before.local_hits,
+		UNITS + 2,
+		"util's build script and its run too: {after:?}"
+	);
+	assert_eq!(out_dir(&b, "util"), out_dir(&a, "util"));
+	let output = fs::read_dir(b.join("target/debug/build"))
+		.unwrap()
+		.map(|entry| entry.unwrap().path().join("output"))
+		.find(|path| path.is_file() && fs::read_to_string(path).unwrap().contains("NATIVE_OUT"))
+		.unwrap();
+	let output = fs::read_to_string(output).unwrap();
+	assert!(
+		output.contains(&format!("NATIVE_OUT={}", b.join("target/debug/build").display())),
+		"{output}"
+	);
+	assert!(!output.contains(a.to_str().unwrap()), "{output}");
+
+	// A header the script never named, which the compile read, misses.
+	let header = native_workspace(&fixture, "header", 4);
+	assert_eq!(build(&header, "-O1", None), "43 unset\n");
+	assert_eq!(compiles(), 2);
+
+	// So does a variable its `rerun-if-env-changed` names.
+	let value = native_workspace(&fixture, "value", 3);
+	assert_eq!(build(&value, "-O1", Some("1")), "41 unset\n");
+	assert_eq!(compiles(), 3);
+
+	// And so does another compiler command in `CC`, though its trampoline is the same.
+	let flags = native_workspace(&fixture, "flags", 3);
+	assert_eq!(build(&flags, "-O2", None), "42 unset\n");
+	assert_eq!(compiles(), 4);
+
+	// Rerun in its own worktree, the script runs again on what its last run left in `OUT_DIR`, but its
+	// unchanged compile hits.
+	let source = a.join("util/native.c");
+	let original = fs::read_to_string(&source).unwrap();
+	fs::write(&source, format!("/* edited */\n{original}")).unwrap();
+	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(compiles(), 5);
+	fs::write(&source, original).unwrap();
+	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(compiles(), 5, "the reverted compile hit");
+}
+
+/// The triple Cargo builds for by default.
+fn host() -> String {
+	let output = run(Command::new("rustc").arg("-vV"));
+	let text = String::from_utf8(output.stdout).unwrap();
+	text.lines()
+		.find_map(|line| line.strip_prefix("host: "))
+		.unwrap()
+		.to_owned()
+}
+
+#[test]
+fn compiler_variables_reach_the_script_and_key_its_run() {
+	let fixture = Fixture::new();
+	let (logcc, compiles) = logcc(&fixture);
+	let host = host();
+	let named = format!("CC_{host}");
+	let vars: [&str; 4] = [
+		"CC",
+		"HOST_CC",
+		&named,
+		&format!("CC_{}", host.replace(['-', '.'], "_")),
+	];
+	// Each compiler command differs, so its C compile cannot hit another's.
+	let build = |ws: &Path, var: Option<(&str, &str)>| {
+		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
+		command.arg("build");
+		for var in vars {
+			command.env_remove(var);
+		}
+		if let Some((var, flags)) = var {
+			command.env(var, format!("{} {flags}", logcc.display()));
+		}
+		fixture.run(command);
+		app(ws)
+	};
+	let default = native_workspace(&fixture, "default", 3);
+	assert_eq!(build(&default, None), "42 unset\n");
+	assert_eq!(compiles(), 0, "the default compiler, not logcc");
+
+	// The default the shim sets leaves `cc` naming every compiler variable, so Cargo reruns the script
+	// when one is set.
+	assert_eq!(build(&default, Some(("CC", "-O1"))), "42 unset\n");
+	assert_eq!(compiles(), 1, "setting CC reran the script");
+
+	// And another worktree misses the default's run.
+	let chosen = native_workspace(&fixture, "chosen", 3);
+	assert_eq!(build(&chosen, Some(("CC", "-O2"))), "42 unset\n");
+	assert_eq!(compiles(), 2, "setting CC missed the default's run");
+
+	// A variable whose name is no shell identifier reaches the script: no shell stands between Cargo and
+	// the script's binary.
+	let triple = native_workspace(&fixture, "triple", 3);
+	assert_eq!(build(&triple, Some((&named, "-O3"))), "42 unset\n");
+	assert_eq!(compiles(), 3, "the script compiled through {named}");
+}
+
+#[test]
+fn c_debug_info_naming_its_worktree_misses_in_another() {
+	// With debug info, the object names the package's directory in the worktree it compiled in.
+	let fixture = Fixture::new();
+	let (logcc, compiles) = logcc(&fixture);
+	let build = |name: &str| {
+		let ws = native_workspace(&fixture, name, 3);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("CC", format!("{} -g", logcc.display()));
+		fixture.run(command);
+		assert_eq!(app(&ws), "42 unset\n");
+		ws
+	};
+	let a = build("a");
+	let b = build("b");
+	assert_eq!(compiles(), 2, "the second worktree compiled again");
+	let producer = a.to_str().unwrap().as_bytes();
+	for (name, bytes) in out_dir(&b, "util") {
+		assert!(
+			!bytes.windows(producer.len()).any(|window| window == producer),
+			"{name} names {}",
+			a.display()
+		);
+	}
+}
+
+/// A workspace whose app's build script runs `CC` on each of the given files it holds, as the `cc` crate's
+/// checks do, and passes what each found to the app: whether a compile succeeded, or the last line a
+/// preprocess printed.
+fn checks_workspace(fixture: &Fixture, name: &str, files: &[(&str, &str)]) -> PathBuf {
+	let ws = fixture.workspace(name);
+	write(
+		&ws.join("app/build.rs"),
+		r#"use std::{env, path::Path, process::Command};
+
+fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
+	println!("cargo::rustc-check-cfg=cfg(generated)");
+	println!("cargo::rustc-cfg=generated");
+	let cc = env::var("CC").unwrap();
+	let out = env::var("OUT_DIR").unwrap();
+	let run = |args: &[&str]| {
+		let mut words = cc.split_whitespace();
+		let mut command = Command::new(words.next().unwrap());
+		command.args(words).arg("-Iinclude").args(args).output().unwrap()
+	};
+	let mut found = Vec::new();
+	for (file, args) in [
+		// A check for an optional header, as `cc::Build::try_compile` makes.
+		("probe.c", &["-c", "probe.c", "-o"][..]),
+		// A check for a flag, as `cc::Build::flag_if_supported` makes.
+		("flag.c", &["-fvango-no-such-flag", "-c", "flag.c", "-o"]),
+		// A header's macro read by preprocessing, as `cc::Build::expand` does, and `cc`'s family probe.
+		("version.c", &["-E", "version.c"]),
+		("family.c", &["-E", "family.c"]),
+	] {
+		if !Path::new(file).exists() {
+			continue;
+		}
+		let mut args = args.to_vec();
+		let object = format!("{out}/{file}.o");
+		if args.last() == Some(&"-o") {
+			args.push(&object);
+		}
+		let output = run(&args);
+		found.push(if args.contains(&"-E") {
+			let text = String::from_utf8(output.stdout).unwrap();
+			text.lines().rfind(|line| !line.trim().is_empty() && !line.starts_with('#')).unwrap().to_owned()
+		} else {
+			output.status.success().to_string()
+		});
+	}
+	println!("cargo::rustc-env=VANGO_FIXTURE={}", found.join(","));
+}
+"#,
+	);
+	for (file, text) in files {
+		write(&ws.join("app").join(file), text);
+	}
+	ws
+}
+
+#[test]
+fn header_checks_miss_when_the_header_appears_or_changes() {
+	let fixture = Fixture::new();
+	let (logcc, compiles) = logcc(&fixture);
+	let build = |name: &str, files: &[(&str, &str)]| {
+		let ws = checks_workspace(&fixture, name, files);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("CC", logcc.display().to_string());
+		fixture.run(command);
+		app(&ws)
+	};
+	// A failed check reads no header list, so the header it lacked appearing misses.
+	let probe = ("probe.c", "#include \"optional.h\"\nint probe;\n");
+	assert_eq!(build("missing", &[probe]), "42 false\n");
+	assert_eq!(build("present", &[probe, ("include/optional.h", "")]), "42 true\n");
+
+	// So does a header a preprocess read changing.
+	let version = ("version.c", "#include \"version.h\"\nint v = VERSION;\n");
+	assert_eq!(
+		build("v7", &[version, ("include/version.h", "#define VERSION 7\n")]),
+		"42 int v = 7;\n"
+	);
+	assert_eq!(
+		build("v8", &[version, ("include/version.h", "#define VERSION 8\n")]),
+		"42 int v = 8;\n"
+	);
+
+	// The checks `cc` itself runs name no other file, so a run making them still hits.
+	let checks = [
+		("flag.c", "int main(void) { return 0; }"),
+		("family.c", "#ifdef __GNUC__\ngnu\n#endif\n"),
+	];
+	assert_eq!(build("checks", &checks), "42 false,gnu\n");
+	let before = compiles();
+	assert_eq!(build("again", &checks), "42 false,gnu\n");
+	assert_eq!(compiles(), before, "the build script's run hit");
+}
+
+#[test]
+fn build_script_with_a_build_dependency_stays_fresh() {
+	// Cargo calls a build script's compile stale when a build dependency's output is newer than the
+	// script's binary, so the trampoline in its place must not carry the shim's older mtime.
+	let fixture = Fixture::new();
+	let ws = native_workspace(&fixture, "ws", 3);
+	write(
+		&ws.join("helper/Cargo.toml"),
+		"[package]\nname = \"helper\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	);
+	write(&ws.join("helper/src/lib.rs"), "pub const HELPER: u32 = 1;\n");
+	let manifest = ws.join("util/Cargo.toml");
+	let mut manifest_text = fs::read_to_string(&manifest).unwrap();
+	manifest_text.push_str("\n[build-dependencies]\nhelper = { path = \"../helper\" }\n");
+	fs::write(&manifest, manifest_text).unwrap();
+	fixture.cargo(&ws, &["build"]);
+	assert_eq!(app(&ws), "42 unset\n");
+	let again = text(&fixture.cargo(&ws, &["build", "-v"]));
+	assert!(!again.contains("Running `"), "{again}");
 }
 
 #[test]
