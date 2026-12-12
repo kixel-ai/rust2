@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cargo as rustup picks it, for the dev shell, which has no rustup: linked as `cargo` into a
 # directory ahead on PATH, it runs the toolchain of the nearest rust-toolchain.toml above the
-# working directory, nightly/'s (RUST2_TS_TOOLCHAIN) or the root's (the shell's own cargo).
+# working directory, nightly/'s (RUST2_TOOLCHAIN) or the root's (the shell's own cargo).
 # Everything it starts keeps that toolchain, as rustup's RUSTUP_TOOLCHAIN does.
 set -euo pipefail
 
@@ -17,7 +17,7 @@ done
 case $dir in
     "$root/nightly")
         # mbx's Cargo shim, which chains to the next cargo on PATH, stays ahead of the nightly.
-        PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}${RUST2_TS_TOOLCHAIN:?run this in the dev shell}/bin:$PATH"
+        PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}${RUST2_TOOLCHAIN:?run this in the dev shell}/bin:$PATH"
         ;;
     "$root") ;;
     *)

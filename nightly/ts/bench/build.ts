@@ -144,6 +144,8 @@ async function timed(cmd: string[], cwd: string, scratch: string): Promise<Omit<
 		.join(":");
 	delete env.RUSTC_WRAPPER;
 	delete env.CARGO;
+	// The launcher would name the shim to the driver as CARGO again.
+	delete env.RUST2_CARGO_SHIM;
 	const start = performance.now();
 	const proc = Bun.spawn(cmd, { cwd, env, stdout: "inherit", stderr: "inherit" });
 	if ((await proc.exited) !== 0) throw new Error(`${cmd.join(" ")} failed`);

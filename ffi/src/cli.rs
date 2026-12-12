@@ -126,14 +126,6 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	// Where the wrapper writes each target's `cfg`s on cargo's query of it, which comes before
 	// cargo makes its target directory, and so outside it.
 	let queried = private_dir("cfgs")?;
-	// A target with a host checks std's MIR too, from the sysroot or else from source.
-	let cargo_args = |target: &str, args: Vec<String>| -> Result<Vec<String>, String> {
-		let build_std = crate::wasm::host(target).is_some() && crate::wasm::sysroot(target)?.is_none();
-		Ok(match build_std {
-			true => [args, vec![crate::wasm::STD.to_string()]].concat(),
-			false => args,
-		})
-	};
 	// Each target's `cfg`s are written under its index, as a target may be a path.
 	let check =
 		|index: usize, target: &str, output: (&str, &std::ffi::OsStr), merge: &std::ffi::OsStr, baseline: &Path| {
@@ -146,7 +138,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 				root: None,
 				// Always named, so cargo's config never picks another: the exports are found on it.
 				target: Some(target),
-				args: &cargo_args(target, cargo.clone())?,
+				args: &cargo,
 				target_dir: None,
 				dir: None,
 				wrap: Wrap::Workspace,
@@ -241,7 +233,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		package: &glue,
 		root: None,
 		target: Some(crate::web::TARGET),
-		args: &cargo_args(crate::web::TARGET, cargo)?,
+		args: &cargo,
 		target_dir: Some(&target_dir),
 		dir: Some(picks.dir),
 		wrap: Wrap::Workspace,

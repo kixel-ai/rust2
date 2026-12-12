@@ -7167,6 +7167,30 @@ impl Shelf {
 	pub fn label(&self) -> &str {
 		&self.label
 	}
+
+	/// The book titled `title`, or its first, lent from the shelf and the title alike, as
+	/// its signature names one lifetime for both.
+	pub fn titled<'a>(&'a self, title: &'a str) -> &'a Book {
+		(self.books.iter())
+			.find(|book| book.title == title)
+			.unwrap_or(&self.books[0])
+	}
+}
+
+/// `name` itself: its bound makes it live as long as the program, so a binding interns it,
+/// and lends the interned copy back.
+pub fn interned_name<'a: 'static>(name: &'a str) -> &'a str {
+	name
+}
+
+/// The first word of `text`, lent from it.
+pub fn first_word(text: &str) -> &str {
+	text.split(' ').next().unwrap_or_default()
+}
+
+/// The first `n` of `bytes`, or all of them, lent from them.
+pub fn head(bytes: &[u8], n: u32) -> &[u8] {
+	&bytes[..bytes.len().min(n as usize)]
 }
 
 /// The thicker of `a` and `b`, lent from both.

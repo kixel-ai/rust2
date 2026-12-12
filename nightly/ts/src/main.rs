@@ -1,11 +1,9 @@
-//! The rust2-ts binary. Its code lives in the library, whose compile mbx caches: only
-//! this link carries the build script's rpath, which mbx leaves uncached.
+//! The rust2-ts launcher: plain Rust that links nothing of rustc's, so it starts without the
+//! pinned nightly, and fails with the `rustup` command that installs it, or runs the
+//! `rust2-ts-driver` beside it on it.
 
-#![feature(rustc_private)]
-
-// Links the compiler's dylib, which holds the rustc crates the library uses.
-extern crate rustc_driver;
+mod launch;
 
 fn main() -> std::process::ExitCode {
-	rust2_ts::main()
+	launch::DRIVER.main()
 }

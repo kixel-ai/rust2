@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use crate::package::{CrateType, PackageId, Target, TargetKind};
 use anyhow::{Context, Result, bail};
-use cargo_metadata::{CrateType, PackageId, Target, TargetKind};
 use serde::Serialize;
 
 use crate::{
@@ -31,6 +31,14 @@ pub enum Command {
 	Test,
 }
 
+/// The platform a unit compiles for, as Cargo's `CompileKind`. Without `--target` every unit is
+/// `Host`; with it, build scripts, proc macros, and their dependencies stay `Host` apart from the rest.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum CompileKind {
+	Host,
+	Target,
+}
+
 /// One action in the graph.
 #[derive(Clone, Debug)]
 pub struct Unit {
@@ -39,7 +47,7 @@ pub struct Unit {
 	pub mode: Mode,
 	pub features: Vec<String>,
 	pub profile: Profile,
-	pub for_host: bool,
+	pub kind: CompileKind,
 	pub deps: Vec<Dep>,
 }
 
@@ -95,7 +103,15 @@ fn linkable(target: &Target) -> bool {
 
 type Key = (PackageId, String, Vec<TargetKind>, Mode, Vec<String>, Profile, bool);
 /// Candidate for sharing before comparing the resolved dependencies.
-type Candidate = (PackageId, String, Vec<TargetKind>, Mode, Vec<String>, Profile);
+type Candidate = (
+	PackageId,
+	String,
+	Vec<TargetKind>,
+	Mode,
+	Vec<String>,
+	Profile,
+	CompileKind,
+);
 
 struct Builder<'a> {
 	workspace: &'a Workspace,
@@ -111,25 +127,32 @@ struct Builder<'a> {
 	overlay: &'a HashSet<PackageId>,
 }
 
-/// What a graph builds.
+/// What graph [`build`] makes.
 pub struct Options<'a> {
 	pub command: Command,
 	pub release: bool,
+	/// `--target`: keep host units apart from target units.
+	pub cross: bool,
 	/// Tests keep a `panic = "abort"` profile, so `build`, `check`, and `test` share one abort graph,
 	/// as Cargo's `-Z panic-abort-tests`.
 	pub abort_tests: bool,
-	pub roots: &'a [PackageId],
 	/// The packages whose lib's unit tests compile as an overlay over the lib.
 	pub overlay: &'a HashSet<PackageId>,
 }
 
-/// Build the graph `options` asks for.
-pub fn build(workspace: &Workspace, resolved: &Resolved, profiles: &Profiles, options: &Options) -> Result<Graph> {
+/// Build the graph for `options` over `roots`.
+pub fn build(
+	workspace: &Workspace,
+	resolved: &Resolved,
+	profiles: &Profiles,
+	options: &Options,
+	roots: &[PackageId],
+) -> Result<Graph> {
 	let &Options {
 		command,
 		release,
+		cross,
 		abort_tests,
-		roots,
 		overlay,
 	} = options;
 	let profile = match (command, release) {
@@ -183,7 +206,7 @@ pub fn build(workspace: &Workspace, resolved: &Resolved, profiles: &Profiles, op
 	}
 	root_units.sort();
 	root_units.dedup();
-	share(builder.units, &root_units)
+	share(builder.units, &root_units, cross)
 }
 
 impl Builder<'_> {
@@ -261,7 +284,7 @@ impl Builder<'_> {
 			mode,
 			features,
 			profile,
-			for_host: host,
+			kind: if host { CompileKind::Host } else { CompileKind::Target },
 			deps,
 		});
 		self.interned.insert(key, index);
@@ -492,12 +515,14 @@ impl Builder<'_> {
 	}
 }
 
-/// Merge host units into identical target units, as Cargo does when the host is the target, and settle
-/// each host unit's deferred debuginfo and every unit's deferred strip.
-fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
+/// Settle every unit's deferred strip, and each host unit's deferred debuginfo. Without `cross`, also
+/// merge host units into identical target units, as Cargo does when it builds for the host, and
+/// compile every unit for the host. With `cross`, host units keep their deferred debuginfo level, as
+/// Cargo's `traverse_and_share` leaves it when the host was not requested.
+fn share(units: Vec<Unit>, roots: &[usize], cross: bool) -> Result<Graph> {
 	let target_units: BTreeSet<_> = units
 		.iter()
-		.filter(|u| !u.for_host)
+		.filter(|u| u.kind == CompileKind::Target)
 		.map(|u| {
 			(
 				u.package.clone(),
@@ -506,6 +531,7 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 				u.mode,
 				u.features.clone(),
 				u.profile.clone(),
+				CompileKind::Host,
 			)
 		})
 		.collect();
@@ -516,6 +542,7 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 	fn visit(
 		index: usize,
 		units: &[Unit],
+		cross: bool,
 		target_units: &BTreeSet<Candidate>,
 		out: &mut Vec<Unit>,
 		interned: &mut HashMap<(Candidate, Vec<Dep>), usize>,
@@ -529,7 +556,7 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 			.deps
 			.iter()
 			.map(|dep| Dep {
-				unit: visit(dep.unit, units, target_units, out, interned, memo),
+				unit: visit(dep.unit, units, cross, target_units, out, interned, memo),
 				extern_name: dep.extern_name.clone(),
 			})
 			.collect();
@@ -544,7 +571,11 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 		{
 			profile.strip = Strip::Resolved(StripLevel::Debuginfo);
 		}
-		if let DebugInfo::Deferred(level) = profile.debuginfo {
+		if let DebugInfo::Deferred(level) = profile.debuginfo
+			&& cross
+		{
+			profile.debuginfo = DebugInfo::Resolved(level);
+		} else if let DebugInfo::Deferred(level) = profile.debuginfo {
 			let mut canonical = profile.clone();
 			canonical.debuginfo = DebugInfo::Resolved(level);
 			let probe = (
@@ -554,6 +585,7 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 				unit.mode,
 				unit.features.clone(),
 				canonical,
+				CompileKind::Host,
 			);
 			profile.debuginfo = if target_units.contains(&probe) {
 				DebugInfo::Resolved(level)
@@ -561,6 +593,7 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 				DebugInfo::Resolved(Debug::None)
 			};
 		}
+		let kind = if cross { unit.kind } else { CompileKind::Host };
 		let key = (
 			unit.package.clone(),
 			unit.target.name.clone(),
@@ -568,24 +601,24 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 			unit.mode,
 			unit.features.clone(),
 			profile.clone(),
+			kind,
 		);
 		let shared = *interned.entry((key, deps.clone())).or_insert_with(|| {
 			out.push(Unit {
 				profile,
+				kind,
 				deps,
 				..unit.clone()
 			});
 			out.len() - 1
 		});
-		// A shared unit also supplies a target artifact.
-		out[shared].for_host &= unit.for_host;
 		memo.insert(index, shared);
 		shared
 	}
 
 	let mut new_roots: Vec<usize> = roots
 		.iter()
-		.map(|root| visit(*root, &units, &target_units, &mut out, &mut interned, &mut memo))
+		.map(|root| visit(*root, &units, cross, &target_units, &mut out, &mut interned, &mut memo))
 		.collect();
 	new_roots.sort();
 	new_roots.dedup();

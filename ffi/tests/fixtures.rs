@@ -665,7 +665,12 @@ fn api_exports() {
 	let api = api();
 	let listed = std::fs::read_to_string(api.out.join("exports.txt")).unwrap();
 	// What only C calls builds only under `c`, so Swift's, Go's, and the web's libraries lack it.
-	for only in ["api_ref_bytes c", "api_Book_title_ref c"] {
+	for only in [
+		"api_ref_bytes c",
+		"api_buf_as_ref c",
+		"api_str_as_ref c",
+		"api_Book_title_ref c",
+	] {
 		assert!(listed.lines().any(|line| line == only), "exports.txt lacks `{only}`");
 	}
 	let mangle = if cfg!(target_os = "macos") { "_" } else { "" };
@@ -711,6 +716,7 @@ fn api_c() {
 		"the C transcript differs from the native one"
 	);
 	header_wasm32(api);
+	str_ref_typed(api);
 	// A non-null status takes each failed check, which changed nothing.
 	native_case(&exe, Some("statuses"), true);
 	// A value that is not Send stays on its thread; one freed after that exited leaks.
@@ -736,6 +742,8 @@ fn api_c() {
 		("moved", "api_Counter_get: a handle's value was moved out"),
 		("borrowed", "api_Channel_clear: a handle is already borrowed"),
 		("utf8", "api_greet: a string is not UTF-8"),
+		("str utf8", "api_str_as_ref: a string is not UTF-8"),
+		("str split", "api_str_as_ref: a string is not UTF-8"),
 		(
 			"finished",
 			"api_Channel_recv_poll: a future is polled after it finished",
@@ -782,6 +790,46 @@ fn api_c() {
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "{case} printed {stderr}");
 	}
+}
+
+/// That C's types keep a `&[u8]` borrow, a `std_ref`, from passing as a `&str`, which takes
+/// only a `std_str_ref`, checked to be UTF-8 as `<prefix>_str_as_ref` made it: the same call
+/// compiles given one.
+fn str_ref_typed(api: &Api) {
+	let dir = scratch().join("api");
+	let compile = |name: &str, made: &str| {
+		let src = dir.join(format!("{name}.c"));
+		std::fs::write(
+			&src,
+			format!(
+				"#include \"api.h\"\n\nvoid f(std_buf text);\nvoid f(std_buf text) {{\n\tstd_status status = 0;\n\t\
+				std_str_ref word = api_first_word_ref(api_{made}(text), &status);\n\t(void)word;\n}}\n"
+			),
+		)
+		.unwrap();
+		output(
+			cc().args([
+				"-std=c11",
+				"-pedantic",
+				"-Wall",
+				"-Wextra",
+				"-Werror",
+				"-fsyntax-only",
+				"-I",
+			])
+			.arg(api.out.join("include"))
+			.arg(&src),
+		)
+	};
+	let made = compile("str_ref", "str_as_ref");
+	assert!(made.status.success(), "a std_str_ref passes as a &str: {made:?}");
+	let refused = compile("bytes_ref", "buf_as_ref");
+	failed(&refused, "a std_ref passed as a &str");
+	let stderr = String::from_utf8_lossy(&refused.stderr);
+	assert!(
+		stderr.contains("std_str_ref"),
+		"a std_ref passed as a &str printed {stderr}"
+	);
 }
 
 /// The header compiled for wasm32, its other target, which tests/api.c cannot reach: it
@@ -1194,7 +1242,7 @@ fn std_swift_unsafe_bridge() {
 			"-typecheck",
 		])
 		.arg("-I")
-		.arg(manifest_dir().join("runtime"))
+		.arg(manifest_dir().join("target").join("swift-std-c"))
 		.arg(&file);
 		cmd
 	};
@@ -3699,7 +3747,7 @@ fn web() -> &'static Web {
 		step::write(&dir.join("tsconfig.json"), TSCONFIG);
 		// It emits nothing, so its check replays while the directory is unchanged.
 		replayed("tsc/web", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true, false);
-		// Deno's own types too, which JSR checks a package with as it publishes.
+		// Deno's own types too, as Deno runs the binding.
 		run(Command::new("deno")
 			.args(["check", "api.ts", "protocol.ts"])
 			.current_dir(&dir)
@@ -4108,6 +4156,76 @@ fn web_instances() {
 	}
 }
 
+/// The clock fixture's web binding, beside a copy of `tests/clock.ts` type-checked by `tsc`,
+/// and the module the crate's `web` feature builds for wasm32-wasip1, whose C functions each
+/// enter the module's own clock, which serves kio's timers.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ClockWeb {
+	dir: PathBuf,
+	wasm: PathBuf,
+}
+
+fn clock_web() -> &'static ClockWeb {
+	static BUILT: OnceLock<ClockWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "clock-web", || {
+		let root = scratch().join("clock");
+		let out = root.join("out");
+		export("clock", &out, &[WEB], &[]);
+		let glue = std::fs::read_to_string(out.join("src").join("lib.rs")).unwrap();
+		assert!(glue.contains("crate::web::clock()"), "the C functions enter no clock");
+		let target = root.join("glue-web");
+		run(cargo()
+			.args(["build", "--quiet", "--locked", "--manifest-path"])
+			.arg(out.join("Cargo.toml"))
+			.arg("--target-dir")
+			.arg(&target)
+			.args(["--target", WEB, "--features", "web"])
+			.env("RUSTFLAGS", "-D warnings"));
+		let dir = root.join("web");
+		step::mirror(&out.join("web"), &dir.join("web"));
+		install_std(&dir);
+		step::copy(&manifest_dir().join("tests").join("clock.ts"), &dir.join("clock.ts"));
+		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],"#;
+		assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
+		step::write(
+			&dir.join("tsconfig.json"),
+			TSCONFIG.replace(files, r#""include": ["clock.ts", "web/*.ts"],"#),
+		);
+		replayed(
+			"tsc/web-clock",
+			&[&dir],
+			Command::new("tsc").arg("-p").arg(&dir),
+			true,
+			false,
+		);
+		ClockWeb {
+			dir,
+			wasm: target.join(WEB).join("debug").join("clock.wasm"),
+		}
+	})
+}
+
+/// kio's timers in a web module, which runs no Tokio reactor for kio's host timers, so they
+/// arm on the module's own clock: the clock fixture's export, on Node, Deno, and Bun, by
+/// `tests/clock.ts`, on a clock the script moves. An accept's deadline expires it with no
+/// handshake and no poll after its first, armed as it is made or first polled; a handshake
+/// before it wins; the timer follows the earliest deadline; and a cancelled accept leaves none.
+#[test]
+fn web_clock() {
+	let web = clock_web();
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("clock.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s clock");
+	}
+}
+
 /// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
 /// the registry's symbol before its classes, or the web runtime's, key a method on it, even
 /// where a bundler evaluates `@rust2/std` at its first use, which `dispose.ts` checks of each.
@@ -4460,6 +4578,7 @@ fn api_browsers() {
 			.arg(manifest_dir().join("tests").join("browser.ts"))
 			.args([browser, lowering])
 			.arg(&web.dir)
+			.arg("api")
 			.arg(&web.wasm)
 			.arg(scratch().join("api").join(format!("{browser}-{lowering}")))
 			.args(all));
@@ -4480,6 +4599,30 @@ fn api_browsers() {
 			let case = case.unwrap_or("-");
 			runs.remove(case).unwrap_or_else(|| panic!("{browser} ran no {case}"))
 		});
+	}
+}
+
+/// `web_clock`'s check in headless Chromium, Firefox, and WebKit, as `api_browsers` runs
+/// `api_web`'s, in the browser's own event loop.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn clock_browsers() {
+	let web = clock_web();
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("clock")
+			.arg(&web.wasm)
+			.arg(scratch().join("clock").join(format!("{browser}-{lowering}")))
+			.arg("-"));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s clock: {ran}");
 	}
 }
 

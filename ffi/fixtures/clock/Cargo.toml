@@ -1,0 +1,19 @@
+[package]
+name = "clock-fixture"
+description = "kio timers, as moq-net's accept deadline arms one, which the web module serves from a clock of its own"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# The export's prefix.
+[lib]
+name = "clock"
+
+[dependencies]
+# Its host timers on, as moq-ffi builds it: without a Tokio reactor, the web module's
+# own clock serves them.
+kio = { version = "0.7.2", features = ["runtime"] }
+
+[lints]
+workspace = true

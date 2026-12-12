@@ -200,24 +200,19 @@ fn driver_command(name: &str, config: &Path, args: &[&std::ffi::OsStr], build: &
 }
 
 /// The command that runs the driver on the package of `manifest`, in the build directory
-/// `build` has for the package where a prebuilt MIR sysroot is set: cargo locks a target
-/// directory for the whole of a check, which holds the whole translation, so packages sharing
-/// one would translate one at a time. Without one, each directory would build std from
-/// source, so they share `build`'s.
+/// `build` has for the package: cargo locks a target directory for the whole of a check, which
+/// holds the whole translation, so packages sharing one would translate one at a time.
 fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &str) -> Command {
-	let mut target = scratch().join(build);
-	if std::env::var_os("RUST2_TS_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
-		let package = manifest.parent().unwrap();
-		let rel = (package.strip_prefix(manifest_dir().join("fixtures")))
-			.or_else(|_| package.strip_prefix(scratch()))
-			.unwrap_or_else(|_| {
-				panic!(
-					"{} is neither a fixture nor in the scratch directory",
-					package.display()
-				)
-			});
-		target.push(rel);
-	}
+	let package = manifest.parent().unwrap();
+	let rel = (package.strip_prefix(manifest_dir().join("fixtures")))
+		.or_else(|_| package.strip_prefix(scratch()))
+		.unwrap_or_else(|_| {
+			panic!(
+				"{} is neither a fixture nor in the scratch directory",
+				package.display()
+			)
+		});
+	let target = scratch().join(build).join(rel);
 	let mut command = Command::new(TESTS.driver());
 	command
 		.arg("--config")
@@ -1498,9 +1493,9 @@ fn crates() {
 		|| translated("crates"),
 	);
 	snapshot("crates", &generated(&out));
-	// Only with the prebuilt sysroot: its own build directory would check std from source.
+	// Only with a given sysroot, whose path the cache's command lines must name.
 	#[cfg(unix)]
-	if std::env::var_os("RUST2_TS_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
+	if std::env::var_os("RUST2_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
 		cached(&generated(&out));
 	}
 	typecheck(&out);
@@ -1571,7 +1566,7 @@ printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
 	);
 	let dep = compiles("crates_dep");
 	assert!(!dep.is_empty(), "the cache never compiled the dependency:\n{calls}");
-	let sysroot = std::env::var("RUST2_TS_SYSROOT").unwrap();
+	let sysroot = std::env::var("RUST2_SYSROOT").unwrap();
 	let sysroot = std::path::absolute(sysroot).unwrap();
 	let driver = std::fs::canonicalize(TESTS.driver()).unwrap();
 	for call in dep {
@@ -1846,8 +1841,8 @@ fn reject_census() {
 #[test]
 fn sysroot() {
 	unless_passed("sysroot", "census", || {
-		let Some(std) = std::env::var("RUST2_TS_SYSROOT").ok().filter(|dir| !dir.is_empty()) else {
-			// Each target directory checks its own std instead.
+		let Some(std) = std::env::var("RUST2_SYSROOT").ok().filter(|dir| !dir.is_empty()) else {
+			// The user cache's sysroot, whose path the test cannot name.
 			return;
 		};
 		let name = Path::new(&std).file_name().unwrap().to_str().unwrap();
@@ -1861,7 +1856,7 @@ fn sysroot() {
 				.arg("--census")
 				.arg(dir.join("census.md"))
 				.env("CARGO_TARGET_DIR", dir.join("build"))
-				.env("RUST2_TS_SYSROOT", sysroot)
+				.env("RUST2_SYSROOT", sysroot)
 				.output()
 				.expect("running rust2-ts");
 			let stderr = String::from_utf8_lossy(&output.stderr);
@@ -1942,6 +1937,46 @@ fn tokio() {
 	step::copy(&fixture("tokio").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
 	compare(&wasm, &out, "caller.ts", 2000, None);
+}
+
+/// The launcher translates on the pinned nightly when the caller's cargo and rustc are another
+/// toolchain's, as rustup's stable default would put first on `PATH` and in cargo's own
+/// variables: here ones that fail, so a run reaching either fails.
+#[cfg(unix)]
+#[test]
+fn stable_default_toolchain() {
+	unless_passed("stable_default_toolchain", "names", || {
+		use std::os::unix::fs::PermissionsExt;
+		let dir = scratch().join("names").join("stable");
+		let _ = std::fs::remove_dir_all(&dir);
+		let bin = dir.join("bin");
+		std::fs::create_dir_all(&bin).unwrap();
+		for tool in ["cargo", "rustc"] {
+			let path = bin.join(tool);
+			std::fs::write(&path, format!("#!/bin/sh\necho 'the stable {tool} ran' >&2\nexit 1\n")).unwrap();
+			std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+		}
+		let path = std::env::join_paths(
+			std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+		)
+		.unwrap();
+		let out = dir.join("out");
+		let output = driver_command(
+			"names",
+			&fixture("names").join("ts.toml"),
+			&["--out".as_ref(), out.as_ref()],
+			"stable",
+		)
+		.env("PATH", path)
+		.env("CARGO", bin.join("cargo"))
+		.env("RUSTC", bin.join("rustc"))
+		.output()
+		.expect("running rust2-ts");
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(output.status.success(), "{stderr}");
+		assert!(!stderr.contains("the stable"), "{stderr}");
+		assert!(out.join("lib.ts").is_file(), "no translation in {}", out.display());
+	});
 }
 
 /// flate2's streams, which translation runs as zlib-rs's WASM module, against flate2 over

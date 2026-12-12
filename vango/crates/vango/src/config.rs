@@ -21,10 +21,7 @@ const INERT: &[&str] = &[
 	"http",
 	"install",
 	"net",
-	"patch",
-	"registries",
 	"registry",
-	"source",
 	"term",
 ];
 
@@ -42,6 +39,8 @@ pub struct Config {
 	pub jobs: Option<usize>,
 	pub rustc: PathBuf,
 	pub rustdoc: PathBuf,
+	/// `build.target`, the platforms to cross-compile for, of which vango takes at most one.
+	pub target: Vec<String>,
 	/// `RUSTC_WORKSPACE_WRAPPER`, which may only name `clippy-driver`.
 	pub lint_driver: Option<PathBuf>,
 	/// `[profile]` tables, overriding the manifest's key by key.
@@ -64,6 +63,8 @@ pub struct EnvValue {
 pub struct TargetConfig {
 	pub rustflags: Option<Vec<String>>,
 	pub linker: Option<PathBuf>,
+	/// The key that sets a runner, which only running tests needs.
+	runner: Option<String>,
 	unsupported: Vec<String>,
 }
 
@@ -110,6 +111,11 @@ impl Config {
 				"env" => config.env_table(value)?,
 				"target" => config.target_tables(value)?,
 				"profile" => config.profiles = table_of(value, "profile")?,
+				// vango reads `[patch]` and `[source]` from manifests only, and crates.io only.
+				"patch" | "source" if table_of(value.clone(), &key)?.is_empty() => {}
+				"patch" => bail!("vango does not support `[patch]` in configuration; put it in the root manifest"),
+				"source" => bail!("vango does not support source replacement (`[source]`)"),
+				"registries" => registries(value)?,
 				"unstable" => config.unstable(value)?,
 				key if INERT.contains(&key) => {}
 				key => bail!("vango does not support the `{key}` configuration table"),
@@ -129,6 +135,7 @@ impl Config {
 				"warnings" => self.deny_warnings = warnings(&string_of(value, "build.warnings")?)?,
 				"rustc" => self.rustc = string_of(value, "build.rustc")?.into(),
 				"rustdoc" => self.rustdoc = string_of(value, "build.rustdoc")?.into(),
+				"target" => self.target = targets(value)?,
 				key => bail!("vango does not support `build.{key}`"),
 			}
 		}
@@ -179,6 +186,7 @@ impl Config {
 				match key.as_str() {
 					"rustflags" => target.rustflags = Some(flags(value, "target.rustflags")?),
 					"linker" => target.linker = Some(string_of(value, "target.linker")?.into()),
+					"runner" => target.runner = Some(format!("target.{name}.runner")),
 					key => target.unsupported.push(format!("target.{name}.{key}")),
 				}
 			}
@@ -189,6 +197,9 @@ impl Config {
 
 	/// Apply `CARGO_*` variables, which take precedence over every file.
 	fn environment(&mut self) -> Result<()> {
+		if let Some(protocol) = var("CARGO_REGISTRIES_CRATES_IO_PROTOCOL") {
+			sparse(&protocol)?;
+		}
 		if let Some(value) = var("RUSTC").or_else(|| var("CARGO_BUILD_RUSTC")) {
 			self.rustc = value.into();
 		}
@@ -206,10 +217,13 @@ impl Config {
 			}
 			self.lint_driver = Some(path);
 		}
-		for name in ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_TARGET"] {
+		for name in ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"] {
 			if var(name).is_some() {
 				bail!("vango does not support `{name}`");
 			}
+		}
+		if let Some(value) = var("CARGO_BUILD_TARGET") {
+			self.target = vec![value];
 		}
 		if let Some(value) = var("CARGO_BUILD_RUSTFLAGS") {
 			self.build_rustflags = Some(value.split_whitespace().map(String::from).collect());
@@ -242,12 +256,7 @@ impl Config {
 			} else if let Some(triple) = rest.strip_suffix("_LINKER") {
 				(triple, "linker")
 			} else if let Some(triple) = rest.strip_suffix("_RUNNER") {
-				self.targets
-					.entry(triple.to_lowercase())
-					.or_default()
-					.unsupported
-					.push(name);
-				continue;
+				(triple, "runner")
 			} else if rest == "DIR" {
 				continue;
 			} else {
@@ -264,17 +273,18 @@ impl Config {
 			let target = self.targets.entry(entry).or_default();
 			match key {
 				"rustflags" => target.rustflags = Some(value.split_whitespace().map(String::from).collect()),
-				_ => target.linker = Some(value.into()),
+				"linker" => target.linker = Some(value.into()),
+				_ => target.runner = Some(name.clone()),
 			}
 		}
 		Ok(())
 	}
 
-	/// Only settings for the selected platform can change a build.
-	pub fn validate_targets(&self, host: &str, cfg: &[cargo_platform::Cfg]) -> Result<()> {
+	/// Only settings for a platform units compile for can change a build.
+	pub fn validate_target(&self, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<()> {
 		for (name, target) in &self.targets {
 			if let Some(key) = target.unsupported.first()
-				&& target_matches(name, host, cfg)?
+				&& target_matches(name, triple, cfg)?
 			{
 				bail!("vango does not support '{key}'");
 			}
@@ -282,8 +292,20 @@ impl Config {
 		Ok(())
 	}
 
-	/// The rustflags for units built for `host`, in Cargo's precedence order.
-	pub fn rustflags(&self, host: &str, cfg: Option<&[cargo_platform::Cfg]>) -> Result<Vec<String>> {
+	/// A runner changes no build, only how tests run, which vango always does directly.
+	pub fn validate_runner(&self, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<()> {
+		for (name, target) in &self.targets {
+			if let Some(key) = &target.runner
+				&& target_matches(name, triple, cfg)?
+			{
+				bail!("vango does not support '{key}' for running tests; build them with `--no-run`");
+			}
+		}
+		Ok(())
+	}
+
+	/// The rustflags for units built for `triple`, in Cargo's precedence order.
+	pub fn rustflags(&self, triple: &str, cfg: Option<&[cargo_platform::Cfg]>) -> Result<Vec<String>> {
 		if let Some(value) = env::var_os("CARGO_ENCODED_RUSTFLAGS") {
 			let value = value
 				.into_string()
@@ -302,7 +324,7 @@ impl Config {
 		let mut matched = Vec::new();
 		for (name, target) in &self.targets {
 			if !name.starts_with("cfg(")
-				&& target_matches(name, host, &[])?
+				&& target_matches(name, triple, &[])?
 				&& let Some(flags) = &target.rustflags
 			{
 				matched.extend_from_slice(flags);
@@ -311,7 +333,7 @@ impl Config {
 		if let Some(cfg) = cfg {
 			for (name, target) in &self.targets {
 				if name.starts_with("cfg(")
-					&& target_matches(name, host, cfg)?
+					&& target_matches(name, triple, cfg)?
 					&& let Some(flags) = &target.rustflags
 				{
 					matched.extend_from_slice(flags);
@@ -325,15 +347,15 @@ impl Config {
 		}
 	}
 
-	/// The linker configured for `host`, by triple or `cfg(..)`.
-	pub fn linker(&self, host: &str, cfg: &[cargo_platform::Cfg]) -> Result<Option<&Path>> {
+	/// The linker configured for `triple`, by triple or `cfg(..)`.
+	pub fn linker(&self, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<Option<&Path>> {
 		let mut found = None;
 		for (name, target) in &self.targets {
 			if let Some(linker) = &target.linker
-				&& target_matches(name, host, cfg)?
+				&& target_matches(name, triple, cfg)?
 			{
 				if found.is_some() {
-					bail!("several `[target]` tables set a linker for {host}");
+					bail!("several `[target]` tables set a linker for {triple}");
 				}
 				found = Some(linker.as_path());
 			}
@@ -342,17 +364,71 @@ impl Config {
 	}
 }
 
-fn target_matches(name: &str, host: &str, cfg: &[cargo_platform::Cfg]) -> Result<bool> {
+fn target_matches(name: &str, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<bool> {
 	if name.starts_with("cfg(") {
 		let platform: cargo_platform::Platform = name.parse().with_context(|| format!("parsing `target.{name}`"))?;
-		Ok(platform.matches(host, cfg))
+		Ok(platform.matches(triple, cfg))
 	} else {
-		Ok(name == host || triple_env_name(name) == triple_env_name(host))
+		Ok(name == triple || triple_env_name(name) == triple_env_name(triple))
 	}
+}
+
+/// `build.target`: one triple, or a list of them.
+fn targets(value: Value) -> Result<Vec<String>> {
+	match value {
+		Value::String(triple) => Ok(vec![triple]),
+		Value::Array(triples) => triples.into_iter().map(|t| string_of(t, "build.target")).collect(),
+		_ => bail!("`build.target` must be a string or an array of strings"),
+	}
+}
+
+/// The one platform to cross-compile for: `--target`, else `build.target`. Cargo's several targets at
+/// once and custom target specification files are out of scope.
+pub fn select_target<'a>(flag: Option<&'a str>, config: &'a [String]) -> Result<Option<&'a str>> {
+	let triple = match (flag, config) {
+		(Some(triple), _) => triple,
+		(None, []) => return Ok(None),
+		(None, [triple]) => triple,
+		(None, _) => bail!("vango builds for one `build.target` at a time; pick one with `--target`"),
+	};
+	check_triple(triple)?;
+	Ok(Some(triple))
+}
+
+/// Refuse a target specification file, which vango does not support.
+fn check_triple(triple: &str) -> Result<()> {
+	if triple.ends_with(".json") || triple.contains(['/', '\\']) {
+		bail!("vango does not support the target specification file `{triple}`");
+	}
+	Ok(())
 }
 
 fn triple_env_name(triple: &str) -> String {
 	triple.replace('_', "-")
+}
+
+/// `[registries]`: alternate registries are refused where a dependency names one, so only
+/// crates.io's protocol, which decides where its packages unpack, matters here.
+fn registries(value: Value) -> Result<()> {
+	for (name, registry) in table_of(value, "registries")? {
+		if name != "crates-io" {
+			continue;
+		}
+		for (key, value) in table_of(registry, "registries.crates-io")? {
+			match key.as_str() {
+				"protocol" => sparse(&string_of(value, "registries.crates-io.protocol")?)?,
+				key => bail!("vango does not support `registries.crates-io.{key}`"),
+			}
+		}
+	}
+	Ok(())
+}
+
+fn sparse(protocol: &str) -> Result<()> {
+	if protocol != "sparse" {
+		bail!("vango reads crates.io packages fetched over the sparse protocol, not `{protocol}`");
+	}
+	Ok(())
 }
 
 /// `CARGO_HOME`, defaulting to `~/.cargo`.

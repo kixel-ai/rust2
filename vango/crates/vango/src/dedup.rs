@@ -9,11 +9,11 @@
 use std::{collections::HashSet, env, path::PathBuf};
 
 use anyhow::{Context, Result};
-use cargo_metadata::{CrateType, PackageId, Target};
 use vango_cache::Digest;
 
 use crate::{
 	cache,
+	package::{CrateType, PackageId, Target},
 	profile::Profile,
 	rustc::Invocation,
 	toolchain::Toolchain,
@@ -50,7 +50,7 @@ impl Driver {
 		if toolchain.lint_driver.is_some() {
 			return Ok(None);
 		}
-		let Some(program) = on_path(&toolchain.exe("vango-driver")) else {
+		let Some(program) = on_path(&toolchain.host.exe("vango-driver")) else {
 			return Ok(None);
 		};
 		let output = std::process::Command::new(&program)
@@ -105,7 +105,7 @@ fn on_path(name: &str) -> Option<PathBuf> {
 pub fn eligible(workspace: &Workspace, package: &PackageId, lib: &Target, profile: &Profile) -> bool {
 	workspace.is_member(package)
 		&& lib.test
-		&& !workspace.custom_harness(package, lib)
+		&& lib.harness
 		&& !lib.crate_types.is_empty()
 		&& lib
 			.crate_types
@@ -132,7 +132,7 @@ pub fn overlays(workspace: &Workspace, graph: &Graph) -> HashSet<PackageId> {
 						&& lib.target == test.target
 						&& lib.features == test.features
 						&& lib.profile == test.profile
-						&& lib.for_host == test.for_host
+						&& lib.kind == test.kind
 				})
 		})
 		.map(|test| test.package.clone())

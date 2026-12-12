@@ -12,8 +12,8 @@ use std::{
 	time::SystemTime,
 };
 
+use crate::package::TargetKind;
 use anyhow::{Context, Result, bail};
-use cargo_metadata::TargetKind;
 use serde::Serialize;
 use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Output, Payload};
 
@@ -21,13 +21,13 @@ use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
 	dedup::{self, Overlay},
-	layout::{Layout, crate_name},
+	layout::{Layouts, crate_name},
 	link::{self, Launch},
 	process,
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
 	rustc::{self, DepView, links, utf8},
 	script::Directives,
-	unit::{Mode, Unit},
+	unit::{CompileKind, Mode, Unit},
 };
 
 /// A finished unit, as its dependents see it.
@@ -79,7 +79,7 @@ pub struct ScriptRun {
 /// The finished graph.
 pub struct Outputs {
 	_lock: fs::File,
-	pub layout: Layout,
+	pub layouts: Layouts,
 	pub built: Vec<Arc<Built>>,
 	/// How to launch each test root, in root order.
 	pub tests: Vec<Launch>,
@@ -88,7 +88,7 @@ pub struct Outputs {
 pub(crate) struct Ctx<'a> {
 	pub session: &'a Session,
 	pub cache: &'a Cache,
-	pub layout: Layout,
+	pub layouts: Layouts,
 	metas: Vec<String>,
 	pub jobserver: jobserver::Client,
 	pub toolchain: Digest,
@@ -128,32 +128,37 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		.config
 		.target_dir
 		.clone()
-		.unwrap_or_else(|| session.workspace.metadata.target_directory.clone().into_std_path_buf());
-	let layout = Layout::new(&target_dir, &session.profile_dir);
-	fs::create_dir_all(&layout.dest)?;
+		.unwrap_or_else(|| session.workspace.root.join("target"));
+	let triple = session.toolchain.target.as_ref().map(|t| t.triple.as_str());
+	let layouts = Layouts::new(&target_dir, &session.profile_dir, triple);
+	// Every command writes the host's directory, so its lock covers a target's too.
+	let host = &layouts.host;
+	fs::create_dir_all(&host.dest)?;
 	let lock = fs::File::options()
 		.create(true)
 		.read(true)
 		.append(true)
-		.open(layout.dest.join(".lock"))?;
+		.open(host.dest.join(".lock"))?;
 	match lock.try_lock() {
 		Ok(()) => {}
 		Err(fs::TryLockError::WouldBlock) => {
-			eprintln!("Blocking waiting for file lock on {}", layout.dest.display());
+			eprintln!("Blocking waiting for file lock on {}", host.dest.display());
 			lock.lock().context("locking the vango output directory")?;
 		}
 		Err(fs::TryLockError::Error(error)) => return Err(error).context("locking the vango output directory"),
 	}
-	for dir in [
-		&layout.deps,
-		&layout.build,
-		&layout.incremental,
-		&layout.tmp,
-		&layout.stamps,
-	] {
-		fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+	for layout in layouts.all() {
+		for dir in [
+			&layout.deps,
+			&layout.build,
+			&layout.incremental,
+			&layout.tmp,
+			&layout.stamps,
+		] {
+			fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+		}
 	}
-	link::install(session, &layout)?;
+	link::install(session, &layouts)?;
 	// Every token sits in the pipe: a unit takes one only to run locally, so cache lookups never wait
 	// behind compiles.
 	let jobserver = jobserver::Client::new(session.jobs).context("creating the jobserver")?;
@@ -164,7 +169,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		session,
 		cache,
 		metas: metas(session)?,
-		layout,
+		layouts,
 		jobserver,
 		toolchain: toolchain.finalize(),
 		failed: AtomicBool::new(false),
@@ -174,7 +179,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	let (tests, links) = link::tests(&context, &built)?;
 	if !tests.is_empty() {
 		fs::write(
-			context.layout.dest.join("vango-tests.json"),
+			context.layouts.get(CompileKind::Target).dest.join("vango-tests.json"),
 			serde_json::to_vec_pretty(&tests)?,
 		)?;
 	}
@@ -197,7 +202,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	}
 	Ok(Outputs {
 		_lock: lock,
-		layout: context.layout,
+		layouts: context.layouts,
 		built,
 		tests,
 	})
@@ -343,8 +348,9 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		.iter()
 		.any(|r| session.graph.units[*r].package == unit.package)
 		&& session.workspace.is_member(&unit.package);
-	let invocation = rustc::compile(session, &context.layout, index, meta, deps, primary)?;
-	let out_dir = context.layout.out_dir(unit, &package.name, meta);
+	let invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary)?;
+	let layout = context.layouts.get(unit.kind);
+	let out_dir = layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
 	let driven = session
 		.driver
@@ -358,12 +364,12 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	if let Some(lint) = lint {
 		extra.push(cache::digest_of(lint.version.as_bytes()));
 		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
-		extra.push(clippy_config(&invocation, package_dir.as_std_path())?);
+		extra.push(clippy_config(&invocation, package_dir)?);
 	}
 	extra.extend(deps.iter().map(|d| d.built.digest));
 	let inputs = Inputs {
 		workspace: &session.workspace.root,
-		target: context.layout.dest.parent().expect("profile directory"),
+		target: &layout.root,
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
@@ -371,7 +377,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let kind = driven.map_or("rustc", |(_, overlay)| overlay.kind());
 	let key = inputs.invocation(kind, &invocation, &ambient(links(unit)), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
-	let stamp = context.layout.stamp(meta);
+	let stamp = layout.stamp(meta);
 
 	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
 		let warned = replay(&fresh.output)?;
@@ -390,7 +396,10 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	// otherwise collect it.
 	let suffix = format!("-{meta}");
 	let sidecar = format!("{suffix}.");
-	let executable = session.toolchain.exe(&format!("{}{suffix}", crate_name(unit)));
+	let executable = session
+		.toolchain
+		.platform(unit.kind)
+		.exe(&format!("{}{suffix}", crate_name(unit)));
 	for entry in fs::read_dir(&out_dir)? {
 		let entry = entry?;
 		let name = entry.file_name();
@@ -518,26 +527,26 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		.iter()
 		.find(|d| d.unit.mode == Mode::Build && d.unit.is_custom_build())
 		.context("the build script was not compiled")?;
-	let program = compiled
-		.built
-		.files
-		.iter()
-		.find(|f| f.extension().is_none_or(|e| e == "exe"))
+	let program = session
+		.toolchain
+		.platform(compiled.unit.kind)
+		.find_exe(&compiled.built.files)
 		.context("the build script compiled to no executable")?;
-	let run_dir = context.layout.script_dir(&package.name, &context.metas[index]);
+	let layout = context.layouts.get(unit.kind);
+	let run_dir = layout.script_dir(&package.name, &context.metas[index]);
 	let out_dir = run_dir.join("out");
 	let invocation = rustc::script_run(session, unit, program, &out_dir, deps)?;
 	let mut extra = vec![context.toolchain];
 	extra.extend(deps.iter().map(|d| d.built.digest));
 	let inputs = Inputs {
 		workspace: &session.workspace.root,
-		target: context.layout.dest.parent().expect("profile directory"),
+		target: &layout.root,
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
 	let key = inputs.invocation("build-script", &invocation, &ambient(true), &extra)?;
 	let local = session.workspace.is_local(&unit.package);
-	let stamp = context.layout.stamp(&context.metas[index]);
+	let stamp = layout.stamp(&context.metas[index]);
 
 	let (stdout, directives, digest, origin) = if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
 		let directives = parse_script(&fresh.output)?;
@@ -834,22 +843,19 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 		if unit.mode != Mode::Build {
 			continue;
 		}
+		let dest = &context.layouts.get(unit.kind).dest;
 		let dir = if unit.target.kind.contains(&TargetKind::Example) {
-			context.layout.dest.join("examples")
+			dest.join("examples")
 		} else if unit.target.kind.contains(&TargetKind::Bin) {
-			context.layout.dest.clone()
+			dest.clone()
 		} else {
 			continue;
 		};
-		let Some(exe) = built[*root]
-			.files
-			.iter()
-			.find(|f| f.extension().is_none_or(|e| e == "exe"))
-		else {
+		let Some(exe) = session.toolchain.platform(unit.kind).find_exe(&built[*root].files) else {
 			continue;
 		};
 		fs::create_dir_all(&dir)?;
-		let dest = dir.join(session.toolchain.exe(&unit.target.name));
+		let dest = dir.join(session.toolchain.platform(unit.kind).exe(&unit.target.name));
 		if dest.exists() {
 			fs::remove_file(&dest)?;
 		}
@@ -862,17 +868,12 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 
 /// Each unit's `-C metadata` hash: its identity and its dependencies' hashes.
 fn metas(session: &Session) -> Result<Vec<String>> {
-	let rustflags = &session.toolchain.rustflags;
 	let mut metas: Vec<String> = Vec::with_capacity(session.graph.units.len());
 	for unit in &session.graph.units {
 		let mut hasher = Hasher::new();
 		hasher.update(b"vango-unit-v1\0");
 		let package = session.workspace.package(&unit.package);
-		if let Ok(path) = package
-			.manifest_path
-			.as_std_path()
-			.strip_prefix(&session.workspace.root)
-		{
+		if let Ok(path) = package.manifest_path.strip_prefix(&session.workspace.root) {
 			field(&mut hasher, path.as_os_str().as_encoded_bytes());
 			field(&mut hasher, package.name.as_bytes());
 			field(&mut hasher, package.version.to_string().as_bytes());
@@ -890,7 +891,11 @@ fn metas(session: &Session) -> Result<Vec<String>> {
 		};
 		field(&mut hasher, format!("{settings:?}").as_bytes());
 		field(&mut hasher, session.toolchain.version.as_bytes());
-		field(&mut hasher, rustflags.join("\x1f").as_bytes());
+		let platform = session.toolchain.platform(unit.kind);
+		if unit.kind == CompileKind::Target {
+			field(&mut hasher, platform.triple.as_bytes());
+		}
+		field(&mut hasher, platform.rustflags.join("\x1f").as_bytes());
 		let mut deps: Vec<&str> = unit.deps.iter().map(|d| metas[d.unit].as_str()).collect();
 		deps.sort();
 		for dep in deps {
@@ -951,6 +956,10 @@ pub fn unit_graph(session: &Session) -> serde_json::Value {
 						Strip::Resolved(StripLevel::Debuginfo) => "debuginfo",
 						Strip::Resolved(StripLevel::Symbols) => "symbols",
 					},
+				},
+				"platform": match unit.kind {
+					CompileKind::Host => None,
+					CompileKind::Target => Some(&session.toolchain.platform(unit.kind).triple),
 				},
 				"mode": unit.mode,
 				"features": unit.features,
