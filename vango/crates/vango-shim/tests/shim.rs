@@ -791,3 +791,46 @@ fn vendored_crate_in_another_worktree_misses() {
 		);
 	}
 }
+
+#[test]
+fn proc_macro_undeclared_read_keys_the_crate() {
+	// Linux hosts trace compiles, so a probe that fails here is a broken host or tracer, never a skip.
+	vango_cache::Trace::probe().expect("seccomp user notification is unavailable on this host");
+	let fixture = Fixture::new();
+	// A proc macro that reads a file without telling rustc, so dep-info never names it.
+	let build = |name: &str, data: &str| {
+		let ws = fixture.path(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers = [\"app\", \"reader\"]\nresolver = \"3\"\n",
+		);
+		write(
+			&ws.join("reader/Cargo.toml"),
+			"[package]\nname = \"reader\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[lib]\nproc-macro = true\n",
+		);
+		write(
+			&ws.join("reader/src/lib.rs"),
+			"use proc_macro::{Literal, TokenStream, TokenTree};\n\n#[proc_macro]\npub fn data(_: TokenStream) -> TokenStream {\n\tlet dir = std::env::var(\"CARGO_MANIFEST_DIR\").unwrap();\n\tlet text = std::fs::read_to_string(format!(\"{dir}/data.txt\")).unwrap();\n\tTokenTree::Literal(Literal::string(text.trim())).into()\n}\n",
+		);
+		write(
+			&ws.join("app/Cargo.toml"),
+			"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nreader = { path = \"../reader\" }\n",
+		);
+		write(&ws.join("app/data.txt"), data);
+		write(
+			&ws.join("app/src/main.rs"),
+			"fn main() {\n\tprintln!(\"{}\", reader::data!());\n}\n",
+		);
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	assert_eq!(build("a", "one"), "one\n");
+	let before = fixture.stats();
+	// Another worktree whose file differs misses the binary rather than restoring the first's text.
+	assert_eq!(build("b", "two"), "two\n");
+	let after = fixture.stats();
+	assert_eq!(after.local_hits - before.local_hits, 1, "only reader hits: {after:?}");
+	// And one whose file matches hits both.
+	assert_eq!(build("c", "one"), "one\n");
+	assert_eq!(fixture.stats().local_hits - after.local_hits, 2);
+}
