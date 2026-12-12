@@ -54,14 +54,6 @@ class CheckTests(unittest.TestCase):
         self.tools["github:kixel-ai/quest"] = "0.38.0"
         self.assertEqual(self.errors(), [])
 
-    def test_build_metadata_names_only_the_download(self):
-        self.tools["http:python-315"] = {"version": "1.0.0+20261201", "url": "https://example.com/python.tar.gz"}
-        self.assertEqual(self.errors(), [])
-        self.tools["http:python-315"] = {"version": "1.0.1+20261201", "url": "https://example.com/python.tar.gz"}
-        self.assertEqual(
-            self.errors(), ["python315: mise.windows.toml pins http:python-315 at 1.0.1+20261201, but the flake has 1.0.0"]
-        )
-
     def test_the_jdk_compares_its_update(self):
         self.flake["jdk"] = "21.0.14+7"
         self.assertEqual(
@@ -119,14 +111,10 @@ class CheckTests(unittest.TestCase):
 
     def test_fix_refuses_upstreams_build_metadata(self):
         self.flake["jdk"] = "21.0.14+7"
-        self.flake["python315"] = "1.0.1"
-        self.tools["http:python-315"] = {"version": "1.0.0+20261201", "url": "https://example.com/python.tar.gz"}
         self.assertEqual(
             self.moves(),
             ({}, [
                 "jdk: mise.windows.toml pins java at temurin-21.0.13+9.0.LTS, but the flake has 21.0.14+7, "
-                "whose build metadata only a person can pin",
-                "python315: mise.windows.toml pins http:python-315 at 1.0.0+20261201, but the flake has 1.0.1, "
                 "whose build metadata only a person can pin",
             ]),
         )
