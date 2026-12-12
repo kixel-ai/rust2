@@ -10,9 +10,13 @@ Outputs go to `<target-dir>/vango/<profile>`, apart from Cargo's own state, with
 
 Worktrees on the same host share cache entries for workspace crates and registry dependencies. Keys use paths relative to the workspace and the vango output tree. Each checkout rehashes its own files. Values that rustc reports reading through `env!` keep their actual paths. Unless rustflags supply a remapping policy, rustc remaps the workspace prefix to `.` in debug info and crate metadata. Compiled files, generated files and build-script directives containing a literal checkout or output path stay tied to that location. Scripts with symlinks in `OUT_DIR` run locally each time. An action that observes an input modified during execution publishes neither a stamp nor a cache entry. A daemon refusal to store a successful action warns and leaves the local result usable.
 
+Each action checks its stamp and the daemon before it takes one of `--jobs` slots, and only a miss waits for one, so restored actions release their dependents' lookups at once rather than queueing behind compiles. Up to eight lookups run at a time, one per remote restore slot in the daemon. Through a daemon with a [remote cache](#remote-cache), a cold host thus fetches the graph wave by wave: first every action without dependencies, then the dependents each restore releases. An action's key covers its dependencies' outputs, so no lookup runs before they are in place.
+
+`RUSTC_WORKSPACE_WRAPPER` (or `CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER`) may name `clippy-driver`, which runs for workspace members as Cargo runs it, keyed by clippy's version, while every other crate keeps plain `rustc` and shares plain builds' results. It is an error with `--release`, since clippy turns off MIR optimizations. Diagnostics are stored raw and `build.warnings = "deny"` applies after compiling, so a warn run and a deny run share results: a deny run replays a cached warning and fails without rebuilding. Clippy reports `clippy.toml`, `CLIPPY_ARGS`, and `CLIPPY_CONF_DIR` as inputs.
+
 Doctests compile and run when the tests run, uncached.
 
-`vango` supports Cargo configuration that changes a build: `[build]` `rustflags`, `incremental`, `target-dir`, `jobs`, `warnings`, `rustc`, and `rustdoc`; `[target]` `rustflags` and `linker`; `[env]`; `[profile]`; and their `CARGO_*` variables. Any other setting that would change a build, a `RUSTC_WRAPPER`, and cross-compiling are errors.
+`vango` supports Cargo configuration that changes a build: `[build]` `rustflags`, `incremental`, `target-dir`, `jobs`, `warnings`, `rustc`, and `rustdoc`; `[target]` `rustflags` and `linker`; `[env]`; `[profile]`; and their `CARGO_*` variables. Any other setting that would change a build, a `RUSTC_WRAPPER`, a workspace wrapper other than `clippy-driver`, and cross-compiling are errors.
 
 ## Run the daemon
 
