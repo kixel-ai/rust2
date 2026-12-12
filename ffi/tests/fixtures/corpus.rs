@@ -438,7 +438,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 		_ => step::remove(&module.join(&source)),
 	}
 	let glue = shared.join("glue");
-	let output = build(&glue, "kotlin", super::C_ABI);
+	let output = build(&glue, "kotlin,c", super::C_ABI);
 	if !output.status.success() {
 		return Err(("glue", output));
 	}

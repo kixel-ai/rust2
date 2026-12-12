@@ -967,7 +967,9 @@ operations carry what the executor needs of its library's threads.
   feature is on and `web`, whose binding calls the functions by name, is not.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
-  languages' libraries are built with no binding feature, and export all of it.
+  languages' libraries are built with no binding feature, and export all of it but what only
+  C calls: each `_ref` twin taking a `std_ref` and `<prefix>_ref_bytes`, which `--features c`
+  builds, as the C and C++ library is built.
 
 ## Kotlin
 

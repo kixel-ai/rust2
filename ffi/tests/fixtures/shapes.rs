@@ -1524,7 +1524,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
 	super::copy_python(&out, name, &python);
-	let built = build(&target, "kotlin", super::C_ABI);
+	let built = build(&target, "kotlin,c", super::C_ABI);
 	let native = super::native_libs(&built);
 	Built {
 		krate,

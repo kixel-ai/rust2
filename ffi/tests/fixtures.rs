@@ -493,7 +493,7 @@ fn api() -> &'static Api {
 		copy_python(&out, "api", &python_dir);
 		// The shared library Kotlin loads, which also exports the C functions every other
 		// binding's program links.
-		let built = build(&target, "kotlin", C_ABI);
+		let built = build(&target, "kotlin,c", C_ABI);
 		let native = native_libs(&built);
 		let example = |name: &str| {
 			let ran = run(cargo()
@@ -658,6 +658,10 @@ fn assert_only_entries(lib: &Path, entries: &[&str]) {
 fn api_exports() {
 	let api = api();
 	let listed = std::fs::read_to_string(api.out.join("exports.txt")).unwrap();
+	// What only C calls builds only under `c`, so Swift's, Go's, and the web's libraries lack it.
+	for only in ["api_ref_bytes c", "api_Book_title_ref c"] {
+		assert!(listed.lines().any(|line| line == only), "exports.txt lacks `{only}`");
+	}
 	let mangle = if cfg!(target_os = "macos") { "_" } else { "" };
 	let mut want: Vec<String> = (listed.lines())
 		.filter(|line| !line.starts_with('#'))
@@ -665,7 +669,7 @@ fn api_exports() {
 			let mut words = line.split(' ');
 			let name = words.next().unwrap();
 			let features: Vec<&str> = words.collect();
-			let built = features.is_empty() || features.contains(&"kotlin");
+			let built = features.is_empty() || features.iter().any(|f| ["kotlin", "c"].contains(f));
 			built.then(|| format!("{mangle}{name}"))
 		})
 		.collect();

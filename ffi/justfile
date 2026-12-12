@@ -810,7 +810,7 @@ moq-c checkout="": (moq-write checkout)
     # Exercise the optional Kotlin glue in the C gate's static build, keeping the C functions
     # its feature alone leaves out. Python's symbols would leave the C link undefined.
     export RUSTFLAGS="{{ moq_rustflags }} --cfg rust2_ffi_c_abi"
-    cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin 2>&1 | tee target/moq-c-build.log
+    cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin,c 2>&1 | tee target/moq-c-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-c-build.log > target/moq-c-native
     read -ra native < target/moq-c-native
     if [ "{{ os() }}" = windows ]; then
@@ -973,10 +973,10 @@ moq-export checkout="" features="python c kotlin node": (moq-write checkout)
                 mv "$out/target/release/$lib" "$out/python/$lib"
                 ;;
             c)
-                # The library C links, with no binding feature.
+                # The library C links, with no binding feature but what only C calls.
                 # tee opens the log before Cargo creates the target directory.
                 mkdir -p "$out/target"
-                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" 2>&1 | tee "$out/target/moq-build.log"
+                cargo build --locked --quiet --release --manifest-path "$out/Cargo.toml" --features c 2>&1 | tee "$out/target/moq-build.log"
                 sed -n 's/^note: native-static-libs: //p' "$out/target/moq-build.log" > "$out/target/moq-native"
                 ;;
             kotlin | node)
