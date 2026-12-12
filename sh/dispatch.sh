@@ -82,17 +82,21 @@ declare -A scope=(
     # git look for in rust2-std's directories above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
     [package]="^(ffi/(release/|std/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
-    # rust2-release, the workspace release planner, on the stable workspace.
-    [release]="^(release/|$stable)"
+    # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
+    # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
+    # an edit anywhere in xtask selects each: cargo reads every source of the one crate.
+    [release]="^(release/|xtask/|$stable)"
     # The build cache and daemon, on the stable workspace.
-    [vango]="^(vango/|$stable)"
+    [vango]="^(vango/|xtask/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
     [step]="^(step/|$stable)"
+    # xtask's own lint and unit tests, on the stable workspace.
+    [xtask]="^(xtask/|$stable)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
-    # front end.
-    [driver]="^(nightly/driver/|$nightly)"
+    # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
+    [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
@@ -101,9 +105,10 @@ declare -A scope=(
     [ts]="^(nightly/(ts|driver|extract)/|ffi/(Cargo\.toml$|ir/|src/|runtime/|std/)|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir step driver ffi ts)
-# Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir step '
+modules=(lint quest sh package release vango ir step xtask driver ffi ts)
+# Each workspace's modules, which a load of the workspace, to build any one member, reaches. The
+# driver's lanes build xtask, a member of the stable workspace, before their nightly commands.
+stable_modules=' package release vango ir step xtask driver '
 nightly_modules=' driver ffi ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -206,11 +211,10 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(ir|std)|release|step|vango)')
+        stable_loads=$(loads '(ffi/(ir|std)|release|step|vango|xtask)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -v '^ffi/std/' || true)
-        # ffi and ts build the driver front end, without its Just recipes or rust2-lite
-        # beside it.
-        front=$(grep -vE '^nightly/driver/(lite/|justfile$)' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without rust2-lite beside it.
+        front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -291,7 +295,8 @@ stable_check() {
 }
 check_ir() { stable_check rust2-ir; }
 check_step() { stable_check rust2-step; }
-check_vango() { just --justfile vango/justfile "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_xtask() { stable_check xtask; }
+check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
@@ -306,6 +311,7 @@ test_sh() {
 stable_test() { CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo nextest run --locked "$@"; }
 test_ir() { stable_test -p rust2-ir; }
 test_step() { stable_test -p rust2-step; }
+test_xtask() { stable_test -p xtask; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.
     cargo nextest run --locked -p rust2-std --all-features --no-tests=pass
@@ -324,7 +330,7 @@ test_package_std() {
     "$python" -I ffi/release/std.py --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
-test_vango() { just --justfile vango/justfile test; }
+test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the

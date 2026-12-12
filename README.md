@@ -22,7 +22,7 @@ Use `nix develop .#release` or `nix develop .#ts` for one project.
 `.#ffi` carries the exporter and all binding tools. Use a shell such as `.#ffi-python`
 for one binding and run its tests with `just ffi test -- --exact api_python`.
 `nix flake show` lists the language shells.
-Put Just flags for a project after its name, as in `just ffi --list`.
+Put Just flags for `ffi` or `ts` after its name, as in `just ffi --list`; `just xtask --help` lists the `release`, `vango`, and `driver` recipes, which xtask runs.
 
 Two toolchain files pin Rust, for Nix and rustup alike: the root `rust-toolchain.toml` pins
 the stable that the root workspace builds with, and `nightly/rust-toolchain.toml` pins the
