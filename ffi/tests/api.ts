@@ -1882,6 +1882,8 @@ async function unloading(): Promise<void> {
 	throws(() => api.dropped(), Error, "a call of no arguments while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
 	const loading = api.load(source);
 	check(unloadRefused() === "unload: the module is loading", "unload refused while loading");
+	// A call while loading throws, past its `s.d++`, and leaves the instance the load finishes live.
+	throws(() => api.dropped(), Error, "a call while loading", () => true);
 	await loading;
 	// The new instance's own objects, likely at the addresses of the old ones, are untouched.
 	const fresh = Counter.new("d", 2);

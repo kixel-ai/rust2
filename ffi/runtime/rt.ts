@@ -1760,20 +1760,15 @@ export async function load(source: Source, glue: Glue): Promise<void> {
 	// Taken before the first await, so a second load meanwhile is refused; given back on a
 	// failure, so a load after one may succeed.
 	loading = true;
-	// What a call meanwhile left, as one after `unload` that trips on the unloaded exports
-	// past its `s.d++`, is no instance's.
-	aborted = undefined;
-	s.d = 0;
 	try {
 		await instantiate(source, glue);
 		loaded = true;
-	} catch (e) {
-		// What the refused instance left, such as a `proc_exit` in its initializer, is not
-		// the next one's.
+	} finally {
+		// What a call before or during this load left, tripping on the unloaded exports past
+		// its `s.d++`, or a refused instance left, such as a `proc_exit` in its initializer,
+		// is not the next one's.
 		aborted = undefined;
 		s.d = 0;
-		throw e;
-	} finally {
 		loading = false;
 	}
 }
