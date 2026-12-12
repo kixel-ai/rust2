@@ -2020,8 +2020,7 @@ impl<'a> Abi<'a> {
 					Type::Object(i) if self.refable(i) => Some(Lent::Object(i)),
 					Type::Str | Type::Slice
 						if *m == Mutability::Not
-							&& !param.interned
-							&& function.lenders.contains(&crate::ir::Arg::Param(n)) =>
+							&& !param.interned && function.lenders.contains(&crate::ir::Arg::Param(n)) =>
 					{
 						Some(Lent::Bytes)
 					}
