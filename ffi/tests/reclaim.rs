@@ -138,17 +138,25 @@ impl Node {
 		self.borrow.unshare(table(), 0, false);
 	}
 
+	/// Held on one thread, here once at a time, so with no count of how deep.
 	fn acquire_local(&self, _: &mut usize, _: u32) -> Result<u64, Status> {
-		unreachable!("no value of these models is held on one thread")
+		match self.borrow.local(thread())? {
+			true => Ok(0),
+			false => unreachable!("no use of these models nests on one thread"),
+		}
 	}
 
-	fn release_local(&self, _: usize, _: u32, _: u64) {}
+	fn release_local(&self, _: usize, _: u32, _: u64) {
+		self.borrow.set(0);
+	}
 
 	fn acquire_pin(&self, _: &mut usize, _: u32) -> Result<u64, Status> {
-		unreachable!("no value of these models is pinned")
+		self.borrow.pin(thread).map(|()| 0)
 	}
 
-	fn release_pin(&self, _: usize, _: u32, _: u64) {}
+	fn release_pin(&self, _: usize, _: u32, _: u64) {
+		self.borrow.unpin();
+	}
 }
 
 /// A value and its own node.
@@ -202,6 +210,47 @@ impl Value {
 		self.value.with_mut(|value| unsafe { *value += 1 });
 		self.node.borrow.set(0);
 		true
+	}
+}
+
+/// A value that is `Send` but not `Sync`, as `[Cell<u64>; 2]` is, and its own node.
+struct Pair {
+	node: &'static Node,
+	cells: [UnsafeCell<u64>; 2],
+}
+
+// SAFETY: the model's uses reach the cells only as the runtime's checks let them, and loom
+// fails it on any access they let race.
+unsafe impl Sync for Pair {}
+
+impl Pair {
+	fn new() -> Arc<Self> {
+		Arc::new(Self {
+			node: Node::make(0, 0, Live::default()),
+			cells: [UnsafeCell::new(1), UnsafeCell::new(2)],
+		})
+	}
+
+	/// The glue of `fn halves(&mut self) -> (&mut Cell<u64>, &mut Cell<u64>)`: two `Send`
+	/// `RefMut`s of one loan.
+	fn halves(&self) -> [Ref; 2] {
+		self.node.borrow.take(table(), EXCLUSIVE).unwrap();
+		let lend = Lend {
+			state: self.node.lend_mut(),
+			..Lend::owned(self.node, true)
+		};
+		self.node.borrow.set(0);
+		(self.cells.each_ref()).map(|cell| Ref::new_mut(cell.with(|cell| cell.cast()), 0, &[lend], true))
+	}
+
+	/// A direct `&self` call summing both cells on this thread, which ends the loan first:
+	/// none if a use of a half held the value.
+	fn sum(&self) -> Option<u64> {
+		self.node.borrow.local(thread()).ok()?;
+		let ended = self.node.touch().is_ok();
+		let sum = ended.then(|| (self.cells.iter()).map(|cell| cell.with(|cell| unsafe { *cell })).sum());
+		self.node.borrow.set(0);
+		sum
 	}
 }
 
@@ -328,5 +377,58 @@ fn lent_use_against_reclaim() {
 		// Whichever node it took, no use is left in it.
 		// SAFETY: as above.
 		assert!(unsafe { reused.hold(Use::Exclusive) }.is_ok());
+	});
+}
+
+/// Two threads use disjoint halves of one loan of a value that is not `Sync`, one shared and
+/// one exclusive, while a direct use of the value ends the loan: the halves never refuse each
+/// other, and the direct use never runs beside either.
+#[test]
+fn disjoint_halves_against_direct_use() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let pair = Pair::new();
+		let [a, b] = pair.halves();
+		let reader = {
+			let pair = pair.clone();
+			thread::spawn(move || {
+				// SAFETY: no value here is freed, and the referent is the pair's first cell.
+				let held = unsafe { a.hold(Use::Shared { sync: false }) };
+				held.map(|_held| pair.cells[0].with(|cell| unsafe { *cell }))
+			})
+		};
+		let writer = {
+			let pair = pair.clone();
+			thread::spawn(move || {
+				// SAFETY: as above, for the second cell.
+				let held = unsafe { b.hold(Use::Exclusive) };
+				held.map(|_held| pair.cells[1].with_mut(|cell| unsafe { *cell = 3 }))
+			})
+		};
+		let sum = pair.sum();
+		let (read, wrote) = (reader.join().unwrap(), writer.join().unwrap());
+		match sum {
+			// It met a half in use, which runs beside the other.
+			None => assert_eq!((read, wrote), (Ok(1), Ok(()))),
+			// A half ran before it, met its hold on this thread, or found the loan it ended.
+			Some(sum) => {
+				assert!(
+					matches!(read, Ok(1) | Err(Status::Thread | Status::Outlived)),
+					"{read:?}"
+				);
+				assert!(
+					matches!(wrote, Ok(()) | Err(Status::Thread | Status::Outlived)),
+					"{wrote:?}"
+				);
+				assert_eq!(sum, if wrote.is_ok() { 4 } else { 3 });
+			}
+		}
+		// SAFETY: as above.
+		assert_eq!(
+			unsafe { a.hold(Use::Shared { sync: false }) }.err(),
+			sum.map(|_| Status::Outlived)
+		);
 	});
 }

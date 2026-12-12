@@ -12,7 +12,11 @@
 //! while one is in progress. A use of a `RefMut` itself holds its node last: alone for a `&mut`
 //! use, beside others for a shared one, and on one thread for a referent that is not `Sync`.
 //! So two `RefMut`s lent from one value, as `split_at_mut`'s, are used at once, as Rust
-//! allows, and one passed twice to one call is refused.
+//! allows, and one passed twice to one call is refused. A `&mut` loan a `Send` `RefMut` names
+//! holds a lender that is not `Sync` as a `Sync` use does, from any thread, rather than on one:
+//! every borrow one call lends mutably is disjoint from the rest, and the loan keeps out any
+//! direct use of the lender, so only the `RefMut`'s own node, or a `&T`'s, keeps a referent
+//! that is not `Sync` on one thread, and two such `RefMut`s of one value run on two at once.
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
 //! returns. No value owns one and none is freed by C: a scan of every derived node gives the
@@ -781,7 +785,9 @@ impl Ref {
 				false => Err(Status::Outlived),
 			};
 		}
-		let mut walk: Few<Lend> = Few::new();
+		// Each lender to hold, and whether a `Send` `RefMut` names it, as its parent or through
+		// joins: a `&mut` loan reached so is disjoint from every other borrow its call lent.
+		let mut walk: Few<(Lend, bool)> = Few::new();
 		match (own, origin) {
 			(Some((node, generation)), _) => {
 				let stands = || node.generation.load(Relaxed) == generation;
@@ -789,18 +795,23 @@ impl Ref {
 				if !here(on) {
 					return Err(Status::Thread);
 				}
-				parents.into_iter().flatten().for_each(|lend| walk.push(lend));
+				parents
+					.into_iter()
+					.flatten()
+					.for_each(|lend| walk.push((lend, on == 0)));
 			}
-			(None, Some(lend)) => walk.push(lend),
+			(None, Some(lend)) => walk.push((lend, false)),
 			(None, None) => unreachable!("an owned handle's borrow is checked as the handle"),
 		}
 		let mut checks: Few<Lend> = Few::new();
-		while let Some(lend) = walk.pop() {
+		while let Some((lend, behind_mut)) = walk.pop() {
 			if checks.iter().any(|seen| seen == lend) {
 				continue;
 			}
 			checks.push(lend);
-			let parents = match lender(lend) {
+			// A `&mut` loan a `Send` `RefMut` names is held from any thread, as the module says.
+			let sync = sync || behind_mut && lend.state & LENT_MUT != 0;
+			let (parents, behind_mut) = match lender(lend) {
 				Lender::Value(node, local) => {
 					held.add(node, local, lend, sync)?;
 					continue;
@@ -810,7 +821,8 @@ impl Ref {
 					node.enter(lend.state, sync)?;
 					held.entered.push((node, sync));
 					// Entered, it stays as it lent, and so do its fields.
-					node.read(|| true).map_or([None, None], |(parents, _)| parents)
+					node.read(|| true)
+						.map_or(([None, None], false), |(parents, on)| (parents, on == 0))
 				}
 				Lender::Through(node) => {
 					let (parents, on) = node.read(|| lend.stands()).ok_or(Status::Outlived)?;
@@ -819,10 +831,15 @@ impl Ref {
 					if on != 0 && Some(lend) == origin && !here(on) {
 						return Err(Status::Thread);
 					}
-					parents
+					// A join passes on what names it; a `&T` of a referent that is not `Sync`
+					// does not.
+					(parents, behind_mut && on == 0)
 				}
 			};
-			parents.into_iter().flatten().for_each(|lend| walk.push(lend));
+			parents
+				.into_iter()
+				.flatten()
+				.for_each(|lend| walk.push((lend, behind_mut)));
 		}
 		if !checks.iter().all(Lend::stands) {
 			return Err(Status::Outlived);
