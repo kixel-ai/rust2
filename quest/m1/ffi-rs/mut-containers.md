@@ -52,7 +52,7 @@ Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit):
 
 Amended 2026-12-12 (maintainer, [kixel-ai/rust2#1133](https://github.com/kixel-ai/rust2/pull/1133) advisor): ✅ in TypeScript, a by-value or returned `Bytes`, inside a record, list, or enum too, is `@rust2/std`'s immutable `std.Bytes` per [ts-bytes](/quest/m1/ffi-native-surfaces/ts-bytes.md), so a record may hold one; it needs no dispose, since the collector frees it.
 
-Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ in TypeScript, `std.Bytes` stays the immutable `bytes::Bytes` type, so the reusable handle a `&mut Bytes` crosses as is `std.BytesMut` (`rs.BytesMut` where `std` clashes), following `Ref`/`RefMut`: `Bytes` is to `BytesMut` as `Ref` is to `RefMut`, and `.as_mut()` makes the `RefMut<Bytes>` from it (rejected: `std.Bytes` for both the immutable value and the handle; `std.BytesRefMut`, which Kotlin's `FooRefMut` capability interfaces already mean as the `&mut self` methods of `Foo`). Agent: the same name suits a `&mut bytes::BytesMut`, whose handle is already `BytesMut` in Rust, so it crosses as `std.BytesMut` too.
+Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ in TypeScript, `std.Bytes` stays the immutable `bytes::Bytes` type, so the reusable handle a `&mut Bytes` crosses as is `std.BytesMut` (`rs.BytesMut` where `std` clashes), following `Ref`/`RefMut`: `Bytes` is to `BytesMut` as `Ref` is to `RefMut`, and `.as_mut()` makes the `RefMut<Bytes>` from it (rejected: `std.Bytes` for both the immutable value and the handle; `std.BytesRefMut`, which Kotlin's `FooRefMut` capability interfaces already mean as the `&mut self` methods of `Foo`).
 
 ## Required
 
