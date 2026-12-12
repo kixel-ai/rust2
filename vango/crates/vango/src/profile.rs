@@ -3,8 +3,8 @@
 
 use std::{collections::BTreeMap, env};
 
-use anyhow::{Context, Result, bail};
 use crate::package::Package;
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use toml::{Table, Value};
 

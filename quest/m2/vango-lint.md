@@ -15,7 +15,7 @@ Decided 2026-12-11 (maintainer triage of [#1579](https://github.com/kixel-ai/rus
 - ✅ Keep `cargo-deny` and `cargo-hakari` upstream and out of scope, and keep `vango lint` configless (rejected: reimplementing `cargo-deny` bans or `cargo-hakari` unification inside `vango`, or adding a linter config file).
 
 Implementation:
-- **Shared single-pass graph load**: build `vango lint` directly on [the native `Cargo.toml` + `Cargo.lock` workspace reader](/quest/m1/vango/native-manifest.md) so all checks share one parsed workspace model with zero `cargo metadata` subprocesses. Report every failure with `<file>:<line>:<column>` diagnostics and a non-zero exit status; fail loud on malformed manifests.
+- **Shared single-pass graph load**: build `vango lint` directly on `vango`'s native `Cargo.toml` + `Cargo.lock` workspace reader (`vango/crates/vango/src/workspace.rs`) so all checks share one parsed workspace model with zero `cargo metadata` subprocesses. Report every failure with `<file>:<line>:<column>` diagnostics and a non-zero exit status; fail loud on malformed manifests.
 - **Manifest sorting**: enforce canonical key, table, and dependency ordering matching `cargo sort --workspace --no-format` (check mode by default; `--fix` rewrites manifests via `toml_edit` preserving comments and formatting so it never fights `taplo`).
 - **Unused dependencies (preserving `#[path]` mounts and transitive version pins)**:
   - Scan workspace members' `src/`, `tests/`, `benches/`, `examples/`, and `build.rs` statically across normal, dev, build, target-specific (`[target.'cfg(...)'.dependencies]`), renamed (`package = ...`), `[workspace.dependencies]` inherited, proc-macro/`macro_use`/`extern crate`, and optional `dep:`/`?` feature-gated dependencies.
@@ -29,10 +29,6 @@ Implementation:
   - flag sibling members of the same workspace referenced by version-only without `path`, and
   - flag unused or conflicting `[workspace.dependencies]` entries.
 - **Shadow parity and `rust2` cutover**: run `vango lint` in shadow parity against `cargo-shear` and `cargo-sort` across every `rust2` workspace and `moq-dev/moq` (plus deliberate-failure tests covering normal, dev, build, target-specific, aliased, `#[path]`-mounted, transitive-pin, and optional-feature dependencies) until diagnostics and exit verdicts match. Replace `rust2`'s `cargo-sort` and `cargo-shear` calls in `xtask`'s lint/fix flow (see [xtask](/quest/m1/repo-restructure/xtask.md); or `justfile` / `sh/dispatch.sh` and module justfiles if `xtask` has not landed yet), remove `cargo-shear` and `cargo-sort` from `flake.nix`, `mise.windows.toml`, and `sh/check-mise.py`, and record same-host before/after CPU time and wall time across `rust2` and `moq`.
-
-## Required
-
-- [Native Cargo.toml and Cargo.lock reader in vango](/quest/m1/vango/native-manifest.md) - provides the native Cargo.toml and Cargo.lock workspace graph reader
 
 ## Related
 

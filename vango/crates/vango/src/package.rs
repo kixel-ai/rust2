@@ -53,7 +53,7 @@ pub struct Target {
 	pub crate_types: Vec<CrateType>,
 	pub src_path: PathBuf,
 	pub edition: String,
-	#[serde(rename = "required-features")]
+	#[serde(rename = "required-features", skip_serializing_if = "Vec::is_empty")]
 	pub required_features: Vec<String>,
 	pub test: bool,
 	pub doctest: bool,

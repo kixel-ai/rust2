@@ -50,7 +50,11 @@ impl LockSource {
 			let mut url = Url::parse(url).with_context(|| format!("parsing git source `{source}`"))?;
 			let mut pairs = url.query_pairs();
 			let reference = pairs.next().map(|(k, v)| (k.into_owned(), v.into_owned()));
-			if pairs.next().is_some() || reference.as_ref().is_some_and(|(k, _)| !matches!(k.as_str(), "branch" | "tag" | "rev")) {
+			if pairs.next().is_some()
+				|| reference
+					.as_ref()
+					.is_some_and(|(k, _)| !matches!(k.as_str(), "branch" | "tag" | "rev"))
+			{
 				bail!("git source `{source}` has an unknown query");
 			}
 			url.set_query(None);
@@ -165,7 +169,9 @@ fn walk(root: &Path, dir: &Path, found: &mut HashMap<String, Vec<PathBuf>>) -> R
 		if dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) || dir.join(".git").exists() {
 			return Ok(());
 		}
-		if dir.file_name().is_some_and(|n| n == "target") && dir.parent().is_some_and(|p| p.join("Cargo.toml").is_file()) {
+		if dir.file_name().is_some_and(|n| n == "target")
+			&& dir.parent().is_some_and(|p| p.join("Cargo.toml").is_file())
+		{
 			return Ok(());
 		}
 	}

@@ -77,7 +77,10 @@ impl Lock {
 			),
 		}
 		if let Some(metadata) = &file.metadata {
-			return Err(error(metadata.span(), "`[metadata]` belongs to lockfile versions before 3".into()));
+			return Err(error(
+				metadata.span(),
+				"`[metadata]` belongs to lockfile versions before 3".into(),
+			));
 		}
 		let _ = file.patch;
 		let mut entries = Vec::with_capacity(file.package.len());
@@ -94,7 +97,10 @@ impl Lock {
 			let version =
 				Version::parse(&raw.version).map_err(|e| error(span.clone(), format!("invalid version: {e}")))?;
 			let key = (raw.name.clone(), version.clone(), raw.source.clone());
-			by_name.entry(raw.name.clone()).or_insert_with(Vec::new).push(entries.len());
+			by_name
+				.entry(raw.name.clone())
+				.or_insert_with(Vec::new)
+				.push(entries.len());
 			if by_key.insert(key, entries.len()).is_some() {
 				return Err(error(span, format!("{} {} is locked twice", raw.name, raw.version)));
 			}

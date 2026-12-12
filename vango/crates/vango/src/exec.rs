@@ -9,8 +9,8 @@ use std::{
 	time::SystemTime,
 };
 
-use anyhow::{Context, Result, bail};
 use crate::package::TargetKind;
+use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Output, Payload};
 
@@ -748,8 +748,7 @@ fn metas(session: &Session) -> Result<Vec<String>> {
 		let mut hasher = Hasher::new();
 		hasher.update(b"vango-unit-v1\0");
 		let package = session.workspace.package(&unit.package);
-		if let Ok(path) = package.manifest_path.strip_prefix(&session.workspace.root)
-		{
+		if let Ok(path) = package.manifest_path.strip_prefix(&session.workspace.root) {
 			field(&mut hasher, path.as_os_str().as_encoded_bytes());
 			field(&mut hasher, package.name.as_bytes());
 			field(&mut hasher, package.version.to_string().as_bytes());

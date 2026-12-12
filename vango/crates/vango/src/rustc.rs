@@ -5,8 +5,8 @@ use std::{
 	path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result, bail};
 use crate::package::{CrateType, Package, TargetKind};
+use anyhow::{Context, Result, bail};
 use cargo_platform::Cfg;
 
 use crate::{

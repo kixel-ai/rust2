@@ -169,7 +169,11 @@ impl Workspace {
 						let (source, path) = match &dep.source {
 							DeclaredSource::CratesIo => (Some(source::CRATES_IO.to_owned()), None),
 							DeclaredSource::Path(path) => (None, Some(path.clone())),
-							DeclaredSource::Git { url, reference, precise } => {
+							DeclaredSource::Git {
+								url,
+								reference,
+								precise,
+							} => {
 								let mut source = format!("git+{url}");
 								if let Some(reference) = reference {
 									source += &format!("?{reference}");
@@ -352,6 +356,13 @@ impl Loader {
 			}
 			None => members.push(location.current.clone()),
 		}
+		if !members.contains(&location.current) && self.roots.manifest(&location.current)?.package_name().is_some() {
+			bail!(
+				"{} believes it is in the workspace at {}, which does not list it as a member",
+				location.current.display(),
+				location.root.display()
+			);
+		}
 		let defaults: Vec<PathBuf> = match config.as_ref().and_then(|c| c.default_members.as_ref()) {
 			Some(defaults) if location.current == location.root => {
 				let config = config.as_ref().expect("matched");
@@ -366,7 +377,8 @@ impl Loader {
 				}
 				out
 			}
-			_ if root_manifest.package_name().is_none() => members.clone(),
+			// Cargo asks whether the manifest the command started from is a package.
+			_ if self.roots.manifest(&location.current)?.package_name().is_none() => members.clone(),
 			_ => vec![location.current.clone()],
 		};
 
@@ -433,7 +445,9 @@ impl Loader {
 		let mut member_ids = Vec::new();
 		let mut queue = VecDeque::new();
 		for member in &members {
-			let Some(path_package) = self.path_packages.get(member) else { continue };
+			let Some(path_package) = self.path_packages.get(member) else {
+				continue;
+			};
 			let entry = lock
 				.get(&path_package.name, &path_package.version, None)
 				.with_context(|| {
@@ -514,11 +528,17 @@ impl Loader {
 			if package.source.is_none() {
 				let own = manifest.lints().cloned();
 				let lint_table = match own {
-					Some(Value::Table(table)) if table.get("workspace").and_then(Value::as_bool) == Some(true) => {
-						Some(workspace.as_ref().and_then(|w| w.workspace_lints().cloned()).with_context(|| {
-							format!("{} inherits `[workspace.lints]`, which its root does not set", package.name)
-						})?)
-					}
+					Some(Value::Table(table)) if table.get("workspace").and_then(Value::as_bool) == Some(true) => Some(
+						workspace
+							.as_ref()
+							.and_then(|w| w.workspace_lints().cloned())
+							.with_context(|| {
+								format!(
+									"{} inherits `[workspace.lints]`, which its root does not set",
+									package.name
+								)
+							})?,
+					),
 					other => other,
 				};
 				if let Some(table) = lint_table {
@@ -644,7 +664,9 @@ impl Resolver<'_> {
 			.copied()
 			.filter(|&index| {
 				let entry = &self.lock.entries[index];
-				entry.name == dep.name && self.source_matches(&dep.source, &dep.name, entry) && self.req_matches(dep, entry)
+				entry.name == dep.name
+					&& self.source_matches(&dep.source, &dep.name, entry)
+					&& self.req_matches(dep, entry)
 			})
 			.collect();
 		match candidates.as_slice() {
@@ -703,7 +725,12 @@ impl Resolver<'_> {
 				let path = self
 					.path_index
 					.get(&(entry.name.clone(), entry.version.clone()))
-					.with_context(|| format!("`Cargo.lock` locks {} v{} as a path package no manifest declares", entry.name, entry.version))?;
+					.with_context(|| {
+						format!(
+							"`Cargo.lock` locks {} v{} as a path package no manifest declares",
+							entry.name, entry.version
+						)
+					})?;
 				path_id(path, &entry.name, &entry.version)
 			}
 			Some(source) => {
@@ -761,7 +788,9 @@ fn expand(root: &Path, patterns: &[String]) -> Result<Vec<PathBuf>> {
 	let mut out = Vec::new();
 	for pattern in patterns {
 		let path = root.join(pattern);
-		let text = path.to_str().with_context(|| format!("{} is not UTF-8", path.display()))?;
+		let text = path
+			.to_str()
+			.with_context(|| format!("{} is not UTF-8", path.display()))?;
 		let matches = glob::glob(text)
 			.with_context(|| format!("invalid member pattern `{pattern}`"))?
 			.collect::<Result<Vec<_>, _>>()?;

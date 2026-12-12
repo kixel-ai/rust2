@@ -30,10 +30,10 @@ use clap::{Args, Parser, Subcommand};
 use crate::{
 	config::Config,
 	feature::Request,
+	package::PackageId,
 	profile::Profiles,
 	toolchain::Toolchain,
 	unit::{Command as UnitCommand, Graph},
-	package::PackageId,
 	workspace::Workspace,
 };
 

@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use anyhow::{Context, Result, bail};
 use crate::package::{CrateType, PackageId, Target, TargetKind};
+use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use crate::{

@@ -7,8 +7,8 @@ use std::{
 	process::{Command, ExitCode},
 };
 
-use anyhow::{Context, Result};
 use crate::package::TargetKind;
+use anyhow::{Context, Result};
 
 use crate::{
 	Session,

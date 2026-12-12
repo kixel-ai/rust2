@@ -385,7 +385,10 @@ impl Manifest {
 			(DependencyKind::Build, &self.toml.build_dependencies),
 			(DependencyKind::Development, &self.toml.dev_dependencies),
 		];
-		out.extend(top.into_iter().filter_map(|(kind, t)| t.as_ref().map(|t| (None, kind, t))));
+		out.extend(
+			top.into_iter()
+				.filter_map(|(kind, t)| t.as_ref().map(|t| (None, kind, t))),
+		);
 		for (platform, tables) in self.toml.target.iter().flatten() {
 			let nested = [
 				(DependencyKind::Normal, &tables.dependencies),
@@ -510,8 +513,18 @@ impl Manifest {
 		{
 			return Err(self.error(build.span(), "vango does not support several build scripts"));
 		}
-		let _ = (&package.documentation, &package.keywords, &package.categories, &package.exclude);
-		let _ = (&package.include, &package.publish, &package.default_run, &package.metadata);
+		let _ = (
+			&package.documentation,
+			&package.keywords,
+			&package.categories,
+			&package.exclude,
+		);
+		let _ = (
+			&package.include,
+			&package.publish,
+			&package.default_run,
+			&package.metadata,
+		);
 		let edition = self.edition(workspace)?;
 		let readme = match self.path_field(workspace, &package.readme, "readme")? {
 			None => ["README.md", "README.txt", "README"]
@@ -521,7 +534,10 @@ impl Manifest {
 			Some(Value::Boolean(false)) => None,
 			Some(Value::Boolean(true)) => Some("README.md".into()),
 			Some(Value::String(path)) => Some(path),
-			Some(_) => bail!("{}: `package.readme` must be a string or a boolean", self.path.display()),
+			Some(_) => bail!(
+				"{}: `package.readme` must be a string or a boolean",
+				self.path.display()
+			),
 		};
 		let license_file = match &package.license_file {
 			None => None,
@@ -559,7 +575,9 @@ impl Manifest {
 			.map(|dep| dep.toml_name().to_owned())
 			.collect();
 		for name in implicit {
-			features.entry(name.clone()).or_insert_with(|| vec![format!("dep:{name}")]);
+			features
+				.entry(name.clone())
+				.or_insert_with(|| vec![format!("dep:{name}")]);
 		}
 		Ok(Package {
 			id: context.id,
@@ -626,7 +644,10 @@ impl Manifest {
 				TomlDep::Detailed(detail) => (**detail).clone(),
 			};
 			if merged.optional.is_some() {
-				return Err(root.0.error(inherited.span(), "`[workspace.dependencies]` entries cannot be optional"));
+				return Err(root.0.error(
+					inherited.span(),
+					"`[workspace.dependencies]` entries cannot be optional",
+				));
 			}
 			if self.edition(workspace)? >= 2024 {
 				merged.default_features = default_features.or(merged.default_features);
@@ -649,7 +670,9 @@ impl Manifest {
 		}
 		let _ = detail.public;
 		if detail.registry.is_some() || detail.registry_index.is_some() {
-			return Err(error("vango reads only crates.io packages, not alternate registries".into()));
+			return Err(error(
+				"vango reads only crates.io packages, not alternate registries".into(),
+			));
 		}
 		if detail.artifact.is_some() || detail.lib.is_some() || detail.target.is_some() {
 			return Err(error("vango does not support unstable artifact dependencies".into()));
@@ -666,7 +689,11 @@ impl Manifest {
 					(Some(branch), None, None) => Some(GitReference::Branch(branch.clone())),
 					(None, Some(tag), None) => Some(GitReference::Tag(tag.clone())),
 					(None, None, Some(rev)) => Some(GitReference::Rev(rev.clone())),
-					_ => return Err(error(format!("`{key}` names more than one of `branch`, `tag`, and `rev`"))),
+					_ => {
+						return Err(error(format!(
+							"`{key}` names more than one of `branch`, `tag`, and `rev`"
+						)));
+					}
 				};
 				DeclaredSource::Git {
 					url: url.clone(),
@@ -721,16 +748,28 @@ impl Manifest {
 				inferred.extend(infer_directory(root, Path::new("src/bin")));
 				inferred
 			}),
-			("example", &self.toml.example, package.autoexamples, infer_directory(root, Path::new("examples"))),
-			("test", &self.toml.test, package.autotests, infer_directory(root, Path::new("tests"))),
-			("bench", &self.toml.bench, package.autobenches, infer_directory(root, Path::new("benches"))),
+			(
+				"example",
+				&self.toml.example,
+				package.autoexamples,
+				infer_directory(root, Path::new("examples")),
+			),
+			(
+				"test",
+				&self.toml.test,
+				package.autotests,
+				infer_directory(root, Path::new("tests")),
+			),
+			(
+				"bench",
+				&self.toml.bench,
+				package.autobenches,
+				infer_directory(root, Path::new("benches")),
+			),
 		];
 		for (kind, explicit, autodiscover, inferred) in kinds {
-			let normalized = autodiscover == Some(false)
-				&& explicit
-					.iter()
-					.flatten()
-					.all(|t| t.name.is_some() && t.path.is_some());
+			let normalized =
+				autodiscover == Some(false) && explicit.iter().flatten().all(|t| t.name.is_some() && t.path.is_some());
 			let list = if normalized {
 				explicit.clone().unwrap_or_default()
 			} else {
@@ -740,14 +779,15 @@ impl Manifest {
 						let name = target_name(target, kind)?;
 						let matching: Vec<&PathBuf> =
 							inferred.iter().filter(|(n, _)| n == name).map(|(_, p)| p).collect();
-						let legacy = || (edition == 2015).then(|| legacy_path(root, kind, name, has_lib)).flatten();
+						let legacy = || {
+							(edition == 2015)
+								.then(|| legacy_path(root, kind, name, has_lib))
+								.flatten()
+						};
 						let path = match (matching.as_slice(), legacy()) {
 							([one], _) => (*one).clone(),
 							(_, Some(legacy)) => legacy,
-							([], None) => bail!(
-								"{}: can't find `{name}` {kind}; set its `path`",
-								self.path.display()
-							),
+							([], None) => bail!("{}: can't find `{name}` {kind}; set its `path`", self.path.display()),
 							(_, None) => bail!(
 								"{}: cannot infer the path of `{name}` {kind}, several files match",
 								self.path.display()
@@ -840,7 +880,10 @@ impl Manifest {
 		};
 		let name = lib.name.get_or_insert_with(|| package.name.replace('-', "_")).clone();
 		if name.contains('-') {
-			bail!("{}: library target names cannot contain hyphens: {name}", self.path.display());
+			bail!(
+				"{}: library target names cannot contain hyphens: {name}",
+				self.path.display()
+			);
 		}
 		if lib.path.is_none() {
 			let legacy = PathBuf::from(format!("src/{name}.rs"));
@@ -855,11 +898,17 @@ impl Manifest {
 		}
 		let types = match (&lib.crate_type, lib.proc_macro) {
 			(Some(types), _) if types.iter().any(|t| t == "dylib") && types.iter().any(|t| t == "cdylib") => {
-				bail!("{}: library `{name}` cannot be both `dylib` and `cdylib`", self.path.display())
+				bail!(
+					"{}: library `{name}` cannot be both `dylib` and `cdylib`",
+					self.path.display()
+				)
 			}
 			(Some(types), _) if types.iter().any(|t| t == "proc-macro") => {
 				if types.len() > 1 {
-					bail!("{}: cannot mix `proc-macro` with other crate types", self.path.display());
+					bail!(
+						"{}: cannot mix `proc-macro` with other crate types",
+						self.path.display()
+					);
 				}
 				vec![CrateType::ProcMacro]
 			}
@@ -877,7 +926,10 @@ impl Manifest {
 		Ok(Some(target))
 	}
 
-	#[expect(clippy::too_many_arguments, reason = "one call per target kind, each naming its defaults")]
+	#[expect(
+		clippy::too_many_arguments,
+		reason = "one call per target kind, each naming its defaults"
+	)]
 	fn target(
 		&self,
 		toml: &TomlTarget,
@@ -911,7 +963,12 @@ impl Manifest {
 }
 
 /// A target kind's name, explicit targets, `auto*` flag, and inferred `(name, path)`s.
-type TargetSet<'a> = (&'a str, &'a Option<Vec<TomlTarget>>, Option<bool>, Vec<(String, PathBuf)>);
+type TargetSet<'a> = (
+	&'a str,
+	&'a Option<Vec<TomlTarget>>,
+	Option<bool>,
+	Vec<(String, PathBuf)>,
+);
 
 /// A `[patch]` entry.
 pub struct Patch {
@@ -923,9 +980,7 @@ pub struct Patch {
 fn crate_types(manifest: &Manifest, types: &[String]) -> Result<Vec<CrateType>> {
 	types
 		.iter()
-		.map(|t| {
-			CrateType::parse(t).with_context(|| format!("{}: unknown crate type `{t}`", manifest.path.display()))
-		})
+		.map(|t| CrateType::parse(t).with_context(|| format!("{}: unknown crate type `{t}`", manifest.path.display())))
 		.collect()
 }
 
