@@ -257,13 +257,20 @@ impl<'a> Session<'a> {
 			field(digest.as_bytes());
 		}
 
-		// Cargo tags both its target directory and, under `--target`, the target's own directory in it, whose
-		// compiles still name the host's directory beside it.
+		// Cargo tags both its target directory and, under `--target`, the target's own directory in it (named
+		// for a target spec file's stem), whose compiles still name the host's directory beside it.
 		let tagged = |dir: &Path| dir.join("CACHEDIR.TAG").is_file();
+		let triple = unit
+			.target
+			.as_deref()
+			.and_then(|target| Path::new(target.strip_suffix(".json").unwrap_or(target)).file_name());
 		let target_dir = out_dir
 			.ancestors()
 			.find(|dir| tagged(dir))
-			.map(|dir| dir.parent().filter(|parent| tagged(parent)).unwrap_or(dir));
+			.map(|dir| match dir.parent() {
+				Some(parent) if triple.is_some() && dir.file_name() == triple && tagged(parent) => parent,
+				_ => dir,
+			});
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));

@@ -1451,8 +1451,11 @@ fn crates() {
 		|| translated("crates"),
 	);
 	snapshot("crates", &generated(&out));
+	// Only with the prebuilt sysroot: its own build directory would check std from source.
 	#[cfg(unix)]
-	cached(&generated(&out));
+	if std::env::var_os("RUST2_TS_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
+		cached(&generated(&out));
+	}
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
 	let cases: [(&str, &str, &[&str]); 3] = [
@@ -1521,7 +1524,8 @@ printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
 	);
 	let dep = compiles("crates_dep");
 	assert!(!dep.is_empty(), "the cache never compiled the dependency:\n{calls}");
-	let sysroot = std::env::var("RUST2_TS_SYSROOT").ok().filter(|dir| !dir.is_empty());
+	let sysroot = std::env::var("RUST2_TS_SYSROOT").unwrap();
+	let sysroot = std::path::absolute(sysroot).unwrap();
 	let driver = std::fs::canonicalize(TESTS.driver()).unwrap();
 	for call in dep {
 		let compiler = call.split_once(' ').map_or(call, |(compiler, _)| compiler);
@@ -1529,13 +1533,10 @@ printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
 			std::fs::canonicalize(compiler).is_ok_and(|compiler| compiler == driver),
 			"not through the driver: {call}"
 		);
-		if let Some(sysroot) = &sysroot {
-			let sysroot = std::path::absolute(sysroot).unwrap();
-			assert!(
-				format!("{call} ").contains(&format!(" --sysroot {} ", sysroot.display())),
-				"without the sysroot: {call}"
-			);
-		}
+		assert!(
+			format!("{call} ").contains(&format!(" --sysroot {} ", sysroot.display())),
+			"without the sysroot: {call}"
+		);
 	}
 	assert!(
 		files(&out) == files(plain),

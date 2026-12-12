@@ -46,22 +46,34 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 
 /// The flag that names the workspace's paths as rustc reads its members': relative to its
 /// root, so `file!()` and the census read as they would there, for a crate checked through a
-/// browser root whose sources or generated files are in that workspace. Only those: in
-/// cargo's rustflags it would key every crate a cache serves to the workspace's directory.
+/// browser root. Only for a crate in that workspace, or else for the generated files of one
+/// whose `OUT_DIR` is in it, such as under the default target directory: in cargo's rustflags,
+/// or naming the workspace for a crate outside it, it would key every crate a cache serves to
+/// the workspace's directory, where a target directory's path, which a cache such as
+/// vango-shim names relative to the target directory, keys none.
 fn remap() -> Result<Option<String>, String> {
 	let workspace = match std::env::var_os(config::env::WORKSPACE) {
 		Some(dir) if !dir.is_empty() => PathBuf::from(dir),
 		_ => return Ok(None),
 	};
-	let inside =
-		|var: &str| std::env::var_os(var).is_some_and(|dir| std::path::Path::new(&dir).starts_with(&workspace));
-	if !inside("CARGO_MANIFEST_DIR") && !inside("OUT_DIR") {
-		return Ok(None);
+	let inside = |var: &str| {
+		std::env::var_os(var)
+			.map(PathBuf::from)
+			.filter(|dir| dir.starts_with(&workspace))
+	};
+	let utf8 = |path: &std::path::Path| {
+		path.to_str()
+			.map(str::to_owned)
+			.ok_or_else(|| format!("{} is not UTF-8", path.display()))
+	};
+	if inside("CARGO_MANIFEST_DIR").is_some() {
+		return Ok(Some(format!("--remap-path-prefix={}/=", utf8(&workspace)?)));
 	}
-	let workspace = workspace
-		.to_str()
-		.ok_or_else(|| format!("{} is not UTF-8", config::env::WORKSPACE))?;
-	Ok(Some(format!("--remap-path-prefix={workspace}/=")))
+	let Some(out) = inside("OUT_DIR") else {
+		return Ok(None);
+	};
+	let rel = out.strip_prefix(&workspace).expect("a directory in the workspace");
+	Ok(Some(format!("--remap-path-prefix={}={}", utf8(&out)?, utf8(rel)?)))
 }
 
 /// Compiles the configured crate, translating it after analysis.

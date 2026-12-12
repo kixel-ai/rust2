@@ -176,8 +176,8 @@ impl Wrap {
 		match self {
 			Wrap::All => {
 				// mbx's Cargo shim forces `CARGO_INCREMENTAL=0` and keeps incremental state
-				// itself, for the compiles it caches, which exclude every one an unknown
-				// wrapper runs: without this, an edit recompiles the package from nothing.
+				// itself, for the compiles it caches, which exclude the one the driver runs
+				// itself: without this, an edit recompiles the package from nothing.
 				if std::env::var_os("MBX_INCREMENTAL").is_none() {
 					cmd.env("MBX_INCREMENTAL", "1");
 				}
