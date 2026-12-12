@@ -1711,6 +1711,7 @@ dependencies = [
  "clap",
  "jobserver",
  "libc",
+ "memchr",
  "serde",
  "serde_json",
  "tempfile",

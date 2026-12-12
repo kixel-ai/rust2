@@ -4,6 +4,7 @@ mod fixture;
 
 use std::{
 	collections::{BTreeMap, BTreeSet},
+	fs,
 	process::Command,
 };
 
@@ -97,6 +98,8 @@ fn unit_graph_matches_cargo() {
 	let root = fixture::write(dir.path());
 	let cases: &[(&str, &[&str])] = &[
 		("build", &["--workspace"]),
+		("build", &["--workspace", "-F", "extra"]),
+		("build", &["--workspace", "-F", "renamed/extra"]),
 		("check", &["--workspace"]),
 		("test", &["--workspace"]),
 		("build", &["--workspace", "--release"]),
@@ -133,4 +136,122 @@ fn unit_graph_matches_cargo() {
 		}
 		assert_eq!(actual_roots, expected_roots, "{command} {args:?}: roots");
 	}
+}
+
+#[test]
+fn host_and_target_with_different_dependencies_stay_distinct() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	let workspace = root.join("Cargo.toml");
+	let manifest = fs::read_to_string(&workspace).unwrap();
+	fs::write(workspace, manifest.split("[profile.").next().unwrap()).unwrap();
+	let manifest = root.join("app/Cargo.toml");
+	let text = fs::read_to_string(&manifest).unwrap();
+	fs::write(
+		manifest,
+		text.replace(
+			"[dev-dependencies]",
+			"[dev-dependencies]\ncodegen = { path = '../codegen' }",
+		),
+	)
+	.unwrap();
+	fs::write(
+		root.join("codegen/Cargo.toml"),
+		"[package]\nname='codegen'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nhelper={path='../helper'}\n",
+	)
+	.unwrap();
+	let mut cargo = fixture::cargo();
+	cargo
+		.args([
+			"test",
+			"--unit-graph",
+			"-Z",
+			"unstable-options",
+			"--offline",
+			"-p",
+			"app",
+		])
+		.env("RUSTC_BOOTSTRAP", "1")
+		.current_dir(&root);
+	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut vango);
+	vango.args(["units", "--of", "test", "-p", "app"]).current_dir(&root);
+	let expected = graph(cargo);
+	let actual = graph(vango);
+	let count = |graph: &Value| {
+		graph["units"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter(|u| u["target"]["name"] == "codegen")
+			.count()
+	};
+	assert_eq!(count(&expected), 2);
+	assert_eq!(count(&actual), count(&expected));
+	assert_eq!(normalize(&actual), normalize(&expected));
+}
+
+#[test]
+fn rejects_missing_features_and_zero_jobs_before_building() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	for flags in [["-F", "missing"], ["-j", "0"]] {
+		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut vango);
+		assert!(
+			!vango
+				.args(["units", "--workspace"])
+				.args(flags)
+				.current_dir(&root)
+				.output()
+				.unwrap()
+				.status
+				.success()
+		);
+	}
+}
+
+#[test]
+fn effective_cfg_selects_dependencies() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	let manifest = root.join("app/Cargo.toml");
+	let text = fs::read_to_string(&manifest).unwrap();
+	fs::write(manifest, text.replace("cfg(windows)", "cfg(my_platform)")).unwrap();
+	fs::create_dir(root.join(".cargo")).unwrap();
+	fs::write(
+		root.join(".cargo/config.toml"),
+		r#"
+[target.wasm32-unknown-unknown]
+runner = "wasm-bindgen-test-runner"
+[doc]
+browser = "unused"
+[build]
+rustc = "unused"
+"#,
+	)
+	.unwrap();
+	let mut cargo = fixture::cargo();
+	cargo
+		.env("RUSTC", "rustc")
+		.args([
+			"build",
+			"--unit-graph",
+			"-Z",
+			"unstable-options",
+			"--offline",
+			"-p",
+			"app",
+		])
+		.env("RUSTC_BOOTSTRAP", "1")
+		.env("RUSTFLAGS", "--cfg my_platform")
+		.current_dir(&root);
+	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut vango);
+	vango
+		.args(["units", "-p", "app"])
+		.env("RUSTC", "rustc")
+		.env("RUSTFLAGS", "--cfg my_platform")
+		.current_dir(&root);
+	assert_eq!(normalize(&graph(cargo)), normalize(&graph(vango)));
 }

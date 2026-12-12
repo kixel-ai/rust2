@@ -14,9 +14,9 @@ use crate::{
 	exec::Built,
 	feature::is_proc_macro,
 	layout::{Layout, crate_name},
-	profile::{Debug, Lto, Panic, Strip, StripLevel},
+	profile::{Debug, Panic, Strip, StripLevel},
 	script::LinkArgs,
-	unit::{Mode, Unit},
+	unit::{Codegen, Mode, Unit},
 };
 
 /// A process to run: everything that decides its result except the files it reads.
@@ -54,12 +54,13 @@ pub fn links(unit: &Unit) -> bool {
 pub fn compile(
 	session: &Session,
 	layout: &Layout,
-	unit: &Unit,
+	index: usize,
 	meta: &str,
 	deps: &[DepView],
 	primary: bool,
 ) -> Result<Invocation> {
 	let workspace = &session.workspace;
+	let unit = &session.graph.units[index];
 	let package = workspace.package(&unit.package);
 	let local = workspace.is_local(&unit.package);
 	let profile = &unit.profile;
@@ -76,7 +77,11 @@ pub fn compile(
 
 	let test = unit.mode == Mode::Test;
 	if test {
-		args.push("--test".into());
+		if workspace.custom_harness(&unit.package, &unit.target) {
+			args.extend(["--cfg".into(), "test".into()]);
+		} else {
+			args.push("--test".into());
+		}
 	} else {
 		for crate_type in &unit.target.crate_types {
 			args.extend(["--crate-type".into(), crate_type.to_string()]);
@@ -100,23 +105,19 @@ pub fn compile(
 		.into(),
 	);
 
-	let lto_off = matches!(profile.lto, Lto::Bool(false) | Lto::Off);
-	if lto_off && unit.mode != Mode::Check {
-		args.extend(["-C".into(), "embed-bitcode=no".into()]);
-	}
 	if profile.opt_level != "0" {
 		args.extend(["-C".into(), format!("opt-level={}", profile.opt_level)]);
 	}
 	if profile.panic == Panic::Abort && !is_proc_macro(package) {
 		args.extend(["-C".into(), "panic=abort".into()]);
 	}
-	match profile.lto {
-		Lto::Off => args.extend(["-C".into(), "lto=off".into()]),
-		Lto::Thin if links(unit) => args.extend(["-C".into(), "lto=thin".into()]),
-		Lto::Fat | Lto::Bool(true) if links(unit) => args.extend(["-C".into(), "lto".into()]),
-		// Libraries feed a later LTO link with bitcode only.
-		Lto::Thin | Lto::Fat | Lto::Bool(true) => args.extend(["-C".into(), "linker-plugin-lto".into()]),
-		Lto::Bool(false) => {}
+	match session.graph.codegen[index] {
+		Codegen::Object => args.extend(["-C".into(), "embed-bitcode=no".into()]),
+		Codegen::Off => args.extend(["-C", "lto=off", "-C", "embed-bitcode=no"].map(String::from)),
+		Codegen::Bitcode => args.extend(["-C".into(), "linker-plugin-lto".into()]),
+		Codegen::Both => {}
+		Codegen::Thin => args.extend(["-C".into(), "lto=thin".into()]),
+		Codegen::Fat => args.extend(["-C".into(), "lto".into()]),
 	}
 	if let Some(units) = profile.codegen_units {
 		args.extend(["-C".into(), format!("codegen-units={units}")]);
@@ -130,9 +131,13 @@ pub fn compile(
 	};
 	if let Some(debug) = debug {
 		args.extend(["-C".into(), format!("debuginfo={debug}")]);
-	}
-	if let Some(split) = &profile.split_debuginfo {
-		args.extend(["-C".into(), format!("split-debuginfo={split}")]);
+		let split = profile
+			.split_debuginfo
+			.as_deref()
+			.or_else(|| session.toolchain.host.contains("-apple-").then_some("unpacked"));
+		if let Some(split) = split {
+			args.extend(["-C".into(), format!("split-debuginfo={split}")]);
+		}
 	}
 	let default_assertions = profile.opt_level == "0";
 	if profile.debug_assertions != default_assertions {
@@ -241,11 +246,7 @@ pub fn compile(
 	for dir in native_dirs(deps) {
 		args.extend(["-L".into(), dir]);
 	}
-	args.extend(
-		session
-			.config
-			.rustflags(&session.toolchain.host, &session.toolchain.cfg)?,
-	);
+	args.extend_from_slice(&session.toolchain.rustflags);
 
 	Ok(Invocation {
 		program: session.toolchain.rustc.clone(),
@@ -296,6 +297,7 @@ pub fn runtime_env(
 		.iter()
 		.find(|d| d.unit.mode == Mode::RunCustomBuild && d.unit.package == unit.package);
 	if let Some(script) = own.and_then(|d| d.built.script.as_ref()) {
+		env.insert("OUT_DIR".into(), utf8(&script.out_dir)?.into());
 		env.extend(script.directives.env.iter().cloned());
 	}
 	Ok(env)
@@ -438,7 +440,7 @@ pub fn script_run(
 	set("PROFILE", if unit.profile.release { "release" } else { "debug" }.into());
 	set("RUSTC", utf8(&toolchain.rustc)?.into());
 	set("RUSTDOC", utf8(&toolchain.rustdoc)?.into());
-	let rustflags = session.config.rustflags(&toolchain.host, &toolchain.cfg)?;
+	let rustflags = &toolchain.rustflags;
 	set("CARGO_ENCODED_RUSTFLAGS", rustflags.join("\x1f"));
 	if let Some(linker) = session.config.linker(&toolchain.host, &toolchain.cfg)? {
 		set("RUSTC_LINKER", utf8(linker)?.into());
@@ -552,6 +554,9 @@ pub fn doctest(
 	}
 	for lint in session.workspace.lints(&unit.package) {
 		args.push(format!("--{}={}", lint.level, lint.name));
+	}
+	if let Some(linker) = session.config.linker(&session.toolchain.host, &session.toolchain.cfg)? {
+		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
 	if let Ok(flags) = std::env::var("RUSTDOCFLAGS") {
 		args.extend(flags.split_whitespace().map(String::from));

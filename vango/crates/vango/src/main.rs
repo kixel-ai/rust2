@@ -94,7 +94,7 @@ struct Common {
 	manifest_path: Option<PathBuf>,
 	/// Concurrent actions, by default the available parallelism.
 	#[arg(short, long)]
-	jobs: Option<usize>,
+	jobs: Option<std::num::NonZeroUsize>,
 	/// The daemon's socket or named pipe, by default the single-user endpoint.
 	#[arg(long, conflicts_with = "no_cache")]
 	socket: Option<PathBuf>,
@@ -176,7 +176,7 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let config = Config::load(&cwd)?;
 	let cargo = env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
 	let workspace = Workspace::load(&cargo, common.manifest_path.as_deref())?;
-	let toolchain = Toolchain::probe(&config.rustc, &config.rustdoc, &workspace.root)?;
+	let toolchain = Toolchain::probe(&config, &workspace.root)?;
 	let roots = select(&workspace, common, &cwd)?;
 	let request = Request {
 		features: common.features.clone(),
@@ -198,7 +198,7 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		.first()
 		.map(|u| Profiles::dir_name(&u.profile.name).to_owned())
 		.unwrap_or_else(|| "debug".into());
-	let jobs = match common.jobs.or(config.jobs) {
+	let jobs = match common.jobs.map(std::num::NonZeroUsize::get).or(config.jobs) {
 		Some(jobs) => jobs,
 		None => std::thread::available_parallelism()?.get(),
 	};

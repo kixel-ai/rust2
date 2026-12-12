@@ -31,7 +31,6 @@ pub struct Directives {
 	pub rerun_if_changed: Vec<String>,
 	pub rerun_if_env_changed: Vec<String>,
 	pub warnings: Vec<String>,
-	pub errors: Vec<String>,
 }
 
 impl Directives {
@@ -80,7 +79,7 @@ impl Directives {
 				"rerun-if-changed" => out.rerun_if_changed.push(value.into()),
 				"rerun-if-env-changed" => out.rerun_if_env_changed.push(value.into()),
 				"warning" => out.warnings.push(value.into()),
-				"error" if new => out.errors.push(value.into()),
+				"error" if new => bail!("the build script reported an error: {value}"),
 				"metadata" if new => {
 					let Some((name, value)) = value.split_once('=') else {
 						bail!("`metadata` needs KEY=VALUE: `{line}`");

@@ -1,14 +1,14 @@
 //! The resolved package graph of a Cargo workspace, read from `Cargo.lock` through `cargo metadata`.
 
 use std::{
-	collections::HashMap,
+	collections::{HashMap, HashSet},
 	fs,
 	path::{Path, PathBuf},
 	process::Command,
 };
 
 use anyhow::{Context, Result, bail};
-use cargo_metadata::{Metadata, Node, Package, PackageId};
+use cargo_metadata::{Metadata, Node, Package, PackageId, Target};
 use toml::{Table, Value};
 
 /// A workspace's packages, lock-resolved dependency edges, and root manifest.
@@ -18,6 +18,8 @@ pub struct Workspace {
 	pub members: Vec<PackageId>,
 	pub default_members: Vec<PackageId>,
 	packages: HashMap<PackageId, usize>,
+	/// Cargo metadata omits the test harness setting.
+	custom_harnesses: HashSet<(PackageId, Target)>,
 	nodes: HashMap<PackageId, usize>,
 	/// `[lints]` per local package, with workspace inheritance applied.
 	lints: HashMap<PackageId, Vec<Lint>>,
@@ -79,6 +81,7 @@ impl Workspace {
 			default_members: metadata.workspace_default_members.to_vec(),
 			packages,
 			nodes,
+			custom_harnesses: HashSet::new(),
 			lints: HashMap::new(),
 			profiles,
 			check_cfg: HashMap::new(),
@@ -89,6 +92,23 @@ impl Workspace {
 				continue;
 			}
 			let manifest = read_manifest(package.manifest_path.as_std_path())?;
+			for target in &package.targets {
+				let entry = if crate::unit::is_lib(target) {
+					manifest.get("lib")
+				} else {
+					manifest
+						.get(&target.kind[0].to_string())
+						.and_then(Value::as_array)
+						.and_then(|items| {
+							items
+								.iter()
+								.find(|item| item.get("name").and_then(Value::as_str) == Some(&target.name))
+						})
+				};
+				if entry.and_then(|e| e.get("harness")).and_then(Value::as_bool) == Some(false) {
+					workspace.custom_harnesses.insert((package.id.clone(), target.clone()));
+				}
+			}
 			let lints = match manifest.get("lints") {
 				Some(Value::Table(table)) if table.get("workspace").and_then(Value::as_bool) == Some(true) => {
 					workspace_lints.clone().with_context(|| {
@@ -128,6 +148,10 @@ impl Workspace {
 	/// A path dependency, which Cargo treats as editable: incremental and uncapped lints.
 	pub fn is_local(&self, id: &PackageId) -> bool {
 		self.package(id).source.is_none()
+	}
+
+	pub fn custom_harness(&self, id: &PackageId, target: &Target) -> bool {
+		self.custom_harnesses.contains(&(id.clone(), target.clone()))
 	}
 
 	pub fn lints(&self, id: &PackageId) -> &[Lint] {
@@ -178,6 +202,9 @@ fn parse_lints(lints: &Value) -> Result<(Vec<Lint>, Vec<String>)> {
 	let mut flags = Vec::new();
 	let mut check_cfg = Vec::new();
 	for (tool, table) in tools {
+		if tool == "cargo" {
+			continue;
+		}
 		if tool == "workspace" {
 			bail!("`lints.workspace` cannot be combined with other lint tables");
 		}
@@ -222,6 +249,10 @@ fn parse_lints(lints: &Value) -> Result<(Vec<Lint>, Vec<String>)> {
 			flags.push(Lint { name, level, priority });
 		}
 	}
-	flags.sort_by(|a, b| (a.priority, &a.name).cmp(&(b.priority, &b.name)));
+	flags.sort_by(|a, b| {
+		a.priority
+			.cmp(&b.priority)
+			.then_with(|| b.name.rsplit("::").next().cmp(&a.name.rsplit("::").next()))
+	});
 	Ok((flags, check_cfg))
 }

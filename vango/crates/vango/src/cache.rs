@@ -1,11 +1,10 @@
 //! Actions keyed in `vango-cache`: a pre-discovery invocation digest, then the inputs the action read.
 
 use std::{
-	collections::BTreeMap,
+	collections::{BTreeMap, BTreeSet},
 	fs, io,
 	path::{Path, PathBuf},
-	sync::Arc,
-	time::Duration,
+	time::{Duration, SystemTime},
 };
 
 use anyhow::{Context, Result, bail};
@@ -14,7 +13,7 @@ use vango_cache::{
 	Artifact, CacheHit, Client, Digest, Endpoint, Error, Hasher, InputSet, Namespace, Observation, Output, Submission,
 };
 
-use crate::rustc::Invocation;
+use crate::rustc::{Invocation, utf8};
 
 /// The daemon connection, or none when the user opted out.
 pub struct Cache {
@@ -24,16 +23,13 @@ pub struct Cache {
 
 /// A restored hit's outputs, by artifact.
 pub struct Restored {
-	pub files: Vec<(String, PathBuf)>,
+	pub files: Vec<PathBuf>,
 	pub stdout: Vec<u8>,
 	pub stderr: Vec<u8>,
 	pub diagnostics: Vec<u8>,
 	/// The recorded inputs that matched this worktree.
 	pub inputs: InputSet,
 }
-
-/// Where a cached file output goes back to.
-pub type Destination<'a> = &'a dyn Fn(&str) -> Result<PathBuf>;
 
 impl Cache {
 	/// Connect to the daemon, failing unless it answers or the user passed `--no-cache`.
@@ -66,12 +62,7 @@ impl Cache {
 	}
 
 	/// Find a result whose recorded inputs still match this worktree, and restore it.
-	pub fn fetch(
-		&self,
-		invocation: Digest,
-		env: &Arc<BTreeMap<String, String>>,
-		to: Destination,
-	) -> Result<Option<Restored>> {
+	pub fn fetch(&self, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Restored>> {
 		let Some(client) = &self.client else {
 			return Ok(None);
 		};
@@ -81,8 +72,7 @@ impl Cache {
 			Err(error) => return Err(error.into()),
 		};
 		for set in sets {
-			let env = env.clone();
-			if !set.matches(|name| rehash(name, &env))? {
+			if !inputs.matches(&set)? {
 				continue;
 			}
 			let key = action_key(invocation, &set);
@@ -91,7 +81,7 @@ impl Cache {
 				Ok(None) | Err(Error::Busy) => continue,
 				Err(error) => return Err(error.into()),
 			};
-			match self.runtime.block_on(restore(hit, set, to)) {
+			match self.runtime.block_on(restore(hit, set, root)) {
 				Ok(restored) => return Ok(Some(restored)),
 				// The daemon invalidated the damaged result, so building locally repairs it.
 				Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
@@ -116,12 +106,16 @@ impl Cache {
 		};
 		match self.runtime.block_on(client.commit(submission)) {
 			Ok(_) | Err(Error::Busy) => Ok(()),
+			Err(error @ (Error::Refused(_) | Error::Invalid(_))) => {
+				eprintln!("warning: cannot cache this result: {error}");
+				Ok(())
+			}
 			Err(error) => Err(error.into()),
 		}
 	}
 }
 
-async fn restore(mut hit: CacheHit, inputs: InputSet, to: Destination<'_>) -> Result<Restored> {
+async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Restored> {
 	let mut restored = Restored {
 		files: Vec::new(),
 		stdout: Vec::new(),
@@ -133,12 +127,19 @@ async fn restore(mut hit: CacheHit, inputs: InputSet, to: Destination<'_>) -> Re
 	for (index, output) in outputs.iter().enumerate() {
 		match &output.artifact {
 			Artifact::File(name) => {
-				let path = to(name)?;
+				if name.is_empty()
+					|| Path::new(name)
+						.components()
+						.any(|c| !matches!(c, std::path::Component::Normal(_)))
+				{
+					bail!("invalid cache artifact name {name:?}");
+				}
+				let path = root.join(name);
 				if let Some(parent) = path.parent() {
 					fs::create_dir_all(parent)?;
 				}
 				hit.restore(index, path.clone()).await?;
-				restored.files.push((name.clone(), path));
+				restored.files.push(path);
 			}
 			artifact => {
 				let bytes = hit
@@ -185,53 +186,214 @@ pub fn digest_of(bytes: &[u8]) -> Digest {
 	hasher.finalize()
 }
 
-/// The digest of everything an invocation decides before it reads any file.
-pub fn invocation(kind: &str, invocation: &Invocation, ambient: &[(String, String)], extra: &[Digest]) -> Digest {
-	let mut hasher = Hasher::new();
-	hasher.update(b"vango-invocation-v1\0");
-	field(&mut hasher, kind.as_bytes());
-	field(&mut hasher, invocation.program.as_os_str().as_encoded_bytes());
-	field(&mut hasher, invocation.cwd.as_os_str().as_encoded_bytes());
-	hasher.update(&(invocation.args.len() as u64).to_le_bytes());
-	for arg in &invocation.args {
-		field(&mut hasher, arg.as_bytes());
-	}
-	hasher.update(&(invocation.env.len() as u64).to_le_bytes());
-	for (name, value) in &invocation.env {
-		field(&mut hasher, name.as_bytes());
-		field(&mut hasher, value.as_bytes());
-	}
-	hasher.update(&(ambient.len() as u64).to_le_bytes());
-	for (name, value) in ambient {
-		field(&mut hasher, name.as_bytes());
-		field(&mut hasher, value.as_bytes());
-	}
-	for digest in extra {
-		hasher.update(digest.as_bytes());
-	}
-	hasher.finalize()
+/// Resolve observations against the consuming checkout, even if the producer has disappeared.
+pub struct Inputs<'a> {
+	pub workspace: &'a Path,
+	pub target: &'a Path,
+	pub env: &'a BTreeMap<String, String>,
 }
 
-/// Recompute an observed input's digest in this worktree. Names are `file:`, `tree:`, `package:`, or `env:`.
-pub fn rehash(name: &str, env: &BTreeMap<String, String>) -> io::Result<Digest> {
-	if let Some(path) = name.strip_prefix("file:") {
-		file_digest(Path::new(path))
-	} else if let Some(path) = name.strip_prefix("tree:") {
-		tree_digest(Path::new(path))
-	} else if let Some(path) = name.strip_prefix("package:") {
-		package_digest(Path::new(path))
-	} else if let Some(var) = name.strip_prefix("env:") {
-		let value = env.get(var).cloned().or_else(|| std::env::var(var).ok());
-		Ok(env_digest(value.as_deref()))
-	} else {
-		Err(io::Error::new(
-			io::ErrorKind::InvalidData,
-			format!("unknown input {name}"),
-		))
+impl Inputs<'_> {
+	fn path(&self, path: &Path) -> Result<String> {
+		for (name, base) in [("target", self.target), ("workspace", self.workspace)] {
+			if let Ok(relative) = path.strip_prefix(base) {
+				return Ok(format!("{name}:{}", utf8(relative)?));
+			}
+		}
+		Ok(format!("external:{}", utf8(path)?))
+	}
+
+	/// Only rewrite path operands generated by vango. User flags and arbitrary strings are literal.
+	pub fn invocation(
+		&self,
+		kind: &str,
+		invocation: &Invocation,
+		ambient: &[(String, String)],
+		extra: &[Digest],
+	) -> Result<Digest> {
+		let mut hasher = Hasher::new();
+		hasher.update(b"vango-invocation-v2\0");
+		field(&mut hasher, kind.as_bytes());
+		field(&mut hasher, self.path(&invocation.program)?.as_bytes());
+		field(&mut hasher, self.path(&invocation.cwd)?.as_bytes());
+		hasher.update(&(invocation.args.len() as u64).to_le_bytes());
+		let mut previous = "";
+		for arg in &invocation.args {
+			let path = match previous {
+				"--out-dir" => Some(("", arg.as_str())),
+				"--extern" => arg.split_once('='),
+				"-L" => arg.strip_prefix("dependency=").map(|p| ("dependency", p)),
+				"-C" => arg.strip_prefix("incremental=").map(|p| ("incremental", p)),
+				_ => None,
+			};
+			if let Some((prefix, path)) = path {
+				field(&mut hasher, prefix.as_bytes());
+				field(&mut hasher, self.path(Path::new(path))?.as_bytes());
+			} else {
+				field(&mut hasher, arg.as_bytes());
+			}
+			previous = arg;
+		}
+		hasher.update(&(self.env.len() as u64).to_le_bytes());
+		for (name, value) in self.env {
+			field(&mut hasher, name.as_bytes());
+			if matches!(
+				name.as_str(),
+				"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "OUT_DIR" | "CARGO_TARGET_TMPDIR"
+			) || name.starts_with("CARGO_BIN_EXE_")
+			{
+				field(&mut hasher, self.path(Path::new(value))?.as_bytes());
+			} else {
+				field(&mut hasher, value.as_bytes());
+			}
+		}
+		hasher.update(&(ambient.len() as u64).to_le_bytes());
+		for (name, value) in ambient {
+			field(&mut hasher, name.as_bytes());
+			field(&mut hasher, value.as_bytes());
+		}
+		for digest in extra {
+			hasher.update(digest.as_bytes());
+		}
+		Ok(hasher.finalize())
+	}
+
+	pub fn matches(&self, inputs: &InputSet) -> io::Result<bool> {
+		let mut latest = SystemTime::UNIX_EPOCH;
+		inputs.matches(|name| self.rehash(name, &mut latest))
+	}
+
+	/// A script can print absolute link directives or write the producer's paths into generated
+	/// sources. Those results must only be reused at the same physical location.
+	pub fn embedded(&self, stdout: &[u8], files: &[PathBuf]) -> io::Result<bool> {
+		use std::io::Read;
+		let roots = [
+			self.workspace.as_os_str().as_encoded_bytes(),
+			self.target.as_os_str().as_encoded_bytes(),
+		];
+		let contains = |bytes: &[u8]| roots.iter().any(|root| memchr::memmem::find(bytes, root).is_some());
+		if contains(stdout) {
+			return Ok(true);
+		}
+		let overlap = roots[0].len().max(roots[1].len());
+		let mut buffer = vec![0u8; 65536 + overlap];
+		for path in files {
+			let mut file = fs::File::open(path)?;
+			let mut kept = 0;
+			loop {
+				let n = file.read(&mut buffer[kept..])?;
+				if n == 0 {
+					break;
+				}
+				let end = kept + n;
+				if contains(&buffer[..end]) {
+					return Ok(true);
+				}
+				kept = end.min(overlap);
+				buffer.copy_within(end - kept..end, 0);
+			}
+		}
+		Ok(false)
+	}
+
+	fn rehash(&self, name: &str, latest: &mut SystemTime) -> io::Result<Digest> {
+		if name == "location" {
+			let mut hash = Hasher::new();
+			field(&mut hash, self.workspace.as_os_str().as_encoded_bytes());
+			field(&mut hash, self.target.as_os_str().as_encoded_bytes());
+			return Ok(hash.finalize());
+		}
+		if let Some(var) = name.strip_prefix("env:") {
+			// A path actually read by env! can be embedded in the result. Keep its real value.
+			let value = self.env.get(var).cloned().or_else(|| std::env::var(var).ok());
+			return Ok(env_digest(value.as_deref()));
+		}
+		let invalid = || io::Error::new(io::ErrorKind::InvalidData, format!("unknown input {name}"));
+		let (kind, path) = name.split_once(':').ok_or_else(invalid)?;
+		let (base, relative) = path.split_once(':').ok_or_else(invalid)?;
+		let path = match base {
+			"workspace" => self.workspace.join(relative),
+			"target" => self.target.join(relative),
+			"external" => PathBuf::from(relative),
+			_ => return Err(invalid()),
+		};
+		match kind {
+			"file" => {
+				let digest = file_digest(&path)?;
+				*latest = (*latest)
+					.max(fs::metadata(&path)?.modified()?)
+					.max(fs::symlink_metadata(&path)?.modified()?);
+				Ok(digest)
+			}
+			"tree" | "package" => {
+				let mut hasher = Hasher::new();
+				let skip: &[&str] = if kind == "package" { &["target", ".git"] } else { &[] };
+				tree(&mut hasher, &path, skip, latest)?;
+				Ok(hasher.finalize())
+			}
+			_ => Err(invalid()),
+		}
+	}
+
+	/// Discovery happens after execution. A concurrent save could pair old outputs with new inputs.
+	pub fn observe(&self, names: BTreeSet<String>, started: SystemTime) -> Result<Option<InputSet>> {
+		let mut latest = SystemTime::UNIX_EPOCH;
+		let mut inputs = InputSet::default();
+		for name in names {
+			match self.rehash(&name, &mut latest) {
+				Ok(digest) if latest < started => {
+					inputs.0.insert(name, digest);
+				}
+				Ok(_) => return Ok(None),
+				Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+				Err(e) => return Err(e).with_context(|| format!("observing {name}")),
+			}
+		}
+		Ok(Some(inputs))
+	}
+
+	pub fn script(&self, cwd: &Path, directives: &crate::script::Directives) -> Result<BTreeSet<String>> {
+		let mut names = BTreeSet::new();
+		if directives.rerun_if_changed.is_empty() {
+			names.insert(format!("package:{}", self.path(cwd)?));
+		}
+		for path in &directives.rerun_if_changed {
+			let path = cwd.join(path);
+			let kind = if path.is_dir() { "tree" } else { "file" };
+			names.insert(format!("{kind}:{}", self.path(&path)?));
+		}
+		for var in &directives.rerun_if_env_changed {
+			names.insert(format!("env:{var}"));
+		}
+		Ok(names)
+	}
+
+	/// Parse a rustc dep-info file into `file:` and `env:` inputs, resolving paths against `cwd`.
+	pub fn dep_info(&self, text: &str, cwd: &Path) -> Result<BTreeSet<String>> {
+		let mut inputs = BTreeSet::new();
+		for line in text.lines() {
+			if let Some(rest) = line.strip_prefix("# env-dep:") {
+				let name = rest.split_once('=').map_or(rest, |(name, _)| name);
+				let name = format!("env:{name}");
+				inputs.insert(name);
+				continue;
+			}
+			if line.starts_with('#') || line.trim().is_empty() {
+				continue;
+			}
+			let Some((_, prerequisites)) = split_rule(line) else {
+				bail!("malformed dep-info line `{line}`");
+			};
+			for path in split_paths(prerequisites) {
+				let path = cwd.join(path);
+				inputs.insert(format!("file:{}", self.path(&path)?));
+			}
+		}
+		Ok(inputs)
 	}
 }
 
-pub fn env_digest(value: Option<&str>) -> Digest {
+fn env_digest(value: Option<&str>) -> Digest {
 	let mut hasher = Hasher::new();
 	match value {
 		Some(value) => {
@@ -251,21 +413,7 @@ pub fn file_digest(path: &Path) -> io::Result<Digest> {
 	Ok(hasher.finalize())
 }
 
-/// A digest of a directory's names, kinds, and file contents, or of a file.
-pub fn tree_digest(path: &Path) -> io::Result<Digest> {
-	let mut hasher = Hasher::new();
-	tree(&mut hasher, path, &[])?;
-	Ok(hasher.finalize())
-}
-
-/// A package directory's digest, skipping `target` and VCS directories at its root as Cargo does.
-pub fn package_digest(path: &Path) -> io::Result<Digest> {
-	let mut hasher = Hasher::new();
-	tree(&mut hasher, path, &["target", ".git"])?;
-	Ok(hasher.finalize())
-}
-
-fn tree(hasher: &mut Hasher, path: &Path, skip: &[&str]) -> io::Result<()> {
+fn tree(hasher: &mut Hasher, path: &Path, skip: &[&str], latest: &mut SystemTime) -> io::Result<()> {
 	let metadata = fs::symlink_metadata(path)?;
 	if metadata.is_symlink() {
 		hasher.update(b"l");
@@ -280,44 +428,15 @@ fn tree(hasher: &mut Hasher, path: &Path, skip: &[&str]) -> io::Result<()> {
 				continue;
 			}
 			field(hasher, name.as_encoded_bytes());
-			tree(hasher, &entry.path(), &[])?;
+			tree(hasher, &entry.path(), &[], latest)?;
 		}
 		hasher.update(b"e");
 	} else {
 		hasher.update(b"f");
 		hasher.update(file_digest(path)?.as_bytes());
 	}
+	*latest = (*latest).max(fs::symlink_metadata(path)?.modified()?);
 	Ok(())
-}
-
-/// Parse a rustc dep-info file into `file:` and `env:` inputs, resolving paths against `cwd`.
-pub fn dep_info(text: &str, cwd: &Path, env: &BTreeMap<String, String>) -> Result<InputSet> {
-	let mut inputs = BTreeMap::new();
-	for line in text.lines() {
-		if let Some(rest) = line.strip_prefix("# env-dep:") {
-			let name = rest.split_once('=').map_or(rest, |(name, _)| name);
-			let name = format!("env:{name}");
-			let digest = rehash(&name, env)?;
-			inputs.insert(name, digest);
-			continue;
-		}
-		if line.starts_with('#') || line.trim().is_empty() {
-			continue;
-		}
-		let Some((_, prerequisites)) = split_rule(line) else {
-			bail!("malformed dep-info line `{line}`");
-		};
-		for path in split_paths(prerequisites) {
-			let path = cwd.join(path);
-			let name = format!("file:{}", path.to_str().context("dep-info path is not UTF-8")?);
-			if inputs.contains_key(&name) {
-				continue;
-			}
-			let digest = file_digest(&path).with_context(|| format!("hashing {}", path.display()))?;
-			inputs.insert(name, digest);
-		}
-	}
-	Ok(InputSet(inputs))
 }
 
 /// Split `target: prerequisites` at the first unescaped `: `.

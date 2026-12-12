@@ -8,6 +8,8 @@ use std::{
 use anyhow::{Context, Result, bail};
 use cargo_platform::Cfg;
 
+use crate::config::Config;
+
 /// A `rustc` and the facts about it that a build depends on.
 #[derive(Debug)]
 pub struct Toolchain {
@@ -17,26 +19,42 @@ pub struct Toolchain {
 	pub version: String,
 	pub host: String,
 	pub cfg: Vec<Cfg>,
+	pub rustflags: Vec<String>,
 	pub sysroot: PathBuf,
 }
 
 impl Toolchain {
 	/// Query `rustc` from `cwd`, so a `rust-toolchain.toml` there selects it.
-	pub fn probe(rustc: &Path, rustdoc: &Path, cwd: &Path) -> Result<Self> {
+	pub fn probe(config: &Config, cwd: &Path) -> Result<Self> {
+		let rustc = &config.rustc;
 		let version = run(rustc, &["-vV"], cwd)?;
 		let host = version
 			.lines()
 			.find_map(|line| line.strip_prefix("host: "))
 			.context("`rustc -vV` names no host")?
 			.to_owned();
-		let cfg = run(rustc, &["--print", "cfg"], cwd)?
-			.lines()
-			.map(|line| line.parse().with_context(|| format!("parsing cfg `{line}`")))
-			.collect::<Result<_>>()?;
+		let probe_cfg = |flags: &[String]| -> Result<Vec<Cfg>> {
+			let mut args = vec!["--print", "cfg"];
+			args.extend(flags.iter().map(String::as_str));
+			run(rustc, &args, cwd)?
+				.lines()
+				.map(|line| line.parse().with_context(|| format!("parsing cfg '{line}'")))
+				.collect()
+		};
+		// Matching cfg-based rustflags needs a first probe. Freeze the flags used for the
+		// final probe so the resolver, build scripts and compiler all see the same target.
+		let initial = config.rustflags(&host, None)?;
+		let mut cfg = probe_cfg(&initial)?;
+		let rustflags = config.rustflags(&host, Some(&cfg))?;
+		if rustflags != initial {
+			cfg = probe_cfg(&rustflags)?;
+		}
+		config.validate_targets(&host, &cfg)?;
 		let sysroot = run(rustc, &["--print", "sysroot"], cwd)?.trim().into();
 		Ok(Self {
 			rustc: rustc.to_owned(),
-			rustdoc: rustdoc.to_owned(),
+			rustdoc: config.rustdoc.clone(),
+			rustflags,
 			version,
 			host,
 			cfg,

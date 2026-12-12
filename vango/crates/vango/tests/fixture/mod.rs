@@ -25,6 +25,7 @@ opt-level = 1
 
 [profile.release]
 codegen-units = 4
+lto = "thin"
 "#,
 	),
 	(
@@ -34,6 +35,10 @@ name = "app"
 version = "0.1.0"
 edition = "2024"
 build = "build.rs"
+
+[[test]]
+name = "custom"
+harness = false
 
 [features]
 default = ["fast"]
@@ -131,6 +136,19 @@ fn binary_prints_the_line() {
 "#,
 	),
 	(
+		"app/tests/custom.rs",
+		r#"#[cfg(test)]
+fn main() {
+	assert_eq!(app::double(3), 6);
+	println!("custom harness ran");
+}
+"#,
+	),
+	(
+		"macros/tests/expand.rs",
+		"#[test] fn expands() { assert_eq!(macros::answer!(), 42); }",
+	),
+	(
 		"macros/Cargo.toml",
 		r#"[package]
 name = "macros"
@@ -201,7 +219,7 @@ links = "fixturesys"
 	println!("cargo::rerun-if-changed=build.rs");
 	println!("cargo::metadata=value=7");
 	let out = std::env::var("OUT_DIR").unwrap();
-	std::fs::create_dir_all(format!("{out}/nested")).unwrap();
+	std::fs::create_dir_all(format!("{out}/nested/empty")).unwrap();
 	std::fs::write(format!("{out}/nested/value.txt"), "7").unwrap();
 }
 "#,

@@ -102,18 +102,31 @@ pub fn resolve(
 			requested.entry(root).or_default().push(value.into());
 			continue;
 		}
-		for root in roots {
-			requested.entry(root).or_default().push(feature.into());
+		let mut matched = false;
+		for (root, features) in &mut requested {
+			let package = workspace.package(root);
+			let accepts = match feature.split_once('/') {
+				Some((dep, _)) => package
+					.dependencies
+					.iter()
+					.any(|d| toml_name(d) == dep.trim_end_matches('?')),
+				None => package.features.contains_key(feature),
+			};
+			if accepts {
+				features.push(feature.into());
+				matched = true;
+			}
+		}
+		if !matched {
+			bail!("no selected package has feature '{feature}'");
 		}
 	}
 	for (root, features) in requested {
-		// A proc macro always runs on the host, even when selected directly.
-		let for_ = if is_proc_macro(workspace.package(root)) {
-			For::Host
-		} else {
-			For::Target
-		};
-		resolver.package(root, for_, &features)?;
+		// A proc macro's library runs on the host, its other targets link target dependencies.
+		resolver.package(root, For::Target, &features)?;
+		if is_proc_macro(workspace.package(root)) {
+			resolver.package(root, For::Host, &features)?;
+		}
 	}
 	Ok(resolver.resolved)
 }

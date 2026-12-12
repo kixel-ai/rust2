@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::{
 	feature::{For, Kind, Resolved, is_proc_macro},
-	profile::{Debug, DebugInfo, Panic, Profile, Profiles, Strip, StripLevel},
+	profile::{Debug, DebugInfo, Lto, Panic, Profile, Profiles, Strip, StripLevel},
 	workspace::Workspace,
 };
 
@@ -56,6 +56,7 @@ pub struct Dep {
 pub struct Graph {
 	pub units: Vec<Unit>,
 	pub roots: Vec<usize>,
+	pub codegen: Vec<Codegen>,
 }
 
 impl Unit {
@@ -93,8 +94,8 @@ fn linkable(target: &Target) -> bool {
 }
 
 type Key = (PackageId, String, Vec<TargetKind>, Mode, Vec<String>, Profile, bool);
-/// A unit's identity once host and target units may share.
-type Shared = (PackageId, String, Vec<TargetKind>, Mode, Vec<String>, Profile);
+/// Candidate for sharing before comparing the resolved dependencies.
+type Candidate = (PackageId, String, Vec<TargetKind>, Mode, Vec<String>, Profile);
 
 struct Builder<'a> {
 	workspace: &'a Workspace,
@@ -131,22 +132,23 @@ pub fn build(
 	for id in roots {
 		let package = workspace.package(id);
 		let root_for = if is_proc_macro(package) { For::Host } else { For::Target };
-		let features = resolved.features(id, root_for).context("root was not resolved")?;
 		for target in &package.targets {
+			let lib = is_lib(target);
+			let for_ = if lib { root_for } else { For::Target };
+			let features = resolved.features(id, for_).context("root was not resolved")?;
 			if !target.required_features.iter().all(|f| features.contains(f)) {
 				continue;
 			}
-			let lib = is_lib(target);
 			let bin = target.kind.contains(&TargetKind::Bin);
 			let mode = match command {
 				Command::Build if lib || bin => Mode::Build,
 				Command::Check if lib || bin => Mode::Check,
 				Command::Test if (lib || bin || target.kind.contains(&TargetKind::Test)) && target.test => Mode::Test,
 				Command::Test if target.kind.contains(&TargetKind::Bench) && target.test => Mode::Test,
-				Command::Test if target.kind.contains(&TargetKind::Example) => Mode::Build,
+				Command::Test if target.is_example() && target.test => Mode::Test,
+				Command::Test if target.is_example() => Mode::Build,
 				_ => continue,
 			};
-			let for_ = if lib { root_for } else { For::Target };
 			root_units.push(builder.root(id, target, mode, for_)?);
 		}
 		if command == Command::Test
@@ -482,15 +484,15 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 		})
 		.collect();
 	let mut out = Vec::new();
-	let mut interned: HashMap<Shared, usize> = HashMap::new();
+	let mut interned: HashMap<(Candidate, Vec<Dep>), usize> = HashMap::new();
 	let mut memo: HashMap<usize, usize> = HashMap::new();
 
 	fn visit(
 		index: usize,
 		units: &[Unit],
-		target_units: &BTreeSet<Shared>,
+		target_units: &BTreeSet<Candidate>,
 		out: &mut Vec<Unit>,
-		interned: &mut HashMap<Shared, usize>,
+		interned: &mut HashMap<(Candidate, Vec<Dep>), usize>,
 		memo: &mut HashMap<usize, usize>,
 	) -> usize {
 		if let Some(done) = memo.get(&index) {
@@ -541,7 +543,7 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 			unit.features.clone(),
 			profile.clone(),
 		);
-		let shared = *interned.entry(key).or_insert_with(|| {
+		let shared = *interned.entry((key, deps.clone())).or_insert_with(|| {
 			out.push(Unit {
 				profile,
 				deps,
@@ -549,7 +551,7 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 			});
 			out.len() - 1
 		});
-		// A merged unit runs on the host if either side needs it there.
+		// A shared unit also supplies a target artifact.
 		out[shared].for_host &= unit.for_host;
 		memo.insert(index, shared);
 		shared
@@ -562,7 +564,76 @@ fn share(units: Vec<Unit>, roots: &[usize]) -> Result<Graph> {
 	new_roots.sort();
 	new_roots.dedup();
 	Ok(Graph {
+		codegen: codegen(&out, &new_roots),
 		units: out,
 		roots: new_roots,
 	})
+}
+
+/// The output a unit needs to supply to all of its consumers, after host/target sharing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Codegen {
+	Object,
+	Bitcode,
+	Both,
+	Off,
+	Thin,
+	Fat,
+}
+
+impl Codegen {
+	fn merge(self, other: Self) -> Self {
+		if self == other {
+			self
+		} else if matches!(self, Self::Off) || matches!(other, Self::Off) {
+			Self::Off
+		} else {
+			Self::Both
+		}
+	}
+}
+
+/// Walk from final links to their inputs. A library used by both an LTO binary and a host tool
+/// must carry object code as well as bitcode. A proc macro or build script starts a new link.
+fn codegen(units: &[Unit], roots: &[usize]) -> Vec<Codegen> {
+	use Codegen::*;
+	let mut needs = vec![None; units.len()];
+	for &root in roots {
+		needs[root] = Some(match units[root].profile.lto {
+			Lto::Off => Off,
+			Lto::Bool(false) => Object,
+			_ => Bitcode,
+		});
+	}
+	for (index, unit) in units.iter().enumerate().rev() {
+		let requested = needs[index].expect("a root or a dependency");
+		let types = &unit.target.crate_types;
+		let can_lto = |t: &CrateType| matches!(t, CrateType::Bin | CrateType::CDyLib | CrateType::StaticLib);
+		let output = if unit.is_custom_build() || unit.target.is_proc_macro() || unit.mode == Mode::Doctest {
+			// rustdoc links doctests without the profile's LTO flags.
+			Object
+		} else if unit.mode == Mode::Test || types.iter().all(can_lto) {
+			match unit.profile.lto {
+				Lto::Off => Off,
+				Lto::Bool(false) => Object,
+				Lto::Thin => Thin,
+				Lto::Bool(true) | Lto::Fat => Fat,
+			}
+		} else if requested == Bitcode && types.iter().any(|t| can_lto(t) || *t == CrateType::DyLib) {
+			if types.iter().all(|t| *t == CrateType::DyLib) {
+				Object
+			} else {
+				Both
+			}
+		} else {
+			requested
+		};
+		needs[index] = Some(output);
+		let input = if matches!(output, Thin | Fat) { Bitcode } else { output };
+		for dep in &unit.deps {
+			let need = &mut needs[dep.unit];
+			*need = Some(need.map_or(input, |prior| prior.merge(input)));
+		}
+	}
+	needs.into_iter().map(Option::unwrap).collect()
 }

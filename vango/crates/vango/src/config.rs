@@ -14,6 +14,10 @@ const INERT: &[&str] = &[
 	"alias",
 	"cargo-new",
 	"credential-alias",
+	"doc",
+	"future-incompat-report",
+	"cache",
+	"resolver",
 	"http",
 	"install",
 	"net",
@@ -55,6 +59,7 @@ pub struct EnvValue {
 pub struct TargetConfig {
 	pub rustflags: Option<Vec<String>>,
 	pub linker: Option<PathBuf>,
+	unsupported: Vec<String>,
 }
 
 impl Config {
@@ -90,14 +95,8 @@ impl Config {
 
 	fn from_table(table: Table) -> Result<Self> {
 		let mut config = Self {
-			rustc: var("RUSTC")
-				.or_else(|| var("CARGO_BUILD_RUSTC"))
-				.map(PathBuf::from)
-				.unwrap_or("rustc".into()),
-			rustdoc: var("RUSTDOC")
-				.or_else(|| var("CARGO_BUILD_RUSTDOC"))
-				.map(PathBuf::from)
-				.unwrap_or("rustdoc".into()),
+			rustc: "rustc".into(),
+			rustdoc: "rustdoc".into(),
 			..Self::default()
 		};
 		for (key, value) in table {
@@ -164,7 +163,7 @@ impl Config {
 				match key.as_str() {
 					"rustflags" => target.rustflags = Some(flags(value, "target.rustflags")?),
 					"linker" => target.linker = Some(string_of(value, "target.linker")?.into()),
-					key => bail!("vango does not support `target.{name}.{key}`"),
+					key => target.unsupported.push(format!("target.{name}.{key}")),
 				}
 			}
 			self.targets.insert(name, target);
@@ -174,6 +173,12 @@ impl Config {
 
 	/// Apply `CARGO_*` variables, which take precedence over every file.
 	fn environment(&mut self) -> Result<()> {
+		if let Some(value) = var("RUSTC").or_else(|| var("CARGO_BUILD_RUSTC")) {
+			self.rustc = value.into();
+		}
+		if let Some(value) = var("RUSTDOC").or_else(|| var("CARGO_BUILD_RUSTDOC")) {
+			self.rustdoc = value.into();
+		}
 		for name in ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET"] {
 			if var(name).is_some() {
 				bail!("vango does not support `{name}`");
@@ -202,6 +207,13 @@ impl Config {
 				(triple, "rustflags")
 			} else if let Some(triple) = rest.strip_suffix("_LINKER") {
 				(triple, "linker")
+			} else if let Some(triple) = rest.strip_suffix("_RUNNER") {
+				self.targets
+					.entry(triple.to_lowercase())
+					.or_default()
+					.unsupported
+					.push(name);
+				continue;
 			} else if rest == "DIR" {
 				continue;
 			} else {
@@ -224,8 +236,20 @@ impl Config {
 		Ok(())
 	}
 
+	/// Only settings for the selected platform can change a build.
+	pub fn validate_targets(&self, host: &str, cfg: &[cargo_platform::Cfg]) -> Result<()> {
+		for (name, target) in &self.targets {
+			if let Some(key) = target.unsupported.first()
+				&& target_matches(name, host, cfg)?
+			{
+				bail!("vango does not support '{key}'");
+			}
+		}
+		Ok(())
+	}
+
 	/// The rustflags for units built for `host`, in Cargo's precedence order.
-	pub fn rustflags(&self, host: &str, cfg: &[cargo_platform::Cfg]) -> Result<Vec<String>> {
+	pub fn rustflags(&self, host: &str, cfg: Option<&[cargo_platform::Cfg]>) -> Result<Vec<String>> {
 		if let Some(value) = env::var_os("CARGO_ENCODED_RUSTFLAGS") {
 			let value = value
 				.into_string()
@@ -240,16 +264,31 @@ impl Config {
 		if let Some(value) = var("RUSTFLAGS") {
 			return Ok(value.split_whitespace().map(String::from).collect());
 		}
-		let mut matched = None::<Vec<String>>;
+		// Target triple flags precede matching cfg tables, regardless of their lexical order.
+		let mut matched = Vec::new();
 		for (name, target) in &self.targets {
-			let Some(rustflags) = &target.rustflags else {
-				continue;
-			};
-			if target_matches(name, host, cfg)? {
-				matched.get_or_insert_default().extend(rustflags.iter().cloned());
+			if !name.starts_with("cfg(")
+				&& target_matches(name, host, &[])?
+				&& let Some(flags) = &target.rustflags
+			{
+				matched.extend_from_slice(flags);
 			}
 		}
-		Ok(matched.or_else(|| self.build_rustflags.clone()).unwrap_or_default())
+		if let Some(cfg) = cfg {
+			for (name, target) in &self.targets {
+				if name.starts_with("cfg(")
+					&& target_matches(name, host, cfg)?
+					&& let Some(flags) = &target.rustflags
+				{
+					matched.extend_from_slice(flags);
+				}
+			}
+		}
+		if matched.is_empty() {
+			Ok(self.build_rustflags.clone().unwrap_or_default())
+		} else {
+			Ok(matched)
+		}
 	}
 
 	/// The linker configured for `host`, by triple or `cfg(..)`.

@@ -19,6 +19,10 @@ struct Harness {
 
 impl Harness {
 	fn new() -> Self {
+		Self::with_budget(1 << 30)
+	}
+
+	fn with_budget(budget: u64) -> Self {
 		let mut builder = tempfile::Builder::new();
 		#[cfg(unix)]
 		{
@@ -28,7 +32,7 @@ impl Harness {
 		let dir = builder.prefix("vango").tempdir().unwrap();
 		let root = fixture::write(&dir.path().join("ws"));
 		let socket = dir.path().join("vango.sock");
-		let config = Config::local(dir.path().join("cache"), 1 << 30, Endpoint::at(&socket).unwrap());
+		let config = Config::local(dir.path().join("cache"), budget, Endpoint::at(&socket).unwrap());
 		let (ready, bound) = std::sync::mpsc::channel();
 		std::thread::spawn(move || {
 			let runtime = tokio::runtime::Builder::new_current_thread()
@@ -49,7 +53,7 @@ impl Harness {
 		}
 	}
 
-	fn vango(&self, args: &[&str]) -> Output {
+	fn command(&self, args: &[&str]) -> Command {
 		let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
 		fixture::scrub(&mut command);
 		command
@@ -58,7 +62,11 @@ impl Harness {
 			.arg(&self.socket)
 			.env_remove("APP_GREETING")
 			.current_dir(&self.root);
-		let output = command.output().unwrap();
+		command
+	}
+
+	fn vango(&self, args: &[&str]) -> Output {
+		let output = self.command(args).output().unwrap();
 		assert!(
 			output.status.success(),
 			"vango {args:?} failed:\n{}",
@@ -181,5 +189,161 @@ fn tests_run_like_cargo() {
 	};
 	assert_eq!(counts(&results), counts(&expected));
 	assert!(stdout.contains("test test::doubles ... ok"));
+	assert!(stdout.contains("custom harness ran"));
+	assert!(stdout.contains("test expands ... ok"));
 	assert!(stdout.contains("binary_prints_the_line ... ok"));
+}
+
+#[test]
+fn worktrees_share_only_relocatable_actions() {
+	let mut harness = Harness::new();
+	let first = harness.root.clone();
+	let second = fixture::write(&first.with_file_name("second"));
+	for root in [&first, &second] {
+		fs::write(
+			root.join("app/build.rs"),
+			r#"
+fn main() {
+	let out = std::env::var("OUT_DIR").unwrap();
+	std::fs::write(format!("{out}/dir"), std::env::var("CARGO_MANIFEST_DIR").unwrap()).unwrap();
+}
+"#,
+		)
+		.unwrap();
+		fs::write(
+			root.join("app/src/lib.rs"),
+			r#"pub const DIR: &str = include_str!(concat!(env!("OUT_DIR"), "/dir"));"#,
+		)
+		.unwrap();
+		fs::write(
+			root.join("app/src/main.rs"),
+			r#"fn main() { assert_eq!(app::DIR, env!("CARGO_MANIFEST_DIR")); println!("{}",app::DIR); }"#,
+		)
+		.unwrap();
+	}
+	let args = ["build", "--workspace", "-v"];
+	harness.vango(&args);
+	harness.root = second;
+	fs::remove_dir_all(first).unwrap();
+	let output = harness.vango(&args);
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(stderr.contains("Cached compiling lib `dep`"), "{stderr}");
+	assert!(stderr.contains("Cached running the build script of sys"), "{stderr}");
+	assert_eq!(
+		Path::new(harness.app().trim()).canonicalize().unwrap(),
+		harness.root.join("app").canonicalize().unwrap()
+	);
+
+	// This checkout's own source must be read, including after the old checkout disappears.
+	fs::write(harness.root.join("dep/src/lib.rs"), "pub fn speed() -> bool { false }").unwrap();
+	let output = harness.vango(&args);
+	assert!(String::from_utf8_lossy(&output.stderr).contains("Ran compiling lib `dep`"));
+}
+
+#[test]
+fn lto_with_proc_macro_and_mixed_outputs() {
+	let harness = Harness::new();
+	let manifest = harness.root.join("dep/Cargo.toml");
+	let mut toml = fs::read_to_string(&manifest).unwrap();
+	toml.push_str("\n[lib]\ncrate-type=['rlib','cdylib']\n");
+	fs::write(manifest, toml).unwrap();
+	harness.vango(&["build", "--release", "-p", "app"]);
+	assert_eq!(
+		run(&harness.root.join("target/vango/release/app")).trim(),
+		"hello gen7 42 7 cfg=true speed=true"
+	);
+}
+
+#[test]
+fn a_watched_file_changed_during_a_script_is_never_stamped_or_published() {
+	let harness = Harness::new();
+	fs::write(harness.root.join("sys/watched"), "old").unwrap();
+	fs::write(
+		harness.root.join("sys/build.rs"),
+		r#"
+fn main() {
+	println!("cargo::rerun-if-changed=watched");
+	let text = std::fs::read_to_string("watched").unwrap();
+	println!("cargo::rustc-env=VALUE={text}");
+	if text == "old" {
+		std::fs::write("watched","new").unwrap();
+		// Use the process clock even on filesystems whose write timestamps round down.
+		std::fs::File::options().write(true).open("watched").unwrap().set_modified(std::time::SystemTime::now()).unwrap();
+	}
+}
+"#,
+	)
+	.unwrap();
+	fs::write(
+		harness.root.join("sys/src/lib.rs"),
+		"pub const VALUE: &str = env!(\"VALUE\");",
+	)
+	.unwrap();
+	let args = ["build", "-p", "sys", "-v"];
+	harness.vango(&args);
+	let second = harness.vango(&args);
+	let stderr = String::from_utf8_lossy(&second.stderr);
+	assert!(stderr.contains("Ran running the build script of sys"), "{stderr}");
+}
+
+#[test]
+fn script_errors_are_not_replayed() {
+	let harness = Harness::new();
+	fs::write(
+		harness.root.join("sys/build.rs"),
+		r#"
+fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
+	if !std::path::Path::new("ready").exists() {
+		println!("cargo::error=not ready");
+		std::fs::write("ready","").unwrap();
+	}
+}
+"#,
+	)
+	.unwrap();
+	fs::write(harness.root.join("sys/src/lib.rs"), "").unwrap();
+	let args = ["build", "-p", "sys"];
+	let first = harness.command(&args).output().unwrap();
+	assert!(!first.status.success());
+	assert!(String::from_utf8_lossy(&first.stderr).contains("not ready"));
+	harness.vango(&args);
+}
+
+#[cfg(unix)]
+#[test]
+fn script_symlinks_survive_a_rebuild() {
+	let harness = Harness::new();
+	fs::write(
+		harness.root.join("sys/build.rs"),
+		r#"
+fn main() {
+	let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+	std::fs::write(out.join("value"), "7").unwrap();
+	std::os::unix::fs::symlink("value", out.join("link")).unwrap();
+}
+"#,
+	)
+	.unwrap();
+	fs::write(
+		harness.root.join("sys/src/lib.rs"),
+		r#"pub const V:&str=include_str!(concat!(env!("OUT_DIR"),"/link"));"#,
+	)
+	.unwrap();
+	harness.vango(&["build", "-p", "sys"]);
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	harness.vango(&["build", "-p", "sys"]);
+}
+
+#[test]
+fn refused_commit_keeps_the_local_result() {
+	let harness = Harness::with_budget(256 * 1024);
+	fs::write(
+		harness.root.join("helper/src/lib.rs"),
+		"pub static DATA: [u8; 524288] = [1; 524288];",
+	)
+	.unwrap();
+	let output = harness.vango(&["build", "-p", "helper"]);
+	assert!(String::from_utf8_lossy(&output.stderr).contains("warning:"));
+	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (1, 0, 0));
 }

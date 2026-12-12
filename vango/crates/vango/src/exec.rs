@@ -2,10 +2,11 @@
 //! committing the result.
 
 use std::{
-	collections::{BTreeMap, VecDeque},
+	collections::VecDeque,
 	env, fs,
 	path::{Path, PathBuf},
 	sync::{Arc, mpsc},
+	time::SystemTime,
 };
 
 use anyhow::{Context, Result, bail};
@@ -15,7 +16,7 @@ use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher,
 
 use crate::{
 	Session,
-	cache::{self, Cache, field},
+	cache::{self, Cache, Inputs, field},
 	layout::{Layout, crate_name},
 	process,
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
@@ -60,6 +61,7 @@ pub struct ScriptRun {
 
 /// The finished graph.
 pub struct Outputs {
+	_lock: fs::File,
 	pub layout: Layout,
 	pub built: Vec<Arc<Built>>,
 }
@@ -91,6 +93,13 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		.clone()
 		.unwrap_or_else(|| session.workspace.metadata.target_directory.clone().into_std_path_buf());
 	let layout = Layout::new(&target_dir, &session.profile_dir);
+	fs::create_dir_all(&layout.dest)?;
+	let lock = fs::File::options()
+		.create(true)
+		.read(true)
+		.append(true)
+		.open(layout.dest.join(".lock"))?;
+	lock.lock().context("locking the vango output directory")?;
 	for dir in [
 		&layout.deps,
 		&layout.build,
@@ -133,6 +142,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		bail!("warnings are denied by `build.warnings = \"deny\"`");
 	}
 	Ok(Outputs {
+		_lock: lock,
 		layout: context.layout,
 		built,
 	})
@@ -308,17 +318,21 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		.iter()
 		.any(|r| session.graph.units[*r].package == unit.package)
 		&& session.workspace.is_member(&unit.package);
-	let invocation = rustc::compile(session, &context.layout, unit, meta, deps, primary)?;
+	let invocation = rustc::compile(session, &context.layout, index, meta, deps, primary)?;
 	let out_dir = context.layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
 	let mut extra = vec![context.toolchain];
 	extra.extend(deps.iter().map(|d| d.built.digest));
-	let key = cache::invocation("rustc", &invocation, &ambient(links(unit)), &extra);
-	let env = Arc::new(invocation.env.clone());
+	let inputs = Inputs {
+		workspace: &session.workspace.root,
+		target: context.layout.dest.parent().expect("profile directory"),
+		env: &invocation.env,
+	};
+	let key = inputs.invocation("rustc", &invocation, &ambient(links(unit)), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
 	let stamp = context.layout.stamp(meta);
 
-	if let Some(fresh) = Stamp::fresh(&stamp, key, &env)? {
+	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
 		let warned = replay(&fresh.output)?;
 		return Ok(Built {
 			digest: fresh.digest,
@@ -329,10 +343,10 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			origin: Origin::Fresh,
 		});
 	}
-	if let Some(restored) = context.cache.fetch(key, &env, &|name| Ok(out_dir.join(name)))? {
+	if let Some(restored) = context.cache.fetch(key, &inputs, &out_dir)? {
 		let warned = replay(&restored.diagnostics)?;
-		let files: Vec<PathBuf> = restored.files.into_iter().map(|(_, path)| path).collect();
-		let digest = files_digest(&files)?;
+		let files = restored.files;
+		let digest = files_digest(&out_dir, &files)?;
 		Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
 		return Ok(Built {
 			digest,
@@ -344,6 +358,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		});
 	}
 
+	let started = SystemTime::now();
 	let finished = process::run(&invocation, &context.jobserver, render)?;
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
@@ -358,33 +373,35 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		if !name.contains(&suffix) {
 			continue;
 		}
-		if !entry.file_type()?.is_file() {
-			bail!("rustc wrote {}, which is not a regular file", entry.path().display());
+		let path = entry.path();
+		if entry.file_type()?.is_dir() && name.ends_with(".dSYM") {
+			// Packed Apple debug information is a bundle alongside the executable.
+			files.extend(walk(&path)?);
+		} else if !entry.file_type()?.is_file() {
+			bail!("rustc wrote {}, which is not a regular file", path.display());
+		} else if !name.ends_with(".d") {
+			// The dep-info is consumed here. It contains the producer's absolute paths.
+			files.push(path);
 		}
-		files.push(entry.path());
 	}
 	files.sort();
 	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
 	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;
-	let inputs = cache::dep_info(&text, &invocation.cwd, &invocation.env)?;
-	let digest = files_digest(&files)?;
-	Stamp::write(&stamp, key, inputs.clone(), &files, digest, finished.stderr.clone())?;
-	if context.cache.enabled() {
-		let mut outputs: Vec<Output> = files
-			.iter()
-			.map(|path| Output {
-				artifact: Artifact::File(path.file_name().expect("listed").to_string_lossy().into_owned()),
-				payload: Payload::File(path.clone()),
-			})
-			.collect();
-		outputs.push(Output {
-			artifact: Artifact::Diagnostics,
-			payload: Payload::Bytes {
-				data: finished.stderr,
-				mode: vango_cache::Mode::READ_ONLY,
-			},
-		});
-		context.cache.commit(key, inputs, finished.cpu_time, outputs)?;
+	let names = inputs.dep_info(&text, &invocation.cwd)?;
+	let digest = files_digest(&out_dir, &files)?;
+	if let Some(observed) = inputs.observe(names, started)? {
+		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;
+		if context.cache.enabled() {
+			let mut outputs = file_outputs(&out_dir, &files)?;
+			outputs.push(Output {
+				artifact: Artifact::Diagnostics,
+				payload: Payload::Bytes {
+					data: finished.stderr,
+					mode: vango_cache::Mode::READ_ONLY,
+				},
+			});
+			context.cache.commit(key, observed, finished.cpu_time, outputs)?;
+		}
 	}
 	Ok(Built {
 		digest,
@@ -415,128 +432,80 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let invocation = rustc::script_run(session, unit, program, &out_dir, deps)?;
 	let mut extra = vec![context.toolchain];
 	extra.extend(deps.iter().map(|d| d.built.digest));
-	let key = cache::invocation("build-script", &invocation, &ambient(true), &extra);
-	let env = Arc::new(invocation.env.clone());
+	let inputs = Inputs {
+		workspace: &session.workspace.root,
+		target: context.layout.dest.parent().expect("profile directory"),
+		env: &invocation.env,
+	};
+	let key = inputs.invocation("build-script", &invocation, &ambient(true), &extra)?;
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = context.layout.stamp(&context.metas[index]);
 
-	if let Some(fresh) = Stamp::fresh(&stamp, key, &env)? {
-		let stdout = String::from_utf8(fresh.output).context("the build script printed non-UTF-8 output")?;
-		return finish_script(package, local, stdout, out_dir, Origin::Fresh);
-	}
-	if out_dir.exists() {
-		fs::remove_dir_all(&out_dir)?;
-	}
-	fs::create_dir_all(&out_dir)?;
-	if let Some(restored) = context.cache.fetch(key, &env, &|name| Ok(run_dir.join(name)))? {
-		let files: Vec<PathBuf> = restored.files.iter().map(|(_, path)| path.clone()).collect();
-		Stamp::write(
-			&stamp,
-			key,
-			restored.inputs,
-			&files,
-			files_digest(&files)?,
-			restored.stdout.clone(),
-		)?;
-		let stdout = String::from_utf8(restored.stdout).context("the build script printed non-UTF-8 output")?;
-		return finish_script(package, local, stdout, out_dir, Origin::Cache);
-	}
-
-	let finished = process::run(&invocation, &context.jobserver, |_| {})?;
-	let stdout = String::from_utf8(finished.stdout.clone()).context("the build script printed non-UTF-8 output")?;
-	if !finished.status.success() {
-		bail!(
-			"the build script failed with {}\n--- stdout\n{stdout}\n--- stderr\n{}",
-			finished.status,
-			String::from_utf8_lossy(&finished.stderr)
-		);
-	}
-	let directives = Directives::parse(&stdout)?;
-	let mut inputs = BTreeMap::new();
-	let mut always_rerun = false;
-	if directives.rerun_if_changed.is_empty() {
-		let dir = &invocation.cwd;
-		inputs.insert(format!("package:{}", utf8(dir)?), cache::package_digest(dir)?);
-	}
-	for path in &directives.rerun_if_changed {
-		let path = invocation.cwd.join(path);
-		let Ok(metadata) = fs::metadata(&path) else {
-			// Cargo reruns a script whose watched path is missing on every build.
-			always_rerun = true;
-			continue;
-		};
-		let path = utf8(&path)?.to_owned();
-		if metadata.is_dir() {
-			inputs.insert(format!("tree:{path}"), cache::tree_digest(path.as_ref())?);
+	let (stdout, directives, digest, origin) = if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+		let directives = parse_script(&fresh.output)?;
+		(fresh.output, directives, fresh.digest, Origin::Fresh)
+	} else {
+		if out_dir.exists() {
+			fs::remove_dir_all(&out_dir)?;
+		}
+		fs::create_dir_all(&out_dir)?;
+		if let Some(restored) = context.cache.fetch(key, &inputs, &out_dir)? {
+			let directives = parse_script(&restored.stdout)?;
+			let files = restored.files;
+			let digest = files_digest(&out_dir, &files)?;
+			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.stdout.clone())?;
+			(restored.stdout, directives, digest, Origin::Cache)
 		} else {
-			inputs.insert(format!("file:{path}"), cache::file_digest(path.as_ref())?);
+			let started = SystemTime::now();
+			let finished = process::run(&invocation, &context.jobserver, |_| {})?;
+			if !finished.status.success() {
+				bail!(
+					"the build script failed with {}\n--- stdout\n{}\n--- stderr\n{}",
+					finished.status,
+					String::from_utf8_lossy(&finished.stdout),
+					String::from_utf8_lossy(&finished.stderr)
+				);
+			}
+			let directives = parse_script(&finished.stdout)?;
+			let files = walk(&out_dir)?;
+			let digest = files_digest(&out_dir, &files)?;
+			// The file cache has no symlink artifact. Preserve the live tree for consumers.
+			if !files.iter().any(|p| p.is_symlink()) {
+				let mut names = inputs.script(&invocation.cwd, &directives)?;
+				if inputs.embedded(&finished.stdout, &files)? {
+					names.insert("location".into());
+				}
+				if let Some(observed) = inputs.observe(names, started)? {
+					Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stdout.clone())?;
+					if context.cache.enabled() {
+						let mut outputs = file_outputs(&out_dir, &files)?;
+						for (artifact, data) in [
+							(Artifact::Stdout, finished.stdout.clone()),
+							(Artifact::Stderr, finished.stderr),
+						] {
+							outputs.push(Output {
+								artifact,
+								payload: Payload::Bytes {
+									data,
+									mode: vango_cache::Mode::READ_ONLY,
+								},
+							});
+						}
+						context.cache.commit(key, observed, finished.cpu_time, outputs)?;
+					}
+				}
+			}
+			(finished.stdout, directives, digest, Origin::Ran(finished.cpu_time))
 		}
-	}
-	for var in &directives.rerun_if_env_changed {
-		let name = format!("env:{var}");
-		let digest = cache::rehash(&name, &env)?;
-		inputs.insert(name, digest);
-	}
-	let written = walk(&out_dir)?;
-	if !always_rerun {
-		let files: Vec<PathBuf> = written.iter().map(|(_, path)| path.clone()).collect();
-		Stamp::write(
-			&stamp,
-			key,
-			InputSet(inputs.clone()),
-			&files,
-			files_digest(&files)?,
-			finished.stdout.clone(),
-		)?;
-	}
-	if context.cache.enabled() && !always_rerun {
-		let mut outputs = Vec::new();
-		for (name, path) in written {
-			outputs.push(Output {
-				artifact: Artifact::File(format!("out/{name}")),
-				payload: Payload::File(path),
-			});
-		}
-		outputs.push(Output {
-			artifact: Artifact::Stdout,
-			payload: Payload::Bytes {
-				data: finished.stdout,
-				mode: vango_cache::Mode::READ_ONLY,
-			},
-		});
-		outputs.push(Output {
-			artifact: Artifact::Stderr,
-			payload: Payload::Bytes {
-				data: finished.stderr,
-				mode: vango_cache::Mode::READ_ONLY,
-			},
-		});
-		context
-			.cache
-			.commit(key, InputSet(inputs), finished.cpu_time, outputs)?;
-	}
-	finish_script(package, local, stdout, out_dir, Origin::Ran(finished.cpu_time))
-}
-
-fn finish_script(
-	package: &cargo_metadata::Package,
-	local: bool,
-	stdout: String,
-	out_dir: PathBuf,
-	origin: Origin,
-) -> Result<Built> {
-	let directives = Directives::parse(&stdout)?;
+	};
 	if local {
 		for warning in &directives.warnings {
 			eprintln!("warning: {}@{}: {warning}", package.name, package.version);
 		}
 	}
-	if let Some(error) = directives.errors.first() {
-		bail!("the build script reported an error: {error}");
-	}
 	let mut hasher = Hasher::new();
-	field(&mut hasher, stdout.as_bytes());
-	hasher.update(cache::tree_digest(&out_dir)?.as_bytes());
+	field(&mut hasher, &stdout);
+	hasher.update(digest.as_bytes());
 	Ok(Built {
 		files: Vec::new(),
 		digest: hasher.finalize(),
@@ -545,6 +514,10 @@ fn finish_script(
 		warned: false,
 		origin,
 	})
+}
+
+fn parse_script(stdout: &[u8]) -> Result<Directives> {
+	Directives::parse(std::str::from_utf8(stdout).context("the build script printed non-UTF-8 output")?)
 }
 
 /// A unit's local fingerprint: the key and inputs that produced the files now on disk.
@@ -560,17 +533,17 @@ struct Stamp {
 
 impl Stamp {
 	/// The stamp when its key and inputs still match and its files are unchanged.
-	fn fresh(path: &Path, invocation: Digest, env: &BTreeMap<String, String>) -> Result<Option<Self>> {
+	fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
 		let Ok(bytes) = fs::read(path) else {
 			return Ok(None);
 		};
 		let Ok(stamp) = serde_json::from_slice::<Self>(&bytes) else {
 			return Ok(None);
 		};
-		if stamp.invocation != invocation || !stamp.inputs.matches(|name| cache::rehash(name, env))? {
+		if stamp.invocation != invocation || !inputs.matches(&stamp.inputs)? {
 			return Ok(None);
 		}
-		match files_digest(&stamp.files) {
+		match files_digest(root, &stamp.files) {
 			Ok(digest) if digest == stamp.digest => Ok(Some(stamp)),
 			_ => Ok(None),
 		}
@@ -591,15 +564,15 @@ impl Stamp {
 			digest,
 			output,
 		};
-		let staged = path.with_extension("tmp");
-		fs::write(&staged, serde_json::to_vec(&stamp)?)?;
-		fs::rename(staged, path)?;
+		let mut staged = tempfile::NamedTempFile::new_in(path.parent().context("missing stamp directory")?)?;
+		serde_json::to_writer(&mut staged, &stamp)?;
+		staged.persist(path)?;
 		Ok(())
 	}
 }
 
-/// Every regular file under `root`, by `/`-separated relative name.
-fn walk(root: &Path) -> Result<Vec<(String, PathBuf)>> {
+/// Collect a bundle or build-script tree without following links out of it.
+fn walk(root: &Path) -> Result<Vec<PathBuf>> {
 	let mut files = Vec::new();
 	let mut stack = vec![root.to_owned()];
 	while let Some(dir) = stack.pop() {
@@ -609,19 +582,10 @@ fn walk(root: &Path) -> Result<Vec<(String, PathBuf)>> {
 			let path = entry.path();
 			if kind.is_dir() {
 				stack.push(path);
-			} else if kind.is_file() {
-				let relative = path.strip_prefix(root).expect("under root");
-				let name = relative
-					.components()
-					.map(|c| c.as_os_str().to_str().context("OUT_DIR path is not UTF-8"))
-					.collect::<Result<Vec<_>>>()?
-					.join("/");
-				files.push((name, path));
+			} else if kind.is_file() || kind.is_symlink() {
+				files.push(path);
 			} else {
-				bail!(
-					"vango cannot cache {}, which is not a file or directory",
-					path.display()
-				);
+				bail!("unsupported output {}", path.display());
 			}
 		}
 	}
@@ -629,11 +593,29 @@ fn walk(root: &Path) -> Result<Vec<(String, PathBuf)>> {
 	Ok(files)
 }
 
-fn files_digest(files: &[PathBuf]) -> Result<Digest> {
+fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>> {
+	files
+		.iter()
+		.map(|path| {
+			Ok(Output {
+				artifact: Artifact::File(utf8(path.strip_prefix(root)?)?.to_owned()),
+				payload: Payload::File(path.clone()),
+			})
+		})
+		.collect()
+}
+
+fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 	let mut hasher = Hasher::new();
 	for file in files {
-		field(&mut hasher, file.as_os_str().as_encoded_bytes());
-		hasher.update(cache::file_digest(file)?.as_bytes());
+		field(&mut hasher, file.strip_prefix(root)?.as_os_str().as_encoded_bytes());
+		if file.is_symlink() {
+			hasher.update(b"link");
+			field(&mut hasher, fs::read_link(file)?.as_os_str().as_encoded_bytes());
+		} else {
+			hasher.update(b"file");
+			hasher.update(cache::file_digest(file)?.as_bytes());
+		}
 	}
 	Ok(hasher.finalize())
 }
@@ -736,14 +718,23 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 
 /// Each unit's `-C metadata` hash: its identity and its dependencies' hashes.
 fn metas(session: &Session) -> Result<Vec<String>> {
-	let rustflags = session
-		.config
-		.rustflags(&session.toolchain.host, &session.toolchain.cfg)?;
+	let rustflags = &session.toolchain.rustflags;
 	let mut metas: Vec<String> = Vec::with_capacity(session.graph.units.len());
 	for unit in &session.graph.units {
 		let mut hasher = Hasher::new();
 		hasher.update(b"vango-unit-v1\0");
-		field(&mut hasher, unit.package.repr.as_bytes());
+		let package = session.workspace.package(&unit.package);
+		if let Ok(path) = package
+			.manifest_path
+			.as_std_path()
+			.strip_prefix(&session.workspace.root)
+		{
+			field(&mut hasher, path.as_os_str().as_encoded_bytes());
+			field(&mut hasher, package.name.as_bytes());
+			field(&mut hasher, package.version.to_string().as_bytes());
+		} else {
+			field(&mut hasher, unit.package.repr.as_bytes());
+		}
 		field(&mut hasher, unit.target.name.as_bytes());
 		field(&mut hasher, format!("{:?}{:?}", unit.target.kind, unit.mode).as_bytes());
 		field(&mut hasher, unit.features.join(",").as_bytes());
