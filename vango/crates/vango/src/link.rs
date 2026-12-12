@@ -22,15 +22,16 @@ use object::{
 	},
 };
 use serde::{Deserialize, Serialize};
-use vango_cache::{Hasher, InputSet};
+use vango_cache::{Digest, Hasher, InputSet};
 
 use crate::{
 	Session,
 	cache::{Inputs, field},
-	exec::{Built, Ctx, Origin, Stamp, ambient, file_outputs, files_digest},
-	layout::Layout,
+	exec::{Ambient, Built, Ctx, Origin, Stamp, ambient, file_outputs, files_digest},
+	layout::{Layout, Layouts},
 	rustc::{links, utf8},
-	unit::{Codegen, Mode, Unit},
+	toolchain::{Platform, Toolchain},
+	unit::{Codegen, CompileKind, Mode, Unit},
 };
 
 /// Set on rustc's environment to pick what the trampoline does.
@@ -75,11 +76,18 @@ pub enum Plan {
 	Capture,
 }
 
-/// Choose how a unit links. Only ELF Linux links go through the trampoline, and only a test target
+/// Whether links for `platform` go through the trampoline: ELF Linux, from a host that can place the
+/// trampoline's symbolic link.
+fn trampolined(platform: &Platform) -> bool {
+	cfg!(unix) && platform.os() == Some("linux")
+}
+
+/// Choose how a unit links. Only links for ELF Linux go through the trampoline, and only a test target
 /// whose objects can share a binary records its link.
 pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	let unit = &session.graph.units[index];
-	if !links(unit) || session.toolchain.os() != Some("linux") {
+	let platform = session.toolchain.platform(unit.kind);
+	if !links(unit) || !trampolined(platform) {
 		return Ok(Plan::Rustc);
 	}
 	let shared_objects = matches!(
@@ -88,21 +96,29 @@ pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	);
 	// thorin reads the linked executable to pack split debuginfo, so packed links must run.
 	let split = unit.profile.split_debuginfo.as_deref().is_some_and(|s| s != "off");
-	if unit.mode == Mode::Test && shared_objects && !split && cc_like(&real_linker(session)?) {
+	// The unified binary's dispatcher compiles with the C driver's defaults, which build for the host,
+	// so only a link for the host's own triple may share one.
+	let host = platform.triple == session.toolchain.host.triple;
+	if unit.mode == Mode::Test && shared_objects && !split && host && cc_like(&real_linker(platform)) {
 		Ok(Plan::Capture)
 	} else {
 		Ok(Plan::Exec)
 	}
 }
 
-/// The rustc arguments and variables that route a unit's link through the trampoline.
-pub fn route(session: &Session, layout: &Layout, plan: &Plan) -> Result<Option<(String, BTreeMap<String, String>)>> {
+/// The rustc arguments and variables that route the link of a unit of `kind` through the trampoline.
+pub fn route(
+	session: &Session,
+	layout: &Layout,
+	kind: CompileKind,
+	plan: &Plan,
+) -> Result<Option<(String, BTreeMap<String, String>)>> {
 	let mode = match plan {
 		Plan::Rustc => return Ok(None),
 		Plan::Exec => EXEC,
 		Plan::Capture => CAPTURE,
 	};
-	let real = real_linker(session)?;
+	let real = real_linker(session.toolchain.platform(kind));
 	let mut env = BTreeMap::from([(MODE.to_owned(), mode.to_owned())]);
 	if let Plan::Exec = plan {
 		env.insert(LINKER.into(), utf8(&real)?.to_owned());
@@ -113,15 +129,21 @@ pub fn route(session: &Session, layout: &Layout, plan: &Plan) -> Result<Option<(
 	)))
 }
 
-/// Place the trampoline: a link to this executable named like the real linker, so rustc infers the
-/// same linker flavor from its name.
-pub fn install(session: &Session, layout: &Layout) -> Result<()> {
-	if session.toolchain.os() != Some("linux") {
-		return Ok(());
+/// Place each Linux platform's trampoline in its layout: a link to this executable named like the
+/// real linker, so rustc infers the same linker flavor from its name.
+pub fn install(session: &Session, layouts: &Layouts) -> Result<()> {
+	for kind in [CompileKind::Host, CompileKind::Target] {
+		let platform = session.toolchain.platform(kind);
+		if trampolined(platform) {
+			install_one(&trampoline_path(layouts.get(kind), &real_linker(platform)))?;
+		}
 	}
-	let path = trampoline_path(layout, &real_linker(session)?);
+	Ok(())
+}
+
+fn install_one(path: &Path) -> Result<()> {
 	let exe = env::current_exe().context("locating the vango executable")?;
-	if fs::read_link(&path).is_ok_and(|target| target == exe) {
+	if fs::read_link(path).is_ok_and(|target| target == exe) {
 		return Ok(());
 	}
 	fs::create_dir_all(path.parent().expect("in a directory"))?;
@@ -130,7 +152,7 @@ pub fn install(session: &Session, layout: &Layout) -> Result<()> {
 	#[cfg(unix)]
 	{
 		std::os::unix::fs::symlink(&exe, &staged)?;
-		fs::rename(&staged, &path)?;
+		fs::rename(&staged, path)?;
 		Ok(())
 	}
 	#[cfg(not(unix))]
@@ -142,12 +164,96 @@ fn trampoline_path(layout: &Layout, real: &Path) -> PathBuf {
 	layout.dest.join(TRAMPOLINES).join(name)
 }
 
-/// The linker rustc would run: the configured one, or the target's default `cc`.
-fn real_linker(session: &Session) -> Result<PathBuf> {
-	Ok(session
-		.config
-		.linker(&session.toolchain.host, &session.toolchain.cfg)?
-		.map_or_else(|| PathBuf::from("cc"), Path::to_path_buf))
+/// The linker rustc would run for `platform`: the configured one, or the default `cc`.
+fn real_linker(platform: &Platform) -> PathBuf {
+	platform.linker.clone().unwrap_or_else(|| PathBuf::from("cc"))
+}
+
+/// Each platform's linker identity, for keying the units that link for it.
+pub struct Linkers {
+	host: Option<Digest>,
+	target: Option<Digest>,
+}
+
+impl Linkers {
+	/// Resolve each platform's linker once, and only when some unit links.
+	pub fn new(session: &Session) -> Result<Self> {
+		if !session.graph.units.iter().any(links) {
+			return Ok(Self {
+				host: None,
+				target: None,
+			});
+		}
+		let toolchain = &session.toolchain;
+		Ok(Self {
+			host: identity(toolchain, toolchain.platform(CompileKind::Host))?,
+			target: identity(toolchain, toolchain.platform(CompileKind::Target))?,
+		})
+	}
+
+	/// The identity of the linker units of `kind` run, if vango can find it as rustc does.
+	pub fn get(&self, kind: CompileKind) -> Option<Digest> {
+		match kind {
+			CompileKind::Host => self.host,
+			CompileKind::Target => self.target,
+		}
+	}
+}
+
+/// The real linker's identity: its name, which picks rustc's linker flavor, and the content of the
+/// program rustc would run, found as rustc finds it. Keying content rather than `PATH` lets hosts and
+/// checkouts whose `PATH`s differ, such as by a per-worktree directory, share every linked result.
+/// `None` where vango cannot find it as rustc does: MSVC, whose linker rustc locates itself, or a
+/// linker absent from `PATH`, which fails in rustc's own words. Such links key `PATH` instead.
+fn identity(toolchain: &Toolchain, platform: &Platform) -> Result<Option<Digest>> {
+	if platform.triple.contains("-msvc") {
+		return Ok(None);
+	}
+	// rustc takes the last `-C linker`, and vango's own comes before the user's rustflags.
+	let flags = &platform.rustflags;
+	let mut flagged = None;
+	for (at, flag) in flags.iter().enumerate() {
+		let arg = match flag.as_str() {
+			"-C" | "--codegen" => flags.get(at + 1).map(String::as_str),
+			flag => flag.strip_prefix("-C").or_else(|| flag.strip_prefix("--codegen=")),
+		};
+		if let Some(linker) = arg.and_then(|arg| arg.strip_prefix("linker=")) {
+			flagged = Some(PathBuf::from(linker));
+		}
+	}
+	let real = flagged.unwrap_or_else(|| real_linker(platform));
+	// Configuration resolves a linker with a separator to an absolute path; a bare name runs from `PATH`.
+	let path = if real.components().count() > 1 {
+		Some(real.clone())
+	} else {
+		let dirs = env::join_paths(tool_path(toolchain))?;
+		env::split_paths(&dirs)
+			.map(|dir| dir.join(&real))
+			.find(|candidate| candidate.is_file())
+	};
+	let Some(path) = path else {
+		return Ok(None);
+	};
+	let mut hasher = Hasher::new();
+	hasher.update(b"vango-linker\0");
+	field(&mut hasher, real.file_name().unwrap_or_default().as_encoded_bytes());
+	let digest = crate::cache::file_digest(&path).with_context(|| format!("hashing the linker {}", path.display()))?;
+	hasher.update(digest.as_bytes());
+	Ok(Some(hasher.finalize()))
+}
+
+/// The `PATH` rustc runs its linker with: the toolchain's own tools, then the inherited one.
+fn tool_path(toolchain: &Toolchain) -> Vec<PathBuf> {
+	let bin = toolchain
+		.sysroot
+		.join("lib/rustlib")
+		.join(&toolchain.host.triple)
+		.join("bin");
+	let mut path = vec![bin.clone(), bin.join("self-contained")];
+	if let Some(existing) = env::var_os("PATH") {
+		path.extend(env::split_paths(&existing));
+	}
+	path
 }
 
 /// A C compiler driver, which can also compile the unified binary's dispatcher.
@@ -427,9 +533,10 @@ fn shim_symbol(name: &str) -> bool {
 		|| name.starts_with("__rg_")
 }
 
-/// Targets share a binary when they share a target triple, a panic strategy, every link flag, and the
-/// crates they link that carry constructors or collected sections.
-type GroupKey<'a> = (String, String, Vec<Option<&'a Arg>>, Vec<PathBuf>);
+/// Targets share a binary when they share a compile kind (and so a layout and linker), a target
+/// triple, a panic strategy, every link flag, and the crates they link that carry constructors or
+/// collected sections.
+type GroupKey<'a> = (CompileKind, String, String, Vec<Option<&'a Arg>>, Vec<PathBuf>);
 
 /// A recorded test link, resolved against this worktree.
 struct Member {
@@ -508,10 +615,10 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 		match built[root].files.iter().find(|f| f.to_string_lossy().ends_with(SPEC)) {
 			Some(spec) => members.push(load(context, root, spec)?),
 			None => {
-				let exe = built[root]
-					.files
-					.iter()
-					.find(|f| f.extension().is_none_or(|e| e == "exe"))
+				let exe = session
+					.toolchain
+					.platform(unit.kind)
+					.find_exe(&built[root].files)
 					.context("the test compiled to no executable")?;
 				let digest = crate::cache::file_digest(exe)?.to_hex().to_string();
 				launches.push(launch(context, built, root, (exe, digest), None, None, Vec::new())?);
@@ -523,7 +630,6 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	let candidates: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_none()).collect();
 	let mut rlibs = Rlibs::default();
 	let partial = partial(&members, &candidates);
-	let triple = &session.toolchain.host;
 	let mut groups: BTreeMap<GroupKey, Vec<usize>> = BTreeMap::new();
 	let mut alone: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_some()).collect();
 	for &index in &candidates {
@@ -534,15 +640,17 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 				sections.push(rlib.clone());
 			}
 		}
-		let panic = format!("{:?}", graph.units[member.unit].profile.panic).to_lowercase();
+		let unit = &graph.units[member.unit];
+		let panic = format!("{:?}", unit.profile.panic).to_lowercase();
+		let triple = session.toolchain.platform(unit.kind).triple.clone();
 		groups
-			.entry((triple.clone(), panic, member.skeleton(), sections))
+			.entry((unit.kind, triple, panic, member.skeleton(), sections))
 			.or_default()
 			.push(index);
 	}
 	let mut jobs: Vec<(Vec<usize>, Option<String>)> = Vec::new();
 	let mut isolations = Vec::new();
-	for ((triple, panic, skeleton, sections), group) in groups {
+	for ((kind, triple, panic, skeleton, sections), group) in groups {
 		let (group, isolated) = collisions(&members, group, &mut rlibs)?;
 		isolations.extend(isolated);
 		if let [only] = group[..] {
@@ -564,7 +672,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 			}
 		}
 		for rlib in sections {
-			let rlib = rlib.strip_prefix(&context.layout.dest).unwrap_or(&rlib);
+			let rlib = rlib.strip_prefix(&context.layouts.get(kind).dest).unwrap_or(&rlib);
 			field(&mut hasher, rlib.as_os_str().as_encoded_bytes());
 		}
 		jobs.push((
@@ -695,15 +803,16 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 		.and_then(|n| n.to_str())
 		.context("non-UTF-8 spec")?;
 	let stem = name.strip_suffix(SPEC).expect("matched").to_owned();
+	let layout = context.layouts.get(context.session.graph.units[unit].kind);
 	let mut items = Vec::new();
 	let mut objects = Vec::new();
 	for arg in spec.args {
 		match arg {
 			Arg::Object(name) => {
-				objects.push(Object::inspect(&context.layout.deps.join(name))?);
+				objects.push(Object::inspect(&layout.deps.join(name))?);
 				items.push(Item::Object(objects.len() - 1));
 			}
-			Arg::Profile(rel) if rel.ends_with(".rlib") => items.push(Item::Rlib(context.layout.dest.join(rel))),
+			Arg::Profile(rel) if rel.ends_with(".rlib") => items.push(Item::Rlib(layout.dest.join(rel))),
 			Arg::Literal(arg) if arg.ends_with(".rlib") => items.push(Item::Rlib(arg.into())),
 			flag => items.push(Item::Flag(flag)),
 		}
@@ -865,18 +974,30 @@ struct Linked {
 /// Link one group, or one target alone, reusing an earlier link with the same key.
 fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<&str>) -> Result<(PathBuf, Origin)> {
 	let session = context.session;
-	let deps = &context.layout.deps;
+	let kind = session.graph.units[group[0].unit].kind;
+	let layout = context.layouts.get(kind);
+	let platform = session.toolchain.platform(kind);
+	let deps = &layout.deps;
 	let name = unified.unwrap_or(&group[0].stem);
-	let exe = deps.join(session.toolchain.exe(name));
-	let program = real_linker(session)?;
+	let exe = deps.join(platform.exe(name));
+	let program = real_linker(platform);
 
 	// Key: the toolchain, the linker and its environment, each target's recorded link and objects,
 	// and everything each target depends on.
 	let mut hasher = Hasher::new();
 	hasher.update(b"vango-link-v1\0");
 	hasher.update(context.toolchain.as_bytes());
-	field(&mut hasher, program.as_os_str().as_encoded_bytes());
-	for (name, value) in ambient(true) {
+	let scope = match context.linkers.get(kind) {
+		Some(linker) => {
+			hasher.update(linker.as_bytes());
+			Ambient::Link
+		}
+		None => {
+			field(&mut hasher, program.as_os_str().as_encoded_bytes());
+			Ambient::Script
+		}
+	};
+	for (name, value) in ambient(scope) {
 		field(&mut hasher, name.as_bytes());
 		field(&mut hasher, value.as_bytes());
 	}
@@ -892,11 +1013,11 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	let empty = BTreeMap::new();
 	let inputs = Inputs {
 		workspace: &session.workspace.root,
-		target: context.layout.dest.parent().expect("profile directory"),
+		target: &layout.root,
 		env: &empty,
 		removed: &[],
 	};
-	let stamp = context.layout.stamp(&format!("link-{name}"));
+	let stamp = layout.stamp(&format!("link-{name}"));
 	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
 		return Ok((exe, Origin::Fresh));
 	}
@@ -912,7 +1033,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 
 	// As with compiles, only a local run waits for a job token.
 	let _token = context.jobserver.acquire().context("acquiring a jobserver token")?;
-	let scratch = tempfile::tempdir_in(&context.layout.tmp)?;
+	let scratch = tempfile::tempdir_in(&layout.tmp)?;
 	let mut cpu = Duration::ZERO;
 	let mut objects: Vec<PathBuf> = Vec::new();
 	if unified.is_some() {
@@ -945,7 +1066,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		if let Item::Flag(flag) = item {
 			args.push(match flag {
 				Arg::Literal(flag) => flag.clone(),
-				Arg::Profile(rel) => utf8(&context.layout.dest.join(rel))?.to_owned(),
+				Arg::Profile(rel) => utf8(&layout.dest.join(rel))?.to_owned(),
 				Arg::Object(_) => unreachable!("objects are items"),
 			});
 			in_gap = false;
@@ -1011,13 +1132,9 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
 fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
-	let toolchain = &context.session.toolchain;
-	let bin = toolchain.sysroot.join("lib/rustlib").join(&toolchain.host).join("bin");
-	let mut path = vec![bin.clone(), bin.join("self-contained")];
-	if let Some(existing) = env::var_os("PATH") {
-		path.extend(env::split_paths(&existing));
-	}
-	command.env("PATH", env::join_paths(path)?).env("LC_ALL", "C");
+	command
+		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
+		.env("LC_ALL", "C");
 	let invocation = crate::rustc::Invocation {
 		program: PathBuf::from(command.get_program()),
 		args: command.get_args().map(|a| a.to_string_lossy().into_owned()).collect(),

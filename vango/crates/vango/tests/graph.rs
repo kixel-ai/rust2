@@ -5,12 +5,13 @@ mod fixture;
 use std::{
 	collections::{BTreeMap, BTreeSet},
 	fs,
+	path::Path,
 	process::Command,
 };
 
 use serde_json::Value;
 
-type Key = (String, String, Vec<String>, String, Vec<String>, String);
+type Key = (String, String, Vec<String>, String, Vec<String>, String, Option<String>);
 type Units = BTreeMap<Key, BTreeSet<(Key, String)>>;
 
 /// Units by identity, each with the set of `(dependency identity, extern name)` edges.
@@ -31,6 +32,7 @@ fn normalize(graph: &Value) -> (Units, BTreeSet<Key>) {
 				mode.clone(),
 				features,
 				profile(&unit["profile"], &mode),
+				unit["platform"].as_str().map(String::from),
 			)
 		})
 		.collect();
@@ -92,6 +94,41 @@ fn graph(mut command: Command) -> Value {
 	serde_json::from_slice(&output.stdout).unwrap()
 }
 
+/// Assert `vango units --of <command>` equals Cargo's `--unit-graph` for each case, both run with `env`.
+fn assert_cases(root: &Path, cases: &[(&str, &[&str])], env: &[(&str, &str)]) {
+	for (command, args) in cases {
+		let mut cargo = fixture::cargo();
+		cargo
+			.args([command, "--unit-graph", "-Z", "unstable-options", "--locked"])
+			.args(*args)
+			.envs(env.iter().copied())
+			.env("RUSTC_BOOTSTRAP", "1")
+			.current_dir(root);
+		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut vango);
+		vango
+			.args(["units", "--of", command])
+			.args(*args)
+			.envs(env.iter().copied())
+			.current_dir(root);
+		let (expected, expected_roots) = normalize(&graph(cargo));
+		let (actual, actual_roots) = normalize(&graph(vango));
+		let missing: Vec<_> = expected.keys().filter(|k| !actual.contains_key(*k)).collect();
+		let extra: Vec<_> = actual.keys().filter(|k| !expected.contains_key(*k)).collect();
+		assert!(
+			missing.is_empty() && extra.is_empty(),
+			"{command} {args:?} {env:?}: units only Cargo has: {missing:#?}\nunits only vango has: {extra:#?}"
+		);
+		for (key, deps) in &expected {
+			assert_eq!(
+				&actual[key], deps,
+				"{command} {args:?} {env:?}: dependencies of {key:?}"
+			);
+		}
+		assert_eq!(actual_roots, expected_roots, "{command} {args:?} {env:?}: roots");
+	}
+}
+
 #[test]
 fn unit_graph_matches_cargo() {
 	let dir = tempfile::tempdir().unwrap();
@@ -113,29 +150,83 @@ fn unit_graph_matches_cargo() {
 		("test", &["-p", "macros"]),
 		("build", &["-p", "dep"]),
 	];
-	for (command, args) in cases {
-		let mut cargo = fixture::cargo();
-		cargo
-			.args([command, "--unit-graph", "-Z", "unstable-options", "--locked"])
-			.args(*args)
-			.env("RUSTC_BOOTSTRAP", "1")
-			.current_dir(&root);
-		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
-		fixture::scrub(&mut vango);
-		vango.args(["units", "--of", command]).args(*args).current_dir(&root);
-		let (expected, expected_roots) = normalize(&graph(cargo));
-		let (actual, actual_roots) = normalize(&graph(vango));
-		let missing: Vec<_> = expected.keys().filter(|k| !actual.contains_key(*k)).collect();
-		let extra: Vec<_> = actual.keys().filter(|k| !expected.contains_key(*k)).collect();
-		assert!(
-			missing.is_empty() && extra.is_empty(),
-			"{command} {args:?}: units only Cargo has: {missing:#?}\nunits only vango has: {extra:#?}"
-		);
-		for (key, deps) in &expected {
-			assert_eq!(&actual[key], deps, "{command} {args:?}: dependencies of {key:?}");
-		}
-		assert_eq!(actual_roots, expected_roots, "{command} {args:?}: roots");
-	}
+	assert_cases(&root, cases, &[]);
+}
+
+/// With `--target`, host units stay apart from target units even for the host's own triple, and each
+/// side resolves its platform's dependencies: the fixture's `cfg(windows)` dependency joins only the
+/// Windows target's units, and `RUSTFLAGS` reach only target units.
+#[test]
+fn cross_target_graph_matches_cargo() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	let host = fixture::host();
+	let cases: &[(&str, &[&str])] = &[
+		("build", &["--workspace", "--target", &host]),
+		("test", &["--workspace", "--target", &host]),
+		("check", &["--workspace", "--target", "wasm32-wasip1"]),
+		("build", &["--workspace", "--target", "x86_64-pc-windows-msvc"]),
+		("test", &["--workspace", "--target", "x86_64-pc-windows-msvc"]),
+		("test", &["-p", "macros", "--target", "wasm32-wasip1"]),
+		(
+			"build",
+			&["--workspace", "--release", "--target", "i686-unknown-linux-gnu"],
+		),
+	];
+	assert_cases(&root, cases, &[]);
+	// Host units keep the profile's debuginfo rather than dropping it, since nothing is shared.
+	assert_cases(
+		&root,
+		&[("build", &["--workspace", "--target", &host])],
+		&[("CARGO_PROFILE_DEV_DEBUG", "1")],
+	);
+
+	let manifest = root.join("app/Cargo.toml");
+	let text = fs::read_to_string(&manifest).unwrap();
+	fs::write(manifest, text.replace("cfg(windows)", "cfg(my_platform)")).unwrap();
+	let cases: &[(&str, &[&str])] = &[
+		("build", &["-p", "app", "--target", &host]),
+		("test", &["-p", "app", "--target", "wasm32-wasip1"]),
+	];
+	assert_cases(&root, cases, &[("RUSTFLAGS", "--cfg my_platform")]);
+}
+
+/// `build.target` and `CARGO_BUILD_TARGET` select the target as `--target` does.
+#[test]
+fn configured_target_matches_cargo() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	assert_cases(
+		&root,
+		&[("build", &["--workspace"])],
+		&[("CARGO_BUILD_TARGET", "x86_64-pc-windows-msvc")],
+	);
+	fs::create_dir(root.join(".cargo")).unwrap();
+	fs::write(
+		root.join(".cargo/config.toml"),
+		"[build]\ntarget = [\"x86_64-pc-windows-msvc\"]\n[target.x86_64-pc-windows-msvc]\nrunner = \"unused\"\n",
+	)
+	.unwrap();
+	assert_cases(&root, &[("test", &["--workspace"])], &[]);
+	assert_cases(&root, &[("check", &["--workspace", "--target", "wasm32-wasip1"])], &[]);
+
+	// Several configured targets need `--target` to pick the one vango builds.
+	fs::write(
+		root.join(".cargo/config.toml"),
+		"[build]\ntarget = [\"x86_64-pc-windows-msvc\", \"wasm32-wasip1\"]\n",
+	)
+	.unwrap();
+	assert_cases(&root, &[("check", &["--workspace", "--target", "wasm32-wasip1"])], &[]);
+	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut vango);
+	let output = vango
+		.args(["units", "--of", "check"])
+		.current_dir(&root)
+		.output()
+		.unwrap();
+	assert!(!output.status.success());
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(stderr.contains("one `build.target` at a time"), "{stderr}");
 }
 
 #[test]
