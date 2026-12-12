@@ -409,6 +409,10 @@ fn key(tests: &Tests, cmd: &Command, reads: &[&Path]) -> String {
 	}
 	for path in reads {
 		key += &format!("read {path:?} {:016x}\n", digest(&[path]));
+		// A launcher read, as a check that runs it reads it, keys on the driver it runs too.
+		if let Some(driver) = launched(tests, path) {
+			key += &format!("read {driver:?} {:016x}\n", digest(&[&driver]));
+		}
 	}
 	key
 }
@@ -450,14 +454,24 @@ fn built(tests: &Tests, program: &Path) -> Option<u64> {
 	if !program.starts_with(target) {
 		return None;
 	}
-	let stem = program.file_stem()?.to_string_lossy();
-	let driver = program.with_file_name(format!("{stem}-driver{}", std::env::consts::EXE_SUFFIX));
 	let mut hasher = DefaultHasher::new();
 	hasher.write_u64(digest_once(program));
-	if driver.is_file() {
+	if let Some(driver) = launched(tests, program) {
 		hasher.write_u64(digest_once(&driver));
 	}
 	Some(hasher.finish())
+}
+
+/// The `<name>-driver` beside `program`, which a launcher the tests built runs.
+fn launched(tests: &Tests, program: &Path) -> Option<PathBuf> {
+	let target = std::fs::canonicalize(tests.target()).ok()?;
+	let program = std::fs::canonicalize(program).ok()?;
+	if !program.starts_with(target) {
+		return None;
+	}
+	let stem = program.file_stem()?.to_string_lossy();
+	let driver = program.with_file_name(format!("{stem}-driver{}", std::env::consts::EXE_SUFFIX));
+	driver.is_file().then_some(driver)
 }
 
 /// [`digest`] of the file `program`, once in a process for each build of it.

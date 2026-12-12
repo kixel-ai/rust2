@@ -1,4 +1,4 @@
-use super::{Tests, built};
+use super::{Tests, built, key};
 
 /// A step running a driver's launcher keys on the driver beside it too, so an edit to the
 /// translator alone, which leaves the launcher's bytes as they were, replays no stale stamp.
@@ -22,5 +22,17 @@ fn a_launcher_keys_on_its_driver() {
 	std::fs::write(&driver, "the edited driver").unwrap();
 	let after = built(&tests, &launcher).unwrap();
 	assert_ne!(before, after, "an edit to the driver alone kept the launcher's key");
+	// A check that runs the launcher itself, as the fixture tests' `unless_passed` do, names it
+	// among its reads rather than as the program.
+	let runner = bin.join(format!("fixtures{exe}"));
+	std::fs::write(&runner, "tests").unwrap();
+	let check = std::process::Command::new(std::fs::canonicalize(&runner).unwrap());
+	let read = key(&tests, &check, &[&launcher]);
+	std::fs::write(&driver, "the driver edited again").unwrap();
+	assert_ne!(
+		read,
+		key(&tests, &check, &[&launcher]),
+		"an edit to the driver alone kept the key of a check reading its launcher"
+	);
 	std::fs::remove_dir_all(root).unwrap();
 }
