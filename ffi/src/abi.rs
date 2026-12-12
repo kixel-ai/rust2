@@ -1914,8 +1914,8 @@ impl<'a> Abi<'a> {
 	/// Whether every value of `ty` holds a handle that is not `Send`, whose thread then
 	/// decides where a call taking it runs: never one that may hold none, such as an
 	/// `Option`, a list, or an enum with a variant holding none. `within` holds the records
-	/// and enums being walked, as `(is_enum, index)`: one met again inside itself can only be
-	/// reached through a value that may be absent, or never, so it is taken to hold none.
+	/// and enums being walked, as `(is_enum, index)`: one met again inside itself is taken to
+	/// hold none, which at worst gives the call a twin it does not need, never misroutes it.
 	fn always_unsent(&self, ty: &Type, within: &mut Vec<(bool, usize)>) -> bool {
 		let key = match ty {
 			Type::Object(i) => return !self.api.objects[*i].send,
