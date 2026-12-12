@@ -2498,7 +2498,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					true => String::new(),
 					false => {
 						let params = ["this", "status", "commit", "data"].map(String::from);
-						away(&format!("{stem}_drop_signal"), &params, &[owner(&path, "this")], &self.unwind)
+						away(
+							&format!("{stem}_drop_signal"),
+							&params,
+							&[owner(&path, "this")],
+							&self.unwind,
+						)
 					}
 				};
 				self.export(format!(

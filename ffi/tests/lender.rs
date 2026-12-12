@@ -198,9 +198,9 @@ mod home {
 	//! A value that is not `Send` is used on its home alone, so its borrows there share one id.
 
 	use super::rt::{Object, Raised, Status, Thread, Unsent};
-	use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 	use std::cell::Cell;
 	use std::ffi::c_void;
+	use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 	use std::sync::mpsc;
 
 	/// A value that is `Send` but not `Sync`, borrowed on one thread at a time.
@@ -355,7 +355,9 @@ mod home {
 		let (a, b) = (Thread::home(), Thread::home());
 		// SAFETY: homes, and the calls capture only the homes, which are `Sync`.
 		let caught = catch_unwind(AssertUnwindSafe(|| unsafe { a.run(|| b.run(raise)) }));
-		let raised = caught.expect_err("the check unwinds to the caller").downcast::<Raised>();
+		let raised = caught
+			.expect_err("the check unwinds to the caller")
+			.downcast::<Raised>();
 		assert_eq!(raised.expect("as raised").0.downcast_ref::<u32>(), Some(&7));
 		assert!(!Thread::carries(), "the caller is no home");
 		// SAFETY: as above.
