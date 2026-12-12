@@ -19,12 +19,16 @@ or `moq_net::model::frame::Segment`.
 - Make a rust2 fixture facade re-export the full `ts/moq/model.toml` root set.
   Cover both endpoints of origin, broadcast, track, group, frame and bandwidth,
   plus `cache::Pool`, `broadcast::Tracks` and `Timestamp`. Preserve
-  all methods and impls the roots select. Use the same facade for translation and
-  the model census. Remove the census-only `[bind]` entries and retire that TOML
-  invocation with [ts-configless](/quest/m3/ts-configless.md). Reuse the facade if
-  that migration lands first. Keep the poll API
-  with default features off. Expose async reads via `kio::wait` over `poll_read_frame`
+  all methods and impls the roots select. Reuse the facade if
+  [ts-configless](/quest/m3/ts-configless.md) already retired the TOML invocation
+  and its census-only `[bind]` entries. Keep default features off.
+  Expose async reads via `kio::wait` over `poll_read_frame`
   and `poll_recv_group` so the workload needn't pull in Tokio or sessions.
+- Seed the model census with translation's discovered public exports, including
+  dependency re-exports. Reserve the empty-root `every_item()` walk for whole-crate
+  diagnostics. It scans local definitions and misses re-exported methods. Prove
+  coverage with a refusal reachable only through a re-exported dependency method,
+  checking the same Rust span in both modes.
 - Give private `frame::Segment` one fixed-capacity byte buffer. Map construction,
   suffix writes, destruction and `Filled::as_ref` together. Keep `capacity` readable
   and lend only the published prefix through `Bytes::from_owner`. Retain old slices

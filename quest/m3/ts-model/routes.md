@@ -16,11 +16,12 @@ alone. The December 7 move into m3 keeps the model comparison after translation.
 **Agent proposal.** Build both model columns from the translation fixture's
 unmodified moq revision, lockfile, features and facade. Keep the exporter's
 normal pin independent. The existing [TypeScript cases](/ffi/moq/bench/export.ts)
-await reads that the model pin's default feature set exposes only as polls.
+await reads that the fixture exposes only as polls with default features off.
 Use the same async facade on both sides. Share the case bodies and vary imports
 and module loading only. Include all support code in the measured bundles.
 
-Check values, payload bytes, errors and completion against the Rust export
+For `woken`, verify the first poll returns `Pending` on both routes before the
+writer supplies the frame. Check values, payload bytes, errors and completion against the Rust export
 before reporting any timings. Add the paired results to the TypeScript table
 in `bench/ffi/report.py`, naming the revision and overflow/debug checks on
 each build. Keep distinct labels for any existing export at a different pin.
