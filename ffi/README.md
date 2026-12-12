@@ -210,7 +210,8 @@ or that holds itself, is an object instead, and the census lists it. A borrowed 
 returned as a clone, so it must be `Clone`, and a handle in it is a new handle to the
 clone, but for an object a `&self` method of an object returns borrowed from its receiver
 alone, or an object's `pub` field holds, bare or as an `Option`'s `Some`, through a `Box` too: that one, if not `Clone`, is a lent handle, which holds its receiver and checks it
-on each use, on one thread at a time where the receiver is not `Sync`. A handle outlives every call, so every lifetime an
+on each use, on one thread at a time where the receiver is not `Sync`. Any other borrow of an object that is not `Clone`, as of two arguments or through `&mut`, only C's `_ref` twin
+returns, so the other bindings refuse it. A handle outlives every call, so every lifetime an
 object takes is `'static`, as is every lifetime that must outlive one; any other lifetime
 is the call's. A signature may not lend C's borrow for one that is `'static`, but for a
 `&str` or `&[u8]`, which Rust interns, nor return an object that borrows, but for an
@@ -499,6 +500,23 @@ in the [generation benchmark](../bench/generation/README.md).
   lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
   too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
   `STD_STATUS_LENT`, as Rust lent it.
+- **`_ref` twins**: beside each sync function taking or returning a borrow, C has
+  `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
+  `Send` object handle as a `std_ref`, and returns a borrow of such an object, a `str`, or
+  a slice as one, lent from those arguments its signature ties to the return, through
+  explicit `'long: 'short` bounds too. `<T>_as_ref(self)` and `<T>_as_mut(self)` make a
+  `&T` and a `&mut T` `std_ref` of an owned handle, and a returned one passes back in as is;
+  `<prefix>_ref_bytes` copies a borrowed `str` or slice into a buffer, and each std trait's
+  function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`, `<T>_debug_ref`, ...), so a
+  borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
+  `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free, and with
+  `STD_STATUS_LENT` where a shared borrow, `<T>_as_ref`'s too, is used as `&mut`. A twin
+  returns as its legacy form does where a lender crosses as no `std_ref`, as text does,
+  where the borrow is `'static`, naming none, or where a packed struct's getter reads an
+  unaligned field out into a temporary; a lent handle's twin exists only where it returns a
+  `std_ref`. A function returning a borrow of an object that is not `Clone`, from
+  other than `&self` alone, has no legacy form, and every other binding refuses it with a
+  source span, so it fails the whole export until every binding takes a `std_ref`.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as
@@ -594,7 +612,7 @@ in the [generation benchmark](../bench/generation/README.md).
   [`runtime/std.h`](runtime/std.h), which the export writes as `include/rust2/std.h` and
   each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
-  `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  `std_ref`, a borrow C holds between calls, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
   of. So two exports' headers in one translation unit declare each type once, and a
   `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding
@@ -2135,6 +2153,14 @@ consumers, so neither waits on a registry.
   check, as each binding raises. Rust's panic aborts the module, as do a throw out of a
   closure, trait, or reader, since Rust has nowhere to unwind to: the message goes to
   `console.error`, and every later call throws, since nothing of Rust's state is sound.
+  `unload()` of `index.ts` tears the instance down, aborted or live, so `load` instantiates
+  it afresh without reloading the page or Worker, as after a panic or between tests: each
+  pending call rejects, with the abort's error if it aborted, and every handle, lent
+  `std.Bytes`, and returned `std.Waker` of the old instance throws once used, its
+  `[Symbol.dispose]` once, while what the garbage collector finds of it frees nothing of the
+  next. It throws while a call into the module or out of it into JavaScript runs, so a
+  getter lowering an argument or a callback cannot unload the instance under Rust, and does
+  nothing with no module loaded. Separate instances at once run in Workers of their own.
 - **Threads**: none. wasm32 runs Rust on JavaScript's one thread, with no shared memory and
   no atomics, so no check of a value that is not `Send` or `Sync` can fail.
 

@@ -9,63 +9,81 @@ import { unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_futures_closure0_closur
 
 export function finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_js_sys_Undefined(state: rs.RefCell<futures_Inner.Inner<rs.JsValue>>, val: rs.Result<rs.JsValue, rs.JsValue>): void {
 	const state2: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(state);
-	if (!(state2.value.callbacks !== undefined)) {
+	const _7: futures_Inner.Inner<rs.JsValue> = state2.value;
+	if (!(_7.callbacks !== undefined)) {
 		rs.panicFmt(["finish: callbacks should be Some"]);
-	} else if (!(state2.value.result === undefined)) {
-		rs.panicFmt(["finish: result should be None"]);
 	} else {
-		const taken = state2.value.callbacks;
-		state2.value.callbacks = undefined;
-		lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(taken);
-		state2.value.result = val;
-		const taken2 = state2.value.task;
-		state2.value.task = undefined;
-		const task: rs.Waker | undefined = taken2;
-		rs.refMutRelease(state2);
-		if (task !== undefined) {
-			task.wake();
+		const _13: futures_Inner.Inner<rs.JsValue> = state2.value;
+		if (!(_13.result === undefined)) {
+			rs.panicFmt(["finish: result should be None"]);
+		} else {
+			const taken = state2.value.callbacks;
+			state2.value.callbacks = undefined;
+			const _18: [rs.JsClosure, rs.JsClosure] | undefined = taken;
+			lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_18);
+			state2.value.result = val;
+			const taken2 = state2.value.task;
+			state2.value.task = undefined;
+			const task: rs.Waker | undefined = taken2;
+			rs.refMutRelease(state2);
+			if (task !== undefined) {
+				const task2: rs.Waker = task;
+				task2.wake();
+			}
 		}
 	}
 }
 
 export function finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_wasm_bindgen_JsValue(state: rs.RefCell<futures_Inner.Inner<rs.JsValue>>, val: rs.Result<rs.JsValue, rs.JsValue>): void {
 	const state2: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(state);
-	if (!(state2.value.callbacks !== undefined)) {
+	const _7: futures_Inner.Inner<rs.JsValue> = state2.value;
+	if (!(_7.callbacks !== undefined)) {
 		rs.panicFmt(["finish: callbacks should be Some"]);
-	} else if (!(state2.value.result === undefined)) {
-		rs.panicFmt(["finish: result should be None"]);
 	} else {
-		const taken = state2.value.callbacks;
-		state2.value.callbacks = undefined;
-		lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(taken);
-		state2.value.result = val;
-		const taken2 = state2.value.task;
-		state2.value.task = undefined;
-		const task: rs.Waker | undefined = taken2;
-		rs.refMutRelease(state2);
-		if (task !== undefined) {
-			task.wake();
+		const _13: futures_Inner.Inner<rs.JsValue> = state2.value;
+		if (!(_13.result === undefined)) {
+			rs.panicFmt(["finish: result should be None"]);
+		} else {
+			const taken = state2.value.callbacks;
+			state2.value.callbacks = undefined;
+			const _18: [rs.JsClosure, rs.JsClosure] | undefined = taken;
+			lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_18);
+			state2.value.result = val;
+			const taken2 = state2.value.task;
+			state2.value.task = undefined;
+			const task: rs.Waker | undefined = taken2;
+			rs.refMutRelease(state2);
+			if (task !== undefined) {
+				const task2: rs.Waker = task;
+				task2.wake();
+			}
 		}
 	}
 }
 
 export function finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_web_sys_VideoEncoderSupport(state: rs.RefCell<futures_Inner.Inner<rs.JsValue>>, val: rs.Result<rs.JsValue, rs.JsValue>): void {
 	const state2: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(state);
-	if (!(state2.value.callbacks !== undefined)) {
+	const _7: futures_Inner.Inner<rs.JsValue> = state2.value;
+	if (!(_7.callbacks !== undefined)) {
 		rs.panicFmt(["finish: callbacks should be Some"]);
-	} else if (!(state2.value.result === undefined)) {
-		rs.panicFmt(["finish: result should be None"]);
 	} else {
-		const taken = state2.value.callbacks;
-		state2.value.callbacks = undefined;
-		lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(taken);
-		state2.value.result = val;
-		const taken2 = state2.value.task;
-		state2.value.task = undefined;
-		const task: rs.Waker | undefined = taken2;
-		rs.refMutRelease(state2);
-		if (task !== undefined) {
-			task.wake();
+		const _13: futures_Inner.Inner<rs.JsValue> = state2.value;
+		if (!(_13.result === undefined)) {
+			rs.panicFmt(["finish: result should be None"]);
+		} else {
+			const taken = state2.value.callbacks;
+			state2.value.callbacks = undefined;
+			const _18: [rs.JsClosure, rs.JsClosure] | undefined = taken;
+			lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_18);
+			state2.value.result = val;
+			const taken2 = state2.value.task;
+			state2.value.task = undefined;
+			const task: rs.Waker | undefined = taken2;
+			rs.refMutRelease(state2);
+			if (task !== undefined) {
+				const task2: rs.Waker = task;
+				task2.wake();
+			}
 		}
 	}
 }
@@ -97,7 +115,9 @@ export function futureToPromise$harness_futures_closure0_closure0(future: rs.Fut
 	const _5: (a0: rs.JsValue, a1: rs.JsValue) => undefined = rs.closure((resolve: rs.JsValue, reject: rs.JsValue): undefined => {
 		const taken = captured;
 		captured = undefined;
-		rs.jsSpawnLocal(new futureToPromiseFuture$harness_futures_closure0_closure0_closure0_closure0(unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_futures_closure0_closure0_Option_harness_futures_closure0_closure0(taken, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 308, col: 36 }), resolve, reject));
+		const _52: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> | undefined = taken;
+		const _8: rs.Future<undefined> = new futureToPromiseFuture$harness_futures_closure0_closure0_closure0_closure0(unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_futures_closure0_closure0_Option_harness_futures_closure0_closure0(_52, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 308, col: 36 }), resolve, reject);
+		rs.jsSpawnLocal(_8);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -130,7 +150,9 @@ export function futureToPromise$harness_futures_closure0_closure1(future: rs.Fut
 	const _5: (a0: rs.JsValue, a1: rs.JsValue) => undefined = rs.closure((resolve: rs.JsValue, reject: rs.JsValue): undefined => {
 		const taken = captured;
 		captured = undefined;
-		rs.jsSpawnLocal(new futureToPromiseFuture$harness_futures_closure0_closure1_closure0_closure0(unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_futures_closure0_closure1_Option_harness_futures_closure0_closure1(taken, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 308, col: 36 }), resolve, reject));
+		const _52: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> | undefined = taken;
+		const _8: rs.Future<undefined> = new futureToPromiseFuture$harness_futures_closure0_closure1_closure0_closure0(unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_futures_closure0_closure1_Option_harness_futures_closure0_closure1(_52, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 308, col: 36 }), resolve, reject);
+		rs.jsSpawnLocal(_8);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -163,7 +185,9 @@ export function futureToPromise$harness_run_closure0(future: rs.Future<rs.Result
 	const _5: (a0: rs.JsValue, a1: rs.JsValue) => undefined = rs.closure((resolve: rs.JsValue, reject: rs.JsValue): undefined => {
 		const taken = captured;
 		captured = undefined;
-		rs.jsSpawnLocal(new futureToPromiseFuture$harness_run_closure0_closure0_closure0(unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_run_closure0_Option_harness_run_closure0(taken, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 308, col: 36 }), resolve, reject));
+		const _52: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> | undefined = taken;
+		const _8: rs.Future<undefined> = new futureToPromiseFuture$harness_run_closure0_closure0_closure0(unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_run_closure0_Option_harness_run_closure0(_52, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 308, col: 36 }), resolve, reject);
+		rs.jsSpawnLocal(_8);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -196,18 +220,25 @@ export class futureToPromiseFuture$harness_futures_closure0_closure0_closure0_cl
 
 	poll(_2: rs.Context): rs.Poll<undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = this.#future;
+			const _4: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> = this.#future;
+			this.#awaitee = _4;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _5: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = this.#awaitee.poll(_2);
+		const _6: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> = this.#awaitee;
+		const _8: rs.Context = _2;
+		const _5: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = _6.poll(_8);
 		if (_5 !== rs.Pending) {
 			const result: rs.Result<rs.JsValue, rs.JsValue> = _5;
 			rs.drop(this.#awaitee);
 			if (result.ok) {
-				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#resolve, undefined, [result.value] as [rs.JsValue]), { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 313, col: 64 });
+				const _20: [rs.JsValue] = [result.value];
+				const _16: rs.Result<rs.JsValue, rs.JsValue> = call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#resolve, undefined, _20);
+				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(_16, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 313, col: 64 });
 			} else {
-				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#reject, undefined, [result.error] as [rs.JsValue]), { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 316, col: 63 });
+				const _28: [rs.JsValue] = [result.error];
+				const _24: rs.Result<rs.JsValue, rs.JsValue> = call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#reject, undefined, _28);
+				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(_24, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 316, col: 63 });
 			}
 			this.#state = 1;
 			return undefined;
@@ -240,18 +271,25 @@ export class futureToPromiseFuture$harness_futures_closure0_closure1_closure0_cl
 
 	poll(_2: rs.Context): rs.Poll<undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = this.#future;
+			const _4: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> = this.#future;
+			this.#awaitee = _4;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _5: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = this.#awaitee.poll(_2);
+		const _6: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> = this.#awaitee;
+		const _8: rs.Context = _2;
+		const _5: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = _6.poll(_8);
 		if (_5 !== rs.Pending) {
 			const result: rs.Result<rs.JsValue, rs.JsValue> = _5;
 			rs.drop(this.#awaitee);
 			if (result.ok) {
-				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#resolve, undefined, [result.value] as [rs.JsValue]), { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 313, col: 64 });
+				const _20: [rs.JsValue] = [result.value];
+				const _16: rs.Result<rs.JsValue, rs.JsValue> = call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#resolve, undefined, _20);
+				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(_16, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 313, col: 64 });
 			} else {
-				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#reject, undefined, [result.error] as [rs.JsValue]), { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 316, col: 63 });
+				const _28: [rs.JsValue] = [result.error];
+				const _24: rs.Result<rs.JsValue, rs.JsValue> = call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#reject, undefined, _28);
+				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(_24, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 316, col: 63 });
 			}
 			this.#state = 1;
 			return undefined;
@@ -284,18 +322,25 @@ export class futureToPromiseFuture$harness_run_closure0_closure0_closure0 {
 
 	poll(_2: rs.Context): rs.Poll<undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = this.#future;
+			const _4: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> = this.#future;
+			this.#awaitee = _4;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _5: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = this.#awaitee.poll(_2);
+		const _6: rs.Future<rs.Result<rs.JsValue, rs.JsValue>> = this.#awaitee;
+		const _8: rs.Context = _2;
+		const _5: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = _6.poll(_8);
 		if (_5 !== rs.Pending) {
 			const result: rs.Result<rs.JsValue, rs.JsValue> = _5;
 			rs.drop(this.#awaitee);
 			if (result.ok) {
-				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#resolve, undefined, [result.value] as [rs.JsValue]), { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 313, col: 64 });
+				const _20: [rs.JsValue] = [result.value];
+				const _16: rs.Result<rs.JsValue, rs.JsValue> = call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#resolve, undefined, _20);
+				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(_16, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 313, col: 64 });
 			} else {
-				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#reject, undefined, [result.error] as [rs.JsValue]), { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 316, col: 63 });
+				const _28: [rs.JsValue] = [result.error];
+				const _24: rs.Result<rs.JsValue, rs.JsValue> = call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#reject, undefined, _28);
+				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(_24, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 316, col: 63 });
 			}
 			this.#state = 1;
 			return undefined;

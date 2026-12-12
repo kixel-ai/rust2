@@ -10,7 +10,8 @@ import type * as VideoPixelFormat from "../../web_sys/features/gen_VideoPixelFor
  * *This API requires the following crate features to be activated: `VideoFrameBufferInit`, `VideoPixelFormat`*
  */
 export function new_$web_sys_VideoFrameBufferInit(codedHeight: rs.u32, codedWidth: rs.u32, format: VideoPixelFormat.VideoPixelFormat, timestamp: rs.i32): rs.JsValue {
-	const ret: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_VideoFrameBufferInit(new (rs.jsGlobal("Object"))() as rs.JsValue);
+	const _5: rs.JsValue = new (rs.jsGlobal("Object"))() as rs.JsValue;
+	const ret: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_VideoFrameBufferInit(_5);
 	rs.jsAny(ret).codedHeight = codedHeight;
 	undefined;
 	rs.jsAny(ret).codedWidth = codedWidth;

@@ -285,6 +285,47 @@ fn ref_mut_ends_at_direct_use() {
 	assert_eq!(id(m2), Ok(1));
 }
 
+/// An owned handle's `&T`, as `<T>_as_ref` makes, is no `&mut T`, which only `<T>_as_mut`
+/// makes: `let r = &src; r.push(..) // refused`. Its reborrow is its `&T`.
+#[test]
+fn owned_shared_is_not_mut() {
+	let src = source();
+	let shared = Ref {
+		ptr: src.0,
+		len: 0,
+		node: std::ptr::null(),
+		epoch_and_kind: 0,
+	};
+	let exclusive = Ref {
+		epoch_and_kind: rt::OWNED_MUT,
+		..shared
+	};
+	// SAFETY: each is an owned handle's borrow, which stays live for the test.
+	let used_mut = |r: Ref| unsafe { Src::used_mut(r, WHAT) }.map(|_| ());
+	// SAFETY: as above.
+	let used = |r: Ref| unsafe { Src::used(r, WHAT) }.map(|_| ());
+	assert_eq!(used_mut(shared), Err(Status::Lent));
+	assert_eq!(used_mut(exclusive), Ok(()));
+	assert_eq!(used(shared), Ok(()));
+	assert_eq!(used(exclusive), Ok(()));
+	// SAFETY: as above.
+	assert_eq!(unsafe { exclusive.reborrow() }, Ok(shared));
+}
+
+/// A future's `&self` use of a value that is not `Sync`, which holds it exclusively as it
+/// may be polled on any thread, is a direct use, so it ends a `&mut` loan as a shared call
+/// does: `let m = &mut src.entries[0]; src.len().await; m.id // refused`.
+#[test]
+fn future_shared_use_ends_ref_mut() {
+	let src = source();
+	let m = src.lend_mut(|s| &mut s.entries[0]).unwrap();
+	// SAFETY: as above.
+	let held = unsafe { Src::borrow_mut_arc(src.0, WHAT) }.unwrap();
+	assert_eq!(held.entries.len(), 4);
+	drop(held);
+	assert_eq!(id(m), Err(Status::Outlived));
+}
+
 /// A call through a `RefMut` holds it for the call alone: a direct use of its lender during
 /// it fails without ending the `RefMut`, and none is held between calls.
 #[test]
@@ -335,6 +376,51 @@ fn shared_reborrow_of_ref_mut() {
 	assert_eq!(with(r, true, String::len), Ok(2));
 	with_mut(m, |e: &mut Entry| e.id = 1).unwrap();
 	assert_eq!(with(r, true, String::len), Err(Status::Outlived));
+}
+
+/// ```ignore
+/// let m = &mut src.entries[0];
+/// let name = &mut m.name;          // a `&mut` lent from m
+/// let r: &Entry = &*m;             // ends name
+/// name.push('!');                  // refused
+/// r.id; m.id;                      // both stand
+/// m.id = 1;                        // ends r
+/// r.id                             // refused
+/// ```
+#[test]
+fn reborrow_of_ref_mut() {
+	let src = source();
+	let m = src.lend_mut(|s| &mut s.entries[0]).unwrap();
+	let name = lend_mut(m, |e: &mut Entry| &mut e.name).unwrap();
+	// SAFETY: no handle a test lends from is freed.
+	let r = unsafe { m.reborrow() }.unwrap();
+	assert_ne!(r, m, "a reborrow is a `Ref`, not the `RefMut`");
+	assert_eq!(with_mut(name, |n: &mut String| n.push('!')), Err(Status::Outlived));
+	assert_eq!(with_mut(r, |_: &mut Entry| ()), Err(Status::Lent));
+	assert_eq!(id(r), Ok(0));
+	assert_eq!(id(m), Ok(0));
+	assert_eq!(id(r), Ok(0));
+	with_mut(m, |e: &mut Entry| e.id = 1).unwrap();
+	assert_eq!(id(r), Err(Status::Outlived));
+	assert_eq!(id(m), Ok(1));
+
+	// A `Ref`'s reborrow is itself, as `&T` is `Copy`, and so is an owned handle's.
+	let shared = src.lend(|s| &s.entries[1]).unwrap();
+	// SAFETY: as above.
+	assert_eq!(unsafe { shared.reborrow() }, Ok(shared));
+	let owned = Ref {
+		ptr: src.0,
+		len: 0,
+		node: std::ptr::null(),
+		epoch_and_kind: 0,
+	};
+	// SAFETY: an owned handle's borrow is checked as the handle, never held here.
+	assert_eq!(unsafe { owned.reborrow() }, Ok(owned));
+
+	// Once its lender moved on, it fails as any use of the `RefMut` does.
+	src.with(|_| ()).unwrap();
+	// SAFETY: as above.
+	assert_eq!(unsafe { m.reborrow() }, Err(Status::Outlived));
 }
 
 /// `fn first<'a>(s: &'a mut Source) -> &'a Entry`: the `&mut` loan lasts as long as the

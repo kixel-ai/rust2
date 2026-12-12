@@ -37,7 +37,9 @@ export function call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_r
 }
 
 export function from$convert_From_ref_js_sys_JsString_String(s: rs.JsValue): rs.String {
-	return unwrapThrow$wasm_bindgen_UnwrapThrowExt_String_Option_String(asString$wasm_bindgen_JsValue(s), { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/lib.rs", line: 10008, col: 27 });
+	const _3: rs.JsValue = s;
+	const _2: rs.String | undefined = asString$wasm_bindgen_JsValue(_3);
+	return unwrapThrow$wasm_bindgen_UnwrapThrowExt_String_Option_String(_2, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/lib.rs", line: 10008, col: 27 });
 }
 
 export function from$convert_From_js_sys_JsString_String(s: rs.JsValue): rs.String {

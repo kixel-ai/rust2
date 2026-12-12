@@ -507,7 +507,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 	} else {
 		let _ = write!(
 			out,
-			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, target: {}, imports: g.imports, holders: {{{holders}}} }});\n}}\n\n{}",
+			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, target: {}, imports: g.imports, holders: {{{holders}}} }});\n}}\n\n/**\n * Tear down the loaded module, as after a panic aborted it, so `load` may load it again: every\n * object, `std.Bytes`, and `std.Waker` it returned throws once used, and each pending call\n * rejects. It throws while a call into the module, or out of it into JavaScript, runs.\n */\nexport function unload(): void {{\n\trt.unload();\n}}\n\n{}",
 			mask.trailing_zeros(),
 			index.body
 		);
@@ -1121,6 +1121,8 @@ impl<'a> Gen<'a> {
 			| Ty::ValueFuture(_)
 			| Ty::Payload
 			| Ty::ForeignReader => l(3 * word, word),
+			// Three words, then its epoch's 64 bits, aligned to them on every target.
+			Ty::Ref => l((3 * word).next_multiple_of(8) + 8, 8),
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
 			Ty::Int(Int::U8 | Int::I8) => l(1, 1),
@@ -1290,6 +1292,7 @@ impl<'a> Gen<'a> {
 			| Ty::ValueFuture(_)
 			| Ty::Payload
 			| Ty::ForeignReader
+			| Ty::Ref
 			| Ty::Duration
 			| Ty::U128 => None,
 			Ty::IpAddr(_) | Ty::SocketAddr(_) => None,
@@ -3082,6 +3085,10 @@ impl Gen<'_> {
 		let abi = self.abi;
 		let api = abi.api;
 		self.names.insert("load".to_string(), "the binding's load".to_string());
+		if !self.node {
+			self.names
+				.insert("unload".to_string(), "the binding's unload".to_string());
+		}
 		self.module = "index".to_string();
 		for constant in &api.constants {
 			if !self.here(constant.on) {

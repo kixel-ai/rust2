@@ -1,0 +1,332 @@
+//! What one rustc invocation compiles, from the arguments Cargo passed its wrapper.
+
+use std::{
+	ffi::OsString,
+	fs,
+	path::{Path, PathBuf},
+};
+
+/// Options whose value is the next argument when not joined with `=`.
+const VALUED: &[&str] = &[
+	"--cfg",
+	"--check-cfg",
+	"-L",
+	"-l",
+	"--crate-type",
+	"--crate-name",
+	"--edition",
+	"--emit",
+	"--print",
+	"-o",
+	"--out-dir",
+	"--explain",
+	"--target",
+	"-W",
+	"--warn",
+	"-A",
+	"--allow",
+	"-D",
+	"--deny",
+	"-F",
+	"--forbid",
+	"--force-warn",
+	"--cap-lints",
+	"-C",
+	"--codegen",
+	"-Z",
+	"--error-format",
+	"--json",
+	"--color",
+	"--diagnostic-width",
+	"--remap-path-prefix",
+	"--remap-path-scope",
+	"--env-set",
+	"--extern",
+	"--sysroot",
+];
+
+/// Cargo's call: the programs it named, then rustc's own arguments.
+pub struct Call {
+	/// A workspace wrapper, when Cargo chained one, then the compiler.
+	pub programs: Vec<OsString>,
+	/// Rustc's arguments as Cargo passed them, argfiles unread.
+	pub args: Vec<OsString>,
+}
+
+impl Call {
+	/// Split `[shim, program, (program,) args...]`. Cargo puts `RUSTC_WORKSPACE_WRAPPER` before rustc, and
+	/// starts rustc's own arguments with an option, so a second leading non-option is the compiler.
+	pub fn split(mut argv: Vec<OsString>) -> Option<Self> {
+		if argv.len() < 2 {
+			return None;
+		}
+		argv.remove(0);
+		let chained = argv.get(1).is_some_and(|arg| {
+			let arg = arg.to_string_lossy();
+			!arg.starts_with('-') && !arg.starts_with('@') && !arg.ends_with(".rs")
+		});
+		let args = argv.split_off(if chained { 2 } else { 1 });
+		Some(Self { programs: argv, args })
+	}
+
+	/// The compiler, after any workspace wrapper.
+	pub fn compiler(&self) -> &OsString {
+		self.programs.last().expect("a call names a compiler")
+	}
+}
+
+/// How the key hashes an argument or environment value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Keying {
+	/// Root paths in it become tokens, since it only locates inputs and outputs.
+	Located,
+	/// Hashed as written, since the output can embed it, as a linker's `-rpath` does.
+	Embedded,
+}
+
+/// A compile the cache can serve.
+#[derive(Debug)]
+pub struct Unit {
+	/// Rustc's arguments with argfiles read, which the key hashes.
+	pub args: Vec<(Keying, String)>,
+	pub out_dir: PathBuf,
+	/// Every output file's name starts with this, after an optional `lib`.
+	pub stem: String,
+	pub target: Option<String>,
+	pub sysroot: Option<PathBuf>,
+	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
+	pub link: Option<Option<String>>,
+	pub externs: Vec<PathBuf>,
+	/// Static native libraries rustc may bundle into an rlib itself: each `-l static` one, and every
+	/// archive in a native search directory under the crate's own build script's `OUT_DIR`, since a
+	/// `#[link(kind = "static")]` in the source names one without an argument. Cargo passes a `-sys`
+	/// crate's search directories to all of its dependents too, whose archives there are not theirs.
+	pub statics: Vec<PathBuf>,
+	/// Whether the shim may remap the working directory to `.`: Cargo passes a relative source only when it
+	/// runs rustc from the workspace root, and the arguments set no remapping of their own.
+	pub remap_cwd: bool,
+}
+
+impl Unit {
+	/// Read the arguments, given the `OUT_DIR` Cargo sets for a crate with a build script, or say why the
+	/// call passes through uncached.
+	pub fn plan(args: &[OsString], build_out: Option<&Path>) -> Result<Self, String> {
+		let args = expand(args)?;
+		let mut keyed = Vec::with_capacity(args.len());
+		let mut crate_name = None;
+		let mut out_dir = None;
+		let mut extra = String::new();
+		let mut target = None;
+		let mut sysroot = None;
+		let mut crate_types = Vec::new();
+		let mut emits = Vec::new();
+		let mut test = false;
+		let mut linker = None;
+		let mut externs = Vec::new();
+		let mut search = Vec::new();
+		let mut statics = Vec::new();
+		let mut remaps = false;
+		let mut relative_source = false;
+		let mut args = args.into_iter();
+		while let Some(arg) = args.next() {
+			let Some((flag, joined)) = VALUED
+				.iter()
+				.find_map(|flag| split(&arg, flag).map(|value| (*flag, value.map(str::to_owned))))
+			else {
+				match arg.as_str() {
+					"--test" => test = true,
+					"-" => return Err("reads stdin".into()),
+					"-V" | "-vV" | "--version" | "-h" | "--help" => return Err("not a compile".into()),
+					source if !source.starts_with('-') => relative_source = Path::new(source).is_relative(),
+					_ => {}
+				}
+				keyed.push((Keying::Located, arg));
+				continue;
+			};
+			let value = match &joined {
+				Some(value) => value.clone(),
+				None => args.next().ok_or(format!("{flag} needs a value"))?,
+			};
+			// Rustc spells `-C` and `-Z` options with `_` and accepts `-` for it.
+			let option = matches!(flag, "-C" | "--codegen" | "-Z")
+				.then_some(&value)
+				.and_then(|value| value.split_once('='))
+				.map(|(option, value)| (option.replace('-', "_"), value));
+			// A linker argument can reach the output, as `-Wl,-rpath,<dir>` does.
+			let embedded = option.as_ref().is_some_and(|(option, _)| option.contains("link_arg"));
+			remaps |= flag.starts_with("--remap-path-")
+				|| option.as_ref().is_some_and(|(option, _)| option.starts_with("remap_"));
+			match flag {
+				"--crate-name" => crate_name = Some(value.clone()),
+				"--out-dir" => out_dir = Some(PathBuf::from(&value)),
+				"--target" => target = Some(value.clone()),
+				"--sysroot" => sysroot = Some(PathBuf::from(&value)),
+				"--crate-type" => crate_types.extend(value.split(',').map(str::to_owned)),
+				"--emit" => emits.extend(value.split(',').map(str::to_owned)),
+				"--print" | "--explain" => return Err("prints".into()),
+				"-o" => return Err("names its output file".into()),
+				"-C" | "--codegen" => match option.as_ref().map(|(option, value)| (option.as_str(), *value)) {
+					Some(("extra_filename", value)) => extra = value.to_owned(),
+					Some(("linker", value)) => linker = Some(value.to_owned()),
+					_ => {}
+				},
+				"--extern" => {
+					// `[opts:]name[=path]`; a bare name resolves through `-L` and reads nothing new.
+					if let Some((_, path)) = value.split_once('=') {
+						externs.push(PathBuf::from(path));
+					}
+				}
+				"-L" => {
+					let (kind, dir) = value.split_once('=').unwrap_or(("all", &value));
+					if matches!(kind, "native" | "all") {
+						search.push(PathBuf::from(dir));
+					}
+				}
+				"-l" => {
+					let (kind, name) = value.split_once('=').unwrap_or(("dylib", &value));
+					let name = name.split_once(':').map_or(name, |(name, _)| name);
+					if kind.split(':').next() == Some("static") {
+						statics.push(name.to_owned());
+					}
+				}
+				_ => {}
+			}
+			let keying = if embedded { Keying::Embedded } else { Keying::Located };
+			match joined {
+				Some(_) => keyed.push((keying, arg)),
+				None => keyed.extend([(Keying::Located, arg), (keying, value)]),
+			}
+		}
+		let crate_name = crate_name.ok_or("names no crate")?;
+		if crate_name == "___" {
+			return Err("probes the compiler".into());
+		}
+		let out_dir = out_dir.ok_or("names no output directory")?;
+		if emits.iter().any(|emit| emit.contains('=')) {
+			return Err("emits to a named path".into());
+		}
+		if !emits.iter().any(|emit| emit == "dep-info") {
+			return Err("writes no dep-info".into());
+		}
+		let links = emits.iter().any(|emit| emit == "link")
+			&& (test
+				|| crate_types
+					.iter()
+					.any(|kind| matches!(kind.as_str(), "bin" | "dylib" | "cdylib" | "proc-macro")));
+		let mut statics = statics
+			.into_iter()
+			.map(|name| find_static(&search, &name))
+			.collect::<Result<Vec<_>, _>>()?;
+		let own: Vec<PathBuf> = search
+			.into_iter()
+			.filter(|dir| build_out.is_some_and(|out| dir.starts_with(out)))
+			.collect();
+		statics.extend(archives(&own)?);
+		Ok(Self {
+			args: keyed,
+			stem: format!("{crate_name}{extra}"),
+			out_dir,
+			target,
+			sysroot,
+			link: links.then_some(linker),
+			externs,
+			statics,
+			remap_cwd: relative_source && !remaps,
+		})
+	}
+
+	/// Whether rustc could have written this file in the output directory for this crate.
+	pub fn owns(&self, name: &str) -> bool {
+		let name = name
+			.strip_prefix("lib")
+			.filter(|rest| rest.starts_with(&self.stem))
+			.unwrap_or(name);
+		name.strip_prefix(&self.stem)
+			.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+	}
+}
+
+/// `--flag value`, `--flag=value`, or for a short flag `-Xvalue`.
+fn split<'a>(arg: &'a str, flag: &str) -> Option<Option<&'a str>> {
+	let rest = arg.strip_prefix(flag)?;
+	if rest.is_empty() {
+		return Some(None);
+	}
+	if let Some(value) = rest.strip_prefix('=') {
+		return Some(Some(value));
+	}
+	(!flag.starts_with("--")).then_some(Some(rest))
+}
+
+/// Read `@path` argfiles, one argument per line, as rustc does.
+fn expand(args: &[OsString]) -> Result<Vec<String>, String> {
+	let mut out = Vec::with_capacity(args.len());
+	for arg in args {
+		let arg = arg.to_str().ok_or("passes a non-UTF-8 argument")?;
+		match arg.strip_prefix('@') {
+			Some(path) if !path.starts_with("shell:") => {
+				let text = fs::read_to_string(path).map_err(|error| format!("reading argfile {path}: {error}"))?;
+				out.extend(text.lines().map(str::to_owned));
+			}
+			Some(_) => return Err("passes a shell argfile".into()),
+			None => out.push(arg.to_owned()),
+		}
+	}
+	Ok(out)
+}
+
+/// The file an `-l static` names, as is for `+verbatim`, or as rustc spells an archive.
+fn find_static(search: &[PathBuf], name: &str) -> Result<PathBuf, String> {
+	search
+		.iter()
+		.flat_map(|dir| {
+			[
+				dir.join(name),
+				dir.join(format!("lib{name}.a")),
+				dir.join(format!("{name}.lib")),
+			]
+		})
+		.find(|path| path.is_file())
+		.ok_or(format!("static library {name} is not in a search path"))
+}
+
+/// Every archive in the search directories, sorted so the list does not depend on the directory order.
+fn archives(search: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+	let mut found = Vec::new();
+	for dir in search {
+		let entries = match fs::read_dir(dir) {
+			Ok(entries) => entries,
+			// Rustc ignores a search directory that does not exist.
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+			Err(error) => return Err(format!("listing {}: {error}", dir.display())),
+		};
+		for entry in entries {
+			let path = entry
+				.map_err(|error| format!("listing {}: {error}", dir.display()))?
+				.path();
+			if path.extension().is_some_and(|ext| ext == "a" || ext == "lib") && path.is_file() {
+				found.push(path);
+			}
+		}
+	}
+	found.sort();
+	found.dedup();
+	Ok(found)
+}
+
+/// The linker rustc runs for a target when no `-C linker` names one, for the targets whose default the
+/// shim knows. Rustc's per-target defaults elsewhere, such as `x86_64-w64-mingw32-gcc` for windows-gnu
+/// or `rust-lld` for bare-metal targets, are not visible to a wrapper.
+pub fn default_linker(target: &str) -> Option<&'static str> {
+	match target {
+		"wasm32-wasip2" => Some("wasm-component-ld"),
+		"wasm32-unknown-unknown" | "wasm32-wasip1" | "wasm32-wasip1-threads" => Some("rust-lld"),
+		_ if target.contains("-apple-") || target.contains("-linux-gnu") || target.contains("-linux-musl") => {
+			Some("cc")
+		}
+		_ => None,
+	}
+}
+
+#[cfg(test)]
+mod test;

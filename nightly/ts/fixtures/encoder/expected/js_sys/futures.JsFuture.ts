@@ -25,24 +25,30 @@ export class JsFuture<T> {
 }
 
 export function from$convert_From_js_sys_Promise_js_sys_Undefined_js_sys_Undefined(js: rs.JsValue): JsFuture<rs.JsValue> {
-	const state: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = new rs.Arc(new rs.RefCell(new futures_Inner.Inner(undefined, undefined, undefined)));
+	const _3: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = new rs.RefCell(new futures_Inner.Inner(undefined, undefined, undefined));
+	const state: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = new rs.Arc(_3);
 	const captured = rs.arcClone(state);
 	const resolve: rs.JsClosure = once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_js_sys_Undefined_js_sys_Undefined_Result_unit_wasm_bindgen_JsError(rs.closure((val: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
-		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_js_sys_Undefined(captured.value, rs.Ok(val));
+		const _52: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = captured;
+		const _42: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _52.value;
+		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_js_sys_Undefined(_42, rs.Ok(val));
 		return rs.OK;
 	}, (): void => {
 		rs.arcDrop(captured, lib_drop$cell_RefCell_js_sys_futures_Inner_js_sys_Undefined);
 	}));
 	const captured2 = rs.arcClone(state);
 	const reject: rs.JsClosure = once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_js_sys_Undefined_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(rs.closure((val2: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
-		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_js_sys_Undefined(captured2.value, rs.Err(val2));
+		const _53: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = captured2;
+		const _43: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _53.value;
+		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_js_sys_Undefined(_43, rs.Err(val2));
 		return rs.OK;
 	}, (): void => {
 		rs.arcDrop(captured2, lib_drop$cell_RefCell_js_sys_futures_Inner_js_sys_Undefined);
 	}));
 	rs.jsAny(js).then(resolve, reject) as rs.JsValue;
 	const _22: [rs.JsClosure, rs.JsClosure] | undefined = [resolve, reject];
-	const _26: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(state.value);
+	const _27: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = state.value;
+	const _26: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(_27);
 	lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_26.value.callbacks);
 	_26.value.callbacks = _22;
 	rs.refMutRelease(_26);
@@ -50,24 +56,30 @@ export function from$convert_From_js_sys_Promise_js_sys_Undefined_js_sys_Undefin
 }
 
 export function from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(js: rs.JsValue): JsFuture<rs.JsValue> {
-	const state: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = new rs.Arc(new rs.RefCell(new futures_Inner.Inner(undefined, undefined, undefined)));
+	const _3: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = new rs.RefCell(new futures_Inner.Inner(undefined, undefined, undefined));
+	const state: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = new rs.Arc(_3);
 	const captured = rs.arcClone(state);
 	const resolve: rs.JsClosure = once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_wasm_bindgen_JsValue_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(rs.closure((val: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
-		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_wasm_bindgen_JsValue(captured.value, rs.Ok(val));
+		const _52: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = captured;
+		const _42: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _52.value;
+		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_wasm_bindgen_JsValue(_42, rs.Ok(val));
 		return rs.OK;
 	}, (): void => {
 		rs.arcDrop(captured, lib_drop$cell_RefCell_js_sys_futures_Inner);
 	}));
 	const captured2 = rs.arcClone(state);
 	const reject: rs.JsClosure = once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(rs.closure((val2: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
-		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_wasm_bindgen_JsValue(captured2.value, rs.Err(val2));
+		const _53: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = captured2;
+		const _43: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _53.value;
+		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_wasm_bindgen_JsValue(_43, rs.Err(val2));
 		return rs.OK;
 	}, (): void => {
 		rs.arcDrop(captured2, lib_drop$cell_RefCell_js_sys_futures_Inner);
 	}));
 	rs.jsAny(js).then(resolve, reject) as rs.JsValue;
 	const _22: [rs.JsClosure, rs.JsClosure] | undefined = [resolve, reject];
-	const _26: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(state.value);
+	const _27: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = state.value;
+	const _26: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(_27);
 	lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_26.value.callbacks);
 	_26.value.callbacks = _22;
 	rs.refMutRelease(_26);
@@ -75,24 +87,30 @@ export function from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(js: rs.JsV
 }
 
 export function from$convert_From_js_sys_Promise_web_sys_VideoEncoderSupport_web_sys_VideoEncoderSupport(js: rs.JsValue): JsFuture<rs.JsValue> {
-	const state: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = new rs.Arc(new rs.RefCell(new futures_Inner.Inner(undefined, undefined, undefined)));
+	const _3: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = new rs.RefCell(new futures_Inner.Inner(undefined, undefined, undefined));
+	const state: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = new rs.Arc(_3);
 	const captured = rs.arcClone(state);
 	const resolve: rs.JsClosure = once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError(rs.closure((val: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
-		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_web_sys_VideoEncoderSupport(captured.value, rs.Ok(val));
+		const _52: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = captured;
+		const _42: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _52.value;
+		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_web_sys_VideoEncoderSupport(_42, rs.Ok(val));
 		return rs.OK;
 	}, (): void => {
 		rs.arcDrop(captured, lib_drop$cell_RefCell_js_sys_futures_Inner_web_sys_VideoEncoderSupport);
 	}));
 	const captured2 = rs.arcClone(state);
 	const reject: rs.JsClosure = once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoEncoderSupport_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(rs.closure((val2: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
-		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_web_sys_VideoEncoderSupport(captured2.value, rs.Err(val2));
+		const _53: rs.Arc<rs.RefCell<futures_Inner.Inner<rs.JsValue>>> = captured2;
+		const _43: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _53.value;
+		finish$convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_web_sys_VideoEncoderSupport(_43, rs.Err(val2));
 		return rs.OK;
 	}, (): void => {
 		rs.arcDrop(captured2, lib_drop$cell_RefCell_js_sys_futures_Inner_web_sys_VideoEncoderSupport);
 	}));
 	rs.jsAny(js).then(resolve, reject) as rs.JsValue;
 	const _22: [rs.JsClosure, rs.JsClosure] | undefined = [resolve, reject];
-	const _26: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(state.value);
+	const _27: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = state.value;
+	const _26: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(_27);
 	lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_26.value.callbacks);
 	_26.value.callbacks = _22;
 	rs.refMutRelease(_26);
@@ -100,7 +118,9 @@ export function from$convert_From_js_sys_Promise_web_sys_VideoEncoderSupport_web
 }
 
 export function poll$Future_js_sys_Undefined(self: JsFuture<rs.JsValue>, cx: rs.Context): rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> {
-	const inner: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(self.inner.value);
+	const _6: JsFuture<rs.JsValue> = self;
+	const _4: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _6.inner.value;
+	const inner: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(_4);
 	const taken = inner.value.result;
 	inner.value.result = undefined;
 	const _8: rs.Result<rs.JsValue, rs.JsValue> | undefined = taken;
@@ -108,7 +128,8 @@ export function poll$Future_js_sys_Undefined(self: JsFuture<rs.JsValue>, cx: rs.
 		rs.refMutRelease(inner);
 		return _8;
 	}
-	const _14: rs.Waker | undefined = cx.clone();
+	const _16: rs.Waker = cx;
+	const _14: rs.Waker | undefined = _16.clone();
 	rs.drop(inner.value.task);
 	inner.value.task = _14;
 	rs.refMutRelease(inner);
@@ -116,7 +137,9 @@ export function poll$Future_js_sys_Undefined(self: JsFuture<rs.JsValue>, cx: rs.
 }
 
 export function poll$Future_wasm_bindgen_JsValue(self: JsFuture<rs.JsValue>, cx: rs.Context): rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> {
-	const inner: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(self.inner.value);
+	const _6: JsFuture<rs.JsValue> = self;
+	const _4: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _6.inner.value;
+	const inner: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(_4);
 	const taken = inner.value.result;
 	inner.value.result = undefined;
 	const _8: rs.Result<rs.JsValue, rs.JsValue> | undefined = taken;
@@ -124,7 +147,8 @@ export function poll$Future_wasm_bindgen_JsValue(self: JsFuture<rs.JsValue>, cx:
 		rs.refMutRelease(inner);
 		return _8;
 	}
-	const _14: rs.Waker | undefined = cx.clone();
+	const _16: rs.Waker = cx;
+	const _14: rs.Waker | undefined = _16.clone();
 	rs.drop(inner.value.task);
 	inner.value.task = _14;
 	rs.refMutRelease(inner);
@@ -132,7 +156,9 @@ export function poll$Future_wasm_bindgen_JsValue(self: JsFuture<rs.JsValue>, cx:
 }
 
 export function poll$Future_web_sys_VideoEncoderSupport(self: JsFuture<rs.JsValue>, cx: rs.Context): rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> {
-	const inner: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(self.inner.value);
+	const _6: JsFuture<rs.JsValue> = self;
+	const _4: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = _6.inner.value;
+	const inner: rs.RefCell<futures_Inner.Inner<rs.JsValue>> = rs.refCellBorrowMut(_4);
 	const taken = inner.value.result;
 	inner.value.result = undefined;
 	const _8: rs.Result<rs.JsValue, rs.JsValue> | undefined = taken;
@@ -140,7 +166,8 @@ export function poll$Future_web_sys_VideoEncoderSupport(self: JsFuture<rs.JsValu
 		rs.refMutRelease(inner);
 		return _8;
 	}
-	const _14: rs.Waker | undefined = cx.clone();
+	const _16: rs.Waker = cx;
+	const _14: rs.Waker | undefined = _16.clone();
 	rs.drop(inner.value.task);
 	inner.value.task = _14;
 	rs.refMutRelease(inner);

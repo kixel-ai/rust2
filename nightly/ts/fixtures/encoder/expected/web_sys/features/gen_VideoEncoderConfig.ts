@@ -12,7 +12,8 @@ import { uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_VideoEncoderCon
  * [described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*
  */
 export function new_$web_sys_VideoEncoderConfig(codec: string, height: rs.u32, width: rs.u32): rs.JsValue {
-	const ret: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_VideoEncoderConfig(new (rs.jsGlobal("Object"))() as rs.JsValue);
+	const _4: rs.JsValue = new (rs.jsGlobal("Object"))() as rs.JsValue;
+	const ret: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_VideoEncoderConfig(_4);
 	rs.jsAny(ret).codec = codec;
 	undefined;
 	rs.jsAny(ret).height = height;

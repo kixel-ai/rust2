@@ -1145,21 +1145,50 @@ fn bindgen() {
 	rejected(&out, &output, &fixture("bindgen").join("refused.txt"));
 }
 
+/// The `RUSTFLAGS` of both encoder builds: WebCodecs is behind web-sys's unstable APIs.
+fn encoder_flags() -> String {
+	format!("{} --cfg=web_sys_unstable_apis", remap())
+}
+
+/// Translate the encoder fixture into [`out_of`] it, as [`translate_for`] does, so its
+/// snapshot's test and its Chromium run share one translation step.
+fn encoder_translated() -> PathBuf {
+	let out = out_of("encoder");
+	let mut cmd = plain("encoder", &generated(&out));
+	cmd.env("RUSTFLAGS", encoder_flags());
+	translate_for(&mut cmd, "encoder", &out, &[], "encoder");
+	out
+}
+
+/// The encoder's translation matches its snapshot and type-checks, without the Chromium
+/// run [`encoder`] adds, so a change to the generated code fails the merge gate.
+#[test]
+fn encoder_snapshot() {
+	let out = encoder_translated();
+	snapshot("encoder", &generated(&out));
+	typecheck(&out);
+}
+
 /// web-codecs' `VideoEncoder` calls over web-sys, with wasm-bindgen's closures and
 /// js-sys's futures, translate with no binding and run as their wasm-bindgen build does,
 /// both in one headless Chromium page, the only place here WebCodecs runs.
+/// [`encoder_snapshot`] checks the translation itself.
 #[test]
 #[ignore = "needs Chromium, which only the bench shell carries: run nightly"]
 fn encoder() {
-	// WebCodecs is behind web-sys's unstable APIs, in both builds.
-	let flags = format!("{} --cfg=web_sys_unstable_apis", remap());
-	let out = scratch().join("encoder").join("out");
+	let flags = encoder_flags();
 	let workspace = fixture("encoder").join("Cargo.toml");
 	let glue = scratch().join("encoder").join("glue");
-	let config = fixture("encoder").join("ts.toml");
-	let (wasm, output) = overlapped(
+	let (wasm, out) = overlapped(
 		|| {
-			let wasm = native("encoder", &out, &workspace, "encoder-fixture", &[], &flags);
+			let wasm = native(
+				"encoder",
+				&out_of("encoder"),
+				&workspace,
+				"encoder-fixture",
+				&[],
+				&flags,
+			);
 			let status = Command::new("wasm-bindgen")
 				.args(["--target", "web", "--out-dir"])
 				.arg(&glue)
@@ -1169,20 +1198,8 @@ fn encoder() {
 			assert!(status.success(), "wasm-bindgen failed on {}", wasm.display());
 			wasm
 		},
-		|| {
-			driver_command("encoder", &config, &["--out".as_ref(), out.as_ref()], "build")
-				.env("RUSTFLAGS", &flags)
-				.output()
-				.expect("running rust2-ts")
-		},
+		encoder_translated,
 	);
-	assert!(
-		output.status.success(),
-		"translating encoder failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	snapshot("encoder", &out);
-	typecheck(&out);
 
 	let output = Command::new("bun")
 		.arg(manifest_dir().join("tests").join("browser.ts"))

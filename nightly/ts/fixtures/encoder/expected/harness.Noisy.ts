@@ -19,9 +19,12 @@ export class Noisy {
 }
 
 export function drop$ops_Drop(self: Noisy): void {
-	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(self._0.value);
+	const _6: rs.RefCell<rs.Vec<rs.String>> = self._0.value;
+	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_6);
 	const arg = self._1;
-	const _8: rs.String = rs.fmtFormat(["drop ", (f: rs.Formatter) => rs.fmtPad(f, arg)]);
+	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, arg)];
+	const _9: rs.String = rs.fmtFormat(["drop ", args3[0]]);
+	const _8: rs.String = _9;
 	_5.value.items.push(_8);
 	rs.refMutRelease(_5);
 }
