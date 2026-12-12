@@ -220,10 +220,10 @@ fn build(api: &crate::ir::Api) -> String {
 		\tprintln!(\"cargo::rerun-if-env-changed=RUST2_FFI_INSTALL_NAME\");\n\
 		\t// The C ABI's functions are exported unless every binding built is one that calls\n\
 		\t// none of them by name, such as Kotlin's, Python's, and Node's, which the runtime\n\
-		\t// reaches through its own entry points. The web calls them, so it keeps them.\n\
+		\t// reaches through its own entry points. The web and C call them, so they keep them.\n\
 		\tprintln!(\"cargo::rustc-check-cfg=cfg(rust2_ffi_c_abi)\");\n\
 		\tlet inward = cfg!(any(feature = \"kotlin\", feature = \"python\", feature = \"node\"));\n\
-		\tif !inward || cfg!(feature = \"web\") {{\n\
+		\tif !inward || cfg!(any(feature = \"web\", feature = \"c\")) {{\n\
 		\t\tprintln!(\"cargo::rustc-cfg=rust2_ffi_c_abi\");\n\
 		\t}}\n\
 		\t// pyo3 targets the ABI of the interpreter it finds, whatever the feature asks for, such\n\

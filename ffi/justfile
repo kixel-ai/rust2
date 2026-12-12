@@ -807,9 +807,9 @@ moq-c checkout="": (moq-write checkout)
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq
-    # Exercise the optional Kotlin glue in the C gate's static build, keeping the C functions
-    # its feature alone leaves out. Python's symbols would leave the C link undefined.
-    export RUSTFLAGS="{{ moq_rustflags }} --cfg rust2_ffi_c_abi"
+    # Exercise the optional Kotlin glue in the C gate's static build, with `c` keeping the C
+    # functions its feature alone leaves out. Python's symbols would leave the C link undefined.
+    export RUSTFLAGS="{{ moq_rustflags }}"
     cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin,c 2>&1 | tee target/moq-c-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-c-build.log > target/moq-c-native
     read -ra native < target/moq-c-native

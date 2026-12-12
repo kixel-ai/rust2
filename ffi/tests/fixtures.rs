@@ -463,7 +463,7 @@ fn api() -> &'static Api {
 		// One binding for the host and wasm32, which the web binding runs.
 		export("api", &out, &binding_targets(), &API_CARGO);
 		let target = scratch().join("api").join("glue");
-		let build = |target: &Path, feature: &str, flags: &str| {
+		let build = |target: &Path, feature: &str| {
 			run(cargo()
 				.arg("build")
 				.arg("--quiet")
@@ -474,14 +474,14 @@ fn api() -> &'static Api {
 				.arg(target)
 				.args(["--features", feature])
 				// Glue the exporter writes builds without warnings.
-				.env("RUSTFLAGS", format!("-D warnings --print=native-static-libs {flags}")))
+				.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
 		};
 		// The CPython extension's symbols would leave the C programs' links undefined, so
 		// it builds apart, before the library they link, and is copied beside the Python.
 		// Each build has its own target directory, since cargo keeps one fingerprint of a
 		// package across its features, and each build would make the other's stale.
 		let python = scratch().join("api").join("glue-python");
-		build(&python, "python", "");
+		build(&python, "python");
 		assert_only_entries(
 			&python.join("debug").join(PYTHON_LIB),
 			&["PyInit__api", "PyModExport__api"],
@@ -491,9 +491,9 @@ fn api() -> &'static Api {
 		let python_dir = scratch().join("api").join("python");
 		step::copy(&python.join("debug").join(PYTHON_LIB), &python_dir.join(PYTHON_LIB));
 		copy_python(&out, "api", &python_dir);
-		// The shared library Kotlin loads, which also exports the C functions every other
-		// binding's program links.
-		let built = build(&target, "kotlin,c", C_ABI);
+		// The shared library Kotlin loads, which `c` makes also export the C functions every
+		// other binding's program links.
+		let built = build(&target, "kotlin,c");
 		let native = native_libs(&built);
 		let example = |name: &str| {
 			let ran = run(cargo()
@@ -975,6 +975,7 @@ fn sanitized_glue(sanitizer: &str) -> (PathBuf, Vec<String>) {
 	};
 	let built = run(cargo()
 		.args(["build", "--quiet", "--locked", "-Zbuild-std", "--target", host()])
+		.args(["--features", "c"])
 		.arg("--manifest-path")
 		.arg(api.out.join("Cargo.toml"))
 		.arg("--target-dir")
@@ -2859,10 +2860,6 @@ fn no_core(cmd: &mut Command) -> &mut Command {
 	}
 	cmd
 }
-
-/// The `RUSTFLAGS` that keep the C functions exported in a build whose features, such as
-/// `kotlin`, would otherwise leave them out, so one library serves every binding's test.
-pub(crate) const C_ABI: &str = "--cfg rust2_ffi_c_abi";
 
 /// The library `python/api.py` loads from beside itself.
 const PYTHON_LIB: &str = match (cfg!(windows), cfg!(target_os = "macos")) {

@@ -412,7 +412,7 @@ struct Built {
 /// `dir`, as the export's directory holds only what it wrote, which its stamp digests.
 fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Output)> {
 	let shared = base();
-	let build = |target: &Path, feature: &str, flags: &str| {
+	let build = |target: &Path, feature: &str| {
 		super::output(
 			cargo()
 				.args(["build", "--quiet", "--locked", "--manifest-path"])
@@ -420,11 +420,11 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 				.arg("--target-dir")
 				.arg(target)
 				.args(["--features", feature])
-				.env("RUSTFLAGS", format!("-D warnings --print=native-static-libs {flags}")),
+				.env("RUSTFLAGS", "-D warnings --print=native-static-libs"),
 		)
 	};
 	let python = shared.join("glue-python");
-	let output = build(&python, "python", "");
+	let output = build(&python, "python");
 	if !output.status.success() {
 		return Err(("glue (python)", output));
 	}
@@ -438,7 +438,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 		_ => step::remove(&module.join(&source)),
 	}
 	let glue = shared.join("glue");
-	let output = build(&glue, "kotlin,c", super::C_ABI);
+	let output = build(&glue, "kotlin,c");
 	if !output.status.success() {
 		return Err(("glue", output));
 	}
