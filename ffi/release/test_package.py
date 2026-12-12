@@ -2397,11 +2397,12 @@ class Web(unittest.TestCase):
 
     def test_names_it_can_spell(self):
         self.assertEqual(package.package_name(info("/src"), "moq"), "@moq/moq-ffi")
-        for scope in ("Moq", "-moq", "moq_dev", "m"):
+        self.assertEqual(package.package_name(info("/src", name="moq_ffi"), "m.dev"), "@m.dev/moq_ffi")
+        for scope in ("Moq", "_moq", ".moq", "moq dev", "moq/dev", "m" * 206):
             with self.assertRaises(SystemExit):
                 package.package_name(info("/src"), scope)
         with self.assertRaises(SystemExit):
-            package.package_name(info("/src", name="moq_ffi"), "moq")
+            package.package_name(info("/src", name="Moq-ffi"), "moq")
 
     def test_check_imports_the_package(self):
         with tempfile.TemporaryDirectory() as tmp:

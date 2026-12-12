@@ -3256,10 +3256,11 @@ def consume_go(proxy, check, native):
 
 
 def package_name(info, scope):
-    """The web package's name on npm, `@<scope>/<crate>`, refusing names beyond lowercase letters, digits, and hyphens."""
+    """The web package's name on npm, `@<scope>/<crate>`, refusing what npm takes for no new package."""
     name = f"@{scope}/{info['name']}"
-    if not re.fullmatch(r"@[a-z0-9][a-z0-9-]{1,19}/[a-z0-9][a-z0-9-]{1,57}", name):
-        raise SystemExit(f"{name} is no web package name: a scope and crate name of lowercase letters, digits, and hyphens")
+    if len(name) > 214 or not re.fullmatch(r"@[a-z0-9-][a-z0-9._-]*/[a-z0-9-][a-z0-9._-]*", name):
+        raise SystemExit(f"{name} is no npm package name: a scope and crate name of at most 214 characters in all, "
+                         "of lowercase letters, digits, hyphens, dots, and underscores, neither starting with a dot or underscore")
     return name
 
 

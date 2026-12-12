@@ -1596,7 +1596,8 @@ individual package against its registry cap. [Nightly artifacts](https://github.
 The binding and eight Go archive ZIPs total 118.43 MiB. The npm package's Wasm module
 keeps its function names for symbolized debugging.
 
-The moq pin refresh in [kixel-ai/rust2#1284](https://github.com/kixel-ai/rust2/pull/1284), 919 moq commits, grew the stand-in's Wasm module from 11.69 MiB to 13.14 MiB.
+The moq pin refresh in [kixel-ai/rust2#1284](https://github.com/kixel-ai/rust2/pull/1284), 919 moq commits, grew the stand-in's Wasm module, without its `name` section, from 11.69 MiB to 13.14 MiB.
+Each table below measures the module that way, as the JSR copy rust2-ffi then packed held it; `just standin-web-package` now reports the npm module, which keeps the section.
 At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and the new one (`ad55afde`) gave:
 
 | moq pin | Wasm module |
@@ -1604,8 +1605,8 @@ At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and t
 | `1aa86d5e` | 11.69 MiB |
 | `ad55afde` | 13.14 MiB |
 
-The module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
-`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints the module's size, so a bisect runs it at each commit.
+The module still builds at `opt-level = "s"`, so the growth is moq's.
+`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints the module's size, so a bisect runs it at each commit, comparing its own runs rather than these tables.
 
 With the moq pin unchanged, rust2 alone then grew the module.
 Packaging it the same way at each rust2 commit, on the toolchain each built the module with then (the nightly, before [kixel-ai/rust2#1618](https://github.com/kixel-ai/rust2/pull/1618) made the root workspace stable), put the growth in the Wasm module's exported functions, whose TypeScript stayed at 5.23 MiB:
