@@ -357,7 +357,7 @@ an item's docs may change. The check runs once, on the API every language is gen
 it compares C's names and the C++, Kotlin, Python, Swift, Go, and TypeScript generators' own
 public names. Each table holds the names its binding declares: a function, type, constant,
 field, variant, a variant's field, exception class, the member a std trait exports, and in C
-and Swift a tuple's struct, keyed by kind and Rust path, as `type api::Point / field x` and
+a tuple's struct, keyed by kind and Rust path, as `type api::Point / field x` and
 `type api::Point / Clone`. A clash that renames a kept class, function, or member reports its language
 and old and new names at the item's span. An error type's exception class is known by its
 error type and the type the language holds it as, since Kotlin's `UShortArray` and
@@ -702,8 +702,10 @@ still stands. A use through a `&mut` loan also enters it, counted in the lender'
 a direct use of the lender, which ends the loan, fails while one is in progress. A `&mut`'s
 own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, as
 `split_at_mut`'s, are used at once, and one passed twice is refused. A derived node is dead
-once a state it names moves on, which never moves back, so a scan frees dead ones no use holds
-when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
+once a state it names moves on, which never moves back, or once the thread it stays on exits
+(a `&T` of a value that is not `Sync`, or a `RefMut` of one that is not `Send`, unless that
+`RefMut` lent a borrow another thread may use), after which a use fails with
+`STD_STATUS_OUTLIVED`; a scan frees dead ones no use holds when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
 past its first batch, under four times the most ever live.
 
 The runtime's version is
@@ -1492,8 +1494,8 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   fails to compile. An `Arc<T>` of one is its type: returned, an object sharing the `Arc`,
   which refuses `&mut self` and a move with a `CheckError`; taken, `borrowing`, as Rust
   shares an `Arc`'s object or moves an owned one's value into a new `Arc` once, after which
-  a call on it throws. A tuple holding one is a generated struct, `TupleStringCounter`, whose
-  fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
+  a call on it throws. A tuple holding one is a generated generic struct per arity, such as
+  `Tuple2<String, Counter>`, whose fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
   `UniqueArray`. Since an optional holds one only by consuming it, an `Option<&T>` of one
   is an overload with and without it, labelled by its name, as a defaulted argument is:
   `clamped()`, `clamped(low:)`, `clamped(high:)` and `clamped(low:high:)`, up to two per
@@ -2285,7 +2287,11 @@ after `close()` throws, that `Bytes` and their slices keep Rust's buffer, past t
 record they came from, until the GC frees it, that calls racing `close()` or the GC
 read live values, that the GC frees an object never closed left in an idle nursery or
 pushed out of one, and that each object of many threads' returns, closes, and drops is
-freed once, and breaks each runtime check, which must throw or abort with its message. `just ffi android` runs
+freed once, and breaks each runtime check, which must throw or abort with its message.
+`just ffi test` also compiles, with no device or NDK, what an Android build compiles: the
+binding and its `rust2.std` package as `release/package.py` compiles a release's, against the
+`android.jar` the dev shell fetches as ANDROID_JAR and no JDK, and `tests/api.kt` against the
+binding of a 32-bit Android target, which lacks the 64-bit targets' `WORD`. `just ffi android` runs
 the same on ART: the Kotlin and `tests/api.kt`, shrunk by R8 into an app's dex with only the
 generated rules keeping what JNI looks up, against the library built by the NDK for the
 device's ABI, which ANDROID_HOME and ANDROID_NDK_HOME locate, under ART's CheckJNI. It also
