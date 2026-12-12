@@ -8,7 +8,7 @@ Every job of rust2's scheduled workflows on `main` (`nightly.yml` and `valgrind.
 
 Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or job is fixed or deliberately removed; releases do not wait on a green nightly, and this epic works on today's schedules independent of paused [nightly-batch](/quest/m3/nightly-batch.md).
 
-Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fixed in `#1164`, `#1165`, `#1242`, `#1303`, `#1319`, `#1445`, `#1458`, `#1459`, `#1460`, `#1504`, and `#1630`):
+Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fixed in `#1164`, `#1165`, `#1242`, `#1303`, `#1319`, `#1445`, `#1458`, `#1459`, `#1460`, `#1504`, `#1630`, and `#1640`):
 
 | Job | Since | Cause | Owner |
 |---|---|---|---|
@@ -16,7 +16,6 @@ Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fi
 | Shapes in every language | 2026-12-08 | The runner shuts down 14 to 24 minutes in, while `cpp`, `go`, `swift`, and `web` build together | [shapes-runner-shutdown](/quest/m0/nightly-green/shapes-runner-shutdown.md) |
 | Binding packages / moq stand-in / web | 2026-12-08 | rust2 grew the stand-in's JSR package by 0.70 MiB in a day, to 95.18% of JSR's cap, past its 95% alert | [jsr-web-size](/quest/m0/nightly-green/jsr-web-size.md) |
 | Binding packages / api fixture / build (windows) | 2026-12-10, once | A rebuild of the MSVC `api.lib` made other bytes | [msvc-api-lib-rebuild](/quest/m0/nightly-green/msvc-api-lib-rebuild.md) |
-| Dispatch coverage (ffi) | 2026-12-11 | `api_cpp` ran past its 600-second bound after every ffi test slowed in `ee5f8abb..971c7a8c` | [coverage-ffi-timeout](/quest/m0/nightly-green/coverage-ffi-timeout.md) |
 
 The `nix.kixel.quest` downloads that answered a resumed `Range` request with 200 ([kixel-ai/quest#1625](https://github.com/kixel-ai/quest/issues/1625), moved from [kixel-ai/dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736), both closed) last failed a job on 2026-12-09: the two NARs that failed then answer 206 as of 2026-12-11, and Valgrind has passed every scheduled run since 2026-12-07.
 
