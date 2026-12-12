@@ -15,7 +15,7 @@ pkg=$1 crate=$2 runs=$3
 shift 3
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 scratch=$root/.tmp/vango-dedup
-nightly=${RUST2_TS_TOOLCHAIN:?run inside the dev shell, which names the nightly toolchain}/bin
+nightly=${RUST2_TOOLCHAIN:?run inside the dev shell, which names the nightly toolchain}/bin
 cargo build --manifest-path "$root/Cargo.toml" --locked -q -p vango
 PATH="$nightly:$PATH" cargo build --manifest-path "$root/nightly/Cargo.toml" --locked -q -p vango-driver
 target=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)
