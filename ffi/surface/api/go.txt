@@ -175,6 +175,9 @@ func Len(payload p_std.Bytes) uint
 func LentBack(value p_std.Bytes) p_std.Bytes
 func Less(value uint32, value2 uint32) uint32
 func Lettered(f func() p_std.Scalar) p_std.Scalar
+func LetteredLater(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
+func LetteredSoon(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
+func LetteredWithLocal(ctx context.Context, f func(*Local) p_std.Scalar) (p_std.Scalar, error)
 func LevelLater(ctx context.Context, dial Dial) (uint64, error)
 func LocalLater(ctx context.Context, n uint32) (uint32, error)
 func LocalWaiterPollReady(ctx context.Context, n uint32) (uint32, error)

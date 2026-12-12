@@ -59,7 +59,7 @@ mod relay;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
 use thread::Dropped;
-pub use thread::Thread;
+pub use thread::{Raised, Thread};
 #[cfg(test)]
 pub use thread::act;
 mod future;

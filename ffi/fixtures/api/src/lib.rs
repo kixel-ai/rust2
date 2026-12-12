@@ -6667,8 +6667,8 @@ impl Drop for Unwound {
 	}
 }
 
-/// How many calls of [`measured`], [`negated`], [`lettered`], [`bumped`], and [`stretched`]
-/// dropped what they held.
+/// How many calls of [`measured`], [`negated`], [`lettered`], [`bumped`], [`stretched`],
+/// [`lettered_soon`], [`lettered_later`], and [`lettered_with_local`] dropped what they held.
 pub fn unwound() -> u32 {
 	UNWOUND.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -6689,6 +6689,36 @@ pub fn negated(f: impl Fn() -> isize) -> isize {
 pub fn lettered(f: impl Fn() -> char) -> char {
 	let _held = Unwound;
 	f()
+}
+
+/// The letter `f` returns, called as the future is made: a future that is not `Send`, made
+/// on a home, or where `local` stays, so a closure's failed check unwinds out of a home's make.
+pub fn lettered_soon(local: Option<&Local>, f: impl Fn() -> char) -> impl Future<Output = char> + 'static {
+	let _ = local;
+	let _held = Unwound;
+	let letter = std::rc::Rc::new(f());
+	async move {
+		yielded(0).await;
+		*letter
+	}
+}
+
+/// The letter `f` returns, called by the future's first poll: a future that is not `Send`,
+/// made on a home, or where `local` stays, so a closure's failed check unwinds out of a
+/// home's poll.
+pub async fn lettered_later(local: Option<&Local>, f: impl Fn() -> char + 'static) -> char {
+	let _ = local;
+	let _here = std::rc::Rc::new(());
+	std::future::ready(()).await;
+	let _held = Unwound;
+	f()
+}
+
+/// The letter `f` returns of a new local lent it, called by the future's first poll: the
+/// future is `Send`, but the local it lends `f` is not, so it stays on the home that made it.
+pub async fn lettered_with_local(f: impl Fn(&Local) -> char + Send + 'static) -> char {
+	let _held = Unwound;
+	f(&Local::new())
 }
 
 /// `n` bumped, then the letter `f` returns: a caller catching `f`'s failure sees the bump.
