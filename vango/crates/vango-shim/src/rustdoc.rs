@@ -122,6 +122,7 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 	let mut target = None;
 	let mut sysroot = None;
 	let mut externs = Vec::new();
+	let mut crates = Vec::new();
 	let mut args = args.into_iter();
 	while let Some(arg) = args.next() {
 		let Some((flag, joined)) = VALUED
@@ -151,6 +152,11 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 			"--extern" => {
 				if let Some((_, path)) = value.split_once('=') {
 					externs.push(PathBuf::from(path));
+				}
+			}
+			"-L" | "--library-path" => {
+				if let Some(("dependency" | "crate", dir)) = value.split_once('=') {
+					crates.push(PathBuf::from(dir));
 				}
 			}
 			"-r" | "--input-format" if value != "rust" => return Err("documents markdown".into()),
@@ -194,6 +200,8 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 		link: None,
 		externs,
 		statics: Vec::new(),
+		incremental: None,
+		crates,
 		// The JSON is stored with path tokens instead, so it keeps the paths stock rustdoc writes.
 		remap_cwd: false,
 	})

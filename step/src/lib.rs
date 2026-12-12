@@ -704,6 +704,12 @@ impl Tests {
 			build(self.target(), self.driver, self.driver_dir())
 		})
 	}
+
+	/// The binary of `name`, another package of the driver's workspace, in `dir`, as
+	/// [`Tests::driver`] builds the driver's, kept in `cell`, a static of its own.
+	pub fn binary(&self, cell: &'static OnceLock<PathBuf>, name: &str, dir: &Path) -> &'static Path {
+		self.once(cell, name, || build(self.target(), name, dir))
+	}
 }
 
 /// The binary of `name`, the package in `dir` of the workspace it names, as cargo builds it
