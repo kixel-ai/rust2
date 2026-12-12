@@ -257,7 +257,13 @@ impl<'a> Session<'a> {
 			field(digest.as_bytes());
 		}
 
-		let target_dir = out_dir.ancestors().find(|dir| dir.join("CACHEDIR.TAG").is_file());
+		// Cargo tags both its target directory and, under `--target`, the target's own directory in it, whose
+		// compiles still name the host's directory beside it.
+		let tagged = |dir: &Path| dir.join("CACHEDIR.TAG").is_file();
+		let target_dir = out_dir
+			.ancestors()
+			.find(|dir| tagged(dir))
+			.map(|dir| dir.parent().filter(|parent| tagged(parent)).unwrap_or(dir));
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));

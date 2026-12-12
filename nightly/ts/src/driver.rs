@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use rust2_driver::rustc::Invocation;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::Compiler;
 use rustc_middle::ty::TyCtxt;
@@ -14,12 +15,15 @@ use crate::{check, cli, lower, program};
 /// The wrapped rustc's path, which names the commit its std's prebuilt files remap to.
 pub(crate) static RUSTC: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Run as rustc, with `args` as cargo passed them: the wrapped rustc's path first.
-pub(crate) fn run(args: Vec<String>) -> ExitCode {
-	if let Some(rustc) = args.get(1) {
+/// Run as rustc, with `args` as cargo passed them: the wrapped rustc's path first, unless a
+/// cache the driver handed a crate runs it.
+pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
+	if let Invocation::Wrapper = invocation
+		&& let Some(rustc) = args.get(1)
+	{
 		let _ = RUSTC.set(rustc.clone());
 	}
-	rust2_driver::rustc::run("rust2-ts", args, |args, added| {
+	invocation.run("rust2-ts", args, |args, added| {
 		let sysroot = cli::sysroot()?;
 		// Cargo's query of the compiler, whose answer it hashes into every unit's fingerprint
 		// and `-C metadata`: the sysroot is part of what compiles them, so a target
@@ -35,8 +39,29 @@ pub(crate) fn run(args: Vec<String>) -> ExitCode {
 		{
 			added.extend(["--sysroot".into(), sysroot]);
 		}
+		added.extend(remap()?);
 		Ok(Translate::for_args(args)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
 	})
+}
+
+/// The flag that names the workspace's paths as rustc reads its members': relative to its
+/// root, so `file!()` and the census read as they would there, for a crate checked through a
+/// browser root whose sources or generated files are in that workspace. Only those: in
+/// cargo's rustflags it would key every crate a cache serves to the workspace's directory.
+fn remap() -> Result<Option<String>, String> {
+	let workspace = match std::env::var_os(config::env::WORKSPACE) {
+		Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+		_ => return Ok(None),
+	};
+	let inside =
+		|var: &str| std::env::var_os(var).is_some_and(|dir| std::path::Path::new(&dir).starts_with(&workspace));
+	if !inside("CARGO_MANIFEST_DIR") && !inside("OUT_DIR") {
+		return Ok(None);
+	}
+	let workspace = workspace
+		.to_str()
+		.ok_or_else(|| format!("{} is not UTF-8", config::env::WORKSPACE))?;
+	Ok(Some(format!("--remap-path-prefix={workspace}/=")))
 }
 
 /// Compiles the configured crate, translating it after analysis.

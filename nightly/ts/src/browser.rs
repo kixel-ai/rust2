@@ -32,6 +32,8 @@ pub(crate) struct Root {
 	/// root's dependency on it, since cargo takes none on the command line for a package
 	/// outside the workspace.
 	pub(crate) cargo: Vec<String>,
+	/// The workspace the package is in, absolute, whose paths the driver remaps.
+	pub(crate) workspace: PathBuf,
 }
 
 /// The root package for `package` of `manifest`, written in `dir`, if what it builds with
@@ -87,10 +89,6 @@ pub(crate) fn root(manifest: &Path, package: &str, dir: &Path, cargo: &[String])
 			_ => arg,
 		})
 		.collect();
-	// The workspace's paths, as rustc reads its members': relative to its root, so
-	// `file!()` and the census read as they would there.
-	let remap = toml::Value::from(format!("--remap-path-prefix={}/=", workspace.display()));
-	cargo.extend(["--config".into(), format!("profile.dev.rustflags=[{remap}]")]);
 	// getrandom 0.3 before 0.3.4 takes its backend from a cfg beside the feature, which
 	// the others ignore.
 	if picks
@@ -103,6 +101,7 @@ pub(crate) fn root(manifest: &Path, package: &str, dir: &Path, cargo: &[String])
 	Ok(Some(Root {
 		manifest: dir.join("Cargo.toml"),
 		cargo,
+		workspace,
 	}))
 }
 

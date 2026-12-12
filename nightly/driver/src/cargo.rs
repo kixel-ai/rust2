@@ -181,6 +181,14 @@ impl Wrap {
 				if std::env::var_os("MBX_INCREMENTAL").is_none() {
 					cmd.env("MBX_INCREMENTAL", "1");
 				}
+				// The driver takes cargo's wrapper, so it keeps a cache already there, such as
+				// vango-shim, to hand the crates it does not select.
+				match std::env::var_os("RUSTC_WRAPPER")
+					.filter(|cache| !cache.is_empty() && !crate::rustc::same_path(Path::new(cache), exe))
+				{
+					Some(cache) => cmd.env(crate::rustc::CACHE, cache),
+					None => cmd.env_remove(crate::rustc::CACHE),
+				};
 				cmd.env("RUSTC_WRAPPER", exe)
 			}
 			// Only a wrapper in the environment wraps rustc, whatever cargo's config names: a
@@ -188,6 +196,7 @@ impl Wrap {
 			// such as the tests mbx runs, the session's wrapper stays, since a nested shim
 			// passes cargo through without setting one.
 			Wrap::Workspace => cmd
+				.env_remove(crate::rustc::CACHE)
 				.env("RUSTC", rustc(exe))
 				.env(crate::rustc::RUSTC, exe)
 				.env("RUSTC_WORKSPACE_WRAPPER", exe)

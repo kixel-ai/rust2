@@ -82,4 +82,6 @@ pub(crate) mod env {
 	pub(crate) const CENSUS: &str = "RUST2_TS_CENSUS";
 	/// A sysroot of std checked for translation, which flake.nix builds once per toolchain.
 	pub(crate) const SYSROOT: &str = "RUST2_TS_SYSROOT";
+	/// The workspace of a package checked through a browser root, absolute, or empty for none.
+	pub(crate) const WORKSPACE: &str = "RUST2_TS_WORKSPACE";
 }
