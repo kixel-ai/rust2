@@ -23,6 +23,33 @@ impl Harness {
 	}
 
 	fn with_budget(budget: u64) -> Self {
+		Self::with_config(|config| config.byte_budget = budget)
+	}
+
+	/// A harness whose daemon also serves its store as a hub, granting `token` the local namespace.
+	fn hub(token: &str) -> (Self, String) {
+		let digest = vango_cache::Hasher::new().update(token.as_bytes()).finalize();
+		let grants = format!(r#"{{"{digest}": {{"read": ["local"], "write": ["local"]}}}}"#);
+		let (sender, address) = std::sync::mpsc::channel();
+		let harness = Self::with_daemon(
+			|config| {
+				config.hub = Some(vango_cache::Hub {
+					listen: "127.0.0.1:0".parse().unwrap(),
+					tokens: vango_cache::Hub::tokens(&grants).unwrap(),
+					oidc: None,
+				});
+			},
+			move |daemon| sender.send(daemon.hub_addr().unwrap()).unwrap(),
+		);
+		let address = address.recv().unwrap();
+		(harness, format!("http://{address}"))
+	}
+
+	fn with_config(configure: impl FnOnce(&mut Config)) -> Self {
+		Self::with_daemon(configure, |_| {})
+	}
+
+	fn with_daemon(configure: impl FnOnce(&mut Config), bound: impl FnOnce(&Daemon) + Send + 'static) -> Self {
 		let mut builder = tempfile::Builder::new();
 		#[cfg(unix)]
 		{
@@ -32,8 +59,9 @@ impl Harness {
 		let dir = builder.prefix("vango").tempdir().unwrap();
 		let root = fixture::write(&dir.path().join("ws"));
 		let socket = dir.path().join("vango.sock");
-		let config = Config::local(dir.path().join("cache"), budget, Endpoint::at(&socket).unwrap());
-		let (ready, bound) = std::sync::mpsc::channel();
+		let mut config = Config::local(dir.path().join("cache"), 1 << 30, Endpoint::at(&socket).unwrap());
+		configure(&mut config);
+		let (ready, started) = std::sync::mpsc::channel();
 		std::thread::spawn(move || {
 			let runtime = tokio::runtime::Builder::new_current_thread()
 				.enable_all()
@@ -41,11 +69,12 @@ impl Harness {
 				.unwrap();
 			runtime.block_on(async {
 				let daemon = Daemon::bind(config).unwrap();
+				bound(&daemon);
 				ready.send(()).unwrap();
 				daemon.serve().await.unwrap();
 			});
 		});
-		bound.recv().unwrap();
+		started.recv().unwrap();
 		Self {
 			_dir: dir,
 			root,
@@ -451,4 +480,24 @@ fn only_clippy_wraps_and_never_in_release() {
 		.unwrap();
 	assert!(!other.status.success());
 	assert!(String::from_utf8_lossy(&other.stderr).contains("only `clippy-driver`"));
+}
+
+#[test]
+fn a_cold_daemon_restores_the_whole_graph_from_its_remote() {
+	let (hub, url) = Harness::hub("secret");
+	let cold = hub.vango(&["test", "--workspace", "--no-run"]);
+	let (_, _, ran) = Harness::counts(&cold);
+	assert!(ran > 0);
+
+	// Another host's daemon, empty, with the hub as its remote, restores every action into a checkout at
+	// the same path, as CI runners share one.
+	let token = hub.root.parent().unwrap().join("token");
+	fs::write(&token, "secret").unwrap();
+	let remote = vango_cache::Remote::hub(&url, token).unwrap();
+	let peer = Harness::with_config(|config| config.remote = Some(remote));
+	fs::remove_dir_all(hub.root.join("target/vango")).unwrap();
+	let mut command = peer.command(&["test", "--workspace", "--no-run", "-v"]);
+	let warm = command.current_dir(&hub.root).output().unwrap();
+	assert!(warm.status.success(), "{}", String::from_utf8_lossy(&warm.stderr));
+	assert_eq!(Harness::counts(&warm), (0, ran, 0), "{}", String::from_utf8_lossy(&warm.stderr));
 }
