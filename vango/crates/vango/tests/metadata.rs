@@ -1,6 +1,10 @@
 //! Differential test: the package graph vango reads from manifests and `Cargo.lock` must equal
 //! `cargo metadata`'s, on the fixture and on this repository's own workspaces.
 
+#[expect(
+	dead_code,
+	reason = "these tests build for the host only, so they never name its triple"
+)]
 mod fixture;
 
 use std::{

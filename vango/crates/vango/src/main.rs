@@ -101,6 +101,9 @@ struct Common {
 	all_features: bool,
 	#[arg(long)]
 	no_default_features: bool,
+	/// Cross-compile for this target triple, overriding `build.target`.
+	#[arg(long)]
+	target: Option<String>,
 	/// The workspace or package manifest to build.
 	#[arg(long)]
 	manifest_path: Option<PathBuf>,
@@ -154,6 +157,16 @@ fn run(cli: Cli) -> Result<ExitCode> {
 			args,
 		} => {
 			let session = load(&common, UnitCommand::Test)?;
+			if !no_run {
+				// Only the platforms tests run on can need a runner; a proc macro's tests run on the host.
+				for &root in &session.graph.roots {
+					let unit = &session.graph.units[root];
+					if matches!(unit.mode, unit::Mode::Test | unit::Mode::Doctest) {
+						let platform = session.toolchain.platform(unit.kind);
+						session.config.validate_runner(&platform.triple, &platform.cfg)?;
+					}
+				}
+			}
 			let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
 			let outputs = exec::run(&session, &cache)?;
 			if no_run {
@@ -202,7 +215,8 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	if common.release && config.lint_driver.is_some() {
 		anyhow::bail!("vango does not run `RUSTC_WORKSPACE_WRAPPER` in `--release`; unset it for release builds");
 	}
-	let toolchain = Toolchain::probe(&config, &workspace.root)?;
+	let target = config::select_target(common.target.as_deref(), &config.target)?;
+	let toolchain = Toolchain::probe(&config, &workspace.root, target)?;
 	let roots = select(&workspace, common, &cwd)?;
 	let request = Request {
 		features: common.features.clone(),
@@ -212,22 +226,20 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let resolved = feature::resolve(
 		&workspace,
 		&toolchain.host,
-		&toolchain.cfg,
+		toolchain.platform(unit::CompileKind::Target),
 		&roots,
 		&request,
 		command == UnitCommand::Test,
 	)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
-	let graph = unit::build(
-		&workspace,
-		&resolved,
-		&profiles,
+	let options = unit::Options {
 		command,
-		common.release,
+		release: common.release,
+		cross: toolchain.target.is_some(),
 		// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
-		config.panic_abort_tests && toolchain.unstable,
-		&roots,
-	)?;
+		abort_tests: config.panic_abort_tests && toolchain.unstable,
+	};
+	let graph = unit::build(&workspace, &resolved, &profiles, &options, &roots)?;
 	let profile_dir = graph
 		.units
 		.first()
