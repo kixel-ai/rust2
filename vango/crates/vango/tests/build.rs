@@ -23,6 +23,33 @@ impl Harness {
 	}
 
 	fn with_budget(budget: u64) -> Self {
+		Self::with_config(|config| config.byte_budget = budget)
+	}
+
+	/// A harness whose daemon also serves its store as a hub, granting `token` the local namespace.
+	fn hub(token: &str) -> (Self, String) {
+		let digest = vango_cache::Hasher::new().update(token.as_bytes()).finalize();
+		let grants = format!(r#"{{"{digest}": {{"read": ["local"], "write": ["local"]}}}}"#);
+		let (sender, address) = std::sync::mpsc::channel();
+		let harness = Self::with_daemon(
+			|config| {
+				config.hub = Some(vango_cache::Hub {
+					listen: "127.0.0.1:0".parse().unwrap(),
+					tokens: vango_cache::Hub::tokens(&grants).unwrap(),
+					oidc: None,
+				});
+			},
+			move |daemon| sender.send(daemon.hub_addr().unwrap()).unwrap(),
+		);
+		let address = address.recv().unwrap();
+		(harness, format!("http://{address}"))
+	}
+
+	fn with_config(configure: impl FnOnce(&mut Config)) -> Self {
+		Self::with_daemon(configure, |_| {})
+	}
+
+	fn with_daemon(configure: impl FnOnce(&mut Config), bound: impl FnOnce(&Daemon) + Send + 'static) -> Self {
 		let mut builder = tempfile::Builder::new();
 		#[cfg(unix)]
 		{
@@ -32,8 +59,9 @@ impl Harness {
 		let dir = builder.prefix("vango").tempdir().unwrap();
 		let root = fixture::write(&dir.path().join("ws"));
 		let socket = dir.path().join("vango.sock");
-		let config = Config::local(dir.path().join("cache"), budget, Endpoint::at(&socket).unwrap());
-		let (ready, bound) = std::sync::mpsc::channel();
+		let mut config = Config::local(dir.path().join("cache"), 1 << 30, Endpoint::at(&socket).unwrap());
+		configure(&mut config);
+		let (ready, started) = std::sync::mpsc::channel();
 		std::thread::spawn(move || {
 			let runtime = tokio::runtime::Builder::new_current_thread()
 				.enable_all()
@@ -41,11 +69,12 @@ impl Harness {
 				.unwrap();
 			runtime.block_on(async {
 				let daemon = Daemon::bind(config).unwrap();
+				bound(&daemon);
 				ready.send(()).unwrap();
 				daemon.serve().await.unwrap();
 			});
 		});
-		bound.recv().unwrap();
+		started.recv().unwrap();
 		Self {
 			_dir: dir,
 			root,
@@ -438,4 +467,229 @@ fn refused_commit_keeps_the_local_result() {
 	let output = harness.vango(&["build", "-p", "helper"]);
 	assert!(String::from_utf8_lossy(&output.stderr).contains("warning:"));
 	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (1, 0, 0));
+}
+
+/// The `clippy-driver` beside the toolchain running the tests.
+fn clippy_driver() -> std::ffi::OsString {
+	std::env::var_os("RUSTC_WORKSPACE_WRAPPER").unwrap_or_else(|| "clippy-driver".into())
+}
+
+#[test]
+fn clippy_warnings_replay_from_the_cache_under_deny() {
+	let harness = Harness::new();
+	// `needless_return` is a clippy lint rustc never reports.
+	fs::write(
+		harness.root.join("helper/src/lib.rs"),
+		"//! Lints only clippy reports.\n\n/// One.\npub fn one() -> u32 {\n\treturn 1;\n}\n",
+	)
+	.unwrap();
+	let build = |deny: bool| {
+		let mut command = harness.command(&["build", "-p", "helper"]);
+		command.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver());
+		if deny {
+			command.env("CARGO_BUILD_WARNINGS", "deny");
+		}
+		command.output().unwrap()
+	};
+	let warned = |output: &Output| String::from_utf8_lossy(&output.stderr).contains("clippy::needless_return");
+
+	// An agent's warn run compiles once and reports the lint.
+	let warn = build(false);
+	assert!(warn.status.success(), "{}", String::from_utf8_lossy(&warn.stderr));
+	assert!(warned(&warn));
+	assert_eq!(Harness::counts(&warn), (0, 0, 1));
+
+	// CI's deny run shares its key: the replayed lint fails it with nothing rebuilt.
+	let deny = build(true);
+	assert!(!deny.status.success());
+	assert!(warned(&deny));
+	assert_eq!(Harness::counts(&deny), (1, 0, 0));
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	let deny = build(true);
+	assert!(!deny.status.success());
+	assert!(warned(&deny));
+	assert_eq!(Harness::counts(&deny), (0, 1, 0));
+
+	// Plain rustc keys apart from clippy and reports nothing.
+	let plain = harness.vango(&["build", "-p", "helper"]);
+	assert!(!warned(&plain));
+	assert_eq!(Harness::counts(&plain), (0, 0, 1));
+}
+
+/// `clippy_driver()` as an absolute path, found on `PATH` if bare.
+fn clippy_driver_path() -> PathBuf {
+	let driver = PathBuf::from(clippy_driver());
+	if driver.is_absolute() {
+		return driver;
+	}
+	std::env::split_paths(&std::env::var_os("PATH").unwrap())
+		.map(|dir| dir.join(&driver))
+		.find(|path| path.is_file())
+		.expect("clippy-driver on PATH")
+}
+
+#[test]
+fn clippy_results_key_on_the_config_clippy_selects() {
+	let harness = Harness::new();
+	let build = || {
+		let output = harness
+			.command(&["build", "-p", "helper"])
+			.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	assert_eq!(build(), (0, 0, 1));
+	assert_eq!(build(), (1, 0, 0));
+	// A first config, then a nearer one that shadows it, each change what clippy reads, though its
+	// dep-info never named the files it found absent.
+	fs::write(harness.root.join("clippy.toml"), "too-many-arguments-threshold = 3\n").unwrap();
+	assert_eq!(build(), (0, 0, 1));
+	fs::write(
+		harness.root.join("helper/.clippy.toml"),
+		"too-many-arguments-threshold = 4\n",
+	)
+	.unwrap();
+	assert_eq!(build(), (0, 0, 1));
+	// Removing the nearer one selects the root config again, whose result the cache still holds.
+	fs::remove_file(harness.root.join("helper/.clippy.toml")).unwrap();
+	assert_eq!(build(), (0, 1, 0));
+
+	// `[env]` points clippy elsewhere, where a shadowing config appears later.
+	fs::create_dir_all(harness.root.join(".cargo")).unwrap();
+	fs::write(
+		harness.root.join(".cargo/config.toml"),
+		"[env]\nCLIPPY_CONF_DIR = \"lint\"\n",
+	)
+	.unwrap();
+	fs::create_dir_all(harness.root.join("lint")).unwrap();
+	fs::write(
+		harness.root.join("lint/clippy.toml"),
+		"too-many-arguments-threshold = 5\n",
+	)
+	.unwrap();
+	assert_eq!(build(), (0, 0, 1));
+	fs::write(
+		harness.root.join("lint/.clippy.toml"),
+		"too-many-arguments-threshold = 6\n",
+	)
+	.unwrap();
+	assert_eq!(build(), (0, 0, 1));
+}
+
+#[cfg(unix)]
+#[test]
+fn clippy_results_key_on_its_release_not_its_path() {
+	let harness = Harness::new();
+	let build = |driver: &Path| {
+		let output = harness
+			.command(&["build", "-p", "helper"])
+			.env("RUSTC_WORKSPACE_WRAPPER", driver)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	let driver = clippy_driver_path();
+	assert_eq!(build(&driver), (0, 0, 1));
+	// The same release at another path, as another host installs it, restores the result.
+	let elsewhere = harness.root.parent().unwrap().join("bin/clippy-driver");
+	fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
+	std::os::unix::fs::symlink(&driver, &elsewhere).unwrap();
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	assert_eq!(build(&elsewhere), (0, 1, 0));
+}
+
+#[test]
+fn clippy_wraps_only_workspace_members() {
+	let harness = Harness::new();
+	// A path dependency outside the workspace directory is no member, so clippy never wraps it.
+	let outside = harness.root.parent().unwrap().join("outside");
+	fs::create_dir_all(outside.join("src")).unwrap();
+	fs::write(
+		outside.join("Cargo.toml"),
+		"[package]\nname = \"outside\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	)
+	.unwrap();
+	fs::write(outside.join("src/lib.rs"), "pub fn two() -> u32 {\n\treturn 2;\n}\n").unwrap();
+	// Cargo hands the workspace wrapper to no non-member's build script.
+	fs::write(
+		outside.join("build.rs"),
+		r#"fn main() {
+	println!("cargo::rerun-if-env-changed=RUSTC_WORKSPACE_WRAPPER");
+	assert!(std::env::var_os("RUSTC_WORKSPACE_WRAPPER").is_none());
+}"#,
+	)
+	.unwrap();
+	let manifest = harness.root.join("helper/Cargo.toml");
+	let text = fs::read_to_string(&manifest).unwrap();
+	fs::write(
+		&manifest,
+		format!("{text}\n[dependencies]\noutside = {{ path = \"../../outside\" }}\n"),
+	)
+	.unwrap();
+	let status = fixture::cargo()
+		.args(["generate-lockfile", "--offline"])
+		.current_dir(&harness.root)
+		.status()
+		.unwrap();
+	assert!(status.success());
+
+	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (0, 0, 4));
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	let output = harness
+		.command(&["build", "-p", "helper"])
+		.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	// The dependency and its build script restore from the plain build, and its `needless_return` is
+	// never linted.
+	assert_eq!(Harness::counts(&output), (0, 3, 1));
+	assert!(!String::from_utf8_lossy(&output.stderr).contains("needless_return"));
+}
+
+#[test]
+fn only_clippy_wraps_and_never_in_release() {
+	let harness = Harness::new();
+	let release = harness
+		.command(&["build", "-p", "helper", "--release"])
+		.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
+		.output()
+		.unwrap();
+	assert!(!release.status.success());
+	assert!(String::from_utf8_lossy(&release.stderr).contains("--release"));
+	let other = harness
+		.command(&["build", "-p", "helper"])
+		.env("RUSTC_WORKSPACE_WRAPPER", "/bin/true")
+		.output()
+		.unwrap();
+	assert!(!other.status.success());
+	assert!(String::from_utf8_lossy(&other.stderr).contains("only `clippy-driver`"));
+}
+
+#[test]
+fn a_cold_daemon_restores_the_whole_graph_from_its_remote() {
+	let (hub, url) = Harness::hub("secret");
+	let cold = hub.vango(&["test", "--workspace", "--no-run"]);
+	let (_, _, ran) = Harness::counts(&cold);
+	assert!(ran > 0);
+
+	// Another host's daemon, empty, with the hub as its remote, restores every action into a checkout at
+	// the same path, as CI runners share one.
+	let token = hub.root.parent().unwrap().join("token");
+	fs::write(&token, "secret").unwrap();
+	let remote = vango_cache::Remote::hub(&url, token).unwrap();
+	let peer = Harness::with_config(|config| config.remote = Some(remote));
+	fs::remove_dir_all(hub.root.join("target/vango")).unwrap();
+	let mut command = peer.command(&["test", "--workspace", "--no-run", "-v"]);
+	let warm = command.current_dir(&hub.root).output().unwrap();
+	assert!(warm.status.success(), "{}", String::from_utf8_lossy(&warm.stderr));
+	assert_eq!(
+		Harness::counts(&warm),
+		(0, ran, 0),
+		"{}",
+		String::from_utf8_lossy(&warm.stderr)
+	);
 }

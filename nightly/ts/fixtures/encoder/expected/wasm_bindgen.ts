@@ -240,6 +240,75 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Prom
  * given message if the `T` value is unavailable (e.g. an `Option<T>` is
  * `None`).
  */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_AudioDecoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_AudioDecoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_AudioEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_AudioEncoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoDecoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoDecoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
 export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
 	if (self !== undefined) {
 		return self;
@@ -287,6 +356,75 @@ export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Prom
  * `None`).
  */
 export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_AudioDecoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_AudioDecoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_AudioEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_AudioEncoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
+	if (self !== undefined) {
+		return self;
+	}
+	const loc: rs.Location = caller;
+	const _10: string = loc.file;
+	const _12: rs.u32 = loc.line;
+	const _14: rs.u32 = loc.col;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, message);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _10);
+	const _19: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_12, f);
+	const args3 = [_17, _18, _19, (f: rs.Formatter) => rs.u32Display(_14, f)];
+	const _6: rs.String = rs.fmtFormat([args3[0], " (", args3[1], ":", args3[2], ":", args3[3], ")"]);
+	const msg: rs.String = _6;
+	const _24: string = msg.v;
+	rs.jsThrow(new rs.global.Error(_24));
+}
+
+/**
+ * Unwrap this container's `T` value, or throw an error to JS with the
+ * given message if the `T` value is unavailable (e.g. an `Option<T>` is
+ * `None`).
+ */
+export function expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoDecoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoDecoderSupport(self: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined, message: string, caller: rs.Location): (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> {
 	if (self !== undefined) {
 		return self;
 	}

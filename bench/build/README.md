@@ -293,6 +293,33 @@ Current Blaze builds no moq-relay, so no edit of it is supported:
 - 0.20261127.0 (stable) and 0.20261127.1 (canary) on `mini`: blaze reads no `Cargo.lock` in which a crate depends on its own published version, as moq-auth's tests do (`moq-auth 0.2.1` names two packages).
   With those two dev-dependencies removed, the build stops at 183 errors (stable) and 149 (canary): usage-derive, which moq's CLI and config derive with, compiles to a WebAssembly proc macro Wasmtime refuses ("too many locals"), 62 imports in moq-congestion do not resolve, kio gets two borrow errors rustc does not report (stable only), crossbeam-epoch's names fail (canary only), and 10 moq-cli examples are refused for a `path` outside the package.
 
+## vango against cargo
+
+[vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
+
+```bash
+bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<corpus>/report.md
+bench/build/vango.sh moq
+```
+
+Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
+
+| run | moq instructions | moq CPU-s | moq daemon CPU-s | moq wall s | rust2 instructions | rust2 wall s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| cargo cold | 1940 | 350 | | 36.8 | 599 | 10.1 |
+| cargo with clippy, after it | 1090 | 156 | | 24.5 | 117 | 2.5 |
+| vango cold | 1947 | 340 | 2.6 | 41.2 | 600 | 12.2 |
+| vango no-op | 7 | 1.4 | 0 | 0.6 | 2 | 0.2 |
+| vango warm, own daemon | 7 | 2.6 | 0.2 | 1.5 | 2 | 0.6 |
+| vango warm, peer over hub | 7 | 2.3 | 6.9 | 7.2 | 2 | 1.5 |
+| vango with clippy, after it | 1096 | 155 | 0.9 | 29.0 | 118 | 3.4 |
+| vango clippy deny, wiped target | 8 | 2.4 | 0.2 | 1.3 | 2 | 0.6 |
+
+- Every one of moq's 6479 tests and rust2's 129 has the same outcome under both tools, none failing.
+- A cold vango build costs what cargo's does in instructions, both running the same rustc commands, but takes 12% (moq) to 21% (rust2) longer in wall time: it starts a dependent only once its dependency's whole compile ends, where cargo starts it once the metadata is written, which [metadata pipelining](/quest/m1/vango/metadata-pipelining.md) adds. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
+- A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
+- A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
+
 ## Nix builds for moq
 
 Decided on 2026-10-26: moq explores crate2nix, and keeps its crane layers as they are.

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xe1a0e84210079ba0ULL)
+#define API_CONTRACT ((uint64_t)0xfc444661f6873222ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -186,6 +186,16 @@ typedef struct api_vec_Badged {
 	void *owner;
 } api_vec_Badged;
 void api_vec_Badged_free(api_vec_Badged vec);
+typedef struct api_Cell {
+	uint32_t row;
+	uint32_t col;
+} api_Cell;
+typedef struct api_vec_Cell {
+	const api_Cell *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Cell;
+void api_vec_Cell_free(api_vec_Cell vec);
 typedef struct api_vec_Counter {
 	api_Counter *const *ptr;
 	size_t len;
@@ -343,6 +353,26 @@ typedef struct api_vec_tls_Codec {
 	void *owner;
 } api_vec_tls_Codec;
 void api_vec_tls_Codec_free(api_vec_tls_Codec vec);
+typedef struct api_tuple_Cell_f64 {
+	api_Cell _0;
+	double _1;
+} api_tuple_Cell_f64;
+typedef struct api_vec_tuple_Cell_f64 {
+	const api_tuple_Cell_f64 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Cell_f64;
+void api_vec_tuple_Cell_f64_free(api_vec_tuple_Cell_f64 vec);
+typedef struct api_tuple_Cell_u32 {
+	api_Cell _0;
+	uint32_t _1;
+} api_tuple_Cell_u32;
+typedef struct api_vec_tuple_Cell_u32 {
+	const api_tuple_Cell_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Cell_u32;
+void api_vec_tuple_Cell_u32_free(api_vec_tuple_Cell_u32 vec);
 typedef struct api_tuple_Counter_Refusal {
 	api_Counter *_0;
 	api_Refusal *_1;
@@ -437,6 +467,16 @@ typedef struct api_vec_tuple_u32_u32 {
 	void *owner;
 } api_vec_tuple_u32_u32;
 void api_vec_tuple_u32_u32_free(api_vec_tuple_u32_u32 vec);
+typedef struct api_tuple_u32_vec_tuple_u32_u32 {
+	uint32_t _0;
+	api_vec_tuple_u32_u32 _1;
+} api_tuple_u32_vec_tuple_u32_u32;
+typedef struct api_vec_tuple_u32_vec_tuple_u32_u32 {
+	const api_tuple_u32_vec_tuple_u32_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_u32_vec_tuple_u32_u32;
+void api_vec_tuple_u32_vec_tuple_u32_u32_free(api_vec_tuple_u32_vec_tuple_u32_u32 vec);
 typedef struct api_vec_u16 {
 	const uint16_t *ptr;
 	size_t len;
@@ -455,6 +495,12 @@ typedef struct api_vec_u64 {
 	void *owner;
 } api_vec_u64;
 void api_vec_u64_free(api_vec_u64 vec);
+typedef struct api_vec_vec_tuple_Cell_u32 {
+	const api_vec_tuple_Cell_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_tuple_Cell_u32;
+void api_vec_vec_tuple_Cell_u32_free(api_vec_vec_tuple_Cell_u32 vec);
 typedef struct api_vec_vec_u32 {
 	const api_vec_u32 *ptr;
 	size_t len;
@@ -555,6 +601,10 @@ typedef struct api_option_option_u32 {
 	bool some;
 	api_option_u32 value;
 } api_option_option_u32;
+typedef struct api_option_option_vec_Cell {
+	bool some;
+	api_vec_Cell value;
+} api_option_option_vec_Cell;
 typedef struct api_polar_Point {
 	uint8_t turns;
 	uint32_t distance;
@@ -712,6 +762,15 @@ typedef struct api_tuple_u32_option_Badge {
 	uint32_t _0;
 	api_Badge *_1;
 } api_tuple_u32_option_Badge;
+typedef struct api_tuple_u32_vec_Cell {
+	uint32_t _0;
+	api_vec_Cell _1;
+} api_tuple_u32_vec_Cell;
+typedef struct api_result_vec_Cell_string {
+	bool ok;
+	api_vec_Cell value;
+	std_buf error;
+} api_result_vec_Cell_string;
 typedef struct api_Parcel {
 	api_Mark *mark;
 	std_buf payload;
@@ -936,6 +995,33 @@ typedef struct api_Walk {
 	uint32_t taken;
 	std_buf last;
 } api_Walk;
+typedef enum api_Marks_tag {
+	API_MARKS_BLANK = 0,
+	API_MARKS_CELLS = 1,
+} api_Marks_tag;
+typedef struct api_Marks_Cells {
+	api_vec_Cell _0;
+} api_Marks_Cells;
+typedef struct api_Marks {
+	api_Marks_tag tag;
+	union {
+		api_Marks_Cells cells;
+	};
+} api_Marks;
+typedef struct api_Grid {
+	api_vec_tuple_string_u32 named;
+	api_vec_tuple_Cell_u32 cells;
+	api_vec_Cell marked;
+	api_vec_tuple_u32_vec_tuple_u32_u32 links;
+	api_vec_vec_tuple_Cell_u32 layers;
+	api_vec_tuple_Cell_f64 weights;
+	api_vec_Cell spare;
+	api_option_option_vec_Cell layered;
+	api_result_vec_Cell_string outcome;
+	api_tuple_u32_vec_Cell pair;
+	api_vec_Cell path;
+	api_Marks marks;
+} api_Grid;
 typedef struct api_polar_Turn {
 	uint8_t part;
 } api_polar_Turn;
@@ -1757,6 +1843,13 @@ bool api_Walk_eq(const api_Walk *a, const api_Walk *b);
 API_MUST_USE std_buf api_Walk_debug(const api_Walk *self);
 API_MUST_USE api_Walk api_Walk_default(void);
 uint32_t api_Walk_step(api_Walk *self, uint32_t n, std_buf last);
+void api_Cell_free(api_Cell *self);
+bool api_Cell_eq(const api_Cell *a, const api_Cell *b);
+uint64_t api_Cell_hash(const api_Cell *self);
+API_MUST_USE std_buf api_Cell_debug(const api_Cell *self);
+void api_Grid_free(api_Grid *self);
+bool api_Grid_eq(const api_Grid *a, const api_Grid *b);
+API_MUST_USE std_buf api_Grid_debug(const api_Grid *self);
 void api_polar_Point_free(api_polar_Point *self);
 bool api_polar_Point_eq(const api_polar_Point *a, const api_polar_Point *b);
 API_MUST_USE std_buf api_polar_Point_debug(const api_polar_Point *self);
@@ -1896,6 +1989,9 @@ void api_Lamp_free(api_Lamp *self);
 bool api_Lamp_eq(const api_Lamp *a, const api_Lamp *b);
 API_MUST_USE std_buf api_Lamp_debug(const api_Lamp *self);
 bool api_Lamp_toggle(api_Lamp *self);
+void api_Marks_free(api_Marks *self);
+bool api_Marks_eq(const api_Marks *a, const api_Marks *b);
+API_MUST_USE std_buf api_Marks_debug(const api_Marks *self);
 void api_clash_Candidate_free(api_clash_Candidate *self);
 bool api_clash_Candidate_eq(const api_clash_Candidate *a, const api_clash_Candidate *b);
 API_MUST_USE std_buf api_clash_Candidate_debug(const api_clash_Candidate *self);
@@ -4192,6 +4288,8 @@ uint64_t api_sum_triples(api_vec_vec_u32 v);
 std_u128 api_negated_wide(std_u128 v);
 API_MUST_USE api_vec_tuple_string_u32 api_word_counts(std_buf text);
 uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);
+API_MUST_USE api_Grid api_grid(uint32_t n);
+bool api_same_grid(api_Grid a, api_Grid b);
 API_MUST_USE api_vec_tuple_u32_u32 api_doubled_counts(api_vec_tuple_u32_u32 counts);
 API_MUST_USE api_Book *api_thicker(const api_Book *a, const api_Book *b, std_status *status);
 std_ref api_thicker_ref(std_ref a, std_ref b, std_status *status);

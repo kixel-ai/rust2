@@ -1,3 +1,9 @@
+bytemuck-1.25.2/src/internal.rs:146:6: a cast from `*const ()` to `usize`, between a pointer and an integer
+bytemuck-1.25.2/src/internal.rs:360:23: erasing a pointer to `u8` requires an allocation's pointer or null
+bytemuck-1.25.2/src/internal.rs:364:17: `raw::from_raw_parts`: raw pointer dereference is not supported
+bytemuck-1.25.2/src/internal.rs:364:45: a cast from a pointer to `u8` to one to `f32`, which reads the bytes of one type as another
+bytemuck-1.25.2/src/internal.rs:370:17: `raw::from_raw_parts`: raw pointer dereference is not supported
+bytemuck-1.25.2/src/internal.rs:370:45: a cast from a pointer to `u8` to one to `f32`, which reads the bytes of one type as another
 reject/src/alloc.rs:addressed+1:17: a pointer's address, which JS has no counterpart of
 reject/src/alloc.rs:alloc_leaked+1:15: `std::alloc::Layout::new` is not supported
 reject/src/alloc.rs:alloc_leaked+4:11: `std::alloc::alloc` is not supported
@@ -151,6 +157,8 @@ reject/src/buffers.rs:sliced_elsewhere+4:47: `Bytes::slice_ref` of bytes the bod
 reject/src/buffers.rs:sliced_reassigned+4:4: `Bytes::slice_ref` of bytes the body doesn't show it borrowed from that `Bytes`'s storage, through `Deref`, `as_ref`, or a slice of one, which JS may keep apart where Rust shares them
 reject/src/buffers.rs:sliced_swapped+8:4: `Bytes::slice_ref` of bytes the body doesn't show it borrowed from that `Bytes`'s storage, through `Deref`, `as_ref`, or a slice of one, which JS may keep apart where Rust shares them
 reject/src/buffers.rs:sliced_swapped+8:33: `Bytes::slice_ref` of bytes the body doesn't show it borrowed from that `Bytes`'s storage, through `Deref`, `as_ref`, or a slice of one, which JS may keep apart where Rust shares them
+reject/src/casts.rs:cast_returned+1:2: a cast of numbers into bytes, which JS copies, kept where no variable of the function holds it, such as in memory a parameter points at or in what the function returns, so the copy is never written back
+reject/src/casts.rs:casts_kept+3:13: a cast of numbers into bytes, which JS copies, that may still be used once the call makes another, which the variable written back from holds instead
 reject/src/clones.rs:given_slots+6:2: raw pointer dereference is not supported
 reject/src/clones.rs:greatest_slot+8:3: raw pointer dereference is not supported
 reject/src/clones.rs:greatest_slot+9:3: raw pointer dereference is not supported

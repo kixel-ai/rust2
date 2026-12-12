@@ -600,6 +600,31 @@ public struct Walk: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public static func `default`() -> Walk
 	@inlinable public mutating func step(_ n: Swift.UInt32, _ last: Swift.String) -> Swift.UInt32
 }
+public struct Cell: Sendable, CustomDebugStringConvertible, Hashable {
+	public var row: Swift.UInt32
+	public var col: Swift.UInt32
+	@inlinable public init(row: Swift.UInt32, col: Swift.UInt32)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: Cell, b: Cell) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
+public struct Grid: Sendable, CustomDebugStringConvertible, Equatable {
+	public var named: [(Swift.String, Swift.UInt32)]
+	public var cells: [(Cell, Swift.UInt32)]
+	public var marked: [Cell]
+	public var links: [Swift.UInt32: [(Swift.UInt32, Swift.UInt32)]]
+	public var layers: [[(Cell, Swift.UInt32)]]
+	public var weights: [(Cell, Swift.Double)]
+	public var spare: [Cell]?
+	public var layered: Option<[Cell]>?
+	public var outcome: RustResult<[Cell], Swift.String>
+	public var pair: (Swift.UInt32, [Cell])
+	public var path: [Cell]
+	public var marks: Marks
+	@inlinable public init(named: [(Swift.String, Swift.UInt32)], cells: [(Cell, Swift.UInt32)], marked: [Cell], links: [Swift.UInt32: [(Swift.UInt32, Swift.UInt32)]], layers: [[(Cell, Swift.UInt32)]], weights: [(Cell, Swift.Double)], spare: [Cell]?, layered: Option<[Cell]>?, outcome: RustResult<[Cell], Swift.String>, pair: (Swift.UInt32, [Cell]), path: [Cell], marks: Marks)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: Grid, b: Grid) -> Swift.Bool
+}
 public struct PolarPoint: Sendable, CustomDebugStringConvertible, Equatable {
 	public var turns: Swift.UInt8
 	public var distance: Swift.UInt32
@@ -868,6 +893,12 @@ public enum Lamp: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Lamp, b: Lamp) -> Swift.Bool
 	@inlinable public mutating func toggle() -> Swift.Bool
+}
+public enum Marks: Sendable, CustomDebugStringConvertible, Equatable {
+	case blank
+	case cells([Cell])
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: Marks, b: Marks) -> Swift.Bool
 }
 public enum ClashCandidate: Sendable, CustomDebugStringConvertible, Equatable {
 	case none
@@ -2133,6 +2164,8 @@ public let WORD: Swift.UInt
 @inlinable public func negatedWide(_ v: I128) -> I128
 @inlinable public func wordCounts(_ text: Swift.String) -> [(Swift.String, Swift.UInt32)]
 @inlinable public func countOf(_ counts: [(Swift.String, Swift.UInt32)], _ word: Swift.String) -> Swift.UInt32
+@inlinable public func grid(_ n: Swift.UInt32) -> Grid
+@inlinable public func sameGrid(_ a: Grid, _ b: Grid) -> Swift.Bool
 @inlinable public func doubledCounts(_ counts: [Swift.UInt32: Swift.UInt32]) -> [Swift.UInt32: Swift.UInt32]
 @inlinable public func thicker(_ a: borrowing Book, _ b: borrowing Book) throws -> Book
 @inlinable public func firstOver(_ shelf: borrowing Shelf, _ than: borrowing Book) throws -> Book

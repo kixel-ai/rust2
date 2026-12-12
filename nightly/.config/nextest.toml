@@ -37,20 +37,27 @@ slow-timeout = { period = "60s", terminate-after = 2 }
 filter = "package(rust2-ffi-tests) & test(=corpus::nightly)"
 slow-timeout = { period = "60s", terminate-after = 100 }
 
-# Keep the seed range and replay command in the nightly log even on a pass.
+# Keep the seed range and replay command, or the fuzzer's salt and coverage, in the nightly
+# log even on a pass.
 [[profile.nightly.overrides]]
-filter = "package(rust2-ffi-tests) & (test(=api_protocol_nightly) | test(=api_go_protocol_nightly))"
+filter = "(package(rust2-ffi-tests) & (test(=api_protocol_nightly) | test(=api_go_protocol_nightly))) | (package(rust2-ts-tests) & test(=codec_fuzz))"
 success-output = "immediate"
 
 [[profile.nightly.overrides]]
 filter = "all()"
 slow-timeout = { period = "60s", terminate-after = 50 }
 
-# The encoder's snapshot test and its Chromium run share one translation step's output, which
-# two processes would write at once under `--run-ignored all`.
+# The encoder's snapshot test and its Chromium run, and the codec's differential test and its
+# fuzzer, each share one translation step's output, which two processes would write at once
+# under `--run-ignored all`.
 [test-groups]
 ts-encoder = { max-threads = 1 }
+ts-codec = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = "package(rust2-ts-tests) & binary(fixtures) & (test(=encoder) | test(=encoder_snapshot))"
 test-group = "ts-encoder"
+
+[[profile.default.overrides]]
+filter = "package(rust2-ts-tests) & binary(fixtures) & (test(=codec) | test(=codec_fuzz))"
+test-group = "ts-codec"
