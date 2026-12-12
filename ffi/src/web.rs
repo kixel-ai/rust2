@@ -31,11 +31,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use crate::abi::{self, Abi, Sig, Ty, pascal};
-use crate::c::{camel, indent, strip_refs};
-use crate::doc;
-use crate::glue::{rs, std_version};
 use crate::ir::{Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Type};
+use rust2_c::abi::{self, Abi, Sig, Ty, pascal};
+use rust2_c::doc;
+use rust2_c::glue::{rs, std_version};
+use rust2_c::header::{camel, indent, strip_refs};
 use rust2_ir::{Package, StableHasher};
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
@@ -423,7 +423,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		hosts: HashMap::new(),
 		holders: BTreeMap::new(),
 	};
-	g.locked = crate::lock::types(abi, &g.classes);
+	g.locked = rust2_c::keys::types(abi, &g.classes);
 	g.items();
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
@@ -486,7 +486,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 			.collect();
 		let _ = writeln!(index.body, "export {{ {} }};", renames.join(", "));
 	}
-	let std_abi = crate::glue::STD_ABI;
+	let std_abi = rust2_c::glue::STD_ABI;
 	// Each C name is an identifier, which keys an object unquoted.
 	let holders = match g.holders.is_empty() {
 		true => String::new(),
@@ -578,7 +578,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 			let rust = format!(
 				"{}{}/// The glue contract, which `load` checks before any other call.\nfn {space}_contract() -> u64 {{\n\t0x{GLUE}\n}}\n\n",
 				g.rust,
-				crate::abi::holder_fn(&g.holders)
+				rust2_c::abi::holder_fn(&g.holders)
 			);
 			let glue = crate::node::glue(
 				p,
@@ -917,7 +917,7 @@ impl<'a> Gen<'a> {
 				("index".to_string(), name.clone(), name.clone())
 			}
 			doc::Target::Function(of, f) => {
-				let member = self.locked.get(&crate::lock::function_key(f))?;
+				let member = self.locked.get(&rust2_c::keys::function_key(f))?;
 				match of {
 					// A callback's method is its interface's member, not an export.
 					Some(of @ doc::Owner::Callback(_)) => {
@@ -1735,7 +1735,7 @@ impl<'a> Gen<'a> {
 		match self.node && own {
 			true => {
 				let c = self.abi.object(i);
-				self.slot_free(&c, format!("{}_free", crate::abi::stem(&c)))
+				self.slot_free(&c, format!("{}_free", rust2_c::abi::stem(&c)))
 			}
 			false => 0,
 		}
@@ -1745,7 +1745,7 @@ impl<'a> Gen<'a> {
 	fn kind(&mut self, i: usize) -> String {
 		let abi = self.abi;
 		let c = abi.object(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let name = format!("k_{}", self.bare(&c));
 		if !self.helpers.contains_key(&name) {
 			let handle = Ty::Handle {
@@ -1871,7 +1871,7 @@ impl<'a> Gen<'a> {
 	}
 
 	fn read_body(&mut self, ty: &Type, c: &str) -> String {
-		let c_ = crate::abi::stem(c);
+		let c_ = rust2_c::abi::stem(c);
 		let abi = self.abi;
 		let offsets = |g: &Self| match g.shape(c) {
 			Shape::Fields(fields) => g.place(&fields).1,
@@ -2332,7 +2332,7 @@ pub(crate) fn native(ty: &Type, p64: bool) -> Option<Native> {
 	let Type::List(collection, inner) = ty else {
 		return None;
 	};
-	match crate::abi::native_key(collection, inner, false)? {
+	match rust2_c::abi::native_key(collection, inner, false)? {
 		Type::Char | Type::Int(Int::U64 | Int::I64) => None,
 		Type::Int(Int::Usize | Int::Isize) if p64 => None,
 		_ => Some(match collection {
@@ -2853,7 +2853,7 @@ impl Gen<'_> {
 	fn vtable(&mut self, i: usize) -> String {
 		let abi = self.abi;
 		let c = abi.callback(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let bare = self.bare(&c).to_string();
 		let local = format!("vt_{bare}");
 		if self.helpers.contains_key(&local) {
@@ -3232,7 +3232,7 @@ impl Gen<'_> {
 			None => {
 				let fields: Vec<String> = (record.fields.iter().zip(field_names(&record.fields)))
 					.map(|(f, name)| {
-						crate::lock::field(&mut self.locked, &record.shown, &f.name, &name);
+						rust2_c::keys::field(&mut self.locked, &record.shown, &f.name, &name);
 						format!(
 							"{}\t{name}: {};\n",
 							docs(&f.docs, f.deprecated.as_deref(), "\t"),
@@ -3268,7 +3268,7 @@ impl Gen<'_> {
 		let here: Vec<_> = e.variants.iter().filter(|v| self.here(v.on)).collect();
 		// Each variant is its tag, the string of its Rust name.
 		for variant in &here {
-			crate::lock::variant(&mut self.locked, &e.shown, &variant.name, &variant.name);
+			rust2_c::keys::variant(&mut self.locked, &e.shown, &variant.name, &variant.name);
 		}
 		let variants: Vec<String> = match e.plain() {
 			true => here.iter().map(|v| format!("\"{}\"", v.name)).collect(),
@@ -3277,7 +3277,7 @@ impl Gen<'_> {
 				for variant in here {
 					let mut fields = vec![format!("tag: \"{}\"", variant.name)];
 					for (field, name) in variant.fields.iter().zip(variant_fields(&variant.fields)) {
-						crate::lock::variant_field(&mut self.locked, &e.shown, &variant.name, &field.name, &name);
+						rust2_c::keys::variant_field(&mut self.locked, &e.shown, &variant.name, &field.name, &name);
 						fields.push(format!("{name}: {}", self.tt(&field.ty)));
 					}
 					cases.push(format!("{{ {} }}", fields.join("; ")));
@@ -3342,7 +3342,7 @@ impl Gen<'_> {
 	fn stream(&mut self, method: &Function, ty: &Type, taken: &mut BTreeSet<String>) {
 		let Some(item) = method.stream() else { return };
 		// The `next` this calls, as `function` named it; none where it is not on this target.
-		let Some(next) = self.locked.get(&crate::lock::function_key(method)).cloned() else {
+		let Some(next) = self.locked.get(&rust2_c::keys::function_key(method)).cloned() else {
 			return;
 		};
 		let next = match RESERVED.contains(&next.as_str()) {
@@ -3355,7 +3355,7 @@ impl Gen<'_> {
 		}
 		taken.insert(member.clone());
 		self.locked.insert(
-			format!("{} / stream", crate::lock::function_key(method)),
+			format!("{} / stream", rust2_c::keys::function_key(method)),
 			member.clone(),
 		);
 		let self_t = self.tt(ty);
@@ -3511,7 +3511,7 @@ impl Gen<'_> {
 		self.module = name.clone();
 		let mut members = Vec::new();
 		for (method, member) in callback.methods.iter().zip(method_names(&callback.methods)) {
-			crate::lock::function(&mut self.locked, method, &member);
+			rust2_c::keys::function(&mut self.locked, method, &member);
 			let names = abi::distinct(&method.params, param_name, |_| false);
 			let params: Vec<String> = (method.params.iter().zip(names))
 				.map(|(p, name)| format!("{name}: {}", self.tt(&p.ty)))
@@ -3546,7 +3546,7 @@ impl Gen<'_> {
 	/// `Debug` `debug`, `Clone` an object's `clone`, `PartialEq` `eq`, with `Hash` `hash`,
 	/// and `Default` `default`.
 	fn traits(&mut self, ty: &Type, c: &str, t: crate::ir::Traits, on: crate::ir::On, taken: &mut BTreeSet<String>) {
-		let c_ = crate::abi::stem(c);
+		let c_ = rust2_c::abi::stem(c);
 		let abi = self.abi;
 		let name = self.tt(ty);
 		let object = matches!(ty, Type::Object(_));
@@ -3595,7 +3595,7 @@ impl Gen<'_> {
 		// Each function emitted for the trait `t` as `member`, recorded as the trait's.
 		let mut emit =
 			|g: &mut Self, t: &str, member: &str, doc: &str, params: &str, ret_t: &str, body: Vec<String>| {
-				crate::lock::trait_member(&mut g.locked, abi.api.shown(ty), t, member);
+				rust2_c::keys::trait_member(&mut g.locked, abi.api.shown(ty), t, member);
 				taken.insert(member.to_string());
 				let (local, rename) = match RESERVED.contains(&member) {
 					true => (format!("{member}$"), true),
@@ -3704,7 +3704,7 @@ impl Gen<'_> {
 		// Rust's `partial_cmp`, -1, 0, 1, or 2 when unordered, as `partialCmp`, undefined when
 		// unordered, and with `Ord` its `cmp`, the shape `Array.prototype.sort` takes. A plain
 		// enum's too: its numbers order as its discriminants, which only a derived order follows.
-		for &(_, suffix) in crate::c::comparisons(t.ord) {
+		for &(_, suffix) in rust2_c::header::comparisons(t.ord) {
 			let mut lines = vec![this(self, "a", "a$"), this(self, "b", "b$")];
 			let args = vec!["a$".to_string(), "b$".to_string()];
 			let i8 = Ty::Int(Int::I8);
@@ -3887,7 +3887,7 @@ impl Gen<'_> {
 		};
 
 		taken.insert(member.clone());
-		crate::lock::function(&mut self.locked, function, &member);
+		rust2_c::keys::function(&mut self.locked, function, &member);
 		// Its TypeScript name, which a failed check's error names each of its calls by.
 		let host = match owner {
 			Some(Ty::Struct(c) | Ty::Enum(c) | Ty::Handle { name: c, .. }) => format!("{}.{member}", self.class(c)),
@@ -4355,7 +4355,7 @@ mod tests {
 	fn std_version_is_on_the_abi_line() {
 		let version = std_version("web");
 		let minor = version.strip_prefix("0.").and_then(|rest| rest.split('.').next());
-		assert_eq!(minor, Some(crate::glue::STD_ABI.to_string().as_str()), "{version}");
+		assert_eq!(minor, Some(rust2_c::glue::STD_ABI.to_string().as_str()), "{version}");
 	}
 
 	/// A field or parameter named as a namespace imports nothing; a member read imports it.

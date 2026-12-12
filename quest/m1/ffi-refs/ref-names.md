@@ -6,7 +6,7 @@ No name C's `std_ref` surface adds renames a legacy C name. Today the surface's 
 
 ## Plan
 
-- Settle the rule below once for every added name, then apply it in `ffi/src/abi.rs`'s naming fixpoint without reopening the hang `lock::tests::a_trait_twin_keeps_its_type_s_name` guards.
+- Settle the rule below once for every added name, then apply it in `ffi/c/src/abi.rs`'s naming fixpoint without reopening the hang `lock::tests::a_trait_twin_keeps_its_type_s_name` guards.
 - Add `api` fixture items for each clash (a `get`/`get_ref` pair, an inherent `as_ref`, an inherent `clone_ref`) and a `lock` test per clash that fails if a legacy name moves.
 - Correct `ffi/README.md`'s naming section to state the rule.
 

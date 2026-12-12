@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "step", "driver", "ffi", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "step", "driver", "ffi", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "step"]
+STABLE = ["package", "release", "vango", "ir", "c", "step"]
 NIGHTLY = ["driver", "ffi", "ts"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
@@ -117,9 +117,16 @@ class SelectTests(unittest.TestCase):
             (["nightly/ts/src/lib.rs"], ["lint", "quest", "ts"]),
             (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
-            (["ffi/std/lib.rs"], ["lint", "quest", "package", "ffi"]),
-            # The drivers build the stable workspace's rust2-ir and rust2-step by path.
-            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi"]),
+            # rust2-c embeds rust2-std's ABI and manifest, and std.json's versions.
+            (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "ffi"]),
+            (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/release/std.json"], ["lint", "quest", "package", "c", "ffi"]),
+            # The drivers build the stable workspace's rust2-ir, rust2-c, and rust2-step by path,
+            # and rust2-c builds rust2-ir.
+            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "ffi"]),
+            (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "ffi"]),
+            # std.h and std.hpp are rust2-c's, and the C std package's.
+            (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "ffi"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
@@ -136,9 +143,9 @@ class SelectTests(unittest.TestCase):
             (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
             # Cargo, clippy, rustfmt, and git look for their configs above rust2-std too.
             (["ffi/.cargo/config.toml"], ["lint", "quest", "package", "ffi"]),
-            # Clippy and rustfmt look for their configs above rust2-ir too.
-            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "ffi"]),
-            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "ffi"]),
+            # Clippy and rustfmt look for their configs above rust2-ir and rust2-c too.
+            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "c", "ffi"]),
+            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "c", "ffi"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
             (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi"]),
             (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi"]),
@@ -197,12 +204,13 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), ["lint", "quest", *expected])
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
-        # The nightly workspace loads rust2-ir and rust2-step, path dependencies of its members.
-        for path in ("ffi/ir/Cargo.toml", "step/Cargo.toml"):
+        # The nightly workspace loads rust2-ir, rust2-c, and rust2-step, path dependencies of its
+        # members.
+        for path in ("ffi/ir/Cargo.toml", "ffi/c/Cargo.toml", "step/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
-        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md"):
+        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md", "ffi/c/README.md"):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])

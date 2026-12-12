@@ -1208,6 +1208,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-c"
+version = "0.0.0"
+dependencies = [
+ "rust2-ir",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "rust2-ir"
 version = "0.0.0"
 dependencies = [

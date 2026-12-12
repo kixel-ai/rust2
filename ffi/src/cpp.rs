@@ -26,14 +26,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::abi::{self, Abi, Ty};
-use crate::c::decl;
-use crate::c::strip_refs;
-use crate::doc;
 use crate::ir::{Closure, Collection, Function, FutureOutput, Int, Literal, Order, Receiver, Traits, Type};
-
-/// `rust2/std.hpp`, the C++ runtime every export's header shares, which each includes.
-pub(crate) const RUNTIME: &str = include_str!("../runtime/std.hpp");
+use rust2_c::abi::{self, Abi, Ty};
+use rust2_c::doc;
+use rust2_c::header::decl;
+use rust2_c::header::strip_refs;
 
 /// The runtime's payloads, for an export with a function generic over its input future's
 /// output, with its C prefix as `RUST2_FFI_PREFIX`.
@@ -96,7 +93,7 @@ pub(crate) fn headers(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 		locked: BTreeMap::new(),
 		holders: BTreeMap::new(),
 		abi,
-		ns: namespace(p),
+		ns: abi::namespace(p),
 		krate: String::new(),
 		files: header_files(abi),
 		out: String::new(),
@@ -141,23 +138,23 @@ pub(crate) fn headers(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 			(c, name)
 		})
 		.collect();
-	h.locked = crate::lock::types(abi, &classes);
+	h.locked = rust2_c::keys::types(abi, &classes);
 	// Each name a trait or a name escaping alike can move, so a change that moves one, such
 	// as a reorder or a derived `Debug` beside a field `debug`, breaks the lock.
 	for (i, record) in api.records.iter().enumerate() {
 		for (field, name) in record.fields.iter().zip(h.fields(i).0) {
-			crate::lock::field(&mut h.locked, &record.shown, &field.name, &name);
+			rust2_c::keys::field(&mut h.locked, &record.shown, &field.name, &name);
 		}
 	}
 	for (i, e) in api.enums.iter().enumerate() {
 		if e.plain() {
 			for (v, value) in e.variants.iter().zip(h.values(i)) {
-				crate::lock::variant(&mut h.locked, &e.shown, &v.name, &value);
+				rust2_c::keys::variant(&mut h.locked, &e.shown, &v.name, &value);
 			}
 		}
 		for v in &e.variants {
 			for (field, name) in v.fields.iter().zip(field_names(&v.fields)) {
-				crate::lock::variant_field(&mut h.locked, &e.shown, &v.name, &field.name, &name);
+				rust2_c::keys::variant_field(&mut h.locked, &e.shown, &v.name, &field.name, &name);
 			}
 		}
 	}
@@ -257,7 +254,7 @@ impl<'a> Header<'a> {
 	fn name(&self, c: &str) -> String {
 		match self.names.get(c) {
 			Some(name) => name.clone(),
-			None => escape(&c[self.abi.prefix.len() + 1..]),
+			None => abi::cpp_escape(&c[self.abi.prefix.len() + 1..]),
 		}
 	}
 
@@ -343,8 +340,8 @@ impl<'a> Header<'a> {
 			}
 			Type::U128 => format!("::{}::u128", self.ns),
 			Type::Duration => format!("::{}::duration", self.ns),
-			Type::SocketAddr(family) => format!("::{}::{}", self.ns, crate::abi::addr(true, *family)),
-			Type::IpAddr(family) => format!("::{}::{}", self.ns, crate::abi::addr(false, *family)),
+			Type::SocketAddr(family) => format!("::{}::{}", self.ns, rust2_c::abi::addr(true, *family)),
+			Type::IpAddr(family) => format!("::{}::{}", self.ns, rust2_c::abi::addr(false, *family)),
 			Type::List(Collection::Array(n), inner) => format!("::std::array<{}, {n}>", self.owned(inner)),
 			Type::List(Collection::HashMap, inner) if hashed(ty) => {
 				let Type::Tuple(pair) = &**inner else {
@@ -1073,8 +1070,8 @@ impl<'a> Header<'a> {
 				abi.constant(&constant.path)
 			);
 			// Where the C header defines it.
-			match crate::c::gate(abi, constant.on) {
-				crate::gate::Gate::If(condition) => self.line(format!("#if {condition}\n{declared}\n#endif")),
+			match rust2_c::header::gate(abi, constant.on) {
+				rust2_c::gate::Gate::If(condition) => self.line(format!("#if {condition}\n{declared}\n#endif")),
 				_ => self.line(declared),
 			}
 		}
@@ -1247,7 +1244,7 @@ impl<'a> Header<'a> {
 			.map(|method| {
 				let call = self.abi.export(method, Some(owner)).call.name;
 				match call
-					.strip_prefix(crate::abi::stem(c))
+					.strip_prefix(rust2_c::abi::stem(c))
 					.and_then(|rest| rest.strip_prefix('_'))
 				{
 					Some(rest) => rest.to_string(),
@@ -1335,7 +1332,7 @@ impl<'a> Header<'a> {
 		let abi = self.abi;
 		let object = &abi.api.objects[i];
 		let c = abi.object(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let name = self.name(&c);
 		let t = object.traits;
 		let text = format!("{}\n\n{}", abi.api.rust(&object.path, &object.args), object.docs);
@@ -1368,7 +1365,7 @@ impl<'a> Header<'a> {
 		let mut members = Vec::new();
 		if t.clone && !object.shared {
 			let clone = apart("clone", &name);
-			crate::lock::trait_member(&mut self.locked, &object.shown, "Clone", &clone);
+			rust2_c::keys::trait_member(&mut self.locked, &object.shown, "Clone", &clone);
 			body.push(format!(
 				"\t/// Rust's `Clone`, a value of its own: copies sharing one value could be told apart\n\t/// from clones, so it does not copy.\n\tRUST2_FFI_CALLABLE {name} {clone}() const;"
 			));
@@ -1409,7 +1406,7 @@ impl<'a> Header<'a> {
 		}
 		if t.hash {
 			let hash = apart("hash", &name);
-			crate::lock::trait_member(&mut self.locked, &object.shown, "Hash", &hash);
+			rust2_c::keys::trait_member(&mut self.locked, &object.shown, "Hash", &hash);
 			body.push(format!(
 				"\t/// Rust's `Hash`, agreeing with `==`, as `std::hash` hashes it.\n\tRUST2_FFI_CALLABLE ::std::uint64_t {hash}() const;"
 			));
@@ -1462,7 +1459,7 @@ impl<'a> Header<'a> {
 		body: &mut Vec<String>,
 		members: &mut Vec<String>,
 	) {
-		let c_ = crate::abi::stem(c);
+		let c_ = rust2_c::abi::stem(c);
 		let name = &self.name(c);
 		let ns = self.ns.clone();
 		let d = self.d();
@@ -1485,7 +1482,7 @@ impl<'a> Header<'a> {
 		};
 		if t.display {
 			let member = apart("to_string", name);
-			crate::lock::trait_member(&mut self.locked, shown, "Display", &member);
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Display", &member);
 			body.push(format!("\t{callable}::{ns}::buf {member}() const;"));
 			let status = status(self, &member);
 			self.def(format!(
@@ -1495,7 +1492,7 @@ impl<'a> Header<'a> {
 		}
 		if t.debug {
 			let member = apart("debug", name);
-			crate::lock::trait_member(&mut self.locked, shown, "Debug", &member);
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Debug", &member);
 			body.push(format!("\t{callable}::{ns}::buf {member}() const;"));
 			let status = status(self, &member);
 			self.def(format!(
@@ -1505,7 +1502,7 @@ impl<'a> Header<'a> {
 		}
 		if t.default {
 			let member = apart("default_", name);
-			crate::lock::trait_member(&mut self.locked, shown, "Default", &member);
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Default", &member);
 			body.push(format!("\tstatic {name} {member}();"));
 			members.push(member.clone());
 			let make = match object {
@@ -1522,7 +1519,7 @@ impl<'a> Header<'a> {
 		let abi = self.abi;
 		let callback = &abi.api.callbacks[i];
 		let c = abi.callback(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let name = self.name(&c);
 		let text = format!(
 			"{}: implemented in C++. Rust deletes it once it drops the implementation, and may\ncall its methods from any thread.\n\n{}",
@@ -1539,7 +1536,7 @@ impl<'a> Header<'a> {
 		let rust: Vec<String> = callback.methods.iter().map(|m| m.name().to_string()).collect();
 		let names = named(&rust, |n| n == name);
 		for (n, (method, member)) in callback.methods.iter().zip(names).enumerate() {
-			crate::lock::function(&mut self.locked, method, &member);
+			rust2_c::keys::function(&mut self.locked, method, &member);
 			members.push(member.clone());
 			let constant = match method.receiver {
 				Some(Receiver::Mut) => "",
@@ -1625,7 +1622,7 @@ impl<'a> Header<'a> {
 			}
 			_ => return,
 		};
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		// Another crate's, which its header defines.
 		let home = match ty {
 			Type::Record(i) => &abi.api.records[*i].home,
@@ -1746,7 +1743,7 @@ impl<'a> Header<'a> {
 				}
 				for variant in &e.variants {
 					let payload = self.name(&abi::payload(&c, &variant.name));
-					crate::lock::variant(&mut self.locked, &e.shown, &variant.name, &payload);
+					rust2_c::keys::variant(&mut self.locked, &e.shown, &variant.name, &payload);
 					let fields: Vec<String> = (variant.fields.iter())
 						.zip(field_names(&variant.fields))
 						.map(|(f, field)| format!("\t{} {field}{};", self.owned(&f.ty), init(&f.ty)))
@@ -1765,7 +1762,7 @@ impl<'a> Header<'a> {
 		let abi = self.abi;
 		let e = &abi.api.enums[i];
 		let c = abi.enumeration(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let name = self.name(&c);
 		let ns = self.ns.clone();
 		let ty = Type::Enum(i);
@@ -1799,7 +1796,7 @@ impl<'a> Header<'a> {
 		for (on, key, trait_name) in [(t.display, "Display", "to_string"), (t.debug, "Debug", "debug")] {
 			if on {
 				let helper = self.name(&format!("{c_}_{trait_name}"));
-				crate::lock::trait_member(&mut self.locked, &e.shown, key, &helper);
+				rust2_c::keys::trait_member(&mut self.locked, &e.shown, key, &helper);
 				let status = self.value_status(&ty, &helper);
 				self.def(format!(
 					"inline ::{ns}::buf {helper}({}) {{\n{scope}\tauto c_self_ = {this};\n\treturn {d}::access::adopt(::{c_}_{trait_name}(&c_self_{status}));\n}}\n",
@@ -1810,7 +1807,7 @@ impl<'a> Header<'a> {
 		}
 		if t.default {
 			let helper = self.name(&format!("{c_}_default"));
-			crate::lock::trait_member(&mut self.locked, &e.shown, "Default", &helper);
+			rust2_c::keys::trait_member(&mut self.locked, &e.shown, "Default", &helper);
 			self.def(format!(
 				"inline {name} {helper}() {{\n\tauto c_ret_ = ::{c_}_default();\n\treturn {lifted};\n}}\n"
 			));
@@ -2040,7 +2037,7 @@ impl<'a> Header<'a> {
 			doc::Target::Field(i, n) => format!("{ns}::{}::{}", owner(doc::Owner::Record(i)), self.fields(i).0[n]),
 			doc::Target::Constant(c) => format!("{ns}::{}", self.locked.get(&format!("const {}", c.path.join("::")))?),
 			doc::Target::Function(of, f) => {
-				let member = self.locked.get(&crate::lock::function_key(f))?;
+				let member = self.locked.get(&rust2_c::keys::function_key(f))?;
 				match of {
 					// An enum's methods are free functions.
 					Some(doc::Owner::Enum(_)) | None => format!("{ns}::{member}()"),
@@ -2065,7 +2062,7 @@ impl<'a> Header<'a> {
 			Some(Member { name, taken }) => (taken, name.to_string()),
 			None => (&[][..], self.name(&export.call.name)),
 		};
-		crate::lock::function(&mut self.locked, function, &member);
+		rust2_c::keys::function(&mut self.locked, function, &member);
 		// Each input future whose payload the call returns, by its template parameter, which
 		// each templated parameter takes in order: the first's output is what a returned
 		// payload holds. An input whose payload Rust only drops produces any type of its own.
@@ -2621,7 +2618,7 @@ impl<'a> Header<'a> {
 /// `rust2/std.hpp` declares, each with its C name: a bound's, where a range uses it.
 fn fixed_aliases(abi: &Abi<'_>) -> Vec<(String, String)> {
 	match abi.ranges.values().any(|ty| matches!(ty, Type::Bound(_))) {
-		true => vec![("bound".to_string(), crate::abi::std_c("bound"))],
+		true => vec![("bound".to_string(), rust2_c::abi::std_c("bound"))],
 		false => Vec::new(),
 	}
 }
@@ -2629,7 +2626,7 @@ fn fixed_aliases(abi: &Abi<'_>) -> Vec<(String, String)> {
 /// The names the runtime declares in the namespace, outside its `detail`, and `detail`.
 fn runtime_names() -> impl Iterator<Item = &'static str> {
 	let mut detail = false;
-	let lines = RUNTIME.lines().filter(move |line| {
+	let lines = rust2_c::header::STD_HPP.lines().filter(move |line| {
 		match *line {
 			"namespace detail {" => detail = true,
 			"} // namespace detail" => detail = false,
@@ -2664,7 +2661,7 @@ fn apart(bare: &str, class: &str) -> String {
 /// `new`, which becomes `new_2`, and no order of the source moves one.
 fn named(rust: &[String], taken: impl Fn(&str) -> bool) -> Vec<String> {
 	let rust: Vec<&str> = rust.iter().map(String::as_str).collect();
-	let spelled = rust.iter().map(|name| escape(name)).collect();
+	let spelled = rust.iter().map(|name| abi::cpp_escape(name)).collect();
 	let own = |rust: &str, name: &str| name == rust;
 	abi::named(
 		&rust,
@@ -2684,7 +2681,7 @@ fn field_names(fields: &[crate::ir::Field]) -> Vec<String> {
 /// The C++ name of the parameter `rust`, [`abi::stepped`] further while `taken` holds it, a header
 /// defines it as a macro, or it is a name the header gives its own locals and members.
 fn parameter(rust: &str, taken: impl Fn(&str) -> bool) -> String {
-	let escaped = escape(rust);
+	let escaped = abi::cpp_escape(rust);
 	let mut name = escaped.clone();
 	let mut n = 0;
 	while taken(&name) || generated(&name) || abi::defined(&name) {
@@ -2750,7 +2747,7 @@ fn moves(abi: &Abi<'_>, ty: &Type) -> bool {
 /// `std::unordered_set`: of a key whose `==` and `std::hash` agree with Rust's `Eq`, as a
 /// `buf`'s, of its bytes, do for a `String`. The C ABI passes its pairs or items as a list.
 fn hashed(ty: &Type) -> bool {
-	matches!(ty, Type::List(c, inner) if crate::abi::native_key(c, inner, true).is_some())
+	matches!(ty, Type::List(c, inner) if rust2_c::abi::native_key(c, inner, true).is_some())
 }
 
 /// Whether `ty` is a `[T; N]` of any `T` but `u8`, a `std::array` in C++.
@@ -2882,132 +2879,6 @@ fn cpp_int(int: Int) -> &'static str {
 	}
 }
 
-/// A name C++ would read as a keyword with `_` appended, one starting with a digit with `_`
-/// prepended, as C's are, and one a header defines as a macro [`abi::stepped`] past it. One C++
-/// reserves for the implementation, holding `__` or starting with `_` and a capital
-/// ([lex.name]), first drops its leading `_`s and keeps one `_` of each run, so `__all__` is
-/// `all_`: appending keeps a reserved name reserved.
-pub(crate) fn escape(name: &str) -> String {
-	const KEYWORDS: &[&str] = &[
-		"alignas",
-		"alignof",
-		"and",
-		"and_eq",
-		"asm",
-		"auto",
-		"bitand",
-		"bitor",
-		"bool",
-		"break",
-		"case",
-		"catch",
-		"char",
-		"char8_t",
-		"char16_t",
-		"char32_t",
-		"class",
-		"compl",
-		"concept",
-		"const",
-		"consteval",
-		"constexpr",
-		"constinit",
-		"const_cast",
-		"continue",
-		"co_await",
-		"co_return",
-		"co_yield",
-		"decltype",
-		"default",
-		"delete",
-		"do",
-		"double",
-		"dynamic_cast",
-		"else",
-		"enum",
-		"explicit",
-		"export",
-		"extern",
-		"false",
-		"float",
-		"for",
-		"friend",
-		"goto",
-		"if",
-		"inline",
-		"int",
-		"long",
-		"mutable",
-		"namespace",
-		"new",
-		"noexcept",
-		"not",
-		"not_eq",
-		"nullptr",
-		"operator",
-		"or",
-		"or_eq",
-		"private",
-		"protected",
-		"public",
-		"register",
-		"reinterpret_cast",
-		"requires",
-		"restrict",
-		"return",
-		"short",
-		"signed",
-		"sizeof",
-		"static",
-		"static_assert",
-		"static_cast",
-		"struct",
-		"switch",
-		"template",
-		"this",
-		"thread_local",
-		"throw",
-		"true",
-		"try",
-		"typedef",
-		"typeid",
-		"typename",
-		"union",
-		"unsigned",
-		"using",
-		"virtual",
-		"void",
-		"volatile",
-		"wchar_t",
-		"while",
-		"xor",
-		"xor_eq",
-		// What the generated code names unqualified.
-		"std",
-		"self",
-	];
-	// A C name of an item named only `_`s is its prefix and `_` alone, which leaves `_`.
-	let name = match abi::unreserved(name) {
-		name if name.is_empty() => "_".to_string(),
-		name => name,
-	};
-	match KEYWORDS.contains(&name.as_str()) {
-		// One `_`, which makes no macro's name.
-		true => format!("{name}_"),
-		// The names of its stem that no macro holds keep their order, so `unix` and `unix_`
-		// stay apart as `unix_` and `unix_2`. 32-bit x86's GNU dialects predefine `i386`,
-		// which `macros.txt` lacks.
-		false => abi::escaped(&name, |stem| stem == "i386"),
-	}
-}
-
-/// The namespace of the library whose prefix is `prefix`: it escaped as a name is, since a
-/// library may be named as a keyword or a macro (`class`). C claims it as the runtime's, since
-/// the header's C declarations share the global scope, so no item's C name takes it.
-pub(crate) fn namespace(prefix: &str) -> String {
-	escape(prefix)
-}
-
 /// Whether C++ reserves `name` for the implementation in every scope: one holding `__`, or
 /// starting with `_` and a capital.
 #[cfg(test)]
@@ -3017,8 +2888,9 @@ fn reserved(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-	use super::{Header, escape, named, parameter};
+	use super::{Header, named, parameter};
 	use crate::ir::Traits;
+	use rust2_c::abi::cpp_escape as escape;
 
 	#[test]
 	fn a_trailing_backslash_ends_no_line_comment() {
@@ -3106,11 +2978,11 @@ mod tests {
 		);
 		// C's escapes, which keep each name apart with no scope to resolve them in, so a
 		// keyword's own with `_` steps past its escape.
-		assert_eq!(crate::abi::escape("bool"), "bool_");
-		assert_eq!(crate::abi::escape("bool_"), "bool_2");
+		assert_eq!(rust2_c::abi::escape("bool"), "bool_");
+		assert_eq!(rust2_c::abi::escape("bool_"), "bool_2");
 		assert_eq!(escape("bool_"), "bool_2");
-		assert_eq!(crate::abi::escape("type_"), "type_");
-		assert_eq!(crate::abi::escape("new_"), "new_2");
+		assert_eq!(rust2_c::abi::escape("type_"), "type_");
+		assert_eq!(rust2_c::abi::escape("new_"), "new_2");
 		assert_eq!(escape("new_"), "new_");
 	}
 
@@ -3168,7 +3040,9 @@ mod tests {
 	/// reserves. More `_`s make a reserved name, which unreserves onto one of these two.
 	#[test]
 	fn escapes_keep_apart_from_every_macro() {
-		let macros = include_str!("macros.txt").lines().filter(|line| !line.starts_with('#'));
+		let macros = include_str!("../c/src/macros.txt")
+			.lines()
+			.filter(|line| !line.starts_with('#'));
 		for stem in macros.map(|m| m.trim_end_matches('_')) {
 			let escaped = [escape(stem), escape(&format!("{stem}_"))];
 			// A keyword's one escape merges it with its own `_`, which each scope keeps apart.
@@ -3178,7 +3052,10 @@ mod tests {
 				"{stem}'s names escape alike"
 			);
 			for e in &escaped {
-				assert!(!crate::abi::defined(e) && !super::reserved(e), "{stem} escapes to {e}");
+				assert!(
+					!rust2_c::abi::defined(e) && !super::reserved(e),
+					"{stem} escapes to {e}"
+				);
 			}
 		}
 	}
@@ -3227,7 +3104,7 @@ mod tests {
 			profiles: Default::default(),
 		};
 		let rest = api.without_jni();
-		let abi = crate::abi::Abi::new(&api, "ns");
+		let abi = rust2_c::abi::Abi::new(&api, "ns");
 		let abi = abi.without_jni(&rest);
 		let output = super::headers(&abi, "ns").unwrap_or_else(|e| panic!("{e}"));
 		let text: String = output.files.iter().map(|(_, text)| text.as_str()).collect();
@@ -3268,7 +3145,7 @@ mod tests {
 		] {
 			let api = crate::ir::Api::of(functions.iter().map(|f| crate::ir::Function::bare(f)).collect());
 			let rest = api.without_jni();
-			let abi = crate::abi::Abi::new(&api, lib);
+			let abi = rust2_c::abi::Abi::new(&api, lib);
 			let abi = abi.without_jni(&rest);
 			let output = super::headers(&abi, "ns").unwrap_or_else(|e| panic!("{e}"));
 			let text: String = output.files.iter().map(|(_, text)| text.as_str()).collect();

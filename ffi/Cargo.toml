@@ -30,6 +30,7 @@ test = false
 [dependencies]
 oxc = { version = "0.159.0", default-features = false, features = ["codegen", "isolated_declarations", "semantic", "transformer"] }
 rust2-driver = { path = "../nightly/driver" }
+rust2-c = { path = "c" }
 rust2-extract = { path = "../nightly/extract" }
 rust2-ir = { path = "ir" }
 serde = { version = "1.0.228", features = ["derive"] }

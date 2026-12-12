@@ -65,7 +65,8 @@ python=python3
 # stable rustc, which the drivers' tests build glue with too.
 stable='Cargo\.(toml|lock)$|\.config/nextest\.toml$'
 # The nightly workspace's own files, which every module on it reads, and the stable workspace's
-# manifest, which cargo reads to place rust2-step and rust2-ir, the path dependencies it shares.
+# manifest, which cargo reads to place rust2-step, rust2-ir, and rust2-c, the path dependencies it
+# shares.
 nightly='Cargo\.toml$|nightly/(Cargo\.(toml|lock)|rust-toolchain\.toml|\.config/nextest\.toml)$'
 # The impact map: a module runs when a changed path matches its pattern. An
 # empty pattern runs on every diff.
@@ -77,11 +78,11 @@ declare -A scope=(
     # dispatch's tests copy each workspace's manifest.
     [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
-    # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
-    # `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
+    # packages' files beside it (`c/runtime/std.h`, `std.hpp`, `runtime/std.py`, `types.kt`,
+    # `module.modulemap`, `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
     # git look for in rust2-std's directories above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(release/|std/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(release/|std/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|c/runtime/|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace.
     [release]="^(release/|$stable)"
     # The build cache and daemon, on the stable workspace.
@@ -89,6 +90,9 @@ declare -A scope=(
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
+    # rust2-c, the C ABI every binding shares, over rust2-ir, on the stable workspace, which
+    # rust2-ffi builds by path besides. It embeds rust2-std's manifest, ABI, and std.json.
+    [c]="^(ffi/(c/|ir/|std/(lib\.rs|Cargo\.toml)$|release/std\.json$|\.?(clippy|rustfmt)\.toml$)|$stable)"
     [step]="^(step/|$stable)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
@@ -100,9 +104,9 @@ declare -A scope=(
     [ts]="^(nightly/(ts|driver)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir step driver ffi ts)
+modules=(lint quest sh package release vango ir c step driver ffi ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir step '
+stable_modules=' package release vango ir c step '
 nightly_modules=' driver ffi ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -186,7 +190,7 @@ else
         # Cargo loads every member of a workspace to build any one: it reads each member's
         # manifest and looks for its targets and README, so a manifest's diff, or one of those
         # files added or removed, reaches every module on it. The nightly workspace loads the
-        # stable crates it depends on by path the same way, rust2-ir and rust2-step, but not
+        # stable crates it depends on by path the same way, rust2-ir, rust2-c, and rust2-step, but not
         # rust2-std. Members include the path dependencies cargo adds unlisted, so every crate
         # under a workspace's directories counts but one in a standalone workspace, whose own
         # manifest has `[workspace]`, such as a fixture with its own lockfile. The main.rs at a
@@ -205,7 +209,7 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(ir|std)|release|step|vango)')
+        stable_loads=$(loads '(ffi/(c|ir|std)|release|step|vango)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -v '^ffi/std/' || true)
         # ffi and ts build the driver front end, without its Just recipes or rust2-lite
         # beside it.
@@ -282,13 +286,14 @@ check_package() {
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
 check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
-# rust2-ir and rust2-step, which the drivers build by path, on the stable workspace, so they stay
+# rust2-ir, rust2-c, and rust2-step, which the drivers build by path, on the stable workspace, so they stay
 # free of the compiler's internals.
 stable_check() {
     if [[ "$action" != ci ]]; then cargo clippy --locked -p "$1" --all-targets -- -D warnings; fi
     cargo fmt --check -p "$1"
 }
 check_ir() { stable_check rust2-ir; }
+check_c() { stable_check rust2-c; }
 check_step() { stable_check rust2-step; }
 check_vango() { just --justfile vango/justfile "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -304,6 +309,7 @@ test_sh() {
 # A stable workspace's package's tests, enforcing clippy from the same compile.
 stable_test() { CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo nextest run --locked "$@"; }
 test_ir() { stable_test -p rust2-ir; }
+test_c() { stable_test -p rust2-c; }
 test_step() { stable_test -p rust2-step; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.

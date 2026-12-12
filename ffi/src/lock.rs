@@ -14,121 +14,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rust2_ir::SourceSpan;
 
-use crate::abi::{Abi, Ty};
 use crate::ir::{Access, Api, Constant, Function, Literal, On, Opaque, Order, Traits, Type};
 use crate::merge::{self, Maps};
+use rust2_c::abi::{Abi, Ty};
+use rust2_c::keys::{error_key, function_key, type_key};
 
 pub(crate) use rust2_ir::Names;
-
-/// A generator's names for exported types, translated from C keys to stable item keys.
-pub(crate) fn types(abi: &Abi<'_>, classes: &std::collections::HashMap<String, String>) -> BTreeMap<String, String> {
-	let api = abi.api;
-	let records = api.records.iter().enumerate().map(|(i, r)| (abi.record(i), &r.shown));
-	let enums = api
-		.enums
-		.iter()
-		.enumerate()
-		.map(|(i, e)| (abi.enumeration(i), &e.shown));
-	let objects = api.objects.iter().enumerate().map(|(i, o)| (abi.object(i), &o.shown));
-	let callbacks = api
-		.callbacks
-		.iter()
-		.enumerate()
-		.map(|(i, c)| (abi.callback(i), &c.path));
-	records
-		.chain(enums)
-		.chain(objects)
-		.chain(callbacks)
-		.filter_map(|(c, path)| classes.get(&c).map(|name| (type_key(path), name.clone())))
-		.collect()
-}
-
-/// Record names made for enum variants by a generator's collision rules.
-///
-/// `variant` gives a variant's name by its enum's C name and its Rust name, if it has one.
-pub(crate) fn variants(
-	abi: &Abi<'_>,
-	names: &mut BTreeMap<String, String>,
-	variant: impl Fn(&str, &str) -> Option<String>,
-) {
-	for (i, e) in abi.api.enums.iter().enumerate() {
-		for v in &e.variants {
-			if let Some(name) = variant(&abi.enumeration(i), &v.name) {
-				self::variant(names, &e.shown, &v.name, &name);
-			}
-		}
-	}
-}
-
-/// Record the name a binding gives the field `field` of the record at `owner`.
-pub(crate) fn field(names: &mut BTreeMap<String, String>, owner: &[String], field: &str, name: &str) {
-	names.insert(field_key(owner, field), name.to_string());
-}
-
-/// The key [`field`] records the name of the field `field` of the record at `owner` under.
-pub(crate) fn field_key(owner: &[String], field: &str) -> String {
-	format!("{} / field {field}", type_key(owner))
-}
-
-/// Record the name a binding gives the variant `variant` of the enum at `owner`.
-pub(crate) fn variant(names: &mut BTreeMap<String, String>, owner: &[String], variant: &str, name: &str) {
-	names.insert(format!("{} / variant {variant}", type_key(owner)), name.to_string());
-}
-
-/// Record the name a binding gives the field `field` of the data variant `variant`.
-pub(crate) fn variant_field(
-	names: &mut BTreeMap<String, String>,
-	owner: &[String],
-	variant: &str,
-	field: &str,
-	name: &str,
-) {
-	let key = format!("{} / variant {variant} / field {field}", type_key(owner));
-	names.insert(key, name.to_string());
-}
-
-/// Record the name a binding gives the member of the std trait `t`, such as `Clone`, on the
-/// type at `owner`, keyed by the trait, since each exports one member a binding names.
-pub(crate) fn trait_member(names: &mut BTreeMap<String, String>, owner: &[String], t: &str, name: &str) {
-	names.insert(format!("{} / {t}", type_key(owner)), name.to_string());
-}
-
-/// Record the name a binding gives the tuple of `elements`, keyed by its Rust spelling.
-pub(crate) fn tuple(names: &mut BTreeMap<String, String>, abi: &Abi<'_>, elements: &[Type], name: &str) {
-	let key = format!("tuple {}", abi.spell(&Type::Tuple(elements.to_vec())));
-	names.insert(key, name.to_string());
-}
-
-/// Record the final public name of a function or field accessor.
-pub(crate) fn function(names: &mut BTreeMap<String, String>, function: &Function, name: &str) {
-	names.insert(function_key(function), name.to_string());
-}
-
-/// The shared exception identity after references lose ownership. `Abi::key` already folds
-/// references and borrowed strings everywhere but a tuple, which `Abi::spell` spells itself.
-pub(crate) fn error_key(abi: &Abi<'_>, ty: &Type) -> String {
-	fn owned(ty: &Type) -> Type {
-		match ty {
-			Type::Ref(_, inner) => owned(inner),
-			Type::Tuple(elements) => Type::Tuple(elements.iter().map(owned).collect()),
-			ty => ty.clone(),
-		}
-	}
-	format!("error {}", abi.spell(&owned(ty)))
-}
-
-/// Record `name`, the exception class an error of type `err` throws as, which the language
-/// holds as `native`. One error key may name several classes, as Kotlin's `UShortArray` and
-/// `List<UShort>` both spell `vec_u16`, so each is known by its native type too: a type
-/// added beside it adds a class rather than renaming one, and a class that loses its name to
-/// it is a rename. The key alone names the last, as a baseline from before knew it. A
-/// generator's spelling of `native` may change, so [`name_breaks`] holds the key alone, or a
-/// native type gone from it, kept while any class of the key still bears its name.
-pub(crate) fn exception(names: &mut BTreeMap<String, String>, abi: &Abi<'_>, err: &Type, native: &str, name: &str) {
-	let key = error_key(abi, err);
-	names.insert(format!("{key} / as {native}"), name.to_string());
-	names.insert(key, name.to_string());
-}
 
 /// Compare the names the generators actually emitted, retaining the current item's span.
 ///
@@ -286,7 +177,7 @@ pub(crate) struct Break {
 }
 
 /// Every break of `base`, the baseline exported under the C ABI's rules `rules` (see
-/// [`crate::abi::RULES`]), by `now`, the export's API, both prefixed `prefix`.
+/// [`rust2_c::abi::RULES`]), by `now`, the export's API, both prefixed `prefix`.
 pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Break> {
 	// Every path starts with the facade's root, which prefixes every C name.
 	let root = (base.records.iter().map(|r| &r.shown))
@@ -576,7 +467,7 @@ impl<'a> Index<'a> {
 					let entry = Entry {
 						item: Item::Ref,
 						what: format!("fn `{}` of type `{}`", made, shown(path)),
-						c: crate::abi::join(&c, made),
+						c: rust2_c::abi::join(&c, made),
 						span,
 						on,
 						owner: Some(key.clone()),
@@ -776,21 +667,6 @@ impl<'a> Entry<'a> {
 		};
 		Some((format!("{} / _ref", function_key(function)), entry))
 	}
-}
-
-/// A type's key: one for every kind, so a type that becomes another kind is changed.
-pub(crate) fn type_key(path: &[String]) -> String {
-	format!("type {}", path.join("::"))
-}
-
-/// A function or accessor identity, independent of its generated name.
-pub(crate) fn function_key(function: &Function) -> String {
-	let kind = match function.access {
-		Access::Field { set: false, .. } => "get",
-		Access::Field { set: true, .. } => "set",
-		_ => "fn",
-	};
-	format!("{kind} {}", function.shown.join("::"))
 }
 
 /// How `ours`, of the baseline, and `theirs`, of the export, both of one key, differ, with
@@ -1185,19 +1061,19 @@ mod tests {
 		let mut now = base.clone();
 		now.targets.push("b".into());
 		assert!(
-			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
+			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"a target with it passes"
 		);
 		now.constants[0].on = On(0b01);
 		let whats = |found: Vec<Break>| found.into_iter().map(|b| b.what).collect::<Vec<_>>();
-		let found = whats(breaks(&base, crate::abi::RULES, &now, "lock"));
+		let found = whats(breaks(&base, rust2_c::abi::RULES, &now, "lock"));
 		assert!(
 			found
 				.iter()
 				.any(|w| w.contains("it is now on a, so a binding declares it as a getter")),
 			"{found:?}"
 		);
-		let found = whats(breaks(&now, crate::abi::RULES, &base, "lock"));
+		let found = whats(breaks(&now, rust2_c::abi::RULES, &base, "lock"));
 		assert!(
 			found
 				.iter()
@@ -1222,11 +1098,11 @@ mod tests {
 		let mut now = base.clone();
 		now.objects[0].variants.push(variant("Late"));
 		assert!(
-			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
+			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"an added variant passes"
 		);
 		now.objects[0].variants.remove(1);
-		let found = breaks(&base, crate::abi::RULES, &now, "lock");
+		let found = breaks(&base, rust2_c::abi::RULES, &now, "lock");
 		assert!(
 			found.iter().any(|b| b.what.contains("variant `Lost` is removed")),
 			"{:?}",
@@ -1255,7 +1131,7 @@ mod tests {
 		now.objects[0].variants.push(variant("FooBar"));
 
 		assert!(
-			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
+			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"an added variant passes structurally"
 		);
 		let abi = Abi::new(&now, "lock");
@@ -1350,7 +1226,7 @@ mod tests {
 		now.enums[0].traits.default = true;
 		now.enums[0].traits.debug = true;
 		assert!(
-			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
+			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"an added trait passes structurally"
 		);
 		let names = |api: &Api| crate::swift::generate(&Abi::new(api, "lock"), "lock", 0).unwrap().names;
@@ -1389,7 +1265,7 @@ mod tests {
 		let mut now = base.clone();
 		now.objects[0].methods.insert(0, method("wait_"));
 		assert!(
-			breaks(&base, crate::abi::RULES, &now, "lock").is_empty(),
+			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"an added method passes structurally"
 		);
 		let names = |api: &Api| {
@@ -1454,7 +1330,7 @@ mod tests {
 		function.shown = function.path.clone();
 		function.ok = Type::Option(Box::new(Type::Tuple(vec![Type::Object(1), Type::Record(0)])));
 		now.functions.push(function);
-		let structural = breaks(&base, crate::abi::RULES, &now, "lock");
+		let structural = breaks(&base, rust2_c::abi::RULES, &now, "lock");
 		assert_eq!(structural.len(), 1);
 		assert!(structural[0].what.contains("its C name"));
 	}
@@ -1477,7 +1353,7 @@ mod tests {
 		function.shown = function.path.clone();
 		function.params[0].ty = future(Type::Record(1));
 		now.functions.push(function);
-		let structural = breaks(&base, crate::abi::RULES, &now, "lock");
+		let structural = breaks(&base, rust2_c::abi::RULES, &now, "lock");
 		assert!(
 			structural
 				.iter()
@@ -1504,7 +1380,7 @@ mod tests {
 		function.shown = function.path.clone();
 		function.params[0].ty = future(Type::Vec);
 		now.functions.push(function);
-		let structural = breaks(&base, crate::abi::RULES, &now, "lock");
+		let structural = breaks(&base, rust2_c::abi::RULES, &now, "lock");
 		assert!(
 			structural.is_empty(),
 			"{:?}",
@@ -1532,7 +1408,7 @@ mod tests {
 		};
 		assert_eq!(wrapper(&old.files), "b/b.go");
 		assert_eq!(wrapper(&new.files), "a/a.go");
-		assert!(breaks(&base, crate::abi::RULES, &now, "lock").is_empty());
+		assert!(breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty());
 		let changes = name_breaks(
 			&BTreeMap::from([("Go".into(), old.names)]),
 			&BTreeMap::from([("Go".into(), new.names)]),
@@ -1562,7 +1438,7 @@ mod tests {
 		let mut now = base.clone();
 		now.functions[0].err = Some(Type::Object(0));
 		assert!(trap(breaks(&base, 0, &now, "lock")));
-		assert!(!trap(breaks(&base, crate::abi::RULES, &now, "lock")));
+		assert!(!trap(breaks(&base, rust2_c::abi::RULES, &now, "lock")));
 	}
 
 	/// A `_ref` twin and `<T>_as_ref` depend on facts of the object and the lenders, so an
@@ -1585,11 +1461,11 @@ mod tests {
 		book.methods.push(pick);
 		base.objects.push(book);
 		let whats = |found: Vec<Break>| found.into_iter().map(|b| b.what).collect::<Vec<_>>();
-		assert!(whats(breaks(&base, crate::abi::RULES, &base, "lock")).is_empty());
+		assert!(whats(breaks(&base, rust2_c::abi::RULES, &base, "lock")).is_empty());
 
 		let mut copied = base.clone();
 		copied.objects[0].copy = true;
-		let found = whats(breaks(&base, crate::abi::RULES, &copied, "lock"));
+		let found = whats(breaks(&base, rust2_c::abi::RULES, &copied, "lock"));
 		for lost in [
 			"fn `as_ref` of type `lock::Book`: it is removed",
 			"the `_ref` twin of fn `lock::Book::pick`: it is removed",
@@ -1599,7 +1475,7 @@ mod tests {
 
 		let mut widened = base.clone();
 		widened.objects[0].methods[0].lenders.push(crate::ir::Arg::Param(0));
-		let found = whats(breaks(&base, crate::abi::RULES, &widened, "lock"));
+		let found = whats(breaks(&base, rust2_c::abi::RULES, &widened, "lock"));
 		assert!(
 			found
 				.iter()
@@ -1638,6 +1514,6 @@ mod tests {
 		let base = api();
 		let mut now = base.clone();
 		now.functions[0].ties = true;
-		assert!(breaks(&base, crate::abi::RULES, &now, "lock").is_empty());
+		assert!(breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty());
 	}
 }

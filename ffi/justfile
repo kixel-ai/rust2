@@ -149,9 +149,9 @@ fix:
     cargo shear --fix fixtures
     cargo sort --workspace --no-format fixtures
 
-# Write src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
+# Write c/src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
 macros:
-    src/macros.sh
+    c/src/macros.sh
 
 # Run the exporter: `just ffi run --manifest-path <Cargo.toml> --out <dir>`. Its export depends
 # on the published rust2-std, which builds from any checkout, unless the caller sets RUST2_STD.
@@ -670,7 +670,7 @@ swift-module *flags: swift-collections swift-std
     mkdir -p target/swift
     swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 {{ flags }} -parse-as-library -module-name Moq -emit-module -emit-module-path target/swift/Moq.swiftmodule -emit-library -static -I "$out" -I target/swift-collections/build -I target/swift-std -I "$out/../include/rust2" "$out/moq.swift" -o target/swift/libMoq.a
 
-# Build rust2-std's Swift, the module Rust2Std every export's Swift imports, from runtime/std.swift over std.h's clang module in runtime/, into target/swift-std: its module and static library, optimized, as a package resolved by version builds it. A consumer finds std.h's module beside the export's copy, its include/rust2.
+# Build rust2-std's Swift, the module Rust2Std every export's Swift imports, from runtime/std.swift over std.h's clang module, c/runtime/std.h with runtime/module.modulemap, into target/swift-std: its module and static library, optimized, as a package resolved by version builds it. A consumer finds std.h's module beside the export's copy, its include/rust2.
 [private]
 swift-std:
     #!/usr/bin/env bash
@@ -679,13 +679,15 @@ swift-std:
     # Built once for each source and compiler, each its own assignment so a failure stops here.
     # macOS has shasum, not coreutils' sha256sum, outside the dev shell, as the nightly runs it.
     if [ "$(uname)" = Darwin ]; then sha=(shasum -a 256); else sha=(sha256sum); fi
-    digest=$(cat runtime/std.swift runtime/std.h runtime/module.modulemap | "${sha[@]}")
+    digest=$(cat runtime/std.swift c/runtime/std.h runtime/module.modulemap | "${sha[@]}")
     compiler=$(swiftc --version 2>&1)
     stamp="$digest $compiler"
     [ "$(cat "$out/stamp" 2> /dev/null)" != "$stamp" ] || exit 0
     rm -rf "$out"
-    mkdir -p "$out"
-    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 -O -parse-as-library -module-name Rust2Std -emit-module -emit-module-path "$out/Rust2Std.swiftmodule" -emit-library -static -I runtime runtime/std.swift -o "$out/libRust2Std.a"
+    # std.h's clang module, beside std.h as an export's include/rust2 holds them.
+    mkdir -p "$out/include"
+    cp c/runtime/std.h runtime/module.modulemap "$out/include/"
+    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 -O -parse-as-library -module-name Rust2Std -emit-module -emit-module-path "$out/Rust2Std.swiftmodule" -emit-library -static -I "$out/include" runtime/std.swift -o "$out/libRust2Std.a"
     echo "$stamp" > "$out/stamp"
 
 # Build swift-collections' BasicContainers, which the generated Swift imports, and the modules it imports, at the pinned revision with Swift on PATH, into target/swift-collections/build: a module and a static library each, as its package's manifest for Swift 6.2 builds them.
