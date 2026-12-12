@@ -7,6 +7,7 @@
 
 mod bind;
 mod bindgen;
+mod bytemuck;
 pub(crate) use bind::check_module;
 pub(crate) mod array_slice;
 mod arrayvec;
@@ -18,6 +19,7 @@ mod copy;
 mod defined;
 mod drop;
 mod dynamic;
+mod flate;
 mod float;
 mod fmt;
 mod iter;
@@ -220,7 +222,7 @@ pub(crate) struct Translator<'a, 'tcx> {
 	defining: Option<(DefId, TypingEnv<'tcx>)>,
 	/// Whether this is a census, which lowers some functions over their type parameters and
 	/// writes nothing.
-	census: bool,
+	pub(crate) census: bool,
 	/// Refusals collected until translation settles, then reported or counted.
 	refusals: Option<Vec<(Span, String)>>,
 	/// Whether each type's drop does something JS can see, as [`Self::drops`] found.
@@ -1370,6 +1372,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					| library::Std::BytesMut
 					| library::Std::ThreadRng
 					| library::Std::Sync
+					| library::Std::Flate
 					| library::Std::JsClosure,
 				) => Some(ObjectKind::Class),
 				// What it holds, which its JS value is.
@@ -1898,6 +1901,10 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				library::Std::Bytes | library::Std::IoSlice => Type::Rs("ByteSlice", vec![]),
 				library::Std::BytesMut => Type::Rs("BytesMut", vec![]),
 				library::Std::ThreadRng => Type::Rs("ThreadRng", vec![]),
+				library::Std::Flate => {
+					let stream = flate::Stream::of(tcx, adt.did()).expect("a flate2 stream");
+					Type::Rs(stream.class(), vec![])
+				}
 				library::Std::Js => Type::Rs("JsValue", vec![]),
 				library::Std::JsClosure => Type::Rs("JsClosure", vec![]),
 				// A handle over the type of the values its channel holds.

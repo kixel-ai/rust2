@@ -46,17 +46,21 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	// cargo runs elsewhere, and empty for none. The wrapper's version names it, so cargo
 	// must not cache that version by the executables alone, and must hash all of it into
 	// `-C metadata`, which on a nightly it does only with `-Zseparate-nightlies`.
+	let flate = flate()?;
 	let mut env = vec![
 		(config::env::CONFIG, args.config.as_os_str()),
 		output,
 		("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true".as_ref()),
 		(config::env::SYSROOT, sysroot.as_deref().unwrap_or("").as_ref()),
+		(config::env::FLATE, flate.as_os_str()),
 		("CARGO_CACHE_RUSTC_INFO", "0".as_ref()),
 		("CARGO_UNSTABLE_SEPARATE_NIGHTLIES", "true".as_ref()),
 	];
 	env.extend(rust2_driver::cargo::incremental());
 	let target_dir = rust2_driver::cargo::target_dir("rust2-ts", Some(&args.manifest))?;
 	let root = browser::root(&args.manifest, &config.package, &target_dir, &args.cargo)?;
+	let workspace = root.as_ref().map(|root| root.workspace.as_os_str());
+	env.push((config::env::WORKSPACE, workspace.unwrap_or_default()));
 	let mut cargo = profile_args(sysroot.is_none());
 	// The profile `PROFILE` sets, which cargo refuses to combine with one the cargo args
 	// pick.
@@ -96,6 +100,17 @@ fn profile_args(std: bool) -> Vec<String> {
 		args.extend(["--config".to_string(), line.to_string()]);
 	}
 	args
+}
+
+/// The directory [`config::env::FLATE`] names, absolute for the wrapper, which cargo runs
+/// elsewhere, or empty for none.
+fn flate() -> Result<std::path::PathBuf, String> {
+	match std::env::var_os(config::env::FLATE) {
+		Some(dir) if !dir.is_empty() => {
+			std::path::absolute(dir).map_err(|err| format!("resolving {}: {err}", config::env::FLATE))
+		}
+		_ => Ok(Default::default()),
+	}
 }
 
 /// The sysroot of std checked with [`PROFILE`] for [`TARGET`], which rustc takes for the

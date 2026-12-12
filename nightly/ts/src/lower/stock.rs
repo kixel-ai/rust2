@@ -5,6 +5,7 @@
 //! cryptographic source, and tokio's sync channels, which [`super::tokio`] maps. The rest of `bytes`, such as most of `Buf`'s
 //! provided methods of the crate's own buffers, translates from its MIR. `tracing`'s
 //! events are left out where they are written, by [`super::Translator::ignored_site`].
+//! bytemuck's casts of numbers into bytes map as [`super::bytemuck`] says.
 
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId};
@@ -17,6 +18,9 @@ use crate::ts::{Expr, Stmt, StmtKind};
 
 /// The type `did` is, if it is one of these crates' that has a representation of its own.
 pub(crate) fn of(tcx: TyCtxt<'_>, did: DefId) -> Option<Std> {
+	if super::flate::Stream::of(tcx, did).is_some() {
+		return Some(Std::Flate);
+	}
 	if !is_stock(tcx, did) {
 		return None;
 	}
@@ -105,6 +109,9 @@ pub(crate) fn is_opaque_crate(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
 /// translate, as do its impls for a `VecDeque<u8>` and the `BufMut` methods on slices
 /// that don't write through raw pointers.
 pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
+	if super::flate::mapped(tcx, did) {
+		return true;
+	}
 	if tcx.crate_name(did.krate).as_str() == "arrayvec" {
 		return super::arrayvec::mapped(tcx, did);
 	}
@@ -142,8 +149,12 @@ pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 /// impl maps or that a `&mut` or a `Box` writes through, and `copy_to_bytes` of any
 /// other, whose `BytesMut::put` reads a capacity. The default `put_bytes` also maps,
 /// since it fills chunks through raw pointers.
+/// bytemuck's casts of numbers into bytes map too, by their type arguments.
 pub(crate) fn maps<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> bool {
 	let did = instance.def_id();
+	if super::bytemuck::Cast::of(tcx, did, instance.args).is_some() {
+		return true;
+	}
 	let Some(tr) = tcx.trait_of_assoc(did) else {
 		return false;
 	};
@@ -325,6 +336,12 @@ pub(crate) fn call<'tcx>(
 	out: &mut Vec<Stmt>,
 ) -> Result<Option<Expr>, Vec<Expr>> {
 	let tcx = b.t.tcx;
+	if super::flate::mapped(tcx, call.def_id)
+		|| call.args.types().next().is_some_and(|ty| {
+			b.t.std_of(ty.peel_refs()) == Some(Std::Flate) && tcx.trait_of_assoc(call.def_id).is_some()
+		}) {
+		return Ok(super::flate::call(b, call, args, out));
+	}
 	let Some((owner, name)) = key(tcx, call.def_id) else {
 		return Err(args);
 	};

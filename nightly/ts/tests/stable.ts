@@ -1,5 +1,6 @@
 // Each case's generated inputs are its own: adding, removing, or reordering a case
-// changes no other case's, and a task step's scripts mix in only the drivers.
+// changes no other case's, a salt changes only the random ones, and a task step's scripts
+// mix in only the drivers.
 //
 // usage: node stable.ts
 
@@ -36,6 +37,13 @@ for (const moved of [["buf::write_all", ...names], names.filter((name) => name !
 	for (const name of moved.filter((name) => names.includes(name))) {
 		assert.deepEqual(tails(inputs.get(name)!), tails(base.get(name)!), `ordering cases as ${moved} changed ${name}'s inputs`);
 	}
+}
+
+// A salt draws other random inputs for every case, and leaves each case's fixed inputs alone.
+const salted = byCase({ ops: placed(names), wide: true }, COUNT, 0x5eedn);
+for (const name of names) {
+	assert.deepEqual(hex(salted.get(name)!.slice(0, -COUNT)), hex(base.get(name)!.slice(0, -COUNT)), `a salt changed ${name}'s fixed inputs`);
+	assert.notDeepEqual(hex(salted.get(name)!.slice(-COUNT)), hex(base.get(name)!.slice(-COUNT)), `a salt left ${name}'s random inputs alone`);
 }
 
 // A step's scripts run only it and the drivers, so no other step's existence or place reaches them.

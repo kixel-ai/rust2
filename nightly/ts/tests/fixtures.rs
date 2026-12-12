@@ -511,10 +511,15 @@ fn diff(want: &str, got: &str) -> String {
 /// replayed while `tsc`, the output, the settings it extends, and any `@types` it would find
 /// above the output are unchanged.
 fn typecheck(out: &Path) {
-	// The runtime's settings: strict, and erasable so Node runs it as is.
+	// The runtime's settings: strict, and erasable so Node runs it as is. The binding of
+	// flate2's streams' module, which rust2-ffi generates, reads ES2024's string checks.
 	let runtime = manifest_dir().join("runtime").join("tsconfig.json");
+	let lib = match out.join("rs").join("flate").is_dir() {
+		true => ", \"compilerOptions\": { \"lib\": [\"es2024\", \"esnext.disposable\", \"dom\"] }",
+		false => "",
+	};
 	let config = format!(
-		"{{ \"extends\": {:?}, \"files\": [], \"include\": [\"**/*.ts\"] }}\n",
+		"{{ \"extends\": {:?}, \"files\": [], \"include\": [\"**/*.ts\"]{lib} }}\n",
 		runtime.display().to_string()
 	);
 	step::write(&out.join("tsconfig.json"), config);
@@ -610,6 +615,16 @@ fn overlapped<N: Send, T>(native: impl FnOnce() -> N + Send, translate: impl FnO
 	})
 }
 
+/// The salt `inputs.ts` mixes into every random input's seed: `RUST2_TS_SALT`, which the
+/// nightly sets afresh each run and a failure's output prints, or zero, so the merge gate's
+/// inputs never change. An argument of each step, so a new salt never replays an old run.
+fn salt() -> String {
+	std::env::var("RUST2_TS_SALT")
+		.ok()
+		.filter(|salt| !salt.is_empty())
+		.unwrap_or_else(|| "0".into())
+}
+
 /// Run the native module `wasm` and the translation in `out`, through its module `entry`,
 /// on the same inputs: `wasm` with wasm-bindgen's JS `glue`, the `_bg.js` its CLI made, if
 /// it imports any. A step, replayed while Node, the modules, the harness's scripts, and the
@@ -617,11 +632,11 @@ fn overlapped<N: Send, T>(native: impl FnOnce() -> N + Send, translate: impl FnO
 fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>) {
 	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
 	let tests = manifest_dir().join("tests");
-	// Every script beside the harness, which it may import.
+	// Every script beside the harness, which it may import, but the fuzzer, which none does.
 	let mut reads: Vec<PathBuf> = std::fs::read_dir(&tests)
 		.unwrap()
 		.map(|entry| entry.unwrap().path())
-		.filter(|path| path.extension().is_some_and(|e| e == "ts"))
+		.filter(|path| path.extension().is_some_and(|e| e == "ts") && !path.ends_with("fuzz.ts"))
 		.collect();
 	reads.sort();
 	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
@@ -635,6 +650,7 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 		.arg(wasm)
 		.arg(out.join(entry))
 		.arg(cases.to_string())
+		.arg(salt())
 		.args(glue);
 	let output = Step {
 		tests: &crate::TESTS,
@@ -666,6 +682,37 @@ fn codec() {
 	// As many random inputs per case as each had of 20,000 picked by their first byte.
 	compare(&wasm, &out, "caller.ts", 2_300, None);
 	shake(&out);
+}
+
+/// Mutated inputs [`codec_fuzz`] runs.
+const FUZZ_RUNS: u32 = 300_000;
+
+/// The codec's translation fuzzed against its wasm32 build, guided by coverage of the
+/// translation, from the salt [`salt`] reads.
+#[test]
+#[ignore = "a long run: nightly"]
+fn codec_fuzz() {
+	let (wasm, out) = overlapped(
+		|| native_for("codec", &out_of("codec"), &workspace(), "codec-fixture", &[]),
+		|| translated("codec"),
+	);
+	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
+	step::copy(&fixture("codec").join("caller.ts"), &out.join("caller.ts"));
+	// One thread, as `compare` runs: about 800 runs a second on a developer host. Its reports
+	// go straight to the log, so a run the nightly's bound kills keeps the differences it found.
+	let status = Command::new("node")
+		.arg("--single-threaded")
+		.arg(manifest_dir().join("tests").join("fuzz.ts"))
+		.arg(&wasm)
+		.arg(out.join("caller.ts"))
+		.arg(FUZZ_RUNS.to_string())
+		.arg(salt())
+		.status()
+		.expect("running node, which the dev shell provides");
+	assert!(
+		status.success(),
+		"fuzzing the codec found a difference from native Rust"
+	);
 }
 
 /// moq-net's model at the moq pin, translated with the harness as one program.
@@ -1443,7 +1490,7 @@ fn bind() {
 /// dependency's trait and its safe twin of its `unsafe` included, and run as native Rust
 /// does. Its `unsafe` that nothing binds is refused at its span, and so are a module of
 /// the package's that would share the dependency's files, and two instances whose
-/// suffixes are alike.
+/// suffixes are alike. Through a compiler cache, it translates the same ([`cached`]).
 #[test]
 fn crates() {
 	let (wasm, out) = overlapped(
@@ -1451,6 +1498,11 @@ fn crates() {
 		|| translated("crates"),
 	);
 	snapshot("crates", &generated(&out));
+	// Only with the prebuilt sysroot: its own build directory would check std from source.
+	#[cfg(unix)]
+	if std::env::var_os("RUST2_TS_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
+		cached(&generated(&out));
+	}
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
 	let cases: [(&str, &str, &[&str]); 3] = [
@@ -1471,6 +1523,92 @@ fn crates() {
 		);
 		rejected(&out, &output, &fixture("crates").join(format!("{case}.txt")));
 	}
+}
+
+/// A compiler cache in cargo's `RUSTC_WRAPPER`, such as vango-shim, compiles every crate of
+/// the `crates` fixture but the translated one, with the driver as its compiler and the
+/// driver's sysroot on its command line, which the cache keys it by, and the translation is
+/// `plain`, the one without the cache.
+#[cfg(unix)]
+fn cached(plain: &Path) {
+	let dir = scratch().join("crates").join("cache");
+	// A build of its own, fresh, so cargo compiles every crate through the cache.
+	let build = "crates-cache";
+	for dir in [&dir, &scratch().join(build)] {
+		let _ = std::fs::remove_dir_all(dir);
+	}
+	std::fs::create_dir_all(&dir).unwrap();
+	let (log, cache) = (dir.join("calls"), dir.join("cache.sh"));
+	std::fs::write(
+		&cache,
+		format!(
+			"#!/bin/sh
+printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
+			log.display()
+		),
+	)
+	.unwrap();
+	std::fs::set_permissions(&cache, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	// Beside the plain translation, at its depth, so the source maps' relative paths match.
+	let out = scratch().join("crates").join("cached");
+	let config = fixture("crates").join("ts.toml");
+	let output = driver_command("crates", &config, &["--out".as_ref(), out.as_ref()], build)
+		.env("RUSTC_WRAPPER", &cache)
+		.output()
+		.expect("running rust2-ts");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	let calls = std::fs::read_to_string(&log).unwrap();
+	let compiles = |name: &str| {
+		let flag = format!(" --crate-name {name} ");
+		calls
+			.lines()
+			.filter(|call| format!("{call} ").contains(&flag))
+			.collect::<Vec<_>>()
+	};
+	assert!(
+		compiles("crates_fixture").is_empty(),
+		"the cache compiled the translated crate:\n{calls}"
+	);
+	let dep = compiles("crates_dep");
+	assert!(!dep.is_empty(), "the cache never compiled the dependency:\n{calls}");
+	let sysroot = std::env::var("RUST2_TS_SYSROOT").unwrap();
+	let sysroot = std::path::absolute(sysroot).unwrap();
+	let driver = std::fs::canonicalize(TESTS.driver()).unwrap();
+	for call in dep {
+		let compiler = call.split_once(' ').map_or(call, |(compiler, _)| compiler);
+		assert!(
+			std::fs::canonicalize(compiler).is_ok_and(|compiler| compiler == driver),
+			"not through the driver: {call}"
+		);
+		assert!(
+			format!("{call} ").contains(&format!(" --sysroot {} ", sysroot.display())),
+			"without the sysroot: {call}"
+		);
+	}
+	assert!(
+		files(&out) == files(plain),
+		"the cached translation differs from the plain one"
+	);
+}
+
+/// Every file under `dir`, by path relative to it.
+fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+	let mut files = Vec::new();
+	let mut stack = vec![dir.to_path_buf()];
+	while let Some(next) = stack.pop() {
+		for entry in std::fs::read_dir(&next).unwrap() {
+			let path = entry.unwrap().path();
+			match path.is_dir() {
+				true => stack.push(path),
+				false => files.push((
+					path.strip_prefix(dir).unwrap().to_path_buf(),
+					std::fs::read(&path).unwrap(),
+				)),
+			}
+		}
+	}
+	files.sort();
+	files
 }
 
 /// The errors of a failed translation, each with where it points, against `expected`: by
@@ -1804,6 +1942,122 @@ fn tokio() {
 	step::copy(&fixture("tokio").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
 	compare(&wasm, &out, "caller.ts", 2000, None);
+}
+
+/// flate2's streams, which translation runs as zlib-rs's WASM module, against flate2 over
+/// zlib-rs itself: each call's status, error, consumed and written bytes, buffer, and totals,
+/// and moq-net's per-frame framing, whose compressed bytes compare directly.
+#[test]
+fn flate() {
+	let module = flate_module();
+	let (wasm, out) = overlapped(
+		|| native_for("flate", &out_of("flate"), &workspace(), "flate-fixture", &[]),
+		|| {
+			let out = out_of("flate");
+			let mut cmd = plain("flate", &generated(&out));
+			cmd.env("RUST2_TS_FLATE", module);
+			translate_for(&mut cmd, "flate", &out, &[module], "flate");
+			out
+		},
+	);
+	snapshot("flate", &generated(&out));
+	// A hand-written caller, which loads the module and names the inputs random ones rarely reach.
+	step::copy(&fixture("flate").join("caller.ts"), &out.join("caller.ts"));
+	typecheck(&out);
+	compare(&wasm, &out, "caller.ts", 200, None);
+}
+
+/// A translation reaching flate2's streams without the module refuses each stream it makes.
+#[test]
+fn flate_unset() {
+	let out = scratch().join("flate").join("unset");
+	let config = fixture("flate").join("ts.toml");
+	// A build directory of its own, as `flate`'s translation of the package runs beside it.
+	let mut cmd = driver_command("flate", &config, &["--out".as_ref(), out.as_ref()], "unset");
+	let output = driven(cmd.env_remove("RUST2_TS_FLATE"), "flate", &out, &[], true);
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(!output.status.success(), "translating without the module succeeded");
+	assert!(
+		stderr.contains("RUST2_TS_FLATE") && stderr.contains("is not set") && stderr.contains("Compress::new"),
+		"{stderr}"
+	);
+}
+
+/// zlib-rs's WASM module and its binding, rust2-ffi's export of `flate/` built for
+/// wasm32-wasip1, as `just ts flate` builds it, once a run: the directory
+/// `RUST2_TS_FLATE` names. Beside it, `@rust2/std`, which the binding imports, installed where
+/// the translation's output resolves it.
+fn flate_module() -> &'static Path {
+	static MODULE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+	TESTS.once(&MODULE, "flate-module", || {
+		static FFI: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+		let repo = manifest_dir().join("../..");
+		let ffi = TESTS.binary(&FFI, "rust2-ffi", &repo.join("ffi"));
+		let dir = scratch().join("flate");
+		let (export, module, std) = (dir.join("export"), dir.join("module"), dir.join("std"));
+		let facade = manifest_dir().join("flate");
+		let std_crate = repo.join("ffi").join("std");
+		let mut cmd = Command::new(ffi);
+		cmd.arg("--manifest-path")
+			.arg(facade.join("Cargo.toml"))
+			.args(["--target", "wasm32-wasip1", "--out"])
+			.arg(&export)
+			.env("RUST2_STD", &std_crate)
+			.env_remove("RUSTC_WORKSPACE_WRAPPER")
+			.env_remove("CARGO_BUILD_WARNINGS");
+		Step {
+			tests: &crate::TESTS,
+			stamp: &step::stamp(&export),
+			reads: &[
+				&facade.join("Cargo.toml"),
+				&facade.join("Cargo.lock"),
+				&facade.join("src"),
+				&std_crate,
+			],
+			writes: &[&export],
+		}
+		.update(&mut cmd);
+		let mut build = cargo();
+		build
+			.args([
+				"build",
+				"--locked",
+				"--release",
+				"--features",
+				"web",
+				"--target",
+				"wasm32-wasip1",
+			])
+			.arg("--manifest-path")
+			.arg(export.join("Cargo.toml"))
+			.arg("--target-dir")
+			.arg(dir.join("target"));
+		let built = step::output(&mut build);
+		step::check(&build, &built);
+		let _ = std::fs::remove_dir_all(&module);
+		std::fs::create_dir_all(&module).unwrap();
+		for entry in std::fs::read_dir(export.join("web")).unwrap() {
+			let path = entry.unwrap().path();
+			let name = path.file_name().unwrap().to_string_lossy().into_owned();
+			if name.ends_with(".ts") && !name.ends_with(".d.ts") {
+				step::copy(&path, &module.join(name));
+			}
+		}
+		step::copy(
+			&dir.join("target/wasm32-wasip1/release/rust2_ts_flate.wasm"),
+			&module.join("rust2_ts_flate.wasm"),
+		);
+		let mut std_cmd = Command::new(ffi);
+		std_cmd.arg("--std").arg(&std);
+		let made = step::output(&mut std_cmd);
+		step::check(&std_cmd, &made);
+		let scoped = dir.join("node_modules").join("@rust2");
+		std::fs::create_dir_all(&scoped).unwrap();
+		let link = scoped.join("std");
+		let _ = std::fs::remove_file(&link);
+		symlink(&std.join("web"), &link);
+		module
+	})
 }
 
 /// A translation over earlier output retires its stale modules and their maps, and leaves

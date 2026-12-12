@@ -579,7 +579,7 @@ pub fn path() -> OsString {
 
 /// A digest of the content of `paths`, each a file or a directory of them, by relative
 /// path; a missing one digests as missing.
-fn digest(paths: &[&Path]) -> u64 {
+pub fn digest(paths: &[&Path]) -> u64 {
 	let mut hasher = DefaultHasher::new();
 	for path in paths {
 		walk(path, Path::new(""), &mut hasher);
@@ -703,6 +703,12 @@ impl Tests {
 		self.once(&DRIVER, "driver", || {
 			build(self.target(), self.driver, self.driver_dir())
 		})
+	}
+
+	/// The binary of `name`, another package of the driver's workspace, in `dir`, as
+	/// [`Tests::driver`] builds the driver's, kept in `cell`, a static of its own.
+	pub fn binary(&self, cell: &'static OnceLock<PathBuf>, name: &str, dir: &Path) -> &'static Path {
+		self.once(cell, name, || build(self.target(), name, dir))
 	}
 }
 

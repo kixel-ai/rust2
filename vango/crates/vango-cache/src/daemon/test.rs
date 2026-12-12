@@ -520,3 +520,78 @@ async fn lookups_waiting_on_the_remote_hold_none_of_their_sockets_buffers() {
 	hit.finish(true).await.unwrap();
 	waiting.abort_all();
 }
+
+#[tokio::test(start_paused = true)]
+async fn flush_waits_for_accepted_commits() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let submission = action("returned early", None);
+	let key = submission.key;
+	let commit = client.begin(submission).await.unwrap();
+	let flush = tokio::spawn({
+		let client = client.clone();
+		async move { client.flush().await }
+	});
+	// The paused clock advances only once every task is idle, so a flush that could finish has.
+	tokio::time::sleep(Duration::from_secs(1)).await;
+	assert!(!flush.is_finished(), "flush returned while a commit was in flight");
+	assert_eq!(commit.finish().await.unwrap(), CommitOutcome::Stored);
+	assert_eq!(flush.await.unwrap().unwrap(), crate::Uploads::default());
+	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
+}
+
+#[tokio::test]
+async fn output_rewritten_after_begin_commits_nothing() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let dir = tempfile::tempdir().unwrap();
+	let path = dir.path().join("lib");
+	std::fs::write(&path, vec![1; 2 * INLINE as usize]).unwrap();
+	let submission = Submission {
+		key: blake3::hash(b"rewritten"),
+		observation: None,
+		cpu_time: Duration::ZERO,
+		outputs: vec![Output {
+			artifact: Artifact::File("lib".into()),
+			payload: Payload::File(path.clone()),
+		}],
+	};
+	let key = submission.key;
+	let commit = client.begin(submission).await.unwrap();
+	// Same length, new bytes, as a tool rewriting the output in place would leave it.
+	let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+	std::io::Write::write_all(&mut &file, &vec![2; 2 * INLINE as usize]).unwrap();
+	file.set_modified(std::time::SystemTime::now() + Duration::from_secs(60))
+		.unwrap();
+	assert!(matches!(commit.finish().await, Err(Error::Invalid(_))));
+	assert!(client.lookup(key).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn output_touched_back_after_begin_still_commits() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let dir = tempfile::tempdir().unwrap();
+	let path = dir.path().join("lib.rmeta");
+	std::fs::write(&path, vec![1; 2 * INLINE as usize]).unwrap();
+	let submission = Submission {
+		key: blake3::hash(b"touched"),
+		observation: None,
+		cpu_time: Duration::ZERO,
+		outputs: vec![Output {
+			artifact: Artifact::File("lib.rmeta".into()),
+			payload: Payload::File(path.clone()),
+		}],
+	};
+	let key = submission.key;
+	let commit = client.begin(submission).await.unwrap();
+	// Cargo sets a check build's outputs back to the job's start once rustc exits, leaving their bytes.
+	std::fs::File::options()
+		.write(true)
+		.open(&path)
+		.unwrap()
+		.set_modified(std::time::SystemTime::now() - Duration::from_secs(60))
+		.unwrap();
+	assert_eq!(commit.finish().await.unwrap(), CommitOutcome::Stored);
+	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
+}

@@ -2,10 +2,13 @@
 //! committing the result.
 
 use std::{
-	collections::VecDeque,
 	env, fs,
 	path::{Path, PathBuf},
-	sync::{Arc, mpsc},
+	sync::{
+		Arc,
+		atomic::{AtomicBool, Ordering},
+		mpsc,
+	},
 	time::SystemTime,
 };
 
@@ -18,6 +21,7 @@ use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
 	layout::{Layouts, crate_name},
+	link::{self, Launch},
 	process,
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
 	rustc::{self, DepView, links, utf8},
@@ -53,6 +57,18 @@ pub enum Origin {
 	Deferred,
 }
 
+impl Origin {
+	/// The word `-v` prints before an action.
+	pub fn label(self) -> &'static str {
+		match self {
+			Origin::Fresh => "Fresh",
+			Origin::Cache => "Cached",
+			Origin::Ran(_) => "Ran",
+			Origin::Deferred => "Deferred",
+		}
+	}
+}
+
 #[derive(Debug)]
 pub struct ScriptRun {
 	pub directives: Directives,
@@ -64,25 +80,45 @@ pub struct Outputs {
 	_lock: fs::File,
 	pub layouts: Layouts,
 	pub built: Vec<Arc<Built>>,
+	/// How to launch each test root, in root order.
+	pub tests: Vec<Launch>,
 }
 
-struct Ctx<'a> {
-	session: &'a Session,
-	cache: &'a Cache,
-	layouts: Layouts,
+pub(crate) struct Ctx<'a> {
+	pub session: &'a Session,
+	pub cache: &'a Cache,
+	pub layouts: Layouts,
 	metas: Vec<String>,
-	jobserver: jobserver::Client,
-	toolchain: Digest,
+	pub jobserver: jobserver::Client,
+	pub toolchain: Digest,
+	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
+	failed: AtomicBool,
 }
 
-enum Slot {
-	Implicit,
-	Token(jobserver::Acquired),
+/// A unit that gave up its local run because another unit failed first.
+#[derive(Debug)]
+struct Cancelled;
+
+impl std::fmt::Display for Cancelled {
+	fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+		f.write_str("cancelled after another unit failed")
+	}
 }
 
-enum Event {
-	Token(std::io::Result<jobserver::Acquired>),
-	Done(usize, Slot, Box<Result<Built>>),
+impl std::error::Error for Cancelled {}
+
+impl Ctx<'_> {
+	/// A job token for a local run, or `Cancelled` once the build has failed.
+	fn token(&self) -> Result<jobserver::Acquired> {
+		if self.failed.load(Ordering::Acquire) {
+			return Err(Cancelled.into());
+		}
+		let token = self.jobserver.acquire().context("acquiring a jobserver token")?;
+		if self.failed.load(Ordering::Acquire) {
+			return Err(Cancelled.into());
+		}
+		Ok(token)
+	}
 }
 
 /// Build every unit, in dependency order and up to `session.jobs` at once.
@@ -121,9 +157,10 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 			fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
 		}
 	}
+	link::install(session, &layouts)?;
+	// Every token sits in the pipe: a unit takes one only to run locally, so cache lookups never wait
+	// behind compiles.
 	let jobserver = jobserver::Client::new(session.jobs).context("creating the jobserver")?;
-	// This process holds the implicit token, as Cargo does.
-	jobserver.acquire_raw()?;
 	let mut toolchain = Hasher::new();
 	field(&mut toolchain, session.toolchain.version.as_bytes());
 	field(&mut toolchain, session.toolchain.sysroot.as_os_str().as_encoded_bytes());
@@ -134,15 +171,24 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		layouts,
 		jobserver,
 		toolchain: toolchain.finalize(),
+		failed: AtomicBool::new(false),
 	};
 	let built = schedule(&context)?;
 	uplift(&context, &built)?;
-	let fresh = built.iter().filter(|b| b.origin == Origin::Fresh).count();
-	let cached = built.iter().filter(|b| b.origin == Origin::Cache).count();
-	let (ran, cpu) = built
+	let (tests, links) = link::tests(&context, &built)?;
+	if !tests.is_empty() {
+		fs::write(
+			context.layouts.get(CompileKind::Target).dest.join("vango-tests.json"),
+			serde_json::to_vec_pretty(&tests)?,
+		)?;
+	}
+	let origins: Vec<Origin> = built.iter().map(|b| b.origin).chain(links).collect();
+	let fresh = origins.iter().filter(|o| **o == Origin::Fresh).count();
+	let cached = origins.iter().filter(|o| **o == Origin::Cache).count();
+	let (ran, cpu) = origins
 		.iter()
-		.fold((0, std::time::Duration::ZERO), |(n, cpu), b| match b.origin {
-			Origin::Ran(time) => (n + 1, cpu + time),
+		.fold((0, std::time::Duration::ZERO), |(n, cpu), o| match o {
+			Origin::Ran(time) => (n + 1, cpu + *time),
 			_ => (n, cpu),
 		});
 	eprintln!(
@@ -157,9 +203,14 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		_lock: lock,
 		layouts: context.layouts,
 		built,
+		tests,
 	})
 }
 
+/// Start every unit as soon as its dependencies finish. A unit first checks its stamp and the cache, which
+/// takes no job token, so each wave of restored units releases its dependents' lookups at once and a
+/// remote-cache build fetches the graph wave by wave instead of one job slot at a time. Only a miss waits
+/// for a token to run locally.
 fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 	let units = &context.session.graph.units;
 	let mut waiting: Vec<usize> = units.iter().map(|u| u.deps.len()).collect();
@@ -169,99 +220,65 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 			dependents[dep.unit].push(index);
 		}
 	}
-	let mut ready: VecDeque<usize> = (0..units.len()).filter(|i| waiting[*i] == 0).collect();
+	let mut ready: Vec<usize> = (0..units.len()).filter(|i| waiting[*i] == 0).collect();
 	let mut built: Vec<Option<Arc<Built>>> = vec![None; units.len()];
-	let mut failures = Vec::new();
+	let mut failure = None;
 
-	std::thread::scope(|scope| -> Result<()> {
+	std::thread::scope(|scope| {
 		let (sender, receiver) = mpsc::channel();
-		let tokens = sender.clone();
-		let helper = context
-			.jobserver
-			.clone()
-			.into_helper_thread(move |token| {
-				let _ = tokens.send(Event::Token(token));
-			})
-			.context("starting the jobserver helper")?;
-		let mut implicit = true;
-		let mut spare = Vec::new();
-		let mut requested = 0;
 		let mut running = 0;
 		loop {
-			while failures.is_empty() && !ready.is_empty() {
-				let slot = if implicit {
-					implicit = false;
-					Slot::Implicit
-				} else if let Some(token) = spare.pop() {
-					Slot::Token(token)
-				} else {
-					break;
-				};
-				let index = ready.pop_front().expect("checked");
-				let deps: Vec<_> = units[index]
-					.deps
-					.iter()
-					.map(|d| built[d.unit].clone().expect("dependency finished"))
-					.collect();
-				let sender = sender.clone();
-				running += 1;
-				scope.spawn(move || {
-					let result =
-						execute(context, index, &deps).with_context(|| describe(context.session, &units[index]));
-					if context.session.verbose
-						&& let Ok(built) = &result
-					{
-						let origin = match built.origin {
-							Origin::Fresh => "Fresh",
-							Origin::Cache => "Cached",
-							Origin::Ran(_) => "Ran",
-							Origin::Deferred => "Deferred",
-						};
-						eprintln!("{origin:>9} {}", describe(context.session, &units[index]));
-					}
-					let _ = sender.send(Event::Done(index, slot, Box::new(result)));
-				});
-			}
-			if failures.is_empty() {
-				while requested < ready.len() {
-					helper.request_token();
-					requested += 1;
+			if failure.is_none() {
+				for index in ready.drain(..) {
+					let deps: Vec<_> = units[index]
+						.deps
+						.iter()
+						.map(|d| built[d.unit].clone().expect("dependency finished"))
+						.collect();
+					let sender = sender.clone();
+					running += 1;
+					scope.spawn(move || {
+						let result =
+							execute(context, index, &deps).with_context(|| describe(context.session, &units[index]));
+						if context.session.verbose
+							&& let Ok(built) = &result
+						{
+							eprintln!(
+								"{:>9} {}",
+								built.origin.label(),
+								describe(context.session, &units[index])
+							);
+						}
+						let _ = sender.send((index, result));
+					});
 				}
 			}
-			if running == 0 && (ready.is_empty() || !failures.is_empty()) {
+			if running == 0 {
 				break;
 			}
-			match receiver.recv().expect("a sender is alive") {
-				Event::Token(token) => {
-					requested -= 1;
-					spare.push(token.context("acquiring a jobserver token")?);
-				}
-				Event::Done(index, slot, result) => {
-					running -= 1;
-					match slot {
-						Slot::Implicit => implicit = true,
-						Slot::Token(token) => drop(token),
-					}
-					match *result {
-						Ok(done) => {
-							built[index] = Some(Arc::new(done));
-							for dependent in &dependents[index] {
-								waiting[*dependent] -= 1;
-								if waiting[*dependent] == 0 {
-									ready.push_back(*dependent);
-								}
-							}
+			let (index, result) = receiver.recv().expect("a sender is alive");
+			running -= 1;
+			match result {
+				Ok(done) => {
+					built[index] = Some(Arc::new(done));
+					for dependent in &dependents[index] {
+						waiting[*dependent] -= 1;
+						if waiting[*dependent] == 0 {
+							ready.push(*dependent);
 						}
-						Err(error) => failures.push(error),
 					}
+				}
+				Err(error) if error.root_cause().is::<Cancelled>() => {}
+				Err(error) => {
+					context.failed.store(true, Ordering::Release);
+					failure.get_or_insert(error);
 				}
 			}
 		}
-		Ok(())
-	})?;
+	});
 
-	if let Some(first) = failures.into_iter().next() {
-		return Err(first);
+	if let Some(failure) = failure {
+		return Err(failure);
 	}
 	built
 		.into_iter()
@@ -335,11 +352,20 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let out_dir = layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
 	let mut extra = vec![context.toolchain];
+	// Only the members clippy wraps key on its release and config, so dependencies stay shared with plain
+	// builds. The key covers the plain rustc command, not the driver's path, so hosts share results.
+	let driver = rustc::lint_driver(session, unit);
+	if let Some(driver) = driver {
+		extra.push(cache::digest_of(driver.version.as_bytes()));
+		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
+		extra.push(clippy_config(&invocation, package_dir.as_std_path())?);
+	}
 	extra.extend(deps.iter().map(|d| d.built.digest));
 	let inputs = Inputs {
 		workspace: &session.workspace.root,
 		target: &layout.root,
 		env: &invocation.env,
+		removed: invocation.removed,
 	};
 	let key = inputs.invocation("rustc", &invocation, &ambient(links(unit)), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
@@ -360,12 +386,16 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
 	let suffix = format!("-{meta}");
 	let sidecar = format!("{suffix}.");
+	let executable = session.toolchain.platform(unit.kind).exe(&format!("{}{suffix}", crate_name(unit)));
 	for entry in fs::read_dir(&out_dir)? {
 		let entry = entry?;
 		let name = entry.file_name();
+		// So do a recorded link's objects, whose count follows the codegen units. A test linked alone
+		// writes the executable rustc would have, which must not join this compile's outputs.
 		if let Some(name) = name.to_str()
-			&& name.contains(&sidecar)
-			&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo"))
+			&& ((name.contains(&sidecar)
+				&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo") || name.contains(".vlink.")))
+				|| (unit.mode == Mode::Test && name == executable))
 		{
 			fs::remove_file(entry.path())?;
 		}
@@ -385,8 +415,12 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		});
 	}
 
+	let _token = context.token()?;
 	let started = SystemTime::now();
-	let finished = process::run(&invocation, &context.jobserver, render)?;
+	let finished = match driver {
+		Some(driver) => process::run(&rustc::wrap(&invocation, driver)?, &context.jobserver, render)?,
+		None => process::run(&invocation, &context.jobserver, render)?,
+	};
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
 	}
@@ -466,6 +500,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		workspace: &session.workspace.root,
 		target: &layout.root,
 		env: &invocation.env,
+		removed: invocation.removed,
 	};
 	let key = inputs.invocation("build-script", &invocation, &ambient(true), &extra)?;
 	let local = session.workspace.is_local(&unit.package);
@@ -486,6 +521,12 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.stdout.clone())?;
 			(restored.stdout, directives, digest, Origin::Cache)
 		} else {
+			// A restore a busy or damaged cache cut short can leave some of the hit's outputs behind.
+			if context.cache.enabled() {
+				fs::remove_dir_all(&out_dir)?;
+				fs::create_dir_all(&out_dir)?;
+			}
+			let _token = context.token()?;
 			let started = SystemTime::now();
 			let finished = process::run(&invocation, &context.jobserver, |_| {})?;
 			if !finished.status.success() {
@@ -552,10 +593,10 @@ fn parse_script(stdout: &[u8]) -> Result<Directives> {
 
 /// A unit's local fingerprint: the key and inputs that produced the files now on disk.
 #[derive(serde::Deserialize, Serialize)]
-struct Stamp {
+pub(crate) struct Stamp {
 	invocation: Digest,
 	inputs: InputSet,
-	files: Vec<PathBuf>,
+	pub files: Vec<PathBuf>,
 	digest: Digest,
 	/// Diagnostics to replay, or a build script's stdout.
 	output: Vec<u8>,
@@ -563,7 +604,7 @@ struct Stamp {
 
 impl Stamp {
 	/// The stamp when its key and inputs still match and its files are unchanged.
-	fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
+	pub fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
 		let Ok(bytes) = fs::read(path) else {
 			return Ok(None);
 		};
@@ -579,7 +620,7 @@ impl Stamp {
 		}
 	}
 
-	fn write(
+	pub fn write(
 		path: &Path,
 		invocation: Digest,
 		inputs: InputSet,
@@ -623,7 +664,7 @@ fn walk(root: &Path) -> Result<Vec<PathBuf>> {
 	Ok(files)
 }
 
-fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>> {
+pub(crate) fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>> {
 	files
 		.iter()
 		.map(|path| {
@@ -635,7 +676,7 @@ fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>> {
 		.collect()
 }
 
-fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
+pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 	let mut hasher = Hasher::new();
 	for file in files {
 		field(&mut hasher, file.strip_prefix(root)?.as_os_str().as_encoded_bytes());
@@ -653,7 +694,7 @@ fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 /// Ambient variables that change a result without appearing in dep-info: rustc's own switches, and for
 /// linking or build scripts, how the C toolchain is found and configured. Nix's per-shell scratch
 /// directory is left out, since no compiler reads it and every `nix develop` names a new one.
-fn ambient(toolchain: bool) -> Vec<(String, String)> {
+pub(crate) fn ambient(toolchain: bool) -> Vec<(String, String)> {
 	const PATHS: &[&str] = &[
 		"PATH",
 		"LIBRARY_PATH",
@@ -675,6 +716,46 @@ fn ambient(toolchain: bool) -> Vec<(String, String)> {
 		.collect();
 	vars.sort();
 	vars
+}
+
+/// Which clippy config a member's lint run reads, located as clippy does: from `CLIPPY_CONF_DIR` or else
+/// the package directory, up to the first directory holding `.clippy.toml` or `clippy.toml`. Its dep-info
+/// names only the file it read, so without this a first or nearer config would leave results fresh. The
+/// directory is keyed by its depth rather than its path, so checkouts at different paths share results.
+fn clippy_config(invocation: &rustc::Invocation, package_dir: &Path) -> Result<Digest> {
+	const NAMES: [&str; 2] = [".clippy.toml", "clippy.toml"];
+	let cwd = &invocation.cwd;
+	// `[env]` can set it over the inherited value.
+	let conf_dir = (invocation.env.get("CLIPPY_CONF_DIR").map(std::ffi::OsString::from))
+		.or_else(|| env::var_os("CLIPPY_CONF_DIR"));
+	let start = conf_dir
+		.as_ref()
+		.map_or_else(|| package_dir.to_owned(), |dir| cwd.join(dir));
+	let mut dir = start
+		.canonicalize()
+		.with_context(|| format!("locating clippy's config from {}", start.display()))?;
+	let mut hasher = Hasher::new();
+	hasher.update(b"clippy-config\0");
+	hasher.update(&[u8::from(conf_dir.is_some())]);
+	for depth in 0u64.. {
+		// Clippy skips a name it cannot resolve or that names a directory, and warns when both exist.
+		let found: Vec<&str> = NAMES
+			.into_iter()
+			.filter(|name| fs::metadata(dir.join(name)).is_ok_and(|m| !m.is_dir()))
+			.collect();
+		if !found.is_empty() {
+			hasher.update(&depth.to_le_bytes());
+			for name in found {
+				field(&mut hasher, name.as_bytes());
+			}
+			break;
+		}
+		if !dir.pop() {
+			hasher.update(b"none");
+			break;
+		}
+	}
+	Ok(hasher.finalize())
 }
 
 /// Print rustc's rendered diagnostics as Cargo does, passing through anything else.

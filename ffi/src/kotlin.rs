@@ -31,13 +31,13 @@ use std::hash::Hasher;
 
 use rust2_ir::StableHasher;
 
-use crate::abi::{self, Abi, Ty, pascal};
-use crate::c::{camel, indent, indent_by, strip_refs};
-use crate::doc;
 use crate::ir::{
 	Access, Api, Collection, Family, Field, Function, FutureOutput, Int, Jni, Literal, Mutability, On, Opaque, Order,
 	Param, Receiver, Type,
 };
+use rust2_c::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
+use rust2_c::doc;
+use rust2_c::header::{camel, indent, indent_by, strip_refs};
 
 /// The type parameter of a function generic over its input future's output. Every type the
 /// binding names is qualified, so it shadows none.
@@ -160,12 +160,12 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	for name in g.classes.values() {
 		g.names.insert(name.clone(), "a type".to_string());
 	}
-	g.locked = crate::lock::types(abi, &g.classes);
+	g.locked = rust2_c::keys::types(abi, &g.classes);
 	g.write();
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
-	g.glue.push_str(&crate::abi::holder_fn(&g.holders));
+	g.glue.push_str(&rust2_c::abi::holder_fn(&g.holders));
 	// Each link once every name is final.
 	let render = |link: &doc::Link<'_>| {
 		let target = g.link(link.target)?;
@@ -276,7 +276,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		"/** The runtime's [_Native.__Eq], by a name no class, field, or member of the binding takes, since\n * each is in Pascal or camel case. */\ninternal val _eq = _Native.__Eq\n\ninternal object _Native {{\n\tinit {{\n\t\t__load(\"{p}\")\n\t\t// Checked before any other call, which it readies the library for: a Kotlin file\n\t\t// and a library from different builds must not mix.\n\t\tkotlin.check(__contract().toULong() == 0x{contract:016x}uL) {{ \"{p}.kt and the library are from different builds\" }}\n\t\tkotlin.check(__std_abi() == {std_abi}) {{ \"{p}.kt and the library use different std ABIs\" }}\n\t\tkotlin.check(rust2.std.ABI == {std_abi}) {{ \"{p}.kt needs rust2-std of std ABI {std_abi}, not ${{rust2.std.ABI}}\" }}\n\t\t// A `usize` checks its width as it is made, against the process's pointers, which the\n\t\t// library's must match.\n\t\tkotlin.check(__usize_max().toULong() == rust2.std.USize.MAX.value) {{ \"{p}'s library and the process differ in pointer width\" }}\n\t\t// Only once every check passes, so a library of another std ABI never takes over the\n\t\t// natives other exports' `Bytes` read through.\n\t\t__std(Bytes.natives())\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __contract(): Long\n\n\t@kotlin.jvm.JvmStatic external fun __std(std: java.lang.Class<*>)\n\n\t@kotlin.jvm.JvmStatic external fun __std_abi(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __target(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __usize_max(): Long\n\n\t/** The index of the library's target among those this file serves. */\n\tprivate val target = __target()\n\n\t/** Throws unless the library's target is among those of [on], as the item [what] is. */\n\tfun check(on: ULong, what: String) {{\n\t\tif ((on shr target) and 1uL == 0uL) throw kotlin.UnsupportedOperationException(\"$what: it is not on this library's target\")\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __waker_new(waker: Waker): Long\n\n\t@kotlin.jvm.JvmStatic external fun __waker_free(node: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_wake(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_drop(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __lender(): Long\n\n\t/** What frees the bytes the library lends, which each `Bytes` it lends holds, so any library frees them through it. */\n\tprivate val lender = __lender()\n\n\t@kotlin.jvm.JvmStatic external fun __close_drain(raw: Long): Boolean\n\n\t@kotlin.jvm.JvmStatic private fun __wake(waker: Any) = (waker as Waker).wake()\n\n\t@kotlin.jvm.JvmStatic private fun __poll(pollable: Any, waker: Long): Boolean = (pollable as __Pollable).poll(waker)\n\n\t@kotlin.jvm.JvmStatic private fun __free(implementation: Any) {{\n\t\tval closed = if (implementation is __Wraps) implementation.__wrapped else implementation\n\t\tif (closed is AutoCloseable) closed.close()\n\t}}\n\n\t/** The encoded error a native call raised, which its function throws as its exception. No stack trace: it is caught at once. */\n\tclass __Failed(@kotlin.jvm.JvmField val error: ByteArray) : kotlin.RuntimeException(null, null, false, false)\n\n\t@kotlin.jvm.JvmStatic private fun __failed(error: ByteArray): Throwable = __Failed(error)\n\n\t/** A call a failed run-time check refused, before it moved or changed anything. */\n\tclass __Refused(message: String) : kotlin.IllegalStateException(message)\n\n\t@kotlin.jvm.JvmStatic private fun __refused(message: String): Throwable = __Refused(message)\n\n\t/** A call a closure it reached refused, by making a value its Rust type cannot hold, as [rust2.std.InvalidValueException] refuses one: the call ran, so what it moved is gone. */\n\tclass __Unwound(cause: Throwable) : kotlin.IllegalArgumentException(cause.message, cause)\n\n\t/** What a closure's [thrown] unwinds Rust with, to the native method below: none, which aborts, unless the binding refused a value. */\n\t@kotlin.jvm.JvmStatic private fun __unwound(thrown: Throwable): Throwable? = when (thrown) {{\n\t\tis __Unwound -> thrown\n\t\tis rust2.std.InvalidValueException -> __Unwound(thrown)\n\t\telse -> null\n\t}}\n\n{helpers}{}{}}}\n",
 		g.natives,
 		indent_by(RUNTIME, 1),
-		std_abi = crate::glue::STD_ABI,
+		std_abi = rust2_c::glue::STD_ABI,
 	);
 	let glue = format!(
 		"//! Generated by rust2-ffi: the JNI functions `kotlin/{p}.kt` calls, over the C ABI of {packages}.\n\n\
@@ -774,19 +774,39 @@ impl<'a> Gen<'a> {
 		ty.holds_block() || self.abi.api.holds_float(ty)
 	}
 
-	/// The `equals` and `hashCode` of the class `name` of `fields`, by their contents. A variant
+	/// Whether a record's or variant's field of `ty` must compare through [`Gen::contents`]: as
+	/// [`Gen::by_contents`] says, or it holds a hash collection crossing as a list, whose order
+	/// a data class would count.
+	fn field_contents(&self, ty: &Type) -> bool {
+		self.by_contents(ty) || Unordered::of(ty, Nesting::First).is_some()
+	}
+
+	/// The `equals` and `hashCode` of the class `name` of `fields`, by their contents, each
+	/// compared by its [`Unordered`] shape where it has one, which `hashCode` leaves out. A variant
 	/// class may be named as anything they name, such as `Any`, `Int`, or `Native`, so they
 	/// reach the runtime through `_eq` and qualify each type; a qualifier in an expression,
 	/// such as `kotlin.`, would be shadowed by a field of its name.
-	fn contents(name: &str, fields: &[String]) -> String {
-		let this: Vec<String> = fields.iter().map(|f| format!("this.{f}")).collect();
-		let same: Vec<String> = fields
-			.iter()
-			.map(|f| format!("_eq.same(this.{f}, other.{f})"))
+	fn contents(name: &str, fields: &[(String, Option<Unordered>)]) -> String {
+		let same = Unordered::Same;
+		// A field of a shape holds a hash collection, which has no `Hash`, so no Rust type
+		// hashing it reaches a hash the shape would agree with; leaving it out agrees.
+		let this: Vec<String> = (fields.iter())
+			.filter(|(_, eq)| eq.is_none())
+			.map(|(f, _)| format!("this.{f}"))
+			.collect();
+		let equal: Vec<String> = (fields.iter())
+			.map(|(f, eq)| {
+				equal(
+					eq.as_ref().unwrap_or(&same),
+					&format!("this.{f}"),
+					&format!("other.{f}"),
+					0,
+				)
+			})
 			.collect();
 		format!(
 			"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = other is {name} && {}\n\n\toverride fun hashCode(): kotlin.Int = _eq.hashOf({})\n",
-			same.join(" && "),
+			equal.join(" && "),
 			this.join(", ")
 		)
 	}
@@ -800,7 +820,7 @@ impl<'a> Gen<'a> {
 			let fields: Vec<String> = (0..n).map(|k| format!("\tval {}: T{},\n", ordinal(k), k + 1)).collect();
 			let contents = Self::contents(
 				&format!("{name}<{}>", vec!["*"; n].join(", ")),
-				&(0..n).map(ordinal).collect::<Vec<_>>(),
+				&(0..n).map(|k| (ordinal(k), None)).collect::<Vec<_>>(),
 			);
 			let _ = write!(
 				self.types,
@@ -1297,7 +1317,7 @@ impl<'a> Gen<'a> {
 		arg.native.push(native.to_string());
 		match c {
 			Ty::Slot(_) => unreachable!("a setter passes its slot itself"),
-			Ty::Ref => unreachable!("only C's `_ref` twins take a `std_ref`"),
+			Ty::Ref | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
 			Ty::Bool => {
 				arg.exprs.push(e.to_string());
 				arg.rust_args.push(p);
@@ -1829,7 +1849,7 @@ impl<'a> Gen<'a> {
 		let shown_class = self.class(c);
 		let bare = self.bare(c).to_string();
 		let u = format!("{}_{c}", self.unwind);
-		let u_ = crate::abi::stem(&u);
+		let u_ = rust2_c::abi::stem(&u);
 		let object = matches!(ty, Type::Object(_));
 		let opaque = match ty {
 			Type::Record(i) => self.abi.api.records[*i].opaque,
@@ -1920,7 +1940,7 @@ impl<'a> Gen<'a> {
 			(object, "Drop", "close"),
 		];
 		for (_, t, member) in members.into_iter().filter(|(has, ..)| *has) {
-			crate::lock::trait_member(&mut self.locked, shown, t, member);
+			rust2_c::keys::trait_member(&mut self.locked, shown, t, member);
 		}
 		if t.display {
 			// Final, so a data class variant of a sealed class keeps it rather than making
@@ -2024,7 +2044,7 @@ impl<'a> Gen<'a> {
 		// `cmp` as `Comparable`'s `compareTo`, except an enum class's, which Kotlin makes
 		// final by ordinal: of both handles, or of both values encoded.
 		let plain = matches!(ty, Type::Enum(i) if self.abi.api.enums[*i].plain());
-		for &(_, suffix) in crate::c::comparisons(t.ord) {
+		for &(_, suffix) in rust2_c::header::comparisons(t.ord) {
 			let member = suffix == "cmp";
 			if member && plain {
 				continue;
@@ -2127,7 +2147,7 @@ impl<'a> Gen<'a> {
 		let named = field_names(&record.fields);
 		let fields: Vec<(String, String)> = (record.fields.iter().zip(&named))
 			.map(|(f, field)| {
-				crate::lock::field(&mut self.locked, &record.shown, &f.name, field);
+				rust2_c::keys::field(&mut self.locked, &record.shown, &f.name, field);
 				(field.clone(), self.kt(&f.ty))
 			})
 			.collect();
@@ -2187,8 +2207,11 @@ impl<'a> Gen<'a> {
 			}
 		}
 		// A data class compares arrays by identity and floats by their bits, and Rust both by IEEE `==`.
-		if record.fields.iter().any(|f| self.by_contents(&f.ty)) {
-			let fields: Vec<String> = fields.iter().map(|(f, _)| f.clone()).collect();
+		// A data class compares a hash collection crossing as a list in order, and Rust in none.
+		if record.fields.iter().any(|f| self.field_contents(&f.ty)) {
+			let fields: Vec<(String, Option<Unordered>)> = (fields.iter().zip(&record.fields))
+				.map(|((field, _), f)| (field.clone(), Unordered::of(&f.ty, Nesting::First)))
+				.collect();
 			body.push(Self::contents(&name, &fields));
 		}
 		body.extend(java_members.iter().map(|m| indent(m)));
@@ -2431,7 +2454,7 @@ impl<'a> Gen<'a> {
 			let names = variant_names(e);
 			let entries: Vec<String> = (e.variants.iter().zip(&names))
 				.map(|(v, entry)| {
-					crate::lock::variant(&mut self.locked, &e.shown, &v.name, &format!("{name}.{entry}"));
+					rust2_c::keys::variant(&mut self.locked, &e.shown, &v.name, &format!("{name}.{entry}"));
 					match abi.api.everywhere(v.on) {
 						true => format!("\t{entry}({}),", v.discriminant),
 						false => format!(
@@ -2471,12 +2494,12 @@ impl<'a> Gen<'a> {
 		let mut glue_reads = Vec::new();
 		let mut glue_writes = Vec::new();
 		for (n, (variant, vname)) in e.variants.iter().zip(variant_names(e)).enumerate() {
-			crate::lock::variant(&mut self.locked, &e.shown, &variant.name, &format!("{name}.{vname}"));
+			rust2_c::keys::variant(&mut self.locked, &e.shown, &variant.name, &format!("{name}.{vname}"));
 			members.push(format!("class {vname}"));
 			let names = field_names(&variant.fields);
 			let kts: Vec<String> = (variant.fields.iter().zip(&names))
 				.map(|(f, field)| {
-					crate::lock::variant_field(&mut self.locked, &e.shown, &variant.name, &f.name, field);
+					rust2_c::keys::variant_field(&mut self.locked, &e.shown, &variant.name, &f.name, field);
 					self.kt(&f.ty)
 				})
 				.collect();
@@ -2508,8 +2531,11 @@ impl<'a> Gen<'a> {
 				}
 				false => {
 					let mut inner: Vec<String> = Vec::new();
-					if variant.fields.iter().any(|f| self.by_contents(&f.ty)) {
-						inner.push(indent(&Self::contents(&vname, &names)));
+					if variant.fields.iter().any(|f| self.field_contents(&f.ty)) {
+						let fields: Vec<(String, Option<Unordered>)> = (names.iter().zip(&variant.fields))
+							.map(|(field, f)| (field.clone(), Unordered::of(&f.ty, Nesting::First)))
+							.collect();
+						inner.push(indent(&Self::contents(&vname, &fields)));
 					}
 					inner.extend(java_members.iter().map(|m| indent_by(m, 2)));
 					if !java_statics.is_empty() {
@@ -2581,7 +2607,7 @@ impl<'a> Gen<'a> {
 		self.on = object.on;
 		let c = abi.object(i);
 		let u = format!("{}_{c}", self.unwind);
-		let u_ = crate::abi::stem(&u);
+		let u_ = rust2_c::abi::stem(&u);
 		let name = self.class(&c);
 		let bare = self.bare(&c).to_string();
 		let rust = abi.api.rust(&object.path, &object.args);
@@ -2647,7 +2673,7 @@ impl<'a> Gen<'a> {
 		}
 		// Each stream's flow, after every Rust method, so a Rust name keeps itself.
 		for method in &object.methods {
-			let key = crate::lock::function_key(method);
+			let key = rust2_c::keys::function_key(method);
 			let (Some(item), Some(next)) = (method.stream(), self.locked.get(&key).cloned()) else {
 				continue;
 			};
@@ -2682,7 +2708,7 @@ impl<'a> Gen<'a> {
 		let callback = &abi.api.callbacks[i];
 		self.on = callback.on;
 		let c = abi.callback(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let name = self.class(&c);
 		let bare = self.bare(&c).to_string();
 		let rust = callback.path.join("::");
@@ -2714,7 +2740,7 @@ impl<'a> Gen<'a> {
 		);
 		for (n, (method, member)) in callback.methods.iter().zip(&named).enumerate() {
 			let member = kw(member);
-			crate::lock::function(&mut self.locked, method, &member);
+			rust2_c::keys::function(&mut self.locked, method, &member);
 			members.push(format!("fun {member}"));
 			let params: Vec<String> = (method.params.iter().zip(locals(&method.params)))
 				.map(|(p, name)| format!("{name}: {}", self.kt_param(&p.ty)))
@@ -3295,7 +3321,7 @@ impl<'a> Gen<'a> {
 			),
 			doc::Target::Constant(c) => self.locked.get(&format!("const {}", c.path.join("::")))?.clone(),
 			doc::Target::Function(of, f) => {
-				let member = self.locked.get(&crate::lock::function_key(f))?;
+				let member = self.locked.get(&rust2_c::keys::function_key(f))?;
 				match of {
 					Some(of) => format!("{}.{member}", owner(of)),
 					None => member.clone(),
@@ -3308,12 +3334,12 @@ impl<'a> Gen<'a> {
 	fn exception(&mut self, e: &Type) -> String {
 		// A `()` error is the runtime's, holding no value.
 		if *e == Type::Unit {
-			crate::lock::exception(&mut self.locked, self.abi, e, "kotlin.Unit", "UnitException");
+			rust2_c::keys::exception(&mut self.locked, self.abi, e, "kotlin.Unit", "UnitException");
 			return self.own("UnitException");
 		}
 		let kt = self.kt(e);
 		if let Some(name) = self.thrown.get(&kt) {
-			crate::lock::exception(&mut self.locked, self.abi, e, &kt, name);
+			rust2_c::keys::exception(&mut self.locked, self.abi, e, &kt, name);
 			return name.clone();
 		}
 		// Named by the type as it reads unqualified, so qualifying it renames no exception, and
@@ -3329,7 +3355,7 @@ impl<'a> Gen<'a> {
 		}
 		let name = format!("{}Exception", bare.replace(['?', '<', '>', ',', ' ', '.'], ""));
 		let name = self.claim(&name, format!("the exception of `{kt}`"));
-		crate::lock::exception(&mut self.locked, self.abi, e, &kt, &name);
+		rust2_c::keys::exception(&mut self.locked, self.abi, e, &kt, &name);
 		self.exceptions.insert(name.clone(), e.clone());
 		self.thrown.insert(kt, name.clone());
 		name
@@ -4309,7 +4335,7 @@ impl<'a> Gen<'a> {
 			true => format!("<{OUTPUT}> "),
 			false => String::new(),
 		};
-		crate::lock::function(&mut self.locked, function, &member);
+		rust2_c::keys::function(&mut self.locked, function, &member);
 
 		let (head, getter) = match property {
 			true => (format!("val {member}{ret}\n\tget()"), true),
@@ -4358,7 +4384,7 @@ impl<'a> Gen<'a> {
 		}
 		// Java calls it by its JVM name, which the lock keeps beside the Kotlin one, so a
 		// member added beside it that moves it is a break even where it had none.
-		let key = format!("{} / jvm", crate::lock::function_key(function));
+		let key = format!("{} / jvm", rust2_c::keys::function_key(function));
 		self.locked.insert(key, jvm.to_string());
 		let thrown = (exception.as_ref()).map(|exception| format!("kotlin.jvm.Throws({exception}::class)\n"));
 		if let Some(thrown) = &thrown {
@@ -4877,7 +4903,7 @@ fn settable(bare: &str) -> String {
 fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 	match c {
 		Ty::Slot(_) => ("jlong", "Long"),
-		Ty::Ref => unreachable!("only C's `_ref` twins take a `std_ref`"),
+		Ty::Ref | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
 		Ty::Struct(_) | Ty::In(_) if opaque_of(abi, c).is_some_and(|o| one_word(&o)) => ("jlong", "Long"),
 		Ty::Void => ("()", "Unit"),
 		Ty::Bool => ("jboolean", "Boolean"),
@@ -5186,7 +5212,7 @@ pub(crate) fn rust_c(abi: &Abi<'_>, c: &Ty) -> String {
 		Ty::Buf => "crate::rt::Buf".to_string(),
 		Ty::U128 => "crate::rt::U128".to_string(),
 		Ty::Duration => "crate::rt::Duration".to_string(),
-		Ty::SocketAddr(_) | Ty::IpAddr(_) => format!("crate::{}", crate::glue::rs(c)),
+		Ty::SocketAddr(_) | Ty::IpAddr(_) => format!("crate::{}", rust2_c::glue::rs(c)),
 		Ty::Struct(name) => format!("crate::{name}"),
 		Ty::Handle { .. } => "*const std::ffi::c_void".to_string(),
 		Ty::Out(inner) => format!("*mut {}", rust_c(abi, inner)),
@@ -5290,6 +5316,32 @@ fn int_literal(int: Int, v: i128) -> String {
 		Int::I16 if v == i16::MIN as i128 => "Short.MIN_VALUE".to_string(),
 		Int::I32 if v == i32::MIN as i128 => "Int.MIN_VALUE".to_string(),
 		_ => v.to_string(),
+	}
+}
+
+/// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them, through
+/// `_eq`; `depth` names the parameters of each lambda inside apart.
+fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
+	let (x, y) = (format!("a{depth}"), format!("b{depth}"));
+	let by = |eq: &Unordered| match eq {
+		Unordered::Same => "_eq::same".to_string(),
+		eq => format!("{{ {x}, {y} -> {} }}", equal(eq, &x, &y, depth + 1)),
+	};
+	match eq {
+		Unordered::Same => format!("_eq.same({a}, {b})"),
+		Unordered::Set => format!("_eq.set({a}, {b})"),
+		Unordered::Pairs(value) => format!("_eq.pairs({a}, {b}, {{ it.first }}, {{ it.second }}, {})", by(value)),
+		Unordered::Seq(item) => format!("_eq.seq({a}, {b}, {})", by(item)),
+		Unordered::Map(value) => format!("_eq.map({a}, {b}, {})", by(value)),
+		Unordered::Opt(value) => format!("_eq.opt({a}, {b}, {})", by(value)),
+		Unordered::Wrapped(value) => format!("_eq.some({a}, {b}, {})", by(value)),
+		Unordered::Res(ok, err) => format!("_eq.res({a}, {b}, {}, {})", by(ok), by(err)),
+		Unordered::Tuple(elements) => {
+			let each: Vec<String> = (elements.iter().enumerate())
+				.map(|(k, e)| equal(e, &format!("{a}.{}", ordinal(k)), &format!("{b}.{}", ordinal(k)), depth))
+				.collect();
+			format!("({})", each.join(" && "))
+		}
 	}
 }
 
@@ -5620,7 +5672,7 @@ mod tests {
 			deprecated: None,
 			value: crate::ir::Literal::Bool(true),
 		}];
-		let [(_, kotlin)] = &super::generate(&crate::abi::Abi::new(&api, "ns"), "ns", 0)
+		let [(_, kotlin)] = &super::generate(&rust2_c::abi::Abi::new(&api, "ns"), "ns", 0)
 			.unwrap()
 			.kotlin[..]
 		else {
@@ -5661,7 +5713,7 @@ mod tests {
 			deprecated: None,
 			value: crate::ir::Literal::Int(crate::ir::Int::Usize, 1),
 		}];
-		let kotlin = super::generate(&crate::abi::Abi::new(&api, "ns"), "ns", 0)
+		let kotlin = super::generate(&rust2_c::abi::Abi::new(&api, "ns"), "ns", 0)
 			.unwrap()
 			.kotlin
 			.remove(0)

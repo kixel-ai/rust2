@@ -16,7 +16,8 @@ would, in a workspace that resolves as the package's own: its lockfile, patches,
 relative to its root as rustc reads a member's. `--features` and `--no-default-features` pass to that dependency;
 `--all-features`, a feature of the package's dependency, and a `"*"` dev-profile override, which skips workspace members
 but would reach the package there, are refused. Every crate compiles as rustc
-would; the configured library is also translated, after type and borrow checking, starting from its roots and following
+would, through a compiler cache already in `RUSTC_WRAPPER`, such as `vango-shim`, with `rust2-ts` as its compiler and the
+sysroot on its command line, so the cache keys each crate by both; the configured library is also translated, after type and borrow checking, starting from its roots and following
 what they reach. Every crate it depends on but std's translates with it as one program,
 as far as the roots reach: each compiles with every function's MIR, and its types and
 calls translate as the package's own do. They compile with `--cfg rust2_ts`, which
@@ -48,7 +49,7 @@ printable = ["coding::DecodeError"]
 # Hand-written TypeScript that stands in for an item, by its path from the crate root or
 # else from a crate it depends on: a function, or a type and its functions.
 [bind]
-"model::flate::Encoder" = "bind/encoder.ts"
+"model::clock::now" = "bind/clock.ts"
 "util::TaskSet" = { file = "bind/tasks.ts", drop = true }
 ```
 
@@ -79,7 +80,7 @@ and each type a module of its own beside it, holding the type and its functions
 from. `rs.ts` beside them is the
 runtime: what std does that JS does not, with iterators in `rs/iter.ts`, `str`'s searches
 in `rs/str.ts`, the ASCII methods of `u8`, `char`, `[u8]`, and `str` in `rs/ascii.ts`, `char`'s Unicode classes, case maps, escapes, and encodings, and `str`'s case maps and escapes, in `rs/char.ts`, collections in `rs/collections.ts`, hashing in `rs/hash.ts`, ownership, atomics, and async in
-`rs/task.ts`, `f64`'s and `f32`'s methods in `rs/float.ts`, `Duration` in `rs/time.ts`, tokio's channels in `rs/tokio.ts`, `TypeId` in `rs/any.ts`, and collection reservation errors in `rs/alloc.ts`. What translates from std's own MIR,
+`rs/task.ts`, `f64`'s and `f32`'s methods in `rs/float.ts`, `Duration` in `rs/time.ts`, tokio's channels in `rs/tokio.ts`, `TypeId` in `rs/any.ts`, collection reservation errors in `rs/alloc.ts`, and flate2's streams in `rs/flate.ts`, over the module in `rs/flate/`. What translates from std's own MIR,
 `Option`'s, `Result`'s, and `Poll`'s methods, `==` of std's errors, `==` and ordering of a `Result` and a `Poll`, `cmp::max` and `min`, and the `str::parse` and
 `from_str_radix` of an integer or a `NonZero` and `bool`'s `str::parse`, goes in a module under its crate's name, as
 `core/option.ts` holds `map$1cf8u0y`. A dependency's modules go
@@ -175,7 +176,13 @@ writes the copy back after each statement or call that may write through the sli
 whenever the byte changed, as Rust reaches the byte only through the slice while it is in
 use. A slice of a copy kept where no variable of the function holds it, such as in what
 it returns or in memory a parameter points at, or that may still be used once its call
-makes another, is refused. An `rs.Slice` is the same of other values, a `&[T]`, `&mut [T]`, or `Box<[T]>`:
+makes another, is refused. bytemuck's `cast_slice_mut` of a slice of numbers into its
+bytes copies them into an `rs.CastMirror`, written back the same way, each number whose
+bytes changed, read from its little-endian bytes as wasm32's memory holds them, with the
+same refusals; its `cast_slice` is a copy, which nothing writes while the borrow lives.
+Neither can fail, as a byte's alignment and size divide every number's, while a cast out
+of bytes, which fails on an alignment only WASM's addresses decide, translates from
+bytemuck's MIR and is refused there. An `rs.Slice` is the same of other values, a `&[T]`, `&mut [T]`, or `Box<[T]>`:
 its `data`, a JS array, from `start`, for `length` elements, read and written where they
 are, so `&mut v[a..b]`, `split_at_mut`, `chunks_mut`, and `split_mut` lend parts of the
 same array. A caller passes one as `rs.sliceFrom(array)` and reads one it gets as
@@ -846,6 +853,24 @@ of them:
   `try_next_u32` and `try_next_u64` as `rand`'s are, bit for bit: `rand`'s own seeded
   generators, such as `StdRng`, are refused, and so is a `rand` built with its `unbiased`
   feature, whose sampler loops where the biased one the runtime mirrors does not.
+- flate2's `Compress` and `Decompress`, on its `zlib-rs` backend, run zlib-rs itself,
+  compiled to WASM: `nightly/ts/flate`, a facade over flate2 1.1.11 and zlib-rs 0.6.8,
+  which rust2-ffi exports and builds for `wasm32-wasip1`. A translation that makes either
+  stream writes the module and its binding to `rs/flate/`, from the directory
+  `RUST2_TS_FLATE` names, where `just ts flate` builds it, and its caller awaits `load()`
+  of `rs/flate/load.ts` once, before the first stream, which otherwise throws; each call
+  after is synchronous. The binding imports `@rust2/std`, which `rust2-ffi --std` writes and
+  `just ts flate` puts in `target/flate/std/web`,
+  and reads ES2024's string checks. Each Rust stream owns one in WASM, which its drop
+  releases. `new`, `reset`, `total_in`, `total_out`, `compress`, and `decompress` map, with
+  every `FlushCompress` and `FlushDecompress`, flate2's `Status`, and its errors, which
+  translate from flate2's source: a call copies the input and the whole output buffer in,
+  since zlib-rs writes past what it reports produced, and back the buffer up to its last
+  changed byte, and keeps the totals as `u64`s. A level past 9 panics as flate2's debug
+  assertion does; zlib-rs's own debug assertions are not kept. Another backend, a trait
+  of either stream, every other method, such as `set_dictionary` or `compress_vec`, and a
+  program whose zlib-rs is not the facade's lockfile's, or not from a registry, are refused
+  at the call. A census needs no module.
 - tokio's `sync::mpsc`, bounded and unbounded, `sync::watch`, and `sync::oneshot` map to
   `rs/tokio.ts`, which keeps each channel's waiters in queues it wakes as tokio's do: a
   bounded channel's senders wait for room in turn, first come first served, each permit
@@ -888,7 +913,8 @@ of them:
   one `None` where it is `undefined`, and a `static_string` its literal. `instanceof`,
   `JsCast::has_type` and `dyn_into`, the intrinsics `js-sys` reads, such as `typeof`,
   equality, operators, and `debug_string`, and `throw_str` and `throw_val` are JS's own.
-  A `JsError` is the JS error it holds.
+  A typed array's `to_vec`, which copies into its vector through a raw pointer, converts
+  as an import's `Vec` result does. A `JsError` is the JS error it holds.
   A `Closure` is an `rs.JsClosure`, the JS function the CLI's glue makes of it: one call
   of the closure per call, its arguments converted as an import's result is and its result
   as an import's argument, an `Err` thrown. Calling it once it is dropped throws
@@ -1270,13 +1296,20 @@ harness, and only `iters`, `shapes`, and `collections` snapshot std's output. A 
 built natively for wasm32 and run beside its translation on the same inputs by
 `tests/differential.ts`, which fails on any difference in output or panic messages. A
 harness that names its cases draws each case's inputs from a stream seeded by its name,
-so adding, removing, or reordering a case changes no other case's inputs.
+so adding, removing, or reordering a case changes no other case's inputs. A salt,
+`RUST2_TS_SALT`, mixes into every seed: unset, and so zero, in the merge gate, and fresh
+each nightly, which prints it so `RUST2_TS_SALT=<salt> just ts test` repeats a failure.
+
+The nightly also fuzzes the codec with `tests/fuzz.ts` (`just ts test --profile nightly --run-ignored
+only codec_fuzz`): it mutates inputs from the same salt, keeps each that runs a block of the
+translation or its runtime a new number of times by V8's own block coverage, and runs each
+beside the wasm32 build as the differential test does.
 
 Each translation, native build, `tsc` check, and differential run replays from a stamp
 in the target directory's scratch while everything it reads is unchanged, by content: the
 program's bytes or version, its arguments and environment, the fixture with the files it
 shares, which its native build fails unless cargo compiled nothing else, and, for Node, the
-output, the module, and every script in `tests/`. An unchanged run translates nothing, and
+output, the module, and every script in `tests/` but the fuzzer, `fuzz.ts`. An unchanged run translates nothing, and
 an edit reruns only the steps that read what it changed.
 
 - `codec` vendors moq-net's sync codec, which a harness outside the crate could not reach,
@@ -1325,8 +1358,8 @@ an edit reruns only the steps that read what it changed.
   impls, beside values that drop inside std's types. Its caller is hand-written TS (`tests/task.ts`): a FIFO executor that runs a
   script of spawns, sends, polls, and drops, and logs every poll, wake, and drop, as the
   fixture's native executor does. The logs must match byte for byte.
-- `stock` calls `bytes`, `hashbrown`, `rand`, `smallvec`, `tracing`, `hashlink`, `rangemap`,
-  and arrayvec's `ArrayString` with no config. It compares the resulting runtime mappings
+- `stock` calls `bytes`, `bytemuck`, `hashbrown`, `rand`, `smallvec`, `tracing`, `hashlink`,
+  `rangemap`, and arrayvec's `ArrayString` with no config. It compares the resulting runtime mappings
   and the translated `rangemap` implementation over std's B-tree against native Rust, whose
   `rand::rng()` reads the fixture's own getrandom backend on wasm32. It checks `Bytes`'s
   slices and panics, how each is made and printed, that no event evaluates a field, and
@@ -1342,7 +1375,9 @@ an edit reruns only the steps that read what it changed.
   that collide and that pass 2^53, checks their capacity by std's guarantees, and writes a
   `hashlink::LinkedHashMap` in its own order. It inserts, removes, looks up, overlaps, and
   gaps `rangemap`'s maps and sets, which search their B-trees by what each key lends by
-  rangemap's own `Borrow`. It pushes, pops, truncates, and removes text of each UTF-8
+  rangemap's own `Borrow`. It casts slices of each kind of number into their bytes, and
+  writes `f32`s and a vector's `f64`s through theirs by index, by std's methods, through a
+  subslice, by a function given them, and in a loop, ending with each number's bits. It pushes, pops, truncates, and removes text of each UTF-8
   width in an `ArrayString` until it is full. It edits a `SmallVec` by ops its input picks,
   of items that log their drops and clones, ending each with its length, capacity, and
   whether it spilled, past and back within its inline size and past what it may hold,
@@ -1360,6 +1395,16 @@ an edit reruns only the steps that read what it changed.
   were woken and became ready. It waits on a frame or a close with a biased `select!`, as
   web-codecs' decoder does, and on two channels with an unbiased one, one branch ready at
   a time. `caller.ts` names the scripts that panic as tokio does.
+- `flate` calls flate2's streams, on zlib-rs's WASM module, against flate2 natively, by
+  scripts of calls its input picks: chunk splits, empty, small, and full buffers, every flush,
+  resets, and malformed and truncated input, logging each call's result, consumed and
+  produced bytes, totals, and whole output buffer. It vendors moq's DEFLATE framing (moq
+  a2091991's `model/flate.rs`) and runs groups of frames through it, empty ones included,
+  sharing history within a group and none across, malformed frames, and upstream's
+  31,751-byte case with 8 KiB buffers, logging the compressed bytes. `caller.ts` awaits the
+  module and names the cases that fail or panic: a zlib header that needs a dictionary,
+  compressing after `Finish`, level 10, and a truncated stream read a byte at a time.
+  `flate_unset` checks that a translation without `RUST2_TS_FLATE` fails at the call.
 - `bind` binds `buf::Blob`, a renamed dependency's type with `unsafe` inside, and a function and a type of its own that read through raw
   pointers, the type dropping an `Arc` where Rust drops it, to the TS in `bind/`. It keys
   hash and B-tree collections by `Blob` and by `key::Nibble`, a JS number equal to another
@@ -1384,11 +1429,12 @@ an edit reruns only the steps that read what it changed.
   compared by its message. It is translated again under `wasm-bindgen-0.2.130.lock`, the
   next schema, and compared against the same native run. `refused.toml`, with its
   `refused` feature, holds what translation refuses, with the errors in `refused.txt`.
-- `encoder` drives WebCodecs' `VideoEncoder` through web-sys with the calls of
-  web-codecs' encoder, a workspace of its own like `bindgen`'s, built with
-  `--cfg=web_sys_unstable_apis`. Its harness makes, calls, drops, and forgets closures of
-  each kind, awaits promises and spawns tasks, and encodes three VP8 frames through the
-  encoder's output and error callbacks and `isConfigSupported`'s promise. Its native side,
+- `encoder` drives web-rs's web-codecs, as published, through web-sys, a workspace of its
+  own like `bindgen`'s, built with `--cfg=web_sys_unstable_apis`. Its harness makes,
+  calls, drops, and forgets closures of each kind, awaits promises and spawns tasks,
+  encodes four VP8 frames and decodes them back, makes `AudioData` from Rust's samples and
+  copies it out each way web-codecs offers, encodes five Opus frames and decodes them back
+  into samples, and fails each codec on a config the browser rejects. Its native side,
   through the CLI's glue for the web, and its translation run in one headless Chromium
   page that `tests/browser.ts` serves, which compares their reports. Only the bench shell
   carries Chromium, so it runs nightly, ignored otherwise.

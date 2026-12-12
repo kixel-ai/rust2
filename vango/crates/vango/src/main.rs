@@ -6,6 +6,7 @@ mod exec;
 mod feature;
 mod harness;
 mod layout;
+mod link;
 mod process;
 mod profile;
 mod rustc;
@@ -121,6 +122,9 @@ pub struct Session {
 }
 
 fn main() -> ExitCode {
+	if let Some(code) = link::trampoline() {
+		return code;
+	}
 	match run(Cli::parse()) {
 		Ok(code) => code,
 		Err(error) => {
@@ -189,6 +193,10 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let config = Config::load(&cwd)?;
 	let cargo = env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
 	let workspace = Workspace::load(&cargo, common.manifest_path.as_deref())?;
+	// clippy-driver turns off MIR optimizations, so a release build through it is not a release build.
+	if common.release && config.lint_driver.is_some() {
+		anyhow::bail!("vango does not run `RUSTC_WORKSPACE_WRAPPER` in `--release`; unset it for release builds");
+	}
 	let target = config::select_target(common.target.as_deref(), &config.target)?;
 	let toolchain = Toolchain::probe(&config, &workspace.root, target)?;
 	let roots = select(&workspace, common, &cwd)?;
@@ -206,15 +214,14 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		command == UnitCommand::Test,
 	)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
-	let graph = unit::build(
-		&workspace,
-		&resolved,
-		&profiles,
+	let options = unit::Options {
 		command,
-		common.release,
-		toolchain.target.is_some(),
-		&roots,
-	)?;
+		release: common.release,
+		cross: toolchain.target.is_some(),
+		// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
+		abort_tests: config.panic_abort_tests && toolchain.unstable,
+	};
+	let graph = unit::build(&workspace, &resolved, &profiles, &options, &roots)?;
 	let profile_dir = graph
 		.units
 		.first()

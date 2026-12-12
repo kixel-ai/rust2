@@ -30,13 +30,13 @@ use std::hash::Hasher;
 
 use rust2_ir::StableHasher;
 
-use crate::abi::{self, Abi, Ty, pascal};
-use crate::c::{deprecation, indent_by, strip_refs};
-use crate::doc;
 use crate::ir::{
 	Access, Collection, Family, Function, FutureOutput, Int, Literal, On, Order, Param, Receiver, Traits, Type,
 };
 use crate::kotlin::rust_c;
+use rust2_c::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
+use rust2_c::doc;
+use rust2_c::header::{deprecation, indent_by, strip_refs};
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
 /// The `rust2_std` package's module, which the export writes beside its own for rust2's tests,
@@ -80,6 +80,15 @@ const TAKEN: &[&str] = &[
 	"_RuntimeError",
 	"_StopAsyncIteration",
 	"_same",
+	"_distinct",
+	"_hashset",
+	"_hashmap",
+	"_seq",
+	"_map",
+	"_opt",
+	"_some",
+	"_res",
+	"_U",
 	"_all",
 	"_any",
 	"_dict",
@@ -176,6 +185,88 @@ const IMPORTS: &str = "\
 /// The module's `@_deprecated`, which `TAKEN` keeps an export from shadowing.
 const DEPRECATOR: &str = "_T = _typing.TypeVar(\"_T\")\n\nif _typing.TYPE_CHECKING:\n\tfrom typing_extensions import deprecated as _deprecated\nelse:\n\n\tdef _deprecated(message: _str, /) -> _typing.Callable[[_T], _T]:\n\t\t\"\"\"Marks a deprecated item for type checkers.\"\"\"\n\t\treturn lambda item: item\n";
 
+/// The helpers a record's or variant's `__eq__` compares an [`Unordered`] field through, each
+/// beside those it calls, which the module defines only where its records call them, as
+/// pyright strict refuses a private function nothing calls.
+const UNORDERED: &[(&str, &[&str], &str)] = &[
+	(
+		"_distinct",
+		&[],
+		"def _distinct(a: _typing.Sequence[_T], same: _typing.Callable[[_T, _T], _bool], /) -> _list[_T]:\n\
+		\t\"\"\"a's items, each of a repeat only its last, as Rust builds a hash collection of them.\"\"\"\n\
+		\txs = _list(a)\n\
+		\treturn [xs[i] for i in _range(_len(xs)) if not _any(same(xs[i], y) for y in xs[i + 1 :])]\n\n\n",
+	),
+	(
+		"_hashset",
+		&[],
+		"def _hashset(a: _typing.Sequence[_T], b: _typing.Sequence[_T], /) -> _bool:\n\
+		\t\"\"\"Whether a and b, a HashSet's items, which cross in Rust's iteration order, hold the\n\
+		\tsame items in any order, a repeat counting once.\"\"\"\n\
+		\treturn _all(_any(_same(x, y) for y in b) for x in a) and _all(_any(_same(x, y) for x in a) for y in b)\n\n\n",
+	),
+	(
+		"_hashmap",
+		&["_distinct"],
+		"def _hashmap(\n\
+		\ta: _typing.Sequence[_tuple[_U, _T]], b: _typing.Sequence[_tuple[_U, _T]], eq: _typing.Callable[[_T, _T], _bool], /\n\
+		) -> _bool:\n\
+		\t\"\"\"Whether a and b, a HashMap's pairs, which cross in Rust's iteration order, hold the\n\
+		\tsame keys in any order, each of eq values, a repeated key's last value counting. Its keys\n\
+		\tthen unique, equal counts and each of a's pairs matching one of b's pair them all.\"\"\"\n\
+		\tkeys: _typing.Callable[[_tuple[_U, _T], _tuple[_U, _T]], _bool] = lambda x, y: _same(x[0], y[0])\n\
+		\tm, n = _distinct(a, keys), _distinct(b, keys)\n\
+		\treturn _len(m) == _len(n) and _all(_any(_same(k, l) and eq(v, w) for l, w in n) for k, v in m)\n\n\n",
+	),
+	(
+		"_seq",
+		&[],
+		"def _seq(a: _typing.Sequence[_T], b: _typing.Sequence[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b hold equal items in order.\"\"\"\n\
+		\treturn _len(a) == _len(b) and _all(eq(x, y) for x, y in _zip(a, b))\n\n\n",
+	),
+	(
+		"_map",
+		&[],
+		"def _map(a: _typing.Mapping[_U, _T], b: _typing.Mapping[_U, _T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b hold the same keys, each of equal values.\"\"\"\n\
+		\treturn a.keys() == b.keys() and _all(eq(v, b[k]) for k, v in a.items())\n\n\n",
+	),
+	(
+		"_opt",
+		&[],
+		"def _opt(a: _T | None, b: _T | None, eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b are both None, or both values that are equal.\"\"\"\n\
+		\tif a is None or b is None:\n\
+		\t\treturn a is None and b is None\n\
+		\treturn eq(a, b)\n\n\n",
+	),
+	(
+		"_some",
+		&["_opt"],
+		"def _some(a: _std.Option[_T], b: _std.Option[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b, each an `Option` inside another, hold equal values.\"\"\"\n\
+		\treturn _opt(a.value, b.value, eq)\n\n\n",
+	),
+	(
+		"_res",
+		&[],
+		"def _res(\n\
+		\ta: _std.Result[_T, _U],\n\
+		\tb: _std.Result[_T, _U],\n\
+		\tok: _typing.Callable[[_T, _T], _bool],\n\
+		\terr: _typing.Callable[[_U, _U], _bool],\n\
+		\t/,\n\
+		) -> _bool:\n\
+		\t\"\"\"Whether a and b are both `Ok` of equal values, or both `Err` of equal errors.\"\"\"\n\
+		\tif _isinstance(a, _std.Ok) and _isinstance(b, _std.Ok):\n\
+		\t\treturn ok(a.value, b.value)\n\
+		\tif _isinstance(a, _std.Err) and _isinstance(b, _std.Err):\n\
+		\t\treturn err(a.error, b.error)\n\
+		\treturn False\n\n\n",
+	),
+];
+
 /// Any buffer, as Python before 3.12's `collections.abc.Buffer` spells it.
 const BUFFER: &str = "_bytes | _bytearray | _memoryview";
 
@@ -234,12 +325,12 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	for name in g.classes.values() {
 		g.names.insert(name.clone(), "a type".to_string());
 	}
-	g.locked = crate::lock::types(abi, &g.classes);
+	g.locked = rust2_c::keys::types(abi, &g.classes);
 	g.write();
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
-	g.glue.push_str(&crate::abi::holder_fn(&g.holders));
+	g.glue.push_str(&rust2_c::abi::holder_fn(&g.holders));
 	let p = &abi.prefix;
 	let registry: String = g.types.iter().map(|t| format!("\t\t{t},\n")).collect();
 	let consts: String = g
@@ -283,6 +374,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		hasher.write(part.as_bytes());
 	}
 	let contract = Hasher::finish(&hasher);
+	let unordered = unordered_helpers(&body);
 	// Every export, which pyright strict counts as used, so a stub of a Rust `pub fn _x` that
 	// only type checkers read passes, and which `from <prefix> import *` reaches, a name
 	// starting with `_` too. The runtime's public classes join them, as annotations name them.
@@ -299,6 +391,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\"\"\"The pub API of {packages}, over the CPython extension built into the library beside this file.\"\"\"\n\n\
 		from __future__ import annotations\n\n\
 		{IMPORTS}__all__ = [\n{all}]\n\n\
+		_U = _typing.TypeVar(\"_U\")\n\
 		_T = _typing.TypeVar(\"_T\")\n\n\n\
 		def _get_running_loop() -> _asyncio.AbstractEventLoop:\n\
 		\t\"\"\"The running asyncio event loop, which every future and `Waker` of this module runs on.\"\"\"\n\
@@ -327,7 +420,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\te = _typing.cast(\"_std.Err[_object]\", a)\n\
 		\t\tf = _typing.cast(\"_std.Err[_object]\", b)\n\
 		\t\treturn _isinstance(b, _std.Err) and _same(e.error, f.error)\n\
-		\tif a is None or b is None or _isinstance(a, (_int, _float, _str, _set)):\n\
+		\tif a is None or b is None or _isinstance(a, (_int, _float, _str, _set, _Record)):\n\
 		\t\treturn a == b\n\
 		\ttry:\n\
 		\t\t# Any buffer, through a memoryview, which compares numbers as Rust does, where\n\
@@ -335,6 +428,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\treturn _memoryview(_typing.cast(\"_bytes\", a)) == _memoryview(_typing.cast(\"_bytes\", b))\n\
 		\texcept _TypeError:\n\
 		\t\treturn a == b\n\n\n\
+		{unordered}\
 		def _load() -> _object:\n\
 		\timport importlib.machinery\n\
 		\timport importlib.util\n\
@@ -370,7 +464,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\tif _std.ABI != {std_abi}:\n\
 		\t\traise _ImportError(f\"{p}.py needs rust2_std of std ABI {std_abi}, not {{_std.ABI}}\")\n\
 		_PENDING = _n.PENDING\n\n\n",
-		std_abi = crate::glue::STD_ABI,
+		std_abi = rust2_c::glue::STD_ABI,
 	);
 	body.insert_str(0, &head);
 	if body.contains("@_deprecated(") {
@@ -927,7 +1021,7 @@ impl<'a> Gen<'a> {
 	fn converter(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		let c = self.c_struct(ty);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let (held, made): (Vec<Type>, Vec<Type>) = match strip_refs(ty) {
 			Type::Option(inner) => (vec![*inner], vec![abi.options[&c].clone()]),
 			Type::List(_, elem) => (vec![*elem], vec![abi.lists[&c].clone()]),
@@ -1098,7 +1192,7 @@ impl<'a> Gen<'a> {
 	fn exception_class(&mut self, name: &str, ty: &Type) {
 		let py = self.py_ty(ty);
 		let abi = self.abi;
-		let key = crate::lock::error_key(abi, ty);
+		let key = rust2_c::keys::error_key(abi, ty);
 		let ty = strip_box(&strip_refs(ty));
 		// The Rust type, its variants' names, how `__new__` picks the subclass of `error`, and
 		// what the class declares for type checkers besides each subclass.
@@ -1279,7 +1373,7 @@ impl<'a> Gen<'a> {
 				name: name.to_string(),
 				ty,
 				docs: String::new(),
-				same: false,
+				eq: None,
 			})
 			.collect();
 		let _ = write!(self.py, "{}\n\n", record_class(&name, "_Record", "", &fields, &[]));
@@ -1387,7 +1481,7 @@ impl<'a> Gen<'a> {
 	/// `__str__` from `Display`, `__repr__` from `Debug`, a static `default` from
 	/// `Default`, and `clone`, `__eq__`, and `__hash__` from `Hash` for an object.
 	fn traits(&mut self, ty: &Type, c: &str, t: Traits, body: &mut Body) {
-		let c_ = crate::abi::stem(c);
+		let c_ = rust2_c::abi::stem(c);
 		let bare = self.bare(c).to_string();
 		let class = self.class(c);
 		let object = matches!(ty, Type::Object(_));
@@ -1445,17 +1539,17 @@ impl<'a> Gen<'a> {
 		};
 		let shown = self.abi.api.shown(ty);
 		if t.display {
-			crate::lock::trait_member(&mut self.locked, shown, "Display", "__str__");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Display", "__str__");
 			unary(self, "to_string", "__str__", "", "rt::text_out(ret)".to_string());
 			body.native.push("\tdef __str__(self) -> _str: ...\n".to_string());
 		}
 		if t.debug {
-			crate::lock::trait_member(&mut self.locked, shown, "Debug", "__repr__");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Debug", "__repr__");
 			unary(self, "debug", "__repr__", "", "rt::text_out(ret)".to_string());
 			body.native.push("\tdef __repr__(self) -> _str: ...\n".to_string());
 		}
 		if object && t.clone {
-			crate::lock::trait_member(&mut self.locked, shown, "Clone", "clone");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Clone", "clone");
 			let lower = self.lower(ty, "ret");
 			let docs = "A new handle to a clone.";
 			unary(self, "clone", "clone", docs, lower);
@@ -1466,7 +1560,7 @@ impl<'a> Gen<'a> {
 		// An opaque value compares through Rust, as an object does; a record compares its
 		// fields, as `record_class` writes.
 		if (object || opaque) && t.eq {
-			crate::lock::trait_member(&mut self.locked, shown, "PartialEq", "__eq__");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "PartialEq", "__eq__");
 			let other = match object {
 				true => self.lift(
 					&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone())),
@@ -1536,12 +1630,12 @@ impl<'a> Gen<'a> {
 		}
 		// Rust's `Hash` makes it hashable again, agreeing with its `__eq__`.
 		if (object || opaque) && t.hash {
-			crate::lock::trait_member(&mut self.locked, shown, "Hash", "__hash__");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Hash", "__hash__");
 			unary(self, "hash", "__hash__", "", "rt::uint_out(ret)".to_string());
 			body.native.push("\tdef __hash__(self) -> _int: ...\n".to_string());
 		}
 		if t.default {
-			crate::lock::trait_member(&mut self.locked, shown, "Default", "default");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Default", "default");
 			let lower = self.lower(ty, "ret");
 			let docs = "Rust's `Default`.";
 			let d = Direct {
@@ -1693,12 +1787,12 @@ impl<'a> Gen<'a> {
 		let fields: Vec<Slot> = (record.fields.iter().zip(&data))
 			.map(|(f, name)| Slot {
 				name: {
-					crate::lock::field(&mut self.locked, &record.shown, &f.name, name);
+					rust2_c::keys::field(&mut self.locked, &record.shown, &f.name, name);
 					name.clone()
 				},
 				ty: self.py_field(&f.ty),
 				docs: deprecation(&f.docs, f.deprecated.as_deref()),
-				same: own_eq(abi, &f.ty),
+				eq: compare(abi, &f.ty),
 			})
 			.collect();
 		let docs = deprecation(&format!("{rust}\n\n{}", record.docs), record.deprecated.as_deref());
@@ -1767,7 +1861,7 @@ impl<'a> Gen<'a> {
 			// An `Enum`'s members have these.
 			self.methods(&e.methods, (&ty, &owner, &rust), &data, &["name", "value"], &mut body);
 			for (v, member) in e.variants.iter().zip(&data) {
-				crate::lock::variant(&mut self.locked, &e.shown, &v.name, &format!("{name}.{member}"));
+				rust2_c::keys::variant(&mut self.locked, &e.shown, &v.name, &format!("{name}.{member}"));
 			}
 			let entries: String = (e.variants.iter().zip(&data))
 				.map(|(v, member)| format!("\t{member} = {}\n", v.discriminant))
@@ -1787,7 +1881,7 @@ impl<'a> Gen<'a> {
 		// Each variant's class, and its fields, which on an instance hide the enum's members.
 		let vnames = variant_classes(&e.variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>());
 		for (variant, vname) in e.variants.iter().zip(&vnames) {
-			crate::lock::variant(&mut self.locked, &e.shown, &variant.name, &format!("{name}.{vname}"));
+			rust2_c::keys::variant(&mut self.locked, &e.shown, &variant.name, &format!("{name}.{vname}"));
 		}
 		// A field yields to a member its traits made, as a method does, and to a variant's class,
 		// which a name of no case, such as `名`, spells alike.
@@ -1822,12 +1916,12 @@ impl<'a> Gen<'a> {
 			let fields: Vec<Slot> = (variant.fields.iter().zip(names))
 				.map(|(f, name)| Slot {
 					name: {
-						crate::lock::variant_field(&mut self.locked, &e.shown, &variant.name, &f.name, name);
+						rust2_c::keys::variant_field(&mut self.locked, &e.shown, &variant.name, &f.name, name);
 						name.clone()
 					},
 					ty: self.py_field(&f.ty),
 					docs: f.docs.clone(),
-					same: own_eq(abi, &f.ty),
+					eq: compare(abi, &f.ty),
 				})
 				.collect();
 			let _ = write!(
@@ -1918,7 +2012,7 @@ impl<'a> Gen<'a> {
 		let callback = &abi.api.callbacks[i];
 		self.on = callback.on;
 		let c = abi.callback(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let name = self.class(&c);
 		let rust = callback.path.join("::");
 		self.register(&c, name.clone());
@@ -1936,7 +2030,7 @@ impl<'a> Gen<'a> {
 			abi::underscored,
 		);
 		for (n, (method, member)) in callback.methods.iter().zip(named).enumerate() {
-			crate::lock::function(&mut self.locked, method, &member);
+			rust2_c::keys::function(&mut self.locked, method, &member);
 			let params: Vec<String> = std::iter::once("self".to_string())
 				.chain(
 					param_names(&method.params)
@@ -2194,7 +2288,7 @@ impl<'a> Gen<'a> {
 			// As the record named it, apart from its traits' members.
 			doc::Target::Field(i, n) => {
 				let record = &abi.api.records[i];
-				let key = crate::lock::field_key(&record.shown, &record.fields[n].name);
+				let key = rust2_c::keys::field_key(&record.shown, &record.fields[n].name);
 				(
 					"attr",
 					format!("{}.{}", owner(doc::Owner::Record(i)), self.locked.get(&key)?),
@@ -2205,7 +2299,7 @@ impl<'a> Gen<'a> {
 				self.locked.get(&format!("const {}", c.path.join("::")))?.clone(),
 			),
 			doc::Target::Function(of, f) => {
-				let member = self.locked.get(&crate::lock::function_key(f))?;
+				let member = self.locked.get(&rust2_c::keys::function_key(f))?;
 				let role = match f.access {
 					Access::Field { .. } | Access::Const => "attr",
 					_ => "meth",
@@ -2251,7 +2345,7 @@ impl<'a> Gen<'a> {
 				thrown
 			}
 		};
-		crate::lock::exception(&mut self.locked, self.abi, e, &py, &thrown);
+		rust2_c::keys::exception(&mut self.locked, self.abi, e, &py, &thrown);
 		thrown
 	}
 
@@ -2420,7 +2514,7 @@ impl<'a> Gen<'a> {
 			_ => member.to_string(),
 		};
 
-		crate::lock::function(&mut self.locked, function, &member);
+		rust2_c::keys::function(&mut self.locked, function, &member);
 		// Its Python name, which a failed check's error names the call by.
 		let host = match &owner_c {
 			Some(c) => format!("{}.{member}", self.class(c)),
@@ -3071,6 +3165,28 @@ fn native(ty: &Type) -> bool {
 	matches!(ty, Type::List(collection, inner) if abi::native_key(collection, inner, true).is_some())
 }
 
+/// The [`UNORDERED`] helpers `body` calls, with each helper they call, in definition order.
+fn unordered_helpers(body: &str) -> String {
+	let calls = |name: &str| {
+		(body.match_indices(&format!("{name}(")))
+			.any(|(i, _)| !body[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.'))
+	};
+	let mut used: BTreeSet<&str> = (UNORDERED.iter())
+		.map(|(name, ..)| *name)
+		.filter(|name| calls(name))
+		.collect();
+	// Each helper's callees sit before it, so one pass from the end reaches them all.
+	for (name, callees, _) in UNORDERED.iter().rev() {
+		if used.contains(name) {
+			used.extend(callees.iter().copied());
+		}
+	}
+	(UNORDERED.iter())
+		.filter(|(name, ..)| used.contains(name))
+		.map(|(.., def)| *def)
+		.collect()
+}
+
 /// The key and value of a map's pair.
 fn pair_of(pair: &Type) -> (&Type, &Type) {
 	match pair {
@@ -3079,10 +3195,40 @@ fn pair_of(pair: &Type) -> (&Type, &Type) {
 	}
 }
 
-/// Whether a record or variant compares its field of `ty` through `_same`: `ty` holds a
-/// float, or a block, which may be a buffer passed in whose own `==` compares item by item.
-fn own_eq(abi: &Abi, ty: &Type) -> bool {
-	abi.api.holds_float(ty) || ty.holds_block()
+/// How a record or variant compares its field of `ty`, unless by its own `==`: through
+/// `_same` where it holds a float, or a block, which may be a buffer passed in whose own `==`
+/// compares item by item, and by [`Unordered`] where it holds a hash collection crossing as a list.
+fn compare(abi: &Abi, ty: &Type) -> Option<Unordered> {
+	Unordered::of(ty, Nesting::Each)
+		.or_else(|| (abi.api.holds_float(ty) || ty.holds_block()).then_some(Unordered::Same))
+}
+
+/// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them; `depth`
+/// names the parameters of each lambda inside apart.
+fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
+	let by = |eq: &Unordered| match eq {
+		Unordered::Same => "_same".to_string(),
+		eq => format!(
+			"lambda a{depth}, b{depth}: {}",
+			equal(eq, &format!("a{depth}"), &format!("b{depth}"), depth + 1)
+		),
+	};
+	match eq {
+		Unordered::Same => format!("_same({a}, {b})"),
+		Unordered::Set => format!("_hashset({a}, {b})"),
+		Unordered::Pairs(value) => format!("_hashmap({a}, {b}, {})", by(value)),
+		Unordered::Seq(item) => format!("_seq({a}, {b}, {})", by(item)),
+		Unordered::Map(value) => format!("_map({a}, {b}, {})", by(value)),
+		Unordered::Opt(value) => format!("_opt({a}, {b}, {})", by(value)),
+		Unordered::Wrapped(value) => format!("_some({a}, {b}, {})", by(value)),
+		Unordered::Res(ok, err) => format!("_res({a}, {b}, {}, {})", by(ok), by(err)),
+		Unordered::Tuple(elements) => {
+			let each: Vec<String> = (elements.iter().enumerate())
+				.map(|(i, e)| equal(e, &format!("{a}[{i}]"), &format!("{b}[{i}]"), depth))
+				.collect();
+			format!("({})", each.join(" and "))
+		}
+	}
 }
 
 /// A field of a record's class.
@@ -3092,8 +3238,8 @@ struct Slot {
 	/// Its Python annotation.
 	ty: String,
 	docs: String,
-	/// Whether it compares through `_same`, as [`own_eq`] says.
-	same: bool,
+	/// How it compares, as [`compare`] says, unless by its own `==`.
+	eq: Option<Unordered>,
 }
 
 /// The class `name` of a record, subclassing `bases`, as `@dataclass(slots=True,
@@ -3143,9 +3289,9 @@ fn record_class(name: &str, bases: &str, docs: &str, fields: &[Slot], members: &
 	// a value as equal to itself, so a NaN would equal itself and a numpy array would raise.
 	let eq: Vec<String> = fields
 		.iter()
-		.map(|f| match f.same {
-			true => format!("_same(self.{0}, other.{0})", f.name),
-			false => format!("self.{0} == other.{0}", f.name),
+		.map(|f| match &f.eq {
+			Some(eq) => equal(eq, &format!("self.{}", f.name), &format!("other.{}", f.name), 0),
+			None => format!("self.{0} == other.{0}", f.name),
 		})
 		.collect();
 	let eq = match eq.is_empty() {
@@ -3192,7 +3338,7 @@ mod tests {
 	#[test]
 	fn std_abi_matches() {
 		assert!(
-			super::STD.contains(&format!("\nABI = {}\n", crate::glue::STD_ABI)),
+			super::STD.contains(&format!("\nABI = {}\n", rust2_c::glue::STD_ABI)),
 			"runtime/std.py's ABI is not rust2_std::ABI"
 		);
 	}

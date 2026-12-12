@@ -13,6 +13,7 @@ use cargo_metadata::TargetKind;
 use crate::{
 	Session,
 	exec::Outputs,
+	link,
 	rustc::{self, DepView},
 	unit::{Mode, Unit},
 };
@@ -48,25 +49,23 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 				command.status()?
 			}
 			_ => {
-				let exe = session
-					.toolchain
-					.platform(unit.kind)
-					.find_exe(&outputs.built[root].files)
-					.context("the test compiled to no executable")?;
+				let launch = outputs
+					.tests
+					.iter()
+					.find(|l| l.unit == root)
+					.context("the test has no executable")?;
+				let exe = &launch.executable;
 				eprintln!("     Running {} ({})", unit.target.src_path, exe.display());
 				let package = session.workspace.package(&unit.package);
 				let deps = views(session, outputs, unit);
 				let mut command = Command::new(exe);
 				command
 					.args(args)
-					.envs(rustc::runtime_env(
-						session,
-						outputs.layouts.get(unit.kind),
-						package,
-						unit,
-						&deps,
-					)?)
+					.envs(rustc::runtime_env(session, package, unit, &deps)?)
 					.current_dir(package.manifest_path.parent().context("manifest has no directory")?);
+				if let Some(id) = &launch.test_id {
+					command.env(link::TEST_ID, id);
+				}
 				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
 				command.status().with_context(|| format!("running {}", exe.display()))?
 			}

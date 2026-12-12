@@ -3,7 +3,7 @@
 ## Goal
 
 Finish the `rust2-std` wrapper and multi-package export work in [rust2-ffi](/ffi/README.md) before `moq` commits to its first exported public API:
-1. Reusable mutable container handles (`std.Vec`, `std.String`, `std.Bytes`) borrowing through `RefMut<T>`, beside the check-once value wrappers (`std.Str`, `char`, `NonZero<T>`) every binding has.
+1. Reusable mutable container handles (`std.Vec`, `std.String`, `std.Bytes`) borrowing through `RefMut<T>`, beside the check-once value wrappers (`std.Str`, `char`, `NonZero<T>`) every binding has, and [Python's and Kotlin's hashable `Key`](/quest/m1/ffi-rs/hash-keys.md) for hash collection keys neither language can hash natively.
 2. Splitting monolithic facades like `moq-ffi` into per-crate binding packages (`moq-net`, `moq-mux`, `moq-video`, `moq-audio`) with `default` and `all` native variants over the shared `rust2-std` runtime packages.
 
 Non-goals: changing [rust2-ts](/nightly/ts/README.md)'s JavaScript runtime or bundler model, or dynamically linking Rust's unstable `libstd.so` across independently versioned releases.

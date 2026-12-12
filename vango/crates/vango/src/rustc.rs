@@ -13,9 +13,10 @@ use crate::{
 	Session,
 	exec::Built,
 	feature::is_proc_macro,
-	layout::{Layout, Layouts, crate_name},
+	layout::{Layouts, crate_name},
 	profile::{Debug, Panic, Strip, StripLevel},
 	script::LinkArgs,
+	toolchain::LintDriver,
 	unit::{Codegen, CompileKind, Mode, Unit},
 };
 
@@ -26,6 +27,8 @@ pub struct Invocation {
 	pub args: Vec<String>,
 	/// Variables set over the inherited environment.
 	pub env: BTreeMap<String, String>,
+	/// Inherited variables removed before `env` applies.
+	pub removed: &'static [&'static str],
 	pub cwd: PathBuf,
 }
 
@@ -110,8 +113,12 @@ pub fn compile(
 	if profile.opt_level != "0" {
 		args.extend(["-C".into(), format!("opt-level={}", profile.opt_level)]);
 	}
-	if profile.panic == Panic::Abort && !is_proc_macro(package) {
+	// Host units, a proc macro's own lib included, already resolve to unwind.
+	if profile.panic == Panic::Abort {
 		args.extend(["-C".into(), "panic=abort".into()]);
+		if test {
+			args.extend(["-Z".into(), "panic-abort-tests".into()]);
+		}
 	}
 	match session.graph.codegen[index] {
 		Codegen::Object => args.extend(["-C".into(), "embed-bitcode=no".into()]),
@@ -173,7 +180,10 @@ pub fn compile(
 		let dir = layout.incremental.join(format!("{}-{meta}", crate_name(unit)));
 		args.extend(["-C".into(), format!("incremental={}", utf8(&dir)?)]);
 	}
-	if let Some(linker) = &platform.linker {
+	let trampoline = crate::link::route(session, layout, unit.kind, &crate::link::plan(session, index)?)?;
+	if let Some((linker, _)) = &trampoline {
+		args.extend(["-C".into(), linker.clone()]);
+	} else if let Some(linker) = &platform.linker {
 		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
 	args.extend(target_args(layouts, unit.kind, platform)?);
@@ -197,6 +207,7 @@ pub fn compile(
 	}
 
 	let mut env = package_env(session, package, unit)?;
+	env.extend(trampoline.into_iter().flat_map(|(_, vars)| vars));
 	env.insert("CARGO_CRATE_NAME".into(), crate_name(unit));
 	if primary {
 		env.insert("CARGO_PRIMARY_PACKAGE".into(), "1".into());
@@ -260,6 +271,7 @@ pub fn compile(
 		program: session.toolchain.rustc.clone(),
 		args,
 		env,
+		removed: &[],
 		cwd: session.workspace.root.clone(),
 	})
 }
@@ -278,6 +290,22 @@ fn target_args(layouts: &Layouts, kind: CompileKind, platform: &crate::toolchain
 	Ok(args)
 }
 
+/// The lint driver wrapping the unit's rustc: Cargo runs the workspace wrapper for members only.
+pub fn lint_driver<'a>(session: &'a Session, unit: &Unit) -> Option<&'a LintDriver> {
+	(session.toolchain.lint_driver.as_ref()).filter(|_| session.workspace.is_member(&unit.package))
+}
+
+/// `invocation` run through `driver` as Cargo does, passing it `rustc` first.
+pub fn wrap(invocation: &Invocation, driver: &LintDriver) -> Result<Invocation> {
+	let mut args = vec![utf8(&invocation.program)?.to_owned()];
+	args.extend_from_slice(&invocation.args);
+	Ok(Invocation {
+		program: driver.path.clone(),
+		args,
+		..invocation.clone()
+	})
+}
+
 /// `CARGO_BIN_EXE_<name>` for the package binaries an integration test depends on.
 fn bin_exes(session: &Session, deps: &[DepView], env: &mut BTreeMap<String, String>) -> Result<()> {
 	for dep in deps {
@@ -292,25 +320,16 @@ fn bin_exes(session: &Session, deps: &[DepView], env: &mut BTreeMap<String, Stri
 	Ok(())
 }
 
-/// The environment Cargo gives a test process: the package's variables, its binaries, its build script's
-/// `rustc-env` values, and the integration-test scratch directory.
+/// The environment Cargo gives a test process: the package's variables, its binaries, and its build
+/// script's `rustc-env` values. `CARGO_TARGET_TMPDIR` is a compile-time variable only.
 pub fn runtime_env(
 	session: &Session,
-	layout: &Layout,
 	package: &Package,
 	unit: &Unit,
 	deps: &[DepView],
 ) -> Result<BTreeMap<String, String>> {
 	let mut env = package_env(session, package, unit)?;
 	bin_exes(session, deps, &mut env)?;
-	if unit
-		.target
-		.kind
-		.iter()
-		.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
-	{
-		env.insert("CARGO_TARGET_TMPDIR".into(), utf8(&layout.tmp)?.into());
-	}
 	let own = deps
 		.iter()
 		.find(|d| d.unit.mode == Mode::RunCustomBuild && d.unit.package == unit.package);
@@ -460,6 +479,10 @@ pub fn script_run(
 	set("PROFILE", if unit.profile.release { "release" } else { "debug" }.into());
 	set("RUSTC", utf8(&toolchain.rustc)?.into());
 	set("RUSTDOC", utf8(&toolchain.rustdoc)?.into());
+	// Cargo hands the workspace wrapper to members' build scripts only, and removes it from the others'.
+	if let Some(driver) = lint_driver(session, unit) {
+		set("RUSTC_WORKSPACE_WRAPPER", utf8(&driver.path)?.into());
+	}
 	set("CARGO_ENCODED_RUSTFLAGS", platform.rustflags.join("\x1f"));
 	if let Some(linker) = &platform.linker {
 		set("RUSTC_LINKER", utf8(linker)?.into());
@@ -509,6 +532,7 @@ pub fn script_run(
 		program: script.to_owned(),
 		args: Vec::new(),
 		env,
+		removed: &["RUSTC_WORKSPACE_WRAPPER"],
 		cwd,
 	})
 }
@@ -546,6 +570,10 @@ pub fn doctest(
 		if let Some(name) = dep.extern_name {
 			args.extend(["--extern".into(), format!("{name}={}", utf8(extern_file(dep)?)?)]);
 		}
+	}
+	// Doctests link the same abort dependencies as the unit tests.
+	if unit.profile.panic == Panic::Abort {
+		args.extend(["-C", "panic=abort", "-Z", "panic-abort-tests"].map(String::from));
 	}
 	for feature in &unit.features {
 		args.extend(["--cfg".into(), format!("feature=\"{feature}\"")]);
@@ -587,6 +615,7 @@ pub fn doctest(
 		program: session.toolchain.rustdoc.clone(),
 		args,
 		env,
+		removed: &[],
 		cwd: session.workspace.root.clone(),
 	})
 }
