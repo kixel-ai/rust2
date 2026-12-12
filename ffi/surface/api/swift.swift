@@ -340,6 +340,11 @@ public struct Badged: Equatable {
 	@inlinable public static func `default`() -> Badged
 	@inlinable public func onOwnThread() throws -> Swift.Bool
 }
+public struct MaybeBadged {
+	public var badge: Badge?
+	@inlinable public init(badge: Badge?)
+	@inlinable public static func `default`() -> MaybeBadged
+}
 public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Loose, b: Loose) -> Swift.Bool
@@ -819,6 +824,7 @@ public enum Badging {
 	@inlinable public static func `default`() -> Badging
 	@inlinable public func badge() throws -> Badge?
 	@inlinable public func onOwnThread() throws -> Swift.Bool
+	@inlinable public func local() throws -> Local
 }
 public enum Labelled: Sendable, CustomDebugStringConvertible, Equatable {
 	case tagged(tag: Swift.UInt32)
@@ -1211,6 +1217,20 @@ public struct Tag: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> Tag
 	@inlinable public mutating func tagged(_ n: inout Swift.UInt32, _ f: @Sendable () -> Swift.Unicode.Scalar) throws -> Swift.String
 }
+public struct Shelf: ~Copyable, @unchecked Sendable {
+	@inlinable public var genreGet: Swift.String { get }
+	@inlinable public static func new(_ label: Swift.String) -> Shelf
+	@inlinable public mutating func add(_ book: consuming Book) throws
+	@inlinable public func book(_ at: Swift.UInt32) throws -> Book
+	@inlinable public mutating func bookMut(_ at: Swift.UInt32) throws -> Book
+	@inlinable public func label() throws -> Swift.String
+}
+public struct Satchel: ~Copyable, @unchecked Sendable {
+	@inlinable public func bookGet() throws -> Book
+	@inlinable public mutating func bookSet(_ value: consuming Book) throws
+	@inlinable public static func new(_ book: consuming Book) throws -> Satchel
+	@inlinable public func seed() throws -> Swift.UInt8
+}
 public struct Area: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Area
@@ -1539,6 +1559,19 @@ public struct Pinboard: ~Copyable, @unchecked Sendable {
 	@inlinable public func takePosts() throws -> Swift.String
 	@inlinable public mutating func clear() throws
 }
+public struct Book: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws -> Book
+	@inlinable public static func == (a: borrowing Book, b: borrowing Book) -> Swift.Bool
+	@inlinable public static func new(_ title: Swift.String, _ pages: Swift.UInt32) -> Book
+	@inlinable public func title() throws -> Swift.String
+	@inlinable public func pages() throws -> Swift.UInt32
+	@inlinable public mutating func retitle(_ title: Swift.String) throws
+	@inlinable public func same(_ other: borrowing Book) throws -> Swift.Bool
+}
+#if compiler(>=6.4)
+extension Book: Equatable {}
+#endif
 public struct ClashSeed: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> ClashSeed
 	@inlinable public static func default_() -> ClashSeed
@@ -1872,6 +1905,10 @@ public let WORD: Swift.UInt
 @inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws -> Swift.Bool
 @inlinable public func badgesHeld(_ badges: [Badged]?) throws -> Swift.UInt32?
 @inlinable public func badgedFill(_ slot: inout Badged?) throws -> Swift.Bool
+@inlinable public func localByBadges(_ badges: [Badged]) throws -> Local
+@inlinable public func localByBadging(_ badging: Badging) throws -> Local
+@inlinable public func localByMaybe(_ maybe: MaybeBadged) throws -> Local
+@inlinable public func localByPair(_ pair: (Swift.UInt32, Badge?)) throws -> Local
 @inlinable public func localOrNew() throws -> Local
 @inlinable public func localOrNew(local: borrowing Local) throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local
@@ -2085,6 +2122,11 @@ public let WORD: Swift.UInt
 @inlinable public func measured(_ f: @Sendable () -> Swift.UInt) -> Swift.UInt
 @inlinable public func negated(_ f: @Sendable () -> Swift.Int) -> Swift.Int
 @inlinable public func lettered(_ f: @Sendable () -> Swift.Unicode.Scalar) -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredSoon(_ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredSoon(local: borrowing Local, _ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredLater(_ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredLater(local: borrowing Local, _ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredWithLocal(_ f: @escaping @Sendable (borrowing Local) -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
 @inlinable public func bumped(_ n: inout Swift.UInt32, _ f: @Sendable () -> Swift.Unicode.Scalar) -> Swift.Unicode.Scalar
 @inlinable public func stretched(_ stretch: any Stretch) -> Swift.UInt
 @inlinable public func halve(_ v: Swift.UInt32) throws -> Swift.UInt32
@@ -2104,6 +2146,8 @@ public let WORD: Swift.UInt
 @inlinable public func wordCounts(_ text: Swift.String) -> [(Swift.String, Swift.UInt32)]
 @inlinable public func countOf(_ counts: [(Swift.String, Swift.UInt32)], _ word: Swift.String) -> Swift.UInt32
 @inlinable public func doubledCounts(_ counts: [Swift.UInt32: Swift.UInt32]) -> [Swift.UInt32: Swift.UInt32]
+@inlinable public func thicker(_ a: borrowing Book, _ b: borrowing Book) throws -> Book
+@inlinable public func firstOver(_ shelf: borrowing Shelf, _ than: borrowing Book) throws -> Book
 @inlinable public func crowded(_ reading: Reading, _ a: Stamp, _ b: Stamp, _ n0: Swift.UInt64, _ n1: Swift.UInt64, _ n2: Swift.UInt64, _ n3: Swift.UInt64, _ n4: Swift.UInt64, _ n5: Swift.UInt64, _ n6: Swift.UInt64, _ n7: Swift.UInt64, _ n8: Swift.UInt64, _ n9: Swift.UInt64, _ n10: Swift.UInt64, _ n11: Swift.UInt64, _ n12: Swift.UInt64, _ n13: Swift.UInt64, _ n14: Swift.UInt64, _ n15: Swift.UInt64, _ n16: Swift.UInt64, _ n17: Swift.UInt64, _ n18: Swift.UInt64, _ n19: Swift.UInt64, _ n20: Swift.UInt64, _ n21: Swift.UInt64, _ n22: Swift.UInt64, _ n23: Swift.UInt64, _ n24: Swift.UInt64, _ n25: Swift.UInt64, _ n26: Swift.UInt64, _ n27: Swift.UInt64, _ n28: Swift.UInt64, _ n29: Swift.UInt64, _ n30: Swift.UInt64, _ n31: Swift.UInt64, _ n32: Swift.UInt64, _ n33: Swift.UInt64, _ n34: Swift.UInt64, _ n35: Swift.UInt64, _ n36: Swift.UInt64, _ n37: Swift.UInt64, _ n38: Swift.UInt64, _ n39: Swift.UInt64, _ n40: Swift.UInt64, _ n41: Swift.UInt64, _ n42: Swift.UInt64, _ n43: Swift.UInt64, _ n44: Swift.UInt64, _ n45: Swift.UInt64, _ n46: Swift.UInt64, _ n47: Swift.UInt64, _ n48: Swift.UInt64, _ n49: Swift.UInt64, _ n50: Swift.UInt64, _ n51: Swift.UInt64, _ n52: Swift.UInt64, _ n53: Swift.UInt64, _ n54: Swift.UInt64, _ n55: Swift.UInt64, _ n56: Swift.UInt64, _ n57: Swift.UInt64, _ n58: Swift.UInt64, _ n59: Swift.UInt64, _ n60: Swift.UInt64, _ n61: Swift.UInt64, _ n62: Swift.UInt64, _ n63: Swift.UInt64, _ n64: Swift.UInt64, _ n65: Swift.UInt64, _ n66: Swift.UInt64, _ n67: Swift.UInt64, _ n68: Swift.UInt64, _ n69: Swift.UInt64, _ n70: Swift.UInt64, _ n71: Swift.UInt64, _ n72: Swift.UInt64, _ n73: Swift.UInt64, _ n74: Swift.UInt64, _ n75: Swift.UInt64, _ n76: Swift.UInt64, _ n77: Swift.UInt64, _ n78: Swift.UInt64, _ n79: Swift.UInt64, _ n80: Swift.UInt64, _ n81: Swift.UInt64, _ n82: Swift.UInt64, _ n83: Swift.UInt64, _ n84: Swift.UInt64, _ n85: Swift.UInt64, _ n86: Swift.UInt64, _ n87: Swift.UInt64, _ n88: Swift.UInt64, _ n89: Swift.UInt64, _ n90: Swift.UInt64, _ n91: Swift.UInt64, _ n92: Swift.UInt64, _ n93: Swift.UInt64, _ n94: Swift.UInt64, _ n95: Swift.UInt64, _ n96: Swift.UInt64, _ n97: Swift.UInt64, _ n98: Swift.UInt64, _ n99: Swift.UInt64, _ n100: Swift.UInt64, _ n101: Swift.UInt64, _ n102: Swift.UInt64, _ n103: Swift.UInt64, _ n104: Swift.UInt64, _ n105: Swift.UInt64, _ n106: Swift.UInt64, _ n107: Swift.UInt64, _ n108: Swift.UInt64, _ n109: Swift.UInt64, _ n110: Swift.UInt64, _ n111: Swift.UInt64, _ n112: Swift.UInt64, _ n113: Swift.UInt64, _ n114: Swift.UInt64, _ n115: Swift.UInt64, _ n116: Swift.UInt64, _ n117: Swift.UInt64, _ n118: Swift.UInt64) -> Swift.UInt64
 @inlinable public func crammed(_ a: Moment, _ b: Moment, _ n0: Swift.UInt64, _ n1: Swift.UInt64, _ n2: Swift.UInt64, _ n3: Swift.UInt64, _ n4: Swift.UInt64, _ n5: Swift.UInt64, _ n6: Swift.UInt64, _ n7: Swift.UInt64, _ n8: Swift.UInt64, _ n9: Swift.UInt64, _ n10: Swift.UInt64, _ n11: Swift.UInt64, _ n12: Swift.UInt64, _ n13: Swift.UInt64, _ n14: Swift.UInt64, _ n15: Swift.UInt64, _ n16: Swift.UInt64, _ n17: Swift.UInt64, _ n18: Swift.UInt64, _ n19: Swift.UInt64, _ n20: Swift.UInt64, _ n21: Swift.UInt64, _ n22: Swift.UInt64, _ n23: Swift.UInt64, _ n24: Swift.UInt64, _ n25: Swift.UInt64, _ n26: Swift.UInt64, _ n27: Swift.UInt64, _ n28: Swift.UInt64, _ n29: Swift.UInt64, _ n30: Swift.UInt64, _ n31: Swift.UInt64, _ n32: Swift.UInt64, _ n33: Swift.UInt64, _ n34: Swift.UInt64, _ n35: Swift.UInt64, _ n36: Swift.UInt64, _ n37: Swift.UInt64, _ n38: Swift.UInt64, _ n39: Swift.UInt64, _ n40: Swift.UInt64, _ n41: Swift.UInt64, _ n42: Swift.UInt64, _ n43: Swift.UInt64, _ n44: Swift.UInt64, _ n45: Swift.UInt64, _ n46: Swift.UInt64, _ n47: Swift.UInt64, _ n48: Swift.UInt64, _ n49: Swift.UInt64, _ n50: Swift.UInt64, _ n51: Swift.UInt64, _ n52: Swift.UInt64, _ n53: Swift.UInt64, _ n54: Swift.UInt64, _ n55: Swift.UInt64, _ n56: Swift.UInt64, _ n57: Swift.UInt64, _ n58: Swift.UInt64, _ n59: Swift.UInt64, _ n60: Swift.UInt64, _ n61: Swift.UInt64, _ n62: Swift.UInt64, _ n63: Swift.UInt64, _ n64: Swift.UInt64, _ n65: Swift.UInt64, _ n66: Swift.UInt64, _ n67: Swift.UInt64, _ n68: Swift.UInt64, _ n69: Swift.UInt64, _ n70: Swift.UInt64, _ n71: Swift.UInt64, _ n72: Swift.UInt64, _ n73: Swift.UInt64, _ n74: Swift.UInt64, _ n75: Swift.UInt64, _ n76: Swift.UInt64, _ n77: Swift.UInt64, _ n78: Swift.UInt64, _ n79: Swift.UInt64, _ n80: Swift.UInt64, _ n81: Swift.UInt64, _ n82: Swift.UInt64, _ n83: Swift.UInt64, _ n84: Swift.UInt64, _ n85: Swift.UInt64, _ n86: Swift.UInt64, _ n87: Swift.UInt64, _ n88: Swift.UInt64, _ n89: Swift.UInt64, _ n90: Swift.UInt64, _ n91: Swift.UInt64, _ n92: Swift.UInt64, _ n93: Swift.UInt64, _ n94: Swift.UInt64, _ n95: Swift.UInt64, _ n96: Swift.UInt64, _ n97: Swift.UInt64, _ n98: Swift.UInt64, _ n99: Swift.UInt64, _ n100: Swift.UInt64, _ n101: Swift.UInt64, _ n102: Swift.UInt64, _ n103: Swift.UInt64, _ n104: Swift.UInt64, _ n105: Swift.UInt64, _ n106: Swift.UInt64, _ n107: Swift.UInt64, _ n108: Swift.UInt64, _ n109: Swift.UInt64, _ n110: Swift.UInt64, _ n111: Swift.UInt64, _ n112: Swift.UInt64, _ n113: Swift.UInt64, _ n114: Swift.UInt64, _ n115: Swift.UInt64, _ n116: Swift.UInt64, _ n117: Swift.UInt64, _ n118: Swift.UInt64, _ n119: Swift.UInt64, _ n120: Swift.UInt64, _ n121: Swift.UInt64, _ n122: Swift.UInt64, _ n123: Swift.UInt64) -> Swift.UInt64
 @inlinable public func jniOne() -> Swift.UInt32

@@ -68,6 +68,7 @@ export { default$ as default };
 
 // Badging.ts
 import type { Badge } from "./Badge.ts";
+import type { Local } from "./Local.ts";
 export type Badging = {
     tag: "Blank";
 } | {
@@ -77,6 +78,7 @@ export type Badging = {
 export declare function default$(): Badging;
 export declare function badge(self: Badging): Badge | undefined;
 export declare function onOwnThread(self: Badging): boolean;
+export declare function local(self: Badging): Local;
 export { default$ as default };
 
 // Barrier.ts
@@ -123,6 +125,20 @@ export declare function new$(counters: ([std.Str, Counter])[]): Board;
 export declare function intoCounters(self: Board): ([std.Str, Counter])[];
 export declare function ranked(self: Board): ([std.Str, Counter])[];
 export declare function best(self: Board): Counter;
+export { new$ as new };
+
+// Book.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type Book = rt.Handle<"Book">;
+export declare function debug(self: Book): string;
+export declare function clone(self: Book): Book;
+export declare function eq(a: Book, b: Book): boolean;
+export declare function new$(title: std.Str, pages: number): Book;
+export declare function title(self: Book): std.Str;
+export declare function pages(self: Book): number;
+export declare function retitle(self: Book, title: std.Str): void;
+export declare function same(self: Book, other: Book): boolean;
 export { new$ as new };
 
 // BoxedU16.ts
@@ -1207,6 +1223,14 @@ export declare function ySet(self: Marker, value: number): void;
 export declare function offset(self: Marker, dx: number, dy: number): Point;
 export { new$ as new };
 
+// MaybeBadged.ts
+import type { Badge } from "./Badge.ts";
+export type MaybeBadged = {
+    badge: Badge | undefined;
+};
+export declare function default$(): MaybeBadged;
+export { default$ as default };
+
 // Measure.ts
 import * as std from "@rust2/std";
 import type { Numbers } from "./Numbers.ts";
@@ -1732,6 +1756,16 @@ export type RightU8 = {
 export declare function debug(self: RightU8): string;
 export declare function eq(a: RightU8, b: RightU8): boolean;
 
+// Satchel.ts
+import * as rt from "./rt.ts";
+import type { Book } from "./Book.ts";
+export type Satchel = rt.Handle<"Satchel">;
+export declare function bookGet(self: Satchel): Book;
+export declare function bookSet(self: Satchel, value: Book): void;
+export declare function new$(book: Book): Satchel;
+export declare function seed(self: Satchel): number;
+export { new$ as new };
+
 // Scan.ts
 import * as std from "@rust2/std";
 export interface Scan {
@@ -1803,6 +1837,19 @@ export declare function lines(self: Sheet): number;
 export declare function write(self: Sheet, line: std.Str): void;
 export declare function describe(self: Sheet): std.Str;
 export { default$ as default, new$ as new };
+
+// Shelf.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+import type { Book } from "./Book.ts";
+export type Shelf = rt.Handle<"Shelf">;
+export declare function genreGet(self: Shelf): std.Str;
+export declare function new$(label: std.Str): Shelf;
+export declare function add(self: Shelf, book: Book): void;
+export declare function book(self: Shelf, at: number): Book;
+export declare function bookMut(self: Shelf, at: number): Book;
+export declare function label(self: Shelf): std.Str;
+export { new$ as new };
 
 // Site.ts
 import * as rt from "./rt.ts";
@@ -2218,6 +2265,7 @@ import * as std from "@rust2/std";
 import type { A } from "./A.ts";
 import type { Atlas } from "./Atlas.ts";
 import type { B } from "./B.ts";
+import type { Badge } from "./Badge.ts";
 import type { Badged } from "./Badged.ts";
 import type { Badging } from "./Badging.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
@@ -2279,6 +2327,7 @@ import type { LongArray } from "./LongArray.ts";
 import type { Loose } from "./Loose.ts";
 import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
+import type { MaybeBadged } from "./MaybeBadged.ts";
 import type { Measure } from "./Measure.ts";
 import type { Moment } from "./Moment.ts";
 import type { NeedleF32 } from "./NeedleF32.ts";
@@ -2359,6 +2408,7 @@ export declare function f2(): bigint;
 export declare function f20(): bigint;
 export declare function f21(): bigint;
 export declare function f22(): bigint;
+export declare function f23(): bigint;
 export declare function f3(): bigint;
 export declare function f4(): bigint;
 export declare function f5(): bigint;
@@ -2376,6 +2426,7 @@ export declare const k_Batch: rt.Kind;
 export declare const k_Batch_2: rt.Kind;
 export declare const k_Berth: rt.Kind;
 export declare const k_Board: rt.Kind;
+export declare const k_Book: rt.Kind;
 export declare const k_Buffer: rt.Kind;
 export declare const k_Channel: rt.Kind;
 export declare const k_Codecs: rt.Kind;
@@ -2435,7 +2486,9 @@ export declare const k_Registry: rt.Kind;
 export declare const k_Resolving: rt.Kind;
 export declare const k_Retired: rt.Kind;
 export declare const k_Retry: rt.Kind;
+export declare const k_Satchel: rt.Kind;
 export declare const k_Sheet: rt.Kind;
+export declare const k_Shelf: rt.Kind;
 export declare const k_Site: rt.Kind;
 export declare const k_Slip: rt.Kind;
 export declare const k_Slot_u32: rt.Kind;
@@ -2509,6 +2562,9 @@ export declare function p_framed(f: number, w$: number): [boolean, std.Str];
 export declare function p_gauged(f: number, w$: number): [boolean, std.Str];
 export declare function p_halved(f: number, w$: number): [boolean, number | undefined];
 export declare function p_labeled(f: number, w$: number): [boolean, unknown];
+export declare function p_lettered_later_homed(f: number, w$: number): [boolean, std.Char];
+export declare function p_lettered_soon_homed(f: number, w$: number): [boolean, std.Char];
+export declare function p_lettered_with_local_homed(f: number, w$: number): [boolean, std.Char];
 export declare function p_level_later(f: number, w$: number): [boolean, std.u64];
 export declare function p_local_after_homed(f: number, w$: number): [boolean, Local];
 export declare function p_local_later_homed(f: number, w$: number): [boolean, number];
@@ -2553,6 +2609,7 @@ export declare function r_Lamp(p: number, o: boolean): Lamp;
 export declare function r_Limits_bytes(p: number, o: boolean): LimitsBytes;
 export declare function r_LongArray(p: number, o: boolean): LongArray;
 export declare function r_Loose(p: number, o: boolean): Loose;
+export declare function r_MaybeBadged(p: number, o: boolean): MaybeBadged;
 export declare function r_Measure(p: number, o: boolean): Measure;
 export declare function r_Moment(p: number, o: boolean): Moment;
 export declare function r_NonZeros(p: number, o: boolean): NonZeros;
@@ -2733,7 +2790,9 @@ export declare function t21(f: (a0: Uint8Array | undefined) => std.u64, p0: numb
 export declare function t22(f: () => number): number;
 export declare function t23(f: () => std.u64): std.u64;
 export declare function t24(f: () => std.i64): std.i64;
-export declare function t25(f: () => void): void;
+export declare function t25(f: () => std.Char): number;
+export declare function t26(f: (a0: Local) => std.Char, p0: number): number;
+export declare function t27(f: () => void): void;
 export declare function t3(f: (a0: Counter) => boolean, p0: number): number;
 export declare function t4(f: () => number): number;
 export declare function t5(f: (a0: Moment, a1: Waiter) => std.Result<Moment | undefined, std.Str>, p0: number, p1: number, p2: number, p3: number): number;
@@ -2795,6 +2854,7 @@ export declare function w_Limits_duration(p: number, v: LimitsDuration): void;
 export declare function w_LogCount(p: number, v: LogCount): void;
 export declare function w_LongArray(p: number, v: LongArray): void;
 export declare function w_Loose(p: number, v: Loose): void;
+export declare function w_MaybeBadged(p: number, v: MaybeBadged): void;
 export declare function w_Measure(p: number, v: Measure): void;
 export declare function w_Moment(p: number, v: Moment): void;
 export declare function w_Needle_f32(p: number, v: NeedleF32): void;
@@ -2929,6 +2989,7 @@ export declare function w_tuple_string_Ticket(p: number, v: [std.Str, Ticket]): 
 export declare function w_tuple_string_u32(p: number, v: [std.Str, number]): void;
 export declare function w_tuple_tuple_u8_u16_u32(p: number, v: [[number, number], number]): void;
 export declare function w_tuple_tuple_u8_u16_u32_(p: number, v: [[number, number, number]]): void;
+export declare function w_tuple_u32_option_Badge(p: number, v: [number, Badge | undefined]): void;
 export declare function w_tuple_u32_u32(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16_u32(p: number, v: [number, number, number]): void;
@@ -3009,7 +3070,8 @@ export declare const imports: {
     api_node_i_fn_2: (data: number) => number;
     api_node_i_fn_20: (data: number) => std.u64;
     api_node_i_fn_21: (data: number) => std.i64;
-    api_node_i_fn_22: (data: number) => void;
+    api_node_i_fn_22: (data: number, p0: number) => number;
+    api_node_i_fn_23: (data: number) => void;
     api_node_i_fn_3: (data: number, p0: number) => number;
     api_node_i_fn_4: (data: number, p0: number, p1: number, p2: number, p3: number) => number;
     api_node_i_fn_5: (r$: number, data: number, p0: number) => void;
@@ -3022,9 +3084,12 @@ export declare const imports: {
 // index.ts
 import * as std from "@rust2/std";
 import type { Area } from "./Area.ts";
+import type { Badge } from "./Badge.ts";
 import type { Badged } from "./Badged.ts";
+import type { Badging } from "./Badging.ts";
 import type { Batch } from "./Batch.ts";
 import type { Batch2 } from "./Batch2.ts";
+import type { Book } from "./Book.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
 import type { BoxedU8 } from "./BoxedU8.ts";
 import type { Choice } from "./Choice.ts";
@@ -3068,6 +3133,7 @@ import type { Local } from "./Local.ts";
 import type { Log } from "./Log.ts";
 import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
+import type { MaybeBadged } from "./MaybeBadged.ts";
 import type { Moment } from "./Moment.ts";
 import type { Name } from "./Name.ts";
 import type { NeedleF32 } from "./NeedleF32.ts";
@@ -3094,6 +3160,7 @@ import type { Scan } from "./Scan.ts";
 import type { Seat } from "./Seat.ts";
 import type { Sensor } from "./Sensor.ts";
 import type { Shape } from "./Shape.ts";
+import type { Shelf } from "./Shelf.ts";
 import type { Size } from "./Size.ts";
 import type { SlotU32 } from "./SlotU32.ts";
 import type { Span } from "./Span.ts";
@@ -3311,6 +3378,10 @@ export declare function localsDropped(): number;
 export declare function badgesOnOwnThread(badges: Badged[]): boolean;
 export declare function badgesHeld(badges: Badged[] | undefined): number | undefined;
 export declare function badgedFill(slot: std.Place<Badged | undefined>): boolean;
+export declare function localByBadges(badges: Badged[]): Local;
+export declare function localByBadging(badging: Badging): Local;
+export declare function localByMaybe(maybe: MaybeBadged): Local;
+export declare function localByPair(pair: [number, Badge | undefined]): Local;
 export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;
@@ -3515,6 +3586,9 @@ export declare function unwound(): number;
 export declare function measured(f: () => std.u64): std.u64;
 export declare function negated(f: () => std.i64): std.i64;
 export declare function lettered(f: () => std.Char): std.Char;
+export declare function letteredSoon(local: Local | undefined, f: () => std.Char): std.Call<std.Char>;
+export declare function letteredLater(local: Local | undefined, f: () => std.Char): std.Call<std.Char>;
+export declare function letteredWithLocal(f: (a0: Local) => std.Char): std.Call<std.Char>;
 export declare function bumped(n: std.Place<number>, f: () => std.Char): std.Char;
 export declare function stretched(stretch: Stretch): std.u64;
 export declare function halve(v: number): std.Result<number, std.UnitError>;
@@ -3534,6 +3608,8 @@ export declare function negatedWide(v: std.i128): std.i128;
 export declare function wordCounts(text: std.Str): ([std.Str, number])[];
 export declare function countOf(counts: ([std.Str, number])[], word: std.Str): number;
 export declare function doubledCounts(counts: Map<number, number>): Map<number, number>;
+export declare function thicker(a: Book, b: Book): Book;
+export declare function firstOver(shelf: Shelf, than: Book): Book;
 export declare function crowded(reading: Reading, a: Stamp, b: Stamp, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64): std.u64;
 export declare function crammed(a: Moment, b: Moment, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64, n119: std.u64, n120: std.u64, n121: std.u64, n122: std.u64, n123: std.u64): std.u64;
 export declare function jniOne(): number;
@@ -3698,6 +3774,7 @@ type Foreign = {
     rejected: boolean;
     settled: unknown;
     set: ((slot: Addr, value: unknown) => void) | undefined;
+    g: number;
 };
 export declare function futurePrepare(promise: Promise<unknown>, payload?: boolean, set?: (slot: Addr, value: unknown) => void): Foreign;
 export declare function futurePut(dst: number, f: Foreign): void;

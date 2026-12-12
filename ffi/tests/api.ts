@@ -1871,7 +1871,7 @@ async function rejects(promise: Promise<unknown>, message: string, what: string)
 }
 
 /** A call that pends until its returned waker, which it hands `kept`, wakes it. */
-function pendingCall(kept: (waker: std.Waker) => void): Promise<string> {
+function pendingCall(kept: (waker: std.Waker) => void): Promise<std.Str> {
 	let first = true;
 	return api.drive(Moment.new(0, 1000)!, (_now, waiter) => {
 		if (first) kept(Waiter.waker(waiter));
@@ -1907,7 +1907,7 @@ async function unloading(): Promise<void> {
 	check(inCallback === RUNNING, `unload in a callback: ${inCallback}`);
 
 	// What a live instance made, unloaded.
-	const counter = Counter.new("c", 1);
+	const counter = Counter.new(std.str("c"), 1);
 	const checked = Token.new(1);
 	const lent = api.tokenBytes(7, 1 << 10);
 	check(std.bytesIsLent(lent), "bytes past the copy limit are lent");
@@ -1920,7 +1920,7 @@ async function unloading(): Promise<void> {
 	api.unload();
 	check(unloadRefused() === "unloaded", "unloading again does nothing");
 	await rejects(call, "the module was unloaded before the call finished", "a pending call rejects once unloaded");
-	throws(() => Counter.new("c", 1), Error, "a call while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
+	throws(() => Counter.new(std.str("c"), 1), Error, "a call while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
 	throws(() => api.dropped(), Error, "a call of no arguments while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
 	const loading = api.load(source);
 	check(unloadRefused() === "unload: the module is loading", "unload refused while loading");
@@ -1928,7 +1928,7 @@ async function unloading(): Promise<void> {
 	throws(() => api.dropped(), Error, "a call while loading", () => true);
 	await loading;
 	// The new instance's own objects, likely at the addresses of the old ones, are untouched.
-	const fresh = Counter.new("d", 2);
+	const fresh = Counter.new(std.str("d"), 2);
 	stale(() => Counter.get(counter), "Counter", "an unloaded instance's object");
 	stale(() => lent.at(0), "Bytes", "an unloaded instance's lent bytes");
 	stale(() => lent.slice(), "Bytes", "an unloaded instance's lent bytes, sliced");
@@ -1946,7 +1946,7 @@ async function unloading(): Promise<void> {
 	await rejects(awaiting, "the module was unloaded before the call finished", "a call awaiting a promise rejects once unloaded");
 	given.reject(new Error("late"));
 	await step();
-	check(Counter.get(Counter.new("g", 4)) === 4, "a promise the unloaded instance took rejecting aborts nothing of the next");
+	check(Counter.get(Counter.new(std.str("g"), 4)) === 4, "a promise the unloaded instance took rejecting aborts nothing of the next");
 
 	// A panic in the runtime's own call into Rust, a free whose drop throws out of JavaScript,
 	// leaves no call running.
@@ -1965,17 +1965,17 @@ async function unloading(): Promise<void> {
 	// once unloaded, and the next load runs again.
 	const behind = pendingCall(() => {});
 	throws(() => api.tail(new Overreader(), 1), WebAssembly.RuntimeError, "a panic traps");
-	throws(() => Counter.new("c", 1), Error, "a call after a panic", (m) => m === "the module aborted, so no call into it runs");
+	throws(() => Counter.new(std.str("c"), 1), Error, "a call after a panic", (m) => m === "the module aborted, so no call into it runs");
 	api.unload();
 	await rejects(behind, "the module aborted, so no call into it runs", "a pending call rejects with the abort once unloaded");
 	await api.load(source);
-	check(Counter.get(Counter.new("e", 3)) === 3, "a load after a panic runs");
+	check(Counter.get(Counter.new(std.str("e"), 3)) === 3, "a load after a panic runs");
 
 	// Load and unload again and again.
 	for (let i = 0; i < 3; i++) {
 		api.unload();
 		await api.load(source);
-		using c = Counter.new("f", i);
+		using c = Counter.new(std.str("f"), i);
 		check(Counter.get(c) === i, `cycle ${i} runs`);
 	}
 	print("unload ok");
