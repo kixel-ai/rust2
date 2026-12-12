@@ -276,7 +276,7 @@ export function abort(message: string): never {
 		const p = alloc(max, 1);
 		const { written } = encoder.encodeInto(message, mem().subarray(p, p + max));
 		try {
-			w[`${space}_abort`](p, written);
+			w[`${inst.space}_abort`](p, written);
 		} catch (e) {
 			aborted = e;
 		}
@@ -318,7 +318,7 @@ export function leave(mark: number): void {
 	const b = frames.pop()!;
 	top = frames.pop()!;
 	if (lent.length > l) {
-		while (lent.length > l) tokens.delete(lent.pop()!);
+		while (lent.length > l) inst.tokens.delete(lent.pop()!);
 		relayed();
 	}
 	// After a trap, Rust's state is unsound: forget what the call took, calling none of it.
@@ -335,7 +335,7 @@ export function leave(mark: number): void {
 	while (big.length > b) {
 		const align = big.pop()!;
 		const size = big.pop()!;
-		w[`${space}_free`](big.pop()!, size, align);
+		w[`${inst.space}_free`](big.pop()!, size, align);
 	}
 }
 
@@ -347,7 +347,7 @@ export function alloc(size: number, align: number): number {
 		top = at + size;
 		return base + at;
 	}
-	const p = w[`${space}_alloc`](size, align) as number;
+	const p = w[`${inst.space}_alloc`](size, align) as number;
 	big.push(p, size, align);
 	return p;
 }
@@ -359,18 +359,15 @@ export function status(p: number, what: string): void {
 	if (n !== 0) throw statusError(n, what, holder());
 }
 
-/** What holds each borrow a call takes past it, as an error names it, by the C name `<prefix>_status_holder` gives. */
-let holders: Readonly<Record<string, string>> = {};
-
 /** What holds the borrow the check that failed last met, if `<prefix>_status_holder` names one: the call the binding made, or its C name. */
 function holder(): string | undefined {
-	const p = w[`${prefix}_status_holder`]() as number;
+	const p = w[`${inst.prefix}_status_holder`]() as number;
 	if (p === 0) return undefined;
 	const m = mem();
 	let end = p;
 	while (m[end] !== 0) end++;
 	const c = loose.decode(m.subarray(p, end));
-	return Object.hasOwn(holders, c) ? holders[c] : c;
+	return Object.hasOwn(inst.holders, c) ? inst.holders[c] : c;
 }
 
 /**
@@ -382,18 +379,15 @@ function holder(): string | undefined {
  */
 const NURSERY = 64;
 
-/** The nursery, oldest at [next] once full. Each knows its slot, so disposing clears it. */
-const nursery: (Handle | Lent | undefined)[] = new Array(NURSERY).fill(undefined);
-let next = 0;
-
 /** A slot of what is in the nursery is its index; of what left it, one of these. */
 const REGISTERED = -1;
 const UNREGISTERED = -2;
 
 /** Put `x` in the nursery, pushing out the oldest: its slot. */
 function nurse(x: Handle | Lent): number {
-	const i = next;
-	next = (i + 1) & (NURSERY - 1);
+	const { nursery } = inst;
+	const i = inst.next;
+	inst.next = (i + 1) & (NURSERY - 1);
 	const old = nursery[i];
 	if (old !== undefined) evict(old);
 	nursery[i] = x;
@@ -412,6 +406,7 @@ function evict(x: Handle | Lent): void {
  * forever. A collected sentinel runs it, as a `WeakRef` to the nursery would only lose it.
  */
 function flush(): void {
+	const { nursery } = inst;
 	for (let i = 0; i < NURSERY; i++) {
 		const x = nursery[i];
 		if (x !== undefined) evict(x);
@@ -513,7 +508,7 @@ export class Handle<T extends string = string> {
 	}
 
 	free(): void {
-		if (this.n >= 0) nursery[this.n] = undefined;
+		if (this.n >= 0) inst.nursery[this.n] = undefined;
 		else if (this.n === REGISTERED) collected.unregister(this);
 		const m = enter();
 		try {
@@ -830,7 +825,7 @@ export function shared(dst: number, data: Uint8Array | Bytes | undefined): void 
 	lenPut(view + WORD, l.length);
 	addrPut(view + 2 * WORD, l.owner);
 	s.d++;
-	w[`${prefix}_buf_clone`](dst, view);
+	w[`${inst.prefix}_buf_clone`](dst, view);
 	s.d--;
 	top = m;
 }
@@ -860,7 +855,7 @@ export function strLent(p: number): Str {
 /** A copy of the bytes of the buffer Rust returned at `p`, which it frees. */
 export function bytes_(p: number): Uint8Array {
 	const out = bytesLent(p);
-	w[`${prefix}_buf_free`](p);
+	w[`${inst.prefix}_buf_free`](p);
 	return out;
 }
 
@@ -872,17 +867,7 @@ export function bytes_(p: number): Uint8Array {
  */
 const LEND = 64;
 
-/**
- * How many bytes of Rust's buffers are lent and not yet freed, by their length: a `Vec`
- * crosses with no spare capacity, but a `Bytes` may be a slice of a larger buffer it keeps
- * whole, as Rust's own value does, which its length does not show.
- */
-let lentLength = 0;
-
 // #region web lends
-/** Memory's size when no bytes were last lent. */
-let unlentSize = 0;
-
 /**
  * Whether bytes of `len` a call returned are lent: so that lent bytes a caller forgot to
  * dispose, which the collector frees only once it runs for its own heap, make memory grow
@@ -892,8 +877,8 @@ let unlentSize = 0;
  */
 function lends(len: number): boolean {
 	const size = memory!.buffer.byteLength;
-	if (lentLength === 0) unlentSize = size;
-	return len > LEND && lentLength + len <= size / 4 && size - unlentSize <= unlentSize / 3;
+	if (inst.lentLength === 0) inst.unlentSize = size;
+	return len > LEND && inst.lentLength + len <= size / 4 && size - inst.unlentSize <= inst.unlentSize / 3;
 }
 
 /** A copy of the bytes from `from` up to `to` of the `len` at `ptr`, as `Uint8Array`'s `slice`. */
@@ -912,7 +897,7 @@ const unlent = new FinalizationRegistry<[Addr, number, number]>(([owner, length,
 
 /** Free the owner of `length` lent bytes, which frees Rust's buffer once it is the last. */
 function ownerFree(owner: Addr, length: number): void {
-	lentLength -= length;
+	inst.lentLength -= length;
 	unlends(length);
 	const m = enter();
 	try {
@@ -921,7 +906,7 @@ function ownerFree(owner: Addr, length: number): void {
 		lenPut(buf + WORD, 0);
 		addrPut(buf + 2 * WORD, owner);
 		s.d++;
-		w[`${prefix}_buf_free`](buf);
+		w[`${inst.prefix}_buf_free`](buf);
 		s.d--;
 	} finally {
 		leave(m);
@@ -955,7 +940,7 @@ const lender: Lender = {
 	free(lent) {
 		// Of an unloaded instance, whose nursery and registry are gone: nothing is left to free.
 		const l = current(lent as Lent);
-		if (l.n >= 0) nursery[l.n] = undefined;
+		if (l.n >= 0) inst.nursery[l.n] = undefined;
 		else if (l.n === REGISTERED) unlent.unregister(l.b);
 		ownerFree(l.owner, l.length);
 	},
@@ -983,7 +968,7 @@ export function returnedBytes(p: number): Bytes {
 	if (!lends(len)) return bytesFromCopy(bytes_(p));
 	const l = new Lent(addrGet(p), addrGet(p + 2 * WORD), len);
 	l.b = bytesFromLender(lender, l, len);
-	lentLength += len;
+	inst.lentLength += len;
 	l.n = nurse(l);
 	return l.b;
 }
@@ -991,7 +976,7 @@ export function returnedBytes(p: number): Bytes {
 /** The text of the buffer Rust returned at `p`, which it frees. */
 export function str(p: number): Str {
 	const out = strLent(p);
-	w[`${prefix}_buf_free`](p);
+	w[`${inst.prefix}_buf_free`](p);
 	return out;
 }
 
@@ -1001,7 +986,7 @@ export function copied(dst: number, text: Str): void {
 	const view = alloc(3 * WORD, WORD);
 	putStr(view, text);
 	s.d++;
-	w[`${prefix}_buf_copy`](dst, view);
+	w[`${inst.prefix}_buf_copy`](dst, view);
 	s.d--;
 	top = m;
 }
@@ -1012,7 +997,7 @@ export function copiedBytes(dst: number, data: Uint8Array): void {
 	const view = alloc(3 * WORD, WORD);
 	putBytes(view, data);
 	s.d++;
-	w[`${prefix}_buf_copy`](dst, view);
+	w[`${inst.prefix}_buf_copy`](dst, view);
 	s.d--;
 	top = m;
 }
@@ -1124,9 +1109,6 @@ export function socketPut(p: number, v: SocketAddr): void {
 
 // What JavaScript implements for Rust, each found by its token.
 
-/** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
-const tokens = new Map<number, unknown>();
-const drops = new Map<number, () => void>();
 /** The last token handed out. */
 let token = 0;
 
@@ -1148,9 +1130,9 @@ function pends(_pending: boolean): void {}
 /** A token for `value`, which Rust frees through `free`, calling `drop` then. */
 export function give(value: unknown, drop?: () => void): number {
 	const t = fresh();
-	tokens.set(t, value);
+	inst.tokens.set(t, value);
 	relayed();
-	if (drop) drops.set(t, drop);
+	if (drop) inst.drops.set(t, drop);
 	return t;
 }
 
@@ -1165,7 +1147,7 @@ export function callbackPut(p: number, vtable: Addr, value: { close?(): void }):
 /** A token for `value`, forgotten once the running call returns. */
 export function lend(value: unknown): number {
 	const t = fresh();
-	tokens.set(t, value);
+	inst.tokens.set(t, value);
 	relayed();
 	lent.push(t);
 	return t;
@@ -1173,11 +1155,17 @@ export function lend(value: unknown): number {
 
 /** The value of `t`. */
 export function find<T>(t: number): T {
-	return tokens.get(t) as T;
+	return inst.tokens.get(t) as T;
 }
 
 /** The table index of each C function the runtime's values take, as `fns` gives them. */
-export const fn: { wake: Addr; wakerDrop: Addr; free: Addr; poll: Addr; read: Addr; seek: Addr; valuePoll: Addr } = { wake: NULL, wakerDrop: NULL, free: NULL, poll: NULL, read: NULL, seek: NULL, valuePoll: NULL };
+type Fns = { readonly wake: Addr; readonly wakerDrop: Addr; readonly free: Addr; readonly poll: Addr; readonly read: Addr; readonly seek: Addr; readonly valuePoll: Addr };
+/** The names of [Fns], in the order `fns` writes them. */
+const FNS = ["wake", "wakerDrop", "free", "poll", "read", "seek", "valuePoll"] as const;
+/** [Fns] with no module loaded. */
+const NO_FNS: Fns = { wake: NULL, wakerDrop: NULL, free: NULL, poll: NULL, read: NULL, seek: NULL, valuePoll: NULL };
+/** The loaded instance's [Fns]. */
+export let fn: Fns = NO_FNS;
 
 /**
  * Run `f`, which JavaScript does for Rust inside a call, aborting the module on what it
@@ -1221,14 +1209,11 @@ function putWaker(dst: number, t: number): void {
 	lenPut(dst + 2 * WORD, t);
 }
 
-/** What each token's wake calls, and what dropping its last waker calls. */
-const wakes = new Map<number, () => void>();
-
 /** Write at `dst` a waker Rust holds until it drops it, calling `wake` on a microtask. */
 export function wakerOf(dst: number, wake: () => void): void {
 	const t = fresh();
-	wakes.set(t, wake);
-	drops.set(t, () => wakes.delete(t));
+	inst.wakes.set(t, wake);
+	inst.drops.set(t, () => inst.wakes.delete(t));
 	putWaker(dst, t);
 }
 
@@ -1246,7 +1231,7 @@ export function wakerGet(p: number): Waker {
 			const m = enter();
 			try {
 				s.d++;
-				w[`${space}_call`](wake, data);
+				w[`${inst.space}_call`](wake, data);
 				s.d--;
 			} finally {
 				leave(m);
@@ -1260,7 +1245,7 @@ export function wakerGet(p: number): Waker {
 			const m = enter();
 			try {
 				s.d++;
-				w[`${space}_call`](drop, data);
+				w[`${inst.space}_call`](drop, data);
 				s.d--;
 			} finally {
 				leave(m);
@@ -1274,7 +1259,7 @@ export function wakerGet(p: number): Waker {
 const wakers = new FinalizationRegistry<[Addr, Addr, number]>(([drop, data, g]) => {
 	if (g !== gen || !live()) return;
 	s.d++;
-	w[`${space}_call`](drop, data);
+	w[`${inst.space}_call`](drop, data);
 	s.d--;
 });
 
@@ -1344,14 +1329,14 @@ export function futureOf(dst: number, promise: Promise<unknown>): void {
  */
 export function payloadGet(p: number): unknown {
 	const t = lenGet(p);
-	const f = tokens.get(t) as Foreign | undefined;
+	const f = inst.tokens.get(t) as Foreign | undefined;
 	if (addrGet(p + 2 * WORD) !== fn.poll || f === undefined || !f.payload) {
 		return abort("a payload Rust handed back: no future of this runtime produced it");
 	}
-	tokens.delete(t);
+	inst.tokens.delete(t);
 	relayed();
-	const drop = drops.get(t);
-	drops.delete(t);
+	const drop = inst.drops.get(t);
+	inst.drops.delete(t);
 	drop?.();
 	if (f.rejected) throw f.settled;
 	return f.settled;
@@ -1383,7 +1368,7 @@ function settle(f: Foreign, rejected: boolean, outcome: unknown): void {
 	const m = enter();
 	try {
 		s.d++;
-		w[`${space}_call`](wake, data);
+		w[`${inst.space}_call`](wake, data);
 		s.d--;
 	} finally {
 		leave(m);
@@ -1399,7 +1384,7 @@ function release(f: Foreign): void {
 	const m = enter();
 	try {
 		s.d++;
-		w[`${space}_call`](drop, data);
+		w[`${inst.space}_call`](drop, data);
 		s.d--;
 	} finally {
 		leave(m);
@@ -1426,7 +1411,7 @@ function polled(f: Foreign, waker: number): boolean {
 	release(f);
 	if (f.done) {
 		s.d++;
-		w[`${space}_call`](addrGet(waker + WORD), addrGet(waker + 2 * WORD));
+		w[`${inst.space}_call`](addrGet(waker + WORD), addrGet(waker + 2 * WORD));
 		s.d--;
 		return true;
 	}
@@ -1441,19 +1426,19 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 	return {
 		...extra,
 		rust2_wake(t: number) {
-			const wake = wakes.get(t);
+			const wake = inst.wakes.get(t);
 			if (wake) queueMicrotask(wake);
 		},
 		rust2_waker_drop(t: number) {
-			drops.get(t)?.();
-			drops.delete(t);
+			inst.drops.get(t)?.();
+			inst.drops.delete(t);
 		},
 		rust2_free(t: number) {
 			out("a drop", () => {
-				const drop = drops.get(t);
-				tokens.delete(t);
+				const drop = inst.drops.get(t);
+				inst.tokens.delete(t);
 				relayed();
-				drops.delete(t);
+				inst.drops.delete(t);
 				drop?.();
 			});
 		},
@@ -1511,10 +1496,6 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 // Futures: a call into Rust's async API polls its future once as it is made, and again on a
 // microtask each time Rust wakes it, never inside the wake.
 
-/** The number of pending calls, which keep the Node event loop alive. */
-let pendingCalls = 0;
-/** The pending calls, which `unload` rejects. */
-const calls = new Set<Pending<unknown>>();
 
 /** A future in Rust that pended, until it finishes. */
 class Pending<T> {
@@ -1574,9 +1555,9 @@ class Pending<T> {
 		if (this.f === 0) return;
 		const f = this.f;
 		this.f = 0;
-		calls.delete(this as Pending<unknown>);
-		if (--pendingCalls === 0) pends(false);
-		wakes.delete(this.t);
+		inst.calls.delete(this as Pending<unknown>);
+		if (--inst.pendingCalls === 0) pends(false);
+		inst.wakes.delete(this.t);
 		if (!live()) return;
 		const m = enter();
 		try {
@@ -1611,19 +1592,73 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 		p.cancelled = true;
 		if (!p.polling) p.cancel();
 	});
-	if (++pendingCalls === 1) pends(true);
-	calls.add(p as Pending<unknown>);
+	if (++inst.pendingCalls === 1) pends(true);
+	inst.calls.add(p as Pending<unknown>);
 	p.t = fresh();
-	wakes.set(p.t, p.wake);
+	inst.wakes.set(p.t, p.wake);
 	p.step();
 	return promise;
 }
 
 // The module, and the web APIs its std imports.
 
-let prefix = "";
-/** The namespace of the glue's C names. */
-let space = "";
+/**
+ * What a loaded instance keeps that no call's own lowering reads, replaced whole as one is
+ * loaded or unloaded, so none of it reaches the next.
+ */
+type Instance = {
+	/** The C prefix of the library's names. */
+	readonly prefix: string;
+	/** The namespace of the glue's C names. */
+	readonly space: string;
+	/** What holds each borrow a call takes past it, as an error names it, by the C name `<prefix>_status_holder` gives. */
+	readonly holders: Readonly<Record<string, string>>;
+	/** The nursery, oldest at [next] once full. Each knows its slot, so disposing clears it. */
+	readonly nursery: (Handle | Lent | undefined)[];
+	next: number;
+	/** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
+	readonly tokens: Map<number, unknown>;
+	readonly drops: Map<number, () => void>;
+	/** What each token's wake calls, and what dropping its last waker calls. */
+	readonly wakes: Map<number, () => void>;
+	/**
+	 * How many bytes of Rust's buffers are lent and not yet freed, by their length: a `Vec`
+	 * crosses with no spare capacity, but a `Bytes` may be a slice of a larger buffer it keeps
+	 * whole, as Rust's own value does, which its length does not show.
+	 */
+	lentLength: number;
+	/** Memory's size when no bytes were last lent. */
+	unlentSize: number;
+	/** The pending calls, which `unload` rejects, and their number, which keeps the Node event loop alive. */
+	readonly calls: Set<Pending<unknown>>;
+	pendingCalls: number;
+	/** The line the module is writing to stdout and to stderr, and each one's decoder, which keeps a character a write splits for the next. */
+	readonly text: { out: string; err: string };
+	readonly streams: readonly [TextDecoder, TextDecoder];
+};
+
+/** A new instance's state, of the library of C prefix `prefix` and glue namespace `space`. */
+function instance(prefix: string, space: string, holders: Readonly<Record<string, string>>): Instance {
+	return {
+		prefix,
+		space,
+		holders,
+		nursery: new Array(NURSERY).fill(undefined),
+		next: 0,
+		tokens: new Map(),
+		drops: new Map(),
+		wakes: new Map(),
+		lentLength: 0,
+		unlentSize: 0,
+		calls: new Set(),
+		pendingCalls: 0,
+		text: { out: "", err: "" },
+		streams: [new TextDecoder("utf-8", { ignoreBOM: true }), new TextDecoder("utf-8", { ignoreBOM: true })],
+	};
+}
+
+/** The loaded instance's state, or with none loaded, an empty one. */
+let inst = instance("", "", {});
 
 // #region web natives
 // #endregion web natives
@@ -1634,13 +1669,9 @@ function hex(contract: bigint | undefined): string {
 }
 
 // #region web load
-const text = { out: "", err: "" };
-
-/** A line of what the module wrote to stdout or stderr, to `console.log` or `console.error`. */
-/** Stdout's and stderr's decoders, each keeping a character a write splits for the next. */
-const streams = [new TextDecoder("utf-8", { ignoreBOM: true }), new TextDecoder("utf-8", { ignoreBOM: true })];
-
+/** Write `chunk` of stdout or stderr, each line to `console.log` or `console.error`. */
 function written(fd: number, chunk: string): void {
+	const { text } = inst;
 	const key = fd === 1 ? "out" : "err";
 	let pending = text[key] + chunk;
 	for (let at = pending.indexOf("\n"); at >= 0; at = pending.indexOf("\n")) {
@@ -1679,7 +1710,7 @@ const wasi = {
 		for (let i = 0; i < n; i++) {
 			const ptr = d.getUint32(iovs + 8 * i, true);
 			const len = d.getUint32(iovs + 8 * i + 4, true);
-			written(fd, streams[fd - 1].decode(mem().subarray(ptr, ptr + len), { stream: true }));
+			written(fd, inst.streams[fd - 1].decode(mem().subarray(ptr, ptr + len), { stream: true }));
 			total += len;
 		}
 		dv().setUint32(nwritten, total, true);
@@ -1757,14 +1788,15 @@ export async function load(source: Source, glue: Glue): Promise<void> {
 	// failure, so a load after one may succeed.
 	loading = true;
 	try {
-		await instantiate(source, glue);
-		loaded = true;
+		// Nothing awaits past `instantiate`, so no call runs between `install`'s first step
+		// and its last: none reaches the instance before it is whole, and none of what one
+		// left, such as a trap past its `s.d--` on the unloaded exports, survives into it.
+		install(await instantiate(source, glue), glue);
+	} catch (e) {
+		// A refused instance's state, such as a `proc_exit` in its initializer, is not the next one's.
+		reset();
+		throw e;
 	} finally {
-		// What a call before or during this load left, tripping on the unloaded exports past
-		// its `s.d++`, or a refused instance left, such as a `proc_exit` in its initializer,
-		// is not the next one's.
-		aborted = undefined;
-		s.d = 0;
 		loading = false;
 	}
 }
@@ -1786,40 +1818,70 @@ export function unload(): void {
 	live();
 	const error = aborted === undefined ? new Error("the module was unloaded before the call finished") : dead();
 	gen++;
-	loaded = false;
-	for (const p of calls) {
+	for (const p of inst.calls) {
 		// Rejected, not freed: its future was the instance's.
 		p.f = 0;
 		p.promise.catch(() => {});
 		p.reject(error);
 	}
-	calls.clear();
-	pendingCalls = 0;
-	pends(false);
-	nursery.fill(undefined);
-	next = 0;
-	tokens.clear();
-	drops.clear();
-	wakes.clear();
-	relayed();
-	big.length = held.length = lent.length = frames.length = 0;
-	base = top = 0;
-	s.d = 0;
-	aborted = undefined;
-	lentLength = unlentSize = 0;
-	for (const name of Object.keys(fn) as (keyof typeof fn)[]) fn[name] = NULL;
+	if (inst.pendingCalls !== 0) pends(false);
+	reset();
+}
+
+/** Set every binding of an instance as no module is loaded: what `unload` and a refused load leave. */
+function reset(): void {
+	loaded = false;
 	w = unloadedExports;
 	memory = undefined;
 	view = new DataView(new ArrayBuffer(0));
 	bytes = new Uint8Array(0);
-	prefix = space = "";
-	holders = {};
-	text.out = text.err = "";
-	streams[0] = new TextDecoder("utf-8", { ignoreBOM: true });
-	streams[1] = new TextDecoder("utf-8", { ignoreBOM: true });
+	base = top = 0;
+	big.length = held.length = lent.length = frames.length = 0;
+	s.d = 0;
+	aborted = undefined;
+	fn = NO_FNS;
+	inst = instance("", "", {});
+	relayed();
 }
 
-async function instantiate(source: Source, glue: Glue): Promise<void> {
+/**
+ * Make `exports`, checked to be the build `glue` was generated with, the loaded instance:
+ * synchronous, so no call runs between its first step and its last.
+ */
+function install(exports: Exports, glue: Glue): void {
+	reset();
+	// What the initializer writes, through the web APIs standing in for its imports, goes
+	// through these.
+	memory = exports.memory as WebAssembly.Memory;
+	inst = instance(glue.prefix, glue.space, glue.holders);
+	// Before the module's initializer runs any Rust: every file of the binding, hashed, so a
+	// module and TypeScript of different generations of one C header refuse each other.
+	const built = exports[`${glue.space}_contract`]?.() as bigint | undefined;
+	if (built !== BigInt.asIntN(64, glue.glue)) {
+		throw new Error(
+			`${glue.file} and the module are from different builds: the module's glue contract is ${hex(built)}, but this binding's is ${hex(glue.glue)}: rebuild one of them`,
+		);
+	}
+	exports._initialize?.();
+	if (exports[`${glue.prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
+		throw new Error(`${glue.file} and the module are from different builds`);
+	}
+	if (exports[`${glue.prefix}_std_abi`]() !== glue.stdAbi) {
+		throw new Error(`${glue.file} and the module use different std ABIs`);
+	}
+	if (exports[`${glue.prefix}_target`]() !== glue.target) {
+		throw new Error(`${glue.file}: the module was built for another target than wasm32-wasip1`);
+	}
+	base = exports[`${glue.space}_alloc`](STACK, 16);
+	const p = exports[`${glue.space}_fns`]();
+	const d = dv();
+	fn = Object.fromEntries(FNS.map((name, i) => [name, d.getUint32(p + 4 * i, true)])) as Fns;
+	w = exports;
+	loaded = true;
+}
+
+/** The exports of the module from `source`, instantiated but not initialized, refusing an import with no web API standing in for it. */
+async function instantiate(source: Source, glue: Glue): Promise<Exports> {
 	let module: WebAssembly.Module;
 	if (source instanceof URL) source = await fetchUrl(source);
 	if (source instanceof WebAssembly.Module) module = source;
@@ -1835,43 +1897,10 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 			throw new Error(`${glue.file}: the module imports ${i.module}.${i.name}, which no web API stands in for`);
 		}
 	}
-	const instance = await WebAssembly.instantiate(module, {
+	const { exports } = await WebAssembly.instantiate(module, {
 		wasi_snapshot_preview1: wasi,
 		rust2: rust as WebAssembly.ModuleImports,
 	});
-	const exports = instance.exports as Exports;
-	memory = exports.memory as WebAssembly.Memory;
-	// A refused load's views are of its own memory, which this one never detaches.
-	view = new DataView(new ArrayBuffer(0));
-	bytes = new Uint8Array(0);
-	prefix = glue.prefix;
-	space = glue.space;
-	holders = glue.holders;
-	// Before the module's initializer runs any Rust: every file of the binding, hashed, so a
-	// module and TypeScript of different generations of one C header refuse each other.
-	const built = exports[`${space}_contract`]?.() as bigint | undefined;
-	if (built !== BigInt.asIntN(64, glue.glue)) {
-		throw new Error(
-			`${glue.file} and the module are from different builds: the module's glue contract is ${hex(built)}, but this binding's is ${hex(glue.glue)}: rebuild one of them`,
-		);
-	}
-	exports._initialize?.();
-	if (exports[`${prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
-		throw new Error(`${glue.file} and the module are from different builds`);
-	}
-	if (exports[`${prefix}_std_abi`]() !== glue.stdAbi) {
-		throw new Error(`${glue.file} and the module use different std ABIs`);
-	}
-	if (exports[`${prefix}_target`]() !== glue.target) {
-		throw new Error(`${glue.file}: the module was built for another target than wasm32-wasip1`);
-	}
-	w = exports;
-	base = exports[`${space}_alloc`](STACK, 16);
-	const p = exports[`${space}_fns`]();
-	const d = dv();
-	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek", "valuePoll"] as const;
-	names.forEach((name, i) => {
-		fn[name] = d.getUint32(p + 4 * i, true);
-	});
+	return exports as Exports;
 }
 // #endregion web load
