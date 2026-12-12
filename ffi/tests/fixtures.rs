@@ -2179,7 +2179,9 @@ fn api_android() {
 		let pid = pid.trim().to_string();
 		assert!(
 			pid.parse::<u32>().is_ok(),
-			"{case} printed no process id first: {stdout}"
+			"{case} printed no process id first ({}): {stdout}\n{}",
+			output.status,
+			String::from_utf8_lossy(&output.stderr)
 		);
 		output.stdout = rest.as_bytes().to_vec();
 		// adb's status is the shell's: 128 and the signal for a VM it killed. A case meant to
@@ -2231,7 +2233,9 @@ fn api_android() {
 		let pid = stdout.lines().next().unwrap_or_default().trim().to_string();
 		assert!(
 			pid.parse::<u32>().is_ok(),
-			"{case} printed no process id first: {stdout}"
+			"{case} printed no process id first ({}): {stdout}\n{}",
+			output.status,
+			String::from_utf8_lossy(&output.stderr)
 		);
 		let log = run(Command::new(&adb).args(["logcat", "-d", "-s", "rust2-ffi:F"]));
 		let log = String::from_utf8_lossy(&log.stdout);
