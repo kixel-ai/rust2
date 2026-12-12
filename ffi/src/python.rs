@@ -3173,14 +3173,20 @@ fn unordered_helpers(body: &str) -> String {
 		(body.match_indices(&format!("{name}(")))
 			.any(|(i, _)| !body[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.'))
 	};
-	let mut used: BTreeSet<&str> = (UNORDERED.iter()).map(|(name, ..)| *name).filter(|name| calls(name)).collect();
+	let mut used: BTreeSet<&str> = (UNORDERED.iter())
+		.map(|(name, ..)| *name)
+		.filter(|name| calls(name))
+		.collect();
 	// Each helper's callees sit before it, so one pass from the end reaches them all.
 	for (name, callees, _) in UNORDERED.iter().rev() {
 		if used.contains(name) {
 			used.extend(callees.iter().copied());
 		}
 	}
-	(UNORDERED.iter()).filter(|(name, ..)| used.contains(name)).map(|(.., def)| *def).collect()
+	(UNORDERED.iter())
+		.filter(|(name, ..)| used.contains(name))
+		.map(|(.., def)| *def)
+		.collect()
 }
 
 /// The key and value of a map's pair.
