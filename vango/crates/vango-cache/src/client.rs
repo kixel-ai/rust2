@@ -37,8 +37,9 @@ pub struct Commit {
 }
 
 impl Commit {
-	/// Stream the outputs and read the commit's outcome. An output rewritten in place since `begin`
-	/// fails the upload, and the daemon commits nothing.
+	/// Stream the outputs and read the commit's outcome. An output whose length changed or whose
+	/// modification time moved later since `begin`, as an in-place write leaves it, fails the upload, and
+	/// the daemon commits nothing.
 	pub async fn finish(mut self) -> Result<CommitOutcome> {
 		upload(&mut self.stream, self.payloads).await
 	}
