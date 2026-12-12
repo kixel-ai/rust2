@@ -6,7 +6,7 @@ C's type checker refuses a borrow of one referent type where a `_ref` twin takes
 
 ## Plan
 
-- Settle the shape below, then generate it in `ffi/src/abi.rs` (`Ty`), `c.rs`, and `glue.rs`, with `rt` mirrors where a type is shared across libraries (`ffi/std/refs.rs`, `ffi/runtime/std.h`).
+- Settle the shape below, then generate it in `ffi/c/src/abi.rs` (`Ty`), `header.rs`, and `glue.rs`, with `rt` mirrors where a type is shared across libraries (`ffi/std/refs.rs`, `ffi/c/runtime/std.h`).
 - `<T>_as_ref`, `<T>_as_mut`, every twin, and every std trait twin take and return the typed form. `.bytes`-style fields convert only where Rust converts implicitly (`&str` to `&[u8]`).
 - Add an `api_c` check that each mix-up fails to compile, as `str_ref_typed` in `ffi/tests/fixtures.rs` does for `std_str_ref`.
 

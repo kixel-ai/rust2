@@ -10,9 +10,24 @@
 
 use crate::ir::{Api, Constant, On};
 
+/// Each target whose static library Go links: its `GOOS`, `GOARCH`, and the `GOOS` that
+/// also satisfies its own as a build constraint, which is not it. Windows' is a `-gnu`
+/// library, as Go links through MinGW; iOS's the device's, as Go tells no simulator apart.
+pub const GO_PLATFORMS: &[(&str, &str, &str, Option<&str>)] = &[
+	("x86_64-unknown-linux-gnu", "linux", "amd64", Some("android")),
+	("aarch64-unknown-linux-gnu", "linux", "arm64", Some("android")),
+	("x86_64-apple-darwin", "darwin", "amd64", Some("ios")),
+	("aarch64-apple-darwin", "darwin", "arm64", Some("ios")),
+	("aarch64-apple-ios", "ios", "arm64", None),
+	("x86_64-linux-android", "android", "amd64", None),
+	("aarch64-linux-android", "android", "arm64", None),
+	("x86_64-pc-windows-gnu", "windows", "amd64", None),
+	("aarch64-pc-windows-gnullvm", "windows", "arm64", None),
+];
+
 /// A binding that tests at compile time the target it compiles for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Lang {
+pub enum Lang {
 	/// C's preprocessor, which C++'s header shares.
 	C,
 	Swift,
@@ -31,7 +46,7 @@ impl Lang {
 
 /// Where a binding declares an item.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) enum Gate {
+pub enum Gate {
 	/// On every target the binding serves, with no condition.
 	Everywhere,
 	/// On no target the binding serves, so it declares nothing.
@@ -130,7 +145,7 @@ fn traits(lang: Lang, cfgs: &std::collections::BTreeMap<String, String>) -> [Opt
 				_ => s("(!targetEnvironment(simulator) && !targetEnvironment(macCatalyst))"),
 			},
 		],
-		// Go links only the targets of `go::PLATFORMS`, none an Apple simulator.
+		// Go links only the targets of [`GO_PLATFORMS`], none an Apple simulator.
 		Lang::Go => [
 			None,
 			match (arch, width) {
@@ -155,14 +170,14 @@ fn traits(lang: Lang, cfgs: &std::collections::BTreeMap<String, String>) -> [Opt
 /// The targets of `api` that `lang`'s binding serves, by index: Go's those it links.
 fn served(api: &Api, lang: Lang) -> Vec<usize> {
 	(api.targets.iter().enumerate())
-		.filter(|(_, target)| lang != Lang::Go || crate::go::PLATFORMS.iter().any(|p| p.0 == target.as_str()))
+		.filter(|(_, target)| lang != Lang::Go || GO_PLATFORMS.iter().any(|p| p.0 == target.as_str()))
 		.map(|(i, _)| i)
 		.collect()
 }
 
 /// Where `lang`'s binding of `api` declares an item on `on`, or why it cannot tell those
 /// targets apart from its others at compile time.
-pub(crate) fn gate(api: &Api, lang: Lang, on: On) -> Result<Gate, String> {
+pub fn gate(api: &Api, lang: Lang, on: On) -> Result<Gate, String> {
 	let served = served(api, lang);
 	let (inside, outside): (Vec<usize>, Vec<usize>) = served.iter().partition(|&&i| on.0 >> i & 1 == 1);
 	if outside.is_empty() {
@@ -278,7 +293,7 @@ fn group(condition: &str) -> String {
 }
 
 /// Each constant some compile-time binding of `api` cannot gate, with why.
-pub(crate) fn refusals(api: &Api) -> Vec<(&Constant, String)> {
+pub fn refusals(api: &Api) -> Vec<(&Constant, String)> {
 	let mut refused = Vec::new();
 	for constant in api.constants.iter().filter(|c| !api.everywhere(c.on)) {
 		for lang in [Lang::C, Lang::Swift, Lang::Go] {
@@ -291,12 +306,12 @@ pub(crate) fn refusals(api: &Api) -> Vec<(&Constant, String)> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
 	use super::*;
 	use crate::ir::Profile;
 
 	/// An API serving each of `targets`, as `(triple, pointer width, arch, os, env, abi)`.
-	pub(crate) fn api(targets: &[(&str, &str, &str, &str, &str, &str)]) -> Api {
+	fn api(targets: &[(&str, &str, &str, &str, &str, &str)]) -> Api {
 		let mut api = Api::of(vec![]);
 		api.targets.clear();
 		for &(triple, width, arch, os, env, abi) in targets {
@@ -324,12 +339,12 @@ pub(crate) mod tests {
 		api
 	}
 
-	pub(crate) const LINUX: (&str, &str, &str, &str, &str, &str) =
+	const LINUX: (&str, &str, &str, &str, &str, &str) =
 		("x86_64-unknown-linux-gnu", "64", "x86_64", "linux", "gnu", "");
 	const MUSL: (&str, &str, &str, &str, &str, &str) =
 		("x86_64-unknown-linux-musl", "64", "x86_64", "linux", "musl", "");
 	const WASM: (&str, &str, &str, &str, &str, &str) = ("wasm32-wasip1", "32", "wasm32", "wasi", "p1", "");
-	pub(crate) const X64_ANDROID: (&str, &str, &str, &str, &str, &str) =
+	const X64_ANDROID: (&str, &str, &str, &str, &str, &str) =
 		("x86_64-linux-android", "64", "x86_64", "android", "", "");
 	const X86_ANDROID: (&str, &str, &str, &str, &str, &str) = ("i686-linux-android", "32", "x86", "android", "", "");
 	const ANDROID: (&str, &str, &str, &str, &str, &str) = ("aarch64-linux-android", "64", "aarch64", "android", "", "");

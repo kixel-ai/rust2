@@ -4,6 +4,7 @@
 # their own.
 [workspace]
 members = [
+    "ffi/c",
     "ffi/ir",
     "ffi/std",
     "release",

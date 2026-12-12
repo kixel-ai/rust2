@@ -1242,7 +1242,7 @@ fn std_swift_unsafe_bridge() {
 			"-typecheck",
 		])
 		.arg("-I")
-		.arg(manifest_dir().join("runtime"))
+		.arg(manifest_dir().join("target").join("swift-std-c"))
 		.arg(&file);
 		cmd
 	};

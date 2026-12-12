@@ -271,7 +271,7 @@ GIL, which dwarfs the handle's own contention.
 A leaf is a call the export proves runs no code but std's and the glue's, waits on no
 lock, and calls no binding: a method or `pub` field of a `Send` object, taking and returning
 scalars, whose body and each `Deref`'s on the way its MIR proves so, or a `PartialEq` or
-`Hash` derived down to primitives ([`Abi::leaf`](../../ffi/src/abi.rs)).
+`Hash` derived down to primitives ([`Abi::leaf`](../../ffi/c/src/abi.rs)).
 Python keeps the GIL across one, and Kotlin marks its native method `@FastNative` ([Kotlin on ART](#kotlin-on-art)).
 The `field` case reads `track::Info::priority`, a field; the u64 getter, `demand.start()`,
 a method returning one, is a leaf since the export reads its body ([below](#leaf-bodies)).
@@ -1270,7 +1270,7 @@ for each mode. Fill mbx once per level before measuring. The script logs each st
 
 - `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
   the queue's `just test --only=ffi`.
-- `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/c.rs` and
+- `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/go.rs` and
   times the exporter build and the same phase separately. Sum them per trial. The binary
   contained each trial's unique string and all 53 fixture export stamps changed each time.
 - `export` prebuilds the exporter and removes the stand-in's generated `exports.txt` so

@@ -47,13 +47,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
-use crate::abi::{self, Abi, Ty, pascal};
-use crate::c::{c_int, indent, strip_nested_refs};
-use crate::doc;
 use crate::ir::{
 	Access, Closure, Collection, Function, FutureOutput, Home, Int, Literal, On, Order, Param, Receiver, Traits, Type,
 	Variant,
 };
+use rust2_c::abi::{self, Abi, Ty, pascal};
+use rust2_c::doc;
+use rust2_c::header::{c_int, indent, strip_nested_refs};
 
 const RUNTIME: &str = include_str!("../runtime/rt.go");
 const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
@@ -62,7 +62,7 @@ const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
 /// is the std ABI, at `/vN` past 1 as Go's semantic import versioning has it, so no `go get -u`
 /// moves a binding onto another ABI's.
 pub(crate) fn std_module() -> String {
-	std_module_of(crate::glue::STD_ABI)
+	std_module_of(rust2_c::glue::STD_ABI)
 }
 
 /// rust2-std's Go module at std ABI `abi`.
@@ -76,7 +76,7 @@ pub(crate) fn std_module_of(abi: u32) -> String {
 /// The version of [`std_module`] this checkout's `ffi/release/std.json` holds, `v<ABI>.<patch>.0`,
 /// which an export's `go.mod` requires at least.
 pub(crate) fn std_version() -> String {
-	format!("v{}", crate::glue::std_version("go"))
+	format!("v{}", rust2_c::glue::std_version("go"))
 }
 
 /// The standard library's packages the generated items name.
@@ -162,7 +162,7 @@ pub(crate) fn packages(abi: &Abi<'_>) -> BTreeMap<String, String> {
 pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &str) -> Result<Output, String> {
 	let set = Packages::new(abi, module, true);
 	let types = abi.classes(|home| (home.krate.clone(), home.outside - 1), |_| false);
-	let mut locked = crate::lock::types(abi, &types);
+	let mut locked = rust2_c::keys::types(abi, &types);
 	let classes = classes(abi, &types);
 	let thrown = thrown(abi, &classes);
 	// Every error a function returns, or a future it takes fails with, under each spelling
@@ -176,11 +176,11 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &st
 	for err in errors {
 		let key = error_key(abi, err);
 		if let Some((name, (home, _))) = thrown.iter().find(|(_, (_, ty))| error_key(abi, ty) == key) {
-			locked.insert(crate::lock::error_key(abi, err), format!("{home}::{name}"));
+			locked.insert(rust2_c::keys::error_key(abi, err), format!("{home}::{name}"));
 		}
 	}
 	let variants = variants(abi, &types, &classes, &thrown);
-	crate::lock::variants(abi, &mut locked, |c, v| {
+	rust2_c::keys::variants(abi, &mut locked, |c, v| {
 		variants.get(&(c.to_string(), v.to_string())).cloned()
 	});
 	// What each package's types, their variants and tables, and its errors take.
@@ -286,21 +286,6 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &st
 	Ok(Output { files, names: locked })
 }
 
-/// Each target whose static library Go links: its `GOOS`, `GOARCH`, and the `GOOS` that
-/// also satisfies its own as a build constraint, which is not it. Windows' is a `-gnu`
-/// library, as Go links through MinGW; iOS's the device's, as Go tells no simulator apart.
-pub(crate) const PLATFORMS: &[(&str, &str, &str, Option<&str>)] = &[
-	("x86_64-unknown-linux-gnu", "linux", "amd64", Some("android")),
-	("aarch64-unknown-linux-gnu", "linux", "arm64", Some("android")),
-	("x86_64-apple-darwin", "darwin", "amd64", Some("ios")),
-	("aarch64-apple-darwin", "darwin", "arm64", Some("ios")),
-	("aarch64-apple-ios", "ios", "arm64", None),
-	("x86_64-linux-android", "android", "amd64", None),
-	("aarch64-linux-android", "android", "arm64", None),
-	("x86_64-pc-windows-gnu", "windows", "amd64", None),
-	("aarch64-pc-windows-gnullvm", "windows", "arm64", None),
-];
-
 /// The `#cgo LDFLAGS` lines linking each exported target's library, `rt/lib<prefix>_<goos>_<goarch>.a`,
 /// and the system libraries it needs, and `rt/platform.go`, which fails to compile on any
 /// other platform, so no build links without a library.
@@ -308,7 +293,7 @@ fn link(abi: &Abi<'_>) -> Result<(String, String), String> {
 	let p = &abi.prefix;
 	let mut lines = String::new();
 	let mut constraints = Vec::new();
-	for &(target, goos, goarch, not) in PLATFORMS {
+	for &(target, goos, goarch, not) in rust2_c::gate::GO_PLATFORMS {
 		if !abi.api.targets.iter().any(|t| t == target) {
 			continue;
 		}
@@ -757,7 +742,7 @@ impl<'a> Gen<'a> {
 		let p = &self.abi.prefix;
 		let upper = p.to_uppercase();
 		let go = format!("{p}Go");
-		let std_abi = crate::glue::STD_ABI;
+		let std_abi = rust2_c::glue::STD_ABI;
 		// What a future of a payload, which only an export taking one declares, polls and
 		// hands back. Its tag is a byte of C memory this package allocates once, so each
 		// export's runtime has its own: a Go pointer may not be stored in Rust's memory, and a
@@ -989,14 +974,14 @@ impl<'a> Gen<'a> {
 				Ty::Out(inner) if matches!(**inner, Ty::Status) => passed.push(format!("&{}", place("status"))),
 				Ty::Out(_) => passed.push(format!("&{}", place(&format!("p{i}")))),
 				Ty::In(inner) | Ty::InOut(inner) => {
-					decls.push(crate::c::decl(self.abi, inner, &format!("arg{i}")));
+					decls.push(rust2_c::header::decl(self.abi, inner, &format!("arg{i}")));
 					passed.push(format!("&arg{i}"));
 					if matches!(ty, Ty::InOut(_)) {
 						back.push_str(&format!("\t{} = arg{i};\n", place(&format!("p{i}"))));
 					}
 				}
 				ty => {
-					decls.push(crate::c::decl(self.abi, ty, &format!("arg{i}")));
+					decls.push(rust2_c::header::decl(self.abi, ty, &format!("arg{i}")));
 					passed.push(format!("arg{i}"));
 				}
 			}
@@ -1016,10 +1001,10 @@ impl<'a> Gen<'a> {
 			return (stmts, value);
 		}
 		let (r, typedef) = match lone {
-			true => (crate::c::decl(self.abi, &fields[0].1, ""), String::new()),
+			true => (rust2_c::header::decl(self.abi, &fields[0].1, ""), String::new()),
 			false => {
 				let mut members: String = (fields.iter())
-					.map(|(field, ty, _)| format!("\t{};\n", crate::c::decl(self.abi, ty, field)))
+					.map(|(field, ty, _)| format!("\t{};\n", rust2_c::header::decl(self.abi, ty, field)))
 					.collect();
 				if checked {
 					members.push_str("\tconst char *holder;\n");
@@ -1046,15 +1031,15 @@ impl<'a> Gen<'a> {
 	/// crossing, which stores closed to the state as the drop commits, so a close waiting on
 	/// it returns before any `Drop` runs.
 	fn close_c(&mut self, c: &str) -> String {
-		let c_ = crate::abi::stem(c);
+		let c_ = rust2_c::abi::stem(c);
 		let p = &self.abi.prefix;
 		let name = format!("{p}GoClose_{}", self.bare(c));
 		let handle = Ty::Handle {
 			name: c.to_string(),
 			constant: false,
 		};
-		let decl = crate::c::decl(self.abi, &handle, "self");
-		let status = crate::c::decl(self.abi, &Ty::Status, "");
+		let decl = rust2_c::header::decl(self.abi, &handle, "self");
+		let status = rust2_c::header::decl(self.abi, &Ty::Status, "");
 		let committed = format!("{p}GoCommitted");
 		if self.shims.insert(committed.clone()) {
 			self.decls.push(format!(
@@ -1754,7 +1739,7 @@ impl<'a> Gen<'a> {
 			unreachable!("{list:?} is no list")
 		};
 		let c = self.abi.list(elem);
-		let c_ = crate::abi::stem(&c).to_string();
+		let c_ = rust2_c::abi::stem(&c).to_string();
 		let name = format!("lift_{c}{}", shape(list));
 		let (list, elem) = (list.clone(), (**elem).clone());
 		self.helper(&name, |g| {
@@ -1826,11 +1811,11 @@ impl<'a> Gen<'a> {
 				"{}const {name} {ty} = {value}\n\n",
 				docs(&constant.docs, constant.deprecated.as_deref(), "")
 			);
-			let gate = crate::gate::gate(api, crate::gate::Lang::Go, constant.on);
+			let gate = rust2_c::gate::gate(api, rust2_c::gate::Lang::Go, constant.on);
 			match gate.expect("the export refuses a constant Go cannot gate") {
-				crate::gate::Gate::Everywhere => self.top.push_str(&code),
-				crate::gate::Gate::Nowhere => {}
-				crate::gate::Gate::If(condition) => self.gated.entry(condition).or_default().push_str(&code),
+				rust2_c::gate::Gate::Everywhere => self.top.push_str(&code),
+				rust2_c::gate::Gate::Nowhere => {}
+				rust2_c::gate::Gate::If(condition) => self.gated.entry(condition).or_default().push_str(&code),
 			}
 		}
 		for i in (0..api.records.len()).filter(|&i| mine(&api.records[i].home)) {
@@ -1859,7 +1844,7 @@ impl<'a> Gen<'a> {
 		let names = abi::named(&rust, spelled, own, free, abi::underscored);
 		for ((function, method), name) in functions.into_iter().zip(&mut methods).zip(names) {
 			method.name = self.claim(&name, format!("fn `{}`", function.path.join("::")));
-			crate::lock::function(&mut self.locked, function, &method.name);
+			rust2_c::keys::function(&mut self.locked, function, &method.name);
 			self.top.push_str(&method.write());
 		}
 
@@ -1914,7 +1899,7 @@ impl<'a> Gen<'a> {
 					method.name = format!("{}{}", self.named(&ty).1, method.name);
 				}
 				method.name = self.claim(&method.name, format!("fn `{}`", function.path.join("::")));
-				crate::lock::function(&mut self.locked, function, &method.name);
+				rust2_c::keys::function(&mut self.locked, function, &method.name);
 				self.top.push_str(&method.write());
 				if let (Some(item), Type::Object(_), Some((_, go))) = (function.stream(), &ty, method.params.first()) {
 					streams.push((function, item, method.name.clone(), go.clone()));
@@ -1926,7 +1911,7 @@ impl<'a> Gen<'a> {
 				adapter.params.insert(0, ("self".to_string(), go));
 				adapter.name = format!("{}{}", self.named(&ty).1, adapter.name);
 				adapter.name = self.claim(&adapter.name, format!("`{}`'s stream", function.path.join("::")));
-				let key = format!("{} / stream", crate::lock::function_key(function));
+				let key = format!("{} / stream", rust2_c::keys::function_key(function));
 				self.locked.insert(key, adapter.name.clone());
 				self.top.push_str(&adapter.write());
 			}
@@ -2099,7 +2084,7 @@ impl<'a> Gen<'a> {
 			Type::Bound(int) => {
 				let go = go_int(*int);
 				let cint = c_int(*int);
-				let kind = crate::abi::std_c("bound");
+				let kind = rust2_c::abi::std_c("bound");
 				let bound = self.qualify(Packages::RT, "Bound");
 				format!(
 					"func lift_{c}(c C.{c}) {name} {{\n\treturn {name}{{Kind: {bound}(c.kind), Value: {go}(c.value)}}\n}}\n\n\
@@ -2151,7 +2136,7 @@ impl<'a> Gen<'a> {
 	/// `PartialEq` `Equal`, and `Clone` an object's `Clone`; and the package's function for
 	/// `Default`.
 	fn traits(&mut self, ty: &Type, c: &str, t: Traits) -> (Vec<Method>, Option<Method>) {
-		let c_ = crate::abi::stem(c);
+		let c_ = rust2_c::abi::stem(c);
 		let name = self.go(ty);
 		let object = matches!(ty, Type::Object(_));
 		let arena = self.arena(ty);
@@ -2346,7 +2331,7 @@ impl<'a> Gen<'a> {
 		}
 		// Rust's `partial_cmp`, -1, 0, 1, or 2 when unordered, as `PartialCompare`, and with
 		// `Ord` its `cmp` as `Compare`, the shape `slices.SortFunc` takes.
-		for &(_, suffix) in crate::c::comparisons(t.ord) {
+		for &(_, suffix) in rust2_c::header::comparisons(t.ord) {
 			let (member, docs, zero, results, done) = match suffix {
 				"cmp" => (
 					"Compare",
@@ -2520,7 +2505,7 @@ impl<'a> Gen<'a> {
 		let taken = self.trait_methods(&Type::Record(i), record.traits);
 		let names = field_names(&record.fields, &taken);
 		for (f, name) in record.fields.iter().zip(&names) {
-			crate::lock::field(&mut self.locked, &record.shown, &f.name, name);
+			rust2_c::keys::field(&mut self.locked, &record.shown, &f.name, name);
 		}
 		names
 	}
@@ -2531,7 +2516,7 @@ impl<'a> Gen<'a> {
 		let taken = self.trait_methods(&Type::Enum(i), e.traits);
 		let names = field_names(&variant.fields, &taken);
 		for (f, name) in variant.fields.iter().zip(&names) {
-			crate::lock::variant_field(&mut self.locked, &e.shown, &variant.name, &f.name, name);
+			rust2_c::keys::variant_field(&mut self.locked, &e.shown, &variant.name, &f.name, name);
 		}
 		names
 	}
@@ -2643,7 +2628,7 @@ impl<'a> Gen<'a> {
 			.map(|&k| {
 				let key = methods[k].key.as_deref();
 				(functions.iter())
-					.find(|f| Some(crate::lock::function_key(f).as_str()) == key)
+					.find(|f| Some(rust2_c::keys::function_key(f).as_str()) == key)
 					.expect("a method is of its type's functions")
 					.name()
 			})
@@ -2681,7 +2666,7 @@ impl<'a> Gen<'a> {
 		let streams = (functions.iter()).filter(|f| f.home.krate == pkg && matches!(ty, Type::Object(_)));
 		for function in streams {
 			let Some(item) = function.stream() else { continue };
-			let key = crate::lock::function_key(function);
+			let key = rust2_c::keys::function_key(function);
 			let Some((next, receiver)) = named.get(&key).cloned() else {
 				continue;
 			};
@@ -2722,12 +2707,12 @@ impl<'a> Gen<'a> {
 				"Compare" => "Ord",
 				name => unreachable!("no trait exports {name}"),
 			};
-			crate::lock::trait_member(&mut self.locked, self.abi.api.shown(ty), t, &method.name);
+			rust2_c::keys::trait_member(&mut self.locked, self.abi.api.shown(ty), t, &method.name);
 		}
 		let mut statics = Vec::new();
 		if let Some(mut default) = default {
 			default.name = self.claim(&default.name, format!("`{rust}`'s Default"));
-			crate::lock::trait_member(&mut self.locked, self.abi.api.shown(ty), "Default", &default.name);
+			rust2_c::keys::trait_member(&mut self.locked, self.abi.api.shown(ty), "Default", &default.name);
 			statics.push(default);
 		}
 		let pkg = self.pkg;
@@ -2737,7 +2722,7 @@ impl<'a> Gen<'a> {
 				Some(_) => methods.push(method),
 				None => {
 					method.name = self.claim(&method.name, format!("fn `{}`", function.path.join("::")));
-					crate::lock::function(&mut self.locked, function, &method.name);
+					rust2_c::keys::function(&mut self.locked, function, &method.name);
 					statics.push(method);
 				}
 			}
@@ -3010,7 +2995,7 @@ impl<'a> Gen<'a> {
 			{close}func (self *{name}) Close() error {{\n\treturn self.Handle_.Close()\n}}\n\n",
 			docs(text.trim(), object.deprecated.as_deref(), "")
 		);
-		crate::lock::trait_member(&mut self.locked, &object.shown, "Drop", "Close");
+		rust2_c::keys::trait_member(&mut self.locked, &object.shown, "Drop", "Close");
 		let mut members = vec!["Close".to_string(), "Handle_".to_string()];
 		let owner = Ty::Handle {
 			name: c.clone(),
@@ -3024,7 +3009,7 @@ impl<'a> Gen<'a> {
 	/// An object's free, own, lend, and hold of one that may be nil.
 	fn object_conv(&mut self, i: usize) -> String {
 		let c = self.abi.object(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let ty = Type::Object(i);
 		let (_, local) = self.named(&ty);
 		let name = self.qualified(&ty);
@@ -3059,7 +3044,7 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		let callback = &abi.api.callbacks[i];
 		let c = abi.callback(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let ty = Type::Callback(i, crate::ir::Dyn::Impl);
 		let name = self.named(&ty).1;
 		let rust = callback.path.join("::");
@@ -3099,7 +3084,7 @@ impl<'a> Gen<'a> {
 			abi::underscored,
 		);
 		for ((method, (types, ret)), member) in callback.methods.iter().zip(signatures).zip(named) {
-			crate::lock::function(&mut self.locked, method, &member);
+			rust2_c::keys::function(&mut self.locked, method, &member);
 			members.push(member.clone());
 			let names = self.locals(&method.params);
 			let params: Vec<String> = (names.iter().zip(&types))
@@ -3158,7 +3143,7 @@ impl<'a> Gen<'a> {
 	/// A callback's lower: a Go implementation, kept for Rust until it drops it.
 	fn callback_conv(&mut self, i: usize) -> String {
 		let c = self.abi.callback(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let ty = Type::Callback(i, crate::ir::Dyn::Impl);
 		let (krate, local) = self.named(&ty);
 		let name = self.qualify(krate, &local);
@@ -3190,11 +3175,15 @@ impl<'a> Gen<'a> {
 			ty => ty.clone(),
 		};
 		let decls: Vec<String> = std::iter::once("void *data".to_string())
-			.chain(params.iter().map(|(n, ty)| crate::c::decl(self.abi, &unconst(ty), n)))
+			.chain(
+				params
+					.iter()
+					.map(|(n, ty)| rust2_c::header::decl(self.abi, &unconst(ty), n)),
+			)
 			.collect();
 		self.decls.push(format!(
 			"extern {};",
-			crate::c::decl(self.abi, &unconst(ret), &format!("{name}({})", decls.join(", ")))
+			rust2_c::header::decl(self.abi, &unconst(ret), &format!("{name}({})", decls.join(", ")))
 		));
 		let go_params: Vec<String> = std::iter::once("data unsafe.Pointer".to_string())
 			.chain(params.iter().map(|(n, ty)| format!("{n} {}", self.c_go(ty))))
@@ -3417,7 +3406,7 @@ impl<'a> Gen<'a> {
 			_ => member,
 		};
 
-		crate::lock::function(&mut self.locked, function, &member);
+		rust2_c::keys::function(&mut self.locked, function, &member);
 		// Its Go name, which a failed check's error names the call by.
 		let host = match (receiver, &type_name) {
 			(Some(_), Some(t)) => format!("{t}.{member}"),
@@ -4029,7 +4018,7 @@ impl<'a> Gen<'a> {
 		}
 		let text = self.function_docs(function, text);
 		Method {
-			key: Some(crate::lock::function_key(function)),
+			key: Some(rust2_c::keys::function_key(function)),
 			docs: deprecation(&text, function.deprecated.as_deref()),
 			receiver: go_receiver,
 			name: member,
@@ -4229,7 +4218,7 @@ fn doc_link(
 			let record = &api.records[i];
 			let key = format!(
 				"{} / field {}",
-				crate::lock::type_key(&record.shown),
+				rust2_c::keys::type_key(&record.shown),
 				record.fields[n].name
 			);
 			let field = locked.get(&key)?;
@@ -4237,7 +4226,7 @@ fn doc_link(
 		}
 		doc::Target::Constant(c) => (&c.home.krate, locked.get(&format!("const {}", c.path.join("::")))?),
 		doc::Target::Function(of, f) => {
-			let member = locked.get(&crate::lock::function_key(f))?;
+			let member = locked.get(&rust2_c::keys::function_key(f))?;
 			// A method with a receiver in its type's package is the type's; any other is a
 			// function of its own package, named for the type already.
 			let (krate, name) = match of.map(owner) {
@@ -4665,8 +4654,35 @@ fn package_names_are_locked() {
 /// one only a target Go links none of has is in none.
 #[test]
 fn gates_constants_by_build_constraint() {
-	use crate::gate::tests::{LINUX, X64_ANDROID, api};
-	let mut api = api(&[LINUX, X64_ANDROID, ("wasm32-wasip1", "32", "wasm32", "wasi", "p1", "")]);
+	// An API serving each of these, as `(triple, pointer width, arch, os, env)`, as rust2-c's
+	// gate tests build theirs.
+	let mut api = crate::ir::Api::of(vec![]);
+	api.targets.clear();
+	for (triple, width, arch, os, env) in [
+		("x86_64-unknown-linux-gnu", "64", "x86_64", "linux", "gnu"),
+		("x86_64-linux-android", "64", "x86_64", "android", ""),
+		("wasm32-wasip1", "32", "wasm32", "wasi", "p1"),
+	] {
+		api.targets.push(triple.to_string());
+		let cfgs = [
+			("TARGET_POINTER_WIDTH", width),
+			("TARGET_ARCH", arch),
+			("TARGET_OS", os),
+			("TARGET_ENV", env),
+			("TARGET_ABI", ""),
+		];
+		let profile = crate::ir::Profile {
+			root: "debug".into(),
+			dir: Some("debug".into()),
+			opt_level: "0".into(),
+			debug_assertions: true,
+			panic: "unwind".into(),
+			debug: true,
+			cfgs: vec![cfgs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()],
+			vars: Default::default(),
+		};
+		api.profiles.insert(triple.to_string(), profile);
+	}
 	api.crates = vec!["gated".into()];
 	api.links = (api.targets.iter()).map(|t| (t.clone(), vec![])).collect();
 	let constant = |name: &str, on: u64| crate::ir::Constant {

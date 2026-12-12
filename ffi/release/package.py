@@ -1091,13 +1091,15 @@ endif()
 # `std.json`, and rust2 publishes each version once (README.md's std packages). Go's is a tagged
 # directory instead, below.
 RUNTIME = ROOT / "ffi" / "runtime"
+# std.h and std.hpp, which rust2-c, in ffi/c, reads as it writes each header.
+C_RUNTIME = ROOT / "ffi" / "c" / "runtime"
 STD_FILES = {
-    "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
+    "c": {"include/rust2/std.h": C_RUNTIME / "std.h", "include/rust2/std.hpp": C_RUNTIME / "std.hpp"},
     # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
     "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
     "python": {"rust2_std/__init__.py": RUNTIME / "std.py"},
-    "swift": {"Sources/Rust2Std/std.swift": RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": RUNTIME / "std.h"},
+    "swift": {"Sources/Rust2Std/std.swift": RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": C_RUNTIME / "std.h"},
 }
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
 # The repository SwiftPM resolves rust2-std's Swift package from, which std.yml pushes each
@@ -1401,7 +1403,10 @@ def std_built_at(base, tmp, languages):
     no longer ships, whose tools it lacks."""
     tree = tmp / "base"
     tree.mkdir()
-    paths = ["ffi/release", "ffi/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
+    # ffi/c/runtime only where `base` has it: std.h and std.hpp were in ffi/runtime before.
+    paths = ["ffi/release", "ffi/runtime", "ffi/c/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
+    paths = [path for path in paths if subprocess.run(["git", "cat-file", "-e", f"{base}:{path}"], cwd=ROOT,
+                                                      capture_output=True).returncode == 0]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
                          capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
