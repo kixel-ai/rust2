@@ -126,8 +126,16 @@ run_corpus() {
     corpus "$name"
     local vango=("$release/vango" test --no-run "${packages[@]}")
     local a=(--socket "$scratch/run/a.sock") b=(--socket "$scratch/run/b.sock")
-    printf 'secret' >"$scratch/token"
-    printf '{"%s": {"read": ["local"], "write": ["local"]}}' "$(printf secret | b3sum --no-names)" >"$scratch/tokens.json"
+    # The hub grants write access to its token, so another local user who could guess or read it could
+    # publish artifacts the parity step then runs.
+    local token
+    token=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
+    (
+        umask 077
+        printf '%s' "$token" >"$scratch/token"
+        printf '{"%s": {"read": ["local"], "write": ["local"]}}' "$(printf '%s' "$token" | b3sum --no-names)" \
+            >"$scratch/tokens.json"
+    )
     start a --hub 127.0.0.1:0 --hub-tokens "$scratch/tokens.json"
     start b --remote "http://$(cat "$scratch/a.hub")" --remote-token "$scratch/token"
 

@@ -16,6 +16,7 @@ use crate::{
 	layout::{Layout, crate_name},
 	profile::{Debug, Panic, Strip, StripLevel},
 	script::LinkArgs,
+	toolchain::LintDriver,
 	unit::{Codegen, Mode, Unit},
 };
 
@@ -26,6 +27,8 @@ pub struct Invocation {
 	pub args: Vec<String>,
 	/// Variables set over the inherited environment.
 	pub env: BTreeMap<String, String>,
+	/// Inherited variables removed before `env` applies.
+	pub removed: &'static [&'static str],
 	pub cwd: PathBuf,
 }
 
@@ -254,19 +257,28 @@ pub fn compile(
 	}
 	args.extend_from_slice(flags);
 
-	// Cargo runs the workspace wrapper for members only, passing it `rustc` first.
-	let program = match &session.toolchain.lint_driver {
-		Some(driver) if workspace.is_member(&unit.package) => {
-			args.insert(0, utf8(&session.toolchain.rustc)?.to_owned());
-			driver.path.clone()
-		}
-		_ => session.toolchain.rustc.clone(),
-	};
 	Ok(Invocation {
-		program,
+		program: session.toolchain.rustc.clone(),
 		args,
 		env,
+		removed: &[],
 		cwd: session.workspace.root.clone(),
+	})
+}
+
+/// The lint driver wrapping the unit's rustc: Cargo runs the workspace wrapper for members only.
+pub fn lint_driver<'a>(session: &'a Session, unit: &Unit) -> Option<&'a LintDriver> {
+	(session.toolchain.lint_driver.as_ref()).filter(|_| session.workspace.is_member(&unit.package))
+}
+
+/// `invocation` run through `driver` as Cargo does, passing it `rustc` first.
+pub fn wrap(invocation: &Invocation, driver: &LintDriver) -> Result<Invocation> {
+	let mut args = vec![utf8(&invocation.program)?.to_owned()];
+	args.extend_from_slice(&invocation.args);
+	Ok(Invocation {
+		program: driver.path.clone(),
+		args,
+		..invocation.clone()
 	})
 }
 
@@ -445,6 +457,10 @@ pub fn script_run(
 	set("PROFILE", if unit.profile.release { "release" } else { "debug" }.into());
 	set("RUSTC", utf8(&toolchain.rustc)?.into());
 	set("RUSTDOC", utf8(&toolchain.rustdoc)?.into());
+	// Cargo hands the workspace wrapper to members' build scripts only, and removes it from the others'.
+	if let Some(driver) = lint_driver(session, unit) {
+		set("RUSTC_WORKSPACE_WRAPPER", utf8(&driver.path)?.into());
+	}
 	let rustflags = &toolchain.rustflags;
 	set("CARGO_ENCODED_RUSTFLAGS", rustflags.join("\x1f"));
 	if let Some(linker) = session.config.linker(&toolchain.host, &toolchain.cfg)? {
@@ -495,6 +511,7 @@ pub fn script_run(
 		program: script.to_owned(),
 		args: Vec::new(),
 		env,
+		removed: &["RUSTC_WORKSPACE_WRAPPER"],
 		cwd,
 	})
 }
@@ -573,6 +590,7 @@ pub fn doctest(
 		program: session.toolchain.rustdoc.clone(),
 		args,
 		env,
+		removed: &[],
 		cwd: session.workspace.root.clone(),
 	})
 }

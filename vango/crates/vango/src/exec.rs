@@ -323,17 +323,20 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let out_dir = context.layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
 	let mut extra = vec![context.toolchain];
-	// Only the members clippy wraps key on its release, so dependencies stay shared with plain builds.
-	if let Some(driver) = &session.toolchain.lint_driver
-		&& invocation.program == driver.path
-	{
+	// Only the members clippy wraps key on its release and config, so dependencies stay shared with plain
+	// builds. The key covers the plain rustc command, not the driver's path, so hosts share results.
+	let driver = rustc::lint_driver(session, unit);
+	if let Some(driver) = driver {
 		extra.push(cache::digest_of(driver.version.as_bytes()));
+		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
+		extra.push(clippy_config(&invocation.cwd, package_dir.as_std_path())?);
 	}
 	extra.extend(deps.iter().map(|d| d.built.digest));
 	let inputs = Inputs {
 		workspace: &session.workspace.root,
 		target: context.layout.dest.parent().expect("profile directory"),
 		env: &invocation.env,
+		removed: invocation.removed,
 	};
 	let key = inputs.invocation("rustc", &invocation, &ambient(links(unit)), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
@@ -381,7 +384,10 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 
 	let _token = context.token()?;
 	let started = SystemTime::now();
-	let finished = process::run(&invocation, &context.jobserver, render)?;
+	let finished = match driver {
+		Some(driver) => process::run(&rustc::wrap(&invocation, driver)?, &context.jobserver, render)?,
+		None => process::run(&invocation, &context.jobserver, render)?,
+	};
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
 	}
@@ -461,6 +467,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		workspace: &session.workspace.root,
 		target: context.layout.dest.parent().expect("profile directory"),
 		env: &invocation.env,
+		removed: invocation.removed,
 	};
 	let key = inputs.invocation("build-script", &invocation, &ambient(true), &extra)?;
 	let local = session.workspace.is_local(&unit.package);
@@ -671,6 +678,41 @@ fn ambient(toolchain: bool) -> Vec<(String, String)> {
 		.collect();
 	vars.sort();
 	vars
+}
+
+/// Which clippy config a member's lint run reads, located as clippy does: from `CLIPPY_CONF_DIR` or else
+/// the package directory, up to the first directory holding `.clippy.toml` or `clippy.toml`. Its dep-info
+/// names only the file it read, so without this a first or nearer config would leave results fresh. The
+/// directory is keyed by its depth rather than its path, so checkouts at different paths share results.
+fn clippy_config(cwd: &Path, package_dir: &Path) -> Result<Digest> {
+	const NAMES: [&str; 2] = [".clippy.toml", "clippy.toml"];
+	let conf_dir = env::var_os("CLIPPY_CONF_DIR");
+	let start = conf_dir.as_ref().map_or_else(|| package_dir.to_owned(), |dir| cwd.join(dir));
+	let mut dir = start
+		.canonicalize()
+		.with_context(|| format!("locating clippy's config from {}", start.display()))?;
+	let mut hasher = Hasher::new();
+	hasher.update(b"clippy-config\0");
+	hasher.update(&[u8::from(conf_dir.is_some())]);
+	for depth in 0u64.. {
+		// Clippy skips a name it cannot resolve or that names a directory, and warns when both exist.
+		let found: Vec<&str> = NAMES
+			.into_iter()
+			.filter(|name| fs::metadata(dir.join(name)).is_ok_and(|m| !m.is_dir()))
+			.collect();
+		if !found.is_empty() {
+			hasher.update(&depth.to_le_bytes());
+			for name in found {
+				field(&mut hasher, name.as_bytes());
+			}
+			break;
+		}
+		if !dir.pop() {
+			hasher.update(b"none");
+			break;
+		}
+	}
+	Ok(hasher.finalize())
 }
 
 /// Print rustc's rendered diagnostics as Cargo does, passing through anything else.

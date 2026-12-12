@@ -463,6 +463,66 @@ fn clippy_warnings_replay_from_the_cache_under_deny() {
 	assert_eq!(Harness::counts(&plain), (0, 0, 1));
 }
 
+/// `clippy_driver()` as an absolute path, found on `PATH` if bare.
+fn clippy_driver_path() -> PathBuf {
+	let driver = PathBuf::from(clippy_driver());
+	if driver.is_absolute() {
+		return driver;
+	}
+	std::env::split_paths(&std::env::var_os("PATH").unwrap())
+		.map(|dir| dir.join(&driver))
+		.find(|path| path.is_file())
+		.expect("clippy-driver on PATH")
+}
+
+#[test]
+fn clippy_results_key_on_the_config_clippy_selects() {
+	let harness = Harness::new();
+	let build = || {
+		let output = harness
+			.command(&["build", "-p", "helper"])
+			.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	assert_eq!(build(), (0, 0, 1));
+	assert_eq!(build(), (1, 0, 0));
+	// A first config, then a nearer one that shadows it, each change what clippy reads, though its
+	// dep-info never named the files it found absent.
+	fs::write(harness.root.join("clippy.toml"), "too-many-arguments-threshold = 3\n").unwrap();
+	assert_eq!(build(), (0, 0, 1));
+	fs::write(harness.root.join("helper/.clippy.toml"), "too-many-arguments-threshold = 4\n").unwrap();
+	assert_eq!(build(), (0, 0, 1));
+	// Removing the nearer one selects the root config again, whose result the cache still holds.
+	fs::remove_file(harness.root.join("helper/.clippy.toml")).unwrap();
+	assert_eq!(build(), (0, 1, 0));
+}
+
+#[cfg(unix)]
+#[test]
+fn clippy_results_key_on_its_release_not_its_path() {
+	let harness = Harness::new();
+	let build = |driver: &Path| {
+		let output = harness
+			.command(&["build", "-p", "helper"])
+			.env("RUSTC_WORKSPACE_WRAPPER", driver)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	let driver = clippy_driver_path();
+	assert_eq!(build(&driver), (0, 0, 1));
+	// The same release at another path, as another host installs it, restores the result.
+	let elsewhere = harness.root.parent().unwrap().join("bin/clippy-driver");
+	fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
+	std::os::unix::fs::symlink(&driver, &elsewhere).unwrap();
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	assert_eq!(build(&elsewhere), (0, 1, 0));
+}
+
 #[test]
 fn clippy_wraps_only_workspace_members() {
 	let harness = Harness::new();
@@ -475,6 +535,15 @@ fn clippy_wraps_only_workspace_members() {
 	)
 	.unwrap();
 	fs::write(outside.join("src/lib.rs"), "pub fn two() -> u32 {\n\treturn 2;\n}\n").unwrap();
+	// Cargo hands the workspace wrapper to no non-member's build script.
+	fs::write(
+		outside.join("build.rs"),
+		r#"fn main() {
+	println!("cargo::rerun-if-env-changed=RUSTC_WORKSPACE_WRAPPER");
+	assert!(std::env::var_os("RUSTC_WORKSPACE_WRAPPER").is_none());
+}"#,
+	)
+	.unwrap();
 	let manifest = harness.root.join("helper/Cargo.toml");
 	let text = fs::read_to_string(&manifest).unwrap();
 	fs::write(
@@ -489,7 +558,7 @@ fn clippy_wraps_only_workspace_members() {
 		.unwrap();
 	assert!(status.success());
 
-	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (0, 0, 2));
+	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (0, 0, 4));
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
 	let output = harness
 		.command(&["build", "-p", "helper"])
@@ -497,8 +566,9 @@ fn clippy_wraps_only_workspace_members() {
 		.output()
 		.unwrap();
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	// The dependency restores from the plain build, and its `needless_return` is never linted.
-	assert_eq!(Harness::counts(&output), (0, 1, 1));
+	// The dependency and its build script restore from the plain build, and its `needless_return` is
+	// never linted.
+	assert_eq!(Harness::counts(&output), (0, 3, 1));
 	assert!(!String::from_utf8_lossy(&output.stderr).contains("needless_return"));
 }
 

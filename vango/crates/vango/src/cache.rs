@@ -99,6 +99,8 @@ impl Cache {
 				Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
 					eprintln!("warning: discarding a damaged cache result: {error:#}");
 				}
+				// A daemon too busy to serve the outputs is a miss, as a busy lookup is.
+				Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {}
 				Err(error) => return Err(error),
 			}
 		}
@@ -203,6 +205,8 @@ pub struct Inputs<'a> {
 	pub workspace: &'a Path,
 	pub target: &'a Path,
 	pub env: &'a BTreeMap<String, String>,
+	/// Inherited variables the action runs without.
+	pub removed: &'a [&'a str],
 }
 
 impl Inputs<'_> {
@@ -318,7 +322,8 @@ impl Inputs<'_> {
 		}
 		if let Some(var) = name.strip_prefix("env:") {
 			// A path actually read by env! can be embedded in the result. Keep its real value.
-			let value = self.env.get(var).cloned().or_else(|| std::env::var(var).ok());
+			let inherited = || std::env::var(var).ok().filter(|_| !self.removed.contains(&var));
+			let value = self.env.get(var).cloned().or_else(inherited);
 			return Ok(env_digest(value.as_deref()));
 		}
 		let invalid = || io::Error::new(io::ErrorKind::InvalidData, format!("unknown input {name}"));
