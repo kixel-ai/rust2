@@ -61,7 +61,7 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 				let mut command = Command::new(exe);
 				command
 					.args(args)
-					.envs(rustc::runtime_env(session, &outputs.layout, package, unit, &deps)?)
+					.envs(rustc::runtime_env(session, package, unit, &deps)?)
 					.current_dir(package.manifest_path.parent().context("manifest has no directory")?);
 				if let Some(id) = &launch.test_id {
 					command.env(link::TEST_ID, id);

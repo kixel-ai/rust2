@@ -586,7 +586,6 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 			.map(|(group, name)| {
 				let members = &members;
 				scope.spawn(move || {
-					let _token = context.jobserver.acquire()?;
 					let group: Vec<&Member> = group.iter().map(|i| &members[*i]).collect();
 					let (exe, origin) = link(context, built, &group, name.as_deref())?;
 					if session.verbose {
@@ -895,6 +894,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		workspace: &session.workspace.root,
 		target: context.layout.dest.parent().expect("profile directory"),
 		env: &empty,
+		removed: &[],
 	};
 	let stamp = context.layout.stamp(&format!("link-{name}"));
 	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
@@ -910,6 +910,8 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		return Ok((exe, Origin::Cache));
 	}
 
+	// As with compiles, only a local run waits for a job token.
+	let _token = context.jobserver.acquire().context("acquiring a jobserver token")?;
 	let scratch = tempfile::tempdir_in(&context.layout.tmp)?;
 	let mut cpu = Duration::ZERO;
 	let mut objects: Vec<PathBuf> = Vec::new();
@@ -1024,6 +1026,7 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 			.filter_map(|(k, v)| Some((k.to_str()?.to_owned(), v?.to_str()?.to_owned())))
 			.collect(),
 		cwd: context.session.workspace.root.clone(),
+		removed: &[],
 	};
 	let finished = crate::process::run(&invocation, &context.jobserver, |line| eprintln!("{line}"))?;
 	if !finished.status.success() {

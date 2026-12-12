@@ -1765,8 +1765,11 @@ __cxa_thread_atexit_impl w
         with tempfile.TemporaryDirectory() as export:
             # What only a binding's feature builds, such as JNI's, stays out of a static library.
             Path(export, "exports.txt").write_text("# Generated.\nJava_api_1contract kotlin\napi_Batch_drop_signal\n"
-                                                   "api_buf_free\napi_ü̈\n", encoding="utf-8")
+                                                   "api_buf_free\napi_ref_bytes c\napi_ü̈\n", encoding="utf-8")
             self.assertEqual(package.c_abi(export, "x86_64-unknown-linux-gnu"), {"api_Batch_drop_signal", "api_buf_free", "api_ü̈"})
+            # What only C calls stays out of every static library but the C and C++ one's.
+            self.assertEqual(package.c_abi(export, "x86_64-unknown-linux-gnu", ("c",)),
+                             {"api_Batch_drop_signal", "api_buf_free", "api_ref_bytes", "api_ü̈"})
             self.assertEqual(package.c_abi(export, "aarch64-apple-darwin"), {"_api_Batch_drop_signal", "_api_buf_free", "_api_ü̈"})
             Path(export, "exports.txt").write_text("# Generated.\nJava_api_1contract kotlin\n", encoding="utf-8")
             with self.assertRaises(SystemExit):

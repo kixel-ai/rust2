@@ -16,6 +16,7 @@ fn dep_info_hashes_sources_and_env() {
 		workspace: dir.path(),
 		target: &target,
 		env: &env,
+		removed: &[],
 	};
 	let names = current.dep_info(text, dir.path()).unwrap();
 	let modified = fs::metadata(dir.path().join("my file.txt"))
@@ -45,6 +46,31 @@ fn dep_info_hashes_sources_and_env() {
 	fs::write(dir.path().join("src/lib.rs"), "a").unwrap();
 	let other = BTreeMap::from([("KEY".to_owned(), "w".to_owned())]);
 	assert!(!Inputs { env: &other, ..current }.matches(&inputs).unwrap());
+}
+
+#[test]
+fn a_removed_variable_reads_as_unset() {
+	// `PATH` is inherited in every test process; an action run without it sees it unset.
+	let dir = tempfile::tempdir().unwrap();
+	let env = BTreeMap::new();
+	let inherits = Inputs {
+		workspace: dir.path(),
+		target: dir.path(),
+		env: &env,
+		removed: &[],
+	};
+	let observe = |inputs: &Inputs| {
+		let names = ["env:PATH".to_owned(), "env:VANGO_TEST_NEVER_SET".to_owned()].into();
+		let set = inputs.observe(names, std::time::SystemTime::now()).unwrap().unwrap();
+		(set.0["env:PATH"], set.0["env:VANGO_TEST_NEVER_SET"])
+	};
+	let (path, unset) = observe(&inherits);
+	assert_ne!(path, unset);
+	let (path, unset) = observe(&Inputs {
+		removed: &["PATH"],
+		..inherits
+	});
+	assert_eq!(path, unset);
 }
 
 #[test]
