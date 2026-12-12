@@ -50,8 +50,7 @@ def export(root, floor="311"):
     (root / "python/moq.py").write_bytes(b"PENDING = 0\n")
     (root / "include/moq.h").write_bytes(b"int moq_contract(void);\n")
     (root / "swift/moq.swift").write_bytes(b"import MoqFFI\n")
-    (root / "Cargo.toml").write_bytes(f'[features]\npython = ["pyo3-ffi/abi3-py{floor}"]\n'
-                                      'python-abi3t = ["pyo3-ffi/abi3t-py315"]\n'.encode())
+    (root / "Cargo.toml").write_bytes(f'[features]\npython = ["pyo3-ffi/abi3-py{floor}"]\n'.encode())
     (root / "go/rt").mkdir(parents=True)
     (root / "go/go.mod").write_bytes(b"module moq.dev/moq-ffi\n\ngo 1.24\n")
     lines = ""

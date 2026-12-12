@@ -2802,47 +2802,12 @@ const PYTHON_LIB: &str = match (cfg!(windows), cfg!(target_os = "macos")) {
 /// contract it fails loud on.
 #[test]
 fn api_python() {
-	python_checks(&interpreter("PYTHON", "python3"), &api().python, &[]);
+	python_checks(&interpreter("PYTHON", "python3"), &api().python);
 }
 
-/// The CPython the environment variable `var` names, which the dev shell sets by path, as
-/// each version's `python3` would shadow another's on `PATH`, or else `default`.
+/// The CPython the environment variable `var` names, or else `default`.
 fn interpreter(var: &str, default: &str) -> std::ffi::OsString {
 	std::env::var_os(var).unwrap_or_else(|| default.into())
-}
-
-/// The api fixture's Python beside its extension built with `python-abi3t`, on `abi3t`.
-fn abi3t() -> &'static Path {
-	static DIR: OnceLock<PathBuf> = OnceLock::new();
-	TESTS.once(&DIR, "python-abi3t", || python_abi3t("python-abi3t", &[], ""))
-}
-
-/// The api fixture's Python in `scratch/api/<name>`, beside its extension built on `abi3t`
-/// with cargo's `args` and `rustflags`.
-fn python_abi3t(name: &str, args: &[&str], rustflags: &str) -> PathBuf {
-	let api = api();
-	let target = scratch().join("api").join(format!("glue-{name}"));
-	run(sysconfig_free(cargo())
-		.args(["build", "--quiet", "--locked", "--features", "python-abi3t"])
-		.args(args)
-		.arg("--manifest-path")
-		.arg(api.out.join("Cargo.toml"))
-		.arg("--target-dir")
-		.arg(&target)
-		.env("RUSTFLAGS", format!("-D warnings {rustflags}"))
-		// With no CPython to ask.
-		.env_remove("PYO3_PYTHON")
-		.env("PYO3_NO_PYTHON", "1"));
-	// A `--target` puts the build under the target's directory.
-	let built = match args.iter().position(|arg| *arg == "--target") {
-		Some(at) => target.join(args[at + 1]),
-		None => target,
-	};
-	let dir = scratch().join("api").join(name);
-	assert_only_entries(&built.join("debug").join(PYTHON_LIB), &["PyModExport__api"]);
-	step::copy(&built.join("debug").join(PYTHON_LIB), &dir.join(PYTHON_LIB));
-	copy_python(&api.out, "api", &dir);
-	dir
 }
 
 /// The export `out`'s Python module `name`, copied into `dir` beside the `rust2_std` it
@@ -2853,34 +2818,12 @@ fn copy_python(out: &Path, name: &str, dir: &Path) {
 	step::mirror(&out.join("python").join("rust2_std"), &dir.join("rust2_std"));
 }
 
-/// `cmd` without the sysconfig settings a Nix shell exports for its own CPython, so
-/// another version, a debug build, or a free-threaded build can find its own data.
+/// `cmd` without the sysconfig settings a Nix shell exports for its own CPython, so a debug
+/// build can find its own data.
 fn sysconfig_free(mut cmd: Command) -> Command {
 	cmd.env_remove("_PYTHON_SYSCONFIGDATA_NAME")
 		.env_remove("_PYTHON_HOST_PLATFORM");
 	cmd
-}
-
-/// `api_python`'s checks through the extension built on `abi3t`, threads included, on the
-/// free-threaded CPython 3.15 `PYTHON_315T` names, with the GIL off; then the transcript on
-/// the GIL's CPython 3.15, `PYTHON_315`, through that library, which serves it too, and
-/// through the `abi3` one, which it loads by the same export.
-#[test]
-fn api_abi3t() {
-	let dir = abi3t();
-	python_checks(&interpreter("PYTHON_315T", "python3.15t"), dir, &[]);
-	for dir in [dir, &api().python] {
-		let output = run(sysconfig_free(Command::new(interpreter("PYTHON_315", "python3.15")))
-			.args(["-P", "-X", "dev", "-W", "error"])
-			.arg(manifest_dir().join("tests").join("api.py"))
-			.env("PYTHONPATH", std::env::join_paths([dir, &python_transcript()]).unwrap()));
-		assert_eq!(
-			String::from_utf8_lossy(&output.stdout),
-			api().transcript,
-			"the Python transcript from {} on CPython 3.15 differs from the native one",
-			dir.display()
-		);
-	}
 }
 
 /// `api_python`'s checks on a debug build of the newest CPython, which asserts what a
@@ -2891,7 +2834,7 @@ fn api_abi3t() {
 fn api_python_debug() {
 	let interpreter = std::env::var_os("RUST2_PYTHON_DEBUG")
 		.expect("RUST2_PYTHON_DEBUG names a debug CPython: run this in the sanitize shell");
-	python_checks(&interpreter, &api().python, &[]);
+	python_checks(&interpreter, &api().python);
 	let output = run(sysconfig_free(Command::new(&interpreter))
 		.args(["-P", "-X", "dev", "-W", "error"])
 		.arg(manifest_dir().join("tests").join("api.py"))
@@ -2907,36 +2850,14 @@ fn api_python_debug() {
 	);
 }
 
-/// `api_python`'s checks, threads included, through the `abi3t` library built under
-/// ThreadSanitizer, on the free-threaded CPython 3.15 built under it that `RUST2_PYTHON_TSAN`
-/// names, where the GIL serializes nothing: a race in the runtime fails the run.
-#[test]
-#[ignore = "needs a ThreadSanitizer CPython, which builds from source: just ffi sanitize"]
-fn api_python_tsan() {
-	let interpreter = std::env::var_os("RUST2_PYTHON_TSAN")
-		.expect("RUST2_PYTHON_TSAN names a ThreadSanitizer CPython: run this in the sanitize shell");
-	// As `sanitized_glue` builds it, for the same reason.
-	let outline = if cfg!(target_arch = "aarch64") {
-		" -Ctarget-feature=-outline-atomics"
-	} else {
-		""
-	};
-	let dir = python_abi3t(
-		"python-tsan",
-		&["-Zbuild-std", "--target", host()],
-		&format!("-Zsanitizer=thread{outline}"),
-	);
-	python_checks(&interpreter, &dir, &[("TSAN_OPTIONS", "halt_on_error=1")]);
-}
-
 /// The directory of the Python script generated from the transcript, which `tests/api.py`
 /// imports.
 fn python_transcript() -> PathBuf {
 	generated("python", "transcript.py", &transcript::python::emit(transcript()))
 }
 
-/// `api_python`'s checks, run by `interpreter` with `env` on the module and library in `dir`.
-fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]) {
+/// `api_python`'s checks, run by `interpreter` on the module and library in `dir`.
+fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path) {
 	let api = api();
 	let scripts = python_transcript();
 	let script = manifest_dir().join("tests").join("api.py");
@@ -2949,8 +2870,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		cmd.args(["-P", "-X", "dev", "-W", "error"])
 			.arg(&script)
 			.args(args)
-			.env("PYTHONPATH", std::env::join_paths([dir, &scripts]).unwrap())
-			.envs(env.iter().copied());
+			.env("PYTHONPATH", std::env::join_paths([dir, &scripts]).unwrap());
 		let program = Path::new(interpreter).file_name().unwrap().display();
 		let name = format!(
 			"python/{program}-{}-{}",
@@ -3035,69 +2955,13 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	);
 }
 
-/// A CPython refuses a library it cannot run with an `ImportError`, where loading it by its
-/// path would crash: a free-threaded one before 3.15, `PYTHON_314T`, any, which `api.py`
-/// refuses, as no stable ABI covers it; the free-threaded 3.15, `PYTHON_315T`, the `abi3`
-/// library; and one before 3.15 the `abi3t` library. On Windows the loader must resolve the
-/// library's `python3.dll` or `python3t.dll` before CPython can inspect its declared ABI.
+/// A free-threaded CPython, which no `abi3` library runs in, gets an `ImportError` from
+/// `api.py`, where loading the library by its path would crash before 3.15: each of its
+/// extension suffixes, appended on the GIL build, which loads from beside the module whatever
+/// its list holds, is refused, and a GIL build's is not.
 #[test]
 fn api_free_threaded() {
-	let probe = |python: &std::ffi::OsStr, dir: &Path, code: &str| {
-		let mut cmd = sysconfig_free(Command::new(python));
-		// `-P` keeps the working directory off the path; PYTHONPATH replaces the dev shell's,
-		// which names the GIL build's packages. An inherited `PYTHON_GIL=1` would turn the GIL
-		// on in a free-threaded build.
-		cmd.args(["-P", "-c", code])
-			.env("PYTHONPATH", dir)
-			.env_remove("PYTHON_GIL");
-		cmd.output().unwrap_or_else(|err| panic!("running {cmd:?}: {err}"))
-	};
-	let refused = |python: &std::ffi::OsStr, dir: &Path, message: &str| {
-		let output = probe(python, dir, "import api");
-		// Exit 1 is an uncaught exception, where a crash has no code.
-		assert_eq!(output.status.code(), Some(1), "importing under {python:?}: {output:?}");
-		let stderr = String::from_utf8_lossy(&output.stderr);
-		assert!(stderr.contains(message), "importing under {python:?} printed {stderr}");
-	};
 	let abi3 = api().python.as_path();
-	for python in [
-		interpreter("PYTHON_314T", "python3.14t"),
-		interpreter("PYTHON_315T", "python3.15t"),
-	] {
-		// A GIL build would pass for the refusal's test, so check the interpreter first.
-		let build = probe(&python, abi3, "import sys; sys.exit(sys._is_gil_enabled())");
-		assert!(
-			build.status.success(),
-			"{python:?} is not a free-threaded CPython: {}",
-			String::from_utf8_lossy(&build.stderr)
-		);
-	}
-	refused(
-		&interpreter("PYTHON_314T", "python3.14t"),
-		abi3,
-		"ImportError: api.py loads a library for CPython's stable ABI, which a free-threaded CPython has from 3.15",
-	);
-	let missing_dll = "ImportError: DLL load failed while importing _api:";
-	refused(
-		&interpreter("PYTHON_315T", "python3.15t"),
-		abi3,
-		if cfg!(windows) {
-			missing_dll
-		} else {
-			"ImportError: _api: incompatible with free-threaded CPython"
-		},
-	);
-	// The loader refuses the first `abi3t` symbol a CPython before 3.15 lacks, or on Windows
-	// the free-threaded `python3t.dll` the library links.
-	let missing = match (cfg!(windows), cfg!(target_os = "macos")) {
-		(true, _) => missing_dll.to_string(),
-		(_, true) => "symbol not found in flat namespace '_Py".to_string(),
-		_ => format!("{PYTHON_LIB}: undefined symbol: Py"),
-	};
-	refused(&interpreter("PYTHON", "python3"), abi3t(), &missing);
-
-	// The suffixes of the platforms this host is not, appended on the GIL build before 3.15,
-	// which loads from beside the module whatever its list holds.
 	let gil = |suffix: &str| {
 		let mut cmd = sysconfig_free(Command::new(interpreter("PYTHON", "python3")));
 		cmd.args(["-P", "-c"])
@@ -3110,6 +2974,7 @@ fn api_free_threaded() {
 	for suffix in [
 		".cp314t-win_amd64.pyd",
 		"_d.cp314t-win_amd64.pyd",
+		".cp315t-win_amd64.pyd",
 		".cpython-313t-darwin.so",
 		".cpython-314t-aarch64-linux-gnu.so",
 		".cpython-314td-x86_64-linux-gnu.so",
@@ -3117,7 +2982,8 @@ fn api_free_threaded() {
 		let output = gil(suffix);
 		assert_eq!(output.status.code(), Some(1), "{suffix} was not refused: {output:?}");
 		assert!(
-			String::from_utf8_lossy(&output.stderr).contains("which a free-threaded CPython has from 3.15"),
+			String::from_utf8_lossy(&output.stderr)
+				.contains("for CPython's stable ABI with a GIL, which this one lacks"),
 			"{suffix} printed {output:?}"
 		);
 	}
