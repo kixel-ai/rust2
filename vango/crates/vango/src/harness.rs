@@ -38,20 +38,20 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 			Mode::Doctest => {
 				eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
 				let deps = views(session, outputs, unit);
-				let invocation = rustc::doctest(session, &outputs.layout, unit, &deps, args)?;
+				let invocation = rustc::doctest(session, &outputs.layouts, unit, &deps, args)?;
 				let mut command = Command::new(&invocation.program);
 				command
 					.args(&invocation.args)
 					.envs(&invocation.env)
 					.current_dir(&invocation.cwd);
-				command.env(library_path_var(), library_path(session, outputs, &deps)?);
+				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
 				command.status()?
 			}
 			_ => {
-				let exe = outputs.built[root]
-					.files
-					.iter()
-					.find(|f| f.extension().is_none_or(|e| e == "exe"))
+				let exe = session
+					.toolchain
+					.platform(unit.kind)
+					.find_exe(&outputs.built[root].files)
 					.context("the test compiled to no executable")?;
 				eprintln!("     Running {} ({})", unit.target.src_path, exe.display());
 				let package = session.workspace.package(&unit.package);
@@ -59,9 +59,15 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 				let mut command = Command::new(exe);
 				command
 					.args(args)
-					.envs(rustc::runtime_env(session, &outputs.layout, package, unit, &deps)?)
+					.envs(rustc::runtime_env(
+						session,
+						outputs.layouts.get(unit.kind),
+						package,
+						unit,
+						&deps,
+					)?)
 					.current_dir(package.manifest_path.parent().context("manifest has no directory")?);
-				command.env(library_path_var(), library_path(session, outputs, &deps)?);
+				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
 				command.status().with_context(|| format!("running {}", exe.display()))?
 			}
 		};
@@ -121,20 +127,21 @@ fn library_path_var() -> &'static str {
 
 /// Native directories inside the target directory, `deps/`, and the toolchain's libraries, ahead of the
 /// caller's own search path.
-fn library_path(session: &Session, outputs: &Outputs, deps: &[DepView]) -> Result<OsString> {
-	let target_root = outputs.layout.dest.parent().context("layout has a root")?;
+fn library_path(session: &Session, outputs: &Outputs, unit: &Unit, deps: &[DepView]) -> Result<OsString> {
+	let layout = outputs.layouts.get(unit.kind);
+	let target_root = &layout.root;
 	let mut paths: Vec<PathBuf> = rustc::native_dirs(deps)
 		.into_iter()
 		.map(|dir| PathBuf::from(dir.split_once('=').map_or(dir.as_str(), |(_, path)| path)))
 		.filter(|dir| dir.starts_with(target_root))
 		.collect();
-	paths.push(outputs.layout.deps.clone());
+	paths.push(layout.deps.clone());
 	paths.push(
 		session
 			.toolchain
 			.sysroot
 			.join("lib/rustlib")
-			.join(&session.toolchain.host)
+			.join(&session.toolchain.platform(unit.kind).triple)
 			.join("lib"),
 	);
 	if let Some(existing) = env::var_os(library_path_var()) {

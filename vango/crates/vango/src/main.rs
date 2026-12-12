@@ -89,6 +89,9 @@ struct Common {
 	all_features: bool,
 	#[arg(long)]
 	no_default_features: bool,
+	/// Cross-compile for this target triple, overriding `build.target`.
+	#[arg(long)]
+	target: Option<String>,
 	/// The workspace or package manifest to build.
 	#[arg(long)]
 	manifest_path: Option<PathBuf>,
@@ -139,6 +142,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
 			args,
 		} => {
 			let session = load(&common, UnitCommand::Test)?;
+			if !no_run {
+				for platform in [Some(&session.toolchain.host), session.toolchain.target.as_ref()]
+					.into_iter()
+					.flatten()
+				{
+					session.config.validate_runner(&platform.triple, &platform.cfg)?;
+				}
+			}
 			let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
 			let outputs = exec::run(&session, &cache)?;
 			if no_run {
@@ -176,7 +187,11 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let config = Config::load(&cwd)?;
 	let cargo = env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
 	let workspace = Workspace::load(&cargo, common.manifest_path.as_deref())?;
-	let toolchain = Toolchain::probe(&config, &workspace.root)?;
+	if let Some(target) = &common.target {
+		config::check_triple(target)?;
+	}
+	let target = common.target.as_deref().or(config.target.as_deref());
+	let toolchain = Toolchain::probe(&config, &workspace.root, target)?;
 	let roots = select(&workspace, common, &cwd)?;
 	let request = Request {
 		features: common.features.clone(),
@@ -186,13 +201,21 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let resolved = feature::resolve(
 		&workspace,
 		&toolchain.host,
-		&toolchain.cfg,
+		toolchain.platform(unit::CompileKind::Target),
 		&roots,
 		&request,
 		command == UnitCommand::Test,
 	)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
-	let graph = unit::build(&workspace, &resolved, &profiles, command, common.release, &roots)?;
+	let graph = unit::build(
+		&workspace,
+		&resolved,
+		&profiles,
+		command,
+		common.release,
+		toolchain.target.is_some(),
+		&roots,
+	)?;
 	let profile_dir = graph
 		.units
 		.first()

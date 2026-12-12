@@ -165,33 +165,104 @@ fn build_script_inputs_key_the_cache() {
 	assert!(harness.app().starts_with("hello "));
 }
 
+/// Each test binary's `test result:` line without its timing, sorted.
+fn results(stdout: &[u8]) -> Vec<String> {
+	let mut results: Vec<String> = String::from_utf8_lossy(stdout)
+		.lines()
+		.filter(|l| l.starts_with("test result:"))
+		.map(|l| l.split("; finished").next().unwrap().to_owned())
+		.collect();
+	results.sort();
+	results
+}
+
+/// Run `cargo test` with `args` and return its results.
+fn cargo_results(root: &Path, args: &[&str]) -> Vec<String> {
+	let cargo = fixture::cargo()
+		.args(["test", "--locked"])
+		.args(args)
+		.current_dir(root)
+		.output()
+		.unwrap();
+	assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
+	results(&cargo.stdout)
+}
+
 #[test]
 fn tests_run_like_cargo() {
 	let harness = Harness::new();
 	let output = harness.vango(&["test", "--workspace"]);
 	let stdout = String::from_utf8_lossy(&output.stdout);
-	let results: Vec<&str> = stdout.lines().filter(|l| l.starts_with("test result:")).collect();
-	let cargo = fixture::cargo()
-		.args(["test", "--locked", "--workspace"])
-		.current_dir(&harness.root)
-		.output()
-		.unwrap();
-	assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
-	let cargo_stdout = String::from_utf8_lossy(&cargo.stdout);
-	let expected: Vec<&str> = cargo_stdout.lines().filter(|l| l.starts_with("test result:")).collect();
-	let counts = |lines: &[&str]| -> Vec<String> {
-		let mut counts: Vec<String> = lines
-			.iter()
-			.map(|l| l.split("; finished").next().unwrap().to_owned())
-			.collect();
-		counts.sort();
-		counts
-	};
-	assert_eq!(counts(&results), counts(&expected));
+	assert_eq!(results(&output.stdout), cargo_results(&harness.root, &["--workspace"]));
 	assert!(stdout.contains("test test::doubles ... ok"));
 	assert!(stdout.contains("custom harness ran"));
 	assert!(stdout.contains("test expands ... ok"));
 	assert!(stdout.contains("binary_prints_the_line ... ok"));
+}
+
+/// The triple `rustc` builds for by default.
+fn host() -> String {
+	let output = Command::new("rustc").arg("-vV").output().unwrap();
+	assert!(output.status.success());
+	String::from_utf8(output.stdout)
+		.unwrap()
+		.lines()
+		.find_map(|line| line.strip_prefix("host: "))
+		.unwrap()
+		.to_owned()
+}
+
+/// `sys`'s build script, reporting the platform it builds for through the value `app` prints.
+const PLATFORM_SCRIPT: &str = r#"fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
+	println!("cargo::metadata=value=7");
+	let var = |name: &str| std::env::var(name).unwrap();
+	let out = var("OUT_DIR");
+	let value = format!("target={} host={} arch={}", var("TARGET"), var("HOST"), var("CARGO_CFG_TARGET_ARCH"));
+	std::fs::create_dir_all(format!("{out}/nested")).unwrap();
+	std::fs::write(format!("{out}/nested/value.txt"), value).unwrap();
+}
+"#;
+
+/// With `--target`, target units compile for the target into their own directory while build scripts
+/// and proc macros compile for the host, and a build script describes the platform of the crate it
+/// builds for. The host's own triple builds the same way and its tests run like Cargo's.
+#[test]
+fn cross_compiles_target_units_only() {
+	let harness = Harness::new();
+	fs::write(harness.root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap();
+	let host = host();
+	harness.vango(&["build", "--workspace", "--target", "wasm32-wasip1"]);
+	let wasm = fs::read(harness.root.join("target/vango/wasm32-wasip1/debug/app.wasm")).unwrap();
+	assert!(wasm.starts_with(b"\0asm"));
+	let reported = format!("target=wasm32-wasip1 host={host} arch=wasm32");
+	assert!(wasm.windows(reported.len()).any(|w| w == reported.as_bytes()));
+	let names = |dir: &str| -> Vec<String> {
+		fs::read_dir(harness.root.join(dir))
+			.unwrap()
+			.map(|e| e.unwrap().file_name().into_string().unwrap())
+			.collect()
+	};
+	let host_deps = names("target/vango/debug/deps");
+	let target_deps = names("target/vango/wasm32-wasip1/debug/deps");
+	assert!(host_deps.iter().any(|n| n.starts_with("libmacros-")));
+	assert!(host_deps.iter().all(|n| !n.starts_with("libapp-")));
+	assert!(target_deps.iter().any(|n| n.starts_with("libapp-")));
+	assert!(target_deps.iter().all(|n| !n.starts_with("libmacros-")));
+	// A build script compiles for the host, and its run for the target writes beside the target's units.
+	assert!(names("target/vango/debug/build").iter().any(|n| n.starts_with("sys-")));
+	let runs = names("target/vango/wasm32-wasip1/debug/build");
+	assert!(runs.iter().any(|n| n.starts_with("sys-")));
+
+	harness.vango(&["build", "--workspace", "--target", &host]);
+	let line = run(&harness.root.join(format!("target/vango/{host}/debug/app")));
+	assert!(line.contains(&format!("target={host} host={host} arch=")), "{line}");
+	let output = harness.vango(&["test", "--workspace", "--target", &host]);
+	assert_eq!(
+		results(&output.stdout),
+		cargo_results(&harness.root, &["--workspace", "--target", &host])
+	);
+	harness.vango(&["test", "--workspace", "--no-run", "--target", "wasm32-wasip1"]);
 }
 
 #[test]

@@ -12,7 +12,9 @@ Worktrees on the same host share cache entries for workspace crates and registry
 
 Doctests compile and run when the tests run, uncached.
 
-`vango` supports Cargo configuration that changes a build: `[build]` `rustflags`, `incremental`, `target-dir`, `jobs`, `warnings`, `rustc`, and `rustdoc`; `[target]` `rustflags` and `linker`; `[env]`; `[profile]`; and their `CARGO_*` variables. Any other setting that would change a build, a `RUSTC_WRAPPER`, and cross-compiling are errors.
+`vango` supports Cargo configuration that changes a build: `[build]` `rustflags`, `incremental`, `target-dir`, `jobs`, `warnings`, `rustc`, `rustdoc`, and `target`; `[target]` `rustflags` and `linker`; `[env]`; `[profile]`; and their `CARGO_*` variables. Any other setting that would change a build, a `RUSTC_WRAPPER`, several targets at once, and target specification files are errors. A `[target]` `runner` is an error only when `vango test` runs the tests.
+
+`--target <triple>` (or `build.target`) cross-compiles as Cargo does. Build scripts, proc macros, and their dependencies compile for the host into `<target-dir>/vango/<profile>`, without the configured rustflags, and everything else compiles for the target into `<target-dir>/vango/<triple>/<profile>`. Each side resolves platform-specific dependencies, rustflags, and linker for its own platform, and a build script sees the platform of the crate it builds for as `TARGET` and `CARGO_CFG_*`. Host and target units stay apart even when the triple is the host's own. `vango test` runs cross-compiled tests directly.
 
 ## Run the daemon
 

@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use cargo_platform::Cfg;
 
-use crate::config::Config;
+use crate::{config::Config, unit::CompileKind};
 
 /// A `rustc` and the facts about it that a build depends on.
 #[derive(Debug)]
@@ -17,15 +17,26 @@ pub struct Toolchain {
 	pub rustdoc: PathBuf,
 	/// `rustc -vV`, which names the release, commit, host, and LLVM version.
 	pub version: String,
-	pub host: String,
+	pub sysroot: PathBuf,
+	/// What build scripts, proc macros, and their dependencies compile for, and without `--target`
+	/// everything else too.
+	pub host: Platform,
+	/// The `--target` platform, which gets its own units apart from the host's.
+	pub target: Option<Platform>,
+}
+
+/// One platform units compile for, with the configuration Cargo applies to it.
+#[derive(Debug)]
+pub struct Platform {
+	pub triple: String,
 	pub cfg: Vec<Cfg>,
 	pub rustflags: Vec<String>,
-	pub sysroot: PathBuf,
+	pub linker: Option<PathBuf>,
 }
 
 impl Toolchain {
 	/// Query `rustc` from `cwd`, so a `rust-toolchain.toml` there selects it.
-	pub fn probe(config: &Config, cwd: &Path) -> Result<Self> {
+	pub fn probe(config: &Config, cwd: &Path, target: Option<&str>) -> Result<Self> {
 		let rustc = &config.rustc;
 		let version = run(rustc, &["-vV"], cwd)?;
 		let host = version
@@ -33,49 +44,98 @@ impl Toolchain {
 			.find_map(|line| line.strip_prefix("host: "))
 			.context("`rustc -vV` names no host")?
 			.to_owned();
-		let probe_cfg = |flags: &[String]| -> Result<Vec<Cfg>> {
-			let mut args = vec!["--print", "cfg"];
-			args.extend(flags.iter().map(String::as_str));
-			run(rustc, &args, cwd)?
-				.lines()
-				.map(|line| line.parse().with_context(|| format!("parsing cfg '{line}'")))
-				.collect()
+		let probe = |triple: &str, flags: Option<&[String]>| -> Result<Platform> {
+			let probe_cfg = |flags: &[String]| -> Result<Vec<Cfg>> {
+				let mut args = vec!["--print", "cfg"];
+				if target.is_some() {
+					args.extend(["--target", triple]);
+				}
+				args.extend(flags.iter().map(String::as_str));
+				run(rustc, &args, cwd)?
+					.lines()
+					.map(|line| line.parse().with_context(|| format!("parsing cfg '{line}'")))
+					.collect()
+			};
+			let (cfg, rustflags) = match flags {
+				Some(flags) => (probe_cfg(flags)?, flags.to_vec()),
+				None => {
+					// Matching cfg-based rustflags needs a first probe. Freeze the flags used for the
+					// final probe so the resolver, build scripts and compiler all see the same target.
+					let initial = config.rustflags(triple, None)?;
+					let mut cfg = probe_cfg(&initial)?;
+					let rustflags = config.rustflags(triple, Some(&cfg))?;
+					if rustflags != initial {
+						cfg = probe_cfg(&rustflags)?;
+					}
+					(cfg, rustflags)
+				}
+			};
+			config.validate_target(triple, &cfg)?;
+			Ok(Platform {
+				linker: config.linker(triple, &cfg)?.map(Path::to_owned),
+				triple: triple.to_owned(),
+				cfg,
+				rustflags,
+			})
 		};
-		// Matching cfg-based rustflags needs a first probe. Freeze the flags used for the
-		// final probe so the resolver, build scripts and compiler all see the same target.
-		let initial = config.rustflags(&host, None)?;
-		let mut cfg = probe_cfg(&initial)?;
-		let rustflags = config.rustflags(&host, Some(&cfg))?;
-		if rustflags != initial {
-			cfg = probe_cfg(&rustflags)?;
-		}
-		config.validate_targets(&host, &cfg)?;
+		// With `--target`, host units take rustflags only from `[host]`, which vango refuses, as
+		// Cargo's `host_artifact_uses_only_host_config`; without it they share the target's.
+		let (host, target) = match target {
+			None => (probe(&host, None)?, None),
+			Some(target) => (probe(&host, Some(&[]))?, Some(probe(target, None)?)),
+		};
 		let sysroot = run(rustc, &["--print", "sysroot"], cwd)?.trim().into();
 		Ok(Self {
 			rustc: rustc.to_owned(),
 			rustdoc: config.rustdoc.clone(),
-			rustflags,
 			version,
-			host,
-			cfg,
 			sysroot,
+			host,
+			target,
 		})
 	}
 
-	pub fn os(&self) -> Option<&str> {
+	/// The platform a unit of `kind` compiles for.
+	pub fn platform(&self, kind: CompileKind) -> &Platform {
+		match (kind, &self.target) {
+			(CompileKind::Target, Some(target)) => target,
+			_ => &self.host,
+		}
+	}
+}
+
+impl Platform {
+	fn cfg(&self, key: &str) -> Option<&str> {
 		self.cfg.iter().find_map(|cfg| match cfg {
-			Cfg::KeyPair(key, value) if key.as_str() == "target_os" => Some(value.as_str()),
+			Cfg::KeyPair(name, value) if name.as_str() == key => Some(value.as_str()),
 			_ => None,
 		})
 	}
 
+	/// The extension rustc gives an executable crate, as Cargo's `TargetInfo::file_types`.
+	fn exe_extension(&self) -> Option<&'static str> {
+		match (self.cfg("target_os"), self.cfg("target_arch")) {
+			(Some("windows"), _) => Some("exe"),
+			(Some("emscripten"), _) => Some("js"),
+			(_, Some("wasm32" | "wasm64")) => Some("wasm"),
+			_ => None,
+		}
+	}
+
 	/// The file name rustc gives an executable crate.
 	pub fn exe(&self, stem: &str) -> String {
-		if self.os() == Some("windows") {
-			format!("{stem}.exe")
-		} else {
-			stem.to_owned()
+		match self.exe_extension() {
+			Some(extension) => format!("{stem}.{extension}"),
+			None => stem.to_owned(),
 		}
+	}
+
+	/// The executable among a compile's outputs.
+	pub fn find_exe<'a>(&self, files: &'a [PathBuf]) -> Option<&'a PathBuf> {
+		let extension = self.exe_extension();
+		files
+			.iter()
+			.find(|f| f.extension().map(|e| e.to_str()) == extension.map(Some))
 	}
 }
 

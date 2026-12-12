@@ -13,10 +13,10 @@ use crate::{
 	Session,
 	exec::Built,
 	feature::is_proc_macro,
-	layout::{Layout, crate_name},
+	layout::{Layout, Layouts, crate_name},
 	profile::{Debug, Panic, Strip, StripLevel},
 	script::LinkArgs,
-	unit::{Codegen, Mode, Unit},
+	unit::{Codegen, CompileKind, Mode, Unit},
 };
 
 /// A process to run: everything that decides its result except the files it reads.
@@ -53,7 +53,7 @@ pub fn links(unit: &Unit) -> bool {
 /// The `rustc` invocation for a compile unit.
 pub fn compile(
 	session: &Session,
-	layout: &Layout,
+	layouts: &Layouts,
 	index: usize,
 	meta: &str,
 	deps: &[DepView],
@@ -64,6 +64,8 @@ pub fn compile(
 	let package = workspace.package(&unit.package);
 	let local = workspace.is_local(&unit.package);
 	let profile = &unit.profile;
+	let layout = layouts.get(unit.kind);
+	let platform = session.toolchain.platform(unit.kind);
 	let mut args = vec!["--crate-name".to_owned(), crate_name(unit)];
 	args.push(format!("--edition={}", unit.target.edition.as_str()));
 	args.push(source_path(session, unit)?);
@@ -134,7 +136,7 @@ pub fn compile(
 		let split = profile
 			.split_debuginfo
 			.as_deref()
-			.or_else(|| session.toolchain.host.contains("-apple-").then_some("unpacked"));
+			.or_else(|| platform.triple.contains("-apple-").then_some("unpacked"));
 		if let Some(split) = split {
 			args.extend(["-C".into(), format!("split-debuginfo={split}")]);
 		}
@@ -171,10 +173,10 @@ pub fn compile(
 		let dir = layout.incremental.join(format!("{}-{meta}", crate_name(unit)));
 		args.extend(["-C".into(), format!("incremental={}", utf8(&dir)?)]);
 	}
-	if let Some(linker) = session.config.linker(&session.toolchain.host, &session.toolchain.cfg)? {
+	if let Some(linker) = &platform.linker {
 		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
-	args.extend(["-L".into(), format!("dependency={}", utf8(&layout.deps)?)]);
+	args.extend(target_args(layouts, unit.kind, platform)?);
 
 	for dep in deps {
 		let Some(name) = dep.extern_name else {
@@ -212,7 +214,7 @@ pub fn compile(
 		env.insert("CARGO_TARGET_TMPDIR".into(), utf8(&layout.tmp)?.into());
 	}
 
-	bin_exes(deps, &mut env)?;
+	bin_exes(session, deps, &mut env)?;
 
 	// The package's own build script applies to every one of its targets.
 	let own = deps
@@ -248,7 +250,7 @@ pub fn compile(
 	}
 	// Restricting remapping to debuginfo still leaves the original checkout in rmeta.
 	// Keep an explicit caller policy intact and pin any remaining literal paths on publication.
-	let flags = &session.toolchain.rustflags;
+	let flags = &platform.rustflags;
 	if !flags.iter().any(|f| f.starts_with("--remap-path-")) {
 		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(&workspace.root)?)]);
 	}
@@ -262,17 +264,27 @@ pub fn compile(
 	})
 }
 
+/// `--target` for a target unit, and where to find its dependencies: a target unit also finds the
+/// host's, as Cargo passes both.
+fn target_args(layouts: &Layouts, kind: CompileKind, platform: &crate::toolchain::Platform) -> Result<Vec<String>> {
+	let mut args = Vec::new();
+	if kind == CompileKind::Target
+		&& let Some(target) = &layouts.target
+	{
+		args.extend(["--target".into(), platform.triple.clone()]);
+		args.extend(["-L".into(), format!("dependency={}", utf8(&target.deps)?)]);
+	}
+	args.extend(["-L".into(), format!("dependency={}", utf8(&layouts.host.deps)?)]);
+	Ok(args)
+}
+
 /// `CARGO_BIN_EXE_<name>` for the package binaries an integration test depends on.
-fn bin_exes(deps: &[DepView], env: &mut BTreeMap<String, String>) -> Result<()> {
+fn bin_exes(session: &Session, deps: &[DepView], env: &mut BTreeMap<String, String>) -> Result<()> {
 	for dep in deps {
 		if dep.extern_name.is_none()
 			&& dep.unit.mode == Mode::Build
 			&& dep.unit.target.kind.contains(&TargetKind::Bin)
-			&& let Some(exe) = dep
-				.built
-				.files
-				.iter()
-				.find(|f| f.extension().is_none_or(|e| e == "exe"))
+			&& let Some(exe) = session.toolchain.platform(dep.unit.kind).find_exe(&dep.built.files)
 		{
 			env.insert(format!("CARGO_BIN_EXE_{}", dep.unit.target.name), utf8(exe)?.into());
 		}
@@ -290,7 +302,7 @@ pub fn runtime_env(
 	deps: &[DepView],
 ) -> Result<BTreeMap<String, String>> {
 	let mut env = package_env(session, package, unit)?;
-	bin_exes(deps, &mut env)?;
+	bin_exes(session, deps, &mut env)?;
 	if unit
 		.target
 		.kind
@@ -433,22 +445,23 @@ pub fn script_run(
 ) -> Result<Invocation> {
 	let package = session.workspace.package(&unit.package);
 	let toolchain = &session.toolchain;
+	// The script runs on the host but describes the platform of the unit it builds for.
+	let platform = toolchain.platform(unit.kind);
 	let mut env = package_env(session, package, unit)?;
 	let mut set = |name: &str, value: String| {
 		env.insert(name.to_owned(), value);
 	};
 	set("OUT_DIR", utf8(out_dir)?.into());
-	set("TARGET", toolchain.host.clone());
-	set("HOST", toolchain.host.clone());
+	set("TARGET", platform.triple.clone());
+	set("HOST", toolchain.host.triple.clone());
 	set("NUM_JOBS", session.jobs.to_string());
 	set("OPT_LEVEL", unit.profile.opt_level.clone());
 	set("DEBUG", (unit.profile.debuginfo.level() != Debug::None).to_string());
 	set("PROFILE", if unit.profile.release { "release" } else { "debug" }.into());
 	set("RUSTC", utf8(&toolchain.rustc)?.into());
 	set("RUSTDOC", utf8(&toolchain.rustdoc)?.into());
-	let rustflags = &toolchain.rustflags;
-	set("CARGO_ENCODED_RUSTFLAGS", rustflags.join("\x1f"));
-	if let Some(linker) = session.config.linker(&toolchain.host, &toolchain.cfg)? {
+	set("CARGO_ENCODED_RUSTFLAGS", platform.rustflags.join("\x1f"));
+	if let Some(linker) = &platform.linker {
 		set("RUSTC_LINKER", utf8(linker)?.into());
 	}
 	if let Some(links) = &package.links {
@@ -459,7 +472,7 @@ pub fn script_run(
 	}
 	set("CARGO_CFG_FEATURE", unit.features.join(","));
 	let mut cfgs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-	for cfg in &toolchain.cfg {
+	for cfg in &platform.cfg {
 		match cfg {
 			Cfg::Name(name) if name.as_str() == "debug_assertions" => {}
 			Cfg::Name(name) => {
@@ -503,13 +516,14 @@ pub fn script_run(
 /// The `rustdoc --test` invocation that compiles and runs a library's doctests.
 pub fn doctest(
 	session: &Session,
-	layout: &Layout,
+	layouts: &Layouts,
 	unit: &Unit,
 	deps: &[DepView],
 	test_args: &[String],
 ) -> Result<Invocation> {
 	let package = session.workspace.package(&unit.package);
 	let dir = package.manifest_path.parent().context("manifest has no directory")?;
+	let platform = session.toolchain.platform(unit.kind);
 	let mut args = vec![
 		format!("--edition={}", unit.target.edition.as_str()),
 		"--crate-name".into(),
@@ -518,9 +532,8 @@ pub fn doctest(
 		source_path(session, unit)?,
 		"--test-run-directory".into(),
 		dir.to_string(),
-		"-L".into(),
-		format!("dependency={}", utf8(&layout.deps)?),
 	];
+	args.extend(target_args(layouts, unit.kind, platform)?);
 	if is_proc_macro(package) {
 		args.extend([
 			"--crate-type".into(),
@@ -561,7 +574,7 @@ pub fn doctest(
 	for lint in session.workspace.lints(&unit.package) {
 		args.push(format!("--{}={}", lint.level, lint.name));
 	}
-	if let Some(linker) = session.config.linker(&session.toolchain.host, &session.toolchain.cfg)? {
+	if let Some(linker) = &platform.linker {
 		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
 	if let Ok(flags) = std::env::var("RUSTDOCFLAGS") {
