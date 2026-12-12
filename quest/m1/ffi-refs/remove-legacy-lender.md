@@ -2,7 +2,7 @@
 
 ## Goal
 
-Delete the legacy `Object::lent`, `Lender`, and `Object::lender_local` lending path and legacy glue entry points from `ffi/runtime/std/lib.rs` and `rust2-c` once every per-language backend has migrated onto `std_ref` in [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md), leaving zero parallel lending paths before ABI 2 cuts to `release`.
+Delete the legacy `Object::lent`, `Lender`, and `Object::lender_local` lending path and legacy glue entry points from `ffi/std/lib.rs` and `rust2-c` once every per-language backend has migrated onto `std_ref` in [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md), leaving zero parallel lending paths before ABI 2 cuts to `release`.
 
 Non-goals: changing `std_ref`'s four-word ABI or altering any migrated binding's public API.
 

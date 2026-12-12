@@ -2,6 +2,8 @@
 //! publishing through real `cargo publish` to a mock registry that also fakes GitHub Actions OIDC,
 //! crates.io Trusted Publishing, and GitHub Releases.
 
+mod seed;
+
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -46,13 +48,28 @@ const BETA: &str = "\n[dependencies]\nalpha.workspace = true\n";
 const GAMMA: &str = "\n# The pin stays a pin.\n[dependencies]\nalpha = { path = \"../alpha\", version = \"=0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n";
 
 impl Fixture {
+	/// A workspace of `crates`, each `(name, version line, manifest tail)`, under a root manifest
+	/// with `root` appended, committed and pushed to `origin`.
 	fn new(root: &str, crates: &[(&str, &str, &str)]) -> Self {
-		let dir = tempfile::tempdir().unwrap();
-		let base = dir.path().to_path_buf();
-		let base = base.as_path();
-		let repo = base.join("repo");
+		// A root naming `{base}` commits this fixture's own path, which no copy may share.
+		if root.contains("{base}") {
+			return Fixture::build(root, crates);
+		}
+		let dir = seed::copy(&format!("new {root:?} {crates:?}"), || {
+			Fixture::build(root, crates)._dir
+		});
+		let fixture = Fixture::at(dir);
+		// Point the copy's checkout and origin at its own directory. Git escapes the path itself.
+		fixture.git(&["remote", "set-url", "origin", fixture.origin.to_str().unwrap()]);
+		fixture.hook();
+		fixture
+	}
+
+	/// The fixture laid out in `dir`, with its index's download template pointing there.
+	fn at(dir: tempfile::TempDir) -> Self {
+		let base = dir.path();
 		let fixture = Fixture {
-			root: repo.clone(),
+			root: base.join("repo"),
 			index: base.join("index"),
 			dl: base.join("dl"),
 			home: base.join("cargo-home"),
@@ -62,25 +79,38 @@ impl Fixture {
 			api: Cell::new(Api::Stub),
 			_dir: dir,
 		};
-		std::fs::create_dir_all(&fixture.dl).unwrap();
 		write(
 			&fixture.index.join("config.json"),
 			&json!({"dl": format!("{}/{{crate}}-{{version}}.crate", file_url(&fixture.dl))}).to_string(),
 		);
+		fixture
+	}
+
+	fn build(root: &str, crates: &[(&str, &str, &str)]) -> Self {
+		let fixture = Fixture::at(tempfile::tempdir().unwrap());
+		let base = fixture.root.parent().unwrap();
+		let repo = &fixture.root;
+		std::fs::create_dir_all(&fixture.dl).unwrap();
 		write(&fixture.log, "");
 		write(&fixture.reject, "");
 
 		// Another package named `alpha` at the member's version, from git, so `Cargo.lock` holds
-		// an external entry sharing a bumped member's name and version, as moq's does.
-		let ext = base.join("ext");
-		write(
-			&ext.join("Cargo.toml"),
-			"[package]\nname = \"alpha\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-		);
-		write(&ext.join("src/lib.rs"), "pub fn old() {}\n");
-		git_in(&ext, &["init", "-q", "-b", "main"]);
-		git_in(&ext, &["add", "-A"]);
-		git_in(&ext, &["commit", "-q", "-m", "ext"]);
+		// an external entry sharing a bumped member's name and version, as moq's does, for the
+		// crates naming `{ext}`. No test writes to it, so every fixture shares one.
+		let ext = crates.iter().any(|(.., tail)| tail.contains("{ext}")).then(|| {
+			seed::path("ext", || {
+				let ext = tempfile::tempdir().unwrap();
+				write(
+					&ext.path().join("Cargo.toml"),
+					"[package]\nname = \"alpha\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+				);
+				write(&ext.path().join("src/lib.rs"), "pub fn old() {}\n");
+				git_in(ext.path(), &["init", "-q", "-b", "main"]);
+				git_in(ext.path(), &["add", "-A"]);
+				git_in(ext.path(), &["commit", "-q", "-m", "ext"]);
+				ext
+			})
+		});
 
 		let members: Vec<String> = crates.iter().map(|(name, ..)| format!("\"{name}\"")).collect();
 		write(
@@ -92,7 +122,10 @@ impl Fixture {
 			),
 		);
 		for (name, version, tail) in crates {
-			let tail = tail.replace("{ext}", &file_url(&ext));
+			let tail = match &ext {
+				Some(ext) => tail.replace("{ext}", &file_url(ext)),
+				None => tail.to_string(),
+			};
 			write(
 				&repo.join(name).join("Cargo.toml"),
 				&format!(
@@ -104,10 +137,25 @@ impl Fixture {
 		write(&repo.join(".gitignore"), "/target\n");
 		write(&repo.join("docs.txt"), "docs\n");
 
-		let origin = base.join("origin.git");
-		git_in(base, &["init", "-q", "--bare", origin.to_str().unwrap()]);
-		// The origin accepts a release tag only once the index lists its version, and logs it.
-		let hook = origin.join("hooks/pre-receive");
+		git_in(base, &["init", "-q", "--bare", fixture.origin.to_str().unwrap()]);
+		fixture.hook();
+		fixture.git(&["init", "-q", "-b", "main"]);
+		fixture.git(&["remote", "add", "origin", fixture.origin.to_str().unwrap()]);
+		let status = fixture
+			.cargo()
+			.args(["generate-lockfile", "--quiet", "--manifest-path"])
+			.arg(repo.join("Cargo.toml"))
+			.status()
+			.unwrap();
+		assert!(status.success());
+		fixture.commit("chore: init");
+		fixture
+	}
+
+	/// The origin's hook, which accepts a release tag only once the index lists its version, and
+	/// logs it.
+	fn hook(&self) {
+		let hook = self.origin.join("hooks/pre-receive");
 		write(
 			&hook,
 			&format!(
@@ -121,9 +169,9 @@ while read -r old new ref; do
 	echo "tag $tag" >> {log}
 done
 "#,
-				reject = slashed(&fixture.reject),
-				index = slashed(&fixture.index),
-				log = slashed(&fixture.log),
+				reject = slashed(&self.reject),
+				index = slashed(&self.index),
+				log = slashed(&self.log),
 			),
 		);
 		#[cfg(unix)]
@@ -131,18 +179,6 @@ done
 			use std::os::unix::fs::PermissionsExt;
 			std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
 		}
-
-		fixture.git(&["init", "-q", "-b", "main"]);
-		fixture.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
-		let status = fixture
-			.cargo()
-			.args(["generate-lockfile", "--quiet", "--manifest-path"])
-			.arg(repo.join("Cargo.toml"))
-			.status()
-			.unwrap();
-		assert!(status.success());
-		fixture.commit("chore: init");
-		fixture
 	}
 
 	/// The `alpha`, `beta`, `gamma`, `internal` workspace.
@@ -205,38 +241,34 @@ done
 
 	/// Publish each publishable crate not yet in the index by hand, as crates.io would, and tag it.
 	fn publish_by_hand(&self) {
-		let packed = self.root.parent().unwrap().join("packed");
-		let meta = self.metadata();
-		let mut cargo = self.cargo();
-		cargo
-			.current_dir(&self.root)
-			.args(["package", "--no-verify", "--offline", "--quiet", "--target-dir"])
-			.arg(&packed)
-			.arg("--manifest-path")
-			.arg(self.root.join("Cargo.toml"));
-		let publishable: Vec<&Value> = meta["packages"]
-			.as_array()
-			.unwrap()
-			.iter()
-			.filter(|p| p["publish"] != json!([]))
+		let pending: Vec<(String, String)> = members(&self.root)
+			.into_iter()
+			.filter(|(name, version, publish)| *publish && !self.listed(name).contains(version))
+			.map(|(name, version, _)| (name, version))
 			.collect();
-		for package in &publishable {
-			cargo.args(["-p", package["name"].as_str().unwrap()]);
-		}
-		assert!(cargo.status().unwrap().success());
-		for package in publishable {
-			let (name, version) = (package["name"].as_str().unwrap(), package["version"].as_str().unwrap());
-			if self.listed(name).contains(version) {
-				continue;
+		if !pending.is_empty() {
+			let packed = self.root.parent().unwrap().join("packed");
+			let mut cargo = self.cargo();
+			cargo
+				.current_dir(&self.root)
+				.args(["package", "--no-verify", "--offline", "--quiet", "--target-dir"])
+				.arg(&packed)
+				.arg("--manifest-path")
+				.arg(self.root.join("Cargo.toml"));
+			for (name, _) in &pending {
+				cargo.args(["-p", name]);
 			}
-			let bytes = std::fs::read(packed.join(format!("package/{name}-{version}.crate"))).unwrap();
-			add_to_index(
-				&self.index,
-				&self.dl,
-				json!({"name": name, "vers": version, "deps": [], "features": {}}),
-				&bytes,
-			);
-			self.git(&["tag", &format!("{name}-v{version}")]);
+			assert!(cargo.status().unwrap().success());
+			for (name, version) in &pending {
+				let bytes = std::fs::read(packed.join(format!("package/{name}-{version}.crate"))).unwrap();
+				add_to_index(
+					&self.index,
+					&self.dl,
+					json!({"name": name, "vers": version, "deps": [], "features": {}}),
+					&bytes,
+				);
+				self.git(&["tag", &format!("{name}-v{version}")]);
+			}
 		}
 		self.git(&["push", "-q", "origin", "--tags"]);
 		write(&self.log, "");
@@ -254,24 +286,6 @@ done
 					.to_string()
 			})
 			.collect()
-	}
-
-	fn metadata(&self) -> Value {
-		let output = self
-			.cargo()
-			.args([
-				"metadata",
-				"--no-deps",
-				"--offline",
-				"--format-version",
-				"1",
-				"--manifest-path",
-			])
-			.arg(self.root.join("Cargo.toml"))
-			.output()
-			.unwrap();
-		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-		serde_json::from_slice(&output.stdout).unwrap()
 	}
 
 	/// Run `rust2-release` with `args` against `index`, offline but for that index.
@@ -396,6 +410,55 @@ fn file_url(path: &Path) -> String {
 fn write(path: &Path, text: &str) {
 	std::fs::create_dir_all(path.parent().unwrap()).unwrap();
 	std::fs::write(path, text).unwrap();
+}
+
+/// Each workspace member's `(name, version, publishable)`, read from the manifests as Cargo would.
+fn members(root: &Path) -> Vec<(String, String, bool)> {
+	let read = |dir: &Path| -> toml::Table {
+		std::fs::read_to_string(dir.join("Cargo.toml"))
+			.unwrap()
+			.parse()
+			.unwrap()
+	};
+	let manifest = read(root);
+	let workspace = &manifest["workspace"];
+	let mut dirs: Vec<PathBuf> = workspace["members"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|member| {
+			let member = member.as_str().unwrap();
+			assert!(!member.contains('*'), "a fixture lists its members without globs");
+			root.join(member)
+		})
+		.collect();
+	if manifest.contains_key("package") {
+		dirs.insert(0, root.to_path_buf());
+	}
+	dirs.iter()
+		.map(|dir| {
+			let manifest = read(dir);
+			let package = &manifest["package"];
+			let version = match package.get("version") {
+				None => "0.0.0",
+				Some(toml::Value::String(version)) => version,
+				Some(inherited) => {
+					assert_eq!(inherited.get("workspace"), Some(&toml::Value::Boolean(true)));
+					workspace["package"]["version"].as_str().unwrap()
+				}
+			};
+			let publish = match package.get("publish") {
+				None => true,
+				Some(toml::Value::Boolean(publish)) => *publish,
+				Some(registries) => !registries.as_array().unwrap().is_empty(),
+			};
+			(
+				package["name"].as_str().unwrap().to_string(),
+				version.to_string(),
+				publish,
+			)
+		})
+		.collect()
 }
 
 fn index_path(name: &str) -> String {

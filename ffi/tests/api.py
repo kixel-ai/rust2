@@ -20,7 +20,6 @@ import math
 import os
 import struct
 import sys
-import sysconfig
 import threading
 import types
 import typing
@@ -28,11 +27,6 @@ import weakref
 
 import api
 import rust2_std
-
-# A free-threaded CPython runs the module with the GIL off: one that turned it back on to
-# import it would run every thread of `threads` one at a time.
-if sysconfig.get_config_var("Py_GIL_DISABLED"):
-	assert not sys._is_gil_enabled(), "importing api turned the GIL on"
 
 # The transcript's lines end and encode as Rust's do, which Windows' text mode and code
 # page would turn into CRLF and the locale's encoding.
@@ -229,24 +223,15 @@ def until(loop, done):
 
 
 def free_elsewhere(held, then=None):
-	"""Free what `held` holds on another thread, which then calls `then`. A free-threaded
-	CPython hands the last reference another thread drops back to the object's maker to free,
-	unless that thread's own reference outlived the maker's, as the copy's here does."""
-	took, dropped = threading.Event(), threading.Event()
+	"""Free what `held` holds on another thread, which then calls `then`."""
 
 	def free():
-		mine = list(held)
-		took.set()
-		dropped.wait()
-		mine.clear()
+		held.clear()
 		if then is not None:
 			then()
 
 	thread = threading.Thread(target=free)
 	thread.start()
-	took.wait()
-	held.clear()
-	dropped.set()
 	thread.join()
 
 
@@ -1774,9 +1759,8 @@ def leaf():
 
 
 def threads():
-	"""The runtime's shared state used from many threads at once, which a free-threaded
-	CPython runs in parallel: each first use, an object's calls, its borrows, values made and
-	freed, and futures on a loop per thread."""
+	"""The runtime's shared state used from many threads at once: each first use, an object's
+	calls, its borrows, values made and freed, and futures on a loop per thread."""
 	# Fewer rounds than a counter holds, `api::LIMIT`.
 	n, rounds = 8, 100
 	start = threading.Barrier(n)

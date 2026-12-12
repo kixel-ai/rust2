@@ -340,6 +340,11 @@ public struct Badged: Equatable {
 	@inlinable public static func `default`() -> Badged
 	@inlinable public func onOwnThread() throws -> Swift.Bool
 }
+public struct MaybeBadged {
+	public var badge: Badge?
+	@inlinable public init(badge: Badge?)
+	@inlinable public static func `default`() -> MaybeBadged
+}
 public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Loose, b: Loose) -> Swift.Bool
@@ -819,6 +824,7 @@ public enum Badging {
 	@inlinable public static func `default`() -> Badging
 	@inlinable public func badge() throws -> Badge?
 	@inlinable public func onOwnThread() throws -> Swift.Bool
+	@inlinable public func local() throws -> Local
 }
 public enum Labelled: Sendable, CustomDebugStringConvertible, Equatable {
 	case tagged(tag: Swift.UInt32)
@@ -1898,6 +1904,10 @@ public let WORD: Swift.UInt
 @inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws -> Swift.Bool
 @inlinable public func badgesHeld(_ badges: [Badged]?) throws -> Swift.UInt32?
 @inlinable public func badgedFill(_ slot: inout Badged?) throws -> Swift.Bool
+@inlinable public func localByBadges(_ badges: [Badged]) throws -> Local
+@inlinable public func localByBadging(_ badging: Badging) throws -> Local
+@inlinable public func localByMaybe(_ maybe: MaybeBadged) throws -> Local
+@inlinable public func localByPair(_ pair: (Swift.UInt32, Badge?)) throws -> Local
 @inlinable public func localOrNew() throws -> Local
 @inlinable public func localOrNew(local: borrowing Local) throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local

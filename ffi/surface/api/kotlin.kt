@@ -236,6 +236,11 @@ data class Badged(val badge: api.Badge) {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badged
 	}
 }
+data class MaybeBadged(val badge: api.Badge?) {
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.MaybeBadged
+	}
+}
 class Loose internal constructor() {
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -603,6 +608,7 @@ sealed class Badging {
 	data class Badge(val _0: api.Badge) : Badging()
 	fun badge(): api.Badge?
 	fun onOwnThread(): kotlin.Boolean
+	fun local(): api.Local
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badging
 	}
@@ -1970,6 +1976,10 @@ fun localsDropped(): kotlin.UInt
 fun badgesOnOwnThread(badges: kotlin.collections.List<api.Badged>): kotlin.Boolean
 fun badgesHeld(badges: kotlin.collections.List<api.Badged>?): kotlin.UInt?
 fun badgedFill(slot: rust2.std.Mut<api.Badged?>): kotlin.Boolean
+fun localByBadges(badges: kotlin.collections.List<api.Badged>): api.Local
+fun localByBadging(badging: api.Badging): api.Local
+fun localByMaybe(maybe: api.MaybeBadged): api.Local
+fun localByPair(pair: kotlin.Pair<kotlin.UInt, api.Badge?>): api.Local
 fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt

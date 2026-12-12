@@ -6,6 +6,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
 publish = false
+workspace = "../.."
 
 # unicase is pinned for pulldown-cmark, which folds reference labels with it.
 [package.metadata.cargo-shear]
@@ -22,5 +23,7 @@ serde_json = "1.0.154"
 # some differently, which would resolve a link to another definition than rustdoc does.
 unicase = "=2.8.1"
 
-[lints]
-workspace = true
+# Its own lints rather than the stable workspace's, as nightly/'s rust2-ffi builds it by path.
+[lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"

@@ -13,7 +13,7 @@ Later reports append their data points here.
 - Measure each reason on moq's builds and edits in the
   [build-speed benchmark](/bench/build/README.md) by **retired instructions / CPU time**
   as well as wall time (fleet-wide agentic CPU caps parallel agents).
-- Code that follows moq's poll-first and [rust2-lite](/driver/lite/README.md)
+- Code that follows moq's poll-first and [rust2-lite](/nightly/driver/lite/README.md)
   rules only gains more; it is never required.
 
 ### Reasons to fork rustc
@@ -64,7 +64,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
   Added 2026-12-09 from the tiered-pipeline CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
   - Stock `rustc` rejects `query-cache.bin` (0% reuse) on every transition across `--emit=metadata` → `--emit=metadata,link`, `clippy-driver`, `-W`, `-C debuginfo`, and `-C opt-level=0` → `3` because `Options::dep_tracking_hash()` folds all tracked flags into one session header hash.
   - Separating frontend options from `--emit` lets already-persisted `typeck_root` (`7.63G` ins / `26.5%` of `check` on `moq-net` async; `3.15G` / `26.3%` on `--no-default-features`, ~10–14% of `dev build` CPU) survive across **separate sequential `vango check` → `vango build` commands** of the same profile (`cfg`, `debug-assertions`, and `overflow-checks` identical). Neither pre-steal `mir_built` nor `mir_borrowck`'s return value is persisted on disk today (MIR lowering during `build` must recompute them unless the fork also persists them), `parse`/`expand`/`resolve`/`lower_to_hir` (~13% of `check`) still reruns to fingerprint HIR, inline `#[cfg(test)]` still splits ASTs (`moq-dev/moq#11227`), and standard `dev` → `release` cannot reuse frontend state on any current `moq` or `rust2` profile pair because `release` turns off `debug-assertions`, `overflow-checks`, and `incremental`.
-  - Both `moq` and `rust2` already fuse `clippy-driver` into test builds on stock Cargo (`RUSTC_WORKSPACE_WRAPPER=clippy-driver`, carried into [vango](/quest/m1/vango/graph-and-cache.md)), so only sequential `check` → `build` reuse remains a `rustc`-fork lever.
+  - Both `moq` and `rust2` already fuse `clippy-driver` into test builds on stock Cargo (`RUSTC_WORKSPACE_WRAPPER=clippy-driver`, [planned for vango](/quest/m1/vango/remote-cache-and-clippy.md)), so only sequential `check` → `build` reuse remains a `rustc`-fork lever.
 
 - **Path-canonical `-C incremental` and deterministic incremental `.rlib` object names (cross-OS incremental sharing).**
   Added 2026-12-10 (maintainer, `/quest-plan` `vango-cache`): ✅ keep [vango-cache](/quest/m0/vango-cache/README.md) on stock `rustc` first (using Linux unprivileged mount namespaces for cross-worktree seeded incremental) and evaluate these two surgical `rustc` patches once live fleet hit rates are measured (rejected: shipping a custom patched `rustc` toolchain from day one).
@@ -75,7 +75,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
   Added 2026-12-09 from the `rust-lite` CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
   - `moq_net` instantiates 35,599 mono items (71.8% multi-inst; `alloc::btree` 22.4% + `hashbrown` 6.7%), `moq_relay` 9,807 (68.3% multi-inst; `tokio::spawn` 16.5%), `moq_tokio` 20,534 (60.1% multi-inst), and `moq_auth` spends 46.1% of its LLVM IR in generic `serde`.
   - Library-level erasure prototypes cut retired compile instructions **-67.8% to -83.3%** (`DevBTreeMap`), **-79.1% to -84.0%** (`spawn_erased`), and **-77.4% to -79.3%** (static `FieldDesc` reflection), and `panic = "abort"` cuts non-incremental warm workspace/test rebuilds **-17.3% to -19.8%** (incremental edits -1% to -2%; cold: -7.1% `build`, +9.0% `test-build`).
-  - The [rust2-lite](/driver/lite/README.md) linter (all of `rust-lite` left after dropping `erased-collections` and `reflection-json`) captures crate-boundary async/spawn monomorphization without a `rustc` fork, while collection and third-party generics (`std`/`alloc`/`tokio`/`hyper`/`h2`/`axum`/`serde_json`) remain un-erased unless `rustc` itself supports dev-mode polymorphic codegen (e.g. reviving/extending MIR polymorphization or dictionary-passing generics for `opt-level = 0`). Re-evaluate whether the residual monomorphization justifies a `rustc` fork after moq adopts [rust2-lite](/driver/lite/README.md) ([moq-dev/moq#11224](https://github.com/moq-dev/moq/issues/11224)) and [vango](/quest/m1/vango/README.md) lands.
+  - The [rust2-lite](/nightly/driver/lite/README.md) linter (all of `rust-lite` left after dropping `erased-collections` and `reflection-json`) captures crate-boundary async/spawn monomorphization without a `rustc` fork, while collection and third-party generics (`std`/`alloc`/`tokio`/`hyper`/`h2`/`axum`/`serde_json`) remain un-erased unless `rustc` itself supports dev-mode polymorphic codegen (e.g. reviving/extending MIR polymorphization or dictionary-passing generics for `opt-level = 0`). Re-evaluate whether the residual monomorphization justifies a `rustc` fork after moq adopts [rust2-lite](/nightly/driver/lite/README.md) ([moq-dev/moq#11224](https://github.com/moq-dev/moq/issues/11224)) and [vango](/quest/m1/vango/README.md) lands.
 
 ### Not reasons
 

@@ -4,18 +4,18 @@
 
 Add a configless `vango lint` subcommand (with `--fix`) built on `vango`'s shared workspace graph reader that parses `Cargo.toml`, `Cargo.lock`, and workspace sources once in memory to check manifest sorting, unused dependencies, and structural workspace boundaries in a single pass, replacing `rust2`'s `cargo-sort` and `cargo-shear` runs across all workspaces and cutting manifest/graph lint CPU for `rust2` and `moq-dev/moq`.
 
-Non-goals: replacing upstream `cargo-deny` (crate bans, advisories, licenses) or `cargo-hakari` (workspace-hack generation and diffing), introducing a new config file or per-repo ban DSL, or duplicating `rust2-lite`'s `rustc`-level compile-CPU boundary lints ([driver/lite/README.md](/driver/lite/README.md)).
+Non-goals: replacing upstream `cargo-deny` (crate bans, advisories, licenses) or `cargo-hakari` (workspace-hack generation and diffing), introducing a new config file or per-repo ban DSL, or duplicating `rust2-lite`'s `rustc`-level compile-CPU boundary lints ([nightly/driver/lite/README.md](/nightly/driver/lite/README.md)).
 
 ## Plan
 
-Moved from [kixel-ai/quest#1785](https://github.com/kixel-ai/quest/issues/1785), where `moq-dev/moq`'s `just rs lint` spawns 7+ separate manifest/graph tools and 4 `cargo metadata` calls (10 to 25 CPU-s per run), and `rust2` currently runs `cargo-shear` and `cargo-sort` separately across 10 workspace/crate targets (`Cargo.toml`, `ffi/runtime/std`, `ffi/fixtures`, `kla`, `release`, `ts/fixtures`, `ts/fixtures/{model,bindgen,encoder}`, and `vango`).
+Moved from [kixel-ai/quest#1785](https://github.com/kixel-ai/quest/issues/1785), where `moq-dev/moq`'s `just rs lint` spawns 7+ separate manifest/graph tools and 4 `cargo metadata` calls (10 to 25 CPU-s per run), and `rust2` currently runs `cargo-shear` and `cargo-sort` separately across 10 workspace/crate targets (`Cargo.toml`, `ffi/runtime/std`, `ffi/fixtures`, `kla`, `release`, `nightly/ts/fixtures`, `nightly/ts/fixtures/{model,bindgen,encoder}`, and `vango`).
 
 Decided 2026-12-11 (maintainer triage of [#1579](https://github.com/kixel-ai/rust2/issues/1579)):
-- ✅ Scope `vango lint` in `m2` on top of [graph-and-cache](/quest/m1/vango/graph-and-cache.md)'s workspace graph reader, covering manifest sorting, unused dependencies, and configless workspace boundary checks in a single pass, and replacing `rust2`'s `cargo-sort` and `cargo-shear` runs (rejected: closing [#1579](https://github.com/kixel-ai/rust2/issues/1579) without a quest, or implementing Rust manifest linting in `kixel-ai/quest`).
+- ✅ Scope `vango lint` in `m2` on top of `vango`'s workspace graph reader, covering manifest sorting, unused dependencies, and configless workspace boundary checks in a single pass, and replacing `rust2`'s `cargo-sort` and `cargo-shear` runs (rejected: closing [#1579](https://github.com/kixel-ai/rust2/issues/1579) without a quest, or implementing Rust manifest linting in `kixel-ai/quest`).
 - ✅ Keep `cargo-deny` and `cargo-hakari` upstream and out of scope, and keep `vango lint` configless (rejected: reimplementing `cargo-deny` bans or `cargo-hakari` unification inside `vango`, or adding a linter config file).
 
 Implementation:
-- **Shared single-pass graph load**: build `vango lint` directly on [graph-and-cache](/quest/m1/vango/graph-and-cache.md)'s native `Cargo.toml` + `Cargo.lock` workspace reader so all checks share one parsed workspace model with zero `cargo metadata` subprocesses. Report every failure with `<file>:<line>:<column>` diagnostics and a non-zero exit status; fail loud on malformed manifests.
+- **Shared single-pass graph load**: build `vango lint` directly on [the native `Cargo.toml` + `Cargo.lock` workspace reader](/quest/m1/vango/native-manifest.md) so all checks share one parsed workspace model with zero `cargo metadata` subprocesses. Report every failure with `<file>:<line>:<column>` diagnostics and a non-zero exit status; fail loud on malformed manifests.
 - **Manifest sorting**: enforce canonical key, table, and dependency ordering matching `cargo sort --workspace --no-format` (check mode by default; `--fix` rewrites manifests via `toml_edit` preserving comments and formatting so it never fights `taplo`).
 - **Unused dependencies (preserving `#[path]` mounts and transitive version pins)**:
   - Scan workspace members' `src/`, `tests/`, `benches/`, `examples/`, and `build.rs` statically across normal, dev, build, target-specific (`[target.'cfg(...)'.dependencies]`), renamed (`package = ...`), `[workspace.dependencies]` inherited, proc-macro/`macro_use`/`extern crate`, and optional `dep:`/`?` feature-gated dependencies.
@@ -32,7 +32,7 @@ Implementation:
 
 ## Required
 
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the native Cargo.toml and Cargo.lock workspace graph reader
+- [Native Cargo.toml and Cargo.lock reader in vango](/quest/m1/vango/native-manifest.md) - provides the native Cargo.toml and Cargo.lock workspace graph reader
 
 ## Related
 

@@ -21,7 +21,3 @@ Implementation:
   - Move `ffi/justfile`'s recipes (`moq`, `moq-c`, `moq-api`, `surface`, `census`, `transcripts`, `sanitize`, `android`, `browsers`, `shapes`, `corpus`, `protocol`, `macros`, `bench`, `bench-build`, `bench-run`, `bench-android`, `bench-program`, `count`, `hooks`, `caller-size`, and MSVC env discovery replacing `ffi/msvc.ps1`) and `nightly/ts/justfile`'s recipes (`moq`, `census`, `run`, `bench`) into typed Rust subcommands in `xtask` (keeping `just ffi bench`, `just ffi count`, `just ffi bench-android`, and `just ts bench` working while deferring full `bench/ffi/report.py`, `bench/build`, `bench/generation`, and `nightly/ts/bench` unification to [bench-consolidate](/quest/m2/bench-consolidate.md)), eliminating inline `tsconfig.json` `printf`s, `sed`-patched scripts, and manual `sha256sum` shell caching.
   - Keep existing `just ffi ...`, `just ts ...`, `just release ...`, `just cut`, `just check`, `just test`, `just ci`, `just fix` ergonomics via a thin ~30-line root `justfile` forwarding to `xtask` (and update `sh/dispatch.sh` and `.github/workflows/` callers).
 - Verify `just ci` passes on Linux, macOS, and Windows (checking no shellcheck/shfmt regressions and confirming `xtask` builds fast and stays cached across runs).
-
-## Required
-
-- [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - places `xtask/` in the root stable workspace across the final top-level layout

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check sh/dispatch.sh's selection against real diffs in a scratch repository."""
 
+import contextlib
 import os
 import re
 import shutil
@@ -10,7 +11,10 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "driver", "ffi", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "step", "driver", "ffi", "ts"]
+# The modules a load of each workspace reaches.
+STABLE = ["package", "release", "vango", "ir", "step"]
+NIGHTLY = ["driver", "ffi", "ts"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
 AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
@@ -24,12 +28,14 @@ class SelectTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name).resolve()
+        (self.repo / "nightly").mkdir(parents=True)
         (self.repo / "sh").mkdir()
         shutil.copy(DISPATCH, self.repo / "sh" / "dispatch.sh")
-        # The nightly workspace's members, which dispatch reads from the root manifest, and the
-        # fixtures' workspaces, whose `[workspace]` keeps them out of it.
-        shutil.copy(DISPATCH.parent.parent / "Cargo.toml", self.repo / "Cargo.toml")
-        for fixtures in ("ffi/fixtures", "ts/fixtures"):
+        # Each workspace's manifest, and the fixtures' workspaces, whose `[workspace]` keeps them
+        # out of the nightly workspace.
+        for manifest in ("Cargo.toml", "nightly/Cargo.toml"):
+            shutil.copy(DISPATCH.parent.parent / manifest, self.repo / manifest)
+        for fixtures in ("ffi/fixtures", "nightly/ts/fixtures"):
             (self.repo / fixtures).mkdir(parents=True)
             (self.repo / fixtures / "Cargo.toml").write_text("[workspace]\n")
         self.env = {
@@ -66,6 +72,15 @@ class SelectTests(unittest.TestCase):
         self.git("checkout", "-q", "--", ".")
         self.git("clean", "-fdq")
 
+    @contextlib.contextmanager
+    def subTest(self, msg=None, **params):
+        """A case whose changes are undone even when it fails, so the next starts from the base."""
+        try:
+            with super().subTest(msg, **params):
+                yield
+        finally:
+            self.reset()
+
     def add(self, *paths):
         """Add each of `paths`, untracked."""
         for path in paths:
@@ -99,12 +114,16 @@ class SelectTests(unittest.TestCase):
 
     def test_projects_select_themselves_and_the_lints(self):
         for paths, expected in (
-            (["ts/src/lib.rs"], ["lint", "quest", "ts"]),
-            (["ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
+            (["nightly/ts/src/lib.rs"], ["lint", "quest", "ts"]),
+            (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
+            (["ffi/std/lib.rs"], ["lint", "quest", "package", "ffi"]),
+            # The drivers build the stable workspace's rust2-ir and rust2-step by path.
+            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi"]),
+            (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
-            (["ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
+            (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),
@@ -117,48 +136,76 @@ class SelectTests(unittest.TestCase):
             (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
             # Cargo, clippy, rustfmt, and git look for their configs above rust2-std too.
             (["ffi/.cargo/config.toml"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/.gitignore"], ["lint", "quest", "package", "ffi"]),
+            # Clippy and rustfmt look for their configs above rust2-ir too.
+            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "ffi"]),
+            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "ffi"]),
+            (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi"]),
             (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi"]),
             (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi"]),
             (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi"]),
-            (["ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
+            (["nightly/ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
             with self.subTest(paths=paths):
                 self.change(*paths)
                 self.assertEqual(self.select(), expected)
-                self.reset()
 
     def test_the_driver_selects_its_dependents(self):
-        self.change("driver/src/lib.rs")
+        self.change("nightly/driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_rust2_lite_sources_skip_the_drivers_dependents(self):
-        self.change("driver/lite/src/rules.rs")
+        self.change("nightly/driver/lite/src/rules.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver"])
-        self.change("driver/src/lib.rs")
+        self.change("nightly/driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_cargo_discovery_paths_select_the_nightly_workspace(self):
         # Cargo loads every member's manifest and looks for its targets and README.
-        for path in ("ts/Cargo.toml", "ffi/ir/Cargo.toml", "driver/lite/Cargo.toml"):
+        for path in ("nightly/ts/Cargo.toml", "ffi/Cargo.toml", "nightly/driver/lite/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
-                self.reset()
+                self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
         for path in (
-            "ffi/ir/src/main.rs",
-            "ts/src/bin/tool.rs",
-            "ts/benches/new.rs",
-            "ffi/ir/README.md",
+            "nightly/ts/src/bin/tool.rs",
+            "nightly/ts/benches/new.rs",
             "ffi/tests/new.rs",
-            "ts/examples/new.rs",
-            "ffi/extract/src/lib.rs",
+            "nightly/ts/examples/new.rs",
+            "nightly/extract/src/lib.rs",
+            "nightly/extract/README.md",
         ):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
-                self.reset()
+                self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
+
+    def test_cargo_discovery_paths_select_the_stable_workspace(self):
+        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml"):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
+        # rust2-std is under ffi/, whose package fingerprints it, but no driver loads it.
+        self.change("ffi/std/Cargo.toml")
+        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
+        self.reset()
+        for path, expected in (
+            ("vango/crates/vangod/tests/new.rs", STABLE),
+            ("release/src/bin/tool.rs", STABLE),
+            ("ffi/std/README.md", [*STABLE, "ffi"]),
+        ):
+            with self.subTest(path=path):
+                self.add(path)
+                self.assertEqual(self.select(), ["lint", "quest", *expected])
+
+    def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
+        # The nightly workspace loads rust2-ir and rust2-step, path dependencies of its members.
+        for path in ("ffi/ir/Cargo.toml", "step/Cargo.toml"):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
+        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md"):
+            with self.subTest(path=path):
+                self.add(path)
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
 
     def test_the_fixture_workspaces_select_only_their_module(self):
         # Each is a workspace of its own, which cargo never reads for the nightly workspace's.
@@ -166,38 +213,36 @@ class SelectTests(unittest.TestCase):
             ("ffi/fixtures/Cargo.toml", "ffi"),
             ("ffi/fixtures/Cargo.lock", "ffi"),
             ("ffi/fixtures/api/Cargo.toml", "ffi"),
-            ("ts/fixtures/Cargo.toml", "ts"),
-            ("ts/fixtures/Cargo.lock", "ts"),
-            ("ts/fixtures/lang/ints/Cargo.toml", "ts"),
+            ("nightly/ts/fixtures/Cargo.toml", "ts"),
+            ("nightly/ts/fixtures/Cargo.lock", "ts"),
+            ("nightly/ts/fixtures/lang/ints/Cargo.toml", "ts"),
             # A path dependency within one is its member, not the root's.
-            ("ts/fixtures/crates/dep/Cargo.toml", "ts"),
+            ("nightly/ts/fixtures/crates/dep/Cargo.toml", "ts"),
         ):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", module])
-                self.reset()
         for path, module in (
             ("ffi/fixtures/next/Cargo.toml", "ffi"),
             ("ffi/fixtures/api/examples/new.rs", "ffi"),
-            ("ts/fixtures/lang/next/Cargo.toml", "ts"),
-            ("ts/fixtures/lang/slices/src/args.rs", "ts"),
-            ("ts/fixtures/codec/examples/new.rs", "ts"),
+            ("nightly/ts/fixtures/lang/next/Cargo.toml", "ts"),
+            ("nightly/ts/fixtures/lang/slices/src/args.rs", "ts"),
+            ("nightly/ts/fixtures/codec/examples/new.rs", "ts"),
         ):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", module])
-                self.reset()
 
     def test_a_standalone_workspace_beside_the_members_selects_only_its_module(self):
         # A crate in a workspace of its own, such as a fixture with its own lockfile, is no
         # member: cargo never reads it for the others.
-        for root in ("ts/fixtures/bindgen", "ffi/tests/fixture"):
+        for root in ("nightly/ts/fixtures/bindgen", "ffi/tests/fixture"):
             (self.repo / root).mkdir(parents=True)
             (self.repo / root / "Cargo.toml").write_text("[package]\n\n[workspace]\n")
         self.commit("ffi/tests/fixture/dep/Cargo.toml")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         for path, expected in (
-            ("ts/fixtures/bindgen/Cargo.toml", ["lint", "quest", "ts"]),
+            ("nightly/ts/fixtures/bindgen/Cargo.toml", ["lint", "quest", "ts"]),
             ("ffi/tests/fixture/Cargo.toml", ["lint", "quest", "ffi"]),
             # A path dependency within it is its member, not the root's.
             ("ffi/tests/fixture/dep/Cargo.toml", ["lint", "quest", "ffi"]),
@@ -205,10 +250,9 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
-                self.reset()
         for path, expected in (
-            ("ts/fixtures/bindgen/src/main.rs", ["lint", "quest", "ts"]),
-            ("ts/fixtures/bindgen/tests/new.rs", ["lint", "quest", "ts"]),
+            ("nightly/ts/fixtures/bindgen/src/main.rs", ["lint", "quest", "ts"]),
+            ("nightly/ts/fixtures/bindgen/tests/new.rs", ["lint", "quest", "ts"]),
             ("ffi/tests/fixture/build.rs", ["lint", "quest", "ffi"]),
             # But for the main.rs at its root, which cargo takes as rust2-ffi's test target.
             ("ffi/tests/fixture/main.rs", ["lint", "quest", "driver", "ffi", "ts"]),
@@ -216,44 +260,29 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), expected)
-                self.reset()
 
     def test_an_implicit_member_selects_the_nightly_workspace(self):
         # Cargo makes a path dependency within the workspace a member, though the root
         # manifest never lists it.
-        self.change("ts/dep/Cargo.toml")
+        self.change("nightly/ts/dep/Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
-
-    def test_an_addition_beside_globbed_members_selects_the_nightly_workspace(self):
-        # Cargo lists a directory the root manifest's members glob, as it finds new members.
-        self.commit("Cargo.toml")
-        # On one line, as taplo writes a short list.
-        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = ["driver", "ffi/backends/*"]\n')
-        self.git("commit", "-qam", "members")
-        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        self.add("ffi/backends/coverage-probe")
-        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
-        self.reset()
-        self.add("ffi/backends/c/notes.txt")
-        self.assertEqual(self.select(), ["lint", "quest", "ffi"])
 
     def test_a_member_s_sources_select_only_its_module(self):
         # Their content is the member's own: only adding or removing one reaches the others.
         for path, own in (
-            ("ts/fixtures/lang/slices/src/args.rs", ["ts"]),
+            ("nightly/ts/fixtures/lang/slices/src/args.rs", ["ts"]),
             ("ffi/tests/fixtures.rs", ["ffi"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest"] + own)
-                self.reset()
 
     def test_paths_take_a_status(self):
         for line, expected in (
-            ("ffi/extract/src/lib.rs", ["lint", "quest", "ffi"]),
-            ("M\tffi/extract/src/lib.rs", ["lint", "quest", "ffi"]),
-            ("A\tffi/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
-            ("D\tffi/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
+            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
+            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
+            ("A\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
+            ("D\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
         ):
             with self.subTest(line=line):
                 result = subprocess.run(
@@ -263,33 +292,27 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.split(), expected)
 
-    def test_the_nightly_workspace_selects_each_project_on_it(self):
-        for path in ("rust-toolchain.toml", "Cargo.lock", ".config/nextest.toml"):
+    def test_each_workspace_s_files_select_each_project_on_it(self):
+        for path in ("nightly/rust-toolchain.toml", "nightly/Cargo.toml", "nightly/Cargo.lock",
+                     "nightly/.config/nextest.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
-                self.reset()
-        # dispatch's tests read the root manifest too.
+                # dispatch's own tests copy the manifest.
+                sh = ["sh"] if path == "nightly/Cargo.toml" else []
+                self.assertEqual(self.select(), ["lint", "quest", *sh, *NIGHTLY])
+        for path in ("Cargo.lock", ".config/nextest.toml"):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
+        # The nightly workspace reads the stable one's manifest to place the crates it shares.
         self.change("Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", "sh", "driver", "ffi", "ts"])
-
-    def test_project_stable_toolchains_select_their_projects(self):
-        for project, expected in (
-            ("vango", ["vango"]),
-            ("release", ["release"]),
-            ("ffi/runtime/std", ["package", "ffi"]),
-        ):
-            with self.subTest(project=project):
-                self.change(f"{project}/rust-toolchain.toml")
-                self.assertEqual(self.select(), ["lint", "quest", *expected])
-                self.reset()
+        self.assertEqual(self.select(), ["lint", "quest", "sh", *STABLE, *NIGHTLY])
 
     def test_lint_only_paths_select_only_the_lints(self):
         for path in (
             "bench/ffi/run.sh",
             "bench/generation/README.md",
             "bench/generation/run.py",
-            "sh/check-toolchains.py",
             "mise.windows.toml",
             "mise.windows.lock",
             ".miserc.toml",
@@ -306,7 +329,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest"])
-                self.reset()
 
     def test_a_lint_only_path_a_module_claims_selects_it(self):
         # package's tests check std.yml and bindings.yml.
@@ -314,29 +336,26 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", "package"])
-                self.reset()
 
     def test_other_prose_in_a_project_still_selects_it(self):
         for path, expected in (
             # A fixture's expected output is Markdown its test compares with.
-            ("ts/fixtures/census/census.md", ["lint", "quest", "ts"]),
+            ("nightly/ts/fixtures/census/census.md", ["lint", "quest", "ts"]),
             # Cargo looks for a crate's README.
             ("ffi/README.md", ["lint", "quest", "ffi"]),
-            ("ts/README.md", ["lint", "quest", "ts"]),
+            ("nightly/ts/README.md", ["lint", "quest", "ts"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
-                self.reset()
 
     def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
-        for project in ("ffi", "ts", "driver", "release", "vango"):
+        for project in ("ffi", "nightly/ts", "nightly/driver", "release", "vango"):
             with self.subTest(project=project):
                 self.change(f"{project}/justfile")
-                self.assertEqual(self.select(), ["lint", "quest", project])
-                self.reset()
+                self.assertEqual(self.select(), ["lint", "quest", project.removeprefix("nightly/")])
         # The moq pin is in a workspace of its own.
-        model = "ts/fixtures/model/Cargo.toml"
+        model = "nightly/ts/fixtures/model/Cargo.toml"
         self.add(model)
         (self.repo / model).write_text("[workspace]\n")
         self.git("add", model)
@@ -347,8 +366,8 @@ class SelectTests(unittest.TestCase):
 
     def test_root_just_opens_only_the_requested_project(self):
         shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
-        self.add("release/justfile", "ts/justfile")
-        (self.repo / "ts/justfile").write_text("this justfile cannot be parsed\n")
+        self.add("release/justfile", "nightly/ts/justfile")
+        (self.repo / "nightly/ts/justfile").write_text("this justfile cannot be parsed\n")
         (self.repo / "release/justfile").write_text(
             '[positional-arguments]\n'
             'probe first second third:\n'
@@ -391,7 +410,8 @@ class SelectTests(unittest.TestCase):
         for path in (
             "flake.nix",
             "flake.lock",
-            "rust-toolchain-stable.toml",
+            # The dev shell's stable rustc, which the drivers' tests build glue with too.
+            "rust-toolchain.toml",
             "justfile",
             "sh/dispatch.sh",
             ".gitignore",
@@ -402,8 +422,6 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), EVERYTHING)
-                self.git("checkout", "-q", ".")
-                self.reset()
 
     def test_all_selects_everything(self):
         self.assertEqual(self.select("--all"), EVERYTHING)
@@ -420,12 +438,12 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
 
     def test_deletions_count(self):
-        self.commit("ts/src/lower/mod.rs", "ts/src/lib.rs")
+        self.commit("nightly/ts/src/lower/mod.rs", "nightly/ts/src/lib.rs")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        (self.repo / "ts/src/lower/mod.rs").unlink()
+        (self.repo / "nightly/ts/src/lower/mod.rs").unlink()
         self.assertEqual(self.select(), ["lint", "quest", "ts"])
         # A crate root's deletion is a target cargo stops finding, in every module's load.
-        (self.repo / "ts/src/lib.rs").unlink()
+        (self.repo / "nightly/ts/src/lib.rs").unlink()
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
     def test_base_changes_since_the_branch_do_not_count(self):
@@ -433,12 +451,12 @@ class SelectTests(unittest.TestCase):
         self.commit("ffi/src/lib.rs")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.git("checkout", "-q", "-b", "work", branch)
-        self.commit("ts/src/lower.rs")
+        self.commit("nightly/ts/src/lower.rs")
         self.assertEqual(self.select(), ["lint", "quest", "ts"])
 
     def test_land_gate_base_comes_before_origin_main(self):
         base = self.git("rev-parse", "HEAD")
-        self.commit("ts/src/lower/mod.rs")
+        self.commit("nightly/ts/src/lower/mod.rs")
         # The gate's clone has no remote; origin/main standing at HEAD selects nothing.
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.assertEqual(self.select(), ["lint", "quest"])

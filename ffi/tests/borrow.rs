@@ -1,4 +1,4 @@
-//! A model check of the runtime's borrow state, `runtime/std/borrow.rs`, under loom: every
+//! A model check of the runtime's borrow state, `std/borrow.rs`, under loom: every
 //! interleaving of shared borrows, through the table or the count, against an exclusive
 //! borrow, a move, or a drop, and pins and local borrows of a value that is not `Sync`
 //! against each other, within a preemption bound. Each borrow reads or writes a loom
@@ -30,7 +30,7 @@ enum Status {
 	Thread,
 }
 
-#[path = "../runtime/std/borrow.rs"]
+#[path = "../std/borrow.rs"]
 #[allow(dead_code, reason = "the model drives part of what the runtime uses")]
 mod borrow;
 #[path = "loom/verdict.rs"]

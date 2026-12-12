@@ -3124,6 +3124,53 @@ impl Badging {
 	pub fn on_own_thread(&self) -> bool {
 		self.badge().is_none_or(|badge| badge.on_own_thread())
 	}
+
+	/// A new local, made where its badge stays, or on a home if it holds none, as one made
+	/// from none is.
+	pub fn local(&self) -> Local {
+		assert!(self.on_own_thread(), "a call on a badging runs off its badge's thread");
+		Local::new()
+	}
+}
+
+/// A record that may hold a [`Badge`].
+#[derive(Clone, Copy, Default)]
+pub struct MaybeBadged {
+	pub badge: Option<Badge>,
+}
+
+/// A new local, made where the first badge `badges` holds stays, or on a home with none, as
+/// one made from none is: a call taking a value that may hold no handle that is not `Send`
+/// leaves where it runs to the twin. Each badge must be on the thread it runs on.
+pub fn local_by_badges(badges: Vec<Badged>) -> Local {
+	assert!(
+		badges.iter().all(Badged::on_own_thread),
+		"a call runs off a badge's thread"
+	);
+	Local::new()
+}
+
+/// A new local, made where `badging`'s badge stays, or on a home if it holds none.
+pub fn local_by_badging(badging: &Badging) -> Local {
+	badging.local()
+}
+
+/// A new local, made where `maybe`'s badge stays, or on a home if it holds none.
+pub fn local_by_maybe(maybe: MaybeBadged) -> Local {
+	assert!(
+		maybe.badge.is_none_or(|badge| badge.on_own_thread()),
+		"a call runs off its badge's thread"
+	);
+	Local::new()
+}
+
+/// A new local, made where `pair`'s badge stays, or on a home if it holds none.
+pub fn local_by_pair(pair: (u32, Option<Badge>)) -> Local {
+	assert!(
+		pair.1.is_none_or(|badge| badge.on_own_thread()),
+		"a call runs off its badge's thread"
+	);
+	Local::new()
 }
 
 /// What [`Hooked`]'s and [`Forged`]'s `PartialEq` and [`Pinned`]'s drop run, on another thread they wait
