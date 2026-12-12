@@ -1872,10 +1872,14 @@ async function unloading(): Promise<void> {
 	let waker: std.Waker | undefined;
 	const call = pendingCall((w) => (waker = w));
 	check(waker !== undefined, "a pending call returned its waker");
+	// A promise given to Rust, which rejects only once the next instance is loaded.
+	const given = Promise.withResolvers<void>();
+	const awaiting = api.after(given.promise, 1);
 	api.unload();
 	check(unloadRefused() === "unloaded", "unloading again does nothing");
 	await rejects(call, "the module was unloaded before the call finished", "a pending call rejects once unloaded");
 	throws(() => Counter.new("c", 1), Error, "a call while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
+	throws(() => api.dropped(), Error, "a call of no arguments while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
 	const loading = api.load(source);
 	check(unloadRefused() === "unload: the module is loading", "unload refused while loading");
 	await loading;
@@ -1895,6 +1899,23 @@ async function unloading(): Promise<void> {
 	close(waker!);
 	check(Counter.get(fresh) === 2 && api.dropped() === 0, "the new instance's objects are its own");
 	close(fresh);
+	await rejects(awaiting, "the module was unloaded before the call finished", "a call awaiting a promise rejects once unloaded");
+	given.reject(new Error("late"));
+	await step();
+	check(Counter.get(Counter.new("g", 4)) === 4, "a promise the unloaded instance took rejecting aborts nothing of the next");
+
+	// A panic in the runtime's own call into Rust, a free whose drop throws out of JavaScript,
+	// leaves no call running.
+	const logger = Logger.new(
+		new (class extends CountLog {
+			override close(): void {
+				throw new Error("a close failed");
+			}
+		})(),
+	);
+	throws(() => close(logger), Error, "a free that panics throws");
+	api.unload();
+	await api.load(source);
 
 	// A panic aborts the module, so every call throws, a pending one rejects with the abort
 	// once unloaded, and the next load runs again.

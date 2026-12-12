@@ -518,10 +518,13 @@ export class Handle<T extends string = string> {
 		if (this.n >= 0) nursery[this.n] = undefined;
 		else if (this.n === REGISTERED) collected.unregister(this);
 		const m = enter();
-		s.d++;
-		w[this.owned ? this.k.free : FORGET](this.p);
-		s.d--;
-		leave(m);
+		try {
+			s.d++;
+			w[this.owned ? this.k.free : FORGET](this.p);
+			s.d--;
+		} finally {
+			leave(m);
+		}
 	}
 
 	/** Close it as `Handle` says; again, it does nothing. Of an unloaded instance, it throws once. */
@@ -916,14 +919,17 @@ function ownerFree(owner: Addr, length: number): void {
 	lentLength -= length;
 	unlends(length);
 	const m = enter();
-	const buf = alloc(3 * WORD, WORD);
-	lenPut(buf, 0);
-	lenPut(buf + WORD, 0);
-	addrPut(buf + 2 * WORD, owner);
-	s.d++;
-	w[`${prefix}_buf_free`](buf);
-	s.d--;
-	leave(m);
+	try {
+		const buf = alloc(3 * WORD, WORD);
+		lenPut(buf, 0);
+		lenPut(buf + WORD, 0);
+		addrPut(buf + 2 * WORD, owner);
+		s.d++;
+		w[`${prefix}_buf_free`](buf);
+		s.d--;
+	} finally {
+		leave(m);
+	}
 }
 
 /**
@@ -1243,10 +1249,13 @@ export function wakerGet(p: number): Waker {
 			if (dropped) throw new Error("Waker is closed");
 			if (g !== gen) throw unloaded("Waker");
 			const m = enter();
-			s.d++;
-			w[`${space}_call`](wake, data);
-			s.d--;
-			leave(m);
+			try {
+				s.d++;
+				w[`${space}_call`](wake, data);
+				s.d--;
+			} finally {
+				leave(m);
+			}
 		},
 		[Symbol.dispose]() {
 			if (dropped) return;
@@ -1254,10 +1263,13 @@ export function wakerGet(p: number): Waker {
 			wakers.unregister(waker);
 			if (g !== gen) throw unloaded("Waker");
 			const m = enter();
-			s.d++;
-			w[`${space}_call`](drop, data);
-			s.d--;
-			leave(m);
+			try {
+				s.d++;
+				w[`${space}_call`](drop, data);
+				s.d--;
+			} finally {
+				leave(m);
+			}
 		},
 	};
 	wakers.register(waker, [drop, data, g], waker);
@@ -1360,7 +1372,8 @@ export function readyWith<T>(value: () => T): Call<T> {
 }
 
 function settle(f: Foreign, rejected: boolean, outcome: unknown): void {
-	if (f.done) return;
+	// Given to an unloaded instance, which nothing of it reaches, so neither does its outcome.
+	if (f.done || f.g !== gen) return;
 	if (f.payload || (f.set !== undefined && !rejected)) {
 		f.rejected = rejected;
 		f.settled = outcome;
@@ -1371,12 +1384,15 @@ function settle(f: Foreign, rejected: boolean, outcome: unknown): void {
 	}
 	f.done = true;
 	const { wake, data } = f;
-	if (data === NULL || aborted !== undefined || f.g !== gen) return;
+	if (data === NULL || aborted !== undefined) return;
 	const m = enter();
-	s.d++;
-	w[`${space}_call`](wake, data);
-	s.d--;
-	leave(m);
+	try {
+		s.d++;
+		w[`${space}_call`](wake, data);
+		s.d--;
+	} finally {
+		leave(m);
+	}
 	release(f);
 }
 
@@ -1386,10 +1402,13 @@ function release(f: Foreign): void {
 	const { drop, data } = f;
 	f.data = NULL;
 	const m = enter();
-	s.d++;
-	w[`${space}_call`](drop, data);
-	s.d--;
-	leave(m);
+	try {
+		s.d++;
+		w[`${space}_call`](drop, data);
+		s.d--;
+	} finally {
+		leave(m);
+	}
 }
 
 /** Write at `dst` `reader`, lent to Rust for the running call. */
@@ -1564,10 +1583,13 @@ class Pending<T> {
 		wakes.delete(this.t);
 		if (!live()) return;
 		const m = enter();
-		s.d++;
-		w[this.free](f);
-		s.d--;
-		leave(m);
+		try {
+			s.d++;
+			w[this.free](f);
+			s.d--;
+		} finally {
+			leave(m);
+		}
 	}
 
 	cancel(): void {
@@ -1738,6 +1760,10 @@ export async function load(source: Source, glue: Glue): Promise<void> {
 	// Taken before the first await, so a second load meanwhile is refused; given back on a
 	// failure, so a load after one may succeed.
 	loading = true;
+	// What a call meanwhile left, as one after `unload` that trips on the unloaded exports
+	// past its `s.d++`, is no instance's.
+	aborted = undefined;
+	s.d = 0;
 	try {
 		await instantiate(source, glue);
 		loaded = true;
