@@ -2,8 +2,10 @@
 
 ## Goal
 
-Work that `moq` (and `kixel-ai/code`) is waiting on now:
-- [rust2-ffi](/ffi/README.md): [ffi-split](/quest/m1/ffi-split/README.md) (stable per-language crates over `rust2-ir`), [ffi-refs](/quest/m1/ffi-refs/README.md) (core `std_ref` ABI, extractor region rules, C backend, and lazy iterators), [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) (per-language `Ref`/`RefMut` migration wired directly into each split crate), [ffi-rs](/quest/m1/ffi-rs/README.md) (`mut-containers`, `hash-keys`, `moq-packages`), and v1 FFI correctness/runtime fixes.
+Work that `moq`, `moq.pro`, `rind`, and `kixel-ai/code` are waiting on now:
+- [rust2-ffi](/ffi/README.md): [ffi-split](/quest/m1/ffi-split/README.md) (stable per-language crates over `rust2-ir`), [ffi-refs](/quest/m1/ffi-refs/README.md) (core `std_ref` ABI, extractor region rules, C backend, and lazy iterators), [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) (minimal per-language `std_ref` migration wired directly into each split crate; additive sugar split to [m2/ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md)), [ffi-rs](/quest/m1/ffi-rs/README.md) (`mut-containers`, `hash-keys`, `moq-packages`), [ffi-release-lto-time](/quest/m1/ffi-release-lto-time.md), [ts-decouple-ffi-ci](/quest/m1/ts-decouple-ffi-ci.md), and v1 FFI correctness/runtime fixes.
+- [rust-pure](/quest/m1/rust-pure/README.md): MIR reachability verifier proving pure crates (no syscalls, timers, I/O, or OS RNG) and panic-free parsers (`--deny-panic` + optional LLVM-IR bounds proof) for `moq`, `moq.pro`, and `rind`.
+- [rust-wire](/quest/m1/rust-wire/README.md): zero-config `serde` + `axum` route extraction to OpenAPI 3.1 JSON (replacing `utoipa`/`schemars` in `moq.pro/rs/api`) and a `wire.json` backward-compatibility lock for `moq.pro` and `moq`.
 - [web](/quest/m1/web/README.md) (`unload()`, `+simd128`, `@rust2/std` Web Platform ergonomics, and Web Streams adapters) and [rust2-wasm](/quest/m1/wasm/README.md) (unblocked `dom-boundary-bench` guiding browser crate splits before further `rust2-ts` work).
 - [rust2-release](/release/README.md): PR-based `fix`/`additive`/`breaking` release flows replacing `release-plz`.
 - [vango](/quest/m1/vango/README.md): stock-`rustc` Cargo replacement, unified profiles, local canonical-mount seeded incremental, single-binary test linking, `vango test` (folding in `swole test`), foreign-action CAS caching, traced CI dispatch, and merge-queue verdict reuse.

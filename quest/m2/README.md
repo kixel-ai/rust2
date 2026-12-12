@@ -3,9 +3,10 @@
 ## Goal
 
 Research with a named consumer and non-blocking post-v1 improvements:
+- [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md) (6-language scoped-borrow, iterator, error, and TypeScript sugar split out of `m1/ffi-native-surfaces`), [ffi-dev-skip-leaf-mir](/quest/m2/ffi-dev-skip-leaf-mir.md), and non-ABI FFI follow-ups ([ts-disposable-lint](/quest/m2/ts-disposable-lint.md), `ffi-callback-borrowed-object`, `frame-delivery`, and waiting `private-field-value` on draft PR `#1133`).
+- [mir-cancel-safety](/quest/m2/mir-cancel-safety.md) (native `rustc_driver` MIR `Yield` instrumentation for exhaustive async cancellation testing on `moq` and `moq.pro`) and [rust-wire-ts-client](/quest/m2/rust-wire-ts-client.md) (direct TypeScript types and typed `fetch` client over `rust-wire`'s IR).
+- [mir-vm](/quest/m2/mir-vm/README.md) Stage 1 + deterministic `kio`/`tokio::sync` async shims ([async-shims](/quest/m2/mir-vm/async-shims.md)), remaining `vango` follow-ups (`vango-wasm-proc-macros`, `vango-tailscale-seeds`, [vango-share-exec](/quest/m2/vango-share-exec.md)), [lite-mono-bloat](/quest/m2/lite-mono-bloat.md), [driver-unify](/quest/m2/driver-unify.md), and [nix-release-gap](/quest/m2/nix-release-gap.md).
 - [ts-simplify](/quest/m2/ts-simplify/README.md) (aligning `rust2-ts` crate boundaries with `@rust2/std` ABI 2, gated on [dom-boundary-bench](/quest/m1/wasm/dom-boundary-bench.md)) and [prebuilt `rust2-ts` releases](/quest/m2/ts-release/README.md), plus shared [release-multi-workspace](/quest/m2/release-multi-workspace.md) and [release-api-diff](/quest/m2/release-api-diff.md).
-- [mir-vm](/quest/m2/mir-vm/README.md) Stage 1 (direct MIR VM and safe no-borrowck tier for `vango`), remaining `vango` follow-ups (`vango-wasm-proc-macros`, `vango-tailscale-seeds`), and [nix-release-gap](/quest/m2/nix-release-gap.md).
-- Non-ABI FFI follow-ups ([ts-disposable-lint](/quest/m2/ts-disposable-lint.md), `ffi-callback-borrowed-object`, `frame-delivery`, and waiting `private-field-value` on draft PR `#1133`).
 
 ## Plan
 

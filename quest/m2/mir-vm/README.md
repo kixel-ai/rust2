@@ -20,7 +20,7 @@ Settled with the maintainer on 2026-12-09 in the post-`#1554` reconciliation `/q
 
 Settled with the maintainer on 2026-12-09 in the post-PR `#1554` to `#1559` consolidation `/quest-plan`:
 
-- ✅ **Keep `mir-vm` pure/sync without hybrid native `.so` or MIR-to-Cranelift JIT:** keep `driver/vm`'s generational slot-arena strictly pure/sync and let [vango's ELF splicer](/quest/m3/vango-elf-splicing.md) handle `unsafe`, FFI, `tokio`, and heavy-loop suites natively with zero ABI boundary (rejected: adding an opt-in hybrid `libdeps_3p.so` FFI bridge or in-process `cranelift-jit` inside `driver/vm`).
+- ✅ **Keep `mir-vm` free of native `.so` bridges and Cranelift JIT, adding deterministic single-threaded async shims (amended 2026-12-12):** keep `driver/vm`'s generational slot-arena free of native `.so` FFI bridges, real OS threads, and in-process `cranelift-jit` (leaving native I/O, FFI, and multi-threaded suites to native `vango test` / [vango's ELF splicer](/quest/m3/vango-elf-splicing.md)), while adding deterministic single-threaded `kio` + `tokio::sync` + virtual-clock shims in [async-shims](/quest/m2/mir-vm/async-shims.md) so `vango test --yolo` / `--mir` also covers `moq-net --features async` and `moq.pro` async unit tests (rejected: native `.so` FFI bridge; in-process `cranelift-jit`; `mir-vm`-based model checking duplicating `klaw`).
 
 Spike baseline (2026-12-09, `nightly-2026-11-12`, `perf stat -e instructions:u` + `user+sys` CPU):
 

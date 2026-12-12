@@ -184,7 +184,7 @@ Instructions are in billions, against `nightly-skip` (`nightly` without `kio-mac
   - 1 more is the same kind: `moq-relay`'s `shutdown_signal::a_failed_startup_leaves_the_signals_alone` re-runs its own test binary with `--exact` as a child and sees it die with SIGTERM instead of exiting normally.
   - 2 fail at an unexpected error whose cause was not traced: `moq-relay`'s `bitrate_caps::tokio_window_opens_once_admitted` (a `write` that `expect`s `Ok`) and `websocket::tests::axum_ws_rejects_unsupported_subprotocols` (an unexpected `ResetWithoutClosingHandshake`).
   - 20 fail at a panic their tests exercise on purpose (names such as `a_panicking_member_stops_its_siblings` and `a_panic_is_contained_and_counted`): 9 in kio, moq-json, and moq-net, 4 in moq-relay, and 7 in moq-tokio. They were not audited one by one.
-  - `test-run` passes at the same instruction count as `nightly-skip` despite the 31 failures, so no unwind lane is costed here; [vango's](/quest/m3/vango-unwind-lane.md) must add one for these.
+  - `test-run` passes at the same instruction count as `nightly-skip` despite the 31 failures, so no unwind lane is costed here (`moq` subsequently rejected `-Z panic-abort-tests` in [moq-dev/moq#11316](https://github.com/moq-dev/moq/issues/11316) and the `vango-unwind-lane` quest was dropped).
 
 ## Blaze before its rename
 
