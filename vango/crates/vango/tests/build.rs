@@ -200,6 +200,27 @@ fn worktrees_share_only_relocatable_actions() {
 	let first = harness.root.clone();
 	let second = fixture::write(&first.with_file_name("second"));
 	for root in [&first, &second] {
+		fs::create_dir(root.join(".cargo")).unwrap();
+		fs::write(root.join(".cargo/config.toml"), "[profile.dev]\ndebug=2\n").unwrap();
+		// Proc macros can read the path without going through rustc's env! tracking.
+		let macros = root.join("macros/src/lib.rs");
+		let source = fs::read_to_string(&macros).unwrap();
+		fs::write(
+			macros,
+			source
+				+ r#"
+#[proc_macro]
+pub fn manifest(_: TokenStream) -> TokenStream {
+	format!("{:?}",std::env::var("CARGO_MANIFEST_DIR").unwrap()).parse().unwrap()
+}
+"#,
+		)
+		.unwrap();
+		fs::write(
+			root.join("macros/src/main.rs"),
+			r#"fn main() { println!("{}", macros::manifest!()); }"#,
+		)
+		.unwrap();
 		fs::write(
 			root.join("app/build.rs"),
 			r#"
@@ -224,16 +245,34 @@ fn main() {
 	let args = ["build", "--workspace", "-v"];
 	harness.vango(&args);
 	harness.root = second;
+	let producing_root = first.canonicalize().unwrap();
 	fs::remove_dir_all(first).unwrap();
 	let output = harness.vango(&args);
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(stderr.contains("Cached compiling lib `dep`"), "{stderr}");
 	assert!(stderr.contains("Cached running the build script of sys"), "{stderr}");
+	let dep = fs::read_dir(harness.root.join("target/vango/debug/deps"))
+		.unwrap()
+		.map(|entry| entry.unwrap().path())
+		.find(|p| {
+			p.file_name().unwrap().to_string_lossy().starts_with("libdep-")
+				&& p.extension().is_some_and(|e| e == "rlib")
+		})
+		.unwrap();
+	assert!(
+		memchr::memmem::find(&fs::read(dep).unwrap(), producing_root.as_os_str().as_encoded_bytes()).is_none(),
+		"restored debug info references the deleted worktree"
+	);
 	assert_eq!(
 		Path::new(harness.app().trim()).canonicalize().unwrap(),
 		harness.root.join("app").canonicalize().unwrap()
 	);
 
+	let expanded = run(&harness.root.join("target/vango/debug/macros"));
+	assert_eq!(
+		Path::new(expanded.trim()).canonicalize().unwrap(),
+		harness.root.join("macros").canonicalize().unwrap()
+	);
 	// This checkout's own source must be read, including after the old checkout disappears.
 	fs::write(harness.root.join("dep/src/lib.rs"), "pub fn speed() -> bool { false }").unwrap();
 	let output = harness.vango(&args);

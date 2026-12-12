@@ -212,7 +212,7 @@ impl Inputs<'_> {
 		extra: &[Digest],
 	) -> Result<Digest> {
 		let mut hasher = Hasher::new();
-		hasher.update(b"vango-invocation-v2\0");
+		hasher.update(b"vango-invocation-v3\0");
 		field(&mut hasher, kind.as_bytes());
 		field(&mut hasher, self.path(&invocation.program)?.as_bytes());
 		field(&mut hasher, self.path(&invocation.cwd)?.as_bytes());
@@ -221,6 +221,7 @@ impl Inputs<'_> {
 		for arg in &invocation.args {
 			let path = match previous {
 				"--out-dir" => Some(("", arg.as_str())),
+				"--remap-path-prefix" => arg.strip_suffix("=.").map(|from| ("=.", from)),
 				"--extern" => arg.split_once('='),
 				"-L" => arg.strip_prefix("dependency=").map(|p| ("dependency", p)),
 				"-C" => arg.strip_prefix("incremental=").map(|p| ("incremental", p)),
@@ -263,8 +264,8 @@ impl Inputs<'_> {
 		inputs.matches(|name| self.rehash(name, &mut latest))
 	}
 
-	/// A script can print absolute link directives or write the producer's paths into generated
-	/// sources. Those results must only be reused at the same physical location.
+	/// Scripts and macro expansions can embed absolute paths without declaring a dependency.
+	/// Search bounded chunks with overlap so even a path crossing a buffer boundary is seen.
 	pub fn embedded(&self, stdout: &[u8], files: &[PathBuf]) -> io::Result<bool> {
 		use std::io::Read;
 		let roots = [

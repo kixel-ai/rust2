@@ -99,7 +99,14 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		.read(true)
 		.append(true)
 		.open(layout.dest.join(".lock"))?;
-	lock.lock().context("locking the vango output directory")?;
+	match lock.try_lock() {
+		Ok(()) => {}
+		Err(fs::TryLockError::WouldBlock) => {
+			eprintln!("Blocking waiting for file lock on {}", layout.dest.display());
+			lock.lock().context("locking the vango output directory")?;
+		}
+		Err(fs::TryLockError::Error(error)) => return Err(error).context("locking the vango output directory"),
+	}
 	for dir in [
 		&layout.deps,
 		&layout.build,
@@ -343,6 +350,20 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			origin: Origin::Fresh,
 		});
 	}
+	// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
+	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
+	let suffix = format!("-{meta}");
+	let sidecar = format!("{suffix}.");
+	for entry in fs::read_dir(&out_dir)? {
+		let entry = entry?;
+		let name = entry.file_name();
+		if let Some(name) = name.to_str()
+			&& name.contains(&sidecar)
+			&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo"))
+		{
+			fs::remove_file(entry.path())?;
+		}
+	}
 	if let Some(restored) = context.cache.fetch(key, &inputs, &out_dir)? {
 		let warned = replay(&restored.diagnostics)?;
 		let files = restored.files;
@@ -364,7 +385,6 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		bail!("rustc failed with {}", finished.status);
 	}
 	let warned = warned(&finished.stderr)?;
-	let suffix = format!("-{meta}");
 	let mut files = Vec::new();
 	for entry in fs::read_dir(&out_dir)? {
 		let entry = entry?;
@@ -387,7 +407,11 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	files.sort();
 	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
 	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;
-	let names = inputs.dep_info(&text, &invocation.cwd)?;
+	let mut names = inputs.dep_info(&text, &invocation.cwd)?;
+	// A proc macro can embed a path via std::env::var without an env-dep in dep-info.
+	if inputs.embedded(&[], &files)? {
+		names.insert("location".into());
+	}
 	let digest = files_digest(&out_dir, &files)?;
 	if let Some(observed) = inputs.observe(names, started)? {
 		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;

@@ -246,7 +246,13 @@ pub fn compile(
 	for dir in native_dirs(deps) {
 		args.extend(["-L".into(), dir]);
 	}
-	args.extend_from_slice(&session.toolchain.rustflags);
+	// Restricting remapping to debuginfo still leaves the original checkout in rmeta.
+	// Keep an explicit caller policy intact and pin any remaining literal paths on publication.
+	let flags = &session.toolchain.rustflags;
+	if !flags.iter().any(|f| f.starts_with("--remap-path-")) {
+		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(&workspace.root)?)]);
+	}
+	args.extend_from_slice(flags);
 
 	Ok(Invocation {
 		program: session.toolchain.rustc.clone(),
