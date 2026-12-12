@@ -15,7 +15,8 @@ Non-goals:
   ([#1655](https://github.com/kixel-ai/rust2/pull/1655)).
 - Native hardware codecs (VideoToolbox, Media Foundation, VA-API, NVENC,
   MediaCodec). `moq-video` keeps its own.
-- A codec in WASM or TypeScript, and exporting the crate through `rust2-ffi`.
+- A codec in the browser build, and exporting the crate through `rust2-ffi`.
+  WASI builds take the native backend, codecs included.
 - Migrating any moq crate.
 
 ## Plan
@@ -41,9 +42,10 @@ platform-selected API.
   config.
 - Every other target, including WASI, gets the native backend.
 - Each backend's dependencies are target-gated, so a native build never pulls in
-  wasm-bindgen and a browser build never pulls in a codec. When the
-crate graduates to its own repository, follow the charter in
-[the questline](/quest/README.md).
+  wasm-bindgen and a browser build never pulls in a codec.
+
+The crate graduates as the `## Waiting` answer below says, following the
+charter in [the questline](/quest/README.md).
 
 **Shape.** Use short module-scoped names:
 `video::{Chunk, Frame, Decoder, Decoded, DecoderConfig, Encoder, Encoded, EncoderConfig}`
@@ -132,7 +134,8 @@ Do not paper over it in the report.
     `web-codecs` 0.4 (Recommended) - a crate change and the rust2-ts gaps it
     exposes land in one PR, gated by the native report and the TypeScript
     snapshot, with the Chromium runs nightly. Graduating into web-rs leaves
-    one crate long-term.
+    one crate long-term. Web APIs beyond WebCodecs would then become sibling
+    web-rs crates.
   - Add native backends to `web-codecs` as 0.4 in kixelated/web-rs - this
     avoids a second crate for the same purpose, but each rust2-ts fix needs a
     cross-repo pin bump, and web-rs's CI cannot run the translated build.
