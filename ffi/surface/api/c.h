@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x768ae6203d020809ULL)
+#define API_CONTRACT ((uint64_t)0xef911abef7c8ced7ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -3126,6 +3126,27 @@ uint32_t api_unwound(void);
 size_t api_measured(size_t (*f)(void *data), void *f_data);
 ptrdiff_t api_negated(ptrdiff_t (*f)(void *data), void *f_data);
 uint32_t api_lettered(uint32_t (*f)(void *data), void *f_data);
+typedef struct api_lettered_soon_future api_lettered_soon_future;
+API_MUST_USE api_lettered_soon_future *api_lettered_soon(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), std_status *status);
+API_MUST_USE std_poll api_lettered_soon_start(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_soon_future **future, std_status *status);
+API_MUST_USE std_poll api_lettered_soon_poll(api_lettered_soon_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_lettered_soon_future_free(api_lettered_soon_future *future);
+API_MUST_USE api_lettered_soon_future *api_lettered_soon_homed(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), std_status *status);
+API_MUST_USE std_poll api_lettered_soon_start_homed(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_soon_future **future, std_status *status);
+typedef struct api_lettered_later_future api_lettered_later_future;
+API_MUST_USE api_lettered_later_future *api_lettered_later(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), std_status *status);
+API_MUST_USE std_poll api_lettered_later_start(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_later_future **future, std_status *status);
+API_MUST_USE std_poll api_lettered_later_poll(api_lettered_later_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_lettered_later_future_free(api_lettered_later_future *future);
+API_MUST_USE api_lettered_later_future *api_lettered_later_homed(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), std_status *status);
+API_MUST_USE std_poll api_lettered_later_start_homed(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_later_future **future, std_status *status);
+typedef struct api_lettered_with_local_future api_lettered_with_local_future;
+API_MUST_USE api_lettered_with_local_future *api_lettered_with_local(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data));
+API_MUST_USE std_poll api_lettered_with_local_start(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_with_local_future **future);
+API_MUST_USE std_poll api_lettered_with_local_poll(api_lettered_with_local_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_lettered_with_local_future_free(api_lettered_with_local_future *future);
+API_MUST_USE api_lettered_with_local_future *api_lettered_with_local_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data));
+API_MUST_USE std_poll api_lettered_with_local_start_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_with_local_future **future);
 uint32_t api_bumped(uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out);
 size_t api_stretched(api_Stretch stretch);
 API_MUST_USE bool api_halve(uint32_t v, uint32_t *out);

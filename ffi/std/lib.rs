@@ -59,9 +59,9 @@ mod relay;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
 use thread::Dropped;
-pub use thread::Thread;
 #[cfg(test)]
 pub use thread::act;
+pub use thread::{Raised, Thread};
 mod future;
 #[allow(
 	unused_imports,
