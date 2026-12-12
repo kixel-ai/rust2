@@ -1181,7 +1181,14 @@ fn encoder() {
 	let glue = scratch().join("encoder").join("glue");
 	let (wasm, out) = overlapped(
 		|| {
-			let wasm = native("encoder", &out_of("encoder"), &workspace, "encoder-fixture", &[], &flags);
+			let wasm = native(
+				"encoder",
+				&out_of("encoder"),
+				&workspace,
+				"encoder-fixture",
+				&[],
+				&flags,
+			);
 			let status = Command::new("wasm-bindgen")
 				.args(["--target", "web", "--out-dir"])
 				.arg(&glue)
