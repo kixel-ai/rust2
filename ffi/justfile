@@ -676,18 +676,21 @@ swift-std:
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/swift-std
+    # std.h's clang module, beside std.h as an export's include/rust2 holds them, apart from
+    # $out: clang reads every module map in the subdirectories of a search path such as $out,
+    # where this one would define CRust2Std again beside the export's.
+    c=target/swift-std-c
     # Built once for each source and compiler, each its own assignment so a failure stops here.
     # macOS has shasum, not coreutils' sha256sum, outside the dev shell, as the nightly runs it.
     if [ "$(uname)" = Darwin ]; then sha=(shasum -a 256); else sha=(sha256sum); fi
     digest=$(cat runtime/std.swift c/runtime/std.h runtime/module.modulemap | "${sha[@]}")
     compiler=$(swiftc --version 2>&1)
     stamp="$digest $compiler"
-    [ "$(cat "$out/stamp" 2> /dev/null)" != "$stamp" ] || exit 0
-    rm -rf "$out"
-    # std.h's clang module, beside std.h as an export's include/rust2 holds them.
-    mkdir -p "$out/include"
-    cp c/runtime/std.h runtime/module.modulemap "$out/include/"
-    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 -O -parse-as-library -module-name Rust2Std -emit-module -emit-module-path "$out/Rust2Std.swiftmodule" -emit-library -static -I "$out/include" runtime/std.swift -o "$out/libRust2Std.a"
+    [ "$(cat "$out/stamp" 2> /dev/null)" != "$stamp" ] || [ ! -f "$c/module.modulemap" ] || exit 0
+    rm -rf "$out" "$c"
+    mkdir -p "$out" "$c"
+    cp c/runtime/std.h runtime/module.modulemap "$c/"
+    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 -O -parse-as-library -module-name Rust2Std -emit-module -emit-module-path "$out/Rust2Std.swiftmodule" -emit-library -static -I "$c" runtime/std.swift -o "$out/libRust2Std.a"
     echo "$stamp" > "$out/stamp"
 
 # Build swift-collections' BasicContainers, which the generated Swift imports, and the modules it imports, at the pinned revision with Swift on PATH, into target/swift-collections/build: a module and a static library each, as its package's manifest for Swift 6.2 builds them.

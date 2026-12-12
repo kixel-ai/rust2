@@ -1188,7 +1188,7 @@ fn std_swift_unsafe_bridge() {
 			"-typecheck",
 		])
 		.arg("-I")
-		.arg(std_swift_dir().join("include"))
+		.arg(manifest_dir().join("target").join("swift-std-c"))
 		.arg(&file);
 		cmd
 	};
