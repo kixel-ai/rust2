@@ -481,8 +481,9 @@ fn not_sync_referent_stays_on_its_thread() {
 }
 
 /// A `Ref` of a `Sync` referent lent from a value that is not `Sync` pins that value, from
-/// any thread, while a direct use of it is refused meanwhile; one of a referent that is not
-/// `Sync` holds it on one thread.
+/// any thread, while a direct `&mut` use of it is refused meanwhile; one of a referent that is
+/// not `Sync` holds it on one thread, beside the pins: `let c = &w.0; let n = &w.1;
+/// spawn(|| *n); c.get()`.
 #[test]
 fn not_sync_root_pins_or_holds() {
 	type Cells = Object<(Cell<u32>, u32)>;
@@ -507,7 +508,9 @@ fn not_sync_root_pins_or_holds() {
 	let cell = lent(true);
 	// SAFETY: as above.
 	let held = unsafe { cell.hold(Use::Shared { sync: false }) }.unwrap();
-	assert_eq!(std::thread::spawn(read).join().unwrap(), Err(Status::Thread));
+	assert_eq!(std::thread::spawn(read).join().unwrap(), Ok(7));
+	// SAFETY: as above.
+	assert!(unsafe { Cells::borrow_mut(root, WHAT) }.is_err());
 	drop(held);
 	assert_eq!(with(cell, false, |c: &Cell<u32>| c.get()), Ok(1));
 }

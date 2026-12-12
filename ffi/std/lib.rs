@@ -1550,7 +1550,8 @@ impl Ticket {
 
 /// This thread's id for [`Object::borrow_local`]: the address of a 2-aligned slot no other
 /// thread, live or exited, ever takes ([`os_thread`]), so it is neither 0 nor a sentinel,
-/// and even, as a pin's count is odd. A home running a call, or a worker a binding's runtime hands a call to,
+/// and even, as the lock's exclusive marks are odd and `refs.rs` tags the low bit. A home
+/// running a call, or a worker a binding's runtime hands a call to,
 /// takes the id of the thread it acts for, which meanwhile takes a stand-in id but in a job
 /// the worker waits on, so no two running threads share an id.
 pub fn thread() -> usize {
@@ -1689,10 +1690,11 @@ impl Node {
 	}
 
 	/// Pin a value that is not `Sync` for a use of a `Sync` handle lent from it, which may
-	/// cross threads: no reference to this value is made, so pins from any threads coexist.
+	/// cross threads: no reference to this value is made, so pins from any threads coexist, and
+	/// with one thread's local borrows.
 	fn acquire_pin(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
 		self.own()?;
-		self.borrow.pin(|| self.me()).map_err(|status| self.met(status))?;
+		self.borrow.pin().map_err(|status| self.met(status))?;
 		self.hold_lender(column, level + 1, true)
 			.inspect_err(|_| self.borrow.unpin())
 	}

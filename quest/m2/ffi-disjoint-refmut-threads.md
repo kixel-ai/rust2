@@ -19,10 +19,6 @@ Implementation:
 - Add actual two-thread positive tests in `ffi/tests/refs.rs` for a `!Sync` root (`[Cell<u32>; 2]`) split into disjoint `RefMut<Cell<u32>>` halves (shared on thread A beside exclusive on thread B, and shared on thread A beside shared on thread B), plus negative controls (direct root use while a half is held, same-half concurrent shared/exclusive use across threads, two aliased shared borrows of the `!Sync` root across threads, and `!Send` halves such as `RefMut<Rc<_>>` staying refused on another thread).
 - Extend `ffi/tests/reclaim.rs` (Loom) to cover concurrent cross-thread uses of disjoint halves against root invalidation and direct-use refusal.
 
-## Required
-
-- [Pins beside a local hold](/quest/m1/ffi-refs/pins-beside-local.md) - lets a `RefMut` use pin a `!Sync` root beside a `&T`'s one-thread hold
-
 ## Closes
 
 - [#1543](https://github.com/kixel-ai/rust2/issues/1543)
