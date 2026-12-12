@@ -3,11 +3,14 @@
 
 mod cache;
 mod cargo;
+mod cc;
 mod compile;
 mod depfile;
 mod link;
+mod native;
 mod roots;
 mod rustc;
+mod script;
 mod state;
 
 use std::{
@@ -22,6 +25,12 @@ fn main() -> ExitCode {
 	let args: Vec<OsString> = env::args_os().collect();
 	if link::invoked(&args) {
 		return link::run(args);
+	}
+	if let Some(chosen) = cc::invoked(&args) {
+		return cc::run(chosen, args);
+	}
+	if let Some(real) = script::invoked(&args) {
+		return script::run(real);
 	}
 	let name = args
 		.first()

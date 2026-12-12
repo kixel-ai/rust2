@@ -36,7 +36,7 @@ impl State {
 		}
 	}
 
-	fn at(dir: PathBuf) -> io::Result<Self> {
+	pub fn at(dir: PathBuf) -> io::Result<Self> {
 		fs::create_dir_all(&dir)?;
 		let memo = fs::OpenOptions::new()
 			.read(true)

@@ -1,0 +1,294 @@
+//! What a build script's run and each C compile it starts share: the roots they rewrite, how they name
+//! and rehash inputs, and their trip through the cache.
+
+use std::{
+	collections::BTreeMap,
+	ffi::OsString,
+	fs, io,
+	path::{Path, PathBuf},
+	sync::Arc,
+};
+
+use vango_cache::{CacheHit, Claim, Digest, Error, Hasher, InputSet, Producer, Submission};
+
+use crate::{cache::Cache, compile, roots::Roots, state::State};
+
+/// The environment an action sees, by name.
+pub type Env = BTreeMap<OsString, OsString>;
+
+/// One action's view of the machine: its roots, its environment, and the digests of its inputs.
+pub struct Action {
+	pub state: State,
+	pub roots: Roots,
+	pub cwd: PathBuf,
+	pub env: Env,
+	/// The roots a worktree owns, which an output naming them ties to that worktree.
+	owned: Vec<(&'static str, PathBuf)>,
+}
+
+impl Action {
+	/// The roots of a build script's environment: its target directory (from `OUT_DIR`), its package's
+	/// directory (the working directory Cargo runs it in), and Cargo's home.
+	pub fn new(env: Env) -> Result<Self, String> {
+		let state = State::open().map_err(|error| format!("opening the shim's directory: {error}"))?;
+		let cwd = std::env::current_dir().map_err(|error| format!("reading the working directory: {error}"))?;
+		let out_dir = cwd.join(env.get(&OsString::from("OUT_DIR")).ok_or("OUT_DIR is not set")?);
+		let target = env.get(&OsString::from("TARGET")).and_then(|target| target.to_str());
+		let target_dir = compile::target_dir(&out_dir, target).map(Path::to_path_buf);
+		let cargo_home = env
+			.get(&OsString::from("CARGO_HOME"))
+			.map(PathBuf::from)
+			.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+		let roots = Roots::new([
+			("target", target_dir.as_deref()),
+			("cwd", Some(cwd.as_path())),
+			("cargo", cargo_home.as_deref()),
+		]);
+		let owned = [("target", target_dir), ("cwd", Some(cwd.clone()))]
+			.into_iter()
+			.filter_map(|(name, path)| Some((name, path?)))
+			.collect();
+		Ok(Self {
+			state,
+			roots,
+			cwd,
+			env,
+			owned,
+		})
+	}
+
+	pub fn var(&self, name: &str) -> Option<&OsString> {
+		self.env.get(&OsString::from(name))
+	}
+
+	/// Whether the package lives under Cargo's home, which every worktree builds identically.
+	pub fn cold(&self) -> bool {
+		let home = self
+			.var("CARGO_HOME")
+			.map(PathBuf::from)
+			.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+		home.is_some_and(|home| self.cwd.starts_with(home))
+	}
+
+	/// The current digest of an input name, `NotFound` when it no longer exists or names a root this
+	/// action lacks.
+	pub fn digest(&self, name: &str) -> io::Result<Digest> {
+		let (kind, value) = name.split_once(':').ok_or(io::ErrorKind::InvalidData)?;
+		match kind {
+			"env" => Ok(self.env_digest(value)),
+			"root" => {
+				let (_, path) = self
+					.owned
+					.iter()
+					.find(|(root, _)| *root == value)
+					.ok_or(io::ErrorKind::NotFound)?;
+				Ok(Hasher::new().update(path.as_os_str().as_encoded_bytes()).finalize())
+			}
+			"file" => self.state.digest(&self.path(value)?),
+			"tree" => tree(&self.state, &self.path(value)?),
+			_ => Err(io::ErrorKind::InvalidData.into()),
+		}
+	}
+
+	fn path(&self, name: &str) -> io::Result<PathBuf> {
+		if !self.roots.resolves(name.as_bytes()) {
+			return Err(io::ErrorKind::NotFound.into());
+		}
+		Ok(PathBuf::from(
+			String::from_utf8(self.roots.expand(name.as_bytes())).expect("tokens expand to UTF-8"),
+		))
+	}
+
+	/// An input path's name: `tree:` for a directory, whose every file is an input, else `file:`.
+	pub fn file_name(&self, path: &Path) -> Option<String> {
+		let path = self.cwd.join(path);
+		let kind = if path.is_dir() { "tree" } else { "file" };
+		Some(format!("{kind}:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+	}
+
+	pub fn env_digest(&self, name: &str) -> Digest {
+		let mut hasher = Hasher::new();
+		match self.var(name) {
+			Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
+			None => hasher.update(b"unset"),
+		};
+		hasher.finalize()
+	}
+
+	/// The worktree-owned roots whose raw path the bytes hold.
+	pub fn named(&self, bytes: &[u8]) -> Vec<&'static str> {
+		self.owned
+			.iter()
+			.filter(|(_, path)| {
+				let raw = path.as_os_str().as_encoded_bytes();
+				!raw.is_empty() && bytes.windows(raw.len()).any(|window| window == raw)
+			})
+			.map(|(name, _)| *name)
+			.collect()
+	}
+
+	/// Add a `root:` input for each named root, so the result only serves an action with the same root.
+	pub fn tie<'a>(
+		&self,
+		roots: impl IntoIterator<Item = &'a str>,
+		inputs: &mut BTreeMap<String, Digest>,
+	) -> io::Result<()> {
+		for root in roots {
+			let name = format!("root:{root}");
+			let digest = self.digest(&name)?;
+			inputs.insert(name, digest);
+		}
+		Ok(())
+	}
+
+	/// Tie the result to each worktree-owned root an output names raw, as text a script generates may.
+	pub fn embedded(&self, bytes: &[u8], inputs: &mut BTreeMap<String, Digest>) -> io::Result<()> {
+		self.tie(self.named(bytes), inputs)
+	}
+}
+
+/// The key of an invocation's result given the inputs it read.
+pub fn key(invocation: Digest, inputs: &InputSet) -> Digest {
+	let mut hasher = Hasher::new();
+	hasher.update(invocation.as_bytes());
+	for (name, digest) in &inputs.0 {
+		hasher
+			.update(&(name.len() as u64).to_le_bytes())
+			.update(name.as_bytes())
+			.update(digest.as_bytes());
+	}
+	hasher.finalize()
+}
+
+/// Where a lookup left an action.
+pub enum Found {
+	Hit(CacheHit),
+	/// Run it, publishing to the processes waiting on this one when it holds the claim.
+	Miss(Option<Producer>),
+}
+
+/// Look an invocation up, and for a cold one, wait on another process already running it.
+pub async fn find(action: &Arc<Action>, cache: &Cache, invocation: Digest, cold: bool) -> Found {
+	match lookup(action, cache, invocation).await {
+		Ok(Some(hit)) => return Found::Hit(hit),
+		Ok(None) => {}
+		Err(error) => compile::warn(&error),
+	}
+	if !cold {
+		return Found::Miss(None);
+	}
+	match cache.claim(invocation).await {
+		Ok(Some(Claim::Produce(producer))) => Found::Miss(Some(producer)),
+		Ok(Some(Claim::Wait(waiter))) => {
+			let action = action.clone();
+			match waiter.wait(move |name| action.digest(name)).await {
+				Ok(Some(hit)) => Found::Hit(hit),
+				Ok(None) => Found::Miss(None),
+				Err(error) => {
+					compile::warn(&error);
+					Found::Miss(None)
+				}
+			}
+		}
+		Ok(None) => Found::Miss(None),
+		Err(error) => {
+			compile::warn(&error);
+			Found::Miss(None)
+		}
+	}
+}
+
+async fn lookup(action: &Action, cache: &Cache, invocation: Digest) -> vango_cache::Result<Option<CacheHit>> {
+	for set in cache.input_sets(invocation).await? {
+		// An input another worktree read that this one cannot rules out only that observation.
+		if set.matches(|name| action.digest(name)).unwrap_or(false)
+			&& let Some(hit) = cache.lookup(key(invocation, &set)).await?
+		{
+			return Ok(Some(hit));
+		}
+	}
+	Ok(None)
+}
+
+/// Store a result, warning when the daemon refuses it. The action already succeeded either way.
+pub async fn store(cache: &Cache, producer: Option<Producer>, submission: Submission, what: &str) {
+	let stored = match producer {
+		Some(producer) => producer.publish(submission).await.map(drop),
+		None => cache.commit(submission).await.map(drop),
+	};
+	match stored {
+		Ok(()) | Err(Error::Busy) => {}
+		Err(error) => eprintln!("vango-shim: not caching {what}: {error}"),
+	}
+}
+
+/// Every regular file under a directory, by its path relative to it, or why the tree cannot be stored
+/// whole: a symlink, special file, or empty directory, none of which the cache restores.
+pub fn files(dir: &Path) -> Result<Vec<String>, String> {
+	let mut files = Vec::new();
+	walk(dir, "", &mut files)?;
+	files.sort();
+	Ok(files)
+}
+
+fn walk(dir: &Path, prefix: &str, files: &mut Vec<String>) -> Result<(), String> {
+	let mut empty = true;
+	for entry in fs::read_dir(dir).map_err(|error| format!("listing {}: {error}", dir.display()))? {
+		empty = false;
+		let entry = entry.map_err(|error| format!("listing {}: {error}", dir.display()))?;
+		let name = entry
+			.file_name()
+			.into_string()
+			.map_err(|name| format!("{} is not UTF-8", Path::new(&name).display()))?;
+		let relative = format!("{prefix}{name}");
+		let kind = entry.file_type().map_err(|error| error.to_string())?;
+		if kind.is_dir() {
+			walk(&entry.path(), &format!("{relative}/"), files)?;
+		} else if kind.is_file() {
+			files.push(relative);
+		} else {
+			return Err(format!("{} is not a regular file", entry.path().display()));
+		}
+	}
+	if empty && !prefix.is_empty() {
+		return Err(format!("{} is an empty directory", dir.display()));
+	}
+	Ok(())
+}
+
+/// A directory's digest: every file's relative name and content digest, as Cargo checks a
+/// `rerun-if-changed` directory by every file in it.
+fn tree(state: &State, dir: &Path) -> io::Result<Digest> {
+	if !dir.is_dir() {
+		return Err(io::ErrorKind::NotFound.into());
+	}
+	let mut hasher = Hasher::new();
+	let mut stack = vec![(dir.to_path_buf(), String::new())];
+	let mut names = Vec::new();
+	while let Some((path, name)) = stack.pop() {
+		for entry in fs::read_dir(&path)? {
+			let entry = entry?;
+			let child = format!("{name}/{}", entry.file_name().to_string_lossy());
+			if entry.file_type()?.is_dir() {
+				stack.push((entry.path(), child));
+			} else {
+				names.push((child, entry.path()));
+			}
+		}
+	}
+	names.sort();
+	for (name, path) in names {
+		hasher
+			.update(&(name.len() as u64).to_le_bytes())
+			.update(name.as_bytes());
+		match state.digest(&path) {
+			Ok(digest) => hasher.update(digest.as_bytes()),
+			// A symlink to nowhere or a special file counts by its name alone.
+			Err(_) => hasher.update(b"other"),
+		};
+	}
+	Ok(hasher.finalize())
+}
+
+#[cfg(test)]
+mod test;

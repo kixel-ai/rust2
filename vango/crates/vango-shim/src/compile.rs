@@ -29,6 +29,9 @@ use crate::{
 /// Bumped when the key or stored layout changes meaning.
 const VERSION: &str = "vango-shim/2";
 
+/// The parts of a Nix compiler or linker wrapper's variable names that change what it runs or passes.
+pub const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
+
 /// How the key hashes an environment variable rustc, a proc macro, or, for a crate that `links`, a linker
 /// driver may read without a dep-info record, or `None` for one it ignores.
 fn keyed_env(name: &str, links: bool) -> Option<Keying> {
@@ -44,7 +47,6 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 		"_LINK_",
 		"ZERO_AR_DATE",
 	];
-	const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
 	// Cargo's own variables locate the package and its outputs. The linker driver's, such as `LD_RUN_PATH`
 	// or `NIX_LDFLAGS`, can reach the output as an rpath, so they key as written, but only where a linker
 	// runs: a dev shell's per-checkout flags would otherwise split every library crate by worktree.
@@ -76,7 +78,7 @@ pub fn run(call: Call) -> ExitCode {
 		return replace(command(&call));
 	}
 	match Session::new(&call, &unit) {
-		Ok(session) => session.run(),
+		Ok(session) => crate::script::install(&unit, session.run()),
 		Err(Uncached::Unsupported) => replace(command(&call)),
 		Err(Uncached::Failed(error)) => {
 			eprintln!("vango-shim: compiling without the cache: {error}");
@@ -257,20 +259,7 @@ impl<'a> Session<'a> {
 			field(digest.as_bytes());
 		}
 
-		// Cargo tags both its target directory and, under `--target`, the target's own directory in it (named
-		// for a target spec file's stem), whose compiles still name the host's directory beside it.
-		let tagged = |dir: &Path| dir.join("CACHEDIR.TAG").is_file();
-		let triple = unit
-			.target
-			.as_deref()
-			.and_then(|target| Path::new(target.strip_suffix(".json").unwrap_or(target)).file_name());
-		let target_dir = out_dir
-			.ancestors()
-			.find(|dir| tagged(dir))
-			.map(|dir| match dir.parent() {
-				Some(parent) if triple.is_some() && dir.file_name() == triple && tagged(parent) => parent,
-				_ => dir,
-			});
+		let target_dir = target_dir(&out_dir, unit.target.as_deref());
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
@@ -748,8 +737,23 @@ fn walk(path: &Path, name: String, files: &mut HashMap<String, Stamp>) -> io::Re
 	Ok(())
 }
 
+/// Cargo's target directory holding an output directory. Cargo tags both it and, under `--target`, the
+/// target's own directory in it (named for a target spec file's stem), whose compiles still name the
+/// host's directory beside it.
+pub fn target_dir<'a>(out_dir: &'a Path, target: Option<&str>) -> Option<&'a Path> {
+	let tagged = |dir: &Path| dir.join("CACHEDIR.TAG").is_file();
+	let triple = target.and_then(|target| Path::new(target.strip_suffix(".json").unwrap_or(target)).file_name());
+	out_dir
+		.ancestors()
+		.find(|dir| tagged(dir))
+		.map(|dir| match dir.parent() {
+			Some(parent) if triple.is_some() && dir.file_name() == triple && tagged(parent) => parent,
+			_ => dir,
+		})
+}
+
 /// A stored output name, refused if it could escape the output directory.
-fn checked(name: &str) -> vango_cache::Result<&str> {
+pub fn checked(name: &str) -> vango_cache::Result<&str> {
 	let path = Path::new(name);
 	if path.is_absolute()
 		|| path
@@ -761,13 +765,13 @@ fn checked(name: &str) -> vango_cache::Result<&str> {
 	Ok(name)
 }
 
-fn read_all(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
+pub fn read_all(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
 	let mut bytes = Vec::new();
 	reader.read_to_end(&mut bytes)?;
 	Ok(bytes)
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 	let mut staged = tempfile::Builder::new()
 		.prefix(".vango-")
 		.tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
@@ -777,7 +781,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Copy a child's stream to ours as it arrives, so Cargo sees rustc's artifact notices live, and keep it.
-fn tee(
+pub fn tee(
 	mut from: impl Read + Send + 'static,
 	mut to: impl Write + Send + 'static,
 ) -> thread::JoinHandle<io::Result<Vec<u8>>> {
@@ -799,7 +803,7 @@ fn tee(
 /// Wait for the compiler, with the user plus system time it and the children it waited for spent, which
 /// leaves out the shim's own earlier children, such as its sysroot probe.
 #[cfg(unix)]
-fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
+pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
 	use std::os::unix::process::ExitStatusExt;
 	let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
 	let mut status = 0;
@@ -825,12 +829,12 @@ fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus
 }
 
 #[cfg(not(unix))]
-fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
+pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
 	Ok((child.wait()?, Duration::ZERO))
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
-fn warn(error: &Error) {
+pub fn warn(error: &Error) {
 	if !matches!(error, Error::Busy) {
 		eprintln!("vango-shim: compiling without the cache: {error}");
 	}

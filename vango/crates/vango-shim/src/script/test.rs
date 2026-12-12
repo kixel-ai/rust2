@@ -1,0 +1,99 @@
+use super::*;
+
+#[test]
+fn parses_both_directive_spellings() {
+	let directives = Directives::parse(
+		"cargo:rerun-if-changed=src/a.c\ncargo::rerun-if-env-changed=CC\nnot a directive\ncargo::rustc-link-lib=static=a\ncargo::rerun-if-changed=include\n",
+	);
+	assert_eq!(
+		directives,
+		Directives {
+			changed: vec!["src/a.c".into(), "include".into()],
+			env: vec!["CC".into()],
+		}
+	);
+}
+
+#[test]
+fn finds_the_script_beside_its_trampoline() {
+	let dir = tempfile::tempdir().unwrap();
+	let build = dir.path().join("build/app-0a1b");
+	fs::create_dir_all(&build).unwrap();
+	fs::write(build.join("build_script_build-0a1b.real"), "").unwrap();
+	let run = |name: &str| invoked(&[build.join(name).into_os_string()]);
+	assert_eq!(
+		run("build-script-build"),
+		Some(build.join("build_script_build-0a1b.real"))
+	);
+	assert_eq!(
+		run("build_script_build-0a1b"),
+		Some(build.join("build_script_build-0a1b.real"))
+	);
+	assert_eq!(run("vango-shim"), None);
+	// Arguments mean this is not Cargo running a build script.
+	assert_eq!(invoked(&[build.join("build-script-build").into(), "x".into()]), None);
+}
+
+#[test]
+fn keys_cargos_variables_but_not_its_jobserver() {
+	assert_eq!(keyed_env("CARGO_MANIFEST_DIR"), Some(Keying::Located));
+	assert_eq!(keyed_env("DEP_SQLITE3_INCLUDE"), Some(Keying::Located));
+	assert_eq!(keyed_env("OPT_LEVEL"), Some(Keying::Embedded));
+	assert_eq!(keyed_env("CARGO_MAKEFLAGS"), None);
+	assert_eq!(keyed_env("NUM_JOBS"), None);
+	assert_eq!(keyed_env("CC"), None, "left to the script's rerun-if-env-changed");
+}
+
+fn env(vars: &[(&str, &str)]) -> Env {
+	vars.iter().map(|(name, value)| (name.into(), value.into())).collect()
+}
+
+fn compilers(env: &Env) -> BTreeMap<String, String> {
+	serde_json::from_str(env[&OsString::from(cc::COMPILERS)].to_str().unwrap()).unwrap()
+}
+
+fn get<'a>(env: &'a Env, name: &str) -> Option<&'a str> {
+	env.get(&OsString::from(name)).map(|value| value.to_str().unwrap())
+}
+
+#[test]
+fn interposes_the_compilers_cc_would_pick() {
+	let triple = "x86_64-unknown-linux-gnu";
+	let mut native = env(&[("HOST", triple), ("TARGET", triple)]);
+	interpose(&mut native).unwrap();
+	let chosen = compilers(&native);
+	// `cc`'s defaults, through `HOST_*`.
+	let cc = get(&native, "HOST_CC").unwrap();
+	let cxx = get(&native, "HOST_CXX").unwrap();
+	assert!(cc.ends_with("/cc") && cxx.ends_with("/c++"), "{cc} {cxx}");
+	assert_eq!((chosen[cc].as_str(), chosen[cxx].as_str()), ("cc", "c++"));
+
+	// A variable already set stays the one that wins, its wrapper and flags kept.
+	let mut set = env(&[
+		("HOST", triple),
+		("TARGET", triple),
+		("CC", "sccache gcc -m64"),
+		("CXX_x86_64_unknown_linux_gnu", "clang++"),
+	]);
+	interpose(&mut set).unwrap();
+	let chosen = compilers(&set);
+	let cc = get(&set, "CC").unwrap();
+	assert!(cc.ends_with("/gcc"), "{cc}");
+	assert_eq!(chosen[cc], "sccache gcc -m64");
+	assert_eq!(get(&set, "HOST_CC"), None);
+	let cxx = get(&set, "CXX_x86_64_unknown_linux_gnu").unwrap();
+	assert_eq!(chosen[cxx], "clang++");
+
+	// Cross: the target's default is a prefixed compiler the shim does not guess, and LTO through the
+	// linker plugin makes `cc` prefer clang.
+	let mut cross = env(&[("HOST", triple), ("TARGET", "aarch64-unknown-linux-gnu")]);
+	interpose(&mut cross).unwrap();
+	assert!(get(&cross, "TARGET_CC").is_none() && get(&cross, "HOST_CC").is_some());
+	let mut lto = env(&[
+		("HOST", triple),
+		("TARGET", triple),
+		("CARGO_ENCODED_RUSTFLAGS", "-Clinker-plugin-lto"),
+	]);
+	interpose(&mut lto).unwrap();
+	assert!(get(&lto, "HOST_CC").is_none() && get(&lto, cc::COMPILERS).is_none());
+}
