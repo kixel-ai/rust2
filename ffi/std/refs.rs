@@ -15,8 +15,8 @@
 //! allows, and one passed twice to one call is refused.
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
-//! returns, or once the thread it stays on exits, unless it is a `RefMut`'s that lent a
-//! borrow another thread may use. No value owns one and none is freed by C: a
+//! returns, or once the thread it stays on exits, unless a borrow another thread may use is
+//! lent through it. No value owns one and none is freed by C: a
 //! scan of every derived node gives the dead ones back once the free ones run out, and the
 //! pool doubles whenever a scan frees fewer than half, when more than half are live, so past
 //! its first batch it holds fewer than four times as many as ever lived at once. A thread
@@ -100,11 +100,11 @@ pub struct Derived {
 	/// The [`thread`] a `&T` of a value that is not `Sync`, or a `RefMut` of one that is not
 	/// `Send`, stays on, tagged [`ITSELF`] for no other acting as it, or 0 for any.
 	thread: AtomicUsize,
-	/// The slot of the thread a node tagged [`ITSELF`] stays on, else null, which says when
-	/// that thread exits.
+	/// The slot of the thread a node tagged [`ITSELF`] stays on, which says when that thread
+	/// exits, else null, as for one made in that thread's teardown past its exit.
 	slot: AtomicPtr<IdSlot>,
-	/// Whether the node stays past its thread's exit: a `RefMut`'s that lent a borrow
-	/// another thread may use, or one made in its thread's teardown past the exit.
+	/// Whether a borrow another thread may use is lent through the node, which so stays past
+	/// its thread's exit, as do its lenders, kept with it.
 	kept: AtomicBool,
 	/// The thread whose uses hold a `RefMut`'s node while its state has [`ONE`], else 0:
 	/// written only by that thread.
@@ -228,13 +228,14 @@ impl Derived {
 		node.parents[0].set(parents[0]);
 		node.parents[1].set(parents[1]);
 		node.thread.store(thread, Relaxed);
-		// Only this thread makes a node that stays on it itself.
-		let slot = (thread & ITSELF != 0).then(id_slot);
+		// Only this thread makes a node that stays on it itself; one made in its teardown past
+		// the exit is kept, as no slot names it.
+		let slot = (thread & ITSELF != 0).then(id_slot).filter(|slot| !slot.exited());
 		node.slot.store(
 			slot.map_or(std::ptr::null_mut(), |slot| std::ptr::from_ref(slot).cast_mut()),
 			Relaxed,
 		);
-		node.kept.store(slot.is_some_and(IdSlot::exited), Relaxed);
+		node.kept.store(false, Relaxed);
 		let lend = node.lend(0);
 		let generation = node.generation.load(Relaxed) + 1;
 		node.generation.store(generation, Release);
@@ -675,7 +676,11 @@ impl Ref {
 	/// than one, through a join.
 	pub fn new(ptr: *const c_void, len: usize, lends: &[Lend]) -> Self {
 		keep(lends);
-		let lend = join(lends);
+		Self::lent(ptr, len, join(lends))
+	}
+
+	/// A `&T` of `ptr`, `len` long, lent from `lend` alone.
+	fn lent(ptr: *const c_void, len: usize, lend: Lend) -> Self {
 		Self {
 			ptr,
 			len,
@@ -698,7 +703,7 @@ impl Ref {
 			}
 			parents => derive(parents, os_thread() | ITSELF),
 		};
-		Self::new(ptr, len, &[lend])
+		Self::lent(ptr, len, lend)
 	}
 
 	/// A `&mut T` of `ptr`, `len` long, lent from `lends`, with a node of its own, which its uses
@@ -846,13 +851,25 @@ fn away(node: &Derived) -> Status {
 	}
 }
 
-/// Keep past their thread's exit the `RefMut`s among `lends`, which a borrow another thread
-/// may use names.
+/// Keep past their thread's exit the derived nodes a borrow another thread may use is lent
+/// through, from `lends` up: else one staying on that thread, as a `RefMut`'s may, goes then.
 fn keep(lends: &[Lend]) {
-	for &lend in lends {
-		if let Lender::Mut(node) = lender(lend) {
-			node.kept.store(true, Relaxed);
+	let mut walk: Few<Lend> = Few::new();
+	lends.iter().for_each(|&lend| walk.push(lend));
+	while let Some(lend) = walk.pop() {
+		let (Lender::Mut(node) | Lender::Through(node)) = lender(lend) else {
+			continue;
+		};
+		// A node kept had its own lenders kept then, so each is walked once.
+		if node.kept.load(Relaxed) {
+			continue;
 		}
+		// Past a free, this keeps the node's next borrow, which only delays its reclaim.
+		let Some((parents, _)) = node.read(|| lend.stands()) else {
+			continue;
+		};
+		node.kept.store(true, Relaxed);
+		parents.into_iter().flatten().for_each(|lend| walk.push(lend));
 	}
 }
 

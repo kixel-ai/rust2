@@ -897,14 +897,15 @@ fn live_threads_keep_their_nodes() {
 	});
 }
 
-/// `let n: &u32 = &c.1;` of `c: &(Cell<u32>, u32)`, and of `c: RefMut<(Cell<u32>, u32)>`,
-/// both staying on a thread that then exits: `n` is `Send` and `Sync`, so it outlives that
-/// thread while `src` stands, and ends when `src` moves on.
+/// `let n: &u32 = &c.1;` of `c: &(Cell<u32>, u32)`, of `c: RefMut<(Cell<u32>, u32)>`, and of
+/// `c = &mut *m`, a `RefMut` reborrowed from such an `m`, each staying on a thread that then
+/// exits: `n` is `Send` and `Sync`, so it outlives that thread while `src` stands, and ends
+/// when `src` moves on.
 #[test]
 fn sync_parts_outlive_their_thread() {
 	let (cells, src) = (pair(), source());
 	let sent = Sent(src.0);
-	let (n, n_mut) = std::thread::spawn(move || {
+	let (n, n_mut, n_inner) = std::thread::spawn(move || {
 		// SAFETY: as in `Handle::with`.
 		let s = unsafe { Src::borrow(sent.get(), WHAT) }.unwrap();
 		let local = Ref::new_local(cells.get(), 0, &[s.lends()], false);
@@ -918,13 +919,20 @@ fn sync_parts_outlive_their_thread() {
 			let ptr: *const u32 = unsafe { &(*r.ptr.cast::<(Cell<u32>, u32)>()).1 };
 			Ref::new(ptr.cast(), 0, &[held.lends()])
 		};
-		(part(local), part(m))
+		let outer = Ref::new_mut(cells.get(), 0, &[s.lends()], false);
+		let inner = {
+			// SAFETY: as in `with_mut`.
+			let mut held = unsafe { outer.hold(Use::Exclusive) }.unwrap();
+			Ref::new_mut(outer.ptr, 0, &[held.lends_mut()], false)
+		};
+		(part(local), part(m), part(inner))
 	})
 	.join()
 	.unwrap();
 	churn();
 	let read = |n: Ref| with(n, true, |n: &u32| *n);
-	assert_eq!((read(n), read(n_mut)), (Ok(7), Ok(7)));
+	assert_eq!((read(n), read(n_mut), read(n_inner)), (Ok(7), Ok(7), Ok(7)));
 	src.with_mut(|_| ()).unwrap();
-	assert_eq!((read(n), read(n_mut)), (Err(Status::Outlived), Err(Status::Outlived)));
+	let outlived = Err(Status::Outlived);
+	assert_eq!((read(n), read(n_mut), read(n_inner)), (outlived, outlived, outlived));
 }
