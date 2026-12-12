@@ -2714,7 +2714,7 @@ fn mapping<'tcx>(
 				"retain_mut" => format!("retain{lend}"),
 				"dedup" if byte(elem) => "dedup".to_string(),
 				"dedup" => {
-					values.push(super::collections::not_ne_fn(b, elem, span));
+					values.push(super::collections::eq_fn(b, elem, span));
 					"dedupBy".to_string()
 				}
 				"dedup_by" => format!("dedupBy{lend}"),

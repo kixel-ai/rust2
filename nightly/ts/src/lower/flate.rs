@@ -239,11 +239,15 @@ fn zlib_rs_version(tcx: TyCtxt<'_>) -> Option<String> {
 
 /// The zlib-rs version `nightly/ts/flate`'s lockfile pins, which the WASM module is built from.
 fn pinned_zlib_rs() -> &'static str {
-	let lock = include_str!("../../flate/Cargo.lock");
-	let (_, rest) = lock
-		.split_once("name = \"zlib-rs\"\nversion = \"")
+	// By line, which strips a Windows checkout's `\r`.
+	let mut lines = include_str!("../../flate/Cargo.lock").lines();
+	lines
+		.find(|line| *line == "name = \"zlib-rs\"")
 		.expect("the facade's lockfile pins zlib-rs");
-	rest.split_once('"').expect("a quoted version").0
+	lines
+		.next()
+		.and_then(|line| line.strip_prefix("version = \"")?.strip_suffix('"'))
+		.expect("a version after its name")
 }
 
 /// `Compression::level` of `compression`, the level `Compress::new` takes.
