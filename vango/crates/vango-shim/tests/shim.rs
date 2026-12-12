@@ -134,7 +134,7 @@ impl Fixture {
 	fn cargo(&self, ws: &Path, args: &[&str]) -> Output {
 		let mut command = self.command(ws, &env::var("CARGO").unwrap());
 		command.args(args);
-		run(command)
+		self.run(command)
 	}
 
 	/// Cargo through the shim installed as `cargo` ahead of the real one, so it sets the wrapper and
@@ -157,13 +157,25 @@ impl Fixture {
 		command
 	}
 
+	/// Runs a build, then waits for every commit the shim left running after it returned, so the next build
+	/// sees them.
+	fn run(&self, command: impl std::borrow::BorrowMut<Command>) -> Output {
+		let output = run(command);
+		self.client(|client| async move { client.flush().await.map(drop) });
+		output
+	}
+
+	/// The daemon's counters.
 	fn stats(&self) -> Stats {
-		let client = Client::new(self.endpoint.clone(), Namespace::Local);
+		self.client(|client| async move { client.stats().await })
+	}
+
+	fn client<T, F: Future<Output = vango_cache::Result<T>>>(&self, call: impl FnOnce(Client) -> F) -> T {
 		tokio::runtime::Builder::new_current_thread()
 			.enable_all()
 			.build()
 			.unwrap()
-			.block_on(client.stats())
+			.block_on(call(Client::new(self.endpoint.clone(), Namespace::Local)))
 			.unwrap()
 	}
 }
@@ -289,7 +301,7 @@ fn changed_inputs_miss_and_reverts_hit() {
 	// A variable the crate reads through `option_env!` keys its result.
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 	command.args(["build"]).env("VANGO_FIXTURE", "set");
-	run(command);
+	fixture.run(command);
 	assert_eq!(app(&ws), "42 set\n");
 }
 
@@ -316,7 +328,7 @@ fn linked_object_keys_the_binary() {
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("RUSTFLAGS", &flags);
-		run(command);
+		fixture.run(command);
 		String::from_utf8(run(Command::new(ws.join("target/debug/linked"))).stdout).unwrap()
 	};
 	compile(1);
@@ -368,7 +380,7 @@ fn clippy_workspace_wrapper_replays_lints() {
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("RUSTC_WORKSPACE_WRAPPER", "clippy-driver");
-		text(&run(command))
+		text(&fixture.run(command))
 	};
 	assert!(build().contains("let_and_return"));
 	fixture.cargo(&ws, &["clean"]);
@@ -395,7 +407,7 @@ fn other_workspace_wrappers_run_uncached() {
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("RUSTC_WORKSPACE_WRAPPER", &wrapper);
-		run(command);
+		fixture.run(command);
 	};
 	let compiles = || {
 		fs::read_to_string(&log)
@@ -418,7 +430,7 @@ fn missing_daemon_compiles_locally() {
 	let ws = fixture.workspace("offline");
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 	command.arg("build").env("XDG_RUNTIME_DIR", fixture.path("nowhere"));
-	let output = text(&run(command));
+	let output = text(&fixture.run(command));
 	assert!(output.contains("compiling without the cache"), "{output}");
 	assert_eq!(app(&ws), "42 unset\n");
 }
@@ -483,7 +495,7 @@ fn per_worktree_linker_variables_key_only_links() {
 		let ws = fixture.workspace(name);
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("LD_RUN_PATH", ws.join("lib"));
-		run(command);
+		fixture.run(command);
 	};
 	build("a");
 	build("b");
@@ -530,7 +542,7 @@ fn another_linker_on_path_misses() {
 	let path = env::join_paths(std::iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap()))).unwrap();
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 	command.arg("build").env("PATH", path);
-	run(command);
+	fixture.run(command);
 	// The build script and the binary link through the new `cc`, so only dep, util, and app's library hit.
 	assert_eq!(fixture.stats().local_hits, UNITS - 2);
 }
@@ -539,7 +551,7 @@ fn another_linker_on_path_misses() {
 fn cargo_shim_copied_as_cargo_wraps_rustc() {
 	let fixture = Fixture::new();
 	let ws = fixture.workspace("copied");
-	run(fixture.shim_cargo(&ws).arg("build"));
+	fixture.run(fixture.shim_cargo(&ws).arg("build"));
 	assert_eq!(fixture.stats().actions, UNITS);
 }
 
@@ -573,7 +585,7 @@ fn rustdoc_json_restores_in_another_worktree() {
 		if json {
 			command.env("RUSTDOCFLAGS", JSON_FLAGS);
 		}
-		text(&run(command))
+		text(&fixture.run(command))
 	};
 	// HTML passes through, since rustdoc merges every crate into its shared files, so only the
 	// dependencies' metadata compiles store results.
@@ -641,7 +653,7 @@ fn unwritable_cache_home_still_caches() {
 		.env("HOME", &file)
 		.env("TMPDIR", fixture.path("tmp"));
 	fs::create_dir_all(fixture.path("tmp")).unwrap();
-	let output = text(&run(command));
+	let output = text(&fixture.run(command));
 	assert!(!output.contains("compiling without the cache"), "{output}");
 	assert_eq!(fixture.stats().actions, UNITS);
 }
@@ -670,7 +682,7 @@ fn comma_in_the_report_path_still_links() {
 	let ws = fixture.workspace("comma");
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 	command.arg("build").env("XDG_CACHE_HOME", fixture.path("cache,home"));
-	let output = text(&run(command));
+	let output = text(&fixture.run(command));
 	assert!(!output.contains("vango-shim:"), "{output}");
 	assert_eq!(fixture.stats().actions, UNITS, "every link reported its inputs");
 }

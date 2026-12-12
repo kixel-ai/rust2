@@ -4271,7 +4271,11 @@ def web(args):
     export_dir = out / "export"
     exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir)
     manifest = Path(args.manifest_path).resolve()
-    run("rustup", "target", "add", WEB_TARGET, cwd=manifest.parent)
+    if shutil.which("rustup"):
+        run("rustup", "target", "add", WEB_TARGET, cwd=manifest.parent)
+    # A toolchain rustup doesn't manage, such as the dev shell's, must already hold the target.
+    elif not (Path(output("rustc", "--print", "sysroot", cwd=manifest.parent).strip()) / "lib" / "rustlib" / WEB_TARGET).is_dir():
+        raise SystemExit(f"the toolchain building {manifest} has no {WEB_TARGET} target, and no rustup can add it")
     with linked(args.manifest_path, export_dir, "--features", "web") as spell:
         through, inside = spell(export_dir), {**info, "workspace": str(spell(info["workspace"]))}
         built = cargo(args.manifest_path, "build", "--locked", "--release", "--manifest-path", through / "Cargo.toml",

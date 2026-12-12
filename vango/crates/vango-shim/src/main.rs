@@ -1,6 +1,7 @@
 //! `vango-shim`: Cargo's `RUSTC_WRAPPER` and `RUSTDOC` backed by `vangod`, the linker it interposes, and a
 //! `cargo` that sets itself as both.
 
+mod background;
 mod cache;
 mod cargo;
 mod compile;

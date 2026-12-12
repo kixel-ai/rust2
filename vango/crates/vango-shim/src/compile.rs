@@ -19,6 +19,7 @@ use vango_cache::{
 };
 
 use crate::{
+	background::{self, Background},
 	cache::Cache,
 	depfile, exit, link, replace,
 	roots::Roots,
@@ -379,6 +380,13 @@ impl<'a> Session<'a> {
 	}
 
 	fn run(self) -> ExitCode {
+		let background = match background::split() {
+			Ok(background) => background,
+			Err(error) => {
+				eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
+				return replace(command(self.call));
+			}
+		};
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
@@ -386,10 +394,10 @@ impl<'a> Session<'a> {
 				return replace(command(self.call));
 			}
 		};
-		runtime.block_on(self.serve())
+		runtime.block_on(self.serve(background))
 	}
 
-	async fn serve(self) -> ExitCode {
+	async fn serve(self, background: Background) -> ExitCode {
 		let cache = match Cache::discover() {
 			Ok(cache) => cache,
 			Err(error) => {
@@ -456,14 +464,22 @@ impl<'a> Session<'a> {
 				return code;
 			}
 		};
-		let committed = match producer {
-			Some(producer) => producer.publish(submission).await,
-			None => cache
-				.commit(submission)
-				.await
-				.map(|_| vango_cache::CommitOutcome::Stored),
+		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
+		// counts the commit as in flight, so `vangod flush` waits for it.
+		let commit = match producer {
+			Some(producer) => producer.begin(submission).await.map(Some),
+			None => cache.begin(submission).await,
 		};
-		match committed {
+		let commit = match commit {
+			Ok(Some(commit)) => commit,
+			Ok(None) | Err(Error::Busy) => return code,
+			Err(error) => {
+				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
+				return code;
+			}
+		};
+		background.detach(&self.resolver.state.dir().join("background.log"));
+		match commit.finish().await {
 			Ok(_) | Err(Error::Busy) => {}
 			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
 		}
