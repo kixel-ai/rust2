@@ -1,6 +1,7 @@
-//! `vango-shim`: Cargo's `RUSTC_WRAPPER` backed by `vangod`, the linker it interposes, and a `cargo` that
-//! sets itself as the wrapper.
+//! `vango-shim`: Cargo's `RUSTC_WRAPPER` and `RUSTDOC` backed by `vangod`, the linker it interposes, and a
+//! `cargo` that sets itself as both.
 
+mod background;
 mod cache;
 mod cargo;
 mod cc;
@@ -10,13 +11,14 @@ mod link;
 mod native;
 mod roots;
 mod rustc;
+mod rustdoc;
 mod script;
 mod state;
 
 use std::{
 	env,
 	ffi::{OsStr, OsString},
-	io,
+	fs, io,
 	path::{Path, PathBuf},
 	process::{Command, ExitCode, ExitStatus},
 };
@@ -39,6 +41,9 @@ fn main() -> ExitCode {
 		.unwrap_or_default();
 	if name == "cargo" {
 		return cargo::run(args);
+	}
+	if name == "rustdoc" {
+		return rustdoc::run(args);
 	}
 	match rustc::Call::split(args) {
 		Some(call) => compile::run(call),
@@ -74,6 +79,16 @@ fn exit(status: ExitStatus) -> ExitCode {
 		Some(code) => ExitCode::from(code),
 		None => ExitCode::FAILURE,
 	}
+}
+
+/// The next file on `PATH` named `name` that does not run this executable, which the shim stands in for.
+fn next_on_path(name: &OsStr) -> Option<PathBuf> {
+	let exe = env::current_exe().and_then(fs::canonicalize).ok()?;
+	env::var_os("PATH")
+		.iter()
+		.flat_map(env::split_paths)
+		.map(|dir| dir.join(name))
+		.find(|candidate| candidate.is_file() && fs::canonicalize(candidate).is_ok_and(|path| path != exe))
 }
 
 /// The file a program name runs: a path as is, or a bare name through `PATH`.

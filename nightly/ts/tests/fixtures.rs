@@ -610,6 +610,16 @@ fn overlapped<N: Send, T>(native: impl FnOnce() -> N + Send, translate: impl FnO
 	})
 }
 
+/// The salt `inputs.ts` mixes into every random input's seed: `RUST2_TS_SALT`, which the
+/// nightly sets afresh each run and a failure's output prints, or zero, so the merge gate's
+/// inputs never change. An argument of each step, so a new salt never replays an old run.
+fn salt() -> String {
+	std::env::var("RUST2_TS_SALT")
+		.ok()
+		.filter(|salt| !salt.is_empty())
+		.unwrap_or_else(|| "0".into())
+}
+
 /// Run the native module `wasm` and the translation in `out`, through its module `entry`,
 /// on the same inputs: `wasm` with wasm-bindgen's JS `glue`, the `_bg.js` its CLI made, if
 /// it imports any. A step, replayed while Node, the modules, the harness's scripts, and the
@@ -617,11 +627,11 @@ fn overlapped<N: Send, T>(native: impl FnOnce() -> N + Send, translate: impl FnO
 fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>) {
 	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
 	let tests = manifest_dir().join("tests");
-	// Every script beside the harness, which it may import.
+	// Every script beside the harness, which it may import, but the fuzzer, which none does.
 	let mut reads: Vec<PathBuf> = std::fs::read_dir(&tests)
 		.unwrap()
 		.map(|entry| entry.unwrap().path())
-		.filter(|path| path.extension().is_some_and(|e| e == "ts"))
+		.filter(|path| path.extension().is_some_and(|e| e == "ts") && !path.ends_with("fuzz.ts"))
 		.collect();
 	reads.sort();
 	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
@@ -635,6 +645,7 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 		.arg(wasm)
 		.arg(out.join(entry))
 		.arg(cases.to_string())
+		.arg(salt())
 		.args(glue);
 	let output = Step {
 		tests: &crate::TESTS,
@@ -666,6 +677,37 @@ fn codec() {
 	// As many random inputs per case as each had of 20,000 picked by their first byte.
 	compare(&wasm, &out, "caller.ts", 2_300, None);
 	shake(&out);
+}
+
+/// Mutated inputs [`codec_fuzz`] runs.
+const FUZZ_RUNS: u32 = 300_000;
+
+/// The codec's translation fuzzed against its wasm32 build, guided by coverage of the
+/// translation, from the salt [`salt`] reads.
+#[test]
+#[ignore = "a long run: nightly"]
+fn codec_fuzz() {
+	let (wasm, out) = overlapped(
+		|| native_for("codec", &out_of("codec"), &workspace(), "codec-fixture", &[]),
+		|| translated("codec"),
+	);
+	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
+	step::copy(&fixture("codec").join("caller.ts"), &out.join("caller.ts"));
+	// One thread, as `compare` runs: about 800 runs a second on a developer host. Its reports
+	// go straight to the log, so a run the nightly's bound kills keeps the differences it found.
+	let status = Command::new("node")
+		.arg("--single-threaded")
+		.arg(manifest_dir().join("tests").join("fuzz.ts"))
+		.arg(&wasm)
+		.arg(out.join("caller.ts"))
+		.arg(FUZZ_RUNS.to_string())
+		.arg(salt())
+		.status()
+		.expect("running node, which the dev shell provides");
+	assert!(
+		status.success(),
+		"fuzzing the codec found a difference from native Rust"
+	);
 }
 
 /// moq-net's model at the moq pin, translated with the harness as one program.

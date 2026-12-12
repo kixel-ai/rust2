@@ -33,7 +33,7 @@ const REAL: &str = "real";
 
 /// Whether a compile builds a build script: Cargo names its crate `build_script_*` and puts it in
 /// `build/<package>-<hash>`.
-fn builds_script(unit: &Unit) -> bool {
+pub fn builds_script(unit: &Unit) -> bool {
 	unit.link.is_some()
 		&& unit.stem.starts_with("build_script_")
 		&& unit

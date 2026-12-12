@@ -214,7 +214,11 @@ async fn lookup(action: &Action, cache: &Cache, invocation: Digest) -> vango_cac
 pub async fn store(cache: &Cache, producer: Option<Producer>, submission: Submission, what: &str) {
 	let stored = match producer {
 		Some(producer) => producer.publish(submission).await.map(drop),
-		None => cache.commit(submission).await.map(drop),
+		None => match cache.begin(submission).await {
+			Ok(Some(commit)) => commit.finish().await.map(drop),
+			Ok(None) => Ok(()),
+			Err(error) => Err(error),
+		},
 	};
 	match stored {
 		Ok(()) | Err(Error::Busy) => {}
