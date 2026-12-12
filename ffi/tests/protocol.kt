@@ -20,8 +20,8 @@ private val STATUSES = listOf(
 	"a handle is borrowed exclusively" to "exclusive",
 	"a handle is already borrowed" to "borrowed",
 	"a handle is borrowed on another thread" to "thread",
-	"a handle a call lent is borrowed exclusively or moved out" to "lent",
-	"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again" to "outlived",
+	"a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one" to "lent",
+	"a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again" to "outlived",
 	"a value that is not Send is used on another thread than the one that made it" to "not_send",
 )
 

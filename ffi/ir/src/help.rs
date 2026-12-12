@@ -13,6 +13,10 @@ pub const DEEPER: &str = "instance deeper than any type the API spells";
 /// The construct of an instance inference missed: a bug in the exporter, not the crate.
 pub const NOT_INFERRED: &str = "instance not inferred";
 
+/// The construct of a borrow a function returns that only C's `std_ref` carries, which every
+/// binding still on lent handles refuses.
+pub const STD_REF: &str = "borrowed object only C's std_ref carries";
+
 /// What C can never hold: left out and listed in the census rather than refused, since
 /// exporting it would need constructors or returns the crate has no use for.
 pub const UNHELD: [&str; 5] = [
@@ -183,6 +187,9 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"reference field" => "make the field owned, a `String`, `Vec<T>`, or `Arc<T>`, since a field holds no borrow",
 		"reference to a handle inside a value" => {
 			"take the object as `&T` itself, not inside an `Option` or a `Box`, which move it out of the caller's handle"
+		}
+		STD_REF => {
+			"return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`"
 		}
 		"borrowed return that is not Clone" => {
 			"return an owned value or a `Clone` type, since a borrowed return crosses as a clone"

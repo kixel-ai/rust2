@@ -12319,6 +12319,7 @@ import type { TransportMemoryConfig } from "./TransportMemoryConfig.ts";
 import type { TransportMemorySession } from "./TransportMemorySession.ts";
 import type { Waiter } from "./Waiter.ts";
 export declare function load(source?: rt.Source): Promise<void>;
+export declare function unload(): void;
 export declare const PATH_MAX_PARTS: number;
 export declare const PATH_MAX_BYTES: number;
 export declare const SETUP_TOKEN_OUT_OF_BAND: std.u64;
@@ -12417,6 +12418,7 @@ export declare class Handle<T extends string = string> {
     readonly owned: boolean;
     readonly checked: boolean;
     n: number;
+    readonly g: number;
     constructor(p: number, k: Kind, owned: boolean);
     evict(): void;
     hold(): number;
@@ -12503,6 +12505,7 @@ type Foreign = {
     rejected: boolean;
     settled: unknown;
     set: ((slot: Addr, value: unknown) => void) | undefined;
+    g: number;
 };
 export declare function futurePrepare(promise: Promise<unknown>, payload?: boolean, set?: (slot: Addr, value: unknown) => void): Foreign;
 export declare function futurePut(dst: number, f: Foreign): void;
@@ -12524,4 +12527,5 @@ export type Glue = {
     readonly holders: Readonly<Record<string, string>>;
 };
 export declare function load(source: Source, glue: Glue): Promise<void>;
+export declare function unload(): void;
 export {};
