@@ -90,8 +90,8 @@ unsafe impl Sync for Ref {}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use {
 	/// `&T`, where `sync` says whether `T` is `Sync`: a lender that is not `Sync` is pinned for
-	/// a `Sync` referent, which any thread may share, and held on this thread for one that is
-	/// not.
+	/// a `Sync` referent, which any thread may share, or for a `RefMut`'s own use, and held on
+	/// this thread for any other.
 	Shared { sync: bool },
 	/// `&mut T`.
 	Exclusive,

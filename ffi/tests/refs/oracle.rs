@@ -194,7 +194,7 @@ impl Row {
 		let (holder, user) = self.ctx;
 		let overlap = self.at[0] == self.at[1];
 		let used = match (holder, user) {
-			(Ctx::Maker, Ctx::Maker) if overlap && self.act.contains(&Act::Write) => Want::Refuse,
+			// Nested, as `Row::all` lends no `&mut` beside an overlapping borrow.
 			(Ctx::Maker, Ctx::Maker) => Want::Allow,
 			// Two threads at once on a cell that is not `Sync`.
 			_ if overlap => Want::Refuse,
@@ -209,48 +209,53 @@ impl Row {
 
 	/// The two borrows, as one call's glue on this thread lends them, and then, for `Flat` and
 	/// `Joined`, a later call each lends from what that one lent.
-	fn make(self) -> [Ref; 2] {
-		let lent = self.call();
-		[0, 1].map(|i| self.derive(lent[i], self.kinds[i]))
+	fn make(self, owned: &mut Owned) -> [Ref; 2] {
+		let lent = self.call(owned);
+		[0, 1].map(|i| self.derive(lent[i], self.kinds[i], owned))
 	}
 
 	/// The borrows one call lends, a `&Cell` in place of each `Flat` or `Joined`.
-	fn call(self) -> [Ref; 2] {
+	fn call(self, owned: &mut Owned) -> [Ref; 2] {
 		let cells = [Cell::new(1), Cell::new(2)];
 		let ptrs = |pair: &[Cell<u32>; 2]| pair.each_ref().map(|cell| std::ptr::from_ref(cell).cast::<c_void>());
-		// SAFETY: each handle stays live, never freed, and each borrow points into its value.
+		// SAFETY: each handle stays live until `owned` frees it, and each borrow points into
+		// its value.
 		unsafe {
 			match (self.root, self.path) {
 				(Root::NotSync, Path::Direct) => {
-					let value = Cells::borrow_local(Cells::new(cells), WHAT).unwrap();
-					self.lend(value.lends(), ptrs(&value))
+					let value = Cells::borrow_local(owned.keep(Cells::new(cells), Cells::free), WHAT).unwrap();
+					self.lend(value.lends(), ptrs(&value), owned)
 				}
 				(Root::NotSync, Path::Loan) => {
-					let mut value = Cells::borrow_mut(Cells::new(cells), WHAT).unwrap();
+					let mut value = Cells::borrow_mut(owned.keep(Cells::new(cells), Cells::free), WHAT).unwrap();
 					let ptrs = ptrs(&value);
-					self.lend(value.lends_mut(true), ptrs)
+					self.lend(value.lends_mut(true), ptrs, owned)
 				}
 				(Root::Sync, Path::Loan) => {
-					let mut value = Locked::borrow_mut(Locked::new(Mutex::new(cells)), WHAT).unwrap();
+					let mut value =
+						Locked::borrow_mut(owned.keep(Locked::new(Mutex::new(cells)), Locked::free), WHAT).unwrap();
 					let ptrs = ptrs(value.get_mut().unwrap());
-					self.lend(value.lends_mut(false), ptrs)
+					self.lend(value.lends_mut(false), ptrs, owned)
 				}
 				(root, Path::ThroughMut) => {
 					let m = match root {
 						Root::NotSync => {
-							let mut value = Cells::borrow_mut(Cells::new(cells), WHAT).unwrap();
+							let mut value =
+								Cells::borrow_mut(owned.keep(Cells::new(cells), Cells::free), WHAT).unwrap();
 							let pair: *const [Cell<u32>; 2] = &*value;
 							Ref::new_mut(pair.cast(), 0, &[value.lends_mut(true)], true)
 						}
 						Root::Sync => {
-							let mut value = Locked::borrow_mut(Locked::new(Mutex::new(cells)), WHAT).unwrap();
+							let mut value =
+								Locked::borrow_mut(owned.keep(Locked::new(Mutex::new(cells)), Locked::free), WHAT)
+									.unwrap();
 							let pair: *const [Cell<u32>; 2] = value.get_mut().unwrap();
 							Ref::new_mut(pair.cast(), 0, &[value.lends_mut(false)], true)
 						}
 					};
 					let mut held = m.hold(Use::Exclusive).unwrap();
 					let ptrs = ptrs(&*m.ptr.cast::<[Cell<u32>; 2]>());
-					self.lend(held.lends_mut(), ptrs)
+					self.lend(held.lends_mut(), ptrs, owned)
 				}
 				(Root::Sync, Path::Direct) => unreachable!("a `&Mutex` lends no `&Cell`"),
 			}
@@ -258,17 +263,17 @@ impl Row {
 	}
 
 	/// Both borrows, lent from `lend` of the cells at `ptrs`.
-	fn lend(self, lend: Lend, ptrs: [*const c_void; 2]) -> [Ref; 2] {
-		[0, 1].map(|i| self.lend_one(lend, ptrs[self.at[i]], self.kinds[i]))
+	fn lend(self, lend: Lend, ptrs: [*const c_void; 2], owned: &mut Owned) -> [Ref; 2] {
+		[0, 1].map(|i| self.lend_one(lend, ptrs[self.at[i]], self.kinds[i], owned))
 	}
 
-	fn lend_one(self, lend: Lend, cell: *const c_void, kind: Kind) -> Ref {
+	fn lend_one(self, lend: Lend, cell: *const c_void, kind: Kind, owned: &mut Owned) -> Ref {
 		// SAFETY: as in `call`.
 		unsafe {
 			match kind {
 				Kind::Cell | Kind::Flat | Kind::Joined => Ref::new_local(cell, 0, &[lend], self.send()),
 				Kind::Tagged => {
-					let tag = Tag::borrow(Tag::new(0), WHAT).unwrap();
+					let tag = Tag::borrow(owned.keep(Tag::new(0), Tag::free), WHAT).unwrap();
 					Ref::new_local(cell, 0, &[lend, tag.lends()], false)
 				}
 				Kind::Mut => Ref::new_mut(cell, 0, &[lend], true),
@@ -279,7 +284,7 @@ impl Row {
 
 	/// `id(c)` or `pick(c, &other)` of `c`, as `kind` says, else `c`: lent from what `c` was,
 	/// which `Roots::lends` gives.
-	fn derive(self, c: Ref, kind: Kind) -> Ref {
+	fn derive(self, c: Ref, kind: Kind, owned: &mut Owned) -> Ref {
 		// SAFETY: as in `call`.
 		unsafe {
 			match kind {
@@ -289,7 +294,9 @@ impl Row {
 				}
 				Kind::Joined => {
 					let held = c.hold(Use::Shared { sync: false }).unwrap();
-					let other = Cells::borrow_local(Cells::new([Cell::new(3), Cell::new(4)]), WHAT).unwrap();
+					let other =
+						Cells::borrow_local(owned.keep(Cells::new([Cell::new(3), Cell::new(4)]), Cells::free), WHAT)
+							.unwrap();
 					Ref::new_local(c.ptr, 0, &[held.lends(), other.lends()], true)
 				}
 				_ => c,
@@ -299,8 +306,33 @@ impl Row {
 
 	/// The holder's hold, and the user's use beside it.
 	fn run(self) -> (Result<(), Status>, Result<(), Status>) {
-		let [x, y] = self.make();
+		let mut owned = Owned::default();
+		let [x, y] = self.make(&mut owned);
 		race((x, self.act[0], self.ctx.0), (y, self.act[1], self.ctx.1))
+	}
+}
+
+/// The handles a row made, freed once its uses are done, so the loans they lent end and the
+/// pool reclaims their borrows' nodes for later rows and tests.
+#[derive(Default)]
+struct Owned(Vec<(*const c_void, Free)>);
+
+/// An `Object::free`.
+type Free = unsafe fn(*const c_void);
+
+impl Owned {
+	fn keep(&mut self, handle: *const c_void, free: Free) -> *const c_void {
+		self.0.push((handle, free));
+		handle
+	}
+}
+
+impl Drop for Owned {
+	fn drop(&mut self) {
+		for (handle, free) in self.0.drain(..).rev() {
+			// SAFETY: each handle is live, of its `free`'s type, and freed once, here.
+			unsafe { free(handle) };
+		}
 	}
 }
 
@@ -343,7 +375,8 @@ fn race(
 	if (holder, user) == (Ctx::Maker, Ctx::Maker) {
 		// SAFETY: no handle here is freed.
 		let held = unsafe { x.hold(how(held_as)) };
-		return (held.map(drop), once(y, used_as));
+		let used = once(y, used_as);
+		return (held.map(drop), used);
 	}
 	let (holding, done) = (Barrier::new(2), Barrier::new(2));
 	let hold = || {
@@ -391,7 +424,8 @@ fn meets(want: Want, got: Result<(), Status>) -> bool {
 /// whose `Sync` value no use holds on one thread. See
 /// `quest/m1/ffi-refs/sync-root-aliases.md`.
 fn known_race(row: Row) -> bool {
-	row.root == Root::Sync && row.path == Path::Loan && row.at[0] == row.at[1]
+	let lent_on = row.kinds.iter().any(|kind| matches!(kind, Kind::Flat | Kind::Joined));
+	row.root == Root::Sync && row.path == Path::Loan && row.at[0] == row.at[1] && lent_on
 }
 
 /// Every row's hold and use, as Rust's rule says.
@@ -449,14 +483,15 @@ fn review_races_stay_refused() {
 	// `c1 = pick(&mut cells, &tag)` with a `Sync` tag, on its thread itself, and `c2 = id(c1)`:
 	// a home acting as the maker holds `c2` while the maker, under a stand-in id, reads `c1`.
 	let tagged = row(Path::Loan, [Kind::Tagged, Kind::Tagged]);
-	let [c1, _] = tagged.make();
-	let c2 = tagged.derive(c1, Kind::Flat);
+	let mut owned = Owned::default();
+	let [c1, _] = tagged.make(&mut owned);
+	let c2 = tagged.derive(c1, Kind::Flat, &mut owned);
 	let (home, stand_in) = ((c2, Act::Read, Ctx::Home), (c1, Act::Read, Ctx::StandIn));
 	assert_eq!(race(home, stand_in), (Ok(()), thread));
 
 	// The same `c2` made while the maker acts as another caller, `b`, a thread of its own,
 	// which holds it as itself while the maker reads `c1` as itself.
-	let [c1, _] = tagged.make();
+	let [c1, _] = tagged.make(&mut owned);
 	let (holding, done) = (Barrier::new(2), Barrier::new(2));
 	let ((send_b, b), (send_c2, c2)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<Ref>());
 	let got = std::thread::scope(|scope| {
@@ -471,7 +506,7 @@ fn review_races_stay_refused() {
 			held.map(drop)
 		});
 		let was = rt::act(b.recv().unwrap());
-		send_c2.send(tagged.derive(c1, Kind::Flat)).unwrap();
+		send_c2.send(tagged.derive(c1, Kind::Flat, &mut owned)).unwrap();
 		rt::act(was);
 		holding.wait();
 		let got = once(c1, Act::Read);
@@ -494,6 +529,7 @@ fn stand_in_alone_uses_its_ref() {
 		act: [Act::Read, Act::Read],
 		ctx: (Ctx::Maker, Ctx::Maker),
 	};
-	let [c, _] = row.make();
+	let mut owned = Owned::default();
+	let [c, _] = row.make(&mut owned);
 	assert_eq!(acting(Ctx::StandIn, rt::thread(), || once(c, Act::Read)), Ok(()));
 }
