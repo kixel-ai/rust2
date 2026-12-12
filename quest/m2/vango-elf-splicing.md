@@ -28,10 +28,6 @@ Grounded in the 2026-12-09 live prototype on stock stable `rustc 1.98.1` (`hub -
 
 - linux - ELF64 binary splicing and `bench/build` perf counters require Linux
 
-## Required
-
-- [Single-binary test linking, coalescing, and pre-linked deps in vango](/quest/m1/vango/test-linking.md) - produces the baseline unified test binaries and launch tables
-
 ## Related
 
 - [Nightly surgical 1-function overlay splicing in vango](/quest/m2/vango-surgical-overlay.md) - Track B plugging into this ELF splicer

@@ -118,10 +118,10 @@ class SelectTests(unittest.TestCase):
         for paths, expected in (
             (["nightly/ts/src/lib.rs"], ["lint", "quest", "ts"]),
             (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
-            (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
-            (["ffi/std/lib.rs"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/std/lib.rs"], ["lint", "quest", "package", "ffi", "ts"]),
             # The drivers build the stable workspace's rust2-ir and rust2-step by path.
-            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi"]),
+            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi", "ts"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
@@ -144,10 +144,10 @@ class SelectTests(unittest.TestCase):
             (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "ffi"]),
             (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "ffi"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi"]),
-            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi"]),
-            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi", "ts"]),
+            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi", "ts"]),
             (["nightly/ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
             with self.subTest(paths=paths):
@@ -187,14 +187,14 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
-        # rust2-std is under ffi/, whose package fingerprints it, but no nightly crate loads it.
+        # rust2-std is under ffi/, whose package fingerprints it, and ts's WASM module builds on it.
         self.change("ffi/std/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD, "ffi"])
+        self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD, "ffi", "ts"])
         self.reset()
         for path, expected in (
             ("vango/crates/vangod/tests/new.rs", STABLE_LOAD),
             ("release/src/bin/tool.rs", STABLE_LOAD),
-            ("ffi/std/README.md", [*STABLE_LOAD, "ffi"]),
+            ("ffi/std/README.md", [*STABLE_LOAD, "ffi", "ts"]),
         ):
             with self.subTest(path=path):
                 self.add(path)
@@ -283,8 +283,8 @@ class SelectTests(unittest.TestCase):
 
     def test_paths_take_a_status(self):
         for line, expected in (
-            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
-            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
+            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi", "ts"]),
+            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi", "ts"]),
             ("A\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
             ("D\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
         ):

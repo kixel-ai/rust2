@@ -41,6 +41,7 @@ build() {
         "$cargo" build "${packages[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml"
     # The shim uploads after Cargo returns, so the next build waits for this one's results.
     "$release/vangod" --socket "$scratch/run/vango.sock" flush >/dev/null
+    "$release/vangod" --socket "$scratch/run/vango.sock" stats | grep -E '^local hits|actions,'
 }
 
 shim=$release/vango-shim
@@ -50,4 +51,3 @@ build "cold shim" a "$shim"
 build "fresh worktree" b "$shim"
 rm -rf "$scratch/b/target"
 build "clean rebuild" b "$shim"
-"$release/vangod" --socket "$scratch/run/vango.sock" stats

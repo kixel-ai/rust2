@@ -107,6 +107,10 @@ pub struct Unit {
 	pub sysroot: Option<PathBuf>,
 	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
 	pub link: Option<Option<String>>,
+	/// `-C incremental`'s directory, whose session files change no output.
+	pub incremental: Option<PathBuf>,
+	/// `-L dependency=` and `-L crate=` directories, where rustc finds crates `--extern` does not name.
+	pub crates: Vec<PathBuf>,
 	pub externs: Vec<PathBuf>,
 	/// Static native libraries rustc may bundle into an rlib itself: each `-l static` one, and every
 	/// archive in a native search directory under the crate's own build script's `OUT_DIR`, since a
@@ -133,8 +137,10 @@ impl Unit {
 		let mut emits = Vec::new();
 		let mut test = false;
 		let mut linker = None;
+		let mut incremental = None;
 		let mut externs = Vec::new();
 		let mut search = Vec::new();
+		let mut crates = Vec::new();
 		let mut statics = Vec::new();
 		let mut remaps = false;
 		let mut relative_source = false;
@@ -179,6 +185,7 @@ impl Unit {
 				"-C" | "--codegen" => match option.as_ref().map(|(option, value)| (option.as_str(), *value)) {
 					Some(("extra_filename", value)) => extra = value.to_owned(),
 					Some(("linker", value)) => linker = Some(value.to_owned()),
+					Some(("incremental", value)) => incremental = Some(PathBuf::from(value)),
 					_ => {}
 				},
 				"--extern" => {
@@ -191,6 +198,9 @@ impl Unit {
 					let (kind, dir) = value.split_once('=').unwrap_or(("all", &value));
 					if matches!(kind, "native" | "all") {
 						search.push(PathBuf::from(dir));
+					}
+					if matches!(kind, "dependency" | "crate") {
+						crates.push(PathBuf::from(dir));
 					}
 				}
 				"-l" => {
@@ -241,6 +251,8 @@ impl Unit {
 			target,
 			sysroot,
 			link: links.then_some(linker),
+			incremental,
+			crates,
 			externs,
 			statics,
 			remap_cwd: relative_source && !remaps,

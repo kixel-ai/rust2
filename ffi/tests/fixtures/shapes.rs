@@ -1566,7 +1566,7 @@ impl Built {
 				.arg("--target-dir")
 				.arg(&glue)
 				.args(["--target", super::WEB, "--features", "web"])
-				.env("RUSTFLAGS", "-D warnings"));
+				.env("RUSTFLAGS", format!("-D warnings {}", super::WEB_RUSTFLAGS)));
 			let native = self.targets.join("native-web");
 			let example = script_name(&name);
 			run(cargo()

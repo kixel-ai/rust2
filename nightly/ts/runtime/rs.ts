@@ -25,6 +25,7 @@ export * from "./rs/ascii.ts";
 export * from "./rs/bytes.ts";
 export * from "./rs/char.ts";
 export * from "./rs/collections.ts";
+export * from "./rs/flate.ts";
 export * from "./rs/float.ts";
 export * from "./rs/hash.ts";
 export * from "./rs/hook.ts";
@@ -1372,6 +1373,21 @@ export function sliceContains<T>(s: SliceLike<T>, x: T, eq: (a: T, b: T) => bool
 	return false;
 }
 
+/** `starts_with`: whether `needle == s[..n]`, compared as std does, the needle's item first, in order. */
+export function sliceStartsWith<T>(s: SliceLike<T>, needle: SliceLike<T>, eq: (a: T, b: T) => boolean): boolean {
+	return needle.length <= s.length && sliceMatches(s, s.start, needle, eq);
+}
+
+/** `ends_with`: whether `needle == s[len - n..]`, compared as `starts_with` does. */
+export function sliceEndsWith<T>(s: SliceLike<T>, needle: SliceLike<T>, eq: (a: T, b: T) => boolean): boolean {
+	return needle.length <= s.length && sliceMatches(s, s.start + s.length - needle.length, needle, eq);
+}
+
+function sliceMatches<T>(s: SliceLike<T>, at: number, needle: SliceLike<T>, eq: (a: T, b: T) => boolean): boolean {
+	for (let i = 0; i < needle.length; i++) if (!eq(needle.data[needle.start + i], s.data[at + i])) return false;
+	return true;
+}
+
 /**
  * `binary_search_by`: `Ok` of where an element `f` finds equal is, or else `Err` of where
  * one would go, calling `f` on the elements std's search probes, in its order, so a run of
@@ -2113,6 +2129,16 @@ export function byteSliceEq(a: ByteSlice, b: ByteSlice): boolean {
 	if (a.length !== b.length) return false;
 	for (let i = 0; i < a.length; i++) if (a.data[a.start + i] !== b.data[b.start + i]) return false;
 	return true;
+}
+
+/** `starts_with` of bytes. */
+export function byteSliceStartsWith(s: ByteSlice, needle: ByteSlice): boolean {
+	return needle.length <= s.length && byteSliceEq(new ByteSlice(s.data, s.start, needle.length), needle);
+}
+
+/** `ends_with` of bytes. */
+export function byteSliceEndsWith(s: ByteSlice, needle: ByteSlice): boolean {
+	return needle.length <= s.length && byteSliceEq(new ByteSlice(s.data, s.start + s.length - needle.length, needle.length), needle);
 }
 
 /** Copy `src` into `dst` at `at`; a few bytes copy faster than a view of them is made. */
