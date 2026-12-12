@@ -31,7 +31,7 @@ use std::hash::Hasher;
 
 use rust2_ir::StableHasher;
 
-use crate::abi::{self, Abi, Ty, pascal};
+use crate::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
 use crate::c::{camel, indent, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{
@@ -774,19 +774,29 @@ impl<'a> Gen<'a> {
 		ty.holds_block() || self.abi.api.holds_float(ty)
 	}
 
-	/// The `equals` and `hashCode` of the class `name` of `fields`, by their contents. A variant
+	/// Whether a record's or variant's field of `ty` must compare through [`Gen::contents`]: as
+	/// [`Gen::by_contents`] says, or it holds a hash collection crossing as a list, whose order
+	/// a data class would count.
+	fn field_contents(&self, ty: &Type) -> bool {
+		self.by_contents(ty) || Unordered::of(ty, Nesting::First).is_some()
+	}
+
+	/// The `equals` and `hashCode` of the class `name` of `fields`, by their contents, each
+	/// compared by its [`Unordered`] shape where it has one. A variant
 	/// class may be named as anything they name, such as `Any`, `Int`, or `Native`, so they
 	/// reach the runtime through `_eq` and qualify each type; a qualifier in an expression,
 	/// such as `kotlin.`, would be shadowed by a field of its name.
-	fn contents(name: &str, fields: &[String]) -> String {
-		let this: Vec<String> = fields.iter().map(|f| format!("this.{f}")).collect();
-		let same: Vec<String> = fields
-			.iter()
-			.map(|f| format!("_eq.same(this.{f}, other.{f})"))
+	fn contents(name: &str, fields: &[(String, Option<Unordered>)]) -> String {
+		let same = Unordered::Same;
+		let this: Vec<String> = (fields.iter())
+			.map(|(f, eq)| hashed(eq.as_ref().unwrap_or(&same), &format!("this.{f}"), 0))
+			.collect();
+		let equal: Vec<String> = (fields.iter())
+			.map(|(f, eq)| equal(eq.as_ref().unwrap_or(&same), &format!("this.{f}"), &format!("other.{f}"), 0))
 			.collect();
 		format!(
 			"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = other is {name} && {}\n\n\toverride fun hashCode(): kotlin.Int = _eq.hashOf({})\n",
-			same.join(" && "),
+			equal.join(" && "),
 			this.join(", ")
 		)
 	}
@@ -800,7 +810,7 @@ impl<'a> Gen<'a> {
 			let fields: Vec<String> = (0..n).map(|k| format!("\tval {}: T{},\n", ordinal(k), k + 1)).collect();
 			let contents = Self::contents(
 				&format!("{name}<{}>", vec!["*"; n].join(", ")),
-				&(0..n).map(ordinal).collect::<Vec<_>>(),
+				&(0..n).map(|k| (ordinal(k), None)).collect::<Vec<_>>(),
 			);
 			let _ = write!(
 				self.types,
@@ -2186,8 +2196,11 @@ impl<'a> Gen<'a> {
 			}
 		}
 		// A data class compares arrays by identity and floats by their bits, and Rust both by IEEE `==`.
-		if record.fields.iter().any(|f| self.by_contents(&f.ty)) {
-			let fields: Vec<String> = fields.iter().map(|(f, _)| f.clone()).collect();
+		// A data class compares a hash collection crossing as a list in order, and Rust in none.
+		if record.fields.iter().any(|f| self.field_contents(&f.ty)) {
+			let fields: Vec<(String, Option<Unordered>)> = (fields.iter().zip(&record.fields))
+				.map(|((field, _), f)| (field.clone(), Unordered::of(&f.ty, Nesting::First)))
+				.collect();
 			body.push(Self::contents(&name, &fields));
 		}
 		body.extend(java_members.iter().map(|m| indent(m)));
@@ -2507,8 +2520,11 @@ impl<'a> Gen<'a> {
 				}
 				false => {
 					let mut inner: Vec<String> = Vec::new();
-					if variant.fields.iter().any(|f| self.by_contents(&f.ty)) {
-						inner.push(indent(&Self::contents(&vname, &names)));
+					if variant.fields.iter().any(|f| self.field_contents(&f.ty)) {
+						let fields: Vec<(String, Option<Unordered>)> = (names.iter().zip(&variant.fields))
+							.map(|(field, f)| (field.clone(), Unordered::of(&f.ty, Nesting::First)))
+							.collect();
+						inner.push(indent(&Self::contents(&vname, &fields)));
 					}
 					inner.extend(java_members.iter().map(|m| indent_by(m, 2)));
 					if !java_statics.is_empty() {
@@ -5292,6 +5308,59 @@ fn int_literal(int: Int, v: i128) -> String {
 }
 
 /// The name of a tuple's field `k`, as `Pair`'s and `Triple`'s go on.
+/// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them, through
+/// `_eq`; `depth` names the parameters of each lambda inside apart.
+fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
+	let (x, y) = (format!("a{depth}"), format!("b{depth}"));
+	let by = |eq: &Unordered| match eq {
+		Unordered::Same => "_eq::same".to_string(),
+		eq => format!("{{ {x}, {y} -> {} }}", equal(eq, &x, &y, depth + 1)),
+	};
+	let hash = |eq: &Unordered| match eq {
+		Unordered::Same => "_eq::hash".to_string(),
+		eq => format!("{{ {x} -> {} }}", hashed(eq, &x, depth + 1)),
+	};
+	match eq {
+		Unordered::Same => format!("_eq.same({a}, {b})"),
+		Unordered::Bag(item) => format!("_eq.bag({a}, {b}, {}, {})", hash(item), by(item)),
+		Unordered::Seq(item) => format!("_eq.seq({a}, {b}, {})", by(item)),
+		Unordered::Map(value) => format!("_eq.map({a}, {b}, {})", by(value)),
+		Unordered::Opt(value) => format!("_eq.opt({a}, {b}, {})", by(value)),
+		Unordered::Wrapped(value) => format!("_eq.some({a}, {b}, {})", by(value)),
+		Unordered::Res(ok, err) => format!("_eq.res({a}, {b}, {}, {})", by(ok), by(err)),
+		Unordered::Tuple(elements) => {
+			let each: Vec<String> = (elements.iter().enumerate())
+				.map(|(k, e)| equal(e, &format!("{a}.{}", ordinal(k)), &format!("{b}.{}", ordinal(k)), depth))
+				.collect();
+			format!("({})", each.join(" && "))
+		}
+	}
+}
+
+/// The hash of `a`, of the shape `eq`, agreeing with [`equal`].
+fn hashed(eq: &Unordered, a: &str, depth: usize) -> String {
+	let x = format!("a{depth}");
+	let hash = |eq: &Unordered| match eq {
+		Unordered::Same => "_eq::hash".to_string(),
+		eq => format!("{{ {x} -> {} }}", hashed(eq, &x, depth + 1)),
+	};
+	match eq {
+		Unordered::Same => a.to_string(),
+		Unordered::Bag(item) => format!("_eq.bagHash({a}, {})", hash(item)),
+		Unordered::Seq(item) => format!("_eq.seqHash({a}, {})", hash(item)),
+		Unordered::Map(value) => format!("_eq.mapHash({a}, {})", hash(value)),
+		Unordered::Opt(value) => format!("_eq.optHash({a}, {})", hash(value)),
+		Unordered::Wrapped(value) => format!("_eq.someHash({a}, {})", hash(value)),
+		Unordered::Res(ok, err) => format!("_eq.resHash({a}, {}, {})", hash(ok), hash(err)),
+		Unordered::Tuple(elements) => {
+			let each: Vec<String> = (elements.iter().enumerate())
+				.map(|(k, e)| hashed(e, &format!("{a}.{}", ordinal(k)), depth))
+				.collect();
+			format!("_eq.hashOf({})", each.join(", "))
+		}
+	}
+}
+
 fn ordinal(k: usize) -> String {
 	const ORDINALS: [&str; 12] = [
 		"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",

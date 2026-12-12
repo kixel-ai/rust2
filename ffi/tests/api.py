@@ -428,6 +428,58 @@ def local_later(local):
 	loop.close()
 
 
+def hash_collections():
+	"""A HashMap or HashSet of a non-native key is a list in Rust's iteration order, which a
+	record's and a variant's equality compare in any order, as Rust's `==` does, wherever a
+	field nests one, and every other list in order: each against Rust's own `same_grid`."""
+	g = api.grid(4)
+
+	def rev(xs):
+		return list(reversed(xs))
+
+	def agree(a, b, equal, what):
+		check((a == b) is equal and (a != b) is not equal, what)
+		check(api.same_grid(a, b) is equal, f"Rust agrees: {what}")
+
+	permuted = copy.replace(
+		g,
+		cells=rev(g.cells),
+		marked=rev(g.marked),
+		links={k: rev(v) for k, v in rev(list(g.links.items()))},
+		layers=[rev(layer) for layer in g.layers],
+		weights=rev(g.weights),
+		spare=rev(g.spare),
+		layered=rust2_std.Option(rev(g.layered.value)),
+		outcome=rust2_std.Ok(rev(g.outcome.value)),
+		pair=(g.pair[0], rev(g.pair[1])),
+		marks=api.Marks.Cells(rev(g.marks._0)),
+	)
+	check(permuted.cells != g.cells and permuted.links[0] != g.links[0], "the permutation reorders each list")
+	agree(g, permuted, True, "hash collections of non-native keys compare in any order")
+	agree(api.grid(4), api.grid(4), True, "grids Rust iterates apart are equal")
+	check(api.Marks.Cells(rev(g.marks._0)) == g.marks, "a variant's hash set compares in any order")
+
+	# A changed value, a set's member another, or an ordered list reordered, is unequal.
+	(c, v), *rest = g.cells
+	agree(g, copy.replace(g, cells=[*rest, (c, v + 1)]), False, "a map's changed value")
+	agree(g, copy.replace(g, marked=[*g.marked[1:], api.Cell(99, 99)]), False, "a set's other member")
+	agree(g, copy.replace(g, marked=g.marked[1:]), False, "a set of fewer members")
+	(k, v), *rest = g.weights
+	agree(g, copy.replace(g, weights=[*rest, (k, v + 0.5)]), False, "a map's changed float value")
+	agree(g, copy.replace(g, links={**g.links, 1: [*g.links[1][1:], (9, 9)]}), False, "a nested set's other member")
+	agree(g, copy.replace(g, layers=rev(g.layers)), False, "a Vec of maps reordered")
+	agree(g, copy.replace(g, path=rev(g.path)), False, "a Vec of cells reordered")
+	agree(g, copy.replace(g, pair=(g.pair[0] + 1, g.pair[1])), False, "a tuple's other element")
+	agree(g, copy.replace(g, spare=None), False, "None beside a set")
+	agree(g, copy.replace(g, layered=rust2_std.Option(None)), False, "Some(None) beside Some of a set")
+	agree(g, copy.replace(g, layered=None), False, "None beside Some(Some) of a set")
+	agree(g, copy.replace(g, outcome=rust2_std.Err(api.Str("x"))), False, "Err beside Ok of a set")
+	agree(g, copy.replace(g, marks=api.Marks.Blank()), False, "another variant")
+	# A NaN, which Rust's `==` takes as unequal to itself, even in a map crossing as a list.
+	nan = copy.replace(g, weights=[(k, math.nan) for k, _ in g.weights])
+	agree(nan, copy.replace(nan, weights=rev(nan.weights)), False, "a NaN value is unequal")
+
+
 def checks():
 	"""What the transcript's script says only in Rust: Python's own errors and equality."""
 	try:
@@ -1339,6 +1391,7 @@ def values():
 	check(type(counts) is dict and counts == {"c": 1, "b": 1, "a": 2}, "a HashMap<String, u32> is a dict")
 	check(api.count_of(types.MappingProxyType({api.Str("a"): 3}), api.Str("a")) == 3, "any mapping is a HashMap")
 	raises(TypeError, lambda: api.count_of([(api.Str("a"), 3)], api.Str("a")), "a list of pairs is no mapping")
+	hash_collections()
 	try:
 		api.halve(7)
 		check(False, "an odd half raises")

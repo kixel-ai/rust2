@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x768ae6203d020809ULL)
+#define API_CONTRACT ((uint64_t)0x98648f765d9f4bd9ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -182,6 +182,16 @@ typedef struct api_vec_Badged {
 	void *owner;
 } api_vec_Badged;
 void api_vec_Badged_free(api_vec_Badged vec);
+typedef struct api_Cell {
+	uint32_t row;
+	uint32_t col;
+} api_Cell;
+typedef struct api_vec_Cell {
+	const api_Cell *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Cell;
+void api_vec_Cell_free(api_vec_Cell vec);
 typedef struct api_vec_Counter {
 	api_Counter *const *ptr;
 	size_t len;
@@ -339,6 +349,26 @@ typedef struct api_vec_tls_Codec {
 	void *owner;
 } api_vec_tls_Codec;
 void api_vec_tls_Codec_free(api_vec_tls_Codec vec);
+typedef struct api_tuple_Cell_f64 {
+	api_Cell _0;
+	double _1;
+} api_tuple_Cell_f64;
+typedef struct api_vec_tuple_Cell_f64 {
+	const api_tuple_Cell_f64 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Cell_f64;
+void api_vec_tuple_Cell_f64_free(api_vec_tuple_Cell_f64 vec);
+typedef struct api_tuple_Cell_u32 {
+	api_Cell _0;
+	uint32_t _1;
+} api_tuple_Cell_u32;
+typedef struct api_vec_tuple_Cell_u32 {
+	const api_tuple_Cell_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Cell_u32;
+void api_vec_tuple_Cell_u32_free(api_vec_tuple_Cell_u32 vec);
 typedef struct api_tuple_Counter_Refusal {
 	api_Counter *_0;
 	api_Refusal *_1;
@@ -413,6 +443,26 @@ typedef struct api_vec_tuple_string_u32 {
 	void *owner;
 } api_vec_tuple_string_u32;
 void api_vec_tuple_string_u32_free(api_vec_tuple_string_u32 vec);
+typedef struct api_tuple_u32_u32 {
+	uint32_t _0;
+	uint32_t _1;
+} api_tuple_u32_u32;
+typedef struct api_vec_tuple_u32_u32 {
+	const api_tuple_u32_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_u32_u32;
+void api_vec_tuple_u32_u32_free(api_vec_tuple_u32_u32 vec);
+typedef struct api_tuple_u32_vec_tuple_u32_u32 {
+	uint32_t _0;
+	api_vec_tuple_u32_u32 _1;
+} api_tuple_u32_vec_tuple_u32_u32;
+typedef struct api_vec_tuple_u32_vec_tuple_u32_u32 {
+	const api_tuple_u32_vec_tuple_u32_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_u32_vec_tuple_u32_u32;
+void api_vec_tuple_u32_vec_tuple_u32_u32_free(api_vec_tuple_u32_vec_tuple_u32_u32 vec);
 typedef struct api_vec_u16 {
 	const uint16_t *ptr;
 	size_t len;
@@ -431,6 +481,12 @@ typedef struct api_vec_u64 {
 	void *owner;
 } api_vec_u64;
 void api_vec_u64_free(api_vec_u64 vec);
+typedef struct api_vec_vec_tuple_Cell_u32 {
+	const api_vec_tuple_Cell_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_tuple_Cell_u32;
+void api_vec_vec_tuple_Cell_u32_free(api_vec_vec_tuple_Cell_u32 vec);
 typedef struct api_vec_vec_u32 {
 	const api_vec_u32 *ptr;
 	size_t len;
@@ -531,6 +587,10 @@ typedef struct api_option_option_u32 {
 	bool some;
 	api_option_u32 value;
 } api_option_option_u32;
+typedef struct api_option_option_vec_Cell {
+	bool some;
+	api_vec_Cell value;
+} api_option_option_vec_Cell;
 typedef struct api_polar_Point {
 	uint8_t turns;
 	uint32_t distance;
@@ -668,10 +728,15 @@ typedef struct api_tuple_u32_option_Badge {
 	uint32_t _0;
 	api_Badge *_1;
 } api_tuple_u32_option_Badge;
-typedef struct api_tuple_u32_u32 {
+typedef struct api_tuple_u32_vec_Cell {
 	uint32_t _0;
-	uint32_t _1;
-} api_tuple_u32_u32;
+	api_vec_Cell _1;
+} api_tuple_u32_vec_Cell;
+typedef struct api_result_vec_Cell_string {
+	bool ok;
+	api_vec_Cell value;
+	std_buf error;
+} api_result_vec_Cell_string;
 typedef struct api_Parcel {
 	api_Mark *mark;
 	std_buf payload;
@@ -896,6 +961,33 @@ typedef struct api_Walk {
 	uint32_t taken;
 	std_buf last;
 } api_Walk;
+typedef enum api_Marks_tag {
+	API_MARKS_BLANK = 0,
+	API_MARKS_CELLS = 1,
+} api_Marks_tag;
+typedef struct api_Marks_Cells {
+	api_vec_Cell _0;
+} api_Marks_Cells;
+typedef struct api_Marks {
+	api_Marks_tag tag;
+	union {
+		api_Marks_Cells cells;
+	};
+} api_Marks;
+typedef struct api_Grid {
+	api_vec_tuple_string_u32 named;
+	api_vec_tuple_Cell_u32 cells;
+	api_vec_Cell marked;
+	api_vec_tuple_u32_vec_tuple_u32_u32 links;
+	api_vec_vec_tuple_Cell_u32 layers;
+	api_vec_tuple_Cell_f64 weights;
+	api_vec_Cell spare;
+	api_option_option_vec_Cell layered;
+	api_result_vec_Cell_string outcome;
+	api_tuple_u32_vec_Cell pair;
+	api_vec_Cell path;
+	api_Marks marks;
+} api_Grid;
 typedef struct api_polar_Turn {
 	uint8_t part;
 } api_polar_Turn;
@@ -1717,6 +1809,13 @@ bool api_Walk_eq(const api_Walk *a, const api_Walk *b);
 API_MUST_USE std_buf api_Walk_debug(const api_Walk *self);
 API_MUST_USE api_Walk api_Walk_default(void);
 uint32_t api_Walk_step(api_Walk *self, uint32_t n, std_buf last);
+void api_Cell_free(api_Cell *self);
+bool api_Cell_eq(const api_Cell *a, const api_Cell *b);
+uint64_t api_Cell_hash(const api_Cell *self);
+API_MUST_USE std_buf api_Cell_debug(const api_Cell *self);
+void api_Grid_free(api_Grid *self);
+bool api_Grid_eq(const api_Grid *a, const api_Grid *b);
+API_MUST_USE std_buf api_Grid_debug(const api_Grid *self);
 void api_polar_Point_free(api_polar_Point *self);
 bool api_polar_Point_eq(const api_polar_Point *a, const api_polar_Point *b);
 API_MUST_USE std_buf api_polar_Point_debug(const api_polar_Point *self);
@@ -1856,6 +1955,9 @@ void api_Lamp_free(api_Lamp *self);
 bool api_Lamp_eq(const api_Lamp *a, const api_Lamp *b);
 API_MUST_USE std_buf api_Lamp_debug(const api_Lamp *self);
 bool api_Lamp_toggle(api_Lamp *self);
+void api_Marks_free(api_Marks *self);
+bool api_Marks_eq(const api_Marks *a, const api_Marks *b);
+API_MUST_USE std_buf api_Marks_debug(const api_Marks *self);
 void api_clash_Candidate_free(api_clash_Candidate *self);
 bool api_clash_Candidate_eq(const api_clash_Candidate *a, const api_clash_Candidate *b);
 API_MUST_USE std_buf api_clash_Candidate_debug(const api_clash_Candidate *self);
@@ -3144,6 +3246,8 @@ uint64_t api_sum_triples(api_vec_vec_u32 v);
 std_u128 api_negated_wide(std_u128 v);
 API_MUST_USE api_vec_tuple_string_u32 api_word_counts(std_buf text);
 uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);
+API_MUST_USE api_Grid api_grid(uint32_t n);
+bool api_same_grid(api_Grid a, api_Grid b);
 uint64_t api_crowded(api_Reading reading, api_Stamp a, api_Stamp b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118);
 uint64_t api_crammed(api_Moment a, api_Moment b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118, uint64_t n119, uint64_t n120, uint64_t n121, uint64_t n122, uint64_t n123);
 uint32_t api_jni_one(void);

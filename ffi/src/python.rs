@@ -30,7 +30,7 @@ use std::hash::Hasher;
 
 use rust2_ir::StableHasher;
 
-use crate::abi::{self, Abi, Ty, pascal};
+use crate::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
 use crate::c::{deprecation, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{
@@ -80,6 +80,13 @@ const TAKEN: &[&str] = &[
 	"_RuntimeError",
 	"_StopAsyncIteration",
 	"_same",
+	"_bag",
+	"_seq",
+	"_map",
+	"_opt",
+	"_some",
+	"_res",
+	"_U",
 	"_all",
 	"_any",
 	"_dict",
@@ -299,6 +306,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\"\"\"The pub API of {packages}, over the CPython extension built into the library beside this file.\"\"\"\n\n\
 		from __future__ import annotations\n\n\
 		{IMPORTS}__all__ = [\n{all}]\n\n\
+		_U = _typing.TypeVar(\"_U\")\n\
 		_T = _typing.TypeVar(\"_T\")\n\n\n\
 		def _get_running_loop() -> _asyncio.AbstractEventLoop:\n\
 		\t\"\"\"The running asyncio event loop, which every future and `Waker` of this module runs on.\"\"\"\n\
@@ -335,6 +343,38 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\treturn _memoryview(_typing.cast(\"_bytes\", a)) == _memoryview(_typing.cast(\"_bytes\", b))\n\
 		\texcept _TypeError:\n\
 		\t\treturn a == b\n\n\n\
+		def _bag(a: _typing.Sequence[_T], b: _typing.Sequence[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b, a HashSet's items or a HashMap's pairs, which cross in Rust's iteration\n\
+		\torder, hold equal items in any order: each is unique, so equal counts and each of a's\n\
+		\tmatching one of b's pair them all.\"\"\"\n\
+		\treturn _len(a) == _len(b) and _all(_any(eq(x, y) for y in b) for x in a)\n\n\n\
+		def _seq(a: _typing.Sequence[_T], b: _typing.Sequence[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b hold equal items in order.\"\"\"\n\
+		\treturn _len(a) == _len(b) and _all(eq(x, y) for x, y in _zip(a, b))\n\n\n\
+		def _map(a: _typing.Mapping[_U, _T], b: _typing.Mapping[_U, _T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b hold the same keys, each of equal values.\"\"\"\n\
+		\treturn a.keys() == b.keys() and _all(eq(v, b[k]) for k, v in a.items())\n\n\n\
+		def _opt(a: _T | None, b: _T | None, eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b are both None, or both values that are equal.\"\"\"\n\
+		\tif a is None or b is None:\n\
+		\t\treturn a is None and b is None\n\
+		\treturn eq(a, b)\n\n\n\
+		def _some(a: _std.Option[_T], b: _std.Option[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
+		\t\"\"\"Whether a and b, each an `Option` inside another, hold equal values.\"\"\"\n\
+		\treturn _opt(a.value, b.value, eq)\n\n\n\
+		def _res(\n\
+		\ta: _std.Result[_T, _U],\n\
+		\tb: _std.Result[_T, _U],\n\
+		\tok: _typing.Callable[[_T, _T], _bool],\n\
+		\terr: _typing.Callable[[_U, _U], _bool],\n\
+		\t/,\n\
+		) -> _bool:\n\
+		\t\"\"\"Whether a and b are both `Ok` of equal values, or both `Err` of equal errors.\"\"\"\n\
+		\tif _isinstance(a, _std.Ok) and _isinstance(b, _std.Ok):\n\
+		\t\treturn ok(a.value, b.value)\n\
+		\tif _isinstance(a, _std.Err) and _isinstance(b, _std.Err):\n\
+		\t\treturn err(a.error, b.error)\n\
+		\treturn False\n\n\n\
 		def _load() -> _object:\n\
 		\timport importlib.machinery\n\
 		\timport importlib.util\n\
@@ -1279,7 +1319,7 @@ impl<'a> Gen<'a> {
 				name: name.to_string(),
 				ty,
 				docs: String::new(),
-				same: false,
+				eq: None,
 			})
 			.collect();
 		let _ = write!(self.py, "{}\n\n", record_class(&name, "_Record", "", &fields, &[]));
@@ -1698,7 +1738,7 @@ impl<'a> Gen<'a> {
 				},
 				ty: self.py_field(&f.ty),
 				docs: deprecation(&f.docs, f.deprecated.as_deref()),
-				same: own_eq(abi, &f.ty),
+				eq: compare(abi, &f.ty),
 			})
 			.collect();
 		let docs = deprecation(&format!("{rust}\n\n{}", record.docs), record.deprecated.as_deref());
@@ -1827,7 +1867,7 @@ impl<'a> Gen<'a> {
 					},
 					ty: self.py_field(&f.ty),
 					docs: f.docs.clone(),
-					same: own_eq(abi, &f.ty),
+					eq: compare(abi, &f.ty),
 				})
 				.collect();
 			let _ = write!(
@@ -3079,10 +3119,35 @@ fn pair_of(pair: &Type) -> (&Type, &Type) {
 	}
 }
 
-/// Whether a record or variant compares its field of `ty` through `_same`: `ty` holds a
-/// float, or a block, which may be a buffer passed in whose own `==` compares item by item.
-fn own_eq(abi: &Abi, ty: &Type) -> bool {
-	abi.api.holds_float(ty) || ty.holds_block()
+/// How a record or variant compares its field of `ty`, unless by its own `==`: through
+/// `_same` where it holds a float, or a block, which may be a buffer passed in whose own `==`
+/// compares item by item, and by [`Unordered`] where it holds a hash collection crossing as a list.
+fn compare(abi: &Abi, ty: &Type) -> Option<Unordered> {
+	Unordered::of(ty, Nesting::Each).or_else(|| (abi.api.holds_float(ty) || ty.holds_block()).then_some(Unordered::Same))
+}
+
+/// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them; `depth`
+/// names the parameters of each lambda inside apart.
+fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
+	let by = |eq: &Unordered| match eq {
+		Unordered::Same => "_same".to_string(),
+		eq => format!("lambda a{depth}, b{depth}: {}", equal(eq, &format!("a{depth}"), &format!("b{depth}"), depth + 1)),
+	};
+	match eq {
+		Unordered::Same => format!("_same({a}, {b})"),
+		Unordered::Bag(item) => format!("_bag({a}, {b}, {})", by(item)),
+		Unordered::Seq(item) => format!("_seq({a}, {b}, {})", by(item)),
+		Unordered::Map(value) => format!("_map({a}, {b}, {})", by(value)),
+		Unordered::Opt(value) => format!("_opt({a}, {b}, {})", by(value)),
+		Unordered::Wrapped(value) => format!("_some({a}, {b}, {})", by(value)),
+		Unordered::Res(ok, err) => format!("_res({a}, {b}, {}, {})", by(ok), by(err)),
+		Unordered::Tuple(elements) => {
+			let each: Vec<String> = (elements.iter().enumerate())
+				.map(|(i, e)| equal(e, &format!("{a}[{i}]"), &format!("{b}[{i}]"), depth))
+				.collect();
+			format!("({})", each.join(" and "))
+		}
+	}
 }
 
 /// A field of a record's class.
@@ -3092,8 +3157,8 @@ struct Slot {
 	/// Its Python annotation.
 	ty: String,
 	docs: String,
-	/// Whether it compares through `_same`, as [`own_eq`] says.
-	same: bool,
+	/// How it compares, as [`compare`] says, unless by its own `==`.
+	eq: Option<Unordered>,
 }
 
 /// The class `name` of a record, subclassing `bases`, as `@dataclass(slots=True,
@@ -3143,9 +3208,9 @@ fn record_class(name: &str, bases: &str, docs: &str, fields: &[Slot], members: &
 	// a value as equal to itself, so a NaN would equal itself and a numpy array would raise.
 	let eq: Vec<String> = fields
 		.iter()
-		.map(|f| match f.same {
-			true => format!("_same(self.{0}, other.{0})", f.name),
-			false => format!("self.{0} == other.{0}", f.name),
+		.map(|f| match &f.eq {
+			Some(eq) => equal(eq, &format!("self.{}", f.name), &format!("other.{}", f.name), 0),
+			None => format!("self.{0} == other.{0}", f.name),
 		})
 		.collect();
 	let eq = match eq.is_empty() {
