@@ -31,6 +31,7 @@ fn main() {
 	println!("word {word} {}", first_word(word));
 	let bytes = vec![1u8, 2, 3];
 	println!("head {:?}", head(&bytes, 2));
+	println!("bytes {:?}", head(word.as_bytes(), 3));
 	let title = String::from("persuasion");
 	println!("titled {}", shelf.titled(&title).pages());
 	let whole = String::from("one two");

@@ -1043,10 +1043,10 @@ fn buffer_lends_until_freed() {
 			len: 3,
 			..text
 		}
-		.lend(WHAT)
+		.lend_str(WHAT)
 	};
-	// SAFETY: a borrow `lend` made of the buffer, which stays live until its free below.
-	let used = |r: Ref| unsafe { rt::UsedStr::of(r, WHAT) }.map(|s| s.to_string());
+	// SAFETY: a borrow `lend_str` made of the buffer, which stays live until its free below.
+	let used = |r: rt::StrRef| unsafe { rt::UsedStr::of(r, WHAT) }.map(|s| s.to_string());
 	assert_eq!(used(r), Ok("une".to_string()));
 	// SAFETY: as above.
 	let copy = unsafe { text.share(WHAT) };
@@ -1056,7 +1056,7 @@ fn buffer_lends_until_freed() {
 	// A borrow lent through a use of it names the same owner.
 	// SAFETY: as above.
 	let lent = {
-		let held = unsafe { rt::UsedBytes::of(r, WHAT) }.unwrap();
+		let held = unsafe { rt::UsedBytes::of(r.bytes, WHAT) }.unwrap();
 		Ref::new(held.as_ptr().cast(), 1, &[held.lends()])
 	};
 	// SAFETY: the buffer's one owner, freed once.
@@ -1068,7 +1068,7 @@ fn buffer_lends_until_freed() {
 		Err(Status::Outlived)
 	));
 	// SAFETY: as above.
-	assert_eq!(unsafe { rt::ref_bytes(r, WHAT) }.err(), Some(Status::Outlived));
+	assert_eq!(unsafe { rt::ref_bytes(r.bytes, WHAT) }.err(), Some(Status::Outlived));
 }
 
 /// A buffer moved into a call ends its borrows, as moving a `String` does.

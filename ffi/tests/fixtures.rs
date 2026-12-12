@@ -701,6 +701,7 @@ fn api_c() {
 		"the C transcript differs from the native one"
 	);
 	header_wasm32(api);
+	str_ref_typed(api);
 	// A non-null status takes each failed check, which changed nothing.
 	native_case(&exe, Some("statuses"), true);
 	// A value that is not Send stays on its thread; one freed after that exited leaks.
@@ -726,6 +727,8 @@ fn api_c() {
 		("moved", "api_Counter_get: a handle's value was moved out"),
 		("borrowed", "api_Channel_clear: a handle is already borrowed"),
 		("utf8", "api_greet: a string is not UTF-8"),
+		("str utf8", "api_str_as_ref: a string is not UTF-8"),
+		("str split", "api_str_as_ref: a string is not UTF-8"),
 		(
 			"finished",
 			"api_Channel_recv_poll: a future is polled after it finished",
@@ -772,6 +775,46 @@ fn api_c() {
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "{case} printed {stderr}");
 	}
+}
+
+/// That C's types keep a `&[u8]` borrow, a `std_ref`, from passing as a `&str`, which takes
+/// only a `std_str_ref`, checked to be UTF-8 as `<prefix>_str_as_ref` made it: the same call
+/// compiles given one.
+fn str_ref_typed(api: &Api) {
+	let dir = scratch().join("api");
+	let compile = |name: &str, made: &str| {
+		let src = dir.join(format!("{name}.c"));
+		std::fs::write(
+			&src,
+			format!(
+				"#include \"api.h\"\n\nvoid f(std_buf text);\nvoid f(std_buf text) {{\n\tstd_status status = 0;\n\t\
+				std_str_ref word = api_first_word_ref(api_{made}(text), &status);\n\t(void)word;\n}}\n"
+			),
+		)
+		.unwrap();
+		output(
+			cc().args([
+				"-std=c11",
+				"-pedantic",
+				"-Wall",
+				"-Wextra",
+				"-Werror",
+				"-fsyntax-only",
+				"-I",
+			])
+			.arg(api.out.join("include"))
+			.arg(&src),
+		)
+	};
+	let made = compile("str_ref", "str_as_ref");
+	assert!(made.status.success(), "a std_str_ref passes as a &str: {made:?}");
+	let refused = compile("bytes_ref", "buf_as_ref");
+	failed(&refused, "a std_ref passed as a &str");
+	let stderr = String::from_utf8_lossy(&refused.stderr);
+	assert!(
+		stderr.contains("std_str_ref"),
+		"a std_ref passed as a &str printed {stderr}"
+	);
 }
 
 /// The header compiled for wasm32, its other target, which tests/api.c cannot reach: it

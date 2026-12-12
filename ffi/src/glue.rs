@@ -478,6 +478,7 @@ pub(crate) fn rs(ty: &Ty) -> String {
 		Ty::Future(_) => "*mut rt::Future".to_string(),
 		Ty::Waker => "rt::Waker".to_string(),
 		Ty::Ref => "rt::Ref".to_string(),
+		Ty::StrRef => "rt::StrRef".to_string(),
 		Ty::ForeignFuture => "rt::ForeignFuture".to_string(),
 		Ty::PayloadFuture => "PayloadFuture".to_string(),
 		Ty::Payload => "Payload".to_string(),
@@ -2285,6 +2286,9 @@ impl Gen<'_> {
 		));
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::Ref {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
+		));
+		self.line(format!(
+			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_str_as_ref(buf: rt::Buf) -> rt::StrRef {{\n\tunsafe {{ buf.lend_str(\"{p}_str_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_ref_bytes(borrowed: rt::Ref, status: *mut i32) -> rt::Buf {{\n\tlet w = \"{p}_ref_bytes\";\n\tmatch unsafe {{ rt::ref_bytes(borrowed, w) }} {{\n\t\tOk(copy) => copy,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, w) }},\n\t}}\n}}\n"
@@ -4360,8 +4364,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("{binding} {local} = {held};"), pass)
 	}
 
-	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_ref` `c`, borrowed into
-	/// `local`: the statement binding it, and the expression passing it.
+	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_ref` `c`,
+	/// borrowed into `local`: the statement binding it, and the expression passing it.
 	fn held_bytes(&self, ty: &Type, c: &str, local: &str) -> (String, String, String) {
 		let used = match ty {
 			Type::Str => "UsedStr",
@@ -4427,6 +4431,11 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 			_ => format!("rt::Ref::new(p, n, &[{lends}])"),
 		};
+		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is.
+		let (carrier, made) = match &function.ok {
+			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", format!("rt::StrRef {{ bytes: {made} }}")),
+			_ => ("rt::Ref", made),
+		};
 		let made = format!("let n: usize = {len};\n\tlet p: *const ::std::ffi::c_void = {ptr};\n\t{made}");
 		match &function.err {
 			None => format!("let v = result;\n\t{made}"),
@@ -4440,7 +4449,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					),
 				};
 				format!(
-					"match result {{\n\t\tOk(v) => {{\n\t\t\tlet made = {{ {made} }};\n\t\t\tunsafe {{ rt::write::<rt::Ref>(out.cast(), || made) }};\n\t\t\ttrue\n\t\t}}\n\t\t{error},\n\t}}"
+					"match result {{\n\t\tOk(v) => {{\n\t\t\tlet made = {{ {made} }};\n\t\t\tunsafe {{ rt::write::<{carrier}>(out.cast(), || made) }};\n\t\t\ttrue\n\t\t}}\n\t\t{error},\n\t}}"
 				)
 			}
 		}

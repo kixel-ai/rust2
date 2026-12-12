@@ -505,11 +505,14 @@ in the [generation benchmark](../bench/generation/README.md).
   `Send` object handle as a `std_ref`, and each `&str` or `&[u8]` the return borrows too,
   and returns a borrow of such an object, a `str`, or a slice as one, lent from those
   arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
+  A `str` crosses as a `std_str_ref`, a `std_ref` whose bytes are UTF-8, so C's types keep a
+  `[u8]` borrow from passing as one; its `bytes` field is the same borrow as a `[u8]`.
   `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` `std_ref` of an owned
   handle, `<prefix>_buf_as_ref(buf)` a `std_ref` of an owned buffer's bytes, or any range of
   them, which a `buf_free` or a move into a call ends (a view first takes an owner through
-  `<prefix>_buf_copy`), and a returned one passes back in as is; a `&str` is checked to be
-  UTF-8 on each use, as a buffer's is. `<prefix>_ref_bytes` copies a borrowed `str` or slice
+  `<prefix>_buf_copy`), and `<prefix>_str_as_ref(buf)` a `std_str_ref` of them, checked to be
+  UTF-8 there, once, aborting where they are not, so no use checks them again; a returned one
+  passes back in as is. `<prefix>_ref_bytes` copies a borrowed `str` or slice
   into a buffer, and each std trait's
   function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`, `<T>_debug_ref`, ...), so a
   borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
@@ -616,7 +619,7 @@ in the [generation benchmark](../bench/generation/README.md).
   [`runtime/std.h`](runtime/std.h), which the export writes as `include/rust2/std.h` and
   each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
-  `std_ref`, a borrow C holds between calls, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  `std_ref`, a borrow C holds between calls, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
   of. So two exports' headers in one translation unit declare each type once, and a
   `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding

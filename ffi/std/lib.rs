@@ -44,7 +44,7 @@ mod lend;
 mod refs;
 pub use lend::Lend;
 use lend::{Live, Node};
-pub use refs::{OWNED_MUT, Ref, Roots, Use};
+pub use refs::{OWNED_MUT, Ref, Roots, StrRef, Use};
 
 /// How many derived nodes the pool of `refs.rs` has made, which a test reads to see it reuse
 /// them.
@@ -899,6 +899,22 @@ impl Buf {
 			_ => fail(what, "a buffer's bytes are not its owner's"),
 		};
 		Ref::new(ptr.cast(), self.len, &[Lend::owned(owner.node(), false)])
+	}
+
+	/// A `&str` of an owned buffer's bytes, as [`Self::lend`] makes a `&[u8]`, checked to be
+	/// UTF-8 here, once, so no use checks them again: what `<prefix>_str_as_ref` makes.
+	///
+	/// # Safety
+	/// As [`Self::lend`].
+	pub unsafe fn lend_str(self, what: &str) -> StrRef {
+		// SAFETY: the caller's contract.
+		let bytes = unsafe { self.lend(what) };
+		// SAFETY: `lend` checked the range is the owner's, which the caller's contract keeps.
+		let text = unsafe { std::slice::from_raw_parts(bytes.ptr.cast::<u8>(), bytes.len) };
+		if std::str::from_utf8(text).is_err() {
+			fail(what, "a string is not UTF-8");
+		}
+		StrRef { bytes }
 	}
 
 	/// Free a buffer Rust returned, through its library's vtable; a view or `None` frees
@@ -3062,8 +3078,11 @@ pub struct UsedBytes<'a> {
 	bytes: &'a [u8],
 }
 
-/// [`UsedBytes`] of a `&str`, whose bytes are UTF-8.
-pub struct UsedStr<'a>(UsedBytes<'a>);
+/// A call's shared borrow of a `&str` C passes as a `std_str_ref`, whose lenders it holds.
+pub struct UsedStr<'a> {
+	roots: Roots,
+	text: &'a str,
+}
 
 impl UsedBytes<'_> {
 	/// Borrow the bytes `r` names for a call.
@@ -3091,22 +3110,23 @@ impl UsedBytes<'_> {
 }
 
 impl UsedStr<'_> {
-	/// Borrow the text `r` names for a call, checked to be UTF-8 as a `&str` C passes is.
+	/// Borrow the text `r` names for a call, checked to be UTF-8 as it was made, not here.
 	///
 	/// # Safety
-	/// As [`UsedBytes::of`].
-	pub unsafe fn of(r: Ref, what: &str) -> Result<Self, Status> {
+	/// As [`UsedBytes::of`], and `r` is a `std_str_ref` `<prefix>_str_as_ref` or a `_ref`
+	/// function returning a `&str` made, so its bytes are UTF-8.
+	pub unsafe fn of(r: StrRef, what: &str) -> Result<Self, Status> {
 		// SAFETY: the caller's contract.
-		let used = unsafe { UsedBytes::of(r, what) }?;
-		if std::str::from_utf8(used.bytes).is_err() {
-			fail(what, "a string is not UTF-8");
-		}
-		Ok(Self(used))
+		let UsedBytes { roots, bytes } = unsafe { UsedBytes::of(r.bytes, what) }?;
+		// SAFETY: the caller's contract: checked as it was made, and a lender's bytes never
+		// change while it stands, which holding it keeps.
+		let text = unsafe { std::str::from_utf8_unchecked(bytes) };
+		Ok(Self { roots, text })
 	}
 
 	/// The lender a `&str` this call returns lent from the text names.
 	pub fn lends(&self) -> Lend {
-		self.0.lends()
+		self.roots.lends()
 	}
 }
 
@@ -3120,8 +3140,7 @@ impl Deref for UsedBytes<'_> {
 impl Deref for UsedStr<'_> {
 	type Target = str;
 	fn deref(&self) -> &str {
-		// SAFETY: checked as it was borrowed, and the bytes never change while held.
-		unsafe { std::str::from_utf8_unchecked(self.0.bytes) }
+		self.text
 	}
 }
 

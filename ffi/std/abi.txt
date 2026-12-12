@@ -52,4 +52,5 @@ node.rs: pub const FREE : unsafe extern "C" fn ( * mut c_void ) = rust2_free ;
 node.rs: const PROTOCOL : u32 = 1 ;
 refs.rs: pub const OWNED_MUT : u64 = 1 ;
 refs.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy , Debug , PartialEq , Eq ) ] pub struct Ref { pub ptr : * const c_void , pub len : usize , pub node : * const c_void , pub epoch_and_kind : u64 , }
+refs.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy , Debug , PartialEq , Eq ) ] pub struct StrRef { pub bytes : Ref , }
 refs.rs: # [ repr ( C ) ] pub struct Derived ;

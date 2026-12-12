@@ -759,10 +759,11 @@ impl<'a> Entry<'a> {
 		let twin = abi.twin(function, owner)?;
 		let call = twin.export.call;
 		let mut refs: Vec<&str> = (call.params.iter())
-			.filter(|(_, ty)| *ty == Ty::Ref)
+			.filter(|(_, ty)| matches!(ty, Ty::Ref | Ty::StrRef))
 			.map(|(name, _)| name.as_str())
 			.collect();
-		if call.ret == Ty::Ref || call.params.iter().any(|(_, ty)| *ty == Ty::Out(Box::new(Ty::Ref))) {
+		let carried = |ty: &Ty| matches!(ty, Ty::Ref | Ty::StrRef);
+		if carried(&call.ret) || (call.params.iter()).any(|(_, ty)| matches!(ty, Ty::Out(inner) if carried(inner))) {
 			refs.push("what it returns");
 		}
 		let entry = Self {

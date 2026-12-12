@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x8a88757ac79bddd5ULL)
+#define MOQ_CONTRACT ((uint64_t)0xd839e7d6fa36f460ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)2)
@@ -30,6 +30,7 @@ MOQ_MUST_USE std_buf moq_buf_copy(std_buf view);
 MOQ_MUST_USE std_buf moq_buf_clone(std_buf buf);
 MOQ_MUST_USE std_buf moq_ref_bytes(std_ref borrowed, std_status *status);
 MOQ_MUST_USE std_ref moq_buf_as_ref(std_buf buf);
+MOQ_MUST_USE std_str_ref moq_str_as_ref(std_buf buf);
 void moq_thread_wake(std_waker wake);
 void moq_thread_drain(void);
 typedef struct moq_payload {
@@ -3279,7 +3280,7 @@ MOQ_MUST_USE std_buf moq_Identity_to_string_ref(std_ref self, std_status *status
 MOQ_MUST_USE std_buf moq_Identity_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Identity *moq_Identity_random(void);
 MOQ_MUST_USE std_buf moq_Identity_as_str(const moq_Identity *self, std_status *status);
-std_ref moq_Identity_as_str_ref(std_ref self, std_status *status);
+std_str_ref moq_Identity_as_str_ref(std_ref self, std_status *status);
 bool moq_Identity_is_minted(const moq_Identity *self, std_status *status);
 bool moq_Identity_is_minted_ref(std_ref self, std_status *status);
 void moq_Path_free(moq_Path *self);
@@ -3317,7 +3318,7 @@ MOQ_MUST_USE moq_Path *moq_Path_strip_prefix_ref(std_ref self, std_ref prefix, s
 MOQ_MUST_USE moq_Path *moq_Path_head(const moq_Path *self, size_t n, std_status *status);
 MOQ_MUST_USE moq_Path *moq_Path_head_ref(std_ref self, size_t n, std_status *status);
 MOQ_MUST_USE std_buf moq_Path_as_str(const moq_Path *self, std_status *status);
-std_ref moq_Path_as_str_ref(std_ref self, std_status *status);
+std_str_ref moq_Path_as_str_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Path *moq_Path_empty(void);
 bool moq_Path_is_empty(const moq_Path *self, std_status *status);
 bool moq_Path_is_empty_ref(std_ref self, std_status *status);
@@ -3359,7 +3360,7 @@ MOQ_MUST_USE std_buf moq_Prefix_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Prefix *moq_Prefix_default(void);
 MOQ_MUST_USE moq_Prefix *moq_Prefix_all(void);
 MOQ_MUST_USE std_buf moq_Prefix_as_str(const moq_Prefix *self, std_status *status);
-std_ref moq_Prefix_as_str_ref(std_ref self, std_status *status);
+std_str_ref moq_Prefix_as_str_ref(std_ref self, std_status *status);
 bool moq_Prefix_is_empty(const moq_Prefix *self, std_status *status);
 bool moq_Prefix_is_empty_ref(std_ref self, std_status *status);
 bool moq_Prefix_matches(const moq_Prefix *self, std_buf path, std_status *status);
@@ -4614,7 +4615,7 @@ MOQ_MUST_USE moq_auth_Token *moq_auth_Token_clone_ref(std_ref self, std_status *
 bool moq_auth_Token_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_auth_Token_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_auth_Token_as_str(const moq_auth_Token *self, std_status *status);
-std_ref moq_auth_Token_as_str_ref(std_ref self, std_status *status);
+std_str_ref moq_auth_Token_as_str_ref(std_ref self, std_status *status);
 void moq_auth_Tokens_free(moq_auth_Tokens *self);
 static inline std_ref moq_auth_Tokens_as_ref(const moq_auth_Tokens *self) {
 	std_ref borrowed = { self, 0, NULL, 0 };
@@ -4658,7 +4659,7 @@ MOQ_MUST_USE moq_goaway_Goaway *moq_goaway_Goaway_new(void);
 MOQ_MUST_USE moq_goaway_Goaway *moq_goaway_Goaway_redirect(std_buf uri);
 MOQ_MUST_USE moq_goaway_Goaway *moq_goaway_Goaway_with_timeout(moq_goaway_Goaway *self, moq_option_duration timeout, std_status *status);
 MOQ_MUST_USE std_buf moq_goaway_Goaway_uri(const moq_goaway_Goaway *self, std_status *status);
-std_ref moq_goaway_Goaway_uri_ref(std_ref self, std_status *status);
+std_str_ref moq_goaway_Goaway_uri_ref(std_ref self, std_status *status);
 moq_option_duration moq_goaway_Goaway_timeout(const moq_goaway_Goaway *self, std_status *status);
 moq_option_duration moq_goaway_Goaway_timeout_ref(std_ref self, std_status *status);
 void moq_goaway_Consumer_free(moq_goaway_Consumer *self);
@@ -4701,7 +4702,7 @@ MOQ_MUST_USE std_buf moq_path_Relative_debug_ref(std_ref self, std_status *statu
 MOQ_MUST_USE moq_path_Relative *moq_path_Relative_default(void);
 MOQ_MUST_USE bool moq_path_Relative_new(std_buf s, moq_path_Relative **out, moq_path_Error *err);
 MOQ_MUST_USE std_buf moq_path_Relative_as_str(const moq_path_Relative *self, std_status *status);
-std_ref moq_path_Relative_as_str_ref(std_ref self, std_status *status);
+std_str_ref moq_path_Relative_as_str_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_path_Relative_empty(void);
 bool moq_path_Relative_is_empty(const moq_path_Relative *self, std_status *status);
 bool moq_path_Relative_is_empty_ref(std_ref self, std_status *status);
@@ -4799,7 +4800,7 @@ static inline std_ref moq_server_Handshake_as_mut(moq_server_Handshake *self) {
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_server_Handshake_path(const moq_server_Handshake *self, std_status *status);
-std_ref moq_server_Handshake_path_ref(std_ref self, std_status *status);
+std_str_ref moq_server_Handshake_path_ref(std_ref self, std_status *status);
 moq_option_setup_Role moq_server_Handshake_role(const moq_server_Handshake *self, std_status *status);
 moq_option_setup_Role moq_server_Handshake_role_ref(std_ref self, std_status *status);
 moq_option_non_zero_u64 moq_server_Handshake_peer_node(const moq_server_Handshake *self, std_status *status);
@@ -4901,7 +4902,7 @@ MOQ_MUST_USE moq_stats_Tier *moq_stats_Tier_new(moq_Path *label, std_status *sta
 MOQ_MUST_USE moq_Path *moq_stats_Tier_label(const moq_stats_Tier *self, std_status *status);
 std_ref moq_stats_Tier_label_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Tier_as_str(const moq_stats_Tier *self, std_status *status);
-std_ref moq_stats_Tier_as_str_ref(std_ref self, std_status *status);
+std_str_ref moq_stats_Tier_as_str_ref(std_ref self, std_status *status);
 void moq_stats_Snapshot_free(moq_stats_Snapshot *self);
 bool moq_stats_Snapshot_borrowed(const moq_stats_Snapshot *self);
 static inline std_ref moq_stats_Snapshot_as_ref(const moq_stats_Snapshot *self) {
@@ -5755,7 +5756,7 @@ static inline std_ref moq_datagram_Producer_as_mut(moq_datagram_Producer *self) 
 MOQ_MUST_USE moq_datagram_Producer *moq_datagram_Producer_clone(const moq_datagram_Producer *self, std_status *status);
 MOQ_MUST_USE moq_datagram_Producer *moq_datagram_Producer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_datagram_Producer_name(const moq_datagram_Producer *self, std_status *status);
-std_ref moq_datagram_Producer_name_ref(std_ref self, std_status *status);
+std_str_ref moq_datagram_Producer_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_datagram_Info *moq_datagram_Producer_info(const moq_datagram_Producer *self, std_status *status);
 MOQ_MUST_USE moq_datagram_Info *moq_datagram_Producer_info_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_datagram_Producer_write(moq_datagram_Producer *self, moq_datagram_Datagram datagram, moq_Error **err, std_status *status);
@@ -5782,7 +5783,7 @@ static inline std_ref moq_datagram_Request_as_mut(moq_datagram_Request *self) {
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_datagram_Request_name(const moq_datagram_Request *self, std_status *status);
-std_ref moq_datagram_Request_name_ref(std_ref self, std_status *status);
+std_str_ref moq_datagram_Request_name_ref(std_ref self, std_status *status);
 moq_option_i8 moq_datagram_Request_priority(const moq_datagram_Request *self, std_status *status);
 moq_option_i8 moq_datagram_Request_priority_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_datagram_Producer *moq_datagram_Request_accept(moq_datagram_Request *self, const moq_datagram_Info *info, std_status *status);
@@ -5800,7 +5801,7 @@ static inline std_ref moq_datagram_Consumer_as_mut(moq_datagram_Consumer *self) 
 MOQ_MUST_USE moq_datagram_Consumer *moq_datagram_Consumer_clone(const moq_datagram_Consumer *self, std_status *status);
 MOQ_MUST_USE moq_datagram_Consumer *moq_datagram_Consumer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_datagram_Consumer_name(const moq_datagram_Consumer *self, std_status *status);
-std_ref moq_datagram_Consumer_name_ref(std_ref self, std_status *status);
+std_str_ref moq_datagram_Consumer_name_ref(std_ref self, std_status *status);
 typedef struct moq_datagram_Consumer_info_future moq_datagram_Consumer_info_future;
 MOQ_MUST_USE moq_datagram_Consumer_info_future *moq_datagram_Consumer_info(const moq_datagram_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_datagram_Consumer_info_start(const moq_datagram_Consumer *self, moq_datagram_Info **out, moq_Error **err, moq_datagram_Consumer_info_future **future, std_status *status);
@@ -6031,7 +6032,7 @@ static inline std_ref moq_meta_Subscriber_as_mut(moq_meta_Subscriber *self) {
 MOQ_MUST_USE moq_track_Info *moq_meta_Subscriber_info(const moq_meta_Subscriber *self, std_status *status);
 std_ref moq_meta_Subscriber_info_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_meta_Subscriber_name(const moq_meta_Subscriber *self, std_status *status);
-std_ref moq_meta_Subscriber_name_ref(std_ref self, std_status *status);
+std_str_ref moq_meta_Subscriber_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_meta_Subscriber_broadcast(const moq_meta_Subscriber *self, std_status *status);
 std_ref moq_meta_Subscriber_broadcast_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Control *moq_meta_Subscriber_control(const moq_meta_Subscriber *self, std_status *status);
@@ -6081,7 +6082,7 @@ static inline std_ref moq_meta_Consumer_as_mut(moq_meta_Consumer *self) {
 MOQ_MUST_USE moq_meta_Consumer *moq_meta_Consumer_clone(const moq_meta_Consumer *self, std_status *status);
 MOQ_MUST_USE moq_meta_Consumer *moq_meta_Consumer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_meta_Consumer_name(const moq_meta_Consumer *self, std_status *status);
-std_ref moq_meta_Consumer_name_ref(std_ref self, std_status *status);
+std_str_ref moq_meta_Consumer_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_meta_Consumer_broadcast(const moq_meta_Consumer *self, std_status *status);
 std_ref moq_meta_Consumer_broadcast_ref(std_ref self, std_status *status);
 typedef struct moq_meta_Consumer_subscribe_future moq_meta_Consumer_subscribe_future;
@@ -6100,7 +6101,7 @@ static inline std_ref moq_track_Finished_as_mut(moq_track_Finished *self) {
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_track_Finished_name(const moq_track_Finished *self, std_status *status);
-std_ref moq_track_Finished_name_ref(std_ref self, std_status *status);
+std_str_ref moq_track_Finished_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_track_Finished_broadcast(const moq_track_Finished *self, std_status *status);
 std_ref moq_track_Finished_broadcast_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_track_Finished_info(const moq_track_Finished *self, std_status *status);
@@ -6129,7 +6130,7 @@ static inline std_ref moq_track_Requests_as_mut(moq_track_Requests *self) {
 MOQ_MUST_USE moq_track_Requests *moq_track_Requests_clone(const moq_track_Requests *self, std_status *status);
 MOQ_MUST_USE moq_track_Requests *moq_track_Requests_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Requests_name(const moq_track_Requests *self, std_status *status);
-std_ref moq_track_Requests_name_ref(std_ref self, std_status *status);
+std_str_ref moq_track_Requests_name_ref(std_ref self, std_status *status);
 typedef struct moq_track_Requests_requested_fill_future moq_track_Requests_requested_fill_future;
 MOQ_MUST_USE moq_track_Requests_requested_fill_future *moq_track_Requests_requested_fill(const moq_track_Requests *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Requests_requested_fill_start(const moq_track_Requests *self, moq_track_FillGroups **out, moq_Error **err, moq_track_Requests_requested_fill_future **future, std_status *status);
@@ -6162,7 +6163,7 @@ static inline std_ref moq_track_Demand_as_mut(moq_track_Demand *self) {
 MOQ_MUST_USE moq_track_Demand *moq_track_Demand_clone(const moq_track_Demand *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_track_Demand_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Demand_name(const moq_track_Demand *self, std_status *status);
-std_ref moq_track_Demand_name_ref(std_ref self, std_status *status);
+std_str_ref moq_track_Demand_name_ref(std_ref self, std_status *status);
 bool moq_track_Demand_wanted(const moq_track_Demand *self, std_status *status);
 bool moq_track_Demand_wanted_ref(std_ref self, std_status *status);
 typedef struct moq_track_Demand_wanted_changed_future moq_track_Demand_wanted_changed_future;
@@ -6195,7 +6196,7 @@ MOQ_MUST_USE moq_stats_Bill *moq_track_Subscriber_bill_ref(std_ref self, std_sta
 MOQ_MUST_USE moq_track_Info *moq_track_Subscriber_info(const moq_track_Subscriber *self, std_status *status);
 std_ref moq_track_Subscriber_info_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Subscriber_name(const moq_track_Subscriber *self, std_status *status);
-std_ref moq_track_Subscriber_name_ref(std_ref self, std_status *status);
+std_str_ref moq_track_Subscriber_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_track_Subscriber_broadcast(const moq_track_Subscriber *self, std_status *status);
 std_ref moq_track_Subscriber_broadcast_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Control *moq_track_Subscriber_control(const moq_track_Subscriber *self, std_status *status);
@@ -6250,7 +6251,7 @@ static inline std_ref moq_track_Ordered_as_mut(moq_track_Ordered *self) {
 MOQ_MUST_USE moq_track_Info *moq_track_Ordered_info(const moq_track_Ordered *self, std_status *status);
 std_ref moq_track_Ordered_info_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Ordered_name(const moq_track_Ordered *self, std_status *status);
-std_ref moq_track_Ordered_name_ref(std_ref self, std_status *status);
+std_str_ref moq_track_Ordered_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_track_Ordered_broadcast(const moq_track_Ordered *self, std_status *status);
 std_ref moq_track_Ordered_broadcast_ref(std_ref self, std_status *status);
 typedef struct moq_track_Ordered_next_group_future moq_track_Ordered_next_group_future;
@@ -6308,7 +6309,7 @@ static inline std_ref moq_track_Request_as_mut(moq_track_Request *self) {
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_track_Request_name(const moq_track_Request *self, std_status *status);
-std_ref moq_track_Request_name_ref(std_ref self, std_status *status);
+std_str_ref moq_track_Request_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Consumer *moq_track_Request_consume(const moq_track_Request *self, std_status *status);
 MOQ_MUST_USE moq_track_Consumer *moq_track_Request_consume_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Requests *moq_track_Request_requests(const moq_track_Request *self, std_status *status);
@@ -6396,7 +6397,7 @@ static inline std_ref moq_track_Producer_as_mut(moq_track_Producer *self) {
 MOQ_MUST_USE moq_track_Producer *moq_track_Producer_clone(const moq_track_Producer *self, std_status *status);
 MOQ_MUST_USE moq_track_Producer *moq_track_Producer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Producer_name(const moq_track_Producer *self, std_status *status);
-std_ref moq_track_Producer_name_ref(std_ref self, std_status *status);
+std_str_ref moq_track_Producer_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_track_Producer_broadcast(const moq_track_Producer *self, std_status *status);
 std_ref moq_track_Producer_broadcast_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_track_Producer_info(const moq_track_Producer *self, std_status *status);
@@ -6473,7 +6474,7 @@ MOQ_MUST_USE moq_track_Consumer *moq_track_Consumer_clone(const moq_track_Consum
 MOQ_MUST_USE moq_track_Consumer *moq_track_Consumer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Consumer *moq_track_Consumer_unmetered(moq_track_Consumer *self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Consumer_name(const moq_track_Consumer *self, std_status *status);
-std_ref moq_track_Consumer_name_ref(std_ref self, std_status *status);
+std_str_ref moq_track_Consumer_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_track_Consumer_broadcast(const moq_track_Consumer *self, std_status *status);
 std_ref moq_track_Consumer_broadcast_ref(std_ref self, std_status *status);
 typedef struct moq_track_Consumer_subscribe_future moq_track_Consumer_subscribe_future;
@@ -9711,7 +9712,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_AudioConfig_as_mut(mo
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_AudioConfig_name(const moq_mux_container_Finished_hang_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_hang_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_hang_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_AudioConfig_demand(const moq_mux_container_Finished_hang_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_hang_Wire_AudioConfig_info(const moq_mux_container_Finished_hang_Wire_AudioConfig *self, std_status *status);
@@ -9732,7 +9733,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_BinaryConfig_as_mut(m
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_BinaryConfig_name(const moq_mux_container_Finished_hang_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_hang_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_hang_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_BinaryConfig_demand(const moq_mux_container_Finished_hang_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_hang_Wire_BinaryConfig_info(const moq_mux_container_Finished_hang_Wire_BinaryConfig *self, std_status *status);
@@ -9753,7 +9754,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_JsonConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_JsonConfig_name(const moq_mux_container_Finished_hang_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_hang_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_hang_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_JsonConfig_demand(const moq_mux_container_Finished_hang_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_hang_Wire_JsonConfig_info(const moq_mux_container_Finished_hang_Wire_JsonConfig *self, std_status *status);
@@ -9774,7 +9775,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_TextConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_TextConfig_name(const moq_mux_container_Finished_hang_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_hang_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_hang_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_TextConfig_demand(const moq_mux_container_Finished_hang_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_hang_Wire_TextConfig_info(const moq_mux_container_Finished_hang_Wire_TextConfig *self, std_status *status);
@@ -9795,7 +9796,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_VideoConfig_as_mut(mo
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_VideoConfig_name(const moq_mux_container_Finished_hang_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_hang_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_hang_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_VideoConfig_demand(const moq_mux_container_Finished_hang_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_hang_Wire_VideoConfig_info(const moq_mux_container_Finished_hang_Wire_VideoConfig *self, std_status *status);
@@ -9816,7 +9817,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_as_mut(moq_mux_contai
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_name(const moq_mux_container_Finished_hang_Wire *self, std_status *status);
-std_ref moq_mux_container_Finished_hang_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_hang_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_demand(const moq_mux_container_Finished_hang_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_hang_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_hang_Wire_info(const moq_mux_container_Finished_hang_Wire *self, std_status *status);
@@ -9837,7 +9838,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_AudioConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_AudioConfig_name(const moq_mux_container_Finished_cts_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_cts_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_cts_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_AudioConfig_demand(const moq_mux_container_Finished_cts_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_cts_Wire_AudioConfig_info(const moq_mux_container_Finished_cts_Wire_AudioConfig *self, std_status *status);
@@ -9858,7 +9859,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_BinaryConfig_as_mut(mo
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_BinaryConfig_name(const moq_mux_container_Finished_cts_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_cts_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_cts_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_BinaryConfig_demand(const moq_mux_container_Finished_cts_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_cts_Wire_BinaryConfig_info(const moq_mux_container_Finished_cts_Wire_BinaryConfig *self, std_status *status);
@@ -9879,7 +9880,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_JsonConfig_as_mut(moq_
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_JsonConfig_name(const moq_mux_container_Finished_cts_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_cts_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_cts_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_JsonConfig_demand(const moq_mux_container_Finished_cts_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_cts_Wire_JsonConfig_info(const moq_mux_container_Finished_cts_Wire_JsonConfig *self, std_status *status);
@@ -9900,7 +9901,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_TextConfig_as_mut(moq_
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_TextConfig_name(const moq_mux_container_Finished_cts_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_cts_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_cts_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_TextConfig_demand(const moq_mux_container_Finished_cts_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_cts_Wire_TextConfig_info(const moq_mux_container_Finished_cts_Wire_TextConfig *self, std_status *status);
@@ -9921,7 +9922,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_VideoConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_VideoConfig_name(const moq_mux_container_Finished_cts_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_cts_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_cts_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_VideoConfig_demand(const moq_mux_container_Finished_cts_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_cts_Wire_VideoConfig_info(const moq_mux_container_Finished_cts_Wire_VideoConfig *self, std_status *status);
@@ -9942,7 +9943,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_as_mut(moq_mux_contain
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_name(const moq_mux_container_Finished_cts_Wire *self, std_status *status);
-std_ref moq_mux_container_Finished_cts_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_cts_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_demand(const moq_mux_container_Finished_cts_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_cts_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_cts_Wire_info(const moq_mux_container_Finished_cts_Wire *self, std_status *status);
@@ -9963,7 +9964,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_AudioConfig_as_mut(mo
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_AudioConfig_name(const moq_mux_container_Finished_fmp4_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_fmp4_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_fmp4_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_AudioConfig_demand(const moq_mux_container_Finished_fmp4_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_fmp4_Wire_AudioConfig_info(const moq_mux_container_Finished_fmp4_Wire_AudioConfig *self, std_status *status);
@@ -9984,7 +9985,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_BinaryConfig_as_mut(m
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_BinaryConfig_name(const moq_mux_container_Finished_fmp4_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_fmp4_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_fmp4_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_BinaryConfig_demand(const moq_mux_container_Finished_fmp4_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_fmp4_Wire_BinaryConfig_info(const moq_mux_container_Finished_fmp4_Wire_BinaryConfig *self, std_status *status);
@@ -10005,7 +10006,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_JsonConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_JsonConfig_name(const moq_mux_container_Finished_fmp4_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_fmp4_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_fmp4_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_JsonConfig_demand(const moq_mux_container_Finished_fmp4_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_fmp4_Wire_JsonConfig_info(const moq_mux_container_Finished_fmp4_Wire_JsonConfig *self, std_status *status);
@@ -10026,7 +10027,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_TextConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_TextConfig_name(const moq_mux_container_Finished_fmp4_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_fmp4_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_fmp4_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_TextConfig_demand(const moq_mux_container_Finished_fmp4_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_fmp4_Wire_TextConfig_info(const moq_mux_container_Finished_fmp4_Wire_TextConfig *self, std_status *status);
@@ -10047,7 +10048,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_VideoConfig_as_mut(mo
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_VideoConfig_name(const moq_mux_container_Finished_fmp4_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_fmp4_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_fmp4_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_VideoConfig_demand(const moq_mux_container_Finished_fmp4_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_fmp4_Wire_VideoConfig_info(const moq_mux_container_Finished_fmp4_Wire_VideoConfig *self, std_status *status);
@@ -10068,7 +10069,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_as_mut(moq_mux_contai
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_name(const moq_mux_container_Finished_fmp4_Wire *self, std_status *status);
-std_ref moq_mux_container_Finished_fmp4_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_fmp4_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_demand(const moq_mux_container_Finished_fmp4_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_fmp4_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_fmp4_Wire_info(const moq_mux_container_Finished_fmp4_Wire *self, std_status *status);
@@ -10089,7 +10090,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_AudioConfig_as_mut(
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_AudioConfig_name(const moq_mux_container_Finished_legacy_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_legacy_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_legacy_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_AudioConfig_demand(const moq_mux_container_Finished_legacy_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_legacy_Wire_AudioConfig_info(const moq_mux_container_Finished_legacy_Wire_AudioConfig *self, std_status *status);
@@ -10110,7 +10111,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_BinaryConfig_as_mut
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_BinaryConfig_name(const moq_mux_container_Finished_legacy_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_legacy_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_legacy_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_BinaryConfig_demand(const moq_mux_container_Finished_legacy_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_legacy_Wire_BinaryConfig_info(const moq_mux_container_Finished_legacy_Wire_BinaryConfig *self, std_status *status);
@@ -10131,7 +10132,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_JsonConfig_as_mut(m
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_JsonConfig_name(const moq_mux_container_Finished_legacy_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_legacy_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_legacy_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_JsonConfig_demand(const moq_mux_container_Finished_legacy_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_legacy_Wire_JsonConfig_info(const moq_mux_container_Finished_legacy_Wire_JsonConfig *self, std_status *status);
@@ -10152,7 +10153,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_TextConfig_as_mut(m
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_TextConfig_name(const moq_mux_container_Finished_legacy_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_legacy_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_legacy_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_TextConfig_demand(const moq_mux_container_Finished_legacy_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_legacy_Wire_TextConfig_info(const moq_mux_container_Finished_legacy_Wire_TextConfig *self, std_status *status);
@@ -10173,7 +10174,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_VideoConfig_as_mut(
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_VideoConfig_name(const moq_mux_container_Finished_legacy_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_legacy_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_legacy_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_VideoConfig_demand(const moq_mux_container_Finished_legacy_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_legacy_Wire_VideoConfig_info(const moq_mux_container_Finished_legacy_Wire_VideoConfig *self, std_status *status);
@@ -10194,7 +10195,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_as_mut(moq_mux_cont
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_name(const moq_mux_container_Finished_legacy_Wire *self, std_status *status);
-std_ref moq_mux_container_Finished_legacy_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_legacy_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_demand(const moq_mux_container_Finished_legacy_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_legacy_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_legacy_Wire_info(const moq_mux_container_Finished_legacy_Wire *self, std_status *status);
@@ -10215,7 +10216,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_AudioConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_AudioConfig_name(const moq_mux_container_Finished_loc_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_loc_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_loc_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_AudioConfig_demand(const moq_mux_container_Finished_loc_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_loc_Wire_AudioConfig_info(const moq_mux_container_Finished_loc_Wire_AudioConfig *self, std_status *status);
@@ -10236,7 +10237,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_BinaryConfig_as_mut(mo
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_BinaryConfig_name(const moq_mux_container_Finished_loc_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_loc_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_loc_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_BinaryConfig_demand(const moq_mux_container_Finished_loc_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_loc_Wire_BinaryConfig_info(const moq_mux_container_Finished_loc_Wire_BinaryConfig *self, std_status *status);
@@ -10257,7 +10258,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_JsonConfig_as_mut(moq_
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_JsonConfig_name(const moq_mux_container_Finished_loc_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_loc_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_loc_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_JsonConfig_demand(const moq_mux_container_Finished_loc_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_loc_Wire_JsonConfig_info(const moq_mux_container_Finished_loc_Wire_JsonConfig *self, std_status *status);
@@ -10278,7 +10279,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_TextConfig_as_mut(moq_
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_TextConfig_name(const moq_mux_container_Finished_loc_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_loc_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_loc_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_TextConfig_demand(const moq_mux_container_Finished_loc_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_loc_Wire_TextConfig_info(const moq_mux_container_Finished_loc_Wire_TextConfig *self, std_status *status);
@@ -10299,7 +10300,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_VideoConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_VideoConfig_name(const moq_mux_container_Finished_loc_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_loc_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_loc_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_VideoConfig_demand(const moq_mux_container_Finished_loc_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_loc_Wire_VideoConfig_info(const moq_mux_container_Finished_loc_Wire_VideoConfig *self, std_status *status);
@@ -10320,7 +10321,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_as_mut(moq_mux_contain
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_name(const moq_mux_container_Finished_loc_Wire *self, std_status *status);
-std_ref moq_mux_container_Finished_loc_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_loc_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_demand(const moq_mux_container_Finished_loc_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_loc_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_loc_Wire_info(const moq_mux_container_Finished_loc_Wire *self, std_status *status);
@@ -10341,7 +10342,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_AudioConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_AudioConfig_name(const moq_mux_container_Finished_raw_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_raw_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_raw_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_AudioConfig_demand(const moq_mux_container_Finished_raw_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_raw_Wire_AudioConfig_info(const moq_mux_container_Finished_raw_Wire_AudioConfig *self, std_status *status);
@@ -10362,7 +10363,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_BinaryConfig_as_mut(mo
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_BinaryConfig_name(const moq_mux_container_Finished_raw_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_raw_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_raw_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_BinaryConfig_demand(const moq_mux_container_Finished_raw_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_raw_Wire_BinaryConfig_info(const moq_mux_container_Finished_raw_Wire_BinaryConfig *self, std_status *status);
@@ -10383,7 +10384,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_JsonConfig_as_mut(moq_
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_JsonConfig_name(const moq_mux_container_Finished_raw_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_raw_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_raw_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_JsonConfig_demand(const moq_mux_container_Finished_raw_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_raw_Wire_JsonConfig_info(const moq_mux_container_Finished_raw_Wire_JsonConfig *self, std_status *status);
@@ -10404,7 +10405,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_TextConfig_as_mut(moq_
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_TextConfig_name(const moq_mux_container_Finished_raw_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_raw_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_raw_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_TextConfig_demand(const moq_mux_container_Finished_raw_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_raw_Wire_TextConfig_info(const moq_mux_container_Finished_raw_Wire_TextConfig *self, std_status *status);
@@ -10425,7 +10426,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_VideoConfig_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_VideoConfig_name(const moq_mux_container_Finished_raw_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Finished_raw_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_raw_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_VideoConfig_demand(const moq_mux_container_Finished_raw_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_raw_Wire_VideoConfig_info(const moq_mux_container_Finished_raw_Wire_VideoConfig *self, std_status *status);
@@ -10446,7 +10447,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_as_mut(moq_mux_contain
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_name(const moq_mux_container_Finished_raw_Wire *self, std_status *status);
-std_ref moq_mux_container_Finished_raw_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Finished_raw_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_demand(const moq_mux_container_Finished_raw_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Finished_raw_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_container_Finished_raw_Wire_info(const moq_mux_container_Finished_raw_Wire *self, std_status *status);
@@ -10618,7 +10619,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_AudioConfig_modify(moq_mu
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_AudioConfig_timestamp(const moq_mux_container_Producer_hang_Wire_AudioConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_AudioConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_hang_Wire_AudioConfig_name(const moq_mux_container_Producer_hang_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_hang_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_hang_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_AudioConfig_demand(const moq_mux_container_Producer_hang_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_hang_Wire_AudioConfig_estimate(const moq_mux_container_Producer_hang_Wire_AudioConfig *self, std_status *status);
@@ -10697,7 +10698,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_BinaryConfig_modify(moq_m
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_BinaryConfig_timestamp(const moq_mux_container_Producer_hang_Wire_BinaryConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_BinaryConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_hang_Wire_BinaryConfig_name(const moq_mux_container_Producer_hang_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_hang_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_hang_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_BinaryConfig_demand(const moq_mux_container_Producer_hang_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_hang_Wire_BinaryConfig_estimate(const moq_mux_container_Producer_hang_Wire_BinaryConfig *self, std_status *status);
@@ -10776,7 +10777,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_JsonConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_JsonConfig_timestamp(const moq_mux_container_Producer_hang_Wire_JsonConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_JsonConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_hang_Wire_JsonConfig_name(const moq_mux_container_Producer_hang_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_hang_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_hang_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_JsonConfig_demand(const moq_mux_container_Producer_hang_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_hang_Wire_JsonConfig_estimate(const moq_mux_container_Producer_hang_Wire_JsonConfig *self, std_status *status);
@@ -10855,7 +10856,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_TextConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_TextConfig_timestamp(const moq_mux_container_Producer_hang_Wire_TextConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_TextConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_hang_Wire_TextConfig_name(const moq_mux_container_Producer_hang_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_hang_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_hang_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_TextConfig_demand(const moq_mux_container_Producer_hang_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_hang_Wire_TextConfig_estimate(const moq_mux_container_Producer_hang_Wire_TextConfig *self, std_status *status);
@@ -10934,7 +10935,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_VideoConfig_modify(moq_mu
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_VideoConfig_timestamp(const moq_mux_container_Producer_hang_Wire_VideoConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_VideoConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_hang_Wire_VideoConfig_name(const moq_mux_container_Producer_hang_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_hang_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_hang_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_VideoConfig_demand(const moq_mux_container_Producer_hang_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_hang_Wire_VideoConfig_estimate(const moq_mux_container_Producer_hang_Wire_VideoConfig *self, std_status *status);
@@ -11014,7 +11015,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_modify(moq_mux_container_
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_timestamp(const moq_mux_container_Producer_hang_Wire *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_hang_Wire_name(const moq_mux_container_Producer_hang_Wire *self, std_status *status);
-std_ref moq_mux_container_Producer_hang_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_hang_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_demand(const moq_mux_container_Producer_hang_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_hang_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_hang_Wire_estimate(const moq_mux_container_Producer_hang_Wire *self, std_status *status);
@@ -11093,7 +11094,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_AudioConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_AudioConfig_timestamp(const moq_mux_container_Producer_cts_Wire_AudioConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_AudioConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_cts_Wire_AudioConfig_name(const moq_mux_container_Producer_cts_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_cts_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_cts_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_AudioConfig_demand(const moq_mux_container_Producer_cts_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_cts_Wire_AudioConfig_estimate(const moq_mux_container_Producer_cts_Wire_AudioConfig *self, std_status *status);
@@ -11172,7 +11173,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_BinaryConfig_modify(moq_mu
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_BinaryConfig_timestamp(const moq_mux_container_Producer_cts_Wire_BinaryConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_BinaryConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_cts_Wire_BinaryConfig_name(const moq_mux_container_Producer_cts_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_cts_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_cts_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_BinaryConfig_demand(const moq_mux_container_Producer_cts_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_cts_Wire_BinaryConfig_estimate(const moq_mux_container_Producer_cts_Wire_BinaryConfig *self, std_status *status);
@@ -11251,7 +11252,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_JsonConfig_modify(moq_mux_
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_JsonConfig_timestamp(const moq_mux_container_Producer_cts_Wire_JsonConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_JsonConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_cts_Wire_JsonConfig_name(const moq_mux_container_Producer_cts_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_cts_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_cts_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_JsonConfig_demand(const moq_mux_container_Producer_cts_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_cts_Wire_JsonConfig_estimate(const moq_mux_container_Producer_cts_Wire_JsonConfig *self, std_status *status);
@@ -11330,7 +11331,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_TextConfig_modify(moq_mux_
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_TextConfig_timestamp(const moq_mux_container_Producer_cts_Wire_TextConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_TextConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_cts_Wire_TextConfig_name(const moq_mux_container_Producer_cts_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_cts_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_cts_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_TextConfig_demand(const moq_mux_container_Producer_cts_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_cts_Wire_TextConfig_estimate(const moq_mux_container_Producer_cts_Wire_TextConfig *self, std_status *status);
@@ -11409,7 +11410,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_VideoConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_VideoConfig_timestamp(const moq_mux_container_Producer_cts_Wire_VideoConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_VideoConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_cts_Wire_VideoConfig_name(const moq_mux_container_Producer_cts_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_cts_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_cts_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_VideoConfig_demand(const moq_mux_container_Producer_cts_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_cts_Wire_VideoConfig_estimate(const moq_mux_container_Producer_cts_Wire_VideoConfig *self, std_status *status);
@@ -11489,7 +11490,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_modify(moq_mux_container_P
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_timestamp(const moq_mux_container_Producer_cts_Wire *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_cts_Wire_name(const moq_mux_container_Producer_cts_Wire *self, std_status *status);
-std_ref moq_mux_container_Producer_cts_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_cts_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_demand(const moq_mux_container_Producer_cts_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_cts_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_cts_Wire_estimate(const moq_mux_container_Producer_cts_Wire *self, std_status *status);
@@ -11568,7 +11569,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_AudioConfig_modify(moq_mu
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_AudioConfig_timestamp(const moq_mux_container_Producer_fmp4_Wire_AudioConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_AudioConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_fmp4_Wire_AudioConfig_name(const moq_mux_container_Producer_fmp4_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_fmp4_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_fmp4_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_AudioConfig_demand(const moq_mux_container_Producer_fmp4_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_fmp4_Wire_AudioConfig_estimate(const moq_mux_container_Producer_fmp4_Wire_AudioConfig *self, std_status *status);
@@ -11647,7 +11648,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_BinaryConfig_modify(moq_m
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_BinaryConfig_timestamp(const moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_BinaryConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_fmp4_Wire_BinaryConfig_name(const moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_fmp4_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_fmp4_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_BinaryConfig_demand(const moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_fmp4_Wire_BinaryConfig_estimate(const moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self, std_status *status);
@@ -11726,7 +11727,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_JsonConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_JsonConfig_timestamp(const moq_mux_container_Producer_fmp4_Wire_JsonConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_JsonConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_fmp4_Wire_JsonConfig_name(const moq_mux_container_Producer_fmp4_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_fmp4_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_fmp4_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_JsonConfig_demand(const moq_mux_container_Producer_fmp4_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_fmp4_Wire_JsonConfig_estimate(const moq_mux_container_Producer_fmp4_Wire_JsonConfig *self, std_status *status);
@@ -11805,7 +11806,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_TextConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_TextConfig_timestamp(const moq_mux_container_Producer_fmp4_Wire_TextConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_TextConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_fmp4_Wire_TextConfig_name(const moq_mux_container_Producer_fmp4_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_fmp4_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_fmp4_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_TextConfig_demand(const moq_mux_container_Producer_fmp4_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_fmp4_Wire_TextConfig_estimate(const moq_mux_container_Producer_fmp4_Wire_TextConfig *self, std_status *status);
@@ -11884,7 +11885,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_VideoConfig_modify(moq_mu
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_VideoConfig_timestamp(const moq_mux_container_Producer_fmp4_Wire_VideoConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_VideoConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_fmp4_Wire_VideoConfig_name(const moq_mux_container_Producer_fmp4_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_fmp4_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_fmp4_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_VideoConfig_demand(const moq_mux_container_Producer_fmp4_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_fmp4_Wire_VideoConfig_estimate(const moq_mux_container_Producer_fmp4_Wire_VideoConfig *self, std_status *status);
@@ -11964,7 +11965,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_modify(moq_mux_container_
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_timestamp(const moq_mux_container_Producer_fmp4_Wire *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_fmp4_Wire_name(const moq_mux_container_Producer_fmp4_Wire *self, std_status *status);
-std_ref moq_mux_container_Producer_fmp4_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_fmp4_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_demand(const moq_mux_container_Producer_fmp4_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_fmp4_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_fmp4_Wire_estimate(const moq_mux_container_Producer_fmp4_Wire *self, std_status *status);
@@ -12043,7 +12044,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_AudioConfig_modify(moq_
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_AudioConfig_timestamp(const moq_mux_container_Producer_legacy_Wire_AudioConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_AudioConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_legacy_Wire_AudioConfig_name(const moq_mux_container_Producer_legacy_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_legacy_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_legacy_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_AudioConfig_demand(const moq_mux_container_Producer_legacy_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_legacy_Wire_AudioConfig_estimate(const moq_mux_container_Producer_legacy_Wire_AudioConfig *self, std_status *status);
@@ -12122,7 +12123,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_BinaryConfig_modify(moq
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_BinaryConfig_timestamp(const moq_mux_container_Producer_legacy_Wire_BinaryConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_BinaryConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_legacy_Wire_BinaryConfig_name(const moq_mux_container_Producer_legacy_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_legacy_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_legacy_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_BinaryConfig_demand(const moq_mux_container_Producer_legacy_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_legacy_Wire_BinaryConfig_estimate(const moq_mux_container_Producer_legacy_Wire_BinaryConfig *self, std_status *status);
@@ -12201,7 +12202,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_JsonConfig_modify(moq_m
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_JsonConfig_timestamp(const moq_mux_container_Producer_legacy_Wire_JsonConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_JsonConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_legacy_Wire_JsonConfig_name(const moq_mux_container_Producer_legacy_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_legacy_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_legacy_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_JsonConfig_demand(const moq_mux_container_Producer_legacy_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_legacy_Wire_JsonConfig_estimate(const moq_mux_container_Producer_legacy_Wire_JsonConfig *self, std_status *status);
@@ -12280,7 +12281,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_TextConfig_modify(moq_m
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_TextConfig_timestamp(const moq_mux_container_Producer_legacy_Wire_TextConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_TextConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_legacy_Wire_TextConfig_name(const moq_mux_container_Producer_legacy_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_legacy_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_legacy_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_TextConfig_demand(const moq_mux_container_Producer_legacy_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_legacy_Wire_TextConfig_estimate(const moq_mux_container_Producer_legacy_Wire_TextConfig *self, std_status *status);
@@ -12359,7 +12360,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_VideoConfig_modify(moq_
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_VideoConfig_timestamp(const moq_mux_container_Producer_legacy_Wire_VideoConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_VideoConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_legacy_Wire_VideoConfig_name(const moq_mux_container_Producer_legacy_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_legacy_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_legacy_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_VideoConfig_demand(const moq_mux_container_Producer_legacy_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_legacy_Wire_VideoConfig_estimate(const moq_mux_container_Producer_legacy_Wire_VideoConfig *self, std_status *status);
@@ -12439,7 +12440,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_modify(moq_mux_containe
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_timestamp(const moq_mux_container_Producer_legacy_Wire *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_legacy_Wire_name(const moq_mux_container_Producer_legacy_Wire *self, std_status *status);
-std_ref moq_mux_container_Producer_legacy_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_legacy_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_demand(const moq_mux_container_Producer_legacy_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_legacy_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_legacy_Wire_estimate(const moq_mux_container_Producer_legacy_Wire *self, std_status *status);
@@ -12518,7 +12519,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_AudioConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_AudioConfig_timestamp(const moq_mux_container_Producer_loc_Wire_AudioConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_AudioConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_loc_Wire_AudioConfig_name(const moq_mux_container_Producer_loc_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_loc_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_loc_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_AudioConfig_demand(const moq_mux_container_Producer_loc_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_loc_Wire_AudioConfig_estimate(const moq_mux_container_Producer_loc_Wire_AudioConfig *self, std_status *status);
@@ -12597,7 +12598,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_BinaryConfig_modify(moq_mu
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_BinaryConfig_timestamp(const moq_mux_container_Producer_loc_Wire_BinaryConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_BinaryConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_loc_Wire_BinaryConfig_name(const moq_mux_container_Producer_loc_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_loc_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_loc_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_BinaryConfig_demand(const moq_mux_container_Producer_loc_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_loc_Wire_BinaryConfig_estimate(const moq_mux_container_Producer_loc_Wire_BinaryConfig *self, std_status *status);
@@ -12676,7 +12677,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_JsonConfig_modify(moq_mux_
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_JsonConfig_timestamp(const moq_mux_container_Producer_loc_Wire_JsonConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_JsonConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_loc_Wire_JsonConfig_name(const moq_mux_container_Producer_loc_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_loc_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_loc_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_JsonConfig_demand(const moq_mux_container_Producer_loc_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_loc_Wire_JsonConfig_estimate(const moq_mux_container_Producer_loc_Wire_JsonConfig *self, std_status *status);
@@ -12755,7 +12756,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_TextConfig_modify(moq_mux_
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_TextConfig_timestamp(const moq_mux_container_Producer_loc_Wire_TextConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_TextConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_loc_Wire_TextConfig_name(const moq_mux_container_Producer_loc_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_loc_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_loc_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_TextConfig_demand(const moq_mux_container_Producer_loc_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_loc_Wire_TextConfig_estimate(const moq_mux_container_Producer_loc_Wire_TextConfig *self, std_status *status);
@@ -12834,7 +12835,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_VideoConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_VideoConfig_timestamp(const moq_mux_container_Producer_loc_Wire_VideoConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_VideoConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_loc_Wire_VideoConfig_name(const moq_mux_container_Producer_loc_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_loc_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_loc_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_VideoConfig_demand(const moq_mux_container_Producer_loc_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_loc_Wire_VideoConfig_estimate(const moq_mux_container_Producer_loc_Wire_VideoConfig *self, std_status *status);
@@ -12914,7 +12915,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_modify(moq_mux_container_P
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_timestamp(const moq_mux_container_Producer_loc_Wire *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_loc_Wire_name(const moq_mux_container_Producer_loc_Wire *self, std_status *status);
-std_ref moq_mux_container_Producer_loc_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_loc_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_demand(const moq_mux_container_Producer_loc_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_loc_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_loc_Wire_estimate(const moq_mux_container_Producer_loc_Wire *self, std_status *status);
@@ -12993,7 +12994,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_AudioConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_AudioConfig_timestamp(const moq_mux_container_Producer_raw_Wire_AudioConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_AudioConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_raw_Wire_AudioConfig_name(const moq_mux_container_Producer_raw_Wire_AudioConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_raw_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_raw_Wire_AudioConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_AudioConfig_demand(const moq_mux_container_Producer_raw_Wire_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_AudioConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_raw_Wire_AudioConfig_estimate(const moq_mux_container_Producer_raw_Wire_AudioConfig *self, std_status *status);
@@ -13072,7 +13073,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_BinaryConfig_modify(moq_mu
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_BinaryConfig_timestamp(const moq_mux_container_Producer_raw_Wire_BinaryConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_BinaryConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_raw_Wire_BinaryConfig_name(const moq_mux_container_Producer_raw_Wire_BinaryConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_raw_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_raw_Wire_BinaryConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_BinaryConfig_demand(const moq_mux_container_Producer_raw_Wire_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_BinaryConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_raw_Wire_BinaryConfig_estimate(const moq_mux_container_Producer_raw_Wire_BinaryConfig *self, std_status *status);
@@ -13151,7 +13152,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_JsonConfig_modify(moq_mux_
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_JsonConfig_timestamp(const moq_mux_container_Producer_raw_Wire_JsonConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_JsonConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_raw_Wire_JsonConfig_name(const moq_mux_container_Producer_raw_Wire_JsonConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_raw_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_raw_Wire_JsonConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_JsonConfig_demand(const moq_mux_container_Producer_raw_Wire_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_JsonConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_raw_Wire_JsonConfig_estimate(const moq_mux_container_Producer_raw_Wire_JsonConfig *self, std_status *status);
@@ -13230,7 +13231,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_TextConfig_modify(moq_mux_
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_TextConfig_timestamp(const moq_mux_container_Producer_raw_Wire_TextConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_TextConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_raw_Wire_TextConfig_name(const moq_mux_container_Producer_raw_Wire_TextConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_raw_Wire_TextConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_raw_Wire_TextConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_TextConfig_demand(const moq_mux_container_Producer_raw_Wire_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_TextConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_raw_Wire_TextConfig_estimate(const moq_mux_container_Producer_raw_Wire_TextConfig *self, std_status *status);
@@ -13309,7 +13310,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_VideoConfig_modify(moq_mux
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_VideoConfig_timestamp(const moq_mux_container_Producer_raw_Wire_VideoConfig *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_VideoConfig_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_raw_Wire_VideoConfig_name(const moq_mux_container_Producer_raw_Wire_VideoConfig *self, std_status *status);
-std_ref moq_mux_container_Producer_raw_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_raw_Wire_VideoConfig_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_VideoConfig_demand(const moq_mux_container_Producer_raw_Wire_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_VideoConfig_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_raw_Wire_VideoConfig_estimate(const moq_mux_container_Producer_raw_Wire_VideoConfig *self, std_status *status);
@@ -13389,7 +13390,7 @@ MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_modify(moq_mux_container_P
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_timestamp(const moq_mux_container_Producer_raw_Wire *self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_timestamp_ref(std_ref self, moq_option_Timestamp hint, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Producer_raw_Wire_name(const moq_mux_container_Producer_raw_Wire *self, std_status *status);
-std_ref moq_mux_container_Producer_raw_Wire_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_Producer_raw_Wire_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_demand(const moq_mux_container_Producer_raw_Wire *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_container_Producer_raw_Wire_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_container_Producer_raw_Wire_estimate(const moq_mux_container_Producer_raw_Wire *self, std_status *status);
@@ -13745,7 +13746,7 @@ static inline std_ref moq_mux_json_Snapshot_Json_as_mut(moq_mux_json_Snapshot_Js
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_json_Snapshot_Json_name(const moq_mux_json_Snapshot_Json *self, std_status *status);
-std_ref moq_mux_json_Snapshot_Json_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_json_Snapshot_Json_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Subscriber *moq_mux_json_Snapshot_Json_consume(const moq_mux_json_Snapshot_Json *self, std_status *status);
 MOQ_MUST_USE moq_track_Subscriber *moq_mux_json_Snapshot_Json_consume_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_json_Snapshot_Json_demand(const moq_mux_json_Snapshot_Json *self, std_status *status);
@@ -13770,7 +13771,7 @@ static inline std_ref moq_mux_json_Stream_Json_as_mut(moq_mux_json_Stream_Json *
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_json_Stream_Json_name(const moq_mux_json_Stream_Json *self, std_status *status);
-std_ref moq_mux_json_Stream_Json_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_json_Stream_Json_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Subscriber *moq_mux_json_Stream_Json_consume(const moq_mux_json_Stream_Json *self, std_status *status);
 MOQ_MUST_USE moq_track_Subscriber *moq_mux_json_Stream_Json_consume_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_json_Stream_Json_demand(const moq_mux_json_Stream_Json *self, std_status *status);
@@ -14089,7 +14090,7 @@ MOQ_MUST_USE moq_tokio_tls_Identity *moq_tokio_tls_Identity_clone_ref(std_ref se
 MOQ_MUST_USE std_buf moq_tokio_tls_Identity_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_tokio_tls_Identity_generate(moq_vec_string hostnames, moq_tokio_tls_Identity **out, moq_tokio_tls_Error **err);
 MOQ_MUST_USE std_buf moq_tokio_tls_Identity_fingerprint(const moq_tokio_tls_Identity *self, std_status *status);
-std_ref moq_tokio_tls_Identity_fingerprint_ref(std_ref self, std_status *status);
+std_str_ref moq_tokio_tls_Identity_fingerprint_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Connect_free(moq_tokio_tls_Connect *self);
 void moq_tokio_tls_Connect_drop(moq_tokio_tls_Connect *self, std_status *status);
 static inline std_ref moq_tokio_tls_Connect_as_ref(const moq_tokio_tls_Connect *self) {
@@ -14661,7 +14662,7 @@ MOQ_MUST_USE moq_Url *moq_tokio_server_Request_url_ref(std_ref self, std_status 
 MOQ_MUST_USE std_buf moq_tokio_server_Request_authority(const moq_tokio_server_Request *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_authority_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_path(const moq_tokio_server_Request *self, std_status *status);
-std_ref moq_tokio_server_Request_path_ref(std_ref self, std_status *status);
+std_str_ref moq_tokio_server_Request_path_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_query(const moq_tokio_server_Request *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_query_ref(std_ref self, std_status *status);
 moq_option_socket_addr moq_tokio_server_Request_remote_addr(const moq_tokio_server_Request *self, std_status *status);
@@ -14936,7 +14937,7 @@ MOQ_MUST_USE bool moq_mux_codec_aac_Import_new_Extra(moq_track_Producer *track, 
 MOQ_MUST_USE bool moq_mux_codec_aac_Import_new_Ext(moq_track_Producer *track, moq_mux_catalog_Reserved_Ext *reserved, moq_hang_catalog_AudioConfig *config, moq_mux_codec_aac_Import **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_aac_Import_new_unit(moq_track_Producer *track, moq_mux_catalog_Reserved *reserved, moq_hang_catalog_AudioConfig *config, moq_mux_codec_aac_Import **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_aac_Import_name(const moq_mux_codec_aac_Import *self, std_status *status);
-std_ref moq_mux_codec_aac_Import_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_codec_aac_Import_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_codec_aac_Import_demand(const moq_mux_codec_aac_Import *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_codec_aac_Import_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_aac_Import_finish(moq_mux_codec_aac_Import *self, moq_mux_container_Finished_hang_Wire_AudioConfig **out, moq_mux_Error **err, std_status *status);
@@ -15126,7 +15127,7 @@ MOQ_MUST_USE bool moq_mux_codec_h264_Import_new_unit(moq_track_Producer *track, 
 MOQ_MUST_USE bool moq_mux_codec_h264_Import_initialize(moq_mux_codec_h264_Import *self, std_buf buf, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_h264_Import_initialize_ref(std_ref self, std_buf buf, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_h264_Import_name(const moq_mux_codec_h264_Import *self, std_status *status);
-std_ref moq_mux_codec_h264_Import_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_codec_h264_Import_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_codec_h264_Import_demand(const moq_mux_codec_h264_Import *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_codec_h264_Import_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Producer *moq_mux_codec_h264_Import_track(const moq_mux_codec_h264_Import *self, std_status *status);
@@ -15244,7 +15245,7 @@ MOQ_MUST_USE bool moq_mux_codec_h265_Import_new_unit(moq_track_Producer *track, 
 MOQ_MUST_USE bool moq_mux_codec_h265_Import_initialize(moq_mux_codec_h265_Import *self, std_buf buf, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_h265_Import_initialize_ref(std_ref self, std_buf buf, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_h265_Import_name(const moq_mux_codec_h265_Import *self, std_status *status);
-std_ref moq_mux_codec_h265_Import_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_codec_h265_Import_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_codec_h265_Import_demand(const moq_mux_codec_h265_Import *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_codec_h265_Import_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Producer *moq_mux_codec_h265_Import_track(const moq_mux_codec_h265_Import *self, std_status *status);
@@ -15339,7 +15340,7 @@ MOQ_MUST_USE bool moq_mux_codec_opus_Import_new_Extra(moq_track_Producer *track,
 MOQ_MUST_USE bool moq_mux_codec_opus_Import_new_Ext(moq_track_Producer *track, moq_mux_catalog_Reserved_Ext *reserved, moq_hang_catalog_AudioConfig *config, moq_mux_codec_opus_Import **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_opus_Import_new_unit(moq_track_Producer *track, moq_mux_catalog_Reserved *reserved, moq_hang_catalog_AudioConfig *config, moq_mux_codec_opus_Import **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_opus_Import_name(const moq_mux_codec_opus_Import *self, std_status *status);
-std_ref moq_mux_codec_opus_Import_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_codec_opus_Import_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_codec_opus_Import_demand(const moq_mux_codec_opus_Import *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_mux_codec_opus_Import_demand_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_opus_Import_finish(moq_mux_codec_opus_Import *self, moq_mux_container_Finished_hang_Wire_AudioConfig **out, moq_mux_Error **err, std_status *status);
@@ -16068,7 +16069,7 @@ MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_new(moq_broadcast_Producer *b
 MOQ_MUST_USE moq_mux_container_ts_Passthrough *moq_mux_container_ts_Passthrough_with_timebase(moq_mux_container_ts_Passthrough *self, moq_mux_catalog_Timebase_Ext *timebase, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Passthrough *moq_mux_container_ts_Passthrough_with_pcr_pid(moq_mux_container_ts_Passthrough *self, uint16_t pid, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Passthrough_track(const moq_mux_container_ts_Passthrough *self, std_status *status);
-std_ref moq_mux_container_ts_Passthrough_track_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_ts_Passthrough_track_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_decode(moq_mux_container_ts_Passthrough *self, std_buf data_, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_decode_ref(std_ref self, std_buf data_, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_finish(moq_mux_container_ts_Passthrough *self, moq_mux_container_ts_passthrough_Finished **out, moq_mux_Error **err, std_status *status);
@@ -16087,7 +16088,7 @@ MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_unit_new(moq_broadcast_Produc
 MOQ_MUST_USE moq_mux_container_ts_Passthrough_unit *moq_mux_container_ts_Passthrough_unit_with_timebase(moq_mux_container_ts_Passthrough_unit *self, moq_mux_catalog_Timebase *timebase, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Passthrough_unit *moq_mux_container_ts_Passthrough_unit_with_pcr_pid(moq_mux_container_ts_Passthrough_unit *self, uint16_t pid, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Passthrough_unit_track(const moq_mux_container_ts_Passthrough_unit *self, std_status *status);
-std_ref moq_mux_container_ts_Passthrough_unit_track_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_ts_Passthrough_unit_track_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_unit_decode(moq_mux_container_ts_Passthrough_unit *self, std_buf data_, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_unit_decode_ref(std_ref self, std_buf data_, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_unit_finish(moq_mux_container_ts_Passthrough_unit *self, moq_mux_container_ts_passthrough_Finished_unit **out, moq_mux_Error **err, std_status *status);
@@ -16106,7 +16107,7 @@ MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_Extra_new(moq_broadcast_Produ
 MOQ_MUST_USE moq_mux_container_ts_Passthrough_Extra *moq_mux_container_ts_Passthrough_Extra_with_timebase(moq_mux_container_ts_Passthrough_Extra *self, moq_mux_catalog_Timebase_Extra *timebase, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Passthrough_Extra *moq_mux_container_ts_Passthrough_Extra_with_pcr_pid(moq_mux_container_ts_Passthrough_Extra *self, uint16_t pid, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Passthrough_Extra_track(const moq_mux_container_ts_Passthrough_Extra *self, std_status *status);
-std_ref moq_mux_container_ts_Passthrough_Extra_track_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_ts_Passthrough_Extra_track_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_Extra_decode(moq_mux_container_ts_Passthrough_Extra *self, std_buf data_, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_Extra_decode_ref(std_ref self, std_buf data_, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_Extra_finish(moq_mux_container_ts_Passthrough_Extra *self, moq_mux_container_ts_passthrough_Finished_Extra **out, moq_mux_Error **err, std_status *status);
@@ -16345,7 +16346,7 @@ static inline std_ref moq_mux_import_track_Finished_as_mut(moq_mux_import_track_
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_import_track_Finished_name(const moq_mux_import_track_Finished *self, std_status *status);
-std_ref moq_mux_import_track_Finished_name_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_import_track_Finished_name_ref(std_ref self, std_status *status);
 void moq_mux_import_track_Finished_abort(moq_mux_import_track_Finished *self, moq_Error *err_, std_status *status);
 void moq_mux_codec_aac_adts_Header_free(moq_mux_codec_aac_adts_Header *self);
 void moq_mux_codec_aac_adts_Header_drop(moq_mux_codec_aac_adts_Header *self, std_status *status);
@@ -16373,7 +16374,7 @@ static inline std_ref moq_mux_container_ts_passthrough_Finished_as_mut(moq_mux_c
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_ts_passthrough_Finished_track(const moq_mux_container_ts_passthrough_Finished *self, std_status *status);
-std_ref moq_mux_container_ts_passthrough_Finished_track_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_ts_passthrough_Finished_track_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_passthrough_Finished_abort(moq_mux_container_ts_passthrough_Finished *self, moq_Error *err_, std_status *status);
 void moq_mux_container_ts_passthrough_Finished_unit_free(moq_mux_container_ts_passthrough_Finished_unit *self);
 void moq_mux_container_ts_passthrough_Finished_unit_drop(moq_mux_container_ts_passthrough_Finished_unit *self, std_status *status);
@@ -16386,7 +16387,7 @@ static inline std_ref moq_mux_container_ts_passthrough_Finished_unit_as_mut(moq_
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_ts_passthrough_Finished_unit_track(const moq_mux_container_ts_passthrough_Finished_unit *self, std_status *status);
-std_ref moq_mux_container_ts_passthrough_Finished_unit_track_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_ts_passthrough_Finished_unit_track_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_passthrough_Finished_unit_abort(moq_mux_container_ts_passthrough_Finished_unit *self, moq_Error *err_, std_status *status);
 void moq_mux_container_ts_passthrough_Finished_Extra_free(moq_mux_container_ts_passthrough_Finished_Extra *self);
 void moq_mux_container_ts_passthrough_Finished_Extra_drop(moq_mux_container_ts_passthrough_Finished_Extra *self, std_status *status);
@@ -16399,7 +16400,7 @@ static inline std_ref moq_mux_container_ts_passthrough_Finished_Extra_as_mut(moq
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_ts_passthrough_Finished_Extra_track(const moq_mux_container_ts_passthrough_Finished_Extra *self, std_status *status);
-std_ref moq_mux_container_ts_passthrough_Finished_Extra_track_ref(std_ref self, std_status *status);
+std_str_ref moq_mux_container_ts_passthrough_Finished_Extra_track_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_passthrough_Finished_Extra_abort(moq_mux_container_ts_passthrough_Finished_Extra *self, moq_Error *err_, std_status *status);
 void moq_mux_container_ts_programs_Finished_free(moq_mux_container_ts_programs_Finished *self);
 void moq_mux_container_ts_programs_Finished_drop(moq_mux_container_ts_programs_Finished *self, std_status *status);
@@ -18021,6 +18022,9 @@ typedef struct std_ref {
 	const void *node;
 	uint64_t epoch_and_kind;
 } std_ref;
+typedef struct std_str_ref {
+	std_ref bytes;
+} std_str_ref;
 typedef struct std_waker {
 	void (*wake)(void *data);
 	void (*drop)(void *data);

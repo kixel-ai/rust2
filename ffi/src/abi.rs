@@ -124,6 +124,8 @@ pub(crate) enum Ty {
 	Jni(Jni),
 	/// `std_ref`: a borrow C holds between calls, which only C's `_ref` twins take and return.
 	Ref,
+	/// `std_str_ref`: a `std_ref` of a `str`, checked to be UTF-8 once, as it is made.
+	StrRef,
 }
 
 /// A C function: its name, parameters, and return type.
@@ -274,6 +276,15 @@ pub(crate) fn holder(function: &Function, name: &str) -> String {
 pub(crate) enum Lent {
 	Object(usize),
 	Bytes,
+}
+
+/// The C form of a borrow `ty` a `_ref` twin takes or returns: a `std_str_ref` for a `str`,
+/// whose type keeps a `&[u8]` from passing as one, else a `std_ref`.
+fn ref_ty(ty: &Type) -> Ty {
+	match ty {
+		Type::Ref(_, inner) if **inner == Type::Str => Ty::StrRef,
+		_ => Ty::Ref,
+	}
 }
 
 /// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
@@ -1976,17 +1987,18 @@ impl<'a> Abi<'a> {
 			let at = (call.params.iter())
 				.position(|(n, _)| *n == name)
 				.expect("a C parameter for each");
-			call.params[at].1 = Ty::Ref;
+			call.params[at].1 = ref_ty(&param.ty);
 		}
 		if returns.is_some() {
+			let ty = ref_ty(&function.ok);
 			match function.err {
 				Some(_) => {
 					let out = (call.params.iter_mut())
 						.find(|(n, _)| n == "out")
 						.expect("a fallible call writes its value out");
-					out.1 = Ty::Out(Box::new(Ty::Ref));
+					out.1 = Ty::Out(Box::new(ty));
 				}
-				None => call.ret = Ty::Ref,
+				None => call.ret = ty,
 			}
 		}
 		// A use of a borrow fails once what lent it moved on.
@@ -2359,6 +2371,7 @@ impl<'a> Abi<'a> {
 			"buf_copy",
 			"buf_clone",
 			"buf_as_ref",
+			"str_as_ref",
 			"thread_wake",
 			"thread_drain",
 			"close_drain",
