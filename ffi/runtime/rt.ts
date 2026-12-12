@@ -1375,10 +1375,30 @@ function polled(f: Foreign, waker: number): boolean {
 	return false;
 }
 
+/** The one timer the module's clock arms, for the earliest of kio's deadlines, if any. */
+let deadline: ReturnType<typeof setTimeout> | undefined;
+
+/** The module's clock reached the deadline its timer was armed for: Rust advances it. */
+function deadlined(): void {
+	deadline = undefined;
+	if (!live()) return;
+	const m = enter();
+	s.d++;
+	w[`${space}_deadline`]();
+	s.d--;
+	leave(m);
+}
+
 /** The functions the module imports from `rust2`: the C functions of what JavaScript implements. */
 function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<string, unknown> {
 	return {
 		...extra,
+		// Arm the clock's timer in place of the last, or with a negative `ms` disarm it. A
+		// timer cut short by `setTimeout`'s limit fires early, and Rust arms it again.
+		rust2_deadline(ms: number) {
+			if (deadline !== undefined) clearTimeout(deadline);
+			deadline = ms < 0 ? undefined : setTimeout(deadlined, Math.min(Math.ceil(ms), 2 ** 31 - 1));
+		},
 		rust2_wake(t: number) {
 			const wake = wakes.get(t);
 			if (wake) queueMicrotask(wake);

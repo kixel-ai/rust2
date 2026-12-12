@@ -47,8 +47,7 @@ export async function run(wasm: Uint8Array, first: (line: string) => void): Prom
 	};
 
 	const [clientSide, serverSide] = moq.transportMemoryPair(TransportMemoryConfig.default$());
-	// No accept deadline: one arms a kio timer, which needs a Tokio runtime the module lacks.
-	const server = Server.withTimeout(Server.withPublisherConsumer(Server.new$(), OriginProducer.consume(pubOrigin)), undefined);
+	const server = Server.withPublisherConsumer(Server.new$(), OriginProducer.consume(pubOrigin));
 	const accepting = Server.acceptSession(server, moq.clockNow(), serverSide);
 	const reading = subscribe(clientSide, "bench", "video", GROUPS, write, first);
 	const [session, driver] = ok(await accepting, "acceptSession");

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Upgrade `rust2`'s shipping web runtime (`unload()`, `+simd128`, `kio-timers`), `@rust2/std` TypeScript/Web Platform surface (`AbortSignal`, transferable byte typing, `std.scopedAsync`), and Web Streams adapters so Rust web packages beat hand-written JavaScript on browser interop and safety without forcing COOP/COEP headers or manual glue.
+Upgrade `rust2`'s shipping web runtime (`unload()`, `+simd128`), `@rust2/std` TypeScript/Web Platform surface (`AbortSignal`, transferable byte typing, `std.scopedAsync`), and Web Streams adapters so Rust web packages beat hand-written JavaScript on browser interop and safety without forcing COOP/COEP headers or manual glue.
 
 Non-goals: duplicating [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md), [ts-disposable-lint](/quest/m1/ffi-native-surfaces/ts-disposable-lint.md), [ts-simplify](/quest/m1/ts-simplify/README.md), [ts-wasm-bindgen](/quest/m2/ts-wasm-bindgen.md), [ts-ecosystem-watch](/quest/m3/ts-ecosystem-watch.md), the crate-split benchmark in [m2/wasm](/quest/m2/wasm/README.md), auto-generated `<pkg>/worker` RPC proxies, Chrome DevTools Custom Formatters, template-literal IPv4/SocketAddr/URL smart constructors, speculative WASM feature spikes (`atomics`, `externref-strings`, `jspi`, `multi-memory`), Wasm `exnref` unwinding (kept on `panic=abort` with `unload()` recovery), WasmGC, Memory64, browser Component Model/WIT, or making COOP/COEP headers mandatory.
 

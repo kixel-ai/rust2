@@ -3967,6 +3967,70 @@ fn web_instances() {
 	}
 }
 
+/// The clock fixture's web binding, beside a copy of `tests/clock.ts` type-checked by `tsc`,
+/// and the module the crate's `web` feature builds for wasm32-wasip1, whose C functions each
+/// enter the module's own clock, which serves kio's timers.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ClockWeb {
+	dir: PathBuf,
+	wasm: PathBuf,
+}
+
+fn clock_web() -> &'static ClockWeb {
+	static BUILT: OnceLock<ClockWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "clock-web", || {
+		let root = scratch().join("clock");
+		let out = root.join("out");
+		export("clock", &out, &[WEB], &[]);
+		let glue = std::fs::read_to_string(out.join("src").join("lib.rs")).unwrap();
+		assert!(glue.contains("crate::web::clock()"), "the C functions enter no clock");
+		let target = root.join("glue-web");
+		run(cargo()
+			.args(["build", "--quiet", "--locked", "--manifest-path"])
+			.arg(out.join("Cargo.toml"))
+			.arg("--target-dir")
+			.arg(&target)
+			.args(["--target", WEB, "--features", "web"])
+			.env("RUSTFLAGS", "-D warnings"));
+		let dir = root.join("web");
+		step::mirror(&out.join("web"), &dir.join("web"));
+		install_std(&dir);
+		step::copy(&manifest_dir().join("tests").join("clock.ts"), &dir.join("clock.ts"));
+		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],"#;
+		assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
+		step::write(
+			&dir.join("tsconfig.json"),
+			TSCONFIG.replace(files, r#""include": ["clock.ts", "web/*.ts"],"#),
+		);
+		replayed("tsc/web-clock", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true, false);
+		ClockWeb {
+			dir,
+			wasm: target.join(WEB).join("debug").join("clock.wasm"),
+		}
+	})
+}
+
+/// kio's timers in a web module, which runs no Tokio reactor for kio's host timers, so they
+/// arm on the module's own clock: the clock fixture's export, on Node, Deno, and Bun, by
+/// `tests/clock.ts`, on a clock the script moves. An accept's deadline expires it with no
+/// handshake and no poll after its first, armed as it is made or first polled; a handshake
+/// before it wins; the timer follows the earliest deadline; and a cancelled accept leaves none.
+#[test]
+fn web_clock() {
+	let web = clock_web();
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("clock.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s clock");
+	}
+}
+
 /// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
 /// the registry's symbol before its classes, or the web runtime's, key a method on it, even
 /// where a bundler evaluates `@rust2/std` at its first use, which `dispose.ts` checks of each.
@@ -4319,6 +4383,7 @@ fn api_browsers() {
 			.arg(manifest_dir().join("tests").join("browser.ts"))
 			.args([browser, lowering])
 			.arg(&web.dir)
+			.arg("api")
 			.arg(&web.wasm)
 			.arg(scratch().join("api").join(format!("{browser}-{lowering}")))
 			.args(all));
@@ -4339,6 +4404,33 @@ fn api_browsers() {
 			let case = case.unwrap_or("-");
 			runs.remove(case).unwrap_or_else(|| panic!("{browser} ran no {case}"))
 		});
+	}
+}
+
+/// `web_clock`'s check in headless Chromium, Firefox, and WebKit, as `api_browsers` runs
+/// `api_web`'s, in the browser's own event loop.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn clock_browsers() {
+	let web = clock_web();
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("clock")
+			.arg(&web.wasm)
+			.arg(scratch().join("clock").join(format!("{browser}-{lowering}")))
+			.arg("-"));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(
+			ran["ok"] == true && ran["stdout"] == "ok\n",
+			"{browser}'s clock: {ran}"
+		);
 	}
 }
 

@@ -2135,6 +2135,17 @@ consumers, so neither waits on a registry.
   `console.error`, and every later call throws, since nothing of Rust's state is sound.
 - **Threads**: none. wasm32 runs Rust on JavaScript's one thread, with no shared memory and
   no atomics, so no check of a value that is not `Send` or `Sync` can fail.
+- **Timers**: kio's, where the facade builds with kio from 0.7, as moq's crates do. Its host
+  timers wait on a Tokio reactor, which the module never runs, so the module keeps a kio
+  deadline queue of its own, `src/web/clock.rs`, as kio's ambient clock: each C function
+  enters it as its call starts, advanced to the host's clock, so a `sleep`, a `timeout`, or
+  moq-net's accept deadline arms on it whether made in a call or in a future's poll. As the
+  outermost call returns, JavaScript's one `setTimeout` is armed for the queue's earliest
+  deadline, and once it passes calls back in, waking what waits on it; a deadline disarmed,
+  as a cancelled call's is, clears the timer. Within one call, kio's `now` is the instant
+  the call started, and a call Rust makes into JavaScript and back enters nothing, so a
+  queue Rust entered meanwhile stays the ambient clock, as it would natively. Each call
+  pays for the clock's read, about 75 ns on Node 24.
 
 ## Node
 
@@ -2217,7 +2228,7 @@ just ffi shapes   # round-trip every sampled type shape in every language, as th
 just ffi corpus   # census, export, and bind each crate of corpus/crates.txt through a facade, as the nightly does; it runs their build scripts
 just ffi corpus-update  # take corpus/crates.txt afresh from crates.io's top crates, and resolve corpus/Cargo.lock
 just ffi protocol # run longer protocol scripts from more seeds through the C ABI and every binding, as the nightly does
-nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, as the nightly runs it
+nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, and the clock fixture's, as the nightly runs them
 nix develop .#android --command just ffi android  # the Kotlin test, shrunk by R8, under CheckJNI on the Android device adb reaches
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
 nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, and TypeScript on Node over the wasm32 stand-in and over the Node-API addon
