@@ -12,8 +12,10 @@
 //! import the host lacks is refused at the call in the crate's own code nearest it, so a
 //! new std needs no change here: the imports, not a list of std's paths, decide.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
+
+use rust2_driver::launch::sysroot;
 
 use rustc_attr_ir::LangItem;
 use rustc_attr_parsing::eval_config_entry;
@@ -53,45 +55,14 @@ const GLUE_MODULE: &str = "rust2";
 /// inlining would not keep it.
 const MIR: [&str; 1] = ["-Zinline-mir=no"];
 
-/// The std crates `-Zbuild-std` checks for a target with a host when no sysroot is set,
-/// which flake.nix's sysroot holds too.
-pub const STD: &str = "-Zbuild-std=core,alloc,std,panic_abort";
-
-/// A sysroot of std checked with its MIR for each target with a host, which flake.nix
-/// builds once per toolchain beside rust2-ts's, if set: absolute.
-fn sysroot_dir() -> Result<Option<String>, String> {
-	let dir = match std::env::var(SYSROOT) {
-		Ok(dir) if !dir.is_empty() => dir,
-		Err(std::env::VarError::NotUnicode(_)) => return Err(format!("{SYSROOT} is not UTF-8")),
-		_ => return Ok(None),
-	};
-	let dir = std::path::absolute(&dir)
-		.map_err(|err| format!("resolving {SYSROOT}: {err}"))?
+/// The MIR sysroot a crate for `target`, which has a host, compiles with: `RUST2_SYSROOT`'s,
+/// which must hold std for `target`, or else the user cache's, built once per toolchain.
+pub fn sysroot(target: &str) -> Result<String, String> {
+	(sysroot::resolve("rust2-ffi", target)?)
 		.into_os_string()
 		.into_string()
-		.expect("a UTF-8 path resolves to a UTF-8 path");
-	Ok(Some(dir))
+		.map_err(|dir| format!("the sysroot {} is not UTF-8", dir.display()))
 }
-
-/// The [`sysroot_dir`] a crate for `target`, which has a host, compiles with, if set, or
-/// an error if it holds no std for `target`. Only a target with a host reads it, so a
-/// native export runs under whatever sysroot is set.
-pub fn sysroot(target: &str) -> Result<Option<String>, String> {
-	let Some(dir) = sysroot_dir()? else {
-		return Ok(None);
-	};
-	let lib = Path::new(&dir).join("lib/rustlib").join(target).join("lib");
-	if !lib.is_dir() {
-		return Err(format!(
-			"{SYSROOT} is {dir}, which holds no std for {target} in {}",
-			lib.display()
-		));
-	}
-	Ok(Some(dir))
-}
-
-/// The variable naming [`sysroot`]: rust2-ts's, whose sysroot holds these targets' std too.
-const SYSROOT: &str = "RUST2_TS_SYSROOT";
 
 /// What each crate for `target` adds to rustc's flags if the target has a host, as `hosted`
 /// says: its MIR, and std's from [`sysroot`]. Build scripts and proc macros run on the host,
@@ -100,9 +71,7 @@ pub fn flags(target: &str, hosted: bool) -> Result<Vec<String>, String> {
 	let mut flags = Vec::new();
 	if hosted {
 		flags.extend(MIR.map(str::to_string));
-		if let Some(sysroot) = sysroot(target)? {
-			flags.extend(["--sysroot".to_string(), sysroot]);
-		}
+		flags.extend(["--sysroot".to_string(), sysroot(target)?]);
 	}
 	Ok(flags)
 }

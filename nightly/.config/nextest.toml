@@ -11,9 +11,10 @@ slow-timeout = { period = "30s", terminate-after = 2 }
 # glue, which takes minutes on a hosted runner without a cache. A ts fixture test translates
 # crates and runs their output: about 80 seconds idle, but nearly 4 minutes warm on a loaded
 # host and past 5 minutes cold, its first in a run building the driver too. ts's metadata
-# test builds the driver itself, and can wait on cargo's build lock behind the fixtures' build.
+# and launch tests build the driver themselves, and can wait on cargo's build lock behind the
+# fixtures' build.
 [[profile.default.overrides]]
-filter = "((package(rust2-ffi-tests) | package(rust2-ts-tests)) & binary(fixtures)) | (package(rust2-ts-tests) & binary(metadata))"
+filter = "((package(rust2-ffi-tests) | package(rust2-ts-tests)) & binary(fixtures)) | (package(rust2-ts-tests) & (binary(metadata) | binary(launch)))"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
 # The longest of ffi's tests start first, so none begins after the rest have finished: the

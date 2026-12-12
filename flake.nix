@@ -157,10 +157,9 @@
           driverLibs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.zlib;
           quest-cli = quest.packages.${system}.default;
           # std checked once per toolchain for the TypeScript driver's target, with the
-          # profile translation reads its MIR at, as the sysroot rust2-ts takes instead of
-          # checking std with -Zbuild-std in every target directory, and for the web
-          # binding's, whose MIR rust2-ffi walks for what the web lacks. Offline, from the
-          # crates rust-src vendors.
+          # profile translation reads its MIR at, as the RUST2_SYSROOT rust2-ts takes instead of
+          # the one its launcher builds into the user's cache, and for the web binding's, whose
+          # MIR rust2-ffi walks for what the web lacks. Offline, from the crates rust-src vendors.
           rust2-ts-std = pkgs.stdenv.mkDerivation {
             name = "rust2-ts-std";
             dontUnpack = true;
@@ -170,11 +169,11 @@
               mkdir -p sysroot/src && cd sysroot
               printf '[package]\nname = "sysroot"\nversion = "0.0.0"\nedition = "2024"\n' > Cargo.toml
               touch src/lib.rs
-              # The crates nightly/ts/src/cli.rs's STD names.
+              # The crates and profile nightly/driver/launch/src/sysroot.rs builds the user cache's with.
               cargo check --offline --target wasm32-unknown-unknown --target wasm32-wasip1 -Zbuild-std=core,alloc,std,panic_abort \
                 --config "source.crates-io.replace-with = 'vendored'" \
                 --config "source.vendored.directory = '${tsToolchain}/lib/rustlib/src/rust/library/vendor'" \
-                --config ${./nightly/ts/src/profile.toml}
+                --config ${./nightly/driver/launch/src/profile.toml}
             '';
             installPhase = ''
               for target in wasm32-unknown-unknown wasm32-wasip1; do
@@ -184,7 +183,8 @@
               done
             '';
           };
-          # The driver links its nightly's rustc libraries, and runs cargo from it too.
+          # The launcher and the driver beside it, which links its nightly's rustc libraries,
+          # whose rpath finds them here. The launcher runs cargo and rustc from the same nightly.
           rust2-ts =
             (pkgs.makeRustPlatform {
               cargo = tsToolchain;
@@ -209,10 +209,12 @@
                 RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 buildInputs = driverLibs;
-                # tsc checks bindings, from the caller's PATH first.
+                # The launcher takes the toolchain from here rather than rustup, and the MIR sysroot
+                # rather than the user cache's; tsc checks bindings, from the caller's PATH first.
+                # wrapProgram renames the launcher, which finds the driver by its own name.
                 postInstall = ''
-                  wrapProgram $out/bin/rust2-ts --set-default CARGO ${tsToolchain}/bin/cargo \
-                    --set-default RUST2_TS_SYSROOT ${rust2-ts-std} \
+                  wrapProgram $out/bin/rust2-ts --set-default RUST2_TOOLCHAIN ${tsToolchain} \
+                    --set-default RUST2_SYSROOT ${rust2-ts-std} \
                     --suffix PATH : ${pkgs.typescript}/bin
                 '';
                 # The tests need node, tsc, and wasm builds: `just ts test` runs them.
@@ -323,7 +325,7 @@
                 # A wasm32-wasip1 export checks std's MIR from the sysroot, which a stable
                 # cargo could not build with -Zbuild-std.
                 postInstall = ''
-                  wrapProgram $out/bin/rust2-ffi --set-default RUST2_TS_SYSROOT ${rust2-ts-std}
+                  wrapProgram $out/bin/rust2-ffi --set-default RUST2_SYSROOT ${rust2-ts-std}
                 '';
                 # The tests build every language's binding: `just ffi test` runs them.
                 doCheck = false;
@@ -432,8 +434,8 @@
             pkgs.mkShell (
               pkgs.lib.mergeAttrsList (map (group: group.env or { }) tools)
               // pkgs.lib.optionalAttrs drivers {
-                RUST2_TS_TOOLCHAIN = tsToolchain;
-                RUST2_TS_SYSROOT = rust2-ts-std;
+                RUST2_TOOLCHAIN = tsToolchain;
+                RUST2_SYSROOT = rust2-ts-std;
               }
               // {
                 inherit NIX_NO_SELF_RPATH;
@@ -702,7 +704,7 @@
               pkgs.valgrind
             ];
             RUST2_PYTHON_DEBUG = "${pkgs.python315.override { enableDebug = true; }}/bin/python3";
-            RUST2_TS_TOOLCHAIN = tsToolchain.override {
+            RUST2_TOOLCHAIN = tsToolchain.override {
               extensions =
                 (builtins.fromTOML (builtins.readFile ./nightly/rust-toolchain.toml)).toolchain.components
                 ++ [
@@ -716,7 +718,7 @@
           # NDK are the caller's, as moq's Android build takes the GitHub runner image's.
           devShells.android = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.cargo-ndk ];
-            RUST2_TS_TOOLCHAIN = tsToolchain.override {
+            RUST2_TOOLCHAIN = tsToolchain.override {
               targets =
                 (builtins.fromTOML (builtins.readFile ./nightly/rust-toolchain.toml)).toolchain.targets
                 ++ [

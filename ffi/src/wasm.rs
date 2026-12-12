@@ -1,7 +1,7 @@
 //! The hosts of the wasm32 targets whose bindings implement their modules' imports, for
 //! rust2-extract's walk of what each host lacks.
 
-pub(crate) use rust2_extract::wasm::{Host, STD, env, sysroot};
+pub(crate) use rust2_extract::wasm::{Host, env};
 
 /// Each target the export knows the host of.
 const HOSTS: &[Host] = &[Host {

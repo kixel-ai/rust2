@@ -1,6 +1,7 @@
-# The profile every crate compiles with, one `--config` per line, which cargo's
-# fingerprint sees, for a crate cached without it to compile again: the package and every
-# crate it depends on translate as one program. flake.nix checks std with it too.
+# The profile every crate rust2-ts translates compiles with, one `--config` per line, which
+# cargo's fingerprint sees, for a crate cached without it to compile again: the package and
+# every crate it depends on translate as one program. The MIR sysroot checks std with it, as
+# sysroot.rs builds it and flake.nix does.
 #
 # Every function's MIR, which a `cargo check` encodes for no dependency's functions
 # otherwise. Without the checks of undefined behavior that debug builds add around raw

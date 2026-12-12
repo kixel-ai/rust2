@@ -7,7 +7,7 @@
 # same nightly, so a fixture's manifest reaches only its module. rust2-ir and rust2-step, which
 # they depend on by path, are the stable workspace's, at the repository's root.
 [workspace]
-members = ["../ffi", "../ffi/tests", "driver", "driver/lite", "extract", "ts", "ts/tests"]
+members = ["../ffi", "../ffi/tests", "driver", "driver/launch", "driver/lite", "extract", "ts", "ts/tests"]
 resolver = "3"
 
 # Mounted by `#[path]` into a copy of an export, which cargo-shear does not follow. Here, as
