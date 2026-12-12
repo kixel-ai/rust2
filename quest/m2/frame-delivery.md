@@ -106,4 +106,4 @@ already pays and a batch amortizes.
 
 ## Required
 
-- [Cross a mutable container as a reusable rs.Vec, rs.String, or rs.Bytes handle](/quest/m1/ffi-rs/mut-containers.md) - rust2-ffi exports `read_batch`'s `&mut Vec`, which a future holds
+- [Cross a mutable container as a reusable rs.Vec, rs.String, or rs.BytesMut handle](/quest/m1/ffi-rs/mut-containers.md) - rust2-ffi exports `read_batch`'s `&mut Vec`, which a future holds

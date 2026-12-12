@@ -212,7 +212,7 @@ for Rust's safety whatever the types say.
    `fragment`, falls on the native
    side under this rule and pays its copies; that choice is left to the maintainer in
    [mutable containers](/quest/m1/ffi-rs/mut-containers.md). So recommended: `&mut` of
-   a container crosses as `rs.Vec<T>` (and `rs.String`, `rs.Bytes`), the caller making one
+   a container crosses as `rs.Vec<T>` (and `rs.String`, `rs.BytesMut`), the caller making one
    and reusing it, with `len`, `get`, `to_vec`, `copy_into`, and `extend` for bulk access;
    a container by value or returned stays the language's own. No hybrid internals behind
    `rs.Vec<T>`: copying below a size floor would only help C and C++'s 7 ns, and every
