@@ -245,7 +245,7 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      owned object makes one with a null lender: the pointer is the handle itself, checked
      as the handle on each call, so it lives exactly as the handle does: after `_drop` a
      call fails with `STD_STATUS_MOVED`, and after `_free` it dangles as the handle does.
-     [`std.Str`](/quest/m1/ffi-rs/check-once.md) has a node like any owned handle, so
+     [`std.Str`](/ffi/README.md#typescript-web) has a node like any owned handle, so
      its `.as_ref()` passes its pointer and length with that node and epoch, and a
      returned borrow of the `&str`, as in `fn echo(s: &str) -> &str`, names it and fails
      with `Outlived` once the `std.Str` is released.

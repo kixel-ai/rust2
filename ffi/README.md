@@ -2028,7 +2028,7 @@ consumers, so neither waits on a registry.
   drops every function no caller names. `index.ts` holds the free functions, the constants,
   and `load`. Names are the C names without the prefix: a type in Pascal case, and a
   function in camel case, a constant's in upper case; a reserved word is exported as is
-  from a local with a trailing `$`, so `Counter.new("c", 1)` and `Point.default()` work
+  from a local with a trailing `$`, so `Counter.new(std.str("c"), 1)` and `Point.default()` work
   through the module's namespace. Names of one scope that camel case spells alike are kept
   apart as Kotlin's are, in any order: functions `erase_` and `erase` are `erase_` and
   `erase`, and fields `new_` and `new`, as no field takes a trailing `_`, are `new2` and `new`.

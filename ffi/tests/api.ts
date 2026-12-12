@@ -1412,9 +1412,13 @@ export function bounds(): void {
 	const counts = new Map(api.wordCounts(std.str("a b a")).map(([k, v]) => [String(k), v]));
 	check(counts.size === 2 && counts.get("a") === 2 && counts.get("b") === 1, "a HashMap of text is its pairs");
 	check(api.countOf([[std.str("b"), 3], [std.str("a"), 2]], std.str("a")) === 2, "pairs passed in");
+	// One keyed by an integer is a `Map`, whose `SameValueZero` is Rust's `Eq` for it.
+	const doubled = api.doubledCounts(new Map([[1, 2], [3, 4]]));
+	check(doubled instanceof Map && doubled.size === 2 && doubled.get(1) === 4 && doubled.get(3) === 8, "a HashMap is a Map");
+	throws(() => api.doubledCounts([[1, 2]] as unknown as Map<number, number>), TypeError, "an array for a Map");
 	// A required list is never absent, as an `Option`'s is: `undefined` throws before Rust runs.
 	throws(() => api.sumThree(undefined as unknown as Uint16Array), TypeError, "undefined for a [u16; 3]");
-	throws(() => api.countOf(undefined as unknown as [std.Str, number][], std.str("a")), TypeError, "undefined for a HashMap");
+	throws(() => api.doubledCounts(undefined as unknown as Map<number, number>), TypeError, "undefined for a HashMap");
 	throws(() => api.described(undefined as unknown as std.Result<number, std.Str>[]), TypeError, "undefined for a Vec");
 
 	// An integer is a number of its range, or for one past 2^53, its limbs.

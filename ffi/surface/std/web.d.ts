@@ -186,6 +186,7 @@ export declare class NonZero<T extends Integer> {
     toString(): string;
     toJSON(): T;
 }
+export declare function nonZero(v: number): NonZero<number>;
 export declare function nonZero<T extends Integer>(v: T): NonZero<T>;
 export declare function nonZeroGet<T extends Integer>(n: NonZero<T>): T;
 export declare function statusError(n: number, what: string, holder?: string): Error;

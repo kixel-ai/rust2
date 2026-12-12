@@ -644,7 +644,7 @@ export class Str {
 	static {
 		strMade = (utf8, text) => new Str(checked, utf8, text);
 		strUtf8Of = (s) => {
-			if (!(#utf8 in s)) throw new TypeError(`${shown(s)} is no std.Str: make one with std.str`);
+			if (!isObject(s) || !(#utf8 in s)) throw new TypeError(`${shown(s)} is no std.Str: make one with std.str`);
 			return s.#utf8;
 		};
 	}
@@ -677,6 +677,11 @@ export function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str {
  */
 export function strUtf8(s: Str): Uint8Array<ArrayBuffer> {
 	return strUtf8Of(s);
+}
+
+/** Whether `v` is an object, which a private field's `in` takes: it throws for anything else. */
+function isObject(v: unknown): v is object {
+	return v !== null && (typeof v === "object" || typeof v === "function");
 }
 
 /** `v` as an error names it: an object as `an object`, so no getter of its runs. */
@@ -721,7 +726,7 @@ export class Char {
 	static {
 		charMade = (code) => new Char(checked, code);
 		charCodeOf = (c) => {
-			if (!(#code in c)) throw new TypeError(`${shown(c)} is no std.Char: make one with std.char`);
+			if (!isObject(c) || !(#code in c)) throw new TypeError(`${shown(c)} is no std.Char: make one with std.char`);
 			return c.#code;
 		};
 	}
@@ -792,7 +797,7 @@ export class NonZero<T extends Integer> {
 	static {
 		nonZeroMade = (v) => new NonZero(checked, v);
 		nonZeroOf = <T extends Integer>(n: NonZero<T>): T => {
-			if (!(#value in n)) throw new TypeError(`${shown(n)} is no std.NonZero: make one with std.nonZero`);
+			if (!isObject(n) || !(#value in n)) throw new TypeError(`${shown(n)} is no std.NonZero: make one with std.nonZero`);
 			return n.#value;
 		};
 	}
@@ -805,8 +810,11 @@ function integral(v: unknown): v is number {
 
 /**
  * The `NonZero` of `v`, which throws a `RangeError` for zero or for what is no integer: of
- * limbs, a copy of their words, each read once, so a getter's value is the one kept.
+ * limbs, a copy of their words, each read once, so a getter's value is the one kept. A
+ * number's is a `NonZero<number>`, not of its literal type, so a variable holds another.
  */
+export function nonZero(v: number): NonZero<number>;
+export function nonZero<T extends Integer>(v: T): NonZero<T>;
 export function nonZero<T extends Integer>(v: T): NonZero<T> {
 	if (typeof v === "number") {
 		if (v === 0 || !Number.isInteger(v)) throw new RangeError(`${shown(v)} is no NonZero`);
@@ -834,6 +842,22 @@ export function nonZero<T extends Integer>(v: T): NonZero<T> {
 /** A binding runtime's only: the integer `n` holds, throwing a `TypeError` unless it is a `NonZero`. */
 export function nonZeroGet<T extends Integer>(n: NonZero<T>): T {
 	return nonZeroOf(n);
+}
+
+// How Node, Bun, and Deno print each, which would show an empty object of private fields:
+// as the call that makes it again.
+for (const [type, made] of [
+	[Str, (v: Str) => `std.str(${JSON.stringify(String(v))})`],
+	[Char, (v: Char) => `std.charCode(0x${v.codePoint.toString(16)})`],
+	[NonZero, (v: NonZero<Integer>) => `std.nonZero(${JSON.stringify(v.value)})`],
+] as const) {
+	for (const key of ["nodejs.util.inspect.custom", "Deno.customInspect"]) {
+		Object.defineProperty(type.prototype, Symbol.for(key), {
+			value(this: never) {
+				return (made as (v: unknown) => string)(this);
+			},
+		});
+	}
 }
 
 // Statuses.

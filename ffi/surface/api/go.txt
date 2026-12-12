@@ -96,6 +96,7 @@ func Described(results []p_std.Result[uint32, p_std.Str]) p_std.Str
 func Digit(r *p_std.Bytes) (uint8, error)
 func Divide(a uint64, b uint64) (uint64, uint64, error)
 func Doubled(value **uint32) **uint32
+func DoubledCounts(counts map[uint32]uint32) map[uint32]uint32
 func DoubledI64(items []int64) []int64
 func DoubledResults(results []p_std.Result[uint32, p_std.Str]) []p_std.Result[uint32, p_std.Str]
 func DoubledTtl(ttl p_std.Duration) p_std.Duration

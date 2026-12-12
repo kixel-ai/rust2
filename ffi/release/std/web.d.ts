@@ -367,8 +367,10 @@ export declare class NonZero<T extends Integer> {
 }
 /**
 * The `NonZero` of `v`, which throws a `RangeError` for zero or for what is no integer: of
-* limbs, a copy of their words, each read once, so a getter's value is the one kept.
+* limbs, a copy of their words, each read once, so a getter's value is the one kept. A
+* number's is a `NonZero<number>`, not of its literal type, so a variable holds another.
 */
+export declare function nonZero(v: number): NonZero<number>;
 export declare function nonZero<T extends Integer>(v: T): NonZero<T>;
 /** A binding runtime's only: the integer `n` holds, throwing a `TypeError` unless it is a `NonZero`. */
 export declare function nonZeroGet<T extends Integer>(n: NonZero<T>): T;
