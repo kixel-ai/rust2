@@ -1,5 +1,7 @@
 //! `rust2-release plan` end to end, on scratch git workspaces against a directory index.
 
+mod seed;
+
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -27,15 +29,41 @@ enum Api {
 impl Fixture {
 	/// A workspace of `crates`, each `(name, version, manifest tail)`, under a root manifest with `root` appended.
 	fn new(root: &str, crates: &[(&str, &str, &str)]) -> Self {
-		let dir = tempfile::tempdir().unwrap();
-		let (repo, index) = (dir.path().join("repo"), dir.path().join("index"));
+		Fixture::seeded(&format!("new {root:?} {crates:?}"), || Fixture::build(root, crates))
+	}
+
+	/// A copy of the fixture `build` makes, which each test binary builds once per `key`.
+	fn seeded(key: &str, build: impl FnOnce() -> Fixture) -> Self {
+		let dir = seed::copy(key, || {
+			let fixture = build();
+			// Cargo's scratch output, which the next `publish` remakes.
+			let _ = std::fs::remove_dir_all(fixture.packed());
+			fixture._dir
+		});
+		Fixture::at(dir)
+	}
+
+	/// The fixture laid out in `dir`, with its index's download template pointing there.
+	fn at(dir: tempfile::TempDir) -> Self {
 		// Where `publish` puts each `.crate`, as the index's download template says.
 		let dl = dir.path().join("dl");
-		std::fs::create_dir_all(&dl).unwrap();
+		let index = dir.path().join("index");
 		write(
 			&index.join("config.json"),
 			&json!({"dl": format!("{}/{{crate}}-{{version}}.crate", file_url(&dl))}).to_string(),
 		);
+		Fixture {
+			root: dir.path().join("repo"),
+			index,
+			_dir: dir,
+			api: Cell::new(Api::Stub),
+		}
+	}
+
+	fn build(root: &str, crates: &[(&str, &str, &str)]) -> Self {
+		let fixture = Fixture::at(tempfile::tempdir().unwrap());
+		let repo = &fixture.root;
+		std::fs::create_dir_all(fixture.index.parent().unwrap().join("dl")).unwrap();
 		let members: Vec<String> = crates.iter().map(|(name, ..)| format!("\"{name}\"")).collect();
 		write(
 			&repo.join("Cargo.toml"),
@@ -56,16 +84,15 @@ impl Fixture {
 		if root.contains("[package]") {
 			write(&repo.join("src/lib.rs"), "pub fn f() {}\n");
 		}
-		let fixture = Fixture {
-			_dir: dir,
-			root: repo,
-			index,
-			api: Cell::new(Api::Stub),
-		};
 		fixture.git(&["init", "-q", "-b", "main"]);
 		fixture.lock();
 		fixture.commit("chore: init", "");
 		fixture
+	}
+
+	/// Where `publish` has Cargo pack each `.crate`.
+	fn packed(&self) -> PathBuf {
+		self.index.parent().unwrap().join("packed")
 	}
 
 	/// Run the real API checks, for a test whose verdict depends on them.
@@ -133,11 +160,25 @@ impl Fixture {
 	/// Publish every crate not yet published at its manifest version, as crates.io would:
 	/// pack its `.crate`, record its index line with the archive's checksum, and tag the commit.
 	fn publish(&self) {
-		let packed = self.index.parent().unwrap().join("packed");
-		let status = Command::new(env!("CARGO"))
+		let listed = |name: &str, version: &str| {
+			std::fs::read_to_string(self.index.join(index_path(name)))
+				.unwrap_or_default()
+				.lines()
+				.any(|line| serde_json::from_str::<Value>(line).unwrap()["vers"] == version)
+		};
+		let pending: Vec<(String, String)> = members(&self.root)
+			.into_iter()
+			.filter(|(name, version, publish)| *publish && !listed(name, version))
+			.map(|(name, version, _)| (name, version))
+			.collect();
+		if pending.is_empty() {
+			return;
+		}
+		let packed = self.packed();
+		let mut cargo = Command::new(env!("CARGO"));
+		cargo
 			.args([
 				"package",
-				"--workspace",
 				"--no-verify",
 				"--allow-dirty",
 				"--offline",
@@ -146,28 +187,19 @@ impl Fixture {
 			])
 			.arg(&packed)
 			.arg("--manifest-path")
-			.arg(self.root.join("Cargo.toml"))
-			.status()
-			.unwrap();
-		assert!(status.success());
+			.arg(self.root.join("Cargo.toml"));
+		for (name, _) in &pending {
+			cargo.args(["-p", name]);
+		}
+		assert!(cargo.status().unwrap().success());
 		let dl = self.index.parent().unwrap().join("dl");
-		for package in self.metadata()["packages"].as_array().unwrap() {
-			if package["publish"] == json!([]) {
-				continue;
-			}
-			let (name, version) = (package["name"].as_str().unwrap(), package["version"].as_str().unwrap());
-			let path = self.index.join(index_path(name));
-			let mut text = std::fs::read_to_string(&path).unwrap_or_default();
-			if text
-				.lines()
-				.any(|line| serde_json::from_str::<Value>(line).unwrap()["vers"] == version)
-			{
-				continue;
-			}
+		for (name, version) in &pending {
 			let file = format!("{name}-{version}.crate");
 			let bytes = std::fs::read(packed.join("package").join(&file)).unwrap();
 			let cksum: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
 			std::fs::write(dl.join(&file), &bytes).unwrap();
+			let path = self.index.join(index_path(name));
+			let mut text = std::fs::read_to_string(&path).unwrap_or_default();
 			text.push_str(&format!(
 				"{}\n",
 				json!({"name": name, "vers": version, "cksum": cksum, "yanked": false})
@@ -175,23 +207,6 @@ impl Fixture {
 			write(&path, &text);
 			self.git(&["tag", &format!("{name}-v{version}")]);
 		}
-	}
-
-	fn metadata(&self) -> Value {
-		let output = Command::new(env!("CARGO"))
-			.args([
-				"metadata",
-				"--no-deps",
-				"--offline",
-				"--format-version",
-				"1",
-				"--manifest-path",
-			])
-			.arg(self.root.join("Cargo.toml"))
-			.output()
-			.unwrap();
-		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-		serde_json::from_slice(&output.stdout).unwrap()
 	}
 
 	fn run(&self) -> Result<Value, String> {
@@ -267,6 +282,55 @@ fn write(path: &Path, text: &str) {
 	std::fs::write(path, text).unwrap();
 }
 
+/// Each workspace member's `(name, version, publishable)`, read from the manifests as Cargo would.
+fn members(root: &Path) -> Vec<(String, String, bool)> {
+	let read = |dir: &Path| -> toml::Table {
+		std::fs::read_to_string(dir.join("Cargo.toml"))
+			.unwrap()
+			.parse()
+			.unwrap()
+	};
+	let manifest = read(root);
+	let workspace = &manifest["workspace"];
+	let mut dirs: Vec<PathBuf> = workspace["members"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|member| {
+			let member = member.as_str().unwrap();
+			assert!(!member.contains('*'), "a fixture lists its members without globs");
+			root.join(member)
+		})
+		.collect();
+	if manifest.contains_key("package") {
+		dirs.insert(0, root.to_path_buf());
+	}
+	dirs.iter()
+		.map(|dir| {
+			let manifest = read(dir);
+			let package = &manifest["package"];
+			let version = match package.get("version") {
+				None => "0.0.0",
+				Some(toml::Value::String(version)) => version,
+				Some(inherited) => {
+					assert_eq!(inherited.get("workspace"), Some(&toml::Value::Boolean(true)));
+					workspace["package"]["version"].as_str().unwrap()
+				}
+			};
+			let publish = match package.get("publish") {
+				None => true,
+				Some(toml::Value::Boolean(publish)) => *publish,
+				Some(registries) => !registries.as_array().unwrap().is_empty(),
+			};
+			(
+				package["name"].as_str().unwrap().to_string(),
+				version.to_string(),
+				publish,
+			)
+		})
+		.collect()
+}
+
 fn index_path(name: &str) -> String {
 	match name.len() {
 		1 => format!("1/{name}"),
@@ -324,21 +388,23 @@ const ON_ALPHA: &str = "[dependencies]\nalpha = { path = \"../alpha\", version =
 
 /// A library `alpha`, a library `beta` and a binary `gamma` on it, and an unpublished `internal`.
 fn chain() -> Fixture {
-	let fixture = Fixture::new(
-		"",
-		&[
-			("alpha", "0.1.0", ""),
-			("beta", "0.1.0", ON_ALPHA),
-			(
-				"gamma",
-				"0.1.0",
-				&format!("{ON_ALPHA}[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n"),
-			),
-			("internal", "0.1.0", "publish = false\n"),
-		],
-	);
-	fixture.publish();
-	fixture
+	Fixture::seeded("chain", || {
+		let fixture = Fixture::build(
+			"",
+			&[
+				("alpha", "0.1.0", ""),
+				("beta", "0.1.0", ON_ALPHA),
+				(
+					"gamma",
+					"0.1.0",
+					&format!("{ON_ALPHA}[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n"),
+				),
+				("internal", "0.1.0", "publish = false\n"),
+			],
+		);
+		fixture.publish();
+		fixture
+	})
 }
 
 #[test]
