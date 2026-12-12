@@ -24,7 +24,7 @@ read -r ready <&"${daemon[0]}"
 while IFS= read -r -d '' file; do
     for wt in a b; do
         mkdir -p "$scratch/$wt/$(dirname "$file")"
-        cp "$root/$file" "$scratch/$wt/$file"
+        cp -P "$root/$file" "$scratch/$wt/$file"
     done
 done < <(git -C "$root" ls-files -z)
 
