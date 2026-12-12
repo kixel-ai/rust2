@@ -1603,8 +1603,8 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 // The module, and the web APIs its std imports.
 
 /**
- * What a loaded instance keeps that no call's own lowering reads, replaced whole as one is
- * loaded or unloaded, so none of it reaches the next.
+ * What a loaded instance keeps besides the bindings each call's stack and memory access
+ * read, replaced whole as one is loaded or unloaded, so none of it reaches the next.
  */
 type Instance = {
 	/** The C prefix of the library's names. */
@@ -1876,6 +1876,10 @@ function install(exports: Exports, glue: Glue): void {
 	const p = exports[`${glue.space}_fns`]();
 	const d = dv();
 	fn = Object.fromEntries(FNS.map((name, i) => [name, d.getUint32(p + 4 * i, true)])) as Fns;
+	// A trap in the initializer throws out of it; what remains raised is of a call the
+	// initializer's output made into the unloaded exports, which the instance never ran.
+	s.d = 0;
+	aborted = undefined;
 	w = exports;
 	loaded = true;
 }
