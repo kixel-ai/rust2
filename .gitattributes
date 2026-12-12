@@ -2,6 +2,7 @@ quest/**/*.md merge=quest
 # The exporter embeds its runtime in every binding it writes, so a Windows checkout must
 # keep LF for the output, and its contract hash, to match every other host's.
 ffi/runtime/** text eol=lf
+ffi/c/runtime/** text eol=lf
 ffi/std/** text eol=lf
 # `rust2-pack-std web` compares the npm record byte for byte with the release's blobs.
 ffi/release/std/** text eol=lf

@@ -27,7 +27,7 @@ use crate::ir::{
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
 /// claimed it first and second.
-pub(crate) type Clash = (String, (String, SourceSpan), (String, SourceSpan));
+pub type Clash = (String, (String, SourceSpan), (String, SourceSpan));
 
 /// What a C name names, which a clash renames: a type, a function by its address in the
 /// API, a constant by its path, or a tuple by its elements.
@@ -61,7 +61,7 @@ struct Claim {
 
 /// A C type, as a parameter, field, or return value takes it.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) enum Ty {
+pub enum Ty {
 	Void,
 	Bool,
 	Int(Int),
@@ -124,14 +124,16 @@ pub(crate) enum Ty {
 	Jni(Jni),
 	/// `std_ref`: a borrow C holds between calls, which only C's `_ref` twins take and return.
 	Ref,
+	/// `std_str_ref`: a `std_ref` of a `str`, checked to be UTF-8 once, as it is made.
+	StrRef,
 }
 
 /// A C function: its name, parameters, and return type.
 #[derive(Clone)]
-pub(crate) struct Sig {
-	pub(crate) name: String,
-	pub(crate) params: Vec<(String, Ty)>,
-	pub(crate) ret: Ty,
+pub struct Sig {
+	pub name: String,
+	pub params: Vec<(String, Ty)>,
+	pub ret: Ty,
 }
 
 impl Sig {
@@ -173,7 +175,7 @@ impl Sig {
 	}
 
 	/// The `status` parameter it takes last, if it takes a handle, whose check may fail.
-	pub(crate) fn status(&self) -> Option<&str> {
+	pub fn status(&self) -> Option<&str> {
 		self.params
 			.last()
 			.filter(|(_, ty)| is_status(ty))
@@ -183,7 +185,7 @@ impl Sig {
 
 /// The runtime's C struct of a socket address, if `socket`, or else an IP address, of
 /// `family`, after the prefix: a struct per family, so each holds exactly its Rust type.
-pub(crate) fn addr(socket: bool, family: Family) -> &'static str {
+pub fn addr(socket: bool, family: Family) -> &'static str {
 	match (socket, family) {
 		(true, Family::Any) => "socket_addr",
 		(true, Family::V4) => "socket_addr_v4",
@@ -196,14 +198,14 @@ pub(crate) fn addr(socket: bool, family: Family) -> &'static str {
 
 /// The C name `rust2/std.h` gives the runtime type `name`, which every export's header
 /// shares: `buf` is `std_buf`.
-pub(crate) fn std_c(name: &str) -> String {
+pub fn std_c(name: &str) -> String {
 	format!("std_{name}")
 }
 
 /// `rust2_std::ABI`, the number of the std ABI this exporter's runtime has, which its
 /// `rust2/std.h` defines as `STD_ABI`.
 pub(crate) fn std_abi() -> u32 {
-	let runtime = include_str!("../std/lib.rs");
+	let runtime = include_str!("../../std/lib.rs");
 	(runtime.lines())
 		.find_map(|line| {
 			line.strip_prefix("pub const ABI: u32 = ")?
@@ -215,7 +217,7 @@ pub(crate) fn std_abi() -> u32 {
 }
 
 /// Whether `ty` is a `status` parameter's.
-pub(crate) fn is_status(ty: &Ty) -> bool {
+pub fn is_status(ty: &Ty) -> bool {
 	matches!(ty, Ty::Out(inner) if **inner == Ty::Status)
 }
 
@@ -223,7 +225,7 @@ pub(crate) fn is_status(ty: &Ty) -> bool {
 /// call, as `<prefix>_status_holder` then names it to a check that meets the borrow: a
 /// future it makes, a value it returns borrowing its receiver, or an exclusive borrow, of
 /// a parameter or `Some` of one.
-pub(crate) fn holds(function: &Function) -> bool {
+pub fn holds(function: &Function) -> bool {
 	let exclusive = |ty: &Type| matches!(ty, Type::Ref(Mutability::Mut, inner) if matches!(**inner, Type::Object(_)));
 	function.future
 		|| function.lends_mut
@@ -237,7 +239,7 @@ pub(crate) fn holds(function: &Function) -> bool {
 /// The Rust function of a binding's glue in Rust, Kotlin's and Python's, naming what holds
 /// the borrow a failed check met, from `holders`, by the C function `<prefix>_status_holder`
 /// names, or else by that C name, which its error's message ends with.
-pub(crate) fn holder_fn(holders: &BTreeMap<String, String>) -> String {
+pub fn holder_fn(holders: &BTreeMap<String, String>) -> String {
 	// A byte string holds only ASCII, and a C name may hold more.
 	let bytes = |c: &str| -> String {
 		(c.bytes())
@@ -259,7 +261,7 @@ pub(crate) fn holder_fn(holders: &BTreeMap<String, String>) -> String {
 /// error for a check meeting the borrow says after "by": a future it made, the value it
 /// returned, or the call, still running. An eager future that keeps no argument borrows
 /// them only for the call, as glue's does.
-pub(crate) fn holder(function: &Function, name: &str) -> String {
+pub fn holder(function: &Function, name: &str) -> String {
 	let future = function.future && (!function.eager || function.holds);
 	match (future, function.lends_mut) {
 		(true, _) => format!("an unfinished future of {name}"),
@@ -268,56 +270,65 @@ pub(crate) fn holder(function: &Function, name: &str) -> String {
 	}
 }
 
-/// What a `_ref` twin returns as a `std_ref`: a borrow of object `i`'s value, or of the bytes
-/// of a `str` or `[u8]`.
+/// What a `_ref` twin takes or returns as a `std_ref`: a borrow of object `i`'s value, or of
+/// the bytes of a `str` or `[u8]`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Lent {
+pub enum Lent {
 	Object(usize),
 	Bytes,
 }
 
+/// The C form of a borrow `ty` a `_ref` twin takes or returns: a `std_str_ref` for a `str`,
+/// whose type keeps a `&[u8]` from passing as one, else a `std_ref`.
+fn ref_ty(ty: &Type) -> Ty {
+	match ty {
+		Type::Ref(_, inner) if **inner == Type::Str => Ty::StrRef,
+		_ => Ty::Ref,
+	}
+}
+
 /// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
-/// an object it takes, its receiver's included, and returning one for the borrow it returns,
-/// so it takes the borrows other calls returned. Every other argument crosses as the
-/// function's own form passes it.
-pub(crate) struct Twin {
-	pub(crate) export: Export,
+/// an object it takes, its receiver's included, and for each `&str` or `&[u8]` the borrow it
+/// returns is lent from, and returning one for the borrow it returns, so it takes the borrows
+/// other calls returned. Every other argument crosses as the function's own form passes it.
+pub struct Twin {
+	pub export: Export,
 	/// The object of its receiver, if that crosses as a `std_ref`.
-	pub(crate) receiver: Option<usize>,
-	/// The object of each parameter that crosses as a `std_ref`, by its place.
-	pub(crate) params: Vec<Option<usize>>,
+	pub receiver: Option<usize>,
+	/// What each parameter that crosses as a `std_ref` borrows, by its place.
+	pub params: Vec<Option<Lent>>,
 	/// What it returns as a `std_ref`, and whether that is a `&mut`.
-	pub(crate) returns: Option<(crate::ir::Mutability, Lent)>,
+	pub returns: Option<(crate::ir::Mutability, Lent)>,
 }
 
 /// The C side of an exported function.
-pub(crate) struct Export {
+pub struct Export {
 	/// The function itself: for a future, the call that makes it.
-	pub(crate) call: Sig,
+	pub call: Sig,
 	/// The C name its path gives it, which another language names it by, as a clash in C
 	/// renames only C's.
-	pub(crate) named: String,
+	pub named: String,
 	/// For a future: its handle type and the functions over it.
-	pub(crate) future: Option<Future>,
+	pub future: Option<Future>,
 	/// Whether it makes a value that is not `Send` from none, or hands one to a callback or
 	/// `&mut` place it takes, from which it may escape: its call, or for a future its start, has a twin of the same signature, `<name>_homed`, that runs it on a home, a
 	/// thread Rust owns, which the value then stays on. A binding with no thread that stays
 	/// put calls that one.
-	pub(crate) homed: bool,
+	pub homed: bool,
 	/// The C name `<prefix>_status_holder` gives a borrow its call holds past a check: its
 	/// own, whichever twin a binding calls.
-	pub(crate) held: String,
+	pub held: String,
 }
 
 impl Export {
 	/// The twin of its call that runs it on a home, if it is [`Self::homed`].
-	pub(crate) fn homed_call(&self) -> Option<Sig> {
+	pub fn homed_call(&self) -> Option<Sig> {
 		self.homed.then(|| self.call.homed())
 	}
 
 	/// It as a binding with no thread that stays put calls it: by its twins that run on a
 	/// home, if it has them.
-	pub(crate) fn on_home(mut self) -> Self {
+	pub fn on_home(mut self) -> Self {
 		if self.homed {
 			self.call = self.call.homed();
 			if let Some(future) = &mut self.future {
@@ -328,7 +339,7 @@ impl Export {
 	}
 
 	/// The twin of its future's start that runs it on a home, as [`Self::homed_call`].
-	pub(crate) fn homed_start(&self) -> Option<Sig> {
+	pub fn homed_start(&self) -> Option<Sig> {
 		(self.future.as_ref()).and_then(|future| self.homed.then(|| future.start.homed()))
 	}
 }
@@ -336,9 +347,9 @@ impl Export {
 /// How the glue calls a value's `&mut self` method for a language whose values are
 /// immutable, which [`Abi::handed_back`] makes.
 #[derive(Clone)]
-pub(crate) struct Handed {
+pub struct Handed {
 	/// The C name of the method's function, which a clash may have renamed.
-	pub(crate) name: String,
+	pub name: String,
 	/// How many parameters both take after `self`, before the outs.
 	lead: usize,
 	/// Whether the method returns nothing.
@@ -354,7 +365,7 @@ pub(crate) struct Handed {
 impl Handed {
 	/// It as a binding with no thread that stays put calls it: by the method's twin that runs
 	/// on a home, if it has one.
-	pub(crate) fn on_home(mut self) -> Self {
+	pub fn on_home(mut self) -> Self {
 		if self.homed {
 			self.name = join(&self.name, "homed");
 		}
@@ -366,7 +377,7 @@ impl Handed {
 	/// `args` are of that export's C signature: `self`, what both take after it, then the outs the value and
 	/// each element Rust returns are written through, which the C function takes from the
 	/// one after the value's, and last the status, if both take one.
-	pub(crate) fn call(&self, args: &[String]) -> String {
+	pub fn call(&self, args: &[String]) -> String {
 		let lead = self.lead;
 		let (args, status) = match self.status {
 			true => args.split_at(args.len() - 1),
@@ -394,20 +405,20 @@ impl Handed {
 }
 
 /// The C functions of a future besides the call that makes it.
-pub(crate) struct Future {
+pub struct Future {
 	/// The handle's type.
-	pub(crate) handle: String,
+	pub handle: String,
 	/// The call and its first poll in one, which writes a ready result as the poll does and
 	/// hands back the handle only if the future pends.
-	pub(crate) start: Sig,
-	pub(crate) poll: Sig,
-	pub(crate) free: Sig,
+	pub start: Sig,
+	pub poll: Sig,
+	pub free: Sig,
 }
 
 /// The revision of the rules this C ABI follows, which an export stamps its `api.json` with
 /// so a later `--baseline` tells a rule's change from an API's: 1 since each call taking a
 /// handle takes a `status`, where before only one taking a handle [`checked`] at run time did.
-pub(crate) const RULES: u32 = 1;
+pub const RULES: u32 = 1;
 
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.
@@ -599,7 +610,7 @@ fn past_cycles(edges: &[Vec<usize>]) -> Vec<bool> {
 /// language compares text by its code units or scalars, a `String`, whose equality there is
 /// Rust's `Eq`. Any other key, or a `BTreeMap`'s, keeps the ordered list, since no language's
 /// own equality or order is Rust's for it.
-pub(crate) fn native_key(collection: &Collection, inner: &Type, strings: bool) -> Option<Type> {
+pub fn native_key(collection: &Collection, inner: &Type, strings: bool) -> Option<Type> {
 	let key = match (collection, inner) {
 		(Collection::HashMap, Type::Tuple(pair)) => &pair[0],
 		(Collection::HashSet, key) => key,
@@ -617,7 +628,7 @@ pub(crate) fn native_key(collection: &Collection, inner: &Type, strings: bool) -
 /// that list's order never counts, and every other list's and tuple's does. A record or enum
 /// inside compares by its own class's equality, which applies this to its own fields.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) enum Unordered {
+pub enum Unordered {
 	/// Any value, by the binding's own Rust `==`.
 	Same,
 	/// A hash set's items in any order, a repeated one counting once, as Rust builds the set.
@@ -645,7 +656,7 @@ pub(crate) enum Unordered {
 /// runtime's `Option`, whose value is null for `None`, and Kotlin only the first, whose `None`
 /// is its own and whose value is the next level's nullable.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Nesting {
+pub enum Nesting {
 	Each,
 	First,
 }
@@ -653,7 +664,7 @@ pub(crate) enum Nesting {
 impl Unordered {
 	/// How a binding whose native maps and sets take `String` keys compares a value of `ty`,
 	/// unless it holds no hash collection that crosses as a list, whose order would count.
-	pub(crate) fn of(ty: &Type, nesting: Nesting) -> Option<Self> {
+	pub fn of(ty: &Type, nesting: Nesting) -> Option<Self> {
 		match ty {
 			Type::List(..) if ty.block().is_some() => None,
 			Type::List(collection @ (Collection::HashMap | Collection::HashSet), inner) => {
@@ -707,13 +718,13 @@ impl Unordered {
 }
 
 /// Whether `name` is a generated tuple type name (`Tuple1`, `Tuple2`, ...).
-pub(crate) fn is_tuple_name(name: &str) -> bool {
+pub fn is_tuple_name(name: &str) -> bool {
 	name.strip_prefix("Tuple")
 		.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The Rust method name of `named` on `owner`, stripping `<owner>_` if present.
-pub(crate) fn owner_method_name<'a>(owner: Option<&Ty>, named: &'a str) -> Option<&'a str> {
+pub fn owner_method_name<'a>(owner: Option<&Ty>, named: &'a str) -> Option<&'a str> {
 	match owner {
 		Some(Ty::Struct(o) | Ty::Enum(o) | Ty::Handle { name: o, .. }) => {
 			named.strip_prefix(o.as_str()).and_then(|r| r.strip_prefix('_'))
@@ -723,7 +734,7 @@ pub(crate) fn owner_method_name<'a>(owner: Option<&Ty>, named: &'a str) -> Optio
 }
 
 /// Reserve a helper name `base` (or `base_2`, `base_3`, ...) unused in `helpers`.
-pub(crate) fn fresh_helper_name(helpers: &mut BTreeMap<String, String>, base: &str) -> String {
+pub fn fresh_helper_name(helpers: &mut BTreeMap<String, String>, base: &str) -> String {
 	let mut name = base.to_string();
 	for k in 2.. {
 		if !helpers.contains_key(&name) {
@@ -744,37 +755,37 @@ type SuffixKey = (bool, Option<String>, Vec<String>);
 /// The `cfg` the crate's build script sets to the target it builds for.
 pub(crate) const CFG: &str = "rust2_ffi_target";
 
-pub(crate) struct Abi<'a> {
-	pub(crate) api: &'a Api,
+pub struct Abi<'a> {
+	pub api: &'a Api,
 	/// The library's name as [`prefix`] makes it a C name's first segment.
-	pub(crate) prefix: String,
+	pub prefix: String,
 	/// Each generic item's instances, by whether it is a function, a method's owner's C
 	/// name, and its Rust path, with the suffix that names each by its arguments. Two items
 	/// may join as one C name, as `a::b_c` and `a_b::c` do, so the path keys them.
 	suffixes: std::sync::Mutex<HashMap<SuffixKey, Suffixes>>,
 	/// Each `Option<T>` struct by C name, with `T`.
-	pub(crate) options: BTreeMap<String, Type>,
+	pub options: BTreeMap<String, Type>,
 	/// Each range, bound, and pair of bounds struct by C name, with its type.
-	pub(crate) ranges: BTreeMap<String, Type>,
+	pub ranges: BTreeMap<String, Type>,
 	/// Each `Vec<T>` struct by C name, with `T`.
-	pub(crate) lists: BTreeMap<String, Type>,
+	pub lists: BTreeMap<String, Type>,
 	/// Each tuple struct by C name, with its elements.
-	pub(crate) tuples: BTreeMap<String, Vec<Type>>,
+	pub tuples: BTreeMap<String, Vec<Type>>,
 	/// Each `Result<T, E>` struct by C name, with `T` and `E`: whether it is `Ok`, then `T`'s
 	/// value and `E`'s, each left out for `()`.
-	pub(crate) results: BTreeMap<String, (Type, Type)>,
+	pub results: BTreeMap<String, (Type, Type)>,
 	/// Whether any type is a `smallvec::SmallVec`, so the glue builds with smallvec always.
-	pub(crate) small_vec: bool,
+	pub small_vec: bool,
 	/// Each `[u8; N]` struct by C name, with `N`.
-	pub(crate) arrays: BTreeMap<String, usize>,
+	pub arrays: BTreeMap<String, usize>,
 	/// The output of each future C implements of a value, by the stem of its C names, as
 	/// [`Abi::output`] makes it.
-	pub(crate) outputs: BTreeMap<String, FutureOutput>,
+	pub outputs: BTreeMap<String, FutureOutput>,
 	/// Whether a check of each object's handle can fail, so it is counted: see [`checked`].
-	pub(crate) checked: Vec<bool>,
+	pub checked: Vec<bool>,
 	/// Whether an exclusive lend returns each object, whose handle may then hold its
 	/// receiver's borrow.
-	pub(crate) held: Vec<bool>,
+	pub held: Vec<bool>,
 	/// Whether each object is not `Send` or may be lent from one: see [`affine`].
 	affine: Vec<bool>,
 	/// Whether each object's chain of lenders has no bound: see [`chained`].
@@ -784,7 +795,7 @@ pub(crate) struct Abi<'a> {
 	/// How many steps each item whose own C name clashed took past it.
 	renames: HashMap<Item, usize>,
 	/// Each name one item claims twice.
-	pub(crate) clashes: Vec<Clash>,
+	pub clashes: Vec<Clash>,
 	/// Each type's C name under the current renames: the final names once renaming is done.
 	types: Types,
 	/// What the links in every binding's docs may name, made once.
@@ -803,7 +814,7 @@ struct Types {
 
 impl<'a> Abi<'a> {
 	/// The C ABI of `api`, exported by the library `lib`, which [`prefix`] must name a prefix.
-	pub(crate) fn new(api: &'a Api, lib: &str) -> Self {
+	pub fn new(api: &'a Api, lib: &str) -> Self {
 		let mut abi = Self {
 			api,
 			prefix: prefix(lib).expect("the driver refuses a library that names no prefix"),
@@ -842,7 +853,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The records, enums, and objects whose C name is `c`, in that order.
-	pub(crate) fn types_named(&self, c: &str) -> &[Type] {
+	pub fn types_named(&self, c: &str) -> &[Type] {
 		self.types.named.get(c).map_or(&[], Vec::as_slice)
 	}
 
@@ -879,7 +890,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The first record whose C name is `c`.
-	pub(crate) fn record_named(&self, c: &str) -> Option<usize> {
+	pub fn record_named(&self, c: &str) -> Option<usize> {
 		self.types_named(c).iter().find_map(|ty| match ty {
 			Type::Record(i) => Some(*i),
 			_ => None,
@@ -887,7 +898,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The first enum whose C name is `c`.
-	pub(crate) fn enum_named(&self, c: &str) -> Option<usize> {
+	pub fn enum_named(&self, c: &str) -> Option<usize> {
 		self.types_named(c).iter().find_map(|ty| match ty {
 			Type::Enum(i) => Some(*i),
 			_ => None,
@@ -895,7 +906,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// Every name the C header declares for the API, the runtime's aside, each once.
-	pub(crate) fn declared(&self) -> BTreeSet<&str> {
+	pub fn declared(&self) -> BTreeSet<&str> {
 		(self.claims.iter())
 			.filter(|claim| claim.what != "the runtime")
 			.map(|claim| claim.name.as_str())
@@ -905,7 +916,7 @@ impl<'a> Abi<'a> {
 	/// This ABI over `api`, the API it was made of without its functions taking a JNI value,
 	/// as every language but Kotlin exports it: each name stays the one the whole API gives
 	/// it, so the C its glue calls keeps the names the crate defines.
-	pub(crate) fn without_jni<'b>(&self, api: &'b Api) -> Abi<'b> {
+	pub fn without_jni<'b>(&self, api: &'b Api) -> Abi<'b> {
 		// Each function's address in `self.api`, by its address in `api`, which lists the
 		// same functions in the same order but those taking a JNI value.
 		let lists = |api: &'a Api| -> Vec<&'a [Function]> {
@@ -974,7 +985,7 @@ impl<'a> Abi<'a> {
 
 	/// The `cfg` predicate a crate's Rust compiles what is on `on` under, or none if it is
 	/// on every target: its build script sets [`CFG`] to the target it builds for.
-	pub(crate) fn cfg(&self, on: On) -> Option<String> {
+	pub fn cfg(&self, on: On) -> Option<String> {
 		if self.api.everywhere(on) {
 			return None;
 		}
@@ -983,7 +994,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The targets every type `ty` names is on, which a value of it is on.
-	pub(crate) fn on(&self, ty: &Type) -> On {
+	pub fn on(&self, ty: &Type) -> On {
 		let api = self.api;
 		let mut on = On::ALL;
 		crate::ir::each(ty, &mut |ty| {
@@ -1160,7 +1171,7 @@ impl<'a> Abi<'a> {
 
 	/// The name a Rust path joins as, which starts with the facade's root: its item's C
 	/// name, but for a clash or a `_` [`join`] drops, which other languages' names keep.
-	pub(crate) fn name(&self, path: &[String]) -> String {
+	pub fn name(&self, path: &[String]) -> String {
 		std::iter::once(self.prefix.clone())
 			.chain(self.segments(path))
 			.collect::<Vec<_>>()
@@ -1176,19 +1187,19 @@ impl<'a> Abi<'a> {
 	}
 
 	/// A constant's name for a path: the name in upper case.
-	pub(crate) fn constant(&self, path: &[String]) -> String {
+	pub fn constant(&self, path: &[String]) -> String {
 		self.renamed(Item::Constant(path.to_vec()), || self.name(path).to_uppercase())
 	}
 
-	pub(crate) fn record(&self, i: usize) -> String {
+	pub fn record(&self, i: usize) -> String {
 		self.types.records[i].clone()
 	}
 
-	pub(crate) fn enumeration(&self, i: usize) -> String {
+	pub fn enumeration(&self, i: usize) -> String {
 		self.types.enums[i].clone()
 	}
 
-	pub(crate) fn object(&self, i: usize) -> String {
+	pub fn object(&self, i: usize) -> String {
 		self.types.objects[i].clone()
 	}
 
@@ -1329,7 +1340,7 @@ impl<'a> Abi<'a> {
 		})
 	}
 
-	pub(crate) fn callback(&self, i: usize) -> String {
+	pub fn callback(&self, i: usize) -> String {
 		self.renamed(Item::Callback(i), || self.unrenamed(&Item::Callback(i)))
 	}
 
@@ -1338,7 +1349,7 @@ impl<'a> Abi<'a> {
 	/// names: `scope` gives
 	/// the scope a type's [`Home`] puts it in, and how many leading segments of its path its
 	/// name there leaves out.
-	pub(crate) fn classes(
+	pub fn classes(
 		&self,
 		scope: impl Fn(&Home) -> (String, usize),
 		taken: impl Fn(&str) -> bool,
@@ -1408,7 +1419,7 @@ impl<'a> Abi<'a> {
 
 	/// The namespace of `language`'s glue: `<prefix>_<language>`, with a trailing `_` until no C name is it
 	/// or starts with it and a `_`.
-	pub(crate) fn space(&self, language: &str) -> String {
+	pub fn space(&self, language: &str) -> String {
 		let abi = self;
 		let api = abi.api;
 		let mut names: Vec<String> = Vec::new();
@@ -1447,29 +1458,29 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The prefixed name of a runtime item: `buf` is `moq_buf`.
-	pub(crate) fn rt(&self, name: &str) -> String {
+	pub fn rt(&self, name: &str) -> String {
 		format!("{}_{name}", self.prefix)
 	}
 
 	/// The C name of `Option<inner>`'s struct.
-	pub(crate) fn option(&self, inner: &Type) -> String {
+	pub fn option(&self, inner: &Type) -> String {
 		join(&format!("{}_option", self.prefix), &self.key(inner))
 	}
 
 	/// The C name of `Vec<elem>`'s struct: `<prefix>_vec_string`.
-	pub(crate) fn list(&self, elem: &Type) -> String {
+	pub fn list(&self, elem: &Type) -> String {
 		join(&format!("{}_vec", self.prefix), &self.key(elem))
 	}
 
 	/// The C name of `Result<ok, err>`'s struct: `<prefix>_result_string_unit`.
-	pub(crate) fn result(&self, ok: &Type, err: &Type) -> String {
+	pub fn result(&self, ok: &Type, err: &Type) -> String {
 		join(&join(&format!("{}_result", self.prefix), &self.key(ok)), &self.key(err))
 	}
 
 	/// The C name of a tuple's struct: `<prefix>_tuple_string_u64`.
-	pub(crate) fn tuple(&self, elements: &[Type]) -> String {
+	pub fn tuple(&self, elements: &[Type]) -> String {
 		self.renamed(
-			Item::Tuple(elements.iter().map(crate::c::strip_nested_refs).collect()),
+			Item::Tuple(elements.iter().map(crate::header::strip_nested_refs).collect()),
 			|| {
 				let keys: Vec<String> = elements.iter().map(|e| self.key(e)).collect();
 				format!("{}_tuple_{}", self.prefix, keys.join("_"))
@@ -1481,7 +1492,7 @@ impl<'a> Abi<'a> {
 	/// `u32`, `<prefix>_result_Point_Error` for a `Result<Point, Error>`. Each output has its
 	/// own, as its setter writes the very type the call reads: one an earlier output spelled
 	/// alike took is stepped past it.
-	pub(crate) fn output(&self, output: &FutureOutput) -> String {
+	pub fn output(&self, output: &FutureOutput) -> String {
 		(self.outputs.iter())
 			.find(|(_, other)| *other == output)
 			.map(|(stem, _)| stem.clone())
@@ -1534,7 +1545,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The targets a future of `output` is on: those every type it names is on.
-	pub(crate) fn output_on(&self, output: &FutureOutput) -> On {
+	pub fn output_on(&self, output: &FutureOutput) -> On {
 		let mut on = self.on(&output.ok);
 		if let Some(err) = &output.err {
 			on.0 &= self.on(err).0;
@@ -1543,25 +1554,25 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The C struct of a future C implements of the output whose names' stem is `stem`.
-	pub(crate) fn output_future(stem: &str) -> String {
+	pub fn output_future(stem: &str) -> String {
 		join(stem, "future")
 	}
 
 	/// The C type of its slot, which the struct's poll is lent.
-	pub(crate) fn output_slot(stem: &str) -> String {
+	pub fn output_slot(stem: &str) -> String {
 		join(stem, "slot")
 	}
 
 	/// The setter a ready poll of a future of `output` calls with its value, or its `Result`'s,
 	/// lent as a parameter taken by value is, before it returns: `<stem>_slot_set`, taking the
 	/// slot, then the value but for `()`, then a `status` where the value holds a handle.
-	pub(crate) fn slot_set(&self, output: &FutureOutput) -> Sig {
+	pub fn slot_set(&self, output: &FutureOutput) -> Sig {
 		self.setter(output, "set", "value", &output.ok)
 	}
 
 	/// For a `Result`, the setter of its error, as [`Self::slot_set`]: `<stem>_slot_fail`,
 	/// taking the slot, then the `error`.
-	pub(crate) fn slot_fail(&self, output: &FutureOutput) -> Option<Sig> {
+	pub fn slot_fail(&self, output: &FutureOutput) -> Option<Sig> {
 		(output.err.as_ref()).map(|err| self.setter(output, "fail", "error", err))
 	}
 
@@ -1603,23 +1614,23 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The C name of `[u8; n]`'s struct: `<prefix>_array_u8_32`.
-	pub(crate) fn array(&self, n: usize) -> String {
+	pub fn array(&self, n: usize) -> String {
 		format!("{}_array_u8_{n}", self.prefix)
 	}
 
 	/// The class a language with no fixed-size array of its own generates for `[u8; n]`:
 	/// `ArrayU8x32`, which no exported type may take.
-	pub(crate) fn array_class(n: usize) -> String {
+	pub fn array_class(n: usize) -> String {
 		format!("ArrayU8x{n}")
 	}
 
 	/// The C name of a range, bound, or pair of bounds struct: `<prefix>_range_u64`.
-	pub(crate) fn range(&self, ty: &Type) -> String {
+	pub fn range(&self, ty: &Type) -> String {
 		join(&self.prefix, &self.key(ty))
 	}
 
 	/// A type's name within the prefix, for naming the structs and instances built from it.
-	pub(crate) fn key(&self, ty: &Type) -> String {
+	pub fn key(&self, ty: &Type) -> String {
 		let strip = |name: String| name[self.prefix.len() + 1..].to_string();
 		match ty {
 			Type::Unit => "unit".to_string(),
@@ -1661,7 +1672,7 @@ impl<'a> Abi<'a> {
 
 	/// A type by its key, with each tuple spelled as Rust spells it, which tells apart
 	/// tuples that share a C name.
-	pub(crate) fn spell(&self, ty: &Type) -> String {
+	pub fn spell(&self, ty: &Type) -> String {
 		match ty {
 			Type::Tuple(elements) => {
 				let elements: Vec<String> = elements.iter().map(|e| self.spell(e)).collect();
@@ -1688,7 +1699,7 @@ impl<'a> Abi<'a> {
 	/// Whether lowering an argument of `ty` needs the call's arena, in a binding that pins or
 	/// copies bytes, builds arrays, and holds handles there: whatever holds a buffer, a list,
 	/// or an object, through a reference too.
-	pub(crate) fn lowers_in_arena(&self, ty: &Type) -> bool {
+	pub fn lowers_in_arena(&self, ty: &Type) -> bool {
 		self.holds(ty, true)
 	}
 
@@ -1710,7 +1721,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// Whether `ty` crosses as a `<prefix>_buf`.
-	pub(crate) fn is_buf(ty: &Type) -> bool {
+	pub fn is_buf(ty: &Type) -> bool {
 		matches!(
 			ty.base(),
 			Type::Str | Type::String | Type::Slice | Type::Vec | Type::Bytes | Type::Path | Type::PathBuf
@@ -1719,12 +1730,12 @@ impl<'a> Abi<'a> {
 
 	/// Whether `Option<ty>` crosses as `ty`, with a null pointer for `None`: a handle, a
 	/// buffer, or a `Vec`'s array.
-	pub(crate) fn nullable(ty: &Type) -> bool {
+	pub fn nullable(ty: &Type) -> bool {
 		matches!(ty.base(), Type::Object(_) | Type::List(..)) || Self::is_buf(ty)
 	}
 
 	/// The C type of `ty` as a value: a parameter, field, or what a function returns.
-	pub(crate) fn ty(&self, ty: &Type) -> Ty {
+	pub fn ty(&self, ty: &Type) -> Ty {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Unit => Ty::Void,
@@ -1781,7 +1792,7 @@ impl<'a> Abi<'a> {
 	/// call; then for a `Result`, an out pointer for its value and one for its error,
 	/// returning whether it succeeded, or else its value. A buffer it returns is Rust's,
 	/// one `<prefix>_buf_copy` made.
-	pub(crate) fn closure(&self, closure: &Closure) -> Ty {
+	pub fn closure(&self, closure: &Closure) -> Ty {
 		let mut params: Vec<Ty> = closure.params.iter().map(|ty| self.ty(ty)).collect();
 		let ok = self.ty(&closure.ok);
 		match &closure.err {
@@ -1799,11 +1810,11 @@ impl<'a> Abi<'a> {
 	/// The C type of `ty` returned: a borrow is returned as a clone, so a handle in it is
 	/// the caller's own.
 	fn returned(&self, ty: &Type) -> Ty {
-		self.ty(&crate::c::strip_nested_refs(ty))
+		self.ty(&crate::header::strip_nested_refs(ty))
 	}
 
 	/// The C name of a doc link's owning type.
-	pub(crate) fn owner_c_name(&self, owner: crate::doc::Owner) -> String {
+	pub fn owner_c_name(&self, owner: crate::doc::Owner) -> String {
 		match owner {
 			crate::doc::Owner::Record(i) => self.record(i),
 			crate::doc::Owner::Enum(i) => self.enumeration(i),
@@ -1814,7 +1825,7 @@ impl<'a> Abi<'a> {
 
 	/// Whether passing `ty` moves an object's value out: by value, boxed, or in an `Option`,
 	/// a list, or a tuple, unless `Copy`, and never through a reference.
-	pub(crate) fn moves(&self, ty: &Type) -> bool {
+	pub fn moves(&self, ty: &Type) -> bool {
 		match ty {
 			Type::Object(i) => !self.api.objects[*i].copy,
 			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => self.moves(inner),
@@ -1825,7 +1836,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The C signature of `function`, a method of the type named `owner` if it has one.
-	pub(crate) fn export(&self, function: &Function, owner: Option<&Ty>) -> Export {
+	pub fn export(&self, function: &Function, owner: Option<&Ty>) -> Export {
 		let name = self.function_name(function, owner);
 		let named = self.unrenamed_function(function, owner);
 		let mut params = Vec::new();
@@ -1964,13 +1975,13 @@ impl<'a> Abi<'a> {
 	/// Rust's own, not another crate's held erased, and `Send`; it lends no value holding an
 	/// exclusive lend, whose handle alone gives it back; and it is not `Copy`, whose borrow
 	/// crosses as its copy.
-	pub(crate) fn refable(&self, i: usize) -> bool {
+	pub fn refable(&self, i: usize) -> bool {
 		self.unrefable(i).is_none()
 	}
 
 	/// Why a borrow of object `i` crosses a `_ref` twin as no `std_ref`, if it does not: see
 	/// [`Self::refable`].
-	pub(crate) fn unrefable(&self, i: usize) -> Option<&'static str> {
+	pub fn unrefable(&self, i: usize) -> Option<&'static str> {
 		let object = &self.api.objects[i];
 		match () {
 			_ if object.opaque.is_some() => Some("another crate's value held erased"),
@@ -1984,7 +1995,7 @@ impl<'a> Abi<'a> {
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
 	/// it takes or returns a borrow a `std_ref` carries: a synchronous call that runs on its
 	/// caller's thread and lends nothing it holds past the call but what it returns.
-	pub(crate) fn twin(&self, function: &Function, owner: Option<&Ty>) -> Option<Twin> {
+	pub fn twin(&self, function: &Function, owner: Option<&Ty>) -> Option<Twin> {
 		if function.future || function.jni() || function.lends_mut || function.holds || function.task.is_some() {
 			return None;
 		}
@@ -2000,10 +2011,19 @@ impl<'a> Abi<'a> {
 				}),
 			_ => None,
 		};
-		let params: Vec<Option<usize>> = (function.params.iter())
-			.map(|param| match &param.ty {
-				Type::Ref(_, inner) => match **inner {
-					Type::Object(i) if self.refable(i) => Some(i),
+		// A `&str` or `&[u8]` crosses as a `std_ref` only where what it returns borrows it:
+		// any other is used for the call alone, as the buffer its own form takes is. An
+		// interned one is `'static`, a leaked copy, which no buffer's borrow ends.
+		let mut params: Vec<Option<Lent>> = (function.params.iter().enumerate())
+			.map(|(n, param)| match &param.ty {
+				Type::Ref(m, inner) => match **inner {
+					Type::Object(i) if self.refable(i) => Some(Lent::Object(i)),
+					Type::Str | Type::Slice
+						if *m == Mutability::Not
+							&& !param.interned && function.lenders.contains(&crate::ir::Arg::Param(n)) =>
+					{
+						Some(Lent::Bytes)
+					}
 					_ => None,
 				},
 				_ => None,
@@ -2036,6 +2056,11 @@ impl<'a> Abi<'a> {
 			},
 			_ => None,
 		};
+		if returns.is_none() {
+			params
+				.iter_mut()
+				.for_each(|lent| _ = lent.take_if(|lent| *lent == Lent::Bytes));
+		}
 		// A lent handle stands for what it returns but where that is a `std_ref`, which only a
 		// handle's own borrow makes.
 		if (receiver.is_none() && params.iter().all(Option::is_none) && returns.is_none())
@@ -2058,17 +2083,18 @@ impl<'a> Abi<'a> {
 			let at = (call.params.iter())
 				.position(|(n, _)| *n == name)
 				.expect("a C parameter for each");
-			call.params[at].1 = Ty::Ref;
+			call.params[at].1 = ref_ty(&param.ty);
 		}
 		if returns.is_some() {
+			let ty = ref_ty(&function.ok);
 			match function.err {
 				Some(_) => {
 					let out = (call.params.iter_mut())
 						.find(|(n, _)| n == "out")
 						.expect("a fallible call writes its value out");
-					out.1 = Ty::Out(Box::new(Ty::Ref));
+					out.1 = Ty::Out(Box::new(ty));
 				}
-				None => call.ret = Ty::Ref,
+				None => call.ret = ty,
 			}
 		}
 		// A use of a borrow fails once what lent it moved on.
@@ -2088,7 +2114,7 @@ impl<'a> Abi<'a> {
 
 	/// Whether a value of `ty` holds a handle that is not `Send`, its own or one its records
 	/// and enums hold, so a call making one without taking one runs on a home.
-	pub(crate) fn unsent(&self, ty: &Type) -> bool {
+	pub fn unsent(&self, ty: &Type) -> bool {
 		let mut handles = Vec::new();
 		self.api.handles(ty, &mut handles, &mut Vec::new());
 		handles.iter().any(|&i| !self.api.objects[i].send)
@@ -2213,7 +2239,7 @@ impl<'a> Abi<'a> {
 	/// Whether the std trait functions of `ty`, an object, record, or enum, such as `<T>_eq`,
 	/// `_clone`, `_to_string`, and `_debug`, take a `status`: whenever it holds a handle,
 	/// which each borrows shared, as [`Self::status`] decides for a call.
-	pub(crate) fn value_status(&self, ty: &Type) -> bool {
+	pub fn value_status(&self, ty: &Type) -> bool {
 		self.holds_handles(ty)
 	}
 
@@ -2249,7 +2275,7 @@ impl<'a> Abi<'a> {
 	/// are many, as no cycle of lending methods reaches the object. A body with no loop,
 	/// no recursion, and no call but to such bodies ends in a bounded number of steps whoever
 	/// holds the GIL, and since it runs no Python, nothing in it needs the GIL either.
-	pub(crate) fn leaf(&self, function: &Function, owner: Option<&Type>) -> bool {
+	pub fn leaf(&self, function: &Function, owner: Option<&Type>) -> bool {
 		let Some(Type::Object(i)) = owner else {
 			return false;
 		};
@@ -2272,7 +2298,7 @@ impl<'a> Abi<'a> {
 	/// says: its impl is derived or std's down to primitives, and it borrows only the handle
 	/// of a `Send` object no other that is not `Send` may lend, through a chain of lenders
 	/// with a bound, or as a value, none.
-	pub(crate) fn leaf_trait(&self, ty: &Type, hash: bool) -> bool {
+	pub fn leaf_trait(&self, ty: &Type, hash: bool) -> bool {
 		let (traits, handles) = match ty {
 			Type::Object(i) => (self.api.objects[*i].traits, self.affine[*i] || self.chained[*i]),
 			Type::Record(i) => (self.api.records[*i].traits, self.holds_handles(ty)),
@@ -2295,7 +2321,7 @@ impl<'a> Abi<'a> {
 
 	/// The out pointer Rust writes back the value C passed for `&mut` as parameter `name`
 	/// through, named apart from every parameter of `function` and every earlier one's out.
-	pub(crate) fn written(function: &Function, name: &str) -> String {
+	pub fn written(function: &Function, name: &str) -> String {
 		let mut taken = Vec::new();
 		for param in function.params.iter().filter(|param| param.ty.written()) {
 			let escaped = escape(&param.name);
@@ -2313,12 +2339,7 @@ impl<'a> Abi<'a> {
 	/// or each element of its tuple: that function, its export, and how the glue calls it.
 	/// The export keeps the C name of the method's, which a clash may have renamed. `None`
 	/// for any other function.
-	pub(crate) fn handed_back(
-		&self,
-		function: &Function,
-		owner: &Ty,
-		owner_ty: &Type,
-	) -> Option<(Function, Export, Handed)> {
+	pub fn handed_back(&self, function: &Function, owner: &Ty, owner_ty: &Type) -> Option<(Function, Export, Handed)> {
 		if function.receiver != Some(Receiver::Mut) || matches!(owner, Ty::Handle { .. }) {
 			return None;
 		}
@@ -2400,7 +2421,9 @@ impl<'a> Abi<'a> {
 			Type::Record(i) => Some(Item::Record(*i)),
 			Type::Enum(i) => Some(Item::Enum(*i)),
 			Type::Object(i) => Some(Item::Object(*i)),
-			Type::Tuple(elements) => Some(Item::Tuple(elements.iter().map(crate::c::strip_nested_refs).collect())),
+			Type::Tuple(elements) => Some(Item::Tuple(
+				elements.iter().map(crate::header::strip_nested_refs).collect(),
+			)),
 			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => self.item_of(inner),
 			_ => None,
 		}
@@ -2440,6 +2463,8 @@ impl<'a> Abi<'a> {
 			"foreign_reader",
 			"buf_copy",
 			"buf_clone",
+			"buf_as_ref",
+			"str_as_ref",
 			"thread_wake",
 			"thread_drain",
 			"close_drain",
@@ -2474,7 +2499,7 @@ impl<'a> Abi<'a> {
 			}
 		}
 		// C++'s namespace, which shares the global scope with C's declarations.
-		let namespace = crate::cpp::namespace(&self.prefix);
+		let namespace = namespace(&self.prefix);
 		self.claim(namespace, "the runtime".to_string(), crate_span, None);
 		for constant in [
 			"CONTRACT",
@@ -2494,7 +2519,7 @@ impl<'a> Abi<'a> {
 		// rust2-std's own global names, which every export's header includes: a library whose
 		// prefix is `std` would otherwise define `STD_ABI` again.
 		let claimed: HashSet<String> = self.claims.iter().map(|claim| claim.name.clone()).collect();
-		for name in crate::c::std_names().filter(|name| !claimed.contains(*name)) {
+		for name in crate::header::std_names().filter(|name| !claimed.contains(*name)) {
 			self.claim(name.to_string(), "the runtime".to_string(), crate_span, None);
 		}
 		let mut types: Vec<&Type> = Vec::new();
@@ -2708,12 +2733,12 @@ impl<'a> Abi<'a> {
 				Type::List(c, inner) => {
 					small_vec |= matches!(c, Collection::SmallVec(_));
 					// A returned `Vec<&T>` holds clones, which its free frees.
-					lists.insert(self.list(inner), crate::c::strip_nested_refs(inner));
+					lists.insert(self.list(inner), crate::header::strip_nested_refs(inner));
 					stack.push(inner);
 				}
 				Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => stack.push(inner),
 				Type::Result(ok, err) => {
-					let owned = |ty: &Type| crate::c::strip_nested_refs(ty);
+					let owned = |ty: &Type| crate::header::strip_nested_refs(ty);
 					let (name, both) = (self.result(ok, err), (owned(ok), owned(err)));
 					let layout = |(ok, err): &(Type, Type)| (self.ty(ok), self.ty(err));
 					match results.get(&name) {
@@ -2730,7 +2755,7 @@ impl<'a> Abi<'a> {
 				}
 				Type::Tuple(elements) => {
 					// A returned tuple of borrows holds clones, as a `Vec` does.
-					let owned: Vec<Type> = elements.iter().map(crate::c::strip_nested_refs).collect();
+					let owned: Vec<Type> = elements.iter().map(crate::header::strip_nested_refs).collect();
 					let name = self.tuple(elements);
 					let layout = |elements: &[Type]| elements.iter().map(|e| self.ty(e)).collect::<Vec<_>>();
 					match tuples.get(&name) {
@@ -2966,7 +2991,7 @@ pub(crate) fn apart<'s>(items: impl IntoIterator<Item = &'s [String]>) -> Vec<St
 
 /// A name in Pascal case, word by word as [`snake`] splits it: `track_Producer` and
 /// `TrackProducer` are `TrackProducer`, and `BOXED` is `Boxed`.
-pub(crate) fn pascal(name: &str) -> String {
+pub fn pascal(name: &str) -> String {
 	snake(name)
 		.split('_')
 		.filter(|s| !s.is_empty())
@@ -2982,13 +3007,13 @@ pub(crate) fn pascal(name: &str) -> String {
 
 /// The C name of the struct of an enum's variant's fields: its own in Rust's case, after
 /// the enum's.
-pub(crate) fn payload(name: &str, variant: &str) -> String {
+pub fn payload(name: &str, variant: &str) -> String {
 	join(name, variant)
 }
 
 /// A Rust identifier in snake case: `TrackProducer` is `track_producer`, and a name
 /// already in snake case stays as it is.
-pub(crate) fn snake(name: &str) -> String {
+pub fn snake(name: &str) -> String {
 	let chars: Vec<char> = name.chars().collect();
 	let mut out = String::new();
 	for (i, &c) in chars.iter().enumerate() {
@@ -3013,12 +3038,7 @@ pub(crate) fn snake(name: &str) -> String {
 
 /// The name `what` takes in a scope whose names so far are `names`: `name`, with a trailing
 /// `_` until neither `taken` nor an earlier item names it.
-pub(crate) fn claim(
-	names: &mut BTreeMap<String, String>,
-	taken: impl Fn(&str) -> bool,
-	name: &str,
-	what: String,
-) -> String {
+pub fn claim(names: &mut BTreeMap<String, String>, taken: impl Fn(&str) -> bool, name: &str, what: String) -> String {
 	let mut free = name.to_string();
 	while taken(&free) || names.contains_key(&free) {
 		free.push('_');
@@ -3029,7 +3049,7 @@ pub(crate) fn claim(
 
 /// Names made distinct from each other and from what `taken` names: one taken, or an
 /// earlier one's, takes a trailing `_` until it is neither, never becoming another's own.
-pub(crate) fn unique(names: Vec<String>, taken: impl Fn(&str) -> bool) -> Vec<String> {
+pub fn unique(names: Vec<String>, taken: impl Fn(&str) -> bool) -> Vec<String> {
 	let mut used = std::collections::BTreeSet::new();
 	(names.iter())
 		.map(|name| {
@@ -3050,7 +3070,7 @@ pub(crate) fn unique(names: Vec<String>, taken: impl Fn(&str) -> bool) -> Vec<St
 /// and every other, in Rust's order of names, takes the first of its `step`s that is free, as
 /// [`underscored`] counts them. So beside `new`, which keeps `new`, a `new_` that camel case
 /// spells `new` takes `new_`, and no order of the source moves either.
-pub(crate) fn named(
+pub fn named(
 	rust: &[&str],
 	spelled: Vec<String>,
 	own: impl Fn(&str, &str) -> bool,
@@ -3063,7 +3083,7 @@ pub(crate) fn named(
 /// [`named`]'s names, where two items clash only as `clash` reads them, each by its index and
 /// name, for a language whose items of one scope may share a name, such as Swift's overloads of
 /// different labels.
-pub(crate) fn named_apart(
+pub fn named_apart(
 	rust: &[&str],
 	spelled: Vec<String>,
 	own: impl Fn(&str, &str) -> bool,
@@ -3096,7 +3116,7 @@ pub(crate) fn named_apart(
 /// Asserts that no two of the `members` of the type `rust` in `language` are one, as `same`
 /// reads them. Each generator names a scope's members apart through [`named`], and from
 /// every other scope of the type that they share, so two alike are its bug, not the crate's.
-pub(crate) fn assert_apart(rust: &str, language: &str, members: &[String], same: impl Fn(&str, &str) -> bool) {
+pub fn assert_apart(rust: &str, language: &str, members: &[String], same: impl Fn(&str, &str) -> bool) {
 	for (k, member) in members.iter().enumerate() {
 		if members[..k].iter().any(|other| same(other, member)) {
 			panic!("rust2-ffi named two members of `{rust}` `{member}` in {language}");
@@ -3106,7 +3126,7 @@ pub(crate) fn assert_apart(rust: &str, language: &str, members: &[String], same:
 
 /// The `n`th name to try in place of `name` where it is taken: `n` more trailing `_`s, after
 /// its name and before any `(` of argument labels.
-pub(crate) fn underscored(name: &str, n: usize) -> String {
+pub fn underscored(name: &str, n: usize) -> String {
 	let at = name.find('(').unwrap_or(name.len());
 	format!("{}{}{}", &name[..at], "_".repeat(n), &name[at..])
 }
@@ -3115,7 +3135,7 @@ pub(crate) fn underscored(name: &str, n: usize) -> String {
 /// other and from what `taken` names as [`named`] keeps a scope's, by [`numbered`] steps, since
 /// a generated call's own locals end in `_`. So of `new_` and `new`, both `new` in camel case,
 /// Rust's `new` keeps `new` and `new_` takes `new2`, in either order.
-pub(crate) fn distinct(params: &[Param], spell: impl Fn(&str) -> String, taken: impl Fn(&str) -> bool) -> Vec<String> {
+pub fn distinct(params: &[Param], spell: impl Fn(&str) -> String, taken: impl Fn(&str) -> bool) -> Vec<String> {
 	let rust: Vec<&str> = params.iter().map(|param| param.name.as_str()).collect();
 	let spelled = rust.iter().map(|name| spell(name)).collect();
 	let own = |rust: &str, name: &str| name == rust || snake(name) == rust;
@@ -3124,7 +3144,7 @@ pub(crate) fn distinct(params: &[Param], spell: impl Fn(&str) -> String, taken: 
 
 /// The `n`th name to try in place of `name` where it is taken: it with the number `n + 1`,
 /// `foo2`, for a name that never ends in `_`.
-pub(crate) fn numbered(name: &str, n: usize) -> String {
+pub fn numbered(name: &str, n: usize) -> String {
 	format!("{name}{}", n + 1)
 }
 
@@ -3132,7 +3152,7 @@ pub(crate) fn numbered(name: &str, n: usize) -> String {
 /// reserve for itself, as [`escaped`] moves it: a keyword or a generated parameter's name
 /// such as `out` takes `_`, and one already ending in `_` moves on to `_2`, so `new` and
 /// `new_` are `new_` and `new_2`.
-pub(crate) fn escape(name: &str) -> String {
+pub fn escape(name: &str) -> String {
 	escaped(name, keyword)
 }
 
@@ -3291,7 +3311,7 @@ pub(crate) fn unreserved(name: &str) -> String {
 /// trailing `_`s, keeping one `_` of each run, so a join keeps it whole and nothing it starts
 /// is reserved, as C reserves every global name starting with `_`. `None` for a name that
 /// then starts with no letter, such as `__` or `_1`.
-pub(crate) fn prefix(lib: &str) -> Option<String> {
+pub fn prefix(lib: &str) -> Option<String> {
 	let prefix = single(lib.trim_matches('_'));
 	prefix.starts_with(|c: char| c.is_ascii_alphabetic()).then_some(prefix)
 }
@@ -3311,7 +3331,7 @@ fn single(name: &str) -> String {
 /// since C++ reserves every name holding `__`. So a name ending in `_`, as Rust's `erase_`
 /// or a clash's step does, makes the names its stem would: `api_Status_`'s `eq` is
 /// `api_Status_eq`, which a clash then steps past.
-pub(crate) fn join(name: &str, part: &str) -> String {
+pub fn join(name: &str, part: &str) -> String {
 	single(&format!("{name}_{part}"))
 }
 
@@ -3329,14 +3349,14 @@ fn beside(function: &Function, taken: &[String], name: String) -> String {
 
 /// What the C names made of `name` start with, before a `_` and the part: `name` without a
 /// trailing `_`, so `format!("{}_eq", stem(name))` is [`join`]`(name, "eq")`.
-pub(crate) fn stem(name: &str) -> &str {
+pub fn stem(name: &str) -> &str {
 	name.strip_suffix('_').unwrap_or(name)
 }
 
 /// The `n`th name to try in place of `name` where it is taken. The names of a stem `x` count
 /// along `x`, `x_`, `x_2`, `x_3`, ..., from `name`'s place, so `delete` steps to `delete_`
 /// and `delete_` to `delete_2`: never `__`, which would make a name C++ reserves.
-pub(crate) fn stepped(name: &str, n: usize) -> String {
+pub fn stepped(name: &str, n: usize) -> String {
 	match (name.strip_suffix('_'), n) {
 		(_, 0) => name.to_string(),
 		(Some(stem), n) => format!("{stem}_{}", n + 1),
@@ -3347,7 +3367,7 @@ pub(crate) fn stepped(name: &str, n: usize) -> String {
 
 /// Whether a C or C++ header may define `name` as a macro, one `macros.sh` found, which would
 /// expand where the header names it.
-pub(crate) fn defined(name: &str) -> bool {
+pub fn defined(name: &str) -> bool {
 	static MACROS: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
 		(include_str!("macros.txt").lines())
 			.filter(|line| !line.starts_with('#'))
@@ -3358,7 +3378,7 @@ pub(crate) fn defined(name: &str) -> bool {
 
 /// Whether C and C++ reserve a name for the implementation, as `_Bool` and `__cplusplus`:
 /// one starting with `__` or `_` and an uppercase letter.
-pub(crate) fn reserved(name: &str) -> bool {
+pub fn reserved(name: &str) -> bool {
 	let mut chars = name.chars();
 	chars.next() == Some('_') && chars.next().is_some_and(|c| c == '_' || c.is_ascii_uppercase())
 }
@@ -3374,7 +3394,7 @@ pub(crate) const RUST_KEYWORDS: &[&str] = &[
 /// A callback method's member of its `<callback>_vtable`, which C and each binding's Rust
 /// glue name alike: its [`escape`]d name, a Rust keyword and `free`, the table's own,
 /// escaped as C's keywords are.
-pub(crate) fn member(method: &Function) -> String {
+pub fn member(method: &Function) -> String {
 	member_named(method.name())
 }
 
@@ -3388,7 +3408,7 @@ fn member_named(name: &str) -> String {
 /// The member of a data enum's C union for its variant `name`, which C and each binding name
 /// alike: the variant's snake-case name, [`escape`]d, with `tag`, the enum's own member,
 /// escaped as C's keywords are, so a variant `Tag` is `tag_`.
-pub(crate) fn variant_member(name: &str) -> String {
+pub fn variant_member(name: &str) -> String {
 	escaped(&snake(name), |stem| stem == "tag" || keyword(stem))
 }
 
@@ -3399,6 +3419,132 @@ pub(crate) fn dyn_wrap(form: Dyn, expr: &str) -> String {
 		Dyn::Box => format!("::std::boxed::Box::new({expr})"),
 		Dyn::Arc => format!("::std::sync::Arc::new({expr})"),
 	}
+}
+
+/// A name C++ would read as a keyword with `_` appended, one starting with a digit with `_`
+/// prepended, as C's are, and one a header defines as a macro [`stepped`] past it. One C++
+/// reserves for the implementation, holding `__` or starting with `_` and a capital
+/// ([lex.name]), first drops its leading `_`s and keeps one `_` of each run, so `__all__` is
+/// `all_`: appending keeps a reserved name reserved.
+pub fn cpp_escape(name: &str) -> String {
+	const KEYWORDS: &[&str] = &[
+		"alignas",
+		"alignof",
+		"and",
+		"and_eq",
+		"asm",
+		"auto",
+		"bitand",
+		"bitor",
+		"bool",
+		"break",
+		"case",
+		"catch",
+		"char",
+		"char8_t",
+		"char16_t",
+		"char32_t",
+		"class",
+		"compl",
+		"concept",
+		"const",
+		"consteval",
+		"constexpr",
+		"constinit",
+		"const_cast",
+		"continue",
+		"co_await",
+		"co_return",
+		"co_yield",
+		"decltype",
+		"default",
+		"delete",
+		"do",
+		"double",
+		"dynamic_cast",
+		"else",
+		"enum",
+		"explicit",
+		"export",
+		"extern",
+		"false",
+		"float",
+		"for",
+		"friend",
+		"goto",
+		"if",
+		"inline",
+		"int",
+		"long",
+		"mutable",
+		"namespace",
+		"new",
+		"noexcept",
+		"not",
+		"not_eq",
+		"nullptr",
+		"operator",
+		"or",
+		"or_eq",
+		"private",
+		"protected",
+		"public",
+		"register",
+		"reinterpret_cast",
+		"requires",
+		"restrict",
+		"return",
+		"short",
+		"signed",
+		"sizeof",
+		"static",
+		"static_assert",
+		"static_cast",
+		"struct",
+		"switch",
+		"template",
+		"this",
+		"thread_local",
+		"throw",
+		"true",
+		"try",
+		"typedef",
+		"typeid",
+		"typename",
+		"union",
+		"unsigned",
+		"using",
+		"virtual",
+		"void",
+		"volatile",
+		"wchar_t",
+		"while",
+		"xor",
+		"xor_eq",
+		// What the generated code names unqualified.
+		"std",
+		"self",
+	];
+	// A C name of an item named only `_`s is its prefix and `_` alone, which leaves `_`.
+	let name = match unreserved(name) {
+		name if name.is_empty() => "_".to_string(),
+		name => name,
+	};
+	match KEYWORDS.contains(&name.as_str()) {
+		// One `_`, which makes no macro's name.
+		true => format!("{name}_"),
+		// The names of its stem that no macro holds keep their order, so `unix` and `unix_`
+		// stay apart as `unix_` and `unix_2`. 32-bit x86's GNU dialects predefine `i386`,
+		// which `macros.txt` lacks.
+		false => escaped(&name, |stem| stem == "i386"),
+	}
+}
+
+/// The namespace of the library whose prefix is `prefix`: it escaped as a name is, since a
+/// library may be named as a keyword or a macro (`class`). C claims it as the runtime's, since
+/// the header's C declarations share the global scope, so no item's C name takes it.
+pub fn namespace(prefix: &str) -> String {
+	cpp_escape(prefix)
 }
 
 #[cfg(test)]

@@ -502,17 +502,24 @@ in the [generation benchmark](../bench/generation/README.md).
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
-  `Send` object handle as a `std_ref`, and returns a borrow of such an object, a `str`, or
-  a slice as one, lent from those arguments its signature ties to the return, through
-  explicit `'long: 'short` bounds too. `<T>_as_ref(self)` and `<T>_as_mut(self)` make a
-  `&T` and a `&mut T` `std_ref` of an owned handle, and a returned one passes back in as is;
-  `<prefix>_ref_bytes` copies a borrowed `str` or slice into a buffer, and each std trait's
-  function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`, `<T>_debug_ref`, ...), so a
-  borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
+  `Send` object handle as a `std_ref`, and each `&str` or `&[u8]` the return borrows too
+  (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
+  and returns a borrow of such an object, a `str`, or a slice as one, lent from those
+  arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
+  A `str` crosses as a `std_str_ref`, a `std_ref` whose bytes are UTF-8, so C's types keep a
+  `[u8]` borrow from passing as one; its `bytes` field is the same borrow as a `[u8]`.
+  `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` `std_ref` of an owned
+  handle, `<prefix>_buf_as_ref(buf)` a `std_ref` of an owned buffer's bytes, or any range of
+  them, which a `buf_free` or a move into a call ends (a view first takes an owner through
+  `<prefix>_buf_copy`), and `<prefix>_str_as_ref(buf)` a `std_str_ref` of them, checked to be
+  UTF-8 there, once, aborting where they are not, so no use checks them again; a returned one
+  passes back in as is. `<prefix>_ref_bytes` copies a borrowed slice, or a `str`'s `bytes`,
+  into a buffer, and each std trait's function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`,
+  `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
   `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free, and with
   `STD_STATUS_LENT` where a shared borrow, `<T>_as_ref`'s too, is used as `&mut`. A twin
-  returns as its legacy form does where a lender crosses as no `std_ref`, as text does,
-  where the borrow is `'static`, naming none, or where a packed struct's getter reads an
+  returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`
+  does, where the borrow is `'static`, naming none, or where a packed struct's getter reads an
   unaligned field out into a temporary; a lent handle's twin exists only where it returns a
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has no legacy form, and every other binding refuses it with a
@@ -609,10 +616,10 @@ in the [generation benchmark](../bench/generation/README.md).
   it without a copy, after one pointer comparison finds it is not its own, and frees it
   through that vtable once its last `Bytes` drops. A vtable of another number aborts.
 - **rust2-std's C types** are the same in every export's header, whatever its prefix:
-  [`runtime/std.h`](runtime/std.h), which the export writes as `include/rust2/std.h` and
+  [`c/runtime/std.h`](c/runtime/std.h), which the export writes as `include/rust2/std.h` and
   each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
-  `std_ref`, a borrow C holds between calls, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  `std_ref`, a borrow C holds between calls, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
   of. So two exports' headers in one translation unit declare each type once, and a
   `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding
@@ -662,7 +669,7 @@ in the [generation benchmark](../bench/generation/README.md).
   C++ would misread one. A keyword, or a name the ABI's own parameters take (`data`, `out`,
   `err`, `future`, `waker`, `out0`, ...), takes `_`, and one of them already ending in `_`
   steps on to `_2`: `new` and `new_` are `new_` and `new_2`. A macro a C or C++ system
-  header defines or a GNU dialect predefines, as `src/macros.txt` lists them (`unix`,
+  header defines or a GNU dialect predefines, as `c/src/macros.txt` lists them (`unix`,
   `EOF`), moves to the next of its stem's names no macro holds, keeping their order: `unix`
   is `unix_`, and `unix_` is `unix_2`. A name C or C++ reserves, one holding `__` or
   starting with `_` and a capital, first drops its leading `_`s and keeps one `_` of each
@@ -795,7 +802,7 @@ that crate's header defines it; and the headers of the crates its items name, ea
 it in Cargo's order, so none includes another in a cycle. An item's crate is the one Go's
 packages place it in.
 
-The runtime is rust2-std's, the same for every export: [`runtime/std.hpp`](runtime/std.hpp),
+The runtime is rust2-std's, the same for every export: [`c/runtime/std.hpp`](c/runtime/std.hpp),
 which the export writes as `include/rust2/std.hpp` beside `std.h`, in the namespace `rs`,
 since C++ reserves `std`. `<prefix>/rt.hpp` brings `rs` into the export's namespace, so
 `moq::buf` is `rs::buf`, as is any other export's: a `buf` one returns passes to another's
@@ -815,7 +822,7 @@ operations carry what the executor needs of its library's threads.
   `__deserializer` is `deserializer`.
   A name that moves steps along its stem's names `x`, `x_`, `x_2`, `x_3`, ..., never making
   `__`. So a macro that a C or C++ system header defines or a GNU dialect predefines, as
-  `src/macros.txt` lists them (`unix`, `EOF`, `errno`), moves to the next of its stem's
+  `c/src/macros.txt` lists them (`unix`, `EOF`, `errno`), moves to the next of its stem's
   names no macro holds, keeping the stem's names in order: `unix` is `unix_`, as in
   moq-tokio's `tokio::unix_`, and `unix_` is `unix_2`.
   A name the escape leaves alone keeps it, and one escaped onto another's steps until free:
@@ -968,7 +975,8 @@ operations carry what the executor needs of its library's threads.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
   languages' libraries are built with no binding feature, and export all of it but what only
-  C calls: each `_ref` twin taking a `std_ref` and `<prefix>_ref_bytes`, which `--features c`
+  C calls: each `_ref` twin taking a `std_ref`, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and
+  `<prefix>_str_as_ref`, which `--features c`
   builds, as the C and C++ library is built.
 
 ## Kotlin
@@ -984,7 +992,7 @@ absence fails the load naming it. It needs
 kotlinx-coroutines. It is not Kotlin Multiplatform, since Swift has its own binding and
 Kotlin's Swift export is Alpha in 2.4. A leaf's native method, a primitive field read or write or a derived
 `equals` or `hashCode` the export proves waits on nothing and walks no value of a size the
-caller sets ([`Abi::leaf`](src/abi.rs)), takes ART's `@FastNative`, so ART keeps the thread runnable across the call;
+caller sets ([`Abi::leaf`](c/src/abi.rs)), takes ART's `@FastNative`, so ART keeps the thread runnable across the call;
 `_Native`'s first call registers each through `RegisterNatives`, since ART binds such a
 method by its name only from Android 12, and the rules keep each. `rust2/std/FastNative.kt`
 declares the annotation for a build whose classpath lacks it: the JVM, or an Android SDK
@@ -1287,7 +1295,7 @@ so Rust may call Python back from any thread meanwhile. A leaf keeps it: a `&sel
 returning only scalars, whose body and each `Deref`'s on the way the export proves, from
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
 `PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
-calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `src/abi.rs` gives the
+calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `c/src/abi.rs` gives the
 argument, and `nightly/extract/src/leaf.rs` the proof). The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
 turn off but a build script cannot see; a build under another profile releases the GIL
@@ -1933,12 +1941,13 @@ the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs)
 each error they report into rustc's at its span; it also walks a wasm32 glue crate for what
 its host lacks. A type is in the exact form Rust takes or returns it
 (`&str` apart from `String`, `Box<dyn Trait>` apart from `impl Trait`), so a generator can
-borrow where Rust borrows. [`src/abi.rs`](src/abi.rs) decides the C ABI from it once,
-names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
-[`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
-[`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs), and [`src/glue.rs`](src/glue.rs)
-agree; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
-and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
+borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
+ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
+[`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
+[`src/cpp.rs`](src/cpp.rs), [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
+[`src/swift.rs`](src/swift.rs), and [`src/go.rs`](src/go.rs) agree, and
+[`src/glue.rs`](src/glue.rs) writes them all into the export; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
+and C++ headers include [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
 Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
 [`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
@@ -1983,12 +1992,12 @@ Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead.
 `web/` is an npm package too, since Node strips no type under `node_modules`
 ([nodejs#57215](https://github.com/nodejs/node/issues/57215)): beside each `.ts` the
 export writes its `.js`, the types stripped by [oxc](https://oxc.rs) and each import named
-by its `.js` file, and its `.d.ts`, declared from that file alone, as JSR requires too, so
+by its `.js` file, and its `.d.ts`, declared from that file alone, so
 every export states its type. Its `package.json` names it as the facade's package and
 version, exports `index` as the package and each other module by its name, such as
 `<package>/Counter` and `<package>/rt`, and the module as `<package>/<prefix>.wasm`, and
 ships the JavaScript and declarations with the module `cargo build` puts beside them.
-[The release builder](release/README.md) packs it for npm and JSR, building the module with
+[The release builder](release/README.md) packs it for npm, building the module with
 Baseline SIMD (`-Ctarget-feature=+simd128`), which every engine the binding is tested on runs:
 it passes the flag to its export's check of `wasm32-wasip1`, beside its build's opt-level,
 and to its build, and fails where the export's proof records a check without the feature. On moq the
@@ -2001,7 +2010,7 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
 
 What every export shares is the npm package `@rust2/std`, which each module imports as
-`std`, a JSR package's from npm too, as `npm:@rust2/std@<range>`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
+`std`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
 was generated with. A peer asks for one copy, but does not guarantee it: npm resolves a
 conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
 parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes

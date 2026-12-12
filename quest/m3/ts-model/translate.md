@@ -56,5 +56,5 @@ The shared `rs.ts` npm runtime still waits for two generated packages.
 ## Required
 
 - [Safe storage](/quest/m3/ts-model/log.md) - native-tested moq pin, log and frame traces
-- [zlib-rs packaging](/quest/m3/ts-model/flate-package.md) - the flake ships the DEFLATE module
+- [zlib-rs packaging](/quest/m3/ts-model/flate-package.md) - translations depend on the DEFLATE module as an npm package
 - [Config-optional CLI](/quest/m2/ts-release/cli-ergonomics.md) - discover the facade's public re-exports without a config

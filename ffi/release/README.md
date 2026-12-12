@@ -2,7 +2,7 @@
 
 A crate's [rust2-ffi](/ffi/README.md) export, released as Python wheels and an sdist, a Swift package,
 C and C++ archives, a Go module, a Kotlin library for desktop JVMs and Android on Maven
-Central, and a web package on npm and JSR. Two halves, split where Cargo's knowledge ends:
+Central, and a web package on npm. Two halves, split where Cargo's knowledge ends:
 
 - **The builder**, [`bindings.yml`](/.github/workflows/bindings.yml) over `package.py`,
   shared and read-only. It derives everything from Cargo metadata and the export: package
@@ -10,7 +10,7 @@ Central, and a web package on npm and JSR. Two halves, split where Cargo's knowl
   exporter gives the crate's library. It builds, repairs, and checks the packages in clean
   consumers, and publishes nothing.
 - **The release workflow**, the caller's own file, which `package.py init` writes once.
-  It holds what Cargo cannot establish: who may publish to PyPI, npm, JSR, and
+  It holds what Cargo cannot establish: who may publish to PyPI, npm, and
   Maven Central, the scope the web package is named under, the Kotlin library's groupId,
   where the XCFramework is hosted, which repository SwiftPM resolves
   the package from, the Go module's path, and which tag releases.
@@ -45,9 +45,8 @@ either, the lines that would are written commented out. Then, outside the reposi
   caller's to run.
 - for the web package, publish its first version by hand, as npm configures a trusted
   publisher only for a package it holds, then register the workflow and the `npm`
-  environment as its trusted publisher; and create the package in the JSR scope and link
-  it to the repository, which JSR's publishing from GitHub Actions trusts. Make `npm` and
-  `jsr` environments that only release tags may deploy to. npm's provenance needs Cargo's
+  environment as its trusted publisher. Make the `npm` environment one that only release
+  tags may deploy to. npm's provenance needs Cargo's
   `repository` to be the publishing repository, which the release checks before any
   registry takes it.
 - for the Kotlin library, verify the group's namespace on the
@@ -343,22 +342,16 @@ the builder unpacks over its checkout before reading the checks.
     it, and with `-Ctarget-feature=+simd128`. The export's check takes the same opt-level and
     flag (added to a caller's `RUSTFLAGS` where one is set, else as the target's own), and
     the step fails where the export's proof records a check without `simd128`, so the build matches its check. The npm package is the JavaScript, declarations, and module, named
-    `@<scope>/<crate>` with Cargo's description, license, and URLs, packed by `npm pack`;
-    the JSR package is the TypeScript and module with a `jsr.json` exporting each module by
-    name, refused past JSR's 20 MiB. The JSR copy drops the Wasm custom `name` section.
-    The same artifact's npm copy retains it for symbolized debugging. The npm package takes
-    `@rust2/std` as a peer by the range the export's `package.json` names, so an app holds one
-    copy, and the JSR package's modules import it from npm, as `npm:@rust2/std@<range>`, the
-    same module a Deno app's npm bindings import; beside them, `std/` holds the `@rust2/std`
+    `@<scope>/<crate>` with Cargo's description, license, and URLs, packed by `npm pack`.
+    The module keeps its Wasm custom `name` section for symbolized debugging. The npm package
+    takes `@rust2/std` as a peer by the range the export's `package.json` names, so an app
+    holds one copy; beside it, `std/` holds the `@rust2/std`
     this rust2 holds, packed ([std packages](#std-packages)). The example runs for
     `wasm32-wasip1` under Node's WASI, native Rust on the binding's target. A new npm project
     installs the tarball, as an app would, with that `@rust2/std`, and the `web-check`, or else
     a `load()`, runs on Node, Deno, and Bun, and in Vite and webpack production bundles served
     to headless Chrome over HTTP under a subdirectory. Each bundle loads the Wasm from its
-    default URL and reports that URL if the asset is missing. Deno also runs the check against
-    the JSR package. `deno publish --dry-run` checks the package against Deno's included
-    types, in a workspace whose `node_modules` holds that `@rust2/std`, which Deno reads an
-    `npm:` import from.
+    default URL and reports that URL if the asset is missing.
 
 rust2 runs it on every manual Check and nightly through
 [`bindings-test.yml`](/.github/workflows/bindings-test.yml): on the api fixture, whose
@@ -447,8 +440,8 @@ each language, published once by rust2, so two exports in one program share it: 
   writes `rust2_std` beside its Python module for rust2's tests.
   No test needs the Go module published.
 
-`@rust2/std`, which the web and Node bindings import, their JSR packages through
-`npm:` ([TypeScript (web)](/ffi/README.md#typescript-web)), differs where the exporter
+`@rust2/std`, which the web and Node bindings import
+([TypeScript (web)](/ffi/README.md#typescript-web)), differs where the exporter
 compiles it:
 
 - **Writing it.** `rust2-ffi --std <dir>` writes it from [`std.ts`](../runtime/std.ts) and
@@ -488,11 +481,11 @@ Each job that writes a package adds a table to the run's summary, through `packa
 sizes`: the package's size, the total where it writes several, and each native library it
 holds, raw and compressed, as its ZIP stores it, or deflated alone in a tarball or on its own.
 A package over its registry's limit fails the job after the table. The nightly fails above
-90% of the cap, or 95% for the moq stand-in until it splits per crate. The table reports each package's share, using the larger of the packed
+90% of the cap. The table reports each package's share, using the larger of the packed
 and unpacked sizes when Go caps both. npm caps tarballs at about 192 MiB
 of tarball, as its registry refuses a publish body over 256 MiB, which carries the tarball
-in base64. PyPI caps each file at 100 MiB, GitHub caps a release asset at 2 GiB, Go caps
-each module at 500 MiB, and JSR caps a package version at 20 MiB. Maven Central takes any size, so its table
+in base64. PyPI caps each file at 100 MiB, GitHub caps a release asset at 2 GiB,
+and Go caps each module at 500 MiB. Maven Central takes any size, so its table
 totals the jars and the AAR, nearly all of what its monthly quota counts. The binding benchmark's report sizes the Node-API addon as well,
 which no binding job packages.
 
