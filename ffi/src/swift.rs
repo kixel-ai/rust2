@@ -67,7 +67,10 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		locked: BTreeMap::new(),
 		abi,
 		// A tuple's generic struct takes `Tuple<N>`, so an exported type named so is renamed.
-		classes: abi.classes(|_| (String::new(), 0), |name| TAKEN.contains(&name) || abi::is_tuple_name(name)),
+		classes: abi.classes(
+			|_| (String::new(), 0),
+			|name| TAKEN.contains(&name) || abi::is_tuple_name(name),
+		),
 		types: String::new(),
 		top: String::new(),
 		natives: String::new(),
