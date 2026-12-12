@@ -1,16 +1,27 @@
-# [L] Elide proc-macro crate builds via portable expansion cache and WASM macros
+# [L] Token-stream proc-macro expansion cache in vango
 
 ## Goal
 
-On cold checkouts and heterogeneous CI/agent hosts (Linux x86_64/aarch64, macOS), `vango` skips compiling proc-macro crates and their `syn`/`quote`/`proc-macro2` subtrees whenever a portable content-addressed token-stream expansion cache hits—or executes prebuilt `wasm32-wasip2` proc-macro components from the remote cache once upstream `-Z wasm-proc-macros` supports our macro graph.
+On a cold build for a host triple, `vango` skips compiling proc-macro crates and the `syn`/`quote`/`proc-macro2` subtree under them by replaying cached expansions, with outputs byte-identical to a build that ran the macros.
 
 ## Plan
 
-Grounded in the 2026-12-09 spike measurements:
+Decided on 2026-12-12 by the maintainer: rescoped from an L implementation to an S/M spike, which [PR #1678](https://github.com/kixel-ai/rust2/pull/1678) ran ([evidence](/bench/build/README.md#proc-macro-subtree)). On `moq-relay` the subtree is 19.2% of a clean build (132.9G instructions). The remote cache already elides it for hosts of the same triple, and keying links by the resolved linker's content rather than `PATH` (also #1678) made a peer with another `PATH` restore it too. What is left is the cold build on each other triple after a change to the subtree: about 68 CPU-s per triple over the six months to 2026-12-12, or about 136 CPU-s across the fleet's three triples. Portable [WASM proc macros](/quest/m2/vango-wasm-proc-macros.md) would remove the same cost with exact semantics and no new cache format.
 
-- Compiling proc-macro crates + infra takes **15.6%** of a clean `moq-relay` build (`29.95 CPU-s`, including both `syn v2` + `syn v3` and `thiserror-impl v1` + `v2`), whereas proc-macro *expansion* is only **0.3%** (`0.65s`).
-- `mbx 2.0.0` already caches native proc-macro `.so`s locally (418/418 hits on-host), so the remaining gap is **cross-host/cross-OS portability** and **skipping third-party proc-macro compilation** (`syn`, `serde_derive`, `thiserror-impl`, `tokio-macros`, `tracing-attributes` pulled in by `axum`/`tokio`/`reqwest`/`jsonwebtoken`).
-- Token-stream expansion cache prototype (`pm_cache.py`, 25 structs + 5 enums) cut cold build instructions **-53.6%** (`37.87G -> 17.58G`) by removing `syn`/`quote`/`proc-macro2`/`serde_derive`/`thiserror-impl` from the build DAG, while saving **3.4%** on warm edits (`4.16G -> 4.02G`).
-- **Cache key & spans**: key each invocation by `(rustc_version, invoked_macro_name, macro_crate_resolved_dep_closure_hash, target_cfg_and_pointer_width, input_tokens)`—including the exact exported macro name (so `serde::Serialize` and `serde::Deserialize` on the same item never collide) and the full transitive lockfile/feature closure of the macro crate (`syn`, `quote`, `proc-macro2`, etc.). Preserve or remap input spans on replay, allow-list only deterministic pure-derive macros (refusing env/FS-reading macros), and verify diagnostics match a non-cached build.
-- Track `-Z wasm-proc-macros` (`wasm32-wasip2`): compiling `syn+quote+proc-macro2` to `wasm32-wasip1` costs identical instructions to native (`16.15G` vs `16.22G`) and yields a portable `1.6 MiB` `.wasm` (vs `2.8 MiB` native ELF), but `wasmtime` currently rejects `usage-derive` (`"too many locals"`).
+If built, settle these first:
 
+- **Substitution**: how a cached expansion reaches stock `rustc`, which `vango` runs unmodified (a stub proc-macro dylib replaying recorded output and spans, a `rustc_private` driver that only nightly toolchains get, or source rewriting, which loses hygiene and cannot resolve `#[derive]` before name resolution), and which toolchains it serves, given `moq` builds on stable.
+- **Invariant**: a consumer's `.rlib` and `.rmeta` are byte-identical to a build that ran the macro, proven by a differential test over the corpus.
+- **Keys**: each consumer's key names the proc macro's `.so` digest today (`exec.rs` `compile`), so an elided build would share no result with a normal one; key consumers on a digest both builds compute.
+- **Misses**: `schedule` runs a fixed DAG; a miss partway through a consumer has to build the macro's closure late and rerun the consumer.
+- **Attribute macros**: `tokio-macros` and `tracing-attributes` take whole function bodies as input, so excluding them keeps `syn` in the graph.
+
+## Waiting
+
+- Maintainer: Build a token-stream proc-macro expansion cache in `vango`? Measured on moq-relay (bench/build/README.md, "Proc-macro subtree"), it could save about 136 CPU-s of cold cross-triple compiles every six months across the fleet, and needs a substitution mechanism into stock rustc, byte-identical outputs, reformulated consumer keys, and a late-build miss path.
+  - Drop it (Recommended) - the saving is under one cold moq-relay build per six months; delete this quest and leave the cross-triple case to WASM proc macros
+  - Build it - take on the five design decisions in the plan for about 136 CPU-s every six months
+
+## Related
+
+- [WASM proc macros](/quest/m2/vango-wasm-proc-macros.md) - removes the same cross-triple cost portably

@@ -320,6 +320,25 @@ Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retir
 - A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
 - A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
 
+## Proc-macro subtree
+
+[proc-macros.sh](proc-macros.sh) measures what eliding moq-relay's proc-macro builds could save. A `RUSTC_WRAPPER` ([perf-rustc.sh](perf-rustc.sh)) counts each compile of a clean `cargo build -p moq-relay` at the corpus pin in retired instructions; the subtree is every proc-macro compile, every library compile reachable from one, and the build-script compile of a package all of whose library compiles are in it ([proc_macros.py](proc_macros.py)). It then builds moq-relay with [vango](/vango/README.md) cold, restores a wiped target through a peer daemon from the first one's hub (another host of the same triple), and does that again with an empty directory first on `PATH` (another checkout's dev shell, as `direnv` puts `.direnv/bin` there). Last, it reruns the subtree's cost for each moq `Cargo.lock` change since a date, on the pinned graph.
+
+```bash
+bench/build/proc-macros.sh                          # this checkout's vango; report in .tmp/proc-macro-bench/report.md
+bench/build/proc-macros.sh "6 months ago" <rev>     # vango built at <rev>
+```
+
+Measured on 2026-12-12 on this 32-CPU host at load 10 to 26, one run each:
+
+- The subtree is 46 of the build's 315 compiles and 132.9G of its 692G instructions (19.2%). usage-derive alone is 30.8G, more than either `syn` (14.3G for 3.x, 13.4G for 2.x); then serde_derive 8.8G and darling_core 8.8G. Expanding the macros is not in it: that runs inside each consumer's compile.
+- Same triple, the remote cache already elides it: a peer restoring a wiped target ran no action, 5G instructions against 698G cold.
+- With another directory first on `PATH`, vango at `97739077d` reran 77 actions for 104G: every build-script compile and run, every proc macro, and the binary, since a linking action keyed `PATH` itself. Keying the resolved linker by content instead, as vango-shim does, leaves only the 27 build-script runs, which may run any program on `PATH`: 5G, the cost of the plain restore.
+- Cold on another triple, the whole subtree compiles: 132.9G here, about 28 CPU-s at the cold build's 4.7G per CPU-second, on each triple, once per change to it.
+- In the six months to 2026-12-12, 5 of moq's 115 `Cargo.lock` commits changed a subtree package (two of them usage-derive alone), rerunning 6 to 133G each and 321G in all: about 68 CPU-s per triple over six months. One `rust-toolchain.toml` bump rebuilt everything on every triple, the subtree included.
+
+So the cold cross-triple case is what eliding proc-macro builds could still save: with three triples in the fleet (x86_64 Linux, aarch64 macOS, x86_64 Windows), about 136 CPU-s every six months fleet-wide, less than one cold vango build of moq-relay (148 CPU-s). That does not pay for a token-stream expansion cache, which would need its own substitution mechanism into stock rustc, byte-identical outputs, and consumer keys that no longer name the macro's `.so`.
+
 ## Nix builds for moq
 
 Decided on 2026-10-26: moq explores crate2nix, and keeps its crane layers as they are.
