@@ -1984,7 +1984,7 @@ ships the JavaScript and declarations with the module `cargo build` puts beside 
 [The release builder](release/README.md) packs it for npm and JSR, building the module with
 Baseline SIMD (`-Ctarget-feature=+simd128`), which every engine the binding is tested on runs:
 it passes the flag to its export's check of `wasm32-wasip1`, beside its build's opt-level,
-and to its build, and fails unless the export's proof records the feature. On moq the
+and to its build, and fails where the export's proof records a check without the feature. On moq the
 module comes out 1.3% smaller stripped, with instruction counts within 0.7% but for the
 largest payloads, 1.1–3.9% fewer ([bench/ffi/simd128.md](../bench/ffi/simd128.md)). A consumer's own export and
 `cargo build --target wasm32-wasip1 --features web` build without it, proven too; to take
