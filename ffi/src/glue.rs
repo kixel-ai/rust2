@@ -2476,7 +2476,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					true => String::new(),
 					false => {
 						let params = ["this", "status", "commit", "data"].map(String::from);
-						away(&format!("{stem}_drop_signal"), &params, &[owner(&path, "this")])
+						away(
+							&format!("{stem}_drop_signal"),
+							&params,
+							&[owner(&path, "this")],
+							Some(&self.unwind),
+						)
 					}
 				};
 				self.export(format!(
@@ -2594,15 +2599,18 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		let param = status.map(|s| format!(", {s}: *mut i32")).unwrap_or_default();
 		// Each runs on the home of its first handle's value, if that is elsewhere.
-		let away = |function: &str, handles: &[&str]| {
+		// `unwind` names the body of an exported C function, which a crate helper has none of.
+		let away_by = |function: &str, handles: &[&str], unwind: Option<&str>| {
 			if send {
 				return String::new();
 			}
 			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: {handle}")).collect();
 			params.extend(status.map(|s| format!("{s}: *mut i32")));
 			let homes: Vec<String> = handles.iter().map(|h| owner(&holder, h)).collect();
-			away(function, &params, &homes)
+			away(function, &params, &homes, unwind)
 		};
+		let unwind = self.unwind.clone();
+		let away = |function: &str, handles: &[&str]| away_by(function, handles, Some(&unwind));
 		if traits.clone {
 			let clone = format!("<{path} as ::std::clone::Clone>::clone({deref}this)");
 			// A clone of a value holding an exclusive lend shares it, as Rust's clones of a
@@ -2675,7 +2683,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"u32",
 				&format!("let this = {this};\n\tmatch {deref}this {{{arms}\n\t\t_ => 0,\n\t}}"),
 			);
-			let away = away(&name, &["this"]);
+			let away = away_by(&name, &["this"], None);
 			let function = format!(
 				"#[allow(unreachable_patterns, reason = \"an exhaustive enum's wildcard\")]\npub(crate) unsafe fn {name}(this: {handle}{param}) -> u32 {{\n\ttype T = {path};\n\tlet w = \"{name}_variant\";\n\t{away}{body}\n}}\n"
 			);
@@ -2728,6 +2736,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		// that is elsewhere, as any other call taking them does.
 		let home = |h: &str| self.home(ty, &format!("unsafe {{ *{h} }}"));
 		let (this, a, b) = (home("this"), home("a"), home("b"));
+		let unwind = self.unwind.clone();
 		let away = |function: &str, handles: &[&str]| {
 			let homes: Vec<String> = (handles.iter())
 				.filter_map(|h| match *h {
@@ -2738,7 +2747,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				.collect();
 			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: *const {c}")).collect();
 			params.extend(status.map(|s| format!("{s}: *mut i32")));
-			away(function, &params, &homes)
+			away(function, &params, &homes, Some(&unwind))
 		};
 		if traits.eq {
 			let body = wrap(
@@ -4073,7 +4082,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				unsent.extend(self.home(&param.ty, &format!("p{n}")));
 			}
 		}
-		let away = |name: &str, params: &[String]| away(name, params, &unsent);
+		let unwind = self.unwind.clone();
+		let away = |name: &str, params: &[String]| away(name, params, &unsent, Some(&unwind));
 		if let Some(abi::Future { start, poll, free, .. }) = &export.future {
 			// A function that is not `async` runs when called, and what it returns
 			// borrows nothing, so it is called now; an `async fn` runs when polled.
@@ -4372,38 +4382,50 @@ fn first(homes: &[String]) -> String {
 /// another thread, calling it again there and returning what it returns: so a call on a
 /// value that is not `Send`, or on a record or enum holding one, from a binding with no
 /// thread that stays put runs on the value's thread. Nothing if it takes no such value.
-fn away(name: &str, params: &[String], homes: &[String]) -> String {
+fn away(name: &str, params: &[String], homes: &[String], unwind: Option<&str>) -> String {
 	if homes.is_empty() {
 		return String::new();
 	}
 	format!(
-		"if let Some(home) = {}.filter(|home| home.away()) {{\n\t\treturn unsafe {{ home.run(move || {name}({})) }};\n\t}}\n\t",
+		"if let Some(home) = {}.filter(|home| home.away()) {{\n\t\t{}\n\t\treturn unsafe {{ home.run(move || f({})) }};\n\t}}\n\t",
 		first(homes),
+		match unwind {
+			Some(unwind) => callee(name, unwind, "\n\t\t"),
+			None => format!("let f = {name};"),
+		},
 		names(params)
+	)
+}
+
+/// `let f = ` the C function `name`, or under `kotlin` its body named in `unwind`, which the
+/// JNI glue calls as `C-unwind`, so a Kotlin closure's failed check unwinds on through `f`
+/// to the native method, on another thread if `f` runs on a home: lines joined by `indent`.
+fn callee(name: &str, unwind: &str, indent: &str) -> String {
+	format!(
+		"#[cfg(feature = \"kotlin\")]{indent}let f = {unwind}_{name};{indent}#[cfg(not(feature = \"kotlin\"))]{indent}let f = {name};"
 	)
 }
 
 /// The twin of the C function `name` taking `params` and returning `ret`, which runs it on
 /// a home, a thread Rust owns, which the value that is not `Send` it makes stays on. When
 /// one of `homes`, each an optional handle's, is present, it runs where that value stays
-/// instead, as the function itself does, through its body named in `unwind` under `kotlin`,
-/// as the JNI glue calls this one's, so a Kotlin closure's failed check unwinds on to the
-/// native method.
+/// instead, as the function itself does. Either calls it as [`callee`] says, so a Kotlin
+/// closure's failed check unwinds on to the native method.
 fn homed(name: &str, params: &[String], ret: &str, homes: &[String], unwind: &str) -> String {
 	let stem = crate::abi::stem(name);
+	let args = names(params);
 	let present = match homes.is_empty() {
 		true => String::new(),
 		// `w` names the call to a lift of a list or record its homes read.
 		false => format!(
-			"let w = \"{name}\";\n\tlet _ = w;\n\tif {}.is_some() {{\n\t\t#[cfg(feature = \"kotlin\")]\n\t\tlet f = {unwind}_{name};\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\tlet f = {name};\n\t\treturn unsafe {{ f({}) }};\n\t}}\n\t",
+			"let w = \"{name}\";\n\tlet _ = w;\n\tif {}.is_some() {{\n\t\treturn unsafe {{ f({args}) }};\n\t}}\n\t",
 			first(homes),
-			names(params)
 		),
 	};
 	format!(
-		"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_homed({}) -> {ret} {{\n\t{present}let home = rt::Thread::home();\n\tlet made = unsafe {{ home.run(move || {name}({})) }};\n\trt::Thread::release(home);\n\tmade\n}}\n",
+		"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_homed({}) -> {ret} {{\n\t{}\n\t{present}unsafe {{ rt::Thread::on_home(move || f({args})) }}\n}}\n",
 		params.join(", "),
-		names(params)
+		callee(name, unwind, "\n\t"),
 	)
 }
 
