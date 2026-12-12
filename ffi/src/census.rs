@@ -6,8 +6,8 @@ use std::fmt::Write;
 
 use rust2_ir::SourceSpan;
 
-use crate::abi::Clash;
 use crate::ir::{Access, Api, Function};
+use rust2_c::abi::Clash;
 use rust2_ir::report::{Refusal, Report};
 
 /// The census of the facade as Markdown, Swift's refusals among the rest; `at` locates a

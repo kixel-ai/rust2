@@ -10,7 +10,10 @@ use crate::gate::{Gate, Lang};
 use crate::ir::{Function, Int, Literal, On, Order, Receiver, Traits, Type};
 
 /// `rust2/std.h`, the C types every export's header shares, which each includes.
-pub(crate) const STD_H: &str = include_str!("../runtime/std.h");
+pub const STD_H: &str = include_str!("../runtime/std.h");
+
+/// `rust2/std.hpp`, the C++ runtime every export's C++ header shares, which each includes.
+pub const STD_HPP: &str = include_str!("../runtime/std.hpp");
 
 /// The global names rust2-std's headers declare: `std.h`'s `std_*` types and `STD_*` constants,
 /// and every macro either header defines, its guard among them, which no export's own name may
@@ -20,7 +23,7 @@ pub(crate) fn std_names() -> impl Iterator<Item = &'static str> {
 		c.is_ascii_alphanumeric() || c == '_'
 	}
 	let c = (STD_H.split(|c| !ident(c))).filter(|word| word.starts_with("std_") || word.starts_with("STD_"));
-	let macros = (STD_H.lines().chain(crate::cpp::RUNTIME.lines()))
+	let macros = (STD_H.lines().chain(STD_HPP.lines()))
 		.filter_map(|line| line.trim_start().strip_prefix("#define "))
 		.filter_map(|rest| rest.split(|c| !ident(c)).next());
 	let names: std::collections::BTreeSet<&str> = c.chain(macros).filter(|name| !name.is_empty()).collect();
@@ -29,7 +32,7 @@ pub(crate) fn std_names() -> impl Iterator<Item = &'static str> {
 
 /// The header for `abi`, as `<prefix>.h`, its contract: a hash of what it declares, which
 /// the library returns from `<prefix>_contract`, and the C names it gives each item.
-pub(crate) fn header(abi: &Abi<'_>, packages: &str) -> (String, u64, BTreeMap<String, String>) {
+pub fn header(abi: &Abi<'_>, packages: &str) -> (String, u64, BTreeMap<String, String>) {
 	let mut h = Header {
 		abi,
 		out: String::new(),
@@ -95,7 +98,7 @@ struct Header<'a> {
 }
 
 /// Where the header declares an item on `on`, which C++'s header shares.
-pub(crate) fn gate(abi: &Abi<'_>, on: On) -> Gate {
+pub fn gate(abi: &Abi<'_>, on: On) -> Gate {
 	crate::gate::gate(abi.api, Lang::C, on).expect("the export refuses a constant C cannot gate")
 }
 
@@ -113,11 +116,11 @@ impl Header<'_> {
 			.chain((0..api.callbacks.len()).map(|i| abi.callback(i)))
 			.map(|name| (name.clone(), name))
 			.collect();
-		self.names.extend(crate::lock::types(abi, &identity));
+		self.names.extend(crate::keys::types(abi, &identity));
 		self.names.insert("prefix".to_string(), abi.prefix.clone());
 		for record in &api.records {
 			for field in &record.fields {
-				crate::lock::field(&mut self.names, &record.shown, &field.name, &abi::escape(&field.name));
+				crate::keys::field(&mut self.names, &record.shown, &field.name, &abi::escape(&field.name));
 			}
 		}
 		for (i, e) in api.enums.iter().enumerate() {
@@ -125,15 +128,15 @@ impl Header<'_> {
 			for v in &e.variants {
 				let snake = abi::snake(&v.name);
 				let constant = abi::join(&upper, &snake.to_uppercase());
-				crate::lock::variant(&mut self.names, &e.shown, &v.name, &constant);
+				crate::keys::variant(&mut self.names, &e.shown, &v.name, &constant);
 				if !v.fields.is_empty() {
-					let owner = crate::lock::type_key(&e.shown);
+					let owner = crate::keys::type_key(&e.shown);
 					self.names
 						.insert(format!("{owner} / member {}", v.name), abi::variant_member(&v.name));
 				}
 				for field in &v.fields {
 					let name = abi::escape(&field.name);
-					crate::lock::variant_field(&mut self.names, &e.shown, &v.name, &field.name, &name);
+					crate::keys::variant_field(&mut self.names, &e.shown, &v.name, &field.name, &name);
 				}
 			}
 		}
@@ -142,7 +145,7 @@ impl Header<'_> {
 			self.names.insert(key, abi.constant(&constant.path));
 		}
 		for (name, elements) in &abi.tuples {
-			crate::lock::tuple(&mut self.names, abi, elements, name);
+			crate::keys::tuple(&mut self.names, abi, elements, name);
 		}
 	}
 
@@ -740,13 +743,13 @@ typedef struct {future} {{
 	/// suffix, which [`crate::abi::Abi`] claimed, recorded as its member.
 	fn member(&mut self, ty: &Type, t: &str, name: &str, suffix: &str) -> String {
 		let member = abi::join(name, suffix);
-		crate::lock::trait_member(&mut self.names, self.abi.api.shown(ty), t, &member);
+		crate::keys::trait_member(&mut self.names, self.abi.api.shown(ty), t, &member);
 		member
 	}
 
 	fn function(&mut self, function: &Function, owner: Option<&Ty>) {
 		let export = self.abi.export(function, owner);
-		crate::lock::function(&mut self.names, function, &export.call.name);
+		crate::keys::function(&mut self.names, function, &export.call.name);
 		let sections = crate::doc::sections(&function.docs);
 		let mut docs = sections.body;
 		// What the call moves out of the caller's handles, which are then only freed.
@@ -899,7 +902,7 @@ typedef struct {future} {{
 }
 
 /// `ty` declaring `name`: a parameter, field, or, with an empty name, a type.
-pub(crate) fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
+pub fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 	let space = |t: &str| match name.is_empty() {
 		true => t.to_string(),
 		false => format!("{t} {name}"),
@@ -948,7 +951,7 @@ pub(crate) fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 
 /// `docs`, then the note of `deprecated`, where it has one: C's compilers would warn of the
 /// C++ header's own calls, so the header only says so.
-pub(crate) fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
+pub fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
 	match deprecated {
 		Some("") => format!("{docs}\n\nDeprecated."),
 		Some(note) => format!("{docs}\n\nDeprecated: {note}"),
@@ -1021,7 +1024,7 @@ fn comment(docs: &str, indent: &str) -> String {
 
 /// The comparisons a type ordered by `ord` exports, each by its trait and C suffix:
 /// `partial_cmp` for any `PartialOrd`, and `cmp` too for `Ord`.
-pub(crate) fn comparisons(ord: Order) -> &'static [(&'static str, &'static str)] {
+pub fn comparisons(ord: Order) -> &'static [(&'static str, &'static str)] {
 	match ord {
 		Order::None => &[],
 		Order::Partial => &[("PartialOrd", "partial_cmp")],
@@ -1044,7 +1047,7 @@ pub(crate) fn c_unit(bytes: u64) -> &'static str {
 }
 
 /// The C type of an integer.
-pub(crate) fn c_int(int: Int) -> &'static str {
+pub fn c_int(int: Int) -> &'static str {
 	match int {
 		Int::U8 => "uint8_t",
 		Int::U16 => "uint16_t",
@@ -1071,7 +1074,7 @@ fn c_literal(int: Int, v: i128) -> String {
 }
 
 /// `ty` returned: a borrow is returned as a clone, so owned.
-pub(crate) fn strip_refs(ty: &Type) -> Type {
+pub fn strip_refs(ty: &Type) -> Type {
 	match ty {
 		Type::Ref(_, inner) => strip_refs(inner),
 		Type::Option(inner) => Type::Option(Box::new(strip_refs(inner))),
@@ -1081,7 +1084,7 @@ pub(crate) fn strip_refs(ty: &Type) -> Type {
 }
 
 /// `ty` returned, as [`strip_refs`], but owning the borrows its lists and tuples hold too.
-pub(crate) fn strip_nested_refs(ty: &Type) -> Type {
+pub fn strip_nested_refs(ty: &Type) -> Type {
 	match ty {
 		Type::Ref(_, inner) => strip_nested_refs(inner),
 		Type::Option(inner) => Type::Option(Box::new(strip_nested_refs(inner))),
@@ -1094,7 +1097,7 @@ pub(crate) fn strip_nested_refs(ty: &Type) -> Type {
 }
 
 /// A snake-case name in camel case: `into_label` is `intoLabel`, and `0` is `_0`.
-pub(crate) fn camel(name: &str) -> String {
+pub fn camel(name: &str) -> String {
 	if name.starts_with(|c: char| c.is_ascii_digit()) {
 		return format!("_{name}");
 	}
@@ -1107,12 +1110,12 @@ pub(crate) fn camel(name: &str) -> String {
 }
 
 /// Code indented by one tab more.
-pub(crate) fn indent(code: &str) -> String {
+pub fn indent(code: &str) -> String {
 	indent_by(code, 1)
 }
 
 /// Code indented by `n` tabs more, but for blank lines.
-pub(crate) fn indent_by(code: &str, n: usize) -> String {
+pub fn indent_by(code: &str, n: usize) -> String {
 	let tabs = "\t".repeat(n);
 	let mut out: String = code
 		.lines()

@@ -1242,7 +1242,7 @@ fn std_swift_unsafe_bridge() {
 			"-typecheck",
 		])
 		.arg("-I")
-		.arg(manifest_dir().join("runtime"))
+		.arg(manifest_dir().join("target").join("swift-std-c"))
 		.arg(&file);
 		cmd
 	};
@@ -3747,7 +3747,7 @@ fn web() -> &'static Web {
 		step::write(&dir.join("tsconfig.json"), TSCONFIG);
 		// It emits nothing, so its check replays while the directory is unchanged.
 		replayed("tsc/web", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true, false);
-		// Deno's own types too, which JSR checks a package with as it publishes.
+		// Deno's own types too, as Deno runs the binding.
 		run(Command::new("deno")
 			.args(["check", "api.ts", "protocol.ts"])
 			.current_dir(&dir)

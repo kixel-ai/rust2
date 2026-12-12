@@ -9,8 +9,8 @@ use rust2_ir::ir::{self, Api};
 use rust2_ir::report::{Refusal, Report, Why};
 use rust2_ir::{API_FILE, Diagnostic, Names, SourceSpan, Target};
 
-use crate::abi::Abi;
 use crate::{census, glue};
+use rust2_c::abi::Abi;
 
 /// rust2-ffi's generators, as rust2-extract runs them.
 pub(crate) struct Ffi;
@@ -21,7 +21,7 @@ impl Backend for Ffi {
 	}
 
 	fn refuses(&self, lib: &str) -> Option<String> {
-		crate::abi::prefix(lib).is_none().then(|| {
+		rust2_c::abi::prefix(lib).is_none().then(|| {
 			format!("the library `{lib}` names no C prefix: without its leading `_`s, its name starts with no letter")
 		})
 	}
@@ -66,9 +66,9 @@ impl Backend for Ffi {
 			reuse,
 			baseline,
 		} = job;
-		target.rules = crate::abi::RULES;
+		target.rules = rust2_c::abi::RULES;
 		let lib = &cargo.facade.lib;
-		let prefix = crate::abi::prefix(lib).expect("checked before collecting");
+		let prefix = rust2_c::abi::prefix(lib).expect("checked before collecting");
 		let (reuse, go) = match (reuse, &baseline) {
 			(Some(path), None) if !diagnostics.failed() => {
 				let go = glue::go_module(out, &prefix)?;
@@ -76,7 +76,7 @@ impl Backend for Ffi {
 					target: &target,
 					cargo,
 					out,
-					resolved: glue::resolve(out)?,
+					resolved: rust2_c::glue::resolve(out)?,
 					go: &go,
 				};
 				match crate::reuse::Reuse::new(path.to_path_buf(), &inputs)?
@@ -121,7 +121,7 @@ impl Backend for Ffi {
 			let help = rust2_ir::help::of(rust2_ir::help::STD_REF).expect("a note for each construct");
 			diagnostics.push(Diagnostic::new(Some(function.span), what).help(help));
 		}
-		for (constant, why) in crate::gate::refusals(api) {
+		for (constant, why) in rust2_c::gate::refusals(api) {
 			let targets = api.named(constant.on).join(", ");
 			let what = format!(
 				"rust2-ffi: cannot export const `{}`, only on {targets}: {why}",
@@ -255,10 +255,10 @@ const LENT_BINDINGS: &str = "C++, Go, Kotlin, Python, Swift, and TypeScript";
 fn lent_refusals<'a>(abi: &Abi<'a>) -> Vec<(&'static str, &'a ir::Function, String)> {
 	let api = abi.api;
 	let records =
-		(api.records.iter().enumerate()).map(|(i, r)| (Some(crate::abi::Ty::Struct(abi.record(i))), &r.methods));
+		(api.records.iter().enumerate()).map(|(i, r)| (Some(rust2_c::abi::Ty::Struct(abi.record(i))), &r.methods));
 	let enums = (api.enums.iter().enumerate()).map(|(i, e)| (Some(abi.ty(&ir::Type::Enum(i))), &e.methods));
 	let objects = (api.objects.iter().enumerate()).map(|(i, o)| {
-		let owner = crate::abi::Ty::Handle {
+		let owner = rust2_c::abi::Ty::Handle {
 			name: abi.object(i),
 			constant: false,
 		};
@@ -287,7 +287,7 @@ fn lent_refusals<'a>(abi: &Abi<'a>) -> Vec<(&'static str, &'a ir::Function, Stri
 /// Why C's `_ref` twin of `function`, a method of `owner` if it has one, returns no `std_ref`
 /// of the borrow it returns, if it does not: the first of what [`Abi::twin`] requires that
 /// it lacks.
-fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&crate::abi::Ty>) -> Option<String> {
+fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi::Ty>) -> Option<String> {
 	if (abi.twin(function, owner)).is_some_and(|twin| twin.returns.is_some()) {
 		return None;
 	}
@@ -310,7 +310,7 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&crate::abi::
 		let (name, why) = match lender {
 			ir::Arg::Receiver => {
 				let object = match owner {
-					Some(crate::abi::Ty::Handle { name, .. }) => {
+					Some(rust2_c::abi::Ty::Handle { name, .. }) => {
 						(abi.types_named(name).iter()).find_map(|ty| match ty {
 							ir::Type::Object(i) => Some(*i),
 							_ => None,
