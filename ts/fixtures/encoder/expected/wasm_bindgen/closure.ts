@@ -152,7 +152,8 @@ export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_unit_u32_harn
  * an associated lifetime (defaults to immutable `Fn`).
  */
 export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_wasm_bindgen_JsValue_harness_closures_closure1(t: (a0: rs.u32) => rs.JsValue): rs.JsClosure {
-	return rs.jsClosure(t, true, (f: (a0: rs.u32) => rs.JsValue, args: unknown[]) => f(rs.jsToU32(args[0])), rs.drop);
+	const _2: (a0: rs.u32) => rs.JsValue = t;
+	return rs.jsClosure(_2, true, (f: (a0: rs.u32) => rs.JsValue, args: unknown[]) => f(rs.jsToU32(args[0])), rs.drop);
 }
 
 /**
@@ -172,7 +173,8 @@ export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_
  * an associated lifetime (defaults to immutable `Fn`).
  */
 export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_unit_String_harness_closures_closure3(t: () => rs.String): rs.JsClosure {
-	return rs.jsClosure(t, true, (f: () => rs.String, _args: unknown[]) => rs.jsString(f()), rs.drop);
+	const _2: () => rs.String = t;
+	return rs.jsClosure(_2, true, (f: () => rs.String, _args: unknown[]) => rs.jsString(f()), rs.drop);
 }
 
 /**
@@ -192,7 +194,8 @@ export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_unit_String
  * an associated lifetime (defaults to immutable `Fn`).
  */
 export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_i32_Result_i32_wasm_bindgen_JsValue_harness_closures_closure8(t: (a0: rs.i32) => rs.Result<rs.i32, rs.JsValue>): rs.JsClosure {
-	return rs.jsClosure(t, false, (f: (a0: rs.i32) => rs.Result<rs.i32, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(rs.jsToI32(args[0]))), rs.drop);
+	const _2: (a0: rs.i32) => rs.Result<rs.i32, rs.JsValue> = t;
+	return rs.jsClosure(_2, false, (f: (a0: rs.i32) => rs.Result<rs.i32, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(rs.jsToI32(args[0]))), rs.drop);
 }
 
 /**
@@ -212,7 +215,8 @@ export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_i32_Res
  * an associated lifetime (defaults to immutable `Fn`).
  */
 export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_u32_wasm_bindgen_JsValue_harness_closures_closure2(t: (a0: rs.u32) => rs.JsValue): rs.JsClosure {
-	return rs.jsClosure(t, false, (f: (a0: rs.u32) => rs.JsValue, args: unknown[]) => f(rs.jsToU32(args[0])), rs.drop);
+	const _2: (a0: rs.u32) => rs.JsValue = t;
+	return rs.jsClosure(_2, false, (f: (a0: rs.u32) => rs.JsValue, args: unknown[]) => f(rs.jsToU32(args[0])), rs.drop);
 }
 
 /**
@@ -232,7 +236,8 @@ export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_u32_was
  * an associated lifetime (defaults to immutable `Fn`).
  */
 export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_unit_u32_harness_closures_closure4(t: () => rs.u32): rs.JsClosure {
-	return rs.jsClosure(t, false, (f: () => rs.u32, _args: unknown[]) => f(), rs.drop);
+	const _2: () => rs.u32 = t;
+	return rs.jsClosure(_2, false, (f: () => rs.u32, _args: unknown[]) => f(), rs.drop);
 }
 
 /**
@@ -252,7 +257,8 @@ export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_unit_u32_harne
  * an associated lifetime (defaults to immutable `Fn`).
  */
 export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_unit_u32_harness_closures_closure5(t: () => rs.u32): rs.JsClosure {
-	return rs.jsClosure(t, false, (f: () => rs.u32, _args: unknown[]) => f(), rs.drop);
+	const _2: () => rs.u32 = t;
+	return rs.jsClosure(_2, false, (f: () => rs.u32, _args: unknown[]) => f(), rs.drop);
 }
 
 /**
@@ -371,7 +377,8 @@ export function borrowMutAssertUnwindSafe$wasm_bindgen_prelude_ScopedClosure_dyn
  * and will be removed in the future.
  */
 export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_String_String_harness_closures_closure6_String_String(fnOnce: (a0: rs.String) => rs.String): rs.JsClosure {
-	return rs.jsClosure(intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_String_String_String_String_harness_closures_closure6(fnOnce), true, (f: (a0: rs.String) => rs.String, args: unknown[]) => rs.jsString(f(rs.jsToString(args[0]))), rs.drop);
+	const _2: (a0: rs.String) => rs.String = intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_String_String_String_String_harness_closures_closure6(fnOnce);
+	return rs.jsClosure(_2, true, (f: (a0: rs.String) => rs.String, args: unknown[]) => rs.jsString(f(rs.jsToString(args[0]))), rs.drop);
 }
 
 /**
@@ -407,7 +414,8 @@ export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_Str
  * and will be removed in the future.
  */
 export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64_wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_A_R_A_R_T_into_js_function_closure0_harness_closures_closure7_f64_f64_f64_f64(fnOnce: (a0: rs.f64) => rs.f64): rs.JsClosure {
-	return rs.jsClosure(intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_f64_f64_f64_f64_wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_A_R_A_R_T_into_js_function_closure0_harness_closures_closure7_f64_f64(fnOnce), true, (f: (a0: rs.f64) => rs.f64, args: unknown[]) => f(rs.jsToF64(args[0])), rs.drop);
+	const _2: (a0: rs.f64) => rs.f64 = intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_f64_f64_f64_f64_wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_A_R_A_R_T_into_js_function_closure0_harness_closures_closure7_f64_f64(fnOnce);
+	return rs.jsClosure(_2, true, (f: (a0: rs.f64) => rs.f64, args: unknown[]) => f(rs.jsToF64(args[0])), rs.drop);
 }
 
 /**
@@ -443,7 +451,8 @@ export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64
  * and will be removed in the future.
  */
 export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_js_sys_Undefined_js_sys_Undefined_Result_unit_wasm_bindgen_JsError(fnOnce: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>): rs.JsClosure {
-	return rs.jsClosure(intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_js_sys_Undefined(fnOnce), true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
+	const _2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_js_sys_Undefined_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_js_sys_Undefined(fnOnce);
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
 }
 
 /**
@@ -479,7 +488,8 @@ export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_js_
  * and will be removed in the future.
  */
 export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_wasm_bindgen_JsValue_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(fnOnce: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>): rs.JsClosure {
-	return rs.jsClosure(intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_wasm_bindgen_JsValue(fnOnce), true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
+	const _2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_wasm_bindgen_JsValue(fnOnce);
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
 }
 
 /**
@@ -515,7 +525,8 @@ export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_was
  * and will be removed in the future.
  */
 export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_js_sys_Undefined_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(fnOnce: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>): rs.JsClosure {
-	return rs.jsClosure(intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_js_sys_Undefined(fnOnce), true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
+	const _2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_js_sys_Undefined(fnOnce);
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
 }
 
 /**
@@ -551,7 +562,8 @@ export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_was
  * and will be removed in the future.
  */
 export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(fnOnce: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>): rs.JsClosure {
-	return rs.jsClosure(intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue(fnOnce), true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
+	const _2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue(fnOnce);
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
 }
 
 /**
@@ -587,7 +599,8 @@ export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_was
  * and will be removed in the future.
  */
 export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoEncoderSupport_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(fnOnce: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>): rs.JsClosure {
-	return rs.jsClosure(intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoEncoderSupport(fnOnce), true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
+	const _2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoEncoderSupport(fnOnce);
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
 }
 
 /**
@@ -623,7 +636,8 @@ export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_was
  * and will be removed in the future.
  */
 export function once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError(fnOnce: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>): rs.JsClosure {
-	return rs.jsClosure(intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport(fnOnce), true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
+	const _2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_web_sys_VideoEncoderSupport_Result_unit_wasm_bindgen_JsError_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport(fnOnce);
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>, args: unknown[]) => rs.jsReturn(f(args[0] as rs.JsValue)), rs.drop);
 }
 
 /**

@@ -24,7 +24,13 @@ export function fmt$fmt_Debug(self: EncodedFrame, f: rs.Formatter): rs.Result<un
 	const _7: rs.DebugStruct = rs.fmtDebugStruct(f, "EncodedFrame");
 	const _9: string = "payload";
 	const _12: rs.usize = self.payload.length;
-	return rs.debugStructFinish(rs.debugStructField(rs.debugStructField(rs.debugStructField(_7, _9, (f: rs.Formatter) => rs.usizeDebug(_12, f)), "timestamp", (f: rs.Formatter) => rs.durationDebug(self.timestamp, f)), "keyframe", (f: rs.Formatter) => rs.fmtBool(self.keyframe, f)));
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(_12, f);
+	const _5: rs.DebugStruct = rs.debugStructField(_7, _9, _10);
+	const _15: rs.Fmt = (f: rs.Formatter) => rs.durationDebug(self.timestamp, f);
+	const _4: rs.DebugStruct = rs.debugStructField(_5, "timestamp", _15);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(self.keyframe, f);
+	const _3: rs.DebugStruct = rs.debugStructField(_4, "keyframe", _18);
+	return rs.debugStructFinish(_3);
 }
 
 export function from$convert_From_web_sys_EncodedVideoChunk(chunk: rs.JsValue): EncodedFrame {
@@ -32,8 +38,14 @@ export function from$convert_From_web_sys_EncodedVideoChunk(chunk: rs.JsValue): 
 	const payload: rs.BytesMut = rs.bytesMutWithCapacity(size);
 	rs.bytesMutResize(payload, size, 0);
 	const _11: rs.ByteSlice = rs.bytesMutView(payload);
-	rs.resultUnwrap(rs.jsCatch(() => rs.jsAny(chunk).copyTo(rs.byteSliceView(_11)), (_item: unknown) => undefined, false) as rs.Result<undefined, rs.JsValue>, (value: rs.JsValue, f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(value, f));
-	return new EncodedFrame(rs.bytesMutFreeze(payload), rs.durationFromMicros(rs.u64FromF64(rs.jsToF64(rs.jsAny(chunk).timestamp))), EncodedVideoChunkType.eq$cmp_PartialEq(rs.jsToEnum(["Key", "Delta", "__Invalid"], ["key", "delta"], rs.jsAny(chunk).type) as EncodedVideoChunkType.EncodedVideoChunkType, "Key" as EncodedVideoChunkType.EncodedVideoChunkType));
+	const _9: rs.Result<undefined, rs.JsValue> = rs.jsCatch(() => rs.jsAny(chunk).copyTo(rs.byteSliceView(_11)), (_item: unknown) => undefined, false) as rs.Result<undefined, rs.JsValue>;
+	rs.resultUnwrap(_9, (value: rs.JsValue, f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(value, f));
+	const _14: rs.BytesMut = payload;
+	const _13: rs.ByteSlice = rs.bytesMutFreeze(_14);
+	const _16: rs.u64 = rs.u64FromF64(rs.jsToF64(rs.jsAny(chunk).timestamp));
+	const _15: rs.Duration = rs.durationFromMicros(_16);
+	const _21: EncodedVideoChunkType.EncodedVideoChunkType = rs.jsToEnum(["Key", "Delta", "__Invalid"], ["key", "delta"], rs.jsAny(chunk).type) as EncodedVideoChunkType.EncodedVideoChunkType;
+	return new EncodedFrame(_13, _15, EncodedVideoChunkType.eq$cmp_PartialEq(_21, "Key" as EncodedVideoChunkType.EncodedVideoChunkType));
 }
 
 //# sourceMappingURL=encoder.EncodedFrame.ts.map

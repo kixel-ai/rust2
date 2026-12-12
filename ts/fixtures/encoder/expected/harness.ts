@@ -50,7 +50,8 @@ export class runFuture$closure0 {
 				if (this.#state === 0) {
 					this.#out = rs.stringNew();
 					closures(this.#out);
-					this.#awaitee = new futuresFuture(this.#out);
+					const _6: rs.Future<undefined> = new futuresFuture(this.#out);
+					this.#awaitee = _6;
 				} else if (this.#state === 1) {
 					rs.asyncFnResumed();
 				} else if (this.#state !== 3) {
@@ -59,25 +60,37 @@ export class runFuture$closure0 {
 					}
 					break b0;
 				}
-				if (this.#awaitee.poll(_2) !== rs.Pending) {
+				const _9: rs.Future<undefined> = this.#awaitee;
+				const _11: rs.Context = _2;
+				const _8: rs.Poll<undefined> = _9.poll(_11);
+				if (_8 !== rs.Pending) {
 					rs.drop(this.#awaitee);
-					this.#awaitee = new encodeFuture(this.#out);
+					const _17: rs.Future<undefined> = new encodeFuture(this.#out);
+					this.#awaitee = _17;
 				} else {
 					this.#state = 3;
 					return rs.Pending;
 				}
 			}
-			if (this.#awaitee.poll(_2) !== rs.Pending) {
+			const _20: rs.Future<undefined> = this.#awaitee;
+			const _22: rs.Context = _2;
+			const _19: rs.Poll<undefined> = _20.poll(_22);
+			if (_19 !== rs.Pending) {
 				rs.drop(this.#awaitee);
-				this.#awaitee = new failureFuture(this.#out);
+				const _28: rs.Future<undefined> = new failureFuture(this.#out);
+				this.#awaitee = _28;
 			} else {
 				this.#state = 4;
 				return rs.Pending;
 			}
 		}
-		if (this.#awaitee.poll(_2) !== rs.Pending) {
+		const _31: rs.Future<undefined> = this.#awaitee;
+		const _33: rs.Context = _2;
+		const _30: rs.Poll<undefined> = _31.poll(_33);
+		if (_30 !== rs.Pending) {
 			rs.drop(this.#awaitee);
-			const _0: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = rs.Ok(wasm_bindgen_from$convert_From_String_wasm_bindgen_JsValue(this.#out));
+			const _39: rs.String = this.#out;
+			const _0: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = rs.Ok(wasm_bindgen_from$convert_From_String_wasm_bindgen_JsValue(_39));
 			this.#state = 1;
 			return _0;
 		}
@@ -93,62 +106,90 @@ export class runFuture$closure0 {
 export function text(v: rs.JsValue): rs.String {
 	const _2: rs.JsValue | rs.None = dynRef$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(v);
 	if (_2 === rs.None) {
-		return rs.fmtFormat([(f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(v, f)]);
+		const args6 = [(f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(v, f)];
+		const _19: rs.String = rs.fmtFormat([args6[0]]);
+		return _19;
 	}
-	const _9: rs.String = js_sys_from$convert_From_js_sys_JsString_String(rs.jsAny(_2).name as rs.JsValue);
-	const _12: rs.String = js_sys_from$convert_From_js_sys_JsString_String(rs.jsAny(_2).message as rs.JsValue);
-	const args5 = [(f: rs.Formatter) => rs.fmtPad(f, _9.v), (f: rs.Formatter) => rs.fmtPad(f, _12.v)];
-	return rs.fmtFormat([args5[0], ": ", args5[1]]);
+	const _10: rs.JsValue = rs.jsAny(_2).name as rs.JsValue;
+	const _9: rs.String = js_sys_from$convert_From_js_sys_JsString_String(_10);
+	const _13: rs.JsValue = rs.jsAny(_2).message as rs.JsValue;
+	const _12: rs.String = js_sys_from$convert_From_js_sys_JsString_String(_13);
+	const _15: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _9.v);
+	const args5 = [_15, (f: rs.Formatter) => rs.fmtPad(f, _12.v)];
+	const _5: rs.String = rs.fmtFormat([args5[0], ": ", args5[1]]);
+	return _5;
 }
 
 /** What a call of a JS function gave, or threw. */
 export function called(r: rs.Result<rs.JsValue, rs.JsValue>): rs.String {
 	if (r.ok) {
-		const part2 = text(r.value);
-		return rs.fmtFormat(["ok ", (f: rs.Formatter) => rs.fmtPad(f, part2.v)]);
+		const v: rs.JsValue = r.value;
+		const part2 = text(v);
+		const args6 = [(f: rs.Formatter) => rs.fmtPad(f, part2.v)];
+		const _4: rs.String = rs.fmtFormat(["ok ", args6[0]]);
+		return _4;
 	}
-	const part = text(r.error);
-	return rs.fmtFormat(["threw ", (f: rs.Formatter) => rs.fmtPad(f, part.v)]);
+	const e: rs.JsValue = r.error;
+	const part = text(e);
+	const args5 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
+	const _15: rs.String = rs.fmtFormat(["threw ", args5[0]]);
+	return _15;
 }
 
 /** The function a closure is, to call from Rust as JS does. */
 export function function_$dyn_ops_FnMut_tuple1_String_String(c: rs.JsClosure): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(c);
+	const _3: rs.JsValue = c;
+	const _2: rs.JsValue = _3;
+	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_2);
 }
 
 /** The function a closure is, to call from Rust as JS does. */
 export function function_$dyn_ops_FnMut_tuple1_u32_u32(c: rs.JsClosure): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(c);
+	const _3: rs.JsValue = c;
+	const _2: rs.JsValue = _3;
+	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_2);
 }
 
 /** The function a closure is, to call from Rust as JS does. */
 export function function_$dyn_ops_FnMut_tuple1_u32_unit(c: rs.JsClosure): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(c);
+	const _3: rs.JsValue = c;
+	const _2: rs.JsValue = _3;
+	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_2);
 }
 
 /** The function a closure is, to call from Rust as JS does. */
 export function function_$dyn_ops_FnMut_tuple1_u32_wasm_bindgen_JsValue(c: rs.JsClosure): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(c);
+	const _3: rs.JsValue = c;
+	const _2: rs.JsValue = _3;
+	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_2);
 }
 
 /** The function a closure is, to call from Rust as JS does. */
 export function function_$dyn_ops_FnMut_unit_String(c: rs.JsClosure): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(c);
+	const _3: rs.JsValue = c;
+	const _2: rs.JsValue = _3;
+	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_2);
 }
 
 /** The function a closure is, to call from Rust as JS does. */
 export function function_$dyn_ops_Fn_tuple1_i32_Result_i32_wasm_bindgen_JsValue(c: rs.JsClosure): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(c);
+	const _3: rs.JsValue = c;
+	const _2: rs.JsValue = _3;
+	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_2);
 }
 
 /** The function a closure is, to call from Rust as JS does. */
 export function function_$dyn_ops_Fn_tuple1_u32_wasm_bindgen_JsValue(c: rs.JsClosure): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(c);
+	const _3: rs.JsValue = c;
+	const _2: rs.JsValue = _3;
+	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_2);
 }
 
 /** The function a closure is, to call from Rust as JS does. */
 export function function_$dyn_ops_Fn_unit_u32(c: rs.JsClosure): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(c);
+	const _3: rs.JsValue = c;
+	const _2: rs.JsValue = _3;
+	return uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_2);
 }
 
 /** Log `line`, made before the log is borrowed: what made it may log too. */
@@ -162,113 +203,170 @@ export function note(log: rs.RefCell<rs.Vec<rs.String>>, line: rs.String): void 
 export function counted(): rs.JsValue {
 	const _3: rs.JsValue = new (rs.jsGlobal("Function"))("return { n: 0, valueOf() { this.n += 1; return 7; } };") as rs.JsValue;
 	const _6: rs.JsValue = null;
-	return rs.resultUnwrap(rs.jsCatch(() => rs.jsAny(_3).call(_6), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>, (value: rs.JsValue, f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(value, f));
+	const _1: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(_3).call(_6), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	return rs.resultUnwrap(_1, (value: rs.JsValue, f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(value, f));
 }
 
 export function closures(out: rs.String): void {
-	const log: rs.Arc<rs.RefCell<rs.Vec<rs.String>>> = new rs.Arc(new rs.RefCell(new rs.Vec()));
+	const sum: rs.Place<rs.u32> = { v: undefined as never };
+	const _4: rs.Vec<rs.String> = new rs.Vec();
+	const _3: rs.RefCell<rs.Vec<rs.String>> = new rs.RefCell(_4);
+	const log: rs.Arc<rs.RefCell<rs.Vec<rs.String>>> = new rs.Arc(_3);
 	let captured: rs.u32 = 0;
-	const counter: rs.JsClosure = closure_wrap$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_u32_dyn_ops_FnMut_tuple1_u32_u32((x: rs.u32): rs.u32 => {
+	const _6: (a0: rs.u32) => rs.u32 = (x: rs.u32): rs.u32 => {
 		captured = rs.u32Add(captured, 1);
 		return rs.u32Add(rs.u32Mul(x, 2), captured);
-	});
+	};
+	const counter: rs.JsClosure = closure_wrap$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_u32_dyn_ops_FnMut_tuple1_u32_u32(_6);
 	const f: rs.JsValue = function_$dyn_ops_FnMut_tuple1_u32_u32(counter);
-	const _20: rs.JsValue = null;
 	const _22: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(3);
-	const part = called(rs.jsCatch(() => rs.jsAny(f).call(_20, _22), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["counter ", (f: rs.Formatter) => rs.fmtPad(f, part.v), "\n"]), rs.fmtErrorDebug);
-	const _36: rs.JsValue = null;
+	const _20: rs.JsValue = null;
+	const _17: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f).call(_20, _22), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part = called(_17);
+	const args47 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
+	const _12: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["counter ", args47[0], "\n"]);
+	rs.resultUnwrap(_12, rs.fmtErrorDebug);
 	const _38: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(4);
-	const part2 = called(rs.jsCatch(() => rs.jsAny(f).call(_36, _38), (item2: unknown) => item2 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["counter ", (f: rs.Formatter) => rs.fmtPad(f, part2.v), "\n"]), rs.fmtErrorDebug);
-	const _52: rs.JsValue = null;
+	const _36: rs.JsValue = null;
+	const _33: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f).call(_36, _38), (item2: unknown) => item2 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part2 = called(_33);
+	const args48 = [(f: rs.Formatter) => rs.fmtPad(f, part2.v)];
+	const _28: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["counter ", args48[0], "\n"]);
+	rs.resultUnwrap(_28, rs.fmtErrorDebug);
 	const _54: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("x");
-	const part3 = called(rs.jsCatch(() => rs.jsAny(f).call(_52, _54), (item3: unknown) => item3 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["counter ", (f: rs.Formatter) => rs.fmtPad(f, part3.v), "\n"]), rs.fmtErrorDebug);
+	const _52: rs.JsValue = null;
+	const _49: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f).call(_52, _54), (item3: unknown) => item3 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part3 = called(_49);
+	const args49 = [(f: rs.Formatter) => rs.fmtPad(f, part3.v)];
+	const _44: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["counter ", args49[0], "\n"]);
+	rs.resultUnwrap(_44, rs.fmtErrorDebug);
 	counter[Symbol.dispose]();
-	const _70: rs.JsValue = null;
 	const _72: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(3);
-	const part4 = called(rs.jsCatch(() => rs.jsAny(f).call(_70, _72), (item4: unknown) => item4 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["dropped ", (f: rs.Formatter) => rs.fmtPad(f, part4.v), "\n"]), rs.fmtErrorDebug);
-	const _81: rs.JsValue = null;
+	const _70: rs.JsValue = null;
+	const _67: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f).call(_70, _72), (item4: unknown) => item4 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part4 = called(_67);
+	const args50 = [(f: rs.Formatter) => rs.fmtPad(f, part4.v)];
+	const _62: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["dropped ", args50[0], "\n"]);
+	rs.resultUnwrap(_62, rs.fmtErrorDebug);
 	const _83: rs.JsValue = wasm_bindgen_from$convert_From_u64_wasm_bindgen_JsValue(1);
-	const part5 = called(rs.jsCatch(() => rs.jsAny(f).call(_81, _83), (item5: unknown) => item5 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["dropped bigint ", (f: rs.Formatter) => rs.fmtPad(f, part5.v), "\n"]), rs.fmtErrorDebug);
+	const _81: rs.JsValue = null;
+	const _78: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f).call(_81, _83), (item5: unknown) => item5 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part5 = called(_78);
+	const args51 = [(f: rs.Formatter) => rs.fmtPad(f, part5.v)];
+	const _85: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["dropped bigint ", args51[0], "\n"]);
+	rs.resultUnwrap(_85, rs.fmtErrorDebug);
 	const counted_: rs.JsValue = counted();
 	const _103: rs.JsValue = null;
-	const part6 = called(rs.jsCatch(() => rs.jsAny(f).call(_103, counted_), (item6: unknown) => item6 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["dropped object ", (f: rs.Formatter) => rs.fmtPad(f, part6.v), "\n"]), rs.fmtErrorDebug);
+	const _100: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f).call(_103, counted_), (item6: unknown) => item6 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part6 = called(_100);
+	const args52 = [(f: rs.Formatter) => rs.fmtPad(f, part6.v)];
+	const _95: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["dropped object ", args52[0], "\n"]);
+	rs.resultUnwrap(_95, rs.fmtErrorDebug);
 	const _112: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("n");
-	const part7 = called(rs.jsCatch(() => rs.jsGlobal("Reflect").get(counted_, _112), (item7: unknown) => item7 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["dropped coerced ", (f: rs.Formatter) => rs.fmtPad(f, part7.v), "\n"]), rs.fmtErrorDebug);
-	const again: rs.Arc<rs.RefCell<rs.JsValue | rs.None>> = new rs.Arc(new rs.RefCell(rs.None as rs.JsValue | rs.None));
+	const n: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsGlobal("Reflect").get(counted_, _112), (item7: unknown) => item7 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part7 = called(n);
+	const args53 = [(f: rs.Formatter) => rs.fmtPad(f, part7.v)];
+	const _115: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["dropped coerced ", args53[0], "\n"]);
+	rs.resultUnwrap(_115, rs.fmtErrorDebug);
+	const _125: rs.RefCell<rs.JsValue | rs.None> = new rs.RefCell(rs.None as rs.JsValue | rs.None);
+	const again: rs.Arc<rs.RefCell<rs.JsValue | rs.None>> = new rs.Arc(_125);
 	const captured2 = rs.arcClone(again);
-	const reentrant: rs.JsClosure = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_wasm_bindgen_JsValue_harness_closures_closure1(rs.closure((x2: rs.u32): rs.JsValue => {
+	const _130: (a0: rs.u32) => rs.JsValue = rs.closure((x2: rs.u32): rs.JsValue => {
 		if (x2 === 0) {
 			return wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("bottom");
 		}
-		const _10: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrow(captured2.value);
-		const _65: rs.JsValue = rs.optionUnwrap(_10.value, rs.None);
+		const _11: rs.RefCell<rs.JsValue | rs.None> = captured2.value;
+		const _10: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrow(_11);
+		const _82: rs.JsValue | rs.None = _10.value;
+		const _77: rs.JsValue | rs.None = _82;
+		const _65: rs.JsValue = rs.optionUnwrap(_77, rs.None);
+		const _172: rs.u32 = rs.u32Sub(x2, 1);
+		const _163: rs.JsValue = wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(_172);
 		const _142: rs.JsValue = null;
-		const _163: rs.JsValue = wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(rs.u32Sub(x2, 1));
-		const _02: rs.JsValue = wasm_bindgen_from$convert_From_String_wasm_bindgen_JsValue(called(rs.jsCatch(() => rs.jsAny(_65).call(_142, _163), (item8: unknown) => item8 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>));
+		const _53: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(_65).call(_142, _163), (item8: unknown) => item8 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+		const _46: rs.String = called(_53);
+		const _02: rs.JsValue = wasm_bindgen_from$convert_From_String_wasm_bindgen_JsValue(_46);
 		rs.refRelease(_10);
 		return _02;
 	}, (): void => {
 		captured2[Symbol.dispose]();
-	}));
+	});
+	const reentrant: rs.JsClosure = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_wasm_bindgen_JsValue_harness_closures_closure1(_130);
 	const _131: rs.JsValue | rs.None = function_$dyn_ops_FnMut_tuple1_u32_wasm_bindgen_JsValue(reentrant);
-	const _136: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrowMut(again.value);
+	const _137: rs.RefCell<rs.JsValue | rs.None> = again.value;
+	const _136: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrowMut(_137);
 	_136.value = _131;
 	rs.refMutRelease(_136);
 	const _147: rs.JsValue = function_$dyn_ops_FnMut_tuple1_u32_wasm_bindgen_JsValue(reentrant);
-	const _150: rs.JsValue = null;
 	const _152: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(1);
-	const part8 = called(rs.jsCatch(() => rs.jsAny(_147).call(_150, _152), (item9: unknown) => item9 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["fn mut ", (f: rs.Formatter) => rs.fmtPad(f, part8.v), "\n"]), rs.fmtErrorDebug);
+	const _150: rs.JsValue = null;
+	const _145: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(_147).call(_150, _152), (item9: unknown) => item9 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part8 = called(_145);
+	const args54 = [(f: rs.Formatter) => rs.fmtPad(f, part8.v)];
+	const _140: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["fn mut ", args54[0], "\n"]);
+	rs.resultUnwrap(_140, rs.fmtErrorDebug);
 	const captured3 = rs.arcClone(again);
-	const shared: rs.JsClosure = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_u32_wasm_bindgen_JsValue_harness_closures_closure2(rs.closure((x3: rs.u32): rs.JsValue => {
+	const _160: (a0: rs.u32) => rs.JsValue = rs.closure((x3: rs.u32): rs.JsValue => {
 		if (x3 === 0) {
 			return wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("bottom");
 		}
-		const _102: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrow(captured3.value);
-		const _68: rs.JsValue = rs.optionUnwrap(_102.value, rs.None);
+		const _114: rs.RefCell<rs.JsValue | rs.None> = captured3.value;
+		const _102: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrow(_114);
+		const _84: rs.JsValue | rs.None = _102.value;
+		const _79: rs.JsValue | rs.None = _84;
+		const _68: rs.JsValue = rs.optionUnwrap(_79, rs.None);
+		const _173: rs.u32 = rs.u32Sub(x3, 1);
+		const _165: rs.JsValue = wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(_173);
 		const _143: rs.JsValue = null;
-		const _165: rs.JsValue = wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(rs.u32Sub(x3, 1));
-		const _03: rs.JsValue = wasm_bindgen_from$convert_From_String_wasm_bindgen_JsValue(called(rs.jsCatch(() => rs.jsAny(_68).call(_143, _165), (item10: unknown) => item10 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>));
+		const _56: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(_68).call(_143, _165), (item10: unknown) => item10 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+		const _47: rs.String = called(_56);
+		const _03: rs.JsValue = wasm_bindgen_from$convert_From_String_wasm_bindgen_JsValue(_47);
 		rs.refRelease(_102);
 		return _03;
 	}, (): void => {
 		captured3[Symbol.dispose]();
-	}));
+	});
+	const shared: rs.JsClosure = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_u32_wasm_bindgen_JsValue_harness_closures_closure2(_160);
 	const _161: rs.JsValue | rs.None = function_$dyn_ops_Fn_tuple1_u32_wasm_bindgen_JsValue(shared);
-	const _166: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrowMut(again.value);
+	const _167: rs.RefCell<rs.JsValue | rs.None> = again.value;
+	const _166: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrowMut(_167);
 	_166.value = _161;
 	rs.refMutRelease(_166);
 	const _177: rs.JsValue = function_$dyn_ops_Fn_tuple1_u32_wasm_bindgen_JsValue(shared);
-	const _180: rs.JsValue = null;
 	const _182: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(2);
-	const part9 = called(rs.jsCatch(() => rs.jsAny(_177).call(_180, _182), (item11: unknown) => item11 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["fn ", (f: rs.Formatter) => rs.fmtPad(f, part9.v), "\n"]), rs.fmtErrorDebug);
-	const _190: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrowMut(again.value);
+	const _180: rs.JsValue = null;
+	const _175: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(_177).call(_180, _182), (item11: unknown) => item11 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part9 = called(_175);
+	const args55 = [(f: rs.Formatter) => rs.fmtPad(f, part9.v)];
+	const _170: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["fn ", args55[0], "\n"]);
+	rs.resultUnwrap(_170, rs.fmtErrorDebug);
+	const _191: rs.RefCell<rs.JsValue | rs.None> = again.value;
+	const _190: rs.RefCell<rs.JsValue | rs.None> = rs.refCellBorrowMut(_191);
 	_190.value = rs.None;
 	rs.refMutRelease(_190);
-	lib_drop$tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_wasm_bindgen_JsValue_wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_u32_wasm_bindgen_JsValue([reentrant, shared] as [rs.JsClosure, rs.JsClosure]);
-	const held: rs.Arc<rs.RefCell<rs.JsClosure | undefined>> = new rs.Arc(new rs.RefCell(undefined as rs.JsClosure | undefined));
-	const _201: [rs.Arc<rs.RefCell<rs.JsClosure | undefined>>, Noisy.Noisy, rs.Arc<rs.RefCell<rs.Vec<rs.String>>>] = [rs.arcClone(held), new Noisy.Noisy(rs.arcClone(log), "self"), rs.arcClone(log)];
-	const inner3: rs.Arc<rs.RefCell<rs.JsClosure | undefined>> = _201[0];
-	const noisy: Noisy.Noisy = _201[1];
+	const _194: [rs.JsClosure, rs.JsClosure] = [reentrant, shared];
+	lib_drop$tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_wasm_bindgen_JsValue_wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_u32_wasm_bindgen_JsValue(_194);
+	const _196: rs.RefCell<rs.JsClosure | undefined> = new rs.RefCell(undefined as rs.JsClosure | undefined);
+	const held: rs.Arc<rs.RefCell<rs.JsClosure | undefined>> = new rs.Arc(_196);
+	const _202: rs.Arc<rs.RefCell<rs.JsClosure | undefined>> = rs.arcClone(held);
+	const _204: Noisy.Noisy = new Noisy.Noisy(rs.arcClone(log), "self");
+	const _201: [rs.Arc<rs.RefCell<rs.JsClosure | undefined>>, Noisy.Noisy, rs.Arc<rs.RefCell<rs.Vec<rs.String>>>] = [_202, _204, rs.arcClone(log)];
+	const inner3: rs.Arc<rs.RefCell<rs.JsClosure | undefined>> = _202;
+	const noisy: Noisy.Noisy = _204;
 	const logged: rs.Arc<rs.RefCell<rs.Vec<rs.String>>> = _201[2];
 	const captured4 = noisy;
 	const captured5 = inner3;
 	const captured6 = logged;
 	const _209: rs.JsClosure | undefined = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_unit_String_harness_closures_closure3(rs.closure((): rs.String => {
-		const _69: rs.RefCell<rs.JsClosure | undefined> = rs.refCellBorrowMut(captured5.value);
+		const _710: rs.RefCell<rs.JsClosure | undefined> = captured5.value;
+		const _69: rs.RefCell<rs.JsClosure | undefined> = rs.refCellBorrowMut(_710);
 		const taken = _69.value;
 		_69.value = undefined;
-		rs.drop(taken);
+		const _39: rs.JsClosure | undefined = taken;
+		rs.drop(_39);
 		rs.refMutRelease(_69);
-		const _124: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(captured6.value);
+		const _133: rs.RefCell<rs.Vec<rs.String>> = captured6.value;
+		const _124: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_133);
 		const _153: rs.String = rs.stringFrom("taken");
 		_124.value.items.push(_153);
 		rs.refMutRelease(_124);
@@ -278,123 +376,199 @@ export function closures(out: rs.String): void {
 		captured5[Symbol.dispose]();
 		captured6[Symbol.dispose]();
 	}));
-	const _214: rs.RefCell<rs.JsClosure | undefined> = rs.refCellBorrowMut(held.value);
+	const _215: rs.RefCell<rs.JsClosure | undefined> = held.value;
+	const _214: rs.RefCell<rs.JsClosure | undefined> = rs.refCellBorrowMut(_215);
 	rs.drop(_214.value);
 	_214.value = _209;
 	rs.refMutRelease(_214);
-	const _222: rs.RefCell<rs.JsClosure | undefined> = rs.refCellBorrow(held.value);
-	const f2: rs.JsValue = function_$dyn_ops_FnMut_unit_String(rs.optionUnwrap(_222.value));
+	const _223: rs.RefCell<rs.JsClosure | undefined> = held.value;
+	const _222: rs.RefCell<rs.JsClosure | undefined> = rs.refCellBorrow(_223);
+	const _220: rs.JsClosure | undefined = _222.value;
+	const _219: rs.JsClosure | undefined = _220;
+	const _218: rs.JsClosure = rs.optionUnwrap(_219);
+	const f2: rs.JsValue = function_$dyn_ops_FnMut_unit_String(_218);
 	rs.refRelease(_222);
+	const _226: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const _232: rs.JsValue = null;
-	note(log.value, called(rs.jsCatch(() => rs.jsAny(f2).call(_232), (item12: unknown) => item12 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>));
+	const _229: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f2).call(_232), (item12: unknown) => item12 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const _228: rs.String = called(_229);
+	note(_226, _228);
+	const _234: rs.RefCell<rs.Vec<rs.String>> = log.value;
 	const _240: rs.JsValue = null;
-	note(log.value, called(rs.jsCatch(() => rs.jsAny(f2).call(_240), (item13: unknown) => item13 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>));
+	const _237: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f2).call(_240), (item13: unknown) => item13 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const _236: rs.String = called(_237);
+	note(_234, _236);
 	const noisy2: Noisy.Noisy = new Noisy.Noisy(rs.arcClone(log), "forgotten");
-	const f3: rs.JsValue = function_$dyn_ops_Fn_unit_u32(closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_unit_u32_harness_closures_closure4((): rs.u32 => {
+	const _245: () => rs.u32 = (): rs.u32 => {
 		return rs.stringLen(noisy2._1) as rs.u32;
-	}));
+	};
+	const forgotten: rs.JsClosure = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_unit_u32_harness_closures_closure4(_245);
+	const f3: rs.JsValue = function_$dyn_ops_Fn_unit_u32(forgotten);
 	undefined;
-	const _261: rs.JsValue = null;
 	const _250: rs.RefCell<rs.Vec<rs.String>> = log.value;
-	const part10 = called(rs.jsCatch(() => rs.jsAny(f3).call(_261), (item14: unknown) => item14 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	note(_250, rs.fmtFormat(["forgotten ", (f: rs.Formatter) => rs.fmtPad(f, part10.v)]));
+	const _261: rs.JsValue = null;
+	const _258: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f3).call(_261), (item14: unknown) => item14 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part10 = called(_258);
+	const args56 = [(f: rs.Formatter) => rs.fmtPad(f, part10.v)];
+	const _253: rs.String = rs.fmtFormat(["forgotten ", args56[0]]);
+	const _252: rs.String = _253;
+	note(_250, _252);
 	const noisy3: Noisy.Noisy = new Noisy.Noisy(rs.arcClone(log), "leaked");
-	const f4: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_unit_u32_harness_closures_closure5((): rs.u32 => {
+	const _272: () => rs.u32 = (): rs.u32 => {
 		return rs.stringLen(noisy3._1) as rs.u32;
-	}));
-	const _285: rs.JsValue = null;
+	};
+	const _271: rs.JsClosure = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_unit_u32_harness_closures_closure5(_272);
+	const _270: rs.JsValue = _271;
+	const f4: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_270);
 	const _274: rs.RefCell<rs.Vec<rs.String>> = log.value;
-	const part11 = called(rs.jsCatch(() => rs.jsAny(f4).call(_285), (item15: unknown) => item15 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	note(_274, rs.fmtFormat(["leaked ", (f: rs.Formatter) => rs.fmtPad(f, part11.v)]));
+	const _285: rs.JsValue = null;
+	const _282: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f4).call(_285), (item15: unknown) => item15 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part11 = called(_282);
+	const args57 = [(f: rs.Formatter) => rs.fmtPad(f, part11.v)];
+	const _277: rs.String = rs.fmtFormat(["leaked ", args57[0]]);
+	const _276: rs.String = _277;
+	note(_274, _276);
 	const captured7 = new Noisy.Noisy(rs.arcClone(log), "once");
 	const once: rs.JsClosure = once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_String_String_harness_closures_closure6_String_String(rs.closure((s: rs.String): rs.String => {
-		return rs.fmtFormat([(f: rs.Formatter) => rs.fmtPad(f, s.v), "!"]);
+		const args60 = [(f: rs.Formatter) => rs.fmtPad(f, s.v)];
+		const _310: rs.String = rs.fmtFormat([args60[0], "!"]);
+		return _310;
 	}, (): void => {
 		captured7[Symbol.dispose]();
 	}));
 	const f5: rs.JsValue = function_$dyn_ops_FnMut_tuple1_String_String(once);
 	const _298: rs.RefCell<rs.Vec<rs.String>> = log.value;
-	const _309: rs.JsValue = null;
 	const _311: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("a");
-	const part12 = called(rs.jsCatch(() => rs.jsAny(f5).call(_309, _311), (item16: unknown) => item16 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	note(_298, rs.fmtFormat(["once ", (f: rs.Formatter) => rs.fmtPad(f, part12.v)]));
+	const _309: rs.JsValue = null;
+	const _306: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f5).call(_309, _311), (item16: unknown) => item16 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part12 = called(_306);
+	const args61 = [(f: rs.Formatter) => rs.fmtPad(f, part12.v)];
+	const _301: rs.String = rs.fmtFormat(["once ", args61[0]]);
+	const _300: rs.String = _301;
+	note(_298, _300);
 	const _318: rs.RefCell<rs.Vec<rs.String>> = log.value;
-	const _329: rs.JsValue = null;
 	const _331: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("b");
-	const part13 = called(rs.jsCatch(() => rs.jsAny(f5).call(_329, _331), (item17: unknown) => item17 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	note(_318, rs.fmtFormat(["once ", (f: rs.Formatter) => rs.fmtPad(f, part13.v)]));
+	const _329: rs.JsValue = null;
+	const _326: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f5).call(_329, _331), (item17: unknown) => item17 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part13 = called(_326);
+	const args62 = [(f: rs.Formatter) => rs.fmtPad(f, part13.v)];
+	const _321: rs.String = rs.fmtFormat(["once ", args62[0]]);
+	const _320: rs.String = _321;
+	note(_318, _320);
 	once[Symbol.dispose]();
 	const captured8 = new Noisy.Noisy(rs.arcClone(log), "once_into_js");
-	const f6: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(onceIntoJs$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64_harness_closures_closure7_f64_f64(rs.closure((x4: rs.f64): rs.f64 => {
+	const _342: rs.JsValue = onceIntoJs$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64_harness_closures_closure7_f64_f64(rs.closure((x4: rs.f64): rs.f64 => {
 		return x4 / 2.0;
 	}, (): void => {
 		captured8[Symbol.dispose]();
-	})));
+	}));
+	const f6: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Function(_342);
 	const _345: rs.RefCell<rs.Vec<rs.String>> = log.value;
-	const _356: rs.JsValue = null;
 	const _358: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(5);
-	const part14 = called(rs.jsCatch(() => rs.jsAny(f6).call(_356, _358), (item18: unknown) => item18 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	note(_345, rs.fmtFormat(["once_into_js ", (f: rs.Formatter) => rs.fmtPad(f, part14.v)]));
+	const _356: rs.JsValue = null;
+	const _353: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f6).call(_356, _358), (item18: unknown) => item18 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part14 = called(_353);
+	const args63 = [(f: rs.Formatter) => rs.fmtPad(f, part14.v)];
+	const _348: rs.String = rs.fmtFormat(["once_into_js ", args63[0]]);
+	const _347: rs.String = _348;
+	note(_345, _347);
 	const _364: rs.RefCell<rs.Vec<rs.String>> = log.value;
-	const _375: rs.JsValue = null;
 	const _377: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(5);
-	const part15 = called(rs.jsCatch(() => rs.jsAny(f6).call(_375, _377), (item19: unknown) => item19 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	note(_364, rs.fmtFormat(["once_into_js ", (f: rs.Formatter) => rs.fmtPad(f, part15.v)]));
+	const _375: rs.JsValue = null;
+	const _372: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f6).call(_375, _377), (item19: unknown) => item19 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part15 = called(_372);
+	const args64 = [(f: rs.Formatter) => rs.fmtPad(f, part15.v)];
+	const _367: rs.String = rs.fmtFormat(["once_into_js ", args64[0]]);
+	const _366: rs.String = _367;
+	note(_364, _366);
 	const fallible: rs.JsClosure = closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn_tuple1_i32_Result_i32_wasm_bindgen_JsValue_harness_closures_closure8((x5: rs.i32): rs.Result<rs.i32, rs.JsValue> => {
 		if (x5 === 0) {
-			return rs.Err(new (rs.jsGlobal("Error"))("zero") as rs.JsValue);
+			const _417: rs.JsValue = new (rs.jsGlobal("Error"))("zero") as rs.JsValue;
+			return rs.Err(_417);
 		}
 		return rs.Ok(rs.i32Div(100, x5));
 	});
 	const f7: rs.JsValue = function_$dyn_ops_Fn_tuple1_i32_Result_i32_wasm_bindgen_JsValue(fallible);
-	const _394: rs.JsValue = null;
 	const _396: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(4);
-	const part16 = called(rs.jsCatch(() => rs.jsAny(f7).call(_394, _396), (item20: unknown) => item20 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["fallible ", (f: rs.Formatter) => rs.fmtPad(f, part16.v), "\n"]), rs.fmtErrorDebug);
-	const _410: rs.JsValue = null;
+	const _394: rs.JsValue = null;
+	const _391: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f7).call(_394, _396), (item20: unknown) => item20 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part16 = called(_391);
+	const args65 = [(f: rs.Formatter) => rs.fmtPad(f, part16.v)];
+	const _386: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["fallible ", args65[0], "\n"]);
+	rs.resultUnwrap(_386, rs.fmtErrorDebug);
 	const _412: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(0);
-	const part17 = called(rs.jsCatch(() => rs.jsAny(f7).call(_410, _412), (item21: unknown) => item21 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["fallible ", (f: rs.Formatter) => rs.fmtPad(f, part17.v), "\n"]), rs.fmtErrorDebug);
+	const _410: rs.JsValue = null;
+	const _407: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f7).call(_410, _412), (item21: unknown) => item21 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part17 = called(_407);
+	const args66 = [(f: rs.Formatter) => rs.fmtPad(f, part17.v)];
+	const _402: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["fallible ", args66[0], "\n"]);
+	rs.resultUnwrap(_402, rs.fmtErrorDebug);
 	fallible[Symbol.dispose]();
-	let sum: rs.u32 = 0;
-	const scoped: rs.JsClosure = borrowMut$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_unit_harness_closures_closure9((x6: rs.u32): undefined => {
-		sum = rs.u32Add(sum, x6);
-	});
+	sum.v = 0;
+	const add: (a0: rs.u32) => undefined = (x6: rs.u32): undefined => {
+		sum.v = rs.u32Add(sum.v, x6);
+	};
+	const scoped: rs.JsClosure = borrowMut$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_u32_unit_harness_closures_closure9(add);
 	const f9: rs.JsValue = function_$dyn_ops_FnMut_tuple1_u32_unit(scoped);
-	const _435: rs.JsValue = null;
 	const _437: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(5);
-	const part18 = called(rs.jsCatch(() => rs.jsAny(f9).call(_435, _437), (item22: unknown) => item22 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["borrowed ", (f: rs.Formatter) => rs.fmtPad(f, part18.v), "\n"]), rs.fmtErrorDebug);
+	const _435: rs.JsValue = null;
+	const _432: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f9).call(_435, _437), (item22: unknown) => item22 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part18 = called(_432);
+	const args67 = [(f: rs.Formatter) => rs.fmtPad(f, part18.v)];
+	const _427: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["borrowed ", args67[0], "\n"]);
+	rs.resultUnwrap(_427, rs.fmtErrorDebug);
 	const f8: rs.JsValue = f9;
 	scoped[Symbol.dispose]();
-	const _451: rs.JsValue = null;
 	const _453: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(6);
-	const part19 = called(rs.jsCatch(() => rs.jsAny(f8).call(_451, _453), (item23: unknown) => item23 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["borrowed ", (f: rs.Formatter) => rs.fmtPad(f, part19.v), "\n"]), rs.fmtErrorDebug);
-	const _462: rs.JsValue = null;
+	const _451: rs.JsValue = null;
+	const _448: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f8).call(_451, _453), (item23: unknown) => item23 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part19 = called(_448);
+	const args68 = [(f: rs.Formatter) => rs.fmtPad(f, part19.v)];
+	const _443: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["borrowed ", args68[0], "\n"]);
+	rs.resultUnwrap(_443, rs.fmtErrorDebug);
 	const _464: rs.JsValue = wasm_bindgen_from$convert_From_u64_wasm_bindgen_JsValue(1);
-	const part20 = called(rs.jsCatch(() => rs.jsAny(f8).call(_462, _464), (item24: unknown) => item24 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["borrowed bigint ", (f: rs.Formatter) => rs.fmtPad(f, part20.v), "\n"]), rs.fmtErrorDebug);
-	rs.resultUnwrap(rs.fmtWriteString(out, ["sum ", (f: rs.Formatter) => rs.u32Display(sum, f), "\n"]), rs.fmtErrorDebug);
+	const _462: rs.JsValue = null;
+	const _459: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(f8).call(_462, _464), (item24: unknown) => item24 as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	const part20 = called(_459);
+	const args69 = [(f: rs.Formatter) => rs.fmtPad(f, part20.v)];
+	const _466: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["borrowed bigint ", args69[0], "\n"]);
+	rs.resultUnwrap(_466, rs.fmtErrorDebug);
+	const part21 = sum.v;
+	const args70 = [(f: rs.Formatter) => rs.u32Display(part21, f)];
+	const _475: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["sum ", args70[0], "\n"]);
+	rs.resultUnwrap(_475, rs.fmtErrorDebug);
 	const _485: rs.JsValue = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(1);
 	const _487: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("two");
 	const _490: rs.JsValue = wasm_bindgen_from$convert_From_f64_wasm_bindgen_JsValue(3.5);
 	const items: rs.JsValue = rs.jsGlobal("Array").of(_485, _487, _490) as rs.JsValue;
 	const seen: rs.Vec<rs.String> = new rs.Vec();
-	const closure = rs.jsClosureRef((v: rs.JsValue, i: rs.u32, all: rs.JsValue): undefined => {
+	const _496: (a0: rs.JsValue, a1: rs.u32, a2: rs.JsValue) => undefined = (v: rs.JsValue, i: rs.u32, all: rs.JsValue): undefined => {
 		const _1010: rs.String = text(v);
 		const _135: rs.u32 = rs.jsToU32(rs.jsAny(all).length);
-		const args73 = [(f: rs.Formatter) => rs.u32Display(i, f), (f: rs.Formatter) => rs.fmtPad(f, _1010.v), (f: rs.Formatter) => rs.u32Display(_135, f)];
-		const _518: rs.String = rs.fmtFormat([args73[0], ":", args73[1], "/", args73[2]]);
+		const _178: rs.Fmt = (f: rs.Formatter) => rs.u32Display(i, f);
+		const _189: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _1010.v);
+		const args73 = [_178, _189, (f: rs.Formatter) => rs.u32Display(_135, f)];
+		const _611: rs.String = rs.fmtFormat([args73[0], ":", args73[1], "/", args73[2]]);
+		const _518: rs.String = _611;
 		seen.items.push(_518);
-	}, true, (f10: (a0: rs.JsValue, a1: rs.u32, a2: rs.JsValue) => undefined, args74: unknown[]) => f10(args74[0] as rs.JsValue, rs.jsToU32(args74[1]), args74[2] as rs.JsValue));
+	};
+	const closure = rs.jsClosureRef(_496, true, (f10: (a0: rs.JsValue, a1: rs.u32, a2: rs.JsValue) => undefined, args74: unknown[]) => f10(args74[0] as rs.JsValue, rs.jsToU32(args74[1]), args74[2] as rs.JsValue));
 	rs.jsLending([closure], () => rs.jsAny(items).forEach(closure));
 	undefined;
-	const part21 = rs.strsJoin(seen.items, " ");
-	rs.resultUnwrap(rs.fmtWriteString(out, ["for_each ", (f: rs.Formatter) => rs.fmtPad(f, part21.v), "\n"]), rs.fmtErrorDebug);
-	const _516: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrow(log.value);
-	for (const _520 of _516.value.items) {
-		rs.resultUnwrap(rs.fmtWriteString(out, ["log ", (f: rs.Formatter) => rs.fmtPad(f, _520.v), "\n"]), rs.fmtErrorDebug);
+	const _504: rs.Slice<rs.String> = rs.sliceFrom(seen.items);
+	const part22 = rs.strsJoin(rs.sliceItems(_504), " ");
+	const args75 = [(f: rs.Formatter) => rs.fmtPad(f, part22.v)];
+	const _499: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["for_each ", args75[0], "\n"]);
+	rs.resultUnwrap(_499, rs.fmtErrorDebug);
+	const _517: rs.RefCell<rs.Vec<rs.String>> = log.value;
+	const _516: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrow(_517);
+	const _514: rs.Vec<rs.String> = _516.value;
+	const _513: rs.Slice<rs.String> = rs.sliceFrom(_514.items);
+	const iterS: rs.String[] = rs.sliceItems(_513);
+	for (const _520 of iterS) {
+		const args76 = [(f: rs.Formatter) => rs.fmtPad(f, _520.v)];
+		const _525: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["log ", args76[0], "\n"]);
+		rs.resultUnwrap(_525, rs.fmtErrorDebug);
 	}
 	rs.refRelease(_516);
 	noisy3[Symbol.dispose]();
@@ -443,7 +617,9 @@ export class futuresFuture {
 				case 0:
 					if (this.#state === 0) {
 						this.#saved = wasm_bindgen_from$convert_From_i32_wasm_bindgen_JsValue(5);
-						this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue);
+						const _5: rs.JsValue = rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue;
+						const _4: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(_5);
+						this.#awaitee = _4;
 						bb0 = 5;
 						continue;
 					}
@@ -474,72 +650,102 @@ export class futuresFuture {
 						continue;
 					}
 				case 5:
-					const _7: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(this.#awaitee, _2);
+					const _8: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+					const _10: rs.Context = _2;
+					const _7: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(_8, _10);
 					if (_7 !== rs.Pending) {
 						const resolved: rs.Result<rs.JsValue, rs.JsValue> = _7;
 						lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
 						const _191: rs.String = this.#out;
 						const part = called(resolved);
-						rs.resultUnwrap(rs.fmtWriteString(_191, ["resolved ", (f: rs.Formatter) => rs.fmtPad(f, part.v), "\n"]), rs.fmtErrorDebug);
-						this.#saved = new (rs.jsGlobal("Error"))("no") as rs.JsValue;
-						this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(rs.jsGlobal("Promise").reject(this.#saved) as rs.JsValue);
+						const args13 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
+						const _16: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_191, ["resolved ", args13[0], "\n"]);
+						rs.resultUnwrap(_16, rs.fmtErrorDebug);
+						const _29: rs.JsValue = new (rs.jsGlobal("Error"))("no") as rs.JsValue;
+						this.#saved = _29;
+						const _27: rs.JsValue = rs.jsGlobal("Promise").reject(this.#saved) as rs.JsValue;
+						const _26: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(_27);
+						this.#awaitee = _26;
 						bb0 = 24;
 						continue;
 					}
 					this.#state = 3;
 					return rs.Pending;
 				case 24:
-					const _31: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(this.#awaitee, _2);
+					const _32: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+					const _34: rs.Context = _2;
+					const _31: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(_32, _34);
 					if (_31 !== rs.Pending) {
 						const rejected: rs.Result<rs.JsValue, rs.JsValue> = _31;
 						lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
 						const _192: rs.String = this.#out;
 						const part2 = called(rejected);
-						rs.resultUnwrap(rs.fmtWriteString(_192, ["rejected ", (f: rs.Formatter) => rs.fmtPad(f, part2.v), "\n"]), rs.fmtErrorDebug);
+						const args14 = [(f: rs.Formatter) => rs.fmtPad(f, part2.v)];
+						const _40: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_192, ["rejected ", args14[0], "\n"]);
+						rs.resultUnwrap(_40, rs.fmtErrorDebug);
 						this.#saved = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("into");
-						this.#awaitee = intoFuture$future_IntoFuture_js_sys_Promise(rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue);
+						const _50: rs.JsValue = rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue;
+						this.#awaitee = intoFuture$future_IntoFuture_js_sys_Promise(_50);
 						bb0 = 40;
 						continue;
 					}
 					this.#state = 4;
 					return rs.Pending;
 				case 40:
-					const _52: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(this.#awaitee, _2);
+					const _53: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+					const _55: rs.Context = _2;
+					const _52: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(_53, _55);
 					if (_52 !== rs.Pending) {
 						const awaited: rs.Result<rs.JsValue, rs.JsValue> = _52;
 						lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
 						const _193: rs.String = this.#out;
 						const part3 = called(awaited);
-						rs.resultUnwrap(rs.fmtWriteString(_193, ["awaited ", (f: rs.Formatter) => rs.fmtPad(f, part3.v), "\n"]), rs.fmtErrorDebug);
-						this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(futureToPromise$harness_futures_closure0_closure0(new futuresFuture$closure0()));
+						const args15 = [(f: rs.Formatter) => rs.fmtPad(f, part3.v)];
+						const _61: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_193, ["awaited ", args15[0], "\n"]);
+						rs.resultUnwrap(_61, rs.fmtErrorDebug);
+						const _72: rs.JsValue = futureToPromise$harness_futures_closure0_closure0(new futuresFuture$closure0());
+						const _71: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(_72);
+						this.#awaitee = _71;
 						bb0 = 56;
 						continue;
 					}
 					this.#state = 5;
 					return rs.Pending;
 				case 56:
-					const _74: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(this.#awaitee, _2);
+					const _75: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+					const _77: rs.Context = _2;
+					const _74: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(_75, _77);
 					if (_74 !== rs.Pending) {
 						const ok: rs.Result<rs.JsValue, rs.JsValue> = _74;
 						lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
 						const _194: rs.String = this.#out;
 						const part4 = called(ok);
-						rs.resultUnwrap(rs.fmtWriteString(_194, ["future ok ", (f: rs.Formatter) => rs.fmtPad(f, part4.v), "\n"]), rs.fmtErrorDebug);
-						this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(futureToPromise$harness_futures_closure0_closure1(new futuresFuture$closure1()));
+						const args16 = [(f: rs.Formatter) => rs.fmtPad(f, part4.v)];
+						const _83: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_194, ["future ok ", args16[0], "\n"]);
+						rs.resultUnwrap(_83, rs.fmtErrorDebug);
+						const _94: rs.JsValue = futureToPromise$harness_futures_closure0_closure1(new futuresFuture$closure1());
+						const _93: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(_94);
+						this.#awaitee = _93;
 						bb0 = 71;
 						continue;
 					}
 					this.#state = 6;
 					return rs.Pending;
 				case 71:
-					const _96: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(this.#awaitee, _2);
+					const _97: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+					const _99: rs.Context = _2;
+					const _96: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(_97, _99);
 					if (_96 !== rs.Pending) {
 						const err: rs.Result<rs.JsValue, rs.JsValue> = _96;
 						lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
 						const _195: rs.String = this.#out;
 						const part5 = called(err);
-						rs.resultUnwrap(rs.fmtWriteString(_195, ["future err ", (f: rs.Formatter) => rs.fmtPad(f, part5.v), "\n"]), rs.fmtErrorDebug);
-						this.#log = new rs.Arc(new rs.RefCell(new rs.Vec()));
+						const args17 = [(f: rs.Formatter) => rs.fmtPad(f, part5.v)];
+						const _105: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_195, ["future err ", args17[0], "\n"]);
+						rs.resultUnwrap(_105, rs.fmtErrorDebug);
+						const _115: rs.Vec<rs.String> = new rs.Vec();
+						const _114: rs.RefCell<rs.Vec<rs.String>> = new rs.RefCell(_115);
+						this.#log = new rs.Arc(_114);
 						iter = rs.iterSlice(["a", "b"]);
 						bb0 = 87;
 						continue;
@@ -549,8 +755,10 @@ export class futuresFuture {
 				case 87:
 					const _120: string | rs.Done = iter.next();
 					if (_120 === rs.DONE) {
-						rs.jsSpawnLocal(new rs.DynFuture(new Countdown.Countdown(rs.arcClone(this.#log), 2), Countdown.poll$Future, rs.drop));
-						const _135: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(this.#log.value);
+						const _129: Countdown.Countdown = new Countdown.Countdown(rs.arcClone(this.#log), 2);
+						rs.jsSpawnLocal(new rs.DynFuture(_129, Countdown.poll$Future, rs.drop));
+						const _136: rs.RefCell<rs.Vec<rs.String>> = this.#log.value;
+						const _135: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_136);
 						const _138: rs.String = rs.stringFrom("m1");
 						_135.value.items.push(_138);
 						rs.refMutRelease(_135);
@@ -558,7 +766,8 @@ export class futuresFuture {
 						bb0 = 103;
 						continue;
 					}
-					rs.jsSpawnLocal(new futuresFuture$closure2(rs.arcClone(this.#log), _120));
+					const _127: rs.Future<undefined> = new futuresFuture$closure2(rs.arcClone(this.#log), _120);
+					rs.jsSpawnLocal(_127);
 					bb0 = 87;
 					continue;
 				case 103:
@@ -568,22 +777,33 @@ export class futuresFuture {
 					}
 					if (!_142Some) {
 						const _196: rs.String = this.#out;
-						const _175: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrow(this.#log.value);
-						const part6 = rs.strsJoin(_175.value.items, " ");
-						rs.resultUnwrap(rs.fmtWriteString(_196, ["tasks ", (f: rs.Formatter) => rs.fmtPad(f, part6.v), "\n"]), rs.fmtErrorDebug);
+						const _176: rs.RefCell<rs.Vec<rs.String>> = this.#log.value;
+						const _175: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrow(_176);
+						const _173: rs.Vec<rs.String> = _175.value;
+						const _172: rs.Slice<rs.String> = rs.sliceFrom(_173.items);
+						const part6 = rs.strsJoin(rs.sliceItems(_172), " ");
+						const args18 = [(f: rs.Formatter) => rs.fmtPad(f, part6.v)];
+						const _167: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_196, ["tasks ", args18[0], "\n"]);
+						rs.resultUnwrap(_167, rs.fmtErrorDebug);
 						rs.refRelease(_175);
 						this.#log[Symbol.dispose]();
 						this.#state = 1;
 						return undefined;
 					}
 					this.#saved = null;
-					this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue);
+					const _148: rs.JsValue = rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue;
+					const _147: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(_148);
+					this.#awaitee = _147;
 					bb0 = 110;
 					continue;
 				case 110:
-					if (JsFuture.poll$Future_wasm_bindgen_JsValue(this.#awaitee, _2) !== rs.Pending) {
+					const _151: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+					const _153: rs.Context = _2;
+					const _150: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(_151, _153);
+					if (_150 !== rs.Pending) {
 						lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
-						const _161: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(this.#log.value);
+						const _162: rs.RefCell<rs.Vec<rs.String>> = this.#log.value;
+						const _161: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_162);
 						const _164: rs.String = rs.stringFrom("m");
 						_161.value.items.push(_164);
 						rs.refMutRelease(_161);
@@ -661,31 +881,50 @@ export class futuresFuture$closure2 {
 			if (this.#state === 0) {
 				const _4: rs.RefCell<rs.Vec<rs.String>> = this.#log.value;
 				const arg = this.#name;
-				note(_4, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPad(f, arg), "1"]));
+				const args7 = [(f: rs.Formatter) => rs.fmtPad(f, arg)];
+				const _7: rs.String = rs.fmtFormat([args7[0], "1"]);
+				const _6: rs.String = _7;
+				note(_4, _6);
 				this.#saved = null;
-				this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue);
+				const _18: rs.JsValue = rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue;
+				const _17: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(_18);
+				this.#awaitee = _17;
 			} else if (this.#state === 1) {
 				rs.asyncFnResumed();
 			} else if (this.#state !== 3) {
 				break b0;
 			}
-			if (JsFuture.poll$Future_wasm_bindgen_JsValue(this.#awaitee, _2) !== rs.Pending) {
+			const _21: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+			const _23: rs.Context = _2;
+			const _20: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(_21, _23);
+			if (_20 !== rs.Pending) {
 				lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
 				const _29: rs.RefCell<rs.Vec<rs.String>> = this.#log.value;
 				const arg2 = this.#name;
-				note(_29, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPad(f, arg2), "2"]));
+				const args8 = [(f: rs.Formatter) => rs.fmtPad(f, arg2)];
+				const _32: rs.String = rs.fmtFormat([args8[0], "2"]);
+				const _31: rs.String = _32;
+				note(_29, _31);
 				this.#saved = null;
-				this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue);
+				const _43: rs.JsValue = rs.jsGlobal("Promise").resolve(this.#saved) as rs.JsValue;
+				const _42: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_wasm_bindgen_JsValue(_43);
+				this.#awaitee = _42;
 			} else {
 				this.#state = 3;
 				return rs.Pending;
 			}
 		}
-		if (JsFuture.poll$Future_wasm_bindgen_JsValue(this.#awaitee, _2) !== rs.Pending) {
+		const _46: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+		const _48: rs.Context = _2;
+		const _45: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_wasm_bindgen_JsValue(_46, _48);
+		if (_45 !== rs.Pending) {
 			lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
 			const _54: rs.RefCell<rs.Vec<rs.String>> = this.#log.value;
 			const arg3 = this.#name;
-			note(_54, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPad(f, arg3), "3"]));
+			const args9 = [(f: rs.Formatter) => rs.fmtPad(f, arg3)];
+			const _57: rs.String = rs.fmtFormat([args9[0], "3"]);
+			const _56: rs.String = _57;
+			note(_54, _56);
 			this.#log[Symbol.dispose]();
 			this.#state = 1;
 			return undefined;
@@ -700,10 +939,14 @@ export function shown$Option_encoder_EncodedFrame(r: rs.Result<EncodedFrame.Enco
 	if (!r.ok) {
 		if (r.error.tag === "Unknown") {
 			const part = text(r.error._0);
-			return rs.fmtFormat(["Err(", (f: rs.Formatter) => rs.fmtPad(f, part.v), ")"]);
+			const args5 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
+			const _5: rs.String = rs.fmtFormat(["Err(", args5[0], ")"]);
+			return _5;
 		}
 	}
-	return rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(r, f, (value: EncodedFrame.EncodedFrame | undefined, f: rs.Formatter) => rs.fmtOption(value, f, (value: EncodedFrame.EncodedFrame, f: rs.Formatter) => EncodedFrame.fmt$fmt_Debug(value, f)), (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f))]);
+	const args6 = [(f: rs.Formatter) => rs.fmtResult(r, f, (value: EncodedFrame.EncodedFrame | undefined, f: rs.Formatter) => rs.fmtOption(value, f, (value: EncodedFrame.EncodedFrame, f: rs.Formatter) => EncodedFrame.fmt$fmt_Debug(value, f)), (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f))];
+	const _15: rs.String = rs.fmtFormat([args6[0]]);
+	return _15;
 }
 
 /** What each step of an encode gave, or why it failed. */
@@ -711,10 +954,14 @@ export function shown$bool(r: rs.Result<boolean, encoder_Error.Error>): rs.Strin
 	if (!r.ok) {
 		if (r.error.tag === "Unknown") {
 			const part = text(r.error._0);
-			return rs.fmtFormat(["Err(", (f: rs.Formatter) => rs.fmtPad(f, part.v), ")"]);
+			const args5 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
+			const _5: rs.String = rs.fmtFormat(["Err(", args5[0], ")"]);
+			return _5;
 		}
 	}
-	return rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(r, f, rs.fmtBool, (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f))]);
+	const args6 = [(f: rs.Formatter) => rs.fmtResult(r, f, rs.fmtBool, (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f))];
+	const _15: rs.String = rs.fmtFormat([args6[0]]);
+	return _15;
 }
 
 /** What each step of an encode gave, or why it failed. */
@@ -722,17 +969,22 @@ export function shown$unit(r: rs.Result<undefined, encoder_Error.Error>): rs.Str
 	if (!r.ok) {
 		if (r.error.tag === "Unknown") {
 			const part = text(r.error._0);
-			return rs.fmtFormat(["Err(", (f: rs.Formatter) => rs.fmtPad(f, part.v), ")"]);
+			const args5 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
+			const _5: rs.String = rs.fmtFormat(["Err(", args5[0], ")"]);
+			return _5;
 		}
 	}
-	return rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(r, f, rs.fmtUnit, (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f))]);
+	const args6 = [(f: rs.Formatter) => rs.fmtResult(r, f, rs.fmtUnit, (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f))];
+	const _15: rs.String = rs.fmtFormat([args6[0]]);
+	return _15;
 }
 
 /** A 64x64 RGBA frame of a gradient that moves with `i`. */
 export function frame(i: rs.u32): rs.JsValue {
 	let _10!: rs.u32;
 	let _17!: rs.u32;
-	const data: rs.ByteVec = rs.byteVecWithCapacity(rs.usizeMul(64 * 64, 4));
+	const _3: rs.usize = rs.usizeMul(64 * 64, 4);
+	const data: rs.ByteVec = rs.byteVecWithCapacity(_3);
 	let iterStart: rs.u32 = 0;
 	const iterEnd: rs.u32 = 64;
 	l1: while ((_10 = iterStart++) < iterEnd) {
@@ -748,9 +1000,11 @@ export function frame(i: rs.u32): rs.JsValue {
 			rs.iterExtendBytes(data, rs.iterSlice(_23), undefined, true);
 		}
 	}
-	const init: rs.JsValue = gen_VideoFrameBufferInit_new_$web_sys_VideoFrameBufferInit(64, 64, "Rgba" as VideoPixelFormat.VideoPixelFormat, rs.u32Mul(i, 33333) | 0);
+	const _41: rs.i32 = rs.u32Mul(i, 33333) | 0;
+	const init: rs.JsValue = gen_VideoFrameBufferInit_new_$web_sys_VideoFrameBufferInit(64, 64, "Rgba" as VideoPixelFormat.VideoPixelFormat, _41);
 	const _45: rs.ByteSlice = rs.byteVecSlice(data);
-	return rs.resultUnwrap(rs.jsCatch(() => new (rs.jsGlobal("VideoFrame"))(rs.byteSliceView(_45), init), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>, (value: rs.JsValue, f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(value, f));
+	const _44: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => new (rs.jsGlobal("VideoFrame"))(rs.byteSliceView(_45), init), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
+	return rs.resultUnwrap(_44, (value: rs.JsValue, f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(value, f));
 }
 
 export class encodeFuture {
@@ -808,14 +1062,18 @@ export class encodeFuture {
 				case 0:
 					if (this.#state === 0) {
 						this.#saved$2 = false;
-						this.#config = encoder_VideoEncoderConfig.new$ref_str("vp8", Dimensions.new(64, 64));
+						const _3: Dimensions.Dimensions = Dimensions.new(64, 64);
+						this.#config = encoder_VideoEncoderConfig.new$ref_str("vp8", _3);
 						this.#config.bitrate = 200000;
 						this.#config.framerate = 30.0;
 						const _214: rs.String = this.#out;
 						const part = encoder_VideoEncoderConfig.isValid(this.#config);
-						rs.resultUnwrap(rs.fmtWriteString(_214, ["valid ", (f: rs.Formatter) => rs.fmtResult(part, f, rs.fmtUnit, (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f)), "\n"]), rs.fmtErrorDebug);
+						const args21 = [(f: rs.Formatter) => rs.fmtResult(part, f, rs.fmtUnit, (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f))];
+						const _7: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_214, ["valid ", args21[0], "\n"]);
+						rs.resultUnwrap(_7, rs.fmtErrorDebug);
 						this.#saved = this.#out;
-						this.#awaitee = new isSupportedFuture$encoder_VideoEncoderConfig(this.#config);
+						const _26: rs.Future<rs.Result<boolean, encoder_Error.Error>> = new isSupportedFuture$encoder_VideoEncoderConfig(this.#config);
+						this.#awaitee = _26;
 						bb0 = 11;
 						continue;
 					}
@@ -838,36 +1096,48 @@ export class encodeFuture {
 						continue;
 					}
 				case 11:
-					const _28: rs.Poll<rs.Result<boolean, encoder_Error.Error>> = this.#awaitee.poll(_2);
+					const _29: rs.Future<rs.Result<boolean, encoder_Error.Error>> = this.#awaitee;
+					const _31: rs.Context = _2;
+					const _28: rs.Poll<rs.Result<boolean, encoder_Error.Error>> = _29.poll(_31);
 					if (_28 !== rs.Pending) {
 						const _24: rs.Result<boolean, encoder_Error.Error> = _28;
 						rs.drop(this.#awaitee);
 						const part2 = shown$bool(_24);
 						const args22 = [(f: rs.Formatter) => rs.fmtPad(f, part2.v)];
-						rs.resultUnwrap(rs.fmtWriteString(this.#saved, ["supported ", args22[0], "\n"]), rs.fmtErrorDebug);
-						this.#unsupported = encoder_VideoEncoderConfig.new$ref_str("unsupported", Dimensions.new(64, 64));
+						const _18: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(this.#saved, ["supported ", args22[0], "\n"]);
+						rs.resultUnwrap(_18, rs.fmtErrorDebug);
+						const _40: Dimensions.Dimensions = Dimensions.new(64, 64);
+						this.#unsupported = encoder_VideoEncoderConfig.new$ref_str("unsupported", _40);
 						this.#saved = this.#out;
-						this.#awaitee = new isSupportedFuture$encoder_VideoEncoderConfig(this.#unsupported);
+						const _50: rs.Future<rs.Result<boolean, encoder_Error.Error>> = new isSupportedFuture$encoder_VideoEncoderConfig(this.#unsupported);
+						this.#awaitee = _50;
 						bb0 = 29;
 						continue;
 					}
 					this.#state = 3;
 					return rs.Pending;
 				case 29:
-					const _52: rs.Poll<rs.Result<boolean, encoder_Error.Error>> = this.#awaitee.poll(_2);
+					const _53: rs.Future<rs.Result<boolean, encoder_Error.Error>> = this.#awaitee;
+					const _55: rs.Context = _2;
+					const _52: rs.Poll<rs.Result<boolean, encoder_Error.Error>> = _53.poll(_55);
 					if (_52 !== rs.Pending) {
 						const _48: rs.Result<boolean, encoder_Error.Error> = _52;
 						rs.drop(this.#awaitee);
 						const part3 = shown$bool(_48);
 						const args23 = [(f: rs.Formatter) => rs.fmtPad(f, part3.v)];
-						rs.resultUnwrap(rs.fmtWriteString(this.#saved, ["unsupported ", args23[0], "\n"]), rs.fmtErrorDebug);
-						const _64: [encoder_VideoEncoder.VideoEncoder, VideoEncoded.VideoEncoded] = rs.resultUnwrap(encoder_VideoEncoderConfig.init(this.#config), (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f));
+						const _42: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(this.#saved, ["unsupported ", args23[0], "\n"]);
+						rs.resultUnwrap(_42, rs.fmtErrorDebug);
+						const _66: encoder_VideoEncoderConfig.VideoEncoderConfig = this.#config;
+						const _65: rs.Result<[encoder_VideoEncoder.VideoEncoder, VideoEncoded.VideoEncoded], encoder_Error.Error> = encoder_VideoEncoderConfig.init(_66);
+						const _64: [encoder_VideoEncoder.VideoEncoder, VideoEncoded.VideoEncoded] = rs.resultUnwrap(_65, (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f));
 						this.#saved$2 = true;
 						this.#encoder = _64[0];
 						this.#encoded = _64[1];
 						const _217: rs.String = this.#out;
 						const part4 = encoder_VideoEncoder.config(this.#encoder).codec;
-						rs.resultUnwrap(rs.fmtWriteString(_217, ["codec ", (f: rs.Formatter) => rs.fmtPad(f, part4.v), "\n"]), rs.fmtErrorDebug);
+						const args24 = [(f: rs.Formatter) => rs.fmtPad(f, part4.v)];
+						const _68: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_217, ["codec ", args24[0], "\n"]);
+						rs.resultUnwrap(_68, rs.fmtErrorDebug);
 						iterStart = 0;
 						iterEnd = 3;
 						bb0 = 50;
@@ -879,9 +1149,12 @@ export class encodeFuture {
 					if (!((_81 = iterStart++) < iterEnd)) {
 						const _218: rs.String = this.#out;
 						const part5 = encoder_VideoEncoder.queueSize(this.#encoder) <= 3;
-						rs.resultUnwrap(rs.fmtWriteString(_218, ["queued ", (f: rs.Formatter) => rs.fmtBool(part5, f), "\n"]), rs.fmtErrorDebug);
+						const args26 = [(f: rs.Formatter) => rs.fmtBool(part5, f)];
+						const _108: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_218, ["queued ", args26[0], "\n"]);
+						rs.resultUnwrap(_108, rs.fmtErrorDebug);
 						this.#saved = this.#out;
-						this.#awaitee$2 = new flushFuture$encoder_VideoEncoder(this.#encoder);
+						const _128: rs.Future<rs.Result<undefined, encoder_Error.Error>> = new flushFuture$encoder_VideoEncoder(this.#encoder);
+						this.#awaitee$2 = _128;
 						bb0 = 73;
 						continue;
 					}
@@ -889,48 +1162,67 @@ export class encodeFuture {
 					const frame_: rs.JsValue = frame(i);
 					const options: VideoEncodeOptions.VideoEncodeOptions = { keyFrame: i === 0 };
 					const _219: rs.String = this.#out;
-					const _95: rs.String = shown$unit(encoder_VideoEncoder.encode(this.#encoder, frame_, options));
-					const args25 = [(f: rs.Formatter) => rs.u32Display(i, f), (f: rs.Formatter) => rs.fmtPad(f, _95.v)];
-					rs.resultUnwrap(rs.fmtWriteString(_219, ["encode ", args25[0], " ", args25[1], "\n"]), rs.fmtErrorDebug);
+					const _97: rs.Result<undefined, encoder_Error.Error> = encoder_VideoEncoder.encode(this.#encoder, frame_, options);
+					const _95: rs.String = shown$unit(_97);
+					const _101: rs.Fmt = (f: rs.Formatter) => rs.u32Display(i, f);
+					const args25 = [_101, (f: rs.Formatter) => rs.fmtPad(f, _95.v)];
+					const _90: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_219, ["encode ", args25[0], " ", args25[1], "\n"]);
+					rs.resultUnwrap(_90, rs.fmtErrorDebug);
 					rs.jsAny(frame_).close();
 					bb0 = 50;
 					continue;
 				case 73:
-					const _130: rs.Poll<rs.Result<undefined, encoder_Error.Error>> = this.#awaitee$2.poll(_2);
+					const _131: rs.Future<rs.Result<undefined, encoder_Error.Error>> = this.#awaitee$2;
+					const _133: rs.Context = _2;
+					const _130: rs.Poll<rs.Result<undefined, encoder_Error.Error>> = _131.poll(_133);
 					if (_130 !== rs.Pending) {
 						const _126: rs.Result<undefined, encoder_Error.Error> = _130;
 						rs.drop(this.#awaitee$2);
 						const part6 = shown$unit(_126);
 						const args27 = [(f: rs.Formatter) => rs.fmtPad(f, part6.v)];
-						rs.resultUnwrap(rs.fmtWriteString(this.#saved, ["flush ", args27[0], "\n"]), rs.fmtErrorDebug);
+						const _120: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(this.#saved, ["flush ", args27[0], "\n"]);
+						rs.resultUnwrap(_120, rs.fmtErrorDebug);
 						const _221: rs.String = this.#out;
 						const part7 = VideoEncoded.config(this.#encoded);
-						rs.resultUnwrap(rs.fmtWriteString(_221, ["config ", (f: rs.Formatter) => rs.fmtOption(part7, f, (value: encoder_VideoDecoderConfig.VideoDecoderConfig, f: rs.Formatter) => encoder_VideoDecoderConfig.fmt$fmt_Debug(value, f)), "\n"]), rs.fmtErrorDebug);
+						const args28 = [(f: rs.Formatter) => rs.fmtOption(part7, f, (value: encoder_VideoDecoderConfig.VideoDecoderConfig, f: rs.Formatter) => encoder_VideoDecoderConfig.fmt$fmt_Debug(value, f))];
+						const _143: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_221, ["config ", args28[0], "\n"]);
+						rs.resultUnwrap(_143, rs.fmtErrorDebug);
 						this.#saved$2 = false;
-						this.#encoder[Symbol.dispose]();
+						const _154: encoder_VideoEncoder.VideoEncoder = this.#encoder;
+						_154[Symbol.dispose]();
 						bb0 = 93;
 						continue;
 					}
 					this.#state = 5;
 					return rs.Pending;
 				case 93:
-					this.#awaitee$3 = new frameFuture$encoder_VideoEncoded(this.#encoded);
+					const _157: rs.Future<rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>> = new frameFuture$encoder_VideoEncoded(this.#encoded);
+					this.#awaitee$3 = _157;
 					bb0 = 96;
 					continue;
 				case 96:
-					const _159: rs.Poll<rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>> = this.#awaitee$3.poll(_2);
+					const _160: rs.Future<rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>> = this.#awaitee$3;
+					const _162: rs.Context = _2;
+					const _159: rs.Poll<rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>> = _160.poll(_162);
 					if (_159 !== rs.Pending) {
 						_155 = _159;
 						rs.drop(this.#awaitee$3);
 						if (_155.ok) {
 							if (_155.value !== undefined) {
 								const frame2: EncodedFrame.EncodedFrame = _155.value;
-								const hex: rs.String = rs.stringFromStrings(rs.iterMap(rs.iterSlice(rs.byteSliceView(frame2.payload)), (b: rs.u8): rs.String => {
-									return rs.fmtFormat([rs.fmtSpec({ zero: true, width: 2 }, (f: rs.Formatter) => rs.u8LowerHex(b, f))]);
-								}));
+								const _173: rs.ByteSlice = frame2.payload;
+								const _172: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_173));
+								const _171: rs.Iter<rs.String> = rs.iterMap(_172, (b: rs.u8): rs.String => {
+									const args31 = [(f: rs.Formatter) => rs.u8LowerHex(b, f)];
+									const _32: rs.String = rs.fmtFormat([rs.fmtSpec({ zero: true, width: 2 }, args31[0])]);
+									return _32;
+								});
+								const hex: rs.String = rs.stringFromStrings(_171);
 								const _223: rs.String = this.#out;
-								const args32 = [(f: rs.Formatter) => EncodedFrame.fmt$fmt_Debug(frame2, f), (f: rs.Formatter) => rs.fmtPad(f, hex.v)];
-								rs.resultUnwrap(rs.fmtWriteString(_223, ["frame ", args32[0], " ", args32[1], "\n"]), rs.fmtErrorDebug);
+								const _183: rs.Fmt = (f: rs.Formatter) => EncodedFrame.fmt$fmt_Debug(frame2, f);
+								const args32 = [_183, (f: rs.Formatter) => rs.fmtPad(f, hex.v)];
+								const _177: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_223, ["frame ", args32[0], " ", args32[1], "\n"]);
+								rs.resultUnwrap(_177, rs.fmtErrorDebug);
 								frame2[Symbol.dispose]();
 								bb0 = 93;
 								continue;
@@ -947,7 +1239,9 @@ export class encodeFuture {
 					const r: rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error> = _155;
 					const _222: rs.String = this.#out;
 					const part8 = shown$Option_encoder_EncodedFrame(r);
-					rs.resultUnwrap(rs.fmtWriteString(_222, ["end ", (f: rs.Formatter) => rs.fmtPad(f, part8.v), "\n"]), rs.fmtErrorDebug);
+					const args33 = [(f: rs.Formatter) => rs.fmtPad(f, part8.v)];
+					const _189: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_222, ["end ", args33[0], "\n"]);
+					rs.resultUnwrap(_189, rs.fmtErrorDebug);
 					lib_drop$Result_Option_encoder_EncodedFrame_encoder_Error(r);
 					this.#encoded[Symbol.dispose]();
 					this.#saved$2 = false;
@@ -980,27 +1274,37 @@ export class failureFuture {
 
 	poll(_2: rs.Context): rs.Poll<undefined> {
 		if (this.#state === 0) {
-			const _5: [encoder_VideoEncoder.VideoEncoder, VideoEncoded.VideoEncoded] = rs.resultUnwrap(encoder_VideoEncoderConfig.init(encoder_VideoEncoderConfig.new$ref_str("bogus", Dimensions.new(64, 64))), (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f));
+			const _4: Dimensions.Dimensions = Dimensions.new(64, 64);
+			const config: encoder_VideoEncoderConfig.VideoEncoderConfig = encoder_VideoEncoderConfig.new$ref_str("bogus", _4);
+			const _6: rs.Result<[encoder_VideoEncoder.VideoEncoder, VideoEncoded.VideoEncoded], encoder_Error.Error> = encoder_VideoEncoderConfig.init(config);
+			const _5: [encoder_VideoEncoder.VideoEncoder, VideoEncoded.VideoEncoded] = rs.resultUnwrap(_6, (value: encoder_Error.Error, f: rs.Formatter) => encoder_Error.fmt$fmt_Debug(value, f));
 			this.#encoder = _5[0];
 			this.#encoded = _5[1];
 			this.#saved = this.#out;
-			this.#awaitee = new frameFuture$encoder_VideoEncoded(this.#encoded);
+			const _16: rs.Future<rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>> = new frameFuture$encoder_VideoEncoded(this.#encoded);
+			this.#awaitee = _16;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _18: rs.Poll<rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>> = this.#awaitee.poll(_2);
+		const _19: rs.Future<rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>> = this.#awaitee;
+		const _21: rs.Context = _2;
+		const _18: rs.Poll<rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>> = _19.poll(_21);
 		if (_18 !== rs.Pending) {
 			const _14: rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error> = _18;
 			rs.drop(this.#awaitee);
 			const part = shown$Option_encoder_EncodedFrame(_14);
 			const args5 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
-			rs.resultUnwrap(rs.fmtWriteString(this.#saved, ["failed ", args5[0], "\n"]), rs.fmtErrorDebug);
+			const _8: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(this.#saved, ["failed ", args5[0], "\n"]);
+			rs.resultUnwrap(_8, rs.fmtErrorDebug);
 			lib_drop$Result_Option_encoder_EncodedFrame_encoder_Error(_14);
 			const frame_: rs.JsValue = frame(0);
 			const _53: rs.String = this.#out;
 			const _41: VideoEncodeOptions.VideoEncodeOptions = VideoEncodeOptions.default$Default();
-			const part2 = shown$unit(encoder_VideoEncoder.encode(this.#encoder, frame_, _41));
-			rs.resultUnwrap(rs.fmtWriteString(_53, ["encode after ", (f: rs.Formatter) => rs.fmtPad(f, part2.v), "\n"]), rs.fmtErrorDebug);
+			const _38: rs.Result<undefined, encoder_Error.Error> = encoder_VideoEncoder.encode(this.#encoder, frame_, _41);
+			const part2 = shown$unit(_38);
+			const args6 = [(f: rs.Formatter) => rs.fmtPad(f, part2.v)];
+			const _32: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(_53, ["encode after ", args6[0], "\n"]);
+			rs.resultUnwrap(_32, rs.fmtErrorDebug);
 			rs.jsAny(frame_).close();
 			this.#encoded[Symbol.dispose]();
 			this.#encoder[Symbol.dispose]();
