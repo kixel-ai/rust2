@@ -127,7 +127,9 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 			}
 			let site = mir.terminator_loc(bb);
 			let Some(held) = self.slice_holders(*destination) else {
-				mirrors.made.insert(bb, Made::Refused(if cast { CAST_KEPT } else { KEPT }));
+				mirrors
+					.made
+					.insert(bb, Made::Refused(if cast { CAST_KEPT } else { KEPT }));
 				continue;
 			};
 			// What may still hold the slice an earlier run of the call made, which the one
@@ -141,7 +143,9 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 				});
 				live.seek_after_primary_effect(site);
 				if held.iter().any(|h| live.get().contains(h)) {
-					mirrors.made.insert(bb, Made::Refused(if cast { CAST_AGAIN } else { AGAIN }));
+					mirrors
+						.made
+						.insert(bb, Made::Refused(if cast { CAST_AGAIN } else { AGAIN }));
 					continue;
 				}
 			}

@@ -35,7 +35,10 @@ fn scramble(bytes: &mut [u8], seed: u8) {
 pub(crate) fn casts(data: &[u8], out: &mut Vec<u8>) {
 	let pick = data.first().copied().unwrap_or(0);
 	let shorts: Vec<i16> = chunks(data).map(i16::from_le_bytes).collect();
-	let words: [u32; 2] = [0x0102_0304, u32::from_le_bytes(chunks(data).next().unwrap_or([0xff; 4]))];
+	let words: [u32; 2] = [
+		0x0102_0304,
+		u32::from_le_bytes(chunks(data).next().unwrap_or([0xff; 4])),
+	];
 	let longs: Vec<u64> = chunks(data).map(u64::from_le_bytes).collect();
 	let wides: Vec<i128> = chunks(data).map(i128::from_le_bytes).collect();
 	let sizes: Vec<usize> = chunks(data).map(usize::from_le_bytes).collect();
@@ -48,7 +51,9 @@ pub(crate) fn casts(data: &[u8], out: &mut Vec<u8>) {
 	out.extend_from_slice(bytemuck::cast_slice::<i8, u8>(&signed));
 	out.extend_from_slice(bytemuck::cast_slice::<u8, u8>(data));
 
-	let mut floats: Vec<f32> = chunks(data).map(|c| f32::from_bits(u32::from_le_bytes(c) | 0x0040_0000)).collect();
+	let mut floats: Vec<f32> = chunks(data)
+		.map(|c| f32::from_bits(u32::from_le_bytes(c) | 0x0040_0000))
+		.collect();
 	out.extend_from_slice(bytemuck::cast_slice::<f32, u8>(&floats));
 	{
 		let bytes = bytemuck::cast_slice_mut::<f32, u8>(&mut floats);
