@@ -375,6 +375,18 @@ pub fn cargo() -> Command {
 	command
 }
 
+/// The triple `rustc` builds for by default.
+pub fn host() -> String {
+	let output = Command::new("rustc").arg("-vV").output().unwrap();
+	assert!(output.status.success());
+	String::from_utf8(output.stdout)
+		.unwrap()
+		.lines()
+		.find_map(|line| line.strip_prefix("host: "))
+		.unwrap()
+		.to_owned()
+}
+
 /// Clear variables that would change how either tool builds the fixture.
 pub fn scrub(command: &mut Command) {
 	for name in [
@@ -382,6 +394,7 @@ pub fn scrub(command: &mut Command) {
 		"RUSTC_WORKSPACE_WRAPPER",
 		"CARGO_BUILD_WARNINGS",
 		"CARGO_TARGET_DIR",
+		"CARGO_BUILD_TARGET",
 		"CARGO_BUILD_TARGET_DIR",
 		"RUSTFLAGS",
 		"CARGO_ENCODED_RUSTFLAGS",

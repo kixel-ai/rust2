@@ -1034,6 +1034,16 @@ dependencies = [
 [[package]]
 name = "rust2-driver"
 version = "0.0.0"
+dependencies = [
+ "rust2-driver-launch",
+]
+
+[[package]]
+name = "rust2-driver-launch"
+version = "0.0.0"
+dependencies = [
+ "toml",
+]
 
 [[package]]
 name = "rust2-extract"
@@ -1111,6 +1121,7 @@ version = "0.0.0"
 dependencies = [
  "oxc_sourcemap 9.0.0",
  "rust2-driver",
+ "rust2-driver-launch",
  "serde",
  "toml",
 ]

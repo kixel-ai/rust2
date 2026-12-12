@@ -13,6 +13,7 @@ publish = false
 rustc_private = true
 
 [dependencies]
+rust2-driver-launch = { path = "launch" }
 
 [lints]
 workspace = true

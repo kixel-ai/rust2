@@ -5,10 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use anyhow::{Context, Result, bail};
 
-use cargo_platform::Cfg;
-
 use crate::{
 	package::{Dependency, DependencyKind, Package, PackageId, TargetKind},
+	toolchain::Platform,
 	workspace::Workspace,
 };
 
@@ -64,8 +63,8 @@ pub struct Request {
 /// Resolve features for `roots`, enabling the roots' dev-dependencies when `dev` is set.
 pub fn resolve(
 	workspace: &Workspace,
-	host: &str,
-	cfg: &[Cfg],
+	host: &Platform,
+	target: &Platform,
 	roots: &[PackageId],
 	request: &Request,
 	dev: bool,
@@ -73,7 +72,7 @@ pub fn resolve(
 	let mut resolver = Resolver {
 		workspace,
 		host,
-		cfg,
+		target,
 		dev: if dev {
 			roots.iter().cloned().collect()
 		} else {
@@ -136,8 +135,8 @@ pub fn resolve(
 
 struct Resolver<'a> {
 	workspace: &'a Workspace,
-	host: &'a str,
-	cfg: &'a [Cfg],
+	host: &'a Platform,
+	target: &'a Platform,
 	/// The selected packages, whose dev-dependencies a test build uses.
 	dev: HashSet<PackageId>,
 	resolved: Resolved,
@@ -151,7 +150,7 @@ impl Resolver<'_> {
 	fn package(&mut self, id: &PackageId, for_: For, features: &[String]) -> Result<()> {
 		if let std::collections::hash_map::Entry::Vacant(entry) = self.resolved.features.entry((id.clone(), for_)) {
 			entry.insert(BTreeSet::new());
-			for index in self.applicable(id) {
+			for index in self.applicable(id, for_) {
 				if !self.workspace.package(id).dependencies[index].optional {
 					self.dependency(id, for_, index, &[])?;
 				}
@@ -164,8 +163,9 @@ impl Resolver<'_> {
 		Ok(())
 	}
 
-	/// Indices of the dependency declarations this build uses.
-	fn applicable(&self, id: &PackageId) -> Vec<usize> {
+	/// Indices of the dependency declarations this build uses. Build dependencies and everything a
+	/// host unit depends on match the host platform, the rest the target.
+	fn applicable(&self, id: &PackageId, for_: For) -> Vec<usize> {
 		let package = self.workspace.package(id);
 		let dev = self.dev.contains(id);
 		package
@@ -176,7 +176,16 @@ impl Resolver<'_> {
 				DependencyKind::Development => dev,
 				_ => true,
 			})
-			.filter(|(_, dep)| dep.target.as_ref().is_none_or(|p| p.matches(self.host, self.cfg)))
+			.filter(|(_, dep)| {
+				let platform = if for_ == For::Host || dep.kind == DependencyKind::Build {
+					self.host
+				} else {
+					self.target
+				};
+				dep.target
+					.as_ref()
+					.is_none_or(|p| p.matches(&platform.triple, &platform.cfg))
+			})
 			.map(|(index, _)| index)
 			.collect()
 	}
@@ -188,7 +197,7 @@ impl Resolver<'_> {
 		}
 		if let Some((name, feature)) = value.split_once('/') {
 			let (name, weak) = name.strip_suffix('?').map_or((name, false), |name| (name, true));
-			for index in self.applicable(id) {
+			for index in self.applicable(id, for_) {
 				let dep = &package.dependencies[index];
 				if toml_name(dep) != name {
 					continue;
@@ -251,7 +260,7 @@ impl Resolver<'_> {
 			.map(|set| set.iter().cloned().collect())
 			.unwrap_or_default();
 		let mut found = false;
-		for index in self.applicable(id) {
+		for index in self.applicable(id, for_) {
 			let dep = &package.dependencies[index];
 			if dep.optional && toml_name(dep) == name {
 				found = true;

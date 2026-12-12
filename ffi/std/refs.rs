@@ -11,7 +11,12 @@
 //! through a `&mut` loan enters it, and a direct use of the lender, which ends the loan, fails
 //! while one is in progress. A use of a `RefMut` itself holds its node last: alone for a `&mut`
 //! use, beside others for a shared one, and on one thread for a referent that is not `Sync`.
-//! So two `RefMut`s lent from one value, as `split_at_mut`'s, are used at once, as Rust
+//! It holds its lenders as a `Sync` use does, from any thread, as no other borrow in use
+//! overlaps its referent but through its own node. A shared use of a referent that is not
+//! `Sync` through any other borrow holds each lender on its way on one thread, under the id it
+//! acts as: a value's own node, and a `RefMut`'s, which every alias of that referent passes
+//! too, as a `&T` lent from a `&T` names what that one was lent from. So two `RefMut`s lent
+//! from one value, as `split_at_mut`'s, are used at once, from two threads too, as Rust
 //! allows, and one passed twice to one call is refused.
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
@@ -94,8 +99,8 @@ unsafe impl Sync for Ref {}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use {
 	/// `&T`, where `sync` says whether `T` is `Sync`: a lender that is not `Sync` is pinned for
-	/// a `Sync` referent, which any thread may share, and held on this thread for one that is
-	/// not.
+	/// a `Sync` referent, which any thread may share, or for a `RefMut`'s own use, and held on
+	/// this thread for any other.
 	Shared { sync: bool },
 	/// `&mut T`.
 	Exclusive,
@@ -806,15 +811,13 @@ impl Ref {
 	pub unsafe fn hold(self, how: Use) -> Result<Roots, Status> {
 		let (own, origin) = (self.own(), self.lend());
 		let mut held = Roots::new(origin);
-		// A `RefMut`'s `&mut` use pins a lender that is not `Sync`, as `&mut T` needs only
-		// `Send`.
-		let sync = match how {
-			Use::Shared { sync } => sync,
-			Use::Exclusive => true,
-		};
 		if own.is_none() && how == Use::Exclusive {
 			return Err(Status::Lent);
 		}
+		// A use of a `RefMut` itself pins a lender that is not `Sync`, and enters a `RefMut` it
+		// was lent from beside uses on any thread, as `&mut T` needs only `Send`: its own node,
+		// held last, keeps a referent that is not `Sync` on one thread.
+		let sync = own.is_some() || how == Use::Shared { sync: true };
 		// Most borrows name one value's own node, which needs no walk.
 		if let Some((lend, (node, local))) = origin.and_then(|lend| Some((lend, lend.node()?))) {
 			held.add(node, local, lend, sync)?;

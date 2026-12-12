@@ -494,11 +494,9 @@ in the [generation benchmark](../bench/generation/README.md).
   shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
   moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle
   pins a lender that is not `Sync` instead, as its uses and futures may run on other
-  threads: any number of them share the pin, while borrowing the lender directly fails with
-  `STD_STATUS_EXCLUSIVE`, and borrowing it exclusively, moving it out, or closing it with
-  `STD_STATUS_BORROWED`. A use of such a handle while a call on the same thread borrows the
-  lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
-  too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
+  threads: any number of them share the pin, beside shared borrows of the lender on any one
+  thread at a time, as Rust allows, while borrowing the lender exclusively, moving it out,
+  or closing it fails with `STD_STATUS_BORROWED`. Borrowing a lent handle exclusively, or moving it out, fails with
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
@@ -2047,8 +2045,9 @@ consumers, so neither waits on a registry.
   through every call, `dyn` implementation, function pointer, static, and drop it can
   reach, std's included, and into C and whatever Rust the C calls back, so a new std needs
   no change here: every crate builds with `-Zalways-encode-mir`, as every export's does
-  for its [leaves](#python), std's from the dev shell's MIR sysroot or else
-  `-Zbuild-std`.
+  for its [leaves](#python), std's from `RUST2_SYSROOT`, as the dev shell sets it, or else
+  the MIR sysroot it checks once per toolchain into the user's cache from the pinned
+  nightly's `rust-src`.
   A C function or static no linked library defines, which would fail the module's link, is
   refused the same way, as is a call into wasm-bindgen, whose imports on `wasm32-wasip1`
   compile to stubs that panic. `thread::Builder::spawn` and a socket's `connect` and `bind`

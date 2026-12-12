@@ -2475,19 +2475,26 @@ static int elsewhere_run(void *(*f)(void *), void *data) {
 	return pthread_create(&worker, NULL, f, data) != 0 || pthread_join(worker, NULL) != 0;
 }
 
-/* Whether the tallies lend their first tally, or refuse with `want`. */
-static int tallies_refuse(const api_Tallies *root, std_status want) {
+/* Whether a drop of the tallies is refused as borrowed, as while a future pins them. */
+static int tallies_stay(api_Tallies *root) {
+	std_status status = 0;
+	api_Tallies_drop(root, &status);
+	return status == STD_STATUS_BORROWED;
+}
+
+/* Whether the tallies lend their first tally. */
+static int tallies_lend(const api_Tallies *root) {
 	std_status status = 0;
 	api_Tally *tally = api_Tallies_first(root, &status);
 	if (tally) {
 		api_Tally_free(tally);
 	}
-	return want ? !tally && status == want : tally && status == 0;
+	return tally && status == 0;
 }
 
 /* Meters lent through tallies, which are not Sync: futures on them, polled and dropped on
- * any thread, pin the tallies, which calls on the meters share and direct calls on the
- * tallies are refused. */
+ * any thread, pin the tallies, beside which calls on the meters and shared calls on the
+ * tallies run, as `&tallies` beside a `&Meter` sent away does. */
 static int lent_future(void) {
 	int failed = 0;
 	std_status status = 0;
@@ -2519,8 +2526,8 @@ static int lent_future(void) {
 			fprintf(stderr, "futures on lent meters finished at once\n");
 			failed = 1;
 		}
-		if (api_Meter_count(first, &status) != 7 || status != 0 || !tallies_refuse(root, STD_STATUS_EXCLUSIVE)) {
-			fprintf(stderr, "a pinned lender's meter wrote %d, or its tallies lent\n", status);
+		if (api_Meter_count(first, &status) != 7 || status != 0 || !tallies_lend(root)) {
+			fprintf(stderr, "a pinned lender's meter wrote %d, or its tallies refused\n", status);
 			failed = 1;
 		}
 		if (elsewhere_run(poll_meter, &one) || one.poll != STD_POLL_READY || one.sum != 4) {
@@ -2528,8 +2535,8 @@ static int lent_future(void) {
 			failed = 1;
 		}
 		api_Meter_sum_later_future_free(one.future);
-		if (!tallies_refuse(root, STD_STATUS_EXCLUSIVE)) {
-			fprintf(stderr, "tallies lent while a future still pins them\n");
+		if (!tallies_lend(root) || !tallies_stay(root)) {
+			fprintf(stderr, "tallies refused a shared call, or dropped, while a future pins them\n");
 			failed = 1;
 		}
 		if (cancel) {
@@ -2543,8 +2550,8 @@ static int lent_future(void) {
 			}
 			api_Meter_sum_later_future_free(both.future);
 		}
-		if (!tallies_refuse(root, 0)) {
-			fprintf(stderr, "tallies stayed pinned once their futures ended\n");
+		if (!tallies_lend(root)) {
+			fprintf(stderr, "tallies refused once their futures ended\n");
 			failed = 1;
 		}
 	}
