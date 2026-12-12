@@ -1,0 +1,56 @@
+use std::{collections::BTreeMap, fs};
+
+use super::{Inputs, split_paths};
+
+#[test]
+fn dep_info_hashes_sources_and_env() {
+	let dir = tempfile::tempdir().unwrap();
+	fs::create_dir(dir.path().join("src")).unwrap();
+	fs::write(dir.path().join("src/lib.rs"), "a").unwrap();
+	fs::write(dir.path().join("my file.txt"), "b").unwrap();
+	let text =
+		"/out/x.d: src/lib.rs my\\ file.txt\n\nsrc/lib.rs:\nmy\\ file.txt:\n\n# env-dep:KEY=v\n# env-dep:UNSET\n";
+	let env = BTreeMap::from([("KEY".to_owned(), "v".to_owned())]);
+	let target = dir.path().join("target");
+	let current = Inputs {
+		workspace: dir.path(),
+		target: &target,
+		env: &env,
+	};
+	let names = current.dep_info(text, dir.path()).unwrap();
+	let modified = fs::metadata(dir.path().join("my file.txt"))
+		.unwrap()
+		.modified()
+		.unwrap();
+	assert!(current.observe(names.clone(), modified).unwrap().is_none());
+	let inputs = current
+		.observe(names, modified + std::time::Duration::from_secs(1))
+		.unwrap()
+		.unwrap();
+	let names: Vec<_> = inputs.0.keys().cloned().collect();
+	assert_eq!(
+		names,
+		[
+			"env:KEY".to_owned(),
+			"env:UNSET".to_owned(),
+			"file:workspace:my file.txt".to_owned(),
+			"file:workspace:src/lib.rs".to_owned(),
+		]
+	);
+	assert!(current.matches(&inputs).unwrap());
+
+	// A changed source or variable no longer matches.
+	fs::write(dir.path().join("src/lib.rs"), "changed").unwrap();
+	assert!(!current.matches(&inputs).unwrap());
+	fs::write(dir.path().join("src/lib.rs"), "a").unwrap();
+	let other = BTreeMap::from([("KEY".to_owned(), "w".to_owned())]);
+	assert!(!Inputs { env: &other, ..current }.matches(&inputs).unwrap());
+}
+
+#[test]
+fn windows_paths_keep_backslashes() {
+	assert_eq!(
+		split_paths(r"C:\src\lib.rs C:\my\ dir\a.rs"),
+		[r"C:\src\lib.rs", r"C:\my dir\a.rs"]
+	);
+}

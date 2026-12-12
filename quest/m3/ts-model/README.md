@@ -2,7 +2,7 @@
 
 ## Goal
 
-[rust2-ts](/ts/README.md) translates `moq-net`'s model layer (with `kio`) and compares its
+[rust2-ts](/nightly/ts/README.md) translates `moq-net`'s model layer (with `kio`) and compares its
 generated `pub` API against `rust2-wasm` on `bench/ffi`'s model cases without degrading
 native Rust hot-path performance in `kio::log` or `moq_net::model::frame::Segment`.
 

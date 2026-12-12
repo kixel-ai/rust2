@@ -1303,6 +1303,7 @@ fn refused(dir: &Path, name: &str) -> Refused {
 	let reads = super::package_reads(dir);
 	let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
 	Step {
+		tests: &crate::TESTS,
 		stamp: &step::stamp(&census),
 		reads: &reads,
 		writes: &[&census],
@@ -3029,6 +3030,7 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, c(built, calls));
 			let include = built.out.join("include");
 			let step = Step {
+				tests: &crate::TESTS,
 				stamp: &step::stamp(&exe),
 				reads: &[&main, &include, &built.staticlib()],
 				writes: &[&exe],
@@ -3066,6 +3068,7 @@ fn round_trip(built: &Built, language: &str) {
 			let generated = built.out.join("kotlin");
 			let jar = PathBuf::from(super::coroutines());
 			let step = Step {
+				tests: &crate::TESTS,
 				stamp: &step::stamp(&classes),
 				reads: &[&main, &generated, &jar],
 				writes: &[&classes],
@@ -3108,6 +3111,7 @@ fn round_trip(built: &Built, language: &str) {
 			let collections = super::swift_libs();
 			let include = built.out.join("include");
 			let step = Step {
+				tests: &crate::TESTS,
 				stamp: &step::stamp(&exe),
 				reads: &[
 					&generated,
@@ -3153,6 +3157,7 @@ fn round_trip(built: &Built, language: &str) {
 				"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
 			);
 			let step = Step {
+				tests: &crate::TESTS,
 				stamp: &step::stamp(&exe),
 				reads: &[&module, &lib],
 				writes: &[&exe],
@@ -3181,6 +3186,7 @@ fn round_trip(built: &Built, language: &str) {
 			let web = dir.join("web");
 			let std = dir.join("node_modules").join("@rust2").join("std");
 			let step = Step {
+				tests: &crate::TESTS,
 				stamp: &step::stamp(&checked),
 				reads: &[&main, &web, &config, &std],
 				writes: &[],
@@ -3199,14 +3205,14 @@ fn round_trip(built: &Built, language: &str) {
 /// The gate's subset of shapes, built once.
 fn gated() -> &'static Built {
 	static BUILT: std::sync::OnceLock<Built> = std::sync::OnceLock::new();
-	super::step::once(&BUILT, "shapes", || build("shapes", &gate(), None))
+	crate::TESTS.once(&BUILT, "shapes", || build("shapes", &gate(), None))
 }
 
 /// The nightly's shapes, built once: the fixed set, then as many again drawn from the
 /// day's seed.
 fn sampled() -> &'static Built {
 	static BUILT: std::sync::OnceLock<Built> = std::sync::OnceLock::new();
-	super::step::once(&BUILT, "sampled", || {
+	crate::TESTS.once(&BUILT, "sampled", || {
 		let mut all = shapes(SAMPLES);
 		let seed = day_seed();
 		eprintln!("the nightly's new shapes are drawn from seed {seed}: RUST2_SHAPES_SEED={seed} reproduces them");

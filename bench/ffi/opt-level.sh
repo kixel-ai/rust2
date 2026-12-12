@@ -14,15 +14,16 @@ log=$out/$level-$mode-$nonce
 
 # Restore the original bytes, including any local changes, even if the trial fails.
 edit=ffi/src/c.rs
-cp Cargo.toml "$log.toml"
+manifest=nightly/Cargo.toml
+cp "$manifest" "$log.toml"
 cp "$edit" "$log.rs"
-trap 'mv "$log.toml" Cargo.toml; mv "$log.rs" "$edit"' EXIT
-if grep -qxF '[profile.dev.package.rust2-ffi]' Cargo.toml; then
-    sed -i '/^\[profile.dev.package.rust2-ffi\]$/{n;s/^opt-level = .*/opt-level = '"$level"'/;}' Cargo.toml
+trap 'mv "$log.toml" "$manifest"; mv "$log.rs" "$edit"' EXIT
+if grep -qxF '[profile.dev.package.rust2-ffi]' "$manifest"; then
+    sed -i '/^\[profile.dev.package.rust2-ffi\]$/{n;s/^opt-level = .*/opt-level = '"$level"'/;}' "$manifest"
 else
-    printf '\n[profile.dev.package.rust2-ffi]\nopt-level = %s\n' "$level" >>Cargo.toml
+    printf '\n[profile.dev.package.rust2-ffi]\nopt-level = %s\n' "$level" >>"$manifest"
 fi
-grep -A1 -xF '[profile.dev.package.rust2-ffi]' Cargo.toml | grep -qx "opt-level = $level"
+grep -A1 -xF '[profile.dev.package.rust2-ffi]' "$manifest" | grep -qx "opt-level = $level"
 
 # CPU is every waited-for descendant's user plus system time. mbx runs rustc inline.
 row() {
@@ -43,11 +44,11 @@ row() {
 
 # Same binary and environment as ffi/justfile's exporter, so the phase reuses its build.
 build=(env PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TS_TOOLCHAIN/bin:$PATH" CARGO_BUILD_WARNINGS=deny
-    RUSTC_WORKSPACE_WRAPPER="$RUST2_TS_TOOLCHAIN/bin/clippy-driver" cargo build --locked --bin rust2-ffi)
+    RUSTC_WORKSPACE_WRAPPER="$RUST2_TS_TOOLCHAIN/bin/clippy-driver" cargo build --locked --manifest-path "$manifest" --bin rust2-ffi)
 case $mode in
     cold)
-        mbx clean .
-        rm -rf target ffi/target
+        mbx clean nightly
+        rm -rf nightly/target ffi/target
         row phase just test --only=ffi
         ;;
     warm)
@@ -56,11 +57,11 @@ case $mode in
         grep -qF "$needle" "$edit"
         sed -i "s/$needle/$needle ($nonce)/" "$edit"
         row build "${build[@]}"
-        grep -qF "$needle ($nonce)" target/debug/rust2-ffi
+        grep -qF "$needle ($nonce)" nightly/target/debug/rust2-ffi
         touch "$log.start"
         row phase just test --only=ffi
         # Reusing a fixture's bindings leaves its stamp untouched.
-        stamps() { find -L target/tmp -path '*/exports/*.json' "$@" | wc -l; }
+        stamps() { find -L nightly/target/tmp -path '*/exports/*.json' "$@" | wc -l; }
         fresh=$(stamps -newer "$log.start")
         total=$(stamps)
         echo "$fresh/$total" >"$log.stamps"

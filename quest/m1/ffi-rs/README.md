@@ -6,7 +6,7 @@ Finish the `rust2-std` wrapper and multi-package export work in [rust2-ffi](/ffi
 1. Check-once value wrappers (`std.Str`, `char`, `NonZero<T>`) in TypeScript (web and Node), and reusable mutable container handles (`std.Vec`, `std.String`, `std.Bytes`) borrowing through `RefMut<T>`.
 2. Splitting monolithic facades like `moq-ffi` into per-crate binding packages (`moq-net`, `moq-mux`, `moq-video`, `moq-audio`) with `default` and `all` native variants over the shared `rust2-std` runtime packages.
 
-Non-goals: changing [rust2-ts](/ts/README.md)'s JavaScript runtime or bundler model, or dynamically linking Rust's unstable `libstd.so` across independently versioned releases.
+Non-goals: changing [rust2-ts](/nightly/ts/README.md)'s JavaScript runtime or bundler model, or dynamically linking Rust's unstable `libstd.so` across independently versioned releases.
 
 ## Plan
 

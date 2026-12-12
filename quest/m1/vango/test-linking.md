@@ -26,10 +26,6 @@ Grounded in the 2026-12-09 single-test-binary spike on `swole`, `rust2-ffi`, and
 
 - linux - unified ELF test binaries, `llvm-objcopy`, `libdeps_3p.so`, and `bench/build` perf counters require Linux
 
-## Required
-
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the vango DAG and action cache
-
 ## Related
 
 - [Unified host/target profiles and panic=abort builds in vango](/quest/m1/vango/profiles-and-abort.md) - supplies the `panic=abort` and `panic=unwind` lanes that define unified link groups

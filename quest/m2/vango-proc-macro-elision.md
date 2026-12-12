@@ -14,6 +14,3 @@ Grounded in the 2026-12-09 spike measurements:
 - **Cache key & spans**: key each invocation by `(rustc_version, invoked_macro_name, macro_crate_resolved_dep_closure_hash, target_cfg_and_pointer_width, input_tokens)`—including the exact exported macro name (so `serde::Serialize` and `serde::Deserialize` on the same item never collide) and the full transitive lockfile/feature closure of the macro crate (`syn`, `quote`, `proc-macro2`, etc.). Preserve or remap input spans on replay, allow-list only deterministic pure-derive macros (refusing env/FS-reading macros), and verify diagnostics match a non-cached build.
 - Track `-Z wasm-proc-macros` (`wasm32-wasip2`): compiling `syn+quote+proc-macro2` to `wasm32-wasip1` costs identical instructions to native (`16.15G` vs `16.22G`) and yields a portable `1.6 MiB` `.wasm` (vs `2.8 MiB` native ELF), but `wasmtime` currently rejects `usage-derive` (`"too many locals"`).
 
-## Required
-
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the DAG scheduler that can elide proc-macro nodes on cache hit
