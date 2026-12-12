@@ -236,6 +236,11 @@ data class Badged(val badge: api.Badge) {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badged
 	}
 }
+data class MaybeBadged(val badge: api.Badge?) {
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.MaybeBadged
+	}
+}
 class Loose internal constructor() {
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -603,6 +608,7 @@ sealed class Badging {
 	data class Badge(val _0: api.Badge) : Badging()
 	fun badge(): api.Badge?
 	fun onOwnThread(): kotlin.Boolean
+	fun local(): api.Local
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badging
 	}
@@ -1122,7 +1128,6 @@ class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun rename(name: rust2.std.Str)
 	@kotlin.jvm.JvmName("split") fun split(at: kotlin.ULong): kotlin.Pair<api.Counter, api.Counter>
 	fun halves(): api.Tuple2<api.Counter, kotlin.UIntArray>
-	fun halvesListed(): api.Tuple2<api.Counter, kotlin.UIntArray>
 	@kotlin.jvm.JvmName("plusIfString") @kotlin.jvm.Throws(StringException::class) fun plusIfString(n: kotlin.ULong, `object`: kotlin.Any?): kotlin.ULong
 	fun `is`(name: rust2.std.Str): kotlin.Boolean
 	companion object {
@@ -1838,8 +1843,6 @@ fun readingEcho(reading: api.Reading?): api.Reading?
 fun readingBump(reading: rust2.std.Mut<api.Reading?>)
 suspend fun afterCounter(counter: api.Counter, first: suspend () -> kotlin.Unit): kotlin.ULong
 fun advance(stage: api.Stage): api.Stage
-fun namesSorted(named: kotlin.Pair<api.Counter, kotlin.collections.Map<kotlin.UInt, rust2.std.Str>>): kotlin.Pair<api.Counter, kotlin.collections.List<kotlin.Pair<kotlin.UInt, rust2.std.Str>>>
-fun namesListed(named: kotlin.Pair<api.Counter, kotlin.collections.List<kotlin.Pair<kotlin.UInt, rust2.std.Str>>>?): kotlin.Pair<api.Counter, kotlin.collections.List<kotlin.Pair<kotlin.UInt, rust2.std.Str>>>?
 @kotlin.jvm.Throws(StringException::class) fun sameObject(a: kotlin.Any?, b: kotlin.Any?): kotlin.Boolean
 @kotlin.jvm.Throws(StringException::class) fun thrown(fail: kotlin.Boolean): kotlin.ULong
 @kotlin.jvm.Throws(StringException::class) fun thrownLogger(sink: api.Log): api.Logger
@@ -1940,6 +1943,10 @@ fun localsDropped(): kotlin.UInt
 fun badgesOnOwnThread(badges: kotlin.collections.List<api.Badged>): kotlin.Boolean
 fun badgesHeld(badges: kotlin.collections.List<api.Badged>?): kotlin.UInt?
 fun badgedFill(slot: rust2.std.Mut<api.Badged?>): kotlin.Boolean
+fun localByBadges(badges: kotlin.collections.List<api.Badged>): api.Local
+fun localByBadging(badging: api.Badging): api.Local
+fun localByMaybe(maybe: api.MaybeBadged): api.Local
+fun localByPair(pair: kotlin.Pair<kotlin.UInt, api.Badge?>): api.Local
 fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt
@@ -2150,6 +2157,9 @@ fun unwound(): kotlin.UInt
 @kotlin.jvm.JvmName("measured-kotlin") fun measured(f: () -> rust2.std.USize): rust2.std.USize
 @kotlin.jvm.JvmName("negated-kotlin") fun negated(f: () -> rust2.std.ISize): rust2.std.ISize
 @kotlin.jvm.JvmName("lettered-kotlin") fun lettered(f: () -> rust2.std.Scalar): rust2.std.Scalar
+@kotlin.jvm.JvmName("letteredSoon-kotlin") suspend fun letteredSoon(local: api.Local?, f: () -> rust2.std.Scalar): rust2.std.Scalar
+@kotlin.jvm.JvmName("letteredLater-kotlin") suspend fun letteredLater(local: api.Local?, f: () -> rust2.std.Scalar): rust2.std.Scalar
+@kotlin.jvm.JvmName("letteredWithLocal-kotlin") suspend fun letteredWithLocal(f: (api.Local) -> rust2.std.Scalar): rust2.std.Scalar
 @kotlin.jvm.JvmName("bumped-kotlin") fun bumped(n: rust2.std.Mut<kotlin.UInt>, f: () -> rust2.std.Scalar): rust2.std.Scalar
 @kotlin.jvm.JvmName("stretched-kotlin") fun stretched(stretch: api.Stretch): rust2.std.USize
 @kotlin.jvm.JvmName("halve") @kotlin.jvm.Throws(rust2.std.UnitException::class) fun halve(v: kotlin.UInt): kotlin.UInt

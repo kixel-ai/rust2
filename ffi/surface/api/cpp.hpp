@@ -393,7 +393,6 @@ namespace api {
 		RUST2_FFI_CALLABLE void rename(::api::input name);
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::api::Counter> split(::std::uint64_t at) &&;
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::array<::std::uint32_t, 2>> halves() &&;
-		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::vector<::std::uint32_t>> halves_listed() &&;
 		RUST2_FFI_CALLABLE bool is(::api::input name) const;
 		static ::api::Counter seeded_Point(::api::input name, const ::api::Point &from);
 		static ::api::Counter seeded_Counter(::api::input name, const ::api::Counter &from);
@@ -1157,6 +1156,10 @@ namespace api {
 		static Badged default_();
 		bool on_own_thread() const;
 	};
+	struct MaybeBadged {
+		::std::optional<::api::Badge> badge;
+		static MaybeBadged default_();
+	};
 	class Loose {
 		friend bool operator==(const Loose &a_2, const Loose &b_);
 		friend bool operator!=(const Loose &a_2, const Loose &b_);
@@ -1814,6 +1817,7 @@ namespace api {
 	inline Badging Badging_default();
 	inline ::std::optional<::api::Badge> Badging_badge(const ::api::Badging &self);
 	inline bool Badging_on_own_thread(const ::api::Badging &self);
+	inline ::api::Local Badging_local(const ::api::Badging &self);
 	inline bool operator==(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline bool operator!=(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline ::api::buf Labelled_debug(const ::api::Labelled &self);
@@ -1885,8 +1889,6 @@ namespace api {
 	inline void reading_bump(::std::optional<::api::Reading> &reading);
 	template <class F0> inline ::api::after_counter_future after_counter(const ::api::Counter &counter, F0 first);
 	inline ::api::Stage advance(const ::api::Stage &stage);
-	inline ::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>> names_sorted(::std::tuple<::api::Counter, ::std::unordered_map<::std::uint32_t, ::api::buf>> named);
-	inline ::std::optional<::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>>> names_listed(::std::optional<::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>>> named);
 	inline ::std::tuple<::api::Counter> only(::api::Counter counter);
 	inline ::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t> widths(::std::uint64_t n);
 	inline ::api::result<::std::tuple<::std::uint64_t, ::std::uint64_t>, ::api::Error> divide(::std::uint64_t a_2, ::std::uint64_t b_);
@@ -1984,6 +1986,10 @@ namespace api {
 	inline bool badges_on_own_thread(const ::std::vector<::api::Badged> &badges);
 	inline ::std::optional<::std::uint32_t> badges_held(const ::std::optional<::std::vector<::api::Badged>> &badges);
 	inline bool badged_fill(::std::optional<::api::Badged> &slot);
+	inline ::api::Local local_by_badges(const ::std::vector<::api::Badged> &badges);
+	inline ::api::Local local_by_badging(const ::api::Badging &badging);
+	inline ::api::Local local_by_maybe(const ::api::MaybeBadged &maybe);
+	inline ::api::Local local_by_pair(const ::std::tuple<::std::uint32_t, ::std::optional<::api::Badge>> &pair);
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
@@ -2194,6 +2200,9 @@ namespace api {
 	template <class F0> inline ::std::size_t measured(F0 &&f);
 	template <class F0> inline ::std::ptrdiff_t negated(F0 &&f);
 	template <class F0> inline char32_t lettered(F0 &&f);
+	template <class F0> inline ::api::lettered_soon_future lettered_soon(const ::api::Local *local, F0 &&f);
+	template <class F0> inline ::api::lettered_later_future lettered_later(const ::api::Local *local, F0 &&f);
+	template <class F0> inline ::api::lettered_with_local_future lettered_with_local(F0 &&f);
 	template <class F0> inline char32_t bumped(::std::uint32_t &n, F0 &&f);
 	inline ::std::size_t stretched(::std::unique_ptr<::api::Stretch> stretch);
 	inline ::api::result<::std::uint32_t, ::api::unit> halve(::std::uint32_t v);
@@ -2439,6 +2448,7 @@ namespace api {
 	class Regs;
 	class Extent;
 	struct Badged;
+	struct MaybeBadged;
 	class Loose;
 	struct Pair_Size_u8;
 	struct Pair_non_zero_u16;
@@ -2735,6 +2745,9 @@ namespace api {
 	using unescaped_later_future = ::api::future<detail::unescaped_later_future_op>;
 	using unescaped_maybe_future = ::api::future<detail::unescaped_maybe_future_op>;
 	using level_later_future = ::api::future<detail::level_later_future_op>;
+	using lettered_soon_future = ::api::future<detail::lettered_soon_future_op>;
+	using lettered_later_future = ::api::future<detail::lettered_later_future_op>;
+	using lettered_with_local_future = ::api::future<detail::lettered_with_local_future_op>;
 	using emit_later_future = ::api::future<detail::emit_later_future_op>;
 	using log_on_drop_future = ::api::future<detail::log_on_drop_future_op>;
 	using pend_holding_future = ::api::future<detail::pend_holding_future_op>;

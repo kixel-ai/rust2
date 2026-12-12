@@ -71,25 +71,10 @@ extension FixedArray3: Swift.Sendable where Element: Swift.Sendable {}
 	public var _1: Bytes
 	@inlinable public init(_ _0: consuming Counter, _ _1: Bytes)
 }
-@frozen public struct TupleCounterVecTupleU32String: ~Copyable, Sendable {
-	public var _0: Counter
-	public var _1: [(Swift.UInt32, Swift.String)]
-	@inlinable public init(_ _0: consuming Counter, _ _1: [(Swift.UInt32, Swift.String)])
-}
-@frozen public struct TupleCounterVecTupleU32String_: ~Copyable, Sendable {
-	public var _0: Counter
-	public var _1: [Swift.UInt32: Swift.String]
-	@inlinable public init(_ _0: consuming Counter, _ _1: [Swift.UInt32: Swift.String])
-}
 @frozen public struct TupleCounterVecU32: ~Copyable, Sendable {
 	public var _0: Counter
 	public var _1: FixedArray2<Swift.UInt32>
 	@inlinable public init(_ _0: consuming Counter, _ _1: FixedArray2<Swift.UInt32>)
-}
-@frozen public struct TupleCounterVecU32_: ~Copyable, Sendable {
-	public var _0: Counter
-	public var _1: [Swift.UInt32]
-	@inlinable public init(_ _0: consuming Counter, _ _1: [Swift.UInt32])
 }
 @frozen public struct TupleStringCounter: ~Copyable, Sendable {
 	public var _0: Swift.String
@@ -354,6 +339,11 @@ public struct Badged: Equatable {
 	@inlinable public static func == (a: Badged, b: Badged) -> Swift.Bool
 	@inlinable public static func `default`() -> Badged
 	@inlinable public func onOwnThread() throws -> Swift.Bool
+}
+public struct MaybeBadged {
+	public var badge: Badge?
+	@inlinable public init(badge: Badge?)
+	@inlinable public static func `default`() -> MaybeBadged
 }
 public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -834,6 +824,7 @@ public enum Badging {
 	@inlinable public static func `default`() -> Badging
 	@inlinable public func badge() throws -> Badge?
 	@inlinable public func onOwnThread() throws -> Swift.Bool
+	@inlinable public func local() throws -> Local
 }
 public enum Labelled: Sendable, CustomDebugStringConvertible, Equatable {
 	case tagged(tag: Swift.UInt32)
@@ -1259,7 +1250,6 @@ public struct Counter: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func rename(_ name: Swift.String) throws
 	@inlinable public consuming func split(_ at: Swift.UInt64) throws -> TupleCounterCounter
 	@inlinable public consuming func halves() throws -> TupleCounterVecU32
-	@inlinable public consuming func halvesListed() throws -> TupleCounterVecU32_
 	@inlinable public func `is`(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public static func seededPoint(_ name: Swift.String, _ from: Point) -> Counter
 	@inlinable public static func seededCounter(_ name: Swift.String, _ from: borrowing Counter) throws -> Counter
@@ -1791,8 +1781,6 @@ public let WORD: Swift.UInt
 @inlinable public func readingBump(_ reading: inout Reading?)
 @inlinable nonisolated(nonsending) public func afterCounter(_ counter: borrowing Counter, _ first: @escaping @Sendable () async -> Void) async throws -> Swift.UInt64
 @inlinable public func advance(_ stage: Stage) -> Stage
-@inlinable public func namesSorted(_ named: consuming TupleCounterVecTupleU32String_) throws -> TupleCounterVecTupleU32String
-@inlinable public func namesListed(_ named: consuming TupleCounterVecTupleU32String?) throws -> TupleCounterVecTupleU32String?
 @inlinable public func only(_ counter: consuming Counter) throws -> Counter
 @inlinable public func widths(_ n: Swift.UInt64) -> (Swift.UInt8, Swift.Int16, Swift.UInt32, Swift.UInt64)
 @inlinable public func divide(_ a: Swift.UInt64, _ b: Swift.UInt64) throws -> (Swift.UInt64, Swift.UInt64)
@@ -1890,6 +1878,10 @@ public let WORD: Swift.UInt
 @inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws -> Swift.Bool
 @inlinable public func badgesHeld(_ badges: [Badged]?) throws -> Swift.UInt32?
 @inlinable public func badgedFill(_ slot: inout Badged?) throws -> Swift.Bool
+@inlinable public func localByBadges(_ badges: [Badged]) throws -> Local
+@inlinable public func localByBadging(_ badging: Badging) throws -> Local
+@inlinable public func localByMaybe(_ maybe: MaybeBadged) throws -> Local
+@inlinable public func localByPair(_ pair: (Swift.UInt32, Badge?)) throws -> Local
 @inlinable public func localOrNew() throws -> Local
 @inlinable public func localOrNew(local: borrowing Local) throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local
@@ -2103,6 +2095,11 @@ public let WORD: Swift.UInt
 @inlinable public func measured(_ f: @Sendable () -> Swift.UInt) -> Swift.UInt
 @inlinable public func negated(_ f: @Sendable () -> Swift.Int) -> Swift.Int
 @inlinable public func lettered(_ f: @Sendable () -> Swift.Unicode.Scalar) -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredSoon(_ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredSoon(local: borrowing Local, _ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredLater(_ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredLater(local: borrowing Local, _ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
+@inlinable nonisolated(nonsending) public func letteredWithLocal(_ f: @escaping @Sendable (borrowing Local) -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
 @inlinable public func bumped(_ n: inout Swift.UInt32, _ f: @Sendable () -> Swift.Unicode.Scalar) -> Swift.Unicode.Scalar
 @inlinable public func stretched(_ stretch: any Stretch) -> Swift.UInt
 @inlinable public func halve(_ v: Swift.UInt32) throws -> Swift.UInt32

@@ -361,8 +361,7 @@ and Swift a tuple's struct, keyed by kind and Rust path, as `type api::Point / f
 and old and new names at the item's span. An error type's exception class is known by its
 error type and the type the language holds it as, since Kotlin's `UShortArray` and
 `List<UShort>` may share one error type: one added beside another adds a class, and a
-native type respelled or gone breaks nothing while a class still bears its old name. Swift's
-tuple struct is known the same way, by its Rust spelling and its elements' Swift types. Staged `--api` files have no binding names; a
+native type respelled or gone breaks nothing while a class still bears its old name. Staged `--api` files have no binding names; a
 baseline must be a complete export. An older baseline without name tables still has its
 structure checked, reporting each break before the error that it lacks names, so its
 re-export with this version accepts no break that check would have caught. A binding
@@ -443,8 +442,9 @@ in the [generation benchmark](../bench/generation/README.md).
   passes `<prefix>_thread_wake` a waker, which such a free wakes so the loop schedules
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
   nothing may drop it. A function that makes such a value, or hands one to a closure or
-  callback it takes, or to a `&mut` place, from which it may escape the call, taking none or
-  only in an `Option` or a `&mut Option`, has a twin `<name>_homed` of the same signature, as do its future's start,
+  callback it takes, or to a `&mut` place, from which it may escape the call, taking none it
+  must hold (one only in an `Option`, a list, or an enum with a variant holding none, as its
+  receiver or nested in a record, tuple, box, or reference, may be absent), has a twin `<name>_homed` of the same signature, as do its future's start,
   `<name>_start_homed`, and `Default`'s of a type holding one, a record or enum included,
   `<T>_default_homed`: with no such value passed,
   it runs on a home, a thread Rust owns, which the value then stays on, and each later
@@ -1102,7 +1102,9 @@ the rest cross encoded.
   `NonZeroU128` or `NonZeroI128`, a class of a `U128` or `I128`. Each throws
   `InvalidValueException`, an `IllegalArgumentException`, as it is made of what Rust's type
   cannot hold, so a call checks none; one a closure or trait method throws unwinds Rust to
-  the Kotlin call that reached it, which throws it on, where any other exception aborts. `Option<T>` is
+  the Kotlin call that reached it, which throws it on, even from a home that ran the call
+  while Kotlin's thread waited, as a future that is not `Send` is made and polled on one,
+  where any other exception aborts. `Option<T>` is
   `T?`, and `Option<Option<T>>` `rust2.std.Option<T>?`, only its inner option wrapped, as
   `Option.Some(v)` or `Option.None`, since `T??` is `T?`; a tuple `Pair` or
   `Triple`, or else a generated `Tuple<n>`, and also `Tuple2` or `Tuple3` when it holds a
@@ -1474,9 +1476,7 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   shares an `Arc`'s object or moves an owned one's value into a new `Arc` once, after which
   a call on it throws. A tuple holding one is a generated struct, `TupleStringCounter`, whose
   fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
-  `UniqueArray`. Tuples C names alike but Swift holds apart, as `(Counter, [u32; 2])` and
-  `(Counter, Vec<u32>)`, each take the name in the order of their elements' Swift types,
-  a `_` past the one before: `TupleCounterVecU32` and `TupleCounterVecU32_`. Since an optional holds one only by consuming it, an `Option<&T>` of one
+  `UniqueArray`. Since an optional holds one only by consuming it, an `Option<&T>` of one
   is an overload with and without it, labelled by its name, as a defaulted argument is:
   `clamped()`, `clamped(low:)`, `clamped(high:)` and `clamped(low:high:)`, up to two per
   function; `Option<&mut T>` is `inout T?`. `Clone` is `clone()`, and `PartialEq` is `==`, which Swift 6.4 makes

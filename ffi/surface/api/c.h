@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x5811ef5cf94d790dULL)
+#define API_CONTRACT ((uint64_t)0xef911abef7c8ced7ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -413,16 +413,6 @@ typedef struct api_vec_tuple_string_u32 {
 	void *owner;
 } api_vec_tuple_string_u32;
 void api_vec_tuple_string_u32_free(api_vec_tuple_string_u32 vec);
-typedef struct api_tuple_u32_string {
-	uint32_t _0;
-	std_buf _1;
-} api_tuple_u32_string;
-typedef struct api_vec_tuple_u32_string {
-	const api_tuple_u32_string *ptr;
-	size_t len;
-	void *owner;
-} api_vec_tuple_u32_string;
-void api_vec_tuple_u32_string_free(api_vec_tuple_u32_string vec);
 typedef struct api_vec_u16 {
 	const uint16_t *ptr;
 	size_t len;
@@ -560,14 +550,6 @@ typedef struct api_option_tuple_Counter_Refusal {
 	bool some;
 	api_tuple_Counter_Refusal value;
 } api_option_tuple_Counter_Refusal;
-typedef struct api_tuple_Counter_vec_tuple_u32_string {
-	api_Counter *_0;
-	api_vec_tuple_u32_string _1;
-} api_tuple_Counter_vec_tuple_u32_string;
-typedef struct api_option_tuple_Counter_vec_tuple_u32_string {
-	bool some;
-	api_tuple_Counter_vec_tuple_u32_string value;
-} api_option_tuple_Counter_vec_tuple_u32_string;
 typedef struct api_tuple_option_u32 {
 	api_option_u32 _0;
 } api_tuple_option_u32;
@@ -682,6 +664,10 @@ typedef struct api_tuple_bytes_u32 {
 	std_buf _0;
 	uint32_t _1;
 } api_tuple_bytes_u32;
+typedef struct api_tuple_u32_option_Badge {
+	uint32_t _0;
+	api_Badge *_1;
+} api_tuple_u32_option_Badge;
 typedef struct api_tuple_u32_u32 {
 	uint32_t _0;
 	uint32_t _1;
@@ -767,6 +753,9 @@ typedef struct api_Regs {
 typedef struct api_Extent {
 	uint64_t opaque[2];
 } api_Extent;
+typedef struct api_MaybeBadged {
+	api_Badge *badge;
+} api_MaybeBadged;
 typedef struct api_Loose {
 	uint32_t opaque[2];
 } api_Loose;
@@ -1595,6 +1584,9 @@ bool api_Badged_eq(const api_Badged *a, const api_Badged *b, std_status *status)
 API_MUST_USE api_Badged api_Badged_default(void);
 API_MUST_USE api_Badged api_Badged_default_homed(void);
 bool api_Badged_on_own_thread(const api_Badged *self, std_status *status);
+void api_MaybeBadged_free(api_MaybeBadged *self);
+API_MUST_USE api_MaybeBadged api_MaybeBadged_default(void);
+API_MUST_USE api_MaybeBadged api_MaybeBadged_default_homed(void);
 bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
 API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
 api_Loose api_Loose_new(uint32_t n, uint32_t tag);
@@ -1835,7 +1827,10 @@ void api_Badging_free(api_Badging *self);
 API_MUST_USE api_Badging api_Badging_default(void);
 API_MUST_USE api_Badging api_Badging_default_homed(void);
 API_MUST_USE api_Badge *api_Badging_badge(const api_Badging *self, std_status *status);
+API_MUST_USE api_Badge *api_Badging_badge_homed(const api_Badging *self, std_status *status);
 bool api_Badging_on_own_thread(const api_Badging *self, std_status *status);
+API_MUST_USE api_Local *api_Badging_local(const api_Badging *self, std_status *status);
+API_MUST_USE api_Local *api_Badging_local_homed(const api_Badging *self, std_status *status);
 void api_Labelled_free(api_Labelled *self);
 bool api_Labelled_eq(const api_Labelled *a, const api_Labelled *b);
 API_MUST_USE std_buf api_Labelled_debug(const api_Labelled *self);
@@ -2189,7 +2184,6 @@ API_MUST_USE api_Label api_Counter_into_label(api_Counter *self, api_option_Poin
 void api_Counter_rename(api_Counter *self, std_buf name, std_status *status);
 void api_Counter_split(api_Counter *self, uint64_t at, api_Counter **out0, api_Counter **out1, std_status *status);
 void api_Counter_halves(api_Counter *self, api_Counter **out0, api_vec_u32 *out1, std_status *status);
-void api_Counter_halves_listed(api_Counter *self, api_Counter **out0, api_vec_u32 *out1, std_status *status);
 bool api_Counter_is(const api_Counter *self, std_buf name, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_Point(std_buf name, api_Point from);
 API_MUST_USE api_Counter *api_Counter_seeded_Counter(std_buf name, const api_Counter *from, std_status *status);
@@ -2648,8 +2642,6 @@ API_MUST_USE std_poll api_after_counter_start(const api_Counter *counter, std_fo
 API_MUST_USE std_poll api_after_counter_poll(api_after_counter_future *future, std_waker waker, uint64_t *out);
 void api_after_counter_future_free(api_after_counter_future *future);
 api_Stage api_advance(api_Stage stage);
-void api_names_sorted(api_tuple_Counter_vec_tuple_u32_string named, api_Counter **out0, api_vec_tuple_u32_string *out1, std_status *status);
-API_MUST_USE api_option_tuple_Counter_vec_tuple_u32_string api_names_listed(api_option_tuple_Counter_vec_tuple_u32_string named, std_status *status);
 void api_only(api_Counter *counter, api_Counter **out0, std_status *status);
 void api_widths(uint64_t n, uint8_t *out0, int16_t *out1, uint32_t *out2, uint64_t *out3);
 API_MUST_USE bool api_divide(uint64_t a, uint64_t b, uint64_t *out0, uint64_t *out1, api_Error *err);
@@ -2856,6 +2848,14 @@ bool api_badges_on_own_thread(api_vec_Badged badges, std_status *status);
 api_option_u32 api_badges_held(api_vec_Badged badges, std_status *status);
 bool api_badged_fill(api_option_Badged slot, api_option_Badged *slot_out, std_status *status);
 bool api_badged_fill_homed(api_option_Badged slot, api_option_Badged *slot_out, std_status *status);
+API_MUST_USE api_Local *api_local_by_badges(api_vec_Badged badges, std_status *status);
+API_MUST_USE api_Local *api_local_by_badges_homed(api_vec_Badged badges, std_status *status);
+API_MUST_USE api_Local *api_local_by_badging(api_Badging badging, std_status *status);
+API_MUST_USE api_Local *api_local_by_badging_homed(api_Badging badging, std_status *status);
+API_MUST_USE api_Local *api_local_by_maybe(api_MaybeBadged maybe, std_status *status);
+API_MUST_USE api_Local *api_local_by_maybe_homed(api_MaybeBadged maybe, std_status *status);
+API_MUST_USE api_Local *api_local_by_pair(api_tuple_u32_option_Badge pair, std_status *status);
+API_MUST_USE api_Local *api_local_by_pair_homed(api_tuple_u32_option_Badge pair, std_status *status);
 API_MUST_USE api_Local *api_local_or_new(const api_Local *local, std_status *status);
 API_MUST_USE api_Local *api_local_or_new_homed(const api_Local *local, std_status *status);
 typedef struct api_local_or_new_later_future api_local_or_new_later_future;
@@ -3126,6 +3126,27 @@ uint32_t api_unwound(void);
 size_t api_measured(size_t (*f)(void *data), void *f_data);
 ptrdiff_t api_negated(ptrdiff_t (*f)(void *data), void *f_data);
 uint32_t api_lettered(uint32_t (*f)(void *data), void *f_data);
+typedef struct api_lettered_soon_future api_lettered_soon_future;
+API_MUST_USE api_lettered_soon_future *api_lettered_soon(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), std_status *status);
+API_MUST_USE std_poll api_lettered_soon_start(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_soon_future **future, std_status *status);
+API_MUST_USE std_poll api_lettered_soon_poll(api_lettered_soon_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_lettered_soon_future_free(api_lettered_soon_future *future);
+API_MUST_USE api_lettered_soon_future *api_lettered_soon_homed(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), std_status *status);
+API_MUST_USE std_poll api_lettered_soon_start_homed(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_soon_future **future, std_status *status);
+typedef struct api_lettered_later_future api_lettered_later_future;
+API_MUST_USE api_lettered_later_future *api_lettered_later(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), std_status *status);
+API_MUST_USE std_poll api_lettered_later_start(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_later_future **future, std_status *status);
+API_MUST_USE std_poll api_lettered_later_poll(api_lettered_later_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_lettered_later_future_free(api_lettered_later_future *future);
+API_MUST_USE api_lettered_later_future *api_lettered_later_homed(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), std_status *status);
+API_MUST_USE std_poll api_lettered_later_start_homed(const api_Local *local, uint32_t (*f)(void *data), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_later_future **future, std_status *status);
+typedef struct api_lettered_with_local_future api_lettered_with_local_future;
+API_MUST_USE api_lettered_with_local_future *api_lettered_with_local(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data));
+API_MUST_USE std_poll api_lettered_with_local_start(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_with_local_future **future);
+API_MUST_USE std_poll api_lettered_with_local_poll(api_lettered_with_local_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_lettered_with_local_future_free(api_lettered_with_local_future *future);
+API_MUST_USE api_lettered_with_local_future *api_lettered_with_local_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data));
+API_MUST_USE std_poll api_lettered_with_local_start_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_with_local_future **future);
 uint32_t api_bumped(uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out);
 size_t api_stretched(api_Stretch stretch);
 API_MUST_USE bool api_halve(uint32_t v, uint32_t *out);

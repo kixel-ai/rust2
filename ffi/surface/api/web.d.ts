@@ -67,6 +67,7 @@ export { default$ as default };
 
 // Badging.ts
 import type { Badge } from "./Badge.ts";
+import type { Local } from "./Local.ts";
 export type Badging = {
     tag: "Blank";
 } | {
@@ -76,6 +77,7 @@ export type Badging = {
 export declare function default$(): Badging;
 export declare function badge(self: Badging): Badge | undefined;
 export declare function onOwnThread(self: Badging): boolean;
+export declare function local(self: Badging): Local;
 export { default$ as default };
 
 // Batch.ts
@@ -588,7 +590,6 @@ export declare function intoLabel(self: Counter, at: Point | undefined): Label;
 export declare function rename(self: Counter, name: string): void;
 export declare function split(self: Counter, at: std.u64): [Counter, Counter];
 export declare function halves(self: Counter): [Counter, Uint32Array];
-export declare function halvesListed(self: Counter): [Counter, Uint32Array];
 export declare function is(self: Counter, name: string): boolean;
 export declare function seededPoint(name: string, from: Point): Counter;
 export declare function seededCounter(name: string, from: Counter): Counter;
@@ -1142,6 +1143,14 @@ export declare function yGet(self: Marker): number;
 export declare function ySet(self: Marker, value: number): void;
 export declare function offset(self: Marker, dx: number, dy: number): Point;
 export { new$ as new };
+
+// MaybeBadged.ts
+import type { Badge } from "./Badge.ts";
+export type MaybeBadged = {
+    badge: Badge | undefined;
+};
+export declare function default$(): MaybeBadged;
+export { default$ as default };
 
 // Measure.ts
 import * as std from "@rust2/std";
@@ -2124,6 +2133,7 @@ import * as std from "@rust2/std";
 import type { A } from "./A.ts";
 import type { Atlas } from "./Atlas.ts";
 import type { B } from "./B.ts";
+import type { Badge } from "./Badge.ts";
 import type { Badged } from "./Badged.ts";
 import type { Badging } from "./Badging.ts";
 import type { Booth } from "./Booth.ts";
@@ -2185,6 +2195,7 @@ import type { LongArray } from "./LongArray.ts";
 import type { Loose } from "./Loose.ts";
 import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
+import type { MaybeBadged } from "./MaybeBadged.ts";
 import type { Measure } from "./Measure.ts";
 import type { Moment } from "./Moment.ts";
 import type { NeedleF32 } from "./NeedleF32.ts";
@@ -2265,6 +2276,7 @@ export declare function f19(): number;
 export declare function f2(): number;
 export declare function f20(): number;
 export declare function f21(): number;
+export declare function f22(): number;
 export declare function f3(): number;
 export declare function f4(): number;
 export declare function f5(): number;
@@ -2406,6 +2418,9 @@ export declare function p_framed(f: number, w$: number): [boolean, string];
 export declare function p_gauged(f: number, w$: number): [boolean, string];
 export declare function p_halved(f: number, w$: number): [boolean, number | undefined];
 export declare function p_labeled(f: number, w$: number): [boolean, unknown];
+export declare function p_lettered_later(f: number, w$: number): [boolean, number];
+export declare function p_lettered_soon(f: number, w$: number): [boolean, number];
+export declare function p_lettered_with_local(f: number, w$: number): [boolean, number];
 export declare function p_level_later(f: number, w$: number): [boolean, std.u64];
 export declare function p_local_after(f: number, w$: number): [boolean, Local];
 export declare function p_local_later(f: number, w$: number): [boolean, number];
@@ -2447,6 +2462,7 @@ export declare function r_Lamp(p: number, o: boolean): Lamp;
 export declare function r_Limits_bytes(p: number, o: boolean): LimitsBytes;
 export declare function r_LongArray(p: number, o: boolean): LongArray;
 export declare function r_Loose(p: number, o: boolean): Loose;
+export declare function r_MaybeBadged(p: number, o: boolean): MaybeBadged;
 export declare function r_Measure(p: number, o: boolean): Measure;
 export declare function r_Moment(p: number, o: boolean): Moment;
 export declare function r_NonZeros(p: number, o: boolean): NonZeros;
@@ -2533,7 +2549,6 @@ export declare function r_option_i32(p: number, o: boolean): number | undefined;
 export declare function r_option_non_zero_u64(p: number, o: boolean): std.u64 | undefined;
 export declare function r_option_option_string(p: number, o: boolean): std.Option<string> | undefined;
 export declare function r_option_polar_Point(p: number, o: boolean): PolarPoint | undefined;
-export declare function r_option_tuple_Counter_vec_tuple_u32_string(p: number, o: boolean): [Counter, ([number, string])[]] | undefined;
 export declare function r_option_tuple_option_u32(p: number, o: boolean): [number | undefined] | undefined;
 export declare function r_option_tuple_string(p: number, o: boolean): [string] | undefined;
 export declare function r_option_tuple_string_2(p: number, o: boolean): [string] | undefined;
@@ -2553,7 +2568,6 @@ export declare function r_range_usize(p: number, o: boolean): {
 };
 export declare function r_result_u32_string(p: number, o: boolean): std.Result<number, string>;
 export declare function r_tls_policy_Lifetime(p: number, o: boolean): TlsPolicyLifetime;
-export declare function r_tuple_Counter_vec_tuple_u32_string(p: number, o: boolean): [Counter, ([number, string])[]];
 export declare function r_tuple_bytes(p: number, o: boolean): [Uint8Array];
 export declare function r_tuple_bytes_u32(p: number, o: boolean): [Uint8Array, number];
 export declare function r_tuple_option_u32(p: number, o: boolean): [number | undefined];
@@ -2566,7 +2580,6 @@ export declare function r_tuple_string_Point(p: number, o: boolean): [string, Po
 export declare function r_tuple_string_Shape_Point(p: number, o: boolean): [string, Shape, Point];
 export declare function r_tuple_string_Ticket(p: number, o: boolean): [string, Ticket];
 export declare function r_tuple_string_u32(p: number, o: boolean): [string, number];
-export declare function r_tuple_u32_string(p: number, o: boolean): [number, string];
 export declare function r_tuple_u32_u32(p: number, o: boolean): [number, number];
 export declare function r_tuple_u8_i16_u32_u64(p: number, o: boolean): [number, number, number, std.u64];
 export declare function r_tuple_usize_usize(p: number, o: boolean): [number, number];
@@ -2602,8 +2615,6 @@ export declare function r_vec_tuple_string_Point(p: number, o: boolean): ([strin
 export declare function r_vec_tuple_string_Shape_Point(p: number, o: boolean): ([string, Shape, Point])[];
 export declare function r_vec_tuple_string_Ticket(p: number, o: boolean): ([string, Ticket])[];
 export declare function r_vec_tuple_string_u32(p: number, o: boolean): Map<string, number>;
-export declare function r_vec_tuple_u32_string(p: number, o: boolean): ([number, string])[];
-export declare function r_vec_tuple_u32_string_2(p: number, o: boolean): ([number, string])[];
 export declare function r_vec_u16(p: number, o: boolean): Uint16Array;
 export declare function r_vec_u32(p: number, o: boolean): number[];
 export declare function r_vec_u32_2(p: number, o: boolean): Uint32Array;
@@ -2631,6 +2642,8 @@ export declare function t20(f: (a0: Uint8Array | undefined) => std.u64, p0: numb
 export declare function t21(f: () => number): number;
 export declare function t22(f: () => number): number;
 export declare function t23(f: () => number): number;
+export declare function t24(f: () => number): number;
+export declare function t25(f: (a0: Local) => number, p0: number): number;
 export declare function t3(f: (a0: Counter) => boolean, p0: number): number;
 export declare function t4(f: (a0: Moment, a1: Waiter) => std.Result<Moment | undefined, string>, p0: number, p1: number, p2: number, p3: number): number;
 export declare function t5(f: (a0: number) => string, r$: number, p0: number): void;
@@ -2694,6 +2707,7 @@ export declare function w_Limits_duration(p: number, v: LimitsDuration): void;
 export declare function w_LogCount(p: number, v: LogCount): void;
 export declare function w_LongArray(p: number, v: LongArray): void;
 export declare function w_Loose(p: number, v: Loose): void;
+export declare function w_MaybeBadged(p: number, v: MaybeBadged): void;
 export declare function w_Measure(p: number, v: Measure): void;
 export declare function w_Moment(p: number, v: Moment): void;
 export declare function w_Needle_f32(p: number, v: NeedleF32): void;
@@ -2795,7 +2809,6 @@ export declare function w_option_non_zero_u64(p: number, v: std.u64 | undefined)
 export declare function w_option_option_u32(p: number, v: std.Option<number> | undefined): void;
 export declare function w_option_tuple_Counter(p: number, v: [Counter] | undefined): void;
 export declare function w_option_tuple_Counter_Refusal(p: number, v: [Counter, Refusal] | undefined): void;
-export declare function w_option_tuple_Counter_vec_tuple_u32_string(p: number, v: [Counter, ([number, string])[]] | undefined): void;
 export declare function w_option_tuple_option_u32(p: number, v: [number | undefined] | undefined): void;
 export declare function w_option_tuple_string_Shape(p: number, v: [string, Shape] | undefined): void;
 export declare function w_option_tuple_tuple_u8_u16_u32(p: number, v: [[number, number], number] | undefined): void;
@@ -2817,8 +2830,6 @@ export declare function w_tuple_Counter(p: number, v: [Counter]): void;
 export declare function w_tuple_Counter_Mark_Seat_Choice(p: number, v: [Counter, Mark, Seat, Choice]): void;
 export declare function w_tuple_Counter_Refusal(p: number, v: [Counter, Refusal]): void;
 export declare function w_tuple_Counter_bytes(p: number, v: [Counter, Uint8Array]): void;
-export declare function w_tuple_Counter_vec_tuple_u32_string(p: number, v: [Counter, Map<number, string>]): void;
-export declare function w_tuple_Counter_vec_tuple_u32_string_2(p: number, v: [Counter, ([number, string])[]]): void;
 export declare function w_tuple_Mark_bytes(p: number, v: [Mark, Uint8Array]): void;
 export declare function w_tuple_bytes(p: number, v: [Uint8Array]): void;
 export declare function w_tuple_bytes_Refusal(p: number, v: [Uint8Array, Refusal]): void;
@@ -2832,7 +2843,7 @@ export declare function w_tuple_string_Ticket(p: number, v: [string, Ticket]): v
 export declare function w_tuple_string_u32(p: number, v: [string, number]): void;
 export declare function w_tuple_tuple_u8_u16_u32(p: number, v: [[number, number], number]): void;
 export declare function w_tuple_tuple_u8_u16_u32_(p: number, v: [[number, number, number]]): void;
-export declare function w_tuple_u32_string(p: number, v: [number, string]): void;
+export declare function w_tuple_u32_option_Badge(p: number, v: [number, Badge | undefined]): void;
 export declare function w_tuple_u32_u32(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16_u32(p: number, v: [number, number, number]): void;
@@ -2866,8 +2877,6 @@ export declare function w_vec_tuple_string_Json(p: number, v: ([string, Json])[]
 export declare function w_vec_tuple_string_Point(p: number, v: ([string, Point])[]): void;
 export declare function w_vec_tuple_string_Ticket(p: number, v: ([string, Ticket])[]): void;
 export declare function w_vec_tuple_string_u32(p: number, v: Map<string, number>): void;
-export declare function w_vec_tuple_u32_string(p: number, v: Map<number, string>): void;
-export declare function w_vec_tuple_u32_string_2(p: number, v: ([number, string])[]): void;
 export declare function w_vec_u16(p: number, v: Uint16Array): void;
 export declare function w_vec_u16_2(p: number, v: Uint16Array): void;
 export declare function w_vec_u32(p: number, v: number[]): void;
@@ -2915,6 +2924,7 @@ export declare const imports: {
     api_web_i_fn_2: (data: number) => number;
     api_web_i_fn_20: (data: number) => number;
     api_web_i_fn_21: (data: number) => number;
+    api_web_i_fn_22: (data: number, p0: number) => number;
     api_web_i_fn_3: (data: number, p0: number) => number;
     api_web_i_fn_4: (data: number, p0: number, p1: number, p2: number, p3: number) => number;
     api_web_i_fn_5: (r$: number, data: number, p0: number) => void;
@@ -2928,7 +2938,9 @@ export declare const imports: {
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { Area } from "./Area.ts";
+import type { Badge } from "./Badge.ts";
 import type { Badged } from "./Badged.ts";
+import type { Badging } from "./Badging.ts";
 import type { Batch } from "./Batch.ts";
 import type { Batch2 } from "./Batch2.ts";
 import type { Beat } from "./Beat.ts";
@@ -2976,6 +2988,7 @@ import type { Local } from "./Local.ts";
 import type { Log } from "./Log.ts";
 import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
+import type { MaybeBadged } from "./MaybeBadged.ts";
 import type { Moment } from "./Moment.ts";
 import type { Name } from "./Name.ts";
 import type { NeedleF32 } from "./NeedleF32.ts";
@@ -3037,8 +3050,6 @@ export declare function readingEcho(reading: Reading | undefined): Reading | und
 export declare function readingBump(reading: std.Place<Reading | undefined>): void;
 export declare function afterCounter(counter: Counter, first: Promise<unknown>): std.Call<std.u64>;
 export declare function advance(stage: Stage): Stage;
-export declare function namesSorted(named: [Counter, Map<number, string>]): [Counter, ([number, string])[]];
-export declare function namesListed(named: [Counter, ([number, string])[]] | undefined): [Counter, ([number, string])[]] | undefined;
 export declare function only(counter: Counter): [Counter];
 export declare function widths(n: std.u64): [number, number, number, std.u64];
 export declare function divide(a: std.u64, b: std.u64): std.Result<[std.u64, std.u64], Error_>;
@@ -3221,6 +3232,10 @@ export declare function localsDropped(): number;
 export declare function badgesOnOwnThread(badges: Badged[]): boolean;
 export declare function badgesHeld(badges: Badged[] | undefined): number | undefined;
 export declare function badgedFill(slot: std.Place<Badged | undefined>): boolean;
+export declare function localByBadges(badges: Badged[]): Local;
+export declare function localByBadging(badging: Badging): Local;
+export declare function localByMaybe(maybe: MaybeBadged): Local;
+export declare function localByPair(pair: [number, Badge | undefined]): Local;
 export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;
@@ -3431,6 +3446,9 @@ export declare function unwound(): number;
 export declare function measured(f: () => number): number;
 export declare function negated(f: () => number): number;
 export declare function lettered(f: () => number): number;
+export declare function letteredSoon(local: Local | undefined, f: () => number): std.Call<number>;
+export declare function letteredLater(local: Local | undefined, f: () => number): std.Call<number>;
+export declare function letteredWithLocal(f: (a0: Local) => number): std.Call<number>;
 export declare function bumped(n: std.Place<number>, f: () => number): number;
 export declare function stretched(stretch: Stretch): number;
 export declare function halve(v: number): std.Result<number, std.UnitError>;

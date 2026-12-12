@@ -175,6 +175,9 @@ func Len(payload p_std.Bytes) uint
 func LentBack(value p_std.Bytes) p_std.Bytes
 func Less(value uint32, value2 uint32) uint32
 func Lettered(f func() p_std.Scalar) p_std.Scalar
+func LetteredLater(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
+func LetteredSoon(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
+func LetteredWithLocal(ctx context.Context, f func(*Local) p_std.Scalar) (p_std.Scalar, error)
 func LevelLater(ctx context.Context, dial Dial) (uint64, error)
 func LocalLater(ctx context.Context, n uint32) (uint32, error)
 func LocalWaiterPollReady(ctx context.Context, n uint32) (uint32, error)
@@ -194,7 +197,6 @@ func Marked(apiMarked *Mark) (uint64, error)
 func MarkerY() int32
 func Measured(f func() uint) uint
 func Named(name p_std.Str) *p_std.Str
-func NamesListed(named *p_rt.Tuple2[*Counter, []p_rt.Tuple2[uint32, p_std.Str]]) (*p_rt.Tuple2[*Counter, []p_rt.Tuple2[uint32, p_std.Str]], error)
 func Negated(f func() int) int
 func NegatedWide(v p_std.I128) p_std.I128
 func NextChar(c p_std.Scalar) *p_std.Scalar
@@ -404,16 +406,19 @@ func (self Badged) OnOwnThread() (bool, error)
 type Badging interface {
 	Badge() (*Badge, error)
 	OnOwnThread() (bool, error)
+	Local() (*Local, error)
 }
 func BadgingDefault() Badging
 type BadgingBadge struct {
 	V0 *Badge
 }
 func (self BadgingBadge) Badge() (*Badge, error)
+func (self BadgingBadge) Local() (*Local, error)
 func (self BadgingBadge) OnOwnThread() (bool, error)
 type BadgingBlank struct {
 }
 func (self BadgingBlank) Badge() (*Badge, error)
+func (self BadgingBlank) Local() (*Local, error)
 func (self BadgingBlank) OnOwnThread() (bool, error)
 type Barrier struct {
 	Handle_ *p_rt.Handle_
@@ -1034,7 +1039,6 @@ func CounterSeededPolarPoint(name p_std.Str, from PolarPoint) *Counter
 func CounterSeededSize(name p_std.Str, from p_dep.Size) *Counter
 func CounterSeededWrapU32(name p_std.Str, from WrapU32) *Counter
 func Counters(names []p_std.Str) []*Counter
-func NamesSorted(named p_rt.Tuple2[*Counter, map[uint32]p_std.Str]) (*Counter, []p_rt.Tuple2[uint32, p_std.Str], error)
 func NewCounter(name p_std.Str, start uint64) *Counter
 func Numbered(names []p_std.Str) []*Counter
 func Only(counter *Counter) (*Counter, error)
@@ -1048,7 +1052,6 @@ func (self *Counter) Edited() (bool, error)
 func (self *Counter) Get() (uint64, error)
 func (self *Counter) GoString() string
 func (self *Counter) Halves() (*Counter, []uint32, error)
-func (self *Counter) HalvesListed() (*Counter, []uint32, error)
 func (self *Counter) IntoLabel(at *Point) (Label, error)
 func (self *Counter) IntoSum(close_ uint64) (uint64, error)
 func (self *Counter) Is(name p_std.Str) (bool, error)
@@ -1439,6 +1442,10 @@ type Local struct {
 	Handle_ *p_rt.Handle_
 }
 func LocalAfter(ctx context.Context) (*Local, error)
+func LocalByBadges(badges []Badged) (*Local, error)
+func LocalByBadging(badging Badging) (*Local, error)
+func LocalByMaybe(maybe MaybeBadged) (*Local, error)
+func LocalByPair(pair p_rt.Tuple2[uint32, *Badge]) (*Local, error)
 func LocalDefault() *Local
 func LocalOrNew(local *Local) (*Local, error)
 func LocalOrNewLater(ctx context.Context, local *Local) (*Local, error)
@@ -1530,6 +1537,10 @@ func (self *Marker) XGet() (int32, error)
 func (self *Marker) XSet(value int32) error
 func (self *Marker) YGet() (int32, error)
 func (self *Marker) YSet(value int32) error
+type MaybeBadged struct {
+	Badge *Badge
+}
+func MaybeBadgedDefault() MaybeBadged
 type Measure struct {
 	Value   float64
 	Numbers Numbers
