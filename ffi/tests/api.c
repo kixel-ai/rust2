@@ -449,6 +449,24 @@ static int refs(void) {
 	std_buf genre = api_Shelf_genre_get_ref(api_Shelf_as_ref(spare), &status);
 	api_Shelf_free(spare);
 	print("genre ", genre, "\n");
+	/* A str or [u8] a borrow is lent from crosses as a std_ref of an owned buffer. */
+	std_buf text = api_buf_copy(str("hello wide world"));
+	std_ref word = api_first_word_ref(api_buf_as_ref(text), &status);
+	print_ref("word ", word, " ");
+	print_ref("", api_first_word_ref(word, &status), "\n");
+	const uint8_t three[] = {1, 2, 3};
+	std_buf bytes = api_buf_copy((std_buf){.ptr = three, .len = 3});
+	std_buf head = api_ref_bytes(api_head_ref(api_buf_as_ref(bytes), 2, &status), &status);
+	printf("head [");
+	for (size_t i = 0; i < head.len; i++) {
+		printf("%s%u", i ? ", " : "", head.ptr[i]);
+	}
+	printf("]\n");
+	api_buf_free(head);
+	api_buf_free(bytes);
+	std_buf persuasion = api_buf_copy(str("persuasion"));
+	std_ref titled = api_Shelf_titled_ref(api_Shelf_as_ref(shelf), api_buf_as_ref(persuasion), &status);
+	printf("titled %u\n", api_Book_pages_ref(titled, &status));
 	failed |= expect("each use that Rust accepts", status, 0);
 
 	/* let first = shelf.book(0); shelf.add(..); first.pages() // refused */
@@ -528,6 +546,42 @@ static int refs(void) {
 	failed |= expect("a borrow of the shelf past the book's free", status, 0);
 	api_buf_free(api_ref_bytes(title, &status));
 	failed |= expect("a str of a freed book", status, STD_STATUS_OUTLIVED);
+
+	/* let word = first_word(&text); drop(text); word.len() // refused */
+	status = 0;
+	api_buf_free(text);
+	api_buf_free(api_ref_bytes(word, &status));
+	failed |= expect("a str borrow of a freed buffer", status, STD_STATUS_OUTLIVED);
+	status = 0;
+	std_ref passed = api_first_word_ref(word, &status);
+	(void)passed;
+	failed |= expect("a str borrow of a freed buffer, passed on", status, STD_STATUS_OUTLIVED);
+
+	/* let b = shelf.titled(&title); drop(title); b.pages() // refused, though the shelf stands */
+	status = 0;
+	titled = api_Shelf_titled_ref(api_Shelf_as_ref(shelf), api_buf_as_ref(persuasion), &status);
+	DISCARD(api_Book_pages_ref(titled, &status));
+	failed |= expect("a borrow of a shelf and a title", status, 0);
+	api_buf_free(persuasion);
+	DISCARD(api_Book_pages_ref(titled, &status));
+	failed |= expect("a borrow of a shelf and a freed title", status, STD_STATUS_OUTLIVED);
+
+	/* let t = String::from(..); let w = first_word(&t); same_string(t); w.len() // refused */
+	status = 0;
+	std_buf taken = api_buf_copy(str("moved away"));
+	word = api_first_word_ref(api_buf_as_ref(taken), &status);
+	api_buf_free(api_same_string(taken));
+	api_buf_free(api_ref_bytes(word, &status));
+	failed |= expect("a str borrow of a buffer moved into a call", status, STD_STATUS_OUTLIVED);
+
+	/* A slice of an owned buffer lends from the same owner. */
+	status = 0;
+	std_buf whole = api_buf_copy(str("one two"));
+	std_buf tail = {.ptr = whole.ptr + 4, .len = 3, .owner = whole.owner};
+	print_ref("tail ", api_first_word_ref(api_buf_as_ref(tail), &status), "\n");
+	failed |= expect("a borrow of a slice of an owned buffer", status, 0);
+	api_buf_free(whole);
+
 	status = 0;
 	api_Shelf_free(shelf);
 	DISCARD(api_Book_pages_ref(over, &status));

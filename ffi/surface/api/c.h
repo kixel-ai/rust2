@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xe1a0e84210079ba0ULL)
+#define API_CONTRACT ((uint64_t)0xeac7188845429f26ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -29,6 +29,7 @@ void api_buf_free(std_buf buf);
 API_MUST_USE std_buf api_buf_copy(std_buf view);
 API_MUST_USE std_buf api_buf_clone(std_buf buf);
 API_MUST_USE std_buf api_ref_bytes(std_ref borrowed, std_status *status);
+API_MUST_USE std_ref api_buf_as_ref(std_buf buf);
 void api_thread_wake(std_waker wake);
 void api_thread_drain(void);
 typedef struct api_payload {
@@ -2565,6 +2566,8 @@ API_MUST_USE api_Book *api_Shelf_book_mut(api_Shelf *self, uint32_t at, std_stat
 std_ref api_Shelf_book_mut_ref(std_ref self, uint32_t at, std_status *status);
 API_MUST_USE std_buf api_Shelf_label(const api_Shelf *self, std_status *status);
 std_ref api_Shelf_label_ref(std_ref self, std_status *status);
+API_MUST_USE api_Book *api_Shelf_titled(const api_Shelf *self, std_buf title, std_status *status);
+std_ref api_Shelf_titled_ref(std_ref self, std_ref title, std_status *status);
 void api_Satchel_free(api_Satchel *self);
 void api_Satchel_drop(api_Satchel *self, std_status *status);
 static inline std_ref api_Satchel_as_ref(const api_Satchel *self) {
@@ -4193,6 +4196,10 @@ std_u128 api_negated_wide(std_u128 v);
 API_MUST_USE api_vec_tuple_string_u32 api_word_counts(std_buf text);
 uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);
 API_MUST_USE api_vec_tuple_u32_u32 api_doubled_counts(api_vec_tuple_u32_u32 counts);
+API_MUST_USE std_buf api_first_word(std_buf text);
+std_ref api_first_word_ref(std_ref text, std_status *status);
+API_MUST_USE std_buf api_head(std_buf bytes, uint32_t n);
+std_ref api_head_ref(std_ref bytes, uint32_t n, std_status *status);
 API_MUST_USE api_Book *api_thicker(const api_Book *a, const api_Book *b, std_status *status);
 std_ref api_thicker_ref(std_ref a, std_ref b, std_status *status);
 API_MUST_USE api_Book *api_first_over(const api_Shelf *shelf, const api_Book *than, std_status *status);

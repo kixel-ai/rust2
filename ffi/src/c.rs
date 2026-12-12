@@ -202,7 +202,7 @@ impl Header<'_> {
 			"/** Free a buffer, any rust2 library's, through its owner's vtable. */\nvoid {p}_buf_free(std_buf buf);\n\n/** An owned copy of view's bytes: what a closure or reader C implements returns Rust,\n * which then owns it. */\n{upper}_MUST_USE std_buf {p}_buf_copy(std_buf view);\n\n/** A second owned buffer of an owned buffer's bytes, shared through its owner's vtable. */\n{upper}_MUST_USE std_buf {p}_buf_clone(std_buf buf);\n"
 		));
 		self.line(format!(
-			"/** An owned copy of the bytes a std_ref of a str or [u8] a _ref function returned borrows,\n * as Rust's to_string or to_vec makes: fails with STD_STATUS_OUTLIVED once what lent it\n * moved on. Its ptr and len may be read directly only while that has not. */\n{upper}_MUST_USE std_buf {p}_ref_bytes(std_ref borrowed, std_status *status);\n"
+			"/** An owned copy of the bytes a std_ref of a str or [u8] a _ref function returned borrows,\n * as Rust's to_string or to_vec makes: fails with STD_STATUS_OUTLIVED once what lent it\n * moved on. Its ptr and len may be read directly only while that has not. */\n{upper}_MUST_USE std_buf {p}_ref_bytes(std_ref borrowed, std_status *status);\n\n/** A std_ref of an owned buffer's bytes, of any range of them, for a _ref function taking a\n * str or [u8] the borrow it returns is lent from: a use of it, or of that borrow, fails with\n * STD_STATUS_OUTLIVED once the buffer is freed or moved into a call. A view, or a buffer\n * another library made, lends none: copy it with {p}_buf_copy first. */\n{upper}_MUST_USE std_ref {p}_buf_as_ref(std_buf buf);\n"
 		));
 		if api.unsent() {
 			self.line(format!(
@@ -862,6 +862,12 @@ typedef struct {future} {{
 				"As {}, taking each borrowed object as a std_ref, which <T>_as_ref or <T>_as_mut makes of a handle, or a _ref function returned.",
 				export.call.name
 			);
+			if twin.params.contains(&Some(abi::Lent::Bytes)) {
+				docs.push_str(&format!(
+					" It takes each str or [u8] what it returns borrows as a std_ref too, which {}_buf_as_ref makes of an owned buffer, or a _ref function returned.",
+					self.abi.prefix
+				));
+			}
 			if let Some((m, lent)) = twin.returns {
 				let what = match lent {
 					abi::Lent::Object(i) => self.abi.object(i).to_string(),

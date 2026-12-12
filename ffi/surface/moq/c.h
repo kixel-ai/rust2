@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x2f9569761531f325ULL)
+#define MOQ_CONTRACT ((uint64_t)0x8a88757ac79bddd5ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)2)
@@ -29,6 +29,7 @@ void moq_buf_free(std_buf buf);
 MOQ_MUST_USE std_buf moq_buf_copy(std_buf view);
 MOQ_MUST_USE std_buf moq_buf_clone(std_buf buf);
 MOQ_MUST_USE std_buf moq_ref_bytes(std_ref borrowed, std_status *status);
+MOQ_MUST_USE std_ref moq_buf_as_ref(std_buf buf);
 void moq_thread_wake(std_waker wake);
 void moq_thread_drain(void);
 typedef struct moq_payload {
@@ -16360,6 +16361,7 @@ uint8_t moq_mux_codec_aac_adts_Header_blocks_get(const moq_mux_codec_aac_adts_He
 void moq_mux_codec_aac_adts_Header_blocks_set(moq_mux_codec_aac_adts_Header *self, uint8_t value, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_aac_adts_Header_parse(std_buf data_, moq_mux_codec_aac_adts_Header **out, moq_mux_codec_aac_adts_Error *err);
 MOQ_MUST_USE bool moq_mux_codec_aac_adts_Header_payload(const moq_mux_codec_aac_adts_Header *self, std_buf packet, std_buf *out, moq_mux_codec_aac_adts_Error *err, std_status *status);
+MOQ_MUST_USE bool moq_mux_codec_aac_adts_Header_payload_ref(const moq_mux_codec_aac_adts_Header *self, std_ref packet, std_ref *out, moq_mux_codec_aac_adts_Error *err, std_status *status);
 void moq_mux_container_ts_passthrough_Finished_free(moq_mux_container_ts_passthrough_Finished *self);
 void moq_mux_container_ts_passthrough_Finished_drop(moq_mux_container_ts_passthrough_Finished *self, std_status *status);
 static inline std_ref moq_mux_container_ts_passthrough_Finished_as_ref(const moq_mux_container_ts_passthrough_Finished *self) {

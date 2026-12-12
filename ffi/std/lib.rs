@@ -422,11 +422,14 @@ pub struct Vtable {
 	pub view: unsafe extern "C" fn(owner: *mut c_void) -> Buf,
 }
 
-/// This library's owner of a returned buffer: its vtable, then the bytes.
+/// This library's owner of a returned buffer: its vtable, then the bytes, and once a
+/// `std_ref` borrows them, the lender node that borrow names.
 #[repr(C)]
 struct Owner {
 	vtable: &'static Vtable,
 	bytes: bytes::Bytes,
+	/// Made by the first `<prefix>_buf_as_ref`, so a buffer no borrow names takes no node.
+	node: OnceLock<&'static Node>,
 }
 
 /// This library's vtable, a `static` so that its address, which tells an owner of this
@@ -440,7 +443,18 @@ static VTABLE: Vtable = Vtable {
 
 impl Owner {
 	fn new(bytes: bytes::Bytes) -> *mut c_void {
-		Box::into_raw(Box::new(Self { vtable: &VTABLE, bytes })).cast()
+		Box::into_raw(Box::new(Self {
+			vtable: &VTABLE,
+			bytes,
+			node: OnceLock::new(),
+		}))
+		.cast()
+	}
+
+	/// The node a borrow of its bytes names. Its bytes never change while it lives, so only
+	/// its drop, as the buffer is freed or moved into a call, ends a borrow.
+	fn node(&self) -> &'static Node {
+		self.node.get_or_init(|| Node::make(0, 0, Live::default()))
 	}
 
 	/// The owner `owner` points at, if this library made it; else its library's vtable.
@@ -465,6 +479,22 @@ impl Owner {
 		}
 		// SAFETY: a vtable of this ABI, which lives as long as its library.
 		Err(unsafe { &*vtable })
+	}
+}
+
+impl Drop for Owner {
+	fn drop(&mut self) {
+		if let Some(node) = self.node.get() {
+			// No use holds the bytes as their owner goes, as none races a free.
+			if node.borrow.take(&TABLE, TAKEN).is_err() {
+				fail(
+					"a buffer's owner",
+					"it was freed or moved into a call while a use of a std_ref of it held it",
+				);
+			}
+			// SAFETY: the lock is taken, and the owner going was the node's one holder.
+			unsafe { node.free() };
+		}
 	}
 }
 
@@ -704,7 +734,7 @@ impl Buf {
 		// SAFETY: the caller's contract.
 		let bytes = match unsafe { Owner::of(self.owner, what) } {
 			// SAFETY: this library's, taken once.
-			Ok(_) => unsafe { Box::from_raw(self.owner.cast::<Owner>()) }.bytes,
+			Ok(_) => std::mem::take(&mut unsafe { Box::from_raw(self.owner.cast::<Owner>()) }.bytes),
 			Err(vtable) => {
 				// SAFETY: the caller's contract.
 				let whole = unsafe { (vtable.view)(self.owner) };
@@ -840,6 +870,35 @@ impl Buf {
 		}
 		// SAFETY: the caller's contract.
 		unsafe { self.string_in(what, true) }
+	}
+
+	/// A `&[u8]` of an owned buffer's bytes, `ptr` and `len` any range of them as a caller
+	/// slices one, naming its owner, so a use after the buffer is freed or moved into a call
+	/// fails with [`Status::Outlived`]: what `<prefix>_buf_as_ref` makes.
+	///
+	/// # Safety
+	/// `owner` is null or came from some library's [`Self::owned`], and is not yet freed.
+	pub unsafe fn lend(self, what: &str) -> Ref {
+		if !self.has_owner() {
+			fail(
+				what,
+				"a buffer with no owner lends no std_ref: copy it with buf_copy first",
+			);
+		}
+		// SAFETY: the caller's contract.
+		let Ok(owner) = (unsafe { Owner::of(self.owner, what) }) else {
+			fail(
+				what,
+				"a buffer another library made lends no std_ref here: copy it with buf_copy first",
+			)
+		};
+		let start = (self.ptr as usize).wrapping_sub(owner.bytes.as_ptr() as usize);
+		let ptr = match self.len {
+			0 => address::<u8>(&[]),
+			len if start <= owner.bytes.len() && len <= owner.bytes.len() - start => self.ptr,
+			_ => fail(what, "a buffer's bytes are not its owner's"),
+		};
+		Ref::new(ptr.cast(), self.len, &[Lend::owned(owner.node(), false)])
 	}
 
 	/// Free a buffer Rust returned, through its library's vtable; a view or `None` frees
@@ -2993,6 +3052,76 @@ impl<T> DerefMut for UsedMut<'_, T> {
 			// SAFETY: held exclusively, as only `used_mut` holds a `RefMut`'s node.
 			UsedMut::Lent(_, ptr) => unsafe { &mut **ptr },
 		}
+	}
+}
+
+/// A call's shared borrow of the bytes of a `&str` or `&[u8]` C passes as a `std_ref`, whose
+/// lenders it holds.
+pub struct UsedBytes<'a> {
+	roots: Roots,
+	bytes: &'a [u8],
+}
+
+/// [`UsedBytes`] of a `&str`, whose bytes are UTF-8.
+pub struct UsedStr<'a>(UsedBytes<'a>);
+
+impl UsedBytes<'_> {
+	/// Borrow the bytes `r` names for a call.
+	///
+	/// # Safety
+	/// `r` is a borrow Rust lent of `r.len` bytes, as [`Ref::hold`]'s contract says.
+	pub unsafe fn of(r: Ref, what: &str) -> Result<Self, Status> {
+		if r.is_owned() {
+			fail(
+				what,
+				"a borrow of bytes names no lender, as no `_ref` function or buf_as_ref returns",
+			);
+		}
+		// SAFETY: the caller's contract.
+		let roots = unsafe { r.hold(Use::Shared { sync: true }) }?;
+		// SAFETY: held, its lenders stand, so the bytes do.
+		let bytes = unsafe { std::slice::from_raw_parts(r.ptr.cast::<u8>(), r.len) };
+		Ok(Self { roots, bytes })
+	}
+
+	/// The lender a `&[u8]` this call returns lent from the bytes names.
+	pub fn lends(&self) -> Lend {
+		self.roots.lends()
+	}
+}
+
+impl UsedStr<'_> {
+	/// Borrow the text `r` names for a call, checked to be UTF-8 as a `&str` C passes is.
+	///
+	/// # Safety
+	/// As [`UsedBytes::of`].
+	pub unsafe fn of(r: Ref, what: &str) -> Result<Self, Status> {
+		// SAFETY: the caller's contract.
+		let used = unsafe { UsedBytes::of(r, what) }?;
+		if std::str::from_utf8(used.bytes).is_err() {
+			fail(what, "a string is not UTF-8");
+		}
+		Ok(Self(used))
+	}
+
+	/// The lender a `&str` this call returns lent from the text names.
+	pub fn lends(&self) -> Lend {
+		self.0.lends()
+	}
+}
+
+impl Deref for UsedBytes<'_> {
+	type Target = [u8];
+	fn deref(&self) -> &[u8] {
+		self.bytes
+	}
+}
+
+impl Deref for UsedStr<'_> {
+	type Target = str;
+	fn deref(&self) -> &str {
+		// SAFETY: checked as it was borrowed, and the bytes never change while held.
+		unsafe { std::str::from_utf8_unchecked(self.0.bytes) }
 	}
 }
 

@@ -130,6 +130,7 @@ func Filter(lines p_std.Bytes, keep func(uint8, p_std.Str) bool) uint32
 func Find(haystack p_std.Bytes, needle p_std.Bytes) *p_rt.Tuple2[uint, uint]
 func Fingerprint(hex p_std.Str) ([4]byte, error)
 func FirstOf(items []p_std.Str) *p_std.Str
+func FirstWord(text p_std.Str) p_std.Str
 func Flip(ip p_std.IpAddr) p_std.IpAddr
 func FoundLater(ctx context.Context, n uint32) (uint32, error)
 func Framed(ctx context.Context, future func(context.Context) p_std.Bytes) (p_std.Str, error)
@@ -143,6 +144,7 @@ func Halved(ctx context.Context, n uint32) (*uint32, error)
 func Halves(span Span) (p_rt.Tuple2[uint32, uint32], p_rt.Tuple2[uint32, uint32])
 func HasInstant(at *p_std_.Instant) (bool, error)
 func HasText(note Note) bool
+func Head(bytes p_std.Bytes, n uint32) p_std.Bytes
 func Heft(marked p_rt.Tuple2[*Mark, p_std.Bytes], lent Parcel, moved p_rt.Tuple2[*Counter, p_std.Bytes]) (uint64, error)
 func HeldCount(held **Counter) (*uint64, error)
 func Hex(payload p_std.Bytes) p_std.Str
@@ -2080,6 +2082,7 @@ func (self *Shelf) BookMut(at uint32) (*Book, error)
 func (self *Shelf) Close() error
 func (self *Shelf) GenreGet() (p_std.Str, error)
 func (self *Shelf) Label() (p_std.Str, error)
+func (self *Shelf) Titled(title p_std.Str) (*Book, error)
 type Site struct {
 	Handle_ *p_rt.Handle_
 }
