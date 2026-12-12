@@ -16,4 +16,4 @@ Non-goals: `-Z build-std`, or running cross-compiled tests through a `runner`.
 
 ## Related
 
-- [Single-binary test linking](/quest/m1/vango/test-linking.md) - keeps per-target binaries on non-ELF and foreign targets
+- [Unified test binaries](/vango/README.md#build-with-vango) - group by the host triple today; key a cross-compiled test unit's group and linker on its own target

@@ -178,7 +178,10 @@ pub fn compile(
 		let dir = layout.incremental.join(format!("{}-{meta}", crate_name(unit)));
 		args.extend(["-C".into(), format!("incremental={}", utf8(&dir)?)]);
 	}
-	if let Some(linker) = session.config.linker(&session.toolchain.host, &session.toolchain.cfg)? {
+	let trampoline = crate::link::route(session, layout, &crate::link::plan(session, index)?)?;
+	if let Some((linker, _)) = &trampoline {
+		args.extend(["-C".into(), linker.clone()]);
+	} else if let Some(linker) = session.config.linker(&session.toolchain.host, &session.toolchain.cfg)? {
 		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
 	args.extend(["-L".into(), format!("dependency={}", utf8(&layout.deps)?)]);
@@ -202,6 +205,7 @@ pub fn compile(
 	}
 
 	let mut env = package_env(session, package, unit)?;
+	env.extend(trampoline.into_iter().flat_map(|(_, vars)| vars));
 	env.insert("CARGO_CRATE_NAME".into(), crate_name(unit));
 	if primary {
 		env.insert("CARGO_PRIMARY_PACKAGE".into(), "1".into());

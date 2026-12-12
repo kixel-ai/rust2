@@ -1,0 +1,15 @@
+[package]
+name = "rust2-ts-flate"
+description = "flate2's zlib-rs streams, which rust2-ffi exports to WASM for translations that reach them"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Its own workspace and lockfile, which pin the backend every translation's calls run.
+[workspace]
+
+[dependencies]
+# moq's backend: zlib-rs, not miniz_oxide, whose sync flush can truncate output
+# (https://github.com/Frommi/miniz_oxide/issues/210).
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }

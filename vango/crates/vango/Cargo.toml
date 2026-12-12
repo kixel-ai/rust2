@@ -13,6 +13,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 glob = "0.3.3"
 jobserver = "0.1.35"
 memchr = "2.8.4"
+object = { version = "0.41.1", default-features = false, features = ["archive", "elf", "read_core", "std"] }
 rustc-stable-hash = "0.1.2"
 semver = "1.0.28"
 serde = { version = "1.0.230", features = ["derive"] }

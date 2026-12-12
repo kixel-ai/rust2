@@ -21,6 +21,7 @@ use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
 	layout::{Layout, crate_name},
+	link::{self, Launch},
 	process,
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
 	rustc::{self, DepView, links, utf8},
@@ -56,6 +57,18 @@ pub enum Origin {
 	Deferred,
 }
 
+impl Origin {
+	/// The word `-v` prints before an action.
+	pub fn label(self) -> &'static str {
+		match self {
+			Origin::Fresh => "Fresh",
+			Origin::Cache => "Cached",
+			Origin::Ran(_) => "Ran",
+			Origin::Deferred => "Deferred",
+		}
+	}
+}
+
 #[derive(Debug)]
 pub struct ScriptRun {
 	pub directives: Directives,
@@ -67,15 +80,17 @@ pub struct Outputs {
 	_lock: fs::File,
 	pub layout: Layout,
 	pub built: Vec<Arc<Built>>,
+	/// How to launch each test root, in root order.
+	pub tests: Vec<Launch>,
 }
 
-struct Ctx<'a> {
-	session: &'a Session,
-	cache: &'a Cache,
-	layout: Layout,
+pub(crate) struct Ctx<'a> {
+	pub session: &'a Session,
+	pub cache: &'a Cache,
+	pub layout: Layout,
 	metas: Vec<String>,
-	jobserver: jobserver::Client,
-	toolchain: Digest,
+	pub jobserver: jobserver::Client,
+	pub toolchain: Digest,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
 }
@@ -137,6 +152,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	] {
 		fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
 	}
+	link::install(session, &layout)?;
 	// Every token sits in the pipe: a unit takes one only to run locally, so cache lookups never wait
 	// behind compiles.
 	let jobserver = jobserver::Client::new(session.jobs).context("creating the jobserver")?;
@@ -154,12 +170,20 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	};
 	let built = schedule(&context)?;
 	uplift(&context, &built)?;
-	let fresh = built.iter().filter(|b| b.origin == Origin::Fresh).count();
-	let cached = built.iter().filter(|b| b.origin == Origin::Cache).count();
-	let (ran, cpu) = built
+	let (tests, links) = link::tests(&context, &built)?;
+	if !tests.is_empty() {
+		fs::write(
+			context.layout.dest.join("vango-tests.json"),
+			serde_json::to_vec_pretty(&tests)?,
+		)?;
+	}
+	let origins: Vec<Origin> = built.iter().map(|b| b.origin).chain(links).collect();
+	let fresh = origins.iter().filter(|o| **o == Origin::Fresh).count();
+	let cached = origins.iter().filter(|o| **o == Origin::Cache).count();
+	let (ran, cpu) = origins
 		.iter()
-		.fold((0, std::time::Duration::ZERO), |(n, cpu), b| match b.origin {
-			Origin::Ran(time) => (n + 1, cpu + time),
+		.fold((0, std::time::Duration::ZERO), |(n, cpu), o| match o {
+			Origin::Ran(time) => (n + 1, cpu + *time),
 			_ => (n, cpu),
 		});
 	eprintln!(
@@ -174,6 +198,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		_lock: lock,
 		layout: context.layout,
 		built,
+		tests,
 	})
 }
 
@@ -213,13 +238,11 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 						if context.session.verbose
 							&& let Ok(built) = &result
 						{
-							let origin = match built.origin {
-								Origin::Fresh => "Fresh",
-								Origin::Cache => "Cached",
-								Origin::Ran(_) => "Ran",
-								Origin::Deferred => "Deferred",
-							};
-							eprintln!("{origin:>9} {}", describe(context.session, &units[index]));
+							eprintln!(
+								"{:>9} {}",
+								built.origin.label(),
+								describe(context.session, &units[index])
+							);
 						}
 						let _ = sender.send((index, result));
 					});
@@ -357,12 +380,16 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
 	let suffix = format!("-{meta}");
 	let sidecar = format!("{suffix}.");
+	let executable = session.toolchain.exe(&format!("{}{suffix}", crate_name(unit)));
 	for entry in fs::read_dir(&out_dir)? {
 		let entry = entry?;
 		let name = entry.file_name();
+		// So do a recorded link's objects, whose count follows the codegen units. A test linked alone
+		// writes the executable rustc would have, which must not join this compile's outputs.
 		if let Some(name) = name.to_str()
-			&& name.contains(&sidecar)
-			&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo"))
+			&& ((name.contains(&sidecar)
+				&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo") || name.contains(".vlink.")))
+				|| (unit.mode == Mode::Test && name == executable))
 		{
 			fs::remove_file(entry.path())?;
 		}
@@ -560,10 +587,10 @@ fn parse_script(stdout: &[u8]) -> Result<Directives> {
 
 /// A unit's local fingerprint: the key and inputs that produced the files now on disk.
 #[derive(serde::Deserialize, Serialize)]
-struct Stamp {
+pub(crate) struct Stamp {
 	invocation: Digest,
 	inputs: InputSet,
-	files: Vec<PathBuf>,
+	pub files: Vec<PathBuf>,
 	digest: Digest,
 	/// Diagnostics to replay, or a build script's stdout.
 	output: Vec<u8>,
@@ -571,7 +598,7 @@ struct Stamp {
 
 impl Stamp {
 	/// The stamp when its key and inputs still match and its files are unchanged.
-	fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
+	pub fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
 		let Ok(bytes) = fs::read(path) else {
 			return Ok(None);
 		};
@@ -587,7 +614,7 @@ impl Stamp {
 		}
 	}
 
-	fn write(
+	pub fn write(
 		path: &Path,
 		invocation: Digest,
 		inputs: InputSet,
@@ -631,7 +658,7 @@ fn walk(root: &Path) -> Result<Vec<PathBuf>> {
 	Ok(files)
 }
 
-fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>> {
+pub(crate) fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>> {
 	files
 		.iter()
 		.map(|path| {
@@ -643,7 +670,7 @@ fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>> {
 		.collect()
 }
 
-fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
+pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 	let mut hasher = Hasher::new();
 	for file in files {
 		field(&mut hasher, file.strip_prefix(root)?.as_os_str().as_encoded_bytes());
@@ -661,7 +688,7 @@ fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 /// Ambient variables that change a result without appearing in dep-info: rustc's own switches, and for
 /// linking or build scripts, how the C toolchain is found and configured. Nix's per-shell scratch
 /// directory is left out, since no compiler reads it and every `nix develop` names a new one.
-fn ambient(toolchain: bool) -> Vec<(String, String)> {
+pub(crate) fn ambient(toolchain: bool) -> Vec<(String, String)> {
 	const PATHS: &[&str] = &[
 		"PATH",
 		"LIBRARY_PATH",
