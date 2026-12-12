@@ -16,6 +16,6 @@ Non-goals: changing the `vango-cache` wire format.
 
 - Maintainer: should a slow but still progressing remote make lookups queue rather than fall back to compiling locally after 5 s?
   - Queue in the daemon (Recommended) - every shared-daemon build restores what the remote holds, and a faulting remote still closes the gate
-  - Keep the 5 s fallback - a slow remote never stalls a build, but builds sharing a daemon compile what the remote already holds
+  - Keep the 5 s fallback - a lookup waits at most 5 s for a restore slot before compiling locally, though a slow transfer it starts can still delay the build, and builds sharing a daemon compile what the remote already holds
 
 Found in [PR #1658](https://github.com/kixel-ai/rust2/pull/1658).
