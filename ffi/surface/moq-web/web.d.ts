@@ -12560,15 +12560,16 @@ export declare function callbackPut(p: number, vtable: Addr, value: {
 }): void;
 export declare function lend(value: unknown): number;
 export declare function find<T>(t: number): T;
-export declare const fn: {
-    wake: Addr;
-    wakerDrop: Addr;
-    free: Addr;
-    poll: Addr;
-    read: Addr;
-    seek: Addr;
-    valuePoll: Addr;
+type Fns = {
+    readonly wake: Addr;
+    readonly wakerDrop: Addr;
+    readonly free: Addr;
+    readonly poll: Addr;
+    readonly read: Addr;
+    readonly seek: Addr;
+    readonly valuePoll: Addr;
 };
+export declare let fn: Fns;
 export declare function out<T>(what: string, f: () => T): T;
 export declare function wakerOf(dst: number, wake: () => void): void;
 export declare function wakerGet(p: number): Waker;
