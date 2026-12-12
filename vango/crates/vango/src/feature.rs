@@ -4,10 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use anyhow::{Context, Result, bail};
-use cargo_metadata::{DependencyKind, Package, PackageId};
+
 use cargo_platform::Cfg;
 
-use crate::workspace::Workspace;
+use crate::{
+	package::{Dependency, DependencyKind, Package, PackageId, TargetKind},
+	workspace::Workspace,
+};
 
 /// Whether a unit runs on the target or as part of the build on the host.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -264,12 +267,12 @@ impl Resolver<'_> {
 	fn dependency(&mut self, id: &PackageId, for_: For, index: usize, extra: &[String]) -> Result<()> {
 		let package = self.workspace.package(id);
 		let dep = &package.dependencies[index];
-		let (target, extern_name) = locate(self.workspace, id, index)?;
+		let (target, extern_name) = self.workspace.resolve(id, dep)?;
 		let target_package = self.workspace.package(&target);
 		let kind = match dep.kind {
 			DependencyKind::Build => Kind::Build,
 			DependencyKind::Development => Kind::Dev,
-			_ => Kind::Normal,
+			DependencyKind::Normal => Kind::Normal,
 		};
 		let dep_for = if kind == Kind::Build || is_proc_macro(target_package) {
 			For::Host
@@ -294,40 +297,8 @@ impl Resolver<'_> {
 	}
 }
 
-/// The lock-resolved package and extern crate name behind a dependency declaration.
-fn locate(workspace: &Workspace, id: &PackageId, index: usize) -> Result<(PackageId, String)> {
-	let dep = &workspace.package(id).dependencies[index];
-	let node = workspace.node(id)?;
-	let candidates: Vec<_> = node
-		.deps
-		.iter()
-		.filter(|candidate| {
-			workspace.package(&candidate.pkg).name.as_str() == dep.name
-				&& candidate
-					.dep_kinds
-					.iter()
-					.any(|kind| kind.kind == dep.kind && kind.target == dep.target)
-		})
-		.collect();
-	let found = match candidates.as_slice() {
-		[one] => *one,
-		[] => bail!("{} depends on `{}`, which `Cargo.lock` does not resolve", id, dep.name),
-		several => {
-			let matching: Vec<_> = several
-				.iter()
-				.filter(|c| dep.req.matches(&workspace.package(&c.pkg).version))
-				.collect();
-			match matching.as_slice() {
-				[one] => **one,
-				_ => bail!("{} depends on `{}` ambiguously", id, dep.name),
-			}
-		}
-	};
-	Ok((found.pkg.clone(), found.name.clone()))
-}
-
-fn toml_name(dep: &cargo_metadata::Dependency) -> &str {
-	dep.rename.as_deref().unwrap_or(&dep.name)
+fn toml_name(dep: &Dependency) -> &str {
+	dep.toml_name()
 }
 
 fn optional_named(package: &Package, name: &str) -> bool {
@@ -341,5 +312,5 @@ pub fn is_proc_macro(package: &Package) -> bool {
 	package
 		.targets
 		.iter()
-		.any(|target| target.kind.contains(&cargo_metadata::TargetKind::ProcMacro))
+		.any(|target| target.kind.contains(&TargetKind::ProcMacro))
 }

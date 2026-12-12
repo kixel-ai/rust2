@@ -10,7 +10,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use cargo_metadata::TargetKind;
+use crate::package::TargetKind;
 use serde::Serialize;
 use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Output, Payload};
 
@@ -91,7 +91,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		.config
 		.target_dir
 		.clone()
-		.unwrap_or_else(|| session.workspace.metadata.target_directory.clone().into_std_path_buf());
+		.unwrap_or_else(|| session.workspace.root.join("target"));
 	let layout = Layout::new(&target_dir, &session.profile_dir);
 	fs::create_dir_all(&layout.dest)?;
 	let lock = fs::File::options()
@@ -748,10 +748,7 @@ fn metas(session: &Session) -> Result<Vec<String>> {
 		let mut hasher = Hasher::new();
 		hasher.update(b"vango-unit-v1\0");
 		let package = session.workspace.package(&unit.package);
-		if let Ok(path) = package
-			.manifest_path
-			.as_std_path()
-			.strip_prefix(&session.workspace.root)
+		if let Ok(path) = package.manifest_path.strip_prefix(&session.workspace.root)
 		{
 			field(&mut hasher, path.as_os_str().as_encoded_bytes());
 			field(&mut hasher, package.name.as_bytes());
