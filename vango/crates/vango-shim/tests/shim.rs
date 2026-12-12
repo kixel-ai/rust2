@@ -316,6 +316,18 @@ fn linked_object_keys_the_binary() {
 }
 
 #[test]
+fn another_worktree_hits_every_crate_for_a_target() {
+	// Cargo tags the target's directory as a cache too, and passes its compiles the host's beside it.
+	let fixture = Fixture::new();
+	let build = |ws: &Path| fixture.cargo(ws, &["build", "--target", "wasm32-wasip1", "-p", "app"]);
+	build(&fixture.workspace("a"));
+	assert_eq!(fixture.stats().actions, UNITS);
+	build(&fixture.workspace("b"));
+	let stats = fixture.stats();
+	assert_eq!((stats.actions, stats.local_hits), (UNITS, UNITS), "{stats:?}");
+}
+
+#[test]
 fn wasm_link_reports_traced_inputs() {
 	let fixture = Fixture::new();
 	let ws = fixture.workspace("wasm");
