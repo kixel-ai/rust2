@@ -68,11 +68,15 @@ fix-mise:
 bench *args:
     bench/build/run.sh {{ args }}
 
+# Measure moq's Nix release builds against cargo through mbx; see bench/build/README.md.
+bench-nix *args:
+    bench/build/nix.sh {{ args }}
+
 # Apply formatters without changing program behavior.
 fix:
     shfmt -w bench/*/*.sh sh/*.sh
     taplo format
-    nixfmt flake.nix
+    nixfmt flake.nix bench/build/nix.nix
     cargo shear --fix
     cargo sort --workspace --no-format
     cargo shear --fix nightly
