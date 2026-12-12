@@ -6298,8 +6298,8 @@ fn argfile() {
 /// line, which the cache keys it by. A crate of the workspace's own that the export only
 /// compiles the exporter hands back to the cache, as cargo runs a crate outside it.
 /// A sibling crate compiled with its workspace's root remapped, as mbx's
-/// `share_workspace_root` remaps its session's root, keeps the spans an export records for
-/// its items relative to the workspace. A refusal or baseline break still points at the
+/// `share_workspace_root` remaps its session's root and vango-shim remaps a member's working
+/// directory to `.`, keeps the spans an export records for its items relative to the workspace. A refusal or baseline break still points at the
 /// local file and shows the item's source, even when the remapped name has no local path.
 #[cfg(unix)]
 #[test]
@@ -6345,15 +6345,30 @@ fn remapped_spans() {
 				"#!/bin/sh\ncase \" $* \" in\n*' --crate-name remapped '*) exec \"$@\" ;;\nesac\n\
 				exec \"$@\" \"--remap-path-prefix=$MBX_WORKSPACE_ROOT=\\${workspace}\"\n",
 			),
+			// vango-shim compiles each crate but the facade too, from the workspace's root.
+			(
+				"shim.sh",
+				"#!/bin/sh\ncase \" $* \" in\n*' --crate-name remapped '*) exec \"$@\" ;;\nesac\n\
+				exec \"$@\" \"--remap-path-prefix=$PWD=.\"\n",
+			),
 		],
 	);
-	let wrapper = root.join("remap.sh");
-	std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	for wrapper in ["remap.sh", "shim.sh"] {
+		std::fs::set_permissions(root.join(wrapper), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	}
+	/// The compiler cache an export runs under.
+	#[derive(Clone, Copy)]
+	enum Cache<'a> {
+		Plain,
+		/// mbx, with its session's root.
+		Mbx(&'a Path),
+		Shim,
+	}
 	let linked = scratch.join("remapped_spans_link");
 	if std::fs::symlink_metadata(&linked).is_err() {
 		std::os::unix::fs::symlink(&root, &linked).unwrap();
 	}
-	let exporter = |name: &str, workspace: &Path, session: Option<&Path>| {
+	let exporter = |name: &str, workspace: &Path, cache: Cache| {
 		let out = root.join(name);
 		// Cargo's fingerprint lacks the flag a wrapper adds, so a sibling built without it stays.
 		let build = root.join(format!("build-{name}"));
@@ -6367,13 +6382,21 @@ fn remapped_spans() {
 			.env("CARGO_TARGET_DIR", &build)
 			.env_remove("RUSTC_WRAPPER")
 			.env_remove("MBX_WORKSPACE_ROOT");
-		if let Some(session) = session {
-			export.env("RUSTC_WRAPPER", &wrapper).env("MBX_WORKSPACE_ROOT", session);
+		match cache {
+			Cache::Plain => {}
+			Cache::Mbx(session) => {
+				export
+					.env("RUSTC_WRAPPER", root.join("remap.sh"))
+					.env("MBX_WORKSPACE_ROOT", session);
+			}
+			Cache::Shim => {
+				export.env("RUSTC_WRAPPER", root.join("shim.sh"));
+			}
 		}
 		export
 	};
-	let spans = |name: &str, workspace: &Path, session: Option<&Path>| {
-		let mut export = exporter(name, workspace, session);
+	let spans = |name: &str, workspace: &Path, cache: Cache| {
+		let mut export = exporter(name, workspace, cache);
 		run(&mut export);
 		let api: serde_json::Value =
 			serde_json::from_slice(&std::fs::read(root.join(name).join("api.json")).unwrap()).unwrap();
@@ -6391,20 +6414,21 @@ fn remapped_spans() {
 		}
 		spans
 	};
-	let plain = spans("plain", &root, None);
+	let plain = spans("plain", &root, Cache::Plain);
 	for file in ["src/lib.rs", "sibling/src/lib.rs", "sibling/src/items.rs"] {
 		assert!(
 			plain.iter().any(|span| span["root"] == 0 && span["file"] == file),
 			"no span in {file}: {plain:?}"
 		);
 	}
-	assert_eq!(spans("remapped", &root, Some(&root)), plain);
+	assert_eq!(spans("remapped", &root, Cache::Mbx(&root)), plain);
 	// A session outside the workspace, as the tests' own holds each export under it.
-	assert_eq!(spans("session", &root, Some(&scratch)), plain);
-	assert_eq!(spans("linked", &linked, None), plain);
+	assert_eq!(spans("session", &root, Cache::Mbx(&scratch)), plain);
+	assert_eq!(spans("shim", &root, Cache::Shim), plain);
+	assert_eq!(spans("linked", &linked, Cache::Plain), plain);
 
-	let diagnostics = |name: &str, session: Option<&Path>, args: &[&str], expected: &[(&str, &str)]| {
-		let output = output(exporter(name, &root, session).args(args));
+	let diagnostics = |name: &str, cache: Cache, args: &[&str], expected: &[(&str, &str)]| {
+		let output = output(exporter(name, &root, cache).args(args));
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(!output.status.success(), "{stderr}");
 		let path = root.join("sibling/src/items.rs");
@@ -6417,14 +6441,15 @@ fn remapped_spans() {
 			assert!(block.contains(source), "{block}");
 		}
 	};
-	for (name, session) in [
-		("plain", None),
-		("remapped", Some(root.as_path())),
-		("session", Some(scratch.as_path())),
+	for (name, cache) in [
+		("plain", Cache::Plain),
+		("remapped", Cache::Mbx(&root)),
+		("session", Cache::Mbx(&scratch)),
+		("shim", Cache::Shim),
 	] {
 		diagnostics(
 			&format!("{name}-refusal"),
-			session,
+			cache,
 			&["--", "--features", "refuse"],
 			&[
 				(
@@ -6436,7 +6461,7 @@ fn remapped_spans() {
 		);
 		diagnostics(
 			&format!("{name}-break"),
-			session,
+			cache,
 			&[
 				"--baseline",
 				root.join("plain/api.json").to_str().unwrap(),
