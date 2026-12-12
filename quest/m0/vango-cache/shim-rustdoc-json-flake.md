@@ -7,4 +7,5 @@
 ## Plan
 
 - Reproduce it by slowing only the test, such as pinning it to one core with `taskset` or delaying the daemon's store path, never by loading the host.
-- Fix the root cause. Likely the stats were read before the daemon finished recording the run's actions, so the test should wait on the event that records them rather than retry or loosen the counts.
+- Trace which commit or restore produced the unexpected count. The fixture already flushes before reading stats (`shim.rs:164`), and the daemon records local hits before it acknowledges a restore, so a missing wait is not the cause.
+- Fix that root cause rather than retrying or loosening the counts.
