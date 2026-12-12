@@ -330,6 +330,67 @@ open class Broken : java.nio.channels.SeekableByteChannel {
 }
 
 /**
+ * A `HashMap` or `HashSet` of a non-native key is a list in Rust's iteration order, which a
+ * record's and a variant's `equals` compare in any order, as Rust's `==` does, and `hashCode`
+ * leaves out, wherever a field nests one, and every other list in order: each
+ * against Rust's own `sameGrid`.
+ */
+fun hashCollections() {
+	val g = grid(4u)
+	fun agree(a: Grid, b: Grid, equal: Boolean, what: String) {
+		check((a == b) == equal && (b == a) == equal && (a.hashCode() == b.hashCode() || !equal), what)
+		check(sameGrid(a, b) == equal, "Rust agrees: $what")
+	}
+	val layered = g.layered as rust2.std.Option.Some
+	val outcome = g.outcome as rust2.std.Result.Ok
+	val marks = g.marks as Marks.Cells
+	val permuted = g.copy(
+		cells = g.cells.reversed(),
+		marked = g.marked.reversed(),
+		links = g.links.entries.reversed().associate { (k, v) -> k to v.reversed() },
+		layers = g.layers.map { it.reversed() },
+		weights = g.weights.reversed(),
+		spare = g.spare!!.reversed(),
+		layered = rust2.std.Option.Some(layered.value.reversed()),
+		outcome = rust2.std.Result.Ok(outcome.value.reversed()),
+		pair = g.pair.first to g.pair.second.reversed(),
+		marks = Marks.Cells(marks._0.reversed()),
+	)
+	check(permuted.cells != g.cells && permuted.links.getValue(0u) != g.links.getValue(0u), "the permutation reorders each list")
+	agree(g, permuted, true, "hash collections of non-native keys compare in any order")
+	check(g.hashCode() == permuted.hashCode(), "hash collections of non-native keys hash in no order")
+	agree(grid(4u), grid(4u), true, "grids Rust iterates apart are equal")
+	val cells = Marks.Cells(marks._0.reversed())
+	check(cells == g.marks && cells.hashCode() == g.marks.hashCode(), "a variant's hash set compares and hashes in any order")
+
+	// A changed value, a set's member another, or an ordered list reordered, is unequal.
+	val (c, v) = g.cells.first()
+	agree(g, g.copy(cells = g.cells.drop(1) + (c to v + 1u)), false, "a map's changed value")
+	agree(g, g.copy(marked = g.marked.drop(1) + Cell(99u, 99u)), false, "a set's other member")
+	agree(g, g.copy(marked = g.marked.drop(1)), false, "a set of fewer members")
+	val (k, w) = g.weights.first()
+	agree(g, g.copy(weights = g.weights.drop(1) + Tuple2(k, w + 0.5)), false, "a map's changed float value")
+	agree(g, g.copy(links = g.links + (1u to g.links.getValue(1u).drop(1) + (9u to 9u))), false, "a nested set's other member")
+	agree(g, g.copy(layers = g.layers.reversed()), false, "a Vec of maps reordered")
+	agree(g, g.copy(path = g.path.reversed()), false, "a Vec of cells reordered")
+	agree(g, g.copy(pair = g.pair.first + 1u to g.pair.second), false, "a tuple's other element")
+	agree(g, g.copy(spare = null), false, "null beside a set")
+	agree(g, g.copy(layered = rust2.std.Option.None), false, "Some(None) beside Some of a set")
+	agree(g, g.copy(layered = null), false, "None beside Some(Some) of a set")
+	agree(g, g.copy(outcome = rust2.std.Result.Err(Str("x"))), false, "Err beside Ok of a set")
+	agree(g, g.copy(marks = Marks.Blank), false, "another variant")
+	// A repeated item counts once, and a repeated key's last value, as Rust builds them.
+	val (c0, c1) = g.marked
+	agree(g, g.copy(marked = g.marked + c0), true, "a set's repeated member counts once")
+	agree(g.copy(marked = listOf(c0, c0)), g.copy(marked = listOf(c0, c1)), false, "a repeat is no other member")
+	agree(g, g.copy(cells = listOf(c to v + 1u) + g.cells), true, "a repeated key's last value counts")
+	agree(g, g.copy(cells = g.cells + (c to v + 1u)), false, "a repeated key's last value differs")
+	// A NaN, which Rust's `==` takes as unequal to itself, even in a map crossing as a list.
+	val nan = g.copy(weights = g.weights.map { (k, _) -> Tuple2(k, Double.NaN) })
+	agree(nan, nan.copy(weights = nan.weights.reversed()), false, "a NaN value is unequal")
+}
+
+/**
  * What the transcript's script says only in Rust: Kotlin's own errors, equality, and
  * conversions, each value the Kotlin type holds and Rust's cannot, which throws, and each
  * conversion to and from the idiomatic type, which throws where the other cannot hold a
@@ -480,6 +541,7 @@ fun checks() {
 	// A `HashMap` of `String` keys is Kotlin's own `Map`, equal whatever order its entries came in.
 	check(wordCounts(Str("b a b")) == linkedMapOf(Str("a") to 1u, Str("b") to 2u), "a HashMap is a Map")
 	check(countOf(linkedMapOf(Str("b") to 2u, Str("a") to 1u), Str("b")) == 2u, "a Map passes as a HashMap")
+	hashCollections()
 	// A kept closure, called on another thread after the call that took it returned.
 	check(Spawned.new { 7u }.join() == 7u, "a kept closure runs on another thread")
 

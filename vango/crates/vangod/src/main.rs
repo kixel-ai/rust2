@@ -60,8 +60,9 @@ enum Command {
 		#[arg(long)]
 		json: bool,
 	},
-	/// Wait until every commit queued for the remote cache has uploaded, as before an ephemeral runner
-	/// ends. Prints upload counts as JSON, and fails if any upload failed.
+	/// Wait until every accepted commit has settled and every commit queued for the remote cache has
+	/// uploaded, as before an ephemeral runner ends. Prints upload counts as JSON, and fails if any upload
+	/// failed.
 	Flush,
 	/// Report local and remote hits and saved compile CPU time.
 	Stats {
