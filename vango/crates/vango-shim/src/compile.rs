@@ -316,8 +316,19 @@ impl<'a> Session<'a> {
 			arg.push("=.");
 			arg
 		});
-		// A package outside the workspace keeps its absolute paths, which Cargo's `-C metadata` hash, keyed
-		// as an argument, already ties to its location.
+		// Any other package keeps its absolute root, which its outputs embed. Cargo's `-C metadata` does not
+		// always tie that root to the key (a crate vendored into the worktree keeps its registry id), so
+		// the key names it: raw, unless it is under Cargo's home, which every worktree shares.
+		if remap.is_none() {
+			field(b"root");
+			match cargo_home.as_ref().and_then(|home| cwd.strip_prefix(home).ok()) {
+				Some(path) => {
+					field(b"cargo");
+					field(path.as_os_str().as_encoded_bytes());
+				}
+				None => field(cwd.as_os_str().as_encoded_bytes()),
+			}
+		}
 		Ok(Self {
 			call,
 			unit,

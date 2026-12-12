@@ -628,3 +628,46 @@ fn path_package_outside_the_workspace_keeps_its_own_paths() {
 		);
 	}
 }
+
+#[test]
+fn vendored_crate_in_another_worktree_misses() {
+	// `cargo vendor` keeps a crate's registry package id, so Cargo's `-C metadata` ignores where the vendor
+	// directory is, and Cargo compiles it from there with an absolute source.
+	let fixture = Fixture::new();
+	let build = |name: &str| {
+		let ws = fixture.workspace(name);
+		write(
+			&ws.join(".cargo/config.toml"),
+			"[source.crates-io]\nreplace-with = \"vendored\"\n\n[source.vendored]\ndirectory = \"vendor\"\n",
+		);
+		let vendored = ws.join("vendor/vendored");
+		write(
+			&vendored.join("Cargo.toml"),
+			"[package]\nname = \"vendored\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+		);
+		write(
+			&vendored.join("src/lib.rs"),
+			"pub fn vendored(value: Option<u32>) -> u32 {\n\tvalue.unwrap()\n}\n",
+		);
+		write(&vendored.join(".cargo-checksum.json"), "{\"files\":{},\"package\":null}");
+		let manifest = ws.join("app/Cargo.toml");
+		let deps = fs::read_to_string(&manifest).unwrap();
+		write(&manifest, &format!("{deps}vendored = \"0.1\"\n"));
+		fixture.cargo(&ws, &["build"]);
+		ws
+	};
+	let a = build("a");
+	let b = build("b");
+	// Its outputs embed its absolute root, so the second worktree misses rather than restoring the first's.
+	let producer = a.to_str().unwrap().as_bytes();
+	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
+		let path = entry.unwrap().path();
+		let bytes = fs::read(&path).unwrap();
+		assert!(
+			!bytes.windows(producer.len()).any(|window| window == producer),
+			"{} names {}",
+			path.display(),
+			a.display()
+		);
+	}
+}
