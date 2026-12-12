@@ -167,7 +167,7 @@ impl Node {
 	}
 
 	fn acquire_pin(&self, _: &mut usize, _: u32) -> Result<u64, Status> {
-		self.borrow.pin(thread).map(|()| 0)
+		self.borrow.pin().map(|()| 0)
 	}
 
 	fn release_pin(&self, _: usize, _: u32, _: u64) {

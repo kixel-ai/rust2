@@ -122,6 +122,9 @@ impl<'tcx> PointerTypes<'tcx> {
 				| ty::FnPtr(..) => {}
 				ty::Array(elem, _) | ty::Slice(elem) | ty::Pat(elem, _) => stack.push(*elem),
 				ty::Tuple(tys) => stack.extend(tys.iter()),
+				// It holds no value, whatever its type argument, such as a `JsValue`'s
+				// `PhantomData<*mut u8>`.
+				ty::Adt(adt, _) if adt.is_phantom_data() => {}
 				ty::Adt(adt, args) if std_args && crate::lower::library::is_std(self.tcx, adt.did()) => {
 					if args.regions().next().is_some() || raw_carrier(self.tcx, adt.did()) {
 						return true;

@@ -12,6 +12,8 @@
 )]
 mod rt;
 
+mod oracle;
+
 use rt::{Object, Ref, Status, Use};
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -481,8 +483,9 @@ fn not_sync_referent_stays_on_its_thread() {
 }
 
 /// A `Ref` of a `Sync` referent lent from a value that is not `Sync` pins that value, from
-/// any thread, while a direct use of it is refused meanwhile; one of a referent that is not
-/// `Sync` holds it on one thread.
+/// any thread, while a direct `&mut` use of it is refused meanwhile; one of a referent that is
+/// not `Sync` holds it on one thread, beside the pins: `let c = &w.0; let n = &w.1;
+/// spawn(|| *n); c.get()`.
 #[test]
 fn not_sync_root_pins_or_holds() {
 	type Cells = Object<(Cell<u32>, u32)>;
@@ -507,7 +510,7 @@ fn not_sync_root_pins_or_holds() {
 	let cell = lent(true);
 	// SAFETY: as above.
 	let held = unsafe { cell.hold(Use::Shared { sync: false }) }.unwrap();
-	assert_eq!(std::thread::spawn(read).join().unwrap(), Err(Status::Thread));
+	assert_eq!(std::thread::spawn(read).join().unwrap(), Ok(7));
 	drop(held);
 	assert_eq!(with(cell, false, |c: &Cell<u32>| c.get()), Ok(1));
 }
@@ -783,10 +786,10 @@ fn not_sync_root_mixed_loan_borrows() {
 
 /// `let c: &Cell<u32> = cells.first(); thread::spawn(|| c.get())` of `cells: [Cell<u32>; 2]`
 /// through a `&mut` loan, directly, through a `RefMut` of the pair, or joined with a `&` of
-/// another such value: a `&Cell` stays on its thread. The loan holds the value from any thread,
-/// so only the thread's id keeps the `&Cell` on one: while a home running a call for the
+/// another such value: a `&Cell` stays on its thread, as each use holds the value, or the
+/// `RefMut`, on one thread under the id it acts as: while a home running a call for the
 /// thread, acting as it, uses it, the thread itself, under a stand-in id while it waits on that
-/// call, is refused, even holding the other value on one thread.
+/// call, is refused.
 #[test]
 fn not_sync_loan_ref_stays_on_one_thread() {
 	let root = Cells2::new([Cell::new(1), Cell::new(2)]);

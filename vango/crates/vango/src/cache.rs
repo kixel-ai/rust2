@@ -19,7 +19,13 @@ use crate::rustc::{Invocation, utf8};
 pub struct Cache {
 	client: Option<Client>,
 	runtime: Runtime,
+	/// Lookups in flight. Each local miss can wait on one of the daemon's eight remote restore slots,
+	/// and one that waits too long is answered as a miss, so more would compile what the remote holds.
+	lookups: tokio::sync::Semaphore,
 }
+
+/// The daemon's remote restore slots.
+const LOOKUPS: usize = 8;
 
 /// A restored hit's outputs, by artifact.
 pub struct Restored {
@@ -36,7 +42,11 @@ impl Cache {
 	pub fn connect(disabled: bool, socket: Option<&Path>) -> Result<Self> {
 		let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
 		if disabled {
-			return Ok(Self { client: None, runtime });
+			return Ok(Self {
+				client: None,
+				runtime,
+				lookups: tokio::sync::Semaphore::new(LOOKUPS),
+			});
 		}
 		let endpoint = match socket {
 			Some(socket) => Endpoint::at(socket)?,
@@ -54,6 +64,7 @@ impl Cache {
 		Ok(Self {
 			client: Some(client),
 			runtime,
+			lookups: tokio::sync::Semaphore::new(LOOKUPS),
 		})
 	}
 
@@ -66,6 +77,7 @@ impl Cache {
 		let Some(client) = &self.client else {
 			return Ok(None);
 		};
+		let _lookup = self.runtime.block_on(self.lookups.acquire())?;
 		let sets = match self.runtime.block_on(client.input_sets(invocation)) {
 			Ok(sets) => sets,
 			Err(Error::Busy) => return Ok(None),
@@ -87,6 +99,8 @@ impl Cache {
 				Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
 					eprintln!("warning: discarding a damaged cache result: {error:#}");
 				}
+				// A daemon too busy to serve the outputs is a miss, as a busy lookup is.
+				Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {}
 				Err(error) => return Err(error),
 			}
 		}
@@ -191,6 +205,8 @@ pub struct Inputs<'a> {
 	pub workspace: &'a Path,
 	pub target: &'a Path,
 	pub env: &'a BTreeMap<String, String>,
+	/// Inherited variables the action runs without.
+	pub removed: &'a [&'a str],
 }
 
 impl Inputs<'_> {
@@ -224,7 +240,10 @@ impl Inputs<'_> {
 				"--remap-path-prefix" => arg.strip_suffix("=.").map(|from| ("=.", from)),
 				"--extern" => arg.split_once('='),
 				"-L" => arg.strip_prefix("dependency=").map(|p| ("dependency", p)),
-				"-C" => arg.strip_prefix("incremental=").map(|p| ("incremental", p)),
+				"-C" => arg
+					.strip_prefix("incremental=")
+					.map(|p| ("incremental", p))
+					.or_else(|| arg.strip_prefix("linker=").map(|p| ("linker", p))),
 				_ => None,
 			};
 			if let Some((prefix, path)) = path {
@@ -306,7 +325,8 @@ impl Inputs<'_> {
 		}
 		if let Some(var) = name.strip_prefix("env:") {
 			// A path actually read by env! can be embedded in the result. Keep its real value.
-			let value = self.env.get(var).cloned().or_else(|| std::env::var(var).ok());
+			let inherited = || std::env::var(var).ok().filter(|_| !self.removed.contains(&var));
+			let value = self.env.get(var).cloned().or_else(inherited);
 			return Ok(env_digest(value.as_deref()));
 		}
 		let invalid = || io::Error::new(io::ErrorKind::InvalidData, format!("unknown input {name}"));

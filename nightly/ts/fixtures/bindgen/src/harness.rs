@@ -408,6 +408,17 @@ fn typed(input: &mut Input, out: &mut String) {
 	writeln!(out, "shorts {} {}", shorts.get_index(0), shorts.get_index(1)).unwrap();
 	let wides = BigInt64Array::new_from_slice(&[input.u64() as i64, i64::MIN]);
 	writeln!(out, "wides {} {}", wides.get_index(0), wides.get_index(1)).unwrap();
+	// Quiet: V8 quiets a signaling NaN stored in an array, as a `Vec<f64>` holds it.
+	let quiet = Float64Array::new_from_slice(&[f64::from_bits(input.f64().to_bits() | 1 << 51), -0.0]);
+	let float_bits: Vec<u64> = quiet.to_vec().iter().map(|f| f.to_bits()).collect();
+	writeln!(
+		out,
+		"to_vec {:?} {float_bits:?} {:?} {:?}",
+		array.to_vec(),
+		shorts.to_vec(),
+		wides.to_vec()
+	)
+	.unwrap();
 	show(out, "at", &array.at(-1).map_or(JsValue::NULL, JsValue::from));
 }
 

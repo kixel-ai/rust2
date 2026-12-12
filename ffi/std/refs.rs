@@ -11,15 +11,13 @@
 //! through a `&mut` loan enters it, and a direct use of the lender, which ends the loan, fails
 //! while one is in progress. A use of a `RefMut` itself holds its node last: alone for a `&mut`
 //! use, beside others for a shared one, and on one thread for a referent that is not `Sync`.
-//! So two `RefMut`s lent from one value, as `split_at_mut`'s, are used at once, as Rust
-//! allows, and one passed twice to one call is refused. A use passing through a `&mut` loan
-//! holds a lender that is not `Sync` as a `Sync` use does, from any thread, rather than on one:
-//! every borrow one call lends mutably is disjoint from the rest, the loan keeps out any direct
-//! use of the lender, and each such borrow of a referent that is not `Send` or `Sync` keeps it
-//! on one thread by its own node: a `RefMut`'s, or a `&T`'s, whose use, with a lender held
-//! from any thread, runs only under the id of the thread it stays on, not by that thread acting
-//! as another meanwhile. So `RefMut`s of one loan run on two threads at once, and every use
-//! through the loan holds the lender alike.
+//! It holds its lenders as a `Sync` use does, from any thread, as no other borrow in use
+//! overlaps its referent but through its own node. A shared use of a referent that is not
+//! `Sync` through any other borrow holds each lender on its way on one thread, under the id it
+//! acts as: a value's own node, and a `RefMut`'s, which every alias of that referent passes
+//! too, as a `&T` lent from a `&T` names what that one was lent from. So two `RefMut`s lent
+//! from one value, as `split_at_mut`'s, are used at once, from two threads too, as Rust
+//! allows, and one passed twice to one call is refused.
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
 //! returns, or once the thread it stays on exits, unless a borrow another thread may use is
@@ -709,8 +707,7 @@ impl Ref {
 	/// A `&T` of a value that is not `Sync`, which stays on its thread: the one this acts as if
 	/// `send`, which only holds where the referent and every lender are `Send` and no lender is
 	/// `Sync`, so the lenders' locks, which hold such a value on one thread, keep the referent
-	/// off any other, and a use holding one from any thread, through a `&mut` loan, runs only
-	/// under that thread's id; else this thread itself. From no lender, this thread's home node, as
+	/// off any other; else this thread itself. From no lender, this thread's home node, as
 	/// nothing else keeps it.
 	pub fn new_local(ptr: *const c_void, len: usize, lends: &[Lend], send: bool) -> Self {
 		let lend = match parents(lends) {
@@ -805,15 +802,13 @@ impl Ref {
 	pub unsafe fn hold(self, how: Use) -> Result<Roots, Status> {
 		let (own, origin) = (self.own(), self.lend());
 		let mut held = Roots::new(origin);
-		// A `RefMut`'s `&mut` use pins a lender that is not `Sync`, as `&mut T` needs only
-		// `Send`.
-		let sync = match how {
-			Use::Shared { sync } => sync,
-			Use::Exclusive => true,
-		};
 		if own.is_none() && how == Use::Exclusive {
 			return Err(Status::Lent);
 		}
+		// A use of a `RefMut` itself pins a lender that is not `Sync`, and enters a `RefMut` it
+		// was lent from beside uses on any thread, as `&mut T` needs only `Send`: its own node,
+		// held last, keeps a referent that is not `Sync` on one thread.
+		let sync = own.is_some() || how == Use::Shared { sync: true };
 		// Most borrows name one value's own node, which needs no walk.
 		if let Some((lend, (node, local))) = origin.and_then(|lend| Some((lend, lend.node()?))) {
 			held.add(node, local, lend, sync)?;
@@ -836,17 +831,11 @@ impl Ref {
 			(None, None) => unreachable!("an owned handle's borrow is checked as the handle"),
 		}
 		let mut checks: Few<Lend> = Few::new();
-		// The node of a `&T` of a referent that is not `Sync` staying on a thread that others
-		// may act as, which a use not `sync` checks once the walk shows whether it holds every
-		// lender on one thread.
-		let mut acted: Option<(&'static Derived, usize)> = None;
 		while let Some(lend) = walk.pop() {
 			if checks.iter().any(|seen| seen == lend) {
 				continue;
 			}
 			checks.push(lend);
-			// A `&mut` loan is held from any thread, as the module says.
-			let sync = sync || lend.state & LENT_MUT != 0;
 			let parents = match lender(lend) {
 				Lender::Value(node, local) => {
 					held.add(node, local, lend, sync)?;
@@ -863,13 +852,8 @@ impl Ref {
 					let (parents, on) = node.read(|| lend.stands()).ok_or(Status::Outlived)?;
 					// A `&T` of a referent that is not `Sync` stays on its thread, though what
 					// is lent from it need not.
-					if on != 0 && Some(lend) == origin {
-						if !here(on) {
-							return Err(away(node));
-						}
-						if !sync && on & ITSELF == 0 {
-							acted = Some((node, on));
-						}
+					if on != 0 && Some(lend) == origin && !here(on) {
+						return Err(away(node));
 					}
 					parents
 				}
@@ -878,17 +862,6 @@ impl Ref {
 		}
 		if !checks.iter().all(Lend::stands) {
 			return Err(Status::Outlived);
-		}
-		// Lenders held on one thread keep the `&T` off any other, under the id it holds them
-		// by; one held from any thread, through a `&mut` loan, keeps nothing, and the referent
-		// may be its, so the `&T` is then used only under its thread's id, not by that thread
-		// acting as another meanwhile.
-		if let Some((node, on)) = acted
-			&& on != thread()
-			&& (held.values.iter().any(|(_, how, _)| matches!(how, How::Pin(_)))
-				|| held.entered.iter().any(|(_, sync)| sync))
-		{
-			return Err(away(node));
 		}
 		if let Some((node, generation)) = own {
 			node.lock(generation, how)?;

@@ -7033,6 +7033,70 @@ pub fn count_of(counts: std::collections::HashMap<String, u32>, word: &str) -> u
 	counts.get(word).copied().unwrap_or(0)
 }
 
+/// A cell of a grid: a record as a hash collection's key, so its collection crosses as a list
+/// in Rust's iteration order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Cell {
+	pub row: u32,
+	pub col: u32,
+}
+
+/// What a grid marks: a data enum whose variant holds a hash set crossing as a list.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Marks {
+	Blank,
+	Cells(std::collections::HashSet<Cell>),
+}
+
+/// A grid of hash collections of native and non-native keys, nested in each container a
+/// record's field may hold them in, and an ordered list beside them, which Rust compares
+/// whatever order its hash collections iterate in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grid {
+	pub named: std::collections::HashMap<String, u32>,
+	pub cells: std::collections::HashMap<Cell, u32>,
+	pub marked: std::collections::HashSet<Cell>,
+	pub links: std::collections::HashMap<u32, std::collections::HashSet<(u32, u32)>>,
+	pub layers: Vec<std::collections::HashMap<Cell, u32>>,
+	pub weights: std::collections::HashMap<Cell, f64>,
+	pub spare: Option<std::collections::HashSet<Cell>>,
+	pub layered: Option<Option<std::collections::HashSet<Cell>>>,
+	pub outcome: Result<std::collections::HashSet<Cell>, String>,
+	pub pair: (u32, std::collections::HashSet<Cell>),
+	pub path: Vec<Cell>,
+	pub marks: Marks,
+}
+
+/// A grid of `n` cells in each of its collections.
+pub fn grid(n: u32) -> Grid {
+	let cells = || (0..n).map(|i| Cell { row: i, col: i * 2 });
+	Grid {
+		named: (0..n).map(|i| (format!("n{i}"), i)).collect(),
+		cells: cells().map(|c| (c, c.row + 1)).collect(),
+		marked: cells().collect(),
+		links: (0..n).map(|i| (i, (0..n).map(|j| (i, j)).collect())).collect(),
+		layers: (0..2).map(|k| cells().map(|c| (c, c.row + k)).collect()).collect(),
+		weights: cells().map(|c| (c, f64::from(c.row) / 2.0)).collect(),
+		spare: Some(cells().collect()),
+		layered: Some(Some(cells().collect())),
+		outcome: Ok(cells().collect()),
+		pair: (n, cells().collect()),
+		path: cells().collect(),
+		marks: Marks::Cells(cells().collect()),
+	}
+}
+
+/// Whether `a` and `b` are equal as Rust's `==` compares them, which a binding's own equality
+/// of grids must agree with.
+pub fn same_grid(a: Grid, b: Grid) -> bool {
+	a == b
+}
+
+/// Each of `counts` with its count doubled: a `HashMap` keyed by an integer, both ways.
+pub fn doubled_counts(counts: std::collections::HashMap<u32, u32>) -> std::collections::HashMap<u32, u32> {
+	counts.into_iter().map(|(k, v)| (k, v * 2)).collect()
+}
+
 /// A book, lent by reference from a [`Shelf`] or another book: an object, since a field is
 /// private.
 #[derive(Clone, Debug, PartialEq)]

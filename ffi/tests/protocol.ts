@@ -94,7 +94,7 @@ async function run(text: string): Promise<string> {
 		};
 		switch (op) {
 			case "counter_new":
-				return made(Counter.new$("c", Number(b)));
+				return made(Counter.new$(std.str("c"), Number(b)));
 			case "counter_get":
 				return show(Counter.get(at(a)));
 			case "counter_add": {
@@ -127,7 +127,7 @@ async function run(text: string): Promise<string> {
 			case "ledger_receipt":
 				return made(Ledger.receipt(at(b)));
 			case "draft_write":
-				Draft.write(at(a), "line");
+				Draft.write(at(a), std.str("line"));
 				return "ok";
 			case "draft_lines":
 				return show(Draft.lines(at(a)));

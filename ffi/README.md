@@ -44,7 +44,7 @@ snake case, without its leading and trailing `_`s and keeping one `_` of each ru
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
 starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, which depends on its runtime,
 [`rust2-std`](#the-runtime-crate) from crates.io, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
-exports, then the features any of which builds it, if any (`web` only for wasm32); `cargo build` on that crate makes a
+exports, then the features any of which builds it, if any (`web` only for wasm32, `--features c` for what only C calls); `cargo build` on that crate makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
 `cfg`-gated item works on its targets and on no other ([Targets](#targets)), and the
@@ -140,7 +140,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
 | `u128`, `i128` | `std_u128`: its low and high 64 bits, an `i128`'s two's complement |
-| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128`, and TypeScript's `std.NonZero<T>` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
 | `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
@@ -388,7 +388,7 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
 
-For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib`
+For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib --features c`
 in the generated glue crate. Add `--release` for its release profile. On native Linux,
 pass `-B"$(rustc --print target-libdir)/../bin/gcc-ld" -fuse-ld=lld` to the C compiler
 to link with rustc's bundled LLD. Relinking moq's debug archive took about half a second
@@ -494,11 +494,9 @@ in the [generation benchmark](../bench/generation/README.md).
   shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
   moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle
   pins a lender that is not `Sync` instead, as its uses and futures may run on other
-  threads: any number of them share the pin, while borrowing the lender directly fails with
-  `STD_STATUS_EXCLUSIVE`, and borrowing it exclusively, moving it out, or closing it with
-  `STD_STATUS_BORROWED`. A use of such a handle while a call on the same thread borrows the
-  lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
-  too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
+  threads: any number of them share the pin, beside shared borrows of the lender on any one
+  thread at a time, as Rust allows, while borrowing the lender exclusively, moving it out,
+  or closing it fails with `STD_STATUS_BORROWED`. Borrowing a lent handle exclusively, or moving it out, fails with
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
@@ -964,10 +962,12 @@ operations carry what the executor needs of its library's threads.
   entry points (`Java_*`, `PyInit__<prefix>` and `PyModExport__<prefix>`,
   `napi_register_module_v1`) and anything the facade exports itself, since none looks a
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
-  feature is on and `web`, whose binding calls the functions by name, is not.
+  feature is on and neither `web` nor `c`, whose callers name the functions, is.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
-  languages' libraries are built with no binding feature, and export all of it.
+  languages' libraries are built with no binding feature, and export all of it but what only
+  C calls: each `_ref` twin taking a `std_ref` and `<prefix>_ref_bytes`, which `--features c`
+  builds, as the C and C++ library is built.
 
 ## Kotlin
 
@@ -1174,8 +1174,10 @@ the rest cross encoded.
   own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `Str`
   compares and hashes its UTF-8, and a `Scalar` its code point), so it compares and hashes whatever order its
   entries came in, a record's included, its values by contents as above. Of any other key
-  it is a `List<K>` or a `List` of its pairs, in no promised order, and a `BTreeSet<K>` or
-  `BTreeMap<K, V>` always is, in Rust's order, since no Kotlin collection keeps that order
+  it is a `List<K>` or a `List` of its pairs, in no promised order, which a record's or a
+  data variant's `equals` compares in any order, as Rust's `==` does, wherever a field nests
+  it, and its `hashCode` leaves out; a `BTreeSet<K>` or
+  `BTreeMap<K, V>` always is a `List`, in Rust's order, since no Kotlin collection keeps that order
   or every key's `Eq`. A `[T; N]` passed in of
   any other number of items throws `InvalidValueException` before the call, as Kotlin has no
   array type of a fixed length.
@@ -1384,7 +1386,8 @@ caller imports it with no ignores.
   are; a record compares it by content, as Python's own `==` does. Any other `HashSet` or
   `HashMap`, and every `BTreeSet` or `BTreeMap`, whose order no `dict` keeps, is the list of
   its items or its `(key, value)` tuples, from which Rust builds it, keeping the last of a
-  key; a hash collection's in its iteration order, which varies by run. Passing a `Vec` by
+  key; a hash collection's in its iteration order, which varies by run, and which a record's
+  or a data variant's `==` ignores, as Rust's does, wherever a field nests it. Passing a `Vec` by
   value closes each object in it.
   Any of those lists of a fixed-width integer or float, `u8` (bytes), `u128`,
   `usize`, and `isize` aside, Rust returns as an `array.array` of its typecode, filled in one copy; the extension
@@ -1983,7 +1986,15 @@ every export states its type. Its `package.json` names it as the facade's packag
 version, exports `index` as the package and each other module by its name, such as
 `<package>/Counter` and `<package>/rt`, and the module as `<package>/<prefix>.wasm`, and
 ships the JavaScript and declarations with the module `cargo build` puts beside them.
-[The release builder](release/README.md) packs it for npm and JSR. `tests/fixtures.rs`
+[The release builder](release/README.md) packs it for npm and JSR, building the module with
+Baseline SIMD (`-Ctarget-feature=+simd128`), which every engine the binding is tested on runs:
+it passes the flag to its export's check of `wasm32-wasip1`, beside its build's opt-level,
+and to its build, and fails where the export's proof records a check without the feature. On moq the
+module comes out 1.3% smaller stripped, with instruction counts within 0.7% but for the
+largest payloads, 1.1–3.9% fewer ([bench/ffi/simd128.md](../bench/ffi/simd128.md)). A consumer's own export and
+`cargo build --target wasm32-wasip1 --features web` build without it, proven too; to take
+it, set the same `CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS=-Ctarget-feature=+simd128` for both,
+since a build whose target features differ from its check's is unproven. `tests/fixtures.rs`
 packs the api fixture's with npm, installs it into a project of its own, type-checks
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
 
@@ -1993,7 +2004,7 @@ was generated with. A peer asks for one copy, but does not guarantee it: npm res
 conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
 parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
 reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
-of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Str`, `std.Char`, `std.NonZero`, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web and Node bindings
@@ -2044,7 +2055,7 @@ consumers, so neither waits on a registry.
   drops every function no caller names. `index.ts` holds the free functions, the constants,
   and `load`. Names are the C names without the prefix: a type in Pascal case, and a
   function in camel case, a constant's in upper case; a reserved word is exported as is
-  from a local with a trailing `$`, so `Counter.new("c", 1)` and `Point.default()` work
+  from a local with a trailing `$`, so `Counter.new(std.str("c"), 1)` and `Point.default()` work
   through the module's namespace. Names of one scope that camel case spells alike are kept
   apart as Kotlin's are, in any order: functions `erase_` and `erase` are `erase_` and
   `erase`, and fields `new_` and `new`, as no field takes a trailing `_`, are `new2` and `new`.
@@ -2056,7 +2067,10 @@ consumers, so neither waits on a registry.
   `std.None`, so `Option<Option<T>>` is `std.Option<T> | undefined`. `Result<T, E>` is a
   `std.Result`, `{ ok: true, value }` or `{ ok: false, error }`, inside a value as returned,
   and an error is that value, never thrown; a `()` error is a `std.UnitError`. `u8` through `u32`, `usize`,
-  `isize`, and `char` are numbers, each checked as it crosses in. `f32` and `f64` are
+  and `isize` are numbers, each checked against its width as it crosses in, as no TypeScript
+  type holds one. A `char` is a `std.Char`, made by `std.char("é")` of a string of one Unicode
+  scalar value or `std.charCode(0xe9)` of its code point, each throwing a `RangeError` for
+  anything else, and read by `codePoint` or `toString()`. `f32` and `f64` are
   `std.f32` and `std.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
   stands for: that one is its bits, `{ bits }` or `{ hi, lo }`, since an engine quiets or,
   once it optimizes, canonicalizes a NaN in any number it converts. A NaN's form follows
@@ -2066,17 +2080,30 @@ consumers, so neither waits on a registry.
   dropping a NaN's bits. `u64`, `i64`,
   `u128`, and `i128` are rust2-ts's `std.u64` and so on, a number while a safe integer and 32-bit
   limbs past it, converted from the `bigint` a wasm `i64` is at the boundary, which costs a
-  getter 9% over returning that `bigint` as it is. A `NonZero` is its integer's type, and a
-  zero passed in throws a `RangeError`. `String` and `&str` are strings, bytes a
+  getter 9% over returning that `bigint` as it is. A `NonZero<T>` is a `std.NonZero` of its
+  integer's type, made by `std.nonZero(v)`, which throws a `RangeError` for a zero or a
+  fraction and keeps a frozen copy of limbs, each read once, and read by `value`; its width is
+  checked where a call takes it, as its integer's is. `String` and `&str` are a `std.Str`,
+  Rust's UTF-8 held by the runtime, made by `std.str(text)`, which throws a `RangeError` for a
+  lone surrogate, or `std.strFromUtf8(bytes)`, which copies them and throws a `TypeError`
+  unless they are UTF-8, and read by `toString()` or `utf8()`, a copy; text Rust returns is a
+  copy of its UTF-8, decoded once read, and a call copies a `Str`'s bytes in with no check or
+  encoding in JavaScript, though Rust's shared glue still checks them as UTF-8. Each of the
+  three keeps what it checked in a private field, so a call taking one throws a `TypeError`
+  for anything else, a string, a number, or a `Proxy` of one included, and compares by
+  identity as an object, so `String(a) === String(b)` compares text. `structuredClone` and
+  `postMessage` drop a private field, so one crosses to a worker as its `String(s)`,
+  `s.utf8()`, `c.codePoint`, or `n.value`, made again there. A
+  type's `toString` and `debug` return a string, as every binding's do. Bytes are a
   `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
   typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
   `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
-  than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`,
-  a `char`, a `String`, or an integer held as a number is a `Map` or `Set`, whose
-  `SameValueZero` is Rust's `Eq` for that key, comparing strings by their UTF-16 code units.
-  Any other set, a `BTreeSet` too, is an array of its items, and any other map an array of
-  `[key, value]` pairs, from which Rust builds it, keeping the last of a key: no `Map` keeps
-  a `BTreeMap`'s order, and a `std.u64`'s limbs compare by identity. A list passed
+  than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`
+  or an integer held as a number is a `Map` or `Set`, whose `SameValueZero` is Rust's `Eq`
+  for that key. Any other set, a `BTreeSet` too, is an array of its items, and any other map
+  an array of `[key, value]` pairs, from which Rust builds it, keeping the last of a key: no
+  `Map` keeps a `BTreeMap`'s order, and a `std.Str`, a `std.Char`, and a `std.u64`'s limbs
+  compare by identity. A list passed
   `undefined` throws a `TypeError`, as only an `Option` is absent. A path is a `std.PathBuf` of its
   bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
   value's `&mut self` method, a record's or an enum's with data too, returns it first.
@@ -2298,8 +2325,8 @@ device's ABI, which ANDROID_HOME and ANDROID_NDK_HOME locate, under ART's CheckJ
 reads the library's segment alignment with `readelf`, which must be 16 KB, and checks that a
 failed check and a panic reach logcat and bionic's abort message, which the tombstone shows.
 Nightly runs it on an x86_64 emulator at API 24, the oldest moq's Android library supports, at
-API 35, and at API 35 on an image whose kernel pages by 16 KB, and on a 32-bit x86 one at API
-24, as moq's armv7 build is 32-bit.
+API 35, and at API 36 on an image whose kernel pages by 16 KB (API 35's corrupts a busy VM's
+heap), and on a 32-bit x86 one at API 24, as moq's armv7 build is 32-bit.
 `tests/node.ts` runs `tests/api.ts`'s script and its cases through the Node binding on
 Node, Deno, and Bun, over the addon the fixture's crate builds with `--features node`: the
 transcript must be native Rust's, each case must pass, and each contract it breaks must
@@ -2341,7 +2368,8 @@ leaf alone and in each wrapper, then nested to depth 3 from a fixed seed, and em
 of `make_N(seed)`, `echo_N(v)`, and `digest_N(&v)` per shape, with the shape in each
 position a binding maps apart: a closure's parameter and return, a future, a `Result`'s
 value and error, a `&mut` written back, beside other parameters, an `Option<&T>`, an
-object's methods, and a trait a caller implements. A digest hashes floats by their bits,
+object's methods, and a trait a caller implements; the nightly's shapes go in crates of 128,
+each compile of which fits beside three others on its runner. A digest hashes floats by their bits,
 so a NaN's payload counts, and the sampler draws signaling and quiet NaNs. Its census
 decides what exports, so a shape refused by design, for a construct `BY_DESIGN` names
 (such as a closure's signature or a nested `Option`), is left out rather than failed, and

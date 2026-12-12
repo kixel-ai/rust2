@@ -420,6 +420,19 @@ data class Walk(@get:kotlin.jvm.JvmName("getTaken") val taken: kotlin.UInt, val 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Walk
 	}
 }
+data class Cell(@get:kotlin.jvm.JvmName("getRow") val row: kotlin.UInt, @get:kotlin.jvm.JvmName("getCol") val col: kotlin.UInt) {
+	fun debug(): kotlin.String
+	companion object {}
+}
+data class Tuple2<T1, T2>(val first: T1, val second: T2) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
+data class Grid(val named: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, val cells: kotlin.collections.List<kotlin.Pair<api.Cell, kotlin.UInt>>, val marked: kotlin.collections.List<api.Cell>, val links: kotlin.collections.Map<kotlin.UInt, kotlin.collections.List<kotlin.Pair<kotlin.UInt, kotlin.UInt>>>, val layers: kotlin.collections.List<kotlin.collections.List<kotlin.Pair<api.Cell, kotlin.UInt>>>, val weights: kotlin.collections.List<api.Tuple2<api.Cell, kotlin.Double>>, val spare: kotlin.collections.List<api.Cell>?, val layered: rust2.std.Option<kotlin.collections.List<api.Cell>>?, val outcome: rust2.std.Result<kotlin.collections.List<api.Cell>, rust2.std.Str>, val pair: kotlin.Pair<kotlin.UInt, kotlin.collections.List<api.Cell>>, val path: kotlin.collections.List<api.Cell>, val marks: api.Marks) {
+	fun debug(): kotlin.String
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
 data class PolarPoint(@get:kotlin.jvm.JvmName("getTurns") val turns: kotlin.UByte, @get:kotlin.jvm.JvmName("getDistance") val distance: kotlin.UInt) {
 	fun debug(): kotlin.String
 	companion object {}
@@ -681,6 +694,14 @@ sealed class Lamp {
 	}
 	fun debug(): kotlin.String
 	fun toggle(): kotlin.Pair<api.Lamp, kotlin.Boolean>
+}
+sealed class Marks {
+	data object Blank : Marks()
+	data class Cells(val _0: kotlin.collections.List<api.Cell>) : Marks() {
+		override fun equals(other: kotlin.Any?): kotlin.Boolean
+		override fun hashCode(): kotlin.Int
+	}
+	fun debug(): kotlin.String
 }
 sealed class ClashCandidate {
 	data object None : ClashCandidate()
@@ -1124,10 +1145,6 @@ class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(size: api.Size): api.Area
 	}
-}
-data class Tuple2<T1, T2>(val first: T1, val second: T2) {
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
 }
 class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
@@ -2216,6 +2233,9 @@ fun sumTriples(v: kotlin.collections.List<kotlin.UIntArray>): kotlin.ULong
 fun negatedWide(v: rust2.std.I128): rust2.std.I128
 fun wordCounts(text: rust2.std.Str): kotlin.collections.Map<rust2.std.Str, kotlin.UInt>
 fun countOf(counts: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, word: rust2.std.Str): kotlin.UInt
+@kotlin.jvm.JvmName("grid") fun grid(n: kotlin.UInt): api.Grid
+fun sameGrid(a: api.Grid, b: api.Grid): kotlin.Boolean
+fun doubledCounts(counts: kotlin.collections.Map<kotlin.UInt, kotlin.UInt>): kotlin.collections.Map<kotlin.UInt, kotlin.UInt>
 fun thicker(a: api.Book, b: api.Book): api.Book
 fun firstOver(shelf: api.Shelf, than: api.Book): api.Book
 @kotlin.jvm.JvmName("crowded-kotlin") fun crowded(reading: api.Reading, a: api.Stamp, b: api.Stamp, n0: kotlin.ULong, n1: kotlin.ULong, n2: kotlin.ULong, n3: kotlin.ULong, n4: kotlin.ULong, n5: kotlin.ULong, n6: kotlin.ULong, n7: kotlin.ULong, n8: kotlin.ULong, n9: kotlin.ULong, n10: kotlin.ULong, n11: kotlin.ULong, n12: kotlin.ULong, n13: kotlin.ULong, n14: kotlin.ULong, n15: kotlin.ULong, n16: kotlin.ULong, n17: kotlin.ULong, n18: kotlin.ULong, n19: kotlin.ULong, n20: kotlin.ULong, n21: kotlin.ULong, n22: kotlin.ULong, n23: kotlin.ULong, n24: kotlin.ULong, n25: kotlin.ULong, n26: kotlin.ULong, n27: kotlin.ULong, n28: kotlin.ULong, n29: kotlin.ULong, n30: kotlin.ULong, n31: kotlin.ULong, n32: kotlin.ULong, n33: kotlin.ULong, n34: kotlin.ULong, n35: kotlin.ULong, n36: kotlin.ULong, n37: kotlin.ULong, n38: kotlin.ULong, n39: kotlin.ULong, n40: kotlin.ULong, n41: kotlin.ULong, n42: kotlin.ULong, n43: kotlin.ULong, n44: kotlin.ULong, n45: kotlin.ULong, n46: kotlin.ULong, n47: kotlin.ULong, n48: kotlin.ULong, n49: kotlin.ULong, n50: kotlin.ULong, n51: kotlin.ULong, n52: kotlin.ULong, n53: kotlin.ULong, n54: kotlin.ULong, n55: kotlin.ULong, n56: kotlin.ULong, n57: kotlin.ULong, n58: kotlin.ULong, n59: kotlin.ULong, n60: kotlin.ULong, n61: kotlin.ULong, n62: kotlin.ULong, n63: kotlin.ULong, n64: kotlin.ULong, n65: kotlin.ULong, n66: kotlin.ULong, n67: kotlin.ULong, n68: kotlin.ULong, n69: kotlin.ULong, n70: kotlin.ULong, n71: kotlin.ULong, n72: kotlin.ULong, n73: kotlin.ULong, n74: kotlin.ULong, n75: kotlin.ULong, n76: kotlin.ULong, n77: kotlin.ULong, n78: kotlin.ULong, n79: kotlin.ULong, n80: kotlin.ULong, n81: kotlin.ULong, n82: kotlin.ULong, n83: kotlin.ULong, n84: kotlin.ULong, n85: kotlin.ULong, n86: kotlin.ULong, n87: kotlin.ULong, n88: kotlin.ULong, n89: kotlin.ULong, n90: kotlin.ULong, n91: kotlin.ULong, n92: kotlin.ULong, n93: kotlin.ULong, n94: kotlin.ULong, n95: kotlin.ULong, n96: kotlin.ULong, n97: kotlin.ULong, n98: kotlin.ULong, n99: kotlin.ULong, n100: kotlin.ULong, n101: kotlin.ULong, n102: kotlin.ULong, n103: kotlin.ULong, n104: kotlin.ULong, n105: kotlin.ULong, n106: kotlin.ULong, n107: kotlin.ULong, n108: kotlin.ULong, n109: kotlin.ULong, n110: kotlin.ULong, n111: kotlin.ULong, n112: kotlin.ULong, n113: kotlin.ULong, n114: kotlin.ULong, n115: kotlin.ULong, n116: kotlin.ULong, n117: kotlin.ULong, n118: kotlin.ULong): kotlin.ULong
