@@ -45,11 +45,11 @@ on:
         default: ''
         type: string
       web-manifest-path:
-        description: The Cargo.toml of the package whose wasm32-wasip1 export the npm and JSR package holds, often manifest-path; without it, no web package
+        description: The Cargo.toml of the package whose wasm32-wasip1 export the npm package holds, often manifest-path; without it, no web package
         default: ''
         type: string
       scope:
-        description: The npm and JSR scope, without its @, of the web package, @<scope>/<crate>, which web-manifest-path needs
+        description: The npm scope, without its @, of the web package, @<scope>/<crate>, which web-manifest-path needs
         default: ''
         type: string
       web-check:
@@ -789,7 +789,7 @@ jobs:
           if [[ -d dist/checks/c ]]; then args+=(--check dist/checks/c); fi
           python -I rust2/ffi/release/package.py consume-c "${args[@]}"
 
-  # The web binding's npm and JSR packages: web-manifest-path exported for wasm32-wasip1
+  # The web binding's npm package: web-manifest-path exported for wasm32-wasip1
   # alone, the binding's only target, and its module built beside it; with native Rust's
   # output on that target, which the consumers compare with.
   web:
@@ -882,7 +882,7 @@ jobs:
           if-no-files-found: error
 
   # A new npm project depending on only the packed tarball, as an app's would, run on
-  # Node, Deno, and Bun and bundled by Vite and webpack for Chrome over HTTP; and JSR's checks.
+  # Node, Deno, and Bun and bundled by Vite and webpack for Chrome over HTTP.
   # A supplied web-check runs in all four environments. Chrome has no Node process global.
   # Print each transcript line as one formatted string passed to console.log.
   web-consumer:

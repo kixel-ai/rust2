@@ -806,8 +806,7 @@ section, its names among them; each file is compressed alone, gzip at level 6 an
 "s"` when the crate sets no level: 13,359 KiB as built, 10,981 KiB stripped, 3,250 KiB
 gzipped, and 2,135 KiB brotli'd. A caller pays for what it imports: `export.ts`, the
 TypeScript benchmark, names 13 of the 684 modules, and esbuild's bundle of it and the
-binding is 23 KiB, against 4.5 MiB of TypeScript. JSR caps a version at 20 MiB, which the
-TypeScript and the `opt-level = 3` module pass, and the `"s"` module fits. The module, though,
+binding is 23 KiB, against 4.5 MiB of TypeScript. The module, though,
 loads whole: [Caller size](caller-size.md) cuts it to what one caller names.
 
 ### What a call spends
@@ -1577,9 +1576,8 @@ Before the size work, `jni/x86_64/libmoq.so` held 28.47 MiB of `.text` in 45,038
   is the owner vtable and ABI number of the `rust2-std` runtime.
 - Go's module reached 90.54% of its cap at 452.72 MiB unpacked.
 
-The 90% gate also caught the original JSR package at 18.53 MiB (92.67%).
-The branch nightly remeasured the published payloads after splitting the Go module
-and removing the Wasm custom `name` section from JSR. Each percentage uses the largest
+The branch nightly remeasured the published payloads after splitting the Go module.
+Each percentage uses the largest
 individual package against its registry cap. [Nightly artifacts](https://github.com/kixel-ai/rust2/actions/runs/46681932596/attempts/2)
 
 | Package | Measured payload | Largest share of a cap |
@@ -1593,36 +1591,34 @@ individual package against its registry cap. [Nightly artifacts](https://github.
 | Dart | 6.55 MiB package, ten GitHub Release libraries up to 43.94 MiB each | 2.15% |
 | Go, split | 1.23 MiB binding ZIP, largest archive 16.05 MiB packed and 68.63 MiB unpacked | 13.73% |
 | Web npm | 4.54 MiB tarball | 2.36% |
-| Web JSR | 16.04 MiB of package files | 80.20% |
 
-The binding and eight Go archive ZIPs total 118.43 MiB. The JSR Wasm module
-uses 11.68 MiB. The npm copy retains the function names for symbolized debugging.
+The binding and eight Go archive ZIPs total 118.43 MiB. The npm package's Wasm module
+keeps its function names for symbolized debugging.
 
-The moq pin refresh in [kixel-ai/rust2#1284](https://github.com/kixel-ai/rust2/pull/1284), 919 moq commits, grew the JSR package to 18.33 MiB (91.63%).
+The moq pin refresh in [kixel-ai/rust2#1284](https://github.com/kixel-ai/rust2/pull/1284), 919 moq commits, grew the stand-in's Wasm module from 11.69 MiB to 13.14 MiB.
 At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and the new one (`ad55afde`) gave:
 
-| moq pin | JSR package | Wasm module | Files |
-|---|---:|---:|---:|
-| `1aa86d5e` | 16.07 MiB (80.37%) | 11.69 MiB | 493 |
-| `ad55afde` | 18.33 MiB (91.63%) | 13.14 MiB | 537 |
+| moq pin | Wasm module |
+|---|---:|
+| `1aa86d5e` | 11.69 MiB |
+| `ad55afde` | 13.14 MiB |
 
-The old pin at today's rust2 is within 0.03 MiB of the 16.04 MiB measured above, so rust2's own changes since added almost nothing, and the module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
-The stand-in's nightly alert sits at 95% until [moq-packages](/quest/m1/ffi-rs/moq-packages.md) splits it per crate.
-`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints these tables, so a bisect runs it at each commit.
+The module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
+`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints the module's size, so a bisect runs it at each commit.
 
-With the moq pin unchanged, rust2 alone then grew the package to 95.18% in the 2026-12-11 nightly.
+With the moq pin unchanged, rust2 alone then grew the module.
 Packaging it the same way at each rust2 commit, on the toolchain each built the module with then (the nightly, before [kixel-ai/rust2#1618](https://github.com/kixel-ai/rust2/pull/1618) made the root workspace stable), put the growth in the Wasm module's exported functions, whose TypeScript stayed at 5.23 MiB:
 
-| rust2 | JSR package | Wasm module |
-|---|---:|---:|
-| `a704207e3` | 18.33 MiB (91.63%) | 13.14 MiB |
-| before [kixel-ai/rust2#1520](https://github.com/kixel-ai/rust2/pull/1520) | 18.46 MiB (92.28%) | 13.20 MiB |
-| [kixel-ai/rust2#1520](https://github.com/kixel-ai/rust2/pull/1520), lender nodes | 18.61 MiB (93.04%) | 13.35 MiB |
-| [kixel-ai/rust2#1519](https://github.com/kixel-ai/rust2/pull/1519), new types | 18.64 MiB (93.20%) | 13.38 MiB |
-| [kixel-ai/rust2#1527](https://github.com/kixel-ai/rust2/pull/1527), borrows over lender nodes | 19.03 MiB (95.17%) | 13.78 MiB |
-| `ca8ed97d7`, built on the stable toolchain | 19.17 MiB (95.86%) | 13.90 MiB |
-| `ca8ed97d7`, built on the nightly | 19.04 MiB (95.21%) | 13.77 MiB |
-| the runtime's borrow kept out of each export, stable toolchain | 18.74 MiB (93.69%) | 13.47 MiB |
+| rust2 | Wasm module |
+|---|---:|
+| `a704207e3` | 13.14 MiB |
+| before [kixel-ai/rust2#1520](https://github.com/kixel-ai/rust2/pull/1520) | 13.20 MiB |
+| [kixel-ai/rust2#1520](https://github.com/kixel-ai/rust2/pull/1520), lender nodes | 13.35 MiB |
+| [kixel-ai/rust2#1519](https://github.com/kixel-ai/rust2/pull/1519), new types | 13.38 MiB |
+| [kixel-ai/rust2#1527](https://github.com/kixel-ai/rust2/pull/1527), borrows over lender nodes | 13.78 MiB |
+| `ca8ed97d7`, built on the stable toolchain | 13.90 MiB |
+| `ca8ed97d7`, built on the nightly | 13.77 MiB |
+| the runtime's borrow kept out of each export, stable toolchain | 13.47 MiB |
 
 Each of about 3,700 exports borrowing a handle grew by 100 to 300 bytes: every shared borrow inlined the loop ending a value's `&mut` loan, a second copy of the borrow's release on its refusal, and each exclusive borrow that changed its value the loop moving the node's epoch.
 The runtime now inlines only the load that finds no loan, and calls out of line for the rest, which runs only when a value was lent mutably or changed.

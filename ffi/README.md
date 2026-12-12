@@ -1981,17 +1981,17 @@ Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead.
 `web/` is an npm package too, since Node strips no type under `node_modules`
 ([nodejs#57215](https://github.com/nodejs/node/issues/57215)): beside each `.ts` the
 export writes its `.js`, the types stripped by [oxc](https://oxc.rs) and each import named
-by its `.js` file, and its `.d.ts`, declared from that file alone, as JSR requires too, so
+by its `.js` file, and its `.d.ts`, declared from that file alone, so
 every export states its type. Its `package.json` names it as the facade's package and
 version, exports `index` as the package and each other module by its name, such as
 `<package>/Counter` and `<package>/rt`, and the module as `<package>/<prefix>.wasm`, and
 ships the JavaScript and declarations with the module `cargo build` puts beside them.
-[The release builder](release/README.md) packs it for npm and JSR. `tests/fixtures.rs`
+[The release builder](release/README.md) packs it for npm. `tests/fixtures.rs`
 packs the api fixture's with npm, installs it into a project of its own, type-checks
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
 
 What every export shares is the npm package `@rust2/std`, which each module imports as
-`std`, a JSR package's from npm too, as `npm:@rust2/std@<range>`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
+`std`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
 was generated with. A peer asks for one copy, but does not guarantee it: npm resolves a
 conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
 parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
