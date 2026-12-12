@@ -74,9 +74,10 @@ V8 running the opt-level 3 module. Two runs of the script agree within 0.03% per
 | woken | 7,325,417,694 | 7,314,742,624 | -0.15% |
 | write | 661,975,986 | 662,242,836 | +0.04% |
 
-Every case but two is within 0.7%: a call's cost is the boundary's, which SIMD leaves alone,
+All but four cases are within 0.7%: a call's cost is the boundary's, which SIMD leaves alone,
 and bulk copies are already `memory.copy` from `bulk-memory`, which rustc enables by default.
-The 1 MiB cases, which move the most bytes per call, gain 1.7% and 3.9%.
+The cases moving the most bytes per call gain most: `throughput[16384]` 1.1%, and the 1 MiB
+cases 1.7% and 3.9% (`object` gains 0.71%).
 
 Wall times are not reported: on this shared host three rounds of the same module moved by up
 to ±40%, in opposite directions on different engines, so they could not resolve a change this

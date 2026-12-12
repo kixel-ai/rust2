@@ -339,9 +339,9 @@ the builder unpacks over its checkout before reading the checks.
     TypeScript, its JavaScript and declarations, and a `package.json`
     ([TypeScript (web)](/ffi/README.md#typescript-web)), and its module built at
     `opt-level = "s"` unless the crate's release profile sets a level, as a page downloads
-    it, and with `-Ctarget-feature=+simd128`, which the export's check takes too, so the
-    module stays proven. A caller's `RUSTFLAGS` would replace the check's, so the step
-    refuses one. The npm package is the JavaScript, declarations, and module, named
+    it, and with `-Ctarget-feature=+simd128`. The export's check takes the same opt-level and
+    flag (added to a caller's `RUSTFLAGS` where one is set, else as the target's own), and
+    the step fails unless the export's proof records `simd128`, so the build matches its check. The npm package is the JavaScript, declarations, and module, named
     `@<scope>/<crate>` with Cargo's description, license, and URLs, packed by `npm pack`;
     the JSR package is the TypeScript and module with a `jsr.json` exporting each module by
     name, refused past JSR's 20 MiB. The JSR copy drops the Wasm custom `name` section.

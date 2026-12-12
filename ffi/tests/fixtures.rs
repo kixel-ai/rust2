@@ -73,7 +73,7 @@ const WEB: &str = "wasm32-wasip1";
 
 /// The flags the release builder (`ffi/release/package.py`'s `WEB_RUSTFLAGS`) checks and
 /// builds [`WEB`]'s module with, which every export here checks with too, so the module each
-/// test builds is the proven one a published package holds.
+/// test builds is the one a published package holds, built as its check was.
 const WEB_RUSTFLAGS: &str = "-Ctarget-feature=+simd128";
 
 /// npm, which Windows installs as a batch launcher alone, which Rust finds only by its full name.

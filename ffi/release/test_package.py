@@ -501,25 +501,40 @@ class Reproducible(unittest.TestCase):
             self.assertIn(f"--remap-path-prefix={Path(tmp).parent / 'std'}=/rust2-std", flags.split("\x1f"))
 
     def test_the_web_module_builds_with_the_flags_its_check_had(self):
+        simd = "-Ctarget-feature=+simd128"
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CARGO_HOME": tmp + "/home"}):
             for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
                 os.environ.pop(key, None)
+            profile = {"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"}
             with mock.patch.object(package, "rust2_ffi") as ran:
-                package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp)
+                package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp, env=profile)
                 package.exporter("Cargo.toml", "", "--target", "x86_64-unknown-linux-gnu", "--out", tmp)
             web, native = (call.kwargs["env"] for call in ran.call_args_list)
-            self.assertEqual(web["CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS"], "-Ctarget-feature=+simd128")
+            # The target's own, which leave the exporter's host build alone; the check takes the build's profile.
+            self.assertEqual(web["CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS"], simd)
+            self.assertEqual(web["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
             self.assertNotIn("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", native)
-            (Path(tmp) / "Cargo.toml").write_text("[package]\n")
-            flags = package.web_env(info(tmp), Path(tmp) / "export", Path(tmp) / "Cargo.toml")["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
-            self.assertEqual(flags[0], "-Ctarget-feature=+simd128")
-            self.assertTrue(flags[1].startswith("--remap-path-prefix="), flags)
-            # A caller's RUSTFLAGS would replace the target's own in the check, leaving the build unproven.
-            for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
-                with self.subTest(key=key), mock.patch.dict(os.environ, {key: "-C x"}), \
-                        mock.patch.object(package, "rust2_ffi") as ran, self.assertRaises(SystemExit):
+            flags = package.web_env(info(tmp), Path(tmp) / "export", profile)
+            self.assertEqual(flags["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+            self.assertEqual(flags["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")[-1], simd)
+            # A caller's flags, which cargo prefers to the target's, carry it in the check and the build alike.
+            for key, value, want in [("RUSTFLAGS", "--cfg foo", "--cfg foo " + simd),
+                                     ("CARGO_ENCODED_RUSTFLAGS", "--cfg\x1ffoo", "--cfg\x1ffoo\x1f" + simd),
+                                     ("CARGO_ENCODED_RUSTFLAGS", "", simd)]:
+                with self.subTest(key=key, value=value), mock.patch.dict(os.environ, {key: value}), \
+                        mock.patch.object(package, "rust2_ffi") as ran:
                     package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp)
-                ran.assert_not_called()
+                    self.assertEqual(ran.call_args.kwargs["env"][key], want)
+                    built = package.web_env(info(tmp), Path(tmp) / "export", {})["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+                    self.assertEqual([flag for flag in built if not flag.startswith("--remap")], want.replace(" ", "\x1f").split("\x1f"))
+
+    def test_the_web_proof_names_its_target_features(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build.rs"
+            build.write_text('const CHECKED: &[(&str, &str)] = &[("TARGET_FEATURE", "bulk-memory,simd128,sign-ext")];\n')
+            self.assertTrue(package.proves(tmp, "simd128"))
+            build.write_text('const CHECKED: &[(&str, &str)] = &[("TARGET_FEATURE", "bulk-memory,simd1280")]; // simd128\n')
+            self.assertFalse(package.proves(tmp, "simd128"))
 
     def test_licenses_fall_back_to_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:

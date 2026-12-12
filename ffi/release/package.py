@@ -180,7 +180,7 @@ SHARED_DIR = "target-python"
 WEB_TARGET = "wasm32-wasip1"
 # The published module's flags beyond rustc's defaults: Baseline SIMD, which every engine the
 # web binding supports runs (bench/ffi/simd128.md). The exporter's check takes them too, so
-# the build stays proven; a consumer's own `cargo build` without them stays proven as well.
+# the build matches its check, as a consumer's own `cargo build` and export without them do.
 WEB_RUSTFLAGS = ["-Ctarget-feature=+simd128"]
 # JSR's cap on a version's files, unpacked.
 JSR_LIMIT = 20 * 1024 * 1024
@@ -2294,23 +2294,33 @@ def consume_python(check, native, module):
         compare(Path(native).read_bytes(), actual, "installed wheel")
 
 
-def exporter(manifest, features, *args):
-    """Run rust2-ffi from this checkout on the package, an Android target's build scripts
-    given the NDK's compilers, and the web target's check its module's flags."""
+def exporter(manifest, features, *args, env=None):
+    """Run rust2-ffi from this checkout on the package, with `env` over this process's, an
+    Android target's build scripts given the NDK's compilers, and the web target's check its
+    module's flags."""
     manifest = Path(manifest).resolve()
     cargo = ["--", "--features", features] if features.strip() else []
-    env = dict(os.environ)
+    env = {**os.environ, **(env or {})}
     for target in (str(a) for a in args):
         if target in ANDROID_TARGETS:
             env.update(android_toolchain(target, ANDROID_API))
         if target == WEB_TARGET:
-            # The target's own, which reach the check but not the exporter's host build, and
-            # which a caller's RUSTFLAGS would silently replace.
-            for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
-                if key in env:
-                    raise SystemExit(f"{key} would replace the {' '.join(WEB_RUSTFLAGS)} the web module's check needs: unset it")
-            env["CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS"] = " ".join(WEB_RUSTFLAGS)
+            env.update(web_check_flags(env))
     rust2_ffi("--manifest-path", manifest, *args, *cargo, env=env)
+
+
+def web_check_flags(env):
+    """[`WEB_RUSTFLAGS`] for the check of `env`'s exporter run: the target's own, which reach
+    neither the exporter's host build nor another target's check, unless a caller's
+    `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS`, which cargo prefers to them, is set, which then
+    carries them too, as `reproducible` adds them to the caller's for the build."""
+    if "CARGO_ENCODED_RUSTFLAGS" in env:
+        # Cargo reads an empty value as no flags, not as one empty flag.
+        flags = env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f") if env["CARGO_ENCODED_RUSTFLAGS"] else []
+        return {"CARGO_ENCODED_RUSTFLAGS": "\x1f".join([*flags, *WEB_RUSTFLAGS])}
+    if "RUSTFLAGS" in env:
+        return {"RUSTFLAGS": " ".join([*env["RUSTFLAGS"].split(), *WEB_RUSTFLAGS])}
+    return {"CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS": " ".join(WEB_RUSTFLAGS)}
 
 
 def rust2_ffi(*args, env=None):
@@ -4261,18 +4271,25 @@ def symbolicating(level):
 
 
 def web_profile(manifest):
-    """The web module's build at `opt-level = "s"`, which a page downloads, unless the crate's
-    release profile, which the export carries, chooses its own level."""
+    """The web module's build at `opt-level = "s"`, which a page downloads, unless the
+    workspace's release profile, which the export carries, chooses its own level."""
     with open(manifest, "rb") as f:
         release = tomllib.load(f).get("profile", {}).get("release", {})
     return {} if "opt-level" in release else {"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"}
 
 
-def web_env(info, export_dir, manifest):
-    """The web module's reproducible build, with the flags the exporter checked it under."""
-    env = {**reproducible(info, export_dir, WEB_TARGET), **web_profile(manifest)}
-    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([*WEB_RUSTFLAGS, *env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")])
+def web_env(info, export_dir, profile):
+    """The web module's reproducible build under `profile`, with the flags the exporter checked
+    it under."""
+    env = {**reproducible(info, export_dir, WEB_TARGET), **profile}
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([*env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"), *WEB_RUSTFLAGS])
     return env
+
+
+def proves(export_dir, feature):
+    """Whether the export's proof of the web target records `feature` among its target features."""
+    proof = (Path(export_dir) / "build.rs").read_text(encoding="utf-8")
+    return any(feature in found.split(",") for found in re.findall(r'\("TARGET_FEATURE", "([^"]*)"\)', proof))
 
 
 def web(args):
@@ -4282,14 +4299,20 @@ def web(args):
         raise SystemExit(f"{info['name']} is {info['version']}, not the release's {args.version}")
     out = Path(args.out).resolve()
     export_dir = out / "export"
-    exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir)
+    # The check proves leaves under the build's profile and target features, or none.
+    profile = web_profile(Path(info["workspace"]) / "Cargo.toml")
+    exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir, env=profile)
+    for flag in WEB_RUSTFLAGS:
+        feature = flag.removeprefix("-Ctarget-feature=+")
+        if not proves(export_dir, feature):
+            raise SystemExit(f"the export's check of {WEB_TARGET} lacks {feature}, so its module would build unproven")
     manifest = Path(args.manifest_path).resolve()
     run("rustup", "target", "add", WEB_TARGET, cwd=manifest.parent)
     with linked(args.manifest_path, export_dir, "--features", "web") as spell:
         through, inside = spell(export_dir), {**info, "workspace": str(spell(info["workspace"]))}
         built = cargo(args.manifest_path, "build", "--locked", "--release", "--manifest-path", through / "Cargo.toml",
                       "--target", WEB_TARGET, "--target-dir", through / "target", "--features", "web",
-                      env=web_env(inside, through, export_dir / "Cargo.toml"))
+                      env=web_env(inside, through, profile))
     sys.stderr.write(built.stderr)
     wasm = export_dir / "target" / WEB_TARGET / "release" / f"{info['lib']}.wasm"
     npm, _ = web_package(info, export_dir / "web", wasm, args.scope, out)

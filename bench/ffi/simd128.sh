@@ -66,8 +66,9 @@ for variant in base simd128; do
         strip "$dir/moq-$level.wasm" "$dir/moq-$level.stripped.wasm"
         brotli -q 11 -f "$dir/moq-$level.stripped.wasm" -o "$dir/moq-$level.stripped.wasm.br"
         # Each instruction on a v128 or one of its lane shapes.
+        # grep exits 1 on no match, which counts 0; any other failure, wasm-opt's too, stops the run.
         wasm-opt "${features[@]}" --print "$dir/moq-$level.stripped.wasm" |
-            grep -cE '\((v128|i8x16|i16x8|i32x4|i64x2|f32x4|f64x2)\.' >"$dir/moq-$level.simd.txt" || true
+            { grep -cE '\((v128|i8x16|i16x8|i32x4|i64x2|f32x4|f64x2)\.' || [ $? -eq 1 ]; } >"$dir/moq-$level.simd.txt"
     done
     # One round of each case on each runtime, the module it counted.
     wasm=$dir/moq-o3.wasm
