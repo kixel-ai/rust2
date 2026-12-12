@@ -514,6 +514,15 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		out: &mut Vec<Stmt>,
 	) -> Option<Option<(Expr, bool)>> {
 		let tcx = self.tcx;
+		if let Some(cast) = crate::lower::bytemuck::Cast::of(tcx, def_id, gargs) {
+			let src = self.operand(&args[0].node, span, out);
+			let made = cast.lower(src);
+			let slice = match cast.mirrored() {
+				true => self.mirrored(made, span),
+				false => made,
+			};
+			return Some(Some((slice, false)));
+		}
 		let bytes = library::inherent_std(tcx, def_id) == Some(Std::Bytes);
 		if library::std_path(tcx, def_id).is_empty() && !bytes {
 			return None;

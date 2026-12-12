@@ -8,18 +8,18 @@ Every job of rust2's scheduled workflows on `main` (`nightly.yml` and `valgrind.
 
 Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or job is fixed or deliberately removed; releases do not wait on a green nightly, and this epic works on today's schedules independent of paused [nightly-batch](/quest/m3/nightly-batch.md).
 
-Open failures remaining (earlier rows from 2026-11-14 through 2026-12-07 were fixed in `#1164`, `#1165`, `#1242`, `#1303`, `#1319`, `#1445`, `#1458`, `#1459`, `#1460`, and `#1504`):
+Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fixed in `#1164`, `#1165`, `#1242`, `#1303`, `#1319`, `#1445`, `#1458`, `#1459`, `#1460`, `#1504`, `#1630`, and `#1641`):
 
 | Job | Since | Cause | Owner |
 |---|---|---|---|
-| Export to Kotlin on Android (API 35, 16 KB pages) | 2026-12-07 | `dalvikvm` segfaults in the api fixture's `owned` case ~1 in 25 runs ([#1521](https://github.com/kixel-ai/rust2/issues/1521)) | [android-16k-owned-segfault](/quest/m0/nightly-green/android-16k-owned-segfault.md) |
-| Dispatch coverage, Valgrind Count | 2026-12-06 | `nix.kixel.quest` answers a resumed download's `Range` request with 200 after an HTTP/2 stream error ([dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736)) | `kixel-ai/dotfiles` (below) |
+| Export to Kotlin on Android (API 35, 16 KB pages) | 2026-12-07 | `dalvikvm` segfaults in the api fixture's `owned` case ~1 in 25 runs ([#1521](https://github.com/kixel-ai/rust2/issues/1521)). The lane did not run from 2026-12-08 through 2026-12-11, while the 32-bit lane before it failed to compile | [android-16k-owned-segfault](/quest/m0/nightly-green/android-16k-owned-segfault.md) |
+| Shapes in every language | 2026-12-08 | The runner shuts down 14 to 24 minutes in, while `cpp`, `go`, `swift`, and `web` build together | [shapes-runner-shutdown](/quest/m0/nightly-green/shapes-runner-shutdown.md) |
+| Binding packages / api fixture / build (windows) | 2026-12-10, once | A rebuild of the MSVC `api.lib` made other bytes | [msvc-api-lib-rebuild](/quest/m0/nightly-green/msvc-api-lib-rebuild.md) |
+| Dispatch coverage (ffi) | 2026-12-11 | `api_cpp` ran past its 600-second bound after every ffi test slowed in `ee5f8abb..971c7a8c` | [coverage-ffi-timeout](/quest/m0/nightly-green/coverage-ffi-timeout.md) |
+
+The `nix.kixel.quest` downloads that answered a resumed `Range` request with 200 ([kixel-ai/quest#1625](https://github.com/kixel-ai/quest/issues/1625), moved from [kixel-ai/dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736), both closed) last failed a job on 2026-12-09: the two NARs that failed then answer 206 as of 2026-12-11, and Valgrind has passed every scheduled run since 2026-12-07.
 
 Each quest reproduces its failure before fixing it on a host of its platform and validates the fix the same way. The epic finishes when scheduled runs on `main` pass every job of both `nightly.yml` and `valgrind.yml`. Leave [#1222](https://github.com/kixel-ai/rust2/issues/1222) for Nightly's Report job to close automatically (check Valgrind's run separately).
-
-## Waiting
-
-- kixel-ai/dotfiles: [kixel-ai/dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736) fixes `nix.kixel.quest` returning 200 on resumed `Range` requests after an HTTP/2 stream error; check that the issue is closed and both `nightly.yml` and `valgrind.yml` pass cleanly on `main`.
 
 ## Closes
 

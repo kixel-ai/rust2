@@ -38,6 +38,10 @@ _Static_assert(API_WORD == SIZE_MAX, "API_WORD is a 64-bit target's largest size
 #error "API_WASM_PAGE is wasm32's alone"
 #endif
 
+/* A borrow's four words, its epoch 64 bits on every target: wasm32's is checked beside its
+ * header. */
+_Static_assert(sizeof(std_ref) == 32 && offsetof(std_ref, epoch_and_kind) == 24, "std_ref is 32 bytes on a 64-bit target");
+
 static std_buf str(const char *s) {
 	return (std_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
 }
@@ -378,6 +382,157 @@ static void valued_free(void *data) {
 
 static api_u32_future u32_future(valued *v) {
 	return (api_u32_future){.poll = u32_poll, .free = valued_free, .data = v};
+}
+
+/* Whether a call through borrows failed with `want`, else names `what` and fails. */
+static int expect(const char *what, std_status status, std_status want) {
+	if (status == want) {
+		return 0;
+	}
+	fprintf(stderr, "%s wrote %d, not %d\n", what, status, want);
+	return 1;
+}
+
+/* Print the bytes a std_ref of a str borrows. */
+static void print_ref(const char *before, std_ref text, const char *after) {
+	std_status status = 0;
+	std_buf copy = api_ref_bytes(text, &status);
+	if (status != 0) {
+		fprintf(stderr, "reading a str borrow wrote %d\n", status);
+		exit(1);
+	}
+	print(before, copy, after);
+}
+
+/* The borrows _ref functions return, used through other _ref functions: printing what
+ * fixtures/api/examples/refs.rs prints natively, then failing each use Rust's borrow checker
+ * refuses, as the comment beside it spells in Rust. */
+static int refs(void) {
+	int failed = 0;
+	std_status status = 0;
+	api_Shelf *shelf = api_Shelf_new(str("fiction"));
+	api_Shelf_add(shelf, api_Book_new(str("dune"), 412), NULL);
+	api_Shelf_add(shelf, api_Book_new(str("emma"), 474), NULL);
+	std_ref first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
+	print_ref("book ", api_Book_title_ref(first, &status), "");
+	printf(" %u\n", api_Book_pages_ref(first, &status));
+	print_ref("label ", api_Shelf_label_ref(api_Shelf_as_ref(shelf), &status), "\n");
+	std_ref second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
+	api_Book_retitle_ref(second, str("persuasion"), &status);
+	print_ref("retitled ", api_Book_title_ref(second, &status), "\n");
+	std_ref thick = api_thicker_ref(
+		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status),
+		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 1, &status),
+		&status
+	);
+	print_ref("thicker ", api_Book_title_ref(thick, &status), "");
+	printf(" %u\n", api_Book_pages_ref(thick, &status));
+	api_Book *copy = api_Book_clone_ref(thick, &status);
+	print_ref("cloned ", api_Book_title_ref(api_Book_as_ref(copy), &status), "");
+	print(" ", api_Book_debug_ref(thick, &status), "");
+	printf(" %s\n", api_Book_eq_ref(api_Book_as_ref(copy), thick, &status) ? "true" : "false");
+	api_Book_free(copy);
+	api_Book *other = api_Book_new(str("hamlet"), 100);
+	std_ref over = api_first_over_ref(api_Shelf_as_ref(shelf), api_Book_as_ref(other), &status);
+	api_Book_free(other);
+	print_ref("first over ", api_Book_title_ref(over, &status), "\n");
+	api_Book *dune = api_Book_new(str("dune"), 1);
+	printf(
+		"same %s\n",
+		api_Book_same_ref(api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status), api_Book_as_ref(dune), &status)
+			? "true"
+			: "false"
+	);
+	api_Book_free(dune);
+	/* A 'static field's borrow names no lender, so it outlives the shelf it was read from. */
+	api_Shelf *spare = api_Shelf_new(str("spare"));
+	std_buf genre = api_Shelf_genre_get_ref(api_Shelf_as_ref(spare), &status);
+	api_Shelf_free(spare);
+	print("genre ", genre, "\n");
+	failed |= expect("each use that Rust accepts", status, 0);
+
+	/* let first = shelf.book(0); shelf.add(..); first.pages() // refused */
+	first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
+	api_Shelf_add(shelf, api_Book_new(str("ulysses"), 730), NULL);
+	DISCARD(api_Book_pages_ref(first, &status));
+	failed |= expect("a borrow used past a &mut use of its lender", status, STD_STATUS_OUTLIVED);
+
+	/* let m = shelf.book_mut(1); shelf.label(); m.retitle(..) // refused */
+	status = 0;
+	second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
+	api_buf_free(api_ref_bytes(api_Shelf_label_ref(api_Shelf_as_ref(shelf), &status), &status));
+	api_Book_retitle_ref(second, str("x"), &status);
+	failed |= expect("a &mut borrow used past a shared use of its lender", status, STD_STATUS_OUTLIVED);
+
+	/* let a = shelf.book_mut(0); let b = shelf.book_mut(1); a.pages() // refused */
+	status = 0;
+	std_ref a = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 0, &status);
+	std_ref b = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
+	DISCARD(api_Book_pages_ref(b, &status));
+	failed |= expect("the second of two &mut borrows", status, 0);
+	DISCARD(api_Book_pages_ref(a, &status));
+	failed |= expect("the first of two &mut borrows", status, STD_STATUS_OUTLIVED);
+
+	/* let r = shelf.book(0); r.retitle(..) // refused: &T is not &mut T */
+	status = 0;
+	first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
+	api_Book_retitle_ref(first, str("x"), &status);
+	failed |= expect("a shared borrow used as &mut", status, STD_STATUS_LENT);
+
+	/* let b = &book; b.retitle(..) // refused: an owned handle's &T is no &mut T either */
+	status = 0;
+	api_Book *owned = api_Book_new(str("emma"), 1);
+	api_Book_retitle_ref(api_Book_as_ref(owned), str("x"), &status);
+	failed |= expect("an owned handle's shared borrow used as &mut", status, STD_STATUS_LENT);
+	status = 0;
+	api_Book_retitle_ref(api_Book_as_mut(owned), str("y"), &status);
+	failed |= expect("an owned handle's &mut borrow", status, 0);
+	api_Book_free(owned);
+
+	/* A packed struct's unaligned book, which its getter clones out, as no borrow reaches it. */
+	api_Satchel *satchel = api_Satchel_new(api_Book_new(str("kim"), 2), &status);
+	api_Book *carried = api_Satchel_book_get_ref(api_Satchel_as_ref(satchel), &status);
+	api_Satchel_free(satchel);
+	std_buf kim = api_ref_bytes(api_Book_title_ref(api_Book_as_ref(carried), &status), &status);
+	failed |= expect("a book cloned out of a freed satchel", status, 0);
+	if (kim.len != 3 || memcmp(kim.ptr, "kim", 3) != 0) {
+		fprintf(stderr, "a satchel's book reads %.*s, not kim\n", (int)kim.len, (const char *)kim.ptr);
+		failed = 1;
+	}
+	api_buf_free(kim);
+	api_Book_free(carried);
+
+	/* let t = thicker(shelf.book(0), other.book(0)); drop(other); t.pages() // refused */
+	status = 0;
+	api_Shelf *away = api_Shelf_new(str("away"));
+	api_Shelf_add(away, api_Book_new(str("odyssey"), 1), NULL);
+	thick = api_thicker_ref(
+		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status),
+		api_Shelf_book_ref(api_Shelf_as_ref(away), 0, &status),
+		&status
+	);
+	DISCARD(api_Book_pages_ref(thick, &status));
+	failed |= expect("a borrow of two lenders", status, 0);
+	api_Shelf_free(away);
+	DISCARD(api_Book_pages_ref(thick, &status));
+	failed |= expect("a borrow of two lenders, one freed", status, STD_STATUS_OUTLIVED);
+
+	/* A borrow lent from the shelf alone outlives the book it was compared with, and a
+	 * borrow of the book alone does not outlive it. */
+	status = 0;
+	other = api_Book_new(str("hamlet"), 100);
+	over = api_first_over_ref(api_Shelf_as_ref(shelf), api_Book_as_ref(other), &status);
+	std_ref title = api_Book_title_ref(api_Book_as_ref(other), &status);
+	api_Book_free(other);
+	DISCARD(api_Book_pages_ref(over, &status));
+	failed |= expect("a borrow of the shelf past the book's free", status, 0);
+	api_buf_free(api_ref_bytes(title, &status));
+	failed |= expect("a str of a freed book", status, STD_STATUS_OUTLIVED);
+	status = 0;
+	api_Shelf_free(shelf);
+	DISCARD(api_Book_pages_ref(over, &status));
+	failed |= expect("a borrow of a freed shelf", status, STD_STATUS_OUTLIVED);
+	return failed;
 }
 
 /* Each function taking a future of a concrete output, over futures of that output, as
@@ -2357,6 +2512,9 @@ static int broken(const char *which) {
 	}
 	if (strcmp(which, "outputs") == 0) {
 		return outputs();
+	}
+	if (strcmp(which, "refs") == 0) {
+		return refs();
 	}
 	if (strcmp(which, "moved") == 0) {
 		api_Counter *c = api_Counter_new(str("c"), 0);

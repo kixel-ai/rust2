@@ -1,0 +1,273 @@
+//! The shim's per-user directory: memoized file digests and the trampolines it runs as.
+
+use std::{
+	env, fs, io,
+	path::{Path, PathBuf},
+	time::{Duration, SystemTime},
+};
+
+use vango_cache::{Digest, Hasher};
+
+/// A file changed this recently could change again within the filesystem's timestamp granularity, a
+/// kernel clock tick of at most 10 ms, so its digest is not memoized. Cargo's dependents read a crate's
+/// outputs moments after rustc writes them, so a longer window rehashes every fresh rlib per dependent.
+const RACY: Duration = Duration::from_millis(100);
+
+/// The memo is a fixed table of slots, chosen by path, so it never grows: a rewritten file or another
+/// worktree's file overwrites its slot, and a collision only costs a rehash. 2^17 slots of 64 bytes is
+/// an 8 MiB sparse file.
+const SLOTS: u64 = 1 << 17;
+/// A slot is the digest, then a tag binding it to the file's path and identity, so a slot another file
+/// wrote, or two processes' interleaved writes, never read back as this file's digest.
+const SLOT: usize = 64;
+
+pub struct State {
+	dir: PathBuf,
+	memo: fs::File,
+}
+
+impl State {
+	/// The per-user cache directory, or a private one under the temporary directory where the home is not
+	/// writable, as in a Nix build sandbox.
+	pub fn open() -> io::Result<Self> {
+		match per_user().map(Self::at) {
+			Some(Ok(state)) => Ok(state),
+			_ => Self::at(private_temp(&env::temp_dir())?),
+		}
+	}
+
+	fn at(dir: PathBuf) -> io::Result<Self> {
+		fs::create_dir_all(&dir)?;
+		let memo = fs::OpenOptions::new()
+			.read(true)
+			.write(true)
+			.create(true)
+			.truncate(false)
+			.open(dir.join("memo"))?;
+		if memo.metadata()?.len() != SLOTS * SLOT as u64 {
+			memo.set_len(SLOTS * SLOT as u64)?;
+		}
+		Ok(Self { dir, memo })
+	}
+
+	pub fn dir(&self) -> &Path {
+		&self.dir
+	}
+
+	/// The content digest of a regular file, memoized by its path, identity, and change times.
+	pub fn digest(&self, path: &Path) -> io::Result<Digest> {
+		let metadata = fs::metadata(path)?;
+		if !metadata.is_file() {
+			return Err(io::Error::new(
+				io::ErrorKind::InvalidInput,
+				format!("{} is not a file", path.display()),
+			));
+		}
+		let settled = changed(&metadata)
+			.is_some_and(|changed| SystemTime::now().duration_since(changed).is_ok_and(|age| age >= RACY));
+		let offset = slot(path);
+		if settled {
+			let mut bytes = [0; SLOT];
+			if read_at(&self.memo, &mut bytes, offset).is_ok() {
+				let digest = Digest::from_bytes(bytes[..32].try_into().expect("32 bytes"));
+				if tag(path, &metadata, &digest) == bytes[32..] {
+					return Ok(digest);
+				}
+			}
+		}
+		let mut hasher = Hasher::new();
+		hasher.update_reader(fs::File::open(path)?)?;
+		let digest = hasher.finalize();
+		if settled {
+			let mut bytes = [0; SLOT];
+			bytes[..32].copy_from_slice(digest.as_bytes());
+			bytes[32..].copy_from_slice(&tag(path, &metadata, &digest));
+			// A memo that cannot be written only costs the next caller a rehash.
+			let _ = write_at(&self.memo, &bytes, offset);
+		}
+		Ok(digest)
+	}
+
+	/// A file named `name` that runs this executable: a linker's name, so rustc infers the same linker
+	/// flavor while running the shim, or `vango-shim`, so Cargo runs the shim as a wrapper even when this
+	/// executable is a hard link named `cargo`.
+	pub fn trampoline(&self, name: &str) -> io::Result<PathBuf> {
+		let mut name = Path::new(name)
+			.file_name()
+			.ok_or_else(|| io::Error::other(format!("{name} has no file name")))?
+			.to_os_string();
+		// Windows only starts a file with an executable extension.
+		if cfg!(windows) && Path::new(&name).extension().is_none() {
+			name.push(".exe");
+		}
+		let exe = env::current_exe()?;
+		let mut hasher = Hasher::new();
+		hasher.update(exe.as_os_str().as_encoded_bytes());
+		// A hard link or copy keeps the executable it was made from, so an upgrade needs new ones.
+		identity(&mut hasher, &fs::metadata(&exe)?);
+		let dir = self.dir.join("link").join(&hasher.finalize().to_hex()[..16]);
+		let path = dir.join(name);
+		if fs::symlink_metadata(&path).is_ok() {
+			return Ok(path);
+		}
+		fs::create_dir_all(&dir)?;
+		let staged = tempfile::Builder::new()
+			.prefix(".link")
+			.make_in(&dir, |staged| place(&exe, staged))?;
+		staged.persist(&path).map_err(|error| error.error)?;
+		Ok(path)
+	}
+}
+
+#[cfg(target_os = "windows")]
+fn per_user() -> Option<PathBuf> {
+	Some(PathBuf::from(env::var_os("LOCALAPPDATA")?).join("vango-shim"))
+}
+
+#[cfg(target_os = "macos")]
+fn per_user() -> Option<PathBuf> {
+	Some(PathBuf::from(env::var_os("HOME")?).join("Library/Caches/vango-shim"))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn per_user() -> Option<PathBuf> {
+	let base = env::var_os("XDG_CACHE_HOME")
+		.map(PathBuf::from)
+		.or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".cache")))?;
+	Some(base.join("vango-shim"))
+}
+
+/// A directory under the shared temporary directory that only this user can write, refused when someone
+/// else made it, since its memo and trampolines decide what the shim trusts and runs.
+#[cfg(unix)]
+fn private_temp(temp: &Path) -> io::Result<PathBuf> {
+	use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+	let uid = rustix::process::geteuid().as_raw();
+	let dir = temp.join(format!("vango-shim-{uid}"));
+	match fs::DirBuilder::new().mode(0o700).create(&dir) {
+		Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+		_ => {}
+	}
+	let metadata = fs::symlink_metadata(&dir)?;
+	if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o077 != 0 {
+		return Err(io::Error::other(format!(
+			"{} is not a directory only this user can write",
+			dir.display()
+		)));
+	}
+	Ok(dir)
+}
+
+/// Windows gives each user a temporary directory of their own.
+#[cfg(windows)]
+fn private_temp(temp: &Path) -> io::Result<PathBuf> {
+	Ok(temp.join("vango-shim"))
+}
+
+fn slot(path: &Path) -> u64 {
+	let mut hasher = Hasher::new();
+	hasher.update(path.as_os_str().as_encoded_bytes());
+	let index = u64::from_le_bytes(hasher.finalize().as_bytes()[..8].try_into().expect("8 bytes"));
+	(index % SLOTS) * SLOT as u64
+}
+
+fn tag(path: &Path, metadata: &fs::Metadata, digest: &Digest) -> [u8; 32] {
+	let mut hasher = Hasher::new();
+	hasher
+		.update(&(path.as_os_str().len() as u64).to_le_bytes())
+		.update(path.as_os_str().as_encoded_bytes());
+	identity(&mut hasher, metadata);
+	hasher.update(digest.as_bytes());
+	*hasher.finalize().as_bytes()
+}
+
+#[cfg(unix)]
+fn read_at(file: &fs::File, bytes: &mut [u8], offset: u64) -> io::Result<()> {
+	std::os::unix::fs::FileExt::read_exact_at(file, bytes, offset)
+}
+
+#[cfg(unix)]
+fn write_at(file: &fs::File, bytes: &[u8], offset: u64) -> io::Result<()> {
+	std::os::unix::fs::FileExt::write_all_at(file, bytes, offset)
+}
+
+#[cfg(windows)]
+fn read_at(file: &fs::File, mut bytes: &mut [u8], mut offset: u64) -> io::Result<()> {
+	while !bytes.is_empty() {
+		match std::os::windows::fs::FileExt::seek_read(file, bytes, offset)? {
+			0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+			read => {
+				bytes = &mut bytes[read..];
+				offset += read as u64;
+			}
+		}
+	}
+	Ok(())
+}
+
+#[cfg(windows)]
+fn write_at(file: &fs::File, mut bytes: &[u8], mut offset: u64) -> io::Result<()> {
+	while !bytes.is_empty() {
+		let written = std::os::windows::fs::FileExt::seek_write(file, bytes, offset)?;
+		bytes = &bytes[written..];
+		offset += written as u64;
+	}
+	Ok(())
+}
+
+#[cfg(unix)]
+fn place(exe: &Path, staged: &Path) -> io::Result<()> {
+	std::os::unix::fs::symlink(exe, staged)
+}
+
+#[cfg(windows)]
+fn place(exe: &Path, staged: &Path) -> io::Result<()> {
+	fs::hard_link(exe, staged).or_else(|_| fs::copy(exe, staged).map(drop))
+}
+
+#[cfg(unix)]
+fn changed(metadata: &fs::Metadata) -> Option<SystemTime> {
+	use std::os::unix::fs::MetadataExt;
+	let ctime = SystemTime::UNIX_EPOCH
+		+ Duration::new(
+			u64::try_from(metadata.ctime()).ok()?,
+			u32::try_from(metadata.ctime_nsec()).ok()?,
+		);
+	Some(ctime.max(metadata.modified().ok()?))
+}
+
+#[cfg(windows)]
+fn changed(metadata: &fs::Metadata) -> Option<SystemTime> {
+	metadata.modified().ok()
+}
+
+#[cfg(unix)]
+fn identity(hasher: &mut Hasher, metadata: &fs::Metadata) {
+	use std::os::unix::fs::MetadataExt;
+	for value in [
+		metadata.dev(),
+		metadata.ino(),
+		metadata.size(),
+		metadata.mtime() as u64,
+		metadata.mtime_nsec() as u64,
+		metadata.ctime() as u64,
+		metadata.ctime_nsec() as u64,
+	] {
+		hasher.update(&value.to_le_bytes());
+	}
+}
+
+#[cfg(windows)]
+fn identity(hasher: &mut Hasher, metadata: &fs::Metadata) {
+	use std::os::windows::fs::MetadataExt;
+	for value in [
+		metadata.file_size(),
+		metadata.last_write_time(),
+		metadata.creation_time(),
+	] {
+		hasher.update(&value.to_le_bytes());
+	}
+}
+
+#[cfg(test)]
+mod test;

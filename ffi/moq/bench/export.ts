@@ -23,7 +23,7 @@ import * as TrackConsumer from "./web/TrackConsumer.ts";
 import * as TrackInfo from "./web/TrackInfo.ts";
 import * as TrackProducer from "./web/TrackProducer.ts";
 import * as TrackSubscriber from "./web/TrackSubscriber.ts";
-import type * as std from "@rust2/std";
+import * as std from "@rust2/std";
 
 // Node's globals, which the binding's types leave out; a browser's page supplies the first two.
 declare const process: {
@@ -145,7 +145,7 @@ class Permits {
  */
 function createTrack(broadcast: BroadcastProducer.BroadcastProducer, name: string): TrackProducer.TrackProducer {
 	const info = TrackInfo.withMaxAge(TrackInfo.withTimescale(TrackInfo.default(), Timescale.MICRO()), undefined);
-	return some(BroadcastProducer.createTrack(broadcast, name, info), "createTrack");
+	return some(BroadcastProducer.createTrack(broadcast, std.str(name), info), "createTrack");
 }
 
 /** A subscriber to `track`. */

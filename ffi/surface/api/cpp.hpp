@@ -371,6 +371,24 @@ namespace api {
 		static ::api::Tag new_();
 		template <class F0> RUST2_FFI_CALLABLE ::api::buf tagged(::std::uint32_t &n, F0 &&f);
 	};
+	class RUST2_FFI_CONSUMABLE Shelf {
+		RUST2_FFI_UNCONSUMED Shelf(Shelf &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Shelf &operator=(Shelf &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::buf genre_get() const;
+		static ::api::Shelf new_(::api::input label);
+		RUST2_FFI_CALLABLE void add(::api::Book book);
+		RUST2_FFI_CALLABLE ::api::Book book(::std::uint32_t at) const;
+		RUST2_FFI_CALLABLE ::api::Book book_mut(::std::uint32_t at);
+		RUST2_FFI_CALLABLE ::api::buf label() const;
+	};
+	class RUST2_FFI_CONSUMABLE Satchel {
+		RUST2_FFI_UNCONSUMED Satchel(Satchel &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Satchel &operator=(Satchel &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::Book book_get() const;
+		RUST2_FFI_CALLABLE void book_set(::api::Book value);
+		static ::api::Satchel new_(::api::Book book);
+		RUST2_FFI_CALLABLE ::std::uint8_t seed() const;
+	};
 	class RUST2_FFI_CONSUMABLE Counter {
 		RUST2_FFI_UNCONSUMED Counter(Counter &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Counter &operator=(Counter &&other) noexcept = default;
@@ -393,6 +411,7 @@ namespace api {
 		RUST2_FFI_CALLABLE void rename(::api::input name);
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::api::Counter> split(::std::uint64_t at) &&;
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::array<::std::uint32_t, 2>> halves() &&;
+		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::vector<::std::uint32_t>> halves_listed() &&;
 		RUST2_FFI_CALLABLE bool is(::api::input name) const;
 		static ::api::Counter seeded_Point(::api::input name, const ::api::Point &from);
 		static ::api::Counter seeded_Counter(::api::input name, const ::api::Counter &from);
@@ -740,6 +759,19 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::buf posts() const;
 		RUST2_FFI_CALLABLE ::api::buf take_posts() const;
 		RUST2_FFI_CALLABLE void clear();
+	};
+	class RUST2_FFI_CONSUMABLE Book {
+		RUST2_FFI_UNCONSUMED Book(Book &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Book &operator=(Book &&other) noexcept = default;
+		RUST2_FFI_CALLABLE Book clone() const;
+		friend bool operator==(const Book &a_2, const Book &b_);
+		friend bool operator!=(const Book &a_2, const Book &b_);
+		RUST2_FFI_CALLABLE ::api::buf debug() const;
+		static ::api::Book new_(::api::input title, ::std::uint32_t pages);
+		RUST2_FFI_CALLABLE ::api::buf title() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t pages() const;
+		RUST2_FFI_CALLABLE void retitle(::api::input title);
+		RUST2_FFI_CALLABLE bool same(const ::api::Book &other) const;
 	};
 	class RUST2_FFI_CONSUMABLE clash_Seed {
 		RUST2_FFI_UNCONSUMED clash_Seed(clash_Seed &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1923,6 +1955,9 @@ namespace api {
 	inline void reading_bump(::std::optional<::api::Reading> &reading);
 	template <class F0> inline ::api::after_counter_future after_counter(const ::api::Counter &counter, F0 first);
 	inline ::api::Stage advance(const ::api::Stage &stage);
+	inline ::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>> names_sorted(::std::tuple<::api::Counter, ::std::unordered_map<::std::uint32_t, ::api::buf>> named);
+	inline ::std::optional<::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>>> names_listed(::std::optional<::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>>> named);
+	inline ::std::tuple<::std::uint32_t, ::std::tuple<::std::uint32_t, ::api::Counter>, ::api::Counter> regroup(::std::tuple<::api::Counter, ::std::tuple<::api::Counter, ::std::uint32_t>> outer);
 	inline ::std::tuple<::api::Counter> only(::api::Counter counter);
 	inline ::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t> widths(::std::uint64_t n);
 	inline ::api::result<::std::tuple<::std::uint64_t, ::std::uint64_t>, ::api::Error> divide(::std::uint64_t a_2, ::std::uint64_t b_);
@@ -2257,6 +2292,9 @@ namespace api {
 	inline ::std::uint32_t count_of(const ::std::unordered_map<::api::buf, ::std::uint32_t> &counts, ::api::input word);
 	inline ::api::Grid grid(::std::uint32_t n);
 	inline bool same_grid(const ::api::Grid &a_2, const ::api::Grid &b_);
+	inline ::std::unordered_map<::std::uint32_t, ::std::uint32_t> doubled_counts(const ::std::unordered_map<::std::uint32_t, ::std::uint32_t> &counts);
+	inline ::api::Book thicker(const ::api::Book &a_2, const ::api::Book &b_);
+	inline ::api::Book first_over(const ::api::Shelf &shelf, const ::api::Book &than);
 	inline ::std::uint64_t crowded(const ::api::Reading &reading, const ::api::Stamp &a_2, const ::api::Stamp &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118);
 	inline ::std::uint64_t crammed(const ::api::Moment &a_2, const ::api::Moment &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118, ::std::uint64_t n119, ::std::uint64_t n120, ::std::uint64_t n121, ::std::uint64_t n122, ::std::uint64_t n123);
 	inline ::std::uint32_t jni_one();
@@ -2577,6 +2615,8 @@ namespace api {
 	class Handle;
 	class Holder;
 	class Tag;
+	class Shelf;
+	class Satchel;
 	class Area;
 	class Counter;
 	class Meter;
@@ -2610,6 +2650,7 @@ namespace api {
 	class Pass;
 	class Key;
 	class Pinboard;
+	class Book;
 	class clash_Seed;
 	class clash_Empty_string;
 	class clash_Store;

@@ -118,7 +118,8 @@ pub(crate) enum Glue<'tcx> {
 	/// `throw_str`, which throws an `Error` of its message, or `throw_val`, which throws
 	/// its value.
 	Throw { error: bool },
-	/// `wbg_cast::<From, To>`, which converts as an import's argument and result do.
+	/// `wbg_cast::<From, To>`, which converts as an import's argument and result do, and
+	/// js-sys's typed arrays' `to_vec`, which converts as an import's `Vec` result does.
 	Cast { from: Ty<'tcx>, to: Ty<'tcx> },
 	/// `ScopedClosure`'s constructor of the closure it is given, a `dyn` closure `ty`: the
 	/// JS function over it, which the `Closure` owns, or which borrows it.
@@ -168,6 +169,18 @@ pub(crate) fn glue<'tcx>(t: &Translator<'_, 'tcx>, instance: Instance<'tcx>) -> 
 			return Some(Glue::Refused(
 				"`jspi_block_on_promise`, which suspends the WASM stack on a promise, as no JS call can",
 			));
+		}
+		// An array's, whose typed arrays copy through a raw pointer into the `Vec`'s spare
+		// capacity: the array's items, converted as an import's `Vec` result is.
+		("js_sys", "to_vec")
+			if let Some(imp) = tcx.inherent_impl_of_assoc(did)
+				&& represented(tcx.type_of(imp).instantiate_identity().skip_norm_wip()) =>
+		{
+			let sig = t.sig(did, instance.args);
+			return Some(Glue::Cast {
+				from: sig.inputs()[0],
+				to: sig.output(),
+			});
 		}
 		_ => {}
 	}

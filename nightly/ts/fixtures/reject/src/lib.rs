@@ -6,6 +6,7 @@
 
 mod alloc;
 mod buffers;
+mod casts;
 mod clones;
 mod config;
 mod fmt;

@@ -1,0 +1,48 @@
+use super::*;
+
+fn settle() {
+	// A digest is memoized only once its file's change time is older than the racy window.
+	std::thread::sleep(RACY + Duration::from_millis(50));
+}
+
+#[test]
+fn memo_stays_fixed_and_never_serves_another_file() {
+	let dir = tempfile::tempdir().unwrap();
+	let state = State::at(dir.path().join("state")).unwrap();
+	let file = dir.path().join("input");
+	fs::write(&file, "one").unwrap();
+	settle();
+	let one = state.digest(&file).unwrap();
+	assert_eq!(one, Hasher::new().update(b"one").finalize());
+	assert_eq!(state.digest(&file).unwrap(), one, "memoized");
+
+	// Same path and size, new content: the identity in the tag changes, so the slot is not trusted.
+	fs::write(&file, "two").unwrap();
+	settle();
+	assert_eq!(state.digest(&file).unwrap(), Hasher::new().update(b"two").finalize());
+
+	// A slot holding another digest, as a colliding path or an interleaved write leaves, is rehashed.
+	let mut garbage = [7; SLOT];
+	garbage[..32].copy_from_slice(one.as_bytes());
+	write_at(&state.memo, &garbage, slot(&file)).unwrap();
+	assert_eq!(state.digest(&file).unwrap(), Hasher::new().update(b"two").finalize());
+
+	for index in 0..64 {
+		let other = dir.path().join(format!("other-{index}"));
+		fs::write(&other, index.to_string()).unwrap();
+		state.digest(&other).unwrap();
+	}
+	let memo = fs::metadata(dir.path().join("state/memo")).unwrap().len();
+	assert_eq!(memo, SLOTS * SLOT as u64);
+}
+
+#[cfg(unix)]
+#[test]
+fn temp_fallback_refuses_a_shared_directory() {
+	use std::os::unix::fs::PermissionsExt;
+	let temp = tempfile::tempdir().unwrap();
+	let dir = private_temp(temp.path()).unwrap();
+	assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+	fs::set_permissions(&dir, fs::Permissions::from_mode(0o777)).unwrap();
+	assert!(private_temp(temp.path()).is_err());
+}
