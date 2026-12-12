@@ -1,4 +1,4 @@
-//! `rust2-std`'s ABI: its version is `0.<ABI>.<patch>`, and `runtime/std/abi.txt` holds every
+//! `rust2-std`'s ABI: its version is `0.<ABI>.<patch>`, and `std/abi.txt` holds every
 //! `#[repr(C)]` or `#[repr(<integer>)]` item it defines, without the fields of those in
 //! `OPAQUE`, and every `pub` constant outside a function, an impl's included, with the private
 //! ones in `WIRE`, as its source has them, without their docs. crates.io keeps each release's
@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
-// Mounted rather than depended on: rust2-std is its own workspace on stable, which a path
-// dependency inside this one would pull in as a member.
-#[path = "../runtime/std/lib.rs"]
+// Mounted rather than depended on: rust2-std belongs to the stable workspace, and the test
+// reads its values alone, without linking its exports.
+#[path = "../std/lib.rs"]
 #[allow(dead_code, unused_imports, reason = "the test reads its ABI's values alone")]
 #[allow(
 	clippy::all,
@@ -21,11 +21,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 mod rust2_std;
 
 fn runtime() -> PathBuf {
-	Path::new(env!("CARGO_MANIFEST_DIR"))
-		.parent()
-		.unwrap()
-		.join("runtime")
-		.join("std")
+	Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("std")
 }
 
 fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
@@ -131,7 +127,7 @@ fn layout() {
 	let expected = std::fs::read_to_string(&path).unwrap_or_default();
 	assert!(
 		expected == out,
-		"rust2-std's ABI is not runtime/std/abi.txt's: if it changed, bump ABI and \
+		"rust2-std's ABI is not std/abi.txt's: if it changed, bump ABI and \
 		the crate's minor version if crates.io holds a version of this ABI, then write it anew with \
 		UPDATE_EXPECT=1\n{out}"
 	);

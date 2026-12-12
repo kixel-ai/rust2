@@ -18,10 +18,6 @@ After the first promotion into the `release` branch carrying [PR #1440](https://
 
 - Maintainer (action): declare ABI 2 final and rust2 compiling all of MoQ (say so in a `/quest-run`); cut no release before then. After that, an agent promotes `main` (carrying [PR #1440](https://github.com/kixel-ai/rust2/pull/1440)) into the `release` branch with `just cut` and confirms `std.yml` succeeds across all 7 kept targets (verify via `gh run list --branch release`).
 
-## Required
-
-- [Deploy ffi/release/site to rust2.kixel.ai on main pushes](/quest/m1/ffi-site-deploy.md) - ensures `rust2.kixel.ai/std/v2?go-get=1` serves ABI 2 before Go's std package publishes
-
 ## Closes
 
 - [#1442](https://github.com/kixel-ai/rust2/issues/1442)

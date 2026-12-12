@@ -91,11 +91,12 @@ def kotlin(path):
 # The runtime every binding's glue builds, rust2-std, as this checkout holds it, which the
 # export depends on: all of it but the Node runtime, which that binding's row counts, and
 # Android's, which neither the desktop nor the wasm build compiles.
-STD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ffi", "runtime", "std")
+FFI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ffi")
+STD = os.path.join(FFI, "std")
 RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "lend.rs", "refs.rs", "thread.rs", "future.rs"]]
 # `@rust2/std`, which every web and Node app installs beside its bindings, as
 # C's row counts the std header.
-STD_TS = os.path.join(STD, "..", "std.ts")
+STD_TS = os.path.join(FFI, "runtime", "std.ts")
 
 # Each binding's generated files, which of them it counts, and its Rust glue in the
 # export's crate, under the export.
@@ -105,7 +106,7 @@ BINDINGS = [
 	("Kotlin", ["kotlin"], kotlin, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
 	# Its own files and rust2-std's Swift, which every export's imports, as C++'s row counts std.hpp.
-	("Swift", ["swift", os.path.join(STD, "..", "std.swift")], None, []),
+	("Swift", ["swift", os.path.join(FFI, "runtime", "std.swift")], None, []),
 	("Go", ["go"], None, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
 	("Node", ["node", STD_TS], typescript, ["src/node", os.path.join(STD, "node.rs"), os.path.join(STD, "relay.rs")]),

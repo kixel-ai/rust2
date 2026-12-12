@@ -37,7 +37,7 @@ on:
         default: false
         type: boolean
       checkout-std:
-        description: Build the glue with the rust2-std of the caller's own checkout, ffi/runtime/std, which crates.io may not hold yet, in place of the published one; for rust2's own tests, as no other checkout holds it
+        description: Build the glue with the rust2-std of the caller's own checkout, ffi/std, which crates.io may not hold yet, in place of the published one; for rust2's own tests, as no other checkout holds it
         default: false
         type: boolean
       c-check:
@@ -265,14 +265,15 @@ jobs:
       # musl-gcc, which a build script's cc compiles musl's C with.
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+      # From the nightly workspace's directory, so the runner's rustup installs its toolchain.
       - name: Exporter
-        working-directory: rust2/ffi
+        working-directory: rust2/nightly
         env:
           TARGETS: ${{ matrix.targets }}
         run: |
           read -ra targets <<< "$TARGETS"
           rustup target add "${targets[@]}"
-          cargo build --locked --release
+          cargo build --locked --release --bin rust2-ffi
       - name: Stage
         env:
           TARGETS: ${{ matrix.targets }}
@@ -376,14 +377,15 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+      # From the nightly workspace's directory, so the runner's rustup installs its toolchain.
       - name: Exporter
-        working-directory: rust2/ffi
+        working-directory: rust2/nightly
         env:
           TARGETS: ${{ matrix.targets }}
         run: |
           read -ra targets <<< "$TARGETS"
           rustup target add "${targets[@]}"
-          cargo build --locked --release
+          cargo build --locked --release --bin rust2-ffi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: ${{ needs.facts.outputs.name }}-api-*
@@ -402,7 +404,7 @@ jobs:
           GO_MODULE: ${{ inputs.go-module }}
           # Each build's own checkout's runtime, which the export names relative to itself, so
           # both builds write the same manifest.
-          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/runtime/std', github.workspace) || '' }}
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/std', github.workspace) || '' }}
         run: |
           read -ra targets <<< "$TARGETS"
           baseline=()
@@ -454,7 +456,7 @@ jobs:
           GO_MODULE: ${{ inputs.go-module }}
           HOST: ${{ matrix.host }}
           GROUP: ${{ inputs.maven-group }}
-          RUST2_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/runtime/std', github.workspace) || '' }}
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/std', github.workspace) || '' }}
         run: |
           read -ra targets <<< "$TARGETS"
           kotlin=()
@@ -833,9 +835,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+      # From the nightly workspace's directory, so the runner's rustup installs its toolchain.
       - name: Exporter
-        working-directory: rust2/ffi
-        run: cargo build --locked --release
+        working-directory: rust2/nightly
+        run: cargo build --locked --release --bin rust2-ffi
       # The crate's own features and example, or a web crate's apart from it.
       - name: Package
         env:
@@ -847,8 +850,8 @@ jobs:
           WEB_EXAMPLE: ${{ inputs.web-example }}
           WEB_CHECK: ${{ inputs.web-check }}
           REPRODUCE: ${{ inputs.reproduce }}
-          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/runtime/std', github.workspace) || '' }}
-          AGAIN_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/runtime/std', github.workspace) || '' }}
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/std', github.workspace) || '' }}
+          AGAIN_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/std', github.workspace) || '' }}
         run: |
           if [[ "$(realpath -m "source/$WEB_MANIFEST")" == "$(realpath -m "source/$MANIFEST")" ]]; then
             if [[ -n "$WEB_FEATURES$WEB_EXAMPLE" ]]; then
