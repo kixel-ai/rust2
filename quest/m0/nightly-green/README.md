@@ -8,7 +8,7 @@ Every job of rust2's scheduled workflows on `main` (`nightly.yml` and `valgrind.
 
 Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or job is fixed or deliberately removed; releases do not wait on a green nightly, and this epic works on today's schedules independent of paused [nightly-batch](/quest/m3/nightly-batch.md).
 
-Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fixed in `#1164`, `#1165`, `#1242`, `#1303`, `#1319`, `#1445`, `#1458`, `#1459`, `#1460`, `#1504`, and `#PRNUM`):
+Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fixed in `#1164`, `#1165`, `#1242`, `#1303`, `#1319`, `#1445`, `#1458`, `#1459`, `#1460`, `#1504`, and `#1630`):
 
 | Job | Since | Cause | Owner |
 |---|---|---|---|
