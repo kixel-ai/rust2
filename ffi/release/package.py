@@ -2329,8 +2329,13 @@ def rust2_ffi(*args, env=None):
     # which names the cargo the shim chains to, so its checks would compile every crate uncached.
     # Outside it, as on macOS's runners, /usr/bin/env would drop the nightly's library paths.
     uncached = ["--config", "target.'cfg(all())'.runner=['env','-u','CARGO']"] if os.environ.get("RUST2_CARGO_SHIM") else []
+    # A check's opt-level, such as the web module's, is the check's alone: `--config`, which
+    # outranks the environment, keeps the exporter's own build at the one every job builds it at.
+    level = tomllib.loads((ROOT / "nightly" / "Cargo.toml").read_text(encoding="utf-8")).get("profile", {}) \
+        .get("release", {}).get("opt-level", 3)
+    pinned = ["--config", f"profile.release.opt-level={json.dumps(level)}"]
     # From the nightly workspace's directory, whose toolchain rustup then resolves.
-    run("cargo", "run", "--locked", "--release", "--quiet", "--bin", "rust2-ffi", *uncached, "--", *args,
+    run("cargo", "run", "--locked", "--release", "--quiet", "--bin", "rust2-ffi", *uncached, *pinned, "--", *args,
         cwd=ROOT / "nightly", env=env)
 
 
@@ -4287,9 +4292,11 @@ def web_env(info, export_dir, profile):
 
 
 def proves(export_dir, feature):
-    """Whether the export's proof of the web target records `feature` among its target features."""
+    """Whether the export's proof of the web target records `feature` among its target
+    features, or holds no check to match, as under a profile that shares its directory."""
     proof = (Path(export_dir) / "build.rs").read_text(encoding="utf-8")
-    return any(feature in found.split(",") for found in re.findall(r'\("TARGET_FEATURE", "([^"]*)"\)', proof))
+    checked = re.findall(r'\("TARGET_FEATURE", "([^"]*)"\)', proof)
+    return not checked or any(feature in found.split(",") for found in checked)
 
 
 def web(args):

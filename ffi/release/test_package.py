@@ -535,6 +535,16 @@ class Reproducible(unittest.TestCase):
             self.assertTrue(package.proves(tmp, "simd128"))
             build.write_text('const CHECKED: &[(&str, &str)] = &[("TARGET_FEATURE", "bulk-memory,simd1280")]; // simd128\n')
             self.assertFalse(package.proves(tmp, "simd128"))
+            # No check to match, as where `bench` sets debug assertions beside `release`: nothing is proven either way.
+            build.write_text("const CHECKED: &[Checked] = &[];\n")
+            self.assertTrue(package.proves(tmp, "simd128"))
+
+    def test_the_exporter_builds_at_its_own_opt_level(self):
+        with mock.patch.object(package, "run") as ran:
+            package.rust2_ffi("--target", package.WEB_TARGET, env={"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"})
+        args = [str(a) for a in ran.call_args.args]
+        self.assertIn("profile.release.opt-level=3", args[:args.index("--", args.index("rust2-ffi"))])
+        self.assertEqual(ran.call_args.kwargs["env"]["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
 
     def test_licenses_fall_back_to_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:
