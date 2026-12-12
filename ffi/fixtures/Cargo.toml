@@ -1,7 +1,7 @@
 # The ffi recipes select nightly/rust-toolchain.toml's toolchain for these fixtures.
 # Their separate workspace keeps a fixture's manifest change local to ffi's tests.
 [workspace]
-members = ["api", "dep", "edge", "lacks", "lock", "reject", "tls"]
+members = ["api", "clock", "dep", "edge", "lacks", "lock", "reject", "tls"]
 resolver = "3"
 
 [workspace.lints.clippy]

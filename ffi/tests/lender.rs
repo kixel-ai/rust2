@@ -1,6 +1,6 @@
 //! A `Sync` view lent through `!Sync` lenders, as the runtime, `std/lib.rs`, checks
 //! it: each use of the view pins the lenders, from any thread and for as long as a future
-//! runs, and each refusal names what it met.
+//! runs, beside a thread's local borrows of them, and each refusal names what it met.
 
 #[path = "../std/lib.rs"]
 #[allow(dead_code, unused_imports, reason = "the test drives the borrows alone")]
@@ -105,15 +105,13 @@ fn views_pin_lenders_across_threads() {
 			assert_eq!(elsewhere(|| poll(both.as_mut())), Poll::Pending);
 			assert_eq!(poll(one.as_mut()), Poll::Pending);
 
-			// Calls on the views go on, on any thread, while the lenders stay pinned.
+			// Calls on the views go on, on any thread, while the lenders stay pinned, and so
+			// do shared ones on the lenders, as `&root` beside a `&u32` sent away does.
 			assert_eq!(*View::borrow(first, WHAT).unwrap(), 7);
 			let first_id = first as usize;
 			assert_eq!(elsewhere(|| *View::borrow(first_id as *const _, WHAT).unwrap()), 7);
-			assert!(matches!(Root::borrow_local(chain.root, WHAT), Err(Status::Exclusive)));
-			assert!(matches!(
-				Middle::borrow_local(chain.middle, WHAT),
-				Err(Status::Exclusive)
-			));
+			assert_eq!(Root::borrow_local(chain.root, WHAT).unwrap().1.1, 7);
+			assert_eq!(Middle::borrow_local(chain.middle, WHAT).unwrap().1, 7);
 			assert!(matches!(Root::borrow_mut(chain.root, WHAT), Err(Status::Borrowed)));
 			assert!(matches!(
 				Root::close(chain.root, WHAT, None::<fn()>),
@@ -124,7 +122,7 @@ fn views_pin_lenders_across_threads() {
 				assert_eq!(poll(one.as_mut()), Poll::Ready(7));
 				drop(one);
 			});
-			assert!(matches!(Root::borrow_local(chain.root, WHAT), Err(Status::Exclusive)));
+			assert!(matches!(Root::borrow_mut(chain.root, WHAT), Err(Status::Borrowed)));
 			elsewhere(move || {
 				if !cancel {
 					assert_eq!(poll(both.as_mut()), Poll::Ready(14));
@@ -145,17 +143,18 @@ fn pin_refusals_name_the_conflict() {
 	let [view, _] = chain.views;
 	// SAFETY: the handles are live until `free`.
 	unsafe {
-		// A local borrow on this thread, of the root or the middle.
+		// A local borrow on this thread, of the root or the middle, holds beside the view's
+		// pins: `let r = &root; let v = &r.1.1; (r.0.get(), *v)`.
 		let busy = Root::borrow_local(chain.root, WHAT).unwrap();
-		assert!(matches!(View::borrow_arc(view, WHAT), Err(Status::Borrowed)));
-		assert!(matches!(View::borrow(view, WHAT), Err(Status::Borrowed)));
+		assert_eq!(*View::borrow_arc(view, WHAT).unwrap(), 7);
+		assert_eq!(*View::borrow(view, WHAT).unwrap(), 7);
 		drop(busy);
 		let busy = Middle::borrow_local(chain.middle, WHAT).unwrap();
-		assert!(matches!(View::borrow_arc(view, WHAT), Err(Status::Borrowed)));
+		assert_eq!(*View::borrow_arc(view, WHAT).unwrap(), 7);
 		drop(busy);
 		assert!(chain.settled());
 
-		// A local borrow on another thread.
+		// And on another thread, as `v` sent there does.
 		let (root, middle) = (chain.root as usize, chain.middle as usize);
 		for lender in [root, middle] {
 			let (held, release) = (mpsc::channel(), mpsc::channel::<()>());
@@ -169,7 +168,7 @@ fn pin_refusals_name_the_conflict() {
 					drop((root_busy, middle_busy));
 				});
 				held.1.recv().unwrap();
-				assert!(matches!(View::borrow_arc(view, WHAT), Err(Status::Thread)));
+				assert_eq!(*View::borrow_arc(view, WHAT).unwrap(), 7);
 				release.0.send(()).unwrap();
 			});
 		}

@@ -82,6 +82,10 @@ fix-mise:
 bench *args:
     bench/build/run.sh {{ args }}
 
+# Measure moq's Nix release builds against cargo through mbx; see bench/build/README.md.
+bench-nix *args:
+    bench/build/nix.sh {{ args }}
+
 # Package moq's wasm32 stand-in for npm as the nightly's `Binding packages / moq stand-in / web` job does, into OUT, failing over its size alert. Run it in the dev shell: sh/rustup-cargo.sh gives each cargo call the toolchain CI's rustup picks.
 standin-web-package out="ffi/.work/standin-web":
     #!/usr/bin/env bash

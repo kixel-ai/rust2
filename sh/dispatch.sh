@@ -260,8 +260,8 @@ wanted() { [[ -z "${paths[$1]}" || -z "${touched+set}" ]] || matches "${paths[$1
 runs() { [[ -z "${refused[$1]+set}" ]] && wanted "$1"; }
 
 # One function per module and phase; a module skips a phase it has none for.
-# nixfmt, which flake.lock pins, checks only the flake.
-needs check_lint:nixfmt nixfmt '^flake\.(nix|lock)$'
+# nixfmt, which flake.lock pins, checks the flake and the Nix build benchmark's expression.
+needs check_lint:nixfmt nixfmt '^(flake\.(nix|lock)|bench/build/nix\.nix)$'
 # mise.windows.toml's pins against the flake's versions, only when a diff touches either side:
 # it evaluates nixpkgs and asks GitHub for quest's release tag.
 needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|sh/check-mise\.py)$'
@@ -271,7 +271,7 @@ check_lint() {
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"
     taplo format --check
-    if runs check_lint:nixfmt; then nixfmt --check flake.nix; fi
+    if runs check_lint:nixfmt; then nixfmt --check flake.nix bench/build/nix.nix; fi
     if runs check_lint:check-mise; then nix eval --json .#toolVersions | "$python" -I sh/check-mise.py; fi
     # Each workspace's manifests, every member's at once, which reads no source's types.
     cargo shear
