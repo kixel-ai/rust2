@@ -1838,13 +1838,10 @@ fn flate() {
 #[test]
 fn flate_unset() {
 	let out = scratch().join("flate").join("unset");
-	let output = driven(
-		plain("flate", &out).env_remove("RUST2_TS_FLATE"),
-		"flate",
-		&out,
-		&[],
-		true,
-	);
+	let config = fixture("flate").join("ts.toml");
+	// A build directory of its own, as `flate`'s translation of the package runs beside it.
+	let mut cmd = driver_command("flate", &config, &["--out".as_ref(), out.as_ref()], "unset");
+	let output = driven(cmd.env_remove("RUST2_TS_FLATE"), "flate", &out, &[], true);
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(!output.status.success(), "translating without the module succeeded");
 	assert!(
