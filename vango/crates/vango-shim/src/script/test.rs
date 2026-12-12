@@ -71,7 +71,8 @@ fn interposes_the_compilers_cc_would_pick() {
 	// `cc`'s defaults, through `HOST_*`.
 	let cc = get(&native, "HOST_CC").unwrap();
 	let cxx = get(&native, "HOST_CXX").unwrap();
-	assert!(cc.ends_with("/cc") && cxx.ends_with("/c++"), "{cc} {cxx}");
+	let stem = |path: &str| Path::new(path).file_stem().unwrap().to_str().unwrap().to_owned();
+	assert_eq!((stem(cc), stem(cxx)), ("cc".into(), "c++".into()));
 	assert_eq!((chosen[cc].as_str(), chosen[cxx].as_str()), ("cc", "c++"));
 
 	// A variable already set stays the one that wins, its wrapper and flags kept.
@@ -84,7 +85,7 @@ fn interposes_the_compilers_cc_would_pick() {
 	interpose(&mut set).unwrap();
 	let chosen = compilers(&set);
 	let cc = get(&set, "CC").unwrap();
-	assert!(cc.ends_with("/gcc"), "{cc}");
+	assert_eq!(stem(cc), "gcc");
 	assert_eq!(chosen[cc], "sccache gcc -m64");
 	assert_eq!(get(&set, "HOST_CC"), None);
 	let cxx = get(&set, "CXX_x86_64_unknown_linux_gnu").unwrap();
