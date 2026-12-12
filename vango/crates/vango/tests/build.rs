@@ -988,6 +988,59 @@ fn clippy_results_key_on_its_release_not_its_path() {
 	assert_eq!(build(&elsewhere), (0, 1, 0));
 }
 
+#[cfg(unix)]
+#[test]
+fn links_key_the_linker_by_content_not_path() {
+	let harness = Harness::new();
+	let inherited = std::env::var_os("PATH").unwrap();
+	let build_with = |dirs: &[&Path], rustflags: &str| {
+		let path = std::env::join_paths(
+			dirs.iter()
+				.map(|d| d.to_path_buf())
+				.chain(std::env::split_paths(&inherited)),
+		);
+		let output = harness
+			.command(&["build", "-p", "macros"])
+			.env("PATH", path.unwrap())
+			.env("RUSTFLAGS", rustflags)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+		Harness::counts(&output)
+	};
+	let build = |dirs: &[&Path]| build_with(dirs, "");
+	assert_eq!(build(&[]), (0, 0, 1));
+	// Another checkout's dev shell puts its own directory first: the proc macro restores.
+	let empty = harness.root.parent().unwrap().join("worktree-bin");
+	fs::create_dir(&empty).unwrap();
+	assert_eq!(build(&[&empty]), (0, 1, 0));
+	// A `PATH` that selects a different `cc` links anew.
+	let real = std::env::split_paths(&inherited)
+		.map(|dir| dir.join("cc"))
+		.find(|cc| cc.is_file())
+		.unwrap();
+	let wrapper = |dir: &str, name: &str, comment: &str| {
+		let dir = harness.root.parent().unwrap().join(dir);
+		fs::create_dir_all(&dir).unwrap();
+		let path = dir.join(name);
+		fs::write(
+			&path,
+			format!("#!/bin/sh\n# {comment}\nexec '{}' \"$@\"\n", real.display()),
+		)
+		.unwrap();
+		let mut permissions = fs::metadata(&path).unwrap().permissions();
+		std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+		fs::set_permissions(&path, permissions).unwrap();
+		dir
+	};
+	assert_eq!(build(&[&wrapper("other-bin", "cc", "other")]), (0, 0, 1));
+	// A linker rustflags name is the one keyed, not the default `cc`.
+	let flags = "-C linker=vango-test-cc";
+	assert_eq!(build_with(&[&wrapper("one", "vango-test-cc", "one")], flags), (0, 0, 1));
+	assert_eq!(build_with(&[&wrapper("two", "vango-test-cc", "two")], flags), (0, 0, 1));
+}
+
 #[test]
 fn clippy_wraps_only_workspace_members() {
 	let harness = Harness::new();

@@ -36,18 +36,6 @@ const VERSION: &str = "vango-shim/3";
 /// driver may read without a dep-info record, or `None` for one it ignores.
 fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 	const COMPILER: &[&str] = &["RUSTC_BOOTSTRAP", "SDKROOT"];
-	const LINKER: &[&str] = &[
-		"LIBRARY_PATH",
-		"LD_RUN_PATH",
-		"COMPILER_PATH",
-		"GCC_EXEC_PREFIX",
-		"LIB",
-		"LIBPATH",
-		"LINK",
-		"_LINK_",
-		"ZERO_AR_DATE",
-	];
-	const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
 	// Cargo's own variables locate the package and its outputs. The linker driver's, such as `LD_RUN_PATH`
 	// or `NIX_LDFLAGS`, can reach the output as an rpath, so they key as written, but only where a linker
 	// runs: a dev shell's per-checkout flags would otherwise split every library crate by worktree.
@@ -55,9 +43,8 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 		|| name.starts_with("CLIPPY_")
 		|| name.starts_with("__CARGO_")
 		|| name.starts_with("CARGO") && name != "CARGO_MAKEFLAGS";
-	let embedded = COMPILER.contains(&name)
-		|| name.ends_with("_DEPLOYMENT_TARGET")
-		|| links && (LINKER.contains(&name) || name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part)));
+	let embedded =
+		COMPILER.contains(&name) || name.ends_with("_DEPLOYMENT_TARGET") || links && vango_cache::linker_var(name);
 	if located {
 		Some(Keying::Located)
 	} else if embedded {

@@ -22,15 +22,15 @@ use object::{
 	},
 };
 use serde::{Deserialize, Serialize};
-use vango_cache::{Hasher, InputSet};
+use vango_cache::{Digest, Hasher, InputSet};
 
 use crate::{
 	Session,
 	cache::{Inputs, field},
-	exec::{Built, Ctx, Origin, Stamp, ambient, file_outputs, files_digest},
+	exec::{Ambient, Built, Ctx, Origin, Stamp, ambient, file_outputs, files_digest},
 	layout::{Layout, Layouts},
 	rustc::{links, utf8},
-	toolchain::Platform,
+	toolchain::{Platform, Toolchain},
 	unit::{Codegen, CompileKind, Mode, Unit},
 };
 
@@ -167,6 +167,93 @@ fn trampoline_path(layout: &Layout, real: &Path) -> PathBuf {
 /// The linker rustc would run for `platform`: the configured one, or the default `cc`.
 fn real_linker(platform: &Platform) -> PathBuf {
 	platform.linker.clone().unwrap_or_else(|| PathBuf::from("cc"))
+}
+
+/// Each platform's linker identity, for keying the units that link for it.
+pub struct Linkers {
+	host: Option<Digest>,
+	target: Option<Digest>,
+}
+
+impl Linkers {
+	/// Resolve each platform's linker once, and only when some unit links.
+	pub fn new(session: &Session) -> Result<Self> {
+		if !session.graph.units.iter().any(links) {
+			return Ok(Self {
+				host: None,
+				target: None,
+			});
+		}
+		let toolchain = &session.toolchain;
+		Ok(Self {
+			host: identity(toolchain, toolchain.platform(CompileKind::Host))?,
+			target: identity(toolchain, toolchain.platform(CompileKind::Target))?,
+		})
+	}
+
+	/// The identity of the linker units of `kind` run, if vango can find it as rustc does.
+	pub fn get(&self, kind: CompileKind) -> Option<Digest> {
+		match kind {
+			CompileKind::Host => self.host,
+			CompileKind::Target => self.target,
+		}
+	}
+}
+
+/// The real linker's identity: its name, which picks rustc's linker flavor, and the content of the
+/// program rustc would run, found as rustc finds it. Keying content rather than `PATH` lets hosts and
+/// checkouts whose `PATH`s differ, such as by a per-worktree directory, share every linked result.
+/// `None` where vango cannot find it as rustc does: MSVC, whose linker rustc locates itself, or a
+/// linker absent from `PATH`, which fails in rustc's own words. Such links key `PATH` instead.
+fn identity(toolchain: &Toolchain, platform: &Platform) -> Result<Option<Digest>> {
+	if platform.triple.contains("-msvc") {
+		return Ok(None);
+	}
+	// rustc takes the last `-C linker`, and vango's own comes before the user's rustflags.
+	let flags = &platform.rustflags;
+	let mut flagged = None;
+	for (at, flag) in flags.iter().enumerate() {
+		let arg = match flag.as_str() {
+			"-C" | "--codegen" => flags.get(at + 1).map(String::as_str),
+			flag => flag.strip_prefix("-C").or_else(|| flag.strip_prefix("--codegen=")),
+		};
+		if let Some(linker) = arg.and_then(|arg| arg.strip_prefix("linker=")) {
+			flagged = Some(PathBuf::from(linker));
+		}
+	}
+	let real = flagged.unwrap_or_else(|| real_linker(platform));
+	// Configuration resolves a linker with a separator to an absolute path; a bare name runs from `PATH`.
+	let path = if real.components().count() > 1 {
+		Some(real.clone())
+	} else {
+		let dirs = env::join_paths(tool_path(toolchain))?;
+		env::split_paths(&dirs)
+			.map(|dir| dir.join(&real))
+			.find(|candidate| candidate.is_file())
+	};
+	let Some(path) = path else {
+		return Ok(None);
+	};
+	let mut hasher = Hasher::new();
+	hasher.update(b"vango-linker\0");
+	field(&mut hasher, real.file_name().unwrap_or_default().as_encoded_bytes());
+	let digest = crate::cache::file_digest(&path).with_context(|| format!("hashing the linker {}", path.display()))?;
+	hasher.update(digest.as_bytes());
+	Ok(Some(hasher.finalize()))
+}
+
+/// The `PATH` rustc runs its linker with: the toolchain's own tools, then the inherited one.
+fn tool_path(toolchain: &Toolchain) -> Vec<PathBuf> {
+	let bin = toolchain
+		.sysroot
+		.join("lib/rustlib")
+		.join(&toolchain.host.triple)
+		.join("bin");
+	let mut path = vec![bin.clone(), bin.join("self-contained")];
+	if let Some(existing) = env::var_os("PATH") {
+		path.extend(env::split_paths(&existing));
+	}
+	path
 }
 
 /// A C compiler driver, which can also compile the unified binary's dispatcher.
@@ -900,8 +987,17 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	let mut hasher = Hasher::new();
 	hasher.update(b"vango-link-v1\0");
 	hasher.update(context.toolchain.as_bytes());
-	field(&mut hasher, program.as_os_str().as_encoded_bytes());
-	for (name, value) in ambient(true) {
+	let scope = match context.linkers.get(kind) {
+		Some(linker) => {
+			hasher.update(linker.as_bytes());
+			Ambient::Link
+		}
+		None => {
+			field(&mut hasher, program.as_os_str().as_encoded_bytes());
+			Ambient::Script
+		}
+	};
+	for (name, value) in ambient(scope) {
 		field(&mut hasher, name.as_bytes());
 		field(&mut hasher, value.as_bytes());
 	}
@@ -1036,17 +1132,9 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
 fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
-	let toolchain = &context.session.toolchain;
-	let bin = toolchain
-		.sysroot
-		.join("lib/rustlib")
-		.join(&toolchain.host.triple)
-		.join("bin");
-	let mut path = vec![bin.clone(), bin.join("self-contained")];
-	if let Some(existing) = env::var_os("PATH") {
-		path.extend(env::split_paths(&existing));
-	}
-	command.env("PATH", env::join_paths(path)?).env("LC_ALL", "C");
+	command
+		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
+		.env("LC_ALL", "C");
 	let invocation = crate::rustc::Invocation {
 		program: PathBuf::from(command.get_program()),
 		args: command.get_args().map(|a| a.to_string_lossy().into_owned()).collect(),

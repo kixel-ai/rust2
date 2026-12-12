@@ -92,6 +92,8 @@ pub(crate) struct Ctx<'a> {
 	metas: Vec<String>,
 	pub jobserver: jobserver::Client,
 	pub toolchain: Digest,
+	/// The linker rustc runs for each platform, by name and content, when vango can find it as rustc does.
+	pub linkers: link::Linkers,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
 }
@@ -172,6 +174,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		layouts,
 		jobserver,
 		toolchain: toolchain.finalize(),
+		linkers: link::Linkers::new(session)?,
 		failed: AtomicBool::new(false),
 	};
 	let built = schedule(&context)?;
@@ -373,9 +376,17 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
+	let scope = match (links(unit), context.linkers.get(unit.kind)) {
+		(false, _) => Ambient::Compile,
+		(true, Some(linker)) => {
+			extra.push(linker);
+			Ambient::Link
+		}
+		(true, None) => Ambient::Script,
+	};
 	// Keyed by the stock invocation and the driver's contents, so worktrees with their own driver builds share results.
 	let kind = driven.map_or("rustc", |(_, overlay)| overlay.kind());
-	let key = inputs.invocation(kind, &invocation, &ambient(links(unit)), &extra)?;
+	let key = inputs.invocation(kind, &invocation, &ambient(scope), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
 	let stamp = layout.stamp(meta);
 
@@ -544,7 +555,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let key = inputs.invocation("build-script", &invocation, &ambient(true), &extra)?;
+	let key = inputs.invocation("build-script", &invocation, &ambient(Ambient::Script), &extra)?;
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = layout.stamp(&context.metas[index]);
 
@@ -733,27 +744,44 @@ pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 	Ok(hasher.finalize())
 }
 
+/// What reads the environment beyond rustc's dep-info, which decides the variables a key covers.
+#[derive(Clone, Copy)]
+pub(crate) enum Ambient {
+	/// rustc alone.
+	Compile,
+	/// rustc and the linker it runs, whose program the key names by content instead of `PATH`.
+	Link,
+	/// A build script, which may run any program on `PATH` and read any of these; also a link whose
+	/// linker vango cannot find as rustc does, such as MSVC's.
+	Script,
+}
+
 /// Ambient variables that change a result without appearing in dep-info: rustc's own switches, and for
-/// linking or build scripts, how the C toolchain is found and configured. Nix's per-shell scratch
-/// directory is left out, since no compiler reads it and every `nix develop` names a new one.
-pub(crate) fn ambient(toolchain: bool) -> Vec<(String, String)> {
-	const PATHS: &[&str] = &[
+/// links and build scripts, how the C toolchain is configured. Nix's per-shell scratch directory is left
+/// out, since no compiler reads it and every `nix develop` names a new one.
+pub(crate) fn ambient(scope: Ambient) -> Vec<(String, String)> {
+	const SEARCH: &[&str] = &[
 		"PATH",
 		"LIBRARY_PATH",
 		"LD_LIBRARY_PATH",
 		"DYLD_LIBRARY_PATH",
 		"DYLD_FALLBACK_LIBRARY_PATH",
-		"SDKROOT",
 		"LIB",
 		"LIBPATH",
 	];
 	let mut vars: Vec<(String, String)> = env::vars()
 		.filter(|(name, _)| {
 			let rustc = name.starts_with("RUSTC_") && name != "RUSTC_WRAPPER" && name != "RUSTC_WORKSPACE_WRAPPER";
-			let c = PATHS.contains(&name.as_str())
-				|| (name.starts_with("NIX_") && name != "NIX_BUILD_TOP" && name != "NIX_LOG_FD")
-				|| name.ends_with("_DEPLOYMENT_TARGET");
-			rustc || (toolchain && c)
+			let sdk = name == "SDKROOT" || name.ends_with("_DEPLOYMENT_TARGET");
+			rustc
+				|| match scope {
+					Ambient::Compile => false,
+					Ambient::Link => sdk || vango_cache::linker_var(name),
+					Ambient::Script => {
+						sdk || SEARCH.contains(&name.as_str())
+							|| (name.starts_with("NIX_") && name != "NIX_BUILD_TOP" && name != "NIX_LOG_FD")
+					}
+				}
 		})
 		.collect();
 	vars.sort();
