@@ -44,7 +44,7 @@ snake case, without its leading and trailing `_`s and keeping one `_` of each ru
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
 starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, which depends on its runtime,
 [`rust2-std`](#the-runtime-crate) from crates.io, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
-exports, then the features any of which builds it, if any (`web` only for wasm32); `cargo build` on that crate makes a
+exports, then the features any of which builds it, if any (`web` only for wasm32, `--features c` for what only C calls); `cargo build` on that crate makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
 `cfg`-gated item works on its targets and on no other ([Targets](#targets)), and the
@@ -388,7 +388,7 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
 
-For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib`
+For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib --features c`
 in the generated glue crate. Add `--release` for its release profile. On native Linux,
 pass `-B"$(rustc --print target-libdir)/../bin/gcc-ld" -fuse-ld=lld` to the C compiler
 to link with rustc's bundled LLD. Relinking moq's debug archive took about half a second
@@ -964,10 +964,12 @@ operations carry what the executor needs of its library's threads.
   entry points (`Java_*`, `PyInit__<prefix>` and `PyModExport__<prefix>`,
   `napi_register_module_v1`) and anything the facade exports itself, since none looks a
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
-  feature is on and `web`, whose binding calls the functions by name, is not.
+  feature is on and neither `web` nor `c`, whose callers name the functions, is.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
-  languages' libraries are built with no binding feature, and export all of it.
+  languages' libraries are built with no binding feature, and export all of it but what only
+  C calls: each `_ref` twin taking a `std_ref` and `<prefix>_ref_bytes`, which `--features c`
+  builds, as the C and C++ library is built.
 
 ## Kotlin
 

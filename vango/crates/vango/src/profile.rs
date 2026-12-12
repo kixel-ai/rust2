@@ -1,5 +1,9 @@
 //! Cargo profiles: named defaults, `inherits`, per-package and `build-override` tables, and the
 //! host-unit defaults Cargo applies to build scripts, proc macros, and their dependencies.
+//!
+//! Unlike Cargo, a `package."*"` override reaches only target units: host tools such as `syn` or a
+//! derive crate run once per expansion, so a wildcard meant to speed up the program's dependencies
+//! would only slow their compile. A named `package.<name>` override still reaches both.
 
 use std::{collections::BTreeMap, env};
 
@@ -197,7 +201,7 @@ impl Profiles {
 		}
 	}
 
-	/// The profile Cargo uses for a unit, before deferred settings resolve.
+	/// The profile for a unit, before deferred settings resolve.
 	pub fn get(&self, name: &str, package: &Package, member: bool, local: bool, host: bool) -> Result<Profile> {
 		let mut profile = match self.root(name)? {
 			"dev" => Profile {
@@ -247,7 +251,9 @@ impl Profiles {
 			let Some(packages) = &toml.package else {
 				continue;
 			};
-			if !member && let Some(all) = packages.get("*") {
+			if !member
+				&& !host && let Some(all) = packages.get("*")
+			{
 				apply(&mut profile, all)?;
 			}
 			for (spec, overrides) in packages {
