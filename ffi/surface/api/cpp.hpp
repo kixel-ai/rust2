@@ -2231,6 +2231,9 @@ namespace api {
 	template <class F0> inline ::std::size_t measured(F0 &&f);
 	template <class F0> inline ::std::ptrdiff_t negated(F0 &&f);
 	template <class F0> inline char32_t lettered(F0 &&f);
+	template <class F0> inline ::api::lettered_soon_future lettered_soon(const ::api::Local *local, F0 &&f);
+	template <class F0> inline ::api::lettered_later_future lettered_later(const ::api::Local *local, F0 &&f);
+	template <class F0> inline ::api::lettered_with_local_future lettered_with_local(F0 &&f);
 	template <class F0> inline char32_t bumped(::std::uint32_t &n, F0 &&f);
 	inline ::std::size_t stretched(::std::unique_ptr<::api::Stretch> stretch);
 	inline ::api::result<::std::uint32_t, ::api::unit> halve(::std::uint32_t v);
@@ -2778,6 +2781,9 @@ namespace api {
 	using unescaped_later_future = ::api::future<detail::unescaped_later_future_op>;
 	using unescaped_maybe_future = ::api::future<detail::unescaped_maybe_future_op>;
 	using level_later_future = ::api::future<detail::level_later_future_op>;
+	using lettered_soon_future = ::api::future<detail::lettered_soon_future_op>;
+	using lettered_later_future = ::api::future<detail::lettered_later_future_op>;
+	using lettered_with_local_future = ::api::future<detail::lettered_with_local_future_op>;
 	using emit_later_future = ::api::future<detail::emit_later_future_op>;
 	using log_on_drop_future = ::api::future<detail::log_on_drop_future_op>;
 	using pend_holding_future = ::api::future<detail::pend_holding_future_op>;

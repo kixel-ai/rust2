@@ -439,6 +439,7 @@ mod tests {
 					.chain(dev)
 					.map(|(package, req)| PathDependency {
 						package: package.clone(),
+						rename: None,
 						req: req.clone(),
 						features: Vec::new(),
 					})

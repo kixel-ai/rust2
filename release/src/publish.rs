@@ -368,10 +368,7 @@ pub fn order(
 		let Some(ready) = ready else {
 			let blocked: Vec<String> = pending
 				.iter()
-				.flat_map(|(name, (_, soft))| {
-					soft.iter()
-						.map(move |dep| format!("{name} on {} {}", dep.package, dep.req))
-				})
+				.flat_map(|(name, (_, soft))| soft.iter().map(move |dep| format!("{name} on {dep}")))
 				.collect();
 			bail!(
 				"no publish order among {:?}: a dependency cycle, or dev-dependencies no published version meets ({}); make such a dev-dependency path-only so `cargo publish` strips it",

@@ -264,7 +264,7 @@ done
 				add_to_index(
 					&self.index,
 					&self.dl,
-					json!({"name": name, "vers": version, "deps": [], "features": {}}),
+					json!({"name": name, "vers": version, "deps": [], "features": self.features(name)}),
 					&bytes,
 				);
 				self.git(&["tag", &format!("{name}-v{version}")]);
@@ -272,6 +272,14 @@ done
 		}
 		self.git(&["push", "-q", "origin", "--tags"]);
 		write(&self.log, "");
+	}
+
+	/// The `[features]` table of `name`'s manifest, as the index records it.
+	fn features(&self, name: &str) -> Value {
+		let manifest: toml::Table = self.read(&format!("{name}/Cargo.toml")).parse().unwrap();
+		manifest
+			.get("features")
+			.map_or_else(|| json!({}), |features| serde_json::to_value(features).unwrap())
 	}
 
 	/// The versions the index lists for `name`.
@@ -890,13 +898,7 @@ fn a_build_script_resolves_unpublished_and_published_siblings() {
 		"alpha/Cargo.toml",
 		&format!("{manifest}\n[dev-dependencies]\nbindings = {{ path = \"../bindings\", version = \"0.1.0\" }}\n"),
 	);
-	let status = fixture
-		.cargo()
-		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
-		.arg(fixture.root.join("Cargo.toml"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	update_lock(&fixture);
 	fixture.commit("fix(alpha): edge");
 
 	// The nested Cargo, offline, finds `alpha` 0.1.1 only in the packaged batch and `beta` 0.1.0
@@ -950,6 +952,17 @@ fn a_versioned_dev_dependency_packages_after_its_sibling() {
 	assert_fixed_point(&fixture, &plan);
 }
 
+/// Bring `Cargo.lock` up to date with the manifests, offline.
+fn update_lock(fixture: &Fixture) {
+	let status = fixture
+		.cargo()
+		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+}
+
 /// `crates`, published at 0.1.0 with the workspace requiring each, then given `dev` as
 /// `(crate, dev-dependencies table body)`.
 fn dev_linked(crates: &[(&str, &str)], dev: &[(&str, &str)]) -> Fixture {
@@ -968,15 +981,82 @@ fn dev_linked(crates: &[(&str, &str)], dev: &[(&str, &str)]) -> Fixture {
 		let manifest = fixture.read(&path);
 		fixture.edit(&path, &format!("{manifest}\n[dev-dependencies]\n{table}"));
 	}
-	let status = fixture
-		.cargo()
-		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
-		.arg(fixture.root.join("Cargo.toml"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	update_lock(&fixture);
 	fixture.commit("test: dev-dependencies");
 	fixture
+}
+
+#[test]
+fn a_forwarded_feature_stages_the_older_version_that_has_it() {
+	// `beta` 0.1.0 has `new`; the published 0.1.1 dropped it, and the workspace has it back. `alpha`
+	// tests with `beta/new` and, the first of two mutual dev-dependents, packages before `beta`
+	// from the published 0.1.0, which must be staged beside the latest 0.1.1.
+	let fixture = dev_linked(&[("alpha", ""), ("beta", "\n[features]\nnew = []\n")], &[]);
+	let with_new = fixture.read("beta/Cargo.toml");
+	fixture.edit(
+		"beta/Cargo.toml",
+		&with_new.replace("new = []\n", "").replace("0.1.0\"\n", "0.1.1\"\n"),
+	);
+	update_lock(&fixture);
+	fixture.commit("fix(beta): drop new");
+	fixture.publish_by_hand();
+	fixture.edit(
+		"beta/Cargo.toml",
+		&format!(
+			"{}\n[dev-dependencies]\nalpha.workspace = true\n",
+			with_new.replace("0.1.0\"\n", "0.1.1\"\n")
+		),
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!(
+			"{}\n[features]\nf = [\"beta/new\"]\n\n[dev-dependencies]\nbeta.workspace = true\n",
+			fixture.read("alpha/Cargo.toml")
+		),
+	);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	update_lock(&fixture);
+	fixture.commit("fix: edges");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.1".into(), "0.1.2".into()),
+		]
+	);
+}
+
+#[test]
+fn a_forwarded_feature_no_published_version_has_is_refused_up_front() {
+	// `beta` has `new` but its index entry lists none, and it does not release, so nothing could
+	// ever give `alpha`'s package the feature.
+	let fixture = dev_linked(&[("alpha", ""), ("beta", "\n[features]\nnew = []\n")], &[]);
+	let path = fixture.index.join(index_path("beta"));
+	write(
+		&path,
+		&std::fs::read_to_string(&path)
+			.unwrap()
+			.replace("\"features\":{\"new\":[]}", "\"features\":{}"),
+	);
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!(
+			"{}\n[features]\nf = [\"b/new\"]\n\n[dev-dependencies]\nb = {{ package = \"beta\", path = \"../beta\", version = \"0.1.0\" }}\n",
+			fixture.read("alpha/Cargo.toml")
+		),
+	);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	update_lock(&fixture);
+	fixture.commit("fix(alpha): test with new");
+
+	let error = fixture.bump().unwrap_err();
+	assert!(
+		error.contains("alpha depends on b (beta) ^0.1.0 with features new, which no published version provides"),
+		"{error}"
+	);
 }
 
 /// `alpha` and `beta`, each a versioned dev-dependency of the other.
@@ -1014,8 +1094,25 @@ fn a_crate_outside_the_batch_never_waits_in_the_order() {
 
 #[test]
 fn a_dev_dependency_off_the_cycle_still_waits_for_its_sibling() {
-	// `beta` and `gamma` test with each other, which only relaxing one of them can order; `alpha`
-	// tests with a feature only `beta`'s next version has, so it must still wait for `beta`.
+	off_the_cycle_alpha("[dev-dependencies]\nbeta = { workspace = true, features = [\"new\"] }\n");
+}
+
+#[test]
+fn a_feature_forwarded_to_a_dev_dependency_waits_for_its_sibling() {
+	off_the_cycle_alpha("[features]\nf = [\"beta/new\"]\n\n[dev-dependencies]\nbeta.workspace = true\n");
+}
+
+#[test]
+fn a_feature_forwarded_to_a_renamed_dev_dependency_waits_for_its_sibling() {
+	off_the_cycle_alpha(
+		"[features]\nf = [\"b/new\"]\n\n[dev-dependencies]\nb = { package = \"beta\", path = \"../beta\", version = \"0.1.0\" }\n",
+	);
+}
+
+/// `beta` and `gamma` test with each other, which only relaxing one of them can order; `alpha`
+/// tests with a feature only `beta`'s next version has, requested as `alpha_tail` says, so it
+/// must still wait for `beta`.
+fn off_the_cycle_alpha(alpha_tail: &str) {
 	let fixture = dev_linked(
 		&[("alpha", ""), ("beta", ""), ("gamma", "")],
 		&[
@@ -1028,18 +1125,9 @@ fn a_dev_dependency_off_the_cycle_still_waits_for_its_sibling() {
 	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.edit("gamma/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	let alpha = fixture.read("alpha/Cargo.toml");
-	fixture.edit(
-		"alpha/Cargo.toml",
-		&format!("{alpha}\n[dev-dependencies]\nbeta = {{ workspace = true, features = [\"new\"] }}\n"),
-	);
+	fixture.edit("alpha/Cargo.toml", &format!("{alpha}\n{alpha_tail}"));
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
-	let status = fixture
-		.cargo()
-		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
-		.arg(fixture.root.join("Cargo.toml"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	update_lock(&fixture);
 	fixture.commit("fix: edges");
 
 	let partial = fixture.plan();

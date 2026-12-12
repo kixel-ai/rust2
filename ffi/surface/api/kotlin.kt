@@ -2191,6 +2191,9 @@ fun unwound(): kotlin.UInt
 @kotlin.jvm.JvmName("measured-kotlin") fun measured(f: () -> rust2.std.USize): rust2.std.USize
 @kotlin.jvm.JvmName("negated-kotlin") fun negated(f: () -> rust2.std.ISize): rust2.std.ISize
 @kotlin.jvm.JvmName("lettered-kotlin") fun lettered(f: () -> rust2.std.Scalar): rust2.std.Scalar
+@kotlin.jvm.JvmName("letteredSoon-kotlin") suspend fun letteredSoon(local: api.Local?, f: () -> rust2.std.Scalar): rust2.std.Scalar
+@kotlin.jvm.JvmName("letteredLater-kotlin") suspend fun letteredLater(local: api.Local?, f: () -> rust2.std.Scalar): rust2.std.Scalar
+@kotlin.jvm.JvmName("letteredWithLocal-kotlin") suspend fun letteredWithLocal(f: (api.Local) -> rust2.std.Scalar): rust2.std.Scalar
 @kotlin.jvm.JvmName("bumped-kotlin") fun bumped(n: rust2.std.Mut<kotlin.UInt>, f: () -> rust2.std.Scalar): rust2.std.Scalar
 @kotlin.jvm.JvmName("stretched-kotlin") fun stretched(stretch: api.Stretch): rust2.std.USize
 @kotlin.jvm.JvmName("halve") @kotlin.jvm.Throws(rust2.std.UnitException::class) fun halve(v: kotlin.UInt): kotlin.UInt

@@ -1120,7 +1120,9 @@ the rest cross encoded.
   `NonZeroU128` or `NonZeroI128`, a class of a `U128` or `I128`. Each throws
   `InvalidValueException`, an `IllegalArgumentException`, as it is made of what Rust's type
   cannot hold, so a call checks none; one a closure or trait method throws unwinds Rust to
-  the Kotlin call that reached it, which throws it on, where any other exception aborts. `Option<T>` is
+  the Kotlin call that reached it, which throws it on, even from a home that ran the call
+  while Kotlin's thread waited, as a future that is not `Send` is made and polled on one,
+  where any other exception aborts. `Option<T>` is
   `T?`, and `Option<Option<T>>` `rust2.std.Option<T>?`, only its inner option wrapped, as
   `Option.Some(v)` or `Option.None`, since `T??` is `T?`; a tuple `Pair` or
   `Triple`, or else a generated `Tuple<n>`, and also `Tuple2` or `Tuple3` when it holds a
