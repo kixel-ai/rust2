@@ -18,6 +18,10 @@ A self-profile of the moq stand-in's release glue crate on the shared x86_64 Lin
 
 When `main` can build both dynamic variants, compare both whole wheel-host jobs with the 120-minute cap, including packaging and setup. Use the per-crate reports to choose cuts if needed. Compare total runner time and elapsed time to the last required consumer separately, and preserve the byte-for-byte rebuild check. [Maintainer decision](https://github.com/kixel-ai/rust2/pull/1306#issuecomment-7395298128)
 
+Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ widen this benchmark to measure two structural LTO cuts alongside job splitting:
+- **`lto = "thin"` (with ThinLTO cache) vs fat LTO:** benchmark build CPU, wall time, shipped binary size, and microbenchmark/frame-delivery throughput on `moq`'s release glue across Linux, macOS, and Windows to see whether `lto = "thin"` eliminates the 367 s single-threaded fat-LTO floor with negligible size/speed trade-off.
+- **Shared-core LTO across per-language shims:** measure compiling and LTO-optimizing the core Rust library once (as a shared LTO-optimized static core / object) and linking the thin per-language shims (Python, C, JVM, static) against it rather than re-running full-crate LTO four times per host.
+
 ## Required
 
 - [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md) - provides the real `default` and `all` dynamic builds to measure
