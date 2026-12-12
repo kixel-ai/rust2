@@ -30,8 +30,10 @@ function new_(config: rs.Arc<rs.RefCell<encoder_VideoDecoderConfig.VideoDecoderC
 
 /** Returns the decoder config, after the first frame has been encoded. */
 export function config(self: VideoEncoded): encoder_VideoDecoderConfig.VideoDecoderConfig | undefined {
-	const _4: rs.RefCell<encoder_VideoDecoderConfig.VideoDecoderConfig | undefined> = rs.refCellBorrow(self.config.value);
-	const _0: encoder_VideoDecoderConfig.VideoDecoderConfig | undefined = option_clone$1gen1md(_4.value);
+	const _5: rs.RefCell<encoder_VideoDecoderConfig.VideoDecoderConfig | undefined> = self.config.value;
+	const _4: rs.RefCell<encoder_VideoDecoderConfig.VideoDecoderConfig | undefined> = rs.refCellBorrow(_5);
+	const _2: encoder_VideoDecoderConfig.VideoDecoderConfig | undefined = _4.value;
+	const _0: encoder_VideoDecoderConfig.VideoDecoderConfig | undefined = option_clone$1gen1md(_2);
 	rs.refRelease(_4);
 	return _0;
 }

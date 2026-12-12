@@ -17,7 +17,8 @@ import { asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue as wasm_b
  * it's recommended to use that instead.
  */
 export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(self: rs.JsValue): boolean {
-	return isTypeOf$wasm_bindgen_JsCast_js_sys_Error(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return isTypeOf$wasm_bindgen_JsCast_js_sys_Error(_2);
 }
 
 /**
@@ -34,7 +35,8 @@ export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(se
  * it's recommended to use that instead.
  */
 export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(self: rs.JsValue): boolean {
-	return isTypeOf$wasm_bindgen_JsCast_js_sys_Object(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return isTypeOf$wasm_bindgen_JsCast_js_sys_Object(_2);
 }
 
 /**
@@ -49,7 +51,8 @@ export function dynInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(s
 	if (!hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(self)) {
 		return rs.Err(self);
 	}
-	return rs.Ok(uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(self));
+	const _5: rs.JsValue = self;
+	return rs.Ok(uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Object(_5));
 }
 
 /**

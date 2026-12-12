@@ -35,23 +35,31 @@ export class isSupportedFuture$encoder_VideoEncoderConfig {
 	poll(_2: rs.Context): rs.Poll<rs.Result<boolean, encoder_Error.Error>> {
 		let _24!: rs.Result<boolean, encoder_Error.Error>;
 		if (this.#state === 0) {
-			this.#saved = from$convert_From_ref_encoder_VideoEncoderConfig_web_sys_VideoEncoderConfig(this.#self);
-			this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_web_sys_VideoEncoderSupport_web_sys_VideoEncoderSupport(rs.jsGlobal("VideoEncoder").isConfigSupported(this.#saved) as rs.JsValue);
+			const self: encoder_VideoEncoderConfig.VideoEncoderConfig = this.#self;
+			this.#saved = from$convert_From_ref_encoder_VideoEncoderConfig_web_sys_VideoEncoderConfig(self);
+			const _7: rs.JsValue = rs.jsGlobal("VideoEncoder").isConfigSupported(this.#saved) as rs.JsValue;
+			const _6: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_web_sys_VideoEncoderSupport_web_sys_VideoEncoderSupport(_7);
+			this.#awaitee = _6;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _9: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_web_sys_VideoEncoderSupport(this.#awaitee, _2);
+		const _10: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+		const _12: rs.Context = _2;
+		const _9: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_web_sys_VideoEncoderSupport(_10, _12);
 		if (_9 !== rs.Pending) {
 			const result: rs.Result<rs.JsValue, rs.JsValue> = _9;
 			lib_drop$wasm_bindgen_futures_JsFuture_web_sys_VideoEncoderSupport(this.#awaitee);
 			const _4: rs.Result<rs.JsValue, rs.JsValue> = result;
 			if (_4.ok) {
-				const support: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_web_sys_VideoEncoderSupport_web_sys_VideoEncoderSupport(_4.value);
-				_24 = rs.Ok(option_unwrapOr$121j18u(((got: unknown): boolean | undefined => {
+				const res: rs.JsValue = _4.value;
+				const support: rs.JsValue = uncheckedInto$wasm_bindgen_JsCast_web_sys_VideoEncoderSupport_web_sys_VideoEncoderSupport(res);
+				const _22: boolean | undefined = ((got: unknown): boolean | undefined => {
 					return rs.jsIsNone(got) ? undefined : !!got;
-				})(rs.jsAny(support).supported), false));
+				})(rs.jsAny(support).supported);
+				_24 = rs.Ok(option_unwrapOr$121j18u(_22, false));
 			} else {
-				_24 = rs.Err(encoder_Error.from$convert_From_wasm_bindgen_JsValue((_4 as { ok: false; error: rs.JsValue }).error));
+				const residual: rs.Result<never, rs.JsValue> = _4;
+				_24 = rs.Err(encoder_Error.from$convert_From_wasm_bindgen_JsValue((residual as { ok: false; error: rs.JsValue }).error));
 			}
 			this.#state = 1;
 			return _24;
@@ -63,7 +71,10 @@ export class isSupportedFuture$encoder_VideoEncoderConfig {
 
 export function from$convert_From_ref_encoder_VideoEncoderConfig_web_sys_VideoEncoderConfig(this_: encoder_VideoEncoderConfig.VideoEncoderConfig): rs.JsValue {
 	let _10!: LatencyMode.LatencyMode;
-	const config: rs.JsValue = gen_VideoEncoderConfig_new_$web_sys_VideoEncoderConfig(this_.codec.v, this_.resolution.height, this_.resolution.width);
+	const _2: string = this_.codec.v;
+	const _4: rs.u32 = this_.resolution.height;
+	const _5: rs.u32 = this_.resolution.width;
+	const config: rs.JsValue = gen_VideoEncoderConfig_new_$web_sys_VideoEncoderConfig(_2, _4, _5);
 	if (this_.latencyOptimized !== undefined) {
 		if (!this_.latencyOptimized) {
 			_10 = "Quality" as LatencyMode.LatencyMode;
@@ -105,11 +116,16 @@ export class flushFuture$encoder_VideoEncoder {
 	poll(_2: rs.Context): rs.Poll<rs.Result<undefined, encoder_Error.Error>> {
 		let _22!: rs.Result<undefined, encoder_Error.Error>;
 		if (this.#state === 0) {
-			this.#awaitee = JsFuture.from$convert_From_js_sys_Promise_js_sys_Undefined_js_sys_Undefined(rs.jsAny(this.#self.inner).flush() as rs.JsValue);
+			const self: encoder_VideoEncoder.VideoEncoder = this.#self;
+			const _8: rs.JsValue = rs.jsAny(self.inner).flush() as rs.JsValue;
+			const _7: JsFuture.JsFuture<rs.JsValue> = JsFuture.from$convert_From_js_sys_Promise_js_sys_Undefined_js_sys_Undefined(_8);
+			this.#awaitee = _7;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _10: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_js_sys_Undefined(this.#awaitee, _2);
+		const _11: JsFuture.JsFuture<rs.JsValue> = this.#awaitee;
+		const _13: rs.Context = _2;
+		const _10: rs.Poll<rs.Result<rs.JsValue, rs.JsValue>> = JsFuture.poll$Future_js_sys_Undefined(_11, _13);
 		if (_10 !== rs.Pending) {
 			const result: rs.Result<rs.JsValue, rs.JsValue> = _10;
 			lib_drop$wasm_bindgen_futures_JsFuture_js_sys_Undefined(this.#awaitee);
@@ -117,7 +133,8 @@ export class flushFuture$encoder_VideoEncoder {
 			if (_5.ok) {
 				_22 = rs.OK;
 			} else {
-				_22 = rs.Err(encoder_Error.from$convert_From_wasm_bindgen_JsValue((_5 as { ok: false; error: rs.JsValue }).error));
+				const residual: rs.Result<never, rs.JsValue> = _5;
+				_22 = rs.Err(encoder_Error.from$convert_From_wasm_bindgen_JsValue((residual as { ok: false; error: rs.JsValue }).error));
 			}
 			this.#state = 1;
 			return _22;
@@ -148,11 +165,18 @@ export class frameFuture$encoder_VideoEncoded {
 		let _41!: rs.Result<EncodedFrame.EncodedFrame | undefined, encoder_Error.Error>;
 		if (this.#state === 0) {
 			this.#disabled = 0;
-			const futuresInit: [rs.Future<EncodedFrame.EncodedFrame | undefined>, rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>>] = [rs.mpscRecv(this.#self.frames), rs.watchChanged(this.#self.closed, { _0: undefined })];
-			this.#futures = [futuresInit[0], futuresInit[1]] as [rs.Future<EncodedFrame.EncodedFrame | undefined>, rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>>];
-			this.#awaitee = new rs.PollFn((cx: rs.Context): rs.Poll<Out.Out<EncodedFrame.EncodedFrame | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> => {
+			const _44: VideoEncoded.VideoEncoded = this.#self;
+			const _6: rs.Future<EncodedFrame.EncodedFrame | undefined> = rs.mpscRecv(_44.frames);
+			const _45: VideoEncoded.VideoEncoded = this.#self;
+			const futuresInit: [rs.Future<EncodedFrame.EncodedFrame | undefined>, rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>>] = [_6, rs.watchChanged(_45.closed, { _0: undefined })];
+			const _11: rs.Future<EncodedFrame.EncodedFrame | undefined> = _6;
+			const _10: rs.Future<EncodedFrame.EncodedFrame | undefined> = _11;
+			const _13: rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>> = futuresInit[1];
+			this.#futures = [_10, _13] as [rs.Future<EncodedFrame.EncodedFrame | undefined>, rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>>];
+			const _17: (a0: rs.Context) => rs.Poll<Out.Out<EncodedFrame.EncodedFrame | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = (cx: rs.Context): rs.Poll<Out.Out<EncodedFrame.EncodedFrame | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> => {
 				let _9!: rs.u32;
-				if (undefined !== rs.Pending) {
+				const _3: rs.Poll<undefined> = undefined;
+				if (_3 !== rs.Pending) {
 					let isPending: boolean = false;
 					let iterStart: rs.u32 = 0;
 					const iterEnd: rs.u32 = 2;
@@ -161,7 +185,8 @@ export class frameFuture$encoder_VideoEncoded {
 						if (branch === 0) {
 							const mask3: rs.u8 = rs.u8Shl(1, branch);
 							if (!((this.#disabled & mask3) === mask3)) {
-								const _262: rs.Poll<EncodedFrame.EncodedFrame | undefined> = this.#futures[0].poll(cx);
+								const fut: rs.Future<EncodedFrame.EncodedFrame | undefined> = this.#futures[0];
+								const _262: rs.Poll<EncodedFrame.EncodedFrame | undefined> = fut.poll(cx);
 								if (_262 !== rs.Pending) {
 									const out: EncodedFrame.EncodedFrame | undefined = _262;
 									this.#disabled = this.#disabled | mask3;
@@ -172,7 +197,8 @@ export class frameFuture$encoder_VideoEncoded {
 						} else if (branch === 1) {
 							const mask4: rs.u8 = rs.u8Shl(1, branch);
 							if (!((this.#disabled & mask4) === mask4)) {
-								const _402: rs.Poll<rs.Result<undefined, watch_error_RecvError.RecvError>> = this.#futures[1].poll(cx);
+								const fut2: rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>> = this.#futures[1];
+								const _402: rs.Poll<rs.Result<undefined, watch_error_RecvError.RecvError>> = fut2.poll(cx);
 								if (_402 !== rs.Pending) {
 									const out3: rs.Result<undefined, watch_error_RecvError.RecvError> = _402;
 									this.#disabled = this.#disabled | mask4;
@@ -193,11 +219,15 @@ export class frameFuture$encoder_VideoEncoded {
 					return rs.Pending;
 				}
 				return rs.Pending;
-			});
+			};
+			const _16: rs.Future<Out.Out<EncodedFrame.EncodedFrame | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = new rs.PollFn(_17);
+			this.#awaitee = _16;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _19: rs.Poll<Out.Out<EncodedFrame.EncodedFrame | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = this.#awaitee.poll(_2);
+		const _20: rs.Future<Out.Out<EncodedFrame.EncodedFrame | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = this.#awaitee;
+		const _22: rs.Context = _2;
+		const _19: rs.Poll<Out.Out<EncodedFrame.EncodedFrame | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = _20.poll(_22);
 		if (_19 !== rs.Pending) {
 			const output: Out.Out<EncodedFrame.EncodedFrame | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>> = _19;
 			lib_drop$tuple2_tokio_sync_mpsc_UnboundedReceiver_T_recv_closure0_encoder_EncodedFrame_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_encoder_Error(this.#futures);
@@ -205,8 +235,12 @@ export class frameFuture$encoder_VideoEncoded {
 				_41 = rs.Ok(output._0);
 			} else if (output.tag === "_1") {
 				if (output._0.ok) {
-					const _35: rs.WatchRef<rs.Result<undefined, encoder_Error.Error>> = rs.watchBorrow(this.#self.closed);
-					_41 = rs.Err(rs.optionUnwrap(err$139ijhu(result_clone$1dry16d(_35.value))));
+					const _46: VideoEncoded.VideoEncoded = this.#self;
+					const _35: rs.WatchRef<rs.Result<undefined, encoder_Error.Error>> = rs.watchBorrow(_46.closed);
+					const _33: rs.Result<undefined, encoder_Error.Error> = _35.value;
+					const _32: rs.Result<undefined, encoder_Error.Error> = result_clone$1dry16d(_33);
+					const _31: encoder_Error.Error | undefined = err$139ijhu(_32);
+					_41 = rs.Err(rs.optionUnwrap(_31));
 					_35[Symbol.dispose]();
 				} else {
 					rs.panicFmt(["internal error: entered unreachable code: failed to match bind"]);

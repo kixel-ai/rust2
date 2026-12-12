@@ -2019,7 +2019,7 @@ fn api_android() {
 	// has one after all.
 	if !wide {
 		let word = dir.join("word.kt");
-		std::fs::write(&word, "package api\n\nval WORD: ULong? = null\n").unwrap();
+		std::fs::write(&word, "package api\n\nval WORD: rust2.std.USize? = null\n").unwrap();
 		compile.arg(word);
 	}
 	run(compile.arg("-include-runtime"));
