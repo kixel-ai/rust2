@@ -1,7 +1,8 @@
 // @rust2/std: what every rust2-ffi binding for the web and Node shares, the
 // same in every export, so two exports in one app agree on each type: Rust's integers past
-// 32 bits and its floats' NaNs, `Result`, `Duration`, addresses, `Bytes` a call returned,
-// the errors of run-time checks, and futures as promises. It names no export's C function:
+// 32 bits and its floats' NaNs, its text, `char`, and `NonZero` as values checked once,
+// `Result`, `Duration`, addresses, `Bytes` a call returned, the errors of run-time checks,
+// and futures as promises. It names no export's C function:
 // a `Bytes` reaches the library that lent it through that binding's runtime, its `Lender`.
 // Its version, `0.<ABI>.<patch>`, is its own, in ffi/release/std.json, on the std ABI's line.
 
@@ -184,12 +185,6 @@ export function int(v: number, min: number, max: number, what: string): number {
 	throw new RangeError(`${v} is no ${what}`);
 }
 
-/** A `NonZero`'s integer, which throws if zero. */
-export function nonZero<T extends number | u64 | i64 | u128 | i128>(v: T): T {
-	if (v === 0) throw new RangeError("a NonZero is zero");
-	return v;
-}
-
 /** An `f32` as a number: a NaN of its own bits as `NaN`, which loses them. */
 export function f32Number(v: f32): number {
 	return typeof v === "number" ? v : NaN;
@@ -198,12 +193,6 @@ export function f32Number(v: f32): number {
 /** An `f64` as a number: a NaN of its own bits as `NaN`, which loses them. */
 export function f64Number(v: f64): number {
 	return typeof v === "number" ? v : NaN;
-}
-
-/** A `char`: a Unicode scalar value. */
-export function char(v: number): number {
-	if (Number.isInteger(v) && v >= 0 && v <= 0x10ffff && (v < 0xd800 || v > 0xdfff)) return v;
-	throw new RangeError(`${v} is no char`);
 }
 
 /** The `u64` of its halves, each a uint32. */
@@ -575,6 +564,301 @@ export function bytesClosed(b: Bytes): boolean {
 /** A binding runtime's only: a copy's view, throwing if it is closed, or none for Rust's lent buffer. */
 export function bytesCopy(b: Bytes): Uint8Array | undefined {
 	return bytesCopyOf(b);
+}
+
+// Checked values: text, `char`, and `NonZero`, each checked once, as it is made, so no call
+// taking one checks it again. Each holds what it checked in a private field that only this
+// module reads, so neither a caller's write nor a stand-in object, such as a `Proxy`, passes
+// for one.
+
+// Taken at load, as `U8` is, so no caller's replacement changes what a check sees.
+const wellFormed = Function.prototype.call.bind(String.prototype.isWellFormed) as (v: string) => boolean;
+const encoder = new TextEncoder();
+const encode = Function.prototype.call.bind(TextEncoder.prototype.encode) as (
+	e: TextEncoder,
+	v: string,
+) => Uint8Array<ArrayBuffer>;
+// A leading U+FEFF is text Rust holds, not a mark to drop.
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const decode = Function.prototype.call.bind(TextDecoder.prototype.decode) as (d: TextDecoder, v: Uint8Array) => string;
+const fromCodePoint = String.fromCodePoint;
+const codePointAt = Function.prototype.call.bind(String.prototype.codePointAt) as (
+	v: string,
+	at: number,
+) => number | undefined;
+const freeze = Object.freeze;
+
+/** A copy of `v`'s bytes, through the intrinsics, which throws unless it is a `Uint8Array`. */
+function copyOf(v: Uint8Array, what: string): Uint8Array<ArrayBuffer> {
+	if (kindOf(v) !== "Uint8Array") throw new TypeError(`${what} is a Uint8Array`);
+	const out = new U8(lengthOf(v));
+	setInto(out, v);
+	return out;
+}
+
+// The key only the checked classes' makers hold, and their private fields' accessors.
+const checked: unique symbol = Symbol("checked");
+let strMade: (utf8: Uint8Array<ArrayBuffer>, text: string | undefined) => Str;
+let strUtf8Of: (s: Str) => Uint8Array<ArrayBuffer>;
+let charMade: (code: number) => Char;
+let charCodeOf: (c: Char) => number;
+let nonZeroMade: <T extends Integer>(v: T) => NonZero<T>;
+let nonZeroOf: <T extends Integer>(n: NonZero<T>) => T;
+
+/**
+ * Rust's text, a `String` or a `&str`: its UTF-8, checked once as it is made, by
+ * [str] of a string, which throws for a lone surrogate, which UTF-8 has no form of, or by
+ * [strFromUtf8] of bytes, which throws unless they are UTF-8. So a call taking one copies
+ * its bytes into Rust with no check or encoding in JavaScript; Rust's shared glue still
+ * checks them. `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
+ * as Rust's text does only by their strings: as objects, `===` compares their identity. A
+ * private field crosses no `postMessage`, so send `String(s)` or `s.utf8()` to a worker.
+ */
+export class Str {
+	// A view no caller holds, so no write of theirs reaches what Rust reads.
+	readonly #utf8: Uint8Array<ArrayBuffer>;
+	// Its string, once it was made of one or decoded.
+	#text: string | undefined;
+
+	private constructor(key: symbol, utf8: Uint8Array<ArrayBuffer>, text: string | undefined) {
+		if (key !== checked) throw new TypeError("a Str is made by std.str or std.strFromUtf8");
+		this.#utf8 = utf8;
+		this.#text = text;
+	}
+
+	/** Its text as a string. */
+	toString(): string {
+		// Bytes Rust returned are UTF-8, which the fatal decoder takes.
+		return (this.#text ??= decode(decoder, this.#utf8));
+	}
+
+	/** Its text, as `JSON.stringify` writes it. */
+	toJSON(): string {
+		return this.toString();
+	}
+
+	/** A copy of its UTF-8. */
+	utf8(): Uint8Array<ArrayBuffer> {
+		return copyOf(this.#utf8, "a Str's UTF-8");
+	}
+
+	static {
+		strMade = (utf8, text) => new Str(checked, utf8, text);
+		strUtf8Of = (s) => {
+			if (!isObject(s) || !(#utf8 in s)) throw new TypeError(`${shown(s)} is no std.Str: make one with std.str`);
+			return s.#utf8;
+		};
+	}
+}
+
+/** The `Str` of `text`, which throws a `RangeError` where it holds a lone surrogate, which no Rust text does. */
+export function str(text: string): Str {
+	if (typeof text !== "string") throw new TypeError(`${shown(text)} is no string`);
+	if (!wellFormed(text)) throw new RangeError("a string holds a lone surrogate, which no Rust text does");
+	return strMade(encode(encoder, text), text);
+}
+
+/** The `Str` of a copy of `utf8`, which throws a `TypeError` unless it is UTF-8. */
+export function strFromUtf8(utf8: Uint8Array): Str {
+	const copy = copyOf(utf8, "a Str's UTF-8");
+	return strMade(copy, decode(decoder, copy));
+}
+
+/**
+ * A binding runtime's only: the text Rust returned, its UTF-8 copied out, a view no other
+ * holds, decoded only once read.
+ */
+export function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str {
+	return strMade(utf8, undefined);
+}
+
+/**
+ * A binding runtime's only: the UTF-8 `s` holds, which it copies into Rust and never writes,
+ * throwing a `TypeError` unless `s` is a `Str`.
+ */
+export function strUtf8(s: Str): Uint8Array<ArrayBuffer> {
+	return strUtf8Of(s);
+}
+
+/** Whether `v` is an object, which a private field's `in` takes: it throws for anything else. */
+function isObject(v: unknown): v is object {
+	return v !== null && (typeof v === "object" || typeof v === "function");
+}
+
+/** `v` as an error names it: an object as `an object`, so no getter of its runs. */
+function shown(v: unknown): string {
+	if (typeof v === "string") return JSON.stringify(v);
+	return v !== null && (typeof v === "object" || typeof v === "function") ? "an object" : String(v);
+}
+
+/** Whether `v` is a Unicode scalar value, a code point but a surrogate's. */
+function scalar(v: number): boolean {
+	return Number.isInteger(v) && v >= 0 && v <= 0x10ffff && (v < 0xd800 || v > 0xdfff);
+}
+
+/**
+ * Rust's `char`: a Unicode scalar value, checked once as it is made, by [char] of a string of
+ * one, or by [charCode] of its code point. `codePoint` gives the number, and `toString()` the
+ * string of one. As objects, `===` compares their identity.
+ */
+export class Char {
+	readonly #code: number;
+
+	private constructor(key: symbol, code: number) {
+		if (key !== checked) throw new TypeError("a Char is made by std.char or std.charCode");
+		this.#code = code;
+	}
+
+	/** Its code point. */
+	get codePoint(): number {
+		return this.#code;
+	}
+
+	/** Its string, of the one code point. */
+	toString(): string {
+		return fromCodePoint(this.#code);
+	}
+
+	/** Its string, as `JSON.stringify` writes it. */
+	toJSON(): string {
+		return this.toString();
+	}
+
+	static {
+		charMade = (code) => new Char(checked, code);
+		charCodeOf = (c) => {
+			if (!isObject(c) || !(#code in c)) throw new TypeError(`${shown(c)} is no std.Char: make one with std.${typeof c === "number" ? "charCode" : "char"}`);
+			return c.#code;
+		};
+	}
+}
+
+/**
+ * The `Char` of `text`, a string of exactly one Unicode scalar value, which throws a
+ * `RangeError` for anything else: an empty string, more than one, or a lone surrogate.
+ */
+export function char(text: string): Char {
+	if (typeof text !== "string") throw new TypeError(`${shown(text)} is no string`);
+	const code = codePointAt(text, 0);
+	// One code point, and not a surrogate's half: a pair's is past 0xffff, two units long.
+	if (code === undefined || text.length !== (code > 0xffff ? 2 : 1) || !scalar(code)) {
+		throw new RangeError(`${shown(text)} is no one char`);
+	}
+	return charMade(code);
+}
+
+/** The `Char` of the code point `code`, which throws a `RangeError` unless it is a Unicode scalar value. */
+export function charCode(code: number): Char {
+	if (typeof code !== "number" || !scalar(code)) throw new RangeError(`${shown(code)} is no char`);
+	return charMade(code);
+}
+
+/** A binding runtime's only: the code point `c` holds, throwing a `TypeError` unless it is a `Char`. */
+export function charOf(c: Char): number {
+	return charCodeOf(c);
+}
+
+/** Any of Rust's integers, as it crosses. */
+type Integer = number | u64 | i64 | u128 | i128;
+
+/**
+ * Rust's `NonZero<T>` of an integer: one that is not zero, checked once as [nonZero] makes
+ * it, which also takes a copy of limbs, so no later write or getter changes it. Its width is
+ * checked where a call takes it, as any integer's is. `value` gives the integer. As objects,
+ * `===` compares their identity.
+ */
+export class NonZero<T extends Integer> {
+	readonly #value: T;
+
+	private constructor(key: symbol, value: T) {
+		if (key !== checked) throw new TypeError("a NonZero is made by std.nonZero");
+		this.#value = value;
+	}
+
+	/** Its integer. */
+	get value(): T {
+		return this.#value;
+	}
+
+	/** Its integer in decimal. */
+	toString(): string {
+		const v: Integer = this.#value;
+		if (typeof v === "number") return String(v);
+		// `hi` an int32 for a signed integer and a uint32 for an unsigned one: either way the
+		// value of its two's complement bits, as the type's own conversion gives it.
+		if ("w2" in v) return String((BigInt(v.hi) << 96n) | (BigInt(v.w2) << 64n) | (BigInt(v.w1) << 32n) | BigInt(v.lo));
+		return String((BigInt(v.hi) << 32n) | BigInt(v.lo));
+	}
+
+	/** Its integer, as `JSON.stringify` writes it: limbs as their object. */
+	toJSON(): T {
+		return this.#value;
+	}
+
+	static {
+		nonZeroMade = (v) => new NonZero(checked, v);
+		nonZeroOf = <T extends Integer>(n: NonZero<T>): T => {
+			if (!isObject(n) || !(#value in n)) throw new TypeError(`${shown(n)} is no std.NonZero: make one with std.nonZero`);
+			return n.#value;
+		};
+	}
+}
+
+/** Whether `v` is an integer, a number's. */
+function integral(v: unknown): v is number {
+	return typeof v === "number" && Number.isInteger(v);
+}
+
+/**
+ * The `NonZero` of `v`, which throws a `RangeError` for zero or for what is no integer: of
+ * limbs, a copy of their words, each read once, so a getter's value is the one kept. A
+ * number's is a `NonZero<number>`, not of its literal type, so a variable holds another.
+ */
+export function nonZero(v: number): NonZero<number>;
+export function nonZero<T extends Integer>(v: T): NonZero<T>;
+export function nonZero<T extends Integer>(v: T): NonZero<T> {
+	if (typeof v === "number") {
+		if (v === 0 || !Number.isInteger(v)) throw new RangeError(`${shown(v)} is no NonZero`);
+		return nonZeroMade(v);
+	}
+	if (v === null || typeof v !== "object") throw new RangeError(`${shown(v)} is no NonZero`);
+	const limbs: Integer = v;
+	let copy: Integer;
+	if ("w2" in limbs) {
+		const { hi, w2, w1, lo } = limbs;
+		if (!(integral(hi) && integral(w2) && integral(w1) && integral(lo)) || (hi === 0 && w2 === 0 && w1 === 0 && lo === 0)) {
+			throw new RangeError(`${JSON.stringify({ hi, w2, w1, lo })} is no NonZero`);
+		}
+		copy = freeze({ hi, w2, w1, lo }) as U128Limbs;
+	} else {
+		const { hi, lo } = limbs;
+		if (!(integral(hi) && integral(lo)) || (hi === 0 && lo === 0)) {
+			throw new RangeError(`${JSON.stringify({ hi, lo })} is no NonZero`);
+		}
+		copy = freeze({ hi, lo }) as U64Limbs;
+	}
+	return nonZeroMade(copy as T);
+}
+
+/** A binding runtime's only: the integer `n` holds, throwing a `TypeError` unless it is a `NonZero`. */
+export function nonZeroGet<T extends Integer>(n: NonZero<T>): T {
+	return nonZeroOf(n);
+}
+
+// How Node, Bun, and Deno print each, which would show an empty object of private fields:
+// as the call that makes it again.
+for (const [type, made] of [
+	[Str, (v: Str) => `std.str(${JSON.stringify(String(v))})`],
+	[Char, (v: Char) => `std.charCode(0x${v.codePoint.toString(16)})`],
+	[NonZero, (v: NonZero<Integer>) => `std.nonZero(${JSON.stringify(v.value)})`],
+] as const) {
+	for (const key of ["nodejs.util.inspect.custom", "Deno.customInspect"]) {
+		Object.defineProperty(type.prototype, Symbol.for(key), {
+			value(this: never) {
+				return (made as (v: unknown) => string)(this);
+			},
+		});
+	}
 }
 
 // Statuses.

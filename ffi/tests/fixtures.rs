@@ -1939,6 +1939,79 @@ fn api_kotlin() {
 	);
 }
 
+/// The api fixture's Kotlin, with its `rust2.std` package and the runtime its `_Native` holds,
+/// compiles as a release's does, by `release/package.py`'s `kotlin_classes`: against
+/// android.jar and no JDK, whose `System.getProperty` is nullable where a JDK's is not, with
+/// warnings as errors.
+#[test]
+fn api_kotlin_android_classes() {
+	let api = api();
+	let jar = PathBuf::from(
+		std::env::var_os("ANDROID_JAR")
+			.expect("ANDROID_JAR names the android.jar the Kotlin compiles against: run this in the dev shell"),
+	);
+	let release = manifest_dir().join("release");
+	let coroutines = PathBuf::from(coroutines());
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&scratch().join("api").join("kotlin-android")),
+		reads: &[&api.out.join("kotlin"), &release.join("package.py"), &jar, &coroutines],
+		writes: &[],
+	}
+	.run(
+		Command::new("python3")
+			.args([
+				"-I",
+				"-c",
+				"import sys; sys.path.insert(0, sys.argv[1]); import package; package.kotlin_classes('api', sys.argv[2], 'api')",
+			])
+			.arg(&release)
+			.arg(&api.out),
+	);
+}
+
+/// The api fixture exported for the Android `target` alone with [`WEB`], and its Kotlin
+/// compiled with `tests/api.kt`'s script and Kotlin's runtime into an app's jar, returned
+/// beside the export. `wide` is whether `target` has `WORD`, which a 32-bit one lacks, so
+/// the binding does: one declared in its package stands in for api.kt's check, and conflicts
+/// with the binding's if it has one after all.
+fn android_kotlin(target: &str, wide: bool) -> (PathBuf, PathBuf) {
+	let dir = scratch().join("api").join(target);
+	let out = dir.join("out");
+	export("api", &out, &[target, WEB], &API_CARGO);
+	let jar = dir.join("app.jar");
+	let script = kotlin_transcript();
+	let mut compile = kotlinc(&out, &script, &jar);
+	let word = dir.join("word.kt");
+	if !wide {
+		step::write(&word, "package api\n\nval WORD: rust2.std.USize? = null\n");
+		compile.arg(&word);
+	}
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&jar),
+		reads: &[
+			&out.join("kotlin"),
+			&manifest_dir().join("tests").join("api.kt"),
+			&script,
+			&manifest_dir().join("tests").join("protocol.kt"),
+			&PathBuf::from(coroutines()),
+			&word,
+		],
+		writes: &[&jar],
+	}
+	.run(compile.arg("-include-runtime"));
+	(out, jar)
+}
+
+/// `tests/api.kt` compiles against the binding of a 32-bit Android target, whose `usize`
+/// is narrower than the host's and which lacks `WORD`, as [`api_android`] compiles it for
+/// the x86 emulator: no device or NDK is needed to see it fail.
+#[test]
+fn api_kotlin_android_32_bit() {
+	android_kotlin("i686-linux-android", false);
+}
+
 /// The same script on Android: the classes, shrunk by R8 into an app's dex with only the
 /// generated rules keeping what JNI looks up, run on ART under CheckJNI on the device adb
 /// reaches against the library the NDK builds for its ABI, both for API 24, the oldest moq's
@@ -1962,8 +2035,7 @@ fn api_android() {
 		"x86" => ("i686-linux-android", false),
 		abi => panic!("the android shell's toolchain has no target for the device's ABI {abi}"),
 	};
-	let out = dir.join("out");
-	export("api", &out, &[target, WEB], &API_CARGO);
+	let (out, jar) = android_kotlin(target, wide);
 	run(cargo()
 		.args(["ndk", "--target", &abi, "--platform", "24", "--output-dir"])
 		.arg(dir.join("lib"))
@@ -2027,17 +2099,6 @@ fn api_android() {
 	// from it. Kotlin's annotations are on an app's classpath, not in its dex. The
 	// script's functions marked `OwnFrame` are kept too, as R8 would inline them into their
 	// caller, whose frame ART's interpreter keeps reaching what they held.
-	let jar = dir.join("app.jar");
-	let mut compile = kotlinc(&out, &kotlin_transcript(), &jar);
-	// Neither of a 32-bit device's targets has `WORD`, so the binding lacks it: one declared
-	// in its package stands in for api.kt's check, and conflicts with the binding's if it
-	// has one after all.
-	if !wide {
-		let word = dir.join("word.kt");
-		std::fs::write(&word, "package api\n\nval WORD: rust2.std.USize? = null\n").unwrap();
-		compile.arg(word);
-	}
-	run(compile.arg("-include-runtime"));
 	run(Command::new("jar")
 		.arg("xf")
 		.arg(coroutines())
@@ -2111,14 +2172,43 @@ fn api_android() {
 		let args: String = args.iter().map(|arg| format!(" '{arg}'")).collect();
 		let mut cmd = Command::new(&adb);
 		cmd.arg("shell").arg(format!(
-			"ANDROID_DATA={DEVICE} dalvikvm -Xcheck:jni -Djava.library.path={DEVICE} -cp {DEVICE}/classes.dex ApiKt{args}"
+			"echo $$; ANDROID_DATA={DEVICE} exec dalvikvm -Xcheck:jni -Djava.library.path={DEVICE} -cp {DEVICE}/classes.dex ApiKt{args}"
 		));
 		cmd
 	};
-	// A device's state is its own, so nothing replays there.
-	kotlin(&native, &[], &art, &|cmd, _, success| match success {
-		true => run(cmd),
-		false => output(cmd),
+	// A device's state is its own, so nothing replays there. A VM killed by a signal it was
+	// not meant to raise fails with its tombstone, which holds the only backtrace there is.
+	kotlin(&native, &[], &art, &|cmd, case, success| {
+		let mut output = output(cmd);
+		let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+		let (pid, rest) = stdout.split_once('\n').unwrap_or((&stdout, ""));
+		let pid = pid.trim().to_string();
+		assert!(
+			pid.parse::<u32>().is_ok(),
+			"{case} printed no process id first ({}): {stdout}\n{}",
+			output.status,
+			String::from_utf8_lossy(&output.stderr)
+		);
+		output.stdout = rest.as_bytes().to_vec();
+		// adb's status is the shell's: 128 and the signal for a VM it killed. A case meant to
+		// fail aborts, with SIGABRT.
+		let signal = output
+			.status
+			.code()
+			.filter(|code| (129..=192).contains(code))
+			.map(|code| code - 128);
+		if let Some(signal) = signal.filter(|&signal| success || signal != 6) {
+			let dump = tombstone(&adb, &pid, None);
+			panic!(
+				"Kotlin {case} died of signal {signal}:\n{}\n{}\ntombstone:\n{dump}",
+				String::from_utf8_lossy(&output.stdout),
+				String::from_utf8_lossy(&output.stderr)
+			);
+		}
+		if success {
+			check(cmd, &output);
+		}
+		output
 	});
 
 	// An abort or a panic must reach logcat and bionic's abort message, which the tombstone
@@ -2149,32 +2239,51 @@ fn api_android() {
 		let pid = stdout.lines().next().unwrap_or_default().trim().to_string();
 		assert!(
 			pid.parse::<u32>().is_ok(),
-			"{case} printed no process id first: {stdout}"
+			"{case} printed no process id first ({}): {stdout}\n{}",
+			output.status,
+			String::from_utf8_lossy(&output.stderr)
 		);
-		let ours = format!("pid: {pid},");
 		let log = run(Command::new(&adb).args(["logcat", "-d", "-s", "rust2-ffi:F"]));
 		let log = String::from_utf8_lossy(&log.stdout);
 		assert!(log.contains(logged), "{case} logged {log}");
-		// Read the dump as it arrives, bounded by the device-side timeout.
-		let mut reader = Command::new(&adb)
-			.args(["shell", "timeout", "120", "logcat", "-s", "DEBUG:F"])
-			.stdout(std::process::Stdio::piped())
-			.spawn()
-			.unwrap();
-		let mut found = false;
-		let mut dump = String::new();
-		for line in std::io::BufRead::lines(std::io::BufReader::new(reader.stdout.take().unwrap())) {
-			let line = line.unwrap();
-			found |= line.contains(&ours);
-			if found && line.contains("Abort message") {
-				dump = line;
-				break;
-			}
-		}
-		let _ = reader.kill();
-		let _ = reader.wait();
+		let dump = self::tombstone(&adb, &pid, Some("Abort message"));
+		let dump = dump.lines().last().unwrap_or_default();
 		assert!(dump.contains(tombstone), "{case}'s tombstone showed {dump:?}");
 	}
+}
+
+/// The tombstone logcat shows of process `pid` on the device `adb` reaches, up to the line
+/// holding `until`, else to the end of its backtrace. A dump is logged as it finishes, after
+/// the process died, and one of an earlier process may still arrive, so it starts at `pid`'s,
+/// read as it arrives and bounded by the device-side timeout.
+fn tombstone(adb: &Path, pid: &str, until: Option<&str>) -> String {
+	let ours = format!("pid: {pid},");
+	let mut reader = Command::new(adb)
+		.args(["shell", "timeout", "120", "logcat", "-s", "DEBUG:F"])
+		.stdout(std::process::Stdio::piped())
+		.spawn()
+		.unwrap();
+	let mut dump = String::new();
+	let mut frames = false;
+	for line in std::io::BufRead::lines(std::io::BufReader::new(reader.stdout.take().unwrap())) {
+		let line = line.unwrap();
+		if dump.is_empty() && !line.contains(&ours) {
+			continue;
+		}
+		let frame = line.contains(" #");
+		if frames && !frame {
+			break;
+		}
+		frames |= frame && until.is_none();
+		dump.push_str(&line);
+		dump.push('\n');
+		if until.is_some_and(|until| line.contains(until)) {
+			break;
+		}
+	}
+	let _ = reader.kill();
+	let _ = reader.wait();
+	dump
 }
 
 /// The transcript as Kotlin, written beside the scratch directory's other files, whose

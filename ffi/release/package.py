@@ -3640,7 +3640,12 @@ def android_manifest(namespace):
 
 
 def android_jar():
-    """The android.jar of the SDK the Kotlin classes compile against."""
+    """The android.jar of the SDK the Kotlin classes compile against: the one ANDROID_JAR
+    names, as the dev shell fetches it, else the SDK's at ANDROID_HOME."""
+    if jar := os.environ.get("ANDROID_JAR"):
+        if not Path(jar).is_file():
+            raise SystemExit(f"ANDROID_JAR names {jar}, which is no file")
+        return Path(jar)
     sdk = os.environ.get("ANDROID_HOME")
     if not sdk:
         raise SystemExit("compiling Kotlin classes needs the Android SDK: set ANDROID_HOME")
@@ -4314,7 +4319,11 @@ def web(args):
         if not proves(export_dir, feature):
             raise SystemExit(f"the export's check of {WEB_TARGET} lacks {feature}, so its module would build unproven")
     manifest = Path(args.manifest_path).resolve()
-    run("rustup", "target", "add", WEB_TARGET, cwd=manifest.parent)
+    if shutil.which("rustup"):
+        run("rustup", "target", "add", WEB_TARGET, cwd=manifest.parent)
+    # A toolchain rustup doesn't manage, such as the dev shell's, must already hold the target.
+    elif not (Path(output("rustc", "--print", "sysroot", cwd=manifest.parent).strip()) / "lib" / "rustlib" / WEB_TARGET).is_dir():
+        raise SystemExit(f"the toolchain building {manifest} has no {WEB_TARGET} target, and no rustup can add it")
     with linked(args.manifest_path, export_dir, "--features", "web") as spell:
         through, inside = spell(export_dir), {**info, "workspace": str(spell(info["workspace"]))}
         built = cargo(args.manifest_path, "build", "--locked", "--release", "--manifest-path", through / "Cargo.toml",

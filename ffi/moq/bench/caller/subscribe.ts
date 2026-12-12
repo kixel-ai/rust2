@@ -2,6 +2,7 @@
 // reads its frames, cancels a pending read, and closes. Bundled alone, it names the exports
 // a subscriber needs without the publisher subscriber.ts runs it against.
 
+import * as std from "@rust2/std";
 import * as moq from "./web/index.ts";
 import * as BroadcastConsumer from "./web/BroadcastConsumer.ts";
 import * as Client from "./web/Client.ts";
@@ -38,8 +39,8 @@ export async function subscribe(
 
 	{
 		using remote = OriginProducer.consume(subOrigin);
-		using broadcast = ok(await OriginConsumer.request(remote, path, undefined), "request");
-		using track = ok(BroadcastConsumer.track(broadcast, name), "track");
+		using broadcast = ok(await OriginConsumer.request(remote, std.str(path), undefined), "request");
+		using track = ok(BroadcastConsumer.track(broadcast, std.str(name)), "track");
 		using subscriber = ok(await TrackConsumer.subscribe(track, undefined), "subscribe");
 
 		for (let g = 0; g < groups; g++) {
