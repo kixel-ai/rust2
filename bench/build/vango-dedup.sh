@@ -25,44 +25,44 @@ ln -sf "$driver_target/debug/vango-driver" "$scratch/driver/vango-driver"
 
 # Usage: vango <mode> <vango args...>
 vango() {
-	local mode=$1 path=$nightly:$PATH
-	shift
-	[[ $mode == dedup ]] && path=$scratch/driver:$path
-	(cd "$root" && PATH=$path CARGO_TARGET_DIR="$scratch/target-$mode" "$target/debug/vango" "$@" --no-cache "${manifest[@]}" -p "$pkg" 2>&1)
+    local mode=$1 path=$nightly:$PATH
+    shift
+    [[ $mode == dedup ]] && path=$scratch/driver:$path
+    (cd "$root" && PATH=$path CARGO_TARGET_DIR="$scratch/target-$mode" "$target/debug/vango" "$@" --no-cache "${manifest[@]}" -p "$pkg" 2>&1)
 }
 manifest=("$@")
 cpu() { grep -oE 'ran using [0-9.]+ CPU-s' | grep -oE '[0-9.]+'; }
 # Usage: wipe <mode> <glob>: the crate's outputs matching the glob, with their stamps and incremental state.
 wipe() {
-	local dir=$scratch/target-$1/vango/debug file meta
-	for file in "$dir"/deps/$2; do
-		[[ -e $file ]] || continue
-		meta=${file##*/}
-		meta=${meta#lib}
-		meta=${meta#"$crate"-}
-		meta=${meta%%.*}
-		rm -rf "$dir/.fingerprint/$meta.json" "$dir/incremental/$crate-$meta" "$dir"/deps/*"$crate-$meta"*
-	done
+    local dir=$scratch/target-$1/vango/debug file meta
+    for file in "$dir"/deps/$2; do
+        [[ -e $file ]] || continue
+        meta=${file##*/}
+        meta=${meta#lib}
+        meta=${meta#"$crate"-}
+        meta=${meta%%.*}
+        rm -rf "$dir/.fingerprint/$meta.json" "$dir/incremental/$crate-$meta" "$dir"/deps/*"$crate-$meta"*
+    done
 }
 
 for mode in stock dedup; do
-	vango $mode test --no-run > /dev/null
-	vango $mode build > /dev/null
+    vango $mode test --no-run >/dev/null
+    vango $mode build >/dev/null
 done
 for _ in $(seq "$runs"); do
-	for mode in stock dedup; do
-		wipe $mode "*$crate-*"
-		echo "test $mode $(vango $mode test --no-run | cpu)"
-	done
-	for mode in stock dedup; do
-		# The unit-test binary is the crate's one output without an extension.
-		for file in "$scratch/target-$mode/vango/debug/deps/$crate"-*; do
-			[[ ${file##*/} == *.* ]] || wipe $mode "${file##*/}"
-		done
-		echo "test-bin $mode $(vango $mode test --no-run | cpu)"
-	done
-	for mode in stock dedup; do
-		wipe $mode "lib$crate-*.rlib"
-		echo "build $mode $(vango $mode build | cpu)"
-	done
+    for mode in stock dedup; do
+        wipe $mode "*$crate-*"
+        echo "test $mode $(vango $mode test --no-run | cpu)"
+    done
+    for mode in stock dedup; do
+        # The unit-test binary is the crate's one output without an extension.
+        for file in "$scratch/target-$mode/vango/debug/deps/$crate"-*; do
+            [[ ${file##*/} == *.* ]] || wipe $mode "${file##*/}"
+        done
+        echo "test-bin $mode $(vango $mode test --no-run | cpu)"
+    done
+    for mode in stock dedup; do
+        wipe $mode "lib$crate-*.rlib"
+        echo "build $mode $(vango $mode build | cpu)"
+    done
 done

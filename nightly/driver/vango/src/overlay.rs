@@ -420,7 +420,7 @@ impl Cut<'_> {
 		item.attrs.extend(attrs);
 	}
 
-	fn parse(&mut self, source: String) -> Result<Vec<Box<ast::Item>>, Refusal> {
+	fn parse(&mut self, source: String) -> Result<ThinVec<Box<ast::Item>>, Refusal> {
 		self.snippets += 1;
 		let name = FileName::Custom(format!("vango overlay {}", self.snippets));
 		let mut parser =
@@ -429,7 +429,7 @@ impl Cut<'_> {
 					diags.into_iter().for_each(|d| d.cancel());
 					format!("parsing generated items: {source}")
 				})?;
-		let mut items = Vec::new();
+		let mut items = ThinVec::new();
 		loop {
 			match parser.parse_item(ForceCollect::No, AllowConstBlockItems::No) {
 				Ok(Some(item)) => items.push(item),
