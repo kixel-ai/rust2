@@ -30,13 +30,13 @@ use std::hash::Hasher;
 
 use rust2_ir::StableHasher;
 
-use crate::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
-use crate::c::{deprecation, indent_by, strip_refs};
-use crate::doc;
 use crate::ir::{
 	Access, Collection, Family, Function, FutureOutput, Int, Literal, On, Order, Param, Receiver, Traits, Type,
 };
 use crate::kotlin::rust_c;
+use rust2_c::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
+use rust2_c::doc;
+use rust2_c::header::{deprecation, indent_by, strip_refs};
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
 /// The `rust2_std` package's module, which the export writes beside its own for rust2's tests,
@@ -325,12 +325,12 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	for name in g.classes.values() {
 		g.names.insert(name.clone(), "a type".to_string());
 	}
-	g.locked = crate::lock::types(abi, &g.classes);
+	g.locked = rust2_c::keys::types(abi, &g.classes);
 	g.write();
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
-	g.glue.push_str(&crate::abi::holder_fn(&g.holders));
+	g.glue.push_str(&rust2_c::abi::holder_fn(&g.holders));
 	let p = &abi.prefix;
 	let registry: String = g.types.iter().map(|t| format!("\t\t{t},\n")).collect();
 	let consts: String = g
@@ -464,7 +464,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\tif _std.ABI != {std_abi}:\n\
 		\t\traise _ImportError(f\"{p}.py needs rust2_std of std ABI {std_abi}, not {{_std.ABI}}\")\n\
 		_PENDING = _n.PENDING\n\n\n",
-		std_abi = crate::glue::STD_ABI,
+		std_abi = rust2_c::glue::STD_ABI,
 	);
 	body.insert_str(0, &head);
 	if body.contains("@_deprecated(") {
@@ -1021,7 +1021,7 @@ impl<'a> Gen<'a> {
 	fn converter(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		let c = self.c_struct(ty);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let (held, made): (Vec<Type>, Vec<Type>) = match strip_refs(ty) {
 			Type::Option(inner) => (vec![*inner], vec![abi.options[&c].clone()]),
 			Type::List(_, elem) => (vec![*elem], vec![abi.lists[&c].clone()]),
@@ -1192,7 +1192,7 @@ impl<'a> Gen<'a> {
 	fn exception_class(&mut self, name: &str, ty: &Type) {
 		let py = self.py_ty(ty);
 		let abi = self.abi;
-		let key = crate::lock::error_key(abi, ty);
+		let key = rust2_c::keys::error_key(abi, ty);
 		let ty = strip_box(&strip_refs(ty));
 		// The Rust type, its variants' names, how `__new__` picks the subclass of `error`, and
 		// what the class declares for type checkers besides each subclass.
@@ -1481,7 +1481,7 @@ impl<'a> Gen<'a> {
 	/// `__str__` from `Display`, `__repr__` from `Debug`, a static `default` from
 	/// `Default`, and `clone`, `__eq__`, and `__hash__` from `Hash` for an object.
 	fn traits(&mut self, ty: &Type, c: &str, t: Traits, body: &mut Body) {
-		let c_ = crate::abi::stem(c);
+		let c_ = rust2_c::abi::stem(c);
 		let bare = self.bare(c).to_string();
 		let class = self.class(c);
 		let object = matches!(ty, Type::Object(_));
@@ -1539,17 +1539,17 @@ impl<'a> Gen<'a> {
 		};
 		let shown = self.abi.api.shown(ty);
 		if t.display {
-			crate::lock::trait_member(&mut self.locked, shown, "Display", "__str__");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Display", "__str__");
 			unary(self, "to_string", "__str__", "", "rt::text_out(ret)".to_string());
 			body.native.push("\tdef __str__(self) -> _str: ...\n".to_string());
 		}
 		if t.debug {
-			crate::lock::trait_member(&mut self.locked, shown, "Debug", "__repr__");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Debug", "__repr__");
 			unary(self, "debug", "__repr__", "", "rt::text_out(ret)".to_string());
 			body.native.push("\tdef __repr__(self) -> _str: ...\n".to_string());
 		}
 		if object && t.clone {
-			crate::lock::trait_member(&mut self.locked, shown, "Clone", "clone");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Clone", "clone");
 			let lower = self.lower(ty, "ret");
 			let docs = "A new handle to a clone.";
 			unary(self, "clone", "clone", docs, lower);
@@ -1560,7 +1560,7 @@ impl<'a> Gen<'a> {
 		// An opaque value compares through Rust, as an object does; a record compares its
 		// fields, as `record_class` writes.
 		if (object || opaque) && t.eq {
-			crate::lock::trait_member(&mut self.locked, shown, "PartialEq", "__eq__");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "PartialEq", "__eq__");
 			let other = match object {
 				true => self.lift(
 					&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone())),
@@ -1630,12 +1630,12 @@ impl<'a> Gen<'a> {
 		}
 		// Rust's `Hash` makes it hashable again, agreeing with its `__eq__`.
 		if (object || opaque) && t.hash {
-			crate::lock::trait_member(&mut self.locked, shown, "Hash", "__hash__");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Hash", "__hash__");
 			unary(self, "hash", "__hash__", "", "rt::uint_out(ret)".to_string());
 			body.native.push("\tdef __hash__(self) -> _int: ...\n".to_string());
 		}
 		if t.default {
-			crate::lock::trait_member(&mut self.locked, shown, "Default", "default");
+			rust2_c::keys::trait_member(&mut self.locked, shown, "Default", "default");
 			let lower = self.lower(ty, "ret");
 			let docs = "Rust's `Default`.";
 			let d = Direct {
@@ -1787,7 +1787,7 @@ impl<'a> Gen<'a> {
 		let fields: Vec<Slot> = (record.fields.iter().zip(&data))
 			.map(|(f, name)| Slot {
 				name: {
-					crate::lock::field(&mut self.locked, &record.shown, &f.name, name);
+					rust2_c::keys::field(&mut self.locked, &record.shown, &f.name, name);
 					name.clone()
 				},
 				ty: self.py_field(&f.ty),
@@ -1861,7 +1861,7 @@ impl<'a> Gen<'a> {
 			// An `Enum`'s members have these.
 			self.methods(&e.methods, (&ty, &owner, &rust), &data, &["name", "value"], &mut body);
 			for (v, member) in e.variants.iter().zip(&data) {
-				crate::lock::variant(&mut self.locked, &e.shown, &v.name, &format!("{name}.{member}"));
+				rust2_c::keys::variant(&mut self.locked, &e.shown, &v.name, &format!("{name}.{member}"));
 			}
 			let entries: String = (e.variants.iter().zip(&data))
 				.map(|(v, member)| format!("\t{member} = {}\n", v.discriminant))
@@ -1881,7 +1881,7 @@ impl<'a> Gen<'a> {
 		// Each variant's class, and its fields, which on an instance hide the enum's members.
 		let vnames = variant_classes(&e.variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>());
 		for (variant, vname) in e.variants.iter().zip(&vnames) {
-			crate::lock::variant(&mut self.locked, &e.shown, &variant.name, &format!("{name}.{vname}"));
+			rust2_c::keys::variant(&mut self.locked, &e.shown, &variant.name, &format!("{name}.{vname}"));
 		}
 		// A field yields to a member its traits made, as a method does, and to a variant's class,
 		// which a name of no case, such as `名`, spells alike.
@@ -1916,7 +1916,7 @@ impl<'a> Gen<'a> {
 			let fields: Vec<Slot> = (variant.fields.iter().zip(names))
 				.map(|(f, name)| Slot {
 					name: {
-						crate::lock::variant_field(&mut self.locked, &e.shown, &variant.name, &f.name, name);
+						rust2_c::keys::variant_field(&mut self.locked, &e.shown, &variant.name, &f.name, name);
 						name.clone()
 					},
 					ty: self.py_field(&f.ty),
@@ -2012,7 +2012,7 @@ impl<'a> Gen<'a> {
 		let callback = &abi.api.callbacks[i];
 		self.on = callback.on;
 		let c = abi.callback(i);
-		let c_ = crate::abi::stem(&c);
+		let c_ = rust2_c::abi::stem(&c);
 		let name = self.class(&c);
 		let rust = callback.path.join("::");
 		self.register(&c, name.clone());
@@ -2030,7 +2030,7 @@ impl<'a> Gen<'a> {
 			abi::underscored,
 		);
 		for (n, (method, member)) in callback.methods.iter().zip(named).enumerate() {
-			crate::lock::function(&mut self.locked, method, &member);
+			rust2_c::keys::function(&mut self.locked, method, &member);
 			let params: Vec<String> = std::iter::once("self".to_string())
 				.chain(
 					param_names(&method.params)
@@ -2288,7 +2288,7 @@ impl<'a> Gen<'a> {
 			// As the record named it, apart from its traits' members.
 			doc::Target::Field(i, n) => {
 				let record = &abi.api.records[i];
-				let key = crate::lock::field_key(&record.shown, &record.fields[n].name);
+				let key = rust2_c::keys::field_key(&record.shown, &record.fields[n].name);
 				(
 					"attr",
 					format!("{}.{}", owner(doc::Owner::Record(i)), self.locked.get(&key)?),
@@ -2299,7 +2299,7 @@ impl<'a> Gen<'a> {
 				self.locked.get(&format!("const {}", c.path.join("::")))?.clone(),
 			),
 			doc::Target::Function(of, f) => {
-				let member = self.locked.get(&crate::lock::function_key(f))?;
+				let member = self.locked.get(&rust2_c::keys::function_key(f))?;
 				let role = match f.access {
 					Access::Field { .. } | Access::Const => "attr",
 					_ => "meth",
@@ -2345,7 +2345,7 @@ impl<'a> Gen<'a> {
 				thrown
 			}
 		};
-		crate::lock::exception(&mut self.locked, self.abi, e, &py, &thrown);
+		rust2_c::keys::exception(&mut self.locked, self.abi, e, &py, &thrown);
 		thrown
 	}
 
@@ -2514,7 +2514,7 @@ impl<'a> Gen<'a> {
 			_ => member.to_string(),
 		};
 
-		crate::lock::function(&mut self.locked, function, &member);
+		rust2_c::keys::function(&mut self.locked, function, &member);
 		// Its Python name, which a failed check's error names the call by.
 		let host = match &owner_c {
 			Some(c) => format!("{}.{member}", self.class(c)),
@@ -3338,7 +3338,7 @@ mod tests {
 	#[test]
 	fn std_abi_matches() {
 		assert!(
-			super::STD.contains(&format!("\nABI = {}\n", crate::glue::STD_ABI)),
+			super::STD.contains(&format!("\nABI = {}\n", rust2_c::glue::STD_ABI)),
 			"runtime/std.py's ABI is not rust2_std::ABI"
 		);
 	}

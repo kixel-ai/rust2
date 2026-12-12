@@ -7,10 +7,14 @@ mod feature;
 mod harness;
 mod layout;
 mod link;
+mod lock;
+mod manifest;
+mod package;
 mod process;
 mod profile;
 mod rustc;
 mod script;
+mod source;
 mod toolchain;
 mod unit;
 mod workspace;
@@ -27,6 +31,7 @@ use clap::{Args, Parser, Subcommand};
 use crate::{
 	config::Config,
 	feature::Request,
+	package::PackageId,
 	profile::Profiles,
 	toolchain::Toolchain,
 	unit::{Command as UnitCommand, Graph},
@@ -69,6 +74,12 @@ enum Command {
 		/// The command whose graph to print: `build`, `check`, or `test`.
 		#[arg(long, default_value = "build")]
 		of: String,
+	},
+	/// Print the package graph vango read, in the shape of `cargo metadata`.
+	Metadata {
+		/// The workspace or package manifest to read.
+		#[arg(long)]
+		manifest_path: Option<PathBuf>,
 	},
 }
 
@@ -165,6 +176,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
 			println!("{}", serde_json::to_string(&exec::unit_graph(&session))?);
 			Ok(ExitCode::SUCCESS)
 		}
+		Command::Metadata { manifest_path } => {
+			let cwd = env::current_dir()?;
+			// The configuration refuses tables that would change where packages come from.
+			Config::load(&cwd)?;
+			let workspace = Workspace::load(manifest_path.as_deref(), &cwd)?;
+			println!("{}", serde_json::to_string(&workspace.metadata())?);
+			Ok(ExitCode::SUCCESS)
+		}
 	}
 }
 
@@ -178,8 +197,7 @@ fn build(common: Common, command: UnitCommand) -> Result<ExitCode> {
 fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let cwd = env::current_dir()?;
 	let config = Config::load(&cwd)?;
-	let cargo = env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from);
-	let workspace = Workspace::load(&cargo, common.manifest_path.as_deref())?;
+	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd)?;
 	// clippy-driver turns off MIR optimizations, so a release build through it is not a release build.
 	if common.release && config.lint_driver.is_some() {
 		anyhow::bail!("vango does not run `RUSTC_WORKSPACE_WRAPPER` in `--release`; unset it for release builds");
@@ -231,7 +249,7 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 }
 
 /// Packages to build: `-p`, `--workspace`, the member containing `cwd`, or the default members.
-fn select(workspace: &Workspace, common: &Common, cwd: &Path) -> Result<Vec<cargo_metadata::PackageId>> {
+fn select(workspace: &Workspace, common: &Common, cwd: &Path) -> Result<Vec<PackageId>> {
 	if common.workspace {
 		return Ok(workspace.members.clone());
 	}
@@ -249,7 +267,7 @@ fn select(workspace: &Workspace, common: &Common, cwd: &Path) -> Result<Vec<carg
 		&& let Some(id) = workspace
 			.members
 			.iter()
-			.find(|id| workspace.package(id).manifest_path.as_std_path() == manifest)
+			.find(|id| workspace.package(id).manifest_path == manifest)
 	{
 		return Ok(vec![id.clone()]);
 	}

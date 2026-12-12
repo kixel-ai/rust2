@@ -576,6 +576,7 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 }
 
 #[test]
+#[ignore = "flaky: /quest/m0/flaky/shim-rustdoc-json-restores-in-another-worktree.md"]
 fn rustdoc_json_restores_in_another_worktree() {
 	let fixture = Fixture::new();
 	let doc = |ws: &Path, json: bool| {

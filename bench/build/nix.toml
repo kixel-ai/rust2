@@ -1,0 +1,13 @@
+# What `just bench-nix` builds. Changing any of it is a corpus bump: land it on
+# its own so numbers on either side of it are not compared.
+
+# moq at its own pin. `packages` build in order, the second after the first,
+# each with moq's own release features (nix/overlay.nix). `hub` is the crate
+# root the edit scenario edits, and `bump` the `cargo update` arguments of the
+# lockfile scenario. nix.nix copies the packages' features and rustflags from
+# moq's nix/overlay.nix for cargo-mbx: recheck them on a rev bump.
+git = "https://github.com/moq-dev/moq"
+rev = "1a0f18616603d30f80480c8ee7197d3c1d5844eb"
+packages = ["moq-relay", "moq-cli"]
+hub = "rs/moq-net/src/lib.rs"
+bump = ["-p", "hyper", "--precise", "1.12.0"]

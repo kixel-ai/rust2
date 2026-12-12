@@ -7,8 +7,8 @@ use std::{
 	process::{Command, ExitCode},
 };
 
+use crate::package::TargetKind;
 use anyhow::{Context, Result};
-use cargo_metadata::TargetKind;
 
 use crate::{
 	Session,
@@ -55,7 +55,7 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 					.find(|l| l.unit == root)
 					.context("the test has no executable")?;
 				let exe = &launch.executable;
-				eprintln!("     Running {} ({})", unit.target.src_path, exe.display());
+				eprintln!("     Running {} ({})", unit.target.src_path.display(), exe.display());
 				let package = session.workspace.package(&unit.package);
 				let deps = views(session, outputs, unit);
 				let mut command = Command::new(exe);
