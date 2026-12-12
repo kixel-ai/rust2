@@ -88,8 +88,8 @@ func refusal(_ reason: String) -> Refusal {
 /// A refusal whose handle a move into `reasons` closed.
 func closedRefusal() -> Refusal {
 	let kept = refusal("z")
-	var moved = UniqueArray<TupleCounterRefusal>()
-	moved.append(TupleCounterRefusal(Counter.new("c", 3), kept))
+	var moved = UniqueArray<Tuple2<Counter, Refusal>>()
+	moved.append(Tuple2(Counter.new("c", 3), kept))
 	_ = try! reasons(moved, nil)
 	return kept
 }
@@ -473,32 +473,36 @@ func checks() {
 		let two = Counter.new("two", 2)
 		let three = Counter.new("three", 3)
 		// A list and an option holding a struct beside a class, whose handle each moves.
-		var pairs = UniqueArray<TupleCounterRefusal>()
-		pairs.append(TupleCounterRefusal(Counter.new("a", 1), refusal("x")))
+		var pairs = UniqueArray<Tuple2<Counter, Refusal>>()
+		pairs.append(Tuple2(Counter.new("a", 1), refusal("x")))
 		check(
-			try! reasons(pairs, TupleCounterRefusal(Counter.new("b", 2), refusal("y")))
+			try! reasons(pairs, Tuple2(Counter.new("b", 2), refusal("y")))
 				== "a refused: x, b refused: y",
 			"reasons moves a struct and a class out of a list and an option"
 		)
-		// Tuples C names alike, as a list and an array do, are each a struct of their own.
+		// Tuples C names alike, as a list and an array do, keep their own Swift types.
 		let fixed = try! Counter.new("h", (7 << 32) | 5).halves()
 		let listed = try! Counter.new("l", (7 << 32) | 5).halvesListed()
 		check(fixed._1.items == [5, 7] && listed._1 == [5, 7], "a list and an array beside a class cross apart")
 		check(try! fixed._0.get() == listed._0.get(), "each tuple keeps its class")
 		// As are a map Swift holds as a `Dictionary` and one it holds as pairs.
-		let sorted = try! namesSorted(TupleCounterVecTupleU32String_(Counter.new("m", 1), [2: "b", 1: "a"]))
+		let sorted = try! namesSorted(Tuple2(Counter.new("m", 1), [2: "b", 1: "a"]))
 		check(sorted._1.map(\.0) == [1, 2] && sorted._1.map(\.1) == ["a", "b"], "a Dictionary beside a class crosses sorted")
-		if let entries = try! namesListed(TupleCounterVecTupleU32String(Counter.new("n", 4), [(3, "c")])) {
+		if let entries = try! namesListed(Tuple2(Counter.new("n", 4), [(3, "c")])) {
 			check(entries._1.map(\.0) == [3] && entries._1.map(\.1) == ["c"], "pairs beside a class cross in an Option")
 			check(try! entries._0.get() == 4, "the Option's tuple keeps its class")
 		} else {
 			check(false, "namesListed returned nil for a tuple")
 		}
+		// Tuples of objects nest, each its arity's generic struct.
+		let regrouped = try! regroup(Tuple2(Counter.new("o", 8), Tuple2(Counter.new("i", 9), 3)))
+		check(regrouped._0 == 3 && regrouped._1._0 == 3, "a nested tuple's count crosses")
+		check(try! regrouped._1._1.get() == 9 && regrouped._2.get() == 8, "each nested tuple keeps its class")
 		// A class a move closed throws for each later call nesting it, and a protocol's
 		// member, which cannot throw, traps (the "witness" case).
 		let kept = closedRefusal()
-		var again = UniqueArray<TupleCounterRefusal>()
-		again.append(TupleCounterRefusal(Counter.new("d", 4), kept))
+		var again = UniqueArray<Tuple2<Counter, Refusal>>()
+		again.append(Tuple2(Counter.new("d", 4), kept))
 		do {
 			_ = try reasons(again, nil)
 			check(false, "reasons of a closed Refusal throws")
@@ -510,9 +514,9 @@ func checks() {
 		// A call that throws before Rust runs changes none of its arguments: it closes no
 		// class it would move, and writes back no value Rust would.
 		let live = refusal("live")
-		var mixed = UniqueArray<TupleCounterRefusal>()
-		mixed.append(TupleCounterRefusal(Counter.new("e", 5), live))
-		mixed.append(TupleCounterRefusal(Counter.new("f", 6), kept))
+		var mixed = UniqueArray<Tuple2<Counter, Refusal>>()
+		mixed.append(Tuple2(Counter.new("e", 5), live))
+		mixed.append(Tuple2(Counter.new("f", 6), kept))
 		check((try? reasons(mixed, nil)) == nil, "reasons of a closed Refusal beside a live one throws")
 		check(live.description == "refused: live", "a refused call leaves the class it would move open")
 		// Nor does it keep a callback it gave before the throw.

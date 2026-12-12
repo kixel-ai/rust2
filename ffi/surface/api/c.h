@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xef911abef7c8ced7ULL)
+#define API_CONTRACT ((uint64_t)0xb324e7b48994b5cfULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -413,6 +413,16 @@ typedef struct api_vec_tuple_string_u32 {
 	void *owner;
 } api_vec_tuple_string_u32;
 void api_vec_tuple_string_u32_free(api_vec_tuple_string_u32 vec);
+typedef struct api_tuple_u32_string {
+	uint32_t _0;
+	std_buf _1;
+} api_tuple_u32_string;
+typedef struct api_vec_tuple_u32_string {
+	const api_tuple_u32_string *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_u32_string;
+void api_vec_tuple_u32_string_free(api_vec_tuple_u32_string vec);
 typedef struct api_vec_u16 {
 	const uint16_t *ptr;
 	size_t len;
@@ -550,6 +560,14 @@ typedef struct api_option_tuple_Counter_Refusal {
 	bool some;
 	api_tuple_Counter_Refusal value;
 } api_option_tuple_Counter_Refusal;
+typedef struct api_tuple_Counter_vec_tuple_u32_string {
+	api_Counter *_0;
+	api_vec_tuple_u32_string _1;
+} api_tuple_Counter_vec_tuple_u32_string;
+typedef struct api_option_tuple_Counter_vec_tuple_u32_string {
+	bool some;
+	api_tuple_Counter_vec_tuple_u32_string value;
+} api_option_tuple_Counter_vec_tuple_u32_string;
 typedef struct api_tuple_option_u32 {
 	api_option_u32 _0;
 } api_tuple_option_u32;
@@ -649,6 +667,14 @@ typedef struct api_tuple_Counter_bytes {
 	api_Counter *_0;
 	std_buf _1;
 } api_tuple_Counter_bytes;
+typedef struct api_tuple_Counter_u32 {
+	api_Counter *_0;
+	uint32_t _1;
+} api_tuple_Counter_u32;
+typedef struct api_tuple_Counter_tuple_Counter_u32 {
+	api_Counter *_0;
+	api_tuple_Counter_u32 _1;
+} api_tuple_Counter_tuple_Counter_u32;
 typedef struct api_tuple_Mark_bytes {
 	api_Mark *_0;
 	std_buf _1;
@@ -664,6 +690,10 @@ typedef struct api_tuple_bytes_u32 {
 	std_buf _0;
 	uint32_t _1;
 } api_tuple_bytes_u32;
+typedef struct api_tuple_u32_Counter {
+	uint32_t _0;
+	api_Counter *_1;
+} api_tuple_u32_Counter;
 typedef struct api_tuple_u32_option_Badge {
 	uint32_t _0;
 	api_Badge *_1;
@@ -2184,6 +2214,7 @@ API_MUST_USE api_Label api_Counter_into_label(api_Counter *self, api_option_Poin
 void api_Counter_rename(api_Counter *self, std_buf name, std_status *status);
 void api_Counter_split(api_Counter *self, uint64_t at, api_Counter **out0, api_Counter **out1, std_status *status);
 void api_Counter_halves(api_Counter *self, api_Counter **out0, api_vec_u32 *out1, std_status *status);
+void api_Counter_halves_listed(api_Counter *self, api_Counter **out0, api_vec_u32 *out1, std_status *status);
 bool api_Counter_is(const api_Counter *self, std_buf name, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_Point(std_buf name, api_Point from);
 API_MUST_USE api_Counter *api_Counter_seeded_Counter(std_buf name, const api_Counter *from, std_status *status);
@@ -2642,6 +2673,9 @@ API_MUST_USE std_poll api_after_counter_start(const api_Counter *counter, std_fo
 API_MUST_USE std_poll api_after_counter_poll(api_after_counter_future *future, std_waker waker, uint64_t *out);
 void api_after_counter_future_free(api_after_counter_future *future);
 api_Stage api_advance(api_Stage stage);
+void api_names_sorted(api_tuple_Counter_vec_tuple_u32_string named, api_Counter **out0, api_vec_tuple_u32_string *out1, std_status *status);
+API_MUST_USE api_option_tuple_Counter_vec_tuple_u32_string api_names_listed(api_option_tuple_Counter_vec_tuple_u32_string named, std_status *status);
+void api_regroup(api_tuple_Counter_tuple_Counter_u32 outer, uint32_t *out0, api_tuple_u32_Counter *out1, api_Counter **out2, std_status *status);
 void api_only(api_Counter *counter, api_Counter **out0, std_status *status);
 void api_widths(uint64_t n, uint8_t *out0, int16_t *out1, uint32_t *out2, uint64_t *out3);
 API_MUST_USE bool api_divide(uint64_t a, uint64_t b, uint64_t *out0, uint64_t *out1, api_Error *err);

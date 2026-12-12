@@ -356,7 +356,7 @@ an item's docs may change. The check runs once, on the API every language is gen
 it compares C's names and the C++, Kotlin, Python, Swift, Go, and TypeScript generators' own
 public names. Each table holds the names its binding declares: a function, type, constant,
 field, variant, a variant's field, exception class, the member a std trait exports, and in C
-and Swift a tuple's struct, keyed by kind and Rust path, as `type api::Point / field x` and
+a tuple's struct, keyed by kind and Rust path, as `type api::Point / field x` and
 `type api::Point / Clone`. A clash that renames a kept class, function, or member reports its language
 and old and new names at the item's span. An error type's exception class is known by its
 error type and the type the language holds it as, since Kotlin's `UShortArray` and
@@ -1474,8 +1474,8 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   fails to compile. An `Arc<T>` of one is its type: returned, an object sharing the `Arc`,
   which refuses `&mut self` and a move with a `CheckError`; taken, `borrowing`, as Rust
   shares an `Arc`'s object or moves an owned one's value into a new `Arc` once, after which
-  a call on it throws. A tuple holding one is a generated struct, `TupleStringCounter`, whose
-  fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
+  a call on it throws. A tuple holding one is a generated generic struct per arity, such as
+  `Tuple2<String, Counter>`, whose fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
   `UniqueArray`. Since an optional holds one only by consuming it, an `Option<&T>` of one
   is an overload with and without it, labelled by its name, as a defaulted argument is:
   `clamped()`, `clamped(low:)`, `clamped(high:)` and `clamped(low:high:)`, up to two per

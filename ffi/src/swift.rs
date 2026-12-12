@@ -82,6 +82,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		holders: BTreeMap::new(),
 		payload: String::new(),
 		fixed: BTreeMap::new(),
+		tuples: BTreeMap::new(),
 	};
 	for name in g.classes.values() {
 		g.names.insert(name.clone(), "a type".to_string());
@@ -390,6 +391,9 @@ struct Gen<'a> {
 	payload: String,
 	/// The name of each `[T; N]` struct, by `N` and whether Swift cannot copy `T`.
 	fixed: BTreeMap<(usize, bool), String>,
+	/// The generic struct of each arity of tuple holding a value Swift cannot copy, such as
+	/// `Tuple2`.
+	tuples: BTreeMap<usize, String>,
 }
 
 impl<'a> Gen<'a> {
@@ -601,7 +605,10 @@ impl<'a> Gen<'a> {
 			Type::Tuple(elements) => match &elements[..] {
 				// Swift has no tuple of one: it is its element, which loses nothing.
 				[element] => self.sw(element),
-				elements if self.unique(ty) => self.class(&abi.tuple(elements)),
+				elements if self.unique(ty) => {
+					let types: Vec<String> = elements.iter().map(|e| self.sw(e)).collect();
+					format!("{}<{}>", self.tuples[&elements.len()], types.join(", "))
+				}
 				elements => {
 					let elements: Vec<String> = elements.iter().map(|e| self.sw(e)).collect();
 					format!("({})", elements.join(", "))
@@ -1021,7 +1028,7 @@ impl<'a> Gen<'a> {
 		let methods = (api.records.iter().flat_map(|r| &r.methods))
 			.chain(api.enums.iter().flat_map(|e| &e.methods))
 			.chain(api.objects.iter().flat_map(|o| &o.methods));
-		let mut tuples = BTreeMap::new();
+		let mut arities = BTreeSet::new();
 		for function in api.functions.iter().chain(methods) {
 			let types = (function.params.iter().map(|p| &p.ty))
 				.chain([&function.ok])
@@ -1032,26 +1039,16 @@ impl<'a> Gen<'a> {
 						&& elements.len() > 1
 						&& self.unique(ty)
 					{
-						tuples.insert(abi.tuple(elements), elements.clone());
+						arities.insert(elements.len());
 					}
 				});
 			}
 		}
-		// Before the tuples, whose fields may name an array's struct.
 		for (n, unique) in self.fixed_arrays() {
 			self.fixed_array(n, unique);
 		}
-		// Each named before any is written, since one tuple's fields may name another.
-		for c in tuples.keys() {
-			let name = self.claim(&self.class(c), &[], format!("the tuple `{c}`"));
-			self.locked.insert(
-				format!("tuple {}", abi.spell(&Type::Tuple(tuples[c].clone()))),
-				name.clone(),
-			);
-			self.classes.insert(c.clone(), name);
-		}
-		for (c, elements) in &tuples {
-			self.tuple(c, elements);
+		for n in arities {
+			self.tuple(n);
 		}
 		for (c, n) in &abi.arrays {
 			// Its bytes inline, in C's struct, as `InlineArray` would hold them from macOS 26.
@@ -1184,28 +1181,24 @@ impl<'a> Gen<'a> {
 		self.types.push_str(&code);
 	}
 
-	/// The struct of a tuple holding an object's struct, which a Swift tuple cannot hold:
-	/// its fields `_0`, `_1`, ... are the tuple's elements.
-	fn tuple(&mut self, c: &str, elements: &[Type]) {
-		let name = self.class(c);
-		let types: Vec<String> = elements.iter().map(|e| self.sw(e)).collect();
-		let fields: String = (types.iter().enumerate())
-			.map(|(n, sw)| format!("\tpublic var _{n}: {sw}\n"))
-			.collect();
-		let params: Vec<String> = (elements.iter().zip(&types).enumerate())
-			.map(|(n, (e, sw))| format!("_ _{n}: {}{sw}", self.ownership(e)))
-			.collect();
-		let assigns: String = (0..elements.len()).map(|n| format!("\t\tself._{n} = _{n}\n")).collect();
-		let shown: Vec<&str> = types.iter().map(|t| t.trim_start_matches("Swift.")).collect();
-		let sendable = match self.sendable(&Type::Tuple(elements.to_vec())).is_empty() {
-			true => "",
-			false => ", Sendable",
-		};
+	/// The generic struct of a tuple of `n` elements holding a value Swift cannot copy, which
+	/// a Swift tuple cannot hold: its fields `_0`, `_1`, ... are the tuple's elements. One per
+	/// arity, as the runtime's `Option` is one for every element, so no two tuples' structs
+	/// can clash.
+	fn tuple(&mut self, n: usize) {
+		let name = self.claim(&format!("Tuple{n}"), &[], format!("the tuple of {n}"));
+		self.tuples.insert(n, name.clone());
+		let generics: Vec<String> = (0..n).map(|i| format!("T{i}: ~Copyable")).collect();
+		let fields: String = (0..n).map(|i| format!("\tpublic var _{i}: T{i}\n")).collect();
+		let params: Vec<String> = (0..n).map(|i| format!("_ _{i}: consuming T{i}")).collect();
+		let assigns: String = (0..n).map(|i| format!("\t\tself._{i} = _{i}\n")).collect();
+		let sendable: Vec<String> = (0..n).map(|i| format!("T{i}: Swift.Sendable & ~Copyable")).collect();
 		let _ = write!(
 			self.types,
-			"/// The tuple `({})`, as a struct, since it holds a value Swift cannot copy. Frozen, so\n/// another module may move each element out.\n@frozen public struct {name}: ~Copyable{sendable} {{\n{fields}\n\tpublic init({}) {{\n{assigns}\t}}\n}}\n\n",
-			shown.join(", "),
-			params.join(", ")
+			"/// A Rust tuple of {n} elements, as a struct, since one holds a value Swift cannot copy.\n/// Frozen, so another module may move each element out.\n@frozen public struct {name}<{}>: ~Copyable {{\n{fields}\n\tpublic init({}) {{\n{assigns}\t}}\n}}\n\nextension {name}: Swift.Sendable where {} {{}}\n\n",
+			generics.join(", "),
+			params.join(", "),
+			sendable.join(", ")
 		);
 	}
 

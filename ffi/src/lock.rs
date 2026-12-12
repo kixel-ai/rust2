@@ -1389,8 +1389,8 @@ mod tests {
 		now.functions.push(function);
 		let abi = Abi::new(&now, "lock");
 		let new = crate::swift::generate(&abi, "lock", 0).unwrap();
-		let key = "tuple (A_B, u64)";
-		assert_ne!(old.names[key], new.names[key]);
+		// Swift's generic tuple structs have no per-tuple name to rename.
+		assert!(!old.names.contains_key("tuple (A_B, u64)"));
 		let structural = breaks(&base, crate::abi::RULES, &now, "lock");
 		assert_eq!(structural.len(), 1);
 		assert!(structural[0].what.contains("its C name"));
