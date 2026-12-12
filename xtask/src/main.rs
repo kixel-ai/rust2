@@ -185,7 +185,9 @@ fn fix(repo: &Repo) -> Result<()> {
 	scripts.sort();
 	run(repo.command(Toolchain::Stable, "shfmt")?.arg("-w").args(&scripts))?;
 	run(repo.command(Toolchain::Stable, "taplo")?.arg("format"))?;
-	run(repo.command(Toolchain::Stable, "nixfmt")?.arg("flake.nix"))?;
+	run(repo
+		.command(Toolchain::Stable, "nixfmt")?
+		.args(["flake.nix", "bench/build/nix.nix"]))?;
 	// Each workspace's manifests, every member's at once.
 	for workspace in [None, Some("nightly")] {
 		run(repo.cargo(Toolchain::Stable)?.args(["shear", "--fix"]).args(workspace))?;
@@ -201,6 +203,8 @@ fn fix(repo: &Repo) -> Result<()> {
 		"rust2-std",
 		"-p",
 		"rust2-ir",
+		"-p",
+		"rust2-c",
 		"-p",
 		"rust2-step",
 		"-p",

@@ -6,16 +6,14 @@ C's type checker refuses a borrow of one referent type where a `_ref` twin takes
 
 ## Plan
 
-- Settle the shape below, then generate it in `ffi/src/abi.rs` (`Ty`), `c.rs`, and `glue.rs`, with `rt` mirrors where a type is shared across libraries (`ffi/std/refs.rs`, `ffi/runtime/std.h`).
+Decided 2026-12-12 (maintainer):
+
+- ✅ C borrowed refs get one wrapper struct per borrowed type, so the C compiler catches every mix-up; this matches the maintainer's new-type preference: `std_str_ref` and a new `std_bytes_ref` for `[u8]` in `std.h`, and distinct `<prefix>_<T>_ref` and `<prefix>_<T>_mut` structs per object in each export's header (rejected: one generic ref; a bytes type alone; a runtime kind tag in `std_ref`).
+- Each struct wraps one `std_ref`, as `std_str_ref { std_ref bytes; }` does, so every use still checks `node` and `epoch_and_kind` against the lender and a use after free stays `STD_STATUS_OUTLIVED`; the layout and ABI stay `std_ref`'s.
+
+- Generate the per-type structs in `ffi/c/src/abi.rs` (`Ty`), `header.rs`, and `glue.rs`, with `rt` mirrors where a type is shared across libraries (`ffi/std/refs.rs`, `ffi/c/runtime/std.h`).
 - `<T>_as_ref`, `<T>_as_mut`, every twin, and every std trait twin take and return the typed form. `.bytes`-style fields convert only where Rust converts implicitly (`&str` to `&[u8]`).
 - Add an `api_c` check that each mix-up fails to compile, as `str_ref_typed` in `ffi/tests/fixtures.rs` does for `std_str_ref`.
-
-## Waiting
-
-- Maintainer: How should C type a borrow by its referent?
-  - One wrapper struct per type (Recommended) - `std_bytes_ref` in `std.h` for `[u8]`, and `<T>_ref`/`<T>_mut` structs per object in each export's header, each wrapping one `std_ref`; C's compiler refuses every mix-up, and the layout and ABI stay `std_ref`'s
-  - `std_bytes_ref` only - closes the bytes-as-object case C can now choose bytes for, but keeps object-to-object mix-ups
-  - A runtime kind tag in `std_ref` - checks each use instead, but C's types stay untyped, and a type id must share `epoch_and_kind`'s word with the epoch
 
 ## Related
 
