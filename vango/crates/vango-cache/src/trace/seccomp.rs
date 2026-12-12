@@ -147,6 +147,19 @@ impl Trace {
 	/// filter already on this process holds a listener, and the supervisor may read a child's memory. A
 	/// caller picks traced or untraced execution from this once, at setup.
 	pub fn probe() -> io::Result<()> {
+		// Before 5.8 a listener never reports that no process holds its filter, so the supervisor could
+		// not tell when to stop, and before 5.5 it cannot let a syscall continue.
+		let release = rustix::system::uname();
+		let release = release.release().to_string_lossy();
+		let mut version = release
+			.split(|c: char| !c.is_ascii_digit())
+			.map(|part| part.parse::<u32>());
+		if !matches!((version.next(), version.next()), (Some(Ok(major)), Some(Ok(minor))) if (major, minor) >= (5, 8)) {
+			return Err(io::Error::new(
+				io::ErrorKind::Unsupported,
+				format!("Linux {release} predates seccomp listeners that report an unused filter (5.8)"),
+			));
+		}
 		let filter = filter();
 		let (parent, child) = pair()?;
 		let child_fd = child.as_raw_fd();
@@ -367,10 +380,14 @@ fn supervise(socket: OwnedFd) -> io::Result<Reads> {
 				error: 0,
 				flags: libc::SECCOMP_USER_NOTIF_FLAG_CONTINUE as u32,
 			};
-			// SAFETY: `SEND` reads a `seccomp_notif_resp`. A stopped process that died meanwhile is `ENOENT`,
-			// which needs no answer.
-			unsafe {
-				libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SEND, &response);
+			// SAFETY: `SEND` reads a `seccomp_notif_resp`.
+			if unsafe { libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SEND, &response) } != 0 {
+				let error = io::Error::last_os_error();
+				// A stopped process that died meanwhile needs no answer. Any other failure would leave it
+				// stopped for good, so closing the listener fails its syscall instead.
+				if error.raw_os_error() != Some(libc::ENOENT) {
+					return Err(error);
+				}
 			}
 		} else if events.intersects(PollFlags::HUP | PollFlags::ERR) {
 			break;
