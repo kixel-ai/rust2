@@ -25,6 +25,22 @@ pub fn accept_armed(timeout: Duration, handshake: Handshake) -> impl Future<Outp
 	async move { accept.await.is_ok() }
 }
 
+/// Arm a timer `duration` from now whose waker panics once it fires, as a faulty executor's
+/// might, so the deadline's wake panics.
+pub fn arm_panicking(duration: Duration) {
+	struct Panics;
+	impl std::task::Wake for Panics {
+		fn wake(self: std::sync::Arc<Self>) {
+			panic!("the deadline's waker panicked");
+		}
+	}
+	let waker = std::task::Waker::from(std::sync::Arc::new(Panics));
+	let mut sleep = Box::pin(kio::clock::sleep(duration));
+	assert!(sleep.as_mut().poll(&mut std::task::Context::from_waker(&waker)).is_pending());
+	// Kept armed: dropping it would disarm its deadline.
+	std::mem::forget(sleep);
+}
+
 /// A deadline queue of the caller's own, which only `enter` makes the ambient clock.
 pub struct Queue(kio::clock::Deadlines);
 

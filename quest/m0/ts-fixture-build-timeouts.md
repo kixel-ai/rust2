@@ -15,8 +15,18 @@ against the test's own bound, though no test logic has run.
 
 ## Plan
 
-- Build every fixture's `differential` binary in one cargo invocation, under `quest gate`,
-  in a step every test waits on once, as `ffi`'s tests share `web()` through `TESTS.once`.
-  Each test then only runs its binary, and cargo's lock is held once.
+- Build every fixture's native `differential` binary in a step that runs under `quest gate`
+  and finishes before nextest starts, so no build counts against a test's 600 s bound. Each
+  test then only reads its finished binary: its `native_for` or `native` step replays from
+  the stamp the build left.
+- Combine only builds cargo can run as one invocation: the fixtures of the main fixture
+  workspace with the same profile flags and no features, in one `cargo build --package ...`.
+  Build the rest each in its own invocation, as the tests do today:
+  - `model`, `bindgen`, and `encoder`, from their own manifests (`model` with its
+    `getrandom` config, `encoder` with its own flags);
+  - `share`'s three feature builds (`call`, `pointer`, `unwritten`), each into its own
+    `scratch().join("share").join(feature)`, since one invocation would unify their features.
+- Keep the list of builds in one function that both the step and the tests read, so the
+  step can't leave a fixture out.
 - Keep nextest's bounds as they are: the fix takes the build out of the tests' time rather
   than loosening it.

@@ -4,8 +4,9 @@
 // so a deadline passes only when the script says. Each case is what kio's timers do natively:
 // an accept's deadline ends it with no handshake and no poll after its first, a handshake
 // before it wins and disarms it, and a cancelled accept leaves no timer behind.
-// Unloading the module clears its timer. A queue the caller enters stays the ambient clock
-// across calls, as it would natively, until its guard drops back to the module's own.
+// Unloading the module clears its timer, and a deadline whose wake panics leaves it able to
+// unload. A queue the caller enters stays the ambient clock across calls, as it would
+// natively, until its guard drops back to the module's own.
 // It runs on Node, Deno, or Bun from beside the binding, with RUST2_WASM naming the module,
 // and prints `ok`.
 
@@ -155,6 +156,30 @@ await settle();
 check(armed().join() === `${now + 1000}`, `the reloaded module armed ${armed()}`);
 await advance(1000);
 check(reloaded.state === false, `the reloaded accept did not expire: ${reloaded.state}`);
+
+// A deadline whose wake panics aborts the module, and leaves no call running behind it: the
+// module unloads, and one loaded again serves its timers.
+clock.armPanicking(secs(1));
+const [panicking] = [...timers];
+check(panicking !== undefined && timers.size === 1, `the panicking timer armed ${armed()}`);
+timers.delete(panicking![0]);
+now = panicking![1].at;
+let panicked = false;
+try {
+	panicking![1].run();
+} catch {
+	panicked = true;
+}
+check(panicked, "the deadline's panicking wake did not throw");
+try {
+	clock.unload();
+} catch (e) {
+	check(false, `the module did not unload after a panicking deadline: ${String(e)}`);
+}
+await clock.load(fs.readFileSync(process.env.RUST2_WASM!));
+const recovered = watch(clock.sleep(secs(1)));
+await advance(1000);
+check(recovered.state === undefined, `the reloaded sleep did not finish: ${String(recovered.state)}`);
 
 // A queue the caller keeps entered across calls takes the timers armed meanwhile, as its own
 // thread's ambient clock would natively, and once its guard drops, the module's clock serves

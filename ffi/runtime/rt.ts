@@ -1426,10 +1426,13 @@ function deadlined(): void {
 	inst.deadline = undefined;
 	if (!live()) return;
 	const m = enter();
-	s.d++;
-	w[`${inst.space}_deadline`]();
-	s.d--;
-	leave(m);
+	try {
+		s.d++;
+		w[`${inst.space}_deadline`]();
+		s.d--;
+	} finally {
+		leave(m);
+	}
 }
 
 /** The functions the module imports from `rust2`: the C functions of what JavaScript implements. */
