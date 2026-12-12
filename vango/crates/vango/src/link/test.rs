@@ -4,10 +4,7 @@ use super::{collected, response_file, shim_symbol, single_thread};
 
 #[test]
 fn response_files_unescape_like_rustc_writes_them() {
-	assert_eq!(
-		response_file("-o\n/a\\ b/out\nC:\\\\x\n"),
-		["-o", "/a b/out", "C:\\x"]
-	);
+	assert_eq!(response_file("-o\n/a\\ b/out\nC:\\\\x\n"), ["-o", "/a b/out", "C:\\x"]);
 }
 
 #[test]
@@ -25,7 +22,13 @@ fn only_lld_links_get_one_thread() {
 
 #[test]
 fn constructors_and_encapsulated_sections_are_collected() {
-	for name in [".init_array", ".init_array.00100", ".ctors", "linkme_SLICE", "__llvm_prf_cnts"] {
+	for name in [
+		".init_array",
+		".init_array.00100",
+		".ctors",
+		"linkme_SLICE",
+		"__llvm_prf_cnts",
+	] {
 		assert!(collected(name), "{name}");
 	}
 	for name in [".text", ".text.main", ".data.rel.ro", ".init_arrayx", ".rodata..L1", ""] {

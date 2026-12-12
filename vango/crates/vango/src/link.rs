@@ -100,7 +100,10 @@ pub fn route(session: &Session, layout: &Layout, plan: &Plan) -> Result<Option<(
 	if let Plan::Exec = plan {
 		env.insert(LINKER.into(), utf8(&real)?.to_owned());
 	}
-	Ok(Some((format!("linker={}", utf8(&trampoline_path(layout, &real))?), env)))
+	Ok(Some((
+		format!("linker={}", utf8(&trampoline_path(layout, &real))?),
+		env,
+	)))
 }
 
 /// Place the trampoline: a link to this executable named like the real linker, so rustc infers the
@@ -118,9 +121,13 @@ pub fn install(session: &Session, layout: &Layout) -> Result<()> {
 	let staged = path.with_extension("tmp");
 	let _ = fs::remove_file(&staged);
 	#[cfg(unix)]
-	std::os::unix::fs::symlink(&exe, &staged)?;
-	fs::rename(&staged, &path)?;
-	Ok(())
+	{
+		std::os::unix::fs::symlink(&exe, &staged)?;
+		fs::rename(&staged, &path)?;
+		Ok(())
+	}
+	#[cfg(not(unix))]
+	bail!("linker trampolines need symbolic links")
 }
 
 fn trampoline_path(layout: &Layout, real: &Path) -> PathBuf {
@@ -240,10 +247,7 @@ fn capture() -> Result<ExitCode> {
 		"a captured link must write to deps/"
 	);
 	let profile = deps.parent().context("deps/ has no parent")?;
-	let stem = out
-		.file_name()
-		.and_then(|n| n.to_str())
-		.context("non-UTF-8 output")?;
+	let stem = out.file_name().and_then(|n| n.to_str()).context("non-UTF-8 output")?;
 	let temporary = |path: &Path| {
 		path.strip_prefix(deps).is_ok_and(|rel| {
 			rel.components().count() > 1
@@ -276,7 +280,8 @@ fn capture() -> Result<ExitCode> {
 			continue;
 		}
 		let path = Path::new(arg);
-		if arg.ends_with(".o") && path.starts_with(deps) {
+		// rustc's own objects, including any it reused from the incremental cache.
+		if arg.ends_with(".o") && path.starts_with(profile) {
 			let name = format!("{stem}.vlink.{}.o", spec.len());
 			let kept = deps.join(&name);
 			let _ = fs::remove_file(&kept);
@@ -411,7 +416,9 @@ fn collected(name: &str) -> bool {
 
 /// An item of rustc's `__rustc` pseudo-crate: the allocator shim's entry points.
 fn shim_symbol(name: &str) -> bool {
-	(name.starts_with("_RNvCs") && name.contains("_7___rustc")) || name.starts_with("__rust_") || name.starts_with("__rg_")
+	(name.starts_with("_RNvCs") && name.contains("_7___rustc"))
+		|| name.starts_with("__rust_")
+		|| name.starts_with("__rg_")
 }
 
 /// Targets share a binary when they share a target triple, a panic strategy, every link flag, and the
@@ -546,7 +553,10 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 		for rlib in sections {
 			field(&mut hasher, rlib.as_os_str().as_encoded_bytes());
 		}
-		jobs.push((group, Some(format!("vango-tests-{}", &hasher.finalize().to_hex()[..16]))));
+		jobs.push((
+			group,
+			Some(format!("vango-tests-{}", &hasher.finalize().to_hex()[..16])),
+		));
 	}
 	for (index, reason) in isolations {
 		members[index].isolated = Some(reason);
@@ -612,7 +622,12 @@ fn launch(
 		.into_iter()
 		.filter(|dep| {
 			let unit = &graph.units[*dep];
-			matches!(unit.mode, Mode::Build) && unit.target.crate_types.iter().any(|t| *t == CrateType::Lib || *t == CrateType::RLib)
+			matches!(unit.mode, Mode::Build)
+				&& unit
+					.target
+					.crate_types
+					.iter()
+					.any(|t| *t == CrateType::Lib || *t == CrateType::RLib)
 		})
 		.map(|dep| built[dep].digest.to_hex().to_string())
 		.collect();
@@ -646,8 +661,8 @@ fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
 }
 
 fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
-	let spec: Spec = serde_json::from_slice(&fs::read(spec_path)?)
-		.with_context(|| format!("reading {}", spec_path.display()))?;
+	let spec: Spec =
+		serde_json::from_slice(&fs::read(spec_path)?).with_context(|| format!("reading {}", spec_path.display()))?;
 	let name = spec_path
 		.file_name()
 		.and_then(|n| n.to_str())
@@ -676,7 +691,10 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 	let mains = objects.iter().filter(|o| o.main).count();
 	let isolated = if mains != 1 {
 		Some(Isolation::Entry)
-	} else if objects.iter().any(|o| !o.shim() && o.defines.iter().any(|s| shim_symbol(s))) {
+	} else if objects
+		.iter()
+		.any(|o| !o.shim() && o.defines.iter().any(|s| shim_symbol(s)))
+	{
 		Some(Isolation::GlobalAllocator)
 	} else if objects.iter().any(|o| o.current_exe) {
 		Some(Isolation::CurrentExe)
@@ -752,13 +770,20 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Resul
 	for (symbol, defining) in &defined {
 		// A target defines what a crate it does not link defines.
 		for &index in &remaining {
-			let own = members[index].objects.iter().any(|o| !o.shim() && o.defines.contains(symbol));
+			let own = members[index]
+				.objects
+				.iter()
+				.any(|o| !o.shim() && o.defines.contains(symbol));
 			if own && defining.iter().any(|r| !links(index, &partial[*r])) {
 				isolated.entry(index).or_insert(Isolation::Symbol);
 			}
 		}
 		// Two such crates define one symbol, and no target links both.
-		if defining.len() > 1 && !remaining.iter().any(|i| defining.iter().all(|r| links(*i, &partial[*r]))) {
+		if defining.len() > 1
+			&& !remaining
+				.iter()
+				.any(|i| defining.iter().all(|r| links(*i, &partial[*r])))
+		{
 			for &index in &remaining {
 				if defining.iter().any(|r| links(index, &partial[*r])) {
 					isolated.entry(index).or_insert(Isolation::Symbol);
@@ -805,13 +830,8 @@ fn inspect_rlib(path: &Path) -> Result<Rlib> {
 			continue;
 		}
 		let (offset, size) = member.file_range();
-		let object = object::File::parse(cache.range(offset, size)).with_context(|| {
-			format!(
-				"parsing member {} of {}",
-				String::from_utf8_lossy(name),
-				path.display()
-			)
-		})?;
+		let object = object::File::parse(cache.range(offset, size))
+			.with_context(|| format!("parsing member {} of {}", String::from_utf8_lossy(name), path.display()))?;
 		let object = Object::from_file(&object)?;
 		section |= object.section;
 		defines.extend(object.defines);
@@ -857,7 +877,10 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		return Ok((exe, Origin::Fresh));
 	}
 	if let Some(restored) = context.cache.fetch(key, &inputs, deps)? {
-		ensure!(restored.files == [exe.clone()], "a cached link restored unexpected files");
+		ensure!(
+			restored.files == [exe.clone()],
+			"a cached link restored unexpected files"
+		);
 		let digest = files_digest(deps, &restored.files)?;
 		Stamp::write(&stamp, key, InputSet::default(), &restored.files, digest, Vec::new())?;
 		return Ok((exe, Origin::Cache));
@@ -883,7 +906,11 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	}
 	// Lay out the first target's flags, filling each gap between them with every target's objects
 	// (one allocator shim, each `main` renamed) and the union of their crates.
-	let mut shim = group.iter().find_map(|m| m.shim()).map(|o| o.path.clone()).filter(|_| unified.is_some());
+	let mut shim = group
+		.iter()
+		.find_map(|m| m.shim())
+		.map(|o| o.path.clone())
+		.filter(|_| unified.is_some());
 	let gaps: Vec<Vec<Vec<&Item>>> = group.iter().map(|m| m.gaps()).collect();
 	let mut args = Vec::new();
 	let mut gap = 0;
@@ -963,10 +990,7 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 	command.env("PATH", env::join_paths(path)?).env("LC_ALL", "C");
 	let invocation = crate::rustc::Invocation {
 		program: PathBuf::from(command.get_program()),
-		args: command
-			.get_args()
-			.map(|a| a.to_string_lossy().into_owned())
-			.collect(),
+		args: command.get_args().map(|a| a.to_string_lossy().into_owned()).collect(),
 		env: command
 			.get_envs()
 			.filter_map(|(k, v)| Some((k.to_str()?.to_owned(), v?.to_str()?.to_owned())))
@@ -975,7 +999,12 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 	};
 	let finished = crate::process::run(&invocation, &context.jobserver, |line| eprintln!("{line}"))?;
 	if !finished.status.success() {
-		bail!("linking failed with {}: {} {}", finished.status, invocation.program.display(), invocation.args.join(" "));
+		bail!(
+			"linking failed with {}: {} {}",
+			finished.status,
+			invocation.program.display(),
+			invocation.args.join(" ")
+		);
 	}
 	Ok(finished.cpu_time)
 }
@@ -1037,9 +1066,7 @@ fn patch_main<Elf: FileHeader<Endian = object::Endianness>>(data: &mut Vec<u8>, 
 		let symbol = symtab.sh_offset(endian).into() + (index * size_of::<Elf::Sym>()) as u64;
 		let strtab_index = symbols.string_section();
 		let strtab = sections.section(strtab_index)?;
-		let strings = strtab
-			.data(endian, &**data)?
-			.to_vec();
+		let strings = strtab.data(endian, &**data)?.to_vec();
 		let header = file.e_shoff(endian).into() + strtab_index.0 as u64 * u64::from(file.e_shentsize(endian));
 		(symbol, header, strings, endian, file.is_type_64())
 	};

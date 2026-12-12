@@ -210,7 +210,9 @@ fn test_targets_share_one_binary_unless_they_would_differ() {
 	let harness = Harness::new();
 	// A crate with a constructor that only some targets link.
 	let workspace = harness.root.join("Cargo.toml");
-	let manifest = fs::read_to_string(&workspace).unwrap().replace("\"optional\"]", "\"optional\", \"announcer\"]");
+	let manifest = fs::read_to_string(&workspace)
+		.unwrap()
+		.replace("\"optional\"]", "\"optional\", \"announcer\"]");
 	fs::write(&workspace, manifest).unwrap();
 	fs::create_dir_all(harness.root.join("announcer/src")).unwrap();
 	fs::write(
@@ -230,7 +232,8 @@ pub fn linked() {}
 	)
 	.unwrap();
 	let helper = harness.root.join("helper/Cargo.toml");
-	let manifest = fs::read_to_string(&helper).unwrap() + "\n[dev-dependencies]\nannouncer = { path = \"../announcer\" }\n";
+	let manifest =
+		fs::read_to_string(&helper).unwrap() + "\n[dev-dependencies]\nannouncer = { path = \"../announcer\" }\n";
 	fs::write(&helper, manifest).unwrap();
 	let status = fixture::cargo()
 		.args(["generate-lockfile", "--offline"])
@@ -275,8 +278,14 @@ static ANNOUNCE: extern "C" fn() = announce;
 #[test] fn constructed() {}
 "#,
 		),
-		("dup_a", "#[unsafe(no_mangle)] pub extern \"C\" fn vango_fixture_dup() -> u32 { 1 }\n#[test] fn a() { assert_eq!(vango_fixture_dup(), 1); }"),
-		("dup_b", "#[unsafe(no_mangle)] pub extern \"C\" fn vango_fixture_dup() -> u32 { 2 }\n#[test] fn b() { assert_eq!(vango_fixture_dup(), 2); }"),
+		(
+			"dup_a",
+			"#[unsafe(no_mangle)] pub extern \"C\" fn vango_fixture_dup() -> u32 { 1 }\n#[test] fn a() { assert_eq!(vango_fixture_dup(), 1); }",
+		),
+		(
+			"dup_b",
+			"#[unsafe(no_mangle)] pub extern \"C\" fn vango_fixture_dup() -> u32 { 2 }\n#[test] fn b() { assert_eq!(vango_fixture_dup(), 2); }",
+		),
 	] {
 		fs::write(tests.join(format!("{name}.rs")), source).unwrap();
 	}
@@ -346,6 +355,27 @@ static ANNOUNCE: extern "C" fn() = announce;
 	let restored = harness.vango(&["test", "--workspace"]);
 	assert_eq!(Harness::counts(&restored).2, 0);
 	assert_eq!(results(&restored.stdout), results(&cargo.stdout));
+
+	// Recorded links name this checkout's files, so another worktree restores them after this one is gone.
+	let mut harness = harness;
+	let second = harness.root.with_file_name("second");
+	let copied = Command::new("cp")
+		.arg("-r")
+		.arg(&harness.root)
+		.arg(&second)
+		.status()
+		.unwrap();
+	assert!(copied.success());
+	fs::remove_dir_all(second.join("target")).unwrap();
+	fs::remove_dir_all(&harness.root).unwrap();
+	harness.root = second;
+	let moved = harness.vango(&["test", "--workspace", "-v"]);
+	let stderr = String::from_utf8_lossy(&moved.stderr);
+	assert!(
+		stderr.contains("Cached compiling test `linked_a` of helper"),
+		"{stderr}"
+	);
+	assert_eq!(results(&moved.stdout), results(&cargo.stdout));
 }
 
 #[test]

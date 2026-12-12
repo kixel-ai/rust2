@@ -12,6 +12,8 @@ Worktrees on the same host share cache entries for workspace crates and registry
 
 Doctests compile and run when the tests run, uncached.
 
+On Linux, rustc's linker is a trampoline back into `vango`, which keeps lld to one thread (`-Wl,--threads=1` through a C compiler driver, `--threads=1` for lld itself) and leaves other linkers' defaults alone. A test target compiled to objects (no `lto` and no split debuginfo) with a C compiler driver as its linker does not link alone: its compile records its objects and link line, and `vango test` links every such target that shares a target, panic strategy, and link flags into one cached executable, `deps/vango-tests-<hash>`, whose `main` runs the target named by `VANGO_TEST_ID`. Each target keeps its own `main`, renamed, and the default allocator shim is linked once. A target links alone instead when it defines a `#[global_allocator]`, calls `std::env::current_exe`, carries constructors or linker-collected sections (C-identifier section names, as `linkme` uses), or defines a global symbol another target, or a crate it does not link, also defines. Targets linking a crate with constructors share a binary only with the others linking it. `<profile>/vango-tests.json` lists each test target's executable, `VANGO_TEST_ID`, why it links alone, and the digests of its binary, objects, and crates.
+
 `vango` supports Cargo configuration that changes a build: `[build]` `rustflags`, `incremental`, `target-dir`, `jobs`, `warnings`, `rustc`, and `rustdoc`; `[target]` `rustflags` and `linker`; `[env]`; `[profile]`; and their `CARGO_*` variables. Any other setting that would change a build, a `RUSTC_WRAPPER`, and cross-compiling are errors.
 
 ## Run the daemon
