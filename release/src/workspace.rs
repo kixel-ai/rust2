@@ -107,6 +107,8 @@ pub struct Dep {
 /// A packaged dependency on a publishable workspace member.
 pub struct PathDependency {
 	pub package: String,
+	/// The key the dependent renames it to.
+	pub rename: Option<String>,
 	pub req: VersionReq,
 	pub features: Vec<String>,
 }
@@ -491,17 +493,75 @@ impl Workspace {
 				.with_context(|| format!("{}'s requirement on {}", krate.name, dep.package))?;
 			edges.push(PathDependency {
 				package: target.name.clone(),
+				rename: dep.rename.clone(),
 				req,
-				features: dep.features.clone(),
+				features: effective_features(krate, dep),
 			});
 		}
 		Ok(edges)
 	}
 }
 
+/// The features a dependency is asked for: its own `features`, plus each the crate's `[features]`
+/// forward to it as `key/feature` or `key?/feature`, `key` being its rename or package name.
+fn effective_features(krate: &Crate, dep: &Dep) -> Vec<String> {
+	let key = dep.rename.as_deref().unwrap_or(&dep.package);
+	let forwarded = krate.features.values().flatten().filter_map(|item| {
+		let (name, feature) = item.split_once('/')?;
+		(name.strip_suffix('?').unwrap_or(name) == key).then_some(feature)
+	});
+	let mut features = dep.features.clone();
+	features.extend(forwarded.map(str::to_string));
+	features.sort();
+	features.dedup();
+	features
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn forwarded_features_reach_only_the_dependency_they_name() {
+		let dep = |package: &str, rename: Option<&str>, features: &[&str]| Dep {
+			package: package.into(),
+			rename: rename.map(Into::into),
+			req: "0.1".into(),
+			kind: "dev".into(),
+			optional: false,
+			default_features: true,
+			features: features.iter().map(|f| f.to_string()).collect(),
+			target: None,
+			path: true,
+		};
+		let krate = Crate {
+			name: "a".into(),
+			version: Version::new(0, 1, 0),
+			inherits_version: false,
+			dir: PathBuf::new(),
+			publish: true,
+			artifact: false,
+			deps: Vec::new(),
+			features: [
+				("x", vec!["b/one", "dep:b", "c/other"]),
+				("y", vec!["b?/two", "b/one", "bb/three"]),
+				("z", vec!["b"]),
+			]
+			.into_iter()
+			.map(|(k, v)| (k.to_string(), v.into_iter().map(String::from).collect()))
+			.collect(),
+			edition: "2024".into(),
+			rust_version: None,
+			links: None,
+			targets: BTreeSet::new(),
+		};
+		assert_eq!(
+			effective_features(&krate, &dep("b", None, &["own"])),
+			["one", "own", "two"]
+		);
+		assert_eq!(effective_features(&krate, &dep("beta", Some("bb"), &[])), ["three"]);
+		assert_eq!(effective_features(&krate, &dep("bb", None, &[])), ["three"]);
+	}
 
 	#[test]
 	fn strip_prefix_matches_whole_components() {

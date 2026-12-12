@@ -65,6 +65,24 @@ fn unit_index(plan: &Plan, slug: &str) -> Result<usize> {
 	Ok(selected)
 }
 
+/// Why no published version satisfies a dependency: its requirement, or the features it asks for.
+fn missing(entries: &[Entry], dep: &PathDependency) -> String {
+	let Some(newest) = entries
+		.iter()
+		.filter(|e| !e.yanked && dep.req.matches(&e.vers))
+		.max_by(|a, b| a.vers.cmp(&b.vers))
+	else {
+		return "none meets the requirement".to_string();
+	};
+	let lacking: Vec<&str> = dep
+		.features
+		.iter()
+		.filter(|f| !newest.supports(std::slice::from_ref(f)))
+		.map(String::as_str)
+		.collect();
+	format!("{} lacks feature(s) {}", newest.vers, lacking.join(", "))
+}
+
 fn apply_plan(
 	workspace: &Workspace,
 	index: &Index,
@@ -147,6 +165,17 @@ fn package(
 	let mut roots = BTreeMap::<_, BTreeSet<_>>::new();
 	for krate in order.iter().filter(|c| ships(&c.name)) {
 		for dep in edited.edges(krate)?.into_iter().chain(edited.dev_edges(krate)?) {
+			// A sibling outside the batch has nothing left to publish, so nothing could resolve it.
+			ensure!(
+				ships(&dep.package) || best(&dep).is_some(),
+				"{} depends on {} {}, which no published version provides: {}",
+				krate.name,
+				dep.rename
+					.as_ref()
+					.map_or(dep.package.clone(), |key| format!("{key} ({})", dep.package)),
+				dep.req,
+				missing(&published[&dep.package], &dep),
+			);
 			if !packaged_first.contains(dep.package.as_str())
 				&& let Some(entry) = best(&dep)
 			{
