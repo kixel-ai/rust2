@@ -15,7 +15,9 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   gates it behind a Cargo feature, supplies a safe implementation with the feature
   off and tests both builds in native CI. This is [AGENTS.md's](/AGENTS.md)
   exception to the configless rule; `std`, common crates and crates `rust2-wasm`
-  serves stay exempt under the [standing policy](/quest/m3/README.md). Moq owns the log and
+  serves stay exempt under the [standing policy](/quest/m3/README.md). The
+  model path this plan translates is not exempt, though `moq-net` as a whole
+  also ships through `rust2-wasm`. Moq owns the log and
   frame storage, forwards `moq-net/fast` to `kio/fast` and compares both paths.
   Rejected built-in TypeScript mappings of private layouts, compiler-supplied
   Rust replacements and wasm32-only twins. [Moq has no wasm32 CI](https://github.com/moq-dev/moq/issues/11103#issuecomment-7505735602).
