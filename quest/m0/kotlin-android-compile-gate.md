@@ -15,7 +15,7 @@ Design, if the decision below takes it:
 
 - The dev shell gains `android.jar` of `package.py`'s `ANDROID_COMPILE_SDK` as a fixed-output fetch of Google's platform archive (64 MB), exported as a path, and the nightly toolchain gains `i686-linux-android`, which the exporter checks the fixture against.
 - One gate test runs `package.py`'s `std_kotlin_classes` on the runtime's sources, and another exports the api fixture for `i686-linux-android` and compiles `api.kt` with the stand-in, sharing that compile with `api_android`.
-- `sh/dispatch.sh` declares both as needing `android.jar`, so a host without it (Windows, until `mise.windows.toml` carries it) refuses them by name.
+- Each test has its own prerequisite, so a host lacking one still runs the other: the runtime compile needs `android.jar`, and the `api.kt` compile, which runs against the host's JDK, needs only the Android target. `sh/dispatch.sh`'s `needs` takes a command on `PATH` or a host today, so it gains a form for an exported path, and a host without `android.jar` (Windows, until `mise.windows.toml` carries it) refuses the runtime compile by name.
 - Record what the two compiles add to `just test --only=ffi` in the PR.
 
 ## Waiting
