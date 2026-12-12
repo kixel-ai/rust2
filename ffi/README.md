@@ -684,8 +684,10 @@ still stands. A use through a `&mut` loan also enters it, counted in the lender'
 a direct use of the lender, which ends the loan, fails while one is in progress. A `&mut`'s
 own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, as
 `split_at_mut`'s, are used at once, and one passed twice is refused. A derived node is dead
-once a state it names moves on, which never moves back, so a scan frees dead ones no use holds
-when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
+once a state it names moves on, which never moves back, or once the thread it stays on exits
+(a `&T` of a value that is not `Sync`, or a `RefMut` of one that is not `Send`, unless that
+`RefMut` lent a borrow another thread may use), after which a use fails with
+`STD_STATUS_OUTLIVED`; a scan frees dead ones no use holds when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
 past its first batch, under four times the most ever live.
 
 The runtime's version is

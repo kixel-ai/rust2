@@ -831,9 +831,10 @@ fn churn() {
 }
 
 /// On each short-lived thread, `let s = &*src; let c: &(Cell<u32>, u32) = ..;` both as a `&T`
-/// of a value that is not `Sync` and as a `RefMut` of one that is not `Send`, from a lender
-/// that never moves on: once each thread exits, its nodes go back to the pool, so it never
-/// grows past what lives at once, and a borrow of an exited thread's is gone.
+/// of a value that is not `Sync` and as a `RefMut` of one that is not `Send`, which lends a
+/// `&T` staying on the thread too, from a lender that never moves on: once each thread exits,
+/// its nodes go back to the pool, so it never grows past what lives at once, and a borrow of
+/// an exited thread's is gone.
 #[test]
 fn exited_threads_give_back_their_nodes() {
 	let (cells, src) = (pair(), Sent(source().0));
@@ -844,6 +845,13 @@ fn exited_threads_give_back_their_nodes() {
 		let m = Ref::new_mut(cells.get(), 0, &[s.lends()], false);
 		assert_eq!(with(local, false, |c: &(Cell<u32>, u32)| c.0.get()), Ok(3));
 		assert_eq!(with_mut(m, |c: &mut (Cell<u32>, u32)| c.1), Ok(7));
+		// `&*m`, a `&T` that stays on this thread too, so `m`'s node need not outlive it.
+		let inner = {
+			// SAFETY: as in `with`.
+			let held = unsafe { m.hold(Use::Shared { sync: false }) }.unwrap();
+			Ref::new_local(m.ptr, 0, &[held.lends()], false)
+		};
+		assert_eq!(with(inner, false, |c: &(Cell<u32>, u32)| c.0.get()), Ok(3));
 		(local, m)
 	};
 	let (first, first_mut) = std::thread::spawn(lent).join().unwrap();

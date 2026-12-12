@@ -47,28 +47,33 @@ struct IdSlot {
 	exited: AtomicBool,
 }
 
-/// The id of the thread a use runs on: the address of its slot, as the runtime's.
-fn thread() -> usize {
-	loom::thread_local!(static ID: usize = std::ptr::from_ref(Box::leak(Box::new(IdSlot {
+impl IdSlot {
+	fn exited(&self) -> bool {
+		self.exited.load(atomic::Ordering::Acquire)
+	}
+}
+
+/// This thread's slot, as the runtime's: one per thread, never freed.
+fn id_slot() -> &'static IdSlot {
+	loom::thread_local!(static ID: &'static IdSlot = Box::leak(Box::new(IdSlot {
 		exited: AtomicBool::new(false),
-	})))
-	.expose_provenance());
+	})));
 	ID.with(|id| *id)
 }
 
-fn id_slot(id: usize) -> &'static IdSlot {
-	// SAFETY: every id is the exposed address of a slot that is never freed.
-	unsafe { &*std::ptr::with_exposed_provenance::<IdSlot>(id) }
-}
-
-/// Whether the thread of `id` exited, as the runtime's slot says.
-fn exited(id: usize) -> bool {
-	id_slot(id).exited.load(atomic::Ordering::Acquire)
+/// The id of the thread a use runs on: the address of its slot, as the runtime's.
+fn thread() -> usize {
+	std::ptr::from_ref(id_slot()).addr()
 }
 
 /// Mark this thread exited, as the runtime's teardown does once what was queued for it ran.
 fn exit() {
-	id_slot(thread()).exited.store(true, atomic::Ordering::Release);
+	id_slot().exited.store(true, atomic::Ordering::Release);
+}
+
+/// The id of the thread itself, which none here acts for another as.
+fn os_thread() -> usize {
+	thread()
 }
 
 /// The runtime's note that no node names a borrow's holder: none here.
@@ -76,10 +81,6 @@ fn unnamed(status: Status) -> Status {
 	status
 }
 
-/// The id of the thread itself, which none here acts for another as.
-fn os_thread() -> usize {
-	thread()
-}
 
 /// loom's thread locals, which it never drops here, as `lend.rs`'s model says.
 macro_rules! thread_local {
@@ -350,8 +351,8 @@ fn lent_use_against_reclaim() {
 /// A thread borrows a `&T` of a value that is not `Sync` and a `RefMut` of one that is not
 /// `Send` from an unchanged lender, lends a `&u32` from the `RefMut`, uses the `&T` in its
 /// teardown, then exits, while scans run: the teardown use reads, as the exit is marked after
-/// it; once exited, a scan frees the `&T`'s node, which another thread's use then finds
-/// gone, and keeps the `RefMut`'s, whose `&u32` stays usable anywhere.
+/// it; once exited, a scan frees the `&T`'s node, which another value's `RefMut` takes, and
+/// keeps the `RefMut`'s, whose `&u32` stays usable anywhere.
 #[test]
 fn exited_thread_against_reclaim() {
 	let Some(_pass) = verdict::needed() else {
@@ -381,15 +382,19 @@ fn exited_thread_against_reclaim() {
 			})
 		};
 		// Scans, as the pool runs out, racing the worker's uses and exit.
-		let _kept = keep.lend_mut();
-		let _other = other.lend_mut();
+		let node = |r: Ref| r.node.addr() & !lend::TAGS;
+		let mut took = vec![node(keep.lend_mut()), node(other.lend_mut())];
 		let (local, m, n, torn) = worker.join().unwrap();
 		assert_eq!(torn, Ok(7));
-		// Enough nodes to empty the free ones, so a scan runs after the exit.
+		// Take every node a scan after the exit frees: once more nodes than the pool holds.
 		let spare = Value::new(0);
-		for _ in 0..=refs::made() {
-			spare.lend_mut();
+		let mut taken = 0;
+		while taken <= refs::made() {
+			took.push(node(spare.lend_mut()));
+			taken += 1;
 		}
+		assert!(took.contains(&node(local)), "the exited thread's `&T` node was reused");
+		assert!(!took.contains(&node(m)), "the `RefMut` that lent was kept");
 		// SAFETY: as above.
 		let used = |r: Ref, sync| unsafe { r.hold(Use::Shared { sync }) }.map(|_held| ());
 		assert_eq!(used(local, false), Err(Status::Outlived));

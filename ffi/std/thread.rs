@@ -154,6 +154,8 @@ impl Drop for Here {
 		if let Some(thread) = self.0.take() {
 			thread.exit();
 		}
+		// After what was queued ran, as that may use the borrows that stay on this thread.
+		super::exit_thread();
 	}
 }
 
@@ -255,11 +257,10 @@ impl Thread {
 		.unwrap_or(false)
 	}
 
-	/// Exit this thread's record ahead of its thread locals' teardown reaching it, so what
-	/// other threads queued for it runs before its id is marked exited: a value freed later
-	/// leaks, as it would after the record's own exit.
-	pub(crate) fn exit_here() {
-		let _ = HERE.try_with(|here| here.0.get().map(|thread| thread.exit()));
+	/// Have this thread's record drop in its thread locals' teardown, so its id is marked
+	/// exited then.
+	pub(crate) fn watch_exit() {
+		let _ = HERE.try_with(|_| ());
 	}
 
 	/// Whether this is its thread.
