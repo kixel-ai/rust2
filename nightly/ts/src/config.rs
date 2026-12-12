@@ -80,4 +80,6 @@ pub(crate) mod env {
 	pub(crate) const OUT: &str = "RUST2_TS_OUT";
 	/// Where to write a census instead of translating, absolute.
 	pub(crate) const CENSUS: &str = "RUST2_TS_CENSUS";
+	/// The workspace of a package checked through a browser root, absolute, or empty for none.
+	pub(crate) const WORKSPACE: &str = "RUST2_TS_WORKSPACE";
 }

@@ -203,6 +203,9 @@ pub fn thread() -> usize {
 	ID.with(|id| std::ptr::from_ref(id) as usize)
 }
 
+/// The runtime's mark of this thread's exit, which no model here reads.
+pub fn exit_thread() {}
+
 /// A [`thread`] id no thread holds, as `std/lib.rs`'s: the address of this, on its stack.
 #[derive(Default)]
 pub struct Stand(u16);

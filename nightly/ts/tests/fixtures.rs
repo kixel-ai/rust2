@@ -1438,7 +1438,7 @@ fn bind() {
 /// dependency's trait and its safe twin of its `unsafe` included, and run as native Rust
 /// does. Its `unsafe` that nothing binds is refused at its span, and so are a module of
 /// the package's that would share the dependency's files, and two instances whose
-/// suffixes are alike.
+/// suffixes are alike. Through a compiler cache, it translates the same ([`cached`]).
 #[test]
 fn crates() {
 	let (wasm, out) = overlapped(
@@ -1446,6 +1446,11 @@ fn crates() {
 		|| translated("crates"),
 	);
 	snapshot("crates", &generated(&out));
+	// Only with a given sysroot, whose path the cache's command lines must name.
+	#[cfg(unix)]
+	if std::env::var_os("RUST2_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
+		cached(&generated(&out));
+	}
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
 	let cases: [(&str, &str, &[&str]); 3] = [
@@ -1466,6 +1471,92 @@ fn crates() {
 		);
 		rejected(&out, &output, &fixture("crates").join(format!("{case}.txt")));
 	}
+}
+
+/// A compiler cache in cargo's `RUSTC_WRAPPER`, such as vango-shim, compiles every crate of
+/// the `crates` fixture but the translated one, with the driver as its compiler and the
+/// driver's sysroot on its command line, which the cache keys it by, and the translation is
+/// `plain`, the one without the cache.
+#[cfg(unix)]
+fn cached(plain: &Path) {
+	let dir = scratch().join("crates").join("cache");
+	// A build of its own, fresh, so cargo compiles every crate through the cache.
+	let build = "crates-cache";
+	for dir in [&dir, &scratch().join(build)] {
+		let _ = std::fs::remove_dir_all(dir);
+	}
+	std::fs::create_dir_all(&dir).unwrap();
+	let (log, cache) = (dir.join("calls"), dir.join("cache.sh"));
+	std::fs::write(
+		&cache,
+		format!(
+			"#!/bin/sh
+printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
+			log.display()
+		),
+	)
+	.unwrap();
+	std::fs::set_permissions(&cache, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	// Beside the plain translation, at its depth, so the source maps' relative paths match.
+	let out = scratch().join("crates").join("cached");
+	let config = fixture("crates").join("ts.toml");
+	let output = driver_command("crates", &config, &["--out".as_ref(), out.as_ref()], build)
+		.env("RUSTC_WRAPPER", &cache)
+		.output()
+		.expect("running rust2-ts");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	let calls = std::fs::read_to_string(&log).unwrap();
+	let compiles = |name: &str| {
+		let flag = format!(" --crate-name {name} ");
+		calls
+			.lines()
+			.filter(|call| format!("{call} ").contains(&flag))
+			.collect::<Vec<_>>()
+	};
+	assert!(
+		compiles("crates_fixture").is_empty(),
+		"the cache compiled the translated crate:\n{calls}"
+	);
+	let dep = compiles("crates_dep");
+	assert!(!dep.is_empty(), "the cache never compiled the dependency:\n{calls}");
+	let sysroot = std::env::var("RUST2_SYSROOT").unwrap();
+	let sysroot = std::path::absolute(sysroot).unwrap();
+	let driver = std::fs::canonicalize(TESTS.driver()).unwrap();
+	for call in dep {
+		let compiler = call.split_once(' ').map_or(call, |(compiler, _)| compiler);
+		assert!(
+			std::fs::canonicalize(compiler).is_ok_and(|compiler| compiler == driver),
+			"not through the driver: {call}"
+		);
+		assert!(
+			format!("{call} ").contains(&format!(" --sysroot {} ", sysroot.display())),
+			"without the sysroot: {call}"
+		);
+	}
+	assert!(
+		files(&out) == files(plain),
+		"the cached translation differs from the plain one"
+	);
+}
+
+/// Every file under `dir`, by path relative to it.
+fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+	let mut files = Vec::new();
+	let mut stack = vec![dir.to_path_buf()];
+	while let Some(next) = stack.pop() {
+		for entry in std::fs::read_dir(&next).unwrap() {
+			let path = entry.unwrap().path();
+			match path.is_dir() {
+				true => stack.push(path),
+				false => files.push((
+					path.strip_prefix(dir).unwrap().to_path_buf(),
+					std::fs::read(&path).unwrap(),
+				)),
+			}
+		}
+	}
+	files.sort();
+	files
 }
 
 /// The errors of a failed translation, each with where it points, against `expected`: by

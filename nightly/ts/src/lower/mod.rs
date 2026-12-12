@@ -7,6 +7,7 @@
 
 mod bind;
 mod bindgen;
+mod bytemuck;
 pub(crate) use bind::check_module;
 pub(crate) mod array_slice;
 mod arrayvec;

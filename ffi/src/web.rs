@@ -975,17 +975,21 @@ impl<'a> Gen<'a> {
 			Type::Unit => "void".to_string(),
 			Type::Payload => self.payload.to_string(),
 			Type::Bool => "boolean".to_string(),
-			Type::Int(Int::U64) | Type::NonZero(Int::U64) => "std.u64".to_string(),
-			Type::Int(Int::I64) | Type::NonZero(Int::I64) => "std.i64".to_string(),
+			Type::NonZero(int) => format!("std.NonZero<{}>", self.tt(&Type::Int(*int))),
+			Type::NonZeroU128 => "std.NonZero<std.u128>".to_string(),
+			Type::NonZeroI128 => "std.NonZero<std.i128>".to_string(),
+			Type::Int(Int::U64) => "std.u64".to_string(),
+			Type::Int(Int::I64) => "std.i64".to_string(),
 			// Node's targets hold a `usize` of 64 bits, past a safe integer.
-			Type::Int(Int::Usize) | Type::NonZero(Int::Usize) if self.node => "std.u64".to_string(),
-			Type::Int(Int::Isize) | Type::NonZero(Int::Isize) if self.node => "std.i64".to_string(),
+			Type::Int(Int::Usize) if self.node => "std.u64".to_string(),
+			Type::Int(Int::Isize) if self.node => "std.i64".to_string(),
 			Type::F32 => "std.f32".to_string(),
 			Type::F64 => "std.f64".to_string(),
-			Type::Int(_) | Type::NonZero(_) | Type::Char => "number".to_string(),
-			Type::U128 | Type::NonZeroU128 => "std.u128".to_string(),
-			Type::I128 | Type::NonZeroI128 => "std.i128".to_string(),
-			Type::Str | Type::String => "string".to_string(),
+			Type::Int(_) => "number".to_string(),
+			Type::Char => "std.Char".to_string(),
+			Type::U128 => "std.u128".to_string(),
+			Type::I128 => "std.i128".to_string(),
+			Type::Str | Type::String => "std.Str".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes | Type::Array(_) => "Uint8Array".to_string(),
 			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
 			Type::Duration => "std.Duration".to_string(),
@@ -1408,7 +1412,11 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::Unit => "undefined".to_string(),
 			Type::Bool => format!("rt.dv().getUint8({p}) !== 0"),
-			Type::Int(int) | Type::NonZero(int) => match int {
+			// Checked again as it is made, which costs a comparison, so no other path makes one.
+			Type::NonZero(int) => format!("std.nonZero({})", self.get(&Type::Int(*int), p, own)),
+			Type::NonZeroU128 => format!("std.nonZero(rt.u128Get({p}))"),
+			Type::NonZeroI128 => format!("std.nonZero(rt.i128Get({p}))"),
+			Type::Int(int) => match int {
 				Int::U8 => format!("rt.dv().getUint8({p})"),
 				Int::I8 => format!("rt.dv().getInt8({p})"),
 				Int::U16 => format!("rt.dv().getUint16({p}, true)"),
@@ -1420,9 +1428,9 @@ impl<'a> Gen<'a> {
 			},
 			Type::F32 => format!("rt.f32Get({p})"),
 			Type::F64 => format!("rt.f64Get({p})"),
-			Type::Char => format!("rt.dv().getUint32({p}, true)"),
-			Type::U128 | Type::NonZeroU128 => format!("rt.u128Get({p})"),
-			Type::I128 | Type::NonZeroI128 => format!("rt.i128Get({p})"),
+			Type::Char => format!("std.charCode(rt.dv().getUint32({p}, true))"),
+			Type::U128 => format!("rt.u128Get({p})"),
+			Type::I128 => format!("rt.i128Get({p})"),
 			Type::Str | Type::String => match own {
 				true => format!("rt.str({p})"),
 				false => format!("rt.strLent({p})"),
@@ -1511,9 +1519,9 @@ impl<'a> Gen<'a> {
 				format!("rt.{put}({p}, {});", self.checked(ty, e))
 			}
 			Type::U128 => format!("rt.u128Put({p}, {e});"),
-			Type::NonZeroU128 => format!("rt.u128Put({p}, std.nonZero({e}));"),
+			Type::NonZeroU128 => format!("rt.u128Put({p}, std.nonZeroGet({e}));"),
 			Type::I128 => format!("rt.i128Put({p}, {e});"),
-			Type::NonZeroI128 => format!("rt.i128Put({p}, std.nonZero({e}));"),
+			Type::NonZeroI128 => format!("rt.i128Put({p}, std.nonZeroGet({e}));"),
 			Type::Str | Type::String => match take {
 				true => format!("rt.copied({p}, {e});"),
 				false => format!("rt.putStr({p}, {e});"),
@@ -1572,13 +1580,15 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// `e`, a value of the scalar type `ty`, checked to be one of Rust's.
+	/// `e`, a value of the scalar type `ty`, as the number or limbs it crosses as, checked to
+	/// be one of Rust's: a `std.Char` or `std.NonZero` checked as it was made, and an integer's
+	/// width, which no type of TypeScript's holds, checked here.
 	fn checked(&self, ty: &Type, e: &str) -> String {
 		if let Some(wide) = self.wide(ty) {
 			return self.checked(&wide, e);
 		}
 		match ty {
-			Type::NonZero(int) => format!("std.nonZero({})", self.checked(&Type::Int(*int), e)),
+			Type::NonZero(int) => self.checked(&Type::Int(*int), &format!("std.nonZeroGet({e})")),
 			Type::Int(int) => {
 				let (min, max): (i64, i64) = match int {
 					Int::U8 => (0, 0xff),
@@ -1591,7 +1601,7 @@ impl<'a> Gen<'a> {
 				};
 				format!("std.int({e}, {min}, {max}, \"{}\")", int.rust())
 			}
-			Type::Char => format!("std.char({e})"),
+			Type::Char => format!("std.charOf({e})"),
 			_ => e.to_string(),
 		}
 	}
@@ -1639,10 +1649,12 @@ impl<'a> Gen<'a> {
 		}
 		match ty {
 			Type::Unit => "undefined".to_string(),
-			// Node's addon returns each as its own value.
-			Type::Bool | Type::Int(_) | Type::NonZero(_) | Type::Char if self.node => e.to_string(),
+			// Node's addon returns each as its own value, which a checked type holds.
+			Type::Bool | Type::Int(_) if self.node => e.to_string(),
+			Type::NonZero(int) => format!("std.nonZero({})", self.lift(&Type::Int(*int), e, own)),
+			Type::Char if self.node => format!("std.charCode({e})"),
 			Type::Bool => format!("{e} !== 0"),
-			Type::Int(int) | Type::NonZero(int) => match int {
+			Type::Int(int) => match int {
 				Int::U8 => format!("{e} & 0xff"),
 				Int::U16 => format!("{e} & 0xffff"),
 				Int::U32 | Int::Usize => format!("{e} >>> 0"),
@@ -1652,7 +1664,7 @@ impl<'a> Gen<'a> {
 				Int::U64 => format!("std.u64OfBig({e})"),
 				Int::I64 => format!("std.i64OfBig({e})"),
 			},
-			Type::Char => format!("{e} >>> 0"),
+			Type::Char => format!("std.charCode({e} >>> 0)"),
 			Type::Enum(i) => {
 				let lift = self.enum_lift(*i);
 				format!("{lift}({e})")
@@ -2313,15 +2325,15 @@ pub(crate) fn nested(ty: &Type) -> Option<&Type> {
 }
 
 /// What `ty` crosses as if a hash collection held as a `Map` or `Set`, whose `SameValueZero`
-/// is Rust's `Eq` for its key: a `boolean`, a number, or a string, which compares by UTF-16
-/// code units. A 64-bit integer, a pointer-sized one where `p64` holds it as one, keeps the
-/// list, as its limbs past 2^53 compare by identity there.
+/// is Rust's `Eq` for its key: a `boolean` or a number. A key held as an object keeps the
+/// list, as `SameValueZero` compares an object by identity: a `std.Str`, a `std.Char`, and a
+/// 64-bit integer's limbs past 2^53, a pointer-sized one's too where `p64` holds it as one.
 pub(crate) fn native(ty: &Type, p64: bool) -> Option<Native> {
 	let Type::List(collection, inner) = ty else {
 		return None;
 	};
-	match crate::abi::native_key(collection, inner, true)? {
-		Type::Int(Int::U64 | Int::I64) => None,
+	match crate::abi::native_key(collection, inner, false)? {
+		Type::Char | Type::Int(Int::U64 | Int::I64) => None,
 		Type::Int(Int::Usize | Int::Isize) if p64 => None,
 		_ => Some(match collection {
 			Collection::HashMap => Native::Map,
@@ -3608,8 +3620,9 @@ impl Gen<'_> {
 				vec!["a$".to_string()],
 				&mut lines,
 			);
+			// The language's own string, as `toString` and `debug` are in every binding.
 			let value = g.result(&Type::String, &ret);
-			lines.push(format!("return {value};"));
+			lines.push(format!("return {value}.toString();"));
 			lines
 		};
 		if t.display {

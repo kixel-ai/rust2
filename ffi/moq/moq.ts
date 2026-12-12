@@ -62,7 +62,7 @@ import * as TrackSubscription from "./node/TrackSubscription.ts";
 import * as Url from "./node/Url.ts";
 import * as Versions from "./node/Versions.ts";
 import * as Waiter from "./node/Waiter.ts";
-import type * as std from "@rust2/std";
+import * as std from "@rust2/std";
 
 // The host's globals, which the binding's types leave out.
 declare const process: { exit(code: number): never; stderr: { write(text: string): boolean } };
@@ -165,10 +165,10 @@ function drive(driver: OriginDriver.OriginDriver): Promise<Error_.Error_> {
 
 async function local(): Promise<void> {
 	using broadcast = BroadcastInfo.produce(BroadcastInfo.new$());
-	using track = some(BroadcastProducer.createTrack(broadcast, "video", undefined), "createTrack");
-	expect(TrackProducer.name(track) === "video", "a track has its name");
+	using track = some(BroadcastProducer.createTrack(broadcast, std.str("video"), undefined), "createTrack");
+	expect(String(TrackProducer.name(track)) === "video", "a track has its name");
 
-	expect(BroadcastProducer.createTrack(broadcast, "video", undefined) === undefined, "a duplicate track returns None");
+	expect(BroadcastProducer.createTrack(broadcast, std.str("video"), undefined) === undefined, "a duplicate track returns None");
 
 	using consumer = TrackProducer.consume(track);
 	using subscriber = ok(await TrackConsumer.subscribe(consumer, undefined), "subscribe");
@@ -227,51 +227,51 @@ async function origin(): Promise<void> {
 	const [origin, driver] = OriginProducer.new$(OriginConfig.default$());
 	{
 		using root = OriginProducer.root(origin);
-		expect(Path.asStr(root) === "", "an origin's root is empty");
+		expect(String(Path.asStr(root)) === "", "an origin's root is empty");
 	}
 
 	// Scoped beneath a root to a set of path prefixes.
 	{
 		using prefixes = Prefixes.new$();
 		using all = Prefix.all();
-		using alice = ok(Prefix.rooted(all, "alice"), "rooted");
+		using alice = ok(Prefix.rooted(all, std.str("alice")), "rooted");
 		expect(Prefixes.insert(prefixes, alice), "a prefix inserts");
-		using scoped = ok(OriginProducer.scope(origin, "room", prefixes), "scope");
+		using scoped = ok(OriginProducer.scope(origin, std.str("room"), prefixes), "scope");
 		using root = OriginProducer.root(scoped);
-		expect(Path.asStr(root) === "room", "a scope has its root");
-		using absolute = ok(OriginProducer.absolute(scoped, "alice"), "absolute");
-		expect(Path.asStr(absolute) === "room/alice", "a scope's paths are absolute");
+		expect(String(Path.asStr(root)) === "room", "a scope has its root");
+		using absolute = ok(OriginProducer.absolute(scoped, std.str("alice")), "absolute");
+		expect(String(Path.asStr(absolute)) === "room/alice", "a scope's paths are absolute");
 		using allowed = OriginProducer.allowed(scoped);
-		expect(Prefixes.matches(allowed, "alice/cam"), "a scope allows its prefixes");
-		expect(!Prefixes.matches(allowed, "bob"), "a scope allows nothing else");
+		expect(Prefixes.matches(allowed, std.str("alice/cam")), "a scope allows its prefixes");
+		expect(!Prefixes.matches(allowed, std.str("bob")), "a scope allows nothing else");
 		using consumer = OriginProducer.consume(scoped);
-		using bob = ok(OriginConsumer.absolute(consumer, "bob"), "absolute");
-		expect(Path.asStr(bob) === "room/bob", "a scope's consumer shares its root");
+		using bob = ok(OriginConsumer.absolute(consumer, std.str("bob")), "absolute");
+		expect(String(Path.asStr(bob)) === "room/bob", "a scope's consumer shares its root");
 	}
 
 	// A broadcast the origin routes is stamped with its path, which its info lends. Each
 	// handle to it is disposed, since an open one keeps it, and so the origin, alive.
 	{
-		using publication = ok(OriginProducer.route(origin, "room/alice", OriginRouteOptions.default$()), "route");
+		using publication = ok(OriginProducer.route(origin, std.str("room/alice"), OriginRouteOptions.default$()), "route");
 		using broadcast = OriginRoute.broadcast(publication);
 		using info = BroadcastProducer.info(broadcast);
 		using path = BroadcastInfo.pathGet(info);
-		expect(Path.asStr(path) === "room/alice", "a broadcast has its path");
+		expect(String(Path.asStr(path)) === "room/alice", "a broadcast has its path");
 
 		// Paths own their segments, so JavaScript builds them, and relative ones, from a string.
-		expect(err(Path.new$("/cam/"), "a path with an empty segment is an error") === "EmptySegment", "an empty segment is its own error");
-		using cam = ok(Path.new$("cam"), "Path.new");
-		expect(Path.asStr(cam) === "cam", "a path builds from its segments");
+		expect(err(Path.new$(std.str("/cam/")), "a path with an empty segment is an error") === "EmptySegment", "an empty segment is its own error");
+		using cam = ok(Path.new$(std.str("cam")), "Path.new");
+		expect(String(Path.asStr(cam)) === "cam", "a path builds from its segments");
 		using joined = ok(Path.join(path, cam), "join");
-		expect(Path.asStr(joined) === "room/alice/cam", "paths join");
+		expect(String(Path.asStr(joined)) === "room/alice/cam", "paths join");
 		{
 			using stripped = some(Path.stripPrefix(joined, path), "stripPrefix");
 			expect(Path.eq(stripped, cam), "a path strips its prefix");
 		}
 		expect(Path.stripPrefix(path, joined) === undefined, "a path strips no longer prefix");
-		using relative = ok(PathRelative.new$("../bob"), "PathRelative.new");
+		using relative = ok(PathRelative.new$(std.str("../bob")), "PathRelative.new");
 		using resolved = ok(Path.resolve(joined, relative), "resolve");
-		expect(Path.asStr(resolved) === "room/bob", "a relative path resolves");
+		expect(String(Path.asStr(resolved)) === "room/bob", "a relative path resolves");
 	}
 
 	// The driver, polled from the event loop until every owner of the origin is gone.
@@ -326,11 +326,11 @@ async function catalog(): Promise<void> {
 	using publisher = BroadcastInfo.produce(BroadcastInfo.new$());
 	const extra = MuxCatalogConfig.withCatalogExtra(MuxCatalogConfig.default$(), HangCatalog.default$());
 	using catalog = ok(MuxCatalogProducerExtra.new$(publisher, extra), "MuxCatalogProducerExtra.new");
-	expect(!MuxCatalogProducerExtra.isClaimedBinaryConfig(catalog, "state"), "an unclaimed name is not claimed");
+	expect(!MuxCatalogProducerExtra.isClaimedBinaryConfig(catalog, std.str("state")), "an unclaimed name is not claimed");
 	let read = 0;
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
-			if (ok(HangCatalog.toJson(lent), "toJson").startsWith("{")) read++;
+			if (String(ok(HangCatalog.toJson(lent), "toJson")).startsWith("{")) read++;
 		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",
 	);
@@ -340,19 +340,19 @@ async function catalog(): Promise<void> {
 	// a JSON document, and a section JavaScript parses from text, set in the lent catalog and
 	// read back as text.
 	const statusTrack = some(
-		BroadcastProducer.createTrack(publisher, "status", TrackInfo.withTimescale(TrackInfo.default$(), Timescale.MILLI())),
+		BroadcastProducer.createTrack(publisher, std.str("status"), TrackInfo.withTimescale(TrackInfo.default$(), Timescale.MILLI())),
 		"createTrack",
 	);
 	using status = ok(
 		MuxCatalogProducerExtra.jsonSnapshotConfig(catalog, statusTrack, MuxJsonConfig.default$(), MuxJsonOptions.default$()),
 		"jsonSnapshotConfig",
 	);
-	expect(MuxJsonSnapshotJson.name(status) === "status", "a JSON snapshot has its track's name");
-	expect(MuxCatalogProducerExtra.isClaimedJsonConfig(catalog, "status"), "the JSON snapshot claims its name");
+	expect(String(MuxJsonSnapshotJson.name(status)) === "status", "a JSON snapshot has its track's name");
+	expect(MuxCatalogProducerExtra.isClaimedJsonConfig(catalog, std.str("status")), "the JSON snapshot claims its name");
 	// A value JavaScript parses is published as the track's latest, which a subscriber reads
 	// back as JSON text.
 	{
-		using on = ok(Json.parse(`{"on": true}`), "Json.parse");
+		using on = ok(Json.parse(std.str(`{"on": true}`)), "Json.parse");
 		ok(MuxJsonSnapshotJson.update(status, on, ok(Timestamp.fromMillis(1), "fromMillis")), "update");
 		using subscriber = MuxJsonSnapshotJson.consume(status);
 		using group = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
@@ -362,7 +362,7 @@ async function catalog(): Promise<void> {
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
 			using sections = HangCatalog.extGet(lent);
-			ok(CatalogSections.set(sections, "app", ok(Json.parse(`{"v": [1, true]}`), "Json.parse")), "set");
+			ok(CatalogSections.set(sections, std.str("app"), ok(Json.parse(std.str(`{"v": [1, true]}`)), "Json.parse")), "set");
 			HangCatalog.extSet(lent, sections);
 		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",
@@ -370,22 +370,22 @@ async function catalog(): Promise<void> {
 	let app: string | undefined;
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
-			expect(ok(HangCatalog.toJson(lent), "toJson").includes(`"status"`), "the catalog lists the JSON track");
+			expect(String(ok(HangCatalog.toJson(lent), "toJson")).includes(`"status"`), "the catalog lists the JSON track");
 			using sections = HangCatalog.extGet(lent);
-			using section = CatalogSections.get(sections, "app");
-			app = section === undefined ? undefined : Json.toText(section);
+			using section = CatalogSections.get(sections, std.str("app"));
+			app = section === undefined ? undefined : String(Json.toText(section));
 		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",
 	);
 	expect(app === `{"v":[1,true]}`, "the catalog reads its section back as text");
 	// Malformed text fails to parse, and a reserved section is hang's error.
 	expect(
-		err(Json.parse(`{"v":`), "malformed JSON fails to parse") === "EOF while parsing a value at line 1 column 5",
+		String(err(Json.parse(std.str(`{"v":`)), "malformed JSON fails to parse")) === "EOF while parsing a value at line 1 column 5",
 		"a parse error is serde_json's",
 	);
 	{
 		using sections = CatalogSections.default$();
-		using reserved = err(CatalogSections.set(sections, "json", ok(Json.parse("1"), "Json.parse")), "a reserved section is an error");
+		using reserved = err(CatalogSections.set(sections, std.str("json"), ok(Json.parse(std.str("1")), "Json.parse")), "a reserved section is an error");
 		expect(reserved !== undefined && HangError.toString(reserved) === "reserved catalog section: json", "a reserved section is hang's error");
 	}
 }
@@ -396,19 +396,19 @@ function config(): void {
 	expect(TokioConnectError.toString("Unauthorized") === "unauthorized", "a connect error prints as Rust's");
 
 	// Session config's foreign types. A URL is parsed from text, failing with why.
-	expect(err(Url.parse("relay.example"), "a relative URL is an error") === "relative URL without a base", "a URL's parse error is Rust's");
+	expect(String(err(Url.parse(std.str("relay.example")), "a relative URL is an error")) === "relative URL without a base", "a URL's parse error is Rust's");
 	// A session's config, its URL and pinned fingerprints set as Rust assigns them.
 	using connect = TokioConnectConfig.default$();
 	{
 		using tls = TokioConnectConfig.tlsGet(connect);
-		TokioTlsConnect.fingerprintSet(tls, ["ab:cd"]);
+		TokioTlsConnect.fingerprintSet(tls, [std.str("ab:cd")]);
 		TokioConnectConfig.tlsSet(connect, tls);
 	}
-	TokioConnectConfig.urlSet(connect, ok(Url.parse("https://relay.example:4443/demo"), "Url.parse"));
+	TokioConnectConfig.urlSet(connect, ok(Url.parse(std.str("https://relay.example:4443/demo")), "Url.parse"));
 	{
 		using tls = TokioConnectConfig.tlsGet(connect);
 		const fingerprints = TokioTlsConnect.fingerprintGet(tls);
-		expect(fingerprints.length === 1 && fingerprints[0] === "ab:cd", "a TLS config keeps its fingerprints");
+		expect(fingerprints.length === 1 && String(fingerprints[0]) === "ab:cd", "a TLS config keeps its fingerprints");
 	}
 	using url = some(TokioConnectConfig.urlGet(connect), "urlGet");
 	expect(Url.toString(url) === "https://relay.example:4443/demo", "a URL prints as Rust's");
@@ -416,7 +416,7 @@ function config(): void {
 	expect(moq.ALPNS().length > 0, "a constant slice crosses as an array");
 	using versions = Versions.default$();
 	const alpns = Versions.alpns(versions);
-	expect(alpns.length > 0 && alpns.every((alpn) => alpn.length > 0), "each version has an ALPN");
+	expect(alpns.length > 0 && alpns.every((alpn) => alpn.utf8().length > 0), "each version has an ALPN");
 	// A socket address, crossing in a listener's bind.
 	const loopback = new Uint8Array(16);
 	loopback[15] = 1;
@@ -448,9 +448,9 @@ async function session(): Promise<void> {
 	// serves with one call, and a client dials it with one call and reads a frame back, each
 	// promise settling once moq-tokio's fallback runtime wakes it from its threads.
 	using served = moq.tokioOriginSpawn();
-	using live = ok(OriginProducer.route(served, "live", OriginRouteOptions.default$()), "route");
+	using live = ok(OriginProducer.route(served, std.str("live"), OriginRouteOptions.default$()), "route");
 	using liveBroadcast = OriginRoute.broadcast(live);
-	using liveTrack = some(BroadcastProducer.createTrack(liveBroadcast, "video", undefined), "createTrack");
+	using liveTrack = some(BroadcastProducer.createTrack(liveBroadcast, std.str("video"), undefined), "createTrack");
 	ok(TrackProducer.writeFrame(liveTrack, FrameFrame.new$(Timestamp.unscaled(0), ascii("hello"))), "writeFrame");
 
 	using serverConfig = TokioServerConfig.default$();
@@ -461,7 +461,7 @@ async function session(): Promise<void> {
 			_0: { tag: "V6", _0: { ip: { octets: new Uint8Array(16) }, port: 0, flowinfo: 0, scopeId: 0 } },
 		});
 		using tls = TokioListenConfig.tlsGet(listen);
-		TokioTlsListen.generateSet(tls, ["localhost"]);
+		TokioTlsListen.generateSet(tls, [std.str("localhost")]);
 		TokioListenConfig.tlsSet(listen, tls);
 		TokioServerConfig.listenSet(serverConfig, listen);
 	}
@@ -473,7 +473,7 @@ async function session(): Promise<void> {
 	const serving = TokioServer.servePublish(server, servedConsumer);
 
 	using connect = TokioConnectConfig.default$();
-	TokioConnectConfig.urlSet(connect, ok(Url.parse(`moqt://localhost:${port}`), "Url.parse"));
+	TokioConnectConfig.urlSet(connect, ok(Url.parse(std.str(`moqt://localhost:${port}`)), "Url.parse"));
 	{
 		using insecure = TokioConnectConfig.tlsGet(connect);
 		TokioTlsConnect.insecureSet(insecure, true);
@@ -488,8 +488,8 @@ async function session(): Promise<void> {
 	expect(connection !== undefined, "a client with a URL dials it");
 	using established = ok(await TokioConnecting.pollEstablished(some(connection, "consume")), "pollEstablished");
 
-	using broadcast = ok(await OriginConsumer.request(remote, "live", undefined), "request");
-	using track = ok(BroadcastConsumer.track(broadcast, "video"), "track");
+	using broadcast = ok(await OriginConsumer.request(remote, std.str("live"), undefined), "request");
+	using track = ok(BroadcastConsumer.track(broadcast, std.str("video")), "track");
 	using subscriber = ok(await TrackConsumer.subscribe(track, undefined), "subscribe");
 	using group = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 	const frame = some(ok(await GroupConsumer.readFrame(group), "readFrame"), "readFrame");

@@ -140,7 +140,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
 | `u128`, `i128` | `std_u128`: its low and high 64 bits, an `i128`'s two's complement |
-| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128`, and TypeScript's `std.NonZero<T>` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
 | `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
@@ -357,7 +357,7 @@ an item's docs may change. The check runs once, on the API every language is gen
 it compares C's names and the C++, Kotlin, Python, Swift, Go, and TypeScript generators' own
 public names. Each table holds the names its binding declares: a function, type, constant,
 field, variant, a variant's field, exception class, the member a std trait exports, and in C
-and Swift a tuple's struct, keyed by kind and Rust path, as `type api::Point / field x` and
+a tuple's struct, keyed by kind and Rust path, as `type api::Point / field x` and
 `type api::Point / Clone`. A clash that renames a kept class, function, or member reports its language
 and old and new names at the item's span. An error type's exception class is known by its
 error type and the type the language holds it as, since Kotlin's `UShortArray` and
@@ -702,8 +702,10 @@ still stands. A use through a `&mut` loan also enters it, counted in the lender'
 a direct use of the lender, which ends the loan, fails while one is in progress. A `&mut`'s
 own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, as
 `split_at_mut`'s, are used at once, and one passed twice is refused. A derived node is dead
-once a state it names moves on, which never moves back, so a scan frees dead ones no use holds
-when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
+once a state it names moves on, which never moves back, or once the thread it stays on exits
+(a `&T` of a value that is not `Sync`, or a `RefMut` of one that is not `Send`, unless that
+`RefMut` lent a borrow another thread may use), after which a use fails with
+`STD_STATUS_OUTLIVED`; a scan frees dead ones no use holds when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
 past its first batch, under four times the most ever live.
 
 The runtime's version is
@@ -1492,8 +1494,8 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   fails to compile. An `Arc<T>` of one is its type: returned, an object sharing the `Arc`,
   which refuses `&mut self` and a move with a `CheckError`; taken, `borrowing`, as Rust
   shares an `Arc`'s object or moves an owned one's value into a new `Arc` once, after which
-  a call on it throws. A tuple holding one is a generated struct, `TupleStringCounter`, whose
-  fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
+  a call on it throws. A tuple holding one is a generated generic struct per arity, such as
+  `Tuple2<String, Counter>`, whose fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
   `UniqueArray`. Since an optional holds one only by consuming it, an `Option<&T>` of one
   is an overload with and without it, labelled by its name, as a defaulted argument is:
   `clamped()`, `clamped(low:)`, `clamped(high:)` and `clamped(low:high:)`, up to two per
@@ -1991,7 +1993,7 @@ was generated with. A peer asks for one copy, but does not guarantee it: npm res
 conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
 parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
 reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
-of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Str`, `std.Char`, `std.NonZero`, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web and Node bindings
@@ -2043,7 +2045,7 @@ consumers, so neither waits on a registry.
   drops every function no caller names. `index.ts` holds the free functions, the constants,
   and `load`. Names are the C names without the prefix: a type in Pascal case, and a
   function in camel case, a constant's in upper case; a reserved word is exported as is
-  from a local with a trailing `$`, so `Counter.new("c", 1)` and `Point.default()` work
+  from a local with a trailing `$`, so `Counter.new(std.str("c"), 1)` and `Point.default()` work
   through the module's namespace. Names of one scope that camel case spells alike are kept
   apart as Kotlin's are, in any order: functions `erase_` and `erase` are `erase_` and
   `erase`, and fields `new_` and `new`, as no field takes a trailing `_`, are `new2` and `new`.
@@ -2055,7 +2057,10 @@ consumers, so neither waits on a registry.
   `std.None`, so `Option<Option<T>>` is `std.Option<T> | undefined`. `Result<T, E>` is a
   `std.Result`, `{ ok: true, value }` or `{ ok: false, error }`, inside a value as returned,
   and an error is that value, never thrown; a `()` error is a `std.UnitError`. `u8` through `u32`, `usize`,
-  `isize`, and `char` are numbers, each checked as it crosses in. `f32` and `f64` are
+  and `isize` are numbers, each checked against its width as it crosses in, as no TypeScript
+  type holds one. A `char` is a `std.Char`, made by `std.char("é")` of a string of one Unicode
+  scalar value or `std.charCode(0xe9)` of its code point, each throwing a `RangeError` for
+  anything else, and read by `codePoint` or `toString()`. `f32` and `f64` are
   `std.f32` and `std.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
   stands for: that one is its bits, `{ bits }` or `{ hi, lo }`, since an engine quiets or,
   once it optimizes, canonicalizes a NaN in any number it converts. A NaN's form follows
@@ -2065,17 +2070,30 @@ consumers, so neither waits on a registry.
   dropping a NaN's bits. `u64`, `i64`,
   `u128`, and `i128` are rust2-ts's `std.u64` and so on, a number while a safe integer and 32-bit
   limbs past it, converted from the `bigint` a wasm `i64` is at the boundary, which costs a
-  getter 9% over returning that `bigint` as it is. A `NonZero` is its integer's type, and a
-  zero passed in throws a `RangeError`. `String` and `&str` are strings, bytes a
+  getter 9% over returning that `bigint` as it is. A `NonZero<T>` is a `std.NonZero` of its
+  integer's type, made by `std.nonZero(v)`, which throws a `RangeError` for a zero or a
+  fraction and keeps a frozen copy of limbs, each read once, and read by `value`; its width is
+  checked where a call takes it, as its integer's is. `String` and `&str` are a `std.Str`,
+  Rust's UTF-8 held by the runtime, made by `std.str(text)`, which throws a `RangeError` for a
+  lone surrogate, or `std.strFromUtf8(bytes)`, which copies them and throws a `TypeError`
+  unless they are UTF-8, and read by `toString()` or `utf8()`, a copy; text Rust returns is a
+  copy of its UTF-8, decoded once read, and a call copies a `Str`'s bytes in with no check or
+  encoding in JavaScript, though Rust's shared glue still checks them as UTF-8. Each of the
+  three keeps what it checked in a private field, so a call taking one throws a `TypeError`
+  for anything else, a string, a number, or a `Proxy` of one included, and compares by
+  identity as an object, so `String(a) === String(b)` compares text. `structuredClone` and
+  `postMessage` drop a private field, so one crosses to a worker as its `String(s)`,
+  `s.utf8()`, `c.codePoint`, or `n.value`, made again there. A
+  type's `toString` and `debug` return a string, as every binding's do. Bytes are a
   `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
   typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
   `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
-  than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`,
-  a `char`, a `String`, or an integer held as a number is a `Map` or `Set`, whose
-  `SameValueZero` is Rust's `Eq` for that key, comparing strings by their UTF-16 code units.
-  Any other set, a `BTreeSet` too, is an array of its items, and any other map an array of
-  `[key, value]` pairs, from which Rust builds it, keeping the last of a key: no `Map` keeps
-  a `BTreeMap`'s order, and a `std.u64`'s limbs compare by identity. A list passed
+  than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`
+  or an integer held as a number is a `Map` or `Set`, whose `SameValueZero` is Rust's `Eq`
+  for that key. Any other set, a `BTreeSet` too, is an array of its items, and any other map
+  an array of `[key, value]` pairs, from which Rust builds it, keeping the last of a key: no
+  `Map` keeps a `BTreeMap`'s order, and a `std.Str`, a `std.Char`, and a `std.u64`'s limbs
+  compare by identity. A list passed
   `undefined` throws a `TypeError`, as only an `Option` is absent. A path is a `std.PathBuf` of its
   bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
   value's `&mut self` method, a record's or an enum's with data too, returns it first.
@@ -2286,7 +2304,11 @@ after `close()` throws, that `Bytes` and their slices keep Rust's buffer, past t
 record they came from, until the GC frees it, that calls racing `close()` or the GC
 read live values, that the GC frees an object never closed left in an idle nursery or
 pushed out of one, and that each object of many threads' returns, closes, and drops is
-freed once, and breaks each runtime check, which must throw or abort with its message. `just ffi android` runs
+freed once, and breaks each runtime check, which must throw or abort with its message.
+`just ffi test` also compiles, with no device or NDK, what an Android build compiles: the
+binding and its `rust2.std` package as `release/package.py` compiles a release's, against the
+`android.jar` the dev shell fetches as ANDROID_JAR and no JDK, and `tests/api.kt` against the
+binding of a 32-bit Android target, which lacks the 64-bit targets' `WORD`. `just ffi android` runs
 the same on ART: the Kotlin and `tests/api.kt`, shrunk by R8 into an app's dex with only the
 generated rules keeping what JNI looks up, against the library built by the NDK for the
 device's ABI, which ANDROID_HOME and ANDROID_NDK_HOME locate, under ART's CheckJNI. It also

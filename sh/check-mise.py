@@ -53,6 +53,7 @@ UNPINNED = {
     "git": "Git for Windows, whose bash runs the recipes, is the host's",
     "nixfmt": "nixfmt has no native Windows build",
     "swift": "mise's swift backend can't install swift.org's Windows installer",
+    "android-platform": "no pin fetches android.jar yet, which the Kotlin compile against Android's API needs",
 }
 # Pins that differ from the flake's version: the flake's, the pin, and why.
 DRIFTS = {

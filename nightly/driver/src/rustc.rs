@@ -25,6 +25,10 @@ pub type Job = Box<dyn Callbacks + Send>;
 /// The compiler path that marks calls from a workspace check.
 pub(crate) const RUSTC: &str = "RUST2_DRIVER_RUSTC";
 
+/// The cache [`crate::cargo::Wrap::All`] found in `RUSTC_WRAPPER` before it took that
+/// variable for the driver.
+pub(crate) const CACHE: &str = "RUST2_DRIVER_CACHE";
+
 /// The driver path that marks a compile the driver handed to the cache in `RUSTC_WRAPPER`,
 /// which the cache runs with the driver as its compiler.
 const FORWARDED: &str = "RUST2_DRIVER_FORWARDED";
@@ -76,9 +80,11 @@ impl Invocation {
 	}
 
 	/// Run the driver, selecting a job only when Cargo passed a compiler to wrap. A crate
-	/// with no job goes to the cache in `RUSTC_WRAPPER`, unless that is this driver, with
-	/// the driver as its compiler: a cache such as mbx's defers every compile to the
-	/// wrapper it found, and serves only those the wrapper hands back.
+	/// with no job goes to the cache in `RUSTC_WRAPPER`, or the one
+	/// [`crate::cargo::Wrap::All`] kept from it, unless that is this driver, with the driver
+	/// as its compiler and the job's added arguments: a cache such as mbx's or vango-shim's
+	/// defers every compile to the wrapper it found, and serves only those the wrapper
+	/// hands back.
 	pub fn run(
 		self,
 		tool: &str,
@@ -120,8 +126,10 @@ impl Invocation {
 		if forward
 			&& selected.is_none()
 			&& expanded[1..] != ["-vV"]
-			&& let Some(cache) =
-				env::var_os("RUSTC_WRAPPER").filter(|path| !path.is_empty() && !same_path(Path::new(path), &exe))
+			&& let Some(cache) = ["RUSTC_WRAPPER", CACHE]
+				.into_iter()
+				.filter_map(env::var_os)
+				.find(|path| !path.is_empty() && !same_path(Path::new(path), &exe))
 		{
 			let status = Command::new(&cache)
 				.arg(compiler)
@@ -137,7 +145,7 @@ impl Invocation {
 	}
 }
 
-fn same_path(path: &Path, exe: &Path) -> bool {
+pub(crate) fn same_path(path: &Path, exe: &Path) -> bool {
 	path == exe
 		|| (path.is_absolute()
 			&& std::fs::canonicalize(path).is_ok_and(|path| std::fs::canonicalize(exe).is_ok_and(|exe| path == exe)))

@@ -1758,7 +1758,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 		}
 		for name in self.mirror_names() {
-			let ty = Type::Union(vec![Type::Rs("ByteMirror", Vec::new()), Type::Builtin("undefined")]);
+			let ty = Type::Union(vec![Type::Rs("Mirror", Vec::new()), Type::Builtin("undefined")]);
 			out.push(StmtKind::Declare { name, ty }.at(None));
 		}
 		let mut flags: Vec<String> = self.range_flags.values().cloned().collect();

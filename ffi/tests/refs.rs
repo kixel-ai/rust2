@@ -866,19 +866,10 @@ fn not_sync_reborrows_hold_one_thread() {
 }
 
 /// A `&Cell` lent from a standing lender on a thread that then exits: a later thread, which
-/// may take the exited one's thread-local memory, is refused as any other is.
+/// may take the exited one's thread-local memory, is refused, as the borrow stays on the
+/// exited thread or on the one that acts as it.
 #[test]
 fn not_sync_referent_outlives_its_thread() {
-	/// A pointer the lending thread takes.
-	#[derive(Clone, Copy)]
-	struct Sent(*const c_void);
-	// SAFETY: the handle and the cell outlive every thread, and the runtime checks each use.
-	unsafe impl Send for Sent {}
-	impl Sent {
-		fn get(self) -> *const c_void {
-			self.0
-		}
-	}
 	let cell = Sent(std::ptr::from_ref(Box::leak(Box::new(Cell::new(3u32)))).cast());
 	let src = Sent(source().0);
 	for send in [true, false] {
@@ -891,7 +882,143 @@ fn not_sync_referent_outlives_its_thread() {
 		.unwrap();
 		for _ in 0..8 {
 			let got = std::thread::spawn(move || with(lent, false, |c: &Cell<u32>| c.get()));
-			assert_eq!(got.join().unwrap(), Err(Status::Thread), "send: {send}");
+			// A borrow staying on the exited thread itself outlived it.
+			let status = if send { Status::Thread } else { Status::Outlived };
+			assert_eq!(got.join().unwrap(), Err(status), "send: {send}");
 		}
 	}
+}
+
+/// A pointer another thread uses, which the runtime checks.
+#[derive(Clone, Copy)]
+struct Sent(*const c_void);
+// SAFETY: what it points to outlives every thread, and the runtime checks each use.
+unsafe impl Send for Sent {}
+
+impl Sent {
+	/// The pointer, through which a closure takes the whole `Sent`.
+	fn get(self) -> *const c_void {
+		self.0
+	}
+}
+
+/// A `(Cell<u32>, u32)` of `(3, 7)` that outlives every thread.
+fn pair() -> Sent {
+	Sent(std::ptr::from_ref(Box::leak(Box::new((Cell::new(3u32), 7u32)))).cast())
+}
+
+/// Scans the pool, many times over, by making and ending `RefMut`s of a value of its own.
+fn churn() {
+	let src = source();
+	for _ in 0..10_000 {
+		let m = src.lend_mut(|s| &mut s.entries[0]).unwrap();
+		with_mut(m, |_: &mut Entry| ()).unwrap();
+	}
+}
+
+/// On each short-lived thread, `let s = &*src; let c: &(Cell<u32>, u32) = ..;` both as a `&T`
+/// of a value that is not `Sync` and as a `RefMut` of one that is not `Send`, which lends a
+/// `&T` staying on the thread too, from a lender that never moves on: once each thread exits,
+/// its nodes go back to the pool, so it never grows past what lives at once, and a borrow of
+/// an exited thread's is gone.
+#[test]
+fn exited_threads_give_back_their_nodes() {
+	let (cells, src) = (pair(), Sent(source().0));
+	let lent = move || {
+		// SAFETY: as in `Handle::with`.
+		let s = unsafe { Src::borrow(src.get(), WHAT) }.unwrap();
+		let local = Ref::new_local(cells.get(), 0, &[s.lends()], false);
+		let m = Ref::new_mut(cells.get(), 0, &[s.lends()], false);
+		assert_eq!(with(local, false, |c: &(Cell<u32>, u32)| c.0.get()), Ok(3));
+		assert_eq!(with_mut(m, |c: &mut (Cell<u32>, u32)| c.1), Ok(7));
+		// `&*m`, a `&T` that stays on this thread too, so `m`'s node need not outlive it.
+		let inner = {
+			// SAFETY: as in `with`.
+			let held = unsafe { m.hold(Use::Shared { sync: false }) }.unwrap();
+			Ref::new_local(m.ptr, 0, &[held.lends()], false)
+		};
+		assert_eq!(with(inner, false, |c: &(Cell<u32>, u32)| c.0.get()), Ok(3));
+		(local, m)
+	};
+	let (first, first_mut) = std::thread::spawn(lent).join().unwrap();
+	for _ in 0..2_000 {
+		std::thread::spawn(lent).join().unwrap();
+	}
+	assert!(rt::derived() <= 256, "{} derived nodes", rt::derived());
+	// Its thread exited, so they outlived it, whatever took their nodes.
+	assert_eq!(
+		with(first, false, |c: &(Cell<u32>, u32)| c.0.get()),
+		Err(Status::Outlived)
+	);
+	assert_eq!(
+		with_mut(first_mut, |c: &mut (Cell<u32>, u32)| c.1),
+		Err(Status::Outlived)
+	);
+}
+
+/// A live thread's `&T` of a value that is not `Sync` and `RefMut` of one that is not `Send`
+/// stay usable there however many scans run meanwhile.
+#[test]
+fn live_threads_keep_their_nodes() {
+	let (cells, src) = (pair(), Sent(source().0));
+	let (made, scanned) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+	let (made, scanned) = (&made, &scanned);
+	std::thread::scope(|scope| {
+		let worker = scope.spawn(move || {
+			// SAFETY: as in `Handle::with`.
+			let s = unsafe { Src::borrow(src.get(), WHAT) }.unwrap();
+			let local = Ref::new_local(cells.get(), 0, &[s.lends()], false);
+			let m = Ref::new_mut(cells.get(), 0, &[s.lends()], false);
+			made.wait();
+			scanned.wait();
+			(
+				with(local, false, |c: &(Cell<u32>, u32)| c.0.get()),
+				with_mut(m, |c: &mut (Cell<u32>, u32)| c.1),
+			)
+		});
+		made.wait();
+		churn();
+		scanned.wait();
+		assert_eq!(worker.join().unwrap(), (Ok(3), Ok(7)));
+	});
+}
+
+/// `let n: &u32 = &c.1;` of `c: &(Cell<u32>, u32)`, of `c: RefMut<(Cell<u32>, u32)>`, and of
+/// `c = &mut *m`, a `RefMut` reborrowed from such an `m`, each staying on a thread that then
+/// exits: `n` is `Send` and `Sync`, so it outlives that thread while `src` stands, and ends
+/// when `src` moves on.
+#[test]
+fn sync_parts_outlive_their_thread() {
+	let (cells, src) = (pair(), source());
+	let sent = Sent(src.0);
+	let (n, n_mut, n_inner) = std::thread::spawn(move || {
+		// SAFETY: as in `Handle::with`.
+		let s = unsafe { Src::borrow(sent.get(), WHAT) }.unwrap();
+		let local = Ref::new_local(cells.get(), 0, &[s.lends()], false);
+		let m = Ref::new_mut(cells.get(), 0, &[s.lends()], false);
+		// The glue of `fn f<'a>(c: &'a (Cell<u32>, u32)) -> &'a u32`, whose referent is not
+		// `Sync`.
+		let part = |r: Ref| {
+			// SAFETY: as in `with`.
+			let held = unsafe { r.hold(Use::Shared { sync: false }) }.unwrap();
+			// SAFETY: the referent is the pair, held.
+			let ptr: *const u32 = unsafe { &(*r.ptr.cast::<(Cell<u32>, u32)>()).1 };
+			Ref::new(ptr.cast(), 0, &[held.lends()])
+		};
+		let outer = Ref::new_mut(cells.get(), 0, &[s.lends()], false);
+		let inner = {
+			// SAFETY: as in `with_mut`.
+			let mut held = unsafe { outer.hold(Use::Exclusive) }.unwrap();
+			Ref::new_mut(outer.ptr, 0, &[held.lends_mut()], false)
+		};
+		(part(local), part(m), part(inner))
+	})
+	.join()
+	.unwrap();
+	churn();
+	let read = |n: Ref| with(n, true, |n: &u32| *n);
+	assert_eq!((read(n), read(n_mut), read(n_inner)), (Ok(7), Ok(7), Ok(7)));
+	src.with_mut(|_| ()).unwrap();
+	let outlived = Err(Status::Outlived);
+	assert_eq!((read(n), read(n_mut), read(n_inner)), (outlived, outlived, outlived));
 }

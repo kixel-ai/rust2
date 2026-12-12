@@ -4,7 +4,7 @@
 //! nightly. Run directly, it is the CLI: it runs cargo on the configured package with the
 //! launcher as `RUSTC_WRAPPER`. Run by cargo as that wrapper, it is rustc, which translates
 //! the configured crate after type and borrow checking and compiles every other crate as
-//! rustc would.
+//! rustc would, through the cache that was cargo's wrapper before, if any.
 
 #![feature(rustc_private)]
 
@@ -43,8 +43,8 @@ use std::process::ExitCode;
 /// Runs the CLI, or rustc when cargo runs the binary as its compiler.
 pub fn main() -> ExitCode {
 	let args: Vec<String> = std::env::args().collect();
-	if rust2_driver::rustc::wrapped(&args) {
-		return driver::run(args);
+	if let Some(invocation) = rust2_driver::rustc::Invocation::detect(&args) {
+		return driver::run(invocation, args);
 	}
 	cli::run(&args[1..])
 }

@@ -54,6 +54,8 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	env.extend(rust2_driver::cargo::incremental());
 	let target_dir = rust2_driver::cargo::target_dir("rust2-ts", Some(&args.manifest))?;
 	let root = browser::root(&args.manifest, &config.package, &target_dir, &args.cargo)?;
+	let workspace = root.as_ref().map(|root| root.workspace.as_os_str());
+	env.push((config::env::WORKSPACE, workspace.unwrap_or_default()));
 	let mut cargo = profile_args();
 	// The profile [`sysroot::PROFILE`] sets, which cargo refuses to combine with one the cargo args
 	// pick.

@@ -101,7 +101,7 @@ function unwrap<T, E>(r: std.Result<T, E>): T {
 
 /** The Log callback: keeps even levels, as transcript.rs's does. */
 export class Print implements Log {
-	log(level: number, line: string): boolean {
+	log(level: number, line: std.Str): boolean {
 		print(`log ${level} ${line}`);
 		return level % 2 === 0;
 	}
@@ -141,13 +141,13 @@ export class Edits implements Undo {
 class CountLog implements Log {
 	lines = 0;
 	closes = 0;
-	readonly then: (line: string) => void;
+	readonly then: (line: std.Str) => void;
 
-	constructor(then: (line: string) => void = () => {}) {
+	constructor(then: (line: std.Str) => void = () => {}) {
 		this.then = then;
 	}
 
-	log(_level: number, line: string): boolean {
+	log(_level: number, line: std.Str): boolean {
 		this.lines++;
 		this.then(line);
 		return true;
@@ -316,7 +316,7 @@ export async function channel(): Promise<void> {
 	void Channel.sendLater(channel, enc("eager"));
 	print(`recv ${text(await Channel.recv(channel))}`);
 	// The send happens at the call, and the future borrows the channel and the tag.
-	print(`tagged ${await Channel.tagged(channel, "tag")}`);
+	print(`tagged ${await Channel.tagged(channel, std.str("tag"))}`);
 	print(`itemized ${await Channel.itemized(channel, new Uint32Array([1, 2, 3]))}`);
 	print(`byte_len ${await api.byteLen(enc("abc"))}`);
 	Channel.send(channel, enc("sized"));
@@ -369,7 +369,7 @@ export async function drive(): Promise<void> {
 				close(woken);
 				return std.Ok(undefined);
 			}
-			return std.Err(`stopped after ${calls}`);
+			return std.Err(std.str(`stopped after ${calls}`));
 		}),
 		"a kept closure wakes its future",
 	);
@@ -470,9 +470,9 @@ export function millis(d: std.Duration): std.u64 {
 	return std.u64FromBig(std.u64ToBig(d.secs) * 1000n + BigInt(Math.floor(d.nanos / 1e6)));
 }
 
-/** A char's code point, which is how the binding holds one. */
-export function code(c: number): number {
-	return c;
+/** A char's code point. */
+export function code(c: std.Char): number {
+	return c.codePoint;
 }
 
 /** The list reversed. */
@@ -500,7 +500,7 @@ export function ipHex(ip: std.IpAddr | std.Ipv4Addr | std.Ipv6Addr): string {
 }
 
 /** Print each of `n`'s lists, its floats as their bits, as transcript.rs does. */
-export function numbers(what: string, n: Numbers.Numbers): void {
+export function numbers(what: std.Str, n: Numbers.Numbers): void {
 	print(`${what} u16 ${list(n.u16s)}`);
 	print(`${what} u32 ${list(n.u32s)}`);
 	print(`${what} u64 ${list(n.u64s)}`);
@@ -527,7 +527,7 @@ export function checks(): void {
 	close(draft);
 	close(ledger);
 	// Each counter moves in, so a later call throws.
-	const counters = api.counters(["x", "y"]);
+	const counters = api.counters([std.str("x"), std.str("y")]);
 	api.worth([counters[0]!], [counters[1]!]);
 	for (const counter of counters) closed(() => Counter.get(counter), "Counter", "a counter moved in is closed");
 	// Names that differ only by trailing underscores, each reaching its own Rust: a name
@@ -590,11 +590,11 @@ export async function futures(): Promise<void> {
 		check(!missing.ok, "a future fails with an object");
 		if (!missing.ok) {
 			const kind = IoError.kind(missing.error);
-			const sync = api.attemptIo(0, "", false);
+			const sync = api.attemptIo(0, std.str(""), false);
 			check(!sync.ok && IoErrorKind.eq(kind, IoError.kind(sync.error)), "a future's object error reads its kind");
 			check(IoErrorKind.debug(kind) === "NotFound", "a future's object error's kind is NotFound");
 			if (!sync.ok) close(sync.error);
-			check(api.failureKind(missing.error) === "NotFound", "a future's object error goes back to Rust");
+			check(String(api.failureKind(missing.error)) === "NotFound", "a future's object error goes back to Rust");
 			closed(() => IoError.kind(missing.error), "IoError", "a future's object error moved back is closed");
 		}
 	}
@@ -623,10 +623,10 @@ export async function futures(): Promise<void> {
 	const corner = await api.cornerLater();
 	check(corner[0] === 1 && corner[1] === 1, "a future's borrowed tuple returns whole");
 	// A future's error borrowing its argument crosses as its message, as `parseCert`'s does.
-	const parsed = await api.parseLater("cert");
+	const parsed = await api.parseLater(std.str("cert"));
 	check(parsed.ok && parsed.value === 4, "a future with a borrowing error returns Ok");
-	const unparsed = await api.parseLater("");
-	check(!unparsed.ok && unparsed.error === "malformed: ", "a future's borrowing error is its message");
+	const unparsed = await api.parseLater(std.str(""));
+	check(!unparsed.ok && String(unparsed.error) === "malformed: ", "a future's borrowing error is its message");
 	Channel.send(channel, new Uint8Array(0));
 	const empty = await Channel.recvNonempty(channel);
 	check(!empty.ok && empty.error.tag === "Underflow" && empty.error.by === 1, "a future's error reads back");
@@ -804,11 +804,11 @@ export async function payloads(): Promise<void> {
  */
 export async function outputs(): Promise<void> {
 	print(`widened ${await api.widened(Promise.resolve(21))}`);
-	print(`quoted ${await api.quoted(Promise.resolve("moved"))}`);
-	const home = { name: "home", at: { x: 1, y: -2 }, ttl: { secs: 1, nanos: 500_000_000 } };
+	print(`quoted ${await api.quoted(Promise.resolve(std.str("moved")))}`);
+	const home = { name: std.str("home"), at: { x: 1, y: -2 }, ttl: { secs: 1, nanos: 500_000_000 } };
 	print(`located ${await api.located(Promise.resolve(home))}`);
-	print(`located ${await api.located(Promise.resolve({ name: "", at: undefined, ttl: undefined }))}`);
-	print(`adopted ${await api.adopted(Promise.resolve(Counter.new("kept", 41)))}`);
+	print(`located ${await api.located(Promise.resolve({ name: std.str(""), at: undefined, ttl: undefined }))}`);
+	print(`adopted ${await api.adopted(Promise.resolve(Counter.new(std.str("kept"), 41)))}`);
 	print(`placed ${await api.placed(Promise.resolve(std.Ok({ x: 3, y: 4 })))}`);
 	const underflow: Error_.Error_ = { tag: "Underflow", by: 5 };
 	print(`placed ${await api.placed(Promise.resolve(std.Err(underflow)))}`);
@@ -950,7 +950,7 @@ function targets(): void {
 	check(api.isFamily("Wasm") && !api.isFamily("Native"), "wasm32's plain variant crosses");
 	check(api.wasmOnly() === 32, "an item only wasm32 has");
 	check(api.WASM_PAGE === 65536, "a constant only wasm32 has");
-	const taken = api.wasmTake(Counter.new("t", 5));
+	const taken = api.wasmTake(Counter.new(std.str("t"), 5));
 	check(taken.ok && taken.value === 5, "an item only wasm32 has takes a counter");
 	const log = new CountLog();
 	api.wasmLog(log);
@@ -960,7 +960,7 @@ function targets(): void {
 
 /** Each call taking a closed object throws, however it was closed, and moves nothing. */
 export async function closedObjects(): Promise<void> {
-	const c = Counter.new("c", 1);
+	const c = Counter.new(std.str("c"), 1);
 	close(c);
 	closed(() => Counter.get(c), "Counter", "a method of a disposed object");
 	// `using` disposes at the end of its scope, as stable Safari, which lacks `Symbol.dispose`,
@@ -968,42 +968,42 @@ export async function closedObjects(): Promise<void> {
 	// is involved, so every browser runs it.
 	let scoped: ReturnType<typeof Counter.new> | undefined;
 	{
-		using inner = Counter.new("u", 3);
+		using inner = Counter.new(std.str("u"), 3);
 		scoped = inner;
 		check(Counter.get(inner) === 3, "a `using` object is open in its scope");
 	}
 	closed(() => Counter.get(scoped!), "Counter", "a `using` object after its scope");
 	closed(() => Counter.clone(c), "Counter", "clone of a disposed object");
 	closed(() => Counter.debug(c), "Counter", "debug of a disposed object");
-	const url = unwrap(Url.parse("https://example.com"));
+	const url = unwrap(Url.parse(std.str("https://example.com")));
 	close(url);
 	closed(() => Url.toString(url), "Url", "toString of a disposed object");
 	const tally = Tally.new();
 	close(tally);
 	closed(() => Tally.eq(tally, Tally.new()), "Tally", "eq of a disposed object");
 	closed(() => Tally.eq(Tally.new(), tally), "Tally", "eq with a disposed object");
-	const registry = Registry.new(Counter.new("first", 1));
+	const registry = Registry.new(Counter.new(std.str("first"), 1));
 	close(registry);
 	closed(() => Registry.firstGet(registry), "Registry", "a field's getter of a disposed object");
-	const second = Counter.new("second", 2);
+	const second = Counter.new(std.str("second"), 2);
 	closed(() => Registry.firstSet(registry, second), "Registry", "a field's setter of a disposed object");
 	check(Counter.get(second) === 2, "a call that throws moves nothing in");
 
 	// An argument, alone, or in a list, beside others the call then moves none of.
 	closed(() => api.bumpBoth(Tally.new(), tally), "Tally", "a disposed argument", "bumpBoth:");
-	const open = Counter.new("open", 3);
+	const open = Counter.new(std.str("open"), 3);
 	closed(() => api.worth([open, c], []), "Counter", "a disposed object in a list", "worth:");
 	closed(() => api.worth([open], [c]), "Counter", "a disposed object in a later list", "worth:");
 	// Disposed while a later argument lowers, after its pointer was passed: the call fails
 	// Rust's check of it, and its handle is freed only once the call lets it go, so no other
 	// handle made meanwhile takes its place.
-	const early = Counter.new("early", 4);
+	const early = Counter.new(std.str("early"), 4);
 	const kept: Counter.Counter[] = [];
 	const disposing = new Proxy([] as Counter.Counter[], {
 		get(target, key, receiver) {
 			if (key === "length") {
 				close(early);
-				kept.push(Counter.new("meanwhile", 5));
+				kept.push(Counter.new(std.str("meanwhile"), 5));
 			}
 			return Reflect.get(target, key, receiver);
 		},
@@ -1014,8 +1014,8 @@ export async function closedObjects(): Promise<void> {
 	closed(
 		() =>
 			Board.new([
-				["open", open],
-				["closed", c],
+				[std.str("open"), open],
+				[std.str("closed"), c],
 			]),
 		"Counter",
 		"a disposed object in a tuple",
@@ -1032,7 +1032,7 @@ export async function closedObjects(): Promise<void> {
 	closed(() => api.logCounts(spared, 0, c, []), "Counter", "a disposed object beside an implementation", "logCounts:");
 	check(spared.closes === 0, "a call the binding refuses gives Rust no implementation");
 	// A moved value's handle stays open, so Rust's own check refuses it.
-	const taken = Counter.new("taken", 1);
+	const taken = Counter.new(std.str("taken"), 1);
 	Counter.intoLabel(taken, undefined);
 	closed(() => api.logCounts(spared, 0, taken, []), "Counter", "a moved object beside an implementation", "logCounts:");
 	closed(() => api.logCounts(spared, 0, open, [taken]), "Counter", "a moved object in a list beside an implementation", "logCounts:");
@@ -1048,14 +1048,14 @@ export async function closedObjects(): Promise<void> {
 
 	// Closed by a call that moved it, plain or boxed, or once the closure it was lent to
 	// returned.
-	const moved = Counter.new("m", 0);
+	const moved = Counter.new(std.str("m"), 0);
 	Counter.intoLabel(moved, undefined);
 	closed(() => Counter.get(moved), "Counter", "a method of a moved object");
 	const tail = Node.new(1, undefined);
 	Node.new(2, tail);
 	closed(() => Node.sum(tail), "Node", "a method of a boxed moved object");
 	let lent: Counter.Counter | undefined;
-	Registry.edit(Registry.new(Counter.new("c", 0)), (counter) => {
+	Registry.edit(Registry.new(Counter.new(std.str("c"), 0)), (counter) => {
 		lent = counter;
 		return false;
 	});
@@ -1063,7 +1063,7 @@ export async function closedObjects(): Promise<void> {
 
 	// Disposed from the closure a call lends while the call borrows it, an object throws, as
 	// Rust refuses a drop under a borrow, and changes nothing; disposed after, it closes.
-	const editing = Registry.new(Counter.new("e", 4));
+	const editing = Registry.new(Counter.new(std.str("e"), 4));
 	const edited = Registry.edit(editing, (counter) => {
 		borrowed(() => close(editing), "Registry[Symbol.dispose]: a handle is already borrowed by a running call of Registry.edit", "a dispose in a closure the call lends");
 		return Counter.get(counter) === 4;
@@ -1078,7 +1078,7 @@ export async function closedObjects(): Promise<void> {
 		borrowed(() => close(logger!), "Logger: a handle is already borrowed", "a dispose during a call it is held by"),
 	);
 	logger = Logger.new(log);
-	check(Logger.write(logger, "x"), "the call whose object a dispose failed on returns");
+	check(Logger.write(logger, std.str("x")), "the call whose object a dispose failed on returns");
 	check(log.closes === 0, "a dispose that failed frees nothing");
 	close(logger);
 	check(log.closes === 1, "a dispose after the call frees it");
@@ -1095,7 +1095,7 @@ export async function closedObjects(): Promise<void> {
 	reentered = Logger.new(reentrant);
 	close(reentered);
 	check(reentrant.closes === 1, "a dispose from the free it ran frees nothing more");
-	closed(() => Logger.write(logger!, "x"), "Logger", "a call after the dispose");
+	closed(() => Logger.write(logger!, std.str("x")), "Logger", "a call after the dispose");
 	// A checked object disposed again from inside its own drop, which Rust runs at the
 	// dispose, frees nothing more, and is closed to a call meanwhile.
 	let journal: Journal.Journal | undefined;
@@ -1104,7 +1104,7 @@ export async function closedObjects(): Promise<void> {
 		override close(): void {
 			super.close();
 			try {
-				Journal.write(journal!, "x");
+				Journal.write(journal!, std.str("x"));
 			} catch (e) {
 				during = (e as Error).message;
 			}
@@ -1351,33 +1351,75 @@ function unclosedBytes(length: number): void {
 /** Values at the edges of what Rust takes and returns, and each value Rust's type lacks,
  * which throws the language's own error rather than reaching Rust. */
 export function bounds(): void {
-	// A char is a Unicode scalar value: a surrogate, or a number past one, is none.
-	check(api.nextChar(0x61) === 0x62 && api.nextChar(0x1f600) === 0x1f601, "a char");
-	for (const c of [0xd800, 0xdfff, 0x110000, -1, 1.5]) throws(() => api.nextChar(c), RangeError, `${c} is no char`);
-	check(api.nextChar(0xd7ff) === undefined, "the scalar before the surrogates");
+	// A char is a Unicode scalar value, checked as it is made: a surrogate, or a number past
+	// one, is none, nor is a string of anything but one.
+	check(api.nextChar(std.char("a"))?.codePoint === 0x62, "a char");
+	check(String(api.nextChar(std.char("\u{1f600}"))) === "\u{1f601}", "a char of a surrogate pair");
+	check(api.nextChar(std.charCode(0x10fffe))?.codePoint === 0x10ffff, "the char before the last");
+	for (const c of [0xd800, 0xdfff, 0x110000, -1, 1.5]) throws(() => std.charCode(c), RangeError, `${c} is no char`);
+	for (const c of ["", "ab", "\ud800", "\udc00", "a\u0301", "\u{1f600}a"]) {
+		throws(() => std.char(c), RangeError, `${JSON.stringify(c)} is no one char`);
+	}
+	check(api.nextChar(std.charCode(0xd7ff)) === undefined, "the scalar before the surrogates");
+	// Only a `Char` passes, never its number or a stand-in for one.
+	throws(() => api.nextChar(0x61 as unknown as std.Char), TypeError, "a number for a char");
+	throws(() => api.nextChar({ codePoint: 0xd800 } as unknown as std.Char), TypeError, "a lookalike char");
+	throws(() => api.nextChar(new Proxy(std.char("a"), {})), TypeError, "a Proxy of a char");
+	throws(() => new (std.Char as unknown as new (key: symbol, code: number) => std.Char)(Symbol("checked"), 0xd800), TypeError, "a char made by its constructor");
 	throws(() => std.u128FromBig(1n << 128n), RangeError, "an int past u128");
 	throws(() => std.u128FromBig(-1n), RangeError, "a negative int for a u128");
 
-	// Text is UTF-8 in Rust, which a lone surrogate has no form in.
-	check(api.sameString("\u{1f600}é\u{10ffff}") === "\u{1f600}é\u{10ffff}", "a pair of surrogates");
-	check(api.sameString("\u{feff}hi") === "\u{feff}hi", "a leading U+FEFF is text");
+	// Text is UTF-8 in Rust, which a lone surrogate has no form in, checked as it is made.
+	check(String(api.sameString(std.str("\u{1f600}é\u{10ffff}"))) === "\u{1f600}é\u{10ffff}", "a pair of surrogates");
+	check(String(api.sameString(std.str("\u{feff}hi"))) === "\u{feff}hi", "a leading U+FEFF is text");
+	check(String(api.sameString(std.strFromUtf8(enc("\u{feff}é")))) === "\u{feff}é", "text of UTF-8");
 	check(rt.pathText(api.samePath(rt.pathFrom("\u{feff}a"))) === "\u{feff}a", "a path's leading U+FEFF is text");
 	for (const lone of ["\ud800", "a\udc00", "\udbff\ud800", "\udc00\ud800", "é\ud800"]) {
-		throws(() => api.sameString(lone), RangeError, `a lone surrogate in ${[...lone].map((u) => u.charCodeAt(0))}`);
+		throws(() => std.str(lone), RangeError, `a lone surrogate in ${[...lone].map((u) => u.charCodeAt(0))}`);
 	}
+	for (const bad of [bytes(0xff), bytes(0xc3), bytes(0xed, 0xa0, 0x80), bytes(0xc0, 0x80)]) {
+		throws(() => std.strFromUtf8(bad), TypeError, `${bad} is no UTF-8`);
+	}
+	// Only a `Str` passes, never a string or a stand-in for one.
+	throws(() => api.sameString("hi" as unknown as std.Str), TypeError, "a string for text");
+	throws(() => api.sameString(new Proxy(std.str("hi"), {})), TypeError, "a Proxy of text");
+	// A `Str` keeps its own copy of what it was made of, and gives out copies.
+	const utf8 = enc("abc");
+	const copied = std.strFromUtf8(utf8);
+	utf8[0] = 0xff;
+	copied.utf8()[1] = 0xff;
+	check(String(api.sameString(copied)) === "abc" && JSON.stringify(copied) === '"abc"', "text is its own copy");
 	throws(() => rt.pathFrom("\udc00"), RangeError, "a path of a lone surrogate");
-	throws(() => api.nextHop(0), RangeError, "a zero NonZero");
-	throws(() => api.fartherHop({ left: 0, right: 1 }), RangeError, "a zero NonZero field");
+	// A `NonZero` is checked as it is made, and its width where a call takes it.
+	for (const zero of [0, -0, { hi: 0, lo: 0 }, { hi: 0, w2: 0, w1: 0, lo: 0 }]) {
+		throws(() => std.nonZero(zero as std.u64), RangeError, `${JSON.stringify(zero)} is no NonZero`);
+	}
+	throws(() => std.nonZero(1.5), RangeError, "a fraction is no NonZero");
+	check(api.nextHop(std.nonZero(1))?.value === 2, "a NonZero");
+	const hop = std.nonZero(std.u64FromBig(2n ** 63n));
+	check(std.u64ToBig(api.nextHop(hop)!.value) === 2n ** 63n + 1n && hop.toString() === "9223372036854775808", "a NonZero's limbs");
+	// Limbs are copied as they are made, each read once, so no later write or getter reaches Rust.
+	let reads = 0;
+	const shifty = { lo: 0, get hi() { return ++reads === 1 ? 0x80000000 : 0; } } as unknown as std.u64;
+	const kept = std.nonZero(shifty);
+	check(std.u64ToBig(api.nextHop(kept)!.value) === 2n ** 63n + 1n && reads === 1, "a NonZero's limbs are its copy");
+	check(Object.isFrozen(kept.value), "a NonZero's limbs are frozen");
+	throws(() => api.fartherHop({ left: std.nonZero(0x10000), right: std.nonZero(1) }), RangeError, "a NonZero past u16");
+	throws(() => api.nextHop(1 as unknown as std.NonZero<std.u64>), TypeError, "a number for a NonZero");
+	throws(() => api.fartherHop({ left: { value: 0 } as unknown as std.NonZero<number>, right: std.nonZero(1) }), TypeError, "a lookalike NonZero field");
 
-	// A `HashMap` of `String` keys is a `Map`, which compares its keys as Rust does.
-	const counts = api.wordCounts("a b a");
-	check(counts instanceof Map && counts.size === 2 && counts.get("a") === 2 && counts.get("b") === 1, "a HashMap is a Map");
-	check(api.countOf(new Map([["b", 3], ["a", 2]]), "a") === 2, "a Map passed in");
-	throws(() => api.countOf([["a", 2]] as unknown as Map<string, number>, "a"), TypeError, "an array for a Map");
+	// A `HashMap` of `String` keys is a list of pairs, as a `Map` would compare a `Str` by identity.
+	const counts = new Map(api.wordCounts(std.str("a b a")).map(([k, v]) => [String(k), v]));
+	check(counts.size === 2 && counts.get("a") === 2 && counts.get("b") === 1, "a HashMap of text is its pairs");
+	check(api.countOf([[std.str("b"), 3], [std.str("a"), 2]], std.str("a")) === 2, "pairs passed in");
+	// One keyed by an integer is a `Map`, whose `SameValueZero` is Rust's `Eq` for it.
+	const doubled = api.doubledCounts(new Map([[1, 2], [3, 4]]));
+	check(doubled instanceof Map && doubled.size === 2 && doubled.get(1) === 4 && doubled.get(3) === 8, "a HashMap is a Map");
+	throws(() => api.doubledCounts([[1, 2]] as unknown as Map<number, number>), TypeError, "an array for a Map");
 	// A required list is never absent, as an `Option`'s is: `undefined` throws before Rust runs.
 	throws(() => api.sumThree(undefined as unknown as Uint16Array), TypeError, "undefined for a [u16; 3]");
-	throws(() => api.countOf(undefined as unknown as Map<string, number>, "a"), TypeError, "undefined for a HashMap");
-	throws(() => api.described(undefined as unknown as std.Result<number, string>[]), TypeError, "undefined for a Vec");
+	throws(() => api.doubledCounts(undefined as unknown as Map<number, number>), TypeError, "undefined for a HashMap");
+	throws(() => api.described(undefined as unknown as std.Result<number, std.Str>[]), TypeError, "undefined for a Vec");
 
 	// An integer is a number of its range, or for one past 2^53, its limbs.
 	const max = std.u64FromBig(0xffffffffffffffffn);
@@ -1399,7 +1441,7 @@ export function bounds(): void {
 		for (const v of [-(2 ** 31) - 1, 2 ** 31]) throws(() => api.sameIsize(v), RangeError, `${v} is no isize`);
 	}
 	throws(() => Point.offset({ x: 2 ** 31, y: 0 }, 0, 0), RangeError, "a field past i32");
-	throws(() => api.greet("x", "Triangle" as Shape.Shape), RangeError, "no variant of a plain enum");
+	throws(() => api.greet(std.str("x"), "Triangle" as Shape.Shape), RangeError, "no variant of a plain enum");
 	throws(() => api.describe({ tag: "Gone" } as unknown as Event.Event), RangeError, "no variant of a data enum");
 	throws(() => Score.count(Moment.new(1, 1)! as unknown as Score.Score), RangeError, "a value Rust made of another type");
 
@@ -1483,7 +1525,7 @@ export function bounds(): void {
 	throws(() => api.sumLists(new Proxy(Int32Array.of(1), {}), undefined, undefined), TypeError, "a Proxy of a block list");
 
 	// A key hashes by Rust's Hash, so its hash keys a Set.
-	const hashes = new Set(["a", "a", "b"].map((n) => dec(Key.hash(Key.new(n)))));
+	const hashes = new Set(["a", "a", "b"].map((n) => dec(Key.hash(Key.new(std.str(n))))));
 	check(hashes.size === 2, "a set of keys' hashes");
 
 	// A block crosses whole: an empty one stays apart from none, and a u64 keeps its bits.
@@ -1526,23 +1568,23 @@ export function grown(): void {
 	let lines = 0;
 	const log = new CountLog((line) => {
 		grow();
-		check(line === `line ${++lines}`, `a callback's lent text after memory grew: ${line}`);
+		check(String(line) === `line ${++lines}`, `a callback's lent text after memory grew: ${line}`);
 	});
 	check(api.emit(log, bytes(1, 2, 3)) === 3, "a callback that grew memory returns");
 	const filtered = api.filter(bytes(1, 2, 3), (level, line) => {
 		grow();
-		check(line === `line ${level}`, `a closure's lent text after memory grew: ${line}`);
+		check(String(line) === `line ${level}`, `a closure's lent text after memory grew: ${line}`);
 		return level > 1;
 	});
 	check(filtered === 2, "a closure that grew memory returns");
-	const registry = Registry.new(Counter.new("grown", 3));
+	const registry = Registry.new(Counter.new(std.str("grown"), 3));
 	const edited = Registry.edit(registry, (counter) => {
 		grow();
-		return Counter.name(counter) === "grown" && unwrap(Counter.add(counter, 1)) === 4;
+		return String(Counter.name(counter)) === "grown" && unwrap(Counter.add(counter, 1)) === 4;
 	});
 	check(edited && Counter.get(Registry.firstGet(registry)) === 4, "a lent handle after memory grew");
 	close(registry);
-	check(api.made(2, (n) => (grow(), `${n} grown`)) === "2 grown", "a closure's text returned after memory grew");
+	check(String(api.made(2, (n) => (grow(), std.str(`${n} grown`)))) === "2 grown", "a closure's text returned after memory grew");
 	// A reader fills the buffer Rust lends it after growing memory.
 	const tail = api.tail(new BytesReader(enc("hello world"), grow), 5);
 	check(tail.ok && text(tail.value[0]) === "world" && tail.value[1] === 6, "a reader's read after memory grew");
@@ -1564,9 +1606,9 @@ export function grown(): void {
 	// A call reads each value it lowers once, before the memory it writes it to: a getter
 	// that grows memory leaves the write whole, Rust takes as many elements as the length it
 	// was given room for, and what was checked is what Rust reads.
-	const second = Counter.new("second", 7);
+	const second = Counter.new(std.str("second"), 7);
 	let lengths = 0;
-	const lengthening = new Proxy([Counter.new("first", 6), second], {
+	const lengthening = new Proxy([Counter.new(std.str("first"), 6), second], {
 		get(target, key, receiver) {
 			if (key !== "length") return Reflect.get(target, key, receiver);
 			grow();
@@ -1644,7 +1686,7 @@ class Overreader implements std.Reader {
 export async function broken(which: string): Promise<void> {
 	switch (which) {
 		case "moved": {
-			const c = Counter.new("c", 0);
+			const c = Counter.new(std.str("c"), 0);
 			Counter.intoLabel(c, undefined);
 			Counter.get(c);
 			break;
@@ -1663,14 +1705,14 @@ export async function broken(which: string): Promise<void> {
 			break;
 		}
 		case "lent moved":
-			Registry.edit(Registry.new(Counter.new("c", 0)), (counter) => {
+			Registry.edit(Registry.new(Counter.new(std.str("c"), 0)), (counter) => {
 				Counter.intoLabel(counter, undefined);
 				return false;
 			});
 			break;
 		case "lent kept": {
 			let kept: Counter.Counter | undefined;
-			Registry.edit(Registry.new(Counter.new("c", 0)), (counter) => {
+			Registry.edit(Registry.new(Counter.new(std.str("c"), 0)), (counter) => {
 				kept = counter;
 				return false;
 			});
@@ -1698,7 +1740,7 @@ export async function broken(which: string): Promise<void> {
 						return std.Ok(undefined);
 					}
 					if (fail) api.tail(new Overreader(), 1);
-					return std.Err("woken");
+					return std.Err(std.str("woken"));
 				});
 			const settled = (p: Promise<unknown>) => p.then(() => "resolved", (e: unknown) => e);
 			const failing = settled(pend(true));
@@ -1829,7 +1871,7 @@ async function rejects(promise: Promise<unknown>, message: string, what: string)
 }
 
 /** A call that pends until its returned waker, which it hands `kept`, wakes it. */
-function pendingCall(kept: (waker: std.Waker) => void): Promise<string> {
+function pendingCall(kept: (waker: std.Waker) => void): Promise<std.Str> {
 	let first = true;
 	return api.drive(Moment.new(0, 1000)!, (_now, waiter) => {
 		if (first) kept(Waiter.waker(waiter));
@@ -1865,7 +1907,7 @@ async function unloading(): Promise<void> {
 	check(inCallback === RUNNING, `unload in a callback: ${inCallback}`);
 
 	// What a live instance made, unloaded.
-	const counter = Counter.new("c", 1);
+	const counter = Counter.new(std.str("c"), 1);
 	const checked = Token.new(1);
 	const lent = api.tokenBytes(7, 1 << 10);
 	check(std.bytesIsLent(lent), "bytes past the copy limit are lent");
@@ -1878,7 +1920,7 @@ async function unloading(): Promise<void> {
 	api.unload();
 	check(unloadRefused() === "unloaded", "unloading again does nothing");
 	await rejects(call, "the module was unloaded before the call finished", "a pending call rejects once unloaded");
-	throws(() => Counter.new("c", 1), Error, "a call while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
+	throws(() => Counter.new(std.str("c"), 1), Error, "a call while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
 	throws(() => api.dropped(), Error, "a call of no arguments while unloaded", (m) => m.endsWith("the module is not loaded: call load first"));
 	const loading = api.load(source);
 	check(unloadRefused() === "unload: the module is loading", "unload refused while loading");
@@ -1886,7 +1928,7 @@ async function unloading(): Promise<void> {
 	throws(() => api.dropped(), Error, "a call while loading", () => true);
 	await loading;
 	// The new instance's own objects, likely at the addresses of the old ones, are untouched.
-	const fresh = Counter.new("d", 2);
+	const fresh = Counter.new(std.str("d"), 2);
 	stale(() => Counter.get(counter), "Counter", "an unloaded instance's object");
 	stale(() => lent.at(0), "Bytes", "an unloaded instance's lent bytes");
 	stale(() => lent.slice(), "Bytes", "an unloaded instance's lent bytes, sliced");
@@ -1904,7 +1946,7 @@ async function unloading(): Promise<void> {
 	await rejects(awaiting, "the module was unloaded before the call finished", "a call awaiting a promise rejects once unloaded");
 	given.reject(new Error("late"));
 	await step();
-	check(Counter.get(Counter.new("g", 4)) === 4, "a promise the unloaded instance took rejecting aborts nothing of the next");
+	check(Counter.get(Counter.new(std.str("g"), 4)) === 4, "a promise the unloaded instance took rejecting aborts nothing of the next");
 
 	// A panic in the runtime's own call into Rust, a free whose drop throws out of JavaScript,
 	// leaves no call running.
@@ -1923,17 +1965,53 @@ async function unloading(): Promise<void> {
 	// once unloaded, and the next load runs again.
 	const behind = pendingCall(() => {});
 	throws(() => api.tail(new Overreader(), 1), WebAssembly.RuntimeError, "a panic traps");
-	throws(() => Counter.new("c", 1), Error, "a call after a panic", (m) => m === "the module aborted, so no call into it runs");
+	throws(() => Counter.new(std.str("c"), 1), Error, "a call after a panic", (m) => m === "the module aborted, so no call into it runs");
 	api.unload();
 	await rejects(behind, "the module aborted, so no call into it runs", "a pending call rejects with the abort once unloaded");
 	await api.load(source);
-	check(Counter.get(Counter.new("e", 3)) === 3, "a load after a panic runs");
+	check(Counter.get(Counter.new(std.str("e"), 3)) === 3, "a load after a panic runs");
+
+	// A call on a microtask queued as the module's instantiation resolves, before `load`
+	// resumes, reaches the instance no sooner than `load` publishes it whole: once it does, a
+	// panic there leaves it aborted, not cleared by the rest of `load`.
+	api.unload();
+	const instantiate = WebAssembly.instantiate;
+	let reached: unknown;
+	const attempt = (left: number): void => {
+		const published = (() => {
+			try {
+				return rt.w.memory !== undefined;
+			} catch {
+				return false;
+			}
+		})();
+		if (!published && left > 0) return queueMicrotask(() => attempt(left - 1));
+		try {
+			api.tail(new Overreader(), 1);
+		} catch (e) {
+			reached = e;
+		}
+	};
+	WebAssembly.instantiate = ((module: WebAssembly.Module, imports?: WebAssembly.Imports) =>
+		instantiate(module, imports).then((made) => {
+			queueMicrotask(() => attempt(16));
+			return made;
+		})) as typeof instantiate;
+	try {
+		await api.load(source);
+	} finally {
+		WebAssembly.instantiate = instantiate;
+	}
+	check(reached instanceof WebAssembly.RuntimeError, `a call queued before load resumed panics in the instance: ${String(reached)}`);
+	throws(() => Counter.new(std.str("c"), 1), Error, "a call after a panic in a call queued before load resumed", (m) => m === "the module aborted, so no call into it runs");
+	api.unload();
+	await api.load(source);
 
 	// Load and unload again and again.
 	for (let i = 0; i < 3; i++) {
 		api.unload();
 		await api.load(source);
-		using c = Counter.new("f", i);
+		using c = Counter.new(std.str("f"), i);
 		check(Counter.get(c) === i, `cycle ${i} runs`);
 	}
 	print("unload ok");
