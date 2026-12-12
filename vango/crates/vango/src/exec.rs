@@ -687,7 +687,9 @@ fn ambient(toolchain: bool) -> Vec<(String, String)> {
 fn clippy_config(cwd: &Path, package_dir: &Path) -> Result<Digest> {
 	const NAMES: [&str; 2] = [".clippy.toml", "clippy.toml"];
 	let conf_dir = env::var_os("CLIPPY_CONF_DIR");
-	let start = conf_dir.as_ref().map_or_else(|| package_dir.to_owned(), |dir| cwd.join(dir));
+	let start = conf_dir
+		.as_ref()
+		.map_or_else(|| package_dir.to_owned(), |dir| cwd.join(dir));
 	let mut dir = start
 		.canonicalize()
 		.with_context(|| format!("locating clippy's config from {}", start.display()))?;

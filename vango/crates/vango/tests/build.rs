@@ -493,7 +493,11 @@ fn clippy_results_key_on_the_config_clippy_selects() {
 	// dep-info never named the files it found absent.
 	fs::write(harness.root.join("clippy.toml"), "too-many-arguments-threshold = 3\n").unwrap();
 	assert_eq!(build(), (0, 0, 1));
-	fs::write(harness.root.join("helper/.clippy.toml"), "too-many-arguments-threshold = 4\n").unwrap();
+	fs::write(
+		harness.root.join("helper/.clippy.toml"),
+		"too-many-arguments-threshold = 4\n",
+	)
+	.unwrap();
 	assert_eq!(build(), (0, 0, 1));
 	// Removing the nearer one selects the root config again, whose result the cache still holds.
 	fs::remove_file(harness.root.join("helper/.clippy.toml")).unwrap();
