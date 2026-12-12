@@ -11,10 +11,12 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "step", "driver", "ffi", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "step", "xtask", "driver", "ffi", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "step"]
+STABLE = ["package", "release", "vango", "ir", "c", "step", "xtask"]
 NIGHTLY = ["driver", "ffi", "ts"]
+# The modules a load of the stable workspace reaches: the driver's recipes build xtask, a member.
+STABLE_LOAD = [*STABLE, "driver"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
 AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
@@ -116,13 +118,22 @@ class SelectTests(unittest.TestCase):
         for paths, expected in (
             (["nightly/ts/src/lib.rs"], ["lint", "quest", "ts"]),
             (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
-            (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
-            (["ffi/std/lib.rs"], ["lint", "quest", "package", "ffi"]),
-            # The drivers build the stable workspace's rust2-ir and rust2-step by path.
-            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi"]),
+            (["ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
+            # rust2-c embeds rust2-std's ABI and manifest, and std.json's versions.
+            (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "ffi", "ts"]),
+            (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi", "ts"]),
+            (["ffi/release/std.json"], ["lint", "quest", "package", "c", "ffi", "ts"]),
+            # The drivers build the stable workspace's rust2-ir, rust2-c, and rust2-step by path,
+            # and rust2-c builds rust2-ir.
+            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "ffi", "ts"]),
+            (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "ffi", "ts"]),
+            # std.h and std.hpp are rust2-c's, and the C std package's.
+            (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "ffi", "ts"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
+            # xtask runs the release, vango, and driver recipes, and cargo reads all of it.
+            (["xtask/src/project.rs"], ["lint", "quest", "release", "vango", "xtask", "driver"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
@@ -136,14 +147,14 @@ class SelectTests(unittest.TestCase):
             (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
             # Cargo, clippy, rustfmt, and git look for their configs above rust2-std too.
             (["ffi/.cargo/config.toml"], ["lint", "quest", "package", "ffi"]),
-            # Clippy and rustfmt look for their configs above rust2-ir too.
-            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "ffi"]),
-            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "ffi"]),
+            # Clippy and rustfmt look for their configs above rust2-ir and rust2-c too.
+            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "c", "ffi"]),
+            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "c", "ffi"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi"]),
-            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi"]),
-            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi", "ts"]),
+            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi", "ts"]),
             (["nightly/ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
             with self.subTest(paths=paths):
@@ -179,30 +190,31 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
 
     def test_cargo_discovery_paths_select_the_stable_workspace(self):
-        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml"):
+        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml", "xtask/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
-        # rust2-std is under ffi/, whose package fingerprints it, but no driver loads it.
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
+        # rust2-std is under ffi/, whose package fingerprints it, and ts's WASM module builds on it.
         self.change("ffi/std/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
+        self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD, "ffi", "ts"])
         self.reset()
         for path, expected in (
-            ("vango/crates/vangod/tests/new.rs", STABLE),
-            ("release/src/bin/tool.rs", STABLE),
-            ("ffi/std/README.md", [*STABLE, "ffi"]),
+            ("vango/crates/vangod/tests/new.rs", STABLE_LOAD),
+            ("release/src/bin/tool.rs", STABLE_LOAD),
+            ("ffi/std/README.md", [*STABLE_LOAD, "ffi", "ts"]),
         ):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *expected])
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
-        # The nightly workspace loads rust2-ir and rust2-step, path dependencies of its members.
-        for path in ("ffi/ir/Cargo.toml", "step/Cargo.toml"):
+        # The nightly workspace loads rust2-ir, rust2-c, and rust2-step, path dependencies of its
+        # members.
+        for path in ("ffi/ir/Cargo.toml", "ffi/c/Cargo.toml", "step/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
-        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md"):
+        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md", "ffi/c/README.md"):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
@@ -279,8 +291,8 @@ class SelectTests(unittest.TestCase):
 
     def test_paths_take_a_status(self):
         for line, expected in (
-            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
-            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
+            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi", "ts"]),
+            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi", "ts"]),
             ("A\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
             ("D\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
         ):
@@ -300,10 +312,11 @@ class SelectTests(unittest.TestCase):
                 # dispatch's own tests copy the manifest.
                 sh = ["sh"] if path == "nightly/Cargo.toml" else []
                 self.assertEqual(self.select(), ["lint", "quest", *sh, *NIGHTLY])
-        for path in ("Cargo.lock", ".config/nextest.toml"):
+        for path, expected in (("Cargo.lock", [*STABLE, "driver"]), (".config/nextest.toml", STABLE)):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
+                # The driver's recipes build xtask, on the stable workspace's lockfile.
+                self.assertEqual(self.select(), ["lint", "quest", *expected])
         # The nightly workspace reads the stable one's manifest to place the crates it shares.
         self.change("Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", "sh", *STABLE, *NIGHTLY])
@@ -350,7 +363,7 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), expected)
 
     def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
-        for project in ("ffi", "nightly/ts", "nightly/driver", "release", "vango"):
+        for project in ("ffi", "nightly/ts"):
             with self.subTest(project=project):
                 self.change(f"{project}/justfile")
                 self.assertEqual(self.select(), ["lint", "quest", project.removeprefix("nightly/")])
@@ -366,9 +379,9 @@ class SelectTests(unittest.TestCase):
 
     def test_root_just_opens_only_the_requested_project(self):
         shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
-        self.add("release/justfile", "nightly/ts/justfile")
+        self.add("ffi/justfile", "nightly/ts/justfile")
         (self.repo / "nightly/ts/justfile").write_text("this justfile cannot be parsed\n")
-        (self.repo / "release/justfile").write_text(
+        (self.repo / "ffi/justfile").write_text(
             '[positional-arguments]\n'
             'probe first second third:\n'
             '    @printf "%s\\n" "$PWD" {{ quote(invocation_directory()) }} "$@"\n'
@@ -377,15 +390,50 @@ class SelectTests(unittest.TestCase):
         )
         caller = self.repo / "sh"
         result = subprocess.run(
-            ["just", "release", "probe", "with space", "", "--flag", "next"],
+            ["just", "ffi", "probe", "with space", "", "--flag", "next"],
             cwd=caller, env=self.env, stdin=NO_INPUT, text=True, capture_output=True, check=True,
         )
         # Each directory as the recipe's bash spells it, which on Windows is /tmp/..., not C:\...
-        release, caller = (
+        ffi, caller = (
             subprocess.run(["bash", "-c", 'cd "$1" && pwd', "-", path], env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-            for path in (self.repo / "release", caller)
+            for path in (self.repo / "ffi", caller)
         )
-        self.assertEqual(result.stdout.splitlines(), [release, caller, "with space", "", "--flag", "next"])
+        self.assertEqual(result.stdout.splitlines(), [ffi, caller, "with space", "", "--flag", "next"])
+
+    def test_root_just_runs_xtask_apart_from_cargo(self):
+        # A cargo that records how the root justfile builds xtask, and an xtask that reports how
+        # it runs, as the project recipes reach it.
+        shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
+        stubs = self.repo / "stubs"
+        stubs.mkdir()
+        (stubs / "cargo").write_text(
+            '#!/usr/bin/env bash\n'
+            'printf "%s\\n" "$@" > cargo.args\n'
+            'env > cargo.env\n'
+        )
+        xtask = self.repo / "target/xtask/debug/xtask"
+        xtask.parent.mkdir(parents=True)
+        xtask.write_text(
+            '#!/usr/bin/env bash\n'
+            'printf "%s\\n" "$PWD" "$RUST2_INVOCATION_DIR" "${CARGO-unset}" "${RUSTUP_TOOLCHAIN-unset}" "$@"\n'
+        )
+        for stub in (stubs / "cargo", xtask):
+            stub.chmod(0o755)
+        self.env["PATH"] = f"{stubs}{os.pathsep}{self.env['PATH']}"
+        caller = self.repo / "sh"
+        result = subprocess.run(
+            ["just", "driver", "lite", "--", "with space", ""],
+            cwd=caller, env={**self.env, "CARGO": "/outer/cargo", "RUSTUP_TOOLCHAIN": "stable", "RUSTC_WORKSPACE_WRAPPER": "/clippy-driver"},
+            stdin=NO_INPUT, text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        root = subprocess.run(["bash", "-c", "pwd"], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
+        self.assertEqual(result.stdout.splitlines(), [root, str(caller), "unset", "unset", "driver", "lite", "--", "with space", ""])
+        # Built into a target directory of its own, without the caller's cargo context.
+        self.assertEqual((self.repo / "cargo.args").read_text().split(), ["build", "--quiet", "--locked", "-p", "xtask", "--target-dir", "target/xtask"])
+        built = dict(line.split("=", 1) for line in (self.repo / "cargo.env").read_text().splitlines() if "=" in line)
+        for name in ("CARGO", "RUSTUP_TOOLCHAIN", "RUSTC_WORKSPACE_WRAPPER"):
+            self.assertNotIn(name, built)
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (

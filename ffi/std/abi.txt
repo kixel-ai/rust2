@@ -18,7 +18,7 @@ lib.rs: # [ derive ( Clone , Copy , Debug , PartialEq , Eq ) ] # [ repr ( i32 ) 
 lib.rs: Status :: pub const ALL : [ Self ; 7 ] = [ Self : : Moved , Self : : Exclusive , Self : : Borrowed , Self : : Thread , Self : : Lent , Self : : Outlived , Self : : NotSend , ] ;
 lib.rs: pub const ABI : u32 = 2 ;
 lib.rs: # [ repr ( C ) ] pub struct Vtable { pub abi : u32 , pub free : unsafe extern "C" fn ( owner : * mut c_void ) , pub share : unsafe extern "C" fn ( owner : * mut c_void ) - > * mut c_void , pub view : unsafe extern "C" fn ( owner : * mut c_void ) - > Buf , }
-lib.rs: # [ repr ( C ) ] struct Owner { vtable : & ' static Vtable , bytes : bytes : : Bytes , }
+lib.rs: # [ repr ( C ) ] struct Owner { vtable : & ' static Vtable , bytes : bytes : : Bytes , node : OnceLock < & ' static Node > , }
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct Buf { pub ptr : * const u8 , pub len : usize , pub owner : * mut c_void , }
 lib.rs: Buf :: pub const NONE : Self = Self { ptr : std : : ptr : : null ( ) , len : 0 , owner : std : : ptr : : null_mut ( ) , } ;
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct U128 { pub lo : u64 , pub hi : u64 , }
@@ -52,4 +52,5 @@ node.rs: pub const FREE : unsafe extern "C" fn ( * mut c_void ) = rust2_free ;
 node.rs: const PROTOCOL : u32 = 1 ;
 refs.rs: pub const OWNED_MUT : u64 = 1 ;
 refs.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy , Debug , PartialEq , Eq ) ] pub struct Ref { pub ptr : * const c_void , pub len : usize , pub node : * const c_void , pub epoch_and_kind : u64 , }
+refs.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy , Debug , PartialEq , Eq ) ] pub struct StrRef { pub bytes : Ref , }
 refs.rs: # [ repr ( C ) ] pub struct Derived ;

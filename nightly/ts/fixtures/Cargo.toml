@@ -8,6 +8,7 @@ members = [
     "codec",
     "codec/web",
     "crates",
+    "flate",
     # A fixture per theme of the language's modules, beside what they share.
     "lang/*",
     "names",

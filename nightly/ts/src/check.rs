@@ -88,7 +88,7 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 		}
 	};
 	let project = path.with_extension("json");
-	if let Err(err) = crate::program::write_file(&project, &tsconfig(&files)) {
+	if let Err(err) = crate::program::write_file(&project, tsconfig(&files)) {
 		_ = std::fs::remove_file(&path);
 		return failed(err);
 	}

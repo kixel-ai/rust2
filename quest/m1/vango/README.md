@@ -12,6 +12,8 @@ Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
 - ✅ Keep `vango`'s stock-`rustc` fleet-CPU core in `m1` (`graph-and-cache` + `remote-cache-and-clippy`, `unwind-lane` and `dependency-opt-defaults` (following `profiles-and-abort`, which landed the opt-in abort test mode and host profiles), local canonical-mount `seeded-incremental`, `test-linking`, `test-runner` + `test-sandbox-and-preload` folding in `swole test` per [kixel-ai/swole#294](https://github.com/kixel-ai/swole/issues/294), plus `foreign-actions`, `traced-ci-dispatch`, and `queue-verdict-reuse`; `DioxusLabs/rustd` was dropped after [PR #1575](https://github.com/kixel-ai/rust2/pull/1575) ruled out adopting `rustd` itself).
 - ✅ Move speculative, nightly `rustc_private`, and lower-ROI tracks out of `m1/vango/` into `m2` (`vango-elf-splicing`, `vango-surgical-overlay`, `vango-dedup-lib-test`, `vango-proc-macro-elision`, `vango-affected-tests`, and `vango-tailscale-seeds`) so `m1/vango/` keeps a strict stock-`rustc` boundary, does not block [the rustc fork ledger](/quest/m4/fork.md) on research moonshots, and lands proven fleet-CPU wins first (rejected: keeping nightly `rustc_private` moonshots in `m1/vango/`).
 
+Decided 2026-12-12 (maintainer): ✅ drop skipping empty `[[bin]]` test targets, since the gain is too small; the launch table is not shrunk for them (rejected: skipping them in `vango test`).
+
 This epic completes when all child quests land and `vango` builds and tests `moq-relay` and `rust2` with measurably lower retired instructions than stock Cargo + `mbx` in [the build-speed benchmark](/bench/build/README.md).
 
 ## Related

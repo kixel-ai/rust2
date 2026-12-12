@@ -1,0 +1,83 @@
+//! `driver lite`: rust2-lite on the workspace the caller is in.
+
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::project::output;
+use crate::toolchain::{Repo, Toolchain, find};
+use crate::{Error, Result, run};
+
+#[cfg(test)]
+mod test;
+
+/// Build rust2-lite and run it with `args` from `cwd`, outside cargo, so its nested checks find
+/// the Cargo shim on PATH rather than `$CARGO`.
+pub fn lite(repo: &Repo, cwd: &Path, args: &[OsString]) -> Result<()> {
+	// Built from the caller's directory, so cargo reports the executable in the caller's target
+	// directory and for the caller's build target.
+	let manifest = repo.workspace(Toolchain::Nightly).join("driver/Cargo.toml");
+	let mut build = repo.cargo(Toolchain::Nightly)?;
+	build
+		.current_dir(cwd)
+		.args([
+			"build",
+			"--quiet",
+			"--locked",
+			"--release",
+			"--message-format=json-render-diagnostics",
+			"--package",
+			"rust2-lite",
+			"--bin",
+			"rust2-lite",
+			"--manifest-path",
+		])
+		.arg(manifest);
+	let exe = executable(&output(&mut build)?)?;
+
+	let mut lite = repo.command(Toolchain::Nightly, &exe)?;
+	lite.current_dir(cwd).args(args);
+	if cfg!(windows) {
+		// Windows loads rustc's DLLs through PATH: the sysroot's, behind the caller's cargo.
+		let path = lite
+			.get_envs()
+			.find(|(name, _)| *name == "PATH")
+			.and_then(|(_, value)| value.map(OsStr::to_owned))
+			.or_else(|| std::env::var_os("PATH"));
+		let cargo = find("cargo", path.as_deref())?;
+		let sysroot = output(repo.command(Toolchain::Nightly, "rustc")?.args(["--print", "sysroot"]))?;
+		let sysroot = String::from_utf8(sysroot).map_err(|err| Error::msg(format!("rustc --print sysroot: {err}")))?;
+		let path = dll_path(
+			cargo.parent().unwrap_or(Path::new(".")),
+			Path::new(sysroot.trim_end()),
+			path.as_deref(),
+		)?;
+		lite.env("PATH", path);
+	}
+	run(&mut lite)
+}
+
+/// A cargo build message, of which only an artifact's names an executable.
+#[derive(Deserialize)]
+struct Message {
+	executable: Option<PathBuf>,
+}
+
+/// The executable cargo's JSON messages report.
+fn executable(stdout: &[u8]) -> Result<PathBuf> {
+	let mut found = None;
+	for line in stdout.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+		let message: Message =
+			serde_json::from_slice(line).map_err(|err| Error::msg(format!("cargo build's message: {err}")))?;
+		found = message.executable.or(found);
+	}
+	found.ok_or_else(|| Error::msg("cargo built no rust2-lite executable".to_owned()))
+}
+
+/// `path` behind the caller's cargo's directory and the sysroot's `bin`.
+fn dll_path(cargo: &Path, sysroot: &Path, path: Option<&OsStr>) -> Result<OsString> {
+	let rest = path.map(std::env::split_paths).into_iter().flatten();
+	std::env::join_paths([cargo.to_path_buf(), sysroot.join("bin")].into_iter().chain(rest))
+		.map_err(|err| Error::msg(format!("PATH: {err}")))
+}

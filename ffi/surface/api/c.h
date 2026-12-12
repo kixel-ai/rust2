@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xfc444661f6873222ULL)
+#define API_CONTRACT ((uint64_t)0xabd6d2f1a5d2bc5eULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -29,6 +29,8 @@ void api_buf_free(std_buf buf);
 API_MUST_USE std_buf api_buf_copy(std_buf view);
 API_MUST_USE std_buf api_buf_clone(std_buf buf);
 API_MUST_USE std_buf api_ref_bytes(std_ref borrowed, std_status *status);
+API_MUST_USE std_ref api_buf_as_ref(std_buf buf);
+API_MUST_USE std_str_ref api_str_as_ref(std_buf buf);
 void api_thread_wake(std_waker wake);
 void api_thread_drain(void);
 typedef struct api_payload {
@@ -2639,7 +2641,7 @@ static inline std_ref api_Tag_as_mut(api_Tag *self) {
 API_MUST_USE api_Tag *api_Tag_default(void);
 API_MUST_USE api_Tag *api_Tag_new(void);
 API_MUST_USE std_buf api_Tag_tagged(api_Tag *self, uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out, std_status *status);
-std_ref api_Tag_tagged_ref(std_ref self, uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out, std_status *status);
+std_str_ref api_Tag_tagged_ref(std_ref self, uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out, std_status *status);
 void api_Shelf_free(api_Shelf *self);
 void api_Shelf_drop(api_Shelf *self, std_status *status);
 static inline std_ref api_Shelf_as_ref(const api_Shelf *self) {
@@ -2660,7 +2662,9 @@ std_ref api_Shelf_book_ref(std_ref self, uint32_t at, std_status *status);
 API_MUST_USE api_Book *api_Shelf_book_mut(api_Shelf *self, uint32_t at, std_status *status);
 std_ref api_Shelf_book_mut_ref(std_ref self, uint32_t at, std_status *status);
 API_MUST_USE std_buf api_Shelf_label(const api_Shelf *self, std_status *status);
-std_ref api_Shelf_label_ref(std_ref self, std_status *status);
+std_str_ref api_Shelf_label_ref(std_ref self, std_status *status);
+API_MUST_USE api_Book *api_Shelf_titled(const api_Shelf *self, std_buf title, std_status *status);
+std_ref api_Shelf_titled_ref(std_ref self, std_str_ref title, std_status *status);
 void api_Satchel_free(api_Satchel *self);
 void api_Satchel_drop(api_Satchel *self, std_status *status);
 static inline std_ref api_Satchel_as_ref(const api_Satchel *self) {
@@ -2721,7 +2725,7 @@ uint64_t api_Counter_offset(const api_Counter *self, uint64_t handle, uint64_t h
 uint64_t api_Counter_offset_ref(std_ref self, uint64_t handle, uint64_t h, std_status *status);
 uint64_t api_Counter_into_sum(api_Counter *self, uint64_t close, std_status *status);
 API_MUST_USE std_buf api_Counter_name(const api_Counter *self, std_status *status);
-std_ref api_Counter_name_ref(std_ref self, std_status *status);
+std_str_ref api_Counter_name_ref(std_ref self, std_status *status);
 API_MUST_USE bool api_Counter_add(api_Counter *self, uint64_t n, uint64_t *out, api_Error *err, std_status *status);
 API_MUST_USE bool api_Counter_add_ref(std_ref self, uint64_t n, uint64_t *out, api_Error *err, std_status *status);
 API_MUST_USE bool api_Counter_sub(api_Counter *self, uint64_t n, uint64_t *out, api_Error *err, std_status *status);
@@ -2898,7 +2902,7 @@ bool api_Name_eq_ref(std_ref a, std_ref b, std_status *status);
 API_MUST_USE std_buf api_Name_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Name *api_Name_owned(std_buf text);
 API_MUST_USE std_buf api_Name_as_str(const api_Name *self, std_status *status);
-std_ref api_Name_as_str_ref(std_ref self, std_status *status);
+std_str_ref api_Name_as_str_ref(std_ref self, std_status *status);
 API_MUST_USE api_Name *api_Name_join(const api_Name *self, const api_Name *other, std_status *status);
 API_MUST_USE api_Name *api_Name_join_ref(std_ref self, std_ref other, std_status *status);
 API_MUST_USE api_Name *api_Name_borrowed(std_buf text);
@@ -3401,7 +3405,7 @@ bool api_Book_eq_ref(std_ref a, std_ref b, std_status *status);
 API_MUST_USE std_buf api_Book_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Book *api_Book_new(std_buf title, uint32_t pages);
 API_MUST_USE std_buf api_Book_title(const api_Book *self, std_status *status);
-std_ref api_Book_title_ref(std_ref self, std_status *status);
+std_str_ref api_Book_title_ref(std_ref self, std_status *status);
 uint32_t api_Book_pages(const api_Book *self, std_status *status);
 uint32_t api_Book_pages_ref(std_ref self, std_status *status);
 void api_Book_retitle(api_Book *self, std_buf title, std_status *status);
@@ -4291,6 +4295,11 @@ uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);
 API_MUST_USE api_Grid api_grid(uint32_t n);
 bool api_same_grid(api_Grid a, api_Grid b);
 API_MUST_USE api_vec_tuple_u32_u32 api_doubled_counts(api_vec_tuple_u32_u32 counts);
+API_MUST_USE std_buf api_interned_name(std_buf name);
+API_MUST_USE std_buf api_first_word(std_buf text);
+std_str_ref api_first_word_ref(std_str_ref text, std_status *status);
+API_MUST_USE std_buf api_head(std_buf bytes, uint32_t n);
+std_ref api_head_ref(std_ref bytes, uint32_t n, std_status *status);
 API_MUST_USE api_Book *api_thicker(const api_Book *a, const api_Book *b, std_status *status);
 std_ref api_thicker_ref(std_ref a, std_ref b, std_status *status);
 API_MUST_USE api_Book *api_first_over(const api_Shelf *shelf, const api_Book *than, std_status *status);
@@ -4427,6 +4436,9 @@ typedef struct std_ref {
 	const void *node;
 	uint64_t epoch_and_kind;
 } std_ref;
+typedef struct std_str_ref {
+	std_ref bytes;
+} std_str_ref;
 typedef struct std_waker {
 	void (*wake)(void *data);
 	void (*drop)(void *data);

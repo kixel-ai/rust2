@@ -9,6 +9,7 @@ mod protocol;
 mod remote;
 mod restore;
 mod store;
+mod trace;
 
 use std::io;
 
@@ -26,6 +27,7 @@ pub use model::{
 };
 pub use remote::Remote;
 pub use restore::RestoreMethod;
+pub use trace::{Input, Reads, Trace};
 
 /// Whether a linker driver reads `name` in a way that can change what it links: search and rpath
 /// variables and Nix's wrapper settings. Both build tools key a linking action on these, as written,
