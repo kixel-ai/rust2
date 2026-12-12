@@ -1249,31 +1249,40 @@ modeled `-Coverflow-checks=on` added: every crate but the facade is then served.
 leaves the facade's own check, which a dev build of rust2-ffi takes about two minutes on
 one thread to analyze and generate, and a release build under 20 seconds.
 
-Which build of rust2-ffi serves the queue was measured the same day on **desktop** at a load
-average of 16 to 34, the stand-in's export alone and then the queue's whole `ffi` test phase
-(`just test` since `origin/main`: the surface check, `moq-c`, and `cargo test`, through
-`quest gate`). Cold removes `ffi/target`; warm touches `ffi/src/main.rs`, which then held
-rust2-ffi's code, so rust2-ffi rebuilds and nothing else does. Each is one run, so a gap under about 20 percent is noise.
+After [collection moved to rust2-extract](https://github.com/kixel-ai/rust2/pull/1369),
+we measured just the generators' dev `opt-level` on **fedora** (32 logical CPUs, load
+2 to 62) on 2026-12-11, at [61a6a76556](https://github.com/kixel-ai/rust2/commit/61a6a76556fd6aade73d12089f0676c82df87048)
+with mbx 2.0.1. The driver, extraction, IR and integration tests stayed at 3 throughout.
+[`rust2-ffi-tests` now defaults to 0](https://github.com/kixel-ai/rust2/pull/1615).
+Each cell gives **CPU seconds / wall seconds**, median (range) of five alternating trials.
+Use CPU to compare levels on this shared host.
 
-| rust2-ffi's dev profile | export alone | build | `just test`, cold | `just test`, warm |
+| rust2-ffi | stand-in export | exporter rebuild | cold phase | warm rebuild + phase |
 |---|---|---|---|---|
-| unoptimized | 138 s | | 574 s | 350 s |
-| `opt-level = 1`, rust2-ffi | 82 s | 26 s | | |
-| `opt-level = 1`, and rust2-driver | 90 s | 28 s | | |
-| `opt-level = 3`, rust2-driver alone | 111 s | 18 s | | |
-| `opt-level = 3`, rust2-ffi alone | 26 s | 36 s | 620 s | 203 s |
-| `opt-level = 3`, both | 20 s | 37 s | 460 s | 164 s |
-| `--release` in the recipes | | | failed, see below | 413 s |
+| 3 | 5.9 (5.8–8.6) / 4.1 (4.0–11.1) | 75.3 (59.6–90.3) / 28.0 (18.3–30.3) | 1262.3 (1187.9–1489.6) / 117.7 (91.7–159.0) | 377.4 (261.0–1238.2) / 116.6 (84.2–122.5) |
+| 1 | 8.2 (7.9–9.0) / 5.4 (5.1–6.0) | 42.0 (39.0–52.8) / 17.7 (13.8–22.4) | 1355.1 (1211.5–1532.6) / 176.4 (100.2–384.8) | 256.2 (242.5–333.6) / 90.1 (82.3–168.2) |
+| 0 | 9.5 (9.4–10.4) / 6.4 (6.2–7.0) | 11.7 (9.8–51.3) / 11.3 (8.6–15.2) | 1297.8 (1203.6–1473.8) / 123.7 (89.8–301.9) | 249.2 (179.7–275.6) / 99.9 (72.1–146.7) |
 
-The facade's check and the generator are rust2-ffi's own code, and rust2-driver's share is
-small, so `opt-level = 1` recovers only 40 percent of the export's time and 3 recovers
-nearly all of a release build's. CPU time agrees with the wall time: cold 1,481 s of user
-time unoptimized against 1,159 s at 3 for both, and warm 452 against 252. Optimizing the
-dependencies too is what `--release` adds, and it also builds the test crates and their
-dependencies in release, so its warm run, which built them, took longer than the
-unoptimized build. Its cold run stopped at an mbx lockfile collision between moq's
-checkout and the copy mbx kept of it, which the other variants did not meet, and was not
-repeated.
+Run [opt-level.sh](opt-level.sh) from the root in a dedicated Linux checkout with GNU time,
+e.g. `nix develop --command quest gate bench/ffi/opt-level.sh 3 cold`. Alternate 3, 1 and 0
+for each mode. Fill mbx once per level before measuring. The script logs each step to
+`.tmp/opt-level.tsv` and each output hash to `.tmp/opt-level/`.
+
+- `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
+  the queue's `just test --only=ffi`.
+- `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/c.rs` and
+  times the exporter build and the same phase separately. Sum them per trial. The binary
+  contained each trial's unique string and all 53 fixture export stamps changed each time.
+- `export` prebuilds the exporter and removes the stand-in's generated `exports.txt` so
+  `just ffi moq-write` regenerates the bindings. Count only the `export` step here.
+  All 45 trials passed and produced byte-identical stand-in exports.
+
+**Keep the generators unoptimized.** Level 0 cut the median rebuild from 75 to 12 CPU
+seconds. That saving alone is 17% of the level 3 warm total. The phase also builds and
+runs the tests, so the whole 377 to 249 second difference cannot be attributed to the
+exporter rebuild. The ranges overlap, especially with intermittent remote cache errors
+(22 mbx misses in the slowest warm phase). Cold results are inconclusive. The stand-in's
+fresh export costs 3.6 more CPU seconds at level 0, a trade worth making for the cheaper edit.
 
 ### Lending returned bytes
 
