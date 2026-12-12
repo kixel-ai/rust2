@@ -71,10 +71,25 @@ extension FixedArray3: Swift.Sendable where Element: Swift.Sendable {}
 	public var _1: Bytes
 	@inlinable public init(_ _0: consuming Counter, _ _1: Bytes)
 }
+@frozen public struct TupleCounterVecTupleU32String: ~Copyable, Sendable {
+	public var _0: Counter
+	public var _1: [(Swift.UInt32, Swift.String)]
+	@inlinable public init(_ _0: consuming Counter, _ _1: [(Swift.UInt32, Swift.String)])
+}
+@frozen public struct TupleCounterVecTupleU32String_: ~Copyable, Sendable {
+	public var _0: Counter
+	public var _1: [Swift.UInt32: Swift.String]
+	@inlinable public init(_ _0: consuming Counter, _ _1: [Swift.UInt32: Swift.String])
+}
 @frozen public struct TupleCounterVecU32: ~Copyable, Sendable {
 	public var _0: Counter
 	public var _1: FixedArray2<Swift.UInt32>
 	@inlinable public init(_ _0: consuming Counter, _ _1: FixedArray2<Swift.UInt32>)
+}
+@frozen public struct TupleCounterVecU32_: ~Copyable, Sendable {
+	public var _0: Counter
+	public var _1: [Swift.UInt32]
+	@inlinable public init(_ _0: consuming Counter, _ _1: [Swift.UInt32])
 }
 @frozen public struct TupleStringCounter: ~Copyable, Sendable {
 	public var _0: Swift.String
@@ -1244,6 +1259,7 @@ public struct Counter: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func rename(_ name: Swift.String) throws
 	@inlinable public consuming func split(_ at: Swift.UInt64) throws -> TupleCounterCounter
 	@inlinable public consuming func halves() throws -> TupleCounterVecU32
+	@inlinable public consuming func halvesListed() throws -> TupleCounterVecU32_
 	@inlinable public func `is`(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public static func seededPoint(_ name: Swift.String, _ from: Point) -> Counter
 	@inlinable public static func seededCounter(_ name: Swift.String, _ from: borrowing Counter) throws -> Counter
@@ -1775,6 +1791,8 @@ public let WORD: Swift.UInt
 @inlinable public func readingBump(_ reading: inout Reading?)
 @inlinable nonisolated(nonsending) public func afterCounter(_ counter: borrowing Counter, _ first: @escaping @Sendable () async -> Void) async throws -> Swift.UInt64
 @inlinable public func advance(_ stage: Stage) -> Stage
+@inlinable public func namesSorted(_ named: consuming TupleCounterVecTupleU32String_) throws -> TupleCounterVecTupleU32String
+@inlinable public func namesListed(_ named: consuming TupleCounterVecTupleU32String?) throws -> TupleCounterVecTupleU32String?
 @inlinable public func only(_ counter: consuming Counter) throws -> Counter
 @inlinable public func widths(_ n: Swift.UInt64) -> (Swift.UInt8, Swift.Int16, Swift.UInt32, Swift.UInt64)
 @inlinable public func divide(_ a: Swift.UInt64, _ b: Swift.UInt64) throws -> (Swift.UInt64, Swift.UInt64)

@@ -1122,6 +1122,7 @@ class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun rename(name: rust2.std.Str)
 	@kotlin.jvm.JvmName("split") fun split(at: kotlin.ULong): kotlin.Pair<api.Counter, api.Counter>
 	fun halves(): api.Tuple2<api.Counter, kotlin.UIntArray>
+	fun halvesListed(): api.Tuple2<api.Counter, kotlin.UIntArray>
 	@kotlin.jvm.JvmName("plusIfString") @kotlin.jvm.Throws(StringException::class) fun plusIfString(n: kotlin.ULong, `object`: kotlin.Any?): kotlin.ULong
 	fun `is`(name: rust2.std.Str): kotlin.Boolean
 	companion object {
@@ -1837,6 +1838,8 @@ fun readingEcho(reading: api.Reading?): api.Reading?
 fun readingBump(reading: rust2.std.Mut<api.Reading?>)
 suspend fun afterCounter(counter: api.Counter, first: suspend () -> kotlin.Unit): kotlin.ULong
 fun advance(stage: api.Stage): api.Stage
+fun namesSorted(named: kotlin.Pair<api.Counter, kotlin.collections.Map<kotlin.UInt, rust2.std.Str>>): kotlin.Pair<api.Counter, kotlin.collections.List<kotlin.Pair<kotlin.UInt, rust2.std.Str>>>
+fun namesListed(named: kotlin.Pair<api.Counter, kotlin.collections.List<kotlin.Pair<kotlin.UInt, rust2.std.Str>>>?): kotlin.Pair<api.Counter, kotlin.collections.List<kotlin.Pair<kotlin.UInt, rust2.std.Str>>>?
 @kotlin.jvm.Throws(StringException::class) fun sameObject(a: kotlin.Any?, b: kotlin.Any?): kotlin.Boolean
 @kotlin.jvm.Throws(StringException::class) fun thrown(fail: kotlin.Boolean): kotlin.ULong
 @kotlin.jvm.Throws(StringException::class) fun thrownLogger(sink: api.Log): api.Logger

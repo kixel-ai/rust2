@@ -1086,10 +1086,12 @@ impl<'a> Gen<'a> {
 				self.locked.insert(format!("{key} / as ({layout})"), name.clone());
 				self.locked.insert(key, name.clone());
 				self.tuples.insert(layout, name.clone());
-				named.push((name, elements.clone()));
+				named.push((c.clone(), name, elements.clone()));
 			}
 		}
-		for (name, elements) in &named {
+		// Written in the order of their C names, then their layouts', as named.
+		named.sort_by(|a, b| a.0.cmp(&b.0));
+		for (_, name, elements) in &named {
 			self.tuple(name, elements);
 		}
 		for (c, n) in &abi.arrays {
