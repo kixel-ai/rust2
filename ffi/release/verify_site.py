@@ -8,6 +8,7 @@ go command does, and must answer 200 with the page's own go-import tag. The edge
 previous deployment until it revalidates, so a failed fetch retries a bounded number of times.
 """
 
+import http.client
 import re
 import sys
 import time
@@ -43,15 +44,18 @@ def fetch(url):
         def redirect_request(self, *args):
             return None
 
-    opener = urllib.request.build_opener(Stop)
+    # No proxy: the domain is reached directly, and a loopback test must not go through one.
+    opener = urllib.request.build_opener(Stop, urllib.request.ProxyHandler({}))
     try:
         with opener.open(url, timeout=30) as response:
             return response.status, response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         error.close()
         return error.code, ""
-    except urllib.error.URLError as error:
-        return 0, str(error.reason)
+    except (OSError, http.client.HTTPException) as error:
+        # A timeout or a connection dropped mid-response, as the edge revalidates, is a failed
+        # attempt like a 404, not a crash that skips the retries.
+        return 0, str(error)
 
 
 def check(base, root=SITE, attempts=ATTEMPTS, delay=DELAY, sleep=time.sleep):

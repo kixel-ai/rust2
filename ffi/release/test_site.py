@@ -89,6 +89,26 @@ class Check(unittest.TestCase):
         self.run_check(routes)
         self.assertEqual(self.slept, [7, 7])
 
+    def test_a_connection_dropped_mid_response_is_retried(self):
+        class Drop(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "100")
+                self.end_headers()
+                self.wfile.write(b"short")
+
+            def log_message(self, *_):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Drop)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        slept = []
+        with self.assertRaisesRegex(SystemExit, "HTTP 0 after 2 attempts"):
+            site.check(f"http://127.0.0.1:{server.server_port}", self.root, attempts=2, delay=3, sleep=slept.append)
+        self.assertEqual(slept, [3, 3])
+
     def test_an_unreachable_domain_fails(self):
         with self.assertRaisesRegex(SystemExit, "HTTP 0 after 2 attempts"):
             site.check("http://127.0.0.1:9", self.root, attempts=2, delay=0, sleep=lambda _: None)
