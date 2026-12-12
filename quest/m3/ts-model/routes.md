@@ -5,7 +5,8 @@
 [The binding benchmark](/bench/ffi/README.md)'s handle, record, object, read and
 payload cases run through the same model API in `rust2-ts` and `rust2-wasm` on
 Node, Chromium and Firefox. Compare results before timing. These measurements
-supplement the [browser benchmark](/quest/m1/wasm/README.md) independently.
+supplement the [browser benchmark](/quest/m1/wasm/README.md) once it and
+`@rust2/std` boundary alignment land.
 
 ## Plan
 

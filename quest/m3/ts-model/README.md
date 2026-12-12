@@ -30,11 +30,15 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
 - ✅ Call [zlib-rs compiled to WASM](/nightly/ts/README.md#well-known-crates) from
   TypeScript. This explicit compute dependency preserves synchronous flush.
   Reject automatic WASM fallback for unsupported Rust.
-- ✅ Keep the independent model pin and [comparison](/quest/m3/ts-model/routes.md)
-  in m3. Whole `moq-net` still ships via `rust2-wasm`. The
-  [DOM benchmark](/quest/m1/wasm/dom-boundary-bench.md) guides the crate split.
-  Neither effort gates the other. Moq considers translation only where it
-  measures faster or smaller.
+- ✅ Keep the independent model pin (`log.md`, waiting on `moq-dev/moq#11389`) and
+  [comparison](/quest/m3/ts-model/routes.md) in m3. Whole `moq-net` still ships via
+  `rust2-wasm`. Amended 2026-12-12 (maintainer, `/quest-plan` milestone reshuffle):
+  [DOM benchmark](/quest/m1/wasm/dom-boundary-bench.md) now runs first in `m1` and
+  gates [ts-simplify](/quest/m2/ts-simplify/README.md) and therefore the
+  [comparison](/quest/m3/ts-model/routes.md) (superseding the December 11 "neither
+  effort gates the other" rule for `routes.md`, while keeping `log.md`'s upstream
+  safe-storage pin independent). Moq considers translation only where it measures
+  faster or smaller.
 
 **Dependency inventory.** Start from [moq's manifests and source](https://github.com/moq-dev/moq/tree/a2091991cea45431abed0babce86ae81fe0d4070/rs)
 with defaults, sessions and fuzzing off. At each pin check Cargo's resolved

@@ -138,8 +138,11 @@ differ between backends, and each is reported separately:
 Fix any native/translated/wasm-bindgen difference in the layer that causes it.
 Do not paper over it in the report.
 
+## Required
+
+- [DOM benchmark](/quest/m1/wasm/dom-boundary-bench.md) - WebCodecs chunk handoff and browser boundary measurements before building `rust2-web`
+
 ## Related
 
 - [Configless rust2-ts](/quest/m3/ts-configless.md) - retires the harness fixture's roots-only `ts.toml`
 - [Model translation](/quest/m3/ts-model/README.md) - same safe-Rust boundary for generic web types
-- [DOM benchmark](/quest/m1/wasm/dom-boundary-bench.md) - WebCodecs chunk handoff

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Keep [rust2-ffi](/ffi/README.md)'s `wasm32-wasip1` web target as `moq`'s shipping browser route for compute/`unsafe` crates (no attributes, no config, no wasm-bindgen; loads in browsers, Node, Bun, and Deno), and produce one measured report in Chrome and Firefox comparing `rust2-wasm`, simplified `rust2-ts`, and hand-written `@moq/net` on [dom-boundary-bench](/quest/m1/wasm/dom-boundary-bench.md) (and supporting codec routes) across latency, CPU time, cold start, and shipped Brotli bytes to guide which `moq` crates stay in `rust2-wasm` vs `rust2-ts`.
+Keep [rust2-ffi](/ffi/README.md)'s `wasm32-wasip1` web target as `moq`'s shipping browser route for compute/`unsafe` crates (no attributes, no config, no wasm-bindgen; loads in browsers, Node, Bun, and Deno), and produce one measured report in Chrome and Firefox comparing `rust2-wasm`, current `rust2-ts`, and hand-written `@moq/net` on [dom-boundary-bench](/quest/m1/wasm/dom-boundary-bench.md) (and supporting codec routes) across latency, CPU time, cold start, and shipped Brotli bytes to guide which `moq` crates stay in `rust2-wasm` vs `rust2-ts`.
 
 Non-goals: deciding whether `rust2-ts` survives as a project (the 2026-11-09 kill-switch was retired on 2026-12-10; `rust2-ts` stays as the safe-Rust DOM/orchestration translator alongside `rust2-wasm`), caller-sized relinking (dropped 2026-12-10 in favor of per-crate `moq-packages`), or moving `moq-net`'s WebTransport adapter work into `rust2` without a `moq` plan.
 

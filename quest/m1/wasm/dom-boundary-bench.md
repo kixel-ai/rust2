@@ -2,7 +2,7 @@
 
 ## Goal
 
-Build and measure a realistic browser DOM/Web-API pipeline benchmark (`WebTransport` chunk stream -> MoQ framing/state machine -> `WebCodecs` `EncodedVideoChunk`/`VideoFrame` -> `WebGPU`/Canvas, plus a controlled JS-object/Promise/Uint8Array boundary-crossing harness) in Chromium and Firefox comparing simplified `rust2-ts`, `rust2-wasm`, and hand-written `@moq/net` on end-to-end latency, CPU time, shipped Brotli bytes, and cold start, guiding which `moq` crates use `rust2-ts` vs `rust2-wasm` in [m1/wasm](/quest/m1/wasm/README.md).
+Build and measure a realistic browser DOM/Web-API pipeline benchmark (`WebTransport` chunk stream -> MoQ framing/state machine -> `WebCodecs` `EncodedVideoChunk`/`VideoFrame` -> `WebGPU`/Canvas, plus a controlled JS-object/Promise/Uint8Array boundary-crossing harness) in Chromium and Firefox comparing current `rust2-ts`, `rust2-wasm`, and hand-written `@moq/net` on end-to-end latency, CPU time, shipped Brotli bytes, and cold start, guiding which `moq` crates use `rust2-ts` vs `rust2-wasm` in [m1/wasm](/quest/m1/wasm/README.md).
 
 Non-goals: optimizing `rust2-ts` to beat WASM on pure CPU integer/varint loops.
 
