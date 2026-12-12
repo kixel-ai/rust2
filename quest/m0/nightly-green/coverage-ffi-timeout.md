@@ -2,7 +2,7 @@
 
 ## Goal
 
-The nightly `Dispatch coverage (ffi)` job (`sh/coverage.py ffi`: the module's tests cold under strace on a 4-vCPU `ubuntu-24.04` runner) passes every run, with its slowest healthy test well inside the bound `.config/nextest.toml` gives it. Non-goals: dropping the strace coverage of a test, or raising a bound to cover a slowdown nobody explained.
+The nightly `Dispatch coverage (ffi)` job (`sh/coverage.py ffi`: the module's tests cold under strace on a 4-vCPU `ubuntu-24.04` runner) passes every run, with its slowest healthy test well inside the bound `nightly/.config/nextest.toml` gives it. Non-goals: dropping the strace coverage of a test, or raising a bound to cover a slowdown nobody explained.
 
 ## Plan
 
@@ -27,7 +27,7 @@ Steps:
 
 - Time `nix develop --command nix shell .#strace --command python3 -I sh/coverage.py ffi` confined to 4 CPUs at `ee5f8abb`, `971c7a8c`, and `main`, and attribute the growth to its PR.
 - Cut the cost at its source: what the test binary itself computes around each fixture (step digests, transcript and shape generation), or the optimization level of the code that computes it, keeping the edit-rebuild gain #1615 measured.
-- Change a bound in `.config/nextest.toml` only to match a measured healthy time, and say so in its comment.
+- Change a bound in `nightly/.config/nextest.toml` only to match a measured healthy time, and say so in its comment.
 - Validate with the confined coverage run, recording `api_cpp`'s time against its bound in the PR.
 
 ## Hosts
