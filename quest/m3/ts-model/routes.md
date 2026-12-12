@@ -2,45 +2,36 @@
 
 ## Goal
 
-[The binding benchmark](/bench/ffi/README.md)'s cases, which cross handles, records,
-objects, reads, and payloads, run through `rust2-ts`'s translation of the same `moq` API too,
-beside `rust2-wasm`'s TypeScript column there, in Node, Chromium, and Firefox, each case's
-result matching the export's first. Following the 2026-12-04 reframe in
-[the gate](/quest/m2/wasm/README.md) and the 2026-12-07 move into
-[ts-model](/quest/m3/ts-model/README.md), these cases serve as supporting measurements once
-`moq-net`'s model translates, without blocking the WASM gate on `ts-model`.
+[The binding benchmark](/bench/ffi/README.md)'s handle, record, object, read and
+payload cases run through the same model API in `rust2-ts` and `rust2-wasm` on
+Node, Chromium and Firefox. Compare results before timing. These measurements
+supplement the [browser benchmark](/quest/m2/wasm/README.md) independently.
 
 ## Plan
 
-Moved here from `quest/m2/wasm/` on 2026-12-07 (see
-[the model epic](/quest/m3/ts-model/README.md) for the full decision record) so
-[the WASM gate](/quest/m2/wasm/README.md) is not blocked on translating `moq-net`'s model.
+The November 17 [codec and handoff decision](https://github.com/kixel-ai/rust2/pull/860#issuecomment-6947175990)
+stands. Leave `just ts bench`'s routes and its hand-boundary `wasm2js` baseline
+alone. The December 7 move into m3 keeps the model comparison after translation.
 
-Decided with the maintainer on 2026-11-17, on
-[#860](https://github.com/kixel-ai/rust2/pull/860#issuecomment-6947175990):
+✅ Apply the [December 11 decision](/quest/m3/ts-model/README.md) to both
+columns. Build the same moq revision, lockfile and facade with `fast` disabled.
+Label the TypeScript route as including zlib-rs WASM. Count its module,
+adapter, loading and buffer copies in shipped bytes, startup and timings as
+applicable. The whole-model WASM route already includes its own codec.
+Keep the exporter's normal pin independent.
 
-- ✅ `just ts bench`'s routes land in `#860`, and this quest keeps only the binding
-  benchmark's cases through the translation, blocked on translating the model (rejected:
-  holding `#860` until the model translates; dropping these cases).
-- ✅ The `wasm2js` route lowers the hand-boundary `wasm checked` build, which isolates the
-  lowering's cost (rejected: teaching the generated binding to load a lowered `rust2-wasm`
-  module, which needs a new `load` source and `i64` legalization on the binding).
+The existing [TypeScript cases](/ffi/moq/bench/export.ts)
+await reads that the fixture exposes only as polls with default features off.
+Use the same async facade on both sides. Share the case bodies and vary imports
+and module loading only. Include all support code in the measured bundles.
 
-- [#860](https://github.com/kixel-ai/rust2/pull/860) gave `just ts bench` its `rust2-wasm`
-  and `wasm2js` routes, each route's build time and cold start, and the `wasm-checked`
-  profile, so the codec's and the handoff's routes run the same checks. What is left needs
-  `moq`'s model translated: the cases call `TrackProducer`, `GroupProducer`, `GroupConsumer`,
-  `FrameFrame`, and `Timestamp` (`ffi/moq/bench/export.ts`), which no translation reaches
-  until [translate.md](/quest/m3/ts-model/translate.md) lands.
-- Translate with the model fixture's roots (`ts/moq/model.toml`) and port `export.ts`'s
-  cases onto the translation's API, which [the gate](/quest/m2/wasm/README.md)'s 2026-11-12
-  decision made the binding's too, so the port renames imports rather than rewriting calls.
-- Report the translation as one more column in `bench/ffi/report.py`'s TypeScript table.
-  The translation keeps the overflow checks the export's release build drops, so the
-  report says which checks each column runs, as `just ts bench`'s does.
-
-Public API: none.
+For `woken`, verify the first poll returns `Pending` on both routes before the
+writer supplies the frame. Check values, payload bytes, errors and completion against the Rust export
+before reporting any timings. Add the paired results to the TypeScript table
+in `bench/ffi/report.py`, naming the revision and overflow/debug checks on
+each build. Keep distinct labels for any existing export at a different pin.
 
 ## Required
 
-- [Translate moq-net's model to TypeScript](/quest/m3/ts-model/translate.md) - the translation reaches the handles, groups, and frames the cases call
+- [Model translation](/quest/m3/ts-model/translate.md) - generated model API and tested async facade
+- [Shared TypeScript boundary](/quest/m1/ts-simplify/prune-std-and-boundary-ref.md) - common handles, bytes, disposal and async calls
