@@ -8,7 +8,7 @@ Non-goals: changing the `vango-cache` wire format.
 
 ## Plan
 
-Decided 2026-12-12 (maintainer): ✅ cache lookups wait in the restore queue rather than bypass it, so there is one ordering path and no lookup races an in-flight restore (rejected: keeping the 5 s fallback to compile locally).
+Decided 2026-12-12 (maintainer): ✅ cache lookups wait in the restore queue rather than bypass it, so there is one ordering path and no lookup bypasses an in-flight restore, and every shared-daemon build restores what the remote holds instead of compiling it after 5 s (rejected: keeping the 5 s fallback to compile locally). Concurrent restores of the same key are not deduplicated.
 
 - `Daemon::import` (`vango/crates/vango-cache/src/daemon.rs`) waits for a remote restore slot in arrival order, as committed uploads wait for a pool slot, rather than timing out after `QUEUE`. A closed link gate still answers a miss at once.
 - Delete `Cache.lookups` and its constant; keep only a connection bound under the daemon's per-socket cap.

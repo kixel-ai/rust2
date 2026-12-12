@@ -1,4 +1,4 @@
-# [S] Ship zlib-rs's WASM module as an npm package dependency of translations
+# [M] Ship zlib-rs's WASM module as an npm package dependency of translations
 
 ## Goal
 
@@ -7,7 +7,7 @@ it, and the translation gets the zlib-rs WASM module by depending on an npm pack
 
 ## Plan
 
-Decided 2026-12-12 (maintainer): ✅ a consumer gets the DEFLATE runtime as a normal npm package dependency, never through a `RUST2_TS_FLATE` environment path, and `rust2-ts` stays configless (rejected: a Nix derivation plus a `rust2-ts` wrapper setting `RUST2_TS_FLATE`).
+Decided 2026-12-12 (maintainer): ✅ a consumer gets the DEFLATE runtime as a normal npm package dependency, never through a `RUST2_TS_FLATE` environment path, and `rust2-ts` needs no environment variable or config key for it (rejected: a Nix derivation plus a `rust2-ts` wrapper setting `RUST2_TS_FLATE`).
 
 [PR #1654](https://github.com/kixel-ai/rust2/pull/1654) reads zlib-rs's WASM module and
 its binding from the directory `RUST2_TS_FLATE` names, which `just ts flate` builds

@@ -8,7 +8,8 @@ C's type checker refuses a borrow of one referent type where a `_ref` twin takes
 
 Decided 2026-12-12 (maintainer):
 
-- ✅ C borrowed refs get one wrapper struct per borrowed type, such as `<prefix>_str_ref { const uint8_t *ptr; size_t len; }`, so the C compiler catches every mix-up; this matches the maintainer's new-type preference (rejected: one generic ref; `std_bytes_ref` only; a runtime kind tag in `std_ref`).
+- ✅ C borrowed refs get one wrapper struct per borrowed type, so the C compiler catches every mix-up; this matches the maintainer's new-type preference: `std_str_ref` and a new `std_bytes_ref` for `[u8]` in `std.h`, and distinct `<prefix>_<T>_ref` and `<prefix>_<T>_mut` structs per object in each export's header (rejected: one generic ref; a bytes type alone; a runtime kind tag in `std_ref`).
+- Each struct wraps one `std_ref`, as `std_str_ref { std_ref bytes; }` does, so every use still checks `node` and `epoch_and_kind` against the lender and a use after free stays `STD_STATUS_OUTLIVED`; the layout and ABI stay `std_ref`'s.
 
 - Generate the per-type structs in `ffi/src/abi.rs` (`Ty`), `c.rs`, and `glue.rs`, with `rt` mirrors where a type is shared across libraries (`ffi/std/refs.rs`, `ffi/runtime/std.h`).
 - `<T>_as_ref`, `<T>_as_mut`, every twin, and every std trait twin take and return the typed form. `.bytes`-style fields convert only where Rust converts implicitly (`&str` to `&[u8]`).
