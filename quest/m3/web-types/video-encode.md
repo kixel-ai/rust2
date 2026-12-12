@@ -2,9 +2,8 @@
 
 ## Goal
 
-`video::EncoderConfig`, `Encoder` and `Encoded` encode H.264. Natively they
-use `kodecs-h264`'s Constrained Baseline encoder. In the browser they use
-WebCodecs' `VideoEncoder`. Every backend gives the same chunk metadata and
+`video::EncoderConfig`, `Encoder` and `Encoded` encode H.264 natively and, in
+the browser, through WebCodecs' `VideoEncoder`. Every backend gives the same chunk metadata and
 decodable output.
 
 ## Plan
@@ -28,6 +27,22 @@ Encoders legitimately produce different bytes, so the report splits two ways:
 
 Also report the errors for a frame of the wrong size and for encoding after a
 failure.
+
+## Waiting
+
+- Maintainer: Which native H.264 encoder should back `video::Encoder`? kodecs
+  decided on 2026-12-10 to delete `kodecs-h264`'s software encoder
+  ([quest](https://github.com/moq-dev/kodecs/blob/main/quest/m1/drop-h264-encoder.md)),
+  and the 0.4 encoder ignores the bitrate and later key-frame requests.
+  - `openh264`, vendored and statically linked (Recommended) - this is
+    moq-video's fallback today. It builds on every native platform with only a
+    C compiler, and its `unsafe` stays inside a native-only dependency that
+    rust2-ts never translates.
+  - Per-platform hardware encoders (VideoToolbox, Media Foundation, VA-API,
+    MediaCodec) - faster, but a backend per platform plus refusals where none
+    exists.
+  - Defer native encoding - `Encoder` would exist only in the browser, and a
+    native build would refuse it at compile time.
 
 ## Required
 

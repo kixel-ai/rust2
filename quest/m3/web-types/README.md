@@ -34,10 +34,14 @@ options were dropping the crate and keeping the web-only wrapper.
 `nightly/`, because consumers build it with stable Rust. It is
 `#![forbid(unsafe_code)]`. It follows the pattern of
 [moq-dev/web-transport](https://github.com/moq-dev/web-transport): one
-platform-selected API whose backend is chosen by `cfg(target_family = "wasm")`.
-rust2-ts translates for `wasm32-unknown-unknown`, so it picks the web backend
-with no config. Each backend's dependencies are target-gated, so a native build
-never pulls in wasm-bindgen and a WASM build never pulls in a codec. When the
+platform-selected API.
+- The web backend is selected by
+  `cfg(all(target_family = "wasm", target_os = "unknown"))`. rust2-ts
+  translates for `wasm32-unknown-unknown`, so it picks the web backend with no
+  config.
+- Every other target, including WASI, gets the native backend.
+- Each backend's dependencies are target-gated, so a native build never pulls in
+  wasm-bindgen and a browser build never pulls in a codec. When the
 crate graduates to its own repository, follow the charter in
 [the questline](/quest/README.md).
 
@@ -48,30 +52,40 @@ Reuse web-codecs' proven split:
 - `Config::build()` returns an input handle plus an output stream.
 - Outputs come from poll-first `poll_next`, with an `async fn next` on top.
   Waits and queues use `kio` on both backends.
+- `build` and `Frame::copy_to` are async on both backends, because the
+  browser checks a config and copies a frame asynchronously.
 - Dropping a handle closes it. There is no `close()`.
+- `Clone` on a `Frame` or `Data` clones the browser object on the web
+  (`VideoFrame.clone()`), so each clone closes independently, as a native copy
+  does.
 
 Values are plain Rust:
 - A chunk's payload is `Bytes`.
 - `ChunkType` is an enum.
-- Durations are `Option<Duration>`.
+- Durations are `Option<Duration>`, where `Duration` is the crate's own type.
 - Codecs are a `#[non_exhaustive]` enum with typed parameters, such as H.264
   profile, constraints and level. The enum renders to the WebCodecs codec
   string and parses from it.
 
-`Timestamp` is a microsecond newtype limited to JS's safe integer range on
-every backend. Out-of-range input fails once, at construction, so both backends
-accept exactly the same values. `Error` is an enum of the WebCodecs failure
+`Timestamp` (signed) and `Duration` (unsigned) are microsecond newtypes
+limited to JS's safe integer range on every backend, because WebCodecs counts
+whole microseconds. Out-of-range input fails once, at construction. Converting
+from a `std::time::Duration` with a sub-microsecond remainder also fails there.
+Both backends therefore accept exactly the same values. `Error` is an enum of the WebCodecs failure
 kinds (`NotSupported`, `InvalidState`, `Data`, `Range`, `Quota`), and both
 backends report the same variant for the same input. Codec support is a runtime
 capability, as it already is across browsers. `Config::is_supported` answers
 it, and `build` fails with `NotSupported`. A missing API item is a compile
 error.
 
-**Native backend.** It is safe Rust from
-[moq-dev/kodecs](https://github.com/moq-dev/kodecs), so it runs on every
+**Native backend.** Decoding and audio are safe Rust from
+[moq-dev/kodecs](https://github.com/moq-dev/kodecs), so they run on every
 native platform with no system library and no per-platform refusal:
-- `kodecs-h264` decodes through High profile and encodes Constrained Baseline.
+- `kodecs-h264` decodes 8-bit 4:2:0 through High profile.
 - `kodecs-opus` handles audio.
+
+The [encoder quest](/quest/m3/web-types/video-encode.md) chooses the H.264
+encoder. kodecs is removing its own.
 
 Native work runs inline on the calling thread and queues its outputs. Move it
 to a worker thread only after measurement shows it is needed. File problems on
@@ -83,12 +97,9 @@ WebCodecs classes it calls. `web-sys` gates WebCodecs behind
 rejected option was depending on `web-sys`'s unstable bindings. rust2-ts lowers
 any crate's imports to direct browser calls, with no `ts.toml`, no `[bind]`
 and no special case for this crate. A `Frame` or `Data` holds its browser
-object and closes it on drop.
-
-Interop with `web-sys` comes as conversions to and from its WebCodecs types,
-compiled only under the same `web_sys_unstable_apis` cfg that makes those types
-exist. A caller already on `web-sys` can hand objects across, and nobody else
-pays for it.
+object and closes it on drop. Conversions to and from `web-sys` types wait
+until a caller holds `web-sys` objects, since they would bring back the
+unstable cfg.
 
 **Differential harness.** `rust2-web-harness` is a `publish = false` crate at
 `web/harness/`. It runs scripted cases and prints one report:
@@ -96,8 +107,11 @@ pays for it.
   `web/harness/expected/`.
 - Nightly Chromium (the bench shell): `nightly/ts/fixtures/web` runs the same
   harness in the browser, both translated by rust2-ts and as a wasm-bindgen
-  cdylib. Both builds must print the same expected report. The fixture is
-  configless from the start.
+  cdylib. Both builds must print the same expected report. The fixture has a
+  roots-only `ts.toml`, as the encoder fixture does, until
+  [ts-configless](/quest/m3/ts-configless.md) removes `--config`.
+- Checks that need the native decoder or `opus_compare` run host-side. The
+  browser runner posts each build's payloads to the test process.
 - Merge gate: a snapshot of the translated TypeScript is checked, as
   `encoder_snapshot` already is.
 
@@ -114,16 +128,17 @@ Do not paper over it in the report.
 - Maintainer: Where should the Rust-native web types crate live? The plan
   assumes the first option. web-rs's `web-codecs` already has the opinionated
   shape this plan reuses, but it is web-only.
-  - New `rust2-web` crate at `web/` in rust2 (Recommended) - a crate change,
-    the rust2-ts gaps it exposes, and its three-way differential all land in
-    one PR and one merge gate. It graduates to its own repository later, as
-    the charter does for every project here.
+  - New `rust2-web` crate at `web/` in rust2, which graduates into web-rs as
+    `web-codecs` 0.4 (Recommended) - a crate change and the rust2-ts gaps it
+    exposes land in one PR, gated by the native report and the TypeScript
+    snapshot, with the Chromium runs nightly. Graduating into web-rs leaves
+    one crate long-term.
   - Add native backends to `web-codecs` as 0.4 in kixelated/web-rs - this
     avoids a second crate for the same purpose, but each rust2-ts fix needs a
     cross-repo pin bump, and web-rs's CI cannot run the translated build.
 
 ## Related
 
-- [Configless rust2-ts](/quest/m3/ts-configless.md) - the harness fixture needs no `ts.toml`
+- [Configless rust2-ts](/quest/m3/ts-configless.md) - retires the harness fixture's roots-only `ts.toml`
 - [Model translation](/quest/m3/ts-model/README.md) - same safe-Rust boundary for generic web types
 - [DOM benchmark](/quest/m2/wasm/dom-boundary-bench.md) - WebCodecs chunk handoff

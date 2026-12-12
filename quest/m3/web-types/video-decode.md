@@ -27,8 +27,8 @@ H.264 decoding is bit-exact, so the report hashes each frame's planes:
 - Also report timestamps, output order, the frame count after `flush`, and the
   error for a corrupted chunk.
 
-Report High 10, 4:2:2 and 4:4:4 clips only as support lines, because Chromium
-refuses them.
+High 10, 4:2:2 and 4:4:4 clips need `Frame` formats the crate does not have
+yet. Both backends report them unsupported.
 
 ## Required
 

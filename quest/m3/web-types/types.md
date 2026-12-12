@@ -2,7 +2,7 @@
 
 ## Goal
 
-The `rust2-web` crate exists with `Timestamp`, `Error`, `video::Chunk` and
+The `rust2-web` crate exists with `Timestamp`, `Duration`, `Error`, `video::Chunk` and
 `video::Frame` on its native and web backends. The
 [differential harness](/quest/m3/web-types/README.md) gives the same report in
 three builds: native, rust2-ts's translation in Chromium, and wasm-bindgen in
@@ -23,7 +23,9 @@ Report these cases:
 - Key and delta chunks.
 - Negative timestamps, timestamps at the safe-integer bounds, and timestamps
   just past them, which fail with `Range`.
-- Duration set and unset.
+- Duration set and unset, at the safe-integer bound and past it, and
+  converted from a `std::time::Duration` with a sub-microsecond remainder,
+  which fails with `Range`.
 - Frame `copy_to` into an exact buffer, into a `&mut buf[off..]` subslice, and
   into a short buffer, which fails with `Range`.
 - Plane layouts for each format, and odd dimensions.
@@ -31,6 +33,3 @@ Report these cases:
 Scaffold the harness crate, `nightly/ts/fixtures/web`, the nightly Chromium test
 and the merge-gate snapshot. Record the Chromium run under the PR's
 `## Validation`, because `just ci` runs only the snapshot.
-
-Also add the `web_sys_unstable_apis` interop conversions for `Chunk` and
-`Frame`, with one harness case under that cfg.
