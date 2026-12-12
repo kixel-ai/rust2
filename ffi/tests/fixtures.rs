@@ -2096,14 +2096,34 @@ fn api_android() {
 		let args: String = args.iter().map(|arg| format!(" '{arg}'")).collect();
 		let mut cmd = Command::new(&adb);
 		cmd.arg("shell").arg(format!(
-			"ANDROID_DATA={DEVICE} dalvikvm -Xcheck:jni -Djava.library.path={DEVICE} -cp {DEVICE}/classes.dex ApiKt{args}"
+			"echo $$; ANDROID_DATA={DEVICE} exec dalvikvm -Xcheck:jni -Djava.library.path={DEVICE} -cp {DEVICE}/classes.dex ApiKt{args}"
 		));
 		cmd
 	};
-	// A device's state is its own, so nothing replays there.
-	kotlin(&native, &[], &art, &|cmd, _, success| match success {
-		true => run(cmd),
-		false => output(cmd),
+	// A device's state is its own, so nothing replays there. A VM killed by a signal it was
+	// not meant to raise fails with its tombstone, which holds the only backtrace there is.
+	kotlin(&native, &[], &art, &|cmd, case, success| {
+		let mut output = output(cmd);
+		let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+		let (pid, rest) = stdout.split_once('\n').unwrap_or((&stdout, ""));
+		let pid = pid.trim().to_string();
+		assert!(pid.parse::<u32>().is_ok(), "{case} printed no process id first: {stdout}");
+		output.stdout = rest.as_bytes().to_vec();
+		// adb's status is the shell's: 128 and the signal for a VM it killed. A case meant to
+		// fail aborts, with SIGABRT.
+		let signal = output.status.code().filter(|code| (129..=192).contains(code)).map(|code| code - 128);
+		if let Some(signal) = signal.filter(|&signal| success || signal != 6) {
+			let dump = tombstone(&adb, &pid, None);
+			panic!(
+				"Kotlin {case} died of signal {signal}:\n{}\n{}\ntombstone:\n{dump}",
+				String::from_utf8_lossy(&output.stdout),
+				String::from_utf8_lossy(&output.stderr)
+			);
+		}
+		if success {
+			check(cmd, &output);
+		}
+		output
 	});
 
 	// An abort or a panic must reach logcat and bionic's abort message, which the tombstone
@@ -2136,30 +2156,47 @@ fn api_android() {
 			pid.parse::<u32>().is_ok(),
 			"{case} printed no process id first: {stdout}"
 		);
-		let ours = format!("pid: {pid},");
 		let log = run(Command::new(&adb).args(["logcat", "-d", "-s", "rust2-ffi:F"]));
 		let log = String::from_utf8_lossy(&log.stdout);
 		assert!(log.contains(logged), "{case} logged {log}");
-		// Read the dump as it arrives, bounded by the device-side timeout.
-		let mut reader = Command::new(&adb)
-			.args(["shell", "timeout", "120", "logcat", "-s", "DEBUG:F"])
-			.stdout(std::process::Stdio::piped())
-			.spawn()
-			.unwrap();
-		let mut found = false;
-		let mut dump = String::new();
-		for line in std::io::BufRead::lines(std::io::BufReader::new(reader.stdout.take().unwrap())) {
-			let line = line.unwrap();
-			found |= line.contains(&ours);
-			if found && line.contains("Abort message") {
-				dump = line;
-				break;
-			}
-		}
-		let _ = reader.kill();
-		let _ = reader.wait();
+		let dump = self::tombstone(&adb, &pid, Some("Abort message"));
+		let dump = dump.lines().last().unwrap_or_default();
 		assert!(dump.contains(tombstone), "{case}'s tombstone showed {dump:?}");
 	}
+}
+
+/// The tombstone logcat shows of process `pid` on the device `adb` reaches, up to the line
+/// holding `until`, else to the end of its backtrace. A dump is logged as it finishes, after
+/// the process died, and one of an earlier process may still arrive, so it starts at `pid`'s,
+/// read as it arrives and bounded by the device-side timeout.
+fn tombstone(adb: &Path, pid: &str, until: Option<&str>) -> String {
+	let ours = format!("pid: {pid},");
+	let mut reader = Command::new(adb)
+		.args(["shell", "timeout", "120", "logcat", "-s", "DEBUG:F"])
+		.stdout(std::process::Stdio::piped())
+		.spawn()
+		.unwrap();
+	let mut dump = String::new();
+	let mut frames = false;
+	for line in std::io::BufRead::lines(std::io::BufReader::new(reader.stdout.take().unwrap())) {
+		let line = line.unwrap();
+		if dump.is_empty() && !line.contains(&ours) {
+			continue;
+		}
+		let frame = line.contains(" #");
+		if frames && !frame {
+			break;
+		}
+		frames |= frame && until.is_none();
+		dump.push_str(&line);
+		dump.push('\n');
+		if until.is_some_and(|until| line.contains(until)) {
+			break;
+		}
+	}
+	let _ = reader.kill();
+	let _ = reader.wait();
+	dump
 }
 
 /// The transcript as Kotlin, written beside the scratch directory's other files, whose

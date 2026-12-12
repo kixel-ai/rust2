@@ -1,28 +1,33 @@
-# [M] Fix intermittent dalvikvm segfault in api owned on Android API 35 16 KB emulator
+# [S] Make the Android 16 KB-page lane pass reliably despite the API 35 x86_64 image's heap corruption
 
 ## Goal
 
-Reproduce, root-cause, and fix the intermittent `dalvikvm` segfault in `ffi/tests/api.kt`'s `owned` case on the Android API 35 16 KB-page emulator (`system-images;android-35;google_apis_ps16k;x86_64`) so the nightly `Export to Kotlin on Android` job passes reliably. Non-goals: skipping the 16 KB lane or masking the crash with retries.
+The nightly `Export to Kotlin on Android` job's 16 KB-page step passes reliably while still running the api fixture's full Kotlin, `owned` included, on a kernel paging by 16 KB. Non-goals: skipping the 16 KB lane, weakening `owned`, or treating a retry as a pass.
 
 ## Plan
 
-Decided 2026-12-07 (maintainer, `/quest-import` on [#1521](https://github.com/kixel-ai/rust2/issues/1521)): ✅ track as a child quest under [nightly-green](/quest/m0/nightly-green/README.md), keeping the 16 KB lane required rather than weakening `owned` or treating a warm retry as a pass (rejected: closing untracked).
+Decided 2026-12-07 (maintainer, `/quest-import` on [#1521](https://github.com/kixel-ai/rust2/issues/1521)): ✅ keep the 16 KB lane required rather than weakening `owned` or treating a warm retry as a pass.
 
-Failure evidence from scheduled Nightly run [47902752081](https://github.com/kixel-ai/rust2/actions/runs/47902752081) (`696f2e2d`, 2026-12-07):
+Root cause, found in [#1642](https://github.com/kixel-ai/rust2/pull/1642) on a KVM Linux host: the `system-images;android-35;google_apis_ps16k;x86_64` image corrupts the managed heap of a busy `dalvikvm`, with no rust2 native code involved.
 
-- `dalvikvm -Xcheck:jni ... ApiKt 'owned'` exited with status 139 (SIGSEGV).
-- Reproduced on a KVM Linux host on `google_apis_ps16k` x86_64 (`-gpu off`): 3 of 75 runs of `just ffi android` crashed after pushing fresh artifacts, while 100 repeated runs of `dalvikvm` against one already-pushed artifact set did not crash.
-- Passing runs on 2026-12-05 (`c47ecf9d`) and 2026-12-06 (`55e6f0a9`) leave a 38-commit window (`55e6f0a9..696f2e2d`) to distinguish a new regression from a pre-existing flake.
+- `owned` crashed 2 of 150 fresh-push runs at `ca8ed97d` with fixed artifact hashes, both in `raced()`, where main calls `racedRound` while another thread loops `Runtime.gc()`: null `ArtMethod`s in nterp and in the collector's stack walk, not at VM exit.
+- A driver looping `racedRound` with a collecting thread crashed 10 of 100 runs there (null class fields in the verifier, JIT code calling address 0), and 0 of 100 on the 4 KB `google_apis` API 35 image of the same build, `AE3A.240806.043`.
+- With no native library on the device at all, a driver making the binding's `__Handle`s (its nursery and cleanups, all managed Kotlin) crashed 2 of 61 runs under the default CMC collector and 8 of 60 under `-Xgc:CC`, and 0 of 180 on the 4 KB image.
+- The image's kernel emulates 16 KB pages on 4 KB hardware (`page_shift=14`), which real 16 KB devices, arm64 with a 16 KB granule, do not; its ART apex is `352090000` against the 4 KB image's `350820300`.
 
-Investigation and fix steps:
+The lane's runs now print the tombstone of a VM killed by a signal it was not meant to raise.
 
-- Run the fresh-push reproduction loop on `google_apis_ps16k` at both `55e6f0a9` and `696f2e2d` (recording artifact hashes) to determine whether the crash is a regression in that window or pre-existing.
-- Capture a tombstone, `logcat`, and symbolized native backtrace (plus narrow which sub-case in `ffi/tests/api.kt`'s `owned()`, such as `nudged`, `raced`, `nursed`, or `unwinds`, triggers it) to distinguish an ART/loader issue from a JNI or runtime memory-safety bug.
-- Fix the root cause (or, if verified to be an upstream emulator/ART defect, document the evidence and land the proper mitigation) and re-run the fresh-push loop on `google_apis_ps16k` to verify the crash is gone.
+## Waiting
+
+- Maintainer: Which image should the 16 KB-page lane run on, now that API 35's x86_64 16 KB image corrupts a busy VM's heap with no rust2 native code involved (2 of 61 runs of a managed-only driver, 0 of 180 on the 4 KB image)?
+  - API 36 google_apis_ps16k x86_64 (Recommended) - still a kernel paging by 16 KB under the same emulator, newer kernel and ART, and clean in the PR's runs; the lane checks 16 KB loading and alignment as before
+  - Keep API 35 and leave the lane red until Google fixes the image - keeps today's API level, but the nightly stays red for a defect outside rust2
+  - An arm64 host with native 16 KB pages - the most faithful, but needs a KVM-capable arm64 runner this repository does not have
+- Maintainer (action): report the API 35 x86_64 16 KB image's heap corruption to Google's Android emulator tracker, with the managed-only reproducer from [#1642](https://github.com/kixel-ai/rust2/pull/1642); verify by the issue's URL.
 
 ## Hosts
 
-- linux - reproduce and verify on the Android API 35 16 KB-page x86_64 emulator under KVM.
+- linux - reproduce and verify on the Android x86_64 16 KB-page emulator under KVM.
 
 ## Closes
 
