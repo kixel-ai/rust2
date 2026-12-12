@@ -1225,37 +1225,27 @@ object __Eq {
 		else -> a == b
 	}
 
-	/** [a]'s items, each of a repeat by [key] only its last, as Rust builds a hash collection of them. */
-	private fun <T> distinct(a: kotlin.collections.List<T>, key: (T) -> Any?): kotlin.collections.List<T> {
-		val seen = HashMap<Int, MutableList<Any?>>()
-		return a.asReversed().filter { x ->
-			val k = key(x)
-			val bucket = seen.getOrPut(hash(k)) { mutableListOf() }
-			bucket.none { same(k, it) }.also { if (it) bucket.add(k) }
-		}
+	/** A key of Rust's `Eq` and `Hash`, whose `equals` is [same] and whose `hashCode` is [hash]. */
+	private class Key(val value: Any?) {
+		override fun equals(other: Any?): Boolean = other is Key && __Eq.same(value, other.value)
+
+		override fun hashCode(): Int = __Eq.hash(value)
 	}
 
 	/**
 	 * Whether [a] and [b], a `HashSet`'s items, which cross in Rust's iteration order, hold the
-	 * same items in any order, a repeat counting once.
+	 * same items in any order, a repeat counting once, as Rust builds the set.
 	 */
-	fun <T> set(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>): Boolean {
-		val m = distinct(a) { it }
-		val n = distinct(b) { it }.groupBy { hash(it) }
-		return m.size == n.values.sumOf { it.size } && m.all { x -> n[hash(x)]?.any { same(x, it) } == true }
-	}
+	fun <T> set(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>): Boolean =
+		a.mapTo(HashSet()) { Key(it) } == b.mapTo(HashSet()) { Key(it) }
 
 	/**
 	 * Whether [a] and [b], a `HashMap`'s pairs, which cross in Rust's iteration order, hold the
-	 * same keys in any order, each of [eq] values, a repeated key's last value counting. Its keys
-	 * then unique, equal sizes and each of [a]'s pairs matching one of [b]'s pair them all.
+	 * same keys in any order, each of [eq] values, a repeated key's last value counting, as Rust
+	 * builds the map.
 	 */
-	fun <T, K, V> pairs(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>, key: (T) -> K, value: (T) -> V, eq: (V, V) -> Boolean): Boolean {
-		val m = distinct(a, key)
-		val n = distinct(b, key).groupBy { hash(key(it)) }
-		return m.size == n.values.sumOf { it.size } &&
-			m.all { x -> n[hash(key(x))]?.any { same(key(x), key(it)) && eq(value(x), value(it)) } == true }
-	}
+	fun <T, K, V> pairs(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>, key: (T) -> K, value: (T) -> V, eq: (V, V) -> Boolean): Boolean =
+		map(a.associate { Key(key(it)) to value(it) }, b.associate { Key(key(it)) to value(it) }, eq)
 
 	/** Whether [a] and [b] hold [eq] items in order. */
 	fun <T> seq(a: kotlin.collections.List<T>, b: kotlin.collections.List<T>, eq: (T, T) -> Boolean): Boolean =

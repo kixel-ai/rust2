@@ -349,7 +349,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\treturn a == b\n\n\n\
 		def _distinct(a: _typing.Sequence[_T], same: _typing.Callable[[_T, _T], _bool], /) -> _list[_T]:\n\
 		\t\"\"\"a's items, each of a repeat only its last, as Rust builds a hash collection of them.\"\"\"\n\
-		\treturn [x for i, x in _enumerate(a) if not _any(same(x, y) for y in a[i + 1 :])]\n\n\n\
+		\txs = _list(a)\n\
+		\treturn [x for i, x in _enumerate(xs) if not _any(same(x, y) for y in xs[i + 1 :])]\n\n\n\
 		def _hashset(a: _typing.Sequence[_T], b: _typing.Sequence[_T], /) -> _bool:\n\
 		\t\"\"\"Whether a and b, a HashSet's items, which cross in Rust's iteration order, hold the\n\
 		\tsame items in any order, a repeat counting once.\"\"\"\n\
