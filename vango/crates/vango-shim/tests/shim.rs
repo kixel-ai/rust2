@@ -587,3 +587,44 @@ fn unstored_result_warns() {
 	assert_eq!(fixture.stats().actions, UNITS - 1);
 	assert_eq!(app(&ws), "42 unset\n");
 }
+
+#[test]
+fn path_package_outside_the_workspace_keeps_its_own_paths() {
+	// Cargo runs a path package outside the workspace from that package's root, with an absolute source.
+	let fixture = Fixture::new();
+	let build = |name: &str| {
+		let ws = fixture.workspace(name);
+		let outside = fixture.path(&format!("{name}-outside"));
+		write(
+			&outside.join("Cargo.toml"),
+			"[package]\nname = \"outside\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+		);
+		write(
+			&outside.join("src/lib.rs"),
+			"pub fn outside() {\n\tlet unused = 1;\n}\n",
+		);
+		let manifest = ws.join("app/Cargo.toml");
+		let deps = fs::read_to_string(&manifest).unwrap();
+		write(&manifest, &format!("{deps}outside = {{ path = {outside:?} }}\n"));
+		(ws.clone(), outside, text(&fixture.cargo(&ws, &["build"])))
+	};
+	let (_, a_outside, _) = build("a");
+	let (b, b_outside, output) = build("b");
+	// Diagnostics name the package's own source, never a path relative to the wrong directory.
+	assert!(
+		output.contains(&format!("--> {}", b_outside.join("src/lib.rs").display())),
+		"{output}"
+	);
+	// Its outputs embed its root, so another copy of it misses rather than restoring the first's paths.
+	let producer = a_outside.to_str().unwrap().as_bytes();
+	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
+		let path = entry.unwrap().path();
+		let bytes = fs::read(&path).unwrap();
+		assert!(
+			!bytes.windows(producer.len()).any(|window| window == producer),
+			"{} names {}",
+			path.display(),
+			a_outside.display()
+		);
+	}
+}

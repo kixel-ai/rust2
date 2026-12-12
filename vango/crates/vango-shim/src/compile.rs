@@ -307,17 +307,17 @@ impl<'a> Session<'a> {
 		let cold = env::var_os("CARGO_MANIFEST_DIR")
 			.zip(cargo_home.as_ref())
 			.is_some_and(|(dir, home)| Path::new(&dir).starts_with(home));
-		// Cargo runs a workspace's compiles from its root, which debug info and metadata name as the
-		// working directory. Remapping it to `.`, as `vango` does, keeps relative source paths resolving
-		// from whichever worktree restored the result. A crate from Cargo's home has one path in every
-		// worktree, so a debugger keeps finding its sources there. The key covers the remap through `cwd`'s
-		// token and `CARGO_MANIFEST_DIR`.
-		let remap = (!cold && !unit.remaps).then(|| {
+		// Cargo runs a workspace member's compiles from the workspace root, which debug info, metadata, and
+		// panic locations name as the working directory. Remapping it to `.`, as `vango` does, keeps
+		// relative source paths resolving from whichever worktree restored the result.
+		let remap = unit.remap_cwd.then(|| {
 			let mut arg = OsString::from("--remap-path-prefix=");
 			arg.push(&cwd);
 			arg.push("=.");
 			arg
 		});
+		// A package outside the workspace keeps its absolute paths, which Cargo's `-C metadata` hash, keyed
+		// as an argument, already ties to its location.
 		Ok(Self {
 			call,
 			unit,

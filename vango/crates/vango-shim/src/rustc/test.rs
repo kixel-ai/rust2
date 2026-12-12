@@ -182,8 +182,20 @@ fn knows_only_some_default_linkers() {
 }
 
 #[test]
-fn sees_its_own_remapping() {
-	assert!(!Unit::plan(&os(CARGO), None).unwrap().remaps);
+fn remaps_only_the_workspace_root() {
+	assert!(Unit::plan(&os(CARGO), None).unwrap().remap_cwd);
+	// Cargo runs a package outside the workspace from its own root and names its source absolutely.
+	let outside: Vec<&str> = CARGO
+		.iter()
+		.map(|arg| {
+			if *arg == "src/main.rs" {
+				"/elsewhere/src/main.rs"
+			} else {
+				arg
+			}
+		})
+		.collect();
+	assert!(!Unit::plan(&os(&outside), None).unwrap().remap_cwd);
 	for extra in [
 		&["--remap-path-prefix", "/w=/src"][..],
 		&["--remap-path-prefix=/w=/src"],
@@ -193,6 +205,6 @@ fn sees_its_own_remapping() {
 	] {
 		let mut args = CARGO.to_vec();
 		args.extend(extra);
-		assert!(Unit::plan(&os(&args), None).unwrap().remaps, "{extra:?}");
+		assert!(!Unit::plan(&os(&args), None).unwrap().remap_cwd, "{extra:?}");
 	}
 }

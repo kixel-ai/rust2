@@ -102,8 +102,9 @@ pub struct Unit {
 	/// `#[link(kind = "static")]` in the source names one without an argument. Cargo passes a `-sys`
 	/// crate's search directories to all of its dependents too, whose archives there are not theirs.
 	pub statics: Vec<PathBuf>,
-	/// The arguments set their own path remapping, which the shim's own would override.
-	pub remaps: bool,
+	/// Whether the shim may remap the working directory to `.`: Cargo passes a relative source only when it
+	/// runs rustc from the workspace root, and the arguments set no remapping of their own.
+	pub remap_cwd: bool,
 }
 
 impl Unit {
@@ -125,6 +126,7 @@ impl Unit {
 		let mut search = Vec::new();
 		let mut statics = Vec::new();
 		let mut remaps = false;
+		let mut relative_source = false;
 		let mut args = args.into_iter();
 		while let Some(arg) = args.next() {
 			let Some((flag, joined)) = VALUED
@@ -135,6 +137,7 @@ impl Unit {
 					"--test" => test = true,
 					"-" => return Err("reads stdin".into()),
 					"-V" | "-vV" | "--version" | "-h" | "--help" => return Err("not a compile".into()),
+					source if !source.starts_with('-') => relative_source = Path::new(source).is_relative(),
 					_ => {}
 				}
 				keyed.push((Keying::Located, arg));
@@ -228,7 +231,7 @@ impl Unit {
 			link: links.then_some(linker),
 			externs,
 			statics,
-			remaps,
+			remap_cwd: relative_source && !remaps,
 		})
 	}
 
