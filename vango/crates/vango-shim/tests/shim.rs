@@ -1,4 +1,6 @@
 //! Stock Cargo builds through the shim against a live daemon, compared with what an uncached build does.
+// Linux only until quest/m0/vango-cache/macos-windows-links.md verifies the other hosts.
+#![cfg(target_os = "linux")]
 
 use std::{
 	env, fs,
@@ -216,6 +218,24 @@ fn another_worktree_hits_every_crate() {
 		lines
 	};
 	assert_eq!(normalize(&text(&built), &a), normalize(&replayed, &b));
+	// Restored libraries and binaries embed no path into the producer's worktree, such as debug info's
+	// working directory, so backtraces and debuggers resolve sources in this one.
+	let producer = a.to_str().unwrap().as_bytes();
+	let mut restored = vec![b.join("target/debug/app")];
+	restored.extend(
+		fs::read_dir(b.join("target/debug/deps"))
+			.unwrap()
+			.map(|entry| entry.unwrap().path()),
+	);
+	for path in restored {
+		let bytes = fs::read(&path).unwrap();
+		assert!(
+			!bytes.windows(producer.len()).any(|window| window == producer),
+			"{} names {}",
+			path.display(),
+			a.display()
+		);
+	}
 	// The restored build is fresh to Cargo.
 	let again = text(&fixture.cargo(&b, &["build", "-v"]));
 	assert!(!again.contains("Running `"), "{again}");
@@ -519,4 +539,51 @@ fn unwritable_cache_home_still_caches() {
 	let output = text(&run(command));
 	assert!(!output.contains("compiling without the cache"), "{output}");
 	assert_eq!(fixture.stats().actions, UNITS);
+}
+
+#[test]
+fn inherited_linker_variables_leave_other_children_alone() {
+	// A proc macro or build step that rustc starts inherits the variables the trampoline reads, and may run
+	// the shim again, such as through `cargo`. Only the trampoline itself links.
+	let fixture = Fixture::new();
+	let rustc = env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+	let mut command = Command::new(SHIM);
+	command
+		.args([&rustc, "--version"])
+		.env("VANGO_SHIM_TRAMPOLINE", fixture.path("link/cc"))
+		.env("VANGO_SHIM_LINKER", fixture.path("missing-linker"))
+		.env("VANGO_SHIM_LINK_REPORT", fixture.path("report"))
+		.env("VANGO_SHIM_TARGET", "x86_64-unknown-linux-gnu");
+	let output = String::from_utf8(run(command).stdout).unwrap();
+	assert!(output.starts_with("rustc "), "{output}");
+}
+
+#[test]
+fn comma_in_the_report_path_still_links() {
+	// The linker's report lands in the shim's directory, which a C driver's `-Wl,` would split at a comma.
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("comma");
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command.arg("build").env("XDG_CACHE_HOME", fixture.path("cache,home"));
+	let output = text(&run(command));
+	assert!(!output.contains("vango-shim:"), "{output}");
+	assert_eq!(fixture.stats().actions, UNITS, "every link reported its inputs");
+}
+
+#[test]
+fn unstored_result_warns() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("future");
+	// A source stamped after the compile starts looks edited mid-compile, so its result is not stored.
+	let source = fs::File::options()
+		.write(true)
+		.open(ws.join("util/src/lib.rs"))
+		.unwrap();
+	source
+		.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3600))
+		.unwrap();
+	let output = text(&fixture.cargo(&ws, &["build"]));
+	assert!(output.contains("vango-shim: not caching util-"), "{output}");
+	assert_eq!(fixture.stats().actions, UNITS - 1);
+	assert_eq!(app(&ws), "42 unset\n");
 }

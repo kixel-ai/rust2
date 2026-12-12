@@ -20,7 +20,7 @@ use std::{
 
 fn main() -> ExitCode {
 	let args: Vec<OsString> = env::args_os().collect();
-	if env::var_os(link::LINKER).is_some() {
+	if link::invoked(&args) {
 		return link::run(args);
 	}
 	let name = args

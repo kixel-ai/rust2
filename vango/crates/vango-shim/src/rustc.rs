@@ -39,6 +39,7 @@ const VALUED: &[&str] = &[
 	"--color",
 	"--diagnostic-width",
 	"--remap-path-prefix",
+	"--remap-path-scope",
 	"--env-set",
 	"--extern",
 	"--sysroot",
@@ -101,6 +102,8 @@ pub struct Unit {
 	/// `#[link(kind = "static")]` in the source names one without an argument. Cargo passes a `-sys`
 	/// crate's search directories to all of its dependents too, whose archives there are not theirs.
 	pub statics: Vec<PathBuf>,
+	/// The arguments set their own path remapping, which the shim's own would override.
+	pub remaps: bool,
 }
 
 impl Unit {
@@ -121,6 +124,7 @@ impl Unit {
 		let mut externs = Vec::new();
 		let mut search = Vec::new();
 		let mut statics = Vec::new();
+		let mut remaps = false;
 		let mut args = args.into_iter();
 		while let Some(arg) = args.next() {
 			let Some((flag, joined)) = VALUED
@@ -147,6 +151,8 @@ impl Unit {
 				.map(|(option, value)| (option.replace('-', "_"), value));
 			// A linker argument can reach the output, as `-Wl,-rpath,<dir>` does.
 			let embedded = option.as_ref().is_some_and(|(option, _)| option.contains("link_arg"));
+			remaps |= flag.starts_with("--remap-path-")
+				|| option.as_ref().is_some_and(|(option, _)| option.starts_with("remap_"));
 			match flag {
 				"--crate-name" => crate_name = Some(value.clone()),
 				"--out-dir" => out_dir = Some(PathBuf::from(&value)),
@@ -222,6 +228,7 @@ impl Unit {
 			link: links.then_some(linker),
 			externs,
 			statics,
+			remaps,
 		})
 	}
 

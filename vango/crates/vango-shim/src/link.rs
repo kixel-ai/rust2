@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{depfile, exit};
 
+/// The trampoline the wrapper passed as `-C linker`. Rustc's other children, such as a proc macro running
+/// `cargo`, inherit these variables, so only a process started by this path links.
+pub const TRAMPOLINE: &str = "VANGO_SHIM_TRAMPOLINE";
 /// The linker rustc would have run, resolved by the wrapper to the file it keyed.
 pub const LINKER: &str = "VANGO_SHIM_LINKER";
 /// The file each link appends its `Report` to.
@@ -88,11 +91,17 @@ impl Method {
 	}
 }
 
-/// A C or C++ compiler driver, which forwards `-Wl,` arguments to its linker.
+/// A C or C++ compiler driver, which forwards `-Xlinker` arguments to its linker.
 fn driver(stem: &str) -> bool {
 	["cc", "gcc", "clang", "c++", "g++", "clang++"]
 		.iter()
 		.any(|name| stem == *name || stem.ends_with(&format!("-{name}")))
+}
+
+/// Whether this process is rustc running the trampoline, rather than another child that inherited its
+/// environment.
+pub fn invoked(args: &[OsString]) -> bool {
+	env::var_os(TRAMPOLINE).is_some_and(|trampoline| args.first() == Some(&trampoline))
 }
 
 /// Run as the linker. Rustc reports a failure with the linker's own output, so this only adds a flag.
@@ -123,14 +132,18 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 	let mut command = Command::new(&linker);
 	command
 		.args(args)
+		.env_remove(TRAMPOLINE)
 		.env_remove(LINKER)
 		.env_remove(REPORT)
 		.env_remove(TARGET);
 	let listed = listing.as_os_str();
+	// `-Xlinker` forwards one argument whole, where `-Wl,` would split a path at its commas.
 	match &method {
-		Method::DepFile { driver: true } => command.arg(concat_os("-Wl,--dependency-file=", listed)),
+		Method::DepFile { driver: true } => command.arg("-Xlinker").arg(concat_os("--dependency-file=", listed)),
 		Method::DepFile { driver: false } => command.arg(concat_os("--dependency-file=", listed)),
-		Method::DependencyInfo { driver: true } => command.arg(concat_os("-Wl,-dependency_info,", listed)),
+		Method::DependencyInfo { driver: true } => {
+			command.args(["-Xlinker", "-dependency_info", "-Xlinker"]).arg(listed)
+		}
 		Method::DependencyInfo { driver: false } => command.arg("-dependency_info").arg(listed),
 		Method::Trace => command.arg("--trace").stdout(Stdio::piped()),
 		Method::Unsupported(_) => &mut command,

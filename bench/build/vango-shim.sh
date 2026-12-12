@@ -30,7 +30,7 @@ build() {
     local unset=()
     while IFS= read -r name; do
         unset+=(-u "$name")
-    done < <(env | grep -oE '^(CARGO|RUSTC|MBX)[A-Z_]*' || true)
+    done < <(env | grep -oE '^(CARGO|RUSTC|MBX)[^=]*' || true)
     env "${unset[@]}" RUSTC_WRAPPER="$3" XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
         /usr/bin/time -f "$1: wall %es user %Us sys %Ss" \
         "$cargo" build --workspace --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml"

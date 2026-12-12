@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim/1";
+const VERSION: &str = "vango-shim/2";
 
 /// How the key hashes an environment variable rustc, a proc macro, or, for a crate that `links`, a linker
 /// driver may read without a dep-info record, or `None` for one it ignores.
@@ -163,6 +163,9 @@ struct Session<'a> {
 	cold: bool,
 	/// The trampoline rustc links through and the real linker it runs, when the crate links.
 	linker: Option<(PathBuf, PathBuf)>,
+	/// `--remap-path-prefix` for the worktree, so outputs another worktree restores embed no path into
+	/// this one.
+	remap: Option<OsString>,
 }
 
 impl<'a> Session<'a> {
@@ -304,6 +307,17 @@ impl<'a> Session<'a> {
 		let cold = env::var_os("CARGO_MANIFEST_DIR")
 			.zip(cargo_home.as_ref())
 			.is_some_and(|(dir, home)| Path::new(&dir).starts_with(home));
+		// Cargo runs a workspace's compiles from its root, which debug info and metadata name as the
+		// working directory. Remapping it to `.`, as `vango` does, keeps relative source paths resolving
+		// from whichever worktree restored the result. A crate from Cargo's home has one path in every
+		// worktree, so a debugger keeps finding its sources there. The key covers the remap through `cwd`'s
+		// token and `CARGO_MANIFEST_DIR`.
+		let remap = (!cold && !unit.remaps).then(|| {
+			let mut arg = OsString::from("--remap-path-prefix=");
+			arg.push(&cwd);
+			arg.push("=.");
+			arg
+		});
 		Ok(Self {
 			call,
 			unit,
@@ -317,6 +331,7 @@ impl<'a> Session<'a> {
 			invocation: key.finalize(),
 			cold,
 			linker,
+			remap,
 		})
 	}
 
@@ -389,10 +404,14 @@ impl<'a> Session<'a> {
 		if !compiled.status.success() {
 			return code;
 		}
+		// The compile built either way, so a result the shim cannot store only costs the next build.
 		let submission = match self.submission(compiled) {
 			Ok(submission) => submission,
-			// An uncacheable result, such as a link whose linker reports no inputs, still built.
-			Err(_) => return code,
+			Err(Uncached::Unsupported) => return code,
+			Err(Uncached::Failed(error)) => {
+				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
+				return code;
+			}
 		};
 		let committed = match producer {
 			Some(producer) => producer.publish(submission).await,
@@ -401,8 +420,9 @@ impl<'a> Session<'a> {
 				.await
 				.map(|_| vango_cache::CommitOutcome::Stored),
 		};
-		if let Err(error) = committed {
-			warn(&error);
+		match committed {
+			Ok(_) | Err(Error::Busy) => {}
+			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
 		}
 		code
 	}
@@ -478,6 +498,7 @@ impl<'a> Session<'a> {
 	fn launch(&self) -> io::Result<Launch> {
 		let before = snapshot(&self.out_dir, self.unit)?;
 		let mut command = command(self.call);
+		command.args(&self.remap);
 		let report = match &self.linker {
 			Some((trampoline, linker)) => {
 				let report = tempfile::Builder::new()
@@ -489,6 +510,7 @@ impl<'a> Session<'a> {
 				command
 					.arg("-C")
 					.arg(arg)
+					.env(link::TRAMPOLINE, trampoline)
 					.env(link::LINKER, linker)
 					.env(link::REPORT, &report)
 					.env(link::TARGET, &self.target);
@@ -504,7 +526,7 @@ impl<'a> Session<'a> {
 	}
 
 	/// The result and observed inputs, or why they cannot be cached.
-	fn submission(&self, compiled: Compiled) -> Result<Submission, String> {
+	fn submission(&self, compiled: Compiled) -> Result<Submission, Uncached> {
 		let roots = &self.resolver.roots;
 		let produced: Vec<String> = snapshot(&self.out_dir, self.unit)
 			.map_err(|error| error.to_string())?
@@ -538,7 +560,8 @@ impl<'a> Session<'a> {
 							paths.push(input);
 						}
 					}
-					link::Report::Unsupported(reason) => return Err(reason),
+					// A linker the shim cannot observe is routine, as an unsupported unit is.
+					link::Report::Unsupported(_) => return Err(Uncached::Unsupported),
 				}
 			}
 			if !linked {
@@ -555,7 +578,7 @@ impl<'a> Session<'a> {
 				.and_then(|metadata| metadata.modified())
 				.map_err(|error| format!("reading input {}: {error}", path.display()))?;
 			if modified > compiled.started {
-				return Err(format!("input {} changed during the compile", path.display()));
+				return Err(format!("input {} changed during the compile", path.display()).into());
 			}
 			let name = self
 				.resolver
@@ -625,8 +648,7 @@ impl Launch {
 		let mut child = self.command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
 		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
-		let status = child.wait()?;
-		let cpu = children_cpu();
+		let (status, cpu) = wait(&mut child)?;
 		Ok(Compiled {
 			status,
 			stdout: stdout.join().expect("tee thread")?,
@@ -750,23 +772,37 @@ fn tee(
 	})
 }
 
-/// User plus system time of every waited-for child, which is only the compiler and what it ran.
+/// Wait for the compiler, with the user plus system time it and the children it waited for spent, which
+/// leaves out the shim's own earlier children, such as its sysroot probe.
 #[cfg(unix)]
-fn children_cpu() -> Duration {
+fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
+	use std::os::unix::process::ExitStatusExt;
+	let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
+	let mut status = 0;
 	let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
-	// SAFETY: getrusage writes a whole rusage into the buffer it is given.
-	if unsafe { libc::getrusage(libc::RUSAGE_CHILDREN, usage.as_mut_ptr()) } != 0 {
-		return Duration::ZERO;
+	loop {
+		// SAFETY: `pid` is this process's unwaited child, which std reaps only in `Child::wait`, never called
+		// on it, and wait4 writes a whole status and rusage into the buffers it is given.
+		if unsafe { libc::wait4(pid, &mut status, 0, usage.as_mut_ptr()) } == pid {
+			break;
+		}
+		let error = io::Error::last_os_error();
+		if error.kind() != io::ErrorKind::Interrupted {
+			return Err(error);
+		}
 	}
-	// SAFETY: getrusage returned success, so it initialized the buffer.
+	// SAFETY: wait4 returned the child, so it initialized the rusage.
 	let usage = unsafe { usage.assume_init() };
 	let time = |time: libc::timeval| Duration::new(time.tv_sec as u64, time.tv_usec as u32 * 1000);
-	time(usage.ru_utime) + time(usage.ru_stime)
+	Ok((
+		std::process::ExitStatus::from_raw(status),
+		time(usage.ru_utime) + time(usage.ru_stime),
+	))
 }
 
 #[cfg(not(unix))]
-fn children_cpu() -> Duration {
-	Duration::ZERO
+fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
+	Ok((child.wait()?, Duration::ZERO))
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
@@ -775,3 +811,6 @@ fn warn(error: &Error) {
 		eprintln!("vango-shim: compiling without the cache: {error}");
 	}
 }
+
+#[cfg(test)]
+mod test;

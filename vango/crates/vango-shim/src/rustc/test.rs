@@ -180,3 +180,19 @@ fn knows_only_some_default_linkers() {
 		assert_eq!(default_linker(target), None, "{target}");
 	}
 }
+
+#[test]
+fn sees_its_own_remapping() {
+	assert!(!Unit::plan(&os(CARGO), None).unwrap().remaps);
+	for extra in [
+		&["--remap-path-prefix", "/w=/src"][..],
+		&["--remap-path-prefix=/w=/src"],
+		&["--remap-path-scope=debuginfo"],
+		&["-Zremap-cwd-prefix=."],
+		&["-Z", "remap_cwd_prefix=."],
+	] {
+		let mut args = CARGO.to_vec();
+		args.extend(extra);
+		assert!(Unit::plan(&os(&args), None).unwrap().remaps, "{extra:?}");
+	}
+}
