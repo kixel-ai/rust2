@@ -143,9 +143,6 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	let mut toolchain = Hasher::new();
 	field(&mut toolchain, session.toolchain.version.as_bytes());
 	field(&mut toolchain, session.toolchain.sysroot.as_os_str().as_encoded_bytes());
-	if let Some(driver) = &session.toolchain.lint_driver {
-		field(&mut toolchain, driver.version.as_bytes());
-	}
 	let context = Ctx {
 		session,
 		cache,
@@ -326,6 +323,12 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let out_dir = context.layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
 	let mut extra = vec![context.toolchain];
+	// Only the members clippy wraps key on its release, so dependencies stay shared with plain builds.
+	if let Some(driver) = &session.toolchain.lint_driver
+		&& invocation.program == driver.path
+	{
+		extra.push(cache::digest_of(driver.version.as_bytes()));
+	}
 	extra.extend(deps.iter().map(|d| d.built.digest));
 	let inputs = Inputs {
 		workspace: &session.workspace.root,

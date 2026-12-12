@@ -464,6 +464,41 @@ fn clippy_warnings_replay_from_the_cache_under_deny() {
 }
 
 #[test]
+fn clippy_wraps_only_workspace_members() {
+	let harness = Harness::new();
+	// A path dependency outside the workspace directory is no member, so clippy never wraps it.
+	let outside = harness.root.parent().unwrap().join("outside");
+	fs::create_dir_all(outside.join("src")).unwrap();
+	fs::write(
+		outside.join("Cargo.toml"),
+		"[package]\nname = \"outside\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	)
+	.unwrap();
+	fs::write(outside.join("src/lib.rs"), "pub fn two() -> u32 {\n\treturn 2;\n}\n").unwrap();
+	let manifest = harness.root.join("helper/Cargo.toml");
+	let text = fs::read_to_string(&manifest).unwrap();
+	fs::write(&manifest, format!("{text}\n[dependencies]\noutside = {{ path = \"../../outside\" }}\n")).unwrap();
+	let status = fixture::cargo()
+		.args(["generate-lockfile", "--offline"])
+		.current_dir(&harness.root)
+		.status()
+		.unwrap();
+	assert!(status.success());
+
+	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (0, 0, 2));
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	let output = harness
+		.command(&["build", "-p", "helper"])
+		.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	// The dependency restores from the plain build, and its `needless_return` is never linted.
+	assert_eq!(Harness::counts(&output), (0, 1, 1));
+	assert!(!String::from_utf8_lossy(&output.stderr).contains("needless_return"));
+}
+
+#[test]
 fn only_clippy_wraps_and_never_in_release() {
 	let harness = Harness::new();
 	let release = harness
