@@ -16,7 +16,7 @@ Decided 2026-12-10 (maintainer `/quest-plan`, tightened in PR review):
 Implementation:
 - **Generic foreign action CAS protocol in `vangod`:**
   - Expose a `vango exec --inputs ... --outputs ... -- <cmd>` / library API backed by `vangod`'s `ActionResult` store: keys each action on canonicalized args, toolchain identity/version, filtered env, and content digests of declared/traced input files (with Linux read-tracing verification via `vango-cache`'s tracer), storing and restoring output files/trees via reflink/hardlink plus stdout/stderr/exit status.
-  - Strictly obey [the local cache](/vango/README.md) and [remote-hub-and-s3](/quest/m0/vango-cache/remote-hub-and-s3.md) trust tiers: agent/dev sessions share within their own namespace and may read from `trusted-ci` (`main`/`release` merge-queue runs), while `trusted-ci` never reads action mappings or verdicts written by agent/dev sessions. Within each tier, `swift-collections`, `Rust2Std.swiftmodule`, `api` foreign bindings, and `shapes` builds are shared across worktrees and runners.
+  - Strictly obey [the local cache](/vango/README.md) and [the remote cache](/vango/README.md#remote-cache) trust tiers: agent/dev sessions share within their own namespace and may read from `trusted-ci` (`main`/`release` merge-queue runs), while `trusted-ci` never reads action mappings or verdicts written by agent/dev sessions. Within each tier, `swift-collections`, `Rust2Std.swiftmodule`, `api` foreign bindings, and `shapes` builds are shared across worktrees and runners.
 - **Principal-isolated warm persistent compiler workers managed by `vangod`:**
   - Manage idle-evicted, memory-bounded resident workers keyed by `(principal_uid, trust_tier, visibility_namespace, toolchain_identity)` and spawned with the submitting principal's privileges (never reusing a worker across agent, public CI, or private-repo boundaries, especially for checkout-controlled Node/JS harnesses):
     - Kotlin: persistent `kotlin-compiler-daemon` / resident `K2JVMCompiler` JVM (eliminating 10-30s cold JVM + compiler warmup per `kotlinc` call).
@@ -28,7 +28,6 @@ Implementation:
 
 ## Required
 
-- [HTTP/2 tailnet hub in vangod and immutable S3/R2/B2 CI backend](/quest/m0/vango-cache/remote-hub-and-s3.md) - provides the shared local/remote CAS and trust-tier protocol
 - [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - establishes the verdict-caching contract and traced input-set schema in `vangod`
 
 ## Related

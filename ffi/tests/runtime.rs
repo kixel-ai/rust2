@@ -1,6 +1,6 @@
 //! Consolidated non-loom runtime and ABI integration tests for `rust2-ffi`.
 //!
-//! Kept in one crate so Cargo compiles and links them once instead of four separate `opt-level = 3`
+//! Kept in one crate so Cargo compiles and links them once instead of four separate
 //! binaries, while keeping the verdict-cached loom models in `tests/loom.rs` so edits here never
 //! invalidate loom verdicts and `fixtures.rs` remains its own target for `--test fixtures` recipes.
 

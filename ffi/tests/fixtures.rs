@@ -2846,7 +2846,7 @@ fn python_abi3t(name: &str, args: &[&str], rustflags: &str) -> PathBuf {
 		.arg("--target-dir")
 		.arg(&target)
 		.env("RUSTFLAGS", format!("-D warnings {rustflags}"))
-		// As the release builds it, with no CPython to ask.
+		// With no CPython to ask.
 		.env_remove("PYO3_PYTHON")
 		.env("PYO3_NO_PYTHON", "1"));
 	// A `--target` puts the build under the target's directory.

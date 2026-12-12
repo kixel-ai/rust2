@@ -72,7 +72,7 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: cargo publish --locked
 
-  # C and C++: rust2/std.h and rust2/std.hpp, found as rust2_std by CMake, CPS, and pkg-config,
+  # C and C++: rust2/std.h and rust2/std.hpp, found as rust2_std by CMake and pkg-config,
   # as a release of this repository, `rust2-std-c-v<version>`, at the C package's own version.
   c:
     name: Publish rust2-std for C and C++
