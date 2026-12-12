@@ -178,6 +178,10 @@ LINK = Path("C:/rust2-ffi") if sys.platform == "win32" else Path("/tmp/rust2-ffi
 SHARED_DIR = "target-python"
 # The target the web binding serves, whose module the npm package holds.
 WEB_TARGET = "wasm32-wasip1"
+# The published module's flags beyond rustc's defaults: Baseline SIMD, which every engine the
+# web binding supports runs (bench/ffi/simd128.md). The exporter's check takes them too, so
+# the build matches its check, as a consumer's own `cargo build` and export without them do.
+WEB_RUSTFLAGS = ["-Ctarget-feature=+simd128"]
 # The bundlers the web package's consumers build with, as an app would take them from npm.
 BUNDLERS = {"vite": "8.3.8", "webpack": "5.112.2", "webpack-cli": "7.3.1"}
 # Runs a WASI command module on Node: native Rust's output on the web binding's target.
@@ -1840,16 +1844,18 @@ def defined(listing):
     return {name for name, kind in nm_symbols(listing) if kind not in "Uvw"}
 
 
-def c_abi(export, target):
+def c_abi(export, target, features=()):
     """The C ABI's symbols, as the object format spells them: each C function the export's
-    `exports.txt` lists that no binding feature gates, as a static library builds with none, a
-    binding's entry points the header leaves out included."""
+    `exports.txt` lists that no feature gates or one of `features` builds, as a static library
+    builds with none but the C and C++ one's `c`, a binding's entry points the header leaves out
+    included."""
     listed = Path(export) / "exports.txt"
     if not listed.is_file():
         raise SystemExit(f"{export} has no exports.txt: export it again with this rust2-ffi")
     lines = listed.read_text(encoding="utf-8").splitlines()
     mangle = "_" if "apple" in target else ""
-    found = {mangle + line for line in lines if line and not line.startswith("#") and " " not in line}
+    found = {mangle + name for name, *gates in (line.split(" ") for line in lines if line and not line.startswith("#"))
+             if not gates or set(gates) & set(features)}
     if not found:
         raise SystemExit(f"{export}/exports.txt lists no C function every build exports")
     return found
@@ -2031,8 +2037,8 @@ def c_archive(info, manifest, export_dir, target, out):
         # rust2-std codegen unit finished first. One unit gives the descriptor a fixed owner.
         config = ["--config", 'profile.release.package."rust2-std".codegen-units=1']
     env = {**reproducible(info, export_dir, target, soname), **({"MACOSX_DEPLOYMENT_TARGET": MACOS_WHEEL} if apple else {})}
-    # The C library alone, as the Swift package's: the glue's language features add symbols
-    # a C program cannot resolve. Only the facade takes the link arguments and Apple install
+    # The C library, with what only C calls, which the Swift package's and the Go module's leave
+    # out: the glue's other language features add symbols a C program cannot resolve. Only the facade takes the link arguments and Apple install
     # name, so Cargo can reuse dependencies from the wheels. The MSVC C build compiles
     # rust2-std separately because of its codegen-unit override.
     # cargo-zigbuild's own `rustc`, as Cargo knows only its `zigbuild`, from the package's
@@ -2042,7 +2048,8 @@ def c_archive(info, manifest, export_dir, target, out):
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
                 "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir,
                 *wheel_host_timings(target), *config,
-                "--lib", "--crate-type", "staticlib,cdylib", "--", "--print=native-static-libs", *link_args,
+                "--lib", "--crate-type", "staticlib,cdylib", "--features", "c", "--", "--print=native-static-libs",
+                *link_args,
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
     notes = re.findall(r"note: native-static-libs: (.*)", built.stderr)
@@ -2077,7 +2084,7 @@ def c_archive(info, manifest, export_dir, target, out):
             # package's does, which the shared library, from the same build, must export. It may
             # export more, a function the facade or a dependency defines itself, such as moq-ffi's
             # `moq_ffi_shutdown`, which the static library renames so no two packages clash on it.
-            listed, exports = c_abi(export_dir, target), exported(shared, manifest, target)
+            listed, exports = c_abi(export_dir, target, ("c",)), exported(shared, manifest, target)
             if not listed <= exports:
                 raise SystemExit(f"{shared.name} lacks C functions {export_dir}/exports.txt lists, such as "
                                  f"{sorted(listed - exports)[:10]}")
@@ -2286,16 +2293,33 @@ def consume_python(check, native, module):
         compare(Path(native).read_bytes(), actual, "installed wheel")
 
 
-def exporter(manifest, features, *args):
-    """Run rust2-ffi from this checkout on the package, an Android target's build scripts
-    given the NDK's compilers."""
+def exporter(manifest, features, *args, env=None):
+    """Run rust2-ffi from this checkout on the package, with `env` over this process's, an
+    Android target's build scripts given the NDK's compilers, and the web target's check its
+    module's flags."""
     manifest = Path(manifest).resolve()
     cargo = ["--", "--features", features] if features.strip() else []
-    env = dict(os.environ)
+    env = {**os.environ, **(env or {})}
     for target in (str(a) for a in args):
         if target in ANDROID_TARGETS:
             env.update(android_toolchain(target, ANDROID_API))
+        if target == WEB_TARGET:
+            env.update(web_check_flags(env))
     rust2_ffi("--manifest-path", manifest, *args, *cargo, env=env)
+
+
+def web_check_flags(env):
+    """[`WEB_RUSTFLAGS`] for the check of `env`'s exporter run: the target's own, which reach
+    neither the exporter's host build nor another target's check, unless a caller's
+    `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS`, which cargo prefers to them, is set, which then
+    carries them too, as `reproducible` adds them to the caller's for the build."""
+    if "CARGO_ENCODED_RUSTFLAGS" in env:
+        # Cargo reads an empty value as no flags, not as one empty flag.
+        flags = env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f") if env["CARGO_ENCODED_RUSTFLAGS"] else []
+        return {"CARGO_ENCODED_RUSTFLAGS": "\x1f".join([*flags, *WEB_RUSTFLAGS])}
+    if "RUSTFLAGS" in env:
+        return {"RUSTFLAGS": " ".join([*env["RUSTFLAGS"].split(), *WEB_RUSTFLAGS])}
+    return {"CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS": " ".join(WEB_RUSTFLAGS)}
 
 
 def rust2_ffi(*args, env=None):
@@ -2304,8 +2328,13 @@ def rust2_ffi(*args, env=None):
     # which names the cargo the shim chains to, so its checks would compile every crate uncached.
     # Outside it, as on macOS's runners, /usr/bin/env would drop the nightly's library paths.
     uncached = ["--config", "target.'cfg(all())'.runner=['env','-u','CARGO']"] if os.environ.get("RUST2_CARGO_SHIM") else []
+    # A check's opt-level, such as the web module's, is the check's alone: `--config`, which
+    # outranks the environment, keeps the exporter's own build at the one every job builds it at.
+    level = tomllib.loads((ROOT / "nightly" / "Cargo.toml").read_text(encoding="utf-8")).get("profile", {}) \
+        .get("release", {}).get("opt-level", 3)
+    pinned = ["--config", f"profile.release.opt-level={json.dumps(level)}"]
     # From the nightly workspace's directory, whose toolchain rustup then resolves.
-    run("cargo", "run", "--locked", "--release", "--quiet", "--bin", "rust2-ffi", *uncached, "--", *args,
+    run("cargo", "run", "--locked", "--release", "--quiet", "--bin", "rust2-ffi", *uncached, *pinned, "--", *args,
         cwd=ROOT / "nightly", env=env)
 
 
@@ -4181,11 +4210,27 @@ def symbolicating(level):
 
 
 def web_profile(manifest):
-    """The web module's build at `opt-level = "s"`, which a page downloads, unless the crate's
-    release profile, which the export carries, chooses its own level."""
+    """The web module's build at `opt-level = "s"`, which a page downloads, unless the
+    workspace's release profile, which the export carries, chooses its own level."""
     with open(manifest, "rb") as f:
         release = tomllib.load(f).get("profile", {}).get("release", {})
     return {} if "opt-level" in release else {"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"}
+
+
+def web_env(info, export_dir, profile):
+    """The web module's reproducible build under `profile`, with the flags the exporter checked
+    it under."""
+    env = {**reproducible(info, export_dir, WEB_TARGET), **profile}
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([*env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"), *WEB_RUSTFLAGS])
+    return env
+
+
+def proves(export_dir, feature):
+    """Whether the export's proof of the web target records `feature` among its target
+    features, or holds no check to match, as under a profile that shares its directory."""
+    proof = (Path(export_dir) / "build.rs").read_text(encoding="utf-8")
+    checked = re.findall(r'\("TARGET_FEATURE", "([^"]*)"\)', proof)
+    return not checked or any(feature in found.split(",") for found in checked)
 
 
 def web(args):
@@ -4195,7 +4240,13 @@ def web(args):
         raise SystemExit(f"{info['name']} is {info['version']}, not the release's {args.version}")
     out = Path(args.out).resolve()
     export_dir = out / "export"
-    exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir)
+    # The check proves leaves under the build's profile and target features, or none.
+    profile = web_profile(Path(info["workspace"]) / "Cargo.toml")
+    exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir, env=profile)
+    for flag in WEB_RUSTFLAGS:
+        feature = flag.removeprefix("-Ctarget-feature=+")
+        if not proves(export_dir, feature):
+            raise SystemExit(f"the export's check of {WEB_TARGET} lacks {feature}, so its module would build unproven")
     manifest = Path(args.manifest_path).resolve()
     if shutil.which("rustup"):
         run("rustup", "target", "add", WEB_TARGET, cwd=manifest.parent)
@@ -4206,7 +4257,7 @@ def web(args):
         through, inside = spell(export_dir), {**info, "workspace": str(spell(info["workspace"]))}
         built = cargo(args.manifest_path, "build", "--locked", "--release", "--manifest-path", through / "Cargo.toml",
                       "--target", WEB_TARGET, "--target-dir", through / "target", "--features", "web",
-                      env={**reproducible(inside, through, WEB_TARGET), **web_profile(export_dir / "Cargo.toml")})
+                      env=web_env(inside, through, profile))
     sys.stderr.write(built.stderr)
     wasm = export_dir / "target" / WEB_TARGET / "release" / f"{info['lib']}.wasm"
     npm = web_package(info, export_dir / "web", wasm, args.scope, out)

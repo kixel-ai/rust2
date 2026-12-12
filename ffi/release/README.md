@@ -214,7 +214,8 @@ the builder unpacks over its checkout before reading the checks.
 
    The static library is hidden, as every static library the builder ships but Windows'
    is: `llvm-objcopy` renames every global symbol it defines but the C ABI's, the
-   functions the export's `exports.txt` lists for a build with no binding feature, to
+   functions the export's `exports.txt` lists for a build with no binding feature (and for
+   the C and C++ library, the `c` feature, which adds what only C calls), to
    `<name>.<lib>.<digest>`, the digest
    of the archive's bytes, a suffix Rust's and C++'s demanglers skip, and on ELF each
    section group's signature with them, which a linker keeps one group of by name; on ELF
@@ -338,7 +339,9 @@ the builder unpacks over its checkout before reading the checks.
     TypeScript, its JavaScript and declarations, and a `package.json`
     ([TypeScript (web)](/ffi/README.md#typescript-web)), and its module built at
     `opt-level = "s"` unless the crate's release profile sets a level, as a page downloads
-    it. The npm package is the JavaScript, declarations, and module, named
+    it, and with `-Ctarget-feature=+simd128`. The export's check takes the same opt-level and
+    flag (added to a caller's `RUSTFLAGS` where one is set, else as the target's own), and
+    the step fails where the export's proof records a check without `simd128`, so the build matches its check. The npm package is the JavaScript, declarations, and module, named
     `@<scope>/<crate>` with Cargo's description, license, and URLs, packed by `npm pack`.
     The module keeps its Wasm custom `name` section for symbolized debugging. The npm package
     takes `@rust2/std` as a peer by the range the export's `package.json` names, so an app

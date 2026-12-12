@@ -500,6 +500,52 @@ class Reproducible(unittest.TestCase):
             flags = package.reproducible(info(tmp), nested, "x86_64-unknown-linux-gnu")["CARGO_ENCODED_RUSTFLAGS"]
             self.assertIn(f"--remap-path-prefix={Path(tmp).parent / 'std'}=/rust2-std", flags.split("\x1f"))
 
+    def test_the_web_module_builds_with_the_flags_its_check_had(self):
+        simd = "-Ctarget-feature=+simd128"
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CARGO_HOME": tmp + "/home"}):
+            for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
+                os.environ.pop(key, None)
+            profile = {"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"}
+            with mock.patch.object(package, "rust2_ffi") as ran:
+                package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp, env=profile)
+                package.exporter("Cargo.toml", "", "--target", "x86_64-unknown-linux-gnu", "--out", tmp)
+            web, native = (call.kwargs["env"] for call in ran.call_args_list)
+            # The target's own, which leave the exporter's host build alone; the check takes the build's profile.
+            self.assertEqual(web["CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS"], simd)
+            self.assertEqual(web["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+            self.assertNotIn("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", native)
+            flags = package.web_env(info(tmp), Path(tmp) / "export", profile)
+            self.assertEqual(flags["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+            self.assertEqual(flags["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")[-1], simd)
+            # A caller's flags, which cargo prefers to the target's, carry it in the check and the build alike.
+            for key, value, want in [("RUSTFLAGS", "--cfg foo", "--cfg foo " + simd),
+                                     ("CARGO_ENCODED_RUSTFLAGS", "--cfg\x1ffoo", "--cfg\x1ffoo\x1f" + simd),
+                                     ("CARGO_ENCODED_RUSTFLAGS", "", simd)]:
+                with self.subTest(key=key, value=value), mock.patch.dict(os.environ, {key: value}), \
+                        mock.patch.object(package, "rust2_ffi") as ran:
+                    package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp)
+                    self.assertEqual(ran.call_args.kwargs["env"][key], want)
+                    built = package.web_env(info(tmp), Path(tmp) / "export", {})["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+                    self.assertEqual([flag for flag in built if not flag.startswith("--remap")], want.replace(" ", "\x1f").split("\x1f"))
+
+    def test_the_web_proof_names_its_target_features(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp) / "build.rs"
+            build.write_text('const CHECKED: &[(&str, &str)] = &[("TARGET_FEATURE", "bulk-memory,simd128,sign-ext")];\n')
+            self.assertTrue(package.proves(tmp, "simd128"))
+            build.write_text('const CHECKED: &[(&str, &str)] = &[("TARGET_FEATURE", "bulk-memory,simd1280")]; // simd128\n')
+            self.assertFalse(package.proves(tmp, "simd128"))
+            # No check to match, as where `bench` sets debug assertions beside `release`: nothing is proven either way.
+            build.write_text("const CHECKED: &[Checked] = &[];\n")
+            self.assertTrue(package.proves(tmp, "simd128"))
+
+    def test_the_exporter_builds_at_its_own_opt_level(self):
+        with mock.patch.object(package, "run") as ran:
+            package.rust2_ffi("--target", package.WEB_TARGET, env={"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"})
+        args = [str(a) for a in ran.call_args.args]
+        self.assertIn("profile.release.opt-level=3", args[:args.index("--", args.index("rust2-ffi"))])
+        self.assertEqual(ran.call_args.kwargs["env"]["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+
     def test_licenses_fall_back_to_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1765,8 +1811,11 @@ __cxa_thread_atexit_impl w
         with tempfile.TemporaryDirectory() as export:
             # What only a binding's feature builds, such as JNI's, stays out of a static library.
             Path(export, "exports.txt").write_text("# Generated.\nJava_api_1contract kotlin\napi_Batch_drop_signal\n"
-                                                   "api_buf_free\napi_ü̈\n", encoding="utf-8")
+                                                   "api_buf_free\napi_ref_bytes c\napi_ü̈\n", encoding="utf-8")
             self.assertEqual(package.c_abi(export, "x86_64-unknown-linux-gnu"), {"api_Batch_drop_signal", "api_buf_free", "api_ü̈"})
+            # What only C calls stays out of every static library but the C and C++ one's.
+            self.assertEqual(package.c_abi(export, "x86_64-unknown-linux-gnu", ("c",)),
+                             {"api_Batch_drop_signal", "api_buf_free", "api_ref_bytes", "api_ü̈"})
             self.assertEqual(package.c_abi(export, "aarch64-apple-darwin"), {"_api_Batch_drop_signal", "_api_buf_free", "_api_ü̈"})
             Path(export, "exports.txt").write_text("# Generated.\nJava_api_1contract kotlin\n", encoding="utf-8")
             with self.assertRaises(SystemExit):
