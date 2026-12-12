@@ -212,7 +212,7 @@ export class Handle<T extends string = string> {
 			this.p = p;
 			throw new Error(`${this.k.name}: a handle is already borrowed`);
 		}
-		if (this.n >= 0) nursery[this.n] = undefined;
+		if (this.n >= 0) inst.nursery[this.n] = undefined;
 		else if (this.n === REGISTERED) collected.unregister(this);
 		this.n = UNREGISTERED;
 	}
@@ -264,7 +264,7 @@ function unlends(len: number): void {
 // #region node hooks
 /** Tell the addon how many tokens JavaScript holds, once that changes, as a call it makes reads. */
 function relayed(): void {
-	if (loaded) view.setUint32(0, tokens.size, true);
+	if (loaded) view.setUint32(0, inst.tokens.size, true);
 }
 
 /** Keep the event loop alive while a call into Rust pends, which another thread may wake. */
@@ -404,7 +404,7 @@ export async function load(path: string | URL, glue: Glue): Promise<void> {
 	try {
 		instantiate(path, glue);
 		loaded = true;
-		view.setUint32(0, tokens.size, true);
+		view.setUint32(0, inst.tokens.size, true);
 	} finally {
 		loading = false;
 	}
@@ -461,18 +461,14 @@ function instantiate(path: string | URL, glue: Glue): void {
 	baseHi = Number(base >> 32n);
 	view = new DataView(memory);
 	bytes = new Uint8Array(memory);
-	prefix = glue.prefix;
-	space = glue.space;
+	inst = instance(glue.prefix, glue.space, {});
 	target = BigInt(built);
 	w = exports;
 	committed = 0;
 	top = BOTTOM;
 	const p = alloc(7 * WORD, WORD);
 	exports.$fns(p);
-	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek", "valuePoll"] as const;
-	names.forEach((name, i) => {
-		fn[name] = addrGet(p + WORD * i);
-	});
+	fn = Object.fromEntries(FNS.map((name, i) => [name, addrGet(p + WORD * i)])) as Fns;
 	top = BOTTOM;
 }
 // #endregion node load

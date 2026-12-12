@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use rust2_driver::rustc::Invocation;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::Compiler;
 use rustc_middle::ty::TyCtxt;
@@ -14,12 +15,15 @@ use crate::{check, cli, lower, program};
 /// The wrapped rustc's path, which names the commit its std's prebuilt files remap to.
 pub(crate) static RUSTC: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Run as rustc, with `args` as cargo passed them: the wrapped rustc's path first.
-pub(crate) fn run(args: Vec<String>) -> ExitCode {
-	if let Some(rustc) = args.get(1) {
+/// Run as rustc, with `args` as cargo passed them: the wrapped rustc's path first, unless a
+/// cache the driver handed a crate runs it.
+pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
+	if let Invocation::Wrapper = invocation
+		&& let Some(rustc) = args.get(1)
+	{
 		let _ = RUSTC.set(rustc.clone());
 	}
-	rust2_driver::rustc::run("rust2-ts", args, |args, added| {
+	invocation.run("rust2-ts", args, |args, added| {
 		let sysroot = cli::sysroot()?;
 		// Cargo's query of the compiler, whose answer it hashes into every unit's fingerprint
 		// and `-C metadata`: the sysroot is part of what compiles them, so a target
@@ -35,8 +39,41 @@ pub(crate) fn run(args: Vec<String>) -> ExitCode {
 		{
 			added.extend(["--sysroot".into(), sysroot]);
 		}
+		added.extend(remap()?);
 		Ok(Translate::for_args(args)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
 	})
+}
+
+/// The flag that names the workspace's paths as rustc reads its members': relative to its
+/// root, so `file!()` and the census read as they would there, for a crate checked through a
+/// browser root. Only for a crate in that workspace, or else for the generated files of one
+/// whose `OUT_DIR` is in it, such as under the default target directory: in cargo's rustflags,
+/// or naming the workspace for a crate outside it, it would key every crate a cache serves to
+/// the workspace's directory, where a target directory's path, which a cache such as
+/// vango-shim names relative to the target directory, keys none.
+fn remap() -> Result<Option<String>, String> {
+	let workspace = match std::env::var_os(config::env::WORKSPACE) {
+		Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+		_ => return Ok(None),
+	};
+	let inside = |var: &str| {
+		std::env::var_os(var)
+			.map(PathBuf::from)
+			.filter(|dir| dir.starts_with(&workspace))
+	};
+	let utf8 = |path: &std::path::Path| {
+		path.to_str()
+			.map(str::to_owned)
+			.ok_or_else(|| format!("{} is not UTF-8", path.display()))
+	};
+	if inside("CARGO_MANIFEST_DIR").is_some() {
+		return Ok(Some(format!("--remap-path-prefix={}/=", utf8(&workspace)?)));
+	}
+	let Some(out) = inside("OUT_DIR") else {
+		return Ok(None);
+	};
+	let rel = out.strip_prefix(&workspace).expect("a directory in the workspace");
+	Ok(Some(format!("--remap-path-prefix={}={}", utf8(&out)?, utf8(rel)?)))
 }
 
 /// Compiles the configured crate, translating it after analysis.
@@ -82,6 +119,20 @@ impl Translate {
 }
 
 impl Callbacks for Translate {
+	fn config(&mut self, config: &mut rustc_interface::interface::Config) {
+		// rustc prints a crate through any dependency that re-exports its root, such as
+		// bytemuck's `pub use ::core as __core` naming core's items `bytemuck::core::...`;
+		// without a crate root in the map, every crate prints by its own name.
+		config.override_queries = Some(|_, providers| {
+			providers.queries.visible_parent_map = |tcx, ()| {
+				let map = (rustc_interface::DEFAULT_QUERY_PROVIDERS.queries.visible_parent_map)(tcx, ());
+				map.into_items()
+					.filter(|(child, _)| child.as_crate_root().is_none())
+					.into()
+			};
+		});
+	}
+
 	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		if tcx.dcx().has_errors().is_some() {
 			return Compilation::Stop;

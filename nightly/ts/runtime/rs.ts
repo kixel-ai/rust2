@@ -794,7 +794,7 @@ const ONE = /* @__PURE__ */ new WeakSet<object>();
 
 /**
  * A slice `byteMirror` made of one byte's place, `s`: a view of the bytes it is in, or
- * else a copy of its own, its mirror, which `byteMirrorFlush` writes back to `p`, the place,
+ * else a copy of its own, its mirror, which `mirrorFlush` writes back to `p`, the place,
  * holding `last`, the byte it last wrote there.
  */
 export class ByteMirror {
@@ -821,12 +821,75 @@ export function byteMirror(p: Place<number>): ByteMirror {
 	return new ByteMirror(new ByteSlice(data, 0, 1), p);
 }
 
+/** The little-endian bytes of `src`'s numbers, `size` each, whose big-endian ones `toBe` gives. */
+function numberBytes<T>(src: Slice<T>, size: number, toBe: (v: T) => Uint8Array): Uint8Array {
+	const out = new Uint8Array(src.length * size);
+	for (let i = 0; i < src.length; i++) {
+		const be = toBe(src.data[src.start + i]);
+		for (let k = 0; k < size; k++) out[i * size + k] = be[size - 1 - k];
+	}
+	return out;
+}
+
 /**
- * Write the byte of `m`'s mirror back to its place if it changed since it was last written
- * there. Rust reaches the byte only through the slice while it is in use, and once it no
- * longer is, the mirror no longer changes, so this writes nothing over a later write.
+ * bytemuck's `cast_slice` of `src`, numbers of `size` bytes each, whose big-endian bytes
+ * `toBe` gives, into its bytes, as wasm32's memory holds them: a copy, which nothing writes
+ * while the borrow lives.
  */
-export function byteMirrorFlush(m: ByteMirror | undefined): void {
+export function castBytes<T>(src: Slice<T>, size: number, toBe: (v: T) => Uint8Array): ByteSlice {
+	const data = numberBytes(src, size, toBe);
+	return new ByteSlice(data, 0, data.length);
+}
+
+/**
+ * bytemuck's `cast_slice_mut` of `src`, numbers of `size` bytes each, into its bytes: `s`,
+ * a copy, its mirror, which `mirrorFlush` writes back into `src` as `fromBe` reads each
+ * number from its big-endian bytes, holding `last`, the bytes it last wrote there.
+ */
+export class CastMirror<T> {
+	readonly s: ByteSlice;
+	readonly src: Slice<T>;
+	readonly size: number;
+	readonly fromBe: (bytes: Uint8Array) => T;
+	readonly last: Uint8Array;
+
+	constructor(s: ByteSlice, src: Slice<T>, size: number, fromBe: (bytes: Uint8Array) => T) {
+		this.s = s;
+		this.src = src;
+		this.size = size;
+		this.fromBe = fromBe;
+		this.last = s.data.slice();
+	}
+}
+
+/** bytemuck's `cast_slice_mut` of `src` into its bytes, a mirror of them, as `CastMirror` describes. */
+export function castMirror<T>(src: Slice<T>, size: number, toBe: (v: T) => Uint8Array, fromBe: (bytes: Uint8Array) => T): CastMirror<T> {
+	const data = numberBytes(src, size, toBe);
+	return new CastMirror(new ByteSlice(data, 0, data.length), src, size, fromBe);
+}
+
+/** A copy of what a slice views that is written back while the slice may still be used. */
+export type Mirror = ByteMirror | CastMirror<unknown>;
+
+/**
+ * Write what changed in `m`'s mirror since it was last written back: a byte back to its
+ * place, or each number whose bytes changed back into the slice they were cast from. Rust
+ * reaches what the mirror copies only through it while it is in use, and once it no longer
+ * is, the mirror no longer changes, so this writes nothing over a later write.
+ */
+export function mirrorFlush(m: Mirror | undefined): void {
+	if (m instanceof CastMirror) {
+		const { s, src, size, last } = m;
+		for (let i = 0; i < src.length; i++) {
+			let changed = false;
+			for (let k = i * size; k < (i + 1) * size; k++) changed ||= s.data[k] !== last[k];
+			if (!changed) continue;
+			const be = new Uint8Array(size);
+			for (let k = 0; k < size; k++) be[k] = last[i * size + size - 1 - k] = s.data[i * size + size - 1 - k];
+			src.data[src.start + i] = m.fromBe(be);
+		}
+		return;
+	}
 	if (m === undefined || m.p === undefined) return;
 	const byte = m.s.data[0];
 	if (byte !== m.last) m.p.v = m.last = byte;

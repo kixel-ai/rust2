@@ -83,6 +83,8 @@ pub(crate) mod env {
 	/// A sysroot of std checked for translation, which flake.nix builds once per toolchain.
 	pub(crate) const SYSROOT: &str = "RUST2_TS_SYSROOT";
 	/// The directory of the zlib-rs WASM module flate2's streams run, rust2-ffi's web
-	/// binding of `nightly/ts/flate` with its `.wasm`, which flake.nix builds.
+	/// binding of `nightly/ts/flate` with its `.wasm`, which `just ts flate` builds.
 	pub(crate) const FLATE: &str = "RUST2_TS_FLATE";
+	/// The workspace of a package checked through a browser root, absolute, or empty for none.
+	pub(crate) const WORKSPACE: &str = "RUST2_TS_WORKSPACE";
 }

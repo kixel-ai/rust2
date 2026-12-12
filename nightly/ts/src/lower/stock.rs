@@ -5,6 +5,7 @@
 //! cryptographic source, and tokio's sync channels, which [`super::tokio`] maps. The rest of `bytes`, such as most of `Buf`'s
 //! provided methods of the crate's own buffers, translates from its MIR. `tracing`'s
 //! events are left out where they are written, by [`super::Translator::ignored_site`].
+//! bytemuck's casts of numbers into bytes map as [`super::bytemuck`] says.
 
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId};
@@ -148,8 +149,12 @@ pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 /// impl maps or that a `&mut` or a `Box` writes through, and `copy_to_bytes` of any
 /// other, whose `BytesMut::put` reads a capacity. The default `put_bytes` also maps,
 /// since it fills chunks through raw pointers.
+/// bytemuck's casts of numbers into bytes map too, by their type arguments.
 pub(crate) fn maps<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> bool {
 	let did = instance.def_id();
+	if super::bytemuck::Cast::of(tcx, did, instance.args).is_some() {
+		return true;
+	}
 	let Some(tr) = tcx.trait_of_assoc(did) else {
 		return false;
 	};

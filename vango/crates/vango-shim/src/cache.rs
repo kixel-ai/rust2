@@ -1,8 +1,6 @@
 //! The daemon connection: which namespaces this process reads, in order, and the one it writes.
 
-use vango_cache::{
-	CacheHit, Claim, Client, CommitOutcome, Digest, Endpoint, Error, InputSet, Namespace, Result, Submission,
-};
+use vango_cache::{CacheHit, Claim, Client, Commit, Digest, Endpoint, Error, InputSet, Namespace, Result, Submission};
 
 pub struct Cache {
 	reads: Vec<Client>,
@@ -94,9 +92,10 @@ impl Cache {
 		}
 	}
 
-	pub async fn commit(&self, submission: Submission) -> Result<Option<CommitOutcome>> {
+	/// Have the writable namespace accept the result, when this role writes.
+	pub async fn begin(&self, submission: Submission) -> Result<Option<Commit>> {
 		match &self.write {
-			Some(client) => client.commit(submission).await.map(Some),
+			Some(client) => client.begin(submission).await.map(Some),
 			None => Ok(None),
 		}
 	}

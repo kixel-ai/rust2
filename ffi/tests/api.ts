@@ -1971,6 +1971,42 @@ async function unloading(): Promise<void> {
 	await api.load(source);
 	check(Counter.get(Counter.new(std.str("e"), 3)) === 3, "a load after a panic runs");
 
+	// A call on a microtask queued as the module's instantiation resolves, before `load`
+	// resumes, reaches the instance no sooner than `load` publishes it whole: once it does, a
+	// panic there leaves it aborted, not cleared by the rest of `load`.
+	api.unload();
+	const instantiate = WebAssembly.instantiate;
+	let reached: unknown;
+	const attempt = (left: number): void => {
+		const published = (() => {
+			try {
+				return rt.w.memory !== undefined;
+			} catch {
+				return false;
+			}
+		})();
+		if (!published && left > 0) return queueMicrotask(() => attempt(left - 1));
+		try {
+			api.tail(new Overreader(), 1);
+		} catch (e) {
+			reached = e;
+		}
+	};
+	WebAssembly.instantiate = ((module: WebAssembly.Module, imports?: WebAssembly.Imports) =>
+		instantiate(module, imports).then((made) => {
+			queueMicrotask(() => attempt(16));
+			return made;
+		})) as typeof instantiate;
+	try {
+		await api.load(source);
+	} finally {
+		WebAssembly.instantiate = instantiate;
+	}
+	check(reached instanceof WebAssembly.RuntimeError, `a call queued before load resumed panics in the instance: ${String(reached)}`);
+	throws(() => Counter.new(std.str("c"), 1), Error, "a call after a panic in a call queued before load resumed", (m) => m === "the module aborted, so no call into it runs");
+	api.unload();
+	await api.load(source);
+
 	// Load and unload again and again.
 	for (let i = 0; i < 3; i++) {
 		api.unload();

@@ -4,7 +4,6 @@
 //! a function of the binary's bytes and the variables that steer it. An edit elsewhere, such
 //! as to a backend, which leaves these binaries as they were, then waits on none of them.
 
-use std::hash::{DefaultHasher, Hasher};
 use std::path::PathBuf;
 
 /// `None` once this test passed in a binary of these bytes, steered the same, so the test
@@ -15,12 +14,13 @@ pub fn needed() -> Option<Pass> {
 		.expect("libtest names each test's thread")
 		.to_string();
 	let exe = std::env::current_exe().unwrap();
-	let mut hasher = DefaultHasher::new();
-	hasher.write(&std::fs::read(&exe).unwrap_or_else(|err| panic!("reading {}: {err}", exe.display())));
+	// rust2-step's digest, which nightly/Cargo.toml optimizes: this binary hashes itself in
+	// every model's process.
+	let digest = rust2_step::digest(&[&exe]);
 	// loom's settings.
 	let mut env: Vec<_> = std::env::vars().filter(|(var, _)| var.starts_with("LOOM_")).collect();
 	env.sort();
-	let key = format!("{:016x} {env:?}", hasher.finish());
+	let key = format!("{digest:016x} {env:?}");
 	let binary = exe.file_name().unwrap().to_string_lossy();
 	let binary = binary.split_once('-').map_or(&*binary, |(stem, _)| stem);
 	// A model `rt::flaws_are_caught` runs with a flaw is another check than the model's own,
