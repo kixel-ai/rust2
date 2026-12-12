@@ -23,8 +23,9 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   Rust replacements and wasm32-only twins. [Moq has no wasm32 CI](https://github.com/moq-dev/moq/issues/11103#issuecomment-7505735602).
   [The storage check](/quest/m3/ts-model/log.md) owns the upstream wait and pin.
 - ✅ Beyond [standard library and common crate support](/quest/m3/README.md),
-  allow bindings only for generic types with web or JS equivalents through a
-  [dedicated web types crate](/quest/m3/ts-web-types.md). Reject application
+  allow bindings only for generic types with web or JS equivalents: stock
+  `web-sys`/`js-sys` imports translated from source, or the Rust-native
+  [rust2-web](/quest/m3/web-types/README.md) crate. Reject application
   bindings, including substitutes for moq's clock, tasks or storage.
 - ✅ Call [zlib-rs compiled to WASM](/quest/m3/ts-model/deflate.md) from
   TypeScript. This explicit compute dependency preserves synchronous flush.
