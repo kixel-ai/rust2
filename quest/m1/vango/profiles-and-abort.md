@@ -24,6 +24,3 @@ Grounded in the 2026-12-09 spike's hardware retired-instruction measurements on 
 
 - linux - [the build-speed benchmark](/bench/build/README.md) runs in a Linux Nix dev shell that reads perf counters
 
-## Required
-
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the vango DAG and profile resolver

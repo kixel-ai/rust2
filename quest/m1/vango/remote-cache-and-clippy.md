@@ -8,7 +8,7 @@ Non-goals: running `clippy-driver` in `--release` (which disables MIR opts), mai
 
 ## Plan
 
-Split from [graph-and-cache](/quest/m1/vango/graph-and-cache.md) on 2026-12-10 so the core DAG lands first while remote caching and `clippy-driver` replay follow cleanly. Updated 2026-12-10 (maintainer, `/quest-plan` `vango-cache`): ✅ wire `vango` directly onto [vangod](/vango/README.md#remote-cache)'s HTTP/2 + S3 remote cache instead of maintaining `mbx-cache` compatibility (rejected: keeping `mbx-cache` protocol compatibility).
+Split from [graph-and-cache](/vango/README.md) on 2026-12-10 so the core DAG lands first while remote caching and `clippy-driver` replay follow cleanly. Updated 2026-12-10 (maintainer, `/quest-plan` `vango-cache`): ✅ wire `vango` directly onto [vangod](/vango/README.md#remote-cache)'s HTTP/2 + S3 remote cache instead of maintaining `mbx-cache` compatibility (rejected: keeping `mbx-cache` protocol compatibility).
 
 - Use `vango`'s resolved DAG to prefetch remote actions in waves without `Cargo.lock` prediction manifests: batch-fetch all statically known actions (those with no pending `build.rs` outputs) upfront, then batch-fetch downstream actions as predecessor `build.rs` runs complete or restore from cache and emit their cfgs, link arguments, and generated files.
 - Support a workspace lint driver (`clippy-driver` in dev/test builds, matching `moq` and `rust2`'s `RUSTC_WORKSPACE_WRAPPER` + `CARGO_BUILD_WARNINGS=deny` flow; never in `--release`) by reusing `vango-cache`'s raw JSON diagnostic capture and post-compile warn-to-deny replay helper from [the local cache](/vango/README.md) so agent warn runs and CI deny runs share one cache key.
@@ -18,6 +18,3 @@ Split from [graph-and-cache](/quest/m1/vango/graph-and-cache.md) on 2026-12-10 s
 
 - linux - [the build-speed benchmark](/bench/build/README.md) runs in a Linux Nix dev shell that reads perf counters
 
-## Required
-
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the `vango` DAG scheduler and local cache integration

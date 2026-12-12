@@ -18,10 +18,6 @@ Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ defer warm resident `fork()`
 
 - macos - targets macOS AMFI first-launch overhead on `mini`
 
-## Required
-
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the `vango` DAG and incremental build artifacts that produce the edited object
-
 ## Related
 
 - [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m2/vango-elf-splicing.md) - Linux ELF64 splicing counterpart and Track B overlay compile

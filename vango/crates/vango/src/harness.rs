@@ -1,0 +1,144 @@
+//! Run built test binaries and doctests in Cargo's order and environment.
+
+use std::{
+	env,
+	ffi::OsString,
+	path::PathBuf,
+	process::{Command, ExitCode},
+};
+
+use anyhow::{Context, Result};
+use cargo_metadata::TargetKind;
+
+use crate::{
+	Session,
+	exec::Outputs,
+	rustc::{self, DepView},
+	unit::{Mode, Unit},
+};
+
+/// Run each test root: lib tests, then binaries, then integration tests, then doctests, per package.
+pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: bool) -> Result<ExitCode> {
+	let graph = &session.graph;
+	let mut roots: Vec<usize> = graph
+		.roots
+		.iter()
+		.copied()
+		.filter(|r| matches!(graph.units[*r].mode, Mode::Test | Mode::Doctest))
+		.collect();
+	roots.sort_by_key(|r| {
+		let unit = &graph.units[*r];
+		let package = session.workspace.package(&unit.package);
+		(package.name.to_string(), order(unit), unit.target.name.clone())
+	});
+	let mut failed = Vec::new();
+	for root in roots {
+		let unit = &graph.units[root];
+		let status = match unit.mode {
+			Mode::Doctest => {
+				eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
+				let deps = views(session, outputs, unit);
+				let invocation = rustc::doctest(session, &outputs.layout, unit, &deps, args)?;
+				let mut command = Command::new(&invocation.program);
+				command
+					.args(&invocation.args)
+					.envs(&invocation.env)
+					.current_dir(&invocation.cwd);
+				command.env(library_path_var(), library_path(session, outputs, &deps)?);
+				command.status()?
+			}
+			_ => {
+				let exe = outputs.built[root]
+					.files
+					.iter()
+					.find(|f| f.extension().is_none_or(|e| e == "exe"))
+					.context("the test compiled to no executable")?;
+				eprintln!("     Running {} ({})", unit.target.src_path, exe.display());
+				let package = session.workspace.package(&unit.package);
+				let deps = views(session, outputs, unit);
+				let mut command = Command::new(exe);
+				command
+					.args(args)
+					.envs(rustc::runtime_env(session, &outputs.layout, package, unit, &deps)?)
+					.current_dir(package.manifest_path.parent().context("manifest has no directory")?);
+				command.env(library_path_var(), library_path(session, outputs, &deps)?);
+				command.status().with_context(|| format!("running {}", exe.display()))?
+			}
+		};
+		if !status.success() {
+			let name = format!(
+				"{} `{}`",
+				if unit.mode == Mode::Doctest { "doctests" } else { "test" },
+				unit.target.name
+			);
+			if !no_fail_fast {
+				eprintln!("error: {name} failed with {status}");
+				return Ok(ExitCode::FAILURE);
+			}
+			failed.push(name);
+		}
+	}
+	if failed.is_empty() {
+		return Ok(ExitCode::SUCCESS);
+	}
+	eprintln!("error: {} target(s) failed: {}", failed.len(), failed.join(", "));
+	Ok(ExitCode::FAILURE)
+}
+
+fn order(unit: &Unit) -> u8 {
+	let kind = &unit.target.kind;
+	if unit.mode == Mode::Doctest {
+		3
+	} else if crate::unit::is_lib(&unit.target) {
+		0
+	} else if kind.contains(&TargetKind::Bin) {
+		1
+	} else {
+		2
+	}
+}
+
+fn views<'a>(session: &'a Session, outputs: &'a Outputs, unit: &'a Unit) -> Vec<DepView<'a>> {
+	unit.deps
+		.iter()
+		.map(|dep| DepView {
+			unit: &session.graph.units[dep.unit],
+			built: &outputs.built[dep.unit],
+			extern_name: dep.extern_name.as_deref(),
+		})
+		.collect()
+}
+
+fn library_path_var() -> &'static str {
+	if cfg!(windows) {
+		"PATH"
+	} else if cfg!(target_os = "macos") {
+		"DYLD_FALLBACK_LIBRARY_PATH"
+	} else {
+		"LD_LIBRARY_PATH"
+	}
+}
+
+/// Native directories inside the target directory, `deps/`, and the toolchain's libraries, ahead of the
+/// caller's own search path.
+fn library_path(session: &Session, outputs: &Outputs, deps: &[DepView]) -> Result<OsString> {
+	let target_root = outputs.layout.dest.parent().context("layout has a root")?;
+	let mut paths: Vec<PathBuf> = rustc::native_dirs(deps)
+		.into_iter()
+		.map(|dir| PathBuf::from(dir.split_once('=').map_or(dir.as_str(), |(_, path)| path)))
+		.filter(|dir| dir.starts_with(target_root))
+		.collect();
+	paths.push(outputs.layout.deps.clone());
+	paths.push(
+		session
+			.toolchain
+			.sysroot
+			.join("lib/rustlib")
+			.join(&session.toolchain.host)
+			.join("lib"),
+	);
+	if let Some(existing) = env::var_os(library_path_var()) {
+		paths.extend(env::split_paths(&existing));
+	}
+	Ok(env::join_paths(paths)?)
+}
