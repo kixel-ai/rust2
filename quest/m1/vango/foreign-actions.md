@@ -2,7 +2,7 @@
 
 ## Goal
 
-Extend `vangod` and `vango` with a foreign-action subsystem that caches non-Rust compiles, links, lints, and test verdicts (`kotlinc`, `javac`, `swiftc`, `go`, `cc`/`c++`, `tsc`, `esbuild`, `mypy`, `pyright`) in `vangod`'s trust-isolated BLAKE3 CAS across worktrees and CI runners, backed by principal-isolated warm persistent compiler daemons (`kotlin-compiler-daemon`, TypeScript/Node workers), promoting worktree-local `Step` stamps in `ffi/tests/fixtures/step.rs` and `ts/tests/fixtures.rs` into fleet-wide CAS hits while keeping local stamps as the offline/unmanaged fallback.
+Extend `vangod` and `vango` with a foreign-action subsystem that caches non-Rust compiles, links, lints, and test verdicts (`kotlinc`, `javac`, `swiftc`, `go`, `cc`/`c++`, `tsc`, `esbuild`, `mypy`, `pyright`) in `vangod`'s trust-isolated BLAKE3 CAS across worktrees and CI runners, backed by principal-isolated warm persistent compiler daemons (`kotlin-compiler-daemon`, TypeScript/Node workers), promoting worktree-local `Step` stamps in `ffi/tests/fixtures/step.rs` and `nightly/ts/tests/fixtures.rs` into fleet-wide CAS hits while keeping local stamps as the offline/unmanaged fallback.
 
 Non-goals: building a separate standalone daemon apart from `vangod`, deleting the offline local `Step` fallback when `vangod` is absent, sharing warm workers or action mappings across trust/visibility boundaries, replacing `quest test`'s top-level polyglot workflow orchestration, or caching actions whose runtime inputs cannot be hashed/traced soundly.
 
@@ -23,13 +23,9 @@ Implementation:
     - TypeScript / JS: persistent worker pool for `tsc` / Node differential harnesses where single-process execution applies.
   - Enforce clean classpaths/temp dirs, deterministic outputs, automatic restart on crash or memory ceiling, and graceful shutdown on daemon stop.
 - **Adopt in `rust2`:**
-  - Back `step/` (`rust2-step`, extracted from `ffi/tests/fixtures/step.rs` by [workspace-flip](/quest/m1/repo-restructure/workspace-flip.md), used by `ffi` tests and `nightly/ts/tests/fixtures.rs`) `Step` checks with `vango` foreign actions when `vangod` is active, keeping local stamp files as the offline/unmanaged fallback.
+  - Back `step/` (`rust2-step`, used by `ffi` tests and `nightly/ts/tests/fixtures.rs`) `Step` checks with `vango` foreign actions when `vangod` is active, keeping local stamp files as the offline/unmanaged fallback.
   - Measure cold-worktree and merge-queue `just ffi test` and `just ts test` CPU before and after, plus verify cross-caller worker isolation and trust-tier boundaries with adversarial tests.
 
 ## Required
 
 - [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - establishes the verdict-caching contract and traced input-set schema in `vangod`
-
-## Related
-
-- [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - extracts `step.rs` into the shared `step/` crate and moves `ts/` under `nightly/`

@@ -63,11 +63,11 @@ jobs:
         id: auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
-      # From the crate's directory, so the runner's rustup installs the stable channel its own
-      # rust-toolchain.toml names, and cargo reads its own workspace's lockfile.
+      # From the crate's directory, so the runner's rustup installs the stable channel the stable
+      # workspace's rust-toolchain.toml names, and cargo reads that workspace's lockfile.
       - name: Publish
         if: steps.check.outputs.state == 'new'
-        working-directory: ffi/runtime/std
+        working-directory: ffi/std
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: cargo publish --locked
@@ -141,10 +141,11 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+      # From the nightly workspace's directory, so the runner's rustup installs its toolchain.
       - name: Exporter
         if: steps.check.outputs.state == 'new'
-        working-directory: ffi
-        run: cargo build --locked --release
+        working-directory: nightly
+        run: cargo build --locked --release --bin rust2-ffi
       - name: Package
         if: steps.check.outputs.state == 'new'
         run: python3 -I ffi/release/package.py std --web std >> "$GITHUB_STEP_SUMMARY"

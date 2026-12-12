@@ -2,7 +2,7 @@
 
 How long a Rust edit takes to reach a working consumer on each of rust2's routes:
 a C caller of [rust2-ffi](../../ffi/README.md)'s export of the moq stand-in, and a TypeScript
-caller of [rust2-ts](../../ts/README.md)'s translation of moq-net's codec.
+caller of [rust2-ts](../../nightly/ts/README.md)'s translation of moq-net's codec.
 
 ```bash
 python3 -I bench/generation/run.py                                   # every route but ffi-release, 3 warm rounds
@@ -67,7 +67,7 @@ sequential, not interleaved, at different loads; each cell is a median over the 
 Every driver ran `cargo clean -p` on the analyzed package before its check, so cargo
 recompiled it from nothing on every run, and a clean deletes its incremental state. Now the
 driver checks first and cleans only when cargo found the package fresh and never ran the
-wrapper (`driver/src/cargo.rs`), so an edit recompiles the package from its incremental
+wrapper (`nightly/driver/src/cargo.rs`), so an edit recompiles the package from its incremental
 state. Before (rust2 `d93f9199`) and after, both with `--incremental`:
 
 | route | edit | translate before | translate after | total before | total after |
@@ -249,7 +249,7 @@ offsets. Each benchmark edit appends a comment, so a compile whose previous sess
 the same tokens meets it. Every rust2
 driver now records the local sources beside each crate's incremental session, and stops
 a compile that would reuse metadata from different sources. It then discards that
-session and compiles the crate again ([`driver/src/metadata.rs`](../../driver/src/metadata.rs)).
+session and compiles the crate again ([`nightly/driver/src/metadata.rs`](../../nightly/driver/src/metadata.rs)).
 On the same Linux host, an export after growing and then shortening a trailing comment in
 `moq-net/src/stats.rs` recorded the previous length, 125273 bytes for a 125229-byte file,
 before the change, and matched the clean export after it. In one round each, the repeated
@@ -265,7 +265,7 @@ On 2026-12-03, on the shared x86_64 Linux host, mbx 1.31.0.
   nothing on a host with mbx: moq-net's incremental directory stayed empty and its self-profile
   ran every `typeck` and `mir_borrowck` afresh after each edit. A check that wraps every crate
   now also sets `MBX_INCREMENTAL=1` unless the caller did, which hands the choice back to
-  cargo ([`driver/src/cargo.rs`](../../driver/src/cargo.rs)). `--route ts --rounds 3 --verify`
+  cargo ([`nightly/driver/src/cargo.rs`](../../nightly/driver/src/cargo.rs)). `--route ts --rounds 3 --verify`
   before, at loads of 23 to 37, and after, at 10 to 18, medians:
 
   | edit | translate CPU before → after | translate wall before → after | total wall before → after |
@@ -317,7 +317,7 @@ On 2026-12-04, on the same host.
   90,000 `type_implements_trait` and 164,000 `predicate_must_hold_modulo_regions` calls each.
   Collection now keeps each answer, keyed by its typing environment and trait reference or
   clause, none of which holds an inference variable, across passes
-  ([`ffi/extract/src/collect.rs`](../../ffi/extract/src/collect.rs)). Collection went from 4.1 to 4.6 s down
+  ([`nightly/extract/src/collect.rs`](../../nightly/extract/src/collect.rs)). Collection went from 4.1 to 4.6 s down
   to 3.35 to 3.7 s, and each later pass from about 0.34 to 0.24 s. The first pass, which asks
   every question, stays at about 1.5 s. Exporting moq with the same sources, alternating the
   two exporters four times each after one settling run: 6.9 to 8.5 CPU s before and 5.4 to
@@ -358,7 +358,7 @@ recompiles.
   declaring. Of inference's 0.12 s, 0.055 s went to the types each signature spells, which
   compared every type a signature names, and each type inside it, to the foreign future,
   payload future, and payload types, building and interning all three anew at each
-  comparison. Collection now builds them once ([`ffi/extract/src/collect.rs`](../../ffi/extract/src/collect.rs)),
+  comparison. Collection now builds them once ([`nightly/extract/src/collect.rs`](../../nightly/extract/src/collect.rs)),
   and inference takes about 0.07 s of each later pass, 0.17 s of the first (was 0.24 s): about 0.5 s
   less per export. The export of moq is byte-identical, across all 3908 files. Alternating
   the two exporters five times each, at loads of 15 to 37: medians of 6.3 CPU s before and

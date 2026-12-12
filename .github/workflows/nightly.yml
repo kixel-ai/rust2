@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, lint quest sh package release driver vango]
+        modules: [ffi, ts, lint quest sh package release driver vango ir step]
 
     steps:
       - name: Checkout
@@ -98,14 +98,15 @@ jobs:
         with:
           tool: just,cargo-nextest
 
-      # Run on the runner's MSVC host, with the nightly and components from rust-toolchain.toml.
-      # ts/tests/metadata.rs is the only test of the front end's stale-metadata check
-      # (driver/src/metadata.rs), whose recompile deletes rustc's saved metadata and reruns the
-      # compiler, both of which Windows' file locking and process model can break.
+      # Run on the runner's MSVC host, with the nightly and components from
+      # nightly/rust-toolchain.toml. nightly/ts/tests/metadata.rs is the only test of the front
+      # end's stale-metadata check (nightly/driver/src/metadata.rs), whose recompile deletes
+      # rustc's saved metadata and reruns the compiler, both of which Windows' file locking and
+      # process model can break.
       - name: Test
         shell: bash
         run: |
-          rustc --version --verbose
+          (cd nightly && rustc --version --verbose)
           just driver test
           just ts test --test metadata
 
@@ -177,7 +178,7 @@ jobs:
         run: nix develop .#bench --command just ts bench
 
       - name: Summary
-        run: cat ts/target/bench/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat nightly/ts/target/bench/report.md >> "$GITHUB_STEP_SUMMARY"
 
   # moq's API on each target moq ships a binding to but the export's host, which the export
   # merges into one binding: each staged where its C toolchain is, which moq's build scripts
@@ -223,7 +224,7 @@ jobs:
       - if: runner.os == 'Linux'
         uses: ./.github/actions/nix
 
-      # Elsewhere no Nix, as the C++ job: the runner's rustup installs rust-toolchain.toml's
+      # Elsewhere no Nix, as the C++ job: the runner's rustup installs nightly/rust-toolchain.toml's
       # channel, and the targets it lacks.
       - name: Install just
         if: runner.os != 'Linux'
@@ -233,7 +234,7 @@ jobs:
 
       - name: Targets
         if: runner.os != 'Linux'
-        working-directory: ffi
+        working-directory: nightly
         run: |
           read -ra targets <<< "$TARGETS"
           rustup target add "${targets[@]}"
@@ -379,7 +380,7 @@ jobs:
 
       - name: Summarize
         if: ${{ !cancelled() }}
-        run: cat target/tmp/rust2-ffi/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat nightly/target/tmp/rust2-ffi/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
 
   # The api fixture's web test in headless Chromium, Firefox, and WebKit, which only the bench shell
   # carries: a job of its own, so a browser's failure hides no other result.
@@ -476,7 +477,7 @@ jobs:
           auth: oidc
 
       # No Nix: its dev shell would replace the system compiler under test. The runner's
-      # rustup installs rust-toolchain.toml's channel.
+      # rustup installs nightly/rust-toolchain.toml's channel.
       - name: Install just and nextest
         uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
@@ -673,13 +674,13 @@ jobs:
 
       # The ranked tables: the spans would pass the summary's size limit.
       - name: Summarize
-        run: awk 'FNR == 1 { spans = 0 } /^## Spans/ { spans = 1 } !spans' ts/target/census/moq-net.md ts/target/census/model.md ts/target/census/kio.md >> "$GITHUB_STEP_SUMMARY"
+        run: awk 'FNR == 1 { spans = 0 } /^## Spans/ { spans = 1 } !spans' nightly/ts/target/census/moq-net.md nightly/ts/target/census/model.md nightly/ts/target/census/kio.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: census
-          path: ts/target/census
+          path: nightly/ts/target/census
 
   # vango-cache's two privileged tests, which need root and, for the second, a sandboxed
   # multi-user Nix daemon. A disposable hosted VM holding no secret: the test binary is built
@@ -709,7 +710,7 @@ jobs:
           systemctl is-active nix-daemon.socket
 
       - name: Build
-        run: nix develop --command cargo test --manifest-path vango/Cargo.toml --locked -p vango-cache --lib --no-run --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
+        run: nix develop --command cargo test --locked -p vango-cache --lib --no-run --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
 
       - name: Test
         # `shell: bash` adds pipefail, so `tee` cannot mask a failed test.

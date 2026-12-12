@@ -24,7 +24,7 @@ Implementation:
 - A `seccomp_unotify` supervisor on cache misses. It records `openat`/`stat`/`readdir` paths, filters those under the sysroot and the outputs, and adds the rest to the input set by digest. Directory listings key on their entry names.
 - Decide which embedded paths may canonicalize under stock Cargo without breaking binaries that run outside the namespace. Compare the measured hit rate against the runtime-path contract above, and keep raw `env-dep` keying wherever a canonical path would reach a runtime read.
 - Incremental seeds for workspace crates, keyed by `(repo, base commit, toolchain, profile, target, features, emit, driver, flags, cfg)`. They are refreshed on clean `main` builds and restored on a fresh worktree's first build.
-- Verification: the moq-relay fresh-worktree first-edit benchmark against `mbx`'s `1,157G`, a proc macro reading an undeclared file (a miss after the file changes), and stock `cargo test` / `nextest` fixture paths (`ts/tests/runtime.rs`, `ffi/tests/fixtures.rs`) across two worktrees.
+- Verification: the moq-relay fresh-worktree first-edit benchmark against `mbx`'s `1,157G`, a proc macro reading an undeclared file (a miss after the file changes), and stock `cargo test` / `nextest` fixture paths (`nightly/ts/tests/runtime.rs`, `ffi/tests/fixtures.rs`) across two worktrees.
 
 ## Hosts
 

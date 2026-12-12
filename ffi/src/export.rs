@@ -348,7 +348,10 @@ mod tests {
 	#[test]
 	fn every_refusal_has_help() {
 		let mut found = vec![BOTH.to_string()];
-		for source in [include_str!("../extract/src/collect.rs"), include_str!("swift.rs")] {
+		for source in [
+			include_str!("../../nightly/extract/src/collect.rs"),
+			include_str!("swift.rs"),
+		] {
 			let stream: TokenStream = source.parse().expect("the source tokenizes");
 			constructs(stream, &mut found);
 		}

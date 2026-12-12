@@ -182,7 +182,7 @@ fn runtime_names_swift() {
 /// [`runtime_names`]'s package and its export, made once per run for both its tests.
 fn runtime_names_exported() -> &'static (PathBuf, PathBuf) {
 	static EXPORTED: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
-	step::once(&EXPORTED, "runtime_names", runtime_names_export)
+	crate::TESTS.once(&EXPORTED, "runtime_names", runtime_names_export)
 }
 
 fn runtime_names_export() -> (PathBuf, PathBuf) {
@@ -258,7 +258,7 @@ pub struct Streams {
 
 /// Census and export every crate of the corpus, or of `CORPUS_SHARD`'s `i/n`, the `i`th of
 /// `n` slices, or those `CORPUS_CRATES` names, and build each binding, writing the report
-/// to `target/tmp/rust2-ffi/corpus/report.md`, or a shard's to `target/tmp/rust2-ffi/corpus-<i>-of-<n>/report.md`.
+/// to `nightly/target/tmp/rust2-ffi/corpus/report.md`, or a shard's to `nightly/target/tmp/rust2-ffi/corpus-<i>-of-<n>/report.md`.
 #[test]
 #[ignore = "the nightly's: every crate of the corpus, just ffi corpus"]
 fn nightly() {
@@ -567,6 +567,7 @@ fn check(
 ) -> Result<(), (&'static str, Output)> {
 	let stamp = dir.join("checks").join(format!("{name}.stamp"));
 	let output = step::Step {
+		tests: &crate::TESTS,
 		stamp: &stamp,
 		reads,
 		writes: &[],
