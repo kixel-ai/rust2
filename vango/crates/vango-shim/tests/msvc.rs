@@ -144,7 +144,8 @@ fn cl_compiles_hit_across_directories_until_a_header_changes() {
 	let fixture = Fixture::new();
 	let (a, a_out) = fixture.package("a");
 	let first = fixture.compile(&a, &a_out);
-	assert_eq!(fixture.stats().local_hits, 0);
+	let stderr = |output: &Output| String::from_utf8_lossy(&output.stderr).into_owned();
+	assert_eq!(fixture.stats().local_hits, 0, "{}", stderr(&first));
 	let stdout = String::from_utf8(first.stdout.clone()).unwrap();
 	// The forwarded output keeps `cl`'s own lines and drops the header list the shim asked for.
 	assert!(stdout.contains("value.c") && stdout.contains("C4101"), "{stdout}");
@@ -153,7 +154,7 @@ fn cl_compiles_hit_across_directories_until_a_header_changes() {
 	// Another directory, as another worktree, restores the object and replays the output.
 	let (b, b_out) = fixture.package("b");
 	let second = fixture.compile(&b, &b_out);
-	assert_eq!(fixture.stats().local_hits, 1);
+	assert_eq!(fixture.stats().local_hits, 1, "{}\n{}", stderr(&first), stderr(&second));
 	assert_eq!(second.stdout, first.stdout);
 	let object = fs::read(a_out.join("value.o")).unwrap();
 	assert_eq!(fs::read(b_out.join("value.o")).unwrap(), object);

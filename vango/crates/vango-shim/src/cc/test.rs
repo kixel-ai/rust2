@@ -213,3 +213,17 @@ fn splits_show_includes_from_stdout() {
 	assert!(headers.is_err());
 	assert!(rest.is_empty());
 }
+
+#[test]
+fn splits_msvc_values_from_their_options() {
+	assert_eq!(joined(r"-FoC:\w\a.o", false), ("-Fo", r"C:\w\a.o"));
+	assert_eq!(joined(r"/Fo:C:\w\a.o", false), ("/Fo:", r"C:\w\a.o"));
+	assert_eq!(joined(r"-IC:\w\inc", false), ("-I", r"C:\w\inc"));
+	assert_eq!(
+		joined("/clang:-ffile-prefix-map=a=b", true),
+		("/clang:", "-ffile-prefix-map=a=b")
+	);
+	assert_eq!(joined("/clang:-O2", false), ("", "/clang:-O2"));
+	assert_eq!(joined("-O2", false), ("", "-O2"));
+	assert_eq!(joined(r"src\a.c", false), ("", r"src\a.c"));
+}

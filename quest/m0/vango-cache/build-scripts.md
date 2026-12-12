@@ -1,20 +1,21 @@
-# [S] Cache MSVC C compiles in vango-shim's build-script runs
+# [S] Trace build-script runs that name no rerun-if-changed path
 
 ## Goal
 
-`vango-shim` caches the `cl.exe` and `clang-cl` compiles a build script runs on MSVC targets, as it already caches GCC and Clang compiles, so a fresh Windows worktree skips `-sys` crates' native builds. Today an MSVC compile passes through and leaves its build script's run uncached.
+On Linux, `vango-shim` caches the run of a build script that prints no `rerun-if-changed` line, keyed on the files the run read, so such scripts (common in `-sys` crates) hit across worktrees instead of always running. Elsewhere such a run stays uncached.
 
 ## Plan
 
-Found in [kixel-ai/rust2#1661](https://github.com/kixel-ai/rust2/pull/1661), which cached build-script runs and GCC/Clang compiles (`vango/crates/vango-shim/src/script.rs` and `cc.rs`).
-- Plan `cl` arguments (`/c`, `/Fo`, `/I`, `/D`, `-` and `/` spellings) beside `cc::Plan`, and track headers with `/showIncludes`, stripping its lines from the stdout the shim forwards and stores. Its prefix is localized, so find it once per compiler with a probe, as Ninja's `msvc_deps_prefix` does, rather than forcing `VSLANG`.
-- Key `INCLUDE`, `CL`, and `_CL_` as the driver reads them, and pick `cl.exe` as `cc`'s default only where `cc` would (`find_msvc_tools`), or leave the default uncached.
-- Verification: the `-sys` fixture of `build_script_runs_and_their_c_compiles_hit_across_worktrees` on Windows across two worktrees, and a header edit.
+Found in [kixel-ai/rust2#1661](https://github.com/kixel-ai/rust2/pull/1661), which cached build-script runs and their GCC, Clang, and MSVC compiles (`vango/crates/vango-shim/src/script.rs` and `cc.rs`). A run without a `rerun-if-changed` line is uncached there, since Cargo reruns it for any change in its package.
+
+Decided 2026-12-12 (maintainer, on [kixel-ai/rust2#1669](https://github.com/kixel-ai/rust2/pull/1669)): ✅ trace build-script runs here rather than in [shim-and-tracing](/quest/m0/vango-cache/shim-and-tracing.md).
+- On Linux, the trampoline runs such a script under `vango_cache::Trace`, as `vango-shim`'s rustc misses do, and keys the run on the inputs it read, leaving out what it wrote to `OUT_DIR`. The tracer's mode goes in the run's invocation key.
+- Verification: a `build.rs` reading an undeclared file across two worktrees, a hit while the file matches and a miss after it changes.
 
 ## Hosts
 
-- windows
+- linux
 
-## Required
+## Waiting
 
-- [Verify vango-shim on macOS and track MSVC link inputs on Windows](/quest/m0/vango-cache/macos-windows-links.md) - enables the shim's integration tests on Windows
+- kixel-ai/rust2#1669: lands `vango_cache::Trace`, the seccomp read tracer this quest runs build scripts under. Check with `gh pr view 1669 --repo kixel-ai/rust2 --json state`.

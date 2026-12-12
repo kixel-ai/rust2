@@ -93,9 +93,11 @@ struct Invocation {
 }
 
 impl Invocation {
-	/// The programs alone, without the arguments.
+	/// The programs alone, without the arguments. The first runs from where `PATH` finds it: Windows would
+	/// otherwise look in this executable's own directory first, where the trampoline named like it is.
 	fn programs(&self) -> Command {
-		let mut command = Command::new(&self.programs[0]);
+		let program = which(OsStr::new(&self.programs[0])).unwrap_or_else(|_| PathBuf::from(&self.programs[0]));
+		let mut command = Command::new(program);
 		command
 			.args(&self.programs[1..])
 			.env_remove(COMPILERS)
@@ -702,7 +704,12 @@ impl Compile<'_> {
 		};
 		field(&normalize(action.cwd.as_os_str().as_encoded_bytes())?);
 		for arg in &self.invocation.args {
-			field(&normalize(arg.as_bytes())?);
+			// MSVC joins a path to its option, as `/Fo<path>`, where a root starts mid-word.
+			let (option, value) = match self.driver {
+				Driver::Msvc { clang } => joined(arg, clang),
+				Driver::Gnu => ("", arg.as_str()),
+			};
+			field(&[option.as_bytes(), &normalize(value.as_bytes())?].concat());
 		}
 		let mut keyed = keyed.to_vec();
 		keyed.sort();
@@ -999,6 +1006,27 @@ impl Compile<'_> {
 			cpu_time: cpu,
 			outputs,
 		})
+	}
+}
+
+/// An MSVC argument split into a valued option and the value joined to it, or `("", arg)`.
+fn joined(arg: &str, clang: bool) -> (&str, &str) {
+	let Some(option) = arg.strip_prefix(['-', '/']) else {
+		return ("", arg);
+	};
+	let flag = MSVC_VALUED
+		.iter()
+		.chain(if clang { CLANG_CL_VALUED } else { &[] })
+		.find(|flag| option.starts_with(*flag));
+	match flag {
+		Some(flag) => {
+			let mut at = 1 + flag.len();
+			if *flag == "Fo" && arg[at..].starts_with(':') {
+				at += 1;
+			}
+			arg.split_at(at)
+		}
+		None => ("", arg),
 	}
 }
 
