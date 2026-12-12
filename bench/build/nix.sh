@@ -182,7 +182,7 @@ generate() {
     local lock tag
     git -C "$src" diff --quiet -- Cargo.lock && lock=pinned || lock=bumped
     tag=crate2nix.generate-$lock
-    (cd "$src" && time_cmd "$out/raw/$tag.json" "$out/logs/$tag.log" \
+    (cd "$src" && PATH=$toolchain/bin:$PATH time_cmd "$out/raw/$tag.json" "$out/logs/$tag.log" \
         "$generator/bin/crate2nix" generate -f Cargo.toml -o rs/Cargo.nix -h rs/crate-hashes.json)
     measurement "$out/raw/$tag.json" | jq -c --arg lock "$lock" '{$lock} + .' >>"$out/generate.jsonl"
 }
@@ -228,8 +228,8 @@ run_variant() { # variant
 
 checkout
 eval_args=(--impure -f "$bench/nix.nix" --argstr src "$src")
-mapfile -t tools < <(nix build --no-link --print-out-paths "${eval_args[@]}" toolchain mbx generator)
-toolchain=${tools[0]} mbx=${tools[1]} generator=${tools[2]}
+tool() { nix build --no-link --print-out-paths "${eval_args[@]}" "$1"; }
+toolchain=$(tool toolchain) mbx=$(tool mbx) generator=$(tool generator)
 features=$(nix eval --json "${eval_args[@]}" packages)
 rustflags=$(nix eval --raw "${eval_args[@]}" rustflags --apply toString)
 record_host
