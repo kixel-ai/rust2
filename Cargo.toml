@@ -13,6 +13,7 @@ members = [
     "vango/crates/vango-cache",
     "vango/crates/vango-shim",
     "vango/crates/vangod",
+    "xtask",
 ]
 # rust2-ffi and its tests live under ffi/ but belong to nightly/'s workspace, which their
 # manifests name.

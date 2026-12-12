@@ -19,5 +19,5 @@ C's type checker refuses a borrow of one referent type where a `_ref` twin takes
 
 ## Related
 
-- [ref-names](/quest/m1/ffi-refs/ref-names.md) - per-object `<T>_ref` struct names claim names the naming rule must rank
+- [README](/quest/m1/ffi-refs/README.md) - new names win a clash, so per-object `<T>_ref` struct names keep their rank and a legacy C name steps
 - [references](/quest/m1/ffi-refs/references.md) - adds the twins this types
