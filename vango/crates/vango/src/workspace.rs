@@ -674,15 +674,21 @@ impl Resolver<'_> {
 			})
 			.collect();
 		match candidates.as_slice() {
-			// `cargo --locked` refuses a lock that predates the patch rather than build the unpatched crate.
-			[] if required && let Some(patch) = patch => Err(self.root.error(
-				patch.span.clone(),
-				format_args!(
-					"`Cargo.lock` does not lock this `[patch]` for {}'s `{}`; run `cargo update`",
-					self.lock.entries[owner].name,
-					dep.toml_name()
-				),
-			)),
+			// `cargo --locked` refuses a lock that predates the patch rather than build the unpatched
+			// crate. An optional declaration the lock links from neither source is inactive, but one
+			// it still links from its declared, unpatched source is active and just as stale.
+			[] if let Some(patch) = patch
+				&& (required || self.links_unpatched(owner, dep)) =>
+			{
+				Err(self.root.error(
+					patch.span.clone(),
+					format_args!(
+						"`Cargo.lock` does not lock this `[patch]` for {}'s `{}`; run `cargo update`",
+						self.lock.entries[owner].name,
+						dep.toml_name()
+					),
+				))
+			}
 			[] => Ok(None),
 			[one] => Ok(Some(*one)),
 			_ => bail!(
@@ -691,6 +697,14 @@ impl Resolver<'_> {
 				self.lock.entries[owner].name
 			),
 		}
+	}
+
+	/// Whether the lock links `owner` to a package `dep` names from its declared, unpatched source.
+	fn links_unpatched(&self, owner: usize, dep: &Dependency) -> bool {
+		self.lock.entries[owner].dependencies.iter().any(|&index| {
+			let entry = &self.lock.entries[index];
+			entry.name == dep.name && self.provides(&dep.source, entry) && self.req_matches(dep, &entry.version)
+		})
 	}
 
 	/// The `[patch]` that applies to `dep`: one for its name and source whose replacement's

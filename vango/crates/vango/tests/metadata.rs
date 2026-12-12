@@ -545,6 +545,103 @@ fn refuses_a_lock_that_predates_a_patch() {
 	assert_eq!(fars, [patched.join("Cargo.toml").to_str().unwrap()]);
 }
 
+/// A non-member's optional declaration is checked against a stale patch too when the lock still
+/// links it from its unpatched source, as `clap` links `clap_derive`: the edge is active, so the
+/// stale lock is refused. One the lock links from neither source is inactive and stays unresolved.
+#[test]
+fn refuses_a_stale_patch_on_an_active_optional_dependency() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	let home = tempfile::tempdir().unwrap();
+	let registry_src = home.path().join("registry/src/index.crates.io-1949cf8c6b5b557f");
+	let outside = tempfile::tempdir().unwrap();
+	let patched = outside.path().join("far");
+	let mid = "[package]\nname = \"mid\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[dependencies]\nfar = { version = \"1\", optional = true }\n";
+	let far = "[package]\nname = \"far\"\nversion = \"1.0.0\"\nedition = \"2021\"\n";
+	for (dir, manifest) in [
+		(registry_src.join("mid-1.0.0"), mid),
+		(registry_src.join("far-1.0.0"), far),
+		(patched.clone(), far),
+	] {
+		fs::create_dir_all(dir.join("src")).unwrap();
+		fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+		fs::write(dir.join("src/lib.rs"), "").unwrap();
+		fs::write(dir.join(".cargo-ok"), "{\"v\":1}").unwrap();
+	}
+	rewrite(
+		&root.join("helper/Cargo.toml"),
+		"[features]",
+		"[dependencies]\nmid = { version = \"1\", features = [\"far\"] }\n\n[features]",
+	);
+	let lock = root.join("Cargo.lock");
+	let base = fs::read_to_string(&lock).unwrap();
+	let registry = "source = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+	let stale = base.replacen(
+		"name = \"helper\"\nversion = \"0.1.0\"\n",
+		"name = \"helper\"\nversion = \"0.1.0\"\ndependencies = [\"mid\"]\n",
+		1,
+	) + &format!(
+		"\n[[package]]\nname = \"far\"\nversion = \"1.0.0\"\n{registry}\n[[package]]\nname = \"mid\"\nversion = \"1.0.0\"\n{registry}dependencies = [\"far\"]\n"
+	);
+	fs::write(&lock, &stale).unwrap();
+	let mut manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap();
+	manifest += &format!(
+		"\n[patch.crates-io]\nfar = {{ path = {:?} }}\n",
+		patched.to_str().unwrap()
+	);
+	fs::write(root.join("Cargo.toml"), &manifest).unwrap();
+	let line = manifest.lines().count();
+	let run = || {
+		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut vango);
+		vango.arg("metadata").env("CARGO_HOME", home.path()).current_dir(&root);
+		vango
+	};
+
+	let output = run().output().unwrap();
+	let error = String::from_utf8(output.stderr).unwrap();
+	assert!(
+		!output.status.success()
+			&& error.contains(&format!(
+				"Cargo.toml:{line}:7: `Cargo.lock` does not lock this `[patch]` for mid's `far`"
+			)),
+		"{error}"
+	);
+
+	// With `mid`'s `far` disabled and `helper` taking the patch directly, the lock links `mid`
+	// to no `far`, and the patch is used, so it is not under `[[patch.unused]]`.
+	rewrite(
+		&root.join("helper/Cargo.toml"),
+		"mid = { version = \"1\", features = [\"far\"] }",
+		"mid = \"1\"\nfar = \"1\"",
+	);
+	let inactive = base.replacen(
+		"name = \"helper\"\nversion = \"0.1.0\"\n",
+		"name = \"helper\"\nversion = \"0.1.0\"\ndependencies = [\"far\", \"mid\"]\n",
+		1,
+	) + &format!(
+		"\n[[package]]\nname = \"far\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"mid\"\nversion = \"1.0.0\"\n{registry}"
+	);
+	fs::write(&lock, inactive).unwrap();
+	let metadata = json(run());
+	let packages = metadata["packages"].as_array().unwrap();
+	let fars: Vec<&str> = packages
+		.iter()
+		.filter(|p| p["name"] == "far")
+		.map(|p| p["manifest_path"].as_str().unwrap())
+		.collect();
+	assert_eq!(fars, [patched.join("Cargo.toml").to_str().unwrap()]);
+	let mid = packages.iter().find(|p| p["name"] == "mid").unwrap();
+	let mid_id = mid["id"].as_str().unwrap();
+	let node = metadata["resolve"]["nodes"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|n| n["id"] == mid_id)
+		.unwrap();
+	assert_eq!(node["deps"], serde_json::json!([]));
+}
+
 /// A path `[patch]` newer than the declaration's locked package, which Cargo recorded under
 /// `[[patch.unused]]`, leaves the declaration on the registry package, as `cargo --locked` does.
 #[test]
