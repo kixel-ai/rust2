@@ -177,6 +177,11 @@ fn fix(repo: &Repo) -> Result<()> {
 	{
 		scripts.extend(files(&dir, "sh")?);
 	}
+	// Relative to the root, where shfmt runs, so the echoed command stays readable.
+	let mut scripts = scripts
+		.iter()
+		.map(|script| script.strip_prefix(root).unwrap_or(script))
+		.collect::<Vec<_>>();
 	scripts.sort();
 	run(repo.command(Toolchain::Stable, "shfmt")?.arg("-w").args(&scripts))?;
 	run(repo.command(Toolchain::Stable, "taplo")?.arg("format"))?;
