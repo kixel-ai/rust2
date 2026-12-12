@@ -8,14 +8,6 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
 publish = false
 
-[workspace]
-# Its own workspace on the repo's stable toolchain, apart from the translators' nightly.
-resolver = "3"
-
-[workspace.lints.clippy]
-# Every suppression says why, so the next lint audit can judge it.
-allow_attributes_without_reason = "warn"
-
 [features]
 # Test-only: `RUST2_RELEASE_TEST_STUB` skips rustdoc and `cargo-semver-checks` in the planner and
 # workflow tests. Refused in any build without debug assertions, such as the shipped release build.

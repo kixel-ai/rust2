@@ -12,10 +12,10 @@ use crate::ir::Int;
 use crate::web::{Cross, NodeSig};
 
 /// rust2-std's Node-API runtime, which the addon links, and whose natives Node's runtime calls.
-pub(crate) const STD: &str = include_str!("../runtime/std/node.rs");
+pub(crate) const STD: &str = include_str!("../std/node.rs");
 
 /// The relay `STD` calls through, which the glue contract covers with it.
-pub(crate) const RELAY: &str = include_str!("../runtime/std/relay.rs");
+pub(crate) const RELAY: &str = include_str!("../std/relay.rs");
 
 /// The addon's glue, `src/node/mod.rs`, of the TypeScript's `calls` and `externs` and the
 /// Rust `rust` the web's generator wrote for them, its `holder` among them; `frees` free the

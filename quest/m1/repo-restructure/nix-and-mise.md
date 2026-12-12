@@ -22,6 +22,5 @@ Implementation:
 
 ## Required
 
-- [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - updates flake package paths for the flipped workspace layout
 - [Build stable rust2-pack core and replace web_abi.mjs with oxc](/quest/m1/repo-restructure/rust2-pack-core.md) - drops `@babel/parser` from the tool pin set
 - [Replace sub-justfiles and non-dispatch sh/* scripts with stable Rust xtask](/quest/m1/repo-restructure/xtask.md) - hosts `xtask mise` and removes retired script tool dependencies

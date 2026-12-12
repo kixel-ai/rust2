@@ -42,7 +42,7 @@ class CutTests(unittest.TestCase):
         if std is not None:
             files["ffi/release/std.json"] = json.dumps(std)
         if rust2_std is not None:
-            files["ffi/runtime/std/Cargo.toml"] = f'[package]\nname = "rust2-std"\nversion = "{rust2_std}"\n'
+            files["ffi/std/Cargo.toml"] = f'[package]\nname = "rust2-std"\nversion = "{rust2_std}"\n'
         for path, text in files.items():
             (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / path).write_text(text)
@@ -53,6 +53,18 @@ class CutTests(unittest.TestCase):
     def cut(self, *args, env=None):
         return subprocess.run([sys.executable, "-I", str(CUT), "--dry-run", *args], cwd=self.repo,
                               env={**self.env, **(env or {})}, capture_output=True, text=True)
+
+    def test_a_moved_crate_keeps_its_versions(self):
+        (self.repo / "ffi" / "runtime").mkdir(parents=True)
+        self.git("mv", "ffi/std", "ffi/runtime/std")
+        self.git("commit", "-q", "-m", "moved")
+        self.git("push", "-q", "origin", "main:release", "--force")
+        self.git("mv", "ffi/runtime/std", "ffi/std")
+        self.commit(rust2_std="0.1.6")
+        self.git("push", "-q", "origin", "main", "--force")
+        out = self.cut()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("| rust2-std | 0.1.5 | 0.1.6 |  |", out.stdout)
 
     def test_lists_changed_versions(self):
         self.commit(std={"c": "0.1.1", "go": "2.0.0", "web": "0.2.0"})

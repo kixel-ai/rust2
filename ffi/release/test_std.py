@@ -12,7 +12,7 @@ import unittest
 import urllib.error
 
 HERE = Path(__file__).resolve().parent
-RUNTIME = HERE.parent / "runtime" / "std"
+RUNTIME = HERE.parent / "std"
 spec = importlib.util.spec_from_file_location("std", HERE / "std.py")
 std = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(std)
@@ -195,7 +195,7 @@ class Released(unittest.TestCase):
         for name in ("REPO", "CRATE"):
             self.addCleanup(setattr, std, name, getattr(std, name))
         std.REPO = Path(dir.name)
-        std.CRATE = std.REPO / "ffi" / "runtime" / "std"
+        std.CRATE = std.REPO / "ffi" / "std"
         files = {"Cargo.toml": b"[package]\n", "abi.txt": b"abi 2\n", "src/lib.rs": b"// lib\n",
                  ".hidden": b"x\n", "Cargo.lock": b"# resolved\n"}
         for path, body in files.items():
@@ -214,6 +214,30 @@ class Released(unittest.TestCase):
         self.assertEqual(std.released("HEAD"), {"Cargo.toml": b"[package]\n", "abi.txt": b"abi 2\n",
                                                 "src/lib.rs": b"// lib\n"})
 
+    def test_a_moved_crate_is_released_where_the_ref_held_it(self):
+        dir = tempfile.TemporaryDirectory()
+        self.addCleanup(dir.cleanup)
+        for name in ("REPO", "CRATE"):
+            self.addCleanup(setattr, std, name, getattr(std, name))
+        std.REPO = Path(dir.name)
+        old = std.REPO / "ffi" / "runtime" / "std"
+        old.mkdir(parents=True)
+        (old / "Cargo.toml").write_bytes(b'[package]\nname = "rust2-std"\n')
+        (old / "abi.txt").write_bytes(b"abi 2\n")
+        (std.REPO / "Cargo.toml").write_bytes(b'[package]\nname = "other"\n')
+
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                            "-c", "core.hooksPath=", *args], cwd=std.REPO,
+                           check=True, capture_output=True)
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-q", "-m", "crate")
+        git("mv", "ffi/runtime/std", "ffi/std")
+        std.CRATE = std.REPO / "ffi" / "std"
+        self.assertEqual(std.released("HEAD"), {"Cargo.toml": b'[package]\nname = "rust2-std"\n', "abi.txt": b"abi 2\n"})
+        self.assertEqual(std.at("HEAD", "abi.txt"), b"abi 2\n")
+
 
 class Api(unittest.TestCase):
     """`api` with the real cargo-semver-checks, on a copy of the checkout's crate against itself."""
@@ -221,14 +245,13 @@ class Api(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
-        crate = std.CRATE
-        self.addCleanup(setattr, std, "CRATE", crate)
+        for name in ("REPO", "CRATE"):
+            self.addCleanup(setattr, std, name, getattr(std, name))
         std.CRATE = RUNTIME
         self.baseline = std.local()
-        std.CRATE = Path(self.dir.name) / "std"
-        for path, body in self.baseline.items():
-            (std.CRATE / path).parent.mkdir(parents=True, exist_ok=True)
-            (std.CRATE / path).write_bytes(body)
+        # A copy of the checkout's crate in a repository of its own, a member of its workspace.
+        std.CRATE = std.materialize(self.baseline, self.dir.name)
+        std.REPO = Path(self.dir.name)
         targets = std.TARGETS
         self.addCleanup(setattr, std, "TARGETS", targets)
 
