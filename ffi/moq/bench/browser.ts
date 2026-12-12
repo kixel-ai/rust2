@@ -1,17 +1,17 @@
-// Runs export.ts in one headless browser, Chromium or Firefox, as Node runs it: Bun bundles
+// Runs export.ts in one headless browser, Chromium, Firefox, or WebKit, as Node runs it: Bun bundles
 // it and its binding for a page that serves the module's bytes through a `process` as
 // export.ts reads Node's, then posts what it printed, which this prints. The page is
 // cross-origin isolated, so its clock ticks in microseconds rather than a tenth of a
 // millisecond.
 //
-// usage: bun browser.ts <chromium|firefox> <module.wasm> <out-dir>
+// usage: bun browser.ts <chromium|firefox|webkit> <module.wasm> <out-dir>
 
 import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { launch } from "./launch.ts";
 
 const [browser, wasmPath, outArg] = process.argv.slice(2);
-if (!browser || !wasmPath || !outArg) throw new Error("usage: browser.ts <chromium|firefox> <module.wasm> <out-dir>");
+if (!browser || !wasmPath || !outArg) throw new Error("usage: browser.ts <chromium|firefox|webkit> <module.wasm> <out-dir>");
 const out = resolve(outArg);
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
