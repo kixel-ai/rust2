@@ -839,6 +839,15 @@ func futures() {
 	check(must(made.OnOwnThread()), "a future's output that is not Send is made on its home")
 	ok(made.Close())
 	fresh := must(api.LocalOrNew(nil))
+	// A local made beside a list, enum, record, or tuple holding no badge lives on a home too,
+	// as one made from none does, rather than on the goroutine's thread.
+	besides := []*api.Local{
+		must(api.LocalByBadges(nil)),
+		must(api.LocalByBadging(api.BadgingBlank{})),
+		must(api.BadgingBlank{}.Local()),
+		must(api.LocalByMaybe(api.MaybeBadged{})),
+		must(api.LocalByPair(rt.Tuple2[uint32, *api.Badge]{V0: 1})),
+	}
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
@@ -846,10 +855,16 @@ func futures() {
 			defer wg.Done()
 			check(must(local.OnOwnThread()), "a local's call from any goroutine runs on its home")
 			check(must(fresh.OnOwnThread()), "a local made with its optional local absent lives on a home")
+			for _, beside := range besides {
+				check(must(beside.OnOwnThread()), "a local made beside no badge lives on a home")
+			}
 		}()
 	}
 	wg.Wait()
 	ok(fresh.Close())
+	for _, beside := range besides {
+		ok(beside.Close())
+	}
 	before := api.LocalsDropped()
 	wg.Add(1)
 	go func() {
@@ -891,6 +906,12 @@ func futures() {
 		}()
 	}
 	wg.Wait()
+	// Badges of two homes route a call taking both to the first's, where the second fails
+	// its check rather than run off its own.
+	away := api.BadgedDefault()
+	_, conflict := api.LocalByBadges([]api.Badged{badged, away})
+	check(errors.Is(conflict, std.ErrBorrowed), fmt.Sprintf("a call taking badges of two homes: %v", conflict))
+	ok(away.Badge.Close())
 	ok(badged.Badge.Close())
 	ok(badging.V0.Close())
 
