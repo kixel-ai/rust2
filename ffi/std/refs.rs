@@ -16,12 +16,12 @@
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
 //! returns, or once the thread it stays on exits, unless it is a `RefMut`'s that lent a
-//! borrow, which may be used on another thread. No value owns one and none is freed by C: a
+//! borrow another thread may use. No value owns one and none is freed by C: a
 //! scan of every derived node gives the dead ones back once the free ones run out, and the
 //! pool doubles whenever a scan frees fewer than half, when more than half are live, so past
-//! its first batch it holds fewer than four times as many as ever lived at once. A thread making the same join or `&T` of a value
-//! that is not `Sync` again, as a getter polled in a loop does, gets the node it made before
-//! while that stands. A use may read a derived node as the scan frees it, so a node's fields
+//! its first batch it holds fewer than four times as many as ever lived at once. A thread
+//! making the same join or `&T` of a value that is not `Sync` again, as a getter polled in a
+//! loop does, gets the node it made before while that stands. A use may read a derived node as the scan frees it, so a node's fields
 //! are atomics, read as a sequence lock is: a read stands only if the node's state, which its
 //! free moves on, is the one the borrow named after it. A scan frees no node a use holds, and every hold of a node
 //! changes its state only from one of the epoch it checked, so a use whose node was freed
@@ -239,7 +239,7 @@ impl Derived {
 	}
 
 	/// Free this node if a lender it names moved on, or it stays on a thread that exited and
-	/// lent nothing, and no use holds it: whether it did. Only a scan frees, under the pool's
+	/// nothing keeps it, and no use holds it: whether it did. Only a scan frees, under the pool's
 	/// lock, so a node live here stays so until this returns.
 	fn reclaim(&'static self) -> bool {
 		let generation = self.generation.load(Acquire);
