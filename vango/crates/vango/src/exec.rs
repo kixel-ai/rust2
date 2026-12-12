@@ -149,7 +149,6 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	let built = schedule(&context)?;
 	uplift(&context, &built)?;
 	// Each link takes a token, so hand this process's implicit one to them while it waits.
-	// Each link takes a token, so hand this process's implicit one to them while it waits.
 	context.jobserver.release_raw()?;
 	let linked = link::tests(&context, &built);
 	context.jobserver.acquire_raw()?;
