@@ -710,7 +710,7 @@ jobs:
           systemctl is-active nix-daemon.socket
 
       - name: Build
-        run: nix develop --command cargo test --manifest-path vango/Cargo.toml --locked -p vango-cache --lib --no-run --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
+        run: nix develop --command cargo test --locked -p vango-cache --lib --no-run --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
 
       - name: Test
         # `shell: bash` adds pipefail, so `tee` cannot mask a failed test.
