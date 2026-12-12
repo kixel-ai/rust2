@@ -71,6 +71,11 @@ const WASM: &str = "wasm32-unknown-unknown";
 /// imports its platform, which the web binding implements with web APIs.
 const WEB: &str = "wasm32-wasip1";
 
+/// The flags the release builder (`ffi/release/package.py`'s `WEB_RUSTFLAGS`) checks and
+/// builds [`WEB`]'s module with, which every export here checks with too, so the module each
+/// test builds is the one a published package holds, built as its check was.
+const WEB_RUSTFLAGS: &str = "-Ctarget-feature=+simd128";
+
 /// npm, which Windows installs as a batch launcher alone, which Rust finds only by its full name.
 const NPM: &str = if cfg!(windows) { "npm.cmd" } else { "npm" };
 
@@ -136,7 +141,8 @@ fn cargo() -> Command {
 /// this checkout's runtime, not the `rust2-std` crates.io holds.
 fn rust2_ffi() -> Command {
 	let mut cmd = Command::new(TESTS.driver());
-	cmd.env("RUST2_STD", manifest_dir().join("std"));
+	cmd.env("RUST2_STD", manifest_dir().join("std"))
+		.env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", WEB_RUSTFLAGS);
 	cmd
 }
 
@@ -463,7 +469,7 @@ fn api() -> &'static Api {
 		// One binding for the host and wasm32, which the web binding runs.
 		export("api", &out, &binding_targets(), &API_CARGO);
 		let target = scratch().join("api").join("glue");
-		let build = |target: &Path, feature: &str, flags: &str| {
+		let build = |target: &Path, feature: &str| {
 			run(cargo()
 				.arg("build")
 				.arg("--quiet")
@@ -474,14 +480,14 @@ fn api() -> &'static Api {
 				.arg(target)
 				.args(["--features", feature])
 				// Glue the exporter writes builds without warnings.
-				.env("RUSTFLAGS", format!("-D warnings --print=native-static-libs {flags}")))
+				.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
 		};
 		// The CPython extension's symbols would leave the C programs' links undefined, so
 		// it builds apart, before the library they link, and is copied beside the Python.
 		// Each build has its own target directory, since cargo keeps one fingerprint of a
 		// package across its features, and each build would make the other's stale.
 		let python = scratch().join("api").join("glue-python");
-		build(&python, "python", "");
+		build(&python, "python");
 		assert_only_entries(
 			&python.join("debug").join(PYTHON_LIB),
 			&["PyInit__api", "PyModExport__api"],
@@ -491,9 +497,9 @@ fn api() -> &'static Api {
 		let python_dir = scratch().join("api").join("python");
 		step::copy(&python.join("debug").join(PYTHON_LIB), &python_dir.join(PYTHON_LIB));
 		copy_python(&out, "api", &python_dir);
-		// The shared library Kotlin loads, which also exports the C functions every other
-		// binding's program links.
-		let built = build(&target, "kotlin", C_ABI);
+		// The shared library Kotlin loads, which `c` makes also export the C functions every
+		// other binding's program links.
+		let built = build(&target, "kotlin,c");
 		let native = native_libs(&built);
 		let example = |name: &str| {
 			let ran = run(cargo()
@@ -658,6 +664,15 @@ fn assert_only_entries(lib: &Path, entries: &[&str]) {
 fn api_exports() {
 	let api = api();
 	let listed = std::fs::read_to_string(api.out.join("exports.txt")).unwrap();
+	// What only C calls builds only under `c`, so Swift's, Go's, and the web's libraries lack it.
+	for only in [
+		"api_ref_bytes c",
+		"api_buf_as_ref c",
+		"api_str_as_ref c",
+		"api_Book_title_ref c",
+	] {
+		assert!(listed.lines().any(|line| line == only), "exports.txt lacks `{only}`");
+	}
 	let mangle = if cfg!(target_os = "macos") { "_" } else { "" };
 	let mut want: Vec<String> = (listed.lines())
 		.filter(|line| !line.starts_with('#'))
@@ -665,7 +680,7 @@ fn api_exports() {
 			let mut words = line.split(' ');
 			let name = words.next().unwrap();
 			let features: Vec<&str> = words.collect();
-			let built = features.is_empty() || features.contains(&"kotlin");
+			let built = features.is_empty() || features.iter().any(|f| ["kotlin", "c"].contains(f));
 			built.then(|| format!("{mangle}{name}"))
 		})
 		.collect();
@@ -701,6 +716,7 @@ fn api_c() {
 		"the C transcript differs from the native one"
 	);
 	header_wasm32(api);
+	str_ref_typed(api);
 	// A non-null status takes each failed check, which changed nothing.
 	native_case(&exe, Some("statuses"), true);
 	// A value that is not Send stays on its thread; one freed after that exited leaks.
@@ -726,6 +742,8 @@ fn api_c() {
 		("moved", "api_Counter_get: a handle's value was moved out"),
 		("borrowed", "api_Channel_clear: a handle is already borrowed"),
 		("utf8", "api_greet: a string is not UTF-8"),
+		("str utf8", "api_str_as_ref: a string is not UTF-8"),
+		("str split", "api_str_as_ref: a string is not UTF-8"),
 		(
 			"finished",
 			"api_Channel_recv_poll: a future is polled after it finished",
@@ -772,6 +790,46 @@ fn api_c() {
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "{case} printed {stderr}");
 	}
+}
+
+/// That C's types keep a `&[u8]` borrow, a `std_ref`, from passing as a `&str`, which takes
+/// only a `std_str_ref`, checked to be UTF-8 as `<prefix>_str_as_ref` made it: the same call
+/// compiles given one.
+fn str_ref_typed(api: &Api) {
+	let dir = scratch().join("api");
+	let compile = |name: &str, made: &str| {
+		let src = dir.join(format!("{name}.c"));
+		std::fs::write(
+			&src,
+			format!(
+				"#include \"api.h\"\n\nvoid f(std_buf text);\nvoid f(std_buf text) {{\n\tstd_status status = 0;\n\t\
+				std_str_ref word = api_first_word_ref(api_{made}(text), &status);\n\t(void)word;\n}}\n"
+			),
+		)
+		.unwrap();
+		output(
+			cc().args([
+				"-std=c11",
+				"-pedantic",
+				"-Wall",
+				"-Wextra",
+				"-Werror",
+				"-fsyntax-only",
+				"-I",
+			])
+			.arg(api.out.join("include"))
+			.arg(&src),
+		)
+	};
+	let made = compile("str_ref", "str_as_ref");
+	assert!(made.status.success(), "a std_str_ref passes as a &str: {made:?}");
+	let refused = compile("bytes_ref", "buf_as_ref");
+	failed(&refused, "a std_ref passed as a &str");
+	let stderr = String::from_utf8_lossy(&refused.stderr);
+	assert!(
+		stderr.contains("std_str_ref"),
+		"a std_ref passed as a &str printed {stderr}"
+	);
 }
 
 /// The header compiled for wasm32, its other target, which tests/api.c cannot reach: it
@@ -971,6 +1029,7 @@ fn sanitized_glue(sanitizer: &str) -> (PathBuf, Vec<String>) {
 	};
 	let built = run(cargo()
 		.args(["build", "--quiet", "--locked", "-Zbuild-std", "--target", host()])
+		.args(["--features", "c"])
 		.arg("--manifest-path")
 		.arg(api.out.join("Cargo.toml"))
 		.arg("--target-dir")
@@ -2904,10 +2963,6 @@ fn no_core(cmd: &mut Command) -> &mut Command {
 	cmd
 }
 
-/// The `RUSTFLAGS` that keep the C functions exported in a build whose features, such as
-/// `kotlin`, would otherwise leave them out, so one library serves every binding's test.
-pub(crate) const C_ABI: &str = "--cfg rust2_ffi_c_abi";
-
 /// The library `python/api.py` loads from beside itself.
 const PYTHON_LIB: &str = match (cfg!(windows), cfg!(target_os = "macos")) {
 	(true, _) => "api.dll",
@@ -3670,7 +3725,12 @@ fn web() -> &'static Web {
 			.arg("--target-dir")
 			.arg(&target)
 			.args(["--target", WEB, "--features", "web"])
-			.env("RUSTFLAGS", "-D warnings"));
+			.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
+		let proof = std::fs::read_to_string(api.out.join("build.rs")).unwrap();
+		assert!(
+			proof.contains("simd128"),
+			"the export's proof of {WEB} lacks {WEB_RUSTFLAGS}, so its module builds unproven"
+		);
 		step::mirror(&api.out.join("web"), &dir.join("web"));
 		install_std(&dir);
 		step::copy(&manifest_dir().join("tests").join("api.ts"), &dir.join("api.ts"));
@@ -5603,7 +5663,8 @@ fn lacks() {
 		.arg(out.join("Cargo.toml"))
 		.arg("--target-dir")
 		.arg(&target)
-		.args(["--target", WEB, "--features", "web"]));
+		.args(["--target", WEB, "--features", "web"])
+		.env("RUSTFLAGS", WEB_RUSTFLAGS));
 	let wasm = std::fs::read(target.join(WEB).join("debug").join("lacks.wasm")).unwrap();
 	// The WASI functions the runtime implements, each a method of its `wasi` object.
 	let runtime = std::fs::read_to_string(manifest_dir().join("runtime/rt.ts")).unwrap();

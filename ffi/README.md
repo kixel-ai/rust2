@@ -44,7 +44,7 @@ snake case, without its leading and trailing `_`s and keeping one `_` of each ru
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
 starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, which depends on its runtime,
 [`rust2-std`](#the-runtime-crate) from crates.io, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
-exports, then the features any of which builds it, if any (`web` only for wasm32); `cargo build` on that crate makes a
+exports, then the features any of which builds it, if any (`web` only for wasm32, `--features c` for what only C calls); `cargo build` on that crate makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
 `cfg`-gated item works on its targets and on no other ([Targets](#targets)), and the
@@ -388,7 +388,7 @@ Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
 
-For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib`
+For a C caller that links the static archive, run `cargo rustc --locked --lib --crate-type staticlib --features c`
 in the generated glue crate. Add `--release` for its release profile. On native Linux,
 pass `-B"$(rustc --print target-libdir)/../bin/gcc-ld" -fuse-ld=lld` to the C compiler
 to link with rustc's bundled LLD. Relinking moq's debug archive took about half a second
@@ -502,17 +502,24 @@ in the [generation benchmark](../bench/generation/README.md).
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
-  `Send` object handle as a `std_ref`, and returns a borrow of such an object, a `str`, or
-  a slice as one, lent from those arguments its signature ties to the return, through
-  explicit `'long: 'short` bounds too. `<T>_as_ref(self)` and `<T>_as_mut(self)` make a
-  `&T` and a `&mut T` `std_ref` of an owned handle, and a returned one passes back in as is;
-  `<prefix>_ref_bytes` copies a borrowed `str` or slice into a buffer, and each std trait's
-  function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`, `<T>_debug_ref`, ...), so a
-  borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
+  `Send` object handle as a `std_ref`, and each `&str` or `&[u8]` the return borrows too
+  (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
+  and returns a borrow of such an object, a `str`, or a slice as one, lent from those
+  arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
+  A `str` crosses as a `std_str_ref`, a `std_ref` whose bytes are UTF-8, so C's types keep a
+  `[u8]` borrow from passing as one; its `bytes` field is the same borrow as a `[u8]`.
+  `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` `std_ref` of an owned
+  handle, `<prefix>_buf_as_ref(buf)` a `std_ref` of an owned buffer's bytes, or any range of
+  them, which a `buf_free` or a move into a call ends (a view first takes an owner through
+  `<prefix>_buf_copy`), and `<prefix>_str_as_ref(buf)` a `std_str_ref` of them, checked to be
+  UTF-8 there, once, aborting where they are not, so no use checks them again; a returned one
+  passes back in as is. `<prefix>_ref_bytes` copies a borrowed slice, or a `str`'s `bytes`,
+  into a buffer, and each std trait's function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`,
+  `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
   `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free, and with
   `STD_STATUS_LENT` where a shared borrow, `<T>_as_ref`'s too, is used as `&mut`. A twin
-  returns as its legacy form does where a lender crosses as no `std_ref`, as text does,
-  where the borrow is `'static`, naming none, or where a packed struct's getter reads an
+  returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`
+  does, where the borrow is `'static`, naming none, or where a packed struct's getter reads an
   unaligned field out into a temporary; a lent handle's twin exists only where it returns a
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has no legacy form, and every other binding refuses it with a
@@ -612,7 +619,7 @@ in the [generation benchmark](../bench/generation/README.md).
   [`runtime/std.h`](runtime/std.h), which the export writes as `include/rust2/std.h` and
   each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
-  `std_ref`, a borrow C holds between calls, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  `std_ref`, a borrow C holds between calls, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
   of. So two exports' headers in one translation unit declare each type once, and a
   `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding
@@ -964,10 +971,13 @@ operations carry what the executor needs of its library's threads.
   entry points (`Java_*`, `PyInit__<prefix>` and `PyModExport__<prefix>`,
   `napi_register_module_v1`) and anything the facade exports itself, since none looks a
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
-  feature is on and `web`, whose binding calls the functions by name, is not.
+  feature is on and neither `web` nor `c`, whose callers name the functions, is.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
-  languages' libraries are built with no binding feature, and export all of it.
+  languages' libraries are built with no binding feature, and export all of it but what only
+  C calls: each `_ref` twin taking a `std_ref`, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and
+  `<prefix>_str_as_ref`, which `--features c`
+  builds, as the C and C++ library is built.
 
 ## Kotlin
 
@@ -1986,7 +1996,15 @@ every export states its type. Its `package.json` names it as the facade's packag
 version, exports `index` as the package and each other module by its name, such as
 `<package>/Counter` and `<package>/rt`, and the module as `<package>/<prefix>.wasm`, and
 ships the JavaScript and declarations with the module `cargo build` puts beside them.
-[The release builder](release/README.md) packs it for npm and JSR. `tests/fixtures.rs`
+[The release builder](release/README.md) packs it for npm and JSR, building the module with
+Baseline SIMD (`-Ctarget-feature=+simd128`), which every engine the binding is tested on runs:
+it passes the flag to its export's check of `wasm32-wasip1`, beside its build's opt-level,
+and to its build, and fails where the export's proof records a check without the feature. On moq the
+module comes out 1.3% smaller stripped, with instruction counts within 0.7% but for the
+largest payloads, 1.1–3.9% fewer ([bench/ffi/simd128.md](../bench/ffi/simd128.md)). A consumer's own export and
+`cargo build --target wasm32-wasip1 --features web` build without it, proven too; to take
+it, set the same `CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS=-Ctarget-feature=+simd128` for both,
+since a build whose target features differ from its check's is unproven. `tests/fixtures.rs`
 packs the api fixture's with npm, installs it into a project of its own, type-checks
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
 

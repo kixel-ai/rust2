@@ -1022,3 +1022,64 @@ fn sync_parts_outlive_their_thread() {
 	let outlived = Err(Status::Outlived);
 	assert_eq!((read(n), read(n_mut), read(n_inner)), (outlived, outlived, outlived));
 }
+
+/// ```ignore
+/// let text = String::from("dune");
+/// let r: &str = &text[1..];
+/// r.len();                 // stands
+/// let copy = text.clone(); // a second owner, whose free ends none of `text`'s borrows
+/// drop(copy);
+/// r.len();                 // stands
+/// drop(text);
+/// r.len()                  // refused
+/// ```
+#[test]
+fn buffer_lends_until_freed() {
+	let text = rt::Buf::string("dune".to_string());
+	// SAFETY: an owned buffer this test made, not yet freed.
+	let r = unsafe {
+		rt::Buf {
+			ptr: text.ptr.wrapping_add(1),
+			len: 3,
+			..text
+		}
+		.lend_str(WHAT)
+	};
+	// SAFETY: a borrow `lend_str` made of the buffer, which stays live until its free below.
+	let used = |r: rt::StrRef| unsafe { rt::UsedStr::of(r, WHAT) }.map(|s| s.to_string());
+	assert_eq!(used(r), Ok("une".to_string()));
+	// SAFETY: as above.
+	let copy = unsafe { text.share(WHAT) };
+	// SAFETY: the second owner, freed once.
+	unsafe { copy.free() };
+	assert_eq!(used(r), Ok("une".to_string()));
+	// A borrow lent through a use of it names the same owner.
+	// SAFETY: as above.
+	let lent = {
+		let held = unsafe { rt::UsedBytes::of(r.bytes, WHAT) }.unwrap();
+		Ref::new(held.as_ptr().cast(), 1, &[held.lends()])
+	};
+	// SAFETY: the buffer's one owner, freed once.
+	unsafe { text.free() };
+	assert_eq!(used(r), Err(Status::Outlived));
+	// SAFETY: as above.
+	assert!(matches!(
+		unsafe { rt::UsedBytes::of(lent, WHAT) },
+		Err(Status::Outlived)
+	));
+	// SAFETY: as above.
+	assert_eq!(unsafe { rt::ref_bytes(r.bytes, WHAT) }.err(), Some(Status::Outlived));
+}
+
+/// A buffer moved into a call ends its borrows, as moving a `String` does.
+#[test]
+fn buffer_taken_ends_its_borrows() {
+	let text = rt::Buf::string("dune".to_string());
+	// SAFETY: an owned buffer this test made, not yet freed.
+	let r = unsafe { text.lend(WHAT) };
+	// SAFETY: the buffer's one owner, which the call takes.
+	let taken = unsafe { text.string_in(WHAT, true) };
+	assert_eq!(taken, "dune");
+	// SAFETY: a borrow `lend` made, whose node outlives the buffer.
+	assert!(matches!(unsafe { rt::UsedBytes::of(r, WHAT) }, Err(Status::Outlived)));
+}

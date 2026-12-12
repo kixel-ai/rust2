@@ -566,3 +566,32 @@ async fn output_rewritten_after_begin_commits_nothing() {
 	assert!(matches!(commit.finish().await, Err(Error::Invalid(_))));
 	assert!(client.lookup(key).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn output_touched_back_after_begin_still_commits() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let dir = tempfile::tempdir().unwrap();
+	let path = dir.path().join("lib.rmeta");
+	std::fs::write(&path, vec![1; 2 * INLINE as usize]).unwrap();
+	let submission = Submission {
+		key: blake3::hash(b"touched"),
+		observation: None,
+		cpu_time: Duration::ZERO,
+		outputs: vec![Output {
+			artifact: Artifact::File("lib.rmeta".into()),
+			payload: Payload::File(path.clone()),
+		}],
+	};
+	let key = submission.key;
+	let commit = client.begin(submission).await.unwrap();
+	// Cargo sets a check build's outputs back to the job's start once rustc exits, leaving their bytes.
+	std::fs::File::options()
+		.write(true)
+		.open(&path)
+		.unwrap()
+		.set_modified(std::time::SystemTime::now() - Duration::from_secs(60))
+		.unwrap();
+	assert_eq!(commit.finish().await.unwrap(), CommitOutcome::Stored);
+	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
+}

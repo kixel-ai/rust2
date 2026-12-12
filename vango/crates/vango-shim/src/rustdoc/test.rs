@@ -35,6 +35,7 @@ fn plans_cargo_json() {
 	assert_eq!(unit.stem, "app");
 	assert_eq!(unit.out_dir, PathBuf::from("/w/target/doc"));
 	assert_eq!(unit.externs, [PathBuf::from("/w/target/debug/deps/libdep-8c.rmeta")]);
+	assert_eq!(unit.crates, [PathBuf::from("/w/target/debug/deps")]);
 	assert_eq!(unit.link, None);
 	assert!(!unit.remap_cwd);
 	assert!(unit.owns("app.json"));
