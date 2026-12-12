@@ -270,9 +270,12 @@ check_lint() {
     cargo sort --workspace --check --no-format nightly
 }
 check_quest() { quest check; }
-# rust2-std, on the stable workspace, with every feature an export's glue may build it with.
+# rust2-std, on the stable workspace, with every feature an export's glue may build it with, and
+# on a 32-bit target, whose u64 aligns to 4, so a layout or usize assumption fails here rather
+# than in the nightly's 32-bit Android build. `node` builds only for 64-bit targets.
 check_package() {
     cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
+    cargo check --locked --target i686-unknown-linux-gnu -p rust2-std
     cargo fmt --check -p rust2-std
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
