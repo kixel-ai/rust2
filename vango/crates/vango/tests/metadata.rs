@@ -500,7 +500,10 @@ fn refuses_a_lock_that_predates_a_patch() {
 	text += registry;
 	fs::write(&lock, &text).unwrap();
 	let mut manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap();
-	manifest += &format!("\n[patch.crates-io]\nfar = {{ path = {:?} }}\n", patched.to_str().unwrap());
+	manifest += &format!(
+		"\n[patch.crates-io]\nfar = {{ path = {:?} }}\n",
+		patched.to_str().unwrap()
+	);
 	fs::write(root.join("Cargo.toml"), &manifest).unwrap();
 	let line = manifest.lines().count();
 	let run = || {
@@ -514,11 +517,17 @@ fn refuses_a_lock_that_predates_a_patch() {
 	let error = String::from_utf8(output.stderr).unwrap();
 	assert!(
 		!output.status.success()
-			&& error.contains(&format!("Cargo.toml:{line}:7: `Cargo.lock` does not lock this `[patch]` for helper's `far`")),
+			&& error.contains(&format!(
+				"Cargo.toml:{line}:7: `Cargo.lock` does not lock this `[patch]` for helper's `far`"
+			)),
 		"{error}"
 	);
 
-	fs::write(&lock, text.replace(registry, "\n[[package]]\nname = \"far\"\nversion = \"1.0.0\"\n")).unwrap();
+	fs::write(
+		&lock,
+		text.replace(registry, "\n[[package]]\nname = \"far\"\nversion = \"1.0.0\"\n"),
+	)
+	.unwrap();
 	let metadata = json(run());
 	let fars: Vec<&str> = metadata["packages"]
 		.as_array()

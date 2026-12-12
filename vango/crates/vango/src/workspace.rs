@@ -716,7 +716,8 @@ impl Resolver<'_> {
 							locked.any(|entry| self.req_matches(dep, &entry.version))
 						} else {
 							!self.lock.unused_patches.iter().any(|(name, source)| {
-								*name == dep.name && source.as_deref().is_some_and(|source| from_git(replacement, source))
+								*name == dep.name
+									&& source.as_deref().is_some_and(|source| from_git(replacement, source))
 							})
 						}
 					}
