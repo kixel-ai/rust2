@@ -20,12 +20,7 @@ js-sys = "0.3.106"
 wasm-bindgen = "0.2.129"
 wasm-bindgen-futures = "0.4.79"
 web-codecs = "0.3.10"
-web-sys = { version = "0.3.106", features = [
-    "AudioData",
-    "VideoFrame",
-    "VideoFrameBufferInit",
-    "VideoPixelFormat",
-] }
+web-sys = { version = "0.3.106", features = ["AudioData", "VideoFrame", "VideoFrameBufferInit", "VideoPixelFormat"] }
 
 # The ts workspace's differential profile, which the tests build the native side with.
 [profile.differential]
