@@ -76,10 +76,7 @@ fn keyed_env(name: &str) -> Option<Keying> {
 	];
 	if matches!(name, "PATH" | "INCLUDE" | "EXTERNAL_INCLUDE") {
 		Some(Keying::Located)
-	} else if READ.contains(&name)
-		|| name.ends_with("_DEPLOYMENT_TARGET")
-		|| vango_cache::nix_var(name)
-	{
+	} else if READ.contains(&name) || name.ends_with("_DEPLOYMENT_TARGET") || vango_cache::nix_var(name) {
 		Some(Keying::Embedded)
 	} else {
 		None
