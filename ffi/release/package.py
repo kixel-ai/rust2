@@ -1844,16 +1844,18 @@ def defined(listing):
     return {name for name, kind in nm_symbols(listing) if kind not in "Uvw"}
 
 
-def c_abi(export, target):
+def c_abi(export, target, features=()):
     """The C ABI's symbols, as the object format spells them: each C function the export's
-    `exports.txt` lists that no binding feature gates, as a static library builds with none, a
-    binding's entry points the header leaves out included."""
+    `exports.txt` lists that no feature gates or one of `features` builds, as a static library
+    builds with none but the C and C++ one's `c`, a binding's entry points the header leaves out
+    included."""
     listed = Path(export) / "exports.txt"
     if not listed.is_file():
         raise SystemExit(f"{export} has no exports.txt: export it again with this rust2-ffi")
     lines = listed.read_text(encoding="utf-8").splitlines()
     mangle = "_" if "apple" in target else ""
-    found = {mangle + line for line in lines if line and not line.startswith("#") and " " not in line}
+    found = {mangle + name for name, *gates in (line.split(" ") for line in lines if line and not line.startswith("#"))
+             if not gates or set(gates) & set(features)}
     if not found:
         raise SystemExit(f"{export}/exports.txt lists no C function every build exports")
     return found
@@ -2035,8 +2037,8 @@ def c_archive(info, manifest, export_dir, target, out):
         # rust2-std codegen unit finished first. One unit gives the descriptor a fixed owner.
         config = ["--config", 'profile.release.package."rust2-std".codegen-units=1']
     env = {**reproducible(info, export_dir, target, soname), **({"MACOSX_DEPLOYMENT_TARGET": MACOS_WHEEL} if apple else {})}
-    # The C library alone, as the Swift package's: the glue's language features add symbols
-    # a C program cannot resolve. Only the facade takes the link arguments and Apple install
+    # The C library, with what only C calls, which the Swift package's and the Go module's leave
+    # out: the glue's other language features add symbols a C program cannot resolve. Only the facade takes the link arguments and Apple install
     # name, so Cargo can reuse dependencies from the wheels. The MSVC C build compiles
     # rust2-std separately because of its codegen-unit override.
     # cargo-zigbuild's own `rustc`, as Cargo knows only its `zigbuild`, from the package's
@@ -2046,7 +2048,8 @@ def c_archive(info, manifest, export_dir, target, out):
     built = run(*command, "--color", "never", "--locked", "--release", "--manifest-path", export_dir / "Cargo.toml",
                 "--target", f"{target}.{GLIBC}" if linux else target, "--target-dir", target_dir,
                 *wheel_host_timings(target), *config,
-                "--lib", "--crate-type", "staticlib,cdylib", "--", "--print=native-static-libs", *link_args,
+                "--lib", "--crate-type", "staticlib,cdylib", "--features", "c", "--", "--print=native-static-libs",
+                *link_args,
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **env}, capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
     notes = re.findall(r"note: native-static-libs: (.*)", built.stderr)
@@ -2081,7 +2084,7 @@ def c_archive(info, manifest, export_dir, target, out):
             # package's does, which the shared library, from the same build, must export. It may
             # export more, a function the facade or a dependency defines itself, such as moq-ffi's
             # `moq_ffi_shutdown`, which the static library renames so no two packages clash on it.
-            listed, exports = c_abi(export_dir, target), exported(shared, manifest, target)
+            listed, exports = c_abi(export_dir, target, ("c",)), exported(shared, manifest, target)
             if not listed <= exports:
                 raise SystemExit(f"{shared.name} lacks C functions {export_dir}/exports.txt lists, such as "
                                  f"{sorted(listed - exports)[:10]}")

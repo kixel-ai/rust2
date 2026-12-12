@@ -1517,25 +1517,25 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Bu
 		&out,
 	);
 	let target = targets.join("glue");
-	let build = |target: &Path, feature: &str, flags: &str| {
+	let build = |target: &Path, feature: &str| {
 		run(cargo()
 			.args(["build", "--quiet", "--locked", "--manifest-path"])
 			.arg(out.join("Cargo.toml"))
 			.arg("--target-dir")
 			.arg(target)
 			.args(["--features", feature])
-			.env("RUSTFLAGS", format!("-D warnings --print=native-static-libs {flags}")))
+			.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
 	};
 	// As the api fixture's: the CPython extension builds apart, in a target directory of its
 	// own, and is copied beside a copy of the Python, as the export's directory holds only
 	// what it wrote, which its stamp digests.
 	let glue_python = targets.join("glue-python");
-	build(&glue_python, "python", "");
+	build(&glue_python, "python");
 	let lib = super::shared(name);
 	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
 	super::copy_python(&out, name, &python);
-	let built = build(&target, "kotlin", super::C_ABI);
+	let built = build(&target, "kotlin,c");
 	let native = super::native_libs(&built);
 	Built {
 		krate,

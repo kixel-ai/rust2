@@ -642,6 +642,8 @@
                 hyperfine
                 cargo-nextest
                 measureme
+                # vango.sh hashes the hub token it grants.
+                b3sum
               ]
               # The alternative linkers the stable variants measure are ELF-only.
               ++ lib.optionals stdenv.hostPlatform.isLinux [

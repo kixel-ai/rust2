@@ -23,6 +23,9 @@ pub struct Finished {
 /// Run `invocation`, handing each stderr line to `on_line` as it arrives.
 pub fn run(invocation: &Invocation, jobserver: &jobserver::Client, mut on_line: impl FnMut(&str)) -> Result<Finished> {
 	let mut command = Command::new(&invocation.program);
+	for name in invocation.removed {
+		command.env_remove(name);
+	}
 	command
 		.args(&invocation.args)
 		.envs(&invocation.env)
