@@ -123,6 +123,7 @@ class SelectTests(unittest.TestCase):
             (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "ffi", "ts"]),
             (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi", "ts"]),
             (["ffi/release/std.json"], ["lint", "quest", "package", "c", "ffi", "ts"]),
+            (["ffi/pack/src/web.rs"], ["lint", "quest", "package", "ffi"]),
             # The drivers build the stable workspace's rust2-ir, rust2-c, and rust2-step by path,
             # and rust2-c builds rust2-ir.
             (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "ffi", "ts"]),
@@ -198,10 +199,15 @@ class SelectTests(unittest.TestCase):
         self.change("ffi/std/Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD, "ffi", "ts"])
         self.reset()
+        # rust2-pack is under ffi/ too, but neither a driver nor ts's WASM module loads it.
+        self.change("ffi/pack/Cargo.toml")
+        self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD, "ffi"])
+        self.reset()
         for path, expected in (
             ("vango/crates/vangod/tests/new.rs", STABLE_LOAD),
             ("release/src/bin/tool.rs", STABLE_LOAD),
             ("ffi/std/README.md", [*STABLE_LOAD, "ffi", "ts"]),
+            ("ffi/pack/tests/new.rs", [*STABLE_LOAD, "ffi"]),
         ):
             with self.subTest(path=path):
                 self.add(path)

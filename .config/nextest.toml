@@ -2,7 +2,8 @@
 
 # Keep the test bound from vango, rust2-std and the driver's shared crates.
 # rust2-release's end-to-end tests run cargo on fixture workspaces and take about a minute
-# under a loaded host, so they keep nextest's default, which only reports them slow.
+# under a loaded host, and rust2-pack's semver tests run cold rustdoc builds of rust2-std for
+# five targets, so they keep nextest's default, which only reports them slow.
 [[profile.default.overrides]]
-filter = "not package(rust2-release)"
+filter = "not package(rust2-release) and not (package(rust2-pack) and binary(semver))"
 slow-timeout = { period = "30s", terminate-after = 2 }

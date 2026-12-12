@@ -1244,54 +1244,6 @@ class Std(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "origin/release names no commit"):
                     package.std_check("origin/release")
 
-    def test_a_changed_web_package_needs_its_next_patch_against_release(self):
-        # The base's record of what npm's package holds stands in for the package its exporter wrote.
-        read = b"export declare function bytesRead(n: number): number;\n"
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            record = root / "ffi/release/std"
-            record.mkdir(parents=True)
-            (record / "web.d.ts").write_bytes(read)
-            (record / "web.json").write_bytes(b'{"std.js": "0"}\n')
-
-            def git(*args):
-                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
-                               cwd=root, check=True, capture_output=True)
-
-            git("init", "-q")
-            git("add", ".")
-            git("commit", "-q", "-m", "base")
-            with mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_WEB", record):
-                package.std_web_check("HEAD", "0.1.0", "0.1.0")
-                # Under the version release holds, nothing changes.
-                (record / "web.json").write_bytes(b'{"std.js": "1"}\n')
-                with self.assertRaisesRegex(SystemExit, r"changes \(web\.json\) under 0\.1\.0, the version HEAD holds"):
-                    package.std_web_check("HEAD", "0.1.0", "0.1.0")
-                package.std_web_check("HEAD", "0.1.1", "0.1.0")
-                for decl, compatible in [
-                    (b"export {};\n", False),
-                    (read.replace(b"n: number", b"n: string"), False),
-                    (read + b"export declare const added: number;\n", True),
-                    (read.replace(b"n: number", b"n: number, end?: number"), True),
-                ]:
-                    with self.subTest(decl=decl):
-                        (record / "web.d.ts").write_bytes(decl)
-                        if compatible:
-                            package.std_web_check("HEAD", "0.1.1", "0.1.0")
-                        else:
-                            with self.assertRaisesRegex(SystemExit, "bytesRead"):
-                                package.std_web_check("HEAD", "0.1.1", "0.1.0")
-                # A new ABI may break its callers.
-                package.std_web_check("HEAD", "0.2.0", "0.1.0")
-                # Callers hold what release holds, which a new patch must keep.
-                added = read + b"export declare const added: number;\n"
-                (record / "web.d.ts").write_bytes(added)
-                git("commit", "-qam", "added")
-                package.std_web_check("HEAD", "0.1.2", "0.1.1")
-                (record / "web.d.ts").write_bytes(read)
-                with self.assertRaisesRegex(SystemExit, "added"):
-                    package.std_web_check("HEAD", "0.1.2", "0.1.1")
-
     def test_web_publishes_only_the_recorded_files(self):
         def tarball(files, extra=(), form=tarfile.PAX_FORMAT):
             data = io.BytesIO()
@@ -1380,22 +1332,6 @@ class Std(unittest.TestCase):
                              hashlib.sha256(b"export {};\n").hexdigest())
             with hosted(packed, "sha512-AAAA"), self.assertRaisesRegex(SystemExit, "integrity"):
                 package.std_npm()
-
-    def test_web_callers_use_the_replacement_class_and_brand(self):
-        previous = (b"declare const brand: unique symbol;\n"
-                    b"export type Offset = number & { readonly [brand]: true };\n"
-                    b"export declare class Bytes { #private; private constructor(); at(index: number): number; }\n"
-                    b"export declare function bytesRead(b: Bytes, offset: Offset): number;\n")
-        package.std_web_compatible(previous, previous.replace(b"offset: Offset)", b"offset: Offset, end?: number)"), "0.1.2", "0.1.1")
-        with self.assertRaisesRegex(SystemExit, r"index|number"):
-            package.std_web_compatible(previous, previous.replace(b"at(index: number)", b"at(index: 1)"), "0.1.2", "0.1.1")
-
-    def test_web_callers_can_still_name_construct_and_mutate_types(self):
-        previous = b"export type Place<T = number> = { v: T, label?: string };"
-        for candidate in (previous.replace(b"v: T", b"readonly v: T"), previous.replace(b", label?: string", b""),
-                          previous.replace(b" = number", b""), previous.replace(b"export type", b"type")):
-            with self.subTest(candidate=candidate), self.assertRaisesRegex(SystemExit, "Place"):
-                package.std_web_compatible(previous, candidate, "0.1.2", "0.1.1")
 
     def test_a_tagged_build_needs_a_released_c_package_in_its_range(self):
         version = package.std_version("c")

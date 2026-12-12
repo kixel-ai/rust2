@@ -1214,7 +1214,8 @@ def std_check(release=None):
     as `just ci` passes `origin/release`, below the version `release` holds, or at that version
     with a package other than `release`'s builder makes, or Go's module with other files: a
     change to what a release ships, its files, licenses, or metadata, needs its next patch. A
-    version `release` lacks changes freely, as only `release` publishes."""
+    version `release` lacks changes freely, as only `release` publishes. `rust2-pack-std web`
+    (ffi/pack) checks the web package's record and declarations against `release`."""
     versions = {language: std_version(language) for language in sorted([*STD_FILES, *STD_EXPORTED, "go"])}
     std_go_check()
     if release is None:
@@ -1230,8 +1231,6 @@ def std_check(release=None):
         if language in before and std_parts(language, versions[language]) < std_parts(language, before[language]):
             raise SystemExit(f"the {language} std package's version, {versions[language]}, is older than "
                              f"{before[language]}, which {release} holds")
-    if "web" in STD_EXPORTED and "web" in before:
-        std_web_check(release, versions["web"], before["web"])
     unchanged = [language for language in STD_FILES if before.get(language) == versions[language]]
     with tempfile.TemporaryDirectory() as tmp:
         theirs = std_built_at(release, Path(tmp), unchanged) if unchanged else {}
@@ -1255,36 +1254,11 @@ def std_check(release=None):
 
 
 # What `@rust2/std`, which `rust2-ffi --std` compiles, packs for npm, as the api_web_package
-# fixture records it from the checkout's build: its declarations whole, which old callers are
-# type-checked against, and the SHA-256 of each other file. The base's record stands in for its
-# package, which only the base's own exporter could write again.
+# fixture records it from the checkout's build: its declarations whole and the SHA-256 of each
+# other file. `rust2-pack-std web` (ffi/pack) holds it to the release branch's record.
 STD_WEB = ROOT / "ffi" / "release" / "std"
-STD_WEB_RECORD = ("web.d.ts", "web.json")
 # The std packages the exporter writes, rather than this builder from the runtime's files.
 STD_EXPORTED = ("web",)
-
-
-def std_web_check(release, version, previous):
-    """Fail if `@rust2/std` at `version` packs other files than git ref `release`'s record of
-    `previous`, its version there, under that version, or if its declarations break a caller of
-    `previous` on its ABI's line, which a new patch may not."""
-    ours = {name: (STD_WEB / name).read_bytes() for name in STD_WEB_RECORD}
-    theirs = {}
-    for name in STD_WEB_RECORD:
-        path = (STD_WEB / name).relative_to(ROOT).as_posix()
-        found = subprocess.run(["git", "show", f"{release}:{path}"], cwd=ROOT, capture_output=True)
-        if found.returncode != 0:
-            raise SystemExit(f"{release} names the web std package's version, {previous}, without its record {path}")
-        theirs[name] = found.stdout
-    if ours == theirs:
-        return
-    if version == previous:
-        changed = sorted(name for name in STD_WEB_RECORD if ours[name] != theirs[name])
-        raise SystemExit(f"the web std package changes ({', '.join(changed)}) under {version}, the version {release} "
-                         f"holds: bump its patch in {STD_VERSIONS}")
-    if std_parts("web", version)[0] == std_parts("web", previous)[0] and ours["web.d.ts"] != theirs["web.d.ts"]:
-        std_web_compatible(theirs["web.d.ts"], ours["web.d.ts"], f"the web std package {version}",
-                           f"{previous}'s, which {release} holds")
 
 
 def std_web_record(tarball, what, update=False):
@@ -1368,33 +1342,6 @@ def std_npm_registry():
         if error.code != 404:
             raise
         return {}
-
-
-def std_web_compatible(previous, declarations, what, before):
-    """Fail unless each use of `previous`'s declarations that TypeScript accepted still type-checks
-    against `declarations`: `web_abi.mjs` writes those uses as checks inside the new module, so a
-    brand or private class keeps the identity a recompiled caller would see."""
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        (root / "previous.d.ts").write_bytes(previous)
-        parser = os.environ.get("BABEL_PARSER")
-        if not parser:
-            raise SystemExit("the web std package's compatibility check needs BABEL_PARSER, @babel/parser's "
-                             "lib/index.js, as the dev shell and mise.windows.toml set")
-        parser = Path(parser).resolve()
-        probes = subprocess.run(["deno", "run", "--no-config", "--no-lock", "--no-remote", "--no-npm",
-                                 f"--allow-read=previous.d.ts,{parser}", str(Path(__file__).with_name("web_abi.mjs")),
-                                 "previous.d.ts", parser.as_uri()],
-                                cwd=root, check=True, stdout=subprocess.PIPE).stdout
-        (root / "candidate.ts").write_bytes(declarations + b"\n" + probes)
-        (root / "deno.json").write_text(json.dumps({"compilerOptions": {
-            "strict": True, "exactOptionalPropertyTypes": True, "lib": ["esnext", "dom"],
-        }}), encoding="utf-8")
-        result = subprocess.run(["deno", "check", "--config=deno.json", "--no-remote", "--no-npm", "candidate.ts"],
-                                cwd=root, capture_output=True)
-        if result.returncode:
-            raise SystemExit(f"{what} breaks the declarations of {before}, on its ABI's line:\n"
-                             + (result.stdout + result.stderr).decode())
 
 
 def std_built_at(base, tmp, languages):
