@@ -32,3 +32,23 @@ fn tree_digest_follows_names_and_contents() {
 	assert_ne!(tree(&state, dir.path()).unwrap(), two);
 	assert!(tree(&state, &dir.path().join("a")).is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn tree_digest_follows_linked_directories() {
+	let dir = tempfile::tempdir().unwrap();
+	let state = State::at(dir.path().join("state")).unwrap();
+	let tree_dir = dir.path().join("schema");
+	let shared = dir.path().join("shared");
+	fs::create_dir_all(&tree_dir).unwrap();
+	fs::create_dir_all(&shared).unwrap();
+	fs::write(shared.join("a"), "1").unwrap();
+	std::os::unix::fs::symlink(&shared, tree_dir.join("shared")).unwrap();
+	let before = tree(&state, &tree_dir).unwrap();
+	// Cargo reruns a script watching `schema` when a file below the link changes, so the digest moves.
+	fs::write(shared.join("a"), "2").unwrap();
+	assert_ne!(tree(&state, &tree_dir).unwrap(), before);
+	// A link back into the tree has no end to list.
+	std::os::unix::fs::symlink(&tree_dir, shared.join("up")).unwrap();
+	assert!(tree(&state, &tree_dir).is_err());
+}

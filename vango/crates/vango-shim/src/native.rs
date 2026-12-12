@@ -268,26 +268,16 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<String>) -> Result<(), String>
 }
 
 /// A directory's digest: every file's relative name and content digest, as Cargo checks a
-/// `rerun-if-changed` directory by every file in it.
+/// `rerun-if-changed` directory by every file in it, following links into other directories as Cargo
+/// does. A link back into its own tree fails it.
 fn tree(state: &State, dir: &Path) -> io::Result<Digest> {
 	if !dir.is_dir() {
 		return Err(io::ErrorKind::NotFound.into());
 	}
-	let mut hasher = Hasher::new();
-	let mut stack = vec![(dir.to_path_buf(), String::new())];
 	let mut names = Vec::new();
-	while let Some((path, name)) = stack.pop() {
-		for entry in fs::read_dir(&path)? {
-			let entry = entry?;
-			let child = format!("{name}/{}", entry.file_name().to_string_lossy());
-			if entry.file_type()?.is_dir() {
-				stack.push((entry.path(), child));
-			} else {
-				names.push((child, entry.path()));
-			}
-		}
-	}
+	listed(dir, "", &mut vec![fs::canonicalize(dir)?], &mut names)?;
 	names.sort();
+	let mut hasher = Hasher::new();
 	for (name, path) in names {
 		hasher
 			.update(&(name.len() as u64).to_le_bytes())
@@ -299,6 +289,27 @@ fn tree(state: &State, dir: &Path) -> io::Result<Digest> {
 		};
 	}
 	Ok(hasher.finalize())
+}
+
+/// Every file under a directory, by its name in the tree, with the directories it is in.
+fn listed(dir: &Path, name: &str, within: &mut Vec<PathBuf>, names: &mut Vec<(String, PathBuf)>) -> io::Result<()> {
+	for entry in fs::read_dir(dir)? {
+		let entry = entry?;
+		let path = entry.path();
+		let child = format!("{name}/{}", entry.file_name().to_string_lossy());
+		if !path.is_dir() {
+			names.push((child, path));
+			continue;
+		}
+		let real = fs::canonicalize(&path)?;
+		if within.contains(&real) {
+			return Err(io::Error::other(format!("{} links back into its tree", path.display())));
+		}
+		within.push(real);
+		listed(&path, &child, within, names)?;
+		within.pop();
+	}
+	Ok(())
 }
 
 #[cfg(test)]

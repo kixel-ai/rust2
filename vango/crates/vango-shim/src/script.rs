@@ -43,8 +43,8 @@ pub fn builds_script(unit: &Unit) -> bool {
 			.is_some_and(|name| name == "build")
 }
 
-/// After a build script compiled or restored, move its binary aside and put this executable in its place,
-/// so Cargo runs the shim. A script whose compile ran uncached keeps its binary and runs uncached.
+/// After a build script compiled or restored, move its binary aside and put a trampoline that runs this
+/// executable in its place, so Cargo runs the shim.
 pub fn install(unit: &Unit, code: ExitCode) -> ExitCode {
 	if code != ExitCode::SUCCESS || !builds_script(unit) {
 		return code;
@@ -55,6 +55,7 @@ pub fn install(unit: &Unit, code: ExitCode) -> ExitCode {
 		env::current_exe()
 			.and_then(|exe| place(&exe, &binary))
 			.inspect_err(|_| {
+				let _ = fs::remove_file(&binary);
 				let _ = fs::rename(&real, &binary);
 			})
 	});
@@ -71,22 +72,50 @@ fn real(binary: &Path) -> PathBuf {
 	PathBuf::from(name)
 }
 
+/// The trampoline is a file of its own, written now: Cargo calls a script's compile stale when a build
+/// dependency's output is newer than the script's binary, which a link would give the shim's older mtime.
+/// On Unix it is a shell script that runs the shim with this marker and the path Cargo ran.
 #[cfg(unix)]
 fn place(exe: &Path, path: &Path) -> io::Result<()> {
-	std::os::unix::fs::symlink(exe, path)
+	use std::os::unix::fs::OpenOptionsExt;
+	let exe = exe
+		.to_str()
+		.ok_or_else(|| io::Error::other("the shim's path is not UTF-8"))?;
+	let quoted = exe.replace('\'', r"'\''");
+	let script = format!("#!/bin/sh\nexec '{quoted}' {MARKER} \"$0\"\n");
+	let mut file = fs::OpenOptions::new()
+		.write(true)
+		.create_new(true)
+		.mode(0o755)
+		.open(path)?;
+	io::Write::write_all(&mut file, script.as_bytes())
 }
 
+/// On Windows, which starts only an executable, it is a copy of the shim, which keeps the shim's mtime
+/// until set.
 #[cfg(windows)]
 fn place(exe: &Path, path: &Path) -> io::Result<()> {
-	fs::hard_link(exe, path).or_else(|_| fs::copy(exe, path).map(drop))
+	fs::copy(exe, path)?;
+	fs::OpenOptions::new()
+		.write(true)
+		.open(path)?
+		.set_modified(SystemTime::now())
 }
 
+/// What a Unix trampoline passes the shim before the path Cargo ran it by.
+const MARKER: &str = "--vango-build-script";
+
 /// The build script this process stands in for: Cargo runs it by its `build-script-*` name, or the
-/// compile's own, in the directory that holds the moved binary.
+/// compile's own, in the directory that holds the moved binary. A Unix trampoline passes that path after
+/// `MARKER`; a Windows one is this executable, run by it.
 pub fn invoked(args: &[OsString]) -> Option<PathBuf> {
-	let path = Path::new(args.first()?);
+	let path = match args {
+		[path] => Path::new(path),
+		[_, marker, path] if marker == MARKER => Path::new(path),
+		_ => return None,
+	};
 	let name = path.file_name()?.to_str()?;
-	if !(name.starts_with("build-script-") || name.starts_with("build_script_")) || args.len() > 1 {
+	if !(name.starts_with("build-script-") || name.starts_with("build_script_")) {
 		return None;
 	}
 	let mut found = fs::read_dir(path.parent()?).ok()?.filter_map(|entry| {
@@ -118,35 +147,55 @@ fn keyed_env(name: &str) -> Option<Keying> {
 }
 
 pub fn run(real: PathBuf) -> ExitCode {
-	let mut env: Env = env::vars_os().collect();
-	if let Err(error) = interpose(&mut env) {
-		eprintln!("vango-shim: compiling C uncached: {error}");
-	}
-	let uncached = |env: &Env| replace(command(&real, env));
-	let fresh = env
+	let (given, interposed) = environments(env::vars_os().collect());
+	let uncached = || replace(command(&real, &interposed));
+	let fresh = given
 		.get(&OsString::from("OUT_DIR"))
 		.and_then(|dir| fs::read_dir(dir).ok())
 		.is_some_and(|mut entries| entries.next().is_none());
 	// A script rerun against its last run's `OUT_DIR` may build on what it left there, which the cache
 	// cannot restore, so only a run from an empty one is served or stored.
 	if !fresh {
-		return uncached(&env);
+		return uncached();
 	}
-	let action = match Action::new(env.clone()) {
+	// The run is keyed on the variables as the build gave them, so a `rerun-if-env-changed=CC` sees the
+	// compiler chosen, not the trampoline standing in for it.
+	let action = match Action::new(given) {
 		Ok(action) => Arc::new(action),
 		Err(error) => {
 			eprintln!("vango-shim: running the build script uncached: {error}");
-			return uncached(&env);
+			return uncached();
 		}
 	};
 	let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 		Ok(runtime) => runtime,
 		Err(error) => {
 			eprintln!("vango-shim: running the build script uncached: starting a runtime: {error}");
-			return uncached(&env);
+			return uncached();
 		}
 	};
-	runtime.block_on(serve(action, real))
+	runtime.block_on(serve(action, real, interposed))
+}
+
+/// The environment as the build gave it, and the one the script runs in, its compilers interposed. A
+/// compiler variable an outer build script's run pointed at a trampoline, as a nested `cargo` inherits,
+/// maps back to the command it stands for.
+fn environments(mut given: Env) -> (Env, Env) {
+	let compilers: BTreeMap<String, String> = given
+		.remove(&OsString::from(cc::COMPILERS))
+		.and_then(|json| serde_json::from_str(json.to_str()?).ok())
+		.unwrap_or_default();
+	for value in given.values_mut() {
+		if let Some(command) = value.to_str().and_then(|value| compilers.get(value)) {
+			*value = command.into();
+		}
+	}
+	let mut interposed = given.clone();
+	if let Err(error) = interpose(&mut interposed) {
+		eprintln!("vango-shim: compiling C uncached: {error}");
+		interposed = given.clone();
+	}
+	(given, interposed)
 }
 
 fn command(real: &Path, env: &Env) -> Command {
@@ -155,19 +204,19 @@ fn command(real: &Path, env: &Env) -> Command {
 	command
 }
 
-async fn serve(action: Arc<Action>, real: PathBuf) -> ExitCode {
+async fn serve(action: Arc<Action>, real: PathBuf, env: Env) -> ExitCode {
 	let cache = match Cache::discover() {
 		Ok(cache) => cache,
 		Err(error) => {
 			compile::warn(&error);
-			return replace(command(&real, &action.env));
+			return replace(command(&real, &env));
 		}
 	};
 	let invocation = match invocation(&action, &real) {
 		Ok(invocation) => invocation,
 		Err(error) => {
 			eprintln!("vango-shim: running the build script uncached: {error}");
-			return replace(command(&real, &action.env));
+			return replace(command(&real, &env));
 		}
 	};
 	let producer = match native::find(&action, &cache, invocation, action.cold()).await {
@@ -187,10 +236,10 @@ async fn serve(action: Arc<Action>, real: PathBuf) -> ExitCode {
 		Ok(report) => report.into_temp_path(),
 		Err(error) => {
 			eprintln!("vango-shim: running the build script uncached: {error}");
-			return replace(command(&real, &action.env));
+			return replace(command(&real, &env));
 		}
 	};
-	let mut run = command(&real, &action.env);
+	let mut run = command(&real, &env);
 	run.env(cc::REPORT, &report);
 	let started = SystemTime::now();
 	let ran = run

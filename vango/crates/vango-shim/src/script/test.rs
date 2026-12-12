@@ -30,6 +30,12 @@ fn finds_the_script_beside_its_trampoline() {
 		Some(build.join("build_script_build-0a1b.real"))
 	);
 	assert_eq!(run("vango-shim"), None);
+	// A Unix trampoline runs the shim with the path Cargo ran.
+	let path = build.join("build-script-build").into_os_string();
+	assert_eq!(
+		invoked(&["/bin/vango-shim".into(), MARKER.into(), path]),
+		Some(build.join("build_script_build-0a1b.real"))
+	);
 	// Arguments mean this is not Cargo running a build script.
 	assert_eq!(invoked(&[build.join("build-script-build").into(), "x".into()]), None);
 }
@@ -124,4 +130,22 @@ fn takes_cl_as_the_default_only_in_its_developer_shell() {
 		assert_eq!(default_compiler(triple, &env(vars)), None, "{vars:?}");
 	}
 	assert_eq!(default_compiler("x86_64-pc-windows-gnu", &env(&shell)), None);
+}
+
+#[test]
+fn keys_and_nests_on_the_compiler_the_build_chose() {
+	let triple = "x86_64-unknown-linux-gnu";
+	let given = env(&[("HOST", triple), ("TARGET", triple), ("CC", "gcc -O2")]);
+	let (keyed, interposed) = environments(given);
+	// `rerun-if-env-changed=CC` hashes the compiler chosen, not the trampoline that stands in for it.
+	assert_eq!(get(&keyed, "CC"), Some("gcc -O2"));
+	let trampoline = get(&interposed, "CC").unwrap().to_owned();
+	assert_ne!(trampoline, "gcc -O2");
+
+	// A nested `cargo` inherits the outer run's trampoline and map, and its script keys and runs the
+	// same compiler rather than a trampoline wrapping itself.
+	let (keyed, interposed) = environments(interposed);
+	assert_eq!(get(&keyed, "CC"), Some("gcc -O2"));
+	assert_eq!(get(&keyed, cc::COMPILERS), None);
+	assert_eq!(compilers(&interposed)[get(&interposed, "CC").unwrap()], "gcc -O2");
 }

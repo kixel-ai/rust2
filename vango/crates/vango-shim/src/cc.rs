@@ -147,8 +147,14 @@ enum Plan {
 		output: String,
 		debug: bool,
 	},
-	/// Ask the compiler about itself, as `cc` does to tell GCC from Clang, which reads only the compiler.
+	/// Ask the compiler about itself, naming no source, as `cc` does with `-?`, which reads only the
+	/// compiler.
 	Probe,
+	/// Preprocess one source, as `cc` does to tell GCC from Clang or to read a header's macros, which the
+	/// shim runs uncached.
+	Preprocess {
+		source: String,
+	},
 	Unsupported(String),
 }
 
@@ -212,6 +218,8 @@ const SIDE_FILES: &[&str] = &[
 
 const PLAIN: &[&str] = &[
 	"-c",
+	// Only prints what the driver runs.
+	"-v",
 	"-w",
 	"-pipe",
 	"-pedantic",
@@ -222,14 +230,15 @@ const PLAIN: &[&str] = &[
 	"-nostdinc++",
 ];
 
-const PROBES: &[&str] = &[
-	"-E",
+/// Options that ask the compiler about itself, a `Plan::Probe` when no source is named.
+const QUERIES: &[&str] = &[
 	"--version",
 	"-v",
 	"-dumpversion",
 	"-dumpfullversion",
 	"-dumpmachine",
 	"-###",
+	"-?",
 ];
 
 const SOURCES: &[&str] = &["c", "cc", "cpp", "cxx", "c++", "C", "m", "mm", "s", "S"];
@@ -243,13 +252,22 @@ impl Plan {
 	}
 
 	fn gnu(args: &[String]) -> Self {
-		if args
-			.iter()
-			.any(|arg| PROBES.contains(&arg.as_str()) || arg.starts_with("-print-"))
+		let source = |arg: &String| {
+			!arg.starts_with('-')
+				&& Path::new(arg)
+					.extension()
+					.and_then(|ext| ext.to_str())
+					.is_some_and(|ext| SOURCES.contains(&ext))
+		};
+		if !args.iter().any(source)
+			&& args
+				.iter()
+				.any(|arg| QUERIES.contains(&arg.as_str()) || arg.starts_with("-print-"))
 		{
 			return Self::Probe;
 		}
 		let mut compile = false;
+		let mut preprocess = false;
 		let mut debug = false;
 		let mut output = None;
 		let mut sources = Vec::new();
@@ -266,6 +284,8 @@ impl Plan {
 				if *flag == "-o" {
 					output = Some(value.to_owned());
 				}
+			} else if arg == "-E" {
+				preprocess = true;
 			} else if PLAIN.contains(&arg.as_str()) {
 				compile |= arg == "-c";
 			} else if FLAGS.iter().any(|prefix| arg.starts_with(prefix)) {
@@ -276,27 +296,30 @@ impl Plan {
 				if arg.starts_with("-g") && !arg.starts_with("-gz") {
 					debug = arg != "-g0";
 				}
-			} else if !arg.starts_with('-')
-				&& Path::new(arg)
-					.extension()
-					.and_then(|ext| ext.to_str())
-					.is_some_and(|ext| SOURCES.contains(&ext))
-			{
+			} else if source(arg) {
 				sources.push(arg.clone());
 			} else {
 				return Self::Unsupported(format!("argument {arg}"));
 			}
 		}
-		Self::single(compile, sources, output.filter(|output| output != "-"), debug)
+		Self::single(
+			preprocess,
+			compile,
+			sources,
+			output.filter(|output| output != "-"),
+			debug,
+		)
 	}
 
-	fn single(compile: bool, mut sources: Vec<String>, output: Option<String>, debug: bool) -> Self {
+	/// The plan for one source: preprocessed, or compiled to one object.
+	fn single(preprocess: bool, compile: bool, mut sources: Vec<String>, output: Option<String>, debug: bool) -> Self {
+		if sources.len() != 1 {
+			return Self::Unsupported("not a compile or preprocess of one source".into());
+		}
+		let source = sources.remove(0);
 		match output {
-			Some(output) if compile && sources.len() == 1 => Self::Compile {
-				source: sources.remove(0),
-				output,
-				debug,
-			},
+			_ if preprocess => Self::Preprocess { source },
+			Some(output) if compile => Self::Compile { source, output, debug },
 			_ => Self::Unsupported("not a compile of one source to one object".into()),
 		}
 	}
@@ -306,14 +329,23 @@ impl Plan {
 		fn options(arg: &str) -> Option<&str> {
 			arg.strip_prefix(['-', '/'])
 		}
-		if args
-			.iter()
-			.filter_map(|arg| options(arg))
-			.any(|option| MSVC_PROBES.contains(&option))
+		let extensions: &[&str] = if clang { SOURCES } else { MSVC_SOURCES };
+		let source = |arg: &str| {
+			Path::new(arg)
+				.extension()
+				.and_then(|ext| ext.to_str())
+				.is_some_and(|ext| extensions.contains(&ext))
+		};
+		if !args.iter().any(|arg| options(arg).is_none() && source(arg))
+			&& args
+				.iter()
+				.filter_map(|arg| options(arg))
+				.any(|option| MSVC_QUERIES.contains(&option))
 		{
 			return Self::Probe;
 		}
 		let mut compile = false;
+		let mut preprocess = false;
 		let mut debug = false;
 		let mut output = None;
 		let mut sources = Vec::new();
@@ -323,9 +355,7 @@ impl Plan {
 			let option = match options(arg) {
 				Some(option) if !ended => option,
 				_ => {
-					let extensions: &[&str] = if clang { SOURCES } else { MSVC_SOURCES };
-					let ext = Path::new(arg).extension().and_then(|ext| ext.to_str());
-					if !ext.is_some_and(|ext| extensions.contains(&ext)) {
+					if !source(arg) {
 						return Self::Unsupported(format!("argument {arg}"));
 					}
 					sources.push(arg.clone());
@@ -375,6 +405,8 @@ impl Plan {
 				ended = true;
 			} else if option == "c" {
 				compile = true;
+			} else if matches!(option, "E" | "EP") {
+				preprocess = true;
 			} else if option == "Z7" {
 				debug = true;
 			} else if !(MSVC_PLAIN.contains(&option)
@@ -384,12 +416,12 @@ impl Plan {
 				return Self::Unsupported(format!("argument {arg}"));
 			}
 		}
-		Self::single(compile, sources, output, debug)
+		Self::single(preprocess, compile, sources, output, debug)
 	}
 }
 
-/// `cl` options, without their `-` or `/`, that ask the compiler about itself or preprocess to stdout.
-const MSVC_PROBES: &[&str] = &["E", "EP", "?", "help", "Bv", "-version", "-help"];
+/// `cl` options, without their `-` or `/`, that ask the compiler about itself.
+const MSVC_QUERIES: &[&str] = &["?", "help", "Bv", "-version", "-help"];
 
 /// `cl` options whose value is joined or the next argument. `/Tc` and `/Tp` name a source.
 const MSVC_VALUED: &[&str] = &["external:I", "FI", "Fo", "Tc", "Tp", "I", "D", "U"];
@@ -535,6 +567,10 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 			tell(report.as_deref(), &read(Ok(Default::default())));
 			return replace(invocation.command());
 		}
+		Plan::Preprocess { source } => {
+			tell(report.as_deref(), &read(unlisted(Path::new(&source), &invocation.args)));
+			return replace(invocation.command());
+		}
 		Plan::Unsupported(reason) => {
 			tell(report.as_deref(), &Report::Unsupported(reason));
 			return replace(invocation.command());
@@ -645,6 +681,46 @@ fn remap(action: &Action, clang: bool, output: &Path) -> Result<Vec<String>, Str
 
 /// Where an MSVC compile's output names a worktree-owned root, as `\vango\target`.
 const MAPPED: &str = r"\vango\";
+
+/// What a run whose reads the compiler does not list, a preprocess or a failed compile, read beyond the
+/// compiler: its source alone, when the source can name no other file. One that could may have looked
+/// for a header that is missing, as a check for an optional library does, which no listing names.
+fn unlisted(source: &Path, args: &[String]) -> Result<(Vec<PathBuf>, Vec<String>), String> {
+	if let Some(arg) = args.iter().find(|arg| {
+		["-include", "-imacros", "/FI", "-FI"]
+			.iter()
+			.any(|forced| arg.starts_with(forced))
+	}) {
+		return Err(format!("{arg} includes a file"));
+	}
+	let text = fs::read(source).map_err(|error| format!("reading {}: {error}", source.display()))?;
+	if names_file(&text) {
+		return Err(format!("{} could include a file", source.display()));
+	}
+	let source = std::path::absolute(source).map_err(|error| error.to_string())?;
+	Ok((vec![source], Vec::new()))
+}
+
+/// Whether C source text could read a file other than itself through the preprocessor: an `#include`,
+/// `#import`, `#embed`, `__has_include`, or `#pragma GCC dependency`. Backslashes, `??/`, and whitespace go
+/// first, so a line splice cannot hide one.
+fn names_file(text: &[u8]) -> bool {
+	let mut squeezed = Vec::with_capacity(text.len());
+	let mut rest = text;
+	while let Some((&byte, tail)) = rest.split_first() {
+		if rest.starts_with(b"??/") {
+			rest = &rest[3..];
+			continue;
+		}
+		if byte != b'\\' && !byte.is_ascii_whitespace() {
+			squeezed.push(byte);
+		}
+		rest = tail;
+	}
+	[&b"include"[..], b"import", b"embed", b"dependency"]
+		.iter()
+		.any(|word| squeezed.windows(word.len()).any(|window| window == *word))
+}
 
 /// Append a line to the build script run's report, when one is being observed. A lost line would leave
 /// the run another compile's inputs alone, so failing to write it fails the compile.
@@ -828,9 +904,10 @@ impl Compile<'_> {
 				})
 			}
 		};
-		// A failed compile, as `cc`'s flag checks expect of some, read the compiler, which the report names.
+		// A failed compile, as `cc`'s flag checks expect of some, may have failed to find a header, which no
+		// listing names.
 		if !status.success() {
-			return Ok((exit(status), Ok(Default::default())));
+			return Ok((exit(status), unlisted(&self.source, &self.invocation.args)));
 		}
 		let read = match read {
 			Ok(read) if !read.is_empty() => read,

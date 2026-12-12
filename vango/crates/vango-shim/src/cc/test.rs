@@ -55,9 +55,64 @@ fn plans_cc_crate_compiles() {
 
 #[test]
 fn probes_read_only_the_compiler() {
-	assert_eq!(plan(&["-E", "/w/out/detect.c"]), Plan::Probe);
 	assert_eq!(plan(&["--version"]), Plan::Probe);
 	assert_eq!(plan(&["-print-search-dirs"]), Plan::Probe);
+	assert_eq!(plan(&["-v"]), Plan::Probe);
+	// `cc` asks whether a compiler takes `cl`-style flags.
+	assert_eq!(plan(&["-O1", "-?"]), Plan::Probe);
+}
+
+#[test]
+fn a_source_is_compiled_or_preprocessed_whatever_else_asks() {
+	// `CFLAGS=-v` still compiles and reads headers.
+	assert_eq!(
+		plan(&["-v", "-c", "a.c", "-o", "a.o"]),
+		Plan::Compile {
+			source: "a.c".into(),
+			output: "a.o".into(),
+			debug: false,
+		}
+	);
+	// `cc` preprocesses to tell GCC from Clang, and to read a header's macros.
+	assert_eq!(
+		plan(&["-E", "/w/out/detect.c"]),
+		Plan::Preprocess {
+			source: "/w/out/detect.c".into()
+		}
+	);
+	assert!(matches!(
+		plan(&["--version", "-c", "a.c", "-o", "a.o"]),
+		Plan::Unsupported(_)
+	));
+}
+
+#[test]
+fn an_unlisted_run_reads_only_a_source_that_names_no_file() {
+	let dir = tempfile::tempdir().unwrap();
+	let check = |text: &str, args: &[&str]| {
+		let source = dir.path().join("check.c");
+		fs::write(&source, text).unwrap();
+		let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+		unlisted(&source, &args).map(|(files, _)| files)
+	};
+	// `cc`'s flag check and compiler family probe.
+	let source = dir.path().join("check.c");
+	assert_eq!(check("int main(void) { return 0; }", &[]), Ok(vec![source]));
+	assert!(check("#ifdef __clang__\n#pragma message \"clang\"\n#endif\n", &[]).is_ok());
+	// A header that may be missing, however it is spelled.
+	for text in [
+		"#include <foo.h>\n",
+		"#if __has_include(<foo.h>)\n#endif\n",
+		"#inc\\\nlude <foo.h>\n",
+		"#inc??/\nlude <foo.h>\n",
+		"# import <foo.h>\n",
+		"#embed \"data.bin\"\n",
+		"#pragma GCC dependency \"parse.y\"\n",
+	] {
+		assert!(check(text, &[]).is_err(), "{text:?}");
+	}
+	assert!(check("int x;", &["-include", "foo.h"]).is_err());
+	assert!(check("int x;", &["/FIfoo.h"]).is_err());
 }
 
 #[test]
@@ -165,8 +220,14 @@ fn plans_cc_crate_msvc_compiles() {
 
 #[test]
 fn msvc_probes_read_only_the_compiler() {
-	assert_eq!(msvc(false, &["-E", r"C:\w\out\detect.c"]), Plan::Probe);
 	assert_eq!(msvc(true, &["--version"]), Plan::Probe);
+	assert_eq!(msvc(false, &["-?"]), Plan::Probe);
+	assert_eq!(
+		msvc(false, &["-E", r"C:\w\out\detect.c"]),
+		Plan::Preprocess {
+			source: r"C:\w\out\detect.c".into()
+		}
+	);
 }
 
 #[test]
