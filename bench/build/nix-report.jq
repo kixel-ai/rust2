@@ -18,7 +18,7 @@ $host[0] as $h
 	"# Nix build benchmark",
 	"",
 	"\($h.date) on \($h.cpu) (\($h.cpus) CPUs, \($h.memory)), \($h.os).",
-	"rust2 `\($h.rust2[:12])`; moq `\($h.moq[:12])`; \($h.nix); \($h.mbx); crate2nix \($h.crate2nix).",
+	"rust2 `\($h.rust2[:12])`; moq `\($h.moq[:12])`; \($h.nix); \($h.mbx); \($h.crate2nix).",
 	"",
 	"One build per row: CPU seconds (user plus system time of every process it ran) and retired instructions.",
 	"Instructions barely move with machine load, so they are the comparison on a busy host; `vs crate2nix` compares them.",

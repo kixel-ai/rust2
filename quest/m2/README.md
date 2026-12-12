@@ -5,7 +5,7 @@
 Research with a named consumer and non-blocking post-v1 improvements:
 - [rust2-wasm](/quest/m2/wasm/README.md) (crate-split `dom-boundary-bench`).
 - [Prebuilt `rust2-ts` releases](/quest/m2/ts-release/README.md), plus shared [driver-launcher-sysroot](/quest/m2/driver-launcher-sysroot.md), [release-multi-workspace](/quest/m2/release-multi-workspace.md), and [release-api-diff](/quest/m2/release-api-diff.md).
-- [mir-vm](/quest/m2/mir-vm/README.md) (direct MIR VM and safe no-borrowck tier for `vango`), nightly/speculative `vango-*` tracks (`vango-elf-splicing`, `vango-surgical-overlay`, `vango-dedup-lib-test`, `vango-proc-macro-elision`, `vango-affected-tests`, `vango-tailscale-seeds`), and [nix-release-bridge](/quest/m2/nix-release-bridge.md).
+- [mir-vm](/quest/m2/mir-vm/README.md) (direct MIR VM and safe no-borrowck tier for `vango`), nightly/speculative `vango-*` tracks (`vango-elf-splicing`, `vango-surgical-overlay`, `vango-dedup-lib-test`, `vango-proc-macro-elision`, `vango-affected-tests`, `vango-tailscale-seeds`), and [nix-release-gap](/quest/m2/nix-release-gap.md).
 - Non-ABI FFI follow-ups (`ffi-callback-borrowed-object`, `ffi-disjoint-refmut-threads`, `ffi-hash-collection-eq`, `frame-delivery`, and waiting `private-field-value` on draft PR `#1133`).
 
 ## Plan
