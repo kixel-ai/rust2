@@ -39,8 +39,13 @@ pub struct Config {
 	pub jobs: Option<usize>,
 	pub rustc: PathBuf,
 	pub rustdoc: PathBuf,
+	/// `RUSTC_WORKSPACE_WRAPPER`, which may only name `clippy-driver`.
+	pub lint_driver: Option<PathBuf>,
 	/// `[profile]` tables, overriding the manifest's key by key.
 	pub profiles: Table,
+	/// Cargo's `[unstable] panic-abort-tests` switch, which lets tests keep a `panic = "abort"`
+	/// profile where rustc accepts unstable flags.
+	pub panic_abort_tests: bool,
 }
 
 /// One `[env]` entry.
@@ -107,6 +112,7 @@ impl Config {
 				"patch" => bail!("vango does not support `[patch]` in configuration; put it in the root manifest"),
 				"source" => bail!("vango does not support source replacement (`[source]`)"),
 				"registries" => registries(value)?,
+				"unstable" => config.unstable(value)?,
 				key if INERT.contains(&key) => {}
 				key => bail!("vango does not support the `{key}` configuration table"),
 			}
@@ -126,6 +132,16 @@ impl Config {
 				"rustc" => self.rustc = string_of(value, "build.rustc")?.into(),
 				"rustdoc" => self.rustdoc = string_of(value, "build.rustdoc")?.into(),
 				key => bail!("vango does not support `build.{key}`"),
+			}
+		}
+		Ok(())
+	}
+
+	fn unstable(&mut self, value: Value) -> Result<()> {
+		for (key, value) in table_of(value, "unstable")? {
+			match key.as_str() {
+				"panic-abort-tests" => self.panic_abort_tests = bool_of(value, "unstable.panic-abort-tests")?,
+				key => bail!("vango does not support `unstable.{key}`"),
 			}
 		}
 		Ok(())
@@ -184,7 +200,18 @@ impl Config {
 		if let Some(value) = var("RUSTDOC").or_else(|| var("CARGO_BUILD_RUSTDOC")) {
 			self.rustdoc = value.into();
 		}
-		for name in ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET"] {
+		if let Some(value) = var("RUSTC_WORKSPACE_WRAPPER").or_else(|| var("CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER")) {
+			let path = PathBuf::from(value);
+			// Another wrapper could write files or change results in ways no key can see.
+			if path.file_stem().and_then(|stem| stem.to_str()) != Some("clippy-driver") {
+				bail!(
+					"vango supports only `clippy-driver` as `RUSTC_WORKSPACE_WRAPPER`, not `{}`",
+					path.display()
+				);
+			}
+			self.lint_driver = Some(path);
+		}
+		for name in ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_TARGET"] {
 			if var(name).is_some() {
 				bail!("vango does not support `{name}`");
 			}
@@ -200,6 +227,13 @@ impl Config {
 		}
 		if let Some(value) = var("CARGO_BUILD_JOBS") {
 			self.jobs = Some(jobs(&Value::String(value))?);
+		}
+		if let Some(value) = var("CARGO_UNSTABLE_PANIC_ABORT_TESTS") {
+			self.panic_abort_tests = match value.as_str() {
+				"true" => true,
+				"false" => false,
+				_ => bail!("CARGO_UNSTABLE_PANIC_ABORT_TESTS must be `true` or `false`, not `{value}`"),
+			};
 		}
 		if let Some(value) = var("CARGO_BUILD_WARNINGS") {
 			self.deny_warnings = warnings(&value)?;
@@ -326,7 +360,6 @@ fn triple_env_name(triple: &str) -> String {
 	triple.replace('_', "-")
 }
 
-/// `CARGO_HOME`, defaulting to `~/.cargo`.
 /// `[registries]`: alternate registries are refused where a dependency names one, so only
 /// crates.io's protocol, which decides where its packages unpack, matters here.
 fn registries(value: Value) -> Result<()> {
@@ -351,6 +384,7 @@ fn sparse(protocol: &str) -> Result<()> {
 	Ok(())
 }
 
+/// `CARGO_HOME`, defaulting to `~/.cargo`.
 pub fn cargo_home() -> Option<PathBuf> {
 	var("CARGO_HOME")
 		.map(PathBuf::from)

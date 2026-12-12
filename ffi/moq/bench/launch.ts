@@ -1,4 +1,4 @@
-// Opens a URL in a headless Chromium or Firefox on a fresh profile, as browser.ts and
+// Opens a URL in a headless Chromium, Firefox, or WebKit on a fresh profile, as browser.ts and
 // caller/size.ts run their pages.
 
 import { mkdir } from "node:fs/promises";
@@ -15,6 +15,9 @@ export async function launch(browser: string, url: string, dir: string): Promise
 				return ["chromium", "--headless", "--no-sandbox", "--no-first-run", `--user-data-dir=${profile}`, url];
 			case "firefox":
 				return ["firefox", "--headless", "--no-remote", "--profile", profile, url];
+			// The `webkit-headless` the bench shell carries on Linux: Playwright's WPE build.
+			case "webkit":
+				return ["webkit-headless", url];
 			default:
 				throw new Error(`no browser ${browser}`);
 		}

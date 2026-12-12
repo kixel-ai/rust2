@@ -147,15 +147,15 @@ url = "https://github.com/DevinR528/cargo-sort/releases/download/v2.1.5/cargo-so
 url_api = "https://api.github.com/repos/DevinR528/cargo-sort/releases/assets/769403992"
 
 [[tools."github:kixel-ai/quest"]]
-version = "0.39.6"
+version = "0.39.7"
 backend = "github:kixel-ai/quest"
-specifiers = ["0.39.6"]
+specifiers = ["0.39.7"]
 
 [tools."github:kixel-ai/quest"."platforms.windows-x64"]
-checksum = "sha256:d37285dd4aace28d0d82d6a95486709a98879c3af2af235f05a9f301f3612dba"
+checksum = "sha256:e695b5a77bb5e74b43f749e7f558de862b03aa95615e66aa3076b288a7110d4d"
 checksum_source = "mise-versions"
-url = "https://github.com/kixel-ai/quest/releases/download/v0.39.6/quest-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/kixel-ai/quest/releases/assets/867731827"
+url = "https://github.com/kixel-ai/quest/releases/download/v0.39.7/quest-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/kixel-ai/quest/releases/assets/871168390"
 
 [[tools."github:obi1kenobi/cargo-semver-checks"]]
 version = "0.51.0"
@@ -244,9 +244,6 @@ strip_components = "1"
 [tools."http:mingw"."platforms.windows-x64"]
 checksum = "sha256:26788998d615856a915e1eeacb0854fce87bc608fa9a0c16f96bcbfdcf3415c0"
 url = "https://github.com/niXman/mingw-builds-binaries/releases/download/16.2.0-rt_v14-rev1/x86_64-16.2.0-release-posix-seh-ucrt-rt_v14-rev1.7z"
-
-
-
 
 [[tools."http:typescript"]]
 version = "7.0.2"

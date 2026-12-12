@@ -144,6 +144,9 @@ fn binary_prints_the_line() {
 	let output = std::process::Command::new(env!("CARGO_BIN_EXE_app")).output().unwrap();
 	assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), app::line());
 	assert_eq!(std::env::var("CARGO_BIN_EXE_app").unwrap(), env!("CARGO_BIN_EXE_app"));
+	// Cargo sets the scratch directory only while compiling the test.
+	assert!(!env!("CARGO_TARGET_TMPDIR").is_empty());
+	assert!(std::env::var_os("CARGO_TARGET_TMPDIR").is_none());
 }
 "#,
 	),
@@ -158,7 +161,7 @@ fn main() {
 	),
 	(
 		"macros/tests/expand.rs",
-		"#[test] fn expands() { assert_eq!(macros::answer!(), 42); }",
+		"#[test] fn expands() { assert_eq!(macros::answer!(), 42); let _ = helper::testing(); }",
 	),
 	(
 		"macros/Cargo.toml",
@@ -389,7 +392,11 @@ pub fn scrub(command: &mut Command) {
 		command.env_remove(name);
 	}
 	for (name, _) in std::env::vars() {
-		if name.starts_with("CARGO_PROFILE_") || name.starts_with("CARGO_PKG_") || name == "CARGO_MANIFEST_DIR" {
+		if name.starts_with("CARGO_PROFILE_")
+			|| name.starts_with("CARGO_PKG_")
+			|| name.starts_with("CARGO_UNSTABLE_")
+			|| name == "CARGO_MANIFEST_DIR"
+		{
 			command.env_remove(name);
 		}
 	}
