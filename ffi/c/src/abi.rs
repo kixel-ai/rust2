@@ -124,6 +124,8 @@ pub enum Ty {
 	Jni(Jni),
 	/// `std_ref`: a borrow C holds between calls, which only C's `_ref` twins take and return.
 	Ref,
+	/// `std_str_ref`: a `std_ref` of a `str`, checked to be UTF-8 once, as it is made.
+	StrRef,
 }
 
 /// A C function: its name, parameters, and return type.
@@ -268,24 +270,33 @@ pub fn holder(function: &Function, name: &str) -> String {
 	}
 }
 
-/// What a `_ref` twin returns as a `std_ref`: a borrow of object `i`'s value, or of the bytes
-/// of a `str` or `[u8]`.
+/// What a `_ref` twin takes or returns as a `std_ref`: a borrow of object `i`'s value, or of
+/// the bytes of a `str` or `[u8]`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lent {
 	Object(usize),
 	Bytes,
 }
 
+/// The C form of a borrow `ty` a `_ref` twin takes or returns: a `std_str_ref` for a `str`,
+/// whose type keeps a `&[u8]` from passing as one, else a `std_ref`.
+fn ref_ty(ty: &Type) -> Ty {
+	match ty {
+		Type::Ref(_, inner) if **inner == Type::Str => Ty::StrRef,
+		_ => Ty::Ref,
+	}
+}
+
 /// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
-/// an object it takes, its receiver's included, and returning one for the borrow it returns,
-/// so it takes the borrows other calls returned. Every other argument crosses as the
-/// function's own form passes it.
+/// an object it takes, its receiver's included, and for each `&str` or `&[u8]` the borrow it
+/// returns is lent from, and returning one for the borrow it returns, so it takes the borrows
+/// other calls returned. Every other argument crosses as the function's own form passes it.
 pub struct Twin {
 	pub export: Export,
 	/// The object of its receiver, if that crosses as a `std_ref`.
 	pub receiver: Option<usize>,
-	/// The object of each parameter that crosses as a `std_ref`, by its place.
-	pub params: Vec<Option<usize>>,
+	/// What each parameter that crosses as a `std_ref` borrows, by its place.
+	pub params: Vec<Option<Lent>>,
 	/// What it returns as a `std_ref`, and whether that is a `&mut`.
 	pub returns: Option<(crate::ir::Mutability, Lent)>,
 }
@@ -2000,10 +2011,20 @@ impl<'a> Abi<'a> {
 				}),
 			_ => None,
 		};
-		let params: Vec<Option<usize>> = (function.params.iter())
-			.map(|param| match &param.ty {
-				Type::Ref(_, inner) => match **inner {
-					Type::Object(i) if self.refable(i) => Some(i),
+		// A `&str` or `&[u8]` crosses as a `std_ref` only where what it returns borrows it:
+		// any other is used for the call alone, as the buffer its own form takes is. An
+		// interned one is `'static`, a leaked copy, which no buffer's borrow ends.
+		let mut params: Vec<Option<Lent>> = (function.params.iter().enumerate())
+			.map(|(n, param)| match &param.ty {
+				Type::Ref(m, inner) => match **inner {
+					Type::Object(i) if self.refable(i) => Some(Lent::Object(i)),
+					Type::Str | Type::Slice
+						if *m == Mutability::Not
+							&& !param.interned
+							&& function.lenders.contains(&crate::ir::Arg::Param(n)) =>
+					{
+						Some(Lent::Bytes)
+					}
 					_ => None,
 				},
 				_ => None,
@@ -2036,6 +2057,11 @@ impl<'a> Abi<'a> {
 			},
 			_ => None,
 		};
+		if returns.is_none() {
+			params
+				.iter_mut()
+				.for_each(|lent| _ = lent.take_if(|lent| *lent == Lent::Bytes));
+		}
 		// A lent handle stands for what it returns but where that is a `std_ref`, which only a
 		// handle's own borrow makes.
 		if (receiver.is_none() && params.iter().all(Option::is_none) && returns.is_none())
@@ -2058,17 +2084,18 @@ impl<'a> Abi<'a> {
 			let at = (call.params.iter())
 				.position(|(n, _)| *n == name)
 				.expect("a C parameter for each");
-			call.params[at].1 = Ty::Ref;
+			call.params[at].1 = ref_ty(&param.ty);
 		}
 		if returns.is_some() {
+			let ty = ref_ty(&function.ok);
 			match function.err {
 				Some(_) => {
 					let out = (call.params.iter_mut())
 						.find(|(n, _)| n == "out")
 						.expect("a fallible call writes its value out");
-					out.1 = Ty::Out(Box::new(Ty::Ref));
+					out.1 = Ty::Out(Box::new(ty));
 				}
-				None => call.ret = Ty::Ref,
+				None => call.ret = ty,
 			}
 		}
 		// A use of a borrow fails once what lent it moved on.
@@ -2437,6 +2464,8 @@ impl<'a> Abi<'a> {
 			"foreign_reader",
 			"buf_copy",
 			"buf_clone",
+			"buf_as_ref",
+			"str_as_ref",
 			"thread_wake",
 			"thread_drain",
 			"close_drain",

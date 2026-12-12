@@ -7,6 +7,8 @@ const MARK: u8 = 0x01;
 
 /// One root's spellings, each with its own token: raw, JSON-escaped (which differs only for a path with
 /// `\` or `"`), and dep-info-escaped (which differs only for a path with a space, as rustc writes `\ `).
+/// The canonical path's spellings follow under the same tokens, since a traced path resolved through
+/// `/proc` names the root with its symlinks resolved; expanding writes the raw spelling.
 struct Root {
 	/// The raw spelling's length, which orders nested roots.
 	len: usize,
@@ -28,19 +30,31 @@ impl Roots {
 		let mut roots: Vec<Root> = roots
 			.into_iter()
 			.filter_map(|(name, path)| {
-				let raw = path?.to_str()?.trim_end_matches(['/', '\\']);
+				let path = path?;
+				let raw = path.to_str()?.trim_end_matches(['/', '\\']);
 				if raw.is_empty() {
 					return None;
 				}
-				let json = serde_json::to_string(raw).expect("a string serializes");
 				let token = |kind: &str| [&[MARK], name.as_bytes(), kind.as_bytes(), &[MARK]].concat();
 				// Every root has every token, so another invocation's spelling always expands. Equal spellings
 				// normalize to the first.
-				let spellings = vec![
-					(raw.as_bytes().to_vec(), token("")),
-					(json.as_bytes()[1..json.len() - 1].to_vec(), token("/json")),
-					(raw.replace(' ', "\\ ").into_bytes(), token("/dep")),
-				];
+				let spell = |text: &str| {
+					let json = serde_json::to_string(text).expect("a string serializes");
+					[
+						(text.as_bytes().to_vec(), token("")),
+						(json.as_bytes()[1..json.len() - 1].to_vec(), token("/json")),
+						(text.replace(' ', "\\ ").into_bytes(), token("/dep")),
+					]
+				};
+				let mut spellings = spell(raw).to_vec();
+				if let Some(canonical) = path
+					.canonicalize()
+					.ok()
+					.and_then(|path| path.to_str().map(str::to_owned))
+					&& canonical != raw
+				{
+					spellings.extend(spell(&canonical));
+				}
 				Some(Root {
 					len: raw.len(),
 					spellings,

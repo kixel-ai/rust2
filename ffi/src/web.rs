@@ -1126,7 +1126,7 @@ impl<'a> Gen<'a> {
 			| Ty::Payload
 			| Ty::ForeignReader => l(3 * word, word),
 			// Three words, then its epoch's 64 bits, aligned to them on every target.
-			Ty::Ref => l((3 * word).next_multiple_of(8) + 8, 8),
+			Ty::Ref | Ty::StrRef => l((3 * word).next_multiple_of(8) + 8, 8),
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
 			Ty::Int(Int::U8 | Int::I8) => l(1, 1),
@@ -1297,6 +1297,7 @@ impl<'a> Gen<'a> {
 			| Ty::Payload
 			| Ty::ForeignReader
 			| Ty::Ref
+			| Ty::StrRef
 			| Ty::Duration
 			| Ty::U128 => None,
 			Ty::IpAddr(_) | Ty::SocketAddr(_) => None,

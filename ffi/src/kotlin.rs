@@ -1317,7 +1317,7 @@ impl<'a> Gen<'a> {
 		arg.native.push(native.to_string());
 		match c {
 			Ty::Slot(_) => unreachable!("a setter passes its slot itself"),
-			Ty::Ref => unreachable!("only C's `_ref` twins take a `std_ref`"),
+			Ty::Ref | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
 			Ty::Bool => {
 				arg.exprs.push(e.to_string());
 				arg.rust_args.push(p);
@@ -4903,7 +4903,7 @@ fn settable(bare: &str) -> String {
 fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 	match c {
 		Ty::Slot(_) => ("jlong", "Long"),
-		Ty::Ref => unreachable!("only C's `_ref` twins take a `std_ref`"),
+		Ty::Ref | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
 		Ty::Struct(_) | Ty::In(_) if opaque_of(abi, c).is_some_and(|o| one_word(&o)) => ("jlong", "Long"),
 		Ty::Void => ("()", "Unit"),
 		Ty::Bool => ("jboolean", "Boolean"),

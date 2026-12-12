@@ -100,8 +100,9 @@ declare -A scope=(
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
-    # ts's tests take their steps from rust2-step, as ffi's do.
-    [ts]="^(nightly/(ts|driver)/|step/|$nightly)"
+    # ts's tests take their steps from rust2-step, as ffi's do, and build zlib-rs's WASM module with
+    # rust2-ffi, rust2-c, and its std.
+    [ts]="^(nightly/(ts|driver|extract)/|ffi/(Cargo\.toml$|c/|ir/|src/|runtime/|std/|release/std\.json$)|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release vango ir c step driver ffi ts)

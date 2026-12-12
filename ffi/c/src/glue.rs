@@ -485,6 +485,7 @@ pub fn rs(ty: &Ty) -> String {
 		Ty::Future(_) => "*mut rt::Future".to_string(),
 		Ty::Waker => "rt::Waker".to_string(),
 		Ty::Ref => "rt::Ref".to_string(),
+		Ty::StrRef => "rt::StrRef".to_string(),
 		Ty::ForeignFuture => "rt::ForeignFuture".to_string(),
 		Ty::PayloadFuture => "PayloadFuture".to_string(),
 		Ty::Payload => "Payload".to_string(),
@@ -1803,6 +1804,12 @@ impl Gen<'_> {
 		));
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_clone(buf: rt::Buf) -> rt::Buf {{\n\tunsafe {{ buf.share(\"{p}_buf_clone\") }}\n}}\n"
+		));
+		self.line(format!(
+			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::Ref {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
+		));
+		self.line(format!(
+			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_str_as_ref(buf: rt::Buf) -> rt::StrRef {{\n\tunsafe {{ buf.lend_str(\"{p}_str_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
 			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_ref_bytes(borrowed: rt::Ref, status: *mut i32) -> rt::Buf {{\n\tlet w = \"{p}_ref_bytes\";\n\tmatch unsafe {{ rt::ref_bytes(borrowed, w) }} {{\n\t\tOk(copy) => copy,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, w) }},\n\t}}\n}}\n"
@@ -3227,10 +3234,20 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			),
 			(None, None) => (self.abi.export(function, owner.as_ref().map(|(ty, _)| *ty)), None),
 		};
-		// The borrowed objects a twin takes as `std_ref`s, whose use may fail.
+		// The borrows a twin takes as `std_ref`s, whose use may fail.
 		let refs: Vec<Type> = (twin.iter())
-			.flat_map(|twin| twin.receiver.iter().chain(twin.params.iter().flatten()))
-			.flat_map(|&i| [Mutability::Not, Mutability::Mut].map(|m| Type::Ref(m, Box::new(Type::Object(i)))))
+			.flat_map(|twin| {
+				let receiver = twin.receiver.map(abi::Lent::Object);
+				receiver.into_iter().chain(twin.params.iter().flatten().copied())
+			})
+			.flat_map(|lent| match lent {
+				abi::Lent::Object(i) => [Mutability::Not, Mutability::Mut]
+					.map(|m| Type::Ref(m, Box::new(Type::Object(i))))
+					.to_vec(),
+				abi::Lent::Bytes => [Type::Str, Type::Slice]
+					.map(|ty| Type::Ref(Mutability::Not, Box::new(ty)))
+					.to_vec(),
+			})
 			.collect();
 		let name = export.call.name.clone();
 		let status = export.call.status();
@@ -3454,9 +3471,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					}
 					let at = twin.as_ref().and_then(|twin| twin.params[n]);
 					let made = match (&param.ty, held_object) {
-						(Type::Ref(m, _), _) if let Some(j) = at => {
-							self.held(j, *m, &format!("p{n}"), &format!("a{n}"))
-						}
+						(Type::Ref(m, inner), _) if let Some(lent) = at => match lent {
+							abi::Lent::Object(j) => self.held(j, *m, &format!("p{n}"), &format!("a{n}")),
+							abi::Lent::Bytes => self.held_bytes(inner, &format!("p{n}"), &format!("a{n}")),
+						},
 						(Type::Object(j), Some(_)) if self.ends(function, *j) => {
 							ended.push(format!(
 								"unsafe {{ rt::Object::<{}>::end(p{n}) }};",
@@ -3870,17 +3888,34 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("{binding} {local} = {held};"), pass)
 	}
 
+	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_ref` `c`,
+	/// borrowed into `local`: the statement binding it, and the expression passing it.
+	fn held_bytes(&self, ty: &Type, c: &str, local: &str) -> (String, String, String) {
+		let used = match ty {
+			Type::Str => "UsedStr",
+			_ => "UsedBytes",
+		};
+		let held = self.checked(&format!("unsafe {{ rt::{used}::of({c}, w) }}"));
+		(String::new(), format!("let {local} = {held};"), format!("&*{local}"))
+	}
+
 	/// The statements handing a twin's call's `result`, a borrow, to C as the `std_ref` its
 	/// lenders name: returned, or for a fallible call, written through `out`.
 	fn lent(&self, function: &Function, twin: &TwinAt, (m, lent): (Mutability, abi::Lent)) -> String {
 		let objects = &self.abi.api.objects;
-		// Each lender's local, the object it holds, and how it lent.
-		let lenders: Vec<(String, usize, Mutability)> = (function.lenders.iter())
+		let sync = |lent: abi::Lent| match lent {
+			abi::Lent::Object(i) => objects[i].sync,
+			abi::Lent::Bytes => true,
+		};
+		// Each lender's local, whether what it holds is `Sync`, and how it lent.
+		let lenders: Vec<(String, bool, Mutability)> = (function.lenders.iter())
 			.map(|arg| match arg {
 				Arg::Receiver => (
 					"a_self".to_string(),
-					twin.receiver
-						.expect("a twin returns a borrow of what it takes as a std_ref"),
+					objects[twin
+						.receiver
+						.expect("a twin returns a borrow of what it takes as a std_ref")]
+					.sync,
 					receiver_mutability(function.receiver.expect("a method lends its receiver")),
 				),
 				Arg::Param(n) => {
@@ -3889,7 +3924,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					};
 					(
 						format!("a{n}"),
-						twin.params[*n].expect("a twin returns a borrow of what it takes as a std_ref"),
+						sync(twin.params[*n].expect("a twin returns a borrow of what it takes as a std_ref")),
 						*m,
 					)
 				}
@@ -3897,9 +3932,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			})
 			.collect();
 		let lends: Vec<String> = (lenders.iter())
-			.map(|(local, i, m)| match m {
+			.map(|(local, sync, m)| match m {
 				Mutability::Not => format!("{local}.lends()"),
-				Mutability::Mut => format!("{local}.lends_mut({})", !objects[*i].sync),
+				Mutability::Mut => format!("{local}.lends_mut({})", !sync),
 			})
 			.collect();
 		let lends = lends.join(", ");
@@ -3915,10 +3950,15 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			(abi::Lent::Object(i), Mutability::Not) if !objects[i].sync => {
 				// Acting as the thread that made it, where its lenders are `Send` and none
 				// is `Sync`, so their locks keep it on one thread.
-				let send = lenders.iter().all(|(_, j, _)| !objects[*j].sync);
+				let send = lenders.iter().all(|(_, sync, _)| !sync);
 				format!("rt::Ref::new_local(p, n, &[{lends}], {send})")
 			}
 			_ => format!("rt::Ref::new(p, n, &[{lends}])"),
+		};
+		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is.
+		let (carrier, made) = match &function.ok {
+			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", format!("rt::StrRef {{ bytes: {made} }}")),
+			_ => ("rt::Ref", made),
 		};
 		let made = format!("let n: usize = {len};\n\tlet p: *const ::std::ffi::c_void = {ptr};\n\t{made}");
 		match &function.err {
@@ -3933,7 +3973,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					),
 				};
 				format!(
-					"match result {{\n\t\tOk(v) => {{\n\t\t\tlet made = {{ {made} }};\n\t\t\tunsafe {{ rt::write::<rt::Ref>(out.cast(), || made) }};\n\t\t\ttrue\n\t\t}}\n\t\t{error},\n\t}}"
+					"match result {{\n\t\tOk(v) => {{\n\t\t\tlet made = {{ {made} }};\n\t\t\tunsafe {{ rt::write::<{carrier}>(out.cast(), || made) }};\n\t\t\ttrue\n\t\t}}\n\t\t{error},\n\t}}"
 				)
 			}
 		}
@@ -4021,7 +4061,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 /// Where a `_ref` twin takes and returns `std_ref`s, as [`abi::Twin`] says.
 struct TwinAt {
 	receiver: Option<usize>,
-	params: Vec<Option<usize>>,
+	params: Vec<Option<abi::Lent>>,
 	returns: Option<(Mutability, abi::Lent)>,
 }
 

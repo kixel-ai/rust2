@@ -116,17 +116,17 @@ class SelectTests(unittest.TestCase):
         for paths, expected in (
             (["nightly/ts/src/lib.rs"], ["lint", "quest", "ts"]),
             (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
-            (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
+            (["ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
             # rust2-c embeds rust2-std's ABI and manifest, and std.json's versions.
-            (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "ffi"]),
-            (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/release/std.json"], ["lint", "quest", "package", "c", "ffi"]),
+            (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "ffi", "ts"]),
+            (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi", "ts"]),
+            (["ffi/release/std.json"], ["lint", "quest", "package", "c", "ffi", "ts"]),
             # The drivers build the stable workspace's rust2-ir, rust2-c, and rust2-step by path,
             # and rust2-c builds rust2-ir.
-            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "ffi"]),
-            (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "ffi"]),
+            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "ffi", "ts"]),
+            (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "ffi", "ts"]),
             # std.h and std.hpp are rust2-c's, and the C std package's.
-            (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "ffi"]),
+            (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "ffi", "ts"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
@@ -147,10 +147,10 @@ class SelectTests(unittest.TestCase):
             (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "c", "ffi"]),
             (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "c", "ffi"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi"]),
-            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi"]),
-            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi", "ts"]),
+            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi", "ts"]),
             (["nightly/ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
             with self.subTest(paths=paths):
@@ -190,14 +190,14 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE])
-        # rust2-std is under ffi/, whose package fingerprints it, but no driver loads it.
+        # rust2-std is under ffi/, whose package fingerprints it, and ts's WASM module builds on it.
         self.change("ffi/std/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
+        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "ts"])
         self.reset()
         for path, expected in (
             ("vango/crates/vangod/tests/new.rs", STABLE),
             ("release/src/bin/tool.rs", STABLE),
-            ("ffi/std/README.md", [*STABLE, "ffi"]),
+            ("ffi/std/README.md", [*STABLE, "ffi", "ts"]),
         ):
             with self.subTest(path=path):
                 self.add(path)
@@ -287,8 +287,8 @@ class SelectTests(unittest.TestCase):
 
     def test_paths_take_a_status(self):
         for line, expected in (
-            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
-            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
+            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi", "ts"]),
+            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi", "ts"]),
             ("A\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
             ("D\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
         ):

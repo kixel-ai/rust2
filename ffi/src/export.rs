@@ -296,12 +296,13 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 	}
 	// Why a borrow of `ty` crosses as no `std_ref`, if it does not.
 	let unref = |ty: &ir::Type| match ty {
-		ir::Type::Ref(_, inner) => match **inner {
+		ir::Type::Ref(m, inner) => match **inner {
 			ir::Type::Object(i) => {
 				(abi.unrefable(i)).map(|why| format!("`{}` is {why}", abi.api.objects[i].shown[1..].join("::")))
 			}
-			ir::Type::Str => Some("text has no lender node yet".to_string()),
-			_ => Some("only an object's does".to_string()),
+			ir::Type::Str | ir::Type::Slice if *m == ir::Mutability::Not => None,
+			ir::Type::Str | ir::Type::Slice => Some("a buffer lends no `&mut`".to_string()),
+			_ => Some("only an object's, a `&str`'s, or a `&[u8]`'s does".to_string()),
 		},
 		_ => Some("only an object's borrow does".to_string()),
 	};
@@ -323,7 +324,16 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 				};
 				("self", why)
 			}
-			ir::Arg::Param(n) => (function.params[*n].name.as_str(), unref(&function.params[*n].ty)),
+			ir::Arg::Param(n) => {
+				let param = &function.params[*n];
+				let why = match param.interned {
+					true => Some(
+						"an interned `&str` or `&[u8]` is a leaked copy, which no buffer's borrow ends".to_string(),
+					),
+					false => unref(&param.ty),
+				};
+				(param.name.as_str(), why)
+			}
 			ir::Arg::Unpassed => return Some("it borrows an input C does not pass".to_string()),
 		};
 		if let Some(why) = why {
