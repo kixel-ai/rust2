@@ -4002,7 +4002,13 @@ fn clock_web() -> &'static ClockWeb {
 			&dir.join("tsconfig.json"),
 			TSCONFIG.replace(files, r#""include": ["clock.ts", "web/*.ts"],"#),
 		);
-		replayed("tsc/web-clock", &[&dir], Command::new("tsc").arg("-p").arg(&dir), true, false);
+		replayed(
+			"tsc/web-clock",
+			&[&dir],
+			Command::new("tsc").arg("-p").arg(&dir),
+			true,
+			false,
+		);
 		ClockWeb {
 			dir,
 			wasm: target.join(WEB).join("debug").join("clock.wasm"),
@@ -4427,10 +4433,7 @@ fn clock_browsers() {
 			.arg("-"));
 		let line = String::from_utf8_lossy(&output.stdout);
 		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
-		assert!(
-			ran["ok"] == true && ran["stdout"] == "ok\n",
-			"{browser}'s clock: {ran}"
-		);
+		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s clock: {ran}");
 	}
 }
 

@@ -341,7 +341,9 @@ const C_EXPORT: &str = "#[cfg_attr(rust2_ffi_c_abi, unsafe(no_mangle))]\n";
 /// enters the web module's clock, until the call returns, on the web.
 fn export_macro(clock: bool) -> String {
 	let body = match clock {
-		true => "{\n\t\t\t#[cfg(all(feature = \"web\", target_arch = \"wasm32\"))]\n\t\t\tlet _clock = crate::web::clock();\n\t\t\t$body\n\t\t}",
+		true => {
+			"{\n\t\t\t#[cfg(all(feature = \"web\", target_arch = \"wasm32\"))]\n\t\t\tlet _clock = crate::web::clock();\n\t\t\t$body\n\t\t}"
+		}
 		false => "$body",
 	};
 	format!(
@@ -1008,7 +1010,10 @@ impl Crate<'_> {
 		modules.extend(node.as_ref().map(|node| (node.glue.as_str(), &["node"][..])));
 		output.file(&out.join("exports.txt"), &exports(&modules));
 		output.file(&out.join("Cargo.toml"), &manifest("0.0.0"));
-		output.file(&out.join("src/lib.rs"), &unwinding(&generator.out, &generator.unwind, generator.clock));
+		output.file(
+			&out.join("src/lib.rs"),
+			&unwinding(&generator.out, &generator.unwind, generator.clock),
+		);
 		output.file(&out.join("build.rs"), &build(self.abi.api));
 		output.file(&out.join("include").join(format!("{}.h", self.abi.prefix)), &header);
 		// rust2-std's headers, which the C and C++ packages depend on, and every other
