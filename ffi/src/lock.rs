@@ -363,6 +363,17 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 					.to_string(),
 			);
 		}
+		if ours.refs != theirs.refs {
+			let refs = |refs: &str| match refs {
+				"" => "nothing".to_string(),
+				refs => refs.to_string(),
+			};
+			changes.push(format!(
+				"what crosses as a std_ref: {}, and now {}",
+				refs(&ours.refs),
+				refs(&theirs.refs)
+			));
+		}
 		if ours.c != theirs.c {
 			let mut renamed = format!("its C name `{}` is now `{}`", ours.c, theirs.c);
 			if let Some(other) = now.named(&ours.c) {
@@ -438,6 +449,9 @@ enum Item<'a> {
 	Callback(usize),
 	Function(&'a Function),
 	Constant(&'a Constant),
+	/// A C function only a `std_ref` makes: a `_ref` twin, or an object's `as_ref` or
+	/// `as_mut`, whose item reports any other change.
+	Ref,
 }
 
 struct Entry<'a> {
@@ -450,6 +464,8 @@ struct Entry<'a> {
 	on: On,
 	/// A method's type's key.
 	owner: Option<String>,
+	/// For a `_ref` twin, which of its arguments and return cross as a `std_ref`.
+	refs: String,
 }
 
 /// An API's items, each by its key: its kind and Rust path with its instance's arguments.
@@ -548,7 +564,26 @@ impl<'a> Index<'a> {
 			};
 			for method in methods {
 				let c = abi.export(method, Some(&owner)).call.name;
-				entries.insert(function_key(method), Entry::function(method, c, Some(key.clone())));
+				let entry = Entry::function(method, c, Some(key.clone()));
+				entries.extend(Entry::twin(abi, method, Some(&owner), &entry));
+				entries.insert(function_key(method), entry);
+			}
+			// A borrow of an owned handle, as a `_ref` twin takes it.
+			if let Item::Object(i) = item
+				&& abi.refable(i)
+			{
+				for made in ["as_ref", "as_mut"] {
+					let entry = Entry {
+						item: Item::Ref,
+						what: format!("fn `{}` of type `{}`", made, shown(path)),
+						c: crate::abi::join(&c, made),
+						span,
+						on,
+						owner: Some(key.clone()),
+						refs: String::new(),
+					};
+					entries.insert(format!("{key} / {made}"), entry);
+				}
 			}
 			let what = format!("{kind} `{}`", shown(path));
 			entries.insert(
@@ -560,6 +595,7 @@ impl<'a> Index<'a> {
 					span,
 					on,
 					owner: None,
+					refs: String::new(),
 				},
 			);
 		}
@@ -571,13 +607,16 @@ impl<'a> Index<'a> {
 				span: callback.span,
 				on: callback.on,
 				owner: None,
+				refs: String::new(),
 			};
 
 			entries.insert(type_key(&callback.path), entry);
 		}
 		for function in &api.functions {
 			let c = abi.export(function, None).call.name;
-			entries.insert(function_key(function), Entry::function(function, c, None));
+			let entry = Entry::function(function, c, None);
+			entries.extend(Entry::twin(abi, function, None, &entry));
+			entries.insert(function_key(function), entry);
 		}
 		for constant in &api.constants {
 			let entry = Entry {
@@ -587,6 +626,7 @@ impl<'a> Index<'a> {
 				span: constant.span,
 				on: constant.on,
 				owner: None,
+				refs: String::new(),
 			};
 			entries.insert(format!("const {}", shown(&constant.path)), entry);
 		}
@@ -710,7 +750,31 @@ impl<'a> Entry<'a> {
 			span: function.span,
 			on: function.on,
 			owner,
+			refs: String::new(),
 		}
+	}
+
+	/// The `_ref` twin of `function`, whose entry is `of`, if it has one.
+	fn twin(abi: &Abi<'_>, function: &'a Function, owner: Option<&Ty>, of: &Self) -> Option<(String, Self)> {
+		let twin = abi.twin(function, owner)?;
+		let call = twin.export.call;
+		let mut refs: Vec<&str> = (call.params.iter())
+			.filter(|(_, ty)| *ty == Ty::Ref)
+			.map(|(name, _)| name.as_str())
+			.collect();
+		if call.ret == Ty::Ref || call.params.iter().any(|(_, ty)| *ty == Ty::Out(Box::new(Ty::Ref))) {
+			refs.push("what it returns");
+		}
+		let entry = Self {
+			item: Item::Ref,
+			what: format!("the `_ref` twin of {}", of.what),
+			c: call.name,
+			span: of.span,
+			on: of.on,
+			owner: of.owner.clone(),
+			refs: refs.join(", "),
+		};
+		Some((format!("{} / _ref", function_key(function)), entry))
 	}
 }
 
@@ -956,6 +1020,7 @@ fn changed(base: &Index<'_>, now: &Index<'_>, maps: &Maps, ours: &Item<'_>, thei
 				));
 			}
 		}
+		(Item::Ref, Item::Ref) => {}
 		_ => changes.push("it is another kind of item".to_string()),
 	}
 	changes
@@ -1058,6 +1123,8 @@ mod tests {
 				derefs: 0,
 				leaf: false,
 				ties: false,
+				lenders: Vec::new(),
+				strict: false,
 				access: Access::Call,
 				instance: None,
 				home: Home {
@@ -1301,13 +1368,14 @@ mod tests {
 	}
 
 	/// A method whose JVM name moves past `Object`'s `wait(long)` moves again once a method
-	/// added before it takes that name, which only the JVM name the lock records reports.
+	/// added before it takes that name, which only the JVM name the lock records reports. They
+	/// take `self`, as a borrow's `_ref` twin of `wait_` would take `wait`'s C twin's name.
 	#[test]
 	fn a_jvm_rename_breaks() {
 		let method = |name: &str| Function {
 			path: vec!["lock".into(), "Store".into(), name.into()],
 			shown: vec!["lock".into(), "Store".into(), name.into()],
-			receiver: Some(crate::ir::Receiver::Ref),
+			receiver: Some(crate::ir::Receiver::Owned),
 			params: vec![crate::ir::Param {
 				name: "ms".into(),
 				ty: Type::Int(Int::I64),
@@ -1511,6 +1579,74 @@ mod tests {
 		now.functions[0].err = Some(Type::Object(0));
 		assert!(trap(breaks(&base, 0, &now, "lock")));
 		assert!(!trap(breaks(&base, crate::abi::RULES, &now, "lock")));
+	}
+
+	/// A `_ref` twin and `<T>_as_ref` depend on facts of the object and the lenders, so an
+	/// edit that deletes them or moves what crosses as a `std_ref` breaks.
+	#[test]
+	fn a_lost_or_reshaped_twin_breaks() {
+		let mut base = api();
+		let mut book = object("Book");
+		let mut pick = base.functions[0].clone();
+		pick.path = vec!["lock".into(), "Book".into(), "pick".into()];
+		pick.shown = pick.path.clone();
+		pick.receiver = Some(crate::ir::Receiver::Ref);
+		pick.params = vec![crate::ir::Param {
+			name: "key".into(),
+			ty: Type::Ref(crate::ir::Mutability::Not, Box::new(Type::Str)),
+			interned: false,
+		}];
+		pick.ok = Type::Ref(crate::ir::Mutability::Not, Box::new(Type::Object(0)));
+		pick.lenders = vec![crate::ir::Arg::Receiver];
+		book.methods.push(pick);
+		base.objects.push(book);
+		let whats = |found: Vec<Break>| found.into_iter().map(|b| b.what).collect::<Vec<_>>();
+		assert!(whats(breaks(&base, crate::abi::RULES, &base, "lock")).is_empty());
+
+		let mut copied = base.clone();
+		copied.objects[0].copy = true;
+		let found = whats(breaks(&base, crate::abi::RULES, &copied, "lock"));
+		for lost in [
+			"fn `as_ref` of type `lock::Book`: it is removed",
+			"the `_ref` twin of fn `lock::Book::pick`: it is removed",
+		] {
+			assert!(found.iter().any(|w| w.contains(lost)), "{found:?}");
+		}
+
+		let mut widened = base.clone();
+		widened.objects[0].methods[0].lenders.push(crate::ir::Arg::Param(0));
+		let found = whats(breaks(&base, crate::abi::RULES, &widened, "lock"));
+		assert!(
+			found
+				.iter()
+				.any(|w| w.contains("what crosses as a std_ref: self, what it returns, and now self")),
+			"{found:?}"
+		);
+	}
+
+	/// A method named as a std trait's function steps past it, and its `_ref` twin past the
+	/// trait's twin, while the type keeps its name.
+	#[test]
+	fn a_trait_twin_keeps_its_type_s_name() {
+		let mut api = api();
+		let mut logger = object("Logger");
+		logger.traits.debug = true;
+		let mut debug = api.functions[0].clone();
+		debug.path = vec!["lock".into(), "Logger".into(), "debug".into()];
+		debug.shown = debug.path.clone();
+		debug.receiver = Some(crate::ir::Receiver::Ref);
+		logger.methods.push(debug);
+		api.objects.push(logger);
+		let abi = Abi::new(&api, "lock");
+		assert_eq!(abi.object(0), "lock_Logger");
+		let owner = Ty::Handle {
+			name: abi.object(0),
+			constant: false,
+		};
+		let method = &api.objects[0].methods[0];
+		let twin = abi.twin(method, Some(&owner)).expect("a twin of a `&self` method");
+		assert_eq!(abi.export(method, Some(&owner)).call.name, "lock_Logger_debug_2");
+		assert_eq!(twin.export.call.name, "lock_Logger_debug_2_ref");
 	}
 
 	#[test]

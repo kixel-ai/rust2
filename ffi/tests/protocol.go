@@ -30,12 +30,12 @@ func text(s string) std.Str {
 
 // A failed check's message, after the function's name, and the status it names.
 var statuses = []struct{ text, name string }{
-	{"a handle a call lent is borrowed exclusively or moved out", "lent"},
+	{"a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one", "lent"},
 	{"a handle's value was moved out", "moved"},
 	{"a handle is borrowed exclusively", "exclusive"},
 	{"a handle is already borrowed", "borrowed"},
 	{"a handle is borrowed on another thread", "thread"},
-	{"a handle lent from another is invalid", "outlived"},
+	{"a handle or borrow lent from another is invalid", "outlived"},
 	{"a value that is not Send is used on another thread", "not_send"},
 }
 

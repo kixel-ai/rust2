@@ -637,6 +637,16 @@ pub struct Function {
 	/// exclusive lend returned fails it, since its borrow is the lend's.
 	#[serde(default)]
 	pub ties: bool,
+	/// The arguments what it returns borrows from, as rustc's region constraints relate their
+	/// lifetimes to the return's: those whose borrows outlive a lifetime it names. Empty for
+	/// a return borrowing nothing, or only `'static`. A baseline written before it has none.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub lenders: Vec<Arg>,
+	/// Whether only C's `std_ref` carries it: it returns a borrow of an object that is not
+	/// `Clone` that no handle lent from its receiver alone stands for, so a binding still on
+	/// lent handles refuses it. A baseline written before it has none.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub strict: bool,
 	/// What it reads: Rust's function, a field it reads or writes, or a constant named as it is.
 	pub access: Access,
 	/// The instance it is, if a type parameter exports at several.
@@ -764,6 +774,18 @@ pub enum TaskKind {
 	/// A reference to an object made from a `Waker` by its associated function `make`, which
 	/// the future makes from its waker at each poll and keeps until the next.
 	Made { object: usize, make: String },
+}
+
+/// An argument of a call, which what it returns may borrow from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Arg {
+	/// Its `self`.
+	Receiver,
+	/// Its parameter at this place among [`Function::params`].
+	Param(usize),
+	/// An argument C does not pass, such as a `()` or a task's context, which lends nothing
+	/// C holds.
+	Unpassed,
 }
 
 /// How a method takes `self`.
@@ -1198,6 +1220,8 @@ impl Function {
 			leaf: false,
 			derefs: 0,
 			ties: false,
+			lenders: Vec::new(),
+			strict: false,
 			access: Access::Call,
 			instance: None,
 			home: Home {

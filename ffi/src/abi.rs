@@ -22,7 +22,7 @@ use rust2_ir::SourceSpan;
 
 use crate::ir::{
 	Access, Api, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability, On,
-	Order, Param, Receiver, Type,
+	Order, Param, Read, Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
@@ -122,6 +122,8 @@ pub(crate) enum Ty {
 	Data,
 	/// A JNI value's pointer, a `JNIEnv *` or a `jobject`, which only Kotlin's glue passes.
 	Jni(Jni),
+	/// `std_ref`: a borrow C holds between calls, which only C's `_ref` twins take and return.
+	Ref,
 }
 
 /// A C function: its name, parameters, and return type.
@@ -266,6 +268,28 @@ pub(crate) fn holder(function: &Function, name: &str) -> String {
 	}
 }
 
+/// What a `_ref` twin returns as a `std_ref`: a borrow of object `i`'s value, or of the bytes
+/// of a `str` or `[u8]`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Lent {
+	Object(usize),
+	Bytes,
+}
+
+/// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
+/// an object it takes, its receiver's included, and returning one for the borrow it returns,
+/// so it takes the borrows other calls returned. Every other argument crosses as the
+/// function's own form passes it.
+pub(crate) struct Twin {
+	pub(crate) export: Export,
+	/// The object of its receiver, if that crosses as a `std_ref`.
+	pub(crate) receiver: Option<usize>,
+	/// The object of each parameter that crosses as a `std_ref`, by its place.
+	pub(crate) params: Vec<Option<usize>>,
+	/// What it returns as a `std_ref`, and whether that is a `&mut`.
+	pub(crate) returns: Option<(crate::ir::Mutability, Lent)>,
+}
+
 /// The C side of an exported function.
 pub(crate) struct Export {
 	/// The function itself: for a future, the call that makes it.
@@ -392,10 +416,13 @@ pub(crate) const STATUSES: [(&str, &str); 7] = [
 	("exclusive", "another call or future borrows the value exclusively"),
 	("borrowed", "another call or future borrows the value"),
 	("thread", "a value that is not Sync is borrowed on another thread"),
-	("lent", "a handle a call lent is borrowed exclusively or moved out"),
+	(
+		"lent",
+		"a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
+	),
 	(
 		"outlived",
-		"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since",
+		"a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since",
 	),
 	(
 		"not_send",
@@ -1839,6 +1866,132 @@ impl<'a> Abi<'a> {
 		}
 	}
 
+	/// Whether a borrow of object `i` crosses a `_ref` twin as a `std_ref`: its value is
+	/// Rust's own, not another crate's held erased, and `Send`; it lends no value holding an
+	/// exclusive lend, whose handle alone gives it back; and it is not `Copy`, whose borrow
+	/// crosses as its copy.
+	pub(crate) fn refable(&self, i: usize) -> bool {
+		self.unrefable(i).is_none()
+	}
+
+	/// Why a borrow of object `i` crosses a `_ref` twin as no `std_ref`, if it does not: see
+	/// [`Self::refable`].
+	pub(crate) fn unrefable(&self, i: usize) -> Option<&'static str> {
+		let object = &self.api.objects[i];
+		match () {
+			_ if object.opaque.is_some() => Some("another crate's value held erased"),
+			_ if !object.send => Some("not Send"),
+			_ if object.copy => Some("Copy, so its borrow crosses as its copy"),
+			_ if self.held[i] => Some("a lender of a value holding an exclusive lend"),
+			_ => None,
+		}
+	}
+
+	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
+	/// it takes or returns a borrow a `std_ref` carries: a synchronous call that runs on its
+	/// caller's thread and lends nothing it holds past the call but what it returns.
+	pub(crate) fn twin(&self, function: &Function, owner: Option<&Ty>) -> Option<Twin> {
+		if function.future || function.jni() || function.lends_mut || function.holds || function.task.is_some() {
+			return None;
+		}
+		let mut export = self.export(function, owner);
+		if export.homed {
+			return None;
+		}
+		let receiver = match (function.receiver, owner) {
+			(Some(Receiver::Ref | Receiver::Mut), Some(Ty::Handle { name, .. })) => (self.types_named(name).iter())
+				.find_map(|ty| match ty {
+					Type::Object(i) if self.refable(*i) => Some(*i),
+					_ => None,
+				}),
+			_ => None,
+		};
+		let params: Vec<Option<usize>> = (function.params.iter())
+			.map(|param| match &param.ty {
+				Type::Ref(_, inner) => match **inner {
+					Type::Object(i) if self.refable(i) => Some(i),
+					_ => None,
+				},
+				_ => None,
+			})
+			.collect();
+		// A borrow it returns is a `std_ref` where it borrows from arguments and each is one,
+		// whose lender it names; a `'static` borrow names none, so it crosses as before. So
+		// does a packed struct's unaligned field, which its getter reads out into a temporary
+		// no borrow outlives.
+		let unaligned = matches!(
+			function.access,
+			Access::Field {
+				read: Read::Copy | Read::Take,
+				through: false,
+				..
+			}
+		);
+		let lent = !unaligned
+			&& !function.lenders.is_empty()
+			&& (function.lenders.iter()).all(|arg| match arg {
+				crate::ir::Arg::Receiver => receiver.is_some(),
+				crate::ir::Arg::Param(n) => params[*n].is_some(),
+				crate::ir::Arg::Unpassed => false,
+			});
+		let returns = match &function.ok {
+			Type::Ref(m, inner) if lent => match **inner {
+				Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
+				Type::Str | Type::Slice => Some((*m, Lent::Bytes)),
+				_ => None,
+			},
+			_ => None,
+		};
+		// A lent handle stands for what it returns but where that is a `std_ref`, which only a
+		// handle's own borrow makes.
+		if (receiver.is_none() && params.iter().all(Option::is_none) && returns.is_none())
+			|| (function.lends && returns.is_none())
+		{
+			return None;
+		}
+		let call = &mut export.call;
+		call.name = join(&call.name, "ref");
+		if receiver.is_some() {
+			call.params[0].1 = Ty::Ref;
+		}
+		for (param, _) in function
+			.params
+			.iter()
+			.zip(&params)
+			.filter(|(_, object)| object.is_some())
+		{
+			let name = escape(&param.name);
+			let at = (call.params.iter())
+				.position(|(n, _)| *n == name)
+				.expect("a C parameter for each");
+			call.params[at].1 = Ty::Ref;
+		}
+		if returns.is_some() {
+			match function.err {
+				Some(_) => {
+					let out = (call.params.iter_mut())
+						.find(|(n, _)| n == "out")
+						.expect("a fallible call writes its value out");
+					out.1 = Ty::Out(Box::new(Ty::Ref));
+				}
+				None => call.ret = Ty::Ref,
+			}
+		}
+		// A use of a borrow fails once what lent it moved on.
+		if call.status().is_none() {
+			call.params.push((
+				beside(function, &[], "status".to_string()),
+				Ty::Out(Box::new(Ty::Status)),
+			));
+		}
+		Some(Twin {
+			export,
+			receiver,
+			params,
+			returns,
+		})
+	}
+
 	/// Whether a value of `ty` holds a handle that is not `Send`, its own or one its records
 	/// and enums hold, so a call making one without taking one runs on a home.
 	pub(crate) fn unsent(&self, ty: &Type) -> bool {
@@ -2179,6 +2332,7 @@ impl<'a> Abi<'a> {
 			"status_holder",
 			"buf",
 			"buf_free",
+			"ref_bytes",
 			"u128",
 			"duration",
 			"socket_addr",
@@ -2319,6 +2473,24 @@ impl<'a> Abi<'a> {
 			if object.shared {
 				self.claim(join(&name, "borrowed"), what.clone(), object.span, Self::made(&item));
 			}
+			if self.refable(i) {
+				let t = object.traits;
+				let traits = [
+					(t.clone, "clone_ref"),
+					(t.eq, "eq_ref"),
+					(t.hash, "hash_ref"),
+					(t.ord != Order::None, "partial_cmp_ref"),
+					(t.ord == Order::Total, "cmp_ref"),
+					(t.display, "to_string_ref"),
+					(t.debug, "debug_ref"),
+				];
+				let made = ["as_ref", "as_mut"]
+					.into_iter()
+					.chain(traits.into_iter().filter_map(|(has, f)| has.then_some(f)));
+				for made in made {
+					self.claim(join(&name, made), what.clone(), object.span, Self::made(&item));
+				}
+			}
 			self.claim_traits(&item, &name, &what, object.span, object.traits, false);
 			self.claim_default_homed(&item, &name, &what, object.span, object.traits, &Type::Object(i));
 			self.claim(
@@ -2392,6 +2564,17 @@ impl<'a> Abi<'a> {
 			}
 			for homed in export.homed_call().into_iter().chain(export.homed_start()) {
 				self.claim(homed.name, what.clone(), function.span, Self::made(&item));
+			}
+			// A twin joins its function's own name, so it ranks as that respelled: a name made
+			// from its type, as a trait's twin is, keeps the name, and the function steps,
+			// moving its twin with it.
+			if let Some(twin) = self.twin(function, owner.as_ref()) {
+				let respelled = Some(Owner {
+					item: item.clone(),
+					own: true,
+					spelled: false,
+				});
+				self.claim(twin.export.call.name, what.clone(), function.span, respelled);
 			}
 			types.extend(function.params.iter().map(|p| &p.ty));
 			// A tuple returned whole is written element by element, with no struct of its own.

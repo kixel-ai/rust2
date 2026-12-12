@@ -931,6 +931,8 @@ mod tests {
 			derefs: 0,
 			leaf: true,
 			ties: false,
+			lenders: Vec::new(),
+			strict: false,
 			access: Access::Field {
 				set: false,
 				through: false,
