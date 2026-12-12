@@ -6,7 +6,7 @@
 
 ## Plan
 
-[The proc-macro subtree measurement](/bench/build/README.md#proc-macro-subtree) puts the cost this removes at up to about 710 CPU-s every six months across three triples for moq-relay alone, so the work is worth doing only once upstream does the hard part. Split from [vango-proc-macro-elision](/quest/m2/vango-proc-macro-elision.md) on 2026-12-12 by the maintainer's decision.
+[The proc-macro subtree measurement](/bench/build/README.md#proc-macro-subtree) puts the cost this removes at up to about 710 CPU-s every six months across three triples for moq-relay alone, so the work is worth doing only once upstream does the hard part. Split from [vango-proc-macro-elision](/quest/m2/vango-proc-macro-elision.md) on 2026-12-12 by the maintainer's decision. The maintainer kept it on 2026-12-12, overriding the reviewers who recommended dropping it, alongside the expansion cache that quest now builds.
 
 - Upstream merged the unstable flag and partial plumbing ([rust-lang/rust#160854](https://github.com/rust-lang/rust/pull/160854), [#160981](https://github.com/rust-lang/rust/pull/160981)); the working implementation, [rust-lang/rust#157590](https://github.com/rust-lang/rust/pull/157590) for `wasm32-wasip2`, is an open draft.
 - Build proc-macro units for the WASM target and the rest for the host, as cross-compiling does, and key the WASM units on no host property, so every triple restores the same result.

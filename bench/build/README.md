@@ -337,7 +337,7 @@ Measured on 2026-12-12 on this 32-CPU host at load 10 to 26, one run each:
 - Cold on another triple, the whole subtree compiles: 132.9G here, about 28 CPU-s at the cold build's 4.7G per CPU-second, on each triple, once per change to it.
 - In the six months to 2026-12-12, 34 of moq's 473 `Cargo.lock` commits changed a subtree package (a `syn` bump about monthly, usage-derive's own releases most often), rerunning 0.7 to 125G each and 1668G in all: about 355 CPU-s per triple over six months. The replay matches packages by name on the pinned graph, so a bump of one `syn` line also charges the other's consumers, and the total is an upper bound. One `rust-toolchain.toml` bump rebuilt everything on every triple, the subtree included.
 
-So the cold cross-triple case is what eliding proc-macro builds could still save: for moq-relay, with three triples in the fleet (x86_64 Linux, aarch64 macOS, x86_64 Windows), at most about 710 CPU-s every six months, five cold vango builds of moq-relay (148 CPU-s each). That does not pay for a token-stream expansion cache, which would need its own substitution mechanism into stock rustc, byte-identical outputs, and consumer keys that no longer name the macro's `.so`.
+So the cold cross-triple case is what eliding proc-macro builds could still save: for moq-relay, with three triples in the fleet (x86_64 Linux, aarch64 macOS, x86_64 Windows), at most about 710 CPU-s every six months, five cold vango builds of moq-relay (148 CPU-s each). The maintainer decided on 2026-12-12 to build a token-stream expansion cache for it anyway ([vango-proc-macro-elision](/quest/m2/vango-proc-macro-elision.md)).
 
 ## Nix builds for moq
 
