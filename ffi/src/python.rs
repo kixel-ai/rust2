@@ -3123,7 +3123,8 @@ fn pair_of(pair: &Type) -> (&Type, &Type) {
 /// `_same` where it holds a float, or a block, which may be a buffer passed in whose own `==`
 /// compares item by item, and by [`Unordered`] where it holds a hash collection crossing as a list.
 fn compare(abi: &Abi, ty: &Type) -> Option<Unordered> {
-	Unordered::of(ty, Nesting::Each).or_else(|| (abi.api.holds_float(ty) || ty.holds_block()).then_some(Unordered::Same))
+	Unordered::of(ty, Nesting::Each)
+		.or_else(|| (abi.api.holds_float(ty) || ty.holds_block()).then_some(Unordered::Same))
 }
 
 /// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them; `depth`
@@ -3131,7 +3132,10 @@ fn compare(abi: &Abi, ty: &Type) -> Option<Unordered> {
 fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
 	let by = |eq: &Unordered| match eq {
 		Unordered::Same => "_same".to_string(),
-		eq => format!("lambda a{depth}, b{depth}: {}", equal(eq, &format!("a{depth}"), &format!("b{depth}"), depth + 1)),
+		eq => format!(
+			"lambda a{depth}, b{depth}: {}",
+			equal(eq, &format!("a{depth}"), &format!("b{depth}"), depth + 1)
+		),
 	};
 	match eq {
 		Unordered::Same => format!("_same({a}, {b})"),

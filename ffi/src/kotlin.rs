@@ -792,7 +792,14 @@ impl<'a> Gen<'a> {
 			.map(|(f, eq)| hashed(eq.as_ref().unwrap_or(&same), &format!("this.{f}"), 0))
 			.collect();
 		let equal: Vec<String> = (fields.iter())
-			.map(|(f, eq)| equal(eq.as_ref().unwrap_or(&same), &format!("this.{f}"), &format!("other.{f}"), 0))
+			.map(|(f, eq)| {
+				equal(
+					eq.as_ref().unwrap_or(&same),
+					&format!("this.{f}"),
+					&format!("other.{f}"),
+					0,
+				)
+			})
 			.collect();
 		format!(
 			"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = other is {name} && {}\n\n\toverride fun hashCode(): kotlin.Int = _eq.hashOf({})\n",
