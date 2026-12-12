@@ -477,7 +477,11 @@ fn clippy_wraps_only_workspace_members() {
 	fs::write(outside.join("src/lib.rs"), "pub fn two() -> u32 {\n\treturn 2;\n}\n").unwrap();
 	let manifest = harness.root.join("helper/Cargo.toml");
 	let text = fs::read_to_string(&manifest).unwrap();
-	fs::write(&manifest, format!("{text}\n[dependencies]\noutside = {{ path = \"../../outside\" }}\n")).unwrap();
+	fs::write(
+		&manifest,
+		format!("{text}\n[dependencies]\noutside = {{ path = \"../../outside\" }}\n"),
+	)
+	.unwrap();
 	let status = fixture::cargo()
 		.args(["generate-lockfile", "--offline"])
 		.current_dir(&harness.root)
@@ -534,5 +538,10 @@ fn a_cold_daemon_restores_the_whole_graph_from_its_remote() {
 	let mut command = peer.command(&["test", "--workspace", "--no-run", "-v"]);
 	let warm = command.current_dir(&hub.root).output().unwrap();
 	assert!(warm.status.success(), "{}", String::from_utf8_lossy(&warm.stderr));
-	assert_eq!(Harness::counts(&warm), (0, ran, 0), "{}", String::from_utf8_lossy(&warm.stderr));
+	assert_eq!(
+		Harness::counts(&warm),
+		(0, ran, 0),
+		"{}",
+		String::from_utf8_lossy(&warm.stderr)
+	);
 }
