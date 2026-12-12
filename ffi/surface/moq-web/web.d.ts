@@ -22,7 +22,7 @@ export declare function tryNext(self: AnnounceConsumer): AnnounceEvent | undefin
 export declare function isClosed(self: AnnounceConsumer): boolean;
 export declare function pollSynced(self: AnnounceConsumer): std.Call<void>;
 export declare function root(self: AnnounceConsumer): Path;
-export declare function absolute(self: AnnounceConsumer, prefix: string): std.Result<Path, Error_>;
+export declare function absolute(self: AnnounceConsumer, prefix: std.Str): std.Result<Path, Error_>;
 export declare function values(self: AnnounceConsumer): std.Stream<AnnounceEvent>;
 
 // AnnounceEvent.ts
@@ -87,7 +87,7 @@ import type { Error_ } from "./Error_.ts";
 import type { SessionError } from "./SessionError.ts";
 export type AuthIssued = rt.Handle<"AuthIssued">;
 export declare function update(self: AuthIssued, grant: AuthGrant): void;
-export declare function revoke(self: AuthIssued, code: SessionError, reason: string): void;
+export declare function revoke(self: AuthIssued, code: SessionError, reason: std.Str): void;
 export declare function closed(self: AuthIssued): std.Call<Error_>;
 
 // AuthRequest.ts
@@ -101,7 +101,7 @@ export type AuthRequest = rt.Handle<"AuthRequest">;
 export declare function token(self: AuthRequest): std.Bytes;
 export declare function closed(self: AuthRequest): std.Call<Error_>;
 export declare function accept(self: AuthRequest, grant: AuthGrant): AuthIssued;
-export declare function reject(self: AuthRequest, code: SessionError, reason: string): void;
+export declare function reject(self: AuthRequest, code: SessionError, reason: std.Str): void;
 
 // AuthRequests.ts
 import * as rt from "./rt.ts";
@@ -281,9 +281,9 @@ export type BroadcastConsumer = rt.Handle<"BroadcastConsumer">;
 export declare function clone(self: BroadcastConsumer): BroadcastConsumer;
 export declare function tracks(self: BroadcastConsumer): std.Result<BroadcastTracks, Error_>;
 export declare function info(self: BroadcastConsumer): BroadcastInfo;
-export declare function track(self: BroadcastConsumer, name: string): std.Result<TrackConsumer, Error_>;
-export declare function meta(self: BroadcastConsumer, name: string): std.Result<MetaConsumer, Error_>;
-export declare function datagrams(self: BroadcastConsumer, name: string): std.Result<DatagramConsumer, Error_>;
+export declare function track(self: BroadcastConsumer, name: std.Str): std.Result<TrackConsumer, Error_>;
+export declare function meta(self: BroadcastConsumer, name: std.Str): std.Result<MetaConsumer, Error_>;
+export declare function datagrams(self: BroadcastConsumer, name: std.Str): std.Result<DatagramConsumer, Error_>;
 export declare function isClosed(self: BroadcastConsumer): boolean;
 export declare function closed(self: BroadcastConsumer): std.Call<void>;
 export declare function isClone(self: BroadcastConsumer, other: BroadcastConsumer): boolean;
@@ -342,9 +342,9 @@ import type { TrackInfo } from "./TrackInfo.ts";
 export type BroadcastLister = rt.Handle<"BroadcastLister">;
 export declare function pollWanted(self: BroadcastLister): std.Call<std.Result<undefined, Error_>>;
 export declare function pollUnwanted(self: BroadcastLister): std.Call<std.Result<undefined, Error_>>;
-export declare function add(self: BroadcastLister, name: string, info: TrackInfo): std.Result<undefined, Error_>;
-export declare function remove(self: BroadcastLister, kind: BroadcastKind, name: string): std.Result<undefined, Error_>;
-export declare function finish(self: BroadcastLister, kind: BroadcastKind, name: string): std.Result<undefined, Error_>;
+export declare function add(self: BroadcastLister, name: std.Str, info: TrackInfo): std.Result<undefined, Error_>;
+export declare function remove(self: BroadcastLister, kind: BroadcastKind, name: std.Str): std.Result<undefined, Error_>;
+export declare function finish(self: BroadcastLister, kind: BroadcastKind, name: std.Str): std.Result<undefined, Error_>;
 export declare function synced(self: BroadcastLister): void;
 export declare function clear(self: BroadcastLister): void;
 export declare function end(self: BroadcastLister): void;
@@ -352,6 +352,7 @@ export declare function abort(self: BroadcastLister, err: Error_): void;
 
 // BroadcastProducer.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { BroadcastConsumer } from "./BroadcastConsumer.ts";
 import type { BroadcastDemand } from "./BroadcastDemand.ts";
 import type { BroadcastInfo } from "./BroadcastInfo.ts";
@@ -366,12 +367,12 @@ export declare function clone(self: BroadcastProducer): BroadcastProducer;
 export declare function new$(info: BroadcastInfo): BroadcastProducer;
 export declare function info(self: BroadcastProducer): BroadcastInfo;
 export declare function demand(self: BroadcastProducer): BroadcastDemand;
-export declare function createTrack(self: BroadcastProducer, name: string, info: TrackInfo | undefined): TrackProducer | undefined;
-export declare function createDatagrams(self: BroadcastProducer, name: string, info: DatagramInfo): DatagramProducer | undefined;
-export declare function reserveTrack(self: BroadcastProducer, name: string): TrackRequest | undefined;
-export declare function reserveUnlistedTrack(self: BroadcastProducer, name: string): TrackRequest | undefined;
-export declare function uniqueTrack(self: BroadcastProducer, suffix: string, info: TrackInfo | undefined): TrackProducer;
-export declare function uniqueName(self: BroadcastProducer, suffix: string): string;
+export declare function createTrack(self: BroadcastProducer, name: std.Str, info: TrackInfo | undefined): TrackProducer | undefined;
+export declare function createDatagrams(self: BroadcastProducer, name: std.Str, info: DatagramInfo): DatagramProducer | undefined;
+export declare function reserveTrack(self: BroadcastProducer, name: std.Str): TrackRequest | undefined;
+export declare function reserveUnlistedTrack(self: BroadcastProducer, name: std.Str): TrackRequest | undefined;
+export declare function uniqueTrack(self: BroadcastProducer, suffix: std.Str, info: TrackInfo | undefined): TrackProducer;
+export declare function uniqueName(self: BroadcastProducer, suffix: std.Str): std.Str;
 export declare function requests(self: BroadcastProducer): BroadcastRequests;
 export declare function consume(self: BroadcastProducer): BroadcastConsumer;
 export declare function close(self: BroadcastProducer): void;
@@ -490,9 +491,9 @@ export declare function withUrl(self: Client, url: Url): Client;
 export declare function url(self: Client): Url | undefined;
 export declare function withToken(self: Client, token: SetupToken): Client;
 export declare function withAuth(self: Client, auth: AuthHandle): Client;
-export declare function withImplementation(self: Client, implementation: string): Client;
+export declare function withImplementation(self: Client, implementation: std.Str): Client;
 export declare function withCost(self: Client, cost: OriginCost): Client;
-export declare function withPeerNode(self: Client, node: std.u64): Client;
+export declare function withPeerNode(self: Client, node: std.NonZero<std.u64>): Client;
 export declare function connectSession(self: Client, now: ClockInstant, session: TransportMemorySession): std.Call<std.Result<[Session, Driver], Error_>>;
 export { default$ as default, new$ as new };
 
@@ -664,7 +665,7 @@ import type { DatagramInfo } from "./DatagramInfo.ts";
 import type { Error_ } from "./Error_.ts";
 export type DatagramConsumer = rt.Handle<"DatagramConsumer">;
 export declare function clone(self: DatagramConsumer): DatagramConsumer;
-export declare function name(self: DatagramConsumer): string;
+export declare function name(self: DatagramConsumer): std.Str;
 export declare function info(self: DatagramConsumer): std.Call<std.Result<DatagramInfo, Error_>>;
 export declare function recv(self: DatagramConsumer): std.Call<std.Result<DatagramDatagram | undefined, Error_>>;
 export declare function priority(self: DatagramConsumer): number;
@@ -711,7 +712,7 @@ import type { DatagramInfo } from "./DatagramInfo.ts";
 import type { Error_ } from "./Error_.ts";
 export type DatagramProducer = rt.Handle<"DatagramProducer">;
 export declare function clone(self: DatagramProducer): DatagramProducer;
-export declare function name(self: DatagramProducer): string;
+export declare function name(self: DatagramProducer): std.Str;
 export declare function info(self: DatagramProducer): DatagramInfo;
 export declare function write(self: DatagramProducer, datagram: DatagramDatagram): std.Result<undefined, Error_>;
 export declare function consume(self: DatagramProducer): DatagramConsumer;
@@ -722,11 +723,12 @@ export declare function priorityChanged(self: DatagramProducer): std.Call<number
 
 // DatagramRequest.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { DatagramInfo } from "./DatagramInfo.ts";
 import type { DatagramProducer } from "./DatagramProducer.ts";
 import type { Error_ } from "./Error_.ts";
 export type DatagramRequest = rt.Handle<"DatagramRequest">;
-export declare function name(self: DatagramRequest): string;
+export declare function name(self: DatagramRequest): std.Str;
 export declare function priority(self: DatagramRequest): number | undefined;
 export declare function accept(self: DatagramRequest, info: DatagramInfo): DatagramProducer;
 export declare function reject(self: DatagramRequest, err: Error_): void;
@@ -836,9 +838,9 @@ export declare function clone(self: GoawayGoaway): GoawayGoaway;
 export declare function eq(a: GoawayGoaway, b: GoawayGoaway): boolean;
 export declare function default$(): GoawayGoaway;
 export declare function new$(): GoawayGoaway;
-export declare function redirect(uri: string): GoawayGoaway;
+export declare function redirect(uri: std.Str): GoawayGoaway;
 export declare function withTimeout(self: GoawayGoaway, timeout: std.Duration | undefined): GoawayGoaway;
-export declare function uri(self: GoawayGoaway): string;
+export declare function uri(self: GoawayGoaway): std.Str;
 export declare function timeout(self: GoawayGoaway): std.Duration | undefined;
 export { default$ as default, new$ as new };
 
@@ -990,18 +992,18 @@ export declare function statsGet(self: HangCatalog): HangCatalogStats | undefine
 export declare function statsSet(self: HangCatalog, value: HangCatalogStats | undefined): void;
 export declare function echoGet(self: HangCatalog): HangCatalogEcho | undefined;
 export declare function echoSet(self: HangCatalog, value: HangCatalogEcho | undefined): void;
-export declare function includeGet(self: HangCatalog): ([string, HangCatalogInclude])[];
-export declare function includeSet(self: HangCatalog, value: ([string, HangCatalogInclude])[]): void;
+export declare function includeGet(self: HangCatalog): ([std.Str, HangCatalogInclude])[];
+export declare function includeSet(self: HangCatalog, value: ([std.Str, HangCatalogInclude])[]): void;
 export declare function skippedGet(self: HangCatalog): HangCatalogSkipped;
 export declare function skippedSet(self: HangCatalog, value: HangCatalogSkipped): void;
-export declare function DEFAULT_NAME(): string;
+export declare function DEFAULT_NAME(): std.Str;
 export declare function defaultTrackInfo(): TrackInfo;
 export declare function defaultSubscription(): TrackSubscription;
 export declare function checkRenditions(self: HangCatalog): std.Result<undefined, HangError>;
 export declare function withoutExt(self: HangCatalog): HangCatalog;
 export declare function fromSlice(v: Uint8Array | std.Bytes): std.Result<HangCatalog, HangError>;
 export declare function fromReader(reader: Uint8Array | std.Bytes): std.Result<HangCatalog, HangError>;
-export declare function toJson(self: HangCatalog): std.Result<string, HangError>;
+export declare function toJson(self: HangCatalog): std.Result<std.Str, HangError>;
 export declare function toVec(self: HangCatalog): std.Result<std.Bytes, HangError>;
 export declare function toWriter(self: HangCatalog, writer: Uint8Array | std.Bytes): std.Result<undefined, HangError>;
 export { default$ as default };
@@ -1024,16 +1026,17 @@ export declare function debug(self: HangCatalogAudio): string;
 export declare function clone(self: HangCatalogAudio): HangCatalogAudio;
 export declare function eq(a: HangCatalogAudio, b: HangCatalogAudio): boolean;
 export declare function default$(): HangCatalogAudio;
-export declare function renditionsGet(self: HangCatalogAudio): ([string, HangCatalogAudioConfig])[];
-export declare function renditionsSet(self: HangCatalogAudio, value: ([string, HangCatalogAudioConfig])[]): void;
-export declare function insert(self: HangCatalogAudio, name: string, config: HangCatalogAudioConfig): std.Result<undefined, HangError>;
-export declare function remove(self: HangCatalogAudio, name: string): HangCatalogAudioConfig | undefined;
+export declare function renditionsGet(self: HangCatalogAudio): ([std.Str, HangCatalogAudioConfig])[];
+export declare function renditionsSet(self: HangCatalogAudio, value: ([std.Str, HangCatalogAudioConfig])[]): void;
+export declare function insert(self: HangCatalogAudio, name: std.Str, config: HangCatalogAudioConfig): std.Result<undefined, HangError>;
+export declare function remove(self: HangCatalogAudio, name: std.Str): HangCatalogAudioConfig | undefined;
 export declare function isEmpty(self: HangCatalogAudio): boolean;
-export declare function enabled(self: HangCatalogAudio): ([string, HangCatalogAudioConfig])[];
-export declare function ranked(self: HangCatalogAudio): ([string, HangCatalogAudioConfig])[];
+export declare function enabled(self: HangCatalogAudio): ([std.Str, HangCatalogAudioConfig])[];
+export declare function ranked(self: HangCatalogAudio): ([std.Str, HangCatalogAudioConfig])[];
 export { default$ as default };
 
 // HangCatalogAudioCodec.ts
+import * as std from "@rust2/std";
 import type { HangCatalogAac } from "./HangCatalogAac.ts";
 import type { HangCatalogAudioCodecKind } from "./HangCatalogAudioCodecKind.ts";
 export type HangCatalogAudioCodec = {
@@ -1055,7 +1058,7 @@ export type HangCatalogAudioCodec = {
     tag: "Ec3";
 } | {
     tag: "Unknown";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: HangCatalogAudioCodec): string;
 export declare function debug(self: HangCatalogAudioCodec): string;
@@ -1079,10 +1082,10 @@ export declare function clone(self: HangCatalogAudioConfig): HangCatalogAudioCon
 export declare function eq(a: HangCatalogAudioConfig, b: HangCatalogAudioConfig): boolean;
 export declare function broadcastGet(self: HangCatalogAudioConfig): PathRelative | undefined;
 export declare function broadcastSet(self: HangCatalogAudioConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: HangCatalogAudioConfig): string | undefined;
-export declare function trackSet(self: HangCatalogAudioConfig, value: string | undefined): void;
-export declare function labelGet(self: HangCatalogAudioConfig): string | undefined;
-export declare function labelSet(self: HangCatalogAudioConfig, value: string | undefined): void;
+export declare function trackGet(self: HangCatalogAudioConfig): std.Str | undefined;
+export declare function trackSet(self: HangCatalogAudioConfig, value: std.Str | undefined): void;
+export declare function labelGet(self: HangCatalogAudioConfig): std.Str | undefined;
+export declare function labelSet(self: HangCatalogAudioConfig, value: std.Str | undefined): void;
 export declare function codecGet(self: HangCatalogAudioConfig): HangCatalogAudioCodec;
 export declare function codecSet(self: HangCatalogAudioConfig, value: HangCatalogAudioCodec): void;
 export declare function sampleRateGet(self: HangCatalogAudioConfig): number;
@@ -1110,21 +1113,23 @@ export declare function sameIdentity(self: HangCatalogAudioConfig, other: HangCa
 export { new$ as new };
 
 // HangCatalogAudioLayout.ts
+import * as std from "@rust2/std";
 export type HangCatalogAudioLayout = {
     tag: "Ambisonic";
 } | {
     tag: "Unknown";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: HangCatalogAudioLayout): string;
 export declare function debug(self: HangCatalogAudioLayout): string;
 export declare function eq(a: HangCatalogAudioLayout, b: HangCatalogAudioLayout): boolean;
 
 // HangCatalogAv1.ts
+import * as std from "@rust2/std";
 export type HangCatalogAv1 = {
     profile: number;
     level: number;
-    tier: number;
+    tier: std.Char;
     bitdepth: number;
     monoChrome: boolean;
     chromaSubsamplingX: boolean;
@@ -1139,7 +1144,7 @@ export declare function toString(self: HangCatalogAv1): string;
 export declare function debug(self: HangCatalogAv1): string;
 export declare function eq(a: HangCatalogAv1, b: HangCatalogAv1): boolean;
 export declare function default$(): HangCatalogAv1;
-export declare function PREFIX(): string;
+export declare function PREFIX(): std.Str;
 export { default$ as default };
 
 // HangCatalogBinary.ts
@@ -1152,10 +1157,10 @@ export declare function debug(self: HangCatalogBinary): string;
 export declare function clone(self: HangCatalogBinary): HangCatalogBinary;
 export declare function eq(a: HangCatalogBinary, b: HangCatalogBinary): boolean;
 export declare function default$(): HangCatalogBinary;
-export declare function tracksGet(self: HangCatalogBinary): ([string, HangCatalogBinaryConfig])[];
-export declare function tracksSet(self: HangCatalogBinary, value: ([string, HangCatalogBinaryConfig])[]): void;
-export declare function insert(self: HangCatalogBinary, name: string, config: HangCatalogBinaryConfig): std.Result<undefined, HangError>;
-export declare function remove(self: HangCatalogBinary, name: string): HangCatalogBinaryConfig | undefined;
+export declare function tracksGet(self: HangCatalogBinary): ([std.Str, HangCatalogBinaryConfig])[];
+export declare function tracksSet(self: HangCatalogBinary, value: ([std.Str, HangCatalogBinaryConfig])[]): void;
+export declare function insert(self: HangCatalogBinary, name: std.Str, config: HangCatalogBinaryConfig): std.Result<undefined, HangError>;
+export declare function remove(self: HangCatalogBinary, name: std.Str): HangCatalogBinaryConfig | undefined;
 export declare function isEmpty(self: HangCatalogBinary): boolean;
 export { default$ as default };
 
@@ -1171,20 +1176,20 @@ export declare function clone(self: HangCatalogBinaryConfig): HangCatalogBinaryC
 export declare function eq(a: HangCatalogBinaryConfig, b: HangCatalogBinaryConfig): boolean;
 export declare function broadcastGet(self: HangCatalogBinaryConfig): PathRelative | undefined;
 export declare function broadcastSet(self: HangCatalogBinaryConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: HangCatalogBinaryConfig): string | undefined;
-export declare function trackSet(self: HangCatalogBinaryConfig, value: string | undefined): void;
+export declare function trackGet(self: HangCatalogBinaryConfig): std.Str | undefined;
+export declare function trackSet(self: HangCatalogBinaryConfig, value: std.Str | undefined): void;
 export declare function modeGet(self: HangCatalogBinaryConfig): HangCatalogMode;
 export declare function modeSet(self: HangCatalogBinaryConfig, value: HangCatalogMode): void;
-export declare function mimeGet(self: HangCatalogBinaryConfig): string | undefined;
-export declare function mimeSet(self: HangCatalogBinaryConfig, value: string | undefined): void;
+export declare function mimeGet(self: HangCatalogBinaryConfig): std.Str | undefined;
+export declare function mimeSet(self: HangCatalogBinaryConfig, value: std.Str | undefined): void;
 export declare function bitrateGet(self: HangCatalogBinaryConfig): std.u64 | undefined;
 export declare function bitrateSet(self: HangCatalogBinaryConfig, value: std.u64 | undefined): void;
 export declare function jitterGet(self: HangCatalogBinaryConfig): std.Duration | undefined;
 export declare function jitterSet(self: HangCatalogBinaryConfig, value: std.Duration | undefined): void;
 export declare function delayGet(self: HangCatalogBinaryConfig): std.Duration | undefined;
 export declare function delaySet(self: HangCatalogBinaryConfig, value: std.Duration | undefined): void;
-export declare function extraGet(self: HangCatalogBinaryConfig): ([string, Json])[];
-export declare function extraSet(self: HangCatalogBinaryConfig, value: ([string, Json])[]): void;
+export declare function extraGet(self: HangCatalogBinaryConfig): ([std.Str, Json])[];
+export declare function extraSet(self: HangCatalogBinaryConfig, value: ([std.Str, Json])[]): void;
 export declare function new$(mode: HangCatalogMode): HangCatalogBinaryConfig;
 export { new$ as new };
 
@@ -1326,8 +1331,8 @@ export declare function statsGet(self: HangCatalogExt): HangCatalogStats | undef
 export declare function statsSet(self: HangCatalogExt, value: HangCatalogStats | undefined): void;
 export declare function echoGet(self: HangCatalogExt): HangCatalogEcho | undefined;
 export declare function echoSet(self: HangCatalogExt, value: HangCatalogEcho | undefined): void;
-export declare function includeGet(self: HangCatalogExt): ([string, HangCatalogInclude])[];
-export declare function includeSet(self: HangCatalogExt, value: ([string, HangCatalogInclude])[]): void;
+export declare function includeGet(self: HangCatalogExt): ([std.Str, HangCatalogInclude])[];
+export declare function includeSet(self: HangCatalogExt, value: ([std.Str, HangCatalogInclude])[]): void;
 export declare function extGet(self: HangCatalogExt): MuxContainerTsExt;
 export declare function extSet(self: HangCatalogExt, value: MuxContainerTsExt): void;
 export declare function skippedGet(self: HangCatalogExt): HangCatalogSkipped;
@@ -1336,7 +1341,7 @@ export declare function checkRenditions(self: HangCatalogExt): std.Result<undefi
 export declare function withoutExt(self: HangCatalogExt): HangCatalog;
 export declare function fromSlice(v: Uint8Array | std.Bytes): std.Result<HangCatalogExt, HangError>;
 export declare function fromReader(reader: Uint8Array | std.Bytes): std.Result<HangCatalogExt, HangError>;
-export declare function toJson(self: HangCatalogExt): std.Result<string, HangError>;
+export declare function toJson(self: HangCatalogExt): std.Result<std.Str, HangError>;
 export declare function toVec(self: HangCatalogExt): std.Result<std.Bytes, HangError>;
 export declare function toWriter(self: HangCatalogExt, writer: Uint8Array | std.Bytes): std.Result<undefined, HangError>;
 export { default$ as default };
@@ -1388,10 +1393,10 @@ export declare function debug(self: HangCatalogJson): string;
 export declare function clone(self: HangCatalogJson): HangCatalogJson;
 export declare function eq(a: HangCatalogJson, b: HangCatalogJson): boolean;
 export declare function default$(): HangCatalogJson;
-export declare function tracksGet(self: HangCatalogJson): ([string, HangCatalogJsonConfig])[];
-export declare function tracksSet(self: HangCatalogJson, value: ([string, HangCatalogJsonConfig])[]): void;
-export declare function insert(self: HangCatalogJson, name: string, config: HangCatalogJsonConfig): std.Result<undefined, HangError>;
-export declare function remove(self: HangCatalogJson, name: string): HangCatalogJsonConfig | undefined;
+export declare function tracksGet(self: HangCatalogJson): ([std.Str, HangCatalogJsonConfig])[];
+export declare function tracksSet(self: HangCatalogJson, value: ([std.Str, HangCatalogJsonConfig])[]): void;
+export declare function insert(self: HangCatalogJson, name: std.Str, config: HangCatalogJsonConfig): std.Result<undefined, HangError>;
+export declare function remove(self: HangCatalogJson, name: std.Str): HangCatalogJsonConfig | undefined;
 export declare function isEmpty(self: HangCatalogJson): boolean;
 export { default$ as default };
 
@@ -1407,20 +1412,20 @@ export declare function clone(self: HangCatalogJsonConfig): HangCatalogJsonConfi
 export declare function eq(a: HangCatalogJsonConfig, b: HangCatalogJsonConfig): boolean;
 export declare function broadcastGet(self: HangCatalogJsonConfig): PathRelative | undefined;
 export declare function broadcastSet(self: HangCatalogJsonConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: HangCatalogJsonConfig): string | undefined;
-export declare function trackSet(self: HangCatalogJsonConfig, value: string | undefined): void;
+export declare function trackGet(self: HangCatalogJsonConfig): std.Str | undefined;
+export declare function trackSet(self: HangCatalogJsonConfig, value: std.Str | undefined): void;
 export declare function modeGet(self: HangCatalogJsonConfig): HangCatalogMode;
 export declare function modeSet(self: HangCatalogJsonConfig, value: HangCatalogMode): void;
-export declare function schemaGet(self: HangCatalogJsonConfig): string | undefined;
-export declare function schemaSet(self: HangCatalogJsonConfig, value: string | undefined): void;
+export declare function schemaGet(self: HangCatalogJsonConfig): std.Str | undefined;
+export declare function schemaSet(self: HangCatalogJsonConfig, value: std.Str | undefined): void;
 export declare function bitrateGet(self: HangCatalogJsonConfig): std.u64 | undefined;
 export declare function bitrateSet(self: HangCatalogJsonConfig, value: std.u64 | undefined): void;
 export declare function jitterGet(self: HangCatalogJsonConfig): std.Duration | undefined;
 export declare function jitterSet(self: HangCatalogJsonConfig, value: std.Duration | undefined): void;
 export declare function delayGet(self: HangCatalogJsonConfig): std.Duration | undefined;
 export declare function delaySet(self: HangCatalogJsonConfig, value: std.Duration | undefined): void;
-export declare function extraGet(self: HangCatalogJsonConfig): ([string, Json])[];
-export declare function extraSet(self: HangCatalogJsonConfig, value: ([string, Json])[]): void;
+export declare function extraGet(self: HangCatalogJsonConfig): ([std.Str, Json])[];
+export declare function extraSet(self: HangCatalogJsonConfig, value: ([std.Str, Json])[]): void;
 export declare function new$(mode: HangCatalogMode): HangCatalogJsonConfig;
 export { new$ as new };
 
@@ -1439,13 +1444,14 @@ export declare function debug(self: HangCatalogMastering): string;
 export declare function eq(a: HangCatalogMastering, b: HangCatalogMastering): boolean;
 
 // HangCatalogMode.ts
+import * as std from "@rust2/std";
 export type HangCatalogMode = {
     tag: "Snapshot";
 } | {
     tag: "Stream";
 } | {
     tag: "Unknown";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: HangCatalogMode): string;
 export declare function debug(self: HangCatalogMode): string;
@@ -1487,34 +1493,36 @@ export declare function debug(self: HangCatalogSkipped): string;
 export declare function clone(self: HangCatalogSkipped): HangCatalogSkipped;
 export declare function eq(a: HangCatalogSkipped, b: HangCatalogSkipped): boolean;
 export declare function default$(): HangCatalogSkipped;
-export declare function videoGet(self: HangCatalogSkipped): ([string, std.u64])[];
-export declare function videoSet(self: HangCatalogSkipped, value: ([string, std.u64])[]): void;
-export declare function audioGet(self: HangCatalogSkipped): ([string, std.u64])[];
-export declare function audioSet(self: HangCatalogSkipped, value: ([string, std.u64])[]): void;
-export declare function textGet(self: HangCatalogSkipped): ([string, std.u64])[];
-export declare function textSet(self: HangCatalogSkipped, value: ([string, std.u64])[]): void;
-export declare function jsonGet(self: HangCatalogSkipped): ([string, std.u64])[];
-export declare function jsonSet(self: HangCatalogSkipped, value: ([string, std.u64])[]): void;
-export declare function binaryGet(self: HangCatalogSkipped): ([string, std.u64])[];
-export declare function binarySet(self: HangCatalogSkipped, value: ([string, std.u64])[]): void;
-export declare function includeGet(self: HangCatalogSkipped): ([string, std.u64])[];
-export declare function includeSet(self: HangCatalogSkipped, value: ([string, std.u64])[]): void;
+export declare function videoGet(self: HangCatalogSkipped): ([std.Str, std.u64])[];
+export declare function videoSet(self: HangCatalogSkipped, value: ([std.Str, std.u64])[]): void;
+export declare function audioGet(self: HangCatalogSkipped): ([std.Str, std.u64])[];
+export declare function audioSet(self: HangCatalogSkipped, value: ([std.Str, std.u64])[]): void;
+export declare function textGet(self: HangCatalogSkipped): ([std.Str, std.u64])[];
+export declare function textSet(self: HangCatalogSkipped, value: ([std.Str, std.u64])[]): void;
+export declare function jsonGet(self: HangCatalogSkipped): ([std.Str, std.u64])[];
+export declare function jsonSet(self: HangCatalogSkipped, value: ([std.Str, std.u64])[]): void;
+export declare function binaryGet(self: HangCatalogSkipped): ([std.Str, std.u64])[];
+export declare function binarySet(self: HangCatalogSkipped, value: ([std.Str, std.u64])[]): void;
+export declare function includeGet(self: HangCatalogSkipped): ([std.Str, std.u64])[];
+export declare function includeSet(self: HangCatalogSkipped, value: ([std.Str, std.u64])[]): void;
 export declare function isEmpty(self: HangCatalogSkipped): boolean;
 export declare function version(self: HangCatalogSkipped): std.u64 | undefined;
 export { default$ as default };
 
 // HangCatalogStats.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 export type HangCatalogStats = rt.Handle<"HangCatalogStats">;
 export declare function debug(self: HangCatalogStats): string;
 export declare function clone(self: HangCatalogStats): HangCatalogStats;
 export declare function eq(a: HangCatalogStats, b: HangCatalogStats): boolean;
-export declare function trackGet(self: HangCatalogStats): string;
-export declare function trackSet(self: HangCatalogStats, value: string): void;
-export declare function new$(track: string): HangCatalogStats;
+export declare function trackGet(self: HangCatalogStats): std.Str;
+export declare function trackSet(self: HangCatalogStats, value: std.Str): void;
+export declare function new$(track: std.Str): HangCatalogStats;
 export { new$ as new };
 
 // HangCatalogStereo.ts
+import * as std from "@rust2/std";
 export type HangCatalogStereo = {
     tag: "Mono";
 } | {
@@ -1523,7 +1531,7 @@ export type HangCatalogStereo = {
     tag: "TopBottom";
 } | {
     tag: "Unknown";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: HangCatalogStereo): string;
 export declare function debug(self: HangCatalogStereo): string;
@@ -1539,10 +1547,10 @@ export declare function debug(self: HangCatalogText): string;
 export declare function clone(self: HangCatalogText): HangCatalogText;
 export declare function eq(a: HangCatalogText, b: HangCatalogText): boolean;
 export declare function default$(): HangCatalogText;
-export declare function renditionsGet(self: HangCatalogText): ([string, HangCatalogTextConfig])[];
-export declare function renditionsSet(self: HangCatalogText, value: ([string, HangCatalogTextConfig])[]): void;
-export declare function insert(self: HangCatalogText, name: string, config: HangCatalogTextConfig): std.Result<undefined, HangError>;
-export declare function remove(self: HangCatalogText, name: string): HangCatalogTextConfig | undefined;
+export declare function renditionsGet(self: HangCatalogText): ([std.Str, HangCatalogTextConfig])[];
+export declare function renditionsSet(self: HangCatalogText, value: ([std.Str, HangCatalogTextConfig])[]): void;
+export declare function insert(self: HangCatalogText, name: std.Str, config: HangCatalogTextConfig): std.Result<undefined, HangError>;
+export declare function remove(self: HangCatalogText, name: std.Str): HangCatalogTextConfig | undefined;
 export declare function isEmpty(self: HangCatalogText): boolean;
 export { default$ as default };
 
@@ -1559,16 +1567,16 @@ export declare function clone(self: HangCatalogTextConfig): HangCatalogTextConfi
 export declare function eq(a: HangCatalogTextConfig, b: HangCatalogTextConfig): boolean;
 export declare function broadcastGet(self: HangCatalogTextConfig): PathRelative | undefined;
 export declare function broadcastSet(self: HangCatalogTextConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: HangCatalogTextConfig): string | undefined;
-export declare function trackSet(self: HangCatalogTextConfig, value: string | undefined): void;
+export declare function trackGet(self: HangCatalogTextConfig): std.Str | undefined;
+export declare function trackSet(self: HangCatalogTextConfig, value: std.Str | undefined): void;
 export declare function formatGet(self: HangCatalogTextConfig): HangCatalogTextFormat;
 export declare function formatSet(self: HangCatalogTextConfig, value: HangCatalogTextFormat): void;
 export declare function roleGet(self: HangCatalogTextConfig): HangCatalogTextRole;
 export declare function roleSet(self: HangCatalogTextConfig, value: HangCatalogTextRole): void;
-export declare function langGet(self: HangCatalogTextConfig): string | undefined;
-export declare function langSet(self: HangCatalogTextConfig, value: string | undefined): void;
-export declare function labelGet(self: HangCatalogTextConfig): string | undefined;
-export declare function labelSet(self: HangCatalogTextConfig, value: string | undefined): void;
+export declare function langGet(self: HangCatalogTextConfig): std.Str | undefined;
+export declare function langSet(self: HangCatalogTextConfig, value: std.Str | undefined): void;
+export declare function labelGet(self: HangCatalogTextConfig): std.Str | undefined;
+export declare function labelSet(self: HangCatalogTextConfig, value: std.Str | undefined): void;
 export declare function containerGet(self: HangCatalogTextConfig): HangCatalogContainer;
 export declare function containerSet(self: HangCatalogTextConfig, value: HangCatalogContainer): void;
 export declare function jitterGet(self: HangCatalogTextConfig): std.Duration | undefined;
@@ -1579,6 +1587,7 @@ export declare function new$(format: HangCatalogTextFormat): HangCatalogTextConf
 export { new$ as new };
 
 // HangCatalogTextFormat.ts
+import * as std from "@rust2/std";
 export type HangCatalogTextFormat = {
     tag: "Vtt";
 } | {
@@ -1587,7 +1596,7 @@ export type HangCatalogTextFormat = {
     tag: "Utf8";
 } | {
     tag: "Unknown";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: HangCatalogTextFormat): string;
 export declare function debug(self: HangCatalogTextFormat): string;
@@ -1596,13 +1605,14 @@ export declare function default$(): HangCatalogTextFormat;
 export { default$ as default };
 
 // HangCatalogTextRole.ts
+import * as std from "@rust2/std";
 export type HangCatalogTextRole = {
     tag: "Subtitle";
 } | {
     tag: "Caption";
 } | {
     tag: "Unknown";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: HangCatalogTextRole): string;
 export declare function debug(self: HangCatalogTextRole): string;
@@ -1639,24 +1649,25 @@ export declare function debug(self: HangCatalogVideo): string;
 export declare function clone(self: HangCatalogVideo): HangCatalogVideo;
 export declare function eq(a: HangCatalogVideo, b: HangCatalogVideo): boolean;
 export declare function default$(): HangCatalogVideo;
-export declare function renditionsGet(self: HangCatalogVideo): ([string, HangCatalogVideoConfig])[];
-export declare function renditionsSet(self: HangCatalogVideo, value: ([string, HangCatalogVideoConfig])[]): void;
+export declare function renditionsGet(self: HangCatalogVideo): ([std.Str, HangCatalogVideoConfig])[];
+export declare function renditionsSet(self: HangCatalogVideo, value: ([std.Str, HangCatalogVideoConfig])[]): void;
 export declare function displayGet(self: HangCatalogVideo): HangCatalogDisplay | undefined;
 export declare function displaySet(self: HangCatalogVideo, value: HangCatalogDisplay | undefined): void;
 export declare function rotationGet(self: HangCatalogVideo): std.f64 | undefined;
 export declare function rotationSet(self: HangCatalogVideo, value: std.f64 | undefined): void;
 export declare function flipGet(self: HangCatalogVideo): boolean | undefined;
 export declare function flipSet(self: HangCatalogVideo, value: boolean | undefined): void;
-export declare function insert(self: HangCatalogVideo, name: string, config: HangCatalogVideoConfig): std.Result<undefined, HangError>;
-export declare function remove(self: HangCatalogVideo, name: string): HangCatalogVideoConfig | undefined;
+export declare function insert(self: HangCatalogVideo, name: std.Str, config: HangCatalogVideoConfig): std.Result<undefined, HangError>;
+export declare function remove(self: HangCatalogVideo, name: std.Str): HangCatalogVideoConfig | undefined;
 export declare function isEmpty(self: HangCatalogVideo): boolean;
-export declare function enabled(self: HangCatalogVideo): ([string, HangCatalogVideoConfig])[];
-export declare function ranked(self: HangCatalogVideo): ([string, HangCatalogVideoConfig])[];
+export declare function enabled(self: HangCatalogVideo): ([std.Str, HangCatalogVideoConfig])[];
+export declare function ranked(self: HangCatalogVideo): ([std.Str, HangCatalogVideoConfig])[];
 export declare function orientation(self: HangCatalogVideo, config: HangCatalogVideoConfig): HangCatalogOrientation | undefined;
 export declare function setProperties(self: HangCatalogVideo, properties: HangCatalogVideoProperties): std.Result<undefined, HangError>;
 export { default$ as default };
 
 // HangCatalogVideoCodec.ts
+import * as std from "@rust2/std";
 import type { HangCatalogAv1 } from "./HangCatalogAv1.ts";
 import type { HangCatalogH264 } from "./HangCatalogH264.ts";
 import type { HangCatalogH265 } from "./HangCatalogH265.ts";
@@ -1678,7 +1689,7 @@ export type HangCatalogVideoCodec = {
     tag: "VP8";
 } | {
     tag: "Unknown";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: HangCatalogVideoCodec): string;
 export declare function debug(self: HangCatalogVideoCodec): string;
@@ -1704,10 +1715,10 @@ export declare function clone(self: HangCatalogVideoConfig): HangCatalogVideoCon
 export declare function eq(a: HangCatalogVideoConfig, b: HangCatalogVideoConfig): boolean;
 export declare function broadcastGet(self: HangCatalogVideoConfig): PathRelative | undefined;
 export declare function broadcastSet(self: HangCatalogVideoConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: HangCatalogVideoConfig): string | undefined;
-export declare function trackSet(self: HangCatalogVideoConfig, value: string | undefined): void;
-export declare function labelGet(self: HangCatalogVideoConfig): string | undefined;
-export declare function labelSet(self: HangCatalogVideoConfig, value: string | undefined): void;
+export declare function trackGet(self: HangCatalogVideoConfig): std.Str | undefined;
+export declare function trackSet(self: HangCatalogVideoConfig, value: std.Str | undefined): void;
+export declare function labelGet(self: HangCatalogVideoConfig): std.Str | undefined;
+export declare function labelSet(self: HangCatalogVideoConfig, value: std.Str | undefined): void;
 export declare function codecGet(self: HangCatalogVideoConfig): HangCatalogVideoCodec;
 export declare function codecSet(self: HangCatalogVideoConfig, value: HangCatalogVideoCodec): void;
 export declare function descriptionGet(self: HangCatalogVideoConfig): std.Bytes | undefined;
@@ -1821,8 +1832,8 @@ export declare function statsGet(self: HangCatalog_Extra): HangCatalogStats | un
 export declare function statsSet(self: HangCatalog_Extra, value: HangCatalogStats | undefined): void;
 export declare function echoGet(self: HangCatalog_Extra): HangCatalogEcho | undefined;
 export declare function echoSet(self: HangCatalog_Extra, value: HangCatalogEcho | undefined): void;
-export declare function includeGet(self: HangCatalog_Extra): ([string, HangCatalogInclude])[];
-export declare function includeSet(self: HangCatalog_Extra, value: ([string, HangCatalogInclude])[]): void;
+export declare function includeGet(self: HangCatalog_Extra): ([std.Str, HangCatalogInclude])[];
+export declare function includeSet(self: HangCatalog_Extra, value: ([std.Str, HangCatalogInclude])[]): void;
 export declare function extGet(self: HangCatalog_Extra): HangCatalog_Extra_;
 export declare function extSet(self: HangCatalog_Extra, value: HangCatalog_Extra_): void;
 export declare function skippedGet(self: HangCatalog_Extra): HangCatalogSkipped;
@@ -1831,7 +1842,7 @@ export declare function checkRenditions(self: HangCatalog_Extra): std.Result<und
 export declare function withoutExt(self: HangCatalog_Extra): HangCatalog;
 export declare function fromSlice(v: Uint8Array | std.Bytes): std.Result<HangCatalog_Extra, HangError>;
 export declare function fromReader(reader: Uint8Array | std.Bytes): std.Result<HangCatalog_Extra, HangError>;
-export declare function toJson(self: HangCatalog_Extra): std.Result<string, HangError>;
+export declare function toJson(self: HangCatalog_Extra): std.Result<std.Str, HangError>;
 export declare function toVec(self: HangCatalog_Extra): std.Result<std.Bytes, HangError>;
 export declare function toWriter(self: HangCatalog_Extra, writer: Uint8Array | std.Bytes): std.Result<undefined, HangError>;
 export { default$ as default };
@@ -1846,12 +1857,12 @@ export declare function debug(self: HangCatalog_Extra_): string;
 export declare function clone(self: HangCatalog_Extra_): HangCatalog_Extra_;
 export declare function eq(a: HangCatalog_Extra_, b: HangCatalog_Extra_): boolean;
 export declare function default$(): HangCatalog_Extra_;
-export declare function get(self: HangCatalog_Extra_, name: string): Json | undefined;
-export declare function iter(self: HangCatalog_Extra_): ([string, Json])[];
+export declare function get(self: HangCatalog_Extra_, name: std.Str): Json | undefined;
+export declare function iter(self: HangCatalog_Extra_): ([std.Str, Json])[];
 export declare function len(self: HangCatalog_Extra_): number;
 export declare function isEmpty(self: HangCatalog_Extra_): boolean;
-export declare function set(self: HangCatalog_Extra_, name: string, value: Json): std.Result<undefined, HangError>;
-export declare function remove(self: HangCatalog_Extra_, name: string): Json | undefined;
+export declare function set(self: HangCatalog_Extra_, name: std.Str, value: Json): std.Result<undefined, HangError>;
+export declare function remove(self: HangCatalog_Extra_, name: std.Str): Json | undefined;
 export { default$ as default };
 
 // HangContainerFrame.ts
@@ -1914,6 +1925,7 @@ export { default$ as default };
 
 // HangEchoSnapshot.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { HangEchoRendition } from "./HangEchoRendition.ts";
 import type { HangStatsTransport } from "./HangStatsTransport.ts";
 export type HangEchoSnapshot = rt.Handle<"HangEchoSnapshot">;
@@ -1923,12 +1935,13 @@ export declare function eq(a: HangEchoSnapshot, b: HangEchoSnapshot): boolean;
 export declare function default$(): HangEchoSnapshot;
 export declare function transportGet(self: HangEchoSnapshot): HangStatsTransport;
 export declare function transportSet(self: HangEchoSnapshot, value: HangStatsTransport): void;
-export declare function renditionsGet(self: HangEchoSnapshot): ([string, HangEchoRendition])[];
-export declare function renditionsSet(self: HangEchoSnapshot, value: ([string, HangEchoRendition])[]): void;
+export declare function renditionsGet(self: HangEchoSnapshot): ([std.Str, HangEchoRendition])[];
+export declare function renditionsSet(self: HangEchoSnapshot, value: ([std.Str, HangEchoRendition])[]): void;
 export { default$ as default };
 
 // HangEchoSnapshotString.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { HangEchoRendition } from "./HangEchoRendition.ts";
 import type { HangStatsTransport } from "./HangStatsTransport.ts";
 export type HangEchoSnapshotString = rt.Handle<"HangEchoSnapshotString">;
@@ -1938,10 +1951,10 @@ export declare function eq(a: HangEchoSnapshotString, b: HangEchoSnapshotString)
 export declare function default$(): HangEchoSnapshotString;
 export declare function transportGet(self: HangEchoSnapshotString): HangStatsTransport;
 export declare function transportSet(self: HangEchoSnapshotString, value: HangStatsTransport): void;
-export declare function renditionsGet(self: HangEchoSnapshotString): ([string, HangEchoRendition])[];
-export declare function renditionsSet(self: HangEchoSnapshotString, value: ([string, HangEchoRendition])[]): void;
-export declare function extGet(self: HangEchoSnapshotString): string;
-export declare function extSet(self: HangEchoSnapshotString, value: string): void;
+export declare function renditionsGet(self: HangEchoSnapshotString): ([std.Str, HangEchoRendition])[];
+export declare function renditionsSet(self: HangEchoSnapshotString, value: ([std.Str, HangEchoRendition])[]): void;
+export declare function extGet(self: HangEchoSnapshotString): std.Str;
+export declare function extSet(self: HangEchoSnapshotString, value: std.Str): void;
 export { default$ as default };
 
 // HangError.ts
@@ -2176,6 +2189,7 @@ export { default$ as default };
 
 // HangStatsSnapshot.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { HangStatsRendition } from "./HangStatsRendition.ts";
 import type { HangStatsTransport } from "./HangStatsTransport.ts";
 export type HangStatsSnapshot = rt.Handle<"HangStatsSnapshot">;
@@ -2185,12 +2199,13 @@ export declare function eq(a: HangStatsSnapshot, b: HangStatsSnapshot): boolean;
 export declare function default$(): HangStatsSnapshot;
 export declare function transportGet(self: HangStatsSnapshot): HangStatsTransport;
 export declare function transportSet(self: HangStatsSnapshot, value: HangStatsTransport): void;
-export declare function renditionsGet(self: HangStatsSnapshot): ([string, HangStatsRendition])[];
-export declare function renditionsSet(self: HangStatsSnapshot, value: ([string, HangStatsRendition])[]): void;
+export declare function renditionsGet(self: HangStatsSnapshot): ([std.Str, HangStatsRendition])[];
+export declare function renditionsSet(self: HangStatsSnapshot, value: ([std.Str, HangStatsRendition])[]): void;
 export { default$ as default };
 
 // HangStatsSnapshotString.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { HangStatsRendition } from "./HangStatsRendition.ts";
 import type { HangStatsTransport } from "./HangStatsTransport.ts";
 export type HangStatsSnapshotString = rt.Handle<"HangStatsSnapshotString">;
@@ -2200,10 +2215,10 @@ export declare function eq(a: HangStatsSnapshotString, b: HangStatsSnapshotStrin
 export declare function default$(): HangStatsSnapshotString;
 export declare function transportGet(self: HangStatsSnapshotString): HangStatsTransport;
 export declare function transportSet(self: HangStatsSnapshotString, value: HangStatsTransport): void;
-export declare function renditionsGet(self: HangStatsSnapshotString): ([string, HangStatsRendition])[];
-export declare function renditionsSet(self: HangStatsSnapshotString, value: ([string, HangStatsRendition])[]): void;
-export declare function extGet(self: HangStatsSnapshotString): string;
-export declare function extSet(self: HangStatsSnapshotString, value: string): void;
+export declare function renditionsGet(self: HangStatsSnapshotString): ([std.Str, HangStatsRendition])[];
+export declare function renditionsSet(self: HangStatsSnapshotString, value: ([std.Str, HangStatsRendition])[]): void;
+export declare function extGet(self: HangStatsSnapshotString): std.Str;
+export declare function extSet(self: HangStatsSnapshotString, value: std.Str): void;
 export { default$ as default };
 
 // HangStatsTransport.ts
@@ -2242,7 +2257,7 @@ export declare function hash(self: Identity): std.u64;
 export declare function partialCmp(a: Identity, b: Identity): number | undefined;
 export declare function cmp(a: Identity, b: Identity): number;
 export declare function random(): Identity;
-export declare function asStr(self: Identity): string;
+export declare function asStr(self: Identity): std.Str;
 export declare function isMinted(self: Identity): boolean;
 
 // Instant.ts
@@ -2257,14 +2272,15 @@ export declare function partialCmp(a: Instant, b: Instant): number | undefined;
 export declare function cmp(a: Instant, b: Instant): number;
 
 // InvalidPrefix.ts
+import * as std from "@rust2/std";
 export type InvalidPrefix = {
     tag: "Wildcard";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "EmptySegment";
 } | {
     tag: "InvalidSegment";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "TooManySegments";
 };
@@ -2276,8 +2292,8 @@ export declare function eq(a: InvalidPrefix, b: InvalidPrefix): boolean;
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 export type Json = rt.Handle<"Json">;
-export declare function parse(input: string): std.Result<Json, string>;
-export declare function toText(self: Json): string;
+export declare function parse(input: std.Str): std.Result<Json, std.Str>;
+export declare function toText(self: Json): std.Str;
 
 // MetaConsumer.ts
 import * as rt from "./rt.ts";
@@ -2288,7 +2304,7 @@ import type { MetaSubscriber } from "./MetaSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
 export type MetaConsumer = rt.Handle<"MetaConsumer">;
 export declare function clone(self: MetaConsumer): MetaConsumer;
-export declare function name(self: MetaConsumer): string;
+export declare function name(self: MetaConsumer): std.Str;
 export declare function broadcast(self: MetaConsumer): BroadcastInfo;
 export declare function subscribe(self: MetaConsumer, subscription: TrackSubscription | undefined): std.Call<std.Result<MetaSubscriber, Error_>>;
 
@@ -2315,7 +2331,7 @@ import type { TrackPosition } from "./TrackPosition.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
 export type MetaSubscriber = rt.Handle<"MetaSubscriber">;
 export declare function info(self: MetaSubscriber): TrackInfo;
-export declare function name(self: MetaSubscriber): string;
+export declare function name(self: MetaSubscriber): std.Str;
 export declare function broadcast(self: MetaSubscriber): BroadcastInfo;
 export declare function control(self: MetaSubscriber): TrackControl;
 export declare function recvGroup(self: MetaSubscriber): std.Call<std.Result<MetaGroup | undefined, Error_>>;
@@ -2393,12 +2409,13 @@ export declare function broadcast(self: MuxBinding): std.Call<std.Result<Broadca
 export { new$ as new };
 
 // MuxCatalogCatalogFormat.ts
+import * as std from "@rust2/std";
 export type MuxCatalogCatalogFormat = "Hang" | "Msf";
 export declare function debug(self: MuxCatalogCatalogFormat): string;
 export declare function default$(): MuxCatalogCatalogFormat;
 export declare function DEFAULT(): MuxCatalogCatalogFormat;
-export declare function extension(self: MuxCatalogCatalogFormat): string;
-export declare function detect(name: string): MuxCatalogCatalogFormat | undefined;
+export declare function extension(self: MuxCatalogCatalogFormat): std.Str;
+export declare function detect(name: std.Str): MuxCatalogCatalogFormat | undefined;
 export { default$ as default };
 
 // MuxCatalogConfig.ts
@@ -2546,13 +2563,13 @@ export declare function statsGet(self: MuxCatalogGuard): HangCatalogStats | unde
 export declare function statsSet(self: MuxCatalogGuard, value: HangCatalogStats | undefined): void;
 export declare function echoGet(self: MuxCatalogGuard): HangCatalogEcho | undefined;
 export declare function echoSet(self: MuxCatalogGuard, value: HangCatalogEcho | undefined): void;
-export declare function includeGet(self: MuxCatalogGuard): ([string, HangCatalogInclude])[];
-export declare function includeSet(self: MuxCatalogGuard, value: ([string, HangCatalogInclude])[]): void;
+export declare function includeGet(self: MuxCatalogGuard): ([std.Str, HangCatalogInclude])[];
+export declare function includeSet(self: MuxCatalogGuard, value: ([std.Str, HangCatalogInclude])[]): void;
 export declare function skippedGet(self: MuxCatalogGuard): HangCatalogSkipped;
 export declare function skippedSet(self: MuxCatalogGuard, value: HangCatalogSkipped): void;
 export declare function checkRenditions(self: MuxCatalogGuard): std.Result<undefined, HangError>;
 export declare function withoutExt(self: MuxCatalogGuard): HangCatalog;
-export declare function toJson(self: MuxCatalogGuard): std.Result<string, HangError>;
+export declare function toJson(self: MuxCatalogGuard): std.Result<std.Str, HangError>;
 export declare function toVec(self: MuxCatalogGuard): std.Result<std.Bytes, HangError>;
 export declare function toWriter(self: MuxCatalogGuard, writer: Uint8Array | std.Bytes): std.Result<undefined, HangError>;
 
@@ -2591,15 +2608,15 @@ export declare function statsGet(self: MuxCatalogGuardExt): HangCatalogStats | u
 export declare function statsSet(self: MuxCatalogGuardExt, value: HangCatalogStats | undefined): void;
 export declare function echoGet(self: MuxCatalogGuardExt): HangCatalogEcho | undefined;
 export declare function echoSet(self: MuxCatalogGuardExt, value: HangCatalogEcho | undefined): void;
-export declare function includeGet(self: MuxCatalogGuardExt): ([string, HangCatalogInclude])[];
-export declare function includeSet(self: MuxCatalogGuardExt, value: ([string, HangCatalogInclude])[]): void;
+export declare function includeGet(self: MuxCatalogGuardExt): ([std.Str, HangCatalogInclude])[];
+export declare function includeSet(self: MuxCatalogGuardExt, value: ([std.Str, HangCatalogInclude])[]): void;
 export declare function extGet(self: MuxCatalogGuardExt): MuxContainerTsExt;
 export declare function extSet(self: MuxCatalogGuardExt, value: MuxContainerTsExt): void;
 export declare function skippedGet(self: MuxCatalogGuardExt): HangCatalogSkipped;
 export declare function skippedSet(self: MuxCatalogGuardExt, value: HangCatalogSkipped): void;
 export declare function checkRenditions(self: MuxCatalogGuardExt): std.Result<undefined, HangError>;
 export declare function withoutExt(self: MuxCatalogGuardExt): HangCatalog;
-export declare function toJson(self: MuxCatalogGuardExt): std.Result<string, HangError>;
+export declare function toJson(self: MuxCatalogGuardExt): std.Result<std.Str, HangError>;
 export declare function toVec(self: MuxCatalogGuardExt): std.Result<std.Bytes, HangError>;
 export declare function toWriter(self: MuxCatalogGuardExt, writer: Uint8Array | std.Bytes): std.Result<undefined, HangError>;
 
@@ -2623,8 +2640,8 @@ import type { Json } from "./Json.ts";
 import type { MuxError } from "./MuxError.ts";
 export type MuxCatalogGuardExtra = rt.Handle<"MuxCatalogGuardExtra">;
 export declare function commit(self: MuxCatalogGuardExtra): std.Result<undefined, MuxError>;
-export declare function setSection(self: MuxCatalogGuardExtra, name: string, value: Json): std.Result<undefined, MuxError>;
-export declare function removeSection(self: MuxCatalogGuardExtra, name: string): Json | undefined;
+export declare function setSection(self: MuxCatalogGuardExtra, name: std.Str, value: Json): std.Result<undefined, MuxError>;
+export declare function removeSection(self: MuxCatalogGuardExtra, name: std.Str): Json | undefined;
 export declare function videoGet(self: MuxCatalogGuardExtra): HangCatalogVideo;
 export declare function videoSet(self: MuxCatalogGuardExtra, value: HangCatalogVideo): void;
 export declare function audioGet(self: MuxCatalogGuardExtra): HangCatalogAudio;
@@ -2641,15 +2658,15 @@ export declare function statsGet(self: MuxCatalogGuardExtra): HangCatalogStats |
 export declare function statsSet(self: MuxCatalogGuardExtra, value: HangCatalogStats | undefined): void;
 export declare function echoGet(self: MuxCatalogGuardExtra): HangCatalogEcho | undefined;
 export declare function echoSet(self: MuxCatalogGuardExtra, value: HangCatalogEcho | undefined): void;
-export declare function includeGet(self: MuxCatalogGuardExtra): ([string, HangCatalogInclude])[];
-export declare function includeSet(self: MuxCatalogGuardExtra, value: ([string, HangCatalogInclude])[]): void;
+export declare function includeGet(self: MuxCatalogGuardExtra): ([std.Str, HangCatalogInclude])[];
+export declare function includeSet(self: MuxCatalogGuardExtra, value: ([std.Str, HangCatalogInclude])[]): void;
 export declare function extGet(self: MuxCatalogGuardExtra): HangCatalog_Extra_;
 export declare function extSet(self: MuxCatalogGuardExtra, value: HangCatalog_Extra_): void;
 export declare function skippedGet(self: MuxCatalogGuardExtra): HangCatalogSkipped;
 export declare function skippedSet(self: MuxCatalogGuardExtra, value: HangCatalogSkipped): void;
 export declare function checkRenditions(self: MuxCatalogGuardExtra): std.Result<undefined, HangError>;
 export declare function withoutExt(self: MuxCatalogGuardExtra): HangCatalog;
-export declare function toJson(self: MuxCatalogGuardExtra): std.Result<string, HangError>;
+export declare function toJson(self: MuxCatalogGuardExtra): std.Result<std.Str, HangError>;
 export declare function toVec(self: MuxCatalogGuardExtra): std.Result<std.Bytes, HangError>;
 export declare function toWriter(self: MuxCatalogGuardExtra, writer: Uint8Array | std.Bytes): std.Result<undefined, HangError>;
 
@@ -2748,72 +2765,73 @@ export declare function values(self: MuxCatalogMsfConsumerExtra): std.Stream<std
 export { new$ as new };
 
 // MuxCatalogMsfError.ts
+import * as std from "@rust2/std";
 export type MuxCatalogMsfError = {
     tag: "UnresolvableNamespace";
-    name: string;
-    namespace: string;
+    name: std.Str;
+    namespace: std.Str;
 } | {
     tag: "InvalidUtf8";
 } | {
     tag: "ParseFrame";
 } | {
     tag: "MissingCmafInit";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "MalformedInitData";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "MissingVideoCodec";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "MissingAudioCodec";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "UnsupportedPackaging";
-    name: string;
-    packaging: string;
+    name: std.Str;
+    packaging: std.Str;
 } | {
     tag: "MissingTextCodec";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "InvalidVideoCodec";
-    name: string;
-    codec: string;
+    name: std.Str;
+    codec: std.Str;
 } | {
     tag: "InvalidAudioCodec";
-    name: string;
-    codec: string;
+    name: std.Str;
+    codec: std.Str;
 } | {
     tag: "MissingAudioParams";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "UnsupportedDerivationPackaging";
-    name: string;
-    packaging: string;
+    name: std.Str;
+    packaging: std.Str;
 } | {
     tag: "MalformedAac";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "MalformedOpus";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "MalformedFlac";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "OpusTrailingBytes";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "UnsupportedDerivationCodec";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "MalformedInitSegment";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "MissingInitMoov";
-    _0: string;
+    _0: std.Str;
 } | {
     tag: "MissingAudioSampleEntry";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: MuxCatalogMsfError): string;
 export declare function debug(self: MuxCatalogMsfError): string;
@@ -2940,12 +2958,12 @@ export declare function trackRawWireBinaryConfig(self: MuxCatalogProducer, track
 export declare function trackRawWireVideoConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): std.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
 export declare function trackRawWireAudioConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): std.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
 export declare function trackRawWireTextConfig(self: MuxCatalogProducer, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): std.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
-export declare function isClaimedJsonConfig(self: MuxCatalogProducer, name: string): boolean;
-export declare function isClaimedBinaryConfig(self: MuxCatalogProducer, name: string): boolean;
-export declare function isClaimedVideoConfig(self: MuxCatalogProducer, name: string): boolean;
-export declare function isClaimedAudioConfig(self: MuxCatalogProducer, name: string): boolean;
-export declare function isClaimedTextConfig(self: MuxCatalogProducer, name: string): boolean;
-export declare function stats(self: MuxCatalogProducer): ([string, HangStatsRendition])[];
+export declare function isClaimedJsonConfig(self: MuxCatalogProducer, name: std.Str): boolean;
+export declare function isClaimedBinaryConfig(self: MuxCatalogProducer, name: std.Str): boolean;
+export declare function isClaimedVideoConfig(self: MuxCatalogProducer, name: std.Str): boolean;
+export declare function isClaimedAudioConfig(self: MuxCatalogProducer, name: std.Str): boolean;
+export declare function isClaimedTextConfig(self: MuxCatalogProducer, name: std.Str): boolean;
+export declare function stats(self: MuxCatalogProducer): ([std.Str, HangStatsRendition])[];
 export declare function jsonSnapshotConfig(self: MuxCatalogProducer, track: TrackProducer, config: MuxJsonConfig, options: MuxJsonOptions): std.Result<MuxJsonSnapshotJson, MuxError>;
 export declare function jsonSnapshotJsonConfig(self: MuxCatalogProducer, track: TrackProducer, config: HangCatalogJsonConfig, options: MuxJsonOptions): std.Result<MuxJsonSnapshotJson, MuxError>;
 export declare function jsonStreamConfig(self: MuxCatalogProducer, track: TrackProducer, config: MuxJsonConfig): std.Result<MuxJsonStreamJson, MuxError>;
@@ -3077,12 +3095,12 @@ export declare function trackRawWireBinaryConfig(self: MuxCatalogProducerExt, tr
 export declare function trackRawWireVideoConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): std.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
 export declare function trackRawWireAudioConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): std.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
 export declare function trackRawWireTextConfig(self: MuxCatalogProducerExt, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): std.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
-export declare function isClaimedJsonConfig(self: MuxCatalogProducerExt, name: string): boolean;
-export declare function isClaimedBinaryConfig(self: MuxCatalogProducerExt, name: string): boolean;
-export declare function isClaimedVideoConfig(self: MuxCatalogProducerExt, name: string): boolean;
-export declare function isClaimedAudioConfig(self: MuxCatalogProducerExt, name: string): boolean;
-export declare function isClaimedTextConfig(self: MuxCatalogProducerExt, name: string): boolean;
-export declare function stats(self: MuxCatalogProducerExt): ([string, HangStatsRendition])[];
+export declare function isClaimedJsonConfig(self: MuxCatalogProducerExt, name: std.Str): boolean;
+export declare function isClaimedBinaryConfig(self: MuxCatalogProducerExt, name: std.Str): boolean;
+export declare function isClaimedVideoConfig(self: MuxCatalogProducerExt, name: std.Str): boolean;
+export declare function isClaimedAudioConfig(self: MuxCatalogProducerExt, name: std.Str): boolean;
+export declare function isClaimedTextConfig(self: MuxCatalogProducerExt, name: std.Str): boolean;
+export declare function stats(self: MuxCatalogProducerExt): ([std.Str, HangStatsRendition])[];
 export declare function jsonSnapshotConfig(self: MuxCatalogProducerExt, track: TrackProducer, config: MuxJsonConfig, options: MuxJsonOptions): std.Result<MuxJsonSnapshotJson, MuxError>;
 export declare function jsonSnapshotJsonConfig(self: MuxCatalogProducerExt, track: TrackProducer, config: HangCatalogJsonConfig, options: MuxJsonOptions): std.Result<MuxJsonSnapshotJson, MuxError>;
 export declare function jsonStreamConfig(self: MuxCatalogProducerExt, track: TrackProducer, config: MuxJsonConfig): std.Result<MuxJsonStreamJson, MuxError>;
@@ -3214,12 +3232,12 @@ export declare function trackRawWireBinaryConfig(self: MuxCatalogProducerExtra, 
 export declare function trackRawWireVideoConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogVideoConfig | undefined): std.Result<MuxContainerProducerRawWireVideoConfig, MuxError>;
 export declare function trackRawWireAudioConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogAudioConfig | undefined): std.Result<MuxContainerProducerRawWireAudioConfig, MuxError>;
 export declare function trackRawWireTextConfig(self: MuxCatalogProducerExtra, track: TrackProducer, container: MuxContainerRawWire, config: HangCatalogTextConfig | undefined): std.Result<MuxContainerProducerRawWireTextConfig, MuxError>;
-export declare function isClaimedJsonConfig(self: MuxCatalogProducerExtra, name: string): boolean;
-export declare function isClaimedBinaryConfig(self: MuxCatalogProducerExtra, name: string): boolean;
-export declare function isClaimedVideoConfig(self: MuxCatalogProducerExtra, name: string): boolean;
-export declare function isClaimedAudioConfig(self: MuxCatalogProducerExtra, name: string): boolean;
-export declare function isClaimedTextConfig(self: MuxCatalogProducerExtra, name: string): boolean;
-export declare function stats(self: MuxCatalogProducerExtra): ([string, HangStatsRendition])[];
+export declare function isClaimedJsonConfig(self: MuxCatalogProducerExtra, name: std.Str): boolean;
+export declare function isClaimedBinaryConfig(self: MuxCatalogProducerExtra, name: std.Str): boolean;
+export declare function isClaimedVideoConfig(self: MuxCatalogProducerExtra, name: std.Str): boolean;
+export declare function isClaimedAudioConfig(self: MuxCatalogProducerExtra, name: std.Str): boolean;
+export declare function isClaimedTextConfig(self: MuxCatalogProducerExtra, name: std.Str): boolean;
+export declare function stats(self: MuxCatalogProducerExtra): ([std.Str, HangStatsRendition])[];
 export declare function jsonSnapshotConfig(self: MuxCatalogProducerExtra, track: TrackProducer, config: MuxJsonConfig, options: MuxJsonOptions): std.Result<MuxJsonSnapshotJson, MuxError>;
 export declare function jsonSnapshotJsonConfig(self: MuxCatalogProducerExtra, track: TrackProducer, config: HangCatalogJsonConfig, options: MuxJsonOptions): std.Result<MuxJsonSnapshotJson, MuxError>;
 export declare function jsonStreamConfig(self: MuxCatalogProducerExtra, track: TrackProducer, config: MuxJsonConfig): std.Result<MuxJsonStreamJson, MuxError>;
@@ -3721,7 +3739,7 @@ export type MuxCodecAacImport = rt.Handle<"MuxCodecAacImport">;
 export declare function newExtra(track: TrackProducer, reserved: MuxCatalogReservedExtra, config: HangCatalogAudioConfig): std.Result<MuxCodecAacImport, MuxError>;
 export declare function newExt(track: TrackProducer, reserved: MuxCatalogReservedExt, config: HangCatalogAudioConfig): std.Result<MuxCodecAacImport, MuxError>;
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, config: HangCatalogAudioConfig): std.Result<MuxCodecAacImport, MuxError>;
-export declare function name(self: MuxCodecAacImport): string;
+export declare function name(self: MuxCodecAacImport): std.Str;
 export declare function demand(self: MuxCodecAacImport): TrackDemand;
 export declare function finish(self: MuxCodecAacImport): std.Result<MuxContainerFinishedHangWireAudioConfig, MuxError>;
 export declare function abort(self: MuxCodecAacImport, err: Error_): void;
@@ -3890,7 +3908,7 @@ export declare function newExtra(track: TrackProducer, reserved: MuxCatalogReser
 export declare function newExt(track: TrackProducer, reserved: MuxCatalogReservedExt, hint: MuxCatalogVideoHint): std.Result<MuxCodecH264Import, MuxError>;
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, hint: MuxCatalogVideoHint): std.Result<MuxCodecH264Import, MuxError>;
 export declare function initialize(self: MuxCodecH264Import, buf: Uint8Array | std.Bytes): std.Result<undefined, MuxError>;
-export declare function name(self: MuxCodecH264Import): string;
+export declare function name(self: MuxCodecH264Import): std.Str;
 export declare function demand(self: MuxCodecH264Import): TrackDemand;
 export declare function track(self: MuxCodecH264Import): TrackProducer;
 export declare function finish(self: MuxCodecH264Import): std.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
@@ -3985,7 +4003,7 @@ export declare function newExtra(track: TrackProducer, reserved: MuxCatalogReser
 export declare function newExt(track: TrackProducer, reserved: MuxCatalogReservedExt, hint: MuxCatalogVideoHint): std.Result<MuxCodecH265Import, MuxError>;
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, hint: MuxCatalogVideoHint): std.Result<MuxCodecH265Import, MuxError>;
 export declare function initialize(self: MuxCodecH265Import, buf: Uint8Array | std.Bytes): std.Result<undefined, MuxError>;
-export declare function name(self: MuxCodecH265Import): string;
+export declare function name(self: MuxCodecH265Import): std.Str;
 export declare function demand(self: MuxCodecH265Import): TrackDemand;
 export declare function track(self: MuxCodecH265Import): TrackProducer;
 export declare function finish(self: MuxCodecH265Import): std.Result<MuxContainerFinishedHangWireVideoConfig, MuxError>;
@@ -4161,7 +4179,7 @@ export type MuxCodecOpusImport = rt.Handle<"MuxCodecOpusImport">;
 export declare function newExtra(track: TrackProducer, reserved: MuxCatalogReservedExtra, config: HangCatalogAudioConfig): std.Result<MuxCodecOpusImport, MuxError>;
 export declare function newExt(track: TrackProducer, reserved: MuxCatalogReservedExt, config: HangCatalogAudioConfig): std.Result<MuxCodecOpusImport, MuxError>;
 export declare function newUnit(track: TrackProducer, reserved: MuxCatalogReserved, config: HangCatalogAudioConfig): std.Result<MuxCodecOpusImport, MuxError>;
-export declare function name(self: MuxCodecOpusImport): string;
+export declare function name(self: MuxCodecOpusImport): std.Str;
 export declare function demand(self: MuxCodecOpusImport): TrackDemand;
 export declare function finish(self: MuxCodecOpusImport): std.Result<MuxContainerFinishedHangWireAudioConfig, MuxError>;
 export declare function abort(self: MuxCodecOpusImport, err: Error_): void;
@@ -4392,13 +4410,14 @@ export { default$ as default };
 
 // MuxContainerFinishedCtsWire.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedCtsWire = rt.Handle<"MuxContainerFinishedCtsWire">;
-export declare function name(self: MuxContainerFinishedCtsWire): string;
+export declare function name(self: MuxContainerFinishedCtsWire): std.Str;
 export declare function demand(self: MuxContainerFinishedCtsWire): TrackDemand;
 export declare function info(self: MuxContainerFinishedCtsWire): TrackInfo;
 export declare function consume(self: MuxContainerFinishedCtsWire): TrackSubscriber;
@@ -4407,13 +4426,14 @@ export declare function abort(self: MuxContainerFinishedCtsWire, err: Error_): v
 
 // MuxContainerFinishedCtsWireAudioConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedCtsWireAudioConfig = rt.Handle<"MuxContainerFinishedCtsWireAudioConfig">;
-export declare function name(self: MuxContainerFinishedCtsWireAudioConfig): string;
+export declare function name(self: MuxContainerFinishedCtsWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedCtsWireAudioConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedCtsWireAudioConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedCtsWireAudioConfig): TrackSubscriber;
@@ -4422,13 +4442,14 @@ export declare function abort(self: MuxContainerFinishedCtsWireAudioConfig, err:
 
 // MuxContainerFinishedCtsWireBinaryConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedCtsWireBinaryConfig = rt.Handle<"MuxContainerFinishedCtsWireBinaryConfig">;
-export declare function name(self: MuxContainerFinishedCtsWireBinaryConfig): string;
+export declare function name(self: MuxContainerFinishedCtsWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedCtsWireBinaryConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedCtsWireBinaryConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedCtsWireBinaryConfig): TrackSubscriber;
@@ -4437,13 +4458,14 @@ export declare function abort(self: MuxContainerFinishedCtsWireBinaryConfig, err
 
 // MuxContainerFinishedCtsWireJsonConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedCtsWireJsonConfig = rt.Handle<"MuxContainerFinishedCtsWireJsonConfig">;
-export declare function name(self: MuxContainerFinishedCtsWireJsonConfig): string;
+export declare function name(self: MuxContainerFinishedCtsWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedCtsWireJsonConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedCtsWireJsonConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedCtsWireJsonConfig): TrackSubscriber;
@@ -4452,13 +4474,14 @@ export declare function abort(self: MuxContainerFinishedCtsWireJsonConfig, err: 
 
 // MuxContainerFinishedCtsWireTextConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedCtsWireTextConfig = rt.Handle<"MuxContainerFinishedCtsWireTextConfig">;
-export declare function name(self: MuxContainerFinishedCtsWireTextConfig): string;
+export declare function name(self: MuxContainerFinishedCtsWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedCtsWireTextConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedCtsWireTextConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedCtsWireTextConfig): TrackSubscriber;
@@ -4467,13 +4490,14 @@ export declare function abort(self: MuxContainerFinishedCtsWireTextConfig, err: 
 
 // MuxContainerFinishedCtsWireVideoConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedCtsWireVideoConfig = rt.Handle<"MuxContainerFinishedCtsWireVideoConfig">;
-export declare function name(self: MuxContainerFinishedCtsWireVideoConfig): string;
+export declare function name(self: MuxContainerFinishedCtsWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedCtsWireVideoConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedCtsWireVideoConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedCtsWireVideoConfig): TrackSubscriber;
@@ -4482,13 +4506,14 @@ export declare function abort(self: MuxContainerFinishedCtsWireVideoConfig, err:
 
 // MuxContainerFinishedFmp4Wire.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedFmp4Wire = rt.Handle<"MuxContainerFinishedFmp4Wire">;
-export declare function name(self: MuxContainerFinishedFmp4Wire): string;
+export declare function name(self: MuxContainerFinishedFmp4Wire): std.Str;
 export declare function demand(self: MuxContainerFinishedFmp4Wire): TrackDemand;
 export declare function info(self: MuxContainerFinishedFmp4Wire): TrackInfo;
 export declare function consume(self: MuxContainerFinishedFmp4Wire): TrackSubscriber;
@@ -4497,13 +4522,14 @@ export declare function abort(self: MuxContainerFinishedFmp4Wire, err: Error_): 
 
 // MuxContainerFinishedFmp4WireAudioConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedFmp4WireAudioConfig = rt.Handle<"MuxContainerFinishedFmp4WireAudioConfig">;
-export declare function name(self: MuxContainerFinishedFmp4WireAudioConfig): string;
+export declare function name(self: MuxContainerFinishedFmp4WireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedFmp4WireAudioConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedFmp4WireAudioConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedFmp4WireAudioConfig): TrackSubscriber;
@@ -4512,13 +4538,14 @@ export declare function abort(self: MuxContainerFinishedFmp4WireAudioConfig, err
 
 // MuxContainerFinishedFmp4WireBinaryConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedFmp4WireBinaryConfig = rt.Handle<"MuxContainerFinishedFmp4WireBinaryConfig">;
-export declare function name(self: MuxContainerFinishedFmp4WireBinaryConfig): string;
+export declare function name(self: MuxContainerFinishedFmp4WireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedFmp4WireBinaryConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedFmp4WireBinaryConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedFmp4WireBinaryConfig): TrackSubscriber;
@@ -4527,13 +4554,14 @@ export declare function abort(self: MuxContainerFinishedFmp4WireBinaryConfig, er
 
 // MuxContainerFinishedFmp4WireJsonConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedFmp4WireJsonConfig = rt.Handle<"MuxContainerFinishedFmp4WireJsonConfig">;
-export declare function name(self: MuxContainerFinishedFmp4WireJsonConfig): string;
+export declare function name(self: MuxContainerFinishedFmp4WireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedFmp4WireJsonConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedFmp4WireJsonConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedFmp4WireJsonConfig): TrackSubscriber;
@@ -4542,13 +4570,14 @@ export declare function abort(self: MuxContainerFinishedFmp4WireJsonConfig, err:
 
 // MuxContainerFinishedFmp4WireTextConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedFmp4WireTextConfig = rt.Handle<"MuxContainerFinishedFmp4WireTextConfig">;
-export declare function name(self: MuxContainerFinishedFmp4WireTextConfig): string;
+export declare function name(self: MuxContainerFinishedFmp4WireTextConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedFmp4WireTextConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedFmp4WireTextConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedFmp4WireTextConfig): TrackSubscriber;
@@ -4557,13 +4586,14 @@ export declare function abort(self: MuxContainerFinishedFmp4WireTextConfig, err:
 
 // MuxContainerFinishedFmp4WireVideoConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedFmp4WireVideoConfig = rt.Handle<"MuxContainerFinishedFmp4WireVideoConfig">;
-export declare function name(self: MuxContainerFinishedFmp4WireVideoConfig): string;
+export declare function name(self: MuxContainerFinishedFmp4WireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedFmp4WireVideoConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedFmp4WireVideoConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedFmp4WireVideoConfig): TrackSubscriber;
@@ -4572,13 +4602,14 @@ export declare function abort(self: MuxContainerFinishedFmp4WireVideoConfig, err
 
 // MuxContainerFinishedHangWire.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedHangWire = rt.Handle<"MuxContainerFinishedHangWire">;
-export declare function name(self: MuxContainerFinishedHangWire): string;
+export declare function name(self: MuxContainerFinishedHangWire): std.Str;
 export declare function demand(self: MuxContainerFinishedHangWire): TrackDemand;
 export declare function info(self: MuxContainerFinishedHangWire): TrackInfo;
 export declare function consume(self: MuxContainerFinishedHangWire): TrackSubscriber;
@@ -4587,13 +4618,14 @@ export declare function abort(self: MuxContainerFinishedHangWire, err: Error_): 
 
 // MuxContainerFinishedHangWireAudioConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedHangWireAudioConfig = rt.Handle<"MuxContainerFinishedHangWireAudioConfig">;
-export declare function name(self: MuxContainerFinishedHangWireAudioConfig): string;
+export declare function name(self: MuxContainerFinishedHangWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedHangWireAudioConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedHangWireAudioConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedHangWireAudioConfig): TrackSubscriber;
@@ -4602,13 +4634,14 @@ export declare function abort(self: MuxContainerFinishedHangWireAudioConfig, err
 
 // MuxContainerFinishedHangWireBinaryConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedHangWireBinaryConfig = rt.Handle<"MuxContainerFinishedHangWireBinaryConfig">;
-export declare function name(self: MuxContainerFinishedHangWireBinaryConfig): string;
+export declare function name(self: MuxContainerFinishedHangWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedHangWireBinaryConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedHangWireBinaryConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedHangWireBinaryConfig): TrackSubscriber;
@@ -4617,13 +4650,14 @@ export declare function abort(self: MuxContainerFinishedHangWireBinaryConfig, er
 
 // MuxContainerFinishedHangWireJsonConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedHangWireJsonConfig = rt.Handle<"MuxContainerFinishedHangWireJsonConfig">;
-export declare function name(self: MuxContainerFinishedHangWireJsonConfig): string;
+export declare function name(self: MuxContainerFinishedHangWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedHangWireJsonConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedHangWireJsonConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedHangWireJsonConfig): TrackSubscriber;
@@ -4632,13 +4666,14 @@ export declare function abort(self: MuxContainerFinishedHangWireJsonConfig, err:
 
 // MuxContainerFinishedHangWireTextConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedHangWireTextConfig = rt.Handle<"MuxContainerFinishedHangWireTextConfig">;
-export declare function name(self: MuxContainerFinishedHangWireTextConfig): string;
+export declare function name(self: MuxContainerFinishedHangWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedHangWireTextConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedHangWireTextConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedHangWireTextConfig): TrackSubscriber;
@@ -4647,13 +4682,14 @@ export declare function abort(self: MuxContainerFinishedHangWireTextConfig, err:
 
 // MuxContainerFinishedHangWireVideoConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedHangWireVideoConfig = rt.Handle<"MuxContainerFinishedHangWireVideoConfig">;
-export declare function name(self: MuxContainerFinishedHangWireVideoConfig): string;
+export declare function name(self: MuxContainerFinishedHangWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedHangWireVideoConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedHangWireVideoConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedHangWireVideoConfig): TrackSubscriber;
@@ -4662,13 +4698,14 @@ export declare function abort(self: MuxContainerFinishedHangWireVideoConfig, err
 
 // MuxContainerFinishedLegacyWire.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLegacyWire = rt.Handle<"MuxContainerFinishedLegacyWire">;
-export declare function name(self: MuxContainerFinishedLegacyWire): string;
+export declare function name(self: MuxContainerFinishedLegacyWire): std.Str;
 export declare function demand(self: MuxContainerFinishedLegacyWire): TrackDemand;
 export declare function info(self: MuxContainerFinishedLegacyWire): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLegacyWire): TrackSubscriber;
@@ -4677,13 +4714,14 @@ export declare function abort(self: MuxContainerFinishedLegacyWire, err: Error_)
 
 // MuxContainerFinishedLegacyWireAudioConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLegacyWireAudioConfig = rt.Handle<"MuxContainerFinishedLegacyWireAudioConfig">;
-export declare function name(self: MuxContainerFinishedLegacyWireAudioConfig): string;
+export declare function name(self: MuxContainerFinishedLegacyWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLegacyWireAudioConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLegacyWireAudioConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLegacyWireAudioConfig): TrackSubscriber;
@@ -4692,13 +4730,14 @@ export declare function abort(self: MuxContainerFinishedLegacyWireAudioConfig, e
 
 // MuxContainerFinishedLegacyWireBinaryConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLegacyWireBinaryConfig = rt.Handle<"MuxContainerFinishedLegacyWireBinaryConfig">;
-export declare function name(self: MuxContainerFinishedLegacyWireBinaryConfig): string;
+export declare function name(self: MuxContainerFinishedLegacyWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLegacyWireBinaryConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLegacyWireBinaryConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLegacyWireBinaryConfig): TrackSubscriber;
@@ -4707,13 +4746,14 @@ export declare function abort(self: MuxContainerFinishedLegacyWireBinaryConfig, 
 
 // MuxContainerFinishedLegacyWireJsonConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLegacyWireJsonConfig = rt.Handle<"MuxContainerFinishedLegacyWireJsonConfig">;
-export declare function name(self: MuxContainerFinishedLegacyWireJsonConfig): string;
+export declare function name(self: MuxContainerFinishedLegacyWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLegacyWireJsonConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLegacyWireJsonConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLegacyWireJsonConfig): TrackSubscriber;
@@ -4722,13 +4762,14 @@ export declare function abort(self: MuxContainerFinishedLegacyWireJsonConfig, er
 
 // MuxContainerFinishedLegacyWireTextConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLegacyWireTextConfig = rt.Handle<"MuxContainerFinishedLegacyWireTextConfig">;
-export declare function name(self: MuxContainerFinishedLegacyWireTextConfig): string;
+export declare function name(self: MuxContainerFinishedLegacyWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLegacyWireTextConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLegacyWireTextConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLegacyWireTextConfig): TrackSubscriber;
@@ -4737,13 +4778,14 @@ export declare function abort(self: MuxContainerFinishedLegacyWireTextConfig, er
 
 // MuxContainerFinishedLegacyWireVideoConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLegacyWireVideoConfig = rt.Handle<"MuxContainerFinishedLegacyWireVideoConfig">;
-export declare function name(self: MuxContainerFinishedLegacyWireVideoConfig): string;
+export declare function name(self: MuxContainerFinishedLegacyWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLegacyWireVideoConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLegacyWireVideoConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLegacyWireVideoConfig): TrackSubscriber;
@@ -4752,13 +4794,14 @@ export declare function abort(self: MuxContainerFinishedLegacyWireVideoConfig, e
 
 // MuxContainerFinishedLocWire.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLocWire = rt.Handle<"MuxContainerFinishedLocWire">;
-export declare function name(self: MuxContainerFinishedLocWire): string;
+export declare function name(self: MuxContainerFinishedLocWire): std.Str;
 export declare function demand(self: MuxContainerFinishedLocWire): TrackDemand;
 export declare function info(self: MuxContainerFinishedLocWire): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLocWire): TrackSubscriber;
@@ -4767,13 +4810,14 @@ export declare function abort(self: MuxContainerFinishedLocWire, err: Error_): v
 
 // MuxContainerFinishedLocWireAudioConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLocWireAudioConfig = rt.Handle<"MuxContainerFinishedLocWireAudioConfig">;
-export declare function name(self: MuxContainerFinishedLocWireAudioConfig): string;
+export declare function name(self: MuxContainerFinishedLocWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLocWireAudioConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLocWireAudioConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLocWireAudioConfig): TrackSubscriber;
@@ -4782,13 +4826,14 @@ export declare function abort(self: MuxContainerFinishedLocWireAudioConfig, err:
 
 // MuxContainerFinishedLocWireBinaryConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLocWireBinaryConfig = rt.Handle<"MuxContainerFinishedLocWireBinaryConfig">;
-export declare function name(self: MuxContainerFinishedLocWireBinaryConfig): string;
+export declare function name(self: MuxContainerFinishedLocWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLocWireBinaryConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLocWireBinaryConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLocWireBinaryConfig): TrackSubscriber;
@@ -4797,13 +4842,14 @@ export declare function abort(self: MuxContainerFinishedLocWireBinaryConfig, err
 
 // MuxContainerFinishedLocWireJsonConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLocWireJsonConfig = rt.Handle<"MuxContainerFinishedLocWireJsonConfig">;
-export declare function name(self: MuxContainerFinishedLocWireJsonConfig): string;
+export declare function name(self: MuxContainerFinishedLocWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLocWireJsonConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLocWireJsonConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLocWireJsonConfig): TrackSubscriber;
@@ -4812,13 +4858,14 @@ export declare function abort(self: MuxContainerFinishedLocWireJsonConfig, err: 
 
 // MuxContainerFinishedLocWireTextConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLocWireTextConfig = rt.Handle<"MuxContainerFinishedLocWireTextConfig">;
-export declare function name(self: MuxContainerFinishedLocWireTextConfig): string;
+export declare function name(self: MuxContainerFinishedLocWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLocWireTextConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLocWireTextConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLocWireTextConfig): TrackSubscriber;
@@ -4827,13 +4874,14 @@ export declare function abort(self: MuxContainerFinishedLocWireTextConfig, err: 
 
 // MuxContainerFinishedLocWireVideoConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedLocWireVideoConfig = rt.Handle<"MuxContainerFinishedLocWireVideoConfig">;
-export declare function name(self: MuxContainerFinishedLocWireVideoConfig): string;
+export declare function name(self: MuxContainerFinishedLocWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedLocWireVideoConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedLocWireVideoConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedLocWireVideoConfig): TrackSubscriber;
@@ -4842,13 +4890,14 @@ export declare function abort(self: MuxContainerFinishedLocWireVideoConfig, err:
 
 // MuxContainerFinishedRawWire.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedRawWire = rt.Handle<"MuxContainerFinishedRawWire">;
-export declare function name(self: MuxContainerFinishedRawWire): string;
+export declare function name(self: MuxContainerFinishedRawWire): std.Str;
 export declare function demand(self: MuxContainerFinishedRawWire): TrackDemand;
 export declare function info(self: MuxContainerFinishedRawWire): TrackInfo;
 export declare function consume(self: MuxContainerFinishedRawWire): TrackSubscriber;
@@ -4857,13 +4906,14 @@ export declare function abort(self: MuxContainerFinishedRawWire, err: Error_): v
 
 // MuxContainerFinishedRawWireAudioConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedRawWireAudioConfig = rt.Handle<"MuxContainerFinishedRawWireAudioConfig">;
-export declare function name(self: MuxContainerFinishedRawWireAudioConfig): string;
+export declare function name(self: MuxContainerFinishedRawWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedRawWireAudioConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedRawWireAudioConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedRawWireAudioConfig): TrackSubscriber;
@@ -4872,13 +4922,14 @@ export declare function abort(self: MuxContainerFinishedRawWireAudioConfig, err:
 
 // MuxContainerFinishedRawWireBinaryConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedRawWireBinaryConfig = rt.Handle<"MuxContainerFinishedRawWireBinaryConfig">;
-export declare function name(self: MuxContainerFinishedRawWireBinaryConfig): string;
+export declare function name(self: MuxContainerFinishedRawWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedRawWireBinaryConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedRawWireBinaryConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedRawWireBinaryConfig): TrackSubscriber;
@@ -4887,13 +4938,14 @@ export declare function abort(self: MuxContainerFinishedRawWireBinaryConfig, err
 
 // MuxContainerFinishedRawWireJsonConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedRawWireJsonConfig = rt.Handle<"MuxContainerFinishedRawWireJsonConfig">;
-export declare function name(self: MuxContainerFinishedRawWireJsonConfig): string;
+export declare function name(self: MuxContainerFinishedRawWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedRawWireJsonConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedRawWireJsonConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedRawWireJsonConfig): TrackSubscriber;
@@ -4902,13 +4954,14 @@ export declare function abort(self: MuxContainerFinishedRawWireJsonConfig, err: 
 
 // MuxContainerFinishedRawWireTextConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedRawWireTextConfig = rt.Handle<"MuxContainerFinishedRawWireTextConfig">;
-export declare function name(self: MuxContainerFinishedRawWireTextConfig): string;
+export declare function name(self: MuxContainerFinishedRawWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedRawWireTextConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedRawWireTextConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedRawWireTextConfig): TrackSubscriber;
@@ -4917,13 +4970,14 @@ export declare function abort(self: MuxContainerFinishedRawWireTextConfig, err: 
 
 // MuxContainerFinishedRawWireVideoConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 import type { MuxCatalogEstimate } from "./MuxCatalogEstimate.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackInfo } from "./TrackInfo.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxContainerFinishedRawWireVideoConfig = rt.Handle<"MuxContainerFinishedRawWireVideoConfig">;
-export declare function name(self: MuxContainerFinishedRawWireVideoConfig): string;
+export declare function name(self: MuxContainerFinishedRawWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerFinishedRawWireVideoConfig): TrackDemand;
 export declare function info(self: MuxContainerFinishedRawWireVideoConfig): TrackInfo;
 export declare function consume(self: MuxContainerFinishedRawWireVideoConfig): TrackSubscriber;
@@ -5253,10 +5307,10 @@ export type MuxContainerGuardAudioConfig = rt.Handle<"MuxContainerGuardAudioConf
 export declare function commit(self: MuxContainerGuardAudioConfig): std.Result<undefined, MuxError>;
 export declare function broadcastGet(self: MuxContainerGuardAudioConfig): PathRelative | undefined;
 export declare function broadcastSet(self: MuxContainerGuardAudioConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: MuxContainerGuardAudioConfig): string | undefined;
-export declare function trackSet(self: MuxContainerGuardAudioConfig, value: string | undefined): void;
-export declare function labelGet(self: MuxContainerGuardAudioConfig): string | undefined;
-export declare function labelSet(self: MuxContainerGuardAudioConfig, value: string | undefined): void;
+export declare function trackGet(self: MuxContainerGuardAudioConfig): std.Str | undefined;
+export declare function trackSet(self: MuxContainerGuardAudioConfig, value: std.Str | undefined): void;
+export declare function labelGet(self: MuxContainerGuardAudioConfig): std.Str | undefined;
+export declare function labelSet(self: MuxContainerGuardAudioConfig, value: std.Str | undefined): void;
 export declare function codecGet(self: MuxContainerGuardAudioConfig): HangCatalogAudioCodec;
 export declare function codecSet(self: MuxContainerGuardAudioConfig, value: HangCatalogAudioCodec): void;
 export declare function sampleRateGet(self: MuxContainerGuardAudioConfig): number;
@@ -5292,20 +5346,20 @@ export type MuxContainerGuardBinaryConfig = rt.Handle<"MuxContainerGuardBinaryCo
 export declare function commit(self: MuxContainerGuardBinaryConfig): std.Result<undefined, MuxError>;
 export declare function broadcastGet(self: MuxContainerGuardBinaryConfig): PathRelative | undefined;
 export declare function broadcastSet(self: MuxContainerGuardBinaryConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: MuxContainerGuardBinaryConfig): string | undefined;
-export declare function trackSet(self: MuxContainerGuardBinaryConfig, value: string | undefined): void;
+export declare function trackGet(self: MuxContainerGuardBinaryConfig): std.Str | undefined;
+export declare function trackSet(self: MuxContainerGuardBinaryConfig, value: std.Str | undefined): void;
 export declare function modeGet(self: MuxContainerGuardBinaryConfig): HangCatalogMode;
 export declare function modeSet(self: MuxContainerGuardBinaryConfig, value: HangCatalogMode): void;
-export declare function mimeGet(self: MuxContainerGuardBinaryConfig): string | undefined;
-export declare function mimeSet(self: MuxContainerGuardBinaryConfig, value: string | undefined): void;
+export declare function mimeGet(self: MuxContainerGuardBinaryConfig): std.Str | undefined;
+export declare function mimeSet(self: MuxContainerGuardBinaryConfig, value: std.Str | undefined): void;
 export declare function bitrateGet(self: MuxContainerGuardBinaryConfig): std.u64 | undefined;
 export declare function bitrateSet(self: MuxContainerGuardBinaryConfig, value: std.u64 | undefined): void;
 export declare function jitterGet(self: MuxContainerGuardBinaryConfig): std.Duration | undefined;
 export declare function jitterSet(self: MuxContainerGuardBinaryConfig, value: std.Duration | undefined): void;
 export declare function delayGet(self: MuxContainerGuardBinaryConfig): std.Duration | undefined;
 export declare function delaySet(self: MuxContainerGuardBinaryConfig, value: std.Duration | undefined): void;
-export declare function extraGet(self: MuxContainerGuardBinaryConfig): ([string, Json])[];
-export declare function extraSet(self: MuxContainerGuardBinaryConfig, value: ([string, Json])[]): void;
+export declare function extraGet(self: MuxContainerGuardBinaryConfig): ([std.Str, Json])[];
+export declare function extraSet(self: MuxContainerGuardBinaryConfig, value: ([std.Str, Json])[]): void;
 
 // MuxContainerGuardJsonConfig.ts
 import * as rt from "./rt.ts";
@@ -5318,20 +5372,20 @@ export type MuxContainerGuardJsonConfig = rt.Handle<"MuxContainerGuardJsonConfig
 export declare function commit(self: MuxContainerGuardJsonConfig): std.Result<undefined, MuxError>;
 export declare function broadcastGet(self: MuxContainerGuardJsonConfig): PathRelative | undefined;
 export declare function broadcastSet(self: MuxContainerGuardJsonConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: MuxContainerGuardJsonConfig): string | undefined;
-export declare function trackSet(self: MuxContainerGuardJsonConfig, value: string | undefined): void;
+export declare function trackGet(self: MuxContainerGuardJsonConfig): std.Str | undefined;
+export declare function trackSet(self: MuxContainerGuardJsonConfig, value: std.Str | undefined): void;
 export declare function modeGet(self: MuxContainerGuardJsonConfig): HangCatalogMode;
 export declare function modeSet(self: MuxContainerGuardJsonConfig, value: HangCatalogMode): void;
-export declare function schemaGet(self: MuxContainerGuardJsonConfig): string | undefined;
-export declare function schemaSet(self: MuxContainerGuardJsonConfig, value: string | undefined): void;
+export declare function schemaGet(self: MuxContainerGuardJsonConfig): std.Str | undefined;
+export declare function schemaSet(self: MuxContainerGuardJsonConfig, value: std.Str | undefined): void;
 export declare function bitrateGet(self: MuxContainerGuardJsonConfig): std.u64 | undefined;
 export declare function bitrateSet(self: MuxContainerGuardJsonConfig, value: std.u64 | undefined): void;
 export declare function jitterGet(self: MuxContainerGuardJsonConfig): std.Duration | undefined;
 export declare function jitterSet(self: MuxContainerGuardJsonConfig, value: std.Duration | undefined): void;
 export declare function delayGet(self: MuxContainerGuardJsonConfig): std.Duration | undefined;
 export declare function delaySet(self: MuxContainerGuardJsonConfig, value: std.Duration | undefined): void;
-export declare function extraGet(self: MuxContainerGuardJsonConfig): ([string, Json])[];
-export declare function extraSet(self: MuxContainerGuardJsonConfig, value: ([string, Json])[]): void;
+export declare function extraGet(self: MuxContainerGuardJsonConfig): ([std.Str, Json])[];
+export declare function extraSet(self: MuxContainerGuardJsonConfig, value: ([std.Str, Json])[]): void;
 
 // MuxContainerGuardTextConfig.ts
 import * as rt from "./rt.ts";
@@ -5345,16 +5399,16 @@ export type MuxContainerGuardTextConfig = rt.Handle<"MuxContainerGuardTextConfig
 export declare function commit(self: MuxContainerGuardTextConfig): std.Result<undefined, MuxError>;
 export declare function broadcastGet(self: MuxContainerGuardTextConfig): PathRelative | undefined;
 export declare function broadcastSet(self: MuxContainerGuardTextConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: MuxContainerGuardTextConfig): string | undefined;
-export declare function trackSet(self: MuxContainerGuardTextConfig, value: string | undefined): void;
+export declare function trackGet(self: MuxContainerGuardTextConfig): std.Str | undefined;
+export declare function trackSet(self: MuxContainerGuardTextConfig, value: std.Str | undefined): void;
 export declare function formatGet(self: MuxContainerGuardTextConfig): HangCatalogTextFormat;
 export declare function formatSet(self: MuxContainerGuardTextConfig, value: HangCatalogTextFormat): void;
 export declare function roleGet(self: MuxContainerGuardTextConfig): HangCatalogTextRole;
 export declare function roleSet(self: MuxContainerGuardTextConfig, value: HangCatalogTextRole): void;
-export declare function langGet(self: MuxContainerGuardTextConfig): string | undefined;
-export declare function langSet(self: MuxContainerGuardTextConfig, value: string | undefined): void;
-export declare function labelGet(self: MuxContainerGuardTextConfig): string | undefined;
-export declare function labelSet(self: MuxContainerGuardTextConfig, value: string | undefined): void;
+export declare function langGet(self: MuxContainerGuardTextConfig): std.Str | undefined;
+export declare function langSet(self: MuxContainerGuardTextConfig, value: std.Str | undefined): void;
+export declare function labelGet(self: MuxContainerGuardTextConfig): std.Str | undefined;
+export declare function labelSet(self: MuxContainerGuardTextConfig, value: std.Str | undefined): void;
 export declare function containerGet(self: MuxContainerGuardTextConfig): HangCatalogContainer;
 export declare function containerSet(self: MuxContainerGuardTextConfig, value: HangCatalogContainer): void;
 export declare function jitterGet(self: MuxContainerGuardTextConfig): std.Duration | undefined;
@@ -5384,10 +5438,10 @@ export type MuxContainerGuardVideoConfig = rt.Handle<"MuxContainerGuardVideoConf
 export declare function commit(self: MuxContainerGuardVideoConfig): std.Result<undefined, MuxError>;
 export declare function broadcastGet(self: MuxContainerGuardVideoConfig): PathRelative | undefined;
 export declare function broadcastSet(self: MuxContainerGuardVideoConfig, value: PathRelative | undefined): void;
-export declare function trackGet(self: MuxContainerGuardVideoConfig): string | undefined;
-export declare function trackSet(self: MuxContainerGuardVideoConfig, value: string | undefined): void;
-export declare function labelGet(self: MuxContainerGuardVideoConfig): string | undefined;
-export declare function labelSet(self: MuxContainerGuardVideoConfig, value: string | undefined): void;
+export declare function trackGet(self: MuxContainerGuardVideoConfig): std.Str | undefined;
+export declare function trackSet(self: MuxContainerGuardVideoConfig, value: std.Str | undefined): void;
+export declare function labelGet(self: MuxContainerGuardVideoConfig): std.Str | undefined;
+export declare function labelSet(self: MuxContainerGuardVideoConfig, value: std.Str | undefined): void;
 export declare function codecGet(self: MuxContainerGuardVideoConfig): HangCatalogVideoCodec;
 export declare function codecSet(self: MuxContainerGuardVideoConfig, value: HangCatalogVideoCodec): void;
 export declare function descriptionGet(self: MuxContainerGuardVideoConfig): std.Bytes | undefined;
@@ -5536,10 +5590,11 @@ export declare function abort(self: MuxContainerMkvImportExtra, err: Error_): vo
 export { new$ as new };
 
 // MuxContainerMp4Chapter.ts
+import * as std from "@rust2/std";
 import type { Timestamp } from "./Timestamp.ts";
 export type MuxContainerMp4Chapter = {
     time: Timestamp;
-    title: string;
+    title: std.Str;
 };
 export declare function debug(self: MuxContainerMp4Chapter): string;
 export declare function eq(a: MuxContainerMp4Chapter, b: MuxContainerMp4Chapter): boolean;
@@ -5616,7 +5671,7 @@ export declare function set(self: MuxContainerProducerCtsWire): std.Result<undef
 export declare function setBitrate(self: MuxContainerProducerCtsWire, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerCtsWire): std.Result<MuxContainerGuardUnit, MuxError>;
 export declare function timestamp(self: MuxContainerProducerCtsWire, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerCtsWire): string;
+export declare function name(self: MuxContainerProducerCtsWire): std.Str;
 export declare function demand(self: MuxContainerProducerCtsWire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerCtsWire): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerCtsWire, delay: std.Duration): void;
@@ -5681,7 +5736,7 @@ export declare function set(self: MuxContainerProducerCtsWireAudioConfig, config
 export declare function setBitrate(self: MuxContainerProducerCtsWireAudioConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerCtsWireAudioConfig): std.Result<MuxContainerGuardAudioConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerCtsWireAudioConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerCtsWireAudioConfig): string;
+export declare function name(self: MuxContainerProducerCtsWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerProducerCtsWireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerCtsWireAudioConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerCtsWireAudioConfig, delay: std.Duration): void;
@@ -5745,7 +5800,7 @@ export declare function set(self: MuxContainerProducerCtsWireBinaryConfig, confi
 export declare function setBitrate(self: MuxContainerProducerCtsWireBinaryConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerCtsWireBinaryConfig): std.Result<MuxContainerGuardBinaryConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerCtsWireBinaryConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerCtsWireBinaryConfig): string;
+export declare function name(self: MuxContainerProducerCtsWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerProducerCtsWireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerCtsWireBinaryConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerCtsWireBinaryConfig, delay: std.Duration): void;
@@ -5809,7 +5864,7 @@ export declare function set(self: MuxContainerProducerCtsWireJsonConfig, config:
 export declare function setBitrate(self: MuxContainerProducerCtsWireJsonConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerCtsWireJsonConfig): std.Result<MuxContainerGuardJsonConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerCtsWireJsonConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerCtsWireJsonConfig): string;
+export declare function name(self: MuxContainerProducerCtsWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerProducerCtsWireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerCtsWireJsonConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerCtsWireJsonConfig, delay: std.Duration): void;
@@ -5873,7 +5928,7 @@ export declare function set(self: MuxContainerProducerCtsWireTextConfig, config:
 export declare function setBitrate(self: MuxContainerProducerCtsWireTextConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerCtsWireTextConfig): std.Result<MuxContainerGuardTextConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerCtsWireTextConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerCtsWireTextConfig): string;
+export declare function name(self: MuxContainerProducerCtsWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerProducerCtsWireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerCtsWireTextConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerCtsWireTextConfig, delay: std.Duration): void;
@@ -5937,7 +5992,7 @@ export declare function set(self: MuxContainerProducerCtsWireVideoConfig, config
 export declare function setBitrate(self: MuxContainerProducerCtsWireVideoConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerCtsWireVideoConfig): std.Result<MuxContainerGuardVideoConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerCtsWireVideoConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerCtsWireVideoConfig): string;
+export declare function name(self: MuxContainerProducerCtsWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerProducerCtsWireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerCtsWireVideoConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerCtsWireVideoConfig, delay: std.Duration): void;
@@ -6002,7 +6057,7 @@ export declare function set(self: MuxContainerProducerFmp4Wire): std.Result<unde
 export declare function setBitrate(self: MuxContainerProducerFmp4Wire, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerFmp4Wire): std.Result<MuxContainerGuardUnit, MuxError>;
 export declare function timestamp(self: MuxContainerProducerFmp4Wire, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerFmp4Wire): string;
+export declare function name(self: MuxContainerProducerFmp4Wire): std.Str;
 export declare function demand(self: MuxContainerProducerFmp4Wire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4Wire): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerFmp4Wire, delay: std.Duration): void;
@@ -6067,7 +6122,7 @@ export declare function set(self: MuxContainerProducerFmp4WireAudioConfig, confi
 export declare function setBitrate(self: MuxContainerProducerFmp4WireAudioConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerFmp4WireAudioConfig): std.Result<MuxContainerGuardAudioConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerFmp4WireAudioConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerFmp4WireAudioConfig): string;
+export declare function name(self: MuxContainerProducerFmp4WireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerProducerFmp4WireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireAudioConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerFmp4WireAudioConfig, delay: std.Duration): void;
@@ -6131,7 +6186,7 @@ export declare function set(self: MuxContainerProducerFmp4WireBinaryConfig, conf
 export declare function setBitrate(self: MuxContainerProducerFmp4WireBinaryConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerFmp4WireBinaryConfig): std.Result<MuxContainerGuardBinaryConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerFmp4WireBinaryConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerFmp4WireBinaryConfig): string;
+export declare function name(self: MuxContainerProducerFmp4WireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerProducerFmp4WireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireBinaryConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerFmp4WireBinaryConfig, delay: std.Duration): void;
@@ -6195,7 +6250,7 @@ export declare function set(self: MuxContainerProducerFmp4WireJsonConfig, config
 export declare function setBitrate(self: MuxContainerProducerFmp4WireJsonConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerFmp4WireJsonConfig): std.Result<MuxContainerGuardJsonConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerFmp4WireJsonConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerFmp4WireJsonConfig): string;
+export declare function name(self: MuxContainerProducerFmp4WireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerProducerFmp4WireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireJsonConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerFmp4WireJsonConfig, delay: std.Duration): void;
@@ -6259,7 +6314,7 @@ export declare function set(self: MuxContainerProducerFmp4WireTextConfig, config
 export declare function setBitrate(self: MuxContainerProducerFmp4WireTextConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerFmp4WireTextConfig): std.Result<MuxContainerGuardTextConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerFmp4WireTextConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerFmp4WireTextConfig): string;
+export declare function name(self: MuxContainerProducerFmp4WireTextConfig): std.Str;
 export declare function demand(self: MuxContainerProducerFmp4WireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireTextConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerFmp4WireTextConfig, delay: std.Duration): void;
@@ -6323,7 +6378,7 @@ export declare function set(self: MuxContainerProducerFmp4WireVideoConfig, confi
 export declare function setBitrate(self: MuxContainerProducerFmp4WireVideoConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerFmp4WireVideoConfig): std.Result<MuxContainerGuardVideoConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerFmp4WireVideoConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerFmp4WireVideoConfig): string;
+export declare function name(self: MuxContainerProducerFmp4WireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerProducerFmp4WireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerFmp4WireVideoConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerFmp4WireVideoConfig, delay: std.Duration): void;
@@ -6388,7 +6443,7 @@ export declare function set(self: MuxContainerProducerHangWire): std.Result<unde
 export declare function setBitrate(self: MuxContainerProducerHangWire, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerHangWire): std.Result<MuxContainerGuardUnit, MuxError>;
 export declare function timestamp(self: MuxContainerProducerHangWire, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerHangWire): string;
+export declare function name(self: MuxContainerProducerHangWire): std.Str;
 export declare function demand(self: MuxContainerProducerHangWire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerHangWire): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerHangWire, delay: std.Duration): void;
@@ -6453,7 +6508,7 @@ export declare function set(self: MuxContainerProducerHangWireAudioConfig, confi
 export declare function setBitrate(self: MuxContainerProducerHangWireAudioConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerHangWireAudioConfig): std.Result<MuxContainerGuardAudioConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerHangWireAudioConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerHangWireAudioConfig): string;
+export declare function name(self: MuxContainerProducerHangWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerProducerHangWireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerHangWireAudioConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerHangWireAudioConfig, delay: std.Duration): void;
@@ -6517,7 +6572,7 @@ export declare function set(self: MuxContainerProducerHangWireBinaryConfig, conf
 export declare function setBitrate(self: MuxContainerProducerHangWireBinaryConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerHangWireBinaryConfig): std.Result<MuxContainerGuardBinaryConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerHangWireBinaryConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerHangWireBinaryConfig): string;
+export declare function name(self: MuxContainerProducerHangWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerProducerHangWireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerHangWireBinaryConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerHangWireBinaryConfig, delay: std.Duration): void;
@@ -6581,7 +6636,7 @@ export declare function set(self: MuxContainerProducerHangWireJsonConfig, config
 export declare function setBitrate(self: MuxContainerProducerHangWireJsonConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerHangWireJsonConfig): std.Result<MuxContainerGuardJsonConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerHangWireJsonConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerHangWireJsonConfig): string;
+export declare function name(self: MuxContainerProducerHangWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerProducerHangWireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerHangWireJsonConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerHangWireJsonConfig, delay: std.Duration): void;
@@ -6645,7 +6700,7 @@ export declare function set(self: MuxContainerProducerHangWireTextConfig, config
 export declare function setBitrate(self: MuxContainerProducerHangWireTextConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerHangWireTextConfig): std.Result<MuxContainerGuardTextConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerHangWireTextConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerHangWireTextConfig): string;
+export declare function name(self: MuxContainerProducerHangWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerProducerHangWireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerHangWireTextConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerHangWireTextConfig, delay: std.Duration): void;
@@ -6709,7 +6764,7 @@ export declare function set(self: MuxContainerProducerHangWireVideoConfig, confi
 export declare function setBitrate(self: MuxContainerProducerHangWireVideoConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerHangWireVideoConfig): std.Result<MuxContainerGuardVideoConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerHangWireVideoConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerHangWireVideoConfig): string;
+export declare function name(self: MuxContainerProducerHangWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerProducerHangWireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerHangWireVideoConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerHangWireVideoConfig, delay: std.Duration): void;
@@ -6774,7 +6829,7 @@ export declare function set(self: MuxContainerProducerLegacyWire): std.Result<un
 export declare function setBitrate(self: MuxContainerProducerLegacyWire, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLegacyWire): std.Result<MuxContainerGuardUnit, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLegacyWire, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLegacyWire): string;
+export declare function name(self: MuxContainerProducerLegacyWire): std.Str;
 export declare function demand(self: MuxContainerProducerLegacyWire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWire): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLegacyWire, delay: std.Duration): void;
@@ -6839,7 +6894,7 @@ export declare function set(self: MuxContainerProducerLegacyWireAudioConfig, con
 export declare function setBitrate(self: MuxContainerProducerLegacyWireAudioConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLegacyWireAudioConfig): std.Result<MuxContainerGuardAudioConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLegacyWireAudioConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLegacyWireAudioConfig): string;
+export declare function name(self: MuxContainerProducerLegacyWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLegacyWireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireAudioConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLegacyWireAudioConfig, delay: std.Duration): void;
@@ -6903,7 +6958,7 @@ export declare function set(self: MuxContainerProducerLegacyWireBinaryConfig, co
 export declare function setBitrate(self: MuxContainerProducerLegacyWireBinaryConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLegacyWireBinaryConfig): std.Result<MuxContainerGuardBinaryConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLegacyWireBinaryConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLegacyWireBinaryConfig): string;
+export declare function name(self: MuxContainerProducerLegacyWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLegacyWireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireBinaryConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLegacyWireBinaryConfig, delay: std.Duration): void;
@@ -6967,7 +7022,7 @@ export declare function set(self: MuxContainerProducerLegacyWireJsonConfig, conf
 export declare function setBitrate(self: MuxContainerProducerLegacyWireJsonConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLegacyWireJsonConfig): std.Result<MuxContainerGuardJsonConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLegacyWireJsonConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLegacyWireJsonConfig): string;
+export declare function name(self: MuxContainerProducerLegacyWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLegacyWireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireJsonConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLegacyWireJsonConfig, delay: std.Duration): void;
@@ -7031,7 +7086,7 @@ export declare function set(self: MuxContainerProducerLegacyWireTextConfig, conf
 export declare function setBitrate(self: MuxContainerProducerLegacyWireTextConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLegacyWireTextConfig): std.Result<MuxContainerGuardTextConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLegacyWireTextConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLegacyWireTextConfig): string;
+export declare function name(self: MuxContainerProducerLegacyWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLegacyWireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireTextConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLegacyWireTextConfig, delay: std.Duration): void;
@@ -7095,7 +7150,7 @@ export declare function set(self: MuxContainerProducerLegacyWireVideoConfig, con
 export declare function setBitrate(self: MuxContainerProducerLegacyWireVideoConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLegacyWireVideoConfig): std.Result<MuxContainerGuardVideoConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLegacyWireVideoConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLegacyWireVideoConfig): string;
+export declare function name(self: MuxContainerProducerLegacyWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLegacyWireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLegacyWireVideoConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLegacyWireVideoConfig, delay: std.Duration): void;
@@ -7160,7 +7215,7 @@ export declare function set(self: MuxContainerProducerLocWire): std.Result<undef
 export declare function setBitrate(self: MuxContainerProducerLocWire, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLocWire): std.Result<MuxContainerGuardUnit, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLocWire, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLocWire): string;
+export declare function name(self: MuxContainerProducerLocWire): std.Str;
 export declare function demand(self: MuxContainerProducerLocWire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWire): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLocWire, delay: std.Duration): void;
@@ -7225,7 +7280,7 @@ export declare function set(self: MuxContainerProducerLocWireAudioConfig, config
 export declare function setBitrate(self: MuxContainerProducerLocWireAudioConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLocWireAudioConfig): std.Result<MuxContainerGuardAudioConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLocWireAudioConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLocWireAudioConfig): string;
+export declare function name(self: MuxContainerProducerLocWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLocWireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireAudioConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLocWireAudioConfig, delay: std.Duration): void;
@@ -7289,7 +7344,7 @@ export declare function set(self: MuxContainerProducerLocWireBinaryConfig, confi
 export declare function setBitrate(self: MuxContainerProducerLocWireBinaryConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLocWireBinaryConfig): std.Result<MuxContainerGuardBinaryConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLocWireBinaryConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLocWireBinaryConfig): string;
+export declare function name(self: MuxContainerProducerLocWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLocWireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireBinaryConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLocWireBinaryConfig, delay: std.Duration): void;
@@ -7353,7 +7408,7 @@ export declare function set(self: MuxContainerProducerLocWireJsonConfig, config:
 export declare function setBitrate(self: MuxContainerProducerLocWireJsonConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLocWireJsonConfig): std.Result<MuxContainerGuardJsonConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLocWireJsonConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLocWireJsonConfig): string;
+export declare function name(self: MuxContainerProducerLocWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLocWireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireJsonConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLocWireJsonConfig, delay: std.Duration): void;
@@ -7417,7 +7472,7 @@ export declare function set(self: MuxContainerProducerLocWireTextConfig, config:
 export declare function setBitrate(self: MuxContainerProducerLocWireTextConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLocWireTextConfig): std.Result<MuxContainerGuardTextConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLocWireTextConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLocWireTextConfig): string;
+export declare function name(self: MuxContainerProducerLocWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLocWireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireTextConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLocWireTextConfig, delay: std.Duration): void;
@@ -7481,7 +7536,7 @@ export declare function set(self: MuxContainerProducerLocWireVideoConfig, config
 export declare function setBitrate(self: MuxContainerProducerLocWireVideoConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerLocWireVideoConfig): std.Result<MuxContainerGuardVideoConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerLocWireVideoConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerLocWireVideoConfig): string;
+export declare function name(self: MuxContainerProducerLocWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerProducerLocWireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerLocWireVideoConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerLocWireVideoConfig, delay: std.Duration): void;
@@ -7546,7 +7601,7 @@ export declare function set(self: MuxContainerProducerRawWire): std.Result<undef
 export declare function setBitrate(self: MuxContainerProducerRawWire, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerRawWire): std.Result<MuxContainerGuardUnit, MuxError>;
 export declare function timestamp(self: MuxContainerProducerRawWire, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerRawWire): string;
+export declare function name(self: MuxContainerProducerRawWire): std.Str;
 export declare function demand(self: MuxContainerProducerRawWire): TrackDemand;
 export declare function estimate(self: MuxContainerProducerRawWire): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerRawWire, delay: std.Duration): void;
@@ -7611,7 +7666,7 @@ export declare function set(self: MuxContainerProducerRawWireAudioConfig, config
 export declare function setBitrate(self: MuxContainerProducerRawWireAudioConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerRawWireAudioConfig): std.Result<MuxContainerGuardAudioConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerRawWireAudioConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerRawWireAudioConfig): string;
+export declare function name(self: MuxContainerProducerRawWireAudioConfig): std.Str;
 export declare function demand(self: MuxContainerProducerRawWireAudioConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerRawWireAudioConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerRawWireAudioConfig, delay: std.Duration): void;
@@ -7675,7 +7730,7 @@ export declare function set(self: MuxContainerProducerRawWireBinaryConfig, confi
 export declare function setBitrate(self: MuxContainerProducerRawWireBinaryConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerRawWireBinaryConfig): std.Result<MuxContainerGuardBinaryConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerRawWireBinaryConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerRawWireBinaryConfig): string;
+export declare function name(self: MuxContainerProducerRawWireBinaryConfig): std.Str;
 export declare function demand(self: MuxContainerProducerRawWireBinaryConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerRawWireBinaryConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerRawWireBinaryConfig, delay: std.Duration): void;
@@ -7739,7 +7794,7 @@ export declare function set(self: MuxContainerProducerRawWireJsonConfig, config:
 export declare function setBitrate(self: MuxContainerProducerRawWireJsonConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerRawWireJsonConfig): std.Result<MuxContainerGuardJsonConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerRawWireJsonConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerRawWireJsonConfig): string;
+export declare function name(self: MuxContainerProducerRawWireJsonConfig): std.Str;
 export declare function demand(self: MuxContainerProducerRawWireJsonConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerRawWireJsonConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerRawWireJsonConfig, delay: std.Duration): void;
@@ -7803,7 +7858,7 @@ export declare function set(self: MuxContainerProducerRawWireTextConfig, config:
 export declare function setBitrate(self: MuxContainerProducerRawWireTextConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerRawWireTextConfig): std.Result<MuxContainerGuardTextConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerRawWireTextConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerRawWireTextConfig): string;
+export declare function name(self: MuxContainerProducerRawWireTextConfig): std.Str;
 export declare function demand(self: MuxContainerProducerRawWireTextConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerRawWireTextConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerRawWireTextConfig, delay: std.Duration): void;
@@ -7867,7 +7922,7 @@ export declare function set(self: MuxContainerProducerRawWireVideoConfig, config
 export declare function setBitrate(self: MuxContainerProducerRawWireVideoConfig, bitrate: std.u64): std.Result<undefined, MuxError>;
 export declare function modify(self: MuxContainerProducerRawWireVideoConfig): std.Result<MuxContainerGuardVideoConfig, MuxError>;
 export declare function timestamp(self: MuxContainerProducerRawWireVideoConfig, hint: Timestamp | undefined): std.Result<Timestamp, MuxError>;
-export declare function name(self: MuxContainerProducerRawWireVideoConfig): string;
+export declare function name(self: MuxContainerProducerRawWireVideoConfig): std.Str;
 export declare function demand(self: MuxContainerProducerRawWireVideoConfig): TrackDemand;
 export declare function estimate(self: MuxContainerProducerRawWireVideoConfig): MuxCatalogEstimate;
 export declare function reorder(self: MuxContainerProducerRawWireVideoConfig, delay: std.Duration): void;
@@ -7913,11 +7968,12 @@ export declare function debug(self: MuxContainerRead): string;
 export declare function clone(self: MuxContainerRead): MuxContainerRead;
 
 // MuxContainerReorderError.ts
+import * as std from "@rust2/std";
 export type MuxContainerReorderError = {
     tag: "Depth";
     reorder: number;
     max: number;
-    codec: string;
+    codec: std.Str;
 } | {
     tag: "Deepened";
     declared: number;
@@ -8132,8 +8188,8 @@ export declare function debug(self: MuxContainerTsMpegts): string;
 export declare function clone(self: MuxContainerTsMpegts): MuxContainerTsMpegts;
 export declare function eq(a: MuxContainerTsMpegts, b: MuxContainerTsMpegts): boolean;
 export declare function default$(): MuxContainerTsMpegts;
-export declare function tracksGet(self: MuxContainerTsMpegts): ([string, MuxContainerTsTrack])[];
-export declare function tracksSet(self: MuxContainerTsMpegts, value: ([string, MuxContainerTsTrack])[]): void;
+export declare function tracksGet(self: MuxContainerTsMpegts): ([std.Str, MuxContainerTsTrack])[];
+export declare function tracksSet(self: MuxContainerTsMpegts, value: ([std.Str, MuxContainerTsTrack])[]): void;
 export declare function programDescriptorsGet(self: MuxContainerTsMpegts): MuxContainerTsDescriptor[];
 export declare function programDescriptorsSet(self: MuxContainerTsMpegts, value: MuxContainerTsDescriptor[]): void;
 export declare function programGet(self: MuxContainerTsMpegts): MuxContainerTsProgram | undefined;
@@ -8144,7 +8200,7 @@ export declare function muxRateGet(self: MuxContainerTsMpegts): std.u64 | undefi
 export declare function muxRateSet(self: MuxContainerTsMpegts, value: std.u64 | undefined): void;
 export declare function passthroughGet(self: MuxContainerTsMpegts): MuxContainerTsPassthroughTrack | undefined;
 export declare function passthroughSet(self: MuxContainerTsMpegts, value: MuxContainerTsPassthroughTrack | undefined): void;
-export declare function deserialize(deserializer: Json): std.Result<MuxContainerTsMpegts, string>;
+export declare function deserialize(deserializer: Json): std.Result<MuxContainerTsMpegts, std.Str>;
 export declare function isEmpty(self: MuxContainerTsMpegts): boolean;
 export { default$ as default };
 
@@ -8161,7 +8217,7 @@ export type MuxContainerTsPassthrough = rt.Handle<"MuxContainerTsPassthrough">;
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExt): std.Result<MuxContainerTsPassthrough, MuxError>;
 export declare function withTimebase(self: MuxContainerTsPassthrough, timebase: MuxCatalogTimebaseExt): MuxContainerTsPassthrough;
 export declare function withPcrPid(self: MuxContainerTsPassthrough, pid: number): MuxContainerTsPassthrough;
-export declare function track(self: MuxContainerTsPassthrough): string;
+export declare function track(self: MuxContainerTsPassthrough): std.Str;
 export declare function decode(self: MuxContainerTsPassthrough, data: Uint8Array | std.Bytes): std.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerTsPassthrough): std.Result<MuxContainerTsPassthroughFinished, MuxError>;
 export declare function abort(self: MuxContainerTsPassthrough, err: Error_): void;
@@ -8180,7 +8236,7 @@ export type MuxContainerTsPassthroughExtra = rt.Handle<"MuxContainerTsPassthroug
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReservedExtra): std.Result<MuxContainerTsPassthroughExtra, MuxError>;
 export declare function withTimebase(self: MuxContainerTsPassthroughExtra, timebase: MuxCatalogTimebaseExtra): MuxContainerTsPassthroughExtra;
 export declare function withPcrPid(self: MuxContainerTsPassthroughExtra, pid: number): MuxContainerTsPassthroughExtra;
-export declare function track(self: MuxContainerTsPassthroughExtra): string;
+export declare function track(self: MuxContainerTsPassthroughExtra): std.Str;
 export declare function decode(self: MuxContainerTsPassthroughExtra, data: Uint8Array | std.Bytes): std.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerTsPassthroughExtra): std.Result<MuxContainerTsPassthroughFinishedExtra, MuxError>;
 export declare function abort(self: MuxContainerTsPassthroughExtra, err: Error_): void;
@@ -8188,38 +8244,42 @@ export { new$ as new };
 
 // MuxContainerTsPassthroughFinished.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 export type MuxContainerTsPassthroughFinished = rt.Handle<"MuxContainerTsPassthroughFinished">;
-export declare function track(self: MuxContainerTsPassthroughFinished): string;
+export declare function track(self: MuxContainerTsPassthroughFinished): std.Str;
 export declare function abort(self: MuxContainerTsPassthroughFinished, err: Error_): void;
 
 // MuxContainerTsPassthroughFinishedExtra.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 export type MuxContainerTsPassthroughFinishedExtra = rt.Handle<"MuxContainerTsPassthroughFinishedExtra">;
-export declare function track(self: MuxContainerTsPassthroughFinishedExtra): string;
+export declare function track(self: MuxContainerTsPassthroughFinishedExtra): std.Str;
 export declare function abort(self: MuxContainerTsPassthroughFinishedExtra, err: Error_): void;
 
 // MuxContainerTsPassthroughFinishedUnit.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 export type MuxContainerTsPassthroughFinishedUnit = rt.Handle<"MuxContainerTsPassthroughFinishedUnit">;
-export declare function track(self: MuxContainerTsPassthroughFinishedUnit): string;
+export declare function track(self: MuxContainerTsPassthroughFinishedUnit): std.Str;
 export declare function abort(self: MuxContainerTsPassthroughFinishedUnit, err: Error_): void;
 
 // MuxContainerTsPassthroughTrack.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 export type MuxContainerTsPassthroughTrack = rt.Handle<"MuxContainerTsPassthroughTrack">;
 export declare function debug(self: MuxContainerTsPassthroughTrack): string;
 export declare function clone(self: MuxContainerTsPassthroughTrack): MuxContainerTsPassthroughTrack;
 export declare function eq(a: MuxContainerTsPassthroughTrack, b: MuxContainerTsPassthroughTrack): boolean;
-export declare function trackGet(self: MuxContainerTsPassthroughTrack): string;
-export declare function trackSet(self: MuxContainerTsPassthroughTrack, value: string): void;
+export declare function trackGet(self: MuxContainerTsPassthroughTrack): std.Str;
+export declare function trackSet(self: MuxContainerTsPassthroughTrack, value: std.Str): void;
 export declare function pcrPidGet(self: MuxContainerTsPassthroughTrack): number | undefined;
 export declare function pcrPidSet(self: MuxContainerTsPassthroughTrack, value: number | undefined): void;
 export declare function randomAccessGet(self: MuxContainerTsPassthroughTrack): boolean;
 export declare function randomAccessSet(self: MuxContainerTsPassthroughTrack, value: boolean): void;
-export declare function new$(track: string): MuxContainerTsPassthroughTrack;
+export declare function new$(track: std.Str): MuxContainerTsPassthroughTrack;
 export { new$ as new };
 
 // MuxContainerTsPassthroughUnit.ts
@@ -8235,7 +8295,7 @@ export type MuxContainerTsPassthroughUnit = rt.Handle<"MuxContainerTsPassthrough
 export declare function new$(broadcast: BroadcastProducer, reserved: MuxCatalogReserved): std.Result<MuxContainerTsPassthroughUnit, MuxError>;
 export declare function withTimebase(self: MuxContainerTsPassthroughUnit, timebase: MuxCatalogTimebase): MuxContainerTsPassthroughUnit;
 export declare function withPcrPid(self: MuxContainerTsPassthroughUnit, pid: number): MuxContainerTsPassthroughUnit;
-export declare function track(self: MuxContainerTsPassthroughUnit): string;
+export declare function track(self: MuxContainerTsPassthroughUnit): std.Str;
 export declare function decode(self: MuxContainerTsPassthroughUnit, data: Uint8Array | std.Bytes): std.Result<undefined, MuxError>;
 export declare function finish(self: MuxContainerTsPassthroughUnit): std.Result<MuxContainerTsPassthroughFinishedUnit, MuxError>;
 export declare function abort(self: MuxContainerTsPassthroughUnit, err: Error_): void;
@@ -8370,8 +8430,8 @@ export declare function debug(self: MuxContainerTsSiEntry): string;
 export declare function clone(self: MuxContainerTsSiEntry): MuxContainerTsSiEntry;
 export declare function eq(a: MuxContainerTsSiEntry, b: MuxContainerTsSiEntry): boolean;
 export declare function default$(): MuxContainerTsSiEntry;
-export declare function trackGet(self: MuxContainerTsSiEntry): string;
-export declare function trackSet(self: MuxContainerTsSiEntry, value: string): void;
+export declare function trackGet(self: MuxContainerTsSiEntry): std.Str;
+export declare function trackSet(self: MuxContainerTsSiEntry, value: std.Str): void;
 export declare function intervalGet(self: MuxContainerTsSiEntry): std.Duration | undefined;
 export declare function intervalSet(self: MuxContainerTsSiEntry, value: std.Duration | undefined): void;
 export { default$ as default };
@@ -8490,8 +8550,8 @@ export declare function debug(self: MuxContainerTsStatsStream): string;
 export declare function clone(self: MuxContainerTsStatsStream): MuxContainerTsStatsStream;
 export declare function eq(a: MuxContainerTsStatsStream, b: MuxContainerTsStatsStream): boolean;
 export declare function default$(): MuxContainerTsStatsStream;
-export declare function trackGet(self: MuxContainerTsStatsStream): string;
-export declare function trackSet(self: MuxContainerTsStatsStream, value: string): void;
+export declare function trackGet(self: MuxContainerTsStatsStream): std.Str;
+export declare function trackSet(self: MuxContainerTsStatsStream, value: std.Str): void;
 export declare function classGet(self: MuxContainerTsStatsStream): MuxContainerTsStatsClass;
 export declare function classSet(self: MuxContainerTsStatsStream, value: MuxContainerTsStatsClass): void;
 export declare function unitsGet(self: MuxContainerTsStatsStream): std.u64;
@@ -8589,10 +8649,11 @@ export declare function next(self: MuxFollowIdentities): std.Call<std.Result<Bro
 export declare function values(self: MuxFollowIdentities): std.Stream<std.Result<BroadcastConsumer, MuxError>>;
 
 // MuxImportAudioFormat.ts
+import * as std from "@rust2/std";
 export type MuxImportAudioFormat = "Aac" | "Opus" | "Flac" | "Mp3";
 export declare function toString(self: MuxImportAudioFormat): string;
 export declare function debug(self: MuxImportAudioFormat): string;
-export declare function trackSuffix(self: MuxImportAudioFormat): string;
+export declare function trackSuffix(self: MuxImportAudioFormat): std.Str;
 
 // MuxImportAudioInit.ts
 import * as rt from "./rt.ts";
@@ -8607,8 +8668,8 @@ export declare function formatGet(self: MuxImportAudioInit): MuxImportAudioForma
 export declare function formatSet(self: MuxImportAudioInit, value: MuxImportAudioFormat): void;
 export declare function dataGet(self: MuxImportAudioInit): std.Bytes;
 export declare function dataSet(self: MuxImportAudioInit, value: Uint8Array | std.Bytes): void;
-export declare function labelGet(self: MuxImportAudioInit): string | undefined;
-export declare function labelSet(self: MuxImportAudioInit, value: string | undefined): void;
+export declare function labelGet(self: MuxImportAudioInit): std.Str | undefined;
+export declare function labelSet(self: MuxImportAudioInit, value: std.Str | undefined): void;
 export declare function containerGet(self: MuxImportAudioInit): HangCatalogContainer;
 export declare function containerSet(self: MuxImportAudioInit, value: HangCatalogContainer): void;
 export declare function bitrateGet(self: MuxImportAudioInit): std.u64 | undefined;
@@ -8767,9 +8828,10 @@ export declare function hash(self: MuxImportFormat): std.u64;
 export declare function kind(self: MuxImportFormat): MuxImportKind;
 
 // MuxImportKind.ts
+import * as std from "@rust2/std";
 export type MuxImportKind = "Audio" | "Video" | "Container";
 export declare function debug(self: MuxImportKind): string;
-export declare function name(self: MuxImportKind): string;
+export declare function name(self: MuxImportKind): std.Str;
 
 // MuxImportTrack.ts
 import * as rt from "./rt.ts";
@@ -8799,13 +8861,14 @@ export declare function cut(self: MuxImportTrack, end: Timestamp | undefined): s
 export declare function discontinuity(self: MuxImportTrack): std.Result<undefined, MuxError>;
 export declare function setEnabled(self: MuxImportTrack, enabled: boolean): std.Result<undefined, MuxError>;
 export declare function demand(self: MuxImportTrack): TrackDemand;
-export declare function name(self: MuxImportTrack): string;
+export declare function name(self: MuxImportTrack): std.Str;
 
 // MuxImportTrackFinished.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 export type MuxImportTrackFinished = rt.Handle<"MuxImportTrackFinished">;
-export declare function name(self: MuxImportTrackFinished): string;
+export declare function name(self: MuxImportTrackFinished): std.Str;
 export declare function abort(self: MuxImportTrackFinished, err: Error_): void;
 
 // MuxImportTrackStream.ts
@@ -8832,13 +8895,14 @@ export declare function setEnabled(self: MuxImportTrackStream, enabled: boolean)
 export declare function abort(self: MuxImportTrackStream, err: Error_): void;
 export declare function cut(self: MuxImportTrackStream, end: Timestamp | undefined): std.Result<undefined, MuxError>;
 export declare function demand(self: MuxImportTrackStream): TrackDemand;
-export declare function name(self: MuxImportTrackStream): string;
+export declare function name(self: MuxImportTrackStream): std.Str;
 
 // MuxImportVideoFormat.ts
+import * as std from "@rust2/std";
 export type MuxImportVideoFormat = "Avc1" | "H264" | "Hvc1" | "H265" | "Av01" | "Vp8" | "Vp9";
 export declare function toString(self: MuxImportVideoFormat): string;
 export declare function debug(self: MuxImportVideoFormat): string;
-export declare function trackSuffix(self: MuxImportVideoFormat): string;
+export declare function trackSuffix(self: MuxImportVideoFormat): std.Str;
 
 // MuxImportVideoInit.ts
 import * as rt from "./rt.ts";
@@ -8853,8 +8917,8 @@ export declare function formatGet(self: MuxImportVideoInit): MuxImportVideoForma
 export declare function formatSet(self: MuxImportVideoInit, value: MuxImportVideoFormat): void;
 export declare function dataGet(self: MuxImportVideoInit): std.Bytes;
 export declare function dataSet(self: MuxImportVideoInit, value: Uint8Array | std.Bytes): void;
-export declare function labelGet(self: MuxImportVideoInit): string | undefined;
-export declare function labelSet(self: MuxImportVideoInit, value: string | undefined): void;
+export declare function labelGet(self: MuxImportVideoInit): std.Str | undefined;
+export declare function labelSet(self: MuxImportVideoInit, value: std.Str | undefined): void;
 export declare function hintGet(self: MuxImportVideoInit): MuxCatalogVideoHint;
 export declare function hintSet(self: MuxImportVideoInit, value: MuxCatalogVideoHint): void;
 export declare function priorityGet(self: MuxImportVideoInit): number;
@@ -8885,13 +8949,14 @@ export { default$ as default };
 
 // MuxJsonConfig.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 export type MuxJsonConfig = rt.Handle<"MuxJsonConfig">;
 export declare function debug(self: MuxJsonConfig): string;
 export declare function clone(self: MuxJsonConfig): MuxJsonConfig;
 export declare function default$(): MuxJsonConfig;
-export declare function schemaGet(self: MuxJsonConfig): string | undefined;
-export declare function schemaSet(self: MuxJsonConfig, value: string | undefined): void;
-export declare function withSchema(self: MuxJsonConfig, schema: string): MuxJsonConfig;
+export declare function schemaGet(self: MuxJsonConfig): std.Str | undefined;
+export declare function schemaSet(self: MuxJsonConfig, value: std.Str | undefined): void;
+export declare function withSchema(self: MuxJsonConfig, schema: std.Str): MuxJsonConfig;
 export { default$ as default };
 
 // MuxJsonConsumerJson.ts
@@ -8930,7 +8995,7 @@ import type { Timestamp } from "./Timestamp.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxJsonSnapshotJson = rt.Handle<"MuxJsonSnapshotJson">;
-export declare function name(self: MuxJsonSnapshotJson): string;
+export declare function name(self: MuxJsonSnapshotJson): std.Str;
 export declare function consume(self: MuxJsonSnapshotJson): TrackSubscriber;
 export declare function demand(self: MuxJsonSnapshotJson): TrackDemand;
 export declare function refresh(self: MuxJsonSnapshotJson): std.Call<std.Result<undefined, MuxError>>;
@@ -8948,7 +9013,7 @@ import type { Timestamp } from "./Timestamp.ts";
 import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxJsonStreamJson = rt.Handle<"MuxJsonStreamJson">;
-export declare function name(self: MuxJsonStreamJson): string;
+export declare function name(self: MuxJsonStreamJson): std.Str;
 export declare function consume(self: MuxJsonStreamJson): TrackSubscriber;
 export declare function demand(self: MuxJsonStreamJson): TrackDemand;
 export declare function append(self: MuxJsonStreamJson, value: Json, timestamp: Timestamp): std.Result<undefined, MuxError>;
@@ -9040,12 +9105,13 @@ export declare function eq(a: MuxRateTarget, b: MuxRateTarget): boolean;
 
 // MuxSelectAudio.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { HangCatalogAudioCodecKind } from "./HangCatalogAudioCodecKind.ts";
 export type MuxSelectAudio = rt.Handle<"MuxSelectAudio">;
 export declare function debug(self: MuxSelectAudio): string;
 export declare function clone(self: MuxSelectAudio): MuxSelectAudio;
 export declare function default$(): MuxSelectAudio;
-export declare function name(self: MuxSelectAudio, name: string): MuxSelectAudio;
+export declare function name(self: MuxSelectAudio, name: std.Str): MuxSelectAudio;
 export declare function codec(self: MuxSelectAudio, codec: HangCatalogAudioCodecKind): MuxSelectAudio;
 export { default$ as default };
 
@@ -9071,12 +9137,13 @@ export { default$ as default };
 
 // MuxSelectVideo.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { HangCatalogVideoCodecKind } from "./HangCatalogVideoCodecKind.ts";
 export type MuxSelectVideo = rt.Handle<"MuxSelectVideo">;
 export declare function debug(self: MuxSelectVideo): string;
 export declare function clone(self: MuxSelectVideo): MuxSelectVideo;
 export declare function default$(): MuxSelectVideo;
-export declare function name(self: MuxSelectVideo, name: string): MuxSelectVideo;
+export declare function name(self: MuxSelectVideo, name: std.Str): MuxSelectVideo;
 export declare function codec(self: MuxSelectVideo, codec: HangCatalogVideoCodecKind): MuxSelectVideo;
 export { default$ as default };
 
@@ -9099,7 +9166,7 @@ import type { TrackSubscriber } from "./TrackSubscriber.ts";
 export type MuxSource = rt.Handle<"MuxSource">;
 export declare function clone(self: MuxSource): MuxSource;
 export declare function new$(origin: OriginConsumer, broadcast: BroadcastConsumer): MuxSource;
-export declare function stats(self: MuxSource): ([string, HangEchoRendition])[];
+export declare function stats(self: MuxSource): ([std.Str, HangEchoRendition])[];
 export declare function broadcast(self: MuxSource): BroadcastConsumer;
 export declare function catalogExtra(self: MuxSource, format: MuxCatalogCatalogFormat): std.Call<std.Result<MuxCatalogConsumerExtra, MuxError>>;
 export declare function catalogExt(self: MuxSource, format: MuxCatalogCatalogFormat): std.Call<std.Result<MuxCatalogConsumerExt, MuxError>>;
@@ -9107,7 +9174,7 @@ export declare function catalogUnit(self: MuxSource, format: MuxCatalogCatalogFo
 export declare function resolveReference(self: MuxSource, rel: PathRelative | undefined): Path | undefined;
 export declare function resolve(self: MuxSource, rel: PathRelative | undefined): std.Call<std.Result<BroadcastConsumer, MuxError>>;
 export declare function bind(self: MuxSource, rel: PathRelative | undefined): std.Result<MuxBinding, MuxError>;
-export declare function subscribeTrack(self: MuxSource, rel: PathRelative | undefined, name: string): std.Call<std.Result<TrackSubscriber, MuxError>>;
+export declare function subscribeTrack(self: MuxSource, rel: PathRelative | undefined, name: std.Str): std.Call<std.Result<TrackSubscriber, MuxError>>;
 export declare function follow(self: MuxSource, rel: PathRelative | undefined): std.Result<MuxFollowIdentities, MuxError>;
 export { new$ as new };
 
@@ -9192,8 +9259,8 @@ export type OriginConfig = rt.Handle<"OriginConfig">;
 export declare function debug(self: OriginConfig): string;
 export declare function clone(self: OriginConfig): OriginConfig;
 export declare function default$(): OriginConfig;
-export declare function maxHopsGet(self: OriginConfig): number;
-export declare function maxHopsSet(self: OriginConfig, value: number): void;
+export declare function maxHopsGet(self: OriginConfig): std.NonZero<number>;
+export declare function maxHopsSet(self: OriginConfig, value: std.NonZero<number>): void;
 export declare function poolGet(self: OriginConfig): CachePool;
 export declare function poolSet(self: OriginConfig, value: CachePool): void;
 export declare function cacheDurationGet(self: OriginConfig): std.Duration | undefined;
@@ -9216,21 +9283,21 @@ import type { Prefixes } from "./Prefixes.ts";
 import type { StatsSession } from "./StatsSession.ts";
 export type OriginConsumer = rt.Handle<"OriginConsumer">;
 export declare function clone(self: OriginConsumer): OriginConsumer;
-export declare function node(self: OriginConsumer): std.u64;
+export declare function node(self: OriginConsumer): std.NonZero<std.u64>;
 export declare function local(self: OriginConsumer): OriginConsumer;
 export declare function withHidden(self: OriginConsumer, hidden: boolean): OriginConsumer;
 export declare function covering(self: OriginConsumer): OriginConsumer;
-export declare function exclude(self: OriginConsumer, prefix: string): std.Result<OriginConsumer, Error_>;
+export declare function exclude(self: OriginConsumer, prefix: std.Str): std.Result<OriginConsumer, Error_>;
 export declare function withStats(self: OriginConsumer, session: StatsSession): OriginConsumer;
 export declare function announced(self: OriginConsumer): AnnounceConsumer;
 export declare function routes(self: OriginConsumer): OriginRoutes;
 export declare function consume(self: OriginConsumer): OriginConsumer;
-export declare function follow(self: OriginConsumer, path: string, identity: Identity | undefined): std.Result<OriginFollowing, Error_>;
-export declare function scope(self: OriginConsumer, root: string, prefixes: Prefixes): std.Result<OriginConsumer, Error_>;
-export declare function request(self: OriginConsumer, path: string, identity: Identity | undefined): std.Call<std.Result<BroadcastConsumer, Error_>>;
+export declare function follow(self: OriginConsumer, path: std.Str, identity: Identity | undefined): std.Result<OriginFollowing, Error_>;
+export declare function scope(self: OriginConsumer, root: std.Str, prefixes: Prefixes): std.Result<OriginConsumer, Error_>;
+export declare function request(self: OriginConsumer, path: std.Str, identity: Identity | undefined): std.Call<std.Result<BroadcastConsumer, Error_>>;
 export declare function root(self: OriginConsumer): Path;
 export declare function allowed(self: OriginConsumer): Prefixes;
-export declare function absolute(self: OriginConsumer, path: string): std.Result<Path, Error_>;
+export declare function absolute(self: OriginConsumer, path: std.Str): std.Result<Path, Error_>;
 
 // OriginCost.ts
 import * as rt from "./rt.ts";
@@ -9304,17 +9371,17 @@ export declare function withStats(self: OriginProducer, session: StatsSession): 
 export declare function withLink(self: OriginProducer, link: OriginLink): OriginProducer;
 export declare function withPriority(self: OriginProducer, priority: OriginPriority): OriginProducer;
 export declare function config(self: OriginProducer): OriginConfig;
-export declare function node(self: OriginProducer): std.u64;
-export declare function isOwn(self: OriginProducer, id: std.u64): boolean;
-export declare function route(self: OriginProducer, path: string, options: OriginRouteOptions): std.Result<OriginRoute, Error_>;
-export declare function claim(self: OriginProducer, prefix: string, options: OriginRouteOptions): std.Result<OriginClaim, Error_>;
-export declare function scope(self: OriginProducer, root: string, prefixes: Prefixes): std.Result<OriginProducer, Error_>;
-export declare function exclude(self: OriginProducer, prefix: string): std.Result<OriginProducer, Error_>;
-export declare function mount(self: OriginProducer, at: string, target: string): std.Result<OriginProducer, Error_>;
+export declare function node(self: OriginProducer): std.NonZero<std.u64>;
+export declare function isOwn(self: OriginProducer, id: std.NonZero<std.u64>): boolean;
+export declare function route(self: OriginProducer, path: std.Str, options: OriginRouteOptions): std.Result<OriginRoute, Error_>;
+export declare function claim(self: OriginProducer, prefix: std.Str, options: OriginRouteOptions): std.Result<OriginClaim, Error_>;
+export declare function scope(self: OriginProducer, root: std.Str, prefixes: Prefixes): std.Result<OriginProducer, Error_>;
+export declare function exclude(self: OriginProducer, prefix: std.Str): std.Result<OriginProducer, Error_>;
+export declare function mount(self: OriginProducer, at: std.Str, target: std.Str): std.Result<OriginProducer, Error_>;
 export declare function consume(self: OriginProducer): OriginConsumer;
 export declare function root(self: OriginProducer): Path;
 export declare function allowed(self: OriginProducer): Prefixes;
-export declare function absolute(self: OriginProducer, path: string): std.Result<Path, Error_>;
+export declare function absolute(self: OriginProducer, path: std.Str): std.Result<Path, Error_>;
 export { new$ as new };
 
 // OriginRequest.ts
@@ -9409,7 +9476,7 @@ export declare function tryNext(self: OriginRoutes): OriginRouteEvent | undefine
 export declare function isClosed(self: OriginRoutes): boolean;
 export declare function pollSynced(self: OriginRoutes): std.Call<void>;
 export declare function root(self: OriginRoutes): Path;
-export declare function absolute(self: OriginRoutes, prefix: string): std.Result<Path, Error_>;
+export declare function absolute(self: OriginRoutes, prefix: std.Str): std.Result<Path, Error_>;
 export declare function values(self: OriginRoutes): std.Stream<OriginRouteEvent>;
 
 // Park.ts
@@ -9437,12 +9504,12 @@ export declare function hash(self: Path): std.u64;
 export declare function partialCmp(a: Path, b: Path): number | undefined;
 export declare function cmp(a: Path, b: Path): number;
 export declare function default$(): Path;
-export declare function new$(s: string): std.Result<Path, PathError>;
-export declare function fromStatic(s: string): Path;
+export declare function new$(s: std.Str): std.Result<Path, PathError>;
+export declare function fromStatic(s: std.Str): Path;
 export declare function hasPrefix(self: Path, prefix: Path): boolean;
 export declare function stripPrefix(self: Path, prefix: Path): Path | undefined;
 export declare function head(self: Path, n: number): Path | undefined;
-export declare function asStr(self: Path): string;
+export declare function asStr(self: Path): std.Str;
 export declare function empty(): Path;
 export declare function isEmpty(self: Path): boolean;
 export declare function len(self: Path): number;
@@ -9468,8 +9535,8 @@ export declare function clone(self: PathRelative): PathRelative;
 export declare function eq(a: PathRelative, b: PathRelative): boolean;
 export declare function hash(self: PathRelative): std.u64;
 export declare function default$(): PathRelative;
-export declare function new$(s: string): std.Result<PathRelative, PathError>;
-export declare function asStr(self: PathRelative): string;
+export declare function new$(s: std.Str): std.Result<PathRelative, PathError>;
+export declare function asStr(self: PathRelative): std.Str;
 export declare function empty(): PathRelative;
 export declare function isEmpty(self: PathRelative): boolean;
 export declare function len(self: PathRelative): number;
@@ -9489,12 +9556,12 @@ export declare function partialCmp(a: Prefix, b: Prefix): number | undefined;
 export declare function cmp(a: Prefix, b: Prefix): number;
 export declare function default$(): Prefix;
 export declare function all(): Prefix;
-export declare function asStr(self: Prefix): string;
+export declare function asStr(self: Prefix): std.Str;
 export declare function isEmpty(self: Prefix): boolean;
-export declare function matches(self: Prefix, path: string): boolean;
-export declare function overlaps(self: Prefix, path: string): boolean;
-export declare function rooted(self: Prefix, root: string): std.Result<Prefix, InvalidPrefix>;
-export declare function rebase(self: Prefix, root: string): Prefix | undefined;
+export declare function matches(self: Prefix, path: std.Str): boolean;
+export declare function overlaps(self: Prefix, path: std.Str): boolean;
+export declare function rooted(self: Prefix, root: std.Str): std.Result<Prefix, InvalidPrefix>;
+export declare function rebase(self: Prefix, root: std.Str): Prefix | undefined;
 export { default$ as default };
 
 // Prefixes.ts
@@ -9511,12 +9578,12 @@ export declare function default$(): Prefixes;
 export declare function new$(): Prefixes;
 export declare function all(): Prefixes;
 export declare function insert(self: Prefixes, prefix: Prefix): boolean;
-export declare function matches(self: Prefixes, path: string): boolean;
+export declare function matches(self: Prefixes, path: std.Str): boolean;
 export declare function covers(self: Prefixes, other: Prefixes): boolean;
-export declare function overlaps(self: Prefixes, path: string): boolean;
+export declare function overlaps(self: Prefixes, path: std.Str): boolean;
 export declare function intersect(self: Prefixes, other: Prefixes): Prefixes;
-export declare function rebase(self: Prefixes, root: string): Prefixes;
-export declare function rooted(self: Prefixes, root: string): std.Result<Prefixes, InvalidPrefix>;
+export declare function rebase(self: Prefixes, root: std.Str): Prefixes;
+export declare function rooted(self: Prefixes, root: std.Str): std.Result<Prefixes, InvalidPrefix>;
 export declare function iter(self: Prefixes): Prefix[];
 export declare function len(self: Prefixes): number;
 export declare function isEmpty(self: Prefixes): boolean;
@@ -9634,10 +9701,10 @@ export declare function withAllocator(self: Server, allocator: BandwidthAllocato
 export declare function withStats(self: Server, stats: StatsSession): Server;
 export declare function withLimits(self: Server, limits: SessionLimits): Server;
 export declare function withVersions(self: Server, versions: Versions): Server;
-export declare function withImplementation(self: Server, implementation: string): Server;
+export declare function withImplementation(self: Server, implementation: std.Str): Server;
 export declare function withTimeout(self: Server, timeout: std.Duration | undefined): Server;
 export declare function deadline(self: Server, arrived: ClockInstant): ClockInstant | undefined;
-export declare function withReceiveWindow(self: Server, window: std.u64): Server;
+export declare function withReceiveWindow(self: Server, window: std.NonZero<std.u64>): Server;
 export declare function withCost(self: Server, cost: OriginCost): Server;
 export declare function acceptSession(self: Server, now: ClockInstant, session: TransportMemorySession): std.Call<std.Result<[Session, Driver], Error_>>;
 export declare function handshakeSession(self: Server, now: ClockInstant, session: TransportMemorySession): std.Call<std.Result<ServerHandshake, Error_>>;
@@ -9659,21 +9726,21 @@ import type { SetupRole } from "./SetupRole.ts";
 import type { SetupToken } from "./SetupToken.ts";
 import type { StatsSession } from "./StatsSession.ts";
 export type ServerHandshake = rt.Handle<"ServerHandshake">;
-export declare function path(self: ServerHandshake): string;
+export declare function path(self: ServerHandshake): std.Str;
 export declare function role(self: ServerHandshake): SetupRole | undefined;
-export declare function peerNode(self: ServerHandshake): std.u64 | undefined;
-export declare function peerImplementation(self: ServerHandshake): string | undefined;
+export declare function peerNode(self: ServerHandshake): std.NonZero<std.u64> | undefined;
+export declare function peerImplementation(self: ServerHandshake): std.Str | undefined;
 export declare function auth(self: ServerHandshake): AuthHandle;
 export declare function requests(self: ServerHandshake): AuthRequests;
 export declare function token(self: ServerHandshake): SetupToken | undefined;
 export declare function withPublisherProducer(self: ServerHandshake, publish: OriginProducer): ServerHandshake;
 export declare function withPublisherConsumer(self: ServerHandshake, publish: OriginConsumer): ServerHandshake;
 export declare function withSubscriber(self: ServerHandshake, subscribe: OriginProducer): ServerHandshake;
-export declare function withPeerNode(self: ServerHandshake, node: std.u64): ServerHandshake;
+export declare function withPeerNode(self: ServerHandshake, node: std.NonZero<std.u64>): ServerHandshake;
 export declare function withStats(self: ServerHandshake, stats: StatsSession): ServerHandshake;
 export declare function withLimits(self: ServerHandshake, limits: SessionLimits): ServerHandshake;
 export declare function withCost(self: ServerHandshake, cost: OriginCost): ServerHandshake;
-export declare function withReceiveWindow(self: ServerHandshake, window: std.u64): ServerHandshake;
+export declare function withReceiveWindow(self: ServerHandshake, window: std.NonZero<std.u64>): ServerHandshake;
 export declare function expired(self: ServerHandshake): std.Call<void>;
 export declare function ok(self: ServerHandshake): std.Call<std.Result<[Session, Driver], Error_>>;
 export declare function close(self: ServerHandshake, err: Error_): void;
@@ -9696,7 +9763,7 @@ export declare function debug(self: Session): string;
 export declare function clone(self: Session): Session;
 export declare function eq(a: Session, b: Session): boolean;
 export declare function version(self: Session): Version;
-export declare function peerImplementation(self: Session): std.Call<string | undefined>;
+export declare function peerImplementation(self: Session): std.Call<std.Str | undefined>;
 export declare function sendBandwidth(self: Session): BandwidthConsumer | undefined;
 export declare function allocator(self: Session): BandwidthAllocator;
 export declare function recvBandwidth(self: Session): BandwidthConsumer | undefined;
@@ -9800,10 +9867,11 @@ export declare function datagramsUnroutedSet(self: SessionStats, value: std.u64 
 export { default$ as default };
 
 // SetupRole.ts
+import * as std from "@rust2/std";
 export type SetupRole = "Publisher" | "Subscriber";
 export declare function toString(self: SetupRole): string;
 export declare function debug(self: SetupRole): string;
-export declare function asStr(self: SetupRole): string;
+export declare function asStr(self: SetupRole): std.Str;
 
 // SetupToken.ts
 import * as std from "@rust2/std";
@@ -9884,10 +9952,11 @@ export declare function groupsSet(self: StatsContent, value: std.u64): StatsCont
 export { default$ as default };
 
 // StatsFailure.ts
+import * as std from "@rust2/std";
 export type StatsFailure = "IdleTimeout" | "Transport" | "Application" | "Expired";
 export declare function debug(self: StatsFailure): string;
 export declare function ALL(): StatsFailure[];
-export declare function asStr(self: StatsFailure): string;
+export declare function asStr(self: StatsFailure): std.Str;
 
 // StatsFailures.ts
 import * as rt from "./rt.ts";
@@ -9924,9 +9993,10 @@ export declare function request(self: StatsHandle, request: StatsSessionInfo): S
 export { default$ as default };
 
 // StatsMessage.ts
+import * as std from "@rust2/std";
 export type StatsMessage = "Session" | "Announce" | "TrackInfo" | "Subscribe" | "Fetch" | "Probe" | "Auth" | "Goaway" | "Other";
 export declare function debug(self: StatsMessage): string;
-export declare function asStr(self: StatsMessage): string;
+export declare function asStr(self: StatsMessage): std.Str;
 
 // StatsPresence.ts
 import * as rt from "./rt.ts";
@@ -9996,10 +10066,11 @@ export declare function new$(label: Path, reason: StatsRefusalKind): StatsRefusa
 export { new$ as new };
 
 // StatsRefusalKind.ts
+import * as std from "@rust2/std";
 export type StatsRefusalKind = "Refused" | "Unavailable" | "Request" | "Forbidden" | "Membership" | "Expired";
 export declare function debug(self: StatsRefusalKind): string;
 export declare function ALL(): StatsRefusalKind[];
-export declare function asStr(self: StatsRefusalKind): string;
+export declare function asStr(self: StatsRefusalKind): std.Str;
 
 // StatsRefusals.ts
 import * as rt from "./rt.ts";
@@ -10060,15 +10131,17 @@ export declare function sessionsSet(self: StatsReport, value: StatsSessionEntry[
 export { default$ as default };
 
 // StatsRole.ts
+import * as std from "@rust2/std";
 export type StatsRole = "Publisher" | "Subscriber";
 export declare function debug(self: StatsRole): string;
-export declare function asStr(self: StatsRole): string;
+export declare function asStr(self: StatsRole): std.Str;
 
 // StatsRouteClose.ts
+import * as std from "@rust2/std";
 export type StatsRouteClose = "Stalled" | "Overrun" | "Malformed" | "Role" | "Unasked" | "Other";
 export declare function debug(self: StatsRouteClose): string;
 export declare function ALL(): StatsRouteClose[];
-export declare function asStr(self: StatsRouteClose): string;
+export declare function asStr(self: StatsRouteClose): std.Str;
 
 // StatsRouteCloses.ts
 import * as rt from "./rt.ts";
@@ -10097,10 +10170,11 @@ export declare function regressed(self: StatsRouteCloses, previous: StatsRouteCl
 export { default$ as default };
 
 // StatsRouteRefusal.ts
+import * as std from "@rust2/std";
 export type StatsRouteRefusal = "Path" | "Scope" | "Looped";
 export declare function debug(self: StatsRouteRefusal): string;
 export declare function ALL(): StatsRouteRefusal[];
-export declare function asStr(self: StatsRouteRefusal): string;
+export declare function asStr(self: StatsRouteRefusal): std.Str;
 
 // StatsRouteRefusals.ts
 import * as rt from "./rt.ts";
@@ -10227,7 +10301,7 @@ export declare function hash(self: StatsTier): std.u64;
 export declare function default$(): StatsTier;
 export declare function new$(label: Path): StatsTier;
 export declare function label(self: StatsTier): Path;
-export declare function asStr(self: StatsTier): string;
+export declare function asStr(self: StatsTier): std.Str;
 export { default$ as default, new$ as new };
 
 // StatsTotals.ts
@@ -10318,10 +10392,11 @@ export declare function default$(): StatsWire;
 export { default$ as default };
 
 // StatsWithdrawal.ts
+import * as std from "@rust2/std";
 export type StatsWithdrawal = "Dead" | "Drain";
 export declare function debug(self: StatsWithdrawal): string;
 export declare function ALL(): StatsWithdrawal[];
-export declare function asStr(self: StatsWithdrawal): string;
+export declare function asStr(self: StatsWithdrawal): std.Str;
 
 // StatsWithdrawals.ts
 import * as rt from "./rt.ts";
@@ -10480,7 +10555,7 @@ import type { TrackSubscription } from "./TrackSubscription.ts";
 export type TrackConsumer = rt.Handle<"TrackConsumer">;
 export declare function clone(self: TrackConsumer): TrackConsumer;
 export declare function unmetered(self: TrackConsumer): TrackConsumer;
-export declare function name(self: TrackConsumer): string;
+export declare function name(self: TrackConsumer): std.Str;
 export declare function broadcast(self: TrackConsumer): BroadcastInfo;
 export declare function subscribe(self: TrackConsumer, subscription: TrackSubscription | undefined): std.Call<std.Result<TrackSubscriber, Error_>>;
 export declare function fetchGroup(self: TrackConsumer, key: std.u64, options: GroupFetch | undefined): std.Call<std.Result<GroupConsumer, Error_>>;
@@ -10504,7 +10579,7 @@ import * as std from "@rust2/std";
 import type { Error_ } from "./Error_.ts";
 export type TrackDemand = rt.Handle<"TrackDemand">;
 export declare function clone(self: TrackDemand): TrackDemand;
-export declare function name(self: TrackDemand): string;
+export declare function name(self: TrackDemand): std.Str;
 export declare function wanted(self: TrackDemand): boolean;
 export declare function wantedChanged(self: TrackDemand): std.Call<std.Result<boolean, Error_>>;
 export declare function refresh(self: TrackDemand): std.Call<std.Result<undefined, Error_>>;
@@ -10552,7 +10627,7 @@ import type { TrackRequests } from "./TrackRequests.ts";
 import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
 export type TrackFinished = rt.Handle<"TrackFinished">;
-export declare function name(self: TrackFinished): string;
+export declare function name(self: TrackFinished): std.Str;
 export declare function broadcast(self: TrackFinished): BroadcastInfo;
 export declare function info(self: TrackFinished): TrackInfo;
 export declare function requests(self: TrackFinished): TrackRequests;
@@ -10618,7 +10693,7 @@ import type { TrackPosition } from "./TrackPosition.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
 export type TrackOrdered = rt.Handle<"TrackOrdered">;
 export declare function info(self: TrackOrdered): TrackInfo;
-export declare function name(self: TrackOrdered): string;
+export declare function name(self: TrackOrdered): std.Str;
 export declare function broadcast(self: TrackOrdered): BroadcastInfo;
 export declare function nextGroup(self: TrackOrdered): std.Call<std.Result<GroupConsumer | undefined, Error_>>;
 export declare function nextItem(self: TrackOrdered): std.Call<std.Result<TrackItem | undefined, Error_>>;
@@ -10672,7 +10747,7 @@ import type { TrackSubscriber } from "./TrackSubscriber.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
 export type TrackProducer = rt.Handle<"TrackProducer">;
 export declare function clone(self: TrackProducer): TrackProducer;
-export declare function name(self: TrackProducer): string;
+export declare function name(self: TrackProducer): std.Str;
 export declare function broadcast(self: TrackProducer): BroadcastInfo;
 export declare function info(self: TrackProducer): TrackInfo;
 export declare function appendGroup(self: TrackProducer, frame: FrameFrame): std.Result<GroupProducer, Error_>;
@@ -10745,7 +10820,7 @@ import type { TrackProducer } from "./TrackProducer.ts";
 import type { TrackRequests } from "./TrackRequests.ts";
 import type { TrackSubscription } from "./TrackSubscription.ts";
 export type TrackRequest = rt.Handle<"TrackRequest">;
-export declare function name(self: TrackRequest): string;
+export declare function name(self: TrackRequest): std.Str;
 export declare function consume(self: TrackRequest): TrackConsumer;
 export declare function requests(self: TrackRequest): TrackRequests;
 export declare function demand(self: TrackRequest): TrackDemand;
@@ -10766,7 +10841,7 @@ import type { TrackDemand } from "./TrackDemand.ts";
 import type { TrackFillGroups } from "./TrackFillGroups.ts";
 export type TrackRequests = rt.Handle<"TrackRequests">;
 export declare function clone(self: TrackRequests): TrackRequests;
-export declare function name(self: TrackRequests): string;
+export declare function name(self: TrackRequests): std.Str;
 export declare function requestedFill(self: TrackRequests): std.Call<std.Result<TrackFillGroups, Error_>>;
 export declare function demand(self: TrackRequests): TrackDemand;
 export declare function createGroup(self: TrackRequests, frame: FrameFrame): std.Result<GroupProducer, Error_>;
@@ -10816,7 +10891,7 @@ import type { TrackSubscription } from "./TrackSubscription.ts";
 export type TrackSubscriber = rt.Handle<"TrackSubscriber">;
 export declare function bill(self: TrackSubscriber): StatsBill;
 export declare function info(self: TrackSubscriber): TrackInfo;
-export declare function name(self: TrackSubscriber): string;
+export declare function name(self: TrackSubscriber): std.Str;
 export declare function broadcast(self: TrackSubscriber): BroadcastInfo;
 export declare function control(self: TrackSubscriber): TrackControl;
 export declare function recvGroup(self: TrackSubscriber): std.Call<std.Result<GroupConsumer | undefined, Error_>>;
@@ -10884,16 +10959,17 @@ export type TransportLimits = rt.Opaque<"TransportLimits">;
 export declare function debug(self: TransportLimits): string;
 export declare function eq(a: TransportLimits, b: TransportLimits): boolean;
 export declare function default$(): TransportLimits;
-export declare function receiveWindowGet(self: TransportLimits): std.u64 | undefined;
-export declare function receiveWindowSet(self: TransportLimits, value: std.u64 | undefined): TransportLimits;
+export declare function receiveWindowGet(self: TransportLimits): std.NonZero<std.u64> | undefined;
+export declare function receiveWindowSet(self: TransportLimits, value: std.NonZero<std.u64> | undefined): TransportLimits;
 export { default$ as default };
 
 // TransportLimitsError.ts
+import * as std from "@rust2/std";
 export type TransportLimitsError = {
     tag: "Unsupported";
 } | {
     tag: "Refused";
-    _0: string;
+    _0: std.Str;
 };
 export declare function toString(self: TransportLimitsError): string;
 export declare function debug(self: TransportLimitsError): string;
@@ -10907,9 +10983,10 @@ export { default$ as default };
 
 // TransportMemoryCloser.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 export type TransportMemoryCloser = rt.Handle<"TransportMemoryCloser">;
 export declare function clone(self: TransportMemoryCloser): TransportMemoryCloser;
-export declare function close(self: TransportMemoryCloser, code: number, reason: string): void;
+export declare function close(self: TransportMemoryCloser, code: number, reason: std.Str): void;
 export declare function isClosed(self: TransportMemoryCloser): boolean;
 
 // TransportMemoryConfig.ts
@@ -10921,8 +10998,8 @@ export declare function clone(self: TransportMemoryConfig): TransportMemoryConfi
 export declare function default$(): TransportMemoryConfig;
 export declare function streamBufferGet(self: TransportMemoryConfig): number;
 export declare function streamBufferSet(self: TransportMemoryConfig, value: number): void;
-export declare function protocolGet(self: TransportMemoryConfig): string | undefined;
-export declare function protocolSet(self: TransportMemoryConfig, value: string | undefined): void;
+export declare function protocolGet(self: TransportMemoryConfig): std.Str | undefined;
+export declare function protocolSet(self: TransportMemoryConfig, value: std.Str | undefined): void;
 export declare function maxConcurrentUniStreamsGet(self: TransportMemoryConfig): number | undefined;
 export declare function maxConcurrentUniStreamsSet(self: TransportMemoryConfig, value: number | undefined): void;
 export declare function maxConcurrentBiStreamsGet(self: TransportMemoryConfig): number | undefined;
@@ -10932,10 +11009,11 @@ export declare function latencySet(self: TransportMemoryConfig, value: std.Durat
 export { default$ as default };
 
 // TransportMemoryError.ts
+import * as std from "@rust2/std";
 export type TransportMemoryError = {
     tag: "Session";
     code: number;
-    reason: string;
+    reason: std.Str;
 } | {
     tag: "Reset";
     _0: number;
@@ -10978,11 +11056,11 @@ import * as std from "@rust2/std";
 export type TransportReceiveWindow = rt.Opaque<"TransportReceiveWindow">;
 export declare function debug(self: TransportReceiveWindow): string;
 export declare function eq(a: TransportReceiveWindow, b: TransportReceiveWindow): boolean;
-export declare function connectionGet(self: TransportReceiveWindow): std.u64 | undefined;
-export declare function connectionSet(self: TransportReceiveWindow, value: std.u64 | undefined): TransportReceiveWindow;
+export declare function connectionGet(self: TransportReceiveWindow): std.NonZero<std.u64> | undefined;
+export declare function connectionSet(self: TransportReceiveWindow, value: std.NonZero<std.u64> | undefined): TransportReceiveWindow;
 export declare function streamGet(self: TransportReceiveWindow): std.u64;
 export declare function streamSet(self: TransportReceiveWindow, value: std.u64): TransportReceiveWindow;
-export declare function new$(connection: std.u64 | undefined, stream: std.u64): TransportReceiveWindow;
+export declare function new$(connection: std.NonZero<std.u64> | undefined, stream: std.u64): TransportReceiveWindow;
 export { new$ as new };
 
 // TransportWire.ts
@@ -11021,7 +11099,7 @@ export declare function eq(a: Url, b: Url): boolean;
 export declare function hash(self: Url): std.u64;
 export declare function partialCmp(a: Url, b: Url): number | undefined;
 export declare function cmp(a: Url, b: Url): number;
-export declare function parse(input: string): std.Result<Url, string>;
+export declare function parse(input: std.Str): std.Result<Url, std.Str>;
 
 // Version.ts
 import * as rt from "./rt.ts";
@@ -11034,18 +11112,19 @@ export declare function eq(a: Version, b: Version): boolean;
 export declare function hash(self: Version): std.u64;
 export declare function ALL(): Version[];
 export declare function hasRequestPath(self: Version): boolean;
-export declare function asStr(self: Version): string;
-export declare function alpn(self: Version): string;
+export declare function asStr(self: Version): std.Str;
+export declare function alpn(self: Version): std.Str;
 export declare function isLite(self: Version): boolean;
 
 // Versions.ts
 import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
 import type { Version } from "./Version.ts";
 export type Versions = rt.Handle<"Versions">;
 export declare function debug(self: Versions): string;
 export declare function clone(self: Versions): Versions;
 export declare function default$(): Versions;
-export declare function alpns(self: Versions): string[];
+export declare function alpns(self: Versions): std.Str[];
 export declare function filter(self: Versions, other: Versions): Versions | undefined;
 export declare function select(self: Versions, version: Version): Version | undefined;
 export declare function contains(self: Versions, version: Version): boolean;
@@ -11064,7 +11143,7 @@ export declare function isNoop(self: Waiter): boolean;
 export declare function register(self: Waiter, list: WaiterList): void;
 export declare function waker(self: Waiter): std.Waker;
 export declare function context(self: Waiter): std.Waker;
-export declare function batch(self: Waiter, poll: () => string): string;
+export declare function batch(self: Waiter, poll: () => std.Str): std.Str;
 export declare function pollFuture(future: Promise<unknown>): std.Call<void>;
 export { new$ as new };
 
@@ -11773,7 +11852,7 @@ export declare function p_Session_close(f: number, w$: number): [boolean, std.Re
 export declare function p_Session_closed(f: number, w$: number): [boolean, Error_];
 export declare function p_Session_idle(f: number, w$: number): [boolean, void];
 export declare function p_Session_liveness_changed(f: number, w$: number): [boolean, TransportLiveness | undefined];
-export declare function p_Session_peer_implementation(f: number, w$: number): [boolean, string | undefined];
+export declare function p_Session_peer_implementation(f: number, w$: number): [boolean, std.Str | undefined];
 export declare function p_Waiter_poll_future(f: number, w$: number): [boolean, void];
 export declare function p_announce_Consumer_next(f: number, w$: number): [boolean, AnnounceEvent | undefined];
 export declare function p_announce_Consumer_poll_synced(f: number, w$: number): [boolean, void];
@@ -11796,7 +11875,7 @@ export declare function p_broadcast_Requests_requested_track(f: number, w$: numb
 export declare function p_broadcast_Tracks_next(f: number, w$: number): [boolean, std.Result<BroadcastTracksEvent | undefined, Error_>];
 export declare function p_clock_Deadline_poll(f: number, w$: number): [boolean, void];
 export declare function p_clock_Interval_tick(f: number, w$: number): [boolean, ClockInstant];
-export declare function p_clock_drive(f: number, w$: number): [boolean, string];
+export declare function p_clock_drive(f: number, w$: number): [boolean, std.Str];
 export declare function p_clock_sleep(f: number, w$: number): [boolean, void];
 export declare function p_clock_sleep_until(f: number, w$: number): [boolean, void];
 export declare function p_clock_timeout(f: number, w$: number): [boolean, std.Result<unknown, ClockElapsed>];
@@ -12011,7 +12090,7 @@ export declare function r_option_mux_codec_opus_Mapping(p: number, o: boolean): 
 export declare function r_option_mux_container_Frame(p: number, o: boolean): MuxContainerFrame | undefined;
 export declare function r_option_mux_container_fmp4_Fragment(p: number, o: boolean): MuxContainerFmp4Fragment | undefined;
 export declare function r_option_mux_rate_Target(p: number, o: boolean): MuxRateTarget | undefined;
-export declare function r_option_non_zero_u64(p: number, o: boolean): std.u64 | undefined;
+export declare function r_option_non_zero_u64(p: number, o: boolean): std.NonZero<std.u64> | undefined;
 export declare function r_option_setup_Role(p: number, o: boolean): SetupRole | undefined;
 export declare function r_option_setup_Token(p: number, o: boolean): SetupToken | undefined;
 export declare function r_option_track_Position(p: number, o: boolean): TrackPosition | undefined;
@@ -12046,20 +12125,20 @@ export declare function r_tuple_stats_Tier_stats_Activity(p: number, o: boolean)
 export declare function r_tuple_stats_Tier_stats_Message_stats_Totals(p: number, o: boolean): [StatsTier, StatsMessage, StatsTotals];
 export declare function r_tuple_stats_Tier_stats_Presence(p: number, o: boolean): [StatsTier, StatsPresence];
 export declare function r_tuple_stats_Tier_stats_Role_stats_Traffic(p: number, o: boolean): [StatsTier, StatsRole, StatsTraffic];
-export declare function r_tuple_string_Json(p: number, o: boolean): [string, Json];
-export declare function r_tuple_string_Json_2(p: number, o: boolean): [string, Json];
-export declare function r_tuple_string_hang_catalog_AudioConfig(p: number, o: boolean): [string, HangCatalogAudioConfig];
-export declare function r_tuple_string_hang_catalog_AudioConfig_2(p: number, o: boolean): [string, HangCatalogAudioConfig];
-export declare function r_tuple_string_hang_catalog_BinaryConfig(p: number, o: boolean): [string, HangCatalogBinaryConfig];
-export declare function r_tuple_string_hang_catalog_Include(p: number, o: boolean): [string, HangCatalogInclude];
-export declare function r_tuple_string_hang_catalog_JsonConfig(p: number, o: boolean): [string, HangCatalogJsonConfig];
-export declare function r_tuple_string_hang_catalog_TextConfig(p: number, o: boolean): [string, HangCatalogTextConfig];
-export declare function r_tuple_string_hang_catalog_VideoConfig(p: number, o: boolean): [string, HangCatalogVideoConfig];
-export declare function r_tuple_string_hang_catalog_VideoConfig_2(p: number, o: boolean): [string, HangCatalogVideoConfig];
-export declare function r_tuple_string_hang_echo_Rendition(p: number, o: boolean): [string, HangEchoRendition];
-export declare function r_tuple_string_hang_stats_Rendition(p: number, o: boolean): [string, HangStatsRendition];
-export declare function r_tuple_string_mux_container_ts_Track(p: number, o: boolean): [string, MuxContainerTsTrack];
-export declare function r_tuple_string_u64(p: number, o: boolean): [string, std.u64];
+export declare function r_tuple_string_Json(p: number, o: boolean): [std.Str, Json];
+export declare function r_tuple_string_Json_2(p: number, o: boolean): [std.Str, Json];
+export declare function r_tuple_string_hang_catalog_AudioConfig(p: number, o: boolean): [std.Str, HangCatalogAudioConfig];
+export declare function r_tuple_string_hang_catalog_AudioConfig_2(p: number, o: boolean): [std.Str, HangCatalogAudioConfig];
+export declare function r_tuple_string_hang_catalog_BinaryConfig(p: number, o: boolean): [std.Str, HangCatalogBinaryConfig];
+export declare function r_tuple_string_hang_catalog_Include(p: number, o: boolean): [std.Str, HangCatalogInclude];
+export declare function r_tuple_string_hang_catalog_JsonConfig(p: number, o: boolean): [std.Str, HangCatalogJsonConfig];
+export declare function r_tuple_string_hang_catalog_TextConfig(p: number, o: boolean): [std.Str, HangCatalogTextConfig];
+export declare function r_tuple_string_hang_catalog_VideoConfig(p: number, o: boolean): [std.Str, HangCatalogVideoConfig];
+export declare function r_tuple_string_hang_catalog_VideoConfig_2(p: number, o: boolean): [std.Str, HangCatalogVideoConfig];
+export declare function r_tuple_string_hang_echo_Rendition(p: number, o: boolean): [std.Str, HangEchoRendition];
+export declare function r_tuple_string_hang_stats_Rendition(p: number, o: boolean): [std.Str, HangStatsRendition];
+export declare function r_tuple_string_mux_container_ts_Track(p: number, o: boolean): [std.Str, MuxContainerTsTrack];
+export declare function r_tuple_string_u64(p: number, o: boolean): [std.Str, std.u64];
 export declare function r_tuple_u16_mux_container_ts_stats_Stream(p: number, o: boolean): [number, MuxContainerTsStatsStream];
 export declare function r_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry(p: number, o: boolean): [number, ([number, MuxContainerTsSiEntry])[]];
 export declare function r_tuple_u32_u32(p: number, o: boolean): [number, number];
@@ -12080,35 +12159,35 @@ export declare function r_vec_stats_RouteRefusal(p: number, o: boolean): StatsRo
 export declare function r_vec_stats_SessionEntry(p: number, o: boolean): StatsSessionEntry[];
 export declare function r_vec_stats_TrafficEntry(p: number, o: boolean): StatsTrafficEntry[];
 export declare function r_vec_stats_Withdrawal(p: number, o: boolean): StatsWithdrawal[];
-export declare function r_vec_string(p: number, o: boolean): string[];
-export declare function r_vec_string_2(p: number, o: boolean): string[];
+export declare function r_vec_string(p: number, o: boolean): std.Str[];
+export declare function r_vec_string_2(p: number, o: boolean): std.Str[];
 export declare function r_vec_track_Range(p: number, o: boolean): TrackRange[];
 export declare function r_vec_tuple_stats_Tier_stats_Activity(p: number, o: boolean): ([StatsTier, StatsActivity])[];
 export declare function r_vec_tuple_stats_Tier_stats_Message_stats_Totals(p: number, o: boolean): ([StatsTier, StatsMessage, StatsTotals])[];
 export declare function r_vec_tuple_stats_Tier_stats_Presence(p: number, o: boolean): ([StatsTier, StatsPresence])[];
 export declare function r_vec_tuple_stats_Tier_stats_Role_stats_Traffic(p: number, o: boolean): ([StatsTier, StatsRole, StatsTraffic])[];
-export declare function r_vec_tuple_string_Json(p: number, o: boolean): ([string, Json])[];
-export declare function r_vec_tuple_string_Json_2(p: number, o: boolean): ([string, Json])[];
-export declare function r_vec_tuple_string_hang_catalog_AudioConfig(p: number, o: boolean): ([string, HangCatalogAudioConfig])[];
-export declare function r_vec_tuple_string_hang_catalog_AudioConfig_2(p: number, o: boolean): ([string, HangCatalogAudioConfig])[];
-export declare function r_vec_tuple_string_hang_catalog_BinaryConfig(p: number, o: boolean): ([string, HangCatalogBinaryConfig])[];
-export declare function r_vec_tuple_string_hang_catalog_Include(p: number, o: boolean): ([string, HangCatalogInclude])[];
-export declare function r_vec_tuple_string_hang_catalog_JsonConfig(p: number, o: boolean): ([string, HangCatalogJsonConfig])[];
-export declare function r_vec_tuple_string_hang_catalog_TextConfig(p: number, o: boolean): ([string, HangCatalogTextConfig])[];
-export declare function r_vec_tuple_string_hang_catalog_VideoConfig(p: number, o: boolean): ([string, HangCatalogVideoConfig])[];
-export declare function r_vec_tuple_string_hang_catalog_VideoConfig_2(p: number, o: boolean): ([string, HangCatalogVideoConfig])[];
-export declare function r_vec_tuple_string_hang_echo_Rendition(p: number, o: boolean): ([string, HangEchoRendition])[];
-export declare function r_vec_tuple_string_hang_stats_Rendition(p: number, o: boolean): ([string, HangStatsRendition])[];
-export declare function r_vec_tuple_string_mux_container_ts_Track(p: number, o: boolean): ([string, MuxContainerTsTrack])[];
-export declare function r_vec_tuple_string_u64(p: number, o: boolean): ([string, std.u64])[];
+export declare function r_vec_tuple_string_Json(p: number, o: boolean): ([std.Str, Json])[];
+export declare function r_vec_tuple_string_Json_2(p: number, o: boolean): ([std.Str, Json])[];
+export declare function r_vec_tuple_string_hang_catalog_AudioConfig(p: number, o: boolean): ([std.Str, HangCatalogAudioConfig])[];
+export declare function r_vec_tuple_string_hang_catalog_AudioConfig_2(p: number, o: boolean): ([std.Str, HangCatalogAudioConfig])[];
+export declare function r_vec_tuple_string_hang_catalog_BinaryConfig(p: number, o: boolean): ([std.Str, HangCatalogBinaryConfig])[];
+export declare function r_vec_tuple_string_hang_catalog_Include(p: number, o: boolean): ([std.Str, HangCatalogInclude])[];
+export declare function r_vec_tuple_string_hang_catalog_JsonConfig(p: number, o: boolean): ([std.Str, HangCatalogJsonConfig])[];
+export declare function r_vec_tuple_string_hang_catalog_TextConfig(p: number, o: boolean): ([std.Str, HangCatalogTextConfig])[];
+export declare function r_vec_tuple_string_hang_catalog_VideoConfig(p: number, o: boolean): ([std.Str, HangCatalogVideoConfig])[];
+export declare function r_vec_tuple_string_hang_catalog_VideoConfig_2(p: number, o: boolean): ([std.Str, HangCatalogVideoConfig])[];
+export declare function r_vec_tuple_string_hang_echo_Rendition(p: number, o: boolean): ([std.Str, HangEchoRendition])[];
+export declare function r_vec_tuple_string_hang_stats_Rendition(p: number, o: boolean): ([std.Str, HangStatsRendition])[];
+export declare function r_vec_tuple_string_mux_container_ts_Track(p: number, o: boolean): ([std.Str, MuxContainerTsTrack])[];
+export declare function r_vec_tuple_string_u64(p: number, o: boolean): ([std.Str, std.u64])[];
 export declare function r_vec_tuple_u16_mux_container_ts_stats_Stream(p: number, o: boolean): ([number, MuxContainerTsStatsStream])[];
 export declare function r_vec_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry(p: number, o: boolean): ([number, ([number, MuxContainerTsSiEntry])[]])[];
 export declare function r_vec_tuple_u8_mux_container_ts_SiEntry(p: number, o: boolean): ([number, MuxContainerTsSiEntry])[];
-export declare function t0(f: () => string, r$: number): void;
+export declare function t0(f: () => std.Str, r$: number): void;
 export declare function t1(f: (a0: HangCatalog) => void, p0: number): void;
 export declare function t2(f: (a0: HangCatalog_Extra) => void, p0: number): void;
 export declare function t3(f: (a0: HangCatalogExt) => void, p0: number): void;
-export declare function t4(f: (a0: ClockInstant, a1: Waiter) => std.Result<ClockInstant | undefined, string>, p0: bigint, p1: number, p2: number, p3: number): number;
+export declare function t4(f: (a0: ClockInstant, a1: Waiter) => std.Result<ClockInstant | undefined, std.Str>, p0: bigint, p1: number, p2: number, p3: number): number;
 export declare function t_clock_Instant(p: number, v: ClockInstant): void;
 export declare function t_option_clock_Instant(p: number, v: ClockInstant | undefined): void;
 export declare function w_InvalidPrefix(p: number, v: InvalidPrefix): void;
@@ -12216,7 +12295,7 @@ export declare function w_option_hang_catalog_Stereo(p: number, v: HangCatalogSt
 export declare function w_option_hang_catalog_VideoCodec(p: number, v: HangCatalogVideoCodec | undefined): void;
 export declare function w_option_i64(p: number, v: std.i64 | undefined): void;
 export declare function w_option_mux_codec_opus_Mapping(p: number, v: MuxCodecOpusMapping | undefined): void;
-export declare function w_option_non_zero_u64(p: number, v: std.u64 | undefined): void;
+export declare function w_option_non_zero_u64(p: number, v: std.NonZero<std.u64> | undefined): void;
 export declare function w_option_u16(p: number, v: number | undefined): void;
 export declare function w_option_u32(p: number, v: number | undefined): void;
 export declare function w_option_u64(p: number, v: std.u64 | undefined): void;
@@ -12247,17 +12326,17 @@ export declare function w_transport_Limits(p: number, v: TransportLimits): void;
 export declare function w_transport_LimitsError(p: number, v: TransportLimitsError): void;
 export declare function w_transport_ReceiveWindow(p: number, v: TransportReceiveWindow): void;
 export declare function w_transport_memory_Error(p: number, v: TransportMemoryError): void;
-export declare function w_tuple_string_Json(p: number, v: [string, Json]): void;
-export declare function w_tuple_string_hang_catalog_AudioConfig(p: number, v: [string, HangCatalogAudioConfig]): void;
-export declare function w_tuple_string_hang_catalog_BinaryConfig(p: number, v: [string, HangCatalogBinaryConfig]): void;
-export declare function w_tuple_string_hang_catalog_Include(p: number, v: [string, HangCatalogInclude]): void;
-export declare function w_tuple_string_hang_catalog_JsonConfig(p: number, v: [string, HangCatalogJsonConfig]): void;
-export declare function w_tuple_string_hang_catalog_TextConfig(p: number, v: [string, HangCatalogTextConfig]): void;
-export declare function w_tuple_string_hang_catalog_VideoConfig(p: number, v: [string, HangCatalogVideoConfig]): void;
-export declare function w_tuple_string_hang_echo_Rendition(p: number, v: [string, HangEchoRendition]): void;
-export declare function w_tuple_string_hang_stats_Rendition(p: number, v: [string, HangStatsRendition]): void;
-export declare function w_tuple_string_mux_container_ts_Track(p: number, v: [string, MuxContainerTsTrack]): void;
-export declare function w_tuple_string_u64(p: number, v: [string, std.u64]): void;
+export declare function w_tuple_string_Json(p: number, v: [std.Str, Json]): void;
+export declare function w_tuple_string_hang_catalog_AudioConfig(p: number, v: [std.Str, HangCatalogAudioConfig]): void;
+export declare function w_tuple_string_hang_catalog_BinaryConfig(p: number, v: [std.Str, HangCatalogBinaryConfig]): void;
+export declare function w_tuple_string_hang_catalog_Include(p: number, v: [std.Str, HangCatalogInclude]): void;
+export declare function w_tuple_string_hang_catalog_JsonConfig(p: number, v: [std.Str, HangCatalogJsonConfig]): void;
+export declare function w_tuple_string_hang_catalog_TextConfig(p: number, v: [std.Str, HangCatalogTextConfig]): void;
+export declare function w_tuple_string_hang_catalog_VideoConfig(p: number, v: [std.Str, HangCatalogVideoConfig]): void;
+export declare function w_tuple_string_hang_echo_Rendition(p: number, v: [std.Str, HangEchoRendition]): void;
+export declare function w_tuple_string_hang_stats_Rendition(p: number, v: [std.Str, HangStatsRendition]): void;
+export declare function w_tuple_string_mux_container_ts_Track(p: number, v: [std.Str, MuxContainerTsTrack]): void;
+export declare function w_tuple_string_u64(p: number, v: [std.Str, std.u64]): void;
 export declare function w_tuple_u16_mux_container_ts_stats_Stream(p: number, v: [number, MuxContainerTsStatsStream]): void;
 export declare function w_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry(p: number, v: [number, ([number, MuxContainerTsSiEntry])[]]): void;
 export declare function w_tuple_u8_mux_container_ts_SiEntry(p: number, v: [number, MuxContainerTsSiEntry]): void;
@@ -12273,17 +12352,17 @@ export declare function w_vec_mux_container_ts_Descriptor(p: number, v: MuxConta
 export declare function w_vec_stats_SessionEntry(p: number, v: StatsSessionEntry[]): void;
 export declare function w_vec_stats_TrafficEntry(p: number, v: StatsTrafficEntry[]): void;
 export declare function w_vec_track_Range(p: number, v: TrackRange[]): void;
-export declare function w_vec_tuple_string_Json(p: number, v: ([string, Json])[]): void;
-export declare function w_vec_tuple_string_hang_catalog_AudioConfig(p: number, v: ([string, HangCatalogAudioConfig])[]): void;
-export declare function w_vec_tuple_string_hang_catalog_BinaryConfig(p: number, v: ([string, HangCatalogBinaryConfig])[]): void;
-export declare function w_vec_tuple_string_hang_catalog_Include(p: number, v: ([string, HangCatalogInclude])[]): void;
-export declare function w_vec_tuple_string_hang_catalog_JsonConfig(p: number, v: ([string, HangCatalogJsonConfig])[]): void;
-export declare function w_vec_tuple_string_hang_catalog_TextConfig(p: number, v: ([string, HangCatalogTextConfig])[]): void;
-export declare function w_vec_tuple_string_hang_catalog_VideoConfig(p: number, v: ([string, HangCatalogVideoConfig])[]): void;
-export declare function w_vec_tuple_string_hang_echo_Rendition(p: number, v: ([string, HangEchoRendition])[]): void;
-export declare function w_vec_tuple_string_hang_stats_Rendition(p: number, v: ([string, HangStatsRendition])[]): void;
-export declare function w_vec_tuple_string_mux_container_ts_Track(p: number, v: ([string, MuxContainerTsTrack])[]): void;
-export declare function w_vec_tuple_string_u64(p: number, v: ([string, std.u64])[]): void;
+export declare function w_vec_tuple_string_Json(p: number, v: ([std.Str, Json])[]): void;
+export declare function w_vec_tuple_string_hang_catalog_AudioConfig(p: number, v: ([std.Str, HangCatalogAudioConfig])[]): void;
+export declare function w_vec_tuple_string_hang_catalog_BinaryConfig(p: number, v: ([std.Str, HangCatalogBinaryConfig])[]): void;
+export declare function w_vec_tuple_string_hang_catalog_Include(p: number, v: ([std.Str, HangCatalogInclude])[]): void;
+export declare function w_vec_tuple_string_hang_catalog_JsonConfig(p: number, v: ([std.Str, HangCatalogJsonConfig])[]): void;
+export declare function w_vec_tuple_string_hang_catalog_TextConfig(p: number, v: ([std.Str, HangCatalogTextConfig])[]): void;
+export declare function w_vec_tuple_string_hang_catalog_VideoConfig(p: number, v: ([std.Str, HangCatalogVideoConfig])[]): void;
+export declare function w_vec_tuple_string_hang_echo_Rendition(p: number, v: ([std.Str, HangEchoRendition])[]): void;
+export declare function w_vec_tuple_string_hang_stats_Rendition(p: number, v: ([std.Str, HangStatsRendition])[]): void;
+export declare function w_vec_tuple_string_mux_container_ts_Track(p: number, v: ([std.Str, MuxContainerTsTrack])[]): void;
+export declare function w_vec_tuple_string_u64(p: number, v: ([std.Str, std.u64])[]): void;
 export declare function w_vec_tuple_u16_mux_container_ts_stats_Stream(p: number, v: ([number, MuxContainerTsStatsStream])[]): void;
 export declare function w_vec_tuple_u16_vec_tuple_u8_mux_container_ts_SiEntry(p: number, v: ([number, ([number, MuxContainerTsSiEntry])[]])[]): void;
 export declare function w_vec_tuple_u8_mux_container_ts_SiEntry(p: number, v: ([number, MuxContainerTsSiEntry])[]): void;
@@ -12325,29 +12404,29 @@ export declare const SETUP_TOKEN_OUT_OF_BAND: std.u64;
 export declare const TRANSPORT_MIN_RECEIVE_WINDOW: std.u64;
 export declare const TRANSPORT_SETUP_RECEIVE_WINDOW: std.u64;
 export declare const HANG_CATALOG_MAX_SAFE_INTEGER: std.u64;
-export declare function IMPLEMENTATION(): string;
-export declare function ALPNS(): string[];
+export declare function IMPLEMENTATION(): std.Str;
+export declare function ALPNS(): std.Str[];
 export declare function clockNow(): ClockInstant;
 export declare function clockWall(): ClockWall;
 export declare function clockOrigin(): [ClockInstant, ClockWall];
 export declare function clockRng(): ClockRng;
 export declare function clockSeed(): std.u64;
 export declare function clockHostTime(): void;
-export declare function clockDrive(poll: (a0: ClockInstant, a1: Waiter) => std.Result<ClockInstant | undefined, string>): std.Call<string>;
+export declare function clockDrive(poll: (a0: ClockInstant, a1: Waiter) => std.Result<ClockInstant | undefined, std.Str>): std.Call<std.Str>;
 export declare function clockInterval(period: std.Duration): ClockInterval;
 export declare function clockIntervalAt(start: ClockInstant, period: std.Duration): ClockInterval;
 export declare function clockSleep(duration: std.Duration): std.Call<void>;
 export declare function clockSleepUntil(at: ClockInstant): std.Call<void>;
 export declare function clockTimeout<T>(duration: std.Duration, future: Promise<T>): std.Call<std.Result<T, ClockElapsed>>;
 export declare function clockTimeoutAt<T>(deadline: ClockInstant, future: Promise<T>): std.Call<std.Result<T, ClockElapsed>>;
-export declare function pathEscape(content: string): string;
-export declare function pathUnescape(segment: string): string;
+export declare function pathEscape(content: std.Str): std.Str;
+export declare function pathUnescape(segment: std.Str): std.Str;
 export declare function SERVER_DEFAULT_TIMEOUT(): std.Duration;
 export declare function varintDecodeQuic(r: std.Place<Uint8Array>): std.Result<std.u64, DecodeError>;
 export declare function varintEncodeQuic(value: std.u64, w: std.Place<Uint8Array>): std.Result<undefined, EncodeError>;
 export declare function CACHE_DEFAULT_EXPIRY(): std.Duration;
-export declare function HANG_ECHO_SUFFIX(): string;
-export declare function HANG_ECHO_TRACK(): string;
+export declare function HANG_ECHO_SUFFIX(): std.Str;
+export declare function HANG_ECHO_TRACK(): std.Str;
 export declare function hangEchoIsEcho(path: Path): boolean;
 export declare function HANG_CATALOG_PRIORITY(): HangCatalogPriorities;
 export declare function HANG_CONTAINER_MAX_AGE(): std.Duration;
@@ -12373,7 +12452,7 @@ export declare function muxCodecOpusConfig(init: Uint8Array | std.Bytes): std.Re
 export declare function muxContainerMp4Repair(file: std.Reader, chapters: MuxContainerMp4Chapter[]): std.Result<MuxContainerMp4Finish | undefined, MuxError>;
 
 // rt.ts
-import { Bytes, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type u128, type u64, type Waker } from "@rust2/std";
+import { Bytes, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type Str, type u128, type u64, type Waker } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
@@ -12445,17 +12524,17 @@ export declare function i128Put(p: number, v: i128): void;
 export declare function items<T>(v: readonly T[]): readonly T[];
 export declare function typedBytes(v: unknown, kind: string, size: number): Uint8Array;
 export declare function encoded(text: string): Uint8Array;
-export declare function putStr(dst: number, text: string): void;
+export declare function putStr(dst: number, text: Str): void;
 export declare function putBytes(dst: number, data: Uint8Array | Bytes): void;
 export declare function shared(dst: number, data: Uint8Array | Bytes | undefined): void;
 export declare function putNone(dst: number): void;
 export declare function isNone(p: number): boolean;
 export declare function bytesLent(p: number): Uint8Array;
-export declare function strLent(p: number): string;
+export declare function strLent(p: number): Str;
 export declare function bytes_(p: number): Uint8Array;
 export declare function returnedBytes(p: number): Bytes;
-export declare function str(p: number): string;
-export declare function copied(dst: number, text: string, message?: boolean): void;
+export declare function str(p: number): Str;
+export declare function copied(dst: number, text: Str): void;
 export declare function copiedBytes(dst: number, data: Uint8Array): void;
 export declare function arrayPut(p: number, data: Uint8Array, n: number): void;
 export declare function pathBytes(path: PathBuf): Uint8Array;

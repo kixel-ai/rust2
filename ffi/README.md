@@ -140,7 +140,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
 | `u128`, `i128` | `std_u128`: its low and high 64 bits, an `i128`'s two's complement |
-| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128`, and TypeScript's `std.NonZero<T>` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
 | `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
@@ -1977,7 +1977,7 @@ was generated with. A peer asks for one copy, but does not guarantee it: npm res
 conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
 parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
 reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
-of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Str`, `std.Char`, `std.NonZero`, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web and Node bindings
@@ -2040,7 +2040,10 @@ consumers, so neither waits on a registry.
   `std.None`, so `Option<Option<T>>` is `std.Option<T> | undefined`. `Result<T, E>` is a
   `std.Result`, `{ ok: true, value }` or `{ ok: false, error }`, inside a value as returned,
   and an error is that value, never thrown; a `()` error is a `std.UnitError`. `u8` through `u32`, `usize`,
-  `isize`, and `char` are numbers, each checked as it crosses in. `f32` and `f64` are
+  and `isize` are numbers, each checked against its width as it crosses in, as no TypeScript
+  type holds one. A `char` is a `std.Char`, made by `std.char("é")` of a string of one Unicode
+  scalar value or `std.charCode(0xe9)` of its code point, each throwing a `RangeError` for
+  anything else, and read by `codePoint` or `toString()`. `f32` and `f64` are
   `std.f32` and `std.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
   stands for: that one is its bits, `{ bits }` or `{ hi, lo }`, since an engine quiets or,
   once it optimizes, canonicalizes a NaN in any number it converts. A NaN's form follows
@@ -2050,17 +2053,27 @@ consumers, so neither waits on a registry.
   dropping a NaN's bits. `u64`, `i64`,
   `u128`, and `i128` are rust2-ts's `std.u64` and so on, a number while a safe integer and 32-bit
   limbs past it, converted from the `bigint` a wasm `i64` is at the boundary, which costs a
-  getter 9% over returning that `bigint` as it is. A `NonZero` is its integer's type, and a
-  zero passed in throws a `RangeError`. `String` and `&str` are strings, bytes a
+  getter 9% over returning that `bigint` as it is. A `NonZero<T>` is a `std.NonZero` of its
+  integer's type, made by `std.nonZero(v)`, which throws a `RangeError` for a zero or a
+  fraction and keeps a frozen copy of limbs, each read once, and read by `value`; its width is
+  checked where a call takes it, as its integer's is. `String` and `&str` are a `std.Str`,
+  Rust's UTF-8 held by the runtime, made by `std.str(text)`, which throws a `RangeError` for a
+  lone surrogate, or `std.strFromUtf8(bytes)`, which copies them and throws a `TypeError`
+  unless they are UTF-8, and read by `toString()` or `utf8()`, a copy; text Rust returns is a
+  copy of its UTF-8, decoded once read, and a call copies a `Str`'s bytes in with no check or
+  encoding. Each of the three keeps what it checked in a private field, so a call taking one
+  throws a `TypeError` for anything else, a string, a number, or a `Proxy` of one included,
+  and compares by identity as an object, so `String(a) === String(b)` compares text. A
+  type's `toString` and `debug` return a string, as every binding's do. Bytes are a
   `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
   typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
   `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
-  than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`,
-  a `char`, a `String`, or an integer held as a number is a `Map` or `Set`, whose
-  `SameValueZero` is Rust's `Eq` for that key, comparing strings by their UTF-16 code units.
-  Any other set, a `BTreeSet` too, is an array of its items, and any other map an array of
-  `[key, value]` pairs, from which Rust builds it, keeping the last of a key: no `Map` keeps
-  a `BTreeMap`'s order, and a `std.u64`'s limbs compare by identity. A list passed
+  than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`
+  or an integer held as a number is a `Map` or `Set`, whose `SameValueZero` is Rust's `Eq`
+  for that key. Any other set, a `BTreeSet` too, is an array of its items, and any other map
+  an array of `[key, value]` pairs, from which Rust builds it, keeping the last of a key: no
+  `Map` keeps a `BTreeMap`'s order, and a `std.Str`, a `std.Char`, and a `std.u64`'s limbs
+  compare by identity. A list passed
   `undefined` throws a `TypeError`, as only an `Option` is absent. A path is a `std.PathBuf` of its
   bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
   value's `&mut self` method, a record's or an enum's with data too, returns it first.

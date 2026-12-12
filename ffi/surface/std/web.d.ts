@@ -116,10 +116,8 @@ export type Waker = {
     [Symbol.dispose](): void;
 };
 export declare function int(v: number, min: number, max: number, what: string): number;
-export declare function nonZero<T extends number | u64 | i64 | u128 | i128>(v: T): T;
 export declare function f32Number(v: f32): number;
 export declare function f64Number(v: f64): number;
-export declare function char(v: number): number;
 export declare function u64Of(hi: number, lo: number): u64;
 export declare function i64Of(hi: number, lo: number): i64;
 export declare function u64Halves(v: u64): [number, number];
@@ -159,6 +157,37 @@ export declare function bytesRelease(b: Bytes, lender: Lender): void;
 export declare function bytesIsLent(b: Bytes): boolean;
 export declare function bytesClosed(b: Bytes): boolean;
 export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
+export declare class Str {
+    #private;
+    private constructor();
+    toString(): string;
+    toJSON(): string;
+    utf8(): Uint8Array<ArrayBuffer>;
+}
+export declare function str(text: string): Str;
+export declare function strFromUtf8(utf8: Uint8Array): Str;
+export declare function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str;
+export declare function strUtf8(s: Str): Uint8Array<ArrayBuffer>;
+export declare class Char {
+    #private;
+    private constructor();
+    get codePoint(): number;
+    toString(): string;
+    toJSON(): string;
+}
+export declare function char(text: string): Char;
+export declare function charCode(code: number): Char;
+export declare function charOf(c: Char): number;
+type Integer = number | u64 | i64 | u128 | i128;
+export declare class NonZero<T extends Integer> {
+    #private;
+    private constructor();
+    get value(): T;
+    toString(): string;
+    toJSON(): T;
+}
+export declare function nonZero<T extends Integer>(v: T): NonZero<T>;
+export declare function nonZeroGet<T extends Integer>(n: NonZero<T>): T;
 export declare function statusError(n: number, what: string, holder?: string): Error;
 export declare function registerCall(call: Call<unknown>, cancel: () => void): void;
 export declare function callCancel(promise: Promise<unknown>): (() => void) | undefined;
