@@ -46,3 +46,11 @@ opt-level = 3
 # run-to-run noise (kixel-ai/rust2#1615).
 [profile.dev.package.loom]
 opt-level = 3
+
+# The tests' step digests hash every file a step reads or writes, and the loom models their own
+# binary, gigabytes a run: SipHash at 0 runs 16 times slower than at 3. With CI's debuginfo, one
+# replayed api_cpp spends 16.5 CPU seconds at 0 rather than 4.4 at 3, which every fixture test
+# pays, cold or warm, on the coverage job's 4 vCPUs (kixel-ai/rust2#1640). It rarely changes,
+# so an edit to the tests rebuilds none of it.
+[profile.dev.package.rust2-step]
+opt-level = 3

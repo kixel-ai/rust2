@@ -47,10 +47,7 @@ impl Driver {
 	/// wrapper such as `clippy-driver` runs instead of rustc for workspace members, so then
 	/// there is none: its lints stay enforced on the stock compiles.
 	pub fn find(toolchain: &Toolchain) -> Result<Option<Self>> {
-		if ["RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"]
-			.iter()
-			.any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
-		{
+		if toolchain.lint_driver.is_some() {
 			return Ok(None);
 		}
 		let Some(program) = on_path(&toolchain.exe("vango-driver")) else {
@@ -79,8 +76,7 @@ impl Driver {
 		Invocation {
 			program: self.program.clone(),
 			args,
-			env: invocation.env.clone(),
-			cwd: invocation.cwd.clone(),
+			..invocation.clone()
 		}
 	}
 }
@@ -166,10 +162,8 @@ pub fn stock(invocation: &Invocation) -> Invocation {
 		args.push(arg.clone());
 	}
 	Invocation {
-		program: invocation.program.clone(),
 		args,
-		env: invocation.env.clone(),
-		cwd: invocation.cwd.clone(),
+		..invocation.clone()
 	}
 }
 

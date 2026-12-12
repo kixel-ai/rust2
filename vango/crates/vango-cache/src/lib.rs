@@ -13,7 +13,7 @@ mod store;
 use std::io;
 
 pub use blake3::{Hash as Digest, Hasher};
-pub use client::{CacheHit, Claim, Client, Producer, Waiter};
+pub use client::{CacheHit, Claim, Client, Commit, Producer, Waiter};
 pub use daemon::hub::{Grants, Hub, Oidc};
 pub use daemon::{Config, Daemon};
 pub use diagnostic::{DiagnosticOutcome, DiagnosticPolicy};
