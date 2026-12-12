@@ -15,7 +15,7 @@ Keep the repository's living work organized as visible, versioned quests, groupe
   - [rust2-release](/release/README.md) (fast Rust workspace releaser replacing `release-plz`), and
   - [vango](/quest/m1/vango/README.md) (stock-`rustc` Cargo replacement and fleet-CPU build/test orchestrator).
 - **m2** holds research and non-blocking post-v1 work with a named consumer: [rust2-wasm](/quest/m2/wasm/README.md) (crate-split `dom-boundary-bench`), [ts-wasm-bindgen](/quest/m2/ts-wasm-bindgen.md), [prebuilt `rust2-ts` releases](/quest/m2/ts-release/README.md) + shared driver/release infrastructure, [bench-consolidate](/quest/m2/bench-consolidate.md), [mir-vm](/quest/m2/mir-vm/README.md), nightly/speculative `vango-*` research tracks, and non-ABI FFI follow-ups.
-- **m3** holds deferred work waiting on upstream, `moq`, or evidence: upstream build-speed levers ([relink](/quest/m3/relink.md), [TPDE](/quest/m3/tpde.md), [generation-time](/quest/m3/generation-time.md)), low-priority `rust2-ts` follow-ups (`ts-model`, `ts-configless`, `ts-fuzz`, `ts-tsrs`), upstream waits, recurring ecosystem watches, and [verify-first-release-cut](/quest/m3/verify-first-release-cut.md).
+- **m3** holds deferred work waiting on upstream, `moq`, or evidence: upstream build-speed levers ([relink](/quest/m3/relink.md), [TPDE](/quest/m3/tpde.md), [generation-time](/quest/m3/generation-time.md)), low-priority `rust2-ts` follow-ups (`ts-model`, `ts-configless`, `ts-tsrs`), upstream waits, recurring ecosystem watches, and [verify-first-release-cut](/quest/m3/verify-first-release-cut.md).
 - **m4** holds long-term research ([the rustc fork ledger](/quest/m4/fork.md)).
 
 Charter and standing rules:

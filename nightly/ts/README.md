@@ -1270,7 +1270,14 @@ harness, and only `iters`, `shapes`, and `collections` snapshot std's output. A 
 built natively for wasm32 and run beside its translation on the same inputs by
 `tests/differential.ts`, which fails on any difference in output or panic messages. A
 harness that names its cases draws each case's inputs from a stream seeded by its name,
-so adding, removing, or reordering a case changes no other case's inputs.
+so adding, removing, or reordering a case changes no other case's inputs. A salt,
+`RUST2_TS_SALT`, mixes into every seed: unset, and so zero, in the merge gate, and fresh
+each nightly, which prints it so `RUST2_TS_SALT=<salt> just ts test` repeats a failure.
+
+The nightly also fuzzes the codec with `tests/fuzz.ts` (`just ts test --run-ignored only
+codec_fuzz`): it mutates inputs from the same salt, keeps each that runs a block of the
+translation or its runtime a new number of times by V8's own block coverage, and runs each
+beside the wasm32 build as the differential test does.
 
 Each translation, native build, `tsc` check, and differential run replays from a stamp
 in the target directory's scratch while everything it reads is unchanged, by content: the
