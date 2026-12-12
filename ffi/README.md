@@ -2358,7 +2358,8 @@ leaf alone and in each wrapper, then nested to depth 3 from a fixed seed, and em
 of `make_N(seed)`, `echo_N(v)`, and `digest_N(&v)` per shape, with the shape in each
 position a binding maps apart: a closure's parameter and return, a future, a `Result`'s
 value and error, a `&mut` written back, beside other parameters, an `Option<&T>`, an
-object's methods, and a trait a caller implements. A digest hashes floats by their bits,
+object's methods, and a trait a caller implements; the nightly's shapes go in crates of 128,
+each compile of which fits beside three others on its runner. A digest hashes floats by their bits,
 so a NaN's payload counts, and the sampler draws signaling and quiet NaNs. Its census
 decides what exports, so a shape refused by design, for a construct `BY_DESIGN` names
 (such as a closure's signature or a nested `Option`), is left out rather than failed, and
