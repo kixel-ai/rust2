@@ -91,15 +91,13 @@ fn place(exe: &Path, path: &Path) -> io::Result<()> {
 	io::Write::write_all(&mut file, script.as_bytes())
 }
 
-/// On Windows, which starts only an executable, it is a copy of the shim, which keeps the shim's mtime
-/// until set.
+/// On Windows, which starts only an executable, it is a copy of the shim, written rather than copied whole:
+/// `CopyFile` keeps the shim's mtime, and a precise `SystemTime::now()` set in its place can run ahead of
+/// the coarser clock NTFS stamps Cargo's own files with.
 #[cfg(windows)]
 fn place(exe: &Path, path: &Path) -> io::Result<()> {
-	fs::copy(exe, path)?;
-	fs::OpenOptions::new()
-		.write(true)
-		.open(path)?
-		.set_modified(SystemTime::now())
+	let mut file = fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+	io::copy(&mut fs::File::open(exe)?, &mut file).map(drop)
 }
 
 /// What a Unix trampoline passes the shim before the path Cargo ran it by.
