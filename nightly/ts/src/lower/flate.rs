@@ -175,7 +175,7 @@ fn module(b: &mut Body<'_, '_, '_>) -> Result<(), String> {
 		return Ok(());
 	}
 	let missing = format!(
-		"flate2's streams run zlib-rs's WASM module, whose directory {}, which `just ts flate` builds and prints, names",
+		"flate2's streams run zlib-rs's WASM module, whose directory {}, which the ts justfile's flate recipe builds and prints, names",
 		env::FLATE
 	);
 	let dir = std::env::var_os(env::FLATE)
