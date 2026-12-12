@@ -7,7 +7,7 @@ New Rust projects, each until it earns its own repository, as swole, crabx, and 
 - **Model checking**: [kla](https://github.com/kixel-ai/kla), an exhaustive model checker for pure Rust state machines, lives in its own repository.
 - **Compile-CPU lint**: [rust2-lite](driver/lite/README.md), on the drivers' front end, reports the patterns that multiply a crate's compile CPU, such as unboxed spawns and exported generics and futures, and optionally denies async code in a poll-first crate.
 - **Releases**: [rust2-release](release/README.md) plans, bumps, and publishes a Rust workspace's next release from git history and crates.io, and runs a `release` branch's releases end to end, to replace release-plz.
-- **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) on moq, plus planned Cargo-replacement and compile-CPU tooling (`vango` and `mir-vm` in the [quest tree](quest/README.md)).
+- **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) on moq, [`vango`](vango/README.md), which builds Cargo workspaces over stock `rustc` and a shared action cache, and planned compile-CPU tooling (`mir-vm` in the [quest tree](quest/README.md)).
 - **Benchmarks**: [swole](https://github.com/kixel-ai/swole), which counts the [binding benchmark](bench/ffi/README.md)'s instructions, lives in its own repository; `just ffi bench` times it.
 
 Everything here is early; the [quest tree](quest/README.md) holds the plan.

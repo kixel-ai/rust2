@@ -1,6 +1,18 @@
 # Vango local build cache
 
-`vangod` keeps a persistent local action cache. Build tools use the `vango-cache` library to commit successful results, query prior input observations, restore outputs, and share cold dependency builds.
+`vango` builds, checks, and tests a Cargo workspace by running stock `rustc` and build scripts itself, serving every action through `vangod`'s action cache. `vangod` keeps that persistent local cache. Build tools use the `vango-cache` library to commit successful results, query prior input observations, restore outputs, and share cold dependency builds.
+
+## Build with vango
+
+From `vango/`, run `cargo install --path crates/vango --locked`, start `vangod serve`, then run `vango build`, `vango check`, or `vango test` in any workspace. They take Cargo's package selection (`-p`, `--workspace`), `--release`, and feature flags, and need no manifest changes: `vango` reads the resolved graph from `Cargo.lock` through `cargo metadata --locked`, then resolves features, profiles, and units itself. `vango units --of <command>` prints that graph in the shape of Cargo's `--unit-graph`, and the tests check it against Cargo's own on every command. `vango` refuses to start without a daemon unless given `--no-cache`, and `--socket` selects one. `-v` reports where each action's result came from.
+
+Outputs go to `<target-dir>/vango/<profile>`, apart from Cargo's own state, with binaries copied to that directory as Cargo copies them. Each action's key covers its full command line, the variables `vango` sets, the toolchain, every dependency's output contents, `RUSTC_*` variables, and for linking actions and build scripts the variables that find and configure the C toolchain, such as `PATH` and Nix's compiler wrapper settings. A compile's inputs are the files and variables in rustc's dep-info. A build script's inputs are its `rerun-if-changed` paths and `rerun-if-env-changed` variables, or its whole package when it names no paths. A build script runs against an empty `OUT_DIR` so its outputs are exactly what it wrote. A local stamp per action lets an unchanged action skip even the daemon. Concurrent commands lock the profile directory while using its files.
+
+Worktrees on the same host share cache entries for workspace crates and registry dependencies. Keys use paths relative to the workspace and the vango output tree. Each checkout rehashes its own files. Values that rustc reports reading through `env!` keep their actual paths. Unless rustflags supply a remapping policy, rustc remaps the workspace prefix to `.` in debug info and crate metadata. Compiled files, generated files and build-script directives containing a literal checkout or output path stay tied to that location. Scripts with symlinks in `OUT_DIR` run locally each time. An action that observes an input modified during execution publishes neither a stamp nor a cache entry. A daemon refusal to store a successful action warns and leaves the local result usable.
+
+Doctests compile and run when the tests run, uncached.
+
+`vango` supports Cargo configuration that changes a build: `[build]` `rustflags`, `incremental`, `target-dir`, `jobs`, `warnings`, `rustc`, and `rustdoc`; `[target]` `rustflags` and `linker`; `[env]`; `[profile]`; and their `CARGO_*` variables. Any other setting that would change a build, a `RUSTC_WRAPPER`, and cross-compiling are errors.
 
 ## Run the daemon
 

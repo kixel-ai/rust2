@@ -4,7 +4,7 @@
 
 Ship `vango-shim` (`cargo`, `rustc`, `rustdoc`, `HOST_CC`/`HOST_CXX`, and `build.rs` wrapper backed by `vangod`) using portable path normalization across all OSes, verbatim semantic flag hashing, linker-flavor-aware native dependency tracking, and Linux unprivileged mount namespaces plus read tracing so all Cargo, Nix, `maturin`, `cargo-fuzz`, fused `clippy-driver`, and `rust2-*` driver builds cache cleanly on stock `rustc` with zero flag-allowlist bypasses, intact Cargo/nextest runtime paths, and cross-worktree Linux incremental seeding.
 
-Non-goals: replacing Cargo's build graph scheduler (owned by [graph-and-cache](/quest/m1/vango/graph-and-cache.md)), remote HTTP/2 or S3 transfer ([the remote cache](/vango/README.md#remote-cache)), switching `rust2` workflows off `mbx` before fleet deployment (owned by [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)), or patching `rustc` (evaluated later in [the rustc fork ledger](/quest/m4/fork.md)).
+Non-goals: replacing Cargo's build graph scheduler (owned by [graph-and-cache](/vango/README.md)), remote HTTP/2 or S3 transfer ([the remote cache](/vango/README.md#remote-cache)), switching `rust2` workflows off `mbx` before fleet deployment (owned by [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)), or patching `rustc` (evaluated later in [the rustc fork ledger](/quest/m4/fork.md)).
 
 ## Plan
 

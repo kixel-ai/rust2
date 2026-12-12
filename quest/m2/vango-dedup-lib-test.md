@@ -33,10 +33,6 @@ Grounded in the 2026-12-09 spike across `swole`, `rust2-ffi`/`rust2-ir`, and `mo
 
 - linux - relies on `bench/build` perf counters and ELF test linking
 
-## Required
-
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the DAG scheduler that replaces Cargo's rigid `lib` + `lib --test` graph
-
 ## Related
 
 - [Single-binary test linking, coalescing, and pre-linked deps in vango](/quest/m1/vango/test-linking.md) - links overlay and fallback test objects into grouped unified binaries
