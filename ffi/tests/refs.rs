@@ -782,32 +782,33 @@ fn not_sync_root_mixed_loan_borrows() {
 }
 
 /// `let c: &Cell<u32> = cells.first(); thread::spawn(|| c.get())` of `cells: [Cell<u32>; 2]`
-/// through a `&mut` loan, directly or through a `RefMut` of the pair: a `&Cell` stays on its
-/// thread. The loan holds the value from any thread, so only the thread's id keeps the `&Cell`
-/// on one: a home running a call for the thread, acting as it, uses it, and the thread itself,
-/// under a stand-in id while it waits on that call, is refused, else both would at once.
+/// through a `&mut` loan, directly, through a `RefMut` of the pair, or joined with a `&` of
+/// another such value: a `&Cell` stays on its thread. The loan holds the value from any thread,
+/// so only the thread's id keeps the `&Cell` on one: while a home running a call for the
+/// thread, acting as it, uses it, the thread itself, under a stand-in id while it waits on that
+/// call, is refused, even holding the other value on one thread.
 #[test]
 fn not_sync_loan_ref_stays_on_one_thread() {
 	let root = Cells2::new([Cell::new(1), Cell::new(2)]);
 	let me = rt::thread();
-	// While a home acting as this thread holds `r`, this one uses it under a stand-in id.
-	let both = |r: Ref| {
-		let (held, used) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+	// While a home acting as this thread holds `held`, this one uses `used` under a stand-in id.
+	let both = |held: Ref, used: Ref| {
+		let (holding, done) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
 		std::thread::scope(|s| {
 			s.spawn(|| {
 				let was = rt::act(me);
 				// SAFETY: as in `with`.
-				let hold = unsafe { r.hold(Use::Shared { sync: false }) }.unwrap();
-				held.wait();
-				used.wait();
+				let hold = unsafe { held.hold(Use::Shared { sync: false }) }.unwrap();
+				holding.wait();
+				done.wait();
 				drop(hold);
 				rt::act(was);
 			});
-			held.wait();
+			holding.wait();
 			let was = rt::act(2 << 20);
-			let got = get(r);
+			let got = get(used);
 			rt::act(was);
-			used.wait();
+			done.wait();
 			got
 		})
 	};
@@ -818,7 +819,7 @@ fn not_sync_loan_ref_stays_on_one_thread() {
 		let first = std::ptr::from_ref(&value[0]).cast();
 		Ref::new_local(first, 0, &[value.lends_mut(true)], true)
 	};
-	assert_eq!(both(direct), Err(Status::Thread));
+	assert_eq!(both(direct, direct), Err(Status::Thread));
 	assert_eq!(get(direct), Ok(1));
 
 	let m = {
@@ -834,8 +835,28 @@ fn not_sync_loan_ref_stays_on_one_thread() {
 		let pair = unsafe { &*m.ptr.cast::<[Cell<u32>; 2]>() };
 		Ref::new_local(std::ptr::from_ref(&pair[1]).cast(), 0, &[held.lends_mut()], true)
 	};
-	assert_eq!(both(through), Err(Status::Thread));
+	assert_eq!(both(through, through), Err(Status::Thread));
 	assert_eq!(get(through), Ok(2));
+
+	// `pick(c, &other)`, `fn pick<'a>(a: &'a Cell<u32>, b: &'a Cell<u32>) -> &'a Cell<u32>`,
+	// returning `c`: it names the pair's loan, as `c` flattens to it, and `other`, which a use
+	// holds on one thread.
+	let other = Cells2::new([Cell::new(3), Cell::new(4)]);
+	let c = {
+		// SAFETY: as in `Handle::with`.
+		let mut value = unsafe { Cells2::borrow_mut(root, WHAT) }.unwrap();
+		let first = std::ptr::from_ref(&value[0]).cast();
+		Ref::new_local(first, 0, &[value.lends_mut(true)], true)
+	};
+	let picked = {
+		// SAFETY: as in `with`.
+		let held = unsafe { c.hold(Use::Shared { sync: false }) }.unwrap();
+		// SAFETY: as in `Handle::with`.
+		let value = unsafe { Cells2::borrow_local(other, WHAT) }.unwrap();
+		Ref::new_local(c.ptr, 0, &[held.lends(), value.lends()], true)
+	};
+	assert_eq!(both(c, picked), Err(Status::Thread));
+	assert_eq!(get(picked), Ok(1));
 }
 
 /// What Rust refuses of a value that is not `Sync` stays refused across threads: one half
