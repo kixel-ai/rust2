@@ -5,14 +5,12 @@ import importlib.util
 import io
 import json
 from pathlib import Path
-import subprocess
 import tarfile
 import tempfile
 import unittest
 import urllib.error
 
 HERE = Path(__file__).resolve().parent
-RUNTIME = HERE.parent / "std"
 spec = importlib.util.spec_from_file_location("std", HERE / "std.py")
 std = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(std)
@@ -47,11 +45,6 @@ class Check(unittest.TestCase):
             version = url.rsplit(f"{std.NAME}-", 1)[1].removesuffix(".crate")
             return self.crates.get(version)
         std.fetch = fetch
-        # The Rust API each new patch is checked against, by its baseline's lib.rs and holder.
-        self.checked = []
-        for name in ("api", "at", "released"):
-            self.addCleanup(setattr, std, name, getattr(std, name))
-        std.api = lambda baseline, holder: self.checked.append((baseline["lib.rs"], holder))
 
     def write(self, version, abi=b"abi 1\n", lib=b"// lib\n"):
         files = {"Cargo.toml": MANIFEST.format(version).encode(), "abi.txt": abi, "lib.rs": lib}
@@ -96,44 +89,6 @@ class Check(unittest.TestCase):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.write("0.2.0", abi=b"abi 2\n")
         self.assertEqual(std.check(), "new")
-
-    def release(self, version, abi=b"abi 2\n"):
-        """Stub git ref `release` holding `version` with `abi`, or holding no crate if None."""
-        files = {"Cargo.toml": MANIFEST.format(version).encode(), "abi.txt": abi,
-                 "lib.rs": f"// {version}\n".encode()} if version else {}
-        std.at = lambda ref, name: files.get(name) if ref == "release" else self.fail(ref)
-        std.released = lambda ref: files if ref == "release" else self.fail(ref)
-
-    def test_release_freezes_abi_within_its_number(self):
-        # main changes an ABI release holds only through a new minor version.
-        self.release("0.2.0")
-        self.write("0.2.1", abi=b"abi 2\n", lib=b"// changed\n")
-        std.frozen("release")
-        self.write("0.2.1", abi=b"abi 2\nchanged\n")
-        with self.assertRaisesRegex(SystemExit, r"changes abi.txt from 0.2.0's, which release holds within ABI 2"):
-            std.frozen("release")
-        self.write("0.3.0", abi=b"abi 3\n")
-        std.frozen("release")
-
-    def test_release_checks_a_newer_patchs_api_against_its_crate(self):
-        self.release("0.2.0")
-        self.write("0.2.1", abi=b"abi 2\n")
-        std.frozen("release")
-        self.assertEqual(self.checked, [(b"// 0.2.0\n", "release")])
-
-    def test_release_checks_no_api_under_its_version_or_on_another_line(self):
-        # sh/frozen.py holds the crate under release's version to release's bytes.
-        self.release("0.2.0")
-        self.write("0.2.0", abi=b"abi 2\n")
-        std.frozen("release")
-        self.write("0.3.0", abi=b"abi 3\n")
-        std.frozen("release")
-        self.assertEqual(self.checked, [])
-
-    def test_release_without_the_crate_freezes_nothing(self):
-        self.release(None)
-        self.write("0.2.0", abi=b"abi 2\nchanged\n")
-        std.frozen("release")
 
     def test_version_is_canonical_with_u64_components(self):
         for version in ("1.0.0", "0.1", "0.1.0.0", "0.01.0", "0.1.00", "0.-1.0", "0.1.+1",
@@ -185,103 +140,6 @@ class Check(unittest.TestCase):
                 with self.assertRaises(urllib.error.URLError):
                     std.check()
 
-
-class Released(unittest.TestCase):
-    """`released` on a scratch repository, whose working tree differs from its commit."""
-
-    def test_released_files_are_the_committed_packaged_ones(self):
-        dir = tempfile.TemporaryDirectory()
-        self.addCleanup(dir.cleanup)
-        for name in ("REPO", "CRATE"):
-            self.addCleanup(setattr, std, name, getattr(std, name))
-        std.REPO = Path(dir.name)
-        std.CRATE = std.REPO / "ffi" / "std"
-        files = {"Cargo.toml": b"[package]\n", "abi.txt": b"abi 2\n", "src/lib.rs": b"// lib\n",
-                 ".hidden": b"x\n", "Cargo.lock": b"# resolved\n"}
-        for path, body in files.items():
-            (std.CRATE / path).parent.mkdir(parents=True, exist_ok=True)
-            (std.CRATE / path).write_bytes(body)
-        (std.REPO / "other.txt").write_bytes(b"not the crate\n")
-
-        def git(*args):
-            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
-                            "-c", "core.hooksPath=", *args], cwd=std.REPO,
-                           check=True, capture_output=True)
-        git("init", "-q")
-        git("add", "-A")
-        git("commit", "-q", "-m", "crate")
-        (std.CRATE / "abi.txt").write_bytes(b"abi 2\nregenerated\n")
-        self.assertEqual(std.released("HEAD"), {"Cargo.toml": b"[package]\n", "abi.txt": b"abi 2\n",
-                                                "src/lib.rs": b"// lib\n"})
-
-    def test_a_moved_crate_is_released_where_the_ref_held_it(self):
-        dir = tempfile.TemporaryDirectory()
-        self.addCleanup(dir.cleanup)
-        for name in ("REPO", "CRATE"):
-            self.addCleanup(setattr, std, name, getattr(std, name))
-        std.REPO = Path(dir.name)
-        old = std.REPO / "ffi" / "runtime" / "std"
-        old.mkdir(parents=True)
-        (old / "Cargo.toml").write_bytes(b'[package]\nname = "rust2-std"\n')
-        (old / "abi.txt").write_bytes(b"abi 2\n")
-        (std.REPO / "Cargo.toml").write_bytes(b'[package]\nname = "other"\n')
-
-        def git(*args):
-            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
-                            "-c", "core.hooksPath=", *args], cwd=std.REPO,
-                           check=True, capture_output=True)
-        git("init", "-q")
-        git("add", "-A")
-        git("commit", "-q", "-m", "crate")
-        git("mv", "ffi/runtime/std", "ffi/std")
-        std.CRATE = std.REPO / "ffi" / "std"
-        self.assertEqual(std.released("HEAD"), {"Cargo.toml": b'[package]\nname = "rust2-std"\n', "abi.txt": b"abi 2\n"})
-        self.assertEqual(std.at("HEAD", "abi.txt"), b"abi 2\n")
-
-
-class Api(unittest.TestCase):
-    """`api` with the real cargo-semver-checks, on a copy of the checkout's crate against itself."""
-
-    def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self.dir.cleanup)
-        for name in ("REPO", "CRATE"):
-            self.addCleanup(setattr, std, name, getattr(std, name))
-        std.CRATE = RUNTIME
-        self.baseline = std.local()
-        # A copy of the checkout's crate in a repository of its own, a member of its workspace.
-        std.CRATE = std.materialize(self.baseline, self.dir.name)
-        std.REPO = Path(self.dir.name)
-        targets = std.TARGETS
-        self.addCleanup(setattr, std, "TARGETS", targets)
-
-    def test_same_api_passes_on_every_target(self):
-        # Every target and feature set builds, so `frozen` never fails for want of one.
-        std.api(self.baseline, "release")
-
-    def test_dropped_feature_needs_an_abi(self):
-        manifest = std.CRATE / "Cargo.toml"
-        source = manifest.read_text(encoding="utf-8")
-        self.assertIn("\nweb = []\n", source)
-        manifest.write_text(source.replace("\nweb = []\n", "\n"), encoding="utf-8")
-        with self.assertRaisesRegex(SystemExit, r"drops the features web of the one release holds.*bump ABI"):
-            std.api(self.baseline, "release")
-
-    def test_rust_only_break_needs_an_abi(self):
-        # The host's target alone, without features: the others differ only in cfg.
-        host = subprocess.run(["rustc", "-vV"], cwd=RUNTIME, capture_output=True, text=True, check=True)
-        host = next(line.split(": ")[1] for line in host.stdout.splitlines() if line.startswith("host: "))
-        std.TARGETS = [(host, "")]
-        # `Status::message` crosses no C ABI, so abi.txt keeps, but Rust callers of it break.
-        # The crate's own calls still compile, so rustdoc builds and the lint is what fails.
-        lib = std.CRATE / "lib.rs"
-        old = "pub fn message(self) -> &'static str {"
-        source = lib.read_text(encoding="utf-8")
-        self.assertIn(old, source)
-        lib.write_text(source.replace(old, "pub(crate) fn message(self) -> &'static str {"), encoding="utf-8")
-        with self.assertRaisesRegex(SystemExit, r"(?s)breaks the one release holds.*bump ABI.*"
-                                    r"inherent_method_missing.*Status::message"):
-            std.api(self.baseline, "release")
 
 if __name__ == "__main__":
     unittest.main()

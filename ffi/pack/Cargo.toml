@@ -1,0 +1,25 @@
+[package]
+name = "rust2-pack"
+description = "rust2-ffi's target-agnostic release checks: rust2-std's freeze and the web std package's ABI"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kixel-ai/rust2"
+publish = false
+# The stable workspace's, which ffi/'s rust2-ffi, of nightly/'s, would otherwise claim it for.
+workspace = "../.."
+
+[[bin]]
+name = "rust2-pack-std"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+# Its parser alone, at ffi/Cargo.toml's version, so both read TypeScript alike.
+oxc = { version = "0.159.0", default-features = false }
+serde_json = "1.0.157"
+tempfile = "3.27.0"
+toml = "1.2.3"
+
+[lints]
+workspace = true

@@ -8,7 +8,7 @@ Non-goals: moving language crates into separate Git repositories while `api.json
 
 ## Plan
 
-Auditing `ffi/src/` on 2026-12-04 showed that zero of the 10 language backends genuinely depend on `rustc_private`. `ffi/ir/` (3.6k LOC), `nightly/extract/` (10.9k LOC), and all five `std-packages` PRs (#1307-#1313) have already landed; ~50k LOC of backends, `abi.rs`, `glue.rs`, `lock.rs`, and `reuse.rs` remain to split onto stable Rust (while Rust packaging migration from `ffi/release/package.py` is handled separately by [rust2-pack-core](/quest/m1/repo-restructure/rust2-pack-core.md) and [rust2-pack-targets](/quest/m1/repo-restructure/rust2-pack-targets.md)).
+Auditing `ffi/src/` on 2026-12-04 showed that zero of the 10 language backends genuinely depend on `rustc_private`. `ffi/ir/` (3.6k LOC), `nightly/extract/` (10.9k LOC), and all five `std-packages` PRs (#1307-#1313) have already landed; ~50k LOC of backends, `abi.rs`, `glue.rs`, `lock.rs`, and `reuse.rs` remain to split onto stable Rust (while Rust packaging migration from `ffi/release/package.py` is handled separately by [rust2-pack-targets](/quest/m1/repo-restructure/rust2-pack-targets.md)).
 
 Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 

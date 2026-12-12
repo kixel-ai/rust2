@@ -118,6 +118,7 @@ class SelectTests(unittest.TestCase):
             (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
             (["ffi/std/lib.rs"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/pack/src/web.rs"], ["lint", "quest", "package", "ffi"]),
             # The drivers build the stable workspace's rust2-ir and rust2-step by path.
             (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
@@ -183,14 +184,17 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE])
-        # rust2-std is under ffi/, whose package fingerprints it, but no driver loads it.
-        self.change("ffi/std/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
-        self.reset()
+        # rust2-std and rust2-pack are under ffi/, whose package fingerprints them, but no driver loads them.
+        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml"):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
+                self.reset()
         for path, expected in (
             ("vango/crates/vangod/tests/new.rs", STABLE),
             ("release/src/bin/tool.rs", STABLE),
             ("ffi/std/README.md", [*STABLE, "ffi"]),
+            ("ffi/pack/tests/new.rs", [*STABLE, "ffi"]),
         ):
             with self.subTest(path=path):
                 self.add(path)

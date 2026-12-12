@@ -76,12 +76,13 @@ declare -A scope=(
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
     [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|(nightly/)?Cargo\.toml)$'
-    # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
+    # The binding release builder's inputs, rust2-pack's checks of what release holds, and
+    # rust2-std, with the licenses it ships, the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
     # `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
     # git look for in rust2-std's directories above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(release/|std/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(release/|pack/|std/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace.
     [release]="^(release/|$stable)"
     # The build cache and daemon, on the stable workspace.
@@ -205,8 +206,8 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(ir|std)|release|step|vango)')
-        nightly_loads=$(loads '(nightly|ffi|step)' | grep -v '^ffi/std/' || true)
+        stable_loads=$(loads '(ffi/(ir|pack|std)|release|step|vango)')
+        nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
         # ffi and ts build the driver front end, without its Just recipes or rust2-lite
         # beside it.
         front=$(grep -vE '^nightly/driver/(lite/|justfile$)' <<<"$changed" || true)
@@ -277,6 +278,7 @@ check_package() {
     cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
     cargo check --locked --target i686-unknown-linux-gnu -p rust2-std
     cargo fmt --check -p rust2-std
+    stable_check rust2-pack
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
@@ -308,11 +310,14 @@ test_step() { stable_test -p rust2-step; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.
     cargo nextest run --locked -p rust2-std --all-features --no-tests=pass
+    stable_test -p rust2-pack -E 'not binary(semver)'
     "$python" -I ffi/release/test_package.py
     "$python" -I ffi/release/test_site.py
+    "$python" -I ffi/release/test_std.py
 }
-# std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
-test_package_semver() { "$python" -I ffi/release/test_std.py; }
+# rust2-pack's API checks with the real cargo-semver-checks, a lane of their own, since rustdoc's
+# builds for every target outlast the rest.
+test_package_semver() { stable_test -p rust2-pack -E 'binary(semver)'; }
 # The versions release holds are frozen: a change to rust2-std or a std package under one
 # needs a new version, rust2-std's abi.txt a new ABI within one's ABI number, and a newer
 # rust2-std patch on that number a Rust API that keeps release's. Read from git, never a
@@ -320,7 +325,10 @@ test_package_semver() { "$python" -I ffi/release/test_std.py; }
 release=origin/release
 test_package_std() {
     "$python" -I sh/frozen.py "$release" ffi/std
-    "$python" -I ffi/release/std.py --release "$release"
+    # Built as stable_test builds it, so the lanes share one build.
+    local pack=(env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo run --locked -q -p rust2-pack --bin rust2-pack-std --)
+    "${pack[@]}" crate --release "$release"
+    "${pack[@]}" web --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
 test_vango() { just --justfile vango/justfile test; }

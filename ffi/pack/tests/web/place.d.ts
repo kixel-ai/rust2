@@ -1,0 +1,1 @@
+export type Place<T = number> = { v: T, label?: string };
