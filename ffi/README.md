@@ -504,12 +504,16 @@ in the [generation benchmark](../bench/generation/README.md).
   `Send` object handle as a `std_ref`, and returns a borrow of such an object, a `str`, or
   a slice as one, lent from those arguments its signature ties to the return, through
   explicit `'long: 'short` bounds too. `<T>_as_ref(self)` and `<T>_as_mut(self)` make a
-  `std_ref` of an owned handle, and a returned one passes back in as is; `<prefix>_ref_bytes`
-  copies a borrowed `str` or slice into a buffer. A use fails with `STD_STATUS_OUTLIVED`
-  once a lender moved on, as by `&mut`, a move, or a free, and with `STD_STATUS_LENT` where
-  a shared borrow is used as `&mut`. A twin returns as its legacy form does where a lender
-  crosses as no `std_ref`, as text does, or where the borrow is `'static`, naming none;
-  a lent handle's twin exists only where it returns a `std_ref`. A function returning a borrow of an object that is not `Clone`, from
+  `&T` and a `&mut T` `std_ref` of an owned handle, and a returned one passes back in as is;
+  `<prefix>_ref_bytes` copies a borrowed `str` or slice into a buffer, and each std trait's
+  function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`, `<T>_debug_ref`, ...), so a
+  borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
+  `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free, and with
+  `STD_STATUS_LENT` where a shared borrow, `<T>_as_ref`'s too, is used as `&mut`. A twin
+  returns as its legacy form does where a lender crosses as no `std_ref`, as text does,
+  where the borrow is `'static`, naming none, or where a packed struct's getter reads an
+  unaligned field out into a temporary; a lent handle's twin exists only where it returns a
+  `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has its twin alone, and every other binding refuses it with a
   source span until it takes a `std_ref`, failing the export.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,

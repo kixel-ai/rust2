@@ -2602,7 +2602,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	}
 
 	/// The functions object `i`'s std traits export, borrowing its handles `this`, `a`,
-	/// and `b` as `borrow` does, each taking a `status` to write a failed borrow to.
+	/// and `b` as `borrow` does, each taking a `status` to write a failed borrow to: and for
+	/// an object a `std_ref` borrows, each taking `&self` again as `<name>_ref`, taking
+	/// `std_ref`s, so a borrow a `_ref` function returned is cloned, compared, or printed as
+	/// Rust's `&T` is.
 	fn traits(&mut self, i: usize, traits: Traits, borrow: &[String]) {
 		let status = Some("status");
 		let name = self.abi.object(i);
@@ -2630,65 +2633,95 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			let homes: Vec<String> = handles.iter().map(|h| owner(&holder, h)).collect();
 			away(function, &params, &homes)
 		};
-		if traits.clone {
-			let clone = format!("<{path} as ::std::clone::Clone>::clone({deref}this)");
-			// A clone of a value holding an exclusive lend shares it, as Rust's clones of a
-			// borrowing value share their borrow.
-			let clone = match (self.abi.held[i], send) {
-				(true, true) => format!("rt::Object::holding({clone}, this.loan())"),
-				(true, false) => format!("rt::Object::holding_unsent({clone}, this.loan())"),
-				(false, _) => self.new_object(i, &clone),
-			};
-			let body = wrap(status, handle, &format!("let this = {this};\n\t{clone}"));
-			let away = away(&format!("{stem}_clone"), &["this"]);
-			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_clone(this: {handle}{param}) -> {handle} {{\n\tlet w = \"{stem}_clone\";\n\t{away}{body}\n}}\n"
-			));
-		}
-		if traits.eq {
-			let body = wrap(
-				status,
-				"bool",
-				&format!("let a = {a};\n\tlet b = {b};\n\t<{path} as ::std::cmp::PartialEq>::eq({deref}a, {deref}b)"),
-			);
-			let away = away(&format!("{stem}_eq"), &["a", "b"]);
-			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_eq(a: {handle}, b: {handle}{param}) -> bool {{\n\tlet w = \"{stem}_eq\";\n\t{away}{body}\n}}\n"
-			));
-		}
-		if traits.hash {
-			let body = wrap(
-				status,
-				"u64",
-				&format!("let this = {this};\n\trt::hash::<{path}>({deref}this)"),
-			);
-			let away = away(&format!("{stem}_hash"), &["this"]);
-			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_hash(this: {handle}{param}) -> u64 {{\n\tlet w = \"{stem}_hash\";\n\t{away}{body}\n}}\n"
-			));
-		}
-		// Each comparison is the runtime's of the same name, which encodes Rust's `Ordering`.
-		for (_, suffix) in crate::c::comparisons(traits.ord) {
-			let body = wrap(
-				status,
-				"i8",
-				&format!("let a = {a};\n\tlet b = {b};\n\trt::{suffix}::<{path}>({deref}a, {deref}b)"),
-			);
-			let away = away(&format!("{stem}_{suffix}"), &["a", "b"]);
-			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(a: {handle}, b: {handle}{param}) -> i8 {{\n\tlet w = \"{stem}_{suffix}\";\n\t{away}{body}\n}}\n"
-			));
-		}
-		if traits.display {
-			let body = wrap(
-				status,
-				"rt::Buf",
-				&format!("let this = {this};\n\trt::Buf::string(::std::string::ToString::to_string({deref}this))"),
-			);
-			let away = away(&format!("{stem}_to_string"), &["this"]);
-			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_to_string(this: {handle}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_to_string\";\n\t{away}{body}\n}}\n"
-			));
+		// A refable object is `Send`, so its `_ref` forms run where they are called.
+		let used = match self.abi.api.objects[i].sync {
+			true => "used",
+			false => "used_local",
+		};
+		let refs = (self.abi.refable(i))
+			.then(|| ["this", "a", "b"].map(|r| format!("unsafe {{ rt::Object::<{holder}>::{used}({r}, w) }}?")));
+		let forms = std::iter::once(("", handle, [this.clone(), a.clone(), b.clone()]))
+			.chain(refs.map(|refs| ("_ref", "rt::Ref", refs)));
+		for (twin, taken, [this, a, b]) in forms {
+			if traits.clone {
+				let clone = format!("<{path} as ::std::clone::Clone>::clone({deref}this)");
+				// A clone of a value holding an exclusive lend shares it, as Rust's clones of a
+				// borrowing value share their borrow.
+				let clone = match (self.abi.held[i], send) {
+					(true, true) => format!("rt::Object::holding({clone}, this.loan())"),
+					(true, false) => format!("rt::Object::holding_unsent({clone}, this.loan())"),
+					(false, _) => self.new_object(i, &clone),
+				};
+				let body = wrap(status, handle, &format!("let this = {this};\n\t{clone}"));
+				let f = format!("{stem}_clone{twin}");
+				let away = away(&f, &["this"]);
+				self.export(format!(
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {f}(this: {taken}{param}) -> {handle} {{\n\tlet w = \"{f}\";\n\t{away}{body}\n}}\n"
+				));
+			}
+			if traits.eq {
+				let body = wrap(
+					status,
+					"bool",
+					&format!(
+						"let a = {a};\n\tlet b = {b};\n\t<{path} as ::std::cmp::PartialEq>::eq({deref}a, {deref}b)"
+					),
+				);
+				let f = format!("{stem}_eq{twin}");
+				let away = away(&f, &["a", "b"]);
+				self.export(format!(
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {f}(a: {taken}, b: {taken}{param}) -> bool {{\n\tlet w = \"{f}\";\n\t{away}{body}\n}}\n"
+				));
+			}
+			if traits.hash {
+				let body = wrap(
+					status,
+					"u64",
+					&format!("let this = {this};\n\trt::hash::<{path}>({deref}this)"),
+				);
+				let f = format!("{stem}_hash{twin}");
+				let away = away(&f, &["this"]);
+				self.export(format!(
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {f}(this: {taken}{param}) -> u64 {{\n\tlet w = \"{f}\";\n\t{away}{body}\n}}\n"
+				));
+			}
+			// Each comparison is the runtime's of the same name, which encodes Rust's `Ordering`.
+			for (_, suffix) in crate::c::comparisons(traits.ord) {
+				let body = wrap(
+					status,
+					"i8",
+					&format!("let a = {a};\n\tlet b = {b};\n\trt::{suffix}::<{path}>({deref}a, {deref}b)"),
+				);
+				let f = format!("{stem}_{suffix}{twin}");
+				let away = away(&f, &["a", "b"]);
+				self.export(format!(
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {f}(a: {taken}, b: {taken}{param}) -> i8 {{\n\tlet w = \"{f}\";\n\t{away}{body}\n}}\n"
+				));
+			}
+			if traits.display {
+				let body = wrap(
+					status,
+					"rt::Buf",
+					&format!("let this = {this};\n\trt::Buf::string(::std::string::ToString::to_string({deref}this))"),
+				);
+				let f = format!("{stem}_to_string{twin}");
+				let away = away(&f, &["this"]);
+				self.export(format!(
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {f}(this: {taken}{param}) -> rt::Buf {{\n\tlet w = \"{f}\";\n\t{away}{body}\n}}\n"
+				));
+			}
+			if traits.debug {
+				let body = wrap(
+					status,
+					"rt::Buf",
+					&format!("let this = {this};\n\trt::Buf::string(format!(\"{{:?}}\", {deref}this))"),
+				);
+				let f = format!("{stem}_debug{twin}");
+				let away = away(&f, &["this"]);
+				self.export(format!(
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {f}(this: {taken}{param}) -> rt::Buf {{\n\tlet w = \"{f}\";\n\t{away}{body}\n}}\n"
+				));
+			}
 		}
 		let variants = &self.abi.api.objects[i].variants;
 		if !variants.is_empty() {
@@ -2714,17 +2747,6 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			};
 			self.variants.push_str(&function);
 			self.variants.push('\n');
-		}
-		if traits.debug {
-			let body = wrap(
-				status,
-				"rt::Buf",
-				&format!("let this = {this};\n\trt::Buf::string(format!(\"{{:?}}\", {deref}this))"),
-			);
-			let away = away(&format!("{stem}_debug"), &["this"]);
-			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_debug(this: {handle}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_debug\";\n\t{away}{body}\n}}\n"
-			));
 		}
 		if traits.default {
 			self.export(format!(

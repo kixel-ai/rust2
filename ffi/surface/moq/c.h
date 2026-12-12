@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x5d79e6b138e5cd07ULL)
+#define MOQ_CONTRACT ((uint64_t)0xb46eb700284ce420ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)2)
@@ -3160,11 +3160,13 @@ static inline std_ref moq_Park_as_ref(const moq_Park *self) {
 	return borrowed;
 }
 static inline std_ref moq_Park_as_mut(moq_Park *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Park *moq_Park_clone(const moq_Park *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Park_debug(const moq_Park *self, std_status *status);
+MOQ_MUST_USE moq_Park *moq_Park_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Park_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Park *moq_Park_default(void);
 MOQ_MUST_USE moq_Park *moq_Park_new(moq_Waiter *waiter, std_status *status);
 MOQ_MUST_USE moq_Waiter *moq_Park_hold(moq_Park *self, std_waker cx, std_status *status);
@@ -3175,10 +3177,11 @@ static inline std_ref moq_Waiter_as_ref(const moq_Waiter *self) {
 	return borrowed;
 }
 static inline std_ref moq_Waiter_as_mut(moq_Waiter *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Waiter *moq_Waiter_clone(const moq_Waiter *self, std_status *status);
+MOQ_MUST_USE moq_Waiter *moq_Waiter_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Waiter *moq_Waiter_new(std_waker waker_);
 MOQ_MUST_USE moq_Waiter *moq_Waiter_noop(void);
 bool moq_Waiter_is_noop(const moq_Waiter *self, std_status *status);
@@ -3203,10 +3206,11 @@ static inline std_ref moq_WaiterList_as_ref(const moq_WaiterList *self) {
 	return borrowed;
 }
 static inline std_ref moq_WaiterList_as_mut(moq_WaiterList *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_WaiterList_debug(const moq_WaiterList *self, std_status *status);
+MOQ_MUST_USE std_buf moq_WaiterList_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_WaiterList *moq_WaiterList_default(void);
 MOQ_MUST_USE moq_WaiterList *moq_WaiterList_new(void);
 void moq_WaiterList_register(moq_WaiterList *self, const moq_Waiter *waiter, std_status *status);
@@ -3224,12 +3228,15 @@ static inline std_ref moq_DecodeError_as_ref(const moq_DecodeError *self) {
 	return borrowed;
 }
 static inline std_ref moq_DecodeError_as_mut(moq_DecodeError *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_DecodeError *moq_DecodeError_clone(const moq_DecodeError *self, std_status *status);
 MOQ_MUST_USE std_buf moq_DecodeError_to_string(const moq_DecodeError *self, std_status *status);
 MOQ_MUST_USE std_buf moq_DecodeError_debug(const moq_DecodeError *self, std_status *status);
+MOQ_MUST_USE moq_DecodeError *moq_DecodeError_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_DecodeError_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_DecodeError_debug_ref(std_ref self, std_status *status);
 void moq_Driver_free(moq_Driver *self);
 void moq_Driver_drop(moq_Driver *self, std_status *status);
 static inline std_ref moq_Driver_as_ref(const moq_Driver *self) {
@@ -3237,10 +3244,11 @@ static inline std_ref moq_Driver_as_ref(const moq_Driver *self) {
 	return borrowed;
 }
 static inline std_ref moq_Driver_as_mut(moq_Driver *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_Driver_debug(const moq_Driver *self, std_status *status);
+MOQ_MUST_USE std_buf moq_Driver_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_Driver_poll(moq_Driver *self, moq_clock_Instant now, const moq_Waiter *waiter, moq_option_clock_Instant *out, moq_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_Driver_poll_ref(std_ref self, moq_clock_Instant now, std_ref waiter, moq_option_clock_Instant *out, moq_Error **err, std_status *status);
 void moq_Identity_free(moq_Identity *self);
@@ -3251,7 +3259,7 @@ static inline std_ref moq_Identity_as_ref(const moq_Identity *self) {
 	return borrowed;
 }
 static inline std_ref moq_Identity_as_mut(moq_Identity *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Identity *moq_Identity_clone(const moq_Identity *self, std_status *status);
@@ -3261,6 +3269,13 @@ int8_t moq_Identity_partial_cmp(const moq_Identity *a, const moq_Identity *b, st
 int8_t moq_Identity_cmp(const moq_Identity *a, const moq_Identity *b, std_status *status);
 MOQ_MUST_USE std_buf moq_Identity_to_string(const moq_Identity *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Identity_debug(const moq_Identity *self, std_status *status);
+MOQ_MUST_USE moq_Identity *moq_Identity_clone_ref(std_ref self, std_status *status);
+bool moq_Identity_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_Identity_hash_ref(std_ref self, std_status *status);
+int8_t moq_Identity_partial_cmp_ref(std_ref a, std_ref b, std_status *status);
+int8_t moq_Identity_cmp_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_Identity_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Identity_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Identity *moq_Identity_random(void);
 MOQ_MUST_USE std_buf moq_Identity_as_str(const moq_Identity *self, std_status *status);
 std_ref moq_Identity_as_str_ref(std_ref self, std_status *status);
@@ -3274,7 +3289,7 @@ static inline std_ref moq_Path_as_ref(const moq_Path *self) {
 	return borrowed;
 }
 static inline std_ref moq_Path_as_mut(moq_Path *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Path *moq_Path_clone(const moq_Path *self, std_status *status);
@@ -3284,6 +3299,13 @@ int8_t moq_Path_partial_cmp(const moq_Path *a, const moq_Path *b, std_status *st
 int8_t moq_Path_cmp(const moq_Path *a, const moq_Path *b, std_status *status);
 MOQ_MUST_USE std_buf moq_Path_to_string(const moq_Path *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Path_debug(const moq_Path *self, std_status *status);
+MOQ_MUST_USE moq_Path *moq_Path_clone_ref(std_ref self, std_status *status);
+bool moq_Path_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_Path_hash_ref(std_ref self, std_status *status);
+int8_t moq_Path_partial_cmp_ref(std_ref a, std_ref b, std_status *status);
+int8_t moq_Path_cmp_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_Path_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Path_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Path *moq_Path_default(void);
 MOQ_MUST_USE bool moq_Path_new(std_buf s, moq_Path **out, moq_path_Error *err);
 MOQ_MUST_USE moq_Path *moq_Path_from_static(std_buf s);
@@ -3316,7 +3338,7 @@ static inline std_ref moq_Prefix_as_ref(const moq_Prefix *self) {
 	return borrowed;
 }
 static inline std_ref moq_Prefix_as_mut(moq_Prefix *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Prefix *moq_Prefix_clone(const moq_Prefix *self, std_status *status);
@@ -3326,6 +3348,13 @@ int8_t moq_Prefix_partial_cmp(const moq_Prefix *a, const moq_Prefix *b, std_stat
 int8_t moq_Prefix_cmp(const moq_Prefix *a, const moq_Prefix *b, std_status *status);
 MOQ_MUST_USE std_buf moq_Prefix_to_string(const moq_Prefix *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Prefix_debug(const moq_Prefix *self, std_status *status);
+MOQ_MUST_USE moq_Prefix *moq_Prefix_clone_ref(std_ref self, std_status *status);
+bool moq_Prefix_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_Prefix_hash_ref(std_ref self, std_status *status);
+int8_t moq_Prefix_partial_cmp_ref(std_ref a, std_ref b, std_status *status);
+int8_t moq_Prefix_cmp_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_Prefix_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Prefix_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Prefix *moq_Prefix_default(void);
 MOQ_MUST_USE moq_Prefix *moq_Prefix_all(void);
 MOQ_MUST_USE std_buf moq_Prefix_as_str(const moq_Prefix *self, std_status *status);
@@ -3347,13 +3376,17 @@ static inline std_ref moq_Prefixes_as_ref(const moq_Prefixes *self) {
 	return borrowed;
 }
 static inline std_ref moq_Prefixes_as_mut(moq_Prefixes *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Prefixes *moq_Prefixes_clone(const moq_Prefixes *self, std_status *status);
 bool moq_Prefixes_eq(const moq_Prefixes *a, const moq_Prefixes *b, std_status *status);
 uint64_t moq_Prefixes_hash(const moq_Prefixes *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Prefixes_debug(const moq_Prefixes *self, std_status *status);
+MOQ_MUST_USE moq_Prefixes *moq_Prefixes_clone_ref(std_ref self, std_status *status);
+bool moq_Prefixes_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_Prefixes_hash_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Prefixes_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Prefixes *moq_Prefixes_default(void);
 MOQ_MUST_USE moq_Prefixes *moq_Prefixes_new(void);
 MOQ_MUST_USE moq_Prefixes *moq_Prefixes_all(void);
@@ -3384,10 +3417,11 @@ static inline std_ref moq_Server_as_ref(const moq_Server *self) {
 	return borrowed;
 }
 static inline std_ref moq_Server_as_mut(moq_Server *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Server *moq_Server_clone(const moq_Server *self, std_status *status);
+MOQ_MUST_USE moq_Server *moq_Server_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Server *moq_Server_default(void);
 MOQ_MUST_USE moq_Server *moq_Server_new(void);
 MOQ_MUST_USE moq_Server *moq_Server_with_publisher_Producer(moq_Server *self, const moq_origin_Producer *publish, std_status *status);
@@ -3422,12 +3456,15 @@ static inline std_ref moq_Session_as_ref(const moq_Session *self) {
 	return borrowed;
 }
 static inline std_ref moq_Session_as_mut(moq_Session *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Session *moq_Session_clone(const moq_Session *self, std_status *status);
 bool moq_Session_eq(const moq_Session *a, const moq_Session *b, std_status *status);
 MOQ_MUST_USE std_buf moq_Session_debug(const moq_Session *self, std_status *status);
+MOQ_MUST_USE moq_Session *moq_Session_clone_ref(std_ref self, std_status *status);
+bool moq_Session_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_Session_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Version *moq_Session_version(const moq_Session *self, std_status *status);
 MOQ_MUST_USE moq_Version *moq_Session_version_ref(std_ref self, std_status *status);
 typedef struct moq_Session_peer_implementation_future moq_Session_peer_implementation_future;
@@ -3482,10 +3519,11 @@ static inline std_ref moq_Client_as_ref(const moq_Client *self) {
 	return borrowed;
 }
 static inline std_ref moq_Client_as_mut(moq_Client *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Client *moq_Client_clone(const moq_Client *self, std_status *status);
+MOQ_MUST_USE moq_Client *moq_Client_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Client *moq_Client_default(void);
 MOQ_MUST_USE moq_Client *moq_Client_new(void);
 MOQ_MUST_USE moq_Client *moq_Client_with_publisher_Producer(moq_Client *self, const moq_origin_Producer *publish, std_status *status);
@@ -3519,12 +3557,15 @@ static inline std_ref moq_Error_as_ref(const moq_Error *self) {
 	return borrowed;
 }
 static inline std_ref moq_Error_as_mut(moq_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Error *moq_Error_clone(const moq_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Error_to_string(const moq_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Error_debug(const moq_Error *self, std_status *status);
+MOQ_MUST_USE moq_Error *moq_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Error_debug_ref(std_ref self, std_status *status);
 moq_option_SessionError moq_Error_session(const moq_Error *self, std_status *status);
 moq_option_SessionError moq_Error_session_ref(std_ref self, std_status *status);
 moq_option_StreamError moq_Error_stream(const moq_Error *self, std_status *status);
@@ -3553,11 +3594,13 @@ static inline std_ref moq_Versions_as_ref(const moq_Versions *self) {
 	return borrowed;
 }
 static inline std_ref moq_Versions_as_mut(moq_Versions *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Versions *moq_Versions_clone(const moq_Versions *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Versions_debug(const moq_Versions *self, std_status *status);
+MOQ_MUST_USE moq_Versions *moq_Versions_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Versions_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Versions *moq_Versions_default(void);
 MOQ_MUST_USE moq_vec_string moq_Versions_alpns(const moq_Versions *self, std_status *status);
 moq_vec_string moq_Versions_alpns_ref(std_ref self, std_status *status);
@@ -3576,12 +3619,15 @@ static inline std_ref moq_clock_Clock_as_ref(const moq_clock_Clock *self) {
 	return borrowed;
 }
 static inline std_ref moq_clock_Clock_as_mut(moq_clock_Clock *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_clock_Clock *moq_clock_Clock_clone(const moq_clock_Clock *self, std_status *status);
 bool moq_clock_Clock_eq(const moq_clock_Clock *a, const moq_clock_Clock *b, std_status *status);
 MOQ_MUST_USE std_buf moq_clock_Clock_debug(const moq_clock_Clock *self, std_status *status);
+MOQ_MUST_USE moq_clock_Clock *moq_clock_Clock_clone_ref(std_ref self, std_status *status);
+bool moq_clock_Clock_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_clock_Clock_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_clock_Clock *moq_clock_Clock_current(void);
 moq_clock_Instant moq_clock_Clock_now(const moq_clock_Clock *self, std_status *status);
 moq_clock_Instant moq_clock_Clock_now_ref(std_ref self, std_status *status);
@@ -3596,10 +3642,11 @@ static inline std_ref moq_clock_Deadline_as_ref(const moq_clock_Deadline *self) 
 	return borrowed;
 }
 static inline std_ref moq_clock_Deadline_as_mut(moq_clock_Deadline *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_clock_Deadline_debug(const moq_clock_Deadline *self, std_status *status);
+MOQ_MUST_USE std_buf moq_clock_Deadline_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_clock_Deadline *moq_clock_Deadline_new(const moq_clock_Deadlines *deadlines, std_status *status);
 MOQ_MUST_USE moq_clock_Deadline *moq_clock_Deadline_new_ref(std_ref deadlines, std_status *status);
 MOQ_MUST_USE moq_clock_Deadline *moq_clock_Deadline_after(const moq_clock_Deadlines *deadlines, std_duration duration, std_status *status);
@@ -3620,10 +3667,11 @@ static inline std_ref moq_clock_Deadlines_as_ref(const moq_clock_Deadlines *self
 	return borrowed;
 }
 static inline std_ref moq_clock_Deadlines_as_mut(moq_clock_Deadlines *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_clock_Deadlines *moq_clock_Deadlines_clone(const moq_clock_Deadlines *self, std_status *status);
+MOQ_MUST_USE moq_clock_Deadlines *moq_clock_Deadlines_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_clock_Deadlines *moq_clock_Deadlines_new(moq_clock_Instant now);
 void moq_clock_Deadlines_advance(const moq_clock_Deadlines *self, moq_clock_Instant now, std_status *status);
 void moq_clock_Deadlines_advance_ref(std_ref self, moq_clock_Instant now, std_status *status);
@@ -3645,11 +3693,13 @@ static inline std_ref moq_clock_Manual_as_ref(const moq_clock_Manual *self) {
 	return borrowed;
 }
 static inline std_ref moq_clock_Manual_as_mut(moq_clock_Manual *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_clock_Manual *moq_clock_Manual_clone(const moq_clock_Manual *self, std_status *status);
 MOQ_MUST_USE std_buf moq_clock_Manual_debug(const moq_clock_Manual *self, std_status *status);
+MOQ_MUST_USE moq_clock_Manual *moq_clock_Manual_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_clock_Manual_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_clock_Manual *moq_clock_Manual_default(void);
 moq_clock_Wall moq_clock_Manual_WALL_START(void);
 MOQ_MUST_USE moq_clock_Manual *moq_clock_Manual_new(void);
@@ -3676,7 +3726,7 @@ static inline std_ref moq_clock_Interval_as_ref(const moq_clock_Interval *self) 
 	return borrowed;
 }
 static inline std_ref moq_clock_Interval_as_mut(moq_clock_Interval *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_clock_Interval_tick_future moq_clock_Interval_tick_future;
@@ -3703,11 +3753,13 @@ static inline std_ref moq_coop_Budget_as_ref(const moq_coop_Budget *self) {
 	return borrowed;
 }
 static inline std_ref moq_coop_Budget_as_mut(moq_coop_Budget *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_coop_Budget *moq_coop_Budget_clone(const moq_coop_Budget *self, std_status *status);
 MOQ_MUST_USE std_buf moq_coop_Budget_debug(const moq_coop_Budget *self, std_status *status);
+MOQ_MUST_USE moq_coop_Budget *moq_coop_Budget_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_coop_Budget_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_coop_Budget *moq_coop_Budget_new(uint32_t passes);
 typedef struct moq_coop_Budget_poll_yield_future moq_coop_Budget_poll_yield_future;
 MOQ_MUST_USE moq_coop_Budget_poll_yield_future *moq_coop_Budget_poll_yield(moq_coop_Budget *self, std_status *status);
@@ -3721,12 +3773,15 @@ static inline std_ref moq_hang_Catalog_as_ref(const moq_hang_Catalog *self) {
 	return borrowed;
 }
 static inline std_ref moq_hang_Catalog_as_mut(moq_hang_Catalog *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_Catalog *moq_hang_Catalog_clone(const moq_hang_Catalog *self, std_status *status);
 bool moq_hang_Catalog_eq(const moq_hang_Catalog *a, const moq_hang_Catalog *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_Catalog_debug(const moq_hang_Catalog *self, std_status *status);
+MOQ_MUST_USE moq_hang_Catalog *moq_hang_Catalog_clone_ref(std_ref self, std_status *status);
+bool moq_hang_Catalog_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_Catalog_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_Catalog *moq_hang_Catalog_default(void);
 MOQ_MUST_USE moq_hang_catalog_Video *moq_hang_Catalog_video_get(const moq_hang_Catalog *self, std_status *status);
 std_ref moq_hang_Catalog_video_get_ref(std_ref self, std_status *status);
@@ -3790,12 +3845,15 @@ static inline std_ref moq_hang_Catalog_Extra_as_ref(const moq_hang_Catalog_Extra
 	return borrowed;
 }
 static inline std_ref moq_hang_Catalog_Extra_as_mut(moq_hang_Catalog_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_Catalog_Extra *moq_hang_Catalog_Extra_clone(const moq_hang_Catalog_Extra *self, std_status *status);
 bool moq_hang_Catalog_Extra_eq(const moq_hang_Catalog_Extra *a, const moq_hang_Catalog_Extra *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_Catalog_Extra_debug(const moq_hang_Catalog_Extra *self, std_status *status);
+MOQ_MUST_USE moq_hang_Catalog_Extra *moq_hang_Catalog_Extra_clone_ref(std_ref self, std_status *status);
+bool moq_hang_Catalog_Extra_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_Catalog_Extra_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_Catalog_Extra *moq_hang_Catalog_Extra_default(void);
 MOQ_MUST_USE moq_hang_catalog_Video *moq_hang_Catalog_Extra_video_get(const moq_hang_Catalog_Extra *self, std_status *status);
 std_ref moq_hang_Catalog_Extra_video_get_ref(std_ref self, std_status *status);
@@ -3860,12 +3918,15 @@ static inline std_ref moq_hang_Catalog_Ext_as_ref(const moq_hang_Catalog_Ext *se
 	return borrowed;
 }
 static inline std_ref moq_hang_Catalog_Ext_as_mut(moq_hang_Catalog_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_Catalog_Ext *moq_hang_Catalog_Ext_clone(const moq_hang_Catalog_Ext *self, std_status *status);
 bool moq_hang_Catalog_Ext_eq(const moq_hang_Catalog_Ext *a, const moq_hang_Catalog_Ext *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_Catalog_Ext_debug(const moq_hang_Catalog_Ext *self, std_status *status);
+MOQ_MUST_USE moq_hang_Catalog_Ext *moq_hang_Catalog_Ext_clone_ref(std_ref self, std_status *status);
+bool moq_hang_Catalog_Ext_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_Catalog_Ext_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_Catalog_Ext *moq_hang_Catalog_Ext_default(void);
 MOQ_MUST_USE moq_hang_catalog_Video *moq_hang_Catalog_Ext_video_get(const moq_hang_Catalog_Ext *self, std_status *status);
 std_ref moq_hang_Catalog_Ext_video_get_ref(std_ref self, std_status *status);
@@ -3930,12 +3991,15 @@ static inline std_ref moq_hang_Error_as_ref(const moq_hang_Error *self) {
 	return borrowed;
 }
 static inline std_ref moq_hang_Error_as_mut(moq_hang_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_Error *moq_hang_Error_clone(const moq_hang_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_Error_to_string(const moq_hang_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_Error_debug(const moq_hang_Error *self, std_status *status);
+MOQ_MUST_USE moq_hang_Error *moq_hang_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_Error_debug_ref(std_ref self, std_status *status);
 void moq_mux_Clock_free(moq_mux_Clock *self);
 void moq_mux_Clock_drop(moq_mux_Clock *self, std_status *status);
 bool moq_mux_Clock_borrowed(const moq_mux_Clock *self);
@@ -3944,12 +4008,15 @@ static inline std_ref moq_mux_Clock_as_ref(const moq_mux_Clock *self) {
 	return borrowed;
 }
 static inline std_ref moq_mux_Clock_as_mut(moq_mux_Clock *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_Clock *moq_mux_Clock_clone(const moq_mux_Clock *self, std_status *status);
 bool moq_mux_Clock_eq(const moq_mux_Clock *a, const moq_mux_Clock *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_Clock_debug(const moq_mux_Clock *self, std_status *status);
+MOQ_MUST_USE moq_mux_Clock *moq_mux_Clock_clone_ref(std_ref self, std_status *status);
+bool moq_mux_Clock_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_Clock_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_Clock *moq_mux_Clock_default(void);
 moq_Timescale moq_mux_Clock_TIMESCALE(void);
 MOQ_MUST_USE moq_mux_Clock *moq_mux_Clock_new(void);
@@ -3971,11 +4038,13 @@ static inline std_ref moq_mux_Ingest_as_ref(const moq_mux_Ingest *self) {
 	return borrowed;
 }
 static inline std_ref moq_mux_Ingest_as_mut(moq_mux_Ingest *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_Ingest *moq_mux_Ingest_clone(const moq_mux_Ingest *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_Ingest_debug(const moq_mux_Ingest *self, std_status *status);
+MOQ_MUST_USE moq_mux_Ingest *moq_mux_Ingest_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_Ingest_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_Ingest *moq_mux_Ingest_default(void);
 moq_option_duration moq_mux_Ingest_max_age_get(const moq_mux_Ingest *self, std_status *status);
 moq_option_duration moq_mux_Ingest_max_age_get_ref(std_ref self, std_status *status);
@@ -4002,7 +4071,7 @@ static inline std_ref moq_mux_Linger_unit_as_ref(const moq_mux_Linger_unit *self
 	return borrowed;
 }
 static inline std_ref moq_mux_Linger_unit_as_mut(moq_mux_Linger_unit *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 std_duration moq_mux_Linger_unit_DEFAULT(void);
@@ -4019,7 +4088,7 @@ static inline std_ref moq_mux_Pacer_as_ref(const moq_mux_Pacer *self) {
 	return borrowed;
 }
 static inline std_ref moq_mux_Pacer_as_mut(moq_mux_Pacer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_Pacer *moq_mux_Pacer_default(void);
@@ -4039,7 +4108,7 @@ static inline std_ref moq_mux_Binding_as_ref(const moq_mux_Binding *self) {
 	return borrowed;
 }
 static inline std_ref moq_mux_Binding_as_mut(moq_mux_Binding *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_Binding *moq_mux_Binding_new(moq_broadcast_Consumer *broadcast, std_status *status);
@@ -4055,10 +4124,11 @@ static inline std_ref moq_mux_Source_as_ref(const moq_mux_Source *self) {
 	return borrowed;
 }
 static inline std_ref moq_mux_Source_as_mut(moq_mux_Source *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_Source *moq_mux_Source_clone(const moq_mux_Source *self, std_status *status);
+MOQ_MUST_USE moq_mux_Source *moq_mux_Source_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_Source *moq_mux_Source_new(moq_origin_Consumer *origin, moq_broadcast_Consumer *broadcast, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_hang_echo_Rendition moq_mux_Source_stats(const moq_mux_Source *self, std_status *status);
 moq_vec_tuple_string_hang_echo_Rendition moq_mux_Source_stats_ref(std_ref self, std_status *status);
@@ -4102,12 +4172,15 @@ static inline std_ref moq_mux_Error_as_ref(const moq_mux_Error *self) {
 	return borrowed;
 }
 static inline std_ref moq_mux_Error_as_mut(moq_mux_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_Error *moq_mux_Error_clone(const moq_mux_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_Error_to_string(const moq_mux_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_Error_debug(const moq_mux_Error *self, std_status *status);
+MOQ_MUST_USE moq_mux_Error *moq_mux_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_Error_debug_ref(std_ref self, std_status *status);
 void moq_tokio_Duration_free(moq_tokio_Duration *self);
 bool moq_tokio_Duration_borrowed(const moq_tokio_Duration *self);
 MOQ_MUST_USE moq_tokio_Duration *moq_tokio_Duration_clone(const moq_tokio_Duration *self, std_status *status);
@@ -4125,11 +4198,13 @@ static inline std_ref moq_tokio_Backoff_as_ref(const moq_tokio_Backoff *self) {
 	return borrowed;
 }
 static inline std_ref moq_tokio_Backoff_as_mut(moq_tokio_Backoff *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_Backoff *moq_tokio_Backoff_clone(const moq_tokio_Backoff *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_Backoff_debug(const moq_tokio_Backoff *self, std_status *status);
+MOQ_MUST_USE moq_tokio_Backoff *moq_tokio_Backoff_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_Backoff_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_Backoff *moq_tokio_Backoff_default(void);
 MOQ_MUST_USE moq_tokio_Duration *moq_tokio_Backoff_initial_get(const moq_tokio_Backoff *self, std_status *status);
 MOQ_MUST_USE moq_tokio_Duration *moq_tokio_Backoff_initial_get_ref(std_ref self, std_status *status);
@@ -4164,10 +4239,11 @@ static inline std_ref moq_tokio_Client_as_ref(const moq_tokio_Client *self) {
 	return borrowed;
 }
 static inline std_ref moq_tokio_Client_as_mut(moq_tokio_Client *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_Client *moq_tokio_Client_clone(const moq_tokio_Client *self, std_status *status);
+MOQ_MUST_USE moq_tokio_Client *moq_tokio_Client_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_tokio_Client_new(moq_tokio_client_Config *config, moq_tokio_Client **out, moq_tokio_Error **err, std_status *status);
 MOQ_MUST_USE moq_tokio_Client *moq_tokio_Client_with_publisher_Producer(moq_tokio_Client *self, const moq_origin_Producer *publish, std_status *status);
 MOQ_MUST_USE moq_tokio_Client *moq_tokio_Client_with_publisher_Producer_ref(moq_tokio_Client *self, std_ref publish, std_status *status);
@@ -4198,10 +4274,11 @@ static inline std_ref moq_tokio_Connecting_as_ref(const moq_tokio_Connecting *se
 	return borrowed;
 }
 static inline std_ref moq_tokio_Connecting_as_mut(moq_tokio_Connecting *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_Connecting *moq_tokio_Connecting_clone(const moq_tokio_Connecting *self, std_status *status);
+MOQ_MUST_USE moq_tokio_Connecting *moq_tokio_Connecting_clone_ref(std_ref self, std_status *status);
 typedef struct moq_tokio_Connecting_poll_established_future moq_tokio_Connecting_poll_established_future;
 MOQ_MUST_USE moq_tokio_Connecting_poll_established_future *moq_tokio_Connecting_poll_established(const moq_tokio_Connecting *self, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_Connecting_poll_established_start(const moq_tokio_Connecting *self, moq_tokio_Connection **out, moq_tokio_Error **err, moq_tokio_Connecting_poll_established_future **future, std_status *status);
@@ -4235,11 +4312,13 @@ static inline std_ref moq_tokio_Connection_as_ref(const moq_tokio_Connection *se
 	return borrowed;
 }
 static inline std_ref moq_tokio_Connection_as_mut(moq_tokio_Connection *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_Connection *moq_tokio_Connection_clone(const moq_tokio_Connection *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_Connection_debug(const moq_tokio_Connection *self, std_status *status);
+MOQ_MUST_USE moq_tokio_Connection *moq_tokio_Connection_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_Connection_debug_ref(std_ref self, std_status *status);
 void moq_tokio_Connection_abort(const moq_tokio_Connection *self, moq_Error *err_, std_status *status);
 void moq_tokio_Connection_abort_ref(std_ref self, moq_Error *err_, std_status *status);
 typedef struct moq_tokio_Connection_close_future moq_tokio_Connection_close_future;
@@ -4291,12 +4370,15 @@ static inline std_ref moq_tokio_Error_as_ref(const moq_tokio_Error *self) {
 	return borrowed;
 }
 static inline std_ref moq_tokio_Error_as_mut(moq_tokio_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_Error *moq_tokio_Error_clone(const moq_tokio_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_Error_to_string(const moq_tokio_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_Error_debug(const moq_tokio_Error *self, std_status *status);
+MOQ_MUST_USE moq_tokio_Error *moq_tokio_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_Error_debug_ref(std_ref self, std_status *status);
 moq_option_tokio_ConnectError moq_tokio_Error_connect_error(const moq_tokio_Error *self, std_status *status);
 moq_option_tokio_ConnectError moq_tokio_Error_connect_error_ref(std_ref self, std_status *status);
 bool moq_tokio_Error_is_auth(const moq_tokio_Error *self, std_status *status);
@@ -4310,11 +4392,13 @@ static inline std_ref moq_tokio_Log_as_ref(const moq_tokio_Log *self) {
 	return borrowed;
 }
 static inline std_ref moq_tokio_Log_as_mut(moq_tokio_Log *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_Log *moq_tokio_Log_clone(const moq_tokio_Log *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_Log_debug(const moq_tokio_Log *self, std_status *status);
+MOQ_MUST_USE moq_tokio_Log *moq_tokio_Log_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_Log_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_Log *moq_tokio_Log_default(void);
 moq_Level moq_tokio_Log_level_get(const moq_tokio_Log *self, std_status *status);
 moq_Level moq_tokio_Log_level_get_ref(std_ref self, std_status *status);
@@ -4332,7 +4416,7 @@ static inline std_ref moq_tokio_Server_as_ref(const moq_tokio_Server *self) {
 	return borrowed;
 }
 static inline std_ref moq_tokio_Server_as_mut(moq_tokio_Server *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_tokio_Server_new(moq_tokio_server_Config *config, moq_tokio_Server **out, moq_tokio_Error **err, std_status *status);
@@ -4368,7 +4452,7 @@ static inline std_ref moq_auth_Watch_as_ref(const moq_auth_Watch *self) {
 	return borrowed;
 }
 static inline std_ref moq_auth_Watch_as_mut(moq_auth_Watch *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_auth_Grant *moq_auth_Watch_peek(const moq_auth_Watch *self, std_status *status);
@@ -4385,7 +4469,7 @@ static inline std_ref moq_auth_Requests_as_ref(const moq_auth_Requests *self) {
 	return borrowed;
 }
 static inline std_ref moq_auth_Requests_as_mut(moq_auth_Requests *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_auth_Requests_next_future moq_auth_Requests_next_future;
@@ -4400,7 +4484,7 @@ static inline std_ref moq_auth_Request_as_ref(const moq_auth_Request *self) {
 	return borrowed;
 }
 static inline std_ref moq_auth_Request_as_mut(moq_auth_Request *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_auth_Request_token(const moq_auth_Request *self, std_status *status);
@@ -4419,7 +4503,7 @@ static inline std_ref moq_auth_Issued_as_ref(const moq_auth_Issued *self) {
 	return borrowed;
 }
 static inline std_ref moq_auth_Issued_as_mut(moq_auth_Issued *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_auth_Issued_update(const moq_auth_Issued *self, moq_auth_Grant *grant, std_status *status);
@@ -4437,12 +4521,15 @@ static inline std_ref moq_auth_Grant_as_ref(const moq_auth_Grant *self) {
 	return borrowed;
 }
 static inline std_ref moq_auth_Grant_as_mut(moq_auth_Grant *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_auth_Grant *moq_auth_Grant_clone(const moq_auth_Grant *self, std_status *status);
 bool moq_auth_Grant_eq(const moq_auth_Grant *a, const moq_auth_Grant *b, std_status *status);
 MOQ_MUST_USE std_buf moq_auth_Grant_debug(const moq_auth_Grant *self, std_status *status);
+MOQ_MUST_USE moq_auth_Grant *moq_auth_Grant_clone_ref(std_ref self, std_status *status);
+bool moq_auth_Grant_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_auth_Grant_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_auth_Grant *moq_auth_Grant_default(void);
 MOQ_MUST_USE moq_Prefixes *moq_auth_Grant_publish_get(const moq_auth_Grant *self, std_status *status);
 std_ref moq_auth_Grant_publish_get_ref(std_ref self, std_status *status);
@@ -4464,10 +4551,11 @@ static inline std_ref moq_auth_Handle_as_ref(const moq_auth_Handle *self) {
 	return borrowed;
 }
 static inline std_ref moq_auth_Handle_as_mut(moq_auth_Handle *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_auth_Handle *moq_auth_Handle_clone(const moq_auth_Handle *self, std_status *status);
+MOQ_MUST_USE moq_auth_Handle *moq_auth_Handle_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_auth_Handle_default(void);
 MOQ_MUST_USE moq_auth_Handle *moq_auth_Handle_new(void);
 MOQ_MUST_USE moq_auth_Watch *moq_auth_Handle_grant(const moq_auth_Handle *self, std_status *status);
@@ -4486,12 +4574,15 @@ static inline std_ref moq_auth_Credential_as_ref(const moq_auth_Credential *self
 	return borrowed;
 }
 static inline std_ref moq_auth_Credential_as_mut(moq_auth_Credential *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_auth_Credential *moq_auth_Credential_clone(const moq_auth_Credential *self, std_status *status);
 bool moq_auth_Credential_eq(const moq_auth_Credential *a, const moq_auth_Credential *b, std_status *status);
 MOQ_MUST_USE std_buf moq_auth_Credential_debug(const moq_auth_Credential *self, std_status *status);
+MOQ_MUST_USE moq_auth_Credential *moq_auth_Credential_clone_ref(std_ref self, std_status *status);
+bool moq_auth_Credential_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_auth_Credential_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_auth_Watch *moq_auth_Credential_grant(const moq_auth_Credential *self, std_status *status);
 MOQ_MUST_USE moq_auth_Watch *moq_auth_Credential_grant_ref(std_ref self, std_status *status);
 typedef struct moq_auth_Credential_closed_future moq_auth_Credential_closed_future;
@@ -4512,12 +4603,15 @@ static inline std_ref moq_auth_Token_as_ref(const moq_auth_Token *self) {
 	return borrowed;
 }
 static inline std_ref moq_auth_Token_as_mut(moq_auth_Token *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_auth_Token *moq_auth_Token_clone(const moq_auth_Token *self, std_status *status);
 bool moq_auth_Token_eq(const moq_auth_Token *a, const moq_auth_Token *b, std_status *status);
 MOQ_MUST_USE std_buf moq_auth_Token_debug(const moq_auth_Token *self, std_status *status);
+MOQ_MUST_USE moq_auth_Token *moq_auth_Token_clone_ref(std_ref self, std_status *status);
+bool moq_auth_Token_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_auth_Token_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_auth_Token_as_str(const moq_auth_Token *self, std_status *status);
 std_ref moq_auth_Token_as_str_ref(std_ref self, std_status *status);
 void moq_auth_Tokens_free(moq_auth_Tokens *self);
@@ -4526,10 +4620,11 @@ static inline std_ref moq_auth_Tokens_as_ref(const moq_auth_Tokens *self) {
 	return borrowed;
 }
 static inline std_ref moq_auth_Tokens_as_mut(moq_auth_Tokens *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_auth_Tokens *moq_auth_Tokens_clone(const moq_auth_Tokens *self, std_status *status);
+MOQ_MUST_USE moq_auth_Tokens *moq_auth_Tokens_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_auth_Tokens *moq_auth_Tokens_new(moq_vec_auth_Token tokens, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_auth_Tokens_handle(const moq_auth_Tokens *self, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_auth_Tokens_handle_ref(std_ref self, std_status *status);
@@ -4548,12 +4643,15 @@ static inline std_ref moq_goaway_Goaway_as_ref(const moq_goaway_Goaway *self) {
 	return borrowed;
 }
 static inline std_ref moq_goaway_Goaway_as_mut(moq_goaway_Goaway *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_goaway_Goaway *moq_goaway_Goaway_clone(const moq_goaway_Goaway *self, std_status *status);
 bool moq_goaway_Goaway_eq(const moq_goaway_Goaway *a, const moq_goaway_Goaway *b, std_status *status);
 MOQ_MUST_USE std_buf moq_goaway_Goaway_debug(const moq_goaway_Goaway *self, std_status *status);
+MOQ_MUST_USE moq_goaway_Goaway *moq_goaway_Goaway_clone_ref(std_ref self, std_status *status);
+bool moq_goaway_Goaway_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_goaway_Goaway_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_goaway_Goaway *moq_goaway_Goaway_default(void);
 MOQ_MUST_USE moq_goaway_Goaway *moq_goaway_Goaway_new(void);
 MOQ_MUST_USE moq_goaway_Goaway *moq_goaway_Goaway_redirect(std_buf uri);
@@ -4568,10 +4666,11 @@ static inline std_ref moq_goaway_Consumer_as_ref(const moq_goaway_Consumer *self
 	return borrowed;
 }
 static inline std_ref moq_goaway_Consumer_as_mut(moq_goaway_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_goaway_Consumer *moq_goaway_Consumer_clone(const moq_goaway_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_goaway_Consumer *moq_goaway_Consumer_clone_ref(std_ref self, std_status *status);
 typedef struct moq_goaway_Consumer_poll_future moq_goaway_Consumer_poll_future;
 MOQ_MUST_USE moq_goaway_Consumer_poll_future *moq_goaway_Consumer_poll(const moq_goaway_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_goaway_Consumer_poll_start(const moq_goaway_Consumer *self, moq_goaway_Goaway **out, moq_Error **err, moq_goaway_Consumer_poll_future **future, std_status *status);
@@ -4585,7 +4684,7 @@ static inline std_ref moq_path_Relative_as_ref(const moq_path_Relative *self) {
 	return borrowed;
 }
 static inline std_ref moq_path_Relative_as_mut(moq_path_Relative *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_path_Relative *moq_path_Relative_clone(const moq_path_Relative *self, std_status *status);
@@ -4593,6 +4692,11 @@ bool moq_path_Relative_eq(const moq_path_Relative *a, const moq_path_Relative *b
 uint64_t moq_path_Relative_hash(const moq_path_Relative *self, std_status *status);
 MOQ_MUST_USE std_buf moq_path_Relative_to_string(const moq_path_Relative *self, std_status *status);
 MOQ_MUST_USE std_buf moq_path_Relative_debug(const moq_path_Relative *self, std_status *status);
+MOQ_MUST_USE moq_path_Relative *moq_path_Relative_clone_ref(std_ref self, std_status *status);
+bool moq_path_Relative_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_path_Relative_hash_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_path_Relative_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_path_Relative_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_path_Relative_default(void);
 MOQ_MUST_USE bool moq_path_Relative_new(std_buf s, moq_path_Relative **out, moq_path_Error *err);
 MOQ_MUST_USE std_buf moq_path_Relative_as_str(const moq_path_Relative *self, std_status *status);
@@ -4653,10 +4757,11 @@ static inline std_ref moq_reconnect_Dial_Error_as_ref(const moq_reconnect_Dial_E
 	return borrowed;
 }
 static inline std_ref moq_reconnect_Dial_Error_as_mut(moq_reconnect_Dial_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_reconnect_Dial_Error_debug(const moq_reconnect_Dial_Error *self, std_status *status);
+MOQ_MUST_USE std_buf moq_reconnect_Dial_Error_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Url *moq_reconnect_Dial_Error_url(const moq_reconnect_Dial_Error *self, std_status *status);
 std_ref moq_reconnect_Dial_Error_url_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_Error *moq_reconnect_Dial_Error_failure(const moq_reconnect_Dial_Error *self, std_status *status);
@@ -4670,10 +4775,11 @@ static inline std_ref moq_reconnect_Dials_Error_as_ref(const moq_reconnect_Dials
 	return borrowed;
 }
 static inline std_ref moq_reconnect_Dials_Error_as_mut(moq_reconnect_Dials_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_reconnect_Dials_Error *moq_reconnect_Dials_Error_clone(const moq_reconnect_Dials_Error *self, std_status *status);
+MOQ_MUST_USE moq_reconnect_Dials_Error *moq_reconnect_Dials_Error_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_reconnect_Dials_Error *moq_reconnect_Dials_Error_default(void);
 MOQ_MUST_USE moq_reconnect_Dials_Error *moq_reconnect_Dials_Error_new(void);
 typedef struct moq_reconnect_Dials_Error_next_future moq_reconnect_Dials_Error_next_future;
@@ -4688,7 +4794,7 @@ static inline std_ref moq_server_Handshake_as_ref(const moq_server_Handshake *se
 	return borrowed;
 }
 static inline std_ref moq_server_Handshake_as_mut(moq_server_Handshake *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_server_Handshake_path(const moq_server_Handshake *self, std_status *status);
@@ -4776,7 +4882,7 @@ static inline std_ref moq_stats_Tier_as_ref(const moq_stats_Tier *self) {
 	return borrowed;
 }
 static inline std_ref moq_stats_Tier_as_mut(moq_stats_Tier *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Tier *moq_stats_Tier_clone(const moq_stats_Tier *self, std_status *status);
@@ -4784,6 +4890,11 @@ bool moq_stats_Tier_eq(const moq_stats_Tier *a, const moq_stats_Tier *b, std_sta
 uint64_t moq_stats_Tier_hash(const moq_stats_Tier *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Tier_to_string(const moq_stats_Tier *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Tier_debug(const moq_stats_Tier *self, std_status *status);
+MOQ_MUST_USE moq_stats_Tier *moq_stats_Tier_clone_ref(std_ref self, std_status *status);
+bool moq_stats_Tier_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_stats_Tier_hash_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_Tier_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_Tier_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Tier *moq_stats_Tier_default(void);
 MOQ_MUST_USE moq_stats_Tier *moq_stats_Tier_new(moq_Path *label, std_status *status);
 MOQ_MUST_USE moq_Path *moq_stats_Tier_label(const moq_stats_Tier *self, std_status *status);
@@ -4797,12 +4908,15 @@ static inline std_ref moq_stats_Snapshot_as_ref(const moq_stats_Snapshot *self) 
 	return borrowed;
 }
 static inline std_ref moq_stats_Snapshot_as_mut(moq_stats_Snapshot *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Snapshot *moq_stats_Snapshot_clone(const moq_stats_Snapshot *self, std_status *status);
 bool moq_stats_Snapshot_eq(const moq_stats_Snapshot *a, const moq_stats_Snapshot *b, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Snapshot_debug(const moq_stats_Snapshot *self, std_status *status);
+MOQ_MUST_USE moq_stats_Snapshot *moq_stats_Snapshot_clone_ref(std_ref self, std_status *status);
+bool moq_stats_Snapshot_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_Snapshot_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Snapshot *moq_stats_Snapshot_default(void);
 MOQ_MUST_USE moq_vec_tuple_stats_Tier_stats_Message_stats_Totals moq_stats_Snapshot_control(const moq_stats_Snapshot *self, std_status *status);
 moq_vec_tuple_stats_Tier_stats_Message_stats_Totals moq_stats_Snapshot_control_ref(std_ref self, std_status *status);
@@ -4819,11 +4933,13 @@ static inline std_ref moq_stats_Report_as_ref(const moq_stats_Report *self) {
 	return borrowed;
 }
 static inline std_ref moq_stats_Report_as_mut(moq_stats_Report *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Report *moq_stats_Report_clone(const moq_stats_Report *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Report_debug(const moq_stats_Report *self, std_status *status);
+MOQ_MUST_USE moq_stats_Report *moq_stats_Report_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_Report_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Report *moq_stats_Report_default(void);
 MOQ_MUST_USE moq_vec_stats_TrafficEntry moq_stats_Report_traffic_get(const moq_stats_Report *self, std_status *status);
 moq_vec_stats_TrafficEntry moq_stats_Report_traffic_get_ref(std_ref self, std_status *status);
@@ -4840,11 +4956,13 @@ static inline std_ref moq_stats_TrafficEntry_as_ref(const moq_stats_TrafficEntry
 	return borrowed;
 }
 static inline std_ref moq_stats_TrafficEntry_as_mut(moq_stats_TrafficEntry *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_TrafficEntry *moq_stats_TrafficEntry_clone(const moq_stats_TrafficEntry *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_TrafficEntry_debug(const moq_stats_TrafficEntry *self, std_status *status);
+MOQ_MUST_USE moq_stats_TrafficEntry *moq_stats_TrafficEntry_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_TrafficEntry_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Path *moq_stats_TrafficEntry_path_get(const moq_stats_TrafficEntry *self, std_status *status);
 std_ref moq_stats_TrafficEntry_path_get_ref(std_ref self, std_status *status);
 void moq_stats_TrafficEntry_path_set(moq_stats_TrafficEntry *self, moq_Path *value, std_status *status);
@@ -4886,11 +5004,13 @@ static inline std_ref moq_stats_SessionEntry_as_ref(const moq_stats_SessionEntry
 	return borrowed;
 }
 static inline std_ref moq_stats_SessionEntry_as_mut(moq_stats_SessionEntry *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_SessionEntry *moq_stats_SessionEntry_clone(const moq_stats_SessionEntry *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_SessionEntry_debug(const moq_stats_SessionEntry *self, std_status *status);
+MOQ_MUST_USE moq_stats_SessionEntry *moq_stats_SessionEntry_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_SessionEntry_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Tier *moq_stats_SessionEntry_tier_get(const moq_stats_SessionEntry *self, std_status *status);
 std_ref moq_stats_SessionEntry_tier_get_ref(std_ref self, std_status *status);
 void moq_stats_SessionEntry_tier_set(moq_stats_SessionEntry *self, moq_stats_Tier *value, std_status *status);
@@ -4918,11 +5038,13 @@ static inline std_ref moq_stats_Config_as_ref(const moq_stats_Config *self) {
 	return borrowed;
 }
 static inline std_ref moq_stats_Config_as_mut(moq_stats_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Config *moq_stats_Config_clone(const moq_stats_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Config_debug(const moq_stats_Config *self, std_status *status);
+MOQ_MUST_USE moq_stats_Config *moq_stats_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Config *moq_stats_Config_default(void);
 MOQ_MUST_USE moq_Prefixes *moq_stats_Config_exclude_get(const moq_stats_Config *self, std_status *status);
 std_ref moq_stats_Config_exclude_get_ref(std_ref self, std_status *status);
@@ -4942,10 +5064,11 @@ static inline std_ref moq_stats_Registry_as_ref(const moq_stats_Registry *self) 
 	return borrowed;
 }
 static inline std_ref moq_stats_Registry_as_mut(moq_stats_Registry *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Registry *moq_stats_Registry_clone(const moq_stats_Registry *self, std_status *status);
+MOQ_MUST_USE moq_stats_Registry *moq_stats_Registry_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Registry *moq_stats_Registry_default(void);
 MOQ_MUST_USE moq_stats_Registry *moq_stats_Registry_new(moq_stats_Config *config, std_status *status);
 MOQ_MUST_USE moq_stats_Registry *moq_stats_Registry_disabled(void);
@@ -4964,10 +5087,11 @@ static inline std_ref moq_stats_Handle_as_ref(const moq_stats_Handle *self) {
 	return borrowed;
 }
 static inline std_ref moq_stats_Handle_as_mut(moq_stats_Handle *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Handle *moq_stats_Handle_clone(const moq_stats_Handle *self, std_status *status);
+MOQ_MUST_USE moq_stats_Handle *moq_stats_Handle_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Handle *moq_stats_Handle_default(void);
 void moq_stats_Handle_refuse(const moq_stats_Handle *self, moq_stats_Refusal *refusal, std_status *status);
 void moq_stats_Handle_refuse_ref(std_ref self, moq_stats_Refusal *refusal, std_status *status);
@@ -4982,11 +5106,13 @@ static inline std_ref moq_stats_Refusal_as_ref(const moq_stats_Refusal *self) {
 	return borrowed;
 }
 static inline std_ref moq_stats_Refusal_as_mut(moq_stats_Refusal *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Refusal *moq_stats_Refusal_clone(const moq_stats_Refusal *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Refusal_debug(const moq_stats_Refusal *self, std_status *status);
+MOQ_MUST_USE moq_stats_Refusal *moq_stats_Refusal_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_Refusal_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Path *moq_stats_Refusal_label_get(const moq_stats_Refusal *self, std_status *status);
 std_ref moq_stats_Refusal_label_get_ref(std_ref self, std_status *status);
 void moq_stats_Refusal_label_set(moq_stats_Refusal *self, moq_Path *value, std_status *status);
@@ -5003,11 +5129,13 @@ static inline std_ref moq_stats_SessionInfo_as_ref(const moq_stats_SessionInfo *
 	return borrowed;
 }
 static inline std_ref moq_stats_SessionInfo_as_mut(moq_stats_SessionInfo *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_SessionInfo *moq_stats_SessionInfo_clone(const moq_stats_SessionInfo *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_SessionInfo_debug(const moq_stats_SessionInfo *self, std_status *status);
+MOQ_MUST_USE moq_stats_SessionInfo *moq_stats_SessionInfo_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_SessionInfo_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Path *moq_stats_SessionInfo_label_get(const moq_stats_SessionInfo *self, std_status *status);
 std_ref moq_stats_SessionInfo_label_get_ref(std_ref self, std_status *status);
 void moq_stats_SessionInfo_label_set(moq_stats_SessionInfo *self, moq_Path *value, std_status *status);
@@ -5024,7 +5152,7 @@ static inline std_ref moq_stats_Wire_as_ref(const moq_stats_Wire *self) {
 	return borrowed;
 }
 static inline std_ref moq_stats_Wire_as_mut(moq_stats_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Wire *moq_stats_Wire_default(void);
@@ -5036,10 +5164,11 @@ static inline std_ref moq_stats_Session_as_ref(const moq_stats_Session *self) {
 	return borrowed;
 }
 static inline std_ref moq_stats_Session_as_mut(moq_stats_Session *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Session *moq_stats_Session_clone(const moq_stats_Session *self, std_status *status);
+MOQ_MUST_USE moq_stats_Session *moq_stats_Session_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Session *moq_stats_Session_default(void);
 MOQ_MUST_USE moq_stats_Wire *moq_stats_Session_wire(const moq_stats_Session *self, moq_transport_Wire *counters, std_status *status);
 MOQ_MUST_USE moq_stats_Wire *moq_stats_Session_wire_ref(std_ref self, moq_transport_Wire *counters, std_status *status);
@@ -5052,11 +5181,13 @@ static inline std_ref moq_stats_Bill_as_ref(const moq_stats_Bill *self) {
 	return borrowed;
 }
 static inline std_ref moq_stats_Bill_as_mut(moq_stats_Bill *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Bill *moq_stats_Bill_clone(const moq_stats_Bill *self, std_status *status);
 MOQ_MUST_USE std_buf moq_stats_Bill_debug(const moq_stats_Bill *self, std_status *status);
+MOQ_MUST_USE moq_stats_Bill *moq_stats_Bill_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_stats_Bill_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_stats_Bill *moq_stats_Bill_default(void);
 void moq_stats_Bill_deliver(const moq_stats_Bill *self, uint64_t bytes, std_status *status);
 void moq_stats_Bill_deliver_ref(std_ref self, uint64_t bytes, std_status *status);
@@ -5068,11 +5199,13 @@ static inline std_ref moq_transport_Wire_as_ref(const moq_transport_Wire *self) 
 	return borrowed;
 }
 static inline std_ref moq_transport_Wire_as_mut(moq_transport_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_transport_Wire *moq_transport_Wire_clone(const moq_transport_Wire *self, std_status *status);
 MOQ_MUST_USE std_buf moq_transport_Wire_debug(const moq_transport_Wire *self, std_status *status);
+MOQ_MUST_USE moq_transport_Wire *moq_transport_Wire_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_transport_Wire_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_transport_Wire *moq_transport_Wire_default(void);
 MOQ_MUST_USE moq_transport_Wire *moq_transport_Wire_new(void);
 uint64_t moq_transport_Wire_sent_bytes(const moq_transport_Wire *self, std_status *status);
@@ -5112,11 +5245,13 @@ static inline std_ref moq_transport_Probe_as_ref(const moq_transport_Probe *self
 	return borrowed;
 }
 static inline std_ref moq_transport_Probe_as_mut(moq_transport_Probe *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_transport_Probe *moq_transport_Probe_clone(const moq_transport_Probe *self, std_status *status);
 MOQ_MUST_USE std_buf moq_transport_Probe_debug(const moq_transport_Probe *self, std_status *status);
+MOQ_MUST_USE moq_transport_Probe *moq_transport_Probe_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_transport_Probe_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_transport_Probe *moq_transport_Probe_default(void);
 MOQ_MUST_USE moq_transport_Probe *moq_transport_Probe_new(void);
 moq_bandwidth_Rate moq_transport_Probe_target(const moq_transport_Probe *self, std_status *status);
@@ -5130,11 +5265,13 @@ static inline std_ref moq_bandwidth_Limit_as_ref(const moq_bandwidth_Limit *self
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Limit_as_mut(moq_bandwidth_Limit *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_bandwidth_Limit *moq_bandwidth_Limit_clone(const moq_bandwidth_Limit *self, std_status *status);
 MOQ_MUST_USE std_buf moq_bandwidth_Limit_debug(const moq_bandwidth_Limit *self, std_status *status);
+MOQ_MUST_USE moq_bandwidth_Limit *moq_bandwidth_Limit_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_bandwidth_Limit_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Limit *moq_bandwidth_Limit_default(void);
 MOQ_MUST_USE moq_bandwidth_Limit *moq_bandwidth_Limit_new(const moq_bandwidth_Cap *cap, std_status *status);
 void moq_bandwidth_Limit_set(const moq_bandwidth_Limit *self, const moq_bandwidth_Cap *cap, std_status *status);
@@ -5153,10 +5290,11 @@ static inline std_ref moq_bandwidth_Demand_as_ref(const moq_bandwidth_Demand *se
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Demand_as_mut(moq_bandwidth_Demand *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_bandwidth_Demand *moq_bandwidth_Demand_clone(const moq_bandwidth_Demand *self, std_status *status);
+MOQ_MUST_USE moq_bandwidth_Demand *moq_bandwidth_Demand_clone_ref(std_ref self, std_status *status);
 bool moq_bandwidth_Demand_wanted(const moq_bandwidth_Demand *self, std_status *status);
 bool moq_bandwidth_Demand_wanted_ref(std_ref self, std_status *status);
 typedef struct moq_bandwidth_Demand_wanted_changed_future moq_bandwidth_Demand_wanted_changed_future;
@@ -5170,7 +5308,7 @@ static inline std_ref moq_bandwidth_Reservation_as_ref(const moq_bandwidth_Reser
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Reservation_as_mut(moq_bandwidth_Reservation *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 moq_option_bandwidth_Rate moq_bandwidth_Reservation_rate(const moq_bandwidth_Reservation *self, std_status *status);
@@ -5185,7 +5323,7 @@ static inline std_ref moq_bandwidth_Viewer_as_ref(const moq_bandwidth_Viewer *se
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Viewer_as_mut(moq_bandwidth_Viewer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 moq_option_bandwidth_Rate moq_bandwidth_Viewer_rate(const moq_bandwidth_Viewer *self, std_status *status);
@@ -5212,10 +5350,11 @@ static inline std_ref moq_bandwidth_Producer_as_ref(const moq_bandwidth_Producer
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Producer_as_mut(moq_bandwidth_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_bandwidth_Producer *moq_bandwidth_Producer_clone(const moq_bandwidth_Producer *self, std_status *status);
+MOQ_MUST_USE moq_bandwidth_Producer *moq_bandwidth_Producer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Producer *moq_bandwidth_Producer_default(void);
 MOQ_MUST_USE moq_bandwidth_Producer *moq_bandwidth_Producer_new(void);
 MOQ_MUST_USE bool moq_bandwidth_Producer_set(const moq_bandwidth_Producer *self, moq_option_bandwidth_Rate bitrate, moq_Error **err, std_status *status);
@@ -5233,10 +5372,11 @@ static inline std_ref moq_bandwidth_Weak_as_ref(const moq_bandwidth_Weak *self) 
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Weak_as_mut(moq_bandwidth_Weak *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_bandwidth_Weak *moq_bandwidth_Weak_clone(const moq_bandwidth_Weak *self, std_status *status);
+MOQ_MUST_USE moq_bandwidth_Weak *moq_bandwidth_Weak_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Consumer *moq_bandwidth_Weak_consume(const moq_bandwidth_Weak *self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Consumer *moq_bandwidth_Weak_consume_ref(std_ref self, std_status *status);
 void moq_bandwidth_Allocator_free(moq_bandwidth_Allocator *self);
@@ -5246,11 +5386,13 @@ static inline std_ref moq_bandwidth_Allocator_as_ref(const moq_bandwidth_Allocat
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Allocator_as_mut(moq_bandwidth_Allocator *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_bandwidth_Allocator *moq_bandwidth_Allocator_clone(const moq_bandwidth_Allocator *self, std_status *status);
 MOQ_MUST_USE std_buf moq_bandwidth_Allocator_debug(const moq_bandwidth_Allocator *self, std_status *status);
+MOQ_MUST_USE moq_bandwidth_Allocator *moq_bandwidth_Allocator_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_bandwidth_Allocator_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Allocator *moq_bandwidth_Allocator_default(void);
 MOQ_MUST_USE moq_bandwidth_Allocator *moq_bandwidth_Allocator_new(moq_bandwidth_Consumer *estimate, std_status *status);
 void moq_bandwidth_Allocator_set_target(const moq_bandwidth_Allocator *self, moq_option_bandwidth_Rate target, std_status *status);
@@ -5265,11 +5407,13 @@ static inline std_ref moq_bandwidth_Viewers_as_ref(const moq_bandwidth_Viewers *
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Viewers_as_mut(moq_bandwidth_Viewers *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_bandwidth_Viewers *moq_bandwidth_Viewers_clone(const moq_bandwidth_Viewers *self, std_status *status);
 MOQ_MUST_USE std_buf moq_bandwidth_Viewers_debug(const moq_bandwidth_Viewers *self, std_status *status);
+MOQ_MUST_USE moq_bandwidth_Viewers *moq_bandwidth_Viewers_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_bandwidth_Viewers_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Viewers *moq_bandwidth_Viewers_default(void);
 moq_bandwidth_Rate moq_bandwidth_Viewers_MAX_TARGET(void);
 MOQ_MUST_USE moq_bandwidth_Viewers *moq_bandwidth_Viewers_new(moq_bandwidth_Weak *estimate, std_status *status);
@@ -5284,10 +5428,11 @@ static inline std_ref moq_bandwidth_Consumer_as_ref(const moq_bandwidth_Consumer
 	return borrowed;
 }
 static inline std_ref moq_bandwidth_Consumer_as_mut(moq_bandwidth_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_bandwidth_Consumer *moq_bandwidth_Consumer_clone(const moq_bandwidth_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_bandwidth_Consumer *moq_bandwidth_Consumer_clone_ref(std_ref self, std_status *status);
 moq_option_bandwidth_Rate moq_bandwidth_Consumer_peek(const moq_bandwidth_Consumer *self, std_status *status);
 moq_option_bandwidth_Rate moq_bandwidth_Consumer_peek_ref(std_ref self, std_status *status);
 bool moq_bandwidth_Consumer_probed(const moq_bandwidth_Consumer *self, std_status *status);
@@ -5304,10 +5449,11 @@ static inline std_ref moq_broadcast_DatagramRequests_as_ref(const moq_broadcast_
 	return borrowed;
 }
 static inline std_ref moq_broadcast_DatagramRequests_as_mut(moq_broadcast_DatagramRequests *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_broadcast_DatagramRequests *moq_broadcast_DatagramRequests_clone(const moq_broadcast_DatagramRequests *self, std_status *status);
+MOQ_MUST_USE moq_broadcast_DatagramRequests *moq_broadcast_DatagramRequests_clone_ref(std_ref self, std_status *status);
 typedef struct moq_broadcast_DatagramRequests_requested_future moq_broadcast_DatagramRequests_requested_future;
 MOQ_MUST_USE moq_broadcast_DatagramRequests_requested_future *moq_broadcast_DatagramRequests_requested(moq_broadcast_DatagramRequests *self, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_DatagramRequests_requested_start(moq_broadcast_DatagramRequests *self, moq_datagram_Request **out, moq_Error **err, moq_broadcast_DatagramRequests_requested_future **future, std_status *status);
@@ -5320,10 +5466,11 @@ static inline std_ref moq_broadcast_Consumer_as_ref(const moq_broadcast_Consumer
 	return borrowed;
 }
 static inline std_ref moq_broadcast_Consumer_as_mut(moq_broadcast_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_broadcast_Consumer *moq_broadcast_Consumer_clone(const moq_broadcast_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_broadcast_Consumer *moq_broadcast_Consumer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_broadcast_Consumer_tracks(const moq_broadcast_Consumer *self, moq_broadcast_Tracks **out, moq_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_broadcast_Consumer_tracks_ref(std_ref self, moq_broadcast_Tracks **out, moq_Error **err, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_broadcast_Consumer_info(const moq_broadcast_Consumer *self, std_status *status);
@@ -5350,10 +5497,11 @@ static inline std_ref moq_broadcast_Demand_as_ref(const moq_broadcast_Demand *se
 	return borrowed;
 }
 static inline std_ref moq_broadcast_Demand_as_mut(moq_broadcast_Demand *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_broadcast_Demand *moq_broadcast_Demand_clone(const moq_broadcast_Demand *self, std_status *status);
+MOQ_MUST_USE moq_broadcast_Demand *moq_broadcast_Demand_clone_ref(std_ref self, std_status *status);
 bool moq_broadcast_Demand_wanted(const moq_broadcast_Demand *self, std_status *status);
 bool moq_broadcast_Demand_wanted_ref(std_ref self, std_status *status);
 typedef struct moq_broadcast_Demand_wanted_changed_future moq_broadcast_Demand_wanted_changed_future;
@@ -5368,11 +5516,13 @@ static inline std_ref moq_broadcast_Info_as_ref(const moq_broadcast_Info *self) 
 	return borrowed;
 }
 static inline std_ref moq_broadcast_Info_as_mut(moq_broadcast_Info *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_broadcast_Info *moq_broadcast_Info_clone(const moq_broadcast_Info *self, std_status *status);
 MOQ_MUST_USE std_buf moq_broadcast_Info_debug(const moq_broadcast_Info *self, std_status *status);
+MOQ_MUST_USE moq_broadcast_Info *moq_broadcast_Info_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_broadcast_Info_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_broadcast_Info_default(void);
 MOQ_MUST_USE moq_cache_Pool *moq_broadcast_Info_pool_get(const moq_broadcast_Info *self, std_status *status);
 std_ref moq_broadcast_Info_pool_get_ref(std_ref self, std_status *status);
@@ -5399,10 +5549,11 @@ static inline std_ref moq_broadcast_Producer_as_ref(const moq_broadcast_Producer
 	return borrowed;
 }
 static inline std_ref moq_broadcast_Producer_as_mut(moq_broadcast_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_broadcast_Producer *moq_broadcast_Producer_clone(const moq_broadcast_Producer *self, std_status *status);
+MOQ_MUST_USE moq_broadcast_Producer *moq_broadcast_Producer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Producer *moq_broadcast_Producer_new(moq_broadcast_Info *info, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_broadcast_Producer_info(const moq_broadcast_Producer *self, std_status *status);
 std_ref moq_broadcast_Producer_info_ref(std_ref self, std_status *status);
@@ -5435,10 +5586,11 @@ static inline std_ref moq_broadcast_Requests_as_ref(const moq_broadcast_Requests
 	return borrowed;
 }
 static inline std_ref moq_broadcast_Requests_as_mut(moq_broadcast_Requests *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_broadcast_Requests *moq_broadcast_Requests_clone(const moq_broadcast_Requests *self, std_status *status);
+MOQ_MUST_USE moq_broadcast_Requests *moq_broadcast_Requests_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_broadcast_Requests_info(const moq_broadcast_Requests *self, std_status *status);
 std_ref moq_broadcast_Requests_info_ref(std_ref self, std_status *status);
 typedef struct moq_broadcast_Requests_requested_track_future moq_broadcast_Requests_requested_track_future;
@@ -5465,7 +5617,7 @@ static inline std_ref moq_broadcast_Lister_as_ref(const moq_broadcast_Lister *se
 	return borrowed;
 }
 static inline std_ref moq_broadcast_Lister_as_mut(moq_broadcast_Lister *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_broadcast_Lister_poll_wanted_future moq_broadcast_Lister_poll_wanted_future;
@@ -5499,7 +5651,7 @@ static inline std_ref moq_broadcast_Tracks_as_ref(const moq_broadcast_Tracks *se
 	return borrowed;
 }
 static inline std_ref moq_broadcast_Tracks_as_mut(moq_broadcast_Tracks *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_broadcast_Tracks_next_future moq_broadcast_Tracks_next_future;
@@ -5516,11 +5668,13 @@ static inline std_ref moq_broadcast_TracksEvent_as_ref(const moq_broadcast_Track
 	return borrowed;
 }
 static inline std_ref moq_broadcast_TracksEvent_as_mut(moq_broadcast_TracksEvent *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_broadcast_TracksEvent *moq_broadcast_TracksEvent_clone(const moq_broadcast_TracksEvent *self, std_status *status);
 MOQ_MUST_USE std_buf moq_broadcast_TracksEvent_debug(const moq_broadcast_TracksEvent *self, std_status *status);
+MOQ_MUST_USE moq_broadcast_TracksEvent *moq_broadcast_TracksEvent_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_broadcast_TracksEvent_debug_ref(std_ref self, std_status *status);
 void moq_cache_Config_free(moq_cache_Config *self);
 void moq_cache_Config_drop(moq_cache_Config *self, std_status *status);
 bool moq_cache_Config_borrowed(const moq_cache_Config *self);
@@ -5529,11 +5683,13 @@ static inline std_ref moq_cache_Config_as_ref(const moq_cache_Config *self) {
 	return borrowed;
 }
 static inline std_ref moq_cache_Config_as_mut(moq_cache_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_cache_Config *moq_cache_Config_clone(const moq_cache_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_cache_Config_debug(const moq_cache_Config *self, std_status *status);
+MOQ_MUST_USE moq_cache_Config *moq_cache_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_cache_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_cache_Config *moq_cache_Config_default(void);
 MOQ_MUST_USE moq_cache_Config *moq_cache_Config_with_capacity(moq_cache_Config *self, moq_option_u64 capacity, std_status *status);
 MOQ_MUST_USE moq_cache_Config *moq_cache_Config_with_expiry(moq_cache_Config *self, moq_option_duration expiry, std_status *status);
@@ -5545,11 +5701,13 @@ static inline std_ref moq_cache_Pool_as_ref(const moq_cache_Pool *self) {
 	return borrowed;
 }
 static inline std_ref moq_cache_Pool_as_mut(moq_cache_Pool *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_cache_Pool *moq_cache_Pool_clone(const moq_cache_Pool *self, std_status *status);
 MOQ_MUST_USE std_buf moq_cache_Pool_debug(const moq_cache_Pool *self, std_status *status);
+MOQ_MUST_USE moq_cache_Pool *moq_cache_Pool_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_cache_Pool_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_cache_Pool *moq_cache_Pool_default(void);
 MOQ_MUST_USE moq_cache_Pool *moq_cache_Pool_new(moq_cache_Config *config, std_status *status);
 MOQ_MUST_USE moq_cache_Pool *moq_cache_Pool_unbounded(void);
@@ -5574,11 +5732,13 @@ static inline std_ref moq_cache_PoolWeak_as_ref(const moq_cache_PoolWeak *self) 
 	return borrowed;
 }
 static inline std_ref moq_cache_PoolWeak_as_mut(moq_cache_PoolWeak *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_cache_PoolWeak *moq_cache_PoolWeak_clone(const moq_cache_PoolWeak *self, std_status *status);
 MOQ_MUST_USE std_buf moq_cache_PoolWeak_debug(const moq_cache_PoolWeak *self, std_status *status);
+MOQ_MUST_USE moq_cache_PoolWeak *moq_cache_PoolWeak_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_cache_PoolWeak_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_cache_Pool *moq_cache_PoolWeak_upgrade(const moq_cache_PoolWeak *self, std_status *status);
 MOQ_MUST_USE moq_cache_Pool *moq_cache_PoolWeak_upgrade_ref(std_ref self, std_status *status);
 void moq_datagram_Producer_free(moq_datagram_Producer *self);
@@ -5588,10 +5748,11 @@ static inline std_ref moq_datagram_Producer_as_ref(const moq_datagram_Producer *
 	return borrowed;
 }
 static inline std_ref moq_datagram_Producer_as_mut(moq_datagram_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_datagram_Producer *moq_datagram_Producer_clone(const moq_datagram_Producer *self, std_status *status);
+MOQ_MUST_USE moq_datagram_Producer *moq_datagram_Producer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_datagram_Producer_name(const moq_datagram_Producer *self, std_status *status);
 std_ref moq_datagram_Producer_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_datagram_Info *moq_datagram_Producer_info(const moq_datagram_Producer *self, std_status *status);
@@ -5616,7 +5777,7 @@ static inline std_ref moq_datagram_Request_as_ref(const moq_datagram_Request *se
 	return borrowed;
 }
 static inline std_ref moq_datagram_Request_as_mut(moq_datagram_Request *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_datagram_Request_name(const moq_datagram_Request *self, std_status *status);
@@ -5632,10 +5793,11 @@ static inline std_ref moq_datagram_Consumer_as_ref(const moq_datagram_Consumer *
 	return borrowed;
 }
 static inline std_ref moq_datagram_Consumer_as_mut(moq_datagram_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_datagram_Consumer *moq_datagram_Consumer_clone(const moq_datagram_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_datagram_Consumer *moq_datagram_Consumer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_datagram_Consumer_name(const moq_datagram_Consumer *self, std_status *status);
 std_ref moq_datagram_Consumer_name_ref(std_ref self, std_status *status);
 typedef struct moq_datagram_Consumer_info_future moq_datagram_Consumer_info_future;
@@ -5672,7 +5834,7 @@ static inline std_ref moq_frame_Producer_as_ref(const moq_frame_Producer *self) 
 	return borrowed;
 }
 static inline std_ref moq_frame_Producer_as_mut(moq_frame_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_group_Producer *moq_frame_Producer_group(const moq_frame_Producer *self, std_status *status);
@@ -5694,10 +5856,11 @@ static inline std_ref moq_frame_Consumer_as_ref(const moq_frame_Consumer *self) 
 	return borrowed;
 }
 static inline std_ref moq_frame_Consumer_as_mut(moq_frame_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_frame_Consumer *moq_frame_Consumer_clone(const moq_frame_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_frame_Consumer *moq_frame_Consumer_clone_ref(std_ref self, std_status *status);
 typedef struct moq_frame_Consumer_read_chunk_future moq_frame_Consumer_read_chunk_future;
 MOQ_MUST_USE moq_frame_Consumer_read_chunk_future *moq_frame_Consumer_read_chunk(moq_frame_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_frame_Consumer_read_chunk_start(moq_frame_Consumer *self, std_buf *out, moq_Error **err, moq_frame_Consumer_read_chunk_future **future, std_status *status);
@@ -5719,7 +5882,7 @@ static inline std_ref moq_group_Producer_as_ref(const moq_group_Producer *self) 
 	return borrowed;
 }
 static inline std_ref moq_group_Producer_as_mut(moq_group_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 moq_option_Timescale moq_group_Producer_timescale(const moq_group_Producer *self, std_status *status);
@@ -5757,7 +5920,7 @@ static inline std_ref moq_group_Finished_as_ref(const moq_group_Finished *self) 
 	return borrowed;
 }
 static inline std_ref moq_group_Finished_as_mut(moq_group_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 size_t moq_group_Finished_frame_count(const moq_group_Finished *self, std_status *status);
@@ -5773,10 +5936,11 @@ static inline std_ref moq_group_Demand_as_ref(const moq_group_Demand *self) {
 	return borrowed;
 }
 static inline std_ref moq_group_Demand_as_mut(moq_group_Demand *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_group_Demand *moq_group_Demand_clone(const moq_group_Demand *self, std_status *status);
+MOQ_MUST_USE moq_group_Demand *moq_group_Demand_clone_ref(std_ref self, std_status *status);
 uint64_t moq_group_Demand_start(const moq_group_Demand *self, std_status *status);
 uint64_t moq_group_Demand_start_ref(std_ref self, std_status *status);
 bool moq_group_Demand_wanted(const moq_group_Demand *self, std_status *status);
@@ -5798,10 +5962,11 @@ static inline std_ref moq_group_Consumer_as_ref(const moq_group_Consumer *self) 
 	return borrowed;
 }
 static inline std_ref moq_group_Consumer_as_mut(moq_group_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_group_Consumer *moq_group_Consumer_clone(const moq_group_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_group_Consumer *moq_group_Consumer_clone_ref(std_ref self, std_status *status);
 moq_option_Timescale moq_group_Consumer_timescale(const moq_group_Consumer *self, std_status *status);
 moq_option_Timescale moq_group_Consumer_timescale_ref(std_ref self, std_status *status);
 moq_clock_Instant moq_group_Consumer_created(const moq_group_Consumer *self, std_status *status);
@@ -5839,11 +6004,13 @@ static inline std_ref moq_group_Fetch_as_ref(const moq_group_Fetch *self) {
 	return borrowed;
 }
 static inline std_ref moq_group_Fetch_as_mut(moq_group_Fetch *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_group_Fetch *moq_group_Fetch_clone(const moq_group_Fetch *self, std_status *status);
 MOQ_MUST_USE std_buf moq_group_Fetch_debug(const moq_group_Fetch *self, std_status *status);
+MOQ_MUST_USE moq_group_Fetch *moq_group_Fetch_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_group_Fetch_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_group_Fetch *moq_group_Fetch_default(void);
 int8_t moq_group_Fetch_priority_get(const moq_group_Fetch *self, std_status *status);
 int8_t moq_group_Fetch_priority_get_ref(std_ref self, std_status *status);
@@ -5857,7 +6024,7 @@ static inline std_ref moq_meta_Subscriber_as_ref(const moq_meta_Subscriber *self
 	return borrowed;
 }
 static inline std_ref moq_meta_Subscriber_as_mut(moq_meta_Subscriber *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Info *moq_meta_Subscriber_info(const moq_meta_Subscriber *self, std_status *status);
@@ -5887,10 +6054,11 @@ static inline std_ref moq_meta_Group_as_ref(const moq_meta_Group *self) {
 	return borrowed;
 }
 static inline std_ref moq_meta_Group_as_mut(moq_meta_Group *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_meta_Group_debug(const moq_meta_Group *self, std_status *status);
+MOQ_MUST_USE std_buf moq_meta_Group_debug_ref(std_ref self, std_status *status);
 uint64_t moq_meta_Group_index(const moq_meta_Group *self, std_status *status);
 uint64_t moq_meta_Group_index_ref(std_ref self, std_status *status);
 typedef struct moq_meta_Group_next_header_future moq_meta_Group_next_header_future;
@@ -5906,10 +6074,11 @@ static inline std_ref moq_meta_Consumer_as_ref(const moq_meta_Consumer *self) {
 	return borrowed;
 }
 static inline std_ref moq_meta_Consumer_as_mut(moq_meta_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_meta_Consumer *moq_meta_Consumer_clone(const moq_meta_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_meta_Consumer *moq_meta_Consumer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_meta_Consumer_name(const moq_meta_Consumer *self, std_status *status);
 std_ref moq_meta_Consumer_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_meta_Consumer_broadcast(const moq_meta_Consumer *self, std_status *status);
@@ -5926,7 +6095,7 @@ static inline std_ref moq_track_Finished_as_ref(const moq_track_Finished *self) 
 	return borrowed;
 }
 static inline std_ref moq_track_Finished_as_mut(moq_track_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_track_Finished_name(const moq_track_Finished *self, std_status *status);
@@ -5953,10 +6122,11 @@ static inline std_ref moq_track_Requests_as_ref(const moq_track_Requests *self) 
 	return borrowed;
 }
 static inline std_ref moq_track_Requests_as_mut(moq_track_Requests *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Requests *moq_track_Requests_clone(const moq_track_Requests *self, std_status *status);
+MOQ_MUST_USE moq_track_Requests *moq_track_Requests_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Requests_name(const moq_track_Requests *self, std_status *status);
 std_ref moq_track_Requests_name_ref(std_ref self, std_status *status);
 typedef struct moq_track_Requests_requested_fill_future moq_track_Requests_requested_fill_future;
@@ -5985,10 +6155,11 @@ static inline std_ref moq_track_Demand_as_ref(const moq_track_Demand *self) {
 	return borrowed;
 }
 static inline std_ref moq_track_Demand_as_mut(moq_track_Demand *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Demand *moq_track_Demand_clone(const moq_track_Demand *self, std_status *status);
+MOQ_MUST_USE moq_track_Demand *moq_track_Demand_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Demand_name(const moq_track_Demand *self, std_status *status);
 std_ref moq_track_Demand_name_ref(std_ref self, std_status *status);
 bool moq_track_Demand_wanted(const moq_track_Demand *self, std_status *status);
@@ -6015,7 +6186,7 @@ static inline std_ref moq_track_Subscriber_as_ref(const moq_track_Subscriber *se
 	return borrowed;
 }
 static inline std_ref moq_track_Subscriber_as_mut(moq_track_Subscriber *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_stats_Bill *moq_track_Subscriber_bill(moq_track_Subscriber *self, std_status *status);
@@ -6072,7 +6243,7 @@ static inline std_ref moq_track_Ordered_as_ref(const moq_track_Ordered *self) {
 	return borrowed;
 }
 static inline std_ref moq_track_Ordered_as_mut(moq_track_Ordered *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Info *moq_track_Ordered_info(const moq_track_Ordered *self, std_status *status);
@@ -6122,7 +6293,7 @@ static inline std_ref moq_track_Item_as_ref(const moq_track_Item *self) {
 	return borrowed;
 }
 static inline std_ref moq_track_Item_as_mut(moq_track_Item *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_track_Request_free(moq_track_Request *self);
@@ -6132,7 +6303,7 @@ static inline std_ref moq_track_Request_as_ref(const moq_track_Request *self) {
 	return borrowed;
 }
 static inline std_ref moq_track_Request_as_mut(moq_track_Request *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_track_Request_name(const moq_track_Request *self, std_status *status);
@@ -6159,12 +6330,15 @@ static inline std_ref moq_track_Info_as_ref(const moq_track_Info *self) {
 	return borrowed;
 }
 static inline std_ref moq_track_Info_as_mut(moq_track_Info *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Info *moq_track_Info_clone(const moq_track_Info *self, std_status *status);
 bool moq_track_Info_eq(const moq_track_Info *a, const moq_track_Info *b, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Info_debug(const moq_track_Info *self, std_status *status);
+MOQ_MUST_USE moq_track_Info *moq_track_Info_clone_ref(std_ref self, std_status *status);
+bool moq_track_Info_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_track_Info_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_track_Info_default(void);
 moq_option_Timescale moq_track_Info_timescale_get(const moq_track_Info *self, std_status *status);
 moq_option_Timescale moq_track_Info_timescale_get_ref(std_ref self, std_status *status);
@@ -6215,10 +6389,11 @@ static inline std_ref moq_track_Producer_as_ref(const moq_track_Producer *self) 
 	return borrowed;
 }
 static inline std_ref moq_track_Producer_as_mut(moq_track_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Producer *moq_track_Producer_clone(const moq_track_Producer *self, std_status *status);
+MOQ_MUST_USE moq_track_Producer *moq_track_Producer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Producer_name(const moq_track_Producer *self, std_status *status);
 std_ref moq_track_Producer_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Info *moq_track_Producer_broadcast(const moq_track_Producer *self, std_status *status);
@@ -6274,10 +6449,11 @@ static inline std_ref moq_track_AbortHandle_as_ref(const moq_track_AbortHandle *
 	return borrowed;
 }
 static inline std_ref moq_track_AbortHandle_as_mut(moq_track_AbortHandle *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_AbortHandle *moq_track_AbortHandle_clone(const moq_track_AbortHandle *self, std_status *status);
+MOQ_MUST_USE moq_track_AbortHandle *moq_track_AbortHandle_clone_ref(std_ref self, std_status *status);
 bool moq_track_AbortHandle_is_closed(const moq_track_AbortHandle *self, std_status *status);
 bool moq_track_AbortHandle_is_closed_ref(std_ref self, std_status *status);
 void moq_track_AbortHandle_abort(const moq_track_AbortHandle *self, moq_Error *err_, std_status *status);
@@ -6289,10 +6465,11 @@ static inline std_ref moq_track_Consumer_as_ref(const moq_track_Consumer *self) 
 	return borrowed;
 }
 static inline std_ref moq_track_Consumer_as_mut(moq_track_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Consumer *moq_track_Consumer_clone(const moq_track_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_track_Consumer *moq_track_Consumer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Consumer *moq_track_Consumer_unmetered(moq_track_Consumer *self, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Consumer_name(const moq_track_Consumer *self, std_status *status);
 std_ref moq_track_Consumer_name_ref(std_ref self, std_status *status);
@@ -6324,10 +6501,11 @@ static inline std_ref moq_track_Control_as_ref(const moq_track_Control *self) {
 	return borrowed;
 }
 static inline std_ref moq_track_Control_as_mut(moq_track_Control *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Control *moq_track_Control_clone(const moq_track_Control *self, std_status *status);
+MOQ_MUST_USE moq_track_Control *moq_track_Control_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Control_subscription(const moq_track_Control *self, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Control_subscription_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_track_Control_update(const moq_track_Control *self, moq_track_Subscription *subscription, moq_Error **err, std_status *status);
@@ -6344,12 +6522,15 @@ static inline std_ref moq_track_Subscription_as_ref(const moq_track_Subscription
 	return borrowed;
 }
 static inline std_ref moq_track_Subscription_as_mut(moq_track_Subscription *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_Subscription *moq_track_Subscription_clone(const moq_track_Subscription *self, std_status *status);
 bool moq_track_Subscription_eq(const moq_track_Subscription *a, const moq_track_Subscription *b, std_status *status);
 MOQ_MUST_USE std_buf moq_track_Subscription_debug(const moq_track_Subscription *self, std_status *status);
+MOQ_MUST_USE moq_track_Subscription *moq_track_Subscription_clone_ref(std_ref self, std_status *status);
+bool moq_track_Subscription_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_track_Subscription_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Subscription_default(void);
 MOQ_MUST_USE moq_vec_track_Range moq_track_Subscription_ranges_get(const moq_track_Subscription *self, std_status *status);
 moq_vec_track_Range moq_track_Subscription_ranges_get_ref(std_ref self, std_status *status);
@@ -6363,10 +6544,11 @@ static inline std_ref moq_track_FillGroups_as_ref(const moq_track_FillGroups *se
 	return borrowed;
 }
 static inline std_ref moq_track_FillGroups_as_mut(moq_track_FillGroups *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_track_FillGroups *moq_track_FillGroups_clone(const moq_track_FillGroups *self, std_status *status);
+MOQ_MUST_USE moq_track_FillGroups *moq_track_FillGroups_clone_ref(std_ref self, std_status *status);
 moq_track_Position moq_track_FillGroups_start(const moq_track_FillGroups *self, std_status *status);
 moq_track_Position moq_track_FillGroups_start_ref(std_ref self, std_status *status);
 uint64_t moq_track_FillGroups_floor(const moq_track_FillGroups *self, std_status *status);
@@ -6408,7 +6590,7 @@ static inline std_ref moq_origin_Following_as_ref(const moq_origin_Following *se
 	return borrowed;
 }
 static inline std_ref moq_origin_Following_as_mut(moq_origin_Following *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_origin_Following_available_future moq_origin_Following_available_future;
@@ -6422,10 +6604,11 @@ static inline std_ref moq_origin_Claim_as_ref(const moq_origin_Claim *self) {
 	return borrowed;
 }
 static inline std_ref moq_origin_Claim_as_mut(moq_origin_Claim *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_origin_Claim *moq_origin_Claim_clone(const moq_origin_Claim *self, std_status *status);
+MOQ_MUST_USE moq_origin_Claim *moq_origin_Claim_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Identity *moq_origin_Claim_identity(const moq_origin_Claim *self, std_status *status);
 MOQ_MUST_USE moq_Identity *moq_origin_Claim_identity_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_origin_Claim_announce(const moq_origin_Claim *self, moq_Error **err, std_status *status);
@@ -6450,11 +6633,13 @@ static inline std_ref moq_origin_Config_as_ref(const moq_origin_Config *self) {
 	return borrowed;
 }
 static inline std_ref moq_origin_Config_as_mut(moq_origin_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_origin_Config *moq_origin_Config_clone(const moq_origin_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_origin_Config_debug(const moq_origin_Config *self, std_status *status);
+MOQ_MUST_USE moq_origin_Config *moq_origin_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_origin_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_origin_Config *moq_origin_Config_default(void);
 size_t moq_origin_Config_max_hops_get(const moq_origin_Config *self, std_status *status);
 size_t moq_origin_Config_max_hops_get_ref(std_ref self, std_status *status);
@@ -6479,10 +6664,11 @@ static inline std_ref moq_origin_Consumer_as_ref(const moq_origin_Consumer *self
 	return borrowed;
 }
 static inline std_ref moq_origin_Consumer_as_mut(moq_origin_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_origin_Consumer *moq_origin_Consumer_clone(const moq_origin_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_origin_Consumer *moq_origin_Consumer_clone_ref(std_ref self, std_status *status);
 uint64_t moq_origin_Consumer_node(const moq_origin_Consumer *self, std_status *status);
 uint64_t moq_origin_Consumer_node_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_origin_Consumer *moq_origin_Consumer_local(moq_origin_Consumer *self, std_status *status);
@@ -6519,7 +6705,7 @@ static inline std_ref moq_origin_Driver_as_ref(const moq_origin_Driver *self) {
 	return borrowed;
 }
 static inline std_ref moq_origin_Driver_as_mut(moq_origin_Driver *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_origin_Driver_poll(moq_origin_Driver *self, moq_clock_Instant now, const moq_Waiter *waiter, moq_option_clock_Instant *out, moq_Error **err, std_status *status);
@@ -6531,10 +6717,11 @@ static inline std_ref moq_origin_Producer_as_ref(const moq_origin_Producer *self
 	return borrowed;
 }
 static inline std_ref moq_origin_Producer_as_mut(moq_origin_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_origin_Producer *moq_origin_Producer_clone(const moq_origin_Producer *self, std_status *status);
+MOQ_MUST_USE moq_origin_Producer *moq_origin_Producer_clone_ref(std_ref self, std_status *status);
 void moq_origin_Producer_new(moq_origin_Config *config, moq_origin_Producer **out0, moq_origin_Driver **out1, std_status *status);
 MOQ_MUST_USE moq_origin_Producer *moq_origin_Producer_with_stats(moq_origin_Producer *self, moq_stats_Session *session, std_status *status);
 MOQ_MUST_USE moq_origin_Producer *moq_origin_Producer_with_link(moq_origin_Producer *self, moq_origin_Link link, std_status *status);
@@ -6570,7 +6757,7 @@ static inline std_ref moq_origin_Request_as_ref(const moq_origin_Request *self) 
 	return borrowed;
 }
 static inline std_ref moq_origin_Request_as_mut(moq_origin_Request *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Path *moq_origin_Request_path(const moq_origin_Request *self, std_status *status);
@@ -6592,10 +6779,11 @@ static inline std_ref moq_origin_Route_as_ref(const moq_origin_Route *self) {
 	return borrowed;
 }
 static inline std_ref moq_origin_Route_as_mut(moq_origin_Route *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_origin_Route *moq_origin_Route_clone(const moq_origin_Route *self, std_status *status);
+MOQ_MUST_USE moq_origin_Route *moq_origin_Route_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Producer *moq_origin_Route_broadcast(const moq_origin_Route *self, std_status *status);
 std_ref moq_origin_Route_broadcast_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Identity *moq_origin_Route_identity(const moq_origin_Route *self, std_status *status);
@@ -6618,12 +6806,15 @@ static inline std_ref moq_origin_RouteInfo_as_ref(const moq_origin_RouteInfo *se
 	return borrowed;
 }
 static inline std_ref moq_origin_RouteInfo_as_mut(moq_origin_RouteInfo *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_origin_RouteInfo *moq_origin_RouteInfo_clone(const moq_origin_RouteInfo *self, std_status *status);
 bool moq_origin_RouteInfo_eq(const moq_origin_RouteInfo *a, const moq_origin_RouteInfo *b, std_status *status);
 MOQ_MUST_USE std_buf moq_origin_RouteInfo_debug(const moq_origin_RouteInfo *self, std_status *status);
+MOQ_MUST_USE moq_origin_RouteInfo *moq_origin_RouteInfo_clone_ref(std_ref self, std_status *status);
+bool moq_origin_RouteInfo_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_origin_RouteInfo_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Identity *moq_origin_RouteInfo_identity(const moq_origin_RouteInfo *self, std_status *status);
 std_ref moq_origin_RouteInfo_identity_ref(std_ref self, std_status *status);
 moq_origin_Cost moq_origin_RouteInfo_cost(const moq_origin_RouteInfo *self, std_status *status);
@@ -6640,11 +6831,13 @@ static inline std_ref moq_origin_RouteOptions_as_ref(const moq_origin_RouteOptio
 	return borrowed;
 }
 static inline std_ref moq_origin_RouteOptions_as_mut(moq_origin_RouteOptions *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_origin_RouteOptions *moq_origin_RouteOptions_clone(const moq_origin_RouteOptions *self, std_status *status);
 MOQ_MUST_USE std_buf moq_origin_RouteOptions_debug(const moq_origin_RouteOptions *self, std_status *status);
+MOQ_MUST_USE moq_origin_RouteOptions *moq_origin_RouteOptions_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_origin_RouteOptions_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_origin_RouteOptions *moq_origin_RouteOptions_default(void);
 MOQ_MUST_USE moq_origin_RouteOptions *moq_origin_RouteOptions_hidden(void);
 MOQ_MUST_USE moq_origin_RouteOptions *moq_origin_RouteOptions_with_cost(moq_origin_RouteOptions *self, moq_origin_Cost cost, std_status *status);
@@ -6657,11 +6850,13 @@ static inline std_ref moq_origin_RouteEvent_as_ref(const moq_origin_RouteEvent *
 	return borrowed;
 }
 static inline std_ref moq_origin_RouteEvent_as_mut(moq_origin_RouteEvent *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_origin_RouteEvent *moq_origin_RouteEvent_clone(const moq_origin_RouteEvent *self, std_status *status);
 MOQ_MUST_USE std_buf moq_origin_RouteEvent_debug(const moq_origin_RouteEvent *self, std_status *status);
+MOQ_MUST_USE moq_origin_RouteEvent *moq_origin_RouteEvent_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_origin_RouteEvent_debug_ref(std_ref self, std_status *status);
 moq_origin_RouteKind moq_origin_RouteEvent_kind_get(const moq_origin_RouteEvent *self, std_status *status);
 moq_origin_RouteKind moq_origin_RouteEvent_kind_get_ref(std_ref self, std_status *status);
 void moq_origin_RouteEvent_kind_set(moq_origin_RouteEvent *self, moq_origin_RouteKind value, std_status *status);
@@ -6677,7 +6872,7 @@ static inline std_ref moq_origin_Routes_as_ref(const moq_origin_Routes *self) {
 	return borrowed;
 }
 static inline std_ref moq_origin_Routes_as_mut(moq_origin_Routes *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_origin_Routes_next_future moq_origin_Routes_next_future;
@@ -6705,7 +6900,7 @@ static inline std_ref moq_announce_Consumer_as_ref(const moq_announce_Consumer *
 	return borrowed;
 }
 static inline std_ref moq_announce_Consumer_as_mut(moq_announce_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_announce_Consumer_next_future moq_announce_Consumer_next_future;
@@ -6733,11 +6928,13 @@ static inline std_ref moq_announce_Event_as_ref(const moq_announce_Event *self) 
 	return borrowed;
 }
 static inline std_ref moq_announce_Event_as_mut(moq_announce_Event *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_announce_Event *moq_announce_Event_clone(const moq_announce_Event *self, std_status *status);
 MOQ_MUST_USE std_buf moq_announce_Event_debug(const moq_announce_Event *self, std_status *status);
+MOQ_MUST_USE moq_announce_Event *moq_announce_Event_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_announce_Event_debug_ref(std_ref self, std_status *status);
 void moq_announce_Announce_free(moq_announce_Announce *self);
 void moq_announce_Announce_drop(moq_announce_Announce *self, std_status *status);
 static inline std_ref moq_announce_Announce_as_ref(const moq_announce_Announce *self) {
@@ -6745,11 +6942,13 @@ static inline std_ref moq_announce_Announce_as_ref(const moq_announce_Announce *
 	return borrowed;
 }
 static inline std_ref moq_announce_Announce_as_mut(moq_announce_Announce *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_announce_Announce *moq_announce_Announce_clone(const moq_announce_Announce *self, std_status *status);
 MOQ_MUST_USE std_buf moq_announce_Announce_debug(const moq_announce_Announce *self, std_status *status);
+MOQ_MUST_USE moq_announce_Announce *moq_announce_Announce_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_announce_Announce_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Path *moq_announce_Announce_prefix_get(const moq_announce_Announce *self, std_status *status);
 std_ref moq_announce_Announce_prefix_get_ref(std_ref self, std_status *status);
 void moq_announce_Announce_prefix_set(moq_announce_Announce *self, moq_Path *value, std_status *status);
@@ -6765,12 +6964,15 @@ static inline std_ref moq_hang_stats_Snapshot_as_ref(const moq_hang_stats_Snapsh
 	return borrowed;
 }
 static inline std_ref moq_hang_stats_Snapshot_as_mut(moq_hang_stats_Snapshot *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_stats_Snapshot *moq_hang_stats_Snapshot_clone(const moq_hang_stats_Snapshot *self, std_status *status);
 bool moq_hang_stats_Snapshot_eq(const moq_hang_stats_Snapshot *a, const moq_hang_stats_Snapshot *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_stats_Snapshot_debug(const moq_hang_stats_Snapshot *self, std_status *status);
+MOQ_MUST_USE moq_hang_stats_Snapshot *moq_hang_stats_Snapshot_clone_ref(std_ref self, std_status *status);
+bool moq_hang_stats_Snapshot_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_stats_Snapshot_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_stats_Snapshot *moq_hang_stats_Snapshot_default(void);
 MOQ_MUST_USE moq_hang_stats_Transport *moq_hang_stats_Snapshot_transport_get(const moq_hang_stats_Snapshot *self, std_status *status);
 std_ref moq_hang_stats_Snapshot_transport_get_ref(std_ref self, std_status *status);
@@ -6787,12 +6989,15 @@ static inline std_ref moq_hang_stats_Snapshot_string_as_ref(const moq_hang_stats
 	return borrowed;
 }
 static inline std_ref moq_hang_stats_Snapshot_string_as_mut(moq_hang_stats_Snapshot_string *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_stats_Snapshot_string *moq_hang_stats_Snapshot_string_clone(const moq_hang_stats_Snapshot_string *self, std_status *status);
 bool moq_hang_stats_Snapshot_string_eq(const moq_hang_stats_Snapshot_string *a, const moq_hang_stats_Snapshot_string *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_stats_Snapshot_string_debug(const moq_hang_stats_Snapshot_string *self, std_status *status);
+MOQ_MUST_USE moq_hang_stats_Snapshot_string *moq_hang_stats_Snapshot_string_clone_ref(std_ref self, std_status *status);
+bool moq_hang_stats_Snapshot_string_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_stats_Snapshot_string_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_stats_Snapshot_string *moq_hang_stats_Snapshot_string_default(void);
 MOQ_MUST_USE moq_hang_stats_Transport *moq_hang_stats_Snapshot_string_transport_get(const moq_hang_stats_Snapshot_string *self, std_status *status);
 std_ref moq_hang_stats_Snapshot_string_transport_get_ref(std_ref self, std_status *status);
@@ -6813,12 +7018,15 @@ static inline std_ref moq_hang_stats_Rendition_as_ref(const moq_hang_stats_Rendi
 	return borrowed;
 }
 static inline std_ref moq_hang_stats_Rendition_as_mut(moq_hang_stats_Rendition *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_stats_Rendition *moq_hang_stats_Rendition_clone(const moq_hang_stats_Rendition *self, std_status *status);
 bool moq_hang_stats_Rendition_eq(const moq_hang_stats_Rendition *a, const moq_hang_stats_Rendition *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_stats_Rendition_debug(const moq_hang_stats_Rendition *self, std_status *status);
+MOQ_MUST_USE moq_hang_stats_Rendition *moq_hang_stats_Rendition_clone_ref(std_ref self, std_status *status);
+bool moq_hang_stats_Rendition_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_stats_Rendition_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_stats_Rendition *moq_hang_stats_Rendition_default(void);
 uint64_t moq_hang_stats_Rendition_frames_get(const moq_hang_stats_Rendition *self, std_status *status);
 uint64_t moq_hang_stats_Rendition_frames_get_ref(std_ref self, std_status *status);
@@ -6847,12 +7055,15 @@ static inline std_ref moq_hang_stats_Transport_as_ref(const moq_hang_stats_Trans
 	return borrowed;
 }
 static inline std_ref moq_hang_stats_Transport_as_mut(moq_hang_stats_Transport *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_stats_Transport *moq_hang_stats_Transport_clone(const moq_hang_stats_Transport *self, std_status *status);
 bool moq_hang_stats_Transport_eq(const moq_hang_stats_Transport *a, const moq_hang_stats_Transport *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_stats_Transport_debug(const moq_hang_stats_Transport *self, std_status *status);
+MOQ_MUST_USE moq_hang_stats_Transport *moq_hang_stats_Transport_clone_ref(std_ref self, std_status *status);
+bool moq_hang_stats_Transport_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_stats_Transport_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_stats_Transport *moq_hang_stats_Transport_default(void);
 moq_option_duration moq_hang_stats_Transport_rtt_get(const moq_hang_stats_Transport *self, std_status *status);
 moq_option_duration moq_hang_stats_Transport_rtt_get_ref(std_ref self, std_status *status);
@@ -6889,12 +7100,15 @@ static inline std_ref moq_hang_echo_Snapshot_as_ref(const moq_hang_echo_Snapshot
 	return borrowed;
 }
 static inline std_ref moq_hang_echo_Snapshot_as_mut(moq_hang_echo_Snapshot *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_echo_Snapshot *moq_hang_echo_Snapshot_clone(const moq_hang_echo_Snapshot *self, std_status *status);
 bool moq_hang_echo_Snapshot_eq(const moq_hang_echo_Snapshot *a, const moq_hang_echo_Snapshot *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_echo_Snapshot_debug(const moq_hang_echo_Snapshot *self, std_status *status);
+MOQ_MUST_USE moq_hang_echo_Snapshot *moq_hang_echo_Snapshot_clone_ref(std_ref self, std_status *status);
+bool moq_hang_echo_Snapshot_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_echo_Snapshot_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_echo_Snapshot *moq_hang_echo_Snapshot_default(void);
 MOQ_MUST_USE moq_hang_stats_Transport *moq_hang_echo_Snapshot_transport_get(const moq_hang_echo_Snapshot *self, std_status *status);
 std_ref moq_hang_echo_Snapshot_transport_get_ref(std_ref self, std_status *status);
@@ -6911,12 +7125,15 @@ static inline std_ref moq_hang_echo_Snapshot_string_as_ref(const moq_hang_echo_S
 	return borrowed;
 }
 static inline std_ref moq_hang_echo_Snapshot_string_as_mut(moq_hang_echo_Snapshot_string *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_echo_Snapshot_string *moq_hang_echo_Snapshot_string_clone(const moq_hang_echo_Snapshot_string *self, std_status *status);
 bool moq_hang_echo_Snapshot_string_eq(const moq_hang_echo_Snapshot_string *a, const moq_hang_echo_Snapshot_string *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_echo_Snapshot_string_debug(const moq_hang_echo_Snapshot_string *self, std_status *status);
+MOQ_MUST_USE moq_hang_echo_Snapshot_string *moq_hang_echo_Snapshot_string_clone_ref(std_ref self, std_status *status);
+bool moq_hang_echo_Snapshot_string_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_echo_Snapshot_string_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_echo_Snapshot_string *moq_hang_echo_Snapshot_string_default(void);
 MOQ_MUST_USE moq_hang_stats_Transport *moq_hang_echo_Snapshot_string_transport_get(const moq_hang_echo_Snapshot_string *self, std_status *status);
 std_ref moq_hang_echo_Snapshot_string_transport_get_ref(std_ref self, std_status *status);
@@ -6937,12 +7154,15 @@ static inline std_ref moq_hang_echo_Rendition_as_ref(const moq_hang_echo_Renditi
 	return borrowed;
 }
 static inline std_ref moq_hang_echo_Rendition_as_mut(moq_hang_echo_Rendition *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_echo_Rendition *moq_hang_echo_Rendition_clone(const moq_hang_echo_Rendition *self, std_status *status);
 bool moq_hang_echo_Rendition_eq(const moq_hang_echo_Rendition *a, const moq_hang_echo_Rendition *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_echo_Rendition_debug(const moq_hang_echo_Rendition *self, std_status *status);
+MOQ_MUST_USE moq_hang_echo_Rendition *moq_hang_echo_Rendition_clone_ref(std_ref self, std_status *status);
+bool moq_hang_echo_Rendition_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_echo_Rendition_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_echo_Rendition *moq_hang_echo_Rendition_default(void);
 uint64_t moq_hang_echo_Rendition_frames_get(const moq_hang_echo_Rendition *self, std_status *status);
 uint64_t moq_hang_echo_Rendition_frames_get_ref(std_ref self, std_status *status);
@@ -6987,12 +7207,15 @@ static inline std_ref moq_hang_echo_Arrival_as_ref(const moq_hang_echo_Arrival *
 	return borrowed;
 }
 static inline std_ref moq_hang_echo_Arrival_as_mut(moq_hang_echo_Arrival *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_echo_Arrival *moq_hang_echo_Arrival_clone(const moq_hang_echo_Arrival *self, std_status *status);
 bool moq_hang_echo_Arrival_eq(const moq_hang_echo_Arrival *a, const moq_hang_echo_Arrival *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_echo_Arrival_debug(const moq_hang_echo_Arrival *self, std_status *status);
+MOQ_MUST_USE moq_hang_echo_Arrival *moq_hang_echo_Arrival_clone_ref(std_ref self, std_status *status);
+bool moq_hang_echo_Arrival_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_echo_Arrival_debug_ref(std_ref self, std_status *status);
 moq_Timestamp moq_hang_echo_Arrival_timestamp_get(const moq_hang_echo_Arrival *self, std_status *status);
 moq_Timestamp moq_hang_echo_Arrival_timestamp_get_ref(std_ref self, std_status *status);
 void moq_hang_echo_Arrival_timestamp_set(moq_hang_echo_Arrival *self, moq_Timestamp value, std_status *status);
@@ -7009,12 +7232,15 @@ static inline std_ref moq_hang_health_Observer_as_ref(const moq_hang_health_Obse
 	return borrowed;
 }
 static inline std_ref moq_hang_health_Observer_as_mut(moq_hang_health_Observer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_Observer *moq_hang_health_Observer_clone(const moq_hang_health_Observer *self, std_status *status);
 bool moq_hang_health_Observer_eq(const moq_hang_health_Observer *a, const moq_hang_health_Observer *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_Observer_debug(const moq_hang_health_Observer *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_Observer *moq_hang_health_Observer_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_Observer_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_Observer_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Path *moq_hang_health_Observer_path_get(const moq_hang_health_Observer *self, std_status *status);
 std_ref moq_hang_health_Observer_path_get_ref(std_ref self, std_status *status);
 void moq_hang_health_Observer_path_set(moq_hang_health_Observer *self, moq_Path *value, std_status *status);
@@ -7031,12 +7257,15 @@ static inline std_ref moq_hang_health_Report_echo_Snapshot_string_as_ref(const m
 	return borrowed;
 }
 static inline std_ref moq_hang_health_Report_echo_Snapshot_string_as_mut(moq_hang_health_Report_echo_Snapshot_string *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_Report_echo_Snapshot_string *moq_hang_health_Report_echo_Snapshot_string_clone(const moq_hang_health_Report_echo_Snapshot_string *self, std_status *status);
 bool moq_hang_health_Report_echo_Snapshot_string_eq(const moq_hang_health_Report_echo_Snapshot_string *a, const moq_hang_health_Report_echo_Snapshot_string *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_Report_echo_Snapshot_string_debug(const moq_hang_health_Report_echo_Snapshot_string *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_Report_echo_Snapshot_string *moq_hang_health_Report_echo_Snapshot_string_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_Report_echo_Snapshot_string_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_Report_echo_Snapshot_string_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_health_Observer *moq_hang_health_Report_echo_Snapshot_string_observer_get(const moq_hang_health_Report_echo_Snapshot_string *self, std_status *status);
 std_ref moq_hang_health_Report_echo_Snapshot_string_observer_get_ref(std_ref self, std_status *status);
 void moq_hang_health_Report_echo_Snapshot_string_observer_set(moq_hang_health_Report_echo_Snapshot_string *self, moq_hang_health_Observer *value, std_status *status);
@@ -7053,12 +7282,15 @@ static inline std_ref moq_hang_health_Report_stats_Snapshot_string_as_ref(const 
 	return borrowed;
 }
 static inline std_ref moq_hang_health_Report_stats_Snapshot_string_as_mut(moq_hang_health_Report_stats_Snapshot_string *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_Report_stats_Snapshot_string *moq_hang_health_Report_stats_Snapshot_string_clone(const moq_hang_health_Report_stats_Snapshot_string *self, std_status *status);
 bool moq_hang_health_Report_stats_Snapshot_string_eq(const moq_hang_health_Report_stats_Snapshot_string *a, const moq_hang_health_Report_stats_Snapshot_string *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_Report_stats_Snapshot_string_debug(const moq_hang_health_Report_stats_Snapshot_string *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_Report_stats_Snapshot_string *moq_hang_health_Report_stats_Snapshot_string_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_Report_stats_Snapshot_string_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_Report_stats_Snapshot_string_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_health_Observer *moq_hang_health_Report_stats_Snapshot_string_observer_get(const moq_hang_health_Report_stats_Snapshot_string *self, std_status *status);
 std_ref moq_hang_health_Report_stats_Snapshot_string_observer_get_ref(std_ref self, std_status *status);
 void moq_hang_health_Report_stats_Snapshot_string_observer_set(moq_hang_health_Report_stats_Snapshot_string *self, moq_hang_health_Observer *value, std_status *status);
@@ -7075,12 +7307,15 @@ static inline std_ref moq_hang_health_Thresholds_as_ref(const moq_hang_health_Th
 	return borrowed;
 }
 static inline std_ref moq_hang_health_Thresholds_as_mut(moq_hang_health_Thresholds *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_Thresholds *moq_hang_health_Thresholds_clone(const moq_hang_health_Thresholds *self, std_status *status);
 bool moq_hang_health_Thresholds_eq(const moq_hang_health_Thresholds *a, const moq_hang_health_Thresholds *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_Thresholds_debug(const moq_hang_health_Thresholds *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_Thresholds *moq_hang_health_Thresholds_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_Thresholds_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_Thresholds_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_health_Thresholds *moq_hang_health_Thresholds_default(void);
 std_duration moq_hang_health_Thresholds_stale_get(const moq_hang_health_Thresholds *self, std_status *status);
 std_duration moq_hang_health_Thresholds_stale_get_ref(std_ref self, std_status *status);
@@ -7105,12 +7340,15 @@ static inline std_ref moq_hang_health_TransportThresholds_as_ref(const moq_hang_
 	return borrowed;
 }
 static inline std_ref moq_hang_health_TransportThresholds_as_mut(moq_hang_health_TransportThresholds *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_TransportThresholds *moq_hang_health_TransportThresholds_clone(const moq_hang_health_TransportThresholds *self, std_status *status);
 bool moq_hang_health_TransportThresholds_eq(const moq_hang_health_TransportThresholds *a, const moq_hang_health_TransportThresholds *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_TransportThresholds_debug(const moq_hang_health_TransportThresholds *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_TransportThresholds *moq_hang_health_TransportThresholds_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_TransportThresholds_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_TransportThresholds_debug_ref(std_ref self, std_status *status);
 moq_hang_health_Limits_duration moq_hang_health_TransportThresholds_rtt_get(const moq_hang_health_TransportThresholds *self, std_status *status);
 moq_hang_health_Limits_duration moq_hang_health_TransportThresholds_rtt_get_ref(std_ref self, std_status *status);
 void moq_hang_health_TransportThresholds_rtt_set(moq_hang_health_TransportThresholds *self, moq_hang_health_Limits_duration value, std_status *status);
@@ -7130,12 +7368,15 @@ static inline std_ref moq_hang_health_PublisherThresholds_as_ref(const moq_hang_
 	return borrowed;
 }
 static inline std_ref moq_hang_health_PublisherThresholds_as_mut(moq_hang_health_PublisherThresholds *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_PublisherThresholds *moq_hang_health_PublisherThresholds_clone(const moq_hang_health_PublisherThresholds *self, std_status *status);
 bool moq_hang_health_PublisherThresholds_eq(const moq_hang_health_PublisherThresholds *a, const moq_hang_health_PublisherThresholds *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_PublisherThresholds_debug(const moq_hang_health_PublisherThresholds *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_PublisherThresholds *moq_hang_health_PublisherThresholds_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_PublisherThresholds_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_PublisherThresholds_debug_ref(std_ref self, std_status *status);
 moq_hang_health_Limits_f64 moq_hang_health_PublisherThresholds_skipped_get(const moq_hang_health_PublisherThresholds *self, std_status *status);
 moq_hang_health_Limits_f64 moq_hang_health_PublisherThresholds_skipped_get_ref(std_ref self, std_status *status);
 void moq_hang_health_PublisherThresholds_skipped_set(moq_hang_health_PublisherThresholds *self, moq_hang_health_Limits_f64 value, std_status *status);
@@ -7147,12 +7388,15 @@ static inline std_ref moq_hang_health_ViewerThresholds_as_ref(const moq_hang_hea
 	return borrowed;
 }
 static inline std_ref moq_hang_health_ViewerThresholds_as_mut(moq_hang_health_ViewerThresholds *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_ViewerThresholds *moq_hang_health_ViewerThresholds_clone(const moq_hang_health_ViewerThresholds *self, std_status *status);
 bool moq_hang_health_ViewerThresholds_eq(const moq_hang_health_ViewerThresholds *a, const moq_hang_health_ViewerThresholds *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_ViewerThresholds_debug(const moq_hang_health_ViewerThresholds *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_ViewerThresholds *moq_hang_health_ViewerThresholds_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_ViewerThresholds_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_ViewerThresholds_debug_ref(std_ref self, std_status *status);
 moq_hang_health_Limits_f64 moq_hang_health_ViewerThresholds_late_get(const moq_hang_health_ViewerThresholds *self, std_status *status);
 moq_hang_health_Limits_f64 moq_hang_health_ViewerThresholds_late_get_ref(std_ref self, std_status *status);
 void moq_hang_health_ViewerThresholds_late_set(moq_hang_health_ViewerThresholds *self, moq_hang_health_Limits_f64 value, std_status *status);
@@ -7172,12 +7416,15 @@ static inline std_ref moq_hang_health_Evidence_as_ref(const moq_hang_health_Evid
 	return borrowed;
 }
 static inline std_ref moq_hang_health_Evidence_as_mut(moq_hang_health_Evidence *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_Evidence *moq_hang_health_Evidence_clone(const moq_hang_health_Evidence *self, std_status *status);
 bool moq_hang_health_Evidence_eq(const moq_hang_health_Evidence *a, const moq_hang_health_Evidence *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_Evidence_debug(const moq_hang_health_Evidence *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_Evidence *moq_hang_health_Evidence_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_Evidence_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_Evidence_debug_ref(std_ref self, std_status *status);
 moq_hang_health_Input moq_hang_health_Evidence_input_get(const moq_hang_health_Evidence *self, std_status *status);
 moq_hang_health_Input moq_hang_health_Evidence_input_get_ref(std_ref self, std_status *status);
 void moq_hang_health_Evidence_input_set(moq_hang_health_Evidence *self, moq_hang_health_Input value, std_status *status);
@@ -7197,12 +7444,15 @@ static inline std_ref moq_hang_health_Connection_as_ref(const moq_hang_health_Co
 	return borrowed;
 }
 static inline std_ref moq_hang_health_Connection_as_mut(moq_hang_health_Connection *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_Connection *moq_hang_health_Connection_clone(const moq_hang_health_Connection *self, std_status *status);
 bool moq_hang_health_Connection_eq(const moq_hang_health_Connection *a, const moq_hang_health_Connection *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_Connection_debug(const moq_hang_health_Connection *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_Connection *moq_hang_health_Connection_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_Connection_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_Connection_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_health_Connection *moq_hang_health_Connection_default(void);
 moq_hang_health_Verdict moq_hang_health_Connection_verdict_get(const moq_hang_health_Connection *self, std_status *status);
 moq_hang_health_Verdict moq_hang_health_Connection_verdict_get_ref(std_ref self, std_status *status);
@@ -7231,12 +7481,15 @@ static inline std_ref moq_hang_health_Rendition_as_ref(const moq_hang_health_Ren
 	return borrowed;
 }
 static inline std_ref moq_hang_health_Rendition_as_mut(moq_hang_health_Rendition *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_health_Rendition *moq_hang_health_Rendition_clone(const moq_hang_health_Rendition *self, std_status *status);
 bool moq_hang_health_Rendition_eq(const moq_hang_health_Rendition *a, const moq_hang_health_Rendition *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_health_Rendition_debug(const moq_hang_health_Rendition *self, std_status *status);
+MOQ_MUST_USE moq_hang_health_Rendition *moq_hang_health_Rendition_clone_ref(std_ref self, std_status *status);
+bool moq_hang_health_Rendition_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_health_Rendition_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_health_Rendition *moq_hang_health_Rendition_default(void);
 moq_hang_health_Verdict moq_hang_health_Rendition_verdict_get(const moq_hang_health_Rendition *self, std_status *status);
 moq_hang_health_Verdict moq_hang_health_Rendition_verdict_get_ref(std_ref self, std_status *status);
@@ -7265,12 +7518,15 @@ static inline std_ref moq_hang_catalog_Extra_as_ref(const moq_hang_catalog_Extra
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Extra_as_mut(moq_hang_catalog_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Extra *moq_hang_catalog_Extra_clone(const moq_hang_catalog_Extra *self, std_status *status);
 bool moq_hang_catalog_Extra_eq(const moq_hang_catalog_Extra *a, const moq_hang_catalog_Extra *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Extra_debug(const moq_hang_catalog_Extra *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Extra *moq_hang_catalog_Extra_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Extra_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Extra_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Extra *moq_hang_catalog_Extra_default(void);
 MOQ_MUST_USE moq_Json *moq_hang_catalog_Extra_get(const moq_hang_catalog_Extra *self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_Json *moq_hang_catalog_Extra_get_ref(std_ref self, std_buf name, std_status *status);
@@ -7291,12 +7547,15 @@ static inline std_ref moq_hang_catalog_Skipped_as_ref(const moq_hang_catalog_Ski
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Skipped_as_mut(moq_hang_catalog_Skipped *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Skipped *moq_hang_catalog_Skipped_clone(const moq_hang_catalog_Skipped *self, std_status *status);
 bool moq_hang_catalog_Skipped_eq(const moq_hang_catalog_Skipped *a, const moq_hang_catalog_Skipped *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Skipped_debug(const moq_hang_catalog_Skipped *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Skipped *moq_hang_catalog_Skipped_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Skipped_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Skipped_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Skipped *moq_hang_catalog_Skipped_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_video_get(const moq_hang_catalog_Skipped *self, std_status *status);
 moq_vec_tuple_string_u64 moq_hang_catalog_Skipped_video_get_ref(std_ref self, std_status *status);
@@ -7333,7 +7592,7 @@ static inline std_ref moq_hang_catalog_Consumer_as_ref(const moq_hang_catalog_Co
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Consumer_as_mut(moq_hang_catalog_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Consumer *moq_hang_catalog_Consumer_new(moq_track_Consumer *track, std_duration delay, std_status *status);
@@ -7354,12 +7613,15 @@ static inline std_ref moq_hang_catalog_Audio_as_ref(const moq_hang_catalog_Audio
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Audio_as_mut(moq_hang_catalog_Audio *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Audio *moq_hang_catalog_Audio_clone(const moq_hang_catalog_Audio *self, std_status *status);
 bool moq_hang_catalog_Audio_eq(const moq_hang_catalog_Audio *a, const moq_hang_catalog_Audio *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Audio_debug(const moq_hang_catalog_Audio *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Audio *moq_hang_catalog_Audio_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Audio_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Audio_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Audio *moq_hang_catalog_Audio_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_renditions_get(const moq_hang_catalog_Audio *self, std_status *status);
 moq_vec_tuple_string_hang_catalog_AudioConfig moq_hang_catalog_Audio_renditions_get_ref(std_ref self, std_status *status);
@@ -7382,12 +7644,15 @@ static inline std_ref moq_hang_catalog_AudioConfig_as_ref(const moq_hang_catalog
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_AudioConfig_as_mut(moq_hang_catalog_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_AudioConfig *moq_hang_catalog_AudioConfig_clone(const moq_hang_catalog_AudioConfig *self, std_status *status);
 bool moq_hang_catalog_AudioConfig_eq(const moq_hang_catalog_AudioConfig *a, const moq_hang_catalog_AudioConfig *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_AudioConfig_debug(const moq_hang_catalog_AudioConfig *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_AudioConfig *moq_hang_catalog_AudioConfig_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_AudioConfig_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_AudioConfig_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_AudioConfig_broadcast_get(const moq_hang_catalog_AudioConfig *self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_AudioConfig_broadcast_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_AudioConfig_broadcast_set(moq_hang_catalog_AudioConfig *self, moq_path_Relative *value, std_status *status);
@@ -7454,12 +7719,15 @@ static inline std_ref moq_hang_catalog_Binary_as_ref(const moq_hang_catalog_Bina
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Binary_as_mut(moq_hang_catalog_Binary *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Binary *moq_hang_catalog_Binary_clone(const moq_hang_catalog_Binary *self, std_status *status);
 bool moq_hang_catalog_Binary_eq(const moq_hang_catalog_Binary *a, const moq_hang_catalog_Binary *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Binary_debug(const moq_hang_catalog_Binary *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Binary *moq_hang_catalog_Binary_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Binary_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Binary_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Binary *moq_hang_catalog_Binary_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_BinaryConfig moq_hang_catalog_Binary_tracks_get(const moq_hang_catalog_Binary *self, std_status *status);
 moq_vec_tuple_string_hang_catalog_BinaryConfig moq_hang_catalog_Binary_tracks_get_ref(std_ref self, std_status *status);
@@ -7478,12 +7746,15 @@ static inline std_ref moq_hang_catalog_BinaryConfig_as_ref(const moq_hang_catalo
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_BinaryConfig_as_mut(moq_hang_catalog_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_BinaryConfig *moq_hang_catalog_BinaryConfig_clone(const moq_hang_catalog_BinaryConfig *self, std_status *status);
 bool moq_hang_catalog_BinaryConfig_eq(const moq_hang_catalog_BinaryConfig *a, const moq_hang_catalog_BinaryConfig *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_BinaryConfig_debug(const moq_hang_catalog_BinaryConfig *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_BinaryConfig *moq_hang_catalog_BinaryConfig_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_BinaryConfig_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_BinaryConfig_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_BinaryConfig_broadcast_get(const moq_hang_catalog_BinaryConfig *self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_BinaryConfig_broadcast_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_BinaryConfig_broadcast_set(moq_hang_catalog_BinaryConfig *self, moq_path_Relative *value, std_status *status);
@@ -7524,12 +7795,15 @@ static inline std_ref moq_hang_catalog_Container_as_ref(const moq_hang_catalog_C
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Container_as_mut(moq_hang_catalog_Container *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Container *moq_hang_catalog_Container_clone(const moq_hang_catalog_Container *self, std_status *status);
 bool moq_hang_catalog_Container_eq(const moq_hang_catalog_Container *a, const moq_hang_catalog_Container *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Container_debug(const moq_hang_catalog_Container *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Container *moq_hang_catalog_Container_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Container_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Container_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Container *moq_hang_catalog_Container_default(void);
 void moq_hang_catalog_Echo_free(moq_hang_catalog_Echo *self);
 void moq_hang_catalog_Echo_drop(moq_hang_catalog_Echo *self, std_status *status);
@@ -7538,12 +7812,15 @@ static inline std_ref moq_hang_catalog_Echo_as_ref(const moq_hang_catalog_Echo *
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Echo_as_mut(moq_hang_catalog_Echo *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Echo *moq_hang_catalog_Echo_clone(const moq_hang_catalog_Echo *self, std_status *status);
 bool moq_hang_catalog_Echo_eq(const moq_hang_catalog_Echo *a, const moq_hang_catalog_Echo *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Echo_debug(const moq_hang_catalog_Echo *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Echo *moq_hang_catalog_Echo_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Echo_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Echo_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_Echo_path_get(const moq_hang_catalog_Echo *self, std_status *status);
 std_ref moq_hang_catalog_Echo_path_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Echo_path_set(moq_hang_catalog_Echo *self, moq_path_Relative *value, std_status *status);
@@ -7556,12 +7833,15 @@ static inline std_ref moq_hang_catalog_Include_as_ref(const moq_hang_catalog_Inc
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Include_as_mut(moq_hang_catalog_Include *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Include *moq_hang_catalog_Include_clone(const moq_hang_catalog_Include *self, std_status *status);
 bool moq_hang_catalog_Include_eq(const moq_hang_catalog_Include *a, const moq_hang_catalog_Include *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Include_debug(const moq_hang_catalog_Include *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Include *moq_hang_catalog_Include_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Include_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Include_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_Include_broadcast_get(const moq_hang_catalog_Include *self, std_status *status);
 std_ref moq_hang_catalog_Include_broadcast_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Include_broadcast_set(moq_hang_catalog_Include *self, moq_path_Relative *value, std_status *status);
@@ -7574,12 +7854,15 @@ static inline std_ref moq_hang_catalog_Json_as_ref(const moq_hang_catalog_Json *
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Json_as_mut(moq_hang_catalog_Json *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Json *moq_hang_catalog_Json_clone(const moq_hang_catalog_Json *self, std_status *status);
 bool moq_hang_catalog_Json_eq(const moq_hang_catalog_Json *a, const moq_hang_catalog_Json *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Json_debug(const moq_hang_catalog_Json *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Json *moq_hang_catalog_Json_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Json_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Json_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Json *moq_hang_catalog_Json_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_JsonConfig moq_hang_catalog_Json_tracks_get(const moq_hang_catalog_Json *self, std_status *status);
 moq_vec_tuple_string_hang_catalog_JsonConfig moq_hang_catalog_Json_tracks_get_ref(std_ref self, std_status *status);
@@ -7598,12 +7881,15 @@ static inline std_ref moq_hang_catalog_JsonConfig_as_ref(const moq_hang_catalog_
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_JsonConfig_as_mut(moq_hang_catalog_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_JsonConfig *moq_hang_catalog_JsonConfig_clone(const moq_hang_catalog_JsonConfig *self, std_status *status);
 bool moq_hang_catalog_JsonConfig_eq(const moq_hang_catalog_JsonConfig *a, const moq_hang_catalog_JsonConfig *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_JsonConfig_debug(const moq_hang_catalog_JsonConfig *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_JsonConfig *moq_hang_catalog_JsonConfig_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_JsonConfig_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_JsonConfig_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_JsonConfig_broadcast_get(const moq_hang_catalog_JsonConfig *self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_JsonConfig_broadcast_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_JsonConfig_broadcast_set(moq_hang_catalog_JsonConfig *self, moq_path_Relative *value, std_status *status);
@@ -7644,12 +7930,15 @@ static inline std_ref moq_hang_catalog_Stats_as_ref(const moq_hang_catalog_Stats
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Stats_as_mut(moq_hang_catalog_Stats *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Stats *moq_hang_catalog_Stats_clone(const moq_hang_catalog_Stats *self, std_status *status);
 bool moq_hang_catalog_Stats_eq(const moq_hang_catalog_Stats *a, const moq_hang_catalog_Stats *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Stats_debug(const moq_hang_catalog_Stats *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Stats *moq_hang_catalog_Stats_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Stats_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Stats_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Stats_track_get(const moq_hang_catalog_Stats *self, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Stats_track_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_Stats_track_set(moq_hang_catalog_Stats *self, std_buf value, std_status *status);
@@ -7662,12 +7951,15 @@ static inline std_ref moq_hang_catalog_Text_as_ref(const moq_hang_catalog_Text *
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Text_as_mut(moq_hang_catalog_Text *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Text *moq_hang_catalog_Text_clone(const moq_hang_catalog_Text *self, std_status *status);
 bool moq_hang_catalog_Text_eq(const moq_hang_catalog_Text *a, const moq_hang_catalog_Text *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Text_debug(const moq_hang_catalog_Text *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Text *moq_hang_catalog_Text_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Text_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Text_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Text *moq_hang_catalog_Text_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_TextConfig moq_hang_catalog_Text_renditions_get(const moq_hang_catalog_Text *self, std_status *status);
 moq_vec_tuple_string_hang_catalog_TextConfig moq_hang_catalog_Text_renditions_get_ref(std_ref self, std_status *status);
@@ -7686,12 +7978,15 @@ static inline std_ref moq_hang_catalog_TextConfig_as_ref(const moq_hang_catalog_
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_TextConfig_as_mut(moq_hang_catalog_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_TextConfig *moq_hang_catalog_TextConfig_clone(const moq_hang_catalog_TextConfig *self, std_status *status);
 bool moq_hang_catalog_TextConfig_eq(const moq_hang_catalog_TextConfig *a, const moq_hang_catalog_TextConfig *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_TextConfig_debug(const moq_hang_catalog_TextConfig *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_TextConfig *moq_hang_catalog_TextConfig_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_TextConfig_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_TextConfig_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_TextConfig_broadcast_get(const moq_hang_catalog_TextConfig *self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_TextConfig_broadcast_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_TextConfig_broadcast_set(moq_hang_catalog_TextConfig *self, moq_path_Relative *value, std_status *status);
@@ -7747,12 +8042,15 @@ static inline std_ref moq_hang_catalog_Color_as_ref(const moq_hang_catalog_Color
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Color_as_mut(moq_hang_catalog_Color *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Color *moq_hang_catalog_Color_clone(const moq_hang_catalog_Color *self, std_status *status);
 bool moq_hang_catalog_Color_eq(const moq_hang_catalog_Color *a, const moq_hang_catalog_Color *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Color_debug(const moq_hang_catalog_Color *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Color *moq_hang_catalog_Color_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Color_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Color_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Color *moq_hang_catalog_Color_default(void);
 moq_option_u8 moq_hang_catalog_Color_primaries_get(const moq_hang_catalog_Color *self, std_status *status);
 moq_option_u8 moq_hang_catalog_Color_primaries_get_ref(std_ref self, std_status *status);
@@ -7785,12 +8083,15 @@ static inline std_ref moq_hang_catalog_Projection_as_ref(const moq_hang_catalog_
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Projection_as_mut(moq_hang_catalog_Projection *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Projection *moq_hang_catalog_Projection_clone(const moq_hang_catalog_Projection *self, std_status *status);
 bool moq_hang_catalog_Projection_eq(const moq_hang_catalog_Projection *a, const moq_hang_catalog_Projection *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Projection_debug(const moq_hang_catalog_Projection *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Projection *moq_hang_catalog_Projection_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Projection_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Projection_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Projection *moq_hang_catalog_Projection_default(void);
 void moq_hang_catalog_Video_free(moq_hang_catalog_Video *self);
 void moq_hang_catalog_Video_drop(moq_hang_catalog_Video *self, std_status *status);
@@ -7799,12 +8100,15 @@ static inline std_ref moq_hang_catalog_Video_as_ref(const moq_hang_catalog_Video
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_Video_as_mut(moq_hang_catalog_Video *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_Video *moq_hang_catalog_Video_clone(const moq_hang_catalog_Video *self, std_status *status);
 bool moq_hang_catalog_Video_eq(const moq_hang_catalog_Video *a, const moq_hang_catalog_Video *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Video_debug(const moq_hang_catalog_Video *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_Video *moq_hang_catalog_Video_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_Video_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_Video_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Video *moq_hang_catalog_Video_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_renditions_get(const moq_hang_catalog_Video *self, std_status *status);
 moq_vec_tuple_string_hang_catalog_VideoConfig moq_hang_catalog_Video_renditions_get_ref(std_ref self, std_status *status);
@@ -7843,12 +8147,15 @@ static inline std_ref moq_hang_catalog_VideoProperties_as_ref(const moq_hang_cat
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_VideoProperties_as_mut(moq_hang_catalog_VideoProperties *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_VideoProperties *moq_hang_catalog_VideoProperties_clone(const moq_hang_catalog_VideoProperties *self, std_status *status);
 bool moq_hang_catalog_VideoProperties_eq(const moq_hang_catalog_VideoProperties *a, const moq_hang_catalog_VideoProperties *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_VideoProperties_debug(const moq_hang_catalog_VideoProperties *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_VideoProperties *moq_hang_catalog_VideoProperties_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_VideoProperties_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_VideoProperties_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_VideoProperties *moq_hang_catalog_VideoProperties_default(void);
 moq_option_hang_catalog_Display moq_hang_catalog_VideoProperties_display_get(const moq_hang_catalog_VideoProperties *self, std_status *status);
 moq_option_hang_catalog_Display moq_hang_catalog_VideoProperties_display_get_ref(std_ref self, std_status *status);
@@ -7869,12 +8176,15 @@ static inline std_ref moq_hang_catalog_VideoConfig_as_ref(const moq_hang_catalog
 	return borrowed;
 }
 static inline std_ref moq_hang_catalog_VideoConfig_as_mut(moq_hang_catalog_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_hang_catalog_VideoConfig *moq_hang_catalog_VideoConfig_clone(const moq_hang_catalog_VideoConfig *self, std_status *status);
 bool moq_hang_catalog_VideoConfig_eq(const moq_hang_catalog_VideoConfig *a, const moq_hang_catalog_VideoConfig *b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_VideoConfig_debug(const moq_hang_catalog_VideoConfig *self, std_status *status);
+MOQ_MUST_USE moq_hang_catalog_VideoConfig *moq_hang_catalog_VideoConfig_clone_ref(std_ref self, std_status *status);
+bool moq_hang_catalog_VideoConfig_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_hang_catalog_VideoConfig_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_VideoConfig_broadcast_get(const moq_hang_catalog_VideoConfig *self, std_status *status);
 MOQ_MUST_USE moq_path_Relative *moq_hang_catalog_VideoConfig_broadcast_get_ref(std_ref self, std_status *status);
 void moq_hang_catalog_VideoConfig_broadcast_set(moq_hang_catalog_VideoConfig *self, moq_path_Relative *value, std_status *status);
@@ -7973,7 +8283,7 @@ static inline std_ref moq_mux_catalog_Consumer_as_ref(const moq_mux_catalog_Cons
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Consumer_as_mut(moq_mux_catalog_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_mux_catalog_Consumer_new_future moq_mux_catalog_Consumer_new_future;
@@ -7987,7 +8297,7 @@ static inline std_ref moq_mux_catalog_Consumer_Extra_as_ref(const moq_mux_catalo
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Consumer_Extra_as_mut(moq_mux_catalog_Consumer_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_mux_catalog_Consumer_Extra_new_future moq_mux_catalog_Consumer_Extra_new_future;
@@ -8001,7 +8311,7 @@ static inline std_ref moq_mux_catalog_Consumer_Ext_as_ref(const moq_mux_catalog_
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Consumer_Ext_as_mut(moq_mux_catalog_Consumer_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_mux_catalog_Consumer_Ext_new_future moq_mux_catalog_Consumer_Ext_new_future;
@@ -8016,12 +8326,15 @@ static inline std_ref moq_mux_catalog_Estimate_as_ref(const moq_mux_catalog_Esti
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Estimate_as_mut(moq_mux_catalog_Estimate *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_catalog_Estimate_clone(const moq_mux_catalog_Estimate *self, std_status *status);
 bool moq_mux_catalog_Estimate_eq(const moq_mux_catalog_Estimate *a, const moq_mux_catalog_Estimate *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_catalog_Estimate_debug(const moq_mux_catalog_Estimate *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_catalog_Estimate_clone_ref(std_ref self, std_status *status);
+bool moq_mux_catalog_Estimate_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_catalog_Estimate_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Estimate *moq_mux_catalog_Estimate_default(void);
 moq_option_duration moq_mux_catalog_Estimate_jitter_get(const moq_mux_catalog_Estimate *self, std_status *status);
 moq_option_duration moq_mux_catalog_Estimate_jitter_get_ref(std_ref self, std_status *status);
@@ -8050,10 +8363,11 @@ static inline std_ref moq_mux_catalog_Config_as_ref(const moq_mux_catalog_Config
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Config_as_mut(moq_mux_catalog_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Config *moq_mux_catalog_Config_clone(const moq_mux_catalog_Config *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Config *moq_mux_catalog_Config_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Config *moq_mux_catalog_Config_default(void);
 MOQ_MUST_USE moq_mux_catalog_Config_Extra *moq_mux_catalog_Config_with_catalog_Extra(moq_mux_catalog_Config *self, moq_hang_Catalog_Extra *catalog, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Config_Ext *moq_mux_catalog_Config_with_catalog_Ext(moq_mux_catalog_Config *self, moq_hang_Catalog_Ext *catalog, std_status *status);
@@ -8068,10 +8382,11 @@ static inline std_ref moq_mux_catalog_Config_Extra_as_ref(const moq_mux_catalog_
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Config_Extra_as_mut(moq_mux_catalog_Config_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Config_Extra *moq_mux_catalog_Config_Extra_clone(const moq_mux_catalog_Config_Extra *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Config_Extra *moq_mux_catalog_Config_Extra_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Config_Extra *moq_mux_catalog_Config_Extra_with_catalog_Extra(moq_mux_catalog_Config_Extra *self, moq_hang_Catalog_Extra *catalog, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Config_Ext *moq_mux_catalog_Config_Extra_with_catalog_Ext(moq_mux_catalog_Config_Extra *self, moq_hang_Catalog_Ext *catalog, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Config *moq_mux_catalog_Config_Extra_with_catalog_unit(moq_mux_catalog_Config_Extra *self, moq_hang_Catalog *catalog, std_status *status);
@@ -8085,10 +8400,11 @@ static inline std_ref moq_mux_catalog_Config_Ext_as_ref(const moq_mux_catalog_Co
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Config_Ext_as_mut(moq_mux_catalog_Config_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Config_Ext *moq_mux_catalog_Config_Ext_clone(const moq_mux_catalog_Config_Ext *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Config_Ext *moq_mux_catalog_Config_Ext_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Config_Extra *moq_mux_catalog_Config_Ext_with_catalog_Extra(moq_mux_catalog_Config_Ext *self, moq_hang_Catalog_Extra *catalog, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Config_Ext *moq_mux_catalog_Config_Ext_with_catalog_Ext(moq_mux_catalog_Config_Ext *self, moq_hang_Catalog_Ext *catalog, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Config *moq_mux_catalog_Config_Ext_with_catalog_unit(moq_mux_catalog_Config_Ext *self, moq_hang_Catalog *catalog, std_status *status);
@@ -8192,10 +8508,11 @@ static inline std_ref moq_mux_catalog_Producer_as_ref(const moq_mux_catalog_Prod
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Producer_as_mut(moq_mux_catalog_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Producer *moq_mux_catalog_Producer_clone(const moq_mux_catalog_Producer *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Producer *moq_mux_catalog_Producer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Config *config, moq_mux_catalog_Producer **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_new_ref(std_ref broadcast, moq_mux_catalog_Config *config, moq_mux_catalog_Producer **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Producer_track_info(const moq_mux_catalog_Producer *self, int8_t priority, std_status *status);
@@ -8344,10 +8661,11 @@ static inline std_ref moq_mux_catalog_Producer_Extra_as_ref(const moq_mux_catalo
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Producer_Extra_as_mut(moq_mux_catalog_Producer_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Producer_Extra *moq_mux_catalog_Producer_Extra_clone(const moq_mux_catalog_Producer_Extra *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Producer_Extra *moq_mux_catalog_Producer_Extra_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Extra_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Config_Extra *config, moq_mux_catalog_Producer_Extra **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Extra_new_ref(std_ref broadcast, moq_mux_catalog_Config_Extra *config, moq_mux_catalog_Producer_Extra **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Producer_Extra_track_info(const moq_mux_catalog_Producer_Extra *self, int8_t priority, std_status *status);
@@ -8496,10 +8814,11 @@ static inline std_ref moq_mux_catalog_Producer_Ext_as_ref(const moq_mux_catalog_
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Producer_Ext_as_mut(moq_mux_catalog_Producer_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Producer_Ext *moq_mux_catalog_Producer_Ext_clone(const moq_mux_catalog_Producer_Ext *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Producer_Ext *moq_mux_catalog_Producer_Ext_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Ext_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Config_Ext *config, moq_mux_catalog_Producer_Ext **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Producer_Ext_new_ref(std_ref broadcast, moq_mux_catalog_Config_Ext *config, moq_mux_catalog_Producer_Ext **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Producer_Ext_track_info(const moq_mux_catalog_Producer_Ext *self, int8_t priority, std_status *status);
@@ -8648,10 +8967,11 @@ static inline std_ref moq_mux_catalog_Timebase_as_ref(const moq_mux_catalog_Time
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Timebase_as_mut(moq_mux_catalog_Timebase *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Timebase *moq_mux_catalog_Timebase_clone(const moq_mux_catalog_Timebase *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Timebase *moq_mux_catalog_Timebase_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_place(const moq_mux_catalog_Timebase *self, moq_Timestamp pts, moq_clock_Wall wall, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_place_ref(std_ref self, moq_Timestamp pts, moq_clock_Wall wall, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_shift(const moq_mux_catalog_Timebase *self, moq_Timestamp pts, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
@@ -8663,10 +8983,11 @@ static inline std_ref moq_mux_catalog_Timebase_Extra_as_ref(const moq_mux_catalo
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Timebase_Extra_as_mut(moq_mux_catalog_Timebase_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Timebase_Extra *moq_mux_catalog_Timebase_Extra_clone(const moq_mux_catalog_Timebase_Extra *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Timebase_Extra *moq_mux_catalog_Timebase_Extra_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_Extra_place(const moq_mux_catalog_Timebase_Extra *self, moq_Timestamp pts, moq_clock_Wall wall, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_Extra_place_ref(std_ref self, moq_Timestamp pts, moq_clock_Wall wall, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_Extra_shift(const moq_mux_catalog_Timebase_Extra *self, moq_Timestamp pts, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
@@ -8678,10 +8999,11 @@ static inline std_ref moq_mux_catalog_Timebase_Ext_as_ref(const moq_mux_catalog_
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Timebase_Ext_as_mut(moq_mux_catalog_Timebase_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Timebase_Ext *moq_mux_catalog_Timebase_Ext_clone(const moq_mux_catalog_Timebase_Ext *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Timebase_Ext *moq_mux_catalog_Timebase_Ext_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_Ext_place(const moq_mux_catalog_Timebase_Ext *self, moq_Timestamp pts, moq_clock_Wall wall, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_Ext_place_ref(std_ref self, moq_Timestamp pts, moq_clock_Wall wall, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_catalog_Timebase_Ext_shift(const moq_mux_catalog_Timebase_Ext *self, moq_Timestamp pts, moq_Timestamp *out, moq_mux_Error **err, std_status *status);
@@ -8693,10 +9015,11 @@ static inline std_ref moq_mux_catalog_Reserved_as_ref(const moq_mux_catalog_Rese
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Reserved_as_mut(moq_mux_catalog_Reserved *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Reserved *moq_mux_catalog_Reserved_clone(const moq_mux_catalog_Reserved *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Reserved *moq_mux_catalog_Reserved_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Reserved *moq_mux_catalog_Reserved_with_interval(moq_mux_catalog_Reserved *self, moq_option_duration interval, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Reserved_track_info(const moq_mux_catalog_Reserved *self, int8_t priority, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Reserved_track_info_ref(std_ref self, int8_t priority, std_status *status);
@@ -8805,10 +9128,11 @@ static inline std_ref moq_mux_catalog_Reserved_Extra_as_ref(const moq_mux_catalo
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Reserved_Extra_as_mut(moq_mux_catalog_Reserved_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Reserved_Extra *moq_mux_catalog_Reserved_Extra_clone(const moq_mux_catalog_Reserved_Extra *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Reserved_Extra *moq_mux_catalog_Reserved_Extra_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Reserved_Extra *moq_mux_catalog_Reserved_Extra_with_interval(moq_mux_catalog_Reserved_Extra *self, moq_option_duration interval, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Reserved_Extra_track_info(const moq_mux_catalog_Reserved_Extra *self, int8_t priority, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Reserved_Extra_track_info_ref(std_ref self, int8_t priority, std_status *status);
@@ -8917,10 +9241,11 @@ static inline std_ref moq_mux_catalog_Reserved_Ext_as_ref(const moq_mux_catalog_
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_Reserved_Ext_as_mut(moq_mux_catalog_Reserved_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_Reserved_Ext *moq_mux_catalog_Reserved_Ext_clone(const moq_mux_catalog_Reserved_Ext *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_Reserved_Ext *moq_mux_catalog_Reserved_Ext_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Reserved_Ext *moq_mux_catalog_Reserved_Ext_with_interval(moq_mux_catalog_Reserved_Ext *self, moq_option_duration interval, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Reserved_Ext_track_info(const moq_mux_catalog_Reserved_Ext *self, int8_t priority, std_status *status);
 MOQ_MUST_USE moq_track_Info *moq_mux_catalog_Reserved_Ext_track_info_ref(std_ref self, int8_t priority, std_status *status);
@@ -9029,12 +9354,15 @@ static inline std_ref moq_mux_catalog_VideoHint_as_ref(const moq_mux_catalog_Vid
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_VideoHint_as_mut(moq_mux_catalog_VideoHint *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_VideoHint *moq_mux_catalog_VideoHint_clone(const moq_mux_catalog_VideoHint *self, std_status *status);
 bool moq_mux_catalog_VideoHint_eq(const moq_mux_catalog_VideoHint *a, const moq_mux_catalog_VideoHint *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_catalog_VideoHint_debug(const moq_mux_catalog_VideoHint *self, std_status *status);
+MOQ_MUST_USE moq_mux_catalog_VideoHint *moq_mux_catalog_VideoHint_clone_ref(std_ref self, std_status *status);
+bool moq_mux_catalog_VideoHint_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_catalog_VideoHint_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_VideoHint *moq_mux_catalog_VideoHint_default(void);
 MOQ_MUST_USE moq_option_hang_catalog_VideoCodec moq_mux_catalog_VideoHint_codec_get(const moq_mux_catalog_VideoHint *self, std_status *status);
 moq_option_hang_catalog_VideoCodec moq_mux_catalog_VideoHint_codec_get_ref(std_ref self, std_status *status);
@@ -9101,11 +9429,13 @@ static inline std_ref moq_mux_container_Read_as_ref(const moq_mux_container_Read
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Read_as_mut(moq_mux_container_Read *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Read *moq_mux_container_Read_clone(const moq_mux_container_Read *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_Read_debug(const moq_mux_container_Read *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_Read *moq_mux_container_Read_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_Read_debug_ref(std_ref self, std_status *status);
 void moq_mux_container_Consumer_hang_Wire_free(moq_mux_container_Consumer_hang_Wire *self);
 void moq_mux_container_Consumer_hang_Wire_drop(moq_mux_container_Consumer_hang_Wire *self, std_status *status);
 static inline std_ref moq_mux_container_Consumer_hang_Wire_as_ref(const moq_mux_container_Consumer_hang_Wire *self) {
@@ -9113,7 +9443,7 @@ static inline std_ref moq_mux_container_Consumer_hang_Wire_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Consumer_hang_Wire_as_mut(moq_mux_container_Consumer_hang_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Consumer_hang_Wire *moq_mux_container_Consumer_hang_Wire_new(moq_track_Subscriber *track, moq_mux_catalog_hang_Wire *format, std_status *status);
@@ -9137,7 +9467,7 @@ static inline std_ref moq_mux_container_Consumer_cts_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Consumer_cts_Wire_as_mut(moq_mux_container_Consumer_cts_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Consumer_cts_Wire *moq_mux_container_Consumer_cts_Wire_new(moq_track_Subscriber *track, moq_mux_container_cts_Wire format, std_status *status);
@@ -9161,7 +9491,7 @@ static inline std_ref moq_mux_container_Consumer_fmp4_Wire_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Consumer_fmp4_Wire_as_mut(moq_mux_container_Consumer_fmp4_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Consumer_fmp4_Wire *moq_mux_container_Consumer_fmp4_Wire_new(moq_track_Subscriber *track, moq_mux_container_fmp4_Wire *format, std_status *status);
@@ -9185,7 +9515,7 @@ static inline std_ref moq_mux_container_Consumer_legacy_Wire_as_ref(const moq_mu
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Consumer_legacy_Wire_as_mut(moq_mux_container_Consumer_legacy_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Consumer_legacy_Wire *moq_mux_container_Consumer_legacy_Wire_new(moq_track_Subscriber *track, moq_mux_container_legacy_Wire format, std_status *status);
@@ -9209,7 +9539,7 @@ static inline std_ref moq_mux_container_Consumer_loc_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Consumer_loc_Wire_as_mut(moq_mux_container_Consumer_loc_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Consumer_loc_Wire *moq_mux_container_Consumer_loc_Wire_new(moq_track_Subscriber *track, moq_mux_container_loc_Wire format, std_status *status);
@@ -9233,7 +9563,7 @@ static inline std_ref moq_mux_container_Consumer_raw_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Consumer_raw_Wire_as_mut(moq_mux_container_Consumer_raw_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Consumer_raw_Wire *moq_mux_container_Consumer_raw_Wire_new(moq_track_Subscriber *track, moq_mux_container_raw_Wire format, std_status *status);
@@ -9257,7 +9587,7 @@ static inline std_ref moq_mux_container_GroupConsumer_hang_Wire_as_ref(const moq
 	return borrowed;
 }
 static inline std_ref moq_mux_container_GroupConsumer_hang_Wire_as_mut(moq_mux_container_GroupConsumer_hang_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_GroupConsumer_hang_Wire *moq_mux_container_GroupConsumer_hang_Wire_new(moq_group_Consumer *group, moq_mux_catalog_hang_Wire *format, std_status *status);
@@ -9275,7 +9605,7 @@ static inline std_ref moq_mux_container_GroupConsumer_cts_Wire_as_ref(const moq_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_GroupConsumer_cts_Wire_as_mut(moq_mux_container_GroupConsumer_cts_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_GroupConsumer_cts_Wire *moq_mux_container_GroupConsumer_cts_Wire_new(moq_group_Consumer *group, moq_mux_container_cts_Wire format, std_status *status);
@@ -9293,7 +9623,7 @@ static inline std_ref moq_mux_container_GroupConsumer_fmp4_Wire_as_ref(const moq
 	return borrowed;
 }
 static inline std_ref moq_mux_container_GroupConsumer_fmp4_Wire_as_mut(moq_mux_container_GroupConsumer_fmp4_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_GroupConsumer_fmp4_Wire *moq_mux_container_GroupConsumer_fmp4_Wire_new(moq_group_Consumer *group, moq_mux_container_fmp4_Wire *format, std_status *status);
@@ -9311,7 +9641,7 @@ static inline std_ref moq_mux_container_GroupConsumer_legacy_Wire_as_ref(const m
 	return borrowed;
 }
 static inline std_ref moq_mux_container_GroupConsumer_legacy_Wire_as_mut(moq_mux_container_GroupConsumer_legacy_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_GroupConsumer_legacy_Wire *moq_mux_container_GroupConsumer_legacy_Wire_new(moq_group_Consumer *group, moq_mux_container_legacy_Wire format, std_status *status);
@@ -9329,7 +9659,7 @@ static inline std_ref moq_mux_container_GroupConsumer_loc_Wire_as_ref(const moq_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_GroupConsumer_loc_Wire_as_mut(moq_mux_container_GroupConsumer_loc_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_GroupConsumer_loc_Wire *moq_mux_container_GroupConsumer_loc_Wire_new(moq_group_Consumer *group, moq_mux_container_loc_Wire format, std_status *status);
@@ -9347,7 +9677,7 @@ static inline std_ref moq_mux_container_GroupConsumer_raw_Wire_as_ref(const moq_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_GroupConsumer_raw_Wire_as_mut(moq_mux_container_GroupConsumer_raw_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_GroupConsumer_raw_Wire *moq_mux_container_GroupConsumer_raw_Wire_new(moq_group_Consumer *group, moq_mux_container_raw_Wire format, std_status *status);
@@ -9376,7 +9706,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_AudioConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_hang_Wire_AudioConfig_as_mut(moq_mux_container_Finished_hang_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_AudioConfig_name(const moq_mux_container_Finished_hang_Wire_AudioConfig *self, std_status *status);
@@ -9397,7 +9727,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_BinaryConfig_as_ref(c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_hang_Wire_BinaryConfig_as_mut(moq_mux_container_Finished_hang_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_BinaryConfig_name(const moq_mux_container_Finished_hang_Wire_BinaryConfig *self, std_status *status);
@@ -9418,7 +9748,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_JsonConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_hang_Wire_JsonConfig_as_mut(moq_mux_container_Finished_hang_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_JsonConfig_name(const moq_mux_container_Finished_hang_Wire_JsonConfig *self, std_status *status);
@@ -9439,7 +9769,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_TextConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_hang_Wire_TextConfig_as_mut(moq_mux_container_Finished_hang_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_TextConfig_name(const moq_mux_container_Finished_hang_Wire_TextConfig *self, std_status *status);
@@ -9460,7 +9790,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_VideoConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_hang_Wire_VideoConfig_as_mut(moq_mux_container_Finished_hang_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_VideoConfig_name(const moq_mux_container_Finished_hang_Wire_VideoConfig *self, std_status *status);
@@ -9481,7 +9811,7 @@ static inline std_ref moq_mux_container_Finished_hang_Wire_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_hang_Wire_as_mut(moq_mux_container_Finished_hang_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_hang_Wire_name(const moq_mux_container_Finished_hang_Wire *self, std_status *status);
@@ -9502,7 +9832,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_AudioConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_cts_Wire_AudioConfig_as_mut(moq_mux_container_Finished_cts_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_AudioConfig_name(const moq_mux_container_Finished_cts_Wire_AudioConfig *self, std_status *status);
@@ -9523,7 +9853,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_BinaryConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_cts_Wire_BinaryConfig_as_mut(moq_mux_container_Finished_cts_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_BinaryConfig_name(const moq_mux_container_Finished_cts_Wire_BinaryConfig *self, std_status *status);
@@ -9544,7 +9874,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_JsonConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_cts_Wire_JsonConfig_as_mut(moq_mux_container_Finished_cts_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_JsonConfig_name(const moq_mux_container_Finished_cts_Wire_JsonConfig *self, std_status *status);
@@ -9565,7 +9895,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_TextConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_cts_Wire_TextConfig_as_mut(moq_mux_container_Finished_cts_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_TextConfig_name(const moq_mux_container_Finished_cts_Wire_TextConfig *self, std_status *status);
@@ -9586,7 +9916,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_VideoConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_cts_Wire_VideoConfig_as_mut(moq_mux_container_Finished_cts_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_VideoConfig_name(const moq_mux_container_Finished_cts_Wire_VideoConfig *self, std_status *status);
@@ -9607,7 +9937,7 @@ static inline std_ref moq_mux_container_Finished_cts_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_cts_Wire_as_mut(moq_mux_container_Finished_cts_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_cts_Wire_name(const moq_mux_container_Finished_cts_Wire *self, std_status *status);
@@ -9628,7 +9958,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_AudioConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_fmp4_Wire_AudioConfig_as_mut(moq_mux_container_Finished_fmp4_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_AudioConfig_name(const moq_mux_container_Finished_fmp4_Wire_AudioConfig *self, std_status *status);
@@ -9649,7 +9979,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_BinaryConfig_as_ref(c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_fmp4_Wire_BinaryConfig_as_mut(moq_mux_container_Finished_fmp4_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_BinaryConfig_name(const moq_mux_container_Finished_fmp4_Wire_BinaryConfig *self, std_status *status);
@@ -9670,7 +10000,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_JsonConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_fmp4_Wire_JsonConfig_as_mut(moq_mux_container_Finished_fmp4_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_JsonConfig_name(const moq_mux_container_Finished_fmp4_Wire_JsonConfig *self, std_status *status);
@@ -9691,7 +10021,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_TextConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_fmp4_Wire_TextConfig_as_mut(moq_mux_container_Finished_fmp4_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_TextConfig_name(const moq_mux_container_Finished_fmp4_Wire_TextConfig *self, std_status *status);
@@ -9712,7 +10042,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_VideoConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_fmp4_Wire_VideoConfig_as_mut(moq_mux_container_Finished_fmp4_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_VideoConfig_name(const moq_mux_container_Finished_fmp4_Wire_VideoConfig *self, std_status *status);
@@ -9733,7 +10063,7 @@ static inline std_ref moq_mux_container_Finished_fmp4_Wire_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_fmp4_Wire_as_mut(moq_mux_container_Finished_fmp4_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_fmp4_Wire_name(const moq_mux_container_Finished_fmp4_Wire *self, std_status *status);
@@ -9754,7 +10084,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_AudioConfig_as_ref(
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_legacy_Wire_AudioConfig_as_mut(moq_mux_container_Finished_legacy_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_AudioConfig_name(const moq_mux_container_Finished_legacy_Wire_AudioConfig *self, std_status *status);
@@ -9775,7 +10105,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_BinaryConfig_as_ref
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_legacy_Wire_BinaryConfig_as_mut(moq_mux_container_Finished_legacy_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_BinaryConfig_name(const moq_mux_container_Finished_legacy_Wire_BinaryConfig *self, std_status *status);
@@ -9796,7 +10126,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_JsonConfig_as_ref(c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_legacy_Wire_JsonConfig_as_mut(moq_mux_container_Finished_legacy_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_JsonConfig_name(const moq_mux_container_Finished_legacy_Wire_JsonConfig *self, std_status *status);
@@ -9817,7 +10147,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_TextConfig_as_ref(c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_legacy_Wire_TextConfig_as_mut(moq_mux_container_Finished_legacy_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_TextConfig_name(const moq_mux_container_Finished_legacy_Wire_TextConfig *self, std_status *status);
@@ -9838,7 +10168,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_VideoConfig_as_ref(
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_legacy_Wire_VideoConfig_as_mut(moq_mux_container_Finished_legacy_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_VideoConfig_name(const moq_mux_container_Finished_legacy_Wire_VideoConfig *self, std_status *status);
@@ -9859,7 +10189,7 @@ static inline std_ref moq_mux_container_Finished_legacy_Wire_as_ref(const moq_mu
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_legacy_Wire_as_mut(moq_mux_container_Finished_legacy_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_legacy_Wire_name(const moq_mux_container_Finished_legacy_Wire *self, std_status *status);
@@ -9880,7 +10210,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_AudioConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_loc_Wire_AudioConfig_as_mut(moq_mux_container_Finished_loc_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_AudioConfig_name(const moq_mux_container_Finished_loc_Wire_AudioConfig *self, std_status *status);
@@ -9901,7 +10231,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_BinaryConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_loc_Wire_BinaryConfig_as_mut(moq_mux_container_Finished_loc_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_BinaryConfig_name(const moq_mux_container_Finished_loc_Wire_BinaryConfig *self, std_status *status);
@@ -9922,7 +10252,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_JsonConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_loc_Wire_JsonConfig_as_mut(moq_mux_container_Finished_loc_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_JsonConfig_name(const moq_mux_container_Finished_loc_Wire_JsonConfig *self, std_status *status);
@@ -9943,7 +10273,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_TextConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_loc_Wire_TextConfig_as_mut(moq_mux_container_Finished_loc_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_TextConfig_name(const moq_mux_container_Finished_loc_Wire_TextConfig *self, std_status *status);
@@ -9964,7 +10294,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_VideoConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_loc_Wire_VideoConfig_as_mut(moq_mux_container_Finished_loc_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_VideoConfig_name(const moq_mux_container_Finished_loc_Wire_VideoConfig *self, std_status *status);
@@ -9985,7 +10315,7 @@ static inline std_ref moq_mux_container_Finished_loc_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_loc_Wire_as_mut(moq_mux_container_Finished_loc_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_loc_Wire_name(const moq_mux_container_Finished_loc_Wire *self, std_status *status);
@@ -10006,7 +10336,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_AudioConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_raw_Wire_AudioConfig_as_mut(moq_mux_container_Finished_raw_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_AudioConfig_name(const moq_mux_container_Finished_raw_Wire_AudioConfig *self, std_status *status);
@@ -10027,7 +10357,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_BinaryConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_raw_Wire_BinaryConfig_as_mut(moq_mux_container_Finished_raw_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_BinaryConfig_name(const moq_mux_container_Finished_raw_Wire_BinaryConfig *self, std_status *status);
@@ -10048,7 +10378,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_JsonConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_raw_Wire_JsonConfig_as_mut(moq_mux_container_Finished_raw_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_JsonConfig_name(const moq_mux_container_Finished_raw_Wire_JsonConfig *self, std_status *status);
@@ -10069,7 +10399,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_TextConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_raw_Wire_TextConfig_as_mut(moq_mux_container_Finished_raw_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_TextConfig_name(const moq_mux_container_Finished_raw_Wire_TextConfig *self, std_status *status);
@@ -10090,7 +10420,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_VideoConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_raw_Wire_VideoConfig_as_mut(moq_mux_container_Finished_raw_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_VideoConfig_name(const moq_mux_container_Finished_raw_Wire_VideoConfig *self, std_status *status);
@@ -10111,7 +10441,7 @@ static inline std_ref moq_mux_container_Finished_raw_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Finished_raw_Wire_as_mut(moq_mux_container_Finished_raw_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_Finished_raw_Wire_name(const moq_mux_container_Finished_raw_Wire *self, std_status *status);
@@ -10276,7 +10606,7 @@ static inline std_ref moq_mux_container_Producer_hang_Wire_AudioConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_hang_Wire_AudioConfig_as_mut(moq_mux_container_Producer_hang_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_AudioConfig_set(moq_mux_container_Producer_hang_Wire_AudioConfig *self, moq_hang_catalog_AudioConfig *config, moq_mux_Error **err, std_status *status);
@@ -10355,7 +10685,7 @@ static inline std_ref moq_mux_container_Producer_hang_Wire_BinaryConfig_as_ref(c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_hang_Wire_BinaryConfig_as_mut(moq_mux_container_Producer_hang_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_BinaryConfig_set(moq_mux_container_Producer_hang_Wire_BinaryConfig *self, moq_hang_catalog_BinaryConfig *config, moq_mux_Error **err, std_status *status);
@@ -10434,7 +10764,7 @@ static inline std_ref moq_mux_container_Producer_hang_Wire_JsonConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_hang_Wire_JsonConfig_as_mut(moq_mux_container_Producer_hang_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_JsonConfig_set(moq_mux_container_Producer_hang_Wire_JsonConfig *self, moq_hang_catalog_JsonConfig *config, moq_mux_Error **err, std_status *status);
@@ -10513,7 +10843,7 @@ static inline std_ref moq_mux_container_Producer_hang_Wire_TextConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_hang_Wire_TextConfig_as_mut(moq_mux_container_Producer_hang_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_TextConfig_set(moq_mux_container_Producer_hang_Wire_TextConfig *self, moq_hang_catalog_TextConfig *config, moq_mux_Error **err, std_status *status);
@@ -10592,7 +10922,7 @@ static inline std_ref moq_mux_container_Producer_hang_Wire_VideoConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_hang_Wire_VideoConfig_as_mut(moq_mux_container_Producer_hang_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_hang_Wire_VideoConfig_set(moq_mux_container_Producer_hang_Wire_VideoConfig *self, moq_hang_catalog_VideoConfig *config, moq_mux_Error **err, std_status *status);
@@ -10671,7 +11001,7 @@ static inline std_ref moq_mux_container_Producer_hang_Wire_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_hang_Wire_as_mut(moq_mux_container_Producer_hang_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Producer_hang_Wire *moq_mux_container_Producer_hang_Wire_new(moq_track_Producer *track, moq_mux_catalog_hang_Wire *container, std_status *status);
@@ -10751,7 +11081,7 @@ static inline std_ref moq_mux_container_Producer_cts_Wire_AudioConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_cts_Wire_AudioConfig_as_mut(moq_mux_container_Producer_cts_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_AudioConfig_set(moq_mux_container_Producer_cts_Wire_AudioConfig *self, moq_hang_catalog_AudioConfig *config, moq_mux_Error **err, std_status *status);
@@ -10830,7 +11160,7 @@ static inline std_ref moq_mux_container_Producer_cts_Wire_BinaryConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_cts_Wire_BinaryConfig_as_mut(moq_mux_container_Producer_cts_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_BinaryConfig_set(moq_mux_container_Producer_cts_Wire_BinaryConfig *self, moq_hang_catalog_BinaryConfig *config, moq_mux_Error **err, std_status *status);
@@ -10909,7 +11239,7 @@ static inline std_ref moq_mux_container_Producer_cts_Wire_JsonConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_cts_Wire_JsonConfig_as_mut(moq_mux_container_Producer_cts_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_JsonConfig_set(moq_mux_container_Producer_cts_Wire_JsonConfig *self, moq_hang_catalog_JsonConfig *config, moq_mux_Error **err, std_status *status);
@@ -10988,7 +11318,7 @@ static inline std_ref moq_mux_container_Producer_cts_Wire_TextConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_cts_Wire_TextConfig_as_mut(moq_mux_container_Producer_cts_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_TextConfig_set(moq_mux_container_Producer_cts_Wire_TextConfig *self, moq_hang_catalog_TextConfig *config, moq_mux_Error **err, std_status *status);
@@ -11067,7 +11397,7 @@ static inline std_ref moq_mux_container_Producer_cts_Wire_VideoConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_cts_Wire_VideoConfig_as_mut(moq_mux_container_Producer_cts_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_cts_Wire_VideoConfig_set(moq_mux_container_Producer_cts_Wire_VideoConfig *self, moq_hang_catalog_VideoConfig *config, moq_mux_Error **err, std_status *status);
@@ -11146,7 +11476,7 @@ static inline std_ref moq_mux_container_Producer_cts_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_cts_Wire_as_mut(moq_mux_container_Producer_cts_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Producer_cts_Wire *moq_mux_container_Producer_cts_Wire_new(moq_track_Producer *track, moq_mux_container_cts_Wire container, std_status *status);
@@ -11226,7 +11556,7 @@ static inline std_ref moq_mux_container_Producer_fmp4_Wire_AudioConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_fmp4_Wire_AudioConfig_as_mut(moq_mux_container_Producer_fmp4_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_AudioConfig_set(moq_mux_container_Producer_fmp4_Wire_AudioConfig *self, moq_hang_catalog_AudioConfig *config, moq_mux_Error **err, std_status *status);
@@ -11305,7 +11635,7 @@ static inline std_ref moq_mux_container_Producer_fmp4_Wire_BinaryConfig_as_ref(c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_fmp4_Wire_BinaryConfig_as_mut(moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_BinaryConfig_set(moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self, moq_hang_catalog_BinaryConfig *config, moq_mux_Error **err, std_status *status);
@@ -11384,7 +11714,7 @@ static inline std_ref moq_mux_container_Producer_fmp4_Wire_JsonConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_fmp4_Wire_JsonConfig_as_mut(moq_mux_container_Producer_fmp4_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_JsonConfig_set(moq_mux_container_Producer_fmp4_Wire_JsonConfig *self, moq_hang_catalog_JsonConfig *config, moq_mux_Error **err, std_status *status);
@@ -11463,7 +11793,7 @@ static inline std_ref moq_mux_container_Producer_fmp4_Wire_TextConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_fmp4_Wire_TextConfig_as_mut(moq_mux_container_Producer_fmp4_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_TextConfig_set(moq_mux_container_Producer_fmp4_Wire_TextConfig *self, moq_hang_catalog_TextConfig *config, moq_mux_Error **err, std_status *status);
@@ -11542,7 +11872,7 @@ static inline std_ref moq_mux_container_Producer_fmp4_Wire_VideoConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_fmp4_Wire_VideoConfig_as_mut(moq_mux_container_Producer_fmp4_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_fmp4_Wire_VideoConfig_set(moq_mux_container_Producer_fmp4_Wire_VideoConfig *self, moq_hang_catalog_VideoConfig *config, moq_mux_Error **err, std_status *status);
@@ -11621,7 +11951,7 @@ static inline std_ref moq_mux_container_Producer_fmp4_Wire_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_fmp4_Wire_as_mut(moq_mux_container_Producer_fmp4_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire *moq_mux_container_Producer_fmp4_Wire_new(moq_track_Producer *track, moq_mux_container_fmp4_Wire *container, std_status *status);
@@ -11701,7 +12031,7 @@ static inline std_ref moq_mux_container_Producer_legacy_Wire_AudioConfig_as_ref(
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_legacy_Wire_AudioConfig_as_mut(moq_mux_container_Producer_legacy_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_AudioConfig_set(moq_mux_container_Producer_legacy_Wire_AudioConfig *self, moq_hang_catalog_AudioConfig *config, moq_mux_Error **err, std_status *status);
@@ -11780,7 +12110,7 @@ static inline std_ref moq_mux_container_Producer_legacy_Wire_BinaryConfig_as_ref
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_legacy_Wire_BinaryConfig_as_mut(moq_mux_container_Producer_legacy_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_BinaryConfig_set(moq_mux_container_Producer_legacy_Wire_BinaryConfig *self, moq_hang_catalog_BinaryConfig *config, moq_mux_Error **err, std_status *status);
@@ -11859,7 +12189,7 @@ static inline std_ref moq_mux_container_Producer_legacy_Wire_JsonConfig_as_ref(c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_legacy_Wire_JsonConfig_as_mut(moq_mux_container_Producer_legacy_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_JsonConfig_set(moq_mux_container_Producer_legacy_Wire_JsonConfig *self, moq_hang_catalog_JsonConfig *config, moq_mux_Error **err, std_status *status);
@@ -11938,7 +12268,7 @@ static inline std_ref moq_mux_container_Producer_legacy_Wire_TextConfig_as_ref(c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_legacy_Wire_TextConfig_as_mut(moq_mux_container_Producer_legacy_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_TextConfig_set(moq_mux_container_Producer_legacy_Wire_TextConfig *self, moq_hang_catalog_TextConfig *config, moq_mux_Error **err, std_status *status);
@@ -12017,7 +12347,7 @@ static inline std_ref moq_mux_container_Producer_legacy_Wire_VideoConfig_as_ref(
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_legacy_Wire_VideoConfig_as_mut(moq_mux_container_Producer_legacy_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_legacy_Wire_VideoConfig_set(moq_mux_container_Producer_legacy_Wire_VideoConfig *self, moq_hang_catalog_VideoConfig *config, moq_mux_Error **err, std_status *status);
@@ -12096,7 +12426,7 @@ static inline std_ref moq_mux_container_Producer_legacy_Wire_as_ref(const moq_mu
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_legacy_Wire_as_mut(moq_mux_container_Producer_legacy_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire *moq_mux_container_Producer_legacy_Wire_new(moq_track_Producer *track, moq_mux_container_legacy_Wire container, std_status *status);
@@ -12176,7 +12506,7 @@ static inline std_ref moq_mux_container_Producer_loc_Wire_AudioConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_loc_Wire_AudioConfig_as_mut(moq_mux_container_Producer_loc_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_AudioConfig_set(moq_mux_container_Producer_loc_Wire_AudioConfig *self, moq_hang_catalog_AudioConfig *config, moq_mux_Error **err, std_status *status);
@@ -12255,7 +12585,7 @@ static inline std_ref moq_mux_container_Producer_loc_Wire_BinaryConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_loc_Wire_BinaryConfig_as_mut(moq_mux_container_Producer_loc_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_BinaryConfig_set(moq_mux_container_Producer_loc_Wire_BinaryConfig *self, moq_hang_catalog_BinaryConfig *config, moq_mux_Error **err, std_status *status);
@@ -12334,7 +12664,7 @@ static inline std_ref moq_mux_container_Producer_loc_Wire_JsonConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_loc_Wire_JsonConfig_as_mut(moq_mux_container_Producer_loc_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_JsonConfig_set(moq_mux_container_Producer_loc_Wire_JsonConfig *self, moq_hang_catalog_JsonConfig *config, moq_mux_Error **err, std_status *status);
@@ -12413,7 +12743,7 @@ static inline std_ref moq_mux_container_Producer_loc_Wire_TextConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_loc_Wire_TextConfig_as_mut(moq_mux_container_Producer_loc_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_TextConfig_set(moq_mux_container_Producer_loc_Wire_TextConfig *self, moq_hang_catalog_TextConfig *config, moq_mux_Error **err, std_status *status);
@@ -12492,7 +12822,7 @@ static inline std_ref moq_mux_container_Producer_loc_Wire_VideoConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_loc_Wire_VideoConfig_as_mut(moq_mux_container_Producer_loc_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_loc_Wire_VideoConfig_set(moq_mux_container_Producer_loc_Wire_VideoConfig *self, moq_hang_catalog_VideoConfig *config, moq_mux_Error **err, std_status *status);
@@ -12571,7 +12901,7 @@ static inline std_ref moq_mux_container_Producer_loc_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_loc_Wire_as_mut(moq_mux_container_Producer_loc_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Producer_loc_Wire *moq_mux_container_Producer_loc_Wire_new(moq_track_Producer *track, moq_mux_container_loc_Wire container, std_status *status);
@@ -12651,7 +12981,7 @@ static inline std_ref moq_mux_container_Producer_raw_Wire_AudioConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_raw_Wire_AudioConfig_as_mut(moq_mux_container_Producer_raw_Wire_AudioConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_AudioConfig_set(moq_mux_container_Producer_raw_Wire_AudioConfig *self, moq_hang_catalog_AudioConfig *config, moq_mux_Error **err, std_status *status);
@@ -12730,7 +13060,7 @@ static inline std_ref moq_mux_container_Producer_raw_Wire_BinaryConfig_as_ref(co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_raw_Wire_BinaryConfig_as_mut(moq_mux_container_Producer_raw_Wire_BinaryConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_BinaryConfig_set(moq_mux_container_Producer_raw_Wire_BinaryConfig *self, moq_hang_catalog_BinaryConfig *config, moq_mux_Error **err, std_status *status);
@@ -12809,7 +13139,7 @@ static inline std_ref moq_mux_container_Producer_raw_Wire_JsonConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_raw_Wire_JsonConfig_as_mut(moq_mux_container_Producer_raw_Wire_JsonConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_JsonConfig_set(moq_mux_container_Producer_raw_Wire_JsonConfig *self, moq_hang_catalog_JsonConfig *config, moq_mux_Error **err, std_status *status);
@@ -12888,7 +13218,7 @@ static inline std_ref moq_mux_container_Producer_raw_Wire_TextConfig_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_raw_Wire_TextConfig_as_mut(moq_mux_container_Producer_raw_Wire_TextConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_TextConfig_set(moq_mux_container_Producer_raw_Wire_TextConfig *self, moq_hang_catalog_TextConfig *config, moq_mux_Error **err, std_status *status);
@@ -12967,7 +13297,7 @@ static inline std_ref moq_mux_container_Producer_raw_Wire_VideoConfig_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_raw_Wire_VideoConfig_as_mut(moq_mux_container_Producer_raw_Wire_VideoConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_Producer_raw_Wire_VideoConfig_set(moq_mux_container_Producer_raw_Wire_VideoConfig *self, moq_hang_catalog_VideoConfig *config, moq_mux_Error **err, std_status *status);
@@ -13046,7 +13376,7 @@ static inline std_ref moq_mux_container_Producer_raw_Wire_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_Producer_raw_Wire_as_mut(moq_mux_container_Producer_raw_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_Producer_raw_Wire *moq_mux_container_Producer_raw_Wire_new(moq_track_Producer *track, moq_mux_container_raw_Wire container, std_status *status);
@@ -13126,7 +13456,7 @@ static inline std_ref moq_mux_follow_Identities_as_ref(const moq_mux_follow_Iden
 	return borrowed;
 }
 static inline std_ref moq_mux_follow_Identities_as_mut(moq_mux_follow_Identities *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_mux_follow_Identities_next_future moq_mux_follow_Identities_next_future;
@@ -13141,7 +13471,7 @@ static inline std_ref moq_mux_import_Demuxer_as_ref(const moq_mux_import_Demuxer
 	return borrowed;
 }
 static inline std_ref moq_mux_import_Demuxer_as_mut(moq_mux_import_Demuxer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_import_Demuxer_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved *reserved, const moq_mux_import_ContainerInit *init, moq_mux_import_Demuxer **out, moq_mux_Error **err, std_status *status);
@@ -13159,7 +13489,7 @@ static inline std_ref moq_mux_import_Demuxer_Extra_as_ref(const moq_mux_import_D
 	return borrowed;
 }
 static inline std_ref moq_mux_import_Demuxer_Extra_as_mut(moq_mux_import_Demuxer_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_import_Demuxer_Extra_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Extra *reserved, const moq_mux_import_ContainerInit_Extra *init, moq_mux_import_Demuxer_Extra **out, moq_mux_Error **err, std_status *status);
@@ -13177,7 +13507,7 @@ static inline std_ref moq_mux_import_Demuxer_Ext_as_ref(const moq_mux_import_Dem
 	return borrowed;
 }
 static inline std_ref moq_mux_import_Demuxer_Ext_as_mut(moq_mux_import_Demuxer_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_import_Demuxer_Ext_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Ext *reserved, const moq_mux_import_ContainerInit_Ext *init, moq_mux_import_Demuxer_Ext **out, moq_mux_Error **err, std_status *status);
@@ -13195,12 +13525,15 @@ static inline std_ref moq_mux_import_AudioInit_as_ref(const moq_mux_import_Audio
 	return borrowed;
 }
 static inline std_ref moq_mux_import_AudioInit_as_mut(moq_mux_import_AudioInit *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_import_AudioInit *moq_mux_import_AudioInit_clone(const moq_mux_import_AudioInit *self, std_status *status);
 bool moq_mux_import_AudioInit_eq(const moq_mux_import_AudioInit *a, const moq_mux_import_AudioInit *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_AudioInit_debug(const moq_mux_import_AudioInit *self, std_status *status);
+MOQ_MUST_USE moq_mux_import_AudioInit *moq_mux_import_AudioInit_clone_ref(std_ref self, std_status *status);
+bool moq_mux_import_AudioInit_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_import_AudioInit_debug_ref(std_ref self, std_status *status);
 moq_mux_import_AudioFormat moq_mux_import_AudioInit_format_get(const moq_mux_import_AudioInit *self, std_status *status);
 moq_mux_import_AudioFormat moq_mux_import_AudioInit_format_get_ref(std_ref self, std_status *status);
 void moq_mux_import_AudioInit_format_set(moq_mux_import_AudioInit *self, moq_mux_import_AudioFormat value, std_status *status);
@@ -13229,11 +13562,13 @@ static inline std_ref moq_mux_import_ContainerInit_as_ref(const moq_mux_import_C
 	return borrowed;
 }
 static inline std_ref moq_mux_import_ContainerInit_as_mut(moq_mux_import_ContainerInit *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_import_ContainerInit *moq_mux_import_ContainerInit_clone(const moq_mux_import_ContainerInit *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_debug(const moq_mux_import_ContainerInit *self, std_status *status);
+MOQ_MUST_USE moq_mux_import_ContainerInit *moq_mux_import_ContainerInit_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_debug_ref(std_ref self, std_status *status);
 moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_format_get(const moq_mux_import_ContainerInit *self, std_status *status);
 moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_format_get_ref(std_ref self, std_status *status);
 void moq_mux_import_ContainerInit_format_set(moq_mux_import_ContainerInit *self, moq_mux_import_ContainerFormat value, std_status *status);
@@ -13255,11 +13590,13 @@ static inline std_ref moq_mux_import_ContainerInit_Extra_as_ref(const moq_mux_im
 	return borrowed;
 }
 static inline std_ref moq_mux_import_ContainerInit_Extra_as_mut(moq_mux_import_ContainerInit_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_import_ContainerInit_Extra *moq_mux_import_ContainerInit_Extra_clone(const moq_mux_import_ContainerInit_Extra *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_Extra_debug(const moq_mux_import_ContainerInit_Extra *self, std_status *status);
+MOQ_MUST_USE moq_mux_import_ContainerInit_Extra *moq_mux_import_ContainerInit_Extra_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_Extra_debug_ref(std_ref self, std_status *status);
 moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_Extra_format_get(const moq_mux_import_ContainerInit_Extra *self, std_status *status);
 moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_Extra_format_get_ref(std_ref self, std_status *status);
 void moq_mux_import_ContainerInit_Extra_format_set(moq_mux_import_ContainerInit_Extra *self, moq_mux_import_ContainerFormat value, std_status *status);
@@ -13281,11 +13618,13 @@ static inline std_ref moq_mux_import_ContainerInit_Ext_as_ref(const moq_mux_impo
 	return borrowed;
 }
 static inline std_ref moq_mux_import_ContainerInit_Ext_as_mut(moq_mux_import_ContainerInit_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_import_ContainerInit_Ext *moq_mux_import_ContainerInit_Ext_clone(const moq_mux_import_ContainerInit_Ext *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_Ext_debug(const moq_mux_import_ContainerInit_Ext *self, std_status *status);
+MOQ_MUST_USE moq_mux_import_ContainerInit_Ext *moq_mux_import_ContainerInit_Ext_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_Ext_debug_ref(std_ref self, std_status *status);
 moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_Ext_format_get(const moq_mux_import_ContainerInit_Ext *self, std_status *status);
 moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_Ext_format_get_ref(std_ref self, std_status *status);
 void moq_mux_import_ContainerInit_Ext_format_set(moq_mux_import_ContainerInit_Ext *self, moq_mux_import_ContainerFormat value, std_status *status);
@@ -13307,12 +13646,15 @@ static inline std_ref moq_mux_import_VideoInit_as_ref(const moq_mux_import_Video
 	return borrowed;
 }
 static inline std_ref moq_mux_import_VideoInit_as_mut(moq_mux_import_VideoInit *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_import_VideoInit *moq_mux_import_VideoInit_clone(const moq_mux_import_VideoInit *self, std_status *status);
 bool moq_mux_import_VideoInit_eq(const moq_mux_import_VideoInit *a, const moq_mux_import_VideoInit *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_VideoInit_debug(const moq_mux_import_VideoInit *self, std_status *status);
+MOQ_MUST_USE moq_mux_import_VideoInit *moq_mux_import_VideoInit_clone_ref(std_ref self, std_status *status);
+bool moq_mux_import_VideoInit_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_import_VideoInit_debug_ref(std_ref self, std_status *status);
 moq_mux_import_VideoFormat moq_mux_import_VideoInit_format_get(const moq_mux_import_VideoInit *self, std_status *status);
 moq_mux_import_VideoFormat moq_mux_import_VideoInit_format_get_ref(std_ref self, std_status *status);
 void moq_mux_import_VideoInit_format_set(moq_mux_import_VideoInit *self, moq_mux_import_VideoFormat value, std_status *status);
@@ -13341,7 +13683,7 @@ static inline std_ref moq_mux_import_Track_as_ref(const moq_mux_import_Track *se
 	return borrowed;
 }
 static inline std_ref moq_mux_import_Track_as_mut(moq_mux_import_Track *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_import_Track_audio_Extra(moq_track_Request *request, moq_mux_catalog_Reserved_Extra *reserved, moq_mux_import_AudioInit *init, moq_mux_import_Track **out, moq_mux_Error **err, std_status *status);
@@ -13371,7 +13713,7 @@ static inline std_ref moq_mux_import_TrackStream_as_ref(const moq_mux_import_Tra
 	return borrowed;
 }
 static inline std_ref moq_mux_import_TrackStream_as_mut(moq_mux_import_TrackStream *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_import_TrackStream_video_Extra(moq_track_Request *request, moq_mux_catalog_Reserved_Extra *reserved, moq_mux_import_VideoInit *init, moq_mux_import_TrackStream **out, moq_mux_Error **err, std_status *status);
@@ -13398,7 +13740,7 @@ static inline std_ref moq_mux_json_Snapshot_Json_as_ref(const moq_mux_json_Snaps
 	return borrowed;
 }
 static inline std_ref moq_mux_json_Snapshot_Json_as_mut(moq_mux_json_Snapshot_Json *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_json_Snapshot_Json_name(const moq_mux_json_Snapshot_Json *self, std_status *status);
@@ -13423,7 +13765,7 @@ static inline std_ref moq_mux_json_Stream_Json_as_ref(const moq_mux_json_Stream_
 	return borrowed;
 }
 static inline std_ref moq_mux_json_Stream_Json_as_mut(moq_mux_json_Stream_Json *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_json_Stream_Json_name(const moq_mux_json_Stream_Json *self, std_status *status);
@@ -13443,7 +13785,7 @@ static inline std_ref moq_mux_json_Consumer_Json_as_ref(const moq_mux_json_Consu
 	return borrowed;
 }
 static inline std_ref moq_mux_json_Consumer_Json_as_mut(moq_mux_json_Consumer_Json *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_mux_json_Consumer_Json_from_track_future moq_mux_json_Consumer_Json_from_track_future;
@@ -13470,11 +13812,13 @@ static inline std_ref moq_mux_json_Config_as_ref(const moq_mux_json_Config *self
 	return borrowed;
 }
 static inline std_ref moq_mux_json_Config_as_mut(moq_mux_json_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_json_Config *moq_mux_json_Config_clone(const moq_mux_json_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_json_Config_debug(const moq_mux_json_Config *self, std_status *status);
+MOQ_MUST_USE moq_mux_json_Config *moq_mux_json_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_json_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_json_Config *moq_mux_json_Config_default(void);
 MOQ_MUST_USE std_buf moq_mux_json_Config_schema_get(const moq_mux_json_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_json_Config_schema_get_ref(std_ref self, std_status *status);
@@ -13488,11 +13832,13 @@ static inline std_ref moq_mux_json_Options_as_ref(const moq_mux_json_Options *se
 	return borrowed;
 }
 static inline std_ref moq_mux_json_Options_as_mut(moq_mux_json_Options *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_json_Options *moq_mux_json_Options_clone(const moq_mux_json_Options *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_json_Options_debug(const moq_mux_json_Options *self, std_status *status);
+MOQ_MUST_USE moq_mux_json_Options *moq_mux_json_Options_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_json_Options_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_json_Options *moq_mux_json_Options_default(void);
 bool moq_mux_json_Options_deltas_get(const moq_mux_json_Options *self, std_status *status);
 bool moq_mux_json_Options_deltas_get_ref(std_ref self, std_status *status);
@@ -13506,7 +13852,7 @@ static inline std_ref moq_mux_rate_Grant_as_ref(const moq_mux_rate_Grant *self) 
 	return borrowed;
 }
 static inline std_ref moq_mux_rate_Grant_as_mut(moq_mux_rate_Grant *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_rate_Grant *moq_mux_rate_Grant_new(moq_bandwidth_Consumer *grant, moq_mux_rate_Policy *policy, std_status *status);
@@ -13530,12 +13876,15 @@ static inline std_ref moq_mux_rate_Policy_as_ref(const moq_mux_rate_Policy *self
 	return borrowed;
 }
 static inline std_ref moq_mux_rate_Policy_as_mut(moq_mux_rate_Policy *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_rate_Policy *moq_mux_rate_Policy_clone(const moq_mux_rate_Policy *self, std_status *status);
 bool moq_mux_rate_Policy_eq(const moq_mux_rate_Policy *a, const moq_mux_rate_Policy *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_rate_Policy_debug(const moq_mux_rate_Policy *self, std_status *status);
+MOQ_MUST_USE moq_mux_rate_Policy *moq_mux_rate_Policy_clone_ref(std_ref self, std_status *status);
+bool moq_mux_rate_Policy_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_rate_Policy_debug_ref(std_ref self, std_status *status);
 moq_bandwidth_Rate moq_mux_rate_Policy_max_get(const moq_mux_rate_Policy *self, std_status *status);
 moq_bandwidth_Rate moq_mux_rate_Policy_max_get_ref(std_ref self, std_status *status);
 void moq_mux_rate_Policy_max_set(moq_mux_rate_Policy *self, moq_bandwidth_Rate value, std_status *status);
@@ -13556,11 +13905,13 @@ static inline std_ref moq_mux_rate_Control_as_ref(const moq_mux_rate_Control *se
 	return borrowed;
 }
 static inline std_ref moq_mux_rate_Control_as_mut(moq_mux_rate_Control *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_rate_Control *moq_mux_rate_Control_clone(const moq_mux_rate_Control *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_rate_Control_debug(const moq_mux_rate_Control *self, std_status *status);
+MOQ_MUST_USE moq_mux_rate_Control *moq_mux_rate_Control_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_rate_Control_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_rate_Control *moq_mux_rate_Control_new(moq_mux_rate_Policy *policy, std_status *status);
 moq_mux_rate_Target moq_mux_rate_Control_target(const moq_mux_rate_Control *self, std_status *status);
 moq_mux_rate_Target moq_mux_rate_Control_target_ref(std_ref self, std_status *status);
@@ -13576,11 +13927,13 @@ static inline std_ref moq_mux_select_Broadcast_as_ref(const moq_mux_select_Broad
 	return borrowed;
 }
 static inline std_ref moq_mux_select_Broadcast_as_mut(moq_mux_select_Broadcast *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_select_Broadcast *moq_mux_select_Broadcast_clone(const moq_mux_select_Broadcast *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_select_Broadcast_debug(const moq_mux_select_Broadcast *self, std_status *status);
+MOQ_MUST_USE moq_mux_select_Broadcast *moq_mux_select_Broadcast_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_select_Broadcast_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_select_Broadcast *moq_mux_select_Broadcast_default(void);
 MOQ_MUST_USE moq_mux_select_Broadcast *moq_mux_select_Broadcast_video(moq_mux_select_Broadcast *self, moq_mux_select_Video *video, std_status *status);
 MOQ_MUST_USE moq_mux_select_Broadcast *moq_mux_select_Broadcast_audio(moq_mux_select_Broadcast *self, moq_mux_select_Audio *audio, std_status *status);
@@ -13602,11 +13955,13 @@ static inline std_ref moq_mux_select_Video_as_ref(const moq_mux_select_Video *se
 	return borrowed;
 }
 static inline std_ref moq_mux_select_Video_as_mut(moq_mux_select_Video *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_select_Video *moq_mux_select_Video_clone(const moq_mux_select_Video *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_select_Video_debug(const moq_mux_select_Video *self, std_status *status);
+MOQ_MUST_USE moq_mux_select_Video *moq_mux_select_Video_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_select_Video_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_select_Video *moq_mux_select_Video_default(void);
 MOQ_MUST_USE moq_mux_select_Video *moq_mux_select_Video_name(moq_mux_select_Video *self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_mux_select_Video *moq_mux_select_Video_codec(moq_mux_select_Video *self, moq_hang_catalog_VideoCodecKind codec, std_status *status);
@@ -13618,11 +13973,13 @@ static inline std_ref moq_mux_select_Audio_as_ref(const moq_mux_select_Audio *se
 	return borrowed;
 }
 static inline std_ref moq_mux_select_Audio_as_mut(moq_mux_select_Audio *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_select_Audio *moq_mux_select_Audio_clone(const moq_mux_select_Audio *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_select_Audio_debug(const moq_mux_select_Audio *self, std_status *status);
+MOQ_MUST_USE moq_mux_select_Audio *moq_mux_select_Audio_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_select_Audio_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_select_Audio *moq_mux_select_Audio_default(void);
 MOQ_MUST_USE moq_mux_select_Audio *moq_mux_select_Audio_name(moq_mux_select_Audio *self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_mux_select_Audio *moq_mux_select_Audio_codec(moq_mux_select_Audio *self, moq_hang_catalog_AudioCodecKind codec, std_status *status);
@@ -13632,7 +13989,7 @@ static inline std_ref moq_mux_sync_Track_as_ref(const moq_mux_sync_Track *self) 
 	return borrowed;
 }
 static inline std_ref moq_mux_sync_Track_as_mut(moq_mux_sync_Track *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool moq_mux_sync_Track_received(const moq_mux_sync_Track *self, moq_Timestamp timestamp, moq_clock_Instant now, std_status *status);
@@ -13661,10 +14018,11 @@ static inline std_ref moq_mux_sync_Producer_as_ref(const moq_mux_sync_Producer *
 	return borrowed;
 }
 static inline std_ref moq_mux_sync_Producer_as_mut(moq_mux_sync_Producer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_sync_Producer *moq_mux_sync_Producer_clone(const moq_mux_sync_Producer *self, std_status *status);
+MOQ_MUST_USE moq_mux_sync_Producer *moq_mux_sync_Producer_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_sync_Producer *moq_mux_sync_Producer_new(std_duration delay);
 MOQ_MUST_USE moq_mux_sync_Producer *moq_mux_sync_Producer_reset(moq_mux_sync_Producer *self, std_duration delay, std_status *status);
 MOQ_MUST_USE moq_mux_sync_Consumer *moq_mux_sync_Producer_consume(const moq_mux_sync_Producer *self, std_status *status);
@@ -13680,10 +14038,11 @@ static inline std_ref moq_mux_sync_Consumer_as_ref(const moq_mux_sync_Consumer *
 	return borrowed;
 }
 static inline std_ref moq_mux_sync_Consumer_as_mut(moq_mux_sync_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_sync_Consumer *moq_mux_sync_Consumer_clone(const moq_mux_sync_Consumer *self, std_status *status);
+MOQ_MUST_USE moq_mux_sync_Consumer *moq_mux_sync_Consumer_clone_ref(std_ref self, std_status *status);
 std_duration moq_mux_sync_Consumer_delay(const moq_mux_sync_Consumer *self, std_status *status);
 std_duration moq_mux_sync_Consumer_delay_ref(std_ref self, std_status *status);
 moq_option_clock_Instant moq_mux_sync_Consumer_due(const moq_mux_sync_Consumer *self, moq_Timestamp timestamp, std_status *status);
@@ -13705,11 +14064,13 @@ static inline std_ref moq_tokio_tls_Error_as_ref(const moq_tokio_tls_Error *self
 	return borrowed;
 }
 static inline std_ref moq_tokio_tls_Error_as_mut(moq_tokio_tls_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_tokio_tls_Error_to_string(const moq_tokio_tls_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_Error_debug(const moq_tokio_tls_Error *self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_Error_debug_ref(std_ref self, std_status *status);
 void moq_tokio_tls_Identity_free(moq_tokio_tls_Identity *self);
 void moq_tokio_tls_Identity_drop(moq_tokio_tls_Identity *self, std_status *status);
 bool moq_tokio_tls_Identity_borrowed(const moq_tokio_tls_Identity *self);
@@ -13718,11 +14079,13 @@ static inline std_ref moq_tokio_tls_Identity_as_ref(const moq_tokio_tls_Identity
 	return borrowed;
 }
 static inline std_ref moq_tokio_tls_Identity_as_mut(moq_tokio_tls_Identity *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_tls_Identity *moq_tokio_tls_Identity_clone(const moq_tokio_tls_Identity *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_Identity_debug(const moq_tokio_tls_Identity *self, std_status *status);
+MOQ_MUST_USE moq_tokio_tls_Identity *moq_tokio_tls_Identity_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_Identity_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_tokio_tls_Identity_generate(moq_vec_string hostnames, moq_tokio_tls_Identity **out, moq_tokio_tls_Error **err);
 MOQ_MUST_USE std_buf moq_tokio_tls_Identity_fingerprint(const moq_tokio_tls_Identity *self, std_status *status);
 std_ref moq_tokio_tls_Identity_fingerprint_ref(std_ref self, std_status *status);
@@ -13733,11 +14096,13 @@ static inline std_ref moq_tokio_tls_Connect_as_ref(const moq_tokio_tls_Connect *
 	return borrowed;
 }
 static inline std_ref moq_tokio_tls_Connect_as_mut(moq_tokio_tls_Connect *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_tls_Connect *moq_tokio_tls_Connect_clone(const moq_tokio_tls_Connect *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_Connect_debug(const moq_tokio_tls_Connect *self, std_status *status);
+MOQ_MUST_USE moq_tokio_tls_Connect *moq_tokio_tls_Connect_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_Connect_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Connect *moq_tokio_tls_Connect_default(void);
 MOQ_MUST_USE moq_vec_path moq_tokio_tls_Connect_root_get(const moq_tokio_tls_Connect *self, std_status *status);
 moq_vec_path moq_tokio_tls_Connect_root_get_ref(std_ref self, std_status *status);
@@ -13782,11 +14147,13 @@ static inline std_ref moq_tokio_tls_Listen_as_ref(const moq_tokio_tls_Listen *se
 	return borrowed;
 }
 static inline std_ref moq_tokio_tls_Listen_as_mut(moq_tokio_tls_Listen *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_tls_Listen *moq_tokio_tls_Listen_clone(const moq_tokio_tls_Listen *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_Listen_debug(const moq_tokio_tls_Listen *self, std_status *status);
+MOQ_MUST_USE moq_tokio_tls_Listen *moq_tokio_tls_Listen_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_Listen_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Listen *moq_tokio_tls_Listen_default(void);
 MOQ_MUST_USE moq_vec_path moq_tokio_tls_Listen_cert_get(const moq_tokio_tls_Listen *self, std_status *status);
 moq_vec_path moq_tokio_tls_Listen_cert_get_ref(std_ref self, std_status *status);
@@ -13828,11 +14195,13 @@ static inline std_ref moq_tokio_tls_Serve_as_ref(const moq_tokio_tls_Serve *self
 	return borrowed;
 }
 static inline std_ref moq_tokio_tls_Serve_as_mut(moq_tokio_tls_Serve *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_tls_Serve *moq_tokio_tls_Serve_clone(const moq_tokio_tls_Serve *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_Serve_debug(const moq_tokio_tls_Serve *self, std_status *status);
+MOQ_MUST_USE moq_tokio_tls_Serve *moq_tokio_tls_Serve_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_Serve_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_tls_Serve_certificates(const moq_tokio_tls_Serve *self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_tls_Serve_certificates_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_tokio_tls_Serve_config(const moq_tokio_tls_Serve *self, moq_vec_bytes alpn, moq_rustls_ServerConfig **out, moq_tokio_tls_Error **err, std_status *status);
@@ -13846,11 +14215,13 @@ static inline std_ref moq_tokio_tls_PeerIdentity_as_ref(const moq_tokio_tls_Peer
 	return borrowed;
 }
 static inline std_ref moq_tokio_tls_PeerIdentity_as_mut(moq_tokio_tls_PeerIdentity *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_tls_PeerIdentity *moq_tokio_tls_PeerIdentity_clone(const moq_tokio_tls_PeerIdentity *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_PeerIdentity_debug(const moq_tokio_tls_PeerIdentity *self, std_status *status);
+MOQ_MUST_USE moq_tokio_tls_PeerIdentity *moq_tokio_tls_PeerIdentity_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_PeerIdentity_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_rustls_pki_types_CertificateDer moq_tokio_tls_PeerIdentity_chain(const moq_tokio_tls_PeerIdentity *self, std_status *status);
 moq_vec_rustls_pki_types_CertificateDer moq_tokio_tls_PeerIdentity_chain_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_PeerIdentity_fingerprint(const moq_tokio_tls_PeerIdentity *self, std_status *status);
@@ -13870,11 +14241,13 @@ static inline std_ref moq_tokio_tls_Certificates_as_ref(const moq_tokio_tls_Cert
 	return borrowed;
 }
 static inline std_ref moq_tokio_tls_Certificates_as_mut(moq_tokio_tls_Certificates *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_tls_Certificates_clone(const moq_tokio_tls_Certificates *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_tls_Certificates_debug(const moq_tokio_tls_Certificates *self, std_status *status);
+MOQ_MUST_USE moq_tokio_tls_Certificates *moq_tokio_tls_Certificates_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_Certificates_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_tokio_tls_Certificates_from_pem(std_buf chain, moq_tokio_tls_Certificates **out, moq_tokio_tls_Error **err);
 MOQ_MUST_USE moq_vec_string moq_tokio_tls_Certificates_fingerprints(const moq_tokio_tls_Certificates *self, std_status *status);
 moq_vec_string moq_tokio_tls_Certificates_fingerprints_ref(std_ref self, std_status *status);
@@ -13884,10 +14257,11 @@ static inline std_ref moq_tokio_tls_KeyLog_as_ref(const moq_tokio_tls_KeyLog *se
 	return borrowed;
 }
 static inline std_ref moq_tokio_tls_KeyLog_as_mut(moq_tokio_tls_KeyLog *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_tokio_tls_KeyLog_debug(const moq_tokio_tls_KeyLog *self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_tls_KeyLog_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_tokio_tls_KeyLog_open(std_buf path, moq_tokio_tls_KeyLog **out, moq_tokio_tls_Error **err);
 void moq_tokio_client_Config_free(moq_tokio_client_Config *self);
 void moq_tokio_client_Config_drop(moq_tokio_client_Config *self, std_status *status);
@@ -13896,11 +14270,13 @@ static inline std_ref moq_tokio_client_Config_as_ref(const moq_tokio_client_Conf
 	return borrowed;
 }
 static inline std_ref moq_tokio_client_Config_as_mut(moq_tokio_client_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_client_Config *moq_tokio_client_Config_clone(const moq_tokio_client_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_client_Config_debug(const moq_tokio_client_Config *self, std_status *status);
+MOQ_MUST_USE moq_tokio_client_Config *moq_tokio_client_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_client_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_client_Config *moq_tokio_client_Config_default(void);
 MOQ_MUST_USE moq_tokio_connect_Config *moq_tokio_client_Config_connect_get(const moq_tokio_client_Config *self, std_status *status);
 std_ref moq_tokio_client_Config_connect_get_ref(std_ref self, std_status *status);
@@ -13918,11 +14294,13 @@ static inline std_ref moq_tokio_connect_Config_as_ref(const moq_tokio_connect_Co
 	return borrowed;
 }
 static inline std_ref moq_tokio_connect_Config_as_mut(moq_tokio_connect_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_connect_Config *moq_tokio_connect_Config_clone(const moq_tokio_connect_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_connect_Config_debug(const moq_tokio_connect_Config *self, std_status *status);
+MOQ_MUST_USE moq_tokio_connect_Config *moq_tokio_connect_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_connect_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_connect_Config *moq_tokio_connect_Config_default(void);
 MOQ_MUST_USE moq_Url *moq_tokio_connect_Config_url_get(const moq_tokio_connect_Config *self, std_status *status);
 MOQ_MUST_USE moq_Url *moq_tokio_connect_Config_url_get_ref(std_ref self, std_status *status);
@@ -13986,10 +14364,11 @@ static inline std_ref moq_tokio_connection_Monitor_as_ref(const moq_tokio_connec
 	return borrowed;
 }
 static inline std_ref moq_tokio_connection_Monitor_as_mut(moq_tokio_connection_Monitor *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_connection_Monitor *moq_tokio_connection_Monitor_clone(const moq_tokio_connection_Monitor *self, std_status *status);
+MOQ_MUST_USE moq_tokio_connection_Monitor *moq_tokio_connection_Monitor_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_connection_Observation *moq_tokio_connection_Monitor_state(const moq_tokio_connection_Monitor *self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_connection_Observation *moq_tokio_connection_Monitor_state_ref(std_ref self, std_status *status);
 typedef struct moq_tokio_connection_Monitor_state_changed_future moq_tokio_connection_Monitor_state_changed_future;
@@ -14022,11 +14401,13 @@ static inline std_ref moq_tokio_listen_Config_as_ref(const moq_tokio_listen_Conf
 	return borrowed;
 }
 static inline std_ref moq_tokio_listen_Config_as_mut(moq_tokio_listen_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_listen_Config *moq_tokio_listen_Config_clone(const moq_tokio_listen_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_listen_Config_debug(const moq_tokio_listen_Config *self, std_status *status);
+MOQ_MUST_USE moq_tokio_listen_Config *moq_tokio_listen_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_listen_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_listen_Config *moq_tokio_listen_Config_default(void);
 MOQ_MUST_USE moq_option_tokio_listen_Bind moq_tokio_listen_Config_bind_get(const moq_tokio_listen_Config *self, std_status *status);
 moq_option_tokio_listen_Bind moq_tokio_listen_Config_bind_get_ref(std_ref self, std_status *status);
@@ -14095,11 +14476,13 @@ static inline std_ref moq_tokio_quic_Config_as_ref(const moq_tokio_quic_Config *
 	return borrowed;
 }
 static inline std_ref moq_tokio_quic_Config_as_mut(moq_tokio_quic_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_quic_Config *moq_tokio_quic_Config_clone(const moq_tokio_quic_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_quic_Config_debug(const moq_tokio_quic_Config *self, std_status *status);
+MOQ_MUST_USE moq_tokio_quic_Config *moq_tokio_quic_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_tokio_quic_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_quic_Config *moq_tokio_quic_Config_default(void);
 moq_option_u64 moq_tokio_quic_Config_max_streams_get(const moq_tokio_quic_Config *self, std_status *status);
 moq_option_u64 moq_tokio_quic_Config_max_streams_get_ref(std_ref self, std_status *status);
@@ -14158,7 +14541,7 @@ static inline std_ref moq_tokio_server_Config_as_ref(const moq_tokio_server_Conf
 	return borrowed;
 }
 static inline std_ref moq_tokio_server_Config_as_mut(moq_tokio_server_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_tokio_server_Config *moq_tokio_server_Config_default(void);
@@ -14210,7 +14593,7 @@ static inline std_ref moq_tokio_server_Listener_as_ref(const moq_tokio_server_Li
 	return borrowed;
 }
 static inline std_ref moq_tokio_server_Listener_as_mut(moq_tokio_server_Listener *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_tokio_server_Listener_accept_future moq_tokio_server_Listener_accept_future;
@@ -14245,7 +14628,7 @@ static inline std_ref moq_tokio_server_Request_as_ref(const moq_tokio_server_Req
 	return borrowed;
 }
 static inline std_ref moq_tokio_server_Request_as_mut(moq_tokio_server_Request *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_tokio_server_Request_reject(moq_tokio_server_Request *self, moq_SessionError code, std_status *status);
@@ -14309,11 +14692,13 @@ static inline std_ref moq_transport_memory_Config_as_ref(const moq_transport_mem
 	return borrowed;
 }
 static inline std_ref moq_transport_memory_Config_as_mut(moq_transport_memory_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_transport_memory_Config *moq_transport_memory_Config_clone(const moq_transport_memory_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_transport_memory_Config_debug(const moq_transport_memory_Config *self, std_status *status);
+MOQ_MUST_USE moq_transport_memory_Config *moq_transport_memory_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_transport_memory_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_transport_memory_Config *moq_transport_memory_Config_default(void);
 size_t moq_transport_memory_Config_stream_buffer_get(const moq_transport_memory_Config *self, std_status *status);
 size_t moq_transport_memory_Config_stream_buffer_get_ref(std_ref self, std_status *status);
@@ -14343,10 +14728,11 @@ static inline std_ref moq_transport_memory_Session_as_ref(const moq_transport_me
 	return borrowed;
 }
 static inline std_ref moq_transport_memory_Session_as_mut(moq_transport_memory_Session *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_transport_memory_Session *moq_transport_memory_Session_clone(const moq_transport_memory_Session *self, std_status *status);
+MOQ_MUST_USE moq_transport_memory_Session *moq_transport_memory_Session_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_transport_memory_Closer *moq_transport_memory_Session_closer(const moq_transport_memory_Session *self, std_status *status);
 MOQ_MUST_USE moq_transport_memory_Closer *moq_transport_memory_Session_closer_ref(std_ref self, std_status *status);
 void moq_transport_memory_Closer_free(moq_transport_memory_Closer *self);
@@ -14356,10 +14742,11 @@ static inline std_ref moq_transport_memory_Closer_as_ref(const moq_transport_mem
 	return borrowed;
 }
 static inline std_ref moq_transport_memory_Closer_as_mut(moq_transport_memory_Closer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_transport_memory_Closer *moq_transport_memory_Closer_clone(const moq_transport_memory_Closer *self, std_status *status);
+MOQ_MUST_USE moq_transport_memory_Closer *moq_transport_memory_Closer_clone_ref(std_ref self, std_status *status);
 void moq_transport_memory_Closer_close(const moq_transport_memory_Closer *self, uint32_t code, std_buf reason, std_status *status);
 void moq_transport_memory_Closer_close_ref(std_ref self, uint32_t code, std_buf reason, std_status *status);
 bool moq_transport_memory_Closer_is_closed(const moq_transport_memory_Closer *self, std_status *status);
@@ -14371,7 +14758,7 @@ static inline std_ref moq_mux_catalog_hang_Consumer_as_ref(const moq_mux_catalog
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_hang_Consumer_as_mut(moq_mux_catalog_hang_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_hang_Consumer *moq_mux_catalog_hang_Consumer_new(moq_track_Consumer *track, std_status *status);
@@ -14392,7 +14779,7 @@ static inline std_ref moq_mux_catalog_hang_Consumer_Extra_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_hang_Consumer_Extra_as_mut(moq_mux_catalog_hang_Consumer_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Extra *moq_mux_catalog_hang_Consumer_Extra_new(moq_track_Consumer *track, std_status *status);
@@ -14413,7 +14800,7 @@ static inline std_ref moq_mux_catalog_hang_Consumer_Ext_as_ref(const moq_mux_cat
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_hang_Consumer_Ext_as_mut(moq_mux_catalog_hang_Consumer_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Ext *moq_mux_catalog_hang_Consumer_Ext_new(moq_track_Consumer *track, std_status *status);
@@ -14434,7 +14821,7 @@ static inline std_ref moq_mux_catalog_hang_Wire_as_ref(const moq_mux_catalog_han
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_hang_Wire_as_mut(moq_mux_catalog_hang_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_hang_Wire *moq_mux_catalog_hang_Wire_legacy(moq_mux_container_Kind kind);
@@ -14451,7 +14838,7 @@ static inline std_ref moq_mux_catalog_msf_Consumer_as_ref(const moq_mux_catalog_
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_msf_Consumer_as_mut(moq_mux_catalog_msf_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_msf_Consumer *moq_mux_catalog_msf_Consumer_new(moq_track_Subscriber *track, std_status *status);
@@ -14467,7 +14854,7 @@ static inline std_ref moq_mux_catalog_msf_Consumer_Extra_as_ref(const moq_mux_ca
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_msf_Consumer_Extra_as_mut(moq_mux_catalog_msf_Consumer_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_msf_Consumer_Extra *moq_mux_catalog_msf_Consumer_Extra_new(moq_track_Subscriber *track, std_status *status);
@@ -14483,7 +14870,7 @@ static inline std_ref moq_mux_catalog_msf_Consumer_Ext_as_ref(const moq_mux_cata
 	return borrowed;
 }
 static inline std_ref moq_mux_catalog_msf_Consumer_Ext_as_mut(moq_mux_catalog_msf_Consumer_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_catalog_msf_Consumer_Ext *moq_mux_catalog_msf_Consumer_Ext_new(moq_track_Subscriber *track, std_status *status);
@@ -14499,7 +14886,7 @@ static inline std_ref moq_mux_codec_aac_Config_as_ref(const moq_mux_codec_aac_Co
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_aac_Config_as_mut(moq_mux_codec_aac_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 uint8_t moq_mux_codec_aac_Config_profile_get(const moq_mux_codec_aac_Config *self, std_status *status);
@@ -14525,12 +14912,15 @@ static inline std_ref moq_mux_codec_aac_Error_as_ref(const moq_mux_codec_aac_Err
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_aac_Error_as_mut(moq_mux_codec_aac_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_aac_Error *moq_mux_codec_aac_Error_clone(const moq_mux_codec_aac_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_aac_Error_to_string(const moq_mux_codec_aac_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_aac_Error_debug(const moq_mux_codec_aac_Error *self, std_status *status);
+MOQ_MUST_USE moq_mux_codec_aac_Error *moq_mux_codec_aac_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_aac_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_aac_Error_debug_ref(std_ref self, std_status *status);
 void moq_mux_codec_aac_Import_free(moq_mux_codec_aac_Import *self);
 void moq_mux_codec_aac_Import_drop(moq_mux_codec_aac_Import *self, std_status *status);
 static inline std_ref moq_mux_codec_aac_Import_as_ref(const moq_mux_codec_aac_Import *self) {
@@ -14538,7 +14928,7 @@ static inline std_ref moq_mux_codec_aac_Import_as_ref(const moq_mux_codec_aac_Im
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_aac_Import_as_mut(moq_mux_codec_aac_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_aac_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_hang_catalog_AudioConfig *config, moq_mux_codec_aac_Import **out, moq_mux_Error **err, std_status *status);
@@ -14563,12 +14953,15 @@ static inline std_ref moq_mux_codec_annexb_Error_as_ref(const moq_mux_codec_anne
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_annexb_Error_as_mut(moq_mux_codec_annexb_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_annexb_Error *moq_mux_codec_annexb_Error_clone(const moq_mux_codec_annexb_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_annexb_Error_to_string(const moq_mux_codec_annexb_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_annexb_Error_debug(const moq_mux_codec_annexb_Error *self, std_status *status);
+MOQ_MUST_USE moq_mux_codec_annexb_Error *moq_mux_codec_annexb_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_annexb_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_annexb_Error_debug_ref(std_ref self, std_status *status);
 void moq_mux_codec_av1_Import_free(moq_mux_codec_av1_Import *self);
 void moq_mux_codec_av1_Import_drop(moq_mux_codec_av1_Import *self, std_status *status);
 static inline std_ref moq_mux_codec_av1_Import_as_ref(const moq_mux_codec_av1_Import *self) {
@@ -14576,7 +14969,7 @@ static inline std_ref moq_mux_codec_av1_Import_as_ref(const moq_mux_codec_av1_Im
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_av1_Import_as_mut(moq_mux_codec_av1_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_av1_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_mux_catalog_VideoHint *hint, moq_mux_codec_av1_Import **out, moq_mux_Error **err, std_status *status);
@@ -14603,7 +14996,7 @@ static inline std_ref moq_mux_codec_av1_Split_as_ref(const moq_mux_codec_av1_Spl
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_av1_Split_as_mut(moq_mux_codec_av1_Split *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_av1_Split *moq_mux_codec_av1_Split_default(void);
@@ -14621,7 +15014,7 @@ static inline std_ref moq_mux_codec_flac_Import_as_ref(const moq_mux_codec_flac_
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_flac_Import_as_mut(moq_mux_codec_flac_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_flac_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_hang_catalog_AudioConfig *config, moq_mux_codec_flac_Import **out, moq_mux_Error **err, std_status *status);
@@ -14644,7 +15037,7 @@ static inline std_ref moq_mux_codec_h264_Avc1_as_ref(const moq_mux_codec_h264_Av
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h264_Avc1_as_mut(moq_mux_codec_h264_Avc1 *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_h264_Avc1 *moq_mux_codec_h264_Avc1_default(void);
@@ -14660,12 +15053,15 @@ static inline std_ref moq_mux_codec_h264_Error_as_ref(const moq_mux_codec_h264_E
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h264_Error_as_mut(moq_mux_codec_h264_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_h264_Error *moq_mux_codec_h264_Error_clone(const moq_mux_codec_h264_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_h264_Error_to_string(const moq_mux_codec_h264_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_h264_Error_debug(const moq_mux_codec_h264_Error *self, std_status *status);
+MOQ_MUST_USE moq_mux_codec_h264_Error *moq_mux_codec_h264_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_h264_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_h264_Error_debug_ref(std_ref self, std_status *status);
 void moq_mux_codec_h264_Avcc_free(moq_mux_codec_h264_Avcc *self);
 void moq_mux_codec_h264_Avcc_drop(moq_mux_codec_h264_Avcc *self, std_status *status);
 static inline std_ref moq_mux_codec_h264_Avcc_as_ref(const moq_mux_codec_h264_Avcc *self) {
@@ -14673,11 +15069,13 @@ static inline std_ref moq_mux_codec_h264_Avcc_as_ref(const moq_mux_codec_h264_Av
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h264_Avcc_as_mut(moq_mux_codec_h264_Avcc *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_h264_Avcc *moq_mux_codec_h264_Avcc_clone(const moq_mux_codec_h264_Avcc *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_h264_Avcc_debug(const moq_mux_codec_h264_Avcc *self, std_status *status);
+MOQ_MUST_USE moq_mux_codec_h264_Avcc *moq_mux_codec_h264_Avcc_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_h264_Avcc_debug_ref(std_ref self, std_status *status);
 uint8_t moq_mux_codec_h264_Avcc_profile_get(const moq_mux_codec_h264_Avcc *self, std_status *status);
 uint8_t moq_mux_codec_h264_Avcc_profile_get_ref(std_ref self, std_status *status);
 void moq_mux_codec_h264_Avcc_profile_set(moq_mux_codec_h264_Avcc *self, uint8_t value, std_status *status);
@@ -14718,7 +15116,7 @@ static inline std_ref moq_mux_codec_h264_Import_as_ref(const moq_mux_codec_h264_
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h264_Import_as_mut(moq_mux_codec_h264_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_h264_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_mux_catalog_VideoHint *hint, moq_mux_codec_h264_Import **out, moq_mux_Error **err, std_status *status);
@@ -14755,7 +15153,7 @@ static inline std_ref moq_mux_codec_h264_Split_as_ref(const moq_mux_codec_h264_S
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h264_Split_as_mut(moq_mux_codec_h264_Split *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_h264_Split *moq_mux_codec_h264_Split_default(void);
@@ -14773,7 +15171,7 @@ static inline std_ref moq_mux_codec_h265_Hvc1_as_ref(const moq_mux_codec_h265_Hv
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h265_Hvc1_as_mut(moq_mux_codec_h265_Hvc1 *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_h265_Hvc1 *moq_mux_codec_h265_Hvc1_default(void);
@@ -14789,12 +15187,15 @@ static inline std_ref moq_mux_codec_h265_Error_as_ref(const moq_mux_codec_h265_E
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h265_Error_as_mut(moq_mux_codec_h265_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_h265_Error *moq_mux_codec_h265_Error_clone(const moq_mux_codec_h265_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_h265_Error_to_string(const moq_mux_codec_h265_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_h265_Error_debug(const moq_mux_codec_h265_Error *self, std_status *status);
+MOQ_MUST_USE moq_mux_codec_h265_Error *moq_mux_codec_h265_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_h265_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_h265_Error_debug_ref(std_ref self, std_status *status);
 void moq_mux_codec_h265_Hvcc_free(moq_mux_codec_h265_Hvcc *self);
 void moq_mux_codec_h265_Hvcc_drop(moq_mux_codec_h265_Hvcc *self, std_status *status);
 static inline std_ref moq_mux_codec_h265_Hvcc_as_ref(const moq_mux_codec_h265_Hvcc *self) {
@@ -14802,11 +15203,13 @@ static inline std_ref moq_mux_codec_h265_Hvcc_as_ref(const moq_mux_codec_h265_Hv
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h265_Hvcc_as_mut(moq_mux_codec_h265_Hvcc *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_h265_Hvcc *moq_mux_codec_h265_Hvcc_clone(const moq_mux_codec_h265_Hvcc *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_codec_h265_Hvcc_debug(const moq_mux_codec_h265_Hvcc *self, std_status *status);
+MOQ_MUST_USE moq_mux_codec_h265_Hvcc *moq_mux_codec_h265_Hvcc_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_codec_h265_Hvcc_debug_ref(std_ref self, std_status *status);
 size_t moq_mux_codec_h265_Hvcc_length_size_get(const moq_mux_codec_h265_Hvcc *self, std_status *status);
 size_t moq_mux_codec_h265_Hvcc_length_size_get_ref(std_ref self, std_status *status);
 void moq_mux_codec_h265_Hvcc_length_size_set(moq_mux_codec_h265_Hvcc *self, size_t value, std_status *status);
@@ -14831,7 +15234,7 @@ static inline std_ref moq_mux_codec_h265_Import_as_ref(const moq_mux_codec_h265_
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h265_Import_as_mut(moq_mux_codec_h265_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_h265_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_mux_catalog_VideoHint *hint, moq_mux_codec_h265_Import **out, moq_mux_Error **err, std_status *status);
@@ -14868,7 +15271,7 @@ static inline std_ref moq_mux_codec_h265_Split_as_ref(const moq_mux_codec_h265_S
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_h265_Split_as_mut(moq_mux_codec_h265_Split *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_codec_h265_Split *moq_mux_codec_h265_Split_default(void);
@@ -14886,7 +15289,7 @@ static inline std_ref moq_mux_codec_mp3_Import_as_ref(const moq_mux_codec_mp3_Im
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_mp3_Import_as_mut(moq_mux_codec_mp3_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_mp3_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_hang_catalog_AudioConfig *config, moq_mux_codec_mp3_Import **out, moq_mux_Error **err, std_status *status);
@@ -14928,7 +15331,7 @@ static inline std_ref moq_mux_codec_opus_Import_as_ref(const moq_mux_codec_opus_
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_opus_Import_as_mut(moq_mux_codec_opus_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_opus_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_hang_catalog_AudioConfig *config, moq_mux_codec_opus_Import **out, moq_mux_Error **err, std_status *status);
@@ -14953,7 +15356,7 @@ static inline std_ref moq_mux_codec_vp8_Import_as_ref(const moq_mux_codec_vp8_Im
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_vp8_Import_as_mut(moq_mux_codec_vp8_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_vp8_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_mux_catalog_VideoHint *hint, moq_mux_codec_vp8_Import **out, moq_mux_Error **err, std_status *status);
@@ -14980,7 +15383,7 @@ static inline std_ref moq_mux_codec_vp9_Import_as_ref(const moq_mux_codec_vp9_Im
 	return borrowed;
 }
 static inline std_ref moq_mux_codec_vp9_Import_as_mut(moq_mux_codec_vp9_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_codec_vp9_Import_new_Extra(moq_track_Producer *track, moq_mux_catalog_Reserved_Extra *reserved, moq_mux_catalog_VideoHint *hint, moq_mux_codec_vp9_Import **out, moq_mux_Error **err, std_status *status);
@@ -15007,7 +15410,7 @@ static inline std_ref moq_mux_container_flv_Import_as_ref(const moq_mux_containe
 	return borrowed;
 }
 static inline std_ref moq_mux_container_flv_Import_as_mut(moq_mux_container_flv_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_flv_Import *moq_mux_container_flv_Import_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved *reserved, std_status *status);
@@ -15024,7 +15427,7 @@ static inline std_ref moq_mux_container_flv_Import_Extra_as_ref(const moq_mux_co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_flv_Import_Extra_as_mut(moq_mux_container_flv_Import_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_flv_Import_Extra *moq_mux_container_flv_Import_Extra_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Extra *reserved, std_status *status);
@@ -15041,7 +15444,7 @@ static inline std_ref moq_mux_container_flv_Import_Ext_as_ref(const moq_mux_cont
 	return borrowed;
 }
 static inline std_ref moq_mux_container_flv_Import_Ext_as_mut(moq_mux_container_flv_Import_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_flv_Import_Ext *moq_mux_container_flv_Import_Ext_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Ext *reserved, std_status *status);
@@ -15058,7 +15461,7 @@ static inline std_ref moq_mux_container_flv_Finished_as_ref(const moq_mux_contai
 	return borrowed;
 }
 static inline std_ref moq_mux_container_flv_Finished_as_mut(moq_mux_container_flv_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_flv_Finished_abort(moq_mux_container_flv_Finished *self, moq_Error *err_, std_status *status);
@@ -15069,7 +15472,7 @@ static inline std_ref moq_mux_container_flv_Finished_Extra_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_flv_Finished_Extra_as_mut(moq_mux_container_flv_Finished_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_flv_Finished_Extra_abort(moq_mux_container_flv_Finished_Extra *self, moq_Error *err_, std_status *status);
@@ -15080,7 +15483,7 @@ static inline std_ref moq_mux_container_flv_Finished_Ext_as_ref(const moq_mux_co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_flv_Finished_Ext_as_mut(moq_mux_container_flv_Finished_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_flv_Finished_Ext_abort(moq_mux_container_flv_Finished_Ext *self, moq_Error *err_, std_status *status);
@@ -15091,7 +15494,7 @@ static inline std_ref moq_mux_container_fmp4_Wire_as_ref(const moq_mux_container
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Wire_as_mut(moq_mux_container_fmp4_Wire *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_fmp4_Wire_from_init(std_buf init_data, moq_mux_container_fmp4_Wire **out, moq_mux_container_fmp4_Error **err);
@@ -15102,12 +15505,15 @@ static inline std_ref moq_mux_container_fmp4_Error_as_ref(const moq_mux_containe
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Error_as_mut(moq_mux_container_fmp4_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_fmp4_Error *moq_mux_container_fmp4_Error_clone(const moq_mux_container_fmp4_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_fmp4_Error_to_string(const moq_mux_container_fmp4_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_fmp4_Error_debug(const moq_mux_container_fmp4_Error *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_fmp4_Error *moq_mux_container_fmp4_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_fmp4_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_fmp4_Error_debug_ref(std_ref self, std_status *status);
 void moq_mux_container_fmp4_Import_free(moq_mux_container_fmp4_Import *self);
 void moq_mux_container_fmp4_Import_drop(moq_mux_container_fmp4_Import *self, std_status *status);
 static inline std_ref moq_mux_container_fmp4_Import_as_ref(const moq_mux_container_fmp4_Import *self) {
@@ -15115,7 +15521,7 @@ static inline std_ref moq_mux_container_fmp4_Import_as_ref(const moq_mux_contain
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Import_as_mut(moq_mux_container_fmp4_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_fmp4_Import *moq_mux_container_fmp4_Import_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved *reserved, std_status *status);
@@ -15139,7 +15545,7 @@ static inline std_ref moq_mux_container_fmp4_Import_Extra_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Import_Extra_as_mut(moq_mux_container_fmp4_Import_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_fmp4_Import_Extra *moq_mux_container_fmp4_Import_Extra_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Extra *reserved, std_status *status);
@@ -15163,7 +15569,7 @@ static inline std_ref moq_mux_container_fmp4_Import_Ext_as_ref(const moq_mux_con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Import_Ext_as_mut(moq_mux_container_fmp4_Import_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_fmp4_Import_Ext *moq_mux_container_fmp4_Import_Ext_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Ext *reserved, std_status *status);
@@ -15187,7 +15593,7 @@ static inline std_ref moq_mux_container_fmp4_Finished_as_ref(const moq_mux_conta
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Finished_as_mut(moq_mux_container_fmp4_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_fmp4_Finished_abort(moq_mux_container_fmp4_Finished *self, moq_Error *err_, std_status *status);
@@ -15198,7 +15604,7 @@ static inline std_ref moq_mux_container_fmp4_Finished_Extra_as_ref(const moq_mux
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Finished_Extra_as_mut(moq_mux_container_fmp4_Finished_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_fmp4_Finished_Extra_abort(moq_mux_container_fmp4_Finished_Extra *self, moq_Error *err_, std_status *status);
@@ -15209,7 +15615,7 @@ static inline std_ref moq_mux_container_fmp4_Finished_Ext_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Finished_Ext_as_mut(moq_mux_container_fmp4_Finished_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_fmp4_Finished_Ext_abort(moq_mux_container_fmp4_Finished_Ext *self, moq_Error *err_, std_status *status);
@@ -15220,7 +15626,7 @@ static inline std_ref moq_mux_container_fmp4_Muxer_as_ref(const moq_mux_containe
 	return borrowed;
 }
 static inline std_ref moq_mux_container_fmp4_Muxer_as_mut(moq_mux_container_fmp4_Muxer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_fmp4_Muxer_video(const moq_hang_catalog_VideoConfig *config, moq_mux_container_fmp4_Muxer **out, moq_mux_Error **err, std_status *status);
@@ -15248,7 +15654,7 @@ static inline std_ref moq_mux_container_mkv_Import_as_ref(const moq_mux_containe
 	return borrowed;
 }
 static inline std_ref moq_mux_container_mkv_Import_as_mut(moq_mux_container_mkv_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_mkv_Import *moq_mux_container_mkv_Import_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved *reserved, std_status *status);
@@ -15265,7 +15671,7 @@ static inline std_ref moq_mux_container_mkv_Import_Extra_as_ref(const moq_mux_co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_mkv_Import_Extra_as_mut(moq_mux_container_mkv_Import_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_mkv_Import_Extra *moq_mux_container_mkv_Import_Extra_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Extra *reserved, std_status *status);
@@ -15282,7 +15688,7 @@ static inline std_ref moq_mux_container_mkv_Import_Ext_as_ref(const moq_mux_cont
 	return borrowed;
 }
 static inline std_ref moq_mux_container_mkv_Import_Ext_as_mut(moq_mux_container_mkv_Import_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_mkv_Import_Ext *moq_mux_container_mkv_Import_Ext_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Ext *reserved, std_status *status);
@@ -15299,7 +15705,7 @@ static inline std_ref moq_mux_container_mkv_Finished_as_ref(const moq_mux_contai
 	return borrowed;
 }
 static inline std_ref moq_mux_container_mkv_Finished_as_mut(moq_mux_container_mkv_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_mkv_Finished_abort(moq_mux_container_mkv_Finished *self, moq_Error *err_, std_status *status);
@@ -15310,7 +15716,7 @@ static inline std_ref moq_mux_container_mkv_Finished_Extra_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_mkv_Finished_Extra_as_mut(moq_mux_container_mkv_Finished_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_mkv_Finished_Extra_abort(moq_mux_container_mkv_Finished_Extra *self, moq_Error *err_, std_status *status);
@@ -15321,7 +15727,7 @@ static inline std_ref moq_mux_container_mkv_Finished_Ext_as_ref(const moq_mux_co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_mkv_Finished_Ext_as_mut(moq_mux_container_mkv_Finished_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_container_mkv_Finished_Ext_abort(moq_mux_container_mkv_Finished_Ext *self, moq_Error *err_, std_status *status);
@@ -15332,11 +15738,13 @@ static inline std_ref moq_mux_container_mp4_Finish_as_ref(const moq_mux_containe
 	return borrowed;
 }
 static inline std_ref moq_mux_container_mp4_Finish_as_mut(moq_mux_container_mp4_Finish *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_mp4_Finish *moq_mux_container_mp4_Finish_clone(const moq_mux_container_mp4_Finish *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_mp4_Finish_debug(const moq_mux_container_mp4_Finish *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_mp4_Finish *moq_mux_container_mp4_Finish_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_mp4_Finish_debug_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_Ext_free(moq_mux_container_ts_Ext *self);
 void moq_mux_container_ts_Ext_drop(moq_mux_container_ts_Ext *self, std_status *status);
 static inline std_ref moq_mux_container_ts_Ext_as_ref(const moq_mux_container_ts_Ext *self) {
@@ -15344,12 +15752,15 @@ static inline std_ref moq_mux_container_ts_Ext_as_ref(const moq_mux_container_ts
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Ext_as_mut(moq_mux_container_ts_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Ext *moq_mux_container_ts_Ext_clone(const moq_mux_container_ts_Ext *self, std_status *status);
 bool moq_mux_container_ts_Ext_eq(const moq_mux_container_ts_Ext *a, const moq_mux_container_ts_Ext *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Ext_debug(const moq_mux_container_ts_Ext *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_Ext *moq_mux_container_ts_Ext_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_Ext_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_Ext_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Ext *moq_mux_container_ts_Ext_default(void);
 MOQ_MUST_USE moq_mux_container_ts_Mpegts *moq_mux_container_ts_Ext_mpegts_get(const moq_mux_container_ts_Ext *self, std_status *status);
 std_ref moq_mux_container_ts_Ext_mpegts_get_ref(std_ref self, std_status *status);
@@ -15362,12 +15773,15 @@ static inline std_ref moq_mux_container_ts_Mpegts_as_ref(const moq_mux_container
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Mpegts_as_mut(moq_mux_container_ts_Mpegts *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Mpegts *moq_mux_container_ts_Mpegts_clone(const moq_mux_container_ts_Mpegts *self, std_status *status);
 bool moq_mux_container_ts_Mpegts_eq(const moq_mux_container_ts_Mpegts *a, const moq_mux_container_ts_Mpegts *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Mpegts_debug(const moq_mux_container_ts_Mpegts *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_Mpegts *moq_mux_container_ts_Mpegts_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_Mpegts_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_Mpegts_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Mpegts *moq_mux_container_ts_Mpegts_default(void);
 MOQ_MUST_USE moq_vec_tuple_string_mux_container_ts_Track moq_mux_container_ts_Mpegts_tracks_get(const moq_mux_container_ts_Mpegts *self, std_status *status);
 moq_vec_tuple_string_mux_container_ts_Track moq_mux_container_ts_Mpegts_tracks_get_ref(std_ref self, std_status *status);
@@ -15403,12 +15817,15 @@ static inline std_ref moq_mux_container_ts_PassthroughTrack_as_ref(const moq_mux
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_PassthroughTrack_as_mut(moq_mux_container_ts_PassthroughTrack *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_PassthroughTrack *moq_mux_container_ts_PassthroughTrack_clone(const moq_mux_container_ts_PassthroughTrack *self, std_status *status);
 bool moq_mux_container_ts_PassthroughTrack_eq(const moq_mux_container_ts_PassthroughTrack *a, const moq_mux_container_ts_PassthroughTrack *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_PassthroughTrack_debug(const moq_mux_container_ts_PassthroughTrack *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_PassthroughTrack *moq_mux_container_ts_PassthroughTrack_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_PassthroughTrack_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_PassthroughTrack_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_PassthroughTrack_track_get(const moq_mux_container_ts_PassthroughTrack *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_PassthroughTrack_track_get_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_PassthroughTrack_track_set(moq_mux_container_ts_PassthroughTrack *self, std_buf value, std_status *status);
@@ -15429,12 +15846,15 @@ static inline std_ref moq_mux_container_ts_PesPacket_as_ref(const moq_mux_contai
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_PesPacket_as_mut(moq_mux_container_ts_PesPacket *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_PesPacket *moq_mux_container_ts_PesPacket_clone(const moq_mux_container_ts_PesPacket *self, std_status *status);
 bool moq_mux_container_ts_PesPacket_eq(const moq_mux_container_ts_PesPacket *a, const moq_mux_container_ts_PesPacket *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_PesPacket_debug(const moq_mux_container_ts_PesPacket *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_PesPacket *moq_mux_container_ts_PesPacket_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_PesPacket_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_PesPacket_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_PesPacket *moq_mux_container_ts_PesPacket_default(void);
 uint8_t moq_mux_container_ts_PesPacket_stream_type_get(const moq_mux_container_ts_PesPacket *self, std_status *status);
 uint8_t moq_mux_container_ts_PesPacket_stream_type_get_ref(std_ref self, std_status *status);
@@ -15448,12 +15868,15 @@ static inline std_ref moq_mux_container_ts_Program_as_ref(const moq_mux_containe
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Program_as_mut(moq_mux_container_ts_Program *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Program *moq_mux_container_ts_Program_clone(const moq_mux_container_ts_Program *self, std_status *status);
 bool moq_mux_container_ts_Program_eq(const moq_mux_container_ts_Program *a, const moq_mux_container_ts_Program *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Program_debug(const moq_mux_container_ts_Program *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_Program *moq_mux_container_ts_Program_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_Program_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_Program_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Program *moq_mux_container_ts_Program_default(void);
 uint16_t moq_mux_container_ts_Program_transport_stream_id_get(const moq_mux_container_ts_Program *self, std_status *status);
 uint16_t moq_mux_container_ts_Program_transport_stream_id_get_ref(std_ref self, std_status *status);
@@ -15474,12 +15897,15 @@ static inline std_ref moq_mux_container_ts_SiEntry_as_ref(const moq_mux_containe
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_SiEntry_as_mut(moq_mux_container_ts_SiEntry *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_SiEntry *moq_mux_container_ts_SiEntry_clone(const moq_mux_container_ts_SiEntry *self, std_status *status);
 bool moq_mux_container_ts_SiEntry_eq(const moq_mux_container_ts_SiEntry *a, const moq_mux_container_ts_SiEntry *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_SiEntry_debug(const moq_mux_container_ts_SiEntry *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_SiEntry *moq_mux_container_ts_SiEntry_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_SiEntry_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_SiEntry_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_SiEntry *moq_mux_container_ts_SiEntry_default(void);
 MOQ_MUST_USE std_buf moq_mux_container_ts_SiEntry_track_get(const moq_mux_container_ts_SiEntry *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_SiEntry_track_get_ref(std_ref self, std_status *status);
@@ -15496,12 +15922,15 @@ static inline std_ref moq_mux_container_ts_Track_as_ref(const moq_mux_container_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Track_as_mut(moq_mux_container_ts_Track *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Track *moq_mux_container_ts_Track_clone(const moq_mux_container_ts_Track *self, std_status *status);
 bool moq_mux_container_ts_Track_eq(const moq_mux_container_ts_Track *a, const moq_mux_container_ts_Track *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Track_debug(const moq_mux_container_ts_Track *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_Track *moq_mux_container_ts_Track_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_Track_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_Track_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Track *moq_mux_container_ts_Track_default(void);
 uint16_t moq_mux_container_ts_Track_pid_get(const moq_mux_container_ts_Track *self, std_status *status);
 uint16_t moq_mux_container_ts_Track_pid_get_ref(std_ref self, std_status *status);
@@ -15527,12 +15956,15 @@ static inline std_ref moq_mux_container_ts_Verbatim_as_ref(const moq_mux_contain
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Verbatim_as_mut(moq_mux_container_ts_Verbatim *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Verbatim *moq_mux_container_ts_Verbatim_clone(const moq_mux_container_ts_Verbatim *self, std_status *status);
 bool moq_mux_container_ts_Verbatim_eq(const moq_mux_container_ts_Verbatim *a, const moq_mux_container_ts_Verbatim *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Verbatim_debug(const moq_mux_container_ts_Verbatim *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_Verbatim *moq_mux_container_ts_Verbatim_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_Verbatim_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_Verbatim_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_Verbatim *moq_mux_container_ts_Verbatim_default(void);
 uint8_t moq_mux_container_ts_Verbatim_stream_type_get(const moq_mux_container_ts_Verbatim *self, std_status *status);
 uint8_t moq_mux_container_ts_Verbatim_stream_type_get_ref(std_ref self, std_status *status);
@@ -15550,12 +15982,15 @@ static inline std_ref moq_mux_container_ts_Error_as_ref(const moq_mux_container_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Error_as_mut(moq_mux_container_ts_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Error *moq_mux_container_ts_Error_clone(const moq_mux_container_ts_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Error_to_string(const moq_mux_container_ts_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Error_debug(const moq_mux_container_ts_Error *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_Error *moq_mux_container_ts_Error_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_Error_debug_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_Export_Consumer_free(moq_mux_container_ts_Export_Consumer *self);
 void moq_mux_container_ts_Export_Consumer_drop(moq_mux_container_ts_Export_Consumer *self, std_status *status);
 static inline std_ref moq_mux_container_ts_Export_Consumer_as_ref(const moq_mux_container_ts_Export_Consumer *self) {
@@ -15563,7 +15998,7 @@ static inline std_ref moq_mux_container_ts_Export_Consumer_as_ref(const moq_mux_
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Export_Consumer_as_mut(moq_mux_container_ts_Export_Consumer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Export_Consumer *moq_mux_container_ts_Export_Consumer_new(moq_mux_Source *source, moq_mux_catalog_Consumer *catalog, std_duration delay, std_status *status);
@@ -15585,7 +16020,7 @@ static inline std_ref moq_mux_container_ts_Follower_as_ref(const moq_mux_contain
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Follower_as_mut(moq_mux_container_ts_Follower *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_ts_Follower_new(moq_mux_container_ts_Export_Consumer *export_, moq_mux_container_ts_Follower **out, moq_mux_Error **err, std_status *status);
@@ -15605,7 +16040,7 @@ static inline std_ref moq_mux_container_ts_Follower_Release_as_ref(const moq_mux
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Follower_Release_as_mut(moq_mux_container_ts_Follower_Release *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_ts_Follower_Release_new(moq_mux_container_ts_Release *export_, moq_mux_container_ts_Follower_Release **out, moq_mux_Error **err, std_status *status);
@@ -15625,7 +16060,7 @@ static inline std_ref moq_mux_container_ts_Passthrough_as_ref(const moq_mux_cont
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Passthrough_as_mut(moq_mux_container_ts_Passthrough *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Ext *reserved, moq_mux_container_ts_Passthrough **out, moq_mux_Error **err, std_status *status);
@@ -15644,7 +16079,7 @@ static inline std_ref moq_mux_container_ts_Passthrough_unit_as_ref(const moq_mux
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Passthrough_unit_as_mut(moq_mux_container_ts_Passthrough_unit *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_unit_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved *reserved, moq_mux_container_ts_Passthrough_unit **out, moq_mux_Error **err, std_status *status);
@@ -15663,7 +16098,7 @@ static inline std_ref moq_mux_container_ts_Passthrough_Extra_as_ref(const moq_mu
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Passthrough_Extra_as_mut(moq_mux_container_ts_Passthrough_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_ts_Passthrough_Extra_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Extra *reserved, moq_mux_container_ts_Passthrough_Extra **out, moq_mux_Error **err, std_status *status);
@@ -15682,7 +16117,7 @@ static inline std_ref moq_mux_container_ts_Programs_as_ref(const moq_mux_contain
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Programs_as_mut(moq_mux_container_ts_Programs *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Programs *moq_mux_container_ts_Programs_new(moq_origin_Producer *origin, moq_Path *name, moq_mux_catalog_Config *config, std_status *status);
@@ -15699,7 +16134,7 @@ static inline std_ref moq_mux_container_ts_Release_as_ref(const moq_mux_containe
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Release_as_mut(moq_mux_container_ts_Release *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_mux_container_ts_Release_new_future moq_mux_container_ts_Release_new_future;
@@ -15727,7 +16162,7 @@ static inline std_ref moq_mux_container_ts_Republish_as_ref(const moq_mux_contai
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Republish_as_mut(moq_mux_container_ts_Republish *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_mux_container_ts_Republish_new(moq_origin_Producer *origin, moq_Path *name, moq_Identity *identity, moq_mux_catalog_Config *config, moq_mux_container_ts_Republish **out, moq_mux_container_ts_Error **err, std_status *status);
@@ -15751,11 +16186,13 @@ static inline std_ref moq_mux_container_ts_Republished_as_ref(const moq_mux_cont
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Republished_as_mut(moq_mux_container_ts_Republished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Republished *moq_mux_container_ts_Republished_clone(const moq_mux_container_ts_Republished *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_Republished_debug(const moq_mux_container_ts_Republished *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_Republished *moq_mux_container_ts_Republished_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_Republished_debug_ref(std_ref self, std_status *status);
 moq_mux_container_ts_Step moq_mux_container_ts_Republished_step_get(const moq_mux_container_ts_Republished *self, std_status *status);
 moq_mux_container_ts_Step moq_mux_container_ts_Republished_step_get_ref(std_ref self, std_status *status);
 void moq_mux_container_ts_Republished_step_set(moq_mux_container_ts_Republished *self, moq_mux_container_ts_Step value, std_status *status);
@@ -15771,7 +16208,7 @@ static inline std_ref moq_mux_container_ts_Import_as_ref(const moq_mux_container
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Import_as_mut(moq_mux_container_ts_Import *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Import *moq_mux_container_ts_Import_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved *reserved, std_status *status);
@@ -15791,7 +16228,7 @@ static inline std_ref moq_mux_container_ts_Import_Extra_as_ref(const moq_mux_con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Import_Extra_as_mut(moq_mux_container_ts_Import_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Import_Extra *moq_mux_container_ts_Import_Extra_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Extra *reserved, std_status *status);
@@ -15811,7 +16248,7 @@ static inline std_ref moq_mux_container_ts_Import_Ext_as_ref(const moq_mux_conta
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Import_Ext_as_mut(moq_mux_container_ts_Import_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_Import_Ext *moq_mux_container_ts_Import_Ext_new(moq_broadcast_Producer *broadcast, moq_mux_catalog_Reserved_Ext *reserved, std_status *status);
@@ -15831,7 +16268,7 @@ static inline std_ref moq_mux_container_ts_Finished_as_ref(const moq_mux_contain
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Finished_as_mut(moq_mux_container_ts_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_Finished_stats(const moq_mux_container_ts_Finished *self, std_status *status);
@@ -15844,7 +16281,7 @@ static inline std_ref moq_mux_container_ts_Finished_Extra_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Finished_Extra_as_mut(moq_mux_container_ts_Finished_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_Finished_Extra_stats(const moq_mux_container_ts_Finished_Extra *self, std_status *status);
@@ -15857,7 +16294,7 @@ static inline std_ref moq_mux_container_ts_Finished_Ext_as_ref(const moq_mux_con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_Finished_Ext_as_mut(moq_mux_container_ts_Finished_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_Finished_Ext_stats(const moq_mux_container_ts_Finished_Ext *self, std_status *status);
@@ -15870,7 +16307,7 @@ static inline std_ref moq_mux_import_container_Finished_as_ref(const moq_mux_imp
 	return borrowed;
 }
 static inline std_ref moq_mux_import_container_Finished_as_mut(moq_mux_import_container_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_import_container_Finished_abort(moq_mux_import_container_Finished *self, moq_Error *err_, std_status *status);
@@ -15881,7 +16318,7 @@ static inline std_ref moq_mux_import_container_Finished_Extra_as_ref(const moq_m
 	return borrowed;
 }
 static inline std_ref moq_mux_import_container_Finished_Extra_as_mut(moq_mux_import_container_Finished_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_import_container_Finished_Extra_abort(moq_mux_import_container_Finished_Extra *self, moq_Error *err_, std_status *status);
@@ -15892,7 +16329,7 @@ static inline std_ref moq_mux_import_container_Finished_Ext_as_ref(const moq_mux
 	return borrowed;
 }
 static inline std_ref moq_mux_import_container_Finished_Ext_as_mut(moq_mux_import_container_Finished_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_mux_import_container_Finished_Ext_abort(moq_mux_import_container_Finished_Ext *self, moq_Error *err_, std_status *status);
@@ -15903,7 +16340,7 @@ static inline std_ref moq_mux_import_track_Finished_as_ref(const moq_mux_import_
 	return borrowed;
 }
 static inline std_ref moq_mux_import_track_Finished_as_mut(moq_mux_import_track_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_import_track_Finished_name(const moq_mux_import_track_Finished *self, std_status *status);
@@ -15930,7 +16367,7 @@ static inline std_ref moq_mux_container_ts_passthrough_Finished_as_ref(const moq
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_passthrough_Finished_as_mut(moq_mux_container_ts_passthrough_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_ts_passthrough_Finished_track(const moq_mux_container_ts_passthrough_Finished *self, std_status *status);
@@ -15943,7 +16380,7 @@ static inline std_ref moq_mux_container_ts_passthrough_Finished_unit_as_ref(cons
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_passthrough_Finished_unit_as_mut(moq_mux_container_ts_passthrough_Finished_unit *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_ts_passthrough_Finished_unit_track(const moq_mux_container_ts_passthrough_Finished_unit *self, std_status *status);
@@ -15956,7 +16393,7 @@ static inline std_ref moq_mux_container_ts_passthrough_Finished_Extra_as_ref(con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_passthrough_Finished_Extra_as_mut(moq_mux_container_ts_passthrough_Finished_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_mux_container_ts_passthrough_Finished_Extra_track(const moq_mux_container_ts_passthrough_Finished_Extra *self, std_status *status);
@@ -15969,7 +16406,7 @@ static inline std_ref moq_mux_container_ts_programs_Finished_as_ref(const moq_mu
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_programs_Finished_as_mut(moq_mux_container_ts_programs_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_vec_broadcast_Producer moq_mux_container_ts_programs_Finished_broadcasts(const moq_mux_container_ts_programs_Finished *self, std_status *status);
@@ -15984,7 +16421,7 @@ static inline std_ref moq_mux_container_ts_republish_Finished_as_ref(const moq_m
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_republish_Finished_as_mut(moq_mux_container_ts_republish_Finished *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_broadcast_Producer *moq_mux_container_ts_republish_Finished_broadcast(const moq_mux_container_ts_republish_Finished *self, std_status *status);
@@ -15999,12 +16436,15 @@ static inline std_ref moq_mux_container_ts_stats_Report_as_ref(const moq_mux_con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_stats_Report_as_mut(moq_mux_container_ts_stats_Report *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Report *moq_mux_container_ts_stats_Report_clone(const moq_mux_container_ts_stats_Report *self, std_status *status);
 bool moq_mux_container_ts_stats_Report_eq(const moq_mux_container_ts_stats_Report *a, const moq_mux_container_ts_stats_Report *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Report_debug(const moq_mux_container_ts_stats_Report *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_stats_Report *moq_mux_container_ts_stats_Report_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_stats_Report_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Report_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Report *moq_mux_container_ts_stats_Report_default(void);
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_stats_Report_mpegts_get(const moq_mux_container_ts_stats_Report *self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_stats_Report_mpegts_get_ref(std_ref self, std_status *status);
@@ -16021,12 +16461,15 @@ static inline std_ref moq_mux_container_ts_stats_Snapshot_as_ref(const moq_mux_c
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_stats_Snapshot_as_mut(moq_mux_container_ts_stats_Snapshot *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_stats_Snapshot_clone(const moq_mux_container_ts_stats_Snapshot *self, std_status *status);
 bool moq_mux_container_ts_stats_Snapshot_eq(const moq_mux_container_ts_stats_Snapshot *a, const moq_mux_container_ts_stats_Snapshot *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Snapshot_debug(const moq_mux_container_ts_stats_Snapshot *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_stats_Snapshot_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_stats_Snapshot_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Snapshot_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Snapshot *moq_mux_container_ts_stats_Snapshot_default(void);
 MOQ_MUST_USE moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Snapshot_streams_get(const moq_mux_container_ts_stats_Snapshot *self, std_status *status);
 moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Snapshot_streams_get_ref(std_ref self, std_status *status);
@@ -16081,12 +16524,15 @@ static inline std_ref moq_mux_container_ts_stats_Stream_as_ref(const moq_mux_con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_stats_Stream_as_mut(moq_mux_container_ts_stats_Stream *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Stream *moq_mux_container_ts_stats_Stream_clone(const moq_mux_container_ts_stats_Stream *self, std_status *status);
 bool moq_mux_container_ts_stats_Stream_eq(const moq_mux_container_ts_stats_Stream *a, const moq_mux_container_ts_stats_Stream *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Stream_debug(const moq_mux_container_ts_stats_Stream *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_stats_Stream *moq_mux_container_ts_stats_Stream_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_stats_Stream_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Stream_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Stream *moq_mux_container_ts_stats_Stream_default(void);
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Stream_track_get(const moq_mux_container_ts_stats_Stream *self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Stream_track_get_ref(std_ref self, std_status *status);
@@ -16147,12 +16593,15 @@ static inline std_ref moq_mux_container_ts_stats_Export_as_ref(const moq_mux_con
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_stats_Export_as_mut(moq_mux_container_ts_stats_Export *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Export *moq_mux_container_ts_stats_Export_clone(const moq_mux_container_ts_stats_Export *self, std_status *status);
 bool moq_mux_container_ts_stats_Export_eq(const moq_mux_container_ts_stats_Export *a, const moq_mux_container_ts_stats_Export *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Export_debug(const moq_mux_container_ts_stats_Export *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_stats_Export *moq_mux_container_ts_stats_Export_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_stats_Export_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Export_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Export *moq_mux_container_ts_stats_Export_default(void);
 MOQ_MUST_USE moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Export_streams_get(const moq_mux_container_ts_stats_Export *self, std_status *status);
 moq_vec_tuple_u16_mux_container_ts_stats_Stream moq_mux_container_ts_stats_Export_streams_get_ref(std_ref self, std_status *status);
@@ -16169,12 +16618,15 @@ static inline std_ref moq_mux_container_ts_stats_Release_as_ref(const moq_mux_co
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_stats_Release_as_mut(moq_mux_container_ts_stats_Release *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Release *moq_mux_container_ts_stats_Release_clone(const moq_mux_container_ts_stats_Release *self, std_status *status);
 bool moq_mux_container_ts_stats_Release_eq(const moq_mux_container_ts_stats_Release *a, const moq_mux_container_ts_stats_Release *b, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Release_debug(const moq_mux_container_ts_stats_Release *self, std_status *status);
+MOQ_MUST_USE moq_mux_container_ts_stats_Release *moq_mux_container_ts_stats_Release_clone_ref(std_ref self, std_status *status);
+bool moq_mux_container_ts_stats_Release_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_mux_container_ts_stats_Release_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Release *moq_mux_container_ts_stats_Release_default(void);
 uint64_t moq_mux_container_ts_stats_Release_dropped_get(const moq_mux_container_ts_stats_Release *self, std_status *status);
 uint64_t moq_mux_container_ts_stats_Release_dropped_get_ref(std_ref self, std_status *status);
@@ -16211,7 +16663,7 @@ static inline std_ref moq_mux_container_ts_stats_Log_as_ref(const moq_mux_contai
 	return borrowed;
 }
 static inline std_ref moq_mux_container_ts_stats_Log_as_mut(moq_mux_container_ts_stats_Log *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_mux_container_ts_stats_Log *moq_mux_container_ts_stats_Log_default(void);
@@ -16228,12 +16680,15 @@ static inline std_ref moq_moq_tokio_Addrs_as_ref(const moq_moq_tokio_Addrs *self
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_Addrs_as_mut(moq_moq_tokio_Addrs *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_Addrs *moq_moq_tokio_Addrs_clone(const moq_moq_tokio_Addrs *self, std_status *status);
 bool moq_moq_tokio_Addrs_eq(const moq_moq_tokio_Addrs *a, const moq_moq_tokio_Addrs *b, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_Addrs_debug(const moq_moq_tokio_Addrs *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_Addrs *moq_moq_tokio_Addrs_clone_ref(std_ref self, std_status *status);
+bool moq_moq_tokio_Addrs_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_Addrs_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_Addrs *moq_moq_tokio_Addrs_new(moq_moq_tokio_connect_Addr *addr, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_Addrs *moq_moq_tokio_Addrs_or(moq_moq_tokio_Addrs *self, moq_moq_tokio_connect_Addr *addr, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_Addrs *moq_moq_tokio_Addrs_collect(moq_vec_moq_tokio_connect_Addr urls, std_status *status);
@@ -16246,12 +16701,15 @@ static inline std_ref moq_moq_tokio_cli_Deprecated_as_ref(const moq_moq_tokio_cl
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_cli_Deprecated_as_mut(moq_moq_tokio_cli_Deprecated *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_cli_Deprecated *moq_moq_tokio_cli_Deprecated_clone(const moq_moq_tokio_cli_Deprecated *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_cli_Deprecated_to_string(const moq_moq_tokio_cli_Deprecated *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_cli_Deprecated_debug(const moq_moq_tokio_cli_Deprecated *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_cli_Deprecated *moq_moq_tokio_cli_Deprecated_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_cli_Deprecated_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_cli_Deprecated_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_cli_Deprecated *moq_moq_tokio_cli_Deprecated_default(void);
 bool moq_moq_tokio_cli_Deprecated_is_empty(const moq_moq_tokio_cli_Deprecated *self, std_status *status);
 bool moq_moq_tokio_cli_Deprecated_is_empty_ref(std_ref self, std_status *status);
@@ -16279,7 +16737,7 @@ static inline std_ref moq_moq_tokio_Hold_as_ref(const moq_moq_tokio_Hold *self) 
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_Hold_as_mut(moq_moq_tokio_Hold *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 void moq_moq_tokio_tcp_TlsAcceptor_free(moq_moq_tokio_tcp_TlsAcceptor *self);
@@ -16288,10 +16746,11 @@ static inline std_ref moq_moq_tokio_tcp_TlsAcceptor_as_ref(const moq_moq_tokio_t
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_tcp_TlsAcceptor_as_mut(moq_moq_tokio_tcp_TlsAcceptor *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_tcp_TlsAcceptor *moq_moq_tokio_tcp_TlsAcceptor_clone(const moq_moq_tokio_tcp_TlsAcceptor *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_tcp_TlsAcceptor *moq_moq_tokio_tcp_TlsAcceptor_clone_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_rustls_ServerConfig *moq_moq_tokio_tcp_TlsAcceptor_config(const moq_moq_tokio_tcp_TlsAcceptor *self, std_status *status);
 MOQ_MUST_USE moq_rustls_ServerConfig *moq_moq_tokio_tcp_TlsAcceptor_config_ref(std_ref self, std_status *status);
 bool moq_moq_tokio_tcp_TlsAcceptor_offered(const moq_moq_tokio_tcp_TlsAcceptor *self, moq_vec_bytes alpns, std_status *status);
@@ -16303,11 +16762,13 @@ static inline std_ref moq_moq_tokio_accept_Health_as_ref(const moq_moq_tokio_acc
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_accept_Health_as_mut(moq_moq_tokio_accept_Health *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_accept_Health *moq_moq_tokio_accept_Health_clone(const moq_moq_tokio_accept_Health *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_accept_Health_debug(const moq_moq_tokio_accept_Health *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_accept_Health *moq_moq_tokio_accept_Health_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_accept_Health_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_accept_Health *moq_moq_tokio_accept_Health_new(std_buf listener);
 MOQ_MUST_USE std_buf moq_moq_tokio_accept_Health_listener(const moq_moq_tokio_accept_Health *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_accept_Health_listener_ref(std_ref self, std_status *status);
@@ -16326,12 +16787,15 @@ static inline std_ref moq_moq_json_Timed_Catalog_Extra_as_ref(const moq_moq_json
 	return borrowed;
 }
 static inline std_ref moq_moq_json_Timed_Catalog_Extra_as_mut(moq_moq_json_Timed_Catalog_Extra *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_json_Timed_Catalog_Extra *moq_moq_json_Timed_Catalog_Extra_clone(const moq_moq_json_Timed_Catalog_Extra *self, std_status *status);
 bool moq_moq_json_Timed_Catalog_Extra_eq(const moq_moq_json_Timed_Catalog_Extra *a, const moq_moq_json_Timed_Catalog_Extra *b, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_json_Timed_Catalog_Extra_debug(const moq_moq_json_Timed_Catalog_Extra *self, std_status *status);
+MOQ_MUST_USE moq_moq_json_Timed_Catalog_Extra *moq_moq_json_Timed_Catalog_Extra_clone_ref(std_ref self, std_status *status);
+bool moq_moq_json_Timed_Catalog_Extra_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_json_Timed_Catalog_Extra_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_Catalog_Extra *moq_moq_json_Timed_Catalog_Extra_value_get(const moq_moq_json_Timed_Catalog_Extra *self, std_status *status);
 std_ref moq_moq_json_Timed_Catalog_Extra_value_get_ref(std_ref self, std_status *status);
 void moq_moq_json_Timed_Catalog_Extra_value_set(moq_moq_json_Timed_Catalog_Extra *self, moq_hang_Catalog_Extra *value, std_status *status);
@@ -16348,12 +16812,15 @@ static inline std_ref moq_moq_json_Timed_Catalog_Ext_as_ref(const moq_moq_json_T
 	return borrowed;
 }
 static inline std_ref moq_moq_json_Timed_Catalog_Ext_as_mut(moq_moq_json_Timed_Catalog_Ext *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_json_Timed_Catalog_Ext *moq_moq_json_Timed_Catalog_Ext_clone(const moq_moq_json_Timed_Catalog_Ext *self, std_status *status);
 bool moq_moq_json_Timed_Catalog_Ext_eq(const moq_moq_json_Timed_Catalog_Ext *a, const moq_moq_json_Timed_Catalog_Ext *b, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_json_Timed_Catalog_Ext_debug(const moq_moq_json_Timed_Catalog_Ext *self, std_status *status);
+MOQ_MUST_USE moq_moq_json_Timed_Catalog_Ext *moq_moq_json_Timed_Catalog_Ext_clone_ref(std_ref self, std_status *status);
+bool moq_moq_json_Timed_Catalog_Ext_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_json_Timed_Catalog_Ext_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_Catalog_Ext *moq_moq_json_Timed_Catalog_Ext_value_get(const moq_moq_json_Timed_Catalog_Ext *self, std_status *status);
 std_ref moq_moq_json_Timed_Catalog_Ext_value_get_ref(std_ref self, std_status *status);
 void moq_moq_json_Timed_Catalog_Ext_value_set(moq_moq_json_Timed_Catalog_Ext *self, moq_hang_Catalog_Ext *value, std_status *status);
@@ -16370,12 +16837,15 @@ static inline std_ref moq_moq_json_Timed_Catalog_as_ref(const moq_moq_json_Timed
 	return borrowed;
 }
 static inline std_ref moq_moq_json_Timed_Catalog_as_mut(moq_moq_json_Timed_Catalog *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_json_Timed_Catalog *moq_moq_json_Timed_Catalog_clone(const moq_moq_json_Timed_Catalog *self, std_status *status);
 bool moq_moq_json_Timed_Catalog_eq(const moq_moq_json_Timed_Catalog *a, const moq_moq_json_Timed_Catalog *b, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_json_Timed_Catalog_debug(const moq_moq_json_Timed_Catalog *self, std_status *status);
+MOQ_MUST_USE moq_moq_json_Timed_Catalog *moq_moq_json_Timed_Catalog_clone_ref(std_ref self, std_status *status);
+bool moq_moq_json_Timed_Catalog_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_json_Timed_Catalog_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_Catalog *moq_moq_json_Timed_Catalog_value_get(const moq_moq_json_Timed_Catalog *self, std_status *status);
 std_ref moq_moq_json_Timed_Catalog_value_get_ref(std_ref self, std_status *status);
 void moq_moq_json_Timed_Catalog_value_set(moq_moq_json_Timed_Catalog *self, moq_hang_Catalog *value, std_status *status);
@@ -16392,12 +16862,15 @@ static inline std_ref moq_moq_json_Timed_Json_as_ref(const moq_moq_json_Timed_Js
 	return borrowed;
 }
 static inline std_ref moq_moq_json_Timed_Json_as_mut(moq_moq_json_Timed_Json *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_json_Timed_Json *moq_moq_json_Timed_Json_clone(const moq_moq_json_Timed_Json *self, std_status *status);
 bool moq_moq_json_Timed_Json_eq(const moq_moq_json_Timed_Json *a, const moq_moq_json_Timed_Json *b, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_json_Timed_Json_debug(const moq_moq_json_Timed_Json *self, std_status *status);
+MOQ_MUST_USE moq_moq_json_Timed_Json *moq_moq_json_Timed_Json_clone_ref(std_ref self, std_status *status);
+bool moq_moq_json_Timed_Json_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_json_Timed_Json_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Json *moq_moq_json_Timed_Json_value_get(const moq_moq_json_Timed_Json *self, std_status *status);
 std_ref moq_moq_json_Timed_Json_value_get_ref(std_ref self, std_status *status);
 void moq_moq_json_Timed_Json_value_set(moq_moq_json_Timed_Json *self, moq_Json *value, std_status *status);
@@ -16414,11 +16887,13 @@ static inline std_ref moq_rustls_ClientConfig_as_ref(const moq_rustls_ClientConf
 	return borrowed;
 }
 static inline std_ref moq_rustls_ClientConfig_as_mut(moq_rustls_ClientConfig *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_rustls_ClientConfig *moq_rustls_ClientConfig_clone(const moq_rustls_ClientConfig *self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_ClientConfig_debug(const moq_rustls_ClientConfig *self, std_status *status);
+MOQ_MUST_USE moq_rustls_ClientConfig *moq_rustls_ClientConfig_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_rustls_ClientConfig_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_bytes moq_rustls_ClientConfig_alpn_protocols_get(const moq_rustls_ClientConfig *self, std_status *status);
 moq_vec_bytes moq_rustls_ClientConfig_alpn_protocols_get_ref(std_ref self, std_status *status);
 void moq_rustls_ClientConfig_alpn_protocols_set(moq_rustls_ClientConfig *self, moq_vec_bytes value, std_status *status);
@@ -16491,11 +16966,13 @@ static inline std_ref moq_rustls_RootCertStore_as_ref(const moq_rustls_RootCertS
 	return borrowed;
 }
 static inline std_ref moq_rustls_RootCertStore_as_mut(moq_rustls_RootCertStore *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_rustls_RootCertStore *moq_rustls_RootCertStore_clone(const moq_rustls_RootCertStore *self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_RootCertStore_debug(const moq_rustls_RootCertStore *self, std_status *status);
+MOQ_MUST_USE moq_rustls_RootCertStore *moq_rustls_RootCertStore_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_rustls_RootCertStore_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_vec_rustls_pki_types_TrustAnchor moq_rustls_RootCertStore_roots_get(const moq_rustls_RootCertStore *self, std_status *status);
 moq_vec_rustls_pki_types_TrustAnchor moq_rustls_RootCertStore_roots_get_ref(std_ref self, std_status *status);
 void moq_rustls_RootCertStore_roots_set(moq_rustls_RootCertStore *self, moq_vec_rustls_pki_types_TrustAnchor value, std_status *status);
@@ -16519,13 +16996,17 @@ static inline std_ref moq_rustls_pki_types_CertificateDer_as_ref(const moq_rustl
 	return borrowed;
 }
 static inline std_ref moq_rustls_pki_types_CertificateDer_as_mut(moq_rustls_pki_types_CertificateDer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_rustls_pki_types_CertificateDer *moq_rustls_pki_types_CertificateDer_clone(const moq_rustls_pki_types_CertificateDer *self, std_status *status);
 bool moq_rustls_pki_types_CertificateDer_eq(const moq_rustls_pki_types_CertificateDer *a, const moq_rustls_pki_types_CertificateDer *b, std_status *status);
 uint64_t moq_rustls_pki_types_CertificateDer_hash(const moq_rustls_pki_types_CertificateDer *self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_pki_types_CertificateDer_debug(const moq_rustls_pki_types_CertificateDer *self, std_status *status);
+MOQ_MUST_USE moq_rustls_pki_types_CertificateDer *moq_rustls_pki_types_CertificateDer_clone_ref(std_ref self, std_status *status);
+bool moq_rustls_pki_types_CertificateDer_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_rustls_pki_types_CertificateDer_hash_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_rustls_pki_types_CertificateDer_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_rustls_pki_types_CertificateDer *moq_rustls_pki_types_CertificateDer_from_slice(std_buf bytes);
 MOQ_MUST_USE moq_rustls_pki_types_CertificateDer *moq_rustls_pki_types_CertificateDer_into_owned(moq_rustls_pki_types_CertificateDer *self, std_status *status);
 void moq_moq_tokio_connect_Resolved_free(moq_moq_tokio_connect_Resolved *self);
@@ -16535,11 +17016,13 @@ static inline std_ref moq_moq_tokio_connect_Resolved_as_ref(const moq_moq_tokio_
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_connect_Resolved_as_mut(moq_moq_tokio_connect_Resolved *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_connect_Resolved *moq_moq_tokio_connect_Resolved_clone(const moq_moq_tokio_connect_Resolved *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_connect_Resolved_debug(const moq_moq_tokio_connect_Resolved *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_connect_Resolved *moq_moq_tokio_connect_Resolved_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_connect_Resolved_debug_ref(std_ref self, std_status *status);
 std_socket_addr moq_moq_tokio_connect_Resolved_bind_get(const moq_moq_tokio_connect_Resolved *self, std_status *status);
 std_socket_addr moq_moq_tokio_connect_Resolved_bind_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_connect_Resolved_bind_set(moq_moq_tokio_connect_Resolved *self, std_socket_addr value, std_status *status);
@@ -16563,11 +17046,13 @@ static inline std_ref moq_moq_tokio_connection_Handover_as_ref(const moq_moq_tok
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_connection_Handover_as_mut(moq_moq_tokio_connection_Handover *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_connection_Handover *moq_moq_tokio_connection_Handover_clone(const moq_moq_tokio_connection_Handover *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_connection_Handover_debug(const moq_moq_tokio_connection_Handover *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_connection_Handover *moq_moq_tokio_connection_Handover_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_connection_Handover_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_connection_Handover *moq_moq_tokio_connection_Handover_default(void);
 moq_moq_tokio_Redirect moq_moq_tokio_connection_Handover_redirect_get(const moq_moq_tokio_connection_Handover *self, std_status *status);
 moq_moq_tokio_Redirect moq_moq_tokio_connection_Handover_redirect_get_ref(std_ref self, std_status *status);
@@ -16584,11 +17069,13 @@ static inline std_ref moq_moq_tokio_websocket_Config_as_ref(const moq_moq_tokio_
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_websocket_Config_as_mut(moq_moq_tokio_websocket_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_websocket_Config *moq_moq_tokio_websocket_Config_clone(const moq_moq_tokio_websocket_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_websocket_Config_debug(const moq_moq_tokio_websocket_Config *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_websocket_Config *moq_moq_tokio_websocket_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_websocket_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_websocket_Config *moq_moq_tokio_websocket_Config_default(void);
 moq_option_bool moq_moq_tokio_websocket_Config_enabled_get(const moq_moq_tokio_websocket_Config *self, std_status *status);
 moq_option_bool moq_moq_tokio_websocket_Config_enabled_get_ref(std_ref self, std_status *status);
@@ -16607,11 +17094,13 @@ static inline std_ref moq_moq_tokio_connection_Observation_as_ref(const moq_moq_
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_connection_Observation_as_mut(moq_moq_tokio_connection_Observation *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_connection_Observation *moq_moq_tokio_connection_Observation_clone(const moq_moq_tokio_connection_Observation *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_connection_Observation_debug(const moq_moq_tokio_connection_Observation *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_connection_Observation *moq_moq_tokio_connection_Observation_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_connection_Observation_debug_ref(std_ref self, std_status *status);
 uint64_t moq_moq_tokio_connection_Observation_revision_get(const moq_moq_tokio_connection_Observation *self, std_status *status);
 uint64_t moq_moq_tokio_connection_Observation_revision_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_connection_Observation_revision_set(moq_moq_tokio_connection_Observation *self, uint64_t value, std_status *status);
@@ -16635,7 +17124,7 @@ static inline std_ref moq_moq_tokio_connection_Snapshot_as_ref(const moq_moq_tok
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_connection_Snapshot_as_mut(moq_moq_tokio_connection_Snapshot *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_session_Stats *moq_moq_tokio_connection_Snapshot_stats_get(const moq_moq_tokio_connection_Snapshot *self, std_status *status);
@@ -16653,11 +17142,13 @@ static inline std_ref moq_moq_tokio_listen_Resolved_as_ref(const moq_moq_tokio_l
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_listen_Resolved_as_mut(moq_moq_tokio_listen_Resolved *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_listen_Resolved *moq_moq_tokio_listen_Resolved_clone(const moq_moq_tokio_listen_Resolved *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_listen_Resolved_debug(const moq_moq_tokio_listen_Resolved *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_listen_Resolved *moq_moq_tokio_listen_Resolved_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_listen_Resolved_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_option_tokio_listen_Bind moq_moq_tokio_listen_Resolved_bind_get(const moq_moq_tokio_listen_Resolved *self, std_status *status);
 moq_option_tokio_listen_Bind moq_moq_tokio_listen_Resolved_bind_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_listen_Resolved_bind_set(moq_moq_tokio_listen_Resolved *self, moq_option_tokio_listen_Bind value, std_status *status);
@@ -16701,11 +17192,13 @@ static inline std_ref moq_moq_tokio_tcp_Config_as_ref(const moq_moq_tokio_tcp_Co
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_tcp_Config_as_mut(moq_moq_tokio_tcp_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_tcp_Config *moq_moq_tokio_tcp_Config_clone(const moq_moq_tokio_tcp_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_tcp_Config_debug(const moq_moq_tokio_tcp_Config *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_tcp_Config *moq_moq_tokio_tcp_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_tcp_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_tcp_Config *moq_moq_tokio_tcp_Config_default(void);
 moq_option_socket_addr moq_moq_tokio_tcp_Config_bind_get(const moq_moq_tokio_tcp_Config *self, std_status *status);
 moq_option_socket_addr moq_moq_tokio_tcp_Config_bind_get_ref(std_ref self, std_status *status);
@@ -16722,11 +17215,13 @@ static inline std_ref moq_moq_tokio_unix_Config_as_ref(const moq_moq_tokio_unix_
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_unix_Config_as_mut(moq_moq_tokio_unix_Config *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_unix_Config *moq_moq_tokio_unix_Config_clone(const moq_moq_tokio_unix_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_unix_Config_debug(const moq_moq_tokio_unix_Config *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_unix_Config *moq_moq_tokio_unix_Config_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_unix_Config_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_unix_Config *moq_moq_tokio_unix_Config_default(void);
 MOQ_MUST_USE std_buf moq_moq_tokio_unix_Config_bind_get(const moq_moq_tokio_unix_Config *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_unix_Config_bind_get_ref(std_ref self, std_status *status);
@@ -16743,11 +17238,13 @@ static inline std_ref moq_moq_tokio_listen_LoadBalancer_as_ref(const moq_moq_tok
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_listen_LoadBalancer_as_mut(moq_moq_tokio_listen_LoadBalancer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_listen_LoadBalancer *moq_moq_tokio_listen_LoadBalancer_clone(const moq_moq_tokio_listen_LoadBalancer *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_listen_LoadBalancer_debug(const moq_moq_tokio_listen_LoadBalancer *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_listen_LoadBalancer *moq_moq_tokio_listen_LoadBalancer_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_listen_LoadBalancer_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_listen_LoadBalancer *moq_moq_tokio_listen_LoadBalancer_default(void);
 MOQ_MUST_USE moq_moq_tokio_quic_ServerId *moq_moq_tokio_listen_LoadBalancer_id_get(const moq_moq_tokio_listen_LoadBalancer *self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_quic_ServerId *moq_moq_tokio_listen_LoadBalancer_id_get_ref(std_ref self, std_status *status);
@@ -16768,11 +17265,13 @@ static inline std_ref moq_moq_tokio_listen_Reset_as_ref(const moq_moq_tokio_list
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_listen_Reset_as_mut(moq_moq_tokio_listen_Reset *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_listen_Reset *moq_moq_tokio_listen_Reset_clone(const moq_moq_tokio_listen_Reset *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_listen_Reset_debug(const moq_moq_tokio_listen_Reset *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_listen_Reset *moq_moq_tokio_listen_Reset_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_listen_Reset_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_listen_Reset *moq_moq_tokio_listen_Reset_default(void);
 MOQ_MUST_USE std_buf moq_moq_tokio_listen_Reset_secret_get(const moq_moq_tokio_listen_Reset *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_listen_Reset_secret_get_ref(std_ref self, std_status *status);
@@ -16785,11 +17284,13 @@ static inline std_ref moq_moq_tokio_quic_Resolved_as_ref(const moq_moq_tokio_qui
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_quic_Resolved_as_mut(moq_moq_tokio_quic_Resolved *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_quic_Resolved *moq_moq_tokio_quic_Resolved_clone(const moq_moq_tokio_quic_Resolved *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_quic_Resolved_debug(const moq_moq_tokio_quic_Resolved *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_quic_Resolved *moq_moq_tokio_quic_Resolved_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_quic_Resolved_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_quic_Resolved *moq_moq_tokio_quic_Resolved_default(void);
 uint64_t moq_moq_tokio_quic_Resolved_max_streams_get(const moq_moq_tokio_quic_Resolved *self, std_status *status);
 uint64_t moq_moq_tokio_quic_Resolved_max_streams_get_ref(std_ref self, std_status *status);
@@ -16845,11 +17346,13 @@ static inline std_ref moq_kuic_sock_admission_Admission_as_ref(const moq_kuic_so
 	return borrowed;
 }
 static inline std_ref moq_kuic_sock_admission_Admission_as_mut(moq_kuic_sock_admission_Admission *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_kuic_sock_admission_Admission *moq_kuic_sock_admission_Admission_clone(const moq_kuic_sock_admission_Admission *self, std_status *status);
 MOQ_MUST_USE std_buf moq_kuic_sock_admission_Admission_debug(const moq_kuic_sock_admission_Admission *self, std_status *status);
+MOQ_MUST_USE moq_kuic_sock_admission_Admission *moq_kuic_sock_admission_Admission_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_kuic_sock_admission_Admission_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_kuic_sock_admission_Admission *moq_kuic_sock_admission_Admission_default(void);
 MOQ_MUST_USE moq_kuic_sock_admission_Admitted *moq_kuic_sock_admission_Admission_enter(const moq_kuic_sock_admission_Admission *self, std_status *status);
 MOQ_MUST_USE moq_kuic_sock_admission_Admitted *moq_kuic_sock_admission_Admission_enter_ref(std_ref self, std_status *status);
@@ -16867,7 +17370,7 @@ static inline std_ref moq_moq_tokio_websocket_Listener_as_ref(const moq_moq_toki
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_websocket_Listener_as_mut(moq_moq_tokio_websocket_Listener *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct moq_moq_tokio_websocket_Listener_bind_future moq_moq_tokio_websocket_Listener_bind_future;
@@ -16889,11 +17392,13 @@ static inline std_ref moq_moq_tokio_quic_demux_Demux_as_ref(const moq_moq_tokio_
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_quic_demux_Demux_as_mut(moq_moq_tokio_quic_demux_Demux *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_quic_demux_Demux *moq_moq_tokio_quic_demux_Demux_clone(const moq_moq_tokio_quic_demux_Demux *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_quic_demux_Demux_debug(const moq_moq_tokio_quic_demux_Demux *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_quic_demux_Demux *moq_moq_tokio_quic_demux_Demux_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_quic_demux_Demux_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_quic_demux_Demux *moq_moq_tokio_quic_demux_Demux_default(void);
 MOQ_MUST_USE moq_kuic_sock_demux_Counters *moq_moq_tokio_quic_demux_Demux_counters(const moq_moq_tokio_quic_demux_Demux *self, std_status *status);
 std_ref moq_moq_tokio_quic_demux_Demux_counters_ref(std_ref self, std_status *status);
@@ -16906,10 +17411,11 @@ static inline std_ref moq_moq_tokio_server_Streams_as_ref(const moq_moq_tokio_se
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_server_Streams_as_mut(moq_moq_tokio_server_Streams *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_moq_tokio_server_Streams_debug(const moq_moq_tokio_server_Streams *self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_server_Streams_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_server_Streams *moq_moq_tokio_server_Streams_default(void);
 void moq_moq_tokio_server_QuicLimits_free(moq_moq_tokio_server_QuicLimits *self);
 static inline std_ref moq_moq_tokio_server_QuicLimits_as_ref(const moq_moq_tokio_server_QuicLimits *self) {
@@ -16917,11 +17423,13 @@ static inline std_ref moq_moq_tokio_server_QuicLimits_as_ref(const moq_moq_tokio
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_server_QuicLimits_as_mut(moq_moq_tokio_server_QuicLimits *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_server_QuicLimits *moq_moq_tokio_server_QuicLimits_clone(const moq_moq_tokio_server_QuicLimits *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_server_QuicLimits_debug(const moq_moq_tokio_server_QuicLimits *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_server_QuicLimits *moq_moq_tokio_server_QuicLimits_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_server_QuicLimits_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_moq_tokio_server_QuicLimits_set(const moq_moq_tokio_server_QuicLimits *self, const moq_kuic_Limits *limits, std_buf *err, std_status *status);
 MOQ_MUST_USE bool moq_moq_tokio_server_QuicLimits_set_ref(std_ref self, const moq_kuic_Limits *limits, std_buf *err, std_status *status);
 void moq_kuic_Limits_free(moq_kuic_Limits *self);
@@ -16953,12 +17461,15 @@ static inline std_ref moq_moq_tokio_connect_Addr_as_ref(const moq_moq_tokio_conn
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_connect_Addr_as_mut(moq_moq_tokio_connect_Addr *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_connect_Addr *moq_moq_tokio_connect_Addr_clone(const moq_moq_tokio_connect_Addr *self, std_status *status);
 bool moq_moq_tokio_connect_Addr_eq(const moq_moq_tokio_connect_Addr *a, const moq_moq_tokio_connect_Addr *b, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_connect_Addr_debug(const moq_moq_tokio_connect_Addr *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_connect_Addr *moq_moq_tokio_connect_Addr_clone_ref(std_ref self, std_status *status);
+bool moq_moq_tokio_connect_Addr_eq_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_connect_Addr_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_connect_Addr *moq_moq_tokio_connect_Addr_new(moq_Url *url, std_status *status);
 MOQ_MUST_USE bool moq_moq_tokio_connect_Addr_pinned(moq_Url *url, moq_vec_socket_addr addrs, moq_moq_tokio_connect_Addr **out, moq_moq_tokio_connect_Error *err, std_status *status);
 MOQ_MUST_USE moq_Url *moq_moq_tokio_connect_Addr_url(const moq_moq_tokio_connect_Addr *self, std_status *status);
@@ -16972,13 +17483,17 @@ static inline std_ref moq_rustls_pki_types_TrustAnchor_as_ref(const moq_rustls_p
 	return borrowed;
 }
 static inline std_ref moq_rustls_pki_types_TrustAnchor_as_mut(moq_rustls_pki_types_TrustAnchor *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_rustls_pki_types_TrustAnchor *moq_rustls_pki_types_TrustAnchor_clone(const moq_rustls_pki_types_TrustAnchor *self, std_status *status);
 bool moq_rustls_pki_types_TrustAnchor_eq(const moq_rustls_pki_types_TrustAnchor *a, const moq_rustls_pki_types_TrustAnchor *b, std_status *status);
 uint64_t moq_rustls_pki_types_TrustAnchor_hash(const moq_rustls_pki_types_TrustAnchor *self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_pki_types_TrustAnchor_debug(const moq_rustls_pki_types_TrustAnchor *self, std_status *status);
+MOQ_MUST_USE moq_rustls_pki_types_TrustAnchor *moq_rustls_pki_types_TrustAnchor_clone_ref(std_ref self, std_status *status);
+bool moq_rustls_pki_types_TrustAnchor_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_rustls_pki_types_TrustAnchor_hash_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_rustls_pki_types_TrustAnchor_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_rustls_pki_types_Der *moq_rustls_pki_types_TrustAnchor_subject_get(const moq_rustls_pki_types_TrustAnchor *self, std_status *status);
 std_ref moq_rustls_pki_types_TrustAnchor_subject_get_ref(std_ref self, std_status *status);
 void moq_rustls_pki_types_TrustAnchor_subject_set(moq_rustls_pki_types_TrustAnchor *self, moq_rustls_pki_types_Der *value, std_status *status);
@@ -17001,11 +17516,13 @@ static inline std_ref moq_moq_tokio_connection_Phase_as_ref(const moq_moq_tokio_
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_connection_Phase_as_mut(moq_moq_tokio_connection_Phase *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_connection_Phase *moq_moq_tokio_connection_Phase_clone(const moq_moq_tokio_connection_Phase *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_connection_Phase_debug(const moq_moq_tokio_connection_Phase *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_connection_Phase *moq_moq_tokio_connection_Phase_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_connection_Phase_debug_ref(std_ref self, std_status *status);
 void moq_moq_tokio_quic_ServerId_free(moq_moq_tokio_quic_ServerId *self);
 void moq_moq_tokio_quic_ServerId_drop(moq_moq_tokio_quic_ServerId *self, std_status *status);
 bool moq_moq_tokio_quic_ServerId_borrowed(const moq_moq_tokio_quic_ServerId *self);
@@ -17014,13 +17531,17 @@ static inline std_ref moq_moq_tokio_quic_ServerId_as_ref(const moq_moq_tokio_qui
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_quic_ServerId_as_mut(moq_moq_tokio_quic_ServerId *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_quic_ServerId *moq_moq_tokio_quic_ServerId_clone(const moq_moq_tokio_quic_ServerId *self, std_status *status);
 bool moq_moq_tokio_quic_ServerId_eq(const moq_moq_tokio_quic_ServerId *a, const moq_moq_tokio_quic_ServerId *b, std_status *status);
 uint64_t moq_moq_tokio_quic_ServerId_hash(const moq_moq_tokio_quic_ServerId *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_quic_ServerId_debug(const moq_moq_tokio_quic_ServerId *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_quic_ServerId *moq_moq_tokio_quic_ServerId_clone_ref(std_ref self, std_status *status);
+bool moq_moq_tokio_quic_ServerId_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_moq_tokio_quic_ServerId_hash_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_quic_ServerId_debug_ref(std_ref self, std_status *status);
 void moq_moq_tokio_listen_Forward_free(moq_moq_tokio_listen_Forward *self);
 void moq_moq_tokio_listen_Forward_drop(moq_moq_tokio_listen_Forward *self, std_status *status);
 static inline std_ref moq_moq_tokio_listen_Forward_as_ref(const moq_moq_tokio_listen_Forward *self) {
@@ -17028,11 +17549,13 @@ static inline std_ref moq_moq_tokio_listen_Forward_as_ref(const moq_moq_tokio_li
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_listen_Forward_as_mut(moq_moq_tokio_listen_Forward *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_listen_Forward *moq_moq_tokio_listen_Forward_clone(const moq_moq_tokio_listen_Forward *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_listen_Forward_debug(const moq_moq_tokio_listen_Forward *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_listen_Forward *moq_moq_tokio_listen_Forward_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_listen_Forward_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_listen_Forward *moq_moq_tokio_listen_Forward_default(void);
 moq_option_socket_addr moq_moq_tokio_listen_Forward_bind_get(const moq_moq_tokio_listen_Forward *self, std_status *status);
 moq_option_socket_addr moq_moq_tokio_listen_Forward_bind_get_ref(std_ref self, std_status *status);
@@ -17058,11 +17581,13 @@ static inline std_ref moq_rustls_client_Resumption_as_ref(const moq_rustls_clien
 	return borrowed;
 }
 static inline std_ref moq_rustls_client_Resumption_as_mut(moq_rustls_client_Resumption *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_rustls_client_Resumption *moq_rustls_client_Resumption_clone(const moq_rustls_client_Resumption *self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_client_Resumption_debug(const moq_rustls_client_Resumption *self, std_status *status);
+MOQ_MUST_USE moq_rustls_client_Resumption *moq_rustls_client_Resumption_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_rustls_client_Resumption_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_rustls_client_Resumption *moq_rustls_client_Resumption_default(void);
 MOQ_MUST_USE moq_rustls_client_Resumption *moq_rustls_client_Resumption_in_memory_sessions(size_t num);
 MOQ_MUST_USE moq_rustls_client_Resumption *moq_rustls_client_Resumption_disabled(void);
@@ -17074,11 +17599,13 @@ static inline std_ref moq_rustls_DistinguishedName_as_ref(const moq_rustls_Disti
 	return borrowed;
 }
 static inline std_ref moq_rustls_DistinguishedName_as_mut(moq_rustls_DistinguishedName *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_rustls_DistinguishedName *moq_rustls_DistinguishedName_clone(const moq_rustls_DistinguishedName *self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_DistinguishedName_debug(const moq_rustls_DistinguishedName *self, std_status *status);
+MOQ_MUST_USE moq_rustls_DistinguishedName *moq_rustls_DistinguishedName_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_rustls_DistinguishedName_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_rustls_DistinguishedName *moq_rustls_DistinguishedName_in_sequence(std_buf bytes);
 void moq_moq_tokio_websocket_Resolved_free(moq_moq_tokio_websocket_Resolved *self);
 void moq_moq_tokio_websocket_Resolved_drop(moq_moq_tokio_websocket_Resolved *self, std_status *status);
@@ -17087,11 +17614,13 @@ static inline std_ref moq_moq_tokio_websocket_Resolved_as_ref(const moq_moq_toki
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_websocket_Resolved_as_mut(moq_moq_tokio_websocket_Resolved *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_websocket_Resolved *moq_moq_tokio_websocket_Resolved_clone(const moq_moq_tokio_websocket_Resolved *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_websocket_Resolved_debug(const moq_moq_tokio_websocket_Resolved *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_websocket_Resolved *moq_moq_tokio_websocket_Resolved_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_websocket_Resolved_debug_ref(std_ref self, std_status *status);
 bool moq_moq_tokio_websocket_Resolved_enabled_get(const moq_moq_tokio_websocket_Resolved *self, std_status *status);
 bool moq_moq_tokio_websocket_Resolved_enabled_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_websocket_Resolved_enabled_set(moq_moq_tokio_websocket_Resolved *self, bool value, std_status *status);
@@ -17107,11 +17636,13 @@ static inline std_ref moq_moq_tokio_unix_Allow_as_ref(const moq_moq_tokio_unix_A
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_unix_Allow_as_mut(moq_moq_tokio_unix_Allow *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_unix_Allow *moq_moq_tokio_unix_Allow_clone(const moq_moq_tokio_unix_Allow *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_unix_Allow_debug(const moq_moq_tokio_unix_Allow *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_unix_Allow *moq_moq_tokio_unix_Allow_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_unix_Allow_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_unix_Allow *moq_moq_tokio_unix_Allow_default(void);
 MOQ_MUST_USE moq_vec_u32 moq_moq_tokio_unix_Allow_uid_get(const moq_moq_tokio_unix_Allow *self, std_status *status);
 moq_vec_u32 moq_moq_tokio_unix_Allow_uid_get_ref(std_ref self, std_status *status);
@@ -17131,21 +17662,24 @@ static inline std_ref moq_kuic_sock_admission_Admitted_as_ref(const moq_kuic_soc
 	return borrowed;
 }
 static inline std_ref moq_kuic_sock_admission_Admitted_as_mut(moq_kuic_sock_admission_Admitted *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_kuic_sock_admission_Admitted_debug(const moq_kuic_sock_admission_Admitted *self, std_status *status);
+MOQ_MUST_USE std_buf moq_kuic_sock_admission_Admitted_debug_ref(std_ref self, std_status *status);
 void moq_moq_tokio_websocket_Error_free(moq_moq_tokio_websocket_Error *self);
 static inline std_ref moq_moq_tokio_websocket_Error_as_ref(const moq_moq_tokio_websocket_Error *self) {
 	std_ref borrowed = { self, 0, NULL, 0 };
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_websocket_Error_as_mut(moq_moq_tokio_websocket_Error *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_moq_tokio_websocket_Error_to_string(const moq_moq_tokio_websocket_Error *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_websocket_Error_debug(const moq_moq_tokio_websocket_Error *self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_websocket_Error_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_websocket_Error_debug_ref(std_ref self, std_status *status);
 void moq_kuic_sock_demux_Counters_free(moq_kuic_sock_demux_Counters *self);
 bool moq_kuic_sock_demux_Counters_borrowed(const moq_kuic_sock_demux_Counters *self);
 static inline std_ref moq_kuic_sock_demux_Counters_as_ref(const moq_kuic_sock_demux_Counters *self) {
@@ -17153,11 +17687,13 @@ static inline std_ref moq_kuic_sock_demux_Counters_as_ref(const moq_kuic_sock_de
 	return borrowed;
 }
 static inline std_ref moq_kuic_sock_demux_Counters_as_mut(moq_kuic_sock_demux_Counters *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_kuic_sock_demux_Counters *moq_kuic_sock_demux_Counters_clone(const moq_kuic_sock_demux_Counters *self, std_status *status);
 MOQ_MUST_USE std_buf moq_kuic_sock_demux_Counters_debug(const moq_kuic_sock_demux_Counters *self, std_status *status);
+MOQ_MUST_USE moq_kuic_sock_demux_Counters *moq_kuic_sock_demux_Counters_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_kuic_sock_demux_Counters_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_kuic_sock_demux_Counters *moq_kuic_sock_demux_Counters_default(void);
 void moq_kuic_sock_demux_Counters_discard(const moq_kuic_sock_demux_Counters *self, moq_kuic_sock_demux_Discard reason, std_status *status);
 void moq_kuic_sock_demux_Counters_discard_ref(std_ref self, moq_kuic_sock_demux_Discard reason, std_status *status);
@@ -17169,10 +17705,11 @@ static inline std_ref moq_moq_tokio_quic_demux_WebRtc_as_ref(const moq_moq_tokio
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_quic_demux_WebRtc_as_mut(moq_moq_tokio_quic_demux_WebRtc *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_moq_tokio_quic_demux_WebRtc_debug(const moq_moq_tokio_quic_demux_WebRtc *self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_quic_demux_WebRtc_debug_ref(std_ref self, std_status *status);
 typedef struct moq_moq_tokio_quic_demux_WebRtc_recv_future moq_moq_tokio_quic_demux_WebRtc_recv_future;
 MOQ_MUST_USE moq_moq_tokio_quic_demux_WebRtc_recv_future *moq_moq_tokio_quic_demux_WebRtc_recv(const moq_moq_tokio_quic_demux_WebRtc *self, std_status *status);
 MOQ_MUST_USE std_poll moq_moq_tokio_quic_demux_WebRtc_recv_start(const moq_moq_tokio_quic_demux_WebRtc *self, moq_moq_tokio_quic_demux_Datagram **out, moq_moq_tokio_quic_demux_WebRtc_recv_future **future, std_status *status);
@@ -17188,13 +17725,17 @@ static inline std_ref moq_rustls_pki_types_Der_as_ref(const moq_rustls_pki_types
 	return borrowed;
 }
 static inline std_ref moq_rustls_pki_types_Der_as_mut(moq_rustls_pki_types_Der *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_rustls_pki_types_Der *moq_rustls_pki_types_Der_clone(const moq_rustls_pki_types_Der *self, std_status *status);
 bool moq_rustls_pki_types_Der_eq(const moq_rustls_pki_types_Der *a, const moq_rustls_pki_types_Der *b, std_status *status);
 uint64_t moq_rustls_pki_types_Der_hash(const moq_rustls_pki_types_Der *self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_pki_types_Der_debug(const moq_rustls_pki_types_Der *self, std_status *status);
+MOQ_MUST_USE moq_rustls_pki_types_Der *moq_rustls_pki_types_Der_clone_ref(std_ref self, std_status *status);
+bool moq_rustls_pki_types_Der_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_rustls_pki_types_Der_hash_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_rustls_pki_types_Der_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_rustls_pki_types_Der *moq_rustls_pki_types_Der_from_slice(std_buf der);
 void moq_moq_tokio_quic_demux_Datagram_free(moq_moq_tokio_quic_demux_Datagram *self);
 void moq_moq_tokio_quic_demux_Datagram_drop(moq_moq_tokio_quic_demux_Datagram *self, std_status *status);
@@ -17203,11 +17744,13 @@ static inline std_ref moq_moq_tokio_quic_demux_Datagram_as_ref(const moq_moq_tok
 	return borrowed;
 }
 static inline std_ref moq_moq_tokio_quic_demux_Datagram_as_mut(moq_moq_tokio_quic_demux_Datagram *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_moq_tokio_quic_demux_Datagram *moq_moq_tokio_quic_demux_Datagram_clone(const moq_moq_tokio_quic_demux_Datagram *self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_quic_demux_Datagram_debug(const moq_moq_tokio_quic_demux_Datagram *self, std_status *status);
+MOQ_MUST_USE moq_moq_tokio_quic_demux_Datagram *moq_moq_tokio_quic_demux_Datagram_clone_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_moq_tokio_quic_demux_Datagram_debug_ref(std_ref self, std_status *status);
 std_socket_addr moq_moq_tokio_quic_demux_Datagram_remote_get(const moq_moq_tokio_quic_demux_Datagram *self, std_status *status);
 std_socket_addr moq_moq_tokio_quic_demux_Datagram_remote_get_ref(std_ref self, std_status *status);
 void moq_moq_tokio_quic_demux_Datagram_remote_set(moq_moq_tokio_quic_demux_Datagram *self, std_socket_addr value, std_status *status);
@@ -17226,10 +17769,11 @@ static inline std_ref moq_kuic_sock_demux_Pin_as_ref(const moq_kuic_sock_demux_P
 	return borrowed;
 }
 static inline std_ref moq_kuic_sock_demux_Pin_as_mut(moq_kuic_sock_demux_Pin *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_kuic_sock_demux_Pin_debug(const moq_kuic_sock_demux_Pin *self, std_status *status);
+MOQ_MUST_USE std_buf moq_kuic_sock_demux_Pin_debug_ref(std_ref self, std_status *status);
 void moq_Url_free(moq_Url *self);
 void moq_Url_drop(moq_Url *self, std_status *status);
 bool moq_Url_borrowed(const moq_Url *self);
@@ -17238,7 +17782,7 @@ static inline std_ref moq_Url_as_ref(const moq_Url *self) {
 	return borrowed;
 }
 static inline std_ref moq_Url_as_mut(moq_Url *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE moq_Url *moq_Url_clone(const moq_Url *self, std_status *status);
@@ -17248,6 +17792,13 @@ int8_t moq_Url_partial_cmp(const moq_Url *a, const moq_Url *b, std_status *statu
 int8_t moq_Url_cmp(const moq_Url *a, const moq_Url *b, std_status *status);
 MOQ_MUST_USE std_buf moq_Url_to_string(const moq_Url *self, std_status *status);
 MOQ_MUST_USE std_buf moq_Url_debug(const moq_Url *self, std_status *status);
+MOQ_MUST_USE moq_Url *moq_Url_clone_ref(std_ref self, std_status *status);
+bool moq_Url_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t moq_Url_hash_ref(std_ref self, std_status *status);
+int8_t moq_Url_partial_cmp_ref(std_ref a, std_ref b, std_status *status);
+int8_t moq_Url_cmp_ref(std_ref a, std_ref b, std_status *status);
+MOQ_MUST_USE std_buf moq_Url_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_Url_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE bool moq_Url_parse(std_buf input, moq_Url **out, std_buf *err);
 void moq_Json_free(moq_Json *self);
 void moq_Json_drop(moq_Json *self, std_status *status);
@@ -17256,7 +17807,7 @@ static inline std_ref moq_Json_as_ref(const moq_Json *self) {
 	return borrowed;
 }
 static inline std_ref moq_Json_as_mut(moq_Json *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE bool moq_Json_parse(std_buf input, moq_Json **out, std_buf *err);
@@ -17276,11 +17827,13 @@ static inline std_ref moq_IoError_as_ref(const moq_IoError *self) {
 	return borrowed;
 }
 static inline std_ref moq_IoError_as_mut(moq_IoError *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_IoError_to_string(const moq_IoError *self, std_status *status);
 MOQ_MUST_USE std_buf moq_IoError_debug(const moq_IoError *self, std_status *status);
+MOQ_MUST_USE std_buf moq_IoError_to_string_ref(std_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_IoError_debug_ref(std_ref self, std_status *status);
 moq_IoErrorKind moq_IoError_kind(const moq_IoError *self, std_status *status);
 moq_IoErrorKind moq_IoError_kind_ref(std_ref self, std_status *status);
 moq_option_i32 moq_IoError_raw_os_error(const moq_IoError *self, std_status *status);

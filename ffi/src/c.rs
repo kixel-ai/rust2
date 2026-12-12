@@ -389,14 +389,15 @@ impl Header<'_> {
 			if abi.refable(i) {
 				self.line(
 					comment(
-						"A borrow of the handle's value, `&T` or `&mut T`, as a _ref function takes it: checked as the handle on each call, it lives as the handle does.",
+						"A borrow of the handle's value, `&T` or `&mut T`, as a _ref function takes it: checked as the handle on each call, it lives as the handle does. A call taking a `&mut T` fails with STD_STATUS_LENT given the `&T` <T>_as_ref makes.",
 						"",
 					)
 					.trim_end(),
 				);
-				for (made, constant) in [("as_ref", "const "), ("as_mut", "")] {
+				// The kind `rt::Ref::is_owned_mut` reads.
+				for (made, constant, kind) in [("as_ref", "const ", 0), ("as_mut", "", 1)] {
 					self.line(format!(
-						"static inline std_ref {}({constant}{name} *self) {{\n\tstd_ref borrowed = {{ self, 0, NULL, 0 }};\n\treturn borrowed;\n}}",
+						"static inline std_ref {}({constant}{name} *self) {{\n\tstd_ref borrowed = {{ self, 0, NULL, {kind} }};\n\treturn borrowed;\n}}",
 						abi::join(&name, made)
 					));
 				}
@@ -428,6 +429,46 @@ impl Header<'_> {
 			if t.debug {
 				let debug = self.member(&ty, "Debug", &name, "debug");
 				self.line(format!("{upper}_MUST_USE std_buf {debug}(const {name} *self{status});"));
+			}
+			if abi.refable(i) && (t.clone || t.eq || t.hash || t.ord != Order::None || t.display || t.debug) {
+				self.line(
+					comment(
+						"Each std trait's function again, taking std_refs, so a borrow a _ref function returned is cloned, compared, or printed as Rust's `&T` is.",
+						"",
+					)
+					.trim_end(),
+				);
+				let one = |ret: &str| format!("{ret}(std_ref self{status});");
+				let two = |ret: &str| format!("{ret}(std_ref a, std_ref b{status});");
+				let mut members = Vec::new();
+				if t.clone {
+					members.push(("Clone", "clone".to_string(), format!("{upper}_MUST_USE {name} *"), true));
+				}
+				if t.eq {
+					members.push(("PartialEq", "eq".to_string(), "bool ".to_string(), false));
+				}
+				if t.hash {
+					members.push(("Hash", "hash".to_string(), "uint64_t ".to_string(), true));
+				}
+				for (t, suffix) in comparisons(t.ord) {
+					members.push((t, suffix.to_string(), "int8_t ".to_string(), false));
+				}
+				if t.display {
+					members.push((
+						"Display",
+						"to_string".to_string(),
+						format!("{upper}_MUST_USE std_buf "),
+						true,
+					));
+				}
+				if t.debug {
+					members.push(("Debug", "debug".to_string(), format!("{upper}_MUST_USE std_buf "), true));
+				}
+				for (t, suffix, ret, alone) in members {
+					let f = self.member(&ty, &format!("{t} std_ref"), &name, &format!("{suffix}_ref"));
+					let ret = format!("{ret}{f}");
+					self.line(if alone { one(&ret) } else { two(&ret) });
+				}
 			}
 			if t.default {
 				let default = self.member(&ty, "Default", &name, "default");

@@ -28,13 +28,10 @@ impl Backend for Ffi {
 
 	fn census(&self, api: &Api, report: &mut Report, lib: &str, at: &dyn Fn(SourceSpan) -> String) -> String {
 		let abi = Abi::new(api, lib);
-		// What Swift refuses fails the export too, so the census lists it with the rest.
-		let (api, swift) = swift_refused(api, lib);
-		report.refusals.extend(swift);
-		// So does what only C's `std_ref` carries, which every other binding refuses.
-		report
-			.refusals
-			.extend(lent_refusals(&abi).into_iter().map(|(kind, function, _)| Refusal {
+		// What only C's `std_ref` carries fails the export, as every other binding refuses it,
+		// so the census lists it with the rest, and not among what exports.
+		let lent: Vec<Refusal> = (lent_refusals(&abi).into_iter())
+			.map(|(kind, function, _)| Refusal {
 				path: function.shown[1..].join("::"),
 				kind,
 				span: function.span,
@@ -43,7 +40,18 @@ impl Backend for Ffi {
 					detail: String::new(),
 					note: None,
 				}],
-			}));
+			})
+			.collect();
+		let mut carried = api.clone();
+		(carried.records.iter_mut().map(|r| &mut r.methods))
+			.chain(carried.enums.iter_mut().map(|e| &mut e.methods))
+			.chain(carried.objects.iter_mut().map(|o| &mut o.methods))
+			.chain([&mut carried.functions])
+			.for_each(|functions| functions.retain(|f| !f.strict));
+		// So does what Swift refuses.
+		let (api, swift) = swift_refused(&carried, lib);
+		report.refusals.extend(swift);
+		report.refusals.extend(lent);
 		census::render(&api, report, &abi.clashes, at)
 	}
 

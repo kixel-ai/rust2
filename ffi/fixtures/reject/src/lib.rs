@@ -1813,6 +1813,12 @@ impl Lone {
 		if other.0 > self.0 { other } else { self }
 	}
 
+	/// `other`, which outlives `self`'s borrow, so lent from both, though it names `self`'s
+	/// lifetime alone: only C's `std_ref` carries it.
+	pub fn outlived<'a, 'b: 'a>(&'a self, other: &'b Lone) -> &'a Lone {
+		if other.0 > self.0 { other } else { self }
+	}
+
 	/// Itself, lent mutably, which only C's `std_ref` carries.
 	pub fn itself(&mut self) -> &mut Lone {
 		self

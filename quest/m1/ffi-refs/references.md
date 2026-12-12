@@ -10,7 +10,7 @@ Non-goals: any non-C binding's `std_ref` surface (each migrates in [ffi-native-s
 
 Decided 2026-12-11 (maintainer, [PR #1515](https://github.com/kixel-ai/rust2/pull/1515#issuecomment-7610021807)): C's `std_ref` entry points are `<fn>_ref` twins beside the legacy forms, and signatures only `std_ref` carries export for C alone, every legacy binding refusing them at their span until it migrates. [README.md](/quest/m1/ffi-refs/README.md) holds the earlier rounds' design.
 
-PR #1515 landed the IR's `Function::lenders` (from the return's regions closed over explicit outlives bounds) and `strict`, `rt::Object::used*`, `rt::ref_bytes`, and twins taking `&self`, `&mut self`, and top-level `&T`/`&mut T` of a `Send`, non-`Copy`, non-opaque object and returning a borrow of one, a `str`, or a slice. Remaining:
+PR #1515 landed the IR's `Function::lenders` (from the return's regions closed over explicit outlives bounds) and `strict`, `rt::Object::used*`, `rt::ref_bytes`, `<T>_as_ref`/`<T>_as_mut`, std trait twins (`<T>_clone_ref`, ...), and twins taking `&self`, `&mut self`, and top-level `&T`/`&mut T` of a `Send`, non-`Copy`, non-opaque object and returning a borrow of one, a `str`, or a slice. Remaining:
 
 - Give `std.Str` a lender node like any owned handle, so a twin takes a `&str` parameter as a `std_ref` and a borrow returned from it fails with `Outlived` after release (`named_lone` in `ffi/fixtures/reject` refuses today).
 - Take shared records, `Copy` scalars holding a borrow, bytes, and lists as value-node `std_ref`s through a strict `.as_ref()` that copies the C value once into a Rust-owned value with a node, and non-container `&mut` values through `.as_mut()`, per round 3; automatic copying stays for sized `Copy + 'static` types.
@@ -18,6 +18,7 @@ PR #1515 landed the IR's `Function::lenders` (from the return's regions closed o
 - Return `Option<&T>`, tuples holding borrows, and `Result`s whose error borrows as `std_ref`s, and give futures' starts twins.
 - A borrow stored into an argument has no carrier today: `&mut Vec<&'a T>` is refused until mut-containers lands, and an object taking a lifetime is `'static` in every signature, so `Slot<'a>::set(&self, &'a T)` is refused as lending C's borrow for `'static`. Apply the region constraints to every argument's type once either crosses, recording the new lenders and holding them before the call releases its locks.
 - Convert a list or record holding handles by the runtime's reserve-then-commit pattern, checking every handle before moving any, so a failed one leaves the live ones usable.
+- Prove drop order differentially against native Rust for C: the values a twin call drops, and the order borrows end in.
 
 ## Related
 

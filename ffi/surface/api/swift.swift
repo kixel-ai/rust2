@@ -1218,6 +1218,12 @@ public struct Shelf: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func bookMut(_ at: Swift.UInt32) throws -> Book
 	@inlinable public func label() throws -> Swift.String
 }
+public struct Satchel: ~Copyable, @unchecked Sendable {
+	@inlinable public func bookGet() throws -> Book
+	@inlinable public mutating func bookSet(_ value: consuming Book) throws
+	@inlinable public static func new(_ book: consuming Book) throws -> Satchel
+	@inlinable public func seed() throws -> Swift.UInt8
+}
 public struct Area: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Area

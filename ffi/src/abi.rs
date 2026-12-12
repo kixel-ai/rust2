@@ -22,7 +22,7 @@ use rust2_ir::SourceSpan;
 
 use crate::ir::{
 	Access, Api, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability, On,
-	Order, Param, Receiver, Type,
+	Order, Param, Read, Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
@@ -1901,8 +1901,19 @@ impl<'a> Abi<'a> {
 			})
 			.collect();
 		// A borrow it returns is a `std_ref` where it borrows from arguments and each is one,
-		// whose lender it names; a `'static` borrow names none, so it crosses as before.
-		let lent = !function.lenders.is_empty()
+		// whose lender it names; a `'static` borrow names none, so it crosses as before. So
+		// does a packed struct's unaligned field, which its getter reads out into a temporary
+		// no borrow outlives.
+		let unaligned = matches!(
+			function.access,
+			Access::Field {
+				read: Read::Copy | Read::Take,
+				through: false,
+				..
+			}
+		);
+		let lent = !unaligned
+			&& !function.lenders.is_empty()
 			&& (function.lenders.iter()).all(|arg| match arg {
 				crate::ir::Arg::Receiver => receiver.is_some(),
 				crate::ir::Arg::Param(n) => params[*n].is_some(),
@@ -2422,7 +2433,20 @@ impl<'a> Abi<'a> {
 				self.claim(join(&name, "borrowed"), what.clone(), object.span, Self::made(&item));
 			}
 			if self.refable(i) {
-				for made in ["as_ref", "as_mut"] {
+				let t = object.traits;
+				let traits = [
+					(t.clone, "clone_ref"),
+					(t.eq, "eq_ref"),
+					(t.hash, "hash_ref"),
+					(t.ord != Order::None, "partial_cmp_ref"),
+					(t.ord == Order::Total, "cmp_ref"),
+					(t.display, "to_string_ref"),
+					(t.debug, "debug_ref"),
+				];
+				let made = ["as_ref", "as_mut"]
+					.into_iter()
+					.chain(traits.into_iter().filter_map(|(has, f)| has.then_some(f)));
+				for made in made {
 					self.claim(join(&name, made), what.clone(), object.span, Self::made(&item));
 				}
 			}

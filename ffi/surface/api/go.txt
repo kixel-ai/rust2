@@ -1985,6 +1985,14 @@ type RightU8 struct {
 }
 func (self RightU8) Equal(other RightU8) bool
 func (self RightU8) GoString() string
+type Satchel struct {
+	Handle_ *p_rt.Handle_
+}
+func NewSatchel(book *Book) (*Satchel, error)
+func (self *Satchel) BookGet() (*Book, error)
+func (self *Satchel) BookSet(value *Book) error
+func (self *Satchel) Close() error
+func (self *Satchel) Seed() (uint8, error)
 type Scan interface {
 	Scan(payload []byte, rest *[]byte) uint64
 }

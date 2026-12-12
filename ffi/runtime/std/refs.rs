@@ -49,9 +49,14 @@ pub(crate) const OWN: usize = 4;
 /// A derived node's state while a scan frees it, which no hold leaves.
 const FREEING: u64 = EXCL | ONE;
 
+/// [`Ref::epoch_and_kind`] of an owned handle's borrow that is a `&mut T`, as `<T>_as_mut`
+/// makes: one without it, as `<T>_as_ref` makes, is a `&T`, which no `&mut` use takes.
+pub const OWNED_MUT: u64 = 1;
+
 /// `std_ref`: a borrow C holds, `&T` or `&mut T`, as a value with nothing to free. `node`
 /// names what lent it, tagged as [`Lend`]'s address is: null for a borrow of an owned handle,
-/// whose `ptr` is the handle itself, as `<T>_as_ref` makes; a value's own node or a derived
+/// whose `ptr` is the handle itself, as `<T>_as_ref` makes, and whose `epoch_and_kind` is
+/// [`OWNED_MUT`] for a `&mut T`, as `<T>_as_mut` makes, else 0; a value's own node or a derived
 /// one at the state `epoch_and_kind` it lent at; or for a `RefMut`, its own derived node,
 /// tagged [`OWN`], at its generation. `len` is a `str`'s or a slice's length, 0 for others.
 #[repr(C)]
@@ -63,8 +68,10 @@ pub struct Ref {
 	pub epoch_and_kind: u64,
 }
 
-// As `std.h` lays out `std_ref`, whose epoch is 64 bits on every target.
-const _: () = assert!(std::mem::offset_of!(Ref, epoch_and_kind) == (3 * size_of::<usize>()).next_multiple_of(8));
+// As `std.h` lays out `std_ref`, whose epoch is 64 bits on every target, aligned as C aligns
+// a `uint64_t` there: to 4 on i686.
+const _: () =
+	assert!(std::mem::offset_of!(Ref, epoch_and_kind) == (3 * size_of::<usize>()).next_multiple_of(align_of::<u64>()));
 
 // SAFETY: a `Ref` is checked on each use against its lenders, whose locks hold a value that
 // is not `Sync` on one thread at a time, and whose derived node names the one thread a `&T`
@@ -715,12 +722,18 @@ impl Ref {
 
 	/// `&*self`: a `&T` of a `RefMut`'s referent, naming the `RefMut`'s node as it stands now,
 	/// so the `RefMut`'s next `&mut` use ends it, and making it ends any `&mut` lent from the
-	/// `RefMut` before, as using a `RefMut` does. Any other borrow is its own reborrow, as `&T`
-	/// is `Copy`.
+	/// `RefMut` before, as using a `RefMut` does. An owned handle's `&mut T` reborrows as its
+	/// `&T`, and any other borrow is its own reborrow, as `&T` is `Copy`.
 	///
 	/// # Safety
 	/// As [`Self::hold`]'s, for a `RefMut`.
 	pub unsafe fn reborrow(self) -> Result<Ref, Status> {
+		if self.is_owned() {
+			return Ok(Self {
+				epoch_and_kind: 0,
+				..self
+			});
+		}
 		if self.own().is_none() {
 			return Ok(self);
 		}
@@ -734,6 +747,11 @@ impl Ref {
 	/// handle.
 	pub fn is_owned(self) -> bool {
 		self.node.is_null()
+	}
+
+	/// Whether this borrows an owned handle as `&mut T`, as `<T>_as_mut` makes.
+	pub fn is_owned_mut(self) -> bool {
+		self.is_owned() && self.epoch_and_kind & OWNED_MUT != 0
 	}
 
 	/// Hold what this borrow was lent from for a use `how` asks, then, for a `RefMut`, its own

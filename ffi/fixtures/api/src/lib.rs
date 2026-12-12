@@ -7006,3 +7006,21 @@ pub fn first_over<'a>(shelf: &'a Shelf, than: &Book) -> &'a Book {
 		.find(|book| book.pages > than.pages)
 		.unwrap_or(&shelf.books[0])
 }
+
+/// A book held unaligned, which its getter clones out of a copy it reads, as no borrow
+/// reaches an unaligned field.
+#[repr(C, packed)]
+pub struct Satchel {
+	seed: u8,
+	pub book: Book,
+}
+
+impl Satchel {
+	pub fn new(book: Book) -> Satchel {
+		Satchel { seed: 0, book }
+	}
+
+	pub fn seed(&self) -> u8 {
+		self.seed
+	}
+}

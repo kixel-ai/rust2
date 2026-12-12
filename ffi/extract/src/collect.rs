@@ -4210,6 +4210,37 @@ impl<'tcx> Collector<'_, 'tcx> {
 			output = items;
 			collect = true;
 		}
+		// The arguments what it returns borrows from: those whose borrows outlive a lifetime it
+		// names, which rustc's region constraints relate, but `'static` and an instance's.
+		let lenders = match future {
+			true => Vec::new(),
+			false => {
+				let returned = match unbound.output().kind() {
+					ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+					_ => unbound.output(),
+				};
+				let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
+					.filter(|region| !region.is_static() && !matches!(region.kind(), ty::ReErased))
+					.collect();
+				while let Some(&(long, _)) = (outlives.iter())
+					.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
+				{
+					outliving.push(long);
+				}
+				(unbound.inputs().iter().enumerate())
+					.filter(|(_, input)| self.lifetimes(**input).1.iter().any(|r| outliving.contains(r)))
+					.map(|(n, _)| match (n, receiver.is_some()) {
+						(0, true) => Arg::Receiver,
+						(n, _) => (places.iter())
+							.find(|&&(at, _)| at == n)
+							.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
+					})
+					.collect()
+			}
+		};
+		// A lent handle stands for a borrow of its receiver alone, which a lifetime outliving the
+		// return's, as `other: &'b T` with `'b: 'a` does, would widen.
+		let lendable = lendable && lenders == [Arg::Receiver];
 		// Only the returned value itself, a bare `&Object`, is lent: not one inside it, nor
 		// the error.
 		let ret = |ty: Ty<'tcx>| {
@@ -4314,34 +4345,6 @@ impl<'tcx> Collector<'_, 'tcx> {
 			errs.push(why("borrowed return that is not Clone", ok_ty.peel_refs().to_string()));
 		}
 		let strict = strict && !future && !callback && !collect;
-		// The arguments what it returns borrows from: those whose borrows outlive a lifetime it
-		// names, which rustc's region constraints relate, but `'static` and an instance's.
-		let lenders = match future {
-			true => Vec::new(),
-			false => {
-				let returned = match unbound.output().kind() {
-					ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
-					_ => unbound.output(),
-				};
-				let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
-					.filter(|region| !region.is_static() && !matches!(region.kind(), ty::ReErased))
-					.collect();
-				while let Some(&(long, _)) = (outlives.iter())
-					.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
-				{
-					outliving.push(long);
-				}
-				(unbound.inputs().iter().enumerate())
-					.filter(|(_, input)| self.lifetimes(**input).1.iter().any(|r| outliving.contains(r)))
-					.map(|(n, _)| match (n, receiver.is_some()) {
-						(0, true) => Arg::Receiver,
-						(n, _) => (places.iter())
-							.find(|&&(at, _)| at == n)
-							.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
-					})
-					.collect()
-			}
-		};
 		let lends = ok.as_ref().is_ok_and(lent) && !self.is_clone(ok_ty.peel_refs());
 		let lends_mut = exclusive.is_some() && !future && !collect && matches!(ok, Ok(Type::Object(_)));
 		// The borrow `borrows` let through is the lend's, or nothing may hold it.

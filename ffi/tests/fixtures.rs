@@ -6670,6 +6670,30 @@ fn census_swift_field() {
 	assert!(report.contains("- method `Gate::open`"), "{report}");
 }
 
+/// A function only C's `std_ref` carries fails the export, so the census counts it refused
+/// alone, not exported too.
+#[test]
+fn census_std_ref_only() {
+	let lib = "pub struct Lone(u32);\n\n\
+		pub fn lone() -> Lone {\n\tLone(1)\n}\n\n\
+		pub fn first<'a>(a: &'a Lone, _b: &Lone) -> &'a Lone {\n\ta\n}\n\n\
+		impl Lone {\n\tpub fn id(&self) -> u32 {\n\t\tself.0\n\t}\n\n\t\
+		pub fn either<'a>(&'a self, other: &'a Lone) -> &'a Lone {\n\t\tif other.0 > self.0 { other } else { self }\n\t}\n}\n";
+	let package = package("census_std_ref_only", &[("src/lib.rs", lib)]);
+	let output = census(&package.join("Cargo.toml"), &[]).output().unwrap();
+	assert!(
+		output.status.success(),
+		"the census failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let report = std::fs::read_to_string(package.join("census/census_std_ref_only.md")).unwrap();
+	assert!(report.contains("| Functions | 1 | 1 |"), "{report}");
+	assert!(
+		report.contains("| Methods and fields of exported types | 1 | 1 |"),
+		"{report}"
+	);
+}
+
 /// Finding the exports keeps to the check's `--locked`: it neither writes a lockfile the
 /// check then accepts, nor passes.
 #[test]

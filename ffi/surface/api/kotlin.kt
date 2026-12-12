@@ -1098,6 +1098,15 @@ class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: rust2.std.Str): api.Shelf
 	}
 }
+class Satchel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	val bookGet: api.Book
+	fun bookSet(value: api.Book)
+	@kotlin.jvm.JvmName("seed") fun seed(): kotlin.UByte
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(book: api.Book): api.Satchel
+	}
+}
 class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String

@@ -1660,6 +1660,16 @@ export type RightU8 = {
 export declare function debug(self: RightU8): string;
 export declare function eq(a: RightU8, b: RightU8): boolean;
 
+// Satchel.ts
+import * as rt from "./rt.ts";
+import type { Book } from "./Book.ts";
+export type Satchel = rt.Handle<"Satchel">;
+export declare function bookGet(self: Satchel): Book;
+export declare function bookSet(self: Satchel, value: Book): void;
+export declare function new$(book: Book): Satchel;
+export declare function seed(self: Satchel): number;
+export { new$ as new };
+
 // Scan.ts
 import * as std from "@rust2/std";
 export interface Scan {
@@ -2357,6 +2367,7 @@ export declare const k_Registry: rt.Kind;
 export declare const k_Resolving: rt.Kind;
 export declare const k_Retired: rt.Kind;
 export declare const k_Retry: rt.Kind;
+export declare const k_Satchel: rt.Kind;
 export declare const k_Sheet: rt.Kind;
 export declare const k_Shelf: rt.Kind;
 export declare const k_Site: rt.Kind;

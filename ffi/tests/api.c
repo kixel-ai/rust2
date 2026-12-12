@@ -427,6 +427,11 @@ static int refs(void) {
 	);
 	print_ref("thicker ", api_Book_title_ref(thick, &status), "");
 	printf(" %u\n", api_Book_pages_ref(thick, &status));
+	api_Book *copy = api_Book_clone_ref(thick, &status);
+	print_ref("cloned ", api_Book_title_ref(api_Book_as_ref(copy), &status), "");
+	print(" ", api_Book_debug_ref(thick, &status), "");
+	printf(" %s\n", api_Book_eq_ref(api_Book_as_ref(copy), thick, &status) ? "true" : "false");
+	api_Book_free(copy);
 	api_Book *other = api_Book_new(str("hamlet"), 100);
 	std_ref over = api_first_over_ref(api_Shelf_as_ref(shelf), api_Book_as_ref(other), &status);
 	api_Book_free(other);
@@ -468,6 +473,29 @@ static int refs(void) {
 	first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
 	api_Book_retitle_ref(first, str("x"), &status);
 	failed |= expect("a shared borrow used as &mut", status, STD_STATUS_LENT);
+
+	/* let b = &book; b.retitle(..) // refused: an owned handle's &T is no &mut T either */
+	status = 0;
+	api_Book *owned = api_Book_new(str("emma"), 1);
+	api_Book_retitle_ref(api_Book_as_ref(owned), str("x"), &status);
+	failed |= expect("an owned handle's shared borrow used as &mut", status, STD_STATUS_LENT);
+	status = 0;
+	api_Book_retitle_ref(api_Book_as_mut(owned), str("y"), &status);
+	failed |= expect("an owned handle's &mut borrow", status, 0);
+	api_Book_free(owned);
+
+	/* A packed struct's unaligned book, which its getter clones out, as no borrow reaches it. */
+	api_Satchel *satchel = api_Satchel_new(api_Book_new(str("kim"), 2), &status);
+	api_Book *carried = api_Satchel_book_get_ref(api_Satchel_as_ref(satchel), &status);
+	api_Satchel_free(satchel);
+	std_buf kim = api_ref_bytes(api_Book_title_ref(api_Book_as_ref(carried), &status), &status);
+	failed |= expect("a book cloned out of a freed satchel", status, 0);
+	if (kim.len != 3 || memcmp(kim.ptr, "kim", 3) != 0) {
+		fprintf(stderr, "a satchel's book reads %.*s, not kim\n", (int)kim.len, (const char *)kim.ptr);
+		failed = 1;
+	}
+	api_buf_free(kim);
+	api_Book_free(carried);
 
 	/* let t = thicker(shelf.book(0), other.book(0)); drop(other); t.pages() // refused */
 	status = 0;

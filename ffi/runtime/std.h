@@ -122,7 +122,8 @@ enum {
  * borrowed exclusively, moved out, or freed since. ptr is the referent, len a `str`'s or a
  * slice's length and 0 for any other, and node and epoch_and_kind what lent it, which only
  * Rust reads. A borrow of an owned handle has a null node, and its ptr is the handle, checked
- * as the handle on each use. Copy it freely: a copy is the same borrow. */
+ * as the handle on each use: a `&mut T` only where <T>_as_mut made it. Copy it freely: a copy
+ * is the same borrow. */
 typedef struct std_ref {
 	const void *ptr;
 	size_t len;

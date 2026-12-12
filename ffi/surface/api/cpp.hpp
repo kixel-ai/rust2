@@ -380,6 +380,14 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Book book_mut(::std::uint32_t at);
 		RUST2_FFI_CALLABLE ::api::buf label() const;
 	};
+	class RUST2_FFI_CONSUMABLE Satchel {
+		RUST2_FFI_UNCONSUMED Satchel(Satchel &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Satchel &operator=(Satchel &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::Book book_get() const;
+		RUST2_FFI_CALLABLE void book_set(::api::Book value);
+		static ::api::Satchel new_(::api::Book book);
+		RUST2_FFI_CALLABLE ::std::uint8_t seed() const;
+	};
 	class RUST2_FFI_CONSUMABLE Counter {
 		RUST2_FFI_UNCONSUMED Counter(Counter &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Counter &operator=(Counter &&other) noexcept = default;
@@ -2551,6 +2559,7 @@ namespace api {
 	class Holder;
 	class Tag;
 	class Shelf;
+	class Satchel;
 	class Area;
 	class Counter;
 	class Meter;

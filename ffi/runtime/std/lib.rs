@@ -44,7 +44,7 @@ mod lend;
 mod refs;
 pub use lend::Lend;
 use lend::{Live, Node};
-pub use refs::{Ref, Roots, Use};
+pub use refs::{OWNED_MUT, Ref, Roots, Use};
 
 /// How many derived nodes the pool of `refs.rs` has made, which a test reads to see it reuse
 /// them.
@@ -2113,7 +2113,12 @@ impl<T> Object<T> {
 		let object = unsafe { Self::get(handle, what) };
 		object.acquire_from_zero(EXCLUSIVE)?;
 		// SAFETY: as above.
-		Ok(ExclusiveGuard::new(unsafe { Self::arc(handle, what) }))
+		let guard = ExclusiveGuard::new(unsafe { Self::arc(handle, what) });
+		// A direct use, which ends the value's `&mut` loan, as a shared one does: a future
+		// holding a value that is not `Sync` exclusively may never change it. Held alone, no
+		// use through the loan is in progress.
+		object.node.touch().map_err(unnamed)?;
+		Ok(guard)
 	}
 
 	/// # Safety
@@ -2867,13 +2872,14 @@ impl<T> Object<T> {
 		})
 	}
 
-	/// Borrow the value of `r` exclusively for a call: a `&T` Rust lent fails with
-	/// [`Status::Lent`].
+	/// Borrow the value of `r` exclusively for a call: a `&T`, an owned handle's
+	/// `<T>_as_ref` made or one Rust lent, fails with [`Status::Lent`].
 	///
 	/// # Safety
 	/// As [`Self::used`].
 	pub unsafe fn used_mut<'a>(r: Ref, what: &str) -> Result<Used<'a, T>, Status> {
 		Ok(match r.is_owned() {
+			true if !r.is_owned_mut() => return Err(Status::Lent),
 			// SAFETY: the caller's contract.
 			true => Used::Exclusive(unsafe { Self::borrow_mut(r.ptr, what) }?),
 			// SAFETY: as above.

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x58237febcbb5ad9bULL)
+#define API_CONTRACT ((uint64_t)0x630bba353ef9547cULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -82,6 +82,7 @@ typedef struct api_Handle api_Handle;
 typedef struct api_Holder api_Holder;
 typedef struct api_Tag api_Tag;
 typedef struct api_Shelf api_Shelf;
+typedef struct api_Satchel api_Satchel;
 typedef struct api_Area api_Area;
 typedef struct api_Counter api_Counter;
 typedef struct api_Meter api_Meter;
@@ -1885,7 +1886,7 @@ static inline std_ref api_Board_as_ref(const api_Board *self) {
 	return borrowed;
 }
 static inline std_ref api_Board_as_mut(api_Board *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Board *api_Board_new(api_vec_tuple_string_Counter counters, std_status *status);
@@ -1921,7 +1922,7 @@ static inline std_ref api_Pad_u16_as_ref(const api_Pad_u16 *self) {
 	return borrowed;
 }
 static inline std_ref api_Pad_u16_as_mut(api_Pad_u16 *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Pad_u16 *api_Pad_u16_wide(void);
@@ -1941,7 +1942,7 @@ static inline std_ref api_Pad_u8_as_ref(const api_Pad_u8 *self) {
 	return borrowed;
 }
 static inline std_ref api_Pad_u8_as_mut(api_Pad_u8 *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Pad_u8 *api_Pad_u8_small(void);
@@ -1957,7 +1958,7 @@ static inline std_ref api_Layered_as_ref(const api_Layered *self) {
 	return borrowed;
 }
 static inline std_ref api_Layered_as_mut(api_Layered *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Layered *api_Layered_new(void);
@@ -1972,7 +1973,7 @@ static inline std_ref api_Marker_as_ref(const api_Marker *self) {
 	return borrowed;
 }
 static inline std_ref api_Marker_as_mut(api_Marker *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Marker *api_Marker_new(std_buf label, int32_t x, int32_t y);
@@ -1998,7 +1999,7 @@ static inline std_ref api_Batch_as_ref(const api_Batch *self) {
 	return borrowed;
 }
 static inline std_ref api_Batch_as_mut(api_Batch *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Batch *api_Batch_new(void);
@@ -2013,7 +2014,7 @@ static inline std_ref api_Batch_2_as_ref(const api_Batch_2 *self) {
 	return borrowed;
 }
 static inline std_ref api_Batch_2_as_mut(api_Batch_2 *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Batch_2 *api_Batch_2_new(void);
@@ -2028,7 +2029,7 @@ static inline std_ref api_Waiter_as_ref(const api_Waiter *self) {
 	return borrowed;
 }
 static inline std_ref api_Waiter_as_mut(api_Waiter *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Waiter *api_Waiter_new(std_waker waker_);
@@ -2048,7 +2049,7 @@ static inline std_ref api_Feed_as_ref(const api_Feed *self) {
 	return borrowed;
 }
 static inline std_ref api_Feed_as_mut(api_Feed *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 typedef struct api_Feed_next_future api_Feed_next_future;
@@ -2063,7 +2064,7 @@ static inline std_ref api_Countdown_as_ref(const api_Countdown *self) {
 	return borrowed;
 }
 static inline std_ref api_Countdown_as_mut(api_Countdown *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Countdown *api_Countdown_new(uint32_t from);
@@ -2080,7 +2081,7 @@ static inline std_ref api_Retired_as_ref(const api_Retired *self) {
 	return borrowed;
 }
 static inline std_ref api_Retired_as_mut(api_Retired *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Retired *api_Retired_new(uint32_t from);
@@ -2096,7 +2097,7 @@ static inline std_ref api_Folio_as_ref(const api_Folio *self) {
 	return borrowed;
 }
 static inline std_ref api_Folio_as_mut(api_Folio *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 uint16_t api_Folio_page_get(const api_Folio *self, std_status *status);
@@ -2126,7 +2127,7 @@ static inline std_ref api_Logger_as_ref(const api_Logger *self) {
 	return borrowed;
 }
 static inline std_ref api_Logger_as_mut(api_Logger *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Logger *api_Logger_new(api_Log sink);
@@ -2141,7 +2142,7 @@ static inline std_ref api_Journal_as_ref(const api_Journal *self) {
 	return borrowed;
 }
 static inline std_ref api_Journal_as_mut(api_Journal *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Journal *api_Journal_new(api_Log sink);
@@ -2156,7 +2157,7 @@ static inline std_ref api_Epilogue_as_ref(const api_Epilogue *self) {
 	return borrowed;
 }
 static inline std_ref api_Epilogue_as_mut(api_Epilogue *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Epilogue *api_Epilogue_new(api_Log sink, uint32_t id);
@@ -2192,7 +2193,7 @@ static inline std_ref api_Wrapped_as_ref(const api_Wrapped *self) {
 	return borrowed;
 }
 static inline std_ref api_Wrapped_as_mut(api_Wrapped *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Wrapped *api_Wrapped_new(uint64_t n);
@@ -2219,7 +2220,7 @@ static inline std_ref api_Buffer_as_ref(const api_Buffer *self) {
 	return borrowed;
 }
 static inline std_ref api_Buffer_as_mut(api_Buffer *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Buffer *api_Buffer_new(uint32_t len);
@@ -2245,7 +2246,7 @@ static inline std_ref api_Retry_as_ref(const api_Retry *self) {
 	return borrowed;
 }
 static inline std_ref api_Retry_as_mut(api_Retry *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 api_option_u32 api_Retry_limit_get(const api_Retry *self, std_status *status);
@@ -2270,7 +2271,7 @@ static inline std_ref api_Digest_as_ref(const api_Digest *self) {
 	return borrowed;
 }
 static inline std_ref api_Digest_as_mut(api_Digest *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 api_array_u8_4 api_Digest_sum_get(const api_Digest *self, std_status *status);
@@ -2287,7 +2288,7 @@ static inline std_ref api_Cursor_as_ref(const api_Cursor *self) {
 	return borrowed;
 }
 static inline std_ref api_Cursor_as_mut(api_Cursor *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 uint64_t api_Cursor_at(const api_Cursor *self, std_status *status);
@@ -2298,7 +2299,7 @@ static inline std_ref api_Outer_Inner_u8_as_ref(const api_Outer_Inner_u8 *self) 
 	return borrowed;
 }
 static inline std_ref api_Outer_Inner_u8_as_mut(api_Outer_Inner_u8 *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Outer_Inner_u8 *api_Outer_Inner_u8_new(uint8_t value);
@@ -2311,7 +2312,7 @@ static inline std_ref api_Slot_u32_as_ref(const api_Slot_u32 *self) {
 	return borrowed;
 }
 static inline std_ref api_Slot_u32_as_mut(api_Slot_u32 *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 uint32_t api_Slot_u32_value_get(const api_Slot_u32 *self, std_status *status);
@@ -2326,7 +2327,7 @@ static inline std_ref api_Slot_u8_as_ref(const api_Slot_u8 *self) {
 	return borrowed;
 }
 static inline std_ref api_Slot_u8_as_mut(api_Slot_u8 *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 uint8_t api_Slot_u8_value_get(const api_Slot_u8 *self, std_status *status);
@@ -2343,7 +2344,7 @@ static inline std_ref api_Resolving_as_ref(const api_Resolving *self) {
 	return borrowed;
 }
 static inline std_ref api_Resolving_as_mut(api_Resolving *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_tls_Resolver *api_Resolving_0_get(const api_Resolving *self, std_status *status);
@@ -2358,7 +2359,7 @@ static inline std_ref api_Codecs_as_ref(const api_Codecs *self) {
 	return borrowed;
 }
 static inline std_ref api_Codecs_as_mut(api_Codecs *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Codecs *api_Codecs_default(void);
@@ -2375,7 +2376,7 @@ static inline std_ref api_Der_as_ref(const api_Der *self) {
 	return borrowed;
 }
 static inline std_ref api_Der_as_mut(api_Der *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Der *api_Der_from_slice(std_buf bytes);
@@ -2388,7 +2389,7 @@ static inline std_ref api_Verbosity_as_ref(const api_Verbosity *self) {
 	return borrowed;
 }
 static inline std_ref api_Verbosity_as_mut(api_Verbosity *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 api_Level api_Verbosity_level_get(const api_Verbosity *self, std_status *status);
@@ -2405,7 +2406,7 @@ static inline std_ref api_Site_as_ref(const api_Site *self) {
 	return borrowed;
 }
 static inline std_ref api_Site_as_mut(api_Site *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Url *api_Site_home_get(const api_Site *self, std_status *status);
@@ -2420,7 +2421,7 @@ static inline std_ref api_Trail_as_ref(const api_Trail *self) {
 	return borrowed;
 }
 static inline std_ref api_Trail_as_mut(api_Trail *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Trail *api_Trail_new(api_vec_Point points, api_vec_string names);
@@ -2444,7 +2445,7 @@ static inline std_ref api_Worker_as_ref(const api_Worker *self) {
 	return borrowed;
 }
 static inline std_ref api_Worker_as_mut(api_Worker *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Worker *api_Worker_new(uint32_t id);
@@ -2456,7 +2457,7 @@ static inline std_ref api_Handle_as_ref(const api_Handle *self) {
 	return borrowed;
 }
 static inline std_ref api_Handle_as_mut(api_Handle *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Handle *api_Handle_new(uint32_t count);
@@ -2473,7 +2474,7 @@ static inline std_ref api_Holder_as_ref(const api_Holder *self) {
 	return borrowed;
 }
 static inline std_ref api_Holder_as_mut(api_Holder *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Holder *api_Holder_new(uint64_t level);
@@ -2488,7 +2489,7 @@ static inline std_ref api_Tag_as_ref(const api_Tag *self) {
 	return borrowed;
 }
 static inline std_ref api_Tag_as_mut(api_Tag *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Tag *api_Tag_default(void);
@@ -2502,7 +2503,7 @@ static inline std_ref api_Shelf_as_ref(const api_Shelf *self) {
 	return borrowed;
 }
 static inline std_ref api_Shelf_as_mut(api_Shelf *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Shelf *api_Shelf_new(std_buf label);
@@ -2514,6 +2515,23 @@ API_MUST_USE api_Book *api_Shelf_book_mut(api_Shelf *self, uint32_t at, std_stat
 std_ref api_Shelf_book_mut_ref(std_ref self, uint32_t at, std_status *status);
 API_MUST_USE std_buf api_Shelf_label(const api_Shelf *self, std_status *status);
 std_ref api_Shelf_label_ref(std_ref self, std_status *status);
+void api_Satchel_free(api_Satchel *self);
+void api_Satchel_drop(api_Satchel *self, std_status *status);
+static inline std_ref api_Satchel_as_ref(const api_Satchel *self) {
+	std_ref borrowed = { self, 0, NULL, 0 };
+	return borrowed;
+}
+static inline std_ref api_Satchel_as_mut(api_Satchel *self) {
+	std_ref borrowed = { self, 0, NULL, 1 };
+	return borrowed;
+}
+API_MUST_USE api_Book *api_Satchel_book_get(const api_Satchel *self, std_status *status);
+API_MUST_USE api_Book *api_Satchel_book_get_ref(std_ref self, std_status *status);
+void api_Satchel_book_set(api_Satchel *self, api_Book *value, std_status *status);
+void api_Satchel_book_set_ref(std_ref self, api_Book *value, std_status *status);
+API_MUST_USE api_Satchel *api_Satchel_new(api_Book *book, std_status *status);
+uint8_t api_Satchel_seed(const api_Satchel *self, std_status *status);
+uint8_t api_Satchel_seed_ref(std_ref self, std_status *status);
 void api_Area_free(api_Area *self);
 bool api_Area_borrowed(const api_Area *self);
 static inline std_ref api_Area_as_ref(const api_Area *self) {
@@ -2521,11 +2539,13 @@ static inline std_ref api_Area_as_ref(const api_Area *self) {
 	return borrowed;
 }
 static inline std_ref api_Area_as_mut(api_Area *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Area *api_Area_clone(const api_Area *self, std_status *status);
 API_MUST_USE std_buf api_Area_debug(const api_Area *self, std_status *status);
+API_MUST_USE api_Area *api_Area_clone_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Area_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Area *api_Area_new(api_Size size);
 api_Size api_Area_size(const api_Area *self, std_status *status);
 api_Size api_Area_size_ref(std_ref self, std_status *status);
@@ -2540,11 +2560,13 @@ static inline std_ref api_Counter_as_ref(const api_Counter *self) {
 	return borrowed;
 }
 static inline std_ref api_Counter_as_mut(api_Counter *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Counter *api_Counter_clone(const api_Counter *self, std_status *status);
 API_MUST_USE std_buf api_Counter_debug(const api_Counter *self, std_status *status);
+API_MUST_USE api_Counter *api_Counter_clone_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Counter_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Counter *api_Counter_default(void);
 API_MUST_USE api_Counter *api_Counter_new(std_buf name, uint64_t start);
 uint64_t api_Counter_get(const api_Counter *self, std_status *status);
@@ -2591,7 +2613,7 @@ static inline std_ref api_Meter_as_ref(const api_Meter *self) {
 	return borrowed;
 }
 static inline std_ref api_Meter_as_mut(api_Meter *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Meter *api_Meter_default(void);
@@ -2613,7 +2635,7 @@ static inline std_ref api_Meters_as_ref(const api_Meters *self) {
 	return borrowed;
 }
 static inline std_ref api_Meters_as_mut(api_Meters *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Meters *api_Meters_default(void);
@@ -2636,7 +2658,7 @@ static inline std_ref api_Registry_as_ref(const api_Registry *self) {
 	return borrowed;
 }
 static inline std_ref api_Registry_as_mut(api_Registry *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Registry *api_Registry_default(void);
@@ -2658,7 +2680,7 @@ static inline std_ref api_Ledger_as_ref(const api_Ledger *self) {
 	return borrowed;
 }
 static inline std_ref api_Ledger_as_mut(api_Ledger *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Ledger *api_Ledger_default(void);
@@ -2692,11 +2714,13 @@ static inline std_ref api_Sheet_as_ref(const api_Sheet *self) {
 	return borrowed;
 }
 static inline std_ref api_Sheet_as_mut(api_Sheet *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Sheet *api_Sheet_clone(const api_Sheet *self, std_status *status);
 API_MUST_USE std_buf api_Sheet_debug(const api_Sheet *self, std_status *status);
+API_MUST_USE api_Sheet *api_Sheet_clone_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Sheet_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Sheet *api_Sheet_default(void);
 API_MUST_USE std_buf api_Sheet_title_get(const api_Sheet *self, std_status *status);
 API_MUST_USE std_buf api_Sheet_title_get_ref(std_ref self, std_status *status);
@@ -2716,12 +2740,15 @@ static inline std_ref api_Name_as_ref(const api_Name *self) {
 	return borrowed;
 }
 static inline std_ref api_Name_as_mut(api_Name *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Name *api_Name_clone(const api_Name *self, std_status *status);
 bool api_Name_eq(const api_Name *a, const api_Name *b, std_status *status);
 API_MUST_USE std_buf api_Name_debug(const api_Name *self, std_status *status);
+API_MUST_USE api_Name *api_Name_clone_ref(std_ref self, std_status *status);
+bool api_Name_eq_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_Name_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Name *api_Name_owned(std_buf text);
 API_MUST_USE std_buf api_Name_as_str(const api_Name *self, std_status *status);
 std_ref api_Name_as_str_ref(std_ref self, std_status *status);
@@ -2739,10 +2766,11 @@ static inline std_ref api_Channel_as_ref(const api_Channel *self) {
 	return borrowed;
 }
 static inline std_ref api_Channel_as_mut(api_Channel *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Channel *api_Channel_clone(const api_Channel *self, std_status *status);
+API_MUST_USE api_Channel *api_Channel_clone_ref(std_ref self, std_status *status);
 API_MUST_USE api_Channel *api_Channel_default(void);
 API_MUST_USE api_Channel *api_Channel_new(void);
 void api_Channel_clear(api_Channel *self, std_status *status);
@@ -2824,7 +2852,7 @@ static inline std_ref api_Hasp_as_ref(const api_Hasp *self) {
 	return borrowed;
 }
 static inline std_ref api_Hasp_as_mut(api_Hasp *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Hasp *api_Hasp_default(void);
@@ -2837,11 +2865,13 @@ static inline std_ref api_Message_as_ref(const api_Message *self) {
 	return borrowed;
 }
 static inline std_ref api_Message_as_mut(api_Message *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Message *api_Message_clone(const api_Message *self, std_status *status);
 API_MUST_USE std_buf api_Message_debug(const api_Message *self, std_status *status);
+API_MUST_USE api_Message *api_Message_clone_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Message_debug_ref(std_ref self, std_status *status);
 api_option_Stamp api_Message_stamp_get(const api_Message *self, std_status *status);
 api_option_Stamp api_Message_stamp_get_ref(std_ref self, std_status *status);
 void api_Message_stamp_set(api_Message *self, api_option_Stamp value, std_status *status);
@@ -2860,10 +2890,11 @@ static inline std_ref api_Node_as_ref(const api_Node *self) {
 	return borrowed;
 }
 static inline std_ref api_Node_as_mut(api_Node *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE std_buf api_Node_debug(const api_Node *self, std_status *status);
+API_MUST_USE std_buf api_Node_debug_ref(std_ref self, std_status *status);
 uint64_t api_Node_value_get(const api_Node *self, std_status *status);
 uint64_t api_Node_value_get_ref(std_ref self, std_status *status);
 void api_Node_value_set(api_Node *self, uint64_t value, std_status *status);
@@ -2883,11 +2914,13 @@ static inline std_ref api_Tally_as_ref(const api_Tally *self) {
 	return borrowed;
 }
 static inline std_ref api_Tally_as_mut(api_Tally *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_Tally_eq(const api_Tally *a, const api_Tally *b, std_status *status);
 API_MUST_USE std_buf api_Tally_debug(const api_Tally *self, std_status *status);
+bool api_Tally_eq_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_Tally_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Tally *api_Tally_default(void);
 API_MUST_USE api_Tally *api_Tally_new(void);
 uint32_t api_Tally_bump(const api_Tally *self, std_status *status);
@@ -2908,7 +2941,7 @@ static inline std_ref api_Tallies_as_ref(const api_Tallies *self) {
 	return borrowed;
 }
 static inline std_ref api_Tallies_as_mut(api_Tallies *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Tallies *api_Tallies_default(void);
@@ -2930,11 +2963,13 @@ static inline std_ref api_Fudged_as_ref(const api_Fudged *self) {
 	return borrowed;
 }
 static inline std_ref api_Fudged_as_mut(api_Fudged *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Fudged *api_Fudged_clone(const api_Fudged *self, std_status *status);
 API_MUST_USE std_buf api_Fudged_debug(const api_Fudged *self, std_status *status);
+API_MUST_USE api_Fudged *api_Fudged_clone_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Fudged_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Fudged *api_Fudged_new(uint64_t n);
 uint64_t api_Fudged_n(const api_Fudged *self, std_status *status);
 uint64_t api_Fudged_n_ref(std_ref self, std_status *status);
@@ -2945,12 +2980,15 @@ static inline std_ref api_Plain_as_ref(const api_Plain *self) {
 	return borrowed;
 }
 static inline std_ref api_Plain_as_mut(api_Plain *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_Plain_eq(const api_Plain *a, const api_Plain *b, std_status *status);
 uint64_t api_Plain_hash(const api_Plain *self, std_status *status);
 API_MUST_USE std_buf api_Plain_debug(const api_Plain *self, std_status *status);
+bool api_Plain_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t api_Plain_hash_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Plain_debug_ref(std_ref self, std_status *status);
 uint64_t api_Plain_n_get(const api_Plain *self, std_status *status);
 uint64_t api_Plain_n_get_ref(std_ref self, std_status *status);
 void api_Plain_n_set(api_Plain *self, uint64_t value, std_status *status);
@@ -2974,12 +3012,15 @@ static inline std_ref api_Labeled_as_ref(const api_Labeled *self) {
 	return borrowed;
 }
 static inline std_ref api_Labeled_as_mut(api_Labeled *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_Labeled_eq(const api_Labeled *a, const api_Labeled *b, std_status *status);
 uint64_t api_Labeled_hash(const api_Labeled *self, std_status *status);
 API_MUST_USE std_buf api_Labeled_debug(const api_Labeled *self, std_status *status);
+bool api_Labeled_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t api_Labeled_hash_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Labeled_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Labeled *api_Labeled_new(std_buf label);
 void api_Gauge_free(api_Gauge *self);
 void api_Gauge_drop(api_Gauge *self, std_status *status);
@@ -2989,10 +3030,11 @@ static inline std_ref api_Gauge_as_ref(const api_Gauge *self) {
 	return borrowed;
 }
 static inline std_ref api_Gauge_as_mut(api_Gauge *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Gauge *api_Gauge_clone(const api_Gauge *self, std_status *status);
+API_MUST_USE api_Gauge *api_Gauge_clone_ref(std_ref self, std_status *status);
 API_MUST_USE api_Gauge *api_Gauge_new(uint64_t level);
 void api_Gauge_set(const api_Gauge *self, uint64_t level, std_status *status);
 void api_Gauge_set_ref(std_ref self, uint64_t level, std_status *status);
@@ -3015,10 +3057,11 @@ static inline std_ref api_Latch_as_ref(const api_Latch *self) {
 	return borrowed;
 }
 static inline std_ref api_Latch_as_mut(api_Latch *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Latch *api_Latch_clone(const api_Latch *self, std_status *status);
+API_MUST_USE api_Latch *api_Latch_clone_ref(std_ref self, std_status *status);
 API_MUST_USE api_Latch *api_Latch_default(void);
 bool api_Latch_set(const api_Latch *self, uint32_t value, std_status *status);
 bool api_Latch_set_ref(std_ref self, uint32_t value, std_status *status);
@@ -3031,10 +3074,11 @@ static inline std_ref api_Token_as_ref(const api_Token *self) {
 	return borrowed;
 }
 static inline std_ref api_Token_as_mut(api_Token *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Token *api_Token_clone(const api_Token *self, std_status *status);
+API_MUST_USE api_Token *api_Token_clone_ref(std_ref self, std_status *status);
 uint32_t api_Token_id_get(const api_Token *self, std_status *status);
 uint32_t api_Token_id_get_ref(std_ref self, std_status *status);
 void api_Token_id_set(api_Token *self, uint32_t value, std_status *status);
@@ -3049,10 +3093,11 @@ static inline std_ref api_Stack_as_ref(const api_Stack *self) {
 	return borrowed;
 }
 static inline std_ref api_Stack_as_mut(api_Stack *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE std_buf api_Stack_debug(const api_Stack *self, std_status *status);
+API_MUST_USE std_buf api_Stack_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Stack *api_Stack_default(void);
 API_MUST_USE api_Stack *api_Stack_new(void);
 void api_Stack_push(api_Stack *self, api_Counter *item, std_status *status);
@@ -3078,33 +3123,39 @@ static inline std_ref api_Refusal_as_ref(const api_Refusal *self) {
 	return borrowed;
 }
 static inline std_ref api_Refusal_as_mut(api_Refusal *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE std_buf api_Refusal_to_string(const api_Refusal *self, std_status *status);
 API_MUST_USE std_buf api_Refusal_debug(const api_Refusal *self, std_status *status);
+API_MUST_USE std_buf api_Refusal_to_string_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Refusal_debug_ref(std_ref self, std_status *status);
 void api_Fault_free(api_Fault *self);
 static inline std_ref api_Fault_as_ref(const api_Fault *self) {
 	std_ref borrowed = { self, 0, NULL, 0 };
 	return borrowed;
 }
 static inline std_ref api_Fault_as_mut(api_Fault *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE std_buf api_Fault_to_string(const api_Fault *self, std_status *status);
 API_MUST_USE std_buf api_Fault_debug(const api_Fault *self, std_status *status);
+API_MUST_USE std_buf api_Fault_to_string_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Fault_debug_ref(std_ref self, std_status *status);
 void api_c_free(api_c *self);
 static inline std_ref api_c_as_ref(const api_c *self) {
 	std_ref borrowed = { self, 0, NULL, 0 };
 	return borrowed;
 }
 static inline std_ref api_c_as_mut(api_c *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_c_eq(const api_c *a, const api_c *b, std_status *status);
 API_MUST_USE std_buf api_c_debug(const api_c *self, std_status *status);
+bool api_c_eq_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_c_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_c *api_c_new(uint8_t value);
 void api_Quantity_free(api_Quantity *self);
 static inline std_ref api_Quantity_as_ref(const api_Quantity *self) {
@@ -3112,12 +3163,15 @@ static inline std_ref api_Quantity_as_ref(const api_Quantity *self) {
 	return borrowed;
 }
 static inline std_ref api_Quantity_as_mut(api_Quantity *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_Quantity_eq(const api_Quantity *a, const api_Quantity *b, std_status *status);
 int8_t api_Quantity_partial_cmp(const api_Quantity *a, const api_Quantity *b, std_status *status);
 API_MUST_USE std_buf api_Quantity_debug(const api_Quantity *self, std_status *status);
+bool api_Quantity_eq_ref(std_ref a, std_ref b, std_status *status);
+int8_t api_Quantity_partial_cmp_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_Quantity_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Quantity *api_Quantity_new(int64_t value, uint32_t unit);
 void api_Pass_free(api_Pass *self);
 void api_Pass_drop(api_Pass *self, std_status *status);
@@ -3126,13 +3180,17 @@ static inline std_ref api_Pass_as_ref(const api_Pass *self) {
 	return borrowed;
 }
 static inline std_ref api_Pass_as_mut(api_Pass *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_Pass_eq(const api_Pass *a, const api_Pass *b, std_status *status);
 int8_t api_Pass_partial_cmp(const api_Pass *a, const api_Pass *b, std_status *status);
 int8_t api_Pass_cmp(const api_Pass *a, const api_Pass *b, std_status *status);
 API_MUST_USE std_buf api_Pass_debug(const api_Pass *self, std_status *status);
+bool api_Pass_eq_ref(std_ref a, std_ref b, std_status *status);
+int8_t api_Pass_partial_cmp_ref(std_ref a, std_ref b, std_status *status);
+int8_t api_Pass_cmp_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_Pass_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Pass *api_Pass_new(uint32_t number);
 uint32_t api_Pass_redeem(api_Pass *self, std_status *status);
 void api_Key_free(api_Key *self);
@@ -3142,13 +3200,17 @@ static inline std_ref api_Key_as_ref(const api_Key *self) {
 	return borrowed;
 }
 static inline std_ref api_Key_as_mut(api_Key *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Key *api_Key_clone(const api_Key *self, std_status *status);
 bool api_Key_eq(const api_Key *a, const api_Key *b, std_status *status);
 uint64_t api_Key_hash(const api_Key *self, std_status *status);
 API_MUST_USE std_buf api_Key_debug(const api_Key *self, std_status *status);
+API_MUST_USE api_Key *api_Key_clone_ref(std_ref self, std_status *status);
+bool api_Key_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t api_Key_hash_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Key_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Key *api_Key_new(std_buf name);
 uint64_t api_Key_hash_of(const api_Key *self, std_status *status);
 uint64_t api_Key_hash_of_ref(std_ref self, std_status *status);
@@ -3159,10 +3221,11 @@ static inline std_ref api_Pinboard_as_ref(const api_Pinboard *self) {
 	return borrowed;
 }
 static inline std_ref api_Pinboard_as_mut(api_Pinboard *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE std_buf api_Pinboard_debug(const api_Pinboard *self, std_status *status);
+API_MUST_USE std_buf api_Pinboard_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Pinboard *api_Pinboard_default(void);
 API_MUST_USE api_Pinboard *api_Pinboard_new(void);
 void api_Pinboard_post(const api_Pinboard *self, std_buf text, std_status *status);
@@ -3180,12 +3243,15 @@ static inline std_ref api_Book_as_ref(const api_Book *self) {
 	return borrowed;
 }
 static inline std_ref api_Book_as_mut(api_Book *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Book *api_Book_clone(const api_Book *self, std_status *status);
 bool api_Book_eq(const api_Book *a, const api_Book *b, std_status *status);
 API_MUST_USE std_buf api_Book_debug(const api_Book *self, std_status *status);
+API_MUST_USE api_Book *api_Book_clone_ref(std_ref self, std_status *status);
+bool api_Book_eq_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_Book_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_Book *api_Book_new(std_buf title, uint32_t pages);
 API_MUST_USE std_buf api_Book_title(const api_Book *self, std_status *status);
 std_ref api_Book_title_ref(std_ref self, std_status *status);
@@ -3201,7 +3267,7 @@ static inline std_ref api_clash_Seed_as_ref(const api_clash_Seed *self) {
 	return borrowed;
 }
 static inline std_ref api_clash_Seed_as_mut(api_clash_Seed *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_clash_Seed *api_clash_Seed_default(void);
@@ -3216,7 +3282,7 @@ static inline std_ref api_clash_Empty_string_as_ref(const api_clash_Empty_string
 	return borrowed;
 }
 static inline std_ref api_clash_Empty_string_as_mut(api_clash_Empty_string *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_clash_Empty_string_is_empty(const api_clash_Empty_string *self, std_status *status);
@@ -3227,7 +3293,7 @@ static inline std_ref api_clash_Store_as_ref(const api_clash_Store *self) {
 	return borrowed;
 }
 static inline std_ref api_clash_Store_as_mut(api_clash_Store *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_clash_Store *api_clash_Store_new(uint32_t count);
@@ -3255,7 +3321,7 @@ static inline std_ref api_clash_Reader_as_ref(const api_clash_Reader *self) {
 	return borrowed;
 }
 static inline std_ref api_clash_Reader_as_mut(api_clash_Reader *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_clash_Reader *api_clash_Reader_new(std_buf bytes);
@@ -3272,7 +3338,7 @@ static inline std_ref api_clash_Notch_as_ref(const api_clash_Notch_ *self) {
 	return borrowed;
 }
 static inline std_ref api_clash_Notch_as_mut(api_clash_Notch_ *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_clash_Notch_ *api_clash_Notch_clone(const api_clash_Notch_ *self, std_status *status);
@@ -3282,6 +3348,13 @@ int8_t api_clash_Notch_partial_cmp(const api_clash_Notch_ *a, const api_clash_No
 int8_t api_clash_Notch_cmp(const api_clash_Notch_ *a, const api_clash_Notch_ *b, std_status *status);
 API_MUST_USE std_buf api_clash_Notch_to_string(const api_clash_Notch_ *self, std_status *status);
 API_MUST_USE std_buf api_clash_Notch_debug(const api_clash_Notch_ *self, std_status *status);
+API_MUST_USE api_clash_Notch_ *api_clash_Notch_clone_ref(std_ref self, std_status *status);
+bool api_clash_Notch_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t api_clash_Notch_hash_ref(std_ref self, std_status *status);
+int8_t api_clash_Notch_partial_cmp_ref(std_ref a, std_ref b, std_status *status);
+int8_t api_clash_Notch_cmp_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_clash_Notch_to_string_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_clash_Notch_debug_ref(std_ref self, std_status *status);
 API_MUST_USE api_clash_Notch_ *api_clash_Notch_default(void);
 API_MUST_USE api_clash_Notch_ *api_clash_Notch_new(uint32_t count);
 uint32_t api_clash_Notch_count(const api_clash_Notch_ *self, std_status *status);
@@ -3292,7 +3365,7 @@ static inline std_ref api_tls_Session_as_ref(const api_tls_Session *self) {
 	return borrowed;
 }
 static inline std_ref api_tls_Session_as_mut(api_tls_Session *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE std_buf api_tls_Session_alpn(const api_tls_Session *self, std_status *status);
@@ -3307,7 +3380,7 @@ static inline std_ref api_Url_as_ref(const api_Url *self) {
 	return borrowed;
 }
 static inline std_ref api_Url_as_mut(api_Url *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Url *api_Url_clone(const api_Url *self, std_status *status);
@@ -3317,6 +3390,13 @@ int8_t api_Url_partial_cmp(const api_Url *a, const api_Url *b, std_status *statu
 int8_t api_Url_cmp(const api_Url *a, const api_Url *b, std_status *status);
 API_MUST_USE std_buf api_Url_to_string(const api_Url *self, std_status *status);
 API_MUST_USE std_buf api_Url_debug(const api_Url *self, std_status *status);
+API_MUST_USE api_Url *api_Url_clone_ref(std_ref self, std_status *status);
+bool api_Url_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t api_Url_hash_ref(std_ref self, std_status *status);
+int8_t api_Url_partial_cmp_ref(std_ref a, std_ref b, std_status *status);
+int8_t api_Url_cmp_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_Url_to_string_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Url_debug_ref(std_ref self, std_status *status);
 API_MUST_USE bool api_Url_parse(std_buf input, api_Url **out, std_buf *err);
 void api_Json_free(api_Json *self);
 void api_Json_drop(api_Json *self, std_status *status);
@@ -3325,7 +3405,7 @@ static inline std_ref api_Json_as_ref(const api_Json *self) {
 	return borrowed;
 }
 static inline std_ref api_Json_as_mut(api_Json *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE bool api_Json_parse(std_buf input, api_Json **out, std_buf *err);
@@ -3346,11 +3426,13 @@ static inline std_ref api_IoError_as_ref(const api_IoError *self) {
 	return borrowed;
 }
 static inline std_ref api_IoError_as_mut(api_IoError *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE std_buf api_IoError_to_string(const api_IoError *self, std_status *status);
 API_MUST_USE std_buf api_IoError_debug(const api_IoError *self, std_status *status);
+API_MUST_USE std_buf api_IoError_to_string_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_IoError_debug_ref(std_ref self, std_status *status);
 api_IoErrorKind api_IoError_kind(const api_IoError *self, std_status *status);
 api_IoErrorKind api_IoError_kind_ref(std_ref self, std_status *status);
 api_option_i32 api_IoError_raw_os_error(const api_IoError *self, std_status *status);
@@ -3376,7 +3458,7 @@ static inline std_ref api_Spawned_as_ref(const api_Spawned *self) {
 	return borrowed;
 }
 static inline std_ref api_Spawned_as_mut(api_Spawned *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Spawned *api_Spawned_new(uint32_t (*task)(void *data), void *task_data, void (*task_free)(void *data));
@@ -3388,7 +3470,7 @@ static inline std_ref api_LogThread_as_ref(const api_LogThread *self) {
 	return borrowed;
 }
 static inline std_ref api_LogThread_as_mut(api_LogThread *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_LogThread *api_LogThread_new(api_Log log, std_buf line);
@@ -3399,7 +3481,7 @@ static inline std_ref api_LogKeeper_as_ref(const api_LogKeeper *self) {
 	return borrowed;
 }
 static inline std_ref api_LogKeeper_as_mut(api_LogKeeper *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_LogKeeper *api_LogKeeper_new(api_Log log);
@@ -3416,7 +3498,7 @@ static inline std_ref api_Guarded_as_ref(const api_Guarded *self) {
 	return borrowed;
 }
 static inline std_ref api_Guarded_as_mut(api_Guarded *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Guarded *api_Guarded_new(uint64_t n);
@@ -3436,7 +3518,7 @@ static inline std_ref api_Barrier_as_ref(const api_Barrier *self) {
 	return borrowed;
 }
 static inline std_ref api_Barrier_as_mut(api_Barrier *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 API_MUST_USE api_Barrier *api_Barrier_default(void);
@@ -3450,11 +3532,13 @@ static inline std_ref api_Hooked_as_ref(const api_Hooked *self) {
 	return borrowed;
 }
 static inline std_ref api_Hooked_as_mut(api_Hooked *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_Hooked_eq(const api_Hooked *a, const api_Hooked *b, std_status *status);
 API_MUST_USE std_buf api_Hooked_debug(const api_Hooked *self, std_status *status);
+bool api_Hooked_eq_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_Hooked_debug_ref(std_ref self, std_status *status);
 uint64_t api_Hooked_n_get(const api_Hooked *self, std_status *status);
 uint64_t api_Hooked_n_get_ref(std_ref self, std_status *status);
 void api_Hooked_n_set(api_Hooked *self, uint64_t value, std_status *status);
@@ -3469,11 +3553,13 @@ static inline std_ref api_Forged_as_ref(const api_Forged *self) {
 	return borrowed;
 }
 static inline std_ref api_Forged_as_mut(api_Forged *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_Forged_eq(const api_Forged *a, const api_Forged *b, std_status *status);
 API_MUST_USE std_buf api_Forged_debug(const api_Forged *self, std_status *status);
+bool api_Forged_eq_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE std_buf api_Forged_debug_ref(std_ref self, std_status *status);
 uint64_t api_Forged_n_get(const api_Forged *self, std_status *status);
 uint64_t api_Forged_n_get_ref(std_ref self, std_status *status);
 void api_Forged_n_set(api_Forged *self, uint64_t value, std_status *status);
@@ -3486,12 +3572,15 @@ static inline std_ref api_Part_as_ref(const api_Part *self) {
 	return borrowed;
 }
 static inline std_ref api_Part_as_mut(api_Part *self) {
-	std_ref borrowed = { self, 0, NULL, 0 };
+	std_ref borrowed = { self, 0, NULL, 1 };
 	return borrowed;
 }
 bool api_Part_eq(const api_Part *a, const api_Part *b, std_status *status);
 uint64_t api_Part_hash(const api_Part *self, std_status *status);
 API_MUST_USE std_buf api_Part_debug(const api_Part *self, std_status *status);
+bool api_Part_eq_ref(std_ref a, std_ref b, std_status *status);
+uint64_t api_Part_hash_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Part_debug_ref(std_ref self, std_status *status);
 uint64_t api_Part_value_get(const api_Part *self, std_status *status);
 uint64_t api_Part_value_get_ref(std_ref self, std_status *status);
 void api_Part_value_set(api_Part *self, uint64_t value, std_status *status);

@@ -15,6 +15,8 @@ fn main() {
 	println!("retitled {}", second.title());
 	let thick = thicker(shelf.book(0), shelf.book(1));
 	println!("thicker {} {}", thick.title(), thick.pages());
+	let copy = thick.clone();
+	println!("cloned {} {:?} {}", copy.title(), thick, copy == *thick);
 	let other = Book::new("hamlet", 100);
 	let over = first_over(&shelf, &other);
 	drop(other);
