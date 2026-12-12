@@ -1044,7 +1044,9 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
 fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
-	command.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?).env("LC_ALL", "C");
+	command
+		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
+		.env("LC_ALL", "C");
 	let invocation = crate::rustc::Invocation {
 		program: PathBuf::from(command.get_program()),
 		args: command.get_args().map(|a| a.to_string_lossy().into_owned()).collect(),

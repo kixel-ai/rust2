@@ -42,9 +42,8 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 		|| name.starts_with("CLIPPY_")
 		|| name.starts_with("__CARGO_")
 		|| name.starts_with("CARGO") && name != "CARGO_MAKEFLAGS";
-	let embedded = COMPILER.contains(&name)
-		|| name.ends_with("_DEPLOYMENT_TARGET")
-		|| links && vango_cache::linker_var(name);
+	let embedded =
+		COMPILER.contains(&name) || name.ends_with("_DEPLOYMENT_TARGET") || links && vango_cache::linker_var(name);
 	if located {
 		Some(Keying::Located)
 	} else if embedded {

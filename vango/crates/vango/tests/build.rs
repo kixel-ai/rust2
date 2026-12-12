@@ -799,7 +799,11 @@ fn links_key_the_linker_by_content_not_path() {
 	let harness = Harness::new();
 	let inherited = std::env::var_os("PATH").unwrap();
 	let build = |dirs: &[&Path]| {
-		let path = std::env::join_paths(dirs.iter().map(|d| d.to_path_buf()).chain(std::env::split_paths(&inherited)));
+		let path = std::env::join_paths(
+			dirs.iter()
+				.map(|d| d.to_path_buf())
+				.chain(std::env::split_paths(&inherited)),
+		);
 		let output = harness
 			.command(&["build", "-p", "macros"])
 			.env("PATH", path.unwrap())
