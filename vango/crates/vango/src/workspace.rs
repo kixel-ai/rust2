@@ -509,7 +509,7 @@ impl Loader {
 				if dep.kind == DependencyKind::Development && !member {
 					continue;
 				}
-				let Some(found) = resolver.resolve(entry, dep)? else {
+				let Some(found) = resolver.resolve(entry, dep, required)? else {
 					if required {
 						bail!(
 							"{}: `{}` is not in `Cargo.lock` as {} declares it; run `cargo update`",
@@ -660,7 +660,7 @@ struct Resolver<'a> {
 
 impl Resolver<'_> {
 	/// The entry `dep` of the package at `owner` resolves to, if the lock lists one.
-	fn resolve(&mut self, owner: usize, dep: &Dependency) -> Result<Option<usize>> {
+	fn resolve(&mut self, owner: usize, dep: &Dependency, required: bool) -> Result<Option<usize>> {
 		// A `[patch]` whose replacement satisfies the declaration replaces its source outright.
 		let patch = self.patch_for(dep);
 		let candidates: Vec<usize> = self.lock.entries[owner]
@@ -675,7 +675,7 @@ impl Resolver<'_> {
 			.collect();
 		match candidates.as_slice() {
 			// `cargo --locked` refuses a lock that predates the patch rather than build the unpatched crate.
-			[] if let Some(patch) = patch => Err(self.root.error(
+			[] if required && let Some(patch) = patch => Err(self.root.error(
 				patch.span.clone(),
 				format_args!(
 					"`Cargo.lock` does not lock this `[patch]` for {}'s `{}`; run `cargo update`",
@@ -696,14 +696,20 @@ impl Resolver<'_> {
 	/// The `[patch]` that applies to `dep`: one for its name and source whose replacement's
 	/// version satisfies it. A path replacement's version is its manifest's. A git replacement's
 	/// is whatever the lock records from that source; one the lock records nowhere, not even as
-	/// unused, postdates the lock and applies, so that the stale lock is refused.
+	/// unused, postdates the lock and applies, so that the stale lock is refused. A replacement the
+	/// lock records as unused does not apply: Cargo kept the declaration's locked package.
 	fn patch_for(&self, dep: &Dependency) -> Option<&Patch> {
 		self.patches.iter().find(|patch| {
 			patch.name == dep.name
 				&& same_patched(&patch.patched, &dep.source)
 				&& match &patch.replacement {
 					DeclaredSource::Path(dir) => self.path_index.iter().any(|((name, version), path)| {
-						*name == dep.name && path.parent() == Some(dir.as_path()) && self.req_matches(dep, version)
+						*name == dep.name
+							&& path.parent() == Some(dir.as_path())
+							&& self.req_matches(dep, version)
+							&& !self.lock.unused_patches.iter().any(|unused| {
+								unused.name == *name && unused.version == *version && unused.source.is_none()
+							})
 					}),
 					replacement => {
 						let mut locked = self
@@ -715,9 +721,12 @@ impl Resolver<'_> {
 						if locked.peek().is_some() {
 							locked.any(|entry| self.req_matches(dep, &entry.version))
 						} else {
-							!self.lock.unused_patches.iter().any(|(name, source)| {
-								*name == dep.name
-									&& source.as_deref().is_some_and(|source| from_git(replacement, source))
+							!self.lock.unused_patches.iter().any(|unused| {
+								unused.name == dep.name
+									&& unused
+										.source
+										.as_deref()
+										.is_some_and(|source| from_git(replacement, source))
 							})
 						}
 					}

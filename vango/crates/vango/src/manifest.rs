@@ -829,6 +829,12 @@ impl Manifest {
 				targets.push(self.target(toml, name, target_kind, crate_types, test, doctest, &edition_name)?);
 			}
 		}
+		if targets.is_empty() {
+			bail!(
+				"{}: no targets specified in the manifest; either src/lib.rs, src/main.rs, a [lib] section, or [[bin]] section must be present",
+				self.path.display()
+			);
+		}
 		let build = match package.build.as_ref().map(Spanned::get_ref) {
 			None => root.join("build.rs").is_file().then(|| "build.rs".to_owned()),
 			Some(Value::Boolean(false)) => None,

@@ -23,12 +23,20 @@ pub struct Entry {
 	pub dependencies: Vec<usize>,
 }
 
+/// One `[[patch.unused]]` entry. A path replacement has no source.
+#[derive(Debug)]
+pub struct Unused {
+	pub name: String,
+	pub version: Version,
+	pub source: Option<String>,
+}
+
 /// A parsed `Cargo.lock`.
 #[derive(Debug)]
 pub struct Lock {
 	pub entries: Vec<Entry>,
-	/// `[[patch.unused]]`: each `[patch]` replacement no declaration accepted, by name and source.
-	pub unused_patches: Vec<(String, Option<String>)>,
+	/// `[[patch.unused]]`: each `[patch]` replacement no declaration accepted.
+	pub unused_patches: Vec<Unused>,
 	by_key: HashMap<(String, Version, Option<String>), usize>,
 	by_name: HashMap<String, Vec<usize>>,
 }
@@ -55,6 +63,7 @@ struct RawPatch {
 #[derive(Deserialize)]
 struct RawUnused {
 	name: String,
+	version: String,
 	source: Option<String>,
 }
 
@@ -101,8 +110,21 @@ impl Lock {
 			.patch
 			.into_iter()
 			.flat_map(|patch| patch.unused)
-			.map(|unused| (unused.name, unused.source))
-			.collect();
+			.map(|unused| {
+				let version = Version::parse(&unused.version).with_context(|| {
+					format!(
+						"{}: `[[patch.unused]]` {} has an invalid version",
+						path.display(),
+						unused.name
+					)
+				})?;
+				Ok(Unused {
+					name: unused.name,
+					version,
+					source: unused.source,
+				})
+			})
+			.collect::<Result<_>>()?;
 		let mut entries = Vec::with_capacity(file.package.len());
 		let mut by_key = HashMap::new();
 		let mut by_name = HashMap::new();
