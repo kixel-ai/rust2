@@ -302,6 +302,7 @@ test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.
     cargo nextest run --locked -p rust2-std --all-features --no-tests=pass
     "$python" -I ffi/release/test_package.py
+    "$python" -I ffi/release/test_site.py
 }
 # std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
 test_package_semver() { "$python" -I ffi/release/test_std.py; }
