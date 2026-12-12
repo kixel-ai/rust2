@@ -18,7 +18,7 @@ nix run github:kixel-ai/rust2/<rev>#ffi -- --out ffi   # pinned to a revision, u
 It runs `cargo check` on the package for each `--target`
 or else the host, whatever cargo's config names, under the release profile unless the cargo
 args pick another, as a library ships, through
-the front end it shares with [rust2-ts](../ts/README.md) in [`driver/`](../driver): with
+the front end it shares with [rust2-ts](../nightly/ts/README.md) in [`nightly/driver/`](../nightly/driver): with
 itself as `RUSTC_WORKSPACE_WRAPPER` for the workspace's own crates, and as `RUSTC` for every
 other crate, which it compiles as rustc would. So a compiler cache in `RUSTC_WRAPPER`, as
 mbx's Cargo shim sets, serves every crate the workspace does not own, and every crate of
@@ -667,15 +667,15 @@ in the [generation benchmark](../bench/generation/README.md).
 
 ### The runtime crate
 
-The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
+The glue depends on the runtime, [`rust2-std`](std/lib.rs), from crates.io, so every
 glue crate one library links, such as each of a family's crates', shares one borrow table,
 one set of thread ids, one pool of lender nodes, and one future executor. A handle's borrow
-state lives in a [node](runtime/std/lend.rs) of that pool, whose memory never returns to the
+state lives in a [node](std/lend.rs) of that pool, whose memory never returns to the
 allocator: a borrow lent from the handle names the node and its epoch, which moves on as the
 value changes through `&mut`, moves out, or drops, and again before the node holds another
 value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. A
 node goes free only as its handle's last free, which no use may race. A borrow Rust returns,
-a [`Ref`](runtime/std/refs.rs), names its lender and the state it was lent at: a handle's
+a [`Ref`](std/refs.rs), names its lender and the state it was lent at: a handle's
 node, or a derived node of a second pool, which a `&mut`, a borrow of more than one lender,
 or a `&T` of a value that is not `Sync` takes, and which names its own lenders in turn. A use
 walks those to the handles' nodes, holds them shared, and then checks each node on the way
@@ -690,8 +690,8 @@ past its first batch, under four times the most ever live.
 The runtime's version is
 `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
 `rust2_std::ABI`: a change to what
-[`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,
-[`Vtable`](runtime/std/lib.rs) among them, an enum's discriminants, or a constant a binding
+[`abi.txt`](std/abi.txt) holds (the layout of a `#[repr(C)]` type,
+[`Vtable`](std/lib.rs) among them, an enum's discriminants, or a constant a binding
 may read, an added one too, since a library's runtime and the std packages it shares a process
 with match on the ABI alone), a breaking change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
 gives exports, such as removing or renaming one of `rust2_std`'s Python names, bumps both, and
@@ -707,14 +707,14 @@ The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` 
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
-The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
-than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
+The crate belongs to the root stable workspace, on its stable toolchain rather than the
+exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
 [`std.yml`](/.github/workflows/std.yml) publishes the `release` branch's version through
 crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it new, on each
 push to `release`, so `main` gathers changes, a new ABI's among them, under a version
 crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
-and a new one whose ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt).
+and a new one whose ABI number crates.io holds with another [`abi.txt`](std/abi.txt).
 `just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
 packages under the version the `release` branch holds, or a version older than it, and
 `std.py --release` a changed `abi.txt` within that version's ABI number, and a newer patch on
@@ -939,7 +939,7 @@ operations carry what the executor needs of its library's threads.
 - **The contract** is checked when the program loads, before any other call: a header
   and a library from different builds abort.
 - **A binding's library exports none of it.** A build of `--features kotlin`, `python`,
-  `python-abi3t`, or `node` alone exports no generated `<prefix>_*` function, only its runtime's
+  or `node` alone exports no generated `<prefix>_*` function, only its runtime's
   entry points (`Java_*`, `PyInit__<prefix>` and `PyModExport__<prefix>`,
   `napi_register_module_v1`) and anything the facade exports itself, since none looks a
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
@@ -1250,13 +1250,9 @@ the rest cross encoded.
 
 `<prefix>.py` is Python over a CPython extension that `--features python` builds into a
 library of its own, with no C function exported, on the stable ABI, so one build loads in CPython 3.11 and later with a GIL.
-`--features python-abi3t` builds it on PEP 803's `abi3t` instead, which loads in CPython 3.15
-and later, free-threaded or not, and declares that it runs without the GIL, so importing it
-in a free-threaded build leaves the GIL off; its state is atomics, locks no Python call runs
-under, and per-object data CPython places (PEP 697). Each exports PEP 793's
-`PyModExport_<prefix>`, and the `abi3` build `PyInit_<prefix>` as well. A free-threaded
-build refuses the `abi3` one at import with an `ImportError`: CPython itself from 3.15, and
-the module before, where no `abi3t` exists (3.13t, 3.14t). The module
+It exports PEP 793's `PyModExport_<prefix>` and `PyInit_<prefix>`. A free-threaded CPython
+refuses it at import with an `ImportError` from the module, which would otherwise crash
+loading it before 3.15. The module
 loads the library from beside itself: `lib<prefix>.so`, `lib<prefix>.dylib`, or
 `<prefix>.dll`. Its glue, about 40 times as fast as `ctypes`, converts each Python value to
 the C value and calls the C ABI function in-process, so a call is one crossing, which
@@ -1267,7 +1263,7 @@ returning only scalars, whose body and each `Deref`'s on the way the export prov
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
 `PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
 calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `src/abi.rs` gives the
-argument, and `extract/src/leaf.rs` the proof). The proof reads the MIR of the profile the export
+argument, and `nightly/extract/src/leaf.rs` the proof). The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
 turn off but a build script cannot see; a build under another profile releases the GIL
 across a leaf too ([Targets](#targets)). So `demand.start()`, which returns a field, costs
@@ -1324,10 +1320,7 @@ caller imports it with no ignores.
   enum's `&mut self` method returns it alike, leaving the caller's as it was:
   `walk, before = walk.step(2)`.
 - **Bytes** passed in are any buffer, `bytes | bytearray | memoryview`: `bytes` is read in
-  place, and others, which Python may change while Rust reads, are copied, under
-  `abi3t` inside the exporter's critical section, which a `bytearray`'s writes take. A
-  writer that takes no lock, such as an `array.array`'s or a `memoryview`'s item
-  assignment, needs the caller's own lock, as `bytes(x)` does. Bytes Rust
+  place, and others, which Python may change while Rust reads, are copied. Bytes Rust
   returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
   and its views are released. Those Rust lends a closure or trait method are copied into
   `bytes`. Text is the runtime's `Str`, a `str` whose constructor raises `ValueError` for a
@@ -1907,7 +1900,7 @@ by its Rust path, its span, and its docs. It is the crate `rust2-ir`, which buil
 Rust with what the generators share of it: `api.json`'s schema, each span as its file and
 offsets, the merge of several targets' APIs, the docs' canonical Markdown, each refusal's
 help, and the Cargo resolution the glue builds the facade with. Only
-[`extract/`](extract/src/lib.rs), the crate `rust2-extract`, uses rustc's internals (the
+[`nightly/extract/`](../nightly/extract/src/lib.rs), the crate `rust2-extract`, uses rustc's internals (the
 `rust2-ffi` binary links it, so it still builds on the nightly): run as
 cargo's rustc, it collects the API, merges it with the other targets' and checks it against
 the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs), turning
@@ -1918,7 +1911,7 @@ borrow where Rust borrows. [`src/abi.rs`](src/abi.rs) decides the C ABI from it 
 names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
 [`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs), and [`src/glue.rs`](src/glue.rs)
-agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the ones the C
+agree; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
 and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
 Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
@@ -2288,11 +2281,8 @@ warnings as errors, checks its futures the same way, what frees an object or byt
 closed, and the values Python's types bound, and breaks each runtime check, which must raise or
 abort with its message; the Python with another contract must refuse the library. Its
 `threads` case races eight threads through first use, borrows, moves, futures, and
-callbacks. `api_abi3t` runs those checks through the `abi3t` library under free-threaded
-CPython 3.15, asserting the GIL stays off, and the transcript through both libraries under
-CPython 3.15 with a GIL. `api_free_threaded` checks each refusal: the `abi3` library under
-free-threaded 3.14 and 3.15, and the `abi3t` one under the GIL's 3.14. The dev shell names
-the interpreters in `PYTHON_314T`, `PYTHON_315T`, and `PYTHON_315`.
+callbacks. `api_free_threaded` checks the module refuses a free-threaded CPython by each of
+its extension suffixes, and accepts a GIL build's.
 `api_py_types` checks the Python with mypy and pyright, both strict, at CPython 3.11, as
 `just ffi moq` checks moq's.
 `tests/api.swift` runs the script through the Swift, built as a module in Swift 6's

@@ -45,14 +45,11 @@ PINS = {
     "kotlinx-coroutines": "http:kotlinx-coroutines",
     "xz-java": "http:xz-java",
     "babel-parser": "http:babel-parser",
-    "python314t": "http:python-314t",
-    "python315t": "http:python-315t",
-    "python315": "http:python-315",
     "clang": "http:clang",
 }
 # The flake tools Windows goes without, and why. sh/dispatch.sh refuses what needs them.
 UNPINNED = {
-    "toolchain": "rustup installs Rust from the rust-toolchain files, which sh/check-toolchains.py checks",
+    "toolchain": "rustup installs Rust from the rust-toolchain files",
     "git": "Git for Windows, whose bash runs the recipes, is the host's",
     "nixfmt": "nixfmt has no native Windows build",
     "swift": "mise's swift backend can't install swift.org's Windows installer",
@@ -99,8 +96,7 @@ def same(name, flake, version, releases):
         release = re.compile(r"(?:temurin-)?(\d+\.\d+\.\d+)")
         ours, theirs = release.match(version), release.match(flake)
         return bool(ours and theirs) and ours[1] == theirs[1]
-    # A pin's build metadata, such as python-build-standalone's release date, names its download.
-    return version.partition("+")[0] == flake
+    return version == flake
 
 
 def compare(flake, tools, releases):
@@ -156,8 +152,8 @@ def moves(flake, tools, releases=releases):
                 errors.append(f"{error}, which {len(tags)} kixel-ai/quest release tags name, not one")
                 continue
             want = tags[0]
-        elif name == "jdk" or "+" in version:
-            # Temurin's build number and python-build-standalone's release date are upstream's own.
+        elif name == "jdk":
+            # Temurin's build number is upstream's own.
             errors.append(f"{error}, whose build metadata only a person can pin")
             continue
         moved[key] = want

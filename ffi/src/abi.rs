@@ -201,7 +201,7 @@ pub(crate) fn std_c(name: &str) -> String {
 /// `rust2_std::ABI`, the number of the std ABI this exporter's runtime has, which its
 /// `rust2/std.h` defines as `STD_ABI`.
 pub(crate) fn std_abi() -> u32 {
-	let runtime = include_str!("../runtime/std/lib.rs");
+	let runtime = include_str!("../std/lib.rs");
 	(runtime.lines())
 		.find_map(|line| {
 			line.strip_prefix("pub const ABI: u32 = ")?

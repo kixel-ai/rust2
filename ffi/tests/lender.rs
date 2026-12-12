@@ -1,8 +1,8 @@
-//! A `Sync` view lent through `!Sync` lenders, as the runtime, `runtime/std/lib.rs`, checks
+//! A `Sync` view lent through `!Sync` lenders, as the runtime, `std/lib.rs`, checks
 //! it: each use of the view pins the lenders, from any thread and for as long as a future
 //! runs, and each refusal names what it met.
 
-#[path = "../runtime/std/lib.rs"]
+#[path = "../std/lib.rs"]
 #[allow(dead_code, unused_imports, reason = "the test drives the borrows alone")]
 #[allow(
 	clippy::all,
@@ -192,7 +192,7 @@ fn pin_refusals_name_the_conflict() {
 
 mod home {
 	//! A call lent to a home acts as its caller for the handles it borrows, as the runtime,
-	//! `runtime/std/lib.rs`, checks them: the caller's own borrow of a value that is not `Sync`
+	//! `std/lib.rs`, checks them: the caller's own borrow of a value that is not `Sync`
 	//! admits the call's, and a home waiting on a call it made, which acts as the home, runs
 	//! another thread's call as that thread, which the borrow the waited-on call holds refuses.
 	//! A value that is not `Send` is used on its home alone, so its borrows there share one id.
