@@ -1,0 +1,827 @@
+//! One rustc invocation: look its result up, restore it, or compile it and commit what it read and wrote.
+
+use std::{
+	collections::{BTreeMap, HashMap},
+	env,
+	ffi::OsString,
+	fs,
+	io::{self, Read, Write},
+	path::{Path, PathBuf},
+	process::{Command, ExitCode, Stdio},
+	sync::Arc,
+	thread,
+	time::{Duration, SystemTime},
+};
+
+use vango_cache::{
+	Artifact, CacheHit, Claim, Digest, Error, Hasher, InputSet, Mode, Observation, Output, Payload, Submission,
+};
+
+use crate::{
+	cache::Cache,
+	depfile, exit, link, replace,
+	roots::Roots,
+	rustc::{self, Call, Keying, Unit},
+	state::State,
+	which, which_in,
+};
+
+/// Bumped when the key or stored layout changes meaning.
+const VERSION: &str = "vango-shim/2";
+
+/// How the key hashes an environment variable rustc, a proc macro, or, for a crate that `links`, a linker
+/// driver may read without a dep-info record, or `None` for one it ignores.
+fn keyed_env(name: &str, links: bool) -> Option<Keying> {
+	const COMPILER: &[&str] = &["RUSTC_BOOTSTRAP", "SDKROOT"];
+	const LINKER: &[&str] = &[
+		"LIBRARY_PATH",
+		"LD_RUN_PATH",
+		"COMPILER_PATH",
+		"GCC_EXEC_PREFIX",
+		"LIB",
+		"LIBPATH",
+		"LINK",
+		"_LINK_",
+		"ZERO_AR_DATE",
+	];
+	const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
+	// Cargo's own variables locate the package and its outputs. The linker driver's, such as `LD_RUN_PATH`
+	// or `NIX_LDFLAGS`, can reach the output as an rpath, so they key as written, but only where a linker
+	// runs: a dev shell's per-checkout flags would otherwise split every library crate by worktree.
+	let located = name == "OUT_DIR"
+		|| name.starts_with("CLIPPY_")
+		|| name.starts_with("__CARGO_")
+		|| name.starts_with("CARGO") && name != "CARGO_MAKEFLAGS";
+	let embedded = COMPILER.contains(&name)
+		|| name.ends_with("_DEPLOYMENT_TARGET")
+		|| links && (LINKER.contains(&name) || name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part)));
+	if located {
+		Some(Keying::Located)
+	} else if embedded {
+		Some(Keying::Embedded)
+	} else {
+		None
+	}
+}
+
+pub fn run(call: Call) -> ExitCode {
+	let build_out = env::var_os("OUT_DIR").map(PathBuf::from);
+	let unit = match Unit::plan(&call.args, build_out.as_deref()) {
+		Ok(unit) => unit,
+		Err(_) => return replace(command(&call)),
+	};
+	// A workspace wrapper other than clippy may write files of its own, as rust2's drivers do, so only
+	// clippy's results are known to be whole.
+	if call.programs.len() > 1 && !stem_is(&call.programs[0], "clippy-driver") {
+		return replace(command(&call));
+	}
+	match Session::new(&call, &unit) {
+		Ok(session) => session.run(),
+		Err(Uncached::Unsupported) => replace(command(&call)),
+		Err(Uncached::Failed(error)) => {
+			eprintln!("vango-shim: compiling without the cache: {error}");
+			replace(command(&call))
+		}
+	}
+}
+
+/// Why a unit compiles without the cache.
+enum Uncached {
+	/// The shim cannot observe this unit whole, which is routine.
+	Unsupported,
+	/// The shim failed, which the build survives but its user should hear about.
+	Failed(String),
+}
+
+impl From<String> for Uncached {
+	fn from(error: String) -> Self {
+		Self::Failed(error)
+	}
+}
+
+impl From<&str> for Uncached {
+	fn from(error: &str) -> Self {
+		Self::Failed(error.to_owned())
+	}
+}
+
+fn stem_is(program: &OsString, name: &str) -> bool {
+	Path::new(program).file_stem().is_some_and(|stem| stem == name)
+}
+
+fn command(call: &Call) -> Command {
+	let mut command = Command::new(&call.programs[0]);
+	command.args(&call.programs[1..]).args(&call.args);
+	command
+}
+
+/// Rewrites stored names and text between this invocation's paths and every other's.
+#[derive(Clone)]
+struct Resolver {
+	roots: Arc<Roots>,
+	state: Arc<State>,
+}
+
+impl Resolver {
+	/// The current digest of an input name, `NotFound` when it no longer exists or names a root this
+	/// invocation lacks.
+	fn digest(&self, name: &str) -> io::Result<Digest> {
+		if let Some(var) = name.strip_prefix("env:") {
+			return Ok(env_digest(var));
+		}
+		let path = name
+			.strip_prefix("file:")
+			.filter(|path| self.roots.resolves(path.as_bytes()))
+			.ok_or(io::ErrorKind::NotFound)?;
+		let path = String::from_utf8(self.roots.expand(path.as_bytes())).expect("tokens expand to UTF-8");
+		self.state.digest(Path::new(&path))
+	}
+
+	fn file_name(&self, path: &Path) -> Option<String> {
+		Some(format!("file:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+	}
+}
+
+fn env_digest(name: &str) -> Digest {
+	let mut hasher = Hasher::new();
+	match env::var_os(name) {
+		Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
+		None => hasher.update(b"unset"),
+	};
+	hasher.finalize()
+}
+
+struct Session<'a> {
+	call: &'a Call,
+	unit: &'a Unit,
+	cwd: PathBuf,
+	out_dir: PathBuf,
+	target: String,
+	resolver: Resolver,
+	invocation: Digest,
+	/// A crate from Cargo's home, which other worktrees compile identically.
+	cold: bool,
+	/// The trampoline rustc links through and the real linker it runs, when the crate links.
+	linker: Option<(PathBuf, PathBuf)>,
+	/// `--remap-path-prefix` for the worktree, so outputs another worktree restores embed no path into
+	/// this one.
+	remap: Option<OsString>,
+}
+
+impl<'a> Session<'a> {
+	fn new(call: &'a Call, unit: &'a Unit) -> Result<Self, Uncached> {
+		let state = State::open().map_err(|error| format!("opening the shim's directory: {error}"))?;
+		let cwd = env::current_dir().map_err(|error| format!("reading the working directory: {error}"))?;
+		let out_dir = cwd.join(&unit.out_dir);
+		let compiler = which(call.compiler()).map_err(|error| error.to_string())?;
+		let printed = Command::new(&compiler)
+			.args(["--print", "sysroot", "--print", "host-tuple"])
+			.stderr(Stdio::inherit())
+			.output()
+			.map_err(|error| format!("asking {} for its sysroot: {error}", compiler.display()))?;
+		let printed = String::from_utf8(printed.stdout).map_err(|_| "the compiler printed non-UTF-8")?;
+		let (Some(sysroot), Some(host)) = ({
+			let mut lines = printed.lines();
+			(lines.next(), lines.next())
+		}) else {
+			return Err(format!("{} printed no sysroot and host", compiler.display()).into());
+		};
+		let sysroot = PathBuf::from(sysroot);
+		let target = unit.target.clone().unwrap_or_else(|| host.to_owned());
+		// The linker this build would run, which the key names so a `PATH` that now selects another
+		// toolchain misses. MSVC linkers report nothing, and rustc's default for a target the shim does not
+		// know may be other than any name it could guess, so those links build uncached.
+		let linker = match &unit.link {
+			None => None,
+			Some(_) if target.contains("-msvc") => return Err(Uncached::Unsupported),
+			Some(linker) => {
+				let name = match linker {
+					Some(linker) => linker.as_str(),
+					None => rustc::default_linker(&target).ok_or(Uncached::Unsupported)?,
+				};
+				// A linker that is not there fails the same in rustc, which says so in its own words.
+				let tools = unit
+					.sysroot
+					.as_ref()
+					.map_or(&sysroot, |path| path)
+					.join("lib/rustlib")
+					.join(host)
+					.join("bin");
+				let path = which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
+				let trampoline = state
+					.trampoline(name)
+					.map_err(|error| format!("placing the linker trampoline: {error}"))?;
+				Some((trampoline, path))
+			}
+		};
+
+		let mut key = Hasher::new();
+		let mut field = |bytes: &[u8]| {
+			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
+		};
+		field(VERSION.as_bytes());
+		field(target.as_bytes());
+		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
+		// standard library, by content, then the linker's.
+		let mut identity = Vec::new();
+		for program in &call.programs {
+			identity.push(which(program).map_err(|error| error.to_string())?);
+		}
+		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
+		let target_libdir = unit
+			.sysroot
+			.as_ref()
+			.map_or(&sysroot, |path| path)
+			.join("lib/rustlib")
+			.join(&target)
+			.join("lib");
+		for dir in [&libdir, &target_libdir] {
+			let mut files: Vec<PathBuf> = fs::read_dir(dir)
+				.map_err(|error| format!("listing {}: {error}", dir.display()))?
+				.filter_map(|entry| entry.ok().map(|entry| entry.path()))
+				.filter(|path| {
+					let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+					dir == &target_libdir || name.contains("rustc_driver")
+				})
+				.filter(|path| path.is_file())
+				.collect();
+			files.sort();
+			identity.extend(files);
+		}
+		identity.extend(linker.as_ref().map(|(_, path)| path.clone()));
+		for path in identity {
+			let digest = state
+				.digest(&path)
+				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
+			field(path.file_name().map(|name| name.as_encoded_bytes()).unwrap_or_default());
+			field(digest.as_bytes());
+		}
+
+		let target_dir = out_dir.ancestors().find(|dir| dir.join("CACHEDIR.TAG").is_file());
+		let cargo_home = env::var_os("CARGO_HOME")
+			.map(PathBuf::from)
+			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
+		let named = [
+			("target", target_dir),
+			("cwd", Some(cwd.as_path())),
+			("cargo", cargo_home.as_deref()),
+			("sysroot", Some(sysroot.as_path())),
+		];
+		for (name, path) in &named {
+			field(name.as_bytes());
+			field(&[u8::from(path.is_some())]);
+		}
+		let roots = Roots::new(named);
+		let mut keyed = |keying: Keying, bytes: &[u8]| -> Result<(), Uncached> {
+			match keying {
+				Keying::Located => {
+					field(b"located");
+					field(
+						&roots
+							.normalize(bytes)
+							.map_err(|_| "an argument already holds a path token")?,
+					);
+				}
+				Keying::Embedded => {
+					field(b"embedded");
+					field(bytes);
+				}
+			}
+			Ok(())
+		};
+		for (keying, arg) in &unit.args {
+			keyed(*keying, arg.as_bytes())?;
+		}
+		let mut vars: Vec<(String, Keying, OsString)> = env::vars_os()
+			.filter_map(|(name, value)| {
+				let name = name.into_string().ok()?;
+				let keying = keyed_env(&name, unit.link.is_some())?;
+				Some((name, keying, value))
+			})
+			.collect();
+		vars.sort_by(|a, b| a.0.cmp(&b.0));
+		for (name, keying, value) in vars {
+			keyed(Keying::Embedded, name.as_bytes())?;
+			keyed(keying, value.as_encoded_bytes())?;
+		}
+		let cold = env::var_os("CARGO_MANIFEST_DIR")
+			.zip(cargo_home.as_ref())
+			.is_some_and(|(dir, home)| Path::new(&dir).starts_with(home));
+		// Cargo runs a workspace member's compiles from the workspace root, which debug info, metadata, and
+		// panic locations name as the working directory. Remapping it to `.`, as `vango` does, keeps
+		// relative source paths resolving from whichever worktree restored the result.
+		let remap = unit.remap_cwd.then(|| {
+			let mut arg = OsString::from("--remap-path-prefix=");
+			arg.push(&cwd);
+			arg.push("=.");
+			arg
+		});
+		// Any other package keeps its absolute root, which its outputs embed. Cargo's `-C metadata` does not
+		// always tie that root to the key (a crate vendored into the worktree keeps its registry id), so
+		// the key names it: raw, unless it is under Cargo's home, which every worktree shares.
+		if remap.is_none() {
+			field(b"root");
+			match cargo_home.as_ref().and_then(|home| cwd.strip_prefix(home).ok()) {
+				Some(path) => {
+					field(b"cargo");
+					field(path.as_os_str().as_encoded_bytes());
+				}
+				None => field(cwd.as_os_str().as_encoded_bytes()),
+			}
+		}
+		Ok(Self {
+			call,
+			unit,
+			cwd,
+			out_dir,
+			target,
+			resolver: Resolver {
+				roots: Arc::new(roots),
+				state: Arc::new(state),
+			},
+			invocation: key.finalize(),
+			cold,
+			linker,
+			remap,
+		})
+	}
+
+	fn run(self) -> ExitCode {
+		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+			Ok(runtime) => runtime,
+			Err(error) => {
+				eprintln!("vango-shim: compiling without the cache: starting a runtime: {error}");
+				return replace(command(self.call));
+			}
+		};
+		runtime.block_on(self.serve())
+	}
+
+	async fn serve(self) -> ExitCode {
+		let cache = match Cache::discover() {
+			Ok(cache) => cache,
+			Err(error) => {
+				warn(&error);
+				return replace(command(self.call));
+			}
+		};
+		match self.find(&cache).await {
+			Ok(Some(hit)) => match self.restore(hit).await {
+				Ok(()) => return ExitCode::SUCCESS,
+				Err(error) => warn(&error),
+			},
+			Ok(None) => {}
+			Err(error) => warn(&error),
+		}
+		let claim = if self.cold {
+			cache.claim(self.invocation).await.unwrap_or_else(|error| {
+				warn(&error);
+				None
+			})
+		} else {
+			None
+		};
+		let producer = match claim {
+			Some(Claim::Wait(waiter)) => {
+				let resolver = self.resolver.clone();
+				match waiter.wait(move |name| resolver.digest(name)).await {
+					Ok(Some(hit)) => match self.restore(hit).await {
+						Ok(()) => return ExitCode::SUCCESS,
+						Err(error) => warn(&error),
+					},
+					Ok(None) => {}
+					Err(error) => warn(&error),
+				}
+				None
+			}
+			Some(Claim::Produce(producer)) => Some(producer),
+			None => None,
+		};
+		let launch = match self.launch() {
+			Ok(launch) => launch,
+			Err(error) => {
+				eprintln!("vango-shim: compiling without the cache: {error}");
+				return replace(command(self.call));
+			}
+		};
+		let compiled = match launch.run() {
+			Ok(compiled) => compiled,
+			Err(error) => {
+				eprintln!("vango-shim: running {}: {error}", self.call.programs[0].display());
+				return ExitCode::FAILURE;
+			}
+		};
+		let code = exit(compiled.status);
+		if !compiled.status.success() {
+			return code;
+		}
+		// The compile built either way, so a result the shim cannot store only costs the next build.
+		let submission = match self.submission(compiled) {
+			Ok(submission) => submission,
+			Err(Uncached::Unsupported) => return code,
+			Err(Uncached::Failed(error)) => {
+				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
+				return code;
+			}
+		};
+		let committed = match producer {
+			Some(producer) => producer.publish(submission).await,
+			None => cache
+				.commit(submission)
+				.await
+				.map(|_| vango_cache::CommitOutcome::Stored),
+		};
+		match committed {
+			Ok(_) | Err(Error::Busy) => {}
+			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
+		}
+		code
+	}
+
+	/// The first recent observation whose inputs this worktree still has, and its stored result.
+	async fn find(&self, cache: &Cache) -> vango_cache::Result<Option<CacheHit>> {
+		for set in cache.input_sets(self.invocation).await? {
+			let resolver = self.resolver.clone();
+			let candidate = set.clone();
+			// An input another worktree read that this one cannot, such as a path that is a directory here,
+			// rules out only that observation.
+			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
+				.await?
+				.unwrap_or(false);
+			if matches && let Some(hit) = cache.lookup(self.key(&set)).await? {
+				return Ok(Some(hit));
+			}
+		}
+		Ok(None)
+	}
+
+	fn key(&self, inputs: &InputSet) -> Digest {
+		let mut hasher = Hasher::new();
+		hasher.update(self.invocation.as_bytes());
+		for (name, digest) in &inputs.0 {
+			hasher
+				.update(&(name.len() as u64).to_le_bytes())
+				.update(name.as_bytes())
+				.update(digest.as_bytes());
+		}
+		hasher.finalize()
+	}
+
+	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
+		let mut stdout = Vec::new();
+		let mut stderr = Vec::new();
+		let outputs = hit.result().outputs.clone();
+		for (index, output) in outputs.iter().enumerate() {
+			match &output.artifact {
+				Artifact::File(name) => {
+					let destination = self.out_dir.join(checked(name)?);
+					if let Some(parent) = destination.parent() {
+						fs::create_dir_all(parent)?;
+					}
+					if self.dep_info(name) {
+						let text = hit.read(index, read_all).await?;
+						if !self.resolver.roots.resolves(&text) {
+							return Err(Error::Corrupt("stored dep-info names a root this invocation lacks"));
+						}
+						write_atomic(&destination, &self.resolver.roots.expand(&text))?;
+					} else {
+						hit.restore(index, destination).await?;
+					}
+				}
+				Artifact::Stdout => stdout = self.resolver.roots.expand(&hit.read(index, read_all).await?),
+				Artifact::Stderr => stderr = self.resolver.roots.expand(&hit.read(index, read_all).await?),
+				Artifact::Diagnostics | Artifact::BuildDirectives => {
+					return Err(Error::Corrupt("unexpected artifact in a rustc result"));
+				}
+			}
+		}
+		hit.finish(true).await?;
+		io::stdout().write_all(&stdout)?;
+		io::stderr().write_all(&stderr)?;
+		Ok(())
+	}
+
+	fn dep_info(&self, name: &str) -> bool {
+		name.strip_suffix(".d") == Some(&self.unit.stem)
+	}
+
+	/// The compile as the shim runs it, through the linker trampoline when the crate links.
+	fn launch(&self) -> io::Result<Launch> {
+		let before = snapshot(&self.out_dir, self.unit)?;
+		let mut command = command(self.call);
+		command.args(&self.remap);
+		let report = match &self.linker {
+			Some((trampoline, linker)) => {
+				let report = tempfile::Builder::new()
+					.prefix(".vango-link")
+					.tempfile_in(self.resolver.state.dir())?
+					.into_temp_path();
+				let mut arg = OsString::from("linker=");
+				arg.push(trampoline);
+				command
+					.arg("-C")
+					.arg(arg)
+					.env(link::TRAMPOLINE, trampoline)
+					.env(link::LINKER, linker)
+					.env(link::REPORT, &report)
+					.env(link::TARGET, &self.target);
+				Some(report)
+			}
+			None => None,
+		};
+		Ok(Launch {
+			command,
+			before,
+			report,
+		})
+	}
+
+	/// The result and observed inputs, or why they cannot be cached.
+	fn submission(&self, compiled: Compiled) -> Result<Submission, Uncached> {
+		let roots = &self.resolver.roots;
+		let produced: Vec<String> = snapshot(&self.out_dir, self.unit)
+			.map_err(|error| error.to_string())?
+			.into_iter()
+			.filter(|(name, stamp)| compiled.before.get(name) != Some(stamp))
+			.map(|(name, _)| name)
+			.collect();
+		let dep_info = produced
+			.iter()
+			.find(|name| self.dep_info(name))
+			.ok_or("rustc wrote no dep-info")?;
+		let dep_info_text = fs::read(self.out_dir.join(dep_info)).map_err(|error| error.to_string())?;
+		let make = depfile::Make::parse(std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?);
+
+		let mut paths: Vec<PathBuf> = make.inputs.iter().map(|input| self.cwd.join(input)).collect();
+		paths.extend(self.unit.externs.iter().map(|path| self.cwd.join(path)));
+		paths.extend(self.unit.statics.iter().map(|path| self.cwd.join(path)));
+		if let Some(report) = &compiled.report {
+			let text = fs::read_to_string(report).map_err(|error| format!("reading the link report: {error}"))?;
+			let mut linked = false;
+			for line in text.lines() {
+				match serde_json::from_str(line).map_err(|error| error.to_string())? {
+					link::Report::Inputs(inputs) => {
+						linked = true;
+						for input in inputs {
+							let input = self.cwd.join(input);
+							// Rustc's own temporaries, gone once it links.
+							if input.starts_with(&self.out_dir) && !input.exists() {
+								continue;
+							}
+							paths.push(input);
+						}
+					}
+					// A linker the shim cannot observe is routine, as an unsupported unit is.
+					link::Report::Unsupported(_) => return Err(Uncached::Unsupported),
+				}
+			}
+			if !linked {
+				return Err("the crate linked without the shim's linker".into());
+			}
+		}
+		let outputs: Vec<PathBuf> = produced.iter().map(|name| self.out_dir.join(name)).collect();
+		let mut inputs = BTreeMap::new();
+		for path in paths {
+			if outputs.contains(&path) {
+				continue;
+			}
+			let modified = fs::metadata(&path)
+				.and_then(|metadata| metadata.modified())
+				.map_err(|error| format!("reading input {}: {error}", path.display()))?;
+			if modified > compiled.started {
+				return Err(format!("input {} changed during the compile", path.display()).into());
+			}
+			let name = self
+				.resolver
+				.file_name(&path)
+				.ok_or("an input path is not UTF-8 or holds a token")?;
+			let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
+			inputs.insert(name, digest);
+		}
+		for var in &make.env {
+			inputs.insert(format!("env:{var}"), env_digest(var));
+		}
+		let inputs = InputSet(inputs);
+
+		let mut submitted = Vec::new();
+		for name in produced {
+			let path = self.out_dir.join(&name);
+			let payload = if self.dep_info(&name) {
+				Payload::Bytes {
+					data: roots
+						.normalize(&dep_info_text)
+						.map_err(|_| "dep-info holds a path token")?,
+					mode: Mode::WRITABLE,
+				}
+			} else {
+				Payload::File(path)
+			};
+			submitted.push(Output {
+				artifact: Artifact::File(name),
+				payload,
+			});
+		}
+		for (artifact, bytes) in [
+			(Artifact::Stdout, &compiled.stdout),
+			(Artifact::Stderr, &compiled.stderr),
+		] {
+			if !bytes.is_empty() {
+				submitted.push(Output {
+					artifact,
+					payload: Payload::Bytes {
+						data: roots.normalize(bytes).map_err(|_| "output holds a path token")?,
+						mode: Mode::WRITABLE,
+					},
+				});
+			}
+		}
+		Ok(Submission {
+			key: self.key(&inputs),
+			observation: Some(Observation {
+				invocation: self.invocation,
+				inputs,
+			}),
+			cpu_time: compiled.cpu,
+			outputs: submitted,
+		})
+	}
+}
+
+struct Launch {
+	command: Command,
+	before: HashMap<String, Stamp>,
+	report: Option<tempfile::TempPath>,
+}
+
+impl Launch {
+	fn run(mut self) -> io::Result<Compiled> {
+		let started = SystemTime::now();
+		let mut child = self.command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
+		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
+		let (status, cpu) = wait(&mut child)?;
+		Ok(Compiled {
+			status,
+			stdout: stdout.join().expect("tee thread")?,
+			stderr: stderr.join().expect("tee thread")?,
+			cpu,
+			started,
+			before: self.before,
+			report: self.report,
+		})
+	}
+}
+
+struct Compiled {
+	status: std::process::ExitStatus,
+	stdout: Vec<u8>,
+	stderr: Vec<u8>,
+	cpu: Duration,
+	started: SystemTime,
+	before: HashMap<String, Stamp>,
+	report: Option<tempfile::TempPath>,
+}
+
+/// A file's identity and change time, which a rewrite changes.
+#[derive(Debug, Eq, PartialEq)]
+struct Stamp {
+	len: u64,
+	modified: Option<SystemTime>,
+	#[cfg(unix)]
+	inode: u64,
+}
+
+/// Every file under the output directory this unit could own, by relative path.
+fn snapshot(dir: &Path, unit: &Unit) -> io::Result<HashMap<String, Stamp>> {
+	let mut files = HashMap::new();
+	let entries = match fs::read_dir(dir) {
+		Ok(entries) => entries,
+		// Rustc refuses a missing output directory itself.
+		Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(files),
+		Err(error) => return Err(error),
+	};
+	for entry in entries {
+		let entry = entry?;
+		let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+			continue;
+		};
+		if unit.owns(&name) {
+			walk(&entry.path(), name, &mut files)?;
+		}
+	}
+	Ok(files)
+}
+
+fn walk(path: &Path, name: String, files: &mut HashMap<String, Stamp>) -> io::Result<()> {
+	let metadata = fs::symlink_metadata(path)?;
+	if metadata.is_dir() {
+		for entry in fs::read_dir(path)? {
+			let entry = entry?;
+			if let Some(child) = entry.file_name().to_str() {
+				walk(&entry.path(), format!("{name}/{child}"), files)?;
+			}
+		}
+	} else if metadata.is_file() {
+		files.insert(
+			name,
+			Stamp {
+				len: metadata.len(),
+				modified: metadata.modified().ok(),
+				#[cfg(unix)]
+				inode: std::os::unix::fs::MetadataExt::ino(&metadata),
+			},
+		);
+	}
+	Ok(())
+}
+
+/// A stored output name, refused if it could escape the output directory.
+fn checked(name: &str) -> vango_cache::Result<&str> {
+	let path = Path::new(name);
+	if path.is_absolute()
+		|| path
+			.components()
+			.any(|part| !matches!(part, std::path::Component::Normal(_)))
+	{
+		return Err(Error::Corrupt("stored output name leaves the output directory"));
+	}
+	Ok(name)
+}
+
+fn read_all(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
+	let mut bytes = Vec::new();
+	reader.read_to_end(&mut bytes)?;
+	Ok(bytes)
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+	let mut staged = tempfile::Builder::new()
+		.prefix(".vango-")
+		.tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
+	staged.write_all(bytes)?;
+	staged.persist(path).map_err(|error| error.error)?;
+	Ok(())
+}
+
+/// Copy a child's stream to ours as it arrives, so Cargo sees rustc's artifact notices live, and keep it.
+fn tee(
+	mut from: impl Read + Send + 'static,
+	mut to: impl Write + Send + 'static,
+) -> thread::JoinHandle<io::Result<Vec<u8>>> {
+	thread::spawn(move || {
+		let mut kept = Vec::new();
+		let mut buffer = [0; 64 * 1024];
+		loop {
+			let count = from.read(&mut buffer)?;
+			if count == 0 {
+				return Ok(kept);
+			}
+			to.write_all(&buffer[..count])?;
+			to.flush()?;
+			kept.extend_from_slice(&buffer[..count]);
+		}
+	})
+}
+
+/// Wait for the compiler, with the user plus system time it and the children it waited for spent, which
+/// leaves out the shim's own earlier children, such as its sysroot probe.
+#[cfg(unix)]
+fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
+	use std::os::unix::process::ExitStatusExt;
+	let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
+	let mut status = 0;
+	let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+	loop {
+		// SAFETY: `pid` is this process's unwaited child, which std reaps only in `Child::wait`, never called
+		// on it, and wait4 writes a whole status and rusage into the buffers it is given.
+		if unsafe { libc::wait4(pid, &mut status, 0, usage.as_mut_ptr()) } == pid {
+			break;
+		}
+		let error = io::Error::last_os_error();
+		if error.kind() != io::ErrorKind::Interrupted {
+			return Err(error);
+		}
+	}
+	// SAFETY: wait4 returned the child, so it initialized the rusage.
+	let usage = unsafe { usage.assume_init() };
+	let time = |time: libc::timeval| Duration::new(time.tv_sec as u64, time.tv_usec as u32 * 1000);
+	Ok((
+		std::process::ExitStatus::from_raw(status),
+		time(usage.ru_utime) + time(usage.ru_stime),
+	))
+}
+
+#[cfg(not(unix))]
+fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
+	Ok((child.wait()?, Duration::ZERO))
+}
+
+/// Report a cache failure the build survives by compiling. A busy daemon is routine.
+fn warn(error: &Error) {
+	if !matches!(error, Error::Busy) {
+		eprintln!("vango-shim: compiling without the cache: {error}");
+	}
+}
+
+#[cfg(test)]
+mod test;
