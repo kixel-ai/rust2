@@ -30,7 +30,6 @@ Implementation:
 
 ## Required
 
-- [Linux canonical mounts, seccomp read tracing, and incremental seeds for vango-shim](/quest/m0/vango-cache/shim-and-tracing.md) - supplies Linux read tracing and linker depfile input sets
 - [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - tracks per-target test runtime inputs in `vangod`
 
 ## Related

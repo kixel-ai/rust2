@@ -28,9 +28,12 @@ fn classifies_what_the_tree_touched() {
 	fs::create_dir(dir.join("listed")).unwrap();
 	fs::write(dir.join("listed/entry"), "").unwrap();
 	fs::create_dir(dir.join("probed")).unwrap();
+	fs::write(dir.join("opened"), "opened").unwrap();
+	fs::create_dir(dir.join("existing")).unwrap();
 	let (mut child, trace) = Trace::spawn(shell(
 		&dir,
 		"cat read >/dev/null && ls listed >/dev/null && test -d probed && ! test -e missing \
+		 && cat <>opened >/dev/null && mkdir -p existing && ls existing >/dev/null \
 		 && echo out > written && mkdir made && echo inner > made/inner && cat made/inner >/dev/null \
 		 && cat written >/dev/null",
 	))
@@ -42,6 +45,10 @@ fn classifies_what_the_tree_touched() {
 		Input::Listing(dir.join("listed")),
 		Input::Directory(dir.join("probed")),
 		Input::Absent(dir.join("missing")),
+		// Opened read-write but already there, so its content may have been read.
+		Input::File(dir.join("opened")),
+		// `mkdir -p` of a directory that exists only looks at it.
+		Input::Listing(dir.join("existing")),
 	] {
 		assert!(inputs.contains(&expected), "{expected:?} not in {inputs:#?}");
 	}
@@ -64,8 +71,12 @@ fn waits_for_descendants_that_outlive_the_child() {
 	let dir = tempfile::tempdir().unwrap();
 	let dir = dir.path().canonicalize().unwrap();
 	fs::write(dir.join("late"), "late").unwrap();
-	// The background job reads `late` only once this test writes to its stdin, after `sh` has exited.
-	let mut command = shell(&dir, "exec 3<&0; (read line <&3; cat late >/dev/null) & exit 0");
+	// The background job reads `late` only once this test writes to its stdin, after `sh` has exited, then
+	// writes its own `/proc/<pid>/stat`, which names its parent.
+	let mut command = shell(
+		&dir,
+		"exec 3<&0; (read line <&3; cat late >/dev/null; exec cat /proc/self/stat >stat) & exit 0",
+	);
 	command.stdin(Stdio::piped());
 	let (mut child, trace) = Trace::spawn(command).unwrap();
 	let mut stdin = child.stdin.take().unwrap();
@@ -74,6 +85,11 @@ fn waits_for_descendants_that_outlive_the_child() {
 	drop(stdin);
 	let inputs = trace.finish().unwrap().inputs().unwrap();
 	assert!(inputs.contains(&Input::File(dir.join("late"))), "{inputs:#?}");
+	// The orphan reparented to this process, so it stayed a descendant whose memory the supervisor may
+	// read under Yama's `ptrace_scope=1`, and `finish` reaped it.
+	let stat = fs::read_to_string(dir.join("stat")).unwrap();
+	let parent = stat.rsplit_once(") ").unwrap().1.split(' ').nth(1).unwrap();
+	assert_eq!(parent, std::process::id().to_string(), "{stat}");
 }
 
 #[test]

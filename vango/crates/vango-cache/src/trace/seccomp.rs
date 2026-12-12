@@ -125,7 +125,6 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	(libc::SYS_truncate, Effect::Write(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_rename, Effect::Rename(cwd(0), cwd(1))),
-	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_renameat, Effect::Rename(at(0, 1), at(2, 3))),
 	(libc::SYS_renameat2, Effect::Rename(at(0, 1), at(2, 3))),
 	#[cfg(target_arch = "x86_64")]
@@ -200,8 +199,14 @@ impl Trace {
 		Ok(())
 	}
 
-	/// Start `command` with it and every process it starts traced.
+	/// Start `command` with it and every process it starts traced. This process becomes a child subreaper,
+	/// so a descendant the child orphans reparents here and stays one whose memory the supervisor may
+	/// read under Yama's `ptrace_scope=1`, rather than reparenting to init.
 	pub fn spawn(mut command: Command) -> io::Result<(Child, Self)> {
+		// SAFETY: `PR_SET_CHILD_SUBREAPER` takes plain integer arguments.
+		if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
+			return Err(io::Error::last_os_error());
+		}
 		let filter = filter();
 		let (parent, child) = pair()?;
 		let child_fd = child.as_raw_fd();
@@ -229,8 +234,23 @@ impl Trace {
 
 	/// Wait until no traced process remains, which is after the child exits when it left descendants
 	/// running, and return what the tree touched. A tree that reached files without a path syscall the
-	/// filter stops fails.
+	/// filter stops fails. Call it once every other child of this process has been waited for: it reaps
+	/// whatever children remain, which are the tree's orphans, since the kernel releases a process's
+	/// filter only once it is reaped.
 	pub fn finish(self) -> io::Result<Reads> {
+		loop {
+			let mut status = 0;
+			// SAFETY: `status` is a valid out pointer, and every child left is an orphan of the tree.
+			if unsafe { libc::waitpid(-1, &mut status, 0) } > 0 {
+				continue;
+			}
+			let error = io::Error::last_os_error();
+			match error.raw_os_error() {
+				Some(libc::ECHILD) => break,
+				Some(libc::EINTR) => continue,
+				_ => return Err(error),
+			}
+		}
 		self.supervisor
 			.join()
 			.map_err(|_| io::Error::other("the trace supervisor panicked"))?
@@ -448,22 +468,35 @@ fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut 
 		Effect::Open(arg, flags) => {
 			let flags = match flags {
 				Flags::Arg(index) => data.args[index],
-				Flags::How(index) => read_u64(pid, data.args[index]).map_err(|error| error.to_string())?,
+				Flags::How(index) => match read_u64(pid, data.args[index]) {
+					Ok(flags) => flags,
+					// As for a path: a bad pointer fails the syscall itself, and a dead process opens nothing.
+					Err(error) if matches!(error.raw_os_error(), Some(libc::EFAULT | libc::ESRCH)) => return Ok(()),
+					Err(error) => return Err(format!("reading a traced process's memory: {error}")),
+				},
 			} as libc::c_int;
-			let writes = flags & libc::O_ACCMODE != libc::O_RDONLY || flags & (libc::O_CREAT | libc::O_TRUNC) != 0;
 			if let Some(path) = named(arg)? {
-				found.push((if writes { Slot::Written } else { Slot::Read }, path));
+				// A file that exists and keeps its content may be read whatever else the open allows, such as
+				// a database opened read-write and create; a write to it then fails the result as a change
+				// during the compile.
+				let reads = flags & libc::O_ACCMODE != libc::O_WRONLY
+					&& flags & libc::O_TRUNC == 0
+					&& (flags & (libc::O_ACCMODE | libc::O_CREAT) == libc::O_RDONLY || fs::metadata(&path).is_ok());
+				found.push((if reads { Slot::Read } else { Slot::Written }, path));
 			}
 		}
 		Effect::Read(arg) => found.extend(named(arg)?.map(|path| (Slot::Read, path))),
 		Effect::Write(arg) => found.extend(named(arg)?.map(|path| (Slot::Written, path))),
 		Effect::MakeDir(arg) => {
 			if let Some(path) = named(arg)? {
-				// A directory that is already there fails `mkdir`, and holds what others put in it.
+				// A path that is already there fails `mkdir`, which then only looked at it, and a directory there
+				// holds what others put in it.
 				if fs::symlink_metadata(&path).is_err_and(|error| absent(&error)) {
 					found.push((Slot::Created, path.clone()));
+					found.push((Slot::Written, path));
+				} else {
+					found.push((Slot::Read, path));
 				}
-				found.push((Slot::Written, path));
 			}
 		}
 		Effect::Rename(from, to) => {

@@ -228,7 +228,6 @@ struct Session<'a> {
 	/// crates `--extern` and the hashes in their metadata pin, and where Cargo's pipelining still writes
 	/// a dependency's rlib while its dependents compile against its rmeta.
 	untracked: Vec<PathBuf>,
-	target_dir: Option<PathBuf>,
 }
 
 impl<'a> Session<'a> {
@@ -435,7 +434,6 @@ impl<'a> Session<'a> {
 				.filter_map(|dir| dir.canonicalize().ok())
 				.collect::<Vec<_>>(),
 		);
-		let target_dir = target_dir.map(Path::to_path_buf);
 		Ok(Self {
 			call,
 			unit,
@@ -452,7 +450,6 @@ impl<'a> Session<'a> {
 			remap,
 			traced,
 			untracked,
-			target_dir,
 		})
 	}
 
@@ -630,12 +627,9 @@ impl<'a> Session<'a> {
 		name.strip_suffix(".d") == Some(&self.unit.stem)
 	}
 
-	/// Whether a traced input keys the result. Listings in Cargo's target directory are left out, since
-	/// other units add files there as this one compiles, while the files rustc opens there still key.
+	/// Whether a traced input keys the result.
 	fn tracked(&self, input: &Input) -> bool {
-		let path = input.path();
-		!self.untracked.iter().any(|dir| path.starts_with(dir))
-			&& !matches!(input, Input::Listing(_) if self.target_dir.as_ref().is_some_and(|dir| path.starts_with(dir)))
+		!self.untracked.iter().any(|dir| input.path().starts_with(dir))
 	}
 
 	/// Whether an output is stored with path tokens and restored with this invocation's paths.
