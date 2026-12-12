@@ -177,7 +177,7 @@ macro_rules! thread_local {
 	};
 }
 
-#[path = "../../runtime/std/thread.rs"]
+#[path = "../../std/thread.rs"]
 #[allow(
 	dead_code,
 	unexpected_cfgs,
@@ -185,7 +185,7 @@ macro_rules! thread_local {
 )]
 pub mod thread;
 
-#[path = "../../runtime/std/future.rs"]
+#[path = "../../std/future.rs"]
 #[allow(
 	dead_code,
 	unexpected_cfgs,

@@ -181,6 +181,7 @@ fn verdict(dir: &Path, paths: &[PathBuf], reads: &[&Path], cmd: &Command, check:
 		.collect();
 	let stamp = super::step::stamp(dir);
 	let step = Step {
+		tests: &crate::TESTS,
 		stamp: &stamp,
 		reads: &reads,
 		writes: &[],

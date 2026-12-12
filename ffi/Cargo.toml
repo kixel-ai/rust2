@@ -10,7 +10,9 @@ publish = false
 # tests/ is a package of its own, rust2-ffi-tests, so an edit to the library rebuilds none of
 # its tests: cargo builds each integration test against its package's library and dependencies.
 autotests = false
-build = "../driver/rpath.rs"
+build = "../nightly/driver/rpath.rs"
+# nightly/'s, as it links rustc's internals; the stable workspace at the root excludes it.
+workspace = "../nightly"
 
 [package.metadata.rust-analyzer]
 rustc_private = true
@@ -27,8 +29,8 @@ test = false
 
 [dependencies]
 oxc = { version = "0.159.0", default-features = false, features = ["codegen", "isolated_declarations", "semantic", "transformer"] }
-rust2-driver = { path = "../driver" }
-rust2-extract = { path = "extract" }
+rust2-driver = { path = "../nightly/driver" }
+rust2-extract = { path = "../nightly/extract" }
 rust2-ir = { path = "ir" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.154"

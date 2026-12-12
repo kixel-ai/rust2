@@ -236,7 +236,7 @@ What they show:
    borrow at the C ABI was a compare-and-swap in and a `fetch_sub` out of the handle's
    `state`, so 4 threads on one handle cost C's getter 99 ns against 3.8 on a handle each.
    Now, once two borrows meet on the count, the handle is biased, and each later borrow
-   publishes it in its thread's slot of a table instead (`ffi/runtime/std/borrow.rs`, after
+   publishes it in its thread's slot of a table instead (`ffi/std/borrow.rs`, after
    BRAVO, Dice and Kogan, USENIX ATC 2019), so threads sharing it write nothing in common.
    C's shared getter is 6.9 ns, within 2 of a handle each.
 2. **The language hold counts take the same table.** Go's, Kotlin's, and a Swift class's
@@ -317,7 +317,7 @@ still pays it.
 ### Leaf bodies
 
 A method's body, and a `Deref`'s on the way to a member, is a leaf when its MIR
-([`leaf.rs`](../../ffi/extract/src/leaf.rs)) calls only bodies proven the same way and core's
+([`leaf.rs`](../../nightly/extract/src/leaf.rs)) calls only bodies proven the same way and core's
 intrinsics that only compute, drops nothing whose drop runs other code, has no loop, no
 recursion, no assertion, and no static. So `demand.start()` and `group::Producer`'s
 `start`, through its `Deref`, are leaves, as are 91 more of the stand-in's methods and
@@ -592,7 +592,7 @@ What limits each shape:
 
 So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
 managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser
-codec is no part of the gap: [`just ts bench`](../../ts/README.md#bench) on the same host
+codec is no part of the gap: [`just ts bench`](../../nightly/ts/README.md#bench) on the same host
 decoded a frame header in 22 to 30 ns through rust2-wasm in Node, Chromium, and Firefox,
 amortized over the 50 to 60 headers one call decodes, within 3 ns of the hand-boundary wasm
 build with its copies, and a call of one group header, `group/lite-07`, paid 76 to 172 ns
@@ -1268,7 +1268,7 @@ e.g. `nix develop --command quest gate bench/ffi/opt-level.sh 3 cold`. Alternate
 for each mode. Fill mbx once per level before measuring. The script logs each step to
 `.tmp/opt-level.tsv` and each output hash to `.tmp/opt-level/`.
 
-- `cold` clears both `target` and `ffi/target`, retaining the shared mbx store, then runs
+- `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
   the queue's `just test --only=ffi`.
 - `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/c.rs` and
   times the exporter build and the same phase separately. Sum them per trial. The binary

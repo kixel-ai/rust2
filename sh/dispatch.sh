@@ -56,9 +56,13 @@ esac
 python=python3
 [[ -z "$windows" ]] || python=python
 
-# The nightly workspace's own files: its manifest, lockfile, toolchain, and nextest's config,
-# which every module on it reads.
-nightly='Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.config/nextest\.toml$'
+# The stable workspace's own files at the root, its manifest, lockfile, and nextest's config,
+# which every module on it reads. The root's toolchain is no module's alone: the dev shell's
+# stable rustc, which the drivers' tests build glue with too.
+stable='Cargo\.(toml|lock)$|\.config/nextest\.toml$'
+# The nightly workspace's own files, which every module on it reads, and the stable workspace's
+# manifest, which cargo reads to place rust2-step and rust2-ir, the path dependencies it shares.
+nightly='Cargo\.toml$|nightly/(Cargo\.(toml|lock)|rust-toolchain\.toml|\.config/nextest\.toml)$'
 # The impact map: a module runs when a changed path matches its pattern. An
 # empty pattern runs on every diff.
 declare -A scope=(
@@ -66,36 +70,43 @@ declare -A scope=(
     # quest check reads the quest skills' stubs, the docs, and every path a quest links to,
     # which any diff can move, in about a second.
     [quest]=''
-    # dispatch's tests copy the root manifest, whose globbed members it reads.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|Cargo\.toml$)'
+    # dispatch's tests copy each workspace's manifest.
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
     # `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
     # git look for in rust2-std's directories above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$|\.github/workflows/(std|bindings)\.yml$)'
-    # rust2-release, the workspace release planner, on the repo's stable toolchain.
-    [release]='^release/'
-    # The build cache and daemon, on the repo's stable toolchain.
-    [vango]='^vango/'
+    [package]="^(ffi/(release/|std/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    # rust2-release, the workspace release planner, on the stable workspace.
+    [release]="^(release/|$stable)"
+    # The build cache and daemon, on the stable workspace.
+    [vango]="^(vango/|$stable)"
+    # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
+    # stable workspace, which the drivers build by path besides.
+    [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
+    [step]="^(step/|$stable)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
-    [driver]="^(driver/|$nightly)"
+    [driver]="^(nightly/driver/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
-    [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
-    # ts's tests take their steps and the driver's build from ffi's.
-    [ts]="^((ts|driver)/|ffi/tests/fixtures/(step|driver)\.rs$|$nightly)"
+    [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
+    # ts's tests take their steps from rust2-step, as ffi's do.
+    [ts]="^(nightly/(ts|driver)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango driver ffi ts)
+modules=(lint quest sh package release vango ir step driver ffi ts)
+# Each workspace's modules, which a load of the workspace, to build any one member, reaches.
+stable_modules=' package release vango ir step '
+nightly_modules=' driver ffi ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
 # or test reads. A crate's README is not, since cargo looks for one, and neither are .gitignore
 # and .gitattributes, which git reads. The Windows tool pins are among them: only the lint reads
 # them where Nix is. So is .github, which actionlint checks, but for the workflows package claims.
-lints='^(quest/|sh/check-toolchains\.py$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+lints='^(quest/|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 # The pattern of every path some module claims.
 claimed=''
 for module in "${modules[@]}"; do
@@ -168,31 +179,33 @@ else
         echo "$action: running everything for $(paste -sd ' ' <<<"$shared")" >&2
         selected=("${modules[@]}")
     else
-        # Cargo loads every member of the nightly workspace to build any one: it reads each
-        # member's manifest and looks for its targets and README, so a manifest's diff, or one
-        # of those files added or removed, reaches every module on it. Members include the path
-        # dependencies cargo adds unlisted, so every crate under the modules counts but one in a
-        # standalone workspace, whose own manifest has `[workspace]`, such as a fixture with its
-        # own lockfile. The main.rs at a standalone workspace's root is the exception, since one
-        # under a member's tests/, examples/, benches/, or src/bin/ is that member's target.
-        standalone=$(git ls-files --cached --others --exclude-standard -- '*/Cargo.toml' |
-            grep -E '^(driver|ffi|ts)/' | while read -r manifest; do
+        # Cargo loads every member of a workspace to build any one: it reads each member's
+        # manifest and looks for its targets and README, so a manifest's diff, or one of those
+        # files added or removed, reaches every module on it. The nightly workspace loads the
+        # stable crates it depends on by path the same way, rust2-ir and rust2-step, but not
+        # rust2-std. Members include the path dependencies cargo adds unlisted, so every crate
+        # under a workspace's directories counts but one in a standalone workspace, whose own
+        # manifest has `[workspace]`, such as a fixture with its own lockfile. The main.rs at a
+        # standalone workspace's root is the exception, since one under a member's tests/,
+        # examples/, benches/, or src/bin/ is that member's target.
+        standalone=$(git ls-files --cached --others --exclude-standard -- '*/Cargo.toml' | grep -vx 'nightly/Cargo\.toml' | while read -r manifest; do
             [[ ! -f "$manifest" ]] || ! grep -q '^\[workspace\]' "$manifest" || dirname "$manifest"
         done | sed 's/\./\\./g' | paste -sd '|' || true)
-        # A directory the root manifest's members name by glob is listed too, so anything
-        # added beside its members is a member cargo may find.
-        globs=$(grep -oE '"[^"]+/\*"' Cargo.toml 2>/dev/null | sed -E 's#^"(.+)/\*"$#\1#' | paste -sd '|' || true)
-        members=$({
-            grep -E '^(driver|ffi|ts)/(.+/)?Cargo\.toml$' <<<"$changed"
-            [[ -z "$globs" ]] || grep -E "^($globs)/[^/]+\$" <<<"$added"
-            grep -E '^(driver|ffi|ts)/(.+/)?(build\.rs|README(\.md|\.txt)?|src/(lib|main)\.rs|(src/bin|tests|examples|benches)(/[^/]+(/main\.rs)?)?)$' <<<"$added"
-        } | while IFS= read -r path; do
-            [[ -n "$standalone" && "$path" =~ ^($standalone)/ && ! "$path" =~ ^($standalone)/main\.rs$ ]] ||
-                echo "$path"
-        done | grep . || true)
+        # The changes to what a load of the workspace whose crates are under DIRS reads.
+        loads() {
+            {
+                grep -E "^$1/(.+/)?Cargo\.toml\$" <<<"$changed"
+                grep -E "^$1/(.+/)?(build\.rs|README(\.md|\.txt)?|src/(lib|main)\.rs|(src/bin|tests|examples|benches)(/[^/]+(/main\.rs)?)?)\$" <<<"$added"
+            } | while IFS= read -r path; do
+                [[ -n "$standalone" && "$path" =~ ^($standalone)/ && ! "$path" =~ ^($standalone)/main\.rs$ ]] ||
+                    echo "$path"
+            done | grep . || true
+        }
+        stable_loads=$(loads '(ffi/(ir|std)|release|step|vango)')
+        nightly_loads=$(loads '(nightly|ffi|step)' | grep -v '^ffi/std/' || true)
         # ffi and ts build the driver front end, without its Just recipes or rust2-lite
         # beside it.
-        front=$(grep -vE '^driver/(lite/|justfile$)' <<<"$changed" || true)
+        front=$(grep -vE '^nightly/driver/(lite/|justfile$)' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -200,7 +213,8 @@ else
                 ours=$front
             fi
             if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
-                [[ "$module" =~ ^(driver|ffi|ts)$ && -n "$members" ]]; then
+                [[ "$stable_modules" == *" $module "* && -n "$stable_loads" ]] ||
+                [[ "$nightly_modules" == *" $module "* && -n "$nightly_loads" ]]; then
                 selected+=("$module")
             fi
         done
@@ -244,40 +258,31 @@ check_lint() {
     shfmt -d "${scripts[@]}"
     taplo format --check
     if runs check_lint:nixfmt; then nixfmt --check flake.nix; fi
-    "$python" -I sh/check-toolchains.py
     if runs check_lint:check-mise; then nix eval --json .#toolVersions | "$python" -I sh/check-mise.py; fi
-    # The nightly workspace's manifests, every member's at once, which reads no source's types.
+    # Each workspace's manifests, every member's at once, which reads no source's types.
     cargo shear
     cargo sort --workspace --check --no-format
+    cargo shear nightly
+    cargo sort --workspace --check --no-format nightly
 }
 check_quest() { quest check; }
-# rust2-std, its own workspace on moq's stable toolchain, which the dev shell's PATH holds.
+# rust2-std, on the stable workspace, with every feature an export's glue may build it with.
 check_package() {
-    local std=ffi/runtime/std
-    cargo clippy --locked --manifest-path "$std/Cargo.toml" --all-targets --all-features -- -D warnings
-    cargo fmt --check --manifest-path "$std/Cargo.toml"
-    cargo shear "$std"
-    cargo sort --check --no-format "$std"
+    cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
+    cargo fmt --check -p rust2-std
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
 check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
-# rust2-ir, which the generators are to build on alone, on the dev shell's stable toolchain
-# besides the ffi recipes' nightly, so it stays free of the compiler's internals.
-check_ffi() {
-    # The dev shell puts its stable rustc first on PATH. mise's pins leave Rust to rustup, which
-    # here would pick the root's nightly, so they name rust-toolchain-stable.toml's channel.
-    local stable=()
-    if [[ "${RUST2_TOOLS:-}" == mise ]]; then
-        stable=("RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain-stable.toml)")
-    fi
-    if env "${stable[@]}" rustc -V | grep -q nightly; then
-        echo "check: rust2-ir's stable check needs the dev shell's stable rustc, not $(env "${stable[@]}" rustc -V)" >&2
-        return 1
-    fi
-    env "${stable[@]}" cargo clippy --locked -p rust2-ir --all-targets -- -D warnings
-    just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
+check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+# rust2-ir and rust2-step, which the drivers build by path, on the stable workspace, so they stay
+# free of the compiler's internals.
+stable_check() {
+    if [[ "$action" != ci ]]; then cargo clippy --locked -p "$1" --all-targets -- -D warnings; fi
+    cargo fmt --check -p "$1"
 }
+check_ir() { stable_check rust2-ir; }
+check_step() { stable_check rust2-step; }
 check_vango() { just --justfile vango/justfile "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -289,11 +294,15 @@ test_sh() {
     "$python" -I sh/frozen.test.py
     "$python" -I sh/promotion.test.py
 }
+# A stable workspace's package's tests, enforcing clippy from the same compile.
+stable_test() { CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo nextest run --locked "$@"; }
+test_ir() { stable_test -p rust2-ir; }
+test_step() { stable_test -p rust2-step; }
 test_package() {
-    # rust2-std, its own workspace, which nextest.toml's package filters would refuse. It has
-    # no unit tests of its own yet, so an empty run passes.
-    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml --no-tests=pass
+    # rust2-std has no unit tests of its own yet, so an empty run passes.
+    cargo nextest run --locked -p rust2-std --all-features --no-tests=pass
     "$python" -I ffi/release/test_package.py
+    "$python" -I ffi/release/test_site.py
 }
 # std.py's verdicts, a lane of their own, since rustdoc's builds for every target outlast the rest.
 test_package_semver() { "$python" -I ffi/release/test_std.py; }
@@ -303,7 +312,7 @@ test_package_semver() { "$python" -I ffi/release/test_std.py; }
 # registry, so no publish races the check.
 release=origin/release
 test_package_std() {
-    "$python" -I sh/frozen.py "$release" ffi/runtime/std
+    "$python" -I sh/frozen.py "$release" ffi/std
     "$python" -I ffi/release/std.py --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
@@ -313,7 +322,7 @@ test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
-# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug with
+# tests' nightly/target/tmp, so they run beside the tests. Both build rust2-ffi into nightly/target/debug with
 # `cargo build --bin`, the tests from their fixtures, one unit, so neither relinks the binary
 # the other runs. One invocation, so the export both read runs once: moq-c's checkout comes
 # first.
