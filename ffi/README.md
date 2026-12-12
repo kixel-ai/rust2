@@ -2133,6 +2133,14 @@ consumers, so neither waits on a registry.
   check, as each binding raises. Rust's panic aborts the module, as do a throw out of a
   closure, trait, or reader, since Rust has nowhere to unwind to: the message goes to
   `console.error`, and every later call throws, since nothing of Rust's state is sound.
+  `unload()` of `index.ts` tears the instance down, aborted or live, so `load` instantiates
+  it afresh without reloading the page or Worker, as after a panic or between tests: each
+  pending call rejects, with the abort's error if it aborted, and every handle, lent
+  `std.Bytes`, and returned `std.Waker` of the old instance throws once used, its
+  `[Symbol.dispose]` once, while what the garbage collector finds of it frees nothing of the
+  next. It throws while a call into the module or out of it into JavaScript runs, so a
+  getter lowering an argument or a callback cannot unload the instance under Rust, and does
+  nothing with no module loaded. Separate instances at once run in Workers of their own.
 - **Threads**: none. wasm32 runs Rust on JavaScript's one thread, with no shared memory and
   no atomics, so no check of a value that is not `Send` or `Sync` can fail.
 

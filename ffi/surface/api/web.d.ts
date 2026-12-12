@@ -3029,6 +3029,7 @@ import type { Url } from "./Url.ts";
 import type { Waiter } from "./Waiter.ts";
 import type { WrapU32 } from "./WrapU32.ts";
 export declare function load(source?: rt.Source): Promise<void>;
+export declare function unload(): void;
 export declare const LIMIT: std.u64;
 export declare const FAR: std.i64;
 export declare const WASM_PAGE: number;
@@ -3530,6 +3531,7 @@ export declare class Handle<T extends string = string> {
     readonly owned: boolean;
     readonly checked: boolean;
     n: number;
+    readonly g: number;
     constructor(p: number, k: Kind, owned: boolean);
     evict(): void;
     hold(): number;
@@ -3616,6 +3618,7 @@ type Foreign = {
     rejected: boolean;
     settled: unknown;
     set: ((slot: Addr, value: unknown) => void) | undefined;
+    g: number;
 };
 export declare function futurePrepare(promise: Promise<unknown>, payload?: boolean, set?: (slot: Addr, value: unknown) => void): Foreign;
 export declare function futurePut(dst: number, f: Foreign): void;
@@ -3637,4 +3640,5 @@ export type Glue = {
     readonly holders: Readonly<Record<string, string>>;
 };
 export declare function load(source: Source, glue: Glue): Promise<void>;
+export declare function unload(): void;
 export {};

@@ -139,8 +139,8 @@ export function opaquePut(v: Opaque, n: number, p: number): void {
 /** The module's exports, which generated code calls by their C names. */
 type Exports = Record<string, any>;
 
-/** The module's exports, once `load` instantiated it. */
-export let w: Exports = new Proxy(
+/** What `w` is while no module is loaded. */
+const unloadedExports: Exports = new Proxy(
 	{},
 	{
 		get(_, name) {
@@ -149,8 +149,11 @@ export let w: Exports = new Proxy(
 	},
 );
 
+/** The module's exports, once `load` instantiated it. */
+export let w: Exports = unloadedExports;
+
 // #region web memory
-let memory: WebAssembly.Memory;
+let memory: WebAssembly.Memory | undefined;
 let view = new DataView(new ArrayBuffer(0));
 let bytes: Uint8Array<ArrayBuffer> = new Uint8Array(0);
 
@@ -159,6 +162,7 @@ export function dv(): DataView {
 	// A detached view's length reads 0, a third the cost of reading `memory.buffer`, which
 	// every value a call reads or writes through memory pays.
 	if (bytes.byteLength === 0) {
+		if (memory === undefined) throw new Error("the module is not loaded: call load first");
 		// Never shared: the module is built without threads. Deno's types say it may be.
 		const buffer = memory.buffer as ArrayBuffer;
 		view = new DataView(buffer);
@@ -235,6 +239,20 @@ export const s = { d: 0 };
 
 /** Why the module aborted, after which every call throws: nothing of Rust's state is sound. */
 let aborted: unknown;
+
+/**
+ * The instance's generation, which `unload` advances: what holds an address of Rust's keeps
+ * the generation it was made in, so one of an unloaded instance never reaches the next.
+ */
+let gen = 0;
+
+/** The error of `what`, made by an instance since unloaded. */
+function unloaded(what: string): Error {
+	return new Error(`${what}: the module it belongs to was unloaded`);
+}
+
+/** How many calls out of the module into JavaScript are running, which `unload` waits out. */
+let outs = 0;
 
 // #region web live
 /**
@@ -437,8 +455,8 @@ const FORGETS = false;
 const FORGET = "";
 
 /** The handles' frees the garbage collector makes, of each that left the nursery undisposed. */
-const collected = new FinalizationRegistry<[number, string]>(([p, free]) => {
-	if (!live()) return;
+const collected = new FinalizationRegistry<[number, string, number]>(([p, free, g]) => {
+	if (g !== gen || !live()) return;
 	s.d++;
 	w[free](p);
 	s.d--;
@@ -464,6 +482,8 @@ export class Handle<T extends string = string> {
 	readonly checked: boolean;
 	/** An owned one's slot in the nursery, or whether it registered once it left. */
 	n: number;
+	/** The generation of the instance whose object it is. */
+	readonly g: number = gen;
 
 	constructor(p: number, k: Kind, owned: boolean) {
 		this.p = p;
@@ -479,12 +499,13 @@ export class Handle<T extends string = string> {
 			this.n = UNREGISTERED;
 			return;
 		}
-		collected.register(this, [this.p, this.owned ? this.k.free : FORGET], this);
+		collected.register(this, [this.p, this.owned ? this.k.free : FORGET, this.g], this);
 		this.n = REGISTERED;
 	}
 
 	hold(): number {
 		if (this.closed) throw new Error(`${this.k.name} is closed`);
+		if (this.g !== gen) throw unloaded(this.k.name);
 		this.h++;
 		return this.p;
 	}
@@ -503,9 +524,14 @@ export class Handle<T extends string = string> {
 		leave(m);
 	}
 
-	/** Close it as `Handle` says; again, it does nothing. */
+	/** Close it as `Handle` says; again, it does nothing. Of an unloaded instance, it throws once. */
 	[Symbol.dispose](): void {
 		if (this.closed) return;
+		if (this.g !== gen) {
+			// Its instance, nursery slot, and registration are gone: nothing is left to free.
+			this.closed = true;
+			throw unloaded(this.k.name);
+		}
 		if (this.checked) {
 			this.closed = true;
 			const m = enter();
@@ -768,6 +794,10 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 		// buffer, which this one's memory may not hold, as another web instance's does not.
 		const read = bytesArg(data, lender, true);
 		if (read instanceof Lent) {
+			if (read.g !== gen) {
+				bytesRelease(data, lender);
+				throw unloaded("Bytes");
+			}
 			held.push(data);
 			addrPut(dst, read.ptr);
 			lenPut(dst + WORD, read.length);
@@ -862,7 +892,7 @@ let unlentSize = 0;
  * what slices keep that their length does not.
  */
 function lends(len: number): boolean {
-	const size = memory.buffer.byteLength;
+	const size = memory!.buffer.byteLength;
 	if (lentLength === 0) unlentSize = size;
 	return len > LEND && lentLength + len <= size / 4 && size - unlentSize <= unlentSize / 3;
 }
@@ -877,8 +907,8 @@ function unlends(_len: number): void {}
 // #endregion web lends
 
 /** The frees the garbage collector makes of lent bytes never disposed: each owner and length. */
-const unlent = new FinalizationRegistry<[Addr, number]>(([owner, length]) => {
-	if (live()) ownerFree(owner, length);
+const unlent = new FinalizationRegistry<[Addr, number, number]>(([owner, length, g]) => {
+	if (g === gen && live()) ownerFree(owner, length);
 });
 
 /** Free the owner of `length` lent bytes, which frees Rust's buffer once it is the last. */
@@ -906,6 +936,8 @@ class Lent {
 	readonly length: number;
 	b!: Bytes;
 	n = UNREGISTERED;
+	/** The generation of the instance whose buffer it is. */
+	readonly g: number = gen;
 
 	constructor(ptr: Addr, owner: Addr, length: number) {
 		this.ptr = ptr;
@@ -916,15 +948,22 @@ class Lent {
 
 /** This runtime as the lender of the buffers its `Bytes` view, which `@rust2/std` reads them through. */
 const lender: Lender = {
-	at: (lent, _b, i) => lentByte((lent as Lent).ptr, i),
-	slice: (lent, _b, from, to) => lentSlice((lent as Lent).ptr, (lent as Lent).length, from, to),
+	at: (lent, _b, i) => lentByte(current(lent as Lent).ptr, i),
+	slice: (lent, _b, from, to) => lentSlice(current(lent as Lent).ptr, (lent as Lent).length, from, to),
 	free(lent) {
-		const l = lent as Lent;
+		// Of an unloaded instance, whose nursery and registry are gone: nothing is left to free.
+		const l = current(lent as Lent);
 		if (l.n >= 0) nursery[l.n] = undefined;
 		else if (l.n === REGISTERED) unlent.unregister(l.b);
 		ownerFree(l.owner, l.length);
 	},
 };
+
+/** `l`, throwing if its instance was unloaded. */
+function current(l: Lent): Lent {
+	if (l.g !== gen) throw unloaded("Bytes");
+	return l;
+}
 
 /** Push the bytes `l` lends out of the nursery, registering them unless disposed. */
 function lentEvict(l: Lent): void {
@@ -932,7 +971,7 @@ function lentEvict(l: Lent): void {
 		l.n = UNREGISTERED;
 		return;
 	}
-	unlent.register(l.b, [l.owner, l.length], l.b);
+	unlent.register(l.b, [l.owner, l.length, l.g], l.b);
 	l.n = REGISTERED;
 }
 
@@ -1147,12 +1186,14 @@ export function out<T>(what: string, f: () => T): T {
 	// What `f` takes of the stack, it gives back: a value lowered there is read by now.
 	const m = top;
 	s.d--;
+	outs++;
 	try {
 		return f();
 	} catch (e) {
 		if (aborted !== undefined) throw e;
 		return abort(`${what}: a call into JavaScript threw ${thrown(e)}`);
 	} finally {
+		outs--;
 		s.d++;
 		top = m;
 	}
@@ -1195,10 +1236,12 @@ export function wakerGet(p: number): Waker {
 	const wake = addrGet(p);
 	const drop = addrGet(p + WORD);
 	const data = addrGet(p + 2 * WORD);
+	const g = gen;
 	let dropped = false;
 	const waker = {
 		wake() {
 			if (dropped) throw new Error("Waker is closed");
+			if (g !== gen) throw unloaded("Waker");
 			const m = enter();
 			s.d++;
 			w[`${space}_call`](wake, data);
@@ -1209,6 +1252,7 @@ export function wakerGet(p: number): Waker {
 			if (dropped) return;
 			dropped = true;
 			wakers.unregister(waker);
+			if (g !== gen) throw unloaded("Waker");
 			const m = enter();
 			s.d++;
 			w[`${space}_call`](drop, data);
@@ -1216,12 +1260,12 @@ export function wakerGet(p: number): Waker {
 			leave(m);
 		},
 	};
-	wakers.register(waker, [drop, data], waker);
+	wakers.register(waker, [drop, data, g], waker);
 	return waker;
 }
 
-const wakers = new FinalizationRegistry<[Addr, Addr]>(([drop, data]) => {
-	if (!live()) return;
+const wakers = new FinalizationRegistry<[Addr, Addr, number]>(([drop, data, g]) => {
+	if (g !== gen || !live()) return;
 	s.d++;
 	w[`${space}_call`](drop, data);
 	s.d--;
@@ -1244,6 +1288,8 @@ type Foreign = {
 	rejected: boolean;
 	settled: unknown;
 	set: ((slot: Addr, value: unknown) => void) | undefined;
+	/** The generation of the instance it was given to, whose waker alone it calls. */
+	g: number;
 };
 
 /**
@@ -1256,7 +1302,7 @@ export function futurePrepare(
 	payload = false,
 	set?: (slot: Addr, value: unknown) => void,
 ): Foreign {
-	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL, payload, rejected: false, settled: undefined, set };
+	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL, payload, rejected: false, settled: undefined, set, g: gen };
 	if (callCancel(promise) !== undefined) f.call = promise as Call<unknown>;
 	promise.then(
 		(v) => settle(f, false, v),
@@ -1325,7 +1371,7 @@ function settle(f: Foreign, rejected: boolean, outcome: unknown): void {
 	}
 	f.done = true;
 	const { wake, data } = f;
-	if (data === NULL || aborted !== undefined) return;
+	if (data === NULL || aborted !== undefined || f.g !== gen) return;
 	const m = enter();
 	s.d++;
 	w[`${space}_call`](wake, data);
@@ -1336,7 +1382,7 @@ function settle(f: Foreign, rejected: boolean, outcome: unknown): void {
 
 /** Drop the waker `f` holds, if any. */
 function release(f: Foreign): void {
-	if (f.data === NULL || aborted !== undefined) return;
+	if (f.data === NULL || aborted !== undefined || f.g !== gen) return;
 	const { drop, data } = f;
 	f.data = NULL;
 	const m = enter();
@@ -1452,6 +1498,8 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 
 /** The number of pending calls, which keep the Node event loop alive. */
 let pendingCalls = 0;
+/** The pending calls, which `unload` rejects. */
+const calls = new Set<Pending<unknown>>();
 
 /** A future in Rust that pended, until it finishes. */
 class Pending<T> {
@@ -1511,6 +1559,7 @@ class Pending<T> {
 		if (this.f === 0) return;
 		const f = this.f;
 		this.f = 0;
+		calls.delete(this as Pending<unknown>);
 		if (--pendingCalls === 0) pends(false);
 		wakes.delete(this.t);
 		if (!live()) return;
@@ -1545,6 +1594,7 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 		if (!p.polling) p.cancel();
 	});
 	if (++pendingCalls === 1) pends(true);
+	calls.add(p as Pending<unknown>);
 	p.t = fresh();
 	wakes.set(p.t, p.wake);
 	p.step();
@@ -1704,6 +1754,53 @@ export async function load(source: Source, glue: Glue): Promise<void> {
 
 let loading = false;
 let loaded = false;
+
+/**
+ * Tear down the loaded module, live or aborted, so `load` may instantiate it again: every
+ * object, bytes, and waker it returned throws once used, and every pending call rejects,
+ * with the abort's error if it aborted. It throws while any call into the module or out of
+ * it into JavaScript runs, or a load does, and does nothing when no module is loaded.
+ */
+export function unload(): void {
+	if (loading) throw new Error("unload: the module is loading");
+	if (frames.length !== 0 || outs !== 0) throw new Error("unload: a call into the module is running");
+	if (!loaded) return;
+	// A trap unwinds past the `s.d--` of the call it ended, which no call runs after it.
+	live();
+	const error = aborted === undefined ? new Error("the module was unloaded before the call finished") : dead();
+	gen++;
+	loaded = false;
+	for (const p of calls) {
+		// Rejected, not freed: its future was the instance's.
+		p.f = 0;
+		p.promise.catch(() => {});
+		p.reject(error);
+	}
+	calls.clear();
+	pendingCalls = 0;
+	pends(false);
+	nursery.fill(undefined);
+	next = 0;
+	tokens.clear();
+	drops.clear();
+	wakes.clear();
+	relayed();
+	big.length = held.length = lent.length = frames.length = 0;
+	base = top = 0;
+	s.d = 0;
+	aborted = undefined;
+	lentLength = unlentSize = 0;
+	for (const name of Object.keys(fn) as (keyof typeof fn)[]) fn[name] = NULL;
+	w = unloadedExports;
+	memory = undefined;
+	view = new DataView(new ArrayBuffer(0));
+	bytes = new Uint8Array(0);
+	prefix = space = "";
+	holders = {};
+	text.out = text.err = "";
+	streams[0] = new TextDecoder("utf-8", { ignoreBOM: true });
+	streams[1] = new TextDecoder("utf-8", { ignoreBOM: true });
+}
 
 async function instantiate(source: Source, glue: Glue): Promise<void> {
 	let module: WebAssembly.Module;

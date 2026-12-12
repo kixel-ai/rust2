@@ -3682,9 +3682,20 @@ fn batched<'a>(what: &str, output: &Output, cases: &[&'a str]) -> BTreeMap<&'a s
 /// as Node's `futures` does, load another copy of the binding.
 const SHARED_CASES: [&str; 6] = ["transcript", "payloads", "outputs", "closed", "bounds", "checks"];
 
-/// The cases of `tests/api.ts` that must pass, after its transcript: `owned` and `bytes`
-/// check what the garbage collector frees, so only a runtime exposing it runs them.
-const WEB_CASES: [&str; 7] = ["futures", "owned", "closed", "bytes", "bounds", "grown", "checks"];
+/// The cases of `tests/api.ts` that must pass, after its transcript: `owned`, `bytes`, and
+/// `unload collected` check what the garbage collector frees, so only a runtime exposing it
+/// runs them.
+const WEB_CASES: [&str; 9] = [
+	"futures",
+	"owned",
+	"closed",
+	"bytes",
+	"bounds",
+	"grown",
+	"checks",
+	"unload",
+	"unload collected",
+];
 
 /// The cases of `tests/api.ts` that break a contract, each failing with its message.
 const WEB_BROKEN: [(&str, &str); 9] = [
@@ -4285,8 +4296,8 @@ fn node_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize
 /// `api_web`'s checks in headless Chromium, Firefox, and WebKit, which only the bench shell
 /// carries, WebKit on Linux alone, where nixpkgs builds it: `tests/browser.ts` bundles the
 /// script and runs each case in a frame of its own.
-/// Firefox and WebKit expose no garbage collector to a page, so they run neither `owned` nor
-/// `bytes`. The script's `using` runs in WebKit as the engine has it, and lowered as `tsc` and
+/// Firefox and WebKit expose no garbage collector to a page, so they run none of `owned`,
+/// `bytes`, and `unload collected`. The script's `using` runs in WebKit as the engine has it, and lowered as `tsc` and
 /// esbuild lower it, each of which keys on `Symbol.dispose`. Playwright's WebKit has the symbol,
 /// which stable Safari lacks: `web_without_dispose` covers its absence.
 #[test]
@@ -4307,7 +4318,7 @@ fn api_browsers() {
 			"chromium" => WEB_CASES.to_vec(),
 			_ => WEB_CASES
 				.into_iter()
-				.filter(|c| !matches!(*c, "owned" | "bytes"))
+				.filter(|c| !matches!(*c, "owned" | "bytes" | "unload collected"))
 				.collect(),
 		};
 		let all = std::iter::once("-")
