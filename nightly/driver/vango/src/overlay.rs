@@ -147,6 +147,13 @@ impl rustc_driver::Callbacks for Callbacks {
 			cfg: &sess.config,
 			check_listing: false,
 			snippets: 0,
+			test_names: Vec::new(),
+			test_macros: Vec::new(),
+			lib_macros: Default::default(),
+			externs: (sess.opts.externs.iter().map(|(name, _)| name.as_str()))
+				.chain(["std", "core"])
+				.map(rustc_span::Symbol::intern)
+				.collect(),
 		};
 		match cut.krate(krate) {
 			Ok(()) => {
@@ -176,6 +183,14 @@ struct Cut<'a> {
 	cfg: &'a Cfg,
 	check_listing: bool,
 	snippets: usize,
+	/// Names test items bind in library modules, each with its module.
+	test_names: Vec<(Ident, String)>,
+	/// `macro_rules!` names test items define in library modules, each with its module.
+	test_macros: Vec<(Ident, String)>,
+	/// Every macro library code calls, and every identifier in its macros' tokens.
+	lib_macros: std::collections::HashSet<rustc_span::Symbol>,
+	/// The crates the extern prelude names, which a test item would shadow.
+	externs: std::collections::HashSet<rustc_span::Symbol>,
 }
 
 type Refusal = String;
@@ -193,7 +208,46 @@ impl Cut<'_> {
 			_ => return Err("a crate root that is not a file".to_owned()),
 		};
 		let dir = root.parent().map(Path::to_owned).unwrap_or_default();
-		self.module(&mut krate.items, &[], &dir, DirOwnership::Owned { relative: None })
+		self.module(&mut krate.items, &[], &dir, DirOwnership::Owned { relative: None })?;
+		// In the test build, a test item shadows what library code would find through a prelude,
+		// and a test-only `macro_rules!` the macros library code calls after it, unlike in the
+		// library the overlay links. Every other name it shares with library code is a local, which
+		// shadows it, or a conflict both builds report.
+		let prelude = |ident: &Ident| PRELUDE.contains(&ident.as_str()) || self.externs.contains(&ident.name);
+		let shadowing: Vec<String> = (self.test_names.iter().filter(|(ident, _)| prelude(ident)))
+			.chain(
+				self.test_macros
+					.iter()
+					.filter(|(ident, _)| self.lib_macros.contains(&ident.name)),
+			)
+			.map(|(ident, module)| format!("{module}::{ident}"))
+			.collect();
+		if !shadowing.is_empty() {
+			return Err(format!(
+				"test items {shadowing:?} could shadow what library code names through a prelude"
+			));
+		}
+		Ok(())
+	}
+
+	/// Record the names a test item in a library module binds.
+	fn test_item(&mut self, item: &ast::Item, path: &[Ident]) -> Result<(), Refusal> {
+		let module = module_name(path);
+		match &item.kind {
+			ItemKind::Use(tree) if !has_glob(tree) => {
+				let mut named = Vec::new();
+				bindings(tree, &[], &mut named, &mut Vec::new(), &item.vis);
+				(self.test_names).extend(named.into_iter().map(|(ident, _)| (ident, module.clone())));
+			}
+			ItemKind::Use(_) | ItemKind::MacCall(_) | ItemKind::DelegationMac(_) => {
+				return Err(format!(
+					"`{module}` has a test-only glob import or macro call, whose names could shadow what library code names"
+				));
+			}
+			ItemKind::MacroDef(ident, _) => self.test_macros.push((*ident, module)),
+			kind => self.test_names.extend(kind.ident().map(|ident| (ident, module))),
+		}
+		Ok(())
 	}
 
 	fn module(
@@ -227,6 +281,7 @@ impl Cut<'_> {
 				}
 				(false, true) => {
 					test_binding |= !matches!(item.kind, ItemKind::Mod(..));
+					self.test_item(&item, path)?;
 					items.push(item);
 					continue;
 				}
@@ -234,12 +289,13 @@ impl Cut<'_> {
 			}
 			if is_test(&item.attrs) {
 				test_binding = true;
+				self.test_item(&item, path)?;
 				items.push(item);
 				continue;
 			}
 			for attr in &item.attrs {
 				check_attr(self.cfg, attr)?;
-				dropped_expansion |= !inert(attr) && !matches!(item.kind, ItemKind::Mod(..));
+				dropped_expansion |= !inert(attr);
 			}
 			if let ItemKind::Mod(_, ident, ModKind::Loaded(_, inline, _)) = &item.kind {
 				let ident = *ident;
@@ -257,7 +313,7 @@ impl Cut<'_> {
 				items.push(item);
 				continue;
 			}
-			scan(self.cfg, &item)?;
+			scan(self.cfg, &item, &mut self.lib_macros)?;
 			match &item.kind {
 				ItemKind::Mod(..) => unreachable!("loaded above"),
 				ItemKind::MacroDef(..) => {
@@ -275,7 +331,8 @@ impl Cut<'_> {
 						generated.push((source, Some(vis)));
 					}
 				}
-				ItemKind::ExternCrate(..) => {
+				ItemKind::ExternCrate(_, ident) => {
+					self.externs.insert(ident.name);
 					self.allow(&mut item, "unused_extern_crates");
 					items.push(item);
 				}
@@ -553,18 +610,97 @@ fn is_test(attrs: &[ast::Attribute]) -> bool {
 	})
 }
 
-/// Attributes that are not macros, and so cannot expand an item into test items.
+/// The std prelude's names in every edition, and the primitive types.
+const PRELUDE: &[&str] = &[
+	"AsMut",
+	"AsRef",
+	"AsyncFn",
+	"AsyncFnMut",
+	"AsyncFnOnce",
+	"Box",
+	"Clone",
+	"Copy",
+	"Default",
+	"DoubleEndedIterator",
+	"Drop",
+	"Eq",
+	"Err",
+	"ExactSizeIterator",
+	"Extend",
+	"Fn",
+	"FnMut",
+	"FnOnce",
+	"From",
+	"FromIterator",
+	"Future",
+	"Into",
+	"IntoFuture",
+	"IntoIterator",
+	"Iterator",
+	"None",
+	"Ok",
+	"Option",
+	"Ord",
+	"PartialEq",
+	"PartialOrd",
+	"Result",
+	"Send",
+	"Sized",
+	"Some",
+	"String",
+	"Sync",
+	"ToOwned",
+	"ToString",
+	"TryFrom",
+	"TryInto",
+	"Unpin",
+	"Vec",
+	"align_of",
+	"align_of_val",
+	"drop",
+	"size_of",
+	"size_of_val",
+	"bool",
+	"char",
+	"f16",
+	"f32",
+	"f64",
+	"f128",
+	"i8",
+	"i16",
+	"i32",
+	"i64",
+	"i128",
+	"isize",
+	"str",
+	"u8",
+	"u16",
+	"u32",
+	"u64",
+	"u128",
+	"usize",
+];
+
+/// Whether an attribute is no macro, or one that cannot expand an item into test items.
 fn inert(attr: &ast::Attribute) -> bool {
+	let ast::AttrKind::Normal(normal) = &attr.kind else {
+		// A doc comment.
+		return true;
+	};
+	let path: Vec<String> = attr.path().iter().map(|name| name.to_string()).collect();
+	inert_path(&path, &normal.item.args.inner_tokens())
+}
+
+/// Whether the attribute `path` with argument tokens `args` is inert.
+fn inert_path(path: &[String], args: &TokenStream) -> bool {
 	const INERT: &[&str] = &[
 		"allow",
 		"automatically_derived",
 		"cfg",
-		"cfg_attr",
 		"cold",
 		"coverage",
 		"deny",
 		"deprecated",
-		"derive",
 		"diagnostic",
 		"doc",
 		"expect",
@@ -589,12 +725,64 @@ fn inert(attr: &ast::Attribute) -> bool {
 		"used",
 		"warn",
 	];
-	let path = attr.path();
-	match path.as_slice() {
+	// The derives std defines, which expand to one impl each.
+	const STD_DERIVES: &[&str] = &[
+		"Clone",
+		"Copy",
+		"Debug",
+		"Default",
+		"Eq",
+		"Hash",
+		"Ord",
+		"PartialEq",
+		"PartialOrd",
+	];
+	match path {
+		[name] if name == "derive" => chunks(args).all(|chunk| match &attr_path(&chunk).0[..] {
+			[name] | [_, _, name] => STD_DERIVES.contains(&name.as_str()),
+			_ => false,
+		}),
+		// Inert when every attribute it applies is.
+		[name] if name == "cfg_attr" => chunks(args).skip(1).all(|chunk| {
+			let (path, args) = attr_path(&chunk);
+			inert_path(&path, &args)
+		}),
 		[name] => INERT.contains(&name.as_str()),
 		[tool, ..] => matches!(tool.as_str(), "rustfmt" | "clippy" | "diagnostic" | "rustc"),
 		[] => false,
 	}
+}
+
+/// `tokens` split at its top-level commas.
+fn chunks(tokens: &TokenStream) -> impl Iterator<Item = Vec<TokenTree>> {
+	let mut chunks = vec![Vec::new()];
+	for tree in tokens.iter() {
+		match tree {
+			TokenTree::Token(token, _) if token.kind == TokenKind::Comma => chunks.push(Vec::new()),
+			tree => chunks.last_mut().expect("one chunk").push(tree.clone()),
+		}
+	}
+	chunks.into_iter().filter(|chunk| !chunk.is_empty())
+}
+
+/// An attribute's path, without a leading `::`, and its delimited arguments' tokens.
+fn attr_path(tokens: &[TokenTree]) -> (Vec<String>, TokenStream) {
+	let mut path = Vec::new();
+	let mut args = TokenStream::default();
+	for tree in tokens {
+		match tree {
+			TokenTree::Token(token, _) => {
+				if let Some((ident, _)) = token.ident() {
+					path.push(ident.to_string());
+				}
+			}
+			TokenTree::Delimited(_, _, _, inner) => {
+				args = inner.clone();
+				break;
+			}
+		}
+	}
+	(path, args)
 }
 
 /// Refuse an attribute that makes library code depend on `test`.
@@ -603,13 +791,12 @@ fn check_attr(cfg: &Cfg, attr: &ast::Attribute) -> Result<(), Refusal> {
 		return Ok(());
 	};
 	let tokens = normal.item.args.inner_tokens();
-	let depends = match cfg::predicate(attr) {
-		Some(pred) => match cfg::eval(cfg, &pred) {
+	// A `cfg_attr` whose predicate holds in both builds can still apply a `cfg` naming `test`.
+	let depends = cfg_test_in(&tokens)
+		|| cfg::predicate(attr).is_some_and(|pred| match cfg::eval(cfg, &pred) {
 			Ok(value) => value.lib != value.test,
 			Err(_) => mentions_test(&tokens),
-		},
-		None => cfg_test_in(&tokens),
-	};
+		});
 	if depends {
 		return Err(format!("`{}` in library code", attr_text(attr)));
 	}
@@ -622,8 +809,13 @@ fn attr_text(attr: &ast::Attribute) -> String {
 
 /// Refuse library code anywhere inside `item` that depends on `test`: a `cfg` or `cfg_attr`
 /// on any nested node, or a `cfg!` or `cfg` attribute in any macro's tokens.
-fn scan(cfg: &Cfg, item: &ast::Item) -> Result<(), Refusal> {
-	let mut scanner = Scanner { cfg, refusal: None };
+/// Each macro library code calls, and each identifier in its macros' tokens, into `names`.
+fn scan(cfg: &Cfg, item: &ast::Item, names: &mut std::collections::HashSet<rustc_span::Symbol>) -> Result<(), Refusal> {
+	let mut scanner = Scanner {
+		cfg,
+		refusal: None,
+		names,
+	};
 	scanner.visit_item(item);
 	scanner.refusal.map_or(Ok(()), Err)
 }
@@ -631,6 +823,7 @@ fn scan(cfg: &Cfg, item: &ast::Item) -> Result<(), Refusal> {
 struct Scanner<'a> {
 	cfg: &'a Cfg,
 	refusal: Option<Refusal>,
+	names: &'a mut std::collections::HashSet<rustc_span::Symbol>,
 }
 
 impl<'ast> Visitor<'ast> for Scanner<'_> {
@@ -644,6 +837,9 @@ impl<'ast> Visitor<'ast> for Scanner<'_> {
 
 	fn visit_mac_call(&mut self, mac: &'ast ast::MacCall) {
 		let tokens = mac.args.tokens.clone();
+		self.names
+			.extend(mac.path.segments.first().map(|segment| segment.ident.name));
+		idents(&tokens, self.names);
 		let is_cfg = mac.path.segments.len() == 1 && mac.path.segments[0].ident.name == sym::cfg;
 		if self.refusal.is_none() && ((is_cfg && mentions_test(&tokens)) || cfg_test_in(&tokens)) {
 			self.refusal = Some(format!(
@@ -660,6 +856,9 @@ impl<'ast> Visitor<'ast> for Scanner<'_> {
 			&& cfg_test_in(&def.body.tokens)
 		{
 			self.refusal = Some(format!("`macro_rules! {ident}` reads `cfg(test)`"));
+		}
+		if let ItemKind::MacroDef(_, def) = &item.kind {
+			idents(&def.body.tokens, self.names);
 		}
 		visit::walk_item(self, item);
 	}
@@ -702,4 +901,13 @@ fn mentions_test(tokens: &TokenStream) -> bool {
 		TokenTree::Token(token, _) => token.ident().is_some_and(|(ident, _)| ident.name == sym::test),
 		TokenTree::Delimited(_, _, _, inner) => mentions_test(inner),
 	})
+}
+
+fn idents(tokens: &TokenStream, names: &mut std::collections::HashSet<rustc_span::Symbol>) {
+	for tree in tokens.iter() {
+		match tree {
+			TokenTree::Token(token, _) => names.extend(token.ident().map(|(ident, _)| ident.name)),
+			TokenTree::Delimited(_, _, _, inner) => idents(inner, names),
+		}
+	}
 }

@@ -162,6 +162,25 @@ fn library_code_that_test_builds_change_is_refused() {
 		"`#[cfg_attr(test, derive(Debug))]` in library code",
 	);
 	refused("cfg_macro", "2024", "`cfg!` reads `cfg(test)` in library code");
+	refused(
+		"cfg_attr_nested",
+		"2024",
+		"`#[cfg_attr(all(), cfg(not(test)))]` in library code",
+	);
+}
+
+#[test]
+fn test_items_that_could_shadow_library_names_are_refused() {
+	// Stock's library code calls the test's `Some`; the overlay's calls the prelude's.
+	for name in ["test_shadow", "test_glob"] {
+		assert!(outcomes(&stock(name, "2024")).contains("sees_the_shadow ... ok"));
+	}
+	refused(
+		"test_shadow",
+		"2024",
+		r#"test items ["crate::Some"] could shadow what library code names through a prelude"#,
+	);
+	refused("test_glob", "2024", "`crate` has a test-only glob import or macro call");
 }
 
 #[test]

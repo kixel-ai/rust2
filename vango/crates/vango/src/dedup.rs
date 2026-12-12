@@ -95,6 +95,8 @@ fn on_path(name: &str) -> Option<PathBuf> {
 	env::split_paths(&env::var_os("PATH")?)
 		.map(|dir| dir.join(name))
 		.find(|path| path.is_file())
+		// Compiles run from the workspace root, where a relative `PATH` entry names another directory.
+		.and_then(|path| std::path::absolute(path).ok())
 }
 
 /// Whether the package's `lib` compiles through the driver and its unit tests over it: a
