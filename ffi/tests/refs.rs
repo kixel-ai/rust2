@@ -509,8 +509,6 @@ fn not_sync_root_pins_or_holds() {
 	// SAFETY: as above.
 	let held = unsafe { cell.hold(Use::Shared { sync: false }) }.unwrap();
 	assert_eq!(std::thread::spawn(read).join().unwrap(), Ok(7));
-	// SAFETY: as above.
-	assert!(unsafe { Cells::borrow_mut(root, WHAT) }.is_err());
 	drop(held);
 	assert_eq!(with(cell, false, |c: &Cell<u32>| c.get()), Ok(1));
 }

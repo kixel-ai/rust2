@@ -2406,6 +2406,13 @@ static int elsewhere_run(void *(*f)(void *), void *data) {
 	return pthread_create(&worker, NULL, f, data) != 0 || pthread_join(worker, NULL) != 0;
 }
 
+/* Whether a drop of the tallies is refused as borrowed, as while a future pins them. */
+static int tallies_stay(api_Tallies *root) {
+	std_status status = 0;
+	api_Tallies_drop(root, &status);
+	return status == STD_STATUS_BORROWED;
+}
+
 /* Whether the tallies lend their first tally. */
 static int tallies_lend(const api_Tallies *root) {
 	std_status status = 0;
@@ -2459,8 +2466,8 @@ static int lent_future(void) {
 			failed = 1;
 		}
 		api_Meter_sum_later_future_free(one.future);
-		if (!tallies_lend(root)) {
-			fprintf(stderr, "tallies refused while a future pins them\n");
+		if (!tallies_lend(root) || !tallies_stay(root)) {
+			fprintf(stderr, "tallies refused a shared call, or dropped, while a future pins them\n");
 			failed = 1;
 		}
 		if (cancel) {

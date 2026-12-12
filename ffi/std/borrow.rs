@@ -267,6 +267,11 @@ impl Borrow {
 	pub fn pin(&self) -> Result<(), Status> {
 		let mut spins = 0;
 		loop {
+			// A revocation in progress is waited out first, so pins arriving meanwhile never
+			// keep it waiting on them.
+			while self.state.load(Relaxed) == REVOKING {
+				relax(&mut spins);
+			}
 			// Published before the state is read, as `take` marks the state before it reads
 			// this, so it either stops this pin here or finds it, waiting for it to settle.
 			self.pins.fetch_add(PINNING, Relaxed);
@@ -284,9 +289,6 @@ impl Borrow {
 			self.pins.fetch_sub(PINNING, Relaxed);
 			if let Some(status) = refused {
 				return Err(status);
-			}
-			while self.state.load(Relaxed) == REVOKING {
-				relax(&mut spins);
 			}
 		}
 	}
