@@ -271,7 +271,8 @@ fn cross_compiles_target_units_only() {
 	let runs = names("target/vango/wasm32-wasip1/debug/build");
 	assert!(runs.iter().any(|n| n.starts_with("sys-")));
 
-	harness.vango(&["build", "--workspace", "--target", &host]);
+	// `host-tuple` names the host's own triple, as in Cargo.
+	harness.vango(&["build", "--workspace", "--target", "host-tuple"]);
 	let line = run(&harness.root.join(format!("target/vango/{host}/debug/app")));
 	assert!(line.contains(&format!("target={host} host={host} arch=")), "{line}");
 	let output = harness.vango(&["test", "--workspace", "--target", &host]);

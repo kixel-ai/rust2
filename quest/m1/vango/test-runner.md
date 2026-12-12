@@ -2,7 +2,7 @@
 
 ## Goal
 
-`vango test` executes compiled test targets through [the launch table](/vango/README.md#build-with-vango) at `<profile>/vango-tests.json` (inside [seeded-incremental](/quest/m1/vango/seeded-incremental.md)'s canonical Linux mount namespace when compiled there) with parallel sharded `--test-threads=1` batches, per-test `--timeout` bounds and solo-retry, fused `clippy-driver` (`warnings = deny`), JUnit XML output, and per-target content-addressed test-result caching over [vangod](/vango/README.md#remote-cache) (splice-safe), establishing the `quest test` boundary ahead of sandboxing/preload in [test-sandbox-and-preload](/quest/m1/vango/test-sandbox-and-preload.md).
+`vango test` executes compiled test targets through [the launch table](/vango/README.md#build-with-vango) at `<profile>/vango-tests.json` (`<triple>/<profile>/vango-tests.json` with `--target`; inside [seeded-incremental](/quest/m1/vango/seeded-incremental.md)'s canonical Linux mount namespace when compiled there) with parallel sharded `--test-threads=1` batches, per-test `--timeout` bounds and solo-retry, fused `clippy-driver` (`warnings = deny`), JUnit XML output, and per-target content-addressed test-result caching over [vangod](/vango/README.md#remote-cache) (splice-safe), establishing the `quest test` boundary ahead of sandboxing/preload in [test-sandbox-and-preload](/quest/m1/vango/test-sandbox-and-preload.md).
 
 Non-goals: Linux Landlock sandboxing, deterministic clock/RNG/sleep-abort preload, and foreign target runners (split to [test-sandbox-and-preload](/quest/m1/vango/test-sandbox-and-preload.md)); moving `swole`'s `sim`/`quick`/`bench` harness into `vango`; introducing per-repo test config files; or duplicating `quest test`'s polyglot task orchestration.
 

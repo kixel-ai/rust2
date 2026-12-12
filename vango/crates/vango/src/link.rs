@@ -76,12 +76,18 @@ pub enum Plan {
 	Capture,
 }
 
+/// Whether links for `platform` go through the trampoline: ELF Linux, from a host that can place the
+/// trampoline's symbolic link.
+fn trampolined(platform: &Platform) -> bool {
+	cfg!(unix) && platform.os() == Some("linux")
+}
+
 /// Choose how a unit links. Only links for ELF Linux go through the trampoline, and only a test target
 /// whose objects can share a binary records its link.
 pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	let unit = &session.graph.units[index];
 	let platform = session.toolchain.platform(unit.kind);
-	if !links(unit) || platform.os() != Some("linux") {
+	if !links(unit) || !trampolined(platform) {
 		return Ok(Plan::Rustc);
 	}
 	let shared_objects = matches!(
@@ -90,7 +96,10 @@ pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	);
 	// thorin reads the linked executable to pack split debuginfo, so packed links must run.
 	let split = unit.profile.split_debuginfo.as_deref().is_some_and(|s| s != "off");
-	if unit.mode == Mode::Test && shared_objects && !split && cc_like(&real_linker(platform)) {
+	// The unified binary's dispatcher compiles with the C driver's defaults, which build for the host,
+	// so only a link for the host's own triple may share one.
+	let host = platform.triple == session.toolchain.host.triple;
+	if unit.mode == Mode::Test && shared_objects && !split && host && cc_like(&real_linker(platform)) {
 		Ok(Plan::Capture)
 	} else {
 		Ok(Plan::Exec)
@@ -125,7 +134,7 @@ pub fn route(
 pub fn install(session: &Session, layouts: &Layouts) -> Result<()> {
 	for kind in [CompileKind::Host, CompileKind::Target] {
 		let platform = session.toolchain.platform(kind);
-		if platform.os() == Some("linux") {
+		if trampolined(platform) {
 			install_one(&trampoline_path(layouts.get(kind), &real_linker(platform)))?;
 		}
 	}

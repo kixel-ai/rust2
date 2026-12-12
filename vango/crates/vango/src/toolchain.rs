@@ -57,6 +57,8 @@ impl Toolchain {
 			.find_map(|line| line.strip_prefix("host: "))
 			.context("`rustc -vV` names no host")?
 			.to_owned();
+		// Cargo's alias for the host's own triple, which still builds apart from host units.
+		let target = target.map(|target| if target == "host-tuple" { host.as_str() } else { target });
 		let probe = |triple: &str, flags: Option<&[String]>| -> Result<Platform> {
 			let probe_cfg = |flags: &[String]| -> Result<Vec<Cfg>> {
 				let mut args = vec!["--print", "cfg"];
