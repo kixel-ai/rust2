@@ -327,11 +327,26 @@
               };
           # The benchmark runner and the Valgrind it counts under.
           swole-pkgs = swole.packages.${system};
+          # The Android SDK the Kotlin binding's classes compile against, which
+          # ffi/release/package.py's ANDROID_COMPILE_SDK names: a bump there misses
+          # android-jar's hash until it follows.
+          androidCompileSdk =
+            let
+              lines = pkgs.lib.splitString "\n" (builtins.readFile ./ffi/release/package.py);
+              sdk = builtins.filter (match: match != null) (
+                map (builtins.match "ANDROID_COMPILE_SDK = ([0-9]+)") lines
+              );
+            in
+            assert pkgs.lib.assertMsg (
+              builtins.length sdk == 1
+            ) "ffi/release/package.py sets ANDROID_COMPILE_SDK once";
+            builtins.head (builtins.head sdk);
           # The fetched inputs' versions, which toolVersions reports.
           fetched = {
             kotlinx-coroutines = "1.10.2";
             xz-java = "1.12";
             babel-parser = "8.1.3";
+            android-platform = "${androidCompileSdk}_r02";
           };
           # rust2-ffi's generated async Kotlin needs coroutines on the
           # classpath; nixpkgs has no jar.
@@ -344,6 +359,17 @@
           xz-java = pkgs.fetchurl {
             url = "https://repo1.maven.org/maven2/org/tukaani/xz/${fetched.xz-java}/xz-${fetched.xz-java}.jar";
             hash = "sha256-PhWKh71z2K+0tugjnAE7fQScSFY/RYYM6ZzS5EjPSms=";
+          };
+          # The android.jar of that SDK, alone of Google's platform archive, which the gate's
+          # Kotlin compiles against as an Android build does (package.py's android_jar).
+          android-jar = pkgs.fetchurl {
+            name = "android-${androidCompileSdk}.jar";
+            url = "https://dl.google.com/android/repository/platform-${fetched.android-platform}.zip";
+            downloadToTemp = true;
+            postFetch = ''
+              ${pkgs.unzip}/bin/unzip -p "$downloadedFile" android-${androidCompileSdk}/android.jar > "$out"
+            '';
+            hash = "sha256-RWZmPDh24CK0+kztjIaXxKsWiCZ/CQEU/ZLQJ7MuYZs=";
           };
           # The TypeScript parser ffi/release/web_abi.mjs reads an old web std package's
           # declarations with. It imports nothing, so Deno loads it by path, offline, rather
@@ -477,6 +503,7 @@
               env = {
                 KOTLINX_COROUTINES = "${kotlinx-coroutines}";
                 XZ_JAVA = "${xz-java}";
+                ANDROID_JAR = "${android-jar}";
               };
             };
             python = {
@@ -700,7 +727,6 @@
                 ++ [
                   "aarch64-linux-android"
                   "armv7-linux-androideabi"
-                  "i686-linux-android"
                   "x86_64-linux-android"
                 ];
             };

@@ -42,8 +42,8 @@ const STATUSES: [string, string][] = [
 	["a handle is borrowed exclusively", "exclusive"],
 	["a handle is already borrowed", "borrowed"],
 	["a handle is borrowed on another thread", "thread"],
-	["a handle a call lent is borrowed exclusively or moved out", "lent"],
-	["a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again", "outlived"],
+	["a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one", "lent"],
+	["a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again", "outlived"],
 	["a value that is not Send is used on another thread than the one that made it", "not_send"],
 ];
 
@@ -94,7 +94,7 @@ async function run(text: string): Promise<string> {
 		};
 		switch (op) {
 			case "counter_new":
-				return made(Counter.new$("c", Number(b)));
+				return made(Counter.new$(std.str("c"), Number(b)));
 			case "counter_get":
 				return show(Counter.get(at(a)));
 			case "counter_add": {
@@ -127,7 +127,7 @@ async function run(text: string): Promise<string> {
 			case "ledger_receipt":
 				return made(Ledger.receipt(at(b)));
 			case "draft_write":
-				Draft.write(at(a), "line");
+				Draft.write(at(a), std.str("line"));
 				return "ok";
 			case "draft_lines":
 				return show(Draft.lines(at(a)));

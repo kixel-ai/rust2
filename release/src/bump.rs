@@ -678,7 +678,7 @@ fn validate(workspace: &Workspace) -> Result<PathBuf> {
 /// Refuse a repository with anything to commit or a git operation in progress, so a failed
 /// bump's changes are the bump's and its hook's alone.
 fn ensure_clean(root: &Path) -> Result<()> {
-	for (state, operation) in [
+	let states = [
 		("MERGE_HEAD", "merge"),
 		("CHERRY_PICK_HEAD", "cherry-pick"),
 		("REVERT_HEAD", "revert"),
@@ -686,8 +686,14 @@ fn ensure_clean(root: &Path) -> Result<()> {
 		("rebase-apply", "rebase"),
 		// A multi-commit cherry-pick or revert, even once a conflict is committed by hand.
 		("sequencer", "cherry-pick or revert sequence"),
-	] {
-		let path = root.join(git::git(root, &["rev-parse", "--git-path", state])?.trim());
+	];
+	// Every path from one git, a line each.
+	let args: Vec<&str> = std::iter::once("rev-parse")
+		.chain(states.iter().flat_map(|(state, _)| ["--git-path", *state]))
+		.collect();
+	let paths = git::git(root, &args)?;
+	for ((_, operation), path) in states.iter().zip(paths.lines()) {
+		let path = root.join(path);
 		ensure!(
 			!path.exists(),
 			"a {operation} is in progress; finish or abort it before bumping"

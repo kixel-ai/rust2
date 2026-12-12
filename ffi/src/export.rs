@@ -28,9 +28,30 @@ impl Backend for Ffi {
 
 	fn census(&self, api: &Api, report: &mut Report, lib: &str, at: &dyn Fn(SourceSpan) -> String) -> String {
 		let abi = Abi::new(api, lib);
-		// What Swift refuses fails the export too, so the census lists it with the rest.
-		let (api, swift) = swift_refused(api, lib);
+		// What only C's `std_ref` carries fails the export, as every other binding refuses it,
+		// so the census lists it with the rest, and not among what exports.
+		let lent: Vec<Refusal> = (lent_refusals(&abi).into_iter())
+			.map(|(kind, function, _)| Refusal {
+				path: function.shown[1..].join("::"),
+				kind,
+				span: function.span,
+				why: vec![Why {
+					construct: rust2_ir::help::STD_REF,
+					detail: String::new(),
+					note: None,
+				}],
+			})
+			.collect();
+		let mut carried = api.clone();
+		(carried.records.iter_mut().map(|r| &mut r.methods))
+			.chain(carried.enums.iter_mut().map(|e| &mut e.methods))
+			.chain(carried.objects.iter_mut().map(|o| &mut o.methods))
+			.chain([&mut carried.functions])
+			.for_each(|functions| functions.retain(|f| !f.strict));
+		// So does what Swift refuses.
+		let (api, swift) = swift_refused(&carried, lib);
 		report.refusals.extend(swift);
+		report.refusals.extend(lent);
 		census::render(&api, report, &abi.clashes, at)
 	}
 
@@ -91,6 +112,14 @@ impl Backend for Ffi {
 				err = err.help(help);
 			}
 			diagnostics.push(err);
+		}
+		for (kind, function, why) in lent_refusals(&abi) {
+			let what = format!(
+				"rust2-ffi: cannot export {kind} `{}`: {why}",
+				function.shown[1..].join("::")
+			);
+			let help = rust2_ir::help::of(rust2_ir::help::STD_REF).expect("a note for each construct");
+			diagnostics.push(Diagnostic::new(Some(function.span), what).help(help));
 		}
 		for (constant, why) in crate::gate::refusals(api) {
 			let targets = api.named(constant.on).join(", ");
@@ -215,6 +244,96 @@ fn locked(
 		diagnostics.push(Diagnostic::new(span, what).help(help.clone()));
 	}
 	breaks.is_empty()
+}
+
+/// The bindings still on lent handles, each of which refuses a function only C's `std_ref`
+/// carries until it moves onto `std_ref`.
+const LENT_BINDINGS: &str = "C++, Go, Kotlin, Python, Swift, and TypeScript";
+
+/// Each function only C's `std_ref` carries, which every binding still on lent handles
+/// refuses, with its kind and why: also C, where its `_ref` twin cannot return it.
+fn lent_refusals<'a>(abi: &Abi<'a>) -> Vec<(&'static str, &'a ir::Function, String)> {
+	let api = abi.api;
+	let records =
+		(api.records.iter().enumerate()).map(|(i, r)| (Some(crate::abi::Ty::Struct(abi.record(i))), &r.methods));
+	let enums = (api.enums.iter().enumerate()).map(|(i, e)| (Some(abi.ty(&ir::Type::Enum(i))), &e.methods));
+	let objects = (api.objects.iter().enumerate()).map(|(i, o)| {
+		let owner = crate::abi::Ty::Handle {
+			name: abi.object(i),
+			constant: false,
+		};
+		(Some(owner), &o.methods)
+	});
+	let functions = std::iter::once((None, &api.functions));
+	(records.chain(enums).chain(objects).chain(functions))
+		.flat_map(|(owner, functions)| functions.iter().map(move |f| (owner.clone(), f)))
+		.filter(|(_, function)| function.strict)
+		.map(|(owner, function)| {
+			let kind = match owner {
+				Some(_) => "method",
+				None => "fn",
+			};
+			let mut why = format!(
+				"returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: {LENT_BINDINGS} refuse it until each takes a `std_ref`"
+			);
+			if let Some(uncarried) = uncarried(abi, function, owner.as_ref()) {
+				why.push_str(&format!(", and C cannot return it either, as {uncarried}"));
+			}
+			(kind, function, why)
+		})
+		.collect()
+}
+
+/// Why C's `_ref` twin of `function`, a method of `owner` if it has one, returns no `std_ref`
+/// of the borrow it returns, if it does not: the first of what [`Abi::twin`] requires that
+/// it lacks.
+fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&crate::abi::Ty>) -> Option<String> {
+	if (abi.twin(function, owner)).is_some_and(|twin| twin.returns.is_some()) {
+		return None;
+	}
+	if function.lenders.is_empty() {
+		return Some("its borrow is `'static`, which names no lender for a `std_ref` to check".to_string());
+	}
+	// Why a borrow of `ty` crosses as no `std_ref`, if it does not.
+	let unref = |ty: &ir::Type| match ty {
+		ir::Type::Ref(_, inner) => match **inner {
+			ir::Type::Object(i) => {
+				(abi.unrefable(i)).map(|why| format!("`{}` is {why}", abi.api.objects[i].shown[1..].join("::")))
+			}
+			ir::Type::Str => Some("text has no lender node yet".to_string()),
+			_ => Some("only an object's does".to_string()),
+		},
+		_ => Some("only an object's borrow does".to_string()),
+	};
+	for lender in &function.lenders {
+		let (name, why) = match lender {
+			ir::Arg::Receiver => {
+				let object = match owner {
+					Some(crate::abi::Ty::Handle { name, .. }) => {
+						(abi.types_named(name).iter()).find_map(|ty| match ty {
+							ir::Type::Object(i) => Some(*i),
+							_ => None,
+						})
+					}
+					_ => None,
+				};
+				let why = match object {
+					Some(i) => unref(&ir::Type::Ref(ir::Mutability::Not, Box::new(ir::Type::Object(i)))),
+					None => Some("it is a value C copies".to_string()),
+				};
+				("self", why)
+			}
+			ir::Arg::Param(n) => (function.params[*n].name.as_str(), unref(&function.params[*n].ty)),
+			ir::Arg::Unpassed => return Some("it borrows an input C does not pass".to_string()),
+		};
+		if let Some(why) = why {
+			return Some(format!("it borrows `{name}`, which crosses as no `std_ref`: {why}"));
+		}
+	}
+	if let Some(why) = unref(&function.ok) {
+		return Some(format!("what it returns crosses as no `std_ref`: {why}"));
+	}
+	Some("it has no `_ref` twin, which only a synchronous call on its caller's thread has".to_string())
 }
 
 /// `api` without what Swift refuses, and each it refuses as a census refusal: to a fixed
@@ -347,7 +466,7 @@ mod tests {
 	/// change the facade, so a new construct lands with its note.
 	#[test]
 	fn every_refusal_has_help() {
-		let mut found = vec![BOTH.to_string()];
+		let mut found = vec![BOTH.to_string(), rust2_ir::help::STD_REF.to_string()];
 		for source in [
 			include_str!("../../nightly/extract/src/collect.rs"),
 			include_str!("swift.rs"),

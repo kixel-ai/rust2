@@ -2,11 +2,12 @@
 //! a `RefMut` reads its node while its lender moves on, a scan frees it, and a new `RefMut` of
 //! another value takes it: the use holds what the node named only while it stood, and never
 //! the new one in its place. And a use through a value's `&mut` loan races a direct use of the
-//! value, which ends the loan: never both at once. Each value is a loom cell, which fails the
-//! model on any access the check let race.
+//! value, which ends the loan: never both at once. And a thread's borrows that stay on it go
+//! back to the pool once it exits, but for a `RefMut`'s that lent one. Each value is a loom
+//! cell, which fails the model on any access the check let race.
 
 use loom::cell::UnsafeCell;
-use loom::sync::atomic::{self, AtomicUsize};
+use loom::sync::atomic::{self, AtomicBool, AtomicUsize};
 use loom::thread::{self, yield_now};
 
 pub use loom::sync::Arc;
@@ -40,29 +41,44 @@ const NO_COLUMN: usize = usize::MAX;
 /// The runtime's record of a thread, which a value that is not `Send` keeps: none here.
 pub struct Thread;
 
-/// The id of the thread a use runs on: its loom id's, even and nonzero, as the runtime's
-/// thread ids are.
-fn thread() -> usize {
-	loom::thread_local!(static ID: std::cell::Cell<usize> = std::cell::Cell::new(0));
-	ID.with(|id| {
-		if id.get() == 0 {
-			loom::lazy_static! {
-				static ref NEXT: AtomicUsize = AtomicUsize::new(1);
-			}
-			id.set(NEXT.fetch_add(1, atomic::Ordering::Relaxed) * 2);
-		}
-		id.get()
-	})
+/// A thread's id slot, as the runtime's: its address is the thread's id, even and nonzero.
+#[repr(align(2))]
+struct IdSlot {
+	exited: AtomicBool,
 }
 
-/// The runtime's note that no node names a borrow's holder: none here.
-fn unnamed(status: Status) -> Status {
-	status
+impl IdSlot {
+	fn exited(&self) -> bool {
+		self.exited.load(atomic::Ordering::Acquire)
+	}
+}
+
+/// This thread's slot, as the runtime's: one per thread, never freed.
+fn id_slot() -> &'static IdSlot {
+	loom::thread_local!(static ID: &'static IdSlot = Box::leak(Box::new(IdSlot {
+		exited: AtomicBool::new(false),
+	})));
+	ID.with(|id| *id)
+}
+
+/// The id of the thread a use runs on: the address of its slot, as the runtime's.
+fn thread() -> usize {
+	std::ptr::from_ref(id_slot()).addr()
+}
+
+/// Mark this thread exited, as the runtime's teardown does once what was queued for it ran.
+fn exit() {
+	id_slot().exited.store(true, atomic::Ordering::Release);
 }
 
 /// The id of the thread itself, which none here acts for another as.
 fn os_thread() -> usize {
 	thread()
+}
+
+/// The runtime's note that no node names a borrow's holder: none here.
+fn unnamed(status: Status) -> Status {
+	status
 }
 
 /// loom's thread locals, which it never drops here, as `lend.rs`'s model says.
@@ -328,5 +344,60 @@ fn lent_use_against_reclaim() {
 		// Whichever node it took, no use is left in it.
 		// SAFETY: as above.
 		assert!(unsafe { reused.hold(Use::Exclusive) }.is_ok());
+	});
+}
+
+/// A thread borrows a `&T` of a value that is not `Sync` and a `RefMut` of one that is not
+/// `Send` from an unchanged lender, lends a `&u32` from the `RefMut`, uses the `&T` in its
+/// teardown, then exits, while scans run: the teardown use reads, as the exit is marked after
+/// it; once exited, a scan frees the `&T`'s node, which another value's `RefMut` takes, and
+/// keeps the `RefMut`'s, whose `&u32` stays usable anywhere.
+#[test]
+fn exited_thread_against_reclaim() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let lender = Value::new(7);
+		let (keep, other) = (Value::new(0), Value::new(0));
+		let worker = {
+			let lender = lender.clone();
+			thread::spawn(move || {
+				let lend = Lend::owned(lender.node, false);
+				let ptr = lender.value.with(|value| value.cast());
+				let local = Ref::new_local(ptr, 0, &[lend], false);
+				let m = Ref::new_mut(ptr, 0, &[lend], false);
+				let n = {
+					// SAFETY: no value here is freed, and the referent is the lender's `u64`.
+					let held = unsafe { m.hold(Use::Shared { sync: true }) }.unwrap();
+					Ref::new(ptr, 0, &[held.lends()])
+				};
+				// The thread's teardown, which may use what stays on it, then its exit.
+				// SAFETY: as above.
+				let torn = unsafe { local.hold(Use::Shared { sync: false }) }
+					.map(|_held| lender.value.with(|value| unsafe { *value }));
+				exit();
+				(local, m, n, torn)
+			})
+		};
+		// Scans, as the pool runs out, racing the worker's uses and exit.
+		let node = |r: Ref| r.node.addr() & !lend::TAGS;
+		let mut took = vec![node(keep.lend_mut()), node(other.lend_mut())];
+		let (local, m, n, torn) = worker.join().unwrap();
+		assert_eq!(torn, Ok(7));
+		// Take every node a scan after the exit frees: once more nodes than the pool holds.
+		let spare = Value::new(0);
+		let mut taken = 0;
+		while taken <= refs::made() {
+			took.push(node(spare.lend_mut()));
+			taken += 1;
+		}
+		assert!(took.contains(&node(local)), "the exited thread's `&T` node was reused");
+		assert!(!took.contains(&node(m)), "the `RefMut` that lent was kept");
+		// SAFETY: as above.
+		let used = |r: Ref, sync| unsafe { r.hold(Use::Shared { sync }) }.map(|_held| ());
+		assert_eq!(used(local, false), Err(Status::Outlived));
+		assert_eq!(used(m, true), Err(Status::Outlived));
+		assert_eq!(used(n, true), Ok(()));
 	});
 }

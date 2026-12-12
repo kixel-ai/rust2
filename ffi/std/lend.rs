@@ -280,6 +280,12 @@ impl Node {
 		bump(&self.state, true)
 	}
 
+	/// Whether the value is lent mutably now, which [`Self::touch`] would end.
+	#[inline(always)]
+	pub fn loaned(&self) -> bool {
+		self.state.load(Acquire) & LENT_MUT != 0
+	}
+
 	/// End the value's mutable loan, if any, as a direct use of it does, which holds its lock:
 	/// the state a borrow lent by that use names, or [`Status::Exclusive`] while a use through
 	/// the loan runs.
@@ -314,7 +320,9 @@ impl Node {
 
 /// Move `state` to its next epoch, lent mutably if `lent_mut`, keeping who holds it: what a
 /// borrow lent after names. Whoever bumps holds the node alone, so no use is in progress.
-#[inline]
+/// Out of line: every export changing a value through `&mut` ends with one, and a copy of the
+/// loop in each would grow the module more than the call costs beside its atomics.
+#[inline(never)]
 pub fn bump(state: &AtomicU64, lent_mut: bool) -> u64 {
 	let mut now = state.load(Relaxed);
 	loop {
