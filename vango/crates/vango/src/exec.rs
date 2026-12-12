@@ -122,6 +122,9 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	let mut toolchain = Hasher::new();
 	field(&mut toolchain, session.toolchain.version.as_bytes());
 	field(&mut toolchain, session.toolchain.sysroot.as_os_str().as_encoded_bytes());
+	if let Some(driver) = &session.toolchain.lint_driver {
+		field(&mut toolchain, driver.version.as_bytes());
+	}
 	let context = Ctx {
 		session,
 		cache,

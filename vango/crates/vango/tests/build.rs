@@ -386,3 +386,69 @@ fn refused_commit_keeps_the_local_result() {
 	assert!(String::from_utf8_lossy(&output.stderr).contains("warning:"));
 	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (1, 0, 0));
 }
+
+/// The `clippy-driver` beside the toolchain running the tests.
+fn clippy_driver() -> std::ffi::OsString {
+	std::env::var_os("RUSTC_WORKSPACE_WRAPPER").unwrap_or_else(|| "clippy-driver".into())
+}
+
+#[test]
+fn clippy_warnings_replay_from_the_cache_under_deny() {
+	let harness = Harness::new();
+	// `needless_return` is a clippy lint rustc never reports.
+	fs::write(
+		harness.root.join("helper/src/lib.rs"),
+		"//! Lints only clippy reports.\n\n/// One.\npub fn one() -> u32 {\n\treturn 1;\n}\n",
+	)
+	.unwrap();
+	let build = |deny: bool| {
+		let mut command = harness.command(&["build", "-p", "helper"]);
+		command.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver());
+		if deny {
+			command.env("CARGO_BUILD_WARNINGS", "deny");
+		}
+		command.output().unwrap()
+	};
+	let warned = |output: &Output| String::from_utf8_lossy(&output.stderr).contains("clippy::needless_return");
+
+	// An agent's warn run compiles once and reports the lint.
+	let warn = build(false);
+	assert!(warn.status.success(), "{}", String::from_utf8_lossy(&warn.stderr));
+	assert!(warned(&warn));
+	assert_eq!(Harness::counts(&warn), (0, 0, 1));
+
+	// CI's deny run shares its key: the replayed lint fails it with nothing rebuilt.
+	let deny = build(true);
+	assert!(!deny.status.success());
+	assert!(warned(&deny));
+	assert_eq!(Harness::counts(&deny), (1, 0, 0));
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	let deny = build(true);
+	assert!(!deny.status.success());
+	assert!(warned(&deny));
+	assert_eq!(Harness::counts(&deny), (0, 1, 0));
+
+	// Plain rustc keys apart from clippy and reports nothing.
+	let plain = harness.vango(&["build", "-p", "helper"]);
+	assert!(!warned(&plain));
+	assert_eq!(Harness::counts(&plain), (0, 0, 1));
+}
+
+#[test]
+fn only_clippy_wraps_and_never_in_release() {
+	let harness = Harness::new();
+	let release = harness
+		.command(&["build", "-p", "helper", "--release"])
+		.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
+		.output()
+		.unwrap();
+	assert!(!release.status.success());
+	assert!(String::from_utf8_lossy(&release.stderr).contains("--release"));
+	let other = harness
+		.command(&["build", "-p", "helper"])
+		.env("RUSTC_WORKSPACE_WRAPPER", "/bin/true")
+		.output()
+		.unwrap();
+	assert!(!other.status.success());
+	assert!(String::from_utf8_lossy(&other.stderr).contains("only `clippy-driver`"));
+}

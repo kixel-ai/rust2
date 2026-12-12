@@ -21,6 +21,16 @@ pub struct Toolchain {
 	pub cfg: Vec<Cfg>,
 	pub rustflags: Vec<String>,
 	pub sysroot: PathBuf,
+	/// The workspace members' lint driver, wrapping `rustc`.
+	pub lint_driver: Option<LintDriver>,
+}
+
+/// `clippy-driver`, which Cargo runs as `clippy-driver rustc <args>` for workspace members.
+#[derive(Debug)]
+pub struct LintDriver {
+	pub path: PathBuf,
+	/// `clippy-driver --version`, which keys its lints apart from another release's.
+	pub version: String,
 }
 
 impl Toolchain {
@@ -51,6 +61,13 @@ impl Toolchain {
 		}
 		config.validate_targets(&host, &cfg)?;
 		let sysroot = run(rustc, &["--print", "sysroot"], cwd)?.trim().into();
+		let lint_driver = match &config.lint_driver {
+			Some(path) => Some(LintDriver {
+				version: run(path, &["--version"], cwd)?,
+				path: path.clone(),
+			}),
+			None => None,
+		};
 		Ok(Self {
 			rustc: rustc.to_owned(),
 			rustdoc: config.rustdoc.clone(),
@@ -59,6 +76,7 @@ impl Toolchain {
 			host,
 			cfg,
 			sysroot,
+			lint_driver,
 		})
 	}
 
@@ -93,5 +111,5 @@ fn run(program: &Path, args: &[&str], cwd: &Path) -> Result<String> {
 			String::from_utf8_lossy(&output.stderr)
 		);
 	}
-	String::from_utf8(output.stdout).context("rustc printed non-UTF-8 output")
+	String::from_utf8(output.stdout).with_context(|| format!("{} printed non-UTF-8 output", program.display()))
 }

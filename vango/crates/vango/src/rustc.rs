@@ -254,8 +254,16 @@ pub fn compile(
 	}
 	args.extend_from_slice(flags);
 
+	// Cargo runs the workspace wrapper for members only, passing it `rustc` first.
+	let program = match &session.toolchain.lint_driver {
+		Some(driver) if workspace.is_member(&unit.package) => {
+			args.insert(0, utf8(&session.toolchain.rustc)?.to_owned());
+			driver.path.clone()
+		}
+		_ => session.toolchain.rustc.clone(),
+	};
 	Ok(Invocation {
-		program: session.toolchain.rustc.clone(),
+		program,
 		args,
 		env,
 		cwd: session.workspace.root.clone(),
