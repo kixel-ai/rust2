@@ -335,7 +335,9 @@ pub fn scrub(command: &mut Command) {
 	for (name, _) in std::env::vars() {
 		if name.starts_with("CARGO_PROFILE_")
 			|| name.starts_with("CARGO_PKG_")
-			|| name.starts_with("CARGO_UNSTABLE_") || name == "CARGO_MANIFEST_DIR" {
+			|| name.starts_with("CARGO_UNSTABLE_")
+			|| name == "CARGO_MANIFEST_DIR"
+		{
 			command.env_remove(name);
 		}
 	}
