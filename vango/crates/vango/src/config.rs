@@ -42,6 +42,8 @@ pub struct Config {
 	pub jobs: Option<usize>,
 	pub rustc: PathBuf,
 	pub rustdoc: PathBuf,
+	/// `RUSTC_WORKSPACE_WRAPPER`, which may only name `clippy-driver`.
+	pub lint_driver: Option<PathBuf>,
 	/// `[profile]` tables, overriding the manifest's key by key.
 	pub profiles: Table,
 }
@@ -179,7 +181,18 @@ impl Config {
 		if let Some(value) = var("RUSTDOC").or_else(|| var("CARGO_BUILD_RUSTDOC")) {
 			self.rustdoc = value.into();
 		}
-		for name in ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET"] {
+		if let Some(value) = var("RUSTC_WORKSPACE_WRAPPER").or_else(|| var("CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER")) {
+			let path = PathBuf::from(value);
+			// Another wrapper could write files or change results in ways no key can see.
+			if path.file_stem().and_then(|stem| stem.to_str()) != Some("clippy-driver") {
+				bail!(
+					"vango supports only `clippy-driver` as `RUSTC_WORKSPACE_WRAPPER`, not `{}`",
+					path.display()
+				);
+			}
+			self.lint_driver = Some(path);
+		}
+		for name in ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_TARGET"] {
 			if var(name).is_some() {
 				bail!("vango does not support `{name}`");
 			}
