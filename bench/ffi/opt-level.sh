@@ -67,7 +67,7 @@ case $mode in
         ((fresh > 0 && fresh == total))
         ;;
     export)
-        "${build[@]}" >"$log.build.log" 2>&1
+        row build "${build[@]}"
         # Missing a generated file forces generation even after the phase wrote the same export.
         rm -f ffi/target/export/moq/exports.txt
         row export just ffi moq-write

@@ -1274,8 +1274,8 @@ for each mode. Fill mbx once per level before measuring. The script logs each st
   times the exporter build and the same phase separately. Sum them per trial. The binary
   contained each trial's unique string and all 53 fixture export stamps changed each time.
 - `export` prebuilds the exporter and removes the stand-in's generated `exports.txt` so
-  `just ffi moq-write` regenerates the bindings. All 45 trials passed and produced one
-  byte-identical stand-in export.
+  `just ffi moq-write` regenerates the bindings. Count only the `export` step here.
+  All 45 trials passed and produced byte-identical stand-in exports.
 
 **Keep the generators unoptimized.** Level 0 cut the median rebuild from 75 to 12 CPU
 seconds. That saving alone is 17% of the level 3 warm total. The phase also builds and
