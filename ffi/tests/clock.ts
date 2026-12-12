@@ -4,10 +4,13 @@
 // so a deadline passes only when the script says. Each case is what kio's timers do natively:
 // an accept's deadline ends it with no handshake and no poll after its first, a handshake
 // before it wins and disarms it, and a cancelled accept leaves no timer behind.
+// A queue the caller enters stays the ambient clock across calls, as it would natively, until
+// its guard drops back to the module's own.
 // It runs on Node, Deno, or Bun from beside the binding, with RUST2_WASM naming the module,
 // and prints `ok`.
 
 import * as clock from "./web/index.ts";
+import * as Queue from "./web/Queue.ts";
 import * as std from "@rust2/std";
 
 // Node's globals, which the binding's types leave out.
@@ -133,5 +136,21 @@ await settle();
 check(cancelled.state === "cancelled", `the accept was not cancelled: ${cancelled.state}`);
 check(timers.size === 0, `a timer outlived the cancelled accept: ${armed()}`);
 await advance(10000);
+
+// A queue the caller keeps entered across calls takes the timers armed meanwhile, as its own
+// thread's ambient clock would natively, and once its guard drops, the module's clock serves
+// them again.
+const queue = Queue.new$();
+const entered = Queue.enter(queue);
+const queued = watch(clock.sleep(secs(1)));
+await settle();
+check(Queue.armed(queue) && timers.size === 0, `the caller's queue did not take the sleep: ${armed()}`);
+entered[Symbol.dispose]();
+const own = watch(clock.sleep(secs(1)));
+await settle();
+check(armed().join() === `${now + 1000}`, `the module's clock did not take the sleep: ${armed()}`);
+await advance(1000);
+check(own.state === undefined && queued.state === "pending", `after the module's deadline: ${own.state}, ${queued.state}`);
+queue[Symbol.dispose]();
 
 process.stdout.write("ok\n");

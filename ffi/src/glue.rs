@@ -742,33 +742,23 @@ impl Crate<'_> {
 		self.cargo.facade.name.clone()
 	}
 
+	/// The crate the glue names kio by where the API serves the web and the facade builds
+	/// with kio: the module runs no Tokio reactor for its host timers, so its ambient timers
+	/// arm on the module's own clock, which kio has from 0.7.
+	fn kio(&self) -> Option<String> {
+		self.abi.api.targets.iter().find(|t| *t == crate::web::TARGET)?;
+		match self.cargo.facade.lib == "kio" {
+			true => Some(dependency("kio")),
+			false => self.cargo.crates.contains_key("kio").then(|| reached("kio")),
+		}
+	}
+
 	/// Write the crate into `out`: `Cargo.toml`, `src/`, `include/<prefix>.h`, `.hpp`, and a
 	/// `.hpp` per crate in `include/<prefix>/`,
 	/// `kotlin/<prefix>.kt`, whose JNI functions the crate's `kotlin` feature builds,
 	/// `python/<prefix>.py`, whose CPython extension its `python` feature builds,
 	/// `swift/<prefix>.swift` with the clang module it imports the header through, and
 	/// `go/<prefix>.go`.
-	/// The crate the glue names kio by where the API serves the web and the facade builds
-	/// with a kio that has a clock, from 0.7: the module runs no Tokio reactor for its host
-	/// timers, so its ambient timers arm on the module's own clock.
-	fn kio(&self) -> Option<String> {
-		self.abi.api.targets.iter().find(|t| *t == crate::web::TARGET)?;
-		// Before 0.7, kio had no clock.
-		let clocked = |version: &str| {
-			let mut parts = version.trim_start_matches('=').split('.').map(|p| p.parse::<u64>());
-			!matches!((parts.next(), parts.next()), (Some(Ok(0)), Some(Ok(minor))) if minor < 7)
-		};
-		let facade = &self.cargo.facade;
-		if facade.lib == "kio" {
-			return clocked(&facade.version).then(|| dependency("kio"));
-		}
-		let keys = self.cargo.crates.get("kio")?;
-		let table: toml::Table = toml::from_str(&format!("dependency = {{ {keys} }}")).ok()?;
-		let version = table["dependency"].get("version").and_then(|v| v.as_str());
-		// A path's or git's kio is taken to be current.
-		version.is_none_or(clocked).then(|| reached("kio"))
-	}
-
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
 		// Cargo unifies in what the facade enables in its dependencies.
 		let facade = &self.cargo.facade;

@@ -24,3 +24,27 @@ pub fn accept_armed(timeout: Duration, handshake: Handshake) -> impl Future<Outp
 	let accept = kio::clock::timeout(timeout, handshake);
 	async move { accept.await.is_ok() }
 }
+
+/// A deadline queue of the caller's own, which only `enter` makes the ambient clock.
+pub struct Queue(kio::clock::Deadlines);
+
+/// [`Queue::enter`]'s queue, the ambient clock until this drops, across calls.
+pub struct Entered(#[expect(dead_code, reason = "held for its drop")] kio::clock::Entered);
+
+impl Queue {
+	/// A queue at the ambient clock's instant.
+	#[expect(clippy::new_without_default, reason = "it reads the clock")]
+	pub fn new() -> Self {
+		Self(kio::clock::Deadlines::new(kio::clock::now()))
+	}
+
+	/// Make the queue the ambient clock until the guard drops, as moq's `clock::Deadlines` does.
+	pub fn enter(&self) -> Entered {
+		Entered(self.0.enter())
+	}
+
+	/// Whether a deadline is armed on the queue.
+	pub fn armed(&self) -> bool {
+		self.0.next().is_some()
+	}
+}

@@ -1,12 +1,12 @@
 //! kio's ambient clock in the web module, which runs no Tokio reactor for kio's host timers:
-//! a deadline queue that every call into the module enters, advanced to the host's clock as
-//! each call starts, and JavaScript's one timer, armed for the queue's earliest deadline as
-//! the outermost call returns, which calls back in once it passes.
+//! a deadline queue entered once, as the module's own ambient clock, advanced to the host's
+//! clock as each call into the module starts, and JavaScript's one timer, armed for the
+//! queue's earliest deadline as the outermost call returns, which calls back in once it passes.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 
 use super::kio;
-use kio::clock::{Clock, Deadlines, Instant};
+use kio::clock::{Clock, Deadlines, Entered, Instant};
 
 #[link(wasm_import_module = "rust2")]
 unsafe extern "C" {
@@ -16,15 +16,16 @@ unsafe extern "C" {
 }
 
 struct State {
-	/// The host's clock, captured before the queue was first entered, as nothing else reads
-	/// it then: once entered, kio's `now` reads the queue.
+	/// The host's clock, captured before the queue was entered, as nothing else reads it
+	/// after: kio's `now` reads the queue.
 	host: Clock,
 	deadlines: Deadlines,
+	/// The queue entered for the module's life, beneath any queue Rust enters and keeps
+	/// across calls, as a caller's `Deadlines::enter` does, which drops back to it.
+	_entered: Entered,
 	/// How many calls into the module are running: one, unless Rust called JavaScript,
 	/// which called back in.
 	depth: Cell<usize>,
-	/// The queue entered as the ambient clock, while a call runs.
-	entered: RefCell<Option<kio::clock::Entered>>,
 	/// The deadline JavaScript's timer is armed for, if any.
 	armed: Cell<Option<Instant>>,
 }
@@ -32,30 +33,29 @@ struct State {
 thread_local! {
 	static STATE: State = {
 		let host = Clock::current();
+		let deadlines = Deadlines::new(host.now());
 		State {
-			deadlines: Deadlines::new(host.now()),
+			_entered: deadlines.enter(),
+			deadlines,
 			host,
 			depth: Cell::new(0),
-			entered: RefCell::new(None),
 			armed: Cell::new(None),
 		}
 	};
 }
 
-/// A call into the module, during which kio's ambient clock is the queue.
+/// A call into the module.
 pub(crate) struct Call(());
 
-/// Start a call into the module: advance the queue to the host's clock, firing what is
-/// due, and enter it unless an outer call has. A call Rust makes on the way, into
-/// JavaScript and back, enters nothing, so a queue Rust entered meanwhile stays the
-/// ambient clock, as it would natively.
+/// Start a call into the module, advancing the queue to the host's clock, which fires what
+/// is due, unless an outer call runs: a call Rust makes into JavaScript and back sees the
+/// outer call's instant.
 pub(crate) fn enter() -> Call {
 	STATE.with(|state| {
-		state.deadlines.advance(state.host.now());
 		let depth = state.depth.get();
 		state.depth.set(depth + 1);
 		if depth == 0 {
-			*state.entered.borrow_mut() = Some(state.deadlines.enter());
+			state.deadlines.advance(state.host.now());
 		}
 	});
 	Call(())
@@ -69,7 +69,6 @@ impl Drop for Call {
 			if depth != 0 {
 				return;
 			}
-			drop(state.entered.borrow_mut().take());
 			// What the call armed or disarmed, JavaScript's timer follows.
 			let next = state.deadlines.next();
 			if next == state.armed.get() {
@@ -77,7 +76,7 @@ impl Drop for Call {
 			}
 			state.armed.set(next);
 			let ms = match next {
-				Some(at) => at.saturating_duration_since(state.deadlines.now()).as_secs_f64() * 1e3,
+				Some(at) => at.saturating_duration_since(state.host.now()).as_secs_f64() * 1e3,
 				None => -1.0,
 			};
 			// SAFETY: JavaScript implements it, calling nothing of Rust's.
