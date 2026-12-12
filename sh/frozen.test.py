@@ -94,6 +94,32 @@ class FrozenTests(unittest.TestCase):
         self.git("branch", "-f", "release", "empty")
         self.assertPasses()
 
+    def test_a_workspace_member_compares_with_release_alone(self):
+        # A member of the repository's workspace, which names it, with no lockfile of its own:
+        # release's copy packages without the rest of the workspace.
+        (self.repo / "Cargo.toml").write_text('[workspace]\nmembers = ["probe"]\nresolver = "3"\n', newline="\n")
+        manifest = MANIFEST.format("0.3.0").replace("\n\n[workspace]\n", '\nworkspace = ".."\n')
+        (self.repo / "probe" / "Cargo.toml").write_text(manifest, newline="\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "member")
+        self.git("branch", "-f", "release")
+        self.assertPasses()
+        self.write(lib="pub fn f() { /* changed */ }\n")
+        self.assertRefuses(r"probe changes src/lib\.rs under 0\.3\.0")
+
+    def test_a_moved_crate_compares_with_where_release_holds_it(self):
+        (self.repo / "moved").mkdir()
+        self.git("mv", "probe", "moved/probe")
+        self.git("commit", "-q", "-m", "moved")
+        result = subprocess.run([sys.executable, "-I", "sh/frozen.py", "release", "moved/probe"], cwd=self.repo,
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (self.repo / "moved" / "probe" / "src" / "lib.rs").write_text("pub fn f() { /* changed */ }\n")
+        result = subprocess.run([sys.executable, "-I", "sh/frozen.py", "release", "moved/probe"], cwd=self.repo,
+                                env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"moved/probe changes src/lib\.rs under 0\.3\.0")
+
     def test_a_missing_release_fails(self):
         self.assertRefuses(r"origin/release names no commit", "origin/release")
 

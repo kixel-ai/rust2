@@ -1,17 +1,13 @@
-# The nightly workspace: every crate that links rustc's internals, rust2's drivers, on
-# rust-toolchain.toml's nightly, with the integration tests of rust2-ffi and rust2-ts, packages
-# apart from their driver so an edit to it rebuilds none of them. One lockfile, so a change to
-# the driver front end reaches each driver as one graph. Their fixtures, ffi/fixtures and
-# ts/fixtures, are workspaces of their own on the same nightly, so a fixture's manifest reaches
-# only its module; rust2-std and vango are workspaces of their own on stable.
+# The stable workspace, on rust-toolchain.toml's stable beside this file: every crate that builds
+# without rustc's internals, under one lockfile. The drivers, which link them, are nightly/'s
+# workspace, on its own toolchain; the fixtures under ffi/ and nightly/ts are workspaces of
+# their own.
 [workspace]
-members = ["driver", "driver/lite", "ffi", "ffi/extract", "ffi/ir", "ffi/tests", "ts", "ts/tests"]
+members = ["ffi/ir", "ffi/std", "release", "step", "vango/crates/vango", "vango/crates/vango-cache", "vango/crates/vangod"]
+# rust2-ffi and its tests live under ffi/ but belong to nightly/'s workspace, which their
+# manifests name.
+exclude = ["ffi", "nightly"]
 resolver = "3"
-
-# Mounted by `#[path]` into a copy of an export, which cargo-shear does not follow. Here, as
-# both rust2-ffi and rust2-ffi-tests, whose directory is inside rust2-ffi's, would report them.
-[workspace.metadata.cargo-shear]
-ignored-paths = ["ffi/tests/miri/*.rs"]
 
 [workspace.package]
 edition = "2024"
@@ -21,26 +17,3 @@ repository = "https://github.com/kixel-ai/rust2"
 [workspace.lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.
 allow_attributes_without_reason = "warn"
-
-# Optimize the shared front end, collection and IR. Leave rust2-ffi's generators at the
-# dev default of 0. Compared with 3, that saves 64 CPU seconds per edit and costs 3.6 per
-# fresh moq export (medians of five trials in bench/ffi/README.md, "The export's cache").
-[profile.dev.package.rust2-driver]
-opt-level = 3
-
-[profile.dev.package.rust2-extract]
-opt-level = 3
-
-[profile.dev.package.rust2-ir]
-opt-level = 3
-
-# The loom models spend their time in loom's scheduler: optimized, the slowest takes about
-# 4 seconds here rather than 20, which keeps it well inside its bound on a hosted runner
-# beside the fixtures' builds and the coverage job's strace. rust2-ffi-tests, which holds the
-# models and the runtime code they run, stays unoptimized: on the nightly, an edit to
-# fixtures.rs rebuilds in 3 CPU seconds rather than 32 at opt-level 1 and 48 at 3, while the
-# models take 21 CPU seconds in all rather than 17, their slowest still about 4 (medians of 5
-# alternating trials, bench/ffi/tests_opt_level.py). The warm ffi test phase moved within its
-# run-to-run noise (kixel-ai/rust2#1615).
-[profile.dev.package.loom]
-opt-level = 3

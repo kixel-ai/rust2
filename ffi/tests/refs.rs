@@ -1,9 +1,9 @@
-//! `Ref` and `RefMut` as the runtime, `runtime/std/refs.rs`, checks them: each test runs a
+//! `Ref` and `RefMut` as the runtime, `std/refs.rs`, checks them: each test runs a
 //! binding's sequence of calls through the glue's steps and checks the runtime accepts what
 //! Rust's borrow checker accepts and fails, with `Outlived` or a lock's status, where it
 //! refuses. The Rust program each mirrors is in its comment.
 
-#[path = "../runtime/std/lib.rs"]
+#[path = "../std/lib.rs"]
 #[allow(dead_code, unused_imports, reason = "the test drives the borrows alone")]
 #[allow(
 	clippy::all,

@@ -20,7 +20,7 @@ Do not add a second import parser, a codec implementation or a moq dependency.
 The existing web-codecs quest still owns translating its encoder and decoder
 wrappers from source.
 
-Exercise a caller in the [encoder fixture](/ts/fixtures/encoder/Cargo.toml)
+Exercise a caller in the [encoder fixture](/nightly/ts/fixtures/encoder/Cargo.toml)
 using the same scripted chunks in translated JS and Rust via wasm-bindgen.
 Compare key/delta kind, signed timestamp, optional duration, byte length,
 payload, destination offsets and short-buffer exceptions. Check JS identity

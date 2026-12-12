@@ -12,7 +12,7 @@ the kio and moq-net suites with and without `fast` and compares identical traces
 Reject reimplementing private storage in the translator or simulating epochs
 in JS. The fast build retains the proved lock-free log and raw segment.
 
-Advance the [model fixture](/ts/fixtures/model/Cargo.toml) and lockfile to
+Advance the [model fixture](/nightly/ts/fixtures/model/Cargo.toml) and lockfile to
 the landed revision with [explicit IDs](https://github.com/moq-dev/moq/pull/10624)
 and safe storage. Set `default-features = false` on moq-net and on the matching
 direct kio dependency. Check the resolved normal graph for both fixture targets,

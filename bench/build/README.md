@@ -238,7 +238,7 @@ Rows give a cold run, then the median of three edits, as wall seconds / CPU seco
   rustd skips a test whose reachable code did not change and runs each test it does run in a process of its own: after the marker no test reaches it runs none (a lower bound), and after the async edit it runs those that reach it, which print the new marker 10 times as cargo's run does, for a third more CPU than cargo's incremental rebuild and run.
 - **rust2-ir and rust2-release:** rustd costs more CPU than cargo.
   rust2-ir's edits cost 11 to 17 CPU-s against cargo's 0.7 to 1.1; every rust2-release test runs the edited `run`, and a process per test costs more than libtest's threads (cargo's unchanged run took 99 CPU-s), while the daemon spends 2 to 4 CPU-s compiling.
-  rust2-ir is a member of the nightly workspace, whose drivers need a nightly's `rustc_private` crates on a toolchain rustd does not run on, so it was measured alone.
+  Both crates now belong to the stable workspace. The replay still measures each in isolation, using the stable lockfile's versions.
 - **Cost:** a cold daemon load took 52 to 424 CPU-s, the store grew to 6.6 GB over these runs (8 GiB by default, under `~/.cache/rustd`), and each daemon idles for 30 minutes after its last build.
   The daemon's log shows splices of 0.5 to 205 ms against full links of 27 ms to 2.1 s.
 

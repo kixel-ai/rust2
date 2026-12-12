@@ -12,7 +12,7 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ reframe the WASM 
 
 - Implement a realistic browser pipeline workload (and deterministic headless-Chromium/Firefox harness) exercising frequent JS/Web-API object, `Uint8Array`, and `Promise` crossings across thin Rust state-machine/framing glue.
 - Measure all three routes (`rust2-ts` simplified, `rust2-wasm`, and hand-written TypeScript) on end-to-end frame latency, CPU time, cold start, and shipped Brotli bytes.
-- Record the results in `bench/ffi/README.md` / `ts/README.md` so [m2/wasm](/quest/m2/wasm/README.md) settles crate-split guidance on realistic workloads.
+- Record the results in `bench/ffi/README.md` / `nightly/ts/README.md` so [m2/wasm](/quest/m2/wasm/README.md) settles crate-split guidance on realistic workloads.
 
 ## Required
 

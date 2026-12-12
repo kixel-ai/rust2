@@ -2,7 +2,7 @@
 
 ## Goal
 
-[rust2-ts](/ts/README.md) translates `moq-net`'s model layer, including the safe
+[rust2-ts](/nightly/ts/README.md) translates `moq-net`'s model layer, including the safe
 `kio` and `kixel-net` paths, with a differential harness
 and `frames.ts` workload, without regressing native Rust hot-path performance in `kio::log`
 or `moq_net::model::frame::Segment`.
@@ -16,7 +16,7 @@ layout mappings and compiler-supplied replacement bodies.
 - Keep the codec canary green, inline `Path`, wide `u128`, `SmallVec` as
   `rs.Vec` and supported pointer identity as JS identity. Check the epic's
   dependency inventory against the actual reachable graph.
-- Make a rust2 fixture facade re-export the full `ts/moq/model.toml` root set.
+- Make a rust2 fixture facade re-export the full `nightly/ts/moq/model.toml` root set.
   Cover both endpoints of origin, broadcast, track, group, frame and bandwidth,
   plus `cache::Pool`, `broadcast::Tracks` and `Timestamp`. Preserve
   all methods and impls the roots select. Reuse the facade if

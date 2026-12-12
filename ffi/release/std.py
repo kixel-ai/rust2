@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 
 REPO = Path(__file__).resolve().parent.parent.parent
-CRATE = REPO / "ffi" / "runtime" / "std"
+CRATE = REPO / "ffi" / "std"
 NAME = "rust2-std"
 # What cargo writes into a package beside the crate's own files: a normalized manifest, whose
 # text depends on cargo's version, a lockfile, which depends on when it resolved, and the
@@ -97,31 +97,64 @@ def local():
 
 def released(ref):
     """The files the crate packages as written at git ref `ref`, by path, as `local` names them."""
-    prefix = CRATE.relative_to(REPO).as_posix() + "/"
+    prefix = held(ref) + "/"
     listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "--", prefix], cwd=REPO,
                              capture_output=True, text=True, check=True).stdout
     names = (path.removeprefix(prefix) for path in listing.splitlines())
     return {name: at(ref, name) for name in names if ours(name)}
 
 
+def git(*args):
+    """git's output in bytes, run in the repository, failing with its error."""
+    result = subprocess.run(["git", *args], cwd=REPO, capture_output=True)
+    if result.returncode:
+        raise SystemExit(f"git {' '.join(args)}: {result.stderr.decode().strip()}")
+    return result.stdout
+
+
+def held(ref):
+    """The crate's directory at git ref `ref`, relative to the repository: the checkout's, or,
+    known by its name, where `ref` held it before a move; the checkout's if `ref` lacks it."""
+    path = CRATE.relative_to(REPO).as_posix()
+    if git("ls-tree", ref, "--", f"{path}/Cargo.toml"):
+        return path
+    # Attributes from `ref` too, so the lookup reads nothing of the checkout.
+    listed = subprocess.run(["git", f"--attr-source={ref}", "grep", "-l", "-E", f'^name = "{NAME}"$', ref, "--",
+                             "*Cargo.toml"], cwd=REPO, capture_output=True, text=True)
+    if listed.returncode not in (0, 1):
+        raise SystemExit(f"git grep: {listed.stderr.strip()}")
+    found = [line.split(":", 1)[1] for line in listed.stdout.splitlines()
+             if tomllib.loads(git("show", line).decode()).get("package", {}).get("name") == NAME]
+    if len(found) > 1:
+        raise SystemExit(f"{ref} holds {NAME} at {', '.join(found)}")
+    return found[0].removesuffix("/Cargo.toml") if found else path
+
+
 def at(ref, name):
     """The bytes of the crate's file `name` at git ref `ref`, or None if ref lacks it; a ref that
     names no commit fails, as every version would otherwise pass as unreleased."""
-    repo = REPO
-    path = (CRATE / name).relative_to(repo).as_posix()
-
-    def git(*args):
-        result = subprocess.run(["git", *args], cwd=repo, capture_output=True)
-        if result.returncode:
-            raise SystemExit(f"git {' '.join(args)}: {result.stderr.decode().strip()}")
-        return result.stdout
-
-    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=repo,
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=REPO,
                       capture_output=True).returncode:
         raise SystemExit(f"{ref} names no commit")
+    path = f"{held(ref)}/{name}"
     if not git("ls-tree", ref, "--", path):
         return None
     return git("show", f"{ref}:{path}")
+
+
+def materialize(files, root):
+    """Write the crate's `files`, by path, at its place in the repository under `root`, beside a
+    workspace of it alone where the repository's stands, which a member's manifest may name, and
+    return its directory: a crate with a workspace of its own ignores it."""
+    relative = CRATE.relative_to(REPO).as_posix()
+    crate = Path(root) / relative
+    for path, body in files.items():
+        (crate / path).parent.mkdir(parents=True, exist_ok=True)
+        (crate / path).write_bytes(body)
+    (Path(root) / "Cargo.toml").write_text(f'[workspace]\nmembers = ["{relative}"]\nresolver = "3"\n')
+    # A copy used as the checkout for semver checks needs the same rustdoc and target libraries.
+    (Path(root) / "rust-toolchain.toml").write_bytes((REPO / "rust-toolchain.toml").read_bytes())
+    return crate
 
 
 def version_of(manifest):
@@ -164,9 +197,7 @@ def api(baseline, holder):
     env = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(
         flag for flag in (caller, "--cap-lints=warn", "-Awarnings") if flag)}
     with tempfile.TemporaryDirectory() as root:
-        for path, body in baseline.items():
-            (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
-            (Path(root) / path).write_bytes(body)
+        root = materialize(baseline, root)
 
         def check(target, features):
             # From the crate's directory, so rustup builds with its own toolchain's rustdoc.

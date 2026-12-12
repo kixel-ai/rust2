@@ -20,7 +20,7 @@ and keep each subsequent call synchronous. Maintain one stream per Rust owner,
 copy only the input and produced output across the boundary, preserve full-width
 totals, reset on the Rust reset and release on drop. Reject unsupported backend,
 feature or API combinations at the Rust call span. Document this explicit
-dependency in [the translator guide](/ts/README.md) when it ships.
+dependency in [the translator guide](/nightly/ts/README.md) when it ships.
 
 Leave [moq's framing](https://github.com/moq-dev/moq/blob/a2091991cea45431abed0babce86ae81fe0d4070/rs/moq-net/src/model/flate.rs),
 marker removal and restoration, size bounds and error handling in the translated

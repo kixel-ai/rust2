@@ -2,7 +2,7 @@
 
 ## Goal
 
-[rust2-ts](/ts/README.md) translates the safe build of `moq-net`'s model, including
+[rust2-ts](/nightly/ts/README.md) translates the safe build of `moq-net`'s model, including
 compressed tracks. Compare its public API with `rust2-wasm` on the same model
 cases while preserving native hot-path performance.
 
@@ -40,7 +40,7 @@ A manifest entry alone says nothing about which bodies translate.
 | --- | --- |
 | `moq-net`, `kio`, `kixel-net` | Translate safe source, including inline `Path` and the safe log and segment. Gate unsafe implementations and the log's `crossbeam-epoch` dependency behind `fast`. |
 | `core`, `alloc`, `std` | Use the runtime's checked operations, including synchronization, time and collections. |
-| `bytes`, `hashbrown` (including its hasher), `smallvec`, `arrayvec` | Use [stock safe API mappings](/ts/src/lower/stock.rs) for byte owners, tables, `SmallVec` and `ArrayString`. The model's `ArrayVec` batches need test, fuzz or async features. |
+| `bytes`, `hashbrown` (including its hasher), `smallvec`, `arrayvec` | Use [stock safe API mappings](/nightly/ts/src/lower/stock.rs) for byte owners, tables, `SmallVec` and `ArrayString`. The model's `ArrayVec` batches need test, fuzz or async features. |
 | `rangemap`, `slab` | Translate range maps and sets from safe source over mapped B-trees. Model slots are now local safe Rust. Only the async priority queue uses `slab` directly. |
 | `rand`, `rand_core`, `getrandom`, `tracing` and `tracing-core` | Use stock RNG and subscriber-free tracing semantics. Check reached calls, including enablement and lazy arguments. |
 | `serde`, `serde_core`, `thiserror`, `num_enum`, `kio-macros` and derives | Check reached safe code after expansion. Proc macros run on the build host. |

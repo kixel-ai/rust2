@@ -1,4 +1,4 @@
-//! A model check of the runtime's borrows C holds, `runtime/std/refs.rs`, under loom. A use of
+//! A model check of the runtime's borrows C holds, `std/refs.rs`, under loom. A use of
 //! a `RefMut` reads its node while its lender moves on, a scan frees it, and a new `RefMut` of
 //! another value takes it: the use holds what the node named only while it stood, and never
 //! the new one in its place. And a use through a value's `&mut` loan races a direct use of the
@@ -111,13 +111,13 @@ fn table() -> &'static borrow::Table<'static> {
 	*TABLE
 }
 
-#[path = "../runtime/std/borrow.rs"]
+#[path = "../std/borrow.rs"]
 #[allow(dead_code, reason = "the model drives part of what the runtime uses")]
 mod borrow;
-#[path = "../runtime/std/lend.rs"]
+#[path = "../std/lend.rs"]
 #[allow(dead_code, reason = "the model drives part of what the runtime uses")]
 mod lend;
-#[path = "../runtime/std/refs.rs"]
+#[path = "../std/refs.rs"]
 #[allow(dead_code, reason = "the model drives part of what the runtime uses")]
 mod refs;
 #[path = "loom/verdict.rs"]
