@@ -116,11 +116,11 @@ class SelectTests(unittest.TestCase):
         for paths, expected in (
             (["nightly/ts/src/lib.rs"], ["lint", "quest", "ts"]),
             (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
-            (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
-            (["ffi/std/lib.rs"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/std/lib.rs"], ["lint", "quest", "package", "ffi", "ts"]),
             (["ffi/pack/src/web.rs"], ["lint", "quest", "package", "ffi"]),
             # The drivers build the stable workspace's rust2-ir and rust2-step by path.
-            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi"]),
+            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "ffi", "ts"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
@@ -141,10 +141,10 @@ class SelectTests(unittest.TestCase):
             (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "ffi"]),
             (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "ffi"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi"]),
-            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi"]),
-            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi", "ts"]),
+            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi", "ts"]),
+            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi", "ts"]),
             (["nightly/ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
             with self.subTest(paths=paths):
@@ -184,16 +184,18 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE])
-        # rust2-std and rust2-pack are under ffi/, whose package fingerprints them, but no driver loads them.
-        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml"):
-            with self.subTest(path=path):
-                self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
-                self.reset()
+        # rust2-std is under ffi/, whose package fingerprints it, and ts's WASM module builds on it.
+        self.change("ffi/std/Cargo.toml")
+        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "ts"])
+        self.reset()
+        # rust2-pack is under ffi/ too, but neither a driver nor ts's WASM module loads it.
+        self.change("ffi/pack/Cargo.toml")
+        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
+        self.reset()
         for path, expected in (
             ("vango/crates/vangod/tests/new.rs", STABLE),
             ("release/src/bin/tool.rs", STABLE),
-            ("ffi/std/README.md", [*STABLE, "ffi"]),
+            ("ffi/std/README.md", [*STABLE, "ffi", "ts"]),
             ("ffi/pack/tests/new.rs", [*STABLE, "ffi"]),
         ):
             with self.subTest(path=path):
@@ -283,8 +285,8 @@ class SelectTests(unittest.TestCase):
 
     def test_paths_take_a_status(self):
         for line, expected in (
-            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
-            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi"]),
+            ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi", "ts"]),
+            ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi", "ts"]),
             ("A\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
             ("D\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "ts"]),
         ):

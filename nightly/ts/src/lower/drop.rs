@@ -57,6 +57,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					| Std::Bytes
 					| Std::BytesMut
 					| Std::Sync
+					| Std::Flate
 					| Std::JsClosure,
 				) => true,
 				Some(
@@ -198,7 +199,14 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			ty::Adt(adt, args) => match Std::of(self.tcx, adt.did()) {
 				// Each drops by what it was given, or a `Weak` or a `BytesMut` by its own count.
 				Some(
-					Std::Waker | Std::PollFn | Std::Ready | Std::Weak | Std::BytesMut | Std::Sync | Std::JsClosure,
+					Std::Waker
+					| Std::PollFn
+					| Std::Ready
+					| Std::Weak
+					| Std::BytesMut
+					| Std::Sync
+					| Std::Flate
+					| Std::JsClosure,
 				) => true,
 				Some(
 					Std::Arc
@@ -366,6 +374,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				| Std::OnceLock
 				| Std::BytesMut
 				| Std::Sync
+				| Std::Flate
 				| Std::JsClosure,
 			) => true,
 			Some(_) => false,

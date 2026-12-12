@@ -46,11 +46,13 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	// cargo runs elsewhere, and empty for none. The wrapper's version names it, so cargo
 	// must not cache that version by the executables alone, and must hash all of it into
 	// `-C metadata`, which on a nightly it does only with `-Zseparate-nightlies`.
+	let flate = flate()?;
 	let mut env = vec![
 		(config::env::CONFIG, args.config.as_os_str()),
 		output,
 		("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true".as_ref()),
 		(config::env::SYSROOT, sysroot.as_deref().unwrap_or("").as_ref()),
+		(config::env::FLATE, flate.as_os_str()),
 		("CARGO_CACHE_RUSTC_INFO", "0".as_ref()),
 		("CARGO_UNSTABLE_SEPARATE_NIGHTLIES", "true".as_ref()),
 	];
@@ -98,6 +100,17 @@ fn profile_args(std: bool) -> Vec<String> {
 		args.extend(["--config".to_string(), line.to_string()]);
 	}
 	args
+}
+
+/// The directory [`config::env::FLATE`] names, absolute for the wrapper, which cargo runs
+/// elsewhere, or empty for none.
+fn flate() -> Result<std::path::PathBuf, String> {
+	match std::env::var_os(config::env::FLATE) {
+		Some(dir) if !dir.is_empty() => {
+			std::path::absolute(dir).map_err(|err| format!("resolving {}: {err}", config::env::FLATE))
+		}
+		_ => Ok(Default::default()),
+	}
 }
 
 /// The sysroot of std checked with [`PROFILE`] for [`TARGET`], which rustc takes for the
