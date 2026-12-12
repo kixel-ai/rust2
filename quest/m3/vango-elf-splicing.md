@@ -4,11 +4,11 @@
 
 On body-only edits to workspace crates (including hub crates like `moq-net` on stock stable `rustc 1.98.1`), `vango` bypasses downstream crate rebuilds and `lld` linking by recompiling only the edited crate incrementally and splicing its dirty `.rcgu.o` code directly into the already-linked ELF executable (`moq-relay` or unified test binaries) in milliseconds, lifting `DioxusLabs/rustd`'s MIT/Apache-2.0 `splice.rs` as [its spike](/bench/build/README.md#rustd) recommends, and falling back loudly on any structural/ABI edit.
 
-Non-goals: nightly `rustc_private` 1-function surgical overlays (split to [vango-surgical-overlay](/quest/m2/vango-surgical-overlay.md)), `.rmeta` early cutoff (owned by [relink](/quest/m3/relink.md) and [fork](/quest/m4/fork.md)), silent miscompiles, forking `rustc`, or replacing full links on CI merge gates.
+Non-goals: nightly `rustc_private` 1-function surgical overlays (split to [vango-surgical-overlay](/quest/m3/vango-surgical-overlay.md)), `.rmeta` early cutoff (owned by [relink](/quest/m3/relink.md) and [fork](/quest/m4/fork.md)), silent miscompiles, forking `rustc`, or replacing full links on CI merge gates.
 
 ## Plan
 
-Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ move ELF splicing out of `m1/vango/` into `m2`, drop duplicate Track C (which created a cycle with [fork.md](/quest/m4/fork.md) and duplicated [relink.md](/quest/m3/relink.md)), split nightly Track B into [vango-surgical-overlay](/quest/m2/vango-surgical-overlay.md), and require the rustd spike so `splice.rs` reuse is settled before writing a splicer from scratch.
+Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ move ELF splicing out of `m1/vango/` into `m2`, drop duplicate Track C (which created a cycle with [fork.md](/quest/m4/fork.md) and duplicated [relink.md](/quest/m3/relink.md)), split nightly Track B into [vango-surgical-overlay](/quest/m3/vango-surgical-overlay.md), and require the rustd spike so `splice.rs` reuse is settled before writing a splicer from scratch.
 
 Grounded in the 2026-12-09 live prototype on stock stable `rustc 1.98.1` (`hub -> app`, `35.4 ms` incremental compile + `19.1 ms` Python / ~1-2 ms Rust splice; realistic ceiling on `moq-net` is ~2.5-3x by skipping 6-8 downstream crates and linking):
 
@@ -30,7 +30,7 @@ Grounded in the 2026-12-09 live prototype on stock stable `rustc 1.98.1` (`hub -
 
 ## Related
 
-- [Nightly surgical 1-function overlay splicing in vango](/quest/m2/vango-surgical-overlay.md) - Track B plugging into this ELF splicer
+- [Nightly surgical 1-function overlay splicing in vango](/quest/m3/vango-surgical-overlay.md) - Track B plugging into this ELF splicer
 - [Canonical-mount seeded incremental across local worktrees in vango](/quest/m1/vango/seeded-incremental.md) - ensures the edited crate compiles incrementally even on a fresh worktree
 - [Relink without rebuilding](/quest/m3/relink.md) - tracks upstream rustc/cargo `.rmeta` early cutoff
 - [Waiting: a rustc fork](/quest/m4/fork.md) - records rustc-side cutoff evidence

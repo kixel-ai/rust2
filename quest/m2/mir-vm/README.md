@@ -20,7 +20,7 @@ Settled with the maintainer on 2026-12-09 in the post-`#1554` reconciliation `/q
 
 Settled with the maintainer on 2026-12-09 in the post-PR `#1554` to `#1559` consolidation `/quest-plan`:
 
-- ✅ **Keep `mir-vm` pure/sync without hybrid native `.so` or MIR-to-Cranelift JIT:** keep `driver/vm`'s generational slot-arena strictly pure/sync and let [vango's ELF splicer](/quest/m2/vango-elf-splicing.md) handle `unsafe`, FFI, `tokio`, and heavy-loop suites natively with zero ABI boundary (rejected: adding an opt-in hybrid `libdeps_3p.so` FFI bridge or in-process `cranelift-jit` inside `driver/vm`).
+- ✅ **Keep `mir-vm` pure/sync without hybrid native `.so` or MIR-to-Cranelift JIT:** keep `driver/vm`'s generational slot-arena strictly pure/sync and let [vango's ELF splicer](/quest/m3/vango-elf-splicing.md) handle `unsafe`, FFI, `tokio`, and heavy-loop suites natively with zero ABI boundary (rejected: adding an opt-in hybrid `libdeps_3p.so` FFI bridge or in-process `cranelift-jit` inside `driver/vm`).
 
 Spike baseline (2026-12-09, `nightly-2026-11-12`, `perf stat -e instructions:u` + `user+sys` CPU):
 
@@ -32,6 +32,7 @@ Spike baseline (2026-12-09, `nightly-2026-11-12`, `perf stat -e instructions:u` 
 ## Related
 
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - companion Cargo replacement and workspace DAG that this MIR VM plugs into
+- [Spike persistent frontend daemon](/quest/m3/mir-vm-persistent-frontend.md) - Stage 2 persistent frontend spike deferred to `m3` pending post-`m1` `vango` and Stage 1 measurements
 - [Build-speed benchmark](/bench/build/README.md) - shared corpus and harness where Stage 1 adds `mir-vm` variants
 - [Relink without rebuilding](/quest/m3/relink.md) - upstream rustc/cargo early cutoff work
 - [Waiting: a rustc fork](/quest/m4/fork.md) - fork ledger (`mir-vm` runs on stock nightly `rustc_driver` and adds no fork requirement)

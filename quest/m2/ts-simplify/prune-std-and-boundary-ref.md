@@ -19,5 +19,6 @@ Implementation and verification:
 
 ## Required
 
+- [Benchmark rust2-ts vs rust2-wasm on DOM and Web-API boundary pipelines](/quest/m1/wasm/dom-boundary-bench.md) - measures real browser boundary pipelines before wiring `@rust2/std` crate boundaries in `rust2-ts`
 - [TypeScript 7.0 native surface](/quest/m1/ffi-native-surfaces/ts.md) - defines `@rust2/std`'s `Ref`/`RefMut`/`Owned`, `ScopedRef`, `ReadonlyBytes`, and smart-constructor boundary contract
 - [Core Web Platform and TypeScript boundary ergonomics](/quest/m1/web/ts-platform-ergonomics.md) - defines `std.Call.withSignal` and transferable `Uint8Array<ArrayBuffer>`

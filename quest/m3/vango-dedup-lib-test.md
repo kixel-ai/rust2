@@ -22,6 +22,6 @@ Non-goals: carrying a `rustc` fork for `-Z test-rlib` ([fork ledger](/quest/m4/f
 
 ## Related
 
-- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m2/vango-elf-splicing.md) - shares the reusable `extern_queries` private-visibility overlay engine for 1-function surgical hot-splicing
+- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m3/vango-elf-splicing.md) - shares the reusable `extern_queries` private-visibility overlay engine for 1-function surgical hot-splicing
 - [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - dispatches dual-entry bins and overlay targets via the launch table
 - [Waiting: a rustc fork](/quest/m4/fork.md) - records why `-Z test-rlib` is rejected for crates whose `cfg(test)` alters behavior
