@@ -83,7 +83,6 @@ const TAKEN: &[&str] = &[
 	"_distinct",
 	"_hashset",
 	"_hashmap",
-	"_enumerate",
 	"_seq",
 	"_map",
 	"_opt",
@@ -167,7 +166,6 @@ const IMPORTS: &str = "\
 	from builtins import bytearray as _bytearray\n\
 	from builtins import bytes as _bytes\n\
 	from builtins import dict as _dict\n\
-	from builtins import enumerate as _enumerate\n\
 	from builtins import float as _float\n\
 	from builtins import int as _int\n\
 	from builtins import isinstance as _isinstance\n\
@@ -197,7 +195,7 @@ const UNORDERED: &[(&str, &[&str], &str)] = &[
 		"def _distinct(a: _typing.Sequence[_T], same: _typing.Callable[[_T, _T], _bool], /) -> _list[_T]:\n\
 		\t\"\"\"a's items, each of a repeat only its last, as Rust builds a hash collection of them.\"\"\"\n\
 		\txs = _list(a)\n\
-		\treturn [x for i, x in _enumerate(xs) if not _any(same(x, y) for y in xs[i + 1 :])]\n\n\n",
+		\treturn [xs[i] for i in _range(_len(xs)) if not _any(same(xs[i], y) for y in xs[i + 1 :])]\n\n\n",
 	),
 	(
 		"_hashset",
