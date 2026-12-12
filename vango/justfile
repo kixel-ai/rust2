@@ -8,7 +8,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(require("clippy-driver"))
-packages := "-p vango -p vango-cache -p vangod"
+packages := "-p vango -p vango-cache -p vango-shim -p vangod"
 
 default:
     @just --list
@@ -19,11 +19,11 @@ check: lint
 # Apply formatters without changing program behavior.
 fix:
     cargo fmt {{ packages }}
-    cargo sort --no-format crates/vango crates/vango-cache crates/vangod
+    cargo sort --no-format crates/vango crates/vango-cache crates/vango-shim crates/vangod
 
 lint:
     cargo fmt {{ packages }} --check
-    cargo sort --check --no-format crates/vango crates/vango-cache crates/vangod
+    cargo sort --check --no-format crates/vango crates/vango-cache crates/vango-shim crates/vangod
 
 [positional-arguments]
 test *args:

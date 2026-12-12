@@ -79,7 +79,7 @@ async function within<T>(promise: Promise<T>, what: string): Promise<T> {
 class CountLog implements Log {
 	lines = 0;
 	closes = 0;
-	log(_level: number, _line: string): boolean {
+	log(_level: number, _line: std.Str): boolean {
 		this.lines++;
 		return true;
 	}
@@ -99,7 +99,7 @@ async function threads(): Promise<void> {
 	// A call refused before it reached Rust gives Rust no implementation, so none keeps a
 	// token and the next call runs on JavaScript's thread, as the first did.
 	ok(api.onFirstThread(), "the first call runs on JavaScript's thread");
-	const disposed = Counter.new$("c", 0);
+	const disposed = Counter.new$(std.str("c"), 0);
 	disposed[Symbol.dispose]();
 	let refused = false;
 	try {
@@ -111,7 +111,7 @@ async function threads(): Promise<void> {
 	ok(api.onFirstThread(), "a call after a refused one runs on JavaScript's thread");
 
 	// A promise's then may close a handle before Rust accepts the foreign future.
-	const waiter = Counter.new$("future", 1);
+	const waiter = Counter.new$(std.str("future"), 1);
 	const promise = new Promise<void>(() => {});
 	promise.then = (() => {
 		waiter[Symbol.dispose]();
@@ -134,7 +134,7 @@ async function threads(): Promise<void> {
 	await Promise.resolve();
 	ok(api.onFirstThread(), "a refused future's later rejection leaves the runtime live");
 
-	const acceptedCounter = Counter.new$("accepted", 7);
+	const acceptedCounter = Counter.new$(std.str("accepted"), 7);
 	const accepted = api.afterCounter(acceptedCounter, new Promise<void>(() => {}));
 	ok(!api.onFirstThread(), "an accepted foreign future keeps its token");
 	accepted.cancel();
@@ -150,12 +150,12 @@ async function threads(): Promise<void> {
 	// The addon holds a call's handles before it converts the rest, which may run
 	// JavaScript: a getter of a `u64`'s limbs that disposes the receiver and makes another
 	// object leaves the call its own receiver, whose value was moved out, not the new one.
-	const victim = Counter.new$("victim", 1);
+	const victim = Counter.new$(std.str("victim"), 1);
 	let replacement: Counter.Counter | undefined;
 	const limbs = {
 		get hi(): number {
 			victim[Symbol.dispose]();
-			replacement = Counter.new$("replacement", 100);
+			replacement = Counter.new$(std.str("replacement"), 100);
 			return 0x200000;
 		},
 		lo: 0,
@@ -170,7 +170,7 @@ async function threads(): Promise<void> {
 	ok(Counter.get(replacement!) === 100, "the object made meanwhile is untouched");
 
 	const conversionLog = Logger.new$(new CountLog());
-	const converting = Counter.new$("conversion", 1);
+	const converting = Counter.new$(std.str("conversion"), 1);
 	const conversionError = new Error("limbs");
 	let caught: unknown;
 	try {
@@ -190,19 +190,19 @@ async function threads(): Promise<void> {
 	// A handle's id read before a reentrant call disposed it, and another object took its
 	// slot, is refused once the addon reads it, never taken for the other object: what any
 	// JavaScript between a call's read of an id and the addon's hold would pass.
-	const stale = Counter.new$("stale", 1);
+	const stale = Counter.new$(std.str("stale"), 1);
 	const id = stale.p;
 	let taker: Counter.Counter | undefined;
 	const reentrant = Logger.new(
 		new (class extends CountLog {
-			override log(level: number, line: string): boolean {
+			override log(level: number, line: std.Str): boolean {
 				stale[Symbol.dispose]();
-				taker = Counter.new$("taker", 100);
+				taker = Counter.new$(std.str("taker"), 100);
 				return super.log(level, line);
 			}
 		})(),
 	);
-	Logger.write(reentrant, "dispose");
+	Logger.write(reentrant, std.str("dispose"));
 	reentrant[Symbol.dispose]();
 	ok(taker!.p % 2 ** 32 === id % 2 ** 32, "the new object took the disposed one's slot");
 	let stalled = "";
@@ -383,7 +383,7 @@ async function crossing(): Promise<void> {
 	// An implementation Rust holds, which a later call waits on another thread to call.
 	const heldLog = new CountLog();
 	const logger = Logger.new$(heldLog);
-	ok(Logger.writeFromThread(logger, "held"), "a call into a held implementation from a joined thread");
+	ok(Logger.writeFromThread(logger, std.str("held")), "a call into a held implementation from a joined thread");
 	ok(heldLog.lines === 1, "the held implementation logged");
 	logger[Symbol.dispose]();
 	ok(heldLog.closes === 1, "closing the object closes the implementation it held");
@@ -391,12 +391,12 @@ async function crossing(): Promise<void> {
 	// A call another thread makes while JavaScript idles reaches it from its event loop,
 	// and one it makes while JavaScript waits in a call, from that wait.
 	const postedLog = new CountLog();
-	const posting = LogThread.new$(postedLog, "posted");
+	const posting = LogThread.new$(postedLog, std.str("posted"));
 	await until(() => postedLog.lines === 1, "a call into JavaScript while its thread idles");
 	ok(LogThread.join(posting), "the posted call was kept");
 	await until(() => postedLog.closes === 1, "an implementation its thread dropped is closed");
 	const waitedLog = new CountLog();
-	ok(LogThread.join(LogThread.new$(waitedLog, "waited")), "a call into JavaScript while its thread waits in Rust");
+	ok(LogThread.join(LogThread.new$(waitedLog, std.str("waited"))), "a call into JavaScript while its thread waits in Rust");
 	ok(waitedLog.lines === 1, "the waited call logged");
 
 	// A returned waker, from its wake and from the close that drops it.

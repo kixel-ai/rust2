@@ -807,9 +807,10 @@ impl Emitter<'_> {
 		}
 	}
 
-	/// The struct of a tuple holding a struct, which a Swift tuple cannot.
+	/// The generic struct of a tuple holding a struct, which a Swift tuple cannot.
 	fn tuple_name(&self, elements: &[Type]) -> String {
-		format!("Api.{}", self.t.tuple(LANGUAGE, elements))
+		let elements: Vec<String> = elements.iter().map(|e| self.sw(e)).collect();
+		format!("Api.Tuple{}<{}>", elements.len(), elements.join(", "))
 	}
 
 	/// The Swift of a format's pieces: a string literal. A piece that needs statements first

@@ -528,6 +528,39 @@ fn breaking_commit_lifts_group() {
 }
 
 #[test]
+fn each_crate_counts_commits_since_its_own_release() {
+	// Crates released from different commits share one read of git history per release commit,
+	// yet each counts only the commits since its own.
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", ""), ("beta", "0.1.0", "")]);
+	fixture.publish();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): before beta's release", "");
+	let manifest = std::fs::read_to_string(fixture.root.join("beta/Cargo.toml")).unwrap();
+	fixture.edit("beta/Cargo.toml", &manifest.replace("0.1.0", "0.1.1"));
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.lock();
+	fixture.commit("fix(beta): released", "");
+	fixture.publish();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 2; }\n");
+	fixture.commit("fix(alpha): after beta's release", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch"), ("beta", "0.1.1", "none")]);
+	let subjects = |name: &str| -> Vec<String> {
+		krate(&plan, name)["commits"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|c| c["subject"].as_str().unwrap().to_string())
+			.collect()
+	};
+	assert_eq!(
+		subjects("alpha"),
+		["fix(alpha): after beta's release", "fix(alpha): before beta's release"]
+	);
+	assert_eq!(subjects("beta"), Vec::<String>::new());
+}
+
+#[test]
 fn rejected_requirements_bump_dependents() {
 	let fixture = Fixture::new(
 		"[workspace.dependencies]\ncrypto = { path = \"crypto\", version = \"0.0.11\" }\n",

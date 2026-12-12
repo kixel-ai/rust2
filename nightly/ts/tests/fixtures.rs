@@ -610,6 +610,16 @@ fn overlapped<N: Send, T>(native: impl FnOnce() -> N + Send, translate: impl FnO
 	})
 }
 
+/// The salt `inputs.ts` mixes into every random input's seed: `RUST2_TS_SALT`, which the
+/// nightly sets afresh each run and a failure's output prints, or zero, so the merge gate's
+/// inputs never change. An argument of each step, so a new salt never replays an old run.
+fn salt() -> String {
+	std::env::var("RUST2_TS_SALT")
+		.ok()
+		.filter(|salt| !salt.is_empty())
+		.unwrap_or_else(|| "0".into())
+}
+
 /// Run the native module `wasm` and the translation in `out`, through its module `entry`,
 /// on the same inputs: `wasm` with wasm-bindgen's JS `glue`, the `_bg.js` its CLI made, if
 /// it imports any. A step, replayed while Node, the modules, the harness's scripts, and the
@@ -617,11 +627,11 @@ fn overlapped<N: Send, T>(native: impl FnOnce() -> N + Send, translate: impl FnO
 fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>) {
 	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
 	let tests = manifest_dir().join("tests");
-	// Every script beside the harness, which it may import.
+	// Every script beside the harness, which it may import, but the fuzzer, which none does.
 	let mut reads: Vec<PathBuf> = std::fs::read_dir(&tests)
 		.unwrap()
 		.map(|entry| entry.unwrap().path())
-		.filter(|path| path.extension().is_some_and(|e| e == "ts"))
+		.filter(|path| path.extension().is_some_and(|e| e == "ts") && !path.ends_with("fuzz.ts"))
 		.collect();
 	reads.sort();
 	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
@@ -635,6 +645,7 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 		.arg(wasm)
 		.arg(out.join(entry))
 		.arg(cases.to_string())
+		.arg(salt())
 		.args(glue);
 	let output = Step {
 		tests: &crate::TESTS,
@@ -666,6 +677,37 @@ fn codec() {
 	// As many random inputs per case as each had of 20,000 picked by their first byte.
 	compare(&wasm, &out, "caller.ts", 2_300, None);
 	shake(&out);
+}
+
+/// Mutated inputs [`codec_fuzz`] runs.
+const FUZZ_RUNS: u32 = 300_000;
+
+/// The codec's translation fuzzed against its wasm32 build, guided by coverage of the
+/// translation, from the salt [`salt`] reads.
+#[test]
+#[ignore = "a long run: nightly"]
+fn codec_fuzz() {
+	let (wasm, out) = overlapped(
+		|| native_for("codec", &out_of("codec"), &workspace(), "codec-fixture", &[]),
+		|| translated("codec"),
+	);
+	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
+	step::copy(&fixture("codec").join("caller.ts"), &out.join("caller.ts"));
+	// One thread, as `compare` runs: about 800 runs a second on a developer host. Its reports
+	// go straight to the log, so a run the nightly's bound kills keeps the differences it found.
+	let status = Command::new("node")
+		.arg("--single-threaded")
+		.arg(manifest_dir().join("tests").join("fuzz.ts"))
+		.arg(&wasm)
+		.arg(out.join("caller.ts"))
+		.arg(FUZZ_RUNS.to_string())
+		.arg(salt())
+		.status()
+		.expect("running node, which the dev shell provides");
+	assert!(
+		status.success(),
+		"fuzzing the codec found a difference from native Rust"
+	);
 }
 
 /// moq-net's model at the moq pin, translated with the harness as one program.
@@ -1145,21 +1187,50 @@ fn bindgen() {
 	rejected(&out, &output, &fixture("bindgen").join("refused.txt"));
 }
 
+/// The `RUSTFLAGS` of both encoder builds: WebCodecs is behind web-sys's unstable APIs.
+fn encoder_flags() -> String {
+	format!("{} --cfg=web_sys_unstable_apis", remap())
+}
+
+/// Translate the encoder fixture into [`out_of`] it, as [`translate_for`] does, so its
+/// snapshot's test and its Chromium run share one translation step.
+fn encoder_translated() -> PathBuf {
+	let out = out_of("encoder");
+	let mut cmd = plain("encoder", &generated(&out));
+	cmd.env("RUSTFLAGS", encoder_flags());
+	translate_for(&mut cmd, "encoder", &out, &[], "encoder");
+	out
+}
+
+/// The encoder's translation matches its snapshot and type-checks, without the Chromium
+/// run [`encoder`] adds, so a change to the generated code fails the merge gate.
+#[test]
+fn encoder_snapshot() {
+	let out = encoder_translated();
+	snapshot("encoder", &generated(&out));
+	typecheck(&out);
+}
+
 /// web-codecs' `VideoEncoder` calls over web-sys, with wasm-bindgen's closures and
 /// js-sys's futures, translate with no binding and run as their wasm-bindgen build does,
 /// both in one headless Chromium page, the only place here WebCodecs runs.
+/// [`encoder_snapshot`] checks the translation itself.
 #[test]
 #[ignore = "needs Chromium, which only the bench shell carries: run nightly"]
 fn encoder() {
-	// WebCodecs is behind web-sys's unstable APIs, in both builds.
-	let flags = format!("{} --cfg=web_sys_unstable_apis", remap());
-	let out = scratch().join("encoder").join("out");
+	let flags = encoder_flags();
 	let workspace = fixture("encoder").join("Cargo.toml");
 	let glue = scratch().join("encoder").join("glue");
-	let config = fixture("encoder").join("ts.toml");
-	let (wasm, output) = overlapped(
+	let (wasm, out) = overlapped(
 		|| {
-			let wasm = native("encoder", &out, &workspace, "encoder-fixture", &[], &flags);
+			let wasm = native(
+				"encoder",
+				&out_of("encoder"),
+				&workspace,
+				"encoder-fixture",
+				&[],
+				&flags,
+			);
 			let status = Command::new("wasm-bindgen")
 				.args(["--target", "web", "--out-dir"])
 				.arg(&glue)
@@ -1169,20 +1240,8 @@ fn encoder() {
 			assert!(status.success(), "wasm-bindgen failed on {}", wasm.display());
 			wasm
 		},
-		|| {
-			driver_command("encoder", &config, &["--out".as_ref(), out.as_ref()], "build")
-				.env("RUSTFLAGS", &flags)
-				.output()
-				.expect("running rust2-ts")
-		},
+		encoder_translated,
 	);
-	assert!(
-		output.status.success(),
-		"translating encoder failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	snapshot("encoder", &out);
-	typecheck(&out);
 
 	let output = Command::new("bun")
 		.arg(manifest_dir().join("tests").join("browser.ts"))
@@ -1426,7 +1485,7 @@ fn bind() {
 /// dependency's trait and its safe twin of its `unsafe` included, and run as native Rust
 /// does. Its `unsafe` that nothing binds is refused at its span, and so are a module of
 /// the package's that would share the dependency's files, and two instances whose
-/// suffixes are alike.
+/// suffixes are alike. Through a compiler cache, it translates the same ([`cached`]).
 #[test]
 fn crates() {
 	let (wasm, out) = overlapped(
@@ -1434,6 +1493,11 @@ fn crates() {
 		|| translated("crates"),
 	);
 	snapshot("crates", &generated(&out));
+	// Only with the prebuilt sysroot: its own build directory would check std from source.
+	#[cfg(unix)]
+	if std::env::var_os("RUST2_TS_SYSROOT").is_some_and(|dir| !dir.is_empty()) {
+		cached(&generated(&out));
+	}
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
 	let cases: [(&str, &str, &[&str]); 3] = [
@@ -1454,6 +1518,92 @@ fn crates() {
 		);
 		rejected(&out, &output, &fixture("crates").join(format!("{case}.txt")));
 	}
+}
+
+/// A compiler cache in cargo's `RUSTC_WRAPPER`, such as vango-shim, compiles every crate of
+/// the `crates` fixture but the translated one, with the driver as its compiler and the
+/// driver's sysroot on its command line, which the cache keys it by, and the translation is
+/// `plain`, the one without the cache.
+#[cfg(unix)]
+fn cached(plain: &Path) {
+	let dir = scratch().join("crates").join("cache");
+	// A build of its own, fresh, so cargo compiles every crate through the cache.
+	let build = "crates-cache";
+	for dir in [&dir, &scratch().join(build)] {
+		let _ = std::fs::remove_dir_all(dir);
+	}
+	std::fs::create_dir_all(&dir).unwrap();
+	let (log, cache) = (dir.join("calls"), dir.join("cache.sh"));
+	std::fs::write(
+		&cache,
+		format!(
+			"#!/bin/sh
+printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
+			log.display()
+		),
+	)
+	.unwrap();
+	std::fs::set_permissions(&cache, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	// Beside the plain translation, at its depth, so the source maps' relative paths match.
+	let out = scratch().join("crates").join("cached");
+	let config = fixture("crates").join("ts.toml");
+	let output = driver_command("crates", &config, &["--out".as_ref(), out.as_ref()], build)
+		.env("RUSTC_WRAPPER", &cache)
+		.output()
+		.expect("running rust2-ts");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	let calls = std::fs::read_to_string(&log).unwrap();
+	let compiles = |name: &str| {
+		let flag = format!(" --crate-name {name} ");
+		calls
+			.lines()
+			.filter(|call| format!("{call} ").contains(&flag))
+			.collect::<Vec<_>>()
+	};
+	assert!(
+		compiles("crates_fixture").is_empty(),
+		"the cache compiled the translated crate:\n{calls}"
+	);
+	let dep = compiles("crates_dep");
+	assert!(!dep.is_empty(), "the cache never compiled the dependency:\n{calls}");
+	let sysroot = std::env::var("RUST2_TS_SYSROOT").unwrap();
+	let sysroot = std::path::absolute(sysroot).unwrap();
+	let driver = std::fs::canonicalize(TESTS.driver()).unwrap();
+	for call in dep {
+		let compiler = call.split_once(' ').map_or(call, |(compiler, _)| compiler);
+		assert!(
+			std::fs::canonicalize(compiler).is_ok_and(|compiler| compiler == driver),
+			"not through the driver: {call}"
+		);
+		assert!(
+			format!("{call} ").contains(&format!(" --sysroot {} ", sysroot.display())),
+			"without the sysroot: {call}"
+		);
+	}
+	assert!(
+		files(&out) == files(plain),
+		"the cached translation differs from the plain one"
+	);
+}
+
+/// Every file under `dir`, by path relative to it.
+fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+	let mut files = Vec::new();
+	let mut stack = vec![dir.to_path_buf()];
+	while let Some(next) = stack.pop() {
+		for entry in std::fs::read_dir(&next).unwrap() {
+			let path = entry.unwrap().path();
+			match path.is_dir() {
+				true => stack.push(path),
+				false => files.push((
+					path.strip_prefix(dir).unwrap().to_path_buf(),
+					std::fs::read(&path).unwrap(),
+				)),
+			}
+		}
+	}
+	files.sort();
+	files
 }
 
 /// The errors of a failed translation, each with where it points, against `expected`: by

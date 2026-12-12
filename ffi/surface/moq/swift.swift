@@ -24,108 +24,19 @@ public struct FixedArray4<Element>: Swift.RandomAccessCollection, Swift.MutableC
 extension FixedArray4: Swift.Equatable where Element: Swift.Equatable {}
 extension FixedArray4: Swift.Hashable where Element: Swift.Hashable {}
 extension FixedArray4: Swift.Sendable where Element: Swift.Sendable {}
-@frozen public struct TupleSessionDriver: ~Copyable, Sendable {
-	public var _0: Session
-	public var _1: Driver
-	@inlinable public init(_ _0: consuming Session, _ _1: consuming Driver)
+@frozen public struct Tuple2<T0: ~Copyable, T1: ~Copyable>: ~Copyable {
+	public var _0: T0
+	public var _1: T1
+	@inlinable public init(_ _0: consuming T0, _ _1: consuming T1)
 }
-@frozen public struct TupleOriginProducerOriginDriver: ~Copyable, Sendable {
-	public var _0: OriginProducer
-	public var _1: OriginDriver
-	@inlinable public init(_ _0: consuming OriginProducer, _ _1: consuming OriginDriver)
+extension Tuple2: Swift.Sendable where T0: Swift.Sendable & ~Copyable, T1: Swift.Sendable & ~Copyable {}
+@frozen public struct Tuple3<T0: ~Copyable, T1: ~Copyable, T2: ~Copyable>: ~Copyable {
+	public var _0: T0
+	public var _1: T1
+	public var _2: T2
+	@inlinable public init(_ _0: consuming T0, _ _1: consuming T1, _ _2: consuming T2)
 }
-@frozen public struct TupleStatsTierStatsActivity: ~Copyable, Sendable {
-	public var _0: StatsTier
-	public var _1: StatsActivity
-	@inlinable public init(_ _0: consuming StatsTier, _ _1: StatsActivity)
-}
-@frozen public struct TupleStatsTierStatsMessageStatsTotals: ~Copyable, Sendable {
-	public var _0: StatsTier
-	public var _1: StatsMessage
-	public var _2: StatsTotals
-	@inlinable public init(_ _0: consuming StatsTier, _ _1: StatsMessage, _ _2: StatsTotals)
-}
-@frozen public struct TupleStatsTierStatsPresence: ~Copyable, Sendable {
-	public var _0: StatsTier
-	public var _1: StatsPresence
-	@inlinable public init(_ _0: consuming StatsTier, _ _1: StatsPresence)
-}
-@frozen public struct TupleStatsTierStatsRoleStatsTraffic: ~Copyable, Sendable {
-	public var _0: StatsTier
-	public var _1: StatsRole
-	public var _2: StatsTraffic
-	@inlinable public init(_ _0: consuming StatsTier, _ _1: StatsRole, _ _2: StatsTraffic)
-}
-@frozen public struct TupleStringJson: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: Json
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming Json)
-}
-@frozen public struct TupleStringHangCatalogAudioConfig: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: HangCatalogAudioConfig
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming HangCatalogAudioConfig)
-}
-@frozen public struct TupleStringHangCatalogBinaryConfig: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: HangCatalogBinaryConfig
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming HangCatalogBinaryConfig)
-}
-@frozen public struct TupleStringHangCatalogInclude: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: HangCatalogInclude
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming HangCatalogInclude)
-}
-@frozen public struct TupleStringHangCatalogJsonConfig: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: HangCatalogJsonConfig
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming HangCatalogJsonConfig)
-}
-@frozen public struct TupleStringHangCatalogTextConfig: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: HangCatalogTextConfig
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming HangCatalogTextConfig)
-}
-@frozen public struct TupleStringHangCatalogVideoConfig: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: HangCatalogVideoConfig
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming HangCatalogVideoConfig)
-}
-@frozen public struct TupleStringHangEchoRendition: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: HangEchoRendition
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming HangEchoRendition)
-}
-@frozen public struct TupleStringHangStatsRendition: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: HangStatsRendition
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming HangStatsRendition)
-}
-@frozen public struct TupleStringMuxContainerTsTrack: ~Copyable, Sendable {
-	public var _0: Swift.String
-	public var _1: MuxContainerTsTrack
-	@inlinable public init(_ _0: Swift.String, _ _1: consuming MuxContainerTsTrack)
-}
-@frozen public struct TupleTransportMemorySessionTransportMemorySession: ~Copyable, Sendable {
-	public var _0: TransportMemorySession
-	public var _1: TransportMemorySession
-	@inlinable public init(_ _0: consuming TransportMemorySession, _ _1: consuming TransportMemorySession)
-}
-@frozen public struct TupleU16MuxContainerTsStatsStream: ~Copyable, Sendable {
-	public var _0: Swift.UInt16
-	public var _1: MuxContainerTsStatsStream
-	@inlinable public init(_ _0: Swift.UInt16, _ _1: consuming MuxContainerTsStatsStream)
-}
-@frozen public struct TupleU16VecTupleU8MuxContainerTsSiEntry: ~Copyable, Sendable {
-	public var _0: Swift.UInt16
-	public var _1: UniqueArray<TupleU8MuxContainerTsSiEntry>
-	@inlinable public init(_ _0: Swift.UInt16, _ _1: consuming UniqueArray<TupleU8MuxContainerTsSiEntry>)
-}
-@frozen public struct TupleU8MuxContainerTsSiEntry: ~Copyable, Sendable {
-	public var _0: Swift.UInt8
-	public var _1: MuxContainerTsSiEntry
-	@inlinable public init(_ _0: Swift.UInt8, _ _1: consuming MuxContainerTsSiEntry)
-}
+extension Tuple3: Swift.Sendable where T0: Swift.Sendable & ~Copyable, T1: Swift.Sendable & ~Copyable, T2: Swift.Sendable & ~Copyable {}
 public struct ArrayU8x16: Swift.Hashable, Swift.Sendable, Swift.MutableCollection, Swift.RandomAccessCollection {
 	@inlinable public init?(_ bytes: some Swift.Collection<Swift.UInt8>)
 	@inlinable public var startIndex: Swift.Int { get }
@@ -1832,7 +1743,7 @@ public struct Server: ~Copyable, @unchecked Sendable {
 	@inlinable public func deadline(_ arrived: ClockInstant) throws -> ClockInstant?
 	@inlinable public consuming func withReceiveWindow(_ window: NonZero<Swift.UInt64>) throws -> Server
 	@inlinable public consuming func withCost(_ cost: OriginCost) throws -> Server
-	@inlinable nonisolated(nonsending) public func acceptSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> TupleSessionDriver
+	@inlinable nonisolated(nonsending) public func acceptSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> Tuple2<Session, Driver>
 	@inlinable nonisolated(nonsending) public func handshakeSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> ServerHandshake
 }
 public struct Session: ~Copyable, @unchecked Sendable {
@@ -1878,7 +1789,7 @@ public struct Client: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withImplementation(_ implementation: Swift.String) throws -> Client
 	@inlinable public consuming func withCost(_ cost: OriginCost) throws -> Client
 	@inlinable public consuming func withPeerNode(_ node: NonZero<Swift.UInt64>) throws -> Client
-	@inlinable nonisolated(nonsending) public func connectSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> TupleSessionDriver
+	@inlinable nonisolated(nonsending) public func connectSession(_ now: ClockInstant, _ session: consuming TransportMemorySession) async throws -> Tuple2<Session, Driver>
 }
 public final class Error: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
@@ -1999,8 +1910,8 @@ public struct HangCatalog: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func statsSet(_ value: consuming HangCatalogStats?) throws
 	@inlinable public func echoGet() throws -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws
-	@inlinable public func includeGet() throws -> UniqueArray<TupleStringHangCatalogInclude>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<TupleStringHangCatalogInclude>) throws
+	@inlinable public func includeGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
+	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws
 	@inlinable public func skippedGet() throws -> HangCatalogSkipped
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws
 	@inlinable public static var DEFAULTNAME: Swift.String { get }
@@ -2038,8 +1949,8 @@ public struct HangCatalog_Extra: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func statsSet(_ value: consuming HangCatalogStats?) throws
 	@inlinable public func echoGet() throws -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws
-	@inlinable public func includeGet() throws -> UniqueArray<TupleStringHangCatalogInclude>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<TupleStringHangCatalogInclude>) throws
+	@inlinable public func includeGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
+	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws
 	@inlinable public func extGet() throws -> HangCatalog_Extra_
 	@inlinable public mutating func extSet(_ value: consuming HangCatalog_Extra_) throws
 	@inlinable public func skippedGet() throws -> HangCatalogSkipped
@@ -2076,8 +1987,8 @@ public struct HangCatalogExt: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func statsSet(_ value: consuming HangCatalogStats?) throws
 	@inlinable public func echoGet() throws -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws
-	@inlinable public func includeGet() throws -> UniqueArray<TupleStringHangCatalogInclude>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<TupleStringHangCatalogInclude>) throws
+	@inlinable public func includeGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
+	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws
 	@inlinable public func extGet() throws -> MuxContainerTsExt
 	@inlinable public mutating func extSet(_ value: consuming MuxContainerTsExt) throws
 	@inlinable public func skippedGet() throws -> HangCatalogSkipped
@@ -2150,7 +2061,7 @@ public struct MuxBinding: ~Copyable, @unchecked Sendable {
 public struct MuxSource: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxSource
 	@inlinable public static func new(_ origin: consuming OriginConsumer, _ broadcast: consuming BroadcastConsumer) throws -> MuxSource
-	@inlinable public func stats() throws -> UniqueArray<TupleStringHangEchoRendition>
+	@inlinable public func stats() throws -> UniqueArray<Tuple2<Swift.String, HangEchoRendition>>
 	@inlinable public func broadcast() throws -> BroadcastConsumer
 	@inlinable nonisolated(nonsending) public func catalogExtra(_ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExtra
 	@inlinable nonisolated(nonsending) public func catalogExt(_ format: MuxCatalogCatalogFormat) async throws -> MuxCatalogConsumerExt
@@ -2462,7 +2373,7 @@ public struct ServerHandshake: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withCost(_ cost: OriginCost) throws -> ServerHandshake
 	@inlinable public consuming func withReceiveWindow(_ window: NonZero<Swift.UInt64>) throws -> ServerHandshake
 	@inlinable nonisolated(nonsending) public mutating func expired() async throws
-	@inlinable nonisolated(nonsending) public consuming func ok() async throws -> TupleSessionDriver
+	@inlinable nonisolated(nonsending) public consuming func ok() async throws -> Tuple2<Session, Driver>
 	@inlinable public consuming func close(_ err: Error) throws
 }
 public final class SessionStats: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
@@ -2526,10 +2437,10 @@ public struct StatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> StatsSnapshot
 	@inlinable public static func == (a: borrowing StatsSnapshot, b: borrowing StatsSnapshot) -> Swift.Bool
 	@inlinable public static func `default`() -> StatsSnapshot
-	@inlinable public func control() throws -> UniqueArray<TupleStatsTierStatsMessageStatsTotals>
-	@inlinable public func traffic() throws -> UniqueArray<TupleStatsTierStatsRoleStatsTraffic>
-	@inlinable public func sessions() throws -> UniqueArray<TupleStatsTierStatsPresence>
-	@inlinable public func activity() throws -> UniqueArray<TupleStatsTierStatsActivity>
+	@inlinable public func control() throws -> UniqueArray<Tuple3<StatsTier, StatsMessage, StatsTotals>>
+	@inlinable public func traffic() throws -> UniqueArray<Tuple3<StatsTier, StatsRole, StatsTraffic>>
+	@inlinable public func sessions() throws -> UniqueArray<Tuple2<StatsTier, StatsPresence>>
+	@inlinable public func activity() throws -> UniqueArray<Tuple2<StatsTier, StatsActivity>>
 }
 #if compiler(>=6.4)
 extension StatsSnapshot: Equatable {}
@@ -3218,7 +3129,7 @@ public struct OriginDriver: ~Copyable, @unchecked Sendable {
 }
 public struct OriginProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> OriginProducer
-	@inlinable public static func new(_ config: consuming OriginConfig) throws -> TupleOriginProducerOriginDriver
+	@inlinable public static func new(_ config: consuming OriginConfig) throws -> Tuple2<OriginProducer, OriginDriver>
 	@inlinable public consuming func withStats(_ session: consuming StatsSession) throws -> OriginProducer
 	@inlinable public consuming func withLink(_ link: OriginLink) throws -> OriginProducer
 	@inlinable public consuming func withPriority(_ priority: OriginPriority) throws -> OriginProducer
@@ -3317,8 +3228,8 @@ public struct HangStatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> HangStatsSnapshot
 	@inlinable public func transportGet() throws -> HangStatsTransport
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
-	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangStatsRendition>
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangStatsRendition>) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangStatsRendition>>) throws
 }
 #if compiler(>=6.4)
 extension HangStatsSnapshot: Equatable {}
@@ -3330,8 +3241,8 @@ public struct HangStatsSnapshotString: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> HangStatsSnapshotString
 	@inlinable public func transportGet() throws -> HangStatsTransport
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
-	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangStatsRendition>
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangStatsRendition>) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangStatsRendition>>) throws
 	@inlinable public var extGet: Swift.String { get }
 	@inlinable public mutating func extSet(_ value: Swift.String) throws
 }
@@ -3387,8 +3298,8 @@ public struct HangEchoSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> HangEchoSnapshot
 	@inlinable public func transportGet() throws -> HangStatsTransport
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
-	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangEchoRendition>
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangEchoRendition>) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<Tuple2<Swift.String, HangEchoRendition>>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangEchoRendition>>) throws
 }
 #if compiler(>=6.4)
 extension HangEchoSnapshot: Equatable {}
@@ -3400,8 +3311,8 @@ public struct HangEchoSnapshotString: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> HangEchoSnapshotString
 	@inlinable public func transportGet() throws -> HangStatsTransport
 	@inlinable public mutating func transportSet(_ value: consuming HangStatsTransport) throws
-	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangEchoRendition>
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangEchoRendition>) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<Tuple2<Swift.String, HangEchoRendition>>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangEchoRendition>>) throws
 	@inlinable public var extGet: Swift.String { get }
 	@inlinable public mutating func extSet(_ value: Swift.String) throws
 }
@@ -3600,7 +3511,7 @@ public struct HangCatalog_Extra_: ~Copyable, @unchecked Sendable {
 	@inlinable public static func == (a: borrowing HangCatalog_Extra_, b: borrowing HangCatalog_Extra_) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalog_Extra_
 	@inlinable public func get(_ name: Swift.String) throws -> Json?
-	@inlinable public func iter() throws -> UniqueArray<TupleStringJson>
+	@inlinable public func iter() throws -> UniqueArray<Tuple2<Swift.String, Json>>
 	@inlinable public func len() throws -> Swift.UInt
 	@inlinable public func isEmpty() throws -> Swift.Bool
 	@inlinable public mutating func set(_ name: Swift.String, _ value: consuming Json) throws
@@ -3642,13 +3553,13 @@ public struct HangCatalogAudio: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> HangCatalogAudio
 	@inlinable public static func == (a: borrowing HangCatalogAudio, b: borrowing HangCatalogAudio) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogAudio
-	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangCatalogAudioConfig>) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>) throws
 	@inlinable public mutating func insert(_ name: Swift.String, _ config: consuming HangCatalogAudioConfig) throws
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogAudioConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
-	@inlinable public func enabled() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
-	@inlinable public func ranked() throws -> UniqueArray<TupleStringHangCatalogAudioConfig>
+	@inlinable public func enabled() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>
+	@inlinable public func ranked() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogAudioConfig>>
 }
 #if compiler(>=6.4)
 extension HangCatalogAudio: Equatable {}
@@ -3696,8 +3607,8 @@ public struct HangCatalogBinary: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> HangCatalogBinary
 	@inlinable public static func == (a: borrowing HangCatalogBinary, b: borrowing HangCatalogBinary) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogBinary
-	@inlinable public func tracksGet() throws -> UniqueArray<TupleStringHangCatalogBinaryConfig>
-	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<TupleStringHangCatalogBinaryConfig>) throws
+	@inlinable public func tracksGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogBinaryConfig>>
+	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogBinaryConfig>>) throws
 	@inlinable public mutating func insert(_ name: Swift.String, _ config: consuming HangCatalogBinaryConfig) throws
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogBinaryConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
@@ -3723,8 +3634,8 @@ public struct HangCatalogBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func jitterSet(_ value: RustDuration?) throws
 	@inlinable public var delayGet: RustDuration? { get }
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws
-	@inlinable public func extraGet() throws -> UniqueArray<TupleStringJson>
-	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<TupleStringJson>) throws
+	@inlinable public func extraGet() throws -> UniqueArray<Tuple2<Swift.String, Json>>
+	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws
 	@inlinable public static func new(_ mode: HangCatalogMode) -> HangCatalogBinaryConfig
 }
 #if compiler(>=6.4)
@@ -3766,8 +3677,8 @@ public struct HangCatalogJson: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> HangCatalogJson
 	@inlinable public static func == (a: borrowing HangCatalogJson, b: borrowing HangCatalogJson) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogJson
-	@inlinable public func tracksGet() throws -> UniqueArray<TupleStringHangCatalogJsonConfig>
-	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<TupleStringHangCatalogJsonConfig>) throws
+	@inlinable public func tracksGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogJsonConfig>>
+	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogJsonConfig>>) throws
 	@inlinable public mutating func insert(_ name: Swift.String, _ config: consuming HangCatalogJsonConfig) throws
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogJsonConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
@@ -3793,8 +3704,8 @@ public struct HangCatalogJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func jitterSet(_ value: RustDuration?) throws
 	@inlinable public var delayGet: RustDuration? { get }
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws
-	@inlinable public func extraGet() throws -> UniqueArray<TupleStringJson>
-	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<TupleStringJson>) throws
+	@inlinable public func extraGet() throws -> UniqueArray<Tuple2<Swift.String, Json>>
+	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws
 	@inlinable public static func new(_ mode: HangCatalogMode) -> HangCatalogJsonConfig
 }
 #if compiler(>=6.4)
@@ -3816,8 +3727,8 @@ public struct HangCatalogText: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> HangCatalogText
 	@inlinable public static func == (a: borrowing HangCatalogText, b: borrowing HangCatalogText) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogText
-	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangCatalogTextConfig>
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangCatalogTextConfig>) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogTextConfig>>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogTextConfig>>) throws
 	@inlinable public mutating func insert(_ name: Swift.String, _ config: consuming HangCatalogTextConfig) throws
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogTextConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
@@ -3898,8 +3809,8 @@ public struct HangCatalogVideo: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> HangCatalogVideo
 	@inlinable public static func == (a: borrowing HangCatalogVideo, b: borrowing HangCatalogVideo) -> Swift.Bool
 	@inlinable public static func `default`() -> HangCatalogVideo
-	@inlinable public func renditionsGet() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
-	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<TupleStringHangCatalogVideoConfig>) throws
+	@inlinable public func renditionsGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>
+	@inlinable public mutating func renditionsSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>) throws
 	@inlinable public var displayGet: HangCatalogDisplay? { get }
 	@inlinable public mutating func displaySet(_ value: HangCatalogDisplay?) throws
 	@inlinable public var rotationGet: Swift.Double? { get }
@@ -3909,8 +3820,8 @@ public struct HangCatalogVideo: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func insert(_ name: Swift.String, _ config: consuming HangCatalogVideoConfig) throws
 	@inlinable public mutating func remove(_ name: Swift.String) throws -> HangCatalogVideoConfig?
 	@inlinable public func isEmpty() throws -> Swift.Bool
-	@inlinable public func enabled() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
-	@inlinable public func ranked() throws -> UniqueArray<TupleStringHangCatalogVideoConfig>
+	@inlinable public func enabled() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>
+	@inlinable public func ranked() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogVideoConfig>>
 	@inlinable public func orientation(_ config: borrowing HangCatalogVideoConfig) throws -> HangCatalogOrientation?
 	@inlinable public mutating func setProperties(_ properties: consuming HangCatalogVideoProperties) throws
 }
@@ -4062,8 +3973,8 @@ public struct MuxCatalogGuard: ~Copyable {
 	@inlinable public mutating func statsSet(_ value: consuming HangCatalogStats?) throws
 	@inlinable public func echoGet() throws -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws
-	@inlinable public func includeGet() throws -> UniqueArray<TupleStringHangCatalogInclude>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<TupleStringHangCatalogInclude>) throws
+	@inlinable public func includeGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
+	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws
 	@inlinable public func skippedGet() throws -> HangCatalogSkipped
 	@inlinable public mutating func skippedSet(_ value: consuming HangCatalogSkipped) throws
 	@inlinable public func checkRenditions() throws
@@ -4092,8 +4003,8 @@ public struct MuxCatalogGuardExtra: ~Copyable {
 	@inlinable public mutating func statsSet(_ value: consuming HangCatalogStats?) throws
 	@inlinable public func echoGet() throws -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws
-	@inlinable public func includeGet() throws -> UniqueArray<TupleStringHangCatalogInclude>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<TupleStringHangCatalogInclude>) throws
+	@inlinable public func includeGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
+	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws
 	@inlinable public func extGet() throws -> HangCatalog_Extra_
 	@inlinable public mutating func extSet(_ value: consuming HangCatalog_Extra_) throws
 	@inlinable public func skippedGet() throws -> HangCatalogSkipped
@@ -4122,8 +4033,8 @@ public struct MuxCatalogGuardExt: ~Copyable {
 	@inlinable public mutating func statsSet(_ value: consuming HangCatalogStats?) throws
 	@inlinable public func echoGet() throws -> HangCatalogEcho?
 	@inlinable public mutating func echoSet(_ value: consuming HangCatalogEcho?) throws
-	@inlinable public func includeGet() throws -> UniqueArray<TupleStringHangCatalogInclude>
-	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<TupleStringHangCatalogInclude>) throws
+	@inlinable public func includeGet() throws -> UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>
+	@inlinable public mutating func includeSet(_ value: consuming UniqueArray<Tuple2<Swift.String, HangCatalogInclude>>) throws
 	@inlinable public func extGet() throws -> MuxContainerTsExt
 	@inlinable public mutating func extSet(_ value: consuming MuxContainerTsExt) throws
 	@inlinable public func skippedGet() throws -> HangCatalogSkipped
@@ -4199,7 +4110,7 @@ public struct MuxCatalogProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func isClaimedVideoConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedAudioConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedTextConfig(_ name: Swift.String) throws -> Swift.Bool
-	@inlinable public func stats() throws -> UniqueArray<TupleStringHangStatsRendition>
+	@inlinable public func stats() throws -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
 	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
 	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
 	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
@@ -4273,7 +4184,7 @@ public struct MuxCatalogProducerExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public func isClaimedVideoConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedAudioConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedTextConfig(_ name: Swift.String) throws -> Swift.Bool
-	@inlinable public func stats() throws -> UniqueArray<TupleStringHangStatsRendition>
+	@inlinable public func stats() throws -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
 	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
 	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
 	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
@@ -4347,7 +4258,7 @@ public struct MuxCatalogProducerExt: ~Copyable, @unchecked Sendable {
 	@inlinable public func isClaimedVideoConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedAudioConfig(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public func isClaimedTextConfig(_ name: Swift.String) throws -> Swift.Bool
-	@inlinable public func stats() throws -> UniqueArray<TupleStringHangStatsRendition>
+	@inlinable public func stats() throws -> UniqueArray<Tuple2<Swift.String, HangStatsRendition>>
 	@inlinable public func jsonSnapshotConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
 	@inlinable public func jsonSnapshotJsonConfig(_ track: consuming TrackProducer, _ config: consuming HangCatalogJsonConfig, _ options: consuming MuxJsonOptions) throws -> MuxJsonSnapshotJson
 	@inlinable public func jsonStreamConfig(_ track: consuming TrackProducer, _ config: consuming MuxJsonConfig) throws -> MuxJsonStreamJson
@@ -5003,8 +4914,8 @@ public struct MuxContainerGuardBinaryConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func jitterSet(_ value: RustDuration?) throws
 	@inlinable public var delayGet: RustDuration? { get }
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws
-	@inlinable public func extraGet() throws -> UniqueArray<TupleStringJson>
-	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<TupleStringJson>) throws
+	@inlinable public func extraGet() throws -> UniqueArray<Tuple2<Swift.String, Json>>
+	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws
 }
 public struct MuxContainerGuardJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func commit() throws
@@ -5022,8 +4933,8 @@ public struct MuxContainerGuardJsonConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func jitterSet(_ value: RustDuration?) throws
 	@inlinable public var delayGet: RustDuration? { get }
 	@inlinable public mutating func delaySet(_ value: RustDuration?) throws
-	@inlinable public func extraGet() throws -> UniqueArray<TupleStringJson>
-	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<TupleStringJson>) throws
+	@inlinable public func extraGet() throws -> UniqueArray<Tuple2<Swift.String, Json>>
+	@inlinable public mutating func extraSet(_ value: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws
 }
 public struct MuxContainerGuardTextConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func commit() throws
@@ -7432,14 +7343,14 @@ public struct MuxContainerTsMpegts: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxContainerTsMpegts
 	@inlinable public static func == (a: borrowing MuxContainerTsMpegts, b: borrowing MuxContainerTsMpegts) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsMpegts
-	@inlinable public func tracksGet() throws -> UniqueArray<TupleStringMuxContainerTsTrack>
-	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<TupleStringMuxContainerTsTrack>) throws
+	@inlinable public func tracksGet() throws -> UniqueArray<Tuple2<Swift.String, MuxContainerTsTrack>>
+	@inlinable public mutating func tracksSet(_ value: consuming UniqueArray<Tuple2<Swift.String, MuxContainerTsTrack>>) throws
 	@inlinable public var programDescriptorsGet: [MuxContainerTsDescriptor] { get }
 	@inlinable public mutating func programDescriptorsSet(_ value: [MuxContainerTsDescriptor]) throws
 	@inlinable public func programGet() throws -> MuxContainerTsProgram?
 	@inlinable public mutating func programSet(_ value: consuming MuxContainerTsProgram?) throws
-	@inlinable public func siGet() throws -> UniqueArray<TupleU16VecTupleU8MuxContainerTsSiEntry>
-	@inlinable public mutating func siSet(_ value: consuming UniqueArray<TupleU16VecTupleU8MuxContainerTsSiEntry>) throws
+	@inlinable public func siGet() throws -> UniqueArray<Tuple2<Swift.UInt16, UniqueArray<Tuple2<Swift.UInt8, MuxContainerTsSiEntry>>>>
+	@inlinable public mutating func siSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, UniqueArray<Tuple2<Swift.UInt8, MuxContainerTsSiEntry>>>>) throws
 	@inlinable public var muxRateGet: Swift.UInt64? { get }
 	@inlinable public mutating func muxRateSet(_ value: Swift.UInt64?) throws
 	@inlinable public func passthroughGet() throws -> MuxContainerTsPassthroughTrack?
@@ -7778,8 +7689,8 @@ public struct MuxContainerTsStatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxContainerTsStatsSnapshot
 	@inlinable public static func == (a: borrowing MuxContainerTsStatsSnapshot, b: borrowing MuxContainerTsStatsSnapshot) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsStatsSnapshot
-	@inlinable public func streamsGet() throws -> UniqueArray<TupleU16MuxContainerTsStatsStream>
-	@inlinable public mutating func streamsSet(_ value: consuming UniqueArray<TupleU16MuxContainerTsStatsStream>) throws
+	@inlinable public func streamsGet() throws -> UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>
+	@inlinable public mutating func streamsSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>) throws
 	@inlinable public var crcErrorGet: Swift.UInt64 { get }
 	@inlinable public mutating func crcErrorSet(_ value: Swift.UInt64) throws
 	@inlinable public var tsSyncLossGet: Swift.UInt64 { get }
@@ -7845,8 +7756,8 @@ public struct MuxContainerTsStatsExport: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxContainerTsStatsExport
 	@inlinable public static func == (a: borrowing MuxContainerTsStatsExport, b: borrowing MuxContainerTsStatsExport) -> Swift.Bool
 	@inlinable public static func `default`() -> MuxContainerTsStatsExport
-	@inlinable public func streamsGet() throws -> UniqueArray<TupleU16MuxContainerTsStatsStream>
-	@inlinable public mutating func streamsSet(_ value: consuming UniqueArray<TupleU16MuxContainerTsStatsStream>) throws
+	@inlinable public func streamsGet() throws -> UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>
+	@inlinable public mutating func streamsSet(_ value: consuming UniqueArray<Tuple2<Swift.UInt16, MuxContainerTsStatsStream>>) throws
 	@inlinable public func releaseGet() throws -> MuxContainerTsStatsRelease
 	@inlinable public mutating func releaseSet(_ value: consuming MuxContainerTsStatsRelease) throws
 }
@@ -8482,7 +8393,7 @@ public let HANG_CATALOG_MAX_SAFE_INTEGER: Swift.UInt64
 @inlinable public var MUXRATERETRY: RustDuration { get }
 @inlinable public func tokioTlsParseFingerprint(_ value: Swift.String) throws -> ArrayU8x32
 @inlinable public func tokioOriginSpawn() -> OriginProducer
-@inlinable public func transportMemoryPair(_ config: consuming TransportMemoryConfig) throws -> TupleTransportMemorySessionTransportMemorySession
+@inlinable public func transportMemoryPair(_ config: consuming TransportMemoryConfig) throws -> Tuple2<TransportMemorySession, TransportMemorySession>
 @inlinable public func muxCodecAacConfig(_ `init`: borrowing Swift.Span<Swift.UInt8>) throws -> HangCatalogAudioConfig
 @inlinable public var MUXCODECANNEXBSTARTCODE: Bytes { get }
 @inlinable public func muxCodecAnnexbFromLengthPrefixed(_ payload: borrowing Swift.Span<Swift.UInt8>, _ lengthSize: Swift.UInt, _ prefix: borrowing Swift.Span<Swift.UInt8>?) throws -> Bytes
