@@ -13,10 +13,14 @@ fn fixture() -> PathBuf {
 
 /// A target directory and cargo home of the test's own: the fixture has only path
 /// dependencies, so a fresh home keeps its cargo off the shared package cache's lock.
+/// No rustc wrapper either: the dev shell's mbx exports one whose host-wide scheduler holds
+/// each of the fixture's small crates behind other builds on a loaded host, for minutes past
+/// the test's bound. An empty value also overrides `build.rustc-wrapper`.
 fn cargo_env(cmd: &mut Command, name: &str) {
 	let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
 	cmd.env("CARGO_TARGET_DIR", tmp.join(format!("lite-{name}")))
-		.env("CARGO_HOME", tmp.join(format!("lite-cargo-home-{name}")));
+		.env("CARGO_HOME", tmp.join(format!("lite-cargo-home-{name}")))
+		.env("RUSTC_WRAPPER", "");
 }
 
 /// Empty the test's target directory, since cargo replays what an earlier build of
