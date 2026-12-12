@@ -80,6 +80,7 @@ record_host() {
         --arg rust2 "$(git -C "$root" rev-parse HEAD)" \
         --arg moq "$(field .rev)" \
         --arg nix "$(nix --version)" \
+        --arg rustc "$("$toolchain/bin/rustc" -V)" \
         --arg mbx "$("$mbx/bin/mbx" --version)" \
         --arg crate2nix "$("$generator/bin/crate2nix" --version)" \
         '$ARGS.named' >"$out/host.json"
@@ -95,7 +96,7 @@ checkout() {
     fi
     if [[ $(git -C "$src" rev-parse -q --verify HEAD || true) != "$rev" ]]; then
         git -C "$src" fetch -q --depth 1 origin "$rev"
-        git -C "$src" checkout -q --detach FETCH_HEAD
+        git -C "$src" checkout -q -f --detach FETCH_HEAD
     fi
     git -C "$src" reset -q --hard "$rev"
     git -C "$src" clean -qfdx
@@ -151,10 +152,10 @@ nix_step() { # scenario package
             | select(.key | IN($ARGS.positional[]) | not)
             | "/nix/store/\(.key | ltrimstr("/nix/store/"))^\(.value.outputs // .value | join(","))"]
         | unique[]' "${crates[@]}" <"$work/closure.json")
-    if ((${#prereqs[@]})); then
-        nix "${nixo[@]}" build --no-link "${prereqs[@]}" >"$out/logs/$tag.prereqs.log" 2>&1 ||
-            { tail -40 "$out/logs/$tag.prereqs.log" >&2 && die "crate2nix failed to realise what $scenario needs"; }
-    fi
+    # Every crate takes at least stdenv and the toolchain.
+    ((${#prereqs[@]})) || die "crate2nix $scenario found no prerequisites; did \`nix derivation show\` change shape?"
+    nix "${nixo[@]}" build --no-link "${prereqs[@]}" >"$out/logs/$tag.prereqs.log" 2>&1 ||
+        { tail -40 "$out/logs/$tag.prereqs.log" >&2 && die "crate2nix failed to realise what $scenario needs"; }
     mapfile -t built < <(nix "${nixo[@]}" build --dry-run "$drv^out" 2>&1 |
         sed -n 's|^  \(/nix/store/\)\?\(.*\.drv\)$|\2|p' | grep -Fx -f <(printf '%s\n' "${crates[@]##*/}") || true)
     time_cmd "$out/raw/$tag.build.json" "$out/logs/$tag.build.log" nix "${nixo[@]}" build --no-link -L "$drv^out"
@@ -172,6 +173,7 @@ cargo_step() { # scenario package
         time_cmd "$out/raw/$tag.build.json" "$out/logs/$tag.build.log" \
             "$mbx/bin/mbx" build --release --locked --offline -p "$package" --features "$(jq -r --arg p "$package" '.[$p] | join(",")' <<<"$features")"
     )
+    [[ -s $MBX_STATS_REPORT ]] || die "mbx wrote no stats report to $MBX_STATS_REPORT"
     read -r compiled restored < <(jq -r '"\(.misses + .unconsulted) \(.hits)"' "$MBX_STATS_REPORT")
     record cargo-mbx "$scenario" "$package" "$compiled" "$restored" null "$(measurement "$out/raw/$tag.build.json")"
 }
@@ -229,7 +231,9 @@ run_variant() { # variant
 checkout
 eval_args=(--impure -f "$bench/nix.nix" --argstr src "$src")
 tool() { nix build --no-link --print-out-paths "${eval_args[@]}" "$1"; }
-toolchain=$(tool toolchain) mbx=$(tool mbx) generator=$(tool generator)
+toolchain=$(tool toolchain)
+mbx=$(tool mbx)
+generator=$(tool generator)
 features=$(nix eval --json "${eval_args[@]}" packages)
 rustflags=$(nix eval --raw "${eval_args[@]}" rustflags --apply toString)
 record_host

@@ -8,7 +8,11 @@ Act on the gap [`just bench-nix`](/bench/build/README.md#nix-builds-for-moq) mea
 
 The likely cause, which the benchmark does not vary, is `hostKeys` in `moq/nix/crates.nix`: crate2nix gives a crate one derivation for host and target, and the host set spans the whole workspace, so 185 of `moq-relay`'s 288 crate derivations compile to opt-level 3 machine code where cargo compiles the target copy to bitcode alone and a host copy, only where that package needs one, at opt-level 0. Edits and lockfile bumps invalidate about as many crates either way (within 7%), so the gap is per-crate cost, not cache invalidation.
 
-If the `hostKeys` fix is chosen, file it as a `moq-dev/moq` issue (the code lives there): split each host crate into its own host derivation at opt-level 0 (as cargo's `build-override`) and keep the target derivation bitcode-only, or at least narrow `hostKeys` to each root's own build-script and proc-macro closure, then measure with `just bench-nix`.
+If the `hostKeys` fix is chosen, file it as a `moq-dev/moq` issue (the code lives there): split each host crate into its own host derivation at opt-level 0 (as cargo's `build-override`) and keep the target derivation bitcode-only, or at least narrow `hostKeys` to each root's own build-script and proc-macro closure, then measure with `just bench-nix`. Measure the fix alone: either patch `nix/crates.nix` locally at `bench/build/nix.toml`'s pin, or bump the pin first to the fix's parent and rerun, then to the fix, since numbers across a pin bump do not compare.
+
+## Hosts
+
+- linux - requires Nix and `bench/build` perf counters
 
 ## Waiting
 
