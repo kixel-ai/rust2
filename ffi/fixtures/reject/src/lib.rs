@@ -1830,7 +1830,7 @@ pub fn first_lone<'a>(a: &'a Lone, _b: &Lone) -> &'a Lone {
 	a
 }
 
-/// A `Lone` lent from text too, which crosses as no `std_ref`, so not even C carries it.
+/// A `Lone` lent from text too, which only C's `std_ref` carries.
 pub fn named_lone<'a>(_name: &'a str, lone: &'a Lone) -> &'a Lone {
 	lone
 }
