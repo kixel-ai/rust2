@@ -14,6 +14,6 @@ Found by [kixel-ai/rust2#1641](https://github.com/kixel-ai/rust2/pull/1641), whi
 
 Steps:
 
-- Choose each toolchain where `package.py` runs cargo: `RUST2_TS_TOOLCHAIN` for the nightly workspace when the shell sets it, rustup's pick otherwise, and skip `rustup target add` where no `rustup` is, failing if the toolchain lacks the target.
-- Add a `just ffi standin-web-package` recipe running the stand-in's `package.py web` as the nightly's `Binding packages / moq stand-in / web` job does, with `RUST2_STD` set, into `target/`, so the next size bisect runs it at each commit.
+- Keep `package.py` on rustup's toolchain pick alone, changing it only to skip `rustup target add` where no `rustup` is, failing if the toolchain lacks the target.
+- Add a `just standin-web-package` recipe that gives each of `package.py`'s cargo calls the toolchain rustup would pick, the dev shell's nightly (`RUST2_TS_TOOLCHAIN`) for the exporter's `cargo run` in `nightly/` and its stable cargo for the module's build, as CI's rustup does (#1641's bisect did it with a `cargo` shim on `PATH` reading the nearest `rust-toolchain.toml`), since the two toolchains' modules differ by 0.13 MiB. `ffi/justfile` exports the nightly to every recipe, so the recipe lives in the root `justfile` or clears it. It runs the stand-in's `package.py web` as the nightly's `Binding packages / moq stand-in / web` job does, with `RUST2_STD` set, into `target/`, so the next size bisect runs it at each commit.
 - Exercise it on Linux in the dev shell, against the size the latest nightly reports.

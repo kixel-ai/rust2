@@ -1621,7 +1621,7 @@ Packaging it the same way at each rust2 commit, on the toolchain each built the 
 | [kixel-ai/rust2#1527](https://github.com/kixel-ai/rust2/pull/1527), borrows over lender nodes | 19.03 MiB (95.17%) | 13.78 MiB |
 | `ca8ed97d7`, built on the stable toolchain | 19.17 MiB (95.86%) | 13.90 MiB |
 | `ca8ed97d7`, built on the nightly | 19.04 MiB (95.21%) | 13.77 MiB |
-| the runtime's borrow kept out of each export | 18.74 MiB (93.69%) | 13.47 MiB |
+| the runtime's borrow kept out of each export, stable toolchain | 18.74 MiB (93.69%) | 13.47 MiB |
 
 Each of about 3,700 exports borrowing a handle grew by 100 to 300 bytes: every shared borrow inlined the loop ending a value's `&mut` loan, a second copy of the borrow's release on its refusal, and each exclusive borrow that changed its value the loop moving the node's epoch.
 The runtime now inlines only the load that finds no loan, and calls out of line for the rest, which runs only when a value was lent mutably or changed.
