@@ -118,8 +118,9 @@ struct Done {
 	waiter: os::Thread,
 	/// The status holder the call left, as its status reaches the waiting thread.
 	holder: Carry,
-	/// The [`Raised`] the call unwound with, if any, which unwinds on in the waiting thread.
-	raised: Mutex<Option<Box<dyn std::any::Any + Send>>>,
+	/// The [`Raised`] the call unwound with, if any, which unwinds on in the waiting thread:
+	/// written before `ran`, and read once it is, as `run`'s result is.
+	raised: std::cell::UnsafeCell<Option<Box<dyn std::any::Any + Send>>>,
 }
 
 /// What a binding's failed check unwinds with, as a Kotlin closure's does: out of a call a
@@ -147,7 +148,8 @@ impl Job {
 					if !payload.is::<Raised>() {
 						fail("a home", "a call panicked");
 					}
-					*done.raised.lock().unwrap_or_else(|e| e.into_inner()) = Some(payload);
+					// SAFETY: the waiter reads it only once `ran`, which is set below.
+					unsafe { *done.raised.get() = Some(payload) };
 				}
 				let waiter = done.waiter.clone();
 				done.holder.keep();
@@ -520,7 +522,7 @@ impl Thread {
 			ran: AtomicBool::new(false),
 			waiter: os::current(),
 			holder: Carry::new(),
-			raised: Mutex::new(None),
+			raised: std::cell::UnsafeCell::new(None),
 		};
 		let run = Run {
 			call: invoker(&call),
@@ -547,8 +549,7 @@ impl Thread {
 			}
 		}
 		done.holder.give();
-		let raised = done.raised.lock().unwrap_or_else(|e| e.into_inner()).take();
-		if let Some(raised) = raised {
+		if let Some(raised) = done.raised.into_inner() {
 			std::panic::resume_unwind(raised);
 		}
 		// SAFETY: it ran, writing `out`.

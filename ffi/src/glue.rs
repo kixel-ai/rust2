@@ -2502,7 +2502,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 							&format!("{stem}_drop_signal"),
 							&params,
 							&[owner(&path, "this")],
-							&self.unwind,
+							Some(&self.unwind),
 						)
 					}
 				};
@@ -2621,16 +2621,18 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		let param = status.map(|s| format!(", {s}: *mut i32")).unwrap_or_default();
 		// Each runs on the home of its first handle's value, if that is elsewhere.
-		let unwind = self.unwind.clone();
-		let away = |function: &str, handles: &[&str]| {
+		// `unwind` names the body of an exported C function, which a crate helper has none of.
+		let away_by = |function: &str, handles: &[&str], unwind: Option<&str>| {
 			if send {
 				return String::new();
 			}
 			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: {handle}")).collect();
 			params.extend(status.map(|s| format!("{s}: *mut i32")));
 			let homes: Vec<String> = handles.iter().map(|h| owner(&holder, h)).collect();
-			away(function, &params, &homes, &unwind)
+			away(function, &params, &homes, unwind)
 		};
+		let unwind = self.unwind.clone();
+		let away = |function: &str, handles: &[&str]| away_by(function, handles, Some(&unwind));
 		if traits.clone {
 			let clone = format!("<{path} as ::std::clone::Clone>::clone({deref}this)");
 			// A clone of a value holding an exclusive lend shares it, as Rust's clones of a
@@ -2703,7 +2705,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"u32",
 				&format!("let this = {this};\n\tmatch {deref}this {{{arms}\n\t\t_ => 0,\n\t}}"),
 			);
-			let away = away(&name, &["this"]);
+			let away = away_by(&name, &["this"], None);
 			let function = format!(
 				"#[allow(unreachable_patterns, reason = \"an exhaustive enum's wildcard\")]\npub(crate) unsafe fn {name}(this: {handle}{param}) -> u32 {{\n\ttype T = {path};\n\tlet w = \"{name}_variant\";\n\t{away}{body}\n}}\n"
 			);
@@ -2767,7 +2769,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				.collect();
 			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: *const {c}")).collect();
 			params.extend(status.map(|s| format!("{s}: *mut i32")));
-			away(function, &params, &homes, &unwind)
+			away(function, &params, &homes, Some(&unwind))
 		};
 		if traits.eq {
 			let body = wrap(
@@ -4103,7 +4105,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 		}
 		let unwind = self.unwind.clone();
-		let away = |name: &str, params: &[String]| away(name, params, &unsent, &unwind);
+		let away = |name: &str, params: &[String]| away(name, params, &unsent, Some(&unwind));
 		if let Some(abi::Future { start, poll, free, .. }) = &export.future {
 			// A function that is not `async` runs when called, and what it returns
 			// borrows nothing, so it is called now; an `async fn` runs when polled.
@@ -4402,14 +4404,17 @@ fn first(homes: &[String]) -> String {
 /// another thread, calling it again there and returning what it returns: so a call on a
 /// value that is not `Send`, or on a record or enum holding one, from a binding with no
 /// thread that stays put runs on the value's thread. Nothing if it takes no such value.
-fn away(name: &str, params: &[String], homes: &[String], unwind: &str) -> String {
+fn away(name: &str, params: &[String], homes: &[String], unwind: Option<&str>) -> String {
 	if homes.is_empty() {
 		return String::new();
 	}
 	format!(
 		"if let Some(home) = {}.filter(|home| home.away()) {{\n\t\t{}\n\t\treturn unsafe {{ home.run(move || f({})) }};\n\t}}\n\t",
 		first(homes),
-		callee(name, unwind, "\n\t\t"),
+		match unwind {
+			Some(unwind) => callee(name, unwind, "\n\t\t"),
+			None => format!("let f = {name};"),
+		},
 		names(params)
 	)
 }
