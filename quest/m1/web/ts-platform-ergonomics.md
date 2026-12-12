@@ -11,7 +11,7 @@ Non-goals: adding a trailing `{ signal?: AbortSignal }` parameter to every expor
 Decided 2026-12-07 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
 - ✅ Add `call.withSignal(signal)` on `std.Call<T>` rather than a trailing `options?: { signal?: AbortSignal }` parameter on every exported async function, preserving 1:1 parameter arity across web, Node, and `rust2-ts` (rejected: trailing options parameter).
 - ✅ Limit `Symbol.asyncDispose` (`await using`) to `std.scopedAsync` / `AsyncDisposableStack` integration, keeping Rust `Drop` strictly on `Symbol.dispose` (rejected: auto-wiring Rust `async fn close` methods).
-- ✅ Unify transferable owned byte arrays as standalone `Uint8Array<ArrayBuffer>` (never sharing an 8 KiB slab across `rust2-ts` boundaries, which [prune-std-and-boundary-ref](/quest/m1/ts-simplify/prune-std-and-boundary-ref.md) enforces by emitting non-slab buffers at `rust2-ts` crate boundaries) and borrowed `&[u8]` as `ReadonlyBytes` (`Ref<[u8]>` with `.slice(): Uint8Array<ArrayBuffer>` and `std.copyBytes()`).
+- ✅ Unify transferable owned byte arrays as standalone `Uint8Array<ArrayBuffer>` (never sharing an 8 KiB slab across `rust2-ts` boundaries, which [prune-std-and-boundary-ref](/quest/m2/ts-simplify/prune-std-and-boundary-ref.md) enforces by emitting non-slab buffers at `rust2-ts` crate boundaries) and borrowed `&[u8]` as `ReadonlyBytes` (`Ref<[u8]>` with `.slice(): Uint8Array<ArrayBuffer>` and `std.copyBytes()`).
 
 Implementation and verification:
 - **`AbortSignal`:** add `withSignal(signal: AbortSignal): this` (immediate abort handling if `signal.aborted` is already true, plus listener cleanup on settle) to `std.Call<T>`, testing cancellation propagation and absence of listener leaks.

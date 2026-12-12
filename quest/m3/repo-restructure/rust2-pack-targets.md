@@ -20,5 +20,5 @@ Implementation:
 
 ## Required
 
-- [Build stable rust2-pack core and replace web_abi.mjs with oxc](/quest/m1/repo-restructure/rust2-pack-core.md) - provides the shared Rust packaging library and trait
+- [Build stable rust2-pack core and replace web_abi.mjs with oxc](/quest/m3/repo-restructure/rust2-pack-core.md) - provides the shared Rust packaging library and trait
 - [Split JS/TS FFI backends into stable rust2-wasm and rust2-node over rust2-js](/quest/m1/ffi-split/js-bindings.md) - ensures all 8 `ffi/<target>/` crates exist before plugging packagers into them

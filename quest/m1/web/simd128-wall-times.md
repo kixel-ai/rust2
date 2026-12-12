@@ -13,4 +13,4 @@ Non-goals: re-measuring size or instruction counts, which [#1647](https://github
 
 ## Related
 
-- [rust2-wasm](/quest/m2/wasm/README.md) - crate-split benchmark
+- [rust2-wasm](/quest/m1/wasm/README.md) - crate-split benchmark

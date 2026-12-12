@@ -32,7 +32,7 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   Reject automatic WASM fallback for unsupported Rust.
 - ✅ Keep the independent model pin and [comparison](/quest/m3/ts-model/routes.md)
   in m3. Whole `moq-net` still ships via `rust2-wasm`. The
-  [DOM benchmark](/quest/m2/wasm/dom-boundary-bench.md) guides the crate split.
+  [DOM benchmark](/quest/m1/wasm/dom-boundary-bench.md) guides the crate split.
   Neither effort gates the other. Moq considers translation only where it
   measures faster or smaller.
 
@@ -59,4 +59,4 @@ Never exempt a whole crate by name.
 
 ## Related
 
-- [rust2-wasm](/quest/m2/wasm/README.md) - browser delivery and crate-split measurements
+- [rust2-wasm](/quest/m1/wasm/README.md) - browser delivery and crate-split measurements

@@ -14,4 +14,4 @@
 
 ## Related
 
-- [Dual-entry bins and optimized libraries](/quest/m2/vango-dedup-lib-test.md) - extends the same overlay; dual-entry bins reuse its `cfg(test)` decision
+- [Dual-entry bins and optimized libraries](/quest/m3/vango-dedup-lib-test.md) - extends the same overlay; dual-entry bins reuse its `cfg(test)` decision

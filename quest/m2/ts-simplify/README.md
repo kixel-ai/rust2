@@ -12,10 +12,9 @@ Non-goals: automatic or CLI `--wasm` fallback inside `rust2-ts`, breaking safe-R
 
 Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
 - ✅ **Pure safe-Rust forcing function, separate binaries:** keep `rust2-ts` and `rust2-wasm` as separate binaries sharing `@rust2/std` at crate boundaries; unsupported raw-pointer dereference, `union`, and `std::alloc` stay compile errors at their spans.
-- ✅ **Retire the old WASM kill-switch:** `rust2-ts` stays as the safe-Rust DOM/orchestration translator alongside `rust2-wasm` for compute/`unsafe` crates; [dom-boundary-bench](/quest/m2/wasm/dom-boundary-bench.md) moved to [m2/wasm](/quest/m2/wasm/README.md) so `m2/ts-release` waits only on `ts-simplify`'s actual code cleanup (`prune-exotic-std` and [prune-std-and-boundary-ref](/quest/m1/ts-simplify/prune-std-and-boundary-ref.md)), not on a research benchmark.
-- ✅ **Split pruning from `@rust2/std` boundary wiring:** `prune-exotic-std` runs unblocked before the 2026-12-24 nightly bump while [prune-std-and-boundary-ref](/quest/m1/ts-simplify/prune-std-and-boundary-ref.md) aligns `@rust2/std` boundaries (including non-slab transferable `Uint8Array<ArrayBuffer>` and `std.Call<T>` for exported `async fn`s) once [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md) lands.
+- ✅ **Gate remaining `rust2-ts` boundary work on `dom-boundary-bench` (updated 2026-12-12):** [dom-boundary-bench](/quest/m1/wasm/dom-boundary-bench.md) promoted to [m1/wasm](/quest/m1/wasm/README.md) unblocked, and this epic moved to `m2` so [prune-std-and-boundary-ref](/quest/m2/ts-simplify/prune-std-and-boundary-ref.md) and [m2/ts-release](/quest/m2/ts-release/README.md) wait on real browser boundary measurements (rejected: running `prune-std-and-boundary-ref` in `m1` before `dom-boundary-bench`).
 
 ## Related
 
-- [rust2-wasm](/quest/m2/wasm/README.md) - holds `dom-boundary-bench`
+- [rust2-wasm](/quest/m1/wasm/README.md) - holds `dom-boundary-bench`
 - [Prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) - waits on this simplification epic

@@ -26,4 +26,4 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ add a recurring q
 ## Related
 
 - [TypeScript 7.0 native surface](/quest/m1/ffi-native-surfaces/ts.md) - implements the 2026-12-04 baseline patterns
-- [Ship a no-floating-disposable lint rule](/quest/m1/ffi-native-surfaces/ts-disposable-lint.md) - covers resource-disposal linting
+- [Ship a no-floating-disposable lint rule](/quest/m2/ts-disposable-lint.md) - covers resource-disposal linting
