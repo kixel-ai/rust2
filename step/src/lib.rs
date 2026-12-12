@@ -579,7 +579,7 @@ pub fn path() -> OsString {
 
 /// A digest of the content of `paths`, each a file or a directory of them, by relative
 /// path; a missing one digests as missing.
-fn digest(paths: &[&Path]) -> u64 {
+pub fn digest(paths: &[&Path]) -> u64 {
 	let mut hasher = DefaultHasher::new();
 	for path in paths {
 		walk(path, Path::new(""), &mut hasher);
