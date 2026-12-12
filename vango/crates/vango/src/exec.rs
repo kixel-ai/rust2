@@ -91,8 +91,8 @@ pub(crate) struct Ctx<'a> {
 	metas: Vec<String>,
 	pub jobserver: jobserver::Client,
 	pub toolchain: Digest,
-	/// The linker rustc runs, by name and content, when any unit links.
-	linker: Option<Digest>,
+	/// The linker rustc runs, by name and content, when any unit links and vango can find it as rustc does.
+	pub linker: Option<Digest>,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
 }
@@ -110,10 +110,6 @@ impl std::fmt::Display for Cancelled {
 impl std::error::Error for Cancelled {}
 
 impl Ctx<'_> {
-	pub fn linker(&self) -> Result<Digest> {
-		self.linker.context("a linking unit outside the planned graph")
-	}
-
 	/// A job token for a local run, or `Cancelled` once the build has failed.
 	fn token(&self) -> Result<jobserver::Acquired> {
 		if self.failed.load(Ordering::Acquire) {
@@ -173,7 +169,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		jobserver,
 		toolchain: toolchain.finalize(),
 		linker: if session.graph.units.iter().any(links) {
-			Some(link::identity(session)?)
+			link::identity(session)?
 		} else {
 			None
 		},
@@ -372,11 +368,13 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let scope = if links(unit) {
-		extra.push(context.linker()?);
-		Ambient::Link
-	} else {
-		Ambient::Compile
+	let scope = match (links(unit), context.linker) {
+		(false, _) => Ambient::Compile,
+		(true, Some(linker)) => {
+			extra.push(linker);
+			Ambient::Link
+		}
+		(true, None) => Ambient::Script,
 	};
 	let key = inputs.invocation("rustc", &invocation, &ambient(scope), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
@@ -709,7 +707,8 @@ pub(crate) enum Ambient {
 	Compile,
 	/// rustc and the linker it runs, whose program the key names by content instead of `PATH`.
 	Link,
-	/// A build script, which may run any program on `PATH` and read any of these.
+	/// A build script, which may run any program on `PATH` and read any of these; also a link whose
+	/// linker vango cannot find as rustc does, such as MSVC's.
 	Script,
 }
 

@@ -332,12 +332,12 @@ bench/build/proc-macros.sh "6 months ago" <rev>     # vango built at <rev>
 Measured on 2026-12-12 on this 32-CPU host at load 10 to 26, one run each:
 
 - The subtree is 46 of the build's 315 compiles and 132.9G of its 692G instructions (19.2%). usage-derive alone is 30.8G, more than either `syn` (14.3G for 3.x, 13.4G for 2.x); then serde_derive 8.8G and darling_core 8.8G. Expanding the macros is not in it: that runs inside each consumer's compile.
-- Same triple, the remote cache already elides it: a peer restoring a wiped target ran no action, 5G instructions against 698G cold.
+- Same triple, the remote cache already elides it for hosts with matching toolchain and Cargo home paths (keys name both, as for every registry crate): a peer restoring a wiped target ran no action, 5G instructions against 698G cold.
 - With another directory first on `PATH`, vango at `97739077d` reran 77 actions for 104G: every build-script compile and run, every proc macro, and the binary, since a linking action keyed `PATH` itself. Keying the resolved linker by content instead, as vango-shim does, leaves only the 27 build-script runs, which may run any program on `PATH`: 5G, the cost of the plain restore.
 - Cold on another triple, the whole subtree compiles: 132.9G here, about 28 CPU-s at the cold build's 4.7G per CPU-second, on each triple, once per change to it.
-- In the six months to 2026-12-12, 5 of moq's 115 `Cargo.lock` commits changed a subtree package (two of them usage-derive alone), rerunning 6 to 133G each and 321G in all: about 68 CPU-s per triple over six months. One `rust-toolchain.toml` bump rebuilt everything on every triple, the subtree included.
+- In the six months to 2026-12-12, 34 of moq's 473 `Cargo.lock` commits changed a subtree package (a `syn` bump about monthly, usage-derive's own releases most often), rerunning 0.7 to 125G each and 1668G in all: about 355 CPU-s per triple over six months. The replay matches packages by name on the pinned graph, so a bump of one `syn` line also charges the other's consumers, and the total is an upper bound. One `rust-toolchain.toml` bump rebuilt everything on every triple, the subtree included.
 
-So the cold cross-triple case is what eliding proc-macro builds could still save: with three triples in the fleet (x86_64 Linux, aarch64 macOS, x86_64 Windows), about 136 CPU-s every six months fleet-wide, less than one cold vango build of moq-relay (148 CPU-s). That does not pay for a token-stream expansion cache, which would need its own substitution mechanism into stock rustc, byte-identical outputs, and consumer keys that no longer name the macro's `.so`.
+So the cold cross-triple case is what eliding proc-macro builds could still save: for moq-relay, with three triples in the fleet (x86_64 Linux, aarch64 macOS, x86_64 Windows), at most about 710 CPU-s every six months, five cold vango builds of moq-relay (148 CPU-s each). That does not pay for a token-stream expansion cache, which would need its own substitution mechanism into stock rustc, byte-identical outputs, and consumer keys that no longer name the macro's `.so`.
 
 ## Nix builds for moq
 

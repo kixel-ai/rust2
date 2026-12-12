@@ -42,9 +42,7 @@ def subtree(units: dict[str, dict]) -> set[str]:
 
 
 def lock(rev: str, src: Path) -> set[tuple[str, str]]:
-    text = subprocess.run(["git", "-C", src, "show", f"{rev}:Cargo.lock"], capture_output=True, text=True)
-    if text.returncode != 0:
-        return set()
+    text = subprocess.run(["git", "-C", src, "show", f"{rev}:Cargo.lock"], capture_output=True, text=True, check=True)
     return {(p["name"], p["version"]) for p in tomllib.loads(text.stdout).get("package", [])}
 
 

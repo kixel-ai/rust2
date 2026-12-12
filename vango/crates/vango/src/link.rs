@@ -153,24 +153,46 @@ fn real_linker(session: &Session) -> Result<PathBuf> {
 /// The real linker's identity: its name, which picks rustc's linker flavor, and the content of the
 /// program rustc would run, found as rustc finds it. Keying content rather than `PATH` lets hosts and
 /// checkouts whose `PATH`s differ, such as by a per-worktree directory, share every linked result.
-pub fn identity(session: &Session) -> Result<Digest> {
-	let real = real_linker(session)?;
+/// `None` where vango cannot find it as rustc does: MSVC, whose linker rustc locates itself, or a
+/// linker absent from `PATH`, which fails in rustc's own words. Such links key `PATH` instead.
+pub fn identity(session: &Session) -> Result<Option<Digest>> {
+	if session.toolchain.host.contains("-msvc") {
+		return Ok(None);
+	}
+	// rustc takes the last `-C linker`, and vango's own comes before the user's rustflags.
+	let flags = &session.toolchain.rustflags;
+	let mut flagged = None;
+	for (at, flag) in flags.iter().enumerate() {
+		let arg = match flag.as_str() {
+			"-C" | "--codegen" => flags.get(at + 1).map(String::as_str),
+			flag => flag.strip_prefix("-C").or_else(|| flag.strip_prefix("--codegen=")),
+		};
+		if let Some(linker) = arg.and_then(|arg| arg.strip_prefix("linker=")) {
+			flagged = Some(PathBuf::from(linker));
+		}
+	}
+	let real = match flagged {
+		Some(linker) => linker,
+		None => real_linker(session)?,
+	};
 	// Configuration resolves a linker with a separator to an absolute path; a bare name runs from `PATH`.
 	let path = if real.components().count() > 1 {
-		real.clone()
+		Some(real.clone())
 	} else {
 		let dirs = env::join_paths(tool_path(&session.toolchain))?;
 		env::split_paths(&dirs)
 			.map(|dir| dir.join(&real))
 			.find(|candidate| candidate.is_file())
-			.with_context(|| format!("no linker {} on PATH", real.display()))?
+	};
+	let Some(path) = path else {
+		return Ok(None);
 	};
 	let mut hasher = Hasher::new();
 	hasher.update(b"vango-linker\0");
 	field(&mut hasher, real.file_name().unwrap_or_default().as_encoded_bytes());
 	let digest = crate::cache::file_digest(&path).with_context(|| format!("hashing the linker {}", path.display()))?;
 	hasher.update(digest.as_bytes());
-	Ok(hasher.finalize())
+	Ok(Some(hasher.finalize()))
 }
 
 /// The `PATH` rustc runs its linker with: the toolchain's own tools, then the inherited one.
@@ -908,8 +930,17 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	let mut hasher = Hasher::new();
 	hasher.update(b"vango-link-v1\0");
 	hasher.update(context.toolchain.as_bytes());
-	hasher.update(context.linker()?.as_bytes());
-	for (name, value) in ambient(Ambient::Link) {
+	let scope = match context.linker {
+		Some(linker) => {
+			hasher.update(linker.as_bytes());
+			Ambient::Link
+		}
+		None => {
+			field(&mut hasher, program.as_os_str().as_encoded_bytes());
+			Ambient::Script
+		}
+	};
+	for (name, value) in ambient(scope) {
 		field(&mut hasher, name.as_bytes());
 		field(&mut hasher, value.as_bytes());
 	}

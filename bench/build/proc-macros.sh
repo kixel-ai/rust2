@@ -43,7 +43,10 @@ ticks=$(getconf CLK_TCK)
 
 spec=$(moq_spec)
 checkout_moq "$spec" "$src"
-git -C "$src" fetch -q "$(jq -r .git <<<"$spec")" main:refs/remotes/origin/main
+# The benchmark's cached clone may be shallow, which would cut the lockfile history short.
+unshallow=()
+[[ $(git -C "$src" rev-parse --is-shallow-repository) == false ]] || unshallow=(--unshallow)
+git -C "$src" fetch -q "${unshallow[@]}" "$(jq -r .git <<<"$spec")" main:refs/remotes/origin/main
 mapfile -t args < <(jq -r '.args[]' <<<"$spec")
 
 (cd "$src" && CARGO_TARGET_DIR=$scratch/cargo-target RUSTC_WRAPPER=$bench/perf-rustc.sh \

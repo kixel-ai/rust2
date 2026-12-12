@@ -22,7 +22,8 @@ done
 out=$(mktemp "$PROC_MACRO_UNITS/unit-XXXXXX")
 status=0
 perf stat -x, -e instructions:u -o "$out.perf" -- "$rustc" "$@" || status=$?
-instructions=$(awk -F, '$3 ~ /^instructions/ { print $1 }' "$out.perf")
+# A hybrid CPU reports one line per core type, such as `cpu_core/instructions:u/`.
+instructions=$(awk -F, '$3 ~ /instructions/ { sum += $1 } END { print sum + 0 }' "$out.perf")
 jq -n --arg crate "$crate" --arg extra "$extra" --arg package "${CARGO_PKG_NAME:-}" \
     --arg version "${CARGO_PKG_VERSION:-}" --arg instructions "$instructions" \
     --args '{crate: $crate, extra: $extra, package: $package, version: $version,
