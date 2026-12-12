@@ -14,7 +14,8 @@ use std::{
 };
 
 use vango_cache::{
-	Artifact, CacheHit, Claim, Digest, Error, Hasher, InputSet, Mode, Observation, Output, Payload, Submission,
+	Artifact, CacheHit, Claim, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload, Reads,
+	Submission, Trace,
 };
 
 use crate::{
@@ -27,7 +28,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim/2";
+const VERSION: &str = "vango-shim/3";
 
 /// How the key hashes an environment variable rustc, a proc macro, or, for a crate that `links`, a linker
 /// driver may read without a dep-info record, or `None` for one it ignores.
@@ -123,22 +124,69 @@ struct Resolver {
 }
 
 impl Resolver {
-	/// The current digest of an input name, `NotFound` when it no longer exists or names a root this
-	/// invocation lacks.
+	/// The current digest of an input name, `NotFound` when it no longer exists as the kind it names or
+	/// names a root this invocation lacks.
 	fn digest(&self, name: &str) -> io::Result<Digest> {
 		if let Some(var) = name.strip_prefix("env:") {
 			return Ok(env_digest(var));
 		}
-		let path = name
-			.strip_prefix("file:")
-			.filter(|path| self.roots.resolves(path.as_bytes()))
+		let (kind, path) = name
+			.split_once(':')
+			.filter(|(_, path)| self.roots.resolves(path.as_bytes()))
 			.ok_or(io::ErrorKind::NotFound)?;
 		let path = String::from_utf8(self.roots.expand(path.as_bytes())).expect("tokens expand to UTF-8");
-		self.state.digest(Path::new(&path))
+		let path = Path::new(&path);
+		match kind {
+			"file" => self.state.digest(path),
+			"dir" => match fs::metadata(path) {
+				Ok(metadata) if metadata.is_dir() => Ok(marker(b"dir")),
+				Ok(_) => Err(io::ErrorKind::NotFound.into()),
+				Err(error) => Err(missing(error)),
+			},
+			"list" => {
+				let mut names = Vec::new();
+				for entry in fs::read_dir(path).map_err(missing)? {
+					names.push(entry?.file_name());
+				}
+				names.sort();
+				let mut hasher = Hasher::new();
+				for name in names {
+					let name = name.as_encoded_bytes();
+					hasher.update(&(name.len() as u64).to_le_bytes()).update(name);
+				}
+				Ok(hasher.finalize())
+			}
+			"absent" => match fs::metadata(path) {
+				Ok(_) => Ok(marker(b"present")),
+				Err(error) if absent(&error) => Ok(marker(b"absent")),
+				Err(error) => Err(error),
+			},
+			_ => Err(io::ErrorKind::NotFound.into()),
+		}
 	}
 
-	fn file_name(&self, path: &Path) -> Option<String> {
-		Some(format!("file:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+	/// The name of a path input of a kind `digest` knows.
+	fn name(&self, kind: &str, path: &Path) -> Option<String> {
+		Some(format!("{kind}:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+	}
+}
+
+/// The digest a path input of a kind without content keys by.
+fn marker(state: &[u8]) -> Digest {
+	Hasher::new().update(state).finalize()
+}
+
+/// Whether a lookup failed because the path does not exist, including through a component that is a file.
+fn absent(error: &io::Error) -> bool {
+	matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
+}
+
+/// A lookup error, as `NotFound` when the path does not exist, which rules out only one observation.
+fn missing(error: io::Error) -> io::Error {
+	if absent(&error) {
+		io::ErrorKind::NotFound.into()
+	} else {
+		error
 	}
 }
 
@@ -166,6 +214,14 @@ struct Session<'a> {
 	/// `--remap-path-prefix` for the worktree, so outputs another worktree restores embed no path into
 	/// this one.
 	remap: Option<OsString>,
+	/// Whether the compile runs traced, adding its undeclared reads to the inputs.
+	traced: bool,
+	/// Directories whose files the key already covers or that change no output: the sysroots, the
+	/// shim's own directory, the incremental directory, and rustc's crate search directories, whose
+	/// crates `--extern` and the hashes in their metadata pin, and where Cargo's pipelining still writes
+	/// a dependency's rlib while its dependents compile against its rmeta.
+	untracked: Vec<PathBuf>,
+	target_dir: Option<PathBuf>,
 }
 
 impl<'a> Session<'a> {
@@ -220,6 +276,10 @@ impl<'a> Session<'a> {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
 		field(VERSION.as_bytes());
+		// An untraced result may have read a file the key never names, so it never serves a traced compile.
+		// Where a filter cannot install, such as under another tracer, compiles run untraced.
+		let traced = Trace::probe().is_ok();
+		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
 		// standard library, by content, then the linker's.
@@ -342,6 +402,20 @@ impl<'a> Session<'a> {
 				None => field(cwd.as_os_str().as_encoded_bytes()),
 			}
 		}
+		// A traced path may name a directory through a symlink this spelling resolves, or the reverse.
+		let mut untracked: Vec<PathBuf> = [Some(sysroot.as_path()), unit.sysroot.as_deref(), Some(state.dir())]
+			.into_iter()
+			.flatten()
+			.map(Path::to_path_buf)
+			.chain(unit.incremental.iter().chain(&unit.crates).map(|dir| cwd.join(dir)))
+			.collect();
+		untracked.extend(
+			untracked
+				.iter()
+				.filter_map(|dir| dir.canonicalize().ok())
+				.collect::<Vec<_>>(),
+		);
+		let target_dir = target_dir.map(Path::to_path_buf);
 		Ok(Self {
 			call,
 			unit,
@@ -356,6 +430,9 @@ impl<'a> Session<'a> {
 			cold,
 			linker,
 			remap,
+			traced,
+			untracked,
+			target_dir,
 		})
 	}
 
@@ -518,6 +595,14 @@ impl<'a> Session<'a> {
 		name.strip_suffix(".d") == Some(&self.unit.stem)
 	}
 
+	/// Whether a traced input keys the result. Listings in Cargo's target directory are left out, since
+	/// other units add files there as this one compiles, while the files rustc opens there still key.
+	fn tracked(&self, input: &Input) -> bool {
+		let path = input.path();
+		!self.untracked.iter().any(|dir| path.starts_with(dir))
+			&& !matches!(input, Input::Listing(_) if self.target_dir.as_ref().is_some_and(|dir| path.starts_with(dir)))
+	}
+
 	/// The compile as the shim runs it, through the linker trampoline when the crate links.
 	fn launch(&self) -> io::Result<Launch> {
 		let before = snapshot(&self.out_dir, self.unit)?;
@@ -546,6 +631,7 @@ impl<'a> Session<'a> {
 			command,
 			before,
 			report,
+			traced: self.traced,
 		})
 	}
 
@@ -606,13 +692,45 @@ impl<'a> Session<'a> {
 			}
 			let name = self
 				.resolver
-				.file_name(&path)
+				.name("file", &path)
 				.ok_or("an input path is not UTF-8 or holds a token")?;
 			let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
 			inputs.insert(name, digest);
 		}
 		for var in &make.env {
 			inputs.insert(format!("env:{var}"), env_digest(var));
+		}
+		if let Some(reads) = compiled.reads {
+			let reads = reads.map_err(|error| format!("tracing the compile: {error}"))?;
+			for input in reads
+				.inputs()
+				.map_err(|error| format!("reading a traced input: {error}"))?
+			{
+				if !self.tracked(&input) {
+					continue;
+				}
+				let (kind, path) = match &input {
+					Input::File(path) => ("file", path),
+					Input::Directory(path) => ("dir", path),
+					Input::Listing(path) => ("list", path),
+					Input::Absent(path) => ("absent", path),
+				};
+				// A file's content or a directory's entries that changed during the compile may not be what it read.
+				if let Input::File(path) | Input::Listing(path) = &input {
+					let modified = fs::metadata(path)
+						.and_then(|metadata| metadata.modified())
+						.map_err(|error| format!("reading input {}: {error}", path.display()))?;
+					if modified > compiled.started {
+						return Err(format!("input {} changed during the compile", path.display()).into());
+					}
+				}
+				let name = self
+					.resolver
+					.name(kind, path)
+					.ok_or_else(|| format!("traced input {} is not UTF-8 or holds a token", path.display()))?;
+				let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
+				inputs.insert(name, digest);
+			}
 		}
 		let inputs = InputSet(inputs);
 
@@ -664,12 +782,19 @@ struct Launch {
 	command: Command,
 	before: HashMap<String, Stamp>,
 	report: Option<tempfile::TempPath>,
+	traced: bool,
 }
 
 impl Launch {
 	fn run(mut self) -> io::Result<Compiled> {
 		let started = SystemTime::now();
-		let mut child = self.command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+		self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
+		let (mut child, trace) = if self.traced {
+			let (child, trace) = Trace::spawn(self.command)?;
+			(child, Some(trace))
+		} else {
+			(self.command.spawn()?, None)
+		};
 		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
 		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
 		let (status, cpu) = wait(&mut child)?;
@@ -681,6 +806,7 @@ impl Launch {
 			started,
 			before: self.before,
 			report: self.report,
+			reads: trace.map(Trace::finish),
 		})
 	}
 }
@@ -693,6 +819,8 @@ struct Compiled {
 	started: SystemTime,
 	before: HashMap<String, Stamp>,
 	report: Option<tempfile::TempPath>,
+	/// What the compile touched, when it ran traced.
+	reads: Option<io::Result<Reads>>,
 }
 
 /// A file's identity and change time, which a rewrite changes.

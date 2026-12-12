@@ -9,6 +9,7 @@ mod protocol;
 mod remote;
 mod restore;
 mod store;
+mod trace;
 
 use std::io;
 
@@ -26,6 +27,7 @@ pub use model::{
 };
 pub use remote::Remote;
 pub use restore::RestoreMethod;
+pub use trace::{Input, Reads, Trace};
 
 /// A transport, store, or request failure.
 #[derive(Debug, thiserror::Error)]
