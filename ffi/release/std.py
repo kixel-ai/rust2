@@ -152,6 +152,8 @@ def materialize(files, root):
         (crate / path).parent.mkdir(parents=True, exist_ok=True)
         (crate / path).write_bytes(body)
     (Path(root) / "Cargo.toml").write_text(f'[workspace]\nmembers = ["{relative}"]\nresolver = "3"\n')
+    # A copy used as the checkout for semver checks needs the same rustdoc and target libraries.
+    (Path(root) / "rust-toolchain.toml").write_bytes((REPO / "rust-toolchain.toml").read_bytes())
     return crate
 
 

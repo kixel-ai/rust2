@@ -23,7 +23,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// A driver's integration tests: the driver they run and where Cargo builds them. Made by
-/// [`tests!`] in the tests' own crate, once, as a `static`.
+/// [`tests!`] in the tests' own crate. Use one static per test binary, since [`Tests::driver`]
+/// caches the executable for that binary.
 pub struct Tests {
 	/// The driver's package, whose directory holds the tests' package.
 	driver: &'static str,
