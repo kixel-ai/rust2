@@ -363,7 +363,8 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	}
 	// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
 	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
-	// The driver's `.adts` shares the stock compile's name, which would otherwise collect it.
+	// The driver's `.vango` library file shares the stock compile's name, which would
+	// otherwise collect it.
 	let suffix = format!("-{meta}");
 	let sidecar = format!("{suffix}.");
 	for entry in fs::read_dir(&out_dir)? {
@@ -371,7 +372,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		let name = entry.file_name();
 		if let Some(name) = name.to_str()
 			&& name.contains(&sidecar)
-			&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo") || name.ends_with(".adts"))
+			&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo") || name.ends_with(".vango"))
 		{
 			fs::remove_file(entry.path())?;
 		}

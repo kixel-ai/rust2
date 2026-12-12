@@ -34,26 +34,28 @@ use rustc_span::edition::Edition;
 use rustc_span::{FileName, Ident, kw, sym};
 use thin_vec::ThinVec;
 
-use crate::{LIB, REFUSED, cfg, listing, privacy};
+use crate::{LIB, REFUSED, cfg, expansion, library, listing, privacy};
 
-/// Compile the overlay, then check its tests against the original crate's when the overlay
-/// dropped code whose expansion could have defined tests.
+/// Compile the overlay, then expand the original crate's test build when the overlay dropped
+/// code whose expansion could have defined tests, or when the library's expansion could depend
+/// on `cfg(test)`: the overlay must list the same tests, and library code expand as the `lib`
+/// compile's did.
 pub fn run(args: &[String]) -> ExitCode {
 	let Some(rlib) = lib_path(args) else {
 		eprintln!("vango-driver: `test` needs `--extern {LIB}=<rlib>`");
 		return ExitCode::from(REFUSED);
 	};
-	let Some(adts) = crate::adt::beside(&rlib) else {
+	let Some(path) = library::File::beside(&rlib) else {
 		return refuse(&format!("{} is not an rlib", rlib.display()));
 	};
-	let adts = match std::fs::read_to_string(adts) {
-		Ok(json) => match crate::adt::Adts::parse(&json) {
-			Ok(adts) => adts,
-			Err(error) => return refuse(&format!("parsing the library's ADT file: {error}")),
+	let file: library::File = match std::fs::read_to_string(path) {
+		Ok(json) => match serde_json::from_str(&json) {
+			Ok(file) => file,
+			Err(error) => return refuse(&format!("parsing the library file: {error}")),
 		},
-		Err(error) => return refuse(&format!("reading the library's ADT file: {error}")),
+		Err(error) => return refuse(&format!("reading the library file: {error}")),
 	};
-	privacy::init(rlib, adts);
+	privacy::init(rlib, crate::adt::Adts::new(file.adts));
 	let mut overlay = Callbacks::default();
 	let status = rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(args, &mut overlay));
 	if let Some(reason) = overlay.refusal {
@@ -62,18 +64,25 @@ pub fn run(args: &[String]) -> ExitCode {
 	if status != ExitCode::SUCCESS {
 		return status;
 	}
-	if overlay.check_listing {
+	if overlay.check_listing || file.expansion.is_some() {
 		let original: Vec<String> = without_lib(args);
-		let mut listing = listing::Original::default();
+		let mut listing = listing::Original {
+			expected: file.expansion.map(|items| (items, overlay.test_ranges)),
+			..Default::default()
+		};
 		let status = rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(&original, &mut listing));
-		let listed = status == ExitCode::SUCCESS;
-		match listing.tests {
-			Some(tests) if listed && Some(&tests) == overlay.tests.as_ref() => {}
-			Some(tests) if listed => {
-				let missing: Vec<_> = tests.difference(overlay.tests.as_ref().expect("listed")).collect();
-				return refuse(&format!("the overlay lacks tests the crate defines: {missing:?}"));
-			}
-			_ => return refuse("listing the crate's own tests failed"),
+		if status != ExitCode::SUCCESS {
+			return refuse("expanding the crate's own test build failed");
+		}
+		let (Some(tests), Some(overlay_tests)) = (listing.tests, overlay.tests) else {
+			unreachable!("both compiles expanded");
+		};
+		if tests != overlay_tests {
+			let missing: Vec<_> = tests.difference(&overlay_tests).collect();
+			return refuse(&format!("the overlay lacks tests the crate defines: {missing:?}"));
+		}
+		if let Some(item) = listing.differs {
+			return refuse(&format!("{item} expands differently under `cfg(test)`"));
 		}
 	}
 	ExitCode::SUCCESS
@@ -128,6 +137,8 @@ struct Callbacks {
 	/// The overlay dropped code whose expansion could define tests of its own.
 	check_listing: bool,
 	tests: Option<std::collections::BTreeSet<String>>,
+	/// The source of each test item the overlay kept.
+	test_ranges: Vec<expansion::Range>,
 }
 
 impl rustc_driver::Callbacks for Callbacks {
@@ -149,6 +160,7 @@ impl rustc_driver::Callbacks for Callbacks {
 			snippets: 0,
 			test_names: Vec::new(),
 			test_macros: Vec::new(),
+			test_ranges: Vec::new(),
 			lib_macros: Default::default(),
 			externs: (sess.opts.externs.iter().map(|(name, _)| name.as_str()))
 				.chain(["std", "core"])
@@ -158,6 +170,7 @@ impl rustc_driver::Callbacks for Callbacks {
 		match cut.krate(krate) {
 			Ok(()) => {
 				self.check_listing = cut.check_listing;
+				self.test_ranges = cut.test_ranges;
 				Compilation::Continue
 			}
 			Err(reason) => {
@@ -187,6 +200,8 @@ struct Cut<'a> {
 	test_names: Vec<(Ident, String)>,
 	/// `macro_rules!` names test items define in library modules, each with its module.
 	test_macros: Vec<(Ident, String)>,
+	/// The source of each test item.
+	test_ranges: Vec<expansion::Range>,
 	/// Every macro library code calls, and every identifier in its macros' tokens.
 	lib_macros: std::collections::HashSet<rustc_span::Symbol>,
 	/// The crates the extern prelude names, which a test item would shadow.
@@ -232,6 +247,7 @@ impl Cut<'_> {
 
 	/// Record the names a test item in a library module binds.
 	fn test_item(&mut self, item: &ast::Item, path: &[Ident]) -> Result<(), Refusal> {
+		self.test_ranges.push(expansion::Range::of(self.sess, item));
 		let module = module_name(path);
 		match &item.kind {
 			ItemKind::Use(tree) if !has_glob(tree) => {

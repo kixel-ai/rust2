@@ -5,13 +5,17 @@
 //!
 //! - `lib`: compile a library as rustc would, except that every local item is reachable, so
 //!   each private function is an exported symbol and each private generic carries its MIR, and
-//!   write `<output stem>.adts` beside the rlib with every struct, enum, and union.
+//!   write `<output stem>.vango` beside the rlib with every struct, enum, and union, and, when
+//!   expansion ran `include!` or a macro from a crate besides `std`, `core`, and `alloc`, a hash
+//!   of each item of library code as expansion left it.
 //! - `test`: compile the library's unit tests as an overlay over its rlib, named by
 //!   `--extern __vango_lib=<rlib>`. The crate keeps its module tree, its test items, its
 //!   macros, and its glob imports, imports every other name from the rlib in place of its
 //!   definition or import, and sees the rlib's private items as the original crate would. It refuses, exiting nonzero, any crate
 //!   whose non-test code could compile differently under `cfg(test)`, and any whose overlay
-//!   does not list exactly the tests the original would: vango then compiles `--test` itself.
+//!   does not list exactly the tests the original would, or whose library code expands
+//!   differently under `cfg(test)` than the hashes the `lib` compile wrote: vango then compiles
+//!   `--test` itself.
 //!
 //! Without a mode it is plain rustc, which answers `-vV` for vango to match it to a toolchain.
 
@@ -35,6 +39,7 @@ extern crate thin_vec;
 
 mod adt;
 mod cfg;
+mod expansion;
 mod library;
 mod listing;
 mod overlay;
@@ -63,9 +68,9 @@ pub fn main() -> ExitCode {
 		Mode::Rustc => rustc_driver::catch_with_exit_code(|| {
 			rustc_driver::compiler_entrypoint(&rustc, &mut rustc_driver::TimePassesCallbacks::default())
 		}),
-		Mode::Lib => {
-			rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(&rustc, &mut library::Callbacks))
-		}
+		Mode::Lib => rustc_driver::catch_with_exit_code(|| {
+			rustc_driver::compiler_entrypoint(&rustc, &mut library::Callbacks::default())
+		}),
 		Mode::Test => overlay::run(&rustc),
 	}
 }

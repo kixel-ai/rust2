@@ -9,6 +9,8 @@ use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::ty::TyCtxt;
 use rustc_span::sym;
 
+use crate::expansion;
+
 /// Every test's path, from the `#[rustc_test_marker]` the harness puts on each.
 pub fn collect(tcx: TyCtxt<'_>) -> BTreeSet<String> {
 	let krate = tcx.resolver_for_lowering().1.borrow();
@@ -33,10 +35,15 @@ impl<'ast> Visitor<'ast> for Markers {
 	}
 }
 
-/// Expand the original crate, silently, and list its tests.
+/// Expand the original crate, silently, list its tests, and, given the `lib` compile's
+/// expansion, find the first library item that expands differently here.
 #[derive(Default)]
 pub struct Original {
+	/// The `lib` compile's library items, and the source of each test item the overlay kept.
+	pub expected: Option<(Vec<expansion::Item>, Vec<expansion::Range>)>,
 	pub tests: Option<BTreeSet<String>>,
+	/// The first library item whose expansion differs, or `None` when they all match.
+	pub differs: Option<String>,
 }
 
 impl rustc_driver::Callbacks for Original {
@@ -48,6 +55,24 @@ impl rustc_driver::Callbacks for Original {
 
 	fn after_expansion<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		self.tests = Some(collect(tcx));
+		if let Some((lib, ranges)) = &self.expected {
+			let krate = tcx.resolver_for_lowering().1.borrow();
+			let test = expansion::items(&krate, |item| expansion::is_test(tcx.sess, ranges, item));
+			self.differs = first_difference(lib, &test);
+		}
 		Compilation::Stop
+	}
+}
+
+/// The first item of `lib` that `test` lacks or holds a different expansion of, or the first
+/// item only `test` holds.
+fn first_difference(lib: &[expansion::Item], test: &[expansion::Item]) -> Option<String> {
+	let (mut lib, mut test) = (lib.iter(), test.iter());
+	loop {
+		match (lib.next(), test.next()) {
+			(None, None) => return None,
+			(Some(lib), Some(test)) if lib == test => {}
+			(Some(item), _) | (None, Some(item)) => return Some(item.name.clone()),
+		}
 	}
 }

@@ -1,14 +1,13 @@
-//! The ADT file: every struct, enum, and union of a library, as its `lib` compile defined them,
+//! Every struct, enum, and union of a library, as its `lib` compile defined them,
 //! so an overlay can build each one itself with its fields' visibility mapped, before rustc's
 //! decoder would intern the library's own definition.
 //!
 //! rustc interns one `AdtDef` per `DefId`, and its decoder reads a field's visibility straight
 //! from the library's tables rather than through the `visibility` query. The overlay's
 //! `adt_def` provider therefore never runs the decoder's: it interns its own definition from
-//! this file first, which every later lookup of the type then shares.
+//! the library file first, which every later lookup of the type then shares.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 use rustc_abi::{Align, Integer, IntegerType, ReprFlags, ReprOptions, Size};
 use rustc_data_structures::fingerprint::Fingerprint;
@@ -20,24 +19,14 @@ use rustc_span::Symbol;
 use rustc_span::def_id::{DefId, DefPathHash};
 use serde::{Deserialize, Serialize};
 
-/// The file beside a library's rlib `lib<crate><extra-filename>.rlib`, as `<crate><extra-filename>.adts`.
-pub fn path(tcx: TyCtxt<'_>) -> PathBuf {
-	tcx.output_filenames(()).with_extension("adts")
-}
-
-/// The ADT file a library at `rlib` was compiled with.
-pub fn beside(rlib: &std::path::Path) -> Option<PathBuf> {
-	let stem = rlib.file_stem()?.to_str()?.strip_prefix("lib")?;
-	Some(rlib.with_file_name(format!("{stem}.adts")))
-}
-
+/// One struct, enum, or union.
 #[derive(Serialize, Deserialize)]
-struct Adt {
+pub struct Adt {
 	did: Hash,
 	kind: Kind,
 	repr: Repr,
 	variants: Vec<Variant>,
-	/// Why the overlay cannot build it, for a feature this file does not carry.
+	/// Why the overlay cannot build it, for a feature the library file does not carry.
 	unsupported: Option<String>,
 }
 
@@ -90,15 +79,13 @@ fn hash(tcx: TyCtxt<'_>, did: DefId) -> Hash {
 	(a.as_u64(), b.as_u64())
 }
 
-/// Every local struct, enum, and union, as JSON.
-pub fn dump(tcx: TyCtxt<'_>) -> String {
-	let adts: Vec<Adt> = tcx
-		.hir_crate_items(())
+/// Every local struct, enum, and union.
+pub fn collect(tcx: TyCtxt<'_>) -> Vec<Adt> {
+	tcx.hir_crate_items(())
 		.definitions()
 		.filter(|def| matches!(tcx.def_kind(*def), DefKind::Struct | DefKind::Enum | DefKind::Union))
 		.map(|def| describe(tcx, tcx.adt_def(def)))
-		.collect();
-	serde_json::to_string(&adts).expect("serializable")
+		.collect()
 }
 
 fn describe(tcx: TyCtxt<'_>, adt: AdtDef<'_>) -> Adt {
@@ -164,7 +151,7 @@ fn resolve(tcx: TyCtxt<'_>, hash: Hash) -> DefId {
 	tcx.def_path_hash_to_def_id(DefPathHash(fingerprint))
 		.unwrap_or_else(|| {
 			tcx.dcx()
-				.fatal("vango-driver: the library's ADT file names an item the library lacks")
+				.fatal("vango-driver: the library file names an item the library lacks")
 		})
 }
 
@@ -172,9 +159,8 @@ fn resolve(tcx: TyCtxt<'_>, hash: Hash) -> DefId {
 pub struct Adts(HashMap<Hash, Adt>);
 
 impl Adts {
-	pub fn parse(json: &str) -> serde_json::Result<Self> {
-		let adts: Vec<Adt> = serde_json::from_str(json)?;
-		Ok(Self(adts.into_iter().map(|adt| (adt.did, adt)).collect()))
+	pub fn new(adts: Vec<Adt>) -> Self {
+		Self(adts.into_iter().map(|adt| (adt.did, adt)).collect())
 	}
 
 	/// Each ADT's `DefId` in the library.
@@ -192,7 +178,7 @@ impl Adts {
 		let resolve = |hash| resolve(tcx, hash);
 		let Some(adt) = self.0.get(&hash(tcx, did)) else {
 			tcx.dcx().fatal(format!(
-				"vango-driver: the library's ADT file lacks `{}`",
+				"vango-driver: the library file lacks `{}`",
 				tcx.def_path_str(did)
 			));
 		};

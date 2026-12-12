@@ -31,7 +31,7 @@ struct Defaults {
 
 static DEFAULTS: OnceLock<Defaults> = OnceLock::new();
 
-/// Name the library the overlay compiles over, and its ADT file.
+/// Name the library the overlay compiles over, and its ADTs.
 pub fn init(rlib: PathBuf, adts: Adts) {
 	let rlib = std::fs::canonicalize(&rlib).unwrap_or(rlib);
 	assert!(STATE.set(State { rlib, adts }).is_ok(), "one overlay per process");

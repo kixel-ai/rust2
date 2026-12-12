@@ -1,17 +1,42 @@
-//! `lib` mode: compile a library with every local item reachable, and write its ADT file.
+//! `lib` mode: compile a library with every local item reachable, and write its library file.
 
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use rustc_driver::Compilation;
 use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::ty::TyCtxt;
 use rustc_span::def_id::LocalDefIdSet;
+use serde::{Deserialize, Serialize};
+
+use crate::{adt, expansion};
+
+/// What a `lib` compile writes beside its rlib for the overlay.
+#[derive(Serialize, Deserialize)]
+pub struct File {
+	pub adts: Vec<adt::Adt>,
+	/// Library code's expanded items, when expansion ran a macro whose output could depend on
+	/// `cfg(test)` where the overlay's scan cannot see it.
+	pub expansion: Option<Vec<expansion::Item>>,
+}
+
+impl File {
+	/// The file beside a library's rlib `lib<crate><extra-filename>.rlib`, as
+	/// `<crate><extra-filename>.vango`.
+	pub fn beside(rlib: &Path) -> Option<PathBuf> {
+		let stem = rlib.file_stem()?.to_str()?.strip_prefix("lib")?;
+		Some(rlib.with_file_name(format!("{stem}.vango")))
+	}
+}
 
 type Reachable = for<'tcx> fn(TyCtxt<'tcx>, ()) -> LocalDefIdSet;
 
 static DEFAULT_REACHABLE: OnceLock<Reachable> = OnceLock::new();
 
-pub struct Callbacks;
+#[derive(Default)]
+pub struct Callbacks {
+	expansion: Option<Vec<expansion::Item>>,
+}
 
 impl rustc_driver::Callbacks for Callbacks {
 	fn config(&mut self, config: &mut Config) {
@@ -22,9 +47,22 @@ impl rustc_driver::Callbacks for Callbacks {
 		});
 	}
 
+	fn after_expansion<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		if expansion::foreign(tcx) {
+			let krate = tcx.resolver_for_lowering().1.borrow();
+			self.expansion = Some(expansion::items(&krate, |_| false));
+		}
+		Compilation::Continue
+	}
+
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-		let path = crate::adt::path(tcx);
-		if let Err(error) = std::fs::write(&path, crate::adt::dump(tcx)) {
+		let path = tcx.output_filenames(()).with_extension("vango");
+		let file = File {
+			adts: adt::collect(tcx),
+			expansion: self.expansion.take(),
+		};
+		let json = serde_json::to_string(&file).expect("serializable");
+		if let Err(error) = std::fs::write(&path, json) {
 			tcx.dcx().fatal(format!("writing {}: {error}", path.display()));
 		}
 		Compilation::Continue

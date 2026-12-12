@@ -72,20 +72,52 @@ fn listing(exe: &Path) -> String {
 
 /// The stock `--test` binary.
 fn stock(name: &str, edition: &str) -> PathBuf {
+	stock_with(name, edition, &[])
+}
+
+fn stock_with(name: &str, edition: &str, args: &[&str]) -> PathBuf {
 	let out = out_dir(&format!("{name}-stock"));
 	success(driver(
 		&[],
 		name,
 		edition,
 		&out,
-		&["--test", "-C", "extra-filename=-stock"],
+		&[&["--test", "-C", "extra-filename=-stock"], args].concat(),
 	));
 	out.join(format!("{name}-stock"))
+}
+
+/// The `double_macro` fixture's proc-macro crate, built for `test`, as the arguments that name
+/// it: an `--extern`, and the `-L` the library's dependents find it by.
+fn double_macro(test: &str) -> [String; 4] {
+	let out = out_dir(&format!("double_macro-{test}"));
+	success(driver(
+		&[],
+		"double_macro",
+		"2024",
+		&out,
+		&["--crate-type=proc-macro", "--extern", "proc_macro"],
+	));
+	let lib = out.join(format!(
+		"{}double_macro{}",
+		std::env::consts::DLL_PREFIX,
+		std::env::consts::DLL_SUFFIX
+	));
+	[
+		"--extern".to_owned(),
+		format!("double_macro={}", lib.display()),
+		"-L".to_owned(),
+		out.display().to_string(),
+	]
 }
 
 /// The library and its overlay, as vango compiles them: the overlay's binary, or how the
 /// driver ended it.
 fn overlay(name: &str, edition: &str) -> Result<PathBuf, Output> {
+	overlay_with(name, edition, &[])
+}
+
+fn overlay_with(name: &str, edition: &str, args: &[&str]) -> Result<PathBuf, Output> {
 	let out = out_dir(&format!("{name}-overlay"));
 	success(driver(
 		&["lib"],
@@ -93,13 +125,17 @@ fn overlay(name: &str, edition: &str) -> Result<PathBuf, Output> {
 		edition,
 		&out,
 		&[
-			"--crate-type=lib",
-			"--emit=dep-info,metadata,link",
-			"-C",
-			"metadata=lib",
-			"-C",
-			"extra-filename=-lib",
-		],
+			&[
+				"--crate-type=lib",
+				"--emit=dep-info,metadata,link",
+				"-C",
+				"metadata=lib",
+				"-C",
+				"extra-filename=-lib",
+			],
+			args,
+		]
+		.concat(),
 	));
 	let lib = out.join(format!("lib{name}-lib.rlib"));
 	let output = driver(
@@ -108,14 +144,18 @@ fn overlay(name: &str, edition: &str) -> Result<PathBuf, Output> {
 		edition,
 		&out,
 		&[
-			"--test",
-			"-C",
-			"metadata=overlay",
-			"-C",
-			"extra-filename=-overlay",
-			"--extern",
-			&format!("__vango_lib={}", lib.display()),
-		],
+			&[
+				"--test",
+				"-C",
+				"metadata=overlay",
+				"-C",
+				"extra-filename=-overlay",
+				"--extern",
+				&format!("__vango_lib={}", lib.display()),
+			],
+			args,
+		]
+		.concat(),
 	);
 	if output.status.success() {
 		Ok(out.join(format!("{name}-overlay")))
@@ -125,7 +165,11 @@ fn overlay(name: &str, edition: &str) -> Result<PathBuf, Output> {
 }
 
 fn refused(name: &str, edition: &str, reason: &str) {
-	let output = overlay(name, edition).expect_err("the driver refuses the overlay");
+	refused_with(name, edition, &[], reason);
+}
+
+fn refused_with(name: &str, edition: &str, args: &[&str], reason: &str) {
+	let output = overlay_with(name, edition, args).expect_err("the driver refuses the overlay");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert_eq!(output.status.code(), Some(REFUSED), "{stderr}");
 	assert!(stderr.contains(reason), "expected `{reason}` in:\n{stderr}");
@@ -181,6 +225,42 @@ fn test_items_that_could_shadow_library_names_are_refused() {
 		r#"test items ["crate::Some"] could shadow what library code names through a prelude"#,
 	);
 	refused("test_glob", "2024", "`crate` has a test-only glob import or macro call");
+}
+
+#[test]
+fn library_code_that_expands_differently_under_test_is_refused() {
+	// Stock's library code reads the included file's test answer and imports the mock; the
+	// overlay's rlib would read the library answer and call the real clock.
+	assert!(outcomes(&stock("include_cfg", "2024")).contains("tests::sees_the_test_answer ... ok"));
+	refused(
+		"include_cfg",
+		"2024",
+		"`crate::answer` expands differently under `cfg(test)`",
+	);
+	let double_macro = double_macro("refused");
+	let args = double_macro.each_ref().map(String::as_str);
+	assert!(outcomes(&stock_with("double", "2024", &args)).contains("tests::sees_the_mock ... ok"));
+	refused_with(
+		"double",
+		"2024",
+		&args,
+		"`use clock::Clock;` in `crate` expands differently under `cfg(test)`",
+	);
+}
+
+#[test]
+fn a_foreign_macro_that_expands_the_same_keeps_the_overlay() {
+	let double_macro = double_macro("kept");
+	let args = double_macro.each_ref().map(String::as_str);
+	let stock = stock_with("foreign_same", "2024", &args);
+	let overlay = overlay_with("foreign_same", "2024", &args)
+		.unwrap_or_else(|output| panic!("{}", String::from_utf8_lossy(&output.stderr)));
+	// The library recorded its expansion, which the overlay's check then matched.
+	let file = std::fs::read_to_string(overlay.with_file_name("foreign_same-lib.vango")).unwrap();
+	assert!(file.contains(r#""expansion":["#), "{file}");
+	let expected = outcomes(&stock);
+	assert_eq!(expected.len(), 2, "{expected:?}");
+	assert_eq!(outcomes(&overlay), expected);
 }
 
 #[test]
