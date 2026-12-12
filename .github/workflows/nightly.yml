@@ -681,12 +681,54 @@ jobs:
           name: census
           path: ts/target/census
 
+  # vango-cache's two privileged tests, which need root and, for the second, a sandboxed
+  # multi-user Nix daemon. A disposable hosted VM holding no secret: the test binary is built
+  # unprivileged, and only these two tests, named exactly, run under sudo. The merge queue's
+  # shared runners never run candidate-built code as root.
+  vango-system:
+    name: Vango cache system tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      # Fail rather than skip: the second test needs the installer's build users, and a
+      # sandbox that is off would pass its build without the isolation under test.
+      - name: Check Nix
+        run: |
+          getent group nixbld
+          nix config show sandbox | grep -qx true
+          systemctl is-active nix-daemon.socket
+
+      - name: Build
+        run: nix develop --command cargo test --manifest-path vango/Cargo.toml --locked -p vango-cache --lib --no-run --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
+
+      - name: Test
+        # `shell: bash` adds pipefail, so `tee` cannot mask a failed test.
+        shell: bash
+        run: |
+          bin=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test and .target.name == "vango_cache" and (.target.kind | index("lib"))) | .executable' "$RUNNER_TEMP/build.json")
+          test -x "$bin"
+          for name in system_sockets_enforce_peer_roles nix_sandbox_clients_trust_the_mounted_socket; do
+            sudo env PATH="$PATH" "$bin" --exact "daemon::test::system::$name" --ignored --nocapture | tee "$RUNNER_TEMP/test.log"
+            # A renamed test runs nothing and passes, so require the one pass.
+            grep -q '1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/test.log"
+          done
+
   # A scheduled run's failure opens one issue, or comments on the one still open, and a
   # pass closes it, so a suite only this workflow runs cannot fail unseen. Only the
   # schedule, which runs main, gets the write token: a dispatch can run any branch.
   report:
     name: Report
-    needs: [bindings, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-bench, census]
+    needs: [bindings, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-bench, census, vango-system]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
