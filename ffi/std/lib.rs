@@ -1686,15 +1686,26 @@ impl Node {
 	fn shared(&self) -> Result<Ticket, Status> {
 		if self.made().lender.is_none() && self.borrow.count() {
 			let ticket = Ticket::new(NO_COLUMN, 0);
-			return match self.touch() {
-				Ok(_) => Ok(ticket),
-				Err(status) => {
-					self.unshared(ticket);
-					Err(unnamed(status))
-				}
-			};
+			if !self.loaned() {
+				return Ok(ticket);
+			}
+			return self.end_loan(ticket);
 		}
 		self.shared_slow()
+	}
+
+	/// [`Self::shared`]'s count `ticket` of a value lent mutably: end the loan, or give the
+	/// count back. Out of line, so each export's borrow inlines only a load to see no loan.
+	#[cold]
+	#[inline(never)]
+	fn end_loan(&self, ticket: Ticket) -> Result<Ticket, Status> {
+		match self.touch() {
+			Ok(_) => Ok(ticket),
+			Err(status) => {
+				self.unshared(ticket);
+				Err(unnamed(status))
+			}
+		}
 	}
 
 	#[inline(never)]
