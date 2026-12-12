@@ -969,7 +969,10 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 fn host() -> String {
 	let output = run(Command::new("rustc").arg("-vV"));
 	let text = String::from_utf8(output.stdout).unwrap();
-	text.lines().find_map(|line| line.strip_prefix("host: ")).unwrap().to_owned()
+	text.lines()
+		.find_map(|line| line.strip_prefix("host: "))
+		.unwrap()
+		.to_owned()
 }
 
 #[test]
@@ -978,7 +981,12 @@ fn compiler_variables_reach_the_script_and_key_its_run() {
 	let (logcc, compiles) = logcc(&fixture);
 	let host = host();
 	let named = format!("CC_{host}");
-	let vars: [&str; 4] = ["CC", "HOST_CC", &named, &format!("CC_{}", host.replace(['-', '.'], "_"))];
+	let vars: [&str; 4] = [
+		"CC",
+		"HOST_CC",
+		&named,
+		&format!("CC_{}", host.replace(['-', '.'], "_")),
+	];
 	// Each compiler command differs, so its C compile cannot hit another's.
 	let build = |name: &str, var: Option<(&str, &str)>| {
 		let ws = native_workspace(&fixture, name, 3);

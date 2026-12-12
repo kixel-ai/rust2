@@ -80,7 +80,14 @@ fn real(binary: &Path) -> PathBuf {
 #[cfg(unix)]
 fn place(exe: &Path, path: &Path) -> io::Result<()> {
 	use std::os::unix::fs::OpenOptionsExt;
-	let line = [b"#!", exe.as_os_str().as_encoded_bytes(), b" ", MARKER.as_bytes(), b"\n"].concat();
+	let line = [
+		b"#!",
+		exe.as_os_str().as_encoded_bytes(),
+		b" ",
+		MARKER.as_bytes(),
+		b"\n",
+	]
+	.concat();
 	// The kernel ends the interpreter at whitespace and reads only the line's first bytes.
 	if exe.as_os_str().as_encoded_bytes().iter().any(u8::is_ascii_whitespace) || line.len() > SHEBANG {
 		return Err(io::Error::other(format!(
@@ -603,7 +610,9 @@ fn default_compiler(triple: &str, env: &Env, read: &mut Vec<String>) -> Option<D
 	let developer_shell = triple.ends_with("-msvc")
 		&& var("VCINSTALLDIR").is_some()
 		&& var("VSCMD_ARG_TGT_ARCH").is_some_and(|target| target == arch);
-	let on_path = env.get(&OsString::from("PATH")).is_some_and(|path| env::split_paths(path).any(|dir| dir.join("cl.exe").exists()));
+	let on_path = env
+		.get(&OsString::from("PATH"))
+		.is_some_and(|path| env::split_paths(path).any(|dir| dir.join("cl.exe").exists()));
 	(developer_shell && on_path).then_some(DefaultCompiler::Msvc)
 }
 

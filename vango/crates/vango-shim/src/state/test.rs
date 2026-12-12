@@ -57,16 +57,25 @@ fn copies_of_one_shim_share_their_trampolines() {
 		fs::write(&copy, "the shim").unwrap();
 		copy
 	});
-	let [a, b] = copies.each_ref().map(|copy| state.trampoline_to(copy, "cl.exe").unwrap());
+	let [a, b] = copies
+		.each_ref()
+		.map(|copy| state.trampoline_to(copy, "cl.exe").unwrap());
 	let dirs = fs::read_dir(dir.path().join("state/link")).unwrap().count();
 	if cfg!(windows) {
 		// Each clean build's run is another copy, which must not leave another trampoline behind.
 		assert_eq!((a.clone(), dirs), (b.clone(), 1));
 		fs::remove_dir_all(dir.path().join("a")).unwrap();
-		assert_eq!(fs::read(&a).unwrap(), b"the shim", "the trampoline outlives the copy it was made from");
+		assert_eq!(
+			fs::read(&a).unwrap(),
+			b"the shim",
+			"the trampoline outlives the copy it was made from"
+		);
 	} else {
 		// A symlink runs the path it names.
-		assert_eq!((fs::read_link(&a).unwrap(), fs::read_link(&b).unwrap()), (copies[0].clone(), copies[1].clone()));
+		assert_eq!(
+			(fs::read_link(&a).unwrap(), fs::read_link(&b).unwrap()),
+			(copies[0].clone(), copies[1].clone())
+		);
 		assert_eq!(dirs, 2);
 	}
 }

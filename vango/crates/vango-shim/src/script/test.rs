@@ -116,7 +116,10 @@ fn takes_cl_as_the_default_only_in_its_developer_shell() {
 		("VSCMD_ARG_TGT_ARCH", "x64"),
 		("PATH", path),
 	];
-	assert_eq!(default_compiler(triple, &env(&shell), &mut Vec::new()), Some(DefaultCompiler::Msvc));
+	assert_eq!(
+		default_compiler(triple, &env(&shell), &mut Vec::new()),
+		Some(DefaultCompiler::Msvc)
+	);
 	assert_eq!(
 		default_compiler("x86_64-unknown-linux-gnu", &env(&[]), &mut Vec::new()),
 		Some(DefaultCompiler::Gnu)
@@ -130,7 +133,10 @@ fn takes_cl_as_the_default_only_in_its_developer_shell() {
 	] {
 		assert_eq!(default_compiler(triple, &env(vars), &mut Vec::new()), None, "{vars:?}");
 	}
-	assert_eq!(default_compiler("x86_64-pc-windows-gnu", &env(&shell), &mut Vec::new()), None);
+	assert_eq!(
+		default_compiler("x86_64-pc-windows-gnu", &env(&shell), &mut Vec::new()),
+		None
+	);
 }
 
 #[test]
