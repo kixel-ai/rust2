@@ -648,11 +648,15 @@
                 measureme
                 # vango.sh hashes the hub token it grants.
                 b3sum
+                # proc-macros.sh's report reads moq's lockfiles.
+                python3
               ]
               # The alternative linkers the stable variants measure are ELF-only.
               ++ lib.optionals stdenv.hostPlatform.isLinux [
                 mold
                 wild
+                # proc-macros.sh counts each compile's instructions.
+                perf
               ];
             RUST2_BENCH_NIGHTLY = "${nightly}/bin";
             inherit NIX_NO_SELF_RPATH;
