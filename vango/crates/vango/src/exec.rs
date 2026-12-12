@@ -91,6 +91,8 @@ pub(crate) struct Ctx<'a> {
 	metas: Vec<String>,
 	pub jobserver: jobserver::Client,
 	pub toolchain: Digest,
+	/// The linker rustc runs, by name and content, when any unit links.
+	linker: Option<Digest>,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
 }
@@ -108,6 +110,10 @@ impl std::fmt::Display for Cancelled {
 impl std::error::Error for Cancelled {}
 
 impl Ctx<'_> {
+	pub fn linker(&self) -> Result<Digest> {
+		self.linker.context("a linking unit outside the planned graph")
+	}
+
 	/// A job token for a local run, or `Cancelled` once the build has failed.
 	fn token(&self) -> Result<jobserver::Acquired> {
 		if self.failed.load(Ordering::Acquire) {
@@ -166,6 +172,11 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		layout,
 		jobserver,
 		toolchain: toolchain.finalize(),
+		linker: if session.graph.units.iter().any(links) {
+			Some(link::identity(session)?)
+		} else {
+			None
+		},
 		failed: AtomicBool::new(false),
 	};
 	let built = schedule(&context)?;
@@ -361,7 +372,13 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let key = inputs.invocation("rustc", &invocation, &ambient(links(unit)), &extra)?;
+	let scope = if links(unit) {
+		extra.push(context.linker()?);
+		Ambient::Link
+	} else {
+		Ambient::Compile
+	};
+	let key = inputs.invocation("rustc", &invocation, &ambient(scope), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
 	let stamp = context.layout.stamp(meta);
 
@@ -496,7 +513,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let key = inputs.invocation("build-script", &invocation, &ambient(true), &extra)?;
+	let key = inputs.invocation("build-script", &invocation, &ambient(Ambient::Script), &extra)?;
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = context.layout.stamp(&context.metas[index]);
 
@@ -685,27 +702,43 @@ pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 	Ok(hasher.finalize())
 }
 
+/// What reads the environment beyond rustc's dep-info, which decides the variables a key covers.
+#[derive(Clone, Copy)]
+pub(crate) enum Ambient {
+	/// rustc alone.
+	Compile,
+	/// rustc and the linker it runs, whose program the key names by content instead of `PATH`.
+	Link,
+	/// A build script, which may run any program on `PATH` and read any of these.
+	Script,
+}
+
 /// Ambient variables that change a result without appearing in dep-info: rustc's own switches, and for
-/// linking or build scripts, how the C toolchain is found and configured. Nix's per-shell scratch
-/// directory is left out, since no compiler reads it and every `nix develop` names a new one.
-pub(crate) fn ambient(toolchain: bool) -> Vec<(String, String)> {
-	const PATHS: &[&str] = &[
+/// links and build scripts, how the C toolchain is configured. Nix's per-shell scratch directory is left
+/// out, since no compiler reads it and every `nix develop` names a new one.
+pub(crate) fn ambient(scope: Ambient) -> Vec<(String, String)> {
+	const SEARCH: &[&str] = &[
 		"PATH",
 		"LIBRARY_PATH",
 		"LD_LIBRARY_PATH",
 		"DYLD_LIBRARY_PATH",
 		"DYLD_FALLBACK_LIBRARY_PATH",
-		"SDKROOT",
 		"LIB",
 		"LIBPATH",
 	];
 	let mut vars: Vec<(String, String)> = env::vars()
 		.filter(|(name, _)| {
 			let rustc = name.starts_with("RUSTC_") && name != "RUSTC_WRAPPER" && name != "RUSTC_WORKSPACE_WRAPPER";
-			let c = PATHS.contains(&name.as_str())
-				|| (name.starts_with("NIX_") && name != "NIX_BUILD_TOP" && name != "NIX_LOG_FD")
-				|| name.ends_with("_DEPLOYMENT_TARGET");
-			rustc || (toolchain && c)
+			let sdk = name == "SDKROOT" || name.ends_with("_DEPLOYMENT_TARGET");
+			rustc
+				|| match scope {
+					Ambient::Compile => false,
+					Ambient::Link => sdk || vango_cache::linker_var(name),
+					Ambient::Script => {
+						sdk || SEARCH.contains(&name.as_str())
+							|| (name.starts_with("NIX_") && name != "NIX_BUILD_TOP" && name != "NIX_LOG_FD")
+					}
+				}
 		})
 		.collect();
 	vars.sort();

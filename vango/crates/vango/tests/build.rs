@@ -795,6 +795,41 @@ fn clippy_results_key_on_its_release_not_its_path() {
 }
 
 #[test]
+fn links_key_the_linker_by_content_not_path() {
+	let harness = Harness::new();
+	let inherited = std::env::var_os("PATH").unwrap();
+	let build = |dirs: &[&Path]| {
+		let path = std::env::join_paths(dirs.iter().map(|d| d.to_path_buf()).chain(std::env::split_paths(&inherited)));
+		let output = harness
+			.command(&["build", "-p", "macros"])
+			.env("PATH", path.unwrap())
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+		Harness::counts(&output)
+	};
+	assert_eq!(build(&[]), (0, 0, 1));
+	// Another checkout's dev shell puts its own directory first: the proc macro restores.
+	let empty = harness.root.parent().unwrap().join("worktree-bin");
+	fs::create_dir(&empty).unwrap();
+	assert_eq!(build(&[&empty]), (0, 1, 0));
+	// A `PATH` that selects a different `cc` links anew.
+	let real = std::env::split_paths(&inherited)
+		.map(|dir| dir.join("cc"))
+		.find(|cc| cc.is_file())
+		.unwrap();
+	let other = harness.root.parent().unwrap().join("other-bin");
+	fs::create_dir(&other).unwrap();
+	let cc = other.join("cc");
+	fs::write(&cc, format!("#!/bin/sh\nexec '{}' \"$@\"\n", real.display())).unwrap();
+	let mut permissions = fs::metadata(&cc).unwrap().permissions();
+	std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+	fs::set_permissions(&cc, permissions).unwrap();
+	assert_eq!(build(&[&other]), (0, 0, 1));
+}
+
+#[test]
 fn clippy_wraps_only_workspace_members() {
 	let harness = Harness::new();
 	// A path dependency outside the workspace directory is no member, so clippy never wraps it.
