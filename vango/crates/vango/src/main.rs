@@ -7,6 +7,7 @@ mod exec;
 mod feature;
 mod harness;
 mod layout;
+mod link;
 mod process;
 mod profile;
 mod rustc;
@@ -121,6 +122,9 @@ pub struct Session {
 }
 
 fn main() -> ExitCode {
+	if let Some(code) = link::trampoline() {
+		return code;
+	}
 	match run(Cli::parse()) {
 		Ok(code) => code,
 		Err(error) => {

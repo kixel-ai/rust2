@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use rust2_ir::SourceSpan;
@@ -108,7 +108,7 @@ impl<'a> Spans<'a> {
 		let FileName::Real(real) = &file.name else {
 			return None;
 		};
-		let path = local(real, self)?;
+		let path = local(&file, real, self)?;
 		let (root, path) = match relative(&path, self) {
 			Some((root, path)) => (Some(root), path),
 			None => (None, path),
@@ -160,7 +160,8 @@ impl<'a> Spans<'a> {
 		file
 	}
 
-	/// Point a diagnostic at the local copy of an imported mbx source file.
+	/// Point a diagnostic at the local copy of an imported source file whose name a cache
+	/// remapped.
 	pub(crate) fn diagnostic(&self, span: Span) -> Span {
 		if span.is_dummy() {
 			return span;
@@ -189,7 +190,7 @@ impl<'a> Spans<'a> {
 		if let FileName::Real(real) = &imported.name
 			&& real.local_path().is_none()
 			&& span.hi() <= imported.end_position()
-			&& let Some(path) = self.mbx_path(real.path(RemapPathScopeComponents::DIAGNOSTICS))
+			&& let Some(path) = self.unmapped(real.path(RemapPathScopeComponents::DIAGNOSTICS))
 			&& let Some(local) = self.load(path)
 			// A stale checkout can have a file of the same length with different text.
 			&& local.src_hash == imported.src_hash
@@ -200,10 +201,22 @@ impl<'a> Spans<'a> {
 		None
 	}
 
-	/// Undo mbx's workspace-root remap against the build session's local root.
-	fn mbx_path(&self, path: &Path) -> Option<PathBuf> {
-		let rest = path.strip_prefix("${workspace}").ok()?;
-		Some(self.mbx_root.as_ref()?.join(rest))
+	/// Undo a compiler cache's remap of a crate's sources against this host's root: mbx's
+	/// `${workspace}` placeholder for the build session's root, or the `.` that vango-shim and
+	/// vango remap the working directory of a workspace member's compile to, which cargo runs
+	/// from the workspace's root.
+	fn unmapped(&self, path: &Path) -> Option<PathBuf> {
+		if let Ok(rest) = path.strip_prefix("${workspace}") {
+			return Some(self.mbx_root.as_ref()?.join(rest));
+		}
+		if path.is_relative() {
+			let rest: PathBuf = path
+				.components()
+				.skip_while(|part| part == &Component::CurDir)
+				.collect();
+			return Some(self.roots.first()?.join(rest));
+		}
+		None
 	}
 
 	/// Whether the directory `dir` is on this host, looked for only below a parent that is.
@@ -233,12 +246,13 @@ fn relative(path: &Path, spans: &Spans<'_>) -> Option<(usize, PathBuf)> {
 
 /// Where `real` is on this host, absolute: its local path, against the working directory
 /// if relative, or for a file from another crate's metadata, which keeps only the remapped
-/// name, that name with mbx's workspace placeholder put back as the root it stands for.
-fn local(real: &RealFileName, spans: &Spans<'_>) -> Option<PathBuf> {
+/// name, that name with its cache's remap undone ([`Spans::unmapped`]), if this host holds
+/// it as it was: a remap of the caller's own need not stand for the root a cache's does.
+fn local(file: &SourceFile, real: &RealFileName, spans: &Spans<'_>) -> Option<PathBuf> {
 	let Some(path) = real.local_path() else {
-		// Absolute, as a relative name stays one when only the working directory remaps.
 		let (_, remapped) = real.embeddable_name(RemapPathScopeComponents::DIAGNOSTICS);
-		return spans.mbx_path(remapped);
+		let path = spans.unmapped(remapped)?;
+		return (spans.load(path.clone())?.src_hash == file.src_hash).then_some(path);
 	};
 	match spans.source_map.working_dir().local_path() {
 		Some(dir) if path.is_relative() => Some(dir.join(path)),
