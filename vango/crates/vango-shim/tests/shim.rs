@@ -137,6 +137,26 @@ impl Fixture {
 		run(command)
 	}
 
+	/// Cargo through the shim installed as `cargo` ahead of the real one, so it sets the wrapper and
+	/// `RUSTDOC` itself.
+	fn shim_cargo(&self, ws: &Path) -> Command {
+		let bin = self.path("shim-bin");
+		if !bin.join("cargo").exists() {
+			fs::create_dir_all(&bin).unwrap();
+			fs::copy(SHIM, bin.join("cargo")).unwrap();
+		}
+		let real = PathBuf::from(env::var("CARGO").unwrap());
+		let path = env::join_paths(
+			[bin.clone(), real.parent().unwrap().to_path_buf()]
+				.into_iter()
+				.chain(env::split_paths(&env::var_os("PATH").unwrap())),
+		)
+		.unwrap();
+		let mut command = self.command(ws, &bin.join("cargo").display().to_string());
+		command.env_remove("RUSTC_WRAPPER").env("PATH", path);
+		command
+	}
+
 	fn stats(&self) -> Stats {
 		let client = Client::new(self.endpoint.clone(), Namespace::Local);
 		tokio::runtime::Builder::new_current_thread()
@@ -507,20 +527,93 @@ fn another_linker_on_path_misses() {
 fn cargo_shim_copied_as_cargo_wraps_rustc() {
 	let fixture = Fixture::new();
 	let ws = fixture.workspace("copied");
-	let bin = fixture.path("shim-bin");
-	fs::create_dir_all(&bin).unwrap();
-	fs::copy(SHIM, bin.join("cargo")).unwrap();
-	let real = PathBuf::from(env::var("CARGO").unwrap());
-	let path = env::join_paths(
-		[bin.clone(), real.parent().unwrap().to_path_buf()]
-			.into_iter()
-			.chain(env::split_paths(&env::var_os("PATH").unwrap())),
-	)
-	.unwrap();
-	let mut command = fixture.command(&ws, &bin.join("cargo").display().to_string());
-	command.arg("build").env_remove("RUSTC_WRAPPER").env("PATH", path);
-	run(command);
+	run(fixture.shim_cargo(&ws).arg("build"));
 	assert_eq!(fixture.stats().actions, UNITS);
+}
+
+/// What rust2-release passes rustdoc for its JSON.
+const JSON_FLAGS: &str = "-Z unstable-options --document-private-items --output-format=json --cap-lints=allow";
+
+/// Each crate's rustdoc JSON in the workspace's doc directory, with the workspace's path as `<ws>`.
+fn docs(ws: &Path) -> Vec<(String, String)> {
+	let mut docs: Vec<(String, String)> = fs::read_dir(ws.join("target/doc"))
+		.unwrap()
+		.map(|entry| entry.unwrap().path())
+		.filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+		.map(|path| {
+			let json = fs::read_to_string(&path).unwrap();
+			let name = path.file_name().unwrap().to_string_lossy().into_owned();
+			(name, json.replace(ws.to_str().unwrap(), "<ws>"))
+		})
+		.collect();
+	docs.sort();
+	docs
+}
+
+#[test]
+fn rustdoc_json_restores_in_another_worktree() {
+	let fixture = Fixture::new();
+	let doc = |ws: &Path, json: bool| {
+		let mut command = fixture.shim_cargo(ws);
+		command
+			.args(["doc", "--workspace", "--lib"])
+			.env("RUSTC_BOOTSTRAP", "1");
+		if json {
+			command.env("RUSTDOCFLAGS", JSON_FLAGS);
+		}
+		text(&run(command))
+	};
+	// HTML passes through, since rustdoc merges every crate into its shared files, so only the
+	// dependencies' metadata compiles store results.
+	let html = fixture.workspace("html");
+	doc(&html, false);
+	assert!(html.join("target/doc/app/index.html").is_file());
+	let compiles = fixture.stats().actions;
+
+	// dep, util, and app each store their JSON, and the compiles hit.
+	let a = fixture.workspace("a");
+	doc(&a, true);
+	let stats = fixture.stats();
+	assert_eq!((stats.actions, stats.local_hits), (compiles + 3, compiles), "{stats:?}");
+
+	let b = fixture.workspace("b");
+	let replayed = doc(&b, true);
+	let stats = fixture.stats();
+	assert_eq!(stats.actions, compiles + 3, "{stats:?}");
+	assert_eq!(stats.local_hits, 2 * compiles + 3, "{stats:?}");
+	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+
+	// The restored JSON is what rustdoc writes uncached, extern crates' paths naming this worktree.
+	let plain = fixture.workspace("plain");
+	let mut command = fixture.command(&plain, &env::var("CARGO").unwrap());
+	command
+		.args(["doc", "--workspace", "--lib"])
+		.env_remove("RUSTC_WRAPPER")
+		.env("RUSTC_BOOTSTRAP", "1")
+		.env("RUSTDOCFLAGS", JSON_FLAGS);
+	run(command);
+	let expected = docs(&plain);
+	assert_eq!(expected.len(), 3);
+	assert!(
+		expected
+			.iter()
+			.any(|(_, json)| json.contains("<ws>/target/debug/deps/"))
+	);
+	assert_eq!(docs(&b), expected);
+	assert_eq!(docs(&a), expected);
+
+	// A doc comment is a dep-info input of util's JSON, and of util's metadata, which app's reads.
+	let source = b.join("util/src/lib.rs");
+	let original = fs::read_to_string(&source).unwrap();
+	fs::write(&source, format!("/// Five, documented.\n{original}")).unwrap();
+	doc(&b, true);
+	let stats = fixture.stats();
+	assert_eq!(stats.actions, compiles + 6, "{stats:?}");
+	assert!(
+		docs(&b)
+			.iter()
+			.any(|(name, json)| name == "util.json" && json.contains("Five, documented."))
+	);
 }
 
 #[test]

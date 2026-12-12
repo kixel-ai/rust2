@@ -1,15 +1,21 @@
-# [S] Cache rustdoc runs in vango-shim
+# [S] Cache rustdoc HTML runs in vango-shim
 
 ## Goal
 
-`cargo doc`, including `--output-format=json` as `rust2-release` runs it, restores each crate's documentation from `vangod` across runs and worktrees instead of rerunning `rustdoc`.
+HTML `cargo doc`, as moq-dev/moq's `-D warnings` doc lints run it, restores each crate's documentation from `vangod` across runs and worktrees instead of rerunning `rustdoc`, leaving `target/doc` byte-identical to an uncached run.
 
 ## Plan
 
-Cut from [shim-and-tracing](/quest/m0/vango-cache/shim-and-tracing.md) by the maintainer on 2026-12-11. Its Goal named rustdoc, but its plan and verification never did. `vango-shim` passes rustdoc through today, since Cargo does not run `RUSTC_WRAPPER` for it.
-- Cargo runs `rustdoc` through `RUSTDOC`, not a wrapper, so the `cargo` shim sets `RUSTDOC` to the shim in `rustdoc` mode and keeps any value already set.
-- Key as for rustc (arguments, path tokens, dep-info inputs, `--extern` crates). Capture the crate's own files in the shared `target/doc` tree, which is its `<crate>/` directory, its search-index entries, and its JSON file. Never restore another crate's shared files (`search-index.js`, `crates.js`, `static.files/`): rustdoc merges those, so leave them to it, or cache the merge as its own action.
-- Verification: `cargo doc` and `rust2-release`'s JSON runs across two worktrees, with byte-identical JSON and a miss after a doc-comment edit.
+[kixel-ai/rust2#1660](https://github.com/kixel-ai/rust2/pull/1660) put `vango-shim` in as Cargo's `RUSTDOC` and caches JSON runs. HTML runs pass through: rustdoc merges every crate into shared files (`search.index/` column files, `crates.js`, `src-files.js`, `trait.impl/`, `type.impl/`), so no one crate's run owns its output.
+- Rustdoc 1.98's only per-crate split is nightly-only: `-Zunstable-options --merge=none --parts-out-dir=<dir>` writes the crate's own tree and a parts file without touching shared files, and `--merge=finalize --include-parts-dir=<dir>...` with no input crate rebuilds the shared files from parts. On a two-crate workspace that matched stock `cargo doc` byte for byte except that finalize writes no `help.html` or `settings.html`.
+- Verification: `cargo doc` across two worktrees leaves `target/doc` byte-identical to an uncached run (paths aside), with a miss after a doc-comment edit.
+
+## Waiting
+
+- Maintainer: How should vango-shim cache HTML rustdoc runs, whose shared files merge every crate?
+  - Nightly merge parts (Recommended) - run each crate with `--merge=none --parts-out-dir` under `RUSTC_BOOTSTRAP=1` scoped to the rustdoc child, cache its own tree and parts, and run `--merge=finalize` over the target's parts after each hit or miss; the shim writes `help.html` and `settings.html` itself or keeps them from a stock run, proven by a differential test against stock `cargo doc`
+  - Cache lint results only - for `-D warnings` runs, cache only rustdoc's exit status and diagnostics and leave `target/doc` stale; the cheapest, but the tree no longer matches what rustdoc would write
+  - Drop HTML caching - keep HTML runs uncached and delete this quest
 
 ## Related
 
