@@ -105,8 +105,9 @@ declare -A scope=(
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release vango ir step xtask driver ffi ts)
-# Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir step xtask '
+# Each workspace's modules, which a load of the workspace, to build any one member, reaches. The
+# driver's lanes build xtask, a member of the stable workspace, before their nightly commands.
+stable_modules=' package release vango ir step xtask driver '
 nightly_modules=' driver ffi ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py

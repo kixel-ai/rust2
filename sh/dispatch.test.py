@@ -15,6 +15,8 @@ EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "step"
 # The modules a load of each workspace reaches.
 STABLE = ["package", "release", "vango", "ir", "step", "xtask"]
 NIGHTLY = ["driver", "ffi", "ts"]
+# The modules a load of the stable workspace reaches: the driver's recipes build xtask, a member.
+STABLE_LOAD = [*STABLE, "driver"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
 AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
@@ -181,22 +183,18 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
 
     def test_cargo_discovery_paths_select_the_stable_workspace(self):
-        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml"):
+        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml", "xtask/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
-        # The driver's recipes build xtask too.
-        self.change("xtask/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "driver"])
-        self.reset()
-        # rust2-std is under ffi/, whose package fingerprints it, but no driver loads it.
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
+        # rust2-std is under ffi/, whose package fingerprints it, but no nightly crate loads it.
         self.change("ffi/std/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi"])
+        self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD, "ffi"])
         self.reset()
         for path, expected in (
-            ("vango/crates/vangod/tests/new.rs", STABLE),
-            ("release/src/bin/tool.rs", STABLE),
-            ("ffi/std/README.md", [*STABLE, "ffi"]),
+            ("vango/crates/vangod/tests/new.rs", STABLE_LOAD),
+            ("release/src/bin/tool.rs", STABLE_LOAD),
+            ("ffi/std/README.md", [*STABLE_LOAD, "ffi"]),
         ):
             with self.subTest(path=path):
                 self.add(path)

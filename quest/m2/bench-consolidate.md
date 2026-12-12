@@ -14,7 +14,7 @@ Decided 2026-12-11 (maintainer, `/quest-plan` in `rust2`):
 
 Implementation:
 - Audit overlap between `bench/build`, `bench/ffi`, `bench/generation`, `nightly/ts/bench`, and `kixel-ai/swole` (`swole sim`, `swole quick`, `swole bench`, and `--program` support); file concrete `kixel-ai/swole` issues for any reusable multi-language or external-command timing/reporting gaps rather than reimplementing swole's measurement primitives locally.
-- Move the remaining harness orchestration and Markdown report generation (build-speed corpus runner including migrating `bench/build/corpus.toml`'s `moq` pin, FFI multi-language timing + `swole sim` dispatch, generation-time edits, and TS route orchestration) into a single Rust benchmark crate / `xtask bench` command sharing `ffi/moq.toml` and `xtask`'s toolchain setup.
+- Move the remaining harness orchestration and Markdown report generation (build-speed corpus runner including migrating `bench/build/corpus.toml`'s `moq` pin, FFI multi-language timing + `swole sim` dispatch, generation-time edits, and TS route orchestration) into a single Rust benchmark crate / `xtask bench` command sharing `moq.toml` and `xtask`'s toolchain setup.
 - Retire `bench/build/*.sh`, `bench/build/*.jq`, `bench/ffi/{measure,report}.py`, and `bench/generation/run.py` (keeping `bench/*/README.md` historical measurement tables intact and removing `jq` from `devShells.build-bench` if unused).
 - Verify each benchmark suite (`build`, `ffi`, `generation`, `ts`) runs a smoke pass cleanly and produces equivalent Markdown reports.
 
