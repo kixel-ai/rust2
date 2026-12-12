@@ -269,6 +269,7 @@
                   members = [
                     ./ffi/c
                     ./ffi/ir
+                    ./ffi/pack
                     ./ffi/std
                     ./release
                     ./step
@@ -349,7 +350,6 @@
           fetched = {
             kotlinx-coroutines = "1.10.2";
             xz-java = "1.12";
-            babel-parser = "8.1.3";
             android-platform = "${androidCompileSdk}_r02";
           };
           # rust2-ffi's generated async Kotlin needs coroutines on the
@@ -374,13 +374,6 @@
               ${pkgs.unzip}/bin/unzip -p "$downloadedFile" android-${androidCompileSdk}/android.jar > "$out"
             '';
             hash = "sha256-RWZmPDh24CK0+kztjIaXxKsWiCZ/CQEU/ZLQJ7MuYZs=";
-          };
-          # The TypeScript parser ffi/release/web_abi.mjs reads an old web std package's
-          # declarations with. It imports nothing, so Deno loads it by path, offline, rather
-          # than resolving npm's registry on every run.
-          babel-parser = pkgs.fetchzip {
-            url = "https://registry.npmjs.org/@babel/parser/-/parser-${fetched.babel-parser}.tgz";
-            hash = "sha256-7SaCIk9DdN/ZqfZu7x47ms+WtMqpssH2e4kmgKPf2nU=";
           };
           # mise's own release, which `just fix-mise` refreshes mise.windows.lock with: nixpkgs'
           # mise predates the lockfile version the Windows pins use.
@@ -520,10 +513,7 @@
             # The swift wrapper doesn't copy swiftc's broken flag.
             swift.packages = pkgs.lib.optional (!pkgs.swift.swiftc.meta.broken) pkgs.swift;
             go.packages = [ pkgs.go ];
-            web = {
-              packages = denoTools.packages ++ [ pkgs.python3 ];
-              env.BABEL_PARSER = "${babel-parser}/lib/index.js";
-            };
+            web.packages = denoTools.packages ++ [ pkgs.python3 ];
           };
           # rust2-release's API checks run it.
           releaseTools.packages = [ pkgs.cargo-semver-checks ];

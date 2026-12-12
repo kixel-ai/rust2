@@ -1,0 +1,327 @@
+//! `rust2-std`, the runtime every export's glue depends on, against what a release ref holds.
+//!
+//! Its versions are `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is the
+//! ABI. Within the ABI number the release ref's version holds, `abi.txt` never changes, and a newer
+//! patch's Rust API keeps the release's crate's, as `cargo-semver-checks` finds. `sh/frozen.py`
+//! refuses the rest: any change to the packaged crate under the release's version, and a version
+//! older than the release's.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use anyhow::{Context, Result, bail};
+
+use crate::Repo;
+use crate::git::parse;
+
+#[cfg(test)]
+mod test;
+
+/// The crate's directory, relative to the repository's root.
+pub const CRATE: &str = "ffi/std";
+pub const NAME: &str = "rust2-std";
+/// A target of each class of `cfg` rust2-std's public items differ by, Unix (Linux, macOS,
+/// Android), WASI, and neither (Windows), with each feature set an export's glue may build it
+/// with there: `web` builds only for wasm32-wasip1, and `node` only for a 64-bit target.
+pub const TARGETS: [Target; 5] = [
+	Target::new("x86_64-unknown-linux-gnu", ""),
+	Target::new("x86_64-unknown-linux-gnu", "node"),
+	Target::new("x86_64-pc-windows-msvc", ""),
+	Target::new("x86_64-pc-windows-msvc", "node"),
+	Target::new("wasm32-wasip1", "web"),
+];
+
+/// The crate's files, by path relative to its directory, with their bytes.
+pub type Files = BTreeMap<String, Vec<u8>>;
+
+/// A crate as a release ref holds it: its directory there, relative to the repository's root,
+/// where its manifest's relative paths resolve, and its files as written.
+#[derive(Debug)]
+pub struct Baseline {
+	pub dir: String,
+	pub files: Files,
+}
+
+/// A target triple and the comma-separated features rust2-std builds with there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+	pub triple: &'static str,
+	pub features: &'static str,
+}
+
+impl Target {
+	pub const fn new(triple: &'static str, features: &'static str) -> Self {
+		Self { triple, features }
+	}
+}
+
+/// A canonical `0.<ABI>.<patch>` version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Version {
+	pub abi: u64,
+	pub patch: u64,
+}
+
+impl std::str::FromStr for Version {
+	type Err = anyhow::Error;
+
+	fn from_str(text: &str) -> Result<Self> {
+		// Canonical unsigned decimal: ASCII digits, without a leading zero, within u64.
+		let number = |part: &str| {
+			let canonical =
+				!part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()) && (part == "0" || !part.starts_with('0'));
+			canonical.then(|| part.parse::<u64>().ok()).flatten()
+		};
+		let mut parts = text.split('.');
+		match (
+			parts.next(),
+			parts.next().and_then(number),
+			parts.next().and_then(number),
+			parts.next(),
+		) {
+			(Some("0"), Some(abi), Some(patch), None) => Ok(Self { abi, patch }),
+			_ => bail!("{text} is not 0.<ABI>.<patch> with unsigned 64-bit components"),
+		}
+	}
+}
+
+impl fmt::Display for Version {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		write!(f, "0.{}.{}", self.abi, self.patch)
+	}
+}
+
+/// What a release ref holds the checkout's rust2-std to.
+#[derive(Debug)]
+pub enum Freeze {
+	/// The ref holds no rust2-std, or one on another ABI number, which changes freely.
+	Free,
+	/// The checkout's version is at or below the ref's on its ABI number, whose crate
+	/// `sh/frozen.py` holds to the ref's bytes.
+	Held,
+	/// A newer patch on the ref's ABI number, whose Rust API must keep `baseline`'s, the ref's
+	/// crate as written.
+	Patch { baseline: Baseline },
+}
+
+/// How the checkout's Rust API breaks a baseline's, which Cargo takes as compatible.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Break {
+	/// The checkout drops features the baseline has, which `cargo-semver-checks` would refuse
+	/// as a usage error rather than a lint.
+	Features(Vec<String>),
+	/// `cargo-semver-checks` failed lints on `target`, which its `output` names.
+	Lints { target: Target, output: String },
+}
+
+/// The freeze `release`, a git ref, holds the checkout's rust2-std to, failing if the checkout
+/// changes `abi.txt` within the ABI number of `release`'s version.
+pub fn freeze(repo: &Repo, release: &str) -> Result<Freeze> {
+	repo.commit(release)?;
+	let dir = repo.locate(release, CRATE, NAME)?;
+	let Some(dir) = dir else {
+		return Ok(Freeze::Free);
+	};
+	let manifest = repo
+		.show(release, &format!("{dir}/Cargo.toml"))?
+		.context("located without a manifest")?;
+	let before = version(&manifest, &format!("{release}'s {NAME} manifest"))?;
+	let crate_dir = repo.root().join(CRATE);
+	let current = version(&read(&crate_dir.join("Cargo.toml"))?, &format!("{CRATE}/Cargo.toml"))?;
+	if current.abi != before.abi {
+		return Ok(Freeze::Free);
+	}
+	if repo.show(release, &format!("{dir}/abi.txt"))? != Some(read(&crate_dir.join("abi.txt"))?) {
+		bail!(
+			"{NAME} changes abi.txt from {before}'s, which {release} holds within ABI {}: bump ABI in lib.rs and the minor version in {CRATE}/Cargo.toml",
+			current.abi
+		);
+	}
+	if current <= before {
+		return Ok(Freeze::Held);
+	}
+	let files = released(repo, release, &dir)?;
+	Ok(Freeze::Patch {
+		baseline: Baseline { dir, files },
+	})
+}
+
+/// The files rust2-std packages as written at `release`, held in `dir` there.
+fn released(repo: &Repo, release: &str, dir: &str) -> Result<Files> {
+	let mut files = repo.files(release, dir)?;
+	files.retain(|path, _| packaged(path));
+	Ok(files)
+}
+
+/// Whether the crate's file at `path`, relative to its directory, is one cargo packages as written:
+/// not hidden, not the lockfile cargo regenerates into the package, and not build output.
+pub fn packaged(path: &str) -> bool {
+	let name = path.rsplit('/').next().unwrap_or(path);
+	!name.starts_with('.') && path != "Cargo.lock" && path.split('/').next() != Some("target")
+}
+
+/// The first way the crate at `root`'s [`CRATE`] breaks the Rust API of `baseline` on any of
+/// `targets`, read in order; failing if `cargo-semver-checks` itself fails. `--release-type
+/// minor` fails only the lints that need an incompatible release.
+pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Option<Break>> {
+	let crate_dir = root.join(CRATE);
+	let features = |manifest: &[u8], what: &str| -> Result<BTreeSet<String>> {
+		let manifest = parse(manifest, what)?;
+		Ok(manifest
+			.get("features")
+			.and_then(toml::Value::as_table)
+			.map(|features| features.keys().cloned().collect())
+			.unwrap_or_default())
+	};
+	let theirs = features(
+		baseline
+			.files
+			.get("Cargo.toml")
+			.context("the baseline has no Cargo.toml")?,
+		"the baseline's Cargo.toml",
+	)?;
+	let ours = features(&read(&crate_dir.join("Cargo.toml"))?, "Cargo.toml")?;
+	let dropped: Vec<_> = theirs.difference(&ours).cloned().collect();
+	if !dropped.is_empty() {
+		return Ok(Some(Break::Features(dropped)));
+	}
+	let flags = rustflags(
+		std::env::var("CARGO_ENCODED_RUSTFLAGS").ok(),
+		std::env::var("RUSTFLAGS").ok(),
+	);
+	let scratch = tempfile::tempdir().context("creating the baseline's directory")?;
+	let baseline_root = materialize(baseline, root, scratch.path())?;
+	let check = |target: &Target| -> Result<Output> {
+		// From the crate's directory, so rustup builds with its own toolchain's rustdoc.
+		Command::new("cargo")
+			.args(["semver-checks", "check-release", "--manifest-path"])
+			.arg(crate_dir.join("Cargo.toml"))
+			.arg("--baseline-root")
+			.arg(&baseline_root)
+			.args([
+				"--release-type",
+				"minor",
+				"--only-explicit-features",
+				"--features",
+				target.features,
+			])
+			.args(["--target", target.triple, "--color", "never"])
+			.env("CARGO_ENCODED_RUSTFLAGS", &flags)
+			.current_dir(&crate_dir)
+			.output()
+			.context("running cargo-semver-checks (`nix develop` provides it)")
+	};
+	// Each target is its own pair of rustdoc builds, so they run at once.
+	let outputs: Vec<Result<Output>> = std::thread::scope(|scope| {
+		let running: Vec<_> = targets.iter().map(|target| scope.spawn(|| check(target))).collect();
+		running
+			.into_iter()
+			.map(|thread| thread.join().expect("cargo-semver-checks' runner panicked"))
+			.collect()
+	});
+	for (target, output) in targets.iter().zip(outputs) {
+		let output = output?;
+		let text = format!(
+			"{}{}",
+			String::from_utf8_lossy(&output.stdout),
+			String::from_utf8_lossy(&output.stderr)
+		);
+		match output.status.code() {
+			Some(0) => {}
+			// Its exit code for failed lints; anything else, such as a missing tool or target, is no break.
+			Some(100) => {
+				return Ok(Some(Break::Lints {
+					target: *target,
+					output: text,
+				}));
+			}
+			_ => bail!(
+				"cargo-semver-checks failed on {} with features [{}] (`nix develop` provides it and each target's std):\n{text}",
+				target.triple,
+				target.features
+			),
+		}
+	}
+	Ok(None)
+}
+
+/// The rustflags `cargo-semver-checks` builds with, encoded: the caller's, as cargo reads them (a
+/// set `CARGO_ENCODED_RUSTFLAGS`, empty included, wins over `RUSTFLAGS`), then 0.52's own.
+/// cargo-semver-checks before 0.52, as nixpkgs and mise pin, builds under `RUSTFLAGS` ending in
+/// `--cap-lints=allow`, which hides the unsupported-crate-type warnings cargo's probe of a target
+/// reads, so wasm32-wasip1, which lacks `dylib` and `proc-macro`, fails to build
+/// (obi1kenobi/cargo-semver-checks#1068); cargo prefers `CARGO_ENCODED_RUSTFLAGS`, so these
+/// replace them.
+fn rustflags(encoded: Option<String>, plain: Option<String>) -> String {
+	let caller = encoded.unwrap_or_else(|| {
+		plain
+			.unwrap_or_default()
+			.split_whitespace()
+			.collect::<Vec<_>>()
+			.join("\x1f")
+	});
+	[caller.as_str(), "--cap-lints=warn", "-Awarnings"]
+		.into_iter()
+		.filter(|flag| !flag.is_empty())
+		.collect::<Vec<_>>()
+		.join("\x1f")
+}
+
+/// Write `baseline` at its place in a repository under `root`, beside a workspace of it alone
+/// where the repository's stands, which a member's manifest may name, and `checkout`'s
+/// `rust-toolchain.toml`, so rustdoc and the target libraries match; return the crate's directory.
+pub fn materialize(baseline: &Baseline, checkout: &Path, root: &Path) -> Result<PathBuf> {
+	let crate_dir = root.join(&baseline.dir);
+	for (path, body) in &baseline.files {
+		let path = crate_dir.join(path);
+		std::fs::create_dir_all(path.parent().expect("a file has a directory"))
+			.with_context(|| format!("creating {}", path.display()))?;
+		std::fs::write(&path, body).with_context(|| format!("writing {}", path.display()))?;
+	}
+	std::fs::write(
+		root.join("Cargo.toml"),
+		format!("[workspace]\nmembers = [\"{}\"]\nresolver = \"3\"\n", baseline.dir),
+	)
+	.context("writing the baseline's workspace")?;
+	std::fs::copy(checkout.join("rust-toolchain.toml"), root.join("rust-toolchain.toml"))
+		.context("copying rust-toolchain.toml")?;
+	Ok(crate_dir)
+}
+
+/// The version a manifest's bytes name, which `what` describes.
+fn version(manifest: &[u8], what: &str) -> Result<Version> {
+	let manifest = parse(manifest, what)?;
+	let version = manifest
+		.get("package")
+		.and_then(|package| package.get("version"))
+		.and_then(toml::Value::as_str)
+		.with_context(|| format!("{what} names no version"))?;
+	version.parse().with_context(|| format!("{NAME}'s version in {what}"))
+}
+
+fn read(path: &Path) -> Result<Vec<u8>> {
+	std::fs::read(path).with_context(|| format!("reading {}", path.display()))
+}
+
+/// Fail if the checkout's rust2-std breaks what `release` freezes, running `cargo-semver-checks`
+/// on every one of [`TARGETS`] for a newer patch.
+pub fn check(repo: &Repo, release: &str) -> Result<()> {
+	let Freeze::Patch { baseline } = freeze(repo, release)? else {
+		return Ok(());
+	};
+	let bump = format!("bump ABI in lib.rs and the minor version in {CRATE}/Cargo.toml");
+	match api(repo.root(), &baseline, &TARGETS)? {
+		None => Ok(()),
+		Some(Break::Features(dropped)) => bail!(
+			"{NAME} drops the features {} of the one {release} holds on its ABI line: {bump}",
+			dropped.join(", ")
+		),
+		Some(Break::Lints { target, output }) => bail!(
+			"{NAME}'s Rust API on {} with features [{}] breaks the one {release} holds on its ABI line: {bump}\n{output}",
+			target.triple,
+			target.features
+		),
+	}
+}

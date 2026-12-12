@@ -44,7 +44,6 @@ PINS = {
     "kotlin": "kotlin",
     "kotlinx-coroutines": "http:kotlinx-coroutines",
     "xz-java": "http:xz-java",
-    "babel-parser": "http:babel-parser",
     "clang": "http:clang",
 }
 # The flake tools Windows goes without, and why. sh/dispatch.sh refuses what needs them.

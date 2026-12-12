@@ -6,23 +6,17 @@ number whose `abi.txt` differs from the one crates.io holds for that number. Els
 `new`, a version the release workflow publishes, even one below the newest of its ABI number,
 which a re-run of a cancelled release recovers, or `published`.
 
-With `--release REF`, as `just ci` passes `origin/release`, it asks no registry: it refuses an
-`abi.txt` other than REF's within the ABI number REF's version holds, and a newer patch on that
-line whose Rust API breaks REF's crate, as `cargo-semver-checks` finds. sh/frozen.py refuses the
-rest, any change to the packaged crate under REF's version and a version older than REF's.
+`just ci` freezes what the release branch holds from git alone: `rust2-pack-std crate` (ffi/pack)
+the crate's `abi.txt` and Rust API, and sh/frozen.py its files.
 """
 
-import concurrent.futures
 import gzip
 import io
 import json
-import os
 from pathlib import Path, PurePosixPath
 import re
-import subprocess
 import sys
 import tarfile
-import tempfile
 import tomllib
 import urllib.error
 import urllib.request
@@ -34,14 +28,6 @@ NAME = "rust2-std"
 # text depends on cargo's version, a lockfile, which depends on when it resolved, and the
 # commit it packaged.
 GENERATED = {"Cargo.toml", "Cargo.lock", ".cargo_vcs_info.json"}
-# A target of each class of `cfg` rust2-std's public items differ by, Unix (Linux, macOS,
-# Android), WASI, and neither (Windows), with each feature set an export's glue may build it
-# with there: `web` builds only for wasm32-wasip1, and `node` only for a 64-bit target.
-TARGETS = [
-    (target, features)
-    for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc")
-    for features in ("", "node")
-] + [("wasm32-wasip1", "web")]
 
 
 def ours(relative):
@@ -95,68 +81,6 @@ def local():
     return {relative: p.read_bytes() for relative, p in files if ours(relative)}
 
 
-def released(ref):
-    """The files the crate packages as written at git ref `ref`, by path, as `local` names them."""
-    prefix = held(ref) + "/"
-    listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "--", prefix], cwd=REPO,
-                             capture_output=True, text=True, check=True).stdout
-    names = (path.removeprefix(prefix) for path in listing.splitlines())
-    return {name: at(ref, name) for name in names if ours(name)}
-
-
-def git(*args):
-    """git's output in bytes, run in the repository, failing with its error."""
-    result = subprocess.run(["git", *args], cwd=REPO, capture_output=True)
-    if result.returncode:
-        raise SystemExit(f"git {' '.join(args)}: {result.stderr.decode().strip()}")
-    return result.stdout
-
-
-def held(ref):
-    """The crate's directory at git ref `ref`, relative to the repository: the checkout's, or,
-    known by its name, where `ref` held it before a move; the checkout's if `ref` lacks it."""
-    path = CRATE.relative_to(REPO).as_posix()
-    if git("ls-tree", ref, "--", f"{path}/Cargo.toml"):
-        return path
-    # Attributes from `ref` too, so the lookup reads nothing of the checkout.
-    listed = subprocess.run(["git", f"--attr-source={ref}", "grep", "-l", "-E", f'^name = "{NAME}"$', ref, "--",
-                             "*Cargo.toml"], cwd=REPO, capture_output=True, text=True)
-    if listed.returncode not in (0, 1):
-        raise SystemExit(f"git grep: {listed.stderr.strip()}")
-    found = [line.split(":", 1)[1] for line in listed.stdout.splitlines()
-             if tomllib.loads(git("show", line).decode()).get("package", {}).get("name") == NAME]
-    if len(found) > 1:
-        raise SystemExit(f"{ref} holds {NAME} at {', '.join(found)}")
-    return found[0].removesuffix("/Cargo.toml") if found else path
-
-
-def at(ref, name):
-    """The bytes of the crate's file `name` at git ref `ref`, or None if ref lacks it; a ref that
-    names no commit fails, as every version would otherwise pass as unreleased."""
-    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=REPO,
-                      capture_output=True).returncode:
-        raise SystemExit(f"{ref} names no commit")
-    path = f"{held(ref)}/{name}"
-    if not git("ls-tree", ref, "--", path):
-        return None
-    return git("show", f"{ref}:{path}")
-
-
-def materialize(files, root):
-    """Write the crate's `files`, by path, at its place in the repository under `root`, beside a
-    workspace of it alone where the repository's stands, which a member's manifest may name, and
-    return its directory: a crate with a workspace of its own ignores it."""
-    relative = CRATE.relative_to(REPO).as_posix()
-    crate = Path(root) / relative
-    for path, body in files.items():
-        (crate / path).parent.mkdir(parents=True, exist_ok=True)
-        (crate / path).write_bytes(body)
-    (Path(root) / "Cargo.toml").write_text(f'[workspace]\nmembers = ["{relative}"]\nresolver = "3"\n')
-    # A copy used as the checkout for semver checks needs the same rustdoc and target libraries.
-    (Path(root) / "rust-toolchain.toml").write_bytes((REPO / "rust-toolchain.toml").read_bytes())
-    return crate
-
-
 def version_of(manifest):
     """The version a manifest's bytes name."""
     return tomllib.loads(manifest.decode("utf-8"))["package"]["version"]
@@ -170,76 +94,6 @@ def parts(version):
         if max(numbers) < 2**64:
             return numbers
     raise SystemExit(f"{NAME} {version} is not 0.<ABI>.<patch> with unsigned 64-bit components")
-
-
-def api(baseline, holder):
-    """Exit if the checkout's Rust API breaks that of the crate whose files, by path, are
-    `baseline`, which `holder` holds, on any of TARGETS: Cargo takes a new patch as compatible,
-    so a break bumps the ABI, and `--release-type minor` fails only lints needing an
-    incompatible release."""
-    # cargo-semver-checks refuses a feature either side lacks as a usage error, not a lint.
-    def features(manifest):
-        return set(tomllib.loads(manifest.decode("utf-8")).get("features", {}))
-    removed = features(baseline["Cargo.toml"]) - features((CRATE / "Cargo.toml").read_bytes())
-    if removed:
-        raise SystemExit(f"{NAME} drops the features {', '.join(sorted(removed))} of the one {holder} "
-                         f"holds on its ABI line: bump ABI in lib.rs and the minor version in "
-                         f"{CRATE / 'Cargo.toml'}")
-    # cargo-semver-checks before 0.52, as nixpkgs and mise pin, builds under `RUSTFLAGS` ending in
-    # `--cap-lints=allow`, which hides the unsupported-crate-type warnings cargo's probe of a
-    # target reads, so wasm32-wasip1, which lacks `dylib` and `proc-macro`, fails to build
-    # (obi1kenobi/cargo-semver-checks#1068). Cargo prefers `CARGO_ENCODED_RUSTFLAGS` over
-    # `RUSTFLAGS`, so these, 0.52's own, replace them; any flags the caller set come first.
-    # As cargo reads them: a set `CARGO_ENCODED_RUSTFLAGS`, empty included, wins over `RUSTFLAGS`.
-    caller = os.environ.get("CARGO_ENCODED_RUSTFLAGS")
-    if caller is None:
-        caller = "\x1f".join(os.environ.get("RUSTFLAGS", "").split())
-    env = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(
-        flag for flag in (caller, "--cap-lints=warn", "-Awarnings") if flag)}
-    with tempfile.TemporaryDirectory() as root:
-        root = materialize(baseline, root)
-
-        def check(target, features):
-            # From the crate's directory, so rustup builds with its own toolchain's rustdoc.
-            command = ["cargo", "semver-checks", "check-release", "--manifest-path", str(CRATE / "Cargo.toml"),
-                       "--baseline-root", root, "--release-type", "minor", "--only-explicit-features",
-                       "--features", features, "--target", target, "--color", "never"]
-            return subprocess.run(command, cwd=CRATE, env=env, capture_output=True, text=True)
-
-        # Each target and feature set is its own pair of rustdoc builds, so they run at once;
-        # verdicts still read in TARGETS' order, so the first failure is the one reported.
-        with concurrent.futures.ThreadPoolExecutor(len(TARGETS)) as pool:
-            results = list(pool.map(check, *zip(*TARGETS)))
-        for (target, features), result in zip(TARGETS, results):
-            output = f"{result.stdout}{result.stderr}"
-            # A failed lint prints a `--- failure <id>: <name> ---` block; anything else that
-            # fails, such as a missing tool or target, is no break and calls for no ABI.
-            if result.returncode and "--- failure " in result.stdout:
-                raise SystemExit(f"{NAME}'s Rust API on {target} with features [{features}] breaks the "
-                                 f"one {holder} holds on its ABI line: bump ABI in lib.rs and the minor "
-                                 f"version in {CRATE / 'Cargo.toml'}\n{output}")
-            if result.returncode:
-                raise SystemExit(f"cargo-semver-checks failed on {target} with features [{features}] "
-                                 f"(`nix develop` provides it and each target's std):\n{output}")
-
-
-def frozen(release):
-    """Fail if the checkout changes `abi.txt` within the ABI number of the version git ref
-    `release` holds, or, as a newer patch on that line, breaks the Rust API of `release`'s crate;
-    sh/frozen.py holds the crate itself to `release`'s under the same version."""
-    manifest = at(release, "Cargo.toml")
-    if manifest is None:
-        return
-    before = version_of(manifest)
-    current = parts(version_of((CRATE / "Cargo.toml").read_bytes()))
-    number, _ = current
-    if number != parts(before)[0]:
-        return
-    if at(release, "abi.txt") != (CRATE / "abi.txt").read_bytes():
-        raise SystemExit(f"{NAME} changes abi.txt from {before}'s, which {release} holds within ABI {number}: "
-                         f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
-    if current > parts(before):
-        api(released(release), release)
 
 
 def check():
@@ -271,9 +125,6 @@ def check():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--release":
-        frozen(sys.argv[2])
-    elif len(sys.argv) == 1:
-        print(check())
-    else:
-        raise SystemExit("usage: std.py [--release REF]")
+    if len(sys.argv) != 1:
+        raise SystemExit("usage: std.py")
+    print(check())

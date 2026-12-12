@@ -4,8 +4,10 @@ quest/**/*.md merge=quest
 ffi/runtime/** text eol=lf
 ffi/c/runtime/** text eol=lf
 ffi/std/** text eol=lf
-# `package.py std --check` compares the npm record byte for byte with the base's blobs.
+# `rust2-pack-std web` compares the npm record byte for byte with the release's blobs.
 ffi/release/std/** text eol=lf
+# The probe generator's golden output, which its tests compare byte for byte.
+ffi/pack/tests/web/** text eol=lf
 LICENSE-* text eol=lf
 # rustc reads sources with LF, which the snapshots and the source maps' embedded text hold,
 # and rust2-ts copies its runtime into every output, so a Windows checkout must keep LF for

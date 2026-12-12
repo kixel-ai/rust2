@@ -450,13 +450,12 @@ compiles it:
 - **Checking it.** Only the base's exporter could write the base's package again, so
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256
   of each other file, `web.json`, which the `api_web_package` fixture holds to the checkout's
-  build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `std --check`
-  compares that record with `release`'s, refusing a change under the version `release` holds,
-  and type-checks each use of `release`'s declarations on the ABI's line against the new ones
-  ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible signature needs the
-  next ABI, while one `release` lacks may still change. It parses them with the `@babel/parser`
-  that `BABEL_PARSER` names, which the dev shell and `mise.windows.toml` pin, so the check
-  stays offline.
+  build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `rust2-pack-std web`
+  ([`ffi/pack`](../pack/src/web.rs)) compares that record with `release`'s, refusing a change
+  under the version `release` holds, and type-checks each use of `release`'s declarations on
+  the ABI's line against the new ones with `deno check`, so a removed export or an incompatible
+  signature needs the next ABI, while one `release` lacks may still change. It parses them
+  with `oxc`, offline.
 - **Depending on it.** A binding takes `^<version>` as a peer, which asks for the app's one
   copy, and the app adds it as its own dependency to pin that copy, since npm may resolve a
   conflicting peer out of range, pnpm may install a copy per parent, and Yarn installs no
