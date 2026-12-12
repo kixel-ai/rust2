@@ -132,6 +132,9 @@ fn binary_prints_the_line() {
 	let output = std::process::Command::new(env!("CARGO_BIN_EXE_app")).output().unwrap();
 	assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), app::line());
 	assert_eq!(std::env::var("CARGO_BIN_EXE_app").unwrap(), env!("CARGO_BIN_EXE_app"));
+	// Cargo sets the scratch directory only while compiling the test.
+	assert!(!env!("CARGO_TARGET_TMPDIR").is_empty());
+	assert!(std::env::var_os("CARGO_TARGET_TMPDIR").is_none());
 }
 "#,
 	),

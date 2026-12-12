@@ -288,25 +288,16 @@ fn bin_exes(deps: &[DepView], env: &mut BTreeMap<String, String>) -> Result<()> 
 	Ok(())
 }
 
-/// The environment Cargo gives a test process: the package's variables, its binaries, its build script's
-/// `rustc-env` values, and the integration-test scratch directory.
+/// The environment Cargo gives a test process: the package's variables, its binaries, and its build
+/// script's `rustc-env` values. `CARGO_TARGET_TMPDIR` is a compile-time variable only.
 pub fn runtime_env(
 	session: &Session,
-	layout: &Layout,
 	package: &Package,
 	unit: &Unit,
 	deps: &[DepView],
 ) -> Result<BTreeMap<String, String>> {
 	let mut env = package_env(session, package, unit)?;
 	bin_exes(deps, &mut env)?;
-	if unit
-		.target
-		.kind
-		.iter()
-		.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
-	{
-		env.insert("CARGO_TARGET_TMPDIR".into(), utf8(&layout.tmp)?.into());
-	}
 	let own = deps
 		.iter()
 		.find(|d| d.unit.mode == Mode::RunCustomBuild && d.unit.package == unit.package);
