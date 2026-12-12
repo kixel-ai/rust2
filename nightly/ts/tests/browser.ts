@@ -21,6 +21,9 @@ await Bun.write(join(out, "translated.js"), bundled.outputs[0]!);
 const glue = basename(gluePath);
 const page = `<!doctype html><script type="module">
 const post = (path, body) => fetch(path, { method: "POST", body });
+// A panic in a task traps the WASM in a microtask, which settles no promise of \`run()\`.
+addEventListener("error", (e) => post("/error", String(e.error?.stack ?? e.message)));
+addEventListener("unhandledrejection", (e) => post("/error", String(e.reason?.stack ?? e.reason)));
 try {
 	const native = await import("/glue/${glue}");
 	await native.default();
@@ -33,7 +36,8 @@ try {
 </script>`;
 await Bun.write(join(out, "index.html"), page);
 
-// A page that posts nothing for this long has hung: it encodes three tiny frames.
+// A page that posts nothing for this long has hung: it codes a few tiny frames and
+// finishes both sides in seconds.
 const stallMs = 60_000;
 const { promise, resolve: done, reject } = Promise.withResolvers<{ want: string; got: string }>();
 const server = Bun.serve({

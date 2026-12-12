@@ -1,14 +1,17 @@
 //! The one entry point both sides of the differential test run: native Rust built for
 //! wasm32 and run through wasm-bindgen's CLI, and its TypeScript translation, in one
 //! browser. It reports each step as a line of text, so the two sides agree only if each
-//! step does: closures called from JS, promises awaited and made, tasks spawned, and three
-//! frames through web-codecs' `VideoEncoder`.
+//! step does: closures called from JS, promises awaited and made, tasks spawned, and
+//! web-codecs' video and audio encoders and decoders, as published.
 
 use std::cell::RefCell;
 use std::fmt::Write;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll};
+use std::time::Duration;
+
+use bytes::Bytes;
 
 use js_sys::{Array, Function, Promise};
 use wasm_bindgen::closure::ScopedClosure;
@@ -16,7 +19,11 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
 
-use crate::encoder::{Dimensions, Error, VideoEncodeOptions, VideoEncoderConfig};
+use web_codecs::{
+	AudioCopy, AudioCopyOptions, AudioData, AudioDecoderConfig, AudioEncoderConfig, Dimensions, EncodedFrame, Error,
+	VideoBitrateMode, VideoColorPrimaries, VideoColorSpaceConfig, VideoDecoderConfig, VideoEncodeOptions,
+	VideoEncoderConfig, VideoFrame, VideoMatrixCoefficients, VideoTransferCharacteristics,
+};
 
 /// Run every step, to a promise of the report.
 pub fn run() -> Promise {
@@ -24,8 +31,12 @@ pub fn run() -> Promise {
 		let mut out = String::new();
 		closures(&mut out);
 		futures(&mut out).await;
-		encode(&mut out).await;
+		let (config, frames) = encode(&mut out).await;
+		decode(&mut out, config, frames).await;
 		failure(&mut out).await;
+		audio_data(&mut out);
+		let (config, frames) = audio_encode(&mut out).await;
+		audio_decode(&mut out, config, frames).await;
 		Ok(JsValue::from(out))
 	})
 }
@@ -272,16 +283,25 @@ impl Drop for Countdown {
 	}
 }
 
-/// What each step of an encode gave, or why it failed.
+/// What a web-codecs call gave, or why it failed: a JS error by its name and message, as
+/// [`text`] shows it, and the crate's own errors by their `Debug` and `Display`.
 fn shown<T: std::fmt::Debug>(r: &Result<T, Error>) -> String {
 	match r {
+		Ok(v) => format!("Ok({v:?})"),
 		Err(Error::Unknown(e)) => format!("Err({})", text(e)),
-		r => format!("{r:?}"),
+		Err(e) => format!("Err({e:?}: {e})"),
 	}
 }
 
-/// A 64x64 RGBA frame of a gradient that moves with `i`.
-fn frame(i: u32) -> web_sys::VideoFrame {
+/// FNV-1a of `bytes`, which stands in for an encoded payload too long to print.
+fn fnv(bytes: &[u8]) -> u64 {
+	bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+		(h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+	})
+}
+
+/// A 64x64 RGBA frame of a gradient that moves with `i`, 33.333 ms apart.
+fn frame(i: u32) -> VideoFrame {
 	let mut data = Vec::with_capacity(64 * 64 * 4);
 	for y in 0..64u32 {
 		for x in 0..64u32 {
@@ -289,48 +309,130 @@ fn frame(i: u32) -> web_sys::VideoFrame {
 		}
 	}
 	let init = web_sys::VideoFrameBufferInit::new(64, 64, web_sys::VideoPixelFormat::Rgba, (i * 33_333) as i32);
-	web_sys::VideoFrame::new_with_u8_slice_and_video_frame_buffer_init(&mut data, &init).unwrap()
+	web_sys::VideoFrame::new_with_u8_slice_and_video_frame_buffer_init(&mut data, &init)
+		.unwrap()
+		.into()
 }
 
-async fn encode(out: &mut String) {
+/// Log what an encoder's output gave, keeping its frame in `frames`: false once it ended.
+fn drained(
+	out: &mut String,
+	what: &str,
+	frames: &mut Vec<EncodedFrame>,
+	r: Result<Option<EncodedFrame>, Error>,
+) -> bool {
+	match r {
+		Ok(Some(frame)) => {
+			writeln!(out, "{what} {frame:?} {:016x}", fnv(&frame.payload)).unwrap();
+			frames.push(frame);
+			true
+		}
+		r => {
+			writeln!(out, "{what} end {}", shown(&r.map(|_| ()))).unwrap();
+			false
+		}
+	}
+}
+
+/// Four VP8 frames through `VideoEncoder`, its decoder config and the frames returned for
+/// [`decode`]: a forced key frame, two the GOP limit decides, and a forced delta.
+async fn encode(out: &mut String) -> (Option<VideoDecoderConfig>, Vec<EncodedFrame>) {
 	let mut config = VideoEncoderConfig::new("vp8", Dimensions::new(64, 64));
 	config.bitrate = Some(200_000);
 	config.framerate = Some(30.0);
-	writeln!(out, "valid {:?}", config.is_valid()).unwrap();
+	config.latency_optimized = Some(true);
+	config.alpha_preserved = Some(false);
+	config.bitrate_mode = Some(VideoBitrateMode::Variable);
+	config.max_gop_duration = Some(Duration::from_millis(50));
+	writeln!(out, "bitrate mode {}", VideoBitrateMode::Variable).unwrap();
+	writeln!(out, "valid {}", shown(&config.is_valid())).unwrap();
 	writeln!(out, "supported {}", shown(&config.is_supported().await)).unwrap();
 	let unsupported = VideoEncoderConfig::new("unsupported", Dimensions::new(64, 64));
 	writeln!(out, "unsupported {}", shown(&unsupported.is_supported().await)).unwrap();
+	let mut empty = VideoEncoderConfig::new("vp8", Dimensions::new(64, 64));
+	empty.display = Some(Dimensions::new(0, 64));
+	writeln!(out, "empty valid {}", shown(&empty.is_valid())).unwrap();
+	writeln!(out, "empty supported {}", shown(&empty.is_supported().await)).unwrap();
 
 	let (mut encoder, mut encoded) = config.init().unwrap();
 	writeln!(out, "codec {}", encoder.config().codec).unwrap();
-	for i in 0..3 {
-		let frame = frame(i);
-		let options = VideoEncodeOptions {
-			key_frame: Some(i == 0),
-		};
-		writeln!(out, "encode {} {}", i, shown(&encoder.encode(&frame, options))).unwrap();
-		frame.close();
+	for (i, key_frame) in [Some(true), None, None, Some(false)].into_iter().enumerate() {
+		let frame = frame(i as u32);
+		let options = VideoEncodeOptions { key_frame };
+		writeln!(out, "encode {i} {}", shown(&encoder.encode(&frame, options))).unwrap();
 	}
-	writeln!(out, "queued {}", encoder.queue_size() <= 3).unwrap();
+	writeln!(out, "queued {}", encoder.queue_size() <= 4).unwrap();
 	writeln!(out, "flush {}", shown(&encoder.flush().await)).unwrap();
-	writeln!(out, "config {:?}", encoded.config()).unwrap();
+	let config = encoded.config();
+	writeln!(out, "decoder config {config:?}").unwrap();
 	// Dropped, the encoder closes and drops its closures, whose sender then closes the channel.
 	drop(encoder);
+	let mut frames = Vec::new();
+	while drained(out, "frame", &mut frames, encoded.frame().await) {}
+	(config, frames)
+}
+
+/// The encoded frames back through `VideoDecoder`, into frames of their size and time.
+async fn decode(out: &mut String, config: Option<VideoDecoderConfig>, frames: Vec<EncodedFrame>) {
+	let mut config = config.unwrap_or_else(|| VideoDecoderConfig::new("vp8"));
+	writeln!(out, "undisplayed supported {}", shown(&config.is_supported().await)).unwrap();
+	config.display = config.resolution;
+	config.color_space = Some(
+		VideoColorSpaceConfig::new()
+			.full_range(false)
+			.matrix(VideoMatrixCoefficients::Bt709)
+			.primaries(VideoColorPrimaries::Bt709)
+			.transfer(VideoTransferCharacteristics::Bt709),
+	);
+	config.hardware_acceleration = Some(false);
+	config.latency_optimized = Some(true);
+	writeln!(out, "decode supported {}", shown(&config.is_supported().await)).unwrap();
+	let roundtrip = VideoDecoderConfig::from(web_sys::VideoDecoderConfig::from(&config));
+	writeln!(out, "decode config {roundtrip:?}").unwrap();
+
+	let (decoder, mut decoded) = config.build().unwrap();
+	let mut frames = frames.into_iter();
+	// A delta frame first is refused: a decoder starts at a key frame.
+	let delta = EncodedFrame {
+		payload: Bytes::from_static(&[0; 16]),
+		timestamp: Duration::ZERO,
+		keyframe: false,
+	};
+	writeln!(out, "decode delta {}", shown(&decoder.decode(delta))).unwrap();
+	for (i, frame) in frames.by_ref().enumerate() {
+		writeln!(out, "decode {i} {}", shown(&decoder.decode(frame))).unwrap();
+	}
+	writeln!(out, "decode queued {}", decoder.queue_size() <= 4).unwrap();
+	writeln!(out, "decode flush {}", shown(&decoder.flush().await)).unwrap();
+	drop(decoder);
 	loop {
-		match encoded.frame().await {
+		match decoded.next().await {
 			Ok(Some(frame)) => {
-				let hex: String = frame.payload.iter().map(|b| format!("{b:02x}")).collect();
-				writeln!(out, "frame {frame:?} {hex}").unwrap();
+				let copy = frame.clone();
+				writeln!(
+					out,
+					"decoded {:?} {:?} {:?} {:?}",
+					frame.timestamp(),
+					frame.duration(),
+					frame.dimensions(),
+					frame.format(),
+				)
+				.unwrap();
+				// Converting clones the JS frame, so closing what it gives leaves `copy` open.
+				let raw: web_sys::VideoFrame = frame.into();
+				raw.close();
+				writeln!(out, "decoded copy {:?}", copy.dimensions()).unwrap();
 			}
 			r => {
-				writeln!(out, "end {}", shown(&r)).unwrap();
+				writeln!(out, "decoded end {}", shown(&r.map(|_| ()))).unwrap();
 				break;
 			}
 		}
 	}
 }
 
-/// An encoder the browser rejects the config of, through its error callback.
+/// An encoder and a decoder the browser rejects the config of, through their error
+/// callbacks.
 async fn failure(out: &mut String) {
 	let config = VideoEncoderConfig::new("bogus", Dimensions::new(64, 64));
 	let (mut encoder, mut encoded) = config.init().unwrap();
@@ -342,5 +444,180 @@ async fn failure(out: &mut String) {
 		shown(&encoder.encode(&frame, VideoEncodeOptions::default()))
 	)
 	.unwrap();
-	frame.close();
+
+	let (decoder, mut decoded) = VideoDecoderConfig::new("bogus").build().unwrap();
+	writeln!(
+		out,
+		"decoder failed {}",
+		shown(&decoded.next().await.map(|f| f.is_some()))
+	)
+	.unwrap();
+	writeln!(out, "decoder flush after {}", shown(&decoder.flush().await)).unwrap();
+
+	let (decoder, mut decoded) = AudioDecoderConfig::new("bogus", 2, 48_000).build().unwrap();
+	writeln!(
+		out,
+		"audio decoder failed {}",
+		shown(&decoded.next().await.map(|f| f.is_some()))
+	)
+	.unwrap();
+	drop(decoder);
+}
+
+/// `count` samples of a tone in each of two channels, from sample `start`.
+fn tone(start: usize, count: usize) -> [Vec<f32>; 2] {
+	let at = |i: usize, hz: f32| (i as f32 * hz * std::f32::consts::TAU / 48_000.0).sin() * 0.5;
+	[
+		(start..start + count).map(|i| at(i, 440.0)).collect(),
+		(start..start + count).map(|i| at(i, 660.0)).collect(),
+	]
+}
+
+/// `AudioData` made from Rust's samples and copied back out each way web-codecs offers.
+fn audio_data(out: &mut String) {
+	let none: [&[f32]; 0] = [];
+	let empty = AudioData::new(none.into_iter(), 48_000, Duration::ZERO);
+	writeln!(out, "no channels {}", shown(&empty.map(|_| ()))).unwrap();
+
+	let channels = [
+		(0..8).map(|i| i as f32 / 8.0).collect::<Vec<_>>(),
+		(0..8).map(|i| -(i as f32) / 4.0).collect(),
+	];
+	let data = AudioData::new(channels.iter().map(Vec::as_slice), 48_000, Duration::from_micros(1_500)).unwrap();
+	writeln!(
+		out,
+		"data {:?} {:?} {} {} {} {:?}",
+		data.timestamp(),
+		data.duration(),
+		data.sample_rate(),
+		data.number_of_channels(),
+		data.number_of_frames(),
+		data.format(),
+	)
+	.unwrap();
+
+	let mut floats = [0f32; 8];
+	let r = AudioCopy::copy_to(&mut floats[..], &data, 1, AudioCopyOptions::default());
+	writeln!(out, "copy f32 {} {floats:?}", shown(&r)).unwrap();
+	let mut bytes = [0u8; 16];
+	let options = AudioCopyOptions {
+		offset: 2,
+		count: Some(4),
+	};
+	let r = AudioCopy::copy_to(&mut bytes[..], &data, 0, options);
+	writeln!(out, "copy u8 {} {bytes:?}", shown(&r)).unwrap();
+	let mut array = js_sys::Uint8Array::new_with_length(8);
+	let options = AudioCopyOptions { offset: 6, count: None };
+	let r = data.copy_to(&mut array, 1, options);
+	writeln!(out, "copy Uint8Array {} {:?}", shown(&r), array.to_vec()).unwrap();
+	let mut array = js_sys::Float32Array::new_with_length(8);
+	let r = data.copy_to(&mut array, 0, AudioCopyOptions::default());
+	writeln!(out, "copy Float32Array {} {:?}", shown(&r), array.to_vec()).unwrap();
+	let mut small = [0f32; 2];
+	let r = AudioCopy::copy_to(&mut small[..], &data, 0, AudioCopyOptions::default());
+	writeln!(out, "copy short {} {small:?}", shown(&r)).unwrap();
+	let r = AudioCopy::copy_to(&mut floats[..], &data, 2, AudioCopyOptions::default());
+	writeln!(out, "copy channel {}", shown(&r)).unwrap();
+
+	let mut appended = vec![9.0f32];
+	let r = data.append_to(&mut appended, 0, AudioCopyOptions { offset: 5, count: None });
+	writeln!(out, "append {} {appended:?}", shown(&r)).unwrap();
+	let r = data.append_to(
+		&mut appended,
+		1,
+		AudioCopyOptions {
+			offset: 1,
+			count: Some(2),
+		},
+	);
+	writeln!(out, "append {} {appended:?}", shown(&r)).unwrap();
+
+	// A clone is the same JS object, so dropping it closes the original too.
+	drop(data.clone());
+	writeln!(out, "closed by clone {}", data.number_of_frames()).unwrap();
+	let r = AudioCopy::copy_to(&mut floats[..], &data, 0, AudioCopyOptions::default());
+	writeln!(out, "copy closed {}", shown(&r)).unwrap();
+	let leaked = AudioData::from(data.leak());
+	writeln!(out, "leaked {}", leaked.number_of_frames()).unwrap();
+}
+
+/// Five 20 ms frames of a tone through an Opus `AudioEncoder`, its decoder config and the
+/// frames returned for [`audio_decode`].
+async fn audio_encode(out: &mut String) -> (Option<AudioDecoderConfig>, Vec<EncodedFrame>) {
+	let mut config = AudioEncoderConfig::new("opus");
+	config.channel_count = Some(2);
+	config.sample_rate = Some(48_000);
+	config.bitrate = Some(64_000);
+	writeln!(out, "audio supported {}", shown(&config.is_supported().await)).unwrap();
+	let unsupported = AudioEncoderConfig::new("unsupported");
+	writeln!(out, "audio unsupported {}", shown(&unsupported.is_supported().await)).unwrap();
+
+	let (mut encoder, mut encoded) = config.init().unwrap();
+	writeln!(out, "audio codec {:?}", encoder.config()).unwrap();
+	for i in 0..5 {
+		let channels = tone(i * 960, 960);
+		let timestamp = Duration::from_millis(20 * i as u64);
+		let data = AudioData::new(channels.iter().map(Vec::as_slice), 48_000, timestamp).unwrap();
+		writeln!(out, "audio encode {i} {}", shown(&encoder.encode(&data))).unwrap();
+	}
+	writeln!(out, "audio queued {}", encoder.queue_size() <= 5).unwrap();
+	writeln!(out, "audio flush {}", shown(&encoder.flush().await)).unwrap();
+	let config = encoded.config();
+	writeln!(out, "audio decoder config {config:?}").unwrap();
+	drop(encoder);
+	let mut frames = Vec::new();
+	while drained(out, "audio frame", &mut frames, encoded.frame().await) {}
+	(config, frames)
+}
+
+/// The Opus frames back through `AudioDecoder`, into samples summed per channel.
+async fn audio_decode(out: &mut String, config: Option<AudioDecoderConfig>, frames: Vec<EncodedFrame>) {
+	let config = config.unwrap_or_else(|| AudioDecoderConfig::new("opus", 2, 48_000));
+	writeln!(out, "audio decode supported {}", shown(&config.is_supported().await)).unwrap();
+	let roundtrip = AudioDecoderConfig::from(web_sys::AudioDecoderConfig::from(&config));
+	writeln!(out, "audio decode config {roundtrip:?}").unwrap();
+
+	let (decoder, mut decoded) = config.build().unwrap();
+	let count = frames.len() as u32;
+	for (i, frame) in frames.into_iter().enumerate() {
+		writeln!(out, "audio decode {i} {}", shown(&decoder.decode(frame))).unwrap();
+	}
+	writeln!(out, "audio decode queued {}", decoder.queue_size() <= count).unwrap();
+	writeln!(out, "audio decode flush {}", shown(&decoder.flush().await)).unwrap();
+	drop(decoder);
+	let mut samples = [Vec::new(), Vec::new()];
+	loop {
+		match decoded.next().await {
+			Ok(Some(data)) => {
+				writeln!(
+					out,
+					"audio decoded {:?} {:?} {} {}",
+					data.timestamp(),
+					data.duration(),
+					data.sample_rate(),
+					data.number_of_frames(),
+				)
+				.unwrap();
+				// `append_to` copies in the data's own format, which an interleaved one fails, where
+				// a slice's `copy_to` asks for planar samples.
+				let mut appended = Vec::new();
+				let r = data.append_to(&mut appended, 0, AudioCopyOptions::default());
+				writeln!(out, "audio append {:?} {} {}", data.format(), shown(&r), appended.len()).unwrap();
+				for (channel, samples) in samples.iter_mut().enumerate() {
+					let mut planar = vec![0f32; data.number_of_frames() as usize];
+					let r = AudioCopy::copy_to(&mut planar[..], &data, channel, AudioCopyOptions::default());
+					writeln!(out, "audio copy {channel} {}", shown(&r)).unwrap();
+					samples.extend(planar);
+				}
+			}
+			r => {
+				writeln!(out, "audio decoded end {}", shown(&r.map(|_| ()))).unwrap();
+				break;
+			}
+		}
+	}
+	for samples in &samples {
+		let bits: Vec<u8> = samples.iter().flat_map(|s| s.to_bits().to_le_bytes()).collect();
+		writeln!(out, "audio samples {} {:016x}", samples.len(), fnv(&bits)).unwrap();
+	}
 }

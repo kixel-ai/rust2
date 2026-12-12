@@ -1176,8 +1176,10 @@ the rest cross encoded.
   own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `Str`
   compares and hashes its UTF-8, and a `Scalar` its code point), so it compares and hashes whatever order its
   entries came in, a record's included, its values by contents as above. Of any other key
-  it is a `List<K>` or a `List` of its pairs, in no promised order, and a `BTreeSet<K>` or
-  `BTreeMap<K, V>` always is, in Rust's order, since no Kotlin collection keeps that order
+  it is a `List<K>` or a `List` of its pairs, in no promised order, which a record's or a
+  data variant's `equals` compares in any order, as Rust's `==` does, wherever a field nests
+  it, and its `hashCode` leaves out; a `BTreeSet<K>` or
+  `BTreeMap<K, V>` always is a `List`, in Rust's order, since no Kotlin collection keeps that order
   or every key's `Eq`. A `[T; N]` passed in of
   any other number of items throws `InvalidValueException` before the call, as Kotlin has no
   array type of a fixed length.
@@ -1386,7 +1388,8 @@ caller imports it with no ignores.
   are; a record compares it by content, as Python's own `==` does. Any other `HashSet` or
   `HashMap`, and every `BTreeSet` or `BTreeMap`, whose order no `dict` keeps, is the list of
   its items or its `(key, value)` tuples, from which Rust builds it, keeping the last of a
-  key; a hash collection's in its iteration order, which varies by run. Passing a `Vec` by
+  key; a hash collection's in its iteration order, which varies by run, and which a record's
+  or a data variant's `==` ignores, as Rust's does, wherever a field nests it. Passing a `Vec` by
   value closes each object in it.
   Any of those lists of a fixed-width integer or float, `u8` (bytes), `u128`,
   `usize`, and `isize` aside, Rust returns as an `array.array` of its typecode, filled in one copy; the extension
@@ -2316,8 +2319,8 @@ device's ABI, which ANDROID_HOME and ANDROID_NDK_HOME locate, under ART's CheckJ
 reads the library's segment alignment with `readelf`, which must be 16 KB, and checks that a
 failed check and a panic reach logcat and bionic's abort message, which the tombstone shows.
 Nightly runs it on an x86_64 emulator at API 24, the oldest moq's Android library supports, at
-API 35, and at API 35 on an image whose kernel pages by 16 KB, and on a 32-bit x86 one at API
-24, as moq's armv7 build is 32-bit.
+API 35, and at API 36 on an image whose kernel pages by 16 KB (API 35's corrupts a busy VM's
+heap), and on a 32-bit x86 one at API 24, as moq's armv7 build is 32-bit.
 `tests/node.ts` runs `tests/api.ts`'s script and its cases through the Node binding on
 Node, Deno, and Bun, over the addon the fixture's crate builds with `--features node`: the
 transcript must be native Rust's, each case must pass, and each contract it breaks must
@@ -2359,7 +2362,8 @@ leaf alone and in each wrapper, then nested to depth 3 from a fixed seed, and em
 of `make_N(seed)`, `echo_N(v)`, and `digest_N(&v)` per shape, with the shape in each
 position a binding maps apart: a closure's parameter and return, a future, a `Result`'s
 value and error, a `&mut` written back, beside other parameters, an `Option<&T>`, an
-object's methods, and a trait a caller implements. A digest hashes floats by their bits,
+object's methods, and a trait a caller implements; the nightly's shapes go in crates of 128,
+each compile of which fits beside three others on its runner. A digest hashes floats by their bits,
 so a NaN's payload counts, and the sampler draws signaling and quiet NaNs. Its census
 decides what exports, so a shape refused by design, for a construct `BY_DESIGN` names
 (such as a closure's signature or a nested `Option`), is left out rather than failed, and

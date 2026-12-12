@@ -1,6 +1,7 @@
 // The inputs `differential.ts` runs a harness on. A harness that names its cases draws
 // each case's from a stream seeded by its name, so adding, removing, or reordering a case
-// changes no other case's inputs.
+// changes no other case's inputs. A salt mixes into every seed: zero in the merge gate, so
+// its inputs never change, and a fresh one each nightly, printed so a failure reproduces.
 
 /** What a harness, or a hand-written caller wrapping one, exports to pick its inputs. */
 export interface Harness {
@@ -18,11 +19,13 @@ const MASK = 0xffffffffffffffffn;
 const SEED = 0x9e3779b97f4a7c15n;
 
 /** xorshift64*: the same bytes on every run from the same seed. */
-class Stream {
+export class Stream {
 	#state: bigint;
 
+	/** A stream from `seed`, which must not be zero, where xorshift sticks. */
 	constructor(seed: bigint) {
-		this.#state = seed;
+		if ((seed & MASK) === 0n) throw new Error("a zero seed sticks xorshift at zero");
+		this.#state = seed & MASK;
 	}
 
 	next(): bigint {
@@ -56,11 +59,21 @@ class Stream {
 	}
 }
 
-/** A stream of `name`'s own: FNV-1a of its UTF-8, odd so that xorshift never sticks at zero. */
-function seeded(name: string): Stream {
+/**
+ * A stream of `name`'s own: FNV-1a of its UTF-8, odd so that xorshift never sticks at zero,
+ * and `salt` above the low bit, so every salt but one with only bit 63 different is another stream.
+ */
+function seeded(name: string, salt: bigint): Stream {
 	let hash = 0xcbf29ce484222325n;
 	for (const b of new TextEncoder().encode(name)) hash = ((hash ^ BigInt(b)) * 0x100000001b3n) & MASK;
-	return new Stream(hash | 1n);
+	return new Stream((hash | 1n) ^ (salt << 1n));
+}
+
+/** The salt an argument names, a u64 in any base `BigInt` reads, such as `0x1f`. */
+export function salt(arg: string | undefined): bigint {
+	const salt = BigInt(arg ?? "0");
+	if (salt < 0n || salt > MASK) throw new Error(`salt ${arg} is not a u64`);
+	return salt;
 }
 
 /** A selector byte, then three of each u64 boundary 2^k - 1, 2^k, 2^k + 1, big-endian. */
@@ -79,9 +92,9 @@ function boundaries(): Uint8Array[] {
 /**
  * Each case's generated inputs, by name: its op alone and with every short tail, so each
  * path's edges are covered exhaustively, each boundary if its cases are `wide`, and
- * `count` random tails from its own stream.
+ * `count` random tails from its own stream, salted by `salt`.
  */
-export function byCase(harness: Harness, count: number): Map<string, Uint8Array[]> {
+export function byCase(harness: Harness, count: number, salt = 0n): Map<string, Uint8Array[]> {
 	const ops = harness.ops;
 	if (!ops) throw new Error("the harness names no cases");
 	if (new Set([...ops.values()].map((op) => Buffer.from(op).toString("hex"))).size !== ops.size) {
@@ -93,7 +106,7 @@ export function byCase(harness: Harness, count: number): Map<string, Uint8Array[
 		const tails: Uint8Array[] = [new Uint8Array(0)];
 		for (let b = 0; b < 256; b += 17) tails.push(Uint8Array.of(b));
 		tails.push(...wide);
-		const stream = seeded(name);
+		const stream = seeded(name, salt);
 		for (let i = 0; i < count; i++) tails.push(stream.tail());
 		inputs.set(name, tails.map((tail) => harness.input?.(name, tail) ?? Uint8Array.of(...op, ...tail)));
 	}
@@ -103,12 +116,12 @@ export function byCase(harness: Harness, count: number): Map<string, Uint8Array[
 /**
  * Every input of a harness: of each case, by `byCase`, or of a harness without cases,
  * every first byte with every short tail, each boundary through the first eight, and
- * `count` random inputs; then the inputs it names.
+ * `count` random inputs, salted by `salt`; then the inputs it names.
  */
-export function inputs(harness: Harness, count: number): Uint8Array[] {
+export function inputs(harness: Harness, count: number, salt = 0n): Uint8Array[] {
 	let inputs: Uint8Array[] = [new Uint8Array(0)];
 	if (harness.ops) {
-		inputs = inputs.concat(...byCase(harness, count).values());
+		inputs = inputs.concat(...byCase(harness, count, salt).values());
 	} else {
 		for (let op = 0; op < 256; op++) {
 			inputs.push(Uint8Array.of(op));
@@ -116,7 +129,7 @@ export function inputs(harness: Harness, count: number): Uint8Array[] {
 		}
 		const wide = boundaries();
 		for (let op = 0; op < 8; op++) for (const tail of wide) inputs.push(Uint8Array.of(op, ...tail));
-		const stream = new Stream(SEED);
+		const stream = new Stream(SEED ^ (salt << 1n));
 		for (let i = 0; i < count; i++) {
 			const len = Number(stream.next() % 48n);
 			inputs.push(Uint8Array.of(stream.byte(), ...Array.from({ length: len }, () => stream.interesting())));

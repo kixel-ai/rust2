@@ -1,8 +1,9 @@
-//! The shim installed as `cargo`: the next `cargo` on `PATH`, with this executable as its rustc wrapper.
+//! The shim installed as `cargo`: the next `cargo` on `PATH`, with this executable as its rustc wrapper and
+//! its rustdoc.
 
 use std::{env, ffi::OsString, fs, path::Path, process::Command, process::ExitCode};
 
-use crate::{replace, state::State};
+use crate::{next_on_path, replace, state::State};
 
 pub fn run(args: Vec<OsString>) -> ExitCode {
 	let exe = match env::current_exe().and_then(fs::canonicalize) {
@@ -14,12 +15,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
 	};
 	let name = args.first().cloned().unwrap_or_else(|| "cargo".into());
 	let name = Path::new(&name).file_name().unwrap_or(name.as_ref()).to_os_string();
-	let real = env::var_os("PATH")
-		.iter()
-		.flat_map(env::split_paths)
-		.map(|dir| dir.join(&name))
-		.find(|candidate| candidate.is_file() && fs::canonicalize(candidate).is_ok_and(|path| path != exe));
-	let Some(real) = real else {
+	let Some(real) = next_on_path(&name) else {
 		eprintln!("vango-shim: no other {} on PATH", name.display());
 		return ExitCode::FAILURE;
 	};
@@ -36,6 +32,19 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
 				command.env("RUSTC_WRAPPER", wrapper);
 			}
 			Err(error) => eprintln!("vango-shim: building without the cache: {error}"),
+		}
+	}
+	// Cargo runs rustdoc by `RUSTDOC`, not through the wrapper, so the shim stands in for it by a trampoline
+	// named `rustdoc`. A rustdoc chosen in the environment stays, as a wrapper does.
+	if ["RUSTDOC", "CARGO_BUILD_RUSTDOC"]
+		.iter()
+		.all(|var| env::var_os(var).is_none_or(|rustdoc| rustdoc.is_empty()))
+	{
+		match State::open().and_then(|state| state.trampoline("rustdoc")) {
+			Ok(rustdoc) => {
+				command.env("RUSTDOC", rustdoc);
+			}
+			Err(error) => eprintln!("vango-shim: documenting without the cache: {error}"),
 		}
 	}
 	replace(command)

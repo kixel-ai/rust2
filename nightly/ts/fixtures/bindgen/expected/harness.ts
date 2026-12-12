@@ -596,14 +596,14 @@ export function typed(input: Input.Input, out: rs.String): void {
 	const _6: rs.ByteSlice = rs.byteSliceRange(slice, 0);
 	const array: rs.JsValue = js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array(_6);
 	const part = rs.jsToU32(rs.jsAny(array).length);
-	const args19 = [(f: rs.Formatter) => rs.u32Display(part, f)];
-	const _9: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["length ", args19[0], "\n"]);
+	const args21 = [(f: rs.Formatter) => rs.u32Display(part, f)];
+	const _9: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["length ", args21[0], "\n"]);
 	rs.resultUnwrap(_9, rs.fmtErrorDebug);
 	const i: rs.u32 = rs.u32Rem(Input.u32(input), 20);
 	const _27: rs.u8 = rs.jsToU8(rs.jsAny(array)[i]);
 	const _31: rs.Fmt = (f: rs.Formatter) => rs.u32Display(i, f);
-	const args20 = [_31, (f: rs.Formatter) => rs.u8Display(_27, f)];
-	const _23: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["get_index ", args20[0], " ", args20[1], "\n"]);
+	const args22 = [_31, (f: rs.Formatter) => rs.u8Display(_27, f)];
+	const _23: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["get_index ", args22[0], " ", args22[1], "\n"]);
 	rs.resultUnwrap(_23, rs.fmtErrorDebug);
 	const _37: rs.u32 = rs.u32Rem(Input.u32(input), 20);
 	const _40: rs.u8 = Input.u8(input);
@@ -615,8 +615,8 @@ export function typed(input: Input.Input, out: rs.String): void {
 	const copy: rs.ByteVec = rs.byteVecOf(0, _50);
 	const _55: rs.ByteSlice = rs.byteVecSlice(copy);
 	copyTo$js_sys_Uint8Array(sub, _55);
-	const args21 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(copy), f, rs.u8Debug)];
-	const _58: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["subarray ", args21[0], "\n"]);
+	const args23 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(copy), f, rs.u8Debug)];
+	const _58: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["subarray ", args23[0], "\n"]);
 	rs.resultUnwrap(_58, rs.fmtErrorDebug);
 	const _68: rs.u8 = Input.u8(input);
 	rs.jsAny(array).fill(_68, 1, 3) as rs.JsValue;
@@ -624,18 +624,18 @@ export function typed(input: Input.Input, out: rs.String): void {
 	const whole: rs.ByteVec = rs.byteVecOf(0, _70);
 	const _75: rs.ByteSlice = rs.byteVecSlice(whole);
 	copyTo$js_sys_Uint8Array(array, _75);
-	const args22 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(whole), f, rs.u8Debug)];
-	const _78: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["filled ", args22[0], "\n"]);
+	const args24 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(whole), f, rs.u8Debug)];
+	const _78: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["filled ", args24[0], "\n"]);
 	rs.resultUnwrap(_78, rs.fmtErrorDebug);
 	const _92: rs.ByteVec = rs.byteVecFrom(rs.byteVecView(bytes));
 	const part2 = rs.jsToByteVec(rs.jsGlobal("Uint8Array").from(rs.jsByteVec(_92)));
-	const args23 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part2), f, rs.u8Debug)];
-	const _87: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["copy ", args23[0], "\n"]);
+	const args25 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part2), f, rs.u8Debug)];
+	const _87: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["copy ", args25[0], "\n"]);
 	rs.resultUnwrap(_87, rs.fmtErrorDebug);
 	const _104: rs.ByteSlice = rs.byteVecSlice(bytes);
 	const part3 = rs.jsToByteSlice(rs.jsGlobal("Uint8Array").from(rs.byteSliceView(_104)));
-	const args24 = [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(part3), f, rs.u8Debug)];
-	const _99: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["boxed ", args24[0], "\n"]);
+	const args26 = [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(part3), f, rs.u8Debug)];
+	const _99: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["boxed ", args26[0], "\n"]);
 	rs.resultUnwrap(_99, rs.fmtErrorDebug);
 	const _114: rs.f64 = Input.f64(input);
 	const _111: rs.Slice<rs.f64> = rs.sliceFrom([_114, Input.f64(input)]);
@@ -645,8 +645,8 @@ export function typed(input: Input.Input, out: rs.String): void {
 	const _126: rs.f64 = rs.jsToF64(rs.jsAny(floats)[5]);
 	const _125: rs.u64 = rs.f64ToBits(_126);
 	const _129: rs.Fmt = (f: rs.Formatter) => rs.u64Debug(_121, f);
-	const args25 = [_129, (f: rs.Formatter) => rs.u64Debug(_125, f)];
-	const _117: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["floats ", args25[0], " ", args25[1], "\n"]);
+	const args27 = [_129, (f: rs.Formatter) => rs.u64Debug(_125, f)];
+	const _117: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["floats ", args27[0], " ", args27[1], "\n"]);
 	rs.resultUnwrap(_117, rs.fmtErrorDebug);
 	const _135: rs.JsValue = floats;
 	const _134: rs.JsValue = _135;
@@ -654,22 +654,43 @@ export function typed(input: Input.Input, out: rs.String): void {
 	const _142: rs.i16 = rs.jsToI16(rs.jsAny(shorts)[0]);
 	const _145: rs.i16 = rs.jsToI16(rs.jsAny(shorts)[1]);
 	const _148: rs.Fmt = (f: rs.Formatter) => rs.i16Display(_142, f);
-	const args26 = [_148, (f: rs.Formatter) => rs.i16Display(_145, f)];
-	const _138: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["shorts ", args26[0], " ", args26[1], "\n"]);
+	const args28 = [_148, (f: rs.Formatter) => rs.i16Display(_145, f)];
+	const _138: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["shorts ", args28[0], " ", args28[1], "\n"]);
 	rs.resultUnwrap(_138, rs.fmtErrorDebug);
 	const _153: rs.Slice<rs.i64> = rs.sliceFrom([rs.i64Cast(Input.u64(input)), { hi: -0x80000000, lo: 0 } as rs.i64]);
 	const wides: rs.JsValue = new (rs.jsGlobal("BigInt64Array"))(rs.jsTyped(rs.global.BigInt64Array, _153, true)) as rs.JsValue;
 	const _163: rs.i64 = rs.jsToWide(rs.jsAny(wides)[0], 64, true) as rs.i64;
 	const _166: rs.i64 = rs.jsToWide(rs.jsAny(wides)[1], 64, true) as rs.i64;
 	const _169: rs.Fmt = (f: rs.Formatter) => rs.i64Display(_163, f);
-	const args27 = [_169, (f: rs.Formatter) => rs.i64Display(_166, f)];
-	const _159: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["wides ", args27[0], " ", args27[1], "\n"]);
+	const args29 = [_169, (f: rs.Formatter) => rs.i64Display(_166, f)];
+	const _159: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["wides ", args29[0], " ", args29[1], "\n"]);
 	rs.resultUnwrap(_159, rs.fmtErrorDebug);
-	const _177: rs.u8 | undefined = ((got: unknown): rs.u8 | undefined => {
+	const _180: rs.f64 = Input.f64(input);
+	const _178: rs.u64 = rs.u64Or(rs.f64ToBits(_180), 2251799813685248);
+	const _174: rs.Slice<rs.f64> = rs.sliceFrom([rs.f64FromBits(_178), -0.0]);
+	const quiet: rs.JsValue = new (rs.jsGlobal("Float64Array"))(rs.jsTyped(rs.global.Float64Array, _174, false)) as rs.JsValue;
+	const _189: rs.Vec<rs.f64> = rs.jsToVec(quiet, (item: unknown) => rs.jsToF64(item));
+	const _187: rs.Slice<rs.f64> = rs.sliceFrom(_189.items);
+	const _186: rs.Iter<rs.f64> = rs.iterSlice(rs.sliceItems(_187));
+	const _185: rs.Iter<rs.u64> = rs.iterMap(_186, (f: rs.f64): rs.u64 => {
+		const _3: rs.f64 = f;
+		return rs.f64ToBits(_3);
+	});
+	const floatBits: rs.Vec<rs.u64> = rs.iterToVec(_185, undefined, 8, true);
+	const _196: rs.ByteVec = rs.jsToByteVec(array);
+	const _199: rs.Vec<rs.i16> = rs.jsToVec(shorts, (item2: unknown) => rs.jsToI16(item2));
+	const _202: rs.Vec<rs.i64> = rs.jsToVec(wides, (item3: unknown) => rs.jsToWide(item3, 64, true) as rs.i64);
+	const _206: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(_196), f, rs.u8Debug);
+	const _207: rs.Fmt = (f: rs.Formatter) => rs.fmtList(floatBits.items, f, rs.u64Debug);
+	const _208: rs.Fmt = (f: rs.Formatter) => rs.fmtList(_199.items, f, rs.i16Debug);
+	const args30 = [_206, _207, _208, (f: rs.Formatter) => rs.fmtList(_202.items, f, rs.i64Debug)];
+	const _192: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["to_vec ", args30[0], " ", args30[1], " ", args30[2], " ", args30[3], "\n"]);
+	rs.resultUnwrap(_192, rs.fmtErrorDebug);
+	const _216: rs.u8 | undefined = ((got: unknown): rs.u8 | undefined => {
 		return got === undefined ? undefined : rs.jsToU8(got);
 	})(rs.jsToOptionSmall(rs.jsAny(array).at(-1)));
-	const _176: rs.JsValue = option_mapOr$1cn6xxs(_177, null, wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue);
-	show(out, "at", _176);
+	const _215: rs.JsValue = option_mapOr$1cn6xxs(_216, null, wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue);
+	show(out, "at", _215);
 }
 
 export function casts(input: Input.Input, out: rs.String): void {

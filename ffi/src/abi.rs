@@ -612,6 +612,100 @@ pub(crate) fn native_key(collection: &Collection, inner: &Type, strings: bool) -
 	}
 }
 
+/// How a binding compares a value as Rust's `==` does where the value holds a `HashMap` or
+/// `HashSet` of a key [`native_key`] refuses, which crosses as a list in Rust's iteration order:
+/// that list's order never counts, and every other list's and tuple's does. A record or enum
+/// inside compares by its own class's equality, which applies this to its own fields.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Unordered {
+	/// Any value, by the binding's own Rust `==`.
+	Same,
+	/// A hash set's items in any order, a repeated one counting once, as Rust builds the set.
+	/// An item is a key, which holds nothing compared by its shape, as a hash collection has no
+	/// `Hash`.
+	Set,
+	/// A hash map's pairs in any order, of values of this shape, a repeated key's last value
+	/// counting, as Rust builds the map.
+	Pairs(Box<Unordered>),
+	/// A list's items, in order.
+	Seq(Box<Unordered>),
+	/// A native map's values, by key.
+	Map(Box<Unordered>),
+	/// A value or the language's null.
+	Opt(Box<Unordered>),
+	/// An `Option` inside another, as the runtime's own `Option` class holds it.
+	Wrapped(Box<Unordered>),
+	/// A `Result`'s value or error.
+	Res(Box<Unordered>, Box<Unordered>),
+	/// A tuple's elements, each in its place.
+	Tuple(Vec<Unordered>),
+}
+
+/// How a binding holds an `Option` inside another: Python wraps each inner level in its
+/// runtime's `Option`, whose value is null for `None`, and Kotlin only the first, whose `None`
+/// is its own and whose value is the next level's nullable.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Nesting {
+	Each,
+	First,
+}
+
+impl Unordered {
+	/// How a binding whose native maps and sets take `String` keys compares a value of `ty`,
+	/// unless it holds no hash collection that crosses as a list, whose order would count.
+	pub(crate) fn of(ty: &Type, nesting: Nesting) -> Option<Self> {
+		match ty {
+			Type::List(..) if ty.block().is_some() => None,
+			Type::List(collection @ (Collection::HashMap | Collection::HashSet), inner) => {
+				match native_key(collection, inner, true) {
+					// A native set's key is a scalar or a string, which holds none.
+					Some(_) => match &**inner {
+						Type::Tuple(pair) => Self::of(&pair[1], nesting).map(|v| Self::Map(Box::new(v))),
+						_ => None,
+					},
+					None => Some(match &**inner {
+						Type::Tuple(pair) if *collection == Collection::HashMap => {
+							Self::Pairs(Box::new(Self::of(&pair[1], nesting).unwrap_or(Self::Same)))
+						}
+						_ => Self::Set,
+					}),
+				}
+			}
+			Type::List(_, inner) => Self::of(inner, nesting).map(|s| Self::Seq(Box::new(s))),
+			Type::Option(inner) => Self::some(inner, nesting).map(|s| Self::Opt(Box::new(s))),
+			Type::Result(ok, err) => match (Self::of(ok, nesting), Self::of(err, nesting)) {
+				(None, None) => None,
+				(ok, err) => Some(Self::Res(
+					Box::new(ok.unwrap_or(Self::Same)),
+					Box::new(err.unwrap_or(Self::Same)),
+				)),
+			},
+			Type::Tuple(elements) => {
+				let each: Vec<Option<Self>> = elements.iter().map(|e| Self::of(e, nesting)).collect();
+				(each.iter().any(Option::is_some))
+					.then(|| Self::Tuple(each.into_iter().map(|e| e.unwrap_or(Self::Same)).collect()))
+			}
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => Self::of(inner, nesting),
+			_ => None,
+		}
+	}
+
+	/// [`Unordered::of`] the `Some` of an `Option<ty>`.
+	fn some(ty: &Type, nesting: Nesting) -> Option<Self> {
+		match ty {
+			Type::Box(inner) | Type::Ref(_, inner) => Self::some(inner, nesting),
+			Type::Option(inner) => {
+				let value = match nesting {
+					Nesting::Each => Self::some(inner, nesting).map(|s| Self::Opt(Box::new(s))),
+					Nesting::First => Self::of(inner, nesting),
+				};
+				value.map(|s| Self::Wrapped(Box::new(s)))
+			}
+			ty => Self::of(ty, nesting),
+		}
+	}
+}
+
 /// Whether `name` is a generated tuple type name (`Tuple1`, `Tuple2`, ...).
 pub(crate) fn is_tuple_name(name: &str) -> bool {
 	name.strip_prefix("Tuple")
