@@ -200,17 +200,15 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
 	let build = |overlay: &std::collections::HashSet<cargo_metadata::PackageId>| {
-		unit::build(
-			&workspace,
-			&resolved,
-			&profiles,
+		let options = unit::Options {
 			command,
-			common.release,
+			release: common.release,
 			// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
-			config.panic_abort_tests && toolchain.unstable,
-			&roots,
+			abort_tests: config.panic_abort_tests && toolchain.unstable,
+			roots: &roots,
 			overlay,
-		)
+		};
+		unit::build(&workspace, &resolved, &profiles, &options)
 	};
 	let mut graph = build(&Default::default())?;
 	let driver = dedup::Driver::find(&toolchain)?;

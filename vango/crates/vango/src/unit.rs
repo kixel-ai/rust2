@@ -111,18 +111,27 @@ struct Builder<'a> {
 	overlay: &'a HashSet<PackageId>,
 }
 
-/// Build the graph for `command` over `roots`. With `abort_tests`, tests keep a `panic = "abort"`
-/// profile, so `build`, `check`, and `test` share one abort graph, as Cargo's `-Z panic-abort-tests`.
-pub fn build(
-	workspace: &Workspace,
-	resolved: &Resolved,
-	profiles: &Profiles,
-	command: Command,
-	release: bool,
-	abort_tests: bool,
-	roots: &[PackageId],
-	overlay: &HashSet<PackageId>,
-) -> Result<Graph> {
+/// What a graph builds.
+pub struct Options<'a> {
+	pub command: Command,
+	pub release: bool,
+	/// Tests keep a `panic = "abort"` profile, so `build`, `check`, and `test` share one abort graph,
+	/// as Cargo's `-Z panic-abort-tests`.
+	pub abort_tests: bool,
+	pub roots: &'a [PackageId],
+	/// The packages whose lib's unit tests compile as an overlay over the lib.
+	pub overlay: &'a HashSet<PackageId>,
+}
+
+/// Build the graph `options` asks for.
+pub fn build(workspace: &Workspace, resolved: &Resolved, profiles: &Profiles, options: &Options) -> Result<Graph> {
+	let &Options {
+		command,
+		release,
+		abort_tests,
+		roots,
+		overlay,
+	} = options;
 	let profile = match (command, release) {
 		(Command::Test, false) => "test",
 		(_, false) => "dev",
