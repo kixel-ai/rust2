@@ -22,19 +22,13 @@ repository = "https://github.com/kixel-ai/rust2"
 # Every suppression says why, so the next lint audit can judge it.
 allow_attributes_without_reason = "warn"
 
-# rust2-ffi's own check and generation, which no compiler cache serves, take about two minutes
-# of one thread unoptimized and under 30 seconds at opt-level 3, and the dev build is what
-# `cargo run` and `cargo test` make. The other dependencies stay unoptimized: the profile names
-# only the packages that do the work (bench/ffi/README.md, "The export's cache"): the front end,
-# rust2-ffi's collection in rust2-extract, the IR its generators share, and the generators; and
-# loom below. Every driver shares the optimized front end.
+# Optimize the shared front end, collection and IR. Leave rust2-ffi's generators at the
+# dev default of 0. Compared with 3, that saves 64 CPU seconds per edit and costs 3.6 per
+# fresh moq export (medians of five trials in bench/ffi/README.md, "The export's cache").
 [profile.dev.package.rust2-driver]
 opt-level = 3
 
 [profile.dev.package.rust2-extract]
-opt-level = 3
-
-[profile.dev.package.rust2-ffi]
 opt-level = 3
 
 [profile.dev.package.rust2-ir]
