@@ -12,7 +12,7 @@ Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fi
 
 | Job | Since | Cause | Owner |
 |---|---|---|---|
-| Export to Kotlin on Android (API 35, 16 KB pages) | 2026-12-07 | `dalvikvm` segfaults in the api fixture's `owned` case ~1 in 25 runs ([#1521](https://github.com/kixel-ai/rust2/issues/1521)). The lane did not run from 2026-12-08 through 2026-12-11, while the 32-bit lane before it failed to compile | [android-16k-owned-segfault](/quest/m0/nightly-green/android-16k-owned-segfault.md) |
+| Export to Kotlin on Android (API 35, 16 KB pages) | 2026-12-07 | `dalvikvm` segfaults in the api fixture's `owned` case ~1 in 75 runs ([#1521](https://github.com/kixel-ai/rust2/issues/1521)): the API 35 x86_64 16 KB image corrupts a busy VM's heap with no rust2 native code loaded, and which image the lane moves to waits on the maintainer. The lane did not run from 2026-12-08 through 2026-12-11, while the 32-bit lane before it failed to compile | [android-16k-owned-segfault](/quest/m0/nightly-green/android-16k-owned-segfault.md) |
 | Shapes in every language | 2026-12-08 | The runner shuts down 14 to 24 minutes in, while `cpp`, `go`, `swift`, and `web` build together | [shapes-runner-shutdown](/quest/m0/nightly-green/shapes-runner-shutdown.md) |
 | Binding packages / moq stand-in / web | 2026-12-08 | rust2 grew the stand-in's JSR package by 0.70 MiB in a day, to 95.18% of JSR's cap, past its 95% alert | [jsr-web-size](/quest/m0/nightly-green/jsr-web-size.md) |
 | Binding packages / api fixture / build (windows) | 2026-12-10, once | A rebuild of the MSVC `api.lib` made other bytes | [msvc-api-lib-rebuild](/quest/m0/nightly-green/msvc-api-lib-rebuild.md) |
