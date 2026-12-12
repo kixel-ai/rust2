@@ -2,6 +2,7 @@
 
 mod cache;
 mod config;
+mod dedup;
 mod exec;
 mod feature;
 mod harness;
@@ -111,6 +112,8 @@ pub struct Session {
 	pub workspace: Workspace,
 	pub config: Config,
 	pub toolchain: Toolchain,
+	/// The driver that compiles libraries' unit tests over the libraries, when one matches the toolchain.
+	pub driver: Option<dedup::Driver>,
 	pub graph: Graph,
 	pub profile_dir: String,
 	pub jobs: usize,
@@ -192,7 +195,25 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		command == UnitCommand::Test,
 	)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
-	let graph = unit::build(&workspace, &resolved, &profiles, command, common.release, &roots)?;
+	let build = |overlay: &std::collections::HashSet<cargo_metadata::PackageId>| {
+		unit::build(
+			&workspace,
+			&resolved,
+			&profiles,
+			command,
+			common.release,
+			&roots,
+			overlay,
+		)
+	};
+	let mut graph = build(&Default::default())?;
+	let driver = dedup::Driver::find(&toolchain)?;
+	if driver.is_some() {
+		let overlay = dedup::overlays(&workspace, &graph);
+		if !overlay.is_empty() {
+			graph = build(&overlay)?;
+		}
+	}
 	let profile_dir = graph
 		.units
 		.first()
@@ -206,6 +227,7 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		workspace,
 		config,
 		toolchain,
+		driver,
 		graph,
 		profile_dir,
 		jobs,

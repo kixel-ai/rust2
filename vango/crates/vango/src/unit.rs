@@ -1,6 +1,6 @@
 //! The explicit DAG of compile and build-script actions, built as Cargo builds its unit graph.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::{Context, Result, bail};
 use cargo_metadata::{CrateType, PackageId, Target, TargetKind};
@@ -104,6 +104,8 @@ struct Builder<'a> {
 	profile: &'a str,
 	units: Vec<Unit>,
 	interned: HashMap<Key, usize>,
+	/// The packages whose lib's unit tests compile as an overlay over the lib.
+	overlay: &'a HashSet<PackageId>,
 }
 
 /// Build the graph for `command` over `roots`.
@@ -114,6 +116,7 @@ pub fn build(
 	command: Command,
 	release: bool,
 	roots: &[PackageId],
+	overlay: &HashSet<PackageId>,
 ) -> Result<Graph> {
 	let profile = match (command, release) {
 		(Command::Test, false) => "test",
@@ -127,6 +130,7 @@ pub fn build(
 		profile,
 		units: Vec::new(),
 		interned: HashMap::new(),
+		overlay,
 	};
 	let mut root_units = Vec::new();
 	for id in roots {
@@ -356,6 +360,13 @@ impl Builder<'_> {
 			deps.push(Dep {
 				unit,
 				extern_name: Some(lib.name.replace('-', "_")),
+			});
+		} else if mode == Mode::Test && is_lib(target) && self.overlay.contains(id) {
+			// The lib's unit tests compile as an overlay over the lib itself.
+			let unit = self.unit(id, target, Mode::Build, for_, dep_panic_ok)?;
+			deps.push(Dep {
+				unit,
+				extern_name: Some(crate::dedup::LIB.to_owned()),
 			});
 		}
 		// Integration tests and benches find the package's binaries through `CARGO_BIN_EXE_<name>`.

@@ -17,6 +17,7 @@ use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher,
 use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
+	dedup::{self, Overlay},
 	layout::{Layout, crate_name},
 	process,
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
@@ -328,14 +329,21 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let invocation = rustc::compile(session, &context.layout, index, meta, deps, primary)?;
 	let out_dir = context.layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
+	let driven = session
+		.driver
+		.as_ref()
+		.and_then(|driver| Some((driver, dedup::overlay(&session.workspace, unit)?)));
 	let mut extra = vec![context.toolchain];
+	extra.extend(driven.map(|(driver, _)| driver.digest));
 	extra.extend(deps.iter().map(|d| d.built.digest));
 	let inputs = Inputs {
 		workspace: &session.workspace.root,
 		target: context.layout.dest.parent().expect("profile directory"),
 		env: &invocation.env,
 	};
-	let key = inputs.invocation("rustc", &invocation, &ambient(links(unit)), &extra)?;
+	// Keyed by the stock invocation and the driver's contents, so worktrees with their own driver builds share results.
+	let kind = driven.map_or("rustc", |(_, overlay)| overlay.kind());
+	let key = inputs.invocation(kind, &invocation, &ambient(links(unit)), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
 	let stamp = context.layout.stamp(meta);
 
@@ -380,7 +388,33 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	}
 
 	let started = SystemTime::now();
-	let finished = process::run(&invocation, &context.jobserver, render)?;
+	let finished = match driven {
+		None => process::run(&invocation, &context.jobserver, render)?,
+		Some((driver, Overlay::Lib)) => {
+			process::run(&driver.wrap(Overlay::Lib, &invocation), &context.jobserver, render)?
+		}
+		Some((driver, Overlay::Test)) => {
+			// Hold the overlay's diagnostics until it succeeds, so a fallback reports only its own.
+			let overlay = process::run(&driver.wrap(Overlay::Test, &invocation), &context.jobserver, |_| {})?;
+			if overlay.status.success() {
+				for line in String::from_utf8_lossy(&overlay.stderr).lines() {
+					render(line);
+				}
+				overlay
+			} else {
+				if session.verbose {
+					eprintln!(
+						"vango: {} fell back to `--test`: {}",
+						describe(session, unit),
+						dedup::reason(&overlay.stderr)
+					);
+				}
+				let mut stock = process::run(&dedup::stock(&invocation), &context.jobserver, render)?;
+				stock.cpu_time += overlay.cpu_time;
+				stock
+			}
+		}
+	};
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
 	}

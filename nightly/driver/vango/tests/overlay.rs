@@ -1,0 +1,178 @@
+//! Each fixture's unit tests compiled as an overlay over its library, against the same crate
+//! compiled with stock `--test`: the overlay lists the same tests with the same outcomes, or the
+//! driver refuses it, which vango answers with the stock compile.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+/// The driver's exit status when it refuses an overlay.
+const REFUSED: i32 = 3;
+
+fn fixture(name: &str) -> PathBuf {
+	Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it"))
+		.join("tests/fixture")
+		.join(name)
+}
+
+/// An empty output directory of the test's own.
+fn out_dir(name: &str) -> PathBuf {
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("overlay").join(name);
+	match std::fs::remove_dir_all(&dir) {
+		Err(err) if err.kind() != std::io::ErrorKind::NotFound => panic!("removing {}: {err}", dir.display()),
+		_ => {}
+	}
+	std::fs::create_dir_all(&dir).unwrap();
+	dir
+}
+
+/// The driver in `mode` (plain rustc when empty) over the fixture's crate root.
+fn driver(mode: &[&str], name: &str, edition: &str, out: &Path, args: &[&str]) -> Output {
+	Command::new(env!("CARGO_BIN_EXE_vango-driver"))
+		.args(mode)
+		.args([
+			"--crate-name",
+			name,
+			&format!("--edition={edition}"),
+			"src/lib.rs",
+			"--out-dir",
+		])
+		.arg(out)
+		.args(args)
+		.current_dir(fixture(name))
+		.output()
+		.unwrap()
+}
+
+fn success(output: Output) -> Output {
+	assert!(
+		output.status.success(),
+		"{}\n{}",
+		output.status,
+		String::from_utf8_lossy(&output.stderr)
+	);
+	output
+}
+
+/// Each test's outcome as libtest reports it, as `name ... result`.
+fn outcomes(exe: &Path) -> BTreeSet<String> {
+	let output = Command::new(exe).arg("--test-threads=1").output().unwrap();
+	String::from_utf8(output.stdout)
+		.unwrap()
+		.lines()
+		.filter_map(|line| line.strip_prefix("test "))
+		.filter(|line| line.contains(" ... "))
+		.map(str::to_owned)
+		.collect()
+}
+
+fn listing(exe: &Path) -> String {
+	String::from_utf8(success(Command::new(exe).arg("--list").output().unwrap()).stdout).unwrap()
+}
+
+/// The stock `--test` binary.
+fn stock(name: &str, edition: &str) -> PathBuf {
+	let out = out_dir(&format!("{name}-stock"));
+	success(driver(
+		&[],
+		name,
+		edition,
+		&out,
+		&["--test", "-C", "extra-filename=-stock"],
+	));
+	out.join(format!("{name}-stock"))
+}
+
+/// The library and its overlay, as vango compiles them: the overlay's binary, or how the
+/// driver ended it.
+fn overlay(name: &str, edition: &str) -> Result<PathBuf, Output> {
+	let out = out_dir(&format!("{name}-overlay"));
+	success(driver(
+		&["lib"],
+		name,
+		edition,
+		&out,
+		&[
+			"--crate-type=lib",
+			"--emit=dep-info,metadata,link",
+			"-C",
+			"metadata=lib",
+			"-C",
+			"extra-filename=-lib",
+		],
+	));
+	let lib = out.join(format!("lib{name}-lib.rlib"));
+	let output = driver(
+		&["test"],
+		name,
+		edition,
+		&out,
+		&[
+			"--test",
+			"-C",
+			"metadata=overlay",
+			"-C",
+			"extra-filename=-overlay",
+			"--extern",
+			&format!("__vango_lib={}", lib.display()),
+		],
+	);
+	if output.status.success() {
+		Ok(out.join(format!("{name}-overlay")))
+	} else {
+		Err(output)
+	}
+}
+
+fn refused(name: &str, edition: &str, reason: &str) {
+	let output = overlay(name, edition).expect_err("the driver refuses the overlay");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert_eq!(output.status.code(), Some(REFUSED), "{stderr}");
+	assert!(stderr.contains(reason), "expected `{reason}` in:\n{stderr}");
+}
+
+#[test]
+fn overlay_runs_the_crates_own_tests() {
+	let stock = stock("shared", "2024");
+	let overlay =
+		overlay("shared", "2024").unwrap_or_else(|output| panic!("{}", String::from_utf8_lossy(&output.stderr)));
+	assert_eq!(listing(&overlay), listing(&stock));
+	let expected = outcomes(&stock);
+	assert!(expected.contains("tests::fails_in_both ... FAILED"), "{expected:?}");
+	assert!(
+		expected.contains("tests::ignored ... ignored, fixture: ignored in both"),
+		"{expected:?}"
+	);
+	assert_eq!(outcomes(&overlay), expected);
+}
+
+#[test]
+fn a_macro_defining_tests_outside_test_code_is_refused() {
+	// Its tests are in stock's listing but no overlay keeps their expansion.
+	assert!(listing(&stock("macro_tests", "2024")).contains("two: test"));
+	refused("macro_tests", "2024", "the overlay lacks tests the crate defines");
+}
+
+#[test]
+fn library_code_that_test_builds_change_is_refused() {
+	refused("cfg_not_test", "2024", "exists only outside `cfg(test)`");
+	refused(
+		"cfg_attr_test",
+		"2024",
+		"`#[cfg_attr(test, derive(Debug))]` in library code",
+	);
+	refused("cfg_macro", "2024", "`cfg!` reads `cfg(test)` in library code");
+}
+
+#[test]
+fn edition_2015_is_refused() {
+	refused("cfg_macro", "2015", "edition 2015");
+}
+
+#[test]
+fn an_overlay_that_does_not_compile_fails() {
+	// A test-only impl of the library's type would be a foreign impl in the overlay.
+	stock("inherent", "2024");
+	let output = overlay("inherent", "2024").expect_err("the overlay cannot compile");
+	assert_ne!(output.status.code(), Some(0));
+}
