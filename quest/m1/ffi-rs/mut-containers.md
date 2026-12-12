@@ -1,4 +1,4 @@
-# [L] Cross a mutable container as a reusable std.Vec, std.String, or std.Bytes handle
+# [L] Cross a mutable container as a reusable std.Vec, std.String, or std.BytesMut handle
 
 ## Goal
 
@@ -23,7 +23,7 @@ items, up to 2.4 times at 100), while a call per element costs 10 to 280 ns; and
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-ai/rust2/pull/1121) pick):
 
-- `&mut` of a container crosses as a reusable `rs.Vec<T>` (and `rs.String`, `rs.Bytes`)
+- `&mut` of a container crosses as a reusable `rs.Vec<T>` (and `rs.String`, `rs.BytesMut`)
   handle in every position and every binding, including C and C++ sync calls (rejected:
   keep C and C++'s copy and writeback in sync calls), with `len`, `get`, `set`, `push`,
   `clear`, `to_vec`/`toNative`, `copy_into`, and `extend`.
@@ -51,6 +51,8 @@ Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit):
 - ✅ This quest is the sole owner of `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles (reconciled with [references](/quest/m1/ffi-refs/references.md), which keeps shared `&Vec`/`&[u8]`/`&[T]`/`&Bytes` on strict `.as_ref()` and skips parallel value-node handles for mutable containers), and drops the redundant `std.Bool`/`std.U32` primitive alias mandate (matching Go, Python, and Kotlin already landed on `main`).
 
 Amended 2026-12-12 (maintainer, [kixel-ai/rust2#1133](https://github.com/kixel-ai/rust2/pull/1133) advisor): ✅ in TypeScript, a by-value or returned `Bytes`, inside a record, list, or enum too, is `@rust2/std`'s immutable `std.Bytes` per [ts-bytes](/quest/m1/ffi-native-surfaces/ts-bytes.md), so a record may hold one; it needs no dispose, since the collector frees it.
+
+Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ in TypeScript, `std.Bytes` stays the immutable `bytes::Bytes` type, so the reusable handle a `&mut Bytes` crosses as is `std.BytesMut` (`rs.BytesMut` where `std` clashes), following `Ref`/`RefMut`: `Bytes` is to `BytesMut` as `Ref` is to `RefMut`, and `.as_mut()` makes the `RefMut<Bytes>` from it (rejected: `std.Bytes` for both the immutable value and the handle; `std.BytesRefMut`, which Kotlin's `FooRefMut` capability interfaces already mean as the `&mut self` methods of `Foo`).
 
 ## Required
 

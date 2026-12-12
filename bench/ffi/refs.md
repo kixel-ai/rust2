@@ -325,7 +325,7 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
 
 5. **Reconciliation with `ffi-rs`.**
    - [Mutable containers](/quest/m1/ffi-rs/mut-containers.md): its `std.Vec<T>`,
-     `std.String`, and `std.Bytes` are owned handles of `Vec<T>`, `String`, and `Bytes`,
+     `std.String`, and `std.BytesMut` are owned handles of `Vec<T>`, `String`, and `Bytes`,
      and a `&mut Vec<T>` parameter takes a `RefMut<Vec<T>>`, which the owned handle makes
      with `.as_mut()`, through `RefMut`'s rules, in a sync call, a future (a borrowing struct with drop glue, holding it
      exclusively, as `borrow_mut_arc` does today, so a cancelled future's changes stay in
