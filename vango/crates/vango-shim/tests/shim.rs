@@ -649,7 +649,10 @@ fn vendored_crate_in_another_worktree_misses() {
 			&vendored.join("src/lib.rs"),
 			"pub fn vendored(value: Option<u32>) -> u32 {\n\tvalue.unwrap()\n}\n",
 		);
-		write(&vendored.join(".cargo-checksum.json"), "{\"files\":{},\"package\":null}");
+		write(
+			&vendored.join(".cargo-checksum.json"),
+			"{\"files\":{},\"package\":null}",
+		);
 		let manifest = ws.join("app/Cargo.toml");
 		let deps = fs::read_to_string(&manifest).unwrap();
 		write(&manifest, &format!("{deps}vendored = \"0.1\"\n"));
