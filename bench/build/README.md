@@ -161,7 +161,7 @@ Neither linker belongs in moq's `.cargo/config.toml`:
 ## panic-abort for dev and tests
 
 Variant `panic-abort` (`profile.dev.panic` and `profile.test.panic` set to `"abort"`, with cargo's `-Z panic-abort-tests`), against `nightly-skip`, in the `moq panic-abort` job of [bench.yml](../../.github/workflows/bench.yml).
-They baseline [vango's panic=abort mode](/quest/m1/vango/profiles-and-abort.md).
+They baseline vango's panic=abort mode (`vango/README.md`) and [its third-party opt-level defaults](/quest/m1/vango/dependency-opt-defaults.md).
 
 Measured on 2026-12-10 on `fedora` (Ryzen 9 9950X, 32 CPUs), at the moq pin, 2 runs each, through `quest gate`, on this branch's tree before the `nightly-skip` variants were committed (it ran `panic-abort` against `nightly` and a temporary `nightly-skip` of the committed definition, so no main commit reproduces it exactly; the committed variants run the same commands). The host was shared with other agents: load average 32.5 at the start, 32.1 at the end, and up to 75 earlier in the session, so wall time is noise (up to 2×) and retired instructions are the signal; they moved under 1% between runs.
 Instructions are in billions, against `nightly-skip` (`nightly` without `kio-macros`, below), so both sides of every row build and run the same 6361 tests; the skip does not change the `build` or edit commands (their arguments never name `kio-macros`, which every variant still compiles as a host proc macro), so `nightly`'s numbers are the same.
@@ -177,14 +177,14 @@ Instructions are in billions, against `nightly-skip` (`nightly` without `kio-mac
 
 - Added up as CI runs them (without the unwind lane the 31 failures need, and without `kio-macros`' tests), a cold build and run (`test-build` + `test-run`) costs 6.5% more instructions, and a warm one (`test-edit` + `test-run`) saves 11.2%. Peak RSS falls 8% on `test-build` and `test-edit` (3537 to 3262 MiB and 3487 to 3227 MiB), and is unchanged on `test-run` (174 MiB), whose drop from `nightly`'s 355 MiB is `kio-macros` alone.
 - A `panic-abort-no-unwind-tables` variant (the same plus `-C force-unwind-tables=no`) measured within 0.1% of `panic-abort` on every scenario in the same runs, so it was dropped.
-- A clean build gains little because the graph splits. Cargo shares one build of a crate between the host (build scripts, proc macros) and the target when their profiles match; with the target on `panic = "abort"` and the host on unwind, `cargo test --unit-graph` for `moq-net`, `moq-relay`, and `moq-tokio` counts 768 units against 512 (712 builds against 456, 361 of them abort), so 256 units are built twice, once for the host and once for the target. The savings sit in the workspace crates: the non-incremental `test-edit` (CI's cache-served rebuild, `CARGO_INCREMENTAL=0`) falls 19.8%, as the 2026-12-09 spike's non-incremental -17.3% workspace rebuild did, while the incremental `edit-leaf` and `edit-hub` fall only 2.0% and 1.0%, so a developer's incremental loop gains almost nothing. [A shared host profile in vango](/quest/m1/vango/profiles-and-abort.md) is what removes the duplication.
+- A clean build gains little because the graph splits. Cargo shares one build of a crate between the host (build scripts, proc macros) and the target when their profiles match; with the target on `panic = "abort"` and the host on unwind, `cargo test --unit-graph` for `moq-net`, `moq-relay`, and `moq-tokio` counts 768 units against 512 (712 builds against 456, 361 of them abort), so 256 units are built twice, once for the host and once for the target. The savings sit in the workspace crates: the non-incremental `test-edit` (CI's cache-served rebuild, `CARGO_INCREMENTAL=0`) falls 19.8%, as the 2026-12-09 spike's non-incremental -17.3% workspace rebuild did, while the incremental `edit-leaf` and `edit-hub` fall only 2.0% and 1.0%, so a developer's incremental loop gains almost nothing. Proc macros and build scripts must unwind, so no profile removes the duplication; vango's cache serves those host units, which `package."*"` overrides no longer reach, across the fleet.
 - `kio-macros`, a proc-macro crate, cannot build its lib test under abort (rustc: "the linked panic runtime `panic_unwind` is not compiled with this crate's panic strategy `abort`"), so `panic-abort` and `nightly-skip` skip it. Skipping it makes `nightly-skip` 1.2% cheaper on `test-build` and 3.1% on `test-run` than `nightly`; `test-edit` is unchanged by the skip.
 - 31 of 6361 tests fail under `-Z panic-abort-tests` (`nightly`: 1 of 6379, `nightly-skip`: none). They are not all unwinding-dependent:
   - 8 fail in `test-env`, moq's helper that re-runs the test binary as a child: libtest's own subprocess mode leaves "the child ran no test named main" (kio's `paused_runtimes_own_their_anchors` and 7 `moq-relay` `config::tests`).
   - 1 more is the same kind: `moq-relay`'s `shutdown_signal::a_failed_startup_leaves_the_signals_alone` re-runs its own test binary with `--exact` as a child and sees it die with SIGTERM instead of exiting normally.
   - 2 fail at an unexpected error whose cause was not traced: `moq-relay`'s `bitrate_caps::tokio_window_opens_once_admitted` (a `write` that `expect`s `Ok`) and `websocket::tests::axum_ws_rejects_unsupported_subprotocols` (an unexpected `ResetWithoutClosingHandshake`).
   - 20 fail at a panic their tests exercise on purpose (names such as `a_panicking_member_stops_its_siblings` and `a_panic_is_contained_and_counted`): 9 in kio, moq-json, and moq-net, 4 in moq-relay, and 7 in moq-tokio. They were not audited one by one.
-  - `test-run` passes at the same instruction count as `nightly-skip` despite the 31 failures, so no unwind lane is costed here; [vango's](/quest/m1/vango/profiles-and-abort.md) must add one for these.
+  - `test-run` passes at the same instruction count as `nightly-skip` despite the 31 failures, so no unwind lane is costed here; [vango's](/quest/m1/vango/unwind-lane.md) must add one for these.
 
 ## Blaze before its rename
 
@@ -292,6 +292,33 @@ Current Blaze builds no moq-relay, so no edit of it is supported:
 - Releases since 0.20261122.0 ship no x86-64 Linux build, so the benchmark's runner cannot run one; on that release, `blaze check` refuses moq-relay as "not one of its members" of a workspace that names it by glob (`rs/*`).
 - 0.20261127.0 (stable) and 0.20261127.1 (canary) on `mini`: blaze reads no `Cargo.lock` in which a crate depends on its own published version, as moq-auth's tests do (`moq-auth 0.2.1` names two packages).
   With those two dev-dependencies removed, the build stops at 183 errors (stable) and 149 (canary): usage-derive, which moq's CLI and config derive with, compiles to a WebAssembly proc macro Wasmtime refuses ("too many locals"), 62 imports in moq-congestion do not resolve, kio gets two borrow errors rustc does not report (stable only), crossbeam-epoch's names fail (canary only), and 10 moq-cli examples are refused for a `path` outside the package.
+
+## vango against cargo
+
+[vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
+
+```bash
+bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<corpus>/report.md
+bench/build/vango.sh moq
+```
+
+Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
+
+| run | moq instructions | moq CPU-s | moq daemon CPU-s | moq wall s | rust2 instructions | rust2 wall s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| cargo cold | 1940 | 350 | | 36.8 | 599 | 10.1 |
+| cargo with clippy, after it | 1090 | 156 | | 24.5 | 117 | 2.5 |
+| vango cold | 1947 | 340 | 2.6 | 41.2 | 600 | 12.2 |
+| vango no-op | 7 | 1.4 | 0 | 0.6 | 2 | 0.2 |
+| vango warm, own daemon | 7 | 2.6 | 0.2 | 1.5 | 2 | 0.6 |
+| vango warm, peer over hub | 7 | 2.3 | 6.9 | 7.2 | 2 | 1.5 |
+| vango with clippy, after it | 1096 | 155 | 0.9 | 29.0 | 118 | 3.4 |
+| vango clippy deny, wiped target | 8 | 2.4 | 0.2 | 1.3 | 2 | 0.6 |
+
+- Every one of moq's 6479 tests and rust2's 129 has the same outcome under both tools, none failing.
+- A cold vango build costs what cargo's does in instructions, both running the same rustc commands, but takes 12% (moq) to 21% (rust2) longer in wall time: it starts a dependent only once its dependency's whole compile ends, where cargo starts it once the metadata is written, which [metadata pipelining](/quest/m1/vango/metadata-pipelining.md) adds. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
+- A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
+- A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
 
 ## Nix builds for moq
 

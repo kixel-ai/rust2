@@ -21,7 +21,7 @@ use tokio::{
 #[cfg(target_os = "linux")]
 use crate::ipc::{Role, SystemSocket};
 use crate::{
-	ActionResult, CommitOutcome, Digest, Endpoint, Error, Remote, Result, Status,
+	ActionResult, CommitOutcome, Digest, Endpoint, Error, Remote, Result, Status, Uploads,
 	ipc::{Access, Listener, Stream},
 	model::{FRAME, INLINE, RECENT_SETS},
 	protocol::{CHUNK, CLAIM, IDLE, Offer, QUEUE, Reply, Request, Restore, idle, receive_buffered, send, write_whole},
@@ -96,7 +96,25 @@ struct Server {
 	slots: Arc<Semaphore>,
 	byte_budget: u64,
 	flights: Arc<Mutex<Flights>>,
+	/// Commits whose offer the daemon has accepted and not yet settled, which `flush` waits out.
+	commits: watch::Sender<usize>,
 	link: Option<Arc<Link>>,
+}
+
+/// Counts one accepted commit until it settles.
+struct InFlight<'a>(&'a watch::Sender<usize>);
+
+impl<'a> InFlight<'a> {
+	fn new(commits: &'a watch::Sender<usize>) -> Self {
+		commits.send_modify(|count| *count += 1);
+		Self(commits)
+	}
+}
+
+impl Drop for InFlight<'_> {
+	fn drop(&mut self) {
+		self.0.send_modify(|count| *count -= 1);
+	}
 }
 
 type FlightKey = (Scope, Digest);
@@ -173,6 +191,7 @@ impl Daemon {
 				slots: Arc::new(Semaphore::new(SLOTS)),
 				byte_budget,
 				flights: Arc::new(Mutex::new(HashMap::new())),
+				commits: watch::Sender::new(0),
 				link: None,
 			}),
 		}
@@ -338,9 +357,16 @@ impl Server {
 			}
 			Request::Flush => {
 				access.admin()?;
-				let link = self.link.as_ref().ok_or(Error::Invalid("no remote cache configured"))?;
 				peer.send(Reply::Waiting).await?;
-				let uploads = link.flush().await;
+				// A producer that returned to its build before streaming its outputs, as `vango-shim` does,
+				// holds an accepted commit, which then queues its remote upload.
+				let mut commits = self.commits.subscribe();
+				// The sender lives as long as this server.
+				let _ = commits.wait_for(|count| *count == 0).await;
+				let uploads = match &self.link {
+					Some(link) => link.flush().await,
+					None => Uploads::default(),
+				};
 				peer.send(Reply::Flushed(uploads)).await
 			}
 			Request::Stats => {
@@ -568,6 +594,7 @@ impl Server {
 		let mut staged = self.work(move || store.begin(&record)).await?;
 		drop(buffer);
 
+		let _in_flight = InFlight::new(&self.commits);
 		peer.send(Reply::Ready).await?;
 		let mut upload = Upload {
 			peer,

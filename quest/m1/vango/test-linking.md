@@ -9,7 +9,7 @@
 Grounded in the 2026-12-09 single-test-binary spike on `swole`, `rust2-ffi`, and `moq` (`142b03bd`, 12 corpus packages, 28 targets, 6,447 tests; `rustc 1.98.1` / `1.102.0-nightly`, `incremental = false`, `debug = false`), and split from ELF binary splicing and early cutoff ([elf-splicing](/quest/m2/vango-elf-splicing.md)) in the 2026-12-09 consolidation `/quest-plan`:
 
 - **Grouped unified workspace test binaries (ELF, stock stable `rustc`)**:
-  - Partition test targets by `(target_triple, panic_strategy)` so host proc-macro tests never mix with cross-target tests and `panic=abort` targets never mix with `panic=unwind` targets from [profiles-and-abort](/quest/m1/vango/profiles-and-abort.md) (which would collide on `__rust_start_panic` or abort unwind tests).
+  - Partition test targets by `(target_triple, panic_strategy)` so host proc-macro tests never mix with cross-target tests and `panic=abort` targets never mix with `panic=unwind` targets from [the unwind lane](/quest/m1/vango/unwind-lane.md) (which would collide on `__rust_start_panic` or abort unwind tests).
   - Within each ELF group, collect each test target's `.rcgu.o` files without running `lld`, rename `main` to `__vango_entry_<tid>` with `llvm-objcopy`, inspect CGUs in-process with `object` to deduplicate allocator-shim CGUs by the symbols they define (not by assuming non-incremental `-cgu.` filenames) and auto-isolate into standalone executables any target that defines a custom `#[global_allocator]` (`__rustc::__rust_alloc`, e.g. 5 of 28 targets in `moq`) or references `std::env::current_exe` (so `current_exe()`-keyed verdict stamps such as `ffi/tests/loom/verdict.rs` across `future.rs`/`hold.rs`/`thread.rs` never collide across targets), skip empty 0-test `[[bin]]` test targets, generate a tiny `dispatch.c` switching on `VANGO_TEST_ID`, and link each group once.
   - Non-ELF and foreign targets (Windows MSVC/PE, macOS Mach-O, `wasm32`) keep per-target `libtest` binaries.
   - Emit a per-target launch table `(target_id -> executable_path, baseline_binary_digest, optional VANGO_TEST_ID, object/rlib digests, applied_patch_digests)` consumed by [test-runner](/quest/m1/vango/test-runner.md) for discovery, execution, and splice-safe per-target cache keys, by [affected-tests](/quest/m2/vango-affected-tests.md) to look up `main` coverage against `baseline_binary_digest`, and updated by [elf-splicing](/quest/m2/vango-elf-splicing.md) whenever an in-place body-edit splice or overlay is applied.
@@ -28,7 +28,7 @@ Grounded in the 2026-12-09 single-test-binary spike on `swole`, `rust2-ffi`, and
 
 ## Related
 
-- [Unified host/target profiles and panic=abort builds in vango](/quest/m1/vango/profiles-and-abort.md) - supplies the `panic=abort` and `panic=unwind` lanes that define unified link groups
+- [Unwind lane for vango's panic=abort tests](/quest/m1/vango/unwind-lane.md) - supplies the `panic=unwind` lane that, with the abort tests, defines unified link groups
 - [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - consumes the per-target launch table and object/rlib digests
 - [Eliminate duplicate lib and bin test compilation in vango](/quest/m2/vango-dedup-lib-test.md) - pairs single-binary linking with eliminating duplicate `lib`/`bin` compiles
 - [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m2/vango-elf-splicing.md) - splices dirty CGUs and surgical overlays directly into the binaries linked here

@@ -18,4 +18,4 @@ Open a `moq-dev/moq` PR closing that issue: split each host crate into its own h
 
 ## Related
 
-- [Unified host/target profiles and panic=abort builds in vango](/quest/m1/vango/profiles-and-abort.md) - host vs target profiles in vango
+- [Optimized third-party dependency defaults in vango](/quest/m1/vango/dependency-opt-defaults.md) - host vs target optimization profiles in `vango`
