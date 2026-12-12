@@ -109,7 +109,8 @@ function novel(): boolean {
 }
 
 const { harness, check } = await oracle(wasmPath, harnessPath);
-const stream = new Stream(salt | 1n);
+console.log(`fuzzing ${runs} mutations from salt 0x${salt.toString(16)}`);
+const stream = new Stream((salt << 1n) | 1n);
 const below = (n: number) => Number(stream.next() % BigInt(n));
 
 /** `input` changed by one of a byte-level fuzzer's usual mutations, or by splicing in `other`. */
@@ -136,9 +137,11 @@ function mutate(input: Uint8Array, other: Uint8Array): Uint8Array {
 			// runtime's edges, such as its switch to two-word integers past 2^53.
 			const value = ((1n << BigInt(below(65))) + BigInt(below(3)) - 1n) & 0xffffffffffffffffn;
 			const word = new Uint8Array(8);
-			new DataView(word.buffer).setBigUint64(0, value, below(2) === 0);
+			const little = below(2) === 0;
+			new DataView(word.buffer).setBigUint64(0, value, little);
+			// Its low `width` bytes, which lead in little-endian and trail in big-endian.
 			const width = [1, 2, 4, 8][below(4)];
-			bytes.splice(at(), width, ...word.subarray(8 - width));
+			bytes.splice(at(), width, ...(little ? word.subarray(0, width) : word.subarray(8 - width)));
 			break;
 		}
 		case 5: {

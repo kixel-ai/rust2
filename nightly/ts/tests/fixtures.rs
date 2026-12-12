@@ -627,11 +627,11 @@ fn salt() -> String {
 fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>) {
 	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
 	let tests = manifest_dir().join("tests");
-	// Every script beside the harness, which it may import.
+	// Every script beside the harness, which it may import, but the fuzzer, which none does.
 	let mut reads: Vec<PathBuf> = std::fs::read_dir(&tests)
 		.unwrap()
 		.map(|entry| entry.unwrap().path())
-		.filter(|path| path.extension().is_some_and(|e| e == "ts"))
+		.filter(|path| path.extension().is_some_and(|e| e == "ts") && !path.ends_with("fuzz.ts"))
 		.collect();
 	reads.sort();
 	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
@@ -693,23 +693,21 @@ fn codec_fuzz() {
 	);
 	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
 	step::copy(&fixture("codec").join("caller.ts"), &out.join("caller.ts"));
-	// One thread, as `compare` runs: about 800 runs a second on a developer host.
-	let output = Command::new("node")
+	// One thread, as `compare` runs: about 800 runs a second on a developer host. Its reports
+	// go straight to the log, so a run the nightly's bound kills keeps the differences it found.
+	let status = Command::new("node")
 		.arg("--single-threaded")
 		.arg(manifest_dir().join("tests").join("fuzz.ts"))
 		.arg(&wasm)
 		.arg(out.join("caller.ts"))
 		.arg(FUZZ_RUNS.to_string())
 		.arg(salt())
-		.output()
+		.status()
 		.expect("running node, which the dev shell provides");
-	let stdout = String::from_utf8_lossy(&output.stdout);
-	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(
-		output.status.success(),
-		"fuzzing the codec found a difference from native Rust:\n{stdout}{stderr}"
+		status.success(),
+		"fuzzing the codec found a difference from native Rust"
 	);
-	println!("{stdout}");
 }
 
 /// moq-net's model at the moq pin, translated with the harness as one program.

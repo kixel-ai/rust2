@@ -59,11 +59,14 @@ export class Stream {
 	}
 }
 
-/** A stream of `name`'s own: FNV-1a of its UTF-8 and `salt`, odd so that xorshift never sticks at zero. */
+/**
+ * A stream of `name`'s own: FNV-1a of its UTF-8, odd so that xorshift never sticks at zero,
+ * and `salt` above the low bit, so every salt but one with only bit 63 different is another stream.
+ */
 function seeded(name: string, salt: bigint): Stream {
 	let hash = 0xcbf29ce484222325n;
 	for (const b of new TextEncoder().encode(name)) hash = ((hash ^ BigInt(b)) * 0x100000001b3n) & MASK;
-	return new Stream((hash ^ salt) | 1n);
+	return new Stream((hash | 1n) ^ (salt << 1n));
 }
 
 /** The salt an argument names, a u64 in any base `BigInt` reads, such as `0x1f`. */
@@ -126,7 +129,7 @@ export function inputs(harness: Harness, count: number, salt = 0n): Uint8Array[]
 		}
 		const wide = boundaries();
 		for (let op = 0; op < 8; op++) for (const tail of wide) inputs.push(Uint8Array.of(op, ...tail));
-		const stream = new Stream((SEED ^ salt) | 1n);
+		const stream = new Stream(SEED ^ (salt << 1n));
 		for (let i = 0; i < count; i++) {
 			const len = Number(stream.next() % 48n);
 			inputs.push(Uint8Array.of(stream.byte(), ...Array.from({ length: len }, () => stream.interesting())));

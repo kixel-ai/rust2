@@ -1274,8 +1274,8 @@ so adding, removing, or reordering a case changes no other case's inputs. A salt
 `RUST2_TS_SALT`, mixes into every seed: unset, and so zero, in the merge gate, and fresh
 each nightly, which prints it so `RUST2_TS_SALT=<salt> just ts test` repeats a failure.
 
-The nightly also fuzzes the codec with `tests/fuzz.ts` (`just ts test --run-ignored only
-codec_fuzz`): it mutates inputs from the same salt, keeps each that runs a block of the
+The nightly also fuzzes the codec with `tests/fuzz.ts` (`just ts test --profile nightly --run-ignored
+only codec_fuzz`): it mutates inputs from the same salt, keeps each that runs a block of the
 translation or its runtime a new number of times by V8's own block coverage, and runs each
 beside the wasm32 build as the differential test does.
 
