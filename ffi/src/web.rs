@@ -3083,7 +3083,8 @@ impl Gen<'_> {
 		let api = abi.api;
 		self.names.insert("load".to_string(), "the binding's load".to_string());
 		if !self.node {
-			self.names.insert("unload".to_string(), "the binding's unload".to_string());
+			self.names
+				.insert("unload".to_string(), "the binding's unload".to_string());
 		}
 		self.module = "index".to_string();
 		for constant in &api.constants {
