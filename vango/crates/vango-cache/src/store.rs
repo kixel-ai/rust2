@@ -347,6 +347,27 @@ impl Store {
 		let scope = scope.name();
 		let key = result.key.as_bytes().as_slice();
 		let mut state = self.state();
+		// An upload omits a blob it was told this scope holds. Anything else could read or probe another
+		// scope's blob by naming its digest, so this runs before any global lookup or install.
+		let mut omitted = Vec::new();
+		for (index, digest) in digests.iter().enumerate() {
+			let Some(digest) = *digest else { continue };
+			if staged.path(index).try_exists()? {
+				continue;
+			}
+			let held = state
+				.db
+				.query_row(
+					"SELECT 1 FROM outputs WHERE scope = ?1 AND digest = ?2 LIMIT 1",
+					params![scope, digest.as_bytes().as_slice()],
+					|_| Ok(()),
+				)
+				.optional()?;
+			if held.is_none() {
+				return Err(Error::Omitted);
+			}
+			omitted.push(digest);
+		}
 		let mut damaged = Vec::new();
 		for (output, digest) in result.outputs.iter().zip(&digests) {
 			let Some(digest) = *digest else { continue };
@@ -366,8 +387,12 @@ impl Store {
 				_ => {}
 			}
 		}
-		// Unindex a damaged copy before committing, so this commit installs the fresh one.
+		// Unindex a damaged copy before committing, so this commit installs the fresh one. An omitted blob
+		// that is damaged has no fresh copy.
 		self.invalidate(&mut state, &damaged)?;
+		if damaged.iter().any(|digest| omitted.contains(digest)) {
+			return Err(Error::Omitted);
+		}
 		let used = state.tick();
 		let tx = state.db.transaction()?;
 		let stored = tx
@@ -472,8 +497,19 @@ impl Store {
 		Ok(())
 	}
 
-	/// Pin a stored action, returning its lease and its record's JSON for the reply to splice.
+	/// Pin a stored action, returning its lease and its record's JSON for the reply to splice. A miss
+	/// counts toward the local miss counter.
 	pub fn resolve(self: &Arc<Self>, scope: Scope, key: Digest) -> Result<Option<(Lease, Vec<u8>)>> {
+		let found = self.pin(scope, key)?;
+		if found.is_none() {
+			let mut stats = self.stats.lock().expect("stats lock poisoned");
+			stats.local_misses = stats.local_misses.saturating_add(1);
+		}
+		Ok(found)
+	}
+
+	/// Pin a stored action without counting a miss, for uploads and remote peers.
+	pub fn pin(self: &Arc<Self>, scope: Scope, key: Digest) -> Result<Option<(Lease, Vec<u8>)>> {
 		let mut state = self.state();
 		let name = scope.name();
 		let bytes = key.as_bytes().as_slice();
@@ -486,8 +522,6 @@ impl Store {
 			)
 			.optional()?;
 		let Some((record, created)) = row else {
-			let mut stats = self.stats.lock().expect("stats lock poisoned");
-			stats.local_misses = stats.local_misses.saturating_add(1);
 			return Ok(None);
 		};
 		let summary: Summary = serde_json::from_slice(&record)?;
@@ -530,6 +564,28 @@ impl Store {
 				|row| Ok((row.get(0)?, row.get(1)?)),
 			)
 			.optional()?)
+	}
+
+	/// The digests among `digests` that no action in `scope` references, so an upload must send them.
+	pub fn missing(&self, scope: Scope, digests: &[Digest]) -> Result<Vec<Digest>> {
+		let state = self.state();
+		let mut query = state
+			.db
+			.prepare("SELECT 1 FROM outputs WHERE scope = ?1 AND digest = ?2 LIMIT 1")?;
+		let scope = scope.name();
+		let mut missing = Vec::new();
+		for digest in digests {
+			if !query.exists(params![scope, digest.as_bytes().as_slice()])? {
+				missing.push(*digest);
+			}
+		}
+		Ok(missing)
+	}
+
+	/// Count an action fetched from the remote cache.
+	pub fn remote_hit(&self) {
+		let mut stats = self.stats.lock().expect("stats lock poisoned");
+		stats.remote_hits = stats.remote_hits.saturating_add(1);
 	}
 
 	pub fn stats(&self) -> Result<Stats> {
@@ -705,6 +761,32 @@ impl Lease {
 			}
 			_ => Err(Error::Corrupt("invalid output payload")),
 		}
+	}
+
+	/// The scope the leased action belongs to.
+	pub fn scope(&self) -> Scope {
+		self.scope
+	}
+
+	/// Each output's blob digest in output order, or `None` for an inline output.
+	pub fn digests(&self) -> Result<Vec<Option<Digest>>> {
+		let state = self.store.state();
+		let mut query = state.db.prepare(
+			"SELECT outputs.digest FROM outputs
+			   JOIN actions ON actions.scope = outputs.scope AND actions.key = outputs.key
+			   WHERE outputs.scope = ?1 AND outputs.key = ?2 AND actions.created = ?3 ORDER BY outputs.ordinal",
+		)?;
+		let digests = query
+			.query_map(
+				params![self.scope.name(), self.key.as_bytes().as_slice(), self.created],
+				|row| row.get::<_, Option<Vec<u8>>>(0),
+			)?
+			.map(|digest| digest?.map(|digest| decode_digest(&digest)).transpose())
+			.collect::<Result<Vec<_>>>()?;
+		if digests.len() != self.outputs {
+			return Err(Error::Corrupt("leased action was invalidated or replaced"));
+		}
+		Ok(digests)
 	}
 
 	pub fn used(&self) {

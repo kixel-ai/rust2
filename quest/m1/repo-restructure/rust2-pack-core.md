@@ -25,7 +25,6 @@ Implementation:
 
 ## Required
 
-- [Trim low-ROI extras from ffi/release packaging and bindings.yml](/quest/m0/trim-ffi-release-extras.md) - avoids porting dropped `cp315-abi3t`, CPS, and extra sdist jobs
 - [Flip root workspace to stable, isolate nightly/, and extract step/](/quest/m1/repo-restructure/workspace-flip.md) - places `ffi/pack/` directly in the root stable workspace
 
 ## Related

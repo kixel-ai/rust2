@@ -1,10 +1,10 @@
 # rust2
 
-New Rust projects, each until it earns its own repository, as swole and crabx did. Most take Rust to other places.
+New Rust projects, each until it earns its own repository, as swole, crabx, and kla did. Most take Rust to other places.
 
 - **TypeScript**: an own rustc driver that translates a [documented Rust subset](ts/README.md) to TypeScript, without WASM.
 - **C, then any language**: an [exporter](ffi/README.md) that turns a crate's `pub` API into a C ABI and header with no attributes, sharing the TypeScript driver's front end, and generates bindings over it in [C++](ffi/README.md#c), [Kotlin](ffi/README.md#kotlin), [Python](ffi/README.md#python), [Swift](ffi/README.md#swift), [Go](ffi/README.md#go), [TypeScript for the web](ffi/README.md#typescript-web), and [Node-API](ffi/README.md#node). The flake's `ffi` package is the one to pin. Its [release builder](ffi/release/README.md) turns an export into checked packages across all binding registries, published by the crate's own workflow.
-- **Model checking**: [kla](kla/README.md), an exhaustive model checker for pure Rust state machines, which checks moq's safety and liveness properties, under fairness, on the Rust itself, to replace its TLA+ specs.
+- **Model checking**: [kla](https://github.com/kixel-ai/kla), an exhaustive model checker for pure Rust state machines, lives in its own repository.
 - **Compile-CPU lint**: [rust2-lite](driver/lite/README.md), on the drivers' front end, reports the patterns that multiply a crate's compile CPU, such as unboxed spawns and exported generics and futures, and optionally denies async code in a poll-first crate.
 - **Releases**: [rust2-release](release/README.md) plans, bumps, and publishes a Rust workspace's next release from git history and crates.io, and runs a `release` branch's releases end to end, to replace release-plz.
 - **Faster builds**: a reproducible [build-speed benchmark](bench/build/README.md) on moq, plus planned Cargo-replacement and compile-CPU tooling (`vango` and `mir-vm` in the [quest tree](quest/README.md)).
@@ -19,14 +19,14 @@ nix develop   # or direnv allow
 just ci       # just check, then just test, as the merge queue runs them
 ```
 
-Use `nix develop .#kla`, `nix develop .#release`, or `nix develop .#ts` for one project.
+Use `nix develop .#release` or `nix develop .#ts` for one project.
 `.#ffi` carries the exporter and all binding tools. Use a shell such as `.#ffi-python`
 for one binding and run its tests with `just ffi test -- --exact api_python`.
 `nix flake show` lists the language shells.
 Put Just flags for a project after its name, as in `just ffi --list`.
 
 `rust-toolchain-stable.toml` pins stable Rust for Nix. When bumping it, update
-the rustup pins in `kla`, `release`, `vango`, and `ffi/runtime/std` to match.
+the rustup pins in `release`, `vango`, and `ffi/runtime/std` to match.
 `rust2-std` ships its rustup pin, so updating it requires a crate version bump.
 The flake follows Quest's nixpkgs pin so mbx can reuse Rust artifacts built with
 the same C compiler across repositories. A Quest update that moves nixpkgs can

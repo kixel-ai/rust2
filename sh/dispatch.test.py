@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "vango", "driver", "ffi", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "driver", "ffi", "ts"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
 AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
@@ -102,7 +102,6 @@ class SelectTests(unittest.TestCase):
             (["ts/src/lib.rs"], ["lint", "quest", "ts"]),
             (["ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi"]),
-            (["kla/src/lib.rs"], ["lint", "quest", "kla"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             (["ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
@@ -276,7 +275,6 @@ class SelectTests(unittest.TestCase):
 
     def test_project_stable_toolchains_select_their_projects(self):
         for project, expected in (
-            ("kla", ["kla"]),
             ("vango", ["vango"]),
             ("release", ["release"]),
             ("ffi/runtime/std", ["package", "ffi"]),
@@ -332,7 +330,7 @@ class SelectTests(unittest.TestCase):
                 self.reset()
 
     def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
-        for project in ("ffi", "ts", "driver", "kla", "release", "vango"):
+        for project in ("ffi", "ts", "driver", "release", "vango"):
             with self.subTest(project=project):
                 self.change(f"{project}/justfile")
                 self.assertEqual(self.select(), ["lint", "quest", project])
@@ -349,9 +347,9 @@ class SelectTests(unittest.TestCase):
 
     def test_root_just_opens_only_the_requested_project(self):
         shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
-        self.add("kla/justfile", "ts/justfile")
+        self.add("release/justfile", "ts/justfile")
         (self.repo / "ts/justfile").write_text("this justfile cannot be parsed\n")
-        (self.repo / "kla/justfile").write_text(
+        (self.repo / "release/justfile").write_text(
             '[positional-arguments]\n'
             'probe first second third:\n'
             '    @printf "%s\\n" "$PWD" {{ quote(invocation_directory()) }} "$@"\n'
@@ -360,15 +358,15 @@ class SelectTests(unittest.TestCase):
         )
         caller = self.repo / "sh"
         result = subprocess.run(
-            ["just", "kla", "probe", "with space", "", "--flag", "next"],
+            ["just", "release", "probe", "with space", "", "--flag", "next"],
             cwd=caller, env=self.env, stdin=NO_INPUT, text=True, capture_output=True, check=True,
         )
         # Each directory as the recipe's bash spells it, which on Windows is /tmp/..., not C:\...
-        kla, caller = (
+        release, caller = (
             subprocess.run(["bash", "-c", 'cd "$1" && pwd', "-", path], env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-            for path in (self.repo / "kla", caller)
+            for path in (self.repo / "release", caller)
         )
-        self.assertEqual(result.stdout.splitlines(), [kla, caller, "with space", "", "--flag", "next"])
+        self.assertEqual(result.stdout.splitlines(), [release, caller, "with space", "", "--flag", "next"])
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (
@@ -643,7 +641,6 @@ class LaneTests(unittest.TestCase):
             "test_package": 'echo "package $(git rev-parse "$release")"',
             "test_package_std": ":",
             "test_package_semver": ":",
-            "test_kla_frozen": 'echo "kla $(git rev-parse "$release")"',
         }
         for lane, body in stubs.items():
             text, count = re.subn(rf"^{lane}\(\) \{{[^\n]*\}}$|^{lane}\(\) \{{.*?^\}}$", f"{lane}() {{ {body}; }}", text, count=1,
@@ -668,13 +665,11 @@ class LaneTests(unittest.TestCase):
         stale = self.git("rev-parse", "origin/release")
         fresh = self.advance_release(origin)
         self.assertNotEqual(stale, fresh)
-        for module in ("package", "kla"):
-            with self.subTest(module=module):
-                self.git("update-ref", "refs/remotes/origin/release", stale)
-                result = self.dispatch("test", f"--only={module}")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), f"[{module}] {module} {fresh}" if module == "package" else f"[kla_frozen] kla {fresh}")
-                self.assertNotIn("warning", result.stderr)
+        self.git("update-ref", "refs/remotes/origin/release", stale)
+        result = self.dispatch("test", "--only=package")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), f"[package] package {fresh}")
+        self.assertNotIn("warning", result.stderr)
 
     def test_an_unreachable_remote_leaves_the_held_release_with_a_warning(self):
         origin = self.remote()

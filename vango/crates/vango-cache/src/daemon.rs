@@ -21,12 +21,15 @@ use tokio::{
 #[cfg(target_os = "linux")]
 use crate::ipc::{Role, SystemSocket};
 use crate::{
-	Digest, Endpoint, Error, Result,
+	ActionResult, CommitOutcome, Digest, Endpoint, Error, Remote, Result, Status,
 	ipc::{Access, Listener, Stream},
 	model::{FRAME, INLINE, RECENT_SETS},
 	protocol::{CHUNK, CLAIM, IDLE, Offer, QUEUE, Reply, Request, Restore, idle, receive_buffered, send, write_whole},
+	remote::{Fault, Gate, Link, Manifest, Outcome, Publication, RemoteCas, RemoteHit, UPLOADERS},
 	store::{Delivery, Lease, Scope, Store},
 };
+
+pub(crate) mod hub;
 
 /// Store work slots, shared by every role in arrival order.
 const SLOTS: usize = 8;
@@ -39,10 +42,14 @@ const BUFFERS_PER_SOCKET: usize = 4;
 /// The least an upload must move per `IDLE`, however large it is.
 const PROGRESS: u64 = 1024 * 1024;
 
-/// Where the daemon listens and how much disk space its CAS retains.
+/// Where the daemon listens, how much disk space its CAS retains, and which remote cache it shares.
 pub struct Config {
 	pub directory: PathBuf,
 	pub byte_budget: u64,
+	/// Also serve the store to other daemons over HTTP/2.
+	pub hub: Option<hub::Hub>,
+	/// Fetch misses from, and upload commits to, this remote cache.
+	pub remote: Option<Remote>,
 	listen: Listen,
 }
 
@@ -58,6 +65,8 @@ impl Config {
 		Self {
 			directory,
 			byte_budget,
+			hub: None,
+			remote: None,
 			listen: Listen::Local(endpoint),
 		}
 	}
@@ -68,6 +77,8 @@ impl Config {
 		Self {
 			directory,
 			byte_budget,
+			hub: None,
+			remote: None,
 			listen: Listen::System(sockets),
 		}
 	}
@@ -76,6 +87,7 @@ impl Config {
 /// A bound daemon with exclusive ownership of its store.
 pub struct Daemon {
 	listeners: Vec<Listener>,
+	hub: Option<hub::Bound>,
 	server: Arc<Server>,
 }
 
@@ -84,6 +96,7 @@ struct Server {
 	slots: Arc<Semaphore>,
 	byte_budget: u64,
 	flights: Arc<Mutex<Flights>>,
+	link: Option<Arc<Link>>,
 }
 
 type FlightKey = (Scope, Digest);
@@ -141,27 +154,61 @@ impl Daemon {
 			#[cfg(target_os = "linux")]
 			Listen::System(sockets) => system_listeners(Path::new("/run/vango"), sockets)?,
 		};
-		Ok(Self::new(store, config.byte_budget, listeners))
+		let mut daemon = Self::new(store, config.byte_budget, listeners);
+		daemon.hub = config.hub.map(hub::Bound::new).transpose()?;
+		if let Some(remote) = config.remote {
+			Arc::get_mut(&mut daemon.server)
+				.expect("a new daemon's server is unshared")
+				.link = Some(Arc::new(Link::new(remote)));
+		}
+		Ok(daemon)
 	}
 
 	fn new(store: Arc<Store>, byte_budget: u64, listeners: Vec<Listener>) -> Self {
 		Self {
 			listeners,
+			hub: None,
 			server: Arc::new(Server {
 				store,
 				slots: Arc::new(Semaphore::new(SLOTS)),
 				byte_budget,
 				flights: Arc::new(Mutex::new(HashMap::new())),
+				link: None,
 			}),
 		}
+	}
+
+	/// The address the hub listens on, if it serves one.
+	pub fn hub_addr(&self) -> Option<std::net::SocketAddr> {
+		self.hub.as_ref().and_then(|hub| hub.listener.local_addr().ok())
 	}
 
 	/// Serve until a listener fails or the caller cancels the future.
 	pub async fn serve(self) -> Result<()> {
 		let mut tasks = JoinSet::new();
-		// Each socket that can commit stages its own share of the cache, so no socket's uploads can
-		// fill another's.
-		let writers = self.listeners.iter().filter(|listener| listener.writer()).count() as u64;
+		// Each socket that can commit, the hub included, stages its own share of the cache, so no
+		// socket's uploads can fill another's.
+		let writers =
+			self.listeners.iter().filter(|listener| listener.writer()).count() as u64 + u64::from(self.hub.is_some());
+		if let Some(hub) = self.hub {
+			let socket = Arc::new(Socket {
+				connections: Arc::new(Semaphore::new(hub::CONNECTIONS)),
+				claims: Arc::new(Semaphore::new(0)),
+				buffers: Arc::new(Semaphore::new(hub::TRANSFERS)),
+				staged: AtomicU64::new(0),
+				staging: self.server.byte_budget / writers,
+			});
+			let (service, listener) = hub::Service::new(self.server.clone(), socket, hub);
+			let listener = tokio::net::TcpListener::from_std(listener)?;
+			tasks.spawn(Arc::new(service).listen(listener));
+		}
+		if let Some(link) = &self.server.link {
+			for _ in 0..UPLOADERS {
+				let server = self.server.clone();
+				let link = link.clone();
+				tasks.spawn(async move { server.upload(link).await });
+			}
+		}
 		for mut listener in self.listeners {
 			let server = self.server.clone();
 			let socket = Arc::new(Socket {
@@ -284,7 +331,17 @@ impl Server {
 		match request {
 			Request::Status => {
 				access.admin()?;
-				peer.send(Reply::Ready).await
+				let status = Status {
+					remote: self.link.as_ref().map(|link| link.status()),
+				};
+				peer.send(Reply::Status(status)).await
+			}
+			Request::Flush => {
+				access.admin()?;
+				let link = self.link.as_ref().ok_or(Error::Invalid("no remote cache configured"))?;
+				peer.send(Reply::Waiting).await?;
+				let uploads = link.flush().await;
+				peer.send(Reply::Flushed(uploads)).await
 			}
 			Request::Stats => {
 				access.admin()?;
@@ -304,7 +361,21 @@ impl Server {
 				let scope = access.scope(namespace, false)?;
 				let held = peer.socket.buffer().await?;
 				let store = self.store.clone();
-				let Some((lease, record)) = self.work(move || store.resolve(scope, key)).await? else {
+				let found = self.work(move || store.resolve(scope, key)).await?;
+				let (held, found) = match found {
+					Some(found) => (held, Some(found)),
+					None => {
+						// A remote fetch waits on the network, so it holds none of this socket's buffers.
+						drop(held);
+						if !self.import(scope, key).await {
+							return peer.send(Reply::Miss).await;
+						}
+						let held = peer.socket.buffer().await?;
+						let store = self.store.clone();
+						(held, self.work(move || store.pin(scope, key)).await?)
+					}
+				};
+				let Some((lease, record)) = found else {
 					return peer.send(Reply::Miss).await;
 				};
 				peer.send(Reply::Hit(raw(record)?)).await?;
@@ -314,6 +385,7 @@ impl Server {
 			Request::Inputs { namespace, invocation } => {
 				let scope = access.scope(namespace, false)?;
 				let mut before = None;
+				let mut sent = 0;
 				for _ in 0..RECENT_SETS {
 					let held = peer.socket.buffer().await?;
 					let store = self.store.clone();
@@ -326,6 +398,21 @@ impl Server {
 					peer.send(Reply::InputSet(raw(inputs)?)).await?;
 					drop(held);
 					before = Some(used);
+					sent += 1;
+				}
+				if sent == 0
+					&& let Some(link) = &self.link
+					&& matches!(link.gate(), Gate::Open)
+				{
+					match link.remote.get_input_sets(namespace, invocation).await {
+						Ok(sets) => {
+							for set in sets.into_iter().take(RECENT_SETS as usize) {
+								let set = RawValue::from_string(serde_json::to_string(&set)?)?;
+								peer.send(Reply::InputSet(set)).await?;
+							}
+						}
+						Err(fault) => link.note(&fault),
+					}
 				}
 				peer.send(Reply::Ready).await
 			}
@@ -470,6 +557,7 @@ impl Server {
 		}
 		// The upload keeps only each output's size: 8 bytes for each of the offer's outputs.
 		let sizes: Vec<u64> = offer.result.outputs.iter().map(|output| output.size).collect();
+		let key = offer.result.key;
 		drop(offer);
 		let mut staging = Staging {
 			socket: peer.socket.clone(),
@@ -534,7 +622,144 @@ impl Server {
 			})
 			.await?;
 		drop(staging);
+		if let (Some(link), CommitOutcome::Stored) = (&self.link, outcome) {
+			link.enqueue(scope, key);
+		}
 		upload.peer.send(Reply::Committed(outcome)).await
+	}
+
+	/// Fetch a local miss from the remote into the store, returning whether it is now cached. Any remote
+	/// failure is a miss.
+	async fn import(&self, scope: Scope, key: Digest) -> bool {
+		let Some(link) = &self.link else { return false };
+		if !matches!(link.gate(), Gate::Open) {
+			return false;
+		}
+		let Ok(Ok(_restore)) = timeout(QUEUE, link.restores.clone().acquire_owned()).await else {
+			return false;
+		};
+		let fetched = match link.remote.get_action(scope.namespace, key).await {
+			Ok(Some(hit)) => {
+				let fetched = self.fetch(link, scope, &hit).await;
+				link.remote.release(scope.namespace, &hit).await;
+				fetched
+			}
+			Ok(None) => Ok(false),
+			Err(fault) => Err(fault),
+		};
+		match fetched {
+			Ok(fetched) => fetched,
+			// The remote collected or expired it since the lookup.
+			Err(Fault::Gone) => false,
+			Err(fault) => {
+				link.note(&fault);
+				eprintln!("vangod: remote lookup failed: {fault}");
+				false
+			}
+		}
+	}
+
+	/// Stage a remote hit's outputs, fetching only blobs this scope lacks, and commit it.
+	async fn fetch(&self, link: &Link, scope: Scope, hit: &RemoteHit) -> std::result::Result<bool, Fault> {
+		let manifest = &hit.manifest;
+		let record = serde_json::to_vec(&manifest.result).map_err(Error::from)?;
+		let inline = hit.inline.clone();
+		let sizes: Vec<u64> = manifest.result.outputs.iter().map(|output| output.size).collect();
+		let blobs = manifest.blobs.clone();
+		let store = self.store.clone();
+		let (mut staged, missing) = self
+			.work(move || {
+				let staged = store.begin(&record)?;
+				let inline_ordinals = sizes.iter().enumerate().filter(|(_, size)| **size < INLINE);
+				for ((ordinal, _), bytes) in inline_ordinals.zip(&inline) {
+					if !bytes.is_empty() {
+						std::fs::write(staged.path(ordinal), bytes)?;
+					}
+				}
+				Ok((staged, store.missing(scope, &blobs)?))
+			})
+			.await?;
+		let mut fetched = Vec::new();
+		for (blob, ordinal) in manifest.blob_ordinals().enumerate() {
+			let digest = manifest.blobs[blob];
+			if missing.contains(&digest) {
+				let path = staged.path(ordinal);
+				link.remote.get_blob(scope.namespace, hit, blob, &path).await?;
+				fetched.push(path);
+			}
+			staged.digests.push(digest);
+		}
+		let store = self.store.clone();
+		let committed = self
+			.work_committed(move || {
+				for path in &fetched {
+					seal(path)?;
+				}
+				store.commit(scope, staged)
+			})
+			.await;
+		match committed {
+			// A blob this scope held was collected since: a miss this time.
+			Err(Error::Omitted) => Ok(false),
+			committed => {
+				committed?;
+				self.store.remote_hit();
+				Ok(true)
+			}
+		}
+	}
+
+	/// Upload queued commits to the remote, one at a time per worker, until the daemon stops.
+	async fn upload(self: Arc<Self>, link: Arc<Link>) -> Result<()> {
+		loop {
+			let (scope, key) = link.next().await;
+			let outcome = match self.prepare(scope, key).await {
+				Ok(Some((upload, _lease))) => link.publish(scope.namespace, &upload).await,
+				// Collected before its upload started.
+				Ok(None) => Outcome::Failed,
+				Err(error) => {
+					eprintln!("vangod: could not read an action to upload: {error}");
+					Outcome::Failed
+				}
+			};
+			link.finish(scope, outcome);
+		}
+	}
+
+	/// Pin a committed action and open its outputs for upload.
+	async fn prepare(&self, scope: Scope, key: Digest) -> Result<Option<(Publication, Lease)>> {
+		let store = self.store.clone();
+		self.work_committed(move || {
+			let Some((lease, record)) = store.pin(scope, key)? else {
+				return Ok(None);
+			};
+			let result: ActionResult = serde_json::from_slice(&record)?;
+			let digests = lease.digests()?;
+			let mut inline = Vec::new();
+			let mut blobs = Vec::new();
+			for ordinal in 0..digests.len() {
+				match lease.output(ordinal)? {
+					Delivery::Inline(bytes) => inline.push(bytes),
+					#[cfg(unix)]
+					Delivery::Blob { file } => blobs.push(file),
+					#[cfg(windows)]
+					Delivery::Blob { path } => blobs.push(std::fs::File::open(path)?),
+				}
+			}
+			let manifest = Manifest {
+				result,
+				blobs: digests.into_iter().flatten().collect(),
+			};
+			Ok(Some((
+				Publication {
+					manifest,
+					inline,
+					blobs,
+				},
+				lease,
+			)))
+		})
+		.await
 	}
 }
 

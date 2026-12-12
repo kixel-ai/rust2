@@ -3,7 +3,7 @@
 # apart from their driver so an edit to it rebuilds none of them. One lockfile, so a change to
 # the driver front end reaches each driver as one graph. Their fixtures, ffi/fixtures and
 # ts/fixtures, are workspaces of their own on the same nightly, so a fixture's manifest reaches
-# only its module; kla, rust2-std, and vango are workspaces of their own on stable.
+# only its module; rust2-std and vango are workspaces of their own on stable.
 [workspace]
 members = ["driver", "driver/lite", "ffi", "ffi/extract", "ffi/ir", "ffi/tests", "ts", "ts/tests"]
 resolver = "3"
@@ -40,13 +40,13 @@ opt-level = 3
 [profile.dev.package.rust2-ir]
 opt-level = 3
 
-# rust2-ffi's integration tests: the loom models and the runtime's tests run the runtime's code
-# at this level, which their bounds in .config/nextest.toml were measured at.
-[profile.dev.package.rust2-ffi-tests]
-opt-level = 3
-
 # The loom models spend their time in loom's scheduler: optimized, the slowest takes about
 # 4 seconds here rather than 20, which keeps it well inside its bound on a hosted runner
-# beside the fixtures' builds and the coverage job's strace.
+# beside the fixtures' builds and the coverage job's strace. rust2-ffi-tests, which holds the
+# models and the runtime code they run, stays unoptimized: on the nightly, an edit to
+# fixtures.rs rebuilds in 3 CPU seconds rather than 32 at opt-level 1 and 48 at 3, while the
+# models take 21 CPU seconds in all rather than 17, their slowest still about 4 (medians of 5
+# alternating trials, bench/ffi/tests_opt_level.py). The warm ffi test phase moved within its
+# run-to-run noise (kixel-ai/rust2#1615).
 [profile.dev.package.loom]
 opt-level = 3
