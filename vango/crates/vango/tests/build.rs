@@ -194,9 +194,9 @@ fn tests_run_like_cargo() {
 	assert!(stdout.contains("binary_prints_the_line ... ok"));
 }
 
-/// A `panic = "abort"` profile with unstable features runs the tests as Cargo's `-Z panic-abort-tests`
-/// does, reusing the libraries `build` compiled; without them, the tests rebuild those libraries to
-/// unwind. A proc macro's lib tests unwind like the macro, where Cargo's fail to link, and its integration
+/// A `panic = "abort"` profile under Cargo's `panic-abort-tests` switch runs the tests as Cargo's
+/// `-Z panic-abort-tests` does, reusing the libraries `build` compiled; where rustc refuses unstable
+/// flags, the tests rebuild those libraries to unwind. A proc macro's lib tests unwind like the macro, where Cargo's fail to link, and its integration
 /// tests link the abort libraries.
 #[test]
 fn abort_tests_run_like_cargo_and_reuse_the_build() {
@@ -215,6 +215,7 @@ fn abort_tests_run_like_cargo_and_reuse_the_build() {
 			let output = harness
 				.command(args)
 				.env("CARGO_PROFILE_DEV_PANIC", "abort")
+				.env("CARGO_UNSTABLE_PANIC_ABORT_TESTS", "true")
 				.env("RUSTC_BOOTSTRAP", bootstrap)
 				.output()
 				.unwrap();

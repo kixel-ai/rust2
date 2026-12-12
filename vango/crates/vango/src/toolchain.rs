@@ -21,7 +21,8 @@ pub struct Toolchain {
 	pub cfg: Vec<Cfg>,
 	pub rustflags: Vec<String>,
 	pub sysroot: PathBuf,
-	/// Whether rustc accepts `-Z` flags: a nightly or dev channel, or `RUSTC_BOOTSTRAP=1`.
+	/// Whether rustc accepts `-Z` flags: a nightly or dev channel, or `RUSTC_BOOTSTRAP=1`. Cargo
+	/// switches such as `panic-abort-tests` take effect only then.
 	pub unstable: bool,
 }
 

@@ -198,7 +198,8 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		&profiles,
 		command,
 		common.release,
-		toolchain.unstable,
+		// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
+		config.panic_abort_tests && toolchain.unstable,
 		&roots,
 	)?;
 	let profile_dir = graph

@@ -256,42 +256,69 @@ rustc = "unused"
 	assert_eq!(normalize(&graph(cargo)), normalize(&graph(vango)));
 }
 
-/// With unstable features, a `panic = "abort"` profile reaches the tests, as Cargo's
-/// `-Z panic-abort-tests` builds them, so the tests link the same dependency units as `build`.
-/// Without them, tests unwind, as stable Cargo builds them.
+/// How a run sets Cargo's `panic-abort-tests` switch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Switch {
+	Off,
+	Env,
+	Config,
+}
+
+/// A `panic = "abort"` profile reaches the tests only under Cargo's own switch, `[unstable]
+/// panic-abort-tests` or `CARGO_UNSTABLE_PANIC_ABORT_TESTS`, where rustc accepts unstable flags, so
+/// the tests link the same dependency units as `build`. Otherwise tests unwind, as `cargo test`
+/// builds them, even where rustc would accept the abort flags.
 #[test]
-fn abort_profile_reaches_tests_only_with_unstable_features() {
+fn abort_profile_reaches_tests_only_under_cargos_switch() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
-	let units = |of: &str, bootstrap: bool| {
+	let units = |of: &str, release: bool, switch: Switch, bootstrap: bool| {
+		let panic = if release {
+			"CARGO_PROFILE_RELEASE_PANIC"
+		} else {
+			"CARGO_PROFILE_DEV_PANIC"
+		};
+		let config = root.join(".cargo/config.toml");
+		if switch == Switch::Config {
+			std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+			std::fs::write(&config, "[unstable]\npanic-abort-tests = true\n").unwrap();
+		} else if config.exists() {
+			std::fs::remove_file(&config).unwrap();
+		}
 		let mut cargo = fixture::cargo();
 		cargo
 			.args([of, "--unit-graph", "-Z", "unstable-options", "--locked", "-p", "app"])
 			.env("RUSTC_BOOTSTRAP", "1")
-			.env("CARGO_PROFILE_DEV_PANIC", "abort")
+			.env(panic, "abort")
 			.current_dir(&root);
 		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
 		fixture::scrub(&mut vango);
 		vango
 			.args(["units", "--of", of, "-p", "app"])
-			.env("CARGO_PROFILE_DEV_PANIC", "abort")
+			.env("RUSTC_BOOTSTRAP", if bootstrap { "1" } else { "-1" })
+			.env(panic, "abort")
 			.current_dir(&root);
-		if bootstrap {
+		if release {
+			cargo.arg("--release");
+			vango.arg("--release");
+		}
+		if switch == Switch::Env {
+			vango.env("CARGO_UNSTABLE_PANIC_ABORT_TESTS", "true");
+		}
+		// The reference: Cargo with its switch on exactly when vango should take it.
+		if switch != Switch::Off && bootstrap {
 			cargo.args(["-Z", "panic-abort-tests"]);
-			vango.env("RUSTC_BOOTSTRAP", "1");
-		} else {
-			vango.env("RUSTC_BOOTSTRAP", "-1");
 		}
 		let actual = graph(vango);
 		assert_eq!(
 			normalize(&actual),
 			normalize(&graph(cargo)),
-			"{of} bootstrap={bootstrap}"
+			"{of} release={release} switch={switch:?} bootstrap={bootstrap}"
 		);
 		normalize(&actual).0
 	};
-	// Lib units, without the profile's name, which only names the `debug` output directory both
-	// commands share.
+	// Lib units, without the profile's name, which only names the output directory both commands
+	// share.
 	let libs = |units: &Units| -> BTreeSet<Key> {
 		units
 			.keys()
@@ -303,12 +330,18 @@ fn abort_profile_reaches_tests_only_with_unstable_features() {
 			})
 			.collect()
 	};
-	let build = libs(&units("build", true));
-	let abort = libs(&units("test", true));
+	let build = libs(&units("build", false, Switch::Env, true));
+	let abort = libs(&units("test", false, Switch::Env, true));
 	assert!(abort.is_superset(&build));
+	assert_eq!(libs(&units("test", false, Switch::Config, true)), abort);
 	// Unwinding tests link a second copy of each library their binaries also link.
-	assert!(libs(&units("test", false)).len() > abort.len());
-	assert_eq!(libs(&units("build", false)), build);
+	let unwind = libs(&units("test", false, Switch::Off, true));
+	assert!(unwind.len() > abort.len());
+	assert_eq!(libs(&units("test", false, Switch::Env, false)), unwind);
+	assert_eq!(libs(&units("build", false, Switch::Off, false)), build);
+	// A release abort profile with unstable flags available still unwinds without the switch.
+	let release = libs(&units("test", true, Switch::Off, true));
+	assert!(release.len() > libs(&units("build", true, Switch::Off, true)).len());
 }
 
 /// A `package."*"` override reaches a non-member's target unit but not its host unit, which keeps

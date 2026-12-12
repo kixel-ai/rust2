@@ -109,7 +109,7 @@ struct Builder<'a> {
 	interned: HashMap<Key, usize>,
 }
 
-/// Build the graph for `command` over `roots`. With `unstable`, tests keep a `panic = "abort"`
+/// Build the graph for `command` over `roots`. With `abort_tests`, tests keep a `panic = "abort"`
 /// profile, so `build`, `check`, and `test` share one abort graph, as Cargo's `-Z panic-abort-tests`.
 pub fn build(
 	workspace: &Workspace,
@@ -117,7 +117,7 @@ pub fn build(
 	profiles: &Profiles,
 	command: Command,
 	release: bool,
-	unstable: bool,
+	abort_tests: bool,
 	roots: &[PackageId],
 ) -> Result<Graph> {
 	let profile = match (command, release) {
@@ -130,7 +130,7 @@ pub fn build(
 		resolved,
 		profiles,
 		profile,
-		abort_tests: unstable,
+		abort_tests,
 		units: Vec::new(),
 		interned: HashMap::new(),
 	};

@@ -44,6 +44,9 @@ pub struct Config {
 	pub rustdoc: PathBuf,
 	/// `[profile]` tables, overriding the manifest's key by key.
 	pub profiles: Table,
+	/// Cargo's `[unstable] panic-abort-tests` switch, which lets tests keep a `panic = "abort"`
+	/// profile where rustc accepts unstable flags.
+	pub panic_abort_tests: bool,
 }
 
 /// One `[env]` entry.
@@ -105,6 +108,7 @@ impl Config {
 				"env" => config.env_table(value)?,
 				"target" => config.target_tables(value)?,
 				"profile" => config.profiles = table_of(value, "profile")?,
+				"unstable" => config.unstable(value)?,
 				key if INERT.contains(&key) => {}
 				key => bail!("vango does not support the `{key}` configuration table"),
 			}
@@ -124,6 +128,16 @@ impl Config {
 				"rustc" => self.rustc = string_of(value, "build.rustc")?.into(),
 				"rustdoc" => self.rustdoc = string_of(value, "build.rustdoc")?.into(),
 				key => bail!("vango does not support `build.{key}`"),
+			}
+		}
+		Ok(())
+	}
+
+	fn unstable(&mut self, value: Value) -> Result<()> {
+		for (key, value) in table_of(value, "unstable")? {
+			match key.as_str() {
+				"panic-abort-tests" => self.panic_abort_tests = bool_of(value, "unstable.panic-abort-tests")?,
+				key => bail!("vango does not support `unstable.{key}`"),
 			}
 		}
 		Ok(())
@@ -195,6 +209,13 @@ impl Config {
 		}
 		if let Some(value) = var("CARGO_BUILD_JOBS") {
 			self.jobs = Some(jobs(&Value::String(value))?);
+		}
+		if let Some(value) = var("CARGO_UNSTABLE_PANIC_ABORT_TESTS") {
+			self.panic_abort_tests = match value.as_str() {
+				"true" => true,
+				"false" => false,
+				_ => bail!("CARGO_UNSTABLE_PANIC_ABORT_TESTS must be `true` or `false`, not `{value}`"),
+			};
 		}
 		if let Some(value) = var("CARGO_BUILD_WARNINGS") {
 			self.deny_warnings = warnings(&value)?;
