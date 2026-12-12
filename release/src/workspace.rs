@@ -113,6 +113,22 @@ pub struct PathDependency {
 	pub features: Vec<String>,
 }
 
+/// How an error names it: its key and package, requirement, and requested features.
+impl std::fmt::Display for PathDependency {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		if let Some(key) = &self.rename {
+			write!(f, "{key} ({}) ", self.package)?;
+		} else {
+			write!(f, "{} ", self.package)?;
+		}
+		write!(f, "{}", self.req)?;
+		if !self.features.is_empty() {
+			write!(f, " with features {}", self.features.join(", "))?;
+		}
+		Ok(())
+	}
+}
+
 /// The optional `[workspace.metadata.release]` table.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]

@@ -1054,9 +1054,7 @@ fn a_forwarded_feature_no_published_version_has_is_refused_up_front() {
 
 	let error = fixture.bump().unwrap_err();
 	assert!(
-		error.contains(
-			"alpha depends on b (beta) ^0.1.0, which no published version provides: 0.1.0 lacks feature(s) new"
-		),
+		error.contains("alpha depends on b (beta) ^0.1.0 with features new, which no published version provides"),
 		"{error}"
 	);
 }
