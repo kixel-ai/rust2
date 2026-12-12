@@ -14,7 +14,7 @@
 //! struct's bytes, which only Rust makes or reads; an enum an
 //! `enum class`, or for one with data a `std::variant` of a struct per variant, with its
 //! methods free functions; a closure, a future, or a reader C++ implements a template
-//! parameter. The runtime every export shares, [`runtime/std.hpp`](../runtime/std.hpp), holds
+//! parameter. The runtime every export shares, [`c/runtime/std.hpp`](../c/runtime/std.hpp), holds
 //! the handles, bytes, results, wakers, futures, and readers in the namespace `rs`, which the
 //! export's namespace brings in.
 //!

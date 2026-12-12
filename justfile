@@ -89,7 +89,7 @@ fix:
     cargo sort --workspace --no-format
     cargo shear --fix nightly
     cargo sort --workspace --no-format nightly
-    cargo fmt -p rust2-std -p rust2-ir -p rust2-step
+    cargo fmt -p rust2-std -p rust2-ir -p rust2-c -p rust2-step
     just ts fix
     just ffi fix
     just driver fix
