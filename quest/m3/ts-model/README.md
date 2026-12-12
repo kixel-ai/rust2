@@ -26,7 +26,7 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   allow bindings only for generic types with web or JS equivalents through a
   [dedicated web types crate](/quest/m3/ts-web-types.md). Reject application
   bindings, including substitutes for moq's clock, tasks or storage.
-- ✅ Call [zlib-rs compiled to WASM](/quest/m3/ts-model/deflate.md) from
+- ✅ Call [zlib-rs compiled to WASM](/nightly/ts/README.md#well-known-crates) from
   TypeScript. This explicit compute dependency preserves synchronous flush.
   Reject automatic WASM fallback for unsupported Rust.
 - ✅ Keep the independent model pin and [comparison](/quest/m3/ts-model/routes.md)

@@ -15,7 +15,3 @@ Decided 2026-12-12 (maintainer, on [kixel-ai/rust2#1669](https://github.com/kixe
 ## Hosts
 
 - linux
-
-## Waiting
-
-- kixel-ai/rust2#1669: lands `vango_cache::Trace`, the seccomp read tracer this quest runs build scripts under. Check with `gh pr view 1669 --repo kixel-ai/rust2 --json state`.

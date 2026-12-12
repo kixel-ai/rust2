@@ -22,6 +22,7 @@ pub(crate) const RUNTIME: &[(&str, &str)] = &[
 	("rs/char.ts", include_str!("../runtime/rs/char.ts")),
 	("rs/collections.ts", include_str!("../runtime/rs/collections.ts")),
 	("rs/dispose.ts", include_str!("../runtime/rs/dispose.ts")),
+	("rs/flate.ts", include_str!("../runtime/rs/flate.ts")),
 	("rs/float.ts", include_str!("../runtime/rs/float.ts")),
 	("rs/hash.ts", include_str!("../runtime/rs/hash.ts")),
 	("rs/hook.ts", include_str!("../runtime/rs/hook.ts")),
@@ -131,6 +132,9 @@ pub(crate) struct Program {
 	pub(crate) checks: Vec<Check>,
 	/// What import bindings avoid.
 	pub(crate) names: Names,
+	/// The zlib-rs WASM module flate2's streams run, the directory of its binding, where a
+	/// translation reaches one, written into `rs/flate/`.
+	pub(crate) flate: Option<PathBuf>,
 }
 
 /// The census import bindings are chosen by: each name a module could declare at its top
@@ -557,6 +561,12 @@ impl Program {
 		for (module, bound) in &self.bound {
 			files.push((module_file(module), format!("{HEADER}\n{}", bound.text)));
 		}
+		let mut binaries = Vec::new();
+		if let Some(dir) = &self.flate {
+			let (texts, wasm) = flate_files(dir)?;
+			files.extend(texts);
+			binaries.push(wasm);
+		}
 		// Every destination is checked before anything is removed or written, so a refusal
 		// leaves the output as it was.
 		// The type check's scratch files too, which it replaces and then removes, when it
@@ -566,12 +576,18 @@ impl Program {
 			true => vec![],
 			false => vec![check.with_extension("json"), check],
 		};
-		for file in files.iter().map(|(file, _)| file).chain(&scratch) {
+		for file in (files.iter().map(|(file, _)| file))
+			.chain(binaries.iter().map(|(file, _)| file))
+			.chain(&scratch)
+		{
 			destination(out, file)?;
 		}
 		clean(out)?;
 		for (file, text) in &files {
 			write_file(&out.join(file), text)?;
+		}
+		for (file, bytes) in &binaries {
+			write_file(&out.join(file), bytes)?;
 		}
 		Ok(written)
 	}
@@ -730,9 +746,45 @@ fn regular(path: &Path) -> bool {
 	std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
 }
 
+/// Where flate2's streams' module goes, beside its binding and loader.
+const FLATE_DIR: &str = "rs/flate";
+
+/// The file of the zlib-rs module, as rust2-ffi names the export of `nightly/ts/flate`.
+pub(crate) const FLATE_WASM: &str = "rust2_ts_flate.wasm";
+
+/// The loader of flate2's streams' module, which installs it in `rs/flate.ts`.
+const FLATE_LOAD: &str = include_str!("../runtime/flate/load.ts");
+
+/// A file of text, and one of bytes, by where it goes.
+type Text = (PathBuf, String);
+type Binary = (PathBuf, Vec<u8>);
+
+/// What a translation reaching flate2's streams writes into [`FLATE_DIR`]: each module of
+/// the binding in `dir`, under the header, the loader, and the module.
+fn flate_files(dir: &Path) -> Result<(Vec<Text>, Binary), String> {
+	let into = Path::new(FLATE_DIR);
+	let mut texts = vec![(into.join("load.ts"), format!("{HEADER}\n{FLATE_LOAD}"))];
+	let entries = std::fs::read_dir(dir).map_err(|err| format!("reading {}: {err}", dir.display()))?;
+	for entry in entries {
+		let path = entry.map_err(|err| format!("reading {}: {err}", dir.display()))?.path();
+		let name = path.file_name().expect("a directory's entry");
+		if path.extension().is_some_and(|ext| ext == "ts") && !name.to_string_lossy().ends_with(".d.ts") {
+			let text = std::fs::read_to_string(&path).map_err(|err| format!("reading {}: {err}", path.display()))?;
+			texts.push((into.join(name), format!("{HEADER}\n{text}")));
+		}
+	}
+	let wasm = dir.join(FLATE_WASM);
+	let bytes = std::fs::read(&wasm).map_err(|err| format!("reading {}: {err}", wasm.display()))?;
+	Ok((texts, (into.join(FLATE_WASM), bytes)))
+}
+
 /// Whether `path` is a module, runtime, or binding file an earlier run wrote: a regular
-/// `.ts` file that starts with the header.
+/// `.ts` file that starts with the header, or flate2's streams' module beside the loader
+/// that does.
 fn generated(path: &Path) -> bool {
+	if path.file_name().is_some_and(|name| name == FLATE_WASM) {
+		return regular(path) && generated(&path.with_file_name("load.ts"));
+	}
 	path.extension().is_some_and(|ext| ext == "ts")
 		&& regular(path)
 		&& std::fs::File::open(path).is_ok_and(|file| {
@@ -823,6 +875,9 @@ pub(crate) fn clean(out: &Path) -> Result<bool, String> {
 		return Ok(false);
 	};
 	let mut removed = false;
+	// Which files are generated, judged before any is removed, as the module's beside its
+	// loader is.
+	let mut files = Vec::new();
 	for entry in entries {
 		let entry = entry.map_err(|err| format!("reading {}: {err}", out.display()))?;
 		let path = entry.path();
@@ -837,9 +892,11 @@ pub(crate) fn clean(out: &Path) -> Result<bool, String> {
 			}
 			continue;
 		}
-		if !generated(&path) {
-			continue;
+		if generated(&path) {
+			files.push(path);
 		}
+	}
+	for path in files {
 		let map = path.with_extension("ts.map");
 		if generated_map(&map) {
 			std::fs::remove_file(&map).map_err(|err| format!("removing {}: {err}", map.display()))?;
@@ -851,7 +908,7 @@ pub(crate) fn clean(out: &Path) -> Result<bool, String> {
 }
 
 /// Write `text` to `path`, creating its directory.
-pub(crate) fn write_file(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_file(path: &Path, text: impl AsRef<[u8]>) -> Result<(), String> {
 	if let Some(dir) = path.parent() {
 		std::fs::create_dir_all(dir).map_err(|err| format!("creating {}: {err}", dir.display()))?;
 	}

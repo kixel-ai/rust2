@@ -28,8 +28,7 @@ Implementation:
 
 ## Required
 
-- [Linux canonical mounts, seccomp read tracing, and incremental seeds for vango-shim](/quest/m0/vango-cache/shim-and-tracing.md) - provides Linux canonical tracing and seeded incremental
+- [Linux canonical mounts and incremental seeds for vango-shim](/quest/m0/vango-cache/shim-and-tracing.md) - provides Linux canonical mounts and seeded incremental
 - [Cache build-script runs and HOST_CC/HOST_CXX compiles in vango-shim](/quest/m0/vango-cache/build-scripts.md) - caches `-sys` crates' native builds
-- [Export rust2-ffi through vango-shim with the same spans and cross-worktree hits](/quest/m0/vango-cache/ffi-shim.md) - caches `rust2-ffi`'s dependencies without changing its export
 - [Verify vango-shim on macOS and track MSVC link inputs on Windows](/quest/m0/vango-cache/macos-windows-links.md) - provides the macOS and Windows rows
 - [Cut vango-shim's remaining cold-build overhead](/quest/m0/vango-cache/cold-overhead.md) - removes the cold-build overhead parity measures
