@@ -3,7 +3,7 @@
 use std::process::ExitCode;
 
 use rust2_driver::cargo::{Args, Check, Output, Wrap};
-use rust2_driver::launch::{Toolchain, sysroot};
+use rust2_driver::launch::sysroot;
 
 use crate::browser;
 use crate::config::{self, Config};
@@ -38,8 +38,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		Output::Dir(out) => (config::env::OUT, out.as_os_str()),
 		Output::Census(census) => (config::env::CENSUS, census.as_os_str()),
 	};
-	let toolchain = Toolchain::resolve(&crate::launch::DRIVER)?;
-	let sysroot = sysroot::resolve("rust2-ts", &toolchain, TARGET)?;
+	let sysroot = sysroot::resolve(crate::launch::DRIVER.tool, TARGET)?;
 	// `cargo clean` reads the profiles too. The sysroot is absolute for the wrapper, which
 	// cargo runs elsewhere. The wrapper's version names it, so cargo must not cache that
 	// version by the executables alone, and must hash all of it into `-C metadata`, which on

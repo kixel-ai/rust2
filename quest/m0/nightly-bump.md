@@ -11,7 +11,9 @@ Decided with the maintainer on 2026-11-12, in the quest audit: ✅ a recurring b
 every six weeks, one Rust release cycle. Nothing ends the recurrence while a driver here
 links `rustc_private`. The period is the maintainer's to change.
 
-- Each run: bump the toolchain file and the overlay, port every driver to rustc's changed
+- Each run: bump the toolchain file, the launcher's `CHANNEL`
+  (`nightly/driver/launch/src/lib.rs`, which `sh/canary.sh` rewrites with it), and the
+  overlay, port every driver to rustc's changed
   internals and std's changed behavior, and pass `just gate`. Differential output must
   not change. A code snapshot that moves is a finding to explain in the PR, by its cause,
   before it is regenerated.

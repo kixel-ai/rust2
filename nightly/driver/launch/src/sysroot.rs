@@ -5,7 +5,6 @@
 //! [`VAR`] names one, as Nix builds it; otherwise each is built once per toolchain, target, and
 //! profile, offline from the toolchain's `rust-src`, into the user's cache directory.
 
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -24,15 +23,6 @@ pub const PROFILE: &str = include_str!("profile.toml");
 
 /// The std crates the sysroot holds.
 const STD: &str = "-Zbuild-std=core,alloc,std,panic_abort";
-
-/// The dev profile's defaults, which decide std's `cfg(debug_assertions)` and its MIR, as Nix's
-/// sysroot builds with them, whatever a cargo config above the cache sets.
-const PINNED: [&str; 4] = [
-	"profile.dev.opt-level = 0",
-	"profile.dev.debug-assertions = true",
-	"profile.dev.overflow-checks = true",
-	"profile.dev.debug = true",
-];
 
 /// The same tag cargo puts in a target directory, so backup tools skip the cache.
 const CACHEDIR_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55
@@ -58,11 +48,12 @@ pub fn given(target: &str) -> Result<Option<PathBuf>, String> {
 }
 
 /// The sysroot for `target`: [`given`]'s, or else the user cache's, which `tool` builds with
-/// `toolchain` if it is missing.
-pub fn resolve(tool: &str, toolchain: &Toolchain, target: &str) -> Result<PathBuf, String> {
+/// the pinned nightly's [`Toolchain`] if it is missing.
+pub fn resolve(tool: &str, target: &str) -> Result<PathBuf, String> {
 	if let Some(dir) = given(target)? {
 		return Ok(dir);
 	}
+	let toolchain = Toolchain::resolve(tool)?;
 	let rustc = toolchain.bin("rustc");
 	let version = Command::new(&rustc)
 		.arg("-vV")
@@ -75,14 +66,7 @@ pub fn resolve(tool: &str, toolchain: &Toolchain, target: &str) -> Result<PathBu
 			String::from_utf8_lossy(&version.stderr)
 		));
 	}
-	let pinned = PINNED.join("\n");
-	let parts: [&[u8]; 5] = [
-		&version.stdout,
-		target.as_bytes(),
-		STD.as_bytes(),
-		pinned.as_bytes(),
-		PROFILE.as_bytes(),
-	];
+	let parts: [&[u8]; 4] = [&version.stdout, target.as_bytes(), STD.as_bytes(), PROFILE.as_bytes()];
 	let key = format!("{target}-{:016x}", fnv(&parts));
 	let cache = cache_dir()?;
 	cached(&cache, &key, target, |staged| {
@@ -90,7 +74,7 @@ pub fn resolve(tool: &str, toolchain: &Toolchain, target: &str) -> Result<PathBu
 			"{tool}: checking std for {target} with its MIR, once for this toolchain, into {}",
 			cache.join(&key).display()
 		);
-		build(toolchain, target, staged)
+		build(&toolchain, target, staged)
 	})
 }
 
@@ -143,7 +127,13 @@ fn cached(
 		write(&tag, CACHEDIR_TAG)?;
 	}
 	let lock_path = cache.join(format!("{key}.lock"));
-	let lock = File::create(&lock_path).map_err(|err| format!("creating {}: {err}", lock_path.display()))?;
+	// Not truncated: on Windows, another process may hold the lock this one waits for.
+	let lock = std::fs::OpenOptions::new()
+		.create(true)
+		.write(true)
+		.truncate(false)
+		.open(&lock_path)
+		.map_err(|err| format!("creating {}: {err}", lock_path.display()))?;
 	// Released as `lock` drops, once the sysroot is in place or its build failed.
 	lock.lock()
 		.map_err(|err| format!("locking {}: {err}", lock_path.display()))?;
@@ -167,8 +157,8 @@ fn cached(
 /// Check std for `target` with [`PROFILE`] and `toolchain`'s own cargo and rustc, offline from
 /// its vendored sources, and put its metadata in the sysroot `staged`. Every setting of the
 /// caller's that would change what rustc compiles is dropped: the environment's wrappers,
-/// flags, and profiles, and its cargo home and target directory, so the key names all that
-/// went in.
+/// flags, and profiles, its cargo home and target directory, and every cargo config above the
+/// cache, as cargo runs from the filesystem's root, so the key names all that went in.
 fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), String> {
 	let work = staged.with_file_name("work");
 	let src = work.join("src");
@@ -191,7 +181,8 @@ fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), Strin
 			cmd.env_remove(&*key);
 		}
 	}
-	cmd.current_dir(&work)
+	let root = work.ancestors().last().expect("an absolute path has a root");
+	cmd.current_dir(root)
 		.env("CARGO_HOME", work.join("cargo-home"))
 		.env("CARGO_TARGET_DIR", work.join("target"))
 		.env("RUSTC", toolchain.bin("rustc"))
@@ -202,14 +193,15 @@ fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), Strin
 		.env("RUSTC_WORKSPACE_WRAPPER", "")
 		.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
 		.args(["check", "--quiet", "--offline", "--target", target, STD])
+		.arg("--manifest-path")
+		.arg(work.join("Cargo.toml"))
 		.args(["--config", "source.crates-io.replace-with = 'vendored'"])
 		.arg("--config")
 		.arg(format!("source.vendored.directory = {}", toml_string(&vendor)?));
-	for line in PINNED.iter().copied().chain(
-		PROFILE
-			.lines()
-			.filter(|line| !line.is_empty() && !line.starts_with('#')),
-	) {
+	for line in PROFILE
+		.lines()
+		.filter(|line| !line.is_empty() && !line.starts_with('#'))
+	{
 		cmd.args(["--config", line]);
 	}
 	let output = cmd.output().map_err(|err| format!("running cargo: {err}"))?;
@@ -224,6 +216,7 @@ fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), Strin
 	std::fs::create_dir_all(&lib).map_err(|err| format!("creating {}: {err}", lib.display()))?;
 	// Wherever cargo's layout puts each crate's metadata under the target's directory.
 	let mut dirs = vec![work.join("target").join(target)];
+	let mut core = false;
 	while let Some(dir) = dirs.pop() {
 		for entry in std::fs::read_dir(&dir).map_err(|err| format!("reading {}: {err}", dir.display()))? {
 			let entry = entry.map_err(|err| format!("reading {}: {err}", dir.display()))?;
@@ -237,10 +230,17 @@ fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), Strin
 				dirs.push(path);
 			} else if name.starts_with("lib") && name.ends_with(".rmeta") && !name.starts_with("libsysroot-") {
 				std::fs::copy(&path, lib.join(&name)).map_err(|err| format!("copying {}: {err}", path.display()))?;
+				core |= name.starts_with("libcore-");
 			}
 		}
 	}
-	Ok(())
+	match core {
+		true => Ok(()),
+		false => Err(format!(
+			"checking std for {target} wrote no core under {}",
+			work.join("target").display()
+		)),
+	}
 }
 
 /// `path` as a TOML string, which cargo's `--config` reads: a literal one, which keeps a

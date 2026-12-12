@@ -15,7 +15,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use rust2_driver::launch::{Component, Driver, Toolchain, sysroot};
+use rust2_driver::launch::sysroot;
 
 use rustc_attr_ir::LangItem;
 use rustc_attr_parsing::eval_config_entry;
@@ -55,22 +55,11 @@ const GLUE_MODULE: &str = "rust2";
 /// inlining would not keep it.
 const MIR: [&str; 1] = ["-Zinline-mir=no"];
 
-/// The exporter as the toolchain's messages name it, which checks std's MIR from its sources.
-const DRIVER: Driver = Driver {
-	tool: "rust2-ffi",
-	driver: "rust2-ffi",
-	components: &[Component::RustSrc],
-	sysroot: &[],
-};
-
 /// The MIR sysroot a crate for `target`, which has a host, compiles with: `RUST2_SYSROOT`'s,
 /// which must hold std for `target`, or else the user cache's, built once per toolchain.
 pub fn sysroot(target: &str) -> Result<String, String> {
-	let dir = match sysroot::given(target)? {
-		Some(dir) => dir,
-		None => sysroot::resolve(DRIVER.tool, &Toolchain::resolve(&DRIVER)?, target)?,
-	};
-	dir.into_os_string()
+	(sysroot::resolve("rust2-ffi", target)?)
+		.into_os_string()
 		.into_string()
 		.map_err(|dir| format!("the sysroot {} is not UTF-8", dir.display()))
 }

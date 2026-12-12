@@ -28,34 +28,24 @@ pub const CHANNEL: &str = "nightly-2026-11-12";
 pub const TOOLCHAIN: &str = "RUST2_TS_TOOLCHAIN";
 
 /// The variable the launcher names itself in for its driver, which runs it as rustc's wrapper.
-pub const LAUNCHER: &str = "RUST2_DRIVER_LAUNCHER";
+const LAUNCHER: &str = "RUST2_DRIVER_LAUNCHER";
+
+/// The variable the launcher names the driver it runs in, so another driver that inherits
+/// [`LAUNCHER`], as one a build script runs would, takes no other's launcher for its own.
+const LAUNCHED: &str = "RUST2_DRIVER_LAUNCHED";
+
+/// The file of std's sources, `rust-src`, the one component a driver needs at run time beyond
+/// what every toolchain has (rustc, with the `librustc_driver` it links, cargo, and the host's
+/// std): [`sysroot`] checks the MIR sysroot from it.
+const RUST_SRC: &str = "lib/rustlib/src/rust/library/Cargo.lock";
 
 /// The directory of mbx's Cargo shim, which the launcher runs as the driver's cargo so it
 /// caches the dependencies, ahead of the nightly's own.
 const CARGO_SHIM: &str = "RUST2_CARGO_SHIM";
 
-/// A toolchain component a driver needs at run time, beyond what every toolchain has: rustc,
-/// with the `librustc_driver` it links, cargo, and the host's std.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Component {
-	/// std's sources, which [`sysroot`] checks the MIR sysroot from.
-	RustSrc,
-}
-
-impl Component {
-	/// Its name to rustup.
-	pub fn name(self) -> &'static str {
-		match self {
-			Self::RustSrc => "rust-src",
-		}
-	}
-
-	/// The path in a toolchain's root that holds it.
-	fn path(self) -> &'static str {
-		match self {
-			Self::RustSrc => "lib/rustlib/src/rust/library/Cargo.lock",
-		}
-	}
+/// The `rustup` command that installs everything a driver needs.
+pub fn install() -> String {
+	format!("rustup toolchain install {CHANNEL} --profile minimal --component rust-src")
 }
 
 /// A driver as its launcher runs it.
@@ -64,23 +54,11 @@ pub struct Driver {
 	pub tool: &'static str,
 	/// The driver binary's name, beside the launcher, without the platform's suffix.
 	pub driver: &'static str,
-	/// What it needs of the toolchain.
-	pub components: &'static [Component],
 	/// The targets whose MIR sysroot `setup` builds.
 	pub sysroot: &'static [&'static str],
 }
 
 impl Driver {
-	/// The `rustup` command that installs everything it needs.
-	pub fn install(&self) -> String {
-		let mut cmd = format!("rustup toolchain install {CHANNEL} --profile minimal");
-		if !self.components.is_empty() {
-			let names: Vec<_> = self.components.iter().map(|c| c.name()).collect();
-			cmd += &format!(" --component {}", names.join(","));
-		}
-		cmd
-	}
-
 	/// Run the launcher: `setup`, or else the driver beside it with the process's arguments.
 	pub fn main(&self) -> ExitCode {
 		let args: Vec<OsString> = std::env::args_os().collect();
@@ -101,7 +79,7 @@ impl Driver {
 	/// sysroot of each of [`Driver::sysroot`]'s targets.
 	fn setup(&self) -> Result<ExitCode, String> {
 		if override_root()?.is_none() {
-			let install = self.install();
+			let install = install();
 			eprintln!("{}: running {install}", self.tool);
 			let mut words = install.split(' ');
 			let status = Command::new(words.next().expect("the command names rustup"))
@@ -112,9 +90,8 @@ impl Driver {
 				return Err(format!("{install} failed ({status})"));
 			}
 		}
-		let toolchain = Toolchain::resolve(self)?;
 		for target in self.sysroot {
-			let dir = sysroot::resolve(self.tool, &toolchain, target)?;
+			let dir = sysroot::resolve(self.tool, target)?;
 			println!("{}", dir.display());
 		}
 		Ok(ExitCode::SUCCESS)
@@ -122,14 +99,14 @@ impl Driver {
 
 	/// Run the driver beside this launcher with `args`, in [`Toolchain::env`]'s environment.
 	fn launch(&self, args: &[OsString]) -> Result<ExitCode, String> {
-		let toolchain = Toolchain::resolve(self)
+		let toolchain = Toolchain::resolve(self.tool)
 			.map_err(|err| format!("{err}\n\nor run `{} setup`, which also builds its std", self.tool))?;
 		let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
 		let mut name = OsString::from(self.driver);
 		name.push(std::env::consts::EXE_SUFFIX);
 		let driver = exe.with_file_name(name);
 		let mut cmd = Command::new(&driver);
-		cmd.args(args).env(LAUNCHER, &exe);
+		cmd.args(args).env(LAUNCHER, &exe).env(LAUNCHED, &driver);
 		for (key, value) in toolchain.env() {
 			cmd.env(key, value);
 		}
@@ -157,34 +134,37 @@ fn run(mut cmd: Command, driver: &Path) -> Result<ExitCode, String> {
 }
 
 /// The executable cargo runs as this driver: the launcher that started it, if one did, so each
-/// wrapped compile finds the toolchain as the CLI did, or else this executable. A launcher
-/// beside another binary, whose variable a build script's driver inherits, names no other.
+/// wrapped compile finds the toolchain as the CLI did, or else this executable.
 pub fn exe() -> std::io::Result<PathBuf> {
 	let current = std::env::current_exe()?;
+	let launched = std::env::var_os(LAUNCHED).is_some_and(|launched| {
+		let launched = Path::new(&launched);
+		launched == current || std::fs::canonicalize(launched).ok() == std::fs::canonicalize(&current).ok()
+	});
 	Ok(match std::env::var_os(LAUNCHER) {
-		Some(launcher) if Path::new(&launcher).parent() == current.parent() => launcher.into(),
+		Some(launcher) if launched => launcher.into(),
 		_ => current,
 	})
 }
 
-/// The pinned nightly's root, holding a driver's components.
+/// The pinned nightly's root, holding `rust-src`.
 pub struct Toolchain {
 	root: PathBuf,
 }
 
 impl Toolchain {
-	/// The toolchain [`TOOLCHAIN`] names, or else rustup's [`CHANNEL`], if it holds every
-	/// component `driver` needs; never downloading one.
-	pub fn resolve(driver: &Driver) -> Result<Self, String> {
+	/// The toolchain [`TOOLCHAIN`] names, or else rustup's [`CHANNEL`], if it holds `rust-src`;
+	/// never downloading anything. `tool` starts its messages.
+	pub fn resolve(tool: &str) -> Result<Self, String> {
 		match override_root()? {
-			Some(root) => Self::check(root, driver, true),
-			None => Self::check(rustup(driver)?, driver, false),
+			Some(root) => Self::check(root, tool, true),
+			None => Self::check(rustup(tool)?, tool, false),
 		}
 	}
 
-	/// The toolchain at `root`, if it holds every component `driver` needs, which [`TOOLCHAIN`]
-	/// named if `named`, or else rustup.
-	fn check(root: PathBuf, driver: &Driver, named: bool) -> Result<Self, String> {
+	/// The toolchain at `root`, if it holds `rust-src`, which [`TOOLCHAIN`] named if `named`,
+	/// or else rustup.
+	fn check(root: PathBuf, tool: &str, named: bool) -> Result<Self, String> {
 		let toolchain = Self { root };
 		let rustc = toolchain.bin("rustc");
 		if !rustc.is_file() {
@@ -194,22 +174,15 @@ impl Toolchain {
 				rustc.display()
 			));
 		}
-		let missing: Vec<_> = (driver.components.iter())
-			.filter(|component| !toolchain.root.join(component.path()).exists())
-			.map(|component| component.name())
-			.collect();
-		match (missing.is_empty(), named) {
+		match (toolchain.root.join(RUST_SRC).exists(), named) {
 			(true, _) => Ok(toolchain),
 			(false, true) => Err(format!(
-				"{TOOLCHAIN} is {}, which lacks {}",
-				toolchain.root.display(),
-				missing.join(", ")
+				"{TOOLCHAIN} is {}, which lacks rust-src",
+				toolchain.root.display()
 			)),
 			(false, false) => Err(format!(
-				"the {CHANNEL} toolchain lacks {}: install everything {} needs with\n\n    {}",
-				missing.join(", "),
-				driver.tool,
-				driver.install()
+				"the {CHANNEL} toolchain lacks rust-src: install everything {tool} needs with\n\n    {}",
+				install()
 			)),
 		}
 	}
@@ -271,8 +244,8 @@ fn override_root() -> Result<Option<PathBuf>, String> {
 
 /// The root of rustup's [`CHANNEL`], from the rustc rustup names in it. A missing toolchain
 /// is an error naming the command that installs it: rustup must not install one unasked.
-fn rustup(driver: &Driver) -> Result<PathBuf, String> {
-	let install = driver.install();
+fn rustup(tool: &str) -> Result<PathBuf, String> {
+	let install = install();
 	let output = Command::new("rustup")
 		.args(["which", "--toolchain", CHANNEL, "rustc"])
 		.env("RUSTUP_AUTO_INSTALL", "0")
@@ -280,8 +253,7 @@ fn rustup(driver: &Driver) -> Result<PathBuf, String> {
 		.map_err(|err| rustup_error(&err, &install))?;
 	if !output.status.success() {
 		return Err(format!(
-			"{} needs the {CHANNEL} toolchain, which rustup has not installed ({}): install it with\n\n    {install}",
-			driver.tool,
+			"{tool} needs the {CHANNEL} toolchain, which rustup has not installed ({}): install it with\n\n    {install}",
 			String::from_utf8_lossy(&output.stderr).trim()
 		));
 	}

@@ -1,13 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{CHANNEL, Component, Driver, TOOLCHAIN, Toolchain};
-
-const DRIVER: Driver = Driver {
-	tool: "tool",
-	driver: "tool-driver",
-	components: &[Component::RustSrc],
-	sysroot: &[],
-};
+use super::{CHANNEL, TOOLCHAIN, Toolchain, install};
 
 /// A scratch directory of this test's own.
 fn scratch(name: &str) -> PathBuf {
@@ -53,7 +46,7 @@ fn channel_is_the_toolchain_files() {
 #[test]
 fn install_names_every_component() {
 	assert_eq!(
-		DRIVER.install(),
+		install(),
 		format!("rustup toolchain install {CHANNEL} --profile minimal --component rust-src")
 	);
 }
@@ -61,7 +54,7 @@ fn install_names_every_component() {
 #[test]
 fn a_whole_toolchain_resolves() {
 	let root = toolchain("whole", &["lib/rustlib/src/rust/library/Cargo.lock"]);
-	let resolved = Toolchain::check(root.clone(), &DRIVER, false).unwrap();
+	let resolved = Toolchain::check(root.clone(), "tool", false).unwrap();
 	assert_eq!(resolved.root(), root);
 	std::fs::remove_dir_all(root).unwrap();
 }
@@ -71,10 +64,10 @@ fn a_whole_toolchain_resolves() {
 #[test]
 fn a_missing_component_names_the_command() {
 	let root = toolchain("missing", &[]);
-	let err = Toolchain::check(root.clone(), &DRIVER, false).err().unwrap();
+	let err = Toolchain::check(root.clone(), "tool", false).err().unwrap();
 	assert!(err.contains("lacks rust-src"), "{err}");
-	assert!(err.ends_with(&format!("\n    {}", DRIVER.install())), "{err}");
-	let err = Toolchain::check(root.clone(), &DRIVER, true).err().unwrap();
+	assert!(err.ends_with(&format!("\n    {}", install())), "{err}");
+	let err = Toolchain::check(root.clone(), "tool", true).err().unwrap();
 	assert_eq!(err, format!("{TOOLCHAIN} is {}, which lacks rust-src", root.display()));
 	std::fs::remove_dir_all(root).unwrap();
 }
@@ -82,7 +75,7 @@ fn a_missing_component_names_the_command() {
 #[test]
 fn a_root_without_rustc_fails() {
 	let root = scratch("empty");
-	let err = Toolchain::check(root.clone(), &DRIVER, true).err().unwrap();
+	let err = Toolchain::check(root.clone(), "tool", true).err().unwrap();
 	assert!(err.contains("holds no"), "{err}");
 	std::fs::remove_dir_all(root).unwrap();
 }
@@ -92,7 +85,7 @@ fn a_root_without_rustc_fails() {
 #[test]
 fn the_environment_pins_the_toolchain() {
 	let root = toolchain("env", &["lib/rustlib/src/rust/library/Cargo.lock"]);
-	let resolved = Toolchain::check(root.clone(), &DRIVER, true).unwrap();
+	let resolved = Toolchain::check(root.clone(), "tool", true).unwrap();
 	let env = resolved.env();
 	let get = |key: &str| env.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()).unwrap();
 	assert_eq!(get(TOOLCHAIN), root.as_os_str());
