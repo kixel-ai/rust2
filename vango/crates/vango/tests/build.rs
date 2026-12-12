@@ -502,6 +502,27 @@ fn clippy_results_key_on_the_config_clippy_selects() {
 	// Removing the nearer one selects the root config again, whose result the cache still holds.
 	fs::remove_file(harness.root.join("helper/.clippy.toml")).unwrap();
 	assert_eq!(build(), (0, 1, 0));
+
+	// `[env]` points clippy elsewhere, where a shadowing config appears later.
+	fs::create_dir_all(harness.root.join(".cargo")).unwrap();
+	fs::write(
+		harness.root.join(".cargo/config.toml"),
+		"[env]\nCLIPPY_CONF_DIR = \"lint\"\n",
+	)
+	.unwrap();
+	fs::create_dir_all(harness.root.join("lint")).unwrap();
+	fs::write(
+		harness.root.join("lint/clippy.toml"),
+		"too-many-arguments-threshold = 5\n",
+	)
+	.unwrap();
+	assert_eq!(build(), (0, 0, 1));
+	fs::write(
+		harness.root.join("lint/.clippy.toml"),
+		"too-many-arguments-threshold = 6\n",
+	)
+	.unwrap();
+	assert_eq!(build(), (0, 0, 1));
 }
 
 #[cfg(unix)]

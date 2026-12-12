@@ -329,7 +329,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	if let Some(driver) = driver {
 		extra.push(cache::digest_of(driver.version.as_bytes()));
 		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
-		extra.push(clippy_config(&invocation.cwd, package_dir.as_std_path())?);
+		extra.push(clippy_config(&invocation, package_dir.as_std_path())?);
 	}
 	extra.extend(deps.iter().map(|d| d.built.digest));
 	let inputs = Inputs {
@@ -488,6 +488,11 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.stdout.clone())?;
 			(restored.stdout, directives, digest, Origin::Cache)
 		} else {
+			// A restore a busy or damaged cache cut short can leave some of the hit's outputs behind.
+			if context.cache.enabled() {
+				fs::remove_dir_all(&out_dir)?;
+				fs::create_dir_all(&out_dir)?;
+			}
 			let _token = context.token()?;
 			let started = SystemTime::now();
 			let finished = process::run(&invocation, &context.jobserver, |_| {})?;
@@ -684,9 +689,12 @@ fn ambient(toolchain: bool) -> Vec<(String, String)> {
 /// the package directory, up to the first directory holding `.clippy.toml` or `clippy.toml`. Its dep-info
 /// names only the file it read, so without this a first or nearer config would leave results fresh. The
 /// directory is keyed by its depth rather than its path, so checkouts at different paths share results.
-fn clippy_config(cwd: &Path, package_dir: &Path) -> Result<Digest> {
+fn clippy_config(invocation: &rustc::Invocation, package_dir: &Path) -> Result<Digest> {
 	const NAMES: [&str; 2] = [".clippy.toml", "clippy.toml"];
-	let conf_dir = env::var_os("CLIPPY_CONF_DIR");
+	let cwd = &invocation.cwd;
+	// `[env]` can set it over the inherited value.
+	let conf_dir = (invocation.env.get("CLIPPY_CONF_DIR").map(std::ffi::OsString::from))
+		.or_else(|| env::var_os("CLIPPY_CONF_DIR"));
 	let start = conf_dir
 		.as_ref()
 		.map_or_else(|| package_dir.to_owned(), |dir| cwd.join(dir));
