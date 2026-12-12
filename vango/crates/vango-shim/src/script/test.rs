@@ -68,9 +68,10 @@ fn interposes_the_compilers_cc_would_pick() {
 	let mut native = env(&[("HOST", triple), ("TARGET", triple)]);
 	interpose(&mut native).unwrap();
 	let chosen = compilers(&native);
-	// `cc`'s defaults, through `HOST_*`.
-	let cc = get(&native, "HOST_CC").unwrap();
-	let cxx = get(&native, "HOST_CXX").unwrap();
+	// `cc`'s defaults, through the last variable `cc` looks at, so it names every one in its search.
+	let cc = get(&native, "CC").unwrap();
+	let cxx = get(&native, "CXX").unwrap();
+	assert_eq!(get(&native, "HOST_CC"), None);
 	let stem = |path: &str| Path::new(path).file_stem().unwrap().to_str().unwrap().to_owned();
 	assert_eq!((stem(cc), stem(cxx)), ("cc".into(), "c++".into()));
 	assert_eq!((chosen[cc].as_str(), chosen[cxx].as_str()), ("cc", "c++"));

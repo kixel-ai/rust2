@@ -988,9 +988,8 @@ fn compiler_variables_reach_the_script_and_key_its_run() {
 		&format!("CC_{}", host.replace(['-', '.'], "_")),
 	];
 	// Each compiler command differs, so its C compile cannot hit another's.
-	let build = |name: &str, var: Option<(&str, &str)>| {
-		let ws = native_workspace(&fixture, name, 3);
-		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	let build = |ws: &Path, var: Option<(&str, &str)>| {
+		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
 		command.arg("build");
 		for var in vars {
 			command.env_remove(var);
@@ -999,20 +998,27 @@ fn compiler_variables_reach_the_script_and_key_its_run() {
 			command.env(var, format!("{} {flags}", logcc.display()));
 		}
 		fixture.run(command);
-		app(&ws)
+		app(ws)
 	};
-	assert_eq!(build("default", None), "42 unset\n");
+	let default = native_workspace(&fixture, "default", 3);
+	assert_eq!(build(&default, None), "42 unset\n");
 	assert_eq!(compiles(), 0, "the default compiler, not logcc");
 
-	// The `HOST_CC` the shim sets for the default ends `cc`'s search before `CC`, so the script never
-	// names it, but the run is keyed on it all the same.
-	assert_eq!(build("chosen", Some(("CC", "-O1"))), "42 unset\n");
-	assert_eq!(compiles(), 1, "setting CC missed the default's run");
+	// The default the shim sets leaves `cc` naming every compiler variable, so Cargo reruns the script
+	// when one is set.
+	assert_eq!(build(&default, Some(("CC", "-O1"))), "42 unset\n");
+	assert_eq!(compiles(), 1, "setting CC reran the script");
+
+	// And another worktree misses the default's run.
+	let chosen = native_workspace(&fixture, "chosen", 3);
+	assert_eq!(build(&chosen, Some(("CC", "-O2"))), "42 unset\n");
+	assert_eq!(compiles(), 2, "setting CC missed the default's run");
 
 	// A variable whose name is no shell identifier reaches the script: no shell stands between Cargo and
 	// the script's binary.
-	assert_eq!(build("triple", Some((&named, "-O2"))), "42 unset\n");
-	assert_eq!(compiles(), 2, "the script compiled through {named}");
+	let triple = native_workspace(&fixture, "triple", 3);
+	assert_eq!(build(&triple, Some((&named, "-O3"))), "42 unset\n");
+	assert_eq!(compiles(), 3, "the script compiled through {named}");
 }
 
 #[test]

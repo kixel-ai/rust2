@@ -127,7 +127,7 @@ impl State {
 		Ok(hasher.finalize())
 	}
 
-	/// A hard link or copy holds the executable's content, so every copy of one shim shares a directory:
+	/// A copy holds the executable's content, so every copy of one shim shares a directory:
 	/// a build script's run is a copy in its target directory, and keying on that path would leave another
 	/// copy here for every clean build.
 	#[cfg(windows)]
@@ -237,9 +237,11 @@ fn place(exe: &Path, staged: &Path) -> io::Result<()> {
 	std::os::unix::fs::symlink(exe, staged)
 }
 
+/// A copy, never a hard link: the executable may be a build script's run in a target directory, which
+/// Cargo relinks or deletes while other builds run the trampoline.
 #[cfg(windows)]
 fn place(exe: &Path, staged: &Path) -> io::Result<()> {
-	fs::hard_link(exe, staged).or_else(|_| fs::copy(exe, staged).map(drop))
+	fs::copy(exe, staged).map(drop)
 }
 
 #[cfg(unix)]

@@ -376,8 +376,7 @@ struct Run<'a> {
 	stdout: &'a [u8],
 	stderr: &'a [u8],
 	report: &'a Path,
-	/// The variables `interpose` read: a default compiler it set ends `cc`'s search before the variables
-	/// after it, whose `rerun-if-env-changed` lines `cc` then never prints.
+	/// The variables `interpose` read to choose the compilers, which a script other than `cc` may not name.
 	chose: &'a [String],
 }
 
@@ -544,11 +543,14 @@ fn interpose(env: &mut Env) -> Result<Vec<String>, String> {
 				names.push(tool.to_owned());
 			}
 			read.extend(names.iter().cloned());
+			let last = names.last().expect("a name per triple").clone();
 			let (var, chosen) = match names.iter().find_map(|name| Some((name.clone(), get(env, name)?))) {
 				Some(set) => set,
+				// A default goes in the last variable `cc` looks at, so `cc` still looks at, and names in its
+				// `rerun-if-env-changed` lines, every one before it: Cargo reruns the script when one is set.
 				None if kind == "HOST" && !lto => match default_compiler(triple, env, &mut read) {
-					Some(DefaultCompiler::Gnu) => (format!("{kind}_{tool}"), default.to_owned()),
-					Some(DefaultCompiler::Msvc) => (format!("{kind}_{tool}"), "cl.exe".to_owned()),
+					Some(DefaultCompiler::Gnu) => (last, default.to_owned()),
+					Some(DefaultCompiler::Msvc) => (last, "cl.exe".to_owned()),
 					None => continue,
 				},
 				None => continue,
