@@ -1,7 +1,8 @@
 // @rust2/std: what every rust2-ffi binding for the web and Node shares, the
 // same in every export, so two exports in one app agree on each type: Rust's integers past
-// 32 bits and its floats' NaNs, `Result`, `Duration`, addresses, `Bytes` a call returned,
-// the errors of run-time checks, and futures as promises. It names no export's C function:
+// 32 bits and its floats' NaNs, its text, `char`, and `NonZero` as values checked once,
+// `Result`, `Duration`, addresses, `Bytes` a call returned, the errors of run-time checks,
+// and futures as promises. It names no export's C function:
 // a `Bytes` reaches the library that lent it through that binding's runtime, its `Lender`.
 // Its version, `0.<ABI>.<patch>`, is its own, in ffi/release/std.json, on the std ABI's line.
 declare const brand: unique symbol;
