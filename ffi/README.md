@@ -494,11 +494,9 @@ in the [generation benchmark](../bench/generation/README.md).
   shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
   moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle
   pins a lender that is not `Sync` instead, as its uses and futures may run on other
-  threads: any number of them share the pin, while borrowing the lender directly fails with
-  `STD_STATUS_EXCLUSIVE`, and borrowing it exclusively, moving it out, or closing it with
-  `STD_STATUS_BORROWED`. A use of such a handle while a call on the same thread borrows the
-  lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
-  too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
+  threads: any number of them share the pin, beside shared borrows of the lender on any one
+  thread at a time, as Rust allows, while borrowing the lender exclusively, moving it out,
+  or closing it fails with `STD_STATUS_BORROWED`. Borrowing a lent handle exclusively, or moving it out, fails with
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
@@ -2203,6 +2201,17 @@ consumers, so neither waits on a registry.
   nothing with no module loaded. Separate instances at once run in Workers of their own.
 - **Threads**: none. wasm32 runs Rust on JavaScript's one thread, with no shared memory and
   no atomics, so no check of a value that is not `Send` or `Sync` can fail.
+- **Timers**: kio's, where the facade builds with kio, from 0.7, as moq's crates do. Its host
+  timers wait on a Tokio reactor, which the module never runs, so the module keeps a kio
+  deadline queue of its own, `src/web/clock.rs`, entered once as kio's ambient clock. Each
+  call into the module advances it to the host's clock, so a `sleep`, a `timeout`, or
+  moq-net's accept deadline arms on it whether made in a call or in a future's poll. As the
+  outermost call returns, JavaScript's one `setTimeout` is armed for the queue's earliest
+  deadline, and once it passes calls back in, waking what waits on it; a deadline disarmed,
+  as a cancelled call's is, clears the timer. Within one call, kio's `now` is the instant
+  the outermost call started, and a queue Rust enters and keeps across calls, as
+  `clock::Deadlines::enter` does, is the ambient clock until its guard drops, as it would
+  be natively. Each call pays for the clock's read, about 75 ns on Node 24.
 
 ## Node
 
@@ -2285,7 +2294,7 @@ just ffi shapes   # round-trip every sampled type shape in every language, as th
 just ffi corpus   # census, export, and bind each crate of corpus/crates.txt through a facade, as the nightly does; it runs their build scripts
 just ffi corpus-update  # take corpus/crates.txt afresh from crates.io's top crates, and resolve corpus/Cargo.lock
 just ffi protocol # run longer protocol scripts from more seeds through the C ABI and every binding, as the nightly does
-nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, as the nightly runs it
+nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, and the clock fixture's, as the nightly runs them
 nix develop .#android --command just ffi android  # the Kotlin test, shrunk by R8, under CheckJNI on the Android device adb reaches
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
 nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, and TypeScript on Node over the wasm32 stand-in and over the Node-API addon
