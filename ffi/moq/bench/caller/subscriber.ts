@@ -3,6 +3,7 @@
 // session yet. size.ts roots the module at this bundle's exports, which it can run, and
 // reports subscribe.ts's alone beside them.
 
+import * as std from "@rust2/std";
 import * as moq from "./web/index.ts";
 import * as BroadcastProducer from "./web/BroadcastProducer.ts";
 import * as Driver from "./web/Driver.ts";
@@ -32,10 +33,10 @@ const payload = (g: number, f: number): Uint8Array => Uint8Array.from({ length: 
 export async function run(wasm: Uint8Array, first: (line: string) => void): Promise<string[]> {
 	await moq.load(wasm);
 	const [pubOrigin, originDriving] = origin();
-	const route = ok(OriginProducer.route(pubOrigin, "bench", OriginRouteOptions.default$()), "route");
+	const route = ok(OriginProducer.route(pubOrigin, std.str("bench"), OriginRouteOptions.default$()), "route");
 	const broadcast = OriginRoute.broadcast(route);
 	const info = TrackInfo.withTimescale(TrackInfo.default$(), Timescale.MILLI());
-	const track = some(BroadcastProducer.createTrack(broadcast, "video", info), "createTrack");
+	const track = some(BroadcastProducer.createTrack(broadcast, std.str("video"), info), "createTrack");
 	const write = (g: number): void => {
 		const firstTimestamp = ok(Timestamp.fromMillis(g * 1000), "fromMillis");
 		using group = ok(TrackProducer.appendGroup(track, FrameFrame.new$(firstTimestamp, payload(g, 0))), "appendGroup");

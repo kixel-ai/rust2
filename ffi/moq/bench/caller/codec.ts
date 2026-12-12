@@ -3,6 +3,7 @@
 // catalog; a subscriber on the track reads them back as the wire carries them, a pending
 // receive is cancelled, and the import finishes and is disposed.
 
+import * as std from "@rust2/std";
 import * as moq from "./web/index.ts";
 import * as BroadcastInfo from "./web/BroadcastInfo.ts";
 import * as BroadcastProducer from "./web/BroadcastProducer.ts";
@@ -47,7 +48,7 @@ export async function run(wasm: Uint8Array, first: (line: string) => void): Prom
 	const extra = MuxCatalogConfig.withCatalogExtra(MuxCatalogConfig.default$(), HangCatalogExtra.default$());
 	using catalog = ok(MuxCatalogProducerExtra.new$(broadcast, extra), "MuxCatalogProducerExtra.new");
 	const reserved = MuxCatalogProducerExtra.reserve(catalog);
-	const track = some(BroadcastProducer.createTrack(broadcast, "audio", MuxCatalogReservedExtra.trackInfo(reserved, 1)), "createTrack");
+	const track = some(BroadcastProducer.createTrack(broadcast, std.str("audio"), MuxCatalogReservedExtra.trackInfo(reserved, 1)), "createTrack");
 	using subscriber = TrackProducer.subscribe(track, undefined);
 	// The importer takes the track.
 	const importer = ok(MuxCodecOpusImport.newExtra(track, reserved, config), "MuxCodecOpusImport.new");
@@ -56,7 +57,7 @@ export async function run(wasm: Uint8Array, first: (line: string) => void): Prom
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
 			// Less its wall clock's anchor, which differs run to run.
-			const { sync: _, ...rest } = JSON.parse(ok(HangCatalogExtra.toJson(lent), "toJson"));
+			const { sync: _, ...rest } = JSON.parse(String(ok(HangCatalogExtra.toJson(lent), "toJson")));
 			lines.push(`catalog: ${JSON.stringify(rest)}`);
 		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",

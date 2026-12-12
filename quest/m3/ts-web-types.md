@@ -14,11 +14,10 @@ equivalent. Reject per-consumer bindings and private implementation substitutes.
 
 Put `rust2-web` under `nightly/ts/web/` in rust2, beside the translator and its browser
 tests. Start with a safe Rust surface over `web-sys`'s `EncodedVideoChunk`.
-Reuse the [wasm-bindgen import lowering](/quest/m2/ts-wasm-bindgen.md) for
+Reuse the [wasm-bindgen import lowering](/nightly/ts/src/lower/bindgen/mod.rs) for
 the JS constructor, getters and `copyTo`. Keep checks and conversions in Rust.
 Do not add a second import parser, a codec implementation or a moq dependency.
-The existing web-codecs quest still owns translating its encoder and decoder
-wrappers from source.
+web-codecs' own encoder and decoder wrappers already translate from source.
 
 Exercise a caller in the [encoder fixture](/nightly/ts/fixtures/encoder/Cargo.toml)
 using the same scripted chunks in translated JS and Rust via wasm-bindgen.

@@ -3614,7 +3614,12 @@ def android_manifest(namespace):
 
 
 def android_jar():
-    """The android.jar of the SDK the Kotlin classes compile against."""
+    """The android.jar of the SDK the Kotlin classes compile against: the one ANDROID_JAR
+    names, as the dev shell fetches it, else the SDK's at ANDROID_HOME."""
+    if jar := os.environ.get("ANDROID_JAR"):
+        if not Path(jar).is_file():
+            raise SystemExit(f"ANDROID_JAR names {jar}, which is no file")
+        return Path(jar)
     sdk = os.environ.get("ANDROID_HOME")
     if not sdk:
         raise SystemExit("compiling Kotlin classes needs the Android SDK: set ANDROID_HOME")

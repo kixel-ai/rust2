@@ -169,6 +169,8 @@ impl Drop for Here {
 		if let Some(thread) = self.0.take() {
 			thread.exit();
 		}
+		// After what was queued ran, as that may use the borrows that stay on this thread.
+		super::exit_thread();
 	}
 }
 
@@ -271,6 +273,12 @@ impl Thread {
 			_ => false,
 		})
 		.unwrap_or(false)
+	}
+
+	/// Have this thread's record drop in its thread locals' teardown, so its id is marked
+	/// exited then.
+	pub(crate) fn watch_exit() {
+		let _ = HERE.try_with(|_| ());
 	}
 
 	/// Whether this is its thread.
