@@ -13,8 +13,4 @@ Amended 2026-12-11 (maintainer, `/quest-plan` and PR #1602 review in `rust2`): â
 
 - `ffi/py` (`rust2-py`) reads the API through `rust2-ir` and uses `rust2-c` for the generated `crate::{c_name}` glue functions ordinary Python methods call, while owning the CPython extension adapter (`ffi/runtime/python.rs` moved into `ffi/py`), `.py`/`.pyi` bindings, and Python language/moq tests.
 - `ffi/kt` (`rust2-kt`) reads the API through `rust2-ir` and uses `rust2-c` for generated C layouts that JNI conversions rely on, while owning the JNI adapter (`ffi/runtime/jni.rs` moved into `ffi/kt`), Kotlin bindings, ProGuard rules, and Kotlin language/moq tests.
-- Both crates compile on stable Rust with zero `rustc_private`, run as libraries the `rust2-ffi` orchestrator calls (standalone binaries and the extract-to-umbrella handoff are [js-bindings](/quest/m1/ffi-split/js-bindings.md)'s to decide, per the 2026-12-12 revision of [c-and-c-bindings](/quest/m1/ffi-split/c-and-c-bindings.md)), and pass all existing differential and surface tests.
-
-## Required
-
-- [Extract stable rust2-c and split C-ABI backends](/quest/m1/ffi-split/c-and-c-bindings.md) - provides stable `rust2-c` glue functions and C layouts used by Python and JNI adapters
+- Both crates compile on stable Rust with zero `rustc_private`, run as libraries the `rust2-ffi` orchestrator calls (standalone binaries and the extract-to-umbrella handoff are [js-bindings](/quest/m1/ffi-split/js-bindings.md)'s to decide, per the 2026-12-12 revision of the C-ABI split in PR #1673), and pass all existing differential and surface tests.
