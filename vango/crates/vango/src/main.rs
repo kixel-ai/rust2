@@ -2,6 +2,7 @@
 
 mod cache;
 mod config;
+mod dedup;
 mod exec;
 mod feature;
 mod harness;
@@ -126,6 +127,8 @@ pub struct Session {
 	pub workspace: Workspace,
 	pub config: Config,
 	pub toolchain: Toolchain,
+	/// The driver that compiles libraries' unit tests over the libraries, when one matches the toolchain.
+	pub driver: Option<dedup::Driver>,
 	pub graph: Graph,
 	pub profile_dir: String,
 	pub jobs: usize,
@@ -232,14 +235,25 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		command == UnitCommand::Test,
 	)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
-	let options = unit::Options {
-		command,
-		release: common.release,
-		cross: toolchain.target.is_some(),
-		// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
-		abort_tests: config.panic_abort_tests && toolchain.unstable,
+	let build = |overlay: &std::collections::HashSet<crate::package::PackageId>| {
+		let options = unit::Options {
+			command,
+			release: common.release,
+			cross: toolchain.target.is_some(),
+			// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
+			abort_tests: config.panic_abort_tests && toolchain.unstable,
+			overlay,
+		};
+		unit::build(&workspace, &resolved, &profiles, &options, &roots)
 	};
-	let graph = unit::build(&workspace, &resolved, &profiles, &options, &roots)?;
+	let mut graph = build(&Default::default())?;
+	let driver = dedup::Driver::find(&toolchain)?;
+	if driver.is_some() {
+		let overlay = dedup::overlays(&workspace, &graph);
+		if !overlay.is_empty() {
+			graph = build(&overlay)?;
+		}
+	}
 	let profile_dir = graph
 		.units
 		.first()
@@ -253,6 +267,7 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		workspace,
 		config,
 		toolchain,
+		driver,
 		graph,
 		profile_dir,
 		jobs,

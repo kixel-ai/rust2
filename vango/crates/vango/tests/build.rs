@@ -763,6 +763,99 @@ fn refused_commit_keeps_the_local_result() {
 	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (1, 0, 0));
 }
 
+/// A `vango-driver` stand-in: it logs each mode it runs in and compiles as stock rustc would,
+/// a `test` without the library, and refuses every overlay under `STUB_REFUSE`. Under
+/// `STUB_OLD` it names another compiler.
+const STUB: &str = r#"
+use std::io::Write;
+use std::process::{Command, exit};
+
+fn main() {
+	let mut args: Vec<String> = std::env::args().skip(1).collect();
+	if args == ["-vV"] && std::env::var_os("STUB_OLD").is_some() {
+		println!("rustc 0.0.0");
+		return;
+	}
+	let log = |mode: &str| {
+		let dir = std::env::current_exe().unwrap().parent().unwrap().to_owned();
+		let mut file = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("modes")).unwrap();
+		writeln!(file, "{mode}").unwrap();
+	};
+	match args.first().map(String::as_str) {
+		Some("lib") => {
+			args.remove(0);
+			log("lib");
+		}
+		Some("test") => {
+			args.remove(0);
+			if std::env::var_os("STUB_REFUSE").is_some() {
+				eprintln!("vango-driver: refused: the stub refuses");
+				exit(3);
+			}
+			log("test");
+			let lib = args.iter().position(|arg| arg.starts_with("__vango_lib=")).unwrap();
+			args.drain(lib - 1..=lib);
+		}
+		_ => {}
+	}
+	exit(Command::new("rustc").args(&args).status().unwrap().code().unwrap_or(1));
+}
+"#;
+
+/// `vango test -p app` with the stub on `PATH` and `vars` set, on a fresh daemon: the modes the
+/// stub ran in, and vango's stderr.
+fn with_stub(vars: &[&str]) -> (String, String) {
+	let harness = Harness::new();
+	let bin = harness._dir.path().join("driver");
+	fs::create_dir_all(&bin).unwrap();
+	fs::write(bin.join("stub.rs"), STUB).unwrap();
+	let exe = bin.join(format!("vango-driver{}", std::env::consts::EXE_SUFFIX));
+	let status = Command::new("rustc")
+		.arg("--edition=2024")
+		.arg(bin.join("stub.rs"))
+		.arg("-o")
+		.arg(&exe)
+		.status()
+		.unwrap();
+	assert!(status.success());
+	let path = std::env::join_paths(
+		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+	)
+	.unwrap();
+	let mut command = harness.command(&["test", "-p", "app", "-v"]);
+	command.env("PATH", &path);
+	for var in vars {
+		command.env(var, "1");
+	}
+	let output = command.output().unwrap();
+	let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+	assert!(output.status.success(), "{stderr}");
+	assert!(String::from_utf8_lossy(&output.stdout).contains("test test::doubles ... ok"));
+	(fs::read_to_string(bin.join("modes")).unwrap_or_default(), stderr)
+}
+
+#[test]
+fn a_matching_driver_compiles_unit_tests_over_the_lib() {
+	let count = |modes: &str, mode: &str| modes.lines().filter(|line| *line == mode).count();
+
+	// Every member lib compiles through the driver, and app's unit tests, whose lib its
+	// integration test links anyway, over it.
+	let (modes, _) = with_stub(&[]);
+	assert!(count(&modes, "lib") > 1, "{modes}");
+	assert_eq!(count(&modes, "test"), 1, "{modes}");
+
+	// A driver of another compiler never runs.
+	assert_eq!(with_stub(&["STUB_OLD"]).0, "");
+
+	// A refused overlay compiles with stock `--test` in the same action.
+	let (modes, stderr) = with_stub(&["STUB_REFUSE"]);
+	assert_eq!(count(&modes, "test"), 0, "{modes}");
+	assert!(
+		stderr.contains("fell back to `--test`: vango-driver: refused: the stub refuses"),
+		"{stderr}"
+	);
+}
+
 /// The `clippy-driver` beside the toolchain running the tests.
 fn clippy_driver() -> std::ffi::OsString {
 	std::env::var_os("RUSTC_WORKSPACE_WRAPPER").unwrap_or_else(|| "clippy-driver".into())

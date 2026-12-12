@@ -20,6 +20,7 @@ use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher,
 use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
+	dedup::{self, Overlay},
 	layout::{Layouts, crate_name},
 	link::{self, Launch},
 	process,
@@ -354,12 +355,17 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let layout = context.layouts.get(unit.kind);
 	let out_dir = layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
+	let driven = session
+		.driver
+		.as_ref()
+		.and_then(|driver| Some((driver, dedup::overlay(&session.workspace, unit)?)));
 	let mut extra = vec![context.toolchain];
+	extra.extend(driven.map(|(driver, _)| driver.digest));
 	// Only the members clippy wraps key on its release and config, so dependencies stay shared with plain
 	// builds. The key covers the plain rustc command, not the driver's path, so hosts share results.
-	let driver = rustc::lint_driver(session, unit);
-	if let Some(driver) = driver {
-		extra.push(cache::digest_of(driver.version.as_bytes()));
+	let lint = rustc::lint_driver(session, unit);
+	if let Some(lint) = lint {
+		extra.push(cache::digest_of(lint.version.as_bytes()));
 		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
 		extra.push(clippy_config(&invocation, package_dir)?);
 	}
@@ -378,7 +384,9 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		}
 		(true, None) => Ambient::Script,
 	};
-	let key = inputs.invocation("rustc", &invocation, &ambient(scope), &extra)?;
+	// Keyed by the stock invocation and the driver's contents, so worktrees with their own driver builds share results.
+	let kind = driven.map_or("rustc", |(_, overlay)| overlay.kind());
+	let key = inputs.invocation(kind, &invocation, &ambient(scope), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
 	let stamp = layout.stamp(meta);
 
@@ -395,6 +403,8 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	}
 	// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
 	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
+	// The driver's `.vango` library file shares the stock compile's name, which would
+	// otherwise collect it.
 	let suffix = format!("-{meta}");
 	let sidecar = format!("{suffix}.");
 	let executable = session
@@ -408,7 +418,10 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		// writes the executable rustc would have, which must not join this compile's outputs.
 		if let Some(name) = name.to_str()
 			&& ((name.contains(&sidecar)
-				&& (name.ends_with(".rcgu.o") || name.ends_with(".rcgu.dwo") || name.contains(".vlink.")))
+				&& (name.ends_with(".rcgu.o")
+					|| name.ends_with(".rcgu.dwo")
+					|| name.contains(".vlink.")
+					|| name.ends_with(".vango")))
 				|| (unit.mode == Mode::Test && name == executable))
 		{
 			fs::remove_file(entry.path())?;
@@ -431,9 +444,35 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 
 	let _token = context.token()?;
 	let started = SystemTime::now();
-	let finished = match driver {
-		Some(driver) => process::run(&rustc::wrap(&invocation, driver)?, &context.jobserver, render)?,
-		None => process::run(&invocation, &context.jobserver, render)?,
+	let finished = match driven {
+		None => match lint {
+			Some(lint) => process::run(&rustc::wrap(&invocation, lint)?, &context.jobserver, render)?,
+			None => process::run(&invocation, &context.jobserver, render)?,
+		},
+		Some((driver, Overlay::Lib)) => {
+			process::run(&driver.wrap(Overlay::Lib, &invocation), &context.jobserver, render)?
+		}
+		Some((driver, Overlay::Test)) => {
+			// Hold the overlay's diagnostics until it succeeds, so a fallback reports only its own.
+			let overlay = process::run(&driver.wrap(Overlay::Test, &invocation), &context.jobserver, |_| {})?;
+			if overlay.status.success() {
+				for line in String::from_utf8_lossy(&overlay.stderr).lines() {
+					render(line);
+				}
+				overlay
+			} else {
+				if session.verbose {
+					eprintln!(
+						"vango: {} fell back to `--test`: {}",
+						describe(session, unit),
+						dedup::reason(&overlay.stderr)
+					);
+				}
+				let mut stock = process::run(&dedup::stock(&invocation), &context.jobserver, render)?;
+				stock.cpu_time += overlay.cpu_time;
+				stock
+			}
+		}
 	};
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);

@@ -1,6 +1,6 @@
 //! The explicit DAG of compile and build-script actions, built as Cargo builds its unit graph.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::package::{CrateType, PackageId, Target, TargetKind};
 use anyhow::{Context, Result, bail};
@@ -123,10 +123,12 @@ struct Builder<'a> {
 	abort_tests: bool,
 	units: Vec<Unit>,
 	interned: HashMap<Key, usize>,
+	/// The packages whose lib's unit tests compile as an overlay over the lib.
+	overlay: &'a HashSet<PackageId>,
 }
 
 /// What graph [`build`] makes.
-pub struct Options {
+pub struct Options<'a> {
 	pub command: Command,
 	pub release: bool,
 	/// `--target`: keep host units apart from target units.
@@ -134,6 +136,8 @@ pub struct Options {
 	/// Tests keep a `panic = "abort"` profile, so `build`, `check`, and `test` share one abort graph,
 	/// as Cargo's `-Z panic-abort-tests`.
 	pub abort_tests: bool,
+	/// The packages whose lib's unit tests compile as an overlay over the lib.
+	pub overlay: &'a HashSet<PackageId>,
 }
 
 /// Build the graph for `options` over `roots`.
@@ -149,6 +153,7 @@ pub fn build(
 		release,
 		cross,
 		abort_tests,
+		overlay,
 	} = options;
 	let profile = match (command, release) {
 		(Command::Test, false) => "test",
@@ -163,6 +168,7 @@ pub fn build(
 		abort_tests,
 		units: Vec::new(),
 		interned: HashMap::new(),
+		overlay,
 	};
 	let mut root_units = Vec::new();
 	for id in roots {
@@ -392,6 +398,13 @@ impl Builder<'_> {
 			deps.push(Dep {
 				unit,
 				extern_name: Some(lib.name.replace('-', "_")),
+			});
+		} else if mode == Mode::Test && is_lib(target) && self.overlay.contains(id) {
+			// The lib's unit tests compile as an overlay over the lib itself.
+			let unit = self.unit(id, target, Mode::Build, for_, dep_panic_ok)?;
+			deps.push(Dep {
+				unit,
+				extern_name: Some(crate::dedup::LIB.to_owned()),
 			});
 		}
 		// Integration tests and benches find the package's binaries through `CARGO_BIN_EXE_<name>`.
