@@ -16,7 +16,7 @@ use crate::git;
 use crate::index::{self, Index};
 use crate::solve::{self, Input, Level};
 use crate::units::{self, Flow};
-use crate::workspace::{Ceiling, Workspace};
+use crate::workspace::{Ceiling, Crate, Workspace};
 
 /// The release plan, as `plan --json` prints it.
 #[derive(Debug, Serialize, Deserialize)]
@@ -194,13 +194,22 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 		&published,
 	)?;
 
-	// Each crate's comparison and git history is independent too.
+	// The git reads every crate's comparison shares, made once for them all.
+	let compared: Vec<(&Crate, &Version)> = crates
+		.iter()
+		.zip(&entries)
+		.filter(|(krate, _)| baselines.crates.contains_key(&krate.name))
+		.filter_map(|(krate, entries)| Some((*krate, &index::latest(entries)?.vers)))
+		.collect();
+	let history = repo.history(&compared)?;
+
+	// Each crate's comparison is independent too.
 	let found: Vec<Result<Found>> = std::thread::scope(|scope| {
 		let handles: Vec<_> = crates
 			.iter()
 			.zip(entries)
 			.map(|(krate, entries)| {
-				let (repo, baselines) = (&repo, &baselines);
+				let (repo, baselines, history) = (&repo, &baselines, &history);
 				scope.spawn(move || -> Result<_> {
 					let (Some(latest), Some(baseline)) = (index::latest(&entries), baselines.crates.get(&krate.name))
 					else {
@@ -213,7 +222,7 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 						.map(|c| c.dir.as_path())
 						.collect();
 					let changes = repo
-						.changes(krate, &nested, &latest.vers, baseline)
+						.changes(history, krate, &nested, &latest.vers, baseline)
 						.with_context(|| format!("detecting changes in {}", krate.name))?;
 					Ok((entries, changes))
 				})

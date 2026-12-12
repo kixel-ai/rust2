@@ -2,10 +2,11 @@
 //! which commits since then carry breaking markers or name their pull request.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
 use std::path::{Component, Path};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
@@ -77,6 +78,45 @@ pub struct Repo<'a> {
 	pub workspace: &'a Path,
 }
 
+/// The git reads every crate's detection shares, each made once for the whole workspace rather
+/// than once per crate: crates published from one commit share its diff and history.
+pub struct History {
+	/// Each `<crate>-v<version>` tag's commit, or none where the tag is missing.
+	tags: BTreeMap<String, Option<String>>,
+	/// Untracked files no `.gitignore` excludes, under any crate's pathspecs.
+	untracked: Vec<String>,
+	/// What changed since each baseline commit.
+	since: BTreeMap<String, Since>,
+}
+
+/// What changed since one baseline commit.
+struct Since {
+	/// Files the working tree changed since it, under the pathspecs of every crate on it.
+	touched: Vec<String>,
+	/// `git log` of every commit since it, as [`log_records`] reads.
+	log: Vec<u8>,
+}
+
+impl History {
+	/// The commit `name`'s tag for `version` names.
+	fn base(&self, name: &str, version: &Version) -> Result<&str> {
+		let tag = tag(name, version);
+		self.tags.get(&tag).and_then(Option::as_deref).with_context(|| {
+			format!(
+				"{name} {version} is on crates.io but tag {tag} is missing: fetch tags, or tag the commit it was published from"
+			)
+		})
+	}
+}
+
+/// An object `git cat-file` found.
+struct Object {
+	id: String,
+	kind: String,
+	/// Its contents, when asked for.
+	data: Vec<u8>,
+}
+
 impl Repo<'_> {
 	fn git(&self, args: &[&str]) -> Result<String> {
 		String::from_utf8(self.git_bytes(args)?).context("git printed non-UTF-8")
@@ -101,42 +141,175 @@ impl Repo<'_> {
 		Ok(output.stdout)
 	}
 
+	/// Look up every one of `objects`, such as `rev:path`, in one `git cat-file`, with each
+	/// one's contents when `contents` is set; none where it does not resolve, as for a path a
+	/// revision lacks or a root commit's parent.
+	fn cat_file(&self, objects: &[String], contents: bool) -> Result<Vec<Option<Object>>> {
+		let mut input = Vec::new();
+		for object in objects {
+			ensure!(!object.contains('\n'), "git cannot look up {object:?}");
+			input.extend_from_slice(object.as_bytes());
+			input.push(b'\n');
+		}
+		let mut child = Command::new("git")
+			.arg("-C")
+			.arg(self.root)
+			.args(["cat-file", if contents { "--batch" } else { "--batch-check" }])
+			.stdin(Stdio::piped())
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped())
+			.spawn()
+			.context("running git cat-file")?;
+		let mut stdin = child.stdin.take().expect("stdin is piped");
+		// Written alongside the read, so neither side fills a pipe the other waits on.
+		let writer = std::thread::spawn(move || stdin.write_all(&input));
+		let output = child.wait_with_output().context("running git cat-file")?;
+		ensure!(
+			output.status.success(),
+			"git cat-file failed:\n{}",
+			String::from_utf8_lossy(&output.stderr)
+		);
+		writer
+			.join()
+			.expect("the git cat-file writer panicked")
+			.context("writing to git cat-file")?;
+		let mut rest = output.stdout.as_slice();
+		let mut found = Vec::with_capacity(objects.len());
+		for object in objects {
+			let end = rest
+				.iter()
+				.position(|&b| b == b'\n')
+				.context("truncated git cat-file output")?;
+			let header = std::str::from_utf8(&rest[..end]).context("git cat-file printed non-UTF-8")?;
+			rest = &rest[end + 1..];
+			if header.strip_prefix(object.as_str()) == Some(" missing") {
+				found.push(None);
+				continue;
+			}
+			let fields: Vec<&str> = header.split(' ').collect();
+			let [id, kind, size] = fields[..] else {
+				bail!("git cat-file could not look up {object}: {header}");
+			};
+			let mut data = Vec::new();
+			if contents {
+				let size: usize = size.parse().context("git cat-file printed a bad size")?;
+				ensure!(rest.get(size) == Some(&b'\n'), "truncated git cat-file output");
+				data = rest[..size].to_vec();
+				rest = &rest[size + 1..];
+			}
+			found.push(Some(Object {
+				id: id.to_string(),
+				kind: kind.to_string(),
+				data,
+			}));
+		}
+		Ok(found)
+	}
+
 	/// A file at `rev`, or none if it did not exist there.
 	fn show(&self, rev: &str, path: &str) -> Result<Option<String>> {
-		if !self.exists(rev, path)? {
+		let object = format!("{rev}:{path}");
+		let Some(found) = self.cat_file(std::slice::from_ref(&object), true)?.pop().flatten() else {
 			return Ok(None);
-		}
-		self.git(&["show", &format!("{rev}:{path}")]).map(Some)
+		};
+		ensure!(found.kind == "blob", "{object} is a {}, not a file", found.kind);
+		String::from_utf8(found.data)
+			.with_context(|| format!("{object} is not UTF-8"))
+			.map(Some)
 	}
 
 	/// Whether `path` exists at `rev`; a revision that does not resolve, such as a root
 	/// commit's parent, holds nothing.
 	fn exists(&self, rev: &str, path: &str) -> Result<bool> {
-		let status = Command::new("git")
-			.arg("-C")
-			.arg(self.root)
-			.args(["cat-file", "-e", &format!("{rev}:{path}")])
-			// A missing path is an answer here, not an error to print.
-			.stderr(std::process::Stdio::null())
-			.status()
-			.context("running git")?;
-		Ok(status.success())
+		Ok(self
+			.cat_file(&[format!("{rev}:{path}")], false)?
+			.pop()
+			.flatten()
+			.is_some())
 	}
 
-	/// The commit `<crate>-v<version>` tags.
-	fn tag(&self, name: &str, version: &Version) -> Result<String> {
-		let tag = format!("{name}-v{version}");
-		let output = Command::new("git")
-			.arg("-C")
-			.arg(self.root)
-			.args(["rev-parse", "-q", "--verify", &format!("refs/tags/{tag}^{{commit}}")])
-			.output()
-			.context("running git")?;
-		ensure!(
-			output.status.success(),
-			"{name} {version} is on crates.io but tag {tag} is missing: fetch tags, or tag the commit it was published from"
-		);
-		Ok(String::from_utf8(output.stdout)?.trim().to_string())
+	/// Read what detecting changes in each of `crates`, at its published version, shares: every
+	/// tag with one `git cat-file`, untracked files with one `git ls-files`, and per distinct
+	/// baseline commit one `git diff` and one `git log`, those run at once.
+	pub fn history(&self, crates: &[(&Crate, &Version)]) -> Result<History> {
+		let tags: Vec<String> = crates
+			.iter()
+			.map(|(krate, version)| tag(&krate.name, version))
+			.collect();
+		let peeled: Vec<String> = tags.iter().map(|t| format!("refs/tags/{t}^{{commit}}")).collect();
+		let commits: Vec<Option<String>> = self
+			.cat_file(&peeled, false)?
+			.into_iter()
+			.map(|found| found.map(|o| o.id))
+			.collect();
+		let mut everywhere = BTreeSet::new();
+		let mut by_base: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+		for ((krate, _), commit) in crates.iter().zip(&commits) {
+			let specs = specs(&relative(self.root, &krate.dir)?);
+			if let Some(commit) = commit {
+				by_base.entry(commit).or_default().extend(specs.iter().cloned());
+			}
+			everywhere.extend(specs);
+		}
+		let (untracked, since) = std::thread::scope(|scope| {
+			let untracked = scope.spawn(|| -> Result<Vec<String>> {
+				// No pathspec at all would list the whole repository.
+				if everywhere.is_empty() {
+					return Ok(Vec::new());
+				}
+				let args = ["ls-files", "--others", "--exclude-standard", "--"]
+					.into_iter()
+					.chain(everywhere.iter().map(String::as_str));
+				Ok(self
+					.git(&args.collect::<Vec<_>>())?
+					.lines()
+					.map(str::to_string)
+					.collect())
+			});
+			let since: Vec<_> = by_base
+				.iter()
+				.map(|(base, specs)| {
+					scope.spawn(move || -> Result<(String, Since)> {
+						let diff = ["diff", "--name-only", "--no-renames", base, "--"]
+							.into_iter()
+							.chain(specs.iter().map(String::as_str));
+						let touched = self
+							.git(&diff.collect::<Vec<_>>())?
+							.lines()
+							.map(str::to_string)
+							.collect();
+						let range = format!("{base}..HEAD");
+						// Every commit in the range, a merge diffed against its first parent: a
+						// pathspec would let Git's history simplification drop a merge whose files
+						// came unchanged from one parent, and with it a `BREAKING CHANGE:` only that
+						// merge's message carries.
+						let log = self.git_bytes(&[
+							"log",
+							"--no-renames",
+							"--diff-merges=first-parent",
+							// Signature checks print outside the NUL-delimited records.
+							"--no-show-signature",
+							"--format=%x00%H%x00%s%x00%b",
+							"--name-only",
+							"-z",
+							&range,
+						])?;
+						Ok((base.to_string(), Since { touched, log }))
+					})
+				})
+				.collect();
+			let untracked = untracked.join().expect("a git thread panicked")?;
+			let since = since
+				.into_iter()
+				.map(|h| h.join().expect("a git thread panicked"))
+				.collect::<Result<BTreeMap<_, _>>>()?;
+			anyhow::Ok((untracked, since))
+		})?;
+		Ok(History {
+			tags: tags.into_iter().zip(commits).collect(),
+			untracked,
+			since,
+		})
 	}
 
 	/// The files `cargo package` would ship of `krate`, relative to it.
@@ -177,11 +350,19 @@ impl Repo<'_> {
 			.collect())
 	}
 
-	/// Detect what changed in `krate` since `baseline`, published at `version`.
-	pub fn changes(&self, krate: &Crate, nested: &[&Path], version: &Version, baseline: &Baseline) -> Result<Changes> {
-		let base = self.tag(&krate.name, version)?;
+	/// Detect what changed in `krate` since `baseline`, published at `version`, from the
+	/// `history` read for it.
+	pub fn changes(
+		&self,
+		history: &History,
+		krate: &Crate,
+		nested: &[&Path],
+		version: &Version,
+		baseline: &Baseline,
+	) -> Result<Changes> {
+		let base = history.base(&krate.name, version)?;
+		let since = &history.since[base];
 		let dir = relative(self.root, &krate.dir)?;
-		let spec = if dir.is_empty() { ".".to_string() } else { dir.clone() };
 		// Where the crate lived when it shipped, as Cargo recorded it, so commits from before a
 		// move still count.
 		let shipped_from = path_in_vcs(&baseline.dir)?.filter(|old| *old != dir);
@@ -219,18 +400,14 @@ impl Repo<'_> {
 		// The set of shipped files moves only with a new file, or an edit to the manifest or a
 		// `.gitignore` in or above the crate that widens or narrows it: only then does listing
 		// the package pay off.
-		let above = ignores_above(&dir);
-		let specs = std::iter::once(spec.as_str()).chain(above.iter().map(String::as_str));
-		let diff: Vec<&str> = ["diff", "--name-only", "--no-renames", &base, "--"]
-			.into_iter()
-			.chain(specs.clone())
+		let specs = specs(&dir);
+		let touched: Vec<&str> = since
+			.touched
+			.iter()
+			.chain(&history.untracked)
+			.map(String::as_str)
+			.filter(|path| specs.iter().any(|spec| matches(spec, path)))
 			.collect();
-		let untracked: Vec<&str> = ["ls-files", "--others", "--exclude-standard", "--"]
-			.into_iter()
-			.chain(specs)
-			.collect();
-		let mut touched: Vec<String> = self.git(&diff)?.lines().map(str::to_string).collect();
-		touched.extend(self.git(&untracked)?.lines().map(str::to_string));
 		let manifest = manifest_path(&dir);
 		let root = manifest_path(&relative(self.root, self.workspace)?);
 		let current = inherited(&std::fs::read_to_string(krate.dir.join("Cargo.toml"))?)?;
@@ -238,7 +415,7 @@ impl Repo<'_> {
 		let packaging = ["include", "exclude"].map(|key| Field::Package(key.into()));
 		let inherited_packaging = root != manifest && packaging.iter().any(|f| current.covers(f)) && {
 			let now = workspace_fields(&std::fs::read_to_string(self.root.join(&root))?)?;
-			let then = workspace_fields(&self.show(&base, &root)?.unwrap_or_default())?;
+			let then = workspace_fields(&self.show(base, &root)?.unwrap_or_default())?;
 			packaging.iter().any(|f| current.covers(f) && now.get(f) != then.get(f))
 		};
 		let relist = inherited_packaging
@@ -275,21 +452,6 @@ impl Repo<'_> {
 		// breaking commit, over-reporting a break rather than missing one.
 		let follow_root = root != manifest && !differ.is_empty();
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
-		let range = format!("{base}..HEAD");
-		// Every commit in the range, a merge diffed against its first parent: a pathspec would let
-		// Git's history simplification drop a merge whose files came unchanged from one parent,
-		// and with it a `BREAKING CHANGE:` only that merge's message carries.
-		let log = self.git_bytes(&[
-			"log",
-			"--no-renames",
-			"--diff-merges=first-parent",
-			// Signature checks print outside the NUL-delimited records.
-			"--no-show-signature",
-			"--format=%x00%H%x00%s%x00%b",
-			"--name-only",
-			"-z",
-			&range,
-		])?;
 		// Whether a path could be the crate's in any of its directories, compared as bytes so a
 		// non-UTF-8 name elsewhere in the repository never matters.
 		let homes: Vec<&str> = std::iter::once(dir.as_str()).chain(shipped_from.as_deref()).collect();
@@ -306,7 +468,7 @@ impl Repo<'_> {
 			subject,
 			body,
 			paths,
-		} in log_records(&log)?
+		} in log_records(&since.log)?
 		{
 			// A path Cargo could ship is UTF-8, so a lossy name matches nothing shipped.
 			let paths: Vec<String> = paths
@@ -587,6 +749,26 @@ fn ours_in(at: &str, nested: &[String], path: &str) -> Option<String> {
 	(!inner.is_empty() && !in_nested).then(|| inner.to_string())
 }
 
+/// The pathspecs, relative to the repository, of what can move the crate in `dir`'s shipped
+/// files: the crate itself, and each `.gitignore` above it.
+fn specs(dir: &str) -> Vec<String> {
+	let own = if dir.is_empty() {
+		".".to_string()
+	} else {
+		dir.to_string()
+	};
+	std::iter::once(own).chain(ignores_above(dir)).collect()
+}
+
+/// Whether a literal pathspec from [`specs`] matches `path`: `.` matches everything, and any
+/// other the path itself and everything under it, as Git matches a pathspec without wildcards.
+fn matches(spec: &str, path: &str) -> bool {
+	spec == "."
+		|| path
+			.strip_prefix(spec)
+			.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// The `.gitignore` files strictly above the crate directory `dir`, which `cargo package` also
 /// reads.
 fn ignores_above(dir: &str) -> Vec<String> {
@@ -864,6 +1046,11 @@ fn normalize(from: &str, path: &str) -> Option<String> {
 	Some(parts.join("/"))
 }
 
+/// The tag that marks where `name` at `version` was published from.
+fn tag(name: &str, version: &Version) -> String {
+	format!("{name}-v{version}")
+}
+
 /// The manifest in `dir`, both relative to the repository.
 fn manifest_path(dir: &str) -> String {
 	if dir.is_empty() {
@@ -1114,194 +1301,4 @@ fn cfg(target: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn code_paths() {
-		for path in [
-			"src/lib.rs",
-			"build.rs",
-			"src/bin/x.rs",
-			"assets/table.bin",
-			"Cargo.toml",
-		] {
-			assert!(code(path), "{path}");
-		}
-		for path in [
-			"README.md",
-			"CHANGELOG.md",
-			"MIGRATE.md",
-			"docs/guide.md",
-			"tests/a.rs",
-			"benches/b.rs",
-			"examples/e.rs",
-			"Cargo.lock",
-			"README",
-		] {
-			assert!(!code(path), "{path}");
-		}
-	}
-
-	#[test]
-	fn breaking_markers() {
-		assert!(breaking("feat!: drop the old API (#12)", ""));
-		assert!(breaking("fix(moq-lite)!: rename Track", ""));
-		assert!(breaking(
-			"chore: tidy",
-			"Some text.\n\nBREAKING CHANGE: Track is now Stream"
-		));
-		assert!(!breaking("feat: add a thing!", ""));
-		assert!(!breaking("fix(scope: oops)!: x", ""));
-		assert!(!breaking("Revert \"feat!: x\"", ""));
-		assert!(!breaking(
-			"docs: mention BREAKING CHANGE: in prose",
-			"see BREAKING CHANGE: below"
-		));
-	}
-
-	#[test]
-	fn cfg_spellings_match() {
-		assert_eq!(cfg(r#"cfg(target_os = "macos")"#), cfg(r#"cfg(target_os="macos")"#));
-		assert_eq!(
-			cfg(r#"cfg(all(unix, not(target_os = "a b")))"#),
-			r#"cfg(all(unix,not(target_os="a b")))"#
-		);
-	}
-
-	#[test]
-	fn pr_numbers() {
-		assert_eq!(
-			pr("fix(relay): keep test relays off process signals (#6986)"),
-			Some(6986)
-		);
-		assert_eq!(pr("fix: no number"), None);
-		assert_eq!(pr("fix: (#x)"), None);
-	}
-
-	#[test]
-	fn workspace_fields_read_as_cargo_does() {
-		let fields = |root: &str| workspace_fields(root).unwrap();
-		let dep = |root: &str| fields(root)[&Field::Dep("axum".into())].clone();
-		// Omitted and explicit `default-features = true` are one value, as are `_` and `-`
-		// keys, and equivalent requirements.
-		assert_eq!(
-			dep("[workspace.dependencies]\naxum = \"0.8\"\n"),
-			dep("[workspace.dependencies]\naxum = { version = \"^0.8\", default-features = true }\n")
-		);
-		assert_eq!(
-			dep("[workspace.dependencies]\naxum = { version = \"0.8\", default_features = false }\n"),
-			dep("[workspace.dependencies]\naxum = { version = \"0.8\", default-features = false }\n")
-		);
-		assert_ne!(
-			dep("[workspace.dependencies]\naxum = \"0.8\"\n"),
-			dep("[workspace.dependencies]\naxum = { version = \"0.8\", default-features = false }\n")
-		);
-		assert_eq!(
-			fields("[workspace.package]\nrust_version = \"1.85\"\n")
-				.keys()
-				.collect::<Vec<_>>(),
-			[&Field::Package("rust-version".into())]
-		);
-	}
-
-	#[test]
-	fn requirements_compare_as_ranges() {
-		let r = |req: &str| range(&VersionReq::parse(req).unwrap());
-		assert_eq!(r("0.1"), r("^0.1.0"));
-		assert_eq!(r("0.1"), r("~0.1"));
-		assert_eq!(r("0.1"), r(">=0.1.0, <0.2.0"));
-		assert_eq!(r("0.1"), r("0.1.*"));
-		assert_eq!(r("=1.2"), r("~1.2.0"));
-		assert_eq!(r("1"), r(">=1.0.0, <2"));
-		assert_eq!(r("0.0.3"), r("=0.0.3"));
-		assert_eq!(r("<=1.2"), r("<1.3.0"));
-		assert_eq!(r(">1.2"), r(">=1.3.0"));
-		assert_ne!(r("0.1"), r("0.1.1"));
-		assert_ne!(r("0.0"), r("0.0.0"));
-		assert_ne!(r("1.0.0-rc.1"), r("1.0.0"));
-		assert_eq!(r("<2"), r(">=0.0.0, <2"));
-		assert_eq!(r("<=1.2.3"), r("<1.2.4"));
-		assert_eq!(r(">=1.0.0-rc.1, <2"), r("<2, >=1.0.0-rc.1"));
-		assert_ne!(r(">=1.0.0-rc.1, <2"), r(">=1.0.0, <2"));
-		assert_ne!(r("^1.2.3, <2.0.0-rc.2"), r(">=1.2.3, <2.0.0-rc.2"));
-		assert_eq!(r("<=18446744073709551615"), r("*"));
-		assert_eq!(r(">18446744073709551615"), ">18446744073709551615");
-	}
-
-	#[test]
-	fn data_includes_skip_doc_attributes() {
-		let source = r###"
-#![doc = include_str!("../README.md")]
-#![cfg_attr(docsrs, doc = include_str!("../docs/a.md"))]
-#[doc=include_str!("b.md")]
-const A: &str = include_str!("table.md");
-const B: &[u8] = include_bytes!(r#"raw "x".md"#);
-const C: &str = include_str! { "esc\"aped.md" };
-const D: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/list.md"));
-const E: &str = include_str!(some_macro!());
-fn undocumented() -> &'static str { include_str!("doc.md") }
-#[doc = concat!("Usage; see [below]\n", include_str!("g3.md"))]
-// include_str!("comment.md")
-const G: &str = "include_str!(\"string.md\")";
-const H: char = ']';
-/* nested /* é */ include_str!("block.md") */
-#[doc = concat!("# Guide\n", include_str!("guide.md"))]
-#[cfg_attr(docsrs, doc = concat!(include_str!("g2.md")))]
-const F: [&str; 1] = [include_str!("list.md")];
-#[command(long_about = { let doc = include_str!("a.md"); if cfg!(x) { include_str!("help.md") } else { doc } })]
-#[cfg_attr(feature = "x", doc = include_str!("g4.md"), command(about = include_str!("about.md")))]
-"###;
-		assert_eq!(
-			data_includes(source),
-			[
-				(false, "table.md".to_string()),
-				(false, "raw \"x\".md".to_string()),
-				(false, "esc\"aped.md".to_string()),
-				(true, "/data/list.md".to_string()),
-				(false, "doc.md".to_string()),
-				(false, "list.md".to_string()),
-				(false, "a.md".to_string()),
-				(false, "help.md".to_string()),
-				(false, "about.md".to_string()),
-			]
-		);
-		assert_eq!(normalize("src/a", "../b/./c.md").as_deref(), Some("src/b/c.md"));
-		assert_eq!(normalize("src", "../../c.md"), None);
-	}
-
-	#[test]
-	fn log_records_keep_paths_whole() {
-		// An empty commit, then one whose paths hold the bytes a header could.
-		let log = b"\0aaa\0empty\0\0\0bbb\0s\0body\n\0\nx\x1ey\0\x1f\0";
-		assert_eq!(
-			log_records(log).unwrap(),
-			[
-				LogRecord {
-					sha: b"aaa",
-					subject: b"empty",
-					body: b"",
-					paths: vec![],
-				},
-				LogRecord {
-					sha: b"bbb",
-					subject: b"s",
-					body: b"body\n",
-					paths: vec![b"x\x1ey", b"\x1f"],
-				},
-			]
-		);
-	}
-
-	#[test]
-	fn inherited_fields() {
-		let manifest = "[package]\nname = \"a\"\nedition.workspace = true\n[dependencies]\naxum = { workspace = true }\nlocal = \"1\"\n[target.'cfg(unix)'.build-dependencies]\ncc.workspace = true\n";
-		assert_eq!(
-			inherited(manifest).unwrap(),
-			Inherits {
-				package: BTreeSet::from(["edition".into()]),
-				deps: BTreeSet::from(["axum".into(), "cc".into()]),
-			}
-		);
-	}
-}
+mod test;
