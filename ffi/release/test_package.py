@@ -500,6 +500,27 @@ class Reproducible(unittest.TestCase):
             flags = package.reproducible(info(tmp), nested, "x86_64-unknown-linux-gnu")["CARGO_ENCODED_RUSTFLAGS"]
             self.assertIn(f"--remap-path-prefix={Path(tmp).parent / 'std'}=/rust2-std", flags.split("\x1f"))
 
+    def test_the_web_module_builds_with_the_flags_its_check_had(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CARGO_HOME": tmp + "/home"}):
+            for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
+                os.environ.pop(key, None)
+            with mock.patch.object(package, "rust2_ffi") as ran:
+                package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp)
+                package.exporter("Cargo.toml", "", "--target", "x86_64-unknown-linux-gnu", "--out", tmp)
+            web, native = (call.kwargs["env"] for call in ran.call_args_list)
+            self.assertEqual(web["CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS"], "-Ctarget-feature=+simd128")
+            self.assertNotIn("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", native)
+            (Path(tmp) / "Cargo.toml").write_text("[package]\n")
+            flags = package.web_env(info(tmp), Path(tmp) / "export", Path(tmp) / "Cargo.toml")["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+            self.assertEqual(flags[0], "-Ctarget-feature=+simd128")
+            self.assertTrue(flags[1].startswith("--remap-path-prefix="), flags)
+            # A caller's RUSTFLAGS would replace the target's own in the check, leaving the build unproven.
+            for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
+                with self.subTest(key=key), mock.patch.dict(os.environ, {key: "-C x"}), \
+                        mock.patch.object(package, "rust2_ffi") as ran, self.assertRaises(SystemExit):
+                    package.exporter("Cargo.toml", "", "--target", package.WEB_TARGET, "--out", tmp)
+                ran.assert_not_called()
+
     def test_licenses_fall_back_to_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

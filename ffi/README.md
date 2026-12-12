@@ -1981,7 +1981,15 @@ every export states its type. Its `package.json` names it as the facade's packag
 version, exports `index` as the package and each other module by its name, such as
 `<package>/Counter` and `<package>/rt`, and the module as `<package>/<prefix>.wasm`, and
 ships the JavaScript and declarations with the module `cargo build` puts beside them.
-[The release builder](release/README.md) packs it for npm and JSR. `tests/fixtures.rs`
+[The release builder](release/README.md) packs it for npm and JSR, building the module with
+Baseline SIMD (`-Ctarget-feature=+simd128`), which every engine the binding is tested on runs:
+it sets `CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS` for its export, so the check proves leaves
+under the flag, and passes the flag to its build. On moq the module comes out 1.3% smaller
+stripped, with instruction counts flat but for 1 MiB payloads, 2–4% fewer
+([bench/ffi/simd128.md](../bench/ffi/simd128.md)). A consumer's own export and
+`cargo build --target wasm32-wasip1 --features web` build without it, proven too; to take
+it, set the same `CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS=-Ctarget-feature=+simd128` for both,
+since a build whose target features differ from its check's is unproven. `tests/fixtures.rs`
 packs the api fixture's with npm, installs it into a project of its own, type-checks
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
 

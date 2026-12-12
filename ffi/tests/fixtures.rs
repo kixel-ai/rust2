@@ -71,6 +71,11 @@ const WASM: &str = "wasm32-unknown-unknown";
 /// imports its platform, which the web binding implements with web APIs.
 const WEB: &str = "wasm32-wasip1";
 
+/// The flags the release builder (`ffi/release/package.py`'s `WEB_RUSTFLAGS`) checks and
+/// builds [`WEB`]'s module with, which every export here checks with too, so the module each
+/// test builds is the proven one a published package holds.
+const WEB_RUSTFLAGS: &str = "-Ctarget-feature=+simd128";
+
 /// npm, which Windows installs as a batch launcher alone, which Rust finds only by its full name.
 const NPM: &str = if cfg!(windows) { "npm.cmd" } else { "npm" };
 
@@ -136,7 +141,8 @@ fn cargo() -> Command {
 /// this checkout's runtime, not the `rust2-std` crates.io holds.
 fn rust2_ffi() -> Command {
 	let mut cmd = Command::new(TESTS.driver());
-	cmd.env("RUST2_STD", manifest_dir().join("std"));
+	cmd.env("RUST2_STD", manifest_dir().join("std"))
+		.env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", WEB_RUSTFLAGS);
 	cmd
 }
 
@@ -3561,7 +3567,12 @@ fn web() -> &'static Web {
 			.arg("--target-dir")
 			.arg(&target)
 			.args(["--target", WEB, "--features", "web"])
-			.env("RUSTFLAGS", "-D warnings"));
+			.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
+		let proof = std::fs::read_to_string(api.out.join("build.rs")).unwrap();
+		assert!(
+			proof.contains("simd128"),
+			"the export's proof of {WEB} lacks {WEB_RUSTFLAGS}, so its module builds unproven"
+		);
 		step::mirror(&api.out.join("web"), &dir.join("web"));
 		install_std(&dir);
 		step::copy(&manifest_dir().join("tests").join("api.ts"), &dir.join("api.ts"));
@@ -5494,7 +5505,8 @@ fn lacks() {
 		.arg(out.join("Cargo.toml"))
 		.arg("--target-dir")
 		.arg(&target)
-		.args(["--target", WEB, "--features", "web"]));
+		.args(["--target", WEB, "--features", "web"])
+		.env("RUSTFLAGS", WEB_RUSTFLAGS));
 	let wasm = std::fs::read(target.join(WEB).join("debug").join("lacks.wasm")).unwrap();
 	// The WASI functions the runtime implements, each a method of its `wasi` object.
 	let runtime = std::fs::read_to_string(manifest_dir().join("runtime/rt.ts")).unwrap();

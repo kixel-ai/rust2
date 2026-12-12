@@ -1554,7 +1554,7 @@ impl Built {
 				.arg("--target-dir")
 				.arg(&glue)
 				.args(["--target", super::WEB, "--features", "web"])
-				.env("RUSTFLAGS", "-D warnings"));
+				.env("RUSTFLAGS", format!("-D warnings {}", super::WEB_RUSTFLAGS)));
 			let native = self.krate.dir.join("native-web");
 			run(cargo()
 				.args(["build", "--quiet", "--example", "transcript"])
