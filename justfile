@@ -68,6 +68,18 @@ fix-mise:
 bench *args:
     bench/build/run.sh {{ args }}
 
+# Package moq's wasm32 stand-in for npm and JSR as the nightly's `Binding packages / moq stand-in / web` job does, into OUT, failing over its size alert. Run it in the dev shell: sh/rustup-cargo.sh gives each cargo call the toolchain CI's rustup picks.
+standin-web-package out="ffi/.work/standin-web":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{ quote(just_executable()) }} ffi standin "" web
+    rm -rf {{ quote(out) }}
+    shim=$(mktemp -d)
+    trap 'rm -rf "$shim"' EXIT
+    ln -s "$PWD/sh/rustup-cargo.sh" "$shim/cargo"
+    # The nightly's moq-size-limit-percent.
+    PATH="$shim:$PATH" RUST2_STD="$PWD/ffi/std" {{ python }} -I ffi/release/package.py web --manifest-path ffi/.work/moq-ffi-web/Cargo.toml --scope kixel-ai --out {{ quote(out) }} --size-limit-percent 95
+
 # Apply formatters without changing program behavior.
 fix:
     shfmt -w bench/*/*.sh sh/*.sh
