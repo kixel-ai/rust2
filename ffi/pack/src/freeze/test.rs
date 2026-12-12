@@ -50,7 +50,8 @@ fn release_checks_a_newer_patchs_api_against_its_crate() {
 	let Freeze::Patch { baseline } = verdict(&scratch).unwrap() else {
 		panic!("a newer patch")
 	};
-	assert_eq!(baseline["lib.rs"], b"// 0.2.0\n");
+	assert_eq!(baseline.dir, "ffi/std");
+	assert_eq!(baseline.files["lib.rs"], b"// 0.2.0\n");
 }
 
 #[test]
@@ -123,7 +124,11 @@ fn a_moved_crate_is_frozen_where_the_ref_held_it() {
 	let Freeze::Patch { baseline } = verdict(&scratch).unwrap() else {
 		panic!("a newer patch")
 	};
-	assert_eq!(baseline.keys().collect::<Vec<_>>(), ["Cargo.toml", "abi.txt", "lib.rs"]);
+	assert_eq!(baseline.dir, "ffi/runtime/std");
+	assert_eq!(
+		baseline.files.keys().collect::<Vec<_>>(),
+		["Cargo.toml", "abi.txt", "lib.rs"]
+	);
 	scratch.write("ffi/std/abi.txt", "abi 2\nchanged\n");
 	assert!(verdict(&scratch).unwrap_err().to_string().contains("changes abi.txt"));
 }

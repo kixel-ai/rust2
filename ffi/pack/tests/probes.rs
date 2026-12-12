@@ -1,22 +1,24 @@
-//! The probe generator against `web_abi.mjs`'s output, which wrote each `.probes.ts` from the
-//! `.d.ts` beside it with `@babel/parser` 8.1.3 before oxc replaced it.
+//! The probe generator's text on `web/shapes.d.ts`, every declaration form it reads or skips.
+//! `web_abi.mjs` wrote `shapes.probes.ts` with `@babel/parser` 8.1.3 before oxc replaced it, and
+//! the oxc generator matched it, and the live record's, byte for byte;
+//! `UPDATE_EXPECT=1` rewrites it after an intended change.
 
 use rust2_pack::web::probes;
 
-macro_rules! parity {
-	($($name:ident),* $(,)?) => {$(
-		#[test]
-		fn $name() {
-			let declarations = include_str!(concat!("web/", stringify!($name), ".d.ts"));
-			let expected = include_str!(concat!("web/", stringify!($name), ".probes.ts"));
-			assert_eq!(probes(declarations).unwrap(), expected);
-		}
-	)*};
+#[test]
+fn shapes() {
+	let generated = probes(include_str!("web/shapes.d.ts")).unwrap();
+	if std::env::var_os("UPDATE_EXPECT").is_some() {
+		let dir = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+		std::fs::write(
+			std::path::Path::new(&dir).join("tests/web/shapes.probes.ts"),
+			&generated,
+		)
+		.unwrap();
+	} else {
+		assert_eq!(generated, include_str!("web/shapes.probes.ts"));
+	}
 }
-
-// `std` is ffi/release/std/web.d.ts as the record held it then, `shapes` every declaration form
-// the generator reads, and the rest the inputs of the compatibility tests.
-parity!(std, shapes, brand, place, read);
 
 #[test]
 fn the_record_probes() {

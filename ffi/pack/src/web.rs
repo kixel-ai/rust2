@@ -88,24 +88,30 @@ pub fn record(repo: &Repo, release: &str, version: &str, previous: &str) -> Resu
 		v.parse::<Version>()
 			.with_context(|| format!("the web std package's version, {v}"))
 	};
-	if parse(version)?.abi == parse(previous)?.abi && ours[0] != theirs[0] {
+	let (current, before) = (parse(version)?, parse(previous)?);
+	// package.py refuses it too, but this check runs first and would report the older's breaks.
+	ensure!(
+		current >= before,
+		"the web std package's version, {version}, is older than {previous}, which {release} holds"
+	);
+	if current.abi == before.abi && ours[0] != theirs[0] {
 		let text = |bytes: &[u8], what: &str| {
 			String::from_utf8(bytes.to_vec()).with_context(|| format!("{what}'s web.d.ts is not UTF-8"))
 		};
-		compatible(&text(&theirs[0], release)?, &text(&ours[0], "the checkout")?).with_context(|| {
-			format!(
-				"the web std package {version} breaks the declarations of {previous}'s, which {release} holds, on its ABI's line"
-			)
-		})?;
+		if let Err(errors) = compatible(&text(&theirs[0], release)?, &text(&ours[0], "the checkout")?)? {
+			bail!(
+				"the web std package {version} breaks the declarations of {previous}'s, which {release} holds, on its ABI's line:\n{errors}"
+			);
+		}
 	}
 	Ok(())
 }
 
-/// Fail unless each use of `previous`'s declarations that TypeScript accepted still type-checks
-/// against `declarations`: [`probes`] writes those uses as checks inside the new module, so a
-/// brand or private class keeps the identity a recompiled caller would see, and `deno check`
-/// type-checks them.
-pub fn compatible(previous: &str, declarations: &str) -> Result<()> {
+/// Whether each use of `previous`'s declarations that TypeScript accepted still type-checks
+/// against `declarations`, or else `deno check`'s errors: [`probes`] writes those uses as checks
+/// inside the new module, so a brand or private class keeps the identity a recompiled caller
+/// would see. Failing to generate or run the checks is the outer error, never a break.
+pub fn compatible(previous: &str, declarations: &str) -> Result<Result<(), String>> {
 	let probes = probes(previous)?;
 	let dir = tempfile::tempdir().context("creating the probe's directory")?;
 	write(dir.path(), "candidate.ts", &format!("{declarations}\n{probes}"))?;
@@ -119,13 +125,14 @@ pub fn compatible(previous: &str, declarations: &str) -> Result<()> {
 		.current_dir(dir.path())
 		.output()
 		.context("running deno (`nix develop` provides it)")?;
-	ensure!(
-		output.status.success(),
+	if output.status.success() {
+		return Ok(Ok(()));
+	}
+	Ok(Err(format!(
 		"{}{}",
 		String::from_utf8_lossy(&output.stdout),
 		String::from_utf8_lossy(&output.stderr)
-	);
-	Ok(())
+	)))
 }
 
 fn write(dir: &Path, name: &str, contents: &str) -> Result<()> {

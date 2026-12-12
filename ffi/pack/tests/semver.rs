@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use rust2_pack::Repo;
-use rust2_pack::freeze::{self, Break, CRATE, Files, TARGETS, Target};
+use rust2_pack::freeze::{self, Baseline, Break, CRATE, Files, TARGETS, Target};
 
 /// The files the checkout's crate packages as written, by path.
 fn local(dir: &Path, prefix: &str, files: &mut Files) {
@@ -25,10 +25,14 @@ fn local(dir: &Path, prefix: &str, files: &mut Files) {
 }
 
 /// The checkout's crate, and a copy of it in a repository of its own, a member of its workspace.
-fn copy() -> (Files, tempfile::TempDir) {
+fn copy() -> (Baseline, tempfile::TempDir) {
 	let checkout = Repo::discover().unwrap();
-	let mut baseline = Files::new();
-	local(&checkout.root().join(CRATE), "", &mut baseline);
+	let mut files = Files::new();
+	local(&checkout.root().join(CRATE), "", &mut files);
+	let baseline = Baseline {
+		dir: CRATE.into(),
+		files,
+	};
 	let dir = tempfile::tempdir().unwrap();
 	freeze::materialize(&baseline, checkout.root(), dir.path()).unwrap();
 	(baseline, dir)

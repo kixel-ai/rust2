@@ -79,6 +79,12 @@ fn a_changed_web_package_needs_its_next_patch_against_release() {
 			assert!(chain(result).contains("bytesRead"), "{declarations}");
 		}
 	}
+	// An older version reports itself, not its predecessor's breaks.
+	let error = chain(record(repo, "HEAD", "0.0.9", "0.1.0"));
+	assert_eq!(
+		error,
+		"the web std package's version, 0.0.9, is older than 0.1.0, which HEAD holds"
+	);
 	// A new ABI may break its callers.
 	scratch.write("ffi/release/std/web.d.ts", "export {};\n");
 	record(repo, "HEAD", "0.2.0", "0.1.0").unwrap();
@@ -108,11 +114,11 @@ fn web_callers_use_the_replacement_class_and_brand() {
 		previous,
 		&previous.replace("offset: Offset)", "offset: Offset, end?: number)"),
 	)
+	.unwrap()
 	.unwrap();
-	let error = format!(
-		"{:#}",
-		compatible(previous, &previous.replace("at(index: number)", "at(index: 1)")).unwrap_err()
-	);
+	let error = compatible(previous, &previous.replace("at(index: number)", "at(index: 1)"))
+		.unwrap()
+		.unwrap_err();
 	assert!(error.contains("index") || error.contains("number"), "{error}");
 }
 
@@ -125,7 +131,7 @@ fn web_callers_can_still_name_construct_and_mutate_types() {
 		previous.replace(" = number", ""),
 		previous.replace("export type", "type"),
 	] {
-		let error = format!("{:#}", compatible(previous, &candidate).unwrap_err());
+		let error = compatible(previous, &candidate).unwrap().unwrap_err();
 		assert!(error.contains("Place"), "{candidate}: {error}");
 	}
 }

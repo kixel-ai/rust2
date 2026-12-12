@@ -36,6 +36,14 @@ pub const TARGETS: [Target; 5] = [
 /// The crate's files, by path relative to its directory, with their bytes.
 pub type Files = BTreeMap<String, Vec<u8>>;
 
+/// A crate as a release ref holds it: its directory there, relative to the repository's root,
+/// where its manifest's relative paths resolve, and its files as written.
+#[derive(Debug)]
+pub struct Baseline {
+	pub dir: String,
+	pub files: Files,
+}
+
 /// A target triple and the comma-separated features rust2-std builds with there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Target {
@@ -95,7 +103,7 @@ pub enum Freeze {
 	Held,
 	/// A newer patch on the ref's ABI number, whose Rust API must keep `baseline`'s, the ref's
 	/// crate as written.
-	Patch { baseline: Files },
+	Patch { baseline: Baseline },
 }
 
 /// How the checkout's Rust API breaks a baseline's, which Cargo takes as compatible.
@@ -134,8 +142,9 @@ pub fn freeze(repo: &Repo, release: &str) -> Result<Freeze> {
 	if current <= before {
 		return Ok(Freeze::Held);
 	}
+	let files = released(repo, release, &dir)?;
 	Ok(Freeze::Patch {
-		baseline: released(repo, release, &dir)?,
+		baseline: Baseline { dir, files },
 	})
 }
 
@@ -156,7 +165,7 @@ pub fn packaged(path: &str) -> bool {
 /// The first way the crate at `root`'s [`CRATE`] breaks the Rust API of `baseline` on any of
 /// `targets`, read in order; failing if `cargo-semver-checks` itself fails. `--release-type
 /// minor` fails only the lints that need an incompatible release.
-pub fn api(root: &Path, baseline: &Files, targets: &[Target]) -> Result<Option<Break>> {
+pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Option<Break>> {
 	let crate_dir = root.join(CRATE);
 	let features = |manifest: &[u8], what: &str| -> Result<BTreeSet<String>> {
 		let manifest = parse(manifest, what)?;
@@ -167,7 +176,10 @@ pub fn api(root: &Path, baseline: &Files, targets: &[Target]) -> Result<Option<B
 			.unwrap_or_default())
 	};
 	let theirs = features(
-		baseline.get("Cargo.toml").context("the baseline has no Cargo.toml")?,
+		baseline
+			.files
+			.get("Cargo.toml")
+			.context("the baseline has no Cargo.toml")?,
 		"the baseline's Cargo.toml",
 	)?;
 	let ours = features(&read(&crate_dir.join("Cargo.toml"))?, "Cargo.toml")?;
@@ -257,12 +269,12 @@ fn rustflags(encoded: Option<String>, plain: Option<String>) -> String {
 		.join("\x1f")
 }
 
-/// Write the crate's `files` at its place in a repository under `root`, beside a workspace of it
-/// alone where the repository's stands, which a member's manifest may name, and `checkout`'s
+/// Write `baseline` at its place in a repository under `root`, beside a workspace of it alone
+/// where the repository's stands, which a member's manifest may name, and `checkout`'s
 /// `rust-toolchain.toml`, so rustdoc and the target libraries match; return the crate's directory.
-pub fn materialize(files: &Files, checkout: &Path, root: &Path) -> Result<PathBuf> {
-	let crate_dir = root.join(CRATE);
-	for (path, body) in files {
+pub fn materialize(baseline: &Baseline, checkout: &Path, root: &Path) -> Result<PathBuf> {
+	let crate_dir = root.join(&baseline.dir);
+	for (path, body) in &baseline.files {
 		let path = crate_dir.join(path);
 		std::fs::create_dir_all(path.parent().expect("a file has a directory"))
 			.with_context(|| format!("creating {}", path.display()))?;
@@ -270,7 +282,7 @@ pub fn materialize(files: &Files, checkout: &Path, root: &Path) -> Result<PathBu
 	}
 	std::fs::write(
 		root.join("Cargo.toml"),
-		format!("[workspace]\nmembers = [\"{CRATE}\"]\nresolver = \"3\"\n"),
+		format!("[workspace]\nmembers = [\"{}\"]\nresolver = \"3\"\n", baseline.dir),
 	)
 	.context("writing the baseline's workspace")?;
 	std::fs::copy(checkout.join("rust-toolchain.toml"), root.join("rust-toolchain.toml"))
