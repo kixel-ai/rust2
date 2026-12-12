@@ -94,7 +94,7 @@ jobs:
           auth: oidc
 
       - name: Install just and nextest
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: just,cargo-nextest
 
@@ -227,7 +227,7 @@ jobs:
       # channel, and the targets it lacks.
       - name: Install just
         if: runner.os != 'Linux'
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: just
 
@@ -478,7 +478,7 @@ jobs:
       # No Nix: its dev shell would replace the system compiler under test. The runner's
       # rustup installs rust-toolchain.toml's channel.
       - name: Install just and nextest
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: just,cargo-nextest
 
@@ -621,7 +621,7 @@ jobs:
 
       # The warm export rows go through mbx, into a store of each round's own: the job
       # neither restores nor saves a cache, and its cold rows bypass mbx.
-      - uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
+      - uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
         with:
           backend: local
       - name: Cargo shim
