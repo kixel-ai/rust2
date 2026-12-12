@@ -2,13 +2,13 @@
 
 ## Goal
 
-Extend C's `<fn>_ref` twins, which [PR #1515](https://github.com/kixel-ai/rust2/pull/1515) landed for borrows of `Send` object handles, to every other borrow a signature takes or returns, so each crosses as a `std_ref` naming its lenders, differentially tested against native Rust in `ffi/fixtures/api`, while the legacy `Object::lent`/`Lender` glue stays for the other bindings until [remove-legacy-lender](/quest/m1/ffi-refs/remove-legacy-lender.md).
+Extend C's `<fn>_ref` twins, which [PR #1515](https://github.com/kixel-ai/rust2/pull/1515) landed for borrows of `Send` object handles, to every other borrow a signature takes or returns, so each crosses as a `std_ref` naming its lenders, differentially tested against native Rust in `ffi/fixtures/api`. The twins replace C's legacy forms: no borrow kind gains a legacy form, and [remove-legacy-lender](/quest/m1/ffi-refs/remove-legacy-lender.md) deletes the legacy ones and the `_ref` suffix.
 
 Non-goals: any non-C binding's `std_ref` surface (each migrates in [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md)), `&mut Vec`/`String`/`Bytes` handles (owned by [mut-containers](/quest/m1/ffi-rs/mut-containers.md)), or `#1530` ([mut-self-values](/quest/m1/ffi-refs/mut-self-values.md)).
 
 ## Plan
 
-Decided 2026-12-11 (maintainer, [PR #1515](https://github.com/kixel-ai/rust2/pull/1515#issuecomment-7610021807)): C's `std_ref` entry points are `<fn>_ref` twins beside the legacy forms, and signatures only `std_ref` carries export for C alone, every legacy binding refusing them at their span until it migrates. [README.md](/quest/m1/ffi-refs/README.md) holds the earlier rounds' design.
+Decided 2026-12-11 (maintainer, [PR #1515](https://github.com/kixel-ai/rust2/pull/1515#issuecomment-7610021807)): C's `std_ref` entry points are `<fn>_ref` twins, and signatures only `std_ref` carries export for C alone, every binding that has not migrated refusing them at their span. Amended 2026-12-12 (maintainer): no legacy support, so the twins replace the legacy forms rather than living beside them, and a twin's name wins a clash with a legacy name ([README.md](/quest/m1/ffi-refs/README.md), which holds the earlier rounds' design too).
 
 PR #1515 landed the IR's `Function::lenders` (from the return's regions closed over explicit outlives bounds) and `strict`, `rt::Object::used*`, `rt::ref_bytes`, `<T>_as_ref`/`<T>_as_mut`, std trait twins (`<T>_clone_ref`, ...), and twins taking `&self`, `&mut self`, and top-level `&T`/`&mut T` of a `Send`, non-`Copy`, non-opaque object and returning a borrow of one, a `str`, or a slice. Remaining:
 
@@ -23,4 +23,4 @@ PR #1515 landed the IR's `Function::lenders` (from the return's regions closed o
 
 ## Related
 
-- [remove-legacy-lender](/quest/m1/ffi-refs/remove-legacy-lender.md) - deletes the legacy forms and renames the twins
+- [remove-legacy-lender](/quest/m1/ffi-refs/remove-legacy-lender.md) - deletes the legacy forms and gives the twins their functions' plain names
