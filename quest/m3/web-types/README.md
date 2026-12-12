@@ -13,8 +13,10 @@ Non-goals:
 - Replacing `web-sys`/`js-sys` support. Stock crates over them, such as
   web-rs's `web-codecs`, keep translating from source
   ([#1655](https://github.com/kixel-ai/rust2/pull/1655)).
-- Native hardware codecs (VideoToolbox, Media Foundation, VA-API, NVENC,
-  MediaCodec). `moq-video` keeps its own.
+- Native hardware codecs. Platform codecs (VideoToolbox, Media Foundation,
+  MediaCodec) are out entirely. kodecs' Linux-only `kodecs-vaapi` and
+  `kodecs-nvenc` wait until a caller needs hardware, and `moq-video` keeps
+  its own.
 - A codec in the browser build, and exporting the crate through `rust2-ffi`.
   WASI builds take the native backend, codecs included.
 - Migrating any moq crate.
@@ -44,8 +46,15 @@ platform-selected API.
 - Each backend's dependencies are target-gated, so a native build never pulls in
   wasm-bindgen and a browser build never pulls in a codec.
 
-The crate graduates as the `## Waiting` answer below says, following the
-charter in [the questline](/quest/README.md).
+✅ Decided 2026-12-12 by the maintainer: build the crate in rust2 now, and
+move it into [web-rs](https://github.com/kixelated/web-rs) as `web-codecs`
+0.4 once it is stable, following the charter in
+[the questline](/quest/README.md). Here, a crate change and the rust2-ts
+gaps it exposes land in one PR, gated by the native report and the
+TypeScript snapshot. Rejected: adding native backends to `web-codecs`
+directly, where each rust2-ts fix needs a cross-repo pin bump and web-rs's CI
+cannot run the translated build. Web APIs beyond WebCodecs become sibling
+web-rs crates once they graduate.
 
 **Shape.** Use short module-scoped names:
 `video::{Chunk, Frame, Decoder, Decoded, DecoderConfig, Encoder, Encoded, EncoderConfig}`
@@ -80,14 +89,18 @@ capability, as it already is across browsers. `Config::is_supported` answers
 it, and `build` fails with `NotSupported`. A missing API item is a compile
 error.
 
-**Native backend.** Decoding and audio are safe Rust from
-[moq-dev/kodecs](https://github.com/moq-dev/kodecs), so they run on every
-native platform with no system library and no per-platform refusal:
-- `kodecs-h264` decodes 8-bit 4:2:0 through High profile.
-- `kodecs-opus` handles audio.
+**Native backend.** ✅ Decided 2026-12-12 by the maintainer: every native
+codec comes from [moq-dev/kodecs](https://github.com/moq-dev/kodecs), the
+maintainer's own safe-Rust codecs, so they run on every native platform with
+no system library and no per-platform refusal. Rejected: vendored `openh264`
+and per-platform encoders.
+- `kodecs-h264` decodes 8-bit 4:2:0 through High profile, and encodes
+  Constrained Baseline.
+- `kodecs-opus` encodes and decodes audio.
 
-The [encoder quest](/quest/m3/web-types/video-encode.md) chooses the H.264
-encoder. kodecs is removing its own.
+Each kodecs gap this plan needs is a cross-repo dependency with its own
+kodecs issue, which the [encoder quest](/quest/m3/web-types/video-encode.md)
+waits on or works around.
 
 Native work runs inline on the calling thread and queues its outputs. Move it
 to a worker thread only after measurement shows it is needed. File problems on
@@ -124,21 +137,6 @@ differ between backends, and each is reported separately:
 
 Fix any native/translated/wasm-bindgen difference in the layer that causes it.
 Do not paper over it in the report.
-
-## Waiting
-
-- Maintainer: Where should the Rust-native web types crate live? The plan
-  assumes the first option. web-rs's `web-codecs` already has the opinionated
-  shape this plan reuses, but it is web-only.
-  - New `rust2-web` crate at `web/` in rust2, which graduates into web-rs as
-    `web-codecs` 0.4 (Recommended) - a crate change and the rust2-ts gaps it
-    exposes land in one PR, gated by the native report and the TypeScript
-    snapshot, with the Chromium runs nightly. Graduating into web-rs leaves
-    one crate long-term. Web APIs beyond WebCodecs would then become sibling
-    web-rs crates.
-  - Add native backends to `web-codecs` as 0.4 in kixelated/web-rs - this
-    avoids a second crate for the same purpose, but each rust2-ts fix needs a
-    cross-repo pin bump, and web-rs's CI cannot run the translated build.
 
 ## Related
 
