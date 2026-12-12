@@ -71,8 +71,10 @@ fn keyed_env(name: &str) -> Option<Keying> {
 		"LC_ALL",
 		"LC_CTYPE",
 		"LC_MESSAGES",
+		// `cl` reads its language from `VSLANG`, which also changes the `/showIncludes` prefix.
+		"VSLANG",
 	];
-	if name == "PATH" {
+	if matches!(name, "PATH" | "INCLUDE" | "EXTERNAL_INCLUDE") {
 		Some(Keying::Located)
 	} else if READ.contains(&name)
 		|| name.ends_with("_DEPLOYMENT_TARGET")
@@ -91,14 +93,46 @@ struct Invocation {
 }
 
 impl Invocation {
-	fn command(&self) -> Command {
+	/// The programs alone, without the arguments.
+	fn programs(&self) -> Command {
 		let mut command = Command::new(&self.programs[0]);
 		command
 			.args(&self.programs[1..])
-			.args(&self.args)
 			.env_remove(COMPILERS)
 			.env_remove(REPORT);
 		command
+	}
+
+	fn command(&self) -> Command {
+		let mut command = self.programs();
+		command.args(&self.args);
+		command
+	}
+}
+
+/// The argument syntax a compiler takes, by its file name.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Driver {
+	Gnu,
+	/// `cl.exe`, or `clang-cl` when `clang`.
+	Msvc {
+		clang: bool,
+	},
+}
+
+impl Driver {
+	/// The driver a program runs, by its file name in either separator, as Windows takes both.
+	fn of(program: &str) -> Self {
+		let name = program
+			.rsplit(['/', '\\'])
+			.next()
+			.unwrap_or(program)
+			.to_ascii_lowercase();
+		match name.strip_suffix(".exe").unwrap_or(&name) {
+			"cl" => Self::Msvc { clang: false },
+			"clang-cl" => Self::Msvc { clang: true },
+			_ => Self::Gnu,
+		}
 	}
 }
 
@@ -107,6 +141,7 @@ impl Invocation {
 enum Plan {
 	/// Compile one source to one object, which the cache serves.
 	Compile {
+		source: String,
 		output: String,
 		debug: bool,
 	},
@@ -198,7 +233,14 @@ const PROBES: &[&str] = &[
 const SOURCES: &[&str] = &["c", "cc", "cpp", "cxx", "c++", "C", "m", "mm", "s", "S"];
 
 impl Plan {
-	fn of(args: &[String]) -> Self {
+	fn of(driver: Driver, args: &[String]) -> Self {
+		match driver {
+			Driver::Gnu => Self::gnu(args),
+			Driver::Msvc { clang } => Self::msvc(args, clang),
+		}
+	}
+
+	fn gnu(args: &[String]) -> Self {
 		if args
 			.iter()
 			.any(|arg| PROBES.contains(&arg.as_str()) || arg.starts_with("-print-"))
@@ -208,7 +250,7 @@ impl Plan {
 		let mut compile = false;
 		let mut debug = false;
 		let mut output = None;
-		let mut sources = 0;
+		let mut sources = Vec::new();
 		let mut args = args.iter();
 		while let Some(arg) = args.next() {
 			if let Some(flag) = VALUED.iter().find(|flag| arg.starts_with(*flag)) {
@@ -238,33 +280,212 @@ impl Plan {
 					.and_then(|ext| ext.to_str())
 					.is_some_and(|ext| SOURCES.contains(&ext))
 			{
-				sources += 1;
+				sources.push(arg.clone());
 			} else {
 				return Self::Unsupported(format!("argument {arg}"));
 			}
 		}
+		Self::single(compile, sources, output.filter(|output| output != "-"), debug)
+	}
+
+	fn single(compile: bool, mut sources: Vec<String>, output: Option<String>, debug: bool) -> Self {
 		match output {
-			Some(output) if compile && sources == 1 && output != "-" => Self::Compile { output, debug },
+			Some(output) if compile && sources.len() == 1 => Self::Compile {
+				source: sources.remove(0),
+				output,
+				debug,
+			},
 			_ => Self::Unsupported("not a compile of one source to one object".into()),
 		}
 	}
+
+	/// Plan `cl` or `clang-cl` arguments, spelled with `-` or `/`.
+	fn msvc(args: &[String], clang: bool) -> Self {
+		fn options(arg: &str) -> Option<&str> {
+			arg.strip_prefix(['-', '/'])
+		}
+		if args
+			.iter()
+			.filter_map(|arg| options(arg))
+			.any(|option| MSVC_PROBES.contains(&option))
+		{
+			return Self::Probe;
+		}
+		let mut compile = false;
+		let mut debug = false;
+		let mut output = None;
+		let mut sources = Vec::new();
+		let mut ended = false;
+		let mut args = args.iter();
+		while let Some(arg) = args.next() {
+			let option = match options(arg) {
+				Some(option) if !ended => option,
+				_ => {
+					let extensions: &[&str] = if clang { SOURCES } else { MSVC_SOURCES };
+					let ext = Path::new(arg).extension().and_then(|ext| ext.to_str());
+					if !ext.is_some_and(|ext| extensions.contains(&ext)) {
+						return Self::Unsupported(format!("argument {arg}"));
+					}
+					sources.push(arg.clone());
+					continue;
+				}
+			};
+			if SIDE_FILES.iter().any(|prefix| option.starts_with(&prefix[1..])) {
+				return Self::Unsupported(format!("{arg} reads or writes a file of its own"));
+			}
+			let valued = MSVC_VALUED
+				.iter()
+				.chain(if clang { CLANG_CL_VALUED } else { &[] })
+				.find(|flag| option.starts_with(*flag));
+			if let Some(flag) = valued {
+				let joined = &option[flag.len()..];
+				let joined = if *flag == "Fo" {
+					joined.strip_prefix(':').unwrap_or(joined)
+				} else {
+					joined
+				};
+				let value = match joined {
+					"" if *flag != "clang:" => match args.next() {
+						Some(value) => value.as_str(),
+						None => return Self::Unsupported(format!("{arg} needs a value")),
+					},
+					joined => joined,
+				};
+				match *flag {
+					"Fo" if value.ends_with(['/', '\\']) => {
+						return Self::Unsupported(format!("{arg} names a directory"));
+					}
+					"Fo" => output = Some(value.to_owned()),
+					"Tc" | "Tp" => sources.push(value.to_owned()),
+					// What `clang-cl` hands Clang as is takes the GCC-style flags `Plan::gnu` does, and
+					// CodeView's object name.
+					"Xclang" | "clang:"
+						if !(PLAIN.contains(&value)
+							|| value.starts_with("-object-file-name=")
+							|| FLAGS.iter().any(|prefix| value.starts_with(prefix))
+								&& !SIDE_FILES.iter().any(|prefix| value.starts_with(prefix))) =>
+					{
+						return Self::Unsupported(format!("{arg} {value}"));
+					}
+					_ => {}
+				}
+			} else if option == "-" {
+				ended = true;
+			} else if option == "c" {
+				compile = true;
+			} else if option == "Z7" {
+				debug = true;
+			} else if !(MSVC_PLAIN.contains(&option)
+				|| MSVC_FLAGS.iter().any(|prefix| option.starts_with(prefix))
+				|| clang && CLANG_CL_FLAGS.iter().any(|prefix| option.starts_with(prefix)))
+			{
+				return Self::Unsupported(format!("argument {arg}"));
+			}
+		}
+		Self::single(compile, sources, output, debug)
+	}
 }
+
+/// `cl` options, without their `-` or `/`, that ask the compiler about itself or preprocess to stdout.
+const MSVC_PROBES: &[&str] = &["E", "EP", "?", "help", "Bv", "-version", "-help"];
+
+/// `cl` options whose value is joined or the next argument. `/Tc` and `/Tp` name a source.
+const MSVC_VALUED: &[&str] = &["external:I", "FI", "Fo", "Tc", "Tp", "I", "D", "U"];
+
+/// `clang-cl` options with a value: `/clang:` only joined, `-Xclang` only the next argument.
+const CLANG_CL_VALUED: &[&str] = &["Xclang", "clang:", "imsvc", "vctoolsdir", "winsdkdir", "winsysroot"];
+
+/// `cl` options that only change how the one source compiles.
+const MSVC_PLAIN: &[&str] = &[
+	"nologo",
+	"Brepro",
+	"bigobj",
+	"utf-8",
+	"validate-charset",
+	"validate-charset-",
+	"permissive",
+	"permissive-",
+	"sdl",
+	"sdl-",
+	"J",
+	"TC",
+	"TP",
+	"FS",
+	"MD",
+	"MDd",
+	"MT",
+	"MTd",
+	"showIncludes",
+	"experimental:deterministic",
+	"external:anglebrackets",
+	"openmp",
+	"openmp-",
+];
+
+/// `cl` option prefixes that only change how the one source compiles.
+const MSVC_FLAGS: &[&str] = &[
+	"O",
+	"W",
+	"w",
+	"EH",
+	"GR",
+	"GS",
+	"Gy",
+	"Gw",
+	"GF",
+	"GL",
+	"Gd",
+	"Gr",
+	"Gz",
+	"Gv",
+	"Gs",
+	"Zc:",
+	"Zl",
+	"Zp",
+	"Zo",
+	"ZH:",
+	"MP",
+	"Q",
+	"arch:",
+	"std:",
+	"source-charset:",
+	"execution-charset:",
+	"volatile:",
+	"favor:",
+	"fp:",
+	"guard:",
+	"external:W",
+	"external:templates",
+	"diagnostics:",
+];
+
+/// `clang-cl` option prefixes, beyond `cl`'s, that only change how the one source compiles.
+const CLANG_CL_FLAGS: &[&str] = &["f", "m", "-target=", "-std="];
+
+/// The sources `cl` compiles by extension; it takes any other file as a link input.
+const MSVC_SOURCES: &[&str] = &["c", "cpp", "cxx"];
 
 pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 	let report = env::var_os(REPORT).map(PathBuf::from);
 	let mut programs = Vec::new();
 	let mut rest = Vec::new();
-	for word in chosen.split_whitespace() {
-		if rest.is_empty() && !word.starts_with('-') {
-			programs.push(word.to_owned());
-		} else {
-			rest.push(word.to_owned());
+	// `cc` takes a variable naming an existing file as the compiler whole, as a path with spaces may be.
+	if Path::new(&chosen).is_file() {
+		programs.push(chosen.clone());
+	} else {
+		for word in chosen.split_whitespace() {
+			if rest.is_empty() && !word.starts_with('-') {
+				programs.push(word.to_owned());
+			} else {
+				rest.push(word.to_owned());
+			}
 		}
 	}
-	if programs.is_empty() {
+	let Some(compiler) = programs.last() else {
 		eprintln!("vango-shim: the compiler command {chosen:?} names no program");
 		return ExitCode::FAILURE;
-	}
+	};
+	let driver = Driver::of(compiler);
 	let Some(args) = args[1..]
 		.iter()
 		.map(|arg| arg.to_str().map(str::to_owned))
@@ -276,7 +497,7 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 		return replace(command);
 	};
 	rest.extend(args);
-	let invocation = Invocation { programs, args: rest };
+	let mut invocation = Invocation { programs, args: rest };
 	let identity: Vec<PathBuf> = invocation
 		.programs
 		.iter()
@@ -298,16 +519,16 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 		}
 		Err(reason) => Report::Unsupported(reason),
 	};
-	let plan = if ["DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES"]
-		.iter()
-		.any(|var| env::var_os(var).is_some())
-	{
-		Plan::Unsupported("the environment names a depfile".into())
-	} else {
-		Plan::of(&invocation.args)
+	let set = |vars: &[&str]| vars.iter().any(|var| env::var_os(var).is_some());
+	let plan = match driver {
+		Driver::Gnu if set(&["DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES"]) => {
+			Plan::Unsupported("the environment names a depfile".into())
+		}
+		Driver::Msvc { .. } if set(&["CL", "_CL_"]) => Plan::Unsupported("the environment adds cl arguments".into()),
+		_ => Plan::of(driver, &invocation.args),
 	};
-	let (output, debug) = match plan {
-		Plan::Compile { output, debug } => (output, debug),
+	let (source, output, debug) = match plan {
+		Plan::Compile { source, output, debug } => (source, output, debug),
 		Plan::Probe => {
 			tell(report.as_deref(), &read(Ok(Default::default())));
 			return replace(invocation.command());
@@ -317,31 +538,50 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 			return replace(invocation.command());
 		}
 	};
+	let action = Action::new(env::vars_os().collect()).map(Arc::new);
+	let mut roots = Vec::new();
+	match (&action, driver) {
+		// The output can name any root its arguments do, as a source's path in `__FILE__` or a header's in
+		// debug info, but for the object's own path; debug info also names the working directory.
+		(Ok(action), Driver::Gnu) => {
+			roots = invocation
+				.args
+				.iter()
+				.filter(|arg| **arg != output && **arg != format!("-o{output}"))
+				.flat_map(|arg| action.named(arg.as_bytes()))
+				.collect();
+			if debug {
+				roots.push("cwd");
+			}
+			roots.sort();
+			roots.dedup();
+		}
+		// Every MSVC compile writes the roots it names under fixed names, cached or not, so its object
+		// matches across worktrees.
+		(Ok(action), Driver::Msvc { clang }) => match remap(action, clang, Path::new(&output)) {
+			Ok(remap) => invocation.args.extend(remap),
+			Err(error) => {
+				eprintln!("vango-shim: compiling {output} uncached: {error}");
+				tell(report.as_deref(), &Report::Unsupported(error));
+				return replace(invocation.command());
+			}
+		},
+		(Err(_), _) => {}
+	}
 	let uncached = |error: String| {
 		eprintln!("vango-shim: compiling {output} uncached: {error}");
 		tell(report.as_deref(), &Report::Unsupported(error));
 		replace(invocation.command())
 	};
-	let action = match Action::new(env::vars_os().collect()) {
-		Ok(action) => Arc::new(action),
+	let action = match action {
+		Ok(action) => action,
 		Err(error) => return uncached(error),
 	};
-	// The output can name any root its arguments do, as a source's path in `__FILE__` or a header's in
-	// debug info, but for the object's own path; debug info also names the working directory.
-	let mut roots: Vec<&str> = invocation
-		.args
-		.iter()
-		.filter(|arg| **arg != output && **arg != format!("-o{output}"))
-		.flat_map(|arg| action.named(arg.as_bytes()))
-		.collect();
-	if debug {
-		roots.push("cwd");
-	}
-	roots.sort();
-	roots.dedup();
 	let compile = Compile {
 		action: action.clone(),
 		invocation: &invocation,
+		driver,
+		source: PathBuf::from(&source),
 		output: PathBuf::from(&output),
 		identity: &identity,
 		roots,
@@ -362,6 +602,47 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 		Err(error) => uncached(error),
 	}
 }
+
+/// The arguments that make an MSVC compile write each worktree-owned root it names as a fixed name, as
+/// rustc's `--remap-path-prefix` does, so its object matches across worktrees. `cl` takes the first
+/// `/pathmap` that matches, so the longest root goes first. `clang-cl` also records its command line and
+/// the object's path in CodeView, which `-Xclang` drops and renames.
+fn remap(action: &Action, clang: bool, output: &Path) -> Result<Vec<String>, String> {
+	let mut args = Vec::new();
+	let mut object = action.cwd.join(output);
+	let mut mapped = false;
+	for (name, root) in action.owned() {
+		let raw = root.to_str().ok_or("a root path is not UTF-8")?;
+		if raw.contains('=') {
+			return Err(format!("the root {raw} holds `=`, which a path map cannot"));
+		}
+		let fixed = PathBuf::from(format!("{MAPPED}{name}"));
+		if !mapped && let Ok(rest) = object.strip_prefix(root) {
+			object = fixed.join(rest);
+			mapped = true;
+		}
+		let fixed = fixed.display();
+		args.push(match clang {
+			true => format!("/clang:-ffile-prefix-map={raw}={fixed}"),
+			false => format!("/pathmap:{raw}={fixed}"),
+		});
+	}
+	if clang {
+		let object = object.to_str().ok_or("the object path is not UTF-8")?;
+		args.extend([
+			"-Xclang".into(),
+			"-gno-codeview-command-line".into(),
+			"-Xclang".into(),
+			format!("-object-file-name={object}"),
+		]);
+	} else {
+		args.push("/experimental:deterministic".into());
+	}
+	Ok(args)
+}
+
+/// Where an MSVC compile's output names a worktree-owned root, as `\vango\target`.
+const MAPPED: &str = r"\vango\";
 
 /// Append a line to the build script run's report, when one is being observed. A lost line would leave
 /// the run another compile's inputs alone, so failing to write it fails the compile.
@@ -385,9 +666,11 @@ fn tell(report: Option<&Path>, line: &Report) {
 struct Compile<'a> {
 	action: Arc<Action>,
 	invocation: &'a Invocation,
+	driver: Driver,
+	source: PathBuf,
 	output: PathBuf,
 	identity: &'a [PathBuf],
-	/// The worktree-owned roots the output names, which tie the result to them.
+	/// The worktree-owned roots the arguments tie the output to.
 	roots: Vec<&'static str>,
 }
 
@@ -475,43 +758,165 @@ impl Compile<'_> {
 			}
 			Found::Miss(producer) => producer,
 		};
-		let depfile = tempfile::Builder::new()
-			.prefix(".vango-cc")
-			.tempfile_in(action.state.dir())
-			.map_err(|error| error.to_string())?
-			.into_temp_path();
 		let mut command = self.invocation.command();
-		command.arg("-MD").arg("-MF").arg(&depfile);
+		// How the compiler lists the headers it read: GCC and Clang in a depfile, MSVC on stdout.
+		let listing = match self.driver {
+			Driver::Gnu => {
+				let depfile = tempfile::Builder::new()
+					.prefix(".vango-cc")
+					.tempfile_in(action.state.dir())
+					.map_err(|error| error.to_string())?
+					.into_temp_path();
+				command.arg("-MD").arg("-MF").arg(&depfile);
+				Listing::Depfile(depfile)
+			}
+			Driver::Msvc { .. } => {
+				let prefix = self.include_prefix()?;
+				let asked = self.invocation.args[..]
+					.iter()
+					.any(|arg| matches!(arg.as_str(), "-showIncludes" | "/showIncludes"));
+				if !asked {
+					command.arg("/showIncludes");
+				}
+				Listing::Stdout { prefix, asked }
+			}
+		};
 		let started = SystemTime::now();
 		let mut child = command
 			.stdout(Stdio::piped())
 			.stderr(Stdio::piped())
 			.spawn()
 			.map_err(|error| format!("running {}: {error}", self.invocation.programs[0]))?;
-		let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
+		// MSVC's stdout holds the header list the shim strips, so it is forwarded once the compile ends.
+		let forward: Box<dyn Write + Send> = match listing {
+			Listing::Depfile(_) => Box::new(io::stdout()),
+			Listing::Stdout { .. } => Box::new(io::sink()),
+		};
+		let stdout = compile::tee(child.stdout.take().expect("piped"), forward);
 		let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
 		let (status, cpu) = compile::wait(&mut child).map_err(|error| error.to_string())?;
-		let stdout = stdout.join().expect("tee thread").map_err(|error| error.to_string())?;
+		let mut stdout = stdout.join().expect("tee thread").map_err(|error| error.to_string())?;
 		let stderr = stderr.join().expect("tee thread").map_err(|error| error.to_string())?;
+		let read = match &listing {
+			Listing::Depfile(depfile) if status.success() => {
+				let text =
+					fs::read_to_string(depfile).map_err(|error| format!("reading the compiler's depfile: {error}"))?;
+				Ok(depfile::Make::parse(&text)
+					.inputs
+					.into_iter()
+					.map(|input| action.cwd.join(input))
+					.collect::<Vec<_>>())
+			}
+			Listing::Depfile(_) => Ok(Vec::new()),
+			Listing::Stdout { prefix, asked } => {
+				let (headers, rest) = includes(&stdout, prefix);
+				if !asked {
+					stdout = rest;
+				}
+				io::stdout().write_all(&stdout).map_err(|error| error.to_string())?;
+				headers.map(|headers| {
+					std::iter::once(action.cwd.join(&self.source))
+						.chain(headers.into_iter().map(|header| action.cwd.join(header)))
+						.collect()
+				})
+			}
+		};
 		// A failed compile, as `cc`'s flag checks expect of some, read the compiler, which the report names.
 		if !status.success() {
 			return Ok((exit(status), Ok(Default::default())));
 		}
-		let text = fs::read_to_string(&depfile).map_err(|error| format!("reading the compiler's depfile: {error}"))?;
-		let read: Vec<PathBuf> = depfile::Make::parse(&text)
-			.inputs
-			.into_iter()
-			.map(|input| action.cwd.join(input))
-			.collect();
-		if read.is_empty() {
-			return Ok((ExitCode::SUCCESS, Err("the compiler wrote no depfile".into())));
-		}
-		match self.submission(invocation, &read, started, cpu, &stdout, &stderr) {
+		let read = match read {
+			Ok(read) if !read.is_empty() => read,
+			Ok(_) => return Ok((ExitCode::SUCCESS, Err("the compiler wrote no depfile".into()))),
+			Err(error) => return Ok((ExitCode::SUCCESS, Err(error))),
+		};
+		// An object can still name a root the arguments did not tie, as a path map left out.
+		let object = fs::read(action.cwd.join(&self.output)).map_err(|error| format!("reading the object: {error}"))?;
+		let mut roots = self.roots.clone();
+		roots.extend(action.named(&object));
+		roots.sort();
+		roots.dedup();
+		let ran = Ran {
+			started,
+			cpu,
+			stdout: &stdout,
+			stderr: &stderr,
+		};
+		match self.submission(invocation, &read, &roots, ran) {
 			Ok(submission) => native::store(&cache, producer, submission, &self.output.display().to_string()).await,
 			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.output.display()),
 		}
-		let roots = self.roots.iter().map(|root| root.to_string()).collect();
+		let roots = roots.iter().map(|root| root.to_string()).collect();
 		Ok((ExitCode::SUCCESS, Ok((read, roots))))
+	}
+
+	/// The text `cl` puts before each header `/showIncludes` lists, which it localizes, learned from a probe
+	/// compile once per compiler and `VSLANG`, as Ninja's `msvc_deps_prefix` names it.
+	fn include_prefix(&self) -> Result<Vec<u8>, String> {
+		let state = &self.action.state;
+		let mut id = Hasher::new();
+		for program in &self.invocation.programs {
+			id.update(&(program.len() as u64).to_le_bytes())
+				.update(program.as_bytes());
+		}
+		for path in self.identity {
+			let digest = state
+				.digest(path)
+				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
+			id.update(digest.as_bytes());
+		}
+		id.update(env::var_os("VSLANG").unwrap_or_default().as_encoded_bytes());
+		let dir = state.dir().join("cl-prefix");
+		let known = dir.join(&id.finalize().to_hex()[..16]);
+		if let Ok(prefix) = fs::read(&known) {
+			return Ok(prefix);
+		}
+		let probe = tempfile::Builder::new()
+			.prefix(".vango-cl")
+			.tempdir_in(state.dir())
+			.map_err(|error| error.to_string())?;
+		let header = probe.path().join("vango-probe.h");
+		let source = probe.path().join("vango-probe.c");
+		let failed = |error: io::Error| format!("probing the /showIncludes prefix: {error}");
+		fs::write(&header, "").map_err(failed)?;
+		// An include names its file verbatim, with no escapes, and an absolute one prints absolute.
+		let line = format!("#include \"{}\"\n", header.display());
+		fs::write(&source, line).map_err(failed)?;
+		let output = self
+			.invocation
+			.programs()
+			.args(["/nologo", "/Zs", "/showIncludes"])
+			.arg(&source)
+			.current_dir(probe.path())
+			.stdin(Stdio::null())
+			.output()
+			.map_err(failed)?;
+		let prefix = output
+			.stdout
+			.split(|&byte| byte == b'\n')
+			.find_map(|line| {
+				let line = line.trim_ascii_end();
+				if !line.ends_with(b"vango-probe.h") {
+					return None;
+				}
+				// The header's path starts at its drive, the first `X:\` on the line.
+				let start = line
+					.windows(3)
+					.position(|w| w[0].is_ascii_alphabetic() && w[1] == b':' && matches!(w[2], b'\\' | b'/'))?;
+				Some(line[..start].trim_ascii_end().to_vec())
+			})
+			.filter(|prefix| !prefix.is_empty())
+			.ok_or_else(|| {
+				format!(
+					"probing the /showIncludes prefix: the compiler listed no header\n{}",
+					String::from_utf8_lossy(&output.stdout)
+				)
+			})?;
+		fs::create_dir_all(&dir).map_err(failed)?;
+		let staged = tempfile::NamedTempFile::new_in(&dir).map_err(failed)?;
+		fs::write(staged.path(), &prefix).map_err(failed)?;
+		staged.persist(&known).map_err(|error| failed(error.error))?;
+		Ok(prefix)
 	}
 
 	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
@@ -544,15 +949,13 @@ impl Compile<'_> {
 		Ok(())
 	}
 
-	fn submission(
-		&self,
-		invocation: Digest,
-		read: &[PathBuf],
-		started: SystemTime,
-		cpu: std::time::Duration,
-		stdout: &[u8],
-		stderr: &[u8],
-	) -> Result<Submission, String> {
+	fn submission(&self, invocation: Digest, read: &[PathBuf], roots: &[&str], ran: Ran) -> Result<Submission, String> {
+		let Ran {
+			started,
+			cpu,
+			stdout,
+			stderr,
+		} = ran;
 		let action = &self.action;
 		let object = action.cwd.join(&self.output);
 		let mut inputs = BTreeMap::new();
@@ -572,7 +975,7 @@ impl Compile<'_> {
 			inputs.insert(name, digest);
 		}
 		action
-			.tie(self.roots.iter().copied(), &mut inputs)
+			.tie(roots.iter().copied(), &mut inputs)
 			.map_err(|error| error.to_string())?;
 		let mut outputs = vec![Output {
 			artifact: Artifact::File("object".into()),
@@ -597,6 +1000,41 @@ impl Compile<'_> {
 			outputs,
 		})
 	}
+}
+
+/// What a compile that ran left.
+struct Ran<'a> {
+	started: SystemTime,
+	cpu: std::time::Duration,
+	stdout: &'a [u8],
+	stderr: &'a [u8],
+}
+
+/// How a compile lists the headers it read.
+enum Listing {
+	Depfile(tempfile::TempPath),
+	/// `/showIncludes` lines on stdout, which the shim strips unless the arguments `asked` for them.
+	Stdout {
+		prefix: Vec<u8>,
+		asked: bool,
+	},
+}
+
+/// The headers `/showIncludes` listed in a compile's stdout, and the stdout without them.
+fn includes(stdout: &[u8], prefix: &[u8]) -> (Result<Vec<PathBuf>, String>, Vec<u8>) {
+	let mut headers = Ok(Vec::new());
+	let mut rest = Vec::new();
+	for line in stdout.split_inclusive(|&byte| byte == b'\n') {
+		match line.strip_prefix(prefix) {
+			Some(path) => match (&mut headers, std::str::from_utf8(path.trim_ascii())) {
+				(Ok(headers), Ok(path)) => headers.push(PathBuf::from(path)),
+				(Ok(_), Err(_)) => headers = Err("a header path is not UTF-8".to_owned()),
+				(Err(_), _) => {}
+			},
+			None => rest.extend_from_slice(line),
+		}
+	}
+	(headers, rest)
 }
 
 #[cfg(test)]

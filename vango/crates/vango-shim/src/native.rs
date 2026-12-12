@@ -115,6 +115,13 @@ impl Action {
 		hasher.finalize()
 	}
 
+	/// The worktree-owned roots, longest first.
+	pub fn owned(&self) -> Vec<(&'static str, &Path)> {
+		let mut owned: Vec<_> = self.owned.iter().map(|(name, path)| (*name, path.as_path())).collect();
+		owned.sort_by_key(|(_, path)| std::cmp::Reverse(path.as_os_str().len()));
+		owned
+	}
+
 	/// The worktree-owned roots whose raw path the bytes hold.
 	pub fn named(&self, bytes: &[u8]) -> Vec<&'static str> {
 		self.owned

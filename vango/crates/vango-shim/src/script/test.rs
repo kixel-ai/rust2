@@ -97,3 +97,31 @@ fn interposes_the_compilers_cc_would_pick() {
 	interpose(&mut lto).unwrap();
 	assert!(get(&lto, "HOST_CC").is_none() && get(&lto, cc::COMPILERS).is_none());
 }
+
+#[test]
+fn takes_cl_as_the_default_only_in_its_developer_shell() {
+	let dir = tempfile::tempdir().unwrap();
+	fs::write(dir.path().join("cl.exe"), "").unwrap();
+	let path = dir.path().to_str().unwrap();
+	let triple = "x86_64-pc-windows-msvc";
+	let shell = [
+		("VCINSTALLDIR", r"C:\VS\VC\"),
+		("VSCMD_ARG_TGT_ARCH", "x64"),
+		("PATH", path),
+	];
+	assert_eq!(default_compiler(triple, &env(&shell)), Some(DefaultCompiler::Msvc));
+	assert_eq!(
+		default_compiler("x86_64-unknown-linux-gnu", &env(&[])),
+		Some(DefaultCompiler::Gnu)
+	);
+	// Outside the shell, for another architecture, or without `cl.exe` on `PATH`, `cc` finds Visual
+	// Studio itself.
+	for vars in [
+		&shell[1..],
+		&[shell[0], ("VSCMD_ARG_TGT_ARCH", "x86"), shell[2]][..],
+		&[shell[0], shell[1], ("PATH", "/nowhere")],
+	] {
+		assert_eq!(default_compiler(triple, &env(vars)), None, "{vars:?}");
+	}
+	assert_eq!(default_compiler("x86_64-pc-windows-gnu", &env(&shell)), None);
+}

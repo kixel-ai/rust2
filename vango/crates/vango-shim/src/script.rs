@@ -474,9 +474,11 @@ fn interpose(env: &mut Env) -> Result<(), String> {
 			}
 			let (var, chosen) = match names.iter().find_map(|name| Some((name.clone(), get(env, name)?))) {
 				Some(set) => set,
-				None if kind == "HOST" && !lto && default_known(triple) => {
-					(format!("{kind}_{tool}"), default.to_owned())
-				}
+				None if kind == "HOST" && !lto => match default_compiler(triple, env) {
+					Some(DefaultCompiler::Gnu) => (format!("{kind}_{tool}"), default.to_owned()),
+					Some(DefaultCompiler::Msvc) => (format!("{kind}_{tool}"), "cl.exe".to_owned()),
+					None => continue,
+				},
 				None => continue,
 			};
 			let Some(name) = chosen.split_whitespace().rfind(|word| !word.starts_with('-')) else {
@@ -504,11 +506,36 @@ fn interpose(env: &mut Env) -> Result<(), String> {
 	Ok(())
 }
 
-/// Whether `cc`'s default compiler for a native build is `cc` and `c++`.
-fn default_known(triple: &str) -> bool {
-	["-linux-gnu", "-linux-musl", "-apple-darwin"]
+/// The compiler `cc` picks for a native build with no variable set, where the shim knows it.
+#[derive(Debug, Eq, PartialEq)]
+enum DefaultCompiler {
+	/// `cc` and `c++` on `PATH`.
+	Gnu,
+	/// `cl.exe` on `PATH`, which `cc` takes as is inside a Visual Studio developer shell for its own
+	/// architecture. Elsewhere `cc` finds Visual Studio and sets the compiler's environment itself, which a
+	/// trampoline would hide.
+	Msvc,
+}
+
+fn default_compiler(triple: &str, env: &Env) -> Option<DefaultCompiler> {
+	if ["-linux-gnu", "-linux-musl", "-apple-darwin"]
 		.iter()
 		.any(|os| triple.contains(os))
+	{
+		return Some(DefaultCompiler::Gnu);
+	}
+	let var = |name: &str| env.get(&OsString::from(name));
+	let arch = match triple.split('-').next()? {
+		"x86_64" => "x64",
+		"i586" | "i686" => "x86",
+		"aarch64" => "arm64",
+		_ => return None,
+	};
+	let developer_shell = triple.ends_with("-msvc")
+		&& var("VCINSTALLDIR").is_some()
+		&& var("VSCMD_ARG_TGT_ARCH").is_some_and(|target| target == arch);
+	let on_path = var("PATH").is_some_and(|path| env::split_paths(path).any(|dir| dir.join("cl.exe").exists()));
+	(developer_shell && on_path).then_some(DefaultCompiler::Msvc)
 }
 
 #[cfg(test)]
