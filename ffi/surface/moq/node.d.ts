@@ -14155,6 +14155,7 @@ type Foreign = {
     rejected: boolean;
     settled: unknown;
     set: ((slot: Addr, value: unknown) => void) | undefined;
+    g: number;
 };
 export declare function futurePrepare(promise: Promise<unknown>, payload?: boolean, set?: (slot: Addr, value: unknown) => void): Foreign;
 export declare function futurePut(dst: number, f: Foreign): void;

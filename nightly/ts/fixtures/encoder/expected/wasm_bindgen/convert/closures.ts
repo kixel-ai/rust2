@@ -11,7 +11,9 @@ export function intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_t
 	return rs.closure((A: rs.String): rs.String => {
 		const taken = captured;
 		captured = undefined;
-		return rs.callOnce(expectThrow$wasm_bindgen_UnwrapThrowExt_harness_closures_closure6_Option_harness_closures_closure6(taken, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 }), A);
+		const _42: ((a0: rs.String) => rs.String) | undefined = taken;
+		const me2: (a0: rs.String) => rs.String = expectThrow$wasm_bindgen_UnwrapThrowExt_harness_closures_closure6_Option_harness_closures_closure6(_42, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 });
+		return rs.callOnce(me2, A);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -22,7 +24,9 @@ export function intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_t
 	return rs.closure((A: rs.f64): rs.f64 => {
 		const taken = captured;
 		captured = undefined;
-		return expectThrow$wasm_bindgen_UnwrapThrowExt_wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_A_R_A_R_T_into_js_function_closure0_harness_closures_closure7_f64_f64_Option_wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_A_R_A_R_T_into_js_function_closure0_harness_closures_closure7_f64_f64(taken, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 })(A);
+		const _42: ((a0: rs.f64) => rs.f64) | undefined = taken;
+		const me2: (a0: rs.f64) => rs.f64 = expectThrow$wasm_bindgen_UnwrapThrowExt_wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_A_R_A_R_T_into_js_function_closure0_harness_closures_closure7_f64_f64_Option_wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_A_R_A_R_T_into_js_function_closure0_harness_closures_closure7_f64_f64(_42, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 });
+		return me2(A);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -33,7 +37,9 @@ export function intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_t
 	return rs.closure((A: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
 		const taken = captured;
 		captured = undefined;
-		return rs.callOnce(expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_js_sys_Undefined_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_js_sys_Undefined(taken, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 }), A);
+		const _42: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined = taken;
+		const me2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_js_sys_Undefined_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_js_sys_Undefined(_42, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 });
+		return rs.callOnce(me2, A);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -44,7 +50,9 @@ export function intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_t
 	return rs.closure((A: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
 		const taken = captured;
 		captured = undefined;
-		return rs.callOnce(expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_wasm_bindgen_JsValue_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_wasm_bindgen_JsValue(taken, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 }), A);
+		const _42: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined = taken;
+		const me2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_wasm_bindgen_JsValue_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_wasm_bindgen_JsValue(_42, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 });
+		return rs.callOnce(me2, A);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -55,7 +63,9 @@ export function intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_t
 	return rs.closure((A: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
 		const taken = captured;
 		captured = undefined;
-		return rs.callOnce(expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_js_sys_Undefined_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_js_sys_Undefined(taken, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 }), A);
+		const _42: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined = taken;
+		const me2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_js_sys_Undefined_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_js_sys_Undefined(_42, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 });
+		return rs.callOnce(me2, A);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -66,7 +76,9 @@ export function intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_t
 	return rs.closure((A: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
 		const taken = captured;
 		captured = undefined;
-		return rs.callOnce(expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue(taken, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 }), A);
+		const _42: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined = taken;
+		const me2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_wasm_bindgen_JsValue(_42, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 });
+		return rs.callOnce(me2, A);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -77,7 +89,9 @@ export function intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_t
 	return rs.closure((A: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
 		const taken = captured;
 		captured = undefined;
-		return rs.callOnce(expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoEncoderSupport(taken, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 }), A);
+		const _42: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined = taken;
+		const me2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure1_web_sys_VideoEncoderSupport(_42, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 });
+		return rs.callOnce(me2, A);
 	}, (): void => {
 		rs.drop(captured);
 	});
@@ -88,24 +102,29 @@ export function intoFnMut$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_t
 	return rs.closure((A: rs.JsValue): rs.Result<undefined, rs.JsValue> => {
 		const taken = captured;
 		captured = undefined;
-		return rs.callOnce(expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport(taken, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 }), A);
+		const _42: ((a0: rs.JsValue) => rs.Result<undefined, rs.JsValue>) | undefined = taken;
+		const me2: (a0: rs.JsValue) => rs.Result<undefined, rs.JsValue> = expectThrow$wasm_bindgen_UnwrapThrowExt_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport_Option_convert_From_js_sys_Promise_T_wasm_bindgen_futures_JsFuture_T_from_closure0_web_sys_VideoEncoderSupport(_42, "FnOnce called more than once", { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wasm-bindgen-0.2.129/src/convert/closures.rs", line: 300, col: 1 });
+		return rs.callOnce(me2, A);
 	}, (): void => {
 		rs.drop(captured);
 	});
 }
 
 export function intoJsFunction$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_f64_f64_f64_f64_harness_closures_closure7(self: (a0: rs.f64) => rs.f64): rs.JsValue {
-	const rc1: rs.Arc<WasmRefCell.WasmRefCell<rs.JsClosure | undefined>> = new rs.Arc(WasmRefCell.new$Option_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64(undefined));
+	const _3: WasmRefCell.WasmRefCell<rs.JsClosure | undefined> = WasmRefCell.new$Option_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64(undefined);
+	const rc1: rs.Arc<WasmRefCell.WasmRefCell<rs.JsClosure | undefined>> = new rs.Arc(_3);
 	const rc2: rs.Arc<WasmRefCell.WasmRefCell<rs.JsClosure | undefined>> = rs.arcClone(rc1);
 	const captured = self;
 	const captured2 = rc2;
 	const closure: rs.JsClosure = once$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64_wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_FnMut_tuple1_A_R_A_R_T_into_js_function_closure0_harness_closures_closure7_f64_f64_f64_f64(rs.closure((A: rs.f64): rs.f64 => {
-		const result: rs.f64 = rs.callOnce(captured, A);
+		const _32: (a0: rs.f64) => rs.f64 = captured;
+		const result: rs.f64 = rs.callOnce(_32, A);
 		const _7: rs.usize = captured2.strong;
 		if (!(_7 === 1)) {
 			rs.assertFailed("==", (f: rs.Formatter) => rs.usizeDebug(_7, f), (f: rs.Formatter) => rs.usizeDebug(1, f), undefined as rs.Arguments | undefined);
 		} else {
-			const _212: RefMut.RefMut<rs.JsClosure | undefined> = WasmRefCell.borrowMut$Option_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64(captured2.value);
+			const _22: WasmRefCell.WasmRefCell<rs.JsClosure | undefined> = captured2.value;
+			const _212: RefMut.RefMut<rs.JsClosure | undefined> = WasmRefCell.borrowMut$Option_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64(_22);
 			const _192: rs.Place<rs.JsClosure | undefined> = RefMut.derefMut$ops_DerefMut_Option_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64(_212);
 			const taken = _192.v;
 			_192.v = undefined;
@@ -123,9 +142,11 @@ export function intoJsFunction$wasm_bindgen_closure_WasmClosureFnOnce_dyn_ops_Fn
 		rs.drop(captured);
 		captured2[Symbol.dispose]();
 	}));
-	const jsVal: rs.JsValue = closure;
+	const _9: rs.JsValue = closure;
+	const jsVal: rs.JsValue = _9;
 	const _11: rs.JsClosure | undefined = closure;
-	const _14: RefMut.RefMut<rs.JsClosure | undefined> = WasmRefCell.borrowMut$Option_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64(rc1.value);
+	const _15: WasmRefCell.WasmRefCell<rs.JsClosure | undefined> = rc1.value;
+	const _14: RefMut.RefMut<rs.JsClosure | undefined> = WasmRefCell.borrowMut$Option_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64(_15);
 	const _12: rs.Place<rs.JsClosure | undefined> = RefMut.derefMut$ops_DerefMut_Option_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_f64_f64(_14);
 	rs.drop(_12.v);
 	_12.v = _11;

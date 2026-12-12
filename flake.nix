@@ -401,6 +401,10 @@
             cargo-shear
             cargo-sort
           ];
+          # stdenv's setup otherwise prepends `-rpath <checkout>/outputs/out/lib` to NIX_LDFLAGS, a
+          # directory no build installs to, which puts the checkout's path in every binary and makes
+          # each worktree's links differ.
+          NIX_NO_SELF_RPATH = "1";
           shell =
             {
               tools ? [ ],
@@ -413,6 +417,7 @@
                 RUST2_SYSROOT = rust2-ts-std;
               }
               // {
+                inherit NIX_NO_SELF_RPATH;
                 packages = pkgs.lib.unique (
                   basePackages ++ pkgs.lib.concatMap (group: group.packages or [ ]) tools
                 );
@@ -619,6 +624,7 @@
                 wild
               ];
             RUST2_BENCH_NIGHTLY = "${nightly}/bin";
+            inherit NIX_NO_SELF_RPATH;
           };
           devShells.default = driverShell defaultTools;
           # `nix eval --json .#toolVersions`, which sh/check-mise.py reads.

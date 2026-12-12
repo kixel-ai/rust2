@@ -21,7 +21,7 @@ Implementation:
 
 ## Required
 
-- [Drop-in vango-shim with linker depfiles, Linux mount canonicalization, and input tracing](/quest/m0/vango-cache/shim-and-tracing.md) - enables caching `rustdoc --output-format=json` across runs
+- [Cache rustdoc runs in vango-shim](/quest/m0/vango-cache/rustdoc.md) - enables caching `rustdoc --output-format=json` across runs
 
 ## Related
 

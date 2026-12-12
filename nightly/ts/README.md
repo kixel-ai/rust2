@@ -29,9 +29,10 @@ but would reach the package there, are refused. Every crate compiles as rustc
 would; the configured library is also translated, after type and borrow checking, starting from its roots and following
 what they reach. Every crate it depends on but std's translates with it as one program,
 as far as the roots reach: each compiles with every function's MIR, and its types and
-calls translate as the package's own do. They compile with `--cfg rust2_ts`, so a crate
-can give translation a safe twin of its `unsafe`. Their `unsafe` translates as the
-package's does, and what translation can't model is refused where it is, unless a binding
+calls translate as the package's own do. They compile with `--cfg rust2_ts`, which
+[ts-configless](../../quest/m3/ts-configless.md) retires: a crate whose hot path needs `unsafe` gates it behind a
+Cargo feature with a native-tested safe implementation (AGENTS.md's exception) rather than a `rust2_ts` twin.
+Their `unsafe` translates as the package's does, and what translation can't model is refused where it is, unless a binding
 stands in for the item holding it. A construct outside the subset is a compile error with its span, and
 then nothing is written. A type without a JS value is refused where a value of it is made
 or received, such as a parameter, a field, or a call, rather than again at each variable

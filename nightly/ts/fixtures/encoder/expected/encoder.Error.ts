@@ -10,7 +10,8 @@ export function fmt$fmt_Debug(self: Error, f: rs.Formatter): rs.Result<undefined
 	if (self.tag === "InvalidDimensions") {
 		return rs.fmtWriteStr(f, "InvalidDimensions");
 	}
-	return rs.fmtDebugFields(f, "Unknown", [(f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(self._0, f)]);
+	const _8: rs.Fmt = (f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(self._0, f);
+	return rs.fmtDebugFields(f, "Unknown", [_8]);
 }
 
 export function clone$Clone(self: Error): Error {

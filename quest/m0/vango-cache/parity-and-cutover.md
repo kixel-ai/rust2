@@ -20,6 +20,7 @@ Implementation:
     4. macOS Nix `apple-sdk` links (`ld64 -dependency_info`, cross-worktree hits) and Windows MSVC/`lld-link` builds (cross-worktree hits).
   - Record exact retired instructions, CPU time, wall time, hit/miss/bypass counts (asserting 0 flag-allowlist bypasses), `vangod` peak RSS (<256 MiB), and mean/p99 remote blob-get latency.
 - **Fleet cutover handoff (expand before contract; no premature `mbx` retirement or `queue-build.yml` edit):**
+  - Before any host that runs `just ci` gets `vangod --system`, give `vango-shim`'s `missing_daemon_compiles_locally` test a system socket directory of its own: it hides only the single-user socket, so on such a host it would reach `/run/vango` and commit fixture results into the real agent namespace ([kixel-ai/rust2#1605](https://github.com/kixel-ai/rust2/pull/1605) review).
   - Once all platform rows pass, file tracking issues (searching open issues first) in:
     - `kixel-ai/dotfiles` (deployment issue): deploy `vangod` on `nixos` (Tier 1 hub) and all hosts (`fedora`, `desktop`, `nixos`, `mini`, `kixtop`, `windows`), wire visibility- and trust-isolated `/run/vango/` Nix sandbox sockets, and install `vango-shim` onto agents and `public`/`private` CI slots **alongside** existing `mbx`, `mbx-cache`, and `ci-slot`'s `MBX_*` exports (keeping `mbx` and `mbx-cache` running until every repo's merge queue switches off it).
     - `kixel-ai/swole`: switch `sim` cross-host caching from `mbx-cache` to `vangod` (since `swole test` folds into `vango test`).
@@ -27,4 +28,8 @@ Implementation:
 
 ## Required
 
-- [Drop-in vango-shim with linker depfiles, Linux mount canonicalization, and input tracing](/quest/m0/vango-cache/shim-and-tracing.md) - provides the drop-in Cargo/rustc/cc shim and Linux canonical tracing
+- [Linux canonical mounts, seccomp read tracing, and incremental seeds for vango-shim](/quest/m0/vango-cache/shim-and-tracing.md) - provides Linux canonical tracing and seeded incremental
+- [Cache build-script runs and HOST_CC/HOST_CXX compiles in vango-shim](/quest/m0/vango-cache/build-scripts.md) - caches `-sys` crates' native builds
+- [Forward rust2-ts's unselected crates to an outer vango-shim](/quest/m0/vango-cache/driver-forwarding.md) - caches `rust2-ts` cold dependencies
+- [Verify vango-shim on macOS and track MSVC link inputs on Windows](/quest/m0/vango-cache/macos-windows-links.md) - provides the macOS and Windows rows
+- [Commit vango-shim results off Cargo's critical path](/quest/m0/vango-cache/async-commit.md) - removes the cold-build overhead parity measures

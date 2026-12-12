@@ -264,8 +264,9 @@ static UNWOUND: OnceLock<usize> = OnceLock::new();
 
 /// Unwind with the `__Unwound` of the exception pending if it is the runtime's
 /// `InvalidValueException` or `__Unwound`, aborting if no native method is below to throw it, as on a thread Rust
-/// attached that no outer [`upcall`] called into Kotlin on, or if a library built to abort
-/// on a panic cannot unwind. Any other stays pending.
+/// attached that no outer [`upcall`] called into Kotlin on, unless it is a home running a call
+/// a native method on another thread waits on, which the home carries it back to, or if a
+/// library built to abort on a panic cannot unwind. Any other stays pending.
 #[cold]
 fn unwind(env: *mut JNIEnv, what: &str) {
 	// SAFETY: `env` is this thread's, and an exception is pending.
@@ -282,7 +283,7 @@ fn unwind(env: *mut JNIEnv, what: &str) {
 			((**env).v1_2.Throw)(env, thrown);
 			return;
 		}
-		let below = !ATTACHED.with(|attached| attached.0.get()) || UPCALLS.with(Cell::get) > 1;
+		let below = !ATTACHED.with(|attached| attached.0.get()) || UPCALLS.with(Cell::get) > 1 || rt::Thread::carries();
 		if cfg!(not(panic = "unwind")) || !below {
 			((**env).v1_2.Throw)(env, unwound);
 			fail(env, what, "a closure's value has no Rust type to be, and no Kotlin call to throw to");
@@ -291,12 +292,13 @@ fn unwind(env: *mut JNIEnv, what: &str) {
 		if global.is_null() {
 			fail(env, what, "a call into Kotlin is out of memory");
 		}
-		std::panic::resume_unwind(Box::new(Unwound(global)))
+		std::panic::resume_unwind(Box::new(rt::Raised(Box::new(Unwound(global)))))
 	}
 }
 
-/// What a closure's failed check unwinds Rust with: a global reference to the
-/// `__Unwound` the native method below throws.
+/// What a closure's failed check unwinds Rust with, in an [`rt::Raised`] a home carries back
+/// to the thread waiting on it: a global reference to the `__Unwound` the native method
+/// below throws.
 struct Unwound(jobject);
 
 // SAFETY: a global reference is valid on every thread.
@@ -324,12 +326,13 @@ pub fn entry<R>(env: *mut JNIEnv, f: impl FnOnce() -> R) -> R {
 
 #[cold]
 fn caught_unwind<R>(env: *mut JNIEnv, payload: Box<dyn std::any::Any + Send>) -> R {
-	match payload.downcast::<Unwound>() {
-		Ok(unwound) => {
+	match payload.downcast::<rt::Raised>().map(|raised| raised.0.downcast::<Unwound>()) {
+		Ok(Ok(unwound)) => {
 			// SAFETY: `env` is this thread's, and nothing is pending: `unwind` cleared it.
 			unsafe { ((**env).v1_2.Throw)(env, unwound.0) };
 			raised()
 		}
+		Ok(Err(raised)) => std::panic::resume_unwind(Box::new(rt::Raised(raised))),
 		Err(panic) => std::panic::resume_unwind(panic),
 	}
 }

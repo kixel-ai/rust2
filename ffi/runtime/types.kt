@@ -1012,9 +1012,11 @@ internal fun _isUtf8(bytes: ByteArray): Boolean = try {
  * its own, so a JVM that reports none fails only `USize` and `ISize`, not the file's other helpers.
  */
 internal object _Width {
-	private val bits: Int = when (System.getProperty("java.vm.name")) {
+	// Each subject is declared the `String?` it is: android.jar marks `getProperty` nullable,
+	// and kotlinc warns of a `when` over a subject it only infers so, even one with an `else`.
+	private val bits: Int = when (val vm: String? = System.getProperty("java.vm.name")) {
 		"Dalvik" -> if (java.lang.Class.forName("android.os.Process").getMethod("is64Bit").invoke(null) as Boolean) 64 else 32
-		else -> when (val model = System.getProperty("sun.arch.data.model")) {
+		else -> when (val model: String? = System.getProperty("sun.arch.data.model")) {
 			"64" -> 64
 			"32" -> 32
 			else -> throw kotlin.UnsupportedOperationException("the JVM reports no pointer width, sun.arch.data.model being $model")

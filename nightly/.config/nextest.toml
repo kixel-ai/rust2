@@ -46,3 +46,12 @@ success-output = "immediate"
 [[profile.nightly.overrides]]
 filter = "all()"
 slow-timeout = { period = "60s", terminate-after = 50 }
+
+# The encoder's snapshot test and its Chromium run share one translation step's output, which
+# two processes would write at once under `--run-ignored all`.
+[test-groups]
+ts-encoder = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = "package(rust2-ts-tests) & binary(fixtures) & (test(=encoder) | test(=encoder_snapshot))"
+test-group = "ts-encoder"

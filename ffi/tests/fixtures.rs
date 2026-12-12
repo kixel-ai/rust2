@@ -333,6 +333,9 @@ struct Api {
 	/// Each function taking a future of a concrete output over futures of that output, run
 	/// natively, which each binding's `outputs` case prints too.
 	outputs: String,
+	/// The borrows `_ref` functions return, used through others, run natively, which C's
+	/// `refs` case prints too.
+	refs: String,
 }
 
 impl Api {
@@ -517,6 +520,7 @@ fn api() -> &'static Api {
 			transcript: example("transcript"),
 			payloads: example("payloads"),
 			outputs: example("outputs"),
+			refs: example("refs"),
 		}
 	})
 }
@@ -527,7 +531,7 @@ macro_rules! outlived {
 	($what:literal) => {
 		concat!(
 			$what,
-			": a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
+			": a handle or borrow lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
 		)
 	};
 }
@@ -712,6 +716,10 @@ fn api_c() {
 		api.outputs,
 		"the C outputs differ from the native ones"
 	);
+	// The borrows `_ref` functions return, checked on each use as Rust's borrow checker
+	// checks them.
+	let refs = native_case(&exe, Some("refs"), true);
+	assert_eq!(printed(&refs), api.refs, "the C refs differ from the native ones");
 
 	// Each broken contract aborts, naming the function and what broke.
 	for (case, message) in [
@@ -731,7 +739,7 @@ fn api_c() {
 		("lent", "api_Registry_edit: a lent handle was freed"),
 		(
 			"lent moved",
-			"api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+			"api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("null", "api_Registry_edit: a function is null"),
 		("returned", "api_made: a returned buffer is not one buf_copy made"),
@@ -739,7 +747,7 @@ fn api_c() {
 		("outlived", outlived!("api_Meter_count")),
 		(
 			"lent shared",
-			"api_Meter_reset: a handle a call lent is borrowed exclusively or moved out",
+			"api_Meter_reset: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("target", "api_wasm_only: it is not on this library's target"),
 		(
@@ -783,7 +791,8 @@ fn header_wasm32(api: &Api) {
 	std::fs::write(
 		&src,
 		"#include \"api.h\"\n\n#ifdef API_WORD\n#error \"API_WORD is a 64-bit target's\"\n#endif\n\n\
-		_Static_assert(API_WASM_PAGE == 65536, \"wasm32 has API_WASM_PAGE\");\n",
+		_Static_assert(API_WASM_PAGE == 65536, \"wasm32 has API_WASM_PAGE\");\n\
+		_Static_assert(sizeof(std_ref) == 24 && offsetof(std_ref, epoch_and_kind) == 16, \"std_ref is 24 bytes on wasm32\");\n",
 	)
 	.unwrap();
 	run(Command::new(clang)
@@ -919,7 +928,7 @@ fn api_valgrind() {
 	};
 	cxx(&link, 17, true, &manifest_dir().join("tests").join("api.cpp"), &cpp);
 	for (exe, cases) in [
-		(&c, &["statuses", "threads", "outputs"][..]),
+		(&c, &["statuses", "threads", "outputs", "refs"][..]),
 		(&cpp, &["futures", "lifetimes", "checks", "outputs"]),
 	] {
 		for case in std::iter::once(None).chain(cases.iter().copied().map(Some)) {
@@ -1439,7 +1448,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		),
 		(
 			"lent moved",
-			"Counter::into_label: a handle a call lent is borrowed exclusively or moved out",
+			"Counter::into_label: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("lent kept", "a lent object was moved out of"),
 		("overread", "api_tail: a reader read more than it was asked"),
@@ -2019,7 +2028,7 @@ fn api_android() {
 	// has one after all.
 	if !wide {
 		let word = dir.join("word.kt");
-		std::fs::write(&word, "package api\n\nval WORD: ULong? = null\n").unwrap();
+		std::fs::write(&word, "package api\n\nval WORD: rust2.std.USize? = null\n").unwrap();
 		compile.arg(word);
 	}
 	run(compile.arg("-include-runtime"));
@@ -2709,7 +2718,7 @@ fn kotlin(
 		("lent kept", "Counter is closed"),
 		(
 			"lent moved",
-			"Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out",
+			"Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("panicked", "called `Option::unwrap()` on a `None` value"),
 		("callback threw", "api::Log::log: a call into Kotlin threw"),
@@ -2909,7 +2918,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path) {
 		("lent held", "Counter: a call still holds it when its lend ends"),
 		(
 			"lent moved",
-			"RuntimeError: Counter.into_label: a handle a call lent is borrowed exclusively or moved out",
+			"RuntimeError: Counter.into_label: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("callback threw", "api::Log::log: a call into Python raised"),
 		("foreign cancelled", "a future Rust polls raised"),
@@ -3682,9 +3691,20 @@ fn batched<'a>(what: &str, output: &Output, cases: &[&'a str]) -> BTreeMap<&'a s
 /// as Node's `futures` does, load another copy of the binding.
 const SHARED_CASES: [&str; 6] = ["transcript", "payloads", "outputs", "closed", "bounds", "checks"];
 
-/// The cases of `tests/api.ts` that must pass, after its transcript: `owned` and `bytes`
-/// check what the garbage collector frees, so only a runtime exposing it runs them.
-const WEB_CASES: [&str; 7] = ["futures", "owned", "closed", "bytes", "bounds", "grown", "checks"];
+/// The cases of `tests/api.ts` that must pass, after its transcript: `owned`, `bytes`, and
+/// `unload collected` check what the garbage collector frees, so only a runtime exposing it
+/// runs them.
+const WEB_CASES: [&str; 9] = [
+	"futures",
+	"owned",
+	"closed",
+	"bytes",
+	"bounds",
+	"grown",
+	"checks",
+	"unload",
+	"unload collected",
+];
 
 /// The cases of `tests/api.ts` that break a contract, each failing with its message.
 const WEB_BROKEN: [(&str, &str); 9] = [
@@ -3693,7 +3713,7 @@ const WEB_BROKEN: [(&str, &str); 9] = [
 	("lent kept", "Counter is closed"),
 	(
 		"lent moved",
-		"a closure: a call into JavaScript threw Error: Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out",
+		"a closure: a call into JavaScript threw Error: Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 	),
 	(
 		"callback threw",
@@ -4285,8 +4305,8 @@ fn node_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize
 /// `api_web`'s checks in headless Chromium, Firefox, and WebKit, which only the bench shell
 /// carries, WebKit on Linux alone, where nixpkgs builds it: `tests/browser.ts` bundles the
 /// script and runs each case in a frame of its own.
-/// Firefox and WebKit expose no garbage collector to a page, so they run neither `owned` nor
-/// `bytes`. The script's `using` runs in WebKit as the engine has it, and lowered as `tsc` and
+/// Firefox and WebKit expose no garbage collector to a page, so they run none of `owned`,
+/// `bytes`, and `unload collected`. The script's `using` runs in WebKit as the engine has it, and lowered as `tsc` and
 /// esbuild lower it, each of which keys on `Symbol.dispose`. Playwright's WebKit has the symbol,
 /// which stable Safari lacks: `web_without_dispose` covers its absence.
 #[test]
@@ -4307,7 +4327,7 @@ fn api_browsers() {
 			"chromium" => WEB_CASES.to_vec(),
 			_ => WEB_CASES
 				.into_iter()
-				.filter(|c| !matches!(*c, "owned" | "bytes"))
+				.filter(|c| !matches!(*c, "owned" | "bytes" | "unload collected"))
 				.collect(),
 		};
 		let all = std::iter::once("-")
@@ -4562,7 +4582,7 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	for (case, message) in [
 		(
 			"lent moved",
-			"Counter.IntoLabel: a handle a call lent is borrowed exclusively or moved out",
+			"Counter.IntoLabel: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one",
 		),
 		("nil reader", "a nil io.ReadSeeker"),
 		("returned zero", "a zero Moment, which only Rust makes"),
@@ -6524,6 +6544,30 @@ fn census_swift_field() {
 		"{report}"
 	);
 	assert!(report.contains("- method `Gate::open`"), "{report}");
+}
+
+/// A function only C's `std_ref` carries fails the export, so the census counts it refused
+/// alone, not exported too.
+#[test]
+fn census_std_ref_only() {
+	let lib = "pub struct Lone(u32);\n\n\
+		pub fn lone() -> Lone {\n\tLone(1)\n}\n\n\
+		pub fn first<'a>(a: &'a Lone, _b: &Lone) -> &'a Lone {\n\ta\n}\n\n\
+		impl Lone {\n\tpub fn id(&self) -> u32 {\n\t\tself.0\n\t}\n\n\t\
+		pub fn either<'a>(&'a self, other: &'a Lone) -> &'a Lone {\n\t\tif other.0 > self.0 { other } else { self }\n\t}\n}\n";
+	let package = package("census_std_ref_only", &[("src/lib.rs", lib)]);
+	let output = census(&package.join("Cargo.toml"), &[]).output().unwrap();
+	assert!(
+		output.status.success(),
+		"the census failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let report = std::fs::read_to_string(package.join("census/census_std_ref_only.md")).unwrap();
+	assert!(report.contains("| Functions | 1 | 1 |"), "{report}");
+	assert!(
+		report.contains("| Methods and fields of exported types | 1 | 1 |"),
+		"{report}"
+	);
 }
 
 /// Finding the exports keeps to the check's `--locked`: it neither writes a lockfile the

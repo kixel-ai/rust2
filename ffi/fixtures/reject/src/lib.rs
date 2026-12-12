@@ -1806,3 +1806,42 @@ impl Wrapper {
 		self.inner.0 = self.inner.0.wrapping_add(1);
 	}
 }
+
+impl Lone {
+	/// The larger of two, lent from both, which only C's `std_ref` carries.
+	pub fn either<'a>(&'a self, other: &'a Lone) -> &'a Lone {
+		if other.0 > self.0 { other } else { self }
+	}
+
+	/// `other`, which outlives `self`'s borrow, so lent from both, though it names `self`'s
+	/// lifetime alone: only C's `std_ref` carries it.
+	pub fn outlived<'a, 'b: 'a>(&'a self, other: &'b Lone) -> &'a Lone {
+		if other.0 > self.0 { other } else { self }
+	}
+
+	/// Itself, lent mutably, which only C's `std_ref` carries.
+	pub fn itself(&mut self) -> &mut Lone {
+		self
+	}
+}
+
+/// The first of two, lent from it alone, which only C's `std_ref` carries.
+pub fn first_lone<'a>(a: &'a Lone, _b: &Lone) -> &'a Lone {
+	a
+}
+
+/// A `Lone` lent from text too, which crosses as no `std_ref`, so not even C carries it.
+pub fn named_lone<'a>(_name: &'a str, lone: &'a Lone) -> &'a Lone {
+	lone
+}
+
+/// A `'static` `Lone`, which names no lender for C's `std_ref` to check, so not even C
+/// carries it yet.
+pub fn static_lone() -> &'static Lone {
+	&LONE
+}
+
+/// The first of two, lent from it alone, which is not `Send`, so not even C carries it yet.
+pub fn first_homebound<'a>(a: &'a Homebound, _b: &Homebound) -> &'a Homebound {
+	a
+}

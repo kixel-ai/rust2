@@ -23,21 +23,27 @@ export class Countdown {
 
 export function poll$Future(self: Countdown, cx: rs.Context): rs.Poll<undefined> {
 	const left: rs.u32 = self._1;
-	const _9: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(self._0.value);
-	const _14: rs.String = rs.fmtFormat(["c", (f: rs.Formatter) => rs.u32Display(left, f)]);
+	const _12: Countdown = self;
+	const _10: rs.RefCell<rs.Vec<rs.String>> = _12._0.value;
+	const _9: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_10);
+	const args3 = [(f: rs.Formatter) => rs.u32Display(left, f)];
+	const _15: rs.String = rs.fmtFormat(["c", args3[0]]);
+	const _14: rs.String = _15;
 	_9.value.items.push(_14);
 	rs.refMutRelease(_9);
 	if (!(left === 0)) {
 		const _24: Countdown = self;
 		_24._1 = rs.u32Sub(_24._1, 1);
-		cx.wakeByRef();
+		const _28: rs.Waker = cx;
+		_28.wakeByRef();
 		return rs.Pending;
 	}
 	return undefined;
 }
 
 export function drop$ops_Drop(self: Countdown): void {
-	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(self._0.value);
+	const _6: rs.RefCell<rs.Vec<rs.String>> = self._0.value;
+	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_6);
 	const _8: rs.String = rs.stringFrom("c dropped");
 	_5.value.items.push(_8);
 	rs.refMutRelease(_5);
