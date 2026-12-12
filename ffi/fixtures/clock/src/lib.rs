@@ -36,7 +36,8 @@ pub fn arm_panicking(duration: Duration) {
 	}
 	let waker = std::task::Waker::from(std::sync::Arc::new(Panics));
 	let mut sleep = Box::pin(kio::clock::sleep(duration));
-	assert!(sleep.as_mut().poll(&mut std::task::Context::from_waker(&waker)).is_pending());
+	let mut cx = std::task::Context::from_waker(&waker);
+	assert!(sleep.as_mut().poll(&mut cx).is_pending());
 	// Kept armed: dropping it would disarm its deadline.
 	std::mem::forget(sleep);
 }
