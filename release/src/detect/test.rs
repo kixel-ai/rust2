@@ -232,6 +232,9 @@ fn cat_file_answers_every_lookup_from_one_git() {
 	std::fs::create_dir(root.join("dir")).unwrap();
 	std::fs::write(root.join("dir/f"), "").unwrap();
 	git(&["add", "-A"]);
+	// A submodule's commit, which this repository never holds.
+	let absent = "1111111111111111111111111111111111111111";
+	git(&["update-index", "--add", "--cacheinfo", &format!("160000,{absent},sub")]);
 	git(&["commit", "-q", "-m", "init"]);
 	let repo = Repo { root, workspace: root };
 
@@ -259,4 +262,7 @@ fn cat_file_answers_every_lookup_from_one_git() {
 	assert!(repo.show("HEAD", "dir").is_err());
 	assert!(repo.exists("HEAD", "dir").unwrap());
 	assert!(!repo.exists("HEAD", "gone").unwrap());
+	// A path naming a submodule's commit holds no object here.
+	assert!(!repo.exists("HEAD", "sub").unwrap());
+	assert_eq!(repo.show("HEAD", "sub").unwrap(), None);
 }

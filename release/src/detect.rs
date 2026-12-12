@@ -129,6 +129,9 @@ impl Repo<'_> {
 			.arg(self.root)
 			// Paths print raw, not quoted and escaped, so a non-ASCII one still matches its crate.
 			.args(["-c", "core.quotePath=false"])
+			// Every pathspec here is a crate's directory or a file, matched as written, as
+			// `matches` does, never as a glob or `:(magic)`.
+			.arg("--literal-pathspecs")
 			.args(args)
 			.output()
 			.context("running git")?;
@@ -182,7 +185,9 @@ impl Repo<'_> {
 				.context("truncated git cat-file output")?;
 			let header = std::str::from_utf8(&rest[..end]).context("git cat-file printed non-UTF-8")?;
 			rest = &rest[end + 1..];
-			if header.strip_prefix(object.as_str()) == Some(" missing") {
+			// Git names an object it lacks as asked, or by the ID a name resolved to, as for an
+			// object a partial clone never fetched; a submodule's commit is never here either.
+			if header.ends_with(" missing") || header.ends_with(" submodule") {
 				found.push(None);
 				continue;
 			}
@@ -243,11 +248,14 @@ impl Repo<'_> {
 			.map(|found| found.map(|o| o.id))
 			.collect();
 		let mut everywhere = BTreeSet::new();
-		let mut by_base: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+		// Each release commit's crates, and their pathspecs.
+		let mut by_base: BTreeMap<&str, (Vec<&str>, BTreeSet<String>)> = BTreeMap::new();
 		for ((krate, _), commit) in crates.iter().zip(&commits) {
 			let specs = specs(&relative(self.root, &krate.dir)?);
 			if let Some(commit) = commit {
-				by_base.entry(commit).or_default().extend(specs.iter().cloned());
+				let (names, all) = by_base.entry(commit).or_default();
+				names.push(&krate.name);
+				all.extend(specs.iter().cloned());
 			}
 			everywhere.extend(specs);
 		}
@@ -268,8 +276,8 @@ impl Repo<'_> {
 			});
 			let since: Vec<_> = by_base
 				.iter()
-				.map(|(base, specs)| {
-					scope.spawn(move || -> Result<(String, Since)> {
+				.map(|(base, (names, specs))| {
+					let read = move || -> Result<(String, Since)> {
 						let diff = ["diff", "--name-only", "--no-renames", base, "--"]
 							.into_iter()
 							.chain(specs.iter().map(String::as_str));
@@ -295,6 +303,9 @@ impl Repo<'_> {
 							&range,
 						])?;
 						Ok((base.to_string(), Since { touched, log }))
+					};
+					scope.spawn(move || {
+						read().with_context(|| format!("reading what changed in {} since {base}", names.join(", ")))
 					})
 				})
 				.collect();

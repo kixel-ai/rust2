@@ -692,14 +692,7 @@ fn ensure_clean(root: &Path) -> Result<()> {
 		.chain(states.iter().flat_map(|(state, _)| ["--git-path", *state]))
 		.collect();
 	let paths = git::git(root, &args)?;
-	let paths: Vec<&str> = paths.lines().collect();
-	ensure!(
-		paths.len() == states.len(),
-		"git rev-parse printed {} paths for {} states",
-		paths.len(),
-		states.len()
-	);
-	for ((_, operation), path) in states.iter().zip(paths) {
+	for ((_, operation), path) in states.iter().zip(paths.lines()) {
 		let path = root.join(path);
 		ensure!(
 			!path.exists(),
