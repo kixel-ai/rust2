@@ -44,8 +44,13 @@ pub fn linker_var(name: &str) -> bool {
 		"_LINK_",
 		"ZERO_AR_DATE",
 	];
+	LINKER.contains(&name) || nix_var(name)
+}
+
+/// Whether `name` is a Nix compiler or linker wrapper setting that changes what the wrapper runs or passes.
+pub fn nix_var(name: &str) -> bool {
 	const NIX: &[&str] = &["FLAGS", "HARDENING", "RPATH", "WRAPPER", "BINTOOLS", "_CC"];
-	LINKER.contains(&name) || name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part))
+	name.starts_with("NIX_") && NIX.iter().any(|part| name.contains(part))
 }
 
 /// A transport, store, or request failure.

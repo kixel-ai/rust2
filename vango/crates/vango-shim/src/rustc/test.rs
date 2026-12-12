@@ -189,7 +189,11 @@ fn remaps_only_the_workspace_root() {
 		.iter()
 		.map(|arg| {
 			if *arg == "src/main.rs" {
-				"/elsewhere/src/main.rs"
+				if cfg!(windows) {
+					r"C:\elsewhere\src\main.rs"
+				} else {
+					"/elsewhere/src/main.rs"
+				}
 			} else {
 				arg
 			}
