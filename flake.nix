@@ -213,7 +213,7 @@
                 # rather than the user cache's; tsc checks bindings, from the caller's PATH first.
                 # wrapProgram renames the launcher, which finds the driver by its own name.
                 postInstall = ''
-                  wrapProgram $out/bin/rust2-ts --set-default RUST2_TS_TOOLCHAIN ${tsToolchain} \
+                  wrapProgram $out/bin/rust2-ts --set-default RUST2_TOOLCHAIN ${tsToolchain} \
                     --set-default RUST2_SYSROOT ${rust2-ts-std} \
                     --suffix PATH : ${pkgs.typescript}/bin
                 '';
@@ -439,7 +439,7 @@
             pkgs.mkShell (
               pkgs.lib.mergeAttrsList (map (group: group.env or { }) tools)
               // pkgs.lib.optionalAttrs drivers {
-                RUST2_TS_TOOLCHAIN = tsToolchain;
+                RUST2_TOOLCHAIN = tsToolchain;
                 RUST2_SYSROOT = rust2-ts-std;
               }
               // {
@@ -709,7 +709,7 @@
               pkgs.valgrind
             ];
             RUST2_PYTHON_DEBUG = "${pkgs.python315.override { enableDebug = true; }}/bin/python3";
-            RUST2_TS_TOOLCHAIN = tsToolchain.override {
+            RUST2_TOOLCHAIN = tsToolchain.override {
               extensions =
                 (builtins.fromTOML (builtins.readFile ./nightly/rust-toolchain.toml)).toolchain.components
                 ++ [
@@ -723,7 +723,7 @@
           # NDK are the caller's, as moq's Android build takes the GitHub runner image's.
           devShells.android = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.cargo-ndk ];
-            RUST2_TS_TOOLCHAIN = tsToolchain.override {
+            RUST2_TOOLCHAIN = tsToolchain.override {
               targets =
                 (builtins.fromTOML (builtins.readFile ./nightly/rust-toolchain.toml)).toolchain.targets
                 ++ [

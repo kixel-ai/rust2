@@ -2,7 +2,7 @@
 #
 # The C exporter, invoked from the repo root as `just ffi <recipe>`. Its crates are members
 # of the nightly workspace, and its fixtures a workspace of their own, on
-# nightly/rust-toolchain.toml's nightly, which the dev shell exports as RUST2_TS_TOOLCHAIN;
+# nightly/rust-toolchain.toml's nightly, which the dev shell exports as RUST2_TOOLCHAIN;
 # without it, rustup takes the same channel from RUSTUP_TOOLCHAIN, as these recipes run outside
 # nightly/, where rustup would read the stable workspace's file.
 
@@ -10,13 +10,13 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # mbx's Cargo shim, which the dev shell exports, stays ahead of the nightly so cargo still builds through it.
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
-export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
+export PATH := if env("RUST2_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TOOLCHAIN") / "bin:" + env("PATH") }
 nightly_match := replace_regex(read(source_directory() / "../nightly/rust-toolchain.toml"), '(?s).*\nchannel = "([^"]+)".*', '$1')
 nightly := if nightly_match =~ '^nightly-[0-9-]+$' { nightly_match } else { error("no nightly channel in nightly/rust-toolchain.toml") }
 # Outside the dev shell, rustup installs the nightly with the components and targets nightly/'s
 # file names, which it reads only from there, before RUSTUP_TOOLCHAIN names it everywhere else.
-export RUSTUP_TOOLCHAIN := if env("RUST2_TS_TOOLCHAIN", "") == "" { `cd ../nightly && rustc -V > /dev/null` + nightly } else { nightly }
-clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
+export RUSTUP_TOOLCHAIN := if env("RUST2_TOOLCHAIN", "") == "" { `cd ../nightly && rustc -V > /dev/null` + nightly } else { nightly }
+clippy_driver := if env("RUST2_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TOOLCHAIN") / "bin/clippy-driver" }
 # Clippy enforced from the compile itself, which the exporter and the tests share.
 clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver)
 

@@ -564,7 +564,7 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		// The MIR sysroot a web export and a translation build against, or else the user
 		// cache's, and the toolchain a launcher runs its driver on.
 		"RUST2_SYSROOT",
-		"RUST2_TS_TOOLCHAIN",
+		"RUST2_TOOLCHAIN",
 	];
 	// A Nix shell's own build directory, which each shell makes anew.
 	const VOLATILE: &[&str] = &["NIX_BUILD_TOP"];

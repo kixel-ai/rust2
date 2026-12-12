@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{cached, fnv, lib};
+use super::{cached, fnv, lib, toml_string};
 
 const TARGET: &str = "wasm32-unknown-unknown";
 
@@ -92,4 +92,21 @@ fn a_failed_build_leaves_nothing() {
 #[test]
 fn the_key_delimits_its_parts() {
 	assert_ne!(fnv(&[b"ab", b"c"]), fnv(&[b"a", b"bc"]));
+}
+
+/// A path reaches cargo's config as it is, whatever quotes, backslashes, or control
+/// characters it holds, as a TOML parser reads it back.
+#[test]
+fn a_path_survives_toml() {
+	for path in [
+		"/home/o'connor/toolchain",
+		r"C:\Users\me\.rustup\toolchains\nightly",
+		"/a \"quoted\" dir",
+		"/new\nline\ttab\u{7f}del\u{85}nel",
+		"/ünïcødé/✓",
+	] {
+		let line = format!("key = {}", toml_string(Path::new(path)).unwrap());
+		let table: toml::Table = line.parse().unwrap_or_else(|err| panic!("{line}: {err}"));
+		assert_eq!(table["key"].as_str(), Some(path), "{line}");
+	}
 }

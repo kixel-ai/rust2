@@ -243,18 +243,24 @@ fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), Strin
 	}
 }
 
-/// `path` as a TOML string, which cargo's `--config` reads: a literal one, which keeps a
-/// Windows path's backslashes.
+/// `path` as a TOML basic string, which cargo's `--config` reads, escaping what such a string
+/// cannot hold as is: a Windows path's backslashes, quotes, and control characters.
 fn toml_string(path: &Path) -> Result<String, String> {
 	let text = path
 		.to_str()
 		.ok_or_else(|| format!("{} is not UTF-8", path.display()))?;
-	match text.contains('\'') {
-		true => Err(format!(
-			"{text} holds a quote, which a cargo config's literal string cannot"
-		)),
-		false => Ok(format!("'{text}'")),
+	let mut out = String::with_capacity(text.len() + 2);
+	out.push('"');
+	for ch in text.chars() {
+		match ch {
+			'"' => out.push_str("\\\""),
+			'\\' => out.push_str("\\\\"),
+			ch if ch.is_control() => out.push_str(&format!("\\u{:04X}", u32::from(ch))),
+			ch => out.push(ch),
+		}
 	}
+	out.push('"');
+	Ok(out)
 }
 
 /// FNV-1a over `parts`, each ended by its length, which is the same on every host and build:

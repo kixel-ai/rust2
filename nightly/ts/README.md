@@ -8,7 +8,7 @@ rust2-ts setup
 ```
 
 `rust2-ts` is a launcher that links nothing of rustc's, beside the `rust2-ts-driver` it runs, which links
-the pinned nightly's `librustc_driver`. The launcher finds that nightly from rustup, or from `RUST2_TS_TOOLCHAIN`,
+the pinned nightly's `librustc_driver`. The launcher finds that nightly from rustup, or from `RUST2_TOOLCHAIN`,
 the root of a toolchain, as the flake's package and dev shell set it, and needs its `rust-src`. A missing toolchain or
 component fails with the exact `rustup toolchain install` command, and never downloads anything; `rust2-ts setup`
 runs that command and builds std's MIR (below) in one step. The launcher runs the driver with the nightly's libraries

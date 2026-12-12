@@ -52,11 +52,11 @@ class Run:
         self.results = results
         self.row = None
         env = dict(os.environ)
-        for var in ("RUST2_TS_TOOLCHAIN", "RUST2_CARGO_SHIM"):
+        for var in ("RUST2_TOOLCHAIN", "RUST2_CARGO_SHIM"):
             if not env.get(var):
                 sys.exit(f"{var} is unset: run this in the dev shell after `mbx setup`")
         # As the recipes' justfiles put it: mbx's Cargo shim ahead of the pinned nightly.
-        env["PATH"] = f"{env['RUST2_CARGO_SHIM']}:{env['RUST2_TS_TOOLCHAIN']}/bin:{env['PATH']}"
+        env["PATH"] = f"{env['RUST2_CARGO_SHIM']}:{env['RUST2_TOOLCHAIN']}/bin:{env['PATH']}"
         env.pop("CARGO", None)
         # The local compiler cache alone: a remote's latency and failures are not the edit's.
         for var in ("MBX_REMOTE_URL", "MBX_REMOTE_TOKEN_FILE"):

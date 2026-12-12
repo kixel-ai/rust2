@@ -2,15 +2,15 @@
 #
 # The TypeScript driver, invoked from the repo root as `just ts <recipe>`. Its crate is a
 # member of the nightly workspace, and its fixtures workspaces of their own, on
-# nightly/rust-toolchain.toml's nightly, which the dev shell exports as RUST2_TS_TOOLCHAIN;
+# nightly/rust-toolchain.toml's nightly, which the dev shell exports as RUST2_TOOLCHAIN;
 # without it, rustup reads the same file, from the recipes' directory under nightly/.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # mbx's Cargo shim, which the dev shell exports, stays ahead of the nightly so cargo still builds through it.
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
-export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
-clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }
+export PATH := if env("RUST2_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TOOLCHAIN") / "bin:" + env("PATH") }
+clippy_driver := if env("RUST2_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TOOLCHAIN") / "bin/clippy-driver" }
 # Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
 # for a command that would otherwise reach every module's: a recipe line's prefix. Paths
 # compare with forward slashes, as Windows' metadata names them with backslashes. Binary output

@@ -1032,6 +1032,9 @@ dependencies = [
 [[package]]
 name = "rust2-driver-launch"
 version = "0.0.0"
+dependencies = [
+ "toml",
+]
 
 [[package]]
 name = "rust2-extract"

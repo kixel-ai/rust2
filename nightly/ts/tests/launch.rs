@@ -17,14 +17,34 @@ fn channel() -> String {
 	line.trim_end_matches('"').to_string()
 }
 
-/// A scratch directory of this test's own.
-fn scratch(name: &str) -> PathBuf {
-	let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-		.join("rust2-ts/launch")
-		.join(name);
-	let _ = std::fs::remove_dir_all(&dir);
-	std::fs::create_dir_all(&dir).unwrap();
-	dir
+/// A scratch directory of this test's own in this process, so concurrent runs of the tests
+/// never share one, removed when dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+	fn new(name: &str) -> Self {
+		let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+			.join("rust2-ts/launch")
+			.join(format!("{name}-{}", std::process::id()));
+		// A directory a killed run of the same process ID left.
+		let _ = std::fs::remove_dir_all(&dir);
+		std::fs::create_dir_all(&dir).unwrap();
+		Self(dir)
+	}
+}
+
+impl std::ops::Deref for Scratch {
+	type Target = Path;
+
+	fn deref(&self) -> &Path {
+		&self.0
+	}
+}
+
+impl Drop for Scratch {
+	fn drop(&mut self) {
+		let _ = std::fs::remove_dir_all(&self.0);
+	}
 }
 
 /// The launcher run with `PATH` alone `path` and no toolchain named, failing with what it says.
@@ -32,7 +52,7 @@ fn launch_without_toolchain(path: &Path) -> String {
 	let output: Output = Command::new(TESTS.driver())
 		.args(["--config", "ts.toml", "--out", "out"])
 		.env("PATH", path)
-		.env_remove("RUST2_TS_TOOLCHAIN")
+		.env_remove("RUST2_TOOLCHAIN")
 		.output()
 		.expect("running rust2-ts");
 	assert!(!output.status.success());
@@ -62,14 +82,14 @@ fn launcher_links_no_rustc() {
 /// Without rustup or a named toolchain, the launcher says how to get either.
 #[test]
 fn no_rustup_names_the_command() {
-	let stderr = launch_without_toolchain(&scratch("no-rustup"));
+	let stderr = launch_without_toolchain(&Scratch::new("no-rustup"));
 	let install = format!(
 		"rustup toolchain install {} --profile minimal --component rust-src",
 		channel()
 	);
 	assert!(stderr.starts_with("rust2-ts: rustup is not on PATH"), "{stderr}");
 	assert!(stderr.contains(&format!("\n    {install}\n")), "{stderr}");
-	assert!(stderr.contains("RUST2_TS_TOOLCHAIN"), "{stderr}");
+	assert!(stderr.contains("RUST2_TOOLCHAIN"), "{stderr}");
 	assert!(stderr.contains("`rust2-ts setup`"), "{stderr}");
 }
 
@@ -79,7 +99,7 @@ fn no_rustup_names_the_command() {
 #[test]
 fn missing_toolchain_names_the_command() {
 	use std::os::unix::fs::PermissionsExt;
-	let dir = scratch("missing");
+	let dir = Scratch::new("missing");
 	let rustup = dir.join("rustup");
 	std::fs::write(
 		&rustup,
@@ -100,20 +120,20 @@ fn missing_toolchain_names_the_command() {
 /// A named toolchain without std's sources fails before the driver runs.
 #[test]
 fn missing_component_fails() {
-	let root = scratch("component");
+	let root = Scratch::new("component");
 	let rustc = root.join(format!("bin/rustc{}", std::env::consts::EXE_SUFFIX));
 	std::fs::create_dir_all(rustc.parent().unwrap()).unwrap();
 	std::fs::write(&rustc, "").unwrap();
 	let output = Command::new(TESTS.driver())
 		.arg("--help")
-		.env("RUST2_TS_TOOLCHAIN", &root)
+		.env("RUST2_TOOLCHAIN", &*root)
 		.output()
 		.expect("running rust2-ts");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(!output.status.success());
 	assert!(
 		stderr.starts_with(&format!(
-			"rust2-ts: RUST2_TS_TOOLCHAIN is {}, which lacks rust-src",
+			"rust2-ts: RUST2_TOOLCHAIN is {}, which lacks rust-src",
 			root.display()
 		)),
 		"{stderr}"

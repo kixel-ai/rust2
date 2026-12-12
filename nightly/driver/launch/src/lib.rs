@@ -25,7 +25,7 @@ pub const CHANNEL: &str = "nightly-2026-11-12";
 
 /// The variable naming the root of the toolchain to run, which skips rustup: Nix's, or the
 /// one a launcher already resolved for the driver it runs and the wrappers that driver starts.
-pub const TOOLCHAIN: &str = "RUST2_TS_TOOLCHAIN";
+pub const TOOLCHAIN: &str = "RUST2_TOOLCHAIN";
 
 /// The variable the launcher names itself in for its driver, which runs it as rustc's wrapper.
 const LAUNCHER: &str = "RUST2_DRIVER_LAUNCHER";

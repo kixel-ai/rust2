@@ -1,7 +1,7 @@
 [toolchain]
 # The drivers link rustc's internal crates, which only a nightly's rustc-dev ships, and their
 # API changes every release: pin one for the nightly workspace, Cargo.toml beside this file.
-# flake.nix reads it for the dev shell's RUST2_TS_TOOLCHAIN, and sh/canary.sh rewrites it with
+# flake.nix reads it for the dev shell's RUST2_TOOLCHAIN, and sh/canary.sh rewrites it with
 # the launcher's CHANNEL (driver/launch/src/lib.rs), which a test holds to it.
 channel = "nightly-2026-11-12"
 components = ["rustc-dev", "llvm-tools", "rust-src", "rustfmt", "clippy"]

@@ -2,19 +2,19 @@
 #
 # The driver front end, invoked from the repo root as `just driver <recipe>`. Its crates
 # are members of the nightly workspace, on nightly/rust-toolchain.toml's nightly, which the dev
-# shell exports as RUST2_TS_TOOLCHAIN; without it, rustup takes the same channel from
+# shell exports as RUST2_TOOLCHAIN; without it, rustup takes the same channel from
 # RUSTUP_TOOLCHAIN, as `lite` runs where it is invoked, where rustup would read another file.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # mbx's Cargo shim, which the dev shell exports, stays ahead of the nightly so cargo still builds through it.
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
-export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
+export PATH := if env("RUST2_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TOOLCHAIN") / "bin:" + env("PATH") }
 nightly_match := replace_regex(read(source_directory() / "../rust-toolchain.toml"), '(?s).*\nchannel = "([^"]+)".*', '$1')
 nightly := if nightly_match =~ '^nightly-[0-9-]+$' { nightly_match } else { error("no nightly channel in nightly/rust-toolchain.toml") }
 # Outside the dev shell, rustup installs the nightly with the components and targets nightly/'s
 # file names, which it reads only from there, before RUSTUP_TOOLCHAIN names it everywhere else.
-export RUSTUP_TOOLCHAIN := if env("RUST2_TS_TOOLCHAIN", "") == "" { `cd .. && rustc -V > /dev/null` + nightly } else { nightly }
+export RUSTUP_TOOLCHAIN := if env("RUST2_TOOLCHAIN", "") == "" { `cd .. && rustc -V > /dev/null` + nightly } else { nightly }
 # Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
 # for a command that would otherwise reach every module's: a recipe line's prefix. Paths
 # compare with forward slashes. Binary output keeps Windows jq from adding CRs to the flags.
@@ -34,7 +34,7 @@ lint:
 
 # Run the driver front end's and rust2-lite's tests, enforcing clippy from the same compile.
 test *args:
-    {{ own }}CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }) }} cargo nextest run --locked $packages {{ args }}
+    {{ own }}CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(if env("RUST2_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TOOLCHAIN") / "bin/clippy-driver" }) }} cargo nextest run --locked $packages {{ args }}
 
 # Run outside cargo so nested checks find the Cargo shim on PATH. Use Cargo's reported
 # executable to respect the caller's target directory and build target.
