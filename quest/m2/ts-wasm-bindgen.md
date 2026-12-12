@@ -50,8 +50,8 @@ Decided with the maintainer on 2026-11-06:
 - ✅ web-rs's web-codecs is the first consumer, and the epic joins m3 (rejected: moq's clock
   first, staying in m2). moq calls no wasm-bindgen import at the
   [model fixture](/nightly/ts/fixtures/model/Cargo.toml)'s pin: kio's clock reads `std::time` and
-  tokio, so `ts/moq/model.toml`'s clock binds stay with
-  [the no-ts.toml quest](/quest/m3/ts-configless.md). Rejected: having moq give kio a
+  tokio, so the clock stays with
+  [model translation](/quest/m3/ts-model/translate.md), which translates it from source. Rejected: having moq give kio a
   wasm32 clock over js-sys first, a moq change made only for translation.
 - ✅ Translation reads each import's JS shape from the program the macro encodes in a
   `link_section` static, not from the `extern` blocks' source. The
