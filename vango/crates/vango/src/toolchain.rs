@@ -39,7 +39,6 @@ pub struct Platform {
 	pub linker: Option<PathBuf>,
 }
 
-
 /// `clippy-driver`, which Cargo runs as `clippy-driver rustc <args>` for workspace members.
 #[derive(Debug)]
 pub struct LintDriver {

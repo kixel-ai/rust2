@@ -304,7 +304,10 @@ fn cross_compiles_target_units_only() {
 		// The proc macro's own tests are the only host test, so they link alone.
 		let macros = launch("macros", "macros");
 		assert_eq!(macros["isolated"], "alone", "{macros:#}");
-		assert!(executable(macros).starts_with(harness.root.join("target/vango/debug/deps")), "{macros:#}");
+		assert!(
+			executable(macros).starts_with(harness.root.join("target/vango/debug/deps")),
+			"{macros:#}"
+		);
 	}
 	harness.vango(&["test", "--workspace", "--no-run", "--target", "wasm32-wasip1"]);
 

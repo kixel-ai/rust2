@@ -386,7 +386,10 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
 	let suffix = format!("-{meta}");
 	let sidecar = format!("{suffix}.");
-	let executable = session.toolchain.platform(unit.kind).exe(&format!("{}{suffix}", crate_name(unit)));
+	let executable = session
+		.toolchain
+		.platform(unit.kind)
+		.exe(&format!("{}{suffix}", crate_name(unit)));
 	for entry in fs::read_dir(&out_dir)? {
 		let entry = entry?;
 		let name = entry.file_name();

@@ -1028,7 +1028,11 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
 fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 	let toolchain = &context.session.toolchain;
-	let bin = toolchain.sysroot.join("lib/rustlib").join(&toolchain.host.triple).join("bin");
+	let bin = toolchain
+		.sysroot
+		.join("lib/rustlib")
+		.join(&toolchain.host.triple)
+		.join("bin");
 	let mut path = vec![bin.clone(), bin.join("self-contained")];
 	if let Some(existing) = env::var_os("PATH") {
 		path.extend(env::split_paths(&existing));
