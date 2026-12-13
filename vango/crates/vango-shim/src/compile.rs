@@ -147,38 +147,53 @@ impl Resolver {
 			.ok_or(io::ErrorKind::NotFound)?;
 		let path = String::from_utf8(self.roots.expand(path.as_bytes())).expect("tokens expand to UTF-8");
 		let path = Path::new(&path);
-		match kind {
-			"file" => self.state.digest(path),
-			"dir" => match fs::metadata(path) {
-				Ok(metadata) if metadata.is_dir() => Ok(marker(b"dir")),
-				Ok(_) => Err(io::ErrorKind::NotFound.into()),
-				Err(error) => Err(missing(error)),
-			},
-			"list" => {
-				let mut names = Vec::new();
-				for entry in fs::read_dir(path).map_err(missing)? {
-					names.push(entry?.file_name());
-				}
-				names.sort();
-				let mut hasher = Hasher::new();
-				for name in names {
-					let name = name.as_encoded_bytes();
-					hasher.update(&(name.len() as u64).to_le_bytes()).update(name);
-				}
-				Ok(hasher.finalize())
-			}
-			"absent" => match fs::metadata(path) {
-				Ok(_) => Ok(marker(b"present")),
-				Err(error) if absent(&error) => Ok(marker(b"absent")),
-				Err(error) => Err(error),
-			},
-			_ => Err(io::ErrorKind::NotFound.into()),
-		}
+		traced_digest(&self.state, kind, path)
 	}
 
 	/// The name of a path input of a kind `digest` knows.
 	fn name(&self, kind: &str, path: &Path) -> Option<String> {
 		Some(format!("{kind}:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+	}
+}
+
+/// The current digest of a traced input of `kind`, `NotFound` when it no longer exists as that kind.
+pub fn traced_digest(state: &State, kind: &str, path: &Path) -> io::Result<Digest> {
+	match kind {
+		"file" => state.digest(path),
+		"dir" => match fs::metadata(path) {
+			Ok(metadata) if metadata.is_dir() => Ok(marker(b"dir")),
+			Ok(_) => Err(io::ErrorKind::NotFound.into()),
+			Err(error) => Err(missing(error)),
+		},
+		"list" => {
+			let mut names = Vec::new();
+			for entry in fs::read_dir(path).map_err(missing)? {
+				names.push(entry?.file_name());
+			}
+			names.sort();
+			let mut hasher = Hasher::new();
+			for name in names {
+				let name = name.as_encoded_bytes();
+				hasher.update(&(name.len() as u64).to_le_bytes()).update(name);
+			}
+			Ok(hasher.finalize())
+		}
+		"absent" => match fs::metadata(path) {
+			Ok(_) => Ok(marker(b"present")),
+			Err(error) if absent(&error) => Ok(marker(b"absent")),
+			Err(error) => Err(error),
+		},
+		_ => Err(io::ErrorKind::NotFound.into()),
+	}
+}
+
+/// A traced input's kind, as `traced_digest` names it, and its path.
+pub fn traced_kind(input: &Input) -> (&'static str, &Path) {
+	match input {
+		Input::File(path) => ("file", path),
+		Input::Directory(path) => ("dir", path),
+		Input::Listing(path) => ("list", path),
+		Input::Absent(path) => ("absent", path),
 	}
 }
 
@@ -774,12 +789,7 @@ impl<'a> Session<'a> {
 				if !self.tracked(&input) {
 					continue;
 				}
-				let (kind, path) = match &input {
-					Input::File(path) => ("file", path),
-					Input::Directory(path) => ("dir", path),
-					Input::Listing(path) => ("list", path),
-					Input::Absent(path) => ("absent", path),
-				};
+				let (kind, path) = traced_kind(&input);
 				// A file's content or a directory's entries that changed during the compile may not be what it read.
 				if let Input::File(path) | Input::Listing(path) = &input {
 					let modified = fs::metadata(path)

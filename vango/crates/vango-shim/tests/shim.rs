@@ -965,6 +965,51 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	assert_eq!(compiles(), 5, "the reverted compile hit");
 }
 
+/// A build script that prints no `rerun-if-changed` line, as many `-sys` crates' do, reading a file it
+/// never names, and logging each run outside the workspace.
+fn undeclared_workspace(fixture: &Fixture, name: &str, data: &str) -> PathBuf {
+	let ws = fixture.workspace(name);
+	write(
+		&ws.join("app/build.rs"),
+		&format!(
+			r#"use std::{{env, fs, io::Write}};
+
+fn main() {{
+	println!("cargo::rustc-check-cfg=cfg(generated)");
+	println!("cargo::rustc-cfg=generated");
+	let data = fs::read_to_string("data.txt").unwrap();
+	fs::write(format!("{{}}/data.rs", env::var("OUT_DIR").unwrap()), &data).unwrap();
+	println!("cargo::rustc-env=VANGO_FIXTURE={{}}", data.trim());
+	let mut log = fs::OpenOptions::new().create(true).append(true).open({:?}).unwrap();
+	writeln!(log, "ran").unwrap();
+}}
+"#,
+			fixture.path("runs.log")
+		),
+	);
+	write(&ws.join("app/data.txt"), data);
+	ws
+}
+
+#[test]
+fn build_script_naming_no_input_hits_on_what_it_read() {
+	let fixture = Fixture::new();
+	let runs = || fs::read_to_string(fixture.path("runs.log")).map_or(0, |log| log.lines().count());
+	let build = |name: &str, data: &str| {
+		let ws = undeclared_workspace(&fixture, name, data);
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	assert_eq!(build("a", "one\n"), "42 one\n");
+	assert_eq!(runs(), 1);
+	// Another worktree whose file matches restores the run, keyed on the file the trace saw it read.
+	assert_eq!(build("b", "one\n"), "42 one\n");
+	assert_eq!(runs(), 1, "the build script's run hit");
+	// One whose file differs runs it.
+	assert_eq!(build("c", "two\n"), "42 two\n");
+	assert_eq!(runs(), 2, "the changed file missed");
+}
+
 /// The triple Cargo builds for by default.
 fn host() -> String {
 	let output = run(Command::new("rustc").arg("-vV"));

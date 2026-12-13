@@ -9,7 +9,7 @@ use std::{
 	sync::Arc,
 };
 
-use vango_cache::{CacheHit, Claim, Digest, Error, Hasher, InputSet, Producer, Submission};
+use vango_cache::{CacheHit, Claim, Digest, Error, Hasher, Input, InputSet, Producer, Submission};
 
 use crate::{cache::Cache, compile, roots::Roots, state::State};
 
@@ -84,8 +84,8 @@ impl Action {
 					.ok_or(io::ErrorKind::NotFound)?;
 				Ok(Hasher::new().update(path.as_os_str().as_encoded_bytes()).finalize())
 			}
-			"file" => self.state.digest(&self.path(value)?),
 			"tree" => tree(&self.state, &self.path(value)?),
+			"file" | "dir" | "list" | "absent" => compile::traced_digest(&self.state, kind, &self.path(value)?),
 			_ => Err(io::ErrorKind::InvalidData.into()),
 		}
 	}
@@ -103,6 +103,12 @@ impl Action {
 	pub fn file_name(&self, path: &Path) -> Option<String> {
 		let path = self.cwd.join(path);
 		let kind = if path.is_dir() { "tree" } else { "file" };
+		Some(format!("{kind}:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+	}
+
+	/// A traced input's name, by the kind `compile::traced_kind` gives it.
+	pub fn traced_name(&self, input: &Input) -> Option<String> {
+		let (kind, path) = compile::traced_kind(input);
 		Some(format!("{kind}:{}", self.roots.normalize_str(path.to_str()?).ok()?))
 	}
 
