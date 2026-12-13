@@ -120,6 +120,8 @@ pub struct Unit {
 	/// Whether the shim may remap the working directory to `.`: Cargo passes a relative source only when it
 	/// runs rustc from the workspace root, and the arguments set no remapping of their own.
 	pub remap_cwd: bool,
+	/// Rustc computes rpaths from the original output and dependency locations.
+	pub rpath: bool,
 }
 
 impl Unit {
@@ -143,6 +145,7 @@ impl Unit {
 		let mut crates = Vec::new();
 		let mut statics = Vec::new();
 		let mut remaps = false;
+		let mut rpath = false;
 		let mut relative_source = false;
 		let mut args = args.into_iter();
 		while let Some(arg) = args.next() {
@@ -173,6 +176,7 @@ impl Unit {
 			let embedded = option.as_ref().is_some_and(|(option, _)| option.contains("link_arg"));
 			remaps |= flag.starts_with("--remap-path-")
 				|| option.as_ref().is_some_and(|(option, _)| option.starts_with("remap_"));
+			rpath |= matches!(flag, "-C" | "--codegen") && value.split('=').next() == Some("rpath");
 			match flag {
 				"--crate-name" => crate_name = Some(value.clone()),
 				"--out-dir" => out_dir = Some(PathBuf::from(&value)),
@@ -256,6 +260,7 @@ impl Unit {
 			externs,
 			statics,
 			remap_cwd: relative_source && !remaps,
+			rpath,
 		})
 	}
 
@@ -341,17 +346,53 @@ fn archives(search: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 	Ok(found)
 }
 
-/// The linker rustc runs for a target when no `-C linker` names one, for the targets whose default the
-/// shim knows. Rustc's per-target defaults elsewhere, such as `x86_64-w64-mingw32-gcc` for windows-gnu
-/// or `rust-lld` for bare-metal targets, are not visible to a wrapper.
-pub fn default_linker(target: &str) -> Option<&'static str> {
-	match target {
-		"wasm32-wasip2" => Some("wasm-component-ld"),
-		"wasm32-unknown-unknown" | "wasm32-wasip1" | "wasm32-wasip1-threads" => Some("rust-lld"),
-		_ if target.contains("-apple-") || target.contains("-linux-gnu") || target.contains("-linux-musl") => {
-			Some("cc")
+impl Unit {
+	/// Rewrite only compiler locations, leaving linker arguments and embedded paths on the host.
+	pub fn mounted_args(&self, cwd: &Path, target: Option<&Path>) -> Vec<String> {
+		let mut args: Vec<_> = self.args.iter().map(|(_, arg)| arg.clone()).collect();
+		let mut iter = args.iter_mut();
+		while let Some(arg) = iter.next() {
+			let Some((flag, joined)) = VALUED
+				.iter()
+				.find_map(|flag| split(arg, flag).map(|value| (*flag, value.map(str::len))))
+			else {
+				continue;
+			};
+			let (arg, offset) = match joined {
+				Some(len) => {
+					let offset = arg.len() - len;
+					(arg, offset)
+				}
+				None => (iter.next().expect("planned argument"), 0),
+			};
+			let value = &arg[offset..];
+			let (path, guest) = match flag {
+				"--out-dir" => (value, "/vango/out".to_owned()),
+				"-C" | "--codegen" if value.starts_with("incremental=") => {
+					(&value["incremental=".len()..], "/vango/inc".to_owned())
+				}
+				"--extern" | "-L" => {
+					let path = match value.split_once('=') {
+						Some((_, path)) => path,
+						None if flag == "-L" => value,
+						None => continue,
+					};
+					let Some(target) = target else { continue };
+					let absolute = cwd.join(path);
+					let Ok(relative) = absolute.strip_prefix(target) else {
+						continue;
+					};
+					(
+						path,
+						Path::new("/vango/target").join(relative).to_string_lossy().into_owned(),
+					)
+				}
+				_ => continue,
+			};
+			arg.truncate(arg.len() - path.len());
+			arg.push_str(&guest);
 		}
-		_ => None,
+		args
 	}
 }
 

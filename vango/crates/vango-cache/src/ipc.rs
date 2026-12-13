@@ -211,7 +211,11 @@ impl Access {
 				if namespace == Namespace::Agent { uid } else { 0 }
 			}
 		};
-		Ok(Scope { namespace, uid })
+		Ok(Scope {
+			namespace,
+			uid,
+			local_only: false,
+		})
 	}
 }
 

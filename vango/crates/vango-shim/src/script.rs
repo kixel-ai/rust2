@@ -409,7 +409,9 @@ impl Run<'_> {
 			match serde_json::from_str(line).map_err(|error| error.to_string())? {
 				cc::Report::Read { files, env, roots } => {
 					paths.extend(files.into_iter().map(|path| action.cwd.join(path)));
-					vars.extend(env);
+					// Cargo puts target directories on PATH on Windows. The invocation
+					// already keys it with those roots normalized, as the C compile does.
+					vars.extend(env.into_iter().filter(|name| name != "PATH"));
 					tied.extend(roots);
 				}
 				cc::Report::Unsupported(_) => return Ok(None),
@@ -471,6 +473,7 @@ impl Run<'_> {
 		}
 		let inputs = InputSet(inputs);
 		Ok(Some(Submission {
+			local_only: false,
 			key: native::key(invocation, &inputs),
 			observation: Some(Observation { invocation, inputs }),
 			cpu_time: cpu,
@@ -603,12 +606,7 @@ fn default_compiler(triple: &str, env: &Env, read: &mut Vec<String>) -> Option<D
 		read.push(name.to_owned());
 		env.get(&OsString::from(name))
 	};
-	let arch = match triple.split('-').next()? {
-		"x86_64" => "x64",
-		"i586" | "i686" => "x86",
-		"aarch64" => "arm64",
-		_ => return None,
-	};
+	let arch = native::msvc_arch(triple)?;
 	let developer_shell = triple.ends_with("-msvc")
 		&& var("VCINSTALLDIR").is_some()
 		&& var("VSCMD_ARG_TGT_ARCH").is_some_and(|target| target == arch);

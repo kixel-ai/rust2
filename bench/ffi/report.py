@@ -271,6 +271,10 @@ def main(raw_path, build_path=None, export=None, web=None, caller=None):
 	thru = [(key, name) for key, name in langs if (key, f"mbps:{SIZES[0]}") in median]
 	sized_cases = [
 		("payload", "`frame.payload` getter by size", "call"),
+		("field-copy", "Frame payload copied, disposed", "call"),
+		("field-lend", "Frame payload lent, disposed", "call"),
+		("field-copy-gc", "Frame payload copied, left to GC", "call"),
+		("field-lend-gc", "Frame payload lent within budget, left to GC", "call"),
 		("ready-read", "Ready frame read by payload size, including reader setup and close", "read"),
 	]
 	for i, clock, rate in [(1, "CPU", "MB per CPU second"), (0, "wall", "MB/s")]:

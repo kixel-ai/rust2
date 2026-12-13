@@ -2427,6 +2427,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "vango-cache",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

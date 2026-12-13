@@ -876,21 +876,25 @@ impl<'a> Gen<'a> {
 	}
 
 	/// The runtime's `Option` of the C value `e` of the `Option` `ty`, as [`Self::lift`]
-	/// lifts a Swift optional.
-	fn lift_option(&mut self, ty: &Type, e: &str) -> String {
+	/// lifts a Swift optional, or, where `lent`, as [`Self::lift_lent`] does.
+	fn lift_option(&mut self, ty: &Type, e: &str, lent: bool) -> String {
 		let Type::Option(inner) = ty.base() else {
 			unreachable!("{ty:?} is no Option")
 		};
 		let option = self.nested(ty);
+		let lift = |this: &mut Self, ty: &Type, e: &str| match lent {
+			true => this.lift_lent(ty, e),
+			false => this.lift(ty, e),
+		};
 		match Abi::nullable(inner) {
 			// Lifted as the Swift optional it is, which holds no `Option`.
-			true => format!("{option}({})", self.lift(ty, e)),
+			true => format!("{option}({})", lift(self, ty, e)),
 			false => {
 				let value = format!("{e}.value");
 				// An `Option` inside is the runtime's too.
 				let lifted = match inner.base() {
-					Type::Option(_) => self.lift_option(inner, &value),
-					_ => self.lift(inner, &value),
+					Type::Option(_) => self.lift_option(inner, &value, lent),
+					_ => lift(self, inner, &value),
 				};
 				format!("({e}.some ? {option}.some({lifted}) : {option}.none)")
 			}
@@ -962,7 +966,7 @@ impl<'a> Gen<'a> {
 				// An `Option` inside is the runtime's.
 				Type::Option(_) => format!(
 					"({e}.some ? {} as {}? : nil)",
-					self.lift_option(inner, &format!("{e}.value")),
+					self.lift_option(inner, &format!("{e}.value"), false),
 					self.nested(inner)
 				),
 				_ => format!(
@@ -1016,6 +1020,13 @@ impl<'a> Gen<'a> {
 				Type::Str | Type::String => format!("Native.string(lentOption: {e})"),
 				Type::Path | Type::PathBuf => format!("Native.path(lentOption: {e})"),
 				Type::Slice | Type::Vec | Type::Bytes => format!("Native.bytes(lentOption: {e})"),
+				// The glue lends an inner option's buffer as it lends the outer's: owned by
+				// Rust, which frees it after the call, so it is copied, never shared.
+				Type::Option(_) => format!(
+					"({e}.some ? {} as {}? : nil)",
+					self.lift_option(inner, &format!("{e}.value"), true),
+					self.nested(inner)
+				),
 				_ => self.lift(ty, e),
 			},
 			Type::Ref(_, inner) => self.lift_lent(inner, e),

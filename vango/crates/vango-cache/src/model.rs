@@ -149,6 +149,8 @@ pub struct Output {
 /// A completed action and its user plus system compile CPU time.
 #[derive(Debug)]
 pub struct Submission {
+	/// Keep this result and its observations in the daemon's local-only scope.
+	pub local_only: bool,
 	pub key: Digest,
 	pub observation: Option<Observation>,
 	pub cpu_time: Duration,

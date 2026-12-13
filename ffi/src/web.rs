@@ -28,7 +28,7 @@
 //! defaults to the `.wasm` beside it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt::Write;
+use std::fmt::Write as _;
 use std::hash::Hasher;
 
 use crate::ir::{Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Type};
@@ -208,6 +208,32 @@ const RESERVED: &[&str] = &[
 	"g",
 	"std",
 ];
+
+/// Who holds a buffer written into a call's scratch memory.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Write {
+	/// A callback returns an owner immediately.
+	Return,
+	/// A parameter gives Rust an owner after all arguments have been checked.
+	Argument,
+	/// A list item or shared receiver keeps its owner throughout the call.
+	Read,
+	/// A mutable receiver frees the old value only on success, so give it a plain view.
+	View,
+	/// An inline field follows the containing writer's caller.
+	Field,
+}
+
+impl Write {
+	fn share(self) -> &'static str {
+		match self {
+			Self::Return | Self::View => "",
+			Self::Argument => ", true",
+			Self::Read => ", false",
+			Self::Field => ", share",
+		}
+	}
+}
 
 /// How a C value crosses a wasm call: as one scalar, or through a pointer to its memory.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1021,7 +1047,8 @@ impl<'a> Gen<'a> {
 			Type::U128 => "std.u128".to_string(),
 			Type::I128 => "std.i128".to_string(),
 			Type::Str | Type::String => "std.Str".to_string(),
-			Type::Slice | Type::Vec | Type::Bytes | Type::Array(_) => "Uint8Array".to_string(),
+			Type::Bytes => "std.Bytes".to_string(),
+			Type::Slice | Type::Vec | Type::Array(_) => "Uint8Array".to_string(),
 			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
 			Type::Duration => "std.Duration".to_string(),
 			Type::SocketAddr(Family::Any) => "std.SocketAddr".to_string(),
@@ -1157,7 +1184,7 @@ impl<'a> Gen<'a> {
 			| Ty::Payload
 			| Ty::ForeignReader => l(3 * word, word),
 			// Three words, then its epoch's 64 bits, aligned to them on every target.
-			Ty::Ref | Ty::StrRef => l((3 * word).next_multiple_of(8) + 8, 8),
+			Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => l((3 * word).next_multiple_of(8) + 8, 8),
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
 			Ty::Int(Int::U8 | Int::I8) => l(1, 1),
@@ -1327,7 +1354,8 @@ impl<'a> Gen<'a> {
 			| Ty::ValueFuture(_)
 			| Ty::Payload
 			| Ty::ForeignReader
-			| Ty::Ref
+			| Ty::Ref(_)
+			| Ty::BytesRef
 			| Ty::StrRef
 			| Ty::Duration
 			| Ty::U128 => None,
@@ -1467,7 +1495,11 @@ impl<'a> Gen<'a> {
 				true => format!("rt.str({p})"),
 				false => format!("rt.strLent({p})"),
 			},
-			Type::Slice | Type::Vec | Type::Bytes => match own {
+			Type::Bytes => match own {
+				true => format!("rt.returnedBytes({p})"),
+				false => format!("std.bytesFromCopy(rt.bytesLent({p}))"),
+			},
+			Type::Slice | Type::Vec => match own {
 				true => format!("rt.bytes_({p})"),
 				false => format!("rt.bytesLent({p})"),
 			},
@@ -1522,14 +1554,32 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// Only inline `Bytes` follow the caller's ownership. Lists always read their items.
+	fn shares(&self, ty: &Type) -> bool {
+		let api = self.abi.api;
+		match ty.base() {
+			Type::Bytes => true,
+			Type::Option(inner) => self.shares(inner),
+			Type::Result(ok, err) => self.shares(ok) || self.shares(err),
+			Type::Tuple(items) => items.iter().any(|item| self.shares(item)),
+			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.shares(&f.ty)),
+			Type::Enum(i) => api.enums[*i]
+				.variants
+				.iter()
+				.flat_map(|v| &v.fields)
+				.any(|f| self.shares(&f.ty)),
+			_ => false,
+		}
+	}
+
 	/// Statements writing the value `e` of type `ty` at the address `p`: bytes and text as a
-	/// view of a copy on the stack, unless `take`, where Rust takes a buffer of its own. Each
+	/// view of a copy on the stack, unless `Write::Return`, where Rust takes a buffer of its own. Each
 	/// reads `e` once, as an argument of the runtime's writer, so a getter that grows memory
 	/// runs before the view the value is written through is taken.
-	fn put(&mut self, ty: &Type, e: &str, p: &str, take: bool) -> String {
+	fn put(&mut self, ty: &Type, e: &str, p: &str, write: Write) -> String {
 		let abi = self.abi;
 		if let Some(wide) = self.wide(ty) {
-			return self.put(&wide, e, p, take);
+			return self.put(&wide, e, p, write);
 		}
 		let handle = match self.node {
 			true => "rt.putHandle",
@@ -1554,12 +1604,13 @@ impl<'a> Gen<'a> {
 			Type::NonZeroU128 => format!("rt.u128Put({p}, std.nonZeroGet({e}));"),
 			Type::I128 => format!("rt.i128Put({p}, {e});"),
 			Type::NonZeroI128 => format!("rt.i128Put({p}, std.nonZeroGet({e}));"),
-			Type::Str | Type::String => match take {
+			Type::Str | Type::String => match write == Write::Return {
 				true => format!("rt.copied({p}, {e});"),
 				false => format!("rt.putStr({p}, {e});"),
 			},
-			Type::Slice | Type::Vec | Type::Bytes => match take {
+			Type::Slice | Type::Vec | Type::Bytes => match write == Write::Return {
 				true => format!("rt.copiedBytes({p}, {e});"),
+				false if *ty == Type::Bytes => format!("rt.putBytes({p}, {e}{});", write.share()),
 				false => format!("rt.putBytes({p}, {e});"),
 			},
 			Type::Path | Type::PathBuf => format!("rt.putBytes({p}, {e}.bytes);"),
@@ -1578,13 +1629,13 @@ impl<'a> Gen<'a> {
 			Type::Object(_) => format!("{handle}({p}, rt.hold({e}));"),
 			Type::Option(inner) if matches!(inner.base(), Type::Object(_)) => format!("{handle}({p}, rt.holdOr({e}));"),
 			Type::Option(inner) if Abi::is_buf(inner) || matches!(inner.base(), Type::List(..)) => {
-				let some = self.put(inner.base(), e, p, take);
+				let some = self.put(inner.base(), "some$", p, write);
 				format!(
-					"if ({e} === undefined) rt.putNone({p});\nelse {{\n{}\n}}",
-					indent(&some)
+					"{{\n\tconst some$ = {e};\n\tif (some$ === undefined) rt.putNone({p});\n\telse {{\n{}\n\t}}\n}}",
+					indent(&indent(&some))
 				)
 			}
-			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.put(inner, e, p, take),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.put(inner, e, p, write),
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
 				let lower = self.enum_lower(*i);
 				format!("rt.put32({p}, {lower}({e}));")
@@ -1605,8 +1656,9 @@ impl<'a> Gen<'a> {
 			| Type::Range(_)
 			| Type::Bound(_)
 			| Type::Bounds(_) => {
-				let w = self.writer(ty, take);
-				format!("{w}({p}, {e});")
+				let w = self.writer(ty, write == Write::Return);
+				let share = if self.shares(ty) { write.share() } else { "" };
+				format!("{w}({p}, {e}{share});")
 			}
 			other => unreachable!("{other:?} is never written"),
 		}
@@ -2095,12 +2147,17 @@ impl<'a> Gen<'a> {
 		self.writers.insert(key, name.clone());
 		let module = std::mem::replace(&mut self.module, "glue".to_string());
 		let t = self.tt(ty);
-		let body = self.write_body(ty, &c, take);
+		let share = if !take && self.shares(ty) {
+			", share?: boolean"
+		} else {
+			""
+		};
+		let body = self.write_body(ty, &c, if take { Write::Return } else { Write::Field });
 		self.module = module;
 		self.helpers.insert(
 			name.clone(),
 			format!(
-				"/** Write the `{}` `v` at `p`. */\nexport function {name}(p: number, v: {t}): void {{\n{}\n}}\n\n",
+				"/** Write the `{}` `v` at `p`. */\nexport function {name}(p: number, v: {t}{share}): void {{\n{}\n}}\n\n",
 				abi.spell(ty),
 				indent(&body)
 			),
@@ -2108,7 +2165,7 @@ impl<'a> Gen<'a> {
 		format!("g.{name}")
 	}
 
-	fn write_body(&mut self, ty: &Type, c: &str, take: bool) -> String {
+	fn write_body(&mut self, ty: &Type, c: &str, write: Write) -> String {
 		let abi = self.abi;
 		let offsets = |g: &Self| match g.shape(c) {
 			Shape::Fields(fields) => g.place(&fields).1,
@@ -2132,7 +2189,7 @@ impl<'a> Gen<'a> {
 				let at = offsets(self);
 				let names = field_names(&record.fields);
 				let lines: Vec<String> = (record.fields.iter().zip(at).zip(names))
-					.map(|((f, at), name)| self.put(&f.ty, &format!("v.{name}"), &format!("p + {at}"), take))
+					.map(|((f, at), name)| self.put(&f.ty, &format!("v.{name}"), &format!("p + {at}"), write))
 					.collect();
 				lines.join("\n")
 			}
@@ -2156,7 +2213,7 @@ impl<'a> Gen<'a> {
 						let tys: Vec<Ty> = variant.fields.iter().map(|f| abi.ty(&f.ty)).collect();
 						let (_, at) = self.place(&tys);
 						for ((f, at), name) in variant.fields.iter().zip(at).zip(variant_fields(&variant.fields)) {
-							body.push(self.put(&f.ty, &format!("v.{name}"), &format!("p + {}", u + at), take));
+							body.push(self.put(&f.ty, &format!("v.{name}"), &format!("p + {}", u + at), write));
 						}
 					}
 					body.push("return;".to_string());
@@ -2169,13 +2226,13 @@ impl<'a> Gen<'a> {
 			}
 			Type::Option(inner) => {
 				let at = offsets(self)[1];
-				let some = self.put(inner, "v", &format!("p + {at}"), take);
+				let some = self.put(inner, "v", &format!("p + {at}"), write);
 				let none = none_of(inner);
 				let narrowed = match nested(inner) {
 					// An option inside is a `std.Option`. Where its `Some` holds a nullable or
 					// `()`, its own writer takes it as that value; else it is written here.
 					Some(some) if Abi::nullable(some) || undefinable(some) => {
-						let put = self.put(inner, "s", &format!("p + {at}"), take);
+						let put = self.put(inner, "s", &format!("p + {at}"), write);
 						format!("\nconst s = v === std.None ? {} : v.value;\n{put}", none_of(some))
 					}
 					Some(some) => {
@@ -2183,7 +2240,7 @@ impl<'a> Gen<'a> {
 							Shape::Fields(fields) => self.place(&fields).1[1],
 							_ => unreachable!("an option of a value is a struct"),
 						};
-						let put = indent(&self.put(some, "s", &format!("p + {}", at + held), take));
+						let put = indent(&self.put(some, "s", &format!("p + {}", at + held), write));
 						format!(
 							"\nif (v === std.None) rt.dv().setUint8(p + {at}, 0);\nelse {{\n\trt.dv().setUint8(p + {at}, 1);\n\tconst s = v.value;\n{put}\n}}"
 						)
@@ -2211,7 +2268,7 @@ impl<'a> Gen<'a> {
 				let mut side = |g: &mut Self, ty: &Type, e: &str| match ty {
 					Type::Unit => String::new(),
 					ty => {
-						let put = g.put(ty, e, &format!("p + {}", at.next().expect("a side's field")), take);
+						let put = g.put(ty, e, &format!("p + {}", at.next().expect("a side's field")), write);
 						format!("\n{}", indent(&put))
 					}
 				};
@@ -2224,7 +2281,7 @@ impl<'a> Gen<'a> {
 					"rt.mem().fill(0, p, p + {size});\nif (v.ok === true) {{\n\trt.dv().setUint8(p, 1);{value}\n}} else if (v.ok === false) {{\n\trt.dv().setUint8(p, 0);{error}\n}} else {{\n\tthrow new TypeError(\"a Result is Ok or Err\");\n}}"
 				)
 			}
-			Type::List(..) if take => {
+			Type::List(..) if write == Write::Return => {
 				self.errors.push(format!(
 					"`{}` returned from JavaScript to Rust has no web form yet, which rust2-ffi should give it",
 					abi.spell(ty)
@@ -2245,7 +2302,7 @@ impl<'a> Gen<'a> {
 			Type::List(_, elem) if self.node => {
 				let l = self.layout(&abi.ty(elem));
 				let stride = round(l.size, l.align);
-				let item = self.put(elem, "x", &format!("ptr + i * {stride}"), false);
+				let item = self.put(elem, "x", &format!("ptr + i * {stride}"), Write::Read);
 				let item = format!("const x = a[i];\n{item}");
 				let items = items(self.native(ty));
 				format!(
@@ -2264,7 +2321,7 @@ impl<'a> Gen<'a> {
 			Type::List(_, elem) => {
 				let l = self.layout(&abi.ty(elem));
 				let stride = round(l.size, l.align);
-				let item = self.put(elem, "x", &format!("ptr + i * {stride}"), false);
+				let item = self.put(elem, "x", &format!("ptr + i * {stride}"), Write::Read);
 				let item = format!("const x = a[i];\n{item}");
 				let items = items(self.native(ty));
 				format!(
@@ -2276,20 +2333,20 @@ impl<'a> Gen<'a> {
 			Type::Tuple(elements) => {
 				let at = offsets(self);
 				let lines: Vec<String> = (elements.iter().enumerate().zip(at))
-					.map(|((n, e), at)| self.put(e, &format!("v[{n}]"), &format!("p + {at}"), take))
+					.map(|((n, e), at)| self.put(e, &format!("v[{n}]"), &format!("p + {at}"), write))
 					.collect();
 				lines.join("\n")
 			}
 			Type::Range(int) => {
 				let at = offsets(self);
 				let int = Type::Int(*int);
-				let start = self.put(&int, "v.start", &format!("p + {}", at[0]), take);
-				let end = self.put(&int, "v.end", &format!("p + {}", at[1]), take);
+				let start = self.put(&int, "v.start", &format!("p + {}", at[0]), write);
+				let end = self.put(&int, "v.end", &format!("p + {}", at[1]), write);
 				format!("{start}\n{end}")
 			}
 			Type::Bound(int) => {
 				let at = offsets(self);
-				let value = self.put(&Type::Int(*int), "v._0", &format!("p + {}", at[1]), take);
+				let value = self.put(&Type::Int(*int), "v._0", &format!("p + {}", at[1]), write);
 				format!(
 					"switch (v.tag) {{\n\tcase \"Unbounded\":\n\t\trt.dv().setInt32(p, 0, true);\n\t\treturn;\n\tcase \"Included\":\n\t\trt.dv().setInt32(p, 1, true);\n\t\t{value}\n\t\treturn;\n\tcase \"Excluded\":\n\t\trt.dv().setInt32(p, 2, true);\n\t\t{value}\n\t\treturn;\n\tdefault:\n\t\tthrow new RangeError(\"a Bound is Included, Excluded, or Unbounded\");\n}}"
 				)
@@ -2297,8 +2354,8 @@ impl<'a> Gen<'a> {
 			Type::Bounds(int) => {
 				let at = offsets(self);
 				let bound = Type::Bound(*int);
-				let start = self.put(&bound, "v.start", &format!("p + {}", at[0]), take);
-				let end = self.put(&bound, "v.end", &format!("p + {}", at[1]), take);
+				let start = self.put(&bound, "v.start", &format!("p + {}", at[0]), write);
+				let end = self.put(&bound, "v.end", &format!("p + {}", at[1]), write);
 				format!("{start}\n{end}")
 			}
 			other => unreachable!("{other:?} has no writer"),
@@ -2328,7 +2385,7 @@ fn result_fields(abi: &Abi<'_>, ok: &Type, err: &Type) -> Vec<Ty> {
 	std::iter::once(Ty::Bool).chain(sides).collect()
 }
 
-/// Whether `ty` is bytes, which a call returns as a `std.Bytes`.
+/// Whether a direct return lends bytes. Inside values only `bytes::Bytes` lends.
 pub(crate) fn lends(ty: &Type) -> bool {
 	matches!(ty, Type::Slice | Type::Vec | Type::Bytes)
 }
@@ -2507,7 +2564,7 @@ impl Gen<'_> {
 		match self.scalar(c) {
 			Some(w) => {
 				let p = format!("{local}p");
-				let put = self.put(ty, e, &p, false);
+				let put = self.put(ty, e, &p, Write::Argument);
 				format!(
 					"const {p} = rt.alloc({}, {});\n{put}\nconst {local} = rt.dv().get{}({p}, true);",
 					l.size.max(8),
@@ -2516,7 +2573,7 @@ impl Gen<'_> {
 				)
 			}
 			None => {
-				let put = self.put(ty, e, local, false);
+				let put = self.put(ty, e, local, Write::Argument);
 				format!("const {local} = rt.alloc({}, {});\n{put}", l.size.max(1), l.align)
 			}
 		}
@@ -2639,12 +2696,13 @@ impl Gen<'_> {
 	/// [`Self::get`] of what Rust passes a call into JavaScript: bytes and text lent, which
 	/// it copies, and any other value given.
 	fn get_lent(&mut self, ty: &Type, p: &str) -> String {
-		match ty {
-			Type::Ref(_, inner) => self.get_lent(inner, p),
-			ty if Abi::is_buf(ty) => self.get(ty, p, false),
-			Type::Option(inner) if Abi::is_buf(inner) => self.get(ty, p, false),
-			ty => self.get(ty, p, true),
+		// The glue's view lends a buffer through every option, but gives other
+		// aggregates (including records with buffers) to the callback.
+		let mut leaf = ty;
+		while let Type::Option(inner) | Type::Ref(_, inner) = leaf {
+			leaf = inner;
 		}
+		self.get(ty, p, !Abi::is_buf(leaf))
 	}
 
 	/// Statements returning `e` of type `ty` from a call into JavaScript, as the C type `c`,
@@ -2666,7 +2724,7 @@ impl Gen<'_> {
 				match self.scalar(c) {
 					Some(w) => {
 						let l = self.layout(c);
-						let put = self.put(ty, "v$", "o$", true);
+						let put = self.put(ty, "v$", "o$", Write::Return);
 						lines.push(format!(
 							"const o$ = rt.alloc({}, {});\n{put}\nreturn rt.dv().get{}(o$, true);",
 							l.size.max(8),
@@ -2674,7 +2732,7 @@ impl Gen<'_> {
 							Self::word(w).0
 						));
 					}
-					None => lines.push(self.put(ty, "v$", "r$", true)),
+					None => lines.push(self.put(ty, "v$", "r$", Write::Return)),
 				}
 			}
 		}
@@ -3043,10 +3101,13 @@ impl Gen<'_> {
 						body.push(format!("const v$ = {call};"));
 						let mut ok = String::new();
 						if closure.ok != Type::Unit {
-							ok = format!("{}\n", self.put(&closure.ok, "v$.value", &format!("p{at}"), true));
+							ok = format!(
+								"{}\n",
+								self.put(&closure.ok, "v$.value", &format!("p{at}"), Write::Return)
+							);
 						}
 						let err_at = c_params.len() - 1;
-						let error = self.put(err, "v$.error", &format!("p{err_at}"), true);
+						let error = self.put(err, "v$.error", &format!("p{err_at}"), Write::Return);
 						let ok = indent(&format!("{ok}return 1;"));
 						body.push(format!("if (v$.ok) {{\n{ok}\n}}\n{error}\nreturn 0;"));
 					}
@@ -3392,7 +3453,7 @@ impl Gen<'_> {
 		);
 		let self_t = self.tt(ty);
 		let item = strip_refs(item);
-		// Typed as inside `next`'s return, which lends only bytes it returns directly.
+		// Typed as inside `next`'s return, where a direct `Vec<u8>` also lends.
 		let item_t = match lends(&item) {
 			true => "std.Bytes".to_string(),
 			false => self.inner_t(&item),
@@ -3431,9 +3492,7 @@ impl Gen<'_> {
 		}
 	}
 
-	/// The value of type `ty` a call returns at `p`: bytes as a `std.Bytes`, which may lend
-	/// Rust's buffer, as nothing inside another value does, since only a caller holding the
-	/// bytes alone disposes them.
+	/// A direct return also lends a byte vector or slice, which inside a value is an array.
 	fn returned(&mut self, ty: &Type, p: &str) -> String {
 		match ty {
 			ty if lends(ty) => format!("rt.returnedBytes({p})"),
@@ -3496,18 +3555,16 @@ impl Gen<'_> {
 	/// passes a parameter taken by value, in a frame of their own.
 	fn setter(&mut self, sig: &Sig, ty: &Type, e: &str) -> String {
 		self.holding = self.node && self.lowers(sig);
-		let (mut lines, mut gives) = (Vec::new(), Vec::new());
+		let mut lines = Vec::new();
 		let mut args = vec!["slot".to_string()];
 		if *ty != Type::Unit {
 			let (_, c) = &sig.params[1];
 			lines.push(self.pass(ty, c, e, "a$"));
-			// Rust takes `Bytes` by value, as a call's parameter.
-			if matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes) {
-				gives.push(format!("rt.shared(a$, {e});"));
+			if self.shares(ty) {
+				lines.push("rt.shareAll();".to_string());
 			}
 			args.push("a$".to_string());
 		}
-		lines.extend(gives);
 		self.holding = false;
 		self.invoke(sig, args, &mut lines);
 		// Node's addon runs it at once, as nothing it does waits on JavaScript.
@@ -3619,7 +3676,7 @@ impl Gen<'_> {
 				true => format!("const {local} = {};", g.lower(ty, e)),
 				false => {
 					let l = g.layout(&c_ty);
-					let put = g.put(ty, e, local, false);
+					let put = g.put(ty, e, local, Write::Read);
 					format!("const {local} = rt.alloc({}, {});\n{put}", l.size.max(1), l.align)
 				}
 			}
@@ -3962,7 +4019,12 @@ impl Gen<'_> {
 				}
 				Ty::In(inner) => {
 					let l = self.layout(inner);
-					let put = self.put(&ty, "self", "self$", false);
+					let put = self.put(
+						&ty,
+						"self",
+						"self$",
+						if handed.is_some() { Write::View } else { Write::Read },
+					);
 					lines.push(format!(
 						"const self$ = rt.alloc({}, {});\n{put}",
 						l.size.max(1),
@@ -4027,7 +4089,7 @@ impl Gen<'_> {
 					if matches!(param.ty.base(), Type::Callback(..)) =>
 				{
 					let l = self.layout(c);
-					let put = self.put(param.ty.base(), name, &a, false);
+					let put = self.put(param.ty.base(), name, &a, Write::Argument);
 					gives.push(format!("const {a} = rt.alloc({}, {});\n{put}", l.size, l.align));
 					args.push(a);
 				}
@@ -4091,11 +4153,6 @@ impl Gen<'_> {
 						true => opens.push(line),
 						false => lines.push(line),
 					}
-					// Rust takes `Bytes` by value: lent bytes become a second owner of its
-					// buffer once nothing left to lower can throw, so none is given in vain.
-					if matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes) {
-						gives.push(format!("rt.shared({a}, {name});"));
-					}
 					args.push(a);
 				}
 			}
@@ -4103,6 +4160,9 @@ impl Gen<'_> {
 		let outs: Vec<(String, Ty)> = c_params.filter(|(_, ty)| !abi::is_status(ty)).cloned().collect();
 		lines.extend(opens);
 		lines.extend(gives);
+		if function.params.iter().any(|p| self.shares(&p.ty)) {
+			lines.push("rt.shareAll();".to_string());
+		}
 		self.holding = false;
 
 		let ok = strip_refs(&function.ok);
