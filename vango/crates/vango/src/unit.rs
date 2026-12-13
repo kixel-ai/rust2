@@ -130,7 +130,8 @@ struct Builder<'a> {
 /// What graph [`build`] makes.
 pub struct Options<'a> {
 	pub command: Command,
-	pub release: bool,
+	/// The `--release` or `--profile` name, else `dev`, or `test` for `Command::Test`.
+	pub profile: Option<&'a str>,
 	/// `--target`: keep host units apart from target units.
 	pub cross: bool,
 	/// Tests keep a `panic = "abort"` profile, so `build`, `check`, and `test` share one abort graph,
@@ -150,15 +151,15 @@ pub fn build(
 ) -> Result<Graph> {
 	let &Options {
 		command,
-		release,
+		profile,
 		cross,
 		abort_tests,
 		overlay,
 	} = options;
-	let profile = match (command, release) {
-		(Command::Test, false) => "test",
-		(_, false) => "dev",
-		(_, true) => "release",
+	let profile = match (command, profile) {
+		(_, Some(name)) => name,
+		(Command::Test, None) => "test",
+		(_, None) => "dev",
 	};
 	let mut builder = Builder {
 		workspace,

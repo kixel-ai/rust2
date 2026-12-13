@@ -10,6 +10,7 @@
 )]
 
 mod abi;
+mod exit;
 mod lender;
 mod owner;
 mod refs;

@@ -10,7 +10,6 @@ import {
 	bytesClosed,
 	bytesFromCopy,
 	bytesFromLender,
-	bytesIsLent,
 	bytesRelease,
 	callCancel,
 	Cancelled,
@@ -298,6 +297,8 @@ let top = 0;
 const big: number[] = [];
 /** The handles, and lent bytes, each running call holds, released once it returns. */
 const held: (Handle | Bytes)[] = [];
+/** Views this frame will give Rust once lowering can no longer throw. */
+const shares: [number, Lent][] = [];
 /** The tokens of what each running call lends Rust, forgotten once it returns. */
 const lent: number[] = [];
 /** Where each running call found the stack: its top, then the length of each list. */
@@ -306,13 +307,14 @@ const frames: number[] = [];
 /** Start a call: what [leave] takes back to. */
 export function enter(): number {
 	if (!live()) throw dead();
-	frames.push(top, big.length, held.length, lent.length);
+	frames.push(top, big.length, held.length, lent.length, shares.length);
 	return frames.length;
 }
 
 /** End the call [enter] started, giving back what it took. */
 export function leave(mark: number): void {
 	frames.length = mark;
+	shares.length = frames.pop()!;
 	const l = frames.pop()!;
 	const h = frames.pop()!;
 	const b = frames.pop()!;
@@ -781,9 +783,11 @@ export function putStr(dst: number, text: Str): void {
 
 /**
  * Write a view of `data` into the buffer at `dst`: of Rust's buffer it lent, in place,
- * which the call holds until it returns, else of a copy on the stack.
+ * which the call holds until it returns, else of a copy on the stack. For a Rust `Bytes`,
+ * `share` says whether the glue takes a second owner or reads the held owner in place.
+ * Omit it for a plain view, including the old value an in-place receiver frees on success.
  */
-export function putBytes(dst: number, data: Uint8Array | Bytes): void {
+export function putBytes(dst: number, data: Uint8Array | Bytes, share?: boolean): void {
 	if (data instanceof Bytes) {
 		// This runtime's own buffer, or else a copy: of copied bytes, or of another library's
 		// buffer, which this one's memory may not hold, as another web instance's does not.
@@ -796,7 +800,8 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 			held.push(data);
 			addrPut(dst, read.ptr);
 			lenPut(dst + WORD, read.length);
-			lenPut(dst + 2 * WORD, 0);
+			addrPut(dst + 2 * WORD, share === false ? read.owner : NULL);
+			if (share) shares.push([dst, read]);
 			return;
 		}
 		data = read as Uint8Array;
@@ -810,15 +815,17 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	lenPut(dst + 2 * WORD, 0);
 }
 
-/**
- * Make the view [putBytes] wrote at `dst` of `data`, if it lent Rust's buffer, a second
- * owner of it, which Rust takes with no copy. A call's last step before it reaches Rust,
- * so nothing that throws after leaves the owner given.
- */
-export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
-	// Bytes the call holds are the buffers this runtime lent that [putBytes] viewed in place.
-	if (!(data instanceof Bytes) || !bytesIsLent(data) || held.lastIndexOf(data) < 0) return;
-	const l = bytesArg(data, lender, false) as Lent;
+/** Give only this call's views to Rust. A reentrant getter may have left earlier frames pending. */
+export function shareAll(): void {
+	const start = frames[frames.length - 1]!;
+	while (shares.length > start) {
+		const [dst, l] = shares.pop()!;
+		cloneInto(dst, l);
+	}
+}
+
+/** Write a second owner of the held buffer into `dst`. */
+function cloneInto(dst: number, l: Lent): void {
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
 	addrPut(view, l.ptr);
@@ -886,8 +893,8 @@ function lentSlice(ptr: Addr, len: number, from?: number, to?: number): Uint8Arr
 	return mem().subarray(ptr, ptr + len).slice(from, to);
 }
 
-/** Bytes of `len` [lends] lent are freed. */
-function unlends(_len: number): void {}
+/** Only Node reports changes to the engine's external memory. */
+function external(_delta: number): void {}
 // #endregion web lends
 
 /** The frees the garbage collector makes of lent bytes never disposed: each owner and length. */
@@ -898,7 +905,7 @@ const unlent = new FinalizationRegistry<[Addr, number, number]>(([owner, length,
 /** Free the owner of `length` lent bytes, which frees Rust's buffer once it is the last. */
 function ownerFree(owner: Addr, length: number): void {
 	inst.lentLength -= length;
-	unlends(length);
+	external(-length);
 	const m = enter();
 	try {
 		const buf = alloc(3 * WORD, WORD);
@@ -937,6 +944,17 @@ class Lent {
 const lender: Lender = {
 	at: (lent, _b, i) => lentByte(current(lent as Lent).ptr, i),
 	slice: (lent, _b, from, to) => lentSlice(current(lent as Lent).ptr, (lent as Lent).length, from, to),
+	clone(lent) {
+		const l = current(lent as Lent);
+		const m = enter();
+		try {
+			const dst = alloc(3 * WORD, WORD);
+			cloneInto(dst, l);
+			return lendBytes(dst, l.length);
+		} finally {
+			leave(m);
+		}
+	},
 	free(lent) {
 		// Of an unloaded instance, whose nursery and registry are gone: nothing is left to free.
 		const l = current(lent as Lent);
@@ -965,10 +983,15 @@ function lentEvict(l: Lent): void {
 /** The bytes of the buffer Rust returned at `p`: lent past [LEND] bytes, else copied and freed. */
 export function returnedBytes(p: number): Bytes {
 	const len = lenGet(p + WORD);
-	if (!lends(len)) return bytesFromCopy(bytes_(p));
+	return lends(len) ? lendBytes(p, len) : bytesFromCopy(bytes_(p));
+}
+
+/** Register every new owner, including an explicit clone, with the same accounting as its free. */
+function lendBytes(p: number, len: number): Bytes {
 	const l = new Lent(addrGet(p), addrGet(p + 2 * WORD), len);
 	l.b = bytesFromLender(lender, l, len);
 	inst.lentLength += len;
+	external(len);
 	l.n = nurse(l);
 	return l.b;
 }
@@ -991,8 +1014,20 @@ export function copied(dst: number, text: Str): void {
 	top = m;
 }
 
-/** Rust's own copy of `data`, as `buf_copy` makes it, written at `dst`. */
-export function copiedBytes(dst: number, data: Uint8Array): void {
+/** Give a callback result to Rust. `out` has no call frame to release a hold for us. */
+export function copiedBytes(dst: number, data: Uint8Array | Bytes): void {
+	if (data instanceof Bytes) {
+		const read = bytesArg(data, lender, true);
+		if (read instanceof Lent) {
+			try {
+				cloneInto(dst, current(read));
+			} finally {
+				bytesRelease(data, lender);
+			}
+			return;
+		}
+		data = read as Uint8Array;
+	}
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
 	putBytes(view, data);
@@ -1861,7 +1896,7 @@ function reset(): void {
 	view = new DataView(new ArrayBuffer(0));
 	bytes = new Uint8Array(0);
 	base = top = 0;
-	big.length = held.length = lent.length = frames.length = 0;
+	big.length = held.length = lent.length = shares.length = frames.length = 0;
 	s.d = 0;
 	aborted = undefined;
 	fn = NO_FNS;
