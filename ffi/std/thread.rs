@@ -20,7 +20,7 @@ use std::cell::{Cell, OnceCell};
 use std::mem::{ManuallyDrop, MaybeUninit};
 use std::panic::AssertUnwindSafe;
 
-use super::{Arc, AtomicBool, Carry, Mutex, MutexGuard, OnceLock, Ordering, Stand, StaticMutex, Status, fail, os};
+use super::{Arc, AtomicBool, Carry, Mutex, MutexGuard, OnceLock, Ordering, Stand, StaticMutex, Status, exiting, fail, os};
 
 /// A thread values that are not `Send` stay on.
 pub struct Thread {
@@ -167,7 +167,14 @@ struct Here(OnceCell<Arc<Thread>>, Cell<bool>);
 impl Drop for Here {
 	fn drop(&mut self) {
 		if let Some(thread) = self.0.take() {
-			thread.exit();
+			// A process exiting may have ended a thread holding this one's queue lock, or one
+			// a queued drop or the binding's wake would take: what was queued goes with the
+			// process, which runs no binding's code meanwhile.
+			if exiting() {
+				std::mem::forget(thread);
+			} else {
+				thread.exit();
+			}
 		}
 		// After what was queued ran, as that may use the borrows that stay on this thread.
 		super::exit_thread();
@@ -303,6 +310,13 @@ impl Thread {
 	/// Whether it is a home on another thread, which a call on its values runs on.
 	pub fn away(&self) -> bool {
 		self.home && !self.is_here()
+	}
+
+	/// Hold its queue's lock for good, as a thread ended holding it would: for a test of
+	/// what then still runs.
+	#[cfg(test)]
+	pub fn jam(&self) {
+		std::mem::forget(self.lock());
 	}
 
 	fn lock(&self) -> MutexGuard<'_, Jobs> {

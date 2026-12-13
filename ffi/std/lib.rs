@@ -52,6 +52,11 @@ pub use refs::{OWNED_MUT, Ref, Roots, StrRef, Use};
 pub fn derived() -> usize {
 	refs::made()
 }
+
+/// Hold the lender nodes' shared pool for good, as a thread ended holding it would, and count
+/// the nodes it holds.
+#[cfg(test)]
+pub use lend::{jam as jam_nodes, pooled};
 #[cfg(feature = "node")]
 pub mod node;
 #[cfg(feature = "node")]
@@ -1693,6 +1698,30 @@ impl IdSlot {
 	pub(crate) fn exited(&self) -> bool {
 		self.exited.load(Ordering::Acquire)
 	}
+}
+
+/// Whether the process is exiting on Windows, whose `ExitProcess` ends every other thread,
+/// wherever it was, before running the exiting thread's thread-local destructors: a lock one
+/// of those threads held stays held, so that teardown takes none. Not as a library unloads,
+/// nor as a thread exits alone, whose teardown cleans up as ever.
+#[cfg(windows)]
+fn exiting() -> bool {
+	#[link(name = "ntdll")]
+	unsafe extern "system" {
+		/// True once `ExitProcess` began the loader's shutdown, as a `DLL_PROCESS_DETACH`
+		/// whose reserved argument is not null says.
+		fn RtlDllShutdownInProgress() -> u8;
+	}
+	// SAFETY: it takes nothing, and only reads the loader's state.
+	unsafe { RtlDllShutdownInProgress() != 0 }
+}
+
+/// Whether the process is exiting where its other threads may have ended holding a lock:
+/// never here, where no exit ends a thread before another's teardown.
+#[cfg(not(windows))]
+#[inline(always)]
+const fn exiting() -> bool {
+	false
 }
 
 /// Mark this thread exited, if it took an id, as its record's teardown ends.
