@@ -16,13 +16,14 @@ use std::{
 pub(super) struct Plan {
 	_root: tempfile::TempDir,
 	root: CString,
+	cwd: CString,
 	uid: String,
 	gid: String,
 	binds: Vec<(CString, CString, libc::c_ulong)>,
 }
 
 impl Plan {
-	pub fn new(paths: &[(&str, PathBuf)]) -> io::Result<Self> {
+	pub fn new(paths: &[(&str, PathBuf)], cwd: &Path) -> io::Result<Self> {
 		let dir = tempfile::Builder::new()
 			.prefix(".vango-root")
 			.permissions(fs::Permissions::from_mode(0o700))
@@ -73,6 +74,7 @@ impl Plan {
 		Ok(Self {
 			_root: dir,
 			root: CString::new(root.as_os_str().as_bytes())?,
+			cwd: CString::new(cwd.as_os_str().as_bytes())?,
 			uid: format!("{uid} {uid} 1"),
 			gid: format!("{gid} {gid} 1"),
 			binds,
@@ -150,7 +152,7 @@ impl Plan {
 			let dot = c".".as_ptr();
 			check(libc::syscall(libc::SYS_pivot_root, dot, dot) as libc::c_int)?;
 			check(libc::umount2(dot, libc::MNT_DETACH))?;
-			check(libc::chdir(c"/vango/ws".as_ptr()))
+			check(libc::chdir(self.cwd.as_ptr()))
 		}
 	}
 }

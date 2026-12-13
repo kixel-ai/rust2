@@ -1209,17 +1209,23 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 fn incremental_seeds_survive_edits_and_keep_runtime_paths() {
 	let fixture = Fixture::new();
 	let build = |name: &str, value: usize| {
-		let ws = fixture.path(name);
+		let checkout = fixture.path(name);
+		write(&checkout.join(".git"), "gitdir: /elsewhere\n");
+		write(&checkout.join("shared"), "sibling");
+		let ws = checkout.join("nested");
 		write(
 			&ws.join("Cargo.toml"),
 			"[package]\nname='seed'\nversion='1.0.0'\nedition='2024'\n",
 		);
 		write(&ws.join("fixture"), name);
+		write(&ws.join("absolute.rs"), "file!()");
 		write(
 			&ws.join("src/main.rs"),
 			&format!(
 				r#"
 fn main() {{
+    assert_eq!(include_str!("../../shared"), "sibling");
+    assert_eq!(include!(concat!(env!("CARGO_MANIFEST_DIR"), "/absolute.rs")), "./absolute.rs");
     let dir = env!("CARGO_MANIFEST_DIR");
     println!("{{}} {value}", std::fs::read_to_string(format!("{{dir}}/fixture")).unwrap());
 }}

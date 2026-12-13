@@ -15,6 +15,7 @@ mod linux;
 /// A probed Linux user and mount namespace and its guest-to-host path table.
 #[derive(Clone)]
 pub struct Mounts {
+	cwd: PathBuf,
 	paths: Vec<(&'static str, PathBuf)>,
 	#[cfg(target_os = "linux")]
 	plan: std::sync::Arc<linux::Plan>,
@@ -24,17 +25,26 @@ impl Mounts {
 	/// Prepare and test the complete namespace in a disposable child before choosing a cache key.
 	#[cfg(target_os = "linux")]
 	pub fn probe(workspace: &Path, output: &Path, incremental: &Path, target: Option<&Path>) -> io::Result<Self> {
+		// A nested Cargo workspace may use ../ to include a sibling in the checkout. Mount the
+		// whole checkout, including when .git is a worktree's file. Archives need no Git metadata.
+		let checkout = workspace
+			.ancestors()
+			.find(|dir| dir.join(".git").exists())
+			.unwrap_or(workspace);
+		let mut cwd = PathBuf::from("/vango/ws");
+		cwd.extend(workspace.strip_prefix(checkout).expect("ancestor").components());
 		let mut paths = vec![
-			("/vango/ws", workspace.to_owned()),
+			("/vango/ws", checkout.to_owned()),
 			("/vango/out", output.to_owned()),
 			("/vango/inc", incremental.to_owned()),
 		];
 		if let Some(target) = target {
 			paths.push(("/vango/target", target.to_owned()));
 		}
-		let plan = linux::Plan::new(&paths)?;
+		let plan = linux::Plan::new(&paths, &cwd)?;
 		plan.probe()?;
 		Ok(Self {
+			cwd,
 			paths,
 			plan: plan.into(),
 		})
@@ -76,6 +86,11 @@ impl Mounts {
 			}
 		}
 		path
+	}
+
+	/// Working directory of the mounted compiler, for source remapping.
+	pub fn cwd(&self) -> &Path {
+		&self.cwd
 	}
 
 	/// The guest roots and their host spellings, for diagnostics and dep-info.

@@ -396,7 +396,7 @@ impl<'a> Session<'a> {
 		// Cargo runs a workspace member's compiles from the workspace root, which debug info, metadata, and
 		// panic locations name as the working directory. Remapping it to `.`, as `vango` does, keeps
 		// relative source paths resolving from whichever worktree restored the result.
-		let mut remap = unit.remap_cwd.then(|| {
+		let remap = unit.remap_cwd.then(|| {
 			let mut arg = OsString::from("--remap-path-prefix=");
 			arg.push(&cwd);
 			arg.push("=.");
@@ -429,12 +429,11 @@ impl<'a> Session<'a> {
 				.filter_map(|dir| dir.canonicalize().ok())
 				.collect::<Vec<_>>(),
 		);
-		let incremental = (!cold)
+		// A caller remap or an absolute source already pins the host cwd in the key. Keep
+		// that cwd for rustc too, including its debug info and the caller's remap rules.
+		let incremental = (!cold && remap.is_some())
 			.then(|| seed::Incremental::prepare(&cwd, &out_dir, unit, &mut key))
 			.flatten();
-		if incremental.is_some() && remap.is_some() {
-			remap = Some("--remap-path-prefix=/vango/ws=.".into());
-		}
 		Ok(Self {
 			incremental,
 			call,
@@ -703,12 +702,18 @@ impl<'a> Session<'a> {
 				Some(DepInfo { command: run, dir })
 			}
 		};
-		let mut command = if self.incremental.is_some() {
+		let mut command = if let Some(inc) = &self.incremental {
 			let mut command = Command::new(&self.call.programs[0]);
 			command.args(&self.call.programs[1..]).args(
 				self.unit
 					.mounted_args(&self.cwd, target_dir(&self.out_dir, self.unit.target.as_deref())),
 			);
+			// Absolute includes through CARGO_MANIFEST_DIR or OUT_DIR still use the host
+			// spelling, so both spellings need the same remap.
+			let mut arg = OsString::from("--remap-path-prefix=");
+			arg.push(inc.mounts.cwd());
+			arg.push("=.");
+			command.arg(arg);
 			command
 		} else {
 			command(self.call)

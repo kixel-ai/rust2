@@ -120,6 +120,8 @@ pub struct Unit {
 	/// Whether the shim may remap the working directory to `.`: Cargo passes a relative source only when it
 	/// runs rustc from the workspace root, and the arguments set no remapping of their own.
 	pub remap_cwd: bool,
+	/// Rustc computes rpaths from the original output and dependency locations.
+	pub rpath: bool,
 }
 
 impl Unit {
@@ -143,6 +145,7 @@ impl Unit {
 		let mut crates = Vec::new();
 		let mut statics = Vec::new();
 		let mut remaps = false;
+		let mut rpath = false;
 		let mut relative_source = false;
 		let mut args = args.into_iter();
 		while let Some(arg) = args.next() {
@@ -173,6 +176,7 @@ impl Unit {
 			let embedded = option.as_ref().is_some_and(|(option, _)| option.contains("link_arg"));
 			remaps |= flag.starts_with("--remap-path-")
 				|| option.as_ref().is_some_and(|(option, _)| option.starts_with("remap_"));
+			rpath |= matches!(flag, "-C" | "--codegen") && value.split('=').next() == Some("rpath");
 			match flag {
 				"--crate-name" => crate_name = Some(value.clone()),
 				"--out-dir" => out_dir = Some(PathBuf::from(&value)),
@@ -256,6 +260,7 @@ impl Unit {
 			externs,
 			statics,
 			remap_cwd: relative_source && !remaps,
+			rpath,
 		})
 	}
 
