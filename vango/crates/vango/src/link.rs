@@ -115,7 +115,7 @@ pub fn route(
 	layout: &Layout,
 	kind: CompileKind,
 	plan: &Plan,
-) -> Result<Option<(String, BTreeMap<String, String>)>> {
+) -> Result<Option<(PathBuf, BTreeMap<String, String>)>> {
 	let mode = match plan {
 		Plan::Rustc => return Ok(None),
 		Plan::Exec => EXEC,
@@ -129,10 +129,7 @@ pub fn route(
 	if let Plan::Exec = plan {
 		env.insert(LINKER.into(), utf8(program)?.to_owned());
 	}
-	Ok(Some((
-		format!("linker={}", utf8(&trampoline_path(layout, program))?),
-		env,
-	)))
+	Ok(Some((trampoline_path(layout, program), env)))
 }
 
 /// Place the trampoline of each Linux platform some unit links for in its layout: a link to this
@@ -445,6 +442,8 @@ pub struct Launch {
 	#[serde(skip)]
 	pub unit: usize,
 	pub executable: PathBuf,
+	/// Whether launch requires the checkout and target mounts.
+	pub mounted: bool,
 	/// The `VANGO_TEST_ID` that selects this target in a unified binary.
 	pub test_id: Option<String>,
 	/// Why a captured target links alone, when it shares no binary.
@@ -792,6 +791,7 @@ fn launch(
 		target: graph.units[unit].target.name.clone(),
 		unit,
 		executable: exe.to_owned(),
+		mounted: context.mounts_for(&graph.units[unit]).is_some(),
 		test_id,
 		isolated,
 		baseline_binary_digest: digest,
@@ -1167,7 +1167,7 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 		cwd: context.session.workspace.root.clone(),
 		removed: &[],
 	};
-	let finished = crate::process::run(&invocation, &context.jobserver, |line| eprintln!("{line}"))?;
+	let finished = crate::process::run(&invocation, &context.jobserver, None, |line| eprintln!("{line}"))?;
 	if !finished.status.success() {
 		bail!(
 			"linking failed with {}: {} {}",

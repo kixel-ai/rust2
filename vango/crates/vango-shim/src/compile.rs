@@ -662,7 +662,16 @@ impl<'a> Session<'a> {
 			None => None,
 		};
 		let publish = match &self.incremental {
-			Some(inc) => match inc.start(&cache, self).await {
+			Some(inc) => match inc
+				.seed
+				.start(
+					cache.readers(),
+					self.invocation,
+					|name| self.resolver.digest(name),
+					native::key,
+				)
+				.await
+			{
 				Ok(true) => Some(inc),
 				Ok(false) => None,
 				Err(error) => {
@@ -709,10 +718,15 @@ impl<'a> Session<'a> {
 		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
 		// counts the commit as in flight, so `vangod flush` waits for it.
 		let seed = publish.and_then(|inc| {
-			inc.snapshot(&submission).unwrap_or_else(|error| {
-				warn(&error);
-				None
-			})
+			inc.seed
+				.snapshot(
+					submission.key,
+					submission.observation.clone().expect("compile records its inputs"),
+				)
+				.unwrap_or_else(|error| {
+					warn(&error);
+					None
+				})
 		});
 		let action = match producer {
 			Some(producer) => producer.begin(submission).await.map(Some),

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Compare the first and later moq-net edits after restoring a worktree, using the same nextest
 # packages as the mbx measurement in README.md. Run in the build-bench shell after building
-# vango-shim and vangod in release mode. Pass the release directory as the first argument.
+# vangod and the selected client in release mode. Pass the release directory, then vango or vango-shim.
 set -euo pipefail
 bench=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$bench/../.." && pwd)
-release=$(realpath "${1:?pass the release directory holding vango-shim and vangod}")
+release=$(realpath "${1:?pass the release directory holding the client and vangod}")
 # shellcheck source=bench/build/vango-lib.sh
 source "$bench/vango-lib.sh"
 
@@ -34,12 +34,25 @@ while IFS= read -r name; do
     unset "$name"
 done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
 export PATH="${RUST2_BENCH_NIGHTLY:?enter the build-bench shell}:$PATH"
-export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$scratch/run XDG_CACHE_HOME=$scratch/xdg RUSTC_WRAPPER=$release/vango-shim
-build=(cargo nextest run --no-run --locked "${packages[@]}")
+export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$scratch/run XDG_CACHE_HOME=$scratch/xdg
+case ${2:-vango-shim} in
+    vango)
+        build=("$release/vango" test --no-run "${packages[@]}")
+        profile=target/vango/debug
+        cpu="vango CPU-s"
+        ;;
+    vango-shim)
+        export RUSTC_WRAPPER=$release/vango-shim
+        build=(cargo nextest run --no-run --locked "${packages[@]}")
+        profile=target/debug
+        cpu="Cargo CPU-s (excludes detached compilers)"
+        ;;
+    *) die "expected vango or vango-shim" ;;
+esac
 {
     rustc -V
     echo
-    echo "| run | instructions (G) | Cargo CPU-s (excludes detached compilers) | daemon CPU-s | wall s |"
+    echo "| run | instructions (G) | $cpu | daemon CPU-s | wall s |"
     echo "| --- | ---: | ---: | ---: | ---: |"
 } >"$report"
 for step in cold restored first-edit later-edit; do
@@ -49,7 +62,9 @@ for step in cold restored first-edit later-edit; do
         first-edit)
             # A dependency embedding OUT_DIR can force a local rebuild during restore. Set aside
             # those sessions so every edited unit has to use the daemon for its seed.
-            mv "$src/target/debug/incremental" "$scratch/restored-sessions"
+            if [[ -d $src/$profile/incremental ]]; then
+                mv "$src/$profile/incremental" "$scratch/restored-sessions"
+            fi
             "$bench/run.sh" edit "$src/$hub"
             ;;
         later-edit) "$bench/run.sh" edit "$src/$hub" ;;
@@ -58,6 +73,9 @@ for step in cold restored first-edit later-edit; do
     "$release/vangod" flush
     "$release/vangod" stats
     [[ $step != restored ]] || continue
-    sessions=("$src"/target/debug/incremental/vango-*/*/s-*/dep-graph.bin)
+    if [[ $profile == target/vango/debug ]]; then
+        jq -e 'any(.[]; .mounted)' "$src/$profile/vango-tests.json" >/dev/null || die "no mounted tests"
+    fi
+    sessions=("$src/$profile"/incremental/vango-*/*/s-*/dep-graph.bin)
     [[ -f ${sessions[0]} ]] || die "no mounted incremental sessions"
 done

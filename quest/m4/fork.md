@@ -30,7 +30,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
   non-downstream-instantiated sync body edits into already-linked binaries,
   [vango's ELF CGU and surgical overlay splicer](/quest/m3/vango-elf-splicing.md)
   bypasses `.rmeta` `DefIndex`/SVH `E0460` at the ELF object level without forking
-  `rustc`, and [canonical-mount seeded incremental](/quest/m1/vango/seeded-incremental.md)
+  `rustc`, and [canonical-mount seeded incremental](/vango/README.md#build-with-vango)
   fixes fresh-worktree first-edit incremental reuse on stock stable `rustc 1.98.1`; re-measure
   how much `.rmeta` early cutoff still matters after both land.)
   Gain: the replay estimates a cutoff holds on about 65 of 250 non-test moq-net

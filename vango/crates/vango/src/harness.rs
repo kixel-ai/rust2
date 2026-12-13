@@ -45,7 +45,7 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 					.args(&invocation.args)
 					.envs(&invocation.env)
 					.current_dir(&invocation.cwd);
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
+				command.env(library_path_var(), library_path(session, outputs, unit, &deps, None)?);
 				command.status()?
 			}
 			_ => {
@@ -58,16 +58,23 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 				eprintln!("     Running {} ({})", unit.target.src_path.display(), exe.display());
 				let package = session.workspace.package(&unit.package);
 				let deps = views(session, outputs, unit);
-				let mut command = Command::new(exe);
-				command
-					.args(args)
-					.envs(rustc::runtime_env(session, package, unit, &deps)?)
-					.current_dir(package.manifest_path.parent().context("manifest has no directory")?);
+				let mounts = outputs.mounts.as_ref().filter(|_| launch.mounted);
+				let dir = package.manifest_path.parent().context("manifest has no directory")?;
+				let mut env = rustc::runtime_env(session, package, unit, &deps)?;
+				if let Some(mounts) = mounts {
+					rustc::mount_env(&mut env, mounts)?;
+				}
+				let mut command = Command::new(mounts.map_or_else(|| exe.clone(), |m| m.guest(exe)));
+				command.args(args).envs(env);
 				if let Some(id) = &launch.test_id {
 					command.env(link::TEST_ID, id);
 				}
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
-				command.status().with_context(|| format!("running {}", exe.display()))?
+				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
+				match mounts {
+					Some(mounts) => mounts.status(command, dir),
+					None => command.current_dir(dir).status(),
+				}
+				.with_context(|| format!("running {}", exe.display()))?
 			}
 		};
 		if !status.success() {
@@ -126,7 +133,13 @@ fn library_path_var() -> &'static str {
 
 /// Native directories inside the target directory, `deps/`, and the toolchain's libraries, ahead of the
 /// caller's own search path.
-fn library_path(session: &Session, outputs: &Outputs, unit: &Unit, deps: &[DepView]) -> Result<OsString> {
+fn library_path(
+	session: &Session,
+	outputs: &Outputs,
+	unit: &Unit,
+	deps: &[DepView],
+	mounts: Option<&vango_cache::Mounts>,
+) -> Result<OsString> {
 	let layout = outputs.layouts.get(unit.kind);
 	let target_root = &layout.root;
 	let mut paths: Vec<PathBuf> = rustc::native_dirs(deps)
@@ -135,6 +148,11 @@ fn library_path(session: &Session, outputs: &Outputs, unit: &Unit, deps: &[DepVi
 		.filter(|dir| dir.starts_with(target_root))
 		.collect();
 	paths.push(layout.deps.clone());
+	if let Some(mounts) = mounts {
+		for path in &mut paths {
+			*path = mounts.guest(path);
+		}
+	}
 	paths.push(
 		session
 			.toolchain

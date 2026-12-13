@@ -11,6 +11,7 @@ mod process;
 mod protocol;
 mod remote;
 mod restore;
+mod seed;
 mod store;
 mod tool;
 mod trace;
@@ -34,6 +35,7 @@ pub use mounts::Mounts;
 pub use process::wait;
 pub use remote::Remote;
 pub use restore::RestoreMethod;
+pub use seed::Seed;
 pub use tool::{default_linker, which_in};
 pub use trace::{Input, Reads, Trace};
 
