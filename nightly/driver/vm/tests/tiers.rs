@@ -76,7 +76,10 @@ fn refuses_before_first_test() {
 	for options in [&["check"][..], &["test"], &["test", "--yolo"]] {
 		let text = fixture("foreign", options, false);
 		assert!(
-			text.contains("foreign ABI call") && text.contains("foreign.rs:") && !text.contains("a_panics: Panic"),
+			text.contains("b_refused -> branch")
+				&& text.contains("foreign ABI call")
+				&& text.contains("foreign.rs:")
+				&& !text.contains("a_panics: Panic"),
 			"{text}"
 		);
 	}

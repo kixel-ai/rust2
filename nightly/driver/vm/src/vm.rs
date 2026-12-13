@@ -171,13 +171,42 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 	let mut graph = Graph::new();
 	let mut pending: Vec<_> = tests.iter().map(|t| Instance::mono(tcx, t.id.to_def_id())).collect();
+	let mut parents: HashMap<_, Option<(Instance<'_>, Span)>> = pending.iter().map(|&root| (root, None)).collect();
 	while let Some(instance) = pending.pop() {
 		if graph.contains_key(&instance) {
 			continue;
 		}
+		macro_rules! reject {
+			($span:expr, $msg:expr $(,)?) => {{
+				let mut chain = vec![instance.to_string()];
+				let mut child = instance;
+				let mut local = None;
+				while let Some(&Some((parent, site))) = parents.get(&child) {
+					chain.push(parent.to_string());
+					if local.is_none() && parent.def_id().is_local() {
+						local = Some(site);
+					}
+					child = parent;
+				}
+				chain.reverse();
+				let mut diag = tcx.dcx().struct_span_err($span, $msg);
+				diag.note(chain.join(" -> "));
+				if let Some(site) = local {
+					diag.span_note(site, "called here");
+				}
+				diag.emit();
+				false
+			}};
+		}
+		let mut enqueue = |callee, span| {
+			if let std::collections::hash_map::Entry::Vacant(entry) = parents.entry(callee) {
+				entry.insert(Some((instance, span)));
+				pending.push(callee);
+			}
+		};
 		let mut body = body(tcx, instance, mode);
 		if let Err(span) = crate::tracing::intercept(tcx, &mut body) {
-			return refuse(tcx, span, "tracing event with no unique continuation");
+			return reject!(span, "tracing event with no unique continuation");
 		}
 		let mut calls = HashMap::new();
 		for decl in &body.local_decls {
@@ -185,7 +214,7 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 				&& adt.did().is_local()
 				&& let Some(dtor) = adt.destructor(tcx)
 			{
-				pending.push(Instance::new_raw(dtor.did, args));
+				enqueue(Instance::new_raw(dtor.did, args), decl.source_info.span);
 			}
 		}
 		for (block, data) in body.basic_blocks.iter_enumerated() {
@@ -206,7 +235,7 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 						)
 						| Rvalue::Repeat(..) => (),
 						other => {
-							return refuse(tcx, statement.source_info.span, format!("unsupported rvalue {other:?}"));
+							return reject!(statement.source_info.span, format!("unsupported rvalue {other:?}"));
 						}
 					},
 					S::StorageLive(_)
@@ -218,11 +247,7 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 					| S::ConstEvalCounter
 					| S::BackwardIncompatibleDropHint { .. } => (),
 					other => {
-						return refuse(
-							tcx,
-							statement.source_info.span,
-							format!("unsupported statement {other:?}"),
-						);
+						return reject!(statement.source_info.span, format!("unsupported statement {other:?}"),);
 					}
 				}
 			}
@@ -231,13 +256,13 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 			match &term.kind {
 				T::Call { func, .. } => {
 					let ty::FnDef(id, signature) = *func.ty(&body, tcx).kind() else {
-						return refuse(tcx, span, "indirect call");
+						return reject!(span, "indirect call");
 					};
 					let Some(args) = signature.no_bound_vars() else {
-						return refuse(tcx, span, "higher-ranked function");
+						return reject!(span, "higher-ranked function");
 					};
 					if !tcx.fn_sig(id).skip_binder().skip_binder().abi().is_rustic_abi() {
-						return refuse(tcx, span, "foreign ABI call");
+						return reject!(span, "foreign ABI call");
 					}
 					let path = tcx.def_path_str(id);
 					let call = if let Some(shim) = shim(tcx, id, args) {
@@ -245,12 +270,12 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 					} else {
 						let Ok(Some(callee)) = Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), id, args)
 						else {
-							return refuse(tcx, span, format!("unresolved call {path}"));
+							return reject!(span, format!("unresolved call {path}"));
 						};
 						if !matches!(callee.def, ty::InstanceKind::Item(_)) || !tcx.is_mir_available(callee.def_id()) {
-							return refuse(tcx, span, format!("unsupported call {path}"));
+							return reject!(span, format!("unsupported call {path}"));
 						}
-						pending.push(callee);
+						enqueue(callee, span);
 						Call::Function(callee)
 					};
 					calls.insert(block, call);
@@ -265,8 +290,8 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 				| T::FalseUnwind { .. }
 				| T::UnwindResume
 				| T::UnwindTerminate { .. } => (),
-				T::InlineAsm { .. } => return refuse(tcx, span, "inline assembly"),
-				other => return refuse(tcx, span, format!("unsupported terminator {other:?}")),
+				T::InlineAsm { .. } => return reject!(span, "inline assembly"),
+				other => return reject!(span, format!("unsupported terminator {other:?}")),
 			}
 		}
 		graph.insert(
