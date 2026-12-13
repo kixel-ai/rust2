@@ -12,7 +12,7 @@ set -euo pipefail
 
 src=$(cd "$(dirname "$0")/macos-first-launch" && pwd)
 root=$(cd "$src/../../.." && pwd)
-out=${OUT:-$root/.tmp/macos-first-launch}
+out=$root/.tmp/macos-first-launch
 runs=${RUNS:-8}
 pad_mb=${PAD_MB:-150}
 real_bin=${REAL_BIN:-}
