@@ -1207,7 +1207,7 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 #[test]
 fn rustdoc_html_restores_and_merges() {
 	let fixture = Fixture::new();
-	let doc = |name: &str, source: &str, cached: bool, error: Option<&str>| {
+	let doc = |name: &str, source: &str, stock_order: Option<[&str; 2]>, error: Option<&str>| {
 		let ws = fixture.path(name);
 		write(
 			&ws.join("Cargo.toml"),
@@ -1220,12 +1220,18 @@ fn rustdoc_html_restores_and_merges() {
 			);
 			write(&ws.join(member).join("src/lib.rs"), code);
 		}
-		let mut command = if cached {
-			fixture.shim_cargo(&ws)
-		} else {
-			fixture.command(&ws, &env::var("CARGO").unwrap())
-		};
-		let output = command
+		if let Some(order) = stock_order {
+			for member in order {
+				run(fixture
+					.command(&ws, &env::var("CARGO").unwrap())
+					.env_remove("RUSTC_WRAPPER")
+					.env("RUSTDOCFLAGS", "-D warnings")
+					.args(["doc", "--lib", "-p", member]));
+			}
+			return ws.join("target/doc");
+		}
+		let output = fixture
+			.shim_cargo(&ws)
 			.env_remove("RUSTC_WRAPPER")
 			.env("RUSTDOCFLAGS", "-D warnings")
 			.args(["doc", "--lib"])
@@ -1244,15 +1250,24 @@ fn rustdoc_html_restores_and_merges() {
 		ws.join("target/doc")
 	};
 	let source = "/// Original\npub struct Example;";
-	let stock = doc("stock", source, false, None);
-	let first = doc("first", source, true, None);
+	// Both stock pages name the last writer in data-current-crate. Compare each parallel
+	// build with the complete stock tree for that publication order.
+	let alpha = doc("alpha-last", source, Some(["beta", "alpha"]), None);
+	let beta = doc("beta-last", source, Some(["alpha", "beta"]), None);
+	let first = doc("first", source, None, None);
 	assert_eq!(fixture.stats().actions, 2);
-	let second = doc("second", source, true, None);
+	let second = doc("second", source, None, None);
 	assert_eq!(fixture.stats().local_hits, 2);
 	for path in [first, second] {
-		run(Command::new("diff").arg("-qr").arg(&stock).arg(path));
+		let help = fs::read_to_string(path.join("help.html")).unwrap();
+		let stock = if help.contains("data-current-crate=\"alpha\"") {
+			&alpha
+		} else {
+			&beta
+		};
+		run(Command::new("diff").arg("-qr").arg(stock).arg(path));
 	}
-	let edited = doc("edited", "/// Edited\npub struct Example;", true, None);
+	let edited = doc("edited", "/// Edited\npub struct Example;", None, None);
 	assert!(
 		fs::read_to_string(edited.join("alpha/struct.Example.html"))
 			.unwrap()
@@ -1260,14 +1275,14 @@ fn rustdoc_html_restores_and_merges() {
 	);
 	assert_eq!(fixture.stats().actions, 3);
 	let bad = "//! [Missing]\n";
-	doc("bad", bad, true, Some("unresolved link"));
+	doc("bad", bad, None, Some("unresolved link"));
 	let hits = fixture.stats().local_hits;
-	doc("again", bad, true, Some("unresolved link"));
+	doc("again", bad, None, Some("unresolved link"));
 	assert_eq!(fixture.stats().local_hits, hits + 1);
 	doc(
 		"unstable",
 		"#![cfg_attr(doc, feature(test))]",
-		true,
+		None,
 		Some("feature `test`"),
 	);
 }
