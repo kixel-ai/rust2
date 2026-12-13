@@ -2494,7 +2494,7 @@ impl Extent {
 	}
 }
 
-/// A score and its weight: a record holding a `Copy` handle, copied in and out.
+/// A score and its weight: a record holding an opaque value.
 pub struct Weighted {
 	pub score: Score,
 	pub weight: u32,
@@ -3799,6 +3799,50 @@ pub fn check_fields(value: ByteFields, borrowed: &ByteFields, batch: Vec<ByteFie
 /// Rust lends both buffers only during the call, including the one inside two options.
 pub fn read_field(read: impl FnOnce(Bytes, Option<Option<Bytes>>) -> usize) -> usize {
 	read(Bytes::from_static(&FIELD), Some(Some(Bytes::copy_from_slice(&FIELD))))
+}
+
+/// Read each packet after its producer returns, calling it twice with separate slots.
+pub fn call_packet(make: impl Fn() -> Packet) -> usize {
+	let first = make();
+	let second = make();
+	[first, second]
+		.into_iter()
+		.map(|packet| {
+			if packet.payload.len() == FIELD.len() {
+				assert_eq!(packet.payload.as_ptr(), FIELD.as_ptr(), "a closure copied a lend");
+			}
+			packet.seq as usize + packet.payload.len() + usize::from(packet.payload[0])
+		})
+		.sum()
+}
+
+/// Check that the setter copies the checked handle and takes the payload.
+pub fn call_parcel(make: impl FnOnce() -> Parcel) -> u64 {
+	let parcel = make();
+	parcel.mark.count.wrapping_add(parcel.payload.len() as u64)
+}
+
+/// A nested payload and collection followed by a checked fixed-length array.
+pub struct PacketBatch {
+	pub packet: Packet,
+	pub parts: Vec<String>,
+	pub tail: [u16; 3],
+}
+
+/// A kept closure with both a missing value and a string error.
+pub fn call_batch(make: impl FnOnce(u32) -> Result<Option<PacketBatch>, String> + Send + 'static) -> usize {
+	let _held = Unwound;
+	match make(7) {
+		Ok(Some(batch)) => {
+			batch.packet.seq as usize
+				+ batch.packet.payload.len()
+				+ usize::from(batch.packet.payload[0])
+				+ batch.parts.join("-").len()
+				+ usize::from(batch.tail[2])
+		}
+		Ok(None) => 0,
+		Err(error) => error.len(),
+	}
 }
 
 /// Check the packet a foreign future gives Rust, after its producer has returned.
@@ -6812,7 +6856,7 @@ impl Drop for Unwound {
 	}
 }
 
-/// How many calls of [`measured`], [`negated`], [`lettered`], [`bumped`], [`stretched`],
+/// How many calls of [`call_batch`], [`measured`], [`negated`], [`lettered`], [`bumped`], [`stretched`],
 /// [`lettered_soon`], [`lettered_later`], and [`lettered_with_local`] dropped what they held.
 pub fn unwound() -> u32 {
 	UNWOUND.load(std::sync::atomic::Ordering::Relaxed)

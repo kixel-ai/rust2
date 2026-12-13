@@ -281,7 +281,7 @@ pub fn of(construct: &str) -> Option<&'static str> {
 			"bound the closure by `Fn`, `FnMut`, or `FnOnce` alone, besides `Send`, `Sync`, and a lifetime"
 		}
 		"closure signature" => {
-			"take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return an owned `bool`, integer, `String`, opaque value, or an `Option` of one, or a `Result` of one with a `String` error: a callback returns no reference"
+			"take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`"
 		}
 		"reader bound" => "bound the reader by `Read` and `Seek` alone",
 		"reader kept past the call" => "do not return or keep the reader, which C lends only for the call",

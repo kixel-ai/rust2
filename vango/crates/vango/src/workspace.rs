@@ -17,7 +17,7 @@ use crate::{
 	lock::{Entry, Lock},
 	manifest::{Manifest, Normalize, Patch, WorkspaceConfig, normalize},
 	package::{DeclaredSource, Dependency, DependencyKind, GitReference, Package, PackageId},
-	source::{self, GitSource, LockSource},
+	source::{self, GitSource, LockSource, Origin, Sources},
 };
 
 /// The manifest a command starts from and the root manifest of its workspace.
@@ -72,15 +72,16 @@ pub struct Lint {
 
 impl Workspace {
 	/// Read the workspace of `--manifest-path`, or of the nearest `Cargo.toml` above `cwd`.
-	pub fn load(manifest: Option<&Path>, cwd: &Path) -> Result<Self> {
+	pub fn load(manifest: Option<&Path>, cwd: &Path, sources: &Sources) -> Result<Self> {
 		let location = Location::find(manifest, cwd)?;
 		let cargo_home = crate::config::cargo_home().context("finding `CARGO_HOME`")?;
 		let mut loader = Loader {
-			crates_io: source::crates_io_dir(&cargo_home),
 			cargo_home,
+			sources,
 			roots: Roots::default(),
 			path_packages: HashMap::new(),
 			git: HashMap::new(),
+			directories: HashMap::new(),
 		};
 		loader.load(&location)
 	}
@@ -167,7 +168,7 @@ impl Workspace {
 					.iter()
 					.map(|dep| {
 						let (source, path) = match &dep.source {
-							DeclaredSource::CratesIo => (Some(source::CRATES_IO.to_owned()), None),
+							DeclaredSource::Registry(id) => (Some(id.lock_string()), None),
 							DeclaredSource::Path(path) => (None, Some(path.clone())),
 							DeclaredSource::Git {
 								url,
@@ -329,17 +330,19 @@ struct PathPackage {
 	name: String,
 }
 
-struct Loader {
+struct Loader<'a> {
 	cargo_home: PathBuf,
-	crates_io: PathBuf,
+	sources: &'a Sources,
 	roots: Roots,
 	/// Path packages by manifest path.
 	path_packages: HashMap<PathBuf, PathPackage>,
 	/// Packages in each git checkout, by name.
 	git: HashMap<PathBuf, HashMap<String, Vec<PathBuf>>>,
+	/// Packages in each `directory` source.
+	directories: HashMap<PathBuf, source::Directory>,
 }
 
-impl Loader {
+impl Loader<'_> {
 	fn load(&mut self, location: &Location) -> Result<Workspace> {
 		let root_manifest = self.roots.manifest(&location.root)?;
 		root_manifest.check_resolver()?;
@@ -383,7 +386,7 @@ impl Loader {
 		};
 
 		// Every path package: members, their path dependencies, and `[patch]` paths.
-		let patches = root_manifest.patches()?;
+		let patches = root_manifest.patches(self.sources)?;
 		let member_set: HashSet<&PathBuf> = members.iter().collect();
 		let mut queue: Vec<(PathBuf, bool)> = members.iter().map(|m| (m.clone(), true)).collect();
 		for patch in &patches {
@@ -475,6 +478,7 @@ impl Loader {
 				id: id.clone(),
 				source: lock.entries[entry].source.clone(),
 				workspace: workspace.as_deref(),
+				sources: self.sources,
 			})?;
 			if package.name != lock.entries[entry].name || package.version != lock.entries[entry].version {
 				bail!(
@@ -604,20 +608,28 @@ impl Loader {
 				.with_context(|| format!("no path package is {id}"))?;
 			return Ok((package.manifest.clone(), package.workspace.clone()));
 		};
-		match LockSource::parse(source)? {
-			LockSource::CratesIo => {
-				let dir = self.crates_io.join(format!("{}-{}", entry.name, entry.version));
+		match self.sources.origin(&self.cargo_home, source)? {
+			Origin::Unpacked(registry) => {
+				let dir = registry.join(format!("{}-{}", entry.name, entry.version));
 				if !dir.join(".cargo-ok").is_file() {
 					bail!(
 						"{} v{} is not unpacked in {}; run `cargo fetch --locked`",
 						entry.name,
 						entry.version,
-						self.crates_io.display()
+						registry.display()
 					);
 				}
 				Ok((self.roots.manifest(&dir.join("Cargo.toml"))?, None))
 			}
-			LockSource::Git(git) => self.git_manifest(&git, entry),
+			Origin::Directory(dir) => {
+				if !self.directories.contains_key(&dir) {
+					let found = source::Directory::read(&dir)?;
+					self.directories.insert(dir.clone(), found);
+				}
+				let path = self.directories[&dir].manifest(&entry.name, &entry.version, entry.checksum.as_deref())?;
+				Ok((self.roots.manifest(&path)?, None))
+			}
+			Origin::Git(git) => self.git_manifest(&git, entry),
 		}
 	}
 
@@ -750,7 +762,7 @@ impl Resolver<'_> {
 
 	fn req_matches(&self, dep: &Dependency, version: &Version) -> bool {
 		// A path or git declaration with no `version` accepts any version, prereleases included.
-		let unversioned = !matches!(dep.source, DeclaredSource::CratesIo) && dep.req == semver::VersionReq::STAR;
+		let unversioned = !matches!(dep.source, DeclaredSource::Registry(_)) && dep.req == semver::VersionReq::STAR;
 		unversioned || dep.req.matches(version)
 	}
 
@@ -761,7 +773,9 @@ impl Resolver<'_> {
 				.path_index
 				.get(&(entry.name.clone(), entry.version.clone()))
 				.is_some_and(|path| path.parent() == Some(dir.as_path())),
-			(DeclaredSource::CratesIo, Some(source)) => source == source::CRATES_IO,
+			(DeclaredSource::Registry(id), Some(source)) => {
+				matches!(LockSource::parse(source), Ok(LockSource::Registry(locked)) if locked == *id)
+			}
 			(DeclaredSource::Git { .. }, Some(source)) => from_git(declared, source),
 			_ => false,
 		}
@@ -809,13 +823,14 @@ fn from_git(declared: &DeclaredSource, locked: &str) -> bool {
 	same_git(url, &git.url) && reference == git.reference
 }
 
-fn same_patched(patched: &DeclaredSource, declared: &DeclaredSource) -> bool {
-	match (patched, declared) {
-		(DeclaredSource::CratesIo, DeclaredSource::CratesIo) => true,
-		(DeclaredSource::Git { url: a, .. }, DeclaredSource::Git { url: b, .. }) => {
-			Url::parse(b).is_ok_and(|b| same_git(a, &b))
+/// Whether a `[patch]` of the source at canonical URL `patched` applies to `declared`.
+fn same_patched(patched: &Url, declared: &DeclaredSource) -> bool {
+	match declared {
+		DeclaredSource::Registry(id) => id.canonical() == patched,
+		DeclaredSource::Git { url, .. } => {
+			Url::parse(url).is_ok_and(|url| source::canonical_url(&url).is_ok_and(|url| url == *patched))
 		}
-		_ => false,
+		DeclaredSource::Path(_) => false,
 	}
 }
 
@@ -823,7 +838,7 @@ fn same_git(declared: &str, locked: &Url) -> bool {
 	let Ok(declared) = Url::parse(declared) else {
 		return false;
 	};
-	match (source::canonical_git_url(&declared), source::canonical_git_url(locked)) {
+	match (source::canonical_url(&declared), source::canonical_url(locked)) {
 		(Ok(a), Ok(b)) => a == b,
 		_ => false,
 	}
