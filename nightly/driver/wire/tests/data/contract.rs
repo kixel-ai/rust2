@@ -138,3 +138,36 @@ impl From<Count> for Bits {
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Positive(pub std::num::NonZeroU64);
+
+#[derive(Deserialize)]
+pub struct Request<T> {
+	pub limit: T,
+}
+
+#[derive(Deserialize)]
+#[serde(from = "Option<u64>")]
+pub struct Limit(pub Option<u64>);
+
+impl From<Option<u64>> for Limit {
+	fn from(value: Option<u64>) -> Self {
+		Self(value)
+	}
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "Option<u64>")]
+pub struct CheckedLimit(pub Option<u64>);
+
+impl TryFrom<Option<u64>> for CheckedLimit {
+	type Error = &'static str;
+
+	fn try_from(value: Option<u64>) -> Result<Self, Self::Error> {
+		match value {
+			Some(0) => Err("zero limit"),
+			_ => Ok(Self(value)),
+		}
+	}
+}
+
+#[derive(Deserialize)]
+pub struct PlainLimit(pub Option<u64>);

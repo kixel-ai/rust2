@@ -104,6 +104,32 @@ serde={version="1",features=["derive"]}
 		assert_eq!(serde_json::from_value::<Count>(encoded).unwrap().0, value);
 	}
 
+	assert_eq!(
+		serde_json::from_value::<Request<Limit>>(json!({})).unwrap().limit.0,
+		None
+	);
+	assert_eq!(
+		serde_json::from_value::<Request<CheckedLimit>>(json!({}))
+			.unwrap()
+			.limit
+			.0,
+		None
+	);
+	assert!(serde_json::from_value::<Request<PlainLimit>>(json!({})).is_err());
+	assert!(serde_json::from_value::<Request<PlainLimit>>(json!({"limit": null})).is_ok());
+	fs::write(
+		&src,
+		fixture
+			.replace(r#"#[serde(from = "Option<u64>")]"#, "")
+			.replace(r#"#[serde(try_from = "Option<u64>")]"#, ""),
+	)
+	.unwrap();
+	let err = run("check", false);
+	for name in ["fixture::Limit Input", "fixture::CheckedLimit Input"] {
+		assert!(err.contains(name), "{err}");
+	}
+	fs::write(&src, &fixture).unwrap();
+
 	// Use the actual extracted definitions as earlier versions of the same root.
 	let mut previous = json.clone();
 	for before in ["fixture::Id", "fixture::Count"] {

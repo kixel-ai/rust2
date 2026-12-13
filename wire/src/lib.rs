@@ -221,7 +221,7 @@ impl Tag {
 }
 
 impl Shape {
-	// A derived newtype and a conversion through its sole field have the same JSON shape.
+	// A present value has the same JSON shape through a newtype or a conversion.
 	fn representation(&self) -> &Self {
 		match self {
 			Self::From(inner) | Self::TryFrom(inner) | Self::Into(inner) | Self::Newtype(inner) => inner,
@@ -236,6 +236,14 @@ impl Shape {
 		}
 		let conversion = |shape: &Self| matches!(shape, Self::From(_) | Self::TryFrom(_) | Self::Into(_));
 		if conversion(self) || conversion(new) {
+			// Serde supplies None to deserialize_option for a missing key, but rejects
+			// deserialize_newtype_struct before the inner Option is reached.
+			if direction == Direction::Input
+				&& matches!(self, Self::From(inner) | Self::TryFrom(inner) if matches!(**inner, Self::Nullable(_)))
+				&& matches!(new, Self::Newtype(_))
+			{
+				return vec![Break::Value("newly required input key")];
+			}
 			return self.representation().changes(new.representation(), direction);
 		}
 		match (self, new) {
