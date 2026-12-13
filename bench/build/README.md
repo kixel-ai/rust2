@@ -338,6 +338,22 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 - Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
 - So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
 
+## Checking every vango overlay after expansion
+
+Keep the source scan and the conditional expansion check. On `rust2-driver-launch`, forcing the check cost a median 11 ms of CPU per test rebuild (7%) and 15 ms with the library cold too (5%). Each was slower in 27 of 30 pairs. The ranges overlap, but the paired medians held in both run orders (11 ms for tests alone and 14–16 ms together).
+
+Compile CPU-s, median [min, max], on Linux x86-64, Core Ultra 7 270K Plus. [PR #1752](https://github.com/kixel-ai/rust2/pull/1752) adapted [vango-dedup.sh](vango-dedup.sh) to alternate two debug drivers on the pinned nightly, dependencies fresh, cache off. Both kept the scanner to isolate the added check. The forced driver always collected expanded items in `library::Callbacks::after_expansion`, triggering the original test crate's expansion and comparison. Vango printed five decimal places for both arms.
+
+| Cold units | Pairs | Current trigger | Forced |
+| --- | ---: | ---: | ---: |
+| launch tests | 30 | 0.150 [0.141, 0.206] | 0.161 [0.157, 0.195] |
+| launch library and tests | 30 | 0.310 [0.294, 0.354] | 0.324 [0.309, 0.398] |
+| launch library | 30 | 0.161 [0.152, 0.234] | 0.161 [0.149, 0.210] |
+| rust2-ffi library | 5 | 3.941 [3.918, 4.200] | 4.033 [3.907, 4.106] |
+| rust2-ts library | 5 | 11.355 [7.845, 13.215] | 9.382 [8.112, 15.026] |
+
+The launch library went from no expansion hashes to 42, with no measurable library-only penalty. Both test binaries linked its rlib, `vango test -v` reported no fallback, and all 11 tests passed with each driver and stock rustc. No builds failed. The two larger libraries already wrote identical hashes in both arms (476 and 1,886 items respectively), so their spreads measure noise and tell us nothing about adding hashing to a large crate that skips it.
+
 ## Proc-macro subtree
 
 [proc-macros.sh](proc-macros.sh) measures what eliding moq-relay's proc-macro builds could save. A `RUSTC_WRAPPER` ([perf-rustc.sh](perf-rustc.sh)) counts each compile of a clean `cargo build -p moq-relay` at the corpus pin in retired instructions; the subtree is every proc-macro compile, every library compile reachable from one, and the build-script compile of a package all of whose library compiles are in it ([proc_macros.py](proc_macros.py)). It then builds moq-relay with [vango](/vango/README.md) cold, restores a wiped target through a peer daemon from the first one's hub (another host of the same triple), and does that again with an empty directory first on `PATH` (another checkout's dev shell, as `direnv` puts `.direnv/bin` there). Last, it reruns the subtree's cost for each moq `Cargo.lock` change since a date, on the pinned graph.
