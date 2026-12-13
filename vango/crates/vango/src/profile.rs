@@ -192,6 +192,31 @@ impl Profiles {
 		bail!("profile `{name}` inherits in a cycle")
 	}
 
+	/// Cargo's profile-name rules, plus the directories `vango` keeps beside its profiles, so a custom
+	/// profile's output directory never collides with them.
+	pub fn validate_name(name: &str) -> Result<String, String> {
+		if name.is_empty() {
+			return Err("profile name must not be empty".into());
+		}
+		if let Some(ch) = name.chars().find(|c| !c.is_alphanumeric() && !matches!(c, '_' | '-')) {
+			return Err(format!(
+				"invalid character `{ch}` in profile name `{name}`; allowed are letters, numbers, `_`, and `-`"
+			));
+		}
+		if matches!(
+			name.to_lowercase().as_str(),
+			"debug" | "doc" | "build-override" | "package" | "build" | "deps" | "examples" | "incremental" | "tmp"
+		) {
+			return Err(format!("profile name `{name}` is reserved"));
+		}
+		Ok(name.to_owned())
+	}
+
+	/// Whether `name` builds as `release` rather than `dev`, which an undefined profile cannot say.
+	pub fn inherits_release(&self, name: &str) -> Result<bool> {
+		Ok(self.root(name)? == "release")
+	}
+
 	/// The output directory name for a profile, as Cargo names it.
 	pub fn dir_name(name: &str) -> &str {
 		match name {
