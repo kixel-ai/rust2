@@ -356,6 +356,8 @@ export interface Lender {
 	at(lent: unknown, b: Bytes, i: number): number;
 	/** A copy of the buffer's bytes from `from` up to `to`, in bounds, `from` no more than `to`. */
 	slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** An independent owner of the same buffer. */
+	clone(lent: unknown, b: Bytes): Bytes;
 	/** Free the buffer: its `Bytes` is disposed, and no call holds it. */
 	free(lent: unknown, b: Bytes): void;
 }
@@ -398,12 +400,12 @@ let bytesLentOf: (b: Bytes) => boolean;
 let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
 
 /**
- * Bytes a call returns. `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and
- * passed to a call into the library that returned them, they cross with no copy, and into
- * another export's web or Node library, as a copy. Past a length the binding picks, they
- * are Rust's own buffer, lent in place, which disposing
- * frees, as `using` does, or else the garbage collector; up to it, a copy, which reads and
- * disposes the same. A read after disposing throws. No view of Rust's buffer reaches a
+ * Immutable bytes made by `bytes(data)` or returned by Rust, including inside values.
+ * `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and `clone()` shares the
+ * bytes with an independent lifetime. A lend passes back to the same library without a
+ * copy. Short buffers, callbacks' borrows, and transfers between libraries use copies.
+ * Dispose with `using` or leave cleanup to the collector. A read after disposing throws.
+ * No view of Rust's buffer reaches a
  * caller: it would outlive the buffer, and write what other owners of the bytes read.
  */
 export class Bytes {
@@ -471,6 +473,18 @@ export class Bytes {
 		}
 	}
 
+	/** Share the same immutable bytes with an independently disposable owner. */
+	clone(): Bytes {
+		if (this.#closed) throw new Error("Bytes is closed");
+		if (this.#lender === undefined) return bytesMade(undefined, undefined, this.#length, this.#copy);
+		this.#h++;
+		try {
+			return this.#lender.clone(this.#lent, this);
+		} finally {
+			this.#release();
+		}
+	}
+
 	/** Each byte in turn, each read as `at` reads it. */
 	*[Symbol.iterator](): IterableIterator<number> {
 		for (let i = 0; i < this.#length; i++) yield this.at(i)!;
@@ -520,6 +534,12 @@ export class Bytes {
 		};
 		return minting;
 	})();
+}
+
+/** Make immutable bytes from a copy of `data`. */
+export function bytes(data: Uint8Array): Bytes {
+	const copy = copyOf(data, "bytes");
+	return bytesMade(undefined, undefined, copy.length, copy);
 }
 
 /** A binding runtime's only: `length` bytes of Rust's buffer `lender` lends, keeping `lent` of it. */

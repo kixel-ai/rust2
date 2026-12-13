@@ -6,6 +6,7 @@ fn platform(cfg: &[&str]) -> Platform {
 		cfg: cfg.iter().map(|c| c.parse().unwrap()).collect(),
 		rustflags: Vec::new(),
 		linker: None,
+		resolved: Default::default(),
 	}
 }
 
