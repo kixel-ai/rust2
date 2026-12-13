@@ -67,7 +67,7 @@ corpus() {
         rust2-ffi)
             # The exporter itself, on the nightly workspace's toolchain, whose rustc-dev it links.
             copy_tree "$root" "$src"
-            packages=(--package=rust2-ffi)
+            packages=(--package=rust2-ffi --package=rust2-ffi-tests)
             manifest=(--manifest-path "$src/nightly/Cargo.toml")
             extra=(PATH="$RUST2_TOOLCHAIN/bin:$PATH")
             hub=ffi/ir/src/lib.rs
@@ -155,7 +155,9 @@ run_corpus() {
             --argjson run "$(instructions "o$level test-run")" --argjson edit "$(instructions "o$level test-edit")" \
             --argjson passed "$passed" --argjson failed "$failed" \
             '{$corpus, $level, $build, $run, $edit, $passed, $failed}' >>"$root/.tmp/vango-opt/results.jsonl"
-        kill "${daemons[-1]}"
+        kill "${daemons[0]}"
+        wait "${daemons[0]}" 2>/dev/null || true
+        daemons=()
         unset CARGO_TARGET_DIR
     done
     unset CARGO_INCREMENTAL
