@@ -7,7 +7,7 @@ edition = "2024"
 publish = false
 
 [features]
-# Adds a test whose executor call the driver cannot guard, which must fail the build.
+# Adds a test whose executor call the driver cannot guard, which fails the sweep when selected.
 unguarded = []
 
 [dev-dependencies]
