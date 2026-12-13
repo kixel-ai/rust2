@@ -5342,8 +5342,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 			}
 			_ => (ret, None),
 		};
-		// What C hands Rust: a scalar, a `String`, or an opaque value or an `Option` of one,
-		// owned, as C has no reference to hand back.
+		// Scalars, strings and opaque values keep their direct ABI. Both kept and lent
+		// closures may run on another thread. An ordinary record (also inside one Option)
+		// must pass the same owned, nameable, Send parameter checks as a future's slot.
 		let owned = |ty: Ty<'tcx>, mapped: &Type| !matches!(mapped, Type::Ref(..)) && copied(ty, mapped);
 		let ok = match self.ty(ok, Pos::Return) {
 			Ok(mapped)
@@ -5355,6 +5356,15 @@ impl<'tcx> Collector<'_, 'tcx> {
 					} =>
 			{
 				mapped
+			}
+			Ok(mapped)
+				if matches!(&mapped, Type::Record(_))
+					|| matches!(&mapped, Type::Option(inner) if matches!(**inner, Type::Record(_))) =>
+			{
+				match self.output(ok) {
+					Ok(output) if output.ok == mapped => mapped,
+					_ => return Some(Err(why("closure signature", ret.to_string()))),
+				}
 			}
 			Ok(_) => return Some(Err(why("closure signature", ret.to_string()))),
 			Err(why) => return Some(Err(why)),
