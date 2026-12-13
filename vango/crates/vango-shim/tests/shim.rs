@@ -1,6 +1,9 @@
 //! Stock Cargo builds through the shim against a live daemon, compared with what an uncached build does.
-// Linux only until quest/m0/vango-cache/macos-windows-links.md verifies the other hosts.
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", target_os = "macos", windows))]
+
+#[cfg(windows)]
+#[path = "support/msvc.rs"]
+mod support;
 
 use std::{
 	env, fs,
@@ -22,7 +25,16 @@ struct Fixture {
 
 impl Fixture {
 	fn new() -> Self {
-		let root = tempfile::Builder::new().prefix("vango-shim").tempdir().unwrap();
+		let mut builder = tempfile::Builder::new();
+		builder.prefix("vango-shim");
+		// Darwin's temporary directory can exceed sockaddr_un's limit under nix develop.
+		#[cfg(target_os = "macos")]
+		let root = builder.tempdir_in("/private/tmp").unwrap();
+		#[cfg(not(target_os = "macos"))]
+		let root = builder.tempdir().unwrap();
+		#[cfg(windows)]
+		let endpoint = Endpoint::at(format!(r"\\.\pipe\{}", root.path().file_name().unwrap().display())).unwrap();
+		#[cfg(unix)]
 		let endpoint = Endpoint::at(root.path().join("run/vango.sock")).unwrap();
 		let config = Config::local(root.path().join("store"), 1 << 30, endpoint.clone());
 		let (ready, bound) = mpsc::channel();
@@ -110,6 +122,22 @@ impl Fixture {
 
 	fn command(&self, ws: &Path, program: &str) -> Command {
 		let mut command = Command::new(program);
+		#[cfg(windows)]
+		{
+			let [_, path, include, lib, libpath] = support::msvc();
+			// Outside the checkout rustup has no override, and may have no default toolchain.
+			let cargo = PathBuf::from(env::var_os("CARGO").unwrap());
+			let search = std::ffi::OsString::from(path);
+			let path =
+				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(&search)))
+					.unwrap();
+			command
+				.envs([("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
+				.env("PATH", path)
+				.env("VSCMD_ARG_TGT_ARCH", "x64")
+				.env("VANGO_PIPE", self.endpoint.path())
+				.env("LOCALAPPDATA", self.path("appdata"));
+		}
 		for (name, _) in env::vars_os() {
 			let name = name.to_string_lossy();
 			if ["CARGO", "RUST", "MBX", "CLIPPY"]
@@ -125,7 +153,9 @@ impl Fixture {
 			.env("CARGO_NET_OFFLINE", "true")
 			.env("CARGO_INCREMENTAL", "0")
 			.env("CARGO_TERM_COLOR", "never")
-			.env("RUSTC_WRAPPER", SHIM)
+			.env("RUSTC_WRAPPER", SHIM);
+		#[cfg(unix)]
+		command
 			.env("XDG_RUNTIME_DIR", self.endpoint.path().parent().unwrap())
 			.env("XDG_CACHE_HOME", self.path("xdg-cache"));
 		command
@@ -141,18 +171,23 @@ impl Fixture {
 	/// `RUSTDOC` itself.
 	fn shim_cargo(&self, ws: &Path) -> Command {
 		let bin = self.path("shim-bin");
-		if !bin.join("cargo").exists() {
+		let cargo = bin.join(format!("cargo{}", env::consts::EXE_SUFFIX));
+		if !cargo.exists() {
 			fs::create_dir_all(&bin).unwrap();
-			fs::copy(SHIM, bin.join("cargo")).unwrap();
+			fs::copy(SHIM, &cargo).unwrap();
 		}
 		let real = PathBuf::from(env::var("CARGO").unwrap());
+		#[cfg(windows)]
+		let search = std::ffi::OsString::from(&support::msvc()[1]);
+		#[cfg(unix)]
+		let search = env::var_os("PATH").unwrap();
 		let path = env::join_paths(
 			[bin.clone(), real.parent().unwrap().to_path_buf()]
 				.into_iter()
-				.chain(env::split_paths(&env::var_os("PATH").unwrap())),
+				.chain(env::split_paths(&search)),
 		)
 		.unwrap();
-		let mut command = self.command(ws, &bin.join("cargo").display().to_string());
+		let mut command = self.command(ws, &cargo.display().to_string());
 		command.env_remove("RUSTC_WRAPPER").env("PATH", path);
 		command
 	}
@@ -213,6 +248,39 @@ fn app(ws: &Path) -> String {
 /// dep, util, app's build script and its run, app's library, and app's binary.
 const UNITS: u64 = 6;
 
+fn check_sources(path: &Path, producer: &[u8]) {
+	// A full MSVC PDB records the link command and object names as provenance.
+	// Check the source table the debugger uses, including the workspace entry point.
+	#[cfg(windows)]
+	if path.extension().is_some_and(|ext| ext == "pdb") {
+		let tool = env::var_os("RUST2_CLANG").map_or_else(
+			|| PathBuf::from("llvm-pdbutil.exe"),
+			|clang| Path::new(&clang).with_file_name("llvm-pdbutil.exe"),
+		);
+		let files = run(Command::new(tool).args(["dump", "-files"]).arg(path));
+		let files = String::from_utf8(files.stdout).unwrap();
+		let sources: Vec<_> = files.lines().filter(|line| line.starts_with("- ")).collect();
+		assert!(
+			sources.iter().any(|line| line.ends_with(r".\app\src\main.rs")),
+			"{path:?}"
+		);
+		assert!(
+			sources
+				.iter()
+				.all(|line| !line.contains(std::str::from_utf8(producer).unwrap())),
+			"{path:?}"
+		);
+		return;
+	}
+	let bytes = fs::read(path).unwrap();
+	assert!(
+		!bytes.windows(producer.len()).any(|window| window == producer),
+		"{} names {}",
+		path.display(),
+		String::from_utf8_lossy(producer)
+	);
+}
+
 #[test]
 fn another_worktree_hits_every_crate() {
 	let fixture = Fixture::new();
@@ -253,26 +321,71 @@ fn another_worktree_hits_every_crate() {
 	// Restored libraries and binaries embed no path into the producer's worktree, such as debug info's
 	// working directory, so backtraces and debuggers resolve sources in this one.
 	let producer = a.to_str().unwrap().as_bytes();
-	let mut restored = vec![b.join("target/debug/app")];
+	let mut restored = vec![b.join(format!("target/debug/app{}", env::consts::EXE_SUFFIX))];
 	restored.extend(
 		fs::read_dir(b.join("target/debug/deps"))
 			.unwrap()
 			.map(|entry| entry.unwrap().path()),
 	);
 	for path in restored {
-		let bytes = fs::read(&path).unwrap();
-		assert!(
-			!bytes.windows(producer.len()).any(|window| window == producer),
-			"{} names {}",
-			path.display(),
-			a.display()
-		);
+		check_sources(&path, producer);
 	}
 	// The restored build is fresh to Cargo.
 	let again = text(&fixture.cargo(&b, &["build", "-v"]));
 	assert!(!again.contains("Running `"), "{again}");
 
 	fixture.cargo(&b, &["test"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn developer_shell_selects_only_its_target() {
+	let fixture = Fixture::new();
+	let ws = fixture.path("shell");
+	write(
+		&ws.join("Cargo.toml"),
+		"[package]\nname = \"shell\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	);
+	write(&ws.join("src/main.rs"), "fn main() {}");
+	let build = |arch: &str, lib: &str| {
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("VSCMD_ARG_TGT_ARCH", arch).env("LIB", lib);
+		fixture.run(command);
+		fixture.cargo(&ws, &["clean"]);
+	};
+	let lib = &support::msvc()[3];
+	build("arm64", lib);
+	assert_eq!(fixture.stats().actions, 0);
+	let missing = fixture.path("missing");
+	let search = format!("{lib};{};", missing.display());
+	build("x64", &search);
+	assert_eq!(fixture.stats().actions, 1);
+	fs::create_dir(missing).unwrap();
+	build("x64", &search);
+	assert_eq!(fixture.stats().actions, 2);
+}
+
+#[cfg(windows)]
+#[test]
+fn lld_link_hits_across_worktrees() {
+	let fixture = Fixture::new();
+	// The pinned Rust toolchain ships LLD as a multi-call binary. Its name selects COFF mode.
+	let sysroot = run(Command::new("rustc").args(["--print", "sysroot"]));
+	let lld = Path::new(std::str::from_utf8(&sysroot.stdout).unwrap().trim())
+		.join("lib/rustlib/x86_64-pc-windows-msvc/bin/rust-lld.exe");
+	let linker = fixture.path("lld-link.exe");
+	fs::copy(lld, &linker).unwrap();
+	for name in ["a", "b"] {
+		let ws = fixture.workspace(name);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command
+			.arg("build")
+			.env("CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER", &linker);
+		fixture.run(command);
+		assert_eq!(app(&ws), "42 unset\n");
+	}
+	let stats = fixture.stats();
+	assert_eq!((stats.actions, stats.local_hits), (UNITS, UNITS), "{stats:?}");
 }
 
 #[test]
@@ -321,13 +434,22 @@ fn linked_object_keys_the_binary() {
 	let compile = |value: u32| {
 		let source = fixture.path("marker.c");
 		write(&source, &format!("int vango_marker(void) {{ return {value}; }}\n"));
+		#[cfg(windows)]
+		run(fixture
+			.command(&ws, "cl.exe")
+			.args(["/nologo", "/c", "/Brepro"])
+			.arg(&source)
+			.arg(format!("/Fo{}", object.display())));
+		#[cfg(unix)]
 		run(Command::new("cc").arg("-c").arg(&source).arg("-o").arg(&object));
 	};
 	// Every flag rides in the key verbatim, with no allowlist to bypass.
-	let flags = format!("-C link-arg={} -C link-arg=-Wl,--threads=1", object.display());
+	let flags = format!("-Clink-arg={}", object.display());
+	#[cfg(target_os = "linux")]
+	let flags = format!("{flags}\x1f-Clink-arg=-Wl,--threads=1");
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
-		command.arg("build").env("RUSTFLAGS", &flags);
+		command.arg("build").env("CARGO_ENCODED_RUSTFLAGS", &flags);
 		fixture.run(command);
 		String::from_utf8(run(Command::new(ws.join("target/debug/linked"))).stdout).unwrap()
 	};
@@ -389,6 +511,7 @@ fn clippy_workspace_wrapper_replays_lints() {
 	assert_eq!(fixture.stats().local_hits, UNITS);
 }
 
+#[cfg(unix)]
 #[test]
 fn other_workspace_wrappers_run_uncached() {
 	let fixture = Fixture::new();
@@ -430,11 +553,14 @@ fn missing_daemon_compiles_locally() {
 	let ws = fixture.workspace("offline");
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 	command.arg("build").env("XDG_RUNTIME_DIR", fixture.path("nowhere"));
+	#[cfg(windows)]
+	command.env("VANGO_PIPE", format!("{}-missing", fixture.endpoint.path().display()));
 	let output = text(&fixture.run(command));
 	assert!(output.contains("compiling without the cache"), "{output}");
 	assert_eq!(app(&ws), "42 unset\n");
 }
 
+#[cfg(unix)]
 #[test]
 fn embedded_rpath_keys_the_binary() {
 	let fixture = Fixture::new();
@@ -451,11 +577,12 @@ fn embedded_rpath_keys_the_binary() {
 	let b = build("b");
 	// The binary embeds its worktree's rpath, so only it misses.
 	assert_eq!(fixture.stats().local_hits, UNITS - 1);
-	let binary = fs::read(b.join("target/debug/app")).unwrap();
+	let binary = fs::read(b.join(format!("target/debug/app{}", env::consts::EXE_SUFFIX))).unwrap();
 	let rpath = format!("{}/app/lib", b.display());
 	assert!(binary.windows(rpath.len()).any(|window| window == rpath.as_bytes()));
 }
 
+#[cfg(unix)]
 #[test]
 fn static_archive_from_link_attribute_keys_the_rlib() {
 	let fixture = Fixture::new();
@@ -495,6 +622,9 @@ fn per_worktree_linker_variables_key_only_links() {
 		let ws = fixture.workspace(name);
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("LD_RUN_PATH", ws.join("lib"));
+		// The script links twice. Its run keys the binary, including the COFF timestamp.
+		#[cfg(windows)]
+		command.env("RUSTFLAGS", "-Clink-arg=/Brepro");
 		fixture.run(command);
 	};
 	build("a");
@@ -524,6 +654,7 @@ fn dependency_search_directory_archives_key_only_their_crate() {
 	assert_eq!(fixture.stats().local_hits - before, 2);
 }
 
+#[cfg(unix)]
 #[test]
 fn another_linker_on_path_misses() {
 	let fixture = Fixture::new();
@@ -731,7 +862,7 @@ fn path_package_outside_the_workspace_keeps_its_own_paths() {
 	let (b, b_outside, output) = build("b");
 	// Diagnostics name the package's own source, never a path relative to the wrong directory.
 	assert!(
-		output.contains(&format!("--> {}", b_outside.join("src/lib.rs").display())),
+		output.contains(&format!("--> {}", b_outside.join("src").join("lib.rs").display())),
 		"{output}"
 	);
 	// Its outputs embed its root, so another copy of it misses rather than restoring the first's paths.
@@ -784,13 +915,7 @@ fn vendored_crate_in_another_worktree_misses() {
 	let producer = a.to_str().unwrap().as_bytes();
 	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
 		let path = entry.unwrap().path();
-		let bytes = fs::read(&path).unwrap();
-		assert!(
-			!bytes.windows(producer.len()).any(|window| window == producer),
-			"{} names {}",
-			path.display(),
-			a.display()
-		);
+		check_sources(&path, producer);
 	}
 }
 
@@ -808,7 +933,7 @@ fn main() {
 	println!("cargo::rerun-if-env-changed=NATIVE_VALUE");
 	let target = env::var("TARGET").unwrap();
 	let underscored = format!("CC_{}", target.replace(['-', '.'], "_"));
-	let mut cc = "cc".to_owned();
+	let mut cc = if cfg!(windows) { "cl.exe" } else { "cc" }.to_owned();
 	for var in [&format!("CC_{target}"), &underscored, "HOST_CC", "CC"] {
 		println!("cargo::rerun-if-env-changed={var}");
 		if let Ok(set) = env::var(var) {
@@ -820,10 +945,18 @@ fn main() {
 	let out = env::var("OUT_DIR").unwrap();
 	let mut words = cc.split_whitespace();
 	let mut compile = Command::new(words.next().unwrap());
-	compile.args(words).args(["-O1", "-Iinclude", &format!("-DVALUE={value}"), "-c", "native.c", "-o"]);
-	assert!(compile.arg(format!("{out}/native.o")).status().unwrap().success());
-	let mut archive = Command::new("ar");
-	archive.arg("crs").arg(format!("{out}/libnative.a")).arg(format!("{out}/native.o"));
+	let mut archive;
+	if cfg!(windows) {
+		compile.args(words).args(["/nologo", "/MD", "/Iinclude", &format!("/DVALUE={value}"), "/c", "native.c"]);
+		assert!(compile.arg(format!(r"/Fo{out}\native.obj")).status().unwrap().success());
+		archive = Command::new("lib.exe");
+		archive.current_dir(&out).args(["/nologo", "/out:native.lib", "native.obj"]);
+	} else {
+		compile.args(words).args(["-O1", "-Iinclude", &format!("-DVALUE={value}"), "-c", "native.c", "-o"]);
+		assert!(compile.arg(format!("{out}/native.o")).status().unwrap().success());
+		archive = Command::new("ar");
+		archive.arg("crs").arg(format!("{out}/libnative.a")).arg(format!("{out}/native.o"));
+	}
 	assert!(archive.status().unwrap().success());
 	println!("cargo::rustc-link-search=native={out}");
 	println!("cargo::rustc-link-lib=static=native");
@@ -877,6 +1010,7 @@ fn out_dir(ws: &Path, package: &str) -> Vec<(String, Vec<u8>)> {
 }
 
 /// A compiler wrapper that logs each run, as a build script's chosen `CC`, and a count of its compiles.
+#[cfg(unix)]
 fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
 	let log = fixture.path("cc.log");
 	let logcc = fixture.path("bin/logcc");
@@ -894,6 +1028,7 @@ fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
 	(logcc, compiles)
 }
 
+#[cfg(unix)]
 #[test]
 fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let fixture = Fixture::new();
@@ -965,7 +1100,41 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	assert_eq!(compiles(), 5, "the reverted compile hit");
 }
 
+#[cfg(windows)]
+#[test]
+fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
+	let fixture = Fixture::new();
+	let build = |ws: &Path| {
+		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("CC", "cl.exe");
+		fixture.run(command);
+		app(ws)
+	};
+	let a = native_workspace(&fixture, "a", 3);
+	assert_eq!(build(&a), "42 unset\n");
+	let before = fixture.stats();
+	let b = native_workspace(&fixture, "b", 3);
+	assert_eq!(build(&b), "42 unset\n");
+	let after = fixture.stats();
+	assert_eq!(after.actions, before.actions);
+	assert_eq!(after.local_hits - before.local_hits, UNITS + 2);
+	assert!(after.compile_cpu_ns_saved > before.compile_cpu_ns_saved);
+	assert_eq!(out_dir(&a, "util"), out_dir(&b, "util"));
+	assert_eq!(build(&native_workspace(&fixture, "changed", 4)), "43 unset\n");
+
+	// Force the script to rerun with the same C inputs. Only the C compile can hit within it.
+	let source = a.join("util/native.c");
+	let original = fs::read_to_string(&source).unwrap();
+	fs::write(&source, format!("/* edited */\n{original}")).unwrap();
+	assert_eq!(build(&a), "42 unset\n");
+	let before = fixture.stats();
+	fs::write(&source, original).unwrap();
+	assert_eq!(build(&a), "42 unset\n");
+	assert!(fixture.stats().local_hits > before.local_hits);
+}
+
 /// The triple Cargo builds for by default.
+#[cfg(unix)]
 fn host() -> String {
 	let output = run(Command::new("rustc").arg("-vV"));
 	let text = String::from_utf8(output.stdout).unwrap();
@@ -975,6 +1144,7 @@ fn host() -> String {
 		.to_owned()
 }
 
+#[cfg(unix)]
 #[test]
 fn compiler_variables_reach_the_script_and_key_its_run() {
 	let fixture = Fixture::new();
@@ -1021,6 +1191,7 @@ fn compiler_variables_reach_the_script_and_key_its_run() {
 	assert_eq!(compiles(), 3, "the script compiled through {named}");
 }
 
+#[cfg(unix)]
 #[test]
 fn c_debug_info_naming_its_worktree_misses_in_another() {
 	// With debug info, the object names the package's directory in the worktree it compiled in.
@@ -1050,6 +1221,7 @@ fn c_debug_info_naming_its_worktree_misses_in_another() {
 /// A workspace whose app's build script runs `CC` on each of the given files it holds, as the `cc` crate's
 /// checks do, and passes what each found to the app: whether a compile succeeded, or the last line a
 /// preprocess printed.
+#[cfg(unix)]
 fn checks_workspace(fixture: &Fixture, name: &str, files: &[(&str, &str)]) -> PathBuf {
 	let ws = fixture.workspace(name);
 	write(
@@ -1103,6 +1275,7 @@ fn main() {
 	ws
 }
 
+#[cfg(unix)]
 #[test]
 fn header_checks_miss_when_the_header_appears_or_changes() {
 	let fixture = Fixture::new();
@@ -1162,6 +1335,7 @@ fn build_script_with_a_build_dependency_stays_fresh() {
 	assert!(!again.contains("Running `"), "{again}");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn proc_macro_undeclared_read_keys_the_crate() {
 	// Linux hosts trace compiles, so a probe that fails here is a broken host or tracer, never a skip.
