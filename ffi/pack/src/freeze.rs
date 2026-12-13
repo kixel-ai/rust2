@@ -349,6 +349,10 @@ pub fn report(repo: &Repo) -> Result<serde_json::Value> {
 		files: released(repo, &tag, &dir)?,
 		dir,
 	};
+	// The tag's crate as written needs no rustdoc builds to be `none`.
+	if checkout_files(&crate_dir, "")? == baseline.files {
+		return Ok(none());
+	}
 	Ok(match api(repo.root(), &baseline, &TARGETS)? {
 		None => none(),
 		Some(Break::Features(dropped)) => major(format!("dropped the features {} of {tag}", dropped.join(", "))),
@@ -368,10 +372,37 @@ fn newest_tag(repo: &Repo) -> Result<Option<String>> {
 		.context("git listed a non-UTF-8 tag")?
 		.lines()
 	{
-		let version: Version = tag[prefix.len()..].parse().with_context(|| format!("tag {tag}"))?;
+		// rust2-release plans stable versions alone, so a prerelease tag is no baseline.
+		let Ok(version) = tag[prefix.len()..].parse::<Version>() else {
+			eprintln!("rust2-pack-std: skipping {tag}, which names no 0.<ABI>.<patch> version");
+			continue;
+		};
 		if newest.as_ref().is_none_or(|(v, _)| version > *v) {
 			newest = Some((version, tag.to_string()));
 		}
 	}
 	Ok(newest.map(|(_, tag)| tag))
+}
+
+/// The files the checkout's crate in `dir` packages as written, by path under `prefix`.
+fn checkout_files(dir: &Path, prefix: &str) -> Result<Files> {
+	let mut files = Files::new();
+	for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+		let entry = entry.with_context(|| format!("reading {}", dir.display()))?;
+		let name = entry.file_name().into_string().map_err(|name| anyhow::anyhow!("a non-UTF-8 path {name:?}"))?;
+		let path = if prefix.is_empty() {
+			name
+		} else {
+			format!("{prefix}/{name}")
+		};
+		if !packaged(&path) {
+			continue;
+		}
+		if entry.file_type()?.is_dir() {
+			files.extend(checkout_files(&entry.path(), &path)?);
+		} else {
+			files.insert(path, read(&entry.path())?);
+		}
+	}
+	Ok(files)
 }

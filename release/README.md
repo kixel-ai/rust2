@@ -158,8 +158,8 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
     among its reasons: they cannot raise its level, and a `rustc_private` crate's published
     archive no longer builds on the next nightly. The toolchain is the nearest `rust-toolchain` or
     `rust-toolchain.toml` at or above the workspace root within the repository, as rustup reads
-    it, compared as TOML with the one at the crate's tag, and counts when its `channel` starts
-    with `nightly`; a stable toolchain keeps building what an older one did. A crate below
+    it: its `channel`, when it starts with `nightly`, differs from the one at the crate's tag (a
+    stable toolchain keeps building what an older one did). A crate below
     `breaking` is still checked, so a nightly bump of a `rustc_private` crate needs a breaking
     (`!:`) commit, or its baseline fails to build and the plan fails.
 
@@ -217,8 +217,9 @@ policy giving a crate a different level than its group is an error.
 
 A repository may hold several workspaces, such as a stable one and a nightly one with its own
 `rust-toolchain.toml`. Each releases on its own: run each command with its `--manifest-path`, from
-any directory. Cargo runs from that workspace's root, so rustup picks its toolchain while
-`rust2-release` itself stays on stable. Each workspace keeps its own configuration, its records in
+any directory. Cargo runs from that workspace's root, but it is the caller's (`CARGO`, as `cargo
+run` sets it, else `cargo` on `PATH`), so a workspace on another toolchain needs that toolchain's
+cargo there: such as a rustup proxy on `PATH` with neither `CARGO` nor `RUSTUP_TOOLCHAIN` set. Each workspace keeps its own configuration, its records in
 its own `.rust2-release/`, and its release pull requests on `release-pr/<branch>/<workspace>/`,
 whose `run` never closes another workspace's; tags share the repository's namespace, which
 crates.io's unique names keep apart. Run `run` and `verify` once per workspace.

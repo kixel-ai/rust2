@@ -94,11 +94,14 @@ jobs:
         shell: bash
         run: git show origin/main:sh/promotion.py | nix develop --command python3 -I -
       # A rust2-release pull request (release/README.md, "verify") must be a fresh release of
-      # its unit on release's tip; any other group, a promotion or backport, changes no record
-      # and passes.
+      # its unit on release's tip. Only a group adding or changing a record runs it, so a
+      # backport onto a release tree that predates rust2-release's verify still lands.
       - name: Verify a crate release
         if: ${{ startsWith(github.ref, 'refs/heads/gh-readonly-queue/release/') }}
-        run: nix develop --command cargo run --locked -q -p rust2-release -- verify
+        run: |
+          if git diff --name-only --diff-filter=AM "$BASE" HEAD | grep -q '\.rust2-release/'; then
+            nix develop --command cargo run --locked -q -p rust2-release -- verify
+          fi
       - name: Check and test the merge group
         # Every group waits on this build, so it waits only for memory, never
         # behind the host's agent load. A cancel or timeout signals only the

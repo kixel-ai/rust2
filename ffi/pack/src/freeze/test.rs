@@ -198,9 +198,16 @@ fn report_reads_the_newest_tag_whatever_the_versions() {
 	write(&scratch, "0.1.10", "abi 1 patched\n", "// 0.1.10\n");
 	scratch.commit("0.1.10");
 	scratch.git(&["tag", "rust2-std-v0.1.10"]);
-	// Other packages' tags share the prefix only up to their own name.
+	// Other packages' tags share the prefix only up to their own name, and a prerelease is none.
 	scratch.git(&["tag", "rust2-std-c-v9.0.0"]);
+	scratch.git(&["tag", "rust2-std-v0.9.0-rc.1"]);
 	assert_eq!(newest_tag(&scratch.repo).unwrap().as_deref(), Some("rust2-std-v0.1.10"));
+
+	// The tag's crate as written is none, with no rustdoc builds.
+	assert_eq!(
+		report(&scratch.repo).unwrap(),
+		serde_json::json!([{"package": "rust2-std", "bump": "none"}])
+	);
 
 	// A changed abi.txt is major before the planner has bumped any version.
 	write(&scratch, "0.1.10", "abi 2\n", "// 0.1.10\n");

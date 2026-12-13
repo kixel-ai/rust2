@@ -292,12 +292,13 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 
 	// A crate on a nightly other than its release's, as a `rustc_private` crate after a nightly
 	// bump, may have a baseline that no longer builds.
+	let nightly = repo.nightly()?;
 	let nightly_moved: Vec<bool> = crates
 		.iter()
 		.zip(&inputs)
-		.map(|(krate, input)| match &input.published {
-			Some(published) if baselines.crates.contains_key(&krate.name) => {
-				repo.nightly_moved(&history, &krate.name, published)
+		.map(|(krate, input)| match (&nightly, &input.published) {
+			(Some(nightly), Some(published)) if baselines.crates.contains_key(&krate.name) => {
+				repo.nightly_moved(nightly, &history, &krate.name, published)
 			}
 			_ => Ok(false),
 		})

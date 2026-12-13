@@ -233,23 +233,25 @@ impl Repo<'_> {
 			.is_some())
 	}
 
-	/// Whether the workspace builds on a nightly toolchain other than the one at `name`'s
-	/// `version` tag, when a `rustc_private` archive may no longer build; a stable toolchain
-	/// keeps building what an older one did.
-	pub fn nightly_moved(&self, history: &History, name: &str, version: &Version) -> Result<bool> {
-		let base = history.base(name, version)?;
-		let dir = relative(self.root, self.workspace)?;
-		let now = self.toolchain(None, &dir)?;
-		let nightly = now
-			.as_ref()
-			.and_then(|t| t.get("toolchain")?.get("channel")?.as_str())
-			.is_some_and(|channel| channel.starts_with("nightly"));
-		Ok(nightly && now != self.toolchain(Some(base), &dir)?)
+	/// The nightly channel the workspace builds on, if its toolchain file names one, which
+	/// [`Repo::nightly_moved`] compares with each release's.
+	pub fn nightly(&self) -> Result<Option<String>> {
+		let channel = self.channel(None, &relative(self.root, self.workspace)?)?;
+		Ok(channel.filter(|channel| channel.starts_with("nightly")))
 	}
 
-	/// The toolchain rustup picks for `dir`, from the nearest toolchain file at or above it within
+	/// Whether `nightly`, the workspace's, differs from the channel at `name`'s `version` tag, when
+	/// a `rustc_private` archive may no longer build; a stable toolchain keeps building what an
+	/// older one did.
+	pub fn nightly_moved(&self, nightly: &str, history: &History, name: &str, version: &Version) -> Result<bool> {
+		let base = history.base(name, version)?;
+		let then = self.channel(Some(base), &relative(self.root, self.workspace)?)?;
+		Ok(then.as_deref() != Some(nightly))
+	}
+
+	/// The `channel` rustup picks for `dir`, from the nearest toolchain file at or above it within
 	/// the repository, at `rev` or in the working tree; none when no file names one.
-	fn toolchain(&self, rev: Option<&str>, dir: &str) -> Result<Option<toml::Table>> {
+	fn channel(&self, rev: Option<&str>, dir: &str) -> Result<Option<String>> {
 		let mut dir = dir;
 		loop {
 			// rustup prefers the legacy file when a directory holds both.
@@ -269,15 +271,13 @@ impl Repo<'_> {
 				};
 				let Some(text) = text else { continue };
 				return match text.parse::<toml::Table>() {
-					Ok(table) => Ok(Some(table)),
+					Ok(table) => Ok(table
+						.get("toolchain")
+						.and_then(|t| t.get("channel")?.as_str())
+						.map(str::to_string)),
 					// The legacy file may hold just a channel's name.
 					Err(_) if file == "rust-toolchain" && !text.trim().is_empty() && !text.trim().contains('\n') => {
-						let mut toolchain = toml::Table::new();
-						toolchain.insert("channel".into(), text.trim().into());
-						Ok(Some(toml::Table::from_iter([(
-							"toolchain".to_string(),
-							toolchain.into(),
-						)])))
+						Ok(Some(text.trim().to_string()))
 					}
 					Err(e) => Err(e).with_context(|| {
 						format!("parsing {path}{}", rev.map(|r| format!(" at {r}")).unwrap_or_default())
