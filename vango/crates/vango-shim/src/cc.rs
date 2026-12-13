@@ -16,12 +16,13 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use vango_cache::{
-	Artifact, CacheHit, Digest, Error, Hasher, InputSet, Mode, Observation, Output, Payload, Submission,
+	Artifact, CacheHit, Depfile, Digest, Error, Escaping, Hasher, InputSet, Mode, Observation, Output, Payload,
+	Submission,
 };
 
 use crate::{
 	cache::Cache,
-	compile, depfile, exit,
+	compile, exit,
 	native::{self, Action, Found},
 	replace,
 	rustc::Keying,
@@ -874,18 +875,16 @@ impl Compile<'_> {
 		};
 		let stdout = compile::tee(child.stdout.take().expect("piped"), forward);
 		let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
-		let (status, cpu) = compile::wait(&mut child).map_err(|error| error.to_string())?;
+		let (status, cpu) = vango_cache::wait(&mut child).map_err(|error| error.to_string())?;
 		let mut stdout = stdout.join().expect("tee thread").map_err(|error| error.to_string())?;
 		let stderr = stderr.join().expect("tee thread").map_err(|error| error.to_string())?;
 		let read = match &listing {
 			Listing::Depfile(depfile) if status.success() => {
-				let text =
-					fs::read_to_string(depfile).map_err(|error| format!("reading the compiler's depfile: {error}"))?;
-				Ok(depfile::Make::parse(&text)
-					.inputs
-					.into_iter()
-					.map(|input| action.cwd.join(input))
-					.collect::<Vec<_>>())
+				// A listing the shim cannot read leaves the finished compile uncached rather than rerun.
+				fs::read_to_string(depfile)
+					.map_err(|error| format!("reading the compiler's depfile: {error}"))
+					.and_then(|text| Depfile::parse(&text, Escaping::Make).map_err(|error| error.to_string()))
+					.map(|depfile| depfile.inputs.into_iter().map(|input| action.cwd.join(input)).collect())
 			}
 			Listing::Depfile(_) => Ok(Vec::new()),
 			Listing::Stdout { prefix, asked } => {
@@ -1075,6 +1074,7 @@ impl Compile<'_> {
 		}
 		let inputs = InputSet(inputs);
 		Ok(Submission {
+			local_only: false,
 			key: native::key(invocation, &inputs),
 			observation: Some(Observation { invocation, inputs }),
 			cpu_time: cpu,

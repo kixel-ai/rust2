@@ -33,7 +33,8 @@ pub(crate) mod hub;
 
 /// Store work slots, shared by every role in arrival order.
 const SLOTS: usize = 8;
-const CONNECTIONS_PER_SOCKET: usize = 32;
+/// Requests each socket serves at once. A client that keeps more open waits for one to finish.
+pub const CONNECTIONS_PER_SOCKET: usize = 32;
 const CLAIMS_PER_SOCKET: usize = 256;
 /// Buffer permits per socket. A request over `SMALL`, a lookup, an input set, or an output read takes one
 /// before the daemon reads or fetches its data, which is at most about two copies of a 1 MiB message, and
@@ -383,8 +384,15 @@ impl Server {
 				let result = spawn_blocking(move || store.gc(retain)).await??;
 				peer.send(Reply::Gc(result)).await
 			}
-			Request::Get { namespace, key } => {
-				let scope = access.scope(namespace, false)?;
+			Request::Get {
+				namespace,
+				key,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, false)?
+				};
 				let held = peer.socket.buffer().await?;
 				let store = self.store.clone();
 				let found = self.work(move || store.resolve(scope, key)).await?;
@@ -393,7 +401,7 @@ impl Server {
 					None => {
 						// A remote fetch waits on the network, so it holds none of this socket's buffers.
 						drop(held);
-						if !self.import(scope, key).await {
+						if local_only || !self.import(scope, key).await {
 							return peer.send(Reply::Miss).await;
 						}
 						let held = peer.socket.buffer().await?;
@@ -408,8 +416,15 @@ impl Server {
 				drop(held);
 				self.restore(peer, lease).await
 			}
-			Request::Inputs { namespace, invocation } => {
-				let scope = access.scope(namespace, false)?;
+			Request::Inputs {
+				namespace,
+				invocation,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, false)?
+				};
 				let mut before = None;
 				let mut sent = 0;
 				for _ in 0..RECENT_SETS {
@@ -426,8 +441,8 @@ impl Server {
 					before = Some(used);
 					sent += 1;
 				}
-				if sent == 0
-					&& let Some(link) = &self.link
+				if !local_only
+					&& sent == 0 && let Some(link) = &self.link
 					&& matches!(link.gate(), Gate::Open)
 				{
 					match link.remote.get_input_sets(namespace, invocation).await {
@@ -442,8 +457,15 @@ impl Server {
 				}
 				peer.send(Reply::Ready).await
 			}
-			Request::Commit { namespace, offer } => {
-				let scope = access.scope(namespace, true)?;
+			Request::Commit {
+				namespace,
+				offer,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, true)?
+				};
 				self.commit(peer, scope, offer, buffer).await
 			}
 			Request::Claim { namespace, invocation } => {
@@ -639,7 +661,7 @@ impl Server {
 		let store = self.store.clone();
 		let outcome = self
 			.work_committed(move || {
-				// Sync each blob before taking the index lock.
+				// Seal each blob before taking the index lock.
 				for (index, size) in sizes.into_iter().enumerate() {
 					if size >= INLINE {
 						seal(&staged.path(index))?;
@@ -649,7 +671,9 @@ impl Server {
 			})
 			.await?;
 		drop(staging);
-		if let (Some(link), CommitOutcome::Stored) = (&self.link, outcome) {
+		if !scope.local_only
+			&& let (Some(link), CommitOutcome::Stored) = (&self.link, outcome)
+		{
 			link.enqueue(scope, key);
 		}
 		upload.peer.send(Reply::Committed(outcome)).await
@@ -657,14 +681,22 @@ impl Server {
 
 	/// Fetch a local miss from the remote into the store, returning whether it is now cached. Any remote
 	/// failure is a miss.
+	///
+	/// A fetch waits for a restore slot in arrival order however long the remote keeps them busy, so a
+	/// daemon shared by several builds restores everything its remote holds rather than answering the
+	/// overflow as misses that each compile locally.
 	async fn import(&self, scope: Scope, key: Digest) -> bool {
 		let Some(link) = &self.link else { return false };
 		if !matches!(link.gate(), Gate::Open) {
 			return false;
 		}
-		let Ok(Ok(_restore)) = timeout(QUEUE, link.restores.clone().acquire_owned()).await else {
+		let Ok(_restore) = link.restores.clone().acquire_owned().await else {
 			return false;
 		};
+		// The breaker may have tripped while this fetch queued.
+		if !matches!(link.gate(), Gate::Open) {
+			return false;
+		}
 		let fetched = match link.remote.get_action(scope.namespace, key).await {
 			Ok(Some(hit)) => {
 				let fetched = self.fetch(link, scope, &hit).await;
@@ -885,7 +917,7 @@ impl Drop for Producer {
 }
 
 fn seal(path: &Path) -> io::Result<()> {
-	// Windows sets attributes and flushes only through a handle opened for writing.
+	// Windows sets attributes only through a handle opened for writing.
 	let file = OpenOptions::new().write(true).open(path)?;
 	#[cfg(unix)]
 	{
@@ -898,7 +930,7 @@ fn seal(path: &Path) -> io::Result<()> {
 		permissions.set_readonly(true);
 		file.set_permissions(permissions)?;
 	}
-	file.sync_all()
+	Ok(())
 }
 
 #[cfg(test)]
