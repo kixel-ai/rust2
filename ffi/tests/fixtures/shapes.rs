@@ -375,6 +375,10 @@ fn gate() -> Vec<Shape> {
 		Shape::Fixed(Box::new(Shape::Int("i16")), 3),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::String)))),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int("i16"))))),
+		// A list of options, which `maybe_N` takes no `Option` wrapper of.
+		Shape::Vec(Box::new(Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int(
+			"usize",
+		))))))),
 	]);
 	shapes
 }
@@ -2710,8 +2714,10 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 						.into_iter()
 						.find_map(|p| p.strip_prefix("v "))
 						.expect("Maybe takes v");
-					let wrap = match param.split_once("std.Option[") {
-						Some((_, held)) => {
+					// Only a parameter that is itself an `Option` takes a wrapper; any other,
+					// such as a list of options, takes `Make`'s value as it is.
+					let wrap = match param.strip_prefix("*p_std.Option[") {
+						Some(held) => {
 							let held = held.strip_suffix(']').unwrap();
 							let made = &result_types(&format!("Make{n}")).0[0];
 							match () {

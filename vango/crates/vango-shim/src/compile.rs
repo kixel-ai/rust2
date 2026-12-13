@@ -74,18 +74,31 @@ pub fn run(call: Call) -> ExitCode {
 
 /// Serve a planned unit from the cache, or run it and store its result.
 pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
-	match Session::new(call, unit) {
-		Ok(session) => session.run(),
-		Err(Uncached::Unsupported) => uncached(call, unit),
+	// Re-exec on Windows before probing rustc or hashing the toolchain. Unix can fork after
+	// planning, so an unsupported invocation needs no extra process.
+	#[cfg(windows)]
+	let background = background::split();
+	let session = match Session::new(call, unit) {
+		Ok(session) => session,
+		Err(Uncached::Unsupported) => return uncached(call, unit),
 		Err(Uncached::Failed(error)) => {
 			eprintln!("vango-shim: compiling without the cache: {error}");
-			uncached(call, unit)
+			return uncached(call, unit);
+		}
+	};
+	#[cfg(unix)]
+	let background = background::split();
+	match background {
+		Ok(background) => session.run(background),
+		Err(error) => {
+			eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
+			session.uncached()
 		}
 	}
 }
 
 /// Run a unit without the cache. A build script still gets its trampoline, so its run and the C compiles
-/// it starts are served even where its own compile is not, as on MSVC targets.
+/// it starts are served even where its own compile is not.
 fn uncached(call: &Call, unit: &Unit) -> ExitCode {
 	if !script::builds_script(unit) {
 		return replace(command(call));
@@ -264,11 +277,17 @@ impl<'a> Session<'a> {
 		let sysroot = PathBuf::from(sysroot);
 		let target = unit.target.clone().unwrap_or_else(|| host.to_owned());
 		// The linker this build would run, which the key names so a `PATH` that now selects another
-		// toolchain misses. MSVC linkers report nothing, and rustc's default for a target the shim does not
-		// know may be other than any name it could guess, so those links build uncached.
+		// toolchain misses. On MSVC, without a developer shell rustc may discover a different linker and
+		// library search path through Visual Studio's registry entries.
 		let linker = match &unit.link {
 			None => None,
-			Some(_) if target.contains("-msvc") => return Err(Uncached::Unsupported),
+			Some(_)
+				if target.ends_with("-msvc")
+					&& !crate::native::msvc_arch(&target)
+						.is_some_and(|arch| env::var_os("VSCMD_ARG_TGT_ARCH").is_some_and(|value| value == arch)) =>
+			{
+				return Err(Uncached::Unsupported);
+			}
 			Some(linker) => {
 				let name = match linker {
 					Some(linker) => linker.as_str(),
@@ -283,6 +302,10 @@ impl<'a> Session<'a> {
 					.join(host)
 					.join("bin");
 				let path = which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
+				if target.ends_with("-msvc") && linker.is_none() && !path.with_file_name("cl.exe").is_file() {
+					// Git for Windows also ships a link.exe, unrelated to Visual Studio.
+					return Err(Uncached::Unsupported);
+				}
 				let trampoline = state
 					.trampoline(name)
 					.map_err(|error| format!("placing the linker trampoline: {error}"))?;
@@ -295,6 +318,9 @@ impl<'a> Session<'a> {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
 		field(VERSION.as_bytes());
+		if target.contains("-apple-") || target.ends_with("-windows-msvc") {
+			field(b"relative-debug-paths");
+		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
 		let traced = Trace::probe().is_ok();
@@ -333,6 +359,36 @@ impl<'a> Session<'a> {
 				.collect();
 			files.sort();
 			identity.extend(files);
+		}
+		if linker.is_some() && target.ends_with("-msvc") {
+			// A new library earlier in LIB can shadow a previously selected one.
+			let lib = env::var_os("LIB").ok_or(Uncached::Unsupported)?;
+			let mut dirs = env::split_paths(&lib)
+				.filter(|dir| !dir.as_os_str().is_empty())
+				.peekable();
+			if dirs.peek().is_none() {
+				return Err(Uncached::Unsupported);
+			}
+			for dir in dirs {
+				if !dir.is_absolute() {
+					return Err(Uncached::Unsupported);
+				}
+				field(dir.as_os_str().as_encoded_bytes());
+				if !dir.try_exists().map_err(|error| error.to_string())? {
+					field(b"absent");
+					continue;
+				}
+				field(b"present");
+				for name in crate::native::files(&dir)? {
+					field(name.as_bytes());
+					field(
+						state
+							.digest(&dir.join(name))
+							.map_err(|error| error.to_string())?
+							.as_bytes(),
+					);
+				}
+			}
 		}
 		identity.extend(linker.as_ref().map(|(_, path)| path.clone()));
 		for path in identity {
@@ -460,14 +516,7 @@ impl<'a> Session<'a> {
 		uncached(self.call, self.unit)
 	}
 
-	fn run(self) -> ExitCode {
-		let background = match background::split() {
-			Ok(background) => background,
-			Err(error) => {
-				eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
-				return self.uncached();
-			}
-		};
+	fn run(self, background: Background) -> ExitCode {
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
@@ -719,6 +768,14 @@ impl<'a> Session<'a> {
 			command(self.call)
 		};
 		command.args(&self.remap);
+		// CodeView names the object inside a dependency's rlib. Its source tree is
+		// outside the workspace, but its object still lives under this target directory.
+		if self.target.ends_with("-windows-msvc") && self.remap.is_none() {
+			let mut map = OsString::from("--remap-path-prefix=");
+			map.push(&self.out_dir);
+			map.push("=.");
+			command.arg(map);
+		}
 		let report = match &self.linker {
 			Some((trampoline, linker)) => {
 				let report = tempfile::Builder::new()
@@ -1134,9 +1191,24 @@ pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitSt
 	))
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	Ok((child.wait()?, Duration::ZERO))
+	use std::os::windows::io::AsRawHandle;
+	use windows_sys::Win32::{Foundation::FILETIME, System::Threading::GetProcessTimes};
+
+	let status = child.wait()?;
+	let zero = FILETIME {
+		dwLowDateTime: 0,
+		dwHighDateTime: 0,
+	};
+	let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+	// SAFETY: the handle stays open until `child` drops, and each pointer is valid for writes.
+	let ok = unsafe { GetProcessTimes(child.as_raw_handle(), &mut created, &mut exited, &mut kernel, &mut user) };
+	if ok == 0 {
+		return Err(std::io::Error::last_os_error());
+	}
+	let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
+	Ok((status, Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)))
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
