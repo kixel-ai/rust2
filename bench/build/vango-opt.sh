@@ -8,7 +8,8 @@
 # `package.<name>` overrides win as always. Everything builds without incremental compilation, as CI does.
 #
 # Usage: vango-opt.sh [moq|rust2|rust2-ffi|rind|moq-pro]... (default: moq rust2 rust2-ffi rind)
-# Levels: VANGO_OPT_LEVELS (default "0 1 2"). moq-pro needs MOQ_PRO_DIR, a local moq.pro checkout, since
+# Levels: VANGO_OPT_LEVELS (default "0 1 2"), where `default` leaves the manifest as it is, measuring vango's
+# own default; it alone leaves alone what reads the manifest's profiles, such as rust2-ffi's glue. moq-pro needs MOQ_PRO_DIR, a local moq.pro checkout, since
 # the repository is private and is never cloned here. Results land in .tmp/vango-opt/<corpus>/report.md and
 # .tmp/vango-opt/summary.md. It enters the build-bench shell itself.
 set -euo pipefail
@@ -142,8 +143,8 @@ run_corpus() {
     } >"$report"
     export CARGO_INCREMENTAL=0
     for level in "${levels[@]}"; do
-        { cat "$scratch/workspace.orig" && printf '\n[profile.dev.package."*"]\nopt-level = %s\n' "$level"; } \
-            >"$src/$workspace"
+        cp "$scratch/workspace.orig" "$src/$workspace"
+        [[ $level == default ]] || printf '\n[profile.dev.package."*"]\nopt-level = %s\n' "$level" >>"$src/$workspace"
         start "o$level"
         export CARGO_TARGET_DIR=$scratch/target-o$level
         local vango=(env "${extra[@]}" "$release/vango" test "${manifest[@]}" "${packages[@]}"
@@ -156,7 +157,7 @@ run_corpus() {
         measure "o$level test-edit" "${vango[@]}" --no-run
         cp "$scratch/hub.orig" "$src/$hub"
         read -r passed failed < <(outcomes "$scratch/o$level test-run.log")
-        jq -nc --arg corpus "$name" --argjson level "$level" --argjson build "$(instructions "o$level test-build")" \
+        jq -nc --arg corpus "$name" --arg level "$level" --argjson build "$(instructions "o$level test-build")" \
             --argjson run "$(instructions "o$level test-run")" --argjson edit "$(instructions "o$level test-edit")" \
             --argjson passed "$passed" --argjson failed "$failed" \
             '{$corpus, $level, $build, $run, $edit, $passed, $failed}' >>"$root/.tmp/vango-opt/results.jsonl"
@@ -171,7 +172,7 @@ run_corpus() {
 summary() {
     jq -rs '
         def pct(a; b): if b == 0 then "n/a" else ((a - b) * 1000 / b | round / 10 | tostring) + "%" end;
-        (map(select(.level == 0)) | map({key: .corpus, value: .}) | from_entries) as $base
+        (map(select(.level == "0")) | map({key: .corpus, value: .}) | from_entries) as $base
         | "| corpus | level | test-build G | test-edit G | test-run G | passed | failed | cold (build + run) | warm (edit + run) |",
           "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
           (.[] | . as $r | $base[.corpus] as $b
