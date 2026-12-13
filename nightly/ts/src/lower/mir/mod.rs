@@ -21,7 +21,6 @@ mod place;
 mod pointer;
 mod rvalue;
 mod step;
-mod vec;
 
 use rust2_driver::cfg;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
@@ -162,7 +161,7 @@ fn instance_mir<'tcx>(t: &mut Translator<'_, 'tcx>, instance: Instance<'tcx>, sp
 			return None;
 		}
 	};
-	vec::literals(tcx, &mut body);
+	rust2_driver::normalize_vec_literals(tcx, &mut body);
 	if !t.crates.translates(def_id)
 		&& let Some(why) = std_refused(tcx, &body)
 	{

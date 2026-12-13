@@ -1,6 +1,6 @@
 //! Run unit tests in a safe MIR interpreter on the pinned compiler.
 
-#![feature(rustc_private)]
+#![feature(rustc_private, formatting_options)]
 #![forbid(unsafe_code)]
 
 extern crate rustc_abi;

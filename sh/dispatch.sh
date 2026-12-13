@@ -104,7 +104,8 @@ declare -A scope=(
     [xtask]="^(xtask/|$stable)"
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask, on the stable workspace's lockfile.
-    [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
+    # The VM compares codec with libtest, loading the ts fixture workspace.
+    [driver]="^(nightly/driver/|nightly/ts/fixtures/(codec/|Cargo\.lock$)|xtask/|Cargo\.lock$|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(xtask/|Cargo\.lock$|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
@@ -225,6 +226,8 @@ else
         }
         stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango|xtask)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
+        fixture_loads=$(standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
+            loads 'nightly/ts/fixtures' || true)
         # ffi, interop, and ts build the driver front end without the standalone tools beside it.
         front=$(grep -vE '^nightly/driver/(lite|vango|vm)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
@@ -234,6 +237,7 @@ else
                 ours=$front
             fi
             if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
+                [[ "$module" == driver && -n "$fixture_loads" ]] ||
                 [[ "$stable_modules" == *" $module "* && -n "$stable_loads" ]] ||
                 [[ "$nightly_modules" == *" $module "* && -n "$nightly_loads" ]]; then
                 selected+=("$module")

@@ -135,7 +135,7 @@ class SelectTests(unittest.TestCase):
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
             (["xtask/src/project.rs"], ["lint", "quest", "release", "vango", "xtask", *NIGHTLY]),
             (["moq.toml"], ["lint", "quest", "ffi"]),
-            (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "interop", "ts"]),
+            (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "driver", "interop", "ts"]),
             (["nightly/driver/vm/src/lib.rs"], ["lint", "quest", "driver"]),
             (["nightly/driver/vango/src/lib.rs"], ["lint", "quest", "driver"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
@@ -230,11 +230,11 @@ class SelectTests(unittest.TestCase):
             ("ffi/fixtures/Cargo.toml", ["ffi", "interop"]),
             ("ffi/fixtures/Cargo.lock", ["ffi", "interop"]),
             ("ffi/fixtures/api/Cargo.toml", ["ffi", "interop"]),
-            ("nightly/ts/fixtures/Cargo.toml", ["interop", "ts"]),
-            ("nightly/ts/fixtures/Cargo.lock", ["interop", "ts"]),
-            ("nightly/ts/fixtures/lang/ints/Cargo.toml", ["interop", "ts"]),
+            ("nightly/ts/fixtures/Cargo.toml", ["driver", "interop", "ts"]),
+            ("nightly/ts/fixtures/Cargo.lock", ["driver", "interop", "ts"]),
+            ("nightly/ts/fixtures/lang/ints/Cargo.toml", ["driver", "interop", "ts"]),
             # A path dependency within one is its member, not the root's.
-            ("nightly/ts/fixtures/crates/dep/Cargo.toml", ["interop", "ts"]),
+            ("nightly/ts/fixtures/crates/dep/Cargo.toml", ["driver", "interop", "ts"]),
         ):
             with self.subTest(path=path):
                 self.change(path)
@@ -242,9 +242,9 @@ class SelectTests(unittest.TestCase):
         for path, modules in (
             ("ffi/fixtures/next/Cargo.toml", ["ffi", "interop"]),
             ("ffi/fixtures/api/examples/new.rs", ["ffi", "interop"]),
-            ("nightly/ts/fixtures/lang/next/Cargo.toml", ["interop", "ts"]),
+            ("nightly/ts/fixtures/lang/next/Cargo.toml", ["driver", "interop", "ts"]),
             ("nightly/ts/fixtures/lang/slices/src/args.rs", ["interop", "ts"]),
-            ("nightly/ts/fixtures/codec/examples/new.rs", ["interop", "ts"]),
+            ("nightly/ts/fixtures/codec/examples/new.rs", ["driver", "interop", "ts"]),
         ):
             with self.subTest(path=path):
                 self.add(path)

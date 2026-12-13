@@ -99,6 +99,11 @@ fn sequences() {
 }
 
 #[test]
+fn formatting() {
+	differential("format", 1);
+}
+
+#[test]
 fn functions() {
 	differential("functions", 2);
 }
@@ -114,7 +119,7 @@ fn validates_reified_targets() {
 	}
 }
 
-fn differential(name: &str, count: usize) {
+fn native_fixture(name: &str, args: &[&str]) -> String {
 	let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("tests/fixture");
 	let exe = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
 	assert!(
@@ -126,10 +131,53 @@ fn differential(name: &str, count: usize) {
 			.unwrap()
 			.success()
 	);
-	let native = Command::new(exe).output().unwrap();
+	let native = Command::new(exe).args(args).output().unwrap();
 	assert!(native.status.success());
-	assert!(String::from_utf8_lossy(&native.stdout).contains(&format!("{count} passed")));
+	String::from_utf8(native.stdout).unwrap()
+}
+
+fn differential(name: &str, count: usize) {
+	assert!(native_fixture(name, &[]).contains(&format!("{count} passed")));
 	for options in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
 		assert!(fixture(name, options, true).contains(&format!("pass tests={count}")));
+	}
+}
+
+#[test]
+fn literal_cleanup() {
+	let native = native_fixture("literals", &["--nocapture", "--test-threads=1", "--format=terse"]);
+	let events = |text: &str| {
+		text.lines()
+			.filter_map(|line| {
+				let line = line.trim_start_matches('.');
+				(line.starts_with("make ") || line.starts_with("drop ")).then(|| line.to_owned())
+			})
+			.collect::<Vec<_>>()
+	};
+	let expected = events(&native);
+	assert_eq!(
+		expected,
+		[
+			"make 1", "make 2", "make 4", "drop 4", "drop 1", "drop 2", "make 1", "make 2", "make 3", "drop 2",
+			"drop 1"
+		]
+	);
+	for options in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
+		let output = fixture("literals", options, true);
+		assert_eq!(events(&output), expected, "{output}");
+	}
+}
+
+#[test]
+fn validates_hidden_calls_and_pointers() {
+	for options in [&["check"][..], &["test"], &["test", "--yolo"]] {
+		for (name, reason) in [
+			("pointer", "unsupported rvalue"),
+			("bad_drop", "foreign ABI call"),
+			("bad_fmt", "foreign ABI call"),
+		] {
+			let text = fixture(name, options, false);
+			assert!(text.contains(&format!("{name}.rs:")) && text.contains(reason), "{text}");
+		}
 	}
 }

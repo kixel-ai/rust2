@@ -105,6 +105,16 @@ fn harness_and_errors() {
 		]
 		.concat()
 	);
+	// Exercise the same indirect table with thiserror Display, nested
+	// Debug, alternate formatting, a repeated argument and a literal.
+	assert_eq!(
+		harness::run(&[8, 2, 0, 0, 0, 0, 0, 0, 0, 7]).as_slice(),
+		b"app code=7 app code=7|\0Session(\n    App(\n        7,\n    ),\n)\0\xee\x10app code=7\0Session(App(7))\0"
+	);
+	assert_eq!(
+		harness::run(&[8, 6]).as_slice(),
+		b"value out of range\0BoundsExceeded BoundsExceeded\0"
+	);
 	assert!(Decoder::new(&[0x40], Form::Quic).varint().is_err());
 	assert!(varint::size(u64::MAX, Form::Quic).is_err());
 }
