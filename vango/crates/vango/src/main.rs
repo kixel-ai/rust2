@@ -12,7 +12,6 @@ mod process;
 mod profile;
 mod rustc;
 mod script;
-mod source;
 mod toolchain;
 mod unit;
 mod workspace;
@@ -25,7 +24,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
-use vango_graph::{discover, lock, manifest, package};
+use vango_graph::{discover, lock, manifest, package, source};
 
 use crate::{
 	config::Config,
@@ -181,8 +180,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 					}
 				}
 			}
-			let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
-			let outputs = exec::run(&session, &cache)?;
+			let outputs = exec::run(&session, &common)?;
 			if no_run {
 				return Ok(ExitCode::SUCCESS);
 			}
@@ -209,14 +207,16 @@ fn run(cli: Cli) -> Result<ExitCode> {
 			} else {
 				dirs
 			};
-			let clean = vango_graph::lint::run(&dirs, fix)?;
+			// The configuration names the registries a declaration may name.
+			let config = Config::load(&env::current_dir()?)?;
+			let clean = vango_graph::lint::run(&dirs, fix, &config.sources)?;
 			Ok(if clean { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 		}
 		Command::Metadata { manifest_path } => {
 			let cwd = env::current_dir()?;
-			// The configuration refuses tables that would change where packages come from.
-			Config::load(&cwd)?;
-			let workspace = Workspace::load(manifest_path.as_deref(), &cwd)?;
+			// The configuration says where packages come from, and refuses tables vango cannot honor.
+			let config = Config::load(&cwd)?;
+			let workspace = Workspace::load(manifest_path.as_deref(), &cwd, &config.sources)?;
 			println!("{}", serde_json::to_string(&workspace.metadata())?);
 			Ok(ExitCode::SUCCESS)
 		}
@@ -225,15 +225,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
 fn build(common: Common, command: UnitCommand) -> Result<ExitCode> {
 	let session = load(&common, command)?;
-	let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
-	exec::run(&session, &cache)?;
+	exec::run(&session, &common)?;
 	Ok(ExitCode::SUCCESS)
 }
 
 fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let cwd = env::current_dir()?;
 	let config = Config::load(&cwd)?;
-	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd)?;
+	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd, &config.sources)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
 	let requested = if common.release {
 		Some("release")

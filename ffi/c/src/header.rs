@@ -509,8 +509,7 @@ impl Header<'_> {
 		}
 	}
 
-	/// A future C implements of `output`, whose names' stem is `stem`: its slot, its struct,
-	/// and the setters of its slot.
+	/// A slot, its setters and, where used, its foreign future struct.
 	fn output(&mut self, stem: &str, output: &crate::ir::FutureOutput) {
 		let abi = self.abi;
 		let slot = Abi::output_slot(stem);
@@ -521,19 +520,21 @@ impl Header<'_> {
 			Some(fail) => format!("{}, or its error through {}", set.name, fail.name),
 			None => set.name.clone(),
 		};
-		self.line(format!(
-			"/** A future C implements of a value: as a std_foreign_future, but as its poll returns
+		self.line(format!("typedef struct {slot} {slot};"));
+		if abi.futures.contains(stem) {
+			self.line(format!(
+				"/** A future C implements of a value: as a std_foreign_future, but as its poll returns
  * true it sets its output in the slot it is lent through {setters}. */
-typedef struct {slot} {slot};
 typedef struct {future} {{
 	{poll};
 	void (*free)(void *data);
 	void *data;
 }} {future};
 ",
-			poll = self.signature(&Sig::slot_poll(&slot)),
-		));
-		let lent = "Call it once, from the poll slot was lent to, before it returns true; Rust reads slot only once the poll returns, and the poll's caller aborts on a ready poll that set nothing or a pending one that set something.";
+				poll = self.signature(&Sig::slot_poll(&slot)),
+			));
+		}
+		let lent = "Set the slot once during the closure call or ready poll that received it. A failed status leaves it unset. Never keep it or write it concurrently. Missing, duplicate or pending output aborts.";
 		let what = match (&output.ok, &fail) {
 			(crate::ir::Type::Unit, _) => "Set slot's output to the Result's Ok(())".to_string(),
 			(_, Some(_)) => {
@@ -826,7 +827,17 @@ typedef struct {future} {{
 					"\nA handle it lends lives only for that call of `{name}`: free none, nor move out of one."
 				));
 			}
-			if closure.ok == Type::String || closure.err.is_some() {
+			if let Some(output) = self.abi.closure_output(closure) {
+				let set = self.abi.slot_set(&output).name;
+				let fail = self
+					.abi
+					.slot_fail(&output)
+					.map(|sig| format!(" or `{}`", sig.name))
+					.unwrap_or_default();
+				docs.push_str(&format!(
+					"\nBefore returning, `{name}` must set its last argument once with `{set}`{fail}."
+				));
+			} else if closure.ok == Type::String || closure.err.is_some() {
 				docs.push_str(&format!(
 					"\nA buffer it returns is Rust's, one {}_buf_copy made.",
 					self.abi.prefix

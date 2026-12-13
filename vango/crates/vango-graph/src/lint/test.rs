@@ -15,7 +15,7 @@ fn workspace(files: &[(&str, &str)]) -> tempfile::TempDir {
 
 /// Lint `dir` with its `home` directory as `CARGO_HOME`.
 fn run_lint(dir: &Path, fix: bool) -> Result<Report> {
-	lint(&[dir.to_owned()], fix, Some(&dir.join("home")))
+	lint(&[dir.to_owned()], fix, Some(&dir.join("home")), &Sources::default())
 }
 
 /// Each remaining finding as `<path relative to the workspace>:<line>: <kind>`.
@@ -512,7 +512,7 @@ fn a_package_its_workspace_does_not_list_fails_loud() {
 		),
 		("b/src/lib.rs", ""),
 	]);
-	let error = lint(&[dir.path().join("b")], false, None).unwrap_err();
+	let error = lint(&[dir.path().join("b")], false, None, &Sources::default()).unwrap_err();
 	assert!(
 		format!("{error:#}").contains("does not list it as a member"),
 		"{error:#}"

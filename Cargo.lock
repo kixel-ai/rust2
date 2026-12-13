@@ -2375,10 +2375,10 @@ dependencies = [
  "jobserver",
  "memchr",
  "object",
- "rustc-stable-hash",
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "toml",
@@ -2422,11 +2422,14 @@ dependencies = [
  "cargo-platform",
  "glob",
  "proc-macro2",
+ "rustc-stable-hash",
  "semver",
  "serde",
+ "serde_json",
  "tempfile",
  "toml",
  "toml_edit",
+ "url",
 ]
 
 [[package]]

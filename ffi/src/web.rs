@@ -3094,6 +3094,10 @@ impl Gen<'_> {
 				let call = format!("f({})", args.join(", "));
 				let mut body = Vec::new();
 				match &closure.err {
+					_ if let Some(output) = abi.closure_output(closure) => {
+						let set = self.slot_output(&output);
+						body.push(format!("{set}(p{}, {call});", closure.params.len()));
+					}
 					None => self.outgoing(&closure.ok, &c_ret, &call, &mut body),
 					// Its value goes to the out before last, and its error to the last.
 					Some(err) => {
@@ -3121,10 +3125,7 @@ impl Gen<'_> {
 						}
 					}))
 					.collect();
-				let ret = match &closure.err {
-					Some(_) => "number",
-					None => self.wasm_ret(&c_ret),
-				};
+				let ret = self.wasm_ret(&c_ret);
 				let code = closed(&lines, &body, &lent);
 				self.helpers.insert(
 					format!("t{t}"),
@@ -3514,12 +3515,9 @@ impl Gen<'_> {
 		}
 	}
 
-	/// The glue's function setting what a promise of a future of a value of `output`
-	/// resolved to in the slot of Rust's ready poll, defined once: its value, or for a
-	/// `Result`, its `Err`'s error, through the setter Rust exports, as a call passes a
-	/// parameter taken by value. A failed check, or a value Rust cannot hold, aborts the
-	/// poll, as no caller awaits it to throw to.
-	fn value_future(&mut self, output: &FutureOutput) -> String {
+	/// A closure or ready poll sets its output through the same checked call.
+	/// Define the helper once, including when the two share a slot type.
+	fn slot_output(&mut self, output: &FutureOutput) -> String {
 		let abi = self.abi;
 		let stem = abi.output(output);
 		let name = format!("v_{}", self.bare(&stem));
@@ -4115,7 +4113,7 @@ impl Gen<'_> {
 				// A promise whose value, once Rust's poll is ready, the glue sets in its slot.
 				(Type::ValueFuture(output), c) => {
 					let l = self.layout(c);
-					let set = self.value_future(output);
+					let set = self.slot_output(output);
 					lines.push(format!("const fv{k}$ = rt.futurePrepare({name}, false, {set});"));
 					gives.push(format!(
 						"const {a} = rt.alloc({}, {});\nrt.futurePut({a}, fv{k}$);",

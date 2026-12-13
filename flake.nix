@@ -647,6 +647,8 @@
                 perf
               ];
             RUST2_BENCH_NIGHTLY = "${nightly}/bin";
+            # vango-opt.sh's rust2-ffi corpus builds the exporter, which links rustc's internals.
+            RUST2_TOOLCHAIN = tsToolchain;
             inherit NIX_NO_SELF_RPATH;
           };
           devShells.default = driverShell defaultTools;

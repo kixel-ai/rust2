@@ -21,6 +21,7 @@ use crate::{
 	lock::Lock,
 	manifest::{Manifest, Normalize, Publish, normalize},
 	package::{DeclaredSource, Dependency, DependencyKind, GitReference, Package, PackageId, TargetKind},
+	source::{SourceId, Sources},
 };
 
 mod scan;
@@ -140,12 +141,13 @@ pub fn cargo_home() -> Option<PathBuf> {
 }
 
 /// Lint the workspace of each directory's `Cargo.toml`, repairing what it can when `fix` is set,
-/// reading registry packages' library names under `cargo_home`.
-pub fn lint(dirs: &[PathBuf], fix: bool, cargo_home: Option<&Path>) -> Result<Report> {
+/// reading registry packages' library names under `cargo_home` and naming registries as `sources`
+/// configures them.
+pub fn lint(dirs: &[PathBuf], fix: bool, cargo_home: Option<&Path>, sources: &Sources) -> Result<Report> {
 	let cwd = env::current_dir().context("reading the current directory")?;
 	let mut report = Report::default();
 	let check = |dir: &Path| {
-		Workspace::load(dir, cargo_home)
+		Workspace::load(dir, cargo_home, sources)
 			.and_then(Workspace::lint)
 			.with_context(|| format!("linting the workspace of {}", dir.display()))
 	};
@@ -188,8 +190,8 @@ fn diagnostics<'a>(
 
 /// Run [`lint`], printing each diagnostic and each repair with its path relative to the current
 /// directory, and return whether nothing remains to fix.
-pub fn run(dirs: &[PathBuf], fix: bool) -> Result<bool> {
-	let report = lint(dirs, fix, cargo_home().as_deref())?;
+pub fn run(dirs: &[PathBuf], fix: bool, sources: &Sources) -> Result<bool> {
+	let report = lint(dirs, fix, cargo_home().as_deref(), sources)?;
 	let cwd = env::current_dir().context("reading the current directory")?;
 	let relative = |diagnostic: &Diagnostic| Diagnostic {
 		path: diagnostic
@@ -364,7 +366,7 @@ struct Member {
 }
 
 /// A workspace as the linter reads it: its root, its members, and its lock when it has one.
-struct Workspace {
+struct Workspace<'a> {
 	roots: Roots,
 	root: Rc<Manifest>,
 	/// The root's text, `None` when the root is also a member, which holds it.
@@ -374,10 +376,12 @@ struct Workspace {
 	lock: std::cell::OnceCell<Option<Lock>>,
 	lock_path: PathBuf,
 	cargo_home: Option<PathBuf>,
+	/// The configured registries a declaration may name.
+	sources: &'a Sources,
 }
 
-impl Workspace {
-	fn load(dir: &Path, cargo_home: Option<&Path>) -> Result<Self> {
+impl<'a> Workspace<'a> {
+	fn load(dir: &Path, cargo_home: Option<&Path>, sources: &'a Sources) -> Result<Self> {
 		let mut roots = Roots::default();
 		let location = Location::find(&mut roots, Some(Path::new("Cargo.toml")), dir)?;
 		let root = roots.manifest(&location.root)?;
@@ -395,6 +399,7 @@ impl Workspace {
 				},
 				source: None,
 				workspace: inherit,
+				sources,
 			})?;
 			let text = Text::read(path)?;
 			members.push(Member {
@@ -417,6 +422,7 @@ impl Workspace {
 			lock: std::cell::OnceCell::new(),
 			lock_path,
 			cargo_home: cargo_home.map(Path::to_owned),
+			sources,
 		})
 	}
 
@@ -548,7 +554,14 @@ impl Workspace {
 						.or_else(|| get("rev").map(GitReference::Rev)),
 					precise: None,
 				},
-				(None, None) => DeclaredSource::CratesIo,
+				(None, None) => DeclaredSource::Registry(match (get("registry"), get("registry-index")) {
+					(Some(name), _) => self
+						.sources
+						.registry(&name)?
+						.with_context(|| format!("no `registries.{name}.index` is configured"))?,
+					(None, Some(index)) => SourceId::registry(&index)?,
+					(None, None) => SourceId::crates_io(),
+				}),
 			};
 			let req = version.as_deref().map(VersionReq::parse).transpose().with_context(|| {
 				format!(
@@ -669,7 +682,7 @@ impl Workspace {
 	/// in `CARGO_HOME` says; asked only of a dependency whose default name no target uses.
 	/// Other dependencies keep the name `import_name` gave them.
 	fn renamed_lib(&self, dep: &Dependency, owner: &Package) -> Result<Option<String>> {
-		if dep.rename.is_some() || dep.source != DeclaredSource::CratesIo {
+		if dep.rename.is_some() || !matches!(dep.source, DeclaredSource::Registry(_)) {
 			return Ok(None);
 		}
 		let (lock, _, entry) = self.resolve(dep, owner)?;
@@ -810,7 +823,7 @@ impl Workspace {
 						}
 					}
 				}
-				DeclaredSource::CratesIo if members.get(&dep.name).is_some_and(|v| dep.req.matches(v)) => {
+				DeclaredSource::Registry(_) if members.get(&dep.name).is_some_and(|v| dep.req.matches(v)) => {
 					finding(Kind::VersionOnly { key });
 				}
 				_ => {}
@@ -834,7 +847,7 @@ fn locked(lock: &Lock, dep: &Dependency, owner: &Package) -> Option<(usize, usiz
 	let own = lock.get(&owner.name, &owner.version, None)?;
 	let entry = lock.entries[own].dependencies.iter().copied().find(|&index| {
 		let entry = &lock.entries[index];
-		let unversioned = !matches!(dep.source, DeclaredSource::CratesIo) && dep.req == VersionReq::STAR;
+		let unversioned = !matches!(dep.source, DeclaredSource::Registry(_)) && dep.req == VersionReq::STAR;
 		entry.name == dep.name && (unversioned || dep.req.matches(&entry.version))
 	})?;
 	Some((own, entry))
