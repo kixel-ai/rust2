@@ -1392,3 +1392,77 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 	assert_eq!(build("c", "one"), "one\n");
 	assert_eq!(fixture.stats().local_hits - after.local_hits, 2);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn incremental_seeds_survive_edits_and_keep_runtime_paths() {
+	let fixture = Fixture::new();
+	let build = |name: &str, value: usize| {
+		let checkout = fixture.path(name);
+		write(&checkout.join(".git"), "gitdir: /elsewhere\n");
+		write(&checkout.join("shared"), "sibling");
+		let ws = checkout.join("nested");
+		write(
+			&ws.join("Cargo.toml"),
+			"[package]\nname='seed'\nversion='1.0.0'\nedition='2024'\n",
+		);
+		write(&ws.join("fixture"), name);
+		write(&ws.join("absolute.rs"), "file!()");
+		write(
+			&ws.join("src/main.rs"),
+			&format!(
+				r#"
+fn main() {{
+    assert_eq!(include_str!("../../shared"), "sibling");
+    assert_eq!(include!(concat!(env!("CARGO_MANIFEST_DIR"), "/absolute.rs")), "./absolute.rs");
+    let dir = env!("CARGO_MANIFEST_DIR");
+    println!("{{}} {value}", std::fs::read_to_string(format!("{{dir}}/fixture")).unwrap());
+}}
+"#
+			),
+		);
+		let mut cargo = fixture.command(&ws, &env::var("CARGO").unwrap());
+		let output = fixture.run(
+			cargo
+				.env("CARGO_INCREMENTAL", "1")
+				.env("RUSTC_BOOTSTRAP", "1")
+				.env("RUSTFLAGS", "-Zincremental-info")
+				.args(["build", "--message-format=json"]),
+		);
+		let log = text(&output);
+		// Daemon hits alone do not prove rustc could open the restored session.
+		assert_eq!(log.contains("[incremental] session directory:"), value != 0, "{log}");
+		assert!(!log.contains("/vango/") && !log.contains("vango-shim:"), "{log}");
+		assert_eq!(
+			run(Command::new(ws.join("target/debug/seed"))).stdout,
+			format!("{name} {value}\n").as_bytes()
+		);
+		let inc = ws.join("target/debug/incremental");
+		assert!(
+			fs::read_dir(inc).unwrap().any(|entry| entry
+				.unwrap()
+				.file_name()
+				.as_encoded_bytes()
+				.starts_with(b"vango-")),
+			"{log}"
+		);
+		for entry in fs::read_dir(ws.join("target/debug/deps")).unwrap() {
+			let path = entry.unwrap().path();
+			if path.extension().is_some_and(|ext| ext == "d") {
+				let deps = fs::read_to_string(path).unwrap();
+				assert!(
+					!deps.contains("/vango/") && deps.contains(ws.to_str().unwrap()),
+					"{deps}"
+				);
+			}
+		}
+		fixture.stats()
+	};
+	assert_eq!(build("first", 0).actions, 2);
+	for edit in 1..=5 {
+		assert_eq!(build("first", edit).actions, 2 + edit as u64);
+	}
+	// The body and manifest directory both changed. Only a seed can hit.
+	let stats = build("second tree", 6);
+	assert_eq!((stats.local_hits, stats.actions), (1, 9), "{stats:?}");
+}

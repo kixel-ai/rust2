@@ -404,6 +404,12 @@ mbx 1.31.0, with a fresh cache of its own and no remote, in moq's own target:
 - `eager_incremental` writes private state up front: a new worktree's build costs 738G more and its first edit 970G less, 13% less for both together, but a checkout that never edits pays the 738G for nothing.
 - 5 moq test targets miss mbx's cache in every new worktree because they read `env!("CARGO_MANIFEST_DIR")`, an absolute path. Reading it with `std::env::var` at run time, as nextest and cargo set it for tests, cuts that build 469G (68%), which leaves the default 1373G for the build and first edit against `eager_incremental`'s 1610G, so the fix belongs in moq.
 
+### Incremental seeds in vango-shim
+
+On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without a local session took **283G instructions** with 38 local seed hits. The next edit took 261G. The historical mbx first edit above took 1157G. These are separate runs, one sample per vango edit. The shim still pays to restore and republish the sessions on the first edit (49.0 s wall and 16.35 daemon CPU-s, against 17.7 s and 2.08 daemon CPU-s on the next edit). Cargo's CPU time omits detached compilers.
+
+Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
+
 ## Cranelift for moq's CI
 
 Recommended on 2026-10-25: moq's CI keeps building its tests with LLVM, since 42 of its 5418 tests fail under Cranelift.

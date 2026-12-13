@@ -383,8 +383,15 @@ impl Server {
 				let result = spawn_blocking(move || store.gc(retain)).await??;
 				peer.send(Reply::Gc(result)).await
 			}
-			Request::Get { namespace, key } => {
-				let scope = access.scope(namespace, false)?;
+			Request::Get {
+				namespace,
+				key,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, false)?
+				};
 				let held = peer.socket.buffer().await?;
 				let store = self.store.clone();
 				let found = self.work(move || store.resolve(scope, key)).await?;
@@ -393,7 +400,7 @@ impl Server {
 					None => {
 						// A remote fetch waits on the network, so it holds none of this socket's buffers.
 						drop(held);
-						if !self.import(scope, key).await {
+						if local_only || !self.import(scope, key).await {
 							return peer.send(Reply::Miss).await;
 						}
 						let held = peer.socket.buffer().await?;
@@ -408,8 +415,15 @@ impl Server {
 				drop(held);
 				self.restore(peer, lease).await
 			}
-			Request::Inputs { namespace, invocation } => {
-				let scope = access.scope(namespace, false)?;
+			Request::Inputs {
+				namespace,
+				invocation,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, false)?
+				};
 				let mut before = None;
 				let mut sent = 0;
 				for _ in 0..RECENT_SETS {
@@ -426,8 +440,8 @@ impl Server {
 					before = Some(used);
 					sent += 1;
 				}
-				if sent == 0
-					&& let Some(link) = &self.link
+				if !local_only
+					&& sent == 0 && let Some(link) = &self.link
 					&& matches!(link.gate(), Gate::Open)
 				{
 					match link.remote.get_input_sets(namespace, invocation).await {
@@ -442,8 +456,15 @@ impl Server {
 				}
 				peer.send(Reply::Ready).await
 			}
-			Request::Commit { namespace, offer } => {
-				let scope = access.scope(namespace, true)?;
+			Request::Commit {
+				namespace,
+				offer,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, true)?
+				};
 				self.commit(peer, scope, offer, buffer).await
 			}
 			Request::Claim { namespace, invocation } => {
@@ -649,7 +670,9 @@ impl Server {
 			})
 			.await?;
 		drop(staging);
-		if let (Some(link), CommitOutcome::Stored) = (&self.link, outcome) {
+		if !scope.local_only
+			&& let (Some(link), CommitOutcome::Stored) = (&self.link, outcome)
+		{
 			link.enqueue(scope, key);
 		}
 		upload.peer.send(Reply::Committed(outcome)).await
