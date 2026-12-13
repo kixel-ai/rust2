@@ -160,10 +160,19 @@ fn instrument(tcx: TyCtxt<'_>, id: LocalDefId) -> &Body<'_> {
 			returns(tcx, changed);
 		}
 	}
-	if TESTS.get().is_some_and(|tests| tests.contains(&tcx.def_path_str(id)))
-		&& let Some(guarded) = guard_root(tcx, original)
-	{
-		return tcx.arena.alloc(guarded);
+	if TESTS.get().is_some_and(|tests| tests.contains(&tcx.def_path_str(id))) {
+		match guard_root(tcx, original) {
+			Ok(guarded) => return tcx.arena.alloc(guarded),
+			// A test that never enters a supported executor has no async teardown.
+			Err(None) => {}
+			Err(Some(span)) => {
+				tcx.dcx().span_err(
+					span,
+					"rust2-cancel: cannot guard this executor call; make it the test's final \
+					 expression returning `()` or `Result<(), E>`",
+				);
+			}
+		}
 	}
 	body.map_or(original, |body| tcx.arena.alloc(body))
 }
@@ -189,75 +198,98 @@ fn tail(body: &Body<'_>, mut bb: BasicBlock) -> bool {
 	false
 }
 
-fn guard_root<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>) -> Option<Body<'tcx>> {
+// On failure, return the last supported executor call that could not be guarded.
+fn guard_root<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>) -> Result<Body<'tcx>, Option<Span>> {
+	let mut unguarded = None;
 	for (bb, block) in original.basic_blocks.iter_enumerated() {
-		let TerminatorKind::Call {
-			func,
-			args: operands,
-			destination,
-			target: Some(target),
-			..
-		} = &block.terminator().kind
-		else {
-			continue;
-		};
-		let Some((callee, args)) = func.const_fn_def() else {
-			continue;
-		};
-		if !tcx
-			.opt_item_name(callee)
-			.is_some_and(|s| matches!(s.as_str(), "block_on" | "run" | "run_seeded"))
-			|| (destination.as_local() != Some(RETURN_PLACE) && !tail(original, *target))
-		{
-			continue;
+		if executor(tcx, block) {
+			match guard_call(tcx, original, bb, block) {
+				Some(body) => return Ok(body),
+				None => unguarded = Some(block.terminator().source_info.span),
+			}
 		}
-		let mut path = tcx.def_path_str(callee);
-		if callee.is_local() {
-			path = format!("{}::{path}", tcx.crate_name(callee.krate));
-		}
-		if !matches!(
-			path.as_str(),
-			"tokio::runtime::Runtime::block_on"
-				| "tokio::runtime::Handle::block_on"
-				| "tokio::runtime::LocalRuntime::block_on"
-				| "tokio::task::LocalSet::block_on"
-				| "kio::clock::sim::run"
-				| "kio::clock::sim::run_seeded"
-		) {
-			continue;
-		}
-		let output = destination.ty(&original.local_decls, tcx).ty;
-		let f = args.type_at(0);
-		// Tokio erases its test body to Pin<&mut dyn Future>. Guard the
-		// coroutine at creation, before pinning, so its owner can drop it
-		// inside poll while the runtime is still entered.
-		if let ty::Adt(pin, params) = f.kind()
-			&& tcx.is_lang_item(pin.did(), LangItem::Pin)
-			&& let ty::Ref(_, inner, _) = params.type_at(0).kind()
-			&& matches!(inner.kind(), ty::Dynamic(..))
-		{
-			let future = operands.last()?.node.place()?.as_local()?;
-			let owner = pin_block(original, bb, future)?;
-			return guard_pinned(tcx, original, output, owner);
-		}
-		let (wrap, guard) = constructor(tcx, f, output, block.terminator().source_info.span)?;
-		let mut body = original.clone();
-		let blocks = body.basic_blocks.as_mut();
-		let mut call = blocks[bb].terminator.take().expect("original call");
-		let source_info = call.source_info;
-		let local = body.local_decls.push(LocalDecl::new(guard, source_info.span));
-		let TerminatorKind::Call { func, args, unwind, .. } = &mut call.kind else {
-			unreachable!()
-		};
-		*func = Operand::function_handle(tcx, callee, &[guard.into()], source_info.span);
-		let arg = args.last_mut().expect("future");
-		let future = std::mem::replace(&mut arg.node, Operand::Move(local.into()));
-		let unwind = *unwind;
-		let target = blocks.push(BasicBlockData::new(call, false));
-		blocks[bb].terminator = Some(call_one(source_info, wrap, future, local, target, unwind));
-		return Some(body);
 	}
-	None
+	Err(unguarded)
+}
+
+fn executor(tcx: TyCtxt<'_>, block: &BasicBlockData<'_>) -> bool {
+	let TerminatorKind::Call { func, .. } = &block.terminator().kind else {
+		return false;
+	};
+	let Some((callee, _)) = func.const_fn_def() else {
+		return false;
+	};
+	if !tcx
+		.opt_item_name(callee)
+		.is_some_and(|s| matches!(s.as_str(), "block_on" | "run" | "run_seeded"))
+	{
+		return false;
+	}
+	let mut path = tcx.def_path_str(callee);
+	if callee.is_local() {
+		path = format!("{}::{path}", tcx.crate_name(callee.krate));
+	}
+	matches!(
+		path.as_str(),
+		"tokio::runtime::Runtime::block_on"
+			| "tokio::runtime::Handle::block_on"
+			| "tokio::runtime::LocalRuntime::block_on"
+			| "tokio::task::LocalSet::block_on"
+			| "kio::clock::sim::run"
+			| "kio::clock::sim::run_seeded"
+	)
+}
+
+fn guard_call<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	original: &Body<'tcx>,
+	bb: BasicBlock,
+	block: &BasicBlockData<'tcx>,
+) -> Option<Body<'tcx>> {
+	let TerminatorKind::Call {
+		func,
+		args: operands,
+		destination,
+		target: Some(target),
+		..
+	} = &block.terminator().kind
+	else {
+		return None;
+	};
+	let (callee, args) = func.const_fn_def()?;
+	if destination.as_local() != Some(RETURN_PLACE) && !tail(original, *target) {
+		return None;
+	}
+	let output = destination.ty(&original.local_decls, tcx).ty;
+	let f = args.type_at(0);
+	// Tokio erases its test body to Pin<&mut dyn Future>. Guard the
+	// coroutine at creation, before pinning, so its owner can drop it
+	// inside poll while the runtime is still entered.
+	if let ty::Adt(pin, params) = f.kind()
+		&& tcx.is_lang_item(pin.did(), LangItem::Pin)
+		&& let ty::Ref(_, inner, _) = params.type_at(0).kind()
+		&& matches!(inner.kind(), ty::Dynamic(..))
+	{
+		let future = operands.last()?.node.place()?.as_local()?;
+		let owner = pin_block(original, bb, future)?;
+		return guard_pinned(tcx, original, output, owner);
+	}
+	let (wrap, guard) = constructor(tcx, f, output, block.terminator().source_info.span)?;
+	let mut body = original.clone();
+	let blocks = body.basic_blocks.as_mut();
+	let mut call = blocks[bb].terminator.take().expect("original call");
+	let source_info = call.source_info;
+	let local = body.local_decls.push(LocalDecl::new(guard, source_info.span));
+	let TerminatorKind::Call { func, args, unwind, .. } = &mut call.kind else {
+		unreachable!()
+	};
+	*func = Operand::function_handle(tcx, callee, &[guard.into()], source_info.span);
+	let arg = args.last_mut().expect("future");
+	let future = std::mem::replace(&mut arg.node, Operand::Move(local.into()));
+	let unwind = *unwind;
+	let target = blocks.push(BasicBlockData::new(call, false));
+	blocks[bb].terminator = Some(call_one(source_info, wrap, future, local, target, unwind));
+	Some(body)
 }
 
 fn constructor<'tcx>(

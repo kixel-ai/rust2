@@ -6,6 +6,10 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[features]
+# Adds a test whose executor call the driver cannot guard, which must fail the build.
+unguarded = []
+
 [dev-dependencies]
 rust2-cancel = { path = "../../../../../cancel" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

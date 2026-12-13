@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-fn sweep(args: &[&str], success: bool) -> String {
+fn sweep(args: &[&str], cargo: &[&str], success: bool) -> String {
 	let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
 	let output = Command::new(env!("CARGO_BIN_EXE_rust2-cancel"))
 		.current_dir(root.join("tests/fixture"))
@@ -12,6 +12,7 @@ fn sweep(args: &[&str], success: bool) -> String {
 		)
 		.args(args)
 		.args(["--", "--locked"])
+		.args(cargo)
 		.output()
 		.unwrap();
 	let log = format!(
@@ -26,7 +27,7 @@ fn sweep(args: &[&str], success: bool) -> String {
 
 #[test]
 fn replay() {
-	let log = sweep(&[], false);
+	let log = sweep(&[], &[], false);
 	for message in [
 		"teardown boundary 0 Yield",
 		"tests/sweep.rs:16:27",
@@ -55,8 +56,19 @@ fn replay() {
 			.any(|l| l.starts_with("local_set boundary") && l.contains("Permit")),
 		"{log}"
 	);
-	let log = sweep(&["--exhaustive", "--filter", "safe"], true);
+	let log = sweep(&["--exhaustive", "--filter", "safe"], &[], true);
 	assert_eq!(log.matches("safe boundary").count(), 3, "{log}");
-	let log = sweep(&["--exhaustive", "--max-boundaries", "2", "--filter", "safe"], true);
+	let log = sweep(
+		&["--exhaustive", "--max-boundaries", "2", "--filter", "safe"],
+		&[],
+		true,
+	);
 	assert_eq!(log.matches("safe boundary").count(), 2, "{log}");
+}
+
+#[test]
+fn unguarded() {
+	let log = sweep(&["--filter", "unguarded"], &["--features", "unguarded"], false);
+	assert!(log.contains("rust2-cancel: cannot guard this executor call"), "{log}");
+	assert!(log.contains("tests/unguarded.rs:6:"), "{log}");
 }
