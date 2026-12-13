@@ -54,7 +54,7 @@ pub const LIB: &str = "__vango_lib";
 pub const REFUSED: u8 = 3;
 
 pub fn main() -> ExitCode {
-	rustc_driver::install_ice_hook("https://github.com/kixel-ai/rust2/issues/new", |_| ());
+	rust2_driver::rustc::init();
 	let args: Vec<String> = std::env::args().collect();
 	let (mode, rest) = match args.get(1).map(String::as_str) {
 		Some("lib") => (Mode::Lib, &args[2..]),
@@ -65,12 +65,8 @@ pub fn main() -> ExitCode {
 	let mut rustc = vec![args[0].clone()];
 	rustc.extend_from_slice(rest);
 	match mode {
-		Mode::Rustc => rustc_driver::catch_with_exit_code(|| {
-			rustc_driver::compiler_entrypoint(&rustc, &mut rustc_driver::TimePassesCallbacks::default())
-		}),
-		Mode::Lib => rustc_driver::catch_with_exit_code(|| {
-			rustc_driver::compiler_entrypoint(&rustc, &mut library::Callbacks::default())
-		}),
+		Mode::Rustc => rust2_driver::rustc::session(&rustc, &mut rustc_driver::TimePassesCallbacks::default()),
+		Mode::Lib => rust2_driver::rustc::session(&rustc, &mut library::Callbacks::default()),
 		Mode::Test => overlay::run(&rustc),
 	}
 }

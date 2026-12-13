@@ -17,6 +17,16 @@ use crate::{cache::Cache, compile, roots::Roots, state::State};
 /// The environment an action sees, by name.
 pub type Env = BTreeMap<OsString, OsString>;
 
+/// The Visual Studio developer shell architecture for a Rust target.
+pub fn msvc_arch(triple: &str) -> Option<&'static str> {
+	Some(match triple.split('-').next()? {
+		"x86_64" => "x64",
+		"i586" | "i686" => "x86",
+		"aarch64" => "arm64",
+		_ => return None,
+	})
+}
+
 /// One action's view of the machine: its roots, its environment, and the digests of its inputs.
 pub struct Action {
 	pub state: State,
