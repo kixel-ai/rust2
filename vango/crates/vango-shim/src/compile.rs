@@ -296,7 +296,7 @@ impl<'a> Session<'a> {
 		};
 		field(VERSION.as_bytes());
 		if unit.tool == Tool::RustdocHtml {
-			field(b"rustdoc-html");
+			field(b"rustdoc-html/2");
 		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
@@ -434,7 +434,7 @@ impl<'a> Session<'a> {
 		);
 		let html = if unit.tool == Tool::RustdocHtml {
 			Some(
-				Html::prepare(&out_dir, state.dir())
+				Html::prepare(call, unit, state.dir(), field)
 					.map_err(|error| error.to_string())?
 					.ok_or(Uncached::Unsupported)?,
 			)
@@ -462,19 +462,25 @@ impl<'a> Session<'a> {
 		})
 	}
 
+	fn uncached(self) -> ExitCode {
+		// exec skips destructors.
+		drop(self.html);
+		uncached(self.call, self.unit)
+	}
+
 	fn run(self) -> ExitCode {
 		let background = match background::split() {
 			Ok(background) => background,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
-				return uncached(self.call, self.unit);
+				return self.uncached();
 			}
 		};
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting a runtime: {error}");
-				return uncached(self.call, self.unit);
+				return self.uncached();
 			}
 		};
 		runtime.block_on(self.serve(background))
@@ -483,14 +489,22 @@ impl<'a> Session<'a> {
 	async fn serve(self, background: Background) -> ExitCode {
 		let (code, commit) = match self.produce().await {
 			Some(produced) => produced,
-			None => return uncached(self.call, self.unit),
+			None => return self.uncached(),
 		};
 		if code == ExitCode::SUCCESS
 			&& let Some(html) = &self.html
-			&& let Err(error) = html.publish(self.call, self.unit)
 		{
-			eprintln!("vango-shim: publishing documentation: {error}");
-			return ExitCode::FAILURE;
+			match html.publish(self.call, self.unit) {
+				Ok(true) => {}
+				Ok(false) => {
+					drop(commit);
+					return self.uncached();
+				}
+				Err(error) => {
+					eprintln!("vango-shim: publishing documentation: {error}");
+					return ExitCode::FAILURE;
+				}
+			}
 		}
 		// Cargo may run a build script as soon as Cargo has the compile's status, so its trampoline goes in
 		// before the shim detaches.
@@ -564,7 +578,7 @@ impl<'a> Session<'a> {
 		};
 		let code = exit(compiled.status);
 		if !compiled.status.success()
-			&& !(self.html.is_some() && compiled.status.code() == Some(1) && !compiled.stderr.is_empty())
+			&& !(self.html.is_some() && compiled.status.code() == Some(1) && Html::denied_lint(&compiled.stderr))
 		{
 			return Some((code, None));
 		}

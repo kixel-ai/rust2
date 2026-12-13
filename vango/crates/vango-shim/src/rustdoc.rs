@@ -157,7 +157,11 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 				output_args = Some(keyed.len()..keyed.len() + if joined.is_some() { 1 } else { 2 });
 				out_dir = Some(PathBuf::from(&value));
 			}
+			"-r" | "--input-format" if value != "rust" => return Err("documents markdown".into()),
 			"-Z"
+			| "--playground-url"
+			| "-r"
+			| "--input-format"
 			| "--resource-suffix"
 			| "--static-root-path"
 			| "--extern-html-root-url"
@@ -178,7 +182,7 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 					crates.push(PathBuf::from(dir));
 				}
 			}
-			"-r" | "--input-format" if value != "rust" => return Err("documents markdown".into()),
+
 			"--emit" => return Err("chooses its outputs".into()),
 			"--merge" | "--parts-out-dir" | "--include-parts-dir" => return Err("merges cross-crate parts".into()),
 			flag if flag.starts_with("--scrape-examples") || flag == "--with-examples" => {
@@ -210,12 +214,11 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 	let out_dir = out_dir.ok_or("names no output directory")?;
 	let tool = match format.as_deref() {
 		Some("json") => Tool::RustdocJson,
-		None | Some("html")
-			if !unstable
-				&& std::env::var_os("RUSTC_BOOTSTRAP").is_none()
-				&& out_dir.file_name().is_some_and(|name| name == "doc")
-				&& stem.chars().all(|c| c.is_alphanumeric() || c == '_')
-				&& !stem.is_empty() =>
+		None if !unstable
+			&& std::env::var_os("RUSTC_BOOTSTRAP").is_none()
+			&& out_dir.file_name().is_some_and(|name| name == "doc")
+			&& stem.chars().all(|c| c.is_alphanumeric() || c == '_')
+			&& !stem.is_empty() =>
 		{
 			keyed.drain(output_args.expect("parsed output"));
 			Tool::RustdocHtml

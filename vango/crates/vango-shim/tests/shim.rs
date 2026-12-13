@@ -1286,3 +1286,28 @@ fn rustdoc_html_restores_and_merges() {
 		Some("feature `test`"),
 	);
 }
+
+#[test]
+fn rustdoc_html_keys_local_links() {
+	let fixture = Fixture::new();
+	let render = |name: &str, local: bool| {
+		let ws = fixture.workspace(name);
+		write(&ws.join("util/src/lib.rs"), "pub struct Item;");
+		write(&ws.join("app/src/lib.rs"), "pub fn item() -> util::Item { util::Item }");
+		if local {
+			fixture.run(
+				fixture
+					.shim_cargo(&ws)
+					.args(["doc", "-p", "util", "--lib", "--no-deps"]),
+			);
+		}
+		fixture.run(fixture.shim_cargo(&ws).args(["doc", "-p", "app", "--lib", "--no-deps"]));
+		let page = fs::read_to_string(ws.join("target/doc/app/fn.item.html")).unwrap();
+		assert_eq!(page.contains("../util/struct.Item.html"), local);
+	};
+	render("remote", false);
+	render("local", true);
+	let actions = fixture.stats().actions;
+	render("restored", true);
+	assert_eq!(fixture.stats().actions, actions);
+}
