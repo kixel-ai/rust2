@@ -2,17 +2,21 @@
 # Measure vango-shim on the vango crates of the root workspace: uncached, cold through the shim, a fresh
 # worktree, and a clean rebuild in the same worktree, with a private daemon. Run from anywhere in the dev shell.
 # On Linux, --pairs N instead rotates uncached/cold order with a clean daemon and target per leg, and
-# reports each leg's wall and CPU time, the CPU including the shim's detached uploads and the daemon's.
-# --jobs J caps Cargo's parallelism, so a busy host's load moves the wall ratio less.
+# reports each leg's Cargo wall time, drain time, CPU time, and retired instructions, the last two
+# including the shim's detached uploads and the daemon's. Instructions hardly move with host load, so
+# they show a change a busy host's wall times hide. An untimed cold build first fills the shim's
+# per-user tool memos, which a cold build on a host that has used the shim finds; --empty-memos instead
+# clears them every leg, measuring a toolchain's first build. --jobs J caps Cargo's parallelism.
 set -euo pipefail
 
 usage() {
-    echo "usage: $0 [--pairs N [--jobs J]] (--pairs: Linux with a systemd user manager)" >&2
+    echo "usage: $0 [--pairs N [--jobs J] [--empty-memos]] (--pairs: Linux with a systemd user manager and perf)" >&2
     exit 2
 }
 args=("$@")
 pairs=
 jobs=()
+memos=warm
 while (($#)); do
     case $1 in
         --pairs)
@@ -25,11 +29,15 @@ while (($#)); do
             jobs=(-j "$2")
             shift 2
             ;;
+        --empty-memos)
+            memos=empty
+            shift
+            ;;
         *) usage ;;
     esac
 done
 if [[ -n $pairs ]] && ! [[ -r /proc/self/stat ]]; then usage; fi
-if ((${#jobs[@]})) && [[ -z $pairs ]]; then usage; fi
+if { ((${#jobs[@]})) || [[ $memos == empty ]]; } && [[ -z $pairs ]]; then usage; fi
 # Detached uploads outlive Cargo, so only a cgroup of each leg's own counts their CPU. A delegated scope
 # lets this script make one per leg.
 if [[ -n $pairs && -z ${VANGO_SHIM_BENCH_SCOPE:-} ]]; then
@@ -75,15 +83,35 @@ cpu() {
     rmdir "$dir"
 }
 
+# Usage: instructions <perf stat -x, output>, printing its retired instructions in billions. A hybrid CPU
+# reports one line per core type, such as `cpu_core/instructions/`, and a type that ran nothing says
+# `<not counted>`.
+instructions() {
+    awk -F, '$3 ~ /instructions/ && $1 ~ /^[0-9]+$/ { sum += $1; n++ } END { if (!n) exit 1; printf "%.3f\n", sum / 1e9 }' "$1" ||
+        { echo "no instruction count in $1" >&2 && exit 1; }
+}
+
 start_daemon() {
+    local count=()
+    if [[ -n $pairs ]]; then count=(perf stat -x "," -e instructions -o "$scratch/daemon.perf" --); fi
     coproc daemon {
         join daemon
-        exec "$release/vangod" --socket "$scratch/run/vango.sock" serve --directory "$store/store"
+        exec "${count[@]}" "$release/vangod" --socket "$scratch/run/vango.sock" serve --directory "$store/store"
     }
-    # shellcheck disable=SC2154 # coproc sets daemon_PID.
-    trap 'kill "$daemon_PID"; rm -rf "$store"' EXIT
+    trap 'stop_daemon; rm -rf "$store"' EXIT
     read -r ready <&"${daemon[0]}"
     [[ $ready == ready ]]
+}
+
+# Stop the daemon, under perf the child perf runs, since perf killed itself would report nothing.
+stop_daemon() {
+    # shellcheck disable=SC2154 # coproc sets daemon_PID.
+    local pid=$daemon_PID target=$daemon_PID
+    # The file holds no newline, which read reports as end of input.
+    if [[ -n $pairs ]]; then read -r target _ <"/proc/$pid/task/$pid/children" || [[ -n $target ]]; fi
+    kill "$target"
+    trap 'rm -rf "$store"' EXIT
+    wait "$pid" || true
 }
 
 while IFS= read -r -d '' file; do
@@ -98,26 +126,50 @@ build() {
     # Cargo's own environment, as an outer cargo or cache shim set it, would change what it builds.
     # Incremental compilation, Cargo's default for these builds, is on even where a user's config turns it
     # off, since the shim seeds workspace crates' sessions.
-    local unset=()
+    local unset=() user sys drain
     while IFS= read -r name; do
         unset+=(-u "$name")
     done < <(env | grep -oE '^(CARGO|RUSTC|MBX)[^=]*' || true)
-    # The shim's compiles run in processes Cargo never waits for, so user and sys leave them out under it.
+    local command=(
+        env "${unset[@]}" RUSTC_WRAPPER="$3" CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg"
+        "$cargo" build "${packages[@]}" "${jobs[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml"
+    )
+    local socket=$scratch/run/vango.sock
+    if [[ -n $pairs ]]; then
+        # Counters follow every process the leg forks, the shim's detached uploads included.
+        # shellcheck disable=SC2016 # The inner shell expands its own arguments.
+        perf stat -x "," -e instructions -o "$scratch/build.perf" -- \
+            "$BASH" -c "$(declare -f leg)"'; leg "$@"' leg "$cgroup/build" "$scratch/wall" "$release/vangod" "$socket" "${command[@]}" 3>&2
+    else
+        leg "" "$scratch/wall" "$release/vangod" "$socket" "${command[@]}" 3>&2
+    fi
+    { read -r wall user sys && read -r drain; } <"$scratch/wall"
+    echo "$1: wall ${wall}s user ${user}s sys ${sys}s drain ${drain}s"
+    "$release/vangod" --socket "$socket" stats | grep -E '^local hits|actions,'
+}
+
+# Usage: leg <cgroup or ""> <report> <vangod> <socket> <command>...: run the build command, write Bash's
+# timing report of it, then wait for the work it left behind and write how long that took. With a
+# cgroup, the leg first joins it.
+leg() {
+    local cgroup=$1 report=$2 vangod=$3 socket=$4 start procs
+    shift 4
+    if [[ -n $cgroup ]]; then
+        mkdir "$cgroup"
+        echo "$BASHPID" >"$cgroup/cgroup.procs"
+    fi
+    # The shim's compiles run in processes Cargo never waits for, so user and sys leave them out.
     local TIMEFORMAT='%R %U %S'
-    # Keep Cargo diagnostics on stderr while capturing only Bash's timing report, which a subshell that
-    # execs its last command would not print.
-    { time (
-        join build
-        env "${unset[@]}" RUSTC_WRAPPER="$3" CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
-            "$cargo" build "${packages[@]}" "${jobs[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml" 2>&3
-    ); } 3>&2 2>"$scratch/wall"
-    read -r wall user sys <"$scratch/wall"
-    echo "$1: wall ${wall}s user ${user}s sys ${sys}s"
-    # The shim uploads after Cargo returns, so the next build waits for this one's results.
-    time_start=$EPOCHREALTIME
-    "$release/vangod" --socket "$scratch/run/vango.sock" flush >/dev/null
-    awk -v start="$time_start" -v end="$EPOCHREALTIME" 'BEGIN {printf "flush %.4fs\n", end-start}'
-    "$release/vangod" --socket "$scratch/run/vango.sock" stats | grep -E '^local hits|actions,'
+    # Keep Cargo diagnostics on stderr while capturing only Bash's timing report.
+    { time "$@" 2>&3; } 2>"$report"
+    start=$EPOCHREALTIME
+    # The shim uploads after Cargo returns, so the next build waits for this one's results. Perf counts a
+    # process's instructions when it exits, so a counted leg also waits for every process it left running.
+    if [[ -n $cgroup ]]; then
+        while mapfile -t procs <"$cgroup/cgroup.procs" && ((${#procs[@]} > 1)); do sleep 0.01; done
+    fi
+    "$vangod" --socket "$socket" flush >/dev/null
+    awk -v start="$start" -v end="$EPOCHREALTIME" 'BEGIN {printf "%.4f\n", end - start}' >>"$report"
 }
 
 # Usage: summary <file> <name>, printing the median, interquartile range, and range of its ratios.
@@ -129,38 +181,44 @@ summary() {
         }'
 }
 
+# Usage: measure <label> <wrapper>, building worktree a from a clean target and daemon, and setting
+# wall_<label>, cpu_<label>, and instructions_<label>; build sets wall.
+measure() {
+    rm -rf "$scratch"/{a/target,run/vango.sock} "$store/store"
+    if [[ $memos == empty ]]; then rm -rf "$scratch/xdg"; fi
+    sync
+    start_daemon
+    build "$1" a "$2"
+    stop_daemon
+    local build_cpu daemon_cpu build_instructions daemon_instructions
+    build_cpu=$(cpu build)
+    daemon_cpu=$(cpu daemon)
+    build_instructions=$(instructions "$scratch/build.perf")
+    daemon_instructions=$(instructions "$scratch/daemon.perf")
+    echo "CPU build ${build_cpu}s daemon ${daemon_cpu}s; instructions build ${build_instructions}G daemon ${daemon_instructions}G"
+    printf -v "wall_$1" %s "$wall"
+    printf -v "cpu_$1" %s "$(awk -v a="$build_cpu" -v b="$daemon_cpu" 'BEGIN {print a + b}')"
+    printf -v "instructions_$1" %s "$(awk -v a="$build_instructions" -v b="$daemon_instructions" 'BEGIN {print a + b}')"
+}
+
 shim=$release/vango-shim
 if [[ -n $pairs ]]; then
+    if [[ $memos == warm ]]; then measure warmup "$shim"; fi
     for ((pair = 1; pair <= pairs; pair++)); do
         order=(uncached cold)
         if ((pair % 2 == 0)); then order=(cold uncached); fi
         for leg in "${order[@]}"; do
-            rm -rf "$scratch"/{a/target,xdg,run/vango.sock} "$store/store"
-            sync
-            start_daemon
-            if [[ $leg == cold ]]; then
-                build cold a "$shim"
-            else
-                build uncached a ""
-            fi
-            pid=$daemon_PID
-            kill "$pid"
-            trap 'rm -rf "$store"' EXIT
-            wait "$pid" || [[ $? == 143 ]]
-            build_cpu=$(cpu build)
-            daemon_cpu=$(cpu daemon)
-            echo "CPU build ${build_cpu}s daemon ${daemon_cpu}s"
-            printf -v "${leg}_wall" %s "$wall"
-            printf -v "${leg}_cpu" %s "$(awk -v a="$build_cpu" -v b="$daemon_cpu" 'BEGIN {print a + b}')"
+            if [[ $leg == cold ]]; then measure cold "$shim"; else measure uncached ""; fi
         done
-        # shellcheck disable=SC2154 # printf -v sets each leg's times.
-        awk -v a="$uncached_wall" -v b="$cold_wall" 'BEGIN {print b/a}' >>"$scratch/wall-ratios"
-        # shellcheck disable=SC2154
-        awk -v a="$uncached_cpu" -v b="$cold_cpu" 'BEGIN {print b/a}' >>"$scratch/cpu-ratios"
-        echo "pair $pair: wall $(tail -n1 "$scratch/wall-ratios")x CPU $(tail -n1 "$scratch/cpu-ratios")x"
+        line="pair $pair:"
+        for metric in wall cpu instructions; do
+            uncached=${metric}_uncached cold=${metric}_cold
+            awk -v a="${!uncached}" -v b="${!cold}" 'BEGIN {print b/a}' >>"$scratch/$metric-ratios"
+            line+=" $metric $(tail -n1 "$scratch/$metric-ratios")x"
+        done
+        echo "$line"
     done
-    summary "$scratch/wall-ratios" "wall"
-    summary "$scratch/cpu-ratios" "CPU"
+    for metric in wall cpu instructions; do summary "$scratch/$metric-ratios" "$metric"; done
     exit
 fi
 start_daemon
