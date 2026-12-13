@@ -682,6 +682,12 @@
                   pkgs.firefox
                   pkgs.binaryen
                   pkgs.brotli
+                  pkgs.ffmpeg
+                  (pkgs.python3.withPackages (p: [
+                    p.aiohttp
+                    p.aioquic
+                    p.psutil
+                  ]))
                 ]
                 ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ webkit-headless ]
                 # `just ffi count` counts the programs' instructions with swole, on x86_64 Linux only.

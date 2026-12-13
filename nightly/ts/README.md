@@ -1470,6 +1470,13 @@ leaves and drops what std's does.
 
 ## Bench
 
+The [browser boundary benchmark](../../bench/ffi/dom/README.md) compares the
+same Rust group reader through this driver and the web binding with a
+hand-written `@moq/net` baseline. The translated reader ships 2,197 Brotli
+bytes including its runtime. This fixture uses one async call per fragment.
+Its three-fragment replay took a median 33.64 µs in Chromium and 16.64 µs
+in Firefox. The Chromium WebTransport run remains blocked.
+
 ```bash
 nix develop .#bench --command just ts bench  # report to target/bench/report.md
 ```

@@ -536,6 +536,13 @@ handle call 6.4.
 
 ## Frame delivery
 
+The [browser pipeline](dom/README.md) measures a separate untimed MoQ Lite
+reader with WebTransport, WebCodecs and Canvas. Its standalone WASM reader
+ships 44,620 Brotli bytes including glue, against 2,197 for translated Rust
+and 798 for the hand-written reader using `@moq/net`'s QUIC decoder.
+Firefox frame medians were 4.76, 3.33 and 3.13 ms respectively, with
+overlapping ranges. Chromium completed only the controlled replay.
+
 What a caller pays to hand moq a frame and read it back, by the API's shape rather than by
 binding. Measured 2026-11-29 on **desktop**, an Intel Core Ultra 7 270K Plus (24 threads),
 at rust2 `3289a18b`, moq `1aa86d5e6`, each program pinned to one core, 5 rounds alternating
