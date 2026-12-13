@@ -439,7 +439,9 @@ in the [generation benchmark](../bench/generation/README.md).
   fails with `STD_STATUS_NOT_SEND` before any Rust code runs, so such a future's poll
   takes a trailing `status` too. A `_free` or `_drop` elsewhere drops nothing there: it
   queues the drop to the value's thread, which runs it at its next check of one of its
-  values or as it exits. A thread running a loop that may call nothing for a while
+  values or as it exits, except the thread ending the process on Windows, whose
+  `ExitProcess` has already ended every other thread, perhaps holding a lock such a
+  drop takes, so what it has queued then leaks with the process. A thread running a loop that may call nothing for a while
   passes `<prefix>_thread_wake` a waker, which such a free wakes so the loop schedules
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
   nothing may drop it. A function that makes such a value, or hands one to a closure or

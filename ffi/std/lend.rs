@@ -262,7 +262,9 @@ impl Node {
 				pool().extend(kept.drain(from..));
 			}
 		});
-		if kept.is_err() {
+		// Past this thread's teardown: to the pool, unless the process is exiting, as
+		// `Kept`'s drop says, when it goes with the process.
+		if kept.is_err() && !exiting() {
 			pool().push(self);
 		}
 		live.owner

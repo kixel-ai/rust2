@@ -1707,7 +1707,12 @@ impl IdSlot {
 #[cfg(windows)]
 fn exiting() -> bool {
 	// raw-dylib, so a static library of the export names no system library std's do not.
-	#[link(name = "ntdll", kind = "raw-dylib")]
+	// x86 imports it by its bare name, as ntdll exports it, not stdcall's decorated one.
+	#[cfg_attr(not(target_arch = "x86"), link(name = "ntdll", kind = "raw-dylib"))]
+	#[cfg_attr(
+		target_arch = "x86",
+		link(name = "ntdll", kind = "raw-dylib", import_name_type = "undecorated")
+	)]
 	unsafe extern "system" {
 		/// True once `ExitProcess` began the loader's shutdown, as a `DLL_PROCESS_DETACH`
 		/// whose reserved argument is not null says.
