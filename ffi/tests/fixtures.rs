@@ -3737,8 +3737,7 @@ fn web() -> &'static Web {
 			proof.contains("simd128"),
 			"the export's proof of {WEB} lacks {WEB_RUSTFLAGS}, so its module builds unproven"
 		);
-		// Built under the profile, features, and flags its export checked, its leaves are
-		// leaf calls.
+		// Built under the profile, features, and flags its export checked, it is proven.
 		assert!(
 			proven(&built),
 			"the module built as {WEB}'s export checked it is unproven"
@@ -3775,7 +3774,7 @@ fn web() -> &'static Web {
 }
 
 /// Whether a glue build's build script, in its `--message-format=json` output, set
-/// `cfg(rust2_ffi_proven)`, so its leaves make leaf calls.
+/// `cfg(rust2_ffi_proven)`, the check's proof that its leaves are leaves.
 fn proven(built: &Output) -> bool {
 	String::from_utf8_lossy(&built.stdout).lines().any(|line| {
 		let message: serde_json::Value = serde_json::from_str(line).unwrap();
