@@ -21,7 +21,7 @@ use crate::{
 	lock::Lock,
 	manifest::{Manifest, Normalize, Publish, normalize},
 	package::{DeclaredSource, Dependency, DependencyKind, GitReference, Package, PackageId, TargetKind},
-	source::{SourceId, Sources},
+	source::{Directory, Origin, SourceId, Sources},
 };
 
 mod scan;
@@ -678,29 +678,29 @@ impl<'a> Workspace<'a> {
 		Ok(findings)
 	}
 
-	/// A crates.io dependency's `[lib] name`, which only its locked package's unpacked manifest
-	/// in `CARGO_HOME` says; asked only of a dependency whose default name no target uses.
-	/// Other dependencies keep the name `import_name` gave them.
+	/// Only the locked registry package's manifest can tell us its library's actual name.
 	fn renamed_lib(&self, dep: &Dependency, owner: &Package) -> Result<Option<String>> {
 		if dep.rename.is_some() || !matches!(dep.source, DeclaredSource::Registry(_)) {
 			return Ok(None);
 		}
 		let (lock, _, entry) = self.resolve(dep, owner)?;
-		let version = &lock.entries[entry].version;
-		let unpacked = self.cargo_home.as_ref().and_then(|home| {
-			fs::read_dir(home.join("registry/src"))
-				.ok()?
-				.flatten()
-				.find_map(|index| {
-					let manifest = index.path().join(format!("{}-{version}", dep.name)).join("Cargo.toml");
-					fs::read_to_string(manifest).ok()
-				})
-		});
-		let text = unpacked.with_context(|| {
+		let entry = &lock.entries[entry];
+		let version = &entry.version;
+		let source = entry
+			.source
+			.as_deref()
+			.context("locked registry package has no source")?;
+		let home = self.cargo_home.as_deref().context("cannot locate Cargo home")?;
+		let path = match self.sources.origin(home, source)? {
+			Origin::Unpacked(dir) => dir.join(format!("{}-{version}", dep.name)).join("Cargo.toml"),
+			Origin::Directory(dir) => Directory::read(&dir)?.manifest(&dep.name, version, entry.checksum.as_deref())?,
+			Origin::Git(_) => anyhow::bail!("expected a registry package for {}", dep.name),
+		};
+		let text = fs::read_to_string(&path).with_context(|| {
 			format!(
-				"{}: no target uses `{}` by its package's name, and only its library's name, in its \
-				 manifest, decides whether one uses it; run `cargo fetch` to unpack {}-{version}",
+				"{}: reading {} for the library name of `{}`; run `cargo fetch` to unpack {}-{version}",
 				owner.manifest_path.display(),
+				path.display(),
 				dep.toml_name(),
 				dep.name
 			)

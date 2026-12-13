@@ -75,6 +75,15 @@ pub struct TargetConfig {
 impl Config {
 	/// Read every configuration file that applies to `cwd`, then the `CARGO_*` overrides.
 	pub fn load(cwd: &Path) -> Result<Self> {
+		Self::from_table(Self::merged(cwd)?).context("reading Cargo configuration")
+	}
+
+	/// Lint needs package locations even when vango cannot build with the caller's settings.
+	pub fn sources(cwd: &Path) -> Result<Sources> {
+		Self::take_sources(&mut Self::merged(cwd)?).context("reading Cargo sources")
+	}
+
+	fn merged(cwd: &Path) -> Result<Table> {
 		let mut files: Vec<PathBuf> = cwd
 			.ancestors()
 			.flat_map(|dir| [dir.join(".cargo/config.toml"), dir.join(".cargo/config")])
@@ -100,11 +109,23 @@ impl Config {
 			resolve_paths(&mut table, base).with_context(|| format!("in {}", path.display()))?;
 			merge(&mut merged, table);
 		}
-		Self::from_table(merged).context("reading Cargo configuration")
+		Ok(merged)
 	}
 
-	fn from_table(table: Table) -> Result<Self> {
+	fn take_sources(table: &mut Table) -> Result<Sources> {
+		let mut sources = Sources::default();
+		if let Some(value) = table.remove("registries") {
+			Self::registries(&mut sources, value)?;
+		}
+		if let Some(value) = table.remove("source") {
+			Self::source_tables(&mut sources, value)?;
+		}
+		Ok(sources)
+	}
+
+	fn from_table(mut table: Table) -> Result<Self> {
 		let mut config = Self {
+			sources: Self::take_sources(&mut table)?,
 			rustc: "rustc".into(),
 			rustdoc: "rustdoc".into(),
 			..Self::default()
@@ -118,8 +139,6 @@ impl Config {
 				// vango reads `[patch]` from manifests only.
 				"patch" if table_of(value.clone(), &key)?.is_empty() => {}
 				"patch" => bail!("vango does not support `[patch]` in configuration; put it in the root manifest"),
-				"source" => config.source_tables(value)?,
-				"registries" => config.registries(value)?,
 				"unstable" => config.unstable(value)?,
 				key if INERT.contains(&key) => {}
 				key => bail!("vango does not support the `{key}` configuration table"),
@@ -146,14 +165,14 @@ impl Config {
 		Ok(())
 	}
 
-	fn registries(&mut self, value: Value) -> Result<()> {
+	fn registries(sources: &mut Sources, value: Value) -> Result<()> {
 		for (name, registry) in table_of(value, "registries")? {
 			for (key, value) in table_of(registry, &format!("registries.{name}"))? {
 				match key.as_str() {
 					"protocol" if name == "crates-io" => sparse(&string_of(value, "registries.crates-io.protocol")?)?,
 					"index" if name != "crates-io" => {
 						let index = string_of(value, &format!("registries.{name}.index"))?;
-						self.sources.add_registry(name.clone(), index);
+						sources.add_registry(name.clone(), index);
 					}
 					// Credentials change how Cargo fetches, never what it fetches.
 					"token" | "credential-provider" | "secret-key" | "secret-key-subject" => {}
@@ -165,7 +184,7 @@ impl Config {
 	}
 
 	/// `[source.<name>]`: a source's location and the source that replaces it.
-	fn source_tables(&mut self, value: Value) -> Result<()> {
+	fn source_tables(sources: &mut Sources, value: Value) -> Result<()> {
 		for (name, source) in table_of(value, "source")? {
 			let mut source = table_of(source, &format!("source.{name}"))?;
 			let mut take = |key: &str| {
@@ -203,7 +222,7 @@ impl Config {
 			if locations.len() > 1 {
 				bail!("`source.{name}` names more than one location");
 			}
-			self.sources.add_source(&name, locations.pop(), replace_with)?;
+			sources.add_source(&name, locations.pop(), replace_with)?;
 		}
 		Ok(())
 	}
