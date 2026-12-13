@@ -743,14 +743,20 @@ async fn restart_checks_same_size_damage_before_read_or_dedup() {
 		assert_eq!(client.stats().await.unwrap().actions, 3);
 		if dedup {
 			let outputs = vec![artifact("duplicate", Mode::READ_ONLY, vec![1; INLINE])];
-			let result = client.commit(action(hash("d"), outputs)).await;
-			assert!(matches!(result, Err(Error::Corrupt(_))), "{result:?}");
+			client.commit(action(hash("d"), outputs)).await.unwrap();
+			assert_eq!(fs::read(&blob).unwrap(), vec![1; INLINE]);
+			assert!(client.lookup(hash("d")).await.unwrap().is_some());
+			assert!(client.lookup(hash("a")).await.unwrap().is_none());
+			assert!(client.lookup(hash("b")).await.unwrap().is_none());
+			assert!(client.lookup(hash("c")).await.unwrap().is_some());
+			assert_eq!(client.stats().await.unwrap().damaged_blobs, 1);
 		} else {
 			let mut hit = client.lookup(hash("a")).await.unwrap().unwrap();
 			let result = hit.read(0, |_| Ok(())).await;
 			assert!(matches!(result, Err(Error::Corrupt(_))), "{result:?}");
+			drop(hit);
+			assert_only_c_remains(&fixture, &client, shared).await;
 		}
-		assert_only_c_remains(&fixture, &client, shared).await;
 	}
 }
 

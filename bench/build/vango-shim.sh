@@ -43,9 +43,10 @@ build() {
         unset+=(-u "$name")
     done < <(env | grep -oE '^(CARGO|RUSTC|MBX)[^=]*' || true)
     # The shim's compiles run in processes Cargo never waits for, so user and sys leave them out under it.
-    env "${unset[@]}" RUSTC_WRAPPER="$3" XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
-        time -o "$scratch/wall" -f "%e %U %S" \
-        "$cargo" build "${packages[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml"
+    local TIMEFORMAT='%R %U %S'
+    # Keep Cargo diagnostics on stderr while capturing only Bash's timing report.
+    { time env "${unset[@]}" RUSTC_WRAPPER="$3" XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
+        "$cargo" build "${packages[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml" 2>&3; } 3>&2 2>"$scratch/wall"
     read -r wall user sys <"$scratch/wall"
     echo "$1: wall ${wall}s user ${user}s sys ${sys}s"
     # The shim uploads after Cargo returns, so the next build waits for this one's results.

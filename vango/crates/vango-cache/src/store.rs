@@ -276,11 +276,11 @@ impl Store {
 		state: MutexGuard<'a, State>,
 		digest: Digest,
 		size: u64,
-	) -> Result<(MutexGuard<'a, State>, File)> {
+	) -> Result<(MutexGuard<'a, State>, Option<File>)> {
 		let Some(mut file) = open_blob(&self.blob_path(digest), size)? else {
 			let mut state = state;
 			self.invalidate(&mut state, &[digest])?;
-			return Err(Error::Corrupt("damaged blob"));
+			return Ok((state, None));
 		};
 		drop(state);
 		let actual = Hasher::new().update_reader(&mut file)?.finalize();
@@ -291,10 +291,10 @@ impl Store {
 			if state.unverified.contains_key(&digest) {
 				self.invalidate(&mut state, &[digest])?;
 			}
-			return Err(Error::Corrupt("damaged blob"));
+			return Ok((state, None));
 		}
 		state.unverified.remove(&digest);
-		Ok((state, file))
+		Ok((state, Some(file)))
 	}
 
 	/// Report damaged referenced blobs and drop every action using them in one transaction, so a later
@@ -409,15 +409,14 @@ impl Store {
 			Ok(())
 		};
 		check_scope(&state)?;
+		// A failed verification invalidates the old references. A full upload can now repair
+		// the blob. An omitted upload must still own every digest after the last unlock.
 		let mut unlocked = false;
 		for &digest in digests.iter().flatten() {
 			if let Some(&size) = state.unverified.get(&digest) {
 				state = self.verify(state, digest, size)?.0;
 				unlocked = true;
 			}
-		}
-		if unlocked {
-			check_scope(&state)?;
 		}
 		let mut damaged = Vec::new();
 		for (output, digest) in result.outputs.iter().zip(&digests) {
@@ -441,8 +440,8 @@ impl Store {
 		// Unindex a damaged copy before committing, so this commit installs the fresh one. An omitted blob
 		// that is damaged has no fresh copy.
 		self.invalidate(&mut state, &damaged)?;
-		if damaged.iter().any(|digest| omitted.contains(digest)) {
-			return Err(Error::Omitted);
+		if unlocked || !damaged.is_empty() {
+			check_scope(&state)?;
 		}
 		let used = state.tick();
 		let tx = state.db.transaction()?;
@@ -790,6 +789,7 @@ impl Lease {
 				let size = u64::try_from(size).map_err(|_| Error::Corrupt("negative blob size"))?;
 				let file = if state.unverified.contains_key(&digest) {
 					let (state, file) = self.store.verify(state, digest, size)?;
+					let file = file.ok_or(Error::Corrupt("damaged blob"))?;
 					if !state
 						.db
 						.prepare("SELECT 1 FROM actions WHERE scope = ?1 AND key = ?2 AND created = ?3")?

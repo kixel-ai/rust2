@@ -23,7 +23,7 @@ A Linux cold profile on 2026-12-12 took 19.09 s uncached and 42.20 s through the
 | Directory syncs under the index lock | 4.78 |
 | SQLite FULL commits under the index lock | 16.70 |
 
-- Keep socket streaming and the detached uploader. The profile gives little reason to change the commit protocol. A separate SQLite WAL reader for observations and a detached C uploader each missed parity in a first trial. Neither result establishes a regression. Trace scheduling and queue waits on the actual critical path before changing durability or concurrency.
+- Keep socket streaming and the detached uploader. The profile gives little reason to change the commit protocol. A separate SQLite WAL reader for observations and a detached C uploader each missed parity in a first trial. Neither result establishes a regression. The daemon now uses WAL NORMAL and skips per-blob syncs. It verifies recovered blobs at first read or deduplication after every restart.
 - Memoize the probe only for direct toolchain binaries. A rustup proxy can select a different compiler in each worktree. Keep the compiler programs and linker keyed by content. Revalidate any aggregate identity against the effective sysroot, target, tool, and the directory and entry stamps of both compiler and target libraries.
 - Keep traced and untraced keys separate. A persistent success from another process cannot establish that this process can install a filter and inspect a child.
 
