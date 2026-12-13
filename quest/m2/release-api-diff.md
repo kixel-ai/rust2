@@ -21,4 +21,5 @@ Implementation:
 
 ## Related
 
+- [Cache rustdoc HTML runs in vango-shim](/quest/m0/vango-cache/rustdoc.md) - HTML remainder; JSON caching shipped in [kixel-ai/rust2#1660](https://github.com/kixel-ai/rust2/pull/1660)
 - [Watch upstream cargo-semver-checks for new minor and additive lints](/quest/m3/semver-checks-watch.md) - tracks upstream unforked `cargo-semver-checks` parity
