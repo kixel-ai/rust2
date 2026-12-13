@@ -1587,6 +1587,7 @@ printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
 }
 
 /// Every file under `dir`, by path relative to it.
+#[cfg(unix)]
 fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 	let mut files = Vec::new();
 	let mut stack = vec![dir.to_path_buf()];
