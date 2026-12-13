@@ -13,7 +13,7 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`):
 
 Implementation:
 - **Public `rind` corpus (`bench/build/vango.sh`):**
-  - Add a `rind` corpus entry pinning a commit of `https://github.com/kixel-ai/rind` and building/testing it with `--profile test-fast` (using [custom-profiles](/quest/m1/vango/custom-profiles.md)), measuring cold, warm, peer-hub, clippy, and test parity through the fixed parity checker ([vango-bench-parity](/quest/m0/vango-bench-parity.md)).
+  - Add a `rind` corpus entry pinning a commit of `https://github.com/kixel-ai/rind` and building/testing it with `--profile test-fast` (using `vango --profile`), measuring cold, warm, peer-hub, clippy, and test parity through the fixed parity checker ([vango-bench-parity](/quest/m0/vango-bench-parity.md)).
 - **Opt-in local `moq.pro` corpus (`bench/build/vango.sh`):**
   - Because `moq-dev/moq.pro` is private, accept an explicit local checkout path (e.g., `MOQ_PRO_DIR` or `--moq-pro <path>`, failing loudly if selected without a valid checkout) and never clone `moq.pro` in default runs or public CI workflows.
   - Measure `rs/api` (heavy SQLx runtime queries + `axum` + `serde` + `utoipa` build shape) across cold, warm, clippy, and `--no-run` / unit-test parity (skipping DB-requiring integration tests only where the cargo arm skips them identically).
@@ -28,7 +28,6 @@ Implementation:
 ## Required
 
 - [Fix bench/build/vango.sh test parity checker](/quest/m0/vango-bench-parity.md) - ensures reported parity on new corpora is sound
-- [Expose --profile in vango CLI](/quest/m1/vango/custom-profiles.md) - required to run `rind` under `--profile test-fast`
 
 ## Related
 

@@ -296,9 +296,10 @@ inheriting `dev`) share `dev`'s directory, and `bench` `release`'s, so where the
 manifest sets anything of `test`'s, `debug`'s, or `bench`'s own beyond the `inherits`
 cargo gives it, no build in that directory is proven. It also compares `DEBUG`, which the
 crate's debug info sets, and the target's `cfg`s cargo gives it as `CARGO_CFG_*`, less the
-crate's features, debug assertions, and `rust2_ffi_c_abi`, which only marks the glue's
-exports: the check records them as cargo's `rustc` prints
-them under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
+crate's features, debug assertions, `proc_macro`, and `rust2_ffi_c_abi`, which only marks
+the glue's exports: the check records them as cargo's `rustc` prints them for cargo's own
+query, whose crate types drop a target's default `crt-static` as cargo's build scripts see
+it, under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
 unstable `cfg` or target feature, so a stable build of a nightly's export is proven too.
 A `-C target-cpu`, `-C target-feature`, or other `--cfg` the check did not have makes the
 build unproven. So does any `CARGO_PROFILE_<NAME>_OPT_LEVEL`, `_DEBUG`, `_DEBUG_ASSERTIONS`, or
@@ -500,22 +501,22 @@ in the [generation benchmark](../bench/generation/README.md).
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
-  `Send` object handle as a `std_ref`, and each `&str` or `&[u8]` the return borrows too
+  `Send` object handle as a `<T>_ref` or `<T>_mut`, and each `&str` or `&[u8]` the return borrows too
   (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
   and returns a borrow of such an object, a `str`, or a slice as one, lent from those
   arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
-  A `str` crosses as a `std_str_ref`, a `std_ref` whose bytes are UTF-8, so C's types keep a
-  `[u8]` borrow from passing as one; its `bytes` field is the same borrow as a `[u8]`.
-  `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` `std_ref` of an owned
-  handle, `<prefix>_buf_as_ref(buf)` a `std_ref` of an owned buffer's bytes, or any range of
+  Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
+  Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
+  `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.
+  `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` of an owned
+  handle, `<prefix>_buf_as_ref(buf)` a `std_bytes_ref` of an owned buffer's bytes, or any range of
   them, which a `buf_free` or a move into a call ends (a view first takes an owner through
   `<prefix>_buf_copy`), and `<prefix>_str_as_ref(buf)` a `std_str_ref` of them, checked to be
   UTF-8 there, once, aborting where they are not, so no use checks them again; a returned one
   passes back in as is. `<prefix>_ref_bytes` copies a borrowed slice, or a `str`'s `bytes`,
   into a buffer, and each std trait's function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`,
   `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
-  `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free, and with
-  `STD_STATUS_LENT` where a shared borrow, `<T>_as_ref`'s too, is used as `&mut`. A twin
+  `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free. A twin
   returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`
   does, where the borrow is `'static`, naming none, or where a packed struct's getter reads an
   unaligned field out into a temporary; a lent handle's twin exists only where it returns a
@@ -617,7 +618,7 @@ in the [generation benchmark](../bench/generation/README.md).
   [`c/runtime/std.h`](c/runtime/std.h), which the export writes as `include/rust2/std.h` and
   each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
-  `std_ref`, a borrow C holds between calls, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  `std_ref`, the layout of a borrow C holds between calls, `std_bytes_ref`, one of a byte slice, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
   of. So two exports' headers in one translation unit declare each type once, and a
   `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding

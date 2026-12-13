@@ -7,7 +7,7 @@ use std::{
 	fs,
 	path::{Path, PathBuf},
 	process::{Command, Output},
-	sync::{OnceLock, mpsc},
+	sync::mpsc,
 	thread,
 };
 
@@ -16,25 +16,9 @@ use vango_cache::{Client, Config, Daemon, Endpoint, Namespace, Stats};
 
 const SHIM: &str = env!("CARGO_BIN_EXE_vango-shim");
 
-/// `cl.exe` and the variables of its developer shell: `PATH`, `INCLUDE`, `LIB`, and `LIBPATH`.
-fn msvc() -> &'static [String; 5] {
-	static MSVC: OnceLock<[String; 5]> = OnceLock::new();
-	MSVC.get_or_init(|| {
-		let output = Command::new("powershell.exe")
-			.args(["-NoProfile", "-NonInteractive", "-Command"])
-			.arg(include_str!("../../../../ffi/msvc.ps1"))
-			.output()
-			.unwrap();
-		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-		String::from_utf8(output.stdout)
-			.unwrap()
-			.lines()
-			.map(str::to_owned)
-			.collect::<Vec<_>>()
-			.try_into()
-			.expect("MSVC discovery prints the compiler and four variables")
-	})
-}
+#[path = "support/msvc.rs"]
+mod support;
+use support::msvc;
 
 struct Fixture {
 	root: TempDir,
@@ -170,4 +154,59 @@ fn cl_compiles_hit_across_directories_until_a_header_changes() {
 	fixture.compile(&b, &b_out);
 	assert_eq!(fixture.stats().local_hits, 1);
 	assert_ne!(fs::read(b_out.join("value.o")).unwrap(), object);
+}
+
+/// Compare the trampoline's report with the pinned linker's own full diagnostic trace.
+#[test]
+fn link_report_includes_default_libraries_and_explicit_objects() {
+	let [cl, path, include, lib, libpath] = msvc();
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path();
+	let linker = Path::new(cl).with_file_name("link.exe");
+	let command = |program: &Path| {
+		let mut command = Command::new(program);
+		command
+			.current_dir(root)
+			.envs([("PATH", path), ("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
+			.env("VSLANG", "1033");
+		command
+	};
+	fs::write(
+		root.join("main.c"),
+		"#include <stdio.h>\nint main(void) { return puts(\"hello\"); }\n",
+	)
+	.unwrap();
+	let compiled = command(Path::new(cl))
+		.args(["/nologo", "/MD", "/c", "main.c"])
+		.output()
+		.unwrap();
+	assert!(compiled.status.success(), "{compiled:?}");
+	let args = ["/nologo", "main.obj", "/out:main.exe", "/subsystem:console"];
+	let traced = command(&linker).args(args).arg("/VERBOSE").output().unwrap();
+	assert!(traced.status.success(), "{traced:?}");
+	let report = root.join("report");
+	let linked = command(Path::new(SHIM))
+		.args(args)
+		.env("VANGO_SHIM_TRAMPOLINE", SHIM)
+		.env("VANGO_SHIM_LINKER", linker)
+		.env("VANGO_SHIM_LINK_REPORT", &report)
+		.env("VANGO_SHIM_TARGET", "x86_64-pc-windows-msvc")
+		.output()
+		.unwrap();
+	assert!(linked.status.success(), "{linked:?}");
+	let reports: BTreeMap<String, Vec<PathBuf>> = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
+	let inputs = &reports["Inputs"];
+	assert!(inputs.contains(&root.join("main.obj")), "{inputs:?}");
+	let verbose = String::from_utf8(traced.stdout).unwrap();
+	let libraries: Vec<_> = verbose
+		.lines()
+		.filter_map(|line| line.trim().strip_prefix("Searching ")?.strip_suffix(':'))
+		.collect();
+	assert!(!libraries.is_empty(), "{verbose}");
+	for library in libraries {
+		assert!(
+			inputs.iter().any(|path| path == Path::new(library)),
+			"{library} missing from {inputs:?}"
+		);
+	}
 }
