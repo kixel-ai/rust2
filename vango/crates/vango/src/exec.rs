@@ -12,7 +12,7 @@ use std::{
 	time::SystemTime,
 };
 
-use crate::package::TargetKind;
+use crate::package::{CrateType, TargetKind};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Output, Payload};
@@ -863,7 +863,8 @@ fn warned(diagnostics: &[u8]) -> Result<bool> {
 	Ok(DiagnosticPolicy::DenyWarnings.evaluate(diagnostics)? == DiagnosticOutcome::DeniedWarnings)
 }
 
-/// Copy root binaries out of `deps/` to `<profile>/<name>` (and examples to `examples/`), as Cargo does.
+/// Copy root binaries and libraries out of `deps/` to `<profile>/` (examples to `examples/`) under
+/// their unhashed names, as Cargo's uplift does.
 fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 	let session = context.session;
 	for root in &session.graph.roots {
@@ -874,21 +875,41 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 		let dest = &context.layouts.get(unit.kind).dest;
 		let dir = if unit.target.kind.contains(&TargetKind::Example) {
 			dest.join("examples")
-		} else if unit.target.kind.contains(&TargetKind::Bin) {
-			dest.clone()
 		} else {
-			continue;
+			dest.clone()
 		};
-		let Some(exe) = session.toolchain.platform(unit.kind).find_exe(&built[*root].files) else {
-			continue;
-		};
-		fs::create_dir_all(&dir)?;
-		let dest = dir.join(session.toolchain.platform(unit.kind).exe(&unit.target.name));
-		if dest.exists() {
-			fs::remove_file(&dest)?;
+		let platform = session.toolchain.platform(unit.kind);
+		let files = &built[*root].files;
+		let mut copies = Vec::new();
+		if unit.target.crate_types.contains(&CrateType::Bin)
+			&& let Some(exe) = platform.find_exe(files)
+		{
+			copies.push((exe.clone(), platform.exe(&unit.target.name)));
 		}
-		if fs::hard_link(exe, &dest).is_err() {
-			fs::copy(exe, &dest)?;
+		let name = crate_name(unit);
+		let meta = &context.metas[*root];
+		for crate_type in &unit.target.crate_types {
+			for (prefix, suffix) in platform.lib_files(*crate_type) {
+				let hashed = format!("{prefix}{name}-{meta}{suffix}");
+				let from = files
+					.iter()
+					.find(|f| f.file_name().is_some_and(|n| n == hashed.as_str()))
+					.with_context(|| format!("rustc wrote no `{hashed}` for `{}`", unit.target.name))?;
+				copies.push((from.clone(), format!("{prefix}{name}{suffix}")));
+			}
+		}
+		if copies.is_empty() {
+			continue;
+		}
+		fs::create_dir_all(&dir)?;
+		for (from, name) in copies {
+			let dest = dir.join(name);
+			if dest.exists() {
+				fs::remove_file(&dest)?;
+			}
+			if fs::hard_link(&from, &dest).is_err() {
+				fs::copy(&from, &dest)?;
+			}
 		}
 	}
 	Ok(())

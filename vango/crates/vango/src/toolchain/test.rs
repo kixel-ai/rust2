@@ -27,3 +27,42 @@ fn executables_are_named_per_platform() {
 		assert_eq!(platform.find_exe(&files), Some(&files[1]), "{cfg:?}");
 	}
 }
+
+/// Library file names follow Cargo's `TargetInfo::file_types` per platform.
+#[test]
+fn libraries_are_named_per_platform() {
+	use crate::package::CrateType::{self, *};
+	let name = |cfg: &[&str], crate_type: CrateType| -> Vec<String> {
+		platform(cfg)
+			.lib_files(crate_type)
+			.iter()
+			.map(|(prefix, suffix)| format!("{prefix}lib{suffix}"))
+			.collect()
+	};
+	let linux = ["target_os=\"linux\"", "target_arch=\"x86_64\""];
+	let macos = [
+		"target_os=\"macos\"",
+		"target_vendor=\"apple\"",
+		"target_arch=\"aarch64\"",
+	];
+	let msvc = ["target_os=\"windows\"", "target_env=\"msvc\"", "target_arch=\"x86_64\""];
+	let gnu = ["target_os=\"windows\"", "target_env=\"gnu\"", "target_arch=\"x86_64\""];
+	let wasi = ["target_os=\"wasi\"", "target_arch=\"wasm32\""];
+	let cases: [(&[&str], CrateType, &[&str]); 12] = [
+		(&linux, Bin, &[]),
+		(&linux, Lib, &["liblib.rlib"]),
+		(&linux, CDyLib, &["liblib.so"]),
+		(&linux, StaticLib, &["liblib.a"]),
+		(&macos, DyLib, &["liblib.dylib"]),
+		(&macos, StaticLib, &["liblib.a"]),
+		(&msvc, CDyLib, &["lib.dll", "lib.dll.lib"]),
+		(&msvc, StaticLib, &["lib.lib"]),
+		(&gnu, DyLib, &["lib.dll", "liblib.dll.a"]),
+		(&gnu, StaticLib, &["liblib.a"]),
+		(&wasi, CDyLib, &["lib.wasm"]),
+		(&wasi, RLib, &["liblib.rlib"]),
+	];
+	for (cfg, crate_type, names) in cases {
+		assert_eq!(name(cfg, crate_type), names, "{cfg:?} {crate_type:?}");
+	}
+}

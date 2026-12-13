@@ -655,6 +655,51 @@ fn main() {
 	assert!(String::from_utf8_lossy(&output.stderr).contains("Ran compiling lib `dep`"));
 }
 
+/// A root library's outputs land in the profile directory under the names `cargo build` gives them,
+/// on the host and for `--target`.
+#[test]
+fn root_libraries_uplift_like_cargo() {
+	let harness = Harness::new();
+	let manifest = harness.root.join("dep/Cargo.toml");
+	let toml = fs::read_to_string(&manifest).unwrap();
+	// Uplifted outputs only: Cargo's dep-info and lock, and vango's lock, are each tool's own.
+	let listing = |dir: PathBuf| -> Vec<String> {
+		let mut names: Vec<String> = fs::read_dir(&dir)
+			.unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+			.map(|e| e.unwrap())
+			.filter(|e| e.file_type().unwrap().is_file())
+			.map(|e| e.file_name().into_string().unwrap())
+			.filter(|n| !n.starts_with('.') && !n.ends_with(".d"))
+			.collect();
+		names.sort();
+		names
+	};
+	// `dylib` and `cdylib` share a name on most hosts, so each side builds one of them.
+	for (types, target) in [
+		("'rlib','dylib','staticlib'", None),
+		("'rlib','cdylib','staticlib'", Some("wasm32-wasip1")),
+	] {
+		fs::write(&manifest, format!("{toml}\n[lib]\ncrate-type=[{types}]\n")).unwrap();
+		let mut args = vec!["build", "-p", "dep"];
+		args.extend(target.iter().flat_map(|t| ["--target", t]));
+		harness.vango(&args);
+		let cargo = fixture::cargo()
+			.args(&args)
+			.arg("--locked")
+			.current_dir(&harness.root)
+			.output()
+			.unwrap();
+		assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
+		let profile = |base: &str| match target {
+			Some(target) => harness.root.join(base).join(target).join("debug"),
+			None => harness.root.join(base).join("debug"),
+		};
+		let uplifted = listing(profile("target/vango"));
+		assert!(uplifted.iter().any(|n| n.ends_with(".rlib")), "{uplifted:?}");
+		assert_eq!(uplifted, listing(profile("target")), "{types} {target:?}");
+	}
+}
+
 #[test]
 fn lto_with_proc_macro_and_mixed_outputs() {
 	let harness = Harness::new();
