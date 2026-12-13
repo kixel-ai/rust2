@@ -1,6 +1,25 @@
 use api::*;
 
 fn main() {
+	// Kotlin rejects a short array while encoding the last field. Unwind the native
+	// producer at the same conversion and compare what the enclosing call dropped.
+	let held = unwound();
+	let failed = std::panic::catch_unwind(|| {
+		call_batch(|seq| {
+			Ok(Some(PacketBatch {
+				packet: Packet {
+					seq,
+					payload: bytes::Bytes::from_static(&[9]),
+				},
+				parts: vec!["part".into()],
+				tail: vec![1]
+					.try_into()
+					.unwrap_or_else(|short| std::panic::resume_unwind(Box::new(short))),
+			}))
+		})
+	});
+	assert!(failed.is_err());
+	println!("batch unwound {}", unwound() - held);
 	let mut point = Point { x: 3, y: -5 };
 	for fail in [false, true, false] {
 		match return_values(&mut point, fail) {

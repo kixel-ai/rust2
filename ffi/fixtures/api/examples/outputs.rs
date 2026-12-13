@@ -89,4 +89,19 @@ fn main() {
 	);
 	println!("spanned {}", run(spanned(Countdown::new(2, Box::new(3u32..7)))));
 	println!("gauged {}", run(gauged(Countdown::new(2, Needle { level: 3.25f32 }))));
+	let packet = |seq| api::Packet {
+		seq,
+		payload: bytes::Bytes::from_static(b"ab"),
+	};
+	println!("packet {}", api::call_packet(|| packet(1)));
+	let some = api::call_batch(move |seq| {
+		Ok(Some(api::PacketBatch {
+			packet: packet(seq),
+			parts: vec!["a".into(), "bc".into()],
+			tail: [1, 2, 3],
+		}))
+	});
+	let none = api::call_batch(|_| Ok(None));
+	let failed = api::call_batch(|_| Err("oops".into()));
+	println!("batch {some} {none} {failed}");
 }

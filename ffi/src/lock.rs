@@ -292,10 +292,9 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 			breaks.push(Break { span: *span, what });
 		}
 	}
-	// A function whose signature changed reports that; one that kept it reports each future
-	// whose stem, the C names its caller's poll and setter spell, moved.
-	for (key, (ours, _)) in &base.futures {
-		let Some((theirs, span)) = now.futures.get(key).filter(|(theirs, _)| theirs.len() == ours.len()) else {
+	// A function that kept its signature still reports any renamed output slots.
+	for (key, (ours, _)) in &base.slots {
+		let Some((theirs, span)) = now.slots.get(key).filter(|(theirs, _)| theirs.len() == ours.len()) else {
 			continue;
 		};
 		let moved: Vec<String> = (ours.iter().zip(theirs))
@@ -305,10 +304,7 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 		if !moved.is_empty() {
 			breaks.push(Break {
 				span: *span,
-				what: format!(
-					"{key}: the stem of the C names of a future it takes: {}",
-					moved.join(", ")
-				),
+				what: format!("{key}: the stem of an output slot it uses: {}", moved.join(", ")),
 			});
 		}
 	}
@@ -366,11 +362,11 @@ struct Index<'a> {
 	/// Each tuple's struct by its Rust spelling: its C name, and a function that takes or
 	/// returns it.
 	tuples: BTreeMap<String, (String, SourceSpan)>,
-	/// Each function taking a future C implements of a value, by its key: the stem of each
-	/// such future's C names, in the order its signature names them, and its span. Two
+	/// Each function using output slots, by its key, with its span and the stem of
+	/// each slot in the order its signature names them. Two
 	/// outputs a stem spells alike are numbered in the order the export meets them, so one
 	/// may take another's.
-	futures: BTreeMap<String, (Vec<String>, SourceSpan)>,
+	slots: BTreeMap<String, (Vec<String>, SourceSpan)>,
 	/// Whether each object's handle is checked at run time, which gives it `_drop`, and
 	/// before rules 1 gave each call taking it a status.
 	checked: Vec<bool>,
@@ -540,7 +536,7 @@ impl<'a> Index<'a> {
 				let types: Vec<&Type> = f.params.iter().map(|p| &p.ty).chain([&f.ok]).chain(&f.err).collect();
 				(f.span, types)
 			});
-		let futures = (api.functions.iter())
+		let slots = (api.functions.iter())
 			.chain(api.records.iter().flat_map(|r| &r.methods))
 			.chain(api.enums.iter().flat_map(|e| &e.methods))
 			.chain(api.objects.iter().flat_map(|o| &o.methods))
@@ -551,6 +547,10 @@ impl<'a> Index<'a> {
 					crate::ir::each(ty, &mut |ty| {
 						if let Type::ValueFuture(output) = ty {
 							stems.push(abi.output(output));
+						} else if let Type::Closure(closure) = ty
+							&& let Some(output) = abi.closure_output(closure)
+						{
+							stems.push(abi.output(&output));
 						}
 					});
 				}
@@ -580,7 +580,7 @@ impl<'a> Index<'a> {
 			api,
 			entries,
 			tuples,
-			futures,
+			slots,
 			checked: abi.checked.clone(),
 			structs: rust2_swift::structs(abi),
 		}

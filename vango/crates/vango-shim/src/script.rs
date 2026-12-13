@@ -60,6 +60,7 @@ pub fn install(unit: &Unit, code: ExitCode) -> ExitCode {
 			})
 	});
 	if let Err(error) = placed {
+		crate::telemetry::incomplete();
 		eprintln!("vango-shim: running {} uncached: {error}", unit.stem);
 	}
 	code
@@ -206,6 +207,7 @@ fn environments(mut given: Env) -> (Env, Env, Vec<String>) {
 	}
 	let mut interposed = given.clone();
 	let chose = interpose(&mut interposed).unwrap_or_else(|error| {
+		crate::telemetry::incomplete();
 		eprintln!("vango-shim: compiling C uncached: {error}");
 		interposed = given.clone();
 		Vec::new()
@@ -238,7 +240,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		Found::Hit(hit) => match restore(&action, hit).await {
 			Ok(()) => return ExitCode::SUCCESS,
 			Err(error) => {
-				compile::warn(&error);
+				compile::lookup_error(&error);
 				None
 			}
 		},
@@ -256,6 +258,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	};
 	let mut run = command(&real, &env);
 	run.env(cc::REPORT, &report);
+	crate::telemetry::executing();
 	let started = SystemTime::now();
 	let ran = run
 		.stdout(Stdio::piped())
@@ -363,9 +366,11 @@ async fn restore(action: &Action, mut hit: CacheHit) -> vango_cache::Result<()> 
 			}
 		}
 	}
+	let source = hit.source;
 	hit.finish(true).await?;
 	io::Write::write_all(&mut io::stdout(), &stdout)?;
 	io::Write::write_all(&mut io::stderr(), &stderr)?;
+	crate::telemetry::hit(source);
 	Ok(())
 }
 
