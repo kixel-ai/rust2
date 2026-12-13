@@ -36,42 +36,39 @@ class Parsed:
         self.outcomes = []
         self.problems = []
         target = None
+        # Tests parsed since the last summary; a target may print several, as doctests do for compile-fail ones.
         counts = Counter()
+        awaiting = False
         seen = Counter()
         for line in log.splitlines():
             header = HEADER.match(line)
             found = TEST.match(line)
             result = RESULT.match(line)
             if header:
-                self.close(target, counts, None)
+                if awaiting:
+                    self.problems.append(f"{tool}: {target} never printed `test result:`")
                 name = f"doc-tests {header['doc']}" if header["doc"] else header["path"]
                 seen[name] += 1
-                target, counts = f"{name} #{seen[name]}", Counter()
+                target, counts, awaiting = f"{name} #{seen[name]}", Counter(), True
             elif found:
                 if target is None:
                     self.problems.append(f"{tool}: test {found['name']} ran outside any target")
                     target = "?"
                 counts[found["outcome"]] += 1
+                awaiting = True
                 self.outcomes.append(f"{target}\t{found['name']}\t{found['outcome']}")
-            elif result:
-                self.close(target, counts, result)
-                target = None
-        self.close(target, counts, None)
+            elif result and target is not None:
+                reported = (int(result["passed"]), int(result["failed"]), int(result["ignored"]))
+                parsed = (counts["ok"], counts["FAILED"], counts["ignored"])
+                if reported != parsed:
+                    self.problems.append(
+                        f"{tool}: {target} reported {reported} passed/failed/ignored "
+                        f"but its lines parse to {parsed}"
+                    )
+                counts, awaiting = Counter(), False
+        if awaiting:
+            self.problems.append(f"{tool}: {target} never printed `test result:`")
         self.outcomes.sort()
-
-    def close(self, target, counts, result):
-        """End a target: its `test result:` line must exist and count the tests parsed above it."""
-        if target is None:
-            return
-        if result is None:
-            self.problems.append(f"{self.tool}: {target} never printed `test result:`")
-            return
-        reported = (int(result["passed"]), int(result["failed"]), int(result["ignored"]))
-        parsed = (counts["ok"], counts["FAILED"], counts["ignored"])
-        if reported != parsed:
-            self.problems.append(
-                f"{self.tool}: {target} reported {reported} passed/failed/ignored but its lines parse to {parsed}"
-            )
 
     @property
     def failed(self):

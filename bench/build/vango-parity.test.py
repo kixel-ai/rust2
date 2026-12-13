@@ -90,6 +90,21 @@ class ParityTests(unittest.TestCase):
         self.assertFalse(same)
         self.assertIn("cargo: tests/x.rs #1 reported (1, 0, 0) passed/failed/ignored but its lines parse to (0, 0, 0)", out)
 
+    def test_a_target_with_several_summaries_passes(self):
+        two = "\n".join(
+            [
+                "   Doc-tests kio",
+                "running 1 test",
+                "test src/lib.rs - a (line 1) ... ok",
+                "test result: ok. 1 passed; 0 failed; 0 ignored;",
+                "running 1 test",
+                "test src/lib.rs - b (line 2) - compile fail ... ok",
+                "test result: ok. 1 passed; 0 failed; 0 ignored;",
+            ]
+        )
+        same, out = self.check(two, 0, two, 0)
+        self.assertTrue(same, out)
+
     def test_a_test_outside_any_target_fails(self):
         same, out = self.check("test a ... ok", 0, log(*ALL_OK), 0)
         self.assertFalse(same)
