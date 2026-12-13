@@ -140,9 +140,10 @@ if [[ -n $pairs ]]; then
             printf -v "${leg}_cpu" %s "$(awk -v a="$build_cpu" -v b="$daemon_cpu" 'BEGIN {print a + b}')"
         done
         # shellcheck disable=SC2154 # printf -v sets each leg's times.
-        awk -v a="$uncached_wall" -v b="$cold_wall" 'BEGIN {print b/a}' | tee -a "$scratch/wall-ratios"
+        awk -v a="$uncached_wall" -v b="$cold_wall" 'BEGIN {print b/a}' >>"$scratch/wall-ratios"
         # shellcheck disable=SC2154
         awk -v a="$uncached_cpu" -v b="$cold_cpu" 'BEGIN {print b/a}' >>"$scratch/cpu-ratios"
+        echo "pair $pair: wall $(tail -n1 "$scratch/wall-ratios")x CPU $(tail -n1 "$scratch/cpu-ratios")x"
     done
     summary "$scratch/wall-ratios" "wall"
     summary "$scratch/cpu-ratios" "CPU"
