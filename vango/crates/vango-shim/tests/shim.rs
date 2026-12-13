@@ -589,8 +589,7 @@ fn rustdoc_json_restores_in_another_worktree() {
 		}
 		text(&fixture.run(command))
 	};
-	// HTML passes through, since rustdoc merges every crate into its shared files, so only the
-	// dependencies' metadata compiles store results.
+	// Explicit bootstrap keeps this HTML run on stock rustdoc, isolating the metadata compiles.
 	let html = fixture.workspace("html");
 	doc(&html, false);
 	assert!(html.join("target/doc/app/index.html").is_file());
@@ -1203,4 +1202,72 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 	// And one whose file matches hits both.
 	assert_eq!(build("c", "one"), "one\n");
 	assert_eq!(fixture.stats().local_hits - after.local_hits, 2);
+}
+
+#[test]
+fn rustdoc_html_restores_and_merges() {
+	let fixture = Fixture::new();
+	let doc = |name: &str, source: &str, cached: bool, error: Option<&str>| {
+		let ws = fixture.path(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers=['alpha','beta']\nresolver='3'\n",
+		);
+		for (member, code) in [("alpha", source), ("beta", "pub trait Example {}")] {
+			write(
+				&ws.join(member).join("Cargo.toml"),
+				&format!("[package]\nname='{member}'\nversion='1.0.0'\nedition='2024'\n"),
+			);
+			write(&ws.join(member).join("src/lib.rs"), code);
+		}
+		let mut command = if cached {
+			fixture.shim_cargo(&ws)
+		} else {
+			fixture.command(&ws, &env::var("CARGO").unwrap())
+		};
+		let output = command
+			.env_remove("RUSTC_WRAPPER")
+			.env("RUSTDOCFLAGS", "-D warnings")
+			.args(["doc", "--lib"])
+			.args(if error.is_some() {
+				&["-p", "alpha"][..]
+			} else {
+				&["--workspace"]
+			})
+			.output()
+			.unwrap();
+		fixture.client(|client| async move { client.flush().await.map(drop) });
+		assert_eq!(output.status.success(), error.is_none(), "{}", text(&output));
+		if let Some(error) = error {
+			assert!(text(&output).contains(error), "{}", text(&output));
+		}
+		ws.join("target/doc")
+	};
+	let source = "/// Original\npub struct Example;";
+	let stock = doc("stock", source, false, None);
+	let first = doc("first", source, true, None);
+	assert_eq!(fixture.stats().actions, 2);
+	let second = doc("second", source, true, None);
+	assert_eq!(fixture.stats().local_hits, 2);
+	for path in [first, second] {
+		run(Command::new("diff").arg("-qr").arg(&stock).arg(path));
+	}
+	let edited = doc("edited", "/// Edited\npub struct Example;", true, None);
+	assert!(
+		fs::read_to_string(edited.join("alpha/struct.Example.html"))
+			.unwrap()
+			.contains("Edited")
+	);
+	assert_eq!(fixture.stats().actions, 3);
+	let bad = "//! [Missing]\n";
+	doc("bad", bad, true, Some("unresolved link"));
+	let hits = fixture.stats().local_hits;
+	doc("again", bad, true, Some("unresolved link"));
+	assert_eq!(fixture.stats().local_hits, hits + 1);
+	doc(
+		"unstable",
+		"#![cfg_attr(doc, feature(test))]",
+		true,
+		Some("feature `test`"),
+	);
 }
