@@ -6,7 +6,8 @@
 
 ## Plan
 
-The parity check [PR 1699](https://github.com/kixel-ai/rust2/pull/1699) added to `bench/build/vango.sh` caught `trace::test::classifies_what_the_tree_touched` failing in one of two `vango.sh rust2` runs under `vango test` and, in a later run, under `cargo test` (both: `child.wait().unwrap()` at `vango/crates/vango-cache/src/trace/test.rs:41` returned `Os { code: 10, message: "No child processes" }`, ECHILD). So it is an intermittent test or `Trace` bug, not vango's harness.
+[The parity check](https://github.com/kixel-ai/rust2/pull/1699) and [the metadata pipeline benchmark](https://github.com/kixel-ai/rust2/pull/1728) caught intermittent `ECHILD` at `child.wait()` under both Cargo and vango. Linux tracer tests share libtest's child set. In `vango/crates/vango-cache/src/trace/seccomp.rs`, `Trace::finish` assumes all direct children have been waited for and calls `waitpid(-1, ...)` to collect orphans.
 
-- Reproduce by looping `vango test --package=vango-cache trace::` with `-- --test-threads=2` (the failing run had concurrent trace tests; a one-core `taskset` alone makes libtest run one at a time) and the process pinned with `taskset` (never by loading the host), then find what reaps the child: a `waitpid(-1)` in `Trace::finish` (`vango/crates/vango-cache/src/trace/seccomp.rs:244`) collecting another concurrent trace test's child is the first suspect.
-- Fix the root cause with a test that fails before the fix.
+- Reproduce with `vango test --package=vango-cache trace:: -- --test-threads=2` pinned to one core with `taskset`. Confirm which trace reaps the missing child.
+- Add a regression test that overlaps two traces under threaded libtest. Use a handshake to leave one direct child exited but unwaited while the other trace finishes, then collect its status. Check both direct child statuses and orphan collection. Verify the test fails before the fix.
+- If the traces compete for children, give each trace its own test process and leave production tracing unchanged. Verify with both Cargo and vango.

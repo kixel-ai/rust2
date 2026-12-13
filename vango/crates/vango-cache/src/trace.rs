@@ -3,7 +3,7 @@
 //! other platforms trace nothing, and `Trace::probe` says so.
 
 use std::{
-	collections::BTreeSet,
+	collections::HashSet,
 	fs, io,
 	path::{Path, PathBuf},
 };
@@ -42,14 +42,16 @@ impl Trace {
 	}
 }
 
-/// What a traced process tree touched, as absolute paths spelled as the processes named them.
+/// What a traced process tree touched, as absolute paths spelled as the processes named them. A
+/// supervisor inserts a path for every syscall the tree stops in, so these hash rather than compare
+/// paths component by component.
 #[derive(Debug, Default)]
 pub struct Reads {
-	pub(crate) read: BTreeSet<PathBuf>,
-	pub(crate) listed: BTreeSet<PathBuf>,
-	pub(crate) written: BTreeSet<PathBuf>,
+	pub(crate) read: HashSet<PathBuf>,
+	pub(crate) listed: HashSet<PathBuf>,
+	pub(crate) written: HashSet<PathBuf>,
 	/// Directories the tree made, whose contents are its own.
-	pub(crate) created: BTreeSet<PathBuf>,
+	pub(crate) created: HashSet<PathBuf>,
 }
 
 /// A path an action depended on, as it stands now.
@@ -75,13 +77,14 @@ impl Input {
 
 impl Reads {
 	/// Every path the tree read or listed but neither wrote nor created inside a directory it made,
-	/// classified by its state now, after the tree exited. Paths under `/proc`, `/sys`, and `/dev`, and
-	/// paths that are neither files nor directories, are left out.
-	pub fn inputs(&self) -> io::Result<Vec<Input>> {
+	/// classified by its state now, after the tree exited. Paths under `/proc`, `/sys`, `/dev`, and
+	/// `untracked`, and paths that are neither files nor directories, are left out before any is examined.
+	pub fn inputs(&self, untracked: &[PathBuf]) -> io::Result<Vec<Input>> {
 		let own = |path: &Path| {
 			self.written.contains(path)
 				|| path.ancestors().any(|dir| self.created.contains(dir))
 				|| ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root))
+				|| untracked.iter().any(|dir| path.starts_with(dir))
 		};
 		let mut inputs = Vec::new();
 		for path in self.read.iter().filter(|path| !own(path)) {
@@ -102,6 +105,7 @@ impl Reads {
 				Err(error) => return Err(io::Error::new(error.kind(), format!("{}: {error}", path.display()))),
 			}
 		}
+		inputs.sort();
 		Ok(inputs)
 	}
 }

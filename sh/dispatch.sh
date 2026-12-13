@@ -103,24 +103,24 @@ declare -A scope=(
     # xtask's own lint and unit tests, on the stable workspace.
     [xtask]="^(xtask/|$stable)"
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
-    # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
+    # front end. All four build xtask, on the stable workspace's lockfile.
     [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
-    [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
+    [ffi]="^(xtask/|Cargo\.lock$|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(nightly/(ts|driver|extract)/|step/|$nightly)"
+    [ts]="^(xtask/|Cargo\.lock$|nightly/(ts|driver|extract)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
-    [interop]="^(LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [interop]="^(xtask/|Cargo\.lock$|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches. The
-# driver's lanes build xtask, a member of the stable workspace, before their nightly commands.
-stable_modules=' package release vango ir c cpp swift go step xtask driver '
+# nightly lanes build xtask, a member of the stable workspace, before their nightly commands.
+stable_modules=' package release vango ir c cpp swift go step xtask driver ffi interop ts '
 nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -283,7 +283,7 @@ needs check_lint:nixfmt nixfmt '^(flake\.(nix|lock)|bench/build/nix\.nix)$'
 # it evaluates nixpkgs and asks GitHub for quest's release tag.
 needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|sh/check-mise\.py)$'
 check_lint() {
-    local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh)
+    local scripts=(nightly/ts/bench.sh bench/*/*.sh ffi/release/*.sh sh/*.sh)
     actionlint
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"
@@ -375,11 +375,10 @@ test_driver() { just driver test; }
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
 # tests' nightly/target/tmp, so they run beside the tests. Both build rust2-ffi into nightly/target/debug with
 # `cargo build --bin`, the tests from their fixtures, one unit, so neither relinks the binary
-# the other runs. One invocation, so the export both read runs once: moq-c's checkout comes
-# first.
+# the other runs. One invocation, so the export both read runs once.
 test_ffi_exports() {
     "$python" -I ffi/surface/test_surface.py
-    just ffi moq-c '' surface --check
+    just ffi moq-c --check-surface
 }
 # Windows has no pinned Swift: swift.org ships its toolchain only as an installer, which mise's
 # swift backend can't unpack there (`todo!("install from exe")`), and these need swiftc.

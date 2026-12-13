@@ -92,7 +92,7 @@ def loom(exe):
 
 
 def main():
-	# The merge queue's ffi recipes build on the nightly, mbx's Cargo shim ahead of it (ffi/justfile).
+	# xtask's FFI recipes build on the nightly, mbx's Cargo shim ahead of it.
 	nightly = os.environ.get("RUST2_TOOLCHAIN")
 	assert nightly, "run inside the dev shell, which exports RUST2_TOOLCHAIN"
 	shim = os.environ.get("RUST2_CARGO_SHIM")
