@@ -5,7 +5,7 @@ use std::{
 	env, fs,
 	path::{Path, PathBuf},
 	sync::{
-		Arc,
+		Arc, Mutex,
 		atomic::{AtomicBool, Ordering},
 		mpsc,
 	},
@@ -15,6 +15,7 @@ use std::{
 use crate::package::TargetKind;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
+use vango_cache::telemetry::{Lookup, Miss, Outcome, Summary};
 use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Output, Payload};
 
 use crate::{
@@ -51,9 +52,9 @@ pub struct Built {
 pub enum Origin {
 	/// Already in place from an earlier build with the same key and inputs.
 	Fresh,
-	Cache,
+	Cache(Option<vango_cache::Source>),
 	/// Ran locally, spending this much CPU time.
-	Ran(std::time::Duration),
+	Ran(std::time::Duration, Miss),
 	/// Doctests, which build when the tests run.
 	Deferred,
 }
@@ -63,8 +64,8 @@ impl Origin {
 	pub fn label(self) -> &'static str {
 		match self {
 			Origin::Fresh => "Fresh",
-			Origin::Cache => "Cached",
-			Origin::Ran(_) => "Ran",
+			Origin::Cache(_) => "Cached",
+			Origin::Ran(..) => "Ran",
 			Origin::Deferred => "Deferred",
 		}
 	}
@@ -88,6 +89,7 @@ pub struct Outputs {
 pub(crate) struct Ctx<'a> {
 	pub session: &'a Session,
 	pub cache: &'a Cache,
+	summary: Option<&'a Mutex<Summary>>,
 	pub layouts: Layouts,
 	metas: Vec<String>,
 	pub jobserver: jobserver::Client,
@@ -120,10 +122,35 @@ impl Ctx<'_> {
 		}
 		Ok(token)
 	}
+
+	pub fn record(&self, result: Result<Origin, &anyhow::Error>) {
+		let Some(summary) = self.summary else { return };
+		let outcome = match result {
+			Ok(Origin::Fresh) => Outcome::Bypassed,
+			Ok(Origin::Deferred) => return,
+			Ok(Origin::Cache(source)) => Outcome::Hit(source),
+			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(Some(reason)),
+			Err(e) if e.root_cause().is::<Cancelled>() => return,
+			Err(_) => Outcome::Failed,
+		};
+		summary.lock().expect("summary lock poisoned").record(outcome);
+	}
 }
 
 /// Build every unit, in dependency order and up to `session.jobs` at once.
-pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
+pub fn run(session: &Session, common: &crate::Common) -> Result<Outputs> {
+	let summary = Summary::enabled().then(|| Mutex::new(Summary::default()));
+	let result = Cache::connect(common.no_cache, common.socket.as_deref())
+		.and_then(|cache| schedule_graph(session, &cache, summary.as_ref()));
+	if let Some(summary) = summary {
+		let mut summary = summary.into_inner().expect("summary lock poisoned");
+		summary.incomplete |= result.is_err();
+		summary.publish();
+	}
+	result
+}
+
+fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summary>>) -> Result<Outputs> {
 	let target_dir = session
 		.config
 		.target_dir
@@ -166,6 +193,7 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	field(&mut toolchain, session.toolchain.version.as_bytes());
 	field(&mut toolchain, session.toolchain.sysroot.as_os_str().as_encoded_bytes());
 	let context = Ctx {
+		summary,
 		session,
 		cache,
 		metas: metas(session)?,
@@ -185,11 +213,11 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 	}
 	let origins: Vec<Origin> = built.iter().map(|b| b.origin).chain(links).collect();
 	let fresh = origins.iter().filter(|o| **o == Origin::Fresh).count();
-	let cached = origins.iter().filter(|o| **o == Origin::Cache).count();
+	let cached = origins.iter().filter(|o| matches!(o, Origin::Cache(_))).count();
 	let (ran, cpu) = origins
 		.iter()
 		.fold((0, std::time::Duration::ZERO), |(n, cpu), o| match o {
-			Origin::Ran(time) => (n + 1, cpu + *time),
+			Origin::Ran(time, _) => (n + 1, cpu + *time),
 			_ => (n, cpu),
 		});
 	eprintln!(
@@ -259,6 +287,7 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 			}
 			let (index, result) = receiver.recv().expect("a sender is alive");
 			running -= 1;
+			context.record(result.as_ref().map(|b| b.origin));
 			match result {
 				Ok(done) => {
 					built[index] = Some(Arc::new(done));
@@ -427,20 +456,23 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			fs::remove_file(entry.path())?;
 		}
 	}
-	if let Some(restored) = context.cache.fetch(key, &inputs, &out_dir)? {
-		let warned = replay(&restored.diagnostics)?;
-		let files = restored.files;
-		let digest = files_digest(&out_dir, &files)?;
-		Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
-		return Ok(Built {
-			digest,
-			files,
-			script: None,
-			native_dirs,
-			warned,
-			origin: Origin::Cache,
-		});
-	}
+	let reason = match context.cache.fetch(key, &inputs, &out_dir)? {
+		Lookup::Hit(restored) => {
+			let warned = replay(&restored.diagnostics)?;
+			let files = restored.files;
+			let digest = files_digest(&out_dir, &files)?;
+			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
+			return Ok(Built {
+				digest,
+				files,
+				script: None,
+				native_dirs,
+				warned,
+				origin: Origin::Cache(restored.source),
+			});
+		}
+		Lookup::Miss(reason) => reason,
+	};
 
 	let _token = context.token()?;
 	let started = SystemTime::now();
@@ -526,7 +558,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		script: None,
 		native_dirs,
 		warned,
-		origin: Origin::Ran(finished.cpu_time),
+		origin: Origin::Ran(finished.cpu_time, reason),
 	})
 }
 
@@ -567,59 +599,67 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			fs::remove_dir_all(&out_dir)?;
 		}
 		fs::create_dir_all(&out_dir)?;
-		if let Some(restored) = context.cache.fetch(key, &inputs, &out_dir)? {
-			let directives = parse_script(&restored.stdout)?;
-			let files = restored.files;
-			let digest = files_digest(&out_dir, &files)?;
-			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.stdout.clone())?;
-			(restored.stdout, directives, digest, Origin::Cache)
-		} else {
-			// A restore a busy or damaged cache cut short can leave some of the hit's outputs behind.
-			if context.cache.enabled() {
-				fs::remove_dir_all(&out_dir)?;
-				fs::create_dir_all(&out_dir)?;
+		match context.cache.fetch(key, &inputs, &out_dir)? {
+			Lookup::Hit(restored) => {
+				let directives = parse_script(&restored.stdout)?;
+				let files = restored.files;
+				let digest = files_digest(&out_dir, &files)?;
+				Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.stdout.clone())?;
+				(restored.stdout, directives, digest, Origin::Cache(restored.source))
 			}
-			let _token = context.token()?;
-			let started = SystemTime::now();
-			let finished = process::run(&invocation, &context.jobserver, |_| {})?;
-			if !finished.status.success() {
-				bail!(
-					"the build script failed with {}\n--- stdout\n{}\n--- stderr\n{}",
-					finished.status,
-					String::from_utf8_lossy(&finished.stdout),
-					String::from_utf8_lossy(&finished.stderr)
-				);
-			}
-			let directives = parse_script(&finished.stdout)?;
-			let files = walk(&out_dir)?;
-			let digest = files_digest(&out_dir, &files)?;
-			// The file cache has no symlink artifact. Preserve the live tree for consumers.
-			if !files.iter().any(|p| p.is_symlink()) {
-				let mut names = inputs.script(&invocation.cwd, &directives)?;
-				if inputs.embedded(&finished.stdout, &files)? {
-					names.insert("location".into());
+			Lookup::Miss(reason) => {
+				// A restore a busy or damaged cache cut short can leave some of the hit's outputs behind.
+				if context.cache.enabled() {
+					fs::remove_dir_all(&out_dir)?;
+					fs::create_dir_all(&out_dir)?;
 				}
-				if let Some(observed) = inputs.observe(names, started)? {
-					Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stdout.clone())?;
-					if context.cache.enabled() {
-						let mut outputs = file_outputs(&out_dir, &files)?;
-						for (artifact, data) in [
-							(Artifact::Stdout, finished.stdout.clone()),
-							(Artifact::Stderr, finished.stderr),
-						] {
-							outputs.push(Output {
-								artifact,
-								payload: Payload::Bytes {
-									data,
-									mode: vango_cache::Mode::READ_ONLY,
-								},
-							});
+				let _token = context.token()?;
+				let started = SystemTime::now();
+				let finished = process::run(&invocation, &context.jobserver, |_| {})?;
+				if !finished.status.success() {
+					bail!(
+						"the build script failed with {}\n--- stdout\n{}\n--- stderr\n{}",
+						finished.status,
+						String::from_utf8_lossy(&finished.stdout),
+						String::from_utf8_lossy(&finished.stderr)
+					);
+				}
+				let directives = parse_script(&finished.stdout)?;
+				let files = walk(&out_dir)?;
+				let digest = files_digest(&out_dir, &files)?;
+				// The file cache has no symlink artifact. Preserve the live tree for consumers.
+				if !files.iter().any(|p| p.is_symlink()) {
+					let mut names = inputs.script(&invocation.cwd, &directives)?;
+					if inputs.embedded(&finished.stdout, &files)? {
+						names.insert("location".into());
+					}
+					if let Some(observed) = inputs.observe(names, started)? {
+						Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stdout.clone())?;
+						if context.cache.enabled() {
+							let mut outputs = file_outputs(&out_dir, &files)?;
+							for (artifact, data) in [
+								(Artifact::Stdout, finished.stdout.clone()),
+								(Artifact::Stderr, finished.stderr),
+							] {
+								outputs.push(Output {
+									artifact,
+									payload: Payload::Bytes {
+										data,
+										mode: vango_cache::Mode::READ_ONLY,
+									},
+								});
+							}
+							context.cache.commit(key, observed, finished.cpu_time, outputs)?;
 						}
-						context.cache.commit(key, observed, finished.cpu_time, outputs)?;
 					}
 				}
+				(
+					finished.stdout,
+					directives,
+					digest,
+					Origin::Ran(finished.cpu_time, reason),
+				)
 			}
-			(finished.stdout, directives, digest, Origin::Ran(finished.cpu_time))
 		}
 	};
 	if local {

@@ -9,6 +9,7 @@ use std::{
 	sync::Arc,
 };
 
+use vango_cache::telemetry::Lookup;
 use vango_cache::{CacheHit, Claim, Digest, Error, Hasher, Input, InputSet, Producer, Submission};
 
 use crate::{cache::Cache, compile, roots::Roots, state::State};
@@ -231,10 +232,19 @@ pub enum Found {
 
 /// Look an invocation up, and for a cold one, wait on another process already running it.
 pub async fn find(action: &Arc<Action>, cache: &Cache, invocation: Digest, cold: bool) -> Found {
-	match lookup(action, cache, invocation).await {
-		Ok(Some(hit)) => return Found::Hit(hit),
-		Ok(None) => {}
-		Err(error) => compile::warn(&error),
+	let found = cache
+		.find(invocation, async |set| {
+			// An input another worktree read that this one cannot rules out only that observation.
+			Ok(set
+				.matches(|name| action.digest(name))
+				.unwrap_or(false)
+				.then(|| key(invocation, set)))
+		})
+		.await;
+	match found {
+		Ok(Lookup::Hit(hit)) => return Found::Hit(hit),
+		Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
+		Err(error) => compile::lookup_error(&error),
 	}
 	if !cold {
 		return Found::Miss(None);
@@ -258,18 +268,6 @@ pub async fn find(action: &Arc<Action>, cache: &Cache, invocation: Digest, cold:
 			Found::Miss(None)
 		}
 	}
-}
-
-async fn lookup(action: &Action, cache: &Cache, invocation: Digest) -> vango_cache::Result<Option<CacheHit>> {
-	for set in cache.input_sets(invocation).await? {
-		// An input another worktree read that this one cannot rules out only that observation.
-		if set.matches(|name| action.digest(name)).unwrap_or(false)
-			&& let Some(hit) = cache.lookup(key(invocation, &set)).await?
-		{
-			return Ok(Some(hit));
-		}
-	}
-	Ok(None)
 }
 
 /// Store a result, warning when the daemon refuses it. The action already succeeded either way.

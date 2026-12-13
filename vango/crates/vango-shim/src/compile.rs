@@ -17,6 +17,7 @@ use std::{
 	time::{Duration, SystemTime},
 };
 
+use vango_cache::telemetry::Lookup;
 use vango_cache::{
 	Artifact, CacheHit, Claim, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode,
 	Observation, Output, Payload, Reads, Submission, Trace,
@@ -27,7 +28,7 @@ use crate::{
 	cache::Cache,
 	exit, link, native, replace,
 	roots::Roots,
-	rustc::{Call, Keying, Tool, Unit},
+	rustc::{self, Call, Keying, Tool, Unit},
 	script,
 	state::State,
 	which,
@@ -58,11 +59,38 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 	}
 }
 
+/// Only suppress known compiler queries. Some print modes, including link-args and
+/// native-static-libs, run the compiler and can write artifacts.
+fn query(args: &[OsString]) -> bool {
+	let mut args = args.iter();
+	while let Some(arg) = args.next() {
+		let Some(arg) = arg.to_str() else { continue };
+		if matches!(arg, "-V" | "-vV" | "--version" | "-h" | "--help") || rustc::split(arg, "--explain").is_some() {
+			return true;
+		}
+		if let Some(value) = rustc::split(arg, "--print") {
+			let value = value.or_else(|| args.next()?.to_str());
+			if let Some(mode) = value.and_then(|value| value.split('=').next())
+				&& !matches!(mode, "link-args" | "native-static-libs")
+			{
+				return true;
+			}
+		}
+	}
+	false
+}
+
 pub fn run(call: Call) -> ExitCode {
 	let build_out = env::var_os("OUT_DIR").map(PathBuf::from);
 	let unit = match Unit::plan(&call.args, build_out.as_deref()) {
 		Ok(unit) => unit,
-		Err(_) => return replace(command(&call)),
+		Err(_) => {
+			// Cargo asks for the compiler version and target information before scheduling units.
+			if query(&call.args) {
+				crate::telemetry::probe();
+			}
+			return replace(command(&call));
+		}
 	};
 	// A workspace wrapper other than clippy may write files of its own, as rust2's drivers do, so only
 	// clippy's results are known to be whole.
@@ -100,6 +128,7 @@ pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
 /// Run a unit without the cache. A build script still gets its trampoline, so its run and the C compiles
 /// it starts are served even where its own compile is not.
 fn uncached(call: &Call, unit: &Unit) -> ExitCode {
+	crate::telemetry::bypass();
 	if !script::builds_script(unit) {
 		return replace(command(call));
 	}
@@ -405,7 +434,13 @@ impl<'a> Session<'a> {
 		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
-		let traced = Trace::probe().is_ok();
+		let traced = Trace::probe()
+			.inspect_err(|error| {
+				if error.kind() != io::ErrorKind::Unsupported {
+					crate::telemetry::incomplete();
+				}
+			})
+			.is_ok();
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
 		if linker.is_some() && target.ends_with("-msvc") {
@@ -621,6 +656,7 @@ impl<'a> Session<'a> {
 		// before the shim detaches.
 		let code = script::install(self.unit, code);
 		if !uploads.is_empty() {
+			crate::telemetry::finish(code);
 			background.detach(&self.resolver.state.dir().join("background.log"));
 			while let Some(upload) = uploads.join_next().await {
 				match upload.unwrap_or_else(|error| Err(error.into())) {
@@ -645,12 +681,12 @@ impl<'a> Session<'a> {
 			}
 		};
 		match self.find(&cache).await {
-			Ok(Some(hit)) => match self.restore(hit).await {
+			Ok(Lookup::Hit(hit)) => match self.restore(hit).await {
 				Ok(()) => return Some(ExitCode::SUCCESS),
-				Err(error) => warn(&error),
+				Err(error) => lookup_error(&error),
 			},
-			Ok(None) => {}
-			Err(error) => warn(&error),
+			Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
+			Err(error) => lookup_error(&error),
 		}
 		let claim = if self.cold {
 			cache.claim(self.invocation).await.unwrap_or_else(|error| {
@@ -666,7 +702,7 @@ impl<'a> Session<'a> {
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
 						Ok(()) => return Some(ExitCode::SUCCESS),
-						Err(error) => warn(&error),
+						Err(error) => lookup_error(&error),
 					},
 					Ok(None) => {}
 					Err(error) => warn(&error),
@@ -694,6 +730,7 @@ impl<'a> Session<'a> {
 				return None;
 			}
 		};
+		crate::telemetry::executing();
 		let compiled = match launch.run() {
 			Ok(Some(compiled)) => compiled,
 			Ok(None) => return None,
@@ -750,20 +787,19 @@ impl<'a> Session<'a> {
 	}
 
 	/// The first recent observation whose inputs this worktree still has, and its stored result.
-	async fn find(&self, cache: &Cache) -> vango_cache::Result<Option<CacheHit>> {
-		for set in cache.input_sets(self.invocation).await? {
-			let resolver = self.resolver.clone();
-			let candidate = set.clone();
-			// An input another worktree read that this one cannot, such as a path that is a directory here,
-			// rules out only that observation.
-			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
-				.await?
-				.unwrap_or(false);
-			if matches && let Some(hit) = cache.lookup(native::key(self.invocation, &set)).await? {
-				return Ok(Some(hit));
-			}
-		}
-		Ok(None)
+	async fn find(&self, cache: &Cache) -> vango_cache::Result<Lookup<CacheHit>> {
+		cache
+			.find(self.invocation, async |set| {
+				let resolver = self.resolver.clone();
+				let candidate = set.clone();
+				// An input another worktree read that this one cannot, such as a path that is a directory here,
+				// rules out only that observation.
+				let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
+					.await?
+					.unwrap_or(false);
+				Ok(matches.then(|| native::key(self.invocation, set)))
+			})
+			.await
 	}
 
 	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
@@ -794,9 +830,11 @@ impl<'a> Session<'a> {
 				}
 			}
 		}
+		let source = hit.source;
 		hit.finish(true).await?;
 		io::stdout().write_all(&stdout)?;
 		io::stderr().write_all(&stderr)?;
+		crate::telemetry::hit(source);
 		Ok(())
 	}
 
@@ -1245,6 +1283,12 @@ pub fn tee(
 			kept.extend_from_slice(&buffer[..count]);
 		}
 	})
+}
+
+/// Only lookups and restores explain why an action ran. Claims and seeds are independent.
+pub fn lookup_error(error: &Error) {
+	crate::telemetry::error(error);
+	warn(error);
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
