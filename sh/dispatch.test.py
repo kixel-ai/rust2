@@ -555,14 +555,16 @@ class LaneTests(unittest.TestCase):
         self.bin = self.repo / "bin"
         self.host("Linux x86_64")
         self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
-        # The commands and variables ffi's tests need, met whatever the host lacks, so only
-        # what a test declares is refused.
+        # The commands, variables, and namespaces the tests need, met whatever the host lacks,
+        # so only what a test declares is refused.
         for line in DISPATCH.read_text().splitlines():
-            if not line.startswith("needs test_ffi:"):
+            if not line.startswith("needs test_") or ":" not in line.split()[1]:
                 continue
             need = line.split()[2]
             if need.startswith("env="):
                 self.env[need.removeprefix("env=")] = "set"
+            elif need == "userns":
+                self.write("bin/unshare", "#!/usr/bin/env bash\n")
             elif not need.startswith("'host="):
                 self.write(f"bin/{need}", "#!/usr/bin/env bash\n")
 
@@ -703,6 +705,18 @@ class LaneTests(unittest.TestCase):
                 result = self.dispatch("test", "--only=driver")
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertEqual(self.refusals(result), refusals)
+
+    def test_a_denied_user_namespace_refuses_what_needs_it(self):
+        self.write("bin/unshare", "#!/usr/bin/env bash\nexit 1\n")
+        result = self.dispatch("refused", "test_vango")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "trace::test::mounted_reads_and_directory_descriptors_name_the_host\t"
+            "needs unprivileged user namespaces, which this host denies\n",
+            result.stdout,
+        )
+        self.write("bin/unshare", "#!/usr/bin/env bash\n")
+        self.assertEqual(self.dispatch("refused", "test_vango").stdout, "")
 
     def test_a_refusal_after_a_failed_module_is_still_named(self):
         # The lint fails at its first step, so the run ends before ffi's lanes start.
