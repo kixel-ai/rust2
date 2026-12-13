@@ -7,7 +7,9 @@ pub fn encode<T: Debug>(value: T) -> String {
 	format!("{value:?}")
 }
 
-/// Each type compiles its state machine again.
+/// Each type compiles its state machine again, which holds the value across its await.
 pub async fn fetch<T: Default>() -> T {
-	T::default()
+	let value = T::default();
+	std::future::ready(()).await;
+	value
 }

@@ -25,7 +25,10 @@ fn cargo_env(cmd: &mut Command, name: &str) {
 
 fn profile(name: &str, args: &[&str]) -> Output {
 	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
-	cmd.arg("--manifest-path").arg(fixture().join("Cargo.toml")).arg("--profile").args(args);
+	cmd.arg("--manifest-path")
+		.arg(fixture().join("Cargo.toml"))
+		.arg("--profile")
+		.args(args);
 	cargo_env(&mut cmd, name);
 	let output = cmd.output().unwrap();
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -54,22 +57,41 @@ fn ranks_instantiations() {
 	assert_eq!(encode["instances"], 4);
 	assert_eq!(encode["hint"], "generic_boundary");
 	// Only the binary compiles it: the library has no use of it.
-	let by: Vec<_> = encode["instantiated_by"].as_array().unwrap().iter().map(|t| (t["crate"].clone(), t["instances"].clone())).collect();
+	let by: Vec<_> = encode["instantiated_by"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|t| (t["crate"].clone(), t["instances"].clone()))
+		.collect();
 	assert_eq!(by, [("app".into(), 4.into())]);
-	let sites: Vec<_> = encode["sites"].as_array().unwrap().iter().map(|s| s["span"].as_str().unwrap().to_owned()).collect();
+	let sites: Vec<_> = encode["sites"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|s| s["span"].as_str().unwrap().to_owned())
+		.collect();
 	let mut sorted = sites.clone();
 	sorted.sort();
 	assert_eq!(
 		sorted,
-		["app/src/main.rs:10:10", "app/src/main.rs:11:10", "app/src/main.rs:12:10", "app/src/main.rs:9:10"]
+		[
+			"app/src/main.rs:10:13",
+			"app/src/main.rs:11:13",
+			"app/src/main.rs:12:13",
+			"app/src/main.rs:9:13"
+		]
 	);
-	assert_eq!(encode["statements"].as_u64().unwrap() % 4, 0, "four instances of one body");
+	assert_eq!(
+		encode["statements"].as_u64().unwrap() % 4,
+		0,
+		"four instances of one body"
+	);
 
 	let fetch = function(&report, "codec::fetch::{closure#0}");
 	assert_eq!(fetch["kind"], "async");
 	assert_eq!(fetch["instances"], 2);
 	assert_eq!(fetch["hint"], "unboxed_async_boundary");
-	// A `String` result, three words, outweighs the `u8`'s state machine.
+	// The largest is the `String` instance's, which holds its three words across the await.
 	assert!(fetch["state_bytes"].as_u64().unwrap() >= 24, "{fetch:#}");
 
 	// The binary's own generic function, instantiated at two places, crosses no crate.
@@ -79,7 +101,12 @@ fn ranks_instantiations() {
 	assert!(block_on.get("hint").is_none(), "{block_on:#}");
 	assert_eq!(block_on["sites"].as_array().unwrap().len(), 2);
 
-	let crates: Vec<_> = report["crates"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+	let crates: Vec<_> = report["crates"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|c| c["name"].as_str().unwrap())
+		.collect();
 	assert_eq!(crates, ["app", "codec"]);
 }
 
@@ -88,7 +115,12 @@ fn ranks_instantiations() {
 #[test]
 fn matches_rustc_mono_items() {
 	let report = json("rustc");
-	let app = report["crates"].as_array().unwrap().iter().find(|c| c["name"] == "app").unwrap();
+	let app = report["crates"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|c| c["name"] == "app")
+		.unwrap();
 
 	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 	cmd.args(["rustc", "-p", "app", "--manifest-path"])
@@ -104,7 +136,11 @@ fn matches_rustc_mono_items() {
 	assert_eq!(app["instances"].as_u64().unwrap(), fns.len() as u64, "{stdout}");
 	let count = |prefix: &str| fns.iter().filter(|f| f.starts_with(prefix)).count();
 	assert_eq!(count("codec::encode::<"), 4, "{stdout}");
-	assert_eq!(count("codec::fetch::<"), 2, "{stdout}");
+	let fetch = fns
+		.iter()
+		.filter(|f| f.starts_with("codec::fetch::<") && f.contains(">::{closure#0} "))
+		.count();
+	assert_eq!(fetch, 2, "{stdout}");
 }
 
 /// The text report names each table and the top function's hint, and a repeated run, which
@@ -112,12 +148,19 @@ fn matches_rustc_mono_items() {
 #[test]
 fn text_replays() {
 	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
-	cmd.arg("--manifest-path").arg(fixture().join("Cargo.toml")).arg("--profile");
+	cmd.arg("--manifest-path")
+		.arg(fixture().join("Cargo.toml"))
+		.arg("--profile");
 	cargo_env(&mut cmd, "text");
 	let first = cmd.output().unwrap();
 	assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
 	let text = String::from_utf8(first.stdout).unwrap();
-	for heading in ["# profiled crates", "# defining crates", "# generic functions", "# async state machines"] {
+	for heading in [
+		"# profiled crates",
+		"# defining crates",
+		"# generic functions",
+		"# async state machines",
+	] {
 		assert!(text.contains(heading), "{text}");
 	}
 	assert!(
@@ -127,7 +170,10 @@ fn text_replays() {
 	);
 	// Again, without emptying the target directory.
 	let mut again = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
-	again.arg("--manifest-path").arg(fixture().join("Cargo.toml")).arg("--profile");
+	again
+		.arg("--manifest-path")
+		.arg(fixture().join("Cargo.toml"))
+		.arg("--profile");
 	let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
 	again
 		.env("CARGO_TARGET_DIR", tmp.join("profile-text"))
@@ -141,7 +187,10 @@ fn text_replays() {
 
 #[test]
 fn json_needs_profile() {
-	let output = Command::new(env!("CARGO_BIN_EXE_rust2-lite")).arg("--json").output().unwrap();
+	let output = Command::new(env!("CARGO_BIN_EXE_rust2-lite"))
+		.arg("--json")
+		.output()
+		.unwrap();
 	assert!(!output.status.success());
 	assert!(String::from_utf8_lossy(&output.stderr).contains("--json needs --profile"));
 }

@@ -49,6 +49,17 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 			Some("profile") => Mode::Profile,
 			_ => return Err(format!("{KEY} is malformed: {key}")),
 		};
+		// A dependency's metadata, as `cargo check` writes it, holds no MIR of its generic
+		// functions, which a profile instantiates. Every crate goes through the driver then,
+		// in a target directory of the profile's own, whose crates all hold it.
+		if mode == Mode::Profile && args.iter().any(|a| a == "--crate-name") {
+			added.push("-Zalways-encode-mir".into());
+			// Cargo caps the lints of a crate outside the workspace and its path dependencies,
+			// which only the cache in `RUSTC_WRAPPER`, if any, compiles.
+			if args.iter().any(|a| a == "--cap-lints") && std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none() {
+				return Ok(None);
+			}
+		}
 		// Never tests, harnessless ones (`--cfg test`) included, or build scripts.
 		let test = args.iter().any(|a| a == "--test") || args.windows(2).any(|w| w[0] == "--cfg" && w[1] == "test");
 		let build_script = args

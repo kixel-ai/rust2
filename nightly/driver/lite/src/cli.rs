@@ -14,7 +14,8 @@ use rust2_driver::cargo::Wrap;
 use crate::job::{KEY, Mode};
 use crate::profile::{Crate, NOTE, Report};
 
-const USAGE: &str = "usage: rust2-lite [--deny-async | --profile [--json]] [--manifest-path <Cargo.toml>] [-- <cargo args>]
+const USAGE: &str =
+	"usage: rust2-lite [--deny-async | --profile [--json]] [--manifest-path <Cargo.toml>] [-- <cargo args>]
 
 Checks the selected packages' crates against rust-lite's compile-CPU rules, as rustc
 lints, each a `rust_lite::` lint at deny level with a source span. Test targets are not
@@ -137,9 +138,15 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		return Ok(ExitCode::SUCCESS);
 	};
 	let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
-	let target_dir = rust2_driver::cargo::target_dir("rust2-lite", args.manifest.as_deref())?;
+	// A profile compiles every crate through the driver, with more MIR than a check's, in a
+	// target directory of its own.
+	let (tool, wrap) = match args.mode {
+		Mode::Profile => ("rust2-lite-profile", Wrap::All),
+		Mode::Boundary | Mode::DenyAsync => ("rust2-lite", Wrap::Workspace),
+	};
+	let target_dir = rust2_driver::cargo::target_dir(tool, args.manifest.as_deref())?;
 	let mut cmd = rust2_driver::cargo::command();
-	Wrap::Workspace.apply(&mut cmd, &exe);
+	wrap.apply(&mut cmd, &exe);
 	// Cargo reruns a crate's lint when the key changes, as the wrapper declares it rustc read
 	// it: a new mode, a new build of this binary, whose rules may differ, or a new selection,
 	// which decides whether a member is linted at all.
@@ -192,7 +199,11 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		if let Some(profile) = diagnostic["message"].as_str().and_then(|m| m.strip_prefix(NOTE)) {
 			let profile: Crate =
 				serde_json::from_str(profile).map_err(|err| format!("reading a crate's profile: {err}: {line}"))?;
-			let unit = (message["package_id"].to_string(), message["target"]["name"].to_string(), message["target"]["kind"].to_string());
+			let unit = (
+				message["package_id"].to_string(),
+				message["target"]["name"].to_string(),
+				message["target"]["kind"].to_string(),
+			);
 			profiles.insert(unit, profile);
 			continue;
 		}

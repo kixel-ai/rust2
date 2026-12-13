@@ -7,11 +7,11 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
-use rustc_middle::mir::TerminatorKind;
-use rustc_middle::mono::MonoItem;
-use rustc_middle::ty::{self, Instance, InstanceKind, TyCtxt, TypingEnv};
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
+use rustc_middle::mir::TerminatorKind;
+use rustc_middle::mono::MonoItem;
+use rustc_middle::ty::{self, Instance, InstanceKind, ShimKind, TyCtxt, TypingEnv};
 use rustc_span::Span;
 use serde::{Deserialize, Serialize};
 
@@ -57,7 +57,9 @@ pub(crate) struct Item {
 pub(crate) enum Kind {
 	Fn,
 	/// An `async` body's state machine, its `poll`, with the largest instance's size.
-	Async { state_bytes: u64 },
+	Async {
+		state_bytes: u64,
+	},
 }
 
 /// A crate's calls at one place of one generic function.
@@ -99,9 +101,12 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 			.map(|block| block.statements.len() as u64 + 1)
 			.sum::<u64>();
 		let state_bytes = match tcx.coroutine_kind(def_id) {
-			Some(kind) if kind.is_async() => {
+			Some(kind) if kind.is_async_desugaring() => {
 				let ty = instance.instantiate_mir_and_normalize_erasing_regions(tcx, env, tcx.type_of(def_id));
-				Some(tcx.layout_of(env.as_query_input(ty)).map_or(0, |layout| layout.size.bytes()))
+				Some(
+					tcx.layout_of(env.as_query_input(ty))
+						.map_or(0, |layout| layout.size.bytes()),
+				)
 			}
 			_ => None,
 		};
@@ -130,7 +135,7 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 		}
 		for block in body.basic_blocks.iter() {
 			let terminator = block.terminator();
-			let TerminatorKind::Call { func, .. } | TerminatorKind::TailCall { func, .. } = &terminator.kind else {
+			let (TerminatorKind::Call { func, .. } | TerminatorKind::TailCall { func, .. }) = &terminator.kind else {
 				continue;
 			};
 			let ty = instance.instantiate_mir_and_normalize_erasing_regions(
@@ -139,6 +144,9 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 				ty::EarlyBinder::bind(tcx, func.ty(body, tcx)),
 			);
 			let ty::FnDef(callee, args) = *ty.kind() else {
+				continue;
+			};
+			let Some(args) = args.no_bound_vars() else {
 				continue;
 			};
 			if !matches!(tcx.def_kind(callee), DefKind::Fn | DefKind::AssocFn) {
@@ -158,7 +166,11 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 	items.sort_by(|a, b| (&a.path, &a.span).cmp(&(&b.path, &b.span)));
 	let mut sites: Vec<Site> = sites
 		.into_iter()
-		.map(|((callee, span), instances)| Site { callee, span, instances })
+		.map(|((callee, span), instances)| Site {
+			callee,
+			span,
+			instances,
+		})
 		.collect();
 	sites.sort_by(|a, b| (&a.callee, &a.span).cmp(&(&b.callee, &b.span)));
 	Crate {
@@ -173,9 +185,7 @@ fn path(tcx: TyCtxt<'_>, def: InstanceKind<'_>) -> String {
 	let path = tcx.def_path_str(def.def_id());
 	match def {
 		InstanceKind::Item(_) => path,
-		InstanceKind::DropGlue(..) | InstanceKind::AsyncDropGlue(..) | InstanceKind::AsyncDropGlueCtorShim(..) => {
-			format!("{path} (drop glue)")
-		}
+		InstanceKind::Shim(ShimKind::DropGlue(..) | ShimKind::AsyncDropGlueCtor(..)) => format!("{path} (drop glue)"),
 		_ => format!("{path} (shim)"),
 	}
 }
@@ -302,7 +312,8 @@ impl Report {
 				function.instances += item.instances;
 				function.blocks += item.blocks;
 				function.statements += item.statements;
-				if let (Kind::Async { state_bytes: max }, Kind::Async { state_bytes }) = (&mut function.kind, item.kind) {
+				if let (Kind::Async { state_bytes: max }, Kind::Async { state_bytes }) = (&mut function.kind, item.kind)
+				{
 					*max = (*max).max(state_bytes);
 				}
 				function.instantiated_by.push(share);
@@ -310,10 +321,11 @@ impl Report {
 			totals.push(total);
 		}
 		let mut functions: Vec<Function> = functions.into_values().collect();
-		let by_path: HashMap<&str, Vec<usize>> = functions.iter().enumerate().fold(HashMap::new(), |mut map, (i, f)| {
-			map.entry(f.path.as_str()).or_insert_with(Vec::new).push(i);
-			map
-		});
+		let by_path: HashMap<&str, Vec<usize>> =
+			functions.iter().enumerate().fold(HashMap::new(), |mut map, (i, f)| {
+				map.entry(f.path.as_str()).or_insert_with(Vec::new).push(i);
+				map
+			});
 		let mut sites: Vec<(usize, Site)> = Vec::new();
 		for krate in crates {
 			for site in &krate.sites {
@@ -327,8 +339,12 @@ impl Report {
 			functions[i].sites.push(site);
 		}
 		for function in &mut functions {
-			function.instantiated_by.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.krate.cmp(&b.krate)));
-			function.sites.sort_by(|a, b| b.instances.cmp(&a.instances).then(a.span.cmp(&b.span)));
+			function
+				.instantiated_by
+				.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.krate.cmp(&b.krate)));
+			function
+				.sites
+				.sort_by(|a, b| b.instances.cmp(&a.instances).then(a.span.cmp(&b.span)));
 			function.hint = hint(function, &profiled);
 		}
 		functions.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.path.cmp(&b.path)));
@@ -347,9 +363,16 @@ impl Report {
 		let mut out = String::new();
 		let _ = writeln!(out, "# profiled crates: statements (generic and async), instances");
 		for c in self.crates.iter().take(TOP) {
-			let _ = writeln!(out, "{} ({}) {} {}", c.statements, c.generic_statements, c.instances, c.name);
+			let _ = writeln!(
+				out,
+				"{} ({}) {} {}",
+				c.statements, c.generic_statements, c.instances, c.name
+			);
 		}
-		let _ = writeln!(out, "\n# defining crates of generic and async code: statements, instances");
+		let _ = writeln!(
+			out,
+			"\n# defining crates of generic and async code: statements, instances"
+		);
 		for d in self.defining.iter().take(TOP) {
 			let _ = writeln!(out, "{} {} {}", d.statements, d.instances, d.krate);
 		}
@@ -358,7 +381,10 @@ impl Report {
 		for f in generic.take(TOP) {
 			function(&mut out, f, None);
 		}
-		let _ = writeln!(out, "\n# async state machines: statements, instances, largest state, path, defined at");
+		let _ = writeln!(
+			out,
+			"\n# async state machines: statements, instances, largest state, path, defined at"
+		);
 		let async_bodies = self.functions.iter().filter_map(|f| match f.kind {
 			Kind::Async { state_bytes } => Some((f, state_bytes)),
 			Kind::Fn => None,
