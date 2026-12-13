@@ -2030,9 +2030,10 @@ impl<'a> Abi<'a> {
 			})
 			.collect();
 		// A borrow it returns is a `std_ref` where it borrows from arguments and each is one,
-		// whose lender it names; a `'static` borrow names none, so it crosses as before. So
-		// does a packed struct's unaligned field, which its getter reads out into a temporary
-		// no borrow outlives.
+		// whose lender it names, or from `'static`, which names none: an object's, as no
+		// handle would stand for it, but not a `str`'s or a slice's, which crosses as before
+		// unless an argument lends it. So does a packed struct's unaligned field, which its
+		// getter reads out into a temporary no borrow outlives.
 		let unaligned = matches!(
 			function.access,
 			Access::Field {
@@ -2047,11 +2048,14 @@ impl<'a> Abi<'a> {
 				crate::ir::Arg::Receiver => receiver.is_some(),
 				crate::ir::Arg::Param(n) => params[*n].is_some(),
 				crate::ir::Arg::Unpassed => false,
+				crate::ir::Arg::Static => true,
 			});
 		let returns = match &function.ok {
 			Type::Ref(m, inner) if lent => match **inner {
 				Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
-				Type::Str | Type::Slice => Some((*m, Lent::Bytes)),
+				Type::Str | Type::Slice if !function.lenders.contains(&crate::ir::Arg::Static) => {
+					Some((*m, Lent::Bytes))
+				}
 				_ => None,
 			},
 			_ => None,

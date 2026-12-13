@@ -597,6 +597,18 @@ static int refs(void) {
 	failed |= expect("a borrow of a slice of an owned buffer", status, 0);
 	api_buf_free(whole);
 
+	/* A 'static borrow of an object names no lender, so it outlives any value it was read
+	 * through, as a dock outlives its folio. */
+	std_ref iliad = api_classic_ref(&status);
+	print_ref("classic ", api_Book_title_ref(iliad, &status), "");
+	printf(" %u\n", api_Book_pages_ref(iliad, &status));
+	api_Folio *folio = api_Folio_new(1, str("folio"));
+	std_ref dock = api_Folio_dock_get_ref(api_Folio_as_ref(folio), &status);
+	api_Folio_free(folio);
+	bool docked = api_Hasp_set_ref(dock, &status);
+	printf("dock %s %s\n", docked ? "true" : "false", api_Hasp_set_ref(dock, &status) ? "true" : "false");
+	failed |= expect("a 'static borrow past the value it was read through", status, 0);
+
 	status = 0;
 	api_Shelf_free(shelf);
 	DISCARD(api_Book_pages_ref(over, &status));

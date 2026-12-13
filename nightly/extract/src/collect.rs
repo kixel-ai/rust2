@@ -3232,8 +3232,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 						// What it reads from a field it holds is lent from its receiver; what it
 						// reads through a reference the field holds is that reference's, which
 						// outlives the receiver, as every lifetime an object holds is `'static`.
-						if assigned && borrows(&getter.ok) {
-							getter.lenders = vec![Arg::Receiver];
+						if borrows(&getter.ok) {
+							getter.lenders = vec![if assigned { Arg::Receiver } else { Arg::Static }];
 						}
 						accessors.push(getter);
 					}
@@ -4213,8 +4213,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 			collect = true;
 		}
 		// The arguments what it returns borrows from: those whose borrows outlive a lifetime it
-		// names, which rustc's region constraints relate, but `'static` and an instance's.
-		let lenders = match future {
+		// names, which rustc's region constraints relate, but `'static` and an instance's; and
+		// `'static` itself, for a borrow of `'static`, of a lifetime the export names `'static`,
+		// or of one no argument lends, which a caller may take as `'static`.
+		let mut lenders: Vec<Arg> = match future {
 			true => Vec::new(),
 			false => {
 				let returned = match unbound.output().kind() {
@@ -4243,6 +4245,17 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// A lent handle stands for a borrow of its receiver alone, which a lifetime outliving the
 		// return's, as `other: &'b T` with `'b: 'a` does, would widen.
 		let lendable = lendable && lenders == [Arg::Receiver];
+		if !future {
+			let returned = match unbound.output().kind() {
+				ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+				_ => unbound.output(),
+			};
+			let lent = self.lifetimes(returned).1;
+			let forever = |r: &ty::Region<'tcx>| statics.contains(r) || matches!(r.kind(), ty::ReErased);
+			if lent.iter().any(forever) || (!lent.is_empty() && lenders.is_empty()) {
+				lenders.push(Arg::Static);
+			}
+		}
 		// Only the returned value itself, a bare `&Object`, is lent: not one inside it, nor
 		// the error.
 		let ret = |ty: Ty<'tcx>| {

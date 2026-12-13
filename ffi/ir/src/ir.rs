@@ -638,8 +638,9 @@ pub struct Function {
 	#[serde(default)]
 	pub ties: bool,
 	/// The arguments what it returns borrows from, as rustc's region constraints relate their
-	/// lifetimes to the return's: those whose borrows outlive a lifetime it names. Empty for
-	/// a return borrowing nothing, or only `'static`. A baseline written before it has none.
+	/// lifetimes to the return's: those whose borrows outlive a lifetime it names, and
+	/// [`Arg::Static`] for a borrow of `'static`. Empty only for a return borrowing nothing. A
+	/// baseline written before it has none.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub lenders: Vec<Arg>,
 	/// Whether only C's `std_ref` carries it: it returns a borrow of an object that is not
@@ -786,6 +787,10 @@ pub enum Arg {
 	/// An argument C does not pass, such as a `()` or a task's context, which lends nothing
 	/// C holds.
 	Unpassed,
+	/// `'static`, which no argument lends, so a borrow of it names no lender and outlives
+	/// every value: of a `'static` lifetime, one the export names `'static`, as an object's
+	/// are, or one no argument lends, which a caller may take as `'static`.
+	Static,
 }
 
 /// How a method takes `self`.

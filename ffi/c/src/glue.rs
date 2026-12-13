@@ -3944,6 +3944,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		// Each lender's local, whether what it holds is `Sync`, and how it lent.
 		let lenders: Vec<(String, bool, Mutability)> = (function.lenders.iter())
+			.filter(|arg| **arg != Arg::Static)
 			.map(|arg| match arg {
 				Arg::Receiver => (
 					"a_self".to_string(),
@@ -3963,7 +3964,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 						*m,
 					)
 				}
-				Arg::Unpassed => unreachable!("a twin returns a borrow of what it takes as a std_ref"),
+				Arg::Unpassed | Arg::Static => unreachable!("a twin returns a borrow of what it takes as a std_ref"),
 			})
 			.collect();
 		let lends: Vec<String> = (lenders.iter())

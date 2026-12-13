@@ -7198,6 +7198,13 @@ pub fn thicker<'a>(a: &'a Book, b: &'a Book) -> &'a Book {
 	if b.pages > a.pages { b } else { a }
 }
 
+static CLASSIC: std::sync::LazyLock<Book> = std::sync::LazyLock::new(|| Book::new("iliad", 683));
+
+/// A book that lives as long as the program, lent from no value.
+pub fn classic() -> &'static Book {
+	&CLASSIC
+}
+
 /// The first book of `shelf` thicker than `than`, or its first: lent from the shelf alone.
 pub fn first_over<'a>(shelf: &'a Shelf, than: &Book) -> &'a Book {
 	(shelf.books.iter())

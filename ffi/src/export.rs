@@ -291,9 +291,6 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 	if (abi.twin(function, owner)).is_some_and(|twin| twin.returns.is_some()) {
 		return None;
 	}
-	if function.lenders.is_empty() {
-		return Some("its borrow is `'static`, which names no lender for a `std_ref` to check".to_string());
-	}
 	// Why a borrow of `ty` crosses as no `std_ref`, if it does not.
 	let unref = |ty: &ir::Type| match ty {
 		ir::Type::Ref(m, inner) => match **inner {
@@ -335,6 +332,7 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 				(param.name.as_str(), why)
 			}
 			ir::Arg::Unpassed => return Some("it borrows an input C does not pass".to_string()),
+			ir::Arg::Static => continue,
 		};
 		if let Some(why) = why {
 			return Some(format!("it borrows `{name}`, which crosses as no `std_ref`: {why}"));
