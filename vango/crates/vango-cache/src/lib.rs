@@ -7,6 +7,7 @@ mod diagnostic;
 mod ipc;
 mod model;
 mod mounts;
+mod process;
 mod protocol;
 mod remote;
 mod restore;
@@ -29,6 +30,7 @@ pub use model::{
 	Output, Payload, RemoteStatus, Stats, Status, Submission, Uploads,
 };
 pub use mounts::Mounts;
+pub use process::wait;
 pub use remote::Remote;
 pub use restore::RestoreMethod;
 pub use trace::{Input, Reads, Trace};

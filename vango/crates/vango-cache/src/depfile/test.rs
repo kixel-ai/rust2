@@ -27,6 +27,14 @@ fn rustc_keeps_windows_paths() {
 	);
 }
 
+/// A tracked directory ending in a separator lists as its own rule, `C:\data\:`, since rustc never
+/// escapes a colon.
+#[test]
+fn rustc_directory_rule() {
+	let text = "C:\\t\\m.d: C:\\data\\\n\nC:\\data\\:\n";
+	assert_eq!(Depfile::parse(text, Escaping::Rustc).unwrap().inputs, ["C:\\data\\"]);
+}
+
 #[test]
 fn lld_dependency_file() {
 	let text = "out/m: \\\n  /lib/crt1.o \\\n  C:\\lib\\x$$y.a \\\n  /a\\#b.o\n\n/lib/crt1.o:\n";

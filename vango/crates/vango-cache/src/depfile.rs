@@ -36,6 +36,7 @@ impl Depfile {
 	/// `--dependency-file` write.
 	pub fn parse(text: &str, escaping: Escaping) -> Result<Self, DepfileError> {
 		let mut depfile = Self::default();
+		let mut seen = std::collections::HashSet::new();
 		let joined;
 		let text = match escaping {
 			Escaping::Rustc => text,
@@ -57,9 +58,9 @@ impl Depfile {
 			if line.trim().is_empty() {
 				continue;
 			}
-			let prerequisites = split_rule(line).ok_or_else(|| DepfileError::Malformed(line.to_owned()))?;
+			let prerequisites = split_rule(line, escaping).ok_or_else(|| DepfileError::Malformed(line.to_owned()))?;
 			for input in words(prerequisites, escaping) {
-				if !depfile.inputs.contains(&input) {
+				if seen.insert(input.clone()) {
 					depfile.inputs.push(input);
 				}
 			}
@@ -88,12 +89,13 @@ impl Depfile {
 }
 
 /// The prerequisites after a rule's first unescaped `:` followed by whitespace or the line's end; a
-/// Windows drive's colon has no space after it.
-fn split_rule(line: &str) -> Option<&str> {
+/// Windows drive's colon has no space after it. rustc never escapes a colon, so there a backslash before
+/// the separator ends a directory path.
+fn split_rule(line: &str, escaping: Escaping) -> Option<&str> {
 	let bytes = line.as_bytes();
 	(0..bytes.len()).find_map(|i| {
 		let separator = bytes[i] == b':'
-			&& (i == 0 || bytes[i - 1] != b'\\')
+			&& (escaping == Escaping::Rustc || i == 0 || bytes[i - 1] != b'\\')
 			&& bytes.get(i + 1).is_none_or(|next| next.is_ascii_whitespace());
 		separator.then(|| &line[i + 1..])
 	})
