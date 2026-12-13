@@ -355,10 +355,14 @@ Daemon CPU is the change in `ps` time over the launch, at 10 ms resolution, so i
 [vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome, keyed by its target, with [vango-parity.py](vango-parity.py), which fails the script when either run crashes, their exit statuses differ, either logs no tests, or any outcome differs. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
 
 ```bash
-bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<corpus>/report.md
+bench/build/vango.sh            # moq and rust2; reports in .tmp/vango-bench/<corpus>/report.md
 bench/build/vango.sh moq
+bench/build/vango.sh rind
+MOQ_PRO_DIR=~/work/moq.pro bench/build/vango.sh moq-pro
 bench/build/vango.sh links      # unified test binaries against per-target links, below
 ```
+
+The two opt-in corpora share their sources and package selection with [vango-opt.sh](vango-opt.sh). Both tools use `--profile test-fast` for rind at `70c73267`. The `moq-pro` run requires a local checkout and copies tracked files with local edits into scratch. It checks out the public moq submodule at the commit recorded by that checkout and tests `rs/api`. Setting `MOQ_PRO_DIR` alone selects nothing. Keep the scratch tree and detailed logs local.
 
 Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
 
@@ -377,6 +381,25 @@ Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retir
 - A cold vango build costs what cargo's does in instructions, both running the same rustc commands, but takes 12% (moq) to 21% (rust2) longer in wall time: it starts a dependent only once its dependency's whole compile ends, where cargo starts it once the metadata is written, which [metadata pipelining](/quest/m1/vango/metadata-pipelining.md) adds. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
 - A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
 - A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
+
+### Opt-in consumer baselines
+
+One run per row on Fedora (Ryzen 9 9950X) on 2026-12-13. Instructions are in billions and exclude the daemons. Wall time includes waiting for them.
+
+| run | rind instructions | rind wall s | moq-pro instructions | moq-pro wall s |
+| --- | ---: | ---: | ---: | ---: |
+| cargo cold | 2339 | 52.3 | 3436 | 75.7 |
+| cargo clippy | 852 | 24.5 | 403 | 33.9 |
+| vango cold | 2339 | 39.6 | 2883 | 84.4 |
+| vango no-op | 3 | 0.3 | 390 | 11.2 |
+| vango warm, own daemon | 4 | 0.6 | 6 | 2.5 |
+| vango warm, peer over hub | 4 | 3.0 | 6 | 18.4 |
+| vango clippy | 851 | 23.8 | 407 | 40.2 |
+| vango clippy deny, wiped target | 4 | 0.8 | 6 | 1.4 |
+
+Both tools passed all 1457 rind tests. On the local checkout both passed all 78 unit tests and 8 integration tests. The same 146 integration tests failed without PostgreSQL. Neither arm filtered tests.
+
+The first unchanged moq-pro rebuild reran 49 of 599 actions. The next build, with the target wiped, restored all 599. The cold row alone therefore understates the cost of reaching a fully warm cache on this checkout.
 
 ### Unified test binaries
 
