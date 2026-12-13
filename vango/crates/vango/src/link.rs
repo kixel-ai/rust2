@@ -781,7 +781,7 @@ fn launch(
 }
 
 /// Every unit `unit` transitively depends on, in graph order.
-fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
+pub(crate) fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
 	let mut seen = vec![false; units.len()];
 	let mut stack = vec![unit];
 	while let Some(next) = stack.pop() {

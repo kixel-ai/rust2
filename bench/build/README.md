@@ -302,7 +302,7 @@ bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<cor
 bench/build/vango.sh moq
 ```
 
-Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
+Measured before [metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728) on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
 
 | run | moq instructions | moq CPU-s | moq daemon CPU-s | moq wall s | rust2 instructions | rust2 wall s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -316,7 +316,7 @@ Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retir
 | vango clippy deny, wiped target | 8 | 2.4 | 0.2 | 1.3 | 2 | 0.6 |
 
 - Every one of moq's 6479 tests and rust2's 129 has the same outcome under both tools, none failing.
-- A cold vango build costs what cargo's does in instructions, both running the same rustc commands, but takes 12% (moq) to 21% (rust2) longer in wall time: it starts a dependent only once its dependency's whole compile ends, where cargo starts it once the metadata is written, which [metadata pipelining](/quest/m1/vango/metadata-pipelining.md) adds. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
+- Before pipelining, vango spent about the same instructions as cargo on a cold build but took 12% (moq) to 21% (rust2) longer because it waited for each dependency's whole compile. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
 - A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
 - A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
 

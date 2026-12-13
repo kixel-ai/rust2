@@ -1133,3 +1133,72 @@ fn a_cold_daemon_restores_the_whole_graph_from_its_remote() {
 		String::from_utf8_lossy(&warm.stderr)
 	);
 }
+
+#[cfg(unix)]
+#[test]
+fn pipelines_metadata_before_the_rlib_and_restores_the_same_actions() {
+	use std::os::unix::fs::PermissionsExt;
+
+	let harness = Harness::new();
+	let root = &harness.root;
+	fs::write(root.join("dep/src/lib.rs"), "pub use helper::testing;").unwrap();
+	fs::write(
+		root.join("app/Cargo.toml"),
+		r#"[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+build = false
+[dependencies]
+dep = { path = "../dep", features = ["extra"] }
+"#,
+	)
+	.unwrap();
+	fs::remove_file(root.join("app/src/lib.rs")).unwrap();
+	fs::write(root.join("app/src/main.rs"), "fn main() { assert!(!dep::testing()); }").unwrap();
+	// Hold helper's compile open until dep's library has compiled against its metadata.
+	// Only the binary needs the transitive rlib.
+	let wrapper = root.join("compiler");
+	fs::write(
+		&wrapper,
+		r#"#!/usr/bin/env bash
+set -eu
+case "$*" in
+    *"--crate-name helper "*)
+        mkfifo ready
+        exec 3<>ready
+        rustc "$@"
+        read -r -t 15 <&3 || { echo "dep never compiled while helper was running" >&2; exit 1; }
+        rm ready
+        touch finished
+        ;;
+    *"--crate-name dep "*)
+        [[ "$*" == *helper=*.rmeta* ]]
+        rustc "$@"
+        echo done >ready
+        ;;
+    *"--crate-name app "*)
+        test -f finished
+        exec rustc "$@"
+        ;;
+    *) exec rustc "$@" ;;
+esac
+"#,
+	)
+	.unwrap();
+	fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+	let build = || {
+		let output = harness
+			.command(&["build", "-p", "app", "-j", "2"])
+			.env("RUSTC", &wrapper)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	assert_eq!(build(), (0, 0, 3));
+	assert_eq!(build(), (3, 0, 0));
+	fs::remove_dir_all(root.join("target/vango")).unwrap();
+	assert_eq!(build(), (0, 3, 0));
+	run(&root.join("target/vango/debug/app"));
+}

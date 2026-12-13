@@ -32,7 +32,7 @@ pub struct Invocation {
 	pub cwd: PathBuf,
 }
 
-/// A dependency's finished unit, as a dependent sees it.
+/// A dependency's available outputs, as a dependent sees it.
 pub struct DepView<'a> {
 	pub unit: &'a Unit,
 	pub built: &'a Built,
@@ -51,6 +51,16 @@ pub fn links(unit: &Unit) -> bool {
 			)
 		}),
 	}
+}
+
+/// Whether a build emits both an rlib and standalone metadata.
+pub fn emits_rlib(unit: &Unit) -> bool {
+	unit.is_lib()
+		&& unit
+			.target
+			.crate_types
+			.iter()
+			.any(|t| matches!(t, CrateType::Lib | CrateType::RLib))
 }
 
 /// The `rustc` invocation for a compile unit.
@@ -92,19 +102,10 @@ pub fn compile(
 			args.extend(["--crate-type".into(), crate_type.to_string()]);
 		}
 	}
-	let lib = unit.is_lib() && !test;
 	args.push(
-		match (unit.mode, lib) {
-			(Mode::Check, _) => "--emit=dep-info,metadata",
-			(_, true)
-				if unit
-					.target
-					.crate_types
-					.iter()
-					.any(|t| matches!(t, CrateType::Lib | CrateType::RLib)) =>
-			{
-				"--emit=dep-info,metadata,link"
-			}
+		match unit.mode {
+			Mode::Check => "--emit=dep-info,metadata",
+			Mode::Build if emits_rlib(unit) => "--emit=dep-info,metadata,link",
 			_ => "--emit=dep-info,link",
 		}
 		.into(),
@@ -370,7 +371,7 @@ fn link_arg_applies(kind: &LinkArgs, unit: &Unit) -> bool {
 
 /// The file a dependent passes to `--extern`.
 pub fn extern_file<'a>(dep: &DepView<'a>) -> Result<&'a Path> {
-	let wanted: &[&str] = if dep.unit.mode == Mode::Check {
+	let wanted: &[&str] = if dep.unit.mode == Mode::Check || dep.built.origin == crate::exec::Origin::Metadata {
 		&["rmeta"]
 	} else if dep.unit.target.crate_types.contains(&CrateType::ProcMacro) {
 		&["so", "dylib", "dll"]
