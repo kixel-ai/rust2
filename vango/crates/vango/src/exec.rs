@@ -28,6 +28,7 @@ use crate::{
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
 	rustc::{self, DepView, links, utf8},
 	script::Directives,
+	splice::{self, Splicer},
 	unit::{CompileKind, Mode, Unit},
 };
 
@@ -57,6 +58,9 @@ pub enum Origin {
 	Ran(std::time::Duration, Miss),
 	/// Doctests, which build when the tests run.
 	Deferred,
+	/// Compiled on its own to splice into what links it, spending this much CPU time, while its
+	/// dependents see it as it last built.
+	Spliced(std::time::Duration),
 }
 
 impl Origin {
@@ -67,6 +71,7 @@ impl Origin {
 			Origin::Cache(_) => "Cached",
 			Origin::Ran(..) => "Ran",
 			Origin::Deferred => "Deferred",
+			Origin::Spliced(_) => "Spliced",
 		}
 	}
 }
@@ -91,11 +96,12 @@ pub(crate) struct Ctx<'a> {
 	pub cache: &'a Cache,
 	summary: Option<&'a Mutex<Summary>>,
 	pub layouts: Layouts,
-	metas: Vec<String>,
+	pub metas: Vec<String>,
 	pub jobserver: jobserver::Client,
 	pub toolchain: Digest,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
+	pub splicer: Splicer,
 }
 
 /// A unit that gave up its local run because another unit failed first.
@@ -112,7 +118,7 @@ impl std::error::Error for Cancelled {}
 
 impl Ctx<'_> {
 	/// A job token for a local run, or `Cancelled` once the build has failed.
-	fn token(&self) -> Result<jobserver::Acquired> {
+	pub fn token(&self) -> Result<jobserver::Acquired> {
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
@@ -130,6 +136,8 @@ impl Ctx<'_> {
 			Ok(Origin::Deferred) => return,
 			Ok(Origin::Cache(source)) => Outcome::Hit(source),
 			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(Some(reason)),
+			// A splice compiles on purpose without consulting the cache.
+			Ok(Origin::Spliced(_)) => Outcome::Compiled(Some(Miss::Disabled)),
 			Err(e) if e.root_cause().is::<Cancelled>() => return,
 			Err(_) => Outcome::Failed,
 		};
@@ -201,10 +209,27 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		jobserver,
 		toolchain: toolchain.finalize(),
 		failed: AtomicBool::new(false),
+		splicer: Splicer::new(session)?,
 	};
-	let built = schedule(&context)?;
+	// A splice that fails leaves its edited units stale, so building again without splicing
+	// rebuilds them and everything that depends on them.
+	let (built, tests, links) = loop {
+		splice::restore(&context)?;
+		let built = schedule(&context)?;
+		let (mut tests, links) = link::tests(&context, &built)?;
+		match splice::apply(&context, &built, &mut tests) {
+			Ok(()) => break (built, tests, links),
+			Err(error) => {
+				eprintln!("vango: rebuilding in full: {error:#}");
+				context.splicer.disable();
+				// The rerun accounts for every action again.
+				if let Some(summary) = context.summary {
+					*summary.lock().expect("summary lock poisoned") = Summary::default();
+				}
+			}
+		}
+	};
 	uplift(&context, &built)?;
-	let (tests, links) = link::tests(&context, &built)?;
 	if !tests.is_empty() {
 		fs::write(
 			context.layouts.get(CompileKind::Target).dest.join("vango-tests.json"),
@@ -214,15 +239,21 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	let origins: Vec<Origin> = built.iter().map(|b| b.origin).chain(links).collect();
 	let fresh = origins.iter().filter(|o| **o == Origin::Fresh).count();
 	let cached = origins.iter().filter(|o| matches!(o, Origin::Cache(_))).count();
-	let (ran, cpu) = origins
+	let (ran, spliced, cpu) = origins
 		.iter()
-		.fold((0, std::time::Duration::ZERO), |(n, cpu), o| match o {
-			Origin::Ran(time, _) => (n + 1, cpu + *time),
-			_ => (n, cpu),
+		.fold((0, 0, std::time::Duration::ZERO), |(n, s, cpu), o| match o {
+			Origin::Ran(time, _) => (n + 1, s, cpu + *time),
+			Origin::Spliced(time) => (n, s + 1, cpu + *time),
+			_ => (n, s, cpu),
 		});
+	let spliced_note = if spliced > 0 {
+		format!(", {spliced} spliced")
+	} else {
+		String::new()
+	};
 	eprintln!(
-		"vango: {} actions, {fresh} fresh, {cached} from cache, {ran} ran using {:.1} CPU-s",
-		fresh + cached + ran,
+		"vango: {} actions, {fresh} fresh, {cached} from cache, {ran} ran{spliced_note} using {:.1} CPU-s",
+		fresh + cached + ran + spliced,
 		cpu.as_secs_f64()
 	);
 	if session.config.deny_warnings && built.iter().any(|b| b.warned) {
@@ -316,7 +347,7 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 		.collect()
 }
 
-fn describe(session: &Session, unit: &Unit) -> String {
+pub(crate) fn describe(session: &Session, unit: &Unit) -> String {
 	let package = session.workspace.package(&unit.package);
 	let what = match unit.mode {
 		Mode::RunCustomBuild => "running the build script of".to_owned(),
@@ -420,6 +451,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let stamp = layout.stamp(meta);
 
 	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
 		let warned = replay(&fresh.output)?;
 		return Ok(Built {
 			digest: fresh.digest,
@@ -429,6 +461,20 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			warned,
 			origin: Origin::Fresh,
 		});
+	}
+	let edit = splice::Edit {
+		index,
+		meta,
+		invocation: &invocation,
+		lint,
+		key,
+		inputs: &inputs,
+		stamp: &stamp,
+		out_dir: &out_dir,
+		native_dirs: native_dirs.clone(),
+	};
+	if let Some(spliced) = splice::attempt(context, edit)? {
+		return Ok(spliced);
 	}
 	// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
 	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
@@ -461,6 +507,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			let warned = replay(&restored.diagnostics)?;
 			let files = restored.files;
 			let digest = files_digest(&out_dir, &files)?;
+			splice::remember(context, index, meta, &inputs, &restored.inputs)?;
 			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
 			return Ok(Built {
 				digest,
@@ -539,6 +586,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	}
 	let digest = files_digest(&out_dir, &files)?;
 	if let Some(observed) = inputs.observe(names, started)? {
+		splice::remember(context, index, meta, &inputs, &observed)?;
 		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;
 		if context.cache.enabled() {
 			let mut outputs = file_outputs(&out_dir, &files)?;
@@ -687,15 +735,20 @@ fn parse_script(stdout: &[u8]) -> Result<Directives> {
 /// A unit's local fingerprint: the key and inputs that produced the files now on disk.
 #[derive(serde::Deserialize, Serialize)]
 pub(crate) struct Stamp {
-	invocation: Digest,
-	inputs: InputSet,
+	pub invocation: Digest,
+	pub inputs: InputSet,
 	pub files: Vec<PathBuf>,
-	digest: Digest,
+	pub digest: Digest,
 	/// Diagnostics to replay, or a build script's stdout.
 	output: Vec<u8>,
 }
 
 impl Stamp {
+	/// The stamp as the last build left it, whether or not it still matches.
+	pub fn load(path: &Path) -> Option<Self> {
+		serde_json::from_slice(&fs::read(path).ok()?).ok()
+	}
+
 	/// The stamp when its key and inputs still match and its files are unchanged.
 	pub fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
 		let Ok(bytes) = fs::read(path) else {
@@ -869,7 +922,7 @@ fn clippy_config(invocation: &rustc::Invocation, package_dir: &Path) -> Result<D
 }
 
 /// Print rustc's rendered diagnostics as Cargo does, passing through anything else.
-fn render(line: &str) {
+pub(crate) fn render(line: &str) {
 	#[derive(serde::Deserialize)]
 	struct Message {
 		#[serde(rename = "$message_type")]
@@ -899,7 +952,7 @@ fn replay(diagnostics: &[u8]) -> Result<bool> {
 	warned(diagnostics)
 }
 
-fn warned(diagnostics: &[u8]) -> Result<bool> {
+pub(crate) fn warned(diagnostics: &[u8]) -> Result<bool> {
 	Ok(DiagnosticPolicy::DenyWarnings.evaluate(diagnostics)? == DiagnosticOutcome::DeniedWarnings)
 }
 

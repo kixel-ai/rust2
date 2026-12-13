@@ -31,4 +31,4 @@ Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango t
 
 ## Related
 
-- [Stock-rustc ELF dirty-CGU binary splicing in vango](/quest/m3/vango-elf-splicing.md) - supplies dirty symbol sets and fast binary patching that pair with `--affected`
+- [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - supplies dirty symbol sets and fast binary patching that pair with `--affected`

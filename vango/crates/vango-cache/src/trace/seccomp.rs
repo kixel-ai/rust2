@@ -8,8 +8,11 @@ use std::{
 	fs, io,
 	mem::MaybeUninit,
 	os::{
-		fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd},
-		unix::{ffi::OsStringExt, process::CommandExt},
+		fd::{AsRawFd, OwnedFd, RawFd},
+		unix::{
+			ffi::{OsStrExt, OsStringExt},
+			process::CommandExt,
+		},
 	},
 	path::{Component, Path, PathBuf},
 	process::{Child, Command},
@@ -28,6 +31,9 @@ use crate::Mounts;
 const ARCH: u32 = 0xc000_003e;
 #[cfg(target_arch = "aarch64")]
 const ARCH: u32 = 0xc000_00b7;
+
+/// `SECCOMP_USER_NOTIF_FD_SYNC_WAKE_UP`, which the `libc` crate lacks.
+const SYNC_WAKE_UP: libc::c_ulong = 1;
 
 /// x32 syscalls share x86_64's audit arch, marked by this bit in the number.
 #[cfg(target_arch = "x86_64")]
@@ -365,6 +371,13 @@ fn install(filter: &[libc::sock_filter], socket: RawFd) -> io::Result<()> {
 fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 	let listener = receive(&socket)?;
 	drop(socket);
+	// Since Linux 6.6, a stopped process and this thread hand the CPU straight to each other rather than
+	// each waiting to be scheduled, which cut a traced syscall's added cost by about 40%. Earlier kernels
+	// refuse the flag and answer the same notifications, only slower.
+	// SAFETY: `SET_FLAGS` takes the flags by value.
+	unsafe {
+		libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SET_FLAGS, SYNC_WAKE_UP);
+	}
 	let mut reads = Reads::default();
 	let mut untraceable = None;
 	loop {
@@ -396,9 +409,10 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 			}
 			// SAFETY: `RECV` succeeded, so it initialized the notification.
 			let notification = unsafe { notification.assume_init() };
-			if let Err(reason) = record(listener.as_fd(), &notification, &mut reads, mounts.as_ref()) {
+			let found = record(&notification, mounts.as_ref()).unwrap_or_else(|reason| {
 				untraceable.get_or_insert(reason);
-			}
+				Vec::new()
+			});
 			let response = libc::seccomp_notif_resp {
 				id: notification.id,
 				val: 0,
@@ -406,7 +420,18 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 				flags: libc::SECCOMP_USER_NOTIF_FLAG_CONTINUE as u32,
 			};
 			// SAFETY: `SEND` reads a `seccomp_notif_resp`.
-			if unsafe { libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SEND, &response) } != 0 {
+			if unsafe { libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SEND, &response) } == 0 {
+				// `SEND` succeeds only while the process is still stopped in this syscall, so what `record`
+				// read was this process's, not one that reused its id.
+				for (slot, path) in found {
+					match slot {
+						Slot::Read => reads.read.insert(path),
+						Slot::Listed => reads.listed.insert(path),
+						Slot::Written => reads.written.insert(path),
+						Slot::Created => reads.created.insert(path),
+					};
+				}
+			} else {
 				let error = io::Error::last_os_error();
 				// A stopped process that died meanwhile needs no answer. Any other failure would leave it
 				// stopped for good, so closing the listener fails its syscall instead.
@@ -449,13 +474,8 @@ fn receive(socket: &OwnedFd) -> io::Result<OwnedFd> {
 	Err(io::Error::other("the child sent no seccomp listener"))
 }
 
-/// Add one stopped syscall's paths to the reads, or say why the trace cannot be whole.
-fn record(
-	listener: BorrowedFd,
-	notification: &libc::seccomp_notif,
-	reads: &mut Reads,
-	mounts: Option<&Mounts>,
-) -> Result<(), String> {
+/// One stopped syscall's paths, or why the trace cannot be whole.
+fn record(notification: &libc::seccomp_notif, mounts: Option<&Mounts>) -> Result<Vec<(Slot, PathBuf)>, String> {
 	let data = &notification.data;
 	if data.arch != ARCH {
 		return Err(format!(
@@ -485,7 +505,9 @@ fn record(
 				Flags::How(index) => match read_u64(pid, data.args[index]) {
 					Ok(flags) => flags,
 					// As for a path: a bad pointer fails the syscall itself, and a dead process opens nothing.
-					Err(error) if matches!(error.raw_os_error(), Some(libc::EFAULT | libc::ESRCH)) => return Ok(()),
+					Err(error) if matches!(error.raw_os_error(), Some(libc::EFAULT | libc::ESRCH)) => {
+						return Ok(Vec::new());
+					}
 					Err(error) => return Err(format!("reading a traced process's memory: {error}")),
 				},
 			} as libc::c_int;
@@ -527,28 +549,7 @@ fn record(
 			}
 		}
 	}
-	// What was read is only the stopped process's if it is still stopped, rather than a process that
-	// reused its id.
-	// SAFETY: `ID_VALID` reads a `u64` id.
-	if unsafe {
-		libc::ioctl(
-			listener.as_raw_fd(),
-			libc::SECCOMP_IOCTL_NOTIF_ID_VALID,
-			&notification.id,
-		)
-	} != 0
-	{
-		return Ok(());
-	}
-	for (slot, path) in found {
-		match slot {
-			Slot::Read => reads.read.insert(path),
-			Slot::Listed => reads.listed.insert(path),
-			Slot::Written => reads.written.insert(path),
-			Slot::Created => reads.created.insert(path),
-		};
-	}
-	Ok(())
+	Ok(found)
 }
 
 enum Slot {
@@ -572,7 +573,7 @@ fn resolve(pid: libc::pid_t, args: &[u64; 6], arg: Arg) -> Result<Option<PathBuf
 	}
 	let path = PathBuf::from(path);
 	if path.is_absolute() {
-		return Ok(Some(normal(&path)));
+		return Ok(Some(normal(path)));
 	}
 	let base = match arg.base {
 		Base::Dir(index) if args[index] as libc::c_int != libc::AT_FDCWD => {
@@ -580,7 +581,7 @@ fn resolve(pid: libc::pid_t, args: &[u64; 6], arg: Arg) -> Result<Option<PathBuf
 		}
 		_ => link(&format!("/proc/{pid}/cwd"))?,
 	};
-	Ok(base.map(|base| normal(&base.join(path))))
+	Ok(base.map(|base| normal(base.join(path))))
 }
 
 /// The path open on a process's descriptor, or `None` when it is gone or is not a path, such as a pipe.
@@ -597,9 +598,18 @@ fn link(proc: &str) -> Result<Option<PathBuf>, String> {
 	}
 }
 
-/// A path with `.` components and repeated separators dropped. `..` stays, since a symlink before it
-/// decides where it leads.
-fn normal(path: &Path) -> PathBuf {
+/// An absolute path with `.` components and repeated or trailing separators dropped. `..` stays, since a
+/// symlink before it decides where it leads. Most paths are already so, and are kept without rebuilding
+/// them.
+pub(super) fn normal(path: PathBuf) -> PathBuf {
+	let bytes = path.as_os_str().as_bytes();
+	let messy = bytes.len() > 1 && bytes.ends_with(b"/")
+		|| bytes.ends_with(b"/.")
+		|| bytes.windows(2).any(|pair| pair == b"//")
+		|| bytes.windows(3).any(|triple| triple == b"/./");
+	if !messy {
+		return path;
+	}
 	path.components().filter(|part| *part != Component::CurDir).collect()
 }
 
@@ -608,9 +618,12 @@ fn normal(path: &Path) -> PathBuf {
 fn read_path(pid: libc::pid_t, mut address: u64) -> io::Result<OsString> {
 	const PAGE: u64 = 4096;
 	let mut path = Vec::new();
+	let mut buffer = [0u8; PAGE as usize];
+	// Most paths are short, so the first read copies only a little of the page.
+	let mut chunk = 256;
 	while path.len() <= libc::PATH_MAX as usize {
-		let mut buffer = [0u8; PAGE as usize];
-		let len = (PAGE - address % PAGE) as usize;
+		let len = (PAGE - address % PAGE).min(chunk) as usize;
+		chunk = PAGE;
 		let read = read_memory(pid, address, &mut buffer[..len])?;
 		if let Some(end) = buffer[..read].iter().position(|&byte| byte == 0) {
 			path.extend_from_slice(&buffer[..end]);

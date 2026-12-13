@@ -572,7 +572,8 @@ pub fn doctest(
 	}
 	for dep in deps {
 		if let Some(name) = dep.extern_name {
-			args.extend(["--extern".into(), format!("{name}={}", utf8(extern_file(dep)?)?)]);
+			let file = crate::splice::doctest_extern(layouts, dep, extern_file(dep)?);
+			args.extend(["--extern".into(), format!("{name}={}", utf8(&file)?)]);
 		}
 	}
 	// Doctests link the same abort dependencies as the unit tests.
