@@ -1653,23 +1653,27 @@ fn rustdoc_html_keys_local_links() {
 			"[package]\nname='other'\nversion='0.1.0'\nedition='2024'\n",
 		);
 		write(&ws.join("other/src/lib.rs"), "pub struct Other;");
-		if sibling {
-			fixture.run(
-				fixture
-					.shim_cargo(&ws)
-					.args(["doc", "-p", "other", "--lib", "--no-deps"]),
-			);
-		}
 		write(&ws.join("util/src/lib.rs"), "pub struct Item;");
 		write(&ws.join("app/src/lib.rs"), "pub fn item() -> util::Item { util::Item }");
-		if local {
+		// app sorts before util, but its path-only reference must not hide util's searchable Item.
+		for member in [sibling.then_some("other"), local.then_some("util"), Some("app")]
+			.into_iter()
+			.flatten()
+		{
+			let args = ["doc", "-p", member, "--lib", "--no-deps"];
+			fixture.run(fixture.shim_cargo(&ws).args(args));
 			fixture.run(
 				fixture
-					.shim_cargo(&ws)
-					.args(["doc", "-p", "util", "--lib", "--no-deps"]),
+					.command(&ws, &env::var("CARGO").unwrap())
+					.env_remove("RUSTC_WRAPPER")
+					.args(args)
+					.args(["--target-dir", "stock"]),
 			);
 		}
-		fixture.run(fixture.shim_cargo(&ws).args(["doc", "-p", "app", "--lib", "--no-deps"]));
+		run(Command::new("diff")
+			.arg("-qr")
+			.arg(ws.join("stock/doc/search.index"))
+			.arg(ws.join("target/doc/search.index")));
 		let page = fs::read_to_string(ws.join("target/doc/app/fn.item.html")).unwrap();
 		assert_eq!(page.contains("../util/struct.Item.html"), local);
 	};

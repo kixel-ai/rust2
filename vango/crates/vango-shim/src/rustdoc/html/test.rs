@@ -76,3 +76,26 @@ fn refuses_unrecognized_parts() {
 		assert!(repair(&mut [part.clone()]).is_none(), "{part}");
 	}
 }
+
+#[test]
+fn orders_dependencies_before_consumers_or_refuses_cycles() {
+	let reference = |module: &str| part(&["Item"], json!([[3, module]]), json!([null]));
+	let app = reference("util::inner");
+	let util = reference("util");
+	let other = reference("core");
+	let parts = BTreeMap::from([("app", app.clone()), ("util", util), ("other", other)]);
+	let ordered = order(parts).unwrap();
+	assert_eq!(
+		ordered.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+		["other", "util", "app"]
+	);
+	assert!(order(BTreeMap::from([("app", app), ("util", reference("app"))])).is_none());
+}
+
+#[test]
+fn refuses_to_drop_a_search_entry() {
+	let paths = json!([[3, "shared"]]);
+	let reference = part(&["Item"], paths.clone(), json!([null]));
+	let item = part(&["Item"], paths, json!([[0, 3, 0, 0, 0, 0, 0, 0]]));
+	assert!(repair(&mut [reference, item]).is_none());
+}

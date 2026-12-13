@@ -1,6 +1,6 @@
 //! Each invocation owns its staging directory. Only publication into Cargo's doc tree is serialized.
 use std::{
-	collections::{BTreeMap, HashMap},
+	collections::{BTreeMap, HashMap, HashSet},
 	ffi::OsStr,
 	fs, io,
 	path::Path,
@@ -120,12 +120,13 @@ impl Html {
 		let part = fs::read(stage.join(".parts").join(format!("{}.json", unit.stem)))?;
 		crates.insert(unit.stem.as_str().into(), part);
 		let repaired = crates
-			.values()
-			.map(|bytes| serde_json::from_slice(bytes).ok())
-			.collect::<Option<Vec<Value>>>()
-			.and_then(|mut parts| repair(&mut parts).map(|()| parts));
+			.iter()
+			.map(|(name, bytes)| Some((name.to_str()?, serde_json::from_slice(bytes).ok()?)))
+			.collect::<Option<BTreeMap<_, _>>>()
+			.and_then(order)
+			.and_then(|mut parts| repair(parts.iter_mut().map(|(_, part)| part)).map(|()| parts));
 		let Some(repaired) = repaired else {
-			eprintln!("vango-shim: using stock rustdoc for documentation parts in an unrecognized format");
+			eprintln!("vango-shim: using stock rustdoc for documentation parts that cannot be safely merged");
 			return Ok(false);
 		};
 		for name in [&unit.stem, "help.html", "settings.html"] {
@@ -138,13 +139,13 @@ impl Html {
 			&parts.join(format!("{}.json", unit.stem)),
 			&crates[OsStr::new(&unit.stem)],
 		)?;
-		// Finalize unions parts in argument order, so each sits alone in a directory listed in name order.
+		// Finalize unions parts in argument order. Give each its own directory to preserve repair's order.
 		let finalize = tempfile::tempdir()?;
 		let mut command = Command::new(call.compiler());
 		command
 			.env("RUSTC_BOOTSTRAP", "1")
 			.args(["-Zunstable-options", "--merge=finalize"]);
-		for (name, part) in crates.keys().zip(repaired) {
+		for (name, part) in repaired {
 			let dir = finalize.path().join(name);
 			fs::create_dir(&dir)?;
 			fs::write(dir.join(name).with_extension("json"), serde_json::to_vec(&part)?)?;
@@ -158,12 +159,41 @@ impl Html {
 	}
 }
 
+/// A dependency's searchable item must precede references to it, since union keeps the first row.
+fn order(mut parts: BTreeMap<&str, Value>) -> Option<Vec<(&str, Value)>> {
+	let mut pending = BTreeMap::new();
+	for (&name, part) in &parts {
+		let mut deps = HashSet::new();
+		for path in part["search_index"]["path_data"].as_array()? {
+			if !path.is_null() {
+				let root = path.get(1)?.as_str()?.split("::").next()?;
+				if root != name
+					&& let Some((&dep, _)) = parts.get_key_value(root)
+				{
+					deps.insert(dep);
+				}
+			}
+		}
+		pending.insert(name, deps);
+	}
+	let mut ordered = Vec::with_capacity(parts.len());
+	while !pending.is_empty() {
+		let (&name, _) = pending.iter().find(|(_, deps)| deps.is_empty())?;
+		pending.remove(name);
+		for deps in pending.values_mut() {
+			deps.remove(name);
+		}
+		ordered.push((name, parts.remove(name)?));
+	}
+	Some(ordered)
+}
+
 /// Rustdoc 1.98.1's finalize maps each part's path IDs into the combined index but copies `trait_parent`
 /// unchanged ([`SerializedSearchIndex::union`]), so this rewrites each to the combined ID the union
 /// assigns. A part in any other shape returns `None`.
 ///
 /// [`SerializedSearchIndex::union`]: https://github.com/rust-lang/rust/blob/1.98.1/src/librustdoc/html/render/search_index.rs#L449-L464
-fn repair(parts: &mut [Value]) -> Option<()> {
+fn repair<'a>(parts: impl IntoIterator<Item = &'a mut Value>) -> Option<()> {
 	// The union deduplicates paths by item type and full path, keeping the first row.
 	let mut paths = HashMap::<(u64, String, String), usize>::new();
 	let mut offset = 0;
@@ -196,12 +226,16 @@ fn repair(parts: &mut [Value]) -> Option<()> {
 		if entries.len() != combined.len() {
 			return None;
 		}
-		for entry in entries {
+		for (id, entry) in entries.iter_mut().enumerate() {
 			let fields = match entry {
 				Value::Null => continue,
 				Value::Array(fields) if (8..=9).contains(&fields.len()) => fields,
 				_ => return None,
 			};
+			// Union merges type data on duplicate paths, but drops the later search entry.
+			if combined[id].is_some_and(|row| row != offset + id) {
+				return None;
+			}
 			// Rows serialize an optional ID as ID + 1, with 0 for none.
 			if let Some(local) = fields[5].as_u64()?.checked_sub(1) {
 				let global = (*combined.get(usize::try_from(local).ok()?)?)?;
