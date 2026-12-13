@@ -15,8 +15,8 @@ EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "
 # The modules a load of each workspace reaches.
 STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "cancel", "step", "xtask"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
-# The modules a load of the stable workspace reaches: the driver's recipes build xtask, a member.
-STABLE_LOAD = [*STABLE, "driver"]
+# The modules a load of the stable workspace reaches: all nightly projects build xtask.
+STABLE_LOAD = [*STABLE, *NIGHTLY]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
 AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
@@ -134,8 +134,9 @@ class SelectTests(unittest.TestCase):
             (["nightly/driver/cancel/src/main.rs"], ["lint", "quest", "driver"]),
             (["cancel/src/lib.rs"], ["lint", "quest", "cancel", "driver"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
-            # xtask runs the release, vango, and driver recipes, and cargo reads all of it.
-            (["xtask/src/project.rs"], ["lint", "quest", "release", "vango", "xtask", "driver"]),
+            # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
+            (["xtask/src/project.rs"], ["lint", "quest", "release", "vango", "xtask", *NIGHTLY]),
+            (["moq.toml"], ["lint", "quest", "ffi"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "interop", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
@@ -201,24 +202,14 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
-        # rust2-std is under ffi/, whose package fingerprints it, and interop's WASM module builds on it.
-        self.change("ffi/std/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD, "ffi", "interop"])
-        self.reset()
-        # rust2-pack is under ffi/ too, which no driver loads, but whose files cargo fingerprints
-        # for interop's rust2-ffi build, as ffi's.
-        self.change("ffi/pack/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD, "ffi", "interop"])
-        self.reset()
-        for path, expected in (
-            ("vango/crates/vangod/tests/new.rs", STABLE_LOAD),
-            ("release/src/bin/tool.rs", STABLE_LOAD),
-            ("ffi/std/README.md", [*STABLE_LOAD, "ffi", "interop"]),
-            ("ffi/pack/tests/new.rs", [*STABLE_LOAD, "ffi", "interop"]),
-        ):
+        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml"):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
+        for path in ("vango/crates/vangod/tests/new.rs", "release/src/bin/tool.rs", "ffi/std/README.md", "ffi/pack/tests/new.rs"):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", *expected])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace also loads the stable crates its members depend on by path.
@@ -326,10 +317,10 @@ class SelectTests(unittest.TestCase):
                 # dispatch's own tests copy the manifest.
                 sh = ["sh"] if path == "nightly/Cargo.toml" else []
                 self.assertEqual(self.select(), ["lint", "quest", *sh, *NIGHTLY])
-        for path, expected in (("Cargo.lock", [*STABLE, "driver"]), (".config/nextest.toml", STABLE)):
+        for path, expected in (("Cargo.lock", [*STABLE, *NIGHTLY]), (".config/nextest.toml", STABLE)):
             with self.subTest(path=path):
                 self.change(path)
-                # The driver's recipes build xtask, on the stable workspace's lockfile.
+                # All nightly recipes build xtask, on the stable workspace's lockfile.
                 self.assertEqual(self.select(), ["lint", "quest", *expected])
         # The nightly workspace reads the stable one's manifest to place the crates it shares.
         self.change("Cargo.toml")
@@ -376,12 +367,11 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
 
-    def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
-        # interop runs its test through ts's recipes.
-        for project, modules in (("ffi", ["ffi", "interop"]), ("nightly/ts", ["interop", "ts"])):
-            with self.subTest(project=project):
-                self.change(f"{project}/justfile")
-                self.assertEqual(self.select(), ["lint", "quest", *modules])
+    def test_ffi_justfile_selects_ffi_and_interop(self):
+        self.change("ffi/justfile")
+        self.assertEqual(self.select(), ["lint", "quest", "ffi", "interop"])
+
+    def test_ts_moq_pin_selects_ts(self):
         # The moq pin is in a workspace of its own.
         model = "nightly/ts/fixtures/model/Cargo.toml"
         self.add(model)
@@ -392,10 +382,9 @@ class SelectTests(unittest.TestCase):
         self.change(model)
         self.assertEqual(self.select(), ["lint", "quest", "interop", "ts"])
 
-    def test_root_just_opens_only_the_requested_project(self):
+    def test_root_just_forwards_remaining_ffi_recipes(self):
         shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
-        self.add("ffi/justfile", "nightly/ts/justfile")
-        (self.repo / "nightly/ts/justfile").write_text("this justfile cannot be parsed\n")
+        self.add("ffi/justfile")
         (self.repo / "ffi/justfile").write_text(
             '[positional-arguments]\n'
             'probe first second third:\n'
@@ -436,14 +425,16 @@ class SelectTests(unittest.TestCase):
             stub.chmod(0o755)
         self.env["PATH"] = f"{stubs}{os.pathsep}{self.env['PATH']}"
         caller = self.repo / "sh"
-        result = subprocess.run(
-            ["just", "driver", "lite", "--", "with space", ""],
-            cwd=caller, env={**self.env, "CARGO": "/outer/cargo", "RUSTUP_TOOLCHAIN": "stable", "RUSTC_WORKSPACE_WRAPPER": "/clippy-driver"},
-            stdin=NO_INPUT, text=True, capture_output=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
         root = subprocess.run(["bash", "-c", "pwd"], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-        self.assertEqual(result.stdout.splitlines(), [root, str(caller), "unset", "unset", "driver", "lite", "--", "with space", ""])
+        for args in (["driver", "lite", "--", "with space", ""], ["ts", "test", "-E", "test(a b)"],
+                     ["ffi", "standin", "", "web"], ["ffi", "moq-c", "--check-surface"], ["ffi", "moq-write"]):
+            result = subprocess.run(
+                ["just", *args],
+                cwd=caller, env={**self.env, "CARGO": "/outer/cargo", "RUSTUP_TOOLCHAIN": "stable", "RUSTC_WORKSPACE_WRAPPER": "/clippy-driver"},
+                stdin=NO_INPUT, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), [root, str(caller), "unset", "unset", *args])
         # Built into a target directory of its own, without the caller's cargo context.
         self.assertEqual((self.repo / "cargo.args").read_text().split(), ["build", "--quiet", "--locked", "-p", "xtask", "--target-dir", "target/xtask"])
         built = dict(line.split("=", 1) for line in (self.repo / "cargo.env").read_text().splitlines() if "=" in line)
@@ -621,7 +612,7 @@ class LaneTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c  surface --check", "[ffi_exports] surface ok"],
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface", "[ffi_exports] surface ok"],
         )
         self.assertEqual(self.refusals(result), [])
 
@@ -665,7 +656,7 @@ class LaneTests(unittest.TestCase):
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertEqual(
             sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c  surface --check", "[ffi_exports] surface ok"],
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface", "[ffi_exports] surface ok"],
         )
         self.assertEqual(self.refusals(result), AARCH64)
 

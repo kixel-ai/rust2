@@ -34,45 +34,72 @@ pub fn run_driver(package: &str, binary: &str, repo: &Repo, cwd: &Path, args: &[
 			"--manifest-path",
 		])
 		.arg(manifest);
-	let exe = executable(&output(&mut build)?)?;
+	let mut driver = Driver::build(repo, &mut build, binary)?.command()?;
+	run(driver.current_dir(cwd).args(args))
+}
 
-	let mut driver = repo.command(Toolchain::Nightly, &exe)?;
-	driver.current_dir(cwd).args(args);
-	if cfg!(windows) {
-		// Windows loads rustc's DLLs through PATH: the sysroot's, behind the caller's cargo.
-		let path = driver
-			.get_envs()
-			.find(|(name, _)| *name == "PATH")
-			.and_then(|(_, value)| value.map(OsStr::to_owned))
-			.or_else(|| std::env::var_os("PATH"));
-		let cargo = find("cargo", path.as_deref())?;
-		let sysroot = output(repo.command(Toolchain::Nightly, "rustc")?.args(["--print", "sysroot"]))?;
-		let sysroot = String::from_utf8(sysroot).map_err(|err| Error::msg(format!("rustc --print sysroot: {err}")))?;
-		let path = dll_path(
-			cargo.parent().unwrap_or(Path::new(".")),
-			Path::new(sysroot.trim_end()),
-			path.as_deref(),
-		)?;
-		driver.env("PATH", path);
+/// Launch apart from cargo, preserving its target directory and the driver's DLL search path.
+pub struct Driver<'a> {
+	repo: &'a Repo,
+	exe: PathBuf,
+}
+
+impl<'a> Driver<'a> {
+	pub fn build(repo: &'a Repo, build: &mut std::process::Command, name: &str) -> Result<Self> {
+		Ok(Self {
+			repo,
+			exe: executable(&output(build)?, name)?,
+		})
 	}
-	run(&mut driver)
+
+	pub fn command(&self) -> Result<std::process::Command> {
+		let repo = self.repo;
+		let mut command = repo.command(Toolchain::Nightly, &self.exe)?;
+		if cfg!(windows) {
+			// Windows loads rustc's DLLs through PATH: the sysroot's, behind the caller's cargo.
+			let path = command
+				.get_envs()
+				.find(|(name, _)| *name == "PATH")
+				.and_then(|(_, value)| value.map(OsStr::to_owned))
+				.or_else(|| std::env::var_os("PATH"));
+			let cargo = find("cargo", path.as_deref())?;
+			let sysroot = output(repo.command(Toolchain::Nightly, "rustc")?.args(["--print", "sysroot"]))?;
+			let sysroot =
+				String::from_utf8(sysroot).map_err(|err| Error::msg(format!("rustc --print sysroot: {err}")))?;
+			let path = dll_path(
+				cargo.parent().unwrap_or(Path::new(".")),
+				Path::new(sysroot.trim_end()),
+				path.as_deref(),
+			)?;
+			command.env("PATH", path);
+		}
+		Ok(command)
+	}
 }
 
 /// A cargo build message, of which only an artifact's names an executable.
 #[derive(Deserialize)]
 struct Message {
 	executable: Option<PathBuf>,
+	target: Option<Target>,
+}
+
+#[derive(Deserialize)]
+struct Target {
+	name: String,
 }
 
 /// The executable cargo's JSON messages report.
-fn executable(stdout: &[u8]) -> Result<PathBuf> {
+fn executable(stdout: &[u8], name: &str) -> Result<PathBuf> {
 	let mut found = None;
 	for line in stdout.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
 		let message: Message =
 			serde_json::from_slice(line).map_err(|err| Error::msg(format!("cargo build's message: {err}")))?;
-		found = message.executable.or(found);
+		if message.target.is_some_and(|target| target.name == name) {
+			found = message.executable.or(found);
+		}
 	}
-	found.ok_or_else(|| Error::msg("cargo built no driver executable".to_owned()))
+	found.ok_or_else(|| Error::msg(format!("cargo built no {name} executable")))
 }
 
 /// `path` behind the caller's cargo's directory and the sysroot's `bin`.

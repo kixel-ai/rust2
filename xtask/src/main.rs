@@ -6,8 +6,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus};
 
 mod driver;
+mod ffi;
+mod moq;
 mod project;
 mod toolchain;
+mod ts;
 
 #[cfg(test)]
 mod test;
@@ -25,15 +28,30 @@ projects:
   release   rust2-release, on the stable workspace
   vango     vango, vango-cache, vango-shim, and vangod, on the stable workspace
   driver    the driver front end, rust2-lite and rust2-cancel, on nightly/'s workspace
+  ffi       bindings exporter and fixtures, on nightly
+  ts        TypeScript driver and fixtures, on nightly
 
 recipes:
   check             clippy, then lint
-  lint              rustfmt's check
+  lint              rustfmt and project checks
   test [ARGS...]    cargo nextest, clippy enforced from the same compile; ARGS go to nextest
   fix               clippy's and rustfmt's fixes
   cancel [ARGS...]  (driver only) sweep tests for cancellation failures
   lite [ARGS...]    (driver only) build rust2-lite and run it from the caller's directory
 
+  run [ARGS...]     (ts, ffi) run the driver from its project directory
+  moq [CHECKOUT]    (ts) translate moq-net and type-check it
+  census [CHECKOUT] (ts) write translation reports
+  bench [CHECKOUT] [--route NAME=DIR] (ts) run the benchmark
+  flate             (ts) build zlib-rs's WASM module
+  moq-pin           (ffi, ts) check out the project's pin
+  standin [CHECKOUT] [web]  (ffi) generate the moq facade
+  moq-write [CHECKOUT]      (ffi) export the native facade
+  moq-c [CHECKOUT]          (ffi) build and run its C caller
+  moq-c --check-surface     (ffi) run the C caller and check surfaces at the pin
+  surface [--check]         (ffi) write or check binding surfaces
+
+standin-web-package [OUT]: package the web facade for npm
 fix (no project): the repository's formatters, then every project's fix";
 
 /// A failure, or a command's own exit status to pass on.
@@ -46,6 +64,12 @@ pub enum Error {
 impl Error {
 	pub fn msg(message: String) -> Self {
 		Self::Message(message)
+	}
+}
+
+impl From<std::io::Error> for Error {
+	fn from(err: std::io::Error) -> Self {
+		Self::msg(err.to_string())
 	}
 }
 
@@ -74,6 +98,9 @@ enum Task<'a> {
 	Test(&'a Project, Vec<OsString>),
 	ProjectFix(&'a Project),
 	Driver(&'static str, &'static str, Vec<OsString>),
+	Ffi(ffi::Task),
+	Ts(ts::Task),
+	Package(PathBuf),
 }
 
 fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
@@ -97,6 +124,13 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 	};
 	if first == "fix" {
 		return none(Task::Fix);
+	}
+	if first == "standin-web-package" {
+		return match rest.as_slice() {
+			[] => Ok(Task::Package("ffi/.work/standin-web".into())),
+			[out] if !out.is_empty() => Ok(Task::Package(out.into())),
+			_ => Err(Error::msg(format!("expected an output directory, given {rest:?}"))),
+		};
 	}
 	let project = PROJECTS
 		.iter()
@@ -124,6 +158,8 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 		Some("test") => Ok(Task::Test(project, rest)),
 		Some("lite") if project.name == "driver" => Ok(Task::Driver("rust2-lite", "rust2-lite", rest)),
 		Some("cancel") if project.name == "driver" => Ok(Task::Driver("rust2-cancel-driver", "rust2-cancel", rest)),
+		_ if project.name == "ffi" => ffi::parse(&recipe, rest).map(Task::Ffi),
+		_ if project.name == "ts" => ts::parse(&recipe, rest).map(Task::Ts),
 		_ => Err(Error::msg(format!("`{first}` has no recipe {recipe:?}\n\n{USAGE}"))),
 	}
 }
@@ -165,13 +201,16 @@ fn start() -> Result<()> {
 		Task::Test(project, args) => project.test(&repo, &args),
 		Task::ProjectFix(project) => project.fix(&repo),
 		Task::Driver(package, binary, args) => driver::run_driver(package, binary, &repo, &invocation, &args),
+		Task::Ffi(task) => task.run(&repo),
+		Task::Ts(task) => task.run(&repo),
+		Task::Package(out) => ffi::package(&repo, &out),
 	}
 }
 
 /// The repository's formatters, then every project's fix.
 fn fix(repo: &Repo) -> Result<()> {
 	let root = repo.root();
-	let mut scripts = Vec::new();
+	let mut scripts = vec![root.join("nightly/ts/bench.sh")];
 	for dir in ["sh", "ffi/release"]
 		.map(|dir| root.join(dir))
 		.into_iter()
@@ -300,4 +339,12 @@ pub fn run(command: &mut Command) -> Result<()> {
 		.wait()
 		.map_err(|err| Error::msg(format!("{}: {err}", show(command))))?;
 	status(command, exit)
+}
+
+/// Clear a generated directory before rebuilding it.
+fn clear(dir: &Path) -> Result<()> {
+	match std::fs::remove_dir_all(dir) {
+		Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+		result => result.map_err(|err| Error::msg(format!("{}: {err}", dir.display()))),
+	}
 }

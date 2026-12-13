@@ -2,7 +2,7 @@ use std::ffi::OsString;
 
 use super::*;
 
-fn args(words: &[&str]) -> Vec<OsString> {
+pub(crate) fn args(words: &[&str]) -> Vec<OsString> {
 	words.iter().map(OsString::from).collect()
 }
 
@@ -64,4 +64,32 @@ fn show_quotes_what_a_shell_would_split() {
 		show(&command),
 		r#"RUSTUP_TOOLCHAIN=nightly-2026-11-12 cargo test "a b" """#
 	);
+}
+
+#[test]
+fn gate_and_benchmark_commands_keep_their_arguments() {
+	assert_eq!(
+		parse(args(&["ffi", "moq-c", "--check-surface"])).unwrap(),
+		Task::Ffi(ffi::Task::CheckBoth)
+	);
+	assert_eq!(
+		parse(args(&["ffi", "standin", "", "web"])).unwrap(),
+		Task::Ffi(ffi::Task::Standin(moq::Facade::Web, None))
+	);
+	assert_eq!(
+		parse(args(&["ts", "bench", "--route", "one=a b", "my checkout"])).unwrap(),
+		Task::Ts(ts::Task::Bench {
+			checkout: Some("my checkout".into()),
+			route: Some("one=a b".into())
+		})
+	);
+	assert_eq!(parse(args(&["ts", "flate"])).unwrap(), Task::Ts(ts::Task::Flate));
+	for invalid in [
+		&["ffi", "moq-c", "", "surface", "--check"][..],
+		&["ffi", "standin", "", "other"],
+		&["ts", "bench", "--route"],
+		&["ts", "flate", "extra"],
+	] {
+		assert!(parse(args(invalid)).is_err());
+	}
 }

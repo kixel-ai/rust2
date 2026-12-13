@@ -23,7 +23,7 @@ pub struct Project {
 	test_args: &'static [&'static str],
 }
 
-pub const PROJECTS: [Project; 3] = [
+pub const PROJECTS: [Project; 5] = [
 	// `test-stub` lets the planner and workflow tests skip rustdoc and `cargo-semver-checks`; the
 	// API tests keep both.
 	Project {
@@ -43,6 +43,18 @@ pub const PROJECTS: [Project; 3] = [
 		name: "driver",
 		toolchain: Toolchain::Nightly,
 		dir: "driver",
+		test_args: &[],
+	},
+	Project {
+		name: "ts",
+		toolchain: Toolchain::Nightly,
+		dir: "ts",
+		test_args: &[],
+	},
+	Project {
+		name: "ffi",
+		toolchain: Toolchain::Nightly,
+		dir: "../ffi",
 		test_args: &[],
 	},
 ];
@@ -65,19 +77,25 @@ impl Project {
 	}
 
 	fn lint_with(&self, repo: &Repo, packages: &[OsString]) -> Result<()> {
-		run(repo.cargo(self.toolchain)?.args(["fmt", "--check"]).args(packages))
+		run(repo.cargo(self.toolchain)?.args(["fmt", "--check"]).args(packages))?;
+		self.fixtures(repo, false)
 	}
 
 	/// Run the tests, enforcing clippy from the same compile.
 	pub fn test(&self, repo: &Repo, args: &[OsString]) -> Result<()> {
+		let packages = self.packages(repo)?;
 		let mut command = repo.cargo(self.toolchain)?;
 		repo.clippy(self.toolchain, &mut command)?;
 		command
 			.args(["nextest", "run", "--locked"])
-			.args(self.packages(repo)?)
-			.args(self.test_args)
-			.args(args);
-		run(&mut command)
+			.args(&packages)
+			.args(self.test_args);
+		match self.name {
+			"ffi" => return crate::ffi::test(repo, command, args),
+			"ts" => crate::ts::prepare(repo, &packages, &mut command, args)?,
+			_ => {}
+		}
+		run(command.args(args))
 	}
 
 	/// Apply clippy's and rustfmt's fixes, which change no program behavior.
@@ -88,12 +106,76 @@ impl Project {
 			.args(["clippy", "--locked", "--fix", "--allow-staged", "--allow-dirty"])
 			.args(&packages)
 			.arg("--all-targets"))?;
-		run(repo.cargo(self.toolchain)?.arg("fmt").args(&packages))
+		run(repo.cargo(self.toolchain)?.arg("fmt").args(&packages))?;
+		self.fixtures(repo, true)
+	}
+
+	/// Standalone fixture workspaces are outside both workspace-wide lint passes.
+	fn fixtures(&self, repo: &Repo, fix: bool) -> Result<()> {
+		let (dir, extra): (_, &[&str]) = match self.name {
+			"ffi" => (repo.root().join("ffi"), &[]),
+			"ts" => (
+				repo.root().join("nightly/ts"),
+				&["fixtures/model", "fixtures/bindgen", "flate", "fixtures/encoder"],
+			),
+			_ => return Ok(()),
+		};
+		for fixture in std::iter::once("fixtures").chain(extra.iter().copied()) {
+			let manifest = Path::new(fixture).join("Cargo.toml");
+			let workspace = fixture == "fixtures";
+			if !workspace {
+				let mut clippy = repo.cargo(self.toolchain)?;
+				clippy
+					.current_dir(&dir)
+					.args(["clippy", "--locked", "--all-targets", "--manifest-path"])
+					.arg(&manifest);
+				if fixture == "fixtures/encoder" {
+					clippy.env("RUSTFLAGS", "--cfg=web_sys_unstable_apis");
+				}
+				if fix {
+					clippy.args(["--fix", "--allow-staged", "--allow-dirty"]);
+				} else {
+					clippy.args(["--", "-D", "warnings"]);
+				}
+				run(&mut clippy)?;
+			}
+			run(repo
+				.cargo(self.toolchain)?
+				.current_dir(&dir)
+				.arg("fmt")
+				.args((!fix).then_some("--check"))
+				.args(workspace.then_some("--all"))
+				.arg("--manifest-path")
+				.arg(manifest))?;
+			run(repo
+				.cargo(self.toolchain)?
+				.current_dir(&dir)
+				.arg("shear")
+				.args(fix.then_some("--fix"))
+				.arg(fixture))?;
+			run(repo
+				.cargo(self.toolchain)?
+				.current_dir(&dir)
+				.arg("sort")
+				.args(workspace.then_some("--workspace"))
+				.args((!fix).then_some("--check"))
+				.args(["--no-format", fixture]))?;
+		}
+		if self.name == "ts" && !fix {
+			crate::ts::lint(repo)?;
+		}
+		Ok(())
 	}
 
 	/// The project's packages as cargo's `-p` flags, for a command that would otherwise reach
 	/// every member of its workspace.
 	fn packages(&self, repo: &Repo) -> Result<Vec<OsString>> {
+		if self.name == "ffi" {
+			// The exporter lives outside nightly/ and shares its checks with extract.
+			return Ok(["-p", "rust2-ffi", "-p", "rust2-extract", "-p", "rust2-ffi-tests"]
+				.map(OsString::from)
+				.into());
+		}
 		let output =
 			output(
 				repo.cargo(self.toolchain)?
