@@ -331,6 +331,23 @@ After [metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728), merged
 
 Pipelined vango took longer than Cargo, and longer than main's vango, but Cargo's own cold wall time moved by 24% between the two runs, more than the difference, so single runs on this host cannot tell whether pipelining helps. Every moq test agreed in both runs. In rust2, only [the tracer tests](/quest/m0/vango-cache/trace-test-isolation.md) differed, failing with `ECHILD` under either tool.
 
+### Alternating cold moq builds
+
+On 2026-12-13 from 19:12 to 19:30 UTC, three rounds alternated main (`1268024d`) and pipelining (`62cb4f59`) on one shared 64-CPU Linux host. Each row pairs a cold moq Cargo test build with the following cold vango build. Load was sampled before Cargo, between builds and after vango. Ratios use unrounded wall times.
+
+| Round | Vango | 1-min load, start → switch → end | Cargo s | Vango s | Vango / Cargo |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | main | 45.14 → 26.57 → 21.12 | 65.1 | 65.5 | 1.007 |
+| 1 | pipelined | 21.12 → 26.09 → 19.12 | 66.6 | 62.1 | 0.932 |
+| 2 | main | 19.12 → 21.49 → 20.70 | 62.1 | 66.6 | 1.072 |
+| 2 | pipelined | 20.70 → 18.52 → 17.92 | 59.9 | 64.7 | 1.081 |
+| 3 | main | 17.92 → 38.97 → 52.41 | 70.5 | 84.7 | 1.201 |
+| 3 | pipelined | 52.41 → 47.78 → 43.19 | 74.8 | 70.8 | 0.947 |
+
+The median ratio fell from 1.072 on main to 0.947 with pipelining. The pipelined ratio was lower in rounds 1 and 3 and 0.009 higher in round 2. There was no consistent slowdown. Load climbed during main's third pair and fell during the pipelined pair, so these runs cannot establish the size of a speedup.
+
+To repeat, build separate release binaries for each revision (use separate Cargo target directories to avoid stale binaries). Run only the cold steps from `bench/build/vango.sh moq` in the build-bench shell. Use the same pinned checkout and package list throughout, a new empty target for each build and a fresh local daemon per pair. Run each `measure` through `quest gate` within one gated sequence. Omit Clippy, hub, warm builds and test execution. Instruction counters were unavailable.
+
 ### Unified test binaries
 
 `vango.sh links` runs the build benchmark's test scenarios on moq with `vango test`, without incremental compilation as CI builds: `test-build` cold on an empty daemon and target, `test-run` running every test already built, and `test-edit` rebuilding after the hub edit (a marker appended to moq-net's crate root). It runs them once with vango's [unified test binaries](/vango/README.md) and once with each test target linked alone, which a linker wrapper under a name vango does not recognize as a C compiler driver forces with the same vango and the same single-threaded lld; each arm gets its own daemon and starts from a wiped target directory, unified first. The arms must run the same tests with the same outcomes, and the report counts each arm's test executables from `vango-tests.json`.
