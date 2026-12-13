@@ -34,6 +34,12 @@ Implementation:
 - Update `ffi/moq/moq.ts`, `ffi/moq/bench/export.ts`, and `surface/` for `Frame.payload: std.Bytes`.
 - Breaking for `@rust2/std` (web 0.2.0, unreleased ABI 2) and every generated TypeScript package: land it in place as a `feat(ffi)!:` change and ship it in the next release a maintainer cuts, bumping a version only where a check requires it.
 
+## Waiting
+
+- Maintainer: The shared extractor rejects a synchronous closure returning an ordinary record such as `Packet` before any binding runs (`nightly/extract/src/collect.rs`, `closure`). How should the TypeScript test cover the planned closure result?
+  - Keep the TypeScript scope (Recommended) - test a JS closure returning the record through a promise and exercise the byte return writer inside a synchronous callback. This covers both ownership paths without expanding any other binding.
+  - Support synchronous record returns across bindings - extend extraction and every backend's callback ownership rules in this work, including Kotlin's plain callback decoder, which currently handles only records without buffers.
+
 ## Related
 
 - [TypeScript 7.0 native surface](/quest/m1/ffi-native-surfaces/ts.md) - adds `ReadonlyBytes` for borrowed bytes beside this owned `std.Bytes`

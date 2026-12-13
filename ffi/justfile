@@ -761,6 +761,13 @@ std-install dir:
     cp -r "$written/web" {{ quote(dir) }}/node_modules/@rust2/std
     [ -f {{ quote(dir) }}/package.json ] || printf '{ "type": "module", "private": true }\n' > {{ quote(dir) }}/package.json
 
+# Let only the benchmark's staged runtime force copies or lends, retaining its real memory budget.
+[private]
+field-threshold runtime:
+    sed -e 's/^const LEND = 64;$/&\nlet threshold = LEND;\nexport function fieldThreshold(n = LEND): void { threshold = n; }/' -e 's/return len > LEND/return len > threshold/' {{runtime}} > {{runtime}}.tmp
+    grep -q 'return len > threshold' {{runtime}}.tmp
+    mv {{runtime}}.tmp {{runtime}}
+
 # Lay out target/bench-ts as the TypeScript benchmark beside target/export/moq-web's binding, as a caller imports it, and check it with tsc as api_web checks its script.
 [private]
 ts-program:
@@ -770,6 +777,7 @@ ts-program:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r target/export/moq-web/web "$dir/web"
+    {{ quote(just_executable()) }} field-threshold "$dir/web/rt.ts"
     {{ quote(just_executable()) }} std-install "$dir"
     cp moq/bench/export.ts moq/bench/browser.ts moq/bench/launch.ts "$dir/"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
@@ -799,6 +807,7 @@ node-program dir script:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r target/export/moq/node "$dir/node"
+    if [ "{{ dir }}" = bench-node ]; then {{ quote(just_executable()) }} field-threshold "$dir/node/rt.ts"; fi
     {{ quote(just_executable()) }} std-install "$dir"
     cp {{ script }} "$dir/main.ts"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \

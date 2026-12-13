@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xabd6d2f1a5d2bc5eULL)
+#define API_CONTRACT ((uint64_t)0x3350c8b128dc8754ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -188,6 +188,37 @@ typedef struct api_vec_Badged {
 	void *owner;
 } api_vec_Badged;
 void api_vec_Badged_free(api_vec_Badged vec);
+typedef struct api_vec_bytes {
+	const std_buf *ptr;
+	size_t len;
+	void *owner;
+} api_vec_bytes;
+void api_vec_bytes_free(api_vec_bytes vec);
+typedef enum api_ByteItem_tag {
+	API_BYTEITEM_EMPTY = 0,
+	API_BYTEITEM_DATA = 1,
+} api_ByteItem_tag;
+typedef struct api_ByteItem_Data {
+	std_buf _0;
+} api_ByteItem_Data;
+typedef struct api_ByteItem {
+	api_ByteItem_tag tag;
+	union {
+		api_ByteItem_Data data_;
+	};
+} api_ByteItem;
+typedef struct api_ByteFields {
+	std_buf payload;
+	std_buf extra;
+	api_vec_bytes parts;
+	api_ByteItem item;
+} api_ByteFields;
+typedef struct api_vec_ByteFields {
+	const api_ByteFields *ptr;
+	size_t len;
+	void *owner;
+} api_vec_ByteFields;
+void api_vec_ByteFields_free(api_vec_ByteFields vec);
 typedef struct api_Cell {
 	uint32_t row;
 	uint32_t col;
@@ -251,12 +282,6 @@ typedef struct api_vec_Token {
 	void *owner;
 } api_vec_Token;
 void api_vec_Token_free(api_vec_Token vec);
-typedef struct api_vec_bytes {
-	const std_buf *ptr;
-	size_t len;
-	void *owner;
-} api_vec_bytes;
-void api_vec_bytes_free(api_vec_bytes vec);
 typedef struct api_vec_clash_Notch_ {
 	api_clash_Notch_ *const *ptr;
 	size_t len;
@@ -1514,6 +1539,13 @@ typedef struct api_Needle_f32_future {
 	void *data;
 } api_Needle_f32_future;
 void api_Needle_f32_slot_set(api_Needle_f32_slot *slot, api_Needle_f32 value);
+typedef struct api_Packet_slot api_Packet_slot;
+typedef struct api_Packet_future {
+	bool (*poll)(void *data, std_waker waker, api_Packet_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_Packet_future;
+void api_Packet_slot_set(api_Packet_slot *slot, api_Packet value);
 typedef struct api_box_range_u32_slot api_box_range_u32_slot;
 typedef struct api_box_range_u32_future {
 	bool (*poll)(void *data, std_waker waker, api_box_range_u32_slot *slot);
@@ -1584,6 +1616,7 @@ void api_Stamped_free(api_Stamped *self);
 uint64_t api_Stamped_total(const api_Stamped *self);
 void api_CancellationError_free(api_CancellationError *self);
 void api_Packet_free(api_Packet *self);
+void api_Packet_advance(api_Packet *self);
 void api_Hasher_free(api_Hasher *self);
 void api_Size_free(api_Size *self);
 bool api_Size_eq(const api_Size *a, const api_Size *b);
@@ -1719,6 +1752,7 @@ bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
 API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
 api_Loose api_Loose_new(uint32_t n, uint32_t tag);
 uint32_t api_Loose_tag(const api_Loose *self);
+void api_ByteFields_free(api_ByteFields *self);
 void api_Pair_Size_u8_free(api_Pair_Size_u8 *self);
 bool api_Pair_Size_u8_eq(const api_Pair_Size_u8 *a, const api_Pair_Size_u8 *b);
 API_MUST_USE std_buf api_Pair_Size_u8_debug(const api_Pair_Size_u8 *self);
@@ -1966,6 +2000,7 @@ API_MUST_USE api_Badge *api_Badging_badge_homed(const api_Badging *self, std_sta
 bool api_Badging_on_own_thread(const api_Badging *self, std_status *status);
 API_MUST_USE api_Local *api_Badging_local(const api_Badging *self, std_status *status);
 API_MUST_USE api_Local *api_Badging_local_homed(const api_Badging *self, std_status *status);
+void api_ByteItem_free(api_ByteItem *self);
 void api_Labelled_free(api_Labelled *self);
 bool api_Labelled_eq(const api_Labelled *a, const api_Labelled *b);
 API_MUST_USE std_buf api_Labelled_debug(const api_Labelled *self);
@@ -4024,6 +4059,14 @@ uint64_t api_watch(const api_Gauge *gauge, uint64_t (*watch)(void *data, const a
 uint64_t api_watch_ref(std_ref gauge, uint64_t (*watch)(void *data, const api_Gauge *), void *watch_data, std_status *status);
 API_MUST_USE std_buf api_token_bytes(uint32_t id, uint32_t len);
 API_MUST_USE std_buf api_token_slice(uint32_t id, uint32_t len, uint32_t of);
+API_MUST_USE api_ByteFields api_byte_fields(bool full);
+size_t api_check_fields(api_ByteFields value, api_ByteFields borrowed, api_vec_ByteFields batch, api_vec_ByteFields slice);
+size_t api_read_field(size_t (*read)(void *data, std_buf), void *read_data);
+typedef struct api_return_packet_future api_return_packet_future;
+API_MUST_USE api_return_packet_future *api_return_packet(api_Packet_future make);
+API_MUST_USE std_poll api_return_packet_start(api_Packet_future make, size_t *out, api_return_packet_future **future);
+API_MUST_USE std_poll api_return_packet_poll(api_return_packet_future *future, std_waker waker, size_t *out);
+void api_return_packet_future_free(api_return_packet_future *future);
 API_MUST_USE api_Packet api_next_packet(api_Packet packet);
 API_MUST_USE bool api_fingerprint(std_buf hex, api_array_u8_4 *out, std_buf *err);
 uint32_t api_dropped(void);

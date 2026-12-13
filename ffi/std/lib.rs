@@ -626,19 +626,23 @@ impl Buf {
 		}
 	}
 
-	/// The bytes a caller passed in: taken without a copy where `take` and it has an
-	/// owner, else copied, leaving the caller's buffer as it was.
+	/// Take an owned buffer or share its range when the caller keeps it. Copy a view.
 	///
 	/// # Safety
-	/// As [`Self::bytes`], and an owner, where `take`, came from some library's
-	/// [`Self::owned`] and is freed by nothing else.
+	/// As [`Self::bytes`]. Any non-null owner other than [`Self::text`]'s marker came
+	/// from a library's [`Self::owned`] and is live for the call. With `take`, nothing
+	/// else frees that owner.
 	pub unsafe fn bytes_in(self, what: &str, take: bool) -> bytes::Bytes {
-		match take && self.has_owner() {
-			// SAFETY: the caller's contract.
-			true => unsafe { self.take(what) },
-			// SAFETY: the caller's contract.
-			false => bytes::Bytes::copy_from_slice(unsafe { self.bytes(what) }),
+		if !self.has_owner() {
+			// SAFETY: the caller lends readable bytes for the call.
+			return bytes::Bytes::copy_from_slice(unsafe { self.bytes(what) });
 		}
+		if take {
+			// SAFETY: the caller transfers this owner.
+			return unsafe { self.take(what) };
+		}
+		// SAFETY: the caller keeps the owner live through this read.
+		self.range(unsafe { self.shared(what) }, what)
 	}
 
 	/// As [`Self::bytes_in`], as a `Vec`, which reuses an owner's allocation it alone holds.
@@ -746,6 +750,11 @@ impl Buf {
 				})
 			}
 		};
+		self.range(bytes, what)
+	}
+
+	/// The caller may have narrowed the buffer while its owner still spans all the bytes.
+	fn range(self, bytes: bytes::Bytes, what: &str) -> bytes::Bytes {
 		let start = (self.ptr as usize).wrapping_sub(bytes.as_ptr() as usize);
 		match self.len {
 			0 => bytes::Bytes::new(),
