@@ -1535,6 +1535,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-cpp"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
+name = "rust2-go"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-ir"
 version = "0.0.0"
 dependencies = [
@@ -1586,6 +1602,14 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rust2-swift"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]
@@ -2350,19 +2374,18 @@ dependencies = [
  "clap",
  "glob",
  "jobserver",
- "libc",
  "memchr",
  "object",
  "rustc-stable-hash",
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "toml",
  "url",
  "vango-cache",
- "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2403,6 +2426,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "vango-cache",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

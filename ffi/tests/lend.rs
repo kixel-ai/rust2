@@ -34,6 +34,11 @@ pub enum Status {
 /// atomics.
 const NODES: usize = 2;
 
+/// Whether the process is exiting, as `std/lib.rs`'s off Windows: no model here exits.
+fn exiting() -> bool {
+	false
+}
+
 /// The runtime's record of a thread, which a node of a value that is not `Send` keeps: none
 /// here.
 pub struct Thread;

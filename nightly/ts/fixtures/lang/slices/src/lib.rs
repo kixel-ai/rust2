@@ -74,5 +74,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("splits::splits", splits::splits),
 		("wrappers::wrappers", wrappers::wrappers),
 		("wrappers::reverses", wrappers::reverses),
+		("arrays::copied", arrays::copied),
 	]
 }

@@ -107,6 +107,13 @@ public struct Packet: Sendable {
 	public var seq: Swift.UInt32
 	public var payload: Bytes
 	@inlinable public init(seq: Swift.UInt32, payload: Bytes)
+	@inlinable public mutating func advance()
+}
+public struct PacketBatch: Sendable {
+	public var packet: Packet
+	public var parts: [Swift.String]
+	public var tail: FixedArray3<Swift.UInt16>
+	@inlinable public init(packet: Packet, parts: [Swift.String], tail: FixedArray3<Swift.UInt16>)
 }
 public struct Hasher: Sendable {
 	public var seed: Swift.UInt8
@@ -334,6 +341,13 @@ public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public static func == (a: Loose, b: Loose) -> Swift.Bool
 	@inlinable public static func new(_ n: Swift.UInt32, _ tag: Swift.UInt32) -> Loose
 	@inlinable public func tag() -> Swift.UInt32
+}
+public struct ByteFields: Sendable {
+	public var payload: Bytes
+	public var extra: Bytes?
+	public var parts: [Bytes]
+	public var item: ByteItem
+	@inlinable public init(payload: Bytes, extra: Bytes?, parts: [Bytes], item: ByteItem)
 }
 public struct PairSizeU8: Sendable, CustomDebugStringConvertible, Equatable {
 	public var left: Size
@@ -834,6 +848,10 @@ public enum Badging {
 	@inlinable public func badge() throws -> Badge?
 	@inlinable public func onOwnThread() throws -> Swift.Bool
 	@inlinable public func local() throws -> Local
+}
+public enum ByteItem: Sendable {
+	case empty
+	case data(Bytes)
 }
 public enum Labelled: Sendable, CustomDebugStringConvertible, Equatable {
 	case tagged(tag: Swift.UInt32)
@@ -1946,6 +1964,13 @@ public let WORD: Swift.UInt
 @inlinable public func watch(_ gauge: borrowing Gauge, _ watch: @Sendable (borrowing Gauge) -> Swift.UInt64) throws -> Swift.UInt64
 @inlinable public func tokenBytes(_ id: Swift.UInt32, _ len: Swift.UInt32) -> Bytes
 @inlinable public func tokenSlice(_ id: Swift.UInt32, _ len: Swift.UInt32, _ of: Swift.UInt32) -> Bytes
+@inlinable public func byteFields(_ full: Swift.Bool) -> ByteFields
+@inlinable public func checkFields(_ value: ByteFields, _ borrowed: ByteFields, _ batch: [ByteFields], _ slice: [ByteFields]) -> Swift.UInt
+@inlinable public func readField(_ read: @Sendable (Bytes, Option<Bytes>?) -> Swift.UInt) -> Swift.UInt
+@inlinable public func callPacket(_ make: @Sendable () -> Packet) -> Swift.UInt
+@inlinable public func callParcel(_ make: @Sendable () -> Parcel) -> Swift.UInt64
+@inlinable public func callBatch(_ make: @escaping @Sendable (Swift.UInt32) throws -> PacketBatch?) -> Swift.UInt
+@inlinable nonisolated(nonsending) public func returnPacket(_ make: @escaping @Sendable () async -> Packet) async throws -> Swift.UInt
 @inlinable public func nextPacket(_ packet: Packet) -> Packet
 @inlinable public func fingerprint(_ hex: Swift.String) throws -> ArrayU8x4
 @inlinable public func dropped() -> Swift.UInt32

@@ -100,7 +100,7 @@ impl Backend for Ffi {
 		}
 		// Swift exports the API without what takes a JNI value, which only Kotlin passes.
 		let rest = api.without_jni();
-		for refusal in crate::swift::refusals(&abi.without_jni(&rest)) {
+		for refusal in rust2_swift::refusals(&abi.without_jni(&rest)) {
 			let what = format!(
 				"rust2-ffi: cannot export {} `{}`: {}",
 				refusal.kind,
@@ -359,7 +359,7 @@ fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<Refusal>) {
 		// A function refused for each of several reasons is one refusal of them all, its
 		// reasons in a row. A field's accessors are apart from a method of its name.
 		let mut found: Vec<(bool, Refusal)> = Vec::new();
-		for r in crate::swift::refusals(&abi.without_jni(&rest)) {
+		for r in rust2_swift::refusals(&abi.without_jni(&rest)) {
 			let why = Why {
 				construct: r.construct,
 				detail: String::new(),
@@ -479,7 +479,7 @@ mod tests {
 		let mut found = vec![BOTH.to_string(), rust2_ir::help::STD_REF.to_string()];
 		for source in [
 			include_str!("../../nightly/extract/src/collect.rs"),
-			include_str!("swift.rs"),
+			include_str!("../swift/src/lib.rs"),
 		] {
 			let stream: TokenStream = source.parse().expect("the source tokenizes");
 			constructs(stream, &mut found);

@@ -95,6 +95,9 @@ struct Common {
 	/// Use the release profile.
 	#[arg(short, long)]
 	release: bool,
+	/// Use this profile, such as a `[profile.<name>]` that inherits `dev` or `release`.
+	#[arg(long, value_name = "NAME", value_parser = Profiles::validate_name, conflicts_with = "release")]
+	profile: Option<String>,
 	/// Features to enable on the selected packages.
 	#[arg(short = 'F', long)]
 	features: Vec<String>,
@@ -170,8 +173,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 					}
 				}
 			}
-			let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
-			let outputs = exec::run(&session, &cache)?;
+			let outputs = exec::run(&session, &common)?;
 			if no_run {
 				return Ok(ExitCode::SUCCESS);
 			}
@@ -194,9 +196,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
 		}
 		Command::Metadata { manifest_path } => {
 			let cwd = env::current_dir()?;
-			// The configuration refuses tables that would change where packages come from.
-			Config::load(&cwd)?;
-			let workspace = Workspace::load(manifest_path.as_deref(), &cwd)?;
+			// The configuration says where packages come from, and refuses tables vango cannot honor.
+			let config = Config::load(&cwd)?;
+			let workspace = Workspace::load(manifest_path.as_deref(), &cwd, &config.sources)?;
 			println!("{}", serde_json::to_string(&workspace.metadata())?);
 			Ok(ExitCode::SUCCESS)
 		}
@@ -205,18 +207,28 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
 fn build(common: Common, command: UnitCommand) -> Result<ExitCode> {
 	let session = load(&common, command)?;
-	let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
-	exec::run(&session, &cache)?;
+	exec::run(&session, &common)?;
 	Ok(ExitCode::SUCCESS)
 }
 
 fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let cwd = env::current_dir()?;
 	let config = Config::load(&cwd)?;
-	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd)?;
+	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd, &config.sources)?;
+	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
+	let requested = if common.release {
+		Some("release")
+	} else {
+		common.profile.as_deref()
+	};
 	// clippy-driver turns off MIR optimizations, so a release build through it is not a release build.
-	if common.release && config.lint_driver.is_some() {
-		anyhow::bail!("vango does not run `RUSTC_WORKSPACE_WRAPPER` in `--release`; unset it for release builds");
+	if let Some(name) = requested
+		&& config.lint_driver.is_some()
+		&& profiles.inherits_release(name)?
+	{
+		anyhow::bail!(
+			"vango does not run `RUSTC_WORKSPACE_WRAPPER` on profile `{name}`, which builds as `release`; unset it for release builds"
+		);
 	}
 	let target = config::select_target(common.target.as_deref(), &config.target)?;
 	let toolchain = Toolchain::probe(&config, &workspace.root, target)?;
@@ -234,11 +246,10 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		&request,
 		command == UnitCommand::Test,
 	)?;
-	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
 	let build = |overlay: &std::collections::HashSet<crate::package::PackageId>| {
 		let options = unit::Options {
 			command,
-			release: common.release,
+			profile: requested,
 			cross: toolchain.target.is_some(),
 			// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
 			abort_tests: config.panic_abort_tests && toolchain.unstable,

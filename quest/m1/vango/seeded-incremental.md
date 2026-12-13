@@ -2,37 +2,76 @@
 
 ## Goal
 
-`vango` executes Linux `rustc` actions inside an unprivileged canonical mount namespace (`CLONE_NEWUSER | CLONE_NEWNS`, binding the checkout to `/vango/ws` and output directory to `/vango/out`) and seeds every fresh agent worktree's `-C incremental` directory via copy-on-write reflink (`cp --reflink=always` / `FICLONE`) from the host's own seed of the recent observation sharing the most inputs (the action-keyed seeds [shim-and-tracing](/quest/m0/vango-cache/shim-and-tracing.md) stores), eliminating both the fresh-worktree first-edit rebuild cliff (`1,157G -> ~170G` on `moq`) and `env!("CARGO_MANIFEST_DIR")` cross-worktree cache misses (`469G` across 5 `moq` targets) on stock stable `rustc 1.98.1`.
+On Linux with stock stable `rustc 1.98.1`, let a fresh local worktree reuse `vango`'s incremental
+sessions by reflinking the most similar recent local seed into its private `-C incremental` directory.
+Bring the first `moq` edit down from 1,157G retired instructions toward the ~170G of later edits,
+and eliminate the 469G of cross-worktree misses from five test targets embedding
+`env!("CARGO_MANIFEST_DIR")`. Standalone binaries must still run outside the namespace.
 
 Non-goals: cross-host Tailscale seed sync (split to [vango-tailscale-seeds](/quest/m2/vango-tailscale-seeds.md)), forking `rustc`, changing `vangod`'s non-incremental action-key schema, or requiring root privileges or persistent FUSE mounts.
 
 ## Plan
 
-Grounded in the 2026-12-09 live prototype on `kla` (stock stable `rustc 1.98.1`, XFS on Ryzen 9 9950X):
+Decided 2026-12-13 (maintainer, /quest-run): Extract the shim's seed and path translation logic
+(`compile/seed.rs` and `compile/translate.rs`) into `vango-cache`. Reuse the mechanism with
+`vango`'s own local-only `vangod` observations, eviction and role isolation. The shim's stored entries
+describe different invocations.
 
-- **Why `mbx 2.0`'s `shared_incremental = true` missed (0% hits on 2026-12-04):** `rustc` hashes both the current working directory (`cwd`) and `--out-dir` (plus `CARGO_MANIFEST_DIR`) into its incremental session and dep-graph fingerprints, so copying an incremental directory across two worktree paths without canonicalizing those paths invalidates every query and CGU.
-- **Live prototype result on stock stable `rustc 1.98.1` (`kla --test`, 2026-12-09):**
-  - Cold non-incremental build: `2.453s` wall / `4.425s` CPU.
-  - Seed incremental build in `wt1` inside `unshare -rm` binding `wt1 -> /vango/ws`, `out1 -> /vango/out`, `CARGO_MANIFEST_DIR=/vango/ws`: `2.623s` wall / `5.020s` CPU.
-  - XFS reflink copy of `wt1`'s incremental dir into brand-new `wt2`: `17.3 ms`.
-  - **First edit in brand-new `wt2`** (1-line body edit in `src/liveness.rs`): **`0.569s` wall / `0.699s` CPU (6.33x less CPU than cold)**, verified with `-Z incremental-info` and `-Z time-passes` on nightly to reuse unchanged queries and CGUs cleanly across worktree paths.
-- **Wire `vango`'s DAG into `vango-cache`'s Linux canonical mount runner and `vangod`-stored seeds ([shim-and-tracing](/quest/m0/vango-cache/shim-and-tracing.md)):**
-  - Reuse `vango-cache`'s unprivileged user+mount namespace runner (`unshare(CLONE_NEWUSER | CLONE_NEWNS)`) and the local-only incremental seeds shim-and-tracing stores as ordinary `vangod` results, restored through `CacheHit::restore`'s `FICLONE` with `vangod`'s eviction and role isolation, rather than building a second namespace spawner or seed store.
-  - Supply `vango`-specific stable build-unit identities `(package_id, host_or_target, target_kind, target_name, resolved_profile_settings, resolved_features, cfg, emit, driver)` where `package_id` is Cargo's resolved `(name, version, source)` using workspace-relative paths for local path packages (`/vango/out/<unit-id>`, distinguishing dual-version deps like `nom` 7/8 or `oxc_sourcemap` 9/10 and host vs target builds, while remaining independent of source file contents so `--out-dir` never changes on a source edit and preserves incremental query reuse; source digests remain in `vango`'s artifact cache key). Bind every dependency and build-script `OUT_DIR` the action reads under its own `/vango/out/<unit-id>` so `include!(concat!(env!("OUT_DIR"), ...))` and `cargo:rustc-link-search=native=$OUT_DIR` never collide across units. Set `cwd` and `CARGO_MANIFEST_DIR` under `/vango/ws` when executing inside `vango`'s controlled namespace.
-  - **Runtime path contract for tests and standalone binaries:** because `env!("CARGO_MANIFEST_DIR")` and `CARGO_TARGET_TMPDIR` embed `/vango/ws/...` inside binaries compiled in `vango`'s namespace, `vango test` ([test-runner](/quest/m1/vango/test-runner.md)) and `vango run` must execute those binaries (and their child processes, such as Node in `nightly/ts/tests/runtime.rs`) inside the matching user+mount namespace binding `<worktree> -> /vango/ws` and the matching `/vango/out/<unit-id>` mounts. For standalone `vango build` / `--release` artifacts intended to execute outside `vango`, retain real host paths (skipping `/vango/ws` canonicalization) so shipped binaries never embed `/vango/ws`.
-  - Fall back cleanly (skipping mount canonicalization and seeded incremental) on platforms or restricted containers where unprivileged `CLONE_NEWUSER | CLONE_NEWNS` is unavailable (macOS, Windows, nested sandboxes).
-  - Reuse the shim's diagnostic path remapping (`/vango/ws/...` -> caller's real worktree path), moved into `vango-cache` with the runner, and the shim's seed selection: a seed is keyed by the action key of the compile that produced it, which already names the driver, so `vango build` and `vango test` with `clippy-driver` never cross-seed incompatible sessions, and a miss with no local session clones, via `FICLONE`, the seed of the recent observation sharing the most inputs.
-- **Verification:**
-  - Verify bit-for-bit test parity (including `env!("CARGO_MANIFEST_DIR")` fixture tests and child processes like `nightly/ts/tests/runtime.rs`) across two distinct worktree paths on stock stable `1.98.1` (`kla` and `moq-net`), plus a separate pinned-nightly verification pass with `-Z incremental-verify-ich` confirming zero incremental hash mismatches.
-  - Measure fresh-worktree first-edit retired instructions and CPU seconds on `moq` (`moq-net` body edit) in [the build-speed benchmark](/bench/build/README.md) against stock Cargo + `mbx` (`1,157G` baseline).
+- Keep `deps[*].built.digest` in the exact compile key. Derive a separate `seed_invocation`
+  without those digests for the seed's `Observation.invocation`. Put the digests under stable
+  dependency names in `Observation.inputs` alongside the observed files and environment.
+  Keying seed discovery on the exact compile invocation loses every downstream seed on a hub edit.
+- After an exact miss with no local session, rank `input_sets_local(seed_invocation)` by inputs
+  still matching, newest first on ties. Reconstruct each candidate's key from
+  `(seed_invocation, &set)` using **that stored set**, then `lookup_local` and reflink the best
+  available session via `CacheHit::restore` (`FICLONE`). Publish under the same rule with the new set.
+- Derive the digest before substituting the concrete incremental directory. Use
+  `<profile>/incremental/<seed_invocation>` with distinct identities for `rustc`, `clippy-driver`,
+  `vango-driver-lib`, `vango-driver-test` and the stock fallback after a failed overlay.
+  Neither directories nor published seeds may cross drivers.
+- Release the jobserver token before committing. Start seed uploads with `Client::begin`,
+  stream accepted commits asynchronously on `Cache`'s Tokio runtime so dependents can proceed,
+  and join them before `exec::run` exits.
+
+Decided 2026-12-13 (maintainer, /quest-run): Probe one shared `vango_cache::Mounts` plan per run
+(`CLONE_NEWUSER | CLONE_NEWNS`). Bind the checkout to `/vango/ws` and `<target-dir>/vango` to
+`/vango/target`. Reject per-unit mounts and a new ID tuple. `metas()` and `Layout` already separate
+units independently of source edits and preserve `<profile>/deps` for `link::capture`, build-script
+`build/<pkg>-<meta>/out`, `tmp` and `.vango-link`. Stable paths matter because rustc fingerprints
+`cwd` and `--out-dir`. With canonical paths the 2026-12-09 `kla --test` prototype on XFS took
+0.699 CPU-s on the first edit in a new worktree against 4.425 CPU-s cold.
+
+- Mount all eligible local compiles in `build`, `check` and `test`. Translate `cwd`, `--out-dir`,
+  `--extern`, `-L`, `-C incremental` and the generated `--remap-path-prefix` to guest paths.
+  Preserve each build script's `OUT_DIR` and `cargo:rustc-link-search` paths in that layout.
+- Choose host paths without seeding at setup if namespaces are unavailable, for `-C rpath`
+  or for user `--remap-path-*` flags. Key mount mode and canonical environment state in
+  `Inputs::invocation` so those hosts cannot restore a test requiring mounts.
+- Translate guest paths back to the consuming host before `Inputs::dep_info`, rendering or
+  storing diagnostics, and host-side linking. Rebase cached diagnostics and non-profile
+  `Arg::Literal` paths from `link::capture` on replay in another checkout (`link::load`).
+
+Decided 2026-12-13 (maintainer, /quest-run): Skipping mounts for `vango build` would lose dev
+seeding and split the cache. Share identical `Mode::Build` actions and seeds across build and test,
+keeping host environment paths so standalone binaries (including release builds) never depend on `/vango/ws`.
+Canonicalize `CARGO_MANIFEST_DIR`, `CARGO_MANIFEST_PATH`, `CARGO_TARGET_TMPDIR` and `CARGO_BIN_EXE_*`
+only for mounted `Mode::Test` and `Mode::Doctest`, even when `CARGO_INCREMENTAL=0` disables seeding.
+
+Record whether each executable needs mounts and which host roots to bind in `link::Launch`
+(`vango-tests.json`, including `--no-run`). Mirror them in `harness.rs` and the
+[test runner](/quest/m1/vango/test-runner.md) for tests and their children. Apply the same
+contract to rustdoc when it builds and runs doctests in the harness.
+
+Verify bit-for-bit test parity across two worktrees on stable `1.98.1` with `kla` and `moq-net`,
+including embedded manifest paths, child processes, doctests, unified links and standalone
+execution. Check build/test sharing and isolation across drivers and mount modes. Run pinned
+nightly with `-Z incremental-verify-ich` for zero hash mismatches. In [the build benchmark](/bench/build/README.md),
+measure first-edit CPU and instructions against Cargo + `mbx` and confirm downstream seed hits
+after a `moq-net` body edit. The shim's 283G marker edit with 38 hits is a separate reference.
 
 ## Hosts
 
 - linux - requires Linux unprivileged user/mount namespaces (`CLONE_NEWUSER | CLONE_NEWNS`), XFS/CoW `FICLONE` reflink, and `bench/build` perf counters
-
-## Required
-
-- [Linux canonical mounts and incremental seeds for vango-shim](/quest/m0/vango-cache/shim-and-tracing.md) - provides the reusable Linux canonical mount namespace (`/vango/ws`, `/vango/out/<unit>`) in `vango-cache` and incremental seeds stored as `vangod` results
 
 ## Related
 

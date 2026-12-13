@@ -60,6 +60,7 @@ pub fn install(unit: &Unit, code: ExitCode) -> ExitCode {
 			})
 	});
 	if let Err(error) = placed {
+		crate::telemetry::incomplete();
 		eprintln!("vango-shim: running {} uncached: {error}", unit.stem);
 	}
 	code
@@ -206,6 +207,7 @@ fn environments(mut given: Env) -> (Env, Env, Vec<String>) {
 	}
 	let mut interposed = given.clone();
 	let chose = interpose(&mut interposed).unwrap_or_else(|error| {
+		crate::telemetry::incomplete();
 		eprintln!("vango-shim: compiling C uncached: {error}");
 		interposed = given.clone();
 		Vec::new()
@@ -238,7 +240,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		Found::Hit(hit) => match restore(&action, hit).await {
 			Ok(()) => return ExitCode::SUCCESS,
 			Err(error) => {
-				compile::warn(&error);
+				compile::lookup_error(&error);
 				None
 			}
 		},
@@ -256,6 +258,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	};
 	let mut run = command(&real, &env);
 	run.env(cc::REPORT, &report);
+	crate::telemetry::executing();
 	let started = SystemTime::now();
 	let ran = run
 		.stdout(Stdio::piped())
@@ -264,7 +267,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		.and_then(|mut child| {
 			let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
 			let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
-			let (status, cpu) = compile::wait(&mut child)?;
+			let (status, cpu) = vango_cache::wait(&mut child)?;
 			Ok((
 				status,
 				cpu,
@@ -363,9 +366,11 @@ async fn restore(action: &Action, mut hit: CacheHit) -> vango_cache::Result<()> 
 			}
 		}
 	}
+	let source = hit.source;
 	hit.finish(true).await?;
 	io::Write::write_all(&mut io::stdout(), &stdout)?;
 	io::Write::write_all(&mut io::stderr(), &stderr)?;
+	crate::telemetry::hit(source);
 	Ok(())
 }
 
@@ -409,7 +414,9 @@ impl Run<'_> {
 			match serde_json::from_str(line).map_err(|error| error.to_string())? {
 				cc::Report::Read { files, env, roots } => {
 					paths.extend(files.into_iter().map(|path| action.cwd.join(path)));
-					vars.extend(env);
+					// Cargo puts target directories on PATH on Windows. The invocation
+					// already keys it with those roots normalized, as the C compile does.
+					vars.extend(env.into_iter().filter(|name| name != "PATH"));
 					tied.extend(roots);
 				}
 				cc::Report::Unsupported(_) => return Ok(None),
@@ -471,6 +478,7 @@ impl Run<'_> {
 		}
 		let inputs = InputSet(inputs);
 		Ok(Some(Submission {
+			local_only: false,
 			key: native::key(invocation, &inputs),
 			observation: Some(Observation { invocation, inputs }),
 			cpu_time: cpu,
@@ -603,12 +611,7 @@ fn default_compiler(triple: &str, env: &Env, read: &mut Vec<String>) -> Option<D
 		read.push(name.to_owned());
 		env.get(&OsString::from(name))
 	};
-	let arch = match triple.split('-').next()? {
-		"x86_64" => "x64",
-		"i586" | "i686" => "x86",
-		"aarch64" => "arm64",
-		_ => return None,
-	};
+	let arch = native::msvc_arch(triple)?;
 	let developer_shell = triple.ends_with("-msvc")
 		&& var("VCINSTALLDIR").is_some()
 		&& var("VSCMD_ARG_TGT_ARCH").is_some_and(|target| target == arch);

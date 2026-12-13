@@ -51,57 +51,11 @@ pub fn run(invocation: &Invocation, jobserver: &jobserver::Client, mut on_line: 
 		captured.push(b'\n');
 	}
 	let stdout = reader.join().expect("stdout reader panicked")?;
-	let (status, cpu_time) = wait(child)?;
+	let (status, cpu_time) = vango_cache::wait(&mut child).context("waiting for a child process")?;
 	Ok(Finished {
 		status,
 		stdout,
 		stderr: captured,
 		cpu_time,
 	})
-}
-
-#[cfg(unix)]
-fn wait(child: std::process::Child) -> Result<(ExitStatus, Duration)> {
-	use std::os::unix::process::ExitStatusExt;
-
-	let pid = child.id() as libc::pid_t;
-	let mut status = 0;
-	// SAFETY: `rusage` is plain data that `wait4` fills; the pid is our unreaped child.
-	let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-	loop {
-		// SAFETY: `status` and `usage` are valid for writes for the duration of the call.
-		let result = unsafe { libc::wait4(pid, &mut status, 0, &mut usage) };
-		if result == pid {
-			break;
-		}
-		let error = std::io::Error::last_os_error();
-		if error.kind() != std::io::ErrorKind::Interrupted {
-			return Err(error).context("waiting for a child process");
-		}
-	}
-	let time = |t: libc::timeval| Duration::new(t.tv_sec as u64, t.tv_usec as u32 * 1000);
-	Ok((
-		ExitStatus::from_raw(status),
-		time(usage.ru_utime) + time(usage.ru_stime),
-	))
-}
-
-#[cfg(windows)]
-fn wait(mut child: std::process::Child) -> Result<(ExitStatus, Duration)> {
-	use std::os::windows::io::AsRawHandle;
-	use windows_sys::Win32::{Foundation::FILETIME, System::Threading::GetProcessTimes};
-
-	let status = child.wait()?;
-	let zero = FILETIME {
-		dwLowDateTime: 0,
-		dwHighDateTime: 0,
-	};
-	let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
-	// SAFETY: the handle stays open until `child` drops, and each pointer is valid for writes.
-	let ok = unsafe { GetProcessTimes(child.as_raw_handle(), &mut created, &mut exited, &mut kernel, &mut user) };
-	if ok == 0 {
-		return Err(std::io::Error::last_os_error()).context("reading a child's CPU time");
-	}
-	let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
-	Ok((status, Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)))
 }

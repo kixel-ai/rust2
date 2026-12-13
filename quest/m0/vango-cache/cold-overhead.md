@@ -2,11 +2,38 @@
 
 ## Goal
 
-A cold build through `vango-shim` takes no longer than one without it, measured by `bench/build/vango-shim.sh`.
+On a quiet Linux host, a cold `vango-shim` build takes at most 1.05× uncached Cargo's wall time
+(median of alternating paired ratios in [the shim benchmark](/bench/build/vango-shim.sh)).
+Bound the overhead in total CPU time and retired instructions across the whole build, including detached work.
 
 ## Plan
 
-Found in [kixel-ai/rust2#1650](https://github.com/kixel-ai/rust2/pull/1650), which moved output uploads off Cargo's critical path. Over 12 alternating runs on a loaded 32-core host, cold through the shim still took a median 1.11x the uncached wall time (range 0.75x to 1.37x), down from 1.25x (0.95x to 1.32x, 7 runs) before it. Per compile, the shim still spends a median 7 ms before its lookup (rustc's `--print sysroot` probe and the compiler-identity hashing), 2 ms looking up, and 2 ms hashing inputs and having the daemon accept the result, against a 192 ms median rustc run. Each upload's median 19 ms now runs beside later compiles, with the daemon hashing and copying every output through the socket.
-- Profile one cold build first, to split the remainder between the per-compile setup and the uploads' CPU contending with the compiles.
-- Memoize the sysroot probe and compiler identity per compiler binary in the shim's state directory, keyed by its identity and change time, as file digests already are.
-- Hand the daemon each output by descriptor on Unix, as restores already do, and have it reflink into the store and hash there, so no output crosses the socket. That replaces the detached uploader [kixel-ai/rust2#1650](https://github.com/kixel-ai/rust2/pull/1650) added: delete `vango-shim/src/background.rs` and the `Commit` `begin`/`finish` split on `Client` and `Producer`, keeping the daemon's in-flight count for `flush`.
+Decided 2026-12-13 (maintainer, /quest-run): Attribute the critical path before optimizing.
+First extend `bench/build/vango-shim.sh --pairs` to measure Cargo, detached shims and compilers,
+uploaders and the private `vangod` through `flush` (e.g. with cgroup CPU and perf counters).
+Report Cargo wall time and drain separately, plus paired medians and ranges for wall time,
+total CPU and retired instructions relative to uncached Cargo. Clear target and store each leg.
+Measure steady-state cold builds with warm `XDG_CACHE_HOME` tool memos separately from first-ever
+toolchain startup with empty memos.
+
+Decided 2026-12-13 (maintainer, /quest-run): Use the 1.05× quiet-host budget. Reject ≤1.00×
+on a loaded host, where [the drain-time fix](https://github.com/kixel-ai/rust2/pull/1704)
+cut median flush from 102.5 to 2.1 ms but seven paired wall ratios still spanned 0.6568–2.0337×
+(median 1.1720×). Use retired instructions as the signal under shared load.
+
+Decided 2026-12-13 (maintainer, /quest-run): Trace the last dependency chain through `vango-cache`
+and `vango` against Cargo timings. Distinguish blocking time from overlapping CPU and I/O contention.
+Check for work that can be removed before tuning seccomp wakeups.
+
+- Incremental workspace builds enter namespaces twice (`Mounts::probe` and `spawn`). Separate
+  setup, `input_sets_local` round trips, seed snapshots and synchronous upload acceptance from
+  background streaming.
+- Roughly 300 C compiles and build scripts await `native::store`. Measure competition for
+  `vangod`'s eight store slots even when those actions finish early.
+- Separate scheduler delay from serialized seccomp notification work, including `poll` before
+  each receive, `process_vm_readv` contention on `mmap_lock`, relative-path reads of
+  `/proc/<pid>/cwd`, ID validation and paths discarded only after exit.
+- Measure both `target/debug/deps` scans per compile and concurrent cold `toolchain()` probes
+  that bypass `Memo::get`'s lock and truncate the memo in place.
+
+Simplify the work that explains the gap, then repeat the same paired measurements.

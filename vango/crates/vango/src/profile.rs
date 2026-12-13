@@ -3,7 +3,9 @@
 //!
 //! Unlike Cargo, a `package."*"` override reaches only target units: host tools such as `syn` or a
 //! derive crate run once per expansion, so a wildcard meant to speed up the program's dependencies
-//! would only slow their compile. A named `package.<name>` override still reaches both.
+//! would only slow their compile. A named `package.<name>` override still reaches both. And a dev
+//! profile that sets no `opt-level` of its own compiles registry and git dependencies' target units at
+//! [`DEPENDENCY_OPT_LEVEL`].
 
 use std::{collections::BTreeMap, env};
 
@@ -11,6 +13,13 @@ use crate::package::Package;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use toml::{Table, Value};
+
+#[cfg(test)]
+mod test;
+
+/// The `opt-level` a dev profile gives registry and git dependencies' target units, measured in
+/// `bench/build/README.md`, "Third-party opt-level in vango".
+const DEPENDENCY_OPT_LEVEL: &str = "1";
 
 /// A fully resolved profile for one unit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -192,6 +201,44 @@ impl Profiles {
 		bail!("profile `{name}` inherits in a cycle")
 	}
 
+	/// Cargo's `--profile` rules (`validate_profile_name` in `cargo-util-schemas`, which also reserves
+	/// `tmp`, the directory `vango` keeps beside its profiles), plus `debug`, the directory `dev` writes.
+	pub fn validate_name(name: &str) -> Result<String, String> {
+		if name.is_empty() {
+			return Err("profile name must not be empty".into());
+		}
+		if let Some(ch) = name.chars().find(|c| !c.is_alphanumeric() && !matches!(c, '_' | '-')) {
+			return Err(format!(
+				"invalid character `{ch}` in profile name `{name}`; allowed are letters, numbers, `_`, and `-`"
+			));
+		}
+		let lower = name.to_lowercase();
+		if matches!(
+			lower.as_str(),
+			"debug"
+				| "doc" | "build-override"
+				| "build" | "check"
+				| "clean" | "config"
+				| "fetch" | "fix"
+				| "install" | "metadata"
+				| "package" | "publish"
+				| "report" | "root"
+				| "run" | "rust"
+				| "rustc" | "rustdoc"
+				| "target" | "tmp"
+				| "uninstall"
+		) || lower.starts_with("cargo")
+		{
+			return Err(format!("profile name `{name}` is reserved"));
+		}
+		Ok(name.to_owned())
+	}
+
+	/// Whether `name` builds as `release` rather than `dev`, which an undefined profile cannot say.
+	pub fn inherits_release(&self, name: &str) -> Result<bool> {
+		Ok(self.root(name)? == "release")
+	}
+
 	/// The output directory name for a profile, as Cargo names it.
 	pub fn dir_name(name: &str) -> &str {
 		match name {
@@ -238,6 +285,11 @@ impl Profiles {
 		let chain = self.chain(name)?;
 		for toml in &chain {
 			apply(&mut profile, toml)?;
+		}
+		// A registry or git dependency's target unit is cached and never edited, so a dev profile that
+		// leaves `opt-level` at its default optimizes it once instead of running it unoptimized in every test.
+		if !profile.release && !member && !local && !host && chain.iter().all(|toml| toml.opt_level.is_none()) {
+			profile.opt_level = DEPENDENCY_OPT_LEVEL.into();
 		}
 		if host {
 			profile.opt_level = "0".into();

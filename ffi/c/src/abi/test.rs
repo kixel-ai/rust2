@@ -470,15 +470,10 @@ fn holders_name_what_keeps_the_borrow() {
 	assert_eq!(named(false, false, false, false), "a running call of Counter.make");
 }
 
-/// A call runs on a home when a value that is not `Send` may escape it: one it returns,
-/// one a callback it takes is handed, or one a `&mut` place it takes holds, unless a
-/// handle it takes that must be present decides its thread.
-#[test]
-fn homes_calls_a_value_that_is_not_send_may_escape() {
-	use crate::ir::{Callback, Closure, Dyn, Home, Mutability, Object, On, Param, Traits};
+fn object(name: &str, send: bool) -> crate::ir::Object {
+	use crate::ir::{Home, Object, On, Traits};
 	use rust2_ir::SourceSpan;
-
-	let object = |name: &str, send: bool| Object {
+	Object {
 		path: vec!["ns".into(), name.into()],
 		shown: vec!["ns".into(), name.into()],
 		home: Home {
@@ -500,7 +495,28 @@ fn homes_calls_a_value_that_is_not_send_may_escape() {
 		variants: vec![],
 		foreign: false,
 		opaque: None,
-	};
+	}
+}
+
+#[test]
+fn object_borrows_keep_their_names() {
+	let mut api = crate::ir::Api::of(vec![Function::bare("Book_ref"), Function::bare("Book_mut")]);
+	api.objects.push(object("Book", true));
+	let abi = super::Abi::new(&api, "ns");
+	assert!(abi.clashes.is_empty(), "{:?}", abi.clashes);
+	assert_eq!(abi.object(0), "ns_Book");
+	assert_eq!(abi.export(&api.functions[0], None).call.name, "ns_Book_ref_");
+	assert_eq!(abi.export(&api.functions[1], None).call.name, "ns_Book_mut_");
+}
+
+/// A call runs on a home when a value that is not `Send` may escape it: one it returns,
+/// one a callback it takes is handed, or one a `&mut` place it takes holds, unless a
+/// handle it takes that must be present decides its thread.
+#[test]
+fn homes_calls_a_value_that_is_not_send_may_escape() {
+	use crate::ir::{Callback, Closure, Dyn, Home, Mutability, On, Param};
+	use rust2_ir::SourceSpan;
+
 	let param = |ty: Type| Param {
 		name: "p".into(),
 		ty,

@@ -1,5 +1,6 @@
 //! The daemon connection: which namespaces this process reads, in order, and the one it writes.
 
+use vango_cache::telemetry::{Lookup, Miss};
 use vango_cache::{CacheHit, Claim, Client, Commit, Digest, Endpoint, Error, InputSet, Namespace, Result, Submission};
 
 pub struct Cache {
@@ -8,6 +9,9 @@ pub struct Cache {
 }
 
 impl Cache {
+	pub fn readers(&self) -> &[Client] {
+		&self.reads
+	}
 	/// The single-user daemon's socket when it exists, else the one Linux system role socket this process
 	/// may connect to.
 	pub fn discover() -> Result<Self> {
@@ -61,8 +65,12 @@ impl Cache {
 		Err(local.err().unwrap_or(Error::Invalid("no cache daemon socket exists")))
 	}
 
-	/// Recent observations under the invocation key from every readable namespace.
-	pub async fn input_sets(&self, invocation: Digest) -> Result<Vec<InputSet>> {
+	/// Try every observation and readable namespace before deciding why the action missed.
+	pub async fn find(
+		&self,
+		invocation: Digest,
+		matched: impl AsyncFn(&InputSet) -> Result<Option<Digest>>,
+	) -> Result<Lookup<CacheHit>> {
 		let mut sets = Vec::new();
 		for client in &self.reads {
 			for set in client.input_sets(invocation).await? {
@@ -71,17 +79,20 @@ impl Cache {
 				}
 			}
 		}
-		Ok(sets)
-	}
-
-	/// The first readable namespace's result for the key.
-	pub async fn lookup(&self, key: Digest) -> Result<Option<CacheHit>> {
-		for client in &self.reads {
-			if let Some(hit) = client.lookup(key).await? {
-				return Ok(Some(hit));
+		let mut reason = Miss::NoObservation;
+		for set in sets {
+			let Some(key) = matched(&set).await? else {
+				reason = reason.max(Miss::InputMismatch);
+				continue;
+			};
+			for client in &self.reads {
+				if let Some(hit) = client.lookup(key).await? {
+					return Ok(Lookup::Hit(hit));
+				}
 			}
+			reason = Miss::ResultUnavailable;
 		}
-		Ok(None)
+		Ok(Lookup::Miss(reason))
 	}
 
 	/// Elect one producer across processes for a cold invocation, when this role writes.
