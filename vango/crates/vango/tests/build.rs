@@ -1015,7 +1015,7 @@ fn clippy_results_key_on_its_release_not_its_path() {
 fn links_key_the_linker_by_content_not_path() {
 	let harness = Harness::new();
 	let inherited = std::env::var_os("PATH").unwrap();
-	let build_with = |dirs: &[&Path], rustflags: &str| {
+	let build_in = |cwd: &Path, dirs: &[&Path], rustflags: &str| {
 		let path = std::env::join_paths(
 			dirs.iter()
 				.map(|d| d.to_path_buf())
@@ -1023,6 +1023,7 @@ fn links_key_the_linker_by_content_not_path() {
 		);
 		let output = harness
 			.command(&["build", "-p", "macros"])
+			.current_dir(cwd)
 			.env("PATH", path.unwrap())
 			.env("RUSTFLAGS", rustflags)
 			.output()
@@ -1031,6 +1032,7 @@ fn links_key_the_linker_by_content_not_path() {
 		fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
 		Harness::counts(&output)
 	};
+	let build_with = |dirs: &[&Path], rustflags: &str| build_in(&harness.root, dirs, rustflags);
 	let build = |dirs: &[&Path]| build_with(dirs, "");
 	assert_eq!(build(&[]), (0, 0, 1));
 	// Another checkout's dev shell puts its own directory first: the proc macro restores.
@@ -1061,6 +1063,14 @@ fn links_key_the_linker_by_content_not_path() {
 	let flags = "-C linker=vango-test-cc";
 	assert_eq!(build_with(&[&wrapper("one", "vango-test-cc", "one")], flags), (0, 0, 1));
 	assert_eq!(build_with(&[&wrapper("two", "vango-test-cc", "two")], flags), (0, 0, 1));
+	// A relative linker names a file from the workspace root, where rustc runs, whichever directory vango
+	// runs from: from a member it links and keys that file, which a run from the root then restores.
+	let flags = "-C linker=../relative/vango-test-cc";
+	wrapper("relative", "vango-test-cc", "three");
+	assert_eq!(build_in(&harness.root.join("macros"), &[], flags), (0, 0, 1));
+	assert_eq!(build_with(&[], flags), (0, 1, 0));
+	wrapper("relative", "vango-test-cc", "four");
+	assert_eq!(build_in(&harness.root.join("macros"), &[], flags), (0, 0, 1));
 }
 
 #[test]

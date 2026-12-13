@@ -682,7 +682,7 @@ impl Server {
 		let store = self.store.clone();
 		let outcome = self
 			.work_committed(move || {
-				// Sync each blob before taking the index lock.
+				// Seal each blob before taking the index lock.
 				for (index, size) in sizes.into_iter().enumerate() {
 					if size >= INLINE {
 						seal(&staged.path(index))?;
@@ -938,7 +938,7 @@ impl Drop for Producer {
 }
 
 fn seal(path: &Path) -> io::Result<()> {
-	// Windows sets attributes and flushes only through a handle opened for writing.
+	// Windows sets attributes only through a handle opened for writing.
 	let file = OpenOptions::new().write(true).open(path)?;
 	#[cfg(unix)]
 	{
@@ -951,7 +951,7 @@ fn seal(path: &Path) -> io::Result<()> {
 		permissions.set_readonly(true);
 		file.set_permissions(permissions)?;
 	}
-	file.sync_all()
+	Ok(())
 }
 
 #[cfg(test)]

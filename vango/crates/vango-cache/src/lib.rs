@@ -11,6 +11,7 @@ mod remote;
 mod restore;
 mod store;
 pub mod telemetry;
+mod tool;
 mod trace;
 
 use std::io;
@@ -30,6 +31,7 @@ pub use model::{
 pub use mounts::Mounts;
 pub use remote::Remote;
 pub use restore::RestoreMethod;
+pub use tool::{default_linker, which_in};
 pub use trace::{Input, Reads, Trace};
 
 /// Whether a linker driver reads `name` in a way that can change what it links: search and rpath

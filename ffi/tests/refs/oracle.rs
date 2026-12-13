@@ -179,7 +179,8 @@ impl Row {
 		match kind {
 			Kind::Mut => Stays::Anywhere,
 			Kind::MutLocal | Kind::Tagged => Stays::Os,
-			Kind::Cell if !self.send() => Stays::Os,
+			// What is lent from a `&Cell` on its thread itself stays there with it.
+			Kind::Cell | Kind::Flat | Kind::Joined if !self.send() => Stays::Os,
 			Kind::Cell | Kind::Flat | Kind::Joined => Stays::Id,
 		}
 	}
@@ -418,21 +419,10 @@ fn meets(want: Want, got: Result<(), Status>) -> bool {
 	}
 }
 
-/// A row Rust refuses that the runtime still lets through: two `&Cell`s of one cell of a
-/// `Sync` value's `&mut` loan, one made on its thread itself, as its lender is `Sync`, and
-/// one lent from it on the id it acts as, which `Roots::lends` flattens back to the loan,
-/// whose `Sync` value no use holds on one thread. See
-/// `quest/m1/ffi-refs/sync-root-aliases.md`.
-fn known_race(row: Row) -> bool {
-	let lent_on = row.kinds.iter().any(|kind| matches!(kind, Kind::Flat | Kind::Joined));
-	row.root == Root::Sync && row.path == Path::Loan && row.at[0] == row.at[1] && lent_on
-}
-
 /// Every row's hold and use, as Rust's rule says.
 #[test]
 fn hold_matches_rust() {
 	let mut wrong = Vec::new();
-	let mut known = 0;
 	let rows = Row::all();
 	for &row in &rows {
 		let (want_held, want_used) = row.want();
@@ -440,10 +430,7 @@ fn hold_matches_rust() {
 		if !meets(want_held, held) {
 			wrong.push(format!("{row:?}: hold {held:?}, want {want_held:?}"));
 		} else if held.is_ok() && !meets(want_used, used) {
-			match known_race(row) {
-				true => known += 1,
-				false => wrong.push(format!("{row:?}: use {used:?}, want {want_used:?}")),
-			}
+			wrong.push(format!("{row:?}: use {used:?}, want {want_used:?}"));
 		}
 	}
 	assert!(
@@ -453,8 +440,6 @@ fn hold_matches_rust() {
 		rows.len(),
 		wrong.join("\n")
 	);
-	// The known race still reproduces, so its fix updates this test.
-	assert!(known > 0);
 }
 
 /// The four races review found in earlier designs of #1645, each a pair of uses of one cell of
@@ -480,40 +465,47 @@ fn review_races_stay_refused() {
 		assert_eq!(row(path, kinds).run(), (Ok(()), thread), "{path:?} {kinds:?}");
 	}
 
-	// `c1 = pick(&mut cells, &tag)` with a `Sync` tag, on its thread itself, and `c2 = id(c1)`:
-	// a home acting as the maker holds `c2` while the maker, under a stand-in id, reads `c1`.
-	let tagged = row(Path::Loan, [Kind::Tagged, Kind::Tagged]);
-	let mut owned = Owned::default();
-	let [c1, _] = tagged.make(&mut owned);
-	let c2 = tagged.derive(c1, Kind::Flat, &mut owned);
-	let (home, stand_in) = ((c2, Act::Read, Ctx::Home), (c1, Act::Read, Ctx::StandIn));
-	assert_eq!(race(home, stand_in), (Ok(()), thread));
+	// `c1` on its thread itself, as a lender is `Sync`: `pick(&mut cells, &tag)` with a `Sync`
+	// tag, or `cells(&mut locked)` of a `Mutex` of the cells, and `c2 = id(c1)`, which stays
+	// there with it: a home acting as the maker holds `c2` while the maker, under a stand-in id,
+	// reads `c1`.
+	for (root, kind) in [(Root::NotSync, Kind::Tagged), (Root::Sync, Kind::Cell)] {
+		let first = Row {
+			root,
+			..row(Path::Loan, [kind, kind])
+		};
+		let mut owned = Owned::default();
+		let [c1, _] = first.make(&mut owned);
+		let c2 = first.derive(c1, Kind::Flat, &mut owned);
+		let (home, stand_in) = ((c2, Act::Read, Ctx::Home), (c1, Act::Read, Ctx::StandIn));
+		assert_eq!(race(home, stand_in), (thread, Ok(())), "{root:?}");
 
-	// The same `c2` made while the maker acts as another caller, `b`, a thread of its own,
-	// which holds it as itself while the maker reads `c1` as itself.
-	let [c1, _] = tagged.make(&mut owned);
-	let (holding, done) = (Barrier::new(2), Barrier::new(2));
-	let ((send_b, b), (send_c2, c2)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<Ref>());
-	let got = std::thread::scope(|scope| {
-		let (holding, done) = (&holding, &done);
-		let other = scope.spawn(move || {
-			send_b.send(rt::thread()).unwrap();
-			let c2 = c2.recv().unwrap();
-			// SAFETY: as in `race`.
-			let held = unsafe { c2.hold(Use::Shared { sync: false }) };
+		// The same `c2` made while the maker acts as another caller, `b`, a thread of its own,
+		// which holds it as itself while the maker reads `c1` as itself.
+		let [c1, _] = first.make(&mut owned);
+		let (holding, done) = (Barrier::new(2), Barrier::new(2));
+		let ((send_b, b), (send_c2, c2)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<Ref>());
+		let got = std::thread::scope(|scope| {
+			let (holding, done) = (&holding, &done);
+			let other = scope.spawn(move || {
+				send_b.send(rt::thread()).unwrap();
+				let c2 = c2.recv().unwrap();
+				// SAFETY: as in `race`.
+				let held = unsafe { c2.hold(Use::Shared { sync: false }) };
+				holding.wait();
+				done.wait();
+				held.map(drop)
+			});
+			let was = rt::act(b.recv().unwrap());
+			send_c2.send(first.derive(c1, Kind::Flat, &mut owned)).unwrap();
+			rt::act(was);
 			holding.wait();
+			let got = once(c1, Act::Read);
 			done.wait();
-			held.map(drop)
+			(other.join().unwrap(), got)
 		});
-		let was = rt::act(b.recv().unwrap());
-		send_c2.send(tagged.derive(c1, Kind::Flat, &mut owned)).unwrap();
-		rt::act(was);
-		holding.wait();
-		let got = once(c1, Act::Read);
-		done.wait();
-		(other.join().unwrap(), got)
-	});
-	assert_eq!(got, (Ok(()), thread));
+		assert_eq!(got, (thread, Ok(())), "{root:?}");
+	}
 }
 
 /// The maker's `&Cell` of a `&mut` loan, used alone by the maker under a stand-in id, as

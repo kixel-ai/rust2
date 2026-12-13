@@ -238,9 +238,7 @@ export function openOr(handle: Handle | undefined): number {
 // #region node lends
 /** Whether bytes of `len` a call returned are lent: past [LEND], as the addon tells V8 what they hold. */
 function lends(len: number): boolean {
-	if (len <= LEND) return false;
-	w.$external(len);
-	return true;
+	return len > LEND;
 }
 
 /** A copy of the bytes from `from` up to `to` of the `len` at `ptr`, as `Uint8Array`'s `slice`: of those alone. */
@@ -255,9 +253,9 @@ function lentSlice(ptr: Addr, len: number, from?: number, to?: number): Uint8Arr
 	return lentCopy(ptr + BigInt(start), Math.max(at(to, len) - start, 0));
 }
 
-/** Bytes of `len` [lends] lent are freed. */
-function unlends(len: number): void {
-	w.$external(-len);
+/** Report each lend and release to V8. */
+function external(delta: number): void {
+	w.$external(delta);
 }
 // #endregion node lends
 
