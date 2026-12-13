@@ -561,6 +561,7 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 	let (source, output, debug) = match plan {
 		Plan::Compile { source, output, debug } => (source, output, debug),
 		Plan::Probe => {
+			crate::telemetry::probe();
 			tell(report.as_deref(), &read(Ok(Default::default())));
 			return replace(invocation.command());
 		}

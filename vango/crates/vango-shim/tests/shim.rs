@@ -121,6 +121,7 @@ impl Fixture {
 		}
 		command
 			.current_dir(ws)
+			.env_remove("VANGO_SUMMARY_DIR")
 			.env("CARGO_HOME", self.cargo_home())
 			.env("CARGO_NET_OFFLINE", "true")
 			.env("CARGO_INCREMENTAL", "0")
@@ -440,7 +441,7 @@ fn missing_daemon_compiles_locally() {
 		.unwrap()
 		.collect::<Result<Vec<_>, _>>()
 		.unwrap();
-	assert!(records.len() >= UNITS as usize);
+	assert_eq!(records.len(), UNITS as usize);
 	for entry in records {
 		let record: serde_json::Value = serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
 		assert_eq!(record["incomplete"], true);
@@ -1220,6 +1221,28 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 }
 
 #[test]
+fn a_stale_socket_is_not_a_matched_observation() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("offline");
+	let attempt = tempfile::tempdir().unwrap();
+	let runtime = fixture.path("stale");
+	write(&runtime.join("vango.sock"), "");
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command
+		.args(["build", "-p", "util"])
+		.env("XDG_RUNTIME_DIR", runtime)
+		.env("VANGO_SUMMARY_DIR", attempt.path());
+	fixture.run(command);
+	let mut entries = fs::read_dir(attempt.path()).unwrap();
+	let record: serde_json::Value =
+		serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+	assert!(entries.next().is_none());
+	assert_eq!(record["incomplete"], true);
+	assert_eq!(record["bypassed"], 1);
+	assert_eq!(record["misses"], serde_json::json!({}));
+}
+
+#[test]
 fn overlapping_attempts_report_only_their_own_actions() {
 	let fixture = Fixture::new();
 	let start = |name: &str, package: &str| {
@@ -1241,6 +1264,7 @@ fn overlapping_attempts_report_only_their_own_actions() {
 			let bytes = fs::read(entry.unwrap().path()).unwrap();
 			let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
 			assert!(!String::from_utf8_lossy(&bytes).contains('/'));
+			assert_eq!(json["bypassed"], 0);
 			assert_eq!(json["remote_hit"], 0);
 			assert_eq!(json["failed"], 0);
 			counts.0 += json["compiled"].as_u64().unwrap();

@@ -60,7 +60,17 @@ pub fn run(call: Call) -> ExitCode {
 	let build_out = env::var_os("OUT_DIR").map(PathBuf::from);
 	let unit = match Unit::plan(&call.args, build_out.as_deref()) {
 		Ok(unit) => unit,
-		Err(_) => return replace(command(&call)),
+		Err(_) => {
+			// Cargo asks for the compiler version and target information before scheduling units.
+			if call.args.iter().filter_map(|arg| arg.to_str()).any(|arg| {
+				matches!(arg, "-V" | "-vV" | "--version" | "-h" | "--help")
+					|| rustc::split(arg, "--print").is_some()
+					|| rustc::split(arg, "--explain").is_some()
+			}) {
+				crate::telemetry::probe();
+			}
+			return replace(command(&call));
+		}
 	};
 	// A workspace wrapper other than clippy may write files of its own, as rust2's drivers do, so only
 	// clippy's results are known to be whole.
@@ -295,10 +305,13 @@ impl<'a> Session<'a> {
 		field(VERSION.as_bytes());
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
-		let traced = Trace::probe().is_ok();
-		if !traced {
-			crate::telemetry::incomplete();
-		}
+		let traced = Trace::probe()
+			.inspect_err(|error| {
+				if error.kind() != io::ErrorKind::Unsupported {
+					crate::telemetry::incomplete();
+				}
+			})
+			.is_ok();
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's

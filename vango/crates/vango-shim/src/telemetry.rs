@@ -36,6 +36,11 @@ fn update(change: impl FnOnce(&mut Attempt)) {
 	}
 }
 
+/// A compiler query produces no build action.
+pub fn probe() {
+	ATTEMPT.set(None);
+}
+
 pub fn incomplete() {
 	update(|attempt| attempt.incomplete = true);
 }
@@ -54,10 +59,8 @@ pub fn error(error: &Error) {
 	match error {
 		Error::Busy => miss(Miss::Busy),
 		Error::Corrupt(_) => miss(Miss::Corrupt),
-		_ => {
-			miss(Miss::ResultUnavailable);
-			incomplete();
-		}
+		// A transport failure tells us nothing about whether an observation matched.
+		_ => incomplete(),
 	}
 }
 
