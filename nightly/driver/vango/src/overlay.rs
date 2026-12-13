@@ -57,7 +57,7 @@ pub fn run(args: &[String]) -> ExitCode {
 	};
 	privacy::init(rlib, crate::adt::Adts::new(file.adts));
 	let mut overlay = Callbacks::default();
-	let status = rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(args, &mut overlay));
+	let status = rust2_driver::rustc::session(args, &mut overlay);
 	if let Some(reason) = overlay.refusal {
 		return refuse(&reason);
 	}
@@ -70,7 +70,7 @@ pub fn run(args: &[String]) -> ExitCode {
 			expected: file.expansion.map(|items| (items, overlay.test_ranges)),
 			..Default::default()
 		};
-		let status = rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(&original, &mut listing));
+		let status = rust2_driver::rustc::session(&original, &mut listing);
 		if status != ExitCode::SUCCESS {
 			return refuse("expanding the crate's own test build failed");
 		}
