@@ -195,3 +195,28 @@ fn remaps_only_the_workspace_root() {
 		assert!(!Unit::plan(&os(&args), None).unwrap().remap_cwd, "{extra:?}");
 	}
 }
+
+#[test]
+fn mounts_only_compiler_locations() {
+	let mut args = CARGO.to_vec();
+	args.extend([
+		"-Cincremental=/w/target/inc",
+		"--extern=other=/outside/lib.rlib",
+		"-Lnative=/w/target/native",
+		"-Clink-arg=-Wl,-rpath,/w/target/lib",
+	]);
+	let args = Unit::plan(&os(&args), None)
+		.unwrap()
+		.mounted_args(Path::new("/w"), Some(Path::new("/w/target")));
+	for expected in [
+		"/vango/out",
+		"dependency=/vango/target/debug/deps",
+		"dep=/vango/target/debug/deps/libdep-9f.rlib",
+		"-Cincremental=/vango/inc",
+		"--extern=other=/outside/lib.rlib",
+		"-Lnative=/vango/target/native",
+		"-Clink-arg=-Wl,-rpath,/w/target/lib",
+	] {
+		assert!(args.iter().any(|arg| arg == expected), "{args:?}");
+	}
+}

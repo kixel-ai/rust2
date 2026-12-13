@@ -12,6 +12,7 @@ use std::{
 /// windows-gnu or `rust-lld` for bare-metal targets, are not visible outside rustc.
 pub fn default_linker(target: &str) -> Option<&'static str> {
 	match target {
+		_ if target.ends_with("-windows-msvc") => Some("link.exe"),
 		"wasm32-wasip2" => Some("wasm-component-ld"),
 		"wasm32-unknown-unknown" | "wasm32-wasip1" | "wasm32-wasip1-threads" => Some("rust-lld"),
 		_ if target.contains("-apple-") || target.contains("-linux-gnu") || target.contains("-linux-musl") => {

@@ -46,6 +46,8 @@ impl<'tcx> Leaves<'tcx> {
 	/// Whether a call of `def_id` at `args`, which name no parameter, is a leaf.
 	pub(crate) fn call(&self, def_id: DefId, args: ty::GenericArgs<'tcx>) -> bool {
 		let tcx = self.tcx;
+		// `-Zself-profile`'s label for the proofs' share of the facade's check.
+		let _timer = tcx.sess.prof.generic_activity("rust2_ffi_leaves");
 		if args.has_param() {
 			return false;
 		}
