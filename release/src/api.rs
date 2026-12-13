@@ -2,8 +2,8 @@
 //! lints, the public API surface, Cargo features, and the dependencies its public API exposes.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context, Result, bail};
@@ -267,7 +267,10 @@ fn semver_checks(baseline: &Path, current: &Path) -> Result<(Vec<Finding>, Vec<F
 		.with_context(|| format!("cargo-semver-checks failed:\n{}", stderr.text()))?;
 	drop(config);
 	if report.has_required_witness_errors() {
-		bail!("cargo-semver-checks failed to run a required witness:\n{}", stderr.text());
+		bail!(
+			"cargo-semver-checks failed to run a required witness:\n{}",
+			stderr.text()
+		);
 	}
 	if report.success() {
 		return Ok(Default::default());
@@ -275,7 +278,10 @@ fn semver_checks(baseline: &Path, current: &Path) -> Result<(Vec<Finding>, Vec<F
 	let stdout = stdout.text();
 	let failed = parse(&stdout);
 	if failed.is_empty() {
-		bail!("cargo-semver-checks failed lints but printed none:\n{stdout}{}", stderr.text());
+		bail!(
+			"cargo-semver-checks failed lints but printed none:\n{stdout}{}",
+			stderr.text()
+		);
 	}
 	let (mut breaks, mut additions) = (Vec::new(), Vec::new());
 	for finding in failed {
