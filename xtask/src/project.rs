@@ -23,7 +23,7 @@ pub struct Project {
 	test_args: &'static [&'static str],
 }
 
-pub const PROJECTS: [Project; 3] = [
+pub const PROJECTS: [Project; 5] = [
 	// `test-stub` lets the planner and workflow tests skip rustdoc and `cargo-semver-checks`; the
 	// API tests keep both.
 	Project {
@@ -43,6 +43,18 @@ pub const PROJECTS: [Project; 3] = [
 		name: "driver",
 		toolchain: Toolchain::Nightly,
 		dir: "driver",
+		test_args: &[],
+	},
+	Project {
+		name: "ts",
+		toolchain: Toolchain::Nightly,
+		dir: "ts",
+		test_args: &[],
+	},
+	Project {
+		name: "ffi",
+		toolchain: Toolchain::Nightly,
+		dir: "../ffi",
 		test_args: &[],
 	},
 ];
@@ -65,31 +77,47 @@ impl Project {
 	}
 
 	fn lint_with(&self, repo: &Repo, packages: &[OsString]) -> Result<()> {
-		run(repo.cargo(self.toolchain)?.args(["fmt", "--check"]).args(packages))
+		run(repo.cargo(self.toolchain)?.args(["fmt", "--check"]).args(packages))?;
+		self.fixtures(repo, false)
 	}
 
 	/// Run the tests, enforcing clippy from the same compile. A test this host can't run, as
 	/// sh/dispatch.sh's `needs` declares, is left out and named last, as `just ci` refuses it.
 	pub fn test(&self, repo: &Repo, args: &[OsString]) -> Result<()> {
-		let refused = output(
-			// PATH's bash, since Windows searches System32, where WSL's launcher lives, first.
-			Command::new(find("bash", std::env::var_os("PATH").as_deref())?)
-				.current_dir(repo.root())
-				.args(["sh/dispatch.sh", "refused"])
-				.arg(format!("test_{}", self.name)),
-		)?;
-		let refused = String::from_utf8(refused).map_err(|err| Error::msg(format!("sh/dispatch.sh refused: {err}")))?;
+		let packages = self.packages(repo)?;
 		let mut command = repo.cargo(self.toolchain)?;
 		repo.clippy(self.toolchain, &mut command)?;
 		command
 			.args(["nextest", "run", "--locked"])
-			.args(self.packages(repo)?)
-			.args(self.test_args)
-			.args(exclude(args, &refused)?);
-		let result = run(&mut command);
-		for line in refused.lines() {
-			let (name, why) = line.split_once('\t').unwrap_or((line, ""));
-			eprintln!("left out {name}: {why}");
+			.args(&packages)
+			.args(self.test_args);
+		match self.name {
+			"ffi" => {
+				command.current_dir(repo.root().join("ffi"));
+			}
+			"ts" => crate::ts::prepare(repo, &packages, &mut command, args)?,
+			_ => {}
+		}
+		// Honor the caller's Git Bash before Windows searches System32 for WSL's bash.
+		let bash = find("bash", std::env::var_os("PATH").as_deref())?;
+		let mut dispatch = repo.command(self.toolchain, bash)?;
+		dispatch.current_dir(repo.root());
+		let bytes = output(
+			dispatch
+				.args(["sh/dispatch.sh", "refused"])
+				.arg(format!("test_{}", self.name)),
+		)?;
+		let text = String::from_utf8(bytes).map_err(|err| Error::msg(format!("dispatch refusals: {err}")))?;
+		let refused = text
+			.lines()
+			.map(|line| {
+				line.split_once('\t')
+					.ok_or_else(|| Error::msg(format!("invalid refusal {line:?}")))
+			})
+			.collect::<Result<Vec<_>>>()?;
+		let result = run(command.args(filters(args, &refused)?));
+		for (name, reason) in refused {
+			eprintln!("left out {name}: {reason}");
 		}
 		result
 	}
@@ -102,12 +130,76 @@ impl Project {
 			.args(["clippy", "--locked", "--fix", "--allow-staged", "--allow-dirty"])
 			.args(&packages)
 			.arg("--all-targets"))?;
-		run(repo.cargo(self.toolchain)?.arg("fmt").args(&packages))
+		run(repo.cargo(self.toolchain)?.arg("fmt").args(&packages))?;
+		self.fixtures(repo, true)
+	}
+
+	/// Standalone fixture workspaces are outside both workspace-wide lint passes.
+	fn fixtures(&self, repo: &Repo, fix: bool) -> Result<()> {
+		let (dir, extra): (_, &[&str]) = match self.name {
+			"ffi" => (repo.root().join("ffi"), &[]),
+			"ts" => (
+				repo.root().join("nightly/ts"),
+				&["fixtures/model", "fixtures/bindgen", "flate", "fixtures/encoder"],
+			),
+			_ => return Ok(()),
+		};
+		for fixture in std::iter::once("fixtures").chain(extra.iter().copied()) {
+			let manifest = Path::new(fixture).join("Cargo.toml");
+			let workspace = fixture == "fixtures";
+			if !workspace {
+				let mut clippy = repo.cargo(self.toolchain)?;
+				clippy
+					.current_dir(&dir)
+					.args(["clippy", "--locked", "--all-targets", "--manifest-path"])
+					.arg(&manifest);
+				if fixture == "fixtures/encoder" {
+					clippy.env("RUSTFLAGS", "--cfg=web_sys_unstable_apis");
+				}
+				if fix {
+					clippy.args(["--fix", "--allow-staged", "--allow-dirty"]);
+				} else {
+					clippy.args(["--", "-D", "warnings"]);
+				}
+				run(&mut clippy)?;
+			}
+			run(repo
+				.cargo(self.toolchain)?
+				.current_dir(&dir)
+				.arg("fmt")
+				.args((!fix).then_some("--check"))
+				.args(workspace.then_some("--all"))
+				.arg("--manifest-path")
+				.arg(manifest))?;
+			run(repo
+				.cargo(self.toolchain)?
+				.current_dir(&dir)
+				.arg("shear")
+				.args(fix.then_some("--fix"))
+				.arg(fixture))?;
+			run(repo
+				.cargo(self.toolchain)?
+				.current_dir(&dir)
+				.arg("sort")
+				.args(workspace.then_some("--workspace"))
+				.args((!fix).then_some("--check"))
+				.args(["--no-format", fixture]))?;
+		}
+		if self.name == "ts" && !fix {
+			crate::ts::lint(repo)?;
+		}
+		Ok(())
 	}
 
 	/// The project's packages as cargo's `-p` flags, for a command that would otherwise reach
 	/// every member of its workspace.
 	fn packages(&self, repo: &Repo) -> Result<Vec<OsString>> {
+		if self.name == "ffi" {
+			// The exporter lives outside nightly/ and shares its checks with extract.
+			return Ok(["-p", "rust2-ffi", "-p", "rust2-extract", "-p", "rust2-ffi-tests"]
+				.map(OsString::from)
+				.into());
+		}
 		let output =
 			output(
 				repo.cargo(self.toolchain)?
@@ -128,57 +220,49 @@ impl Project {
 	}
 }
 
-/// `args` without the tests `refused` names, one per line before a tab. nextest unions
-/// filtersets, so the caller's join the exclusion in one, which name filters narrow.
-fn exclude(args: &[OsString], refused: &str) -> Result<Vec<OsString>> {
-	let names: Vec<&str> = refused
-		.lines()
-		.map(|line| line.split_once('\t').map_or(line, |(name, _)| name))
-		.collect();
-	if names.is_empty() {
+/// Nextest unions filtersets. Intersect that union with the host exclusions.
+fn filters(args: &[OsString], refused: &[(&str, &str)]) -> Result<Vec<OsString>> {
+	if refused.is_empty() {
 		return Ok(args.to_vec());
 	}
 	let mut rest = Vec::new();
 	let mut filters = Vec::new();
-	let mut args = args.iter();
-	let text = |arg: &OsString| {
-		arg.to_str()
-			.map(str::to_owned)
-			.ok_or_else(|| Error::msg(format!("a filterset that is not UTF-8: {}", arg.display())))
-	};
-	while let Some(arg) = args.next() {
-		let Some(flag) = arg.to_str() else {
-			rest.push(arg.clone());
-			continue;
+	let mut words = args.iter();
+	while let Some(word) = words.next() {
+		if word == "--" {
+			rest.push(word.clone());
+			rest.extend(words.cloned());
+			break;
+		}
+		let value = match word.to_str() {
+			Some("-E" | "--filterset" | "--filter-expr") => Some(
+				words
+					.next()
+					.and_then(|arg| arg.to_str())
+					.ok_or_else(|| Error::msg(format!("{word:?} needs a filterset")))?,
+			),
+			Some(arg) => arg
+				.strip_prefix("--filterset=")
+				.or_else(|| arg.strip_prefix("--filter-expr="))
+				.or_else(|| arg.strip_prefix("-E=").or_else(|| arg.strip_prefix("-E"))),
+			None => None,
 		};
-		if flag == "--" {
-			rest.push(arg.clone());
-			rest.extend(args.by_ref().cloned());
-		} else if ["-E", "--filterset", "--filter-expr"].contains(&flag) {
-			let value = args
-				.next()
-				.ok_or_else(|| Error::msg(format!("{flag} takes a filterset")))?;
-			filters.push(text(value)?);
-		} else if let Some(value) = flag
-			.strip_prefix("--filterset=")
-			.or_else(|| flag.strip_prefix("--filter-expr="))
-			.or_else(|| flag.strip_prefix("-E"))
-		{
-			filters.push(value.to_owned());
+		if let Some(value) = value {
+			filters.push(format!("({value})"));
 		} else {
-			rest.push(arg.clone());
+			rest.push(word.clone());
 		}
 	}
-	let tests: Vec<String> = names.iter().map(|name| format!("test(={name})")).collect();
-	let mut filter = format!("not ({})", tests.join(" | "));
+	let tests = refused
+		.iter()
+		.map(|(name, _)| format!("test(={name})"))
+		.collect::<Vec<_>>()
+		.join(" | ");
+	let mut expr = format!("not ({tests})");
 	if !filters.is_empty() {
-		let any: Vec<String> = filters.iter().map(|f| format!("({f})")).collect();
-		filter = format!("({}) and {filter}", any.join(" or "));
+		expr = format!("({}) and {expr}", filters.join(" or "));
 	}
-	Ok([OsString::from("-E"), OsString::from(filter)]
-		.into_iter()
-		.chain(rest)
-		.collect())
+	Ok([OsString::from("-E"), expr.into()].into_iter().chain(rest).collect())
 }
 
 /// What `cargo metadata` says of a workspace.
