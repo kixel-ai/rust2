@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x549c107444481c98ULL)
+#define MOQ_CONTRACT ((uint64_t)0x53469c823e080d77ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)2)
@@ -3540,7 +3540,7 @@ MOQ_MUST_USE moq_Client *moq_Client_with_viewers(moq_Client *self, moq_bandwidth
 MOQ_MUST_USE moq_Client *moq_Client_with_versions(moq_Client *self, moq_Versions *versions, std_status *status);
 MOQ_MUST_USE moq_Client *moq_Client_with_url(moq_Client *self, moq_Url *url, std_status *status);
 MOQ_MUST_USE moq_Url *moq_Client_url(const moq_Client *self, std_status *status);
-MOQ_MUST_USE moq_Url *moq_Client_url_ref(std_ref self, std_status *status);
+std_ref moq_Client_url_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Client *moq_Client_with_token(moq_Client *self, moq_setup_Token token, std_status *status);
 MOQ_MUST_USE moq_Client *moq_Client_with_auth(moq_Client *self, moq_auth_Handle *auth, std_status *status);
 MOQ_MUST_USE moq_Client *moq_Client_with_implementation(moq_Client *self, std_buf implementation, std_status *status);
@@ -4767,7 +4767,7 @@ MOQ_MUST_USE std_buf moq_reconnect_Dial_Error_debug_ref(std_ref self, std_status
 MOQ_MUST_USE moq_Url *moq_reconnect_Dial_Error_url(const moq_reconnect_Dial_Error *self, std_status *status);
 std_ref moq_reconnect_Dial_Error_url_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_Error *moq_reconnect_Dial_Error_failure(const moq_reconnect_Dial_Error *self, std_status *status);
-MOQ_MUST_USE moq_tokio_Error *moq_reconnect_Dial_Error_failure_ref(std_ref self, std_status *status);
+std_ref moq_reconnect_Dial_Error_failure_ref(std_ref self, std_status *status);
 void moq_reconnect_Dial_Error_present(moq_reconnect_Dial_Error *self, moq_vec_auth_Token tokens, std_status *status);
 void moq_reconnect_Dial_Error_fail(moq_reconnect_Dial_Error *self, moq_tokio_Error *err_, std_status *status);
 void moq_reconnect_Dials_Error_free(moq_reconnect_Dials_Error *self);
@@ -4806,7 +4806,7 @@ moq_option_setup_Role moq_server_Handshake_role_ref(std_ref self, std_status *st
 moq_option_non_zero_u64 moq_server_Handshake_peer_node(const moq_server_Handshake *self, std_status *status);
 moq_option_non_zero_u64 moq_server_Handshake_peer_node_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_server_Handshake_peer_implementation(const moq_server_Handshake *self, std_status *status);
-MOQ_MUST_USE std_buf moq_server_Handshake_peer_implementation_ref(std_ref self, std_status *status);
+std_str_ref moq_server_Handshake_peer_implementation_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_server_Handshake_auth(const moq_server_Handshake *self, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_server_Handshake_auth_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_auth_Requests *moq_server_Handshake_requests(moq_server_Handshake *self, std_status *status);
@@ -7531,7 +7531,7 @@ bool moq_hang_catalog_Extra_eq_ref(std_ref a, std_ref b, std_status *status);
 MOQ_MUST_USE std_buf moq_hang_catalog_Extra_debug_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Extra *moq_hang_catalog_Extra_default(void);
 MOQ_MUST_USE moq_Json *moq_hang_catalog_Extra_get(const moq_hang_catalog_Extra *self, std_buf name, std_status *status);
-MOQ_MUST_USE moq_Json *moq_hang_catalog_Extra_get_ref(std_ref self, std_buf name, std_status *status);
+std_ref moq_hang_catalog_Extra_get_ref(std_ref self, std_buf name, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_Json moq_hang_catalog_Extra_iter(const moq_hang_catalog_Extra *self, std_status *status);
 MOQ_MUST_USE moq_vec_tuple_string_Json moq_hang_catalog_Extra_iter_ref(std_ref self, std_status *status);
 size_t moq_hang_catalog_Extra_len(const moq_hang_catalog_Extra *self, std_status *status);
@@ -14564,6 +14564,7 @@ std_ref moq_tokio_server_Config_quic_get_ref(std_ref self, std_status *status);
 void moq_tokio_server_Config_quic_set(moq_tokio_server_Config *self, moq_tokio_quic_Config *value, std_status *status);
 void moq_tokio_server_Config_quic_set_ref(std_ref self, moq_tokio_quic_Config *value, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_websocket_Listener *moq_tokio_server_Config_websocket_get(const moq_tokio_server_Config *self, std_status *status);
+std_ref moq_tokio_server_Config_websocket_get_ref(std_ref self, std_status *status);
 void moq_tokio_server_Config_websocket_set(moq_tokio_server_Config *self, moq_moq_tokio_websocket_Listener *value, std_status *status);
 void moq_tokio_server_Config_websocket_set_ref(std_ref self, moq_moq_tokio_websocket_Listener *value, std_status *status);
 MOQ_MUST_USE moq_origin_Consumer *moq_tokio_server_Config_publisher_get(const moq_tokio_server_Config *self, std_status *status);
@@ -14658,21 +14659,21 @@ void moq_tokio_server_Request_ok_future_free(moq_tokio_server_Request_ok_future 
 moq_tokio_Transport moq_tokio_server_Request_transport(const moq_tokio_server_Request *self, std_status *status);
 moq_tokio_Transport moq_tokio_server_Request_transport_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_Url *moq_tokio_server_Request_url(const moq_tokio_server_Request *self, std_status *status);
-MOQ_MUST_USE moq_Url *moq_tokio_server_Request_url_ref(std_ref self, std_status *status);
+std_ref moq_tokio_server_Request_url_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_authority(const moq_tokio_server_Request *self, std_status *status);
-MOQ_MUST_USE std_buf moq_tokio_server_Request_authority_ref(std_ref self, std_status *status);
+std_str_ref moq_tokio_server_Request_authority_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_path(const moq_tokio_server_Request *self, std_status *status);
 std_str_ref moq_tokio_server_Request_path_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_query(const moq_tokio_server_Request *self, std_status *status);
-MOQ_MUST_USE std_buf moq_tokio_server_Request_query_ref(std_ref self, std_status *status);
+std_str_ref moq_tokio_server_Request_query_ref(std_ref self, std_status *status);
 moq_option_socket_addr moq_tokio_server_Request_remote_addr(const moq_tokio_server_Request *self, std_status *status);
 moq_option_socket_addr moq_tokio_server_Request_remote_addr_ref(std_ref self, std_status *status);
 moq_option_socket_addr moq_tokio_server_Request_local_addr(const moq_tokio_server_Request *self, std_status *status);
 moq_option_socket_addr moq_tokio_server_Request_local_addr_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_server_name(const moq_tokio_server_Request *self, std_status *status);
-MOQ_MUST_USE std_buf moq_tokio_server_Request_server_name_ref(std_ref self, std_status *status);
+std_str_ref moq_tokio_server_Request_server_name_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_alpn(const moq_tokio_server_Request *self, std_status *status);
-MOQ_MUST_USE std_buf moq_tokio_server_Request_alpn_ref(std_ref self, std_status *status);
+std_str_ref moq_tokio_server_Request_alpn_ref(std_ref self, std_status *status);
 moq_option_setup_Role moq_tokio_server_Request_role(const moq_tokio_server_Request *self, std_status *status);
 moq_option_setup_Role moq_tokio_server_Request_role_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_tokio_server_Request_auth(const moq_tokio_server_Request *self, std_status *status);
@@ -14682,7 +14683,7 @@ MOQ_MUST_USE moq_auth_Requests *moq_tokio_server_Request_requests_ref(std_ref se
 moq_option_non_zero_u64 moq_tokio_server_Request_peer_node(const moq_tokio_server_Request *self, std_status *status);
 moq_option_non_zero_u64 moq_tokio_server_Request_peer_node_ref(std_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_tokio_server_Request_peer_implementation(const moq_tokio_server_Request *self, std_status *status);
-MOQ_MUST_USE std_buf moq_tokio_server_Request_peer_implementation_ref(std_ref self, std_status *status);
+std_str_ref moq_tokio_server_Request_peer_implementation_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_option_setup_Token moq_tokio_server_Request_token(const moq_tokio_server_Request *self, std_status *status);
 MOQ_MUST_USE moq_option_setup_Token moq_tokio_server_Request_token_ref(std_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_tls_PeerIdentity *moq_tokio_server_Request_peer_identity(const moq_tokio_server_Request *self, std_status *status);
