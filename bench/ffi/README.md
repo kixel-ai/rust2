@@ -1128,6 +1128,36 @@ which keeps what each body does. The stand-in's API is the same under both profi
 two more of its methods are leaves, `hang::Extra`'s `len` and `is_empty`, whose
 `indexmap` makes a `debug_assert_eq!` a release build compiles out.
 
+### The export's own passes
+
+The driver labels its own passes for rustc's `-Zself-profile`: `rust2_ffi_collect`, the
+facade's whole API collection; `rust2_ffi_leaves`, each [leaf proof](#leaf-bodies) inside
+it, with the MIR it decodes; and `rust2_ffi_web_walk`, the web target's walk of the glue.
+`just ffi self-profile` exports the api fixture and the stand-in, native and web, each from
+an emptied target without a compiler cache, and [`self_profile.py`](self_profile.py)
+prints each pass's elapsed time beside the crate that ran it and the export's CPU time.
+measureme sums each activity's inclusive time, and a proof re-enters `rust2_ffi_leaves` for
+each call it follows, so the leaves' calls and seconds count nested proofs again: an upper
+bound. Measured
+2026-12-13 on **azure-x64** (64 CPUs), at rust2 `6ca864e0`, one round at a load average
+of 20 to 41, with the profiler's own overhead in every number:
+
+| export | wall s | CPU s | pass | calls | pass s | of its crate | of export CPU |
+|---|---|---|---|---|---|---|---|
+| api | 9.8 | 31.1 | collect | 1 | 0.205 | 14.4% | 0.7% |
+| | | | leaves | 1,204 | 0.023 | 1.6% | 0.1% |
+| stand-in | 46.7 | 184.2 | collect | 1 | 3.422 | 75.2% | 1.9% |
+| | | | leaves | 12,675 | 0.074 | 1.6% | 0.04% |
+| stand-in, web | 71.7 | 129.3 | collect | 1 | 2.090 | 69.7% | 1.6% |
+| | | | leaves | 6,268 | 0.049 | 1.6% | 0.04% |
+| | | | web walk | 1 | 17.939 | 58.2% | 13.9% |
+
+So the leaf proofs take under a tenth of a second: a cache of their results would save
+nothing measurable, and the 9 CPU seconds leaves cost ([above](#the-exports-build-cost))
+are `-Zalways-encode-mir`'s, which every crate pays when it compiles, before any proof
+reads it. The web walk is the export's one large pass, 18 s run alone after every crate is
+checked, a quarter of the web export's wall time.
+
 ### The export's cache
 
 The export wraps only the workspace's own crates, so a compiler cache in cargo's
