@@ -29,21 +29,17 @@ Implements the release, versioning, and freeze contract of
     environment OIDC identity (matching `std.yml`'s `web`/`npm` split so no build script
     or proc macro can mint credentials), and verify the packaged artifact hash/version
     before publishing.
-  - If **embedded into `rust2-zlib`** (recommended): the build job compiles
+  - The build job compiles
     `web/zlib/wasm/` for `wasm32-unknown-unknown`, encodes the `.wasm` into
     `web/zlib/src/web/zlib.wasm.b64`, packs `rust2-zlib`'s `.crate` tarball (verifying
     it includes `src/web/zlib.wasm.b64`), and uploads the tarball artifact; the publish
     job publishes that single crate to crates.io with trusted publishing. No second crate,
     no second trusted publisher, and no crates.io index-propagation wait.
-  - If **external npm asset** (`@rust2/zlib-wasm`): the build job compiles
-    `rust2_zlib.wasm`, packs the minimal `@rust2/zlib-wasm` tarball (no `rust2-ffi`, no
-    `@rust2/std`), and uploads it; the publish job publishes `@rust2/zlib-wasm` to npm
-    with `--provenance --access public` and publishes `rust2-zlib` to crates.io.
   - Coordinate with [release-multi-workspace](/quest/m2/release-multi-workspace.md) so the
     crate publishing job hands off cleanly once `rust2-release` takes over crates.io
     publishes (keeping the pre-package WASM build hook intact).
 - **Trusted publisher bootstrap:** add a follow-up `Maintainer (action):` step only for
-  initial crates.io (and npm, if external load is picked) trusted-publisher registration
+  initial crates.io trusted-publisher registration
   under `std.yml` + `release` environment if not already registered.
 
 ## Required

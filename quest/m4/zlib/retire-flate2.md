@@ -4,12 +4,12 @@
 
 Delete `rust2-ts`'s special-case `flate2` lowering, `RUST2_TS_FLATE`, the `nightly/ts/flate`
 FFI facade, and `sh/dispatch.sh`'s `interop` module once `moq-net` switches to the new
-zlib crate/module, leaving `rust2-ts` with zero `flate2`-specific compiler code and zero
+zlib crate, leaving `rust2-ts` with zero `flate2`-specific compiler code and zero
 CI coupling to `rust2-ffi`.
 
 ## Plan
 
-Once the zlib crate/module is published, `moq-net` migrates off `flate2`
+Once the zlib crate is published, `moq-net` migrates off `flate2`
 ([moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)), and
 `nightly/ts/fixtures/model/Cargo.toml` advances past that commit:
 
@@ -32,15 +32,15 @@ Once the zlib crate/module is published, `moq-net` migrates off `flate2`
   `flate_unset` test description, and delete [ts-flate-build](/quest/m0/ts-flate-build.md)
   if still open.
 - Verify `rust2-ts` now refuses stock `flate2::Compress`/`Decompress` at its Rust span
-  (since `zlib-rs` is unsafe) while translating the new zlib crate/module cleanly.
+  (since `zlib-rs` is unsafe) while translating the new zlib crate cleanly.
 
 ## Waiting
 
-- moq-dev/moq: switch `rs/moq-net/src/model/flate.rs` from `flate2` to the published zlib crate/module ([moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)), then bump `nightly/ts/fixtures/model/Cargo.toml`'s `moq-net` pin past that commit.
+- moq-dev/moq: switch `rs/moq-net/src/model/flate.rs` from `flate2` to the published zlib crate ([moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)), then bump `nightly/ts/fixtures/model/Cargo.toml`'s `moq-net` pin past that commit.
 
 ## Required
 
-- [Crate and differential harness](/quest/m4/zlib/crate.md) - replacement zlib crate/module and differential coverage
+- [Crate and differential harness](/quest/m4/zlib/crate.md) - replacement zlib crate and differential coverage
 - [Publish zlib crate](/quest/m4/zlib/publish.md) - publishes the crate so `moq-net` can switch to it
 
 ## Related

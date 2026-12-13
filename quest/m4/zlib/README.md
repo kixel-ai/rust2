@@ -38,6 +38,17 @@ behind its own `#[wasm_bindgen]` imports, then switch `moq-net` from `flate2`'s
 `Compress`/`Decompress` to it. Rejected options: browser `CompressionStream`, a plain
 `zlib-rs` wrapper crate, and the npm-package-only approach in #1764.
 
+✅ Decided 2026-12-13 by the maintainer in `/quest-run` after
+[PR #1774](https://github.com/kixel-ai/rust2/pull/1774):
+- Crate placement: a sibling crate `rust2-zlib` at `web/zlib/`, so `moq-net` takes no
+  `kodecs`/`kio`/WebCodecs dependencies or `rust2-web` feature flags, the work is not
+  gated on `dom-boundary-bench`, and it graduates without splitting `web-codecs`.
+  Rejected: a feature-gated `rust2_web::zlib` module.
+- Browser WASM delivery: embed a generated `cfg`-gated base64 file
+  (`src/web/zlib.wasm.b64`, gitignored, packed into the `.crate` tarball on `release`)
+  instantiated lazily and synchronously, so native and browser APIs are identical.
+  Rejected: an external `@rust2/zlib-wasm` npm asset with `pub async fn init(source)`.
+
 **Platform selection and safety.** Follows [rust2-web](/quest/m4/web-types/README.md):
 - Lives in the root stable workspace (`#![forbid(unsafe_code)]` on the public crate).
 - `cfg(all(target_family = "wasm", target_os = "unknown"))` selects the browser backend;
@@ -66,11 +77,9 @@ zlib callers:
   (`None`, `Sync`, `Finish`) so invalid inflate flush modes are unrepresentable.
 - `Status` (`Ok`, `BufError`, `StreamEnd`) and `Step { status, consumed, produced }`.
 - `Error`: `Range`, `Data`, `Stream`, `NeedsDictionary(u32)` — identical variants across
-  all backends. (Only if the maintainer picks the external-asset load option below does
-  the API add `pub async fn init(source)`, `Error::NotInitialized`, and `Error::Load(String)`.)
+  all backends.
 - `Encoder` / `Decoder`:
-  - `new(config) -> Self` (synchronous and infallible under the recommended embedded
-    design, because `Level` and `WindowBits` are validated at construction and the
+  - `new(config) -> Self` (synchronous and infallible, because `Level` and `WindowBits` are validated at construction and the
     embedded WASM module instantiates lazily on first use).
   - `compress(&mut self, input: &[u8], output: &mut [u8], flush: CompressFlush) -> Result<Step, Error>`
     and `decompress(&mut self, input: &[u8], output: &mut [u8], flush: DecompressFlush) -> Result<Step, Error>`
@@ -99,8 +108,7 @@ zlib callers:
 - Synchronous main-thread compilation: Chromium/V8 raised its main-thread
   `new WebAssembly.Module(bytes)` limit from 4 KiB to 8 MiB in Chrome 115+, while
   Firefox (SpiderMonkey), Safari (WebKit), Node, Deno, and Bun allow synchronous
-  compilation of a ~60–120 KiB module on the main thread. Under the recommended embedded
-  option, the browser backend lazily compiles and instantiates the embedded module once
+  compilation of a ~60–120 KiB module on the main thread. The browser backend lazily compiles and instantiates the embedded module once
   inside a `OnceCell` on first `Encoder::new`/`Decoder::new`, avoiding `async fn init()`,
   `js-sys::Promise`, `wasm-bindgen-futures`, and browser-only startup plumbing in `moq-net`.
 - Rejected build mechanisms: committing compiled `.wasm` or base64 blobs to git
@@ -113,15 +121,6 @@ Node and browsers, so the merge gate (`just ci`) runs all three builds — nativ
 `wasm-bindgen` in Node, and `rust2-ts` in Node — plus TS snapshot and strict `tsc`,
 while nightly Chromium (`nix develop .#bench`) verifies real browser main-thread
 instantiation and execution.
-
-## Waiting
-
-- Maintainer: should the zlib API be a sibling crate `rust2-zlib` or a module inside `rust2-web`? `moq-net` is a transport/model crate with no media dependencies, `rust2-web` is gated on `dom-boundary-bench` and planned to graduate into `web-rs` as `web-codecs` 0.4 (`quest/m4/web-types/README.md`), and `web-types` already states that APIs beyond WebCodecs become sibling crates on graduation.
-  - Sibling crate `rust2-zlib` at `web/zlib/` (Recommended) - zero `kodecs`/`kio`/WebCodecs dependencies for `moq-net`, no Cargo feature flags on `rust2-web`, unblocked by `web-types` and `kodecs` issues, and graduates cleanly as its own crate without splitting `web-codecs` later.
-  - Module `rust2_web::zlib` inside `rust2-web` at `web/` - shares one crate and `web/harness/` while incubating in `rust2`, at the cost of feature-gating `rust2-web` (or pulling media codecs into `moq-net`), inheriting `web-types`' `Required` on `dom-boundary-bench` and `web-types/types.md`, and splitting out before `web-codecs` 0.4 graduates.
-- Maintainer: on `wasm32-unknown-unknown`, should `rust2-zlib` embed the compiled `zlib-rs` WASM bytes directly (lazy synchronous instantiation, identical sync API on native and web) or require callers to fetch and pass an external `.wasm` asset (`pub async fn init(source)`)? Neither commits binaries to git (`web/zlib/wasm/` builds on `release` in `std.yml` and via a local prebuild in `just ci`).
-  - Embed a generated `cfg`-gated base64 file directly into `rust2-zlib`'s published `.crate` tarball (Recommended) - base64 `&'static str` (`src/web/zlib.wasm.b64`, gitignored locally, generated into the checkout by `xtask`/fixture prebuild for `wasm32-unknown-unknown` builds and packed into the `.crate` tarball on `release`) lowers to one JS string literal in `rust2-ts` (avoiding `consts.rs`'s `Uint8Array.of` call-stack limit) and instantiates synchronously on first use via `OnceCell`; native and browser APIs stay 100% identical with zero `init().await`, zero second crate, zero npm package, zero bundler config, and zero version skew. Trades ~30–40 KiB Brotli inline size and no HTTP streaming fetch.
-  - Load an external `.wasm` asset at runtime from a standalone `@rust2/zlib-wasm` npm package (no `@rust2/std`) - keeps crates.io tarballs pure source and enables `WebAssembly.instantiateStreaming(fetch(...))`, at the cost of adding `pub async fn init(source)`, `Error::NotInitialized`, `Error::Load`, and requiring every browser consumer (including `moq-net` browser entry points) to install/host the `.wasm` asset and wire it into `init`.
 
 ## Related
 
