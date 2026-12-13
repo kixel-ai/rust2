@@ -4000,8 +4000,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		let text = |made: &str| format!("rt::StrRef {{ bytes: {made} }}");
 		let (carrier, made, none) = match borrow {
-			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", text(&made), text("rt::Ref::NONE")),
-			_ => ("rt::Ref", made, "rt::Ref::NONE".to_string()),
+			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", text(&made), text("rt::Ref::none()")),
+			_ => ("rt::Ref", made, "rt::Ref::none()".to_string()),
 		};
 		let made = format!("let n: usize = {len};\n\tlet p: *const ::std::ffi::c_void = {ptr};\n\t{made}");
 		let made = match optional {
