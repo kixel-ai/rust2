@@ -3,10 +3,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::OnceLock;
+use std::io::Write;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context, Result, bail};
+use cargo_semver_checks::{Check, GlobalConfig, ReleaseType, RequiredSemverUpdate, Rustdoc, SemverQuery};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
@@ -243,97 +244,79 @@ fn read_json(path: &Path) -> Result<serde_json::Value> {
 	serde_json::from_slice(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
-/// Run `cargo-semver-checks` on two rustdoc JSON files, reading each failed lint it prints, as
-/// breaks and additions. A patch release is assumed, so every lint needing a minor or a major
-/// fails, and its type in `--list` sorts it.
+/// Run `cargo-semver-checks` in-process on two rustdoc JSON files, reading each failed lint it
+/// prints, as breaks and additions. A patch release is assumed, so every lint needing a minor or
+/// a major fails, and its required update sorts it. Its library keeps each lint's results
+/// private, so its report is read back from the text it writes.
 fn semver_checks(baseline: &Path, current: &Path) -> Result<(Vec<Finding>, Vec<Finding>)> {
-	let types = lint_types()?;
-	let output = Command::new("cargo-semver-checks")
-		.args([
-			"semver-checks",
-			"check-release",
-			"--release-type",
-			"patch",
-			"--color",
-			"never",
-		])
-		.arg("--baseline-rustdoc")
-		.arg(baseline)
-		.arg("--current-rustdoc")
-		.arg(current)
-		// It reads no manifest when given both files, so it runs where none is.
-		.current_dir(baseline.parent().expect("a file has a directory"))
-		.output()
-		.context("running cargo-semver-checks (is it installed? `nix develop` provides it)")?;
-	let stdout = String::from_utf8_lossy(&output.stdout);
-	match output.status.code() {
-		Some(0) => Ok(Default::default()),
-		// Its exit code for failed lints.
-		Some(100) => {
-			let failed = parse(&stdout);
-			if failed.is_empty() {
-				bail!(
-					"cargo-semver-checks failed lints but printed none:\n{stdout}{}",
-					String::from_utf8_lossy(&output.stderr)
-				);
-			}
-			let (mut breaks, mut additions) = (Vec::new(), Vec::new());
-			for finding in failed {
-				let id = finding.id.as_deref().expect("a lint has an id");
-				match types.get(id).map(String::as_str) {
-					Some("major") => breaks.push(finding),
-					Some("minor") => additions.push(finding),
-					_ => bail!("cargo-semver-checks failed lint {id}, which its --list names neither major nor minor"),
-				}
-			}
-			Ok((breaks, additions))
+	let types = lint_types();
+	let (stdout, stderr) = (Captured::default(), Captured::default());
+	let mut config = GlobalConfig::new();
+	config
+		.set_stdout(Box::new(stdout.clone()))
+		.set_stderr(Box::new(stderr.clone()))
+		.set_color_choice(false);
+	let mut check = Check::new(Rustdoc::from_path(current));
+	check
+		.set_baseline(Rustdoc::from_path(baseline))
+		.set_release_type(ReleaseType::Patch);
+	let report = check
+		.check_release(&mut config)
+		.with_context(|| format!("cargo-semver-checks failed:\n{}", stderr.text()))?;
+	drop(config);
+	if report.has_required_witness_errors() {
+		bail!("cargo-semver-checks failed to run a required witness:\n{}", stderr.text());
+	}
+	if report.success() {
+		return Ok(Default::default());
+	}
+	let stdout = stdout.text();
+	let failed = parse(&stdout);
+	if failed.is_empty() {
+		bail!("cargo-semver-checks failed lints but printed none:\n{stdout}{}", stderr.text());
+	}
+	let (mut breaks, mut additions) = (Vec::new(), Vec::new());
+	for finding in failed {
+		let id = finding.id.as_deref().expect("a lint has an id");
+		match types.get(id) {
+			Some(RequiredSemverUpdate::Major) => breaks.push(finding),
+			Some(RequiredSemverUpdate::Minor) => additions.push(finding),
+			_ => bail!("cargo-semver-checks failed lint {id}, which it names neither major nor minor"),
 		}
-		_ => bail!(
-			"cargo-semver-checks failed ({}):\n{}",
-			output.status,
-			String::from_utf8_lossy(&output.stderr)
-		),
+	}
+	Ok((breaks, additions))
+}
+
+/// Text `cargo-semver-checks` writes, kept for reading back after it returns.
+#[derive(Clone, Default)]
+struct Captured(Arc<Mutex<Vec<u8>>>);
+
+impl Captured {
+	fn text(&self) -> String {
+		String::from_utf8_lossy(&self.0.lock().unwrap_or_else(|e| e.into_inner())).into_owned()
 	}
 }
 
-/// Each lint's type, `major` or `minor`, from `cargo-semver-checks --list`, read once.
-fn lint_types() -> Result<&'static BTreeMap<String, String>> {
-	static TYPES: OnceLock<Result<BTreeMap<String, String>, String>> = OnceLock::new();
-	TYPES
-		.get_or_init(|| {
-			let output = Command::new("cargo-semver-checks")
-				.args(["semver-checks", "--list"])
-				.output()
-				.map_err(|e| {
-					format!("running cargo-semver-checks --list (is it installed? `nix develop` provides it): {e}")
-				})?;
-			if !output.status.success() {
-				return Err(format!(
-					"cargo-semver-checks --list failed ({}):\n{}",
-					output.status,
-					String::from_utf8_lossy(&output.stderr)
-				));
-			}
-			let types = list(&String::from_utf8_lossy(&output.stdout));
-			if types.is_empty() {
-				return Err("cargo-semver-checks --list named no lints".into());
-			}
-			Ok(types)
-		})
-		.as_ref()
-		.map_err(|e| anyhow::anyhow!("{e}"))
+impl Write for Captured {
+	fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+		self.0.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(buf);
+		Ok(buf.len())
+	}
+
+	fn flush(&mut self) -> std::io::Result<()> {
+		Ok(())
+	}
 }
 
-/// Each `<id> <type> <description>` row of `--list`'s table whose type is `major` or `minor`.
-fn list(stdout: &str) -> BTreeMap<String, String> {
-	stdout
-		.lines()
-		.filter_map(|line| {
-			let mut words = line.split_whitespace();
-			let (id, kind) = (words.next()?, words.next()?);
-			matches!(kind, "major" | "minor").then(|| (id.to_string(), kind.to_string()))
-		})
-		.collect()
+/// Each lint's required update, parsed from the queries `cargo-semver-checks` embeds, once.
+fn lint_types() -> &'static BTreeMap<String, RequiredSemverUpdate> {
+	static TYPES: OnceLock<BTreeMap<String, RequiredSemverUpdate>> = OnceLock::new();
+	TYPES.get_or_init(|| {
+		SemverQuery::all_queries()
+			.into_iter()
+			.map(|(id, query)| (id, query.required_update))
+			.collect()
+	})
 }
 
 /// Each `--- failure <id>: <name> ---` block and the items under its `Failed in:`.

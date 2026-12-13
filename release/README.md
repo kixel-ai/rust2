@@ -99,10 +99,10 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
   with every feature, except that a crate defining a private `_` feature builds alone with every
   other feature, so neither its own private items nor feature unification with its siblings
   reach the API.
-  - `cargo-semver-checks` (on `PATH`; the dev shell and the Nix package provide it) runs on the
-    checked crates, one per core at a time, as if the release were a patch, so each lint needing
-    more fails: a `major` lint (by its type in `cargo semver-checks --list`) is a break, and a
-    `minor` one, such as `function_marked_deprecated`, an addition.
+  - `cargo-semver-checks`, linked in as a library, runs on the checked crates, one per core at a
+    time, as if the release were a patch, so each lint needing more fails: a `major` lint (by its
+    required update, as `cargo semver-checks --list` shows it) is a break, and a `minor` one, such
+    as `function_marked_deprecated`, an addition.
   - **Surface**: reading rustdoc JSON alone, `cargo-semver-checks` takes no lint configuration, so
     its allow-level minor lints (`function_added`, `inherent_method_added`, `function_now_const`,
     and most others) never fire. Each side's public API is so also read as a set of items, each
