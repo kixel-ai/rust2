@@ -10,13 +10,13 @@ of the old signature that still builds.
 import argparse
 import json
 import os
-import re
 import resource
 import shutil
 import statistics
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,14 +33,6 @@ NATIVE = (
     if sys.platform == "darwin"
     else ["-lpthread", "-ldl", "-lm"]
 )
-
-
-def pin(path, pattern):
-    """The moq revision a recipe pins, read from its own file."""
-    found = re.search(pattern, (ROOT / path).read_text())
-    if not found:
-        sys.exit(f"no moq revision in {path}")
-    return found.group(1)
 
 
 def load():
@@ -130,7 +122,7 @@ class Ffi:
     """The stand-in's C export, its glue built in a cargo profile, and a C caller."""
 
     name = "ffi"
-    rev = pin("ffi/justfile", r'moq_rev := "([0-9a-f]{40})"')
+    rev = tomllib.loads((ROOT / "moq.toml").read_text())["moq_rev"]
     edited = "rs/moq-net/src/stats.rs"
 
     def native(self, consumer):
@@ -144,7 +136,7 @@ class Ffi:
         self.facade = ROOT / "ffi/.work/moq-ffi"
 
     def tools(self):
-        # A release build, as consumers run it, run apart from cargo as ffi/justfile's
+        # A release build, as consumers run it, run apart from cargo as xtask's
         # exporter recipe runs it.
         self.exe = self.run.binary(ROOT / "ffi", "rust2-ffi", "--release", "--bin", "rust2-ffi")
         self.linker = []
@@ -188,7 +180,7 @@ class Ts:
     """moq-net's codec through rust2-ts, type-checked with a TypeScript caller, run on Node."""
 
     name = "ts"
-    rev = pin("nightly/ts/fixtures/model/Cargo.toml", r'moq-net = \{[^\n]*\brev = "([0-9a-f]{40})"')
+    rev = tomllib.loads((ROOT / "nightly/ts/fixtures/model/Cargo.toml").read_text())["dependencies"]["moq-net"]["rev"]
     edited = "rs/moq-net/src/coding/varint.rs"
 
     def native(self, consumer):
