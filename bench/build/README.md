@@ -300,6 +300,7 @@ Current Blaze builds no moq-relay, so no edit of it is supported:
 ```bash
 bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<corpus>/report.md
 bench/build/vango.sh moq
+bench/build/vango.sh links      # unified test binaries against per-target links, below
 ```
 
 Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
@@ -319,6 +320,23 @@ Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retir
 - A cold vango build costs what cargo's does in instructions, both running the same rustc commands, but takes 12% (moq) to 21% (rust2) longer in wall time: it starts a dependent only once its dependency's whole compile ends, where cargo starts it once the metadata is written, which [metadata pipelining](/quest/m1/vango/metadata-pipelining.md) adds. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
 - A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
 - A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
+
+### Unified test binaries
+
+`vango.sh links` runs the build benchmark's test scenarios on moq with `vango test`, without incremental compilation as CI builds: `test-build` cold on an empty daemon and target, `test-run` running every test already built, and `test-edit` rebuilding after the hub edit (a marker appended to moq-net's crate root). It runs them once with vango's [unified test binaries](/vango/README.md) and once with each test target linked alone, which a linker wrapper under a name vango does not recognize as a C compiler driver forces with the same vango and the same single-threaded lld; each arm gets its own daemon and target directory. The arms must run the same tests with the same outcomes, and the report counts each arm's test executables from `vango-tests.json`.
+
+Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired instructions, two runs each (instructions matched to 1G across runs; CPU and wall are the range):
+
+| scenario | unified instructions | per-target instructions | change | unified CPU-s | per-target CPU-s | unified wall s | per-target wall s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| test-build | 1956 | 1962 | -0.3% | 525-592 | 571-610 | 65-68 | 64-74 |
+| test-run | 834 | 827-828 | +0.8% | 200-242 | 205-245 | 50-70 | 50-69 |
+| test-edit | 979 | 983 | -0.4% | 225-243 | 279-423 | 41-43 | 47-83 |
+
+- Both arms run all 6479 tests with the same outcomes, none failing: 28 test targets link into 10 executables unified (5 alone for a `#[global_allocator]`, 2 for `current_exe`, and 21 sharing 3 binaries) against 28 per target.
+- Unifying saves 4 to 6G instructions per build, the links' share: [PR #1662](https://github.com/kixel-ai/rust2/pull/1662) measured the same links at 4.2-4.6 CPU-s unified against 11.8-12.8 per target. lld spends that time mostly waiting on memory, so the CPU it saves is larger than its instructions suggest, but a single run's CPU and wall time moved by more than that with the host's load (one per-target `test-edit` took 423 CPU-s against 279 in the other run), so these rows do not resolve it.
+- Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
+- So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
 
 ## Proc-macro subtree
 
