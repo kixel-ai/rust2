@@ -285,7 +285,7 @@ The run is the [exercise](#scenarios), timed inside the edit's wall time.
   Run alone, after one build, the same edit ran correctly in 74 ms, so it is the earlier hub and leaf edits the daemon patched in that break it.
   Every async edit went to cargo for the `parsed_values_given` reason under [Blaze before its rename](#blaze-before-its-rename), and then took 25% longer than plain Cargo.
 
-On `mini` (M5 Pro, 15 CPUs, aarch64-darwin, load 15 to 18 from agents), Cargo on blaze's own compiler (`rustc 1.101.0-nightly (16d1ffac1 2026-10-26)`) built each body edit in 5.1 to 5.9 s, then took 0.92 to 0.98 s to reach the edit: macOS spends about 0.8 s on the first start of a newly linked binary, against 15 ms for a second start of the same one.
+On `mini` (M5 Pro, 15 CPUs, aarch64-darwin, load 15 to 18 from agents), Cargo on blaze's own compiler (`rustc 1.101.0-nightly (16d1ffac1 2026-10-26)`) built each body edit in 5.1 to 5.9 s, then took 0.92 to 0.98 s to reach the edit: macOS spends about 0.8 s on the first start of a newly linked binary, against 15 ms for a second start of the same one ([macOS first launch](#macos-first-launch) breaks that down).
 
 Current Blaze builds no moq-relay, so no edit of it is supported:
 
@@ -312,6 +312,43 @@ Measured on 2026-12-13 on a shared 32-CPU host, 5 runs each, in billions of reti
 - The rebuild arm reruns moq-net, the 8 crates depending on it, and moq-relay's link. Wall times overlap because other agents loaded the host; instructions and CPU are the signal.
 - rustc reuses an incremental compile's code only when the next one writes its outputs to the same place, given the `--remap-path-prefix` vango passes: with the splice compiling into a fresh scratch directory each time, moq-net recompiled whole on every edit, 20 to 24 CPU-s, slower than the rebuild. So vango compiles a splice where the unit's outputs are, with those moved aside meanwhile.
 - A build after a splice, with no new edit, splices again, about 4 s here, since the unit's stamp stays at its baseline.
+
+## macOS first launch
+
+[macos-first-launch.sh](macos-first-launch.sh) builds fresh, linker-signed (ad hoc) code each run and times its first and second launch, sampling the CPU of `syspolicyd`, XProtect, and `amfid` around each.
+It asks whether a warm resident test host that `fork()`s and `dlopen`s a tiny freshly signed patch would dodge the first-launch cost that normal `exec` pays.
+
+```bash
+RUNS=10 REAL_BIN=~/work/moq/target/debug/moq-relay bench/build/macos-first-launch.sh   # report in .tmp/macos-first-launch/report.md
+```
+
+Arms, every one linked fresh per run:
+
+- `a0`, `a150`: a static executable, empty or carrying a 150 MB random `__TEXT` section.
+- `b0`, `b5`: a small executable (empty, or 5 MB) dynamically linked to a warm, already-launched 150 MB `libwarm.dylib`, by normal `exec`.
+- `c0`, `c5`: a warm host linked to `libwarm.dylib` that `fork()`s a child to `dlopen` a fresh patch dylib (33 KB, or 5 MB) linked against it and call it; `c-fork` is the fork with no `dlopen`.
+- `real`: a copy of a moq-relay debug build (128 MB, run with `--help`), re-signed ad hoc under a fresh identifier.
+
+On `mini` (M5 Pro, 15 CPUs, macOS 27.2.1, SIP on, Developer Tools security disabled, load 19 to 28 from agents), medians of 10 runs; min and max wall in brackets:
+
+| arm | first launch | second launch | own CPU | syspolicyd CPU | XProtect CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `a0` | 86 ms [83, 103] | 1.4 ms | 1.4 ms | 20 ms | 0 |
+| `a150` | 859 ms [848, 866] | 2.7 ms | 1.6 ms | 155 ms | 710 ms |
+| `b0` | 85 ms [81, 88] | 1.6 ms | 1.3 ms | 10 ms | 0 |
+| `b5` | 121 ms [113, 130] | 1.8 ms | 1.3 ms | 30 ms | 30 ms |
+| `c-fork` | 0.9 ms | 0.9 ms | 0.3 ms | | |
+| `c0` | 86 ms [81, 104] | 1.2 ms | 0.7 ms | 20 ms | 0 |
+| `c5` | 120 ms [112, 136] | 1.4 ms | 0.8 ms | 20 ms | 40 ms |
+| `real` | 732 ms [720, 744] | 9.4 ms | 16 ms | 130 ms | 580 ms |
+
+Daemon CPU is the change in `ps` time over the launch, at 10 ms resolution, so it includes other agents' launches; the first-launch columns sit well above the second-launch ones regardless.
+
+- The first launch of every newly signed Mach-O pays about 80 ms, mostly waiting rather than CPU: `syspolicyd` holds the launch for a Gatekeeper assessment (its log shows the CloudKit notarization-ticket lookup for unsigned code, then `Doing an XProtect scan b/c not exempt`).
+- On top of that, XProtect scans the whole file at about 5 ms per MB, which is the rest of `a150`'s and moq-relay's cost.
+- `fork()` + `dlopen` pays exactly what `exec` does: `c0` matches `b0` and `c5` matches `b5`. The assessment is per new file, not per process, so a warm host saves nothing over a small executable linked to a warm dependency dylib, and the [warm-host spike](https://github.com/kixel-ai/rust2/pull/1760) stopped here without building one.
+- Splitting the size away from what each edit relinks is what cuts the scan: `b0` reaches 85 ms against `a150`'s 859 ms. No split gets under the fixed 80 ms.
+- `syspolicyd` asks TCC whether the launching process is a Developer Tool (`kTCCServiceDeveloperTool`) before scanning; the exemption is set only in System Settings, so [its effect](/quest/m0/macos-developer-tools-exemption.md) is unmeasured.
 
 ## vango against cargo
 
@@ -523,6 +560,21 @@ mbx 1.31.0, with a fresh cache of its own and no remote, in moq's own target:
 - `private-dependency` compilations are learned incremental reuse at work: every crate that links an edited crate compiles with private incremental state. Turning that off costs 6.1 times the instructions per edit. Its one cost is the first edit in each checkout: 11% more than a plain compilation, while it writes the state.
 - `eager_incremental` writes private state up front: a new worktree's build costs 738G more and its first edit 970G less, 13% less for both together, but a checkout that never edits pays the 738G for nothing.
 - 5 moq test targets miss mbx's cache in every new worktree because they read `env!("CARGO_MANIFEST_DIR")`, an absolute path. Reading it with `std::env::var` at run time, as nextest and cargo set it for tests, cuts that build 469G (68%), which leaves the default 1373G for the build and first edit against `eager_incremental`'s 1610G, so the fix belongs in moq.
+
+### Incremental seeds in vango
+
+On 2026-12-13 the first moq-net marker edit after restoring a second checkout took **206G instructions** with 38 local seed hits. The next edit took 188G. The historical Cargo + mbx measurements above were 1157G and 170G.
+
+| Release Vango | First edit | Next edit | First edit CPU-s | Next edit CPU-s |
+| --- | ---: | ---: | ---: | ---: |
+| Host and guest remaps | 1187G | 188G | 228.4 | 48.1 |
+| Guest remap only | 206G | 188G | 88.1 | 52.2 |
+
+The first debug sample counted 1352G including the daemon. The release control still cost 1187G excluding the daemon (19G separately). Both release runs restored 790 of 853 actions in the second checkout. Each first edit ran 45 actions with 808 fresh, zero cached and 38 seed hits, but rustc hashes every `--remap-path-prefix` for incremental reuse. The host prefix changed between checkouts. With both prefixes, stable 1.98.1 reported hard-linked files **and** “completely ignoring cache because of differing commandline arguments” on all three fixture sessions. With just the guest prefix it accepted all three. The pinned nightly also passed a cross-checkout kla edit with `-Zincremental-verify-ich`.
+
+One sample per cell on a hybrid Intel host, using the pinned nightly, corpus revision, test packages and marker below. Ubuntu denied user namespaces, so the builds ran as an unprivileged user on XFS in KVM. Host `perf stat --no-scale -I 250 -e instructions:uG` summed raw user instructions on both core types for the eight build vCPU threads between edit markers. Two other vCPUs ran the daemon separately. CPU seconds include the client and children. First-edit wall time rose from 65.6 to 84.5 s, with daemon work rising from 19G to 24G. The historical mbx runs used a different host.
+
+Build `vango` and `vangod` with `cargo build --release --locked -p vango -p vangod`, then run `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release vango` on Linux with unprivileged user namespaces, reflinks and instruction counters. This uses the same packages, marker and nightly as the shim measurement below. It checks that the launch table reports mounted tests, sets aside any local sessions from the second checkout’s restore and measures the first and subsequent edits separately. Compare the daemon’s change in local hits with the number of cached actions in each build log to distinguish seed restores from action hits.
 
 ### Incremental seeds in vango-shim
 
