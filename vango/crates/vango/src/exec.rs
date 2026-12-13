@@ -21,7 +21,7 @@ use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
 	dedup::{self, Overlay},
-	layout::{Layouts, crate_name},
+	layout::{Layouts, OutDir, crate_name},
 	link::{self, Launch},
 	process,
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
@@ -41,6 +41,8 @@ pub struct Built {
 	pub script: Option<ScriptRun>,
 	/// `-L` directories from build scripts this unit links against.
 	pub native_dirs: Vec<String>,
+	/// The [`OutDir::Unhashed`] directories of this unit and everything it depends on, transitively.
+	pub dylib_dirs: Vec<PathBuf>,
 	/// Whether the unit's compiler output included a warning.
 	pub warned: bool,
 	pub origin: Origin,
@@ -329,6 +331,7 @@ fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>]) -> Result<Built> {
 			digest: cache::digest_of(b""),
 			script: None,
 			native_dirs: Vec::new(),
+			dylib_dirs: Vec::new(),
 			warned: false,
 			origin: Origin::Deferred,
 		}),
@@ -350,8 +353,9 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		&& session.workspace.is_member(&unit.package);
 	let invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary)?;
 	let layout = context.layouts.get(unit.kind);
-	let out_dir = layout.out_dir(unit, &package.name, meta);
-	fs::create_dir_all(&out_dir)?;
+	let out = layout.out_dir(unit, &package.name, meta, session.workspace.is_local(&unit.package));
+	let out_dir = out.dir();
+	fs::create_dir_all(out_dir)?;
 	let driven = session
 		.driver
 		.as_ref()
@@ -388,55 +392,70 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let kind = driven.map_or("rustc", |(_, overlay)| overlay.kind());
 	let key = inputs.invocation(kind, &invocation, &ambient(scope), &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
+	let mut dylib_dirs: Vec<PathBuf> = rustc::dylib_dirs(deps).into_iter().map(Path::to_owned).collect();
+	if let OutDir::Unhashed(dir) = &out {
+		dylib_dirs.push(dir.clone());
+	}
 	let stamp = layout.stamp(meta);
 
-	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, out_dir)? {
 		let warned = replay(&fresh.output)?;
 		return Ok(Built {
 			digest: fresh.digest,
 			files: fresh.files,
 			script: None,
 			native_dirs,
+			dylib_dirs,
 			warned,
 			origin: Origin::Fresh,
 		});
 	}
-	// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
-	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
-	// The driver's `.vango` library file shares the stock compile's name, which would
-	// otherwise collect it.
-	let suffix = format!("-{meta}");
-	let sidecar = format!("{suffix}.");
-	let executable = session
-		.toolchain
-		.platform(unit.kind)
-		.exe(&format!("{}{suffix}", crate_name(unit)));
-	for entry in fs::read_dir(&out_dir)? {
-		let entry = entry?;
-		let name = entry.file_name();
-		// So do a recorded link's objects, whose count follows the codegen units. A test linked alone
-		// writes the executable rustc would have, which must not join this compile's outputs.
-		if let Some(name) = name.to_str()
-			&& ((name.contains(&sidecar)
-				&& (name.ends_with(".rcgu.o")
-					|| name.ends_with(".rcgu.dwo")
-					|| name.contains(".vlink.")
-					|| name.ends_with(".vango")))
-				|| (unit.mode == Mode::Test && name == executable))
-		{
-			fs::remove_file(entry.path())?;
+	let suffix = out.suffix();
+	match &out {
+		// Everything in the unit's own directory is a stale output of its own.
+		OutDir::Unhashed(dir) => {
+			fs::remove_dir_all(dir)?;
+			fs::create_dir_all(dir)?;
+		}
+		OutDir::Hashed { .. } => {
+			// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
+			// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
+			// The driver's `.vango` library file shares the stock compile's name, which would
+			// otherwise collect it.
+			let sidecar = format!("{suffix}.");
+			let executable = session
+				.toolchain
+				.platform(unit.kind)
+				.exe(&format!("{}{suffix}", crate_name(unit)));
+			for entry in fs::read_dir(out_dir)? {
+				let entry = entry?;
+				let name = entry.file_name();
+				// So do a recorded link's objects, whose count follows the codegen units. A test linked alone
+				// writes the executable rustc would have, which must not join this compile's outputs.
+				if let Some(name) = name.to_str()
+					&& ((name.contains(&sidecar)
+						&& (name.ends_with(".rcgu.o")
+							|| name.ends_with(".rcgu.dwo")
+							|| name.contains(".vlink.")
+							|| name.ends_with(".vango")))
+						|| (unit.mode == Mode::Test && name == executable))
+				{
+					fs::remove_file(entry.path())?;
+				}
+			}
 		}
 	}
-	if let Some(restored) = context.cache.fetch(key, &inputs, &out_dir)? {
+	if let Some(restored) = context.cache.fetch(key, &inputs, out_dir)? {
 		let warned = replay(&restored.diagnostics)?;
 		let files = restored.files;
-		let digest = files_digest(&out_dir, &files)?;
+		let digest = files_digest(out_dir, &files)?;
 		Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
 		return Ok(Built {
 			digest,
 			files,
 			script: None,
 			native_dirs,
+			dylib_dirs,
 			warned,
 			origin: Origin::Cache,
 		});
@@ -479,11 +498,12 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	}
 	let warned = warned(&finished.stderr)?;
 	let mut files = Vec::new();
-	for entry in fs::read_dir(&out_dir)? {
+	for entry in fs::read_dir(out_dir)? {
 		let entry = entry?;
 		let name = entry.file_name();
 		let Some(name) = name.to_str() else { continue };
-		if !name.contains(&suffix) {
+		// An unhashed unit's directory holds only its own files, so its empty suffix matches all of them.
+		if !name.contains(suffix) {
 			continue;
 		}
 		let path = entry.path();
@@ -505,11 +525,11 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	if inputs.embedded(&[], &files)? {
 		names.insert("location".into());
 	}
-	let digest = files_digest(&out_dir, &files)?;
+	let digest = files_digest(out_dir, &files)?;
 	if let Some(observed) = inputs.observe(names, started)? {
 		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;
 		if context.cache.enabled() {
-			let mut outputs = file_outputs(&out_dir, &files)?;
+			let mut outputs = file_outputs(out_dir, &files)?;
 			outputs.push(Output {
 				artifact: Artifact::Diagnostics,
 				payload: Payload::Bytes {
@@ -525,6 +545,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		files,
 		script: None,
 		native_dirs,
+		dylib_dirs,
 		warned,
 		origin: Origin::Ran(finished.cpu_time),
 	})
@@ -635,6 +656,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		digest: hasher.finalize(),
 		script: Some(ScriptRun { directives, out_dir }),
 		native_dirs: Vec::new(),
+		dylib_dirs: Vec::new(),
 		warned: false,
 		origin,
 	})
@@ -887,30 +909,26 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 			copies.push((exe.clone(), platform.exe(&unit.target.name)));
 		}
 		let name = crate_name(unit);
-		let meta = &context.metas[*root];
+		let package = session.workspace.package(&unit.package);
+		let out = (context.layouts.get(unit.kind)).out_dir(
+			unit,
+			&package.name,
+			&context.metas[*root],
+			session.workspace.is_local(&unit.package),
+		);
 		let output = |prefix: &str, suffix: &str| {
-			let hashed = format!("{prefix}{name}-{meta}{suffix}");
+			let built = format!("{prefix}{name}{}{suffix}", out.suffix());
 			files
 				.iter()
-				.find(|f| f.file_name().is_some_and(|n| n == hashed.as_str()))
+				.find(|f| f.file_name().is_some_and(|n| n == built.as_str()))
 		};
 		for crate_type in &unit.target.crate_types {
-			let lib_files = platform.lib_files(*crate_type);
-			// rustc drops a crate type its target cannot build, such as `dylib` on wasm, and builds the rest.
-			let Some((prefix, suffix)) = lib_files.first() else {
-				continue;
-			};
-			if output(prefix, suffix).is_none() {
-				continue;
-			}
-			for (prefix, suffix) in lib_files {
-				let from = output(prefix, suffix).with_context(|| {
-					format!(
-						"rustc wrote no `{prefix}{name}-{meta}{suffix}` for `{}`",
-						unit.target.name
-					)
-				})?;
-				copies.push((from.clone(), format!("{prefix}{name}{suffix}")));
+			// Copy what rustc wrote, as Cargo does: it drops a crate type its target cannot build, such as
+			// `dylib` on wasm, and the linker may write no import or export file.
+			for (prefix, suffix) in platform.lib_files(*crate_type) {
+				if let Some(from) = output(prefix, suffix) {
+					copies.push((from.clone(), format!("{prefix}{name}{suffix}")));
+				}
 			}
 		}
 		if copies.is_empty() {

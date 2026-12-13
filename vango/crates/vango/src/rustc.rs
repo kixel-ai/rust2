@@ -13,7 +13,7 @@ use crate::{
 	Session,
 	exec::Built,
 	feature::is_proc_macro,
-	layout::{Layouts, crate_name},
+	layout::{Layouts, OutDir, crate_name},
 	profile::{Debug, Panic, Strip, StripLevel},
 	script::LinkArgs,
 	toolchain::LintDriver,
@@ -172,9 +172,11 @@ pub fn compile(
 	args.extend(check_cfg(package, workspace.check_cfg(&unit.package)));
 
 	args.extend(["-C".into(), format!("metadata={meta}")]);
-	args.extend(["-C".into(), format!("extra-filename=-{meta}")]);
-	let out_dir = layout.out_dir(unit, &package.name, meta);
-	args.extend(["--out-dir".into(), utf8(&out_dir)?.into()]);
+	let out_dir = layout.out_dir(unit, &package.name, meta, local);
+	if let OutDir::Hashed { suffix, .. } = &out_dir {
+		args.extend(["-C".into(), format!("extra-filename={suffix}")]);
+	}
+	args.extend(["--out-dir".into(), utf8(out_dir.dir())?.into()]);
 	if profile.incremental {
 		// Incremental state is keyed like the unit, and the driver and emit kinds are in the unit.
 		let dir = layout.incremental.join(format!("{}-{meta}", crate_name(unit)));
@@ -188,6 +190,7 @@ pub fn compile(
 		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
 	args.extend(target_args(layouts, unit.kind, platform)?);
+	args.extend(dylib_args(deps)?);
 
 	for dep in deps {
 		let Some(name) = dep.extern_name else {
@@ -371,6 +374,26 @@ fn link_arg_applies(kind: &LinkArgs, unit: &Unit) -> bool {
 		LinkArgs::Benches => kinds.contains(&TargetKind::Bench),
 		LinkArgs::Cdylib => unit.target.crate_types.contains(&CrateType::CDyLib),
 	}
+}
+
+/// The directories of the unhashed libraries `deps` link, transitively, which rustc searches like
+/// `deps/` for the crates its `--extern` crates name.
+pub fn dylib_dirs<'a>(deps: &[DepView<'a>]) -> Vec<&'a Path> {
+	let mut dirs: Vec<&Path> = Vec::new();
+	for dir in deps.iter().flat_map(|d| &d.built.dylib_dirs) {
+		if !dirs.contains(&dir.as_path()) {
+			dirs.push(dir);
+		}
+	}
+	dirs
+}
+
+fn dylib_args(deps: &[DepView]) -> Result<Vec<String>> {
+	let mut args = Vec::new();
+	for dir in dylib_dirs(deps) {
+		args.extend(["-L".into(), format!("dependency={}", utf8(dir)?)]);
+	}
+	Ok(args)
 }
 
 /// The file a dependent passes to `--extern`.
@@ -562,6 +585,7 @@ pub fn doctest(
 		utf8(dir)?.to_owned(),
 	];
 	args.extend(target_args(layouts, unit.kind, platform)?);
+	args.extend(dylib_args(deps)?);
 	if is_proc_macro(package) {
 		args.extend([
 			"--crate-type".into(),

@@ -176,7 +176,9 @@ impl Platform {
 	}
 
 	/// The `(prefix, suffix)` around the crate name of each file rustc writes for a library crate
-	/// type, import libraries included, as Cargo's `TargetInfo::file_types`. Empty for `bin`.
+	/// type, as Cargo's `TargetInfo::file_types`: the library itself, then any Windows import and
+	/// export files, which the linker may not write (an MSVC DLL that exports nothing has no import
+	/// library, and lld writes no `.dll.exp`). Empty for `bin`.
 	pub fn lib_files(&self, crate_type: CrateType) -> &'static [(&'static str, &'static str)] {
 		let windows = self.cfg("target_os") == Some("windows");
 		let msvc = windows && self.cfg("target_env") == Some("msvc");
@@ -187,11 +189,9 @@ impl Platform {
 			CrateType::Lib | CrateType::RLib => &[("lib", ".rlib")],
 			CrateType::StaticLib if msvc => &[("", ".lib")],
 			CrateType::StaticLib => &[("lib", ".a")],
-			// Cargo lists no import library for a proc macro, which only rustc loads.
-			CrateType::ProcMacro if windows => &[("", ".dll")],
 			CrateType::DyLib | CrateType::CDyLib | CrateType::ProcMacro => {
 				if msvc {
-					&[("", ".dll"), ("", ".dll.lib")]
+					&[("", ".dll"), ("", ".dll.lib"), ("", ".dll.exp")]
 				} else if windows {
 					&[("", ".dll"), ("lib", ".dll.a")]
 				} else if wasm {
