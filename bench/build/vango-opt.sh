@@ -103,6 +103,8 @@ corpus() {
         *) die "unknown corpus $1" ;;
     esac
     [[ -f $src/$hub ]] || die "$1 has no hub $hub"
+    # vango reads the sources cargo unpacks.
+    cargo fetch --locked -q --manifest-path "$src/$workspace"
 }
 
 # Usage: outcomes <log>; how many tests passed and failed, from libtest's output.
