@@ -217,9 +217,12 @@ policy giving a crate a different level than its group is an error.
 
 A repository may hold several workspaces, such as a stable one and a nightly one with its own
 `rust-toolchain.toml`. Each releases on its own: run each command with its `--manifest-path`, from
-any directory. Cargo runs from that workspace's root, but it is the caller's (`CARGO`, as `cargo
-run` sets it, else `cargo` on `PATH`), so a workspace on another toolchain needs that toolchain's
-cargo there: such as a rustup proxy on `PATH` with neither `CARGO` nor `RUSTUP_TOOLCHAIN` set. Each workspace keeps its own configuration, its records in
+any directory. Cargo runs from the workspace root. When its pinned channel differs from the
+caller's, `rust2-release` clears `CARGO` and `RUSTUP_TOOLCHAIN` and runs `cargo` from `PATH`,
+so put the rustup proxy or an equivalent workspace-aware launcher there. Otherwise it keeps
+the caller's Cargo (`CARGO` when set, else `cargo` on `PATH`).
+
+Each workspace keeps its own configuration, its records in
 its own `.rust2-release/`, and its release pull requests on `release-pr/<branch>/<workspace>/`,
 whose `run` never closes another workspace's; tags share the repository's namespace, which
 crates.io's unique names keep apart. Run `run` and `verify` once per workspace.

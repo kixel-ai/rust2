@@ -2653,6 +2653,14 @@ fn internal_changes_add_no_api_and_globs_do() {
 	}
 }
 
+// The fixture pins are synthetic. Keep the test toolchain ahead of rustup so it never
+// tries to install those pins when the releaser clears RUSTUP_TOOLCHAIN.
+fn fixture_path() -> impl Iterator<Item = PathBuf> {
+	let bin = Path::new(env!("CARGO")).parent().unwrap().to_owned();
+	let path: Vec<_> = std::env::split_paths(&std::env::var_os("PATH").unwrap()).collect();
+	std::iter::once(bin).chain(path)
+}
+
 #[test]
 fn nightly_bump_skips_api_checks_of_breaking_crates() {
 	// `drv` stands in for a `rustc_private` crate: its published archive builds only on the
@@ -2677,17 +2685,22 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 	fixture.commit("chore: pin the nightly", "");
 	fixture.publish();
 	fixture.check_api();
+	let run = || {
+		fixture.run_with(|cmd| {
+			cmd.env("PATH", std::env::join_paths(fixture_path()).unwrap());
+		})
+	};
 
 	// On the same toolchain, a breaking change is still checked, so the baseline must build.
 	fixture.edit("drv/src/lib.rs", "pub fn f() {}\n");
 	fixture.commit("feat(drv)!: port to the new rustc API", "");
-	let error = fixture.run().unwrap_err();
+	let error = run().unwrap_err();
 	assert!(error.contains("builds only on nightly-2026-01-01"), "{error}");
 
 	// A stable toolchain keeps building what an older one did, so moving to one skips nothing.
 	fixture.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"1.98.1\"\n");
 	fixture.commit("chore: try stable", "");
-	let error = fixture.run().unwrap_err();
+	let error = run().unwrap_err();
 	assert!(error.contains("builds only on nightly-2026-01-01"), "{error}");
 
 	// The nightly bump moves the toolchain, so the breaking group skips the baseline build.
@@ -2698,7 +2711,7 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 	fixture.commit("feat!: bump the nightly", "");
 	fixture.edit("solo/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.commit("fix(solo): a patch on the new nightly", "");
-	let plan = fixture.plan();
+	let plan = run().unwrap();
 	expect(
 		&plan,
 		&[
@@ -2721,4 +2734,59 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 	}
 	// A crate the toolchain move leaves below `breaking` is still checked.
 	assert_eq!(krate(&plan, "solo")["api_checked"], true);
+}
+
+#[cfg(unix)]
+#[test]
+fn cargo_follows_the_workspace_channel() {
+	let stable = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	let nightly = Fixture::new("", &[("driver", "0.1.0", "")]);
+	stable.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"stable\"\n");
+	nightly.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"nightly\"\n");
+
+	// Stand in for cargo run's absolute Cargo and the rustup proxy without downloading toolchains.
+	let caller = stable.root.join(tool(
+		&stable,
+		"bin/stable-cargo",
+		r#"#!/bin/sh
+set -eu
+test "$PWD" = "$STABLE_ROOT"
+test "$RUSTUP_TOOLCHAIN" = stable-x86_64-unknown-linux-gnu
+exec "$REAL_CARGO" "$@"
+"#,
+		"",
+	));
+	tool(
+		&stable,
+		"bin/cargo",
+		r#"#!/bin/sh
+set -eu
+test "$PWD" = "$NIGHTLY_ROOT"
+test -z "${CARGO+x}${RUSTUP_TOOLCHAIN+x}"
+exec "$REAL_CARGO" "$@"
+"#,
+		"",
+	);
+	let path = std::env::join_paths(std::iter::once(stable.root.join("bin")).chain(fixture_path())).unwrap();
+	for (workspace, active) in [
+		(&stable, Some("stable-x86_64-unknown-linux-gnu")),
+		(&nightly, Some("stable")),
+		(&nightly, None),
+	] {
+		workspace
+			.run_with(|cmd| {
+				cmd.current_dir(&stable.root)
+					.env("PATH", &path)
+					.env("STABLE_ROOT", stable.root.canonicalize().unwrap())
+					.env("NIGHTLY_ROOT", nightly.root.canonicalize().unwrap())
+					.env("REAL_CARGO", env!("CARGO"))
+					.env("CARGO", &caller);
+				if let Some(active) = active {
+					cmd.env("RUSTUP_TOOLCHAIN", active);
+				} else {
+					cmd.env_remove("RUSTUP_TOOLCHAIN");
+				}
+			})
+			.unwrap();
+	}
 }

@@ -236,7 +236,9 @@ impl Repo<'_> {
 	/// The nightly channel the workspace builds on, if its toolchain file names one, which
 	/// [`Repo::nightly_moved`] compares with each release's.
 	pub fn nightly(&self) -> Result<Option<String>> {
-		let channel = self.channel(None, &relative(self.root, self.workspace)?)?;
+		let channel = crate::toolchain::channel(Path::new(&relative(self.root, self.workspace)?), |path| {
+			crate::toolchain::read(&self.root.join(path))
+		})?;
 		Ok(channel.filter(|channel| channel.starts_with("nightly")))
 	}
 
@@ -245,50 +247,12 @@ impl Repo<'_> {
 	/// older one did.
 	pub fn nightly_moved(&self, nightly: &str, history: &History, name: &str, version: &Version) -> Result<bool> {
 		let base = history.base(name, version)?;
-		let then = self.channel(Some(base), &relative(self.root, self.workspace)?)?;
+		let then = crate::toolchain::channel(Path::new(&relative(self.root, self.workspace)?), |path| {
+			let path = path.to_str().context("toolchain path is not UTF-8")?.replace('\\', "/");
+			self.show(base, &path)
+				.with_context(|| format!("reading {path} at {base}"))
+		})?;
 		Ok(then.as_deref() != Some(nightly))
-	}
-
-	/// The `channel` rustup picks for `dir`, from the nearest toolchain file at or above it within
-	/// the repository, at `rev` or in the working tree; none when no file names one.
-	fn channel(&self, rev: Option<&str>, dir: &str) -> Result<Option<String>> {
-		let mut dir = dir;
-		loop {
-			// rustup prefers the legacy file when a directory holds both.
-			for file in ["rust-toolchain", "rust-toolchain.toml"] {
-				let path = if dir.is_empty() {
-					file.to_string()
-				} else {
-					format!("{dir}/{file}")
-				};
-				let text = match rev {
-					Some(rev) => self.show(rev, &path)?,
-					None => match std::fs::read_to_string(self.root.join(&path)) {
-						Ok(text) => Some(text),
-						Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-						Err(e) => return Err(e).with_context(|| format!("reading {path}")),
-					},
-				};
-				let Some(text) = text else { continue };
-				return match text.parse::<toml::Table>() {
-					Ok(table) => Ok(table
-						.get("toolchain")
-						.and_then(|t| t.get("channel")?.as_str())
-						.map(str::to_string)),
-					// The legacy file may hold just a channel's name.
-					Err(_) if file == "rust-toolchain" && !text.trim().is_empty() && !text.trim().contains('\n') => {
-						Ok(Some(text.trim().to_string()))
-					}
-					Err(e) => Err(e).with_context(|| {
-						format!("parsing {path}{}", rev.map(|r| format!(" at {r}")).unwrap_or_default())
-					}),
-				};
-			}
-			if dir.is_empty() {
-				return Ok(None);
-			}
-			dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
-		}
 	}
 
 	/// Read what detecting changes in each of `crates`, at its published version, shares: every
@@ -383,7 +347,7 @@ impl Repo<'_> {
 
 	/// The files `cargo package` would ship of `krate`, relative to it.
 	fn packaged(&self, krate: &Crate) -> Result<BTreeSet<String>> {
-		let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+		let output = crate::toolchain::cargo(self.workspace)?
 			// A plan reads the working tree, which may be dirty, and must not rewrite the lockfile.
 			.args([
 				"package",
@@ -396,8 +360,6 @@ impl Repo<'_> {
 				"--manifest-path",
 			])
 			.arg(krate.dir.join("Cargo.toml"))
-			// The workspace's own toolchain and Cargo configuration, as `cargo metadata` read it.
-			.current_dir(self.workspace)
 			.output()
 			.context("running cargo package --list")?;
 		ensure!(
