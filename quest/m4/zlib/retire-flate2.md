@@ -1,0 +1,43 @@
+# [S] Retire rust2-ts's stock flate2 lowering and RUST2_TS_FLATE
+
+## Goal
+
+Delete `rust2-ts`'s special-case `flate2` lowering, `RUST2_TS_FLATE`, the `nightly/ts/flate`
+FFI facade, and `sh/dispatch.sh`'s `interop` module once `moq-net` switches to
+`rust2-zlib`, leaving `rust2-ts` with zero `flate2`-specific compiler code and zero
+CI coupling to `rust2-ffi`.
+
+## Plan
+
+Once `moq-net` migrates off `flate2` ([moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623))
+and `nightly/ts/fixtures/model/Cargo.toml` advances past that commit:
+
+- Delete `nightly/ts/src/lower/flate.rs` and remove its hooks in `nightly/ts/src/lower/mod.rs`,
+  `nightly/ts/src/program.rs` (`FLATE_WASM`, module copy and `.wasm` cleanup),
+  `nightly/ts/src/config.rs` (`env::FLATE`), and `nightly/ts/src/cli.rs`.
+- Delete `nightly/ts/runtime/rs/flate.ts`, `nightly/ts/runtime/flate/load.ts`, and its
+  re-exports in `nightly/ts/runtime/rs.ts`.
+- Delete `nightly/ts/flate/` and remove the `flate` subcommand and lint entry from
+  `xtask/src/ts.rs`, `xtask/src/project.rs`, `xtask/src/main.rs`, and `xtask/src/test.rs`.
+- Delete `nightly/ts/fixtures/flate/` and remove `flate`, `flate_unset`, `flate_module`,
+  and the `rs/flate` ES2024 `tsconfig` branch from `nightly/ts/tests/fixtures.rs`.
+- Remove the `interop` module (`test_interop`, `ts_flate`) from `sh/dispatch.sh` (and its
+  tests in `sh/dispatch.test.py`), severing the remaining `ffi/` -> `ts` CI dependency.
+- Update `nightly/ts/README.md` to remove the `flate2` well-known-crate bullet and
+  `flate_unset` test description, and delete [ts-flate-build](/quest/m0/ts-flate-build.md)
+  if still open.
+- Verify `rust2-ts` now refuses stock `flate2::Compress`/`Decompress` at its Rust span
+  (since `zlib-rs` is unsafe) while translating `rust2-zlib` cleanly.
+
+## Waiting
+
+- moq-dev/moq: switch `rs/moq-net/src/model/flate.rs` from `flate2` to `rust2-zlib` ([moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)), then bump `nightly/ts/fixtures/model/Cargo.toml`'s `moq-net` pin past that commit.
+
+## Required
+
+- [Crate and differential harness](/quest/m4/zlib/crate.md) - replacement `rust2-zlib` crate and differential coverage
+
+## Related
+
+- [Prepare flate's FFI module outside its timed test](/quest/m0/ts-flate-build.md) - obsoleted when `nightly/ts/flate` is deleted
+- [PR #1764](https://github.com/kixel-ai/rust2/pull/1764) - parked npm-package approach superseded by this epic
