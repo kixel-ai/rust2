@@ -66,6 +66,8 @@ impl Fixture {
 				.arg("--max-bytes")
 				.arg(budget.to_string())
 				.stdout(Stdio::piped())
+				// Its log lines would otherwise land inside libtest's `test <name> ... ok` lines.
+				.stderr(Stdio::null())
 				.spawn()
 				.unwrap(),
 		};

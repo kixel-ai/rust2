@@ -204,12 +204,11 @@ fn fixture_matches_cargo() {
 	compare(&root.join("tools/gen"), None, true, None);
 	compare(&root, Some(&root.join("app/Cargo.toml")), true, None);
 	// The excluded workspace the fixture's path dependency belongs to.
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(root.join("outer"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(root.join("outer")),
+	);
 	compare(&root.join("outer"), None, true, None);
 }
 
@@ -731,15 +730,6 @@ fn package(dir: &Path, name: &str, version: &str) {
 	fs::write(dir.join("src/lib.rs"), "").unwrap();
 }
 
-fn run(command: &mut Command) {
-	let output = command.output().unwrap();
-	assert!(
-		output.status.success(),
-		"{command:?} failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-}
-
 /// Every way Cargo moves a package's source, read where Cargo reads it, with Cargo's package ids:
 /// crates.io replaced by a local registry, an alternate registry replaced through a
 /// `replace-with` chain by a vendored directory, a vendored git dependency, and an alternate
@@ -802,7 +792,7 @@ fn replaced_sources_match_cargo() {
 			"index",
 		],
 	] {
-		run(Command::new("git").args(args).current_dir(&index));
+		fixture::run(Command::new("git").args(args).current_dir(&index));
 	}
 
 	let vendor = dir.path().join("vendor");
