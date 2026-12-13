@@ -20,6 +20,8 @@ Decided 2026-12-13 (maintainer, /quest-run): adopt the pre-start advisor's revis
 - The first compiles waited about 400 ms for 500 MB of toolchain libraries to hash; parallel hashing cut the slowest wait to 122 ms. A direct toolchain's probe is now memoized under `Memo::get`'s lock.
 - The mount probe costs about 1.2 ms per incremental workspace unit (15 per build) and the trace probe 0.4 ms per compile. Neither can be deferred out of a cold build, where every compile misses, and deferring the mount probe would lose caching on hosts that refuse unprivileged user namespaces.
 
+End to end on that host, over 8 interleaved pairs per side with warm memos, the medians moved from 1.076× to 1.043× uncached in instructions and from 1.08× to 1.015× in CPU, with wall time at 1.08× both before and after. None of these is conclusive: per-pair wall ratios spanned 0.83–1.26×, and even uncached legs' instructions spanned 992–1124G, since a loaded host's spinning and scheduling retire instructions too.
+
 If the quiet run still misses the Goal, the remaining lever is tracing's `readlink` stops. Not stopping `readlink` would miss a symlink retargeted between builds when nothing else records it, so it needs a soundness argument before it is a plan.
 
 ## Waiting
