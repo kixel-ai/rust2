@@ -77,7 +77,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|(nightly/)?Cargo\.toml)$'
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
     # `std.hpp`, `runtime/std.py`, `types.kt`, `module.modulemap`, `go/std/`), whose versions it
@@ -317,6 +317,7 @@ test_sh() {
     "$python" -I sh/check-mise.test.py
     "$python" -I sh/frozen.test.py
     "$python" -I sh/promotion.test.py
+    "$python" -I bench/build/vango-parity.test.py
 }
 # A stable workspace's package's tests, enforcing clippy from the same compile.
 stable_test() { CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo nextest run --locked "$@"; }

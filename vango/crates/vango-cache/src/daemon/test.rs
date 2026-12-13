@@ -160,6 +160,9 @@ async fn a_full_pool_replies_busy_after_its_bounded_wait() {
 	let fixture = serve(1);
 	let client = fixture.client(0);
 	let held = fixture.slots.clone().acquire_many_owned(SLOTS as u32).await.unwrap();
+	// A scraper never queues behind SQLite work, even when inventory cannot run.
+	assert_eq!(client.counters().await.unwrap().local_misses, 0);
+	assert!(matches!(client.stats().await, Err(Error::Busy)));
 	let started = Instant::now();
 	assert!(matches!(client.lookup(blake3::hash(b"absent")).await, Err(Error::Busy)));
 	assert!(started.elapsed() >= QUEUE);
@@ -637,4 +640,95 @@ async fn output_touched_back_after_begin_still_commits() {
 		.unwrap();
 	assert_eq!(commit.finish().await.unwrap(), CommitOutcome::Stored);
 	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_full_producer_offer_fits_a_located_reply() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let invocation = blake3::hash(b"large");
+	let Claim::Produce(producer) = client.claim(invocation).await.unwrap() else {
+		panic!()
+	};
+	let key = blake3::hash(b"large");
+	let observation = |len| {
+		Some(Observation {
+			invocation,
+			inputs: InputSet(BTreeMap::from([("n".repeat(len), key)])),
+		})
+	};
+	let offer = Offer {
+		result: ActionResult {
+			key,
+			observation: observation(0),
+			cpu_time: Duration::ZERO,
+			outputs: vec![],
+		},
+	};
+	let padding = FRAME - serde_json::to_vec(&offer).unwrap().len();
+	let submission = Submission {
+		local_only: false,
+		key,
+		observation: observation(padding),
+		cpu_time: Duration::ZERO,
+		outputs: vec![],
+	};
+	producer.publish(submission).await.unwrap();
+	let hit = client.lookup(key).await.unwrap().unwrap();
+	assert_eq!(hit.source, Some(crate::Source::Local));
+	hit.finish(true).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_local_commit_winning_during_fetch_is_a_local_hit() {
+	let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+	let root = tempfile::tempdir().unwrap();
+	std::fs::write(root.path().join("token"), "token").unwrap();
+	let remote = crate::Remote::hub(
+		&format!("http://{}", listener.local_addr().unwrap()),
+		root.path().join("token"),
+	)
+	.unwrap();
+	let fixture = serve_with(1, Some(remote));
+	let client = fixture.client(0);
+	let key = blake3::hash(b"race");
+	tokio::spawn(async move {
+		let (tcp, _) = listener.accept().await.unwrap();
+		let service = hyper::service::service_fn(move |request: http::Request<hyper::body::Incoming>| {
+			let client = client.clone();
+			async move {
+				use crate::remote::stream::ChannelBody;
+				let mut response = http::Response::new(ChannelBody::full(if request.method() == http::Method::PUT {
+					serde_json::to_vec(&CommitOutcome::AlreadyPresent).unwrap()
+				} else {
+					b"[]".to_vec()
+				}));
+				if request.method() == http::Method::GET && request.uri().path().contains("/ac/") {
+					client.commit(action("race", None)).await.unwrap();
+					let manifest = super::Manifest {
+						result: ActionResult {
+							key,
+							observation: None,
+							cpu_time: Duration::ZERO,
+							outputs: vec![],
+						},
+						blobs: vec![],
+					};
+					let mut encoder = crate::remote::hub::CODEC.encoder(Vec::new()).unwrap();
+					manifest.write(&[], &mut encoder).unwrap();
+					response.headers_mut().insert(crate::remote::LEASE_HEADER, 1.into());
+					*response.body_mut() = ChannelBody::full(encoder.finish().unwrap());
+				}
+				Ok::<_, std::convert::Infallible>(response)
+			}
+		});
+		let _ = hyper::server::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
+			.serve_connection(hyper_util::rt::TokioIo::new(tcp), service)
+			.await;
+	});
+	let hit = fixture.client(0).lookup(key).await.unwrap().unwrap();
+	assert_eq!(hit.result().outputs.len(), 1);
+	assert_eq!(hit.source, Some(crate::Source::Local));
+	assert_eq!(fixture.client(0).counters().await.unwrap().remote_hits, 0);
+	hit.finish(true).await.unwrap();
 }
