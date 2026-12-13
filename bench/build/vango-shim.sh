@@ -15,9 +15,17 @@ pairs=
 jobs=()
 while (($#)); do
     case $1 in
-    --pairs) [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || usage; pairs=$2; shift 2 ;;
-    --jobs) [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || usage; jobs=(-j "$2"); shift 2 ;;
-    *) usage ;;
+        --pairs)
+            [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || usage
+            pairs=$2
+            shift 2
+            ;;
+        --jobs)
+            [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || usage
+            jobs=(-j "$2")
+            shift 2
+            ;;
+        *) usage ;;
     esac
 done
 if [[ -n $pairs ]] && ! [[ -r /proc/self/stat ]]; then usage; fi
@@ -68,7 +76,10 @@ cpu() {
 }
 
 start_daemon() {
-    coproc daemon { join daemon; exec "$release/vangod" --socket "$scratch/run/vango.sock" serve --directory "$store/store"; }
+    coproc daemon {
+        join daemon
+        exec "$release/vangod" --socket "$scratch/run/vango.sock" serve --directory "$store/store"
+    }
     # shellcheck disable=SC2154 # coproc sets daemon_PID.
     trap 'kill "$daemon_PID"; rm -rf "$store"' EXIT
     read -r ready <&"${daemon[0]}"
@@ -95,8 +106,11 @@ build() {
     local TIMEFORMAT='%R %U %S'
     # Keep Cargo diagnostics on stderr while capturing only Bash's timing report, which a subshell that
     # execs its last command would not print.
-    { time (join build; env "${unset[@]}" RUSTC_WRAPPER="$3" CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
-        "$cargo" build "${packages[@]}" "${jobs[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml" 2>&3); } 3>&2 2>"$scratch/wall"
+    { time (
+        join build
+        env "${unset[@]}" RUSTC_WRAPPER="$3" CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
+            "$cargo" build "${packages[@]}" "${jobs[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml" 2>&3
+    ); } 3>&2 2>"$scratch/wall"
     read -r wall user sys <"$scratch/wall"
     echo "$1: wall ${wall}s user ${user}s sys ${sys}s"
     # The shim uploads after Cargo returns, so the next build waits for this one's results.
