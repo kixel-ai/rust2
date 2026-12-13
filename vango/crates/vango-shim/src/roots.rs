@@ -126,12 +126,12 @@ impl Roots {
 }
 
 /// A byte that continues a path component, so a root match must not end before it.
-fn name_byte(byte: u8) -> bool {
+pub fn name_byte(byte: u8) -> bool {
 	byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'+' | b'@' | b'~') || byte >= 0x80
 }
 
 /// A byte inside a path, so a root match must not start after it.
-fn path_byte(byte: u8) -> bool {
+pub fn path_byte(byte: u8) -> bool {
 	name_byte(byte) || matches!(byte, b'/' | b'\\')
 }
 

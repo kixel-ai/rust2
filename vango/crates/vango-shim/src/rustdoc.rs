@@ -239,6 +239,7 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 		crates,
 		// Documentation is stored with path tokens instead, so it keeps the paths stock rustdoc writes.
 		remap_cwd: false,
+		rpath: false,
 	})
 }
 

@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use rust2_driver::rustc::Invocation;
 use rust2_ir::help::NOT_INFERRED;
 use rust2_ir::report::Refusal;
 use rust2_ir::{Cargo, Child, Diagnostic, Package, SourceSpan, Target};
@@ -26,21 +27,28 @@ pub fn run(args: &[String], backend: &'static dyn Backend) -> Option<ExitCode> {
 		return Some(fail_loud(record(args, Path::new(&dir))));
 	}
 	let rustc = PathBuf::from(std::env::var_os(config::env::RUSTC)?);
-	let exe = match std::env::current_exe() {
-		Ok(exe) => exe,
-		Err(err) => return Some(fail_loud(Err(format!("finding this executable: {err}")))),
-	};
-	// Cargo passes the rustc to wrap, this executable by another spelling, to the
-	// workspace's wrapper alone.
-	let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
-	let wrapped = args
-		.get(1)
-		.is_some_and(|arg| std::fs::canonicalize(arg).is_ok_and(|arg| arg == exe));
-	let mut args = args.to_vec();
-	if !wrapped {
-		args.insert(1, args[0].clone());
+	let invocation = Invocation::detect(args)?;
+	// A build script's probe of the compiler, as `rustversion` and `autocfg` make, runs the
+	// rustc cargo resolved, the one the glue builds with, rather than this nightly, so the
+	// check exports no item a nightly probe enables that the glue's build then lacks. It
+	// takes the check's rustflags without the export's own, as that build would. Cargo sets
+	// `CARGO_CFG_*` for build scripts alone, and the CLI runs cargo without them.
+	if std::env::var_os("CARGO_CFG_TARGET_ARCH").is_some() {
+		let rest = match invocation {
+			Invocation::Direct => &args[1..],
+			_ => &args[2..],
+		};
+		return Some(fail_loud(
+			added().map(|added| run_rustc(&rustc, &without(rest, &added))),
+		));
 	}
-	Some(compile(args, &rustc, wrapped, backend))
+	Some(invocation.run("rust2-ffi", args.to_vec(), |args, _| {
+		record_cfgs(&args[1..], &rustc)?;
+		if let Some(walk) = crate::wasm::Walk::for_args(args, backend)? {
+			return Ok(Some(Box::new(walk)));
+		}
+		Ok(Export::for_args(args, backend)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
+	}))
 }
 
 fn fail_loud(code: Result<ExitCode, String>) -> ExitCode {
@@ -48,53 +56,6 @@ fn fail_loud(code: Result<ExitCode, String>) -> ExitCode {
 		eprintln!("rust2-ffi: {err}");
 		ExitCode::FAILURE
 	})
-}
-
-/// Compile as rustc, with `args` as cargo passed them to its wrapper: the wrapped rustc's
-/// path first. Only the workspace's own crates, which cargo `wrapped`, may be the facade or
-/// the generated crate whose compilation writes the export: a cache serves the others, and
-/// those of the workspace's own the export only compiles, which this hands back to cargo's
-/// `RUSTC_WRAPPER` as cargo would have run it for a crate outside the workspace.
-fn compile(args: Vec<String>, rustc: &Path, wrapped: bool, backend: &'static dyn Backend) -> ExitCode {
-	// A build script's probe of the compiler, as `rustversion` and `autocfg` make, runs the
-	// rustc cargo resolved, the one the glue builds with, rather than this nightly, so the
-	// check exports no item a nightly probe enables that the glue's build then lacks. It
-	// takes the check's rustflags without the export's own, as that build would. Cargo sets
-	// `CARGO_CFG_*` for build scripts alone, and the CLI runs cargo without them.
-	if std::env::var_os("CARGO_CFG_TARGET_ARCH").is_some() {
-		return fail_loud(added().map(|added| run_rustc(rustc, &without(&args[2..], &added))));
-	}
-	if wrapped && let Err(err) = record_cfgs(&args, rustc) {
-		eprintln!("rust2-ffi: {err}");
-		return ExitCode::FAILURE;
-	}
-	let job = match wrapped {
-		true => job(&args, backend),
-		false => Ok(None),
-	};
-	// mbx defers to a workspace wrapper, so it caches a workspace crate only when the wrapper
-	// runs it as cargo runs any other: the wrapper, then the rustc cargo passed, this
-	// executable spelled apart from the wrapper, which compiles it as rustc would.
-	if wrapped
-		&& matches!(job, Ok(None))
-		&& let Some(wrapper) = std::env::var_os("RUSTC_WRAPPER").filter(|wrapper| !wrapper.is_empty())
-	{
-		return run_rustc(Path::new(&wrapper), &args[1..]);
-	}
-	rust2_driver::rustc::run("rust2-ffi", args, |_, _| job)
-}
-
-/// The job for a crate cargo `wrapped`, with `args` as cargo passed them: the walk of the
-/// glue, the export of the facade, or `None` for a crate the export only compiles.
-fn job(args: &[String], backend: &'static dyn Backend) -> Result<Option<rust2_driver::rustc::Job>, String> {
-	// The job reads rustc's own arguments, as `rust2_driver::rustc::run` passes them: an
-	// argfile's read, and the wrapped rustc's path gone.
-	let early = rustc_session::EarlyDiagCtxt::new(rustc_session::config::ErrorOutputType::default());
-	let args = [&args[..1], &rustc_driver::args::arg_expand_all(&early, &args[2..])].concat();
-	if let Some(walk) = crate::wasm::Walk::for_args(&args, backend)? {
-		return Ok(Some(Box::new(walk)));
-	}
-	Ok(Export::for_args(&args, backend)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
 }
 
 /// Run `rustc` with `args`, exiting as it does.
@@ -214,10 +175,7 @@ fn record_cfgs(args: &[String], rustc: &Path) -> Result<(), String> {
 	let Some(path) = std::env::var_os(config::env::CFGS) else {
 		return Ok(());
 	};
-	// Cargo passes the args in an argfile once they overflow a command line, as many
-	// `RUSTFLAGS` may.
-	let early = rustc_session::EarlyDiagCtxt::new(rustc_session::config::ErrorOutputType::default());
-	let expanded = without(&rustc_driver::args::arg_expand_all(&early, &args[2..]), &added()?);
+	let expanded = without(args, &added()?);
 	let query = expanded.windows(2).any(|w| w[0] == "--crate-name" && w[1] == "___")
 		&& expanded
 			.iter()

@@ -17,7 +17,7 @@ use std::process::Command;
 
 use rust2_driver::launch::sysroot;
 
-use rustc_attr_ir::LangItem;
+use rust2_driver::reach::{self, Expansion, Node};
 use rustc_attr_parsing::eval_config_entry;
 use rustc_crate_store::NativeLib;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap, FxIndexSet};
@@ -26,10 +26,8 @@ use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId, DefIndex, LOCAL_CRATE};
 use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
-use rustc_middle::mir::interpret::{AllocId, GlobalAlloc};
-use rustc_middle::mono::{CollectionMode, MonoItem};
 use rustc_middle::ty::{self, Instance, InstanceKind, TyCtxt};
-use rustc_span::{DUMMY_SP, Span};
+use rustc_span::Span;
 use rustc_structures::NativeLibKind;
 
 use crate::Backend;
@@ -58,10 +56,7 @@ const MIR: [&str; 1] = ["-Zinline-mir=no"];
 /// The MIR sysroot a crate for `target`, which has a host, compiles with: `RUST2_SYSROOT`'s,
 /// which must hold std for `target`, or else the user cache's, built once per toolchain.
 pub fn sysroot(target: &str) -> Result<String, String> {
-	(sysroot::resolve("rust2-ffi", target)?)
-		.into_os_string()
-		.into_string()
-		.map_err(|dir| format!("the sysroot {} is not UTF-8", dir.display()))
+	sysroot::argument(sysroot::resolve("rust2-ffi", target)?)
 }
 
 /// What each crate for `target` adds to rustc's flags if the target has a host, as `hosted`
@@ -121,11 +116,7 @@ impl Walk {
 
 impl Callbacks for Walk {
 	fn config(&mut self, config: &mut Config) {
-		// The collector then follows a call into any crate, and to a foreign function,
-		// rather than stopping where another crate's code would be linked.
-		config.override_queries = Some(|_, providers| {
-			providers.hooks.should_codegen_locally = |_, _| true;
-		});
+		reach::configure(config);
 	}
 
 	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
@@ -144,30 +135,6 @@ impl Callbacks for Walk {
 	}
 }
 
-/// A function or static the module holds.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Node<'tcx> {
-	Fn(Instance<'tcx>),
-	Static(DefId),
-}
-
-impl<'tcx> Node<'tcx> {
-	fn def_id(self) -> DefId {
-		match self {
-			Node::Fn(instance) => instance.def_id(),
-			Node::Static(def_id) => def_id,
-		}
-	}
-
-	/// The Rust function or static `def_id` defines under a symbol of its own.
-	fn defined(tcx: TyCtxt<'tcx>, def_id: DefId) -> Self {
-		match tcx.def_kind(def_id) {
-			DefKind::Static { .. } => Node::Static(def_id),
-			_ => Node::Fn(Instance::mono(tcx, def_id)),
-		}
-	}
-}
-
 /// Where a walk ends: a function the module imports, or one it links from C.
 enum Leaf {
 	Import {
@@ -182,11 +149,7 @@ enum Leaf {
 
 /// Every function and static the generated crate's exports reach, and what each uses.
 struct Graph<'tcx> {
-	nodes: FxIndexSet<Node<'tcx>>,
-	/// What each node uses, by index, and where.
-	edges: Vec<Vec<(usize, Span)>>,
-	/// The export each node was first reached from.
-	origin: Vec<usize>,
+	mir: reach::Graph<'tcx>,
 	/// The nodes the walk ends at.
 	leaves: FxHashMap<usize, Leaf>,
 	/// Each C leaf's link, or none for a symbol no library defines.
@@ -209,15 +172,11 @@ struct Linked {
 
 impl<'tcx> Graph<'tcx> {
 	fn walk(tcx: TyCtxt<'tcx>, spans: &Spans<'_>, host: &Host) -> Self {
-		let mut graph = Graph {
-			nodes: FxIndexSet::default(),
-			edges: Vec::new(),
-			origin: Vec::new(),
-			leaves: FxHashMap::default(),
-			linked: FxHashMap::default(),
-			inits: FxIndexSet::default(),
-			kept: FxIndexSet::default(),
-		};
+		let mut roots = FxIndexSet::default();
+		let mut inits = FxIndexSet::default();
+		let mut kept = FxIndexSet::default();
+		let mut leaves = FxHashMap::default();
+		let mut linked = FxHashMap::default();
 		whole_archives(tcx, spans, host);
 		// The module's exports: each function the crate gives a symbol of its own.
 		for def_id in tcx.hir_crate_items(()).definitions() {
@@ -226,24 +185,49 @@ impl<'tcx> Graph<'tcx> {
 				&& !tcx.generics_of(def_id).requires_monomorphization(tcx)
 				&& tcx.codegen_fn_attrs(def_id).contains_extern_indicator()
 			{
-				let at = graph.add(Node::Fn(Instance::mono(tcx, def_id)), None);
-				graph.origin[at] = at;
+				roots.insert(Node::Fn(Instance::mono(tcx, def_id)));
 			}
 		}
 		let symbols = Symbols::new(tcx);
 		for &def_id in &symbols.inits {
-			let at = graph.add(Node::Static(def_id), None);
-			graph.origin[at] = at;
-			graph.inits.insert(at);
+			inits.insert(roots.insert_full(Node::Static(def_id)).0);
 		}
 		// A static the module runs when it loads is called, whatever else exports it.
 		for &def_id in &symbols.kept {
-			let at = graph.add(Node::defined(tcx, def_id), None);
-			if !graph.inits.contains(&at) {
-				graph.kept.insert(at);
+			let (at, _) = roots.insert_full(Node::defined(tcx, def_id));
+			if !inits.contains(&at) {
+				kept.insert(at);
 			}
 		}
-		let mut linker = None;
+		let linker = std::cell::LazyCell::new(|| {
+			Linker::new(tcx, host)
+				.inspect_err(|err| {
+					tcx.dcx().err(format!("rust2-ffi: {err}"));
+				})
+				.ok()
+		});
+		// A C library may call back into Rust. Only symbols still undefined after
+		// following those edges fail the module's link.
+		let mut link = |at: usize, name: &str, targets: &mut Vec<Node<'tcx>>| {
+			let Some(linker) = linker.as_ref() else { return };
+			match linker.imports(name) {
+				Ok(mut result) => {
+					if let Some(result) = &mut result {
+						result.undefined.retain(|need| match symbols.defined.get(need) {
+							Some(&def_id) => {
+								targets.push(Node::defined(tcx, def_id));
+								false
+							}
+							None => true,
+						});
+					}
+					linked.insert(at, result);
+				}
+				Err(err) => {
+					tcx.dcx().err(format!("rust2-ffi: {err}"));
+				}
+			}
+		};
 		// wasm-bindgen names each import's stand-in after the import: `__wbg_<name>_<hash>`,
 		// with 16 hex digits of hash, for a browser API its macro declares in any crate, and
 		// `__wbindgen_<name>` for its own, in its own crate. A stand-in has no symbol of its
@@ -261,207 +245,43 @@ impl<'tcx> Graph<'tcx> {
 			let own = def_id.krate == bindgen && name.starts_with("__wbindgen_");
 			((generated || own) && !tcx.codegen_fn_attrs(def_id).contains_extern_indicator()).then(|| name.to_string())
 		};
-		let limit = tcx.recursion_limit();
-		// Depth first, as rustc's collector walks, counting the instances of each function on
-		// the way down: one within instances of itself past the limit, as of a function
-		// calling itself with an ever larger type, is refused as the collector refuses it,
-		// rather than walked without end.
-		enum Step {
-			Enter(usize, Span),
-			Exit(DefId),
-		}
-		let mut stack: Vec<Step> = (0..graph.nodes.len())
-			.rev()
-			.map(|at| Step::Enter(at, DUMMY_SP))
-			.collect();
-		let mut entered = FxHashSet::default();
-		let mut depths: FxHashMap<DefId, usize> = FxHashMap::default();
-		while let Some(step) = stack.pop() {
-			let (at, span) = match step {
-				Step::Enter(at, span) => (at, span),
-				Step::Exit(def_id) => {
-					*depths.get_mut(&def_id).expect("entered") -= 1;
-					continue;
-				}
-			};
-			if !entered.insert(at) {
-				continue;
-			}
-			let node = graph.nodes[at];
-			let def_id = node.def_id();
-			let depth = depths.entry(def_id).or_default();
-			// Drop glue nests tightly, and rustc gives it more room.
-			let deep = match node {
-				Node::Fn(instance) if tcx.is_lang_item(instance.def_id(), LangItem::DropGlue) => *depth / 4,
-				_ => *depth,
-			};
-			if !limit.value_within_limit(deep) {
-				let span = if span.is_dummy() { tcx.def_span(def_id) } else { span };
-				tcx.dcx().span_fatal(
-					spans.diagnostic(span),
-					format!(
-						"rust2-ffi: reached the recursion limit while instantiating `{}`",
-						tcx.def_path_str(def_id)
-					),
-				);
-			}
-			*depth += 1;
-			stack.push(Step::Exit(def_id));
-			'expand: {
-				if tcx.is_foreign_item(def_id) {
+		let mir = reach::Graph::walk(
+			tcx,
+			roots,
+			"rust2-ffi",
+			|span| spans.diagnostic(span),
+			|at, node| {
+				if tcx.is_foreign_item(node.def_id()) {
+					let mut targets = Vec::new();
 					match symbols.resolve(tcx, node) {
-						Resolved::Rust(def_id) => {
-							graph.add(Node::defined(tcx, def_id), Some((at, DUMMY_SP)));
-						}
+						Resolved::Rust(def_id) => targets.push(Node::defined(tcx, def_id)),
 						Resolved::Leaf(leaf) => {
 							if let Leaf::C(name) = &leaf {
-								graph.link(tcx, host, &symbols, &mut linker, at, name);
+								link(at, name, &mut targets);
 							}
-							graph.leaves.insert(at, leaf);
+							leaves.insert(at, leaf);
 						}
 						Resolved::Nothing => {}
 					}
-					break 'expand;
+					return Expansion::Resolved(targets);
 				}
-				match node {
-					Node::Fn(instance) => {
-						if let InstanceKind::Item(def_id) = instance.def
-							&& matches!(tcx.def_kind(def_id), DefKind::Fn)
-							&& let Some(name) = stub(def_id)
-						{
-							graph.leaves.insert(at, Leaf::Bindgen(name));
-							break 'expand;
-						}
-						if let InstanceKind::Item(def_id) = instance.def {
-							// A constructor's body only builds its value.
-							if matches!(tcx.def_kind(def_id), DefKind::Ctor(..)) {
-								break 'expand;
-							}
-							if !tcx.is_mir_available(def_id) {
-								tcx.dcx().span_err(
-									spans.diagnostic(tcx.def_span(def_id)),
-									format!(
-										"rust2-ffi: `{}` of crate `{}` has no MIR to follow, which every crate a target with a host compiles with; this is a bug in rust2-ffi",
-										tcx.def_path_str(def_id),
-										tcx.crate_name(def_id.krate)
-									),
-								);
-								break 'expand;
-							}
-						}
-						let Ok((used, _)) = tcx.items_of_instance((instance, CollectionMode::UsedItems)) else {
-							tcx.dcx().span_err(
-								spans.diagnostic(tcx.def_span(def_id)),
-								format!("rust2-ffi: `{instance}` does not normalize; this is a bug in rust2-ffi"),
-							);
-							break 'expand;
-						};
-						for item in used {
-							let to = match item.node {
-								MonoItem::Fn(instance) => Node::Fn(instance),
-								MonoItem::Static(def_id) => Node::Static(def_id),
-								MonoItem::GlobalAsm(_) => continue,
-							};
-							graph.add(to, Some((at, item.span)));
-						}
-					}
-					Node::Static(def_id) => {
-						// What its value points to: functions, vtables' methods, and other statics.
-						if let Ok(alloc) = tcx.eval_static_initializer(def_id) {
-							let mut seen = FxHashSet::default();
-							for &prov in alloc.inner().provenance().ptrs().values() {
-								graph.alloc(tcx, prov.alloc_id(), at, &mut seen);
-							}
-						}
-					}
+				if let Node::Fn(instance) = node
+					&& let InstanceKind::Item(def_id) = instance.def
+					&& matches!(tcx.def_kind(def_id), DefKind::Fn)
+					&& let Some(name) = stub(def_id)
+				{
+					leaves.insert(at, Leaf::Bindgen(name));
+					return Expansion::Resolved(Vec::new());
 				}
-			}
-			for &(to, span) in graph.edges[at].iter().rev() {
-				if !entered.contains(&to) {
-					stack.push(Step::Enter(to, span));
-				}
-			}
-		}
-		graph
-	}
-
-	/// The node for `node`, added if new and used by `from` at a span if given.
-	fn add(&mut self, node: Node<'tcx>, from: Option<(usize, Span)>) -> usize {
-		let (at, new) = self.nodes.insert_full(node);
-		if new {
-			self.edges.push(Vec::new());
-			self.origin.push(from.map_or(at, |(from, _)| self.origin[from]));
-		}
-		if let Some((from, span)) = from {
-			self.edges[from].push((at, span));
-		}
-		at
-	}
-
-	/// What the allocation `id` points to, used by `from`, as the collector scans a static.
-	fn alloc(&mut self, tcx: TyCtxt<'tcx>, id: AllocId, from: usize, seen: &mut FxHashSet<AllocId>) {
-		if !seen.insert(id) {
-			return;
-		}
-		match tcx.global_alloc(id) {
-			GlobalAlloc::Static(def_id) => {
-				self.add(Node::Static(def_id), Some((from, DUMMY_SP)));
-			}
-			GlobalAlloc::Memory(alloc) => {
-				for &prov in alloc.inner().provenance().ptrs().values() {
-					self.alloc(tcx, prov.alloc_id(), from, seen);
-				}
-			}
-			GlobalAlloc::Function { instance } => {
-				self.add(Node::Fn(instance), Some((from, DUMMY_SP)));
-			}
-			GlobalAlloc::VTable(ty, dyn_ty) => {
-				let principal =
-					(dyn_ty.principal()).map(|principal| tcx.instantiate_bound_regions_with_erased(principal));
-				self.alloc(tcx, tcx.vtable_allocation((ty, principal)), from, seen);
-			}
-			GlobalAlloc::TypeId { .. } => {}
-		}
-	}
-
-	/// Link the C leaf `at`, named `name`, and walk on into each Rust function or static it
-	/// calls back, as a C library may call what a Rust crate defines for it.
-	fn link(
-		&mut self,
-		tcx: TyCtxt<'tcx>,
-		host: &Host,
-		symbols: &Symbols,
-		linker: &mut Option<Option<Linker>>,
-		at: usize,
-		name: &str,
-	) {
-		let linker = linker.get_or_insert_with(|| {
-			Linker::new(tcx, host)
-				.inspect_err(|err| {
-					tcx.dcx().err(format!("rust2-ffi: {err}"));
-				})
-				.ok()
-		});
-		let Some(linker) = linker else {
-			return;
-		};
-		match linker.imports(name) {
-			Ok(None) => {
-				self.linked.insert(at, None);
-			}
-			Ok(Some(mut linked)) => {
-				linked.undefined.retain(|need| match symbols.defined.get(need) {
-					Some(&def_id) => {
-						self.add(Node::defined(tcx, def_id), Some((at, DUMMY_SP)));
-						false
-					}
-					None => true,
-				});
-				self.linked.insert(at, Some(linked));
-			}
-			Err(err) => {
-				tcx.dcx().err(format!("rust2-ffi: {err}"));
-			}
+				Expansion::Mir
+			},
+		);
+		Self {
+			mir,
+			leaves,
+			linked,
+			inits,
+			kept,
 		}
 	}
 }
@@ -804,8 +624,8 @@ fn report<'tcx>(
 	own: &dyn Fn(CrateNum) -> bool,
 	host: &Host,
 ) {
-	let len = graph.nodes.len();
-	let krate = |at: usize| match graph.nodes[at] {
+	let len = graph.mir.nodes.len();
+	let krate = |at: usize| match graph.mir.nodes[at] {
 		// A type's drop is its crate's, as its `Drop` impl is.
 		Node::Fn(Instance {
 			def: InstanceKind::Shim(ty::ShimKind::DropGlue(_, Some(ty))),
@@ -820,7 +640,7 @@ fn report<'tcx>(
 	// What reaches a lacking leaf without passing through the crate's own code or the
 	// generated crate's, and the next node on the way, found backwards from the leaves.
 	let mut users = vec![Vec::new(); len];
-	for (from, edges) in graph.edges.iter().enumerate() {
+	for (from, edges) in graph.mir.edges.iter().enumerate() {
 		for &(to, _) in edges {
 			users[to].push(from);
 		}
@@ -843,16 +663,16 @@ fn report<'tcx>(
 	// may call it at load, and the probe cannot tell a constructor's call from another's.
 	let back: FxHashSet<usize> = (graph.leaves.iter())
 		.filter(|(_, leaf)| matches!(leaf, Leaf::C(_)))
-		.flat_map(|(&at, _)| graph.edges[at].iter().map(|&(next, _)| next))
+		.flat_map(|(&at, _)| graph.mir.edges[at].iter().map(|&(next, _)| next))
 		.collect();
 	let mut called = vec![false; len];
 	let mut stack: Vec<usize> = (0..len)
-		.filter(|&at| graph.origin[at] == at && !graph.kept.contains(&at))
+		.filter(|&at| graph.mir.origin[at] == at && !graph.kept.contains(&at))
 		.chain(back.iter().copied())
 		.collect();
 	while let Some(at) = stack.pop() {
 		if !std::mem::replace(&mut called[at], true) {
-			stack.extend(graph.edges[at].iter().map(|&(next, _)| next));
+			stack.extend(graph.mir.edges[at].iter().map(|&(next, _)| next));
 		}
 	}
 	// Each call into that, from the crate's own code or from the generated crate's, by
@@ -860,7 +680,7 @@ fn report<'tcx>(
 	// anything calls it.
 	let mut refused: FxIndexMap<(Span, usize), (usize, bool)> = FxIndexMap::default();
 	let mut runtime: FxIndexSet<usize> = FxIndexSet::default();
-	for (from, edges) in graph.edges.iter().enumerate() {
+	for (from, edges) in graph.mir.edges.iter().enumerate() {
 		if !mine(from) && !glue(from) {
 			continue;
 		}
@@ -870,14 +690,14 @@ fn report<'tcx>(
 			}
 			// A shim's own spans are the compiler's: a type's drop is refused at the type.
 			let shim = !matches!(
-				graph.nodes[from],
+				graph.mir.nodes[from],
 				Node::Fn(Instance {
 					def: InstanceKind::Item(_),
 					..
 				})
 			);
 			let span = match glue(from) {
-				false if span.is_dummy() || shim => item_span(tcx, graph.nodes[from]),
+				false if span.is_dummy() || shim => item_span(tcx, graph.mir.nodes[from]),
 				false => span,
 				// What the generated crate reaches through std alone is its runtime's.
 				true if tcx.lookup_stability(krate(to).as_def_id()).is_some() => {
@@ -885,12 +705,14 @@ fn report<'tcx>(
 					continue;
 				}
 				// Its call names the export's item, whose own span says where.
-				true => item_span(tcx, graph.nodes[to]),
+				true => item_span(tcx, graph.mir.nodes[to]),
 			};
 			// A generic function's instances share its spans, some perhaps called and some not.
-			let entry = refused.entry((span, to)).or_insert((graph.origin[from], called[from]));
+			let entry = refused
+				.entry((span, to))
+				.or_insert((graph.mir.origin[from], called[from]));
 			if called[from] && !entry.1 {
-				*entry = (graph.origin[from], true);
+				*entry = (graph.mir.origin[from], true);
 			}
 		}
 	}
@@ -899,7 +721,7 @@ fn report<'tcx>(
 	for &at in &graph.inits {
 		if tainted[at] && !mine(at) {
 			refused
-				.entry((item_span(tcx, graph.nodes[at]), at))
+				.entry((item_span(tcx, graph.mir.nodes[at]), at))
 				.or_insert((at, true));
 		}
 	}
@@ -922,7 +744,7 @@ fn report<'tcx>(
 			}
 			reached.extend(lacks.by_leaf.get(&at).into_iter().flatten().cloned());
 			stack.extend(
-				(graph.edges[at].iter())
+				(graph.mir.edges[at].iter())
 					.map(|&(next, _)| next)
 					.filter(|&next| tainted[next]),
 			);
@@ -981,7 +803,7 @@ fn report<'tcx>(
 	for &at in &graph.kept {
 		if tainted[at] && !mine(at) {
 			refused
-				.entry((item_span(tcx, graph.nodes[at]), at))
+				.entry((item_span(tcx, graph.mir.nodes[at]), at))
 				.or_insert((at, back.contains(&at)));
 		}
 	}
@@ -1020,7 +842,7 @@ fn report<'tcx>(
 		if path.len() > 1 {
 			err = err.with_note(through(&path));
 		}
-		let name = tcx.item_name(graph.nodes[export].def_id());
+		let name = tcx.item_name(graph.mir.nodes[export].def_id());
 		err.with_note(match graph.inits.contains(&export) {
 			true => format!("the module runs it when it loads, through `{name}`"),
 			false => format!("the module exports it through `{name}`"),
@@ -1049,7 +871,7 @@ fn describe<'tcx>(tcx: TyCtxt<'tcx>, graph: &Graph<'tcx>, at: usize) -> Option<S
 		Some(Leaf::Bindgen(name)) => return Some(format!("wasm-bindgen's `{name}`")),
 		None => {}
 	}
-	match graph.nodes[at] {
+	match graph.mir.nodes[at] {
 		Node::Fn(instance) => match instance.def {
 			InstanceKind::Item(def_id) => Some(format!("`{}`", tcx.def_path_str(def_id))),
 			InstanceKind::Shim(ty::ShimKind::DropGlue(_, Some(ty))) => Some(format!("the drop of `{ty}`")),

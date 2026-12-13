@@ -44,7 +44,7 @@ mod lend;
 mod refs;
 pub use lend::Lend;
 use lend::{Live, Node};
-pub use refs::{OWNED_MUT, Ref, Roots, StrRef, Use};
+pub use refs::{BytesRef, OWNED_MUT, Ref, Roots, StrRef, Use};
 
 /// How many derived nodes the pool of `refs.rs` has made, which a test reads to see it reuse
 /// them.
@@ -878,7 +878,7 @@ impl Buf {
 	///
 	/// # Safety
 	/// `owner` is null or came from some library's [`Self::owned`], and is not yet freed.
-	pub unsafe fn lend(self, what: &str) -> Ref {
+	pub unsafe fn lend(self, what: &str) -> BytesRef {
 		if !self.has_owner() {
 			fail(
 				what,
@@ -898,7 +898,9 @@ impl Buf {
 			len if start <= owner.bytes.len() && len <= owner.bytes.len() - start => self.ptr,
 			_ => fail(what, "a buffer's bytes are not its owner's"),
 		};
-		Ref::new(ptr.cast(), self.len, &[Lend::owned(owner.node(), false)])
+		BytesRef {
+			raw: Ref::new(ptr.cast(), self.len, &[Lend::owned(owner.node(), false)]),
+		}
 	}
 
 	/// A `&str` of an owned buffer's bytes, as [`Self::lend`] makes a `&[u8]`, checked to be
@@ -910,7 +912,7 @@ impl Buf {
 		// SAFETY: the caller's contract.
 		let bytes = unsafe { self.lend(what) };
 		// SAFETY: `lend` checked the range is the owner's, which the caller's contract keeps.
-		let text = unsafe { std::slice::from_raw_parts(bytes.ptr.cast::<u8>(), bytes.len) };
+		let text = unsafe { std::slice::from_raw_parts(bytes.raw.ptr.cast::<u8>(), bytes.raw.len) };
 		if std::str::from_utf8(text).is_err() {
 			fail(what, "a string is not UTF-8");
 		}
@@ -3090,8 +3092,9 @@ impl UsedBytes<'_> {
 	/// Borrow the bytes `r` names for a call.
 	///
 	/// # Safety
-	/// `r` is a borrow Rust lent of `r.len` bytes, as [`Ref::hold`]'s contract says.
-	pub unsafe fn of(r: Ref, what: &str) -> Result<Self, Status> {
+	/// `r` is a borrow Rust lent of `r.raw.len` bytes, as [`Ref::hold`]'s contract says.
+	pub unsafe fn of(r: BytesRef, what: &str) -> Result<Self, Status> {
+		let r = r.raw;
 		if r.is_owned() {
 			fail(
 				what,
@@ -3149,17 +3152,10 @@ impl Deref for UsedStr<'_> {
 /// A copy of the bytes a `Ref<str>` or `Ref<[u8]>` borrows, as `to_string` or `to_vec` makes.
 ///
 /// # Safety
-/// `r` is a borrow Rust lent of `r.len` bytes, as [`Ref::hold`]'s contract says.
-pub unsafe fn ref_bytes(r: Ref, what: &str) -> Result<Buf, Status> {
-	if r.is_owned() {
-		fail(what, "a borrow of bytes names no lender, as no `_ref` function returns")
-	}
+/// `r` is a borrow Rust lent of `r.raw.len` bytes, as [`Ref::hold`]'s contract says.
+pub unsafe fn ref_bytes(r: BytesRef, what: &str) -> Result<Buf, Status> {
 	// SAFETY: the caller's contract.
-	let _held = unsafe { r.hold(Use::Shared { sync: true }) }?;
-	// SAFETY: held, its lenders stand, so the bytes do.
-	Ok(Buf::vec(
-		unsafe { std::slice::from_raw_parts(r.ptr.cast::<u8>(), r.len) }.to_vec(),
-	))
+	Ok(Buf::vec(unsafe { UsedBytes::of(r, what) }?.to_vec()))
 }
 
 pub struct SharedArc<T> {

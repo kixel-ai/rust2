@@ -29,6 +29,7 @@ const SIZE: u64 = 8 * 1024 * 1024;
 
 fn submission() -> Submission {
 	Submission {
+		local_only: false,
 		key: blake3::hash(b"same invocation across scopes"),
 		observation: None,
 		cpu_time: Duration::ZERO,
