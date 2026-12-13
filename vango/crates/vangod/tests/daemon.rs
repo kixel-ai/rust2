@@ -123,6 +123,7 @@ fn artifact(name: &str, mode: Mode, data: Vec<u8>) -> Output {
 
 fn action(key: Digest, outputs: Vec<Output>) -> Submission {
 	Submission {
+		local_only: false,
 		key,
 		observation: None,
 		cpu_time: Duration::from_millis(13),

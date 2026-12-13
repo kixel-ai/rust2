@@ -90,6 +90,12 @@ class ParityTests(unittest.TestCase):
         self.assertFalse(same)
         self.assertIn("cargo: tests/x.rs #1 reported (1, 0, 0) passed/failed/ignored but its lines parse to (0, 0, 0)", out)
 
+    def test_two_runs_of_vango_take_vangos_exit_codes_and_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ok, out = parity.compare(log(*ALL_OK), 0, log(*ALL_OK), 101, f"{temp}/d", ("unified", "per-target"))
+        self.assertFalse(ok)
+        self.assertIn("per-target exited 101", "\n".join(out))
+
     def test_a_target_with_several_summaries_passes(self):
         two = "\n".join(
             [

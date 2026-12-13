@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Compare `cargo test` and `vango test` logs for bench/build/vango.sh, failing on any difference.
 
-Usage: vango-parity.py --diff FILE CARGO_LOG CARGO_STATUS VANGO_LOG VANGO_STATUS
+Usage: vango-parity.py [--labels LEFT RIGHT] --diff FILE LEFT_LOG LEFT_STATUS RIGHT_LOG RIGHT_STATUS
+
+The runs are `cargo test` and `vango test` unless `--labels` names two runs of vango, such as its unified
+and per-target links.
 
 Each test is keyed by its target, its name, and its outcome. A target is the `Running` or `Doc-tests` header
 above the test, which `vango test` prints as cargo does (`unittests src/lib.rs`, `tests/x.rs`), plus how many
@@ -26,7 +29,7 @@ from pathlib import Path
 HEADER = re.compile(r"^\s+Running (?P<path>.+?) \(.*\)$|^\s+Doc-tests (?P<doc>\S+)$")
 TEST = re.compile(r"^test (?P<name>.*) \.\.\. (?P<outcome>ok|FAILED|ignored)(?:, .*)?$")
 RESULT = re.compile(r"^test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed; (?P<ignored>\d+) ignored;")
-# Cargo's exit code for failing tests and vango's, which exits 1 for anything its harness failed.
+# The exits for passing or failing tests: cargo's 101, and vango's 1 for anything its harness failed.
 PASS_OR_FAIL = {"cargo": (0, 101), "vango": (0, 1)}
 
 
@@ -75,24 +78,23 @@ class Parsed:
         return sum(line.endswith("\tFAILED") for line in self.outcomes)
 
 
-def compare(cargo_log, cargo_status, vango_log, vango_status, diff_path):
-    """Return the report lines and whether the tools agree."""
-    cargo = Parsed("cargo", cargo_log)
-    vango = Parsed("vango", vango_log)
+def compare(left_log, left_status, right_log, right_status, diff_path, labels=("cargo", "vango")):
+    """Return the report lines and whether the two runs agree."""
+    (left_name, right_name), statuses = labels, (left_status, right_status)
+    left, right = Parsed(left_name, left_log), Parsed(right_name, right_log)
     report = [
-        f"Tests under cargo: {len(cargo.outcomes)} ({cargo.failed} failed), exit {cargo_status}.",
-        f"Tests under vango: {len(vango.outcomes)} ({vango.failed} failed), exit {vango_status}.",
+        f"Tests under {parsed.tool}: {len(parsed.outcomes)} ({parsed.failed} failed), exit {status}."
+        for parsed, status in zip((left, right), statuses)
     ]
-    problems = cargo.problems + vango.problems
-    for tool, status in (("cargo", cargo_status), ("vango", vango_status)):
-        if status not in PASS_OR_FAIL[tool]:
-            problems.append(f"{tool} exited {status}, which is a crash, not a pass or failing tests")
-    if (cargo_status == 0) != (vango_status == 0):
-        problems.append(f"exit statuses differ: cargo {cargo_status}, vango {vango_status}")
-    for parsed in (cargo, vango):
+    problems = left.problems + right.problems
+    for parsed, status in zip((left, right), statuses):
+        if status not in PASS_OR_FAIL.get(parsed.tool, (0, 1)):
+            problems.append(f"{parsed.tool} exited {status}, which is a crash, not a pass or failing tests")
         if not parsed.outcomes:
             problems.append(f"{parsed.tool} ran no tests")
-    diff = list(difflib.unified_diff(cargo.outcomes, vango.outcomes, "cargo", "vango", lineterm=""))
+    if (left_status == 0) != (right_status == 0):
+        problems.append(f"exit statuses differ: {left_name} {left_status}, {right_name} {right_status}")
+    diff = list(difflib.unified_diff(left.outcomes, right.outcomes, left_name, right_name, lineterm=""))
     Path(diff_path).write_text("\n".join(diff) + "\n" if diff else "")
     if diff:
         problems.append(f"outcomes differ; see {diff_path}:")
@@ -107,15 +109,16 @@ def compare(cargo_log, cargo_status, vango_log, vango_status, diff_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--diff", required=True)
-    parser.add_argument("cargo_log", type=Path)
-    parser.add_argument("cargo_status", type=int)
-    parser.add_argument("vango_log", type=Path)
-    parser.add_argument("vango_status", type=int)
+    parser.add_argument("--labels", nargs=2, default=("cargo", "vango"), metavar="NAME")
+    parser.add_argument("left_log", type=Path)
+    parser.add_argument("left_status", type=int)
+    parser.add_argument("right_log", type=Path)
+    parser.add_argument("right_status", type=int)
     args = parser.parse_args()
     lines, same = compare(
-        args.cargo_log.read_text(errors="replace"), args.cargo_status,
-        args.vango_log.read_text(errors="replace"), args.vango_status,
-        args.diff,
+        args.left_log.read_text(errors="replace"), args.left_status,
+        args.right_log.read_text(errors="replace"), args.right_status,
+        args.diff, args.labels,
     )
     print("\n".join(lines))
     return 0 if same else 1

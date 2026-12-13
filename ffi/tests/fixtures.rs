@@ -716,7 +716,7 @@ fn api_c() {
 		"the C transcript differs from the native one"
 	);
 	header_wasm32(api);
-	str_ref_typed(api);
+	typed_refs(api);
 	// A non-null status takes each failed check, which changed nothing.
 	native_case(&exe, Some("statuses"), true);
 	// A value that is not Send stays on its thread; one freed after that exited leaks.
@@ -792,22 +792,50 @@ fn api_c() {
 	}
 }
 
-/// That C's types keep a `&[u8]` borrow, a `std_ref`, from passing as a `&str`, which takes
-/// only a `std_str_ref`, checked to be UTF-8 as `<prefix>_str_as_ref` made it: the same call
-/// compiles given one.
-fn str_ref_typed(api: &Api) {
+/// Each wrong argument must fail on its own. The native transcript exercises the matching calls.
+fn typed_refs(api: &Api) {
 	let dir = scratch().join("api");
-	let compile = |name: &str, made: &str| {
-		let src = dir.join(format!("{name}.c"));
+	for (i, (call, expected)) in [
+		("api_first_word_ref(api_buf_as_ref(buf), &status)", "std_str_ref"),
+		("api_Book_pages_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
+		("api_Book_pages_ref(api_buf_as_ref(buf), &status)", "api_Book_ref"),
+		(
+			"api_Book_retitle_ref(api_Book_as_ref(book), buf, &status)",
+			"api_Book_mut",
+		),
+		(
+			"api_Book_retitle_ref(api_Shelf_as_mut(shelf), buf, &status)",
+			"api_Book_mut",
+		),
+		(
+			"api_Book_retitle_ref(api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status), buf, &status)",
+			"api_Book_mut",
+		),
+		("api_Book_clone_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
+		(
+			"api_Book_eq_ref(api_Book_as_ref(book), api_Shelf_as_ref(shelf), &status)",
+			"api_Book_ref",
+		),
+		("api_head_ref(api_Book_as_ref(book), 1, &status)", "std_bytes_ref"),
+		("api_ref_bytes(api_Book_as_ref(book), &status)", "std_bytes_ref"),
+		(
+			"api_thicker_ref(api_Book_as_ref(book), api_Shelf_as_ref(shelf), &status)",
+			"api_Book_ref",
+		),
+	]
+	.into_iter()
+	.enumerate()
+	{
+		let src = dir.join(format!("wrong_ref_{i}.c"));
 		std::fs::write(
 			&src,
 			format!(
-				"#include \"api.h\"\n\nvoid f(std_buf text);\nvoid f(std_buf text) {{\n\tstd_status status = 0;\n\t\
-				std_str_ref word = api_first_word_ref(api_{made}(text), &status);\n\t(void)word;\n}}\n"
+				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern std_buf buf;\n\
+                void f(void);\nvoid f(void) {{\n\tstd_status status = 0;\n\t(void){call};\n}}\n"
 			),
 		)
 		.unwrap();
-		output(
+		let refused = output(
 			cc().args([
 				"-std=c11",
 				"-pedantic",
@@ -819,17 +847,14 @@ fn str_ref_typed(api: &Api) {
 			])
 			.arg(api.out.join("include"))
 			.arg(&src),
-		)
-	};
-	let made = compile("str_ref", "str_as_ref");
-	assert!(made.status.success(), "a std_str_ref passes as a &str: {made:?}");
-	let refused = compile("bytes_ref", "buf_as_ref");
-	failed(&refused, "a std_ref passed as a &str");
-	let stderr = String::from_utf8_lossy(&refused.stderr);
-	assert!(
-		stderr.contains("std_str_ref"),
-		"a std_ref passed as a &str printed {stderr}"
-	);
+		);
+		failed(&refused, call);
+		let stderr = String::from_utf8_lossy(&refused.stderr);
+		assert!(
+			stderr.contains(expected),
+			"{call} expected {expected}, printed {stderr}"
+		);
+	}
 }
 
 /// The header compiled for wasm32, its other target, which tests/api.c cannot reach: it
@@ -3719,8 +3744,14 @@ fn web() -> &'static Web {
 		let api = api();
 		let dir = scratch().join("api").join("web");
 		let target = scratch().join("api").join("glue-web");
-		run(cargo()
-			.args(["build", "--quiet", "--locked", "--manifest-path"])
+		let built = run(cargo()
+			.args([
+				"build",
+				"--quiet",
+				"--locked",
+				"--message-format=json",
+				"--manifest-path",
+			])
 			.arg(api.out.join("Cargo.toml"))
 			.arg("--target-dir")
 			.arg(&target)
@@ -3730,6 +3761,11 @@ fn web() -> &'static Web {
 		assert!(
 			proof.contains("simd128"),
 			"the export's proof of {WEB} lacks {WEB_RUSTFLAGS}, so its module builds unproven"
+		);
+		// Built under the profile, features, and flags its export checked, it is proven.
+		assert!(
+			proven(&built),
+			"the module built as {WEB}'s export checked it is unproven"
 		);
 		step::mirror(&api.out.join("web"), &dir.join("web"));
 		install_std(&dir);
@@ -3759,6 +3795,17 @@ fn web() -> &'static Web {
 			wasm: target.join(WEB).join("debug").join("api.wasm"),
 			transcript: wasm_transcript(),
 		}
+	})
+}
+
+/// Whether a glue build's build script, in its `--message-format=json` output, set
+/// `cfg(rust2_ffi_proven)`, the check's proof that its leaves are leaves.
+fn proven(built: &Output) -> bool {
+	String::from_utf8_lossy(&built.stdout).lines().any(|line| {
+		let message: serde_json::Value = serde_json::from_str(line).unwrap();
+		message["reason"] == "build-script-executed"
+			&& (message["cfgs"].as_array().unwrap().iter())
+				.any(|cfg| cfg.as_str().unwrap().starts_with("rust2_ffi_proven"))
 	})
 }
 
@@ -7877,12 +7924,7 @@ fn leaf_profile() {
 		let module = package.join("python").join(check);
 		step::copy(&target.join(dir).join(&lib), &module.join(&lib));
 		copy_python(&out, "leaf_profile", &module);
-		let proven = String::from_utf8_lossy(&built.stdout).lines().any(|line| {
-			let message: serde_json::Value = serde_json::from_str(line).unwrap();
-			message["reason"] == "build-script-executed"
-				&& (message["cfgs"].as_array().unwrap().iter())
-					.any(|cfg| cfg.as_str().unwrap().starts_with("rust2_ffi_proven"))
-		});
+		let proven = proven(&built);
 		let script = format!(
 			"import threading\nimport leaf_profile as m\nran = []\nm.hook(lambda: ran.append(threading.get_ident()))\n\
 			assert m.Counter.new(3).{name}() == 3\nassert len(ran) == 1 and ran[0] != threading.get_ident(), ran\n"
