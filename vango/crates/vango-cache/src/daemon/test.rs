@@ -27,6 +27,8 @@ struct Fixture {
 	_root: TempDir,
 	endpoints: Vec<Endpoint>,
 	slots: Arc<Semaphore>,
+	/// The remote link's restore slots, when the daemon has a remote.
+	restores: Option<Arc<Semaphore>>,
 }
 
 impl Fixture {
@@ -70,11 +72,13 @@ fn serve_with(sockets: usize, remote: Option<crate::Remote>) -> Fixture {
 	let mut daemon = Daemon::new(store, BUDGET, listeners);
 	Arc::get_mut(&mut daemon.server).unwrap().link = remote.map(|remote| Arc::new(super::Link::new(remote)));
 	let slots = daemon.server.slots.clone();
+	let restores = daemon.server.link.as_ref().map(|link| link.restores.clone());
 	tokio::spawn(daemon.serve());
 	Fixture {
 		_root: root,
 		endpoints,
 		slots,
+		restores,
 	}
 }
 
@@ -473,10 +477,9 @@ async fn waiters_compile_locally_when_a_claim_lapses() {
 	assert!(matches!(client.claim(invocation).await.unwrap(), Claim::Produce(_)));
 }
 
-#[tokio::test]
-async fn lookups_waiting_on_the_remote_hold_none_of_their_sockets_buffers() {
-	// A hub that takes every request and never answers, reporting each action lookup.
-	let (looked_up, mut lookups) = tokio::sync::mpsc::unbounded_channel();
+/// A hub that takes every request and never answers, reporting each action lookup, as the daemon's remote.
+async fn stalled_remote() -> (crate::Remote, TempDir, tokio::sync::mpsc::UnboundedReceiver<()>) {
+	let (looked_up, lookups) = tokio::sync::mpsc::unbounded_channel();
 	let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
 	let url = format!("http://{}", listener.local_addr().unwrap());
 	tokio::spawn(async move {
@@ -498,6 +501,28 @@ async fn lookups_waiting_on_the_remote_hold_none_of_their_sockets_buffers() {
 	let root = tempfile::tempdir().unwrap();
 	std::fs::write(root.path().join("token"), "token").unwrap();
 	let remote = crate::Remote::hub(&url, root.path().join("token")).unwrap();
+	(remote, root, lookups)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_local_miss_waits_for_a_remote_restore_slot_however_long_they_stay_busy() {
+	let (remote, _token, mut lookups) = stalled_remote().await;
+	let fixture = serve_with(1, Some(remote));
+	let restores = fixture.restores.clone().unwrap();
+	let held = restores.clone().acquire_many_owned(restores.available_permits() as u32).await.unwrap();
+	let client = fixture.client(0);
+	let lookup = tokio::spawn(async move { client.lookup(blake3::hash(b"remote")).await.map(|hit| hit.is_some()) });
+	// The paused clock advances only once every task is idle, so a lookup that would answer a miss has.
+	tokio::time::sleep(QUEUE * 4).await;
+	assert!(!lookup.is_finished(), "a queued remote restore answered a miss");
+	drop(held);
+	lookups.recv().await.unwrap();
+	lookup.abort();
+}
+
+#[tokio::test]
+async fn lookups_waiting_on_the_remote_hold_none_of_their_sockets_buffers() {
+	let (remote, _token, mut lookups) = stalled_remote().await;
 	let fixture = serve_with(1, Some(remote));
 	fixture.client(0).commit(action("local", None)).await.unwrap();
 

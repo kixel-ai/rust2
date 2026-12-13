@@ -19,13 +19,13 @@ use crate::rustc::{Invocation, utf8};
 pub struct Cache {
 	client: Option<Client>,
 	runtime: Runtime,
-	/// Lookups in flight. Each local miss can wait on one of the daemon's eight remote restore slots,
-	/// and one that waits too long is answered as a miss, so more would compile what the remote holds.
-	lookups: tokio::sync::Semaphore,
+	/// Daemon connections that lookups hold until their restores end. A wave of restored units can start
+	/// hundreds of lookups, so this leaves the socket's other connections to commits and to other builds.
+	connections: tokio::sync::Semaphore,
 }
 
-/// The daemon's remote restore slots.
-const LOOKUPS: usize = 8;
+/// Half the daemon's per-socket connection cap.
+const CONNECTIONS: usize = vango_cache::CONNECTIONS_PER_SOCKET / 2;
 
 /// A restored hit's outputs, by artifact.
 pub struct Restored {
@@ -45,7 +45,7 @@ impl Cache {
 			return Ok(Self {
 				client: None,
 				runtime,
-				lookups: tokio::sync::Semaphore::new(LOOKUPS),
+				connections: tokio::sync::Semaphore::new(CONNECTIONS),
 			});
 		}
 		let endpoint = match socket {
@@ -64,7 +64,7 @@ impl Cache {
 		Ok(Self {
 			client: Some(client),
 			runtime,
-			lookups: tokio::sync::Semaphore::new(LOOKUPS),
+			connections: tokio::sync::Semaphore::new(CONNECTIONS),
 		})
 	}
 
@@ -77,7 +77,7 @@ impl Cache {
 		let Some(client) = &self.client else {
 			return Ok(None);
 		};
-		let _lookup = self.runtime.block_on(self.lookups.acquire())?;
+		let _connection = self.runtime.block_on(self.connections.acquire())?;
 		let sets = match self.runtime.block_on(client.input_sets(invocation)) {
 			Ok(sets) => sets,
 			Err(Error::Busy) => return Ok(None),
