@@ -7,7 +7,7 @@ mod translate;
 use std::{
 	collections::{BTreeMap, HashMap},
 	env,
-	ffi::OsString,
+	ffi::{OsStr, OsString},
 	fs,
 	io::{self, Read, Write},
 	path::{Path, PathBuf},
@@ -18,14 +18,14 @@ use std::{
 };
 
 use vango_cache::{
-	Artifact, CacheHit, Claim, CommitOutcome, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output,
-	Payload, Reads, Submission, Trace,
+	Artifact, CacheHit, Claim, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode,
+	Observation, Output, Payload, Reads, Submission, Trace,
 };
 
 use crate::{
 	background::{self, Background},
 	cache::Cache,
-	depfile, exit, link, native, replace,
+	exit, link, native, replace,
 	roots::Roots,
 	rustc::{Call, Keying, Tool, Unit},
 	script,
@@ -155,7 +155,7 @@ impl Resolver {
 	/// names a root this invocation lacks.
 	fn digest(&self, name: &str) -> io::Result<Digest> {
 		if let Some(var) = name.strip_prefix("env:") {
-			return Ok(env_digest(var));
+			return Ok(env_digest(env::var_os(var).as_deref()));
 		}
 		let (kind, path) = name
 			.split_once(':')
@@ -232,9 +232,10 @@ fn missing(error: io::Error) -> io::Error {
 	}
 }
 
-fn env_digest(name: &str) -> Digest {
+/// An `env:` input's digest, from the variable's value or its absence.
+pub fn env_digest(value: Option<&OsStr>) -> Digest {
 	let mut hasher = Hasher::new();
-	match env::var_os(name) {
+	match value {
 		Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
 		None => hasher.update(b"unset"),
 	};
@@ -909,7 +910,11 @@ impl<'a> Session<'a> {
 			),
 		};
 		let dep_info_text = fs::read(&dep_info).map_err(|error| error.to_string())?;
-		let make = depfile::Make::parse(std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?);
+		let make = Depfile::parse(
+			std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?,
+			Escaping::Rustc,
+		)
+		.map_err(|error| error.to_string())?;
 
 		let mut paths: Vec<PathBuf> = make.inputs.iter().map(|input| self.cwd.join(input)).collect();
 		paths.extend(self.unit.externs.iter().map(|path| self.cwd.join(path)));
@@ -962,7 +967,7 @@ impl<'a> Session<'a> {
 			inputs.insert(name, digest);
 		}
 		for var in &make.env {
-			inputs.insert(format!("env:{var}"), env_digest(var));
+			inputs.insert(format!("env:{var}"), env_digest(env::var_os(var).as_deref()));
 		}
 		if let Some(reads) = compiled.reads {
 			let reads = reads.map_err(|error| format!("tracing the compile: {error}"))?;
@@ -1089,10 +1094,10 @@ impl Launch {
 		};
 		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
 		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());
-		let (status, mut cpu) = wait(&mut child)?;
+		let (status, mut cpu) = vango_cache::wait(&mut child)?;
 		let dep_info = match dep_info {
 			Some((mut child, dir)) => {
-				let (status, time) = wait(&mut child)?;
+				let (status, time) = vango_cache::wait(&mut child)?;
 				cpu += time;
 				Some((status, dir))
 			}
@@ -1240,54 +1245,6 @@ pub fn tee(
 			kept.extend_from_slice(&buffer[..count]);
 		}
 	})
-}
-
-/// Wait for the compiler, with the user plus system time it and the children it waited for spent, which
-/// leaves out the shim's own earlier children, such as its sysroot probe.
-#[cfg(unix)]
-pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	use std::os::unix::process::ExitStatusExt;
-	let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
-	let mut status = 0;
-	let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
-	loop {
-		// SAFETY: `pid` is this process's unwaited child, which std reaps only in `Child::wait`, never called
-		// on it, and wait4 writes a whole status and rusage into the buffers it is given.
-		if unsafe { libc::wait4(pid, &mut status, 0, usage.as_mut_ptr()) } == pid {
-			break;
-		}
-		let error = io::Error::last_os_error();
-		if error.kind() != io::ErrorKind::Interrupted {
-			return Err(error);
-		}
-	}
-	// SAFETY: wait4 returned the child, so it initialized the rusage.
-	let usage = unsafe { usage.assume_init() };
-	let time = |time: libc::timeval| Duration::new(time.tv_sec as u64, time.tv_usec as u32 * 1000);
-	Ok((
-		std::process::ExitStatus::from_raw(status),
-		time(usage.ru_utime) + time(usage.ru_stime),
-	))
-}
-
-#[cfg(windows)]
-pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	use std::os::windows::io::AsRawHandle;
-	use windows_sys::Win32::{Foundation::FILETIME, System::Threading::GetProcessTimes};
-
-	let status = child.wait()?;
-	let zero = FILETIME {
-		dwLowDateTime: 0,
-		dwHighDateTime: 0,
-	};
-	let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
-	// SAFETY: the handle stays open until `child` drops, and each pointer is valid for writes.
-	let ok = unsafe { GetProcessTimes(child.as_raw_handle(), &mut created, &mut exited, &mut kernel, &mut user) };
-	if ok == 0 {
-		return Err(std::io::Error::last_os_error());
-	}
-	let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
-	Ok((status, Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)))
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.

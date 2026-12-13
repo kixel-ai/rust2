@@ -13,7 +13,3 @@ HTML `cargo doc`, as moq-dev/moq's CI runs it for `-D warnings` doc lints, resto
 - The shim does the split rather than Cargo's nightly `-Zrustdoc-mergeable-info` because moq's doc gate runs stable Cargo (1.98.1). Bootstrap must not loosen stable checks: a crate enabling a nightly feature under `cfg(doc)` must still fail as stock does (for example, an empty `-Zallow-features=`).
 - On a two-crate workspace this matched stock `cargo doc` byte for byte apart from those two pages.
 - Verification: a differential test runs `cargo doc` through the shim across two worktrees and compares `target/doc` against an uncached stock `cargo doc` (paths aside), with a miss after a doc-comment edit and a `-D warnings` failure that replays from a hit.
-
-## Related
-
-- [Embed cargo-semver-checks in-process in rust2-release](/quest/m2/release-api-diff.md) - reuses the rustdoc JSON caching [kixel-ai/rust2#1660](https://github.com/kixel-ai/rust2/pull/1660) shipped
