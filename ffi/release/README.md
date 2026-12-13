@@ -520,9 +520,11 @@ holding exactly the files it would upload, and anyone with the commit can check 
   as `RUSTFLAGS`, which the builder keeps. Apple builds also stamp no archive time
   (`ZERO_AR_DATE`), and Windows links with `/Brepro`. rustc's random temporary directory in
   a Windows GNU import symbol's name is replaced by zeros.
-- **MSVC static libraries.** The C build compiles the exported crate, its generated
-  facade and `rust2-std` with one codegen unit each. Otherwise local ThinLTO can move
-  the panic type descriptor between objects as compiler workers finish in a different order.
+- **MSVC static libraries.** Local ThinLTO can move the panic type descriptor between objects
+  as compiler workers finish in a different order. So the C build turns LTO off where the
+  release profile leaves `lto` unset or false, and keeps the LTO a profile asks for, and it
+  compiles the exported crate, its generated facade and `rust2-std` with one codegen unit each.
+  Turning LTO off rebuilds the wheel's dependencies for the C library.
 - **Checked.** The Swift job builds the XCFramework twice and fails unless both ZIPs match.
   With `reproduce: true`, every build host builds a second time, from a second checkout and
   export a level deeper, and `package.py same` fails unless each wheel, static library, C

@@ -1647,6 +1647,30 @@ class Std(unittest.TestCase):
 
 
 class CArchive(unittest.TestCase):
+    def test_msvc_c_config_turns_off_only_unrequested_lto(self):
+        units = [arg for package in ("rust2-std", "x", "x-ffi")
+                 for arg in ("--config", f'profile.release.package."{package}".codegen-units=1')]
+        off = ["--config", 'profile.release.lto="off"', *units]
+        with tempfile.TemporaryDirectory() as raw, mock.patch.dict(os.environ):
+            os.environ.pop("CARGO_PROFILE_RELEASE_LTO", None)
+            manifest = Path(raw) / "Cargo.toml"
+            # Unset or false is local ThinLTO, which moves the panic descriptor between objects.
+            for profile in ("", "[profile.release]\nopt-level = 3\n", "[profile.release]\nlto = false\n",
+                            '[profile.release]\nlto = "false"\n'):
+                manifest.write_text(f'[package]\nname = "x"\n\n{profile}')
+                self.assertEqual(package.msvc_c_config("x", manifest), off, profile)
+            # LTO the profile asks for, or turns off itself, stays as it says.
+            for lto in ("true", '"fat"', '"thin"', '"off"'):
+                manifest.write_text(f'[package]\nname = "x"\n\n[profile.release]\nlto = {lto}\n')
+                self.assertEqual(package.msvc_c_config("x", manifest), units, lto)
+            # The environment overrides the profile, as it does for cargo.
+            os.environ["CARGO_PROFILE_RELEASE_LTO"] = "false"
+            self.assertEqual(package.msvc_c_config("x", manifest), off)
+            manifest.write_text('[package]\nname = "x"\n')
+            for lto in ("true", "fat", "thin"):
+                os.environ["CARGO_PROFILE_RELEASE_LTO"] = lto
+                self.assertEqual(package.msvc_c_config("x", manifest), units, lto)
+
     def test_versions_compat_and_soname(self):
         self.assertEqual(package.compat_version("1.4.2"), "1.0.0")
         self.assertEqual(package.compat_version("0.4.12"), "0.4.0")

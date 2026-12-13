@@ -1975,6 +1975,22 @@ def wheel_host_timings(target):
     return ["--timings"] if target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu") else []
 
 
+def msvc_c_config(name, manifest):
+    """Cargo's `--config` arguments that make the MSVC C build of crate `name` reproducible.
+
+    Local ThinLTO, which a profile leaving `lto` unset or false gets, keeps
+    `__rust_panic_type_info` in the first eligible unit to finish, so the build turns LTO off
+    there. One codegen unit each gives the runtime, exported crate and facade one such unit
+    under the LTO a profile asks for. The environment overrides the profile, as it does for cargo."""
+    with open(manifest, "rb") as f:
+        lto = tomllib.load(f).get("profile", {}).get("release", {}).get("lto")
+    lto = os.environ.get("CARGO_PROFILE_RELEASE_LTO", lto)
+    config = ["--config", 'profile.release.lto="off"'] if lto in (None, False, "false") else []
+    for package in ("rust2-std", name, name + "-ffi"):
+        config += ["--config", f"profile.release.package.{json.dumps(package)}.codegen-units=1"]
+    return config
+
+
 def c_archive(info, manifest, export_dir, target, out):
     """The C and C++ binding for `target`: headers, both libraries, and pkg-config and CMake files,
     each requiring at least the C std package of this checkout's version for rust2-std's headers."""
@@ -1984,16 +2000,11 @@ def c_archive(info, manifest, export_dir, target, out):
     soname = Path(files["shared"]).name
     linux, apple = "linux" in target, "apple" in target
     link_args = ["-C", f"link-arg=-Wl,-soname,{soname}"] if linux else []
-    config = []
-    if target.endswith("-msvc"):
-        # Local ThinLTO keeps __rust_panic_type_info in the first eligible unit to
-        # finish. The runtime, exported crate and facade can each have several.
-        for package in ("rust2-std", info["name"], info["name"] + "-ffi"):
-            config += ["--config", f"profile.release.package.{json.dumps(package)}.codegen-units=1"]
+    config = msvc_c_config(info["name"], export_dir / "Cargo.toml") if target.endswith("-msvc") else []
     env = {**reproducible(info, export_dir, target, soname), **({"MACOSX_DEPLOYMENT_TARGET": MACOS_WHEEL} if apple else {})}
     # The C library, with what only C calls, which the Swift package's and the Go module's leave
     # out: the glue's other language features add symbols a C program cannot resolve. Only the facade takes the link arguments and Apple install
-    # name, so Cargo can reuse dependencies from the wheels except those overridden above.
+    # name, so Cargo can reuse dependencies from the wheels unless `msvc_c_config` changes their profile.
     # cargo-zigbuild's own `rustc`, as Cargo knows only its `zigbuild`, from the package's
     # directory for its toolchain.
     command = ["cargo-zigbuild", "rustc"] if linux else ["cargo", "rustc"]
