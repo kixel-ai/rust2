@@ -26,7 +26,7 @@ use std::ffi::c_char;
 use super::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 use super::atomic::{AtomicPtr, AtomicU64};
 use super::borrow::{Borrow, TAKEN};
-use super::{Arc, StaticMutex, Status, Thread};
+use super::{Arc, StaticMutex, Status, Thread, exiting};
 
 /// The bit of a node's state set while it is lent mutably, which a direct use of it ends, as
 /// using a lender ends its `&mut` loan under Rust's non-lexical lifetimes.
@@ -166,9 +166,27 @@ struct Kept(std::cell::RefCell<Vec<&'static Node>>);
 
 impl Drop for Kept {
 	fn drop(&mut self) {
+		// A process exiting may have ended a thread holding the pool's lock: the nodes go
+		// with the process.
+		if exiting() {
+			return;
+		}
 		let kept = std::mem::take(self.0.get_mut());
 		pool().extend(kept);
 	}
+}
+
+/// Hold the shared pool's lock for good, as a thread ended holding it would: for a test of
+/// what then still runs.
+#[cfg(test)]
+pub fn jam() {
+	std::mem::forget(pool());
+}
+
+/// How many nodes the shared pool holds, past those threads keep.
+#[cfg(test)]
+pub fn pooled() -> usize {
+	pool().len()
 }
 
 /// The shared pool, whose lock no code holding it can poison.
@@ -244,7 +262,9 @@ impl Node {
 				pool().extend(kept.drain(from..));
 			}
 		});
-		if kept.is_err() {
+		// Past this thread's teardown: to the pool, unless the process is exiting, as
+		// `Kept`'s drop says, when it goes with the process.
+		if kept.is_err() && !exiting() {
 			pool().push(self);
 		}
 		live.owner
