@@ -58,7 +58,10 @@ impl Harness {
 		}
 		let dir = builder.prefix("vango").tempdir().unwrap();
 		let root = fixture::write(&dir.path().join("ws"));
+		#[cfg(unix)]
 		let socket = dir.path().join("vango.sock");
+		#[cfg(windows)]
+		let socket = PathBuf::from(format!(r"\\.\pipe\{}", dir.path().file_name().unwrap().display()));
 		let mut config = Config::local(dir.path().join("cache"), 1 << 30, Endpoint::at(&socket).unwrap());
 		configure(&mut config);
 		let (ready, started) = std::sync::mpsc::channel();
