@@ -4,7 +4,7 @@
 
 The `rust2-web` crate exists with `Timestamp`, `Duration`, `Error`, `video::Chunk` and
 `video::Frame` on its native and web backends. The
-[differential harness](/quest/m3/web-types/README.md) gives the same report in
+[differential harness](/quest/m4/web-types/README.md) gives the same report in
 three builds: native, rust2-ts's translation in Chromium, and wasm-bindgen in
 Chromium.
 

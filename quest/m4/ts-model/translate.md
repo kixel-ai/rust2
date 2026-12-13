@@ -9,7 +9,7 @@ or `moq_net::model::frame::Segment`.
 
 ## Plan
 
-✅ [December 11 decision](/quest/m3/ts-model/README.md). Translate the
+✅ [December 11 decision](/quest/m4/ts-model/README.md). Translate the
 feature-off implementation from the verified storage pin. Reject private
 layout mappings and compiler-supplied replacement bodies.
 
@@ -20,7 +20,7 @@ layout mappings and compiler-supplied replacement bodies.
   Cover both endpoints of origin, broadcast, track, group, frame and bandwidth,
   plus `cache::Pool`, `broadcast::Tracks` and `Timestamp`. Preserve
   all methods and impls the roots select. Reuse the facade if
-  [ts-configless](/quest/m3/ts-configless.md) already retired the TOML invocation
+  [ts-configless](/quest/m4/ts-configless.md) already retired the TOML invocation
   and its census-only `[bind]` entries. Keep default features off.
   Expose async reads via `kio::wait` over `group::Consumer::poll_read_frame`
   and `track::Subscriber::poll_recv_group` so the workload needn't pull in Tokio or sessions.
@@ -55,6 +55,6 @@ The shared `rs.ts` npm runtime still waits for two generated packages.
 
 ## Required
 
-- [Safe storage](/quest/m3/ts-model/log.md) - native-tested moq pin, log and frame traces
-- [zlib-rs packaging](/quest/m3/ts-model/flate-package.md) - translations depend on the DEFLATE module as an npm package
-- [Config-optional CLI](/quest/m2/ts-release/cli-ergonomics.md) - discover the facade's public re-exports without a config
+- [Safe storage](/quest/m4/ts-model/log.md) - native-tested moq pin, log and frame traces
+- [zlib-rs packaging](/quest/m4/ts-model/flate-package.md) - translations depend on the DEFLATE module as an npm package
+- [Config-optional CLI](/quest/m4/ts-release/cli-ergonomics.md) - discover the facade's public re-exports without a config

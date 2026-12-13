@@ -7,7 +7,7 @@ Rust traces for frame storage so model translation can replay them.
 
 ## Plan
 
-✅ [December 11 decision](/quest/m3/ts-model/README.md). Moq's native CI runs
+✅ [December 11 decision](/quest/m4/ts-model/README.md). Moq's native CI runs
 the kio and moq-net suites with and without `fast` and compares identical traces.
 Reject reimplementing private storage in the translator or simulating epochs
 in JS. The fast build retains the proved lock-free log and raw segment.
@@ -29,7 +29,7 @@ Check writer drop and exactly-once destruction. Close safe-Rust translation
 gaps generically and verify unsafe operations are refused at their spans.
 
 Record public group and frame cases against the same safe Rust pin for
-[model translation](/quest/m3/ts-model/translate.md). Check admission and
+[model translation](/quest/m4/ts-model/translate.md). Check admission and
 eviction at their boundaries, published slices held over suffix writes,
 growth and sealing, conflicting overlaps and errors. Replay these through
 TypeScript there, once the clock, tasks and codec are available.

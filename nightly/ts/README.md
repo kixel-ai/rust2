@@ -31,7 +31,7 @@ sysroot on its command line, so the cache keys each crate by both; the configure
 what they reach. Every crate it depends on but std's translates with it as one program,
 as far as the roots reach: each compiles with every function's MIR, and its types and
 calls translate as the package's own do. They compile with `--cfg rust2_ts`, which
-[ts-configless](../../quest/m3/ts-configless.md) retires: a crate whose hot path needs `unsafe` gates it behind a
+[ts-configless](../../quest/m4/ts-configless.md) retires: a crate whose hot path needs `unsafe` gates it behind a
 Cargo feature with a native-tested safe implementation (AGENTS.md's exception) rather than a `rust2_ts` twin.
 Their `unsafe` translates as the package's does, and what translation can't model is refused where it is, unless a binding
 stands in for the item holding it. A construct outside the subset is a compile error with its span, and
@@ -1253,7 +1253,7 @@ storage markers, shared borrows, temporary copies, bounds checks, or allow-liste
 standard-library accessors intervene. This excludes stored pointers, pointers erased
 from another pointee type to `()`, comparisons of raw pointer or `NonNull` elements,
 and `AtomicPtr` compare-exchange. Bind both references
-first, then compare their addresses. See [the unsafe policy](/quest/m3/README.md).
+first, then compare their addresses. See [the unsafe policy](/quest/m4/README.md).
 
 Trait objects of a trait
 with a const parameter, of an array, or behind a pointer other than `&`, `&mut`, `Box`, `Arc`, `Rc`,

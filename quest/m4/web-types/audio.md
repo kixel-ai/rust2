@@ -14,7 +14,7 @@ audio.
   `copy_to` per plane. On the web, it holds an `AudioData` and closes it on
   drop.
 - `Chunk`, the configs and the errors follow the
-  [video types](/quest/m3/web-types/types.md).
+  [video types](/quest/m4/web-types/types.md).
 
 Neither kodecs-opus nor browser libopus builds promise bit-exact output, so
 the report splits:
@@ -28,4 +28,4 @@ the report splits:
 
 ## Required
 
-- [Crate and types](/quest/m3/web-types/types.md) - shared `Timestamp`, `Error` and the harness
+- [Crate and types](/quest/m4/web-types/types.md) - shared `Timestamp`, `Error` and the harness

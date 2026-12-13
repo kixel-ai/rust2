@@ -26,4 +26,4 @@ Public API: none, unless the translator drops its `tsc` requirement.
 
 ## Related
 
-- [Config-optional rust2-ts CLI, --version, and optional tsc without [bind]](/quest/m2/ts-release/cli-ergonomics.md) - makes `tsc` optional when `[bind]` is empty; `tsrs` removes the remaining external `tsc` dependency for `[bind]` and `--check` once stable
+- [Config-optional rust2-ts CLI, --version, and optional tsc without [bind]](/quest/m4/ts-release/cli-ergonomics.md) - makes `tsc` optional when `[bind]` is empty; `tsrs` removes the remaining external `tsc` dependency for `[bind]` and `--check` once stable

@@ -1,6 +1,6 @@
 // The one difference from native Rust that the `floats` fixture accepts in `floats::mul_adds`:
 // wasm32's `fma`, compiler-builtins' generic libm, rounds some near-ties a last place off
-// (rust-lang/compiler-builtins#1353, fixed by #1358). `/quest/m3/ts-fma-allowance.md`
+// (rust-lang/compiler-builtins#1353, fixed by #1358). `/quest/m4/ts-fma-allowance.md`
 // removes this once the toolchain ships the fix.
 
 /** A finite double as `m * 2^e`, exactly. */
