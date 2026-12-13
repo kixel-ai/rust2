@@ -1315,6 +1315,11 @@ only codec_fuzz`): it mutates inputs from the same salt, keeps each that runs a 
 translation or its runtime a new number of times by V8's own block coverage, and runs each
 beside the wasm32 build as the differential test does.
 
+`just ts test` prepares all native differential modules before nextest starts, even for a
+filtered run. Cargo builds the default workspace packages together. Separate manifests,
+profile flags and feature selections get their own invocations. Each test reads its own
+copy, so neither a build nor a wait on Cargo's shared build directory uses its timeout.
+
 Each translation, native build, `tsc` check, and differential run replays from a stamp
 in the target directory's scratch while everything it reads is unchanged, by content: the
 program's bytes or version, its arguments and environment, the fixture with the files it
