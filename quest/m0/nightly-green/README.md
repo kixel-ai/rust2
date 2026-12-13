@@ -12,7 +12,6 @@ Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fi
 
 | Job | Since | Cause | Owner |
 |---|---|---|---|
-| Export to C under sanitizers and Miri (`api_valgrind`) | 2026-12-13 | Valgrind finds a `Book` the C `refs` script allocates definitely lost; hidden while the job failed at mbx setup | [api-valgrind-book-leak](/quest/m0/nightly-green/api-valgrind-book-leak.md) |
 | Packages (`bindgen`) | 2026-12-13, once | The translation keeps a signaling NaN that the native wasm quiets, on one case of salt `0x4bfa3244dc4d4d00` | [ts-bindgen-differs](/quest/m0/nightly-green/ts-bindgen-differs.md) |
 | Binding packages / api fixture / build (windows) | 2026-12-10, once | A rebuild of the MSVC `api.lib` made other bytes | [msvc-api-lib-rebuild](/quest/m0/nightly-green/msvc-api-lib-rebuild.md) |
 
