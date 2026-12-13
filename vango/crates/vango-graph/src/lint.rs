@@ -155,10 +155,8 @@ pub fn lint(dirs: &[PathBuf], fix: bool, cargo_home: Option<&Path>) -> Result<Re
 		if fix && found.values().flatten().any(|f| f.kind.fixable()) {
 			for (path, findings) in &found {
 				if findings.iter().any(|f| f.kind.fixable()) {
-					apply(path, findings)?;
-					report
-						.fixed
-						.extend(diagnostics(path, findings.iter().filter(|f| f.kind.fixable())));
+					let applied = apply(path, findings)?;
+					report.fixed.extend(diagnostics(path, applied));
 				}
 			}
 			// What remains, read afresh, since one repair can remove what another finding names.
@@ -904,19 +902,23 @@ fn sorted(path: &Path, text: &str) -> Result<Option<Finding>> {
 }
 
 /// Repair `path`'s fixable findings, then sort it, writing it once if anything changed.
-fn apply(path: &Path, findings: &[Finding]) -> Result<()> {
+fn apply<'a>(path: &Path, findings: &'a [Finding]) -> Result<Vec<&'a Finding>> {
 	let original = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
 	let crlf = original.contains("\r\n");
 	let mut doc: DocumentMut = original
 		.replace("\r\n", "\n")
 		.parse()
 		.with_context(|| format!("parsing {}", path.display()))?;
+	// Every sorting finding, which the sort below repairs, and each other repair made.
+	let mut applied: Vec<&Finding> = findings.iter().filter(|f| f.kind == Kind::Unsorted).collect();
 	for finding in findings {
 		let Some(table) = &finding.table else { continue };
 		match &finding.kind {
 			Kind::Unused { key } | Kind::UnusedWorkspace { key } => {
-				if let Some(deps) = table_mut(&mut doc, table) {
-					deps.remove(key);
+				if let Some(deps) = table_mut(&mut doc, table)
+					&& deps.remove(key).is_some()
+				{
+					applied.push(finding);
 				}
 			}
 			Kind::Misplaced { key } => {
@@ -971,6 +973,7 @@ fn apply(path: &Path, findings: &[Finding]) -> Result<()> {
 				deps.as_table_like_mut()
 					.with_context(|| format!("{}: `{name}` is not a table", path.display()))?
 					.insert(key, value);
+				applied.push(finding);
 			}
 			_ => {}
 		}
@@ -984,7 +987,7 @@ fn apply(path: &Path, findings: &[Finding]) -> Result<()> {
 	if output != original {
 		fs::write(path, output).with_context(|| format!("writing {}", path.display()))?;
 	}
-	Ok(())
+	Ok(applied)
 }
 
 /// The dependency table `path` names, if the document has it.

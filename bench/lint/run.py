@@ -31,7 +31,8 @@ def run(args, cwd):
 
 def verdicts(vango, shear, sort, root, dirs, sort_skip):
     ours = run([vango, "lint", *dirs], root)
-    if ours.returncode not in (0, 1):
+    # A finding exits 1, as an error does, but only an error prints `error:`.
+    if ours.returncode not in (0, 1) or "error:" in ours.stderr:
         raise SystemExit(f"vango lint failed in {root}:\n{ours.stderr}")
     our_shear = sorted(set(VANGO_SHEAR.findall(ours.stdout)))
     our_sort = "is not sorted" in ours.stdout
@@ -75,9 +76,14 @@ def main():
                 text = edit["write"]
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text)
-        lock = root / "Cargo.lock"
-        saved_lock = lock.read_text()
+        locks = {root / d / "Cargo.lock": (root / d / "Cargo.lock").read_text() for d in case["dirs"]}
         try:
+            # Lock what the edits added, as a developer's next cargo command would: vango lint
+            # reads an added dependency's library name from its locked, unpacked package.
+            for d in case["dirs"]:
+                fetched = run(["cargo", "fetch", "--quiet"], root / d)
+                if fetched.returncode != 0:
+                    raise SystemExit(f"{case['name']}: cargo fetch failed in {d}:\n{fetched.stderr}")
             ours, theirs = verdicts(vango, shear, sort, root, case["dirs"], case.get("sort_skip", []))
         finally:
             for file, text in saved.items():
@@ -85,7 +91,8 @@ def main():
                     file.unlink()
                 else:
                     file.write_text(text)
-            lock.write_text(saved_lock)
+            for file, text in locks.items():
+                file.write_text(text)
         expected = case.get("differs")
         same = ours == theirs
         status = "same" if same else ("differs as expected" if expected else "MISMATCH")

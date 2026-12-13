@@ -430,7 +430,9 @@ fn a_misplaced_dependency_the_dev_table_also_declares_is_left_to_its_author() {
 	]);
 	let expected = ["Cargo.toml:7: Misplaced { key: \"tok\" }"];
 	assert_eq!(findings(dir.path(), false), expected);
-	assert_eq!(findings(dir.path(), true), expected);
+	let report = run_lint(dir.path(), true).unwrap();
+	assert_eq!(report.fixed, []);
+	assert_eq!(report.diagnostics.len(), 1);
 	assert_eq!(read(dir.path(), "Cargo.toml"), text);
 }
 

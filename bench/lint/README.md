@@ -2,6 +2,8 @@
 
 [run.py](run.py) checks `vango lint` (see [vango](../../vango/README.md#lint-manifests)) against cargo-shear and cargo-sort, which it replaced, on scratch copies of rust2 and moq, then times both sides as each repository's lint runs them. [cases.json](cases.json) lists each case: the clean workspaces, then one deliberate failure per kind of declaration (normal, dev, build, target-specific, aliased, optional, feature-named, test-only, unsorted) and the `#[path]`-mounted and transitive-pin cases.
 
+From the dev shell, whose `cargo` both sides run (the harness runs `cargo fetch` after each case's edits, as a developer's next cargo command would lock them):
+
 ```bash
 git archive <rust2-rev> | tar -x -C <rust2-copy>   # a rev whose manifests still carry cargo-shear's ignores
 git -C <moq> archive HEAD | tar -x -C <moq-copy>
