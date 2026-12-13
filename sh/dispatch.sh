@@ -27,20 +27,25 @@ if [[ "$action" != refused && ($# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (
 fi
 
 host=$(uname -sm)
-# Why this host can't run what NEED names, if it can't: a command on PATH, host=<uname -sm>,
-# env=<NAME>, a variable the dev shell sets to a path it fetched, or userns, the unprivileged user
-# and mount namespaces a Linux-only test enters, which Ubuntu's AppArmor denies by default.
+unset userns
+# Set reason in the caller so all three vango tests share one probe. Only a permission
+# denial prints a reason. A missing interpreter or any other probe error fails dispatch.
 refusal() {
+    reason=''
     if [[ "$1" == userns ]]; then
-        [[ "$host" != Linux* ]] || unshare --user --map-root-user --mount true 2>/dev/null ||
-            echo "needs unprivileged user namespaces, which this host denies"
+        if [[ "$host" == Linux* ]]; then
+            if [[ -z "${userns+set}" ]]; then
+                userns=$(python3 -I sh/userns.py)
+            fi
+            reason=$userns
+        fi
     elif [[ "$1" == host=* ]]; then
-        [[ "$host" == "${1#host=}" ]] || echo "runs only on ${1#host=}, not $host"
+        [[ "$host" == "${1#host=}" ]] || reason="runs only on ${1#host=}, not $host"
     elif [[ "$1" == env=* ]]; then
         local name=${1#env=}
-        [[ -n "${!name:-}" ]] || echo "needs \$$name, which is not set"
+        [[ -n "${!name:-}" ]] || reason="needs \$$name, which is not set"
     elif ! command -v "$1" >/dev/null; then
-        echo "needs $1, which is not on PATH"
+        reason="needs $1, which is not on PATH"
     fi
 }
 
@@ -50,7 +55,7 @@ if [[ "$action" == refused ]]; then
     while read -r line; do
         eval "set -- ${line#needs }"
         [[ "$1" == "$base:"* ]] || continue
-        reason=$(refusal "$2")
+        refusal "$2"
         [[ -z "$reason" ]] || printf '%s\t%s\n' "${1#"$base:"}" "$reason"
     done < <(grep '^needs ' "${BASH_SOURCE[0]}")
     exit
@@ -82,7 +87,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
     # `std.hpp`, `runtime/std.py`, `types.kt`, `module.modulemap`, `go/std/`), whose versions it
@@ -95,7 +100,7 @@ declare -A scope=(
     # an edit anywhere in xtask selects each: cargo reads every source of the one crate.
     [release]="^(release/|xtask/|$stable)"
     # The build cache and daemon, on the stable workspace.
-    [vango]="^(vango/|xtask/|$stable)"
+    [vango]="^(sh/userns\.py$|vango/|xtask/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
@@ -492,7 +497,7 @@ for item in "${declared[@]}"; do
     [[ " ${phases[*]} " == *" $phase "* ]] || continue
     for module in "${selected[@]}"; do
         if [[ "$fn" == "${phase}_$module" || "$fn" == "${phase}_${module}_"* ]] && wanted "$item"; then
-            reason=$(refusal "${need[$item]}")
+            refusal "${need[$item]}"
             [[ -z "$reason" ]] || refused[$item]=$reason
         fi
     done
