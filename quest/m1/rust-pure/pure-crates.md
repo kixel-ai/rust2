@@ -16,7 +16,7 @@ Implementation:
 - **Driver and CLI (`nightly/driver/pure/`):**
   - Mirror `nightly/driver/lite/`'s Cargo-wrapper UX (`just driver pure -- -p <pkg>`, `nix run github:kixel-ai/rust2#pure`), building workspace dependencies against `rust2-driver`'s MIR sysroot (`-Zalways-encode-mir`) in `target/rust2-pure` so `std`/`core`/`alloc` and dependency bodies are inspectable.
   - Set `--cfg rust_pure` so crates can declare `check-cfg = ["cfg(rust_pure)"]` in `[lints.rust]` and keep stable `cargo check` warning-free.
-  - Support crate-wide purity mode (`--deny-impure`, enabled by default when no narrower check flag is selected) checking all public roots (or binary `main`) of selected workspace crates, plus item-level `#[cfg_attr(rust_pure, rust_pure::pure)]` on functions/modules/impls in otherwise impure crates.
+  - Support crate-wide purity mode (`--deny-impure`, enabled by default when no narrower check flag is selected) checking all public roots (or binary `main`) of selected workspace crates, plus `--annotated-only` (require at least one annotated root across the selection) for item-level `#[cfg_attr(rust_pure, rust_pure::pure)]` on functions/modules/impls in otherwise impure crates.
 - **Import-driven MIR reachability purity walker:**
   - Build on the shared `rust2-driver-launch` / MIR sysroot plumbing and shared parameterized whole-program monomorphized MIR reachability walker (`mir_body` + trait/`dyn`/closure/vtable/drop-glue/static expansion; handle dynamic dispatch conservatively by collecting concrete impls in scope or refusing unresolvable foreign trait objects with a span) rather than duplicating driver setup or `nightly/driver/src/reach.rs`'s traversal.
   - Classify leaf boundaries strictly by foreign `extern` imports / intrinsics / `asm!` (as `nightly/extract/src/wasm.rs:12-13` does: *"the imports, not a list of std's paths, decide"*):
@@ -30,6 +30,6 @@ Implementation:
 
 ## Waiting
 
-- Maintainer: How should a mixed crate select only items marked `#[cfg_attr(rust_pure, rust_pure::pure)]`? The default checks every public root, so an unrelated public I/O function would fail it. The quest calls for a narrower flag but leaves its public interface open.
-  - Add `--annotated-only` (Recommended) - Keep the default and `--deny-impure` crate-wide. Require at least one annotated root across the selection so a missing annotation cannot silently pass.
-  - Add `--annotated-only` and allow empty selections - Easier to run over workspaces that have not opted in yet, but a successful run may check nothing.
+- Maintainer: Should purity stop at Rust's panic runtime? On the pinned nightly, `Vec::with_capacity` can reach `alloc::raw_vec::capacity_overflow`, then `core::panicking::panic_fmt` calls the foreign `panic_impl` lang item. The standard handler can write to stderr or invoke a user hook. The quest requires both passing Vec and refusing every reachable foreign I/O path.
+  - Stop at the panic runtime (Recommended) - Check argument evaluation and explicit I/O before the panic, exclude panic handling and hooks from the purity guarantee, and leave rejecting panic paths to the separate no-panic quest.
+  - Include panic handling - Refuse Vec and other operations when their panic paths can reach I/O, narrowing the required passing cases to proven panic-free uses.
