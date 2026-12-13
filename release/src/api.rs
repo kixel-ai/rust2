@@ -252,7 +252,9 @@ fn semver_checks(baseline: &Path, current: &Path) -> Result<(Vec<Finding>, Vec<F
 	let types = lint_types();
 	let (stdout, stderr) = (Captured::default(), Captured::default());
 	let mut config = GlobalConfig::new();
+	// Failed lints print at the error level, which an unset level hides.
 	config
+		.set_log_level(Some(log::Level::Error))
 		.set_stdout(Box::new(stdout.clone()))
 		.set_stderr(Box::new(stderr.clone()))
 		.set_color_choice(false);

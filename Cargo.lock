@@ -912,7 +912,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3008,7 +3008,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3258,6 +3258,7 @@ dependencies = [
  "anyhow",
  "cargo-semver-checks",
  "flate2",
+ "log",
  "semver",
  "serde",
  "serde_json",
@@ -3354,7 +3355,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3413,7 +3414,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3862,7 +3863,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4144,9 +4145,9 @@ dependencies = [
 
 [[package]]
 name = "trustfall-rustdoc-adapter"
-version = "57.1.0"
+version = "57.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61a48f46a8ee5b56fe9edf4f539d6eaa4fbbb0aa13da78e80366b5fac7a16009"
+checksum = "0dd2b6447481fde3ff84e57c314828ab27f11f901c127feb6803de1b951ae440"
 dependencies = [
  "cargo_metadata",
  "cargo_toml",
@@ -4159,9 +4160,9 @@ dependencies = [
 
 [[package]]
 name = "trustfall-rustdoc-adapter"
-version = "60.0.0"
+version = "60.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "557031fcc0a5f7ac758f3d728a8f475460bc62c660f369b2f3d4cf3ab8f47b7f"
+checksum = "c2f73fd88ef90e518165eef02b1723a1a8278511c712cd40de77dd4784f1ad19"
 dependencies = [
  "cargo_metadata",
  "cargo_toml",
@@ -4227,8 +4228,8 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "trustfall",
- "trustfall-rustdoc-adapter 57.1.0",
- "trustfall-rustdoc-adapter 60.0.0",
+ "trustfall-rustdoc-adapter 57.1.2",
+ "trustfall-rustdoc-adapter 60.0.2",
  "trustfall-rustdoc-adapter 61.0.4",
  "trustfall_core",
 ]
@@ -4649,7 +4650,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
