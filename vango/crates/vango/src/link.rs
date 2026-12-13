@@ -1099,7 +1099,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		removed: &[],
 	};
 	let stamp = layout.stamp(&format!("link-{name}"));
-	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
+	if Stamp::fresh(context, &stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
 		return Ok((exe, Origin::Fresh));
 	}
 	let reason = match context.cache.fetch(key, &inputs, deps)? {
