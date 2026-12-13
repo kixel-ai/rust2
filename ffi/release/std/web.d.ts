@@ -244,16 +244,18 @@ export interface Lender {
 	at(lent: unknown, b: Bytes, i: number): number;
 	/** A copy of the buffer's bytes from `from` up to `to`, in bounds, `from` no more than `to`. */
 	slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** An independent owner of the same buffer. */
+	clone(lent: unknown, b: Bytes): Bytes;
 	/** Free the buffer: its `Bytes` is disposed, and no call holds it. */
 	free(lent: unknown, b: Bytes): void;
 }
 /**
-* Bytes a call returns. `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and
-* passed to a call into the library that returned them, they cross with no copy, and into
-* another export's web or Node library, as a copy. Past a length the binding picks, they
-* are Rust's own buffer, lent in place, which disposing
-* frees, as `using` does, or else the garbage collector; up to it, a copy, which reads and
-* disposes the same. A read after disposing throws. No view of Rust's buffer reaches a
+* Immutable bytes made by `bytes(data)` or returned by Rust, including inside values.
+* `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and `clone()` shares the
+* bytes with an independent lifetime. A lend passes back to the same library without a
+* copy. Short buffers, callbacks' borrows, and transfers between libraries use copies.
+* Dispose with `using` or leave cleanup to the collector. A read after disposing throws.
+* No view of Rust's buffer reaches a
 * caller: it would outlive the buffer, and write what other owners of the bytes read.
 */
 export declare class Bytes {
@@ -265,11 +267,15 @@ export declare class Bytes {
 	at(index: number): number | undefined;
 	/** A copy of the bytes from `start` up to `end`, as `Uint8Array`'s `slice`. */
 	slice(start?: number, end?: number): Uint8Array<ArrayBuffer>;
+	/** Share the same immutable bytes with an independently disposable owner. */
+	clone(): Bytes;
 	/** Each byte in turn, each read as `at` reads it. */
 	[Symbol.iterator](): IterableIterator<number>;
 	/** Free Rust's buffer, once no call views it; again, it does nothing. */
 	[Symbol.dispose](): void;
 }
+/** Make immutable bytes from a copy of `data`. */
+export declare function bytes(data: Uint8Array): Bytes;
 /** A binding runtime's only: `length` bytes of Rust's buffer `lender` lends, keeping `lent` of it. */
 export declare function bytesFromLender(lender: Lender, lent: unknown, length: number): Bytes;
 /** A binding runtime's only: bytes copied out of Rust's buffer, `copy`, a view no other holds. */

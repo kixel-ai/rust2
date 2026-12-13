@@ -44,6 +44,7 @@ data class CancellationError(@get:kotlin.jvm.JvmName("getCode") val code: kotlin
 	companion object {}
 }
 data class Packet(@get:kotlin.jvm.JvmName("getSeq") val seq: kotlin.UInt, val payload: rust2.std.Bytes) {
+	fun advance(): api.Packet
 	companion object {}
 }
 data class Hasher(@get:kotlin.jvm.JvmName("getSeed") val seed: kotlin.UByte) {
@@ -250,6 +251,7 @@ class Loose internal constructor() {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.UInt, tag: kotlin.UInt): api.Loose
 	}
 }
+data class ByteFields(val payload: rust2.std.Bytes, val extra: rust2.std.Bytes?, val parts: kotlin.collections.List<rust2.std.Bytes>, val item: api.ByteItem)
 data class PairSizeU8(val left: api.Size, @get:kotlin.jvm.JvmName("getRight") val right: kotlin.UByte) {
 	fun debug(): kotlin.String
 	fun swap(): api.PairU8Size
@@ -625,6 +627,10 @@ sealed class Badging {
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badging
 	}
+}
+sealed class ByteItem {
+	data object Empty : ByteItem()
+	data class Data(val _0: rust2.std.Bytes) : ByteItem()
 }
 sealed class Labelled {
 	data class Tagged(@get:kotlin.jvm.JvmName("getTag") val tag: kotlin.UInt) : Labelled() {
@@ -2026,6 +2032,10 @@ suspend fun localAfter(): api.Local
 fun watch(gauge: api.Gauge, watch: (api.Gauge) -> kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("tokenBytes") fun tokenBytes(id: kotlin.UInt, len: kotlin.UInt): rust2.std.Bytes
 @kotlin.jvm.JvmName("tokenSlice") fun tokenSlice(id: kotlin.UInt, len: kotlin.UInt, of: kotlin.UInt): rust2.std.Bytes
+fun byteFields(full: kotlin.Boolean): api.ByteFields
+@kotlin.jvm.JvmName("checkFields-kotlin") fun checkFields(value: api.ByteFields, borrowed: api.ByteFields, batch: kotlin.collections.List<api.ByteFields>, slice: kotlin.collections.List<api.ByteFields>): rust2.std.USize
+@kotlin.jvm.JvmName("readField-kotlin") fun readField(read: (rust2.std.Bytes, rust2.std.Option<rust2.std.Bytes>?) -> rust2.std.USize): rust2.std.USize
+@kotlin.jvm.JvmName("returnPacket-kotlin") suspend fun returnPacket(make: suspend () -> api.Packet): rust2.std.USize
 fun nextPacket(packet: api.Packet): api.Packet
 @kotlin.jvm.Throws(StringException::class) fun fingerprint(hex: rust2.std.Str): ArrayU8x4
 fun dropped(): kotlin.UInt

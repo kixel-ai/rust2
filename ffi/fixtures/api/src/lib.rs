@@ -3742,6 +3742,74 @@ pub struct Packet {
 	pub payload: Bytes,
 }
 
+impl Packet {
+	/// Change a record whose old payload the caller still holds.
+	pub fn advance(&mut self) {
+		self.seq += 1;
+	}
+}
+
+/// Each position in a value that can carry an immutable buffer.
+#[derive(Clone)]
+pub struct ByteFields {
+	pub payload: Bytes,
+	pub extra: Option<Bytes>,
+	pub parts: Vec<Bytes>,
+	pub item: ByteItem,
+}
+
+/// Bytes in a tagged union.
+#[derive(Clone)]
+pub enum ByteItem {
+	Empty,
+	Data(Bytes),
+}
+
+static FIELD: [u8; 128] = [37; 128];
+
+/// A full lend or a short copy, all from the same allocation.
+pub fn byte_fields(full: bool) -> ByteFields {
+	let payload = Bytes::from_static(if full { &FIELD } else { &FIELD[..16] });
+	ByteFields {
+		payload: payload.clone(),
+		extra: Some(payload.clone()),
+		parts: vec![payload.clone()],
+		item: ByteItem::Data(payload),
+	}
+}
+
+/// Check the buffer identities Rust gave the caller, including items behind list pointers.
+pub fn check_fields(value: ByteFields, borrowed: &ByteFields, batch: Vec<ByteFields>, slice: &[ByteFields]) -> usize {
+	let mut total = 0;
+	for fields in [&value, borrowed, &batch[0], &slice[0]] {
+		let ByteItem::Data(item) = &fields.item else {
+			panic!("missing bytes")
+		};
+		for bytes in [&fields.payload, fields.extra.as_ref().unwrap(), &fields.parts[0], item] {
+			assert_eq!(bytes.as_ref(), &FIELD[..bytes.len()]);
+			if bytes.len() == FIELD.len() {
+				assert_eq!(bytes.as_ptr(), FIELD.as_ptr(), "a lent field was copied");
+			}
+			total += bytes.len();
+		}
+	}
+	total
+}
+
+/// Rust lends both buffers only during the call, including the one inside two options.
+pub fn read_field(read: impl FnOnce(Bytes, Option<Option<Bytes>>) -> usize) -> usize {
+	read(Bytes::from_static(&FIELD), Some(Some(Bytes::copy_from_slice(&FIELD))))
+}
+
+/// Check the packet a foreign future gives Rust, after its producer has returned.
+pub async fn return_packet(make: impl Future<Output = Packet> + Send) -> usize {
+	let packet = make.await;
+	if packet.payload.len() == FIELD.len() {
+		assert_eq!(packet.payload.as_ptr(), FIELD.as_ptr(), "a future copied a lend");
+	}
+	packet.payload.len() + usize::from(packet.payload[0])
+}
+
 /// The packet after `packet`, which carries its payload on.
 pub fn next_packet(packet: Packet) -> Packet {
 	Packet {
