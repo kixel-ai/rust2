@@ -1033,6 +1033,17 @@ def outputs():
 		print(f"chunked {await api.chunked(value(bytes([255, 0])))}")
 		print(f"spanned {await api.spanned(value(range(3, 7)))}")
 		print(f"gauged {await api.gauged(value(api.NeedleF32(level=3.25)))}")
+		def packet(seq):
+			return api.Packet(seq, b"ab")
+
+		def batch(seq):
+			return api.PacketBatch(packet(seq), [api.Str("a"), api.Str("bc")], array.array("H", [1, 2, 3]))
+
+		def fail(_):
+			raise api.StringException(api.Str("oops"))
+
+		print(f"packet {api.call_packet(lambda: packet(1))}")
+		print(f"batch {api.call_batch(batch)} {api.call_batch(lambda _: None)} {api.call_batch(fail)}")
 
 	asyncio.run(run())
 

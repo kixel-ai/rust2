@@ -780,13 +780,14 @@ fn api_c() {
 			"api_is_family: the variant is not on this library's target",
 		),
 		("zero", "api_next_hop: a NonZero is zero"),
+		("unset closure", "api_call_packet: a closure set no output"),
 		("unset", "api_widened_start: a future's ready poll set no output"),
-		("set twice", "api_u32_slot_set: a future's slot is set twice"),
+		("set twice", "api_u32_slot_set: an output slot is set twice"),
 		(
 			"pending set",
 			"api_widened_start: a future's pending poll set an output",
 		),
-		("null slot", "api_u32_slot_set: a future's slot is null"),
+		("null slot", "api_u32_slot_set: an output slot is null"),
 	] {
 		let output = native_case(&exe, Some(case), false);
 		failed(&output, case);
@@ -3926,7 +3927,11 @@ const WEB_CASES: [&str; 9] = [
 ];
 
 /// The cases of `tests/api.ts` that break a contract, each failing with its message.
-const WEB_BROKEN: [(&str, &str); 9] = [
+const WEB_BROKEN: [(&str, &str); 10] = [
+	(
+		"broken batch",
+		"a closure: a call into JavaScript threw RangeError: after lowering the payload",
+	),
 	("moved", "Counter.get: a handle's value was moved out"),
 	("boxed moved", "Node.sum: a handle's value was moved out"),
 	("lent kept", "Counter is closed"),
