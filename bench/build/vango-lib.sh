@@ -58,9 +58,14 @@ start() {
     die "vangod $name exited"
 }
 
+# Usage: counted <label>; the retired instructions measure counted for that run, summed over core types.
+counted() {
+    awk -F, '$3 ~ /instructions/ { sum += $1 } END { print sum + 0 }' "$scratch/$1.perf"
+}
+
 # Usage: measure <label> <command>...; appends a row to the report.
 measure() {
-    local label=$1 json=$scratch/$1.json log=$scratch/$1.log counts=$scratch/$1.perf before after instructions
+    local label=$1 json=$scratch/$1.json log=$scratch/$1.log before after instructions
     shift
     before=$(daemon_cpu)
     sync
@@ -68,10 +73,10 @@ measure() {
     # so on a hybrid CPU it misses every instruction an efficiency core ran, where perf stat lists each core
     # type's; `--no-scale` keeps it from extrapolating each type's count to the whole run.
     hyperfine --style none --runs 1 --export-json "$json" --output "$log" --shell none \
-        "perf stat --no-scale -x, -e instructions:u -o $(printf '%q' "$counts") -- bash -c $(printf '%q' "cd $(printf '%q' "$src") && { $(printf '%q ' "$@"); } 2>&1")" ||
+        "perf stat --no-scale -x, -e instructions:u -o $(printf '%q' "$scratch/$label.perf") -- bash -c $(printf '%q' "cd $(printf '%q' "$src") && { $(printf '%q ' "$@"); } 2>&1")" ||
         { tail -40 "$log" >&2 && die "$label failed"; }
     after=$(daemon_cpu)
-    instructions=$(awk -F, '$3 ~ /instructions/ { sum += $1 } END { print sum + 0 }' "$counts")
+    instructions=$(counted "$label")
     jq -r --arg label "$label" --arg daemon "$(((after - before) * 100 / ticks))" --argjson instructions "$instructions" \
         '.results[0].measurements[0]
         | "| \($label) | \(if $instructions == 0 then "n/a" else $instructions / 1e9 | round end)"

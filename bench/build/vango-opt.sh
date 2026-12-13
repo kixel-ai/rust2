@@ -129,8 +129,10 @@ outcomes() {
 
 # Usage: instructions <label>; the run's retired instructions, in billions.
 instructions() {
-    jq -re '.results[0].measurements[0].instructions.value // error("no instruction counters on this host")
-        | . / 1e9 | round' "$scratch/$1.json"
+    local count
+    count=$(counted "$1")
+    ((count)) || die "no instruction counters on this host"
+    echo $(((count + 500000000) / 1000000000))
 }
 
 run_corpus() {
