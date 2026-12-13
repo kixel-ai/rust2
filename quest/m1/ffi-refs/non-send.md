@@ -4,7 +4,7 @@
 
 C's `<fn>_ref` twins take and return borrows of objects that are not `Send`, through `_homed` twins that run on the value's home thread as the legacy `_homed` functions do, so `refable` no longer requires `Send`. Each is differentially tested against native Rust in `ffi/fixtures/api`, including a use on another thread failing as the legacy forms' does.
 
-Non-goals: any non-C binding's surface (each migrates in [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md)), and the `Sync`-root alias race ([sync-root-aliases](/quest/m1/ffi-refs/sync-root-aliases.md)).
+Non-goals: any non-C binding's surface (each migrates in [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md)).
 
 ## Plan
 
