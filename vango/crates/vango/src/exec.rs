@@ -1109,7 +1109,8 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 		if unit.mode != Mode::Build {
 			continue;
 		}
-		let dest = &context.layouts.get(unit.kind).dest;
+		let layout = context.layouts.get(unit.kind);
+		let dest = &layout.dest;
 		let dir = if unit.target.kind.contains(&TargetKind::Example) {
 			dest.join("examples")
 		} else {
@@ -1125,7 +1126,7 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 		}
 		let name = crate_name(unit);
 		let package = session.workspace.package(&unit.package);
-		let out = (context.layouts.get(unit.kind)).out_dir(
+		let out = layout.out_dir(
 			unit,
 			&package.name,
 			&context.metas[*root],
@@ -1142,7 +1143,8 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 			// `dylib` on wasm, and the linker may write no import or export file.
 			for (prefix, suffix) in platform.lib_files(*crate_type) {
 				if let Some(from) = output(prefix, suffix) {
-					copies.push((from.clone(), format!("{prefix}{name}{suffix}")));
+					let source = splice::archive(layout, built[*root].origin, from);
+					copies.push((source, format!("{prefix}{name}{suffix}")));
 				}
 			}
 		}

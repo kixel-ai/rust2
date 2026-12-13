@@ -623,7 +623,7 @@ pub fn doctest(
 	}
 	for dep in deps {
 		if let Some(name) = dep.extern_name {
-			let file = crate::splice::doctest_extern(layouts, dep, extern_file(dep)?);
+			let file = crate::splice::archive(layouts.get(dep.unit.kind), dep.built.origin, extern_file(dep)?);
 			args.extend(["--extern".into(), format!("{name}={}", utf8(&mapped(&file))?)]);
 		}
 	}
