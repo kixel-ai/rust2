@@ -297,8 +297,19 @@ pub struct Twin {
 	pub receiver: Option<usize>,
 	/// What each parameter that crosses as a `std_ref` borrows, by its place.
 	pub params: Vec<Option<Lent>>,
-	/// What it returns as a `std_ref`, and whether that is a `&mut`.
-	pub returns: Option<(crate::ir::Mutability, Lent)>,
+	/// What it returns as a `std_ref`, if it does.
+	pub returns: Option<Back>,
+}
+
+/// A borrow a `_ref` twin returns as a `std_ref`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Back {
+	/// Whether it is a `&mut`.
+	pub m: crate::ir::Mutability,
+	pub lent: Lent,
+	/// Whether it is an `Option` of the borrow, a `std_ref` whose null `ptr` is `None`, as a
+	/// null pointer is in an `Option` of a buffer or a handle.
+	pub optional: bool,
 }
 
 /// The C side of an exported function.
@@ -2050,7 +2061,11 @@ impl<'a> Abi<'a> {
 				crate::ir::Arg::Unpassed => false,
 				crate::ir::Arg::Static => true,
 			});
-		let returns = match &function.ok {
+		let (borrow, optional) = match &function.ok {
+			Type::Option(inner) => (&**inner, true),
+			ok => (ok, false),
+		};
+		let returns = match borrow {
 			Type::Ref(m, inner) if lent => match **inner {
 				Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
 				Type::Str | Type::Slice if !function.lenders.contains(&crate::ir::Arg::Static) => {
@@ -2059,7 +2074,8 @@ impl<'a> Abi<'a> {
 				_ => None,
 			},
 			_ => None,
-		};
+		}
+		.map(|(m, lent)| Back { m, lent, optional });
 		if returns.is_none() {
 			params
 				.iter_mut()
@@ -2090,7 +2106,7 @@ impl<'a> Abi<'a> {
 			call.params[at].1 = ref_ty(&param.ty);
 		}
 		if returns.is_some() {
-			let ty = ref_ty(&function.ok);
+			let ty = ref_ty(borrow);
 			match function.err {
 				Some(_) => {
 					let out = (call.params.iter_mut())

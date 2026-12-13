@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xabd6d2f1a5d2bc5eULL)
+#define API_CONTRACT ((uint64_t)0x4dafc765462c6b0dULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -84,6 +84,7 @@ typedef struct api_Handle api_Handle;
 typedef struct api_Holder api_Holder;
 typedef struct api_Tag api_Tag;
 typedef struct api_Shelf api_Shelf;
+typedef struct api_Leaf api_Leaf;
 typedef struct api_Satchel api_Satchel;
 typedef struct api_Area api_Area;
 typedef struct api_Counter api_Counter;
@@ -2264,6 +2265,7 @@ std_ref api_Folio_hasp_get_ref(std_ref self, std_status *status);
 void api_Folio_hasp_set(api_Folio *self, api_Hasp *value, std_status *status);
 void api_Folio_hasp_set_ref(std_ref self, api_Hasp *value, std_status *status);
 API_MUST_USE api_Hasp *api_Folio_dock_get(const api_Folio *self, std_status *status);
+std_ref api_Folio_dock_get_ref(std_ref self, std_status *status);
 API_MUST_USE api_Folio *api_Folio_new(uint16_t page, std_buf title);
 uint8_t api_Folio_seed(const api_Folio *self, std_status *status);
 uint8_t api_Folio_seed_ref(std_ref self, std_status *status);
@@ -2663,8 +2665,25 @@ API_MUST_USE api_Book *api_Shelf_book_mut(api_Shelf *self, uint32_t at, std_stat
 std_ref api_Shelf_book_mut_ref(std_ref self, uint32_t at, std_status *status);
 API_MUST_USE std_buf api_Shelf_label(const api_Shelf *self, std_status *status);
 std_str_ref api_Shelf_label_ref(std_ref self, std_status *status);
+API_MUST_USE api_Book *api_Shelf_find(const api_Shelf *self, std_buf title, std_status *status);
+std_ref api_Shelf_find_ref(std_ref self, std_buf title, std_status *status);
+API_MUST_USE std_buf api_Shelf_first_title(const api_Shelf *self, std_status *status);
+std_str_ref api_Shelf_first_title_ref(std_ref self, std_status *status);
+API_MUST_USE std_buf api_Shelf_tuck(const api_Shelf *self, api_Leaf *first, api_Leaf *second, std_status *status);
+std_str_ref api_Shelf_tuck_ref(std_ref self, api_Leaf *first, api_Leaf *second, std_status *status);
 API_MUST_USE api_Book *api_Shelf_titled(const api_Shelf *self, std_buf title, std_status *status);
 std_ref api_Shelf_titled_ref(std_ref self, std_str_ref title, std_status *status);
+void api_Leaf_free(api_Leaf *self);
+void api_Leaf_drop(api_Leaf *self, std_status *status);
+static inline std_ref api_Leaf_as_ref(const api_Leaf *self) {
+	std_ref borrowed = { self, 0, NULL, 0 };
+	return borrowed;
+}
+static inline std_ref api_Leaf_as_mut(api_Leaf *self) {
+	std_ref borrowed = { self, 0, NULL, 1 };
+	return borrowed;
+}
+API_MUST_USE api_Leaf *api_Leaf_new(std_buf name);
 void api_Satchel_free(api_Satchel *self);
 void api_Satchel_drop(api_Satchel *self, std_status *status);
 static inline std_ref api_Satchel_as_ref(const api_Satchel *self) {
@@ -2795,6 +2814,7 @@ std_ref api_Meters_last_get_ref(std_ref self, std_status *status);
 void api_Meters_last_set(api_Meters *self, api_Meter *value, std_status *status);
 void api_Meters_last_set_ref(std_ref self, api_Meter *value, std_status *status);
 API_MUST_USE api_Meter *api_Meters_spare_get(const api_Meters *self, std_status *status);
+std_ref api_Meters_spare_get_ref(std_ref self, std_status *status);
 void api_Meters_spare_set(api_Meters *self, api_Meter *value, std_status *status);
 void api_Meters_spare_set_ref(std_ref self, api_Meter *value, std_status *status);
 API_MUST_USE api_Meters *api_Meters_new(void);
@@ -2819,7 +2839,7 @@ void api_Registry_first_set(api_Registry *self, api_Counter *value, std_status *
 void api_Registry_first_set_ref(std_ref self, api_Counter *value, std_status *status);
 API_MUST_USE api_Registry *api_Registry_new(api_Counter *first, std_status *status);
 API_MUST_USE api_Counter *api_Registry_last(const api_Registry *self, std_status *status);
-API_MUST_USE api_Counter *api_Registry_last_ref(std_ref self, std_status *status);
+std_ref api_Registry_last_ref(std_ref self, std_status *status);
 void api_Registry_push(api_Registry *self, api_Counter *counter, std_status *status);
 void api_Registry_push_ref(std_ref self, api_Counter *counter, std_status *status);
 bool api_Registry_edit(api_Registry *self, bool (*edit)(void *data, api_Counter *), void *edit_data, std_status *status);
@@ -3051,6 +3071,7 @@ uint64_t api_Node_value_get_ref(std_ref self, std_status *status);
 void api_Node_value_set(api_Node *self, uint64_t value, std_status *status);
 void api_Node_value_set_ref(std_ref self, uint64_t value, std_status *status);
 API_MUST_USE api_Node *api_Node_next_get(const api_Node *self, std_status *status);
+std_ref api_Node_next_get_ref(std_ref self, std_status *status);
 void api_Node_next_set(api_Node *self, api_Node *value, std_status *status);
 void api_Node_next_set_ref(std_ref self, api_Node *value, std_status *status);
 API_MUST_USE api_Node *api_Node_new(uint64_t value, api_Node *next, std_status *status);
@@ -4295,6 +4316,7 @@ uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);
 API_MUST_USE api_Grid api_grid(uint32_t n);
 bool api_same_grid(api_Grid a, api_Grid b);
 API_MUST_USE api_vec_tuple_u32_u32 api_doubled_counts(api_vec_tuple_u32_u32 counts);
+API_MUST_USE std_buf api_fallen(void);
 API_MUST_USE std_buf api_interned_name(std_buf name);
 API_MUST_USE std_buf api_first_word(std_buf text);
 std_str_ref api_first_word_ref(std_str_ref text, std_status *status);
@@ -4302,6 +4324,8 @@ API_MUST_USE std_buf api_head(std_buf bytes, uint32_t n);
 std_ref api_head_ref(std_ref bytes, uint32_t n, std_status *status);
 API_MUST_USE api_Book *api_thicker(const api_Book *a, const api_Book *b, std_status *status);
 std_ref api_thicker_ref(std_ref a, std_ref b, std_status *status);
+API_MUST_USE api_Book *api_classic(void);
+std_ref api_classic_ref(std_status *status);
 API_MUST_USE api_Book *api_first_over(const api_Shelf *shelf, const api_Book *than, std_status *status);
 std_ref api_first_over_ref(std_ref shelf, std_ref than, std_status *status);
 uint64_t api_crowded(api_Reading reading, api_Stamp a, api_Stamp b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118);

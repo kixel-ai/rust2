@@ -338,7 +338,11 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 			return Some(format!("it borrows `{name}`, which crosses as no `std_ref`: {why}"));
 		}
 	}
-	if let Some(why) = unref(&function.ok) {
+	let returned = match &function.ok {
+		ir::Type::Option(inner) => inner,
+		ok => ok,
+	};
+	if let Some(why) = unref(returned) {
 		return Some(format!("what it returns crosses as no `std_ref`: {why}"));
 	}
 	Some("it has no `_ref` twin, which only a synchronous call on its caller's thread has".to_string())

@@ -502,8 +502,11 @@ in the [generation benchmark](../bench/generation/README.md).
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
   `Send` object handle as a `std_ref`, and each `&str` or `&[u8]` the return borrows too
   (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
-  and returns a borrow of such an object, a `str`, or a slice as one, lent from those
-  arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
+  and returns a borrow of such an object, a `str`, or a slice, or an `Option` of one, as one,
+  lent from those arguments its signature ties to the return, through explicit
+  `'long: 'short` bounds too, and from an object taking a lifetime the return names, whose
+  handle holds it; a null `ptr` is `None`. A `'static` borrow of an object names no lender,
+  so it outlives every value, as a field's `&'static` read through a getter does.
   A `str` crosses as a `std_str_ref`, a `std_ref` whose bytes are UTF-8, so C's types keep a
   `[u8]` borrow from passing as one; its `bytes` field is the same borrow as a `[u8]`.
   `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` `std_ref` of an owned
@@ -517,8 +520,8 @@ in the [generation benchmark](../bench/generation/README.md).
   `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free, and with
   `STD_STATUS_LENT` where a shared borrow, `<T>_as_ref`'s too, is used as `&mut`. A twin
   returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`
-  does, where the borrow is `'static`, naming none, or where a packed struct's getter reads an
-  unaligned field out into a temporary; a lent handle's twin exists only where it returns a
+  does, where a `str` or slice borrow is `'static`, naming none, or where a packed struct's
+  getter reads an unaligned field out into a temporary; a lent handle's twin exists only where it returns a
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has no legacy form, and every other binding refuses it with a
   source span, so it fails the whole export until every binding takes a `std_ref`.

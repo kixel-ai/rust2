@@ -871,16 +871,13 @@ typedef struct {future} {{
 					p = self.abi.prefix
 				));
 			}
-			if let Some((m, lent)) = twin.returns {
+			if let Some(abi::Back { m, lent, optional }) = twin.returns {
+				let text = || format!("text as a std_str_ref, whose bytes {}_ref_bytes copies,", self.abi.prefix);
 				let what = match lent {
 					abi::Lent::Object(i) => self.abi.object(i).to_string(),
 					abi::Lent::Bytes => match &function.ok {
-						Type::Ref(_, inner) if **inner == Type::Str => {
-							format!(
-								"text as a std_str_ref, whose bytes {}_ref_bytes copies,",
-								self.abi.prefix
-							)
-						}
+						Type::Option(ok) if ok.base() == &Type::Str => text(),
+						ok if ok.base() == &Type::Str => text(),
 						_ => format!("bytes, which {}_ref_bytes copies,", self.abi.prefix),
 					},
 				};
@@ -891,6 +888,9 @@ typedef struct {future} {{
 				docs.push_str(&format!(
 					" Returns {how} {what} lent from what it borrows: a later call through it fails with STD_STATUS_OUTLIVED once that moved on."
 				));
+				if optional {
+					docs.push_str(" A null ptr is None.");
+				}
 			}
 			self.out.push_str(&comment(&docs, ""));
 			// A returned `std_ref` owns nothing; any other return is the function's own.

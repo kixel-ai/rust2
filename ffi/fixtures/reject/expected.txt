@@ -199,7 +199,7 @@ reject/src/lib.rs:1829:1: rust2-ffi: cannot export fn `first_lone`: returned bor
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
 reject/src/lib.rs:1834:1: rust2-ffi: cannot export fn `named_lone`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
-reject/src/lib.rs:1840:1: rust2-ffi: cannot export fn `static_lone`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as its borrow is `'static`, which names no lender for a `std_ref` to check
+reject/src/lib.rs:1840:1: rust2-ffi: cannot export fn `static_lone`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
 reject/src/lib.rs:1845:1: rust2-ffi: cannot export fn `first_homebound`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as it borrows `a`, which crosses as no `std_ref`: `Homebound` is not Send
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
@@ -359,8 +359,8 @@ reject/src/lib.rs:791:1: rust2-ffi: cannot export fn `floats`: collection not bu
 	help: the collection must build from its items, which a `BTreeSet` or `BTreeMap` of a type without `Ord`, such as `f64`, cannot: key it by an ordered type, or take a `Vec<T>` and build the collection inside the facade
 reject/src/lib.rs:796:1: rust2-ffi: cannot export fn `zeros`: foreign type `std::iter::RepeatN`
 	help: use a type that maps, such as `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-reject/src/lib.rs:79:1: rust2-ffi: cannot export fn `first`: borrowed return that is not Clone `Opaque`
-	help: return an owned value or a `Clone` type, since a borrowed return crosses as a clone
+reject/src/lib.rs:79:1: rust2-ffi: cannot export fn `first`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
 reject/src/lib.rs:801:1: rust2-ffi: cannot export fn `successes`: foreign type `std::iter::Flatten`
 	help: use a type that maps, such as `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 reject/src/lib.rs:821:1: rust2-ffi: cannot export fn `allocated`: foreign type `std::vec::IntoIter`

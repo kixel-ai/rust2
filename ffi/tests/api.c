@@ -609,6 +609,34 @@ static int refs(void) {
 	printf("dock %s %s\n", docked ? "true" : "false", api_Hasp_set_ref(dock, &status) ? "true" : "false");
 	failed |= expect("a 'static borrow past the value it was read through", status, 0);
 
+	/* An Option of a borrow is a std_ref whose null ptr is None. */
+	std_ref found = api_Shelf_find_ref(api_Shelf_as_ref(shelf), str("dune"), &status);
+	std_ref missing = api_Shelf_find_ref(api_Shelf_as_ref(shelf), str("nope"), &status);
+	if (found.ptr == NULL || missing.ptr != NULL) {
+		fprintf(stderr, "find returns %p and %p\n", found.ptr, missing.ptr);
+		failed = 1;
+	} else {
+		printf("find Some(%u) None\n", api_Book_pages_ref(found, &status));
+	}
+	api_Shelf *empty = api_Shelf_new(str("empty"));
+	std_str_ref none = api_Shelf_first_title_ref(api_Shelf_as_ref(empty), &status);
+	std_str_ref some = api_Shelf_first_title_ref(api_Shelf_as_ref(shelf), &status);
+	if (some.bytes.ptr == NULL || none.bytes.ptr != NULL) {
+		fprintf(stderr, "first_title returns %p and %p\n", some.bytes.ptr, none.bytes.ptr);
+		failed = 1;
+	} else {
+		print_ref("first title Some(\"", some, "\") None\n");
+	}
+	api_Shelf_free(empty);
+	failed |= expect("an Option of a borrow", status, 0);
+
+	/* A call drops the values it takes in the order Rust's does. */
+	std_str_ref tucked =
+		api_Shelf_tuck_ref(api_Shelf_as_ref(shelf), api_Leaf_new(str("first")), api_Leaf_new(str("second")), &status);
+	print_ref("tucked ", tucked, " ");
+	print("", api_fallen(), "\n");
+	failed |= expect("a call dropping what it takes", status, 0);
+
 	status = 0;
 	api_Shelf_free(shelf);
 	DISCARD(api_Book_pages_ref(over, &status));

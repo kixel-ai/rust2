@@ -7168,6 +7168,23 @@ impl Shelf {
 		&self.label
 	}
 
+	/// The book titled `title`, if it holds one, lent from the shelf alone.
+	pub fn find(&self, title: &str) -> Option<&Book> {
+		self.books.iter().find(|book| book.title == title)
+	}
+
+	/// The title of its first book, if it holds any, lent from the shelf.
+	pub fn first_title(&self) -> Option<&str> {
+		self.books.first().map(|book| book.title.as_str())
+	}
+
+	/// Its label, lent from it, dropping `first` and `second`, which it takes, as Rust drops
+	/// a call's arguments.
+	pub fn tuck(&self, first: Leaf, second: Leaf) -> &str {
+		let _ = (&first, &second);
+		&self.label
+	}
+
 	/// The book titled `title`, or its first, lent from the shelf and the title alike, as
 	/// its signature names one lifetime for both.
 	pub fn titled<'a>(&'a self, title: &'a str) -> &'a Book {
@@ -7175,6 +7192,31 @@ impl Shelf {
 			.find(|book| book.title == title)
 			.unwrap_or(&self.books[0])
 	}
+}
+
+/// The names of the [`Leaf`]s dropped, in order, since this last read them.
+static FALLEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A leaf that notes its name as it drops, so the order a call drops its arguments in shows.
+pub struct Leaf {
+	name: String,
+}
+
+impl Leaf {
+	pub fn new(name: &str) -> Leaf {
+		Leaf { name: name.to_string() }
+	}
+}
+
+impl Drop for Leaf {
+	fn drop(&mut self) {
+		FALLEN.lock().unwrap_or_else(|e| e.into_inner()).push(self.name.clone());
+	}
+}
+
+/// The names of the leaves dropped since the last call, in the order they dropped.
+pub fn fallen() -> String {
+	std::mem::take(&mut *FALLEN.lock().unwrap_or_else(|e| e.into_inner())).join(" ")
 }
 
 /// `name` itself: its bound makes it live as long as the program, so a binding interns it,

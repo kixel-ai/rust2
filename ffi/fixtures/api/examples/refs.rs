@@ -1,7 +1,7 @@
 //! What C's `refs` case prints, natively: borrows each `_ref` function returns, used through
 //! other `_ref` functions, as Rust's borrow checker accepts them.
 
-use api::{Book, Folio, Shelf, classic, first_over, first_word, head, interned_name, thicker};
+use api::{Book, Folio, Leaf, Shelf, classic, fallen, first_over, first_word, head, interned_name, thicker};
 
 fn main() {
 	let mut shelf = Shelf::new("fiction");
@@ -43,4 +43,16 @@ fn main() {
 	let dock = folio.dock;
 	drop(folio);
 	println!("dock {} {}", dock.set(), dock.set());
+	println!(
+		"find {:?} {:?}",
+		shelf.find("dune").map(Book::pages),
+		shelf.find("nope").map(Book::pages)
+	);
+	println!(
+		"first title {:?} {:?}",
+		shelf.first_title(),
+		Shelf::new("empty").first_title()
+	);
+	let tucked = shelf.tuck(Leaf::new("first"), Leaf::new("second"));
+	println!("tucked {tucked} {}", fallen());
 }

@@ -3934,9 +3934,11 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("let {local} = {held};"), format!("&*{local}"))
 	}
 
-	/// The statements handing a twin's call's `result`, a borrow, to C as the `std_ref` its
-	/// lenders name: returned, or for a fallible call, written through `out`.
-	fn lent(&self, function: &Function, twin: &TwinAt, (m, lent): (Mutability, abi::Lent)) -> String {
+	/// The statements handing a twin's call's `result`, a borrow or an `Option` of one, to C
+	/// as the `std_ref` its lenders name, null for `None`: returned, or for a fallible call,
+	/// written through `out`.
+	fn lent(&self, function: &Function, twin: &TwinAt, back: abi::Back) -> String {
+		let abi::Back { m, lent, optional } = back;
 		let objects = &self.abi.api.objects;
 		let sync = |lent: abi::Lent| match lent {
 			abi::Lent::Object(i) => objects[i].sync,
@@ -3992,11 +3994,20 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			_ => format!("rt::Ref::new(p, n, &[{lends}])"),
 		};
 		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is.
-		let (carrier, made) = match &function.ok {
-			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", format!("rt::StrRef {{ bytes: {made} }}")),
-			_ => ("rt::Ref", made),
+		let borrow = match &function.ok {
+			Type::Option(inner) => inner,
+			ok => ok,
+		};
+		let text = |made: &str| format!("rt::StrRef {{ bytes: {made} }}");
+		let (carrier, made, none) = match borrow {
+			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", text(&made), text("rt::Ref::NONE")),
+			_ => ("rt::Ref", made, "rt::Ref::NONE".to_string()),
 		};
 		let made = format!("let n: usize = {len};\n\tlet p: *const ::std::ffi::c_void = {ptr};\n\t{made}");
+		let made = match optional {
+			true => format!("match v {{\n\t\tSome(v) => {{ {made} }}\n\t\tNone => {none},\n\t}}"),
+			false => made,
+		};
 		match &function.err {
 			None => format!("let v = result;\n\t{made}"),
 			Some(err) => {
@@ -4098,7 +4109,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 struct TwinAt {
 	receiver: Option<usize>,
 	params: Vec<Option<abi::Lent>>,
-	returns: Option<(Mutability, abi::Lent)>,
+	returns: Option<abi::Back>,
 }
 
 /// How a receiver borrows `self`.

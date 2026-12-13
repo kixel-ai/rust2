@@ -3232,8 +3232,19 @@ impl<'tcx> Collector<'_, 'tcx> {
 						// What it reads from a field it holds is lent from its receiver; what it
 						// reads through a reference the field holds is that reference's, which
 						// outlives the receiver, as every lifetime an object holds is `'static`.
+						// A reference the field holds is `'static` where its type says so, and
+						// otherwise lent from the receiver, whose lifetime the export names
+						// `'static` though it may be an exclusive lend's, given back as it drops.
+						let forever = matches!(
+							tcx.type_of(field.did).instantiate_identity().skip_norm_wip().kind(),
+							ty::Ref(region, ..) if region.is_static()
+						);
 						if borrows(&getter.ok) {
-							getter.lenders = vec![if assigned { Arg::Receiver } else { Arg::Static }];
+							getter.lenders = vec![if assigned || !forever {
+								Arg::Receiver
+							} else {
+								Arg::Static
+							}];
 						}
 						accessors.push(getter);
 					}
@@ -4213,32 +4224,37 @@ impl<'tcx> Collector<'_, 'tcx> {
 			collect = true;
 		}
 		// The arguments what it returns borrows from: those whose borrows outlive a lifetime it
-		// names, which rustc's region constraints relate, but `'static` and an instance's; and
-		// `'static` itself, for a borrow of `'static`, of a lifetime the export names `'static`,
-		// or of one no argument lends, which a caller may take as `'static`.
+		// names, which rustc's region constraints relate, but `'static` and an instance's.
+		let returned = match unbound.output().kind() {
+			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+			_ => unbound.output(),
+		};
+		// Each lifetime it names, and each outliving one, as rustc's region constraints relate
+		// them, but `'static`: with `erased`, an instance's too.
+		let outliving = |erased: bool| {
+			let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
+				.filter(|region| !region.is_static() && (erased || !matches!(region.kind(), ty::ReErased)))
+				.collect();
+			while let Some(&(long, _)) = (outlives.iter())
+				.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
+			{
+				outliving.push(long);
+			}
+			outliving
+		};
+		let arg = |n: usize| match (n, receiver.is_some()) {
+			(0, true) => Arg::Receiver,
+			(n, _) => (places.iter())
+				.find(|&&(at, _)| at == n)
+				.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
+		};
 		let mut lenders: Vec<Arg> = match future {
 			true => Vec::new(),
 			false => {
-				let returned = match unbound.output().kind() {
-					ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
-					_ => unbound.output(),
-				};
-				let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
-					.filter(|region| !region.is_static() && !matches!(region.kind(), ty::ReErased))
-					.collect();
-				while let Some(&(long, _)) = (outlives.iter())
-					.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
-				{
-					outliving.push(long);
-				}
+				let outliving = outliving(false);
 				(unbound.inputs().iter().enumerate())
 					.filter(|(_, input)| self.lifetimes(**input).1.iter().any(|r| outliving.contains(r)))
-					.map(|(n, _)| match (n, receiver.is_some()) {
-						(0, true) => Arg::Receiver,
-						(n, _) => (places.iter())
-							.find(|&&(at, _)| at == n)
-							.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
-					})
+					.map(|(n, _)| arg(n))
 					.collect()
 			}
 		};
@@ -4246,13 +4262,21 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// return's, as `other: &'b T` with `'b: 'a` does, would widen.
 		let lendable = lendable && lenders == [Arg::Receiver];
 		if !future {
-			let returned = match unbound.output().kind() {
-				ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
-				_ => unbound.output(),
-			};
+			// So does an object it takes that holds a lifetime it names: the export names that
+			// `'static`, but it may be an exclusive lend's, which the object's handle gives back
+			// as it drops, so what it returns is lent from that handle.
+			let outliving = outliving(true);
+			for (n, _) in (unbound.inputs().iter().enumerate())
+				.filter(|(_, input)| self.lifetimes(**input).0.iter().any(|r| outliving.contains(r)))
+			{
+				if !lenders.contains(&arg(n)) {
+					lenders.push(arg(n));
+				}
+			}
+			// And `'static`, which no argument lends: a borrow of `'static` itself, or of a
+			// lifetime nothing it takes names, which its caller may take as `'static`.
 			let lent = self.lifetimes(returned).1;
-			let forever = |r: &ty::Region<'tcx>| statics.contains(r) || matches!(r.kind(), ty::ReErased);
-			if lent.iter().any(forever) || (!lent.is_empty() && lenders.is_empty()) {
+			if lent.iter().any(|r| r.is_static()) || (!lent.is_empty() && lenders.is_empty()) {
 				lenders.push(Arg::Static);
 			}
 		}
@@ -7010,9 +7034,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 					Type::Bound(int(args.type_at(0)).ok_or_else(|| why("Bound", args.type_at(0).to_string()))?)
 				} else if tcx.is_diagnostic_item(sym::Option, did) {
 					// A parameter's optional borrow is lent as the parameter itself is: a null
-					// handle or buffer for `None`.
+					// handle or buffer for `None`; and a returned one as a bare one, which C's
+					// `_ref` twin returns as a `std_ref`, null for `None`.
 					let inner_pos = match (pos, args.type_at(0).kind()) {
-						(Pos::Param, ty::Ref(..)) => Pos::Param,
+						(Pos::Param | Pos::Return, ty::Ref(..)) => pos,
 						_ => pos.inner(),
 					};
 					let inner = self.ty(args.type_at(0), inner_pos)?;
