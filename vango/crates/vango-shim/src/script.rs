@@ -258,6 +258,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	};
 	let mut run = command(&real, &env);
 	run.env(cc::REPORT, &report);
+	crate::telemetry::executing();
 	let started = SystemTime::now();
 	let ran = run
 		.stdout(Stdio::piped())

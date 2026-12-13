@@ -27,7 +27,7 @@ pub enum Miss {
 #[derive(Clone, Copy, Debug)]
 pub enum Outcome {
 	Hit(Option<Source>),
-	Compiled(Miss),
+	Compiled(Option<Miss>),
 	Bypassed,
 	Failed,
 }
@@ -58,7 +58,11 @@ impl Summary {
 			Outcome::Hit(None) => self.incomplete = true,
 			Outcome::Compiled(reason) => {
 				self.compiled += 1;
-				*self.misses.entry(reason).or_default() += 1;
+				if let Some(reason) = reason {
+					*self.misses.entry(reason).or_default() += 1;
+				} else {
+					self.incomplete = true;
+				}
 			}
 			Outcome::Bypassed => self.bypassed += 1,
 			Outcome::Failed => self.failed += 1,

@@ -56,17 +56,34 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 	}
 }
 
+/// Only suppress known compiler queries. Some print modes, including link-args and
+/// native-static-libs, run the compiler and can write artifacts.
+fn query(args: &[OsString]) -> bool {
+	let mut args = args.iter();
+	while let Some(arg) = args.next() {
+		let Some(arg) = arg.to_str() else { continue };
+		if matches!(arg, "-V" | "-vV" | "--version" | "-h" | "--help") || rustc::split(arg, "--explain").is_some() {
+			return true;
+		}
+		if let Some(value) = rustc::split(arg, "--print") {
+			let value = value.or_else(|| args.next()?.to_str());
+			if let Some(mode) = value.and_then(|value| value.split('=').next())
+				&& !matches!(mode, "link-args" | "native-static-libs")
+			{
+				return true;
+			}
+		}
+	}
+	false
+}
+
 pub fn run(call: Call) -> ExitCode {
 	let build_out = env::var_os("OUT_DIR").map(PathBuf::from);
 	let unit = match Unit::plan(&call.args, build_out.as_deref()) {
 		Ok(unit) => unit,
 		Err(_) => {
 			// Cargo asks for the compiler version and target information before scheduling units.
-			if call.args.iter().filter_map(|arg| arg.to_str()).any(|arg| {
-				matches!(arg, "-V" | "-vV" | "--version" | "-h" | "--help")
-					|| rustc::split(arg, "--print").is_some()
-					|| rustc::split(arg, "--explain").is_some()
-			}) {
+			if query(&call.args) {
 				crate::telemetry::probe();
 			}
 			return replace(command(&call));
@@ -547,6 +564,7 @@ impl<'a> Session<'a> {
 				return None;
 			}
 		};
+		crate::telemetry::executing();
 		let compiled = match launch.run() {
 			Ok(compiled) => compiled,
 			Err(error) => {

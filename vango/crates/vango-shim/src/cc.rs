@@ -256,7 +256,8 @@ impl Plan {
 					.and_then(|ext| ext.to_str())
 					.is_some_and(|ext| SOURCES.contains(&ext))
 		};
-		if !args.iter().any(source)
+		// Verbose mode still compiles extensionless inputs, stdin and response files.
+		if args.iter().all(|arg| arg.starts_with('-') && arg != "-")
 			&& args
 				.iter()
 				.any(|arg| QUERIES.contains(&arg.as_str()) || arg.starts_with("-print-"))
@@ -862,6 +863,7 @@ impl Compile<'_> {
 				Listing::Stdout { prefix, asked }
 			}
 		};
+		crate::telemetry::executing();
 		let started = SystemTime::now();
 		let mut child = command
 			.stdout(Stdio::piped())

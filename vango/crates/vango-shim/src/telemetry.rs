@@ -48,10 +48,19 @@ pub fn incomplete() {
 /// Keep the most specific explanation across observations, namespaces and a producer wait.
 pub fn miss(reason: Miss) {
 	update(|attempt| {
-		attempt.outcome = Outcome::Compiled(match attempt.outcome {
-			Outcome::Compiled(previous) => previous.max(reason),
+		attempt.outcome = Outcome::Compiled(Some(match attempt.outcome {
+			Outcome::Compiled(Some(previous)) => previous.max(reason),
 			_ => reason,
-		});
+		}));
+	});
+}
+
+/// A failed lookup can leave the reason unknown even though we observe execution.
+pub fn executing() {
+	update(|attempt| {
+		if matches!(attempt.outcome, Outcome::Bypassed) {
+			attempt.outcome = Outcome::Compiled(None);
+		}
 	});
 }
 

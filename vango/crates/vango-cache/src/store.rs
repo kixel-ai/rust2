@@ -65,7 +65,7 @@ pub(crate) struct Lease {
 	scope: Scope,
 	key: Digest,
 	/// The tick that inserted the leased action, so a replacement under the same key never answers for it.
-	created: i64,
+	pub created: i64,
 	cpu_time: Duration,
 	outputs: usize,
 }
@@ -320,6 +320,11 @@ impl Store {
 	}
 
 	pub fn commit(&self, scope: Scope, staged: Staged) -> Result<CommitOutcome> {
+		Ok(self.commit_tracked(scope, staged)?.0)
+	}
+
+	/// The commit tick matches a lease's creation tick only if this commit inserted that record.
+	pub fn commit_tracked(&self, scope: Scope, staged: Staged) -> Result<(CommitOutcome, i64)> {
 		let metadata = fs::read(staged.dir.path().join(RECORD))?;
 		let result: ActionResult = serde_json::from_slice(&metadata)?;
 		let observation = result
@@ -487,10 +492,10 @@ impl Store {
 		tx.commit()?;
 		drop(state);
 		if present {
-			return Ok(CommitOutcome::AlreadyPresent);
+			return Ok((CommitOutcome::AlreadyPresent, used));
 		}
 		self.collect(self.limit)?;
-		Ok(CommitOutcome::Stored)
+		Ok((CommitOutcome::Stored, used))
 	}
 
 	fn install(&self, source: &Path, dest: &Path) -> Result<()> {

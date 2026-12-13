@@ -24,7 +24,10 @@ use crate::{
 	ActionResult, CommitOutcome, Digest, Endpoint, Error, Remote, Result, Status, Uploads,
 	ipc::{Access, Listener, Stream},
 	model::{FRAME, INLINE, RECENT_SETS},
-	protocol::{CHUNK, CLAIM, IDLE, Offer, QUEUE, Reply, Request, Restore, idle, receive_buffered, send, write_whole},
+	protocol::{
+		CHUNK, CLAIM, IDLE, Offer, QUEUE, REPLY_FRAME, Reply, Request, Restore, frame, idle, receive_buffered, send,
+		write_whole,
+	},
 	remote::{Fault, Gate, Link, Manifest, Outcome, Publication, RemoteCas, RemoteHit, UPLOADERS},
 	store::{Delivery, Lease, Scope, Store},
 };
@@ -396,21 +399,17 @@ impl Server {
 				let held = peer.socket.buffer().await?;
 				let store = self.store.clone();
 				let found = self.work(move || store.resolve(scope, key)).await?;
-				let (held, found, source) = match found {
-					Some(found) => (held, Some(found), crate::Source::Local),
+				let (held, found, imported) = match found {
+					Some(found) => (held, Some(found), None),
 					None => {
 						// A remote fetch waits on the network, so it holds none of this socket's buffers.
 						drop(held);
-						if !self.import(scope, key).await {
+						let Some(tick) = self.import(scope, key).await else {
 							return peer.send(Reply::Miss).await;
-						}
+						};
 						let held = peer.socket.buffer().await?;
 						let store = self.store.clone();
-						(
-							held,
-							self.work(move || store.pin(scope, key)).await?,
-							crate::Source::Remote,
-						)
+						(held, self.work(move || store.pin(scope, key)).await?, Some(tick))
 					}
 				};
 				let Some((lease, record)) = found else {
@@ -418,6 +417,12 @@ impl Server {
 				};
 				let record = raw(record)?;
 				peer.send(if provenance {
+					// A concurrent commit can win during the fetch, or replace an evicted import.
+					let source = if imported == Some(lease.created) {
+						crate::Source::Remote
+					} else {
+						crate::Source::Local
+					};
 					Reply::Located(source, record)
 				} else {
 					Reply::Hit(record)
@@ -673,15 +678,15 @@ impl Server {
 		upload.peer.send(Reply::Committed(outcome)).await
 	}
 
-	/// Fetch a local miss from the remote into the store, returning whether it is now cached. Any remote
+	/// Fetch a local miss from the remote into the store, returning its commit tick. Any remote
 	/// failure is a miss.
-	async fn import(&self, scope: Scope, key: Digest) -> bool {
-		let Some(link) = &self.link else { return false };
+	async fn import(&self, scope: Scope, key: Digest) -> Option<i64> {
+		let link = self.link.as_ref()?;
 		if !matches!(link.gate(), Gate::Open) {
-			return false;
+			return None;
 		}
 		let Ok(Ok(_restore)) = timeout(QUEUE, link.restores.clone().acquire_owned()).await else {
-			return false;
+			return None;
 		};
 		let fetched = match link.remote.get_action(scope.namespace, key).await {
 			Ok(Some(hit)) => {
@@ -689,23 +694,23 @@ impl Server {
 				link.remote.release(scope.namespace, &hit).await;
 				fetched
 			}
-			Ok(None) => Ok(false),
+			Ok(None) => Ok(None),
 			Err(fault) => Err(fault),
 		};
 		match fetched {
 			Ok(fetched) => fetched,
 			// The remote collected or expired it since the lookup.
-			Err(Fault::Gone) => false,
+			Err(Fault::Gone) => None,
 			Err(fault) => {
 				link.note(&fault);
 				eprintln!("vangod: remote lookup failed: {fault}");
-				false
+				None
 			}
 		}
 	}
 
 	/// Stage a remote hit's outputs, fetching only blobs this scope lacks, and commit it.
-	async fn fetch(&self, link: &Link, scope: Scope, hit: &RemoteHit) -> std::result::Result<bool, Fault> {
+	async fn fetch(&self, link: &Link, scope: Scope, hit: &RemoteHit) -> std::result::Result<Option<i64>, Fault> {
 		let manifest = &hit.manifest;
 		let record = serde_json::to_vec(&manifest.result).map_err(Error::from)?;
 		let inline = hit.inline.clone();
@@ -740,16 +745,18 @@ impl Server {
 				for path in &fetched {
 					seal(path)?;
 				}
-				store.commit(scope, staged)
+				store.commit_tracked(scope, staged)
 			})
 			.await;
 		match committed {
 			// A blob this scope held was collected since: a miss this time.
-			Err(Error::Omitted) => Ok(false),
+			Err(Error::Omitted) => Ok(None),
 			committed => {
-				committed?;
-				self.store.remote_hit();
-				Ok(true)
+				let (outcome, tick) = committed?;
+				if outcome == CommitOutcome::Stored {
+					self.store.remote_hit();
+				}
+				Ok(Some(tick))
 			}
 		}
 	}
@@ -845,7 +852,7 @@ impl Peer {
 
 	/// Write a reply. One that carries stored JSON is covered by a buffer permit its caller holds.
 	async fn send(&mut self, reply: Reply) -> Result<()> {
-		send(&mut self.stream, &reply).await
+		write_whole(&mut self.stream, &frame(&reply, REPLY_FRAME)?).await
 	}
 }
 

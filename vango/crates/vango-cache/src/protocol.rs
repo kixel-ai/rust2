@@ -113,25 +113,28 @@ pub(crate) enum Reply {
 	Blob(std::path::PathBuf),
 }
 
+/// A stored record can fill the metadata budget before the daemon wraps it for a client.
+pub(crate) const REPLY_FRAME: usize = FRAME + r#"{"Located":["Remote",]}"#.len();
+
 /// Encode a message behind its little-endian length.
-pub(crate) fn frame(value: &impl Serialize) -> Result<Vec<u8>> {
+pub(crate) fn frame(value: &impl Serialize, limit: usize) -> Result<Vec<u8>> {
 	let mut frame = vec![0; 4];
 	serde_json::to_writer(&mut frame, value)?;
 	let size = frame.len() - 4;
-	if size > FRAME {
-		return Err(Error::Invalid("cache message exceeds 1 MiB"));
+	if size > limit {
+		return Err(Error::Invalid("cache message exceeds frame limit"));
 	}
 	frame[..4].copy_from_slice(&(size as u32).to_le_bytes());
 	Ok(frame)
 }
 
 pub(crate) async fn send(stream: &mut (impl AsyncWrite + Unpin), value: &impl Serialize) -> Result<()> {
-	write_whole(stream, &frame(value)?).await
+	write_whole(stream, &frame(value, FRAME)?).await
 }
 
 /// Write a slice of at most about a frame whole within `IDLE`, so a stalled peer cannot hold it longer.
 pub(crate) async fn write_whole(stream: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> Result<()> {
-	debug_assert!(bytes.len() <= 4 + FRAME);
+	debug_assert!(bytes.len() <= 4 + REPLY_FRAME);
 	timeout(IDLE, stream.write_all(bytes)).await.map_err(|_| idle())??;
 	Ok(())
 }
@@ -174,8 +177,10 @@ pub(crate) async fn receive_buffered<T: DeserializeOwned>(
 		};
 		stream.read_exact(&mut header[start..]).await?;
 		let size = u32::from_le_bytes(header) as usize;
-		if size > FRAME {
-			return Err(Error::Invalid("cache message exceeds 1 MiB"));
+		// Only daemon-side reads take socket buffer permits. Keep offers at the original limit.
+		let limit = if buffers.is_some() { FRAME } else { REPLY_FRAME };
+		if size > limit {
+			return Err(Error::Invalid("cache message exceeds frame limit"));
 		}
 		let permit = match buffers.filter(|_| size > SMALL) {
 			Some(buffers) => match timeout(QUEUE, buffers.clone().acquire_owned()).await {

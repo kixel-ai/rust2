@@ -131,7 +131,7 @@ impl Ctx<'_> {
 			Ok(Origin::Fresh) => Outcome::Bypassed,
 			Ok(Origin::Deferred) => return,
 			Ok(Origin::Cache(source)) => Outcome::Hit(source),
-			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(reason),
+			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(Some(reason)),
 			Err(e) if e.root_cause().is::<Cancelled>() => return,
 			Err(_) => Outcome::Failed,
 		};

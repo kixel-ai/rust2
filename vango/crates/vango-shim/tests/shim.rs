@@ -1238,7 +1238,8 @@ fn a_stale_socket_is_not_a_matched_observation() {
 		serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
 	assert!(entries.next().is_none());
 	assert_eq!(record["incomplete"], true);
-	assert_eq!(record["bypassed"], 1);
+	assert_eq!(record["bypassed"], 0);
+	assert_eq!(record["compiled"], 1);
 	assert_eq!(record["misses"], serde_json::json!({}));
 }
 
@@ -1285,4 +1286,27 @@ fn overlapping_attempts_report_only_their_own_actions() {
 	let cold = start("other", "dep");
 	check(warm, 0, 1);
 	check(cold, 1, 0);
+}
+
+#[test]
+fn printing_link_args_still_builds() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("printing");
+	write(&ws.join("main.rs"), "fn main() {}");
+	for flags in [&["--print=link-args"][..], &["--print", "link-args"]] {
+		let attempt = tempfile::tempdir().unwrap();
+		let mut command = fixture.command(&ws, SHIM);
+		command
+			.args(["rustc", "main.rs"])
+			.args(flags)
+			.env("VANGO_SUMMARY_DIR", attempt.path());
+		fixture.run(command);
+		fs::remove_file(ws.join("main")).unwrap();
+		let mut entries = fs::read_dir(attempt.path()).unwrap();
+		let record: serde_json::Value =
+			serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+		assert!(entries.next().is_none());
+		assert_eq!(record["bypassed"], 1);
+		assert_eq!(record["incomplete"], true);
+	}
 }
