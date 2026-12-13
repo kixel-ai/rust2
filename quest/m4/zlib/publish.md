@@ -4,18 +4,16 @@
 
 `just cut`, `just ci`'s release freeze, and `.github/workflows/std.yml` (or `rust2-release`
 once multi-workspace publishing lands) preview, freeze (including `web/zlib/wasm/Cargo.lock`),
-reproducibly build, and publish the zlib crate (`rust2-zlib` or `rust2-web`, per the epic
-pick) and its `zlib-rs` WASM artifact on `release` with trusted publishing and no compiled
-binaries in git.
+reproducibly build, and publish `rust2-zlib` and its embedded `zlib-rs` WASM artifact on
+`release` with trusted publishing and no compiled binaries in git.
 
 ## Plan
 
 Implements the release, versioning, and freeze contract of
-[the zlib epic](/quest/m4/zlib/README.md) according to the maintainer's picks:
+[the zlib epic](/quest/m4/zlib/README.md):
 
 - **Version preview and freeze:**
-  - Add the crate (`rust2-zlib`, or `rust2-web` if placed as a module) and the
-    `web/zlib/wasm/` source package to `sh/cut.py`'s `CRATES` with unit coverage in
+  - Add `rust2-zlib` and the `web/zlib/wasm/` source package to `sh/cut.py`'s `CRATES` with unit coverage in
     `sh/cut.test.py`, so `just cut --dry-run` previews every version change before
     promotion.
   - Add `web/zlib` and `web/zlib/wasm` to `sh/frozen.py` checks in `just ci`
@@ -32,7 +30,8 @@ Implements the release, versioning, and freeze contract of
   - The build job compiles
     `web/zlib/wasm/` for `wasm32-unknown-unknown`, encodes the `.wasm` into
     `web/zlib/src/web/zlib.wasm.b64`, packs `rust2-zlib`'s `.crate` tarball (verifying
-    it includes `src/web/zlib.wasm.b64`), and uploads the tarball artifact; the publish
+    it includes `src/web/zlib.wasm.b64`, which `web/zlib/Cargo.toml` lists in
+    `package.include` because Cargo drops git-ignored files otherwise), and uploads the tarball artifact; the publish
     job publishes that single crate to crates.io with trusted publishing. No second crate,
     no second trusted publisher, and no crates.io index-propagation wait.
   - Coordinate with [release-multi-workspace](/quest/m2/release-multi-workspace.md) so the

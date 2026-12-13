@@ -38,8 +38,8 @@ behind its own `#[wasm_bindgen]` imports, then switch `moq-net` from `flate2`'s
 `Compress`/`Decompress` to it. Rejected options: browser `CompressionStream`, a plain
 `zlib-rs` wrapper crate, and the npm-package-only approach in #1764.
 
-✅ Decided 2026-12-13 by the maintainer in `/quest-run` after
-[PR #1774](https://github.com/kixel-ai/rust2/pull/1774):
+✅ Decided 2026-12-13 by the maintainer in `/quest-run` (comment on
+[PR #1774](https://github.com/kixel-ai/rust2/pull/1774#issuecomment-7680977591)):
 - Crate placement: a sibling crate `rust2-zlib` at `web/zlib/`, so `moq-net` takes no
   `kodecs`/`kio`/WebCodecs dependencies or `rust2-web` feature flags, the work is not
   gated on `dom-boundary-bench`, and it graduates without splitting `web-codecs`.
@@ -79,8 +79,9 @@ zlib callers:
 - `Error`: `Range`, `Data`, `Stream`, `NeedsDictionary(u32)` — identical variants across
   all backends.
 - `Encoder` / `Decoder`:
-  - `new(config) -> Self` (synchronous and infallible, because `Level` and `WindowBits` are validated at construction and the
-    embedded WASM module instantiates lazily on first use).
+  - `new(config) -> Self` (synchronous and infallible, because `Level` and `WindowBits`
+    are validated at construction and the embedded WASM module instantiates lazily on
+    first use).
   - `compress(&mut self, input: &[u8], output: &mut [u8], flush: CompressFlush) -> Result<Step, Error>`
     and `decompress(&mut self, input: &[u8], output: &mut [u8], flush: DecompressFlush) -> Result<Step, Error>`
     (both synchronous).
@@ -108,8 +109,8 @@ zlib callers:
 - Synchronous main-thread compilation: Chromium/V8 raised its main-thread
   `new WebAssembly.Module(bytes)` limit from 4 KiB to 8 MiB in Chrome 115+, while
   Firefox (SpiderMonkey), Safari (WebKit), Node, Deno, and Bun allow synchronous
-  compilation of a ~60–120 KiB module on the main thread. The browser backend lazily compiles and instantiates the embedded module once
-  inside a `OnceCell` on first `Encoder::new`/`Decoder::new`, avoiding `async fn init()`,
+  compilation of a ~60–120 KiB module on the main thread. The browser backend lazily compiles
+  and instantiates the embedded module once inside a `OnceCell` on first `Encoder::new`/`Decoder::new`, avoiding `async fn init()`,
   `js-sys::Promise`, `wasm-bindgen-futures`, and browser-only startup plumbing in `moq-net`.
 - Rejected build mechanisms: committing compiled `.wasm` or base64 blobs to git
   ([CONTRIBUTING.md](/CONTRIBUTING.md) forbids committed binaries), and compiling

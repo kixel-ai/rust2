@@ -2,9 +2,9 @@
 
 ## Goal
 
-The zlib crate `rust2-zlib` at `web/zlib/` builds in the root stable workspace with `#![forbid(unsafe_code)]`,
-implements the streaming DEFLATE/zlib API over native `zlib-rs` and a standalone
-zero-import `zlib-rs` WASM module behind `#[wasm_bindgen]` global imports, and passes a
+The zlib crate `rust2-zlib` at `web/zlib/` builds in the root stable workspace with
+`#![forbid(unsafe_code)]`, implements the streaming DEFLATE/zlib API over native
+`zlib-rs` and a standalone zero-import `zlib-rs` WASM module behind `#[wasm_bindgen]` global imports, and passes a
 3-way differential harness (native `zlib-rs`, `wasm-bindgen`, and `rust2-ts`) with
 identical reports and zero environment variables or `ts.toml` `[bind]` entries.
 
