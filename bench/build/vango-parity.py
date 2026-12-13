@@ -11,7 +11,7 @@ above the test, which `vango test` prints as cargo does (`unittests src/lib.rs`,
 earlier targets (in another package) printed the same header. Both tools run packages in the same order,
 which keeps `src/lib.rs` of one package apart from another's. Exits 1, printing why, when:
 - either tool crashed: cargo exits 0 or 101 and vango 0 or 1 unless a test run went wrong, and a target
-  with no `test result:` line died before finishing;
+  with a `running N tests` line or test outcome after its last `test result:` line died before finishing;
 - one tool failed tests and the other did not;
 - either logged no tests;
 - a target's `test result:` counts differ from the test lines parsed, as when a child process's output
@@ -28,6 +28,8 @@ from pathlib import Path
 
 HEADER = re.compile(r"^\s+Running (?P<path>.+?) \(.*\)$|^\s+Doc-tests (?P<doc>\S+)$")
 TEST = re.compile(r"^test (?P<name>.*) \.\.\. (?P<outcome>ok|FAILED|ignored)(?:, .*)?$")
+# libtest's start of a run; doctests print one per run, so a target may hold several.
+RUNNING = re.compile(r"^running \d+ tests?$")
 RESULT = re.compile(r"^test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed; (?P<ignored>\d+) ignored;")
 # The exits for passing or failing tests: cargo's 101, and vango's 1 for anything its harness failed.
 PASS_OR_FAIL = {"cargo": (0, 101), "vango": (0, 1)}
@@ -53,6 +55,8 @@ class Parsed:
                 name = f"doc-tests {header['doc']}" if header["doc"] else header["path"]
                 seen[name] += 1
                 target, counts, awaiting = f"{name} #{seen[name]}", Counter(), True
+            elif RUNNING.match(line) and target is not None:
+                awaiting = True
             elif found:
                 if target is None:
                     self.problems.append(f"{tool}: test {found['name']} ran outside any target")

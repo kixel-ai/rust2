@@ -111,6 +111,20 @@ class ParityTests(unittest.TestCase):
         same, out = self.check(two, 0, two, 0)
         self.assertTrue(same, out)
 
+    def test_a_second_summary_section_that_dies_before_any_outcome_fails(self):
+        dead = "\n".join(
+            [
+                "   Doc-tests kio",
+                "running 1 test",
+                "test src/lib.rs - a (line 1) ... ok",
+                "test result: ok. 1 passed; 0 failed; 0 ignored;",
+                "running 1 test",
+            ]
+        )
+        same, out = self.check(dead, 101, dead, 1)
+        self.assertFalse(same)
+        self.assertIn("cargo: doc-tests kio #1 never printed `test result:`", out)
+
     def test_a_test_outside_any_target_fails(self):
         same, out = self.check("test a ... ok", 0, log(*ALL_OK), 0)
         self.assertFalse(same)
