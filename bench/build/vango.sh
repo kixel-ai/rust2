@@ -2,7 +2,8 @@
 # Measures vango against cargo on a test build, in retired instructions: cargo, then vango cold, a no-op
 # rebuild, a wiped target restored from its own daemon, the same restored by a peer daemon from the first
 # one's hub, and clippy-driver lint runs warning and then denying warnings. Then checks that `vango test`
-# passes and fails exactly the tests `cargo test` does. Usage: vango.sh [moq|rust2]... (default: both)
+# passes and fails exactly the tests `cargo test` does, exiting non-zero when it does not.
+# Usage: vango.sh [moq|rust2]... (default: both)
 #
 # moq is corpus.toml's pin with its test packages; rust2 is this checkout's vango crates. Results land in
 # .tmp/vango-bench/<corpus>/report.md. It enters the build-bench shell itself.
@@ -46,11 +47,6 @@ corpus() {
             ;;
         *) die "unknown corpus $1" ;;
     esac
-}
-
-# Usage: outcomes <log>; each test's name and result, sorted, from libtest's output.
-outcomes() {
-    sed -n 's/^test \(.*\) \.\.\. \(ok\|FAILED\|ignored\)\(, .*\)\?$/\1 \2/p' "$1" | sort
 }
 
 run_corpus() {
@@ -100,23 +96,19 @@ run_corpus() {
     measure "vango clippy deny, wiped target" env RUSTC_WORKSPACE_WRAPPER="$clippy" CARGO_BUILD_WARNINGS=deny \
         "${vango[@]}" "${a[@]}"
 
-    # Parity: the same tests pass, fail, and are ignored under both tools.
+    # Parity: the same tests pass, fail, and are ignored under both tools, in the same targets. Neither
+    # run's exit status is ignored: vango-parity.py fails on a crash, on a different status, and on no tests.
+    local cargo_status=0 vango_status=0
     (cd "$src" && CARGO_TARGET_DIR=$scratch/cargo-target cargo test --locked --no-fail-fast "${packages[@]}") \
-        >"$scratch/cargo-test.log" 2>&1 || true
+        >"$scratch/cargo-test.log" 2>&1 || cargo_status=$?
     (cd "$src" && "$release/vango" test --no-fail-fast "${packages[@]}" "${a[@]}") \
-        >"$scratch/vango-test.log" 2>&1 || true
-    outcomes "$scratch/cargo-test.log" >"$scratch/cargo-test.txt"
-    outcomes "$scratch/vango-test.log" >"$scratch/vango-test.txt"
-    {
-        echo
-        echo "Tests under cargo: $(wc -l <"$scratch/cargo-test.txt") ($(grep -c ' FAILED$' "$scratch/cargo-test.txt" || true) failed)."
-        echo "Tests under vango: $(wc -l <"$scratch/vango-test.txt") ($(grep -c ' FAILED$' "$scratch/vango-test.txt" || true) failed)."
-        if diff -u "$scratch/cargo-test.txt" "$scratch/vango-test.txt" >"$scratch/parity.diff"; then
-            echo "Every test has the same outcome."
-        else
-            echo "Outcomes differ; see parity.diff."
-        fi
-    } | tee -a "$report"
+        >"$scratch/vango-test.log" 2>&1 || vango_status=$?
+    python3 -I "$bench/vango-parity.py" --src "$src" --diff "$scratch/parity.diff" \
+        "$scratch/cargo-test.log" "$cargo_status" "$scratch/vango-test.log" "$vango_status" |
+        {
+            echo
+            tee -a "$report"
+        } || diverged+=("$name")
     for pid in "${daemons[@]}"; do
         kill "$pid"
     done
@@ -126,6 +118,8 @@ run_corpus() {
 trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
 corpora=("$@")
 ((${#corpora[@]})) || corpora=(moq rust2)
+diverged=()
 for name in "${corpora[@]}"; do
     run_corpus "$name"
 done
+((${#diverged[@]} == 0)) || die "test parity failed on: ${diverged[*]}; see .tmp/vango-bench/<corpus>/report.md"
