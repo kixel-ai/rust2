@@ -45,6 +45,7 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 					.args(&invocation.args)
 					.envs(&invocation.env)
 					.current_dir(&invocation.cwd);
+				command.env_remove("VANGO_SUMMARY_DIR");
 				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
 				command.status()?
 			}
@@ -84,6 +85,7 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 				if let Some(id) = &launch.test_id {
 					command.env(link::TEST_ID, id);
 				}
+				command.env_remove("VANGO_SUMMARY_DIR");
 				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
 				command.status().with_context(|| format!("running {}", exe.display()))?
 			}

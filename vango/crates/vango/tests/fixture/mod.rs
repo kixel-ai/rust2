@@ -405,6 +405,7 @@ pub fn host() -> String {
 /// Clear variables that would change how either tool builds the fixture.
 pub fn scrub(command: &mut Command) {
 	for name in [
+		"VANGO_SUMMARY_DIR",
 		"RUSTC_WRAPPER",
 		"RUSTC_WORKSPACE_WRAPPER",
 		"CARGO_BUILD_WARNINGS",
