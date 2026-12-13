@@ -8,7 +8,7 @@ use tokio::{
 	time::Instant,
 };
 
-use super::{BUFFERS_PER_SOCKET, CLAIMS_PER_SOCKET, CONNECTIONS_PER_SOCKET, Daemon, SLOTS};
+use super::{BUFFERS_PER_SOCKET, CLAIMS_PER_SOCKET, CONNECTIONS_PER_SOCKET, Daemon, SLOTS, UPLOADS_PER_SOCKET};
 use crate::{
 	ActionResult, Artifact, Claim, Client, CommitOutcome, Digest, Endpoint, Error, InputSet, Mode, Namespace,
 	Observation, Output, Payload, Submission,
@@ -446,6 +446,49 @@ async fn parked_claims_leave_the_connection_cap_and_request_pool() {
 	}
 }
 
+#[tokio::test(start_paused = true)]
+async fn streaming_uploads_leave_the_connection_cap() {
+	let fixture = serve(1);
+	let client = &fixture.client(0);
+	let mut uploads = Vec::new();
+	for index in 0..UPLOADS_PER_SOCKET {
+		uploads.push(client.begin(action(&format!("upload {index}"), None)).await.unwrap());
+	}
+	// Accepted uploads that have yet to stream leave every connection to lookups.
+	let lookup = tokio::time::timeout(QUEUE, client.lookup(blake3::hash(b"absent")));
+	assert!(lookup.await.expect("a lookup waits for no upload").unwrap().is_none());
+	assert!(matches!(
+		client.begin(action("one too many", None)).await,
+		Err(Error::Busy)
+	));
+	for upload in uploads {
+		assert_eq!(upload.finish().await.unwrap(), CommitOutcome::Stored);
+	}
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unobserved_invocation_waits_for_no_buffer() {
+	let fixture = serve(1);
+	// Peers that declare full-size messages and trickle their bodies hold every buffer of the socket.
+	let mut flood = JoinSet::new();
+	for _ in 0..BUFFERS_PER_SOCKET {
+		let mut stream = connect(&fixture, 0).await;
+		stream.write_all(&(FRAME as u32).to_le_bytes()).await.unwrap();
+		flood.spawn(async move {
+			while stream.write_all(b" ").await.is_ok() {
+				tokio::time::sleep(IDLE / 2).await;
+			}
+		});
+	}
+	// The paused clock moves only once the daemon has read every header it was sent.
+	tokio::time::sleep(Duration::from_millis(1)).await;
+	let client = fixture.client(0);
+	let started = Instant::now();
+	assert!(client.input_sets(blake3::hash(b"cold")).await.unwrap().is_empty());
+	assert!(started.elapsed() < QUEUE);
+	flood.abort_all();
+}
+
 #[tokio::test]
 async fn claims_past_the_socket_cap_are_busy() {
 	let fixture = serve(1);
@@ -731,4 +774,37 @@ async fn a_local_commit_winning_during_fetch_is_a_local_hit() {
 	assert_eq!(hit.source, Some(crate::Source::Local));
 	assert_eq!(fixture.client(0).counters().await.unwrap().remote_hits, 0);
 	hit.finish(true).await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn commit_streams_more_files_than_the_descriptor_limit() {
+	use rustix::process::{Resource, getrlimit, setrlimit};
+	// Only lower the limit in a private process, even when run under libtest.
+	if std::env::var_os("VANGO_TEST_LOW_NOFILE").is_none() {
+		let status = std::process::Command::new(std::env::current_exe().unwrap())
+			.arg("commit_streams_more_files_than_the_descriptor_limit")
+			.env("VANGO_TEST_LOW_NOFILE", "1")
+			.status()
+			.unwrap();
+		assert!(status.success());
+		return;
+	}
+	let mut limit = getrlimit(Resource::Nofile);
+	limit.current = Some(64);
+	setrlimit(Resource::Nofile, limit).unwrap();
+	let fixture = serve(1);
+	let file = tempfile::NamedTempFile::new().unwrap();
+	std::fs::write(file.path(), b"object").unwrap();
+	let mut submission = action("many", None);
+	submission.outputs = (0..128)
+		.map(|i| Output {
+			artifact: Artifact::File(format!("{i}.o")),
+			payload: Payload::File(file.path().to_owned()),
+		})
+		.collect();
+	assert_eq!(
+		fixture.client(0).commit(submission).await.unwrap(),
+		CommitOutcome::Stored
+	);
 }

@@ -42,7 +42,7 @@ row() {
     fi
 }
 
-# Same binary and environment as ffi/justfile's exporter, so the phase reuses its build.
+# Same binary and environment as xtask's exporter, so the phase reuses its build.
 build=(env PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TOOLCHAIN/bin:$PATH" CARGO_BUILD_WARNINGS=deny
     RUSTC_WORKSPACE_WRAPPER="$RUST2_TOOLCHAIN/bin/clippy-driver" cargo build --locked --manifest-path "$manifest" --bin rust2-ffi)
 case $mode in

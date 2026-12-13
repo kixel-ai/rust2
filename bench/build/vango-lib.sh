@@ -1,6 +1,5 @@
 # shellcheck shell=bash disable=SC2154
-# Shared by vango.sh, vango-seed.sh, vango-opt.sh, proc-macros.sh, and mono-bank.sh, which source it after
-# setting $bench, $release, and $ticks.
+# Shared by the vango benchmarks. Callers set $bench, $release, and $ticks.
 # measure reads $scratch, $src, and $report, and start appends to the caller's daemons array.
 
 die() {
@@ -23,6 +22,55 @@ checkout_moq() {
         git clone -q --no-checkout "$(jq -r .git <<<"$spec")" "$dir"
     fi
     git -C "$dir" -c advice.detachedHead=false checkout -q "$rev"
+}
+
+# rind's pin, public, so the run is reproducible anywhere.
+rind_git=https://github.com/kixel-ai/rind
+rind_rev=70c732674681f68eb471b2dba2bc1cfdc0e6a706
+
+# Usage: copy_tree <repo> <dir>; the repository's tracked files, as they are in its worktree.
+copy_tree() {
+    local file
+    while IFS= read -r -d '' file; do
+        # A submodule is a directory here; its corpus checks it out itself.
+        [[ -L $1/$file || -f $1/$file ]] || continue
+        mkdir -p "$2/$(dirname "$file")"
+        cp -P "$1/$file" "$2/$file"
+    done < <(git -C "$1" ls-files -z)
+}
+
+require_moq_pro() {
+    [[ -n ${MOQ_PRO_DIR:-} && -f $MOQ_PRO_DIR/rs/api/Cargo.toml && -e $MOQ_PRO_DIR/.git ]] ||
+        die "moq-pro needs MOQ_PRO_DIR set to a moq.pro checkout"
+    moq_pro_rev=$(git -C "$MOQ_PRO_DIR" ls-tree HEAD moq | awk '$2 == "commit" {print $3}')
+    [[ -n $moq_pro_rev ]] || die "moq.pro has no moq submodule"
+}
+
+# Both benchmarks use the same sources and packages. Only vango-opt edits the hub file.
+# shellcheck disable=SC2034 # packages and hub are outputs for the caller.
+consumer_corpus() {
+    case $1 in
+        rind)
+            git clone -q --no-checkout "$rind_git" "$src"
+            git -C "$src" -c advice.detachedHead=false checkout -q "$rind_rev"
+            packages=(--package=rind --package=rind-digest --package=rind-aead --package=rind-kem
+                --package=rind-signature --package=rind-rustls)
+            hub=rind/src/lib.rs
+            ;;
+        moq-pro)
+            copy_tree "$MOQ_PRO_DIR" "$src"
+            # The moq submodule, from its own checkout when that has the pinned commit.
+            if [[ -d $MOQ_PRO_DIR/moq/.git || -f $MOQ_PRO_DIR/moq/.git ]] &&
+                git -C "$MOQ_PRO_DIR/moq" cat-file -e "$moq_pro_rev^{commit}" 2>/dev/null; then
+                git clone -q --shared --no-checkout "$MOQ_PRO_DIR/moq" "$src/moq"
+            else
+                git clone -q --no-checkout https://github.com/moq-dev/moq "$src/moq"
+            fi
+            git -C "$src/moq" -c advice.detachedHead=false checkout -q "$moq_pro_rev"
+            packages=(--package=api)
+            hub=rs/api/src/lib.rs
+            ;;
+    esac
 }
 
 # Total user plus system CPU seconds of the running daemons, which hyperfine does not count.
