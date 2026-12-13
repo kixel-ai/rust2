@@ -296,7 +296,7 @@ impl<'a> Session<'a> {
 		};
 		field(VERSION.as_bytes());
 		if unit.tool == Tool::RustdocHtml {
-			field(b"rustdoc-html/2");
+			field(b"rustdoc-html/3");
 		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
@@ -350,6 +350,19 @@ impl<'a> Session<'a> {
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
+		let html = if unit.tool == Tool::RustdocHtml {
+			Some(
+				Html::prepare(call, unit, state.dir(), |name| {
+					if !traced {
+						field(name);
+					}
+				})
+				.map_err(|error| error.to_string())?
+				.ok_or(Uncached::Unsupported)?,
+			)
+		} else {
+			None
+		};
 		let named = [
 			("target", target_dir),
 			("cwd", Some(cwd.as_path())),
@@ -360,7 +373,13 @@ impl<'a> Session<'a> {
 			field(name.as_bytes());
 			field(&[u8::from(path.is_some())]);
 		}
-		let roots = Roots::new(named);
+		// Re-resolve rustdoc's directory probes against this invocation's private tree.
+		// Without tracing, prepare conservatively keys all available documentation.
+		let roots = Roots::new(
+			named
+				.into_iter()
+				.chain(html.as_ref().map(|html| ("doc", Some(html.0.path())))),
+		);
 		let mut keyed = |keying: Keying, bytes: &[u8]| -> Result<(), Uncached> {
 			match keying {
 				Keying::Located => {
@@ -432,15 +451,6 @@ impl<'a> Session<'a> {
 				.filter_map(|dir| dir.canonicalize().ok())
 				.collect::<Vec<_>>(),
 		);
-		let html = if unit.tool == Tool::RustdocHtml {
-			Some(
-				Html::prepare(call, unit, state.dir(), field)
-					.map_err(|error| error.to_string())?
-					.ok_or(Uncached::Unsupported)?,
-			)
-		} else {
-			None
-		};
 		let out_dir = html.as_ref().map_or(out_dir, |html| html.0.path().to_owned());
 		Ok(Self {
 			html,
@@ -682,6 +692,19 @@ impl<'a> Session<'a> {
 
 	/// Whether a traced input keys the result.
 	fn tracked(&self, input: &Input) -> bool {
+		// The staging directory is inside the otherwise ignored shim state. Keep only
+		// rustdoc's probes for local crates, including absent transitive dependencies.
+		if self.html.is_some()
+			&& matches!(input, Input::Directory(_) | Input::Absent(_))
+			&& input.path().parent() == Some(self.out_dir.as_path())
+			&& input
+				.path()
+				.file_name()
+				.and_then(|name| name.to_str())
+				.is_some_and(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
+		{
+			return true;
+		}
 		!self.untracked.iter().any(|dir| input.path().starts_with(dir))
 	}
 

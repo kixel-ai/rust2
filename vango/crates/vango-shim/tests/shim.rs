@@ -1290,8 +1290,24 @@ fn rustdoc_html_restores_and_merges() {
 #[test]
 fn rustdoc_html_keys_local_links() {
 	let fixture = Fixture::new();
-	let render = |name: &str, local: bool| {
+	let render = |name: &str, local: bool, sibling: bool| {
 		let ws = fixture.workspace(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers=['app','util','other']\nresolver='3'\n",
+		);
+		write(
+			&ws.join("other/Cargo.toml"),
+			"[package]\nname='other'\nversion='0.1.0'\nedition='2024'\n",
+		);
+		write(&ws.join("other/src/lib.rs"), "pub struct Other;");
+		if sibling {
+			fixture.run(
+				fixture
+					.shim_cargo(&ws)
+					.args(["doc", "-p", "other", "--lib", "--no-deps"]),
+			);
+		}
 		write(&ws.join("util/src/lib.rs"), "pub struct Item;");
 		write(&ws.join("app/src/lib.rs"), "pub fn item() -> util::Item { util::Item }");
 		if local {
@@ -1305,9 +1321,10 @@ fn rustdoc_html_keys_local_links() {
 		let page = fs::read_to_string(ws.join("target/doc/app/fn.item.html")).unwrap();
 		assert_eq!(page.contains("../util/struct.Item.html"), local);
 	};
-	render("remote", false);
-	render("local", true);
+	render("remote", false, false);
+	render("local", true, false);
 	let actions = fixture.stats().actions;
-	render("restored", true);
-	assert_eq!(fixture.stats().actions, actions);
+	// Only the unrelated sibling should miss.
+	render("restored", true, true);
+	assert_eq!(fixture.stats().actions, actions + 1);
 }
