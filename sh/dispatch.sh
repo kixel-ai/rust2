@@ -291,7 +291,10 @@ check_package() {
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
-check_driver() { stable_check rust2-wire; just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_driver() {
+    stable_check rust2-wire
+    just driver "$([[ "$action" == ci ]] && echo lint || echo check)"
+}
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 # rust2-ir, rust2-c, and rust2-step, which the drivers build by path, on the stable workspace, so they stay
 # free of the compiler's internals.
@@ -346,7 +349,10 @@ test_package_std() {
 }
 test_vango() { just vango test; }
 test_release() { just release test; }
-test_driver() { stable_test -p rust2-wire; just driver test; }
+test_driver() {
+    stable_test -p rust2-wire
+    just driver test
+}
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
