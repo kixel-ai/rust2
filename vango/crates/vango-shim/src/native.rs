@@ -16,6 +16,16 @@ use crate::{cache::Cache, compile, roots::Roots, state::State};
 /// The environment an action sees, by name.
 pub type Env = BTreeMap<OsString, OsString>;
 
+/// The Visual Studio developer shell architecture for a Rust target.
+pub fn msvc_arch(triple: &str) -> Option<&'static str> {
+	Some(match triple.split('-').next()? {
+		"x86_64" => "x64",
+		"i586" | "i686" => "x86",
+		"aarch64" => "arm64",
+		_ => return None,
+	})
+}
+
 /// One action's view of the machine: its roots, its environment, and the digests of its inputs.
 pub struct Action {
 	pub state: State,
@@ -107,12 +117,7 @@ impl Action {
 	}
 
 	pub fn env_digest(&self, name: &str) -> Digest {
-		let mut hasher = Hasher::new();
-		match self.var(name) {
-			Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
-			None => hasher.update(b"unset"),
-		};
-		hasher.finalize()
+		compile::env_digest(self.var(name).map(OsString::as_os_str))
 	}
 
 	/// The worktree-owned roots, longest first.

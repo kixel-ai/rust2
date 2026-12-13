@@ -106,7 +106,7 @@ BINDINGS = [
 	("Kotlin", ["kotlin"], kotlin, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
 	# Its own files and rust2-std's Swift, which every export's imports, as C++'s row counts std.hpp.
-	("Swift", ["swift", os.path.join(FFI, "runtime", "std.swift")], None, []),
+	("Swift", ["swift", os.path.join(FFI, "swift", "runtime", "std.swift")], None, []),
 	("Go", ["go"], None, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
 	("Node", ["node", STD_TS], typescript, ["src/node", os.path.join(STD, "node.rs"), os.path.join(STD, "relay.rs")]),
@@ -271,6 +271,10 @@ def main(raw_path, build_path=None, export=None, web=None, caller=None):
 	thru = [(key, name) for key, name in langs if (key, f"mbps:{SIZES[0]}") in median]
 	sized_cases = [
 		("payload", "`frame.payload` getter by size", "call"),
+		("field-copy", "Frame payload copied, disposed", "call"),
+		("field-lend", "Frame payload lent, disposed", "call"),
+		("field-copy-gc", "Frame payload copied, left to GC", "call"),
+		("field-lend-gc", "Frame payload lent within budget, left to GC", "call"),
 		("ready-read", "Ready frame read by payload size, including reader setup and close", "read"),
 	]
 	for i, clock, rate in [(1, "CPU", "MB per CPU second"), (0, "wall", "MB/s")]:
