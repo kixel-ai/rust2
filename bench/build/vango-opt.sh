@@ -27,6 +27,20 @@ while IFS= read -r name; do
     unset "$name"
 done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
 
+corpora=("$@")
+((${#corpora[@]})) || corpora=(moq rust2 rust2-ffi rind)
+# Every name is checked before any run deletes its scratch directory, which the name is part of.
+for name in "${corpora[@]}"; do
+    case $name in
+        moq | rust2 | rust2-ffi | rind) ;;
+        moq-pro)
+            [[ -n ${MOQ_PRO_DIR:-} && -f $MOQ_PRO_DIR/rs/api/Cargo.toml ]] ||
+                die "moq-pro needs MOQ_PRO_DIR set to a moq.pro checkout"
+            ;;
+        *) die "unknown corpus $name; expected moq, rust2, rust2-ffi, rind, or moq-pro" ;;
+    esac
+done
+
 cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p vangod
 release=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)/release
 ticks=$(getconf CLK_TCK)
@@ -83,8 +97,6 @@ corpus() {
             hub=rind/src/lib.rs
             ;;
         moq-pro)
-            [[ -n ${MOQ_PRO_DIR:-} && -f $MOQ_PRO_DIR/rs/api/Cargo.toml ]] ||
-                die "moq-pro needs MOQ_PRO_DIR set to a moq.pro checkout"
             copy_tree "$MOQ_PRO_DIR" "$src"
             echo "moq.pro at $(git -C "$MOQ_PRO_DIR" rev-parse HEAD), with its worktree's edits." >"$scratch/rev"
             # The moq submodule, from its own checkout when that has the pinned commit.
@@ -101,7 +113,6 @@ corpus() {
             packages=(--package=api)
             hub=rs/api/src/lib.rs
             ;;
-        *) die "unknown corpus $1" ;;
     esac
     [[ -f $src/$hub ]] || die "$1 has no hub $hub"
     # vango reads the sources cargo unpacks.
@@ -183,8 +194,6 @@ summary() {
 }
 
 trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
-corpora=("$@")
-((${#corpora[@]})) || corpora=(moq rust2 rust2-ffi rind)
 mkdir -p "$root/.tmp/vango-opt"
 rm -f "$root/.tmp/vango-opt/results.jsonl"
 for name in "${corpora[@]}"; do
