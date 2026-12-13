@@ -127,7 +127,8 @@ links_arm() {
     rm -rf "$src/target/vango"
     start "$arm"
     measure "$arm test-build" "${vango[@]}" --no-run
-    # The exit status goes to a file for the parity check, which fails on a crash.
+    # The exit status goes to a file for the parity check, which fails on a crash. The script runs in sh.
+    # shellcheck disable=SC2016
     measure "$arm test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$arm.status" "${vango[@]}" --no-fail-fast
     "$bench/run.sh" edit "$src/$(moq_spec | jq -r .hub)"
     measure "$arm test-edit" "${vango[@]}" --no-run
