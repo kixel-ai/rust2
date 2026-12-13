@@ -37,7 +37,7 @@ class SelectTests(unittest.TestCase):
         # out of the nightly workspace.
         for manifest in ("Cargo.toml", "nightly/Cargo.toml"):
             shutil.copy(DISPATCH.parent.parent / manifest, self.repo / manifest)
-        for fixtures in ("ffi/fixtures", "nightly/ts/fixtures"):
+        for fixtures in ("ffi/fixtures", "nightly/ts/fixtures", "web/zlib/wasm"):
             (self.repo / fixtures).mkdir(parents=True)
             (self.repo / fixtures / "Cargo.toml").write_text("[workspace]\n")
         self.env = {
@@ -130,6 +130,8 @@ class SelectTests(unittest.TestCase):
             # std.h and std.hpp are rust2-c's, and the C std package's.
             (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "ffi", "interop"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "interop", "ts"]),
+            (["web/zlib/src/native.rs"], ["lint", "quest", "interop", "ts"]),
+            (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.

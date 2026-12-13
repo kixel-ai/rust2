@@ -116,7 +116,13 @@ impl Project {
 			"ffi" => (repo.root().join("ffi"), &[]),
 			"ts" => (
 				repo.root().join("nightly/ts"),
-				&["fixtures/model", "fixtures/bindgen", "flate", "fixtures/encoder"],
+				&[
+					"fixtures/model",
+					"fixtures/bindgen",
+					"flate",
+					"fixtures/encoder",
+					"fixtures/zlib",
+				],
 			),
 			_ => return Ok(()),
 		};

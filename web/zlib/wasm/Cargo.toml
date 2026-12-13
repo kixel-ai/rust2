@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "rust2-zlib-core"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dlmalloc = { version = "0.2", features = ["global"] }
+zlib-rs = { version = "=0.6.9", default-features = false, features = ["rust-allocator"] }
+
+[profile.release]
+panic = "abort"
+lto = true
+opt-level = "s"
+strip = true

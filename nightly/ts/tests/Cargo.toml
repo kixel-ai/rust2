@@ -10,6 +10,7 @@ publish = false
 [dev-dependencies]
 oxc_sourcemap = "9.0.0"
 rust2-step = { path = "../../../step" }
+rust2-zlib = { path = "../../../web/zlib" }
 
 [[test]]
 name = "fixtures"

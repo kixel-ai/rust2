@@ -174,6 +174,7 @@ pub fn prepare(repo: &Repo, packages: &[OsString], nextest: &mut Command, args: 
 		&& let Some(fixture) = match name.to_str() {
 			Some("codec_fuzz") => Some("codec"),
 			Some("encoder") => Some("encoder"),
+			Some("zlib" | "zlib_chromium") => Some("zlib"),
 			Some("flate") => Some("flate"),
 			_ => None,
 		} {

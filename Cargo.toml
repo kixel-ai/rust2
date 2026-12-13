@@ -17,6 +17,7 @@ members = [
     "vango/crates/vango-cache",
     "vango/crates/vango-shim",
     "vango/crates/vangod",
+    "web/zlib",
     "xtask",
 ]
 # rust2-ffi and its tests live under ffi/ but belong to nightly/'s workspace, which their
@@ -32,3 +33,7 @@ repository = "https://github.com/kixel-ai/rust2"
 [workspace.lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.
 allow_attributes_without_reason = "warn"
+
+[workspace.dependencies]
+wasm-bindgen = "0.2.129"
+zlib-rs = { version = "=0.6.9", default-features = false, features = ["std"] }

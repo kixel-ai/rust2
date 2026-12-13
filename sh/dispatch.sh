@@ -110,11 +110,11 @@ declare -A scope=(
     [ffi]="^(xtask/|Cargo\.lock$|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(xtask/|Cargo\.lock$|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [ts]="^(web/zlib/|xtask/|Cargo\.lock$|nightly/(ts|driver|extract)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
-    [interop]="^(xtask/|Cargo\.lock$|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|Cargo\.lock$|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi interop ts)
@@ -223,8 +223,8 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango|xtask)')
-        nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
+        stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango|web/zlib|xtask)')
+        nightly_loads=$(loads '(nightly|ffi|step|web/zlib)' | grep -vE '^ffi/(pack|std)/' || true)
         # ffi, interop, and ts build the driver front end, without rust2-lite beside it.
         front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
