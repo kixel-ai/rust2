@@ -391,10 +391,11 @@ needs test_ffi:corpus::runtime_names_swift swiftc
 # The android.jar the Kotlin binding compiles against, which mise.windows.toml lacks.
 needs test_ffi:api_kotlin_android_classes env=ANDROID_JAR
 test_ffi() { just ffi test; }
-# The nextest filter of ts's one test that builds rust2-ffi, which interop runs alone, building
-# only its test binary.
+# ts's one test that builds rust2-ffi, which interop runs alone, building only its test binary and,
+# through ts's recipe, only its native fixture. ts's suite leaves it out unless interop is selected
+# too, so `--only=ts` skips it: run `--only=interop,ts` for all of ts.
 flate="binary(fixtures) & test(=flate)"
-test_interop() { just ts test --test fixtures -E "$flate"; }
+test_interop() { just ts test --test fixtures -- --exact flate; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq

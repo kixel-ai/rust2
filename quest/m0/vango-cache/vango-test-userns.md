@@ -15,7 +15,9 @@ still run them.
   unwrap `Mounts::probe`), and `vango-shim` `incremental_seeds_survive_edits_and_keep_runtime_paths`
   (its seeds silently skip when `probe` fails in `compile/seed.rs`).
 - Add a `userns` kind to `sh/dispatch.sh`'s `needs`/`refusal`, probed once, declare the three tests
-  under `test_vango`, and have the `vango` test recipe leave refused tests out as `ffi/justfile`'s
-  `test` recipe does, sharing that filter logic rather than copying it.
+  under `test_vango`, and have `sh/dispatch.sh refused LANE` print the ready nextest filterset that
+  `ffi/justfile`'s `test` recipe now builds inline in bash, so it and xtask's `vango test`
+  (`xtask/src/project.rs`, which calls nextest directly) both pass it through instead of each
+  building one.
 
 Found in [PR #1709](https://github.com/kixel-ai/rust2/pull/1709).
