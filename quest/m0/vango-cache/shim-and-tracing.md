@@ -2,11 +2,13 @@
 
 ## Goal
 
-On Linux, `vango-shim` runs cache misses in an unprivileged user and mount namespace (`unshare(CLONE_NEWUSER | CLONE_NEWNS)`, zero root). Workspace crates seed their `-C incremental` directories across worktrees from local-only snapshots stored as ordinary `vangod` results. Everything else stays on the portable path that `vango-shim` already ships: tokenized path keys, dep-info, `--extern`, linker reports, and traced reads.
+On Linux, `vango-shim` runs only rustc cache misses carrying `-C incremental` in an unprivileged user and mount namespace (`unshare(CLONE_NEWUSER | CLONE_NEWNS)`, zero root). Workspace crates seed their `-C incremental` directories across worktrees from local-only snapshots stored as ordinary `vangod` results. Everything else stays on the portable path that `vango-shim` already ships: tokenized path keys, dep-info, `--extern`, linker reports, and traced reads.
 
 Non-goals: a second seed store beside `vangod`'s role-isolated CAS, an `LD_PRELOAD` tracer, replacing Cargo's scheduler ([`vango`](/vango/README.md#build-with-vango) already does), remote HTTP/2 or S3 transfer ([the remote cache](/vango/README.md#remote-cache)), switching `rust2` workflows off `mbx` before fleet deployment (owned by [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)), or patching `rustc` ([the rustc fork ledger](/quest/m4/fork.md)).
 
 ## Plan
+
+Decided 2026-12-12 (maintainer, /quest-run): Only compiles carrying `-C incremental` use a namespace and add its mode to the invocation key. Crates.io dependencies, release builds, rustdoc and `CARGO_INCREMENTAL=0` keep the portable path. Rejected “namespace every Linux miss” because it splits the shared Linux cache against hosts without user namespaces for no hit-rate gain.
 
 Decided 2026-12-10 (maintainer, `/quest-plan`):
 - ✅ Discover real inputs via verbatim flag hashing + linker depfiles + Linux unprivileged mount namespace and read tracing, rather than maintaining a static flag allowlist.
