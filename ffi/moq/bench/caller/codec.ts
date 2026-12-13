@@ -31,6 +31,11 @@ const packet = (g: number, p: number): Uint8Array =>
 /** What the importer published and the subscriber read, line by line; `first` gets the first frame's. */
 export async function run(wasm: Uint8Array, first: (line: string) => void): Promise<string[]> {
 	await moq.load(wasm);
+	return codec(first);
+}
+
+/** `run` on the module loaded already, as cold.ts times it apart from the load. */
+export async function codec(first: (line: string) => void): Promise<string[]> {
 	const lines: string[] = [];
 	let frames = 0;
 

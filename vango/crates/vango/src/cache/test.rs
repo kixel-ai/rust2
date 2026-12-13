@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fs};
 
-use super::{Inputs, split_paths};
+use super::Inputs;
 
 #[test]
 fn dep_info_hashes_sources_and_env() {
@@ -71,12 +71,4 @@ fn a_removed_variable_reads_as_unset() {
 		..inherits
 	});
 	assert_eq!(path, unset);
-}
-
-#[test]
-fn windows_paths_keep_backslashes() {
-	assert_eq!(
-		split_paths(r"C:\src\lib.rs C:\my\ dir\a.rs"),
-		[r"C:\src\lib.rs", r"C:\my dir\a.rs"]
-	);
 }

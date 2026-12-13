@@ -295,7 +295,7 @@ Current Blaze builds no moq-relay, so no edit of it is supported:
 
 ## vango against cargo
 
-[vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
+[vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome, keyed by its target, with [vango-parity.py](vango-parity.py), which fails the script when either run crashes, their exit statuses differ, either logs no tests, or any outcome differs. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
 
 ```bash
 bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<corpus>/report.md
@@ -338,6 +338,22 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 - Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
 - So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
 
+## Checking every vango overlay after expansion
+
+Keep the source scan and the conditional expansion check. On `rust2-driver-launch`, forcing the check cost a median 11 ms of CPU per test rebuild (7%) and 15 ms with the library cold too (5%). Each was slower in 27 of 30 pairs. The ranges overlap, but the paired medians held in both run orders (11 ms for tests alone and 14–16 ms together).
+
+Compile CPU-s, median [min, max], on Linux x86-64, Core Ultra 7 270K Plus. [PR #1752](https://github.com/kixel-ai/rust2/pull/1752) adapted [vango-dedup.sh](vango-dedup.sh) to alternate two debug drivers on the pinned nightly, dependencies fresh, cache off. Both kept the scanner to isolate the added check. The forced driver always collected expanded items in `library::Callbacks::after_expansion`, triggering the original test crate's expansion and comparison. Vango printed five decimal places for both arms.
+
+| Cold units | Pairs | Current trigger | Forced |
+| --- | ---: | ---: | ---: |
+| launch tests | 30 | 0.150 [0.141, 0.206] | 0.161 [0.157, 0.195] |
+| launch library and tests | 30 | 0.310 [0.294, 0.354] | 0.324 [0.309, 0.398] |
+| launch library | 30 | 0.161 [0.152, 0.234] | 0.161 [0.149, 0.210] |
+| rust2-ffi library | 5 | 3.941 [3.918, 4.200] | 4.033 [3.907, 4.106] |
+| rust2-ts library | 5 | 11.355 [7.845, 13.215] | 9.382 [8.112, 15.026] |
+
+The launch library went from no expansion hashes to 42, with no measurable library-only penalty. Both test binaries linked its rlib, `vango test -v` reported no fallback, and all 11 tests passed with each driver and stock rustc. No builds failed. The two larger libraries already wrote identical hashes in both arms (476 and 1,886 items respectively), so their spreads measure noise and tell us nothing about adding hashing to a large crate that skips it.
+
 ## Proc-macro subtree
 
 [proc-macros.sh](proc-macros.sh) measures what eliding moq-relay's proc-macro builds could save. A `RUSTC_WRAPPER` ([perf-rustc.sh](perf-rustc.sh)) counts each compile of a clean `cargo build -p moq-relay` at the corpus pin in retired instructions; the subtree is every proc-macro compile, every library compile reachable from one, and the build-script compile of a package all of whose library compiles are in it ([proc_macros.py](proc_macros.py)). It then builds moq-relay with [vango](/vango/README.md) cold, restores a wiped target through a peer daemon from the first one's hub (another host of the same triple), and does that again with an empty directory first on `PATH` (another checkout's dev shell, as `direnv` puts `.direnv/bin` there). Last, it reruns the subtree's cost for each moq `Cargo.lock` change since a date, on the pinned graph.
@@ -365,7 +381,7 @@ moq builds its release packages with crate2nix (`nix/crates.nix` on the generate
 - `crate2nix`: moq's flake package as it is; [nix.nix](nix.nix) evaluates moq's overlay on its locked nixpkgs to the same derivation as `nix build github:moq-dev/moq#moq-relay`. It builds in a private store that substitutes only cache.nixos.org, so no moq crate comes from nix.moq.dev.
 - `cargo-mbx`: `mbx build --release` outside Nix, with the same toolchain, a fresh target directory per build, and a private mbx store and config, with no remote cache and no incremental state, as a CI runner builds.
 
-The scenarios run in order on each variant's store, so only the first is cold: `clean` builds the first package from nothing, `second-package` the second, `edit-hub` the first after a function appended to moq-net's crate root, and `lock-bump` the first after `cargo update` of one dependency (crate2nix also reruns `crate2nix generate`, as `just rs cargo-nix` does). `just bench-nix --variant NAME` runs one variant, and each run writes `target/bench/nix/<UTC time>/report.md`.
+The scenarios run in order on each variant's store, so only the first is cold: `clean` builds the first package from nothing, `second-package` the second, `edit-hub` the first after a function appended to moq-net's crate root, and `lock-bump` the first after `cargo update` of one dependency (crate2nix also reruns `crate2nix generate`, as `just rs cargo-nix` does). `just bench-nix --variant NAME` runs one variant, `--patch FILE` applies a moq patch at the pin to measure a change before it can be pinned, and each run writes `target/bench/nix/<UTC time>/report.md`.
 
 Measured on 2026-12-12 on a busy 32-CPU Ryzen 9 9950X, in billions of instructions, at moq [`1a0f186`](https://github.com/moq-dev/moq/commit/1a0f18616603d30f80480c8ee7197d3c1d5844eb), with mbx 2.0.1 and crate2nix 0.15.0:
 
@@ -380,7 +396,17 @@ Measured on 2026-12-12 on a busy 32-CPU Ryzen 9 9950X, in billions of instructio
 crate2nix's total includes 37 billion instructions of Nix evaluation, the first of it populating the empty store; `crate2nix generate` took 3.5 CPU seconds at the pinned lockfile and 0.4 after the bump.
 
 - In October (moq [`011402e`](https://github.com/moq-dev/moq/commit/011402e005f6c8efeff07c46535fa2cfa95f021e), mbx 1.x, before `nix/crates.nix` built proc macros and build scripts at opt-level 0 and dependencies to bitcode alone), unpatched crate2nix (14538) ran 50% over cargo-mbx (9692), crane 52% (14756), and crane-mbx 2% (9894). The moq rev, mbx, and harness all changed since, so only the ratios compare: the gap narrowed from 50% to 17%.
-- Most of what remains is likely `hostKeys`, which the benchmark does not vary. crate2nix gives a crate one derivation for host and target, so `nix/crates.nix` compiles every crate a build script or proc macro anywhere in the workspace reaches to optimized machine code, where cargo compiles the target copy to bitcode alone and a host copy, only when that package needs one, at opt-level 0. The set spans the whole workspace (478 crates, 67 of them proc macros, including runtime crates such as `ring`, `hashbrown`, and `zerovec`), so in `moq-relay`'s closure 185 of 288 crate derivations are optimized machine code and only 80 are bitcode alone. cargo runs more compilations on the clean build (362 mbx actions against 287 crate derivations, not directly comparable counts), and still fewer instructions.
+- `hostKeys` explained only part of it. crate2nix gave a crate one derivation for host and target, so `nix/crates.nix` compiled every crate a build script or proc macro anywhere in the workspace reaches (185 of `moq-relay`'s 288 crate derivations) to optimized machine code, where cargo compiles the target copy to bitcode alone and a host copy, only when that package needs one, at opt-level 0. [moq-dev/moq#11507](https://github.com/moq-dev/moq/pull/11507) builds host crates apart at opt-level 0 and every other dependency to bitcode, as cargo does (245 bitcode, 51 host, and the root in `moq-relay`'s 297), and cut crate2nix's total by 3.4%, leaving it 13% over cargo-mbx:
+
+  | scenario | crate2nix | cargo-mbx | crate2nix over cargo-mbx | compiled (crate2nix / cargo-mbx) |
+  | --- | ---: | ---: | ---: | ---: |
+  | `clean` | 4091 | 3843 | +6% | 297 / 362 |
+  | `second-package` | 6080 | 4981 | +22% | 249 / 265 |
+  | `edit-hub` | 1996 | 1920 | +4% | 8 / 9 |
+  | `lock-bump` | 1469 | 1391 | +6% | 13 / 14 |
+  | total | 13673 | 12135 | +13% | |
+
+  Measured on 2026-12-13 on an idle 32-CPU Ryzen 9 5900XT with `just bench-nix --patch` and that PR's `nix/crates.nix` diff at the same pin; cargo-mbx, which the patch does not touch, reran within 0.5% of its first total.
 - `second-package` widens the gap most: moq-cli's own crates and feature sets rebuild in both, and each crate2nix crate costs more.
 - An edit or a lockfile bump rebuilds about as many crates either way, so both cost within 7%; the difference is per-crate cost, not invalidation.
 - mbx serves none of the Nix builds: the sandbox keeps its store out unless one is mounted past it, as October's crane-mbx did at the cost of the sandbox's reproducibility.

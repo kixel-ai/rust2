@@ -1093,13 +1093,14 @@ endif()
 RUNTIME = ROOT / "ffi" / "runtime"
 # std.h and std.hpp, which rust2-c, in ffi/c, reads as it writes each header.
 C_RUNTIME = ROOT / "ffi" / "c" / "runtime"
+SWIFT_RUNTIME = ROOT / "ffi" / "swift" / "runtime"
 STD_FILES = {
     "c": {"include/rust2/std.h": C_RUNTIME / "std.h", "include/rust2/std.hpp": C_RUNTIME / "std.hpp"},
     # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
     "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
     "python": {"rust2_std/__init__.py": RUNTIME / "std.py"},
-    "swift": {"Sources/Rust2Std/std.swift": RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": C_RUNTIME / "std.h"},
+    "swift": {"Sources/Rust2Std/std.swift": SWIFT_RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": C_RUNTIME / "std.h"},
 }
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
 # The repository SwiftPM resolves rust2-std's Swift package from, which std.yml pushes each
@@ -1350,8 +1351,8 @@ def std_built_at(base, tmp, languages):
     no longer ships, whose tools it lacks."""
     tree = tmp / "base"
     tree.mkdir()
-    # ffi/c/runtime only where `base` has it: std.h and std.hpp were in ffi/runtime before.
-    paths = ["ffi/release", "ffi/runtime", "ffi/c/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
+    # Older builders read the C and Swift files from ffi/runtime.
+    paths = ["ffi/release", "ffi/runtime", "ffi/c/runtime", "ffi/swift/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
     paths = [path for path in paths if subprocess.run(["git", "cat-file", "-e", f"{base}:{path}"], cwd=ROOT,
                                                       capture_output=True).returncode == 0]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
@@ -1545,9 +1546,9 @@ def std_swift(out):
             (root / license).write_bytes((ROOT / license).read_bytes().replace(b"\r\n", b"\n"))
         # std.h's module, by the path an export's header includes it at, which SwiftPM adds to
         # the search path of each target depending on the package, so that header shares it.
-        modulemap = (RUNTIME / "module.modulemap").read_text(encoding="utf-8")
+        modulemap = (SWIFT_RUNTIME / "module.modulemap").read_text(encoding="utf-8")
         if '\theader "std.h"\n' not in modulemap:
-            raise SystemExit(f"{RUNTIME / 'module.modulemap'} declares no header \"std.h\" to move under rust2/")
+            raise SystemExit(f"{SWIFT_RUNTIME / 'module.modulemap'} declares no header \"std.h\" to move under rust2/")
         (root / "Sources/CRust2Std/include/module.modulemap").write_text(
             modulemap.replace('\theader "std.h"\n', '\theader "rust2/std.h"\n'), newline="\n", encoding="utf-8")
         # SwiftPM builds a C target from at least one source.

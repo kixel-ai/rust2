@@ -368,13 +368,19 @@ pub fn write(dir: &Path) -> PathBuf {
 		fs::create_dir_all(path.parent().unwrap()).unwrap();
 		fs::write(path, contents).unwrap();
 	}
-	let status = cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(dir)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	run(cargo().args(["generate-lockfile", "--offline"]).current_dir(dir));
 	dir.to_owned()
+}
+
+/// Run `command` to success, capturing its output: a child that shares the test binary's stderr
+/// interleaves with libtest's `test <name> ... ok` lines, which hides tests from log parsers.
+pub fn run(command: &mut Command) {
+	let output = command.output().unwrap();
+	assert!(
+		output.status.success(),
+		"{command:?} failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
 }
 
 /// The `cargo` that runs the tests, without wrappers or warning policy from the caller's environment.
@@ -399,6 +405,7 @@ pub fn host() -> String {
 /// Clear variables that would change how either tool builds the fixture.
 pub fn scrub(command: &mut Command) {
 	for name in [
+		"VANGO_SUMMARY_DIR",
 		"RUSTC_WRAPPER",
 		"RUSTC_WORKSPACE_WRAPPER",
 		"CARGO_BUILD_WARNINGS",

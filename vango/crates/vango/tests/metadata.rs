@@ -198,12 +198,11 @@ fn fixture_matches_cargo() {
 	compare(&root.join("tools/gen"), None, true);
 	compare(&root, Some(&root.join("app/Cargo.toml")), true);
 	// The excluded workspace the fixture's path dependency belongs to.
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(root.join("outer"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(root.join("outer")),
+	);
 	compare(&root.join("outer"), None, true);
 }
 

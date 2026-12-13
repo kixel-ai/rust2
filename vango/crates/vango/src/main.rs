@@ -173,8 +173,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 					}
 				}
 			}
-			let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
-			let outputs = exec::run(&session, &cache)?;
+			let outputs = exec::run(&session, &common)?;
 			if no_run {
 				return Ok(ExitCode::SUCCESS);
 			}
@@ -208,8 +207,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 
 fn build(common: Common, command: UnitCommand) -> Result<ExitCode> {
 	let session = load(&common, command)?;
-	let cache = cache::Cache::connect(common.no_cache, common.socket.as_deref())?;
-	exec::run(&session, &cache)?;
+	exec::run(&session, &common)?;
 	Ok(ExitCode::SUCCESS)
 }
 
