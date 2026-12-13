@@ -20,6 +20,9 @@ concurrency:
 # rerun here rather than replay a pass, so each day samples scheduling afresh.
 env:
   RUST2_FRESH: "1"
+  # The dev shells' debuginfo-free dev and test builds, for the lanes that skip them (the
+  # sanitize shell sets it back for its reports).
+  CARGO_PROFILE_DEV_DEBUG: "false"
 
 jobs:
   bindings:
@@ -40,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, lint quest sh package release driver vango ir c cpp swift go step xtask]
+        modules: [ffi, ts, interop, lint quest sh package release driver vango ir c cpp swift go step xtask]
 
     steps:
       - name: Checkout
