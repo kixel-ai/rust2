@@ -133,7 +133,7 @@ for k in sorted(base):
     print(f"| {k} | {base[k]:,} | {simd[k]:,} | {100 * (simd[k] - base[k]) / base[k]:+.2f}% |")
 
 # Each engine's wall times: each variant's median over the rounds, the median of the rounds'
-# simd128/base ratios, their range, and the direction when every round agrees on it.
+# simd128/base ratios, their range, and which variant every round agrees is faster, if any.
 COLD = ["compile", "instantiate", "codec first", "codec warm"]
 
 def sig(v):
@@ -150,11 +150,14 @@ for engine in ["node", "deno", "bun", "chromium", "firefox", "webkit"]:
     print(f"\n#### {engine}\n\n{rounds} rounds, load average {min(load):.0f}–{max(load):.0f}.\n")
     print("| case | base | simd128 | change | rounds' range | every round |\n|---|---:|---:|---:|---:|---|")
     for k in runs["base"][0]:
-        # export.ts's cases are per call, in ns; the cold start's are once, in ms.
-        unit, scale = ("ms", 1e6) if k in COLD else ("ns", 1)
+        # export.ts's cases are per call, in ns, but its throughputs, in MB/s, which rise as
+        # they speed up; the cold start's are once, in ms.
+        rate = k.startswith("mbps:")
+        unit, scale = ("ms", 1e6) if k in COLD else ("MB/s", 1) if rate else ("ns", 1)
         b, s = ([r[k] / scale for r in runs[v]] for v in variants)
         ratios = [y / x - 1 for x, y in zip(b, s)]
-        agree = "slower" if min(ratios) > 0 else "faster" if max(ratios) < 0 else ""
+        up, down = ("faster", "slower") if rate else ("slower", "faster")
+        agree = up if min(ratios) > 0 else down if max(ratios) < 0 else ""
         print(f"| {k} | {sig(statistics.median(b))} {unit} | {sig(statistics.median(s))} {unit} | {100 * statistics.median(ratios):+.1f}% "
               f"| {100 * min(ratios):+.0f}% to {100 * max(ratios):+.0f}% | {agree} |")
 PY
