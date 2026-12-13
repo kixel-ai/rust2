@@ -280,19 +280,19 @@ impl Sources {
 		Ok(())
 	}
 
-	/// The index of the registry a manifest names, from configuration or
-	/// `CARGO_REGISTRIES_<NAME>_INDEX`.
-	pub fn registry(&self, name: &str) -> Result<SourceId> {
+	/// The registry a manifest names, from `registries.<name>.index` or
+	/// `CARGO_REGISTRIES_<NAME>_INDEX`, or `None` where neither configures it.
+	pub fn registry(&self, name: &str) -> Result<Option<SourceId>> {
 		if name == CRATES_IO_NAME {
-			return Ok(SourceId::crates_io());
+			return Ok(Some(SourceId::crates_io()));
 		}
 		let var = format!("CARGO_REGISTRIES_{}_INDEX", name.to_uppercase().replace('-', "_"));
-		let index = std::env::var(&var)
+		std::env::var(&var)
 			.ok()
 			.filter(|value| !value.is_empty())
 			.or_else(|| self.registries.get(name).cloned())
-			.with_context(|| format!("no `registries.{name}.index` is configured"))?;
-		SourceId::registry(&index)
+			.map(|index| SourceId::registry(&index).with_context(|| format!("in `registries.{name}.index`")))
+			.transpose()
 	}
 
 	/// The source Cargo reads `id`'s packages from: the end of its `replace-with` chain, if any.
@@ -305,7 +305,7 @@ impl Sources {
 		loop {
 			let Some(def) = self.defs.get(name) else {
 				// A name no `[source]` table defines points at a registry.
-				return self.registry(name).map(Some).with_context(|| {
+				return self.registry(name)?.map(Some).with_context(|| {
 					format!("`replace-with = \"{name}\"` names no `[source.{name}]` or `[registries.{name}]`")
 				});
 			};

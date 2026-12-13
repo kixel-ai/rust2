@@ -156,7 +156,7 @@ impl Config {
 						self.sources.add_registry(name.clone(), index);
 					}
 					// Credentials change how Cargo fetches, never what it fetches.
-					"token" | "credential-provider" => {}
+					"token" | "credential-provider" | "secret-key" | "secret-key-subject" => {}
 					key => bail!("vango does not support `registries.{name}.{key}`"),
 				}
 			}
@@ -473,8 +473,7 @@ fn triple_env_name(triple: &str) -> String {
 	triple.replace('_', "-")
 }
 
-/// `[registries]`: alternate registries are refused where a dependency names one, so only
-/// crates.io's protocol, which decides where its packages unpack, matters here.
+/// crates.io's protocol, which decides where its packages unpack.
 fn sparse(protocol: &str) -> Result<()> {
 	if protocol != "sparse" {
 		bail!("vango reads crates.io packages fetched over the sparse protocol, not `{protocol}`");

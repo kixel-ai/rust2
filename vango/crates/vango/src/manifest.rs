@@ -353,9 +353,9 @@ impl Manifest {
 		let mut out = Vec::new();
 		for (source, entries) in self.toml.patch.iter().flatten() {
 			// Cargo takes a configured registry's name first, then a URL.
-			let patched = match sources.registry(source) {
-				Ok(registry) => registry.canonical().clone(),
-				Err(_) => {
+			let patched = match sources.registry(source)? {
+				Some(registry) => registry.canonical().clone(),
+				None => {
 					let url = url::Url::parse(source)
 						.with_context(|| format!("`[patch.{source}]` names neither a configured registry nor a URL"))?;
 					crate::source::canonical_url(&url)?
@@ -672,7 +672,12 @@ impl Manifest {
 		// Cargo resolves the registry even where a path or git source wins locally.
 		let registry = match (&detail.registry, &detail.registry_index) {
 			(Some(_), Some(_)) => return Err(error(format!("`{key}` names both `registry` and `registry-index`"))),
-			(Some(name), None) => Some(sources.registry(name).map_err(|e| error(format!("{e:#}")))?),
+			(Some(name), None) => Some(
+				sources
+					.registry(name)
+					.map_err(|e| error(format!("{e:#}")))?
+					.ok_or_else(|| error(format!("no `registries.{name}.index` is configured")))?,
+			),
 			(None, Some(index)) => Some(SourceId::registry(index).map_err(|e| error(format!("{e:#}")))?),
 			(None, None) => None,
 		};
