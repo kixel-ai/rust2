@@ -11,7 +11,7 @@
 //! `go.mod` or one above it, or else the module `<prefix>` of the `go.mod` the export writes there.
 //!
 //! What every export shares, whatever its prefix, is rust2-std's pure-Go package `std`, of
-//! [`std_module`], [`runtime/go/std`](../runtime/go/std/std.go): the errors a call
+//! [`std_module`], [`runtime/go/std`](../../runtime/go/std/std.go): the errors a call
 //! returns, the bytes Rust returns, and Rust's standard types, so two exports in one program
 //! agree on `std.Bytes` and the rest. It reaches C only through what the first runtime to load
 //! registers, which frees and shares a buffer through its owner's vtable, any library's alike.
@@ -47,26 +47,28 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
-use crate::ir::{
-	Access, Closure, Collection, Function, FutureOutput, Home, Int, Literal, On, Order, Param, Receiver, Traits, Type,
-	Variant,
-};
 use rust2_c::abi::{self, Abi, Ty, pascal};
 use rust2_c::doc;
 use rust2_c::header::{c_int, indent, strip_nested_refs};
+use rust2_ir::ir::{
+	self, Access, Closure, Collection, Function, FutureOutput, Home, Int, Literal, On, Order, Param, Receiver, Traits,
+	Type, Variant,
+};
 
-const RUNTIME: &str = include_str!("../runtime/rt.go");
-const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
+/// The shared Go runtime source for the export.
+pub const RUNTIME: &str = include_str!("../runtime/rt.go");
+/// The cgo conversions compiled in each generated package.
+pub const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
 
 /// rust2-std's Go module, the `std` package every export's packages import. Its major version
 /// is the std ABI, at `/vN` past 1 as Go's semantic import versioning has it, so no `go get -u`
 /// moves a binding onto another ABI's.
-pub(crate) fn std_module() -> String {
+pub fn std_module() -> String {
 	std_module_of(rust2_c::glue::STD_ABI)
 }
 
 /// rust2-std's Go module at std ABI `abi`.
-pub(crate) fn std_module_of(abi: u32) -> String {
+pub fn std_module_of(abi: u32) -> String {
 	match abi {
 		1 => "rust2.kixel.ai/std".to_string(),
 		abi => format!("rust2.kixel.ai/std/v{abi}"),
@@ -75,7 +77,7 @@ pub(crate) fn std_module_of(abi: u32) -> String {
 
 /// The version of [`std_module`] this checkout's `ffi/release/std.json` holds, `v<ABI>.<patch>.0`,
 /// which an export's `go.mod` requires at least.
-pub(crate) fn std_version() -> String {
+pub fn std_version() -> String {
 	format!("v{}", rust2_c::glue::std_version("go"))
 }
 
@@ -102,37 +104,14 @@ impl Packages {
 	/// rust2-std's package, which no crate's name, starting `#`, matches.
 	const STD: &'static str = "#std";
 
-	/// Each package, with rust2-std's if `std`, which a crate's package then never takes.
-	fn new(abi: &Abi<'_>, module: &str, std: bool) -> Self {
-		let mut by_crate = BTreeMap::from([(Self::RT.to_string(), ("rt".to_string(), format!("{module}/rt")))]);
-		if std {
-			by_crate.insert(Self::STD.to_string(), ("std".to_string(), std_module()));
-		}
-		let strip = format!("{}_", abi.prefix);
-		for krate in &abi.api.crates {
-			// A later crate of an earlier one's name takes its count after it.
-			let (base, count) = krate.split_once('#').unwrap_or((krate, ""));
-			// A package's name is an identifier: a crate the prefix's strip leaves no leading
-			// letter, such as `moq_2d` or a lib `moq_` beside `moq`, keeps the prefix, and a
-			// name whose first digit no letter precedes, such as `_2d`, follows `crate`.
-			let letter = |name: &String| name.starts_with(|c: char| c.is_alphabetic());
-			let mut name = Some(base.strip_prefix(&strip).unwrap_or(base).replace('_', ""))
-				.filter(letter)
-				.unwrap_or_else(|| base.replace('_', ""));
-			if !letter(&name) {
-				name.insert_str(0, "crate");
-			}
-			name += count;
-			// A name Go, cgo, or the runtime takes, or one an earlier crate's matches ignoring
-			// case, as a case-insensitive filesystem would, takes a trailing `_`, which no
-			// crate's name keeps.
-			while ["C", "main"].contains(&name.as_str())
-				|| keyword(&name)
-				|| by_crate.values().any(|(n, _)| n.eq_ignore_ascii_case(&name))
-			{
-				name.push('_');
-			}
-			by_crate.insert(krate.clone(), (name.clone(), format!("{module}/{name}")));
+	fn new(abi: &Abi<'_>, module: &str) -> Self {
+		let mut by_crate = BTreeMap::from([
+			(Self::RT.to_string(), ("rt".to_string(), format!("{module}/rt"))),
+			(Self::STD.to_string(), ("std".to_string(), std_module())),
+		]);
+		for (krate, name) in abi.packages(&["rt", "std"]) {
+			let path = format!("{module}/{name}");
+			by_crate.insert(krate, (name, path));
 		}
 		Self { by_crate }
 	}
@@ -143,24 +122,17 @@ impl Packages {
 }
 
 /// The generated Go files and their public names.
-pub(crate) struct Output {
-	pub(crate) files: Vec<(String, String)>,
-	pub(crate) names: BTreeMap<String, String>,
-}
-
-/// Each crate's package name, by crate, which names its C++ header: its Go package's, but
-/// for a crate `std`, whose Go package rust2-std's takes.
-pub(crate) fn packages(abi: &Abi<'_>) -> BTreeMap<String, String> {
-	// C++ has no std package to keep apart from.
-	let mut by_crate = Packages::new(abi, "", false).by_crate;
-	by_crate.remove(Packages::RT);
-	by_crate.into_iter().map(|(krate, (name, _))| (krate, name)).collect()
+pub struct Output {
+	/// Generated sources by path under `go/`.
+	pub files: Vec<(String, String)>,
+	/// Public names by API lock key.
+	pub names: BTreeMap<String, String>,
 }
 
 /// The Go for `abi`, whose header's contract is `contract`, as each file under `go/` by its
 /// path there, for the module path `module` of `go/`; or the names two items claim alike.
-pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &str) -> Result<Output, String> {
-	let set = Packages::new(abi, module, true);
+pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &str) -> Result<Output, String> {
+	let set = Packages::new(abi, module);
 	let types = abi.classes(|home| (home.krate.clone(), home.outside - 1), |_| false);
 	let mut locked = rust2_c::keys::types(abi, &types);
 	let classes = classes(abi, &types);
@@ -462,11 +434,6 @@ fn rest<'c>(prefix: &str, c: &'c str, shown: &[String], home: &Home) -> &'c str 
 /// end, and no other local starts `p_`.
 fn alias(name: &str) -> String {
 	format!("p_{name}")
-}
-
-/// Whether Go reads `name` as a keyword.
-fn keyword(name: &str) -> bool {
-	KEYWORDS.contains(&name)
 }
 
 /// The names the runtime's package declares, besides its `Tuple<N>` generics, which a type
@@ -1247,7 +1214,7 @@ impl<'a> Gen<'a> {
 			Ty::SocketAddr(family) => format!("c{}", pascal(abi::addr(true, *family))),
 			Ty::IpAddr(family) => format!("c{}", pascal(abi::addr(false, *family))),
 			Ty::Struct(n) | Ty::Enum(n) => format!("C.{n}"),
-			Ty::Handle { name, .. } | Ty::Future(name) => format!("*C.{name}"),
+			Ty::Handle { name, .. } | Ty::Future(name) | Ty::Slot(name) => format!("*C.{name}"),
 			Ty::Waker => "cWaker".to_string(),
 			Ty::ForeignFuture => "cForeignFuture".to_string(),
 			Ty::Payload => format!("C.{}", self.abi.rt("payload")),
@@ -3239,6 +3206,21 @@ impl<'a> Gen<'a> {
 			.map(|(ty, p)| (p.clone(), self.abi.ty(ty)))
 			.collect();
 		let ret_ty = match &closure.err {
+			_ if let Some(output) = self.abi.closure_output(closure) => {
+				let set = self.abi.slot_set(&output);
+				params.push(("s_".to_string(), set.params[0].1.clone()));
+				if let Some(fail) = self.abi.slot_fail(&output) {
+					let _ = writeln!(
+						body,
+						"\tv_, err_ := {call}\n\tif err_ != nil {{\n\t\tC.{}(s_, cBufCopy(err_.Error()))\n\t\treturn\n\t}}",
+						fail.name
+					);
+				} else {
+					let _ = writeln!(body, "\tv_ := {call}");
+				}
+				let _ = writeln!(body, "\t{}", self.setter(&set, &closure.ok, "v_").replace('\n', "\n\t"));
+				Ty::Void
+			}
 			None => {
 				match &closure.ok {
 					Type::Unit => {
@@ -3479,8 +3461,7 @@ impl<'a> Gen<'a> {
 		let everywhere = abi.api.everywhere(function.on);
 		let closable = receiver.is_some() && owner_ty.is_some_and(|ty| self.fails(ty))
 			|| function.params.iter().any(|p| self.fails(&p.ty))
-			|| status
-			|| !everywhere;
+			|| status || !everywhere;
 		if function.err.is_some() || function.future || closable {
 			results.push("error".to_string());
 		}
@@ -4439,90 +4420,11 @@ fn field_name(name: &str) -> String {
 /// it would hide a predeclared name or a package the call uses.
 fn local(name: &str) -> String {
 	const RESERVED: &[&str] = &[
-		"break",
-		"case",
-		"chan",
-		"const",
-		"continue",
-		"default",
-		"defer",
-		"else",
-		"fallthrough",
-		"for",
-		"func",
-		"go",
-		"goto",
-		"if",
-		"import",
-		"interface",
-		"map",
-		"package",
-		"range",
-		"return",
-		"select",
-		"struct",
-		"switch",
-		"type",
-		"var",
-		"any",
-		"append",
-		"bool",
-		"byte",
-		"cap",
-		"clear",
-		"close",
-		"complex",
-		"copy",
-		"delete",
-		"error",
-		"false",
-		"float32",
-		"float64",
-		"imag",
-		"int",
-		"int8",
-		"int16",
-		"int32",
-		"int64",
-		"iota",
-		"len",
-		"make",
-		"max",
-		"min",
-		"new",
-		"nil",
-		"panic",
-		"print",
-		"println",
-		"real",
-		"recover",
-		"rune",
-		"string",
-		"true",
-		"uint",
-		"uint8",
-		"uint16",
-		"uint32",
-		"uint64",
-		"uintptr",
-		"context",
-		"errors",
-		"io",
-		"iter",
-		"ctx",
-		"cgo",
-		"math",
-		"net",
-		"netip",
-		"runtime",
-		"strconv",
-		"sync",
-		"atomic",
-		"big",
-		"time",
-		"unsafe",
-		"self",
-		"other",
+		"any", "append", "bool", "byte", "cap", "clear", "close", "complex", "copy", "delete", "error", "false",
+		"float32", "float64", "imag", "int", "int8", "int16", "int32", "int64", "iota", "len", "make", "max", "min",
+		"new", "nil", "panic", "print", "println", "real", "recover", "rune", "string", "true", "uint", "uint8",
+		"uint16", "uint32", "uint64", "uintptr", "context", "errors", "io", "iter", "ctx", "cgo", "math", "net",
+		"netip", "runtime", "strconv", "sync", "atomic", "big", "time", "unsafe", "self", "other",
 	];
 	let pascal = pascal(name);
 	let mut chars = pascal.chars();
@@ -4530,44 +4432,15 @@ fn local(name: &str) -> String {
 		Some(first) => first.to_lowercase().chain(chars).collect(),
 		None => name.to_string(),
 	};
-	match RESERVED.contains(&camel.as_str()) {
+	match abi::go_keyword(&camel) || RESERVED.contains(&camel.as_str()) {
 		true => format!("{camel}_"),
 		false => camel,
 	}
 }
 
-/// Go's keywords.
-const KEYWORDS: &[&str] = &[
-	"break",
-	"case",
-	"chan",
-	"const",
-	"continue",
-	"default",
-	"defer",
-	"else",
-	"fallthrough",
-	"for",
-	"func",
-	"go",
-	"goto",
-	"if",
-	"import",
-	"interface",
-	"map",
-	"package",
-	"range",
-	"return",
-	"select",
-	"struct",
-	"switch",
-	"type",
-	"var",
-];
-
 /// A C field as cgo names it: one Go reads as a keyword takes a leading `_`.
 fn cgo_field(name: &str) -> String {
-	match KEYWORDS.contains(&name) {
+	match abi::go_keyword(name) {
 		true => format!("_{name}"),
 		false => name.to_string(),
 	}
@@ -4603,205 +4476,5 @@ fn docs(docs: &str, deprecated: Option<&str>, indent: &str) -> String {
 	out
 }
 
-#[test]
-fn package_names_are_locked() {
-	let mut api = crate::ir::Api {
-		records: vec![],
-		enums: vec![],
-		objects: vec![],
-		callbacks: vec![],
-		functions: vec![],
-		constants: vec![],
-		crates: vec!["lock_foobar".into()],
-		targets: vec!["host".into()],
-		links: Default::default(),
-		profiles: Default::default(),
-		reached: Vec::new(),
-	};
-	let base = api.clone();
-	let old = generate(&Abi::new(&api, "lock"), "lock", 0, "lock").unwrap();
-	assert_eq!(old.names["crate lock_foobar"], "foobar");
-	api.crates.insert(0, "lock_foo_bar".into());
-	let new = generate(&Abi::new(&api, "lock"), "lock", 0, "lock").unwrap();
-	assert_eq!(new.names["crate lock_foobar"], "foobar_");
-	assert!(new.files.iter().any(|(path, _)| path == "foobar_/foobar_.go"));
-	let breaks = crate::lock::name_breaks(
-		&BTreeMap::from([("Go".into(), old.names)]),
-		&BTreeMap::from([("Go".into(), new.names)]),
-		&base,
-		&Abi::new(&api, "lock"),
-	);
-	assert_eq!(breaks.len(), 1);
-	assert!(breaks[0].what.contains("its Go name `foobar` is now `foobar_`"));
-	// A crate's package keeps the prefix where stripping it leaves no identifier, and one Go,
-	// cgo, or the runtime takes gains a trailing `_`.
-	let names = [
-		("lock", "lock"),
-		("lock_", "lock_"),
-		("lock_2d", "lock2d"),
-		("lock_rt", "rt_"),
-		("lock_func", "func_"),
-		("lock_main", "main_"),
-	];
-	api.crates = names.map(|(krate, _)| krate.into()).to_vec();
-	let generated = generate(&Abi::new(&api, "lock"), "lock", 0, "lock").unwrap();
-	for (krate, name) in names {
-		assert_eq!(generated.names[&format!("crate {krate}")], name);
-	}
-}
-
-/// A constant only some of the targets Go links have is in a file only those compile, and
-/// one only a target Go links none of has is in none.
-#[test]
-fn gates_constants_by_build_constraint() {
-	// An API serving each of these, as `(triple, pointer width, arch, os, env)`, as rust2-c's
-	// gate tests build theirs.
-	let mut api = crate::ir::Api::of(vec![]);
-	api.targets.clear();
-	for (triple, width, arch, os, env) in [
-		("x86_64-unknown-linux-gnu", "64", "x86_64", "linux", "gnu"),
-		("x86_64-linux-android", "64", "x86_64", "android", ""),
-		("wasm32-wasip1", "32", "wasm32", "wasi", "p1"),
-	] {
-		api.targets.push(triple.to_string());
-		let cfgs = [
-			("TARGET_POINTER_WIDTH", width),
-			("TARGET_ARCH", arch),
-			("TARGET_OS", os),
-			("TARGET_ENV", env),
-			("TARGET_ABI", ""),
-		];
-		let profile = crate::ir::Profile {
-			root: "debug".into(),
-			dir: Some("debug".into()),
-			opt_level: "0".into(),
-			debug_assertions: true,
-			panic: "unwind".into(),
-			debug: true,
-			cfgs: vec![cfgs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()],
-			vars: Default::default(),
-		};
-		api.profiles.insert(triple.to_string(), profile);
-	}
-	api.crates = vec!["gated".into()];
-	api.links = (api.targets.iter()).map(|t| (t.clone(), vec![])).collect();
-	let constant = |name: &str, on: u64| crate::ir::Constant {
-		path: vec!["gated".into(), name.into()],
-		home: Home {
-			krate: "gated".into(),
-			outside: 1,
-		},
-		span: rust2_ir::SourceSpan::DUMMY,
-		on: crate::ir::On(on),
-		docs: String::new(),
-		deprecated: None,
-		value: Literal::Bool(true),
-	};
-	api.constants = vec![
-		constant("BOTH", 0b011),
-		constant("LINUX", 0b001),
-		constant("ANDROID", 0b010),
-		constant("ALSO_ANDROID", 0b110),
-		constant("WASM", 0b100),
-	];
-	let output = generate(&Abi::new(&api, "gated"), "gated", 0, "gated").unwrap();
-	let file = |path: &str| &output.files.iter().find(|(p, _)| p == path).expect(path).1;
-	let main = file("gated/gated.go");
-	assert!(
-		main.contains("const BOTH bool = true") && !main.contains("const LINUX"),
-		"{main}"
-	);
-	assert!(!main.contains("WASM"), "{main}");
-	let linux = file("gated/ffi_gated0.go");
-	assert!(
-		linux.contains("//go:build (linux && !android)\n\npackage gated\n"),
-		"{linux}"
-	);
-	assert!(
-		linux.contains("const LINUX bool = true") && !linux.contains("ANDROID"),
-		"{linux}"
-	);
-	let android = file("gated/ffi_gated1.go");
-	assert!(android.contains("//go:build android\n"), "{android}");
-	assert!(
-		android.contains("const ANDROID bool = true") && android.contains("const ALSO_ANDROID bool = true"),
-		"{android}"
-	);
-	assert!(!output.files.iter().any(|(p, _)| p == "gated/ffi_gated2.go"));
-}
-
-#[test]
-fn links_each_target_go_builds_for() {
-	let targets = [
-		"aarch64-apple-darwin",
-		"aarch64-apple-ios",
-		"aarch64-linux-android",
-		"wasm32-wasip1",
-		"x86_64-linux-android",
-		"x86_64-pc-windows-gnu",
-		"x86_64-pc-windows-msvc",
-	];
-	let api = crate::ir::Api {
-		records: vec![],
-		enums: vec![],
-		objects: vec![],
-		callbacks: vec![],
-		functions: vec![],
-		constants: vec![],
-		crates: vec!["lock".into()],
-		targets: targets.map(String::from).to_vec(),
-		reached: Vec::new(),
-		links: (targets.iter())
-			.filter(|t| **t != "wasm32-wasip1")
-			.map(|t| (t.to_string(), vec![format!("-l{}", &t[..3])]))
-			.chain([("x86_64-linux-android".to_string(), vec!["-ldl".into(), "-llog".into()])])
-			.collect(),
-		profiles: Default::default(),
-	};
-	let (lines, platform) = link(&Abi::new(&api, "lock")).unwrap();
-	// iOS also satisfies `darwin`; MSVC's library is none Go links; wasm32 runs no cgo.
-	// Android's ends with the glue's log, which rustc does not repeat.
-	assert_eq!(
-		lines,
-		"#cgo darwin,!ios,arm64 LDFLAGS: ${SRCDIR}/liblock_darwin_arm64.a -laar\n\
-		#cgo ios,arm64 LDFLAGS: ${SRCDIR}/liblock_ios_arm64.a -laar\n\
-		#cgo android,amd64 LDFLAGS: ${SRCDIR}/liblock_android_amd64.a -ldl -llog\n\
-		#cgo android,arm64 LDFLAGS: ${SRCDIR}/liblock_android_arm64.a -laar -llog\n\
-		#cgo windows,amd64 LDFLAGS: ${SRCDIR}/liblock_windows_amd64.a -lx86\n"
-	);
-	assert!(
-		platform.contains(
-			"//go:build !(darwin && !ios && arm64 || ios && arm64 || android && amd64 || android && arm64 || windows && amd64)\n"
-		),
-		"{platform}"
-	);
-	let mut stale = api.clone();
-	stale.links.clear();
-	assert!(
-		link(&Abi::new(&stale, "lock"))
-			.unwrap_err()
-			.contains("aarch64-apple-darwin")
-	);
-}
-
-#[test]
-fn vet_reads_standard_methods_as_its_check_does() {
-	// untrusted's `Reader::read_byte`: Go's `byte` is spelled `uint8` here, which vet tells apart.
-	assert!(vetted("ReadByte", &[], &["uint8", "error"], false));
-	assert!(!vetted("ReadByte", &[], &["byte", "error"], false));
-	assert!(!vetted("UnreadByte", &[], &["error"], false));
-	// anyhow's `Error::is`, checked only on an `error`.
-	assert!(vetted("Is", &[], &["bool", "error"], true));
-	assert!(!vetted("Is", &[], &["bool", "error"], false));
-	assert!(!vetted("Is", &["error"], &["bool"], true));
-	assert!(vetted("Unwrap", &[], &["uint8"], true));
-	assert!(!vetted("Unwrap", &[], &["[]error"], true));
-	// A `=` type that differs leaves the rest unchecked.
-	assert!(!vetted("Seek", &["uint64"], &[], false));
-	assert!(vetted("Seek", &["int64"], &[], false));
-	assert!(!vetted("Format", &[], &[], false));
-	// `WriteTo` of more than one argument implements nothing.
-	assert!(!vetted("WriteTo", &["uint8", "uint8"], &[], false));
-	assert!(vetted("GobEncode", &["uint8"], &["[]byte", "error"], false));
-	assert!(!vetted("Read", &[], &[], false));
-}
+#[cfg(test)]
+mod test;

@@ -1005,6 +1005,11 @@ namespace api {
 		::api::buf payload;
 		void advance();
 	};
+	struct PacketBatch {
+		::api::Packet packet;
+		::std::vector<::api::buf> parts;
+		::std::array<::std::uint16_t, 3> tail;
+	};
 	struct Hasher {
 		::std::uint8_t seed;
 	};
@@ -2097,6 +2102,9 @@ namespace api {
 	inline ::api::ByteFields byte_fields(bool full);
 	inline ::std::size_t check_fields(const ::api::ByteFields &value, const ::api::ByteFields &borrowed, const ::std::vector<::api::ByteFields> &batch, const ::std::vector<::api::ByteFields> &slice_);
 	template <class F0> inline ::std::size_t read_field(F0 &&read);
+	template <class F0> inline ::std::size_t call_packet(F0 &&make);
+	template <class F0> inline ::std::uint64_t call_parcel(F0 &&make);
+	template <class F0> inline ::std::size_t call_batch(F0 &&make);
 	template <class F0> inline ::api::return_packet_future return_packet(F0 make);
 	inline ::api::Packet next_packet(const ::api::Packet &packet);
 	inline ::api::result<::std::array<::std::uint8_t, 4>, ::api::buf> fingerprint(::api::input hex);
@@ -2526,6 +2534,7 @@ namespace api {
 	struct Stamped;
 	struct CancellationError;
 	struct Packet;
+	struct PacketBatch;
 	struct Hasher;
 	struct Size;
 	struct Point;

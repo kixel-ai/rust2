@@ -34,6 +34,7 @@ import * as IoErrorKind from "./web/IoErrorKind.ts";
 import type * as Event from "./web/Event.ts";
 import * as Key from "./web/Key.ts";
 import * as Labelled from "./web/Labelled.ts";
+import * as Mark from "./web/Mark.ts";
 import * as Ledger from "./web/Ledger.ts";
 import * as Local from "./web/Local.ts";
 import type { Log } from "./web/Log.ts";
@@ -822,6 +823,15 @@ export async function outputs(): Promise<void> {
 	print(`chunked ${await api.chunked(Promise.resolve(new Uint8Array([255, 0])))}`);
 	print(`spanned ${await api.spanned(Promise.resolve({ start: 3, end: 7 }))}`);
 	print(`gauged ${await api.gauged(Promise.resolve({ level: 3.25 }))}`);
+	const payload = std.bytes(bytes(97, 98));
+	print(`packet ${api.callPacket(() => ({ seq: 1, payload }))}`);
+	const some = api.callBatch((seq) => std.Ok({
+		packet: { seq, payload }, parts: [std.str("a"), std.str("bc")], tail: new Uint16Array([1, 2, 3]),
+	}));
+	const none = api.callBatch(() => std.Ok(undefined));
+	const failed = api.callBatch(() => std.Err(std.str("oops")));
+	print(`batch ${some} ${none} ${failed}`);
+	close(payload);
 }
 
 /** The garbage collector: a global one, as a browser with V8's flag has, Bun's own, else
@@ -1174,8 +1184,7 @@ async function byteFields(): Promise<void> {
 			check(!std.bytesIsLent(p) && p.at(0) === 37, "a callback receives a copy");
 			if (nested === undefined || nested === std.None) throw new Error("missing nested bytes");
 			kept = nested.value;
-			// Exercise the callback return writer inside out(), where there is no frame
-			// for its holds. The shared extractor refuses a record as a synchronous callback result.
+			// Exercise the direct return writer inside out(), outside the slot setter's frame.
 			const dst = rt.alloc(24, 8); // Three words on either target.
 			rt.copiedBytes(dst, independent);
 			const result = rt.returnedBytes(dst);
@@ -1194,7 +1203,9 @@ async function byteFields(): Promise<void> {
 		check(kept.slice().every((b) => b === 37), "nested bytes survive the callback");
 		close(kept);
 		const packet = await api.returnPacket(Promise.resolve().then(() => ({ seq: 1, payload: independent })));
-		print(`bytes ${total} ${read} ${packet}`);
+		const called = api.callPacket(() => ({ seq: 1, payload: independent }));
+		check(independent.at(0) === 37, "the caller keeps the closure's payload");
+		print(`bytes ${total} ${read} ${packet} ${called}`);
 		close(independent);
 		for (const value of values) close(value);
 	}
@@ -1207,6 +1218,10 @@ async function byteFields(): Promise<void> {
 	close(original);
 	check(api.dropped() === before && clone.at(0) === 9, "a clone shares the Rust allocation");
 	check(await api.returnPacket(Promise.resolve({ seq: 1, payload: clone })) === 138, "a promise shares a live owner");
+	check(api.callPacket(() => ({ seq: 1, payload: clone })) === 278, "two fresh slots share the owner");
+	const mark = Mark.of(2);
+	check(api.callParcel(() => ({ mark, payload: clone })) === 131 && Mark.count(mark) === 2, "the setter copies a checked handle");
+	close(mark);
 	const fields = api.byteFields(false);
 	const broken = {
 		...fields,
@@ -1856,6 +1871,13 @@ export async function broken(which: string): Promise<void> {
 			print("later poll checked");
 			throw new Error(message);
 		}
+		case "broken batch":
+			api.callBatch((seq) => std.Ok({
+				packet: { seq, payload: api.tokenBytes(9, 129) },
+				parts: [std.str("part")],
+				get tail(): Uint16Array { throw new RangeError("after lowering the payload"); },
+			}));
+			break;
 		case "closure threw":
 			await api.drive(Moment.new(0, 1000)!, () => {
 				throw new Error("a poll failed");
