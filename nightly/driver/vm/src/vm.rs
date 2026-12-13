@@ -924,11 +924,9 @@ impl<'tcx> Machine<'tcx> {
 									}
 								}
 								Some(Value::Slice(slice)) => {
-									let (Value::Fields(source) | Value::Vector(source)) = self.arena.resolve(slice)?
-									else {
-										return Err(Failure::InvalidMir);
-									};
-									for field in source[slice.start..slice.start + slice.len].to_vec() {
+									// Copying elements allocates slots and may relocate the arena.
+									let source = self.elements(slice)?.to_vec();
+									for field in source {
 										let value = self.copy(field)?;
 										fields.push(self.arena.alloc(Some(value)));
 									}
