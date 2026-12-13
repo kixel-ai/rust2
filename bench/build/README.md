@@ -561,6 +561,21 @@ mbx 1.31.0, with a fresh cache of its own and no remote, in moq's own target:
 - `eager_incremental` writes private state up front: a new worktree's build costs 738G more and its first edit 970G less, 13% less for both together, but a checkout that never edits pays the 738G for nothing.
 - 5 moq test targets miss mbx's cache in every new worktree because they read `env!("CARGO_MANIFEST_DIR")`, an absolute path. Reading it with `std::env::var` at run time, as nextest and cargo set it for tests, cuts that build 469G (68%), which leaves the default 1373G for the build and first edit against `eager_incremental`'s 1610G, so the fix belongs in moq.
 
+### Incremental seeds in vango
+
+On 2026-12-13 the first moq-net marker edit after restoring a second checkout took **206G instructions** with 38 local seed hits. The next edit took 188G. The historical Cargo + mbx measurements above were 1157G and 170G.
+
+| Release Vango | First edit | Next edit | First edit CPU-s | Next edit CPU-s |
+| --- | ---: | ---: | ---: | ---: |
+| Host and guest remaps | 1187G | 188G | 228.4 | 48.1 |
+| Guest remap only | 206G | 188G | 88.1 | 52.2 |
+
+The first debug sample counted 1352G including the daemon. The release control still cost 1187G excluding the daemon (19G separately). Both release runs restored 790 of 853 actions in the second checkout. Each first edit ran 45 actions with 808 fresh, zero cached and 38 seed hits, but rustc hashes every `--remap-path-prefix` for incremental reuse. The host prefix changed between checkouts. With both prefixes, stable 1.98.1 reported hard-linked files **and** “completely ignoring cache because of differing commandline arguments” on all three fixture sessions. With just the guest prefix it accepted all three. The pinned nightly also passed a cross-checkout kla edit with `-Zincremental-verify-ich`.
+
+One sample per cell on a hybrid Intel host, using the pinned nightly, corpus revision, test packages and marker below. Ubuntu denied user namespaces, so the builds ran as an unprivileged user on XFS in KVM. Host `perf stat --no-scale -I 250 -e instructions:uG` summed raw user instructions on both core types for the eight build vCPU threads between edit markers. Two other vCPUs ran the daemon separately. CPU seconds include the client and children. First-edit wall time rose from 65.6 to 84.5 s, with daemon work rising from 19G to 24G. The historical mbx runs used a different host.
+
+Build `vango` and `vangod` with `cargo build --release --locked -p vango -p vangod`, then run `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release vango` on Linux with unprivileged user namespaces, reflinks and instruction counters. This uses the same packages, marker and nightly as the shim measurement below. It checks that the launch table reports mounted tests, sets aside any local sessions from the second checkout’s restore and measures the first and subsequent edits separately. Compare the daemon’s change in local hits with the number of cached actions in each build log to distinguish seed restores from action hits.
+
 ### Incremental seeds in vango-shim
 
 On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without a local session took **283G instructions** with 38 local seed hits. The next edit took 261G. The historical mbx first edit above took 1157G. These are separate runs, one sample per vango edit. The shim still pays to restore and republish the sessions on the first edit (49.0 s wall and 16.35 daemon CPU-s, against 17.7 s and 2.08 daemon CPU-s on the next edit). Cargo's CPU time omits detached compilers.

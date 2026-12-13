@@ -116,7 +116,7 @@ pub fn route(
 	layout: &Layout,
 	kind: CompileKind,
 	plan: &Plan,
-) -> Result<Option<(String, BTreeMap<String, String>)>> {
+) -> Result<Option<(PathBuf, BTreeMap<String, String>)>> {
 	let mode = match plan {
 		Plan::Rustc => return Ok(None),
 		Plan::Exec => EXEC,
@@ -130,10 +130,7 @@ pub fn route(
 	if let Plan::Exec = plan {
 		env.insert(LINKER.into(), utf8(program)?.to_owned());
 	}
-	Ok(Some((
-		format!("linker={}", utf8(&trampoline_path(layout, program))?),
-		env,
-	)))
+	Ok(Some((trampoline_path(layout, program), env)))
 }
 
 /// Place the trampoline of each Linux platform some unit links for in its layout: a link to this
@@ -161,7 +158,13 @@ fn install_one(path: &Path) -> Result<()> {
 	let _ = fs::remove_file(&staged);
 	#[cfg(unix)]
 	{
-		std::os::unix::fs::symlink(&exe, &staged)?;
+		// A nested build replaces the outer /vango mounts. Keep the trampoline
+		// reachable through the inner target even when this executable is hidden.
+		if exe.starts_with("/vango") {
+			fs::copy(&exe, &staged)?;
+		} else {
+			std::os::unix::fs::symlink(&exe, &staged)?;
+		}
 		fs::rename(&staged, path)?;
 		Ok(())
 	}
@@ -446,6 +449,11 @@ pub struct Launch {
 	#[serde(skip)]
 	pub unit: usize,
 	pub executable: PathBuf,
+	/// Whether launch requires the checkout and target mounts.
+	pub mounted: bool,
+	/// Guest roots and their consuming host directories for external launchers.
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub mounts: BTreeMap<&'static str, PathBuf>,
 	/// The `VANGO_TEST_ID` that selects this target in a unified binary.
 	pub test_id: Option<String>,
 	/// Why a captured target links alone, when it shares no binary.
@@ -800,11 +808,14 @@ fn launch(
 		})
 		.map(|dep| built[dep].digest.to_hex().to_string())
 		.collect();
+	let mounts = context.mounts_for(&graph.units[unit]);
 	Ok(Launch {
 		package: session.workspace.package(&graph.units[unit].package).name.to_string(),
 		target: graph.units[unit].target.name.clone(),
 		unit,
 		executable: exe.to_owned(),
+		mounted: mounts.is_some(),
+		mounts: mounts.into_iter().flat_map(|m| m.paths().iter().cloned()).collect(),
 		test_id,
 		isolated,
 		baseline_binary_digest: digest,
@@ -840,7 +851,15 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 	let layout = context.layouts.get(context.session.graph.units[unit].kind);
 	let mut items = Vec::new();
 	let mut objects = Vec::new();
-	for arg in spec.args {
+	let mounts = context.mounts_for(&context.session.graph.units[unit]);
+	for mut arg in spec.args {
+		// A captured -L can name a workspace library outside the profile. Rebase
+		// it only on replay, so the stored spec travels with the checkout.
+		if let (Some(mounts), Arg::Literal(value)) = (mounts, &mut arg)
+			&& value.starts_with("/vango/")
+		{
+			*value = utf8(&mounts.host(PathBuf::from(&*value)))?.to_owned();
+		}
 		match arg {
 			Arg::Object(name) => {
 				objects.push(Object::inspect(&layout.deps.join(name))?);
@@ -1190,7 +1209,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	if context.cache.enabled() {
 		context
 			.cache
-			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?)?;
+			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?);
 	}
 	Ok((exe, Origin::Ran(cpu, reason)))
 }
@@ -1210,7 +1229,7 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 		cwd: context.session.workspace.root.clone(),
 		removed: &[],
 	};
-	let finished = crate::process::run(&invocation, &context.jobserver, |line| eprintln!("{line}"))?;
+	let finished = crate::process::run(&invocation, &context.jobserver, None, |line| eprintln!("{line}"))?;
 	if !finished.status.success() {
 		bail!(
 			"linking failed with {}: {} {}",
