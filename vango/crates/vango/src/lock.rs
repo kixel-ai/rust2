@@ -19,6 +19,8 @@ pub struct Entry {
 	pub version: Version,
 	/// The source string, `None` for a path package.
 	pub source: Option<String>,
+	/// The package's checksum, which a `directory` source must agree with.
+	pub checksum: Option<String>,
 	/// Indices of the entries this one depends on.
 	pub dependencies: Vec<usize>,
 }
@@ -135,7 +137,6 @@ impl Lock {
 			if raw.replace.is_some() {
 				return Err(error(span, "vango does not support `[replace]`".into()));
 			}
-			let _ = raw.checksum;
 			let version =
 				Version::parse(&raw.version).map_err(|e| error(span.clone(), format!("invalid version: {e}")))?;
 			let key = (raw.name.clone(), version.clone(), raw.source.clone());
@@ -150,6 +151,7 @@ impl Lock {
 				name: raw.name,
 				version,
 				source: raw.source,
+				checksum: raw.checksum,
 				dependencies: Vec::new(),
 			});
 			raw_deps.push(raw.dependencies);

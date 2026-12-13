@@ -2216,6 +2216,27 @@ impl<'a> Gen<'a> {
 		params.extend(ps);
 		let call = format!("f_({})", args.join(", "));
 		match (&closure.err, ret, ends.is_empty()) {
+			_ if let Some(output) = self.abi.closure_output(closure) => {
+				params.push("s_".to_string());
+				let set = self.setter(&self.abi.slot_set(&output), ret, "r_");
+				let set = if self.throwing(ret) {
+					format!("try! {{\n{}\n}}()", indent(&set))
+				} else {
+					set
+				};
+				if let Some(fail) = self.abi.slot_fail(&output) {
+					body.push(format!("let r_: {}", self.sw(ret)));
+					body.push(format!(
+						"do {{ r_ = try {call} }} catch {{\n\t{}\n\t{}(s_, Native.owned(\"\\(error)\"))\n\treturn\n}}",
+						ends.join("\n\t"),
+						fail.name
+					));
+				} else {
+					body.push(format!("let r_ = {call}"));
+				}
+				body.extend(ends);
+				body.push(set);
+			}
 			(Some(_), ret, _) => {
 				// A `Void` binding is a warning, which the build makes an error.
 				let mut done = vec![if *ret == Type::Unit {

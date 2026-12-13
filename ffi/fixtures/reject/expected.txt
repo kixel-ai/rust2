@@ -61,9 +61,9 @@ reject/src/lib.rs:1239:1: rust2-ffi: cannot export fn `wrap`: returned object th
 reject/src/lib.rs:1244:1: rust2-ffi: cannot export fn `hidden_wrap`: returned object that borrows `impl std::clone::Clone + '_`
 	help: return an owned object that borrows nothing, or a guard of a `&mut self` method borrowing the receiver alone
 reject/src/lib.rs:1260:1: rust2-ffi: cannot export fn `picked`: closure signature `&'static Mark`
-	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return an owned `bool`, integer, `String`, opaque value, or an `Option` of one, or a `Result` of one with a `String` error: a callback returns no reference
+	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
 reject/src/lib.rs:1265:1: rust2-ffi: cannot export fn `maybe_picked`: closure signature `std::option::Option<&'static Mark>`
-	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return an owned `bool`, integer, `String`, opaque value, or an `Option` of one, or a `Result` of one with a `String` error: a callback returns no reference
+	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
 reject/src/lib.rs:1270:1: rust2-ffi: cannot export fn `hidden_answer`: opaque type `impl std::marker::Copy`
 	help: return a named type, or an `impl Trait` hiding an exported object that captures no borrow, as `+ use<>` ensures
 reject/src/lib.rs:1275:1: rust2-ffi: cannot export fn `hidden_items`: opaque type `impl std::marker::Copy`
@@ -203,6 +203,10 @@ reject/src/lib.rs:1840:1: rust2-ffi: cannot export fn `static_lone`: returned bo
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
 reject/src/lib.rs:1845:1: rust2-ffi: cannot export fn `first_homebound`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as it borrows `a`, which crosses as no `std_ref`: `Homebound` is not Send
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
+reject/src/lib.rs:1860:1: rust2-ffi: cannot export fn `make_stamp`: closure signature `Stamped`
+	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
+reject/src/lib.rs:1865:1: rust2-ffi: cannot export fn `try_stamp`: closure signature `std::result::Result<std::option::Option<Stamped>, std::string::String>`
+	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
 reject/src/lib.rs:201:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
 reject/src/lib.rs:206:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`
@@ -212,9 +216,9 @@ reject/src/lib.rs:211:1: rust2-ffi: cannot export fn `relay`: borrowing output o
 reject/src/lib.rs:216:1: rust2-ffi: cannot export fn `resolve`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
 reject/src/lib.rs:221:1: rust2-ffi: cannot export fn `spend`: closure signature `tls::held::Token`
-	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return an owned `bool`, integer, `String`, opaque value, or an `Option` of one, or a `Result` of one with a `String` error: a callback returns no reference
+	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
 reject/src/lib.rs:226:1: rust2-ffi: cannot export fn `mint`: closure signature `tls::held::Token`
-	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return an owned `bool`, integer, `String`, opaque value, or an `Option` of one, or a `Result` of one with a `String` error: a callback returns no reference
+	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
 reject/src/lib.rs:236:1: rust2-ffi: cannot export fn `spent`: reference to a handle inside a value `[tls::held::Token]`
 	help: take the object as `&T` itself, not inside an `Option` or a `Box`, which move it out of the caller's handle
 reject/src/lib.rs:23:1: rust2-ffi: cannot export fn `nested`: nested Option of a reference `std::option::Option<std::option::Option<&str>>`
@@ -248,9 +252,9 @@ reject/src/lib.rs:340:9: rust2-ffi: cannot export use `HashSet`: re-export of th
 reject/src/lib.rs:343:1: rust2-ffi: cannot export fn `lend`: Waker outside a parameter or a return
 	help: take or return a `Waker` only as a parameter or a return, not in a field or a collection
 reject/src/lib.rs:361:1: rust2-ffi: cannot export fn `gather`: closure signature `std::vec::Vec<u8>`
-	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return an owned `bool`, integer, `String`, opaque value, or an `Option` of one, or a `Result` of one with a `String` error: a callback returns no reference
+	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
 reject/src/lib.rs:366:1: rust2-ffi: cannot export fn `attempt`: closure signature `std::result::Result<u32, u8>`
-	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return an owned `bool`, integer, `String`, opaque value, or an `Option` of one, or a `Result` of one with a `String` error: a callback returns no reference
+	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
 reject/src/lib.rs:371:1: rust2-ffi: cannot export fn `consume`: reader not lent as &mut `impl std::io::Read + std::io::Seek`
 	help: take the reader as `&mut R`
 reject/src/lib.rs:376:1: rust2-ffi: cannot export fn `retain`: reader kept past the call `R`
