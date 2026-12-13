@@ -922,8 +922,13 @@ fn unbound(lends: &[Lend]) -> Cow<'_, [Lend]> {
 	}
 	let mut walk: Few<Lend> = Few::new();
 	lends.iter().for_each(|&lend| walk.push(lend));
-	let mut flat = Vec::new();
+	let (mut seen, mut flat): (Few<Lend>, _) = (Few::new(), Vec::new());
 	while let Some(lend) = walk.pop() {
+		// Joins may share lenders, which a walk without this expands once per path.
+		if seen.iter().any(|seen| seen == lend) {
+			continue;
+		}
+		seen.push(lend);
 		match lender(lend) {
 			Lender::Through(node) => match node.read(|| lend.stands()) {
 				Some((parents, on)) if on & ITSELF != 0 => parents.into_iter().flatten().for_each(|lend| walk.push(lend)),
