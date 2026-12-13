@@ -1315,6 +1315,13 @@ only codec_fuzz`): it mutates inputs from the same salt, keeps each that runs a 
 translation or its runtime a new number of times by V8's own block coverage, and runs each
 beside the wasm32 build as the differential test does.
 
+Run fixture tests through `just ts test` so the recipe prepares the native differential
+modules before nextest starts. Cargo builds the default workspace packages together.
+Separate manifests, profile flags and feature selections get their own invocations.
+Each test reads its own copy, so the native build and its Cargo lock wait stay outside
+the timeout. The nightly encoder and fuzz runs prepare just their own module. General
+filters still prepare the whole set, so a broken native fixture stops the run up front.
+
 Each translation, native build, `tsc` check, and differential run replays from a stamp
 in the target directory's scratch while everything it reads is unchanged, by content: the
 program's bytes or version, its arguments and environment, the fixture with the files it

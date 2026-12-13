@@ -34,6 +34,7 @@
 //!
 //! The runtime compiles this beside `lib.rs`, and `ffi/tests/reclaim.rs` under loom.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::marker::PhantomData;
@@ -79,13 +80,20 @@ pub struct Ref {
 const _: () =
 	assert!(std::mem::offset_of!(Ref, epoch_and_kind) == (3 * size_of::<usize>()).next_multiple_of(align_of::<u64>()));
 
+/// `std_bytes_ref`: a borrowed byte slice.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BytesRef {
+	pub raw: Ref,
+}
+
 /// `std_str_ref`: a [`Ref`] of a `str`, whose bytes are UTF-8. Only `<prefix>_str_as_ref`,
 /// which checks them once, and a `_ref` function returning a `&str` make one, so C's types
 /// keep a `&[u8]` borrow from passing as a `&str`, and a use checks no bytes again.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StrRef {
-	pub bytes: Ref,
+	pub bytes: BytesRef,
 }
 
 // SAFETY: a `Ref` is checked on each use against its lenders, whose locks hold a value that
@@ -297,8 +305,8 @@ impl Derived {
 	}
 
 	/// Whether the thread this stays on itself exited, and nothing keeps it past that: a
-	/// `&T` lent through a node that stays on its thread names that node's lenders
-	/// ([`Roots::lends`]), but one lent from a `RefMut` names the `RefMut`'s node.
+	/// `&T` lent from a `&T` or a `RefMut` staying on its thread names that one's node
+	/// ([`Roots::lends`]), but one another thread may use names a `&T`'s lenders instead.
 	fn exited(&self) -> bool {
 		let slot = self.slot.load(Relaxed);
 		// SAFETY: a slot is never freed.
@@ -634,9 +642,11 @@ impl Roots {
 	}
 
 	/// The lender a `&T` lent from the referent during this use names: this borrow's own, as
-	/// `&T` is `Copy`, but for the thread a `&T` of a referent that is not `Sync` stays on, which
-	/// [`Ref::new_local`] gives one of such a referent again; or a `RefMut`'s own node, as a
-	/// reborrow names it.
+	/// `&T` is `Copy`, but for the thread a `&T` of a referent that is not `Sync` stays on as
+	/// whichever acts as it, which [`Ref::new_local`] gives one of such a referent again; or a
+	/// `RefMut`'s own node, as a reborrow names it. A `&T` staying on its thread itself is named
+	/// as it is, so [`Ref::new_local`] keeps what is lent from it there too: its lenders may be
+	/// `Sync`, which no use holds on one thread.
 	pub fn lends(&self) -> Lend {
 		match (&self.own, self.origin) {
 			(Some(own), _) => own.node.lend(MUT),
@@ -644,6 +654,7 @@ impl Roots {
 				// A scan frees it once its thread exits, held or not.
 				Lender::Through(node) => match node.read(|| origin.stands()) {
 					Some(([None, _], on)) if on != 0 => Lend::STATIC,
+					Some((_, on)) if on & ITSELF != 0 => origin,
 					Some(([Some(lend), None], on)) if on != 0 => lend,
 					Some(([Some(a), Some(b)], on)) if on != 0 => join(&[a, b]),
 					_ => origin,
@@ -699,8 +710,9 @@ impl Ref {
 	/// A `&T` of `ptr`, `len` long, lent from `lends`: from none, a `'static` one; from more
 	/// than one, through a join.
 	pub fn new(ptr: *const c_void, len: usize, lends: &[Lend]) -> Self {
-		keep(lends);
-		Self::lent(ptr, len, join(lends))
+		let lends = unbound(lends);
+		keep(&lends);
+		Self::lent(ptr, len, join(&lends))
 	}
 
 	/// A `&T` of `ptr`, `len` long, lent from `lend` alone.
@@ -716,12 +728,17 @@ impl Ref {
 	/// A `&T` of a value that is not `Sync`, which stays on its thread: the one this acts as if
 	/// `send`, which only holds where the referent and every lender are `Send` and no lender is
 	/// `Sync`, so the lenders' locks, which hold such a value on one thread, keep the referent
-	/// off any other; else this thread itself. From no lender, this thread's home node, as
-	/// nothing else keeps it.
+	/// off any other; else this thread itself, as also where a lender is a `&T` staying on its
+	/// thread itself, whose own lenders may be `Sync`, so the two share one thread, and from
+	/// that `&T` alone, its node. From no lender, this thread's home node, as nothing else
+	/// keeps it.
 	pub fn new_local(ptr: *const c_void, len: usize, lends: &[Lend], send: bool) -> Self {
+		let itself = lends.iter().any(|&lend| on_itself(lend));
 		let lend = match parents(lends) {
 			[None, _] => home(),
-			parents if send => {
+			// So a chain of such `&T`s names one node, not one more at each step.
+			[Some(lend), None] if itself => lend,
+			parents if send && !itself => {
 				keep(lends);
 				derive(parents, thread())
 			}
@@ -734,10 +751,14 @@ impl Ref {
 	/// hold and what a call lends through it names: one staying on this thread unless `send`,
 	/// as `T` is `Send`.
 	pub fn new_mut(ptr: *const c_void, len: usize, lends: &[Lend], send: bool) -> Self {
-		if send {
-			keep(lends);
-		}
-		let made = Derived::make(parents(lends), if send { 0 } else { os_thread() | ITSELF });
+		let made = match send {
+			true => {
+				let lends = unbound(lends);
+				keep(&lends);
+				Derived::make(parents(&lends), 0)
+			}
+			false => Derived::make(parents(lends), os_thread() | ITSELF),
+		};
 		Self {
 			ptr,
 			len,
@@ -888,6 +909,45 @@ fn here(on: usize) -> bool {
 		itself if itself & ITSELF != 0 => itself & !ITSELF == os_thread(),
 		on => on == thread() || on == os_thread(),
 	}
+}
+
+/// Whether `lend` names a `&T` staying on its thread itself, as [`Roots::lends`] gives one: a
+/// use of it held it on this thread, so the thread it names is this one.
+fn on_itself(lend: Lend) -> bool {
+	match lender(lend) {
+		Lender::Through(node) => node.read(|| lend.stands()).is_some_and(|(_, on)| on & ITSELF != 0),
+		_ => false,
+	}
+}
+
+/// `lends`, each `&T` staying on its thread itself in place of its own lenders, as for a
+/// borrow another thread may use, which so neither names that `&T`'s node nor keeps it past
+/// its thread's exit.
+fn unbound(lends: &[Lend]) -> Cow<'_, [Lend]> {
+	if !lends.iter().any(|&lend| on_itself(lend)) {
+		return Cow::Borrowed(lends);
+	}
+	let mut walk: Few<Lend> = Few::new();
+	lends.iter().for_each(|&lend| walk.push(lend));
+	let (mut seen, mut flat): (Few<Lend>, _) = (Few::new(), Vec::new());
+	while let Some(lend) = walk.pop() {
+		// Joins may share lenders, which a walk without this expands once per path.
+		if seen.iter().any(|seen| seen == lend) {
+			continue;
+		}
+		seen.push(lend);
+		match lender(lend) {
+			Lender::Through(node) => match node.read(|| lend.stands()) {
+				Some((parents, on)) if on & ITSELF != 0 => {
+					parents.into_iter().flatten().for_each(|lend| walk.push(lend))
+				}
+				// One moved on fails its use, as before.
+				_ => flat.push(lend),
+			},
+			_ => flat.push(lend),
+		}
+	}
+	Cow::Owned(flat)
 }
 
 /// Why a borrow staying on `node`'s thread may not be used here: it outlived that thread if

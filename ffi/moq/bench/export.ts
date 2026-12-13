@@ -11,7 +11,9 @@ import * as api from "./web/index.ts";
 import * as BroadcastInfo from "./web/BroadcastInfo.ts";
 import * as BroadcastProducer from "./web/BroadcastProducer.ts";
 import * as ClockInstant from "./web/ClockInstant.ts";
-import type { FrameFrame } from "./web/FrameFrame.ts";
+import * as FrameFrame from "./web/FrameFrame.ts";
+import * as glue from "./web/glue.ts";
+import * as rt from "./web/rt.ts";
 import * as FrameProducer from "./web/FrameProducer.ts";
 import * as GroupConsumer from "./web/GroupConsumer.ts";
 import * as GroupDemand from "./web/GroupDemand.ts";
@@ -112,7 +114,7 @@ function next(): Timestamp.Timestamp {
 	return ok(Timestamp.fromMicros(micros++), "fromMicros");
 }
 
-function frameAt(timestamp: Timestamp.Timestamp, payload: Uint8Array): FrameFrame {
+function frameAt(timestamp: Timestamp.Timestamp, payload: std.Bytes): FrameFrame.FrameFrame {
 	return { timestamp, payload, created };
 }
 
@@ -162,7 +164,7 @@ async function subscribe(track: TrackProducer.TrackProducer): Promise<TrackSubsc
  */
 async function throughput(broadcast: BroadcastProducer.BroadcastProducer, size: number): Promise<Span> {
 	const count = Math.min(Math.max(Math.floor((64 << 20) / (size * frames)), 3), 2000);
-	const frame = new Uint8Array(size);
+	using frame = std.bytes(new Uint8Array(size));
 	const track = createTrack(broadcast, `throughput[${size}]`);
 	const subscriber = await subscribe(track);
 	const start = begin();
@@ -174,7 +176,8 @@ async function throughput(broadcast: BroadcastProducer.BroadcastProducer, size: 
 		for (let f = 0; f < frames; f++) {
 			if (f !== 0) ok(GroupProducer.writeFrame(group, value), "writeFrame");
 			const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
-			sink += read.payload[0]!;
+			sink += read.payload.at(0)!;
+			read.payload[Symbol.dispose]();
 		}
 		reader[Symbol.dispose]();
 		finish(group);
@@ -190,22 +193,72 @@ async function readyRead(broadcast: BroadcastProducer.BroadcastProducer, size: n
 	const calls = Math.min(n, Math.max(1000, Math.floor((1 << 30) / size)));
 	const name = `ready-read[${size}]`;
 	using track = createTrack(broadcast, name);
-	using group = ok(TrackProducer.appendGroup(track, frameAt(next(), new Uint8Array(size))), "appendGroup");
+	using group = ok(TrackProducer.appendGroup(track, frameAt(next(), std.bytes(new Uint8Array(size)))), "appendGroup");
 	using finished = ok(GroupProducer.finish(group), "finish");
 	const start = begin();
 	for (let i = 0; i < calls; i++) {
 		using reader = GroupFinished.consume(finished);
 		const read = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
-		sink += read.payload[0]!;
+		sink += read.payload.at(0)!;
+		read.payload[Symbol.dispose]();
 	}
 	return end(start, name, calls);
+}
+
+/** Transfer an owned frame through the generated writers, Rust's buf_clone and the readers.
+ * Frame::new itself accepts a slice in the export, which would time a copy on the way in. */
+function readBack(source: FrameFrame.FrameFrame): std.Bytes {
+	const m = rt.enter();
+	try {
+		// Timestamp, three buffer words, and Instant, sized for the larger (Node) layout.
+		const p = rt.alloc(48, 8);
+		glue.w_frame_Frame(p, source, true);
+		rt.shareAll();
+		return glue.r_frame_Frame(p, true).payload;
+	} finally {
+		rt.leave(m);
+	}
+}
+
+/** Run the undisposed lends last so their budget cannot turn a later disposed row into copies. */
+function recordFields(warm: boolean): Map<string, Span> {
+	const out = new Map<string, Span>();
+	const at = next();
+	// Make room for the largest field and its input under the web memory budget.
+	FrameFrame.new$(at, new Uint8Array(12 << 20)).payload[Symbol.dispose]();
+	rt.fieldThreshold(0);
+	const sources = payloads.map((size) => FrameFrame.new$(at, new Uint8Array(size)));
+	if (!sources.every((f) => std.bytesIsLent(f.payload))) throw new Error("a field benchmark input was copied");
+	for (const policy of ["copy", "lend", "copy-gc", "lend-gc"]) {
+		if (warm && policy.endsWith("-gc")) continue;
+		for (const source of sources) {
+			const size = source.payload.length;
+			const dispose = !policy.endsWith("-gc");
+			const copy = policy.startsWith("copy");
+			const name = `field-${policy}[${size}]`;
+			const calls = Math.min(100000, Math.max(1000, Math.floor((64 << 20) / size)));
+			rt.fieldThreshold(copy ? Infinity : 0);
+			using probe = readBack(source);
+			if (dispose && std.bytesIsLent(probe) === copy) throw new Error(`${name}: unexpected field policy`);
+			const start = begin();
+			for (let i = 0; i < calls; i++) {
+				const payload = readBack(source);
+				sink += payload.at(0)!;
+				if (dispose) payload[Symbol.dispose]();
+			}
+			out.set(`field-${policy}:${size}`, end(start, name, calls));
+		}
+	}
+	for (const source of sources) source.payload[Symbol.dispose]();
+	rt.fieldThreshold();
+	return out;
 }
 
 async function round(): Promise<Map<string, Span>> {
 	const out = new Map<string, Span>();
 	const broadcast = BroadcastInfo.produce(BroadcastInfo.new());
 	let track = createTrack(broadcast, "bench");
-	const frame = new Uint8Array(100);
+	using frame = std.bytes(new Uint8Array(100));
 	micros = 0;
 
 	let start = begin();
@@ -214,7 +267,7 @@ async function round(): Promise<Map<string, Span>> {
 	}
 	out.set("call", end(start, "call"));
 
-	const demanded = ok(TrackProducer.appendGroup(track, frameAt(next(), new Uint8Array())), "appendGroup");
+	const demanded = ok(TrackProducer.appendGroup(track, frameAt(next(), std.bytes(new Uint8Array()))), "appendGroup");
 	const demand = GroupProducer.demand(demanded);
 	start = begin();
 	for (let i = 0; i < n; i++) {
@@ -268,7 +321,7 @@ async function round(): Promise<Map<string, Span>> {
 	track[Symbol.dispose]();
 	track = createTrack(broadcast, "ready");
 	let subscriber = await subscribe(track);
-	let last: FrameFrame | undefined;
+	let last: std.Bytes | undefined;
 	start = begin();
 	for (let g = 0; g < groups; g++) {
 		const value = frameAt(next(), frame);
@@ -276,12 +329,21 @@ async function round(): Promise<Map<string, Span>> {
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
 			if (f !== 0) ok(GroupProducer.writeFrame(group, value), "writeFrame");
-			last = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
+			last?.[Symbol.dispose]();
+			last = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame").payload;
 		}
 		reader[Symbol.dispose]();
 		finish(group);
 	}
 	out.set("ready", end(start, "ready"));
+
+	// One byte from the payload already returned with the last frame.
+	start = begin();
+	for (let i = 0; i < n; i++) {
+		sink += last!.at(0)!;
+	}
+	out.set("payload-byte", end(start, "payload-byte"));
+	last![Symbol.dispose]();
 
 	// Each read's promise made before its frame is written, so its first poll pends, and the
 	// write's wake polls it again on a microtask.
@@ -297,11 +359,11 @@ async function round(): Promise<Map<string, Span>> {
 		const pending = GroupConsumer.readFrame(reader);
 		ok(FrameProducer.write(first, frame), "write");
 		const group = ok(FrameProducer.finish(first), "finish");
-		some(ok(await pending, "readFrame"), "readFrame");
+		some(ok(await pending, "readFrame"), "readFrame").payload[Symbol.dispose]();
 		for (let f = 1; f < frames; f++) {
 			const pending = GroupConsumer.readFrame(reader);
 			ok(GroupProducer.writeFrame(group, value), "writeFrame");
-			some(ok(await pending, "readFrame"), "readFrame");
+			some(ok(await pending, "readFrame"), "readFrame").payload[Symbol.dispose]();
 		}
 		reader[Symbol.dispose]();
 		finish(group);
@@ -335,7 +397,7 @@ async function round(): Promise<Map<string, Span>> {
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
 			permits.give();
-			some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
+			some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame").payload[Symbol.dispose]();
 		}
 		reader[Symbol.dispose]();
 		permits.give();
@@ -346,13 +408,6 @@ async function round(): Promise<Map<string, Span>> {
 	track[Symbol.dispose]();
 
 	for (const size of sizes) out.set(`mbps:${size}`, await throughput(broadcast, size));
-
-	// One byte from the payload already returned with the last frame.
-	start = begin();
-	for (let i = 0; i < n; i++) {
-		sink += last!.payload[0]!;
-	}
-	out.set("payload-byte", end(start, "payload-byte"));
 
 	for (const size of payloads) out.set(`ready-read:${size}`, await readyRead(broadcast, size));
 	broadcast[Symbol.dispose]();
@@ -399,6 +454,9 @@ if (measured) {
 } else {
 	await round();
 	for (const [key, value] of await round()) console.log(`${key}\t${value.wall}\t${value.cpu}`);
+	// Undisposed field results can exhaust the web lending budget for the rest of the run.
+	recordFields(true);
+	for (const [key, value] of recordFields(false)) console.log(`${key}\t${value.wall}\t${value.cpu}`);
 }
 // Read once, so no engine drops the loops as dead.
 if (sink === -1) console.log("");
