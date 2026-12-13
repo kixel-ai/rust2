@@ -227,6 +227,17 @@ impl WorkspaceConfig {
 	}
 }
 
+/// Whether a package may be published, as `package.publish` says.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Publish {
+	/// No `publish` key: Cargo publishes to crates.io.
+	Unset,
+	/// `publish = true` or a non-empty list of registries.
+	Allowed,
+	/// `publish = false` or an empty list.
+	Never,
+}
+
 /// The context a package's manifest normalizes in.
 pub struct Normalize<'a> {
 	pub id: PackageId,
@@ -342,34 +353,21 @@ impl Manifest {
 	}
 
 	/// The workspace root's `[patch.<source>]` entries, with paths resolved against `self`'s
-	/// directory. Cargo reads `[patch]` and `[replace]` from the root only and ignores them elsewhere.
+	/// directory, each keyed by the `<source>` as written. Cargo reads `[patch]` and `[replace]`
+	/// from the root only and ignores them elsewhere.
 	pub fn patches(&self) -> Result<Vec<Patch>> {
 		if let Some(replace) = &self.toml.replace {
 			return Err(self.error(replace.span(), "vango does not support `[replace]`; use `[patch]`"));
 		}
 		let mut out = Vec::new();
 		for (source, entries) in self.toml.patch.iter().flatten() {
-			let patched = if source == "crates-io" {
-				DeclaredSource::CratesIo
-			} else {
-				let url = url::Url::parse(source).with_context(|| format!("`[patch.{source}]` is not a URL"))?;
-				if url.as_str().trim_end_matches('/') == "https://github.com/rust-lang/crates.io-index" {
-					DeclaredSource::CratesIo
-				} else {
-					DeclaredSource::Git {
-						url: source.clone(),
-						reference: None,
-						precise: None,
-					}
-				}
-			};
 			for (key, dep) in entries {
 				let declared = self.declaration(key, dep, self.dir(), None, DependencyKind::Normal, None)?;
 				if matches!(declared.source, DeclaredSource::CratesIo) {
 					return Err(self.error(dep.span(), "a `[patch]` entry must name a path or git source"));
 				}
 				out.push(Patch {
-					patched: patched.clone(),
+					source: source.clone(),
 					name: declared.name,
 					replacement: declared.source,
 					span: dep.span(),
@@ -432,6 +430,28 @@ impl Manifest {
 			}
 		}
 		out
+	}
+
+	/// `package.publish`, inherited from `[workspace.package]` when it says so.
+	pub fn publish(&self, workspace: Option<&Manifest>) -> Result<Publish> {
+		let package = self.toml.package.as_ref().context("not a package")?;
+		let Some(field) = &package.publish else {
+			return Ok(Publish::Unset);
+		};
+		match self.inherit(workspace, field, "publish")? {
+			Value::Boolean(true) => Ok(Publish::Allowed),
+			Value::Boolean(false) => Ok(Publish::Never),
+			Value::Array(registries) if registries.is_empty() => Ok(Publish::Never),
+			Value::Array(_) => Ok(Publish::Allowed),
+			_ => Err(self.error(field.span(), "`publish` must be a boolean or a list of registries")),
+		}
+	}
+
+	/// The crate name a dependent imports this package's library by: `[lib] name`, else the
+	/// package's name with `-` as `_`.
+	pub fn lib_name(&self) -> Option<String> {
+		let explicit = self.toml.lib.as_ref().and_then(|lib| lib.name.clone());
+		explicit.or_else(|| self.package_name().map(|name| name.replace('-', "_")))
 	}
 
 	/// The package's version, defaulting to `0.0.0` as Cargo does.
@@ -980,7 +1000,8 @@ type TargetSet<'a> = (
 
 /// A `[patch]` entry.
 pub struct Patch {
-	pub patched: DeclaredSource,
+	/// The `[patch.<source>]` key: `crates-io` or a registry or git URL.
+	pub source: String,
 	pub name: String,
 	pub replacement: DeclaredSource,
 	pub span: Range<usize>,

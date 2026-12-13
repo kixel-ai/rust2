@@ -16,14 +16,14 @@ use project::{PROJECTS, Project};
 use toolchain::{Repo, Toolchain};
 
 const USAGE: &str = "\
-usage: just <project> <recipe> [args...] | just fix | just xtask --help
+usage: just <project> <recipe> [args...] | just fix | just xtask manifests | just xtask --help
 
 Run through the root justfile, which builds xtask apart from cargo and runs it from the
 checkout's root, passing the caller's directory as RUST2_INVOCATION_DIR.
 
 projects:
   release   rust2-release, on the stable workspace
-  vango     vango, vango-cache, vango-shim, and vangod, on the stable workspace
+  vango     vango, vango-cache, vango-graph, vango-shim, and vangod, on the stable workspace
   driver    the driver front end and rust2-lite, on nightly/'s workspace
 
 recipes:
@@ -33,7 +33,8 @@ recipes:
   fix               clippy's and rustfmt's fixes
   lite [ARGS...]    (driver only) build rust2-lite and run it from the caller's directory
 
-fix (no project): the repository's formatters, then every project's fix";
+fix (no project): the repository's formatters, then every project's fix
+manifests (no project): vango lint over every workspace's manifests, the check `fix` repairs";
 
 /// A failure, or a command's own exit status to pass on.
 #[derive(Debug)]
@@ -68,6 +69,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 enum Task<'a> {
 	Help,
 	Fix,
+	Manifests,
 	Check(&'a Project),
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
@@ -96,6 +98,9 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 	};
 	if first == "fix" {
 		return none(Task::Fix);
+	}
+	if first == "manifests" {
+		return none(Task::Manifests);
 	}
 	let project = PROJECTS
 		.iter()
@@ -158,6 +163,7 @@ fn start() -> Result<()> {
 	match task {
 		Task::Help => Ok(()),
 		Task::Fix => fix(&repo),
+		Task::Manifests => manifests(false),
 		Task::Check(project) => project.check(&repo),
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
@@ -188,14 +194,7 @@ fn fix(repo: &Repo) -> Result<()> {
 	run(repo
 		.command(Toolchain::Stable, "nixfmt")?
 		.args(["flake.nix", "bench/build/nix.nix"]))?;
-	// Each workspace's manifests, every member's at once.
-	for workspace in [None, Some("nightly")] {
-		run(repo.cargo(Toolchain::Stable)?.args(["shear", "--fix"]).args(workspace))?;
-		run(repo
-			.cargo(Toolchain::Stable)?
-			.args(["sort", "--workspace", "--no-format"])
-			.args(workspace))?;
-	}
+	manifests(true)?;
 	// The stable crates no project owns.
 	run(repo.cargo(Toolchain::Stable)?.args([
 		"fmt",
@@ -219,6 +218,33 @@ fn fix(repo: &Repo) -> Result<()> {
 		"xtask",
 	]))?;
 	PROJECTS.iter().try_for_each(|project| project.fix(repo))
+}
+
+/// Every workspace in the repository, by its root's directory.
+const WORKSPACES: [&str; 8] = [
+	".",
+	"nightly",
+	"ffi/fixtures",
+	"nightly/ts/fixtures",
+	"nightly/ts/fixtures/model",
+	"nightly/ts/fixtures/bindgen",
+	"nightly/ts/fixtures/encoder",
+	"nightly/ts/flate",
+];
+
+/// `vango lint` over every workspace, in-process: manifest order, unused and misplaced
+/// dependencies, and path and publish boundaries, repaired where it can when `fix` is set.
+fn manifests(fix: bool) -> Result<()> {
+	let dirs = WORKSPACES.map(PathBuf::from);
+	match vango_graph::lint::run(&dirs, fix) {
+		Ok(true) => Ok(()),
+		Ok(false) if fix => Err(Error::msg("vango lint found what it cannot fix, above".to_owned())),
+		Ok(false) => Err(Error::msg(
+			"vango lint found the problems above; `just fix` repairs sorting and unused or misplaced dependencies"
+				.to_owned(),
+		)),
+		Err(err) => Err(Error::msg(format!("vango lint: {err:#}"))),
+	}
 }
 
 /// `dir`'s subdirectories.

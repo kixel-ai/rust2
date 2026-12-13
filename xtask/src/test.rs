@@ -14,6 +14,7 @@ fn project(name: &str) -> &'static Project {
 fn recipes_parse_with_their_arguments() {
 	assert_eq!(parse(args(&["--help"])).unwrap(), Task::Help);
 	assert_eq!(parse(args(&["fix"])).unwrap(), Task::Fix);
+	assert_eq!(parse(args(&["manifests"])).unwrap(), Task::Manifests);
 	assert_eq!(
 		parse(args(&["release", "check"])).unwrap(),
 		Task::Check(project("release"))
@@ -43,6 +44,7 @@ fn unknown_or_extra_words_fail() {
 		&["release", "lite"],
 		&["release", "check", "extra"],
 		&["fix", "extra"],
+		&["manifests", "extra"],
 	] {
 		assert!(parse(args(words)).is_err(), "{words:?}");
 	}

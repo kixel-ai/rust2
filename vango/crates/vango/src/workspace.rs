@@ -14,39 +14,12 @@ use toml::{Table, Value};
 use url::Url;
 
 use crate::{
+	discover::{Location, Roots, expand},
 	lock::{Entry, Lock},
-	manifest::{Manifest, Normalize, Patch, WorkspaceConfig, normalize},
+	manifest::{Manifest, Normalize, normalize},
 	package::{DeclaredSource, Dependency, DependencyKind, GitReference, Package, PackageId},
 	source::{self, GitSource, LockSource},
 };
-
-/// The manifest a command starts from and the root manifest of its workspace.
-struct Location {
-	current: PathBuf,
-	root: PathBuf,
-}
-
-impl Location {
-	/// Find `--manifest-path`, or the nearest `Cargo.toml` above `cwd`, and its workspace root.
-	fn find(manifest: Option<&Path>, cwd: &Path) -> Result<Self> {
-		let current = match manifest {
-			Some(path) => normalize(&cwd.join(path)),
-			None => cwd
-				.ancestors()
-				.map(|dir| dir.join("Cargo.toml"))
-				.find(|path| path.is_file())
-				.with_context(|| format!("no `Cargo.toml` in {} or any parent directory", cwd.display()))?,
-		};
-		let mut roots = Roots::default();
-		let root = roots.find(&current, None)?.unwrap_or_else(|| current.clone());
-		Ok(Self { current, root })
-	}
-
-	/// The workspace root's directory.
-	fn dir(&self) -> &Path {
-		self.root.parent().expect("a manifest path has a directory")
-	}
-}
 
 /// A workspace's packages, lock-resolved dependency edges, and root manifest.
 pub struct Workspace {
@@ -73,12 +46,13 @@ pub struct Lint {
 impl Workspace {
 	/// Read the workspace of `--manifest-path`, or of the nearest `Cargo.toml` above `cwd`.
 	pub fn load(manifest: Option<&Path>, cwd: &Path) -> Result<Self> {
-		let location = Location::find(manifest, cwd)?;
+		let mut roots = Roots::default();
+		let location = Location::find(&mut roots, manifest, cwd)?;
 		let cargo_home = crate::config::cargo_home().context("finding `CARGO_HOME`")?;
 		let mut loader = Loader {
 			crates_io: source::crates_io_dir(&cargo_home),
 			cargo_home,
-			roots: Roots::default(),
+			roots,
 			path_packages: HashMap::new(),
 			git: HashMap::new(),
 		};
@@ -265,61 +239,6 @@ fn kind_name(kind: DependencyKind) -> Option<&'static str> {
 	}
 }
 
-/// Manifests by path, and the workspace root each belongs to, as Cargo finds it.
-#[derive(Default)]
-struct Roots {
-	manifests: HashMap<PathBuf, Rc<Manifest>>,
-	roots: HashMap<PathBuf, Option<PathBuf>>,
-}
-
-impl Roots {
-	fn manifest(&mut self, path: &Path) -> Result<Rc<Manifest>> {
-		if let Some(manifest) = self.manifests.get(path) {
-			return Ok(manifest.clone());
-		}
-		let manifest = Rc::new(Manifest::read(path)?);
-		self.manifests.insert(path.to_owned(), manifest.clone());
-		Ok(manifest)
-	}
-
-	/// The root manifest `manifest` belongs to, searching no higher than `ceiling`.
-	fn find(&mut self, manifest: &Path, ceiling: Option<&Path>) -> Result<Option<PathBuf>> {
-		if let Some(root) = self.roots.get(manifest) {
-			return Ok(root.clone());
-		}
-		let own = self.manifest(manifest)?;
-		let root = if own.workspace().is_some() {
-			Some(manifest.to_owned())
-		} else if let Some(pointer) = own.workspace_pointer() {
-			Some(pointer)
-		} else {
-			let mut found = None;
-			for dir in manifest.ancestors().skip(2) {
-				if ceiling.is_some_and(|c| !dir.starts_with(c)) {
-					break;
-				}
-				let candidate = dir.join("Cargo.toml");
-				if !candidate.is_file() {
-					continue;
-				}
-				let ancestor = self.manifest(&candidate)?;
-				if let Some(config) = ancestor.workspace() {
-					if !config.is_excluded(manifest) {
-						found = Some(candidate);
-						break;
-					}
-				} else if let Some(pointer) = ancestor.workspace_pointer() {
-					found = Some(pointer);
-					break;
-				}
-			}
-			found
-		};
-		self.roots.insert(manifest.to_owned(), root.clone());
-		Ok(root)
-	}
-}
-
 /// A path package found while discovering members and following path dependencies.
 struct PathPackage {
 	manifest: Rc<Manifest>,
@@ -345,17 +264,7 @@ impl Loader {
 		root_manifest.check_resolver()?;
 		let root_dir = location.dir().to_owned();
 		let config = root_manifest.workspace();
-		let mut members: Vec<PathBuf> = Vec::new();
-		match &config {
-			Some(config) => {
-				for path in expand(&config.root, &config.members)? {
-					self.find_members(&path.join("Cargo.toml"), &location.root, config, false, &mut members)
-						.with_context(|| format!("loading workspace member {}", path.display()))?;
-				}
-				self.find_members(&location.root, &location.root, config, false, &mut members)?;
-			}
-			None => members.push(location.current.clone()),
-		}
+		let members = self.roots.members(location)?;
 		if !members.contains(&location.current) && self.roots.manifest(&location.current)?.package_name().is_some() {
 			bail!(
 				"{} believes it is in the workspace at {}, which does not list it as a member",
@@ -383,7 +292,7 @@ impl Loader {
 		};
 
 		// Every path package: members, their path dependencies, and `[patch]` paths.
-		let patches = root_manifest.patches()?;
+		let patches = patches(&root_manifest)?;
 		let member_set: HashSet<&PathBuf> = members.iter().collect();
 		let mut queue: Vec<(PathBuf, bool)> = members.iter().map(|m| (m.clone(), true)).collect();
 		for patch in &patches {
@@ -562,38 +471,6 @@ impl Loader {
 		})
 	}
 
-	/// Cargo's `find_path_deps`: a member and, transitively, its path dependencies inside the root.
-	fn find_members(
-		&mut self,
-		manifest: &Path,
-		root: &Path,
-		config: &WorkspaceConfig,
-		is_path_dep: bool,
-		members: &mut Vec<PathBuf>,
-	) -> Result<()> {
-		let manifest = normalize(manifest);
-		if members.contains(&manifest) {
-			return Ok(());
-		}
-		let inside = manifest.parent().is_some_and(|dir| dir.starts_with(&config.root));
-		if is_path_dep && !inside && self.roots.find(&manifest, None)?.as_deref() != Some(root) {
-			return Ok(());
-		}
-		if config.is_excluded(&manifest) {
-			return Ok(());
-		}
-		members.push(manifest.clone());
-		let own = self.roots.manifest(&manifest)?;
-		if own.package_name().is_none() {
-			return Ok(());
-		}
-		let root_manifest = self.roots.manifest(root)?;
-		for dep in own.path_dependencies(Some(&root_manifest), true) {
-			self.find_members(&dep.join("Cargo.toml"), root, config, true, members)?;
-		}
-		Ok(())
-	}
-
 	/// The manifest behind a lock entry, and the root it inherits from.
 	fn manifest_for(&mut self, entry: &Entry, id: &PackageId) -> Result<(Rc<Manifest>, Option<Rc<Manifest>>)> {
 		let Some(source) = &entry.source else {
@@ -647,6 +524,44 @@ impl Loader {
 			checkout.display()
 		)
 	}
+}
+
+/// A root `[patch]` entry, with the source it patches.
+struct Patch {
+	patched: DeclaredSource,
+	name: String,
+	replacement: DeclaredSource,
+	span: std::ops::Range<usize>,
+}
+
+/// The root's `[patch]` entries, each `[patch.<source>]` key read as the source it names.
+fn patches(root: &Manifest) -> Result<Vec<Patch>> {
+	root.patches()?
+		.into_iter()
+		.map(|patch| {
+			let patched = if patch.source == "crates-io" {
+				DeclaredSource::CratesIo
+			} else {
+				let url =
+					Url::parse(&patch.source).with_context(|| format!("`[patch.{}]` is not a URL", patch.source))?;
+				if url.as_str().trim_end_matches('/') == "https://github.com/rust-lang/crates.io-index" {
+					DeclaredSource::CratesIo
+				} else {
+					DeclaredSource::Git {
+						url: patch.source.clone(),
+						reference: None,
+						precise: None,
+					}
+				}
+			};
+			Ok(Patch {
+				patched,
+				name: patch.name,
+				replacement: patch.replacement,
+				span: patch.span,
+			})
+		})
+		.collect()
 }
 
 /// Matches declarations to the lock entries their package's entry depends on.
@@ -846,27 +761,6 @@ fn spec(base: &str, url: &Url, name: &str, version: &Version) -> PackageId {
 		format!("{base}#{name}@{version}")
 	};
 	PackageId { repr }
-}
-
-/// Expand `members`-style globs relative to `root` into directories, as Cargo does: a glob
-/// matching nothing stands for itself.
-fn expand(root: &Path, patterns: &[String]) -> Result<Vec<PathBuf>> {
-	let mut out = Vec::new();
-	for pattern in patterns {
-		let path = root.join(pattern);
-		let text = path
-			.to_str()
-			.with_context(|| format!("{} is not UTF-8", path.display()))?;
-		let matches = glob::glob(text)
-			.with_context(|| format!("invalid member pattern `{pattern}`"))?
-			.collect::<Result<Vec<_>, _>>()?;
-		if matches.is_empty() {
-			out.push(normalize(&path));
-		} else {
-			out.extend(matches.into_iter().filter(|p| p.is_dir()).map(|p| normalize(&p)));
-		}
-	}
-	Ok(out)
 }
 
 /// Order `[lints]` as Cargo passes them: by priority, then name.
