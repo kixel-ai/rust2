@@ -401,8 +401,13 @@ fn checkout_files(dir: &Path, prefix: &str) -> Result<Files> {
 		if !packaged(&path) {
 			continue;
 		}
-		if entry.file_type()?.is_dir() {
+		let kind = entry.file_type()?;
+		if kind.is_dir() {
 			files.extend(checkout_files(&entry.path(), &path)?);
+		} else if kind.is_symlink() {
+			// Its target, as git holds a link and `Repo::files` reads it.
+			let target = std::fs::read_link(entry.path()).with_context(|| format!("reading {path}"))?;
+			files.insert(path, target.to_string_lossy().replace('\\', "/").into_bytes());
 		} else {
 			files.insert(path, read(&entry.path())?);
 		}
