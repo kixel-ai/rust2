@@ -605,12 +605,7 @@ fn default_compiler(triple: &str, env: &Env, read: &mut Vec<String>) -> Option<D
 		read.push(name.to_owned());
 		env.get(&OsString::from(name))
 	};
-	let arch = match triple.split('-').next()? {
-		"x86_64" => "x64",
-		"i586" | "i686" => "x86",
-		"aarch64" => "arm64",
-		_ => return None,
-	};
+	let arch = native::msvc_arch(triple)?;
 	let developer_shell = triple.ends_with("-msvc")
 		&& var("VCINSTALLDIR").is_some()
 		&& var("VSCMD_ARG_TGT_ARCH").is_some_and(|target| target == arch);

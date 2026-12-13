@@ -134,6 +134,7 @@ impl Fixture {
 			command
 				.envs([("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
 				.env("PATH", path)
+				.env("VSCMD_ARG_TGT_ARCH", "x64")
 				.env("VANGO_PIPE", self.endpoint.path())
 				.env("LOCALAPPDATA", self.path("appdata"));
 		}
@@ -334,6 +335,34 @@ fn another_worktree_hits_every_crate() {
 	assert!(!again.contains("Running `"), "{again}");
 
 	fixture.cargo(&b, &["test"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn developer_shell_selects_only_its_target() {
+	let fixture = Fixture::new();
+	let ws = fixture.path("shell");
+	write(
+		&ws.join("Cargo.toml"),
+		"[package]\nname = \"shell\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	);
+	write(&ws.join("src/main.rs"), "fn main() {}");
+	let build = |arch: &str, lib: &str| {
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.arg("build").env("VSCMD_ARG_TGT_ARCH", arch).env("LIB", lib);
+		fixture.run(command);
+		fixture.cargo(&ws, &["clean"]);
+	};
+	let lib = &support::msvc()[3];
+	build("arm64", lib);
+	assert_eq!(fixture.stats().actions, 0);
+	let missing = fixture.path("missing");
+	let search = format!("{lib};{};", missing.display());
+	build("x64", &search);
+	assert_eq!(fixture.stats().actions, 1);
+	fs::create_dir(missing).unwrap();
+	build("x64", &search);
+	assert_eq!(fixture.stats().actions, 2);
 }
 
 #[cfg(windows)]

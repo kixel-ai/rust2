@@ -277,7 +277,13 @@ impl<'a> Session<'a> {
 		// library search path through Visual Studio's registry entries.
 		let linker = match &unit.link {
 			None => None,
-			Some(_) if target.ends_with("-msvc") && env::var_os("LIB").is_none() => return Err(Uncached::Unsupported),
+			Some(_)
+				if target.ends_with("-msvc")
+					&& !crate::native::msvc_arch(&target)
+						.is_some_and(|arch| env::var_os("VSCMD_ARG_TGT_ARCH").is_some_and(|value| value == arch)) =>
+			{
+				return Err(Uncached::Unsupported);
+			}
 			Some(linker) => {
 				let name = match linker {
 					Some(linker) => linker.as_str(),
@@ -352,11 +358,23 @@ impl<'a> Session<'a> {
 		}
 		if linker.is_some() && target.ends_with("-msvc") {
 			// A new library earlier in LIB can shadow a previously selected one.
-			for dir in env::split_paths(&env::var_os("LIB").ok_or(Uncached::Unsupported)?) {
+			let lib = env::var_os("LIB").ok_or(Uncached::Unsupported)?;
+			let mut dirs = env::split_paths(&lib)
+				.filter(|dir| !dir.as_os_str().is_empty())
+				.peekable();
+			if dirs.peek().is_none() {
+				return Err(Uncached::Unsupported);
+			}
+			for dir in dirs {
 				if !dir.is_absolute() {
 					return Err(Uncached::Unsupported);
 				}
 				field(dir.as_os_str().as_encoded_bytes());
+				if !dir.try_exists().map_err(|error| error.to_string())? {
+					field(b"absent");
+					continue;
+				}
+				field(b"present");
 				for name in crate::native::files(&dir)? {
 					field(name.as_bytes());
 					field(

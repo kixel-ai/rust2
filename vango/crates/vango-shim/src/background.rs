@@ -50,6 +50,7 @@ pub fn arguments(mut args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
 #[cfg(windows)]
 pub fn split() -> std::io::Result<Background> {
 	use std::{env, io::Read, os::windows::io::AsRawHandle, process};
+	use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
 	use windows_sys::Win32::System::{
 		Console::STD_INPUT_HANDLE,
 		Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
@@ -58,6 +59,11 @@ pub fn split() -> std::io::Result<Background> {
 	if env::args_os().next().is_some_and(|arg| arg == WORKER) {
 		// Take the control pipe out of the standard handles before launching any compiler.
 		let control = redirect(STD_INPUT_HANDLE, std::fs::File::open("NUL")?)?;
+		// SAFETY: control owns this handle. A linker helper that outlives a failed
+		// compile must not hold the launcher waiting for EOF.
+		if unsafe { SetHandleInformation(control.as_raw_handle(), HANDLE_FLAG_INHERIT, 0) } == 0 {
+			return Err(std::io::Error::last_os_error());
+		}
 		return Ok(Background { control });
 	}
 	let (mut wait, control) = std::io::pipe()?;
