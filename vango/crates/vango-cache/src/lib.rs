@@ -75,8 +75,8 @@ pub enum Error {
 	Invalid(&'static str),
 	#[error("cache request refused: {0}")]
 	Refused(String),
-	/// The daemon's store work pool, or the socket's buffers, staging share, or claim cap, is full.
-	/// Compile locally.
+	/// The daemon's store work pool, or the socket's buffers, staging share, claim cap, or upload cap, is
+	/// full. A lookup compiles locally, and a refused upload is not cached.
 	#[error("cache daemon is busy")]
 	Busy,
 	/// An upload referenced a blob by digest that its namespace does not hold. Resend it whole.

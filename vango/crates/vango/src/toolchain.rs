@@ -145,7 +145,7 @@ impl Toolchain {
 }
 
 impl Platform {
-	fn cfg(&self, key: &str) -> Option<&str> {
+	pub fn cfg(&self, key: &str) -> Option<&str> {
 		self.cfg.iter().find_map(|cfg| match cfg {
 			Cfg::KeyPair(name, value) if name.as_str() == key => Some(value.as_str()),
 			_ => None,

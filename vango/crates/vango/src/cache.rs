@@ -299,6 +299,32 @@ impl Inputs<'_> {
 		Ok(hasher.finalize())
 	}
 
+	/// The recorded inputs whose content differs now, or that are gone.
+	pub fn changed(&self, inputs: &InputSet) -> io::Result<Vec<String>> {
+		let mut latest = SystemTime::UNIX_EPOCH;
+		let mut changed = Vec::new();
+		for (name, expected) in &inputs.0 {
+			match self.rehash(name, &mut latest) {
+				Ok(actual) if actual == *expected => {}
+				Ok(_) => changed.push(name.clone()),
+				Err(error) if error.kind() == io::ErrorKind::NotFound => changed.push(name.clone()),
+				Err(error) => return Err(error),
+			}
+		}
+		Ok(changed)
+	}
+
+	/// The file a `file:` input names.
+	pub fn file(&self, name: &str) -> Option<PathBuf> {
+		let (base, relative) = name.strip_prefix("file:")?.split_once(':')?;
+		match base {
+			"workspace" => Some(self.workspace.join(relative)),
+			"target" => Some(self.target.join(relative)),
+			"external" => Some(PathBuf::from(relative)),
+			_ => None,
+		}
+	}
+
 	pub fn matches(&self, inputs: &InputSet) -> io::Result<bool> {
 		let mut latest = SystemTime::UNIX_EPOCH;
 		inputs.matches(|name| self.rehash(name, &mut latest))

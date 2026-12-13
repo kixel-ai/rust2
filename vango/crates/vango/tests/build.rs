@@ -112,7 +112,7 @@ impl Harness {
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		let line = stderr
 			.lines()
-			.find(|l| l.starts_with("vango: "))
+			.find(|l| l.starts_with("vango: ") && l.contains(" actions, "))
 			.unwrap_or_else(|| panic!("no summary in:\n{stderr}"));
 		let numbers: Vec<usize> = line
 			.split(|c: char| !c.is_ascii_digit())
