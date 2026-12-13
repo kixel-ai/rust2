@@ -466,12 +466,11 @@ fn wildcard_override_skips_host_units() {
 			.replace("[build-dependencies]", &format!("[build-dependencies]\n{dep}")),
 	)
 	.unwrap();
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(&root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(&root),
+	);
 	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut vango);
 	vango.args(["units", "-p", "app"]).current_dir(&root);

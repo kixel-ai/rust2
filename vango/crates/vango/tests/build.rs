@@ -138,12 +138,11 @@ fn builds_like_cargo_and_reuses_results() {
 	assert!(ran > 0);
 
 	// The binary behaves exactly as Cargo's build of the same workspace.
-	let status = fixture::cargo()
-		.args(["build", "--locked", "--workspace"])
-		.current_dir(&harness.root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["build", "--locked", "--workspace"])
+			.current_dir(&harness.root),
+	);
 	let expected = run(&harness.root.join("target/debug/app"));
 	assert_eq!(harness.app(), expected);
 	assert_eq!(expected.trim(), "hello gen7 42 7 cfg=true speed=true");
@@ -365,12 +364,11 @@ pub fn linked() {}
 	let manifest =
 		fs::read_to_string(&helper).unwrap() + "\n[dev-dependencies]\nannouncer = { path = \"../announcer\" }\n";
 	fs::write(&helper, manifest).unwrap();
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(&harness.root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(&harness.root),
+	);
 	let tests = harness.root.join("helper/tests");
 	fs::create_dir_all(&tests).unwrap();
 	for (name, source) in [
@@ -1069,12 +1067,11 @@ fn clippy_wraps_only_workspace_members() {
 		format!("{text}\n[dependencies]\noutside = {{ path = \"../../outside\" }}\n"),
 	)
 	.unwrap();
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(&harness.root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(&harness.root),
+	);
 
 	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (0, 0, 4));
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();

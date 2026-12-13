@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Compare `cargo test` and `vango test` logs for bench/build/vango.sh, failing on any difference.
 
-Usage: vango-parity.py --src DIR --diff FILE CARGO_LOG CARGO_STATUS VANGO_LOG VANGO_STATUS
+Usage: vango-parity.py --diff FILE CARGO_LOG CARGO_STATUS VANGO_LOG VANGO_STATUS
 
 Each test is keyed by its target, its name, and its outcome. A target is the `Running` or `Doc-tests` header
-above the test, with cargo's `unittests ` prefix dropped and vango's absolute source path reduced to the
-path relative to its package, which is how cargo prints it, plus how many earlier targets (in another
-package) printed the same header. Both tools run packages in the same order, which keeps `src/lib.rs` of
-one package apart from another's. Exits 1, printing why, when:
+above the test, which `vango test` prints as cargo does (`unittests src/lib.rs`, `tests/x.rs`), plus how many
+earlier targets (in another package) printed the same header. Both tools run packages in the same order,
+which keeps `src/lib.rs` of one package apart from another's. Exits 1, printing why, when:
 - either tool crashed: cargo exits 0 or 101 and vango 0 or 1 unless a test run went wrong, and a target
   with no `test result:` line died before finishing;
 - one tool failed tests and the other did not;
 - either logged no tests;
+- a target's `test result:` counts differ from the test lines parsed, as when a child process's output
+  garbled one;
 - the keyed outcomes differ, which `--diff` receives in full.
 """
 
@@ -19,70 +20,68 @@ import argparse
 import difflib
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
-HEADER = re.compile(r"^\s+Running (?:unittests )?(?P<path>.+?) \(.*\)$|^\s+Doc-tests (?P<doc>\S+)$")
-# A test that spawns cargo shares its stderr, so the child's output can land between libtest's `... ` and the
-# outcome, or inside it; the second alternative takes the first outcome word of such a line.
-TEST = re.compile(
-    r"^test (?P<name>.*?) \.\.\. (?:(?P<outcome>ok|FAILED|ignored)(?:, .*)?|.*?(?P<late>ok|FAILED|ignored).*)$"
-)
-RESULT = re.compile(r"^test result: ")
+HEADER = re.compile(r"^\s+Running (?P<path>.+?) \(.*\)$|^\s+Doc-tests (?P<doc>\S+)$")
+TEST = re.compile(r"^test (?P<name>.*) \.\.\. (?P<outcome>ok|FAILED|ignored)(?:, .*)?$")
+RESULT = re.compile(r"^test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed; (?P<ignored>\d+) ignored;")
 # Cargo's exit code for failing tests and vango's, which exits 1 for anything its harness failed.
 PASS_OR_FAIL = {"cargo": (0, 101), "vango": (0, 1)}
 
 
 class Parsed:
-    def __init__(self, tool, log, src):
+    def __init__(self, tool, log):
         self.tool = tool
         self.outcomes = []
         self.problems = []
         target = None
-        finished = True
-        seen = {}
+        counts = Counter()
+        seen = Counter()
         for line in log.splitlines():
             header = HEADER.match(line)
+            found = TEST.match(line)
+            result = RESULT.match(line)
             if header:
-                if not finished:
-                    self.problems.append(f"{tool}: {target} never printed `test result:`")
-                target = header["doc"] and f"doc-tests {header['doc']}" or self.relative(header["path"], src)
-                seen[target] = seen.get(target, 0) + 1
-                target = f"{target} #{seen[target]}"
-                finished = False
-            elif TEST.match(line):
-                found = TEST.match(line)
+                self.close(target, counts, None)
+                name = f"doc-tests {header['doc']}" if header["doc"] else header["path"]
+                seen[name] += 1
+                target, counts = f"{name} #{seen[name]}", Counter()
+            elif found:
                 if target is None:
                     self.problems.append(f"{tool}: test {found['name']} ran outside any target")
                     target = "?"
-                self.outcomes.append(f"{target}\t{found['name']}\t{found['outcome'] or found['late']}")
-            elif RESULT.match(line):
-                finished = True
-        if not finished:
-            self.problems.append(f"{tool}: {target} never printed `test result:`")
+                counts[found["outcome"]] += 1
+                self.outcomes.append(f"{target}\t{found['name']}\t{found['outcome']}")
+            elif result:
+                self.close(target, counts, result)
+                target = None
+        self.close(target, counts, None)
         self.outcomes.sort()
 
-    @staticmethod
-    def relative(path, src):
-        """Cargo's path as printed, or vango's absolute one relative to the package holding it."""
-        path = Path(path)
-        if not path.is_absolute():
-            return path.as_posix()
-        for parent in path.parents:
-            if (parent / "Cargo.toml").is_file():
-                return path.relative_to(parent).as_posix()
-            if parent == src:
-                break
-        return path.as_posix()
+    def close(self, target, counts, result):
+        """End a target: its `test result:` line must exist and count the tests parsed above it."""
+        if target is None:
+            return
+        if result is None:
+            self.problems.append(f"{self.tool}: {target} never printed `test result:`")
+            return
+        reported = (int(result["passed"]), int(result["failed"]), int(result["ignored"]))
+        parsed = (counts["ok"], counts["FAILED"], counts["ignored"])
+        if reported != parsed:
+            self.problems.append(
+                f"{self.tool}: {target} reported {reported} passed/failed/ignored but its lines parse to {parsed}"
+            )
 
     @property
     def failed(self):
         return sum(line.endswith("\tFAILED") for line in self.outcomes)
 
 
-def compare(src, cargo_log, cargo_status, vango_log, vango_status, diff_path):
+def compare(cargo_log, cargo_status, vango_log, vango_status, diff_path):
     """Return the report lines and whether the tools agree."""
-    cargo = Parsed("cargo", cargo_log, src)
-    vango = Parsed("vango", vango_log, src)
+    cargo = Parsed("cargo", cargo_log)
+    vango = Parsed("vango", vango_log)
     report = [
         f"Tests under cargo: {len(cargo.outcomes)} ({cargo.failed} failed), exit {cargo_status}.",
         f"Tests under vango: {len(vango.outcomes)} ({vango.failed} failed), exit {vango_status}.",
@@ -110,7 +109,6 @@ def compare(src, cargo_log, cargo_status, vango_log, vango_status, diff_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--src", required=True, type=Path)
     parser.add_argument("--diff", required=True)
     parser.add_argument("cargo_log", type=Path)
     parser.add_argument("cargo_status", type=int)
@@ -118,7 +116,6 @@ def main():
     parser.add_argument("vango_status", type=int)
     args = parser.parse_args()
     lines, same = compare(
-        args.src,
         args.cargo_log.read_text(errors="replace"), args.cargo_status,
         args.vango_log.read_text(errors="replace"), args.vango_status,
         args.diff,

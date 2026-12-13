@@ -103,12 +103,11 @@ run_corpus() {
         >"$scratch/cargo-test.log" 2>&1 || cargo_status=$?
     (cd "$src" && "$release/vango" test --no-fail-fast "${packages[@]}" "${a[@]}") \
         >"$scratch/vango-test.log" 2>&1 || vango_status=$?
-    python3 -I "$bench/vango-parity.py" --src "$src" --diff "$scratch/parity.diff" \
-        "$scratch/cargo-test.log" "$cargo_status" "$scratch/vango-test.log" "$vango_status" |
-        {
-            echo
-            tee -a "$report"
-        } || diverged+=("$name")
+    {
+        echo
+        python3 -I "$bench/vango-parity.py" --diff "$scratch/parity.diff" \
+            "$scratch/cargo-test.log" "$cargo_status" "$scratch/vango-test.log" "$vango_status"
+    } | tee -a "$report" || diverged+=("$name")
     for pid in "${daemons[@]}"; do
         kill "$pid"
     done
