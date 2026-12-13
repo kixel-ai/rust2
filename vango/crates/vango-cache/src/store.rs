@@ -30,17 +30,24 @@ const SEALED: u32 = 0o444;
 pub(crate) struct Scope {
 	pub namespace: Namespace,
 	pub uid: u32,
+	pub local_only: bool,
 }
 
 impl Scope {
 	fn name(self) -> String {
-		match self.namespace {
+		let name: String = match self.namespace {
 			Namespace::Local => "local".into(),
 			Namespace::Agent => format!("agent/{}", self.uid),
 			Namespace::Public => "public".into(),
 			Namespace::Private => "private".into(),
 			Namespace::ReleasePublic => "release/public".into(),
 			Namespace::ReleasePrivate => "release/private".into(),
+		};
+		// Hub reads and imports always use the shared scope, even on a host that also builds locally.
+		if self.local_only {
+			format!("local-only/{name}")
+		} else {
+			name
 		}
 	}
 }

@@ -1,6 +1,9 @@
 //! One rustc or rustdoc invocation: look its result up, restore it, or run it and commit what it read and
 //! wrote.
 
+mod seed;
+mod translate;
+
 use std::{
 	collections::{BTreeMap, HashMap},
 	env,
@@ -15,14 +18,14 @@ use std::{
 };
 
 use vango_cache::{
-	Artifact, CacheHit, Claim, Commit, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload,
-	Reads, Submission, Trace,
+	Artifact, CacheHit, Claim, CommitOutcome, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output,
+	Payload, Reads, Submission, Trace,
 };
 
 use crate::{
 	background::{self, Background},
 	cache::Cache,
-	depfile, exit, link, replace,
+	depfile, exit, link, native, replace,
 	roots::Roots,
 	rustc::{self, Call, Keying, Tool, Unit},
 	script,
@@ -71,18 +74,31 @@ pub fn run(call: Call) -> ExitCode {
 
 /// Serve a planned unit from the cache, or run it and store its result.
 pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
-	match Session::new(call, unit) {
-		Ok(session) => session.run(),
-		Err(Uncached::Unsupported) => uncached(call, unit),
+	// Re-exec on Windows before probing rustc or hashing the toolchain. Unix can fork after
+	// planning, so an unsupported invocation needs no extra process.
+	#[cfg(windows)]
+	let background = background::split();
+	let session = match Session::new(call, unit) {
+		Ok(session) => session,
+		Err(Uncached::Unsupported) => return uncached(call, unit),
 		Err(Uncached::Failed(error)) => {
 			eprintln!("vango-shim: compiling without the cache: {error}");
-			uncached(call, unit)
+			return uncached(call, unit);
+		}
+	};
+	#[cfg(unix)]
+	let background = background::split();
+	match background {
+		Ok(background) => session.run(background),
+		Err(error) => {
+			eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
+			session.uncached()
 		}
 	}
 }
 
 /// Run a unit without the cache. A build script still gets its trampoline, so its run and the C compiles
-/// it starts are served even where its own compile is not, as on MSVC targets.
+/// it starts are served even where its own compile is not.
 fn uncached(call: &Call, unit: &Unit) -> ExitCode {
 	if !script::builds_script(unit) {
 		return replace(command(call));
@@ -295,6 +311,7 @@ struct Session<'a> {
 	target: String,
 	resolver: Resolver,
 	invocation: Digest,
+	incremental: Option<seed::Incremental>,
 	/// A crate from Cargo's home, which other worktrees compile identically.
 	cold: bool,
 	/// The trampoline rustc links through and the real linker it runs, when the crate links.
@@ -326,11 +343,17 @@ impl<'a> Session<'a> {
 			.map_err(|error| format!("asking {} for its sysroot: {error}", probe.display()))?;
 		let target = unit.target.clone().unwrap_or_else(|| host.clone());
 		// The linker this build would run, which the key names so a `PATH` that now selects another
-		// toolchain misses. MSVC linkers report nothing, and rustc's default for a target the shim does not
-		// know may be other than any name it could guess, so those links build uncached.
+		// toolchain misses. On MSVC, without a developer shell rustc may discover a different linker and
+		// library search path through Visual Studio's registry entries.
 		let linker = match &unit.link {
 			None => None,
-			Some(_) if target.contains("-msvc") => return Err(Uncached::Unsupported),
+			Some(_)
+				if target.ends_with("-msvc")
+					&& !crate::native::msvc_arch(&target)
+						.is_some_and(|arch| env::var_os("VSCMD_ARG_TGT_ARCH").is_some_and(|value| value == arch)) =>
+			{
+				return Err(Uncached::Unsupported);
+			}
 			Some(linker) => {
 				let name = match linker {
 					Some(linker) => linker.as_str(),
@@ -345,6 +368,10 @@ impl<'a> Session<'a> {
 					.join(host)
 					.join("bin");
 				let path = which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
+				if target.ends_with("-msvc") && linker.is_none() && !path.with_file_name("cl.exe").is_file() {
+					// Git for Windows also ships a link.exe, unrelated to Visual Studio.
+					return Err(Uncached::Unsupported);
+				}
 				let trampoline = state
 					.trampoline(name)
 					.map_err(|error| format!("placing the linker trampoline: {error}"))?;
@@ -357,11 +384,44 @@ impl<'a> Session<'a> {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
 		field(VERSION.as_bytes());
+		if target.contains("-apple-") || target.ends_with("-windows-msvc") {
+			field(b"relative-debug-paths");
+		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
 		let traced = Trace::probe().is_ok();
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
+		if linker.is_some() && target.ends_with("-msvc") {
+			// A new library earlier in LIB can shadow a previously selected one.
+			let lib = env::var_os("LIB").ok_or(Uncached::Unsupported)?;
+			let mut dirs = env::split_paths(&lib)
+				.filter(|dir| !dir.as_os_str().is_empty())
+				.peekable();
+			if dirs.peek().is_none() {
+				return Err(Uncached::Unsupported);
+			}
+			for dir in dirs {
+				if !dir.is_absolute() {
+					return Err(Uncached::Unsupported);
+				}
+				field(dir.as_os_str().as_encoded_bytes());
+				if !dir.try_exists().map_err(|error| error.to_string())? {
+					field(b"absent");
+					continue;
+				}
+				field(b"present");
+				for name in crate::native::files(&dir)? {
+					field(name.as_bytes());
+					field(
+						state
+							.digest(&dir.join(name))
+							.map_err(|error| error.to_string())?
+							.as_bytes(),
+					);
+				}
+			}
+		}
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
 		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,
 		// which holds rustdoc itself, so that keys too.
@@ -494,7 +554,13 @@ impl<'a> Session<'a> {
 				.filter_map(|dir| dir.canonicalize().ok())
 				.collect::<Vec<_>>(),
 		);
+		// A caller remap or an absolute source already pins the host cwd in the key. Keep
+		// that cwd for rustc too, including its debug info and the caller's remap rules.
+		let incremental = (!cold && remap.is_some())
+			.then(|| seed::Incremental::prepare(&cwd, &out_dir, unit, &mut key))
+			.flatten();
 		Ok(Self {
+			incremental,
 			call,
 			unit,
 			cwd,
@@ -513,44 +579,48 @@ impl<'a> Session<'a> {
 		})
 	}
 
-	fn run(self) -> ExitCode {
-		let background = match background::split() {
-			Ok(background) => background,
-			Err(error) => {
-				eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
-				return uncached(self.call, self.unit);
-			}
-		};
+	fn uncached(self) -> ExitCode {
+		// exec replaces the process without dropping the temporary mount tree.
+		drop(self.incremental);
+		uncached(self.call, self.unit)
+	}
+
+	fn run(self, background: Background) -> ExitCode {
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting a runtime: {error}");
-				return uncached(self.call, self.unit);
+				return self.uncached();
 			}
 		};
 		runtime.block_on(self.serve(background))
 	}
 
 	async fn serve(self, background: Background) -> ExitCode {
-		let (code, commit) = match self.produce().await {
-			Some(produced) => produced,
-			None => return uncached(self.call, self.unit),
+		let mut uploads = tokio::task::JoinSet::new();
+		let Some(code) = self.produce(&mut uploads).await else {
+			return self.uncached();
 		};
 		// Cargo may run a build script as soon as Cargo has the compile's status, so its trampoline goes in
 		// before the shim detaches.
 		let code = script::install(self.unit, code);
-		if let Some(commit) = commit {
+		if !uploads.is_empty() {
 			background.detach(&self.resolver.state.dir().join("background.log"));
-			match commit.finish().await {
-				Ok(_) | Err(Error::Busy) => {}
-				Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
+			while let Some(upload) = uploads.join_next().await {
+				match upload.unwrap_or_else(|error| Err(error.into())) {
+					Ok(_) | Err(Error::Busy) => {}
+					Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
+				}
 			}
 		}
 		code
 	}
 
-	/// Restore or run the compile, with the commit that stores a fresh result, or `None` to run it uncached.
-	async fn produce(&self) -> Option<(ExitCode, Option<Commit>)> {
+	/// Restore or run the compile, or return `None` to run it uncached.
+	async fn produce(
+		&self,
+		uploads: &mut tokio::task::JoinSet<vango_cache::Result<CommitOutcome>>,
+	) -> Option<ExitCode> {
 		let cache = match Cache::discover() {
 			Ok(cache) => cache,
 			Err(error) => {
@@ -560,7 +630,7 @@ impl<'a> Session<'a> {
 		};
 		match self.find(&cache).await {
 			Ok(Some(hit)) => match self.restore(hit).await {
-				Ok(()) => return Some((ExitCode::SUCCESS, None)),
+				Ok(()) => return Some(ExitCode::SUCCESS),
 				Err(error) => warn(&error),
 			},
 			Ok(None) => {}
@@ -579,7 +649,7 @@ impl<'a> Session<'a> {
 				let resolver = self.resolver.clone();
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
-						Ok(()) => return Some((ExitCode::SUCCESS, None)),
+						Ok(()) => return Some(ExitCode::SUCCESS),
 						Err(error) => warn(&error),
 					},
 					Ok(None) => {}
@@ -590,6 +660,17 @@ impl<'a> Session<'a> {
 			Some(Claim::Produce(producer)) => Some(producer),
 			None => None,
 		};
+		let publish = match &self.incremental {
+			Some(inc) => match inc.start(&cache, self).await {
+				Ok(true) => Some(inc),
+				Ok(false) => None,
+				Err(error) => {
+					warn(&error);
+					None
+				}
+			},
+			None => None,
+		};
 		let launch = match self.launch() {
 			Ok(launch) => launch,
 			Err(error) => {
@@ -598,40 +679,58 @@ impl<'a> Session<'a> {
 			}
 		};
 		let compiled = match launch.run() {
-			Ok(compiled) => compiled,
+			Ok(Some(compiled)) => compiled,
+			Ok(None) => return None,
 			Err(error) => {
 				eprintln!("vango-shim: running {}: {error}", self.call.programs[0].display());
-				return Some((ExitCode::FAILURE, None));
+				return Some(ExitCode::FAILURE);
 			}
 		};
 		let code = exit(compiled.status);
+		if let Some(inc) = &self.incremental
+			&& let Err(error) = translate::dep_info(&inc.mounts, &self.out_dir.join(format!("{}.d", self.unit.stem)))
+		{
+			eprintln!("vango-shim: translating dep-info: {error}");
+			return Some(ExitCode::FAILURE);
+		}
 		if !compiled.status.success() {
-			return Some((code, None));
+			return Some(code);
 		}
 		// The compile built either way, so a result the shim cannot store only costs the next build.
 		let submission = match self.submission(compiled) {
 			Ok(submission) => submission,
-			Err(Uncached::Unsupported) => return Some((code, None)),
+			Err(Uncached::Unsupported) => return Some(code),
 			Err(Uncached::Failed(error)) => {
 				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
-				return Some((code, None));
+				return Some(code);
 			}
 		};
 		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
 		// counts the commit as in flight, so `vangod flush` waits for it.
-		let commit = match producer {
+		let seed = publish.and_then(|inc| {
+			inc.snapshot(&submission).unwrap_or_else(|error| {
+				warn(&error);
+				None
+			})
+		});
+		let action = match producer {
 			Some(producer) => producer.begin(submission).await.map(Some),
 			None => cache.begin(submission).await,
 		};
-		let commit = match commit {
-			Ok(Some(commit)) => commit,
-			Ok(None) | Err(Error::Busy) => return Some((code, None)),
-			Err(error) => {
-				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
-				return Some((code, None));
+		// Start streaming each accepted offer immediately. Otherwise concurrent compiles can
+		// occupy every socket waiting for a second one before sending any bytes on the first.
+		let mut upload = |offered| match offered {
+			Ok(Some(commit)) => {
+				uploads.spawn(vango_cache::Commit::finish(commit));
 			}
+			Ok(None) | Err(Error::Busy) => {}
+			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
 		};
-		Some((code, Some(commit)))
+		upload(action);
+		if let Some(seed) = seed {
+			upload(cache.begin(seed).await);
+		}
+		Some(code)
 	}
 
 	/// The first recent observation whose inputs this worktree still has, and its stored result.
@@ -644,23 +743,11 @@ impl<'a> Session<'a> {
 			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
 				.await?
 				.unwrap_or(false);
-			if matches && let Some(hit) = cache.lookup(self.key(&set)).await? {
+			if matches && let Some(hit) = cache.lookup(native::key(self.invocation, &set)).await? {
 				return Ok(Some(hit));
 			}
 		}
 		Ok(None)
-	}
-
-	fn key(&self, inputs: &InputSet) -> Digest {
-		let mut hasher = Hasher::new();
-		hasher.update(self.invocation.as_bytes());
-		for (name, digest) in &inputs.0 {
-			hasher
-				.update(&(name.len() as u64).to_le_bytes())
-				.update(name.as_bytes())
-				.update(digest.as_bytes());
-		}
-		hasher.finalize()
 	}
 
 	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
@@ -733,8 +820,31 @@ impl<'a> Session<'a> {
 				Some(DepInfo { command: run, dir })
 			}
 		};
-		let mut command = command(self.call);
+		let mut command = if let Some(inc) = &self.incremental {
+			let mut command = Command::new(&self.call.programs[0]);
+			command.args(&self.call.programs[1..]).args(
+				self.unit
+					.mounted_args(&self.cwd, target_dir(&self.out_dir, self.unit.target.as_deref())),
+			);
+			// Absolute includes through CARGO_MANIFEST_DIR or OUT_DIR still use the host
+			// spelling, so both spellings need the same remap.
+			let mut arg = OsString::from("--remap-path-prefix=");
+			arg.push(inc.mounts.cwd());
+			arg.push("=.");
+			command.arg(arg);
+			command
+		} else {
+			command(self.call)
+		};
 		command.args(&self.remap);
+		// CodeView names the object inside a dependency's rlib. Its source tree is
+		// outside the workspace, but its object still lives under this target directory.
+		if self.target.ends_with("-windows-msvc") && self.remap.is_none() {
+			let mut map = OsString::from("--remap-path-prefix=");
+			map.push(&self.out_dir);
+			map.push("=.");
+			command.arg(map);
+		}
 		let report = match &self.linker {
 			Some((trampoline, linker)) => {
 				let report = tempfile::Builder::new()
@@ -755,6 +865,7 @@ impl<'a> Session<'a> {
 			None => None,
 		};
 		Ok(Launch {
+			mounts: self.incremental.as_ref().map(|inc| inc.mounts.clone()),
 			command,
 			before,
 			report,
@@ -797,6 +908,10 @@ impl<'a> Session<'a> {
 						linked = true;
 						for input in inputs {
 							let input = self.cwd.join(input);
+							let input = match &self.incremental {
+								Some(inc) => inc.mounts.host(input),
+								None => input,
+							};
 							// Rustc's own temporaries, gone once it links.
 							if input.starts_with(&self.out_dir) && !input.exists() {
 								continue;
@@ -902,7 +1017,8 @@ impl<'a> Session<'a> {
 			}
 		}
 		Ok(Submission {
-			key: self.key(&inputs),
+			local_only: false,
+			key: native::key(self.invocation, &inputs),
 			observation: Some(Observation {
 				invocation: self.invocation,
 				inputs,
@@ -914,6 +1030,7 @@ impl<'a> Session<'a> {
 }
 
 struct Launch {
+	mounts: Option<vango_cache::Mounts>,
 	command: Command,
 	before: HashMap<String, Stamp>,
 	report: Option<tempfile::TempPath>,
@@ -928,7 +1045,7 @@ struct DepInfo {
 }
 
 impl Launch {
-	fn run(mut self) -> io::Result<Compiled> {
+	fn run(mut self) -> io::Result<Option<Compiled>> {
 		let started = SystemTime::now();
 		// Its diagnostics repeat the first run's.
 		let dep_info = match self.dep_info {
@@ -944,14 +1061,24 @@ impl Launch {
 			None => None,
 		};
 		self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
-		let (mut child, trace) = if self.traced {
+		let (mut child, trace) = if let Some(mounts) = &self.mounts {
+			match mounts.spawn(self.command, self.traced) {
+				Ok(started) => started,
+				// A mount may have disappeared or become unavailable since the probe. No compiler
+				// started, so run the original command and never publish under the mounted key.
+				Err(error) => {
+					eprintln!("vango-shim: starting the namespaced compiler: {error}");
+					return Ok(None);
+				}
+			}
+		} else if self.traced {
 			let (child, trace) = Trace::spawn(self.command)?;
 			(child, Some(trace))
 		} else {
 			(self.command.spawn()?, None)
 		};
-		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
-		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
+		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
+		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());
 		let (status, mut cpu) = wait(&mut child)?;
 		let dep_info = match dep_info {
 			Some((mut child, dir)) => {
@@ -961,7 +1088,7 @@ impl Launch {
 			}
 			None => None,
 		};
-		Ok(Compiled {
+		Ok(Some(Compiled {
 			status,
 			stdout: stdout.join().expect("tee thread")?,
 			stderr: stderr.join().expect("tee thread")?,
@@ -971,7 +1098,7 @@ impl Launch {
 			report: self.report,
 			reads: trace.map(Trace::finish),
 			dep_info,
-		})
+		}))
 	}
 }
 
@@ -1133,9 +1260,24 @@ pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitSt
 	))
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	Ok((child.wait()?, Duration::ZERO))
+	use std::os::windows::io::AsRawHandle;
+	use windows_sys::Win32::{Foundation::FILETIME, System::Threading::GetProcessTimes};
+
+	let status = child.wait()?;
+	let zero = FILETIME {
+		dwLowDateTime: 0,
+		dwHighDateTime: 0,
+	};
+	let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+	// SAFETY: the handle stays open until `child` drops, and each pointer is valid for writes.
+	let ok = unsafe { GetProcessTimes(child.as_raw_handle(), &mut created, &mut exited, &mut kernel, &mut user) };
+	if ok == 0 {
+		return Err(std::io::Error::last_os_error());
+	}
+	let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
+	Ok((status, Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)))
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.

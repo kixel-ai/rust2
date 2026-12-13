@@ -90,6 +90,7 @@ fn grants(read: &[Namespace], write: &[Namespace]) -> Grants {
 
 fn submission(key: Digest, blob: &[u8], observation: Option<Observation>) -> Submission {
 	Submission {
+		local_only: false,
 		key,
 		observation,
 		cpu_time: Duration::from_millis(9),
