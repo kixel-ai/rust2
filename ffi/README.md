@@ -627,7 +627,7 @@ in the [generation benchmark](../bench/generation/README.md).
   C11 compiles them; the functions stay each export's, `<prefix>_buf_free` and the rest,
   and any library's frees any buffer through its owner. The C and C++ package holds it apart,
   as [the release builder's std packages](release/README.md#std-packages) say. Beside it the
-  export writes `include/rust2/module.modulemap`, [`runtime/module.modulemap`](runtime/module.modulemap),
+  export writes `include/rust2/module.modulemap`, [`swift/runtime/module.modulemap`](swift/runtime/module.modulemap),
   which makes it the clang module `CRust2Std` that Swift's `Rust2Std` imports.
 - **Panics** abort, as an `extern "C"` function's do.
 - **Must-use returns**: a function returning a handle, a buffer, a waker, a value holding
@@ -1474,7 +1474,7 @@ beside `swift/<prefix>_atomics.h`, the atomics its runtime needs that Swift's st
 library has only from macOS 15: a build puts `swift/` on its import path and links the
 static library. It imports swift-collections' `BasicContainers` for `UniqueArray`, which
 `just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
-re-exports rust2-std's Swift, the module `Rust2Std` of [`runtime/std.swift`](runtime/std.swift),
+re-exports rust2-std's Swift, the module `Rust2Std` of [`swift/runtime/std.swift`](swift/runtime/std.swift),
 which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
 `PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
 `UnitError`, and `SeekableReader`, so two exports'
@@ -1945,8 +1945,8 @@ its host lacks. A type is in the exact form Rust takes or returns it
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
-[`src/cpp.rs`](src/cpp.rs), [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
-[`src/swift.rs`](src/swift.rs), and [`src/go.rs`](src/go.rs) agree, and
+the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs), and
+[`rust2-go`](go/src/lib.rs), and [`src/kotlin.rs`](src/kotlin.rs) and [`src/python.rs`](src/python.rs) agree, and
 [`src/glue.rs`](src/glue.rs) writes them all into the export; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
 and C++ headers include [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
@@ -1955,11 +1955,11 @@ Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](r
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
 [`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
 Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
-the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the Swift importing what every
-export shares from `Rust2Std`, [`runtime/std.swift`](runtime/std.swift), over the clang module
-[`runtime/module.modulemap`](runtime/module.modulemap) declares, the ones the Go's
-runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
-[`runtime/ffi_cgo.go`](runtime/ffi_cgo.go).
+the one the Swift includes [`swift/runtime/rt.swift`](swift/runtime/rt.swift), the Swift importing what every
+export shares from `Rust2Std`, [`swift/runtime/std.swift`](swift/runtime/std.swift), over the clang module
+[`swift/runtime/module.modulemap`](swift/runtime/module.modulemap) declares, the ones the Go's
+runtime package and each crate's include [`go/runtime/rt.go`](go/runtime/rt.go) and
+[`go/runtime/ffi_cgo.go`](go/runtime/ffi_cgo.go).
 
 ## Census
 

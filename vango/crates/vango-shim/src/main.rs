@@ -6,7 +6,6 @@ mod cache;
 mod cargo;
 mod cc;
 mod compile;
-mod depfile;
 mod link;
 mod native;
 mod roots;
