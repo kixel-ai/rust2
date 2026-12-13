@@ -9,6 +9,7 @@ use std::{
 
 use crate::package::TargetKind;
 use anyhow::{Context, Result};
+use vango_cache::telemetry::Outcome;
 
 use crate::{
 	Session,
@@ -35,74 +36,18 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 	let mut failed = Vec::new();
 	for root in roots {
 		let unit = &graph.units[root];
-		let status = match unit.mode {
-			Mode::Doctest => {
-				eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
-				let deps = views(session, outputs, unit);
-				let mounts = outputs
-					.mounts
-					.as_ref()
-					.filter(|_| crate::exec::mountable(session, unit));
-				let invocation = rustc::doctest(session, &outputs.layouts, unit, &deps, args, mounts)?;
-				let mut command = Command::new(&invocation.program);
-				command
-					.args(&invocation.args)
-					.envs(&invocation.env)
-					.current_dir(&invocation.cwd);
-				command.env_remove("VANGO_SUMMARY_DIR");
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
-				match mounts {
-					Some(mounts) => mounts.status(command, &invocation.cwd)?,
-					None => command.status()?,
-				}
-			}
-			_ => {
-				let launch = outputs
-					.tests
-					.iter()
-					.find(|l| l.unit == root)
-					.context("the test has no executable")?;
-				let exe = &launch.executable;
-				let package = session.workspace.package(&unit.package);
-				// Cargo's header: the path under the package, and `unittests` for a target that is not
-				// itself a test or bench file. `bench/build/vango-parity.py` compares these lines.
-				let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
-				let src = &unit.target.src_path;
-				let kind = if unit
-					.target
-					.kind
-					.iter()
-					.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
-				{
-					""
-				} else {
-					"unittests "
-				};
-				eprintln!(
-					"     Running {kind}{} ({})",
-					src.strip_prefix(package_dir).unwrap_or(src).display(),
-					exe.display()
-				);
-				let deps = views(session, outputs, unit);
-				let mounts = outputs.mounts.as_ref().filter(|_| launch.mounted);
-				let mut env = rustc::runtime_env(session, package, unit, &deps)?;
-				if let Some(mounts) = mounts {
-					rustc::mount_env(&mut env, mounts)?;
-				}
-				let mut command = Command::new(mounts.map_or_else(|| exe.clone(), |m| m.guest(exe)));
-				command.args(args).envs(env);
-				if let Some(id) = &launch.test_id {
-					command.env(link::TEST_ID, id);
-				}
-				command.env_remove("VANGO_SUMMARY_DIR");
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
-				match mounts {
-					Some(mounts) => mounts.status(command, package_dir),
-					None => command.current_dir(package_dir).status(),
-				}
-				.with_context(|| format!("running {}", exe.display()))?
-			}
+		let mut action = crate::explain::Action::test(session, root, unit.mode == Mode::Doctest);
+		let result = run_one(session, outputs, root, args, &mut action);
+		if let Ok((_, cpu)) = &result {
+			action.cpu(*cpu);
+		}
+		let outcome = if result.as_ref().is_ok_and(|(status, _)| status.success()) {
+			Outcome::Bypassed
+		} else {
+			Outcome::Failed
 		};
+		action.finish(session, outcome);
+		let (status, _) = result?;
 		if !status.success() {
 			let name = format!(
 				"{} `{}`",
@@ -121,6 +66,93 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 	}
 	eprintln!("error: {} target(s) failed: {}", failed.len(), failed.join(", "));
 	Ok(ExitCode::FAILURE)
+}
+
+fn run_one(
+	session: &Session,
+	outputs: &Outputs,
+	root: usize,
+	args: &[String],
+	action: &mut crate::explain::Action,
+) -> Result<(std::process::ExitStatus, std::time::Duration)> {
+	let unit = &session.graph.units[root];
+	match unit.mode {
+		Mode::Doctest => {
+			eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
+			let deps = views(session, outputs, unit);
+			let mounts = outputs
+				.mounts
+				.as_ref()
+				.filter(|_| crate::exec::mountable(session, unit));
+			let invocation = rustc::doctest(session, &outputs.layouts, unit, &deps, args, mounts)?;
+			let mut command = Command::new(&invocation.program);
+			command
+				.args(&invocation.args)
+				.envs(&invocation.env)
+				.current_dir(&invocation.cwd);
+			command.env_remove("VANGO_SUMMARY_DIR");
+			command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
+			action.command(&invocation, vec![], &deps, None)?;
+			match mounts {
+				Some(mounts) => Ok(mounts.status(command, &invocation.cwd)?),
+				None => Ok(vango_cache::wait(&mut command.spawn()?)?),
+			}
+		}
+		_ => {
+			let launch = outputs
+				.tests
+				.iter()
+				.find(|l| l.unit == root)
+				.context("the test has no executable")?;
+			let exe = &launch.executable;
+			let package = session.workspace.package(&unit.package);
+			// Cargo's header: the path under the package, and `unittests` for a target that is not
+			// itself a test or bench file. `bench/build/vango-parity.py` compares these lines.
+			let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
+			let src = &unit.target.src_path;
+			let kind = if unit
+				.target
+				.kind
+				.iter()
+				.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
+			{
+				""
+			} else {
+				"unittests "
+			};
+			eprintln!(
+				"     Running {kind}{} ({})",
+				src.strip_prefix(package_dir).unwrap_or(src).display(),
+				exe.display()
+			);
+			let deps = views(session, outputs, unit);
+			let mounts = outputs.mounts.as_ref().filter(|_| launch.mounted);
+			let mut env = rustc::runtime_env(session, package, unit, &deps)?;
+			if let Some(mounts) = mounts {
+				rustc::mount_env(&mut env, mounts)?;
+			}
+			let mut command = Command::new(mounts.map_or_else(|| exe.clone(), |m| m.guest(exe)));
+			action.invocation.program = command.get_program().into();
+			action.invocation.cwd = package_dir.to_owned();
+			action.invocation.args = args.to_vec();
+			action.invocation.env.clone_from(&env);
+			command.args(args).envs(env);
+			if let Some(id) = &launch.test_id {
+				action.invocation.env.insert(link::TEST_ID.into(), id.clone());
+				command.env(link::TEST_ID, id);
+			}
+			command.env_remove("VANGO_SUMMARY_DIR");
+			command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
+			match mounts {
+				Some(mounts) => mounts.status(command, package_dir),
+				None => command
+					.current_dir(package_dir)
+					.spawn()
+					.and_then(|mut child| vango_cache::wait(&mut child)),
+			}
+			.with_context(|| format!("running {}", exe.display()))
+		}
+	}
 }
 
 fn order(unit: &Unit) -> u8 {

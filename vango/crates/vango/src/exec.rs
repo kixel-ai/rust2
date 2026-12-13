@@ -24,6 +24,7 @@ use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
 	dedup::{self, Overlay},
+	explain::Action,
 	layout::{Layouts, crate_name},
 	link::{self, Launch},
 	process,
@@ -158,8 +159,10 @@ impl Ctx<'_> {
 		Ok(token)
 	}
 
-	pub fn record(&self, result: Result<Origin, &anyhow::Error>) {
-		let Some(summary) = self.summary else { return };
+	pub fn record(&self, mut action: Action, result: Result<Origin, &anyhow::Error>) {
+		if let Ok(Origin::Ran(cpu, _) | Origin::Spliced(cpu)) = result {
+			action.cpu(cpu);
+		}
 		let outcome = match result {
 			Ok(Origin::Fresh) => Outcome::Bypassed,
 			Ok(Origin::Deferred) => return,
@@ -170,7 +173,10 @@ impl Ctx<'_> {
 			Err(e) if e.root_cause().is::<Cancelled>() => return,
 			Err(_) => Outcome::Failed,
 		};
-		summary.lock().expect("summary lock poisoned").record(outcome);
+		action.finish(self.session, outcome);
+		if let Some(summary) = self.summary {
+			summary.lock().expect("summary lock poisoned").record(outcome);
+		}
 	}
 }
 
@@ -259,6 +265,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 					eprintln!("vango: rebuilding in full: {error:#}");
 					context.splicer.disable();
 					// The rerun accounts for every action again.
+					session.trace.reset();
 					if let Some(summary) = context.summary {
 						*summary.lock().expect("summary lock poisoned") = Summary::default();
 					}
@@ -342,8 +349,15 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 					let sender = sender.clone();
 					running += 1;
 					scope.spawn(move || {
-						let result =
-							execute(context, index, &deps).with_context(|| describe(context.session, &units[index]));
+						let kind = if units[index].mode == Mode::RunCustomBuild {
+							"script"
+						} else {
+							"compile"
+						};
+						let mut action = Action::new(context.session, index, index, kind);
+						let result = execute(context, index, &deps, &mut action)
+							.with_context(|| describe(context.session, &units[index]));
+						context.record(action, result.as_ref().map(|b| b.origin));
 						if context.session.verbose
 							&& let Ok(built) = &result
 						{
@@ -362,7 +376,6 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 			}
 			let (index, result) = receiver.recv().expect("a sender is alive");
 			running -= 1;
-			context.record(result.as_ref().map(|b| b.origin));
 			match result {
 				Ok(done) => {
 					built[index] = Some(Arc::new(done));
@@ -414,7 +427,7 @@ fn kind_name(unit: &Unit) -> &'static str {
 	}
 }
 
-fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>]) -> Result<Built> {
+fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>], action: &mut Action) -> Result<Built> {
 	let unit = &context.session.graph.units[index];
 	let views: Vec<DepView> = unit
 		.deps
@@ -436,12 +449,12 @@ fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>]) -> Result<Built> {
 			warned: false,
 			origin: Origin::Deferred,
 		}),
-		Mode::RunCustomBuild => run_script(context, index, &views),
-		_ => compile(context, index, &views),
+		Mode::RunCustomBuild => run_script(context, index, &views, action),
+		_ => compile(context, index, &views, action),
 	}
 }
 
-fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
+fn compile(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action) -> Result<Built> {
 	let session = context.session;
 	let unit = &session.graph.units[index];
 	let meta = &context.metas[index];
@@ -482,6 +495,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let scope = if links(unit) {
 		match link::linker(session, unit.kind)?.digest {
 			Some(linker) => {
+				action.invocation.linker = Some(linker);
 				extra.push(linker);
 				Ambient::Link
 			}
@@ -515,10 +529,13 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		deps.iter().map(|d| d.built.digest),
 	);
 	let key = inputs.invocation(kind, &invocation, &ambient, &extra)?;
+	action.invocation.driver = extra[1..dependency_offset].to_vec();
+	action.command(&invocation, ambient, deps, Some(&inputs))?;
 	let native_dirs = rustc::native_dirs(deps);
 	let stamp = layout.stamp(meta);
 
 	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+		action.inputs = Some(fresh.inputs.clone());
 		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
 		let warned = replay(&fresh.output, mounts)?;
 		return Ok(Built {
@@ -570,8 +587,9 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			fs::remove_file(entry.path())?;
 		}
 	}
-	let reason = match context.cache.fetch(key, &inputs, &out_dir)? {
+	let reason = match context.cache.fetch(key, &inputs, &out_dir, action)? {
 		Lookup::Hit(restored) => {
+			action.inputs = Some(restored.inputs.clone());
 			let warned = replay(&restored.diagnostics, mounts)?;
 			let files = restored.files;
 			let digest = files_digest(&out_dir, &files)?;
@@ -603,6 +621,21 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		if context.cache.start_seed(&seed, *id, &inputs, &dependencies)? {
 			publish = Some((seed, *id, dependencies));
 		}
+	}
+	if let Some((id, dir)) = &incremental {
+		// Snapshot only lists finalized session files. Rustc decides which queries it can reuse.
+		action.seed = Some(
+			dir.try_exists()?
+				&& Seed::new(dir.clone())
+					.snapshot(
+						*id,
+						Observation {
+							invocation: *id,
+							inputs: InputSet::default(),
+						},
+					)?
+					.is_some(),
+		);
 	}
 	let token = context.token()?;
 	let started = SystemTime::now();
@@ -654,6 +687,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		}
 	};
 	drop(token);
+	action.cpu(finished.cpu_time);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
 	}
@@ -687,6 +721,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	}
 	let digest = files_digest(&out_dir, &files)?;
 	if let Some(observed) = inputs.observe(names, started)? {
+		action.inputs = Some(observed.clone());
 		splice::remember(context, index, meta, &inputs, &observed)?;
 		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;
 		if context.cache.enabled() {
@@ -723,7 +758,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	})
 }
 
-fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
+fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action) -> Result<Built> {
 	let session = context.session;
 	let unit = &session.graph.units[index];
 	let package = session.workspace.package(&unit.package);
@@ -748,11 +783,14 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let key = inputs.invocation("build-script", &invocation, &ambient(Ambient::Script), &extra)?;
+	let ambient = ambient(Ambient::Script);
+	let key = inputs.invocation("build-script", &invocation, &ambient, &extra)?;
+	action.command(&invocation, ambient, deps, Some(&inputs))?;
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = layout.stamp(&context.metas[index]);
 
 	let (stdout, directives, digest, origin) = if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+		action.inputs = Some(fresh.inputs.clone());
 		let directives = parse_script(&fresh.output)?;
 		(fresh.output, directives, fresh.digest, Origin::Fresh)
 	} else {
@@ -760,8 +798,9 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			fs::remove_dir_all(&out_dir)?;
 		}
 		fs::create_dir_all(&out_dir)?;
-		match context.cache.fetch(key, &inputs, &out_dir)? {
+		match context.cache.fetch(key, &inputs, &out_dir, action)? {
 			Lookup::Hit(restored) => {
+				action.inputs = Some(restored.inputs.clone());
 				let directives = parse_script(&restored.stdout)?;
 				let files = restored.files;
 				let digest = files_digest(&out_dir, &files)?;
@@ -778,6 +817,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 				let started = SystemTime::now();
 				let finished = process::run(&invocation, &context.jobserver, None, |_| {})?;
 				drop(token);
+				action.cpu(finished.cpu_time);
 				if !finished.status.success() {
 					bail!(
 						"the build script failed with {}\n--- stdout\n{}\n--- stderr\n{}",
@@ -796,6 +836,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 						names.insert("location".into());
 					}
 					if let Some(observed) = inputs.observe(names, started)? {
+						action.inputs = Some(observed.clone());
 						Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stdout.clone())?;
 						if context.cache.enabled() {
 							let mut outputs = file_outputs(&out_dir, &files)?;
