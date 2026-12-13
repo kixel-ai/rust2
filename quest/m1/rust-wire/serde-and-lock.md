@@ -33,11 +33,10 @@ Implementation:
 - ✅ Lock all module-level serde derives in selected targets, retaining type parameters. Public-only roots miss `moq-json`'s private `Header<T>` and `Op<T>` frames.
 - ✅ Require successful locks for supported derives and spanned refusals for opaque codecs. Rejected requiring top-level locks for `hang::Catalog` and `moq_auth::Claims` here. [Lock both payloads](/quest/m1/rust-wire/catalog-and-claims.md) separately.
 
+- ✅ [Delegated mixed-target decision](https://github.com/kixel-ai/rust2/pull/1712#issuecomment-7667906111) Keep lock and check atomic per target and demonstrate supported roots independently in extraction tests. Rejected a separate per-root export because a partial lock could conceal a refusal.
+
 ## Waiting
 
-- Maintainer: What should a mixed target produce? The same `moq-auth` library unconditionally compiles the derived `Algorithm` and the opaque `Claims`. Failing the whole extraction leaves no lock for `Algorithm`, while writing a partial lock risks treating it as complete.
-  - Keep lock and check atomic, testing supported roots independently in the extraction tests (Recommended) - preserves fail-closed CLI behavior but the mixed library gets no usable lock until all roots are supported
-  - Add a separately named per-root export for supported contracts - makes those locks usable immediately while keeping the whole-target command strict, at the cost of a new public interface
 - Maintainer: What does input compatibility promise for `try_from`? In `moq-auth/src/rate.rs`, `Rate` derives through `u64` but only accepts 1 through 2^53 - 1. Tightening that range leaves the conversion type unchanged.
   - Lock the intermediate representation and explicitly identify unverified conversion checks (Recommended) - supports structural comparison without claiming to verify application validation
   - Refuse fallible conversions unless their accepted domain is proven - preserves a full input guarantee but requires analysis beyond resolving the conversion type

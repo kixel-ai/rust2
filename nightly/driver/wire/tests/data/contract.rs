@@ -1,0 +1,82 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Header<T> {
+	pub first_record: T,
+	#[serde(default, skip_serializing_if = "Option::is_none", alias = "old")]
+	pub start: Option<u64>,
+	pub end: Option<u64>,
+	#[serde(flatten)]
+	pub extra: Extra,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Extra {
+	pub offset: u64,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data", rename_all = "lowercase")]
+pub enum Op {
+	Push(Header<u32>),
+	Pop(u64),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Either {
+	Text(String),
+	Number(u32),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Id(pub u64);
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Algorithm {
+	HS256,
+	EdDSA,
+}
+
+#[derive(Deserialize)]
+pub enum Input {
+	A,
+}
+
+#[derive(Serialize)]
+pub enum Output {
+	A,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(try_from = "Bits", into = "Bits")]
+pub struct Rate(pub u64);
+type Bits = u64;
+
+impl TryFrom<Bits> for Rate {
+	type Error = &'static str;
+	fn try_from(value: Bits) -> Result<Self, Self::Error> {
+		if value == 0 { Err("zero") } else { Ok(Self(value)) }
+	}
+}
+impl From<Rate> for Bits {
+	fn from(rate: Rate) -> Self {
+		rate.0
+	}
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub enum Event {
+	Start {
+		stream_id: u16,
+	},
+	#[serde(other)]
+	Unknown,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Signed(pub i16);

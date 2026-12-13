@@ -1,0 +1,335 @@
+//! Use serde's own attribute normalization on cfg-expanded items, pairing each field
+//! with the compiler's type so aliases and imports cannot change its interpretation.
+use super::*;
+use collect::{path, site};
+use quote::ToTokens;
+use rust2_wire::{Field, Record, Shape, Tag, Tagged};
+use rustc_middle::ty::{self, AdtDef, Ty, TyCtxt};
+use rustc_span::def_id::DefId;
+use serde_derive_internals::{
+	Ctxt, Derive,
+	ast::{self, Style},
+	attr::TagType,
+	name::MultiName,
+};
+
+struct Lower<'a, 'tcx> {
+	tcx: TyCtxt<'tcx>,
+	input: bool,
+	adapters: &'a adapters::Adapters,
+	deps: &'a mut BTreeMap<String, String>,
+	docs: BTreeMap<String, String>,
+}
+
+pub fn definition<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	adt: AdtDef<'tcx>,
+	imp: DefId,
+	dir: Direction,
+	source: &str,
+	deps: &mut BTreeMap<String, String>,
+	adapters: &adapters::Adapters,
+) -> Result<Definition, String> {
+	let id = adt.did();
+	let error = |msg: &str| format!("{}: {}: {msg}", site(tcx, id), path(tcx, id));
+	let item = syn::parse_str::<syn::DeriveInput>(source).map_err(|e| error(&e.to_string()))?;
+	let input = dir == Direction::Input;
+	let cx = Ctxt::new();
+	let data = ast::Container::from_ast(
+		&cx,
+		&item,
+		if input { Derive::Deserialize } else { Derive::Serialize },
+		&syn::parse_quote!(__private),
+	);
+	cx.check().map_err(|e| error(&e.to_string()))?;
+	let data = data.ok_or_else(|| error("unsupported derive"))?;
+	let mut lower = Lower {
+		tcx,
+		input,
+		adapters,
+		deps,
+		docs: BTreeMap::new(),
+	};
+	lower.document(id, String::new());
+	let attrs = &data.attrs;
+	if attrs.remote().is_some() || !matches!(attrs.identifier(), serde_derive_internals::attr::Identifier::No) {
+		return Err(error("unsupported serde remote or identifier"));
+	}
+	let shape = if if input {
+		attrs.type_from().is_some() || attrs.type_try_from().is_some()
+	} else {
+		attrs.type_into().is_some()
+	} {
+		// The derive's Deserialize::deserialize or Into::into call carries the resolved
+		// intermediate type, even if the attribute spells it through an alias.
+		let mut intermediate = None;
+		for method in tcx.associated_items(imp).in_definition_order().filter(|m| m.is_fn()) {
+			let types = tcx.typeck(method.def_id.expect_local());
+			for (_, ty) in types.node_types().items_in_stable_order() {
+				if let ty::FnDef(def, args) = ty.kind() {
+					let name = path(tcx, *def);
+					if input
+						&& matches!(
+							name.as_str(),
+							"serde_core::de::Deserialize::deserialize" | "serde::de::Deserialize::deserialize"
+						) {
+						intermediate = args.skip_binder().types().next();
+					}
+					if !input && name == "core::convert::Into::into" {
+						intermediate = args.skip_binder().types().nth(1);
+					}
+				}
+			}
+		}
+		let value = lower.ty(
+			intermediate.ok_or_else(|| error("cannot resolve serde conversion"))?,
+			id,
+		)?;
+		if input && attrs.type_try_from().is_some() {
+			Shape::TryFrom(Box::new(value))
+		} else {
+			value
+		}
+	} else {
+		match data.data {
+			ast::Data::Struct(style, fields) => {
+				let body = lower.fields(adt.non_enum_variant(), style, &fields, attrs)?;
+				match attrs.tag() {
+					TagType::External => body,
+					TagType::Internal { tag } => Shape::Enum(
+						Tag::Internal(tag.clone()),
+						Tagged {
+							variants: BTreeMap::from([(lower.name(attrs.name()), body)]),
+							other: None,
+						},
+					),
+					_ => return Err(error("unsupported struct tag")),
+				}
+			}
+			ast::Data::Enum(variants) => {
+				let mut named = Tagged {
+					variants: BTreeMap::new(),
+					other: None,
+				};
+				let mut ordered = Vec::new();
+				for (variant, def) in variants.iter().zip(adt.variants().iter()) {
+					let a = &variant.attrs;
+					if if input {
+						a.skip_deserializing()
+					} else {
+						a.skip_serializing()
+					} {
+						continue;
+					}
+					if a.untagged() || a.serialize_with().is_some() || a.deserialize_with().is_some() {
+						return Err(format!("{}: unsupported variant codec", site(tcx, def.def_id)));
+					}
+					let name = lower.name(a.name());
+					lower.document(def.def_id, name.clone());
+					let body = lower.fields(def, variant.style, &variant.fields, attrs)?;
+					if matches!(attrs.tag(), TagType::None) {
+						ordered.push(body);
+						continue;
+					}
+					if a.other() {
+						named.other = Some(name.clone());
+					}
+					let mut keys = BTreeSet::from([name]);
+					if input {
+						keys.extend(a.aliases().iter().map(|n| n.value.clone()));
+					}
+					for key in keys {
+						if named.variants.insert(key.clone(), body.clone()).is_some() {
+							return Err(error(&format!("duplicate variant {key}")));
+						}
+					}
+				}
+				match attrs.tag() {
+					TagType::External => Shape::Enum(Tag::External, named),
+					TagType::Internal { tag } => Shape::Enum(Tag::Internal(tag.clone()), named),
+					TagType::Adjacent { tag, content } => {
+						Shape::Enum(Tag::Adjacent(tag.clone(), content.clone()), named)
+					}
+					TagType::None => Shape::Untagged(ordered),
+				}
+			}
+		}
+	};
+	Ok(Definition {
+		parameters: item.generics.type_params().map(|p| p.ident.to_string()).collect(),
+		docs: lower.docs,
+		shape,
+	})
+}
+
+impl<'tcx> Lower<'_, 'tcx> {
+	fn name(&self, name: &MultiName) -> String {
+		if self.input {
+			name.deserialize_name()
+		} else {
+			name.serialize_name()
+		}
+		.value
+		.clone()
+	}
+	fn document(&mut self, id: DefId, key: String) {
+		let docs = self
+			.tcx
+			.hir_attrs(self.tcx.local_def_id_to_hir_id(id.expect_local()))
+			.iter()
+			.filter_map(|a| {
+				rustc_ast::attr::AttributeExt::doc_str_and_fragment_kind(a).map(|(s, ..)| s.as_str().trim().to_owned())
+			})
+			.collect::<Vec<_>>()
+			.join("\n");
+		if !docs.is_empty() {
+			self.docs.insert(key, docs);
+		}
+	}
+	fn fields(
+		&mut self,
+		def: &ty::VariantDef,
+		style: Style,
+		fields: &[ast::Field<'_>],
+		container: &serde_derive_internals::attr::Container,
+	) -> Result<Shape, String> {
+		let mut record = Record {
+			fields: BTreeMap::new(),
+			deny_unknown_fields: container.deny_unknown_fields(),
+		};
+		let mut flattened = Vec::new();
+		let mut tuple = Vec::new();
+		let mut keys = BTreeSet::new();
+		for (f, field) in fields.iter().zip(def.fields.iter()) {
+			let id = field.did;
+			let a = &f.attrs;
+			if container.transparent() && !a.transparent() {
+				continue;
+			}
+			if if self.input {
+				a.skip_deserializing()
+			} else {
+				a.skip_serializing()
+			} {
+				continue;
+			}
+			let name = self.name(a.name());
+			self.document(id, format!("{}.{name}", def.name));
+			let adapter = if self.input {
+				a.deserialize_with()
+			} else {
+				a.serialize_with()
+			};
+			let value = if let Some(adapter) = adapter {
+				let function = adapter.to_token_stream().to_string().replace(' ', "");
+				self.adapters
+					.resolve(self.tcx, id, &function)
+					.ok_or_else(|| format!("{}: unsupported serde adapter {function}", site(self.tcx, id)))?
+			} else {
+				self.ty(self.tcx.type_of(id).instantiate_identity().skip_norm_wip(), id)?
+			};
+			if container.transparent() {
+				return Ok(value);
+			}
+			if !matches!(style, Style::Struct) {
+				if a.skip_serializing_if().is_some() {
+					return Err(format!("{}: conditional tuple field", site(self.tcx, id)));
+				}
+				tuple.push(value);
+				continue;
+			}
+			let aliases = if self.input {
+				a.aliases()
+					.iter()
+					.map(|n| n.value.clone())
+					.filter(|n| n != &name)
+					.collect()
+			} else {
+				BTreeSet::new()
+			};
+			let required = if self.input {
+				container.default().is_none()
+					&& a.default().is_none()
+					&& (adapter.is_some() || !matches!(value, Shape::Nullable(_)))
+			} else {
+				a.skip_serializing_if().is_none()
+			};
+			let field = Field {
+				value,
+				required,
+				aliases,
+			};
+			if a.flatten() {
+				flattened.push(field);
+			} else {
+				for key in field.aliases.iter().chain([&name]) {
+					if !keys.insert(key.clone()) {
+						return Err(format!("{}: duplicate key {key}", site(self.tcx, id)));
+					}
+				}
+				record.fields.insert(name, field);
+			}
+		}
+		Ok(match style {
+			Style::Unit => Shape::Unit,
+			Style::Newtype => Shape::Newtype(Box::new(
+				tuple
+					.pop()
+					.ok_or_else(|| format!("{}: skipped newtype", site(self.tcx, def.def_id)))?,
+			)),
+			Style::Tuple => Shape::Tuple(tuple),
+			Style::Struct if flattened.is_empty() => Shape::Record(record),
+			Style::Struct => Shape::Flatten(record, flattened),
+		})
+	}
+	fn ty(&mut self, ty: Ty<'tcx>, id: DefId) -> Result<Shape, String> {
+		let tcx = self.tcx;
+		let unsupported = || format!("{}: unsupported wire type {ty}", site(tcx, id));
+		Ok(match ty.kind() {
+			ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Float(_) | ty::Char => Shape::Scalar(ty.to_string()),
+			ty::Str => Shape::Scalar("string".into()),
+			ty::Param(p) => Shape::Parameter(p.name.to_string()),
+			ty::Ref(_, inner, _) => self.ty(*inner, id)?,
+			ty::Slice(inner) => Shape::Sequence(Box::new(self.ty(*inner, id)?)),
+			ty::Array(inner, n) => Shape::Array(
+				Box::new(self.ty(*inner, id)?),
+				n.try_to_target_usize(tcx).ok_or_else(unsupported)?,
+			),
+			ty::Tuple(items) if items.is_empty() => Shape::Unit,
+			ty::Tuple(items) => Shape::Tuple(items.iter().map(|item| self.ty(item, id)).collect::<Result<_, _>>()?),
+			ty::Adt(adt, args) => {
+				let name = path(tcx, adt.did());
+				let mut arg = |index| self.ty(args.type_at(index), id).map(Box::new);
+				match name.as_str() {
+					"alloc::string::String" => Shape::Scalar("string".into()),
+					"core::option::Option" => Shape::Nullable(arg(0)?),
+					"alloc::vec::Vec"
+					| "alloc::collections::vec_deque::VecDeque"
+					| "alloc::collections::btree::set::BTreeSet"
+					| "std::collections::hash::set::HashSet" => Shape::Sequence(arg(0)?),
+					"alloc::boxed::Box" | "alloc::sync::Arc" | "alloc::rc::Rc" => *arg(0)?,
+					"alloc::borrow::Cow" => *arg(1)?,
+					"alloc::collections::btree::map::BTreeMap" | "std::collections::hash::map::HashMap" => {
+						Shape::Map(arg(0)?, arg(1)?)
+					}
+					"bytes::bytes::Bytes" | "bytes::bytes_mut::BytesMut" => {
+						Shape::Sequence(Box::new(Shape::Scalar("u8".into())))
+					}
+					"uuid::Uuid"
+					| "url::Url"
+					| "chrono::datetime::DateTime"
+					| "chrono::naive::date::NaiveDate"
+					| "chrono::naive::datetime::NaiveDateTime"
+					| "jiff::timestamp::Timestamp"
+					| "jiff::zoned::Zoned"
+					| "serde_json::value::Value" => Shape::Scalar(name),
+					_ => {
+						self.deps.insert(name.clone(), site(tcx, id));
+						Shape::Reference(name, args.types().map(|t| self.ty(t, id)).collect::<Result<_, _>>()?)
+					}
+				}
+			}
+			_ => return Err(unsupported()),
+		})
+	}
+}

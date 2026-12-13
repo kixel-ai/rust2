@@ -1,0 +1,195 @@
+//! Exercise the installed command protocol, including Cargo freshness on repeated runs.
+#[path = "data/contract.rs"]
+pub mod contract;
+use contract::*;
+use rust2_wire::{Direction, Lock, Shape, Tag};
+use serde_json::json;
+use std::{fs, process::Command};
+
+#[test]
+fn lock_and_check() {
+	let tmp = tempfile::tempdir().unwrap();
+	let dir = tmp.path();
+	fs::create_dir(dir.join("src")).unwrap();
+	fs::write(
+		dir.join("Cargo.toml"),
+		r#"[package]
+name="fixture"
+version="0.0.0"
+edition="2024"
+[workspace]
+members=["dep"]
+[dependencies]
+serde={version="1",features=["derive"]}
+dep={path="dep"}
+"#,
+	)
+	.unwrap();
+	fs::create_dir_all(dir.join("dep/src")).unwrap();
+	fs::write(
+		dir.join("dep/Cargo.toml"),
+		r#"[package]
+name="dep"
+version="0.0.0"
+edition="2024"
+[dependencies]
+serde={version="1",features=["derive"]}
+"#,
+	)
+	.unwrap();
+	fs::write(
+		dir.join("dep/src/lib.rs"),
+		r#"#[derive(serde::Serialize)] pub struct Nested { #[serde(rename="wire")] pub field: bool }"#,
+	)
+	.unwrap();
+	let src = dir.join("src/lib.rs");
+	let fixture =
+		include_str!("data/contract.rs").to_owned() + "\n#[derive(Serialize)] pub struct Root(pub dep::Nested);";
+	fs::write(&src, &fixture).unwrap();
+	let run = |action: &str, ok: bool| {
+		let out = Command::new(env!("CARGO_BIN_EXE_rust2-wire"))
+			.current_dir(dir)
+			.env(
+				"CARGO_TARGET_DIR",
+				std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("wire-fixture"),
+			)
+			.args([action, "--", "--offline"])
+			.output()
+			.unwrap();
+		let err = String::from_utf8_lossy(&out.stderr).into_owned();
+		assert_eq!(out.status.success(), ok, "{err}");
+		err
+	};
+	run("lock", true);
+	let file = dir.join("wire.json");
+	let first = fs::read(&file).unwrap();
+	run("lock", true);
+	assert_eq!(first, fs::read(&file).unwrap());
+	let lock: Lock = serde_json::from_slice(&first).unwrap();
+	let output = &lock[&Direction::Output];
+	let input = &lock[&Direction::Input];
+	assert_eq!(output["fixture::Rate"].shape, Shape::Scalar("u64".into()));
+	assert_eq!(
+		input["fixture::Rate"].shape,
+		Shape::TryFrom(Box::new(Shape::Scalar("u64".into())))
+	);
+	assert!(serde_json::from_value::<Rate>(json!(0)).is_err());
+	assert_eq!(serde_json::to_value(Rate(1)).unwrap(), json!(1));
+	let Shape::Enum(Tag::Internal(key), events) = &output["fixture::Event"].shape else {
+		panic!()
+	};
+	let event = serde_json::to_value(Event::Start { stream_id: 2 }).unwrap();
+	let Shape::Record(start) = &events.variants[event[key].as_str().unwrap()] else {
+		panic!()
+	};
+	assert_eq!(event[start.fields.keys().next().unwrap()], json!(2));
+	assert_eq!(events.other.as_deref(), Some("Unknown"));
+	assert!(matches!(
+		serde_json::from_value::<Event>(json!({"type":"future"})).unwrap(),
+		Event::Unknown
+	));
+	let Shape::Newtype(number) = &output["fixture::Signed"].shape else {
+		panic!()
+	};
+	assert_eq!(**number, Shape::Scalar("i16".into()));
+	assert_eq!(serde_json::to_value(Signed(-1)).unwrap(), json!(-1));
+	let Shape::Record(dep) = &output["dep::Nested"].shape else {
+		panic!()
+	};
+	assert!(dep.fields.contains_key("wire"));
+	let Shape::Enum(Tag::Adjacent(tag, content), ops) = &output["fixture::Op"].shape else {
+		panic!()
+	};
+	let Shape::Flatten(header, flatten) = &output["fixture::Header"].shape else {
+		panic!()
+	};
+	let Shape::Flatten(reader, _) = &input["fixture::Header"].shape else {
+		panic!()
+	};
+	let Shape::Record(extra) = &output["fixture::Extra"].shape else {
+		panic!()
+	};
+	assert_eq!(flatten.len(), 1);
+	assert!(reader.fields["start"].aliases.contains("old"));
+	assert!(!reader.fields["end"].required);
+	for start in [None, Some(3)] {
+		let op = Op::Push(Header {
+			first_record: 7,
+			start,
+			end: None,
+			extra: Extra { offset: 2 },
+		});
+		let payload = serde_json::to_value(&op).unwrap();
+		assert!(ops.variants.contains_key(payload[tag].as_str().unwrap()));
+		let body = &payload[content];
+		for (name, field) in header.fields.iter().chain(&extra.fields) {
+			assert_eq!(body.get(name).is_some(), field.required || start.is_some());
+		}
+		assert_eq!(body["end"], json!(null));
+		assert!(matches!(header.fields["end"].value, Shape::Nullable(_)));
+		assert_eq!(serde_json::from_value::<Op>(payload).unwrap(), op);
+	}
+	assert_eq!(serde_json::to_value(Id(5)).unwrap(), json!(5));
+	assert_eq!(output["fixture::Id"].shape, Shape::Scalar("u64".into()));
+	let Shape::Untagged(alternatives) = &output["fixture::Either"].shape else {
+		panic!()
+	};
+	assert_eq!(
+		alternatives,
+		&[Shape::Scalar("string".into()), Shape::Scalar("u32".into())]
+	);
+	for value in [Either::Number(4), Either::Text("4".into())] {
+		let json = serde_json::to_value(value).unwrap();
+		let decoded = serde_json::from_value::<Either>(json.clone()).unwrap();
+		assert_eq!(matches!(decoded, Either::Number(_)), json.is_number());
+	}
+	assert!(
+		matches!(&output["fixture::Algorithm"].shape,Shape::Enum(Tag::External,t) if t.variants.contains_key("hS256"))
+	);
+	fs::write(&src, fixture.replace("enum Input {", "enum Input { B,")).unwrap();
+	run("check", true);
+	fs::write(&src, fixture.replace("enum Output {", "enum Output { B,")).unwrap();
+	let err = run("check", false);
+	assert!(err.contains("src/lib.rs:") && err.contains("Added"), "{err}");
+	fs::write(
+		&src,
+		fixture.replace("pub offset: u64,", "pub offset: u64, pub required: bool,"),
+	)
+	.unwrap();
+	let err = run("check", false);
+	assert!(err.contains("Input") && err.contains("required"), "{err}");
+	fs::write(
+		&src,
+		format!(
+			r#"{fixture}
+ #[derive(Serialize)] pub struct Message {{
+ #[serde(serialize_with="serialize")] pub data: bool,
+ }}
+ fn serialize<S:serde::Serializer>(_:&bool,s:S)->Result<S::Ok,S::Error>{{s.serialize_unit()}}
+ "#
+		),
+	)
+	.unwrap();
+	let err = run("lock", false);
+	assert!(
+		err.contains("src/lib.rs:") && err.contains("unsupported serde adapter"),
+		"{err}"
+	);
+	fs::write(
+		&src,
+		format!(
+			r#"{fixture}
+ pub struct Claims;
+ impl serde::Serialize for Claims {{
+     fn serialize<S: serde::Serializer>(&self,s:S)->Result<S::Ok,S::Error>{{s.serialize_unit()}}
+ }}"#
+		),
+	)
+	.unwrap();
+	let err = run("lock", false);
+	assert!(
+		err.contains("src/lib.rs:") && err.contains("opaque manual") && err.contains("Claims"),
+		"{err}"
+	);
+	assert_eq!(first, fs::read(file).unwrap());
+}

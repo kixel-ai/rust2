@@ -1,4 +1,4 @@
-//! Compatibility of resolved serde records and tagged alternatives.
+//! Directional wire schemas and structural compatibility for serde JSON.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 mod test;
 
 /// Which side of the contract the new code implements.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Direction {
 	/// The new reader must accept old requests.
 	Input,
@@ -17,7 +17,7 @@ pub enum Direction {
 }
 
 /// A key in one direction, after serde renames, skips and defaults.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Field<T> {
 	/// The shape of a present value, including whether it can be null.
@@ -28,8 +28,8 @@ pub struct Field<T> {
 	pub aliases: BTreeSet<String>,
 }
 
-/// An object after expanding statically known flattened keys.
-#[derive(Debug, Serialize, Deserialize)]
+/// The named fields of a JSON object, separate from flattened contributions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record<T> {
 	/// Keys indexed by wire name.
@@ -97,7 +97,7 @@ impl<T: PartialEq> Record<T> {
 }
 
 /// Named alternatives of a tagged enum. Untagged enums additionally depend on trial order.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tagged<T> {
 	/// Variants by wire name, including the unit variant used as a fallback.
@@ -131,5 +131,69 @@ impl<T: PartialEq> Tagged<T> {
 			_ => {}
 		}
 		breaks
+	}
+}
+
+/// A lock contains independent reader and writer graphs, keyed by fully qualified Rust path.
+pub type Lock = BTreeMap<Direction, BTreeMap<String, Definition>>;
+
+/// Documentation is carried for generators but does not affect compatibility.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Definition {
+	/// Type parameters in declaration order.
+	pub parameters: Vec<String>,
+	/// Documentation keyed by member path, with the empty path for the type.
+	pub docs: BTreeMap<String, String>,
+	/// Representation for this direction.
+	pub shape: Shape,
+}
+
+/// JSON representation, retaining named references so recursive types have finite locks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Shape {
+	Unit,
+	Scalar(String),
+	Parameter(String),
+	Reference(String, Vec<Shape>),
+	Nullable(Box<Shape>),
+	Sequence(Box<Shape>),
+	Array(Box<Shape>, u64),
+	Map(Box<Shape>, Box<Shape>),
+	Tuple(Vec<Shape>),
+	Newtype(Box<Shape>),
+	Record(Record<Shape>),
+	Flatten(Record<Shape>, Vec<Field<Shape>>),
+	Enum(Tag, Tagged<Shape>),
+	Untagged(Vec<Shape>),
+	TryFrom(Box<Shape>),
+}
+
+/// How a tagged enum identifies its variant.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Tag {
+	External,
+	Internal(String),
+	Adjacent(String, String),
+}
+
+impl Shape {
+	/// Structural breaks within one definition. Referenced definitions are compared separately.
+	pub fn changes<'a>(&'a self, new: &'a Self, direction: Direction) -> Vec<Break<'a>> {
+		match (self, new) {
+			(Self::Record(a), Self::Record(b)) => a.changes(b, direction),
+			(Self::Flatten(a, x), Self::Flatten(b, y)) if x == y => a.changes(b, direction),
+			(Self::Enum(t, a), Self::Enum(u, b)) if t == u => {
+				let mut changes = a.changes(b, direction);
+				changes.retain(|change| match change {
+					Break::Value(key) => !a.variants[*key].changes(&b.variants[*key], direction).is_empty(),
+					_ => true,
+				});
+				changes
+			}
+			_ if self == new => vec![],
+			_ => vec![Break::Value("representation")],
+		}
 	}
 }

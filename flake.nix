@@ -141,6 +141,7 @@
                 ./nightly
                 ./ffi
                 ./step
+                ./wire
               ];
               inherit dirs;
             };
@@ -220,23 +221,24 @@
                 # The tests need node, tsc, and wasm builds: `just ts test` runs them.
                 doCheck = false;
               };
-          # rust-lite's compile-CPU linter, on the same nightly, run by cargo as rustc.
-          rust2-lite =
+          # Standalone cargo wrappers on the driver's pinned nightly.
+          driverPackage =
+            name: package: extra:
             (pkgs.makeRustPlatform {
               cargo = tsToolchain;
               rustc = tsToolchain;
             }).buildRustPackage
               {
-                pname = "rust2-lite";
+                pname = "rust2-${name}";
                 version = "0.0.0";
-                src = nightlySrc [ ./nightly/driver ];
+                src = nightlySrc ([ ./nightly/driver ] ++ extra);
                 postPatch = workspaceStubs;
                 cargoRoot = "nightly";
-                buildAndTestSubdir = "nightly/driver/lite";
+                buildAndTestSubdir = "nightly/driver/${name}";
                 cargoLock.lockFile = ./nightly/Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
-                  "rust2-lite"
+                  package
                 ];
                 RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
                 nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -245,7 +247,7 @@
                 # such as mbx's, caches the dependencies, or else with its own nightly's; build
                 # scripts run its nightly's rustc as `$RUSTC`, unless the caller names another.
                 postInstall = ''
-                  wrapProgram $out/bin/rust2-lite \
+                  wrapProgram $out/bin/rust2-${name} \
                     --suffix PATH : ${tsToolchain}/bin \
                     --set-default RUSTC ${tsToolchain}/bin/rustc
                 '';
@@ -600,7 +602,8 @@
           packages = {
             quest = quest-cli;
             ts = rust2-ts;
-            lite = rust2-lite;
+            lite = driverPackage "lite" "rust2-lite" [ ];
+            wire = driverPackage "wire" "rust2-wire-driver" [ ./wire ];
             ffi = rust2-ffi;
             release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
