@@ -42,6 +42,11 @@ _Static_assert(API_WORD == SIZE_MAX, "API_WORD is a 64-bit target's largest size
  * header. */
 _Static_assert(sizeof(std_ref) == 32 && offsetof(std_ref, epoch_and_kind) == 24, "std_ref is 32 bytes on a 64-bit target");
 
+_Static_assert(sizeof(api_Book_ref) == sizeof(std_ref), "shared borrow layout");
+_Static_assert(sizeof(api_Book_mut) == sizeof(std_ref), "mutable borrow layout");
+_Static_assert(sizeof(std_bytes_ref) == sizeof(std_ref), "byte borrow layout");
+_Static_assert(sizeof(std_str_ref) == sizeof(std_ref), "string borrow layout");
+
 static std_buf str(const char *s) {
 	return (std_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
 }
@@ -393,7 +398,7 @@ static int expect(const char *what, std_status status, std_status want) {
 	return 1;
 }
 
-/* Print the bytes a std_ref of a str borrows. */
+/* Print the bytes a std_str_ref borrows. */
 static void print_ref(const char *before, std_str_ref text, const char *after) {
 	std_status status = 0;
 	std_buf copy = api_ref_bytes(text.bytes, &status);
@@ -405,7 +410,7 @@ static void print_ref(const char *before, std_str_ref text, const char *after) {
 }
 
 /* Print the bytes a [u8] borrow names, as Rust's {:?} prints a slice. */
-static void print_bytes(const char *before, std_ref borrowed) {
+static void print_bytes(const char *before, std_bytes_ref borrowed) {
 	std_status status = 0;
 	std_buf copy = api_ref_bytes(borrowed, &status);
 	if (status != 0) {
@@ -429,14 +434,14 @@ static int refs(void) {
 	api_Shelf *shelf = api_Shelf_new(str("fiction"));
 	api_Shelf_add(shelf, api_Book_new(str("dune"), 412), NULL);
 	api_Shelf_add(shelf, api_Book_new(str("emma"), 474), NULL);
-	std_ref first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
+	api_Book_ref first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
 	print_ref("book ", api_Book_title_ref(first, &status), "");
 	printf(" %u\n", api_Book_pages_ref(first, &status));
 	print_ref("label ", api_Shelf_label_ref(api_Shelf_as_ref(shelf), &status), "\n");
-	std_ref second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
+	api_Book_mut second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
 	api_Book_retitle_ref(second, str("persuasion"), &status);
-	print_ref("retitled ", api_Book_title_ref(second, &status), "\n");
-	std_ref thick = api_thicker_ref(
+	print_ref("retitled ", api_Book_title_ref(second.shared, &status), "\n");
+	api_Book_ref thick = api_thicker_ref(
 		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status),
 		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 1, &status),
 		&status
@@ -449,7 +454,7 @@ static int refs(void) {
 	printf(" %s\n", api_Book_eq_ref(api_Book_as_ref(copy), thick, &status) ? "true" : "false");
 	api_Book_free(copy);
 	api_Book *other = api_Book_new(str("hamlet"), 100);
-	std_ref over = api_first_over_ref(api_Shelf_as_ref(shelf), api_Book_as_ref(other), &status);
+	api_Book_ref over = api_first_over_ref(api_Shelf_as_ref(shelf), api_Book_as_ref(other), &status);
 	api_Book_free(other);
 	print_ref("first over ", api_Book_title_ref(over, &status), "\n");
 	api_Book *dune = api_Book_new(str("dune"), 1);
@@ -466,7 +471,7 @@ static int refs(void) {
 	api_Shelf_free(spare);
 	print("genre ", genre, "\n");
 	/* A str a borrow is lent from crosses as a std_str_ref of an owned buffer, checked to be
-	 * UTF-8 once as it is made, and a [u8] as a std_ref. */
+	 * UTF-8 once as it is made, and a [u8] as a std_bytes_ref. */
 	std_buf text = api_buf_copy(str("hello wide world"));
 	std_str_ref word = api_first_word_ref(api_str_as_ref(text), &status);
 	print_ref("word ", word, " ");
@@ -480,7 +485,7 @@ static int refs(void) {
 	/* A str's bytes pass as a [u8], as Rust's as_bytes. */
 	print_bytes("bytes ", api_head_ref(word.bytes, 3, &status));
 	std_buf persuasion = api_buf_copy(str("persuasion"));
-	std_ref titled = api_Shelf_titled_ref(api_Shelf_as_ref(shelf), api_str_as_ref(persuasion), &status);
+	api_Book_ref titled = api_Shelf_titled_ref(api_Shelf_as_ref(shelf), api_str_as_ref(persuasion), &status);
 	printf("titled %u\n", api_Book_pages_ref(titled, &status));
 	failed |= expect("each use that Rust accepts", status, 0);
 
@@ -499,24 +504,14 @@ static int refs(void) {
 
 	/* let a = shelf.book_mut(0); let b = shelf.book_mut(1); a.pages() // refused */
 	status = 0;
-	std_ref a = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 0, &status);
-	std_ref b = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
-	DISCARD(api_Book_pages_ref(b, &status));
+	api_Book_mut a = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 0, &status);
+	api_Book_mut b = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
+	DISCARD(api_Book_pages_ref(b.shared, &status));
 	failed |= expect("the second of two &mut borrows", status, 0);
-	DISCARD(api_Book_pages_ref(a, &status));
+	DISCARD(api_Book_pages_ref(a.shared, &status));
 	failed |= expect("the first of two &mut borrows", status, STD_STATUS_OUTLIVED);
 
-	/* let r = shelf.book(0); r.retitle(..) // refused: &T is not &mut T */
-	status = 0;
-	first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
-	api_Book_retitle_ref(first, str("x"), &status);
-	failed |= expect("a shared borrow used as &mut", status, STD_STATUS_LENT);
-
-	/* let b = &book; b.retitle(..) // refused: an owned handle's &T is no &mut T either */
-	status = 0;
 	api_Book *owned = api_Book_new(str("emma"), 1);
-	api_Book_retitle_ref(api_Book_as_ref(owned), str("x"), &status);
-	failed |= expect("an owned handle's shared borrow used as &mut", status, STD_STATUS_LENT);
 	status = 0;
 	api_Book_retitle_ref(api_Book_as_mut(owned), str("y"), &status);
 	failed |= expect("an owned handle's &mut borrow", status, 0);
@@ -602,6 +597,45 @@ static int refs(void) {
 	DISCARD(api_Book_pages_ref(over, &status));
 	failed |= expect("a borrow of a freed shelf", status, STD_STATUS_OUTLIVED);
 	return failed;
+}
+
+static void packet_out(void *data, api_Packet_slot *slot) {
+	if (data != NULL) {
+		uint8_t payload[] = {97, 98};
+		api_Packet_slot_set(slot, (api_Packet){.seq = 1, .payload = {.ptr = payload, .len = sizeof payload}});
+	}
+}
+
+/* A failed setter drops what it took and leaves the slot empty. */
+static void parcel_out(void *data, api_Parcel_slot *slot) {
+	api_Mark *gone = api_Mark_of(1);
+	api_Mark_drop(gone, NULL);
+	uint32_t before = api_dropped();
+	std_status status = 0;
+	api_Parcel_slot_set(slot, (api_Parcel){.mark = gone, .payload = api_token_bytes(1, 2)}, &status);
+	api_Mark_free(gone);
+	if (status != STD_STATUS_MOVED || api_dropped() != before + 1) {
+		abort();
+	}
+	api_Parcel_slot_set(slot, (api_Parcel){.mark = data, .payload = api_token_bytes(2, 3)}, NULL);
+}
+
+static void batch_out(void *data, uint32_t seq, api_result_option_PacketBatch_string_slot *slot) {
+	if (data == NULL) {
+		api_result_option_PacketBatch_string_slot_fail(slot, str("oops"));
+		return;
+	}
+	std_buf parts[] = {str("a"), str("bc")};
+	uint16_t tail[] = {1, 2, 3};
+	api_option_PacketBatch batch = {
+		.some = *(bool *)data,
+		.value = {
+			.packet = {.seq = seq, .payload = str("ab")},
+			.parts = {.ptr = parts, .len = 2},
+			.tail = {.ptr = tail, .len = 3},
+		},
+	};
+	api_result_option_PacketBatch_string_slot_set(slot, batch);
 }
 
 /* Each function taking a future of a concrete output, over futures of that output, as
@@ -725,6 +759,10 @@ static int outputs(void) {
 	}
 	api_gauged_future_free(gauged);
 	print("gauged ", out, "\n");
+	bool some = true, none = false;
+	printf("packet %zu\n", api_call_packet(packet_out, &some));
+	printf("batch %zu %zu %zu\n", api_call_batch(batch_out, &some, NULL), api_call_batch(batch_out, &none, NULL),
+		api_call_batch(batch_out, NULL, NULL));
 	return 0;
 }
 
@@ -2406,6 +2444,11 @@ static int statuses(void) {
 	/* A refused call frees each buffer it was given: beside the failing handle, in a record
 	 * lent, and beside a move, which it leaves undone. Each case gives three. */
 	api_Mark *live = api_Mark_of(2);
+	uint32_t before_parcel = api_dropped();
+	if (api_call_parcel(parcel_out, live) != 5 || api_dropped() != before_parcel + 2 || api_Mark_count(live, NULL) != 2) {
+		fprintf(stderr, "a closure must copy the mark and drop each payload once\n");
+		failed = 1;
+	}
 	api_Mark *gone = api_Mark_of(2);
 	api_Mark_drop(gone, NULL);
 	api_Counter *weight = api_Counter_new(str("w"), 1);
@@ -2677,6 +2720,8 @@ static int broken(const char *which) {
 		uint64_t out;
 		api_widened_future *widened;
 		DISCARD(api_widened_start((api_u32_future){.poll = broken_poll, .data = (void *)which}, &out, &widened));
+	} else if (strcmp(which, "unset closure") == 0) {
+		DISCARD(api_call_packet(packet_out, NULL));
 	} else if (strcmp(which, "null slot") == 0) {
 		api_u32_slot_set(NULL, 1);
 	}

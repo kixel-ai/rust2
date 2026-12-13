@@ -44,7 +44,7 @@ mod lend;
 mod refs;
 pub use lend::Lend;
 use lend::{Live, Node};
-pub use refs::{OWNED_MUT, Ref, Roots, StrRef, Use};
+pub use refs::{BytesRef, OWNED_MUT, Ref, Roots, StrRef, Use};
 
 /// How many derived nodes the pool of `refs.rs` has made, which a test reads to see it reuse
 /// them.
@@ -52,6 +52,11 @@ pub use refs::{OWNED_MUT, Ref, Roots, StrRef, Use};
 pub fn derived() -> usize {
 	refs::made()
 }
+
+/// Hold the lender nodes' shared pool for good, as a thread ended holding it would, and count
+/// the nodes it holds.
+#[cfg(test)]
+pub use lend::{jam as jam_nodes, pooled};
 #[cfg(feature = "node")]
 pub mod node;
 #[cfg(feature = "node")]
@@ -626,19 +631,23 @@ impl Buf {
 		}
 	}
 
-	/// The bytes a caller passed in: taken without a copy where `take` and it has an
-	/// owner, else copied, leaving the caller's buffer as it was.
+	/// Take an owned buffer or share its range when the caller keeps it. Copy a view.
 	///
 	/// # Safety
-	/// As [`Self::bytes`], and an owner, where `take`, came from some library's
-	/// [`Self::owned`] and is freed by nothing else.
+	/// As [`Self::bytes`]. Any non-null owner other than [`Self::text`]'s marker came
+	/// from a library's [`Self::owned`] and is live for the call. With `take`, nothing
+	/// else frees that owner.
 	pub unsafe fn bytes_in(self, what: &str, take: bool) -> bytes::Bytes {
-		match take && self.has_owner() {
-			// SAFETY: the caller's contract.
-			true => unsafe { self.take(what) },
-			// SAFETY: the caller's contract.
-			false => bytes::Bytes::copy_from_slice(unsafe { self.bytes(what) }),
+		if !self.has_owner() {
+			// SAFETY: the caller lends readable bytes for the call.
+			return bytes::Bytes::copy_from_slice(unsafe { self.bytes(what) });
 		}
+		if take {
+			// SAFETY: the caller transfers this owner.
+			return unsafe { self.take(what) };
+		}
+		// SAFETY: the caller keeps the owner live through this read.
+		self.range(unsafe { self.shared(what) }, what)
 	}
 
 	/// As [`Self::bytes_in`], as a `Vec`, which reuses an owner's allocation it alone holds.
@@ -746,6 +755,11 @@ impl Buf {
 				})
 			}
 		};
+		self.range(bytes, what)
+	}
+
+	/// The caller may have narrowed the buffer while its owner still spans all the bytes.
+	fn range(self, bytes: bytes::Bytes, what: &str) -> bytes::Bytes {
 		let start = (self.ptr as usize).wrapping_sub(bytes.as_ptr() as usize);
 		match self.len {
 			0 => bytes::Bytes::new(),
@@ -878,7 +892,7 @@ impl Buf {
 	///
 	/// # Safety
 	/// `owner` is null or came from some library's [`Self::owned`], and is not yet freed.
-	pub unsafe fn lend(self, what: &str) -> Ref {
+	pub unsafe fn lend(self, what: &str) -> BytesRef {
 		if !self.has_owner() {
 			fail(
 				what,
@@ -898,7 +912,9 @@ impl Buf {
 			len if start <= owner.bytes.len() && len <= owner.bytes.len() - start => self.ptr,
 			_ => fail(what, "a buffer's bytes are not its owner's"),
 		};
-		Ref::new(ptr.cast(), self.len, &[Lend::owned(owner.node(), false)])
+		BytesRef {
+			raw: Ref::new(ptr.cast(), self.len, &[Lend::owned(owner.node(), false)]),
+		}
 	}
 
 	/// A `&str` of an owned buffer's bytes, as [`Self::lend`] makes a `&[u8]`, checked to be
@@ -910,7 +926,7 @@ impl Buf {
 		// SAFETY: the caller's contract.
 		let bytes = unsafe { self.lend(what) };
 		// SAFETY: `lend` checked the range is the owner's, which the caller's contract keeps.
-		let text = unsafe { std::slice::from_raw_parts(bytes.ptr.cast::<u8>(), bytes.len) };
+		let text = unsafe { std::slice::from_raw_parts(bytes.raw.ptr.cast::<u8>(), bytes.raw.len) };
 		if std::str::from_utf8(text).is_err() {
 			fail(what, "a string is not UTF-8");
 		}
@@ -1693,6 +1709,36 @@ impl IdSlot {
 	pub(crate) fn exited(&self) -> bool {
 		self.exited.load(Ordering::Acquire)
 	}
+}
+
+/// Whether the process is exiting on Windows, whose `ExitProcess` ends every other thread,
+/// wherever it was, before running the exiting thread's thread-local destructors: a lock one
+/// of those threads held stays held, so that teardown takes none. Not as a library unloads,
+/// nor as a thread exits alone, whose teardown cleans up as ever.
+#[cfg(windows)]
+fn exiting() -> bool {
+	// raw-dylib, so a static library of the export names no system library std's do not.
+	// x86 imports it by its bare name, as ntdll exports it, not stdcall's decorated one.
+	#[cfg_attr(not(target_arch = "x86"), link(name = "ntdll", kind = "raw-dylib"))]
+	#[cfg_attr(
+		target_arch = "x86",
+		link(name = "ntdll", kind = "raw-dylib", import_name_type = "undecorated")
+	)]
+	unsafe extern "system" {
+		/// True once `ExitProcess` began the loader's shutdown, as a `DLL_PROCESS_DETACH`
+		/// whose reserved argument is not null says.
+		fn RtlDllShutdownInProgress() -> u8;
+	}
+	// SAFETY: it takes nothing, and only reads the loader's state.
+	unsafe { RtlDllShutdownInProgress() != 0 }
+}
+
+/// Whether the process is exiting where its other threads may have ended holding a lock:
+/// never here, where no exit ends a thread before another's teardown.
+#[cfg(not(windows))]
+#[inline(always)]
+const fn exiting() -> bool {
+	false
 }
 
 /// Mark this thread exited, if it took an id, as its record's teardown ends.
@@ -3090,8 +3136,9 @@ impl UsedBytes<'_> {
 	/// Borrow the bytes `r` names for a call.
 	///
 	/// # Safety
-	/// `r` is a borrow Rust lent of `r.len` bytes, as [`Ref::hold`]'s contract says.
-	pub unsafe fn of(r: Ref, what: &str) -> Result<Self, Status> {
+	/// `r` is a borrow Rust lent of `r.raw.len` bytes, as [`Ref::hold`]'s contract says.
+	pub unsafe fn of(r: BytesRef, what: &str) -> Result<Self, Status> {
+		let r = r.raw;
 		if r.is_owned() {
 			fail(
 				what,
@@ -3149,17 +3196,10 @@ impl Deref for UsedStr<'_> {
 /// A copy of the bytes a `Ref<str>` or `Ref<[u8]>` borrows, as `to_string` or `to_vec` makes.
 ///
 /// # Safety
-/// `r` is a borrow Rust lent of `r.len` bytes, as [`Ref::hold`]'s contract says.
-pub unsafe fn ref_bytes(r: Ref, what: &str) -> Result<Buf, Status> {
-	if r.is_owned() {
-		fail(what, "a borrow of bytes names no lender, as no `_ref` function returns")
-	}
+/// `r` is a borrow Rust lent of `r.raw.len` bytes, as [`Ref::hold`]'s contract says.
+pub unsafe fn ref_bytes(r: BytesRef, what: &str) -> Result<Buf, Status> {
 	// SAFETY: the caller's contract.
-	let _held = unsafe { r.hold(Use::Shared { sync: true }) }?;
-	// SAFETY: held, its lenders stand, so the bytes do.
-	Ok(Buf::vec(
-		unsafe { std::slice::from_raw_parts(r.ptr.cast::<u8>(), r.len) }.to_vec(),
-	))
+	Ok(Buf::vec(unsafe { UsedBytes::of(r, what) }?.to_vec()))
 }
 
 pub struct SharedArc<T> {
@@ -3274,23 +3314,30 @@ impl<C: 'static> ForeignOutput<C> {
 	}
 }
 
-/// Where a future C implements sets its output: lent to each of its polls, whose ready one
-/// sets it once, through the setter the header declares beside it, before returning. C names
-/// it by an opaque type of its output's, which each target has, as an item's C types are.
+/// Where a foreign closure or a future's ready poll sets its output once before returning,
+/// through the setter the header declares beside it. C sees an opaque type per output.
 pub struct Slot<T> {
 	value: Option<T>,
 }
 
 impl<T> Slot<T> {
-	/// Set the output of the poll `slot` is lent to.
+	/// Lend a fresh slot for one synchronous closure call and take its owned output.
+	pub fn call(what: &str, invoke: impl FnOnce(*mut Self)) -> T {
+		let mut slot = Self { value: None };
+		invoke(&raw mut slot);
+		slot.value.unwrap_or_else(|| fail(what, "a closure set no output"))
+	}
+
+	/// Set the output of the closure or poll `slot` is lent to.
 	///
 	/// # Safety
-	/// `slot` is null or a slot a poll lent the caller, during that poll.
+	/// `slot` is null or a slot lent exclusively to the caller for this call, of exactly
+	/// this output type. The caller must finish writing before returning.
 	pub unsafe fn set(slot: *mut Self, value: T, what: &str) {
 		// SAFETY: the caller's contract.
-		let slot = unsafe { slot.as_mut() }.unwrap_or_else(|| fail(what, "a future's slot is null"));
+		let slot = unsafe { slot.as_mut() }.unwrap_or_else(|| fail(what, "an output slot is null"));
 		if slot.value.is_some() {
-			fail(what, "a future's slot is set twice");
+			fail(what, "an output slot is set twice");
 		}
 		slot.value = Some(value);
 	}

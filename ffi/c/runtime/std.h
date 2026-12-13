@@ -131,13 +131,18 @@ typedef struct std_ref {
 	uint64_t epoch_and_kind;
 } std_ref;
 
+/** A borrow of a `[u8]`. Copy typed borrows freely, but never construct one from raw fields. */
+typedef struct std_bytes_ref {
+	std_ref raw;
+} std_bytes_ref;
+
 /** A std_ref of a `str`, whose bytes are UTF-8: only <prefix>_str_as_ref, which checks them
  * once, and a _ref function returning a `str` make one, so a function taking a `str` takes
  * no other std_ref, and checks no bytes again. Its bytes is the same borrow as a `[u8]`, as
  * Rust's as_bytes makes, for <prefix>_ref_bytes or a function taking a `[u8]`. Copy it
  * freely, but never make one of another std_ref. */
 typedef struct std_str_ref {
-	std_ref bytes;
+	std_bytes_ref bytes;
 } std_str_ref;
 
 /** Wakes a future's poller: wake may be called from any thread, any number of times, until

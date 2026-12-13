@@ -27,7 +27,7 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 
 - ✅ **No legacy support (decided 2026-12-12, maintainer, in [ffi-refs](/quest/m1/ffi-refs/README.md)):** each language's quest replaces its legacy lending path in place, with no dual surface; C++, Swift, Go, and web, which share C's header, switch to C's `std_ref` forms, and Swift, Go, and web build them in their own packages (widening [PR #1653](https://github.com/kixel-ai/rust2/pull/1653)'s `c` gate, which the C and C++ library already builds).
 
-- ✅ **TypeScript `Bytes` is `std.Bytes` everywhere (decided 2026-12-12, maintainer, from the advisor on [kixel-ai/rust2#1133](https://github.com/kixel-ai/rust2/pull/1133)):** returns, record fields, list items, and enum fields lend as the other bindings do, while a `Vec<u8>` inside a value stays a `Uint8Array`; [ts-bytes](/quest/m1/ffi-native-surfaces/ts-bytes.md) carries it.
+- ✅ **TypeScript `Bytes` is `std.Bytes` everywhere (decided 2026-12-12, maintainer, from the advisor on [kixel-ai/rust2#1133](https://github.com/kixel-ai/rust2/pull/1133)):** returns, record fields, list items, and enum fields lend as the other bindings do, while a `Vec<u8>` inside a value stays a `Uint8Array`; shipped in [kixel-ai/rust2#1722](https://github.com/kixel-ai/rust2/pull/1722).
 
 ## Related
 

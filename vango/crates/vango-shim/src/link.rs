@@ -12,7 +12,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{depfile, exit};
+use vango_cache::{Depfile, Escaping};
+
+use crate::exit;
 
 /// The trampoline the wrapper passed as `-C linker`. Rustc's other children, such as a proc macro running
 /// `cargo`, inherit these variables, so only a process started by this path links.
@@ -44,6 +46,10 @@ pub enum Method {
 	},
 	/// wasm-ld has no depfile, but `--trace` prints each input on stdout.
 	Trace,
+	/// COFF linkers list resolved inputs, including libraries selected through /DEFAULTLIB.
+	Coff {
+		msvc: bool,
+	},
 	Unsupported(String),
 }
 
@@ -61,6 +67,7 @@ impl Method {
 		let apple = target.contains("-apple-");
 		let has = |flag: &str| args.iter().any(|arg| arg == flag);
 		match (flavor, stem) {
+			(Some("link"), _) => Self::Coff { msvc: false },
 			(Some("wasm"), _) => Self::Trace,
 			(Some("gnu" | "ld"), _) => Self::DepFile { driver: false },
 			(Some("darwin" | "ld64"), _) => Self::DependencyInfo { driver: false },
@@ -73,7 +80,8 @@ impl Method {
 			}
 			(None, "ld" | "ld.lld" | "ld.bfd" | "ld.mold" | "mold") => Self::DepFile { driver: false },
 			(None, "ld.gold") => Self::Unsupported("gold writes no depfile".into()),
-			(None, "link" | "lld-link") => Self::Unsupported("MSVC linkers are not supported yet".into()),
+			(None, "link") if target.ends_with("-msvc") => Self::Coff { msvc: true },
+			(None, "lld-link") => Self::Coff { msvc: false },
 			(None, stem) if driver(stem) => {
 				if has("-fuse-ld=gold") {
 					Self::Unsupported("gold writes no depfile".into())
@@ -137,6 +145,17 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		.env_remove(REPORT)
 		.env_remove(TARGET);
 	let listed = listing.as_os_str();
+	// ld64 otherwise puts absolute object paths in the Mach-O debug map, even when
+	// rustc remaps source paths. Resolve the objects from the restoring workspace.
+	if let Method::DependencyInfo { driver } = method {
+		let prefix = env::current_dir()?.join("");
+		if driver {
+			command.args(["-Xlinker", "-oso_prefix", "-Xlinker"]);
+		} else {
+			command.arg("-oso_prefix");
+		}
+		command.arg(prefix);
+	}
 	// `-Xlinker` forwards one argument whole, where `-Wl,` would split a path at its commas.
 	match &method {
 		Method::DepFile { driver: true } => command.arg("-Xlinker").arg(concat_os("--dependency-file=", listed)),
@@ -145,6 +164,12 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 			command.args(["-Xlinker", "-dependency_info", "-Xlinker"]).arg(listed)
 		}
 		Method::DependencyInfo { driver: false } => command.arg("-dependency_info").arg(listed),
+		Method::Coff { msvc } => {
+			if *msvc {
+				command.arg("/VERBOSE:LIB").stdout(Stdio::piped());
+			}
+			command.arg(concat_os("/LINKREPROFULLPATHRSP:", listed))
+		}
 		Method::Trace => command.arg("--trace").stdout(Stdio::piped()),
 		Method::Unsupported(_) => &mut command,
 	};
@@ -184,9 +209,27 @@ fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf
 	let inputs = match method {
 		Method::DepFile { .. } => {
 			let text = String::from_utf8(read(listing)?).map_err(|_| "the linker's depfile is not UTF-8")?;
-			depfile::Make::parse(&text).inputs
+			Depfile::parse(&text, Escaping::Make)
+				.map_err(|error| error.to_string())?
+				.inputs
 		}
-		Method::DependencyInfo { .. } => depfile::dependency_info(&read(listing)?)?,
+		Method::DependencyInfo { .. } => {
+			Depfile::ld64(&read(listing)?)
+				.map_err(|error| error.to_string())?
+				.inputs
+		}
+		Method::Coff { msvc } => {
+			let mut paths = coff_inputs(&read(listing)?)?;
+			if msvc {
+				let verbose = String::from_utf8(traced).map_err(|_| "link.exe output is not UTF-8")?;
+				for line in verbose.lines() {
+					if let Some(path) = line.trim().strip_prefix("Searching ").and_then(|s| s.strip_suffix(':')) {
+						paths.push(path.to_owned());
+					}
+				}
+			}
+			paths
+		}
 		// An archive member prints as `archive(member)`.
 		Method::Trace => String::from_utf8(traced)
 			.map_err(|_| "the linker's trace is not UTF-8")?
@@ -201,6 +244,44 @@ fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf
 		Method::Unsupported(reason) => return Err(reason),
 	};
 	Ok(inputs.into_iter().map(PathBuf::from).collect())
+}
+
+/// Both link.exe and lld-link write one quoted absolute path per line. LLD retains the
+/// /defaultlib: prefix inside the quotes for libraries selected by directives in objects.
+fn coff_inputs(bytes: &[u8]) -> Result<Vec<String>, String> {
+	// MSVC emits UTF-16LE with a BOM, while LLD emits UTF-8.
+	let decoded;
+	let text = if let Some(bytes) = bytes.strip_prefix(&[0xff, 0xfe]) {
+		let (words, tail) = bytes.as_chunks::<2>();
+		if !tail.is_empty() {
+			return Err("truncated COFF input report".into());
+		}
+		decoded = char::decode_utf16(words.iter().copied().map(u16::from_le_bytes))
+			.collect::<Result<String, _>>()
+			.map_err(|_| "invalid UTF-16 COFF input report")?;
+		&decoded
+	} else {
+		std::str::from_utf8(bytes).map_err(|_| "COFF input report is not UTF-8")?
+	};
+	let mut paths = Vec::new();
+	for line in text.trim_start_matches('\u{feff}').lines() {
+		let path = line
+			.strip_prefix('"')
+			.and_then(|s| s.strip_suffix('"'))
+			.ok_or("invalid COFF input record")?;
+		let path = path
+			.strip_prefix("/defaultlib:")
+			.or_else(|| path.strip_prefix("/natvis:"))
+			.unwrap_or(path);
+		if !Path::new(path).is_absolute() || path.contains('"') {
+			return Err("invalid COFF input path".into());
+		}
+		paths.push(path.to_owned());
+	}
+	if paths.is_empty() {
+		return Err("empty COFF input report".into());
+	}
+	Ok(paths)
 }
 
 fn concat_os(prefix: &str, path: &std::ffi::OsStr) -> OsString {

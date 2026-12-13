@@ -131,8 +131,7 @@
                   );
             };
           # The nightly workspace, with rust2-ffi under ffi/ and the stable crates it depends on
-          # by path: rust2-ir, rust2-c, and rust2-step, but not the stable workspace's manifest, which
-          # they leave alone.
+          # by path, without the stable workspace's manifest, which they leave alone.
           nightlySrc =
             dirs:
             workspaceSrc {
@@ -268,9 +267,12 @@
                   root = ./.;
                   members = [
                     ./ffi/c
+                    ./ffi/cpp
+                    ./ffi/go
                     ./ffi/ir
                     ./ffi/pack
                     ./ffi/std
+                    ./ffi/swift
                     ./release
                     ./step
                     ./vango
@@ -649,6 +651,8 @@
                 perf
               ];
             RUST2_BENCH_NIGHTLY = "${nightly}/bin";
+            # vango-opt.sh's rust2-ffi corpus builds the exporter, which links rustc's internals.
+            RUST2_TOOLCHAIN = tsToolchain;
             inherit NIX_NO_SELF_RPATH;
           };
           devShells.default = driverShell defaultTools;

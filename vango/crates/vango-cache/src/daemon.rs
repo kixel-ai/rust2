@@ -24,7 +24,10 @@ use crate::{
 	ActionResult, CommitOutcome, Digest, Endpoint, Error, Remote, Result, Status, Uploads,
 	ipc::{Access, Listener, Stream},
 	model::{FRAME, INLINE, RECENT_SETS},
-	protocol::{CHUNK, CLAIM, IDLE, Offer, QUEUE, Reply, Request, Restore, idle, receive_buffered, send, write_whole},
+	protocol::{
+		CHUNK, CLAIM, IDLE, Offer, QUEUE, REPLY_FRAME, Reply, Request, Restore, frame, idle, receive_buffered, send,
+		write_whole,
+	},
 	remote::{Fault, Gate, Link, Manifest, Outcome, Publication, RemoteCas, RemoteHit, UPLOADERS},
 	store::{Delivery, Lease, Scope, Store},
 };
@@ -33,7 +36,8 @@ pub(crate) mod hub;
 
 /// Store work slots, shared by every role in arrival order.
 const SLOTS: usize = 8;
-const CONNECTIONS_PER_SOCKET: usize = 32;
+/// Requests each socket serves at once. A client that keeps more open waits for one to finish.
+pub const CONNECTIONS_PER_SOCKET: usize = 32;
 const CLAIMS_PER_SOCKET: usize = 256;
 /// Buffer permits per socket. A request over `SMALL`, a lookup, an input set, or an output read takes one
 /// before the daemon reads or fetches its data, which is at most about two copies of a 1 MiB message, and
@@ -369,6 +373,10 @@ impl Server {
 				};
 				peer.send(Reply::Flushed(uploads)).await
 			}
+			Request::Counters => {
+				access.admin()?;
+				peer.send(Reply::Counters(self.store.counters())).await
+			}
 			Request::Stats => {
 				access.admin()?;
 				let store = self.store.clone();
@@ -383,33 +391,61 @@ impl Server {
 				let result = spawn_blocking(move || store.gc(retain)).await??;
 				peer.send(Reply::Gc(result)).await
 			}
-			Request::Get { namespace, key } => {
-				let scope = access.scope(namespace, false)?;
+			Request::Get {
+				namespace,
+				key,
+				provenance,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, false)?
+				};
 				let held = peer.socket.buffer().await?;
 				let store = self.store.clone();
 				let found = self.work(move || store.resolve(scope, key)).await?;
-				let (held, found) = match found {
-					Some(found) => (held, Some(found)),
+				let (held, found, imported) = match found {
+					Some(found) => (held, Some(found), None),
+					None if local_only => return peer.send(Reply::Miss).await,
 					None => {
 						// A remote fetch waits on the network, so it holds none of this socket's buffers.
 						drop(held);
-						if !self.import(scope, key).await {
+						let Some(tick) = self.import(scope, key).await else {
 							return peer.send(Reply::Miss).await;
-						}
+						};
 						let held = peer.socket.buffer().await?;
 						let store = self.store.clone();
-						(held, self.work(move || store.pin(scope, key)).await?)
+						(held, self.work(move || store.pin(scope, key)).await?, Some(tick))
 					}
 				};
 				let Some((lease, record)) = found else {
 					return peer.send(Reply::Miss).await;
 				};
-				peer.send(Reply::Hit(raw(record)?)).await?;
+				let record = raw(record)?;
+				peer.send(if provenance {
+					// A concurrent commit can win during the fetch, or replace an evicted import.
+					let source = if imported == Some(lease.created) {
+						crate::Source::Remote
+					} else {
+						crate::Source::Local
+					};
+					Reply::Located(source, record)
+				} else {
+					Reply::Hit(record)
+				})
+				.await?;
 				drop(held);
 				self.restore(peer, lease).await
 			}
-			Request::Inputs { namespace, invocation } => {
-				let scope = access.scope(namespace, false)?;
+			Request::Inputs {
+				namespace,
+				invocation,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, false)?
+				};
 				let mut before = None;
 				let mut sent = 0;
 				for _ in 0..RECENT_SETS {
@@ -426,8 +462,8 @@ impl Server {
 					before = Some(used);
 					sent += 1;
 				}
-				if sent == 0
-					&& let Some(link) = &self.link
+				if !local_only
+					&& sent == 0 && let Some(link) = &self.link
 					&& matches!(link.gate(), Gate::Open)
 				{
 					match link.remote.get_input_sets(namespace, invocation).await {
@@ -442,8 +478,15 @@ impl Server {
 				}
 				peer.send(Reply::Ready).await
 			}
-			Request::Commit { namespace, offer } => {
-				let scope = access.scope(namespace, true)?;
+			Request::Commit {
+				namespace,
+				offer,
+				local_only,
+			} => {
+				let scope = Scope {
+					local_only,
+					..access.scope(namespace, true)?
+				};
 				self.commit(peer, scope, offer, buffer).await
 			}
 			Request::Claim { namespace, invocation } => {
@@ -639,7 +682,7 @@ impl Server {
 		let store = self.store.clone();
 		let outcome = self
 			.work_committed(move || {
-				// Sync each blob before taking the index lock.
+				// Seal each blob before taking the index lock.
 				for (index, size) in sizes.into_iter().enumerate() {
 					if size >= INLINE {
 						seal(&staged.path(index))?;
@@ -649,45 +692,53 @@ impl Server {
 			})
 			.await?;
 		drop(staging);
-		if let (Some(link), CommitOutcome::Stored) = (&self.link, outcome) {
+		if !scope.local_only
+			&& let (Some(link), CommitOutcome::Stored) = (&self.link, outcome)
+		{
 			link.enqueue(scope, key);
 		}
 		upload.peer.send(Reply::Committed(outcome)).await
 	}
 
-	/// Fetch a local miss from the remote into the store, returning whether it is now cached. Any remote
+	/// Fetch a local miss from the remote into the store, returning its commit tick. Any remote
 	/// failure is a miss.
-	async fn import(&self, scope: Scope, key: Digest) -> bool {
-		let Some(link) = &self.link else { return false };
+	///
+	/// A fetch waits for a restore slot in arrival order however long the remote keeps them busy, so a
+	/// daemon shared by several builds restores everything its remote holds rather than answering the
+	/// overflow as misses that each compile locally.
+	async fn import(&self, scope: Scope, key: Digest) -> Option<i64> {
+		let link = self.link.as_ref()?;
 		if !matches!(link.gate(), Gate::Open) {
-			return false;
+			return None;
 		}
-		let Ok(Ok(_restore)) = timeout(QUEUE, link.restores.clone().acquire_owned()).await else {
-			return false;
-		};
+		let _restore = link.restores.clone().acquire_owned().await.ok()?;
+		// The breaker may have tripped while this fetch queued.
+		if !matches!(link.gate(), Gate::Open) {
+			return None;
+		}
 		let fetched = match link.remote.get_action(scope.namespace, key).await {
 			Ok(Some(hit)) => {
 				let fetched = self.fetch(link, scope, &hit).await;
 				link.remote.release(scope.namespace, &hit).await;
 				fetched
 			}
-			Ok(None) => Ok(false),
+			Ok(None) => Ok(None),
 			Err(fault) => Err(fault),
 		};
 		match fetched {
 			Ok(fetched) => fetched,
 			// The remote collected or expired it since the lookup.
-			Err(Fault::Gone) => false,
+			Err(Fault::Gone) => None,
 			Err(fault) => {
 				link.note(&fault);
 				eprintln!("vangod: remote lookup failed: {fault}");
-				false
+				None
 			}
 		}
 	}
 
 	/// Stage a remote hit's outputs, fetching only blobs this scope lacks, and commit it.
-	async fn fetch(&self, link: &Link, scope: Scope, hit: &RemoteHit) -> std::result::Result<bool, Fault> {
+	async fn fetch(&self, link: &Link, scope: Scope, hit: &RemoteHit) -> std::result::Result<Option<i64>, Fault> {
 		let manifest = &hit.manifest;
 		let record = serde_json::to_vec(&manifest.result).map_err(Error::from)?;
 		let inline = hit.inline.clone();
@@ -722,16 +773,18 @@ impl Server {
 				for path in &fetched {
 					seal(path)?;
 				}
-				store.commit(scope, staged)
+				store.commit_tracked(scope, staged)
 			})
 			.await;
 		match committed {
 			// A blob this scope held was collected since: a miss this time.
-			Err(Error::Omitted) => Ok(false),
+			Err(Error::Omitted) => Ok(None),
 			committed => {
-				committed?;
-				self.store.remote_hit();
-				Ok(true)
+				let (outcome, tick) = committed?;
+				if outcome == CommitOutcome::Stored {
+					self.store.remote_hit();
+				}
+				Ok(Some(tick))
 			}
 		}
 	}
@@ -827,7 +880,7 @@ impl Peer {
 
 	/// Write a reply. One that carries stored JSON is covered by a buffer permit its caller holds.
 	async fn send(&mut self, reply: Reply) -> Result<()> {
-		send(&mut self.stream, &reply).await
+		write_whole(&mut self.stream, &frame(&reply, REPLY_FRAME)?).await
 	}
 }
 
@@ -885,7 +938,7 @@ impl Drop for Producer {
 }
 
 fn seal(path: &Path) -> io::Result<()> {
-	// Windows sets attributes and flushes only through a handle opened for writing.
+	// Windows sets attributes only through a handle opened for writing.
 	let file = OpenOptions::new().write(true).open(path)?;
 	#[cfg(unix)]
 	{
@@ -898,7 +951,7 @@ fn seal(path: &Path) -> io::Result<()> {
 		permissions.set_readonly(true);
 		file.set_permissions(permissions)?;
 	}
-	file.sync_all()
+	Ok(())
 }
 
 #[cfg(test)]

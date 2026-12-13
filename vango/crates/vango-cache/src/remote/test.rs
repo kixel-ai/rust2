@@ -81,7 +81,11 @@ fn link() -> Arc<Link> {
 }
 
 fn scope(namespace: Namespace) -> Scope {
-	Scope { namespace, uid: 0 }
+	Scope {
+		namespace,
+		uid: 0,
+		local_only: false,
+	}
 }
 
 #[tokio::test]

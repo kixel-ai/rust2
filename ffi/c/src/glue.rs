@@ -507,7 +507,8 @@ pub fn rs(ty: &Ty) -> String {
 		Ty::Handle { .. } => "*const ::std::ffi::c_void".to_string(),
 		Ty::Future(_) => "*mut rt::Future".to_string(),
 		Ty::Waker => "rt::Waker".to_string(),
-		Ty::Ref => "rt::Ref".to_string(),
+		Ty::Ref(_) => "rt::Ref".to_string(),
+		Ty::BytesRef => "rt::BytesRef".to_string(),
 		Ty::StrRef => "rt::StrRef".to_string(),
 		Ty::ForeignFuture => "rt::ForeignFuture".to_string(),
 		Ty::PayloadFuture => "PayloadFuture".to_string(),
@@ -1545,7 +1546,10 @@ impl Gen<'_> {
 			.collect();
 		// A `Result` writes its value and its error through out pointers.
 		let mut outs = String::new();
-		if let Some(err) = &closure.err {
+		let slot = self.abi.closure_output(closure);
+		if slot.is_some() {
+			args.push("slot.cast()".to_string());
+		} else if let Some(err) = &closure.err {
 			if closure.ok != Type::Unit {
 				outs.push_str(&format!(
 					"let mut out = ::std::mem::MaybeUninit::<{}>::zeroed();\n\t\t\t",
@@ -1567,6 +1571,11 @@ impl Gen<'_> {
 		}
 		let ret = self.rust(&closure.ok);
 		let (ret, lifted) = match &closure.err {
+			_ if let Some(output) = slot => {
+				let ret = self.output_rust(&output);
+				call = format!("rt::Slot::<{ret}>::call(w, |slot| {call})");
+				(ret, "result".to_string())
+			}
 			None => (ret, self.returned(&closure.ok, "result")),
 			Some(err) => {
 				let ok = match closure.ok {
@@ -1841,13 +1850,13 @@ impl Gen<'_> {
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_clone(buf: rt::Buf) -> rt::Buf {{\n\tunsafe {{ buf.share(\"{p}_buf_clone\") }}\n}}\n"
 		));
 		self.line(format!(
-			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::Ref {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
+			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::BytesRef {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
 			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_str_as_ref(buf: rt::Buf) -> rt::StrRef {{\n\tunsafe {{ buf.lend_str(\"{p}_str_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
-			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_ref_bytes(borrowed: rt::Ref, status: *mut i32) -> rt::Buf {{\n\tlet w = \"{p}_ref_bytes\";\n\tmatch unsafe {{ rt::ref_bytes(borrowed, w) }} {{\n\t\tOk(copy) => copy,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, w) }},\n\t}}\n}}\n"
+			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_ref_bytes(borrowed: rt::BytesRef, status: *mut i32) -> rt::Buf {{\n\tlet w = \"{p}_ref_bytes\";\n\tmatch unsafe {{ rt::ref_bytes(borrowed, w) }} {{\n\t\tOk(copy) => copy,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, w) }},\n\t}}\n}}\n"
 		));
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_contract() -> u64 {{\n\t0x{:016x}\n}}\n",
@@ -2006,14 +2015,16 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n\tpub some: bool,\n\tpub value: {value},\n}}\n"
 			));
 		}
-		// Each future C implements of a value: its slot, opaque, as only its setters, which
-		// name the Rust value, touch it, and the struct C passes.
+		// Only the setters and the caller know the Rust type behind each slot.
 		for stem in self.abi.outputs.keys() {
 			let slot = Abi::output_slot(stem);
 			let future = Abi::output_future(stem);
 			self.line(format!(
-				"/// The slot a poll of `{future}` sets its output in: an `rt::Slot`.\n#[repr(C)]\npub struct {slot} {{\n\t_slot: [u8; 0],\n}}\n"
+				"/// An opaque pointer target for an output slot.\n#[repr(C)]\npub struct {slot} {{\n\t_slot: [u8; 0],\n}}\n"
 			));
+			if !self.abi.futures.contains(stem) {
+				continue;
+			}
 			self.line(format!(
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {future} {{\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut {slot}) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}}\n"
 			));
@@ -2097,7 +2108,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		}
 	}
 
-	/// The Rust type a future of `output` produces.
+	/// The Rust type held in a slot for `output`.
 	fn output_rust(&self, output: &FutureOutput) -> String {
 		match &output.err {
 			Some(err) => format!("::std::result::Result<{}, {}>", self.rust(&output.ok), self.rust(err)),
@@ -2105,7 +2116,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		}
 	}
 
-	/// The setters of the slot of a future of `output`, each lifting what C hands it as a
+	/// The setters for `output`, each lifting what C hands it as a
 	/// function lifts a parameter taken by value, checks and all.
 	fn setters(&mut self, output: &FutureOutput) {
 		let mut setters = vec![(
@@ -2121,7 +2132,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for (sig, value, wrap) in setters {
 			let mut function = Function::bare(&sig.name);
 			function.on = self.abi.output_on(output);
-			// The value outlives the setter in the call's future, so a handle an exclusive
+			// The value outlives the setter, so a handle an exclusive
 			// lend returned fails its check, rather than giving the lend back as it returns.
 			function.ties = true;
 			if *value != Type::Unit {
@@ -3697,7 +3708,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					None => value,
 				};
 				format!(
-					"/* SAFETY: the header lends a setter the slot, of its output, of the poll calling it. */ unsafe {{ rt::Slot::<{}>::set(slot.cast(), {value}, w) }}",
+					"/* SAFETY: the header lends a setter the slot, of its output, of the closure or poll calling it. */ unsafe {{ rt::Slot::<{}>::set(slot.cast(), {value}, w) }}",
 					setter.output
 				)
 			}
@@ -3923,7 +3934,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("{binding} {local} = {held};"), pass)
 	}
 
-	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_ref` `c`,
+	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_bytes_ref` `c`,
 	/// borrowed into `local`: the statement binding it, and the expression passing it.
 	fn held_bytes(&self, ty: &Type, c: &str, local: &str) -> (String, String, String) {
 		let used = match ty {
@@ -3992,7 +4003,13 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is.
 		let (carrier, made) = match &function.ok {
-			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", format!("rt::StrRef {{ bytes: {made} }}")),
+			Type::Ref(_, inner) if **inner == Type::Str => (
+				"rt::StrRef",
+				format!("rt::StrRef {{ bytes: rt::BytesRef {{ raw: {made} }} }}"),
+			),
+			Type::Ref(_, inner) if **inner == Type::Slice => {
+				("rt::BytesRef", format!("rt::BytesRef {{ raw: {made} }}"))
+			}
 			_ => ("rt::Ref", made),
 		};
 		let made = format!("let n: usize = {len};\n\tlet p: *const ::std::ffi::c_void = {ptr};\n\t{made}");

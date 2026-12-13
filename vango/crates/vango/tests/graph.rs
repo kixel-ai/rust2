@@ -141,6 +141,11 @@ fn unit_graph_matches_cargo() {
 		("test", &["--workspace"]),
 		("build", &["--workspace", "--release"]),
 		("test", &["--workspace", "--release"]),
+		("build", &["--workspace", "--profile", "fast"]),
+		("check", &["--workspace", "--profile", "fast"]),
+		("test", &["--workspace", "--profile", "fast"]),
+		("build", &["--workspace", "--profile", "shipped"]),
+		("test", &["--workspace", "--profile", "shipped"]),
 		("build", &["-p", "app", "--no-default-features"]),
 		("build", &["-p", "app", "--features", "extra"]),
 		("build", &["-p", "app", "--features", "weak"]),
@@ -466,12 +471,11 @@ fn wildcard_override_skips_host_units() {
 			.replace("[build-dependencies]", &format!("[build-dependencies]\n{dep}")),
 	)
 	.unwrap();
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(&root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(&root),
+	);
 	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut vango);
 	vango.args(["units", "-p", "app"]).current_dir(&root);

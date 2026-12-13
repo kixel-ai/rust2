@@ -147,6 +147,7 @@ fn blob(seed: u8, size: usize) -> Vec<u8> {
 
 fn submission(key: Digest, blob: &[u8], observation: Option<Observation>) -> Submission {
 	Submission {
+		local_only: false,
 		key,
 		observation,
 		cpu_time: Duration::from_millis(40),
@@ -610,4 +611,46 @@ fn hub_and_remote_flags_are_checked() {
 	assert!(error(&["--hub", "127.0.0.1:0"]).contains("the hub needs bearer tokens or OIDC owners"));
 	assert!(error(&["--remote", "http://127.0.0.1:1"]).contains("needs --remote-token"));
 	assert!(error(&["--remote", "ftp://cache", "--remote-token", "/dev/null"]).contains("http:// or https://"));
+}
+
+#[tokio::test]
+async fn local_only_results_never_cross_the_hub() {
+	let hub = hub();
+	let peer = hub_client(&hub);
+	let key = hash("session");
+	let invocation = hash("compiler");
+	let inputs = InputSet::default();
+	for daemon in [&peer, &hub] {
+		let client = daemon.client();
+		let observation = Observation {
+			invocation,
+			inputs: inputs.clone(),
+		};
+		let mut seed = submission(key, b"seed", Some(observation));
+		seed.local_only = true;
+		client.commit(seed).await.unwrap();
+		assert_eq!(client.flush().await.unwrap().stored, 0);
+		assert_eq!(client.input_sets_local(invocation).await.unwrap(), vec![inputs.clone()]);
+		client
+			.lookup_local(key)
+			.await
+			.unwrap()
+			.unwrap()
+			.finish(true)
+			.await
+			.unwrap();
+	}
+	let cold = hub_client(&hub);
+	assert!(cold.client().lookup(key).await.unwrap().is_none());
+	assert!(cold.client().input_sets(invocation).await.unwrap().is_empty());
+
+	// A shared result on the hub must also be invisible to a local-only request.
+	let observation = Observation { invocation, inputs };
+	hub.client()
+		.commit(submission(key, b"shared", Some(observation)))
+		.await
+		.unwrap();
+	assert!(cold.client().lookup_local(key).await.unwrap().is_none());
+	assert!(cold.client().input_sets_local(invocation).await.unwrap().is_empty());
+	assert_eq!(restore(&cold, key).await.unwrap(), b"shared");
 }

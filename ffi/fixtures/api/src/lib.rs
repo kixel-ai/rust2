@@ -2494,7 +2494,7 @@ impl Extent {
 	}
 }
 
-/// A score and its weight: a record holding a `Copy` handle, copied in and out.
+/// A score and its weight: a record holding an opaque value.
 pub struct Weighted {
 	pub score: Score,
 	pub weight: u32,
@@ -3740,6 +3740,118 @@ pub fn token_slice(id: u32, len: u32, of: u32) -> Bytes {
 pub struct Packet {
 	pub seq: u32,
 	pub payload: Bytes,
+}
+
+impl Packet {
+	/// Change a record whose old payload the caller still holds.
+	pub fn advance(&mut self) {
+		self.seq += 1;
+	}
+}
+
+/// Each position in a value that can carry an immutable buffer.
+#[derive(Clone)]
+pub struct ByteFields {
+	pub payload: Bytes,
+	pub extra: Option<Bytes>,
+	pub parts: Vec<Bytes>,
+	pub item: ByteItem,
+}
+
+/// Bytes in a tagged union.
+#[derive(Clone)]
+pub enum ByteItem {
+	Empty,
+	Data(Bytes),
+}
+
+static FIELD: [u8; 128] = [37; 128];
+
+/// A full lend or a short copy, all from the same allocation.
+pub fn byte_fields(full: bool) -> ByteFields {
+	let payload = Bytes::from_static(if full { &FIELD } else { &FIELD[..16] });
+	ByteFields {
+		payload: payload.clone(),
+		extra: Some(payload.clone()),
+		parts: vec![payload.clone()],
+		item: ByteItem::Data(payload),
+	}
+}
+
+/// Check the buffer identities Rust gave the caller, including items behind list pointers.
+pub fn check_fields(value: ByteFields, borrowed: &ByteFields, batch: Vec<ByteFields>, slice: &[ByteFields]) -> usize {
+	let mut total = 0;
+	for fields in [&value, borrowed, &batch[0], &slice[0]] {
+		let ByteItem::Data(item) = &fields.item else {
+			panic!("missing bytes")
+		};
+		for bytes in [&fields.payload, fields.extra.as_ref().unwrap(), &fields.parts[0], item] {
+			assert_eq!(bytes.as_ref(), &FIELD[..bytes.len()]);
+			if bytes.len() == FIELD.len() {
+				assert_eq!(bytes.as_ptr(), FIELD.as_ptr(), "a lent field was copied");
+			}
+			total += bytes.len();
+		}
+	}
+	total
+}
+
+/// Rust lends both buffers only during the call, including the one inside two options.
+pub fn read_field(read: impl FnOnce(Bytes, Option<Option<Bytes>>) -> usize) -> usize {
+	read(Bytes::from_static(&FIELD), Some(Some(Bytes::copy_from_slice(&FIELD))))
+}
+
+/// Read each packet after its producer returns, calling it twice with separate slots.
+pub fn call_packet(make: impl Fn() -> Packet) -> usize {
+	let first = make();
+	let second = make();
+	[first, second]
+		.into_iter()
+		.map(|packet| {
+			if packet.payload.len() == FIELD.len() {
+				assert_eq!(packet.payload.as_ptr(), FIELD.as_ptr(), "a closure copied a lend");
+			}
+			packet.seq as usize + packet.payload.len() + usize::from(packet.payload[0])
+		})
+		.sum()
+}
+
+/// Check that the setter copies the checked handle and takes the payload.
+pub fn call_parcel(make: impl FnOnce() -> Parcel) -> u64 {
+	let parcel = make();
+	parcel.mark.count.wrapping_add(parcel.payload.len() as u64)
+}
+
+/// A nested payload and collection followed by a checked fixed-length array.
+pub struct PacketBatch {
+	pub packet: Packet,
+	pub parts: Vec<String>,
+	pub tail: [u16; 3],
+}
+
+/// A kept closure with both a missing value and a string error.
+pub fn call_batch(make: impl FnOnce(u32) -> Result<Option<PacketBatch>, String> + Send + 'static) -> usize {
+	let _held = Unwound;
+	match make(7) {
+		Ok(Some(batch)) => {
+			batch.packet.seq as usize
+				+ batch.packet.payload.len()
+				+ usize::from(batch.packet.payload[0])
+				+ batch.parts.join("-").len()
+				+ usize::from(batch.tail[2])
+		}
+		Ok(None) => 0,
+		Err(error) => error.len(),
+	}
+}
+
+/// Check the packet a foreign future gives Rust, after its producer has returned.
+pub async fn return_packet(make: impl Future<Output = Packet> + Send) -> usize {
+	let packet = make.await;
+	if packet.payload.len() == FIELD.len() {
+		assert_eq!(packet.payload.as_ptr(), FIELD.as_ptr(), "a future copied a lend");
+	}
+	packet.payload.len() + usize::from(packet.payload[0])
 }
 
 /// The packet after `packet`, which carries its payload on.
@@ -6744,7 +6856,7 @@ impl Drop for Unwound {
 	}
 }
 
-/// How many calls of [`measured`], [`negated`], [`lettered`], [`bumped`], [`stretched`],
+/// How many calls of [`call_batch`], [`measured`], [`negated`], [`lettered`], [`bumped`], [`stretched`],
 /// [`lettered_soon`], [`lettered_later`], and [`lettered_with_local`] dropped what they held.
 pub fn unwound() -> u32 {
 	UNWOUND.load(std::sync::atomic::Ordering::Relaxed)

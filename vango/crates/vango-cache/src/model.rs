@@ -149,6 +149,8 @@ pub struct Output {
 /// A completed action and its user plus system compile CPU time.
 #[derive(Debug)]
 pub struct Submission {
+	/// Keep this result and its observations in the daemon's local-only scope.
+	pub local_only: bool,
 	pub key: Digest,
 	pub observation: Option<Observation>,
 	pub cpu_time: Duration,
@@ -177,6 +179,24 @@ pub struct CachedOutput {
 pub enum CommitOutcome {
 	Stored,
 	AlreadyPresent,
+}
+
+/// The source of an action served by a daemon.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum Source {
+	Local,
+	Remote,
+}
+
+/// A constant-size snapshot of one daemon's cumulative counters.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Counters {
+	pub reset_id: String,
+	pub local_hits: u64,
+	pub local_misses: u64,
+	pub remote_hits: u64,
+	pub compile_cpu_ns_saved: u64,
+	pub damaged_blobs: u64,
 }
 
 /// Cache counters since the daemon opened its store. `damaged_blobs` counts referenced blobs found damaged,

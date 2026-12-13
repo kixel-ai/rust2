@@ -5,7 +5,6 @@
 //! checks the package through a root package of its own that does.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::cli::TARGET;
 
@@ -241,7 +240,7 @@ fn tree(manifest: &Path, package: &str, edges: &str, args: &Args) -> Result<Vec<
 /// Whether cargo's config, read as the check reads it, sets the dev profile's `"*"`
 /// override.
 fn config_overrides_all(manifest: &Path, args: &Args) -> Result<bool, String> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+	let output = rust2_driver::cargo::command()
 		.current_dir(manifest.parent().expect("a manifest path has a parent"))
 		.arg("-Zunstable-options")
 		.args(args.configs())
@@ -269,7 +268,7 @@ fn overrides_all(package: &str, from: &str) -> String {
 /// the check's resolution: each package as `<name> v<version>`, then its source in
 /// parentheses unless it is crates.io, plain, so a repeat's `(*)` reads as one.
 fn cargo_tree(manifest: &Path, tree: &[&str], args: &Args) -> Result<String, String> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+	let output = rust2_driver::cargo::command()
 		// Cargo reads its config from where it runs, as the check does.
 		.current_dir(manifest.parent().expect("a manifest path has a parent"))
 		.args(["tree", "--manifest-path"])

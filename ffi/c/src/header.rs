@@ -205,7 +205,7 @@ impl Header<'_> {
 			"/** Free a buffer, any rust2 library's, through its owner's vtable. */\nvoid {p}_buf_free(std_buf buf);\n\n/** An owned copy of view's bytes: what a closure or reader C implements returns Rust,\n * which then owns it. */\n{upper}_MUST_USE std_buf {p}_buf_copy(std_buf view);\n\n/** A second owned buffer of an owned buffer's bytes, shared through its owner's vtable. */\n{upper}_MUST_USE std_buf {p}_buf_clone(std_buf buf);\n"
 		));
 		self.line(format!(
-			"/** An owned copy of the bytes a std_ref of a [u8], or a std_str_ref's bytes, borrows, as\n * Rust's to_vec or to_string makes: fails with STD_STATUS_OUTLIVED once what lent it moved\n * on. Its ptr and len may be read directly only while that has not. */\n{upper}_MUST_USE std_buf {p}_ref_bytes(std_ref borrowed, std_status *status);\n\n/** A std_ref of an owned buffer's bytes, of any range of them, for a _ref function taking a\n * str or [u8] the borrow it returns is lent from: a use of it, or of that borrow, fails with\n * STD_STATUS_OUTLIVED once the buffer is freed or moved into a call. A view, or a buffer\n * another library made, lends none: copy it with {p}_buf_copy first. */\n{upper}_MUST_USE std_ref {p}_buf_as_ref(std_buf buf);\n\n/** A std_str_ref of an owned buffer's bytes, of any range of them, as {p}_buf_as_ref makes a\n * std_ref, for a _ref function taking a str: it checks them to be UTF-8 here, once, and aborts\n * where they are not, so no use checks them again. */\n{upper}_MUST_USE std_str_ref {p}_str_as_ref(std_buf buf);\n"
+			"/** An owned copy of the bytes a std_bytes_ref, or a std_str_ref's bytes, borrows, as\n * Rust's to_vec or to_string makes: fails with STD_STATUS_OUTLIVED once what lent it moved\n * on. Read raw.ptr and raw.len directly only while the lender is live and unchanged. */\n{upper}_MUST_USE std_buf {p}_ref_bytes(std_bytes_ref borrowed, std_status *status);\n\n/** A std_bytes_ref of an owned buffer's bytes, of any range of them, for a _ref function taking a\n * [u8] the borrow it returns is lent from: a use of it, or of that borrow, fails with\n * STD_STATUS_OUTLIVED once the buffer is freed or moved into a call. A view, or a buffer\n * another library made, lends none: copy it with {p}_buf_copy first. */\n{upper}_MUST_USE std_bytes_ref {p}_buf_as_ref(std_buf buf);\n\n/** A std_str_ref of an owned buffer's bytes, of any range of them, as {p}_buf_as_ref makes a\n * std_bytes_ref, for a _ref function taking a str: it checks them to be UTF-8 here, once, and aborts\n * where they are not, so no use checks them again. */\n{upper}_MUST_USE std_str_ref {p}_str_as_ref(std_buf buf);\n"
 		));
 		if api.unsent() {
 			self.line(format!(
@@ -230,6 +230,14 @@ impl Header<'_> {
 		for i in 0..api.objects.len() {
 			let name = abi.object(i);
 			self.line(format!("typedef struct {name} {name};"));
+			if abi.refable(i) {
+				let shared = abi::join(&name, "ref");
+				let exclusive = abi::join(&name, "mut");
+				self.line(format!("typedef struct {shared} {{ std_ref raw; }} {shared};"));
+				self.line(format!(
+					"typedef struct {exclusive} {{ {shared} shared; }} {exclusive};"
+				));
+			}
 		}
 		self.line("");
 
@@ -392,16 +400,21 @@ impl Header<'_> {
 			if abi.refable(i) {
 				self.line(
 					comment(
-						"A borrow of the handle's value, `&T` or `&mut T`, as a _ref function takes it: checked as the handle on each call, it lives as the handle does. A call taking a `&mut T` fails with STD_STATUS_LENT given the `&T` <T>_as_ref makes.",
+						"A borrow of the handle's value, `&T` or `&mut T`, as a _ref function takes it: checked as the handle on each call, it lives as the handle does. Use a mutable borrow's shared field for a call taking `&T`.",
 						"",
 					)
 					.trim_end(),
 				);
 				// The kind `rt::Ref::is_owned_mut` reads.
-				for (made, constant, kind) in [("as_ref", "const ", 0), ("as_mut", "", 1)] {
+				for (suffix, constant, kind) in [("ref", "const ", 0), ("mut", "", 1)] {
+					let wrapper = abi::join(&name, suffix);
+					let mut init = format!("{{ {{ self, 0, NULL, {kind} }} }}");
+					if kind == 1 {
+						init = format!("{{ {init} }}");
+					}
 					self.line(format!(
-						"static inline std_ref {}({constant}{name} *self) {{\n\tstd_ref borrowed = {{ self, 0, NULL, {kind} }};\n\treturn borrowed;\n}}",
-						abi::join(&name, made)
+						"static inline {wrapper} {}({constant}{name} *self) {{\n\t{wrapper} borrowed = {init};\n\treturn borrowed;\n}}",
+						abi::join(&name, &format!("as_{suffix}"))
 					));
 				}
 			}
@@ -436,13 +449,14 @@ impl Header<'_> {
 			if abi.refable(i) && (t.clone || t.eq || t.hash || t.ord != Order::None || t.display || t.debug) {
 				self.line(
 					comment(
-						"Each std trait's function again, taking std_refs, so a borrow a _ref function returned is cloned, compared, or printed as Rust's `&T` is.",
+						"Each std trait's function again, taking shared borrows, so a borrow a _ref function returned is cloned, compared, or printed as Rust's `&T` is.",
 						"",
 					)
 					.trim_end(),
 				);
-				let one = |ret: &str| format!("{ret}(std_ref self{status});");
-				let two = |ret: &str| format!("{ret}(std_ref a, std_ref b{status});");
+				let shared = abi::join(&name, "ref");
+				let one = |ret: &str| format!("{ret}({shared} self{status});");
+				let two = |ret: &str| format!("{ret}({shared} a, {shared} b{status});");
 				let mut members = Vec::new();
 				if t.clone {
 					members.push(("Clone", "clone".to_string(), format!("{upper}_MUST_USE {name} *"), true));
@@ -495,8 +509,7 @@ impl Header<'_> {
 		}
 	}
 
-	/// A future C implements of `output`, whose names' stem is `stem`: its slot, its struct,
-	/// and the setters of its slot.
+	/// A slot, its setters and, where used, its foreign future struct.
 	fn output(&mut self, stem: &str, output: &crate::ir::FutureOutput) {
 		let abi = self.abi;
 		let slot = Abi::output_slot(stem);
@@ -507,19 +520,21 @@ impl Header<'_> {
 			Some(fail) => format!("{}, or its error through {}", set.name, fail.name),
 			None => set.name.clone(),
 		};
-		self.line(format!(
-			"/** A future C implements of a value: as a std_foreign_future, but as its poll returns
+		self.line(format!("typedef struct {slot} {slot};"));
+		if abi.futures.contains(stem) {
+			self.line(format!(
+				"/** A future C implements of a value: as a std_foreign_future, but as its poll returns
  * true it sets its output in the slot it is lent through {setters}. */
-typedef struct {slot} {slot};
 typedef struct {future} {{
 	{poll};
 	void (*free)(void *data);
 	void *data;
 }} {future};
 ",
-			poll = self.signature(&Sig::slot_poll(&slot)),
-		));
-		let lent = "Call it once, from the poll slot was lent to, before it returns true; Rust reads slot only once the poll returns, and the poll's caller aborts on a ready poll that set nothing or a pending one that set something.";
+				poll = self.signature(&Sig::slot_poll(&slot)),
+			));
+		}
+		let lent = "Set the slot once during the closure call or ready poll that received it. A failed status leaves it unset. Never keep it or write it concurrently. Missing, duplicate or pending output aborts.";
 		let what = match (&output.ok, &fail) {
 			(crate::ir::Type::Unit, _) => "Set slot's output to the Result's Ok(())".to_string(),
 			(_, Some(_)) => {
@@ -812,7 +827,17 @@ typedef struct {future} {{
 					"\nA handle it lends lives only for that call of `{name}`: free none, nor move out of one."
 				));
 			}
-			if closure.ok == Type::String || closure.err.is_some() {
+			if let Some(output) = self.abi.closure_output(closure) {
+				let set = self.abi.slot_set(&output).name;
+				let fail = self
+					.abi
+					.slot_fail(&output)
+					.map(|sig| format!(" or `{}`", sig.name))
+					.unwrap_or_default();
+				docs.push_str(&format!(
+					"\nBefore returning, `{name}` must set its last argument once with `{set}`{fail}."
+				));
+			} else if closure.ok == Type::String || closure.err.is_some() {
 				docs.push_str(&format!(
 					"\nA buffer it returns is Rust's, one {}_buf_copy made.",
 					self.abi.prefix
@@ -862,12 +887,12 @@ typedef struct {future} {{
 		}
 		if let Some(twin) = self.abi.twin(function, owner) {
 			let mut docs = format!(
-				"As {}, taking each borrowed object as a std_ref, which <T>_as_ref or <T>_as_mut makes of a handle, or a _ref function returned.",
+				"As {}, taking each borrowed object as a typed borrow, which <T>_as_ref or <T>_as_mut makes of a handle, or a _ref function returned.",
 				export.call.name
 			);
 			if twin.params.contains(&Some(abi::Lent::Bytes)) {
 				docs.push_str(&format!(
-					" It takes each str what it returns borrows as a std_str_ref, which {p}_str_as_ref makes of an owned buffer, and each [u8] as a std_ref, which {p}_buf_as_ref makes, or either as a _ref function returned it.",
+					" It takes each str what it returns borrows as a std_str_ref, which {p}_str_as_ref makes of an owned buffer, and each [u8] as a std_bytes_ref, which {p}_buf_as_ref makes, or either as a _ref function returned it.",
 					p = self.abi.prefix
 				));
 			}
@@ -885,8 +910,8 @@ typedef struct {future} {{
 					},
 				};
 				let how = match m {
-					crate::ir::Mutability::Not => "a std_ref of",
-					crate::ir::Mutability::Mut => "a mutable std_ref of",
+					crate::ir::Mutability::Not => "a shared borrow of",
+					crate::ir::Mutability::Mut => "a mutable borrow of",
 				};
 				docs.push_str(&format!(
 					" Returns {how} {what} lent from what it borrows: a later call through it fails with STD_STATUS_OUTLIVED once that moved on."
@@ -926,7 +951,8 @@ pub fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 		},
 		Ty::Future(n) => format!("{n} *{name}"),
 		Ty::Waker => space(&abi::std_c("waker")),
-		Ty::Ref => space(&abi::std_c("ref")),
+		Ty::Ref(n) => space(n),
+		Ty::BytesRef => space(&abi::std_c("bytes_ref")),
 		Ty::StrRef => space(&abi::std_c("str_ref")),
 		Ty::ForeignFuture => space(&abi::std_c("foreign_future")),
 		Ty::PayloadFuture => space(&abi.rt("payload_future")),
