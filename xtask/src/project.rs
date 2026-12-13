@@ -6,7 +6,7 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::toolchain::{Repo, Toolchain};
+use crate::toolchain::{Repo, Toolchain, find};
 use crate::{Error, Result, run};
 
 #[cfg(test)]
@@ -72,7 +72,8 @@ impl Project {
 	/// sh/dispatch.sh's `needs` declares, is left out and named last, as `just ci` refuses it.
 	pub fn test(&self, repo: &Repo, args: &[OsString]) -> Result<()> {
 		let refused = output(
-			Command::new("bash")
+			// PATH's bash, since Windows searches System32, where WSL's launcher lives, first.
+			Command::new(find("bash", std::env::var_os("PATH").as_deref())?)
 				.current_dir(repo.root())
 				.args(["sh/dispatch.sh", "refused"])
 				.arg(format!("test_{}", self.name)),
