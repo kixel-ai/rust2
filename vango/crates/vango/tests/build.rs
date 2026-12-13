@@ -1090,6 +1090,36 @@ fn clippy_wraps_only_workspace_members() {
 	assert!(!String::from_utf8_lossy(&output.stderr).contains("needless_return"));
 }
 
+/// A custom profile builds into its own directory, apart from `debug` and `release`, and the flag
+/// refuses what Cargo refuses.
+#[test]
+fn custom_profile_builds_in_its_own_directory() {
+	let harness = Harness::new();
+	harness.vango(&["build", "-p", "helper", "--profile", "fast"]);
+	let vango = harness.root.join("target/vango");
+	assert!(vango.join("fast/deps").is_dir());
+	assert!(!vango.join("debug").exists() && !vango.join("release").exists());
+	harness.vango(&["build", "-p", "helper", "--profile", "shipped"]);
+	assert!(vango.join("shipped/deps").is_dir());
+	harness.vango(&["build", "-p", "helper", "--profile", "dev"]);
+	assert!(vango.join("debug/deps").is_dir());
+	for (args, message) in [
+		(&["--profile", "fast", "--release"][..], "cannot be used with"),
+		(&["--profile", "tmp"], "is reserved"),
+		(&["--profile", "cargo-fast"], "is reserved"),
+		(&["--profile", "a/b"], "invalid character"),
+		(&["--profile", "missing"], "profile `missing` is not defined"),
+	] {
+		let output = harness
+			.command(&[&["build", "-p", "helper"], args].concat())
+			.output()
+			.unwrap();
+		assert!(!output.status.success(), "{args:?}");
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(stderr.contains(message), "{args:?}: {stderr}");
+	}
+}
+
 #[test]
 fn only_clippy_wraps_and_never_in_release() {
 	let harness = Harness::new();
@@ -1099,7 +1129,15 @@ fn only_clippy_wraps_and_never_in_release() {
 		.output()
 		.unwrap();
 	assert!(!release.status.success());
-	assert!(String::from_utf8_lossy(&release.stderr).contains("--release"));
+	assert!(String::from_utf8_lossy(&release.stderr).contains("profile `release`"));
+	// A custom profile that inherits `release` is refused the same way, and one that inherits `dev` is not.
+	let shipped = harness
+		.command(&["build", "-p", "helper", "--profile", "shipped"])
+		.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
+		.output()
+		.unwrap();
+	assert!(!shipped.status.success());
+	assert!(String::from_utf8_lossy(&shipped.stderr).contains("profile `shipped`"));
 	let other = harness
 		.command(&["build", "-p", "helper"])
 		.env("RUSTC_WORKSPACE_WRAPPER", "/bin/true")
@@ -1110,26 +1148,39 @@ fn only_clippy_wraps_and_never_in_release() {
 }
 
 #[test]
-fn a_cold_daemon_restores_the_whole_graph_from_its_remote() {
+fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
+	// Packages whose actions all relocate, since some of `sys` and `app`'s are keyed by their checkout's
+	// path.
+	let args = ["test", "--no-run", "-v", "-p", "dep", "-p", "macros", "-p", "tools-gen"];
 	let (hub, url) = Harness::hub("secret");
-	let cold = hub.vango(&["test", "--workspace", "--no-run"]);
+	let cold = hub.vango(&args);
 	let (_, _, ran) = Harness::counts(&cold);
 	assert!(ran > 0);
 
-	// Another host's daemon, empty, with the hub as its remote, restores every action into a checkout at
-	// the same path, as CI runners share one.
+	// Another host's daemon, empty, with the hub as its remote, serves two worktrees' builds at once. Their
+	// restores queue for the daemon's remote restore slots, and none compiles.
 	let token = hub.root.parent().unwrap().join("token");
 	fs::write(&token, "secret").unwrap();
 	let remote = vango_cache::Remote::hub(&url, token).unwrap();
 	let peer = Harness::with_config(|config| config.remote = Some(remote));
 	fs::remove_dir_all(hub.root.join("target/vango")).unwrap();
-	let mut command = peer.command(&["test", "--workspace", "--no-run", "-v"]);
-	let warm = command.current_dir(&hub.root).output().unwrap();
-	assert!(warm.status.success(), "{}", String::from_utf8_lossy(&warm.stderr));
-	assert_eq!(
-		Harness::counts(&warm),
-		(0, ran, 0),
-		"{}",
-		String::from_utf8_lossy(&warm.stderr)
-	);
+	let worktree = fixture::write(&hub.root.with_file_name("worktree"));
+	let builds: Vec<_> = [&hub.root, &worktree]
+		.into_iter()
+		.map(|root| {
+			let mut command = peer.command(&args);
+			command.current_dir(root);
+			std::thread::spawn(move || command.output().unwrap())
+		})
+		.collect();
+	for build in builds {
+		let warm = build.join().unwrap();
+		assert!(warm.status.success(), "{}", String::from_utf8_lossy(&warm.stderr));
+		assert_eq!(
+			Harness::counts(&warm),
+			(0, ran, 0),
+			"{}",
+			String::from_utf8_lossy(&warm.stderr)
+		);
+	}
 }

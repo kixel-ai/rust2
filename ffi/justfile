@@ -191,6 +191,29 @@ surface *flags: (moq-write "") (standin "" "web")
 census checkout="": (standin checkout)
     {{ exporter }} --manifest-path .work/moq-ffi/Cargo.toml --census target/census
 
+# Profile the export's own passes with rustc's -Zself-profile, from an emptied target and without a compiler cache: the api fixture's and the stand-in's native exports and its web one, into target/self-profile/report.md (bench/ffi/README.md's "The export's own passes").
+self-profile checkout="": mir-sysroot (standin checkout) (standin checkout "web")
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --locked --quiet --release
+    ffi=../nightly/target/release/rust2-ffi
+    dir=$PWD/target/self-profile
+    rm -rf "$dir"
+    # Without mbx's Cargo shim, whose compiler cache would leave a crate unprofiled.
+    uncached=(-u RUSTC_WRAPPER -u CARGO PATH="$(echo "$PATH" | tr : '\n' | grep -vxF "${RUST2_CARGO_SHIM:-}" | paste -sd: -)")
+    profile() {
+        local name=$1
+        shift
+        mkdir -p "$dir/$name/profile"
+        env "${uncached[@]}" CARGO_TARGET_DIR="$dir/$name/target" RUSTFLAGS="-Zself-profile=$dir/$name/profile" \
+            python3 -I ../bench/ffi/measure.py "$ffi" --out "$dir/$name/out" "$@" > "$dir/$name/measure.tsv"
+    }
+    profile api --manifest-path fixtures/api/Cargo.toml -- --profile dev --features doubled
+    profile moq --manifest-path .work/moq-ffi/Cargo.toml
+    profile moq-web --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1
+    nix shell nixpkgs#measureme --command python3 -I ../bench/ffi/self_profile.py "$dir" api moq moq-web > "$dir/report.md"
+    cat "$dir/report.md"
+
 # Measure the binding benchmark (bench/ffi/README.md) from the pinned moq revision or a checkout, in the bench shell: nix develop .#bench. Its tables go to target/bench/report.md.
 bench checkout="": mbx-shim mir-sysroot (bench-build checkout) bench-run
 

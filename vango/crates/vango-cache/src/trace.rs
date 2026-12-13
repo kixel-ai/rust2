@@ -29,6 +29,14 @@ impl Trace {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 
+	#[cfg(target_os = "linux")]
+	pub(crate) fn spawn_in(
+		_command: std::process::Command,
+		_: Option<crate::Mounts>,
+	) -> io::Result<(std::process::Child, Self)> {
+		Err(io::ErrorKind::Unsupported.into())
+	}
+
 	pub fn finish(self) -> io::Result<Reads> {
 		match self {}
 	}
