@@ -25,16 +25,24 @@ Options:
                    cargo-mbx (default: both)
   --out DIR        Write results to this new or empty directory
                    (default: target/bench/nix/<UTC time>)
+  --patch FILE     Apply this `git apply` patch to moq at the pin, to measure
+                   a change before nix.toml can pin it (absolute, or relative
+                   to the repository root)
 EOF
 }
 
 all_variants=(crate2nix cargo-mbx)
 variants=()
 out=
+patch=
 while (($#)); do
     case $1 in
         --variant) variants+=("${2:?--variant needs a name}") && shift 2 ;;
         --out) out=${2:?--out needs a directory} && shift 2 ;;
+        --patch)
+            patch=$(realpath -e "${2:?--patch needs a file}") || die "no patch at $2"
+            shift 2
+            ;;
         -h | --help) usage && exit 0 ;;
         *) usage >&2 && die "unknown argument: $1" ;;
     esac
@@ -79,6 +87,7 @@ record_host() {
         --arg memory "$(awk '/MemTotal/ { printf "%.0f GiB", $2 / 1048576 }' /proc/meminfo)" \
         --arg rust2 "$(git -C "$root" rev-parse HEAD)" \
         --arg moq "$(field .rev)" \
+        --arg patch "${patch:+$(basename "$patch") $(sha256sum "$patch" | cut -c1-12)}" \
         --arg nix "$(nix --version)" \
         --arg rustc "$("$toolchain/bin/rustc" -V)" \
         --arg mbx "$("$mbx/bin/mbx" --version)" \
@@ -86,7 +95,7 @@ record_host() {
         '$ARGS.named' >"$out/host.json"
 }
 
-# Resets the checkout to the pin, with no edit and the pinned lockfile.
+# Resets the checkout to the pin and --patch, with no edit and the pinned lockfile.
 checkout() {
     local rev
     rev=$(field .rev)
@@ -100,6 +109,8 @@ checkout() {
     fi
     git -C "$src" reset -q --hard "$rev"
     git -C "$src" clean -qfdx
+    # Staged, so restoring the hub and judging the lockfile both start from it.
+    [[ -z $patch ]] || git -C "$src" apply --index "$patch" || die "--patch does not apply at moq $rev"
 }
 
 # Times one command with hyperfine, its output in the log. hyperfine runs a
@@ -141,7 +152,8 @@ nix_step() { # scenario package
     local -a crates prereqs built
     time_cmd "$out/raw/$tag.eval.json" "$out/logs/$tag.eval.log" \
         nix "${nixo[@]}" eval --raw "${eval_args[@]}" "crate2nix.$package.drvPath"
-    drv=$(<"$out/logs/$tag.eval.log")
+    # The log also holds nix's warnings; the path is its last store derivation.
+    drv=$(grep -o '/nix/store/[^ ]*\.drv' "$out/logs/$tag.eval.log" | tail -1 || true)
     [[ $drv == /nix/store/*.drv ]] || die "crate2nix $scenario evaluated to $drv"
     nix "${nixo[@]}" derivation show -r "$drv" >"$work/closure.json"
     mapfile -t crates < <(jq -r '.derivations // . | to_entries[] | select(.value.env.crateName != null) | .key' "$work/closure.json")

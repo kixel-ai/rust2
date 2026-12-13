@@ -14,17 +14,14 @@ extern crate rustc_driver;
 
 mod census;
 mod cli;
-mod cpp;
 mod export;
 mod glue;
-mod go;
 mod js;
 mod kotlin;
 mod lock;
 mod node;
 mod python;
 mod reuse;
-mod swift;
 mod wasm;
 mod web;
 
