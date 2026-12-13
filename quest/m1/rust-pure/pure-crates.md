@@ -27,3 +27,9 @@ Implementation:
 - **Verification and dogfooding:**
   - Unit and fixture tests covering: pure compute + `Vec`/`BTreeMap`/`Bytes` (passes), `HashMap::new()` / `RandomState` (refused with call chain to OS RNG import), `Instant::now()` / `SystemTime::now()` / `std::fs::read` / `std::env::var` / `std::thread::spawn` / `extern "C"` / inline `asm!` / `naked_asm!` (all refused with call-chain spans), `BTreeMap` / seeded `HashMap::with_hasher` (passes), item-level `rust_pure::pure` in a mixed crate, and `allow(rust_pure::impure, reason = "...")` escape hatch (including audited `naked_asm!` crypto).
   - Dogfood against `moq-net --no-default-features` and pure `rind` primitive modules, recording findings and verifying pure crates pass with zero false positives.
+
+## Waiting
+
+- Maintainer: How should a mixed crate select only items marked `#[cfg_attr(rust_pure, rust_pure::pure)]`? The default checks every public root, so an unrelated public I/O function would fail it. The quest calls for a narrower flag but leaves its public interface open.
+  - Add `--annotated-only` (Recommended) - Keep the default and `--deny-impure` crate-wide. Require at least one annotated root across the selection so a missing annotation cannot silently pass.
+  - Add `--annotated-only` and allow empty selections - Easier to run over workspaces that have not opted in yet, but a successful run may check nothing.
