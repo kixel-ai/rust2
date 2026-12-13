@@ -68,12 +68,17 @@ fn replay() {
 
 #[test]
 fn unguarded() {
-	let log = sweep(&["--filter", "unguarded"], &["--features", "unguarded"], false);
-	assert!(
-		log.contains("unguarded cannot guard the executor call at tests/unguarded.rs:6:"),
-		"{log}"
-	);
-	assert!(log.contains("1 tests, 1 failed"), "{log}");
+	let log = sweep(&["--filter", "unguarded_"], &["--features", "unguarded"], false);
+	for message in [
+		"unguarded_value cannot guard the executor call at tests/unguarded.rs:6:",
+		// A borrowed root would drop only the borrow.
+		"unguarded_borrow cannot guard the executor call at tests/unguarded.rs:17:",
+		// Only one branch's final call can be guarded.
+		"unguarded_branch cannot guard the executor call at tests/unguarded.rs:2",
+		"3 tests, 3 failed",
+	] {
+		assert!(log.contains(message), "missing {message}: {log}");
+	}
 	// An unselected unguardable test doesn't block the rest of its package.
 	sweep(&["--filter", "safe"], &["--features", "unguarded"], true);
 }
