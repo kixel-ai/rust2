@@ -125,8 +125,15 @@ impl Fixture {
 		#[cfg(windows)]
 		{
 			let [_, path, include, lib, libpath] = support::msvc();
+			// Outside the checkout rustup has no override, and may have no default toolchain.
+			let cargo = PathBuf::from(env::var_os("CARGO").unwrap());
+			let search = std::ffi::OsString::from(path);
+			let path =
+				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(&search)))
+					.unwrap();
 			command
-				.envs([("PATH", path), ("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
+				.envs([("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
+				.env("PATH", path)
 				.env("VANGO_PIPE", self.endpoint.path())
 				.env("LOCALAPPDATA", self.path("appdata"));
 		}
@@ -240,6 +247,39 @@ fn app(ws: &Path) -> String {
 /// dep, util, app's build script and its run, app's library, and app's binary.
 const UNITS: u64 = 6;
 
+fn check_sources(path: &Path, producer: &[u8]) {
+	// A full MSVC PDB records the link command and object names as provenance.
+	// Check the source table the debugger uses, including the workspace entry point.
+	#[cfg(windows)]
+	if path.extension().is_some_and(|ext| ext == "pdb") {
+		let tool = env::var_os("RUST2_CLANG").map_or_else(
+			|| PathBuf::from("llvm-pdbutil.exe"),
+			|clang| Path::new(&clang).with_file_name("llvm-pdbutil.exe"),
+		);
+		let files = run(Command::new(tool).args(["dump", "-files"]).arg(path));
+		let files = String::from_utf8(files.stdout).unwrap();
+		let sources: Vec<_> = files.lines().filter(|line| line.starts_with("- ")).collect();
+		assert!(
+			sources.iter().any(|line| line.ends_with(r".\app\src\main.rs")),
+			"{path:?}"
+		);
+		assert!(
+			sources
+				.iter()
+				.all(|line| !line.contains(std::str::from_utf8(producer).unwrap())),
+			"{path:?}"
+		);
+		return;
+	}
+	let bytes = fs::read(path).unwrap();
+	assert!(
+		!bytes.windows(producer.len()).any(|window| window == producer),
+		"{} names {}",
+		path.display(),
+		String::from_utf8_lossy(producer)
+	);
+}
+
 #[test]
 fn another_worktree_hits_every_crate() {
 	let fixture = Fixture::new();
@@ -287,19 +327,36 @@ fn another_worktree_hits_every_crate() {
 			.map(|entry| entry.unwrap().path()),
 	);
 	for path in restored {
-		let bytes = fs::read(&path).unwrap();
-		assert!(
-			!bytes.windows(producer.len()).any(|window| window == producer),
-			"{} names {}",
-			path.display(),
-			a.display()
-		);
+		check_sources(&path, producer);
 	}
 	// The restored build is fresh to Cargo.
 	let again = text(&fixture.cargo(&b, &["build", "-v"]));
 	assert!(!again.contains("Running `"), "{again}");
 
 	fixture.cargo(&b, &["test"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn lld_link_hits_across_worktrees() {
+	let fixture = Fixture::new();
+	// The pinned Rust toolchain ships LLD as a multi-call binary. Its name selects COFF mode.
+	let sysroot = run(Command::new("rustc").args(["--print", "sysroot"]));
+	let lld = Path::new(std::str::from_utf8(&sysroot.stdout).unwrap().trim())
+		.join("lib/rustlib/x86_64-pc-windows-msvc/bin/rust-lld.exe");
+	let linker = fixture.path("lld-link.exe");
+	fs::copy(lld, &linker).unwrap();
+	for name in ["a", "b"] {
+		let ws = fixture.workspace(name);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command
+			.arg("build")
+			.env("CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER", &linker);
+		fixture.run(command);
+		assert_eq!(app(&ws), "42 unset\n");
+	}
+	let stats = fixture.stats();
+	assert_eq!((stats.actions, stats.local_hits), (UNITS, UNITS), "{stats:?}");
 }
 
 #[test]
@@ -536,6 +593,9 @@ fn per_worktree_linker_variables_key_only_links() {
 		let ws = fixture.workspace(name);
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("LD_RUN_PATH", ws.join("lib"));
+		// The script links twice. Its run keys the binary, including the COFF timestamp.
+		#[cfg(windows)]
+		command.env("RUSTFLAGS", "-Clink-arg=/Brepro");
 		fixture.run(command);
 	};
 	build("a");
@@ -773,7 +833,7 @@ fn path_package_outside_the_workspace_keeps_its_own_paths() {
 	let (b, b_outside, output) = build("b");
 	// Diagnostics name the package's own source, never a path relative to the wrong directory.
 	assert!(
-		output.contains(&format!("--> {}", b_outside.join("src/lib.rs").display())),
+		output.contains(&format!("--> {}", b_outside.join("src").join("lib.rs").display())),
 		"{output}"
 	);
 	// Its outputs embed its root, so another copy of it misses rather than restoring the first's paths.
@@ -826,13 +886,7 @@ fn vendored_crate_in_another_worktree_misses() {
 	let producer = a.to_str().unwrap().as_bytes();
 	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
 		let path = entry.unwrap().path();
-		let bytes = fs::read(&path).unwrap();
-		assert!(
-			!bytes.windows(producer.len()).any(|window| window == producer),
-			"{} names {}",
-			path.display(),
-			a.display()
-		);
+		check_sources(&path, producer);
 	}
 }
 

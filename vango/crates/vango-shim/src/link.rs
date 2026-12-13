@@ -143,6 +143,17 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		.env_remove(REPORT)
 		.env_remove(TARGET);
 	let listed = listing.as_os_str();
+	// ld64 otherwise puts absolute object paths in the Mach-O debug map, even when
+	// rustc remaps source paths. Resolve the objects from the restoring workspace.
+	if let Method::DependencyInfo { driver } = method {
+		let prefix = env::current_dir()?.join("");
+		if driver {
+			command.args(["-Xlinker", "-oso_prefix", "-Xlinker"]);
+		} else {
+			command.arg("-oso_prefix");
+		}
+		command.arg(prefix);
+	}
 	// `-Xlinker` forwards one argument whole, where `-Wl,` would split a path at its commas.
 	match &method {
 		Method::DepFile { driver: true } => command.arg("-Xlinker").arg(concat_os("--dependency-file=", listed)),
@@ -230,14 +241,30 @@ fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf
 /// Both link.exe and lld-link write one quoted absolute path per line. LLD retains the
 /// /defaultlib: prefix inside the quotes for libraries selected by directives in objects.
 fn coff_inputs(bytes: &[u8]) -> Result<Vec<String>, String> {
-	let text = std::str::from_utf8(bytes).map_err(|_| "COFF input report is not UTF-8")?;
+	// MSVC emits UTF-16LE with a BOM, while LLD emits UTF-8.
+	let decoded;
+	let text = if let Some(bytes) = bytes.strip_prefix(&[0xff, 0xfe]) {
+		let (words, tail) = bytes.as_chunks::<2>();
+		if !tail.is_empty() {
+			return Err("truncated COFF input report".into());
+		}
+		decoded = char::decode_utf16(words.iter().copied().map(u16::from_le_bytes))
+			.collect::<Result<String, _>>()
+			.map_err(|_| "invalid UTF-16 COFF input report")?;
+		&decoded
+	} else {
+		std::str::from_utf8(bytes).map_err(|_| "COFF input report is not UTF-8")?
+	};
 	let mut paths = Vec::new();
 	for line in text.trim_start_matches('\u{feff}').lines() {
 		let path = line
 			.strip_prefix('"')
 			.and_then(|s| s.strip_suffix('"'))
 			.ok_or("invalid COFF input record")?;
-		let path = path.strip_prefix("/defaultlib:").unwrap_or(path);
+		let path = path
+			.strip_prefix("/defaultlib:")
+			.or_else(|| path.strip_prefix("/natvis:"))
+			.unwrap_or(path);
 		if !Path::new(path).is_absolute() || path.contains('"') {
 			return Err("invalid COFF input path".into());
 		}

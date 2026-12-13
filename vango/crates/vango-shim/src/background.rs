@@ -40,8 +40,8 @@ const WORKER: &str = "--vango-compile-worker";
 /// Keep the private worker marker out of the compiler's arguments.
 #[cfg(windows)]
 pub fn arguments(mut args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
-	if args.get(1).is_some_and(|arg| arg == WORKER) {
-		args.remove(1);
+	if args.first().is_some_and(|arg| arg == WORKER) {
+		args.remove(0);
 	}
 	args
 }
@@ -49,25 +49,128 @@ pub fn arguments(mut args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
 /// Only planned compiles reach here, so rustc never needs stdin for source text.
 #[cfg(windows)]
 pub fn split() -> std::io::Result<Background> {
-	use std::{env, io::Read, process};
-	use windows_sys::Win32::System::Console::STD_INPUT_HANDLE;
+	use std::{env, io::Read, os::windows::io::AsRawHandle, process};
+	use windows_sys::Win32::System::{
+		Console::STD_INPUT_HANDLE,
+		Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
+	};
 
-	if env::args_os().nth(1).is_some_and(|arg| arg == WORKER) {
+	if env::args_os().next().is_some_and(|arg| arg == WORKER) {
 		// Take the control pipe out of the standard handles before launching any compiler.
 		let control = redirect(STD_INPUT_HANDLE, std::fs::File::open("NUL")?)?;
 		return Ok(Background { control });
 	}
 	let (mut wait, control) = std::io::pipe()?;
-	let mut child = process::Command::new(env::current_exe()?)
-		.arg(WORKER)
-		.args(env::args_os().skip(1))
-		.stdin(control)
-		.spawn()?;
+	let child = spawn(control)?;
 	if matches!(wait.read(&mut [0]), Ok(1)) {
 		process::exit(0);
 	}
 	// After spawning, even a failed wait must never run the compile a second time.
-	process::exit(child.wait().ok().and_then(|status| status.code()).unwrap_or(1));
+	let mut code = 1;
+	// SAFETY: child owns the process handle and code is writable until both calls return.
+	unsafe {
+		if WaitForSingleObject(child.as_raw_handle(), INFINITE) == 0 {
+			GetExitCodeProcess(child.as_raw_handle(), &mut code);
+		}
+	}
+	process::exit(code as i32);
+}
+
+/// Command inherits *all* inheritable handles, including Cargo's own output pipes. Even after
+/// redirecting our standard handles those would keep a caller waiting for EOF through the upload.
+#[cfg(windows)]
+fn spawn(control: std::io::PipeWriter) -> std::io::Result<std::os::windows::io::OwnedHandle> {
+	use std::{
+		env, io,
+		os::windows::{
+			ffi::OsStrExt,
+			io::{AsRawHandle, FromRawHandle, OwnedHandle},
+		},
+		ptr::{null, null_mut},
+	};
+	use windows_sys::Win32::{
+		Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle},
+		System::{Environment::GetCommandLineW, Threading::*},
+	};
+
+	let exe: Vec<_> = env::current_exe()?.as_os_str().encode_wide().chain([0]).collect();
+	// Supply the executable explicitly and prepend a private argv[0], preserving the original
+	// command line verbatim (including non-Unicode arguments).
+	let mut command: Vec<_> = WORKER.encode_utf16().chain([32]).collect();
+	// SAFETY: Windows keeps the current process's nul-terminated command line alive.
+	unsafe {
+		let mut p = GetCommandLineW();
+		while *p != 0 {
+			command.push(*p);
+			p = p.add(1);
+		}
+	}
+	command.push(0);
+	let inherit = |handle| {
+		let mut copy = null_mut();
+		// SAFETY: the caller keeps the stream alive. Success gives us a new owned handle.
+		unsafe {
+			let this = GetCurrentProcess();
+			if DuplicateHandle(this, handle, this, &mut copy, 0, 1, DUPLICATE_SAME_ACCESS) == 0 {
+				return Err(io::Error::last_os_error());
+			}
+			Ok(OwnedHandle::from_raw_handle(copy))
+		}
+	};
+	let input = inherit(control.as_raw_handle())?;
+	let out = inherit(io::stdout().as_raw_handle())?;
+	let err = inherit(io::stderr().as_raw_handle())?;
+	let handles = [input.as_raw_handle(), out.as_raw_handle(), err.as_raw_handle()];
+	let mut bytes = 0;
+	// SAFETY: a null list queries the space for one attribute. The word-aligned storage and
+	// the array of live handles outlive the list, which is destroyed on both launch paths.
+	unsafe {
+		InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut bytes);
+		let mut storage = vec![0usize; bytes.div_ceil(size_of::<usize>())];
+		let list = storage.as_mut_ptr().cast();
+		if InitializeProcThreadAttributeList(list, 1, 0, &mut bytes) == 0 {
+			return Err(io::Error::last_os_error());
+		}
+		let startup = STARTUPINFOEXW {
+			StartupInfo: STARTUPINFOW {
+				cb: size_of::<STARTUPINFOEXW>() as u32,
+				dwFlags: STARTF_USESTDHANDLES,
+				hStdInput: handles[0],
+				hStdOutput: handles[1],
+				hStdError: handles[2],
+				..Default::default()
+			},
+			lpAttributeList: list,
+		};
+		let mut child = PROCESS_INFORMATION::default();
+		let launched = UpdateProcThreadAttribute(
+			list,
+			0,
+			PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+			handles.as_ptr().cast(),
+			size_of_val(&handles),
+			null_mut(),
+			null(),
+		) != 0 && CreateProcessW(
+			exe.as_ptr(),
+			command.as_mut_ptr(),
+			null(),
+			null(),
+			1,
+			EXTENDED_STARTUPINFO_PRESENT,
+			null(),
+			null(),
+			&startup.StartupInfo,
+			&mut child,
+		) != 0;
+		let error = io::Error::last_os_error();
+		DeleteProcThreadAttributeList(list);
+		if !launched {
+			return Err(error);
+		}
+		CloseHandle(child.hThread);
+		Ok(OwnedHandle::from_raw_handle(child.hProcess))
+	}
 }
 
 /// Swap one of the worker's inherited standard handles, taking ownership of the old one.
@@ -85,7 +188,7 @@ fn redirect(slot: u32, file: std::fs::File) -> std::io::Result<std::fs::File> {
 	if old.is_null() || old == INVALID_HANDLE_VALUE {
 		return Err(std::io::Error::other("missing worker standard handle"));
 	}
-	// SAFETY: Command gave the worker a separate duplicate for each stream. The process no
+	// SAFETY: The launcher gave the worker a separate duplicate for each stream. The process no
 	// longer uses this handle now that the swap succeeded.
 	Ok(unsafe { std::fs::File::from_raw_handle(old) })
 }

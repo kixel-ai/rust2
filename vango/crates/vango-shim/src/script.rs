@@ -409,7 +409,9 @@ impl Run<'_> {
 			match serde_json::from_str(line).map_err(|error| error.to_string())? {
 				cc::Report::Read { files, env, roots } => {
 					paths.extend(files.into_iter().map(|path| action.cwd.join(path)));
-					vars.extend(env);
+					// Cargo puts target directories on PATH on Windows. The invocation
+					// already keys it with those roots normalized, as the C compile does.
+					vars.extend(env.into_iter().filter(|name| name != "PATH"));
 					tied.extend(roots);
 				}
 				cc::Report::Unsupported(_) => return Ok(None),

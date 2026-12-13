@@ -308,6 +308,9 @@ impl<'a> Session<'a> {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
 		field(VERSION.as_bytes());
+		if target.contains("-apple-") || target.ends_with("-windows-msvc") {
+			field(b"relative-debug-paths");
+		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
 		let traced = Trace::probe().is_ok();
@@ -694,6 +697,14 @@ impl<'a> Session<'a> {
 		};
 		let mut command = command(self.call);
 		command.args(&self.remap);
+		// CodeView names the object inside a dependency's rlib. Its source tree is
+		// outside the workspace, but its object still lives under this target directory.
+		if self.target.ends_with("-windows-msvc") && self.remap.is_none() {
+			let mut map = OsString::from("--remap-path-prefix=");
+			map.push(&self.out_dir);
+			map.push("=.");
+			command.arg(map);
+		}
 		let report = match &self.linker {
 			Some((trampoline, linker)) => {
 				let report = tempfile::Builder::new()

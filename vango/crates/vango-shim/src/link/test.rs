@@ -52,6 +52,21 @@ fn coff_requires_a_complete_absolute_input_list() {
 		coff_inputs(text.as_bytes()).unwrap(),
 		[object.to_str().unwrap(), lib.to_str().unwrap()]
 	);
+	let natvis = root.join("rust.natvis");
+	let mut utf16: Vec<_> = format!("\u{feff}{text}\"/natvis:{}\"\r\n", natvis.display())
+		.encode_utf16()
+		.flat_map(u16::to_le_bytes)
+		.collect();
+	assert_eq!(
+		coff_inputs(&utf16).unwrap(),
+		[
+			object.to_str().unwrap(),
+			lib.to_str().unwrap(),
+			natvis.to_str().unwrap()
+		]
+	);
+	utf16.pop();
+	assert!(coff_inputs(&utf16).is_err());
 	assert!(coff_inputs(format!("{text}unexpected").as_bytes()).is_err());
 	assert!(coff_inputs(b"\"relative.lib\"").is_err());
 	assert!(coff_inputs(b"").is_err());
