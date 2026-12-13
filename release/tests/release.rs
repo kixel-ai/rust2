@@ -2761,25 +2761,25 @@ fn a_failing_unit_stops_no_other_and_a_stale_checkout_reconciles_nothing() {
 #[test]
 fn two_workspaces_in_one_repository_release_apart() {
 	// The root workspace holds `alpha`; `inner/`, a workspace of its own as a nightly one is,
-	// holds a shared-minor group of the library `drv` and the artifact `tool` built on it.
+	// holds a shared-minor group of the library `driver` and the artifact `tooling` built on it.
 	let fixture = Fixture::new("", &[("alpha", "version = \"0.1.0\"", "")]);
 	fixture.edit(
 		"inner/Cargo.toml",
-		"[workspace]\nmembers = [\"drv\", \"tool\"]\nresolver = \"3\"\n\n[workspace.metadata.release]\ngroups = { drivers = [\"drv\", \"tool\"] }\n",
+		"[workspace]\nmembers = [\"driver\", \"tooling\"]\nresolver = \"3\"\n\n[workspace.metadata.release]\ngroups = { drivers = [\"driver\", \"tooling\"] }\n",
 	);
 	let package = |name: &str, tail: &str| {
 		format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"fixture\"\n{tail}")
 	};
-	fixture.edit("inner/drv/Cargo.toml", &package("drv", ""));
-	fixture.edit("inner/drv/src/lib.rs", "pub fn f() {}\n");
+	fixture.edit("inner/driver/Cargo.toml", &package("driver", ""));
+	fixture.edit("inner/driver/src/lib.rs", "pub fn f() {}\n");
 	fixture.edit(
-		"inner/tool/Cargo.toml",
+		"inner/tooling/Cargo.toml",
 		&package(
-			"tool",
-			"\n[dependencies]\ndrv = { path = \"../drv\", version = \"0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n",
+			"tooling",
+			"\n[dependencies]\ndriver = { path = \"../driver\", version = \"0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n",
 		),
 	);
-	fixture.edit("inner/tool/src/lib.rs", "pub fn f() {}\n");
+	fixture.edit("inner/tooling/src/lib.rs", "pub fn f() {}\n");
 	let status = fixture
 		.cargo()
 		.args(["generate-lockfile", "--offline", "--quiet", "--manifest-path"])
@@ -2797,8 +2797,8 @@ fn two_workspaces_in_one_repository_release_apart() {
 
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.commit("fix(alpha): edge (#12)");
-	fixture.edit("inner/drv/src/lib.rs", "pub fn g() {}\n");
-	fixture.commit("feat(drv)!: rename (#13)");
+	fixture.edit("inner/driver/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(driver)!: rename (#13)");
 
 	// Each workspace plans its own crates alone.
 	let names = |plan: &Value| -> Vec<(String, String)> {
@@ -2813,7 +2813,7 @@ fn two_workspaces_in_one_repository_release_apart() {
 	inner(true);
 	assert_eq!(
 		names(&fixture.plan()),
-		[("drv".into(), "0.2.0".into()), ("tool".into(), "0.2.0".into())]
+		[("driver".into(), "0.2.0".into()), ("tooling".into(), "0.2.0".into())]
 	);
 
 	// A dry run of either changes nothing.
@@ -2846,7 +2846,7 @@ fn two_workspaces_in_one_repository_release_apart() {
 		&fixture.git(&["show", &format!("{drivers}:inner/.rust2-release/breaking-drivers.json")]),
 	)
 	.unwrap();
-	assert_eq!(record["crates"][0]["name"], "drv");
+	assert_eq!(record["crates"][0]["name"], "driver");
 	assert_eq!(record["crates"][1]["version"], "0.2.0");
 
 	// The inner release verifies against its own workspace, and releases nothing in the root's.
@@ -2866,7 +2866,7 @@ fn two_workspaces_in_one_repository_release_apart() {
 	inner(true);
 	mock.run(&fixture, &[]).unwrap();
 	let tags = fixture.remote_tags();
-	for tag in ["alpha-v0.1.1", "drv-v0.2.0", "tool-v0.2.0"] {
+	for tag in ["alpha-v0.1.1", "driver-v0.2.0", "tooling-v0.2.0"] {
 		assert!(tags.contains_key(tag), "{tag}: {tags:?}");
 	}
 	assert_eq!(mock.uploads(), 3);
