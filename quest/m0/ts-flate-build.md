@@ -16,5 +16,5 @@ reuse too. It reported unmapped build outputs under `nightly/ts/flate/target/rus
 
 ## Related
 
-- [Retire stock flate2 lowering](/quest/m4/zlib/retire-flate2.md) - eventually deletes `nightly/ts/flate` once `moq-net` switches to `rust2-zlib`
+- [Retire stock flate2 lowering](/quest/m4/zlib/retire-flate2.md) - eventually deletes `nightly/ts/flate` once `moq-net` switches to the new zlib crate/module
 
