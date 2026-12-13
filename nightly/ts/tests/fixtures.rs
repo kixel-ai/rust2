@@ -2092,7 +2092,9 @@ fn flate_module() -> &'static Path {
 		let link = scoped.join("std");
 		// An earlier run's link: Windows removes a directory's by `remove_dir` alone.
 		if link.symlink_metadata().is_ok() {
-			std::fs::remove_file(&link).or_else(|_| std::fs::remove_dir(&link)).unwrap();
+			std::fs::remove_file(&link)
+				.or_else(|_| std::fs::remove_dir(&link))
+				.unwrap();
 		}
 		symlink(&std.join("web"), &link);
 		module
