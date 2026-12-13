@@ -3071,8 +3071,8 @@ export function converted(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 
 /**
  * Arrays `try_into` and `try_from` copy out of a slice, of bytes and of wide integers,
- * shared and mutable: each its own, which a write leaves the slice unchanged by, and an
- * error on any other length; and the arrays of `chunks_exact`, each unwrapped.
+ * shared and mutable, and of arrays: each its own, which a write leaves the slice unchanged
+ * by, and an error on any other length; and the arrays of `chunks_exact`, each unwrapped.
  */
 export function copied(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _5: rs.u8 = rs.u8Rem(kind, 3);
@@ -3198,6 +3198,31 @@ export function copied(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		return rs.u32ToBeBytes(_314);
 	}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
 	rs.iterExtendBytes(out, _123, undefined, true);
+	const _130: rs.Iter<rs.ByteSlice> = rs.byteSliceChunksExact(data, 2);
+	const _129: rs.Iter<Uint8Array> = rs.iterMap(_130, (c3: rs.ByteSlice): Uint8Array => {
+		rs.idx(c3, 0);
+		const _315: rs.u8 = c3.data[c3.start + 0];
+		rs.idx(c3, 1);
+		return Uint8Array.of(_315, c3.data[c3.start + 1]);
+	});
+	const pairs: rs.Vec<Uint8Array> = rs.iterToVec(_129, undefined, 2, true);
+	const _136: rs.usize = pairs.items.length;
+	const part6 = rs.min(_136, at);
+	const slice4 = rs.arraySliceFrom(pairs.items, rs.byteSliceFrom);
+	const _132: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceRange(slice4, part6);
+	const _131: rs.Result<Uint8Array[], rs.TryFromSliceError> = rs.sliceTryToArray(_132, 2, (s) => rs.arraySliceToArray(s, rs.byteSliceToArray));
+	if (_131.ok) {
+		const grid: Uint8Array[] = copy$array_array2_u8(_131.value);
+		grid[0][1] = grid[0][1] ^ 165;
+		const _147: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(grid, rs.byteSliceFrom);
+		const _146: rs.Iter<rs.ByteSlice> = rs.arraySliceIter(_147);
+		const _145: rs.Iter<rs.u8> = rs.iterFlatten(_146, (value: rs.ByteSlice) => rs.iterSlice(rs.byteSliceView(value)), true, 2);
+		rs.iterExtendBytes(out, _145, undefined, true);
+	}
+	const _152: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(pairs.items, rs.byteSliceFrom);
+	const _151: rs.Iter<rs.ByteSlice> = rs.arraySliceIter(_152);
+	const _150: rs.Iter<rs.u8> = rs.iterFlatten(_151, (value: rs.ByteSlice) => rs.iterSlice(rs.byteSliceView(value)), true, 2);
+	rs.iterExtendBytes(out, _150, undefined, true);
 }
 
 //# sourceMappingURL=arrays.ts.map

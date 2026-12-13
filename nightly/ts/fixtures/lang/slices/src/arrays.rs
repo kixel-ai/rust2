@@ -637,8 +637,8 @@ pub fn converted(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 }
 
 /// Arrays `try_into` and `try_from` copy out of a slice, of bytes and of wide integers,
-/// shared and mutable: each its own, which a write leaves the slice unchanged by, and an
-/// error on any other length; and the arrays of `chunks_exact`, each unwrapped.
+/// shared and mutable, and of arrays: each its own, which a write leaves the slice unchanged
+/// by, and an error on any other length; and the arrays of `chunks_exact`, each unwrapped.
 pub fn copied(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	let at = usize::from(kind % 3);
 	let end = data.len().min(at + 4);
@@ -682,4 +682,10 @@ pub fn copied(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	);
 	let wides: Vec<[u32; 2]> = wide.chunks_exact(2).map(|c| c.try_into().unwrap()).collect();
 	out.extend(wides.iter().flatten().flat_map(|w| w.to_be_bytes()));
+	let pairs: Vec<[u8; 2]> = data.chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+	if let Ok(mut grid) = <[[u8; 2]; 2]>::try_from(&pairs[pairs.len().min(at)..]) {
+		grid[0][1] ^= 0xa5;
+		out.extend(grid.iter().flatten());
+	}
+	out.extend(pairs.iter().flatten());
 }
