@@ -26,7 +26,8 @@ Options:
   --out DIR        Write results to this new or empty directory
                    (default: target/bench/nix/<UTC time>)
   --patch FILE     Apply this `git apply` patch to moq at the pin, to measure
-                   a change before nix.toml can pin it
+                   a change before nix.toml can pin it (absolute, or relative
+                   to the repository root)
 EOF
 }
 
@@ -38,7 +39,10 @@ while (($#)); do
     case $1 in
         --variant) variants+=("${2:?--variant needs a name}") && shift 2 ;;
         --out) out=${2:?--out needs a directory} && shift 2 ;;
-        --patch) patch=$(realpath -e "${2:?--patch needs a file}") && shift 2 ;;
+        --patch)
+            patch=$(realpath -e "${2:?--patch needs a file}") || die "no patch at $2"
+            shift 2
+            ;;
         -h | --help) usage && exit 0 ;;
         *) usage >&2 && die "unknown argument: $1" ;;
     esac
@@ -105,7 +109,8 @@ checkout() {
     fi
     git -C "$src" reset -q --hard "$rev"
     git -C "$src" clean -qfdx
-    [[ -z $patch ]] || git -C "$src" apply "$patch" || die "--patch does not apply at moq $rev"
+    # Staged, so restoring the hub and judging the lockfile both start from it.
+    [[ -z $patch ]] || git -C "$src" apply --index "$patch" || die "--patch does not apply at moq $rev"
 }
 
 # Times one command with hyperfine, its output in the log. hyperfine runs a
@@ -147,8 +152,8 @@ nix_step() { # scenario package
     local -a crates prereqs built
     time_cmd "$out/raw/$tag.eval.json" "$out/logs/$tag.eval.log" \
         nix "${nixo[@]}" eval --raw "${eval_args[@]}" "crate2nix.$package.drvPath"
-    # The log also holds nix's warnings; `--raw` ends it with the path, unterminated.
-    drv=$(tail -c 4096 "$out/logs/$tag.eval.log" | sed -n '$s|.*\(/nix/store/[^ ]*\.drv\)$|\1|p')
+    # The log also holds nix's warnings; the path is its last store derivation.
+    drv=$(grep -o '/nix/store/[^ ]*\.drv' "$out/logs/$tag.eval.log" | tail -1 || true)
     [[ $drv == /nix/store/*.drv ]] || die "crate2nix $scenario evaluated to $drv"
     nix "${nixo[@]}" derivation show -r "$drv" >"$work/closure.json"
     mapfile -t crates < <(jq -r '.derivations // . | to_entries[] | select(.value.env.crateName != null) | .key' "$work/closure.json")
