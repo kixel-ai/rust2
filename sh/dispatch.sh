@@ -109,8 +109,9 @@ declare -A scope=(
     # interop's, so an ffi edit leaves the rest of ts's suite out.
     [ts]="^(nightly/(ts|driver|extract)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
-    # rust2-ffi, rust2-c, and its std, and translates a caller of it with rust2-ts.
-    [interop]="^(nightly/(ts|driver|extract)/|ffi/(Cargo\.toml$|c/|ir/|src/|runtime/|std/|release/std\.json$)|step/|$nightly)"
+    # rust2-ffi, rust2-c, and its std, and translates a caller of it with rust2-ts. It reads what
+    # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
+    [interop]="^(LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release vango ir c step xtask driver ffi interop ts)
