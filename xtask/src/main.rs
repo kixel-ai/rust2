@@ -194,7 +194,8 @@ fn fix(repo: &Repo) -> Result<()> {
 	run(repo
 		.command(Toolchain::Stable, "nixfmt")?
 		.args(["flake.nix", "bench/build/nix.nix"]))?;
-	manifests(true)?;
+	// What vango lint cannot fix fails `just fix` only once every other fixer has run.
+	let manifests = manifests(true);
 	// The stable crates no project owns.
 	run(repo.cargo(Toolchain::Stable)?.args([
 		"fmt",
@@ -217,7 +218,8 @@ fn fix(repo: &Repo) -> Result<()> {
 		"-p",
 		"xtask",
 	]))?;
-	PROJECTS.iter().try_for_each(|project| project.fix(repo))
+	PROJECTS.iter().try_for_each(|project| project.fix(repo))?;
+	manifests
 }
 
 /// Every workspace in the repository, by its root's directory.

@@ -16,6 +16,8 @@ fn only_a_path_s_first_segment_names_a_crate() {
 		["Vec", "a", "b"]
 	);
 	assert_eq!(imports("type T = x::<y::Z>::W;"), ["x", "y"]);
+	// `->` and `=>` end in `>` but close no generics.
+	assert_eq!(imports("fn f() -> ::a::R { match x { _ => ::b::g() } }"), ["a", "b"]);
 	assert_eq!(
 		imports("use a; use b as c; use {d, e::f}; use ::g;"),
 		["a", "b", "d", "e", "g"]
@@ -56,8 +58,12 @@ fn modules_resolve_as_rustc_loads_them() {
 	let files = [
 		(
 			"lib.rs",
-			"mod flat;\nmod nested;\nmod inline { mod deep; #[path = \"elsewhere.rs\"] mod moved; }\ninclude!(\"included.rs\");\n",
+			"mod flat;\nmod nested;\nmod inline { mod deep; #[path = \"elsewhere.rs\"] mod moved; }\ninclude!(\"included.rs\");\n\
+			 #[cfg_attr(windows, path = \"windows.rs\")]\nmod platform;\n",
 		),
+		// Each configuration's file: the `cfg_attr` path, and the default the others load.
+		("windows.rs", "use windows_dep::A;\n"),
+		("platform.rs", "use platform_dep::A;\n"),
 		("flat.rs", "mod child;\nuse flat_dep::A;\n"),
 		("flat/child.rs", "use child_dep::A;\n"),
 		("nested/mod.rs", "mod sibling;\n"),
@@ -83,7 +89,9 @@ fn modules_resolve_as_rustc_loads_them() {
 			"deep_dep",
 			"flat_dep",
 			"included_dep",
-			"sibling_dep"
+			"platform_dep",
+			"sibling_dep",
+			"windows_dep"
 		]
 	);
 }

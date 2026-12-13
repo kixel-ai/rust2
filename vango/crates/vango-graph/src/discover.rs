@@ -7,7 +7,7 @@ use std::{
 	rc::Rc,
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::manifest::{Manifest, WorkspaceConfig, normalize};
 
@@ -94,7 +94,7 @@ impl Roots {
 
 	/// The manifests of the workspace `location` names, as Cargo lists its members: the `members`
 	/// globs, the root itself, and the path dependencies of each inside the root. A root with no
-	/// `[workspace]` is its own only member.
+	/// `[workspace]` is its own only member. A package the root does not list is an error.
 	pub fn members(&mut self, location: &Location) -> Result<Vec<PathBuf>> {
 		let root_manifest = self.manifest(&location.root)?;
 		let mut members = Vec::new();
@@ -107,6 +107,13 @@ impl Roots {
 				self.find_members(&location.root, &location.root, &config, false, &mut members)?;
 			}
 			None => members.push(location.current.clone()),
+		}
+		if !members.contains(&location.current) && self.manifest(&location.current)?.package_name().is_some() {
+			bail!(
+				"{} believes it is in the workspace at {}, which does not list it as a member",
+				location.current.display(),
+				location.root.display()
+			);
 		}
 		Ok(members)
 	}

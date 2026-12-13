@@ -87,8 +87,8 @@ declare -A scope=(
     [package]="^(ffi/(release/|pack/|std/|runtime/(std|types\.kt$|go/std)|(c|cpp|swift|go)/runtime/|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
-    # an edit anywhere in xtask selects each: cargo reads every source of the one crate.
-    [release]="^(release/|xtask/|$stable)"
+    # an edit anywhere in xtask or vango-graph, which it links, selects each.
+    [release]="^(release/|xtask/|vango/crates/vango-graph/|$stable)"
     # The build cache and daemon, on the stable workspace.
     [vango]="^(vango/|xtask/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
@@ -103,7 +103,7 @@ declare -A scope=(
     [xtask]="^(xtask/|vango/crates/vango-graph/|$stable)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
-    [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
+    [driver]="^(nightly/driver/|xtask/|vango/crates/vango-graph/|Cargo\.lock$|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"

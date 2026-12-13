@@ -265,13 +265,6 @@ impl Loader {
 		let root_dir = location.dir().to_owned();
 		let config = root_manifest.workspace();
 		let members = self.roots.members(location)?;
-		if !members.contains(&location.current) && self.roots.manifest(&location.current)?.package_name().is_some() {
-			bail!(
-				"{} believes it is in the workspace at {}, which does not list it as a member",
-				location.current.display(),
-				location.root.display()
-			);
-		}
 		let defaults: Vec<PathBuf> = match config.as_ref().and_then(|c| c.default_members.as_ref()) {
 			Some(defaults) if location.current == location.root => {
 				let config = config.as_ref().expect("matched");

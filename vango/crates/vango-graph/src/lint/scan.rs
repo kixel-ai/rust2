@@ -143,7 +143,7 @@ impl Walk<'_> {
 	/// Walk `tokens`, inside the inline modules `inline` names.
 	fn tokens(&mut self, tokens: &[Tok], inline: &[String]) -> Result<()> {
 		// `#[path]` values of the attributes before the next item.
-		let mut paths: Vec<String> = Vec::new();
+		let mut paths: Vec<ModPath> = Vec::new();
 		let mut i = 0;
 		while let Some(token) = tokens.get(i) {
 			i += 1;
@@ -214,7 +214,7 @@ impl Walk<'_> {
 	}
 
 	/// An attribute's tokens, inside its brackets: a `#[path]`, possibly under `cfg_attr`, or a doc.
-	fn attribute(&mut self, tokens: &[Tok], paths: &mut Vec<String>) {
+	fn attribute(&mut self, tokens: &[Tok], paths: &mut Vec<ModPath>) {
 		match tokens {
 			[Tok::Ident(key), Tok::Punct('=', _), Tok::Literal(literal)] if key == "doc" => {
 				if let Some(text) = string(literal) {
@@ -222,8 +222,16 @@ impl Walk<'_> {
 					self.docs.push('\n');
 				}
 			}
-			[Tok::Ident(key), Tok::Group(_, inner)] if key == "cfg_attr" => paths.extend(path_values(inner)),
-			_ => paths.extend(path_values(tokens)),
+			[Tok::Ident(key), Tok::Group(_, inner)] if key == "cfg_attr" => {
+				paths.extend(path_values(inner).into_iter().map(|value| ModPath {
+					value,
+					conditional: true,
+				}))
+			}
+			_ => paths.extend(path_values(tokens).into_iter().map(|value| ModPath {
+				value,
+				conditional: false,
+			})),
 		}
 	}
 
@@ -233,14 +241,18 @@ impl Walk<'_> {
 	}
 
 	/// `mod name;`, inside the inline modules `inline`, with the `#[path]` values before it.
-	fn module(&mut self, name: &str, inline: &[String], paths: &[String]) -> Result<()> {
+	fn module(&mut self, name: &str, inline: &[String], paths: &[ModPath]) -> Result<()> {
 		let mut dir = self.module.dir.clone();
 		dir.extend(inline);
 		if !paths.is_empty() {
-			let base = if inline.is_empty() { self.base().to_owned() } else { dir };
+			let base = if inline.is_empty() {
+				self.base().to_owned()
+			} else {
+				dir.clone()
+			};
 			// Each `cfg_attr` alternative is a file some configuration compiles.
 			for path in paths {
-				let file = base.join(path);
+				let file = base.join(&path.value);
 				if !file.is_file() {
 					bail!(
 						"{}: `#[path]` of module `{name}` names {}, which does not exist",
@@ -252,7 +264,9 @@ impl Walk<'_> {
 				let dir = file.parent().expect("a joined file path has a directory").to_owned();
 				self.children.push(Module { file, dir });
 			}
-			return Ok(());
+			if paths.iter().any(|path| !path.conditional) {
+				return Ok(());
+			}
 		}
 		let flat = dir.join(format!("{name}.rs"));
 		let nested = dir.join(name).join("mod.rs");
@@ -265,6 +279,9 @@ impl Walk<'_> {
 				flat.display(),
 				nested.display()
 			),
+			// Where every `#[path]` is a `cfg_attr`, a configuration none applies to loads the
+			// default file, which need not exist when no such configuration builds.
+			(false, false) if !paths.is_empty() => return Ok(()),
 			(false, false) => bail!(
 				"{}: module `{name}` is neither {} nor {}",
 				self.module.file.display(),
@@ -352,7 +369,12 @@ fn starts_path(tokens: &[Tok], i: usize) -> bool {
 	match i.checked_sub(3).and_then(|before| tokens.get(before)) {
 		None => true,
 		Some(Tok::Ident(ident)) => PATH_STARTERS.contains(&ident.as_str()),
-		Some(Tok::Punct(c, _)) => *c != '>',
+		// `>` closes generics, as in `Vec<T>::new`, unless it ends `->` or `=>`.
+		Some(Tok::Punct('>', _)) => matches!(
+			i.checked_sub(4).and_then(|before| tokens.get(before)),
+			Some(Tok::Punct('-' | '=', Spacing::Joint))
+		),
+		Some(Tok::Punct(..)) => true,
 		Some(Tok::Group(..) | Tok::Literal(_)) => false,
 	}
 }
@@ -366,6 +388,12 @@ fn path_values(tokens: &[Tok]) -> Vec<String> {
 			_ => None,
 		})
 		.collect()
+}
+
+/// A `#[path]` value, and whether a `cfg_attr` sets it.
+struct ModPath {
+	value: String,
+	conditional: bool,
 }
 
 /// A token tree, converted once from proc-macro2's, whose groups each walk would otherwise clone.

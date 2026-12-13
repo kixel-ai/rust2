@@ -20,7 +20,7 @@ use crate::{
 	discover::{Location, Roots},
 	lock::Lock,
 	manifest::{Manifest, Normalize, Publish, normalize},
-	package::{DeclaredSource, Dependency, DependencyKind, Package, PackageId, TargetKind},
+	package::{DeclaredSource, Dependency, DependencyKind, GitReference, Package, PackageId, TargetKind},
 };
 
 mod scan;
@@ -131,12 +131,21 @@ pub struct Report {
 	pub fixed: Vec<Diagnostic>,
 }
 
-/// Lint the workspace of each directory's `Cargo.toml`, repairing what it can when `fix` is set.
-pub fn lint(dirs: &[PathBuf], fix: bool) -> Result<Report> {
+/// `CARGO_HOME`, where Cargo unpacks registry packages: the variable, else `~/.cargo`.
+pub fn cargo_home() -> Option<PathBuf> {
+	env::var_os("CARGO_HOME")
+		.filter(|home| !home.is_empty())
+		.map(PathBuf::from)
+		.or_else(|| env::home_dir().map(|home| home.join(".cargo")))
+}
+
+/// Lint the workspace of each directory's `Cargo.toml`, repairing what it can when `fix` is set,
+/// reading registry packages' library names under `cargo_home`.
+pub fn lint(dirs: &[PathBuf], fix: bool, cargo_home: Option<&Path>) -> Result<Report> {
 	let cwd = env::current_dir().context("reading the current directory")?;
 	let mut report = Report::default();
 	let check = |dir: &Path| {
-		Workspace::load(dir)
+		Workspace::load(dir, cargo_home)
 			.and_then(Workspace::lint)
 			.with_context(|| format!("linting the workspace of {}", dir.display()))
 	};
@@ -182,7 +191,7 @@ fn diagnostics<'a>(
 /// Run [`lint`], printing each diagnostic and each repair with its path relative to the current
 /// directory, and return whether nothing remains to fix.
 pub fn run(dirs: &[PathBuf], fix: bool) -> Result<bool> {
-	let report = lint(dirs, fix)?;
+	let report = lint(dirs, fix, cargo_home().as_deref())?;
 	let cwd = env::current_dir().context("reading the current directory")?;
 	let relative = |diagnostic: &Diagnostic| Diagnostic {
 		path: diagnostic
@@ -370,7 +379,7 @@ struct Workspace {
 }
 
 impl Workspace {
-	fn load(dir: &Path) -> Result<Self> {
+	fn load(dir: &Path, cargo_home: Option<&Path>) -> Result<Self> {
 		let mut roots = Roots::default();
 		let location = Location::find(&mut roots, Some(Path::new("Cargo.toml")), dir)?;
 		let root = roots.manifest(&location.root)?;
@@ -402,10 +411,6 @@ impl Workspace {
 			Some(Text::read(&location.root)?)
 		};
 		let lock_path = location.dir().join("Cargo.lock");
-		let cargo_home = env::var_os("CARGO_HOME")
-			.filter(|home| !home.is_empty())
-			.map(PathBuf::from)
-			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
 		Ok(Self {
 			roots,
 			root,
@@ -413,7 +418,7 @@ impl Workspace {
 			members,
 			lock: std::cell::OnceCell::new(),
 			lock_path,
-			cargo_home,
+			cargo_home: cargo_home.map(Path::to_owned),
 		})
 	}
 
@@ -467,12 +472,14 @@ impl Workspace {
 				self.unused(index, &imports, &workspace_ignored, &hakari_names)?
 			};
 			let member = &self.members[index];
+			// A misplaced declaration moves to dev-dependencies and still inherits.
 			for entry in &member.text.entries {
 				if entry.inherits
-					&& !unused
-						.iter()
-						.any(|f| f.table.as_ref() == Some(&entry.table) && key_of(f) == entry.key)
-				{
+					&& !unused.iter().any(|f| {
+						matches!(f.kind, Kind::Unused { .. })
+							&& f.table.as_ref() == Some(&entry.table)
+							&& key_of(f) == entry.key
+					}) {
 					inherited.insert(entry.key.clone());
 				}
 			}
@@ -527,18 +534,20 @@ impl Workspace {
 		let mut out = Vec::new();
 		for entry in root_text.entries.iter().filter(|e| e.table == TablePath::Workspace) {
 			let item = &doc["workspace"]["dependencies"][&entry.key];
-			let (package, version, path, git) = match item {
-				Item::Value(toml_edit::Value::String(version)) => (None, Some(version.value().clone()), None, None),
-				other => {
-					let get = |key: &str| other.get(key).and_then(Item::as_str).map(str::to_owned);
-					(get("package"), get("version"), get("path"), get("git"))
-				}
+			let get = |key: &str| item.get(key).and_then(Item::as_str).map(str::to_owned);
+			let version = match item {
+				Item::Value(toml_edit::Value::String(version)) => Some(version.value().clone()),
+				_ => get("version"),
 			};
-			let source = match (path, git) {
+			let package = get("package");
+			let source = match (get("path"), get("git")) {
 				(Some(path), _) => DeclaredSource::Path(normalize(&self.root.dir().join(path))),
 				(None, Some(url)) => DeclaredSource::Git {
 					url,
-					reference: None,
+					reference: get("branch")
+						.map(GitReference::Branch)
+						.or_else(|| get("tag").map(GitReference::Tag))
+						.or_else(|| get("rev").map(GitReference::Rev)),
 					precise: None,
 				},
 				(None, None) => DeclaredSource::CratesIo,
@@ -628,13 +637,12 @@ impl Workspace {
 				if dep.optional || in_features.contains(entry.key.as_str()) {
 					continue;
 				}
-				if self
-					.renamed_lib(dep, &member.package)?
-					.is_some_and(|name| all.contains(&name))
+				// A pin stays whatever its library's name, which only an unpacked copy says.
+				if self.pins(dep, &member.package)?
+					|| self
+						.renamed_lib(dep, &member.package)?
+						.is_some_and(|name| all.contains(&name))
 				{
-					continue;
-				}
-				if self.pins(dep, &member.package)? {
 					continue;
 				}
 				findings.push(Finding {
@@ -659,28 +667,61 @@ impl Workspace {
 		Ok(findings)
 	}
 
-	/// A registry dependency's `[lib] name`, when its locked package is unpacked in `CARGO_HOME`
-	/// and renames its library. A package that is not unpacked keeps its default name.
+	/// A crates.io dependency's `[lib] name`, which only its locked package's unpacked manifest
+	/// in `CARGO_HOME` says; asked only of a dependency whose default name no target uses.
+	/// Other dependencies keep the name `import_name` gave them.
 	fn renamed_lib(&self, dep: &Dependency, owner: &Package) -> Result<Option<String>> {
 		if dep.rename.is_some() || dep.source != DeclaredSource::CratesIo {
 			return Ok(None);
 		}
-		let (Some(lock), Some(home)) = (self.lock()?, &self.cargo_home) else {
-			return Ok(None);
-		};
-		let Some(entry) = locked(lock, dep, owner) else {
-			return Ok(None);
-		};
+		let (lock, _, entry) = self.resolve(dep, owner)?;
 		let version = &lock.entries[entry].version;
-		let Ok(indexes) = fs::read_dir(home.join("registry/src")) else {
-			return Ok(None);
-		};
-		Ok(indexes.flatten().find_map(|index| {
-			let manifest = index.path().join(format!("{}-{version}", dep.name)).join("Cargo.toml");
-			let table: toml::Table = fs::read_to_string(manifest).ok()?.parse().ok()?;
-			let name = table.get("lib")?.get("name")?.as_str()?;
-			Some(name.replace('-', "_"))
-		}))
+		let unpacked = self.cargo_home.as_ref().and_then(|home| {
+			fs::read_dir(home.join("registry/src"))
+				.ok()?
+				.flatten()
+				.find_map(|index| {
+					let manifest = index.path().join(format!("{}-{version}", dep.name)).join("Cargo.toml");
+					fs::read_to_string(manifest).ok()
+				})
+		});
+		let text = unpacked.with_context(|| {
+			format!(
+				"{}: no target uses `{}` by its package's name, and only its library's name, in its \
+				 manifest, decides whether one uses it; run `cargo fetch` to unpack {}-{version}",
+				owner.manifest_path.display(),
+				dep.toml_name(),
+				dep.name
+			)
+		})?;
+		let table: toml::Table = text
+			.parse()
+			.with_context(|| format!("{}-{version}'s manifest is not TOML", dep.name))?;
+		Ok(table
+			.get("lib")
+			.and_then(|lib| lib.get("name"))
+			.and_then(|name| name.as_str())
+			.map(|name| name.replace('-', "_")))
+	}
+
+	/// The lock and the entries `owner` and its declaration `dep` resolve to, which a current
+	/// `Cargo.lock` always has.
+	fn resolve(&self, dep: &Dependency, owner: &Package) -> Result<(&Lock, usize, usize)> {
+		let lock = self.lock()?.with_context(|| {
+			format!(
+				"{}: whether `{}` is used depends on what `Cargo.lock` resolves; generate it",
+				owner.manifest_path.display(),
+				dep.toml_name()
+			)
+		})?;
+		let (own, entry) = locked(lock, dep, owner).with_context(|| {
+			format!(
+				"{}: `Cargo.lock` does not resolve `{}`; update it",
+				owner.manifest_path.display(),
+				dep.toml_name()
+			)
+		})?;
+		Ok((lock, own, entry))
 	}
 
 	/// The workspace's `Cargo.lock`, if it has one, read on first use.
@@ -697,28 +738,20 @@ impl Workspace {
 	}
 
 	/// Whether `dep`, which no target names, pins a package `owner` also reaches through another
-	/// dependency: an exact or upper-bounded requirement on a package `Cargo.lock` links from
-	/// another of `owner`'s dependencies. A caret or `>=` requirement only raises a floor that the
-	/// lock already holds, so it pins nothing and stays unused.
+	/// dependency, which `Cargo.lock` links from another of `owner`'s dependencies: an exact or
+	/// upper-bounded requirement caps its version, and a `features` list turns features on. A
+	/// caret or `>=` requirement alone only raises a floor the lock already holds, so it pins
+	/// nothing and stays unused.
 	fn pins(&self, dep: &Dependency, owner: &Package) -> Result<bool> {
 		let bounded = dep
 			.req
 			.comparators
 			.iter()
 			.any(|c| matches!(c.op, Op::Exact | Op::Less | Op::LessEq | Op::Tilde));
-		if !bounded {
+		if !bounded && dep.features.is_empty() {
 			return Ok(false);
 		}
-		let lock = self.lock()?.with_context(|| {
-			format!(
-				"{}: `{}` may pin a transitive dependency, which only `Cargo.lock` tells; generate it",
-				owner.manifest_path.display(),
-				dep.toml_name()
-			)
-		})?;
-		let (Some(own), Some(target)) = (lock.get(&owner.name, &owner.version, None), locked(lock, dep, owner)) else {
-			return Ok(false);
-		};
+		let (lock, own, target) = self.resolve(dep, owner)?;
 		let mut seen: HashSet<usize> = HashSet::new();
 		let mut queue: VecDeque<usize> = lock.entries[own]
 			.dependencies
@@ -798,14 +831,15 @@ fn declaration<'a>(package: &'a Package, entry: &Entry) -> Result<&'a Dependency
 		.with_context(|| format!("{}: no declaration of `{}`", package.manifest_path.display(), entry.key))
 }
 
-/// The lock entry `dep` of `owner` resolves to.
-fn locked(lock: &Lock, dep: &Dependency, owner: &Package) -> Option<usize> {
+/// The lock entries of `owner` and of the package its declaration `dep` resolves to.
+fn locked(lock: &Lock, dep: &Dependency, owner: &Package) -> Option<(usize, usize)> {
 	let own = lock.get(&owner.name, &owner.version, None)?;
-	lock.entries[own].dependencies.iter().copied().find(|&index| {
+	let entry = lock.entries[own].dependencies.iter().copied().find(|&index| {
 		let entry = &lock.entries[index];
 		let unversioned = !matches!(dep.source, DeclaredSource::CratesIo) && dep.req == VersionReq::STAR;
 		entry.name == dep.name && (unversioned || dep.req.matches(&entry.version))
-	})
+	})?;
+	Some((own, entry))
 }
 
 /// The crate name `dep`'s dependent imports it by: the key when `package` renames it, else its
@@ -886,10 +920,24 @@ fn apply(path: &Path, findings: &[Finding]) -> Result<()> {
 				}
 			}
 			Kind::Misplaced { key } => {
-				let Some(item) = table_mut(&mut doc, table).and_then(|deps| deps.remove(key)) else {
+				let TablePath::Package { platform, .. } = table else {
 					continue;
 				};
-				let TablePath::Package { platform, .. } = table else {
+				// Merging two declarations' requirements and features is the author's call, so a
+				// key the dev table already has leaves both in place and the finding standing.
+				let scope = match platform {
+					Some(platform) => doc.get("target").and_then(|t| t.get(platform)),
+					None => Some(doc.as_item()),
+				};
+				let declared = scope.is_some_and(|scope| {
+					["dev-dependencies", "dev_dependencies"]
+						.iter()
+						.any(|name| scope.get(name).and_then(|deps| deps.get(key)).is_some())
+				});
+				if declared {
+					continue;
+				}
+				let Some(item) = table_mut(&mut doc, table).and_then(|deps| deps.remove(key)) else {
 					continue;
 				};
 				let value = match item {

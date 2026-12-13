@@ -13,9 +13,14 @@ fn workspace(files: &[(&str, &str)]) -> tempfile::TempDir {
 	dir
 }
 
+/// Lint `dir` with its `home` directory as `CARGO_HOME`.
+fn run_lint(dir: &Path, fix: bool) -> Result<Report> {
+	lint(&[dir.to_owned()], fix, Some(&dir.join("home")))
+}
+
 /// Each remaining finding as `<path relative to the workspace>:<line>: <kind>`.
 fn findings(dir: &Path, fix: bool) -> Vec<String> {
-	let report = lint(&[dir.to_owned()], fix).unwrap();
+	let report = run_lint(dir, fix).unwrap();
 	report
 		.diagnostics
 		.iter()
@@ -38,6 +43,37 @@ const PACKAGE: &str = "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition =
 
 fn manifest(rest: &str) -> String {
 	format!("{PACKAGE}{rest}")
+}
+
+/// A `Cargo.lock` of workspace members, each `0.1.0` with its dependencies, and crates.io
+/// packages, each `1.0.0`.
+fn lock(members: &[(&str, &[&str])], packages: &[&str]) -> String {
+	let mut out = String::from("version = 4\n");
+	for (name, deps) in members {
+		out += &format!("\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\ndependencies = [\n");
+		for dep in *deps {
+			out += &format!(" \"{dep}\",\n");
+		}
+		out += "]\n";
+	}
+	for name in packages {
+		out += &format!(
+			"\n[[package]]\nname = \"{name}\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
+		);
+	}
+	out
+}
+
+/// The manifest of crates.io package `name` 1.0.0 as Cargo unpacks it under `home`, naming its
+/// library `lib` when set.
+fn unpacked(name: &str, lib: Option<&str>) -> (String, String) {
+	let lib = lib
+		.map(|lib| format!("\n[lib]\nname = \"{lib}\"\n"))
+		.unwrap_or_default();
+	(
+		format!("home/registry/src/index.crates.io-1949cf8c6b5b557f/{name}-1.0.0/Cargo.toml"),
+		format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\n{lib}"),
+	)
 }
 
 #[test]
@@ -77,6 +113,16 @@ fn an_unused_declaration_of_each_kind_is_reported_and_removed() {
 		),
 		// The package's name, not the alias, is not how the alias is imported.
 		("src/lib.rs", "pub fn f() { real_name::go(); used::go(); }\n"),
+		(
+			"Cargo.lock",
+			&lock(
+				&[("app", &["builder", "dev", "real-name", "unix-only", "used"])],
+				&["builder", "dev", "real-name", "unix-only", "used"],
+			),
+		),
+		(&unpacked("unix-only", None).0, &unpacked("unix-only", None).1),
+		(&unpacked("builder", None).0, &unpacked("builder", None).1),
+		(&unpacked("dev", None).0, &unpacked("dev", None).1),
 	]);
 	assert_eq!(
 		findings(dir.path(), false),
@@ -118,6 +164,11 @@ fn a_file_only_another_package_mounts_counts_for_that_package_alone() {
 			"#[cfg_attr(unix, path = \"nested_unix.rs\")]\nmod nested;\n",
 		),
 		("b/src/nested_unix.rs", "pub use shared::Thing;\n"),
+		(
+			"Cargo.lock",
+			&lock(&[("a", &["shared"]), ("b", &["shared"])], &["shared"]),
+		),
+		(&unpacked("shared", None).0, &unpacked("shared", None).1),
 	]);
 	assert_eq!(
 		findings(dir.path(), false),
@@ -128,7 +179,7 @@ fn a_file_only_another_package_mounts_counts_for_that_package_alone() {
 #[test]
 fn a_missing_module_file_fails_loud() {
 	let dir = workspace(&[("Cargo.toml", PACKAGE), ("src/lib.rs", "mod gone;\n")]);
-	let error = lint(&[dir.path().to_owned()], false).unwrap_err();
+	let error = run_lint(dir.path(), false).unwrap_err();
 	assert!(format!("{error:#}").contains("module `gone` is neither"), "{error:#}");
 }
 
@@ -175,6 +226,12 @@ const LOCK: &str = "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.
 	[[package]]\nname = \"direct\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\n \"pinned\",\n]\n\n\
 	[[package]]\nname = \"pinned\"\nversion = \"2.8.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
 
+/// `pinned` 2.8.1, unpacked.
+fn unpacked_pinned() -> (String, String) {
+	let (path, text) = unpacked("pinned", None);
+	(path.replace("1.0.0", "2.8.1"), text.replace("1.0.0", "2.8.1"))
+}
+
 #[test]
 fn an_exact_requirement_on_a_transitive_package_pins_it() {
 	for (req, unused) in [
@@ -190,6 +247,7 @@ fn an_exact_requirement_on_a_transitive_package_pins_it() {
 			),
 			("Cargo.lock", LOCK),
 			("src/lib.rs", "use direct::X;\n"),
+			(&unpacked_pinned().0, &unpacked_pinned().1),
 		]);
 		let expected: &[&str] = if unused {
 			&["Cargo.toml:8: Unused { key: \"pinned\" }"]
@@ -207,6 +265,7 @@ fn an_exact_requirement_on_a_transitive_package_pins_it() {
 		),
 		("Cargo.lock", &lock),
 		("src/lib.rs", "use direct::X;\n"),
+		(&unpacked_pinned().0, &unpacked_pinned().1),
 	]);
 	assert_eq!(
 		findings(dir.path(), false),
@@ -246,6 +305,17 @@ fn workspace_dependencies_no_member_uses_are_removed() {
 			 inherited = { workspace = true }\ninherited-unused.workspace = true\n",
 		),
 		("a/src/lib.rs", "use inherited::X;\n"),
+		(
+			"Cargo.lock",
+			&lock(
+				&[("a", &["inherited", "inherited-unused"])],
+				&["inherited", "inherited-unused"],
+			),
+		),
+		(
+			&unpacked("inherited-unused", None).0,
+			&unpacked("inherited-unused", None).1,
+		),
 	]);
 	assert_eq!(
 		findings(dir.path(), false),
@@ -320,6 +390,148 @@ fn a_hakari_workspace_hack_is_left_to_cargo_hakari() {
 			 ### BEGIN HAKARI SECTION\n[dependencies]\nzeta = \"1\"\nalpha = \"1\"\n### END HAKARI SECTION\n",
 		),
 		("workspace-hack/src/lib.rs", ""),
+	]);
+	assert_eq!(findings(dir.path(), false), Vec::<String>::new());
+}
+
+#[test]
+fn an_inherited_dependency_only_tests_use_moves_and_keeps_its_workspace_entry() {
+	let root = "[workspace]\nmembers = [\"a\"]\nresolver = \"3\"\n\n[workspace.dependencies]\ntok = \"1\"\n";
+	let dir = workspace(&[
+		("Cargo.toml", root),
+		(
+			"a/Cargo.toml",
+			"[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ntok = { workspace = true }\n",
+		),
+		("a/src/lib.rs", ""),
+		("a/tests/it.rs", "use tok::X;\n"),
+	]);
+	assert_eq!(
+		findings(dir.path(), false),
+		["a/Cargo.toml:7: Misplaced { key: \"tok\" }"]
+	);
+	assert_eq!(findings(dir.path(), true), Vec::<String>::new());
+	assert_eq!(read(dir.path(), "Cargo.toml"), root);
+	assert_eq!(
+		read(dir.path(), "a/Cargo.toml"),
+		"[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dev-dependencies]\ntok = { workspace = true }\n"
+	);
+}
+
+#[test]
+fn a_misplaced_dependency_the_dev_table_also_declares_is_left_to_its_author() {
+	let text = manifest(
+		"\n[dependencies]\ntok = \"1\"\n\n[dev-dependencies]\ntok = { version = \"1\", features = [\"full\"] }\n",
+	);
+	let dir = workspace(&[
+		("Cargo.toml", &text),
+		("src/lib.rs", ""),
+		("tests/it.rs", "use tok::X;\n"),
+	]);
+	let expected = ["Cargo.toml:7: Misplaced { key: \"tok\" }"];
+	assert_eq!(findings(dir.path(), false), expected);
+	assert_eq!(findings(dir.path(), true), expected);
+	assert_eq!(read(dir.path(), "Cargo.toml"), text);
+}
+
+#[test]
+fn a_features_list_on_a_transitive_package_pins_it() {
+	let dir = workspace(&[
+		(
+			"Cargo.toml",
+			&manifest("\n[dependencies]\ndirect = \"1\"\npinned = { version = \"2.8\", features = [\"js\"] }\n"),
+		),
+		("Cargo.lock", LOCK),
+		("src/lib.rs", "use direct::X;\n"),
+	]);
+	assert_eq!(findings(dir.path(), false), Vec::<String>::new());
+}
+
+#[test]
+fn a_pin_the_lock_does_not_resolve_fails_loud() {
+	let dir = workspace(&[
+		(
+			"Cargo.toml",
+			&manifest("\n[dependencies]\ndirect = \"1\"\npinned = \"=2.9.0\"\n"),
+		),
+		("Cargo.lock", LOCK),
+		("src/lib.rs", "use direct::X;\n"),
+	]);
+	let error = run_lint(dir.path(), true).unwrap_err();
+	assert!(
+		format!("{error:#}").contains("`Cargo.lock` does not resolve `pinned`"),
+		"{error:#}"
+	);
+}
+
+#[test]
+fn a_registry_library_name_comes_from_its_unpacked_manifest() {
+	let files = |unpacked_md5: bool| {
+		let mut files = vec![
+			("Cargo.toml".to_owned(), manifest("\n[dependencies]\nmd-5 = \"1\"\n")),
+			("src/lib.rs".to_owned(), "use md5::Md5;\n".to_owned()),
+			("Cargo.lock".to_owned(), lock(&[("app", &["md-5"])], &["md-5"])),
+		];
+		if unpacked_md5 {
+			files.push(unpacked("md-5", Some("md5")));
+		}
+		files
+	};
+	let borrow = |files: &[(String, String)]| {
+		workspace(&files.iter().map(|(p, c)| (p.as_str(), c.as_str())).collect::<Vec<_>>())
+	};
+	let dir = borrow(&files(true));
+	assert_eq!(findings(dir.path(), false), Vec::<String>::new());
+	// Without the unpacked manifest, nothing tells `md5` is `md-5`'s library.
+	let dir = borrow(&files(false));
+	let error = run_lint(dir.path(), true).unwrap_err();
+	assert!(
+		format!("{error:#}").contains("run `cargo fetch` to unpack md-5-1.0.0"),
+		"{error:#}"
+	);
+	assert_eq!(
+		read(dir.path(), "Cargo.toml"),
+		manifest("\n[dependencies]\nmd-5 = \"1\"\n")
+	);
+}
+
+#[test]
+fn a_package_its_workspace_does_not_list_fails_loud() {
+	let dir = workspace(&[
+		("Cargo.toml", "[workspace]\nmembers = [\"a\"]\nresolver = \"3\"\n"),
+		(
+			"a/Cargo.toml",
+			"[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+		),
+		("a/src/lib.rs", ""),
+		(
+			"b/Cargo.toml",
+			"[package]\nname = \"b\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+		),
+		("b/src/lib.rs", ""),
+	]);
+	let error = lint(&[dir.path().join("b")], false, None).unwrap_err();
+	assert!(
+		format!("{error:#}").contains("does not list it as a member"),
+		"{error:#}"
+	);
+}
+
+#[test]
+fn git_dependencies_on_different_references_do_not_conflict() {
+	let dir = workspace(&[
+		(
+			"Cargo.toml",
+			"[workspace]\nmembers = [\"a\"]\nresolver = \"3\"\n\n[workspace.dependencies]\n\
+			 foo = { git = \"https://example.com/foo\", branch = \"a\" }\n\
+			 foo-next = { package = \"foo\", git = \"https://example.com/foo\", rev = \"abc\" }\n",
+		),
+		(
+			"a/Cargo.toml",
+			"[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\
+			 foo.workspace = true\nfoo-next.workspace = true\n",
+		),
+		("a/src/lib.rs", "use foo::A;\nuse foo_next::B;\n"),
 	]);
 	assert_eq!(findings(dir.path(), false), Vec::<String>::new());
 }
