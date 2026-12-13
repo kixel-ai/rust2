@@ -13,10 +13,9 @@ from pathlib import Path
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
 EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step", "xtask"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
-# The modules a load of the stable workspace reaches: all nightly projects build xtask.
-STABLE_LOAD = [*STABLE, *NIGHTLY]
+XTASK = ["release", "vango", "xtask", *NIGHTLY]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
 AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
@@ -133,7 +132,7 @@ class SelectTests(unittest.TestCase):
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
-            (["xtask/src/project.rs"], ["lint", "quest", "release", "vango", "xtask", *NIGHTLY]),
+            (["xtask/src/project.rs"], ["lint", "quest", *XTASK]),
             (["moq.toml"], ["lint", "quest", "ffi"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "interop", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
@@ -196,18 +195,23 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
 
     def test_cargo_discovery_paths_select_the_stable_workspace(self):
-        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml", "xtask/Cargo.toml"):
+        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
         for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
-        for path in ("vango/crates/vangod/tests/new.rs", "release/src/bin/tool.rs", "ffi/std/README.md", "ffi/pack/tests/new.rs"):
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
+        for path in ("vango/crates/vangod/tests/new.rs", "release/src/bin/tool.rs"):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
+        # Cargo fingerprints ffi package files even outside nightly path dependencies.
+        for path in ("ffi/std/README.md", "ffi/pack/tests/new.rs"):
+            with self.subTest(path=path):
+                self.add(path)
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace also loads the stable crates its members depend on by path.
@@ -315,11 +319,14 @@ class SelectTests(unittest.TestCase):
                 # dispatch's own tests copy the manifest.
                 sh = ["sh"] if path == "nightly/Cargo.toml" else []
                 self.assertEqual(self.select(), ["lint", "quest", *sh, *NIGHTLY])
-        for path, expected in (("Cargo.lock", [*STABLE, *NIGHTLY]), (".config/nextest.toml", STABLE)):
+        for path in ("Cargo.lock", ".config/nextest.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                # All nightly recipes build xtask, on the stable workspace's lockfile.
-                self.assertEqual(self.select(), ["lint", "quest", *expected])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
+        for path in ("xtask/Cargo.toml", "xtask/Cargo.lock"):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", *XTASK])
         # The nightly workspace reads the stable one's manifest to place the crates it shares.
         self.change("Cargo.toml")
         self.assertEqual(self.select(), ["lint", "quest", "sh", *STABLE, *NIGHTLY])
@@ -434,7 +441,7 @@ class SelectTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.splitlines(), [root, str(caller), "unset", "unset", *args])
         # Built into a target directory of its own, without the caller's cargo context.
-        self.assertEqual((self.repo / "cargo.args").read_text().split(), ["build", "--quiet", "--locked", "-p", "xtask", "--target-dir", "target/xtask"])
+        self.assertEqual((self.repo / "cargo.args").read_text().split(), ["build", "--quiet", "--locked", "--manifest-path", "xtask/Cargo.toml", "--target-dir", "target/xtask"])
         built = dict(line.split("=", 1) for line in (self.repo / "cargo.env").read_text().splitlines() if "=" in line)
         for name in ("CARGO", "RUSTUP_TOOLCHAIN", "RUSTC_WORKSPACE_WRAPPER"):
             self.assertNotIn(name, built)

@@ -137,7 +137,7 @@ class Ffi:
 
     def tools(self):
         # Prepare the stable launcher outside the timed stage, before the first edit.
-        self.xtask = self.run.binary(ROOT, "xtask", "-p", "xtask", "--target-dir", "target/xtask", env={"PATH": os.environ["PATH"]})
+        self.xtask = self.run.binary(ROOT, "xtask", "--manifest-path", "xtask/Cargo.toml", "--target-dir", "target/xtask", env={"PATH": os.environ["PATH"]})
         # A release build, as consumers run it, run apart from cargo as xtask's
         # exporter recipe runs it.
         self.exe = self.run.binary(ROOT / "ffi", "rust2-ffi", "--release", "--bin", "rust2-ffi")
