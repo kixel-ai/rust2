@@ -38,7 +38,8 @@ rind_rev=70c732674681f68eb471b2dba2bc1cfdc0e6a706
 copy_tree() {
     local file
     while IFS= read -r -d '' file; do
-        [[ -e $1/$file || -L $1/$file ]] || continue
+        # A submodule is a directory here; its corpus checks it out itself.
+        [[ -L $1/$file || -f $1/$file ]] || continue
         mkdir -p "$2/$(dirname "$file")"
         cp -P "$1/$file" "$2/$file"
     done < <(git -C "$1" ls-files -z)
