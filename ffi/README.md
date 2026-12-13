@@ -1942,20 +1942,24 @@ its host lacks. A type is in the exact form Rust takes or returns it
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
-[`src/cpp.rs`](src/cpp.rs), [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
-[`src/swift.rs`](src/swift.rs), and [`src/go.rs`](src/go.rs) agree, and
-[`src/glue.rs`](src/glue.rs) writes them all into the export; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
-and C++ headers include [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp), the ones Kotlin and its JNI glue
-include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
-Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
-[`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
-Python and its extension include [`runtime/rt.py`](runtime/rt.py),
-[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
-Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
-the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the Swift importing what every
-export shares from `Rust2Std`, [`runtime/std.swift`](runtime/std.swift), over the clang module
-[`runtime/module.modulemap`](runtime/module.modulemap) declares, the ones the Go's
-runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
+[`src/cpp.rs`](src/cpp.rs), [`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs), and the
+stable [`rust2-kt`](kt/src/lib.rs) and [`rust2-py`](py/src/lib.rs) generators agree.
+[`src/glue.rs`](src/glue.rs) writes them all into the export.
+
+The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
+[`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp).
+Kotlin and its JNI glue include [`kt/runtime/rt.kt`](kt/runtime/rt.kt) and
+[`kt/runtime/jni.rs`](kt/runtime/jni.rs). The shared `rust2.std` package lives in
+[`std.kt`](kt/runtime/std.kt) and [`types.kt`](kt/runtime/types.kt), with
+[`FastNative.kt`](kt/runtime/FastNative.kt) for builds without Android's annotation.
+Python and its extension include [`py/runtime/rt.py`](py/runtime/rt.py),
+[`py/runtime/native.py`](py/runtime/native.py), and [`py/runtime/python.rs`](py/runtime/python.rs).
+The module imports the shared `rust2_std` package from [`std.py`](py/runtime/std.py).
+
+Swift includes [`runtime/rt.swift`](runtime/rt.swift) and imports `Rust2Std` from
+[`runtime/std.swift`](runtime/std.swift) over the Clang module declared in
+[`runtime/module.modulemap`](runtime/module.modulemap).
+Go's runtime and each crate's package include [`runtime/rt.go`](runtime/rt.go) and
 [`runtime/ffi_cgo.go`](runtime/ffi_cgo.go).
 
 ## Census

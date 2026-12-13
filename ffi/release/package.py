@@ -1093,12 +1093,14 @@ endif()
 RUNTIME = ROOT / "ffi" / "runtime"
 # std.h and std.hpp, which rust2-c, in ffi/c, reads as it writes each header.
 C_RUNTIME = ROOT / "ffi" / "c" / "runtime"
+KT_RUNTIME = ROOT / "ffi" / "kt" / "runtime"
+PY_RUNTIME = ROOT / "ffi" / "py" / "runtime"
 STD_FILES = {
     "c": {"include/rust2/std.h": C_RUNTIME / "std.h", "include/rust2/std.hpp": C_RUNTIME / "std.hpp"},
     # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
-    "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
-    "python": {"rust2_std/__init__.py": RUNTIME / "std.py"},
+    "kotlin": {"rust2/std/std.kt": KT_RUNTIME / "std.kt", "rust2/std/types.kt": KT_RUNTIME / "types.kt"},
+    "python": {"rust2_std/__init__.py": PY_RUNTIME / "std.py"},
     "swift": {"Sources/Rust2Std/std.swift": RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": C_RUNTIME / "std.h"},
 }
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
@@ -1350,8 +1352,9 @@ def std_built_at(base, tmp, languages):
     no longer ships, whose tools it lacks."""
     tree = tmp / "base"
     tree.mkdir()
-    # ffi/c/runtime only where `base` has it: std.h and std.hpp were in ffi/runtime before.
-    paths = ["ffi/release", "ffi/runtime", "ffi/c/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
+    # Older builders read the language runtimes from ffi/runtime.
+    paths = ["ffi/release", "ffi/runtime", "ffi/c/runtime", "ffi/kt/runtime", "ffi/py/runtime",
+             "LICENSE-APACHE", "LICENSE-MIT"]
     paths = [path for path in paths if subprocess.run(["git", "cat-file", "-e", f"{base}:{path}"], cwd=ROOT,
                                                       capture_output=True).returncode == 0]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,

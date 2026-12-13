@@ -11,10 +11,10 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "step", "xtask", "driver", "ffi", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "step", "xtask"]
+STABLE = ["package", "release", "vango", "ir", "c", "kt", "py", "step", "xtask"]
 NIGHTLY = ["driver", "ffi", "ts"]
+EVERYTHING = ["lint", "quest", "sh", *STABLE, *NIGHTLY]
 # The modules a load of the stable workspace reaches: the driver's recipes build xtask, a member.
 STABLE_LOAD = [*STABLE, "driver"]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
@@ -120,16 +120,22 @@ class SelectTests(unittest.TestCase):
             (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
             # rust2-c embeds rust2-std's ABI and manifest, and std.json's versions.
-            (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "ffi", "ts"]),
+            (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "kt", "py", "ffi", "ts"]),
             (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi", "ts"]),
-            (["ffi/release/std.json"], ["lint", "quest", "package", "c", "ffi", "ts"]),
+            (["ffi/release/std.json"], ["lint", "quest", "package", "c", "kt", "py", "ffi", "ts"]),
             (["ffi/pack/src/web.rs"], ["lint", "quest", "package", "ffi"]),
-            # The drivers build the stable workspace's rust2-ir, rust2-c, and rust2-step by path,
-            # and rust2-c builds rust2-ir.
-            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "ffi", "ts"]),
-            (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "ffi", "ts"]),
+            # The stable generators share rust2-c and rust2-ir, and the drivers build them by path.
+            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "kt", "py", "ffi", "ts"]),
+            (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "kt", "py", "ffi", "ts"]),
             # std.h and std.hpp are rust2-c's, and the C std package's.
-            (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "ffi", "ts"]),
+            (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "kt", "py", "ffi", "ts"]),
+            (["ffi/kt/src/lib.rs"], ["lint", "quest", "kt", "ffi", "ts"]),
+            (["ffi/kt/runtime/jni.rs"], ["lint", "quest", "kt", "ffi", "ts"]),
+            (["ffi/kt/runtime/std.kt"], ["lint", "quest", "package", "kt", "ffi", "ts"]),
+            (["ffi/kt/runtime/types.kt"], ["lint", "quest", "package", "kt", "ffi", "ts"]),
+            (["ffi/py/src/lib.rs"], ["lint", "quest", "py", "ffi", "ts"]),
+            (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "ts"]),
+            (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "ts"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
@@ -148,13 +154,12 @@ class SelectTests(unittest.TestCase):
             (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
             # Cargo, clippy, rustfmt, and git look for their configs above rust2-std too.
             (["ffi/.cargo/config.toml"], ["lint", "quest", "package", "ffi"]),
-            # Clippy and rustfmt look for their configs above rust2-ir and rust2-c too.
-            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "c", "ffi"]),
-            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "c", "ffi"]),
+            # Clippy and rustfmt look for their configs above the stable generators too.
+            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "c", "kt", "py", "ffi"]),
+            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "c", "kt", "py", "ffi"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi"]),
             (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi", "ts"]),
             (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi", "ts"]),
-            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi", "ts"]),
             (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi", "ts"]),
             (["nightly/ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
@@ -214,13 +219,13 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), ["lint", "quest", *expected])
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
-        # The nightly workspace loads rust2-ir, rust2-c, and rust2-step, path dependencies of its
-        # members.
-        for path in ("ffi/ir/Cargo.toml", "ffi/c/Cargo.toml", "step/Cargo.toml"):
+        # The nightly workspace loads these stable path dependencies of its members.
+        for path in ("ffi/ir/Cargo.toml", "ffi/c/Cargo.toml", "ffi/kt/Cargo.toml", "ffi/py/Cargo.toml", "step/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
-        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md", "ffi/c/README.md"):
+        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md", "ffi/c/README.md",
+                     "ffi/kt/README.md", "ffi/py/README.md"):
             with self.subTest(path=path):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])

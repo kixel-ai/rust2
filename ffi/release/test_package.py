@@ -1169,13 +1169,13 @@ class Std(unittest.TestCase):
             # The base's builder writes only the packages the check asks of it, so the Swift package,
             # whose own test covers it and which the mocked packages below leave out, needs none of its files.
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/c/runtime/std.h",
-                         "ffi/c/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "ffi/runtime/std.py",
+                         "ffi/c/runtime/std.hpp", "ffi/kt/runtime/std.kt", "ffi/kt/runtime/types.kt", "ffi/py/runtime/std.py",
                          "LICENSE-APACHE", "LICENSE-MIT",
                          *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
             versions, header, license = root / "ffi/release/std.json", root / "ffi/c/runtime/std.h", root / "LICENSE-MIT"
-            kotlin, module = root / "ffi/runtime/types.kt", root / "ffi/runtime/std.py"
+            kotlin, module = root / "ffi/kt/runtime/types.kt", root / "ffi/py/runtime/std.py"
             version = package.std_version("c")
             abi, patch = package.std_parts("c", version)
             expected = {"c": version, "go": package.std_version("go"),
@@ -1190,7 +1190,7 @@ class Std(unittest.TestCase):
             git("add", ".")
             git("commit", "-q", "-m", "base")
             files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/c/runtime/std.hpp"},
-                     "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
+                     "kotlin": {"rust2/std/std.kt": root / "ffi/kt/runtime/std.kt", "rust2/std/types.kt": kotlin},
                      "python": {"rust2_std/__init__.py": module}}
             # The base's builder writes the same packages each time a commit is checked, so each
             # commit's build of them runs once rather than once per check.

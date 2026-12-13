@@ -6,7 +6,9 @@
 members = [
     "ffi/c",
     "ffi/ir",
+    "ffi/kt",
     "ffi/pack",
+    "ffi/py",
     "ffi/std",
     "release",
     "step",

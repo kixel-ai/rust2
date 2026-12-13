@@ -1124,7 +1124,7 @@ mod tests {
 		base.objects.push(object("Fault"));
 		base.objects[0].variants = vec![variant("Foo_Bar")];
 		base.functions[0].err = Some(Type::Object(0));
-		let old = crate::python::generate(&Abi::new(&base, "lock"), "lock", 0).unwrap();
+		let old = rust2_py::generate(&Abi::new(&base, "lock"), "lock", 0).unwrap();
 		assert_eq!(old.names["error Fault / variant Foo_Bar"], "FaultException.FooBar");
 		// `FooBar` added, which Python spells as its Rust, takes `FooBar` from the kept
 		// variant, whichever comes first.
@@ -1136,7 +1136,7 @@ mod tests {
 			"an added variant passes structurally"
 		);
 		let abi = Abi::new(&now, "lock");
-		let new = crate::python::generate(&abi, "lock", 0).unwrap();
+		let new = rust2_py::generate(&abi, "lock", 0).unwrap();
 		let changes = name_breaks(
 			&BTreeMap::from([("Python".into(), old.names)]),
 			&BTreeMap::from([("Python".into(), new.names)]),
@@ -1167,7 +1167,7 @@ mod tests {
 		}];
 		base.functions[0].err = Some(Type::Object(0));
 		let abi = Abi::new(&base, "lock");
-		let python = crate::python::generate(&abi, "lock", 0).unwrap().names;
+		let python = rust2_py::generate(&abi, "lock", 0).unwrap().names;
 		let dropped = python.clone();
 		let changes = |now: BTreeMap<String, String>| {
 			name_breaks(
@@ -1270,7 +1270,7 @@ mod tests {
 			"an added method passes structurally"
 		);
 		let names = |api: &Api| {
-			crate::kotlin::generate(&Abi::new(api, "lock"), "lock", 0)
+			rust2_kt::generate(&Abi::new(api, "lock"), "lock", 0)
 				.unwrap()
 				.names
 		};

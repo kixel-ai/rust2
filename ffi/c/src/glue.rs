@@ -524,6 +524,19 @@ pub fn rs(ty: &Ty) -> String {
 	}
 }
 
+/// The Rust spelling of a C type in a binding's trampoline, outside the glue crate's root.
+pub fn rust_c(ty: &Ty) -> String {
+	match ty {
+		Ty::Void | Ty::Bool | Ty::Int(_) | Ty::F32 | Ty::F64 | Ty::Char | Ty::Enum(_) => rs(ty),
+		Ty::Buf | Ty::U128 | Ty::Duration | Ty::SocketAddr(_) | Ty::IpAddr(_) | Ty::Struct(_) => {
+			format!("crate::{}", rs(ty))
+		}
+		Ty::Handle { .. } => "*const std::ffi::c_void".to_string(),
+		Ty::Out(inner) => format!("*mut {}", rust_c(inner)),
+		other => unreachable!("{other:?} is never lent to a trampoline"),
+	}
+}
+
 /// The crate's `Cargo.toml`, but for its version, which hashes what the export writes.
 pub struct Manifest {
 	head: String,
