@@ -15,7 +15,7 @@ const BUG_REPORT_URL: &str = "https://github.com/kixel-ai/rust2/issues/new";
 
 /// Whether cargo ran this binary as its wrapper, which it does with the rustc it would
 /// have run as the first argument.
-pub fn wrapped(args: &[String]) -> bool {
+fn wrapped(args: &[String]) -> bool {
 	args.get(1).map(Path::new).and_then(Path::file_stem) == Some("rustc".as_ref())
 }
 
@@ -88,22 +88,10 @@ impl Invocation {
 	pub fn run(
 		self,
 		tool: &str,
-		args: Vec<String>,
-		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
-	) -> ExitCode {
-		self.compile(tool, args, job, true)
-	}
-
-	fn compile(
-		self,
-		tool: &str,
 		mut args: Vec<String>,
 		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
-		forward: bool,
 	) -> ExitCode {
-		let early = EarlyDiagCtxt::new(ErrorOutputType::default());
-		rustc_driver::init_rustc_env_logger(&early);
-		rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
+		let early = init();
 		let (compiler, exe) = match self {
 			Self::Direct => return compile(&args, None),
 			Self::Reentered => {
@@ -123,8 +111,7 @@ impl Invocation {
 		let expanded = [&args[..1], &rustc_driver::args::arg_expand_all(&early, &args[1..])].concat();
 		let selected = job(&expanded, &mut args).unwrap_or_else(|err| early.early_fatal(format!("{tool}: {err}")));
 		// mbx probes the compiler's identity with -vV. Answer that probe without reentering mbx.
-		if forward
-			&& selected.is_none()
+		if selected.is_none()
 			&& expanded[1..] != ["-vV"]
 			&& let Some(cache) = ["RUSTC_WRAPPER", CACHE]
 				.into_iter()
@@ -151,33 +138,30 @@ pub(crate) fn same_path(path: &Path, exe: &Path) -> bool {
 			&& std::fs::canonicalize(path).is_ok_and(|path| std::fs::canonicalize(exe).is_ok_and(|exe| path == exe)))
 }
 
-/// Run as rustc, with `args` as cargo passed them. `job` picks the callbacks from
-/// rustc's own arguments, with their argfiles read, and may add arguments to the second
-/// list, or returns `None` to compile the crate as rustc would; its error ends the run
-/// before rustc starts, prefixed with `tool`.
-pub fn run(
-	tool: &str,
-	args: Vec<String>,
-	job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
-) -> ExitCode {
-	// Its callers start their CLI on a call that names no rustc to wrap, as a compile handed
-	// to the cache would, so they keep every compile.
-	Invocation::Wrapper.compile(tool, args, job, false)
+/// Initialize rustc diagnostics once per driver process, before the first compile.
+pub fn init() -> EarlyDiagCtxt {
+	let early = EarlyDiagCtxt::new(ErrorOutputType::default());
+	rustc_driver::init_rustc_env_logger(&early);
+	rustc_driver::install_ice_hook(BUG_REPORT_URL, |_| ());
+	early
+}
+
+/// Run one compiler session, retaining the callbacks for drivers with multiple passes.
+pub fn session(args: &[String], callbacks: &mut (dyn Callbacks + Send)) -> ExitCode {
+	rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(args, callbacks))
 }
 
 fn compile(args: &[String], job: Option<Job>) -> ExitCode {
 	let ran = job.is_some().then(|| std::env::var_os(RAN)).flatten();
 	let mut fresh = Fresh { job, stale: None };
-	let code = rustc_driver::catch_with_exit_code(|| {
-		rustc_driver::compiler_entrypoint(args, &mut fresh);
-		// Tell the CLI its library was compiled with the job, unless the compile that
-		// replaces this stopped one does.
-		if let Some(ran) = ran
-			&& fresh.stale.is_none()
-		{
-			let _ = std::fs::write(ran, "");
-		}
-	});
+	let code = session(args, &mut fresh);
+	// Only the successful session that actually ran the job signals the CLI.
+	if code == ExitCode::SUCCESS
+		&& fresh.stale.is_none()
+		&& let Some(ran) = ran
+	{
+		let _ = std::fs::write(ran, "");
+	}
 	match fresh.stale {
 		Some(saved) => crate::metadata::recompile(&saved),
 		None => code,

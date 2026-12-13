@@ -91,7 +91,10 @@ fn reflink(src: &File, dest: &Path) -> io::Result<()> {
 #[cfg(target_os = "macos")]
 fn reflink(src: &File, dest: &Path) -> io::Result<()> {
 	use rustix::fs::{CWD, CloneFlags, fclonefileat};
-	fclonefileat(src, CWD, dest, CloneFlags::NOOWNERCOPY).map_err(io::Error::from)
+	fclonefileat(src, CWD, dest, CloneFlags::NOOWNERCOPY)?;
+	// APFS clones preserve the blob's mtime. Cargo would see a restored binary as
+	// stale whenever one of its dependencies was written after the blob.
+	File::open(dest)?.set_modified(std::time::SystemTime::now())
 }
 
 /// A hardlink shares the CAS inode. Allow it only for the sealed mode, and only when this process can

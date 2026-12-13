@@ -300,6 +300,7 @@ Current Blaze builds no moq-relay, so no edit of it is supported:
 ```bash
 bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<corpus>/report.md
 bench/build/vango.sh moq
+bench/build/vango.sh links      # unified test binaries against per-target links, below
 ```
 
 Measured before [metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728) on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
@@ -328,6 +329,22 @@ After [metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728), one ru
 | rust2 | 16.3 | 20.6 | 143.2 | 139.0 | 1.4 |
 
 Vango still took longer. This run cannot isolate the effect of pipelining from host contention. Even restoring moq's 558 actions locally without compiling took 25.5 s wall for 6.2 CPU-s plus 1.0 daemon CPU-s. All 6479 moq tests agreed. Of 198 rust2 tests, only [a tracer test](/quest/m0/vango-cache/trace-test-isolation.md) differed, failing under Cargo with `ECHILD`.
+### Unified test binaries
+
+`vango.sh links` runs the build benchmark's test scenarios on moq with `vango test`, without incremental compilation as CI builds: `test-build` cold on an empty daemon and target, `test-run` running every test already built, and `test-edit` rebuilding after the hub edit (a marker appended to moq-net's crate root). It runs them once with vango's [unified test binaries](/vango/README.md) and once with each test target linked alone, which a linker wrapper under a name vango does not recognize as a C compiler driver forces with the same vango and the same single-threaded lld; each arm gets its own daemon and starts from a wiped target directory, unified first. The arms must run the same tests with the same outcomes, and the report counts each arm's test executables from `vango-tests.json`.
+
+Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired instructions, two runs each (instructions matched to 1G across runs; CPU and wall are the range):
+
+| scenario | unified instructions | per-target instructions | change | unified CPU-s | per-target CPU-s | unified wall s | per-target wall s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| test-build | 1956 | 1962 | -0.3% | 525-592 | 571-610 | 65-68 | 64-74 |
+| test-run | 834 | 827-828 | +0.8% | 200-242 | 205-245 | 50-70 | 50-69 |
+| test-edit | 979 | 983 | -0.4% | 225-243 | 279-423 | 41-43 | 47-83 |
+
+- Both arms run all 6479 tests with the same outcomes, none failing: 28 test targets link into 10 executables unified (5 alone for a `#[global_allocator]`, 2 for `current_exe`, and 21 sharing 3 binaries) against 28 per target.
+- Unifying saves 4 to 6G instructions per build, the links' share: [PR #1662](https://github.com/kixel-ai/rust2/pull/1662) measured the same links at 4.2-4.6 CPU-s unified against 11.8-12.8 per target. lld spends that time mostly waiting on memory, so the CPU it saves is larger than its instructions suggest, but a single run's CPU and wall time moved by more than that with the host's load (one per-target `test-edit` took 423 CPU-s against 279 in the other run), so these rows do not resolve it.
+- Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
+- So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
 
 ## Proc-macro subtree
 
@@ -412,6 +429,12 @@ mbx 1.31.0, with a fresh cache of its own and no remote, in moq's own target:
 - `private-dependency` compilations are learned incremental reuse at work: every crate that links an edited crate compiles with private incremental state. Turning that off costs 6.1 times the instructions per edit. Its one cost is the first edit in each checkout: 11% more than a plain compilation, while it writes the state.
 - `eager_incremental` writes private state up front: a new worktree's build costs 738G more and its first edit 970G less, 13% less for both together, but a checkout that never edits pays the 738G for nothing.
 - 5 moq test targets miss mbx's cache in every new worktree because they read `env!("CARGO_MANIFEST_DIR")`, an absolute path. Reading it with `std::env::var` at run time, as nextest and cargo set it for tests, cuts that build 469G (68%), which leaves the default 1373G for the build and first edit against `eager_incremental`'s 1610G, so the fix belongs in moq.
+
+### Incremental seeds in vango-shim
+
+On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without a local session took **283G instructions** with 38 local seed hits. The next edit took 261G. The historical mbx first edit above took 1157G. These are separate runs, one sample per vango edit. The shim still pays to restore and republish the sessions on the first edit (49.0 s wall and 16.35 daemon CPU-s, against 17.7 s and 2.08 daemon CPU-s on the next edit). Cargo's CPU time omits detached compilers.
+
+Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
 
 ## Cranelift for moq's CI
 

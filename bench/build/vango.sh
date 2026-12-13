@@ -2,10 +2,12 @@
 # Measures vango against cargo on a test build, in retired instructions: cargo, then vango cold, a no-op
 # rebuild, a wiped target restored from its own daemon, the same restored by a peer daemon from the first
 # one's hub, and clippy-driver lint runs warning and then denying warnings. Then checks that `vango test`
-# passes and fails exactly the tests `cargo test` does. Usage: vango.sh [moq|rust2]... (default: both)
+# passes and fails exactly the tests `cargo test` does. `links` instead measures moq's test-build,
+# test-run, and test-edit with unified test binaries against per-target links.
+# Usage: vango.sh [moq|rust2|links]... (default: moq rust2)
 #
 # moq is corpus.toml's pin with its test packages; rust2 is this checkout's vango crates. Results land in
-# .tmp/vango-bench/<corpus>/report.md. It enters the build-bench shell itself.
+# .tmp/vango-bench/<name>/report.md. It enters the build-bench shell itself.
 set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -123,9 +125,75 @@ run_corpus() {
     wait 2>/dev/null || true
 }
 
+# Usage: links_arm <unified|per-target>; a fresh daemon and target for each, so every row is the arm's own.
+links_arm() {
+    local arm=$1 linker=()
+    # vango shares a binary only among links through a C compiler driver it recognizes by name, so a
+    # wrapper under another name links each target alone, as before unified binaries, with the same
+    # single-threaded lld.
+    [[ $arm == per-target ]] && linker=(env "$link_var=$scratch/bin/cc-alone")
+    local vango=("${linker[@]}" "$release/vango" test "${packages[@]}" --socket "$scratch/run/$arm.sock")
+    git -C "$src" checkout -q -- .
+    rm -rf "$src/target/vango"
+    start "$arm"
+    measure "$arm test-build" "${vango[@]}" --no-run
+    measure "$arm test-run" sh -c '"$@" || true' sh "${vango[@]}" --no-fail-fast
+    outcomes "$scratch/$arm test-run.log" >"$scratch/$arm.txt"
+    "$bench/run.sh" edit "$src/$(moq_spec | jq -r .hub)"
+    measure "$arm test-edit" "${vango[@]}" --no-run
+    jq -r '[.[].executable] | unique | length' "$src/target/vango/debug/vango-tests.json" >"$scratch/$arm.binaries"
+    kill "${daemons[-1]}"
+    wait "${daemons[-1]}" 2>/dev/null || true
+    unset 'daemons[-1]'
+}
+
+run_links() {
+    scratch=$root/.tmp/vango-bench/links
+    src=$scratch/src
+    report=$scratch/report.md
+    daemons=()
+    rm -rf "$scratch"
+    mkdir -p "$scratch/bin"
+    mkdir -m 700 "$scratch/run"
+    corpus moq
+    # vango reads sources cargo has unpacked; the vango-against-cargo run gets them from its cargo build.
+    (cd "$src" && cargo fetch --locked -q)
+    printf '#!/bin/sh\nexec cc "$@"\n' >"$scratch/bin/cc-alone"
+    chmod +x "$scratch/bin/cc-alone"
+    local triple
+    triple=$(rustc -vV | sed -n 's/^host: //p')
+    triple=${triple^^}
+    link_var=CARGO_TARGET_${triple//-/_}_LINKER
+    {
+        echo "# vango test linking on moq, $(date -u +%F)"
+        echo
+        echo "| run | instructions (G) | CPU-s | daemon CPU-s | wall s |"
+        echo "| --- | ---: | ---: | ---: | ---: |"
+    } >"$report"
+    # As CI builds tests, and as the build benchmark's test scenarios do.
+    export CARGO_INCREMENTAL=0
+    links_arm unified
+    links_arm per-target
+    unset CARGO_INCREMENTAL
+    {
+        echo
+        for arm in unified per-target; do
+            echo "$arm: $(wc -l <"$scratch/$arm.txt") tests ($(grep -c ' FAILED$' "$scratch/$arm.txt" || true) failed) in $(cat "$scratch/$arm.binaries") test executables."
+        done
+        if diff -u "$scratch/unified.txt" "$scratch/per-target.txt" >"$scratch/parity.diff"; then
+            echo "Every test has the same outcome."
+        else
+            echo "Outcomes differ; see parity.diff."
+        fi
+    } | tee -a "$report"
+}
+
 trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
 corpora=("$@")
 ((${#corpora[@]})) || corpora=(moq rust2)
 for name in "${corpora[@]}"; do
-    run_corpus "$name"
+    case $name in
+        links) run_links ;;
+        *) run_corpus "$name" ;;
+    esac
 done

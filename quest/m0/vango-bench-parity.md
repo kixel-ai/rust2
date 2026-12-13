@@ -17,6 +17,5 @@ Today `bench/build/vango.sh:51-54` strips target headers (`Running ...`) and sor
 
 ## Related
 
-- [Stop vango-shim test-binary restores from hitting ETXTBSY](/quest/m0/vango-cache/shim-test-etxtbsy.md) - exercises `bench/build/vango.sh` parity verification
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - uses `vango.sh` parity checks before replacing Cargo
 - [Add rind and local moq.pro corpora to vango build benchmarks](/quest/m1/vango/bench-consumer-corpora.md) - runs additional consumer suites through this parity check

@@ -51,11 +51,32 @@ pub(crate) enum Request {
 	Status,
 	Flush,
 	Stats,
-	Gc { retain: Option<u64> },
-	Get { namespace: Namespace, key: Digest },
-	Inputs { namespace: Namespace, invocation: Digest },
-	Claim { namespace: Namespace, invocation: Digest },
-	Commit { namespace: Namespace, offer: Offer },
+	Gc {
+		retain: Option<u64>,
+	},
+	// Older daemons ignore unknown fields. Distinct tags keep them from publishing local-only data.
+	#[serde(rename = "GetV2")]
+	Get {
+		namespace: Namespace,
+		key: Digest,
+		local_only: bool,
+	},
+	#[serde(rename = "InputsV2")]
+	Inputs {
+		namespace: Namespace,
+		invocation: Digest,
+		local_only: bool,
+	},
+	Claim {
+		namespace: Namespace,
+		invocation: Digest,
+	},
+	#[serde(rename = "CommitV2")]
+	Commit {
+		namespace: Namespace,
+		offer: Offer,
+		local_only: bool,
+	},
 }
 
 #[derive(Deserialize, Serialize)]

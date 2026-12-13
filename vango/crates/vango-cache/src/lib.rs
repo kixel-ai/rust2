@@ -5,6 +5,7 @@ mod daemon;
 mod diagnostic;
 mod ipc;
 mod model;
+mod mounts;
 mod protocol;
 mod remote;
 mod restore;
@@ -16,7 +17,7 @@ use std::io;
 pub use blake3::{Hash as Digest, Hasher};
 pub use client::{CacheHit, Claim, Client, Commit, Producer, Waiter};
 pub use daemon::hub::{Grants, Hub, Oidc};
-pub use daemon::{Config, Daemon};
+pub use daemon::{CONNECTIONS_PER_SOCKET, Config, Daemon};
 pub use diagnostic::{DiagnosticOutcome, DiagnosticPolicy};
 pub use ipc::Endpoint;
 #[cfg(target_os = "linux")]
@@ -25,6 +26,7 @@ pub use model::{
 	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Gc, Health, InputSet, Mode, Namespace, Observation,
 	Output, Payload, RemoteStatus, Stats, Status, Submission, Uploads,
 };
+pub use mounts::Mounts;
 pub use remote::Remote;
 pub use restore::RestoreMethod;
 pub use trace::{Input, Reads, Trace};
