@@ -1269,11 +1269,7 @@ mod tests {
 			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"an added method passes structurally"
 		);
-		let names = |api: &Api| {
-			rust2_kt::generate(&Abi::new(api, "lock"), "lock", 0)
-				.unwrap()
-				.names
-		};
+		let names = |api: &Api| rust2_kt::generate(&Abi::new(api, "lock"), "lock", 0).unwrap().names;
 		let changes = name_breaks(
 			&BTreeMap::from([("Kotlin".into(), names(&base))]),
 			&BTreeMap::from([("Kotlin".into(), names(&now))]),
