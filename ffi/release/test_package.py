@@ -718,38 +718,43 @@ class Sbom(unittest.TestCase):
             self.assertTrue(any(ref.startswith("pkg:cargo/dep@1.2.3?vcs_url=git%2Bfile") for ref in refs), refs)
 
 
+def ar(*members):
+    out = b"!<arch>\n"
+    for name, body, *date in members:
+        field = name if name.startswith("/") else name + "/"
+        out += f"{field:<16}{date[0] if date else 0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
+    return out
+
+
 class Archive(unittest.TestCase):
-    def test_members_that_differ_are_named(self):
-        def ar(*members):
-            out = b"!<arch>\n"
-            for name, date, body in members:
-                out += f"{name + '/':<16}{date:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
-            return out
+    def test_same_names_the_changed_coff_member_in_a_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
-            one, two = Path(tmp) / "one.a", Path(tmp) / "two.a"
-            one.write_bytes(ar(("a.o", 0, b"same"), ("b.o", 0, b"before")))
-            two.write_bytes(ar(("a.o", 0, b"same"), ("b.o", 5, b"before")))
-            lines = package.ar_diff(one, two)
-            self.assertEqual(len(lines), 1)
-            self.assertIn("b.o", lines[0])
+            roots = Path(tmp) / "one", Path(tmp) / "two"
+            for root, body in zip(roots, (b"abc", b"abd")):
+                (root / "c").mkdir(parents=True)
+                with zipfile.ZipFile(root / "c/api.zip", "w") as archive:
+                    archive.writestr("lib/api.lib", ar(
+                        ("//", b"api.long-object-name.obj\0other.obj\0"), ("/0", body), ("/25", b"same")))
+            with self.assertRaisesRegex(SystemExit, r"api\.long-object-name\.obj: .*first differing byte 2"):
+                package.same(*roots)
+
+    def test_members_that_differ_are_named(self):
+        one = ar(("a.o", b"same"), ("b.o", b"before"))
+        two = ar(("a.o", b"same"), ("b.o", b"before", 5))
+        lines = package.ar_diff(one, two)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("b.o", lines[0])
 
 
 class ImportNames(unittest.TestCase):
-    @staticmethod
-    def archive(*members):
-        out = b"!<arch>\n"
-        for name, body in members:
-            out += f"{name + '/':<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
-        return out
-
     def test_only_the_import_library_loses_its_random_directory(self):
         imported = b"_head_D__a_x_out_rustc4TX99l_kernel32_dll_imports_lib\x00"
         data = b"_out_rustcAbCdEf_kernel32_dll_imports_lib is a string the crate returns"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "lib.a"
-            path.write_bytes(self.archive(("", imported), ("kernel32.dllh.o", imported), ("api.o", data)))
+            path.write_bytes(ar(("", imported), ("kernel32.dllh.o", imported), ("api.o", data)))
             package.fix_import_names(path)
-            members = package.ar_members(path)
+            members = package.ar_members(path.read_bytes())
             self.assertEqual(members["kernel32.dllh.o"][0], imported.replace(b"4TX99l", b"000000"))
             self.assertEqual(members["api.o"][0], data)
 
@@ -758,9 +763,9 @@ class ImportNames(unittest.TestCase):
         drv = b"_head_D__a_x_out_rustcwN6OqG_winspool_drv_imports_lib\x00"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "lib.a"
-            path.write_bytes(self.archive(("", exe + drv), ("nt.exes12.o", exe), ("ws.drvh.o", drv)))
+            path.write_bytes(ar(("", exe + drv), ("nt.exes12.o", exe), ("ws.drvh.o", drv)))
             package.fix_import_names(path)
-            members = package.ar_members(path)
+            members = package.ar_members(path.read_bytes())
             self.assertEqual(members["nt.exes12.o"][0], exe.replace(b"ffeyij", b"000000"))
             self.assertEqual(members["ws.drvh.o"][0], drv.replace(b"wN6OqG", b"000000"))
 

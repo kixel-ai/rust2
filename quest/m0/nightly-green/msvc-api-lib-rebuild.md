@@ -17,11 +17,13 @@ c/api-fixture-0.0.0-x86_64-pc-windows-msvc.zip
 - Only `api.lib` differed: the archive's other members, the `x86_64-pc-windows-gnu` build, and every other target's packages matched.
 - The same job passed on 2026-12-05 through 2026-12-09 and on 2026-12-11, so the difference is intermittent, and one sample does not say how often.
 
-Steps:
+The ZIP diagnostic now reports differing COFF members, including long names. The original run's staged API files are available with `gh run download 48667211300 -p "api-fixture-api-*"`. Use that run's checkout with them: the fixture has changed since, and its runtime was then under `ffi/runtime/std`.
+
+Remaining steps:
 
 - On a Windows MSVC host, repeat the job's two builds (`bindings.yml`'s `build` job with `reproduce: true`: the second from a copy of the source one directory deeper) until `api.lib` differs, keeping both.
 - Compare the two archives member by member and section by section (`llvm-ar`, `llvm-objdump`, `dumpbin`) to name what differs: a member's order, a timestamp or path the linker or `rustc` embeds, or codegen that depends on scheduling.
-- Fix that source (as the build already does for paths with its remaps), and extend `package.py same` to name the differing member of a `.lib` inside a ZIP, as `ar_diff` does for a `.a`, so the next mismatch explains itself.
+- Fix that source (as the build already does for paths with its remaps).
 - Validate by repeating the two builds as many times as the reproduction took to show the difference, with none.
 
 ## Hosts

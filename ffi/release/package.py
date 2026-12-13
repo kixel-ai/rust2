@@ -2688,8 +2688,14 @@ def zip_diff(one, two):
     with zipfile.ZipFile(one) as a, zipfile.ZipFile(two) as b:
         entries = lambda z: {i.filename: (hashlib.sha256(z.read(i)).hexdigest(), i.date_time, i.external_attr) for i in z.infolist()}  # noqa: E731
         left, right = entries(a), entries(b)
-    return [f"  {name}: {left.get(name)} against {right.get(name)}"
-            for name in sorted(left.keys() | right.keys()) if left.get(name) != right.get(name)]
+        lines = []
+        for name in sorted(left.keys() | right.keys()):
+            if left.get(name) == right.get(name):
+                continue
+            lines.append(f"  {name}: {left.get(name)} against {right.get(name)}")
+            if name.endswith(".lib") and name in left and name in right:
+                lines += ["  " + line for line in ar_diff(a.read(name), b.read(name))]
+        return lines
 
 
 def ar_entries(data, label="the archive"):
@@ -2711,18 +2717,21 @@ def ar_entries(data, label="the archive"):
             start += length
         elif name.startswith("/") and name[1:].isdigit():
             first = int(name[1:])
-            name = long_names[first:long_names.index(b"\n", first)].decode("utf-8", "replace").rstrip("/")
+            # COFF terminates long names with NUL, GNU with slash and newline.
+            end_name = re.compile(rb"[\0\n]").search(long_names, first)
+            if not end_name:
+                raise SystemExit(f"{label} has an unterminated archive name at {first}")
+            name = long_names[first:end_name.start()].decode("utf-8", "replace").rstrip("/")
         else:
             name = name.rstrip("/") or "/"
         entries.append((name, (date, uid, gid, mode), start, end))
     return entries
 
 
-def ar_members(path):
+def ar_members(data):
     """An archive's members as `{name: (content, time, owner, group, mode)}`."""
-    data = Path(path).read_bytes()
     members = {}
-    for name, fields, start, end in ar_entries(data, path):
+    for name, fields, start, end in ar_entries(data):
         # A name twice, as an archive may hold, is told apart by its place.
         while name in members:
             name += "'"
@@ -2762,10 +2771,7 @@ def tar_diff(one, two):
         digest = lambda m: (hashlib.sha256(m[0]).hexdigest(), *m[1:]) if m and isinstance(m[0], bytes) else m  # noqa: E731
         lines.append(f"  {name}: {digest(a)} against {digest(b)}")
         if name.endswith(".a") and a and b:
-            with tempfile.TemporaryDirectory() as tmp:
-                for index, content in enumerate((a[0], b[0])):
-                    (Path(tmp) / f"{index}.a").write_bytes(content)
-                lines += ["  " + line for line in ar_diff(Path(tmp) / "0.a", Path(tmp) / "1.a")]
+            lines += ["  " + line for line in ar_diff(a[0], b[0])]
     return lines
 
 
@@ -2788,7 +2794,7 @@ def same(first, second):
         if name.endswith(".whl"):
             problems += zip_diff(one, two)
         elif name.endswith(".a"):
-            problems += ar_diff(one, two)
+            problems += ar_diff(one.read_bytes(), two.read_bytes())
         elif name.endswith((".tar.gz", ".tgz")):
             problems += tar_diff(one, two)
         elif name.endswith((".zip", ".aar", ".jar")):
