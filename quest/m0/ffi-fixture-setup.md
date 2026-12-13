@@ -20,8 +20,8 @@ again after editing the exporter. Keep nextest's slow threshold unchanged.
 Decided 2026-12-13 (maintainer, /quest-run): start only after [ffi-surface-setup](/quest/m0/ffi-surface-setup.md) lands its shared export step, then build on it rather than redo it. A pre-start advisor also found three gaps this quest now covers:
 
 - `shapes::build()` in [shapes.rs](/ffi/tests/fixtures/shapes.rs) repeats `api()`'s monolithic setup, so the seven `shapes::gate` tests wait on the Python extension and the Kotlin/C glue together. Split it into the same reusable steps.
-- `api_kotlin` runs the `returns` example in `examples_dir()` without `--features doubled`, while `api()` runs its examples with it. Each run flips Cargo's feature fingerprint and recompiles the fixtures. Run every example under one feature set.
-- Route every caller that needs only the export (such as `transcript()`, `web()`, `node_dir()` and `two_exports_share_std`) to the shared export step. Take upstream `Tests::once` locks before downstream ones, and keep every shared `Step` behind a `Tests::once` lock.
+- `api_kotlin` runs the `returns` example in `examples_dir()` without `--features doubled`, while `api()` runs its examples with it and Kotlin loads the library built with `doubled` (`API_CARGO`). Run every example under that one feature set so native outputs match the library under test. Measure whether the mismatch also forces recompiles before claiming a speedup from it.
+- Route every caller that needs only the export (such as `transcript()`, `web()`, `node_dir()` and `two_exports_share_std`) to the shared export step. Keep every shared `Step` behind a `Tests::once` lock, and keep today's nesting, in which a downstream step's init calls its upstream steps and no upstream init calls a downstream one.
 
 ## Required
 
