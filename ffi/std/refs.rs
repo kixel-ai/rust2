@@ -931,7 +931,9 @@ fn unbound(lends: &[Lend]) -> Cow<'_, [Lend]> {
 		seen.push(lend);
 		match lender(lend) {
 			Lender::Through(node) => match node.read(|| lend.stands()) {
-				Some((parents, on)) if on & ITSELF != 0 => parents.into_iter().flatten().for_each(|lend| walk.push(lend)),
+				Some((parents, on)) if on & ITSELF != 0 => {
+					parents.into_iter().flatten().for_each(|lend| walk.push(lend))
+				}
 				// One moved on fails its use, as before.
 				_ => flat.push(lend),
 			},
