@@ -161,7 +161,7 @@ impl Cache {
 	}
 
 	/// The layout lock protects these paths until drain, so even opening the outputs
-	/// can wait for descriptor capacity without stalling dependent units.
+	/// can wait for a transfer slot without stalling dependent units.
 	pub fn upload(&self, submission: Submission) {
 		let Some(client) = &self.client else {
 			return;

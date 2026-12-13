@@ -268,14 +268,11 @@ pub fn compile(
 		}
 		args.extend(["-L".into(), dir]);
 	}
-	// Restricting remapping to debuginfo still leaves the original checkout in rmeta.
-	// Keep an explicit caller policy intact and pin any remaining literal paths on publication.
+	// rustc hashes every remap for incremental reuse, even an unused host prefix.
 	let flags = &platform.rustflags;
 	if !flags.iter().any(|f| f.starts_with("--remap-path-")) {
-		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(&workspace.root)?)]);
-	}
-	if let Some(mounts) = mounts {
-		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(mounts.cwd())?)]);
+		let root = mounts.map_or(workspace.root.as_path(), vango_cache::Mounts::cwd);
+		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(root)?)]);
 	}
 	args.extend_from_slice(flags);
 	// After the rustflags, whose own `-C linker` the trampoline runs in their place.
@@ -582,6 +579,7 @@ pub fn doctest(
 	unit: &Unit,
 	deps: &[DepView],
 	test_args: &[String],
+	mounts: Option<&vango_cache::Mounts>,
 ) -> Result<Invocation> {
 	let package = session.workspace.package(&unit.package);
 	let dir = package.manifest_path.parent().context("manifest has no directory")?;
@@ -593,9 +591,9 @@ pub fn doctest(
 		"--test".into(),
 		source_path(session, unit)?,
 		"--test-run-directory".into(),
-		utf8(dir)?.to_owned(),
+		utf8(&mounts.map_or_else(|| dir.to_owned(), |m| m.guest(dir)))?.to_owned(),
 	];
-	args.extend(target_args(layouts, unit.kind, platform, None)?);
+	args.extend(target_args(layouts, unit.kind, platform, mounts)?);
 	if is_proc_macro(package) {
 		args.extend([
 			"--crate-type".into(),
@@ -645,6 +643,9 @@ pub fn doctest(
 	}
 	if let Ok(flags) = std::env::var("RUSTDOCFLAGS") {
 		args.extend(flags.split_whitespace().map(String::from));
+	}
+	if let Some(mounts) = mounts {
+		mount_env(&mut env, mounts)?;
 	}
 	for arg in test_args {
 		args.extend(["--test-args".into(), arg.clone()]);

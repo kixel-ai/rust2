@@ -21,11 +21,21 @@ use crate::{
 	restore::Source,
 };
 
-/// An output's bytes, held open from measurement through upload.
+#[derive(Clone, Copy)]
+enum Lifetime {
+	Locked,
+	Detached,
+}
+
+enum FileSource {
+	Path(PathBuf),
+	Open(tokio::fs::File),
+}
+
 enum Upload {
 	Bytes(Vec<u8>),
 	/// A file and the modification time it had when measured, which an in-place rewrite moves later.
-	File(tokio::fs::File, Option<std::time::SystemTime>),
+	File(FileSource, Option<std::time::SystemTime>),
 }
 
 /// A commit the daemon has accepted and counts as in flight, with every output already open, so the
@@ -215,39 +225,23 @@ impl Client {
 		}
 	}
 
-	/// Stream and atomically publish a completed action.
+	/// Stream one file at a time. The caller must protect the outputs until publication finishes.
 	pub async fn commit(&self, submission: Submission) -> Result<CommitOutcome> {
-		// A seed can contain hundreds of objects. Reserve the whole offer atomically
-		// before opening any file, leaving half the soft limit for compilers and lookups.
-		// A larger offer gets the pool to itself. Detached producers using begin directly
-		// must be able to hold an accepted offer while starting another.
-		#[cfg(unix)]
-		let _files = {
-			use rustix::process::{Resource, getrlimit};
-			use std::sync::LazyLock;
-			use tokio::sync::Semaphore;
-			static BUDGET: LazyLock<(Semaphore, u32)> = LazyLock::new(|| {
-				let limit = getrlimit(Resource::Nofile).current.unwrap_or(u64::MAX);
-				let count = (limit / 2).clamp(1, (Semaphore::MAX_PERMITS.min(u32::MAX as usize)) as u64) as u32;
-				(Semaphore::new(count as usize), count)
-			});
-			let (pool, limit) = &*BUDGET;
-			let files = submission
-				.outputs
-				.iter()
-				.filter(|o| matches!(o.payload, Payload::File(_)))
-				.count();
-			let needed = (files + 1).min(*limit as usize) as u32;
-			pool.acquire_many(needed).await.expect("file budget stays open")
-		};
-		self.begin(submission).await?.finish().await
+		// More simultaneous transfers than the daemon has streaming buffers only queue work.
+		static TRANSFERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(crate::daemon::BUFFERS_PER_SOCKET);
+		let _transfer = TRANSFERS.acquire().await.expect("transfer pool stays open");
+		self.offer(submission, Lifetime::Locked).await?.finish().await
 	}
 
 	/// Open a completed action's outputs and have the daemon accept its offer, leaving the upload to
 	/// `Commit::finish`.
 	pub async fn begin(&self, submission: Submission) -> Result<Commit> {
+		self.offer(submission, Lifetime::Detached).await
+	}
+
+	async fn offer(&self, submission: Submission, lifetime: Lifetime) -> Result<Commit> {
 		let local_only = submission.local_only;
-		let (offer, payloads) = prepare(submission).await?;
+		let (offer, payloads) = prepare(submission, lifetime).await?;
 		let mut stream = self
 			.request(Request::Commit {
 				local_only,
@@ -325,11 +319,15 @@ impl Producer {
 	/// Publish the result and observed inputs for this producer's invocation. After the claim lapses,
 	/// this commits the result as `Client::commit` does.
 	pub async fn publish(self, submission: Submission) -> Result<CommitOutcome> {
-		self.begin(submission).await?.finish().await
+		self.offer(submission, Lifetime::Locked).await?.finish().await
 	}
 
 	/// `publish`, leaving the upload to `Commit::finish`. Waiters stay parked until it finishes.
-	pub async fn begin(mut self, submission: Submission) -> Result<Commit> {
+	pub async fn begin(self, submission: Submission) -> Result<Commit> {
+		self.offer(submission, Lifetime::Detached).await
+	}
+
+	async fn offer(mut self, submission: Submission, lifetime: Lifetime) -> Result<Commit> {
 		if submission.local_only {
 			return Err(Error::Invalid("claims publish shared results"));
 		}
@@ -341,7 +339,7 @@ impl Producer {
 		{
 			return Err(Error::Invalid("claimed invocation must publish its observed inputs"));
 		}
-		let (offer, payloads) = prepare(submission).await?;
+		let (offer, payloads) = prepare(submission, lifetime).await?;
 		let claimed = match send(&mut self.stream, &offer).await {
 			Ok(()) => ready(&mut self.stream).await,
 			Err(error) => Err(error),
@@ -453,15 +451,24 @@ async fn ready(stream: &mut Stream) -> Result<()> {
 	}
 }
 
-async fn prepare(submission: Submission) -> Result<(Offer, Vec<(u64, Upload)>)> {
+async fn prepare(submission: Submission, lifetime: Lifetime) -> Result<(Offer, Vec<(u64, Upload)>)> {
 	let mut outputs = Vec::with_capacity(submission.outputs.len());
 	let mut payloads = Vec::with_capacity(submission.outputs.len());
 	for output in submission.outputs {
 		let (size, mode, upload) = match output.payload {
 			Payload::Bytes { data, mode } => (data.len() as u64, mode, Upload::Bytes(data)),
 			Payload::File(path) => {
-				let file = tokio::fs::File::open(path).await?;
-				let metadata = file.metadata().await?;
+				let (file, metadata) = match lifetime {
+					Lifetime::Locked => {
+						let metadata = tokio::fs::metadata(&path).await?;
+						(FileSource::Path(path), metadata)
+					}
+					Lifetime::Detached => {
+						let file = tokio::fs::File::open(path).await?;
+						let metadata = file.metadata().await?;
+						(FileSource::Open(file), metadata)
+					}
+				};
 				if !metadata.is_file() {
 					return Err(Error::Invalid("output payload must be a regular file"));
 				}
@@ -513,7 +520,11 @@ async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<Com
 					write_whole(stream, chunk).await?;
 				}
 			}
-			Upload::File(mut file, modified) => {
+			Upload::File(source, modified) => {
+				let mut file = match source {
+					FileSource::Path(path) => tokio::fs::File::open(path).await?,
+					FileSource::Open(file) => file,
+				};
 				let mut remaining = size;
 				while remaining > 0 {
 					let count = remaining.min(buffer.len() as u64) as usize;

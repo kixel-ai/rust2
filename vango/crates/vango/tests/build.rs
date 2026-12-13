@@ -1333,6 +1333,15 @@ fn paths() {
 		let table: Vec<serde_json::Value> =
 			serde_json::from_slice(&fs::read(h.root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
 		assert!(!table.is_empty() && table.iter().all(|entry| entry["mounted"] == mounted));
+		if mounted {
+			for entry in table {
+				assert_eq!(entry["mounts"]["/vango/ws"], h.root.to_str().unwrap());
+				assert_eq!(
+					entry["mounts"]["/vango/target"],
+					h.root.join("target/vango").to_str().unwrap()
+				);
+			}
+		}
 		assert_eq!(fs::read(h.root.join("target/vango/tmp/child")).unwrap(), expected);
 		(Harness::counts(&output), log.into_owned())
 	};
@@ -1350,6 +1359,7 @@ fn paths() {
 	.unwrap();
 	let (_, log) = test(&harness, b"input");
 	if mounted {
+		assert!(!log.contains("completely ignoring cache"), "{log}");
 		assert_eq!(
 			log.lines()
 				.filter(|line| line.starts_with("[incremental] session directory:")

@@ -114,11 +114,30 @@ impl std::fmt::Display for Cancelled {
 
 impl std::error::Error for Cancelled {}
 
+/// Whether a canonical cwd preserves the paths requested by this unit.
+pub fn mountable(session: &Session, unit: &Unit) -> bool {
+	let flags = &session.toolchain.platform(unit.kind).rustflags;
+	let rustdoc = (unit.mode == Mode::Doctest).then(|| env::var("RUSTDOCFLAGS").unwrap_or_default());
+	// User remaps and rustc's relative rpaths need the original directory layout.
+	(unit.profile.incremental || matches!(unit.mode, Mode::Test | Mode::Doctest))
+		&& session.workspace.is_local(&unit.package)
+		&& !unit.profile.rpath
+		&& !flags
+			.iter()
+			.map(String::as_str)
+			.chain(rustdoc.as_deref().into_iter().flat_map(str::split_whitespace))
+			.any(|flag| {
+				let option = flag
+					.strip_prefix("-C")
+					.or_else(|| flag.strip_prefix("--codegen="))
+					.unwrap_or(flag);
+				flag.starts_with("--remap-path-") || option.split('=').next() == Some("rpath")
+			})
+}
+
 impl Ctx<'_> {
 	pub fn mounts_for(&self, unit: &Unit) -> Option<&Mounts> {
-		self.mounts
-			.as_ref()
-			.filter(|_| unit.profile.incremental && self.session.workspace.is_local(&unit.package))
+		self.mounts.as_ref().filter(|_| mountable(self.session, unit))
 	}
 
 	/// A job token for a local run, or `Cancelled` once the build has failed.
@@ -202,7 +221,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	let mut toolchain = Hasher::new();
 	field(&mut toolchain, session.toolchain.version.as_bytes());
 	field(&mut toolchain, session.toolchain.sysroot.as_os_str().as_encoded_bytes());
-	let mounts = if session.graph.units.iter().any(|u| u.profile.incremental) {
+	let mounts = if session.graph.units.iter().any(|u| mountable(session, u)) {
 		Mounts::build(&session.workspace.root, &host.root).ok()
 	} else {
 		None
@@ -438,13 +457,17 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		Ambient::Compile
 	};
 	// Keyed by the stock invocation and the driver's contents, so worktrees with their own driver builds share results.
-	let kind = driven.map_or("rustc", |(_, overlay)| overlay.kind());
+	let kind = driven.map_or(
+		if lint.is_some() { "clippy-driver" } else { "rustc" },
+		|(_, overlay)| overlay.kind(),
+	);
 	let ambient = ambient(scope);
-	// The session follows the command across dependency edits. Its own directory is derived
-	// from that command, so add the flag only after hashing it.
+	// Keep one local session per unit, driver and path layout across build-script edits.
+	// Only daemon discovery needs the full invocation without dependency digests.
 	let incremental = if unit.profile.incremental {
 		let seed_invocation = inputs.invocation(kind, &invocation, &ambient, &extra)?;
-		let dir = layout.incremental.join(format!("vango-{seed_invocation}"));
+		let paths = if mounts.is_some() { "mounted" } else { "host" };
+		let dir = layout.incremental.join(format!("vango-{meta}-{kind}-{paths}"));
 		let guest = mounts.map_or_else(|| dir.clone(), |m| m.guest(&dir));
 		invocation
 			.args

@@ -732,3 +732,36 @@ async fn a_local_commit_winning_during_fetch_is_a_local_hit() {
 	assert_eq!(fixture.client(0).counters().await.unwrap().remote_hits, 0);
 	hit.finish(true).await.unwrap();
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn commit_streams_more_files_than_the_descriptor_limit() {
+	use rustix::process::{Resource, getrlimit, setrlimit};
+	// Only lower the limit in a private process, even when run under libtest.
+	if std::env::var_os("VANGO_TEST_LOW_NOFILE").is_none() {
+		let status = std::process::Command::new(std::env::current_exe().unwrap())
+			.arg("commit_streams_more_files_than_the_descriptor_limit")
+			.env("VANGO_TEST_LOW_NOFILE", "1")
+			.status()
+			.unwrap();
+		assert!(status.success());
+		return;
+	}
+	let mut limit = getrlimit(Resource::Nofile);
+	limit.current = Some(64);
+	setrlimit(Resource::Nofile, limit).unwrap();
+	let fixture = serve(1);
+	let file = tempfile::NamedTempFile::new().unwrap();
+	std::fs::write(file.path(), b"object").unwrap();
+	let mut submission = action("many", None);
+	submission.outputs = (0..128)
+		.map(|i| Output {
+			artifact: Artifact::File(format!("{i}.o")),
+			payload: Payload::File(file.path().to_owned()),
+		})
+		.collect();
+	assert_eq!(
+		fixture.client(0).commit(submission).await.unwrap(),
+		CommitOutcome::Stored
+	);
+}

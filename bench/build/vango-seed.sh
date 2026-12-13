@@ -3,6 +3,7 @@
 # packages as the mbx measurement in README.md. Run in the build-bench shell after building
 # vangod and the selected client in release mode. Pass the release directory, then vango or vango-shim.
 set -euo pipefail
+export LC_ALL=C
 bench=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$bench/../.." && pwd)
 release=$(realpath "${1:?pass the release directory holding the client and vangod}")
@@ -69,7 +70,24 @@ for step in cold restored first-edit later-edit; do
             ;;
         later-edit) "$bench/run.sh" edit "$src/$hub" ;;
     esac
-    measure "$step" "${build[@]}"
+    # Hybrid CPUs expose separate PMUs. Scaling each to the full run double counts
+    # time spent on the other core type. Count only the build process tree.
+    before=$(daemon_cpu)
+    sync
+    TIMEFORMAT='%R %U %S'
+    log=$scratch/$step.log
+    counts=$scratch/$step.perf
+    (cd "$src" && { time perf stat --no-scale -x, -e instructions:u -o "$counts" -- "${build[@]}" >"$log" 2>&1; }) 2>"$scratch/time" ||
+        { tail -40 "$log" >&2 && die "$step failed"; }
+    after=$(daemon_cpu)
+    read -r wall user sys <"$scratch/time"
+    awk -F, -v step="$step" -v wall="$wall" -v user="$user" -v sys="$sys" \
+        -v daemon="$((after - before))" -v ticks="$ticks" '
+        $3 ~ /instructions/ && $1 ~ /^[0-9]+$/ { total += $1 }
+        END {
+            if (!total) exit 1
+            printf "| %s | %.0f | %.2f | %.2f | %.2f |\n", step, total/1e9, user+sys, daemon/ticks, wall
+        }' "$counts" | tee -a "$report"
     "$release/vangod" flush
     "$release/vangod" stats
     [[ $step != restored ]] || continue

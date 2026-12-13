@@ -39,15 +39,22 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 			Mode::Doctest => {
 				eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
 				let deps = views(session, outputs, unit);
-				let invocation = rustc::doctest(session, &outputs.layouts, unit, &deps, args)?;
+				let mounts = outputs
+					.mounts
+					.as_ref()
+					.filter(|_| crate::exec::mountable(session, unit));
+				let invocation = rustc::doctest(session, &outputs.layouts, unit, &deps, args, mounts)?;
 				let mut command = Command::new(&invocation.program);
 				command
 					.args(&invocation.args)
 					.envs(&invocation.env)
 					.current_dir(&invocation.cwd);
 				command.env_remove("VANGO_SUMMARY_DIR");
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps, None)?);
-				command.status()?
+				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
+				match mounts {
+					Some(mounts) => mounts.status(command, &invocation.cwd)?,
+					None => command.status()?,
+				}
 			}
 			_ => {
 				let launch = outputs
@@ -78,7 +85,6 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 				);
 				let deps = views(session, outputs, unit);
 				let mounts = outputs.mounts.as_ref().filter(|_| launch.mounted);
-				let dir = package.manifest_path.parent().context("manifest has no directory")?;
 				let mut env = rustc::runtime_env(session, package, unit, &deps)?;
 				if let Some(mounts) = mounts {
 					rustc::mount_env(&mut env, mounts)?;
@@ -91,8 +97,8 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 				command.env_remove("VANGO_SUMMARY_DIR");
 				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
 				match mounts {
-					Some(mounts) => mounts.status(command, dir),
-					None => command.current_dir(dir).status(),
+					Some(mounts) => mounts.status(command, package_dir),
+					None => command.current_dir(package_dir).status(),
 				}
 				.with_context(|| format!("running {}", exe.display()))?
 			}

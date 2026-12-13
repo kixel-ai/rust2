@@ -42,7 +42,7 @@ const CLAIMS_PER_SOCKET: usize = 256;
 /// Buffer permits per socket. A request over `SMALL`, a lookup, an input set, or an output read takes one
 /// before the daemon reads or fetches its data, which is at most about two copies of a 1 MiB message, and
 /// releases it once sent.
-const BUFFERS_PER_SOCKET: usize = 4;
+pub(crate) const BUFFERS_PER_SOCKET: usize = 4;
 /// The least an upload must move per `IDLE`, however large it is.
 const PROGRESS: u64 = 1024 * 1024;
 
