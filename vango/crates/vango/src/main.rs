@@ -196,9 +196,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
 		}
 		Command::Metadata { manifest_path } => {
 			let cwd = env::current_dir()?;
-			// The configuration refuses tables that would change where packages come from.
-			Config::load(&cwd)?;
-			let workspace = Workspace::load(manifest_path.as_deref(), &cwd)?;
+			// The configuration says where packages come from, and refuses tables vango cannot honor.
+			let config = Config::load(&cwd)?;
+			let workspace = Workspace::load(manifest_path.as_deref(), &cwd, &config.sources)?;
 			println!("{}", serde_json::to_string(&workspace.metadata())?);
 			Ok(ExitCode::SUCCESS)
 		}
@@ -214,7 +214,7 @@ fn build(common: Common, command: UnitCommand) -> Result<ExitCode> {
 fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let cwd = env::current_dir()?;
 	let config = Config::load(&cwd)?;
-	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd)?;
+	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd, &config.sources)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
 	let requested = if common.release {
 		Some("release")
