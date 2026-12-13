@@ -1801,6 +1801,18 @@ fn mapping<'tcx>(
 					Box::new(Expr::rs("Err", vec![from_value])),
 				));
 			}
+			// A slice of `N` elements is copied into an array of them, which `T: Copy` lets std make.
+			if let (ty::Array(_, n), ty::Ref(_, slice, _)) = (to.kind(), from.kind())
+				&& slice.is_slice()
+			{
+				let n = n.try_to_target_usize(tcx)?;
+				let copy = b.t.array_copy_fn(to, span);
+				let mut values = args;
+				return Some(Expr::rs(
+					"sliceTryToArray",
+					vec![values.pop()?, Expr::lit(n.to_string()), copy],
+				));
+			}
 			// A slice of `N` elements is the reference to the array of them it lends, where it holds them.
 			if let (ty::Ref(_, array, _), ty::Ref(_, slice, _)) = (to.kind(), from.kind())
 				&& let ty::Array(_, n) = array.kind()

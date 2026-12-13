@@ -42,12 +42,16 @@ Move the host transcript out of `emit()`. Give export, `glue-python`, `glue` (`k
 `glue-web` and host and WASI reference transcripts independent `TESTS.once` steps per crate.
 Web skips the host transcript, Python extension and Kotlin/C library. Python skips the Kotlin/C build.
 
+Decided 2026-12-13 (maintainer, /quest-run): `api_kotlin` runs the `returns` example in
+`examples_dir()` without `--features doubled`, while `api()` runs its examples with it and Kotlin
+loads the library built with `doubled` (`API_CARGO`). Run every example under that one feature set
+so native outputs match the library under test. Measure whether the mismatch also forces recompiles
+before claiming a speedup from it. Keep every shared `Step` behind a `Tests::once` lock, and keep
+today's nesting, in which a downstream step's init calls its upstream steps and no upstream init
+calls a downstream one.
+
 Measure cold and warm `just ffi test`, isolated bindings and `shapes::gate::*` before and
 after the split and after an exporter edit. Separate shared waits from test work. Verify isolated
 runs from empty scratch, the full suite and nightly shapes against native Rust. Check that
 fixture edits invalidate affected references and `api_surface` alone builds no consumers and
 still detects a changed declaration. Keep nextest's slow threshold unchanged.
-
-## Required
-
-- [Export the api fixture for surface checks](/quest/m0/ffi-surface-setup.md) - supplies the shared `api_export()` step

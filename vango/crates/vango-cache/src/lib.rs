@@ -12,6 +12,7 @@ mod protocol;
 mod remote;
 mod restore;
 mod store;
+pub mod telemetry;
 mod tool;
 mod trace;
 
@@ -27,8 +28,8 @@ pub use ipc::Endpoint;
 #[cfg(target_os = "linux")]
 pub use ipc::{Role, SystemSocket};
 pub use model::{
-	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Gc, Health, InputSet, Mode, Namespace, Observation,
-	Output, Payload, RemoteStatus, Stats, Status, Submission, Uploads,
+	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Counters, Gc, Health, InputSet, Mode, Namespace,
+	Observation, Output, Payload, RemoteStatus, Source, Stats, Status, Submission, Uploads,
 };
 pub use mounts::Mounts;
 pub use process::wait;
@@ -74,8 +75,8 @@ pub enum Error {
 	Invalid(&'static str),
 	#[error("cache request refused: {0}")]
 	Refused(String),
-	/// The daemon's store work pool, or the socket's buffers, staging share, or claim cap, is full.
-	/// Compile locally.
+	/// The daemon's store work pool, or the socket's buffers, staging share, claim cap, or upload cap, is
+	/// full. A lookup compiles locally, and a refused upload is not cached.
 	#[error("cache daemon is busy")]
 	Busy,
 	/// An upload referenced a blob by digest that its namespace does not hold. Resend it whole.

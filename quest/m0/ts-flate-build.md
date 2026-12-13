@@ -14,6 +14,3 @@ binding inside nextest. Measure those steps separately, move the build to prepar
 and verify the cold and warm paths through the full and focused interop runs. Check mbx
 reuse too. It reported unmapped build outputs under `nightly/ts/flate/target/rust2-ffi`.
 
-## Required
-
-- [Separate the focused interop check](/quest/m0/ts-decouple-ffi-ci.md) - prepare the module only where the interop test runs

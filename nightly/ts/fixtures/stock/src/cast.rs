@@ -4,11 +4,7 @@
 
 /// The input's `N`-byte chunks.
 fn chunks<const N: usize>(data: &[u8]) -> impl Iterator<Item = [u8; N]> + '_ {
-	data.chunks_exact(N).map(|c| {
-		let mut chunk = [0; N];
-		chunk.copy_from_slice(c);
-		chunk
-	})
+	data.chunks_exact(N).map(|c| c.try_into().unwrap())
 }
 
 /// Every element's quiet bit set, which keeps each NaN quiet: V8 quiets a signaling one

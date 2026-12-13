@@ -233,7 +233,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		looked.extend(["__read", "__seek", "__io_error"]);
 	}
 	// How a future of a value Kotlin implemented sets what it ended with in Rust's slot.
-	if !abi.outputs.is_empty() {
+	if !abi.futures.is_empty() {
 		helpers.push_str("\t@kotlin.jvm.JvmStatic private fun __set(pollable: Any, slot: Long) = ((pollable as __Pollable).outcome().get() as __Setter).set(slot)\n\n");
 		looked.push("__set");
 	}
@@ -1675,7 +1675,7 @@ impl<'a> Gen<'a> {
 			));
 		}
 		for (stem, output) in &abi.outputs {
-			self.value_future(stem, output);
+			self.slot_output(stem, output);
 		}
 		for i in 0..api.records.len() {
 			self.record(i);
@@ -2985,13 +2985,24 @@ impl<'a> Gen<'a> {
 				_ => args.push(self.lift(ty, c, &format!("p{k}"), true)),
 			}
 		}
+		let outs = &c_params[lent.len()..];
+		let slot = match outs {
+			[Ty::Slot(slot)] => {
+				sig.push('J');
+				kt_params.push("slot: Long".to_string());
+				jvalues.push("jvalue { j: o0 as usize as jlong }".to_string());
+				Some(slot)
+			}
+			_ => None,
+		};
 		sig.push(')');
 		// A `Result` returns whether it is ok, writing its value and its error through the
 		// out pointers after the parameters.
-		let outs = &c_params[lent.len()..];
 		for (k, c) in outs.iter().enumerate() {
 			rust_params.push(format!("o{k}: {}", rust_c(self.abi, c)));
 		}
+		// A slot's setter carries both sides. Only direct results use JNI's exception path.
+		let thrown = thrown.filter(|_| slot.is_none());
 		let c_ok = match (thrown, outs) {
 			(None, _) => c_ret.clone(),
 			(Some(_), [Ty::Out(ok), _]) => (**ok).clone(),
@@ -3055,7 +3066,10 @@ impl<'a> Gen<'a> {
 			None => "o".to_string(),
 		};
 		let result = format!("{call}({})", args.join(", "));
-		let lowered = self.lower_ret(&c_ok, ret, &result);
+		let lowered = match slot {
+			Some(slot) => format!("__output_{} {{ {result} }}.set(slot)", self.bare(slot)),
+			None => self.lower_ret(&c_ok, ret, &result),
+		};
 		let ret_decl = match c_ok {
 			Ty::Void => String::new(),
 			_ => format!(": {ret_native}"),
@@ -3101,12 +3115,9 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// The `_Native` function wrapping a Kotlin future of a value of `output`, whose names'
-	/// stem is `stem`, as one Rust polls: it ends with the `__Setter` that sets what it
-	/// returned, or for a `Result`, the error of the exception it threw, in the slot of Rust's
-	/// ready poll, through the setter Rust exports, as a call passes a parameter taken by
-	/// value. Anything else it throws aborts, as does a failed check, naming the setter.
-	fn value_future(&mut self, stem: &str, output: &FutureOutput) {
+	/// Share one set of JNI methods between ready polls and synchronous closures.
+	/// Capture the outcome first so only a producer's exception can become a Result error.
+	fn slot_output(&mut self, stem: &str, output: &FutureOutput) {
 		let abi = self.abi;
 		let on = std::mem::replace(&mut self.on, abi.output_on(output));
 		let kt = self.kt(&output.ok);
@@ -3126,11 +3137,20 @@ impl<'a> Gen<'a> {
 			}
 			_ => format!("\t\t{value}\n\t\t__Setter {{ slot ->\n{}\n\t\t}}", indent_by(&set, 3)),
 		};
+		// Inline so a future can suspend in body(), while a synchronous closure runs
+		// the same conversion immediately, inside its unwinding dispatcher.
+		let name = format!("__output_{}", self.bare(&Abi::output_slot(stem)));
 		let _ = write!(
 			self.natives,
-			"\t/** [body] as a future Rust polls of a value, which ends with how Rust's ready poll sets what it ended with. */\n\tfun {}(body: suspend () -> {kt}): suspend () -> Any? = {{\n{body}\n\t}}\n\n",
-			settable(self.bare(stem))
+			"\tprivate inline fun {name}(body: () -> {kt}): __Setter = kotlin.run {{\n{body}\n\t}}\n\n"
 		);
+		if abi.futures.contains(stem) {
+			let _ = write!(
+				self.natives,
+				"\tfun {}(body: suspend () -> {kt}): suspend () -> Any? = {{ {name} {{ body() }} }}\n\n",
+				settable(self.bare(stem))
+			);
+		}
 		self.on = on;
 	}
 
@@ -4894,7 +4914,7 @@ fn non_zero(int: Int, e: &str) -> String {
 }
 
 /// The `_Native` function wrapping a Kotlin future of a value of the output whose names' stem
-/// is `bare`, unprefixed, as a [`Gen::value_future`] defines it.
+/// is `bare`, unprefixed, as a [`Gen::slot_output`] defines it.
 fn settable(bare: &str) -> String {
 	format!("__settable_{bare}")
 }
@@ -5215,6 +5235,7 @@ pub(crate) fn rust_c(abi: &Abi<'_>, c: &Ty) -> String {
 		Ty::SocketAddr(_) | Ty::IpAddr(_) => format!("crate::{}", rust2_c::glue::rs(c)),
 		Ty::Struct(name) => format!("crate::{name}"),
 		Ty::Handle { .. } => "*const std::ffi::c_void".to_string(),
+		Ty::Slot(slot) => format!("*mut crate::{slot}"),
 		Ty::Out(inner) => format!("*mut {}", rust_c(abi, inner)),
 		other => {
 			let _ = abi;

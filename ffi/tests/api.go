@@ -1789,6 +1789,14 @@ func outputs() {
 	fmt.Printf("chunked %s\n", must(api.Chunked(ctx, func(context.Context) std.Bytes { return std.NewBytes([]byte{255, 0}) })))
 	fmt.Printf("spanned %s\n", must(api.Spanned(ctx, func(context.Context) rt.RangeU32 { return rt.RangeU32{Start: 3, End: 7} })))
 	fmt.Printf("gauged %s\n", must(api.Gauged(ctx, func(context.Context) api.NeedleF32 { return api.NeedleF32{Level: 3.25} })))
+	packet := func(seq uint32) api.Packet { return api.Packet{Seq: seq, Payload: std.NewBytes([]byte("ab"))} }
+	fmt.Printf("packet %d\n", api.CallPacket(func() api.Packet { return packet(1) }))
+	some := api.CallBatch(func(seq uint32) (*api.PacketBatch, error) {
+		return &api.PacketBatch{Packet: packet(seq), Parts: []std.Str{str("a"), str("bc")}, Tail: []uint16{1, 2, 3}}, nil
+	})
+	none := api.CallBatch(func(uint32) (*api.PacketBatch, error) { return nil, nil })
+	failed := api.CallBatch(func(uint32) (*api.PacketBatch, error) { return nil, fmt.Errorf("oops") })
+	fmt.Printf("batch %d %d %d\n", some, none, failed)
 }
 
 // payloads prints what Within and the other functions generic over their input's output
