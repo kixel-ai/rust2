@@ -92,3 +92,44 @@ fn proof_covers_the_rest_of_the_crate() {
 		assert!(result.contains(code), "{result}");
 	}
 }
+
+#[test]
+fn sequences() {
+	differential("sequences", 4);
+}
+
+#[test]
+fn functions() {
+	differential("functions", 2);
+}
+
+#[test]
+fn validates_reified_targets() {
+	for options in [&["check"][..], &["test"], &["test", "--yolo"]] {
+		let result = fixture("reified", options, false);
+		assert!(
+			result.contains("table -> bad") && result.contains("foreign ABI call"),
+			"{result}"
+		);
+	}
+}
+
+fn differential(name: &str, count: usize) {
+	let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("tests/fixture");
+	let exe = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+	assert!(
+		Command::new("rustc")
+			.current_dir(dir)
+			.args(["--edition=2024", "--test", &format!("{name}.rs"), "-o"])
+			.arg(&exe)
+			.status()
+			.unwrap()
+			.success()
+	);
+	let native = Command::new(exe).output().unwrap();
+	assert!(native.status.success());
+	assert!(String::from_utf8_lossy(&native.stdout).contains(&format!("{count} passed")));
+	for options in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
+		assert!(fixture(name, options, true).contains(&format!("pass tests={count}")));
+	}
+}

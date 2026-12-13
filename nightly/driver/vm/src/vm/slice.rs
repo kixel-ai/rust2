@@ -9,11 +9,74 @@ pub(super) enum Operation {
 	First,
 	Chunk(usize),
 	SplitAt(bool),
-	Index,
+	Index(Bounds),
+	Within(Bounds),
 	Copy,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Bounds {
+	Element,
+	Full,
+	Range,
+	From,
+	To,
+	Inclusive,
+	ToInclusive,
+}
+
+impl Bounds {
+	pub(super) fn new<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>) -> Option<Self> {
+		if ty == tcx.types.usize {
+			return Some(Self::Element);
+		}
+		let ty::Adt(adt, _) = *ty.kind() else { return None };
+		if tcx.crate_name(adt.did().krate).as_str() != "core" {
+			return None;
+		}
+		Some(match tcx.item_name(adt.did()).as_str() {
+			"RangeFull" => Self::Full,
+			"Range" => Self::Range,
+			"RangeFrom" => Self::From,
+			"RangeTo" => Self::To,
+			"RangeInclusive" => Self::Inclusive,
+			"RangeToInclusive" => Self::ToInclusive,
+			_ => return None,
+		})
+	}
+}
+
 impl Machine<'_> {
+	fn bounds(&self, kind: Bounds, value: &Value, len: usize) -> Result<std::ops::Range<usize>> {
+		let Value::Fields(fields) = value else {
+			return Err(Failure::InvalidMir);
+		};
+		let field = |i: usize| -> Result<usize> {
+			Ok(self
+				.arena
+				.read(*fields.get(i).ok_or(Failure::InvalidMir)?)?
+				.clone()
+				.bits()? as usize)
+		};
+		let after = |i| field(i)?.checked_add(1).ok_or(Failure::Panic);
+		let range = match kind {
+			Bounds::Full => 0..len,
+			Bounds::Range => field(0)?..field(1)?,
+			Bounds::From => field(0)?..len,
+			Bounds::To => 0..field(0)?,
+			Bounds::Inclusive => {
+				let end = after(1)?;
+				if field(2)? != 0 { end..end } else { field(0)?..end }
+			}
+			Bounds::ToInclusive => 0..after(0)?,
+			Bounds::Element => return Err(Failure::InvalidMir),
+		};
+		if range.start > range.end || range.end > len {
+			return Err(Failure::Panic);
+		}
+		Ok(range)
+	}
+
 	pub(super) fn view(&self, value: &Value) -> Result<Slice> {
 		match value {
 			Value::Slice(slice) => {
@@ -80,30 +143,35 @@ impl Machine<'_> {
 					Ok(pair)
 				}
 			}
-			Operation::Index => match &args[1] {
-				Value::Bits(i) => Ok(Value::Ref(
-					*self.elements(slice)?.get(*i as usize).ok_or(Failure::Panic)?,
-				)),
-				Value::Fields(fields) if fields.len() == 2 => {
-					let start = self.arena.read(fields[0])?.clone().bits()? as usize;
-					let end = self.arena.read(fields[1])?.clone().bits()? as usize;
-					sub(start, end)
-				}
-				_ => Err(Failure::InvalidMir),
-			},
-			Operation::Copy => {
-				let source = self.view(&args[1])?;
-				if source.len != slice.len {
-					return Err(Failure::Panic);
-				}
-				let pairs: Vec<_> = self
+			Operation::Index(Bounds::Element) => Ok(Value::Ref(
+				*self
 					.elements(slice)?
-					.iter()
-					.copied()
-					.zip(self.elements(source)?.iter().copied())
-					.collect();
-				for (target, from) in pairs {
-					let value = self.copy(from)?;
+					.get(args[1].clone().bits()? as usize)
+					.ok_or(Failure::Panic)?,
+			)),
+			Operation::Index(kind) => {
+				let range = self.bounds(kind, &args[1], slice.len)?;
+				sub(range.start, range.end)
+			}
+			Operation::Copy | Operation::Within(_) => {
+				let (source, dest) = if let Operation::Within(kind) = op {
+					let range = self.bounds(kind, &args[1], slice.len)?;
+					let dest = args[2].clone().bits()? as usize;
+					if dest > slice.len - range.len() {
+						return Err(Failure::Panic);
+					}
+					(&self.elements(slice)?[range], dest)
+				} else {
+					let source = self.view(&args[1])?;
+					if source.len != slice.len {
+						return Err(Failure::Panic);
+					}
+					(self.elements(source)?, 0)
+				};
+				let source = source.to_vec();
+				let copies = source.into_iter().map(|at| self.copy(at)).collect::<Result<Vec<_>>>()?;
+				for (i, value) in copies.into_iter().enumerate() {
+					let target = self.elements(slice)?[dest + i];
 					self.arena.replace(target, Some(value))?;
 				}
 				Ok(Value::Fields(Vec::new()))

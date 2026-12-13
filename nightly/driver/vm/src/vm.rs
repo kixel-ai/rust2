@@ -33,7 +33,12 @@ enum Call<'tcx> {
 	ArrayIter,
 	ArrayNext,
 	Unwrap(u32),
-	IsVariant(u32),
+	Invoke {
+		receiver: ty::Ty<'tcx>,
+		target: Option<Instance<'tcx>>,
+		owned: bool,
+	},
+	Indirect,
 	ToBeBytes(usize),
 	FromBeBytes,
 	Extend,
@@ -45,10 +50,14 @@ enum Call<'tcx> {
 	LeadingOnes(u32),
 	RangeNext,
 	Identity,
-	ByteEq,
-	VecIter,
+	SeqEq {
+		ne: Option<Instance<'tcx>>,
+		negate: bool,
+	},
+	SliceIter,
 	SliceNext,
 	ToVec,
+	Concat,
 }
 
 fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::GenericArgs<'tcx>) -> Option<Call<'tcx>> {
@@ -70,26 +79,47 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 		let vec = matches!(owner.kind(),ty::Adt(adt,_) if tcx.is_diagnostic_item(sym::Vec,adt.did()));
 		let range = matches!(owner.kind(),ty::Adt(adt,params) if Some(adt.did()) == tcx.lang_items().range_struct() && matches!(params.type_at(0).kind(),ty::Uint(_)));
 		if tcx.crate_name(tr.krate).as_str() == "core" {
-			let bytes = |ty: ty::Ty<'tcx>| match ty.peel_refs().kind() {
-				ty::Array(t, _) | ty::Slice(t) => *t == tcx.types.u8,
-				ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Vec, adt.did()) => args.type_at(0) == tcx.types.u8,
-				_ => false,
+			let element = |ty: ty::Ty<'tcx>| match *ty.peel_refs().kind() {
+				ty::Array(t, _) | ty::Slice(t) => Some(t),
+				ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Vec, adt.did()) => Some(args.type_at(0)),
+				_ => None,
 			};
-			let by_ref_vec = matches!(owner.kind(),ty::Ref(_,inner,_) if matches!(inner.kind(),ty::Adt(adt,_) if tcx.is_diagnostic_item(sym::Vec,adt.did())));
-			let slice_iter = matches!(owner.kind(),ty::Adt(adt,_) if tcx.crate_name(adt.did().krate).as_str()=="core" && tcx.item_name(adt.did()).as_str()=="Iter" && tcx.def_path_str(adt.did()).contains("slice::"));
-			if tcx.item_name(tr).as_str() == "PartialEq" && name.as_str() == "eq" && args.types().all(bytes) {
-				return Some(Call::ByteEq);
+			let borrowed = matches!(owner.kind(), ty::Ref(_, inner, _) if !inner.is_ref() && element(*inner).is_some());
+			let slice_iter = matches!(owner.kind(),ty::Adt(adt,_) if tcx.crate_name(adt.did().krate).as_str()=="core" && matches!(tcx.item_name(adt.did()).as_str(),"Iter" | "IterMut") && tcx.def_path_str(adt.did()).contains("slice::"));
+			if tcx.is_diagnostic_item(sym::PartialEq, tr)
+				&& matches!(name.as_str(), "eq" | "ne")
+				&& let Some(left) = element(owner)
+				&& let Some(right) = element(args.type_at(1))
+			{
+				// Generic slice equality short-circuits on the first element's `ne`.
+				let ne = if left == tcx.types.u8 && right == tcx.types.u8 {
+					None
+				} else {
+					let method = tcx
+						.associated_items(tr)
+						.in_definition_order()
+						.find(|item| tcx.item_name(item.def_id).as_str() == "ne")?;
+					let params = tcx.mk_args(&[left.into(), right.into()]);
+					Some(Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), method.def_id, params).ok()??)
+				};
+				return Some(Call::SeqEq {
+					ne,
+					negate: name.as_str() == "ne",
+				});
 			}
 			match (tcx.item_name(tr).as_str(), name.as_str()) {
 				("Deref" | "DerefMut", "deref" | "deref_mut") if vec => return Some(Call::Slice),
 				("Index" | "IndexMut", "index" | "index_mut")
 					if vec || matches!(owner.kind(), ty::Slice(_) | ty::Array(..)) =>
 				{
-					return Some(Call::SliceOp(Operation::Index));
+					return Some(Call::SliceOp(Operation::Index(slice::Bounds::new(
+						tcx,
+						args.type_at(1),
+					)?)));
 				}
 				("Ord", "max") if matches!(owner.kind(), ty::Uint(_)) => return Some(Call::Max),
 				("Ord", "min") if matches!(owner.kind(), ty::Uint(_)) => return Some(Call::Min),
-				("IntoIterator", "into_iter") if by_ref_vec => return Some(Call::VecIter),
+				("IntoIterator", "into_iter") if borrowed => return Some(Call::SliceIter),
 				("Iterator", "next") if slice_iter => return Some(Call::SliceNext),
 				("Iterator", "next") if range => return Some(Call::RangeNext),
 				("IntoIterator", "into_iter") if range => return Some(Call::Identity),
@@ -114,6 +144,13 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 			"to_vec" if tcx.type_is_copy_modulo_regions(TypingEnv::fully_monomorphized(), args.type_at(0)) => {
 				return Some(Call::ToVec);
 			}
+			"concat"
+				if matches!(args.type_at(0).kind(), ty::Array(..) | ty::Slice(_) | ty::Ref(..))
+					&& tcx.type_is_copy_modulo_regions(TypingEnv::fully_monomorphized(), args.type_at(1)) =>
+			{
+				return Some(Call::Concat);
+			}
+			"iter" | "iter_mut" => return Some(Call::SliceIter),
 			"len" => Operation::Len,
 			"is_empty" => Operation::Empty,
 			"split_first" => Operation::First,
@@ -121,6 +158,7 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 			"split_at_checked" => Operation::SplitAt(true),
 			"split_first_chunk" => Operation::Chunk(args.consts().next()?.try_to_target_usize(tcx)? as usize),
 			"copy_from_slice" => Operation::Copy,
+			"copy_within" => Operation::Within(slice::Bounds::new(tcx, args.types().last()?)?),
 			_ => return None,
 		}));
 	}
@@ -149,8 +187,6 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 	if tcx.is_diagnostic_item(sym::Result, adt.did()) || tcx.is_diagnostic_item(sym::Option, adt.did()) {
 		return match name.as_str() {
 			"unwrap" | "expect" => Some(Call::Unwrap(u32::from(tcx.is_diagnostic_item(sym::Option, adt.did())))),
-			"is_ok" | "is_none" => Some(Call::IsVariant(0)),
-			"is_err" | "is_some" => Some(Call::IsVariant(1)),
 			_ => None,
 		};
 	}
@@ -168,8 +204,23 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 	}
 }
 
+fn callable<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>) -> Option<Option<Instance<'tcx>>> {
+	let instance = match *ty.kind() {
+		ty::FnPtr(..) => return Some(None),
+		ty::FnDef(id, args) if tcx.fn_sig(id).skip_binder().skip_binder().abi().is_rustic_abi() => {
+			Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), id, args.no_bound_vars()?).ok()??
+		}
+		ty::Closure(id, args) => Instance::new_raw(id, args),
+		_ => return None,
+	};
+	(matches!(instance.def, ty::InstanceKind::Item(_)) && tcx.is_mir_available(instance.def_id()))
+		.then_some(Some(instance))
+}
+
 pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 	let mut graph = Graph::new();
+	let mut pointers = HashMap::new();
+	let mut targets = Vec::new();
 	let mut pending: Vec<_> = tests.iter().map(|t| Instance::mono(tcx, t.id.to_def_id())).collect();
 	let mut parents: HashMap<_, Option<(Instance<'_>, Span)>> = pending.iter().map(|&root| (root, None)).collect();
 	while let Some(instance) = pending.pop() {
@@ -221,7 +272,28 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 			for statement in &data.statements {
 				match &statement.kind {
 					S::Assign(pair) => match &pair.1 {
+						Rvalue::Cast(
+							mir::CastKind::PointerCoercion(
+								ty::adjustment::PointerCoercion::ReifyFnPointer(_)
+								| ty::adjustment::PointerCoercion::ClosureFnPointer(_),
+								_,
+							),
+							op,
+							_,
+						) => {
+							let ty = op.ty(&body, tcx);
+							let Some(Some(target)) = callable(tcx, ty) else {
+								return reject!(statement.source_info.span, format!("unsupported pointer target {ty}"));
+							};
+							enqueue(target, statement.source_info.span);
+							pointers.entry(ty).or_insert_with(|| {
+								let index = targets.len();
+								targets.push((ty, target));
+								index
+							});
+						}
 						Rvalue::Use(..)
+						| Rvalue::RawPtr(mir::RawPtrKind::FakeForPtrMetadata, _)
 						| Rvalue::Ref(..)
 						| Rvalue::CopyForDeref(..)
 						| Rvalue::BinaryOp(..)
@@ -255,6 +327,13 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 			let span = term.source_info.span;
 			match &term.kind {
 				T::Call { func, .. } => {
+					if let ty::FnPtr(_, header) = *func.ty(&body, tcx).kind() {
+						if !header.abi().is_rustic_abi() {
+							return reject!(span, "foreign ABI call");
+						}
+						calls.insert(block, Call::Indirect);
+						continue;
+					}
 					let ty::FnDef(id, signature) = *func.ty(&body, tcx).kind() else {
 						return reject!(span, "indirect call");
 					};
@@ -265,7 +344,23 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 						return reject!(span, "foreign ABI call");
 					}
 					let path = tcx.def_path_str(id);
-					let call = if let Some(shim) = shim(tcx, id, args) {
+					let call = if let Some(tr) = tcx.trait_of_assoc(id)
+						&& tcx.is_fn_trait(tr)
+					{
+						let receiver = args.type_at(0);
+						let target = match callable(tcx, receiver.peel_refs()) {
+							Some(target) => target,
+							None => return reject!(span, format!("unsupported callable {receiver}")),
+						};
+						if let Some(callee) = target {
+							enqueue(callee, span);
+						}
+						Call::Invoke {
+							receiver,
+							target,
+							owned: Some(tr) == tcx.lang_items().fn_once_trait(),
+						}
+					} else if let Some(shim) = shim(tcx, id, args) {
 						shim
 					} else {
 						let Ok(Some(callee)) = Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), id, args)
@@ -278,6 +373,9 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 						enqueue(callee, span);
 						Call::Function(callee)
 					};
+					if let Call::SeqEq { ne: Some(callee), .. } = call {
+						enqueue(callee, span);
+					}
 					calls.insert(block, call);
 				}
 				T::Drop { .. }
@@ -308,6 +406,8 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 	let mut machine = Machine {
 		tcx,
 		graph,
+		pointers,
+		targets,
 		arena: Arena::new(),
 		span: rustc_span::DUMMY_SP,
 	};
@@ -367,6 +467,7 @@ type Result<T> = std::result::Result<T, Failure>;
 
 #[derive(Clone, Debug)]
 enum Value {
+	FnPtr(usize),
 	Bits(u128),
 	Ref(Address),
 	Fields(Vec<Address>),
@@ -380,6 +481,8 @@ enum Value {
 struct Machine<'tcx> {
 	tcx: TyCtxt<'tcx>,
 	graph: Graph<'tcx>,
+	pointers: HashMap<ty::Ty<'tcx>, usize>,
+	targets: Vec<(ty::Ty<'tcx>, Instance<'tcx>)>,
 	arena: Arena<Value>,
 	span: Span,
 }
@@ -473,45 +576,77 @@ impl<'tcx> Machine<'tcx> {
 			Operand::Constant(c) if c.const_.ty().is_unit() || matches!(c.const_.ty().kind(), ty::FnDef(..)) => {
 				Ok(Value::Fields(Vec::new()))
 			}
-			Operand::Constant(c) if c.const_.ty().is_ref() => {
-				let tcx = self.tcx;
-				let env = TypingEnv::fully_monomorphized();
-				let Some(Scalar::Ptr(pointer, _)) = c.const_.try_eval_scalar(tcx, env) else {
-					return Err(Failure::InvalidMir);
-				};
-				let (prov, offset) = pointer.prov_and_relative_offset();
-				let GlobalAlloc::Memory(memory) = tcx.global_alloc(prov.alloc_id()) else {
-					return Err(Failure::InvalidMir);
-				};
-				let ty::Ref(_, inner, _) = *c.const_.ty().kind() else {
-					return Err(Failure::InvalidMir);
-				};
-				if let ty::Array(element, n) = *inner.kind()
-					&& element == tcx.types.u8
-				{
-					let len = n.try_to_target_usize(tcx).ok_or(Failure::InvalidMir)? as usize;
-					let start = offset.bytes_usize();
-					let data = memory
-						.inner()
-						.inspect_with_uninit_and_ptr_outside_interpreter(start..start + len);
-					let array = self.fields(data.iter().map(|&n| Value::Bits(n.into())).collect());
-					return Ok(Value::Ref(self.arena.alloc(Some(array))));
-				}
-				let size = tcx
-					.layout_of(env.as_query_input(inner))
-					.map_err(|_| Failure::InvalidMir)?
-					.size;
-				let Some(Scalar::Int(bits)) = memory.inner().read_scalar(&tcx, alloc_range(offset, size), false).ok()
-				else {
-					return Err(Failure::InvalidMir);
-				};
-				Ok(Value::Ref(self.arena.alloc(Some(Value::Bits(bits.to_bits(size))))))
+			Operand::Constant(c) => {
+				let val = c
+					.const_
+					.eval(self.tcx, TypingEnv::fully_monomorphized(), c.span)
+					.map_err(|_| Failure::InvalidMir)?;
+				self.constant(val, c.const_.ty())
 			}
-			Operand::Constant(c) => c
-				.const_
-				.try_eval_bits(self.tcx, TypingEnv::fully_monomorphized())
-				.map(Value::Bits)
-				.ok_or(Failure::InvalidMir),
+		}
+	}
+
+	fn constant(&mut self, val: mir::ConstValue, ty: ty::Ty<'tcx>) -> Result<Value> {
+		use mir::ConstValue;
+		let tcx = self.tcx;
+		if matches!(ty.kind(), ty::Array(..) | ty::Adt(..) | ty::Tuple(_)) {
+			// Let rustc decode layout, niches and field order for promoted aggregates.
+			let data = tcx
+				.try_destructure_mir_constant_for_user_output(val, ty)
+				.ok_or(Failure::InvalidMir)?;
+			let mut fields = Vec::with_capacity(data.fields.len());
+			for &(value, field_ty) in data.fields {
+				let field = self.constant(value, field_ty)?;
+				fields.push(self.arena.alloc(Some(field)));
+			}
+			return Ok(match (ty.kind(), data.variant) {
+				(ty::Adt(adt, _), Some(variant)) if adt.is_enum() => Value::Enum(variant, fields),
+				_ => Value::Fields(fields),
+			});
+		}
+		if let ConstValue::Slice { .. } = val
+			&& matches!(ty.peel_refs().kind(), ty::Str | ty::Slice(_))
+		{
+			let bytes = val
+				.try_get_slice_bytes_for_diagnostics(tcx)
+				.ok_or(Failure::InvalidMir)?;
+			let array = self.fields(bytes.iter().map(|&n| Value::Bits(n.into())).collect());
+			let at = self.arena.alloc(Some(array));
+			return Ok(Value::Slice(self.arena.slice(at, 0, bytes.len())?));
+		}
+		let layout = tcx
+			.layout_of(TypingEnv::fully_monomorphized().as_query_input(ty))
+			.map_err(|_| Failure::InvalidMir)?;
+		if layout.is_zst() {
+			return Ok(Value::Fields(Vec::new()));
+		}
+		let scalar = match val {
+			ConstValue::Scalar(scalar) => scalar,
+			ConstValue::Indirect { alloc_id, offset } if layout.size.bytes() <= 16 => {
+				let GlobalAlloc::Memory(memory) = tcx.global_alloc(alloc_id) else {
+					return Err(Failure::InvalidMir);
+				};
+				memory
+					.inner()
+					.read_scalar(&tcx, alloc_range(offset, layout.size), ty.is_ref())
+					.map_err(|_| Failure::InvalidMir)?
+			}
+			_ => return Err(Failure::InvalidMir),
+		};
+		match (scalar, *ty.kind()) {
+			(Scalar::Ptr(ptr, _), ty::Ref(_, inner, _)) => {
+				let (prov, offset) = ptr.prov_and_relative_offset();
+				let value = self.constant(
+					ConstValue::Indirect {
+						alloc_id: prov.alloc_id(),
+						offset,
+					},
+					inner,
+				)?;
+				Ok(Value::Ref(self.arena.alloc(Some(value))))
+			}
+			(Scalar::Int(bits), _) => Ok(Value::Bits(bits.to_bits(layout.size))),
+			_ => Err(Failure::InvalidMir),
 		}
 	}
 
@@ -522,7 +657,19 @@ impl<'tcx> Machine<'tcx> {
 	fn rvalue(&mut self, locals: &[Address], rv: &Rvalue<'tcx>, body: &Body<'tcx>) -> Result<Value> {
 		match rv {
 			Rvalue::Use(op, _) => self.operand(locals, op),
-			Rvalue::Ref(_, _, p) => {
+			Rvalue::Cast(
+				mir::CastKind::PointerCoercion(
+					ty::adjustment::PointerCoercion::ReifyFnPointer(_)
+					| ty::adjustment::PointerCoercion::ClosureFnPointer(_),
+					_,
+				),
+				op,
+				_,
+			) => {
+				self.operand(locals, op)?;
+				Ok(Value::FnPtr(self.pointers[&op.ty(body, self.tcx)]))
+			}
+			Rvalue::Ref(_, _, p) | Rvalue::RawPtr(mir::RawPtrKind::FakeForPtrMetadata, p) => {
 				if let Some((base, ProjectionElem::Deref)) = p.as_ref().last_projection()
 					&& let Value::Slice(slice) = self.arena.read(self.place(locals, base.to_place(self.tcx))?)?
 				{
@@ -683,6 +830,7 @@ impl<'tcx> Machine<'tcx> {
 				for (i, field) in fields.into_iter().enumerate() {
 					let field_ty = match *ty.kind() {
 						ty::Tuple(types) => types[i],
+						ty::Closure(_, args) => args.as_closure().upvar_tys()[i],
 						ty::Adt(adt, args) if adt.is_struct() => self.tcx.normalize_erasing_regions(
 							TypingEnv::fully_monomorphized(),
 							adt.non_enum_variant().fields[rustc_abi::FieldIdx::from_usize(i)].ty(self.tcx, args),
@@ -727,6 +875,57 @@ impl<'tcx> Machine<'tcx> {
 			_ => (),
 		}
 		Ok(())
+	}
+
+	fn indirect(&mut self, pointer: Value, args: Vec<Value>) -> Result<Value> {
+		let Value::FnPtr(index) = pointer else {
+			return Err(Failure::InvalidMir);
+		};
+		let (ty, target) = self.targets[index];
+		self.invoke(ty, Some(target), true, Value::Fields(Vec::new()), args)
+	}
+
+	fn invoke(
+		&mut self,
+		receiver: ty::Ty<'tcx>,
+		target: Option<Instance<'tcx>>,
+		owned: bool,
+		mut env: Value,
+		mut args: Vec<Value>,
+	) -> Result<Value> {
+		let mut ty = receiver;
+		let mut borrowed = !owned;
+		while let ty::Ref(_, inner, _) = *ty.kind() {
+			if borrowed {
+				let Value::Ref(at) = env else {
+					return Err(Failure::InvalidMir);
+				};
+				env = self.arena.read(at)?.clone();
+			}
+			borrowed = true;
+			ty = inner;
+		}
+		let Some(target) = target else {
+			if borrowed {
+				let Value::Ref(at) = env else {
+					return Err(Failure::InvalidMir);
+				};
+				env = self.arena.read(at)?.clone();
+			}
+			return self.indirect(env, args);
+		};
+		if let ty::Closure(_, params) = *ty.kind() {
+			if !borrowed && params.as_closure().kind() != ty::ClosureKind::FnOnce {
+				let at = self.arena.alloc(Some(env));
+				args.insert(0, Value::Ref(at));
+				let result = self.call(target, args)?;
+				self.drop_place(at, ty)?;
+				self.arena.end(at)?;
+				return Ok(result);
+			}
+			args.insert(0, env);
+		}
+		self.call(target, args)
 	}
 
 	fn call(&mut self, instance: Instance<'tcx>, args: Vec<Value>) -> Result<Value> {
@@ -799,7 +998,7 @@ impl<'tcx> Machine<'tcx> {
 						Call::Panic => return Err(Failure::Panic),
 						Call::VecNew => Value::Vector(Vec::new()),
 						Call::SliceOp(op) => self.slice_op(op, &args)?,
-						Call::VecIter => Value::SliceIter(self.view(&args[0])?),
+						Call::SliceIter => Value::SliceIter(self.view(&args[0])?),
 						Call::SliceNext => {
 							let [Value::Ref(at)] = args.as_slice() else {
 								return Err(Failure::InvalidMir);
@@ -819,20 +1018,36 @@ impl<'tcx> Machine<'tcx> {
 								Value::Enum(VariantIdx::from_usize(0), vec![])
 							}
 						}
-						Call::ByteEq => {
-							let left = self.elements(self.view(&args[0])?)?;
-							let right = self.elements(self.view(&args[1])?)?;
-							let mut equal = left.len() == right.len();
-							for (&a, &b) in left.iter().zip(right) {
-								if self.arena.read(a)?.clone().bits()? != self.arena.read(b)?.clone().bits()? {
-									equal = false;
-									break;
+						Call::SeqEq { ne, negate } => {
+							let left = self.view(&args[0])?;
+							let right = self.view(&args[1])?;
+							let mut equal = left.len == right.len;
+							if equal {
+								for i in 0..left.len {
+									let a = self.elements(left)?[i];
+									let b = self.elements(right)?[i];
+									let differs = if let Some(callee) = ne {
+										self.call(callee, vec![Value::Ref(a), Value::Ref(b)])?.bits()? != 0
+									} else {
+										self.arena.read(a)?.clone().bits()? != self.arena.read(b)?.clone().bits()?
+									};
+									if differs {
+										equal = false;
+										break;
+									}
 								}
 							}
-							Value::Bits(equal.into())
+							Value::Bits((equal != negate).into())
 						}
-						Call::ToVec => {
-							let source = self.elements(self.view(&args[0])?)?.to_vec();
+						Call::ToVec | Call::Concat => {
+							let mut source = self.elements(self.view(&args[0])?)?.to_vec();
+							if matches!(call, Call::Concat) {
+								let mut result = Vec::new();
+								for part in source {
+									result.extend_from_slice(self.elements(self.view(&Value::Ref(part))?)?);
+								}
+								source = result;
+							}
 							let mut values = Vec::with_capacity(source.len());
 							for field in source {
 								let value = self.copy(field)?;
@@ -895,14 +1110,25 @@ impl<'tcx> Machine<'tcx> {
 								next.into_iter().collect(),
 							)
 						}
-						Call::IsVariant(index) => {
-							let [Value::Ref(at)] = args.as_slice() else {
+						Call::Invoke {
+							receiver,
+							target,
+							owned,
+						} => {
+							let mut values = args.into_iter();
+							let env = values.next().ok_or(Failure::InvalidMir)?;
+							let Some(Value::Fields(tuple)) = values.next() else {
 								return Err(Failure::InvalidMir);
 							};
-							let Value::Enum(variant, _) = self.arena.read(*at)? else {
-								return Err(Failure::InvalidMir);
-							};
-							Value::Bits((variant.as_u32() == index).into())
+							let args = tuple
+								.into_iter()
+								.map(|at| self.arena.end(at)?.ok_or(Failure::InvalidMir))
+								.collect::<Result<Vec<_>>>()?;
+							self.invoke(receiver, target, owned, env, args)?
+						}
+						Call::Indirect => {
+							let pointer = self.operand(&locals, func)?;
+							self.indirect(pointer, args)?
 						}
 						Call::Unwrap(index) => {
 							let Some(Value::Enum(variant, fields)) = args.into_iter().next() else {
