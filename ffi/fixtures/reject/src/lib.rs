@@ -1845,3 +1845,23 @@ pub fn static_lone() -> &'static Lone {
 pub fn first_homebound<'a>(a: &'a Homebound, _b: &Homebound) -> &'a Homebound {
 	a
 }
+
+/// A thread-bound Copy handle.
+#[derive(Clone, Copy, Default)]
+pub struct Stamp(std::marker::PhantomData<*const ()>);
+
+/// An ordinary record that cannot cross threads.
+#[derive(Default)]
+pub struct Stamped {
+	pub stamp: Stamp,
+}
+
+/// Refused even for a lent closure.
+pub fn make_stamp(make: impl Fn() -> Stamped + Send) {
+	let _ = make();
+}
+
+/// A kept closure cannot hide the same record in its result.
+pub fn try_stamp(make: impl Fn() -> Result<Option<Stamped>, String> + 'static) {
+	let _ = make();
+}

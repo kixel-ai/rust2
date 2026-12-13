@@ -1499,6 +1499,14 @@ int outputs() {
 	hook::print("chunked ", api::chunked(counted<bytes>(nullptr, 1, {255, 0})).get(), "\n");
 	hook::print("spanned ", api::spanned(counted<api::range_u32>(nullptr, 2, api::range_u32{3, 7})).get(), "\n");
 	hook::print("gauged ", api::gauged(counted<api::Needle_f32>(nullptr, 2, api::Needle_f32{3.25f})).get(), "\n");
+	std::printf("packet %zu\n", api::call_packet([] { return api::Packet{1, api::buf("ab")}; }));
+	using batch = api::result<std::optional<api::PacketBatch>, std::string>;
+	auto some = api::call_batch([](std::uint32_t seq) {
+		return batch::ok(api::PacketBatch{{seq, api::buf("ab")}, {api::buf("a"), api::buf("bc")}, {1, 2, 3}});
+	});
+	auto none = api::call_batch([](std::uint32_t) { return batch::ok(std::nullopt); });
+	auto failed = api::call_batch([](std::uint32_t) { return batch::err("oops"); });
+	std::printf("batch %zu %zu %zu\n", some, none, failed);
 	return 0;
 }
 
