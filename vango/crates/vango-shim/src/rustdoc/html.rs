@@ -1,10 +1,21 @@
 //! Each invocation owns its staging directory. Only publication into Cargo's doc tree is serialized.
-use std::{fs, io, path::Path, process::Command};
+use std::{
+	collections::{BTreeMap, HashMap},
+	ffi::OsStr,
+	fs, io,
+	path::Path,
+	process::Command,
+};
+
+use serde_json::Value;
 
 use crate::{
 	compile::write_atomic,
 	rustc::{Call, Unit},
 };
+
+/// Rustdoc releases whose private merge-part format and finalize behavior `repair` matches.
+const RELEASES: &[&str] = &["1.98.1"];
 
 pub struct Html(pub tempfile::TempDir);
 
@@ -44,17 +55,7 @@ impl Html {
 			.unwrap_or_default()
 			.split_whitespace()
 			.nth(1);
-		if !version.status.success()
-			|| !release.is_some_and(|v| v.split('.').count() == 3 && v.split('.').all(|n| n.parse::<u32>().is_ok()))
-		{
-			return Ok(None);
-		}
-		let help = Command::new(call.compiler()).arg("--help").output()?;
-		let help = String::from_utf8_lossy(&help.stdout);
-		if !["--merge none|shared|finalize", "--parts-out-dir", "--include-parts-dir"]
-			.iter()
-			.all(|flag| help.contains(flag))
-		{
+		if !version.status.success() || !release.is_some_and(|release| RELEASES.contains(&release)) {
 			return Ok(None);
 		}
 		let stage = tempfile::tempdir_in(state)?;
@@ -102,36 +103,114 @@ impl Html {
 		}
 		fs::create_dir_all(&parts)?;
 		// cargo clean --doc removes the crate trees but leaves sibling directories.
+		let mut crates = BTreeMap::new();
 		for entry in fs::read_dir(&parts)? {
 			let path = entry?.path();
 			if path.extension().is_some_and(|ext| ext == "json")
 				&& let Some(stem) = path.file_stem()
-				&& !dest.join(stem).join("index.html").is_file()
 			{
-				fs::remove_file(path)?;
+				if dest.join(stem).join("index.html").is_file() {
+					crates.insert(stem.to_owned(), fs::read(&path)?);
+				} else {
+					fs::remove_file(path)?;
+				}
 			}
 		}
 		let stage = self.0.path();
+		let part = fs::read(stage.join(".parts").join(format!("{}.json", unit.stem)))?;
+		crates.insert(unit.stem.as_str().into(), part);
+		let repaired = crates
+			.values()
+			.map(|bytes| serde_json::from_slice(bytes).ok())
+			.collect::<Option<Vec<Value>>>()
+			.and_then(|mut parts| repair(&mut parts).map(|()| parts));
+		let Some(repaired) = repaired else {
+			eprintln!("vango-shim: using stock rustdoc for documentation parts in an unrecognized format");
+			return Ok(false);
+		};
 		for name in [&unit.stem, "help.html", "settings.html"] {
 			copy(&stage.join(name), &dest.join(name))?;
 		}
 		if stage.join("src").exists() {
 			copy(&stage.join("src"), &dest.join("src"))?;
 		}
-		let name = format!("{}.json", unit.stem);
-		write_atomic(&parts.join(&name), &fs::read(stage.join(".parts").join(name))?)?;
-		let status = Command::new(call.compiler())
+		write_atomic(
+			&parts.join(format!("{}.json", unit.stem)),
+			&crates[OsStr::new(&unit.stem)],
+		)?;
+		// Finalize unions parts in argument order, so each sits alone in a directory listed in name order.
+		let finalize = tempfile::tempdir()?;
+		let mut command = Command::new(call.compiler());
+		command
 			.env("RUSTC_BOOTSTRAP", "1")
-			.args(["-Zunstable-options", "--merge=finalize", "--include-parts-dir"])
-			.arg(parts)
-			.arg("-o")
-			.arg(dest)
-			.status()?;
+			.args(["-Zunstable-options", "--merge=finalize"]);
+		for (name, part) in crates.keys().zip(repaired) {
+			let dir = finalize.path().join(name);
+			fs::create_dir(&dir)?;
+			fs::write(dir.join(name).with_extension("json"), serde_json::to_vec(&part)?)?;
+			command.arg("--include-parts-dir").arg(dir);
+		}
+		let status = command.arg("-o").arg(dest).status()?;
 		if !status.success() {
 			return Err(io::Error::other(format!("rustdoc finalize: {status}")));
 		}
 		Ok(true)
 	}
+}
+
+/// Rustdoc 1.98.1's finalize maps each part's path IDs into the combined index but copies `trait_parent`
+/// unchanged ([`SerializedSearchIndex::union`]), so this rewrites each to the combined ID the union
+/// assigns. A part in any other shape returns `None`.
+///
+/// [`SerializedSearchIndex::union`]: https://github.com/rust-lang/rust/blob/1.98.1/src/librustdoc/html/render/search_index.rs#L449-L464
+fn repair(parts: &mut [Value]) -> Option<()> {
+	// The union deduplicates paths by item type and full path, keeping the first row.
+	let mut paths = HashMap::<(u64, String, String), usize>::new();
+	let mut offset = 0;
+	for part in parts {
+		if part.get("version")? != "V2" {
+			return None;
+		}
+		let index = part.get_mut("search_index")?.as_object_mut()?;
+		let names = index.get("names")?.as_array()?;
+		let path_data = index.get("path_data")?.as_array()?;
+		if path_data.len() != names.len() {
+			return None;
+		}
+		let mut combined = Vec::with_capacity(names.len());
+		for (id, (name, path)) in names.iter().zip(path_data).enumerate() {
+			combined.push(match path {
+				Value::Null => None,
+				Value::Array(path) if (2..=3).contains(&path.len()) => {
+					let key = (
+						path[0].as_u64()?,
+						path[1].as_str()?.to_owned(),
+						name.as_str()?.to_owned(),
+					);
+					Some(*paths.entry(key).or_insert(offset + id))
+				}
+				_ => return None,
+			});
+		}
+		let entries = index.get_mut("entry_data")?.as_array_mut()?;
+		if entries.len() != combined.len() {
+			return None;
+		}
+		for entry in entries {
+			let fields = match entry {
+				Value::Null => continue,
+				Value::Array(fields) if (8..=9).contains(&fields.len()) => fields,
+				_ => return None,
+			};
+			// Rows serialize an optional ID as ID + 1, with 0 for none.
+			if let Some(local) = fields[5].as_u64()?.checked_sub(1) {
+				let global = (*combined.get(usize::try_from(local).ok()?)?)?;
+				fields[5] = Value::from(global + 1);
+			}
+		}
+		offset += combined.len();
+	}
+	Some(())
 }
 
 /// Stock rustdoc leaves no part. Finalizing without it would remove a fresh crate from search.
@@ -168,3 +247,6 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
 		write_atomic(to, &fs::read(from)?)
 	}
 }
+
+#[cfg(test)]
+mod test;
