@@ -5,9 +5,11 @@ loading the bank reuses its copy under `-Z share-generics`.
 Usage: python3 -I mono_bank.py <census dir> <workspace packages file> <cargo tree file> <bank dir>
 writes <bank dir>/src/lib.rs and <bank dir>/Cargo.toml's dependencies, and prints the candidate count. The tree
 file is `cargo tree -e normal --prefix none -f "{lib}|{p}|{f}"` of the build the bank serves: the bank depends
-only on crates in it with one version each, and with that build's features, so it adds no crate or feature to it. `prune` then drops each
-line rustc rejects:
-python3 -I mono_bank.py prune <lib.rs> <cargo JSON messages>.
+only on crates in it with one version each, and with that build's features, so it adds no crate or feature to it.
+`prune` then drops each line rustc rejects, and each dependency no line still names:
+python3 -I mono_bank.py prune <lib.rs> <cargo JSON messages>
+and `blast` sizes what a lockfile bump rebuilds with and without the bank:
+python3 -I mono_bank.py blast <bank Cargo.toml> <member|lib lines>
 """
 
 import collections
@@ -63,8 +65,9 @@ def expression(name):
 
 
 def prune(source, messages):
-    """Drop each line of the bank source that a rustc error in cargo's JSON messages points at; fail if an
-    error points at none, since no pruning could then converge."""
+    """Drop each line of the bank source that a rustc error in cargo's JSON messages points at, then each
+    dependency of the bank's Cargo.toml no surviving line names; fail if an error points outside the bank or no
+    error points at a line, since no pruning could then converge."""
     bad = set()
     for line in open(messages):
         try:
@@ -78,17 +81,43 @@ def prune(source, messages):
         if not lines and diagnostic["spans"]:
             sys.exit(f"an error outside the bank: {diagnostic['rendered']}")
         bad |= lines
+    if not bad:
+        sys.exit("no rustc error points at a bank line")
     with open(source) as f:
         text = f.readlines()
     kept = [line for number, line in enumerate(text, 1) if number not in bad]
     with open(source, "w") as f:
         f.writelines(kept)
+    used = set(SEGMENT.findall("".join(kept)))
+    manifest = os.path.join(os.path.dirname(os.path.dirname(source)), "Cargo.toml")
+    with open(manifest) as f:
+        head, _, deps = f.read().partition("[dependencies]\n")
+    deps = [line for line in deps.splitlines(keepends=True) if line.split(" = ", 1)[0] in used]
+    with open(manifest, "w") as f:
+        f.write(head + "[dependencies]\n" + "".join(deps))
     print(len(text) - len(kept))
+
+
+def blast(manifest, members):
+    """Print the bank's dependency count, the members loading it, and how many of those members' builds a
+    lockfile bump of each dependency rebuilds today on average (the bank makes it every member), and for how
+    many dependencies that is a single member. <members> holds `member|lib` lines of each loading member's
+    normal dependency graph."""
+    with open(manifest) as f:
+        deps = [line.split(" = ", 1)[0] for line in f.read().partition("[dependencies]\n")[2].splitlines() if line]
+    graphs = collections.defaultdict(set)
+    for line in open(members):
+        member, _, lib = line.rstrip("\n").partition("|")
+        graphs[member].add(lib)
+    counts = [sum(dep in graph for graph in graphs.values()) for dep in deps]
+    print(len(deps), len(graphs), round(sum(counts) / len(counts), 1), counts.count(1))
 
 
 def main():
     if sys.argv[1] == "prune":
         return prune(*sys.argv[2:])
+    if sys.argv[1] == "blast":
+        return blast(*sys.argv[2:])
     census, packages, tree, bank = sys.argv[1:]
     workspace = set(open(packages).read().split())
     crates = tree_crates(tree)
@@ -102,7 +131,8 @@ def main():
             name, _, cgus = line[len("MONO_ITEM fn ") :].rstrip("\n").rpartition(" @@ ")
             if "[Internal]" in cgus:
                 continue
-            starts = set(START.findall(name)) - PRIMITIVES
+            # A shim's ` - shim(Some(T))` suffix names no crate; filter on the item it belongs to.
+            starts = set(START.findall(name.partition(" - shim(")[0])) - PRIMITIVES
             if starts and not BLOCK.search(name) and starts <= SYSROOT | crates.keys():
                 copies[name] += 1
     used = set()

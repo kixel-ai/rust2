@@ -1,5 +1,6 @@
 # shellcheck shell=bash disable=SC2154
-# Shared by vango.sh and proc-macros.sh, which source it after setting $bench, $release, and $ticks.
+# Shared by vango.sh, vango-seed.sh, vango-opt.sh, proc-macros.sh, and mono-bank.sh, which source it after
+# setting $bench, $release, and $ticks.
 # measure reads $scratch, $src, and $report, and start appends to the caller's daemons array.
 
 die() {

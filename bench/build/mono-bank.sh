@@ -25,6 +25,13 @@ fi
 # shellcheck source=bench/build/vango-lib.sh
 source "$bench/vango-lib.sh"
 
+# Each name becomes a directory run_corpus deletes, so only a known corpus passes.
+corpora=("$@")
+((${#corpora[@]})) || corpora=(moq rust2)
+for name in "${corpora[@]}"; do
+    [[ $name == moq || $name == rust2 ]] || die "unknown corpus '$name'; expected moq or rust2"
+done
+
 # Cargo's own environment, as an outer cargo or cache shim set it, would change what either tool builds.
 while IFS= read -r name; do
     unset "$name"
@@ -67,7 +74,6 @@ corpus() {
             hub=vango/crates/vango-cache/src/lib.rs
             bank=vango/crates/mono-bank
             ;;
-        *) die "unknown corpus $1" ;;
     esac
 }
 
@@ -82,9 +88,11 @@ census() {
 }
 
 # Generates the bank in $scratch/bank, makes every workspace library and library-less binary in the build's
-# graph load it (but those below), and prunes the lines rustc rejects in that build and the test build.
+# graph load it (but those below), prunes the lines rustc rejects in that build and the test build, and records
+# each loading member's normal dependency graph, without the bank, in $scratch/members.txt.
 make_bank() {
     local dir=$scratch/bank package path round
+    : >"$scratch/members.txt"
     cp -a "$scratch/default" "$dir"
     (cd "$dir" && cargo metadata --locked --format-version 1 --no-deps) | jq -r '.packages[].name' >"$scratch/workspace.txt"
     (cd "$dir" && cargo tree --locked -e normal --prefix none -f '{lib}|{p}|{f}' "${build[@]}") | sort -u >"$scratch/tree.txt"
@@ -101,6 +109,12 @@ make_bank() {
         read -r package _ path <<<"$package"
         [[ $path == "(/"* ]] || continue
         jq -e --arg p "$package" 'index($p) == null' <<<"$skip" >/dev/null || continue
+        path=${path#(}
+        path=${path%)}
+        # By manifest, since a registry crate can share a member's name (moq's qmux).
+        (cd "$scratch/default" && cargo tree --locked --offline -e normal --prefix none -f '{lib}' \
+            --manifest-path "$scratch/default${path#"$dir"}/Cargo.toml") |
+            sed -e 's/ (\*)$//' -e '/^$/d' -e "s/^/$package|/" >>"$scratch/members.txt"
         (cd "$dir" && cargo add -q --offline --path "$bank" -p "$package")
         # The library's root, else every binary's, since a binary-only package loads no library.
         (cd "$dir" && cargo metadata --offline --format-version 1 --no-deps) |
@@ -213,6 +227,10 @@ run_corpus() {
         # The bank's source opens with three lines of attributes and `extern crate alloc`.
         echo "Bank: ${counts[0]} candidate instances, ${counts[1]} nameable by path, $((counts[2] - 3)) kept."
         echo
+        read -r deps members average single < <(python3 -I "$bench/mono_bank.py" blast "$scratch/bank/$bank/Cargo.toml" "$scratch/members.txt")
+        echo "Lockfile: the bank depends on $deps crates, so a bump of any rebuilds all $members members loading it;" \
+            "without it, a bump of one rebuilds $average of them on average, and 1 for $single of them."
+        echo
         echo "| run | instructions (G) | CPU-s | daemon CPU-s | wall s | actions |"
         echo "| --- | ---: | ---: | ---: | ---: | --- |"
     } >"$report"
@@ -221,15 +239,13 @@ run_corpus() {
     arm bank bank ""
     arm share-control default ""
     for pid in "${daemons[@]}"; do
-        kill "$pid"
+        kill "$pid" 2>/dev/null || true
     done
     wait 2>/dev/null || true
     daemons=()
 }
 
 trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
-corpora=("$@")
-((${#corpora[@]})) || corpora=(moq rust2)
 for name in "${corpora[@]}"; do
     run_corpus "$name"
 done
