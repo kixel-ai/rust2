@@ -44,6 +44,9 @@ func BumpBoth(a *Tally, b *Tally) (uint32, error)
 func BumpEither(first *Local, second *Local) (uint32, error)
 func Bumped(n *uint32, f func() p_std.Scalar) p_std.Scalar
 func ByteLen(ctx context.Context, bytes p_std.Bytes) (uint, error)
+func CallBatch(make_ func(uint32) (*PacketBatch, error)) uint
+func CallPacket(make_ func() Packet) uint
+func CallParcel(make_ func() Parcel) uint64
 func Capacities22(a *Batch2, b *Batch2) (uint, error)
 func Capacities24(a *Batch2, b *Batch) (uint, error)
 func Capacities42(a *Batch, b *Batch2) (uint, error)
@@ -1759,6 +1762,11 @@ type Packet struct {
 }
 func NextPacket(packet Packet) Packet
 func (self *Packet) Advance()
+type PacketBatch struct {
+	Packet Packet
+	Parts  []p_std.Str
+	Tail   []uint16
+}
 type PadU16 struct {
 	Handle_ *p_rt.Handle_
 }

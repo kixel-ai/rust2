@@ -953,8 +953,7 @@ pub enum Type {
 pub struct Closure {
 	/// Each value it takes, which Rust lends for the call: a value or a borrowed object.
 	pub params: Vec<Type>,
-	/// What it returns, or for a `Result`, its value: a value or a `String`, which the
-	/// foreign side hands Rust.
+	/// The owned return or success value, handed to Rust through a slot for ordinary records.
 	pub ok: Type,
 	/// The error of a `Result` it returns: a `String`.
 	pub err: Option<Type>,
@@ -963,7 +962,7 @@ pub struct Closure {
 	pub kept: bool,
 }
 
-/// A [`Type::ValueFuture`]'s output: what its ready poll sets.
+/// What a foreign future's ready poll or a record-returning closure sets in a slot.
 #[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
 pub struct FutureOutput {
 	/// What it produces, or for a `Result`, its value: a value the foreign side hands Rust

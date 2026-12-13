@@ -3,12 +3,12 @@
 ## Goal
 
 Ideas and additive stretch goals that no consumer needs before earlier milestones ship, each kept as a quest so its blockers, design, and evidence are not lost:
-- [rust2-ts](/nightly/ts/README.md) and the work it requires ([dom-boundary-bench](/quest/m4/wasm/dom-boundary-bench.md), [ts-simplify](/quest/m4/ts-simplify/README.md), [ts-release](/quest/m4/ts-release/README.md), [ts-model](/quest/m4/ts-model/README.md), [web-types](/quest/m4/web-types/README.md), [ts-configless](/quest/m4/ts-configless.md), [ts-slice-try-into-array](/quest/m4/ts-slice-try-into-array.md), [ts-tsrs](/quest/m4/ts-tsrs.md), [ts-fma-allowance](/quest/m4/ts-fma-allowance.md)), deprioritized so `moq` ships in browsers with `rust2-wasm` first.
+- [rust2-ts](/nightly/ts/README.md) and the work it requires ([dom-boundary-bench](/quest/m4/wasm/dom-boundary-bench.md), [ts-simplify](/quest/m4/ts-simplify/README.md), [ts-release](/quest/m4/ts-release/README.md), [ts-model](/quest/m4/ts-model/README.md), [web-types](/quest/m4/web-types/README.md), [ts-configless](/quest/m4/ts-configless.md), [ts-tsrs](/quest/m4/ts-tsrs.md), [ts-fma-allowance](/quest/m4/ts-fma-allowance.md)), deprioritized so `moq` ships in browsers with `rust2-wasm` first.
 - [The rustc fork ledger](/quest/m4/fork.md).
 
 ## Plan
 
-Decided with the maintainer on 2026-10-25 (amended 2026-12-12): m4 holds long-term research and additive stretch goals, and opens only when the work before it leaves room or new evidence revives an idea. On 2026-12-12, all `rust2-ts` feature work (and the benchmark/`web-types` tracks gating or gated on it) moved here so `moq` ships on `rust2-wasm` first while [ts-decouple-ffi-ci](/quest/m0/ts-decouple-ffi-ci.md) stays in `m0` so FFI/WASM PRs stop paying for full `rust2-ts` CI. Keeping existing `rust2-ts` tests green in `just ci` and [nightly-bump](/quest/m0/nightly-bump.md) remains in `m0`.
+Decided with the maintainer on 2026-10-25 (amended 2026-12-12): m4 holds long-term research and additive stretch goals, and opens only when the work before it leaves room or new evidence revives an idea. On 2026-12-12, all `rust2-ts` feature work (and the benchmark/`web-types` tracks gating or gated on it) moved here so `moq` ships on `rust2-wasm` first. Keeping existing `rust2-ts` tests green in `just ci` and [nightly-bump](/quest/m0/nightly-bump.md) remains in `m0`.
 
 Standing `rust2-ts` policy (decided 2026-11-07, updated 2026-12-04):
 - `rust2-ts` targets browsers (correctness, then speed, then tree-shaken minified size; solid `@rust2/std` boundary types). Native JS runtimes (Node, Bun, Deno) use `rust2-ffi`'s Node-API addon and serve only as V8/JSC proxies for browser measurements.
