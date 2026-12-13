@@ -24,6 +24,8 @@ name: rust2-std
 # re-run that cancelled run, which publishes its own commit. `@rust2/std`, which the exporter
 # compiles, builds in a job apart from the one holding the release identity, so no build script
 # or proc macro can mint it.
+# It publishes rust2-ts's DEFLATE runtime, `@rust2/ts-flate`, the same way, at
+# nightly/ts/flate's version if npm lacks it.
 on:
   push:
     branches: [release]
@@ -201,6 +203,103 @@ jobs:
             npm publish --provenance --access public "${flags[@]}" "${tarballs[0]}"
           else
             echo "$(jq -r .name "$STD/npm/package.json") is published already"
+          fi
+
+  # rust2-ts's DEFLATE runtime: `@rust2/ts-flate` on npm, zlib-rs's WASM module and its binding,
+  # rust2-ffi's export of nightly/ts/flate, which a translation reaching flate2's streams imports
+  # (nightly/ts/README.md), at the facade's version. Built as the release builder builds any
+  # crate's web package, against this commit's rust2-std, which release holds as crates.io does,
+  # and packed apart from the job that holds the publishing identity, as `@rust2/std` is. npm
+  # holding the version skips the build: a published version never changes.
+  flate:
+    name: Build @rust2/ts-flate
+    if: github.ref == 'refs/heads/release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.check.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check
+        id: check
+        run: |
+          version=$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["package"]["version"])' nightly/ts/flate/Cargo.toml)
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-all-errors "https://registry.npmjs.org/@rust2%2Fts-flate/$version")
+          case $code in
+            200) state=published ;;
+            404) state=new ;;
+            *) echo "::error::npm answered $code for @rust2/ts-flate $version"; exit 1 ;;
+          esac
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+      # npm packs it.
+      - if: steps.check.outputs.state == 'new'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      # From the nightly workspace's directory, so the runner's rustup installs its toolchain.
+      - name: Exporter
+        if: steps.check.outputs.state == 'new'
+        working-directory: nightly
+        run: cargo build --locked --release --bin rust2-ffi
+      - name: Package
+        if: steps.check.outputs.state == 'new'
+        run: |
+          RUST2_STD=$PWD/ffi/std python3 -I ffi/release/package.py web --manifest-path nightly/ts/flate/Cargo.toml \
+            --scope rust2 --out flate >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.check.outputs.state == 'new'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ts-flate
+          path: flate/*.tgz
+          if-no-files-found: error
+
+  # Publishes the tarball once npm serves the `@rust2/std` it takes as a peer, which the npm job
+  # above publishes in the same run when it is new.
+  flate-npm:
+    name: Publish @rust2/ts-flate
+    needs: [flate, npm]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/release' && needs.flate.result == 'success'
+      && needs.flate.outputs.state == 'new' && needs.npm.result != 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ts-flate
+          path: ${{ runner.temp }}/flate
+      # Trusted publishing needs npm 11.5.1 or later.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Publish
+        env:
+          FLATE: ${{ runner.temp }}/flate
+        run: |
+          shopt -s nullglob
+          tarballs=("$FLATE"/*.tgz)
+          [[ ${#tarballs[@]} == 1 ]] || { echo "::error::expected one tarball, found ${tarballs[*]}"; exit 1; }
+          manifest=$(tar -xzOf "${tarballs[0]}" package/package.json)
+          version=$(jq -r .version <<< "$manifest")
+          range=$(jq -r '.peerDependencies["@rust2/std"]' <<< "$manifest")
+          # A range no version meets prints nothing and exits 0.
+          if ! found=$(npm view "@rust2/std@$range" version 2> /dev/null) || [[ -z "$found" ]]; then
+            echo "::error::npm serves no @rust2/std@$range, which @rust2/ts-flate $version takes as a peer"
+            exit 1
+          fi
+          # A re-run after a publish that reported failure finds it published.
+          if npm view "@rust2/ts-flate@$version" version 2> /dev/null | grep -qxF "$version"; then
+            echo "@rust2/ts-flate $version is published already"
+          else
+            npm publish --provenance --access public "${tarballs[0]}"
           fi
 
   # Kotlin: the classes of the package rust2.std, as ai.kixel:rust2-std on Maven Central, at the

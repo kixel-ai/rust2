@@ -4,7 +4,8 @@
 //! `compress`, and `decompress` map; flate2's errors, `Status`, `Compression`, and flushes
 //! translate from its source, so its errors print as its own do. The rest of the two
 //! types' API, and any other backend, is refused where it is called. A translation that
-//! reaches one is written with the module, which [`crate::config::env::FLATE`] names.
+//! makes one is written with `rs/flate/load.ts`, which loads the module from npm's
+//! `@rust2/ts-flate`.
 
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
@@ -13,7 +14,6 @@ use rustc_span::Span;
 
 use super::body::Body;
 use super::library::Call;
-use crate::config::env;
 use crate::ts::{Expr, Stmt};
 
 /// One of flate2's streams, which JS keeps as `rs/flate.ts`'s class of it.
@@ -107,10 +107,8 @@ pub(crate) fn call<'tcx>(
 	if let Some(why) = backend(tcx, self_ty) {
 		return Some(b.err(span, why));
 	}
-	if name == "new"
-		&& let Err(why) = module(b)
-	{
-		return Some(b.err(span, why));
+	if name == "new" {
+		b.t.program.flate = true;
 	}
 	let mut args = args.into_iter();
 	let mut arg = || args.next().expect("an argument");
@@ -167,31 +165,6 @@ pub(crate) fn call<'tcx>(
 	})
 }
 
-/// Record the WASM module the program's streams run, which the translation is written with,
-/// or why there is none: [`env::FLATE`] names the directory of its binding and `.wasm`. A
-/// census writes no module, so needs none.
-fn module(b: &mut Body<'_, '_, '_>) -> Result<(), String> {
-	if b.t.census || b.t.program.flate.is_some() {
-		return Ok(());
-	}
-	let missing = format!(
-		"flate2's streams run zlib-rs's WASM module, whose directory {}, which the ts justfile's flate recipe builds and prints, names",
-		env::FLATE
-	);
-	let dir = std::env::var_os(env::FLATE)
-		.filter(|dir| !dir.is_empty())
-		.ok_or_else(|| format!("{missing}: it is not set"))?;
-	// Absolute already: the CLI resolved it, as cargo runs this wrapper elsewhere.
-	let dir = std::path::PathBuf::from(dir);
-	for file in ["index.ts", crate::program::FLATE_WASM] {
-		if !dir.join(file).is_file() {
-			return Err(format!("{missing}: {} holds no {file}", dir.display()));
-		}
-	}
-	b.t.program.flate = Some(dir);
-	Ok(())
-}
-
 /// Why flate2's backend, which the field of `stream`, a `Compress` or `Decompress`, holds,
 /// is not zlib-rs's, which the WASM module runs, if it is not.
 fn backend<'tcx>(tcx: TyCtxt<'tcx>, stream: Ty<'tcx>) -> Option<String> {
@@ -237,8 +210,9 @@ fn zlib_rs_version(tcx: TyCtxt<'_>) -> Option<String> {
 	}
 }
 
-/// The zlib-rs version `nightly/ts/flate`'s lockfile pins, which the WASM module is built from.
-fn pinned_zlib_rs() -> &'static str {
+/// The zlib-rs version `nightly/ts/flate`'s lockfile pins, which the WASM module is built from,
+/// and `load()` requires of `@rust2/ts-flate`.
+pub(crate) fn pinned_zlib_rs() -> &'static str {
 	// By line, which strips a Windows checkout's `\r`.
 	let mut lines = include_str!("../../flate/Cargo.lock").lines();
 	lines

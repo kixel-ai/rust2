@@ -507,20 +507,15 @@ fn diff(want: &str, got: &str) -> String {
 /// replayed while `tsc`, the output, the settings it extends, and any `@types` it would find
 /// above the output are unchanged.
 fn typecheck(out: &Path) {
-	// The runtime's settings: strict, and erasable so Node runs it as is. The binding of
-	// flate2's streams' module, which rust2-ffi generates, reads ES2024's string checks.
+	// The runtime's settings: strict, and erasable so Node runs it as is.
 	let runtime = manifest_dir().join("runtime").join("tsconfig.json");
-	let lib = match out.join("rs").join("flate").is_dir() {
-		true => ", \"compilerOptions\": { \"lib\": [\"es2024\", \"esnext.disposable\", \"dom\"] }",
-		false => "",
-	};
 	let config = format!(
-		"{{ \"extends\": {:?}, \"files\": [], \"include\": [\"**/*.ts\"]{lib} }}\n",
+		"{{ \"extends\": {:?}, \"files\": [], \"include\": [\"**/*.ts\"] }}\n",
 		runtime.display().to_string()
 	);
 	step::write(&out.join("tsconfig.json"), config);
 	let mut reads = vec![out.to_path_buf(), runtime];
-	reads.extend(out.ancestors().map(|up| up.join("node_modules").join("@types")));
+	reads.extend(out.ancestors().flat_map(packages));
 	let output = Step {
 		tests: &crate::TESTS,
 		stamp: &beside(out, ".tsc.stamp"),
@@ -533,6 +528,13 @@ fn typecheck(out: &Path) {
 		"tsc rejected the output:\n{}",
 		String::from_utf8_lossy(&output.stdout)
 	);
+}
+
+/// The installed packages a translation in a directory below `dir` resolves: the types and
+/// rust2's own, `@rust2/std` and `@rust2/ts-flate`.
+fn packages(dir: &Path) -> [PathBuf; 2] {
+	let installed = dir.join("node_modules");
+	[installed.join("@types"), installed.join("@rust2")]
 }
 
 /// Packages built by one Cargo invocation. A feature build must have its own invocation:
@@ -744,6 +746,7 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 		.collect();
 	reads.sort();
 	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
+	reads.extend(out.ancestors().flat_map(packages));
 	// The glue's directory, whose other modules it imports.
 	reads.extend(glue.map(|glue| glue.parent().unwrap().to_path_buf()));
 	// One thread: the cases run one at a time, and V8's background compilers and
@@ -2036,50 +2039,67 @@ fn stable_default_toolchain() {
 
 /// flate2's streams, which translation runs as zlib-rs's WASM module, against flate2 over
 /// zlib-rs itself: each call's status, error, consumed and written bytes, buffer, and totals,
-/// and moq-net's per-frame framing, whose compressed bytes compare directly.
+/// and moq-net's per-frame framing, whose compressed bytes compare directly. The translation
+/// takes the module from `@rust2/ts-flate`, installed where its output resolves it, as an app's
+/// would be, and its `load()` refuses a package of another zlib-rs.
 #[test]
 fn flate() {
-	let module = flate_module();
+	flate_package();
 	let wasm = native("flate", None);
 	let out = out_of("flate");
-	let mut cmd = plain("flate", &generated(&out));
-	cmd.env("RUST2_TS_FLATE", module);
-	translate_for(&mut cmd, "flate", &out, &[module], "flate");
+	translate_for(&mut plain("flate", &generated(&out)), "flate", &out, &[], "flate");
 	snapshot("flate", &generated(&out));
 	// A hand-written caller, which loads the module and names the inputs random ones rarely reach.
 	step::copy(&fixture("flate").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
 	compare(&wasm, &out, "caller.ts", 200, None);
-}
 
-/// A translation reaching flate2's streams without the module refuses each stream it makes.
-#[test]
-fn flate_unset() {
-	let out = scratch().join("flate").join("unset");
-	let config = fixture("flate").join("ts.toml");
-	// A build directory of its own, as `flate`'s translation of the package runs beside it.
-	let mut cmd = driver_command("flate", &config, &["--out".as_ref(), out.as_ref()], "unset");
-	let output = driven(cmd.env_remove("RUST2_TS_FLATE"), "flate", &out, &[], true);
-	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(!output.status.success(), "translating without the module succeeded");
+	// The runtime beside a caller of its own, whose loader requires another zlib-rs.
+	let other = scratch().join("flate").join("other");
+	let _ = std::fs::remove_dir_all(&other);
+	step::mirror(&out.join("rs"), &other.join("rs"));
+	step::copy(&out.join("rs.ts"), &other.join("rs.ts"));
+	let load = other.join("rs").join("flate").join("load.ts");
+	let text = std::fs::read_to_string(&load).unwrap();
+	let pin = text
+		.lines()
+		.find(|line| line.starts_with("const zlibRs = "))
+		.expect("the loader names the zlib-rs it requires");
+	std::fs::write(&load, text.replace(pin, "const zlibRs = \"0.0.0\";")).unwrap();
+	std::fs::write(other.join("package.json"), "{ \"type\": \"module\" }\n").unwrap();
+	std::fs::write(
+		other.join("caller.ts"),
+		"import { load } from \"./rs/flate/load.ts\";\n\
+		 await load().then(() => { throw new Error(\"loaded\"); }, (error: Error) => console.log(error.message));\n",
+	)
+	.unwrap();
+	let output = Command::new("node")
+		.arg(other.join("caller.ts"))
+		.output()
+		.expect("running node");
+	let stdout = String::from_utf8_lossy(&output.stdout);
 	assert!(
-		stderr.contains("RUST2_TS_FLATE") && stderr.contains("is not set") && stderr.contains("Compress::new"),
-		"{stderr}"
+		output.status.success(),
+		"{stdout}{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	assert!(
+		stdout.contains("@rust2/ts-flate runs zlib-rs ") && stdout.contains("streams are zlib-rs 0.0.0's"),
+		"{stdout}"
 	);
 }
 
-/// zlib-rs's WASM module and its binding, rust2-ffi's export of `flate/` built for
-/// wasm32-wasip1, as `just ts flate` builds it, once a run: the directory
-/// `RUST2_TS_FLATE` names. Beside it, `@rust2/std`, which the binding imports, installed where
-/// the translation's output resolves it.
-fn flate_module() -> &'static Path {
-	static MODULE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-	TESTS.once(&MODULE, "flate-module", || {
+/// `@rust2/ts-flate`, rust2-ffi's export of `flate/` built for wasm32-wasip1, once a run, as npm
+/// would install it where the translation's output resolves it: the binding's JavaScript and
+/// declarations, its `package.json`, and the module. Beside it, `@rust2/std`, which it imports.
+fn flate_package() {
+	static PACKAGE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+	TESTS.once(&PACKAGE, "flate-package", || {
 		static FFI: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 		let repo = manifest_dir().join("../..");
 		let ffi = TESTS.binary(&FFI, "rust2-ffi", &repo.join("ffi"));
 		let dir = scratch().join("flate");
-		let (export, module, std) = (dir.join("export"), dir.join("module"), dir.join("std"));
+		let (export, std) = (dir.join("export"), dir.join("std"));
 		let facade = manifest_dir().join("flate");
 		let std_crate = repo.join("ffi").join("std");
 		let mut cmd = Command::new(ffi);
@@ -2119,25 +2139,25 @@ fn flate_module() -> &'static Path {
 			.arg(dir.join("target"));
 		let built = step::output(&mut build);
 		step::check(&build, &built);
-		let _ = std::fs::remove_dir_all(&module);
-		std::fs::create_dir_all(&module).unwrap();
+		let scoped = dir.join("node_modules").join("@rust2");
+		let package = scoped.join("ts-flate");
+		let _ = std::fs::remove_dir_all(&package);
+		std::fs::create_dir_all(&package).unwrap();
 		for entry in std::fs::read_dir(export.join("web")).unwrap() {
 			let path = entry.unwrap().path();
 			let name = path.file_name().unwrap().to_string_lossy().into_owned();
-			if name.ends_with(".ts") && !name.ends_with(".d.ts") {
-				step::copy(&path, &module.join(name));
+			if name.ends_with(".js") || name.ends_with(".d.ts") || name == "package.json" {
+				step::copy(&path, &package.join(name));
 			}
 		}
 		step::copy(
-			&dir.join("target/wasm32-wasip1/release/rust2_ts_flate.wasm"),
-			&module.join("rust2_ts_flate.wasm"),
+			&dir.join("target/wasm32-wasip1/release/ts_flate.wasm"),
+			&package.join("ts_flate.wasm"),
 		);
 		let mut std_cmd = Command::new(ffi);
 		std_cmd.arg("--std").arg(&std);
 		let made = step::output(&mut std_cmd);
 		step::check(&std_cmd, &made);
-		let scoped = dir.join("node_modules").join("@rust2");
-		std::fs::create_dir_all(&scoped).unwrap();
 		let link = scoped.join("std");
 		// An earlier run's link: Windows removes a directory's by `remove_dir` alone.
 		if link.symlink_metadata().is_ok() {
@@ -2146,8 +2166,7 @@ fn flate_module() -> &'static Path {
 				.unwrap();
 		}
 		symlink(&std.join("web"), &link);
-		module
-	})
+	});
 }
 
 /// A translation over earlier output retires its stale modules and their maps, and leaves

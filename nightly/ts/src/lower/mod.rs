@@ -9,6 +9,7 @@ mod bind;
 mod bindgen;
 mod bytemuck;
 pub(crate) use bind::check_module;
+pub(crate) use flate::pinned_zlib_rs;
 pub(crate) mod array_slice;
 mod arrayvec;
 mod body;

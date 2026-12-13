@@ -139,28 +139,9 @@ moq checkout="":
     printf '{ "extends": "../../runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }\n' > "$out/tsconfig.json"
     tsc -p "$out"
 
-# Build zlib-rs's WASM module for flate2's streams into target/flate/module, the directory RUST2_TS_FLATE names, with `@rust2/std` beside it in target/flate/std.
+# Pack `@rust2/ts-flate`, zlib-rs's WASM module for flate2's streams, which a translation reaching them imports, into target/flate as std.yml packs it for npm, with `@rust2/std` beside it in target/flate/std.
 flate:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    out=$PWD/target/flate
-    rm -rf "$out/export" "$out/module"
-    # Built and run as ffi/justfile's exporter is: under clippy, so the build is shared, apart
-    # from cargo, without $CARGO, and on Windows with the sysroot's bin, where rustc_driver's DLL
-    # loads, on PATH.
-    unset CARGO
-    {{ if os_family() == "windows" { "export PATH=\"$(cygpath -u \"$(rustc --print sysroot)\")/bin:$PATH\"" } else { "" } }}
-    ffi=$(CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo build --locked --quiet --bin rust2-ffi --manifest-path ../../ffi/Cargo.toml --message-format=json-render-diagnostics | jq --binary -r 'select(.executable != null) | .executable')
-    [ -n "$ffi" ]
-    RUST2_STD=$(cd ../../ffi/std && pwd) "$ffi" --manifest-path flate/Cargo.toml --target wasm32-wasip1 --out "$out/export"
-    cargo build --locked --quiet --release --features web --target wasm32-wasip1 --manifest-path "$out/export/Cargo.toml" --target-dir "$out/target"
-    mkdir -p "$out/module"
-    for file in "$out"/export/web/*.ts; do
-        case "$file" in *.d.ts) ;; *) cp "$file" "$out/module/" ;; esac
-    done
-    cp "$out/target/wasm32-wasip1/release/rust2_ts_flate.wasm" "$out/module/"
-    "$ffi" --std "$out/std"
-    echo "RUST2_TS_FLATE=$out/module"
+    RUST2_STD={{ quote(justfile_directory() / "../../ffi/std") }} python3 -I ../../ffi/release/package.py web --manifest-path {{ flate }} --scope rust2 --out target/flate
 
 # Census what translation refuses in moq-net, its model, and kio into target/census, from the pinned moq revision or a checkout.
 census checkout="":

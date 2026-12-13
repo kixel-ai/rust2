@@ -12,8 +12,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust2-ts-flate"
-version = "0.0.0"
+name = "ts-flate"
+version = "0.1.0"
 dependencies = [
  "flate2",
 ]

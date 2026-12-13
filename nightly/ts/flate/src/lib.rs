@@ -1,10 +1,17 @@
 //! flate2's `Compress` and `Decompress` over zlib-rs, which rust2-ffi exports to WASM for
-//! rust2-ts: a translation that reaches flate2's streams calls these, so it compresses and
-//! inflates with the same backend, byte for byte, as the Rust it came from.
+//! rust2-ts as npm's `@rust2/ts-flate`: a translation that reaches flate2's streams calls
+//! these, so it compresses and inflates with the same backend, byte for byte, as the Rust it
+//! came from.
 //!
 //! Each call copies its input and its output buffer in, and out only the buffer's bytes up
 //! to the last one the call changed, with the stream's totals: zlib-rs may write past what
 //! it reports it produced, which the caller's buffer then holds, as in Rust.
+
+/// The zlib-rs this module runs, as the lockfile beside it pins it: a translation's `load()`
+/// refuses one other than the zlib-rs its Rust was built with.
+pub fn zlib_rs_version() -> String {
+	"0.6.8".into()
+}
 
 /// flate2's `FlushCompress`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

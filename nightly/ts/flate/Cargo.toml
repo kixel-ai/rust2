@@ -1,9 +1,13 @@
+# npm's `@rust2/ts-flate`, which std.yml publishes at this version: a change to what it packs
+# needs the next one.
 [package]
-name = "rust2-ts-flate"
-description = "flate2's zlib-rs streams, which rust2-ffi exports to WASM for translations that reach them"
-version = "0.0.0"
+name = "ts-flate"
+description = "zlib-rs's WASM module behind flate2's streams in rust2-ts's translations"
+version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
+# npm's provenance refuses a package whose repository is not the one publishing it.
+repository = "https://github.com/kixel-ai/rust2"
 publish = false
 
 # Its own workspace and lockfile, which pin the backend every translation's calls run.

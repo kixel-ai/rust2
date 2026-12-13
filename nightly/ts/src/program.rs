@@ -132,9 +132,9 @@ pub(crate) struct Program {
 	pub(crate) checks: Vec<Check>,
 	/// What import bindings avoid.
 	pub(crate) names: Names,
-	/// The zlib-rs WASM module flate2's streams run, the directory of its binding, where a
-	/// translation reaches one, written into `rs/flate/`.
-	pub(crate) flate: Option<PathBuf>,
+	/// Whether the translation makes one of flate2's streams, and so is written with the
+	/// loader of the module they run, [`FLATE_LOAD`].
+	pub(crate) flate: bool,
 }
 
 /// The census import bindings are chosen by: each name a module could declare at its top
@@ -561,11 +561,8 @@ impl Program {
 		for (module, bound) in &self.bound {
 			files.push((module_file(module), format!("{HEADER}\n{}", bound.text)));
 		}
-		let mut binaries = Vec::new();
-		if let Some(dir) = &self.flate {
-			let (texts, wasm) = flate_files(dir)?;
-			files.extend(texts);
-			binaries.push(wasm);
+		if self.flate {
+			files.push((PathBuf::from(FLATE_LOAD), flate_load()));
 		}
 		// Every destination is checked before anything is removed or written, so a refusal
 		// leaves the output as it was.
@@ -576,18 +573,12 @@ impl Program {
 			true => vec![],
 			false => vec![check.with_extension("json"), check],
 		};
-		for file in (files.iter().map(|(file, _)| file))
-			.chain(binaries.iter().map(|(file, _)| file))
-			.chain(&scratch)
-		{
+		for file in files.iter().map(|(file, _)| file).chain(&scratch) {
 			destination(out, file)?;
 		}
 		clean(out)?;
 		for (file, text) in &files {
 			write_file(&out.join(file), text)?;
-		}
-		for (file, bytes) in &binaries {
-			write_file(&out.join(file), bytes)?;
 		}
 		Ok(written)
 	}
@@ -746,45 +737,25 @@ fn regular(path: &Path) -> bool {
 	std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
 }
 
-/// Where flate2's streams' module goes, beside its binding and loader.
-const FLATE_DIR: &str = "rs/flate";
+/// The loader of flate2's streams' module, npm's `@rust2/ts-flate`, which installs it in
+/// `rs/flate.ts`.
+const FLATE_LOAD: &str = "rs/flate/load.ts";
 
-/// The file of the zlib-rs module, as rust2-ffi names the export of `nightly/ts/flate`.
-pub(crate) const FLATE_WASM: &str = "rust2_ts_flate.wasm";
-
-/// The loader of flate2's streams' module, which installs it in `rs/flate.ts`.
-const FLATE_LOAD: &str = include_str!("../runtime/flate/load.ts");
-
-/// A file of text, and one of bytes, by where it goes.
-type Text = (PathBuf, String);
-type Binary = (PathBuf, Vec<u8>);
-
-/// What a translation reaching flate2's streams writes into [`FLATE_DIR`]: each module of
-/// the binding in `dir`, under the header, the loader, and the module.
-fn flate_files(dir: &Path) -> Result<(Vec<Text>, Binary), String> {
-	let into = Path::new(FLATE_DIR);
-	let mut texts = vec![(into.join("load.ts"), format!("{HEADER}\n{FLATE_LOAD}"))];
-	let entries = std::fs::read_dir(dir).map_err(|err| format!("reading {}: {err}", dir.display()))?;
-	for entry in entries {
-		let path = entry.map_err(|err| format!("reading {}: {err}", dir.display()))?.path();
-		let name = path.file_name().expect("a directory's entry");
-		if path.extension().is_some_and(|ext| ext == "ts") && !name.to_string_lossy().ends_with(".d.ts") {
-			let text = std::fs::read_to_string(&path).map_err(|err| format!("reading {}: {err}", path.display()))?;
-			texts.push((into.join(name), format!("{HEADER}\n{text}")));
-		}
-	}
-	let wasm = dir.join(FLATE_WASM);
-	let bytes = std::fs::read(&wasm).map_err(|err| format!("reading {}: {err}", wasm.display()))?;
-	Ok((texts, (into.join(FLATE_WASM), bytes)))
+/// [`FLATE_LOAD`], requiring the zlib-rs the program was built with of the package.
+fn flate_load() -> String {
+	let (before, after) = include_str!("../runtime/flate/load.ts")
+		.split_once(ZLIB_RS)
+		.expect("the loader names the zlib-rs it requires");
+	let pinned = crate::lower::pinned_zlib_rs();
+	format!("{HEADER}\n{before}{pinned}{after}")
 }
 
+/// Where the loader names the zlib-rs it requires.
+const ZLIB_RS: &str = "@ZLIB_RS@";
+
 /// Whether `path` is a module, runtime, or binding file an earlier run wrote: a regular
-/// `.ts` file that starts with the header, or flate2's streams' module beside the loader
-/// that does.
+/// `.ts` file that starts with the header.
 fn generated(path: &Path) -> bool {
-	if path.file_name().is_some_and(|name| name == FLATE_WASM) {
-		return regular(path) && generated(&path.with_file_name("load.ts"));
-	}
 	path.extension().is_some_and(|ext| ext == "ts")
 		&& regular(path)
 		&& std::fs::File::open(path).is_ok_and(|file| {

@@ -9,7 +9,7 @@ with the wasm32-wasip1 export and release build already complete. Keep its curre
 
 In [the differential prebuild PR](https://github.com/kixel-ai/rust2/pull/1710), nextest
 reported `flate` SLOW at 79.7 s after the native differential modules were ready. Its
-separate `flate_module` still builds rust2-ffi, exports the facade, and builds the web
+`flate_package` still builds rust2-ffi, exports the facade, and builds the web
 binding inside nextest. Measure those steps separately, move the build to preparation,
 and verify the cold and warm paths through the full and focused interop runs. Check mbx
 reuse too. It reported unmapped build outputs under `nightly/ts/flate/target/rust2-ffi`.
