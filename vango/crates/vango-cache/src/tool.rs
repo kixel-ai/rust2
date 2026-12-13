@@ -1,4 +1,4 @@
-//! How rustc finds the programs it runs, shared by both build tools so they key the same linker.
+//! How rustc picks and finds its linker, shared by both build tools.
 
 use std::{
 	env,

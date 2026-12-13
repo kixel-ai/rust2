@@ -200,8 +200,9 @@ pub fn linker(session: &Session, kind: CompileKind) -> Result<&Linker> {
 	Ok(platform.resolved.get_or_init(|| linker))
 }
 
-/// The last `-C linker` in the platform's rustflags, which rustc takes over vango's own, else the
-/// configured `[target] linker`, else the target's default.
+/// The last `-C linker` in the platform's rustflags, which overrides the configured `[target] linker`
+/// (the trampoline, placed after the rustflags, runs it in their place), else that configured linker,
+/// else the target's default.
 fn resolve(session: &Session, platform: &Platform) -> Result<Linker> {
 	let flags = &platform.rustflags;
 	let mut flagged = None;

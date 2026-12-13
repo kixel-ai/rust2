@@ -259,7 +259,7 @@ impl Inputs<'_> {
 			field(&mut hasher, name.as_bytes());
 			if matches!(
 				name.as_str(),
-				"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "OUT_DIR" | "CARGO_TARGET_TMPDIR"
+				"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "OUT_DIR" | "CARGO_TARGET_TMPDIR" | "VANGO_LINKER"
 			) || name.starts_with("CARGO_BIN_EXE_")
 			{
 				field(&mut hasher, self.path(Path::new(value))?.as_bytes());
