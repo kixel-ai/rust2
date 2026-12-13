@@ -117,12 +117,7 @@ impl Action {
 	}
 
 	pub fn env_digest(&self, name: &str) -> Digest {
-		let mut hasher = Hasher::new();
-		match self.var(name) {
-			Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
-			None => hasher.update(b"unset"),
-		};
-		hasher.finalize()
+		compile::env_digest(self.var(name).map(OsString::as_os_str))
 	}
 
 	/// The worktree-owned roots, longest first.
