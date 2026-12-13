@@ -152,8 +152,18 @@ impl Client {
 	/// from the daemon's remote cache if it has one. `Error::Busy` means the daemon's store work pool or
 	/// this socket's buffers stayed full for their bounded wait; compile locally.
 	pub async fn lookup(&self, key: Digest) -> Result<Option<CacheHit>> {
+		self.get(key, false).await
+	}
+
+	/// Resolve a local-only result without consulting the remote.
+	pub async fn lookup_local(&self, key: Digest) -> Result<Option<CacheHit>> {
+		self.get(key, true).await
+	}
+
+	async fn get(&self, key: Digest, local_only: bool) -> Result<Option<CacheHit>> {
 		let mut stream = self
 			.request(Request::Get {
+				local_only,
 				namespace: self.namespace,
 				provenance: true,
 				key,
@@ -175,8 +185,18 @@ impl Client {
 
 	/// Read the newest observations under a pre-discovery invocation key.
 	pub async fn input_sets(&self, invocation: Digest) -> Result<Vec<InputSet>> {
+		self.inputs(invocation, false).await
+	}
+
+	/// Read local-only observations without consulting the remote.
+	pub async fn input_sets_local(&self, invocation: Digest) -> Result<Vec<InputSet>> {
+		self.inputs(invocation, true).await
+	}
+
+	async fn inputs(&self, invocation: Digest, local_only: bool) -> Result<Vec<InputSet>> {
 		let mut stream = self
 			.request(Request::Inputs {
+				local_only,
 				namespace: self.namespace,
 				invocation,
 			})
@@ -203,9 +223,11 @@ impl Client {
 	/// Open a completed action's outputs and have the daemon accept its offer, leaving the upload to
 	/// `Commit::finish`.
 	pub async fn begin(&self, submission: Submission) -> Result<Commit> {
+		let local_only = submission.local_only;
 		let (offer, payloads) = prepare(submission).await?;
 		let mut stream = self
 			.request(Request::Commit {
+				local_only,
 				namespace: self.namespace,
 				offer,
 			})
@@ -285,6 +307,9 @@ impl Producer {
 
 	/// `publish`, leaving the upload to `Commit::finish`. Waiters stay parked until it finishes.
 	pub async fn begin(mut self, submission: Submission) -> Result<Commit> {
+		if submission.local_only {
+			return Err(Error::Invalid("claims publish shared results"));
+		}
 		if submission
 			.observation
 			.as_ref()
@@ -311,7 +336,14 @@ impl Producer {
 				) =>
 			{
 				let namespace = self.client.namespace;
-				let mut stream = self.client.request(Request::Commit { namespace, offer }).await?;
+				let mut stream = self
+					.client
+					.request(Request::Commit {
+						namespace,
+						offer,
+						local_only: false,
+					})
+					.await?;
 				ready(&mut stream).await?;
 				Ok(Commit { stream, payloads })
 			}

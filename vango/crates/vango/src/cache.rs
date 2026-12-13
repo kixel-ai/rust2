@@ -130,6 +130,7 @@ impl Cache {
 			return Ok(());
 		};
 		let submission = Submission {
+			local_only: false,
 			key: action_key(invocation, &inputs),
 			observation: Some(Observation { invocation, inputs }),
 			cpu_time,

@@ -80,6 +80,7 @@ fn serve_with(sockets: usize, remote: Option<crate::Remote>) -> Fixture {
 
 fn action(key: &str, observation: Option<Observation>) -> Submission {
 	Submission {
+		local_only: false,
 		key: blake3::hash(key.as_bytes()),
 		observation,
 		cpu_time: Duration::ZERO,
@@ -136,7 +137,16 @@ async fn offer(fixture: &Fixture, socket: usize, key: &str, size: u64) -> (Strea
 		},
 	};
 	let namespace = Namespace::Local;
-	send(&mut stream, &Request::Commit { namespace, offer }).await.unwrap();
+	send(
+		&mut stream,
+		&Request::Commit {
+			namespace,
+			offer,
+			local_only: false,
+		},
+	)
+	.await
+	.unwrap();
 	let reply = reply(&mut stream).await;
 	(stream, reply)
 }
@@ -551,6 +561,7 @@ async fn output_rewritten_after_begin_commits_nothing() {
 	let path = dir.path().join("lib");
 	std::fs::write(&path, vec![1; 2 * INLINE as usize]).unwrap();
 	let submission = Submission {
+		local_only: false,
 		key: blake3::hash(b"rewritten"),
 		observation: None,
 		cpu_time: Duration::ZERO,
@@ -578,6 +589,7 @@ async fn output_touched_back_after_begin_still_commits() {
 	let path = dir.path().join("lib.rmeta");
 	std::fs::write(&path, vec![1; 2 * INLINE as usize]).unwrap();
 	let submission = Submission {
+		local_only: false,
 		key: blake3::hash(b"touched"),
 		observation: None,
 		cpu_time: Duration::ZERO,
@@ -624,6 +636,7 @@ async fn a_full_producer_offer_fits_a_located_reply() {
 	};
 	let padding = FRAME - serde_json::to_vec(&offer).unwrap().len();
 	let submission = Submission {
+		local_only: false,
 		key,
 		observation: observation(padding),
 		cpu_time: Duration::ZERO,

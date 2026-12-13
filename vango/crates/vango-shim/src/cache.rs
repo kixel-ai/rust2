@@ -9,6 +9,9 @@ pub struct Cache {
 }
 
 impl Cache {
+	pub fn readers(&self) -> &[Client] {
+		&self.reads
+	}
 	/// The single-user daemon's socket when it exists, else the one Linux system role socket this process
 	/// may connect to.
 	pub fn discover() -> Result<Self> {

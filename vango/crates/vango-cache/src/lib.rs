@@ -5,6 +5,7 @@ mod daemon;
 mod diagnostic;
 mod ipc;
 mod model;
+mod mounts;
 mod protocol;
 mod remote;
 mod restore;
@@ -26,6 +27,7 @@ pub use model::{
 	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Counters, Gc, Health, InputSet, Mode, Namespace,
 	Observation, Output, Payload, RemoteStatus, Source, Stats, Status, Submission, Uploads,
 };
+pub use mounts::Mounts;
 pub use remote::Remote;
 pub use restore::RestoreMethod;
 pub use trace::{Input, Reads, Trace};

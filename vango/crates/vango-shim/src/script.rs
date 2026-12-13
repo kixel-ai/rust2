@@ -478,6 +478,7 @@ impl Run<'_> {
 		}
 		let inputs = InputSet(inputs);
 		Ok(Some(Submission {
+			local_only: false,
 			key: native::key(invocation, &inputs),
 			observation: Some(Observation { invocation, inputs }),
 			cpu_time: cpu,
