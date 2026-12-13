@@ -35,7 +35,7 @@ refusal() {
     if [[ "$1" == userns ]]; then
         if [[ "$host" == Linux* ]]; then
             if [[ -z "${userns+set}" ]]; then
-                userns=$(python3 -I sh/userns.py)
+                userns=$(python3 -I "${BASH_SOURCE[0]%/*}/userns.py")
             fi
             reason=$userns
         fi

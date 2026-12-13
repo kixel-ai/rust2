@@ -708,18 +708,31 @@ class LaneTests(unittest.TestCase):
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertEqual(self.refusals(result), refusals)
 
-    def test_a_denied_user_namespace_refuses_what_needs_it(self):
-        # Let unshare succeed but deny uid_map, as AppArmor does on Ubuntu.
+    def namespace_probe(self, unshare="None", limit=1, mapping="None"):
         probe = DISPATCH.with_name("userns.py").read_text()
-        self.write("sh/userns.py", """
+        self.write("sh/userns.py", f"""
+import errno
 import os
 from pathlib import Path
 from unittest.mock import Mock
 os.getuid = os.getgid = lambda: 1000
 os.CLONE_NEWUSER, os.CLONE_NEWNS = 1, 2
-os.unshare = Mock()
-Path.write_text = Mock(side_effect=PermissionError)
+os.unshare = Mock(side_effect={unshare})
+Path.read_text = Mock(return_value="{limit}")
+Path.write_text = Mock(side_effect={mapping})
 """ + probe)
+
+    def test_disabled_namespaces_are_distinct_from_probe_errors(self):
+        for error, limit, status in (("EINVAL", 1, 0), ("ENOSPC", 0, 0), ("ENOSPC", 1, 1), ("EIO", 0, 1)):
+            with self.subTest(error=error, limit=limit):
+                self.namespace_probe(f"OSError(errno.{error}, 'unshare')", limit)
+                result = self.dispatch("refused", "test_vango")
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(len(result.stdout.splitlines()), 0 if status else 3)
+
+    def test_a_denied_user_namespace_refuses_what_needs_it(self):
+        # Let unshare succeed but deny uid_map, as AppArmor does on Ubuntu.
+        self.namespace_probe(mapping="PermissionError")
         result = self.dispatch("refused", "test_vango")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 3)
@@ -736,7 +749,7 @@ Path.write_text = Mock(side_effect=PermissionError)
         self.host("Darwin arm64")
         self.assertEqual(self.dispatch("refused", "test_vango").stdout, "")
         self.host("Linux x86_64")
-        self.write("sh/userns.py", "")
+        self.namespace_probe()
         result = self.dispatch("refused", "test_vango")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "")
