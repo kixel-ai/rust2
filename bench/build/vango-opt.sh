@@ -2,10 +2,10 @@
 # Measures vango's test cost, in retired instructions, with third-party target dependencies at each
 # opt-level: a cold `vango test --no-run` into an empty daemon (test-build), the tests run (test-run), and a
 # rebuild after an edit to a crate most of the build depends on, every dependency restored (test-edit). Each
-# level is an explicit `[profile.dev.package."*"] opt-level`, so the numbers hold whatever vango's own
-# default is; build scripts, proc macros, and their dependencies stay at their `build-override` level, and
-# named `package.<name>` overrides win as always. Everything builds without incremental compilation, as CI
-# does.
+# level is an explicit `[profile.dev.package."*"] opt-level` appended to the corpus's workspace manifest, so
+# the numbers hold whatever vango's own default is, and a cargo a test runs on a workspace of its own never
+# sees it; build scripts, proc macros, and their dependencies stay at their `build-override` level, and named
+# `package.<name>` overrides win as always. Everything builds without incremental compilation, as CI does.
 #
 # Usage: vango-opt.sh [moq|rust2|rust2-ffi|rind|moq-pro]... (default: moq rust2 rust2-ffi rind)
 # Levels: VANGO_OPT_LEVELS (default "0 1 2"). moq-pro needs MOQ_PRO_DIR, a local moq.pro checkout, since
@@ -46,8 +46,9 @@ copy_tree() {
 }
 
 # Usage: corpus <name>; fills $src, and sets the packages to test, the manifest, the extra environment, and
-# the hub file test-edit appends to.
+# the hub file test-edit appends to; $workspace is the workspace manifest, relative to $src.
 corpus() {
+    workspace=Cargo.toml
     manifest=()
     extra=()
     case $1 in
@@ -68,7 +69,8 @@ corpus() {
             # The exporter itself, on the nightly workspace's toolchain, whose rustc-dev it links.
             copy_tree "$root" "$src"
             packages=(--package=rust2-ffi --package=rust2-ffi-tests)
-            manifest=(--manifest-path "$src/nightly/Cargo.toml")
+            workspace=nightly/Cargo.toml
+            manifest=(--manifest-path "$src/$workspace")
             extra=(PATH="$RUST2_TOOLCHAIN/bin:$PATH")
             hub=ffi/ir/src/lib.rs
             ;;
@@ -124,10 +126,10 @@ run_corpus() {
     report=$scratch/report.md
     daemons=()
     rm -rf "$scratch"
-    mkdir -p "$scratch/.cargo"
     mkdir -m 700 "$scratch/run"
     corpus "$name"
     cp "$src/$hub" "$scratch/hub.orig"
+    cp "$src/$workspace" "$scratch/workspace.orig"
     {
         echo "# vango third-party opt-level on $name, $(date -u +%F)"
         echo
@@ -137,8 +139,8 @@ run_corpus() {
     } >"$report"
     export CARGO_INCREMENTAL=0
     for level in "${levels[@]}"; do
-        # vango reads configuration from the directories above the one it runs in, as cargo does.
-        printf '[profile.dev.package."*"]\nopt-level = %s\n' "$level" >"$scratch/.cargo/config.toml"
+        { cat "$scratch/workspace.orig" && printf '\n[profile.dev.package."*"]\nopt-level = %s\n' "$level"; } \
+            >"$src/$workspace"
         start "o$level"
         export CARGO_TARGET_DIR=$scratch/target-o$level
         local vango=(env "${extra[@]}" "$release/vango" test "${manifest[@]}" "${packages[@]}"
