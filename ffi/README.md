@@ -296,9 +296,10 @@ inheriting `dev`) share `dev`'s directory, and `bench` `release`'s, so where the
 manifest sets anything of `test`'s, `debug`'s, or `bench`'s own beyond the `inherits`
 cargo gives it, no build in that directory is proven. It also compares `DEBUG`, which the
 crate's debug info sets, and the target's `cfg`s cargo gives it as `CARGO_CFG_*`, less the
-crate's features, debug assertions, and `rust2_ffi_c_abi`, which only marks the glue's
-exports: the check records them as cargo's `rustc` prints
-them under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
+crate's features, debug assertions, `proc_macro`, and `rust2_ffi_c_abi`, which only marks
+the glue's exports: the check records them as cargo's `rustc` prints them for cargo's own
+query, whose crate types drop a target's default `crt-static` as cargo's build scripts see
+it, under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
 unstable `cfg` or target feature, so a stable build of a nightly's export is proven too.
 A `-C target-cpu`, `-C target-feature`, or other `--cfg` the check did not have makes the
 build unproven. So does any `CARGO_PROFILE_<NAME>_OPT_LEVEL`, `_DEBUG`, `_DEBUG_ASSERTIONS`, or

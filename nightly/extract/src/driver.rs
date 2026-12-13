@@ -184,16 +184,18 @@ fn record_cfgs(args: &[String], rustc: &Path) -> Result<(), String> {
 	if !query {
 		return Ok(());
 	}
-	// Its args without what it prints, and the crate types `--print=file-names` reads, in
-	// an argfile of its own.
+	// Its args without what it prints, in an argfile of its own. The crate types stay: with
+	// `proc-macro` among them, as cargo's query has it, rustc drops a target's default
+	// `crt-static` (as on `wasm32-wasip1` and `x86_64-unknown-linux-musl`), as cargo's
+	// `CARGO_CFG_TARGET_FEATURE` does.
 	let mut asked = Vec::new();
 	let mut rest = expanded.iter();
 	while let Some(arg) = rest.next() {
 		match arg.as_str() {
-			"--print" | "--crate-type" => {
+			"--print" => {
 				rest.next();
 			}
-			_ if arg.starts_with("--print=") || arg.starts_with("--crate-type=") => {}
+			_ if arg.starts_with("--print=") => {}
 			_ => asked.push(arg.as_str()),
 		}
 	}
@@ -267,7 +269,8 @@ fn cargo_debug(args: &[String], queried: usize) -> bool {
 /// The `cfg`s rustc's `--print=cfg` lists, as cargo gives a build script them: each name's
 /// values joined by commas in the order rustc lists them, by the name as cargo's
 /// `CARGO_CFG_<NAME>` spells it. Less the crate's features and debug assertions, which
-/// cargo sets from the crate and its profile instead.
+/// cargo sets from the crate and its profile instead, and `proc_macro`, which the query's
+/// crate types set and cargo withholds.
 fn cfgs(printed: &str) -> Result<std::collections::BTreeMap<String, String>, String> {
 	let mut values: std::collections::BTreeMap<String, Vec<&str>> = Default::default();
 	for line in printed.lines() {
@@ -279,7 +282,7 @@ fn cfgs(printed: &str) -> Result<std::collections::BTreeMap<String, String>, Str
 				(name, Some(value))
 			}
 		};
-		if name.is_empty() || matches!(name, "feature" | "debug_assertions") {
+		if name.is_empty() || matches!(name, "feature" | "debug_assertions" | "proc_macro") {
 			continue;
 		}
 		values
@@ -726,7 +729,7 @@ mod tests {
 
 	#[test]
 	fn reads_cfgs_as_cargo_gives_them() {
-		let printed = "debug_assertions\nfeature=\"x\"\nfoo\nfoo=\"a,b\"\nfoo=\"x\"\npanic=\"unwind\"\n\
+		let printed = "debug_assertions\nfeature=\"x\"\nfoo\nfoo=\"a,b\"\nfoo=\"x\"\npanic=\"unwind\"\nproc_macro\n\
 			target_abi=\"\"\ntarget_feature=\"sse\"\ntarget_feature=\"sse2\"\nunix\n";
 		let cfgs = super::cfgs(printed).unwrap();
 		let want = [
