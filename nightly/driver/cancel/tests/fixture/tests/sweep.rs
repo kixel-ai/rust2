@@ -105,8 +105,8 @@ async fn runtime_drop() {
 	tokio::task::yield_now().await;
 }
 
-#[tokio::test]
-async fn nested() {
+#[test]
+fn nested() {
 	std::thread::spawn(|| {
 		let mut completed = false;
 		let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
@@ -116,7 +116,11 @@ async fn nested() {
 		});
 		assert!(completed);
 	}).join().unwrap();
-	tokio::task::yield_now().await;
+	// The shape of a Tokio test with setup injected before the pinned body.
+	let body = async { tokio::task::yield_now().await };
+	tokio::pin!(body);
+	let body: std::pin::Pin<&mut dyn Future<Output = ()>> = body;
+	tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(body)
 }
 
 #[tokio::test]

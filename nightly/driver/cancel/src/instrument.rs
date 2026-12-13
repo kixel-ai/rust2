@@ -193,6 +193,7 @@ fn guard_root<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>) -> Option<Body<'tc
 	for (bb, block) in original.basic_blocks.iter_enumerated() {
 		let TerminatorKind::Call {
 			func,
+			args: operands,
 			destination,
 			target: Some(target),
 			..
@@ -235,7 +236,9 @@ fn guard_root<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>) -> Option<Body<'tc
 			&& let ty::Ref(_, inner, _) = params.type_at(0).kind()
 			&& matches!(inner.kind(), ty::Dynamic(..))
 		{
-			return guard_pinned(tcx, original, output);
+			let future = operands.last()?.node.place()?.as_local()?;
+			let owner = pin_block(original, bb, future)?;
+			return guard_pinned(tcx, original, output, owner);
 		}
 		let (wrap, guard) = constructor(tcx, f, output, block.terminator().source_info.span)?;
 		let mut body = original.clone();
@@ -305,8 +308,41 @@ impl<'tcx> TypeFolder<TyCtxt<'tcx>> for Wrap<'tcx> {
 	}
 }
 
-fn guard_pinned<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>, output: Ty<'tcx>) -> Option<Body<'tcx>> {
-	let entry = &original.basic_blocks[START_BLOCK];
+// Test attributes can insert arbitrary setup before Tokio creates its body.
+// Follow only the moves and trait-object coercion feeding this block_on.
+fn pin_block(body: &Body<'_>, mut bb: BasicBlock, mut local: Local) -> Option<BasicBlock> {
+	let blocks = &body.basic_blocks;
+	for _ in blocks.indices() {
+		for stmt in blocks[bb].statements.iter().rev() {
+			if let Some((place, value)) = stmt.kind.as_assign()
+				&& place.as_local() == Some(local)
+			{
+				let (Rvalue::Use(source, _) | Rvalue::Cast(_, source, _)) = value else {
+					return None;
+				};
+				local = source.place()?.as_local()?;
+			}
+		}
+		let &[prev] = blocks.predecessors()[bb].as_slice() else {
+			return None;
+		};
+		if let TerminatorKind::Call { destination, .. } = &blocks[prev].terminator().kind
+			&& destination.as_local() == Some(local)
+		{
+			return Some(prev);
+		}
+		bb = prev;
+	}
+	None
+}
+
+fn guard_pinned<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	original: &Body<'tcx>,
+	output: Ty<'tcx>,
+	owner: BasicBlock,
+) -> Option<Body<'tcx>> {
+	let entry = &original.basic_blocks[owner];
 	let (i, local) = entry.statements.iter().enumerate().find_map(|(i, stmt)| {
 		let (place, Rvalue::Aggregate(kind, _)) = stmt.kind.as_assign()? else {
 			return None;
@@ -330,14 +366,14 @@ fn guard_pinned<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>, output: Ty<'tcx>
 	let mut body = original.clone().fold_with(&mut Wrap { tcx, future, guard });
 	let tmp = body.local_decls.push(LocalDecl::new(future, info.span));
 	let blocks = body.basic_blocks.as_mut();
-	let entry = &mut blocks[START_BLOCK];
+	let entry = &mut blocks[owner];
 	let rest = entry.statements.split_off(i + 1);
-	let mut make = original.basic_blocks[START_BLOCK].statements[i].clone();
+	let mut make = original.basic_blocks[owner].statements[i].clone();
 	make.kind.as_assign_mut()?.0 = tmp.into();
 	entry.statements[i] = make;
 	let next = BasicBlockData::new_stmts(rest, entry.terminator.take()?, false);
 	let target = blocks.push(next);
-	blocks[START_BLOCK].terminator = Some(call_one(
+	blocks[owner].terminator = Some(call_one(
 		info,
 		wrap,
 		Operand::Move(tmp.into()),

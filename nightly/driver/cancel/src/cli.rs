@@ -200,20 +200,13 @@ impl Sweep<'_> {
 					continue;
 				}
 				let mut test = command();
-				// Both names are in use across the standalone and in-tree kio.
-				let seed = std::env::var("KIO_SIM_SEED")
-					.or_else(|_| std::env::var("MOQ_SIM_SEED"))
-					.unwrap_or_else(|_| {
-						std::collections::hash_map::RandomState::new()
-							.hash_one(name)
-							.to_string()
-					});
-				for key in ["KIO_SIM_SEED", "MOQ_SIM_SEED"] {
-					if std::env::var_os(key).is_none() {
-						test.env(key, &seed);
-					}
-				}
+				let seed = std::env::var("KIO_SIM_SEED").unwrap_or_else(|_| {
+					std::collections::hash_map::RandomState::new()
+						.hash_one(name)
+						.to_string()
+				});
 				test.args(["--exact", name, "--nocapture"])
+					.env("KIO_SIM_SEED", &seed)
 					.env("RUST2_CANCEL_TRACE", trace)
 					.env_remove("RUST2_CANCEL_TARGET")
 					.env_remove("RUST2_CANCEL_EXHAUSTIVE")
