@@ -25,12 +25,12 @@ Each names what the fork changes, the measured gain on moq, and its source.
   (for example, in a side table), keep the SVH and DefIndex stable when the API
   hash holds (as in [rust-lang/rust#158844](https://github.com/rust-lang/rust/issues/158844)),
   check at link that a skipped dependent's undefined symbols still resolve when
-  share-generics exports change, and pair with [vango](/quest/m3/vango-elf-splicing.md)
+  share-generics exports change, and pair with [vango](/vango/README.md#splice-body-only-edits)
   to skip those dependents. (Note 2026-12-09: for non-generic, non-`#[inline]`,
   non-downstream-instantiated sync body edits into already-linked binaries,
-  [vango's ELF CGU and surgical overlay splicer](/quest/m3/vango-elf-splicing.md)
+  [vango's ELF CGU and surgical overlay splicer](/vango/README.md#splice-body-only-edits)
   bypasses `.rmeta` `DefIndex`/SVH `E0460` at the ELF object level without forking
-  `rustc`, and [canonical-mount seeded incremental](/quest/m1/vango/seeded-incremental.md)
+  `rustc`, and [canonical-mount seeded incremental](/vango/README.md#build-with-vango)
   fixes fresh-worktree first-edit incremental reuse on stock stable `rustc 1.98.1`; re-measure
   how much `.rmeta` early cutoff still matters after both land.)
   Gain: the replay estimates a cutoff holds on about 65 of 250 non-test moq-net

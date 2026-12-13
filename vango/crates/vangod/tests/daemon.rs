@@ -265,13 +265,19 @@ async fn explicit_gc_reclaims_inline_index_space() {
 		let inline = artifact("stdout", Mode::WRITABLE, vec![index; 48 * 1024]);
 		client.commit(action(hash([index]), vec![inline])).await.unwrap();
 	}
-	let index = fixture.directory().join("index.sqlite");
-	let before = fs::metadata(&index).unwrap().len();
+	// The log holds whatever a checkpoint has yet to copy into the database.
+	let index = || {
+		["index.sqlite", "index.sqlite-wal"]
+			.map(|name| fs::metadata(fixture.directory().join(name)).map_or(0, |metadata| metadata.len()))
+			.iter()
+			.sum::<u64>()
+	};
+	let before = index();
 	assert!(before > 1024 * 1024);
 	let gc = client.gc(Some(0)).await.unwrap();
 	assert_eq!(gc.actions_removed, 129);
 	assert_eq!(gc.bytes_remaining, 0);
-	assert!(fs::metadata(index).unwrap().len() < before / 2);
+	assert!(index() < before / 2);
 }
 
 #[tokio::test]

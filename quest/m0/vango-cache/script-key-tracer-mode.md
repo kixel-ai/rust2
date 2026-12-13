@@ -10,3 +10,4 @@ A build-script run's invocation key in `vango-shim`'s `script.rs` no longer incl
 
 - Drop the mode field from `invocation`, bump `VERSION`, and move `Trace::probe()` after the lookup so a hit pays no probe.
 - Add a test that a result stored by an untraced run (filter unavailable) hits a traced lookup for a script that names its paths, and that a traced-read entry is never stored by an untraced run. See the test fail with the mode still in the key.
+- Preserve the probe error on a miss. When a failed probe leaves an undeclared-input run uncached, report why in telemetry instead of counting it as an ordinary cache miss. Verify that a hit never probes and a declared-input run can still store when tracing is unavailable.

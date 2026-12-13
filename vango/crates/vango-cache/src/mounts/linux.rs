@@ -51,6 +51,9 @@ impl Plan {
 		for entry in fs::read_dir("/")? {
 			let entry = entry?;
 			let name = PathBuf::from(entry.file_name());
+			if name == Path::new("vango") {
+				continue;
+			}
 			let dest = root.join(&name);
 			let kind = entry.file_type()?;
 			if kind.is_symlink() {
@@ -89,7 +92,7 @@ impl Plan {
 			return Err(io::Error::last_os_error());
 		}
 		if pid == 0 {
-			let code = match self.enter() {
+			let code = match self.enter(&self.cwd) {
 				Ok(()) => 0,
 				Err(error) => error.raw_os_error().unwrap_or(libc::EIO),
 			};
@@ -113,15 +116,17 @@ impl Plan {
 		}
 	}
 
-	pub fn configure(self: &Arc<Self>, command: &mut Command) {
+	pub fn configure(self: &Arc<Self>, command: &mut Command, cwd: &Path) -> io::Result<()> {
+		let cwd = CString::new(cwd.as_os_str().as_bytes())?;
 		let plan = self.clone();
 		// SAFETY: enter only issues syscalls with arguments prepared here in the parent.
 		unsafe {
-			command.pre_exec(move || plan.enter());
+			command.pre_exec(move || plan.enter(&cwd));
 		}
+		Ok(())
 	}
 
-	fn enter(&self) -> io::Result<()> {
+	fn enter(&self, cwd: &CStr) -> io::Result<()> {
 		// SAFETY: every path is NUL terminated and lives through the syscall. The null mount
 		// arguments are ignored for bind and propagation changes. Only the child changes namespace.
 		unsafe {
@@ -152,7 +157,7 @@ impl Plan {
 			let dot = c".".as_ptr();
 			check(libc::syscall(libc::SYS_pivot_root, dot, dot) as libc::c_int)?;
 			check(libc::umount2(dot, libc::MNT_DETACH))?;
-			check(libc::chdir(self.cwd.as_ptr()))
+			check(libc::chdir(cwd.as_ptr()))
 		}
 	}
 }

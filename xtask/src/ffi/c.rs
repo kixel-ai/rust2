@@ -1,0 +1,135 @@
+//! Build and run the stand-in's C caller, reusing a link only while all its inputs still match.
+
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::project::output;
+use crate::toolchain::{Repo, Toolchain::Nightly, exe, find};
+use crate::{Error, Result, run, show, status};
+use sha2::{Digest, Sha256};
+
+pub fn test(repo: &Repo) -> Result<()> {
+	let dir = repo.root().join("ffi");
+	// Exercise Kotlin glue, with c keeping the functions Kotlin leaves out.
+	let mut build = repo.cargo(Nightly)?;
+	build
+		.current_dir(&dir)
+		.env(
+			"RUSTFLAGS",
+			"-D recursion_depth_exceeding_limit --print=native-static-libs",
+		)
+		.args([
+			"rustc",
+			"--color=never",
+			"--locked",
+			"--quiet",
+			"--manifest-path",
+			"target/export/moq/Cargo.toml",
+			"--lib",
+			"--crate-type",
+			"staticlib",
+			"--features",
+			"kotlin,c",
+		]);
+	eprintln!("{}", show(&build));
+	let result = build.output()?;
+	std::io::stderr().write_all(&result.stderr)?;
+	std::io::stdout().write_all(&result.stdout)?;
+	status(&build, result.status)?;
+	let log = [result.stderr, result.stdout].concat();
+	let log = String::from_utf8_lossy(&log);
+	let native = log
+		.lines()
+		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
+		.ok_or_else(|| Error::msg("rustc reported no native-static-libs".into()))?;
+	let (cc, lib) = if cfg!(windows) {
+		let clang = std::env::var_os("RUST2_CLANG")
+			.ok_or_else(|| Error::msg("RUST2_CLANG is unset: run within mise.windows.toml".into()))?;
+		(
+			PathBuf::from(clang).with_file_name("clang.exe"),
+			"target/export/moq/target/debug/moq.lib",
+		)
+	} else {
+		(
+			find("cc", std::env::var_os("PATH").as_deref())?,
+			"target/export/moq/target/debug/libmoq.a",
+		)
+	};
+	let program = dir.join("target").join(exe("moq-c-test"));
+	let mut link = repo.command(Nightly, &cc)?;
+	link.current_dir(&dir)
+		.args(cfg!(windows).then_some("-fms-runtime-lib=dll"))
+		.args([
+			"-std=c11",
+			"-pedantic",
+			"-Wall",
+			"-Wextra",
+			"-Werror",
+			"-I",
+			"target/export/moq/include",
+			"moq/moq.c",
+			lib,
+		]);
+	for arg in native.split_whitespace() {
+		if cfg!(windows) {
+			link.arg(format!("-Wl,{arg}"));
+		} else {
+			link.arg(arg);
+		}
+	}
+	link.arg("-o").arg(&program);
+	let stamp = dir.join("target/moq-c-test.stamp");
+	let version = output(repo.command(Nightly, cc)?.arg("--version"))?;
+	let key = link_key(&dir, &link, &version, lib)?;
+	let fingerprint = || {
+		let mut digest = key.clone();
+		hash(&mut digest, &program)?;
+		Ok::<_, Error>(digest.finalize().to_vec())
+	};
+	if !program.try_exists()? || !stamp.try_exists()? || fs::read(&stamp)? != fingerprint()? {
+		if stamp.try_exists()? {
+			fs::remove_file(&stamp)?;
+		}
+		run(&mut link)?;
+		fs::write(stamp, fingerprint()?)?;
+	}
+	run(repo.command(Nightly, program)?.current_dir(dir))
+}
+
+fn link_key(dir: &Path, link: &Command, version: &[u8], lib: &str) -> Result<Sha256> {
+	let mut digest = Sha256::new();
+	digest.update(version);
+	digest.update(show(link));
+	let mut dirs = vec![dir.join("target/export/moq/include")];
+	while let Some(dir) = dirs.pop() {
+		let mut files = fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
+		files.sort_by_key(|file| file.file_name());
+		for file in files {
+			if file.file_type()?.is_dir() {
+				dirs.push(file.path());
+			} else {
+				hash(&mut digest, &file.path())?;
+			}
+		}
+	}
+	for file in ["moq/moq.c", "tests/thread.h", lib] {
+		hash(&mut digest, &dir.join(file))?;
+	}
+	Ok(digest)
+}
+
+fn hash(digest: &mut Sha256, path: &Path) -> Result<()> {
+	digest.update(path.as_os_str().as_encoded_bytes());
+	let mut file = File::open(path)?;
+	digest.update(file.metadata()?.len().to_le_bytes());
+	let mut buf = [0; 65536];
+	loop {
+		let n = file.read(&mut buf)?;
+		if n == 0 {
+			return Ok(());
+		}
+		digest.update(&buf[..n]);
+	}
+}
