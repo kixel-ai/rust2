@@ -204,6 +204,7 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 		crates,
 		// The JSON is stored with path tokens instead, so it keeps the paths stock rustdoc writes.
 		remap_cwd: false,
+		rpath: false,
 	})
 }
 

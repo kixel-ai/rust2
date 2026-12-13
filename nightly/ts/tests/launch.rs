@@ -24,7 +24,8 @@ struct Scratch(PathBuf);
 impl Scratch {
 	fn new(name: &str) -> Self {
 		let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-			.join("rust2-ts/launch")
+			.join("rust2-ts")
+			.join("launch")
 			.join(format!("{name}-{}", std::process::id()));
 		// A directory a killed run of the same process ID left.
 		let _ = std::fs::remove_dir_all(&dir);

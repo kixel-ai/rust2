@@ -26,6 +26,5 @@ Implementation:
 
 ## Related
 
-- [Unify rustc_private driver plumbing and shared MIR reachability walker](/quest/m1/driver-unify.md) - shared driver launch/sysroot plumbing (`rust2-wire` does not need the MIR reachability walker and builds directly on `rust2-driver` / `rust2-driver-launch`)
 - [Extract axum routes to OpenAPI 3.1 with differential parity](/quest/m1/rust-wire/axum-openapi.md) - builds HTTP route extraction and OpenAPI 3.1 emission on this wire IR
 - [Generate TypeScript types and typed fetch client from rust-wire](/quest/m2/rust-wire-ts-client.md) - post-v1 TS backend over this wire IR
