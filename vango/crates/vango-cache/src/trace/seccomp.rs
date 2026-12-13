@@ -21,7 +21,7 @@ use rustix::{
 	net::{AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SocketFlags, SocketType},
 };
 
-use super::{Observed, Reads, absent};
+use super::{Mutation, Observed, Reads, absent, missing_entry, plain_entry};
 use crate::Mounts;
 
 #[cfg(target_arch = "x86_64")]
@@ -75,6 +75,8 @@ enum Effect {
 	Open(Arg, Flags),
 	/// Reads the path or its metadata, or runs it.
 	Read(Arg),
+	ReadLink(Arg),
+	Unlink(Arg),
 	/// Observes the link itself, unconditionally or with AT_SYMLINK_NOFOLLOW.
 	LinkInfo(Arg, Option<usize>),
 	/// Lists the directory open on the descriptor in this argument.
@@ -110,8 +112,8 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	(libc::SYS_faccessat, Effect::Read(at(0, 1))),
 	(libc::SYS_faccessat2, Effect::Read(at(0, 1))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_readlink, Effect::LinkInfo(cwd(0), None)),
-	(libc::SYS_readlinkat, Effect::LinkInfo(at(0, 1), None)),
+	(libc::SYS_readlink, Effect::ReadLink(cwd(0))),
+	(libc::SYS_readlinkat, Effect::ReadLink(at(0, 1))),
 	(libc::SYS_execve, Effect::Read(cwd(0))),
 	(libc::SYS_execveat, Effect::Read(at(0, 1))),
 	#[cfg(target_arch = "x86_64")]
@@ -123,8 +125,8 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_rmdir, Effect::Write(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_unlink, Effect::Write(cwd(0))),
-	(libc::SYS_unlinkat, Effect::Write(at(0, 1))),
+	(libc::SYS_unlink, Effect::Unlink(cwd(0))),
+	(libc::SYS_unlinkat, Effect::Unlink(at(0, 1))),
 	(libc::SYS_truncate, Effect::Write(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_rename, Effect::Rename(cwd(0), cwd(1))),
@@ -498,9 +500,19 @@ fn record(
 				let reads = flags & libc::O_ACCMODE != libc::O_WRONLY
 					&& flags & libc::O_TRUNC == 0
 					&& (flags & (libc::O_ACCMODE | libc::O_CREAT) == libc::O_RDONLY || fs::metadata(&path).is_ok());
-				found.push((if reads { Slot::Read } else { Slot::Written }, path));
+				let exclusive = libc::O_CREAT | libc::O_EXCL;
+				let slot = if flags & exclusive == exclusive && missing_entry(&path) {
+					Slot::Exclusive
+				} else if reads {
+					Slot::Read
+				} else {
+					Slot::OpenWrite
+				};
+				found.push((slot, path));
 			}
 		}
+		Effect::ReadLink(arg) => found.extend(named(arg)?.map(|path| (Slot::ReadLink, path))),
+		Effect::Unlink(arg) => found.extend(named(arg)?.map(|path| (Slot::Unlink, path))),
 		Effect::Read(arg) => found.extend(named(arg)?.map(|path| (Slot::Read, path))),
 		Effect::LinkInfo(arg, flags) => {
 			let link = flags.is_none_or(|index| data.args[index] as i32 & libc::AT_SYMLINK_NOFOLLOW != 0);
@@ -547,12 +559,31 @@ fn record(
 		return Ok(());
 	}
 	for (slot, path) in found {
+		// Only an exclusive create on a missing entry establishes ownership. Never infer
+		// ownership just because a path was gone by the time the tree exited.
+		if reads.written.get(&path) == Some(&Mutation::Temporary)
+			&& fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file())
+		{
+			match slot {
+				Slot::Read | Slot::ReadLink | Slot::LinkInfo | Slot::OpenWrite => continue,
+				Slot::Unlink => {
+					reads.written.insert(path, Mutation::Removed);
+					continue;
+				}
+				_ => {}
+			}
+		}
 		match slot {
-			Slot::Read | Slot::LinkInfo => {
-				let observed = if matches!(slot, Slot::LinkInfo) {
-					Observed::Unsupported
-				} else {
-					Observed::at(&path)
+			Slot::Read | Slot::ReadLink | Slot::LinkInfo => {
+				let observed = match slot {
+					Slot::Read => Observed::at(&path),
+					Slot::ReadLink | Slot::LinkInfo
+						if (matches!(slot, Slot::ReadLink) && plain_entry(&path)) || missing_entry(&path) =>
+					{
+						reads.probes.insert(path.clone());
+						Observed::at(&path)
+					}
+					_ => Observed::Unsupported,
 				};
 				reads
 					.read
@@ -563,17 +594,35 @@ fn record(
 						}
 					})
 					.or_insert(observed);
-				continue;
 			}
-			Slot::Listed => reads.listed.insert(path),
-			Slot::Written => reads.written.insert(path),
-			Slot::Created => reads.created.insert(path),
-		};
+			Slot::Listed => {
+				reads.listed.insert(path);
+			}
+			Slot::Created => {
+				reads.created.insert(path);
+			}
+			Slot::Exclusive | Slot::OpenWrite | Slot::Written | Slot::Unlink => {
+				let mutation = if matches!(slot, Slot::Exclusive)
+					&& !reads.written.contains_key(&path)
+					&& Observed::at(&path) == Observed::Absent
+					&& missing_entry(&path)
+				{
+					Mutation::Temporary
+				} else {
+					Mutation::External
+				};
+				reads.written.insert(path, mutation);
+			}
+		}
 	}
 	Ok(())
 }
 
 enum Slot {
+	ReadLink,
+	Exclusive,
+	OpenWrite,
+	Unlink,
 	Read,
 	LinkInfo,
 	Listed,

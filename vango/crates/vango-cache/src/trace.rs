@@ -46,10 +46,20 @@ impl Trace {
 #[derive(Debug, Default)]
 pub struct Reads {
 	read: BTreeMap<PathBuf, Observed>,
+	probes: BTreeSet<PathBuf>,
 	pub(crate) listed: BTreeSet<PathBuf>,
-	pub(crate) written: BTreeSet<PathBuf>,
+	written: BTreeMap<PathBuf, Mutation>,
 	/// Directories the tree made, whose contents are its own.
 	pub(crate) created: BTreeSet<PathBuf>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Mutation {
+	#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+	External,
+	#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+	Temporary,
+	Removed,
 }
 
 /// What the supervisor saw before letting the path syscall proceed.
@@ -102,7 +112,7 @@ impl Reads {
 	/// paths that are neither files nor directories, are left out.
 	pub fn inputs(&self) -> io::Result<Vec<Input>> {
 		let own = |path: &Path| {
-			self.written.contains(path)
+			self.written.contains_key(path)
 				|| path.ancestors().any(|dir| self.created.contains(dir))
 				|| ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root))
 		};
@@ -131,15 +141,22 @@ impl Reads {
 	/// Inputs for a hit that restores only the given private paths. Refuse external mutations,
 	/// observations the key cannot express and paths that changed kind before submission.
 	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Option<Vec<Input>> {
-		if self.written.iter().chain(&self.created).any(|path| !private(path)) {
-			return None;
-		}
 		let mut inputs = Vec::new();
-		for (path, observed) in &self.read {
+		for (path, mutation) in &self.written {
 			if private(path) {
 				continue;
 			}
-			if *observed != Observed::at(path) {
+			// A compiler scratch file must start and finish absent, including a dangling link.
+			if *mutation != Mutation::Removed || !missing_entry(path) {
+				return None;
+			}
+			inputs.push(Input::Absent(path.clone()));
+		}
+		for (path, observed) in &self.read {
+			if private(path) || process_local(path) {
+				continue;
+			}
+			if *observed != Observed::at(path) || (self.probes.contains(path) && !plain_entry(path)) {
 				return None;
 			}
 			inputs.push(match observed {
@@ -159,6 +176,27 @@ impl Reads {
 		}
 		Some(inputs)
 	}
+}
+
+// Rust startup reads /proc/self/maps before main. Never exempt a path that can escape via '..'.
+fn process_local(path: &Path) -> bool {
+	path.strip_prefix("/proc/self").is_ok_and(|rest| {
+		!rest.as_os_str().is_empty()
+			&& rest
+				.components()
+				.all(|part| matches!(part, std::path::Component::Normal(_)))
+	})
+}
+
+fn plain_entry(path: &Path) -> bool {
+	match fs::symlink_metadata(path) {
+		Ok(meta) => meta.is_file() || meta.is_dir(),
+		Err(error) => error.kind() == io::ErrorKind::NotFound,
+	}
+}
+
+fn missing_entry(path: &Path) -> bool {
+	fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
 }
 
 /// Whether a lookup failed because the path does not exist, including through a component that is a file.

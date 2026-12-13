@@ -1127,16 +1127,9 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 }
 
 /// A build script that prints no `rerun-if-changed` line, as many `-sys` crates' do, reading a file it
-/// never names, and logging each run outside the workspace.
-fn undeclared_workspace(fixture: &Fixture, name: &str, data: &str, shared: &str, log: bool) -> PathBuf {
+/// never names and executing the extra code supplied by the test.
+fn undeclared_workspace(fixture: &Fixture, name: &str, data: &str, shared: &str, extra: &str) -> PathBuf {
 	let ws = fixture.workspace(name);
-	let log = match log {
-		true => format!(
-			"fs::OpenOptions::new().create(true).append(true).open({:?}).unwrap().write_all(b\"ran\\n\").unwrap();",
-			fixture.path("runs.log")
-		),
-		false => String::new(),
-	};
 	// Each run embeds when it ran, so a binary showing another worktree's time got that worktree's run.
 	write(
 		&ws.join("app/build.rs"),
@@ -1151,7 +1144,7 @@ fn main() {{
 	fs::write(format!("{{}}/data.rs", env::var("OUT_DIR").unwrap()), &data).unwrap();
 	let ran = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
 	println!("cargo::rustc-env=VANGO_FIXTURE={{}} {{}} {{ran}}", data.trim(), shared.trim());
-	{log}
+	{extra}
 }}
 "#
 		),
@@ -1167,7 +1160,7 @@ fn main() {{
 fn build_script_naming_no_input_hits_on_what_it_read() {
 	let fixture = Fixture::new();
 	let build = |name: &str, data: &str, shared: &str| {
-		let ws = undeclared_workspace(&fixture, name, data, shared, false);
+		let ws = undeclared_workspace(&fixture, name, data, shared, "");
 		fixture.cargo(&ws, &["build"]);
 		app(&ws)
 	};
@@ -1181,12 +1174,72 @@ fn build_script_naming_no_input_hits_on_what_it_read() {
 	assert!(build("d", "one\n", "y\n").starts_with("42 one y "));
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_reading_cpuinfo_reruns() {
+	let fixture = Fixture::new();
+	let build = |name| {
+		let ws = undeclared_workspace(&fixture, name, "one", "x", r#"fs::read("/proc/cpuinfo").unwrap();"#);
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	assert_ne!(build("a"), build("b"));
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_rechecks_failed_probes_and_temporary_paths() {
+	let fixture = Fixture::new();
+	let build = |name, replace: fn(&Path)| {
+		let ws = undeclared_workspace(
+			&fixture,
+			name,
+			"one",
+			"x",
+			r#"
+			if fs::read_link("data.txt").is_ok() {
+				println!("cargo::rustc-env=VANGO_FIXTURE=link");
+			}
+			if let Ok(mut file) = fs::File::create_new("scratch") {
+				file.write_all(b"temporary").unwrap();
+				assert_eq!(fs::read("scratch").unwrap(), b"temporary");
+				fs::remove_file("scratch").unwrap();
+			} else {
+				println!("cargo::rustc-env=VANGO_FIXTURE=occupied");
+			}
+		"#,
+		);
+		replace(&ws.join("app"));
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	let first = build("a", |_| {});
+	assert_eq!(build("b", |_| {}), first);
+	assert_eq!(
+		build("c", |app| {
+			fs::rename(app.join("data.txt"), app.join("target.txt")).unwrap();
+			std::os::unix::fs::symlink("target.txt", app.join("data.txt")).unwrap();
+		}),
+		"42 link\n"
+	);
+	assert_eq!(
+		build("d", |app| {
+			std::os::unix::fs::symlink("missing", app.join("scratch")).unwrap();
+		}),
+		"42 occupied\n"
+	);
+}
+
 #[test]
 fn build_script_writing_outside_out_dir_reruns() {
 	let fixture = Fixture::new();
 	let runs = || fs::read_to_string(fixture.path("runs.log")).map_or(0, |log| log.lines().count());
 	for name in ["a", "b"] {
-		let ws = undeclared_workspace(&fixture, name, "one\n", "x\n", true);
+		let log = format!(
+			"fs::OpenOptions::new().create(true).append(true).open({:?}).unwrap().write_all(b\"ran\\n\").unwrap();",
+			fixture.path("runs.log")
+		);
+		let ws = undeclared_workspace(&fixture, name, "one\n", "x\n", &log);
 		fixture.cargo(&ws, &["build"]);
 	}
 	// A hit would restore only `OUT_DIR`, never the line the run appends to its log.

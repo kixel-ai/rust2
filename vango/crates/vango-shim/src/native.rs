@@ -115,7 +115,22 @@ impl Action {
 				Ok(Hasher::new().update(path.as_os_str().as_encoded_bytes()).finalize())
 			}
 			"tree" => tree(&self.state, &self.path(value)?),
-			"file" | "dir" | "list" | "absent" => compile::traced_digest(&self.state, kind, &self.path(value)?),
+			"file" => self.state.digest(&self.path(value)?),
+			"trace" => {
+				let (kind, path) = value.split_once(':').ok_or(io::ErrorKind::InvalidData)?;
+				let path = self.path(path)?;
+				// A failed readlink must still fail on lookup, even if a replacement link
+				// points at the same bytes or dangles where there used to be no entry.
+				let entry = match fs::symlink_metadata(&path) {
+					Ok(meta) if meta.is_symlink() => b"link".as_slice(),
+					Ok(_) => b"plain",
+					Err(error) if error.kind() == io::ErrorKind::NotFound => b"missing",
+					Err(error) if error.kind() == io::ErrorKind::NotADirectory => b"notdir",
+					Err(error) => return Err(error),
+				};
+				let digest = compile::traced_digest(&self.state, kind, &path)?;
+				Ok(Hasher::new().update(entry).update(digest.as_bytes()).finalize())
+			}
 			_ => Err(io::ErrorKind::InvalidData.into()),
 		}
 	}
@@ -139,7 +154,10 @@ impl Action {
 	/// A traced input's name, by the kind `compile::traced_kind` gives it.
 	pub fn traced_name(&self, input: &Input) -> Option<String> {
 		let (kind, path) = compile::traced_kind(input);
-		Some(format!("{kind}:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+		Some(format!(
+			"trace:{kind}:{}",
+			self.roots.normalize_str(path.to_str()?).ok()?
+		))
 	}
 
 	pub fn env_digest(&self, name: &str) -> Digest {

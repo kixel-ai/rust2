@@ -196,7 +196,7 @@ mod traced {
 
 	#[test]
 	fn deleted_by_script() {
-		assert!(!cacheable("sh", &["-c", "read value <data && rm data"], false));
+		assert!(!cacheable("rm", &["data"], false));
 	}
 
 	#[test]
