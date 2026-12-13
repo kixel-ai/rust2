@@ -340,6 +340,8 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 
 ## Third-party opt-level in vango
 
+On [2026-12-13 the maintainer chose level 1](https://github.com/kixel-ai/rust2/pull/1726#issuecomment-7675026381) for registry and git target dependencies under `dev`, `test`, and profiles inheriting `dev`. The quest's “combined cost falls” criterion counts all runs sharing a lockfile because the shared cache makes nearly every later run warm.
+
 [vango-opt.sh](vango-opt.sh) measures what `opt-level` vango should give third-party target dependencies under a dev profile. For each level it appends `[profile.dev.package."*"] opt-level = <level>` to the corpus's workspace manifest (`default` leaves the manifest alone, measuring vango's own default) and, on a fresh daemon and target directory, times three runs: `test-build`, a cold `vango test --no-run` of the corpus's tests; `test-run`, those tests run; and `test-edit`, the rebuild after an edit to a crate most of the build depends on, every dependency already built. vango's wildcard reaches only target units, so build scripts, proc macros, and their dependencies stay at `0` throughout, and named overrides (moq's `sonora` and `zlib-rs` at 3, moq.pro's 248 named crates at 1) win at every level. Everything builds without incremental compilation, as CI does.
 
 ```bash
