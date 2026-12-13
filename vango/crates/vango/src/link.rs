@@ -4,7 +4,7 @@
 //! that dispatches on `VANGO_TEST_ID`.
 
 use std::{
-	collections::{BTreeMap, HashMap, HashSet},
+	collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 	env, fs,
 	path::{Path, PathBuf},
 	process::{Command, ExitCode, ExitStatus},
@@ -851,8 +851,18 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 			flag => items.push(Item::Flag(flag)),
 		}
 	}
-	let mains = objects.iter().filter(|o| o.main).count();
-	let isolated = if mains != 1 {
+	Ok(Member {
+		unit,
+		stem,
+		items,
+		isolated: isolation(&objects),
+		objects,
+	})
+}
+
+/// Why a captured target's own objects keep it from sharing a binary, if they do.
+fn isolation(objects: &[Object]) -> Option<Isolation> {
+	if objects.iter().filter(|o| o.main).count() != 1 {
 		Some(Isolation::Entry)
 	} else if objects
 		.iter()
@@ -865,13 +875,30 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 		Some(Isolation::Section)
 	} else {
 		None
-	};
-	Ok(Member {
-		unit,
-		stem,
-		items,
-		objects,
-		isolated,
+	}
+}
+
+/// What of a captured target's own objects decides whether it shares a binary.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Sharing {
+	isolated: Option<Isolation>,
+	/// The global symbols they define that no crate's mangling makes their own, which another
+	/// target or crate in a group may also define.
+	exported: BTreeSet<String>,
+}
+
+pub(crate) fn sharing(paths: &[PathBuf]) -> Result<Sharing> {
+	let objects = paths.iter().map(|p| Object::inspect(p)).collect::<Result<Vec<_>>>()?;
+	let exported = objects
+		.iter()
+		.filter(|o| !o.shim())
+		.flat_map(|o| &o.defines)
+		.filter(|s| !s.starts_with("_R") && !s.starts_with("_ZN"))
+		.cloned()
+		.collect();
+	Ok(Sharing {
+		isolated: isolation(&objects),
+		exported,
 	})
 }
 

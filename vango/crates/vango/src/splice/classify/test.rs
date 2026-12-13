@@ -266,3 +266,75 @@ fn moving_a_macro_definition_is_fine_but_editing_it_is_not() {
 		"changed the macro `m`",
 	);
 }
+
+/// A crate's files, written under a fresh directory.
+fn crate_files(files: &[(&str, &str)]) -> tempfile::TempDir {
+	let dir = tempfile::tempdir().unwrap();
+	for (path, text) in files {
+		let path = dir.path().join(path);
+		std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+		std::fs::write(path, text).unwrap();
+	}
+	dir
+}
+
+#[test]
+fn only_files_the_crate_declares_as_modules_compare_as_rust() {
+	let files = [
+		(
+			"lib.rs",
+			"mod a;\n#[path = \"other/b_file.rs\"]\nmod b;\nmod c {\n\tmod d;\n}\nmod e;\n#[cfg_attr(unix, path = \"x.rs\")]\nmod f;\ncfg_if::cfg_if! {\n\tif #[cfg(unix)] {\n\t\tmod m;\n\t}\n}\npub const ABI: usize = include_str!(\"data.rs\").len();\n",
+		),
+		("a.rs", "mod inner;\n"),
+		("a/inner.rs", "fn inner() {}\n"),
+		// Loaded by `#[path]`, so its modules are beside it, not under `other/b_file/`.
+		("other/b_file.rs", "mod g;\n"),
+		("other/g.rs", "fn g() {}\n"),
+		("other/b_file/g.rs", "fn g() {}\n"),
+		("c/d.rs", "fn d() {}\n"),
+		("e/mod.rs", "mod r#h;\n"),
+		("e/h.rs", "pub const SELF: &str = include_str!(\"h.rs\");\nfn h() {}\n"),
+		("f.rs", "fn f() {}\n"),
+		("x.rs", "fn f() {}\n"),
+		("data.rs", "fn data() -> u32 { 1 }\n"),
+		// A module a macro declares is not followed.
+		("m.rs", "fn m() {}\n"),
+	];
+	let dir = crate_files(&files);
+	let root = dir.path();
+	let sources: Vec<_> = files.iter().map(|(path, _)| root.join(path)).collect();
+	let judge = |path: &str| super::module(&root.join("lib.rs"), &root.join(path), &sources);
+	for module in [
+		"lib.rs",
+		"a.rs",
+		"a/inner.rs",
+		"other/b_file.rs",
+		"other/g.rs",
+		"c/d.rs",
+		"e/mod.rs",
+	] {
+		assert_eq!(judge(module), Ok(()), "{module}");
+	}
+	let refusal = |path: &str| judge(path).expect_err(path);
+	// Read as data by `include_str!`, which a downstream copy of `ABI` carries.
+	assert!(refusal("data.rs").contains("not a module"));
+	assert!(refusal("other/b_file/g.rs").contains("not a module"));
+	// A module whose file a `cfg_attr` may replace.
+	assert!(refusal("f.rs").contains("not a module"));
+	assert!(refusal("x.rs").contains("not a module"));
+	assert!(refusal("m.rs").contains("not a module"));
+	assert!(refusal("e/h.rs").contains("include macro"));
+	assert!(refusal("missing.rs").contains("gone"));
+}
+
+#[test]
+fn a_module_that_does_not_lex_refuses() {
+	let dir = crate_files(&[
+		("lib.rs", "mod b;\nmod a;\n"),
+		("a.rs", "fn a() {\n"),
+		("b.rs", "fn b() {}\n"),
+		("c.rs", ""),
+	]);
+	let error = super::module(&dir.path().join("lib.rs"), &dir.path().join("c.rs"), &[]).expect_err("refused");
+	assert!(error.contains("does not lex"), "{error}");
+}

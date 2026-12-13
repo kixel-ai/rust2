@@ -13,7 +13,11 @@
 //! an expression or statements: the standard library's, a few common crates', and macros the file
 //! defines that declare nothing.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+	collections::{BTreeMap, BTreeSet},
+	fs,
+	path::{Path, PathBuf},
+};
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use quote::ToTokens;
@@ -34,6 +38,244 @@ pub fn compare(old: &str, new: &str) -> Result<(), Refusal> {
 	}
 	let macros = Macros::of(&new.items);
 	items(&old.items, &new.items, &macros)
+}
+
+/// Why a changed file of the crate rooted at `root` is not one a splice compares as Rust, if it is
+/// not, given `sources`, every file the crate's last compile read.
+///
+/// Only a module's text is compiled where it is. A file `include_str!` or `include_bytes!` reads is
+/// data, which a `pub const` carries into the crates that use it, and one `include!` reads is pasted
+/// wherever the macro is, so a changed file must be a module and read by no include macro. Modules a
+/// macro or a function body declares, as through `cfg_if!`, are not followed, so a change to one
+/// refuses.
+pub fn module(root: &Path, file: &Path, sources: &[PathBuf]) -> Result<(), Refusal> {
+	let (Ok(root), Ok(file)) = (fs::canonicalize(root), fs::canonicalize(file)) else {
+		return Err("is gone".into());
+	};
+	// Most modules are declared by the file their path names, which a walk up from the file finds
+	// lexing only those: lexing the whole tree, 8 MB in moq-net, takes 0.2 s.
+	if !chained(&root, &file)? && !modules(&root)?.contains(&file) {
+		return Err("is not a module the crate declares, so it may be read as data".into());
+	}
+	let name = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+	for source in sources {
+		let Ok(text) = fs::read_to_string(source) else {
+			continue;
+		};
+		if !text.contains(name) || !text.contains("include") {
+			continue;
+		}
+		let mut found = BTreeSet::new();
+		embedded(
+			lex(source, &text)?,
+			source.parent().unwrap_or(Path::new("")),
+			&mut found,
+		);
+		if found.contains(&file) {
+			return Err("is read by an include macro too".into());
+		}
+	}
+	Ok(())
+}
+
+fn lex(file: &Path, text: &str) -> Result<TokenStream, Refusal> {
+	text.parse()
+		.map_err(|error| format!("its module {} does not lex: {error}", file.display()))
+}
+
+/// A file a `mod` declaration names.
+struct Child {
+	file: PathBuf,
+	/// Whether a plain `mod x;` names it rather than a `#[path]`.
+	plain: bool,
+	/// The module it holds when its own modules are in a directory named for it: a plain `mod x;`
+	/// resolved to `x.rs` rather than `x/mod.rs`.
+	named: Option<String>,
+}
+
+/// The files `module`'s `mod` declarations name, where `named` is the module it holds when its own
+/// modules are in a directory named for it.
+fn children(module: &Path, named: Option<&str>) -> Result<Vec<Child>, Refusal> {
+	let text =
+		fs::read_to_string(module).map_err(|error| format!("reading its module {}: {error}", module.display()))?;
+	let dir = module.parent().unwrap_or(Path::new(""));
+	let children = match named {
+		Some(name) => dir.join(name),
+		None => dir.to_owned(),
+	};
+	let mut files = Vec::new();
+	declared(lex(module, &text)?, &children, dir, &mut files);
+	Ok(files)
+}
+
+/// Whether the file a plain `mod` resolves `file`'s path to declares it, and is itself a module.
+fn chained(root: &Path, file: &Path) -> Result<bool, Refusal> {
+	if file == root {
+		return Ok(true);
+	}
+	let Some(dir) = file.parent() else {
+		return Ok(false);
+	};
+	let base = if file.file_name().is_some_and(|n| n == "mod.rs") {
+		dir.parent()
+	} else {
+		Some(dir)
+	};
+	let Some(base) = base else {
+		return Ok(false);
+	};
+	let mut parents = vec![base.join("mod.rs"), base.with_extension("rs")];
+	if root.parent() == Some(base) {
+		parents.push(root.to_owned());
+	}
+	for parent in parents {
+		let Ok(parent) = fs::canonicalize(&parent) else {
+			continue;
+		};
+		if parent == file || !chained(root, &parent)? {
+			continue;
+		}
+		// A plain `mod` reached it, so its own modules are where its name puts them.
+		let named = (parent != root && parent.file_name().is_some_and(|n| n != "mod.rs"))
+			.then(|| parent.file_stem().map(|s| s.to_string_lossy().into_owned()))
+			.flatten();
+		if children(&parent, named.as_deref())?
+			.iter()
+			.any(|child| child.plain && fs::canonicalize(&child.file).is_ok_and(|child| child == file))
+		{
+			return Ok(true);
+		}
+	}
+	Ok(false)
+}
+
+/// Every file the crate rooted at `root` compiles as a module, walking each `mod` declaration as
+/// rustc resolves it.
+fn modules(root: &Path) -> Result<BTreeSet<PathBuf>, Refusal> {
+	let mut modules = BTreeSet::new();
+	let mut files = vec![(root.to_owned(), None)];
+	while let Some((file, named)) = files.pop() {
+		// A declared module with no file is one a `cfg` leaves out, which rustc never reads.
+		let Ok(file) = fs::canonicalize(&file) else {
+			continue;
+		};
+		if modules.insert(file.clone()) {
+			files.extend(
+				children(&file, named.as_deref())?
+					.into_iter()
+					.map(|c| (c.file, c.named)),
+			);
+		}
+	}
+	Ok(modules)
+}
+
+/// Queue the files the `mod` declarations among a module's tokens name: `children` is where a plain
+/// `mod x;` looks, and `paths` where a `#[path]` resolves. Only an inline module's braces are
+/// entered, so a module a macro or a function body declares is not followed.
+fn declared(tokens: TokenStream, children: &Path, paths: &Path, files: &mut Vec<Child>) {
+	use syn::ext::IdentExt;
+	let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+	// The outer attributes since the last item ended, which belong to the next.
+	let mut attrs: Vec<TokenStream> = Vec::new();
+	let mut at = 0;
+	while let Some(token) = tokens.get(at) {
+		at += 1;
+		match token {
+			TokenTree::Punct(hash) if hash.as_char() == '#' => match (tokens.get(at), tokens.get(at + 1)) {
+				(Some(TokenTree::Group(attr)), _) if attr.delimiter() == Delimiter::Bracket => {
+					attrs.push(attr.stream());
+					at += 1;
+				}
+				// An inner attribute, which belongs to the module itself.
+				(Some(TokenTree::Punct(bang)), Some(TokenTree::Group(_))) if bang.as_char() == '!' => at += 2,
+				_ => {}
+			},
+			TokenTree::Ident(keyword) if keyword == "mod" => {
+				let attrs = std::mem::take(&mut attrs);
+				let (Some(TokenTree::Ident(name)), Some(body)) = (tokens.get(at), tokens.get(at + 1)) else {
+					continue;
+				};
+				at += 2;
+				// A `cfg_attr` may pick another file, which only the configuration knows.
+				if attrs.iter().any(|attr| {
+					let attr = attr.to_string();
+					attr.starts_with("cfg_attr") && attr.contains("path")
+				}) {
+					continue;
+				}
+				let path = attrs.iter().find_map(|attr| {
+					let mut attr = attr.clone().into_iter();
+					match (attr.next(), attr.next()) {
+						(Some(TokenTree::Ident(key)), Some(TokenTree::Punct(eq)))
+							if key == "path" && eq.as_char() == '=' =>
+						{
+							syn::parse2::<syn::LitStr>(attr.collect()).ok().map(|path| path.value())
+						}
+						_ => None,
+					}
+				});
+				let name = name.unraw().to_string();
+				match (body, path) {
+					// An inline module's `#[path]` names its directory.
+					(TokenTree::Group(group), Some(path)) if group.delimiter() == Delimiter::Brace => {
+						declared(group.stream(), &paths.join(&path), &paths.join(&path), files);
+					}
+					(TokenTree::Group(group), None) if group.delimiter() == Delimiter::Brace => {
+						declared(group.stream(), &children.join(&name), &children.join(&name), files);
+					}
+					(TokenTree::Punct(semi), Some(path)) if semi.as_char() == ';' => files.push(Child {
+						file: paths.join(path),
+						plain: false,
+						named: None,
+					}),
+					(TokenTree::Punct(semi), None) if semi.as_char() == ';' => {
+						let flat = children.join(format!("{name}.rs"));
+						files.push(if flat.exists() {
+							Child {
+								file: flat,
+								plain: true,
+								named: Some(name),
+							}
+						} else {
+							Child {
+								file: children.join(&name).join("mod.rs"),
+								plain: true,
+								named: None,
+							}
+						});
+					}
+					_ => {}
+				}
+			}
+			// What ends an item, whose attributes the next item does not take.
+			TokenTree::Punct(semi) if semi.as_char() == ';' => attrs.clear(),
+			TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => attrs.clear(),
+			_ => {}
+		}
+	}
+}
+
+/// Every file an `include!`, `include_str!`, or `include_bytes!` in `tokens` names by a literal
+/// path, relative to `dir`, the directory of the file invoking it.
+fn embedded(tokens: TokenStream, dir: &Path, found: &mut BTreeSet<PathBuf>) {
+	let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+	for (at, token) in tokens.iter().enumerate() {
+		match token {
+			TokenTree::Group(group) => embedded(group.stream(), dir, found),
+			TokenTree::Ident(ident) if ["include", "include_str", "include_bytes"].iter().any(|m| ident == m) => {
+				if let (Some(TokenTree::Punct(bang)), Some(TokenTree::Group(group))) =
+					(tokens.get(at + 1), tokens.get(at + 2))
+					&& bang.as_char() == '!'
+					&& let Ok(path) = syn::parse2::<syn::LitStr>(group.stream())
+					&& let Ok(path) = fs::canonicalize(dir.join(path.value()))
+				{
+					found.insert(path);
+				}
+			}
+			_ => {}
+		}
+	}
 }
 
 fn items(old: &[Item], new: &[Item], macros: &Macros) -> Result<(), Refusal> {

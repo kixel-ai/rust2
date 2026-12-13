@@ -11,10 +11,10 @@
 //! they were, so the next build compares against the same baseline and a build that cannot splice
 //! rebuilds from it in full.
 //!
-//! Every build first undoes the splices the last one left, so whatever is linked or kept fresh is
-//! what the linker wrote. Anything a splice cannot answer, an edit the classifier refuses, a
-//! dependent that would run or copy the unit's code itself, or an object the splicer refuses, says
-//! why on stderr and builds in full.
+//! A build first undoes the splices left in the executables it links or launches, so whatever it
+//! links or keeps fresh is what the linker wrote. Anything a splice cannot answer, an edit the
+//! classifier refuses, a dependent that would run or copy the unit's code itself, or an object the
+//! splicer refuses, says why on stderr and builds in full.
 
 mod classify;
 mod elf;
@@ -86,10 +86,8 @@ struct Aside {
 }
 
 impl Aside {
+	/// Move them aside, into a directory [`recover`] has emptied.
 	fn take(dir: PathBuf, out: &Path, meta: &str) -> Result<Aside> {
-		if dir.exists() {
-			fs::remove_dir_all(&dir)?;
-		}
 		fs::create_dir_all(&dir)?;
 		let mut aside = Aside {
 			dir,
@@ -130,6 +128,30 @@ impl Aside {
 		fs::remove_dir_all(&self.dir)?;
 		Ok(())
 	}
+}
+
+/// Put back the outputs a splice left aside when it was interrupted before it could, unless a compile
+/// since wrote the ones the stamp names.
+fn recover(dir: &Path, out: &Path, meta: &str, stamp: &Stamp) -> Result<()> {
+	if !dir.exists() {
+		return Ok(());
+	}
+	if files_digest(out, &stamp.files).ok() == Some(stamp.digest) {
+		fs::remove_dir_all(dir)?;
+		return Ok(());
+	}
+	let mut names = Vec::new();
+	for entry in fs::read_dir(dir)? {
+		names.push(entry?.file_name());
+	}
+	Aside {
+		dir: dir.to_owned(),
+		out: out.to_owned(),
+		suffix: format!("-{meta}"),
+		names,
+		put_back: false,
+	}
+	.put_back()
 }
 
 impl Drop for Aside {
@@ -288,10 +310,13 @@ fn state(layout: &Layout) -> PathBuf {
 	layout.dest.join(STATE)
 }
 
-/// What a splice changed of an executable, so the next build can undo it.
+/// What a splice changed of an executable, so a later build can undo it.
 #[derive(Deserialize, Serialize)]
 struct Record {
 	exe: PathBuf,
+	/// The `-C metadata` of each unit that links or launches it: only a build of one of them
+	/// relinks or splices it, so only such a build undoes it.
+	owners: BTreeSet<String>,
 	/// The file's length and modification time after the splice, which only the splice left.
 	len: u64,
 	modified: Duration,
@@ -302,10 +327,11 @@ fn modified(metadata: &fs::Metadata) -> Result<Duration> {
 	Ok(metadata.modified()?.duration_since(SystemTime::UNIX_EPOCH)?)
 }
 
-/// Undo each splice an earlier build left, so this build starts from what the linker wrote. An
-/// executable written since, as by a link, is left as it is.
-pub fn restore(layouts: &Layouts) -> Result<()> {
-	for layout in layouts.all() {
+/// Undo each splice an earlier build left in an executable this build links or launches, so it
+/// starts from what the linker wrote. Others, such as every one under `vango check`, keep theirs.
+pub fn restore(context: &Ctx) -> Result<()> {
+	let ours: HashSet<&str> = context.metas.iter().map(String::as_str).collect();
+	for layout in context.layouts.all() {
 		let records = state(layout).join("records");
 		let Ok(entries) = fs::read_dir(&records) else {
 			continue;
@@ -315,20 +341,37 @@ pub fn restore(layouts: &Layouts) -> Result<()> {
 			let record: Option<Record> = fs::read(&path)
 				.ok()
 				.and_then(|bytes| serde_json::from_slice(&bytes).ok());
-			if let Some(record) = record
-				&& let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(&record.exe)
-			{
-				let metadata = file.metadata()?;
-				if metadata.len() == record.len && modified(&metadata)? == record.modified {
-					record
-						.undo
-						.apply(&file)
-						.with_context(|| format!("undoing the splice of {}", record.exe.display()))?;
+			if let Some(record) = record {
+				if !record.owners.iter().any(|owner| ours.contains(owner.as_str())) {
+					continue;
 				}
+				undo(&record)?;
 			}
 			fs::remove_file(&path)?;
 		}
 	}
+	Ok(())
+}
+
+/// Undo a splice in a copy that then replaces the executable, unless it was written since, as by a
+/// link. A hard link to it, as the published binary is, keeps the spliced code until a build that
+/// succeeds publishes another, even if this one fails.
+fn undo(record: &Record) -> Result<()> {
+	let Ok(metadata) = fs::metadata(&record.exe) else {
+		return Ok(());
+	};
+	if metadata.len() != record.len || modified(&metadata)? != record.modified {
+		return Ok(());
+	}
+	let dir = record.exe.parent().context("an executable has no directory")?;
+	let staged = tempfile::NamedTempFile::new_in(dir)?;
+	// A copy within one filesystem shares its blocks where the filesystem can, as XFS and Btrfs do.
+	fs::copy(&record.exe, staged.path())?;
+	record
+		.undo
+		.apply(staged.as_file())
+		.with_context(|| format!("undoing the splice of {}", record.exe.display()))?;
+	staged.persist(&record.exe)?;
 	Ok(())
 }
 
@@ -398,12 +441,18 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 	}
 	let session = context.session;
 	let unit = &session.graph.units[index];
+	let layout = context.layouts.get(unit.kind);
 	let Some(stamp) = Stamp::load(edit.stamp) else {
 		return Ok(None);
 	};
+	let aside = state(layout).join("aside").join(edit.meta);
+	recover(&aside, edit.out_dir, edit.meta, &stamp)?;
 	if stamp.invocation != edit.key {
 		return Ok(None);
 	}
+	// Waiting for a slot after classifying would leave time to save an edit rustc then compiles
+	// unclassified. One saved while it runs is caught after.
+	let token = context.token()?;
 	let changed = edit.inputs.changed(&stamp.inputs)?;
 	if changed.is_empty() {
 		return Ok(None);
@@ -418,8 +467,17 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 	if let Some(why) = &splicer.refusals[index] {
 		return refuse(why);
 	}
-	let layout = context.layouts.get(unit.kind);
+	// Every Rust file its last compile read, which holds any include macro reading a changed one.
+	let read: Vec<PathBuf> = stamp
+		.inputs
+		.0
+		.keys()
+		.filter_map(|name| edit.inputs.file(name))
+		.filter(|path| path.extension().is_some_and(|e| e == "rs"))
+		.collect();
 	let sources = state(layout).join("sources").join(edit.meta);
+	// Each changed file, with the digest of the text classified.
+	let mut classified = Vec::new();
 	for name in &changed {
 		let Some(path) = edit.inputs.file(name) else {
 			return refuse(&format!("{name} changed"));
@@ -427,6 +485,9 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		let shown = path.strip_prefix(&session.workspace.root).unwrap_or(&path).display();
 		if path.extension().is_none_or(|e| e != "rs") {
 			return refuse(&format!("{shown} changed"));
+		}
+		if let Err(why) = classify::module(&unit.target.src_path, &path, &read) {
+			return refuse(&format!("{shown} {why}"));
 		}
 		let Ok(old) = fs::read_to_string(sources.join(stamp.inputs.0[name].to_hex().to_string())) else {
 			return refuse(&format!("no copy of {shown} as it last compiled"));
@@ -437,26 +498,39 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		if let Err(why) = classify::compare(&old, &new) {
 			return refuse(&format!("{shown} {why}"));
 		}
+		classified.push((path, cache::digest_of(new.as_bytes())));
 	}
-	if files_digest(edit.out_dir, &stamp.files)? != stamp.digest {
+	if files_digest(edit.out_dir, &stamp.files).ok() != Some(stamp.digest) {
 		return Ok(None);
 	}
 
 	let scratch = tempfile::Builder::new().prefix("splice-").tempdir_in(&layout.tmp)?;
-	let mut aside = Aside::take(state(layout).join("aside").join(edit.meta), edit.out_dir, edit.meta)?;
+	let mut aside = Aside::take(aside, edit.out_dir, edit.meta)?;
 	let invocation = match edit.lint {
 		Some(lint) => rustc::wrap(edit.invocation, lint)?,
 		None => edit.invocation.clone(),
 	};
-	let finished = {
-		let _token = context.token()?;
-		process::run(&invocation, &context.jobserver, render)?
-	};
+	let finished = process::run(&invocation, &context.jobserver, render)?;
+	drop(token);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
 	}
+	let resaved = edit.inputs.changed(&stamp.inputs)? != changed
+		|| classified
+			.iter()
+			.any(|(path, digest)| cache::file_digest(path).ok() != Some(*digest));
+	if resaved {
+		aside.put_back()?;
+		return refuse("its sources changed while it compiled");
+	}
 	let objects = match unit.mode {
-		Mode::Test => changed_captures(&aside, scratch.path())?,
+		Mode::Test => {
+			if let Some(why) = reshared(&aside)? {
+				aside.put_back()?;
+				return refuse(why);
+			}
+			changed_captures(&aside, scratch.path())?
+		}
 		_ => {
 			let rlib = rlib(unit, edit.meta);
 			let objects = changed_members(&aside, &rlib, scratch.path())?;
@@ -538,13 +612,36 @@ fn members(archive: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
 	Ok(objects)
 }
 
+/// Whether a file is an object of a test target's captured link.
+fn captured(name: &OsString) -> bool {
+	name.to_str()
+		.is_some_and(|it| it.contains(".vlink.") && it.ends_with(".o"))
+}
+
+/// Why a test target's new captured link may not share a binary as its last one did, as when the
+/// edit reads `std::env::current_exe`: the binary it was linked into is chosen by the last one.
+fn reshared(aside: &Aside) -> Result<Option<&'static str>> {
+	let last: Vec<PathBuf> = aside
+		.names
+		.iter()
+		.filter(|it| captured(it))
+		.map(|n| aside.dir.join(n))
+		.collect();
+	let new: Vec<PathBuf> = aside
+		.owned()?
+		.iter()
+		.filter(|it| captured(it))
+		.map(|n| aside.out.join(n))
+		.collect();
+	Ok(
+		(link::sharing(&last)? != link::sharing(&new)?)
+			.then_some("the edit changes whether it may share a test binary"),
+	)
+}
+
 /// The objects a test target's new captured link keeps that none of its last one's are, other
 /// than the allocator shim, which a shared binary links once from another target.
 fn changed_captures(aside: &Aside, scratch: &Path) -> Result<Vec<PathBuf>> {
-	let captured = |name: &OsString| {
-		name.to_str()
-			.is_some_and(|it| it.contains(".vlink.") && it.ends_with(".o"))
-	};
 	let mut known = HashSet::new();
 	for name in aside.names.iter().filter(|it| captured(it)) {
 		known.insert(cache::file_digest(&aside.dir.join(name))?);
@@ -565,6 +662,15 @@ fn changed_captures(aside: &Aside, scratch: &Path) -> Result<Vec<PathBuf>> {
 /// define there.
 type Linked = (usize, Option<String>);
 
+/// An executable a patch may be spliced into.
+struct Target<'a> {
+	layout: &'a Layout,
+	/// The `-C metadata` of each unit that links or launches it.
+	owners: BTreeSet<String>,
+	/// Each pending patch it links.
+	linked: BTreeSet<Linked>,
+}
+
 /// Splice each kept patch into every executable linked from its unit, recording in `launches` the
 /// digest of what each test binary had spliced into it.
 pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Result<()> {
@@ -576,17 +682,19 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 	let units = &session.graph.units;
 	// Each executable, the layout it is in, and each pending unit it links, with the test id whose
 	// `main` the unit's objects define in a shared binary.
-	let mut targets: BTreeMap<PathBuf, (&Layout, BTreeSet<Linked>)> = BTreeMap::new();
+	let mut targets: BTreeMap<PathBuf, Target> = BTreeMap::new();
 	let mut add = |exe: &Path, kind, unit: usize, id: Option<String>| {
+		let target = targets.entry(exe.to_owned()).or_insert_with(|| Target {
+			layout: context.layouts.get(kind),
+			owners: BTreeSet::new(),
+			linked: BTreeSet::new(),
+		});
+		target.owners.insert(context.metas[unit].clone());
 		let closure = link::closure(units, unit);
 		for (at, pending) in pending.iter().enumerate() {
 			let own = (pending.unit == unit).then(|| id.clone());
 			if closure.contains(&pending.unit) || own.is_some() {
-				targets
-					.entry(exe.to_owned())
-					.or_insert_with(|| (context.layouts.get(kind), BTreeSet::new()))
-					.1
-					.insert((at, own.flatten()));
+				target.linked.insert((at, own.flatten()));
 			}
 		}
 	};
@@ -606,7 +714,10 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 			launch.test_id.clone(),
 		);
 	}
-	for (exe, (layout, linked)) in targets {
+	for (exe, Target { layout, owners, linked }) in targets {
+		if linked.is_empty() {
+			continue;
+		}
 		let scratch = tempfile::tempdir_in(&layout.tmp)?;
 		let mut objects = Vec::new();
 		for (at, id) in linked {
@@ -633,6 +744,7 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 		let metadata = fs::metadata(&exe)?;
 		let record = Record {
 			exe: exe.clone(),
+			owners,
 			len: metadata.len(),
 			modified: modified(&metadata)?,
 			undo: spliced.undo,

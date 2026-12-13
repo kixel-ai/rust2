@@ -96,7 +96,7 @@ pub(crate) struct Ctx<'a> {
 	pub cache: &'a Cache,
 	summary: Option<&'a Mutex<Summary>>,
 	pub layouts: Layouts,
-	metas: Vec<String>,
+	pub metas: Vec<String>,
 	pub jobserver: jobserver::Client,
 	pub toolchain: Digest,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
@@ -214,7 +214,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	// A splice that fails leaves its edited units stale, so building again without splicing
 	// rebuilds them and everything that depends on them.
 	let (built, tests, links) = loop {
-		splice::restore(&context.layouts)?;
+		splice::restore(&context)?;
 		let built = schedule(&context)?;
 		let (mut tests, links) = link::tests(&context, &built)?;
 		match splice::apply(&context, &built, &mut tests) {

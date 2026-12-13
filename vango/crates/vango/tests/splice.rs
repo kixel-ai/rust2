@@ -201,6 +201,14 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
 	assert_eq!(workspace.app(), rebuilt(&workspace));
 
+	// Neither a build that links nothing nor one that fails takes the edit out of the binary.
+	workspace.vango(&["check"]);
+	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
+	workspace.edit("hub/src/lib.rs", "format!(\"hi {}\", 2)", "format!(\"hi {}\", 2");
+	assert!(!attempt(&workspace.root, &["build"]).status.success());
+	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
+	workspace.edit("hub/src/lib.rs", "format!(\"hi {}\", 2", "format!(\"hi {}\", 2)");
+
 	// The next build undoes the splice first, then splices the same edit again.
 	let output = workspace.vango(&["build"]);
 	assert_eq!(origin(&output, HUB_LIB), "Spliced");
@@ -280,12 +288,105 @@ fn a_body_edit_splices_into_test_binaries() {
 	assert_eq!(origin(&output, MID_LIB), "Fresh");
 	assert_eq!(origin(&output, "compiling test `hub` of hub v0.1.0"), "Spliced");
 
-	let launches: serde_json::Value =
-		serde_json::from_slice(&fs::read(workspace.root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
-	for launch in launches.as_array().unwrap() {
+	for launch in launches(&workspace) {
 		let applied = launch["applied_patch_digests"].as_array().unwrap();
 		assert_eq!(applied.len(), 1, "{launch}");
 	}
+
+	// Reading `current_exe` keeps a test out of a shared binary, which a splice into one would not.
+	let hub_test = |launches: &[serde_json::Value]| {
+		launches
+			.iter()
+			.find(|l| l["package"] == "hub" && l["target"] == "hub")
+			.cloned()
+			.unwrap()
+	};
+	assert_eq!(hub_test(&launches(&workspace))["isolated"], serde_json::Value::Null);
+	workspace.edit(
+		"hub/src/lib.rs",
+		"println!(\"unit {}\", super::greeting());",
+		"println!(\"unit {} {}\", super::greeting(), std::env::current_exe().is_ok());",
+	);
+	let output = workspace.vango(&["test", "--", "--nocapture"]);
+	assert!(
+		stderr(&output).contains("the edit changes whether it may share a test binary"),
+		"{}",
+		stderr(&output)
+	);
+	assert_eq!(origin(&output, "compiling test `hub` of hub v0.1.0"), "Ran");
+	assert!(String::from_utf8_lossy(&output.stdout).contains("unit hi 2 true"));
+	assert_eq!(hub_test(&launches(&workspace))["isolated"], "current-exe");
+}
+
+fn launches(workspace: &Workspace) -> Vec<serde_json::Value> {
+	let path = workspace.root.join("target/vango/debug/vango-tests.json");
+	serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn an_embedded_rust_file_rebuilds_what_copies_it() {
+	let workspace = Workspace::new();
+	// As `rust2-c`'s `STD_ABI` is computed from the text of `rust2-std`'s `lib.rs`, and inlined into
+	// the crates that use it.
+	fs::write(
+		workspace.root.join("hub/src/abi.rs"),
+		"pub fn version() -> u32 {\n\t1\n}\n",
+	)
+	.unwrap();
+	workspace.edit(
+		"hub/src/lib.rs",
+		"use std::cell::Cell;",
+		"pub const ABI: usize = include_str!(\"abi.rs\").len();\nuse std::cell::Cell;",
+	);
+	workspace.edit(
+		"app/src/main.rs",
+		"fn main() {\n",
+		"fn main() {\n\tprintln!(\"abi {}\", hub::ABI);\n",
+	);
+	workspace.vango(&["build"]);
+	assert!(workspace.app().starts_with("abi 31\n"), "{}", workspace.app());
+
+	workspace.edit("hub/src/abi.rs", "\t1\n", "\t12345\n");
+	let output = workspace.vango(&["build"]);
+	assert!(
+		stderr(&output).contains("hub/src/abi.rs is not a module the crate declares"),
+		"{}",
+		stderr(&output)
+	);
+	assert_eq!(origin(&output, HUB_LIB), "Ran");
+	assert_eq!(origin(&output, APP_BIN), "Ran");
+	assert!(workspace.app().starts_with("abi 35\n"), "{}", workspace.app());
+}
+
+#[test]
+fn a_splice_recovers_the_outputs_an_interrupted_one_left_aside() {
+	let workspace = Workspace::new();
+	workspace.vango(&["build"]);
+	workspace.edit("hub/src/lib.rs", "format!(\"hello {}\", 1)", "format!(\"hi {}\", 2)");
+
+	// As a splice killed while it compiled leaves hub's outputs.
+	let dest = workspace.root.join("target/vango/debug");
+	let deps = dest.join("deps");
+	let meta = fs::read_dir(&deps)
+		.unwrap()
+		.find_map(|entry| {
+			let name = entry.unwrap().file_name().into_string().unwrap();
+			Some(name.strip_prefix("libhub-")?.strip_suffix(".rlib")?.to_owned())
+		})
+		.unwrap();
+	let aside = dest.join(".vango-splice/aside").join(&meta);
+	fs::create_dir_all(&aside).unwrap();
+	for entry in fs::read_dir(&deps).unwrap() {
+		let entry = entry.unwrap();
+		if entry.file_name().to_string_lossy().contains(&format!("-{meta}")) {
+			fs::rename(entry.path(), aside.join(entry.file_name())).unwrap();
+		}
+	}
+
+	let output = workspace.vango(&["build"]);
+	assert_eq!(origin(&output, HUB_LIB), "Spliced");
+	assert_eq!(origin(&output, MID_LIB), "Fresh");
+	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
 }
 
 #[test]
