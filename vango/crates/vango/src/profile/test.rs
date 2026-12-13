@@ -50,7 +50,10 @@ fn optimizes_only_registry_and_git_target_dependencies_of_dev_profiles() {
 	}
 	assert_eq!(level("", "release", &registry, false, false), "3");
 	let custom = "[test-fast]\ninherits = \"test\"\n";
-	assert_eq!(level(custom, "test-fast", &registry, false, false), DEPENDENCY_OPT_LEVEL);
+	assert_eq!(
+		level(custom, "test-fast", &registry, false, false),
+		DEPENDENCY_OPT_LEVEL
+	);
 }
 
 #[test]
