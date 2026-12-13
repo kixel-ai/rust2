@@ -22,6 +22,8 @@ mod windows;
 const EVICTION_BATCH: u64 = 64;
 /// Log pages after which a checkpoint copies them into the database, SQLite's own default.
 const CHECKPOINT_PAGES: std::ffi::c_int = 1000;
+/// How long a truncating checkpoint, and a commit behind one, waits for the other connection.
+const CHECKPOINT_WAIT: Duration = Duration::from_secs(30);
 const MARKER: &str = ".vango-cache-v1";
 /// The staged copy of a commit's validated action record, beside its numbered outputs.
 const RECORD: &str = "record.json";
@@ -60,6 +62,7 @@ pub(crate) struct Store {
 	state: Mutex<State>,
 	pins: Mutex<HashMap<(Scope, Digest), usize>>,
 	stats: Mutex<Stats>,
+	checkpoint: std::sync::mpsc::SyncSender<Checkpoint>,
 	_lock: File,
 }
 
@@ -192,10 +195,13 @@ impl Store {
 		// own connection rather than in the commit that fills the log, which holds the index lock that every
 		// lookup waits for. This hook replaces SQLite's own checkpoint after a commit.
 		let checkpoint = checkpointer(&index)?;
+		// A collection's truncating checkpoint holds the writer lock, which a commit waits out.
+		db.busy_timeout(CHECKPOINT_WAIT)?;
+		let due = checkpoint.clone();
 		db.wal_hook(Some(move |_: &mut rusqlite::hooks::Wal, pages| {
 			if pages >= CHECKPOINT_PAGES {
 				// A full channel means a checkpoint is already due.
-				let _ = checkpoint.try_send(());
+				let _ = due.try_send(Checkpoint::Due);
 			}
 			Ok(())
 		}))?;
@@ -215,6 +221,7 @@ impl Store {
 			}),
 			pins: Mutex::new(HashMap::new()),
 			stats: Mutex::new(Stats::default()),
+			checkpoint,
 			_lock: lock,
 		};
 		store.recover()?;
@@ -687,7 +694,14 @@ impl Store {
 			let mut pages = vacuum.query([])?;
 			while pages.next()?.is_some() {}
 		}
-		self.state().db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+		// Only one connection checkpoints at a time, and SQLite skips a checkpoint that finds another running
+		// rather than waiting, so the checkpointer runs this one too.
+		let (reply, done) = std::sync::mpsc::sync_channel(1);
+		self.checkpoint
+			.send(Checkpoint::Truncate(reply))
+			.map_err(|_| Error::Corrupt("index checkpointer stopped"))?;
+		done.recv()
+			.map_err(|_| Error::Corrupt("index checkpointer stopped"))??;
 		Ok(gc)
 	}
 
@@ -974,17 +988,38 @@ fn sealed(metadata: &fs::Metadata, size: u64) -> bool {
 	metadata.is_file() && mode && metadata.len() == size
 }
 
-/// Start a thread that checkpoints the index's log on its own connection whenever asked, until the
-/// sender is dropped. A passive checkpoint waits for no reader or writer, so commits and lookups go on.
-fn checkpointer(index: &Path) -> Result<std::sync::mpsc::SyncSender<()>> {
+enum Checkpoint {
+	/// The log passed [`CHECKPOINT_PAGES`]: copy what no reader still needs, waiting for nobody.
+	Due,
+	/// Copy the whole log and empty its file, waiting out writers and older readers.
+	Truncate(std::sync::mpsc::SyncSender<Result<()>>),
+}
+
+/// Start a thread that checkpoints the index's log on its own connection whenever asked, until every
+/// sender is dropped.
+fn checkpointer(index: &Path) -> Result<std::sync::mpsc::SyncSender<Checkpoint>> {
 	let db = Connection::open(index)?;
-	let (send, due) = std::sync::mpsc::sync_channel(1);
+	db.busy_timeout(CHECKPOINT_WAIT)?;
+	let (send, requests) = std::sync::mpsc::sync_channel(1);
 	std::thread::Builder::new()
 		.name("vangod-checkpoint".into())
 		.spawn(move || {
-			while due.recv().is_ok() {
-				if let Err(error) = db.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(())) {
-					eprintln!("vangod: checkpointing the cache index: {error}");
+			while let Ok(request) = requests.recv() {
+				match request {
+					Checkpoint::Due => {
+						if let Err(error) = db.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(())) {
+							eprintln!("vangod: checkpointing the cache index: {error}");
+						}
+					}
+					Checkpoint::Truncate(reply) => {
+						// The first column reports a checkpoint that could not finish.
+						let busy = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, bool>(0));
+						let _ = reply.send(match busy {
+							Ok(false) => Ok(()),
+							Ok(true) => Err(Error::Busy),
+							Err(error) => Err(error.into()),
+						});
+					}
 				}
 			}
 		})?;
