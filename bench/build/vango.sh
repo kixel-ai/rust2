@@ -141,7 +141,7 @@ links_arm() {
     outcomes "$scratch/$arm test-run.log" >"$scratch/$arm.txt"
     "$bench/run.sh" edit "$src/$(moq_spec | jq -r .hub)"
     measure "$arm test-edit" "${vango[@]}" --no-run
-    jq -r '[.[].executable] | unique | length' "$src"/target/vango/*/vango-tests.json >"$scratch/$arm.binaries"
+    jq -r '[.[].executable] | unique | length' "$src/target/vango/debug/vango-tests.json" >"$scratch/$arm.binaries"
     kill "${daemons[-1]}"
     wait "${daemons[-1]}" 2>/dev/null || true
     unset 'daemons[-1]'
