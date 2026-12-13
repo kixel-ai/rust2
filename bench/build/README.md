@@ -362,7 +362,17 @@ Measured on 2026-12-12 on a busy 32-CPU Ryzen 9 9950X, in billions of instructio
 crate2nix's total includes 37 billion instructions of Nix evaluation, the first of it populating the empty store; `crate2nix generate` took 3.5 CPU seconds at the pinned lockfile and 0.4 after the bump.
 
 - In October (moq [`011402e`](https://github.com/moq-dev/moq/commit/011402e005f6c8efeff07c46535fa2cfa95f021e), mbx 1.x, before `nix/crates.nix` built proc macros and build scripts at opt-level 0 and dependencies to bitcode alone), unpatched crate2nix (14538) ran 50% over cargo-mbx (9692), crane 52% (14756), and crane-mbx 2% (9894). The moq rev, mbx, and harness all changed since, so only the ratios compare: the gap narrowed from 50% to 17%.
-- Most of what remains is likely `hostKeys`, which the benchmark does not vary. crate2nix gives a crate one derivation for host and target, so `nix/crates.nix` compiles every crate a build script or proc macro anywhere in the workspace reaches to optimized machine code, where cargo compiles the target copy to bitcode alone and a host copy, only when that package needs one, at opt-level 0. The set spans the whole workspace (478 crates, 67 of them proc macros, including runtime crates such as `ring`, `hashbrown`, and `zerovec`), so in `moq-relay`'s closure 185 of 288 crate derivations are optimized machine code and only 80 are bitcode alone. cargo runs more compilations on the clean build (362 mbx actions against 287 crate derivations, not directly comparable counts), and still fewer instructions.
+- `hostKeys` explained only part of it. crate2nix gave a crate one derivation for host and target, so `nix/crates.nix` compiled every crate a build script or proc macro anywhere in the workspace reaches (185 of `moq-relay`'s 288 crate derivations) to optimized machine code, where cargo compiles the target copy to bitcode alone and a host copy, only when that package needs one, at opt-level 0. [moq-dev/moq#11507](https://github.com/moq-dev/moq/pull/11507) builds host crates apart at opt-level 0 and every other dependency to bitcode, as cargo does (245 bitcode, 51 host, and the root in `moq-relay`'s 297), and cut crate2nix's total by 3.4%, leaving it 13% over cargo-mbx:
+
+  | scenario | crate2nix | cargo-mbx | crate2nix over cargo-mbx | compiled (crate2nix / cargo-mbx) |
+  | --- | ---: | ---: | ---: | ---: |
+  | `clean` | 4093 | 3842 | +7% | 297 / 362 |
+  | `second-package` | 6081 | 4980 | +22% | 249 / 265 |
+  | `edit-hub` | 1996 | 1920 | +4% | 8 / 9 |
+  | `lock-bump` | 1469 | 1391 | +6% | 13 / 14 |
+  | total | 13677 | 12133 | +13% | |
+
+  Measured on 2026-12-13 on an idle 32-CPU Ryzen 9 5900XT with `just bench-nix --patch` and that PR's `nix/crates.nix` diff at the same pin; cargo-mbx, which the patch does not touch, reran within 0.4% of its first total.
 - `second-package` widens the gap most: moq-cli's own crates and feature sets rebuild in both, and each crate2nix crate costs more.
 - An edit or a lockfile bump rebuilds about as many crates either way, so both cost within 7%; the difference is per-crate cost, not invalidation.
 - mbx serves none of the Nix builds: the sandbox keeps its store out unless one is mounted past it, as October's crane-mbx did at the cost of the sandbox's reproducibility.
