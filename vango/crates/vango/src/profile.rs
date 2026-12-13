@@ -192,8 +192,8 @@ impl Profiles {
 		bail!("profile `{name}` inherits in a cycle")
 	}
 
-	/// Cargo's profile-name rules, plus the directories `vango` keeps beside its profiles, so a custom
-	/// profile's output directory never collides with them.
+	/// Cargo's `--profile` rules (`validate_profile_name` in `cargo-util-schemas`, which also reserves
+	/// `tmp`, the directory `vango` keeps beside its profiles), plus `debug`, the directory `dev` writes.
 	pub fn validate_name(name: &str) -> Result<String, String> {
 		if name.is_empty() {
 			return Err("profile name must not be empty".into());
@@ -203,10 +203,23 @@ impl Profiles {
 				"invalid character `{ch}` in profile name `{name}`; allowed are letters, numbers, `_`, and `-`"
 			));
 		}
+		let lower = name.to_lowercase();
 		if matches!(
-			name.to_lowercase().as_str(),
-			"debug" | "doc" | "build-override" | "package" | "build" | "deps" | "examples" | "incremental" | "tmp"
-		) {
+			lower.as_str(),
+			"debug"
+				| "doc" | "build-override"
+				| "build" | "check"
+				| "clean" | "config"
+				| "fetch" | "fix"
+				| "install" | "metadata"
+				| "package" | "publish"
+				| "report" | "root"
+				| "run" | "rust"
+				| "rustc" | "rustdoc"
+				| "target" | "tmp"
+				| "uninstall"
+		) || lower.starts_with("cargo")
+		{
 			return Err(format!("profile name `{name}` is reserved"));
 		}
 		Ok(name.to_owned())

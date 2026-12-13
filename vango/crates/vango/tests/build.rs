@@ -1106,10 +1106,14 @@ fn custom_profile_builds_in_its_own_directory() {
 	for (args, message) in [
 		(&["--profile", "fast", "--release"][..], "cannot be used with"),
 		(&["--profile", "tmp"], "is reserved"),
+		(&["--profile", "cargo-fast"], "is reserved"),
 		(&["--profile", "a/b"], "invalid character"),
 		(&["--profile", "missing"], "profile `missing` is not defined"),
 	] {
-		let output = harness.command(&[&["build", "-p", "helper"], args].concat()).output().unwrap();
+		let output = harness
+			.command(&[&["build", "-p", "helper"], args].concat())
+			.output()
+			.unwrap();
 		assert!(!output.status.success(), "{args:?}");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "{args:?}: {stderr}");

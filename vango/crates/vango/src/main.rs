@@ -218,7 +218,11 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 	let config = Config::load(&cwd)?;
 	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
-	let requested = if common.release { Some("release") } else { common.profile.as_deref() };
+	let requested = if common.release {
+		Some("release")
+	} else {
+		common.profile.as_deref()
+	};
 	// clippy-driver turns off MIR optimizations, so a release build through it is not a release build.
 	if let Some(name) = requested
 		&& config.lint_driver.is_some()
