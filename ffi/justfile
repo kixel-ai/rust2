@@ -772,10 +772,12 @@ ts-program:
     cp -r target/export/moq-web/web "$dir/web"
     {{ quote(just_executable()) }} std-install "$dir"
     cp moq/bench/export.ts moq/bench/browser.ts moq/bench/launch.ts "$dir/"
+    # The codec caller's cold start, which bench/ffi/simd128.sh times, beside the binding as it imports it.
+    cp moq/bench/caller/cold.ts moq/bench/caller/codec.ts moq/bench/caller/drive.ts "$dir/"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
         '"allowImportingTsExtensions": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true, "skipLibCheck": true, "types": []},' \
-        '"include": ["export.ts", "web/*.ts"], "exclude": ["web/*.d.ts"]}' > "$dir/tsconfig.json"
+        '"include": ["export.ts", "cold.ts", "web/*.ts"], "exclude": ["web/*.d.ts"]}' > "$dir/tsconfig.json"
     tsc -p "$dir"
 
 # Lay out target/bench-node as export.ts over the Node binding bench-build exported, on Node: its modules the Node binding's, and its load the addon beside them.

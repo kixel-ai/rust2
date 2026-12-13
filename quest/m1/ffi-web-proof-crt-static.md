@@ -8,7 +8,4 @@ A `wasm32-wasip1` glue build under the profile and flags its export checked sets
 
 - Record the target features as cargo gives a build script them, rather than as `rustc --print=cfg` prints them, in `nightly/extract/src/driver.rs`'s `cfgs`: either probe cargo's view, or drop `crt-static` where cargo does, after confirming which targets cargo drops it on (check `x86_64-unknown-linux-musl` and `x86_64-pc-windows-msvc` too, where it is a real default).
 - Add a fixture test that fails today: the api fixture's web glue, built as its export checked (and as `ffi/release/package.py web` builds it: `opt-level = "s"`, `-Ctarget-feature=+simd128`), emits `cargo::rustc-cfg=rust2_ffi_proven`.
-
-## Related
-
-- [simd128-wall-times](/quest/m1/web/simd128-wall-times.md) - wall times are only meaningful once the module is proven
+- Rerun `bench/ffi/simd128.sh` and update `bench/ffi/simd128.md`'s wall times, which ran on the unproven module, whose every call takes the fallback.

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Measure moq's web module built with and without `-Ctarget-feature=+simd128`: its size at the
 # bench's `opt-level = 3` and the release builder's "s", raw, without custom sections, and
-# brotli'd; its SIMD instructions; ts-node's instruction count per case; and each case run once
-# on Node, Deno, Bun, Chromium, Firefox, and WebKit, which fails on a module an engine refuses.
-# Writes <out>/report.md (bench/ffi/simd128.md's tables).
+# brotli'd; its SIMD instructions; ts-node's instruction count per case; and the shipped "s"
+# module's wall times on Node, Deno, Bun, Chromium, Firefox, and WebKit, which fail on a module
+# an engine refuses: its cold start and the codec caller (moq/bench/caller/cold.ts) and each of
+# export.ts's cases, `rounds` paired rounds each. Writes <out>/report.md (bench/ffi/simd128.md's tables).
 #
 # From the repository root, in the bench shell, x86_64 Linux:
-#   quest gate nix develop .#bench --command bench/ffi/simd128.sh [out-dir]
+#   quest gate nix develop .#bench --command bench/ffi/simd128.sh [out-dir] [rounds]
 set -euo pipefail
 out=$(mkdir -p "${1:-.tmp/simd128}" && cd "${1:-.tmp/simd128}" && pwd)
+rounds=${2:-7}
 # Binaryen must be told the features rustc's wasm32 targets emit, as a stripped module has no
 # target_features section (ffi/moq/bench/caller/size.ts's FEATURES, plus SIMD).
 features=(--enable-bulk-memory --enable-bulk-memory-opt --enable-call-indirect-overlong --enable-multivalue
@@ -70,23 +72,47 @@ for variant in base simd128; do
         wasm-opt "${features[@]}" --print "$dir/moq-$level.stripped.wasm" |
             { grep -cE '\((v128|i8x16|i16x8|i32x4|i64x2|f32x4|f64x2)\.' || [ $? -eq 1 ]; } >"$dir/moq-$level.simd.txt"
     done
-    # One round of each case on each runtime, the module it counted.
-    wasm=$dir/moq-o3.wasm
-    hooks=$PWD/target/hooks/hooks.node
-    RUST2_COUNT=1 node target/bench-ts/export.ts "$wasm" "$hooks" >"$dir/node.tsv"
-    RUST2_COUNT=1 deno run -A target/bench-ts/export.ts "$wasm" "$hooks" >"$dir/deno.tsv"
-    RUST2_COUNT=1 bun target/bench-ts/export.ts "$wasm" "$hooks" >"$dir/bun.tsv"
-    for browser in chromium firefox webkit; do
-        RUST2_COUNT=1 bun target/bench-ts/browser.ts "$browser" "$wasm" "$dir/$browser" >"$dir/$browser.tsv"
-    done
+    # The TypeScript programs over this variant's binding, whose load checks it is this build.
+    cp -r target/bench-ts "$dir/bench-ts"
 done
 unset CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS
 
-python3 -I - "$out" >"$out/report.md" <<'PY'
-import json, sys
+# `script` from `variant`'s programs on `engine`, over its shipped "s" module, in a new process.
+run() {
+    local engine=$1 variant=$2 script=$3
+    local bench=$out/$variant/bench-ts wasm=$out/$variant/moq-s.wasm
+    case "$engine" in
+        node) node "$bench/$script" "$wasm" ;;
+        deno) deno run -A "$bench/$script" "$wasm" ;;
+        bun) bun "$bench/$script" "$wasm" ;;
+        *) bun "$bench/browser.ts" "$engine" "$wasm" "$out/wall/$engine/browser" "$script" ;;
+    esac
+}
+
+# A shared host's load drifts over minutes, so each round runs both variants back to back,
+# alternating which goes first, and the report judges each round's ratio rather than either
+# variant's own medians. Each round's 1-minute load average goes beside it.
+rm -rf "$out/wall"
+for engine in node deno bun chromium firefox webkit; do
+    mkdir -p "$out/wall/$engine"
+    for ((r = 0; r < rounds; r++)); do
+        order=(base simd128)
+        if ((r % 2)); then order=(simd128 base); fi
+        cut -d' ' -f1 /proc/loadavg >>"$out/wall/$engine/load.txt"
+        for script in cold export; do
+            for variant in "${order[@]}"; do
+                run "$engine" "$variant" "$script.ts" >"$out/wall/$engine/$variant.$r.$script.tsv"
+            done
+        done
+    done
+done
+
+python3 -I - "$out" "$rounds" >"$out/report.md" <<'PY'
+import json, math, statistics, sys
 from pathlib import Path
 
 out = Path(sys.argv[1])
+rounds = int(sys.argv[2])
 variants = ["base", "simd128"]
 
 
@@ -105,5 +131,31 @@ base, simd = counts("base"), counts("simd128")
 print("\n| case | base | simd128 | change |\n|---|---:|---:|---:|")
 for k in sorted(base):
     print(f"| {k} | {base[k]:,} | {simd[k]:,} | {100 * (simd[k] - base[k]) / base[k]:+.2f}% |")
+
+# Each engine's wall times: each variant's median over the rounds, the median of the rounds'
+# simd128/base ratios, their range, and the direction when every round agrees on it.
+COLD = ["compile", "instantiate", "codec first", "codec warm"]
+
+def sig(v):
+    """`v` to three significant figures, without an exponent."""
+    return f"{v:,.{max(0, 2 - math.floor(math.log10(abs(v))))}f}" if v else "0"
+
+def tsv(path):
+    return {line.split("\t")[0]: float(line.split("\t")[1]) for line in path.read_text().splitlines() if line}
+
+for engine in ["node", "deno", "bun", "chromium", "firefox", "webkit"]:
+    d = out / "wall" / engine
+    runs = {v: [tsv(d / f"{v}.{r}.cold.tsv") | tsv(d / f"{v}.{r}.export.tsv") for r in range(rounds)] for v in variants}
+    load = [float(x) for x in (d / "load.txt").read_text().split()]
+    print(f"\n#### {engine}\n\n{rounds} rounds, load average {min(load):.0f}–{max(load):.0f}.\n")
+    print("| case | base | simd128 | change | rounds' range | every round |\n|---|---:|---:|---:|---:|---|")
+    for k in runs["base"][0]:
+        # export.ts's cases are per call, in ns; the cold start's are once, in ms.
+        unit, scale = ("ms", 1e6) if k in COLD else ("ns", 1)
+        b, s = ([r[k] / scale for r in runs[v]] for v in variants)
+        ratios = [y / x - 1 for x, y in zip(b, s)]
+        agree = "slower" if min(ratios) > 0 else "faster" if max(ratios) < 0 else ""
+        print(f"| {k} | {sig(statistics.median(b))} {unit} | {sig(statistics.median(s))} {unit} | {100 * statistics.median(ratios):+.1f}% "
+              f"| {100 * min(ratios):+.0f}% to {100 * max(ratios):+.0f}% | {agree} |")
 PY
 cat "$out/report.md"
