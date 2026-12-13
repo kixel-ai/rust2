@@ -96,6 +96,16 @@ impl Reads {
 		}
 		Ok(inputs)
 	}
+
+	/// Every path the tree wrote or made that still exists, outside `/proc`, `/sys`, and `/dev`.
+	pub fn outputs(&self) -> impl Iterator<Item = &Path> {
+		self.written
+			.iter()
+			.chain(&self.created)
+			.map(PathBuf::as_path)
+			.filter(|path| !["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root)))
+			.filter(|path| fs::symlink_metadata(path).is_ok())
+	}
 }
 
 /// Whether a lookup failed because the path does not exist, including through a component that is a file.

@@ -21,7 +21,7 @@ Decided 2026-12-12 (maintainer, on [kixel-ai/rust2#1669](https://github.com/kixe
 - ✅ Split: #1669 lands only the seccomp read tracer; this quest keeps the namespace runner, seeds, and canonicalization (rejected: one PR).
 - ✅ Seeds follow the advisor's design (rejected: the `(repo, base commit, …)` tuple refreshed on clean `main` builds, which needs git calls in every rustc invocation).
 - ✅ Canonicalize only the paths the advisor names, keeping every environment value on its host path (rejected: leaving it open to measure each embedded path).
-- ✅ `build.rs` tracing moved to the build-script trampoline, which traces runs that name no `rerun-if-changed` path (rejected: wiring it here).
+- ✅ `build.rs` tracing moved to the build-script trampoline, which traces every Linux run and keys on the trace only runs that name no `rerun-if-changed` path (rejected: wiring it here).
 
 [kixel-ai/rust2#1605](https://github.com/kixel-ai/rust2/pull/1605) shipped the portable shim (`vango/crates/vango-shim`). On this repository's `vango` workspace, a fresh worktree hit 66 of 102 units. The 36 misses are crates whose `env!`/`option_env!` reads `OUT_DIR` or `CARGO_BIN_EXE_*` (serde, serde_core, serde_json, thiserror, rustversion, blake3, libsqlite3-sys, and the test targets), plus every crate that depends on them, since the rebuilt rlib embeds the other path. `bench/build/vango-shim.sh` reruns the measurement; with `--all-targets` on 2026-12-12 a fresh worktree hit 165 of 195 units, traced and untraced alike. A `rust2-ffi` export of `ffi/fixtures/api` from a second worktree hits all but 5 of its 77 actions, the same class: jni, serde, serde_core, serde_json, and thiserror ([kixel-ai/rust2#1664](https://github.com/kixel-ai/rust2/pull/1664)).
 

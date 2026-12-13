@@ -28,7 +28,8 @@ pub struct Action {
 
 impl Action {
 	/// The roots of a build script's environment: its target directory (from `OUT_DIR`), its package's
-	/// directory (the working directory Cargo runs it in), and Cargo's home.
+	/// directory (the working directory Cargo runs it in), the workspace and repository around it, a linked
+	/// worktree's git directory, and Cargo's home.
 	pub fn new(env: Env) -> Result<Self, String> {
 		let state = State::open().map_err(|error| format!("opening the shim's directory: {error}"))?;
 		let cwd = std::env::current_dir().map_err(|error| format!("reading the working directory: {error}"))?;
@@ -39,15 +40,34 @@ impl Action {
 			.get(&OsString::from("CARGO_HOME"))
 			.map(PathBuf::from)
 			.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
-		let roots = Roots::new([
-			("target", target_dir.as_deref()),
-			("cwd", Some(cwd.as_path())),
-			("cargo", cargo_home.as_deref()),
-		]);
-		let owned = [("target", target_dir), ("cwd", Some(cwd.clone()))]
-			.into_iter()
-			.filter_map(|(name, path)| Some((name, path?)))
-			.collect();
+		// A script may read its workspace or repository through a path outside its package, which names this
+		// worktree as much as the package does. A crate under Cargo's home has neither.
+		let cold = cargo_home.as_ref().is_some_and(|home| cwd.starts_with(home));
+		let above = |marker: &str| {
+			(!cold)
+				.then(|| cwd.ancestors().find(|dir| dir.join(marker).exists()))
+				.flatten()
+				.map(Path::to_path_buf)
+		};
+		let workspace = above("Cargo.lock");
+		let worktree = above(".git");
+		let gitdir = worktree.as_deref().and_then(gitdir);
+		let owned: Vec<_> = [
+			("target", target_dir),
+			("cwd", Some(cwd.clone())),
+			("workspace", workspace),
+			("worktree", worktree),
+			("gitdir", gitdir),
+		]
+		.into_iter()
+		.filter_map(|(name, path)| Some((name, path?)))
+		.collect();
+		let roots = Roots::new(
+			owned
+				.iter()
+				.map(|(name, path)| (*name, Some(path.as_path())))
+				.chain([("cargo", cargo_home.as_deref())]),
+		);
 		Ok(Self {
 			state,
 			roots,
@@ -158,6 +178,12 @@ impl Action {
 	pub fn embedded(&self, bytes: &[u8], inputs: &mut BTreeMap<String, Digest>) -> io::Result<()> {
 		self.tie(self.named(bytes), inputs)
 	}
+}
+
+/// A linked worktree's own git directory, which its `.git` file names and no other worktree shares.
+fn gitdir(worktree: &Path) -> Option<PathBuf> {
+	let link = fs::read_to_string(worktree.join(".git")).ok()?;
+	Some(worktree.join(link.strip_prefix("gitdir:")?.trim()))
 }
 
 /// The key of an invocation's result given the inputs it read.

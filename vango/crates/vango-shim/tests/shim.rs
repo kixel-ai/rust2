@@ -967,47 +967,67 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 
 /// A build script that prints no `rerun-if-changed` line, as many `-sys` crates' do, reading a file it
 /// never names, and logging each run outside the workspace.
-fn undeclared_workspace(fixture: &Fixture, name: &str, data: &str) -> PathBuf {
+fn undeclared_workspace(fixture: &Fixture, name: &str, data: &str, shared: &str, log: bool) -> PathBuf {
 	let ws = fixture.workspace(name);
+	let log = match log {
+		true => format!(
+			"fs::OpenOptions::new().create(true).append(true).open({:?}).unwrap().write_all(b\"ran\\n\").unwrap();",
+			fixture.path("runs.log")
+		),
+		false => String::new(),
+	};
+	// Each run embeds when it ran, so a binary showing another worktree's time got that worktree's run.
 	write(
 		&ws.join("app/build.rs"),
 		&format!(
-			r#"use std::{{env, fs, io::Write}};
+			r#"use std::{{env, fs, io::Write, time::SystemTime}};
 
 fn main() {{
 	println!("cargo::rustc-check-cfg=cfg(generated)");
 	println!("cargo::rustc-cfg=generated");
 	let data = fs::read_to_string("data.txt").unwrap();
+	let shared = fs::read_to_string(env::current_dir().unwrap().parent().unwrap().join("shared.txt")).unwrap();
 	fs::write(format!("{{}}/data.rs", env::var("OUT_DIR").unwrap()), &data).unwrap();
-	println!("cargo::rustc-env=VANGO_FIXTURE={{}}", data.trim());
-	let mut log = fs::OpenOptions::new().create(true).append(true).open({:?}).unwrap();
-	writeln!(log, "ran").unwrap();
+	let ran = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
+	println!("cargo::rustc-env=VANGO_FIXTURE={{}} {{}} {{ran}}", data.trim(), shared.trim());
+	{log}
 }}
-"#,
-			fixture.path("runs.log")
+"#
 		),
 	);
 	write(&ws.join("app/data.txt"), data);
+	write(&ws.join("shared.txt"), shared);
 	ws
 }
 
 #[test]
 fn build_script_naming_no_input_hits_on_what_it_read() {
 	let fixture = Fixture::new();
-	let runs = || fs::read_to_string(fixture.path("runs.log")).map_or(0, |log| log.lines().count());
-	let build = |name: &str, data: &str| {
-		let ws = undeclared_workspace(&fixture, name, data);
+	let build = |name: &str, data: &str, shared: &str| {
+		let ws = undeclared_workspace(&fixture, name, data, shared, false);
 		fixture.cargo(&ws, &["build"]);
 		app(&ws)
 	};
-	assert_eq!(build("a", "one\n"), "42 one\n");
-	assert_eq!(runs(), 1);
-	// Another worktree whose file matches restores the run, keyed on the file the trace saw it read.
-	assert_eq!(build("b", "one\n"), "42 one\n");
-	assert_eq!(runs(), 1, "the build script's run hit");
-	// One whose file differs runs it.
-	assert_eq!(build("c", "two\n"), "42 two\n");
-	assert_eq!(runs(), 2, "the changed file missed");
+	let first = build("a", "one\n", "x\n");
+	assert!(first.starts_with("42 one x "), "{first}");
+	// Another worktree whose files match restores the run, keyed on the files the trace saw it read.
+	assert_eq!(build("b", "one\n", "x\n"), first, "the build script's run hit");
+	// One whose package file differs runs it.
+	assert!(build("c", "two\n", "x\n").starts_with("42 two x "));
+	// So does one whose workspace file outside the package differs, while the first worktree's still matches.
+	assert!(build("d", "one\n", "y\n").starts_with("42 one y "));
+}
+
+#[test]
+fn build_script_writing_outside_out_dir_reruns() {
+	let fixture = Fixture::new();
+	let runs = || fs::read_to_string(fixture.path("runs.log")).map_or(0, |log| log.lines().count());
+	for name in ["a", "b"] {
+		let ws = undeclared_workspace(&fixture, name, "one\n", "x\n", true);
+		fixture.cargo(&ws, &["build"]);
+	}
+	// A hit would restore only `OUT_DIR`, never the line the run appends to its log.
+	assert_eq!(runs(), 2);
 }
 
 /// The triple Cargo builds for by default.

@@ -6,7 +6,7 @@ use std::{
 	env,
 	ffi::OsString,
 	fs, io,
-	path::{Path, PathBuf},
+	path::{Component, Path, PathBuf},
 	process::{Command, ExitCode, Stdio},
 	sync::Arc,
 	time::SystemTime,
@@ -406,7 +406,11 @@ impl Run<'_> {
 			match &self.reads {
 				None => return Ok(None),
 				Some(Err(error)) => return Err(format!("tracing the run: {error}")),
-				Some(Ok(reads)) => self.traced(reads, &out_dir, &mut inputs)?,
+				Some(Ok(reads)) => {
+					if !self.traced(reads, &out_dir, &mut inputs)? {
+						return Ok(None);
+					}
+				}
 			}
 		}
 		let mut paths = Vec::new();
@@ -497,8 +501,9 @@ impl Run<'_> {
 
 impl Run<'_> {
 	/// Add what a traced run read to its inputs, leaving out what it wrote to `OUT_DIR` and the shim's own
-	/// files its C compiles touched.
-	fn traced(&self, reads: &Reads, out_dir: &Path, inputs: &mut BTreeMap<String, Digest>) -> Result<(), String> {
+	/// files its C compiles touched. False when the run left a file elsewhere, which a hit, restoring only
+	/// `OUT_DIR`, would not recreate.
+	fn traced(&self, reads: &Reads, out_dir: &Path, inputs: &mut BTreeMap<String, Digest>) -> Result<bool, String> {
 		let action = self.action;
 		// A traced path may name a directory through a symlink this spelling resolves, or the reverse.
 		let mut untracked = vec![out_dir.to_path_buf(), action.state.dir().to_path_buf()];
@@ -508,11 +513,19 @@ impl Run<'_> {
 				.filter_map(|dir| dir.canonicalize().ok())
 				.collect::<Vec<_>>(),
 		);
+		// A traced path keeps its `..` components, which may leave the directory it starts with.
+		let inside = |path: &Path| {
+			!path.components().any(|part| part == Component::ParentDir)
+				&& untracked.iter().any(|dir| path.starts_with(dir))
+		};
+		if reads.outputs().any(|path| !inside(path)) {
+			return Ok(false);
+		}
 		for input in reads
 			.inputs()
 			.map_err(|error| format!("reading a traced input: {error}"))?
 		{
-			if untracked.iter().any(|dir| input.path().starts_with(dir)) {
+			if inside(input.path()) {
 				continue;
 			}
 			// A file's content or a directory's entries that changed during the run may not be what it read.
@@ -532,7 +545,7 @@ impl Run<'_> {
 				.map_err(|error| format!("hashing input {}: {error}", input.path().display()))?;
 			inputs.insert(name, digest);
 		}
-		Ok(())
+		Ok(true)
 	}
 }
 
