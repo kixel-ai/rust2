@@ -205,6 +205,29 @@ impl Client {
 
 	/// Stream and atomically publish a completed action.
 	pub async fn commit(&self, submission: Submission) -> Result<CommitOutcome> {
+		// A seed can contain hundreds of objects. Reserve the whole offer atomically
+		// before opening any file, leaving half the soft limit for compilers and lookups.
+		// A larger offer gets the pool to itself. Detached producers using begin directly
+		// must be able to hold an accepted offer while starting another.
+		#[cfg(unix)]
+		let _files = {
+			use rustix::process::{Resource, getrlimit};
+			use std::sync::LazyLock;
+			use tokio::sync::Semaphore;
+			static BUDGET: LazyLock<(Semaphore, u32)> = LazyLock::new(|| {
+				let limit = getrlimit(Resource::Nofile).current.unwrap_or(u64::MAX);
+				let count = (limit / 2).clamp(1, (Semaphore::MAX_PERMITS.min(u32::MAX as usize)) as u64) as u32;
+				(Semaphore::new(count as usize), count)
+			});
+			let (pool, limit) = &*BUDGET;
+			let files = submission
+				.outputs
+				.iter()
+				.filter(|o| matches!(o.payload, Payload::File(_)))
+				.count();
+			let needed = (files + 1).min(*limit as usize) as u32;
+			pool.acquire_many(needed).await.expect("file budget stays open")
+		};
 		self.begin(submission).await?.finish().await
 	}
 

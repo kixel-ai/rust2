@@ -1147,7 +1147,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	if context.cache.enabled() {
 		context
 			.cache
-			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?)?;
+			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?);
 	}
 	Ok((exe, Origin::Ran(cpu)))
 }

@@ -143,18 +143,17 @@ impl Cache {
 		}
 	}
 
-	/// Open the outputs now, then stream them while dependents build.
-	pub fn upload(&self, submission: Submission) -> Result<()> {
+	/// The layout lock protects these paths until drain, so even opening the outputs
+	/// can wait for descriptor capacity without stalling dependent units.
+	pub fn upload(&self, submission: Submission) {
 		let Some(client) = &self.client else {
-			return Ok(());
+			return;
 		};
-		let commit = match self.runtime.block_on(client.begin(submission)) {
-			Ok(commit) => commit,
-			Err(error) => return committed(Err(error)),
-		};
-		let task = self.runtime.spawn(async move { committed(commit.finish().await) });
+		let client = client.clone();
+		let task = self
+			.runtime
+			.spawn(async move { committed(client.commit(submission).await) });
 		self.uploads.lock().expect("upload list").push(task);
-		Ok(())
 	}
 
 	/// Wait for every transfer, including after a compiler failure, before dropping the layout lock.
@@ -169,14 +168,14 @@ impl Cache {
 	}
 
 	/// Publish a finished action under the inputs it read.
-	pub fn commit(&self, invocation: Digest, inputs: InputSet, cpu_time: Duration, outputs: Vec<Output>) -> Result<()> {
+	pub fn commit(&self, invocation: Digest, inputs: InputSet, cpu_time: Duration, outputs: Vec<Output>) {
 		self.upload(Submission {
 			local_only: false,
 			key: action_key(invocation, &inputs),
 			observation: Some(Observation { invocation, inputs }),
 			cpu_time,
 			outputs,
-		})
+		});
 	}
 }
 

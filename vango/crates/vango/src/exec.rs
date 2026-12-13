@@ -601,9 +601,9 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			} else {
 				None
 			};
-			context.cache.commit(key, observed, finished.cpu_time, outputs)?;
+			context.cache.commit(key, observed, finished.cpu_time, outputs);
 			if let Some(seed) = seed {
-				context.cache.upload(seed)?;
+				context.cache.upload(seed);
 			}
 		}
 	}
@@ -703,7 +703,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 								},
 							});
 						}
-						context.cache.commit(key, observed, finished.cpu_time, outputs)?;
+						context.cache.commit(key, observed, finished.cpu_time, outputs);
 					}
 				}
 			}
