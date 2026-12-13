@@ -10,7 +10,8 @@ use std::{
 use anyhow::{Context, Result, bail};
 use tokio::runtime::Runtime;
 use vango_cache::{
-	Artifact, CacheHit, Client, Digest, Endpoint, Error, Hasher, InputSet, Namespace, Observation, Output, Submission,
+	Artifact, CacheHit, Client, Depfile, Digest, Endpoint, Error, Escaping, Hasher, InputSet, Namespace, Observation,
+	Output, Submission,
 };
 
 use crate::rustc::{Invocation, utf8};
@@ -19,13 +20,14 @@ use crate::rustc::{Invocation, utf8};
 pub struct Cache {
 	client: Option<Client>,
 	runtime: Runtime,
-	/// Lookups in flight. Each local miss can wait on one of the daemon's eight remote restore slots,
-	/// and one that waits too long is answered as a miss, so more would compile what the remote holds.
-	lookups: tokio::sync::Semaphore,
+	/// Daemon connections that lookups hold until their restores end. A wave of restored units can start
+	/// hundreds of lookups, and a lookup queued for a remote restore slot waits as long as they stay busy,
+	/// so this leaves most of the socket's connections to commits and to other builds.
+	connections: tokio::sync::Semaphore,
 }
 
-/// The daemon's remote restore slots.
-const LOOKUPS: usize = 8;
+/// A quarter of the daemon's per-socket connection cap.
+const CONNECTIONS: usize = vango_cache::CONNECTIONS_PER_SOCKET / 4;
 
 /// A restored hit's outputs, by artifact.
 pub struct Restored {
@@ -45,7 +47,7 @@ impl Cache {
 			return Ok(Self {
 				client: None,
 				runtime,
-				lookups: tokio::sync::Semaphore::new(LOOKUPS),
+				connections: tokio::sync::Semaphore::new(CONNECTIONS),
 			});
 		}
 		let endpoint = match socket {
@@ -64,7 +66,7 @@ impl Cache {
 		Ok(Self {
 			client: Some(client),
 			runtime,
-			lookups: tokio::sync::Semaphore::new(LOOKUPS),
+			connections: tokio::sync::Semaphore::new(CONNECTIONS),
 		})
 	}
 
@@ -77,7 +79,7 @@ impl Cache {
 		let Some(client) = &self.client else {
 			return Ok(None);
 		};
-		let _lookup = self.runtime.block_on(self.lookups.acquire())?;
+		let _connection = self.runtime.block_on(self.connections.acquire())?;
 		let sets = match self.runtime.block_on(client.input_sets(invocation)) {
 			Ok(sets) => sets,
 			Err(Error::Busy) => return Ok(None),
@@ -260,7 +262,7 @@ impl Inputs<'_> {
 			field(&mut hasher, name.as_bytes());
 			if matches!(
 				name.as_str(),
-				"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "OUT_DIR" | "CARGO_TARGET_TMPDIR"
+				"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "OUT_DIR" | "CARGO_TARGET_TMPDIR" | "VANGO_LINKER"
 			) || name.starts_with("CARGO_BIN_EXE_")
 			{
 				field(&mut hasher, self.path(Path::new(value))?.as_bytes());
@@ -392,24 +394,10 @@ impl Inputs<'_> {
 
 	/// Parse a rustc dep-info file into `file:` and `env:` inputs, resolving paths against `cwd`.
 	pub fn dep_info(&self, text: &str, cwd: &Path) -> Result<BTreeSet<String>> {
-		let mut inputs = BTreeSet::new();
-		for line in text.lines() {
-			if let Some(rest) = line.strip_prefix("# env-dep:") {
-				let name = rest.split_once('=').map_or(rest, |(name, _)| name);
-				let name = format!("env:{name}");
-				inputs.insert(name);
-				continue;
-			}
-			if line.starts_with('#') || line.trim().is_empty() {
-				continue;
-			}
-			let Some((_, prerequisites)) = split_rule(line) else {
-				bail!("malformed dep-info line `{line}`");
-			};
-			for path in split_paths(prerequisites) {
-				let path = cwd.join(path);
-				inputs.insert(format!("file:{}", self.path(&path)?));
-			}
+		let depfile = Depfile::parse(text, Escaping::Rustc)?;
+		let mut inputs: BTreeSet<String> = depfile.env.iter().map(|name| format!("env:{name}")).collect();
+		for path in depfile.inputs {
+			inputs.insert(format!("file:{}", self.path(&cwd.join(path))?));
 		}
 		Ok(inputs)
 	}
@@ -459,48 +447,6 @@ fn tree(hasher: &mut Hasher, path: &Path, skip: &[&str], latest: &mut SystemTime
 	}
 	*latest = (*latest).max(fs::symlink_metadata(path)?.modified()?);
 	Ok(())
-}
-
-/// Split `target: prerequisites` at the first unescaped `: `.
-fn split_rule(line: &str) -> Option<(&str, &str)> {
-	let bytes = line.as_bytes();
-	let mut index = 0;
-	while index < bytes.len() {
-		match bytes[index] {
-			b'\\' if bytes.get(index + 1) == Some(&b' ') => index += 2,
-			b':' if bytes.get(index + 1).is_none_or(|b| *b == b' ') => {
-				return Some((&line[..index], line.get(index + 1..).unwrap_or("")));
-			}
-			_ => index += 1,
-		}
-	}
-	None
-}
-
-/// Split Make prerequisites on unescaped spaces.
-fn split_paths(text: &str) -> Vec<String> {
-	let mut paths = Vec::new();
-	let mut current = String::new();
-	let mut chars = text.chars().peekable();
-	while let Some(c) = chars.next() {
-		match c {
-			// rustc escapes only spaces, so Windows separators stay literal.
-			'\\' if chars.peek() == Some(&' ') => {
-				current.push(' ');
-				chars.next();
-			}
-			' ' => {
-				if !current.is_empty() {
-					paths.push(std::mem::take(&mut current));
-				}
-			}
-			c => current.push(c),
-		}
-	}
-	if !current.is_empty() {
-		paths.push(current);
-	}
-	paths
 }
 
 #[cfg(test)]

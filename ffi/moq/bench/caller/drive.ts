@@ -23,7 +23,7 @@ export function some<T>(v: T | undefined, what: string): T {
 }
 
 /** `bytes` as lowercase hex. */
-export const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+export const hex = (bytes: Iterable<number>): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** A driver: an origin's or a session's, which poll alike. */
 export type Driver = Disposable;

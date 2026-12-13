@@ -351,21 +351,6 @@ fn archives(search: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 	Ok(found)
 }
 
-/// The linker rustc runs for a target when no `-C linker` names one, for the targets whose default the
-/// shim knows. Rustc's per-target defaults elsewhere, such as `x86_64-w64-mingw32-gcc` for windows-gnu
-/// or `rust-lld` for bare-metal targets, are not visible to a wrapper.
-pub fn default_linker(target: &str) -> Option<&'static str> {
-	match target {
-		_ if target.ends_with("-windows-msvc") => Some("link.exe"),
-		"wasm32-wasip2" => Some("wasm-component-ld"),
-		"wasm32-unknown-unknown" | "wasm32-wasip1" | "wasm32-wasip1-threads" => Some("rust-lld"),
-		_ if target.contains("-apple-") || target.contains("-linux-gnu") || target.contains("-linux-musl") => {
-			Some("cc")
-		}
-		_ => None,
-	}
-}
-
 impl Unit {
 	/// Rewrite only compiler locations, leaving linker arguments and embedded paths on the host.
 	pub fn mounted_args(&self, cwd: &Path, target: Option<&Path>) -> Vec<String> {

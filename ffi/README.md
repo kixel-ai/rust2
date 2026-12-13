@@ -296,9 +296,10 @@ inheriting `dev`) share `dev`'s directory, and `bench` `release`'s, so where the
 manifest sets anything of `test`'s, `debug`'s, or `bench`'s own beyond the `inherits`
 cargo gives it, no build in that directory is proven. It also compares `DEBUG`, which the
 crate's debug info sets, and the target's `cfg`s cargo gives it as `CARGO_CFG_*`, less the
-crate's features, debug assertions, and `rust2_ffi_c_abi`, which only marks the glue's
-exports: the check records them as cargo's `rustc` prints
-them under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
+crate's features, debug assertions, `proc_macro`, and `rust2_ffi_c_abi`, which only marks
+the glue's exports: the check records them as cargo's `rustc` prints them for cargo's own
+query, whose crate types drop a target's default `crt-static` as cargo's build scripts see
+it, under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
 unstable `cfg` or target feature, so a stable build of a nightly's export is proven too.
 A `-C target-cpu`, `-C target-feature`, or other `--cfg` the check did not have makes the
 build unproven. So does any `CARGO_PROFILE_<NAME>_OPT_LEVEL`, `_DEBUG`, `_DEBUG_ASSERTIONS`, or
@@ -439,7 +440,9 @@ in the [generation benchmark](../bench/generation/README.md).
   fails with `STD_STATUS_NOT_SEND` before any Rust code runs, so such a future's poll
   takes a trailing `status` too. A `_free` or `_drop` elsewhere drops nothing there: it
   queues the drop to the value's thread, which runs it at its next check of one of its
-  values or as it exits. A thread running a loop that may call nothing for a while
+  values or as it exits, except the thread ending the process on Windows, whose
+  `ExitProcess` has already ended every other thread, perhaps holding a lock such a
+  drop takes, so what it has queued then leaks with the process. A thread running a loop that may call nothing for a while
   passes `<prefix>_thread_wake` a waker, which such a free wakes so the loop schedules
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
   nothing may drop it. A function that makes such a value, or hands one to a closure or
@@ -2104,8 +2107,8 @@ consumers, so neither waits on a registry.
   identity as an object, so `String(a) === String(b)` compares text. `structuredClone` and
   `postMessage` drop a private field, so one crosses to a worker as its `String(s)`,
   `s.utf8()`, `c.codePoint`, or `n.value`, made again there. A
-  type's `toString` and `debug` return a string, as every binding's do. Bytes are a
-  `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
+  type's `toString` and `debug` return a string, as every binding's do. A `bytes::Bytes`
+  is a `std.Bytes`, a byte vector inside a value a `Uint8Array`, a `Vec` of numbers the
   typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
   `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
   than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`
@@ -2127,9 +2130,11 @@ consumers, so neither waits on a registry.
   Text Rust returns is copied out, and its buffer freed at once, so no view outlives a
   growth of memory, which detaches it; what Rust lends a closure or trait is copied before
   any call it makes can grow memory.
-- **Bytes** a call returns, its own result or inside an `Option`, `std.Result`, or `std.Call`,
-  are a `std.Bytes`, `@rust2/std`'s: `length`, `at(i)`, iteration, and `slice()`,
-  which copies them into the idiomatic `Uint8Array`. Past 64 bytes it lends Rust's buffer
+- **Bytes** cross as `@rust2/std`'s `std.Bytes` in every position, including a record field,
+  enum payload, list item, or `Option<Bytes>`. A directly returned byte vector or slice
+  also uses this type. Read it with `length`, `at(i)`, iteration, or `slice()`, which copies
+  into a `Uint8Array`. Make a field with `std.bytes(data)`, which copies a `Uint8Array`.
+  A direct byte argument also accepts a `Uint8Array`. Past 64 bytes a return lends Rust's buffer
   in place, read through memory as it is at each read, so a growth detaches nothing a
   caller holds; up to 64 it holds a copy, since an engine keeps a typed array that short
   in its own heap, which costs less than a lend. Disposing it, as `using` does, frees Rust's
@@ -2142,9 +2147,12 @@ consumers, so neither waits on a registry.
   than a third, even a slice keeping a larger buffer whole. Held lent bytes therefore
   turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, a `std.Bytes` crosses
   in place for one that reads it, as a second owner of Rust's buffer for one that takes a
-  `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone. Bytes
-  inside another value, such as a record's field or a list's item, are copied into a
-  `Uint8Array`, since only a caller holding them alone disposes them. No view of Rust's buffer reaches a caller, as a `Uint8Array` over memory
+  `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone.
+  A record needs no disposal of its own. Spreading a record shares the same `std.Bytes`,
+  so disposing the field through either record closes both views. Use `field.clone()`
+  for an independently disposable owner of the same bytes. Rust shares lent fields on
+  the way back too, including in a batch of frames. Bytes lent to a JavaScript callback
+  for one call are copied. No view of Rust's buffer reaches a caller, as a `Uint8Array` over memory
   would: it detaches once memory grows, writes what Rust's other owners of the bytes read,
   and through a `subarray` or its `buffer` outlives the buffer it views. On Node 24, a lent
   payload costs 0.2 µs a call at any length, against a copy's 0.5 µs at 100 B, 1.1 µs at
