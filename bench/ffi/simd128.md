@@ -109,10 +109,10 @@ the other writes on Chromium are flat, and V8's instruction count of both cases 
 `mbps:1024` median is −21% and its `mbps:16384` +55%, but their rounds range from −32% to
 +19% and −30% to +75%. Compile and instantiation move by under 3.5% either way on every engine
 but Deno's compile, +5.1% over rounds from −3% to one outlier's +3,585%. So the published
-module keeps `simd128`. The module these ran is unproven, so every call takes the binding's
-checked fallback rather than the leaf fast path
-([ffi-web-proof-crt-static](/quest/m1/ffi-web-proof-crt-static.md)); a cheaper boundary leaves
-more of each case's time to the module's own code.
+module keeps `simd128`. Every call crosses the web binding's checked boundary: the module's
+`PROVEN` (set since [#1731](https://github.com/kixel-ai/rust2/pull/1731)) is read only by the
+Python and Kotlin bindings, so the web binding has no leaf fast path, proven or not. A cheaper
+boundary would leave more of each case's time to the module's own code.
 
 #### node
 
