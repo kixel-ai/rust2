@@ -238,9 +238,7 @@ const WORKSPACES: [&str; 8] = [
 /// dependencies, and path and publish boundaries, repaired where it can when `fix` is set.
 fn manifests(fix: bool) -> Result<()> {
 	let dirs = WORKSPACES.map(PathBuf::from);
-	// No workspace here configures a registry, so a declaration naming one fails loud.
-	let sources = vango_graph::source::Sources::default();
-	match vango_graph::lint::run(&dirs, fix, &sources) {
+	match vango_graph::lint::run(&dirs, fix) {
 		Ok(true) => Ok(()),
 		Ok(false) if fix => Err(Error::msg("vango lint found what it cannot fix, above".to_owned())),
 		Ok(false) => Err(Error::msg(

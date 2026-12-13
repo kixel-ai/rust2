@@ -132,28 +132,21 @@ pub struct Report {
 	pub fixed: Vec<Diagnostic>,
 }
 
-/// `CARGO_HOME`, where Cargo unpacks registry packages: the variable, else `~/.cargo`.
-pub fn cargo_home() -> Option<PathBuf> {
-	env::var_os("CARGO_HOME")
-		.filter(|home| !home.is_empty())
-		.map(PathBuf::from)
-		.or_else(|| env::home_dir().map(|home| home.join(".cargo")))
-}
-
 /// Lint the workspace of each directory's `Cargo.toml`, repairing what it can when `fix` is set,
-/// reading registry packages' library names under `cargo_home` and naming registries as `sources`
-/// configures them.
-pub fn lint(dirs: &[PathBuf], fix: bool, cargo_home: Option<&Path>, sources: &Sources) -> Result<Report> {
+/// reading each directory's Cargo configuration and the shared `cargo_home`.
+pub fn lint(dirs: &[PathBuf], fix: bool, cargo_home: Option<&Path>) -> Result<Report> {
 	let cwd = env::current_dir().context("reading the current directory")?;
 	let mut report = Report::default();
-	let check = |dir: &Path| {
-		Workspace::load(dir, cargo_home, sources)
-			.and_then(Workspace::lint)
-			.with_context(|| format!("linting the workspace of {}", dir.display()))
-	};
 	for dir in dirs {
 		let dir = normalize(&cwd.join(dir));
-		let mut found = check(&dir)?;
+		let sources =
+			Sources::load(&dir, cargo_home).with_context(|| format!("reading Cargo sources for {}", dir.display()))?;
+		let check = || {
+			Workspace::load(&dir, cargo_home, &sources)
+				.and_then(Workspace::lint)
+				.with_context(|| format!("linting the workspace of {}", dir.display()))
+		};
+		let mut found = check()?;
 		if fix && found.values().flatten().any(|f| f.kind.fixable()) {
 			for (path, findings) in &found {
 				if findings.iter().any(|f| f.kind.fixable()) {
@@ -162,7 +155,7 @@ pub fn lint(dirs: &[PathBuf], fix: bool, cargo_home: Option<&Path>, sources: &So
 				}
 			}
 			// What remains, read afresh, since one repair can remove what another finding names.
-			found = check(&dir)?;
+			found = check()?;
 		}
 		for (path, findings) in &found {
 			report.diagnostics.extend(diagnostics(path, findings));
@@ -190,8 +183,8 @@ fn diagnostics<'a>(
 
 /// Run [`lint`], printing each diagnostic and each repair with its path relative to the current
 /// directory, and return whether nothing remains to fix.
-pub fn run(dirs: &[PathBuf], fix: bool, sources: &Sources) -> Result<bool> {
-	let report = lint(dirs, fix, cargo_home().as_deref(), sources)?;
+pub fn run(dirs: &[PathBuf], fix: bool) -> Result<bool> {
+	let report = lint(dirs, fix, crate::config::cargo_home().as_deref())?;
 	let cwd = env::current_dir().context("reading the current directory")?;
 	let relative = |diagnostic: &Diagnostic| Diagnostic {
 		path: diagnostic

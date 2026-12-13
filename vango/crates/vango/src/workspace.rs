@@ -48,7 +48,7 @@ impl Workspace {
 	pub fn load(manifest: Option<&Path>, cwd: &Path, sources: &Sources) -> Result<Self> {
 		let mut roots = Roots::default();
 		let location = Location::find(&mut roots, manifest, cwd)?;
-		let cargo_home = crate::config::cargo_home().context("finding `CARGO_HOME`")?;
+		let cargo_home = vango_graph::config::cargo_home().context("finding `CARGO_HOME`")?;
 		let mut loader = Loader {
 			cargo_home,
 			sources,

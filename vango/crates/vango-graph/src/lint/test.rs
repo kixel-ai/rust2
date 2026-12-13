@@ -15,7 +15,7 @@ fn workspace(files: &[(&str, &str)]) -> tempfile::TempDir {
 
 /// Lint `dir` with its `home` directory as `CARGO_HOME`.
 fn run_lint(dir: &Path, fix: bool) -> Result<Report> {
-	lint(&[dir.to_owned()], fix, Some(&dir.join("home")), &Sources::default())
+	lint(&[dir.to_owned()], fix, Some(&dir.join("home")))
 }
 
 /// Each remaining finding as `<path relative to the workspace>:<line>: <kind>`.
@@ -512,7 +512,7 @@ fn a_package_its_workspace_does_not_list_fails_loud() {
 		),
 		("b/src/lib.rs", ""),
 	]);
-	let error = lint(&[dir.path().join("b")], false, None, &Sources::default()).unwrap_err();
+	let error = lint(&[dir.path().join("b")], false, None).unwrap_err();
 	assert!(
 		format!("{error:#}").contains("does not list it as a member"),
 		"{error:#}"
@@ -536,4 +536,36 @@ fn git_dependencies_on_different_references_do_not_conflict() {
 		("a/src/lib.rs", "use foo::A;\nuse foo_next::B;\n"),
 	]);
 	assert_eq!(findings(dir.path(), false), Vec::<String>::new());
+}
+
+#[test]
+fn each_workspace_reads_its_own_registries_without_build_checks() {
+	let dir = workspace(&[
+		(
+			"home/config.toml",
+			"[registries.crates-io]\nprotocol = 'git'\n[build]\nrustc-wrapper = 'vango-shim'\n",
+		),
+		(
+			"a/.cargo/config.toml",
+			"[registries.first]\nindex = 'https://first.invalid/index'\n",
+		),
+		(
+			"b/.cargo/config.toml",
+			"[registries.second]\nindex = 'https://second.invalid/index'\n",
+		),
+		(
+			"a/Cargo.toml",
+			&manifest("\n[dependencies]\nwidget = { version = '1', registry = 'first' }\n"),
+		),
+		(
+			"b/Cargo.toml",
+			&manifest("\n[dependencies]\nwidget = { version = '1', registry = 'second' }\n"),
+		),
+		("a/src/lib.rs", "use widget::Widget;\n"),
+		("b/src/lib.rs", "use widget::Widget;\n"),
+	]);
+	let root = dir.path();
+	let dirs = [root.join("a"), root.join("a/../b")];
+	let report = lint(&dirs, false, Some(&root.join("home"))).unwrap();
+	assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
 }

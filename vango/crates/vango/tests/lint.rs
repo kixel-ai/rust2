@@ -5,7 +5,7 @@ use std::{fs, process::Command};
 #[test]
 fn lint_uses_replaced_registries_under_unsupported_build_settings() {
 	let dir = tempfile::tempdir().unwrap();
-	let root = dir.path();
+	let root = dir.path().join("workspace");
 	for path in [".cargo", "src", "vendor/widget"] {
 		fs::create_dir_all(root.join(path)).unwrap();
 	}
@@ -62,11 +62,11 @@ directory = "vendor"
 	)
 	.unwrap();
 	let mut lint = Command::new(env!("CARGO_BIN_EXE_vango"));
-	lint.current_dir(root)
+	lint.current_dir(dir.path())
 		.env("CARGO_HOME", root.join("home"))
-		.env("RUSTC_WRAPPER", "sccache")
+		.env("RUSTC_WRAPPER", "vango-shim")
 		.env_remove("CARGO_REGISTRIES_MINE_INDEX")
-		.arg("lint");
+		.args(["lint", "workspace"]);
 	let output = lint.output().unwrap();
 	assert!(output.status.success(), "{output:?}");
 

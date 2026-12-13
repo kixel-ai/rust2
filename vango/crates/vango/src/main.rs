@@ -207,9 +207,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 			} else {
 				dirs
 			};
-			// The configuration names the registries a declaration may name.
-			let sources = Config::sources(&env::current_dir()?)?;
-			let clean = vango_graph::lint::run(&dirs, fix, &sources)?;
+			let clean = vango_graph::lint::run(&dirs, fix)?;
 			Ok(if clean { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 		}
 		Command::Metadata { manifest_path } => {
