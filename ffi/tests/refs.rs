@@ -1175,6 +1175,16 @@ fn exited_threads_give_back_their_nodes() {
 			Ref::new_local(m.ptr, 0, &[held.lends()], false)
 		};
 		assert_eq!(with(inner, false, |c: &(Cell<u32>, u32)| c.0.get()), Ok(3));
+		// `&local.1`, `Sync`, which another thread may use, so `local`'s node need not outlive
+		// this one either.
+		let part = {
+			// SAFETY: as in `with`.
+			let held = unsafe { local.hold(Use::Shared { sync: false }) }.unwrap();
+			// SAFETY: the referent is the pair, held.
+			let ptr: *const u32 = unsafe { &(*local.ptr.cast::<(Cell<u32>, u32)>()).1 };
+			Ref::new(ptr.cast(), 0, &[held.lends()])
+		};
+		assert_eq!(with(part, true, |n: &u32| *n), Ok(7));
 		(local, m)
 	};
 	let (first, first_mut) = std::thread::spawn(lent).join().unwrap();
@@ -1191,6 +1201,25 @@ fn exited_threads_give_back_their_nodes() {
 		with_mut(first_mut, |c: &mut (Cell<u32>, u32)| c.1),
 		Err(Status::Outlived)
 	);
+}
+
+/// `n = id(n)` over and over from `n: &(Cell<u32>, u32)` on its thread itself, as a `Sync`
+/// lender makes it: every step stays on that thread, and the chain takes no node per step.
+#[test]
+fn thread_bound_chains_stay_flat() {
+	let (cells, src) = (pair(), source());
+	// SAFETY: as in `Handle::with`.
+	let s = unsafe { Src::borrow(src.0, WHAT) }.unwrap();
+	let mut n = Ref::new_local(cells.get(), 0, &[s.lends()], false);
+	for _ in 0..10_000 {
+		// SAFETY: as in `with`.
+		let held = unsafe { n.hold(Use::Shared { sync: false }) }.unwrap();
+		n = Ref::new_local(n.ptr, 0, &[held.lends()], true);
+	}
+	assert!(rt::derived() <= 256, "{} derived nodes", rt::derived());
+	assert_eq!(with(n, false, |c: &(Cell<u32>, u32)| c.0.get()), Ok(3));
+	let other = std::thread::spawn(move || with(n, false, |c: &(Cell<u32>, u32)| c.0.get()));
+	assert_eq!(other.join().unwrap(), Err(Status::Thread));
 }
 
 /// A live thread's `&T` of a value that is not `Sync` and `RefMut` of one that is not `Send`
