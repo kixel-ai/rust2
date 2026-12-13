@@ -167,14 +167,25 @@ pub enum Shape {
 	Sequence(Box<Shape>),
 	Array(Box<Shape>, u64),
 	Map(Box<Shape>, Box<Shape>),
-	Tuple { items: Vec<Shape>, required: usize },
-	Encoded { encoding: String, bytes: Box<Shape> },
+	Tuple {
+		items: Vec<Shape>,
+		required: usize,
+	},
+	Encoded {
+		encoding: String,
+		bytes: Box<Shape>,
+	},
 	Newtype(Box<Shape>),
 	Record(Record<Shape>),
 	Flatten(Record<Shape>, Vec<Field<Shape>>),
 	Enum(Tag, Tagged<Shape>),
 	Untagged(Vec<Shape>),
+	/// Infallible serde input conversion from this schema.
+	From(Box<Shape>),
+	/// Fallible serde input conversion with an application-defined predicate.
 	TryFrom(Box<Shape>),
+	/// Serde output conversion into this schema.
+	Into(Box<Shape>),
 }
 
 /// How a tagged enum identifies its variant.
@@ -210,8 +221,23 @@ impl Tag {
 }
 
 impl Shape {
+	// A derived newtype and a conversion through its sole field have the same JSON shape.
+	fn representation(&self) -> &Self {
+		match self {
+			Self::From(inner) | Self::TryFrom(inner) | Self::Into(inner) | Self::Newtype(inner) => inner,
+			_ => self,
+		}
+	}
+
 	/// Structural breaks within one definition. Referenced definitions are compared separately.
 	pub fn changes<'a>(&'a self, new: &'a Self, direction: Direction) -> Vec<Break<'a>> {
+		if direction == Direction::Input && matches!(new, Self::TryFrom(_)) && !matches!(self, Self::TryFrom(_)) {
+			return vec![Break::Value("added try_from")];
+		}
+		let conversion = |shape: &Self| matches!(shape, Self::From(_) | Self::TryFrom(_) | Self::Into(_));
+		if conversion(self) || conversion(new) {
+			return self.representation().changes(new.representation(), direction);
+		}
 		match (self, new) {
 			(Self::Record(a), Self::Record(b)) => a.changes(b, direction),
 			(Self::Flatten(a, x), Self::Flatten(b, y)) if x == y => a.changes(b, direction),
@@ -265,7 +291,11 @@ impl<'a> Keys<'a> {
 				self.collect(&target.shape, types, stack)?;
 				stack.remove(name.as_str());
 			}
-			Shape::Newtype(inner) | Shape::Nullable(inner) => self.collect(inner, types, stack)?,
+			Shape::Newtype(inner)
+			| Shape::Nullable(inner)
+			| Shape::From(inner)
+			| Shape::TryFrom(inner)
+			| Shape::Into(inner) => self.collect(inner, types, stack)?,
 			Shape::Record(record) | Shape::Flatten(record, _) => {
 				for (name, field) in &record.fields {
 					self.claim(name)?;

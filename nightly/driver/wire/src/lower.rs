@@ -85,10 +85,13 @@ pub fn definition<'tcx>(
 			intermediate.ok_or_else(|| error("cannot resolve serde conversion"))?,
 			id,
 		)?;
-		if input && attrs.type_try_from().is_some() {
-			Shape::TryFrom(Box::new(value))
+		let value = Box::new(value);
+		if !input {
+			Shape::Into(value)
+		} else if attrs.type_try_from().is_some() {
+			Shape::TryFrom(value)
 		} else {
-			value
+			Shape::From(value)
 		}
 	} else {
 		match data.data {
@@ -323,6 +326,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 				let mut arg = |index| self.ty(args.type_at(index), id).map(Box::new);
 				match name.as_str() {
 					"alloc::string::String" => Shape::Scalar("string".into()),
+					"core::num::nonzero::NonZero" => Shape::Scalar(format!("NonZero<{}>", args.type_at(0))),
 					"core::option::Option" => Shape::Nullable(arg(0)?),
 					"alloc::vec::Vec"
 					| "alloc::collections::vec_deque::VecDeque"

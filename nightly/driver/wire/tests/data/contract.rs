@@ -58,14 +58,18 @@ pub enum Output {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(try_from = "Bits", into = "Bits")]
+#[serde(try_from = "u64", into = "Bits")]
 pub struct Rate(pub u64);
 type Bits = u64;
 
 impl TryFrom<Bits> for Rate {
 	type Error = &'static str;
 	fn try_from(value: Bits) -> Result<Self, Self::Error> {
-		if value == 0 { Err("zero") } else { Ok(Self(value)) }
+		if (1..1 << 53).contains(&value) {
+			Ok(Self(value))
+		} else {
+			Err("invalid rate")
+		}
 	}
 }
 impl From<Rate> for Bits {
@@ -115,3 +119,22 @@ pub struct OpenMap {
 	#[serde(flatten)]
 	pub rest: std::collections::BTreeMap<String, String>,
 }
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(from = "Bits", into = "Bits")]
+pub struct Count(pub u64);
+
+impl From<Bits> for Count {
+	fn from(value: Bits) -> Self {
+		Self(value)
+	}
+}
+impl From<Count> for Bits {
+	fn from(count: Count) -> Self {
+		count.0
+	}
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Positive(pub std::num::NonZeroU64);

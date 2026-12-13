@@ -13,7 +13,3 @@ Compare locks against native serialization and deserialization of the moq fixtur
 - Maintainer: How should these two handwritten contracts become extractable?
   - Move the wire representations to derived implementations in moq where differential tests prove parity (Recommended) - keeps the generic extractor small and requires coordination with moq
   - Verify custom codecs in rust2-wire - avoids consumer edits but must prove the version and visitor behavior without assuming it from field types
-
-## Required
-
-- [Extract serde schemas and check compatibility](/quest/m1/rust-wire/serde-and-lock.md) - provides the lock checker and refusal tests

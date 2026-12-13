@@ -71,13 +71,58 @@ serde={version="1",features=["derive"]}
 	let lock: Lock = serde_json::from_slice(&first).unwrap();
 	let output = &lock[&Direction::Output];
 	let input = &lock[&Direction::Input];
-	assert_eq!(output["fixture::Rate"].shape, Shape::Scalar("u64".into()));
+	let json: serde_json::Value = serde_json::from_slice(&first).unwrap();
+	for name in ["fixture::Rate", "fixture::Count"] {
+		assert_eq!(json["Output"][name]["shape"], json!({"Into":{"Scalar":"u64"}}));
+	}
+	assert_eq!(
+		json["Input"]["fixture::Count"]["shape"],
+		json!({"From":{"Scalar":"u64"}})
+	);
+	for graph in [input, output] {
+		assert_eq!(graph["fixture::Positive"].shape, Shape::Scalar("NonZero<u64>".into()));
+	}
+	assert!(serde_json::from_value::<Positive>(json!(0)).is_err());
+	assert_eq!(
+		serde_json::to_value(serde_json::from_value::<Positive>(json!(1)).unwrap()).unwrap(),
+		json!(1)
+	);
 	assert_eq!(
 		input["fixture::Rate"].shape,
 		Shape::TryFrom(Box::new(Shape::Scalar("u64".into())))
 	);
 	assert!(serde_json::from_value::<Rate>(json!(0)).is_err());
-	assert_eq!(serde_json::to_value(Rate(1)).unwrap(), json!(1));
+	assert!(serde_json::from_value::<Rate>(json!(1_u64 << 53)).is_err());
+	for value in [1, (1_u64 << 53) - 1] {
+		let encoded = serde_json::to_value(Rate(value)).unwrap();
+		assert_eq!(encoded, json!(value));
+		assert_eq!(serde_json::from_value::<Rate>(encoded).unwrap().0, value);
+	}
+	for value in [0, u64::MAX] {
+		let encoded = serde_json::to_value(Count(value)).unwrap();
+		assert_eq!(encoded, json!(value));
+		assert_eq!(serde_json::from_value::<Count>(encoded).unwrap().0, value);
+	}
+
+	// Use the actual extracted definitions as earlier versions of the same root.
+	let mut previous = json.clone();
+	for before in ["fixture::Id", "fixture::Count"] {
+		previous["Input"]["fixture::Rate"] = json["Input"][before].clone();
+		fs::write(&file, serde_json::to_vec(&previous).unwrap()).unwrap();
+		let err = run("check", false);
+		assert!(
+			err.contains("src/lib.rs:") && err.contains("Rate Input") && !err.contains("Rate Output"),
+			"{err}"
+		);
+	}
+	previous = json.clone();
+	for now in ["fixture::Id", "fixture::Count"] {
+		previous["Input"][now] = json["Input"]["fixture::Rate"].clone();
+	}
+	previous["Output"]["fixture::Id"] = json["Output"]["fixture::Rate"].clone();
+	fs::write(&file, serde_json::to_vec(&previous).unwrap()).unwrap();
+	run("check", true);
+	fs::write(&file, &first).unwrap();
 	let Shape::Enum(Tag::Internal(key), events) = &output["fixture::Event"].shape else {
 		panic!()
 	};
@@ -158,6 +203,7 @@ serde={version="1",features=["derive"]}
 	assert!(<[u8; 32] as hex::FromHex>::from_hex(digest["bytes"].as_str().unwrap()).is_err());
 	assert!(serde_json::from_value::<OpenMap>(json!({"label":"text"})).is_ok());
 	let changed = fixture
+		.replace("from = \"Bits\", into = \"Bits\"", "from = \"u32\", into = \"String\"")
 		.replace("struct OpenMap {", "struct OpenMap { pub label: Option<u32>,")
 		.replace(", skip_serializing_if = \"Option::is_none\"", "")
 		.replace("#[serde(default)] pub u32", "pub u32")
@@ -168,7 +214,15 @@ serde={version="1",features=["derive"]}
 			"content = \"data\", rename_all",
 			"content = \"data\", deny_unknown_fields, rename_all",
 		);
-	fs::write(&src, changed).unwrap();
+	fs::write(
+		&src,
+		changed
+			+ r#"
+impl From<u32> for Count { fn from(value: u32) -> Self { Self(value.into()) } }
+impl From<Count> for String { fn from(count: Count) -> Self { count.0.to_string() } }
+"#,
+	)
+	.unwrap();
 	let errors = run("check", false);
 	fs::write(
 		&src,
@@ -183,6 +237,8 @@ serde={version="1",features=["derive"]}
 	fs::write(&src, &fixture).unwrap();
 	invoke("check", &["--all-targets"], true);
 	for case in [
+		"Count Input",
+		"Count Output",
 		"Header Output",
 		"Pair Input",
 		"OpenMap Input key label",
@@ -250,6 +306,37 @@ serde={version="1",features=["derive"]}
 	let err = run("lock", false);
 	assert!(
 		err.contains("src/lib.rs:") && err.contains("opaque manual") && err.contains("Claims"),
+		"{err}"
+	);
+	fs::write(
+		dir.join("dep/src/lib.rs"),
+		r#"
+#[derive(serde::Serialize)] pub struct Nested { #[serde(rename="wire")] pub field: bool }
+pub struct Opaque;
+impl<'de> serde::Deserialize<'de> for Opaque {
+	fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+		Err(serde::de::Error::custom("opaque"))
+	}
+}"#,
+	)
+	.unwrap();
+	fs::write(
+		&src,
+		format!(
+			r#"{fixture}
+#[derive(Deserialize)]
+#[serde(try_from = "dep::Opaque")]
+pub struct Checked;
+impl TryFrom<dep::Opaque> for Checked {{
+	type Error = &'static str;
+	fn try_from(_: dep::Opaque) -> Result<Self, Self::Error> {{ Ok(Self) }}
+}}"#
+		),
+	)
+	.unwrap();
+	let err = run("lock", false);
+	assert!(
+		err.contains("src/lib.rs:") && err.contains("opaque manual Input codec for dep::Opaque"),
 		"{err}"
 	);
 	assert_eq!(first, fs::read(file).unwrap());

@@ -13,7 +13,7 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`):
 
 Implementation:
 - **HTTP endpoint IR and `axum::Router` extraction:**
-  - Extend `wire-ir` from [serde-and-lock](/quest/m1/rust-wire/serde-and-lock.md) with HTTP endpoints (method, path template, path/query/header/JSON request parameters, status-coded response schemas, error variants, and webhook contracts).
+  - Extend `wire-ir` from [rust2-wire](/wire/README.md) with HTTP endpoints (method, path template, path/query/header/JSON request parameters, status-coded response schemas, error variants, and webhook contracts).
   - Walk `axum::Router` builder graphs (`.route(...)`, `.nest(...)`, `.merge(...)`, `get`/`post`/`put`/`patch`/`delete` method routers) from a named router constructor function, resolving handler signatures (`Path<T>`, `Query<T>`, `Json<T>` including thin wrapper extractors over `axum::Json`, `State<_>` ignored, `Extension<_>` ignored, `impl IntoResponse` / `Result<Json<T>, AppError>` / `(StatusCode, Json<T>)`).
   - Derive OpenAPI metadata cleanly with zero external config: derive `operationId` directly from the handler function name (using deterministic camelCase/module disambiguation so `moq.pro` renames any handler whose wire `operationId` differs, or uses an opt-in inline source marker next to the handler per `AGENTS.md`), `summary`/`description` from doc comments, `tags` from `.nest(...)` prefix or module path, and 4xx/5xx error response status codes + payload schemas by statically analyzing `AppError`'s `IntoResponse` match arms.
   - Refuse non-literal dynamic path strings or opaque, non-analyzable custom `FromRequest`/`IntoResponse` bodies with exact source spans.
@@ -27,10 +27,6 @@ Implementation:
 ## Waiting
 
 - moq-dev/moq.pro: [moq-dev/moq.pro#6406](https://github.com/moq-dev/moq.pro/issues/6406) decouples `/v1` runtime RBAC (`rbac::Rules::from_openapi`) and audit logging (`outcome::Logged::new`) from `utoipa` OpenAPI extensions into typed route policy data so `rust2-wire` can replace `utoipa` cleanly; check issue status before cutting `moq.pro` over.
-
-## Required
-
-- [Extract serde wire schemas and enforce wire.json compatibility lock](/quest/m1/rust-wire/serde-and-lock.md) - provides `wire-ir`, `serde` extraction, and directional `wire.json` diffing
 
 ## Related
 
