@@ -14,6 +14,8 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`, tightened in PR review
 
 - ✅ [Stop purity at the panic runtime](https://github.com/kixel-ai/rust2/pull/1744#issuecomment-7675412914). Check argument evaluation and explicit I/O before panic. Exclude panic handling (the `panic_fmt` handoff to `panic_impl`, the standard handler and user hooks), so `Vec::with_capacity` passes even when capacity overflow is possible. Rejecting panic paths belongs to [no-panic](/quest/m1/rust-pure/no-panic.md).
 
+- ✅ [Report calls that depend on the caller's type as obligations](https://github.com/kixel-ai/rust2/pull/1744#issuecomment-7676911521). Check public generic roots and every resolvable call through generic helpers. Report a conditional pass with a span for each unresolved trait call such as `R::chunk` (“pure if `R: Buf` is pure”). Check the selected impl at concrete call sites. Test the conditional pass and refusals for foreign I/O in both a generic helper and a concrete impl. Rejected refusing all generic roots or silently skipping them.
+
 Implementation:
 - **Driver and CLI (`nightly/driver/pure/`):**
   - Mirror `nightly/driver/lite/`'s Cargo-wrapper UX (`just driver pure -- -p <pkg>`, `nix run github:kixel-ai/rust2#pure`), building workspace dependencies against `rust2-driver`'s MIR sysroot (`-Zalways-encode-mir`) in `target/rust2-pure` so `std`/`core`/`alloc` and dependency bodies are inspectable.
@@ -32,6 +34,6 @@ Implementation:
 
 ## Waiting
 
-- Maintainer: What should crate-wide purity guarantee for public generics whose callees depend on downstream types? With default features off, `moq_net::varint::decode_quic<R: bytes::Buf>` calls `R::chunk`. A downstream implementation can perform I/O. The shared walker needs a concrete instance, and the library alone cannot enumerate future callers.
-  - Refuse unresolved generic roots with a span (Recommended) - Keep the unconditional guarantee for every public root. Report the unresolved call in the moq-net run and check concrete uses from selected callers.
-  - Check generic bodies conditionally - Report caller-supplied operations as explicit purity obligations and check them at concrete call sites. This changes what a passing library check guarantees and requires analysis beyond the monomorphized walker.
+- Maintainer: Should a call through a function pointer supplied inside a concrete argument be refused when its target cannot be proved, or can it become a caller obligation? In moq-net without default features, `datagram::Producer::write` drops an oversized datagram on error. Its `Bytes` payload can own a downstream destructor that does I/O. Both a static buffer and that buffer have exactly the same type, so checking the concrete instance alone cannot discharge this condition.
+  - Refuse unresolved targets with a span (Recommended) - Keep obligations limited to type parameters. Borrowed reads and calls with proven pure targets can pass, but consuming arbitrary `Bytes` can fail.
+  - Extend obligations to caller-supplied values - Permit conditional passes for these inputs, requiring a separate analysis of where values come from to discharge the condition at callers.
