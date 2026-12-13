@@ -375,6 +375,8 @@ fn gate() -> Vec<Shape> {
 		Shape::Fixed(Box::new(Shape::Int("i16")), 3),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::String)))),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int("i16"))))),
+		// Bytes in an inner option a callback is lent, which Swift once kept as Rust's own.
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Bytes)))),
 		// A list of options, which `maybe_N` takes no `Option` wrapper of.
 		Shape::Vec(Box::new(Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int(
 			"usize",
@@ -2917,13 +2919,17 @@ fn web(built: &Built, calls: &[Call]) -> String {
 				let declared = declaration(&source, &format!("swap{n}("));
 				let (v, after) = match declared.contains("v: std.Place<") {
 					// Typed as the parameter, so a `std.None` inside keeps its `unique symbol`.
-					true => (
-						format!(
-							"{{ v: plain({}) }} satisfies Parameters<typeof s.swap{n}>[0]",
-							make(seed)
-						),
-						"v.v",
-					),
+					true => {
+						// Only a direct byte vector lends on return but takes an array in a place.
+						// A nested vector is already an array and a Bytes stays a std.Bytes.
+						let mut v = make(seed);
+						if declared.contains("v: std.Place<Uint8Array")
+							&& declaration(&source, &format!("make{n}(")).contains("): std.Bytes")
+						{
+							v.push_str("?.slice()");
+						}
+						(format!("{{ v: {v} }} satisfies Parameters<typeof s.swap{n}>[0]"), "v.v")
+					}
 					false => (make(seed), "v"),
 				};
 				let _ = writeln!(
@@ -3002,19 +3008,6 @@ const print = (line: string) => console.log(line);
 
 /** A `u64` in decimal. */
 const dec = (v: std.u64) => (typeof v === \"number\" ? `${v}` : `${std.u64ToBig(v)}`);
-
-/** `v` as a place holds it: the bytes Rust returned copied into arrays. */
-type Plain<T> = T extends std.Bytes
-	? Uint8Array<ArrayBuffer>
-	: T extends readonly unknown[]
-		? { -readonly [K in keyof T]: Plain<T[K]> }
-		: T;
-
-function plain<T>(v: T): Plain<T> {
-	if (v instanceof std.Bytes) return v.slice() as Plain<T>;
-	if (Array.isArray(v)) return v.map(plain) as Plain<T>;
-	return v as Plain<T>;
-}
 
 /** `Some(v)` of `v`, an option `k` deep as the binding holds it: `undefined` is the `None`
  * of one, and an option inside another is a `std.Option`. */

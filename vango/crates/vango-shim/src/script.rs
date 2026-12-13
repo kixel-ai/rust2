@@ -264,7 +264,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		.and_then(|mut child| {
 			let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
 			let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
-			let (status, cpu) = compile::wait(&mut child)?;
+			let (status, cpu) = vango_cache::wait(&mut child)?;
 			Ok((
 				status,
 				cpu,
@@ -473,6 +473,7 @@ impl Run<'_> {
 		}
 		let inputs = InputSet(inputs);
 		Ok(Some(Submission {
+			local_only: false,
 			key: native::key(invocation, &inputs),
 			observation: Some(Observation { invocation, inputs }),
 			cpu_time: cpu,
