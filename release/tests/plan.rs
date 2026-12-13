@@ -2677,6 +2677,12 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 	let error = fixture.run().unwrap_err();
 	assert!(error.contains("builds only on nightly-2026-01-01"), "{error}");
 
+	// A stable toolchain keeps building what an older one did, so moving to one skips nothing.
+	fixture.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"1.98.1\"\n");
+	fixture.commit("chore: try stable", "");
+	let error = fixture.run().unwrap_err();
+	assert!(error.contains("builds only on nightly-2026-01-01"), "{error}");
+
 	// The nightly bump moves the toolchain, so the breaking group skips the baseline build.
 	fixture.edit("rust-toolchain.toml", "# Bumped.\n[toolchain]\nchannel = \"nightly-2026-02-01\"\n");
 	fixture.commit("feat!: bump the nightly", "");
@@ -2694,7 +2700,7 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 			krate["reasons"]
 				.as_array()
 				.unwrap()
-				.contains(&json!("API checks skipped: toolchain changed since release")),
+				.contains(&json!("API checks skipped: nightly changed since release")),
 			"{name}: {}",
 			krate["reasons"]
 		);

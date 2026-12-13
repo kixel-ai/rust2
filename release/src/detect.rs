@@ -233,12 +233,18 @@ impl Repo<'_> {
 			.is_some())
 	}
 
-	/// Whether the rustup toolchain the workspace builds with differs from the one at `name`'s
-	/// `version` tag, as after a nightly bump, when the published archive may no longer build.
-	pub fn toolchain_moved(&self, history: &History, name: &str, version: &Version) -> Result<bool> {
+	/// Whether the workspace builds on a nightly toolchain other than the one at `name`'s
+	/// `version` tag, when a `rustc_private` archive may no longer build; a stable toolchain
+	/// keeps building what an older one did.
+	pub fn nightly_moved(&self, history: &History, name: &str, version: &Version) -> Result<bool> {
 		let base = history.base(name, version)?;
 		let dir = relative(self.root, self.workspace)?;
-		Ok(self.toolchain(None, &dir)? != self.toolchain(Some(base), &dir)?)
+		let now = self.toolchain(None, &dir)?;
+		let nightly = now
+			.as_ref()
+			.and_then(|t| t.get("toolchain")?.get("channel")?.as_str())
+			.is_some_and(|channel| channel.starts_with("nightly"));
+		Ok(nightly && now != self.toolchain(Some(base), &dir)?)
 	}
 
 	/// The toolchain rustup picks for `dir`, from the nearest toolchain file at or above it within

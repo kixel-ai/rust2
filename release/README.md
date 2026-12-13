@@ -153,13 +153,15 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
   - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
     chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
     configuration can fail published code.
-  - **Toolchain moves**: a crate already releasing at `breaking` whose toolchain moved since its
-    release skips the checks, listing `API checks skipped: toolchain changed since release` among
-    its reasons: they cannot raise its level, and a `rustc_private` crate's published archive no
-    longer builds on the next nightly. Its toolchain is the nearest `rust-toolchain` or
+  - **Nightly moves**: a crate already releasing at `breaking` on a nightly toolchain other than
+    its release's skips the checks, listing `API checks skipped: nightly changed since release`
+    among its reasons: they cannot raise its level, and a `rustc_private` crate's published
+    archive no longer builds on the next nightly. The toolchain is the nearest `rust-toolchain` or
     `rust-toolchain.toml` at or above the workspace root within the repository, as rustup reads
-    it, compared as TOML with the one at the crate's tag. A crate below `breaking` on a moved
-    toolchain is still checked, so a nightly bump needs a breaking (`!:`) commit.
+    it, compared as TOML with the one at the crate's tag, and counts when its `channel` starts
+    with `nightly`; a stable toolchain keeps building what an older one did. A crate below
+    `breaking` is still checked, so a nightly bump of a `rustc_private` crate needs a breaking
+    (`!:`) commit, or its baseline fails to build and the plan fails.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
 [`run`](#run) releases fixes through a pull request that merges itself and additions, breaks,

@@ -290,14 +290,14 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 		}
 	}
 
-	// A crate whose toolchain moved since its release, as a nightly bump of a `rustc_private`
-	// crate does, may have a baseline that no longer builds.
-	let toolchain_moved: Vec<bool> = crates
+	// A crate on a nightly other than its release's, as a `rustc_private` crate after a nightly
+	// bump, may have a baseline that no longer builds.
+	let nightly_moved: Vec<bool> = crates
 		.iter()
 		.zip(&inputs)
 		.map(|(krate, input)| match &input.published {
 			Some(published) if baselines.crates.contains_key(&krate.name) => {
-				repo.toolchain_moved(&history, &krate.name, published)
+				repo.nightly_moved(&history, &krate.name, published)
 			}
 			_ => Ok(false),
 		})
@@ -305,7 +305,7 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 
 	// Check each changed library's API, then each library depending on one that breaks, until
 	// no break reaches a crate not yet checked. A crate already releasing as `breaking` on a
-	// toolchain other than its release's skips them: they cannot raise its level, and its
+	// nightly other than its release's skips them: they cannot raise its level, and its
 	// published archive may not build on the new toolchain.
 	let deps = solve::closure(&inputs);
 	let mut checked = vec![false; inputs.len()];
@@ -362,7 +362,7 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 		let todo: Vec<usize> = (0..inputs.len())
 			.filter(|&i| {
 				!checked[i]
-					&& !(toolchain_moved[i] && outputs[i].level == Level::Breaking)
+					&& !(nightly_moved[i] && outputs[i].level == Level::Breaking)
 					&& baselines.crates.get(&crates[i].name).is_some_and(|b| has_api(&b.krate))
 					&& has_api(crates[i])
 					&& (details[i].1.changed() || outputs[i].recheck || deps[i].iter().any(|&j| breaking[j]))
@@ -404,8 +404,8 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 		}
 	};
 	for (i, output) in outputs.iter_mut().enumerate() {
-		if toolchain_moved[i] && !checked[i] && output.level == Level::Breaking && has_api(crates[i]) {
-			output.reasons.push("API checks skipped: toolchain changed since release".into());
+		if nightly_moved[i] && !checked[i] && output.level == Level::Breaking && has_api(crates[i]) {
+			output.reasons.push("API checks skipped: nightly changed since release".into());
 		}
 	}
 	for (input, crate_breaks) in inputs.iter().zip(&mut breaks) {
