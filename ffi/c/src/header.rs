@@ -872,7 +872,12 @@ typedef struct {future} {{
 				));
 			}
 			if let Some(abi::Back { m, lent, optional }) = twin.returns {
-				let text = || format!("text as a std_str_ref, whose bytes {}_ref_bytes copies,", self.abi.prefix);
+				let text = || {
+					format!(
+						"text as a std_str_ref, whose bytes {}_ref_bytes copies,",
+						self.abi.prefix
+					)
+				};
 				let what = match lent {
 					abi::Lent::Object(i) => self.abi.object(i).to_string(),
 					abi::Lent::Bytes => match &function.ok {
