@@ -122,8 +122,10 @@ pub enum Ty {
 	Data,
 	/// A JNI value's pointer, a `JNIEnv *` or a `jobject`, which only Kotlin's glue passes.
 	Jni(Jni),
-	/// `std_ref`: a borrow C holds between calls, which only C's `_ref` twins take and return.
-	Ref,
+	/// An object's shared or mutable borrow, named by its C wrapper.
+	Ref(String),
+	/// A borrowed byte slice.
+	BytesRef,
 	/// `std_str_ref`: a `std_ref` of a `str`, checked to be UTF-8 once, as it is made.
 	StrRef,
 }
@@ -276,15 +278,6 @@ pub fn holder(function: &Function, name: &str) -> String {
 pub enum Lent {
 	Object(usize),
 	Bytes,
-}
-
-/// The C form of a borrow `ty` a `_ref` twin takes or returns: a `std_str_ref` for a `str`,
-/// whose type keeps a `&[u8]` from passing as one, else a `std_ref`.
-fn ref_ty(ty: &Type) -> Ty {
-	match ty {
-		Type::Ref(_, inner) if **inner == Type::Str => Ty::StrRef,
-		_ => Ty::Ref,
-	}
 }
 
 /// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
@@ -2090,8 +2083,22 @@ impl<'a> Abi<'a> {
 		}
 		let call = &mut export.call;
 		call.name = join(&call.name, "ref");
-		if receiver.is_some() {
-			call.params[0].1 = Ty::Ref;
+		let ref_ty = |ty: &Type| match ty {
+			Type::Ref(m, inner) => match **inner {
+				Type::Object(i) => Ty::Ref(join(&self.object(i), if *m == Mutability::Mut { "mut" } else { "ref" })),
+				Type::Str => Ty::StrRef,
+				Type::Slice => Ty::BytesRef,
+				_ => unreachable!("only objects and bytes cross as borrows"),
+			},
+			_ => unreachable!("only references cross as borrows"),
+		};
+		if let Some(i) = receiver {
+			let suffix = if function.receiver == Some(Receiver::Mut) {
+				"mut"
+			} else {
+				"ref"
+			};
+			call.params[0].1 = Ty::Ref(join(&self.object(i), suffix));
 		}
 		for (param, _) in function
 			.params
@@ -2623,7 +2630,7 @@ impl<'a> Abi<'a> {
 					(t.display, "to_string_ref"),
 					(t.debug, "debug_ref"),
 				];
-				let made = ["as_ref", "as_mut"]
+				let made = ["ref", "mut", "as_ref", "as_mut"]
 					.into_iter()
 					.chain(traits.into_iter().filter_map(|(has, f)| has.then_some(f)));
 				for made in made {

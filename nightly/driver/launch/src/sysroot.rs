@@ -21,6 +21,21 @@ pub const VAR: &str = "RUST2_SYSROOT";
 /// included, one `--config` per line.
 pub const PROFILE: &str = include_str!("profile.toml");
 
+/// Cargo arguments applying the MIR sysroot's profile to a check.
+pub fn profile_args() -> impl Iterator<Item = &'static str> {
+	PROFILE
+		.lines()
+		.filter(|line| !line.is_empty() && !line.starts_with('#'))
+		.flat_map(|line| ["--config", line])
+}
+
+/// A sysroot path as a rustc argument.
+pub fn argument(dir: PathBuf) -> Result<String, String> {
+	dir.into_os_string()
+		.into_string()
+		.map_err(|dir| format!("the sysroot {} is not UTF-8", dir.display()))
+}
+
 /// The std crates the sysroot holds.
 const STD: &str = "-Zbuild-std=core,alloc,std,panic_abort";
 
@@ -198,12 +213,7 @@ fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), Strin
 		.args(["--config", "source.crates-io.replace-with = 'vendored'"])
 		.arg("--config")
 		.arg(format!("source.vendored.directory = {}", toml_string(&vendor)?));
-	for line in PROFILE
-		.lines()
-		.filter(|line| !line.is_empty() && !line.starts_with('#'))
-	{
-		cmd.args(["--config", line]);
-	}
+	cmd.args(profile_args());
 	let output = cmd.output().map_err(|err| format!("running cargo: {err}"))?;
 	if !output.status.success() {
 		return Err(format!(

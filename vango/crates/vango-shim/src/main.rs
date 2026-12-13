@@ -25,6 +25,8 @@ use std::{
 
 fn main() -> ExitCode {
 	let args: Vec<OsString> = env::args_os().collect();
+	#[cfg(windows)]
+	let args = background::arguments(args);
 	if link::invoked(&args) {
 		return link::run(args);
 	}

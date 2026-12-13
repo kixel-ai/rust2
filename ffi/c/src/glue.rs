@@ -507,7 +507,8 @@ pub fn rs(ty: &Ty) -> String {
 		Ty::Handle { .. } => "*const ::std::ffi::c_void".to_string(),
 		Ty::Future(_) => "*mut rt::Future".to_string(),
 		Ty::Waker => "rt::Waker".to_string(),
-		Ty::Ref => "rt::Ref".to_string(),
+		Ty::Ref(_) => "rt::Ref".to_string(),
+		Ty::BytesRef => "rt::BytesRef".to_string(),
 		Ty::StrRef => "rt::StrRef".to_string(),
 		Ty::ForeignFuture => "rt::ForeignFuture".to_string(),
 		Ty::PayloadFuture => "PayloadFuture".to_string(),
@@ -1841,13 +1842,13 @@ impl Gen<'_> {
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_clone(buf: rt::Buf) -> rt::Buf {{\n\tunsafe {{ buf.share(\"{p}_buf_clone\") }}\n}}\n"
 		));
 		self.line(format!(
-			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::Ref {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
+			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::BytesRef {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
 			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_str_as_ref(buf: rt::Buf) -> rt::StrRef {{\n\tunsafe {{ buf.lend_str(\"{p}_str_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
-			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_ref_bytes(borrowed: rt::Ref, status: *mut i32) -> rt::Buf {{\n\tlet w = \"{p}_ref_bytes\";\n\tmatch unsafe {{ rt::ref_bytes(borrowed, w) }} {{\n\t\tOk(copy) => copy,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, w) }},\n\t}}\n}}\n"
+			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_ref_bytes(borrowed: rt::BytesRef, status: *mut i32) -> rt::Buf {{\n\tlet w = \"{p}_ref_bytes\";\n\tmatch unsafe {{ rt::ref_bytes(borrowed, w) }} {{\n\t\tOk(copy) => copy,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, w) }},\n\t}}\n}}\n"
 		));
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_contract() -> u64 {{\n\t0x{:016x}\n}}\n",
@@ -3923,7 +3924,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("{binding} {local} = {held};"), pass)
 	}
 
-	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_ref` `c`,
+	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_bytes_ref` `c`,
 	/// borrowed into `local`: the statement binding it, and the expression passing it.
 	fn held_bytes(&self, ty: &Type, c: &str, local: &str) -> (String, String, String) {
 		let used = match ty {
@@ -3998,11 +3999,16 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			Type::Option(inner) => inner,
 			ok => ok,
 		};
-		let text = |made: &str| format!("rt::StrRef {{ bytes: {made} }}");
-		let (carrier, made, none) = match borrow {
-			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", text(&made), text("rt::Ref::none()")),
-			_ => ("rt::Ref", made, "rt::Ref::none()".to_string()),
+		// Each carrier wraps the same `std_ref`, so `None`'s null one wraps as a borrow does.
+		let (carrier, open, close) = match borrow {
+			Type::Ref(_, inner) if **inner == Type::Str => {
+				("rt::StrRef", "rt::StrRef { bytes: rt::BytesRef { raw: ", " } }")
+			}
+			Type::Ref(_, inner) if **inner == Type::Slice => ("rt::BytesRef", "rt::BytesRef { raw: ", " }"),
+			_ => ("rt::Ref", "", ""),
 		};
+		let none = format!("{open}rt::Ref::none(){close}");
+		let made = format!("{open}{made}{close}");
 		let made = format!("let n: usize = {len};\n\tlet p: *const ::std::ffi::c_void = {ptr};\n\t{made}");
 		let made = match optional {
 			true => format!("match v {{\n\t\tSome(v) => {{ {made} }}\n\t\tNone => {none},\n\t}}"),

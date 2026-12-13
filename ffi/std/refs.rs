@@ -79,13 +79,20 @@ pub struct Ref {
 const _: () =
 	assert!(std::mem::offset_of!(Ref, epoch_and_kind) == (3 * size_of::<usize>()).next_multiple_of(align_of::<u64>()));
 
+/// `std_bytes_ref`: a borrowed byte slice.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BytesRef {
+	pub raw: Ref,
+}
+
 /// `std_str_ref`: a [`Ref`] of a `str`, whose bytes are UTF-8. Only `<prefix>_str_as_ref`,
 /// which checks them once, and a `_ref` function returning a `&str` make one, so C's types
 /// keep a `&[u8]` borrow from passing as a `&str`, and a use checks no bytes again.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StrRef {
-	pub bytes: Ref,
+	pub bytes: BytesRef,
 }
 
 // SAFETY: a `Ref` is checked on each use against its lenders, whose locks hold a value that
