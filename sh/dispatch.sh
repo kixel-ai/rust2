@@ -105,16 +105,19 @@ declare -A scope=(
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
-    # ts's tests take their steps from rust2-step, as ffi's do, and build zlib-rs's WASM module with
-    # rust2-ffi, rust2-c, and its std.
-    [ts]="^(nightly/(ts|driver|extract)/|ffi/(Cargo\.toml$|c/|ir/|src/|runtime/|std/|release/std\.json$)|step/|$nightly)"
+    # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
+    # interop's, so an ffi edit leaves the rest of ts's suite out.
+    [ts]="^(nightly/(ts|driver|extract)/|step/|$nightly)"
+    # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
+    # rust2-ffi, rust2-c, and its std, and translates a caller of it with rust2-ts.
+    [interop]="^(nightly/(ts|driver|extract)/|ffi/(Cargo\.toml$|c/|ir/|src/|runtime/|std/|release/std\.json$)|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c step xtask driver ffi ts)
+modules=(lint quest sh package release vango ir c step xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches. The
 # driver's lanes build xtask, a member of the stable workspace, before their nightly commands.
 stable_modules=' package release vango ir c step xtask driver '
-nightly_modules=' driver ffi ts '
+nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
@@ -218,12 +221,12 @@ else
         }
         stable_loads=$(loads '(ffi/(c|ir|pack|std)|release|step|vango|xtask)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi and ts build the driver front end, without rust2-lite beside it.
+        # ffi, interop, and ts build the driver front end, without rust2-lite beside it.
         front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
-            if [[ "$module" == ffi || "$module" == ts ]]; then
+            if [[ "$module" == ffi || "$module" == interop || "$module" == ts ]]; then
                 ours=$front
             fi
             if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
@@ -238,6 +241,16 @@ fi
 if [[ -n "$query" ]]; then
     printf '%s\n' "${selected[@]}"
     exit
+fi
+
+# interop's test is one of ts's own, so ts runs it within its suite whenever both are selected,
+# rather than in a second build after it.
+ts_flate=''
+if [[ " ${selected[*]} " == *" interop "* && " ${selected[*]} " == *" ts "* ]]; then
+    ts_flate=1
+    kept=()
+    for module in "${selected[@]}"; do [[ "$module" == interop ]] || kept+=("$module"); done
+    selected=("${kept[@]}")
 fi
 
 # What a step, lane, or test needs that a host may lack, declared beside it as `needs ITEM NEED
@@ -369,10 +382,13 @@ needs test_ffi:corpus::runtime_names_swift swiftc
 # The android.jar the Kotlin binding compiles against, which mise.windows.toml lacks.
 needs test_ffi:api_kotlin_android_classes env=ANDROID_JAR
 test_ffi() { just ffi test; }
+# The nextest filter of ts's one test that builds rust2-ffi, which interop runs alone.
+flate="binary(fixtures) & test(=flate)"
+test_interop() { just ts test -E "$flate"; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq
-    just ts test
+    if [[ -n "$ts_flate" ]]; then just ts test; else just ts test -E "not ($flate)"; fi
 }
 
 # Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are
