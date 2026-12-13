@@ -15,7 +15,3 @@ Open a `moq-dev/moq` PR closing that issue: split each host crate into its own h
 ## Hosts
 
 - linux - requires Nix and `bench/build` perf counters
-
-## Related
-
-- [Optimized third-party dependency defaults in vango](/quest/m1/vango/dependency-opt-defaults.md) - host vs target optimization profiles in `vango`

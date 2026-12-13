@@ -18,7 +18,8 @@ Implementation:
   - Because `moq-dev/moq.pro` is private, accept an explicit local checkout path (e.g., `MOQ_PRO_DIR` or `--moq-pro <path>`, failing loudly if selected without a valid checkout) and never clone `moq.pro` in default runs or public CI workflows.
   - Measure `rs/api` (heavy SQLx runtime queries + `axum` + `serde` + `utoipa` build shape) across cold, warm, clippy, and `--no-run` / unit-test parity (skipping DB-requiring integration tests only where the cargo arm skips them identically).
 - **Baseline recording:**
-  - Record an initial `rind` and `moq.pro` `vango`-vs-`cargo` table in [bench/build/README.md](/bench/build/README.md) so `vango` optimizations (including [dependency-opt-defaults](/quest/m1/vango/dependency-opt-defaults.md)) evaluate all three fleet build shapes.
+  - Record an initial `rind` and `moq.pro` `vango`-vs-`cargo` table in [bench/build/README.md](/bench/build/README.md) so `vango` optimizations evaluate all three fleet build shapes.
+  - Reuse `bench/build/vango-opt.sh`'s `rind` pin and `moq-pro` checkout handling (`MOQ_PRO_DIR`, the `moq` submodule), which measured vango's third-party opt-level default, rather than defining the corpora twice.
 
 ## Hosts
 
@@ -32,4 +33,3 @@ Implementation:
 ## Related
 
 - [Consolidate benchmark runners into Rust and swole](/quest/m3/bench-consolidate.md) - later migrates these corpus definitions into Rust/`xtask`
-- [Optimized third-party dependency defaults in vango](/quest/m1/vango/dependency-opt-defaults.md) - uses `moq`, `moq.pro`, and `rind` numbers to evaluate default opt levels
