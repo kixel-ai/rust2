@@ -2,7 +2,7 @@
 
 ## Goal
 
-A root `Cargo.lock` bump, or a manifest or target change to another stable workspace member, no longer selects the driver, `ffi`, `interop` and `ts` lanes in `sh/dispatch.sh`. Those lanes still select on every `xtask/` edit, and the root recipes, the generation benchmark and the `xtask` lanes keep working on Linux, macOS and Windows.
+A root `Cargo.lock` bump, or a manifest or target change to a stable workspace member the nightly workspace doesn't load by path, no longer selects the driver, `ffi`, `interop` and `ts` lanes in `sh/dispatch.sh`. Those lanes still select on every `xtask/` edit, and the root recipes, the generation benchmark and the `xtask` lanes keep working on Linux, macOS and Windows.
 
 ## Plan
 
