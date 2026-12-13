@@ -75,5 +75,5 @@ after a `moq-net` body edit. The shim's 283G marker edit with 38 hits is a separ
 
 ## Related
 
-- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m3/vango-elf-splicing.md) - pairs seeded incremental on the edited crate with 2 ms ELF splicing to skip downstream crates and linking
+- [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - pairs seeded incremental on the edited crate with 2 ms ELF splicing to skip downstream crates and linking
 - [Waiting: a rustc fork](/quest/m4/fork.md) - records stock-`rustc` cross-worktree incremental reuse without a compiler fork
