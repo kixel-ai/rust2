@@ -29,14 +29,18 @@ Implementation:
   - Differential test suite: serialize/deserialize Rust fixture values with `serde_json` and validate every payload against the extracted wire schema (covering tag/rename/flatten/optional/null/newtype semantics), plus negative compile-fail tests proving unsupported constructs error with source spans and compatibility tests proving directional enum/field breaks fail `rust2-wire check`.
   - Dogfood on `moq`'s `hang` catalog, `moq-json`, and `moq-auth` wire structs plus `moq.pro`'s JSON/webhook payload structs.
 
+[Delegated decisions for morning review](https://github.com/kixel-ai/rust2/pull/1712#issuecomment-7667732964):
+- ✅ Lock all module-level serde derives in selected targets, retaining type parameters. Public-only roots miss `moq-json`'s private `Header<T>` and `Op<T>` frames.
+- ✅ Require successful locks for supported derives and spanned refusals for opaque codecs. Rejected requiring top-level locks for `hang::Catalog` and `moq_auth::Claims` here. [Lock both payloads](/quest/m1/rust-wire/catalog-and-claims.md) separately.
+
 ## Waiting
 
-- Maintainer: Which types should enter the lock when `moq-json`'s actual frames are `pub(super) Header<T>` and `Op<T>` in `rs/moq-json/src/window/op.rs` and no public derived root references them?
-  - Root all module-level serde derives in selected targets and retain type parameters (Recommended) - covers private generic frames without annotations, but also locks internal DTOs and follows their dependencies
-  - Root only publicly reachable serde types and their dependencies - avoids incidental private contracts but misses both frames unless the consumer exposes them
-- Maintainer: How should dogfooding cover `hang::Catalog<E>` and `moq_auth::Claims`? The former has handwritten version-aware decoding in `rs/hang/src/catalog/root.rs`. The latter reads through a manual map-only `Object<T>` visitor in `rs/moq-auth/src/wire.rs`. Neither can be inferred from the fields.
-  - Require precise refusals for opaque payloads and successful locks on supported derived payloads (Recommended) - keeps extraction generic and makes the remaining coverage gap explicit
-  - Require successful locks for both top-level payloads - needs verified support for custom codecs or changes in the consumers before this quest can finish
+- Maintainer: What should a mixed target produce? The same `moq-auth` library unconditionally compiles the derived `Algorithm` and the opaque `Claims`. Failing the whole extraction leaves no lock for `Algorithm`, while writing a partial lock risks treating it as complete.
+  - Keep lock and check atomic, testing supported roots independently in the extraction tests (Recommended) - preserves fail-closed CLI behavior but the mixed library gets no usable lock until all roots are supported
+  - Add a separately named per-root export for supported contracts - makes those locks usable immediately while keeping the whole-target command strict, at the cost of a new public interface
+- Maintainer: What does input compatibility promise for `try_from`? In `moq-auth/src/rate.rs`, `Rate` derives through `u64` but only accepts 1 through 2^53 - 1. Tightening that range leaves the conversion type unchanged.
+  - Lock the intermediate representation and explicitly identify unverified conversion checks (Recommended) - supports structural comparison without claiming to verify application validation
+  - Refuse fallible conversions unless their accepted domain is proven - preserves a full input guarantee but requires analysis beyond resolving the conversion type
 
 ## Related
 

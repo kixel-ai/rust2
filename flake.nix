@@ -274,6 +274,7 @@
                     ./release
                     ./step
                     ./vango
+                    ./wire
                     ./xtask
                   ];
                   dirs = [ ./release/src ];

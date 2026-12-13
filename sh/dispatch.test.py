@@ -166,6 +166,12 @@ class SelectTests(unittest.TestCase):
         self.change("nightly/driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "ts"])
 
+    def test_wire_sources_skip_ffi_and_ts(self):
+        for path in ("wire/src/lib.rs", "nightly/driver/wire/src/main.rs"):
+            with self.subTest(path=path):
+                self.change(path)
+                self.assertEqual(self.select(), ["lint", "quest", "driver"])
+
     def test_rust2_lite_sources_skip_the_drivers_dependents(self):
         self.change("nightly/driver/lite/src/rules.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver"])
@@ -191,7 +197,7 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
 
     def test_cargo_discovery_paths_select_the_stable_workspace(self):
-        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml", "xtask/Cargo.toml"):
+        for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml", "wire/Cargo.toml", "xtask/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE_LOAD])
@@ -663,7 +669,7 @@ class LaneTests(unittest.TestCase):
         # The driver's lane needs a command this host lacks, and would fail if it ran.
         script = self.repo / "sh/dispatch.sh"
         text = script.read_text()
-        lane = "test_driver() { just driver test; }\n"
+        lane = "test_driver() { stable_test -p rust2-wire; just driver test; }\n"
         self.assertIn(lane, text)
         script.write_text(text.replace(lane, "needs test_driver rust2-no-such-command\ntest_driver() { exit 1; }\n"), newline="\n")
         result = self.dispatch("test", "--only=driver")
@@ -677,7 +683,7 @@ class LaneTests(unittest.TestCase):
         # The driver's lane needs a variable naming a fetched path, and would fail if it ran.
         script = self.repo / "sh/dispatch.sh"
         text = script.read_text()
-        lane = "test_driver() { just driver test; }\n"
+        lane = "test_driver() { stable_test -p rust2-wire; just driver test; }\n"
         self.assertIn(lane, text)
         script.write_text(text.replace(lane, "needs test_driver env=RUST2_FETCHED\ntest_driver() { exit 4; }\n"), newline="\n")
         for value, status, refusals in (

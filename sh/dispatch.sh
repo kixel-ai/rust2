@@ -101,7 +101,7 @@ declare -A scope=(
     [xtask]="^(xtask/|$stable)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
-    [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
+    [driver]="^(wire/|nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
@@ -216,10 +216,10 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|ir|pack|std)|release|step|vango|xtask)')
+        stable_loads=$(loads '(ffi/(c|ir|pack|std)|release|step|vango|wire|xtask)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi and ts build the driver front end, without rust2-lite beside it.
-        front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without the sibling lite and wire drivers.
+        front=$(grep -vE '^nightly/driver/(lite|wire)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -291,7 +291,7 @@ check_package() {
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
-check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+check_driver() { stable_check rust2-wire; just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 # rust2-ir, rust2-c, and rust2-step, which the drivers build by path, on the stable workspace, so they stay
 # free of the compiler's internals.
@@ -346,7 +346,7 @@ test_package_std() {
 }
 test_vango() { just vango test; }
 test_release() { just release test; }
-test_driver() { just driver test; }
+test_driver() { stable_test -p rust2-wire; just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
