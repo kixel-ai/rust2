@@ -102,7 +102,7 @@ already pays and a batch amortizes.
 
 ## Waiting
 
-- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; moq tracks it as [`quest/m3/group-batch-frames.md`](https://github.com/moq-dev/moq/blob/main/quest/m3/group-batch-frames.md). Neither is public at `ad55afde`. Check both in `rs/moq-net/src/model/group.rs` at `ffi/justfile`'s `moq_rev`.
+- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; moq tracks it as [`quest/m3/group-batch-frames.md`](https://github.com/moq-dev/moq/blob/main/quest/m3/group-batch-frames.md). Neither is public at `ad55afde`. Check both in `rs/moq-net/src/model/group.rs` at `moq.toml`'s `moq_rev`.
 
 ## Required
 

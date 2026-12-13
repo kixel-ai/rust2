@@ -12,6 +12,7 @@ mod process;
 mod profile;
 mod rustc;
 mod script;
+mod splice;
 mod toolchain;
 mod unit;
 mod workspace;

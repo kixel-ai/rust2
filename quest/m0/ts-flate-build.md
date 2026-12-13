@@ -14,3 +14,7 @@ binding inside nextest. Measure those steps separately, move the build to prepar
 and verify the cold and warm paths through the full and focused interop runs. Check mbx
 reuse too. It reported unmapped build outputs under `nightly/ts/flate/target/rust2-ffi`.
 
+## Related
+
+- [Retire stock flate2 lowering](/quest/m4/zlib/retire-flate2.md) - eventually deletes `nightly/ts/flate` once `moq-net` switches to the new zlib crate/module
+
