@@ -95,35 +95,5 @@ fn next_on_path(name: &OsStr) -> Option<PathBuf> {
 
 /// The file a program name runs: a path as is, or a bare name through `PATH`.
 fn which(program: &OsStr) -> io::Result<PathBuf> {
-	which_in(program, &[])
-}
-
-/// The file a program name runs with `first` ahead of `PATH`, as rustc puts its sysroot's tools ahead of
-/// `PATH` for the linker.
-fn which_in(program: &OsStr, first: &[PathBuf]) -> io::Result<PathBuf> {
-	let path = Path::new(program);
-	if path.components().count() > 1 {
-		return Ok(path.to_path_buf());
-	}
-	let exts: Vec<OsString> = if cfg!(windows) && path.extension().is_none() {
-		env::var_os("PATHEXT")
-			.map(|exts| env::split_paths(&exts).map(|ext| ext.into_os_string()).collect())
-			.unwrap_or_else(|| vec![".exe".into()])
-	} else {
-		vec![OsString::new()]
-	};
-	let path_dirs = env::var_os("PATH");
-	first
-		.iter()
-		.cloned()
-		.chain(path_dirs.iter().flat_map(env::split_paths))
-		.flat_map(|dir| {
-			exts.iter().map(move |ext| {
-				let mut name = program.to_os_string();
-				name.push(ext);
-				dir.join(name)
-			})
-		})
-		.find(|candidate| candidate.is_file())
-		.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{} is not on PATH", path.display())))
+	vango_cache::which_in(program, &[])
 }
