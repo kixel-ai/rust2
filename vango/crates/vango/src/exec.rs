@@ -95,8 +95,6 @@ pub(crate) struct Ctx<'a> {
 	metas: Vec<String>,
 	pub jobserver: jobserver::Client,
 	pub toolchain: Digest,
-	/// The linker rustc runs for each platform, by name and content, when vango can find it as rustc does.
-	pub linkers: link::Linkers,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
 }
@@ -177,7 +175,6 @@ pub fn run(session: &Session, cache: &Cache) -> Result<Outputs> {
 		layouts,
 		jobserver,
 		toolchain: toolchain.finalize(),
-		linkers: link::Linkers::new(session)?,
 		failed: AtomicBool::new(false),
 	};
 	let built = schedule(&context)?;
@@ -415,13 +412,16 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let scope = match (links(unit), context.linkers.get(unit.kind)) {
-		(false, _) => Ambient::Compile,
-		(true, Some(linker)) => {
-			extra.push(linker);
-			Ambient::Link
+	let scope = if links(unit) {
+		match link::linker(session, unit.kind)?.digest {
+			Some(linker) => {
+				extra.push(linker);
+				Ambient::Link
+			}
+			None => Ambient::Script,
 		}
-		(true, None) => Ambient::Script,
+	} else {
+		Ambient::Compile
 	};
 	// Keyed by the stock invocation and the driver's contents, so worktrees with their own driver builds share results.
 	let kind = driven.map_or("rustc", |(_, overlay)| overlay.kind());

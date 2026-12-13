@@ -10,7 +10,8 @@ use std::{
 use anyhow::{Context, Result, bail};
 use tokio::runtime::Runtime;
 use vango_cache::{
-	Artifact, CacheHit, Client, Digest, Endpoint, Error, Hasher, InputSet, Namespace, Observation, Output, Submission,
+	Artifact, CacheHit, Client, Depfile, Digest, Endpoint, Error, Escaping, Hasher, InputSet, Namespace, Observation,
+	Output, Submission,
 };
 
 use crate::rustc::{Invocation, utf8};
@@ -261,7 +262,7 @@ impl Inputs<'_> {
 			field(&mut hasher, name.as_bytes());
 			if matches!(
 				name.as_str(),
-				"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "OUT_DIR" | "CARGO_TARGET_TMPDIR"
+				"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "OUT_DIR" | "CARGO_TARGET_TMPDIR" | "VANGO_LINKER"
 			) || name.starts_with("CARGO_BIN_EXE_")
 			{
 				field(&mut hasher, self.path(Path::new(value))?.as_bytes());
@@ -393,24 +394,10 @@ impl Inputs<'_> {
 
 	/// Parse a rustc dep-info file into `file:` and `env:` inputs, resolving paths against `cwd`.
 	pub fn dep_info(&self, text: &str, cwd: &Path) -> Result<BTreeSet<String>> {
-		let mut inputs = BTreeSet::new();
-		for line in text.lines() {
-			if let Some(rest) = line.strip_prefix("# env-dep:") {
-				let name = rest.split_once('=').map_or(rest, |(name, _)| name);
-				let name = format!("env:{name}");
-				inputs.insert(name);
-				continue;
-			}
-			if line.starts_with('#') || line.trim().is_empty() {
-				continue;
-			}
-			let Some((_, prerequisites)) = split_rule(line) else {
-				bail!("malformed dep-info line `{line}`");
-			};
-			for path in split_paths(prerequisites) {
-				let path = cwd.join(path);
-				inputs.insert(format!("file:{}", self.path(&path)?));
-			}
+		let depfile = Depfile::parse(text, Escaping::Rustc)?;
+		let mut inputs: BTreeSet<String> = depfile.env.iter().map(|name| format!("env:{name}")).collect();
+		for path in depfile.inputs {
+			inputs.insert(format!("file:{}", self.path(&cwd.join(path))?));
 		}
 		Ok(inputs)
 	}
@@ -460,48 +447,6 @@ fn tree(hasher: &mut Hasher, path: &Path, skip: &[&str], latest: &mut SystemTime
 	}
 	*latest = (*latest).max(fs::symlink_metadata(path)?.modified()?);
 	Ok(())
-}
-
-/// Split `target: prerequisites` at the first unescaped `: `.
-fn split_rule(line: &str) -> Option<(&str, &str)> {
-	let bytes = line.as_bytes();
-	let mut index = 0;
-	while index < bytes.len() {
-		match bytes[index] {
-			b'\\' if bytes.get(index + 1) == Some(&b' ') => index += 2,
-			b':' if bytes.get(index + 1).is_none_or(|b| *b == b' ') => {
-				return Some((&line[..index], line.get(index + 1..).unwrap_or("")));
-			}
-			_ => index += 1,
-		}
-	}
-	None
-}
-
-/// Split Make prerequisites on unescaped spaces.
-fn split_paths(text: &str) -> Vec<String> {
-	let mut paths = Vec::new();
-	let mut current = String::new();
-	let mut chars = text.chars().peekable();
-	while let Some(c) = chars.next() {
-		match c {
-			// rustc escapes only spaces, so Windows separators stay literal.
-			'\\' if chars.peek() == Some(&' ') => {
-				current.push(' ');
-				chars.next();
-			}
-			' ' => {
-				if !current.is_empty() {
-					paths.push(std::mem::take(&mut current));
-				}
-			}
-			c => current.push(c),
-		}
-	}
-	if !current.is_empty() {
-		paths.push(current);
-	}
-	paths
 }
 
 #[cfg(test)]

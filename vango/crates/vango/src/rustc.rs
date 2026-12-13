@@ -181,10 +181,11 @@ pub fn compile(
 		let dir = layout.incremental.join(format!("{}-{meta}", crate_name(unit)));
 		args.extend(["-C".into(), format!("incremental={}", utf8(&dir)?)]);
 	}
-	let trampoline = crate::link::route(session, layout, unit.kind, &crate::link::plan(session, index)?)?;
-	if let Some((linker, _)) = &trampoline {
-		args.extend(["-C".into(), linker.clone()]);
-	} else if let Some(linker) = &platform.linker {
+	let (trampoline, link_env) =
+		crate::link::route(session, layout, unit.kind, &crate::link::plan(session, index)?)?.unzip();
+	if trampoline.is_none()
+		&& let Some(linker) = &platform.linker
+	{
 		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
 	args.extend(target_args(layouts, unit.kind, platform)?);
@@ -208,7 +209,7 @@ pub fn compile(
 	}
 
 	let mut env = package_env(session, package, unit)?;
-	env.extend(trampoline.into_iter().flat_map(|(_, vars)| vars));
+	env.extend(link_env.into_iter().flatten());
 	env.insert("CARGO_CRATE_NAME".into(), crate_name(unit));
 	if primary {
 		env.insert("CARGO_PRIMARY_PACKAGE".into(), "1".into());
@@ -267,6 +268,10 @@ pub fn compile(
 		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(&workspace.root)?)]);
 	}
 	args.extend_from_slice(flags);
+	// After the rustflags, whose own `-C linker` the trampoline runs in their place.
+	if let Some(linker) = trampoline {
+		args.extend(["-C".into(), linker]);
+	}
 
 	Ok(Invocation {
 		program: session.toolchain.rustc.clone(),
