@@ -15,28 +15,28 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   gates it behind a Cargo feature, supplies a safe implementation with the feature
   off and tests both builds in native CI. This is [AGENTS.md's](/AGENTS.md)
   exception to the configless rule; `std`, common crates and crates `rust2-wasm`
-  serves stay exempt under the [standing policy](/quest/m3/README.md). The
+  serves stay exempt under the [standing policy](/quest/m4/README.md). The
   model path this plan translates is not exempt, though `moq-net` as a whole
   also ships through `rust2-wasm`. Moq owns the log and
   frame storage, forwards `moq-net/fast` to `kio/fast` and compares both paths.
   Rejected built-in TypeScript mappings of private layouts, compiler-supplied
   Rust replacements and wasm32-only twins. [Moq has no wasm32 CI](https://github.com/moq-dev/moq/issues/11103#issuecomment-7505735602).
-  [The storage check](/quest/m3/ts-model/log.md) owns the upstream wait and pin.
-- ✅ Beyond [standard library and common crate support](/quest/m3/README.md),
+  [The storage check](/quest/m4/ts-model/log.md) owns the upstream wait and pin.
+- ✅ Beyond [standard library and common crate support](/quest/m4/README.md),
   allow bindings only for generic types with web or JS equivalents: stock
   `web-sys`/`js-sys` imports translated from source, or the Rust-native
-  [rust2-web](/quest/m3/web-types/README.md) crate. Reject application
+  [rust2-web](/quest/m4/web-types/README.md) crate. Reject application
   bindings, including substitutes for moq's clock, tasks or storage.
 - ✅ Call [zlib-rs compiled to WASM](/nightly/ts/README.md#well-known-crates) from
   TypeScript. This explicit compute dependency preserves synchronous flush.
   Reject automatic WASM fallback for unsupported Rust.
 - ✅ Keep the independent model pin (`log.md`, waiting on `moq-dev/moq#11389`) and
-  [comparison](/quest/m3/ts-model/routes.md) in m3. Whole `moq-net` still ships via
-  `rust2-wasm`. Amended 2026-12-12 (maintainer, `/quest-plan` milestone reshuffle):
-  [DOM benchmark](/quest/m1/wasm/dom-boundary-bench.md) now runs first in `m1` and
-  gates [ts-simplify](/quest/m2/ts-simplify/README.md) and therefore the
-  [comparison](/quest/m3/ts-model/routes.md) (superseding the December 11 "neither
-  effort gates the other" rule for `routes.md`, while keeping `log.md`'s upstream
+  [comparison](/quest/m4/ts-model/routes.md) in `m4` alongside the rest of `rust2-ts`.
+  Whole `moq-net` ships via `rust2-wasm` first. Amended 2026-12-12 (maintainer):
+  `rust2-ts` and [DOM benchmark](/quest/m4/wasm/dom-boundary-bench.md) are deferred to
+  `m4` as an additive stretch goal; within `m4`, `dom-boundary-bench` still runs first
+  and gates [ts-simplify](/quest/m4/ts-simplify/README.md) and therefore the
+  [comparison](/quest/m4/ts-model/routes.md) (while keeping `log.md`'s upstream
   safe-storage pin independent). Moq considers translation only where it measures
   faster or smaller.
 
@@ -63,4 +63,4 @@ Never exempt a whole crate by name.
 
 ## Related
 
-- [rust2-wasm](/quest/m1/wasm/README.md) - browser delivery and crate-split measurements
+- [rust2-wasm](/quest/m4/wasm/README.md) - browser delivery and crate-split measurements

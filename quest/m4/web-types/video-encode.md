@@ -52,4 +52,4 @@ failure.
 
 ## Required
 
-- [Video decoder](/quest/m3/web-types/video-decode.md) - the native decoder that checks encoded output
+- [Video decoder](/quest/m4/web-types/video-decode.md) - the native decoder that checks encoded output

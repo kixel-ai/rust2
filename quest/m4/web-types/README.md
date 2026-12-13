@@ -99,7 +99,7 @@ and per-platform encoders.
 - `kodecs-opus` encodes and decodes audio.
 
 Each kodecs gap this plan needs is a cross-repo dependency with its own
-kodecs issue, which the [encoder quest](/quest/m3/web-types/video-encode.md)
+kodecs issue, which the [encoder quest](/quest/m4/web-types/video-encode.md)
 waits on or works around.
 
 Native work runs inline on the calling thread and queues its outputs. Move it
@@ -124,7 +124,7 @@ unstable cfg.
   harness in the browser, both translated by rust2-ts and as a wasm-bindgen
   cdylib. Both builds must print the same expected report. The fixture has a
   roots-only `ts.toml`, as the encoder fixture does, until
-  [ts-configless](/quest/m3/ts-configless.md) removes `--config`.
+  [ts-configless](/quest/m4/ts-configless.md) removes `--config`.
 - Checks that need the native decoder or `opus_compare` run host-side. The
   browser runner posts each build's payloads to the test process.
 - Merge gate: a snapshot of the translated TypeScript is checked, as
@@ -140,9 +140,9 @@ Do not paper over it in the report.
 
 ## Required
 
-- [DOM benchmark](/quest/m1/wasm/dom-boundary-bench.md) - WebCodecs chunk handoff and browser boundary measurements before building `rust2-web`
+- [DOM benchmark](/quest/m4/wasm/dom-boundary-bench.md) - WebCodecs chunk handoff and browser boundary measurements before building `rust2-web`
 
 ## Related
 
-- [Configless rust2-ts](/quest/m3/ts-configless.md) - retires the harness fixture's roots-only `ts.toml`
-- [Model translation](/quest/m3/ts-model/README.md) - same safe-Rust boundary for generic web types
+- [Configless rust2-ts](/quest/m4/ts-configless.md) - retires the harness fixture's roots-only `ts.toml`
+- [Model translation](/quest/m4/ts-model/README.md) - same safe-Rust boundary for generic web types
