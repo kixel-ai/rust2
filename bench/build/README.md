@@ -523,7 +523,7 @@ The census, from `cargo test --no-run` at opt-level 0 with the listing on (which
 - The bank widens what a lockfile change rebuilds instead: it depends on 97 of moq's third-party crates, so a bump of any of them rebuilds all 12 members that load it, where today a bump rebuilds 4.3 of them on average, and 1 for the 19 crates a single member uses (rust2: 45 crates, all 4 members against 3.4, and 1 for 9). Generating the bank anew whenever the workspace's instances change would rebuild every member each time, so it would have to stay fixed per lockfile.
 - Loading the bank into compiles takes `--extern force:` (a `-Z unstable-options` flag) where vango cannot edit sources, so a stock stable toolchain could not run it without `RUSTC_BOOTSTRAP`.
 
-So the bank is not worth shipping on this evidence: under 5% of moq's warm test build, nothing cold, more on a cold build and on every lockfile bump. [vango-mono-bank-inject](/quest/m3/vango-mono-bank-inject.md) holds the decision.
+So the bank is not worth shipping on this evidence: under 5% of moq's warm test build, nothing cold, more on a cold build and on every lockfile bump, plus unstable compiler flags. Nightly-only injection was rejected on this measurement (2026-12-13); the benchmark and measurement stay here as the record.
 
 ## Proc-macro subtree
 
