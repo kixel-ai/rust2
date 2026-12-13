@@ -455,7 +455,7 @@ pub struct Launch {
 	pub objects: Vec<String>,
 	/// Every crate this target links, by the digest of the unit that built it.
 	pub rlibs: Vec<String>,
-	/// Patches spliced into the executable since it linked. Nothing splices yet.
+	/// The digest of each patch spliced into the executable since it linked.
 	pub applied_patch_digests: Vec<String>,
 }
 
@@ -533,6 +533,16 @@ impl Object {
 	fn shim(&self) -> bool {
 		!self.main && !self.defines.is_empty() && self.defines.iter().all(|s| shim_symbol(s))
 	}
+}
+
+/// Whether an object is rustc's allocator shim.
+pub(crate) fn is_shim(path: &Path) -> Result<bool> {
+	Ok(Object::inspect(path)?.shim())
+}
+
+/// Whether an object defines `main`.
+pub(crate) fn defines_main(path: &Path) -> Result<bool> {
+	Ok(Object::inspect(path)?.main)
 }
 
 /// Sections the runtime or linker gathers from every object: constructors, and sections whose names
@@ -802,7 +812,7 @@ fn launch(
 }
 
 /// Every unit `unit` transitively depends on, in graph order.
-fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
+pub(crate) fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
 	let mut seen = vec![false; units.len()];
 	let mut stack = vec![unit];
 	while let Some(next) = stack.pop() {
@@ -1179,7 +1189,7 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 	Ok(finished.cpu_time)
 }
 
-fn entry(stem: &str) -> String {
+pub(crate) fn entry(stem: &str) -> String {
 	format!("__vango_entry_{}", stem.replace('-', "_"))
 }
 
@@ -1204,7 +1214,7 @@ fn dispatcher(group: &[&Member]) -> String {
 }
 
 /// Copy an object, renaming its `main` so another `main` can dispatch to it.
-fn rename_main(from: &Path, to: &Path, name: &str) -> Result<()> {
+pub(crate) fn rename_main(from: &Path, to: &Path, name: &str) -> Result<()> {
 	let mut data = fs::read(from)?;
 	match object::FileKind::parse(&*data)? {
 		object::FileKind::Elf64 => patch_main::<object::elf::FileHeader64<object::Endianness>>(&mut data, name),

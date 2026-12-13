@@ -32,5 +32,5 @@ Grounded in the 2026-12-09 live prototype on `kla` (stock stable `rustc 1.98.1`,
 
 ## Related
 
-- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m3/vango-elf-splicing.md) - pairs seeded incremental on the edited crate with 2 ms ELF splicing to skip downstream crates and linking
+- [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - pairs seeded incremental on the edited crate with 2 ms ELF splicing to skip downstream crates and linking
 - [Waiting: a rustc fork](/quest/m4/fork.md) - records stock-`rustc` cross-worktree incremental reuse without a compiler fork

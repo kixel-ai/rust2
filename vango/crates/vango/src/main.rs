@@ -16,6 +16,7 @@ mod profile;
 mod rustc;
 mod script;
 mod source;
+mod splice;
 mod toolchain;
 mod unit;
 mod workspace;
