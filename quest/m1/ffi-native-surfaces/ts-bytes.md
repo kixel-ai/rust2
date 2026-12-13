@@ -39,6 +39,6 @@ Implementation:
 - [TypeScript 7.0 native surface](/quest/m1/ffi-native-surfaces/ts.md) - adds `ReadonlyBytes` for borrowed bytes beside this owned `std.Bytes`
 - [Cross a mutable container as a reusable handle](/quest/m1/ffi-rs/mut-containers.md) - owns `&mut Bytes` handles; its by-value rule yields to this quest for TypeScript `Bytes`
 - [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - moves `ffi/src/web.rs` and the runtimes this edits, without changing the generated surface
-- [Align rust2-ts boundaries with @rust2/std](/quest/m1/ts-simplify/prune-std-and-boundary-ref.md) - the shared boundary contract, where a `Bytes` is `std.Bytes` by this rule and `Uint8Array<ArrayBuffer>` stands for owned `Vec<u8>`
+- [Align rust2-ts boundaries with @rust2/std](/quest/m2/ts-simplify/prune-std-and-boundary-ref.md) - the shared boundary contract, where a `Bytes` is `std.Bytes` by this rule and `Uint8Array<ArrayBuffer>` stands for owned `Vec<u8>`
 - [Core Web Platform and TypeScript boundary ergonomics](/quest/m1/web/ts-platform-ergonomics.md) - types the transferable `Uint8Array<ArrayBuffer>` that `std.Bytes.slice()` returns
 - [Frame delivery](/quest/m2/frame-delivery.md) - batch delivery of the `Frame` records whose payload this lends

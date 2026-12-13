@@ -31,5 +31,5 @@ Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango t
 
 ## Related
 
-- [Stock-rustc ELF dirty-CGU binary splicing in vango](/quest/m2/vango-elf-splicing.md) - supplies dirty symbol sets and fast binary patching that pair with `--affected`
+- [Stock-rustc ELF dirty-CGU binary splicing in vango](/quest/m3/vango-elf-splicing.md) - supplies dirty symbol sets and fast binary patching that pair with `--affected`
 - [Spike macOS warm test-host fork and tiny dylib hot-patch](/quest/m3/vango-macos-warm-host.md) - deferred macOS-only AMFI launch-overhead follow-up

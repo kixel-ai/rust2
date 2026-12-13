@@ -22,4 +22,4 @@ Implementation:
 
 ## Required
 
-- [Replace sub-justfiles and non-dispatch sh/* scripts with stable Rust xtask](/quest/m1/repo-restructure/xtask.md) - hosts `xtask mise` and removes retired script tool dependencies
+- [Replace sub-justfiles and non-dispatch sh/* scripts with stable Rust xtask](/quest/m3/repo-restructure/xtask.md) - hosts `xtask mise` and removes retired script tool dependencies

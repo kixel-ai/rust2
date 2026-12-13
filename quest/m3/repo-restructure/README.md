@@ -18,4 +18,4 @@ This epic establishes the repository layout and Rust tooling foundation alongsid
 
 - [Split rust2-ffi into stable per-language crates over rust2-ir](/quest/m1/ffi-split/README.md) - builds directly into the flipped stable workspace and vertical `ffi/<target>/` slices
 - [Replace static sh/dispatch.sh regexes with vangod traced dependency dispatch](/quest/m1/vango/traced-ci-dispatch.md) - retires `sh/dispatch.sh` and `sh/coverage.py`
-- [Consolidate benchmark runners into Rust and swole](/quest/m2/bench-consolidate.md) - post-v1 benchmark runner consolidation built on `xtask`
+- [Consolidate benchmark runners into Rust and swole](/quest/m3/bench-consolidate.md) - post-v1 benchmark runner consolidation built on `xtask`
