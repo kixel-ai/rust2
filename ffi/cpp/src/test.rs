@@ -1,4 +1,3 @@
-
 use super::{Header, named, parameter};
 use crate::ir::Traits;
 use rust2_c::abi::cpp_escape as escape;

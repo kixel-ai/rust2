@@ -1,4 +1,3 @@
-
 use super::{RUNTIME, TAKEN, inlinable};
 
 const STD: &str = include_str!("../runtime/std.swift");
