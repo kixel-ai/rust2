@@ -4,7 +4,7 @@
 # one's hub, and clippy-driver lint runs warning and then denying warnings. Then checks that `vango test`
 # passes and fails exactly the tests `cargo test` does, exiting non-zero when it does not. `links` instead
 # measures moq's test-build, test-run, and test-edit with unified test binaries against per-target links.
-# Usage: vango.sh [moq|rust2|links]... (default: moq rust2)
+# Usage: vango.sh [moq|rust2|rind|moq-pro|links]... (default: moq rust2)
 #
 # moq is corpus.toml's pin with its test packages; rust2 is this checkout's vango crates. Results land in
 # .tmp/vango-bench/<name>/report.md. It enters the build-bench shell itself.
@@ -24,6 +24,17 @@ while IFS= read -r name; do
     unset "$name"
 done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
 
+corpora=("$@")
+((${#corpora[@]})) || corpora=(moq rust2)
+# Validate all names before using any as a scratch directory to remove.
+for name in "${corpora[@]}"; do
+    case $name in
+        moq | rust2 | links | rind) ;;
+        moq-pro) require_moq_pro ;;
+        *) die "unknown corpus $name" ;;
+    esac
+done
+
 cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p vangod
 release=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)/release
 clippy=$(command -v clippy-driver) || die "no clippy-driver on PATH"
@@ -40,13 +51,15 @@ corpus() {
             mapfile -t packages < <(jq -r '.test[] | select(startswith("--package="))' <<<"$spec")
             ;;
         rust2)
-            while IFS= read -r -d '' file; do
-                mkdir -p "$src/$(dirname "$file")"
-                cp -P "$root/$file" "$src/$file"
-            done < <(git -C "$root" ls-files -z)
+            copy_tree "$root" "$src"
             packages=(--package=vango --package=vango-cache --package=vango-shim --package=vangod)
             ;;
-        *) die "unknown corpus $1" ;;
+        rind | moq-pro)
+            consumer_corpus "$1"
+            if [[ $1 == rind ]]; then
+                packages+=(--profile test-fast)
+            fi
+            ;;
     esac
 }
 
@@ -58,7 +71,8 @@ run_corpus() {
     daemons=()
     rm -rf "$scratch"
     # vangod refuses a socket directory others can write, whatever the umask.
-    mkdir -p "$scratch"
+    mkdir -p "${scratch%/*}"
+    mkdir -m 700 "$scratch"
     mkdir -m 700 "$scratch/run"
     corpus "$name"
     local vango=("$release/vango" test --no-run "${packages[@]}")
@@ -178,8 +192,6 @@ run_links() {
 }
 
 trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
-corpora=("$@")
-((${#corpora[@]})) || corpora=(moq rust2)
 diverged=()
 for name in "${corpora[@]}"; do
     case $name in

@@ -11,6 +11,7 @@ mod process;
 mod protocol;
 mod remote;
 mod restore;
+mod seed;
 mod store;
 pub mod telemetry;
 mod tool;
@@ -35,6 +36,7 @@ pub use mounts::Mounts;
 pub use process::wait;
 pub use remote::Remote;
 pub use restore::RestoreMethod;
+pub use seed::Seed;
 pub use tool::{default_linker, which_in};
 pub use trace::{Input, Reads, Trace};
 
@@ -75,8 +77,8 @@ pub enum Error {
 	Invalid(&'static str),
 	#[error("cache request refused: {0}")]
 	Refused(String),
-	/// The daemon's store work pool, or the socket's buffers, staging share, or claim cap, is full.
-	/// Compile locally.
+	/// The daemon's store work pool, or the socket's buffers, staging share, claim cap, or upload cap, is
+	/// full. A lookup compiles locally, and a refused upload is not cached.
 	#[error("cache daemon is busy")]
 	Busy,
 	/// An upload referenced a blob by digest that its namespace does not hold. Resend it whole.

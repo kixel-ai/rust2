@@ -1650,7 +1650,18 @@ fn route(
 			if query["page"] != "1" {
 				return ok(json!([]));
 			}
+			// Snapshot the bare origin once per response, only for matching open pulls.
 			let origin = state.origin.clone();
+			let heads = std::cell::LazyCell::new(|| {
+				let format = "--format=%(refname:strip=2) %(objectname)";
+				git_in(&origin, &["for-each-ref", format, "refs/heads/"])
+					.lines()
+					.map(|line| {
+						let (name, sha) = line.split_once(' ').unwrap();
+						(name.to_owned(), sha.to_owned())
+					})
+					.collect::<BTreeMap<_, _>>()
+			});
 			let pulls: Vec<Value> = state
 				.pulls
 				.iter_mut()
@@ -1664,7 +1675,7 @@ fn route(
 				.map(|p| {
 					// An open pull request's head follows its branch.
 					if p["state"] == "open" && p["head"]["repo"]["full_name"] == "o/r" {
-						p["head"]["sha"] = branch_sha(&origin, p["head"]["ref"].as_str().unwrap()).into();
+						p["head"]["sha"] = heads[p["head"]["ref"].as_str().unwrap()].clone().into();
 					}
 					p.clone()
 				})
@@ -2097,30 +2108,10 @@ fn skips_an_untagged_version_from_outside_the_release_history() {
 	assert!(err.contains(&format!("publish --commit {side}")), "{err}");
 }
 
-/// Unit `slug`'s release record at `rev`.
-fn record(fixture: &Fixture, rev: &str, slug: &str) -> Value {
-	serde_json::from_str(&fixture.git(&["show", &format!("{rev}:.rust2-release/{slug}.json")])).unwrap()
-}
-
-/// The origin's `branch`, fetched.
-fn origin(fixture: &Fixture, branch: &str) -> String {
-	fixture.git(&[
-		"fetch",
-		"-q",
-		"origin",
-		&format!("+refs/heads/{branch}:refs/remotes/origin/{branch}"),
-	]);
-	fixture
-		.git(&["rev-parse", &format!("origin/{branch}")])
-		.trim()
-		.to_string()
-}
-
-/// Bring the checkout up to the origin's `main`, as the next workflow run's checkout would be.
-fn pull(fixture: &Fixture) -> String {
-	let main = origin(fixture, "main");
-	fixture.git(&["merge", "-q", "--ff-only", &main]);
-	main
+/// Read the pushed record directly from the bare origin, without a fetch per unit.
+fn record(fixture: &Fixture, slug: &str) -> Value {
+	let path = format!("refs/heads/release-pr/main/{slug}:.rust2-release/{slug}.json");
+	serde_json::from_str(&git_in(&fixture.origin, &["show", &path])).unwrap()
 }
 
 /// How the merge queue lands a pull request.
@@ -2167,23 +2158,23 @@ impl Mock {
 	/// Land pull request `number` on the origin's `main` as the merge queue would, and return the
 	/// commit it landed.
 	fn land(&self, fixture: &Fixture, number: usize, landing: Landing) -> String {
-		pull(fixture);
+		// The fixture lands every update to main from this checkout.
 		let pr = self.pull(number);
 		let head = pr["head"]["ref"].as_str().unwrap();
-		fixture.git(&["fetch", "-q", "origin", &format!("refs/heads/{head}")]);
+		let tip = branch_sha(&fixture.origin, head);
 		let title = pr["title"].as_str().unwrap();
-		match landing {
+		let sha = match landing {
 			Landing::Squash => {
-				fixture.git(&["merge", "-q", "--squash", "FETCH_HEAD"]);
-				fixture.commit(&format!("{title} (#{number})"));
+				fixture.git(&["merge", "-q", "--squash", &tip]);
+				fixture.commit(&format!("{title} (#{number})"))
 			}
 			Landing::Merge => {
 				let message = format!("Merge pull request #{number} from o/{head}\n\n{title}");
-				fixture.git(&["merge", "-q", "--no-ff", "-m", &message, "FETCH_HEAD"]);
+				fixture.git(&["merge", "-q", "--no-ff", "-m", &message, &tip]);
 				fixture.git(&["push", "-q", "origin", "main"]);
+				fixture.git(&["rev-parse", "HEAD"]).trim().to_string()
 			}
-		}
-		let sha = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+		};
 		let mut state = self.state.lock().unwrap();
 		let pr = &mut state.pulls[number - 1];
 		pr["state"] = "closed".into();
@@ -2279,9 +2270,8 @@ post-bump = ["sh", "-eu", "-c", 'test "$CARGO_TARGET_DIR" -ef "$RELEASE_TARGET"'
 		assert_eq!(fixture.events(), events);
 	}
 	assert!(target.join("package/rust2-release-staged/beta-0.1.1").is_dir());
-	let fix = origin(&fixture, "release-pr/main/fix");
 	assert_eq!(
-		record(&fixture, &fix, "fix"),
+		record(&fixture, "fix"),
 		json!({"flow": "fix", "crates": [
 			{"name": "alpha", "version": "0.1.1", "notes": "- fix: release alpha and beta together (#12)\n"},
 			{"name": "beta", "version": "0.1.1", "notes": "- fix: release alpha and beta together (#12)\n"},
@@ -2292,16 +2282,19 @@ post-bump = ["sh", "-eu", "-c", 'test "$CARGO_TARGET_DIR" -ef "$RELEASE_TARGET"'
 #[test]
 fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_merge() {
 	let fixture = mixed();
+	// This throwaway history never needs automatic Git maintenance.
+	fixture.git(&["config", "maintenance.auto", "false"]);
 	fixture.check_api();
 	let mock = Mock::start(&fixture);
 	// A `release` branch beside the bot's never collides with its `release-pr/` refs.
 	fixture.git(&["push", "-q", "origin", "HEAD:refs/heads/release"]);
+	// Only the final main tip needs pushing before the first run.
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
-	fixture.commit("fix(alpha): edge (#12)");
+	fixture.git(&["commit", "-qam", "fix(alpha): edge (#12)"]);
 	fixture.edit("bravo/src/lib.rs", "pub fn g() {}\n");
-	fixture.commit("feat(bravo)!: rename (#13)");
+	fixture.git(&["commit", "-qam", "feat(bravo)!: rename (#13)"]);
 	fixture.edit("charlie/src/lib.rs", "pub fn f() {}\npub fn h() {}\n");
-	fixture.commit("feat(charlie): add h (#14)");
+	fixture.git(&["commit", "-qam", "feat(charlie): add h (#14)"]);
 	// echo's fix lands through a merge-commit queue, as two commits and their merge.
 	fixture.git(&["checkout", "-q", "-b", "topic"]);
 	fixture.edit("echo/src/lib.rs", "pub fn f() { let _ = 2; }\n");
@@ -2336,10 +2329,13 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 		]
 	);
 	assert_eq!(mock.uploads(), 0);
-	let fix = origin(&fixture, "release-pr/main/fix");
-	assert_eq!(fixture.git(&["rev-parse", &format!("{fix}^")]).trim(), pull(&fixture));
+	let fix = branch_sha(&fixture.origin, "release-pr/main/fix");
 	assert_eq!(
-		record(&fixture, &fix, "fix"),
+		fixture.git(&["rev-parse", &format!("{fix}^")]).trim(),
+		branch_sha(&fixture.origin, "main")
+	);
+	assert_eq!(
+		record(&fixture, "fix"),
 		json!({"flow": "fix", "crates": [
 			{"name": "alpha", "version": "0.1.1", "notes": "- fix(alpha): edge (#12)\n"},
 		]})
@@ -2356,11 +2352,7 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 			.unwrap()
 			.starts_with("- fix(alpha): edge (#12)\n\nRelease unit `fix`")
 	);
-	let additive = record(
-		&fixture,
-		&origin(&fixture, "release-pr/main/additive-charlie"),
-		"additive-charlie",
-	);
+	let additive = record(&fixture, "additive-charlie");
 	assert_eq!(additive["flow"], "additive");
 	assert_eq!(additive["crates"][0]["version"], "0.1.1");
 	let notes = additive["crates"][0]["notes"].as_str().unwrap();
@@ -2368,11 +2360,7 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 		notes.starts_with("- feat(charlie): add h (#14)\n\n### Additions\n\n- "),
 		"{notes}"
 	);
-	let breaking = record(
-		&fixture,
-		&origin(&fixture, "release-pr/main/breaking-bravo"),
-		"breaking-bravo",
-	);
+	let breaking = record(&fixture, "breaking-bravo");
 	assert_eq!(breaking["crates"][0]["version"], "0.2.0");
 	let notes = breaking["crates"][0]["notes"].as_str().unwrap();
 	assert!(
@@ -2383,10 +2371,7 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 		notes.contains("\n### Breaks\n\n- pub fn removed or renamed\n  - function bravo::f"),
 		"{notes}"
 	);
-	assert_eq!(
-		record(&fixture, &origin(&fixture, "release-pr/main/new-delta"), "new-delta")["crates"][0]["version"],
-		"0.1.0"
-	);
+	assert_eq!(record(&fixture, "new-delta")["crates"][0]["version"], "0.1.0");
 	assert!(mock.pull(1)["auto_merge"].is_null());
 
 	// Nothing moved, so a rerun leaves every pull request as it is.
@@ -2424,17 +2409,12 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 	}
 
 	// A change to bravo refreshes only its unit's pull request.
-	pull(&fixture);
 	fixture.edit("bravo/src/lib.rs", "pub fn g() {}\npub fn i() {}\n");
 	fixture.commit("feat(bravo): add i (#17)");
 	write(&fixture.log, "");
 	mock.run(&fixture, &[]).unwrap();
 	assert_eq!(fixture.events(), ["refresh #2"]);
-	let breaking = record(
-		&fixture,
-		&origin(&fixture, "release-pr/main/breaking-bravo"),
-		"breaking-bravo",
-	);
+	let breaking = record(&fixture, "breaking-bravo");
 	assert!(
 		breaking["crates"][0]["notes"]
 			.as_str()
@@ -2463,14 +2443,13 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 			.starts_with("- feat(charlie): add h (#14)\n\n### Additions")
 	);
 	// One line for the merged pull request, not one per commit it merged.
-	let fix = record(&fixture, &origin(&fixture, "release-pr/main/fix"), "fix");
+	let fix = record(&fixture, "fix");
 	assert_eq!(
 		fix["crates"],
 		json!([{"name": "echo", "version": "0.1.1", "notes": "- fix(echo): tweak (#15)\n"}])
 	);
 
 	// A unit that disappears closes its pull request and deletes its branch.
-	pull(&fixture);
 	fixture.edit(
 		"delta/Cargo.toml",
 		&format!("{}publish = false\n", fixture.read("delta/Cargo.toml")),
@@ -2504,8 +2483,8 @@ fn verify_passes_a_fresh_release_and_refuses_a_stale_or_forged_one() {
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.commit("fix(alpha): edge (#12)");
 	mock.run(&fixture, &[]).unwrap();
-	let release = origin(&fixture, "release-pr/main/fix");
-	let main = pull(&fixture);
+	let release = branch_sha(&fixture.origin, "release-pr/main/fix");
+	let main = branch_sha(&fixture.origin, "main");
 
 	// The merge queue's merge of the pull request into main.
 	let queue = |base: &str, head: &str| {
@@ -2604,7 +2583,6 @@ fn run_publishes_a_first_release_once_its_pull_request_lands() {
 	assert_eq!(fixture.remote_tags()["beta-v0.1.0"], landed);
 
 	// Finished, so a rerun does nothing, even once the first-publish token is revoked.
-	pull(&fixture);
 	write(&fixture.log, "");
 	mock.run(&fixture, &[]).unwrap();
 	assert_eq!(fixture.events(), Vec::<String>::new());
@@ -2724,7 +2702,7 @@ fn run_dry_run_changes_nothing() {
 	assert_eq!(fixture.events(), Vec::<String>::new());
 	assert!(mock.pulls().is_empty());
 	assert_eq!(fixture.git(&["ls-remote", "origin", "refs/heads/release-pr/*"]), "");
-	assert_eq!(origin(&fixture, "main"), head);
+	assert_eq!(branch_sha(&fixture.origin, "main"), head);
 }
 
 #[test]
@@ -2847,7 +2825,7 @@ fn two_workspaces_in_one_repository_release_apart() {
 			"open #2 release-pr/main/inner/breaking-drivers",
 		]
 	);
-	let drivers = origin(&fixture, "release-pr/main/inner/breaking-drivers");
+	let drivers = branch_sha(&fixture.origin, "release-pr/main/inner/breaking-drivers");
 	let record: Value =
 		serde_json::from_str(&fixture.git(&["show", &format!("{drivers}:inner/.rust2-release/breaking-drivers.json")]))
 			.unwrap();
@@ -2855,7 +2833,7 @@ fn two_workspaces_in_one_repository_release_apart() {
 	assert_eq!(record["crates"][1]["version"], "0.2.0");
 
 	// The inner release verifies against its own workspace, and releases nothing in the root's.
-	let main = pull(&fixture);
+	let main = branch_sha(&fixture.origin, "main");
 	fixture.git(&["checkout", "-q", "--detach", &main]);
 	fixture.git(&["merge", "-q", "--no-ff", "-m", "queue", &drivers]);
 	mock.verify(&fixture).unwrap();

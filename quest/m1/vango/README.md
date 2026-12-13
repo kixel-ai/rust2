@@ -19,4 +19,4 @@ This epic completes when all child quests land and `vango` builds and tests `moq
 ## Related
 
 - [mir-vm: direct MIR VM and safe no-borrowck tier for vango](/quest/m2/mir-vm/README.md) - sibling nightly `rustc_private` epic plugging `vango test --yolo` and `vango test --mir` into `vango`'s DAG
-- [ELF dirty-CGU splicing in vango](/quest/m3/vango-elf-splicing.md) - deferred body-edit splicing in `m3`
+- [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - body-only edits spliced into linked binaries

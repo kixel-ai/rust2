@@ -34,8 +34,7 @@ for name in "${corpora[@]}"; do
     case $name in
         moq | rust2 | rust2-ffi | rind) ;;
         moq-pro)
-            [[ -n ${MOQ_PRO_DIR:-} && -f $MOQ_PRO_DIR/rs/api/Cargo.toml ]] ||
-                die "moq-pro needs MOQ_PRO_DIR set to a moq.pro checkout"
+            require_moq_pro
             ;;
         *) die "unknown corpus $name; expected moq, rust2, rust2-ffi, rind, or moq-pro" ;;
     esac
@@ -45,20 +44,6 @@ cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p
 release=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)/release
 ticks=$(getconf CLK_TCK)
 read -ra levels <<<"${VANGO_OPT_LEVELS:-0 1 2}"
-# rind's pin, public, so the run is reproducible anywhere.
-rind_git=https://github.com/kixel-ai/rind
-rind_rev=70c732674681f68eb471b2dba2bc1cfdc0e6a706
-
-# Usage: copy_tree <repo> <dir>; the repository's tracked files, as they are in its worktree.
-copy_tree() {
-    local file
-    while IFS= read -r -d '' file; do
-        # A submodule is a directory here; its corpus checks it out itself.
-        [[ -L $1/$file || -f $1/$file ]] || continue
-        mkdir -p "$2/$(dirname "$file")"
-        cp -P "$1/$file" "$2/$file"
-    done < <(git -C "$1" ls-files -z)
-}
 
 # Usage: corpus <name>; fills $src, and sets the packages to test, the manifest, the extra environment, and
 # the hub file test-edit appends to; $workspace is the workspace manifest, relative to $src.
@@ -89,29 +74,11 @@ corpus() {
             extra=(PATH="$RUST2_TOOLCHAIN/bin:$PATH")
             hub=ffi/ir/src/lib.rs
             ;;
-        rind)
-            git clone -q --no-checkout "$rind_git" "$src"
-            git -C "$src" -c advice.detachedHead=false checkout -q "$rind_rev"
-            packages=(--package=rind --package=rind-digest --package=rind-aead --package=rind-kem
-                --package=rind-signature --package=rind-rustls)
-            hub=rind/src/lib.rs
-            ;;
-        moq-pro)
-            copy_tree "$MOQ_PRO_DIR" "$src"
-            echo "moq.pro at $(git -C "$MOQ_PRO_DIR" rev-parse HEAD), with its worktree's edits." >"$scratch/rev"
-            # The moq submodule, from its own checkout when that has the pinned commit.
-            local rev
-            rev=$(git -C "$MOQ_PRO_DIR" ls-tree HEAD moq | awk '{print $3}')
-            rm -rf "$src/moq"
-            if [[ -d $MOQ_PRO_DIR/moq/.git || -f $MOQ_PRO_DIR/moq/.git ]] &&
-                git -C "$MOQ_PRO_DIR/moq" cat-file -e "$rev^{commit}" 2>/dev/null; then
-                git clone -q --shared --no-checkout "$MOQ_PRO_DIR/moq" "$src/moq"
-            else
-                git clone -q --no-checkout https://github.com/moq-dev/moq "$src/moq"
+        rind | moq-pro)
+            consumer_corpus "$1"
+            if [[ $1 == moq-pro ]]; then
+                echo "moq.pro at $(git -C "$MOQ_PRO_DIR" rev-parse HEAD), with its worktree's edits." >"$scratch/rev"
             fi
-            git -C "$src/moq" -c advice.detachedHead=false checkout -q "$rev"
-            packages=(--package=api)
-            hub=rs/api/src/lib.rs
             ;;
     esac
     [[ -f $src/$hub ]] || die "$1 has no hub $hub"
@@ -129,8 +96,10 @@ outcomes() {
 
 # Usage: instructions <label>; the run's retired instructions, in billions.
 instructions() {
-    jq -re '.results[0].measurements[0].instructions.value // error("no instruction counters on this host")
-        | . / 1e9 | round' "$scratch/$1.json"
+    local count
+    count=$(counted "$1")
+    ((count)) || die "no instruction counters on this host"
+    echo $(((count + 500000000) / 1000000000))
 }
 
 run_corpus() {
@@ -140,7 +109,8 @@ run_corpus() {
     report=$scratch/report.md
     daemons=()
     rm -rf "$scratch"
-    mkdir -p "$scratch"
+    mkdir -p "${scratch%/*}"
+    mkdir -m 700 "$scratch"
     mkdir -m 700 "$scratch/run"
     corpus "$name"
     cp "$src/$hub" "$scratch/hub.orig"
