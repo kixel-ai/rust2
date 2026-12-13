@@ -517,7 +517,7 @@ impl Callbacks for Export {
 			vars: &self.vars,
 		};
 		let spans = Spans::new(tcx.sess.source_map(), &self.roots);
-		let mut collected = collect::collect(tcx, &facade, &spans);
+		let mut collected = tcx.sess.prof.generic_activity("rust2_ffi_collect").run(|| collect::collect(tcx, &facade, &spans));
 		if let Output::Census(dir) = &self.output {
 			let report = &mut collected.report;
 			let text = self.backend.census(&collected.api, report, lib, &|span| {
