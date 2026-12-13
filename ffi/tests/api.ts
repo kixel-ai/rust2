@@ -44,6 +44,7 @@ import * as Meters from "./web/Meters.ts";
 import * as Moment from "./web/Moment.ts";
 import * as Node from "./web/Node.ts";
 import * as Numbers from "./web/Numbers.ts";
+import * as Packet from "./web/Packet.ts";
 import * as Point from "./web/Point.ts";
 import * as Registry from "./web/Registry.ts";
 import * as Score from "./web/Score.ts";
@@ -863,9 +864,9 @@ async function settle(): Promise<void> {
 export async function owned(): Promise<void> {
 	for (let n = 65535; n <= 65537; n++) {
 		const payload = new Uint8Array(n).map((_, i) => i % 256);
-		const packet = api.nextPacket({ seq: 1, payload });
+		const packet = api.nextPacket({ seq: 1, payload: std.bytes(payload) });
 		check(
-			packet.seq === 2 && packet.payload.length === n && packet.payload.every((b, i) => b === i % 256),
+			packet.seq === 2 && packet.payload.length === n && packet.payload.slice().every((b, i) => b === i % 256),
 			`a record's ${n} bytes cross both ways`,
 		);
 	}
@@ -1139,10 +1140,106 @@ async function closedCall(f: () => Promise<unknown>, type: string, what: string)
 	check(false, what);
 }
 
+/** The same calls as the native byte_fields example, including shadow copies of the record. */
+async function byteFields(): Promise<void> {
+	for (const full of [false, true]) {
+		const fields = api.byteFields(full);
+		const { payload, extra, parts, item } = fields;
+		if (item.tag !== "Data" || !extra) throw new Error("missing bytes");
+		const values = [payload, extra, parts[0]!, item._0];
+		for (const value of values) {
+			check(std.bytesIsLent(value) === full && value.at(-1) === 37, "a nested buffer reads in place past the threshold");
+		}
+		let reads = 0;
+		const once = {
+			...fields,
+			get extra() {
+				reads++;
+				// A nested call must not flush the outer call's partially lowered record.
+				const nested = api.nextPacket({ seq: 1, payload });
+				close(nested.payload);
+				return extra;
+			},
+		};
+		const total = api.checkFields(once, fields, [fields], [fields]);
+		check(reads === 1 && values.every((v) => v.at(0) === 37), "one getter read and the caller keeps every owner");
+		const independent = payload.clone();
+		const spread = { ...fields };
+		close(spread.payload);
+		closed(() => fields.payload.at(0), "Bytes", "spread shares the same owner");
+		closed(() => fields.payload.clone(), "Bytes", "a closed owner cannot be cloned");
+		check(independent.at(0) === 37 && std.bytesIsLent(independent) === full, "a clone keeps its own owner");
+		let kept!: std.Bytes;
+		const read = api.readField((p, nested) => {
+			check(!std.bytesIsLent(p) && p.at(0) === 37, "a callback receives a copy");
+			if (nested === undefined || nested === std.None) throw new Error("missing nested bytes");
+			kept = nested.value;
+			// Exercise the callback return writer inside out(), where there is no frame
+			// for its holds. The shared extractor refuses a record as a synchronous callback result.
+			const dst = rt.alloc(24, 8); // Three words on either target.
+			rt.copiedBytes(dst, independent);
+			const result = rt.returnedBytes(dst);
+			check(result.at(0) === 37, "a callback result owns its bytes");
+			close(result);
+			const before = api.dropped();
+			const token = api.tokenBytes(7, 129);
+			rt.copiedBytes(dst, token);
+			close(token);
+			check(api.dropped() === before, "the callback result keeps the original buffer");
+			close(rt.returnedBytes(dst));
+			check(api.dropped() === before + 1, "no callback hold survives the result");
+			return p.length + kept.length;
+		});
+		check(!std.bytesIsLent(kept), "a callback keeps a copy through nested options");
+		check(kept.slice().every((b) => b === 37), "nested bytes survive the callback");
+		close(kept);
+		const packet = await api.returnPacket(Promise.resolve().then(() => ({ seq: 1, payload: independent })));
+		print(`bytes ${total} ${read} ${packet}`);
+		close(independent);
+		for (const value of values) close(value);
+	}
+	const before = api.dropped();
+	const original = api.tokenBytes(9, 129);
+	const advanced = Packet.advance({ seq: 1, payload: original });
+	check(advanced.seq === 2 && original.at(0) === 9 && advanced.payload.at(0) === 9, "a mutable receiver returns a separate record");
+	close(advanced.payload);
+	const clone = original.clone();
+	close(original);
+	check(api.dropped() === before && clone.at(0) === 9, "a clone shares the Rust allocation");
+	check(await api.returnPacket(Promise.resolve({ seq: 1, payload: clone })) === 138, "a promise shares a live owner");
+	const fields = api.byteFields(false);
+	const broken = {
+		...fields,
+		payload: clone,
+		get extra(): std.Bytes {
+			close(api.nextPacket({ seq: 1, payload: clone }).payload);
+			close(clone);
+			throw new RangeError("after the first field");
+		},
+	};
+	throws(() => api.checkFields(broken, fields, [], []), RangeError, "a failed getter rolls back the pending owner");
+	check(api.dropped() === before + 1, "failed lowering and callback return release their holds");
+	const digit = api.tokenBytes(57, 129);
+	const place = { v: digit };
+	check(api.digit(place).ok && place.v.length === 128, "a place holds the remaining bytes");
+	close(digit);
+	check(api.dropped() === before + 1 && place.v.at(0) === 57, "write-back shares the original allocation");
+	close(place.v);
+	check(api.dropped() === before + 2, "the last range releases the allocation");
+	const data = bytes(7, 8);
+	const copy = std.bytes(data);
+	data[0] = 9;
+	const round = api.nextPacket({ seq: 0, payload: copy });
+	check(round.payload.at(0) === 7 && copy.at(0) === 7, "std.bytes owns a copy");
+	close(copy);
+	close(round.payload);
+}
+
 /** Bytes a call returns up to 64 are a copy, Rust's freed at the call; past that they lend
  * Rust's buffer, freed once disposed and no call views it, or by the garbage collector, and
  * passed back to Rust they share it. Either reads the same, and refuses a read once disposed. */
 export async function lent(): Promise<void> {
+	await byteFields();
 	// The most bytes a copy holds.
 	const most = 64;
 	const lends = 2 * most;
@@ -1170,7 +1267,7 @@ export async function lent(): Promise<void> {
 		check(big.at(0) === 2, "a copy out of lent bytes is the caller's");
 		// Only the runtime that lent them gives back a hold, so no caller frees Rust's buffer
 		// under them.
-		const lender: std.Lender = { at: () => 0, slice: () => new Uint8Array(), free() {} };
+		const lender: std.Lender = { at: () => 0, slice: () => new Uint8Array(), clone: () => std.bytes(bytes()), free() {} };
 		throws(() => std.bytesRelease(big, lender), Error, "a caller's release of lent bytes", (m) => m === "Bytes is no buffer this library lent");
 		check(api.dropped() === before && big.at(0) === 2, "a refused release frees nothing");
 		close(big);
@@ -1930,6 +2027,7 @@ async function unloading(): Promise<void> {
 	// The new instance's own objects, likely at the addresses of the old ones, are untouched.
 	const fresh = Counter.new(std.str("d"), 2);
 	stale(() => Counter.get(counter), "Counter", "an unloaded instance's object");
+	stale(() => lent.clone(), "Bytes", "cloning an unloaded instance's lent bytes");
 	stale(() => lent.at(0), "Bytes", "an unloaded instance's lent bytes");
 	stale(() => lent.slice(), "Bytes", "an unloaded instance's lent bytes, sliced");
 	stale(() => Channel.send(Channel.new(), lent), "Bytes", "an unloaded instance's lent bytes passed to the next");

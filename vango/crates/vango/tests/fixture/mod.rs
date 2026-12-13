@@ -37,6 +37,15 @@ opt-level = 1
 [profile.release]
 codegen-units = 4
 lto = "thin"
+
+[profile.fast]
+inherits = "dev"
+opt-level = 1
+debug = false
+
+[profile.shipped]
+inherits = "release"
+opt-level = "s"
 "#,
 	),
 	(

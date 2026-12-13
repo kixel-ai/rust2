@@ -20,5 +20,4 @@ Amended 2026-12-11 (maintainer, `/quest-plan` and PR #1602 review in `rust2`): â
 
 ## Required
 
-- [Split C-ABI backends into stable rust2-cpp, rust2-swift, and rust2-go](/quest/m1/ffi-split/cpp-swift-go.md) - moves the last C-ABI backends out of `ffi/src/` before it retires
 - [Split direct-FFI backends into stable rust2-py and rust2-kt crates](/quest/m1/ffi-split/direct-bindings.md) - ensures Python and Kotlin are extracted before retiring `ffi/src/`

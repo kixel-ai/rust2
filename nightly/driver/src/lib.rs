@@ -1,15 +1,20 @@
 //! The front end rust2's rustc drivers share.
 //!
-//! A driver binary is two programs. Run directly, it is a CLI that runs cargo on a
+//! A Cargo driver binary is two programs. Run directly, it is a CLI that runs cargo on a
 //! package with itself, or the [`launch`]er that started it, as rustc's wrapper ([`cargo`]).
 //! Run by cargo as that wrapper, it is rustc ([`rustc`]), which compiles every crate as rustc
 //! would and hands the configured library to the driver's callbacks. A translator structures
-//! each function's control flow into its own statements with [`cfg`].
+//! each function's control flow into its own statements with [`cfg`]. Whole-program analyses
+//! follow monomorphized MIR with [`reach`]. A driver invoked directly as a compiler uses
+//! [`rustc::init`] and [`rustc::session`] without the Cargo wrapper.
 
 #![feature(rustc_private)]
 
 extern crate rustc_ast;
+extern crate rustc_attr_ir;
+extern crate rustc_data_structures;
 extern crate rustc_driver;
+extern crate rustc_hir;
 extern crate rustc_interface;
 extern crate rustc_middle;
 extern crate rustc_session;
@@ -18,6 +23,7 @@ extern crate rustc_span;
 pub mod cargo;
 pub mod cfg;
 mod metadata;
+pub mod reach;
 pub mod rustc;
 
 pub use rust2_driver_launch as launch;
