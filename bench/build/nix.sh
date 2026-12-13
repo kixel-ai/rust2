@@ -147,7 +147,8 @@ nix_step() { # scenario package
     local -a crates prereqs built
     time_cmd "$out/raw/$tag.eval.json" "$out/logs/$tag.eval.log" \
         nix "${nixo[@]}" eval --raw "${eval_args[@]}" "crate2nix.$package.drvPath"
-    drv=$(<"$out/logs/$tag.eval.log")
+    # The log also holds nix's warnings; `--raw` ends it with the path, unterminated.
+    drv=$(tail -c 4096 "$out/logs/$tag.eval.log" | sed -n '$s|.*\(/nix/store/[^ ]*\.drv\)$|\1|p')
     [[ $drv == /nix/store/*.drv ]] || die "crate2nix $scenario evaluated to $drv"
     nix "${nixo[@]}" derivation show -r "$drv" >"$work/closure.json"
     mapfile -t crates < <(jq -r '.derivations // . | to_entries[] | select(.value.env.crateName != null) | .key' "$work/closure.json")
