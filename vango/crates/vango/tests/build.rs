@@ -109,7 +109,7 @@ impl Harness {
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		let line = stderr
 			.lines()
-			.find(|l| l.starts_with("vango: "))
+			.find(|l| l.starts_with("vango: ") && l.contains(" actions, "))
 			.unwrap_or_else(|| panic!("no summary in:\n{stderr}"));
 		let numbers: Vec<usize> = line
 			.split(|c: char| !c.is_ascii_digit())
@@ -1358,4 +1358,88 @@ esac
 	fs::remove_dir_all(root.join("target/vango")).unwrap();
 	assert_eq!(build(), (0, 3, 0));
 	run(&root.join("target/vango/debug/app"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn incremental_tests_follow_the_consuming_checkout() {
+	let mut harness = Harness::new();
+	let first = harness.root.clone();
+	let second = fixture::write(&first.with_file_name("second tree"));
+	let mounted = vango_cache::Mounts::build(&first, &first).is_ok();
+	for root in [&first, &second] {
+		fs::create_dir(root.join("helper/tests")).unwrap();
+		fs::write(root.join("helper/fixture"), "input").unwrap();
+		fs::write(
+			root.join("helper/tests/paths.rs"),
+			r#"
+#[test]
+fn paths() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert_eq!(std::env::current_dir().unwrap(), dir);
+    assert_eq!(std::env::var_os("CARGO_MANIFEST_DIR").unwrap(), dir);
+    let data = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/fixture"));
+    let child = std::process::Command::new("cat").arg(dir.join("fixture")).output().unwrap();
+    assert!(child.status.success());
+    assert_eq!(child.stdout, data.as_bytes());
+    std::fs::write(concat!(env!("CARGO_TARGET_TMPDIR"), "/child"), data).unwrap();
+    assert!(!helper::testing());
+}
+"#,
+		)
+		.unwrap();
+	}
+	let test = |h: &Harness, expected: &[u8]| {
+		let output = h
+			.command(&["test", "-p", "helper", "-v"])
+			.env("CARGO_INCREMENTAL", "1")
+			.env("RUSTC_BOOTSTRAP", "1")
+			.env("RUSTFLAGS", "-Zincremental-info")
+			.output()
+			.unwrap();
+		let log = String::from_utf8_lossy(&output.stderr);
+		assert!(output.status.success(), "{log}");
+		let table: Vec<serde_json::Value> =
+			serde_json::from_slice(&fs::read(h.root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
+		assert!(!table.is_empty() && table.iter().all(|entry| entry["mounted"] == mounted));
+		if mounted {
+			for entry in table {
+				assert_eq!(entry["mounts"]["/vango/ws"], h.root.to_str().unwrap());
+				assert_eq!(
+					entry["mounts"]["/vango/target"],
+					h.root.join("target/vango").to_str().unwrap()
+				);
+			}
+		}
+		assert_eq!(fs::read(h.root.join("target/vango/tmp/child")).unwrap(), expected);
+		(Harness::counts(&output), log.into_owned())
+	};
+	test(&harness, b"input");
+	harness.root = second;
+	fs::remove_dir_all(first).unwrap();
+	let ((_, _, ran), log) = test(&harness, b"input");
+	assert_eq!(ran == 0, mounted, "{log}");
+	// The unchanged integration target now links a changed dependency. Both its session
+	// and the library's must come from the daemon, since a hit restored no local session.
+	fs::write(
+		harness.root.join("helper/src/lib.rs"),
+		"pub fn testing() -> bool { false }",
+	)
+	.unwrap();
+	let (_, log) = test(&harness, b"input");
+	if mounted {
+		assert!(!log.contains("completely ignoring cache"), "{log}");
+		assert_eq!(
+			log.lines()
+				.filter(|line| line.starts_with("[incremental] session directory:")
+					&& line.ends_with("files hard-linked")
+					&& !line.contains(": 0 files"))
+				.count(),
+			3,
+			"{log}"
+		);
+	}
+	// A mounted absolute include must invalidate even a fresh local stamp.
+	fs::write(harness.root.join("helper/fixture"), "changed").unwrap();
+	test(&harness, b"changed");
 }

@@ -16,7 +16,9 @@ use crate::package::TargetKind;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use vango_cache::telemetry::{Lookup, Miss, Outcome, Summary};
-use vango_cache::{Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Output, Payload};
+use vango_cache::{
+	Artifact, DiagnosticOutcome, DiagnosticPolicy, Digest, Hasher, InputSet, Mounts, Observation, Output, Payload, Seed,
+};
 
 use crate::{
 	Session,
@@ -28,6 +30,7 @@ use crate::{
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
 	rustc::{self, DepView, links, utf8},
 	script::Directives,
+	splice::{self, Splicer},
 	unit::{CompileKind, Mode, Unit},
 };
 
@@ -59,6 +62,9 @@ pub enum Origin {
 	Ran(std::time::Duration, Miss),
 	/// Doctests, which build when the tests run.
 	Deferred,
+	/// Compiled on its own to splice into what links it, spending this much CPU time, while its
+	/// dependents see it as it last built.
+	Spliced(std::time::Duration),
 }
 
 impl Origin {
@@ -70,6 +76,7 @@ impl Origin {
 			Origin::Cache(_) => "Cached",
 			Origin::Ran(..) => "Ran",
 			Origin::Deferred => "Deferred",
+			Origin::Spliced(_) => "Spliced",
 		}
 	}
 }
@@ -84,6 +91,7 @@ pub struct ScriptRun {
 pub struct Outputs {
 	_lock: fs::File,
 	pub layouts: Layouts,
+	pub mounts: Option<Mounts>,
 	pub built: Vec<Arc<Built>>,
 	/// How to launch each test root, in root order.
 	pub tests: Vec<Launch>,
@@ -94,11 +102,13 @@ pub(crate) struct Ctx<'a> {
 	pub cache: &'a Cache,
 	summary: Option<&'a Mutex<Summary>>,
 	pub layouts: Layouts,
-	metas: Vec<String>,
+	pub mounts: Option<Mounts>,
+	pub metas: Vec<String>,
 	pub jobserver: jobserver::Client,
 	pub toolchain: Digest,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
+	pub splicer: Splicer,
 }
 
 /// A unit that gave up its local run because another unit failed first.
@@ -113,9 +123,34 @@ impl std::fmt::Display for Cancelled {
 
 impl std::error::Error for Cancelled {}
 
+/// Whether a canonical cwd preserves the paths requested by this unit.
+pub fn mountable(session: &Session, unit: &Unit) -> bool {
+	let flags = &session.toolchain.platform(unit.kind).rustflags;
+	let rustdoc = (unit.mode == Mode::Doctest).then(|| env::var("RUSTDOCFLAGS").unwrap_or_default());
+	// User remaps and rustc's relative rpaths need the original directory layout.
+	(unit.profile.incremental || matches!(unit.mode, Mode::Test | Mode::Doctest))
+		&& session.workspace.is_local(&unit.package)
+		&& !unit.profile.rpath
+		&& !flags
+			.iter()
+			.map(String::as_str)
+			.chain(rustdoc.as_deref().into_iter().flat_map(str::split_whitespace))
+			.any(|flag| {
+				let option = flag
+					.strip_prefix("-C")
+					.or_else(|| flag.strip_prefix("--codegen="))
+					.unwrap_or(flag);
+				flag.starts_with("--remap-path-") || option.split('=').next() == Some("rpath")
+			})
+}
+
 impl Ctx<'_> {
+	pub fn mounts_for(&self, unit: &Unit) -> Option<&Mounts> {
+		self.mounts.as_ref().filter(|_| mountable(self.session, unit))
+	}
+
 	/// A job token for a local run, or `Cancelled` once the build has failed.
-	fn token(&self) -> Result<jobserver::Acquired> {
+	pub fn token(&self) -> Result<jobserver::Acquired> {
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
@@ -133,6 +168,8 @@ impl Ctx<'_> {
 			Ok(Origin::Metadata | Origin::Deferred) => return,
 			Ok(Origin::Cache(source)) => Outcome::Hit(source),
 			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(Some(reason)),
+			// A splice compiles on purpose without consulting the cache.
+			Ok(Origin::Spliced(_)) => Outcome::Compiled(Some(Miss::Disabled)),
 			Err(e) if e.root_cause().is::<Cancelled>() => return,
 			Err(_) => Outcome::Failed,
 		};
@@ -195,7 +232,13 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	let mut toolchain = Hasher::new();
 	field(&mut toolchain, session.toolchain.version.as_bytes());
 	field(&mut toolchain, session.toolchain.sysroot.as_os_str().as_encoded_bytes());
+	let mounts = if session.graph.units.iter().any(|u| mountable(session, u)) {
+		Mounts::build(&session.workspace.root, &host.root).ok()
+	} else {
+		None
+	};
 	let context = Ctx {
+		mounts,
 		summary,
 		session,
 		cache,
@@ -204,10 +247,35 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		jobserver,
 		toolchain: toolchain.finalize(),
 		failed: AtomicBool::new(false),
+		splicer: Splicer::new(session)?,
 	};
-	let built = schedule(&context)?;
-	uplift(&context, &built)?;
-	let (tests, links) = link::tests(&context, &built)?;
+	// A splice that fails leaves its edited units stale, so building again without splicing
+	// rebuilds them and everything that depends on them.
+	let scheduled = (|| -> Result<_> {
+		loop {
+			splice::restore(&context)?;
+			let built = schedule(&context)?;
+			let (mut tests, links) = link::tests(&context, &built)?;
+			match splice::apply(&context, &built, &mut tests) {
+				Ok(()) => break Ok((built, tests, links)),
+				Err(error) => {
+					eprintln!("vango: rebuilding in full: {error:#}");
+					context.splicer.disable();
+					// The rerun accounts for every action again.
+					if let Some(summary) = context.summary {
+						*summary.lock().expect("summary lock poisoned") = Summary::default();
+					}
+				}
+			}
+		}
+	})()
+	.and_then(|(built, tests, links)| {
+		uplift(&context, &built)?;
+		Ok((built, tests, links))
+	});
+	let uploads = cache.drain();
+	let (built, tests, links) = scheduled?;
+	uploads?;
 	if !tests.is_empty() {
 		fs::write(
 			context.layouts.get(CompileKind::Target).dest.join("vango-tests.json"),
@@ -217,15 +285,21 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	let origins: Vec<Origin> = built.iter().map(|b| b.origin).chain(links).collect();
 	let fresh = origins.iter().filter(|o| **o == Origin::Fresh).count();
 	let cached = origins.iter().filter(|o| matches!(o, Origin::Cache(_))).count();
-	let (ran, cpu) = origins
+	let (ran, spliced, cpu) = origins
 		.iter()
-		.fold((0, std::time::Duration::ZERO), |(n, cpu), o| match o {
-			Origin::Ran(time, _) => (n + 1, cpu + *time),
-			_ => (n, cpu),
+		.fold((0, 0, std::time::Duration::ZERO), |(n, s, cpu), o| match o {
+			Origin::Ran(time, _) => (n + 1, s, cpu + *time),
+			Origin::Spliced(time) => (n, s + 1, cpu + *time),
+			_ => (n, s, cpu),
 		});
+	let spliced_note = if spliced > 0 {
+		format!(", {spliced} spliced")
+	} else {
+		String::new()
+	};
 	eprintln!(
-		"vango: {} actions, {fresh} fresh, {cached} from cache, {ran} ran using {:.1} CPU-s",
-		fresh + cached + ran,
+		"vango: {} actions, {fresh} fresh, {cached} from cache, {ran} ran{spliced_note} using {:.1} CPU-s",
+		fresh + cached + ran + spliced,
 		cpu.as_secs_f64()
 	);
 	if session.config.deny_warnings && built.iter().any(|b| b.warned) {
@@ -234,6 +308,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	Ok(Outputs {
 		_lock: lock,
 		layouts: context.layouts,
+		mounts: context.mounts,
 		built,
 		tests,
 	})
@@ -355,7 +430,7 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 		.collect()
 }
 
-fn describe(session: &Session, unit: &Unit) -> String {
+pub(crate) fn describe(session: &Session, unit: &Unit) -> String {
 	let package = session.workspace.package(&unit.package);
 	let what = match unit.mode {
 		Mode::RunCustomBuild => "running the build script of".to_owned(),
@@ -405,7 +480,7 @@ fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>], publish: Option<&Se
 	}
 }
 
-fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&Sender>) -> Result<Built> {
+fn compile(context: &Ctx, index: usize, deps: &[DepView], mut metadata_sender: Option<&Sender>) -> Result<Built> {
 	let session = context.session;
 	let unit = &session.graph.units[index];
 	let meta = &context.metas[index];
@@ -416,7 +491,9 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 		.iter()
 		.any(|r| session.graph.units[*r].package == unit.package)
 		&& session.workspace.is_member(&unit.package);
-	let invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary)?;
+	let mounts = context.mounts_for(unit);
+	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, mounts)?;
+	let render = |line: &str| render(line, mounts);
 	let layout = context.layouts.get(unit.kind);
 	let out_dir = layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
@@ -434,7 +511,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
 		extra.push(clippy_config(&invocation, package_dir)?);
 	}
-	extra.extend(deps.iter().map(|d| d.built.digest));
+	let dependency_offset = extra.len();
 	let inputs = Inputs {
 		workspace: &session.workspace.root,
 		target: &layout.root,
@@ -453,14 +530,36 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 		Ambient::Compile
 	};
 	// Keyed by the stock invocation and the driver's contents, so worktrees with their own driver builds share results.
-	let kind = driven.map_or("rustc", |(_, overlay)| overlay.kind());
-	let key = inputs.invocation(kind, &invocation, &ambient(scope), &extra)?;
+	let kind = driven.map_or(
+		if lint.is_some() { "clippy-driver" } else { "rustc" },
+		|(_, overlay)| overlay.kind(),
+	);
+	let ambient = ambient(scope);
+	// Keep one local session per unit, driver and path layout across build-script edits.
+	// Only daemon discovery needs the full invocation without dependency digests.
+	let incremental = if unit.profile.incremental {
+		let seed_invocation = inputs.invocation(kind, &invocation, &ambient, &extra)?;
+		let paths = if mounts.is_some() { "mounted" } else { "host" };
+		let dir = layout.incremental.join(format!("vango-{meta}-{kind}-{paths}"));
+		let guest = mounts.map_or_else(|| dir.clone(), |m| m.guest(&dir));
+		invocation
+			.args
+			.extend(["-C".into(), format!("incremental={}", utf8(&guest)?)]);
+		Some((seed_invocation, dir))
+	} else {
+		None
+	};
+	extra.splice(
+		dependency_offset..dependency_offset,
+		deps.iter().map(|d| d.built.digest),
+	);
+	let key = inputs.invocation(kind, &invocation, &ambient, &extra)?;
 	let native_dirs = rustc::native_dirs(deps);
 	let stamp = layout.stamp(meta);
 	// The same path and digest feed --extern and the action key on a miss, stamp or restore.
 	let rmeta = out_dir.join(format!("lib{}-{meta}.rmeta", crate_name(unit)));
 	let mut publish_metadata = || -> Result<()> {
-		if let Some(sender) = publish.take() {
+		if let Some(sender) = metadata_sender.take() {
 			let output = Built {
 				digest: cache::file_digest(&rmeta)?,
 				files: vec![rmeta.clone()],
@@ -475,7 +574,8 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 	};
 
 	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
-		let warned = replay(&fresh.output)?;
+		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
+		let warned = replay(&fresh.output, mounts)?;
 		publish_metadata()?;
 		return Ok(Built {
 			digest: fresh.digest,
@@ -485,6 +585,22 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 			warned,
 			origin: Origin::Fresh,
 		});
+	}
+	let edit = splice::Edit {
+		index,
+		meta,
+		invocation: &invocation,
+		lint,
+		key,
+		inputs: &inputs,
+		stamp: &stamp,
+		out_dir: &out_dir,
+		native_dirs: native_dirs.clone(),
+	};
+	if let Some(spliced) = splice::attempt(context, edit)? {
+		// The splice restored the original outputs for dependents.
+		publish_metadata()?;
+		return Ok(spliced);
 	}
 	// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
 	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
@@ -514,10 +630,11 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 	}
 	let reason = match context.cache.fetch(key, &inputs, &out_dir)? {
 		Lookup::Hit(restored) => {
-			let warned = replay(&restored.diagnostics)?;
+			let warned = replay(&restored.diagnostics, mounts)?;
 			publish_metadata()?;
 			let files = restored.files;
 			let digest = files_digest(&out_dir, &files)?;
+			splice::remember(context, index, meta, &inputs, &restored.inputs)?;
 			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
 			return Ok(Built {
 				digest,
@@ -531,7 +648,22 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 		Lookup::Miss(reason) => reason,
 	};
 
-	let _token = context.token()?;
+	let mut publish = None;
+	if let Some((id, dir)) = &incremental
+		&& mounts.is_some()
+		&& context.cache.enabled()
+	{
+		fs::create_dir_all(dir)?;
+		let seed = Seed::new(dir.clone());
+		let mut dependencies = InputSet::default();
+		for (index, dep) in deps.iter().enumerate() {
+			dependencies.0.insert(format!("dep:{index}"), dep.built.digest);
+		}
+		if context.cache.start_seed(&seed, *id, &inputs, &dependencies)? {
+			publish = Some((seed, *id, dependencies));
+		}
+	}
+	let token = context.token()?;
 	let started = SystemTime::now();
 	// Drain and reap rustc even when reading the announced file fails.
 	let mut announced = Ok(());
@@ -542,17 +674,28 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 	};
 	let finished = match driven {
 		None => match lint {
-			Some(lint) => process::run(&rustc::wrap(&invocation, lint)?, &context.jobserver, &mut on_line)?,
-			None => process::run(&invocation, &context.jobserver, &mut on_line)?,
+			Some(lint) => process::run(
+				&rustc::wrap(&invocation, lint)?,
+				&context.jobserver,
+				mounts,
+				&mut on_line,
+			)?,
+			None => process::run(&invocation, &context.jobserver, mounts, &mut on_line)?,
 		},
 		Some((driver, Overlay::Lib)) => process::run(
 			&driver.wrap(Overlay::Lib, &invocation),
 			&context.jobserver,
+			mounts,
 			&mut on_line,
 		)?,
 		Some((driver, Overlay::Test)) => {
 			// Hold the overlay's diagnostics until it succeeds, so a fallback reports only its own.
-			let overlay = process::run(&driver.wrap(Overlay::Test, &invocation), &context.jobserver, |_| {})?;
+			let overlay = process::run(
+				&driver.wrap(Overlay::Test, &invocation),
+				&context.jobserver,
+				mounts,
+				|_| {},
+			)?;
 			if overlay.status.success() {
 				for line in String::from_utf8_lossy(&overlay.stderr).lines() {
 					render(line);
@@ -566,7 +709,16 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 						dedup::reason(&overlay.stderr)
 					);
 				}
-				let mut stock = process::run(&dedup::stock(&invocation), &context.jobserver, |line| {
+				publish = None;
+				let mut stock_invocation = dedup::stock(&invocation);
+				if incremental.is_some() {
+					stock_invocation
+						.args
+						.last_mut()
+						.expect("incremental flag")
+						.push_str("-stock");
+				}
+				let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, |line| {
 					render(line);
 				})?;
 				stock.cpu_time += overlay.cpu_time;
@@ -574,6 +726,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 			}
 		}
 	};
+	drop(token);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
 	}
@@ -603,13 +756,14 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 	files.sort();
 	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
 	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;
-	let mut names = inputs.dep_info(&text, &invocation.cwd)?;
+	let mut names = inputs.dep_info(&text, &invocation.cwd, mounts)?;
 	// A proc macro can embed a path via std::env::var without an env-dep in dep-info.
 	if inputs.embedded(&[], &files)? {
 		names.insert("location".into());
 	}
 	let digest = files_digest(&out_dir, &files)?;
 	if let Some(observed) = inputs.observe(names, started)? {
+		splice::remember(context, index, meta, &inputs, &observed)?;
 		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;
 		if context.cache.enabled() {
 			let mut outputs = file_outputs(&out_dir, &files)?;
@@ -620,7 +774,19 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut publish: Option<&S
 					mode: vango_cache::Mode::READ_ONLY,
 				},
 			});
-			context.cache.commit(key, observed, finished.cpu_time, outputs)?;
+			let seed = if let Some((seed, invocation, mut inputs)) = publish {
+				inputs.0.extend(observed.0.clone());
+				seed.snapshot(
+					cache::action_key(invocation, &inputs),
+					Observation { invocation, inputs },
+				)?
+			} else {
+				None
+			};
+			context.cache.commit(key, observed, finished.cpu_time, outputs);
+			if let Some(seed) = seed {
+				context.cache.upload(seed);
+			}
 		}
 	}
 	Ok(Built {
@@ -684,9 +850,10 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 					fs::remove_dir_all(&out_dir)?;
 					fs::create_dir_all(&out_dir)?;
 				}
-				let _token = context.token()?;
+				let token = context.token()?;
 				let started = SystemTime::now();
-				let finished = process::run(&invocation, &context.jobserver, |_| {})?;
+				let finished = process::run(&invocation, &context.jobserver, None, |_| {})?;
+				drop(token);
 				if !finished.status.success() {
 					bail!(
 						"the build script failed with {}\n--- stdout\n{}\n--- stderr\n{}",
@@ -720,7 +887,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 									},
 								});
 							}
-							context.cache.commit(key, observed, finished.cpu_time, outputs)?;
+							context.cache.commit(key, observed, finished.cpu_time, outputs);
 						}
 					}
 				}
@@ -758,15 +925,20 @@ fn parse_script(stdout: &[u8]) -> Result<Directives> {
 /// A unit's local fingerprint: the key and inputs that produced the files now on disk.
 #[derive(serde::Deserialize, Serialize)]
 pub(crate) struct Stamp {
-	invocation: Digest,
-	inputs: InputSet,
+	pub invocation: Digest,
+	pub inputs: InputSet,
 	pub files: Vec<PathBuf>,
-	digest: Digest,
+	pub digest: Digest,
 	/// Diagnostics to replay, or a build script's stdout.
 	output: Vec<u8>,
 }
 
 impl Stamp {
+	/// The stamp as the last build left it, whether or not it still matches.
+	pub fn load(path: &Path) -> Option<Self> {
+		serde_json::from_slice(&fs::read(path).ok()?).ok()
+	}
+
 	/// The stamp when its key and inputs still match and its files are unchanged.
 	pub fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
 		let Ok(bytes) = fs::read(path) else {
@@ -940,7 +1112,14 @@ fn clippy_config(invocation: &rustc::Invocation, package_dir: &Path) -> Result<D
 }
 
 /// Print rustc's rendered diagnostics as Cargo does, passing through anything else.
-fn render(line: &str) -> Option<PathBuf> {
+pub(crate) fn render(line: &str, mounts: Option<&Mounts>) -> Option<PathBuf> {
+	let mut host = Vec::new();
+	let line = if let Some(mounts) = mounts {
+		mounts.rewrite(line.as_bytes(), &mut host, false);
+		std::str::from_utf8(&host).unwrap_or(line)
+	} else {
+		line
+	};
 	#[derive(serde::Deserialize)]
 	struct Message {
 		#[serde(rename = "$message_type")]
@@ -966,14 +1145,14 @@ fn render(line: &str) -> Option<PathBuf> {
 	None
 }
 
-fn replay(diagnostics: &[u8]) -> Result<bool> {
+fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {
 	for line in String::from_utf8_lossy(diagnostics).lines() {
-		render(line);
+		render(line, mounts);
 	}
 	warned(diagnostics)
 }
 
-fn warned(diagnostics: &[u8]) -> Result<bool> {
+pub(crate) fn warned(diagnostics: &[u8]) -> Result<bool> {
 	Ok(DiagnosticPolicy::DenyWarnings.evaluate(diagnostics)? == DiagnosticOutcome::DeniedWarnings)
 }
 
