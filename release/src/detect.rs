@@ -233,6 +233,53 @@ impl Repo<'_> {
 			.is_some())
 	}
 
+	/// Whether the rustup toolchain the workspace builds with differs from the one at `name`'s
+	/// `version` tag, as after a nightly bump, when the published archive may no longer build.
+	pub fn toolchain_moved(&self, history: &History, name: &str, version: &Version) -> Result<bool> {
+		let base = history.base(name, version)?;
+		let dir = relative(self.root, self.workspace)?;
+		Ok(self.toolchain(None, &dir)? != self.toolchain(Some(base), &dir)?)
+	}
+
+	/// The toolchain rustup picks for `dir`, from the nearest toolchain file at or above it within
+	/// the repository, at `rev` or in the working tree; none when no file names one.
+	fn toolchain(&self, rev: Option<&str>, dir: &str) -> Result<Option<toml::Table>> {
+		let mut dir = dir;
+		loop {
+			// rustup prefers the legacy file when a directory holds both.
+			for file in ["rust-toolchain", "rust-toolchain.toml"] {
+				let path = if dir.is_empty() {
+					file.to_string()
+				} else {
+					format!("{dir}/{file}")
+				};
+				let text = match rev {
+					Some(rev) => self.show(rev, &path)?,
+					None => match std::fs::read_to_string(self.root.join(&path)) {
+						Ok(text) => Some(text),
+						Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+						Err(e) => return Err(e).with_context(|| format!("reading {path}")),
+					},
+				};
+				let Some(text) = text else { continue };
+				return match text.parse::<toml::Table>() {
+					Ok(table) => Ok(Some(table)),
+					// The legacy file may hold just a channel's name.
+					Err(_) if file == "rust-toolchain" && !text.trim().is_empty() && !text.trim().contains('\n') => {
+						let mut toolchain = toml::Table::new();
+						toolchain.insert("channel".into(), text.trim().into());
+						Ok(Some(toml::Table::from_iter([("toolchain".to_string(), toolchain.into())])))
+					}
+					Err(e) => Err(e).with_context(|| format!("parsing {path}{}", rev.map(|r| format!(" at {r}")).unwrap_or_default())),
+				};
+			}
+			if dir.is_empty() {
+				return Ok(None);
+			}
+			dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
+		}
+	}
+
 	/// Read what detecting changes in each of `crates`, at its published version, shares: every
 	/// tag with one `git cat-file`, untracked files with one `git ls-files`, and per distinct
 	/// baseline commit one `git diff` and one `git log`, those run at once.

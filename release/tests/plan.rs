@@ -2652,3 +2652,53 @@ fn internal_changes_add_no_api_and_globs_do() {
 		assert!(found.contains(&item.to_string()), "{item} not in {found:#?}");
 	}
 }
+
+#[test]
+fn nightly_bump_skips_api_checks_of_breaking_crates() {
+	// `drv` stands in for a `rustc_private` crate: its published archive builds only on the
+	// toolchain it was released with, as rustc's internal APIs change with each nightly.
+	let fixture = Fixture::new(
+		"[workspace.metadata.release]\ngroups = { drivers = [\"drv\", \"ts\"] }\n",
+		&[
+			("drv", "0.1.0", ""),
+			("ts", "0.1.0", "\n[dependencies]\ndrv = { path = \"../drv\", version = \"0.1.0\" }\n"),
+			("solo", "0.1.0", ""),
+		],
+	);
+	fixture.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"nightly-2026-01-01\"\n");
+	fixture.edit("drv/src/lib.rs", "compile_error!(\"builds only on nightly-2026-01-01\");\n");
+	fixture.commit("chore: pin the nightly", "");
+	fixture.publish();
+	fixture.check_api();
+
+	// On the same toolchain, a breaking change is still checked, so the baseline must build.
+	fixture.edit("drv/src/lib.rs", "pub fn f() {}\n");
+	fixture.commit("feat(drv)!: port to the new rustc API", "");
+	let error = fixture.run().unwrap_err();
+	assert!(error.contains("builds only on nightly-2026-01-01"), "{error}");
+
+	// The nightly bump moves the toolchain, so the breaking group skips the baseline build.
+	fixture.edit("rust-toolchain.toml", "# Bumped.\n[toolchain]\nchannel = \"nightly-2026-02-01\"\n");
+	fixture.commit("feat!: bump the nightly", "");
+	fixture.edit("solo/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(solo): a patch on the new nightly", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[("drv", "0.2.0", "minor"), ("solo", "0.1.1", "patch"), ("ts", "0.2.0", "minor")],
+	);
+	for name in ["drv", "ts"] {
+		let krate = krate(&plan, name);
+		assert_eq!(krate["api_checked"], false, "{name}");
+		assert!(
+			krate["reasons"]
+				.as_array()
+				.unwrap()
+				.contains(&json!("API checks skipped: toolchain changed since release")),
+			"{name}: {}",
+			krate["reasons"]
+		);
+	}
+	// A crate the toolchain move leaves below `breaking` is still checked.
+	assert_eq!(krate(&plan, "solo")["api_checked"], true);
+}

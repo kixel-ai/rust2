@@ -1,0 +1,42 @@
+name: rust2-release
+
+# rust2-release (release/README.md, "run") for the root workspace's crates on the release branch:
+# publish each merged release pull request's batch, then open or refresh one release pull request
+# per ready unit. Dormant while std.yml's crate job still publishes rust2-std, so the first cut
+# cannot publish twice: it runs only on dispatch, and only as a dry run, which reads GitHub and
+# crates.io but pushes, publishes, and changes nothing. quest/m3/verify-first-release-cut.md
+# enables it once the ABI 2 freeze lifts: a `push: branches: [release]` trigger, the `release`
+# environment with `id-token: write`, a release GitHub App's token and bot login, no --dry-run,
+# and std.yml's crate job deleted.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust2-release
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Release crates (dry run)
+    if: github.ref == 'refs/heads/release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # run reads the branch's whole history and every release tag.
+          fetch-depth: 0
+      - uses: ./.github/actions/nix
+      - name: Plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          nix develop --command cargo run --locked -q -p rust2-release --
+          run --dry-run --bot 'github-actions[bot]'
