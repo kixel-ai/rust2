@@ -136,7 +136,7 @@ serde={version="1",features=["derive"]}
 	};
 	assert_eq!(
 		alternatives,
-		&[Shape::Scalar("string".into()), Shape::Scalar("u32".into())]
+		&["string", "u32"].map(|name| Shape::Newtype(Box::new(Shape::Scalar(name.into()))))
 	);
 	for value in [Either::Number(4), Either::Text("4".into())] {
 		let json = serde_json::to_value(value).unwrap();
