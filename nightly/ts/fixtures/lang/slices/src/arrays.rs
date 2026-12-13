@@ -674,7 +674,12 @@ pub fn copied(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	}
 	out.extend(wide.iter().flat_map(|w| w.to_le_bytes()));
 	let words: Vec<[u8; 4]> = data.chunks_exact(4).map(|c| c.try_into().unwrap()).collect();
-	out.extend(words.iter().map(|w| u32::from_le_bytes(*w)).flat_map(|w| w.rotate_left(8).to_be_bytes()));
+	out.extend(
+		words
+			.iter()
+			.map(|w| u32::from_le_bytes(*w))
+			.flat_map(|w| w.rotate_left(8).to_be_bytes()),
+	);
 	let wides: Vec<[u32; 2]> = wide.chunks_exact(2).map(|c| c.try_into().unwrap()).collect();
 	out.extend(wides.iter().flatten().flat_map(|w| w.to_be_bytes()));
 }
