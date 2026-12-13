@@ -1405,6 +1405,7 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 	assert_eq!(fixture.stats().local_hits - after.local_hits, 2);
 }
 
+#[cfg(unix)]
 #[test]
 fn executables_run_while_other_threads_fork() {
 	use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
