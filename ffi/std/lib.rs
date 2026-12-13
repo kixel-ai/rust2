@@ -3314,23 +3314,30 @@ impl<C: 'static> ForeignOutput<C> {
 	}
 }
 
-/// Where a future C implements sets its output: lent to each of its polls, whose ready one
-/// sets it once, through the setter the header declares beside it, before returning. C names
-/// it by an opaque type of its output's, which each target has, as an item's C types are.
+/// Where a foreign closure or a future's ready poll sets its output once before returning,
+/// through the setter the header declares beside it. C sees an opaque type per output.
 pub struct Slot<T> {
 	value: Option<T>,
 }
 
 impl<T> Slot<T> {
-	/// Set the output of the poll `slot` is lent to.
+	/// Lend a fresh slot for one synchronous closure call and take its owned output.
+	pub fn call(what: &str, invoke: impl FnOnce(*mut Self)) -> T {
+		let mut slot = Self { value: None };
+		invoke(&raw mut slot);
+		slot.value.unwrap_or_else(|| fail(what, "a closure set no output"))
+	}
+
+	/// Set the output of the closure or poll `slot` is lent to.
 	///
 	/// # Safety
-	/// `slot` is null or a slot a poll lent the caller, during that poll.
+	/// `slot` is null or a slot lent exclusively to the caller for this call, of exactly
+	/// this output type. The caller must finish writing before returning.
 	pub unsafe fn set(slot: *mut Self, value: T, what: &str) {
 		// SAFETY: the caller's contract.
-		let slot = unsafe { slot.as_mut() }.unwrap_or_else(|| fail(what, "a future's slot is null"));
+		let slot = unsafe { slot.as_mut() }.unwrap_or_else(|| fail(what, "an output slot is null"));
 		if slot.value.is_some() {
-			fail(what, "a future's slot is set twice");
+			fail(what, "an output slot is set twice");
 		}
 		slot.value = Some(value);
 	}

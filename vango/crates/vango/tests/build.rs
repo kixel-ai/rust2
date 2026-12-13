@@ -123,6 +123,31 @@ impl Harness {
 	}
 }
 
+/// Writes an executable script from a child process. Another test's thread may fork while this one holds
+/// a file open for writing, and the child keeps that descriptor until it execs, so running the file
+/// meanwhile fails with `ETXTBSY`; a descriptor opened in the child never reaches a fork of this process.
+#[cfg(unix)]
+fn script(path: &Path, text: &str) {
+	fs::create_dir_all(path.parent().unwrap()).unwrap();
+	let status = Command::new("sh")
+		.args(["-c", "printf %s \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", text])
+		.arg(path)
+		.status()
+		.unwrap();
+	assert!(status.success());
+}
+
+fn measured(mut command: Command) -> (Output, serde_json::Value) {
+	let attempt = tempfile::tempdir().unwrap();
+	let output = command.env("VANGO_SUMMARY_DIR", attempt.path()).output().unwrap();
+	let mut records = fs::read_dir(attempt.path()).unwrap();
+	let file = records.next().unwrap().unwrap().path();
+	assert!(records.next().is_none());
+	let bytes = fs::read(file).unwrap();
+	let summary = serde_json::from_slice(&bytes).unwrap();
+	(output, summary)
+}
+
 fn run(program: &Path) -> String {
 	let output = Command::new(program).output().unwrap();
 	assert!(output.status.success());
@@ -132,37 +157,47 @@ fn run(program: &Path) -> String {
 #[test]
 fn builds_like_cargo_and_reuses_results() {
 	let harness = Harness::new();
-	let cold = harness.vango(&["build", "--workspace"]);
+	let (cold, summary) = measured(harness.command(&["build", "--workspace"]));
 	let (fresh, cached, ran) = Harness::counts(&cold);
 	assert_eq!((fresh, cached), (0, 0));
 	assert!(ran > 0);
+	assert_eq!(
+		summary,
+		serde_json::json!({
+		"compiled":ran,"misses":{"no_observation":ran},"local_hit":0,"remote_hit":0,"failed":0,"bypassed":0,"incomplete":false
+		})
+	);
 
 	// The binary behaves exactly as Cargo's build of the same workspace.
-	let status = fixture::cargo()
-		.args(["build", "--locked", "--workspace"])
-		.current_dir(&harness.root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["build", "--locked", "--workspace"])
+			.current_dir(&harness.root),
+	);
 	let expected = run(&harness.root.join("target/debug/app"));
 	assert_eq!(harness.app(), expected);
 	assert_eq!(expected.trim(), "hello gen7 42 7 cfg=true speed=true");
 
 	// Nothing changed: every action is fresh.
-	assert_eq!(Harness::counts(&harness.vango(&["build", "--workspace"])), (ran, 0, 0));
+	let (fresh, summary) = measured(harness.command(&["build", "--workspace"]));
+	assert_eq!(Harness::counts(&fresh), (ran, 0, 0));
+	assert_eq!(summary["bypassed"], ran);
+	assert_eq!(summary["incomplete"], false);
 
 	// A wiped target restores every action from the daemon.
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
-	assert_eq!(Harness::counts(&harness.vango(&["build", "--workspace"])), (0, ran, 0));
+	let (local, summary) = measured(harness.command(&["build", "--workspace"]));
+	assert_eq!(Harness::counts(&local), (0, ran, 0));
+	assert_eq!(summary["local_hit"], ran);
+	assert_eq!(summary["remote_hit"], 0);
 	assert_eq!(harness.app(), expected);
 
 	// Editing the binary's source reruns only it.
 	let main = harness.root.join("app/src/main.rs");
 	fs::write(&main, "fn main() {\n\tprintln!(\"edited {}\", app::line());\n}\n").unwrap();
-	assert_eq!(
-		Harness::counts(&harness.vango(&["build", "--workspace"])),
-		(ran - 1, 0, 1)
-	);
+	let (edited, summary) = measured(harness.command(&["build", "--workspace"]));
+	assert_eq!(Harness::counts(&edited), (ran - 1, 0, 1));
+	assert_eq!(summary["misses"]["input_mismatch"], 1);
 	assert_eq!(harness.app(), format!("edited {expected}"));
 }
 
@@ -365,12 +400,11 @@ pub fn linked() {}
 	let manifest =
 		fs::read_to_string(&helper).unwrap() + "\n[dev-dependencies]\nannouncer = { path = \"../announcer\" }\n";
 	fs::write(&helper, manifest).unwrap();
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(&harness.root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(&harness.root),
+	);
 	let tests = harness.root.join("helper/tests");
 	fs::create_dir_all(&tests).unwrap();
 	for (name, source) in [
@@ -1025,15 +1059,10 @@ fn links_key_the_linker_by_content_not_path() {
 	let wrapper = |dir: &str, name: &str, comment: &str| {
 		let dir = harness.root.parent().unwrap().join(dir);
 		fs::create_dir_all(&dir).unwrap();
-		let path = dir.join(name);
-		fs::write(
-			&path,
-			format!("#!/bin/sh\n# {comment}\nexec '{}' \"$@\"\n", real.display()),
-		)
-		.unwrap();
-		let mut permissions = fs::metadata(&path).unwrap().permissions();
-		std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-		fs::set_permissions(&path, permissions).unwrap();
+		script(
+			&dir.join(name),
+			&format!("#!/bin/sh\n# {comment}\nexec '{}' \"$@\"\n", real.display()),
+		);
 		dir
 	};
 	assert_eq!(build(&[&wrapper("other-bin", "cc", "other")]), (0, 0, 1));
@@ -1079,12 +1108,11 @@ fn clippy_wraps_only_workspace_members() {
 		format!("{text}\n[dependencies]\noutside = {{ path = \"../../outside\" }}\n"),
 	)
 	.unwrap();
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(&harness.root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(&harness.root),
+	);
 
 	assert_eq!(Harness::counts(&harness.vango(&["build", "-p", "helper"])), (0, 0, 4));
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
@@ -1180,11 +1208,17 @@ fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 		.map(|root| {
 			let mut command = peer.command(&args);
 			command.current_dir(root);
-			std::thread::spawn(move || command.output().unwrap())
+			std::thread::spawn(move || measured(command))
 		})
 		.collect();
+	let mut remote_hits = 0;
 	for build in builds {
-		let warm = build.join().unwrap();
+		let (warm, summary) = build.join().unwrap();
+		let remote = summary["remote_hit"].as_u64().unwrap();
+		remote_hits += remote;
+		assert_eq!(remote + summary["local_hit"].as_u64().unwrap(), ran as u64);
+		assert_eq!(summary["compiled"], 0);
+		assert_eq!(summary["incomplete"], false);
 		assert!(warm.status.success(), "{}", String::from_utf8_lossy(&warm.stderr));
 		assert_eq!(
 			Harness::counts(&warm),
@@ -1193,6 +1227,68 @@ fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 			String::from_utf8_lossy(&warm.stderr)
 		);
 	}
+	// Each action must be imported at least once before the other build can reuse it locally.
+	assert!(remote_hits >= ran as u64);
+}
+
+#[test]
+fn summary_is_optional_even_on_failure() {
+	let harness = Harness::new();
+	let command = || {
+		let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut command);
+		command
+			.current_dir(&harness.root)
+			.args(["build", "-p", "app", "--no-cache"]);
+		command
+	};
+	let (output, summary) = measured(command());
+	assert!(output.status.success());
+	assert_eq!(summary["compiled"], Harness::counts(&output).2);
+	assert_eq!(summary["misses"]["disabled"], summary["compiled"]);
+	let source = harness.root.join("app/src/main.rs");
+	let before = fs::read(&source).unwrap();
+	assert!(command().env("VANGO_SUMMARY_DIR", &source).status().unwrap().success());
+	assert_eq!(fs::read(&source).unwrap(), before);
+	fs::write(&source, r#"compile_error!("test");"#).unwrap();
+	let (failed, summary) = measured(command());
+	assert!(!failed.status.success());
+	assert_eq!(summary["failed"], 1);
+	assert_eq!(summary["compiled"], 0);
+	assert_eq!(summary["incomplete"], true);
+}
+
+#[cfg(unix)]
+#[test]
+fn scripts_run_while_other_threads_fork() {
+	use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+	/// Stops the forking threads even when the checks below panic, which would otherwise hang the scope.
+	struct Stop<'a>(&'a AtomicBool);
+	impl Drop for Stop<'_> {
+		fn drop(&mut self) {
+			self.0.store(true, Relaxed);
+		}
+	}
+
+	let dir = tempfile::TempDir::new().unwrap();
+	let stop = AtomicBool::new(false);
+	std::thread::scope(|scope| {
+		for _ in 0..4 {
+			scope.spawn(|| {
+				while !stop.load(Relaxed) {
+					Command::new("true").status().unwrap();
+				}
+			});
+		}
+		let _stop = Stop(&stop);
+		for index in 0..40 {
+			let path = dir.path().join(format!("script{index}"));
+			script(&path, "#!/bin/sh\n");
+			// Spawning is what fails with `ETXTBSY`; the script's own exit status is not under test.
+			Command::new(&path).output().unwrap();
+		}
+	});
 }
 
 #[cfg(unix)]
