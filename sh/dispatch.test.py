@@ -715,6 +715,10 @@ class LaneTests(unittest.TestCase):
             "needs unprivileged user namespaces, which this host denies\n",
             result.stdout,
         )
+        # Only Linux builds these tests, so another host has nothing to refuse.
+        self.host("Darwin arm64")
+        self.assertEqual(self.dispatch("refused", "test_vango").stdout, "")
+        self.host("Linux x86_64")
         self.write("bin/unshare", "#!/usr/bin/env bash\n")
         self.assertEqual(self.dispatch("refused", "test_vango").stdout, "")
 

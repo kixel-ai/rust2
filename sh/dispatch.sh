@@ -27,11 +27,12 @@ fi
 
 host=$(uname -sm)
 # Why this host can't run what NEED names, if it can't: a command on PATH, host=<uname -sm>,
-# env=<NAME>, a variable the dev shell sets to a path it fetched, or userns, an unprivileged user
-# namespace, which Ubuntu's AppArmor denies by default.
+# env=<NAME>, a variable the dev shell sets to a path it fetched, or userns, the unprivileged user
+# and mount namespaces a Linux-only test enters, which Ubuntu's AppArmor denies by default.
 refusal() {
     if [[ "$1" == userns ]]; then
-        unshare --user --map-root-user true 2>/dev/null || echo "needs unprivileged user namespaces, which this host denies"
+        [[ "$host" != Linux* ]] || unshare --user --map-root-user --mount true 2>/dev/null ||
+            echo "needs unprivileged user namespaces, which this host denies"
     elif [[ "$1" == host=* ]]; then
         [[ "$host" == "${1#host=}" ]] || echo "runs only on ${1#host=}, not $host"
     elif [[ "$1" == env=* ]]; then
@@ -80,7 +81,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|(nightly/)?Cargo\.toml)$'
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
     # `std.hpp`, `py/runtime/std.py`, `kt/runtime/types.kt`, the C++, Swift and Go runtimes,
@@ -253,7 +254,8 @@ fi
 # a step within one as FUNCTION:STEP, which the function runs only if `runs ITEM`. A lane's
 # recipe asks `refused LANE` for the steps it leaves out, each a test's nextest name, which reads
 # each `needs` line as text, so each stays one line of literal words. NEED is a command on PATH,
-# such as nix, host=<uname -sm>, or env=<NAME>, a variable naming a fetched path. PATHS, a pattern of changed paths, runs a step only when one
+# such as nix, host=<uname -sm>, env=<NAME>, a variable naming a fetched path, or userns, a Linux
+# test's unprivileged user and mount namespaces. PATHS, a pattern of changed paths, runs a step only when one
 # matches, and always under --all and --only.
 declare -A need=() paths=() refused=()
 declared=()
@@ -325,6 +327,7 @@ test_sh() {
     "$python" -I sh/check-mise.test.py
     "$python" -I sh/frozen.test.py
     "$python" -I sh/promotion.test.py
+    "$python" -I bench/build/vango-parity.test.py
 }
 # A stable workspace's package's tests, enforcing clippy from the same compile.
 stable_test() { CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo nextest run --locked "$@"; }
