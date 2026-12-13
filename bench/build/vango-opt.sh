@@ -65,11 +65,11 @@ corpus() {
             hub=vango/crates/vango-cache/src/lib.rs
             ;;
         rust2-ffi)
-            # The exporter itself, on the nightly toolchain its rustc_private link needs.
+            # The exporter itself, on the nightly workspace's toolchain, whose rustc-dev it links.
             copy_tree "$root" "$src"
             packages=(--package=rust2-ffi)
             manifest=(--manifest-path "$src/nightly/Cargo.toml")
-            extra=(PATH="$RUST2_BENCH_NIGHTLY:$PATH")
+            extra=(PATH="$RUST2_TOOLCHAIN/bin:$PATH")
             hub=ffi/ir/src/lib.rs
             ;;
         rind)
