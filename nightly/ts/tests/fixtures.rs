@@ -1,6 +1,7 @@
 //! Each fixture under `fixtures/` is translated, compared with its `expected/` snapshot,
 //! type-checked with `tsc`, and, if it has a harness, run against its native build.
 //!
+//! Run through `just ts test` so the native modules are ready before nextest starts.
 //! `UPDATE_EXPECT=1 just ts test --test fixtures` rewrites the snapshots.
 //!
 //! Each translation, native build, type check, and differential run is a [`Step`], replayed
@@ -673,7 +674,14 @@ fn module(name: &str, feature: Option<&str>) -> PathBuf {
 #[test]
 #[ignore = "just ts test prepares the native modules before nextest"]
 fn prebuild() {
-	for build in builds() {
+	let selected = std::env::var_os("RUST2_TS_PREBUILD");
+	for mut build in builds() {
+		if let Some(name) = &selected {
+			let Some(fixture) = build.names.iter().find(|&&fixture| name == fixture) else {
+				continue;
+			};
+			build.names = std::slice::from_ref(fixture);
+		}
 		// With --run-ignored all, nextest also selects this test. Only check the handoff.
 		if std::env::var_os("NEXTEST_RUN_ID").is_some() {
 			for name in build.names {
