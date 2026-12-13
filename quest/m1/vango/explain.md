@@ -24,6 +24,12 @@ Implementation:
 - **Verification:**
   - Integration tests exercising: clean cold build, no-op hit, single-file edit (pinpointing the edited file and downstream cascade), flag/env change (pinpointing the exact flag/env), upstream dependency change, and `--no-cache` / simulated `Busy` miss, asserting both human output and `--json` schema.
 
+## Waiting
+
+- Maintainer: How should vango measure CPU time for mounted tests and doctests? The public `vango_cache::Mounts::status` reaps the child and returns only its exit status. The harness is its only in-tree caller. `Mounts::spawn` runs from the workspace root, while tests must start in their package directory.
+  - Return status and CPU duration from `Mounts::status` (Recommended) - call the existing `vango_cache::wait` inside the mount helper and update both harness calls. This changes the public return type and keeps child ownership inside the helper.
+  - Expose a package-directory spawn method - let the harness call `vango_cache::wait` itself. This preserves the status API and adds a public child-handle API.
+
 ## Related
 
 - [Add --profile monomorphization bloat report to rust2-lite](/quest/m2/lite-mono-bloat.md) - complementary intra-crate generic/async compile-CPU profiler
