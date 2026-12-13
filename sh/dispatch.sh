@@ -26,10 +26,14 @@ if [[ "$action" != refused && ($# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (
 fi
 
 host=$(uname -sm)
-# Why this host can't run what NEED names, if it can't: a command on PATH, host=<uname -sm>, or
-# env=<NAME>, a variable the dev shell sets to a path it fetched.
+# Why this host can't run what NEED names, if it can't: a command on PATH, host=<uname -sm>,
+# env=<NAME>, a variable the dev shell sets to a path it fetched, or userns, the unprivileged user
+# and mount namespaces a Linux-only test enters, which Ubuntu's AppArmor denies by default.
 refusal() {
-    if [[ "$1" == host=* ]]; then
+    if [[ "$1" == userns ]]; then
+        [[ "$host" != Linux* ]] || unshare --user --map-root-user --mount true 2>/dev/null ||
+            echo "needs unprivileged user namespaces, which this host denies"
+    elif [[ "$1" == host=* ]]; then
         [[ "$host" == "${1#host=}" ]] || echo "runs only on ${1#host=}, not $host"
     elif [[ "$1" == env=* ]]; then
         local name=${1#env=}
@@ -247,7 +251,8 @@ fi
 # a step within one as FUNCTION:STEP, which the function runs only if `runs ITEM`. A lane's
 # recipe asks `refused LANE` for the steps it leaves out, each a test's nextest name, which reads
 # each `needs` line as text, so each stays one line of literal words. NEED is a command on PATH,
-# such as nix, host=<uname -sm>, or env=<NAME>, a variable naming a fetched path. PATHS, a pattern of changed paths, runs a step only when one
+# such as nix, host=<uname -sm>, env=<NAME>, a variable naming a fetched path, or userns, a Linux
+# test's unprivileged user and mount namespaces. PATHS, a pattern of changed paths, runs a step only when one
 # matches, and always under --all and --only.
 declare -A need=() paths=() refused=()
 declared=()
@@ -352,6 +357,10 @@ test_package_std() {
     "${pack[@]}" web --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
+# vango's canonical mounts enter an unprivileged user namespace.
+needs test_vango:trace::test::mounted_reads_and_directory_descriptors_name_the_host userns
+needs test_vango:compile::test::artifact_notices_translate_before_eof_even_across_reads userns
+needs test_vango:incremental_seeds_survive_edits_and_keep_runtime_paths userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }

@@ -68,16 +68,29 @@ impl Project {
 		run(repo.cargo(self.toolchain)?.args(["fmt", "--check"]).args(packages))
 	}
 
-	/// Run the tests, enforcing clippy from the same compile.
+	/// Run the tests, enforcing clippy from the same compile. A test this host can't run, as
+	/// sh/dispatch.sh's `needs` declares, is left out and named last, as `just ci` refuses it.
 	pub fn test(&self, repo: &Repo, args: &[OsString]) -> Result<()> {
+		let refused = output(
+			Command::new("bash")
+				.current_dir(repo.root())
+				.args(["sh/dispatch.sh", "refused"])
+				.arg(format!("test_{}", self.name)),
+		)?;
+		let refused = String::from_utf8(refused).map_err(|err| Error::msg(format!("sh/dispatch.sh refused: {err}")))?;
 		let mut command = repo.cargo(self.toolchain)?;
 		repo.clippy(self.toolchain, &mut command)?;
 		command
 			.args(["nextest", "run", "--locked"])
 			.args(self.packages(repo)?)
 			.args(self.test_args)
-			.args(args);
-		run(&mut command)
+			.args(exclude(args, &refused)?);
+		let result = run(&mut command);
+		for line in refused.lines() {
+			let (name, why) = line.split_once('\t').unwrap_or((line, ""));
+			eprintln!("left out {name}: {why}");
+		}
+		result
 	}
 
 	/// Apply clippy's and rustfmt's fixes, which change no program behavior.
@@ -112,6 +125,59 @@ impl Project {
 			.flat_map(|name| [OsString::from("-p"), OsString::from(name)])
 			.collect())
 	}
+}
+
+/// `args` without the tests `refused` names, one per line before a tab. nextest unions
+/// filtersets, so the caller's join the exclusion in one, which name filters narrow.
+fn exclude(args: &[OsString], refused: &str) -> Result<Vec<OsString>> {
+	let names: Vec<&str> = refused
+		.lines()
+		.map(|line| line.split_once('\t').map_or(line, |(name, _)| name))
+		.collect();
+	if names.is_empty() {
+		return Ok(args.to_vec());
+	}
+	let mut rest = Vec::new();
+	let mut filters = Vec::new();
+	let mut args = args.iter();
+	let text = |arg: &OsString| {
+		arg.to_str()
+			.map(str::to_owned)
+			.ok_or_else(|| Error::msg(format!("a filterset that is not UTF-8: {}", arg.display())))
+	};
+	while let Some(arg) = args.next() {
+		let Some(flag) = arg.to_str() else {
+			rest.push(arg.clone());
+			continue;
+		};
+		if flag == "--" {
+			rest.push(arg.clone());
+			rest.extend(args.by_ref().cloned());
+		} else if ["-E", "--filterset", "--filter-expr"].contains(&flag) {
+			let value = args
+				.next()
+				.ok_or_else(|| Error::msg(format!("{flag} takes a filterset")))?;
+			filters.push(text(value)?);
+		} else if let Some(value) = flag
+			.strip_prefix("--filterset=")
+			.or_else(|| flag.strip_prefix("--filter-expr="))
+			.or_else(|| flag.strip_prefix("-E"))
+		{
+			filters.push(value.to_owned());
+		} else {
+			rest.push(arg.clone());
+		}
+	}
+	let tests: Vec<String> = names.iter().map(|name| format!("test(={name})")).collect();
+	let mut filter = format!("not ({})", tests.join(" | "));
+	if !filters.is_empty() {
+		let any: Vec<String> = filters.iter().map(|f| format!("({f})")).collect();
+		filter = format!("({}) and {filter}", any.join(" or "));
+	}
+	Ok([OsString::from("-E"), OsString::from(filter)]
+		.into_iter()
+		.chain(rest)
+		.collect())
 }
 
 /// What `cargo metadata` says of a workspace.
