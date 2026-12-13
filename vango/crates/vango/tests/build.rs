@@ -1090,6 +1090,36 @@ fn clippy_wraps_only_workspace_members() {
 	assert!(!String::from_utf8_lossy(&output.stderr).contains("needless_return"));
 }
 
+/// A custom profile builds into its own directory, apart from `debug` and `release`, and the flag
+/// refuses what Cargo refuses.
+#[test]
+fn custom_profile_builds_in_its_own_directory() {
+	let harness = Harness::new();
+	harness.vango(&["build", "-p", "helper", "--profile", "fast"]);
+	let vango = harness.root.join("target/vango");
+	assert!(vango.join("fast/deps").is_dir());
+	assert!(!vango.join("debug").exists() && !vango.join("release").exists());
+	harness.vango(&["build", "-p", "helper", "--profile", "shipped"]);
+	assert!(vango.join("shipped/deps").is_dir());
+	harness.vango(&["build", "-p", "helper", "--profile", "dev"]);
+	assert!(vango.join("debug/deps").is_dir());
+	for (args, message) in [
+		(&["--profile", "fast", "--release"][..], "cannot be used with"),
+		(&["--profile", "tmp"], "is reserved"),
+		(&["--profile", "cargo-fast"], "is reserved"),
+		(&["--profile", "a/b"], "invalid character"),
+		(&["--profile", "missing"], "profile `missing` is not defined"),
+	] {
+		let output = harness
+			.command(&[&["build", "-p", "helper"], args].concat())
+			.output()
+			.unwrap();
+		assert!(!output.status.success(), "{args:?}");
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(stderr.contains(message), "{args:?}: {stderr}");
+	}
+}
+
 #[test]
 fn only_clippy_wraps_and_never_in_release() {
 	let harness = Harness::new();
@@ -1099,7 +1129,15 @@ fn only_clippy_wraps_and_never_in_release() {
 		.output()
 		.unwrap();
 	assert!(!release.status.success());
-	assert!(String::from_utf8_lossy(&release.stderr).contains("--release"));
+	assert!(String::from_utf8_lossy(&release.stderr).contains("profile `release`"));
+	// A custom profile that inherits `release` is refused the same way, and one that inherits `dev` is not.
+	let shipped = harness
+		.command(&["build", "-p", "helper", "--profile", "shipped"])
+		.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
+		.output()
+		.unwrap();
+	assert!(!shipped.status.success());
+	assert!(String::from_utf8_lossy(&shipped.stderr).contains("profile `shipped`"));
 	let other = harness
 		.command(&["build", "-p", "helper"])
 		.env("RUSTC_WORKSPACE_WRAPPER", "/bin/true")
