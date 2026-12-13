@@ -812,7 +812,72 @@ struct Types {
 	named: HashMap<String, Vec<Type>>,
 }
 
+/// Whether Go reads `name` as a keyword, including in package names and cgo fields.
+pub fn go_keyword(name: &str) -> bool {
+	const KEYWORDS: &[&str] = &[
+		"break",
+		"case",
+		"chan",
+		"const",
+		"continue",
+		"default",
+		"defer",
+		"else",
+		"fallthrough",
+		"for",
+		"func",
+		"go",
+		"goto",
+		"if",
+		"import",
+		"interface",
+		"map",
+		"package",
+		"range",
+		"return",
+		"select",
+		"struct",
+		"switch",
+		"type",
+		"var",
+	];
+	KEYWORDS.contains(&name)
+}
+
 impl<'a> Abi<'a> {
+	/// Each crate's Go package and C++ header stem, keeping the binding's runtime names free.
+	pub fn packages(&self, reserved: &[&str]) -> BTreeMap<String, String> {
+		let mut by_crate = BTreeMap::<String, String>::new();
+		let strip = format!("{}_", self.prefix);
+		for krate in &self.api.crates {
+			// A later crate of an earlier one's name takes its count after it.
+			let (base, count) = krate.split_once('#').unwrap_or((krate, ""));
+			// A package's name is an identifier: a crate the prefix's strip leaves no leading
+			// letter, such as `moq_2d` or a lib `moq_` beside `moq`, keeps the prefix, and a
+			// name whose first digit no letter precedes, such as `_2d`, follows `crate`.
+			let letter = |name: &String| name.starts_with(|c: char| c.is_alphabetic());
+			let mut name = Some(base.strip_prefix(&strip).unwrap_or(base).replace('_', ""))
+				.filter(letter)
+				.unwrap_or_else(|| base.replace('_', ""));
+			if !letter(&name) {
+				name.insert_str(0, "crate");
+			}
+			name += count;
+			// A name Go, cgo, or the runtime takes, or one an earlier crate's matches ignoring
+			// case, as a case-insensitive filesystem would, takes a trailing `_`, which no
+			// crate's name keeps.
+			while ["C", "main"].contains(&name.as_str())
+				|| go_keyword(&name)
+				|| reserved.iter().any(|n| n.eq_ignore_ascii_case(&name))
+				|| by_crate.values().any(|n| n.eq_ignore_ascii_case(&name))
+			{
+				name.push('_');
+			}
+			by_crate.insert(krate.clone(), name);
+		}
+		by_crate
+	}
+
 	/// The C ABI of `api`, exported by the library `lib`, which [`prefix`] must name a prefix.
 	pub fn new(api: &'a Api, lib: &str) -> Self {
 		let mut abi = Self {

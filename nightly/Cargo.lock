@@ -1032,6 +1032,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-cpp"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-driver"
 version = "0.0.0"
 dependencies = [
@@ -1064,9 +1072,12 @@ dependencies = [
  "oxc",
  "proc-macro2",
  "rust2-c",
+ "rust2-cpp",
  "rust2-driver",
  "rust2-extract",
+ "rust2-go",
  "rust2-ir",
+ "rust2-swift",
  "serde",
  "serde_json",
  "toml",
@@ -1086,6 +1097,14 @@ dependencies = [
  "syn 3.0.10",
  "toml",
  "wasmparser",
+]
+
+[[package]]
+name = "rust2-go"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]
@@ -1113,6 +1132,14 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rust2-swift"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]

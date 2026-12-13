@@ -1273,7 +1273,7 @@ for each mode. Fill mbx once per level before measuring. The script logs each st
 
 - `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
   the queue's `just test --only=ffi`.
-- `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/go.rs` and
+- `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/glue.rs` and
   times the exporter build and the same phase separately. Sum them per trial. The binary
   contained each trial's unique string and all 53 fixture export stamps changed each time.
 - `export` prebuilds the exporter and removes the stand-in's generated `exports.txt` so

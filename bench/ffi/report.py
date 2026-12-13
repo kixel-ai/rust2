@@ -106,7 +106,7 @@ BINDINGS = [
 	("Kotlin", ["kotlin"], kotlin, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
 	# Its own files and rust2-std's Swift, which every export's imports, as C++'s row counts std.hpp.
-	("Swift", ["swift", os.path.join(FFI, "runtime", "std.swift")], None, []),
+	("Swift", ["swift", os.path.join(FFI, "swift", "runtime", "std.swift")], None, []),
 	("Go", ["go"], None, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
 	("Node", ["node", STD_TS], typescript, ["src/node", os.path.join(STD, "node.rs"), os.path.join(STD, "relay.rs")]),

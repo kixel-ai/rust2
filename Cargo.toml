@@ -5,9 +5,12 @@
 [workspace]
 members = [
     "ffi/c",
+    "ffi/cpp",
+    "ffi/go",
     "ffi/ir",
     "ffi/pack",
     "ffi/std",
+    "ffi/swift",
     "release",
     "step",
     "vango/crates/vango",
