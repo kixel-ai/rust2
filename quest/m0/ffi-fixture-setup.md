@@ -16,3 +16,13 @@ native library and reference example outputs into independently reusable steps w
 reduces the measured wait. Keep the separate feature builds, cross-process sharing and native
 differential checks. Verify isolated tests from empty scratch and the full suite, and measure
 again after editing the exporter. Keep nextest's slow threshold unchanged.
+
+Decided 2026-12-13 (maintainer, /quest-run): start only after [ffi-surface-setup](/quest/m0/ffi-surface-setup.md) lands its shared export step, then build on it rather than redo it. A pre-start advisor also found three gaps this quest now covers:
+
+- `shapes::build()` in [shapes.rs](/ffi/tests/fixtures/shapes.rs) repeats `api()`'s monolithic setup, so the seven `shapes::gate` tests wait on the Python extension and the Kotlin/C glue together. Split it into the same reusable steps.
+- `api_kotlin` runs the `returns` example in `examples_dir()` without `--features doubled`, while `api()` runs its examples with it. Each run flips Cargo's feature fingerprint and recompiles the fixtures. Run every example under one feature set.
+- Route every caller that needs only the export (such as `transcript()`, `web()`, `node_dir()` and `two_exports_share_std`) to the shared export step. Take upstream `Tests::once` locks before downstream ones, and keep every shared `Step` behind a `Tests::once` lock.
+
+## Required
+
+- [Export the api fixture for surface checks](/quest/m0/ffi-surface-setup.md) - its shared export step is the first split this quest extends
