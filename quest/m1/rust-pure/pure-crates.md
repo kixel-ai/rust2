@@ -16,6 +16,8 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`, tightened in PR review
 
 - ✅ [Report calls that depend on the caller's type as obligations](https://github.com/kixel-ai/rust2/pull/1744#issuecomment-7676911521). Check public generic roots and every resolvable call through generic helpers. Report a conditional pass with a span for each unresolved trait call such as `R::chunk` (“pure if `R: Buf` is pure”). Check the selected impl at concrete call sites. Test the conditional pass and refusals for foreign I/O in both a generic helper and a concrete impl. Rejected refusing all generic roots or silently skipping them.
 
+- ✅ [Refuse unresolved function-pointer calls with a span](https://github.com/kixel-ai/rust2/pull/1744#issuecomment-7679549370). Keep obligations limited to type parameters. Test borrowed reads and proven-pure targets passing, and an unresolved callback in a concrete value failing, including the drop of an owned `Bytes` on an error path. Rejected caller obligations on values.
+
 Implementation:
 - **Driver and CLI (`nightly/driver/pure/`):**
   - Mirror `nightly/driver/lite/`'s Cargo-wrapper UX (`just driver pure -- -p <pkg>`, `nix run github:kixel-ai/rust2#pure`), building workspace dependencies against `rust2-driver`'s MIR sysroot (`-Zalways-encode-mir`) in `target/rust2-pure` so `std`/`core`/`alloc` and dependency bodies are inspectable.
@@ -34,6 +36,6 @@ Implementation:
 
 ## Waiting
 
-- Maintainer: Should a call through a function pointer supplied inside a concrete argument be refused when its target cannot be proved, or can it become a caller obligation? In moq-net without default features, `datagram::Producer::write` drops an oversized datagram on error. Its `Bytes` payload can own a downstream destructor that does I/O. Both a static buffer and that buffer have exactly the same type, so checking the concrete instance alone cannot discharge this condition.
-  - Refuse unresolved targets with a span (Recommended) - Keep obligations limited to type parameters. Borrowed reads and calls with proven pure targets can pass, but consuming arbitrary `Bytes` can fail.
-  - Extend obligations to caller-supplied values - Permit conditional passes for these inputs, requiring a separate analysis of where values come from to discharge the condition at callers.
+- Maintainer: Does re-exporting a dependency type make its public associated functions independent purity roots? Even without default features, `moq_net::clock::Instant` re-exports a type whose `now()` reads the ambient clock. A crate that only re-exports `std::time::Instant` and never reads time distinguishes the choices.
+  - Include public methods on re-exported types (Recommended) - A downstream caller can read the clock through the checked crate's public API. This matches the facade traversal in rust2-extract.
+  - Check dependency methods only when called - A type re-export alone would pass. A checked function calling `Instant::now()` would still fail.

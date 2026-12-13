@@ -14,6 +14,17 @@ if the same root also has obligations. Checking a concrete caller resolves
 the trait call and checks the selected implementation, including its callees.
 An implementation that does I/O fails at that point.
 
+## Function pointers
+
+A call through a function pointer must have a proven-pure target. If the
+target is unknown, the checker refuses the call at its source span. Only
+type parameters can introduce caller obligations.
+
+For example, reading the length of a borrowed `Bytes` leaves its owner
+alone. Dropping an owned `Bytes` can call an arbitrary destructor through
+its vtable, even when the caller and callee agree on the concrete type.
+This includes error paths such as rejecting an oversized datagram.
+
 ## Panic boundary
 
 Purity checks argument evaluation and explicit I/O up to the panic runtime.
