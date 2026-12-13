@@ -382,10 +382,13 @@ impl Unit {
 					let Ok(relative) = absolute.strip_prefix(target) else {
 						continue;
 					};
-					(
-						path,
-						Path::new("/vango/target").join(relative).to_string_lossy().into_owned(),
-					)
+					// Mounts use Linux paths even when the planner runs on Windows.
+					let mut guest = String::from("/vango/target");
+					for part in relative {
+						guest.push('/');
+						guest.push_str(&part.to_string_lossy());
+					}
+					(path, guest)
 				}
 				_ => continue,
 			};

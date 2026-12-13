@@ -556,13 +556,28 @@ impl<'a> Session<'a> {
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
+		// Rustdoc records canonical extern paths, including Windows' verbatim prefix.
+		// Give that spelling its own root so replay doesn't expand it as the ordinary target path.
+		let canonical_target = if cfg!(windows) && unit.tool == Tool::RustdocJson {
+			target_dir
+				.map(Path::canonicalize)
+				.transpose()
+				.map_err(|error| format!("resolving rustdoc target: {error}"))?
+		} else {
+			None
+		};
 		let named = [
 			("target", target_dir),
 			("cwd", Some(cwd.as_path())),
 			("cargo", cargo_home.as_deref()),
 			("sysroot", Some(sysroot.as_path())),
 		];
-		for (name, path) in &named {
+		let named = canonical_target
+			.as_deref()
+			.map(|path| ("canonical-target", Some(path)))
+			.into_iter()
+			.chain(named);
+		for (name, path) in named.clone() {
 			field(name.as_bytes());
 			field(&[u8::from(path.is_some())]);
 		}
@@ -935,7 +950,7 @@ impl<'a> Session<'a> {
 		command.args(&self.remap);
 		// CodeView names the object inside a dependency's rlib. Its source tree is
 		// outside the workspace, but its object still lives under this target directory.
-		if self.target.ends_with("-windows-msvc") && self.remap.is_none() {
+		if self.unit.tool == Tool::Rustc && self.target.ends_with("-windows-msvc") && self.remap.is_none() {
 			let mut map = OsString::from("--remap-path-prefix=");
 			map.push(&self.out_dir);
 			map.push("=.");
