@@ -7,7 +7,7 @@ mod translate;
 use std::{
 	collections::{BTreeMap, HashMap},
 	env,
-	ffi::OsString,
+	ffi::{OsStr, OsString},
 	fs,
 	io::{self, Read, Write},
 	path::{Path, PathBuf},
@@ -17,17 +17,18 @@ use std::{
 	time::{Duration, SystemTime},
 };
 
+use vango_cache::telemetry::Lookup;
 use vango_cache::{
-	Artifact, CacheHit, Claim, CommitOutcome, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output,
-	Payload, Reads, Submission, Trace,
+	Artifact, CacheHit, Claim, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode,
+	Observation, Output, Payload, Reads, Submission, Trace,
 };
 
 use crate::{
 	background::{self, Background},
 	cache::Cache,
-	depfile, exit, link, native, replace,
+	exit, link, native, replace,
 	roots::Roots,
-	rustc::{Call, Keying, Tool, Unit},
+	rustc::{self, Call, Keying, Tool, Unit},
 	script,
 	state::State,
 	which,
@@ -58,11 +59,38 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 	}
 }
 
+/// Only suppress known compiler queries. Some print modes, including link-args and
+/// native-static-libs, run the compiler and can write artifacts.
+fn query(args: &[OsString]) -> bool {
+	let mut args = args.iter();
+	while let Some(arg) = args.next() {
+		let Some(arg) = arg.to_str() else { continue };
+		if matches!(arg, "-V" | "-vV" | "--version" | "-h" | "--help") || rustc::split(arg, "--explain").is_some() {
+			return true;
+		}
+		if let Some(value) = rustc::split(arg, "--print") {
+			let value = value.or_else(|| args.next()?.to_str());
+			if let Some(mode) = value.and_then(|value| value.split('=').next())
+				&& !matches!(mode, "link-args" | "native-static-libs")
+			{
+				return true;
+			}
+		}
+	}
+	false
+}
+
 pub fn run(call: Call) -> ExitCode {
 	let build_out = env::var_os("OUT_DIR").map(PathBuf::from);
 	let unit = match Unit::plan(&call.args, build_out.as_deref()) {
 		Ok(unit) => unit,
-		Err(_) => return replace(command(&call)),
+		Err(_) => {
+			// Cargo asks for the compiler version and target information before scheduling units.
+			if query(&call.args) {
+				crate::telemetry::probe();
+			}
+			return replace(command(&call));
+		}
 	};
 	// A workspace wrapper other than clippy may write files of its own, as rust2's drivers do, so only
 	// clippy's results are known to be whole.
@@ -100,6 +128,7 @@ pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
 /// Run a unit without the cache. A build script still gets its trampoline, so its run and the C compiles
 /// it starts are served even where its own compile is not.
 fn uncached(call: &Call, unit: &Unit) -> ExitCode {
+	crate::telemetry::bypass();
 	if !script::builds_script(unit) {
 		return replace(command(call));
 	}
@@ -155,7 +184,7 @@ impl Resolver {
 	/// names a root this invocation lacks.
 	fn digest(&self, name: &str) -> io::Result<Digest> {
 		if let Some(var) = name.strip_prefix("env:") {
-			return Ok(env_digest(var));
+			return Ok(env_digest(env::var_os(var).as_deref()));
 		}
 		let (kind, path) = name
 			.split_once(':')
@@ -217,9 +246,10 @@ fn missing(error: io::Error) -> io::Error {
 	}
 }
 
-fn env_digest(name: &str) -> Digest {
+/// An `env:` input's digest, from the variable's value or its absence.
+pub fn env_digest(value: Option<&OsStr>) -> Digest {
 	let mut hasher = Hasher::new();
-	match env::var_os(name) {
+	match value {
 		Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
 		None => hasher.update(b"unset"),
 	};
@@ -389,7 +419,13 @@ impl<'a> Session<'a> {
 		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
-		let traced = Trace::probe().is_ok();
+		let traced = Trace::probe()
+			.inspect_err(|error| {
+				if error.kind() != io::ErrorKind::Unsupported {
+					crate::telemetry::incomplete();
+				}
+			})
+			.is_ok();
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
 		if linker.is_some() && target.ends_with("-msvc") {
@@ -605,6 +641,7 @@ impl<'a> Session<'a> {
 		// before the shim detaches.
 		let code = script::install(self.unit, code);
 		if !uploads.is_empty() {
+			crate::telemetry::finish(code);
 			background.detach(&self.resolver.state.dir().join("background.log"));
 			while let Some(upload) = uploads.join_next().await {
 				match upload.unwrap_or_else(|error| Err(error.into())) {
@@ -629,12 +666,12 @@ impl<'a> Session<'a> {
 			}
 		};
 		match self.find(&cache).await {
-			Ok(Some(hit)) => match self.restore(hit).await {
+			Ok(Lookup::Hit(hit)) => match self.restore(hit).await {
 				Ok(()) => return Some(ExitCode::SUCCESS),
-				Err(error) => warn(&error),
+				Err(error) => lookup_error(&error),
 			},
-			Ok(None) => {}
-			Err(error) => warn(&error),
+			Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
+			Err(error) => lookup_error(&error),
 		}
 		let claim = if self.cold {
 			cache.claim(self.invocation).await.unwrap_or_else(|error| {
@@ -650,7 +687,7 @@ impl<'a> Session<'a> {
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
 						Ok(()) => return Some(ExitCode::SUCCESS),
-						Err(error) => warn(&error),
+						Err(error) => lookup_error(&error),
 					},
 					Ok(None) => {}
 					Err(error) => warn(&error),
@@ -678,6 +715,7 @@ impl<'a> Session<'a> {
 				return None;
 			}
 		};
+		crate::telemetry::executing();
 		let compiled = match launch.run() {
 			Ok(Some(compiled)) => compiled,
 			Ok(None) => return None,
@@ -734,20 +772,19 @@ impl<'a> Session<'a> {
 	}
 
 	/// The first recent observation whose inputs this worktree still has, and its stored result.
-	async fn find(&self, cache: &Cache) -> vango_cache::Result<Option<CacheHit>> {
-		for set in cache.input_sets(self.invocation).await? {
-			let resolver = self.resolver.clone();
-			let candidate = set.clone();
-			// An input another worktree read that this one cannot, such as a path that is a directory here,
-			// rules out only that observation.
-			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
-				.await?
-				.unwrap_or(false);
-			if matches && let Some(hit) = cache.lookup(native::key(self.invocation, &set)).await? {
-				return Ok(Some(hit));
-			}
-		}
-		Ok(None)
+	async fn find(&self, cache: &Cache) -> vango_cache::Result<Lookup<CacheHit>> {
+		cache
+			.find(self.invocation, async |set| {
+				let resolver = self.resolver.clone();
+				let candidate = set.clone();
+				// An input another worktree read that this one cannot, such as a path that is a directory here,
+				// rules out only that observation.
+				let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
+					.await?
+					.unwrap_or(false);
+				Ok(matches.then(|| native::key(self.invocation, set)))
+			})
+			.await
 	}
 
 	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
@@ -778,9 +815,11 @@ impl<'a> Session<'a> {
 				}
 			}
 		}
+		let source = hit.source;
 		hit.finish(true).await?;
 		io::stdout().write_all(&stdout)?;
 		io::stderr().write_all(&stderr)?;
+		crate::telemetry::hit(source);
 		Ok(())
 	}
 
@@ -894,7 +933,11 @@ impl<'a> Session<'a> {
 			),
 		};
 		let dep_info_text = fs::read(&dep_info).map_err(|error| error.to_string())?;
-		let make = depfile::Make::parse(std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?);
+		let make = Depfile::parse(
+			std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?,
+			Escaping::Rustc,
+		)
+		.map_err(|error| error.to_string())?;
 
 		let mut paths: Vec<PathBuf> = make.inputs.iter().map(|input| self.cwd.join(input)).collect();
 		paths.extend(self.unit.externs.iter().map(|path| self.cwd.join(path)));
@@ -947,7 +990,7 @@ impl<'a> Session<'a> {
 			inputs.insert(name, digest);
 		}
 		for var in &make.env {
-			inputs.insert(format!("env:{var}"), env_digest(var));
+			inputs.insert(format!("env:{var}"), env_digest(env::var_os(var).as_deref()));
 		}
 		if let Some(reads) = compiled.reads {
 			let reads = reads.map_err(|error| format!("tracing the compile: {error}"))?;
@@ -1079,10 +1122,10 @@ impl Launch {
 		};
 		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
 		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());
-		let (status, mut cpu) = wait(&mut child)?;
+		let (status, mut cpu) = vango_cache::wait(&mut child)?;
 		let dep_info = match dep_info {
 			Some((mut child, dir)) => {
-				let (status, time) = wait(&mut child)?;
+				let (status, time) = vango_cache::wait(&mut child)?;
 				cpu += time;
 				Some((status, dir))
 			}
@@ -1232,52 +1275,10 @@ pub fn tee(
 	})
 }
 
-/// Wait for the compiler, with the user plus system time it and the children it waited for spent, which
-/// leaves out the shim's own earlier children, such as its sysroot probe.
-#[cfg(unix)]
-pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	use std::os::unix::process::ExitStatusExt;
-	let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
-	let mut status = 0;
-	let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
-	loop {
-		// SAFETY: `pid` is this process's unwaited child, which std reaps only in `Child::wait`, never called
-		// on it, and wait4 writes a whole status and rusage into the buffers it is given.
-		if unsafe { libc::wait4(pid, &mut status, 0, usage.as_mut_ptr()) } == pid {
-			break;
-		}
-		let error = io::Error::last_os_error();
-		if error.kind() != io::ErrorKind::Interrupted {
-			return Err(error);
-		}
-	}
-	// SAFETY: wait4 returned the child, so it initialized the rusage.
-	let usage = unsafe { usage.assume_init() };
-	let time = |time: libc::timeval| Duration::new(time.tv_sec as u64, time.tv_usec as u32 * 1000);
-	Ok((
-		std::process::ExitStatus::from_raw(status),
-		time(usage.ru_utime) + time(usage.ru_stime),
-	))
-}
-
-#[cfg(windows)]
-pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	use std::os::windows::io::AsRawHandle;
-	use windows_sys::Win32::{Foundation::FILETIME, System::Threading::GetProcessTimes};
-
-	let status = child.wait()?;
-	let zero = FILETIME {
-		dwLowDateTime: 0,
-		dwHighDateTime: 0,
-	};
-	let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
-	// SAFETY: the handle stays open until `child` drops, and each pointer is valid for writes.
-	let ok = unsafe { GetProcessTimes(child.as_raw_handle(), &mut created, &mut exited, &mut kernel, &mut user) };
-	if ok == 0 {
-		return Err(std::io::Error::last_os_error());
-	}
-	let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
-	Ok((status, Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)))
+/// Only lookups and restores explain why an action ran. Claims and seeds are independent.
+pub fn lookup_error(error: &Error) {
+	crate::telemetry::error(error);
+	warn(error);
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.

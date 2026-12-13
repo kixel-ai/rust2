@@ -1,24 +1,24 @@
-// Runs export.ts in one headless browser, Chromium, Firefox, or WebKit, as Node runs it: Bun bundles
-// it and its binding for a page that serves the module's bytes through a `process` as
+// Runs export.ts, or another script beside it, in one headless browser, Chromium, Firefox, or
+// WebKit, as Node runs it: Bun bundles it and its binding for a page that serves the module's bytes through a `process` as
 // export.ts reads Node's, then posts what it printed, which this prints. The page is
 // cross-origin isolated, so its clock ticks in microseconds rather than a tenth of a
 // millisecond.
 //
-// usage: bun browser.ts <chromium|firefox|webkit> <module.wasm> <out-dir>
+// usage: bun browser.ts <chromium|firefox|webkit> <module.wasm> <out-dir> [script.ts]
 
 import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { launch } from "./launch.ts";
 
-const [browser, wasmPath, outArg] = process.argv.slice(2);
-if (!browser || !wasmPath || !outArg) throw new Error("usage: browser.ts <chromium|firefox|webkit> <module.wasm> <out-dir>");
+const [browser, wasmPath, outArg, script = "export.ts"] = process.argv.slice(2);
+if (!browser || !wasmPath || !outArg) throw new Error("usage: browser.ts <chromium|firefox|webkit> <module.wasm> <out-dir> [script.ts]");
 const out = resolve(outArg);
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
-const bundled = await Bun.build({ entrypoints: [join(import.meta.dir, "export.ts")], target: "browser", format: "esm" });
-if (!bundled.success) throw new AggregateError(bundled.logs, "bundling export.ts failed");
-await Bun.write(join(out, "export.js"), bundled.outputs[0]!);
+const bundled = await Bun.build({ entrypoints: [join(import.meta.dir, script)], target: "browser", format: "esm" });
+if (!bundled.success) throw new AggregateError(bundled.logs, `bundling ${script} failed`);
+await Bun.write(join(out, "script.js"), bundled.outputs[0]!);
 
 // What the script prints, or why it failed, goes back once it settles.
 const page = `<!doctype html><script type="module">
@@ -27,14 +27,14 @@ console.log = (...args) => lines.push(args.join(" "));
 let error;
 const bytes = new Uint8Array(await (await fetch("/moq.wasm")).arrayBuffer());
 globalThis.process = {
-	argv: ["browser", "export.js", "moq.wasm"],
+	argv: ["browser", "script.js", "moq.wasm"],
 	getBuiltinModule(id) {
 		if (id === "node:fs") return { readFileSync: () => bytes };
 		throw new Error(\`no \${id} in a browser\`);
 	},
 };
 try {
-	await import("/export.js");
+	await import("/script.js");
 } catch (e) {
 	error = e instanceof Error ? \`\${e}\\n\${e.stack}\` : String(e);
 }
@@ -42,7 +42,7 @@ await fetch("/result", { method: "POST", body: JSON.stringify({ lines, error }) 
 </script>`;
 await Bun.write(join(out, "index.html"), page);
 
-// The two rounds take about a minute; one that posts nothing for ten has hung.
+// export.ts's two rounds take about a minute; a script that posts nothing for ten has hung.
 const limitMs = 600_000;
 const { promise, resolve: done, reject } = Promise.withResolvers<{ lines: string[]; error?: string }>();
 const limit = setTimeout(() => reject(new Error(`${browser} posted nothing for ${limitMs / 1000} s`)), limitMs);
@@ -67,7 +67,7 @@ proc.exited.then(async (code) => reject(new Error(`${browser} exited with ${code
 
 try {
 	const result = await promise;
-	if (result.error !== undefined) throw new Error(`export.ts failed in ${browser}: ${result.error}`);
+	if (result.error !== undefined) throw new Error(`${script} failed in ${browser}: ${result.error}`);
 	for (const line of result.lines) console.log(line);
 } finally {
 	clearTimeout(limit);

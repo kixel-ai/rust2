@@ -1299,12 +1299,15 @@ Use CPU to compare levels on this shared host.
 Run [opt-level.sh](opt-level.sh) from the root in a dedicated Linux checkout with GNU time,
 e.g. `nix develop --command quest gate bench/ffi/opt-level.sh 3 cold`. Alternate 3, 1 and 0
 for each mode. Fill mbx once per level before measuring. The script logs each step to
-`.tmp/opt-level.tsv` and each output hash to `.tmp/opt-level/`.
+`.tmp/opt-level.tsv` and each output hash to `.tmp/opt-level/`. The table predates the
+generator split. The script varies only `rust2-ffi`'s optimization level, so today's runs
+leave the separate C, C++, Go and Swift crates at their dev defaults.
 
 - `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
   the queue's `just test --only=ffi`.
-- `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/go.rs` and
-  times the exporter build and the same phase separately. Sum them per trial. The binary
+- `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/go.rs` for
+  the recorded trials (`ffi/src/glue.rs` today) and times the exporter build and the same
+  phase separately. Sum them per trial. The binary
   contained each trial's unique string and all 53 fixture export stamps changed each time.
 - `export` prebuilds the exporter and removes the stand-in's generated `exports.txt` so
   `just ffi moq-write` regenerates the bindings. Count only the `export` step here.
