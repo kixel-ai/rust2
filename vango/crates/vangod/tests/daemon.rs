@@ -726,6 +726,35 @@ async fn a_blob_with_any_other_mode_is_damaged() {
 }
 
 #[tokio::test]
+async fn restart_checks_same_size_damage_before_read_or_dedup() {
+	for dedup in [false, true] {
+		let fixture = Fixture::new();
+		let daemon = fixture.start(CACHE_BYTES);
+		let client = fixture.client();
+		let (damaged, shared) = commit_sharing_actions(&client).await;
+		drop(daemon);
+		let blob = cas_path(&fixture.directory(), damaged);
+		let sealed = fs::metadata(&blob).unwrap().permissions();
+		damage(&blob);
+		fs::write(&blob, vec![0; INLINE]).unwrap();
+		fs::set_permissions(&blob, sealed).unwrap();
+
+		let _daemon = fixture.start(CACHE_BYTES);
+		assert_eq!(client.stats().await.unwrap().actions, 3);
+		if dedup {
+			let outputs = vec![artifact("duplicate", Mode::READ_ONLY, vec![1; INLINE])];
+			let result = client.commit(action(hash("d"), outputs)).await;
+			assert!(matches!(result, Err(Error::Corrupt(_))), "{result:?}");
+		} else {
+			let mut hit = client.lookup(hash("a")).await.unwrap().unwrap();
+			let result = hit.read(0, |_| Ok(())).await;
+			assert!(matches!(result, Err(Error::Corrupt(_))), "{result:?}");
+		}
+		assert_only_c_remains(&fixture, &client, shared).await;
+	}
+}
+
+#[tokio::test]
 async fn restart_reports_damaged_blobs_instead_of_refusing_to_boot() {
 	let fixture = Fixture::new();
 	let daemon = fixture.start(CACHE_BYTES);

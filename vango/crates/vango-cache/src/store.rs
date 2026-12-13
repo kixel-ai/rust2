@@ -1,7 +1,7 @@
 use std::{
 	collections::{BTreeSet, HashMap},
 	fs::{self, File, OpenOptions},
-	io,
+	io::{self, Seek},
 	path::{Path, PathBuf},
 	sync::{Arc, Mutex, MutexGuard},
 	time::Duration,
@@ -12,7 +12,7 @@ use serde::{Deserialize, de::IgnoredAny};
 use tempfile::TempDir;
 
 use crate::{
-	ActionResult, CommitOutcome, Digest, Error, Gc, Namespace, Result, Stats,
+	ActionResult, CommitOutcome, Digest, Error, Gc, Hasher, Namespace, Result, Stats,
 	model::{INLINE, RECENT_SETS},
 };
 
@@ -57,6 +57,8 @@ pub(crate) struct Store {
 struct State {
 	db: Connection,
 	clock: i64,
+	// Only recovery adds entries. Every new installation was hashed while staging.
+	unverified: HashMap<Digest, u64>,
 }
 
 /// A pinned action. It holds only metadata, so an idle restore costs the daemon about 80 bytes.
@@ -131,7 +133,7 @@ impl Store {
 		db.execute_batch(
 			"PRAGMA auto_vacuum=INCREMENTAL;
 			 PRAGMA journal_mode=WAL;
-			 PRAGMA synchronous=FULL;
+			 PRAGMA synchronous=NORMAL;
 			 PRAGMA cache_size=-8192;
 			 PRAGMA temp_store=FILE;
 			 PRAGMA mmap_size=0;
@@ -185,7 +187,11 @@ impl Store {
 		let store = Self {
 			root,
 			limit,
-			state: Mutex::new(State { db, clock }),
+			state: Mutex::new(State {
+				db,
+				clock,
+				unverified: HashMap::new(),
+			}),
 			pins: Mutex::new(HashMap::new()),
 			stats: Mutex::new(Stats::default()),
 			_lock: lock,
@@ -210,11 +216,15 @@ impl Store {
 	fn recover(&self) -> Result<()> {
 		let mut state = self.state();
 		let mut damaged = Vec::new();
-		let mut query = state.db.prepare("SELECT digest, size FROM blobs WHERE refs > 0")?;
+		let State { db, unverified, .. } = &mut *state;
+		let mut query = db.prepare("SELECT digest, size FROM blobs WHERE refs > 0")?;
 		let mut rows = query.query([])?;
 		while let Some(row) = rows.next()? {
 			let digest = decode_digest(&row.get::<_, Vec<u8>>(0)?)?;
-			if open_blob(&self.blob_path(digest), db_size(row, 1)?)?.is_none() {
+			let size = db_size(row, 1)?;
+			if open_blob(&self.blob_path(digest), size)?.is_some() {
+				unverified.insert(digest, size);
+			} else {
 				damaged.push(digest);
 			}
 		}
@@ -259,6 +269,34 @@ impl Store {
 		Ok(())
 	}
 
+	/// Check a recovered blob before serving or sharing it. Callers must recheck their lease or
+	/// scope after dropping the index lock. A concurrent repair is always a fresh, verified upload.
+	fn verify<'a>(
+		&'a self,
+		state: MutexGuard<'a, State>,
+		digest: Digest,
+		size: u64,
+	) -> Result<(MutexGuard<'a, State>, File)> {
+		let Some(mut file) = open_blob(&self.blob_path(digest), size)? else {
+			let mut state = state;
+			self.invalidate(&mut state, &[digest])?;
+			return Err(Error::Corrupt("damaged blob"));
+		};
+		drop(state);
+		let actual = Hasher::new().update_reader(&mut file)?.finalize();
+		file.rewind()?;
+		let mut state = self.state();
+		if actual != digest {
+			drop(file);
+			if state.unverified.contains_key(&digest) {
+				self.invalidate(&mut state, &[digest])?;
+			}
+			return Err(Error::Corrupt("damaged blob"));
+		}
+		state.unverified.remove(&digest);
+		Ok((state, file))
+	}
+
 	/// Report damaged referenced blobs and drop every action using them in one transaction, so a later
 	/// repair of the same digest cannot revive an action recorded against the damaged copy.
 	fn invalidate(&self, state: &mut State, damaged: &[Digest]) -> Result<()> {
@@ -289,6 +327,7 @@ impl Store {
 		tx.execute("UPDATE usage SET bytes = bytes - ?1", [(freed + blob_bytes) as i64])?;
 		tx.commit()?;
 		for digest in &dead {
+			state.unverified.remove(digest);
 			discard(&self.blob_path(*digest))?;
 		}
 		for digest in damaged {
@@ -355,18 +394,30 @@ impl Store {
 			if staged.path(index).try_exists()? {
 				continue;
 			}
-			let held = state
-				.db
-				.query_row(
-					"SELECT 1 FROM outputs WHERE scope = ?1 AND digest = ?2 LIMIT 1",
-					params![scope, digest.as_bytes().as_slice()],
-					|_| Ok(()),
-				)
-				.optional()?;
-			if held.is_none() {
-				return Err(Error::Omitted);
-			}
 			omitted.push(digest);
+		}
+		let check_scope = |state: &State| -> Result<()> {
+			for digest in &omitted {
+				if !state.db.query_row(
+					"SELECT EXISTS(SELECT 1 FROM outputs WHERE scope = ?1 AND digest = ?2)",
+					params![scope, digest.as_bytes().as_slice()],
+					|row| row.get::<_, bool>(0),
+				)? {
+					return Err(Error::Omitted);
+				}
+			}
+			Ok(())
+		};
+		check_scope(&state)?;
+		let mut unlocked = false;
+		for &digest in digests.iter().flatten() {
+			if let Some(&size) = state.unverified.get(&digest) {
+				state = self.verify(state, digest, size)?.0;
+				unlocked = true;
+			}
+		}
+		if unlocked {
+			check_scope(&state)?;
 		}
 		let mut damaged = Vec::new();
 		for (output, digest) in result.outputs.iter().zip(&digests) {
@@ -486,15 +537,9 @@ impl Store {
 
 	fn install(&self, source: &Path, dest: &Path) -> Result<()> {
 		let suffix = dest.parent().expect("digest shard");
-		let prefix = suffix.parent().expect("digest prefix");
-		let cas = prefix.parent().expect("CAS root");
 		fs::create_dir_all(suffix)?;
 		// Replace any unindexed file at this path. Only the staged copy was hashed.
-		move_blob(source, dest)?;
-		sync_dir(suffix)?;
-		sync_dir(prefix)?;
-		sync_dir(cas)?;
-		Ok(())
+		Ok(move_blob(source, dest)?)
 	}
 
 	/// Pin a stored action, returning its lease and its record's JSON for the reply to splice. A miss
@@ -674,9 +719,10 @@ impl Store {
 		}
 		tx.commit()?;
 
-		// Forget the last reference durably before unlinking. Hold the lock so a
+		// Commit the removal before unlinking. Hold the lock so a
 		// commit cannot root one of these paths again between those two steps.
 		for digest in &dead {
+			state.unverified.remove(digest);
 			discard(&self.blob_path(*digest))?;
 		}
 		gc.blobs_removed = dead.len() as u64;
@@ -742,22 +788,30 @@ impl Lease {
 				let digest = decode_digest(&digest)?;
 				let path = self.store.blob_path(digest);
 				let size = u64::try_from(size).map_err(|_| Error::Corrupt("negative blob size"))?;
-				match open_blob(&path, size)? {
-					Some(file) => {
-						#[cfg(windows)]
-						drop(file);
-						Ok(Delivery::Blob {
-							#[cfg(unix)]
-							file,
-							#[cfg(windows)]
-							path,
-						})
+				let file = if state.unverified.contains_key(&digest) {
+					let (state, file) = self.store.verify(state, digest, size)?;
+					if !state
+						.db
+						.prepare("SELECT 1 FROM actions WHERE scope = ?1 AND key = ?2 AND created = ?3")?
+						.exists(params![self.scope.name(), self.key.as_bytes().as_slice(), self.created])?
+					{
+						return Err(Error::Corrupt("leased action was invalidated or replaced"));
 					}
-					None => {
-						self.store.invalidate(&mut state, &[digest])?;
-						Err(Error::Corrupt("damaged blob"))
-					}
-				}
+					file
+				} else if let Some(file) = open_blob(&path, size)? {
+					file
+				} else {
+					self.store.invalidate(&mut state, &[digest])?;
+					return Err(Error::Corrupt("damaged blob"));
+				};
+				#[cfg(windows)]
+				drop(file);
+				Ok(Delivery::Blob {
+					#[cfg(unix)]
+					file,
+					#[cfg(windows)]
+					path,
+				})
 			}
 			_ => Err(Error::Corrupt("invalid output payload")),
 		}
@@ -991,7 +1045,7 @@ fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
 	use std::os::windows::ffi::OsStrExt;
-	use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW};
+	use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MoveFileExW};
 
 	// Windows refuses to replace a read-only file.
 	match make_deletable(dest) {
@@ -1001,14 +1055,7 @@ fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
 	let source: Vec<_> = source.as_os_str().encode_wide().chain([0]).collect();
 	let dest: Vec<_> = dest.as_os_str().encode_wide().chain([0]).collect();
 	// Both names are NUL-terminated for the duration of the call.
-	if unsafe {
-		MoveFileExW(
-			source.as_ptr(),
-			dest.as_ptr(),
-			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-		)
-	} == 0
-	{
+	if unsafe { MoveFileExW(source.as_ptr(), dest.as_ptr(), MOVEFILE_REPLACE_EXISTING) } == 0 {
 		return Err(io::Error::last_os_error());
 	}
 	Ok(())
