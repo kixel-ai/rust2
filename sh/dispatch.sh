@@ -100,7 +100,8 @@ declare -A scope=(
     [swift]="^(ffi/swift/|$c_abi|$stable)"
     [go]="^(ffi/go/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
-    [xtask]='^xtask/'
+    # Cargo probes the invocation directory's manifest even with --manifest-path.
+    [xtask]='^(xtask/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask in its own workspace.
     [driver]="^(nightly/driver/|xtask/|$nightly)"

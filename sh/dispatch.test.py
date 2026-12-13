@@ -329,7 +329,7 @@ class SelectTests(unittest.TestCase):
                 self.assertEqual(self.select(), ["lint", "quest", *XTASK])
         # The nightly workspace reads the stable one's manifest to place the crates it shares.
         self.change("Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", "sh", *STABLE, *NIGHTLY])
+        self.assertEqual(self.select(), ["lint", "quest", "sh", *STABLE, "xtask", *NIGHTLY])
 
     def test_lint_only_paths_select_only_the_lints(self):
         for path in (
