@@ -3720,7 +3720,13 @@ fn web() -> &'static Web {
 		let dir = scratch().join("api").join("web");
 		let target = scratch().join("api").join("glue-web");
 		let built = run(cargo()
-			.args(["build", "--quiet", "--locked", "--message-format=json", "--manifest-path"])
+			.args([
+				"build",
+				"--quiet",
+				"--locked",
+				"--message-format=json",
+				"--manifest-path",
+			])
 			.arg(api.out.join("Cargo.toml"))
 			.arg("--target-dir")
 			.arg(&target)
@@ -3733,7 +3739,10 @@ fn web() -> &'static Web {
 		);
 		// Built under the profile, features, and flags its export checked, its leaves are
 		// leaf calls.
-		assert!(proven(&built), "the module built as {WEB}'s export checked it is unproven");
+		assert!(
+			proven(&built),
+			"the module built as {WEB}'s export checked it is unproven"
+		);
 		step::mirror(&api.out.join("web"), &dir.join("web"));
 		install_std(&dir);
 		step::copy(&manifest_dir().join("tests").join("api.ts"), &dir.join("api.ts"));
