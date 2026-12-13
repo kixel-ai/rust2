@@ -364,9 +364,11 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
 
-    def test_ffi_justfile_and_the_ts_moq_pin_select_their_projects(self):
+    def test_ffi_justfile_selects_ffi(self):
         self.change("ffi/justfile")
         self.assertEqual(self.select(), ["lint", "quest", "ffi"])
+
+    def test_ts_moq_pin_selects_ts(self):
         # The moq pin is in a workspace of its own.
         model = "nightly/ts/fixtures/model/Cargo.toml"
         self.add(model)
