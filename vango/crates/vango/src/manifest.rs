@@ -19,6 +19,7 @@ use toml::{Spanned, Table, Value};
 use crate::package::{
 	CrateType, DeclaredSource, Dependency, DependencyKind, GitReference, Package, PackageId, Target, TargetKind,
 };
+use crate::source::{SourceId, Sources};
 
 /// An error at `span` of `path`, as `path:line:column: message`.
 pub fn span_error(path: &Path, text: &str, span: Range<usize>, message: impl Display) -> anyhow::Error {
@@ -233,6 +234,8 @@ pub struct Normalize<'a> {
 	pub source: Option<String>,
 	/// The workspace root manifest this package inherits from.
 	pub workspace: Option<&'a Manifest>,
+	/// The configured registries a declaration may name.
+	pub sources: &'a Sources,
 }
 
 impl Manifest {
@@ -343,29 +346,24 @@ impl Manifest {
 
 	/// The workspace root's `[patch.<source>]` entries, with paths resolved against `self`'s
 	/// directory. Cargo reads `[patch]` and `[replace]` from the root only and ignores them elsewhere.
-	pub fn patches(&self) -> Result<Vec<Patch>> {
+	pub fn patches(&self, sources: &Sources) -> Result<Vec<Patch>> {
 		if let Some(replace) = &self.toml.replace {
 			return Err(self.error(replace.span(), "vango does not support `[replace]`; use `[patch]`"));
 		}
 		let mut out = Vec::new();
 		for (source, entries) in self.toml.patch.iter().flatten() {
-			let patched = if source == "crates-io" {
-				DeclaredSource::CratesIo
-			} else {
-				let url = url::Url::parse(source).with_context(|| format!("`[patch.{source}]` is not a URL"))?;
-				if url.as_str().trim_end_matches('/') == "https://github.com/rust-lang/crates.io-index" {
-					DeclaredSource::CratesIo
-				} else {
-					DeclaredSource::Git {
-						url: source.clone(),
-						reference: None,
-						precise: None,
-					}
+			// Cargo takes a configured registry's name first, then a URL.
+			let patched = match sources.registry(source)? {
+				Some(registry) => registry.canonical().clone(),
+				None => {
+					let url = url::Url::parse(source)
+						.with_context(|| format!("`[patch.{source}]` names neither a configured registry nor a URL"))?;
+					crate::source::canonical_url(&url)?
 				}
 			};
 			for (key, dep) in entries {
-				let declared = self.declaration(key, dep, self.dir(), None, DependencyKind::Normal, None)?;
-				if matches!(declared.source, DeclaredSource::CratesIo) {
+				let declared = self.declaration(key, dep, None, sources, DependencyKind::Normal, None)?;
+				if matches!(declared.source, DeclaredSource::Registry(_)) {
 					return Err(self.error(dep.span(), "a `[patch]` entry must name a path or git source"));
 				}
 				out.push(Patch {
@@ -562,7 +560,7 @@ impl Manifest {
 				})
 				.transpose()?;
 			for (key, dep) in table {
-				dependencies.push(self.declaration(key, dep, self.dir(), workspace, kind, platform.clone())?);
+				dependencies.push(self.declaration(key, dep, workspace, context.sources, kind, platform.clone())?);
 			}
 		}
 		let mut features = self.toml.features.clone().unwrap_or_default();
@@ -607,8 +605,8 @@ impl Manifest {
 		&self,
 		key: &str,
 		spanned: &Spanned<TomlDep>,
-		base: &Path,
 		workspace: Option<&Manifest>,
+		sources: &Sources,
 		kind: DependencyKind,
 		target: Option<Platform>,
 	) -> Result<Dependency> {
@@ -620,7 +618,7 @@ impl Manifest {
 			},
 			TomlDep::Detailed(detail) => (**detail).clone(),
 		};
-		let mut base = base.to_owned();
+		let mut base = self.dir().to_owned();
 		if detail.workspace == Some(true) {
 			let DetailedDep {
 				features,
@@ -671,11 +669,18 @@ impl Manifest {
 			return Err(error("`workspace = false` is not a valid dependency".into()));
 		}
 		let _ = detail.public;
-		if detail.registry.is_some() || detail.registry_index.is_some() {
-			return Err(error(
-				"vango reads only crates.io packages, not alternate registries".into(),
-			));
-		}
+		// Cargo resolves the registry even where a path or git source wins locally.
+		let registry = match (&detail.registry, &detail.registry_index) {
+			(Some(_), Some(_)) => return Err(error(format!("`{key}` names both `registry` and `registry-index`"))),
+			(Some(name), None) => Some(
+				sources
+					.registry(name)
+					.map_err(|e| error(format!("{e:#}")))?
+					.ok_or_else(|| error(format!("no `registries.{name}.index` is configured")))?,
+			),
+			(None, Some(index)) => Some(SourceId::registry(index).map_err(|e| error(format!("{e:#}")))?),
+			(None, None) => None,
+		};
 		if detail.artifact.is_some() || detail.lib.is_some() || detail.target.is_some() {
 			return Err(error("vango does not support unstable artifact dependencies".into()));
 		}
@@ -710,7 +715,7 @@ impl Manifest {
 				if detail.version.is_none() {
 					return Err(error(format!("`{key}` names no version, path, or git repository")));
 				}
-				DeclaredSource::CratesIo
+				DeclaredSource::Registry(registry.unwrap_or_else(SourceId::crates_io))
 			}
 		};
 		let req = match &detail.version {
@@ -980,7 +985,8 @@ type TargetSet<'a> = (
 
 /// A `[patch]` entry.
 pub struct Patch {
-	pub patched: DeclaredSource,
+	/// The canonical URL of the source it patches.
+	pub patched: url::Url,
 	pub name: String,
 	pub replacement: DeclaredSource,
 	pub span: Range<usize>,

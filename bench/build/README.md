@@ -295,7 +295,7 @@ Current Blaze builds no moq-relay, so no edit of it is supported:
 
 ## vango against cargo
 
-[vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
+[vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome, keyed by its target, with [vango-parity.py](vango-parity.py), which fails the script when either run crashes, their exit statuses differ, either logs no tests, or any outcome differs. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
 
 ```bash
 bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<corpus>/report.md
@@ -337,6 +337,22 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 - Unifying saves 4 to 6G instructions per build, the links' share: [PR #1662](https://github.com/kixel-ai/rust2/pull/1662) measured the same links at 4.2-4.6 CPU-s unified against 11.8-12.8 per target. lld spends that time mostly waiting on memory, so the CPU it saves is larger than its instructions suggest, but a single run's CPU and wall time moved by more than that with the host's load (one per-target `test-edit` took 423 CPU-s against 279 in the other run), so these rows do not resolve it.
 - Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
 - So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
+
+## Checking every vango overlay after expansion
+
+Keep the source scan and the conditional expansion check. On `rust2-driver-launch`, forcing the check cost a median 11 ms of CPU per test rebuild (7%) and 15 ms with the library cold too (5%). Each was slower in 27 of 30 pairs. The ranges overlap, but the paired medians held in both run orders (11 ms for tests alone and 14–16 ms together).
+
+Compile CPU-s, median [min, max], on Linux x86-64, Core Ultra 7 270K Plus. [PR #1752](https://github.com/kixel-ai/rust2/pull/1752) adapted [vango-dedup.sh](vango-dedup.sh) to alternate two debug drivers on the pinned nightly, dependencies fresh, cache off. Both kept the scanner to isolate the added check. The forced driver always collected expanded items in `library::Callbacks::after_expansion`, triggering the original test crate's expansion and comparison. Vango printed five decimal places for both arms.
+
+| Cold units | Pairs | Current trigger | Forced |
+| --- | ---: | ---: | ---: |
+| launch tests | 30 | 0.150 [0.141, 0.206] | 0.161 [0.157, 0.195] |
+| launch library and tests | 30 | 0.310 [0.294, 0.354] | 0.324 [0.309, 0.398] |
+| launch library | 30 | 0.161 [0.152, 0.234] | 0.161 [0.149, 0.210] |
+| rust2-ffi library | 5 | 3.941 [3.918, 4.200] | 4.033 [3.907, 4.106] |
+| rust2-ts library | 5 | 11.355 [7.845, 13.215] | 9.382 [8.112, 15.026] |
+
+The launch library went from no expansion hashes to 42, with no measurable library-only penalty. Both test binaries linked its rlib, `vango test -v` reported no fallback, and all 11 tests passed with each driver and stock rustc. No builds failed. The two larger libraries already wrote identical hashes in both arms (476 and 1,886 items respectively), so their spreads measure noise and tell us nothing about adding hashing to a large crate that skips it.
 
 ## Proc-macro subtree
 

@@ -61,7 +61,7 @@ pub(crate) struct Store {
 	limit: u64,
 	state: Mutex<State>,
 	pins: Mutex<HashMap<(Scope, Digest), usize>>,
-	stats: Mutex<Stats>,
+	stats: Mutex<crate::Counters>,
 	checkpoint: std::sync::mpsc::SyncSender<Checkpoint>,
 	_lock: File,
 }
@@ -79,7 +79,7 @@ pub(crate) struct Lease {
 	scope: Scope,
 	key: Digest,
 	/// The tick that inserted the leased action, so a replacement under the same key never answers for it.
-	created: i64,
+	pub created: i64,
 	cpu_time: Duration,
 	outputs: usize,
 }
@@ -211,6 +211,8 @@ impl Store {
 			[],
 			|row| row.get(0),
 		)?;
+		let mut id = [0; 16];
+		aws_lc_rs::rand::fill(&mut id).map_err(|_| io::Error::other("generating cache reset ID"))?;
 		let store = Self {
 			root,
 			limit,
@@ -220,7 +222,14 @@ impl Store {
 				unverified: HashMap::new(),
 			}),
 			pins: Mutex::new(HashMap::new()),
-			stats: Mutex::new(Stats::default()),
+			stats: Mutex::new(crate::Counters {
+				reset_id: u128::from_le_bytes(id).to_string(),
+				local_hits: 0,
+				local_misses: 0,
+				remote_hits: 0,
+				compile_cpu_ns_saved: 0,
+				damaged_blobs: 0,
+			}),
 			checkpoint,
 			_lock: lock,
 		};
@@ -378,6 +387,11 @@ impl Store {
 	}
 
 	pub fn commit(&self, scope: Scope, staged: Staged) -> Result<CommitOutcome> {
+		Ok(self.commit_tracked(scope, staged)?.0)
+	}
+
+	/// The commit tick matches a lease's creation tick only if this commit inserted that record.
+	pub fn commit_tracked(&self, scope: Scope, staged: Staged) -> Result<(CommitOutcome, i64)> {
 		let metadata = fs::read(staged.dir.path().join(RECORD))?;
 		let result: ActionResult = serde_json::from_slice(&metadata)?;
 		let observation = result
@@ -556,10 +570,10 @@ impl Store {
 		tx.commit()?;
 		drop(state);
 		if present {
-			return Ok(CommitOutcome::AlreadyPresent);
+			return Ok((CommitOutcome::AlreadyPresent, used));
 		}
 		self.collect(self.limit)?;
-		Ok(CommitOutcome::Stored)
+		Ok((CommitOutcome::Stored, used))
 	}
 
 	fn install(&self, source: &Path, dest: &Path) -> Result<()> {
@@ -669,9 +683,21 @@ impl Store {
 		stats.remote_hits = stats.remote_hits.saturating_add(1);
 	}
 
+	pub fn counters(&self) -> crate::Counters {
+		self.stats.lock().expect("stats lock poisoned").clone()
+	}
+
 	pub fn stats(&self) -> Result<Stats> {
 		let state = self.state();
-		let mut stats = *self.stats.lock().expect("stats lock poisoned");
+		let counters = self.counters();
+		let mut stats = Stats {
+			local_hits: counters.local_hits,
+			local_misses: counters.local_misses,
+			remote_hits: counters.remote_hits,
+			compile_cpu_ns_saved: counters.compile_cpu_ns_saved,
+			damaged_blobs: counters.damaged_blobs,
+			..Stats::default()
+		};
 		stats.actions = state
 			.db
 			.query_row("SELECT COUNT(*) FROM actions", [], |row| db_size(row, 0))?;

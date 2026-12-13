@@ -109,6 +109,12 @@ public struct Packet: Sendable {
 	@inlinable public init(seq: Swift.UInt32, payload: Bytes)
 	@inlinable public mutating func advance()
 }
+public struct PacketBatch: Sendable {
+	public var packet: Packet
+	public var parts: [Swift.String]
+	public var tail: FixedArray3<Swift.UInt16>
+	@inlinable public init(packet: Packet, parts: [Swift.String], tail: FixedArray3<Swift.UInt16>)
+}
 public struct Hasher: Sendable {
 	public var seed: Swift.UInt8
 	@inlinable public init(seed: Swift.UInt8)
@@ -1961,6 +1967,9 @@ public let WORD: Swift.UInt
 @inlinable public func byteFields(_ full: Swift.Bool) -> ByteFields
 @inlinable public func checkFields(_ value: ByteFields, _ borrowed: ByteFields, _ batch: [ByteFields], _ slice: [ByteFields]) -> Swift.UInt
 @inlinable public func readField(_ read: @Sendable (Bytes, Option<Bytes>?) -> Swift.UInt) -> Swift.UInt
+@inlinable public func callPacket(_ make: @Sendable () -> Packet) -> Swift.UInt
+@inlinable public func callParcel(_ make: @Sendable () -> Parcel) -> Swift.UInt64
+@inlinable public func callBatch(_ make: @escaping @Sendable (Swift.UInt32) throws -> PacketBatch?) -> Swift.UInt
 @inlinable nonisolated(nonsending) public func returnPacket(_ make: @escaping @Sendable () async -> Packet) async throws -> Swift.UInt
 @inlinable public func nextPacket(_ packet: Packet) -> Packet
 @inlinable public func fingerprint(_ hex: Swift.String) throws -> ArrayU8x4

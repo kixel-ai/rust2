@@ -101,7 +101,7 @@ pub enum Ty {
 	/// `<stem>_future`: a future C implements of a value, whose ready poll sets it in the
 	/// slot it is lent, by its struct's C name.
 	ValueFuture(String),
-	/// `<stem>_slot *`: where a future of a value sets it, opaque, by the slot's C name.
+	/// `<stem>_slot *`: where a closure or ready poll sets its output.
 	Slot(String),
 	/// `<prefix>_foreign_reader`: a reader C implements, which Rust reads and seeks.
 	ForeignReader,
@@ -467,7 +467,10 @@ fn checked(api: &Api) -> Vec<bool> {
 				}
 			}
 			Type::Tuple(elements) => elements.iter().for_each(|ty| param(api, ty, owned, checked)),
-			Type::Closure(closure) => closure.params.iter().for_each(|ty| lent(api, ty, checked)),
+			Type::Closure(closure) => {
+				closure.params.iter().for_each(|ty| lent(api, ty, checked));
+				param(api, &closure.ok, true, checked);
+			}
 			// Its slot's setters take the output by value.
 			Type::ValueFuture(output) => std::iter::once(&output.ok)
 				.chain(&output.err)
@@ -771,9 +774,10 @@ pub struct Abi<'a> {
 	pub small_vec: bool,
 	/// Each `[u8; N]` struct by C name, with `N`.
 	pub arrays: BTreeMap<String, usize>,
-	/// The output of each future C implements of a value, by the stem of its C names, as
-	/// [`Abi::output`] makes it.
+	/// Each slot's output, by the stem of its C names.
 	pub outputs: BTreeMap<String, FutureOutput>,
+	/// The stems that also need a foreign future struct.
+	pub futures: BTreeSet<String>,
 	/// Whether a check of each object's handle can fail, so it is counted: see [`checked`].
 	pub checked: Vec<bool>,
 	/// Whether an exclusive lend returns each object, whose handle may then hold its
@@ -885,6 +889,7 @@ impl<'a> Abi<'a> {
 			small_vec: false,
 			arrays: BTreeMap::new(),
 			outputs: BTreeMap::new(),
+			futures: BTreeSet::new(),
 			checked: checked(api),
 			held: held(api),
 			affine: affine(api),
@@ -1015,6 +1020,7 @@ impl<'a> Abi<'a> {
 			small_vec: self.small_vec,
 			arrays: self.arrays.clone(),
 			outputs: self.outputs.clone(),
+			futures: self.futures.clone(),
 			// Its names, for [`Self::declared`], but not their owners, which are `self.api`'s.
 			claims: (self.claims.iter())
 				.map(|claim| Claim {
@@ -1546,7 +1552,7 @@ impl<'a> Abi<'a> {
 		)
 	}
 
-	/// The stem of the C names of a future C implements of `output`: `<prefix>_u32` for a
+	/// The stem of the C names of a slot for `output`: `<prefix>_u32` for a
 	/// `u32`, `<prefix>_result_Point_Error` for a `Result<Point, Error>`. Each output has its
 	/// own, as its setter writes the very type the call reads: one an earlier output spelled
 	/// alike took is stepped past it.
@@ -1616,12 +1622,12 @@ impl<'a> Abi<'a> {
 		join(stem, "future")
 	}
 
-	/// The C type of its slot, which the struct's poll is lent.
+	/// The slot type lent to a closure or poll.
 	pub fn output_slot(stem: &str) -> String {
 		join(stem, "slot")
 	}
 
-	/// The setter a ready poll of a future of `output` calls with its value, or its `Result`'s,
+	/// The setter a closure or ready poll calls with its value, or its `Result`'s,
 	/// lent as a parameter taken by value is, before it returns: `<stem>_slot_set`, taking the
 	/// slot, then the value but for `()`, then a `status` where the value holds a handle.
 	pub fn slot_set(&self, output: &FutureOutput) -> Sig {
@@ -1846,12 +1852,29 @@ impl<'a> Abi<'a> {
 		}
 	}
 
+	/// An ordinary record needs a slot even when all its fields happen to be scalars.
+	/// Opaque values keep their existing direct return convention.
+	pub fn closure_output(&self, closure: &Closure) -> Option<FutureOutput> {
+		let record = match &closure.ok {
+			Type::Option(inner) => &**inner,
+			ok => ok,
+		};
+		matches!(record, Type::Record(i) if self.api.records[*i].opaque.is_none()).then(|| FutureOutput {
+			ok: closure.ok.clone(),
+			err: closure.err.clone(),
+		})
+	}
+
 	/// The C function a closure is: after its data, each value it takes, lent for its
-	/// call; then for a `Result`, an out pointer for its value and one for its error,
+	/// call, then a slot for a record. Otherwise for a `Result`, outs for its value and error,
 	/// returning whether it succeeded, or else its value. A buffer it returns is Rust's,
 	/// one `<prefix>_buf_copy` made.
 	pub fn closure(&self, closure: &Closure) -> Ty {
 		let mut params: Vec<Ty> = closure.params.iter().map(|ty| self.ty(ty)).collect();
+		if let Some(output) = self.closure_output(closure) {
+			params.push(Ty::Slot(Self::output_slot(&self.output(&output))));
+			return Ty::Fn(params, Box::new(Ty::Void));
+		}
 		let ok = self.ty(&closure.ok);
 		match &closure.err {
 			None => Ty::Fn(params, Box::new(ok)),
@@ -2792,6 +2815,19 @@ impl<'a> Abi<'a> {
 		let mut small_vec = false;
 		let mut arrays = BTreeMap::new();
 		let mut outputs = BTreeMap::new();
+		let mut slot = |output: FutureOutput| {
+			// Numbered, as a `_` a join would drop.
+			let spelled = self.output_spelled(&output);
+			let mut stem = spelled.clone();
+			let mut n = 1;
+			while outputs.get(&stem).is_some_and(|other| other != &output) {
+				n += 1;
+				stem = format!("{spelled}_{n}");
+			}
+			outputs.insert(stem.clone(), output);
+			stem
+		};
+		let mut futures = BTreeSet::new();
 		let mut mixed = Vec::new();
 		let mut stack = types;
 		while let Some(ty) = stack.pop() {
@@ -2841,20 +2877,15 @@ impl<'a> Abi<'a> {
 					stack.extend(elements);
 				}
 				Type::Closure(closure) => {
+					if let Some(output) = self.closure_output(closure) {
+						slot(output);
+					}
 					stack.extend(&closure.params);
 					stack.push(&closure.ok);
 					stack.extend(&closure.err);
 				}
 				Type::ValueFuture(output) => {
-					// Numbered, as a `_` a join would drop.
-					let spelled = self.output_spelled(output);
-					let mut stem = spelled.clone();
-					let mut n = 1;
-					while outputs.get(&stem).is_some_and(|other| other != &**output) {
-						n += 1;
-						stem = format!("{spelled}_{n}");
-					}
-					outputs.insert(stem, (**output).clone());
+					futures.insert(slot((**output).clone()));
 					stack.push(&output.ok);
 					stack.extend(&output.err);
 				}
@@ -2905,18 +2936,18 @@ impl<'a> Abi<'a> {
 		}
 		// Before their claims, so each setter is named by its output's own stem.
 		self.outputs = outputs;
+		self.futures = futures;
 		for (stem, output) in &self.outputs.clone() {
 			// Renamed with what it is made of, as an option is.
 			let item = self
 				.item_of(&output.ok)
 				.or_else(|| output.err.as_ref().and_then(|err| self.item_of(err)));
 			let owner = || item.as_ref().and_then(Self::made);
-			let what = "a future of a value".to_string();
-			let mut names = vec![
-				Self::output_future(stem),
-				Self::output_slot(stem),
-				self.slot_set(output).name,
-			];
+			let what = "an output slot".to_string();
+			let mut names = vec![Self::output_slot(stem), self.slot_set(output).name];
+			if self.futures.contains(stem) {
+				names.push(Self::output_future(stem));
+			}
 			names.extend(self.slot_fail(output).map(|sig| sig.name));
 			for name in names {
 				self.claim(name, what.clone(), crate_span, owner());

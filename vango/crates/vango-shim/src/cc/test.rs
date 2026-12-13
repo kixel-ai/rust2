@@ -56,6 +56,7 @@ fn plans_cc_crate_compiles() {
 #[test]
 fn probes_read_only_the_compiler() {
 	assert_eq!(plan(&["--version"]), Plan::Probe);
+	assert_eq!(plan(&["-arch", "arm64", "--version"]), Plan::Probe);
 	assert_eq!(plan(&["-print-search-dirs"]), Plan::Probe);
 	assert_eq!(plan(&["-v"]), Plan::Probe);
 	// `cc` asks whether a compiler takes `cl`-style flags.
@@ -64,6 +65,12 @@ fn probes_read_only_the_compiler() {
 
 #[test]
 fn a_source_is_compiled_or_preprocessed_whatever_else_asks() {
+	for input in ["input", "-", "@args"] {
+		assert!(matches!(
+			plan(&["-x", "c", "-c", input, "-o", "object", "-v"]),
+			Plan::Unsupported(_)
+		));
+	}
 	// `CFLAGS=-v` still compiles and reads headers.
 	assert_eq!(
 		plan(&["-v", "-c", "a.c", "-o", "a.o"]),
