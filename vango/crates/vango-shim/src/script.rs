@@ -240,7 +240,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		Found::Hit(hit) => match restore(&action, hit).await {
 			Ok(()) => return ExitCode::SUCCESS,
 			Err(error) => {
-				compile::warn(&error);
+				compile::lookup_error(&error);
 				None
 			}
 		},

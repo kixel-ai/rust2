@@ -598,10 +598,10 @@ impl<'a> Session<'a> {
 		match self.find(&cache).await {
 			Ok(Lookup::Hit(hit)) => match self.restore(hit).await {
 				Ok(()) => return Some(ExitCode::SUCCESS),
-				Err(error) => warn(&error),
+				Err(error) => lookup_error(&error),
 			},
 			Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
-			Err(error) => warn(&error),
+			Err(error) => lookup_error(&error),
 		}
 		let claim = if self.cold {
 			cache.claim(self.invocation).await.unwrap_or_else(|error| {
@@ -617,7 +617,7 @@ impl<'a> Session<'a> {
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
 						Ok(()) => return Some(ExitCode::SUCCESS),
-						Err(error) => warn(&error),
+						Err(error) => lookup_error(&error),
 					},
 					Ok(None) => {}
 					Err(error) => warn(&error),
@@ -1249,9 +1249,14 @@ pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitSt
 	Ok((status, Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)))
 }
 
+/// Only lookups and restores explain why an action ran. Claims and seeds are independent.
+pub fn lookup_error(error: &Error) {
+	crate::telemetry::error(error);
+	warn(error);
+}
+
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
 pub fn warn(error: &Error) {
-	crate::telemetry::error(error);
 	if !matches!(error, Error::Busy) {
 		eprintln!("vango-shim: compiling without the cache: {error}");
 	}

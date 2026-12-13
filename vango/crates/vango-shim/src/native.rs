@@ -199,7 +199,7 @@ pub async fn find(action: &Arc<Action>, cache: &Cache, invocation: Digest, cold:
 	match found {
 		Ok(Lookup::Hit(hit)) => return Found::Hit(hit),
 		Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
-		Err(error) => compile::warn(&error),
+		Err(error) => compile::lookup_error(&error),
 	}
 	if !cold {
 		return Found::Miss(None);

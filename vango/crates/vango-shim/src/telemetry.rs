@@ -93,3 +93,6 @@ pub fn finish(code: ExitCode) {
 	});
 	summary.publish();
 }
+
+#[cfg(test)]
+mod test;

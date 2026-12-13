@@ -842,7 +842,7 @@ impl Compile<'_> {
 				match self.restore(hit).await {
 					Ok(()) => return Ok((ExitCode::SUCCESS, read)),
 					Err(error) => {
-						compile::warn(&error);
+						compile::lookup_error(&error);
 						None
 					}
 				}
