@@ -2,10 +2,9 @@
 
 ## Goal
 
-The zlib crate/module (`rust2-zlib` at `web/zlib/`, or `rust2_web::zlib` per the epic's
-crate-placement pick) builds in the root stable workspace with `#![forbid(unsafe_code)]`,
-implements the streaming DEFLATE/zlib API over native `zlib-rs` and a standalone
-zero-import `zlib-rs` WASM module behind `#[wasm_bindgen]` global imports, and passes a
+The zlib crate `rust2-zlib` at `web/zlib/` builds in the root stable workspace with
+`#![forbid(unsafe_code)]`, implements the streaming DEFLATE/zlib API over native
+`zlib-rs` and a standalone zero-import `zlib-rs` WASM module behind `#[wasm_bindgen]` global imports, and passes a
 3-way differential harness (native `zlib-rs`, `wasm-bindgen`, and `rust2-ts`) with
 identical reports and zero environment variables or `ts.toml` `[bind]` entries.
 
@@ -42,7 +41,7 @@ Follow the settled architecture in [the zlib epic](/quest/m4/zlib/README.md):
       `WebAssembly.Instance`, `WebAssembly.Memory`, `Uint8Array`, `ArrayBuffer`,
       `DataView`, `atob`, and structural `Exports`) — no `web-sys`, no
       `module =`/`raw_module =`/`inline_js =`.
-    - Under the recommended **embedded** pick: reads `include_str!("zlib.wasm.b64")`
+    - Reads `include_str!("zlib.wasm.b64")`
       (gitignored in repo; native builds never compile `src/web/`; `xtask` / fixture
       prebuild compiles `web/zlib/wasm/` and writes `web/zlib/src/web/zlib.wasm.b64`
       before `wasm32-unknown-unknown` builds in local dev and `just ci`). Lazily decodes
@@ -50,9 +49,6 @@ Follow the settled architecture in [the zlib epic](/quest/m4/zlib/README.md):
       `Encoder::new`/`Decoder::new`, verifying `abi_version()` and `zlib_rs_version`
       against the compile-time pin. No `async fn init()`, no `js-sys::Promise`, no
       `wasm-bindgen-futures`, and no `Error::NotInitialized`.
-    - Under the **external load** pick: adds `pub async fn init(source)` (via
-      `WebAssembly.instantiate` / `instantiateStreaming` + `JsFuture`), `Error::NotInitialized`,
-      and `Error::Load(String)` naming both versions on ABI/`zlib-rs` mismatch.
     - Reuses linear-memory staging buffers across calls, copies only `input` in and only
       `output[..produced]` out (never copying `output` into WASM), updates `total_in` /
       `total_out` on every call (including error paths), and frees the handle in `Drop`
@@ -79,8 +75,7 @@ Follow the settled architecture in [the zlib epic](/quest/m4/zlib/README.md):
       corrupted/truncated/garbage inputs (`Error::Data`), `window_bits = 9` at levels 1
       and 9, and the 31,751+ byte incompressible sync-flush case (`Frommi/miniz_oxide#210`).
     - Drop / `[Symbol.dispose]` loop proving repeated stream creation/drop does not leak
-      WASM linear memory, plus ABI/`zlib-rs` version mismatch rejection (and `NotInitialized`
-      / idempotent `init` if the external-load pick is chosen).
+      WASM linear memory, plus ABI/`zlib-rs` version mismatch rejection.
 
 ## Related
 
