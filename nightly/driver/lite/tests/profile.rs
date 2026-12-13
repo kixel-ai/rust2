@@ -1,0 +1,147 @@
+//! Profile the profile fixture, whose binary instantiates its library's generic and async
+//! code, and check the report against what rustc itself prints of its mono items.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use serde_json::Value;
+
+fn fixture() -> PathBuf {
+	Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it")).join("tests/profile")
+}
+
+/// A target directory and cargo home of the test's own, and no rustc wrapper, as lint.rs's.
+fn cargo_env(cmd: &mut Command, name: &str) {
+	let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+	let dir = tmp.join(format!("profile-{name}"));
+	match std::fs::remove_dir_all(&dir) {
+		Err(err) if err.kind() != std::io::ErrorKind::NotFound => panic!("removing {}: {err}", dir.display()),
+		_ => {}
+	}
+	cmd.env("CARGO_TARGET_DIR", dir)
+		.env("CARGO_HOME", tmp.join(format!("profile-cargo-home-{name}")))
+		.env("RUSTC_WRAPPER", "");
+}
+
+fn profile(name: &str, args: &[&str]) -> Output {
+	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
+	cmd.arg("--manifest-path").arg(fixture().join("Cargo.toml")).arg("--profile").args(args);
+	cargo_env(&mut cmd, name);
+	let output = cmd.output().unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	output
+}
+
+fn json(name: &str) -> Value {
+	let output = profile(name, &["--json"]);
+	serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn function<'a>(report: &'a Value, path: &str) -> &'a Value {
+	let functions = report["functions"].as_array().unwrap();
+	let found: Vec<_> = functions.iter().filter(|f| f["path"] == path).collect();
+	assert_eq!(found.len(), 1, "{path} in {report:#}");
+	found[0]
+}
+
+#[test]
+fn ranks_instantiations() {
+	let report = json("json");
+	let encode = function(&report, "codec::encode");
+	assert_eq!(encode["crate"], "codec");
+	assert_eq!(encode["span"], "codec/src/lib.rs:6:1");
+	assert_eq!(encode["kind"], "fn");
+	assert_eq!(encode["instances"], 4);
+	assert_eq!(encode["hint"], "generic_boundary");
+	// Only the binary compiles it: the library has no use of it.
+	let by: Vec<_> = encode["instantiated_by"].as_array().unwrap().iter().map(|t| (t["crate"].clone(), t["instances"].clone())).collect();
+	assert_eq!(by, [("app".into(), 4.into())]);
+	let sites: Vec<_> = encode["sites"].as_array().unwrap().iter().map(|s| s["span"].as_str().unwrap().to_owned()).collect();
+	let mut sorted = sites.clone();
+	sorted.sort();
+	assert_eq!(
+		sorted,
+		["app/src/main.rs:10:10", "app/src/main.rs:11:10", "app/src/main.rs:12:10", "app/src/main.rs:9:10"]
+	);
+	assert_eq!(encode["statements"].as_u64().unwrap() % 4, 0, "four instances of one body");
+
+	let fetch = function(&report, "codec::fetch::{closure#0}");
+	assert_eq!(fetch["kind"], "async");
+	assert_eq!(fetch["instances"], 2);
+	assert_eq!(fetch["hint"], "unboxed_async_boundary");
+	// A `String` result, three words, outweighs the `u8`'s state machine.
+	assert!(fetch["state_bytes"].as_u64().unwrap() >= 24, "{fetch:#}");
+
+	// The binary's own generic function, instantiated at two places, crosses no crate.
+	let block_on = function(&report, "block_on");
+	assert_eq!(block_on["instances"], 2);
+	assert_eq!(block_on["crate"], "app");
+	assert!(block_on.get("hint").is_none(), "{block_on:#}");
+	assert_eq!(block_on["sites"].as_array().unwrap().len(), 2);
+
+	let crates: Vec<_> = report["crates"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+	assert_eq!(crates, ["app", "codec"]);
+}
+
+/// The binary's instances are those rustc itself prints as it codegens the crate, a build
+/// apart from rust2-lite's check, function by function.
+#[test]
+fn matches_rustc_mono_items() {
+	let report = json("rustc");
+	let app = report["crates"].as_array().unwrap().iter().find(|c| c["name"] == "app").unwrap();
+
+	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+	cmd.args(["rustc", "-p", "app", "--manifest-path"])
+		.arg(fixture().join("Cargo.toml"))
+		.args(["--", "-Zprint-mono-items=yes"])
+		.env_remove("RUSTC_WORKSPACE_WRAPPER");
+	cargo_env(&mut cmd, "rustc-native");
+	let output = cmd.output().unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	let stdout = String::from_utf8(output.stdout).unwrap();
+	let fns: Vec<&str> = stdout.lines().filter_map(|l| l.strip_prefix("MONO_ITEM fn ")).collect();
+	assert!(!fns.is_empty(), "{stdout}");
+	assert_eq!(app["instances"].as_u64().unwrap(), fns.len() as u64, "{stdout}");
+	let count = |prefix: &str| fns.iter().filter(|f| f.starts_with(prefix)).count();
+	assert_eq!(count("codec::encode::<"), 4, "{stdout}");
+	assert_eq!(count("codec::fetch::<"), 2, "{stdout}");
+}
+
+/// The text report names each table and the top function's hint, and a repeated run, which
+/// cargo replays, reports the same.
+#[test]
+fn text_replays() {
+	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
+	cmd.arg("--manifest-path").arg(fixture().join("Cargo.toml")).arg("--profile");
+	cargo_env(&mut cmd, "text");
+	let first = cmd.output().unwrap();
+	assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+	let text = String::from_utf8(first.stdout).unwrap();
+	for heading in ["# profiled crates", "# defining crates", "# generic functions", "# async state machines"] {
+		assert!(text.contains(heading), "{text}");
+	}
+	assert!(
+		text.lines()
+			.any(|l| l.contains(" codec::encode codec/src/lib.rs:6:1 [rust_lite::generic_boundary]")),
+		"{text}"
+	);
+	// Again, without emptying the target directory.
+	let mut again = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
+	again.arg("--manifest-path").arg(fixture().join("Cargo.toml")).arg("--profile");
+	let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+	again
+		.env("CARGO_TARGET_DIR", tmp.join("profile-text"))
+		.env("CARGO_HOME", tmp.join("profile-cargo-home-text"))
+		.env("RUSTC_WRAPPER", "");
+	let second = again.output().unwrap();
+	let stderr = String::from_utf8_lossy(&second.stderr);
+	assert!(!stderr.contains("Checking"), "{stderr}");
+	assert_eq!(String::from_utf8(second.stdout).unwrap(), text);
+}
+
+#[test]
+fn json_needs_profile() {
+	let output = Command::new(env!("CARGO_BIN_EXE_rust2-lite")).arg("--json").output().unwrap();
+	assert!(!output.status.success());
+	assert!(String::from_utf8_lossy(&output.stderr).contains("--json needs --profile"));
+}

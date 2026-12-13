@@ -7,6 +7,7 @@ use rust2_driver::rustc::Invocation;
 use rustc_ast as ast;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::{Compiler, Config};
+use rustc_middle::ty::TyCtxt;
 use rustc_span::Symbol;
 
 /// The variable the CLI passes the wrapper its mode in, with its own identity.
@@ -22,6 +23,8 @@ pub(crate) enum Mode {
 	Boundary,
 	/// Those, and the async rules of a poll-first crate.
 	DenyAsync,
+	/// No rules: report what the crate monomorphizes instead.
+	Profile,
 }
 
 impl Mode {
@@ -29,6 +32,7 @@ impl Mode {
 		match self {
 			Mode::Boundary => "boundary",
 			Mode::DenyAsync => "deny-async",
+			Mode::Profile => "profile",
 		}
 	}
 }
@@ -42,6 +46,7 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 		let mode = match key.split_once(':').map(|(mode, _)| mode) {
 			Some("boundary") => Mode::Boundary,
 			Some("deny-async") => Mode::DenyAsync,
+			Some("profile") => Mode::Profile,
 			_ => return Err(format!("{KEY} is malformed: {key}")),
 		};
 		// Never tests, harnessless ones (`--cfg test`) included, or build scripts.
@@ -90,9 +95,12 @@ impl Callbacks for Lint {
 		let Some(mode) = self.mode else {
 			return;
 		};
+		// A profile still registers the lints, which the crate's `allow`s name.
 		config.register_lints = Some(Box::new(move |_, store| {
 			store.register_lints(crate::rules::LINTS);
-			store.register_late_lint_pass(Box::new(move |_| Box::new(crate::rules::Pass { mode })));
+			if mode != Mode::Profile {
+				store.register_late_lint_pass(Box::new(move |_| Box::new(crate::rules::Pass { mode })));
+			}
 		}));
 	}
 
@@ -103,6 +111,15 @@ impl Callbacks for Lint {
 			.env_depinfo
 			.lock()
 			.insert((Symbol::intern(KEY), Some(Symbol::intern(&self.key))));
+		Compilation::Continue
+	}
+
+	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		if self.mode == Some(Mode::Profile) {
+			let profile = crate::profile::collect(tcx);
+			let json = serde_json::to_string(&profile).expect("a profile serializes");
+			tcx.dcx().note(format!("{}{json}", crate::profile::NOTE));
+		}
 		Compilation::Continue
 	}
 }

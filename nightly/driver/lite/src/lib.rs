@@ -20,6 +20,7 @@ extern crate rustc_structures;
 
 mod cli;
 mod job;
+mod profile;
 mod rules;
 
 use std::process::ExitCode;

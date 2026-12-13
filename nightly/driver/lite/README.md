@@ -6,6 +6,7 @@ Lints a workspace's crates for the patterns that multiply their compile CPU, as 
 nix run github:kixel-ai/rust2#lite                                      # in the workspace, from its own dev shell
 just driver lite -- -p moq-relay                                        # the packages to lint, as for cargo check
 just driver lite --deny-async -- -p moq-net --no-default-features      # a poll-first core crate
+just driver lite --profile -- -p moq-relay                              # rank what multiplies its codegen
 ```
 
 It runs `cargo check` on the workspace (`--workspace` unless cargo args after `--` select packages), with `$CARGO` or else the first `cargo` on `PATH` (its own nightly's if none) and its own nightly as rustc, as its own pass apart from the workspace's builds, in `target/rust2-lite`.
@@ -29,6 +30,19 @@ All are deny-level `rust_lite::` tool lints.
 
 Exported means another crate can name it: a library's (rlib or dylib) item public from its root.
 A trait impl's methods answer to their trait, so only the trait's own declaration reports.
+
+## Profile
+
+`--profile` lints nothing.
+It reports what the selected crates monomorphize, as rustc collects it for their codegen, so a cut targets what costs the most:
+
+- profiled crates, by MIR statements, with those of generic and async code apart;
+- the crates defining that generic and async code, such as `tokio` or `serde`;
+- the top generic functions (drop glue and other shims included) and async state machines, each with its MIR statements over every instance (a proxy for the LLVM IR it emits and the CPU optimizing it costs), instances, largest state in bytes for an async body, definition as `file:line:col`, the crates instantiating it, its call sites in them, and, where one applies, the `rust_lite` lint whose fix removes the cost: `generic_boundary` or `unboxed_async_boundary` for a workspace function another profiled crate instantiates, and `unboxed_spawn` for tokio's task machinery.
+
+`--json` prints every row instead, for scripts and `bench/build`.
+Cargo replays a fresh crate's profile, as it does lint reports.
+The counts are a debug build's: rustc shares a dependency's instances with it, as `-Zshare-generics` does by default without optimization, while a release build compiles them again.
 
 ## Allowing a violation
 
