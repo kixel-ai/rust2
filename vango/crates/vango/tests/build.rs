@@ -938,6 +938,7 @@ fn clippy_warnings_replay_from_the_cache_under_deny() {
 }
 
 /// `clippy_driver()` as an absolute path, found on `PATH` if bare.
+#[cfg(unix)]
 fn clippy_driver_path() -> PathBuf {
 	let driver = PathBuf::from(clippy_driver());
 	if driver.is_absolute() {
