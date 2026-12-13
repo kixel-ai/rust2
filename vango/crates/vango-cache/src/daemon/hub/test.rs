@@ -43,6 +43,7 @@ impl Fixture {
 		let socket = Arc::new(Socket {
 			connections: Arc::new(tokio::sync::Semaphore::new(CONNECTIONS)),
 			claims: Arc::new(tokio::sync::Semaphore::new(0)),
+			uploads: Arc::new(tokio::sync::Semaphore::new(0)),
 			buffers: Arc::new(tokio::sync::Semaphore::new(TRANSFERS)),
 			staged: std::sync::atomic::AtomicU64::new(0),
 			staging: BUDGET / 2,

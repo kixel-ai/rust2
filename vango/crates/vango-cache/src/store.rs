@@ -20,6 +20,10 @@ use crate::{
 mod windows;
 
 const EVICTION_BATCH: u64 = 64;
+/// Log pages after which a checkpoint copies them into the database, SQLite's own default.
+const CHECKPOINT_PAGES: std::ffi::c_int = 1000;
+/// How long a truncating checkpoint waits for the other connection.
+const CHECKPOINT_WAIT: Duration = Duration::from_secs(30);
 const MARKER: &str = ".vango-cache-v1";
 /// The staged copy of a commit's validated action record, beside its numbered outputs.
 const RECORD: &str = "record.json";
@@ -58,6 +62,7 @@ pub(crate) struct Store {
 	state: Mutex<State>,
 	pins: Mutex<HashMap<(Scope, Digest), usize>>,
 	stats: Mutex<crate::Counters>,
+	checkpoint: std::sync::mpsc::SyncSender<Checkpoint>,
 	_lock: File,
 }
 
@@ -136,11 +141,14 @@ impl Store {
 		fs::create_dir(&staging)?;
 		sync_dir(&root)?;
 
-		let db = Connection::open(root.join("index.sqlite"))?;
+		let index = root.join("index.sqlite");
+		let mut db = Connection::open(&index)?;
 		db.execute_batch(
 			"PRAGMA auto_vacuum=INCREMENTAL;
 			 PRAGMA journal_mode=WAL;
 			 PRAGMA synchronous=NORMAL;
+			 -- Commits that outpace a checkpoint grow the log past its usual size, which a restart trims back.
+			 PRAGMA journal_size_limit=16777216;
 			 PRAGMA cache_size=-8192;
 			 PRAGMA temp_store=FILE;
 			 PRAGMA mmap_size=0;
@@ -185,6 +193,18 @@ impl Store {
 			 CREATE TABLE IF NOT EXISTS usage (bytes INTEGER NOT NULL);
 			 INSERT INTO usage SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM usage);",
 		)?;
+		// A checkpoint syncs the database to disk, which on a busy host can take a second, so it runs on its
+		// own connection rather than in the commit that fills the log, which holds the index lock that every
+		// lookup waits for. This hook replaces SQLite's own checkpoint after a commit.
+		let checkpoint = checkpointer(&index)?;
+		let due = checkpoint.clone();
+		db.wal_hook(Some(move |_: &mut rusqlite::hooks::Wal, pages| {
+			if pages >= CHECKPOINT_PAGES {
+				// A full channel means a checkpoint is already due.
+				let _ = due.try_send(Checkpoint::Due);
+			}
+			Ok(())
+		}))?;
 		// A recommit gives an observation a newer tick than its action's, so the clock resumes past both.
 		let clock = db.query_row(
 			"SELECT MAX((SELECT COALESCE(MAX(used), 0) FROM actions), (SELECT COALESCE(MAX(used), 0) FROM observations))",
@@ -210,6 +230,7 @@ impl Store {
 				compile_cpu_ns_saved: 0,
 				damaged_blobs: 0,
 			}),
+			checkpoint,
 			_lock: lock,
 		};
 		store.recover()?;
@@ -612,6 +633,15 @@ impl Store {
 		Ok(Some((lease, record)))
 	}
 
+	/// Whether any input set is recorded for an invocation.
+	pub fn observed(&self, scope: Scope, invocation: Digest) -> Result<bool> {
+		Ok(self.state().db.query_row(
+			"SELECT EXISTS(SELECT 1 FROM observations WHERE scope = ?1 AND invocation = ?2)",
+			params![scope.name(), invocation.as_bytes().as_slice()],
+			|row| row.get(0),
+		)?)
+	}
+
 	/// The newest input set recorded for an invocation before the `before` tick, with its tick and JSON.
 	pub fn next_input_set(
 		&self,
@@ -690,7 +720,16 @@ impl Store {
 			let mut pages = vacuum.query([])?;
 			while pages.next()?.is_some() {}
 		}
-		self.state().db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+		// Only one connection checkpoints at a time, and SQLite skips a checkpoint that finds another running
+		// rather than waiting, so the checkpointer runs this one too. It holds SQLite's writer lock, which a
+		// transaction that has read gets no busy wait for, so the index lock keeps this connection out.
+		let _state = self.state();
+		let (reply, done) = std::sync::mpsc::sync_channel(1);
+		self.checkpoint
+			.send(Checkpoint::Truncate(reply))
+			.map_err(|_| Error::Corrupt("index checkpointer stopped"))?;
+		done.recv()
+			.map_err(|_| Error::Corrupt("index checkpointer stopped"))??;
 		Ok(gc)
 	}
 
@@ -975,6 +1014,44 @@ fn sealed(metadata: &fs::Metadata, size: u64) -> bool {
 	#[cfg(windows)]
 	let mode = metadata.permissions().readonly();
 	metadata.is_file() && mode && metadata.len() == size
+}
+
+enum Checkpoint {
+	/// The log passed [`CHECKPOINT_PAGES`]: copy what no reader still needs, waiting for nobody.
+	Due,
+	/// Copy the whole log and empty its file, waiting out writers and older readers.
+	Truncate(std::sync::mpsc::SyncSender<Result<()>>),
+}
+
+/// Start a thread that checkpoints the index's log on its own connection whenever asked, until every
+/// sender is dropped.
+fn checkpointer(index: &Path) -> Result<std::sync::mpsc::SyncSender<Checkpoint>> {
+	let db = Connection::open(index)?;
+	db.busy_timeout(CHECKPOINT_WAIT)?;
+	let (send, requests) = std::sync::mpsc::sync_channel(1);
+	std::thread::Builder::new()
+		.name("vangod-checkpoint".into())
+		.spawn(move || {
+			while let Ok(request) = requests.recv() {
+				match request {
+					Checkpoint::Due => {
+						if let Err(error) = db.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(())) {
+							eprintln!("vangod: checkpointing the cache index: {error}");
+						}
+					}
+					Checkpoint::Truncate(reply) => {
+						// The first column reports a checkpoint that could not finish.
+						let busy = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, bool>(0));
+						let _ = reply.send(match busy {
+							Ok(false) => Ok(()),
+							Ok(true) => Err(Error::Busy),
+							Err(error) => Err(error.into()),
+						});
+					}
+				}
+			}
+		})?;
+	Ok(send)
 }
 
 /// Refuse a cache below a directory another account could rename or replace, since the store opens its

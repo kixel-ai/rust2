@@ -426,6 +426,11 @@
           # directory no build installs to, which puts the checkout's path in every binary and makes
           # each worktree's links differ.
           NIX_NO_SELF_RPATH = "1";
+          # Every dev and test build skips debuginfo, as on a maintainer's host, so a build's speed
+          # and size measured on one holds on the other. The environment reaches the fixtures, the
+          # glue, and the corpus, each a workspace of its own, and wins over a user's
+          # ~/.cargo/config.toml. Workflows that skip the dev shell set it in their env.
+          CARGO_PROFILE_DEV_DEBUG = "false";
           shell =
             {
               tools ? [ ],
@@ -438,7 +443,7 @@
                 RUST2_SYSROOT = rust2-ts-std;
               }
               // {
-                inherit NIX_NO_SELF_RPATH;
+                inherit NIX_NO_SELF_RPATH CARGO_PROFILE_DEV_DEBUG;
                 packages = pkgs.lib.unique (
                   basePackages ++ pkgs.lib.concatMap (group: group.packages or [ ]) tools
                 );
@@ -708,6 +713,8 @@
               pkgs.valgrind
             ];
             RUST2_PYTHON_DEBUG = "${pkgs.python315.override { enableDebug = true; }}/bin/python3";
+            # The sanitizers' and Valgrind's reports name their frames' lines from the debuginfo.
+            CARGO_PROFILE_DEV_DEBUG = "true";
             RUST2_TOOLCHAIN = tsToolchain.override {
               extensions =
                 (builtins.fromTOML (builtins.readFile ./nightly/rust-toolchain.toml)).toolchain.components

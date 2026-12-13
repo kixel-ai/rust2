@@ -125,15 +125,15 @@ checksum = "sha256:b0f654158ad3edaee34cf6aa8d39695f242d3b122753f6fb965261b9c7986
 url = "https://dl.deno.land/release/v2.9.8/deno-x86_64-pc-windows-msvc.zip"
 
 [[tools."github:kixel-ai/quest"]]
-version = "0.39.11"
+version = "0.39.13"
 backend = "github:kixel-ai/quest"
-specifiers = ["0.39.11"]
+specifiers = ["0.39.13"]
 
 [tools."github:kixel-ai/quest"."platforms.windows-x64"]
-checksum = "sha256:8b87ebe45669c543a1a62e52a13a1486bff4827ec6e74b4c03d332cbbb571992"
+checksum = "sha256:2a93aa67a96a18dd5c97725601fd4645ebf87a3fd2d49627f22d165f4347e1ab"
 checksum_source = "mise-versions"
-url = "https://github.com/kixel-ai/quest/releases/download/v0.39.11/quest-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/kixel-ai/quest/releases/assets/872338358"
+url = "https://github.com/kixel-ai/quest/releases/download/v0.39.13/quest-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/kixel-ai/quest/releases/assets/876174279"
 
 [[tools."github:obi1kenobi/cargo-semver-checks"]]
 version = "0.51.0"
