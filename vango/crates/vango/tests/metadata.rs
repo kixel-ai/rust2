@@ -749,10 +749,12 @@ fn replaced_sources_match_cargo() {
 		"[package]\nname = \"far\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[workspace]\n",
 	)
 	.unwrap();
-	run(fixture::cargo()
-		.args(["package", "--offline", "--no-verify", "--allow-dirty", "--quiet"])
-		.env("CARGO_HOME", &home)
-		.current_dir(&crate_dir));
+	fixture::run(
+		fixture::cargo()
+			.args(["package", "--offline", "--no-verify", "--allow-dirty", "--quiet"])
+			.env("CARGO_HOME", &home)
+			.current_dir(&crate_dir),
+	);
 	let archive = fs::read(crate_dir.join("target/package/far-1.0.0.crate")).unwrap();
 	let digest: String = sha2::Sha256::digest(&archive)
 		.iter()
@@ -862,10 +864,12 @@ alt = { version = "2", registry = "mine" }
 	let mut manifest = fs::read_to_string(&sys).unwrap();
 	manifest += "\n[dev-dependencies]\nalt-index = { package = \"alt\", version = \"2\", registry-index = \"https://example.invalid/index\" }\n";
 	fs::write(&sys, manifest).unwrap();
-	run(fixture::cargo()
-		.args(["generate-lockfile"])
-		.env("CARGO_HOME", &home)
-		.current_dir(&root));
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile"])
+			.env("CARGO_HOME", &home)
+			.current_dir(&root),
+	);
 
 	// A git source must be locked before it can be vendored, so lock it by hand.
 	rewrite(
