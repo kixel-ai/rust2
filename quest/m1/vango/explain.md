@@ -4,12 +4,12 @@
 
 Add `vango explain --last` (with `--json` and an inline `--explain` switch on `build`/`check`/`test`) so agents and developers can immediately see why every rebuilt action missed cache (invocation diff, specific changed input/env, dependency trigger, `Busy`, `Corrupt`, or `--no-cache`) and which actions dominated critical-path wall and CPU time.
 
-Non-goals: uploading private workspace paths, CLI arguments, or env values into `vangod` (traces stay local in `<target-dir>/vango/`), duplicating `rust2-lite --profile`'s monomorphization bloat analysis ([lite-mono-bloat](/quest/m2/lite-mono-bloat.md)), or implementing Bazel-style Build-without-the-Bytes virtual trees.
+Non-goals: uploading private workspace paths, CLI arguments, or env values into `vangod` (traces stay local in `<target-dir>/vango/`), duplicating `rust2-lite --profile`'s monomorphization bloat analysis ([`rust2-lite --profile`](/nightly/driver/lite/README.md#profile)), or implementing Bazel-style Build-without-the-Bytes virtual trees.
 
 ## Plan
 
 Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`):
-- ✅ Layer `vango explain` over [build-telemetry](/quest/m0/vango-cache/build-telemetry.md)'s typed action outcomes, storing local structured build traces in `<target-dir>/vango/` to diff invocations and inputs cleanly without leaking private paths into `vangod`, and keep monomorphization attribution separate in [lite-mono-bloat](/quest/m2/lite-mono-bloat.md) (rejected: shipping only `#1692` counts without `vango explain`; dropping both).
+- ✅ Layer `vango explain` over [build-telemetry](/quest/m0/vango-cache/build-telemetry.md)'s typed action outcomes, storing local structured build traces in `<target-dir>/vango/` to diff invocations and inputs cleanly without leaking private paths into `vangod`, and keep monomorphization attribution separate in [`rust2-lite --profile`](/nightly/driver/lite/README.md#profile) (rejected: shipping only `#1692` counts without `vango explain`; dropping both).
 
 Implementation:
 - **Local per-build trace (`<target-dir>/vango/.explain/`):**
@@ -27,7 +27,3 @@ Implementation:
 ## Required
 
 - [Expose per-build cache outcomes and reset-aware host counters in vango](/quest/m0/vango-cache/build-telemetry.md) - provides the typed action outcome and coarse miss-reason layer
-
-## Related
-
-- [Add --profile monomorphization bloat report to rust2-lite](/quest/m2/lite-mono-bloat.md) - complementary intra-crate generic/async compile-CPU profiler

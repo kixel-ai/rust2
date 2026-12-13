@@ -8,10 +8,10 @@ Non-goals: forking `rustc` (tracked in [the fork ledger](/quest/m4/fork.md)), sh
 
 ## Plan
 
-Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ defer a `vango` workspace mono-bank / `-Z share-generics=yes` spike to `m3` so it builds on `m1` `vango`'s settled baseline and [lite-mono-bloat](/quest/m2/lite-mono-bloat.md)'s real hotspot measurements.
+Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ defer a `vango` workspace mono-bank / `-Z share-generics=yes` spike to `m3` so it builds on `m1` `vango`'s settled baseline and [`rust2-lite --profile`](/nightly/driver/lite/README.md#profile)'s real hotspot measurements.
 
 Implementation (measurement-first spike):
-- Use [lite-mono-bloat](/quest/m2/lite-mono-bloat.md) to identify how much of `moq`'s and `rust2`'s remaining compile CPU comes from duplicate monomorphizations of shared dependency generics (`tokio`, `serde`, `bytes`, `axum`, `sqlx`) across workspace crates and test binaries.
+- Use [`rust2-lite --profile`](/nightly/driver/lite/README.md#profile) to identify how much of `moq`'s and `rust2`'s remaining compile CPU comes from duplicate monomorphizations of shared dependency generics (`tokio`, `serde`, `bytes`, `axum`, `sqlx`) across workspace crates and test binaries.
 - Benchmark in [bench/build](/bench/build/README.md) on `moq` (`build`, `test-build`, `test-edit`, `edit-leaf`, `edit-hub`):
   1. Stock `rustc` baseline (`vango` default).
   2. Nightly `-Z share-generics=yes` across workspace + dependency crates (verifying cacheability and incremental invalidation impact in `vango-cache`).
@@ -24,5 +24,4 @@ Implementation (measurement-first spike):
 
 ## Related
 
-- [Add --profile monomorphization bloat report to rust2-lite](/quest/m2/lite-mono-bloat.md) - measures which generic instantiations actually dominate workspace compile CPU
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - `m1` baseline this spike compares against
