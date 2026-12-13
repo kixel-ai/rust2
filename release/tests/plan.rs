@@ -2661,12 +2661,19 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 		"[workspace.metadata.release]\ngroups = { drivers = [\"drv\", \"ts\"] }\n",
 		&[
 			("drv", "0.1.0", ""),
-			("ts", "0.1.0", "\n[dependencies]\ndrv = { path = \"../drv\", version = \"0.1.0\" }\n"),
+			(
+				"ts",
+				"0.1.0",
+				"\n[dependencies]\ndrv = { path = \"../drv\", version = \"0.1.0\" }\n",
+			),
 			("solo", "0.1.0", ""),
 		],
 	);
 	fixture.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"nightly-2026-01-01\"\n");
-	fixture.edit("drv/src/lib.rs", "compile_error!(\"builds only on nightly-2026-01-01\");\n");
+	fixture.edit(
+		"drv/src/lib.rs",
+		"compile_error!(\"builds only on nightly-2026-01-01\");\n",
+	);
 	fixture.commit("chore: pin the nightly", "");
 	fixture.publish();
 	fixture.check_api();
@@ -2684,14 +2691,21 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 	assert!(error.contains("builds only on nightly-2026-01-01"), "{error}");
 
 	// The nightly bump moves the toolchain, so the breaking group skips the baseline build.
-	fixture.edit("rust-toolchain.toml", "# Bumped.\n[toolchain]\nchannel = \"nightly-2026-02-01\"\n");
+	fixture.edit(
+		"rust-toolchain.toml",
+		"# Bumped.\n[toolchain]\nchannel = \"nightly-2026-02-01\"\n",
+	);
 	fixture.commit("feat!: bump the nightly", "");
 	fixture.edit("solo/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.commit("fix(solo): a patch on the new nightly", "");
 	let plan = fixture.plan();
 	expect(
 		&plan,
-		&[("drv", "0.2.0", "minor"), ("solo", "0.1.1", "patch"), ("ts", "0.2.0", "minor")],
+		&[
+			("drv", "0.2.0", "minor"),
+			("solo", "0.1.1", "patch"),
+			("ts", "0.2.0", "minor"),
+		],
 	);
 	for name in ["drv", "ts"] {
 		let krate = krate(&plan, name);

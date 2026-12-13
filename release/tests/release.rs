@@ -2768,7 +2768,9 @@ fn two_workspaces_in_one_repository_release_apart() {
 		"[workspace]\nmembers = [\"driver\", \"tooling\"]\nresolver = \"3\"\n\n[workspace.metadata.release]\ngroups = { drivers = [\"driver\", \"tooling\"] }\n",
 	);
 	let package = |name: &str, tail: &str| {
-		format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"fixture\"\n{tail}")
+		format!(
+			"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"fixture\"\n{tail}"
+		)
 	};
 	fixture.edit("inner/driver/Cargo.toml", &package("driver", ""));
 	fixture.edit("inner/driver/src/lib.rs", "pub fn f() {}\n");
@@ -2822,7 +2824,11 @@ fn two_workspaces_in_one_repository_release_apart() {
 	for on in [false, true] {
 		inner(on);
 		fixture
-			.run(&["run", "--bot", "release[bot]", "--dry-run"], &format!("{}/index/", mock.url), &env)
+			.run(
+				&["run", "--bot", "release[bot]", "--dry-run"],
+				&format!("{}/index/", mock.url),
+				&env,
+			)
 			.unwrap();
 	}
 	assert_eq!(fixture.events(), Vec::<String>::new());
@@ -2842,10 +2848,9 @@ fn two_workspaces_in_one_repository_release_apart() {
 		]
 	);
 	let drivers = origin(&fixture, "release-pr/main/inner/breaking-drivers");
-	let record: Value = serde_json::from_str(
-		&fixture.git(&["show", &format!("{drivers}:inner/.rust2-release/breaking-drivers.json")]),
-	)
-	.unwrap();
+	let record: Value =
+		serde_json::from_str(&fixture.git(&["show", &format!("{drivers}:inner/.rust2-release/breaking-drivers.json")]))
+			.unwrap();
 	assert_eq!(record["crates"][0]["name"], "driver");
 	assert_eq!(record["crates"][1]["version"], "0.2.0");
 

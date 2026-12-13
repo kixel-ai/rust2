@@ -405,7 +405,9 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 	};
 	for (i, output) in outputs.iter_mut().enumerate() {
 		if nightly_moved[i] && !checked[i] && output.level == Level::Breaking && has_api(crates[i]) {
-			output.reasons.push("API checks skipped: nightly changed since release".into());
+			output
+				.reasons
+				.push("API checks skipped: nightly changed since release".into());
 		}
 	}
 	for (input, crate_breaks) in inputs.iter().zip(&mut breaks) {

@@ -364,10 +364,11 @@ fn newest_tag(repo: &Repo) -> Result<Option<String>> {
 	let prefix = format!("{NAME}-v");
 	let listing = repo.git(&["tag", "--list", &format!("{prefix}*")])?;
 	let mut newest: Option<(Version, String)> = None;
-	for tag in String::from_utf8(listing).context("git listed a non-UTF-8 tag")?.lines() {
-		let version: Version = tag[prefix.len()..]
-			.parse()
-			.with_context(|| format!("tag {tag}"))?;
+	for tag in String::from_utf8(listing)
+		.context("git listed a non-UTF-8 tag")?
+		.lines()
+	{
+		let version: Version = tag[prefix.len()..].parse().with_context(|| format!("tag {tag}"))?;
 		if newest.as_ref().is_none_or(|(v, _)| version > *v) {
 			newest = Some((version, tag.to_string()));
 		}

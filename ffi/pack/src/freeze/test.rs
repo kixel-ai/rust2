@@ -183,7 +183,10 @@ fn rustflags_keep_the_callers_as_cargo_reads_them() {
 #[test]
 fn report_without_a_tag_needs_nothing() {
 	let scratch = release("0.2.0", "abi 2\n");
-	assert_eq!(report(&scratch.repo).unwrap(), serde_json::json!([{"package": "rust2-std", "bump": "none"}]));
+	assert_eq!(
+		report(&scratch.repo).unwrap(),
+		serde_json::json!([{"package": "rust2-std", "bump": "none"}])
+	);
 }
 
 #[test]

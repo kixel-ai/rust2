@@ -274,9 +274,14 @@ impl Repo<'_> {
 					Err(_) if file == "rust-toolchain" && !text.trim().is_empty() && !text.trim().contains('\n') => {
 						let mut toolchain = toml::Table::new();
 						toolchain.insert("channel".into(), text.trim().into());
-						Ok(Some(toml::Table::from_iter([("toolchain".to_string(), toolchain.into())])))
+						Ok(Some(toml::Table::from_iter([(
+							"toolchain".to_string(),
+							toolchain.into(),
+						)])))
 					}
-					Err(e) => Err(e).with_context(|| format!("parsing {path}{}", rev.map(|r| format!(" at {r}")).unwrap_or_default())),
+					Err(e) => Err(e).with_context(|| {
+						format!("parsing {path}{}", rev.map(|r| format!(" at {r}")).unwrap_or_default())
+					}),
 				};
 			}
 			if dir.is_empty() {
