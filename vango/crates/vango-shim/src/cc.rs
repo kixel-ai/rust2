@@ -251,19 +251,14 @@ impl Plan {
 
 	fn gnu(args: &[String]) -> Self {
 		let source = |arg: &String| {
-			!arg.starts_with('-')
+			!arg.starts_with(['-', '@'])
 				&& Path::new(arg)
 					.extension()
 					.and_then(|ext| ext.to_str())
 					.is_some_and(|ext| SOURCES.contains(&ext))
 		};
-		if !args.iter().any(source)
-			&& args
-				.iter()
-				.any(|arg| QUERIES.contains(&arg.as_str()) || arg.starts_with("-print-"))
-		{
-			return Self::Probe;
-		}
+		let mut query = false;
+		let mut unsupported = None;
 		let mut compile = false;
 		let mut preprocess = false;
 		let mut debug = false;
@@ -274,6 +269,7 @@ impl Plan {
 			if let Some(flag) = VALUED.iter().find(|flag| arg.starts_with(*flag)) {
 				let value = match &arg[flag.len()..] {
 					"" => match args.next() {
+						Some(value) if value.starts_with('@') => return Self::Unsupported(format!("argument {value}")),
 						Some(value) => value.as_str(),
 						None => return Self::Unsupported(format!("{flag} needs a value")),
 					},
@@ -281,6 +277,12 @@ impl Plan {
 				};
 				if *flag == "-o" {
 					output = Some(value.to_owned());
+				}
+			} else if QUERIES.contains(&arg.as_str()) || arg.starts_with("-print-") {
+				query = true;
+				// Only verbose mode can accompany a supported compile.
+				if !PLAIN.contains(&arg.as_str()) {
+					unsupported = Some(arg);
 				}
 			} else if arg == "-E" {
 				preprocess = true;
@@ -294,11 +296,19 @@ impl Plan {
 				if arg.starts_with("-g") && !arg.starts_with("-gz") {
 					debug = arg != "-g0";
 				}
+			} else if arg.starts_with('-') && arg != "-" && arg != "--" {
+				unsupported = Some(arg);
 			} else if source(arg) {
 				sources.push(arg.clone());
 			} else {
 				return Self::Unsupported(format!("argument {arg}"));
 			}
+		}
+		if query && sources.is_empty() {
+			return Self::Probe;
+		}
+		if let Some(arg) = unsupported {
+			return Self::Unsupported(format!("argument {arg}"));
 		}
 		Self::single(
 			preprocess,
@@ -562,6 +572,7 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 	let (source, output, debug) = match plan {
 		Plan::Compile { source, output, debug } => (source, output, debug),
 		Plan::Probe => {
+			crate::telemetry::probe();
 			tell(report.as_deref(), &read(Ok(Default::default())));
 			return replace(invocation.command());
 		}
@@ -832,7 +843,7 @@ impl Compile<'_> {
 				match self.restore(hit).await {
 					Ok(()) => return Ok((ExitCode::SUCCESS, read)),
 					Err(error) => {
-						compile::warn(&error);
+						compile::lookup_error(&error);
 						None
 					}
 				}
@@ -862,6 +873,7 @@ impl Compile<'_> {
 				Listing::Stdout { prefix, asked }
 			}
 		};
+		crate::telemetry::executing();
 		let started = SystemTime::now();
 		let mut child = command
 			.stdout(Stdio::piped())
@@ -1023,9 +1035,11 @@ impl Compile<'_> {
 				_ => return Err(Error::Corrupt("unexpected artifact in a C compile's result")),
 			}
 		}
+		let source = hit.source;
 		hit.finish(true).await?;
 		io::stdout().write_all(&stdout)?;
 		io::stderr().write_all(&stderr)?;
+		crate::telemetry::hit(source);
 		Ok(())
 	}
 

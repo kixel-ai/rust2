@@ -153,6 +153,7 @@ impl Fixture {
 		}
 		command
 			.current_dir(ws)
+			.env_remove("VANGO_SUMMARY_DIR")
 			.env("CARGO_HOME", self.cargo_home())
 			.env("CARGO_NET_OFFLINE", "true")
 			.env("CARGO_INCREMENTAL", "0")
@@ -583,11 +584,27 @@ fn missing_daemon_compiles_locally() {
 	let fixture = Fixture::new();
 	let ws = fixture.workspace("offline");
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
-	command.arg("build").env("XDG_RUNTIME_DIR", fixture.path("nowhere"));
+	let attempt = tempfile::tempdir().unwrap();
+	command
+		.arg("build")
+		.env("XDG_RUNTIME_DIR", fixture.path("nowhere"))
+		.env("VANGO_SUMMARY_DIR", attempt.path());
 	#[cfg(windows)]
 	command.env("VANGO_PIPE", format!("{}-missing", fixture.endpoint.path().display()));
 	let output = text(&fixture.run(command));
 	assert!(output.contains("compiling without the cache"), "{output}");
+	let records = fs::read_dir(attempt.path())
+		.unwrap()
+		.collect::<Result<Vec<_>, _>>()
+		.unwrap();
+	assert_eq!(records.len(), UNITS as usize);
+	for entry in records {
+		let record: serde_json::Value = serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+		assert_eq!(record["incomplete"], true);
+		// Windows discovers the pipe by name and observes execution after connection fails.
+		// Unix rejects the absent socket during discovery and hands off to the compiler.
+		assert_eq!(record[if cfg!(windows) { "compiled" } else { "bypassed" }], 1);
+	}
 	assert_eq!(app(&ws), "42 unset\n");
 }
 
@@ -1402,6 +1419,98 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 	// And one whose file matches hits both.
 	assert_eq!(build("c", "one"), "one\n");
 	assert_eq!(fixture.stats().local_hits - after.local_hits, 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stale_socket_is_not_a_matched_observation() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("offline");
+	let attempt = tempfile::tempdir().unwrap();
+	let runtime = fixture.path("stale");
+	write(&runtime.join("vango.sock"), "");
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command
+		.args(["build", "-p", "util"])
+		.env("XDG_RUNTIME_DIR", runtime)
+		.env("VANGO_SUMMARY_DIR", attempt.path());
+	fixture.run(command);
+	let mut entries = fs::read_dir(attempt.path()).unwrap();
+	let record: serde_json::Value =
+		serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+	assert!(entries.next().is_none());
+	assert_eq!(record["incomplete"], true);
+	assert_eq!(record["bypassed"], 0);
+	assert_eq!(record["compiled"], 1);
+	assert_eq!(record["misses"], serde_json::json!({}));
+}
+
+#[test]
+fn overlapping_attempts_report_only_their_own_actions() {
+	let fixture = Fixture::new();
+	let start = |name: &str, package: &str| {
+		let ws = fixture.workspace(name);
+		let dir = fixture.path(&format!("summary-{name}"));
+		fs::create_dir(&dir).unwrap();
+		let child = fixture
+			.command(&ws, &env::var("CARGO").unwrap())
+			.args(["build", "-p", package])
+			.env("VANGO_SUMMARY_DIR", &dir)
+			.spawn()
+			.unwrap();
+		(child, dir)
+	};
+	let check = |(mut child, dir): (std::process::Child, PathBuf), compiled, hits| {
+		assert!(child.wait().unwrap().success());
+		let mut counts = (0, 0);
+		for entry in fs::read_dir(dir).unwrap() {
+			let bytes = fs::read(entry.unwrap().path()).unwrap();
+			let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+			assert!(!String::from_utf8_lossy(&bytes).contains('/'));
+			assert_eq!(json["bypassed"], 0);
+			assert_eq!(json["remote_hit"], 0);
+			assert_eq!(json["failed"], 0);
+			counts.0 += json["compiled"].as_u64().unwrap();
+			counts.1 += json["local_hit"].as_u64().unwrap();
+			assert_eq!(
+				json["compiled"].as_u64().unwrap()
+					+ json["local_hit"].as_u64().unwrap()
+					+ json["bypassed"].as_u64().unwrap(),
+				1
+			);
+		}
+		assert_eq!(counts, (compiled, hits));
+	};
+	check(start("cold", "util"), 1u64, 0u64);
+	fixture.client(|client| async move { client.flush().await.map(drop) });
+	// The same package selection keeps CARGO_PRIMARY_PACKAGE identical to the producer's.
+	let warm = start("warm", "util");
+	let cold = start("other", "dep");
+	check(warm, 0, 1);
+	check(cold, 1, 0);
+}
+
+#[test]
+fn printing_link_args_still_builds() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("printing");
+	write(&ws.join("main.rs"), "fn main() {}");
+	for flags in [&["--print=link-args"][..], &["--print", "link-args"]] {
+		let attempt = tempfile::tempdir().unwrap();
+		let mut command = fixture.command(&ws, SHIM);
+		command
+			.args(["rustc", "main.rs"])
+			.args(flags)
+			.env("VANGO_SUMMARY_DIR", attempt.path());
+		fixture.run(command);
+		fs::remove_file(ws.join(format!("main{}", env::consts::EXE_SUFFIX))).unwrap();
+		let mut entries = fs::read_dir(attempt.path()).unwrap();
+		let record: serde_json::Value =
+			serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+		assert!(entries.next().is_none());
+		assert_eq!(record["bypassed"], 1);
+		assert_eq!(record["incomplete"], true);
+	}
 }
 
 #[cfg(unix)]
