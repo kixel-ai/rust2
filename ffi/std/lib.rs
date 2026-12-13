@@ -1706,7 +1706,8 @@ impl IdSlot {
 /// nor as a thread exits alone, whose teardown cleans up as ever.
 #[cfg(windows)]
 fn exiting() -> bool {
-	#[link(name = "ntdll")]
+	// raw-dylib, so a static library of the export names no system library std's do not.
+	#[link(name = "ntdll", kind = "raw-dylib")]
 	unsafe extern "system" {
 		/// True once `ExitProcess` began the loader's shutdown, as a `DLL_PROCESS_DETACH`
 		/// whose reserved argument is not null says.
