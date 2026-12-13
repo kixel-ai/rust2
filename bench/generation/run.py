@@ -47,7 +47,7 @@ class Run:
         for var in ("RUST2_TOOLCHAIN", "RUST2_CARGO_SHIM"):
             if not env.get(var):
                 sys.exit(f"{var} is unset: run this in the dev shell after `mbx setup`")
-        # As the recipes' justfiles put it: mbx's Cargo shim ahead of the pinned nightly.
+        # As xtask puts it, mbx's Cargo shim ahead of the pinned nightly.
         env["PATH"] = f"{env['RUST2_CARGO_SHIM']}:{env['RUST2_TOOLCHAIN']}/bin:{env['PATH']}"
         env.pop("CARGO", None)
         # The local compiler cache alone: a remote's latency and failures are not the edit's.
@@ -136,6 +136,8 @@ class Ffi:
         self.facade = ROOT / "ffi/.work/moq-ffi"
 
     def tools(self):
+        # Prepare the stable launcher outside the timed stage, before the first edit.
+        self.xtask = self.run.binary(ROOT, "xtask", "-p", "xtask", "--target-dir", "target/xtask", env={"PATH": os.environ["PATH"]})
         # A release build, as consumers run it, run apart from cargo as xtask's
         # exporter recipe runs it.
         self.exe = self.run.binary(ROOT / "ffi", "rust2-ffi", "--release", "--bin", "rust2-ffi")
@@ -156,7 +158,7 @@ class Ffi:
 
     def generate(self, tree, consumer):
         r = self.run
-        r.stage("standin", "just", "ffi", "standin", tree)
+        r.stage("standin", self.xtask, "ffi", "standin", tree, env={"PATH": os.environ["PATH"]})
         r.stage("export", self.exe, *self.translate(tree, self.out), cwd=ROOT / "ffi", env=STD)
         profile = ["--release"] if self.profile == "release" else []
         r.stage("build", "cargo", "rustc", "--lib", "--crate-type", "staticlib", "--locked", "--quiet", *profile, "--manifest-path", self.out / "export/Cargo.toml")

@@ -875,15 +875,18 @@ moq-export checkout="" features="python c kotlin node": (moq-write checkout)
         esac
     done
 
-# Return to the stable PATH before the root justfile builds xtask.
+# Undo the Nix PATH change before building xtask. On Windows bash already has
+# the POSIX form of PATH and must not replace it with Just's native path list.
+root_ffi := (if env("RUST2_TOOLCHAIN", "") == "" { "" } else { 'PATH="$RUST2_STABLE_PATH" ' }) + quote(just_executable()) + " --justfile ../justfile ffi"
+
 [private]
 standin checkout="" web="":
-    @PATH="$RUST2_STABLE_PATH" {{ quote(just_executable()) }} --justfile ../justfile ffi standin {{ quote(checkout) }} {{ quote(web) }}
+    @{{ root_ffi }} standin {{ quote(checkout) }} {{ quote(web) }}
 
 [private]
 moq-write checkout="":
-    @PATH="$RUST2_STABLE_PATH" {{ quote(just_executable()) }} --justfile ../justfile ffi moq-write {{ quote(checkout) }}
+    @{{ root_ffi }} moq-write {{ quote(checkout) }}
 
 [private]
 moq-pin:
-    @PATH="$RUST2_STABLE_PATH" {{ quote(just_executable()) }} --justfile ../justfile ffi moq-pin
+    @{{ root_ffi }} moq-pin

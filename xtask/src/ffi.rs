@@ -234,11 +234,11 @@ pub fn package(repo: &Repo, out: &Path) -> Result<()> {
 }
 
 pub fn test(repo: &Repo, mut command: Command, args: &[OsString]) -> Result<()> {
-	let bytes = output(repo.command(Nightly, "bash")?.current_dir(repo.root()).args([
-		"sh/dispatch.sh",
-		"refused",
-		"test_ffi",
-	]))?;
+	// Honor the caller's Git Bash before Windows searches System32 for WSL's bash.
+	let bash = crate::toolchain::find("bash", std::env::var_os("PATH").as_deref())?;
+	let mut dispatch = repo.command(Nightly, bash)?;
+	dispatch.current_dir(repo.root());
+	let bytes = output(dispatch.args(["sh/dispatch.sh", "refused", "test_ffi"]))?;
 	let text = String::from_utf8(bytes).map_err(|err| Error::msg(format!("dispatch refusals: {err}")))?;
 	let refused = text
 		.lines()

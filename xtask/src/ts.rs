@@ -75,7 +75,8 @@ impl Task {
 			Self::Bench { checkout, route } => {
 				let src = src(checkout)?;
 				translate(repo, &src)?;
-				let mut bench = repo.command(Nightly, "bash")?;
+				let bash = crate::toolchain::find("bash", std::env::var_os("PATH").as_deref())?;
+				let mut bench = repo.command(Nightly, bash)?;
 				bench.current_dir(dir).arg("bench.sh").arg(src);
 				if let Some(route) = route {
 					bench.arg("--route").arg(route);

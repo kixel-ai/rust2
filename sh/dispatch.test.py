@@ -364,11 +364,9 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
 
-    def test_project_justfiles_and_the_ts_moq_pin_select_their_projects(self):
-        for project in ("ffi", "nightly/ts"):
-            with self.subTest(project=project):
-                self.change(f"{project}/justfile")
-                self.assertEqual(self.select(), ["lint", "quest", project.removeprefix("nightly/")])
+    def test_ffi_justfile_and_the_ts_moq_pin_select_their_projects(self):
+        self.change("ffi/justfile")
+        self.assertEqual(self.select(), ["lint", "quest", "ffi"])
         # The moq pin is in a workspace of its own.
         model = "nightly/ts/fixtures/model/Cargo.toml"
         self.add(model)
