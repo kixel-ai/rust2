@@ -1210,12 +1210,25 @@ fun owned() {
 	unwinds()
 }
 
+/** Fail after the writer has a lent owner and the strings, before the setter runs. */
+@OwnFrame
+fun batchFailure(): UInt {
+	val before = dropped()
+	val held = unwound()
+	val payload = tokenBytes(9u, 2048u)
+	check(callPacket { Packet(1u, payload) } == USize(4116u), "both closure calls return a large lend")
+	invalidBatch(payload)
+	check(unwound() == held + 1u && payload[0] == 9.toByte() && dropped() == before, "Rust dropped its guard and Kotlin kept the lend")
+	return before
+}
+
 /**
  * A closure or callback returning a value its Rust type cannot hold throws at the call that
  * reached it, once Rust dropped what the frames between held, as a closure's panic unwinds
  * them: a `char` anywhere, and a `usize` or `isize` past a 32-bit target's.
  */
 fun unwinds() {
+	collected(batchFailure() + 1u, "a failed record conversion releases the payload exactly once")
 	val before = unwound()
 	val surrogate = runCatching { lettered { Scalar(0xD800) } }.exceptionOrNull()
 	check(surrogate is IllegalArgumentException && surrogate.message == "55296 is no Unicode scalar value, as a Rust char is", "a closure's surrogate throws: $surrogate")
@@ -1770,7 +1783,17 @@ fun clash() {
 	check(errno() == 7 && assert(true) && offsetof(3u) == 3.toUByte() && MacrosStreams(1u, 2u, 3u, 4u).errno == 4.toUByte() && macrosStreamed(MacrosStreams(1u, 2u, 3u, 4u), 5u) == 15u, "names of C library macros")
 }
 
+fun invalidBatch(payload: Bytes) {
+	val failed = runCatching {
+		callBatch { seq -> PacketBatch(Packet(seq, payload), listOf(Str("part")), ushortArrayOf(1u)) }
+	}.exceptionOrNull()
+	check(failed is IllegalArgumentException && failed.message == "1 items are no array of 3", "a partial batch unwinds: $failed")
+}
+
 fun returns() {
+	val held = unwound()
+	invalidBatch(Bytes(byteArrayOf(9)))
+	println("batch unwound ${unwound() - held}")
 	val saved = returnValues(Mut(Point(0, 0)), false)
 	val completed = java.util.concurrent.atomic.AtomicInteger()
 	List(4) { thread {
@@ -1883,6 +1906,13 @@ fun outputs() = runBlocking {
 	println("chunked ${chunked { Bytes(byteArrayOf(-1, 0)) }}")
 	println("spanned ${spanned { RangeU32(3u, 7u) }}")
 	println("gauged ${gauged { NeedleF32(3.25f) }}")
+	println("packet ${callPacket { Packet(1u, Bytes(byteArrayOf(97, 98))) }}")
+	val some = callBatch { seq ->
+		PacketBatch(Packet(seq, Bytes(byteArrayOf(97, 98))), listOf(Str("a"), Str("bc")), ushortArrayOf(1u, 2u, 3u))
+	}
+	val none = callBatch { null }
+	val failed = callBatch { throw StringException(Str("oops")) }
+	println("batch $some $none $failed")
 }
 
 /** Runs the case [which], `transcript` naming the script. */

@@ -4,7 +4,8 @@
 # --all runs every module, and --only=MODULE,... the named ones, as sh/coverage.py runs
 # one module at a time. --paths takes the changed paths on stdin, one per line, each a
 # modification or, led by `A` or `D` and a tab, an addition or deletion, as sh/coverage.py
-# asks of one path. --query prints the selected modules instead.
+# asks of one path. --query prints the selected modules instead, interop beside ts though a run
+# folds it into ts's suite.
 # A step, lane, or test the host can't run, as its `needs` declares, is refused rather than run:
 # the run's last lines name each with its reason, and a run whose only shortfall is refusals
 # exits 3, which no failure does. `refused LANE` prints the tests LANE's recipe leaves out here,
@@ -77,7 +78,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|(nightly/)?Cargo\.toml)$'
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
     # `std.hpp`, `runtime/std.py`, `types.kt`, `module.modulemap`, `go/std/`), whose versions it
@@ -101,22 +102,26 @@ declare -A scope=(
     [step]="^(step/|$stable)"
     # xtask's own lint and unit tests, on the stable workspace.
     [xtask]="^(xtask/|$stable)"
-    # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
+    # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
     [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
-    # ts's tests take their steps from rust2-step, as ffi's do, and build zlib-rs's WASM module with
-    # rust2-ffi, its generators, and its std.
-    [ts]="^(nightly/(ts|driver|extract)/|ffi/(Cargo\.toml$|c/|cpp/|swift/|go/|ir/|src/|runtime/|std/|release/std\.json$)|step/|$nightly)"
+    # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
+    # interop's, so an ffi edit leaves the rest of ts's suite out.
+    [ts]="^(nightly/(ts|driver|extract)/|step/|$nightly)"
+    # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
+    # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
+    # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
+    [interop]="^(LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi ts)
+modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches. The
 # driver's lanes build xtask, a member of the stable workspace, before their nightly commands.
 stable_modules=' package release vango ir c cpp swift go step xtask driver '
-nightly_modules=' driver ffi ts '
+nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
@@ -220,12 +225,12 @@ else
         }
         stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango|xtask)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi and ts build the driver front end, without rust2-lite beside it.
+        # ffi, interop, and ts build the driver front end, without rust2-lite beside it.
         front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
-            if [[ "$module" == ffi || "$module" == ts ]]; then
+            if [[ "$module" == ffi || "$module" == interop || "$module" == ts ]]; then
                 ours=$front
             fi
             if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
@@ -240,6 +245,16 @@ fi
 if [[ -n "$query" ]]; then
     printf '%s\n' "${selected[@]}"
     exit
+fi
+
+# interop's test is one of ts's own, so ts runs it within its suite whenever both are selected,
+# rather than in a second build after it.
+ts_flate=''
+if [[ " ${selected[*]} " == *" interop "* && " ${selected[*]} " == *" ts "* ]]; then
+    ts_flate=1
+    kept=()
+    for module in "${selected[@]}"; do [[ "$module" == interop ]] || kept+=("$module"); done
+    selected=("${kept[@]}")
 fi
 
 # What a step, lane, or test needs that a host may lack, declared beside it as `needs ITEM NEED
@@ -317,6 +332,7 @@ test_sh() {
     "$python" -I sh/check-mise.test.py
     "$python" -I sh/frozen.test.py
     "$python" -I sh/promotion.test.py
+    "$python" -I bench/build/vango-parity.test.py
 }
 # A stable workspace's package's tests, enforcing clippy from the same compile.
 stable_test() { CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo nextest run --locked "$@"; }
@@ -376,10 +392,15 @@ needs test_ffi:corpus::runtime_names_swift swiftc
 # The android.jar the Kotlin binding compiles against, which mise.windows.toml lacks.
 needs test_ffi:api_kotlin_android_classes env=ANDROID_JAR
 test_ffi() { just ffi test; }
+# ts's one test that builds rust2-ffi, which interop runs alone, building only its test binary and,
+# through ts's recipe, only its native fixture. ts's suite leaves it out unless interop is selected
+# too, so `--only=ts` skips it: run `--only=interop,ts` for all of ts.
+flate="binary(fixtures) & test(=flate)"
+test_interop() { just ts test --test fixtures -- --exact flate; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq
-    just ts test
+    if [[ -n "$ts_flate" ]]; then just ts test; else just ts test -E "not ($flate)"; fi
 }
 
 # Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are

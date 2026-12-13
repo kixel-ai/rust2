@@ -11,6 +11,8 @@ locked = true
 [env]
 # sh/dispatch.sh's sign that it runs inside these pins.
 RUST2_TOOLS = "mise"
+# The flake's dev shells' debuginfo-free dev and test builds.
+CARGO_PROFILE_DEV_DEBUG = "false"
 # The inputs the dev shells pass outside PATH.
 KOTLINX_COROUTINES = { value = "{{ tools['http:kotlinx-coroutines'].path }}/kotlinx-coroutines-core-jvm-{{ tools['http:kotlinx-coroutines'].version }}.jar", tools = true }
 XZ_JAVA = { value = "{{ tools['http:xz-java'].path }}/xz-{{ tools['http:xz-java'].version }}.jar", tools = true }
@@ -27,7 +29,7 @@ RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools 
 "aqua:casey/just" = "1.59.0"
 "aqua:jqlang/jq" = "1.8.2"
 "aqua:cli/cli" = "2.105.0"
-"github:kixel-ai/quest" = "0.39.11"
+"github:kixel-ai/quest" = "0.39.13"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.149"
 "github:Boshen/cargo-shear" = "1.14.1"
 "github:DevinR528/cargo-sort" = "2.1.5"

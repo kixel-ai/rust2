@@ -45,6 +45,7 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 					.args(&invocation.args)
 					.envs(&invocation.env)
 					.current_dir(&invocation.cwd);
+				command.env_remove("VANGO_SUMMARY_DIR");
 				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
 				command.status()?
 			}
@@ -55,17 +56,36 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 					.find(|l| l.unit == root)
 					.context("the test has no executable")?;
 				let exe = &launch.executable;
-				eprintln!("     Running {} ({})", unit.target.src_path.display(), exe.display());
 				let package = session.workspace.package(&unit.package);
+				// Cargo's header: the path under the package, and `unittests` for a target that is not
+				// itself a test or bench file. `bench/build/vango-parity.py` compares these lines.
+				let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
+				let src = &unit.target.src_path;
+				let kind = if unit
+					.target
+					.kind
+					.iter()
+					.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
+				{
+					""
+				} else {
+					"unittests "
+				};
+				eprintln!(
+					"     Running {kind}{} ({})",
+					src.strip_prefix(package_dir).unwrap_or(src).display(),
+					exe.display()
+				);
 				let deps = views(session, outputs, unit);
 				let mut command = Command::new(exe);
 				command
 					.args(args)
 					.envs(rustc::runtime_env(session, package, unit, &deps)?)
-					.current_dir(package.manifest_path.parent().context("manifest has no directory")?);
+					.current_dir(package_dir);
 				if let Some(id) = &launch.test_id {
 					command.env(link::TEST_ID, id);
 				}
+				command.env_remove("VANGO_SUMMARY_DIR");
 				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
 				command.status().with_context(|| format!("running {}", exe.display()))?
 			}
