@@ -250,20 +250,14 @@ impl Plan {
 
 	fn gnu(args: &[String]) -> Self {
 		let source = |arg: &String| {
-			!arg.starts_with('-')
+			!arg.starts_with(['-', '@'])
 				&& Path::new(arg)
 					.extension()
 					.and_then(|ext| ext.to_str())
 					.is_some_and(|ext| SOURCES.contains(&ext))
 		};
-		// Verbose mode still compiles extensionless inputs, stdin and response files.
-		if args.iter().all(|arg| arg.starts_with('-') && arg != "-")
-			&& args
-				.iter()
-				.any(|arg| QUERIES.contains(&arg.as_str()) || arg.starts_with("-print-"))
-		{
-			return Self::Probe;
-		}
+		let mut query = false;
+		let mut unsupported = None;
 		let mut compile = false;
 		let mut preprocess = false;
 		let mut debug = false;
@@ -274,6 +268,7 @@ impl Plan {
 			if let Some(flag) = VALUED.iter().find(|flag| arg.starts_with(*flag)) {
 				let value = match &arg[flag.len()..] {
 					"" => match args.next() {
+						Some(value) if value.starts_with('@') => return Self::Unsupported(format!("argument {value}")),
 						Some(value) => value.as_str(),
 						None => return Self::Unsupported(format!("{flag} needs a value")),
 					},
@@ -281,6 +276,12 @@ impl Plan {
 				};
 				if *flag == "-o" {
 					output = Some(value.to_owned());
+				}
+			} else if QUERIES.contains(&arg.as_str()) || arg.starts_with("-print-") {
+				query = true;
+				// Only verbose mode can accompany a supported compile.
+				if !PLAIN.contains(&arg.as_str()) {
+					unsupported = Some(arg);
 				}
 			} else if arg == "-E" {
 				preprocess = true;
@@ -294,11 +295,19 @@ impl Plan {
 				if arg.starts_with("-g") && !arg.starts_with("-gz") {
 					debug = arg != "-g0";
 				}
+			} else if arg.starts_with('-') && arg != "-" && arg != "--" {
+				unsupported = Some(arg);
 			} else if source(arg) {
 				sources.push(arg.clone());
 			} else {
 				return Self::Unsupported(format!("argument {arg}"));
 			}
+		}
+		if query && sources.is_empty() {
+			return Self::Probe;
+		}
+		if let Some(arg) = unsupported {
+			return Self::Unsupported(format!("argument {arg}"));
 		}
 		Self::single(
 			preprocess,
