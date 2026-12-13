@@ -12,6 +12,8 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`, tightened in PR review
 - ✅ Name the purity and no-panic verifier `rust-pure` (`nightly/driver/pure/`, crate/binary `rust2-pure`, `cfg(rust_pure)`, `rust_pure::pure` / `rust_pure::impure`) rather than overloading `rust2-lite` (which stays the compile-CPU linter).
 - ✅ Focus on **pure crates** decided by leaf foreign `extern` imports and `asm!` (refusing all reachable OS syscalls, clocks/timers, OS RNG including `HashMap`/`RandomState`, fs, net, env, threads, and unallowed `extern`/`asm!`, while allowing pure computation, heap allocation via `alloc`, pure `core::arch` SIMD intrinsics, and explicitly annotated pure crypto `naked_asm!` / `asm!` boundaries for `rind`), supporting both crate-wide checking (`rust2-pure -- -p <crate>`) and item-level opt-in (`#[cfg_attr(rust_pure, rust_pure::pure)]`) plus scoped escape hatches (`#[cfg_attr(rust_pure, allow(rust_pure::impure, reason = "..."))]`) (rejected: a fragile `std` path denylist; exempting `HashMap`/`RandomState`; crate-wide only without item-level attributes).
 
+- ✅ [Stop purity at the panic runtime](https://github.com/kixel-ai/rust2/pull/1744#issuecomment-7675412914). Check argument evaluation and explicit I/O before panic. Exclude panic handling (the `panic_fmt` handoff to `panic_impl`, the standard handler and user hooks), so `Vec::with_capacity` passes even when capacity overflow is possible. Rejecting panic paths belongs to [no-panic](/quest/m1/rust-pure/no-panic.md).
+
 Implementation:
 - **Driver and CLI (`nightly/driver/pure/`):**
   - Mirror `nightly/driver/lite/`'s Cargo-wrapper UX (`just driver pure -- -p <pkg>`, `nix run github:kixel-ai/rust2#pure`), building workspace dependencies against `rust2-driver`'s MIR sysroot (`-Zalways-encode-mir`) in `target/rust2-pure` so `std`/`core`/`alloc` and dependency bodies are inspectable.
@@ -30,6 +32,6 @@ Implementation:
 
 ## Waiting
 
-- Maintainer: Should purity stop at Rust's panic runtime? On the pinned nightly, `Vec::with_capacity` can reach `alloc::raw_vec::capacity_overflow`, then `core::panicking::panic_fmt` calls the foreign `panic_impl` lang item. The standard handler can write to stderr or invoke a user hook. The quest requires both passing Vec and refusing every reachable foreign I/O path.
-  - Stop at the panic runtime (Recommended) - Check argument evaluation and explicit I/O before the panic, exclude panic handling and hooks from the purity guarantee, and leave rejecting panic paths to the separate no-panic quest.
-  - Include panic handling - Refuse Vec and other operations when their panic paths can reach I/O, narrowing the required passing cases to proven panic-free uses.
+- Maintainer: What should crate-wide purity guarantee for public generics whose callees depend on downstream types? With default features off, `moq_net::varint::decode_quic<R: bytes::Buf>` calls `R::chunk`. A downstream implementation can perform I/O. The shared walker needs a concrete instance, and the library alone cannot enumerate future callers.
+  - Refuse unresolved generic roots with a span (Recommended) - Keep the unconditional guarantee for every public root. Report the unresolved call in the moq-net run and check concrete uses from selected callers.
+  - Check generic bodies conditionally - Report caller-supplied operations as explicit purity obligations and check them at concrete call sites. This changes what a passing library check guarantees and requires analysis beyond the monomorphized walker.
