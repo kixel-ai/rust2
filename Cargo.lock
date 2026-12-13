@@ -1535,6 +1535,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-cpp"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
+name = "rust2-go"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-ir"
 version = "0.0.0"
 dependencies = [
@@ -1586,6 +1602,14 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rust2-swift"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]

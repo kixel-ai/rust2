@@ -1,0 +1,22 @@
+[package]
+name = "rust2-go"
+description = "Go bindings over the rust2-ffi C ABI"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kixel-ai/rust2"
+publish = false
+workspace = "../.."
+
+# No doc examples, which plain `cargo test` would otherwise run rustdoc over the library for.
+[lib]
+doctest = false
+
+[dependencies]
+rust2-c = { path = "../c" }
+rust2-ir = { path = "../ir" }
+
+# Its own lints rather than the stable workspace's, as nightly/'s rust2-ffi builds it by path.
+[lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"
