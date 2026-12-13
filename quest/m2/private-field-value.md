@@ -51,7 +51,7 @@ Decided 2026-12-12 (maintainer, on [#1133](https://github.com/kixel-ai/rust2/pul
 
 - ✅ A binding reads a field-copy method's private field in place only where
   `<prefix>_proven()` holds (rejected: always read in place).
-- ✅ TypeScript payload lending moves to [ts-bytes](/quest/m1/ffi-native-surfaces/ts-bytes.md),
+- ✅ TypeScript payload lending shipped in [kixel-ai/rust2#1722](https://github.com/kixel-ai/rust2/pull/1722),
   which makes every TypeScript `Bytes` a `std.Bytes`, record fields included.
 - ✅ The glue copies the bytes the `pub` fields leave as one untyped block and never names a
   private field's type. It asserts the struct's size and alignment, each `pub` field's offset

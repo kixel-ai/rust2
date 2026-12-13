@@ -80,7 +80,20 @@ lint:
 # Run the snapshot and differential tests, enforcing clippy from the same compile.
 [positional-arguments]
 test *args:
-    {{ own }}CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo nextest run --locked $packages "$@"
+    # Only narrow the known single-target runs. Leave arbitrary nextest expressions to nextest.
+    {{ own }}export CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }}; \
+        case "$*" in \
+            "--test metadata"|"--test runtime"|"--test launch") ;; \
+            *) \
+                case "$*" in \
+                    *" -- --exact codec_fuzz") export RUST2_TS_PREBUILD=codec ;; \
+                    *" -- --exact encoder") export RUST2_TS_PREBUILD=encoder ;; \
+                    *" -- --exact flate") export RUST2_TS_PREBUILD=flate ;; \
+                esac; \
+                cargo test --locked $packages --test fixtures -- --ignored --exact prebuild; \
+                export RUST2_TS_PREBUILT=1 ;; \
+        esac; \
+        cargo nextest run --locked $packages "$@"
 
 # Apply formatters without changing program behavior.
 fix:
