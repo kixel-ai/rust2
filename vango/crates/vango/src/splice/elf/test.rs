@@ -1,6 +1,19 @@
-//! The splice's instruction encodings, against what `as` and `ld` write.
+//! Splice file operations and instruction encodings.
 
 use super::{Field, Machine};
+
+#[test]
+fn copy_at_offsets() {
+	let file = tempfile::tempfile().unwrap();
+	super::write_all_at(&file, b"abcde", 0).unwrap();
+	let run = super::debug::Moved { from: 1, len: 2, to: 5 };
+	super::copy_within(&file, &run).unwrap();
+	let mut bytes = [0; 7];
+	super::read_exact_at(&file, &mut bytes, 0).unwrap();
+	assert_eq!(&bytes, b"abcdebc");
+	let error = super::read_exact_at(&file, &mut bytes, 1).unwrap_err();
+	assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
+}
 
 fn words(code: &[u8]) -> Vec<u32> {
 	code.chunks(4)
