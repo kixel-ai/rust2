@@ -29,7 +29,30 @@ fn flavors() {
 	));
 	assert!(matches!(
 		detect("link.exe", &[], "x86_64-pc-windows-msvc"),
-		Method::Unsupported(_)
+		Method::Coff { msvc: true }
 	));
+	assert_eq!(
+		detect("lld-link.exe", &[], "x86_64-pc-windows-msvc"),
+		Method::Coff { msvc: false }
+	);
+	assert_eq!(
+		detect("rust-lld", &["-flavor", "link"], "x86_64-pc-windows-msvc"),
+		Method::Coff { msvc: false }
+	);
 	assert!(matches!(detect("frobnicate", &[], LINUX), Method::Unsupported(_)));
+}
+
+#[test]
+fn coff_requires_a_complete_absolute_input_list() {
+	let root = env::temp_dir();
+	let object = root.join("a b.obj");
+	let lib = root.join("f.lib");
+	let text = format!("\"{}\"\r\n\"/defaultlib:{}\"\r\n", object.display(), lib.display());
+	assert_eq!(
+		coff_inputs(text.as_bytes()).unwrap(),
+		[object.to_str().unwrap(), lib.to_str().unwrap()]
+	);
+	assert!(coff_inputs(format!("{text}unexpected").as_bytes()).is_err());
+	assert!(coff_inputs(b"\"relative.lib\"").is_err());
+	assert!(coff_inputs(b"").is_err());
 }

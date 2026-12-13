@@ -44,6 +44,10 @@ pub enum Method {
 	},
 	/// wasm-ld has no depfile, but `--trace` prints each input on stdout.
 	Trace,
+	/// COFF linkers list resolved inputs, including libraries selected through /DEFAULTLIB.
+	Coff {
+		msvc: bool,
+	},
 	Unsupported(String),
 }
 
@@ -61,6 +65,7 @@ impl Method {
 		let apple = target.contains("-apple-");
 		let has = |flag: &str| args.iter().any(|arg| arg == flag);
 		match (flavor, stem) {
+			(Some("link"), _) => Self::Coff { msvc: false },
 			(Some("wasm"), _) => Self::Trace,
 			(Some("gnu" | "ld"), _) => Self::DepFile { driver: false },
 			(Some("darwin" | "ld64"), _) => Self::DependencyInfo { driver: false },
@@ -73,7 +78,8 @@ impl Method {
 			}
 			(None, "ld" | "ld.lld" | "ld.bfd" | "ld.mold" | "mold") => Self::DepFile { driver: false },
 			(None, "ld.gold") => Self::Unsupported("gold writes no depfile".into()),
-			(None, "link" | "lld-link") => Self::Unsupported("MSVC linkers are not supported yet".into()),
+			(None, "link") if target.ends_with("-msvc") => Self::Coff { msvc: true },
+			(None, "lld-link") => Self::Coff { msvc: false },
 			(None, stem) if driver(stem) => {
 				if has("-fuse-ld=gold") {
 					Self::Unsupported("gold writes no depfile".into())
@@ -145,6 +151,12 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 			command.args(["-Xlinker", "-dependency_info", "-Xlinker"]).arg(listed)
 		}
 		Method::DependencyInfo { driver: false } => command.arg("-dependency_info").arg(listed),
+		Method::Coff { msvc } => {
+			if *msvc {
+				command.arg("/VERBOSE:LIB").stdout(Stdio::piped());
+			}
+			command.arg(concat_os("/LINKREPROFULLPATHRSP:", listed))
+		}
 		Method::Trace => command.arg("--trace").stdout(Stdio::piped()),
 		Method::Unsupported(_) => &mut command,
 	};
@@ -187,6 +199,18 @@ fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf
 			depfile::Make::parse(&text).inputs
 		}
 		Method::DependencyInfo { .. } => depfile::dependency_info(&read(listing)?)?,
+		Method::Coff { msvc } => {
+			let mut paths = coff_inputs(&read(listing)?)?;
+			if msvc {
+				let verbose = String::from_utf8(traced).map_err(|_| "link.exe output is not UTF-8")?;
+				for line in verbose.lines() {
+					if let Some(path) = line.trim().strip_prefix("Searching ").and_then(|s| s.strip_suffix(':')) {
+						paths.push(path.to_owned());
+					}
+				}
+			}
+			paths
+		}
 		// An archive member prints as `archive(member)`.
 		Method::Trace => String::from_utf8(traced)
 			.map_err(|_| "the linker's trace is not UTF-8")?
@@ -201,6 +225,28 @@ fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf
 		Method::Unsupported(reason) => return Err(reason),
 	};
 	Ok(inputs.into_iter().map(PathBuf::from).collect())
+}
+
+/// Both link.exe and lld-link write one quoted absolute path per line. LLD retains the
+/// /defaultlib: prefix inside the quotes for libraries selected by directives in objects.
+fn coff_inputs(bytes: &[u8]) -> Result<Vec<String>, String> {
+	let text = std::str::from_utf8(bytes).map_err(|_| "COFF input report is not UTF-8")?;
+	let mut paths = Vec::new();
+	for line in text.trim_start_matches('\u{feff}').lines() {
+		let path = line
+			.strip_prefix('"')
+			.and_then(|s| s.strip_suffix('"'))
+			.ok_or("invalid COFF input record")?;
+		let path = path.strip_prefix("/defaultlib:").unwrap_or(path);
+		if !Path::new(path).is_absolute() || path.contains('"') {
+			return Err("invalid COFF input path".into());
+		}
+		paths.push(path.to_owned());
+	}
+	if paths.is_empty() {
+		return Err("empty COFF input report".into());
+	}
+	Ok(paths)
 }
 
 fn concat_os(prefix: &str, path: &std::ffi::OsStr) -> OsString {
