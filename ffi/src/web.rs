@@ -2696,12 +2696,13 @@ impl Gen<'_> {
 	/// [`Self::get`] of what Rust passes a call into JavaScript: bytes and text lent, which
 	/// it copies, and any other value given.
 	fn get_lent(&mut self, ty: &Type, p: &str) -> String {
-		match ty {
-			Type::Ref(_, inner) => self.get_lent(inner, p),
-			ty if Abi::is_buf(ty) => self.get(ty, p, false),
-			Type::Option(inner) if Abi::is_buf(inner) => self.get(ty, p, false),
-			ty => self.get(ty, p, true),
+		// The glue's view lends a buffer through every option, but gives other
+		// aggregates (including records with buffers) to the callback.
+		let mut leaf = ty;
+		while let Type::Option(inner) | Type::Ref(_, inner) = leaf {
+			leaf = inner;
 		}
+		self.get(ty, p, !Abi::is_buf(leaf))
 	}
 
 	/// Statements returning `e` of type `ty` from a call into JavaScript, as the C type `c`,

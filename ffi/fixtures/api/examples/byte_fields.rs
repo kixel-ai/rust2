@@ -13,7 +13,7 @@ fn main() {
 			vec![fields.clone()],
 			std::slice::from_ref(&fields),
 		);
-		let read = read_field(|bytes| bytes.len());
+		let read = read_field(|bytes, nested| bytes.len() + nested.flatten().unwrap().len());
 		let make = return_packet(std::future::ready(Packet {
 			seq: 1,
 			payload: fields.payload.clone(),

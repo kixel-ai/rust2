@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xb3aaaa5017b43766ULL)
+#define API_CONTRACT ((uint64_t)0x2f87f744b840e796ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -778,6 +778,10 @@ typedef struct api_option_non_zero_u64 {
 	bool some;
 	uint64_t value;
 } api_option_non_zero_u64;
+typedef struct api_option_option_bytes {
+	bool some;
+	std_buf value;
+} api_option_option_bytes;
 typedef struct api_option_option_string {
 	bool some;
 	std_buf value;
@@ -4223,7 +4227,7 @@ API_MUST_USE std_buf api_token_bytes(uint32_t id, uint32_t len);
 API_MUST_USE std_buf api_token_slice(uint32_t id, uint32_t len, uint32_t of);
 API_MUST_USE api_ByteFields api_byte_fields(bool full);
 size_t api_check_fields(api_ByteFields value, api_ByteFields borrowed, api_vec_ByteFields batch, api_vec_ByteFields slice);
-size_t api_read_field(size_t (*read)(void *data, std_buf), void *read_data);
+size_t api_read_field(size_t (*read)(void *data, std_buf, api_option_option_bytes), void *read_data);
 typedef struct api_return_packet_future api_return_packet_future;
 API_MUST_USE api_return_packet_future *api_return_packet(api_Packet_future make);
 API_MUST_USE std_poll api_return_packet_start(api_Packet_future make, size_t *out, api_return_packet_future **future);

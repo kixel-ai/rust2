@@ -1960,7 +1960,7 @@ public let WORD: Swift.UInt
 @inlinable public func tokenSlice(_ id: Swift.UInt32, _ len: Swift.UInt32, _ of: Swift.UInt32) -> Bytes
 @inlinable public func byteFields(_ full: Swift.Bool) -> ByteFields
 @inlinable public func checkFields(_ value: ByteFields, _ borrowed: ByteFields, _ batch: [ByteFields], _ slice: [ByteFields]) -> Swift.UInt
-@inlinable public func readField(_ read: @Sendable (Bytes) -> Swift.UInt) -> Swift.UInt
+@inlinable public func readField(_ read: @Sendable (Bytes, Option<Bytes>?) -> Swift.UInt) -> Swift.UInt
 @inlinable nonisolated(nonsending) public func returnPacket(_ make: @escaping @Sendable () async -> Packet) async throws -> Swift.UInt
 @inlinable public func nextPacket(_ packet: Packet) -> Packet
 @inlinable public func fingerprint(_ hex: Swift.String) throws -> ArrayU8x4

@@ -236,7 +236,7 @@ func PutNumber(value uint32, buf *p_std.Bytes)
 func QueuedHex(queued p_std.Bytes) p_std.Str
 func Quoted(ctx context.Context, future func(context.Context) p_std.Str) (p_std.Str, error)
 func Reach(start uint32, end uint32) uint32
-func ReadField(read func([]byte) uint) uint
+func ReadField(read func([]byte, *p_std.Option[p_std.Bytes]) uint) uint
 func ReadLen(reader p_std.Bytes) uint64
 func ReadingBump(reading **Reading)
 func ReadingDebug(n uint32) p_std.Str

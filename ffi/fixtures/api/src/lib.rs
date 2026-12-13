@@ -3796,9 +3796,9 @@ pub fn check_fields(value: ByteFields, borrowed: &ByteFields, batch: Vec<ByteFie
 	total
 }
 
-/// Rust lends the callback a buffer only during the call.
-pub fn read_field(read: impl FnOnce(Bytes) -> usize) -> usize {
-	read(Bytes::from_static(&FIELD))
+/// Rust lends both buffers only during the call, including the one inside two options.
+pub fn read_field(read: impl FnOnce(Bytes, Option<Option<Bytes>>) -> usize) -> usize {
+	read(Bytes::from_static(&FIELD), Some(Some(Bytes::copy_from_slice(&FIELD))))
 }
 
 /// Check the packet a foreign future gives Rust, after its producer has returned.

@@ -2025,7 +2025,7 @@ fun watch(gauge: api.Gauge, watch: (api.Gauge) -> kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("tokenSlice") fun tokenSlice(id: kotlin.UInt, len: kotlin.UInt, of: kotlin.UInt): rust2.std.Bytes
 fun byteFields(full: kotlin.Boolean): api.ByteFields
 @kotlin.jvm.JvmName("checkFields-kotlin") fun checkFields(value: api.ByteFields, borrowed: api.ByteFields, batch: kotlin.collections.List<api.ByteFields>, slice: kotlin.collections.List<api.ByteFields>): rust2.std.USize
-@kotlin.jvm.JvmName("readField-kotlin") fun readField(read: (rust2.std.Bytes) -> rust2.std.USize): rust2.std.USize
+@kotlin.jvm.JvmName("readField-kotlin") fun readField(read: (rust2.std.Bytes, rust2.std.Option<rust2.std.Bytes>?) -> rust2.std.USize): rust2.std.USize
 @kotlin.jvm.JvmName("returnPacket-kotlin") suspend fun returnPacket(make: suspend () -> api.Packet): rust2.std.USize
 fun nextPacket(packet: api.Packet): api.Packet
 @kotlin.jvm.Throws(StringException::class) fun fingerprint(hex: rust2.std.Str): ArrayU8x4

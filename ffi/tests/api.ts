@@ -1169,8 +1169,11 @@ async function byteFields(): Promise<void> {
 		closed(() => fields.payload.at(0), "Bytes", "spread shares the same owner");
 		closed(() => fields.payload.clone(), "Bytes", "a closed owner cannot be cloned");
 		check(independent.at(0) === 37 && std.bytesIsLent(independent) === full, "a clone keeps its own owner");
-		const read = api.readField((p) => {
+		let kept!: std.Bytes;
+		const read = api.readField((p, nested) => {
 			check(!std.bytesIsLent(p) && p.at(0) === 37, "a callback receives a copy");
+			if (nested === undefined || nested === std.None) throw new Error("missing nested bytes");
+			kept = nested.value;
 			// Exercise the callback return writer inside out(), where there is no frame
 			// for its holds. The shared extractor refuses a record as a synchronous callback result.
 			const dst = rt.alloc(24, 8); // Three words on either target.
@@ -1185,8 +1188,11 @@ async function byteFields(): Promise<void> {
 			check(api.dropped() === before, "the callback result keeps the original buffer");
 			close(rt.returnedBytes(dst));
 			check(api.dropped() === before + 1, "no callback hold survives the result");
-			return p.length;
+			return p.length + kept.length;
 		});
+		check(!std.bytesIsLent(kept), "a callback keeps a copy through nested options");
+		check(kept.slice().every((b) => b === 37), "nested bytes survive the callback");
+		close(kept);
 		const packet = await api.returnPacket(Promise.resolve().then(() => ({ seq: 1, payload: independent })));
 		print(`bytes ${total} ${read} ${packet}`);
 		close(independent);

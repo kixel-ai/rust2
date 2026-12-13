@@ -321,7 +321,7 @@ async function round(): Promise<Map<string, Span>> {
 	track[Symbol.dispose]();
 	track = createTrack(broadcast, "ready");
 	let subscriber = await subscribe(track);
-	let last: FrameFrame.FrameFrame | undefined;
+	let last: std.Bytes | undefined;
 	start = begin();
 	for (let g = 0; g < groups; g++) {
 		const value = frameAt(next(), frame);
@@ -329,12 +329,21 @@ async function round(): Promise<Map<string, Span>> {
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
 			if (f !== 0) ok(GroupProducer.writeFrame(group, value), "writeFrame");
-			last = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
+			last?.[Symbol.dispose]();
+			last = some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame").payload;
 		}
 		reader[Symbol.dispose]();
 		finish(group);
 	}
 	out.set("ready", end(start, "ready"));
+
+	// One byte from the payload already returned with the last frame.
+	start = begin();
+	for (let i = 0; i < n; i++) {
+		sink += last!.at(0)!;
+	}
+	out.set("payload-byte", end(start, "payload-byte"));
+	last![Symbol.dispose]();
 
 	// Each read's promise made before its frame is written, so its first poll pends, and the
 	// write's wake polls it again on a microtask.
@@ -350,11 +359,11 @@ async function round(): Promise<Map<string, Span>> {
 		const pending = GroupConsumer.readFrame(reader);
 		ok(FrameProducer.write(first, frame), "write");
 		const group = ok(FrameProducer.finish(first), "finish");
-		some(ok(await pending, "readFrame"), "readFrame");
+		some(ok(await pending, "readFrame"), "readFrame").payload[Symbol.dispose]();
 		for (let f = 1; f < frames; f++) {
 			const pending = GroupConsumer.readFrame(reader);
 			ok(GroupProducer.writeFrame(group, value), "writeFrame");
-			some(ok(await pending, "readFrame"), "readFrame");
+			some(ok(await pending, "readFrame"), "readFrame").payload[Symbol.dispose]();
 		}
 		reader[Symbol.dispose]();
 		finish(group);
@@ -388,7 +397,7 @@ async function round(): Promise<Map<string, Span>> {
 		const reader = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (let f = 0; f < frames; f++) {
 			permits.give();
-			some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame");
+			some(ok(await GroupConsumer.readFrame(reader), "readFrame"), "readFrame").payload[Symbol.dispose]();
 		}
 		reader[Symbol.dispose]();
 		permits.give();
@@ -399,13 +408,6 @@ async function round(): Promise<Map<string, Span>> {
 	track[Symbol.dispose]();
 
 	for (const size of sizes) out.set(`mbps:${size}`, await throughput(broadcast, size));
-
-	// One byte from the payload already returned with the last frame.
-	start = begin();
-	for (let i = 0; i < n; i++) {
-		sink += last!.payload.at(0)!;
-	}
-	out.set("payload-byte", end(start, "payload-byte"));
 
 	for (const size of payloads) out.set(`ready-read:${size}`, await readyRead(broadcast, size));
 	broadcast[Symbol.dispose]();
@@ -450,11 +452,11 @@ if (measured) {
 	n = groups * frames;
 	await round();
 } else {
-	// Start with no owners left over from the streaming workloads.
-	recordFields(true);
-	for (const [key, value] of recordFields(false)) console.log(`${key}\t${value.wall}\t${value.cpu}`);
 	await round();
 	for (const [key, value] of await round()) console.log(`${key}\t${value.wall}\t${value.cpu}`);
+	// Undisposed field results can exhaust the web lending budget for the rest of the run.
+	recordFields(true);
+	for (const [key, value] of recordFields(false)) console.log(`${key}\t${value.wall}\t${value.cpu}`);
 }
 // Read once, so no engine drops the loops as dead.
 if (sink === -1) console.log("");

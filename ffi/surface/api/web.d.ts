@@ -2690,6 +2690,7 @@ export declare function r_option_char(p: number, o: boolean): std.Char | undefin
 export declare function r_option_duration(p: number, o: boolean): std.Duration | undefined;
 export declare function r_option_i32(p: number, o: boolean): number | undefined;
 export declare function r_option_non_zero_u64(p: number, o: boolean): std.NonZero<std.u64> | undefined;
+export declare function r_option_option_bytes(p: number, o: boolean): std.Option<std.Bytes> | undefined;
 export declare function r_option_option_string(p: number, o: boolean): std.Option<std.Str> | undefined;
 export declare function r_option_option_vec_Cell(p: number, o: boolean): std.Option<Cell[]> | undefined;
 export declare function r_option_polar_Point(p: number, o: boolean): PolarPoint | undefined;
@@ -2796,7 +2797,7 @@ export declare function t11(f: (a0: number, a1: std.Str) => boolean, p0: number,
 export declare function t12(f: (a0: Local) => number, p0: number): number;
 export declare function t13(f: (a0: Local) => number, p0: number): number;
 export declare function t14(f: (a0: Gauge) => std.u64, p0: number): bigint;
-export declare function t15(f: (a0: std.Bytes) => number, p0: number): number;
+export declare function t15(f: (a0: std.Bytes, a1: std.Option<std.Bytes> | undefined) => number, p0: number, p1: number): number;
 export declare function t16(f: (a0: Cursor) => std.u64, p0: number): bigint;
 export declare function t17(f: (a0: Tally) => number, p0: number): number;
 export declare function t18(f: (a0: std.NonZero<number>) => number, p0: number): number;
@@ -3110,7 +3111,7 @@ export declare const imports: {
     api_web_i_fn_10: (data: number, p0: number, p1: number) => number;
     api_web_i_fn_11: (data: number, p0: number) => number;
     api_web_i_fn_12: (data: number, p0: number) => bigint;
-    api_web_i_fn_13: (data: number, p0: number) => number;
+    api_web_i_fn_13: (data: number, p0: number, p1: number) => number;
     api_web_i_fn_14: (data: number, p0: number) => bigint;
     api_web_i_fn_15: (data: number, p0: number) => number;
     api_web_i_fn_16: (data: number, p0: number) => number;
@@ -3457,7 +3458,7 @@ export declare function tokenBytes(id: number, len: number): std.Bytes;
 export declare function tokenSlice(id: number, len: number, of: number): std.Bytes;
 export declare function byteFields(full: boolean): ByteFields;
 export declare function checkFields(value: ByteFields, borrowed: ByteFields, batch: ByteFields[], slice: ByteFields[]): number;
-export declare function readField(read: (a0: std.Bytes) => number): number;
+export declare function readField(read: (a0: std.Bytes, a1: std.Option<std.Bytes> | undefined) => number): number;
 export declare function returnPacket(make: Promise<Packet>): std.Call<number>;
 export declare function nextPacket(packet: Packet): Packet;
 export declare function fingerprint(hex: std.Str): std.Result<Uint8Array, std.Str>;
