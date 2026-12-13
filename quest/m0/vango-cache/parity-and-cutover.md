@@ -1,4 +1,4 @@
-# [S] Benchmark vango-cache parity against mbx 2.0 and file fleet cutover issues
+# [S] Benchmark vango-cache parity against mbx 2.0 and file fleet cutover issue
 
 ## Goal
 
@@ -9,7 +9,7 @@ Non-goals: deploying `vangod` onto fleet hosts in `kixel-ai/dotfiles`, migrating
 ## Plan
 
 Decided 2026-12-10 (maintainer, `/quest-plan`):
-- ✅ Defer filing `kixel-ai/dotfiles` and `kixel-ai/swole` cutover issues until `vangod` + `vango-shim` passes parity benchmarks in `rust2` (rejected: filing cross-repo cutover issues upfront before parity is measured).
+- ✅ Defer filing `kixel-ai/dotfiles` and `kixel-ai/swole` cutover issues until `vangod` + `vango-shim` passes parity benchmarks in `rust2` (rejected: filing cross-repo cutover issues upfront before parity is measured). Note (2026-12-12): the `kixel-ai/swole` cache-cutover issue was subsequently dropped after [kixel-ai/swole#336](https://github.com/kixel-ai/swole/pull/336) deleted `swole`'s simulation cache.
 
 Implementation:
 - **Multi-OS parity and performance matrix (recorded in [bench/build/README.md](/bench/build/README.md)):**

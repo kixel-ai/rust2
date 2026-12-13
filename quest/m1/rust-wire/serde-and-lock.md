@@ -2,7 +2,7 @@
 
 ## Goal
 
-Build `rust2-wire` over [driver-unify](/quest/m1/driver-unify.md) and `rust2-extract` to extract stock Rust `serde` types with zero schema-macro annotations (`schemars`, `utoipa`), emit a canonical `wire.json` schema lockfile, and enforce directional backward-compatibility checks (`rust2-wire check`) covering `moq` wire structs (`hang` catalog, `moq-json`, `moq-auth`) and `moq.pro` API/webhook payload types.
+Build `rust2-wire` over `rust2-driver` / `rust2-driver-launch` and `rust2-extract` to extract stock Rust `serde` types with zero schema-macro annotations (`schemars`, `utoipa`), emit a canonical `wire.json` schema lockfile, and enforce directional backward-compatibility checks (`rust2-wire check`) covering `moq` wire structs (`hang` catalog, `moq-json`, `moq-auth`) and `moq.pro` API/webhook payload types.
 
 Non-goals: `axum::Router` route extraction and OpenAPI 3.1 emission (split to [axum-openapi](/quest/m1/rust-wire/axum-openapi.md) while `moq.pro` decouples runtime RBAC/audit from `utoipa`), TypeScript client generation (deferred to [rust-wire-ts-client](/quest/m2/rust-wire-ts-client.md)), guessing schemas for opaque manual `Serialize`/`Deserialize` impls (refuse with a source span), or external schema config files.
 
@@ -24,11 +24,8 @@ Implementation:
   - Differential test suite: serialize/deserialize Rust fixture values with `serde_json` and validate every payload against the extracted wire schema (covering tag/rename/flatten/optional/null/newtype semantics), plus negative compile-fail tests proving unsupported constructs error with source spans and compatibility tests proving directional enum/field breaks fail `rust2-wire check`.
   - Dogfood on `moq`'s `hang` catalog, `moq-json`, and `moq-auth` wire structs plus `moq.pro`'s JSON/webhook payload structs.
 
-## Required
-
-- [Unify rustc_private driver plumbing and shared MIR reachability walker](/quest/m1/driver-unify.md) - provides shared `rust2-driver-launch` / sysroot / Cargo-wrapper plumbing before adding new drivers
-
 ## Related
 
+- [Unify rustc_private driver plumbing and shared MIR reachability walker](/quest/m1/driver-unify.md) - shared driver launch/sysroot plumbing (`rust2-wire` does not need the MIR reachability walker and builds directly on `rust2-driver` / `rust2-driver-launch`)
 - [Extract axum routes to OpenAPI 3.1 with differential parity](/quest/m1/rust-wire/axum-openapi.md) - builds HTTP route extraction and OpenAPI 3.1 emission on this wire IR
 - [Generate TypeScript types and typed fetch client from rust-wire](/quest/m2/rust-wire-ts-client.md) - post-v1 TS backend over this wire IR

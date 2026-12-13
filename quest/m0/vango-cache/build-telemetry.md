@@ -13,7 +13,7 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`):
 
 Implementation:
 - **Per-build outcome accounting (`vango` and `vango-shim`):**
-  - Replace collapsed `Option` lookup returns (e.g., `vango/crates/vango/src/cache.rs:76-108`) with a typed outcome enum so every action records one final disposition once: `local_hit`, `remote_hit`, `compiled` (with coarse miss reason: `no_observation`, `input_mismatch`, `busy`, `corrupt`, `disabled`), `bypassed`, or `failed`, plus an `incomplete` flag when coverage was partial (daemon unreachable, untraced fallback, or skipped wrapper actions).
+  - Replace collapsed `Option` lookup returns (e.g., `vango/crates/vango/src/cache.rs:76-108`) with a typed outcome enum so every action records one final disposition once: `local_hit`, `remote_hit`, `compiled` (with coarse miss reason: `no_observation`, `input_mismatch`, `result_unavailable` when an observation matched but the action or an S3 blob was gone/expired, `busy`, `corrupt`, or `disabled`), `bypassed`, or `failed`, plus an `incomplete` flag when coverage was partial (daemon unreachable, untraced fallback, or skipped wrapper actions).
   - Never double-count a remote fetch that is immediately consumed locally or multi-namespace probes within one `vango-shim` lookup.
   - Emit a compact JSON build summary when opted in (e.g. via an env/CLI path written atomically at build end, or NDJSON per invocation for Cargo-driven `vango-shim` builds keyed by a caller-supplied attempt ID), containing counts and coarse categories only—never file paths, CLI arguments, env values, or other builds' data. Missing or unwritable collector destinations must never fail or block a build.
 - **Reset-aware `vangod` host counters:**
