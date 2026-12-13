@@ -53,7 +53,7 @@ pub fn main() -> ExitCode {
 			rustc_driver::compiler_entrypoint(&args, &mut rustc_driver::TimePassesCallbacks::default())
 		});
 	}
-	let result = if rustc::wrapped(&args) {
+	let result = if let Some(rustc::Invocation::Wrapper) = rustc::Invocation::detect(&args) {
 		capture(&args[1..])
 	} else {
 		cli(&args[1..])
