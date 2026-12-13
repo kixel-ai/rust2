@@ -4,6 +4,11 @@ use std::fmt::Debug;
 
 /// Each type compiles it again.
 pub fn encode<T: Debug>(value: T) -> String {
+	render(value)
+}
+
+/// Private, so no lint reaches it, though each type compiles it again too.
+fn render<T: Debug>(value: T) -> String {
 	format!("{value:?}")
 }
 

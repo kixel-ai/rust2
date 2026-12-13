@@ -36,9 +36,9 @@ A trait impl's methods answer to their trait, so only the trait's own declaratio
 `--profile` lints nothing.
 It reports what the selected crates monomorphize, as rustc collects it for their codegen, so a cut targets what costs the most:
 
-- profiled crates, by MIR statements, with those of generic and async code apart;
+- profiled crates (a binary as `<name> (bin)`), by MIR statements, with those of generic and async code apart;
 - the crates defining that generic and async code, such as `tokio` or `serde`;
-- the top generic functions (drop glue and other shims included) and async state machines, each with its MIR statements over every instance (a proxy for the LLVM IR it emits and the CPU optimizing it costs), instances, largest state in bytes for an async body, definition as `file:line:col`, the crates instantiating it, its call sites in them, and, where one applies, the `rust_lite` lint whose fix removes the cost: `generic_boundary` or `unboxed_async_boundary` for a workspace function another profiled crate instantiates, and `unboxed_spawn` for tokio's task machinery.
+- the top generic functions (drop glue and other shims included) and async state machines, each with its MIR statements over every instance (a proxy for the LLVM IR it emits and the CPU optimizing it costs), instances, largest state in bytes for an async body, definition as `file:line:col`, the crates instantiating it, its call sites in them, and, where one applies, the `rust_lite` lint whose fix removes the cost: `generic_boundary` or `unboxed_async_boundary` for a `pub` workspace function, or one whose async body it is, that another crate, such as its package's binary, instantiates, and `unboxed_spawn` for tokio's task machinery.
 
 `--json` prints every row instead, for scripts and `bench/build`.
 Cargo replays a fresh crate's profile, as it does lint reports.

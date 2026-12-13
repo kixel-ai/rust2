@@ -63,7 +63,7 @@ fn ranks_instantiations() {
 		.iter()
 		.map(|t| (t["crate"].clone(), t["instances"].clone()))
 		.collect();
-	assert_eq!(by, [("app".into(), 4.into())]);
+	assert_eq!(by, [("app (bin)".into(), 4.into())]);
 	let sites: Vec<_> = encode["sites"]
 		.as_array()
 		.unwrap()
@@ -87,6 +87,10 @@ fn ranks_instantiations() {
 		"four instances of one body"
 	);
 
+	let render = function(&report, "codec::render");
+	assert_eq!(render["instances"], 4);
+	assert!(render.get("hint").is_none(), "{render:#}");
+
 	let fetch = function(&report, "codec::fetch::{closure#0}");
 	assert_eq!(fetch["kind"], "async");
 	assert_eq!(fetch["instances"], 2);
@@ -107,7 +111,7 @@ fn ranks_instantiations() {
 		.iter()
 		.map(|c| c["name"].as_str().unwrap())
 		.collect();
-	assert_eq!(crates, ["app", "codec"]);
+	assert_eq!(crates, ["app (bin)", "codec"]);
 }
 
 /// The binary's instances are those rustc itself prints as it codegens the crate, a build
@@ -119,7 +123,7 @@ fn matches_rustc_mono_items() {
 		.as_array()
 		.unwrap()
 		.iter()
-		.find(|c| c["name"] == "app")
+		.find(|c| c["name"] == "app (bin)")
 		.unwrap();
 
 	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));

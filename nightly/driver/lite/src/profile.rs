@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
+use std::path::Path;
 
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
@@ -13,6 +14,7 @@ use rustc_middle::mir::TerminatorKind;
 use rustc_middle::mono::MonoItem;
 use rustc_middle::ty::{self, Instance, InstanceKind, ShimKind, TyCtxt, TypingEnv};
 use rustc_span::Span;
+use rustc_structures::CrateType;
 use serde::{Deserialize, Serialize};
 
 /// What a profiled crate's note starts with, before its JSON.
@@ -24,7 +26,7 @@ const TOP: usize = 20;
 /// One crate's monomorphized items, grouped by the function each instantiates.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Crate {
-	/// The crate's name.
+	/// The crate's name, with ` (bin)` for an executable, apart from its package's library.
 	pub(crate) name: String,
 	pub(crate) items: Vec<Item>,
 	/// The crate's own calls of a generic function, by where they are.
@@ -43,6 +45,10 @@ pub(crate) struct Item {
 	pub(crate) kind: Kind,
 	/// Whether each use with new type or const arguments compiles it again.
 	pub(crate) generic: bool,
+	/// Whether the crate compiling it defines it.
+	pub(crate) local: bool,
+	/// Whether it, or the function whose body holds it, is `pub`.
+	pub(crate) public: bool,
 	pub(crate) instances: u64,
 	/// MIR basic blocks, summed over the instances.
 	pub(crate) blocks: u64,
@@ -119,6 +125,9 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 				None => Kind::Fn,
 			},
 			generic: generic(tcx, instance.def),
+			local: def_id.is_local(),
+			public: matches!(instance.def, InstanceKind::Item(_))
+				&& tcx.visibility(tcx.typeck_root_def_id(def_id)).is_public(),
 			instances: 0,
 			blocks: 0,
 			statements: 0,
@@ -173,8 +182,12 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 		})
 		.collect();
 	sites.sort_by(|a, b| (&a.callee, &a.span).cmp(&(&b.callee, &b.span)));
+	let bin = match tcx.crate_types().contains(&CrateType::Executable) {
+		true => " (bin)",
+		false => "",
+	};
 	Crate {
-		name: tcx.crate_name(LOCAL_CRATE).to_string(),
+		name: format!("{}{bin}", tcx.crate_name(LOCAL_CRATE)),
 		items,
 		sites,
 	}
@@ -260,11 +273,16 @@ pub(crate) struct Function {
 	/// The `rust_lite` lint whose fix removes the cost, where one applies.
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub(crate) hint: Option<&'static str>,
+	/// Whether a crate other than its own compiles it.
+	#[serde(skip)]
+	crosses: bool,
+	/// Whether it, or the function whose body holds it, is `pub`.
+	#[serde(skip)]
+	public: bool,
 }
 
 impl Report {
 	pub(crate) fn new(crates: &[Crate]) -> Self {
-		let profiled: HashSet<&str> = crates.iter().map(|c| c.name.as_str()).collect();
 		let mut totals = Vec::new();
 		let mut defining: BTreeMap<&str, Total> = BTreeMap::new();
 		let mut functions: BTreeMap<(&str, &str, &str), Function> = BTreeMap::new();
@@ -308,7 +326,10 @@ impl Report {
 						instantiated_by: Vec::new(),
 						sites: Vec::new(),
 						hint: None,
+						crosses: false,
+						public: item.public,
 					});
+				function.crosses |= !item.local;
 				function.instances += item.instances;
 				function.blocks += item.blocks;
 				function.statements += item.statements;
@@ -345,7 +366,7 @@ impl Report {
 			function
 				.sites
 				.sort_by(|a, b| b.instances.cmp(&a.instances).then(a.span.cmp(&b.span)));
-			function.hint = hint(function, &profiled);
+			function.hint = hint(function);
 		}
 		functions.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.path.cmp(&b.path)));
 		totals.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.name.cmp(&b.name)));
@@ -416,13 +437,15 @@ fn function(out: &mut String, f: &Function, state_bytes: Option<u64>) {
 	}
 }
 
-/// The lint whose fix removes `f`'s cost: a workspace function another profiled crate
-/// instantiates is a boundary, as is tokio's task machinery.
-fn hint(f: &Function, profiled: &HashSet<&str>) -> Option<&'static str> {
+/// The lint whose fix removes `f`'s cost: a `pub` workspace function another crate
+/// instantiates is a boundary, as is tokio's task machinery. Rustc names a workspace crate's source by a
+/// path relative to the workspace, and a dependency's or the sysroot's by an absolute one.
+fn hint(f: &Function) -> Option<&'static str> {
 	if f.krate == "tokio" && (f.path.contains("::task::") || f.path.contains("spawn")) {
 		return Some("unboxed_spawn");
 	}
-	let crosses = profiled.contains(f.krate.as_str()) && f.instantiated_by.iter().any(|t| t.krate != f.krate);
+	let workspace = Path::new(f.span.rsplitn(3, ':').last().unwrap_or_default()).is_relative();
+	let crosses = f.crosses && f.public && workspace;
 	match (crosses, f.kind) {
 		(false, _) => None,
 		(true, Kind::Async { .. }) => Some("unboxed_async_boundary"),
