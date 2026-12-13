@@ -44,7 +44,7 @@ pub const CONNECTIONS_PER_SOCKET: usize = 32;
 const CLAIMS_PER_SOCKET: usize = 256;
 /// Uploads each socket streams at once, apart from its connections, so lookups never wait for uploads
 /// to be accepted. One past the cap is refused `Busy`, as a claim is.
-const UPLOADS_PER_SOCKET: usize = 32;
+const UPLOADS_PER_SOCKET: usize = 256;
 /// Buffer permits per socket. A request over `SMALL`, a lookup, an input set, or an output read takes one
 /// before the daemon reads or fetches its data, which is at most about two copies of a 1 MiB message, and
 /// releases it once sent.

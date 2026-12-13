@@ -37,6 +37,12 @@ while (($#)); do
     esac
 done
 if [[ -n $pairs ]] && ! [[ -r /proc/self/stat ]]; then usage; fi
+# Counting a process's kernel instructions, where tracing spends most of its cost, needs a paranoia level
+# of at most 1, short of which perf would count user instructions alone.
+if [[ -n $pairs ]] && (($(</proc/sys/kernel/perf_event_paranoid) > 1)); then
+    echo "--pairs counts kernel instructions, which needs kernel.perf_event_paranoid <= 1" >&2
+    exit 2
+fi
 if { ((${#jobs[@]})) || [[ $memos == empty ]]; } && [[ -z $pairs ]]; then usage; fi
 # Detached uploads outlive Cargo, so only a cgroup of each leg's own counts their CPU. A delegated scope
 # lets this script make one per leg.
@@ -85,7 +91,8 @@ cpu() {
 
 # Usage: instructions <perf stat -x, output>, printing its retired instructions in billions. A hybrid CPU
 # reports one line per core type, such as `cpu_core/instructions/`, and a type that ran nothing says
-# `<not counted>`.
+# `<not counted>`. Each counts only while the process runs on its type, so perf's default scaling by
+# enabled time would count work twice; the counts are unscaled.
 instructions() {
     awk -F, '$3 ~ /instructions/ && $1 ~ /^[0-9]+$/ { sum += $1; n++ } END { if (!n) exit 1; printf "%.3f\n", sum / 1e9 }' "$1" ||
         { echo "no instruction count in $1" >&2 && exit 1; }
@@ -93,12 +100,12 @@ instructions() {
 
 start_daemon() {
     local count=()
-    if [[ -n $pairs ]]; then count=(perf stat -x "," -e instructions -o "$scratch/daemon.perf" --); fi
+    if [[ -n $pairs ]]; then count=(perf stat --no-scale -x "," -e instructions -o "$scratch/daemon.perf" --); fi
     coproc daemon {
         join daemon
         exec "${count[@]}" "$release/vangod" --socket "$scratch/run/vango.sock" serve --directory "$store/store"
     }
-    trap 'stop_daemon; rm -rf "$store"' EXIT
+    trap 'stop_daemon || true; rm -rf "$store"' EXIT
     read -r ready <&"${daemon[0]}"
     [[ $ready == ready ]]
 }
@@ -106,7 +113,8 @@ start_daemon() {
 # Stop the daemon, under perf the child perf runs, since perf killed itself would report nothing.
 stop_daemon() {
     # shellcheck disable=SC2154 # coproc sets daemon_PID.
-    local pid=$daemon_PID target=$daemon_PID
+    local pid=${daemon_PID:-} target=${daemon_PID:-}
+    [[ -n $pid ]] || return 0
     # The file holds no newline, which read reports as end of input.
     if [[ -n $pairs ]]; then read -r target _ <"/proc/$pid/task/$pid/children" || [[ -n $target ]]; fi
     kill "$target"
@@ -138,8 +146,8 @@ build() {
     if [[ -n $pairs ]]; then
         # Counters follow every process the leg forks, the shim's detached uploads included.
         # shellcheck disable=SC2016 # The inner shell expands its own arguments.
-        perf stat -x "," -e instructions -o "$scratch/build.perf" -- \
-            "$BASH" -c "$(declare -f leg)"'; leg "$@"' leg "$cgroup/build" "$scratch/wall" "$release/vangod" "$socket" "${command[@]}" 3>&2
+        perf stat --no-scale -x "," -e instructions -o "$scratch/build.perf" -- \
+            "$BASH" -ec "$(declare -f leg)"'; leg "$@"' leg "$cgroup/build" "$scratch/wall" "$release/vangod" "$socket" "${command[@]}" 3>&2
     else
         leg "" "$scratch/wall" "$release/vangod" "$socket" "${command[@]}" 3>&2
     fi

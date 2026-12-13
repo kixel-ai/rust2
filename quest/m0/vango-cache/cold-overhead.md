@@ -3,7 +3,7 @@
 ## Goal
 
 On a quiet Linux host, a cold `vango-shim` build's median wall time is at most 1.05× uncached Cargo's, with a tight spread, over alternating pairs from [the shim benchmark](/bench/build/vango-shim.sh) `--pairs`.
-The benchmark reports each leg's Cargo wall time, drain time, total CPU time, and retired instructions, the last two including detached work and the daemon's.
+Bound the overhead in total CPU time and retired instructions across the whole build, including detached work: the benchmark reports each leg's Cargo wall time, drain time, CPU time, and retired instructions, the last two including detached work and the daemon's.
 
 ## Plan
 

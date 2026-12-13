@@ -22,7 +22,7 @@ mod windows;
 const EVICTION_BATCH: u64 = 64;
 /// Log pages after which a checkpoint copies them into the database, SQLite's own default.
 const CHECKPOINT_PAGES: std::ffi::c_int = 1000;
-/// How long a truncating checkpoint, and a commit behind one, waits for the other connection.
+/// How long a truncating checkpoint waits for the other connection.
 const CHECKPOINT_WAIT: Duration = Duration::from_secs(30);
 const MARKER: &str = ".vango-cache-v1";
 /// The staged copy of a commit's validated action record, beside its numbered outputs.
@@ -147,6 +147,8 @@ impl Store {
 			"PRAGMA auto_vacuum=INCREMENTAL;
 			 PRAGMA journal_mode=WAL;
 			 PRAGMA synchronous=NORMAL;
+			 -- Commits that outpace a checkpoint grow the log past its usual size, which a restart trims back.
+			 PRAGMA journal_size_limit=16777216;
 			 PRAGMA cache_size=-8192;
 			 PRAGMA temp_store=FILE;
 			 PRAGMA mmap_size=0;
@@ -195,8 +197,6 @@ impl Store {
 		// own connection rather than in the commit that fills the log, which holds the index lock that every
 		// lookup waits for. This hook replaces SQLite's own checkpoint after a commit.
 		let checkpoint = checkpointer(&index)?;
-		// A collection's truncating checkpoint holds the writer lock, which a commit waits out.
-		db.busy_timeout(CHECKPOINT_WAIT)?;
 		let due = checkpoint.clone();
 		db.wal_hook(Some(move |_: &mut rusqlite::hooks::Wal, pages| {
 			if pages >= CHECKPOINT_PAGES {
@@ -721,7 +721,9 @@ impl Store {
 			while pages.next()?.is_some() {}
 		}
 		// Only one connection checkpoints at a time, and SQLite skips a checkpoint that finds another running
-		// rather than waiting, so the checkpointer runs this one too.
+		// rather than waiting, so the checkpointer runs this one too. It holds SQLite's writer lock, which a
+		// transaction that has read gets no busy wait for, so the index lock keeps this connection out.
+		let _state = self.state();
 		let (reply, done) = std::sync::mpsc::sync_channel(1);
 		self.checkpoint
 			.send(Checkpoint::Truncate(reply))
