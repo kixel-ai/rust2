@@ -623,7 +623,7 @@ class LaneTests(unittest.TestCase):
         # ts's suite leaves out the flate test that interop runs alone, but for when both run.
         self.write("bin/just", '#!/usr/bin/env bash\necho "$*"\n')
         for only, expected in (
-            ("interop", ["[interop] ts test -E binary(fixtures) & test(=flate)"]),
+            ("interop", ["[interop] ts test --test fixtures -E binary(fixtures) & test(=flate)"]),
             ("ts", ["[ts] ts moq", "[ts] ts test -E not (binary(fixtures) & test(=flate))"]),
             ("interop,ts", ["[ts] ts moq", "[ts] ts test"]),
         ):

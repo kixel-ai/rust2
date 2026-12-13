@@ -4,7 +4,8 @@
 # --all runs every module, and --only=MODULE,... the named ones, as sh/coverage.py runs
 # one module at a time. --paths takes the changed paths on stdin, one per line, each a
 # modification or, led by `A` or `D` and a tab, an addition or deletion, as sh/coverage.py
-# asks of one path. --query prints the selected modules instead.
+# asks of one path. --query prints the selected modules instead, interop beside ts though a run
+# folds it into ts's suite.
 # A step, lane, or test the host can't run, as its `needs` declares, is refused rather than run:
 # the run's last lines name each with its reason, and a run whose only shortfall is refusals
 # exits 3, which no failure does. `refused LANE` prints the tests LANE's recipe leaves out here,
@@ -99,7 +100,7 @@ declare -A scope=(
     [step]="^(step/|$stable)"
     # xtask's own lint and unit tests, on the stable workspace.
     [xtask]="^(xtask/|$stable)"
-    # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
+    # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
     [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
@@ -383,9 +384,10 @@ needs test_ffi:corpus::runtime_names_swift swiftc
 # The android.jar the Kotlin binding compiles against, which mise.windows.toml lacks.
 needs test_ffi:api_kotlin_android_classes env=ANDROID_JAR
 test_ffi() { just ffi test; }
-# The nextest filter of ts's one test that builds rust2-ffi, which interop runs alone.
+# The nextest filter of ts's one test that builds rust2-ffi, which interop runs alone, building
+# only its test binary.
 flate="binary(fixtures) & test(=flate)"
-test_interop() { just ts test -E "$flate"; }
+test_interop() { just ts test --test fixtures -E "$flate"; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq
