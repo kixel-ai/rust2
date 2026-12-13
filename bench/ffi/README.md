@@ -1128,6 +1128,36 @@ which keeps what each body does. The stand-in's API is the same under both profi
 two more of its methods are leaves, `hang::Extra`'s `len` and `is_empty`, whose
 `indexmap` makes a `debug_assert_eq!` a release build compiles out.
 
+### The export's own passes
+
+The driver labels its own passes for rustc's `-Zself-profile`: `rust2_ffi_collect`, the
+facade's whole API collection; `rust2_ffi_leaves`, each [leaf proof](#leaf-bodies) inside
+it, with the MIR it decodes; and `rust2_ffi_web_walk`, the web target's walk of the glue.
+`just ffi self-profile` exports the api fixture and the stand-in, native and web, each from
+an emptied target without a compiler cache, and [`self_profile.py`](self_profile.py)
+prints each pass's elapsed time beside the crate that ran it and the export's CPU time.
+measureme sums each activity's inclusive time, and a proof re-enters `rust2_ffi_leaves` for
+each call it follows, so the leaves' calls and seconds count nested proofs again: an upper
+bound. Measured
+2026-12-13 on **azure-x64** (64 CPUs), at rust2 `6ca864e0`, one round at a load average
+of 20 to 41, with the profiler's own overhead in every number:
+
+| export | wall s | CPU s | pass | calls | pass s | of its crate | of export CPU |
+|---|---|---|---|---|---|---|---|
+| api | 9.8 | 31.1 | collect | 1 | 0.205 | 14.4% | 0.7% |
+| | | | leaves | 1,204 | 0.023 | 1.6% | 0.1% |
+| stand-in | 46.7 | 184.2 | collect | 1 | 3.422 | 75.2% | 1.9% |
+| | | | leaves | 12,675 | 0.074 | 1.6% | 0.04% |
+| stand-in, web | 71.7 | 129.3 | collect | 1 | 2.090 | 69.7% | 1.6% |
+| | | | leaves | 6,268 | 0.049 | 1.6% | 0.04% |
+| | | | web walk | 1 | 17.939 | 58.2% | 13.9% |
+
+So the leaf proofs take under a tenth of a second: a cache of their results would save
+nothing measurable, and the 9 CPU seconds leaves cost ([above](#the-exports-build-cost))
+are `-Zalways-encode-mir`'s, which every crate pays when it compiles, before any proof
+reads it. The web walk is the export's one large pass, 18 s run alone after every crate is
+checked, a quarter of the web export's wall time.
+
 ### The export's cache
 
 The export wraps only the workspace's own crates, so a compiler cache in cargo's
@@ -1331,6 +1361,74 @@ million were still held at the loop's end, and each cost 628 ns against a dispos
 275. So `std.Bytes` lends only while lent bytes stay under a quarter of the memory, and
 while the memory has grown by no more than a third since none were lent, which bounds
 a returned slice that keeps a larger buffer whole; it copies past either.
+
+#### Bytes inside a frame
+
+Keep the same 64 B cutoff for fields. With explicit disposal all four targets copy
+faster at 64 B and lend faster at 100 B. At 1 MiB a disposed lend takes 0.75–1.09 µs
+including the frame conversion, against 154–526 µs for a copy.
+
+[The field cases](../../ffi/moq/bench/export.ts) pass a frame with a lent payload through
+the generated frame writer, Rust's buffer clone, and the generated reader, then read one
+byte. The source stays live. Constructing it outside the timer excludes the input copy in
+the export of `Frame::new`, which takes a slice. Only the staged benchmark runtime changes
+the return threshold. The web memory budget stays in effect.
+
+Median wall ns per frame, **copy / lend**, over three fresh processes per target on
+2026-12-13 with [moq](https://github.com/moq-dev/moq/commit/ad55afde10fea23363751fe1b1426b4db38b6864),
+Node 24.22.2, Chromium 158.0.8127.36 and Firefox 160.0.1.
+The first table disposes each result immediately.
+
+| Payload | Node (wasm) | Chromium | Firefox | Node-API |
+|---|---:|---:|---:|---:|
+| 16 B | 822 / 940 | 960 / 1,051 | 1,047 / 1,087 | 756 / 885 |
+| 64 B | 759 / 856 | 951 / 1,019 | 1,037 / 1,098 | 635 / 802 |
+| 100 B | 1,613 / 845 | 1,522 / 1,015 | 1,440 / 1,075 | 1,537 / 795 |
+| 256 B | 1,748 / 867 | 1,538 / 1,014 | 1,519 / 1,100 | 1,684 / 787 |
+| 1 KiB | 2,030 / 885 | 2,097 / 1,018 | 1,706 / 1,193 | 1,813 / 781 |
+| 4 KiB | 4,654 / 859 | 5,822 / 1,010 | 2,965 / 1,079 | 2,703 / 777 |
+| 16 KiB | 6,734 / 866 | 17,197 / 1,007 | 7,983 / 1,079 | 8,105 / 787 |
+| 64 KiB | 22,396 / 953 | 58,594 / 981 | 24,863 / 1,074 | 13,277 / 746 |
+| 256 KiB | 43,795 / 915 | 147,725 / 995 | 48,380 / 1,080 | 47,898 / 768 |
+| 1 MiB | 158,441 / 885 | 526,120 / 1,085 | 508,280 / 1,080 | 154,433 / 754 |
+
+The second leaves each result to the collector. Each policy runs from small to large
+in one synchronous loop. On wasm, the first outstanding lends consume the budget and
+later rows include copies. The event loop cannot run finalizers between sizes. On Node-API
+each outstanding owner counts its length toward V8's external memory even when all
+share one allocation. The timing includes any collection work during the loop and
+excludes finalizers that run after it. These rows show why callers in a read loop should
+dispose the payload promptly. They do not measure an isolated lend at each size.
+
+| Payload | Node (wasm) | Chromium | Firefox | Node-API |
+|---|---:|---:|---:|---:|
+| 16 B | 803 / 1,389 | 941 / 1,039 | 1,070 / 1,779 | 630 / 1,390 |
+| 64 B | 793 / 1,029 | 948 / 1,190 | 1,022 / 1,550 | 661 / 1,242 |
+| 100 B | 1,588 / 1,487 | 1,474 / 1,493 | 1,373 / 1,403 | 1,471 / 1,256 |
+| 256 B | 1,722 / 1,640 | 1,498 / 1,602 | 1,423 / 1,691 | 1,568 / 1,834 |
+| 1 KiB | 1,863 / 1,879 | 2,049 / 2,109 | 1,540 / 1,505 | 1,707 / 2,998 |
+| 4 KiB | 2,473 / 5,197 | 6,013 / 5,331 | 2,286 / 3,564 | 2,797 / 7,319 |
+| 16 KiB | 5,006 / 13,331 | 15,759 / 22,731 | 6,196 / 7,534 | 5,185 / 19,692 |
+| 64 KiB | 24,045 / 32,998 | 60,913 / 55,537 | 16,543 / 18,379 | 21,253 / 106,450 |
+| 256 KiB | 35,875 / 90,614 | 141,275 / 137,795 | 53,280 / 89,280 | 43,999 / 338,355 |
+| 1 MiB | 124,568 / 336,640 | 511,710 / 486,595 | 511,840 / 713,400 | 146,491 / 805,248 |
+
+To repeat, take the median of the first numeric column of each `field-*` row.
+The measurements above ran the field cases alone, omitting the subsequent streaming
+workloads that the same programs also run.
+
+```sh
+nix develop .#bench --command quest gate bash -ec '
+  export RUST2_COUNT_LANGS="ts-node ts-addon ts-chromium ts-firefox"
+  just ffi bench-build
+  mkdir -p .tmp/fields
+  for round in 1 2 3; do
+    for lang in $RUST2_COUNT_LANGS; do
+      just ffi bench-program "$lang" > ".tmp/fields/$lang-$round.tsv"
+    done
+  done
+'
+```
 
 ## Node-API
 

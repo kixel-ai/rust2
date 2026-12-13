@@ -1646,6 +1646,7 @@ printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
 }
 
 /// Every file under `dir`, by path relative to it.
+#[cfg(unix)]
 fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 	let mut files = Vec::new();
 	let mut stack = vec![dir.to_path_buf()];
@@ -2138,7 +2139,12 @@ fn flate_module() -> &'static Path {
 		let scoped = dir.join("node_modules").join("@rust2");
 		std::fs::create_dir_all(&scoped).unwrap();
 		let link = scoped.join("std");
-		let _ = std::fs::remove_file(&link);
+		// An earlier run's link: Windows removes a directory's by `remove_dir` alone.
+		if link.symlink_metadata().is_ok() {
+			std::fs::remove_file(&link)
+				.or_else(|_| std::fs::remove_dir(&link))
+				.unwrap();
+		}
 		symlink(&std.join("web"), &link);
 		module
 	})

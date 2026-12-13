@@ -227,6 +227,83 @@ pub fn env_digest(value: Option<&OsStr>) -> Digest {
 	hasher.finalize()
 }
 
+/// A rustup proxy can select a different toolchain in every working directory. Only reuse
+/// successful probes whose executable lives inside the toolchain it reported.
+fn toolchain(state: &State, probe: &Path) -> io::Result<(PathBuf, String)> {
+	let executable = probe.canonicalize()?;
+	let memo = state.tool_memo(
+		"probe",
+		std::slice::from_ref(&executable),
+		probe.as_os_str().as_encoded_bytes(),
+	)?;
+	let cached = memo.as_ref().and_then(|memo| memo.read());
+	let fresh = cached.is_none();
+	let bytes = match cached {
+		Some(bytes) => bytes,
+		None => {
+			let output = Command::new(probe)
+				.args(["--print", "sysroot", "--print", "host-tuple"])
+				.stderr(Stdio::inherit())
+				.output()?;
+			if !output.status.success() {
+				return Err(io::Error::other(format!("compiler exited with {}", output.status)));
+			}
+			output.stdout
+		}
+	};
+	let printed = std::str::from_utf8(&bytes).map_err(io::Error::other)?;
+	let mut lines = printed.lines();
+	let (Some(sysroot), Some(host)) = (lines.next(), lines.next()) else {
+		return Err(io::Error::other("compiler printed no sysroot and host"));
+	};
+	let root = PathBuf::from(sysroot);
+	if fresh
+		&& let Some(memo) = memo
+		&& executable.starts_with(root.canonicalize()?)
+	{
+		memo.write(&bytes)?;
+	}
+	Ok((root, host.to_owned()))
+}
+
+/// The aggregate contains only filenames and content hashes. Directory and file stamps
+/// decide whether to reuse it locally and never enter the portable action key.
+fn library_identity(state: &State, libdir: PathBuf, target: PathBuf, context: &[u8]) -> io::Result<Vec<u8>> {
+	let mut paths = vec![libdir, target];
+	for index in 0..2 {
+		let start = paths.len();
+		for entry in fs::read_dir(&paths[index])? {
+			let entry = entry?;
+			if index == 0 && !entry.file_name().to_string_lossy().contains("rustc_driver") {
+				continue;
+			}
+			let path = entry.path();
+			if path.is_file() {
+				paths.push(path);
+			}
+		}
+		paths[start..].sort();
+	}
+	let compute = || {
+		let mut bytes = Vec::new();
+		for path in &paths[2..] {
+			let digest = state.digest(path)?;
+			for field in [
+				path.file_name().unwrap_or_default().as_encoded_bytes(),
+				digest.as_bytes(),
+			] {
+				bytes.extend_from_slice(&(field.len() as u64).to_le_bytes());
+				bytes.extend_from_slice(field);
+			}
+		}
+		Ok(bytes)
+	};
+	match state.tool_memo("libraries", &paths, context)? {
+		Some(memo) => memo.get(compute),
+		None => compute(),
+	}
+}
+
 struct Session<'a> {
 	call: &'a Call,
 	unit: &'a Unit,
@@ -263,20 +340,9 @@ impl<'a> Session<'a> {
 			Tool::Rustc => compiler.clone(),
 			Tool::RustdocJson => compiler.with_file_name(format!("rustc{}", env::consts::EXE_SUFFIX)),
 		};
-		let printed = Command::new(&probe)
-			.args(["--print", "sysroot", "--print", "host-tuple"])
-			.stderr(Stdio::inherit())
-			.output()
+		let (sysroot, host) = toolchain(&state, &probe)
 			.map_err(|error| format!("asking {} for its sysroot: {error}", probe.display()))?;
-		let printed = String::from_utf8(printed.stdout).map_err(|_| "the compiler printed non-UTF-8")?;
-		let (Some(sysroot), Some(host)) = ({
-			let mut lines = printed.lines();
-			(lines.next(), lines.next())
-		}) else {
-			return Err(format!("{} printed no sysroot and host", probe.display()).into());
-		};
-		let sysroot = PathBuf::from(sysroot);
-		let target = unit.target.clone().unwrap_or_else(|| host.to_owned());
+		let target = unit.target.clone().unwrap_or_else(|| host.clone());
 		// The linker this build would run, which the key names so a `PATH` that now selects another
 		// toolchain misses. On MSVC, without a developer shell rustc may discover a different linker and
 		// library search path through Visual Studio's registry entries.
@@ -327,40 +393,6 @@ impl<'a> Session<'a> {
 		let traced = Trace::probe().is_ok();
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
-		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
-		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,
-		// which holds rustdoc itself, so that keys too.
-		let mut identity = Vec::new();
-		for program in &call.programs {
-			identity.push(which(program).map_err(|error| error.to_string())?);
-		}
-		if unit.tool == Tool::RustdocJson {
-			let rustdoc = sysroot.join("bin").join(compiler.file_name().unwrap_or_default());
-			if rustdoc.is_file() {
-				identity.push(rustdoc);
-			}
-		}
-		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
-		let target_libdir = unit
-			.sysroot
-			.as_ref()
-			.map_or(&sysroot, |path| path)
-			.join("lib/rustlib")
-			.join(&target)
-			.join("lib");
-		for dir in [&libdir, &target_libdir] {
-			let mut files: Vec<PathBuf> = fs::read_dir(dir)
-				.map_err(|error| format!("listing {}: {error}", dir.display()))?
-				.filter_map(|entry| entry.ok().map(|entry| entry.path()))
-				.filter(|path| {
-					let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-					dir == &target_libdir || name.contains("rustc_driver")
-				})
-				.filter(|path| path.is_file())
-				.collect();
-			files.sort();
-			identity.extend(files);
-		}
 		if linker.is_some() && target.ends_with("-msvc") {
 			// A new library earlier in LIB can shadow a previously selected one.
 			let lib = env::var_os("LIB").ok_or(Uncached::Unsupported)?;
@@ -391,12 +423,49 @@ impl<'a> Session<'a> {
 				}
 			}
 		}
-		identity.extend(linker.as_ref().map(|(_, path)| path.clone()));
-		for path in identity {
+		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
+		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,
+		// which holds rustdoc itself, so that keys too.
+		// Keep the existing length-prefixed key bytes, so memo hits and misses share cache entries.
+		let mut programs = Vec::new();
+		for program in &call.programs {
+			programs.push(which(program).map_err(|error| error.to_string())?);
+		}
+		if unit.tool == Tool::RustdocJson {
+			let rustdoc = sysroot.join("bin").join(compiler.file_name().unwrap_or_default());
+			if rustdoc.is_file() {
+				programs.push(rustdoc);
+			}
+		}
+		let mut context = vec![unit.tool as u8];
+		context.extend_from_slice(target.as_bytes());
+		for path in programs {
 			let digest = state
 				.digest(&path)
 				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
-			field(path.file_name().map(|name| name.as_encoded_bytes()).unwrap_or_default());
+			field(path.file_name().unwrap_or_default().as_encoded_bytes());
+			field(digest.as_bytes());
+			context.extend_from_slice(digest.as_bytes());
+		}
+		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
+		let target_libdir = unit
+			.sysroot
+			.as_ref()
+			.unwrap_or(&sysroot)
+			.join("lib/rustlib")
+			.join(&target)
+			.join("lib");
+		let libraries = library_identity(&state, libdir, target_libdir, &context)
+			.map_err(|error| format!("identifying compiler libraries: {error}"))?;
+		key.update(&libraries);
+		let mut field = |bytes: &[u8]| {
+			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
+		};
+		if let Some((_, path)) = &linker {
+			let digest = state
+				.digest(path)
+				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
+			field(path.file_name().unwrap_or_default().as_encoded_bytes());
 			field(digest.as_bytes());
 		}
 
