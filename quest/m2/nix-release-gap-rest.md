@@ -6,6 +6,8 @@ Explain where moq's crate2nix release builds still spend 13% more instructions t
 
 ## Plan
 
+Decided 2026-12-13 (maintainer, /quest-run): attribute the remaining gap first. Measure where the 13% (and the +22% on `second-package`) goes before deciding whether to fix it ✅ (rejected: accept the gap, for now).
+
 [kixel-ai/rust2#1737](https://github.com/kixel-ai/rust2/pull/1737) measured the split at 3.4% of crate2nix's total, a quarter of the gap. Split each crate2nix build's instructions into rustc and everything else (stdenv's phases, `buildRustCrate`'s configure and install, the build-script runs) by counting a crate derivation's rustc alone (`perf stat` over the sandboxed build, or `RUSTC_WRAPPER`-style accounting), then compare rustc's share against cargo-mbx's per-crate rustc time. `second-package`, where cargo-mbx restores 245 crates and still compiles 265, is the scenario to explain first. Measure with `just bench-nix --patch` at the pin until the moq fix is pinned.
 
 ## Role
@@ -15,12 +17,6 @@ Explain where moq's crate2nix release builds still spend 13% more instructions t
 ## Hosts
 
 - linux - requires Nix and `bench/build` perf counters
-
-## Waiting
-
-- Maintainer: crate2nix release builds are 13% over cargo-mbx after the host split (+6% clean, +22% second package). Attribute and chase the rest, or accept it?
-  - Attribute it (Recommended) - a quarter of the gap closed with one fix; the rest is unexplained, and the second-package +22% is the largest single cost
-  - Accept the gap - the Nix store cache already serves most release builds, so the remaining cost lands only on cold or edited crates
 
 ## Related
 
