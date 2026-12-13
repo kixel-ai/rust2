@@ -149,7 +149,9 @@ impl Sweep<'_> {
 				eprintln!("skipping non-libtest target {exe}");
 				continue;
 			}
-			let vars: BTreeMap<String, String> = serde_json::from_slice(&fs::read(env_path)?)?;
+			let mut sidecar: Value = serde_json::from_slice(&fs::read(env_path)?)?;
+			let vars: BTreeMap<String, String> = serde_json::from_value(sidecar["vars"].take())?;
+			let unguarded: BTreeMap<String, String> = serde_json::from_value(sidecar["unguarded"].take())?;
 			let out = Path::new(exe).parent().ok_or("test directory")?;
 			// Cargo can put test binaries under either deps/ or
 			// build/<package>/<hash>/out/ with the per-unit layout.
@@ -197,6 +199,14 @@ impl Sweep<'_> {
 				}
 				let name = entry["name"].as_str().ok_or("libtest omitted test name")?;
 				if self.filter.is_some_and(|s| !name.contains(s)) {
+					continue;
+				}
+				if let Some(site) = unguarded.get(name) {
+					eprintln!(
+						"{name} cannot guard the executor call at {site}; make it the test's final expression returning () or Result<(), E>"
+					);
+					ran += 1;
+					failures += 1;
 					continue;
 				}
 				let mut test = command();

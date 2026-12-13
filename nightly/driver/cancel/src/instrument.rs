@@ -1,10 +1,11 @@
 //! Modify only post-borrowck target MIR. No expansion, source attributes or unsafe blocks.
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use rustc_ast::visit::{self, Visitor};
 use rustc_attr_ir::LangItem;
 use rustc_driver::{Callbacks, Compilation};
+use rustc_hir::def::DefKind;
 use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::mir::interpret::CTFE_ALLOC_SALT;
 use rustc_middle::mir::*;
@@ -86,7 +87,8 @@ impl Callbacks for Instrument {
 
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		// rustc sees Cargo's resolved package metadata and binary paths, including
-		// renamed targets. Save only test variables, never the ambient environment.
+		// renamed targets. Save only test variables, never the ambient environment,
+		// beside the tests whose executor call cannot be guarded.
 		if tcx.sess.opts.test {
 			let vars: BTreeMap<_, _> = std::env::vars_os()
 				.filter_map(|(name, value)| {
@@ -97,8 +99,17 @@ impl Callbacks for Instrument {
 						.then(|| (name.to_owned(), value.to_string_lossy().into_owned()))
 				})
 				.collect();
+			let tests = TESTS.get().expect("expanded tests");
+			for id in tcx.hir_body_owners() {
+				// The harness's marker const shares its test function's path.
+				if tcx.def_kind(id) == DefKind::Fn && tests.contains(&tcx.def_path_str(id)) {
+					tcx.ensure_ok().optimized_mir(id);
+				}
+			}
+			let unguarded = UNGUARDED.lock().expect("unguarded tests");
+			let sidecar = serde_json::json!({ "vars": vars, "unguarded": *unguarded });
 			let path = tcx.output_filenames(()).with_extension("cancel-env");
-			if let Err(err) = std::fs::write(&path, serde_json::to_vec(&vars).expect("string map")) {
+			if let Err(err) = std::fs::write(&path, serde_json::to_vec(&sidecar).expect("string maps")) {
 				tcx.dcx().fatal(format!("writing {}: {err}", path.display()));
 			}
 		}
@@ -116,6 +127,8 @@ impl Callbacks for Instrument {
 }
 
 static TESTS: OnceLock<BTreeSet<String>> = OnceLock::new();
+// Each test calling a supported executor it cannot guard, with that call's site.
+static UNGUARDED: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 #[derive(Default)]
 struct Tests(BTreeSet<String>);
@@ -165,12 +178,13 @@ fn instrument(tcx: TyCtxt<'_>, id: LocalDefId) -> &Body<'_> {
 			Ok(guarded) => return tcx.arena.alloc(guarded),
 			// A test that never enters a supported executor has no async teardown.
 			Err(None) => {}
+			// Report only when the sweep selects this test, so a filter skips it.
 			Err(Some(span)) => {
-				tcx.dcx().span_err(
-					span,
-					"rust2-cancel: cannot guard this executor call; make it the test's final \
-					 expression returning `()` or `Result<(), E>`",
-				);
+				let site = tcx.sess.source_map().span_to_diagnostic_string(span.source_callsite());
+				UNGUARDED
+					.lock()
+					.expect("unguarded tests")
+					.insert(tcx.def_path_str(id), site);
 			}
 		}
 	}

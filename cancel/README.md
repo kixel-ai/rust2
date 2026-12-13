@@ -24,8 +24,8 @@ The driver guards the test function’s final executor call when it returns
 `block_on` and kio simulator `run` and `run_seeded`, including ordinary
 `#[tokio::test]` and `#[kio::test]`. Setup calls, loops, helper functions
 and background runtimes do not become independent cancellation targets.
-A test that calls one of these executors but has no guardable final call
-fails to compile, with the span of its last such call.
+A selected test that calls one of these executors but has no guardable
+final call fails the sweep, naming its last such call.
 It records each chain of workspace suspension sites observed during a root
 poll. Nested pending returns only count when the root itself returns pending.
 A spawned task running between polls contributes no sites.

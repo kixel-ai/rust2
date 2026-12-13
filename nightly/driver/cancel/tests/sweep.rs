@@ -69,6 +69,11 @@ fn replay() {
 #[test]
 fn unguarded() {
 	let log = sweep(&["--filter", "unguarded"], &["--features", "unguarded"], false);
-	assert!(log.contains("rust2-cancel: cannot guard this executor call"), "{log}");
-	assert!(log.contains("tests/unguarded.rs:6:"), "{log}");
+	assert!(
+		log.contains("unguarded cannot guard the executor call at tests/unguarded.rs:6:"),
+		"{log}"
+	);
+	assert!(log.contains("1 tests, 1 failed"), "{log}");
+	// An unselected unguardable test doesn't block the rest of its package.
+	sweep(&["--filter", "safe"], &["--features", "unguarded"], true);
 }
