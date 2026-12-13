@@ -26,3 +26,6 @@ tempfile = "3"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+hex = { version = "0.4.3", features = ["serde"] }

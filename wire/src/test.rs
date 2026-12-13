@@ -101,29 +101,30 @@ fn tagged_additions_need_an_old_catch_all_only_on_output() {
 		Other,
 	}
 	let mut old = Tagged {
-		variants: BTreeMap::from([("A".into(), ())]),
+		variants: BTreeMap::from([("A".into(), Shape::Unit)]),
 		other: None,
 	};
 	let new = Tagged {
-		variants: BTreeMap::from([("A".into(), ()), ("B".into(), ())]),
+		variants: BTreeMap::from([("A".into(), Shape::Unit), ("B".into(), Shape::Unit)]),
 		other: None,
 	};
+	let tag = Tag::Internal("kind".into());
 	let payload = serde_json::to_value(New::B).unwrap();
 	assert_eq!(
-		old.changes(&new, Direction::Output).is_empty(),
+		old.changes(&new, Direction::Output, &tag).is_empty(),
 		serde_json::from_value::<Old>(payload.clone()).is_ok()
 	);
 	assert_eq!(
-		old.changes(&new, Direction::Input).is_empty(),
+		old.changes(&new, Direction::Input, &tag).is_empty(),
 		serde_json::from_value::<New>(serde_json::to_value(Old::A).unwrap()).is_ok()
 	);
-	old.variants.insert("Other".into(), ());
+	old.variants.insert("Other".into(), Shape::Unit);
 	old.other = Some("Other".into());
 	let mut extended = new;
-	extended.variants.insert("Other".into(), ());
+	extended.variants.insert("Other".into(), Shape::Unit);
 	extended.other = old.other.clone();
 	assert_eq!(
-		old.changes(&extended, Direction::Output).is_empty(),
+		old.changes(&extended, Direction::Output, &tag).is_empty(),
 		serde_json::from_value::<Open>(payload).is_ok()
 	);
 }

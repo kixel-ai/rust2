@@ -22,6 +22,7 @@ members=["dep"]
 [dependencies]
 serde={version="1",features=["derive"]}
 dep={path="dep"}
+hex={version="0.4.3",features=["serde"]}
 "#,
 	)
 	.unwrap();
@@ -46,7 +47,7 @@ serde={version="1",features=["derive"]}
 	let fixture =
 		include_str!("data/contract.rs").to_owned() + "\n#[derive(Serialize)] pub struct Root(pub dep::Nested);";
 	fs::write(&src, &fixture).unwrap();
-	let run = |action: &str, ok: bool| {
+	let invoke = |action: &str, extra: &[&str], ok: bool| {
 		let out = Command::new(env!("CARGO_BIN_EXE_rust2-wire"))
 			.current_dir(dir)
 			.env(
@@ -54,12 +55,14 @@ serde={version="1",features=["derive"]}
 				std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("wire-fixture"),
 			)
 			.args([action, "--", "--offline"])
+			.args(extra)
 			.output()
 			.unwrap();
 		let err = String::from_utf8_lossy(&out.stderr).into_owned();
 		assert_eq!(out.status.success(), ok, "{err}");
 		err
 	};
+	let run = |action: &str, ok: bool| invoke(action, &[], ok);
 	run("lock", true);
 	let file = dir.join("wire.json");
 	let first = fs::read(&file).unwrap();
@@ -97,7 +100,7 @@ serde={version="1",features=["derive"]}
 		panic!()
 	};
 	assert!(dep.fields.contains_key("wire"));
-	let Shape::Enum(Tag::Adjacent(tag, content), ops) = &output["fixture::Op"].shape else {
+	let Shape::Enum(Tag::Adjacent { tag, content, .. }, ops) = &output["fixture::Op"].shape else {
 		panic!()
 	};
 	let Shape::Flatten(header, flatten) = &output["fixture::Header"].shape else {
@@ -146,7 +149,61 @@ serde={version="1",features=["derive"]}
 	assert!(
 		matches!(&output["fixture::Algorithm"].shape,Shape::Enum(Tag::External,t) if t.variants.contains_key("hS256"))
 	);
-	fs::write(&src, fixture.replace("enum Input {", "enum Input { B,")).unwrap();
+	assert_eq!(serde_json::from_value::<Pair>(json!([1])).unwrap().1, 0);
+	assert_eq!(serde_json::from_value::<TaggedStruct>(json!({"id":1})).unwrap().id, 1);
+	assert!(serde_json::from_value::<Adjacent>(json!({"kind":"Push","data":7})).is_err());
+	assert!(serde_json::from_value::<Event>(json!({"type":"Future"})).is_ok());
+	assert!(serde_json::from_value::<Op>(json!({"kind":"pop","data":1,"extra":true})).is_ok());
+	let digest = serde_json::to_value(Digest { bytes: [0; 16] }).unwrap();
+	assert!(<[u8; 32] as hex::FromHex>::from_hex(digest["bytes"].as_str().unwrap()).is_err());
+	assert!(serde_json::from_value::<OpenMap>(json!({"label":"text"})).is_ok());
+	let changed = fixture
+		.replace("struct OpenMap {", "struct OpenMap { pub label: Option<u32>,")
+		.replace(", skip_serializing_if = \"Option::is_none\"", "")
+		.replace("#[serde(default)] pub u32", "pub u32")
+		.replace("[u8; 16]", "[u8; 32]")
+		.replace("enum Adjacent {", "enum Adjacent { Push(u64),")
+		.replace("enum Event {", "enum Event { Future { required: bool },")
+		.replace(
+			"content = \"data\", rename_all",
+			"content = \"data\", deny_unknown_fields, rename_all",
+		);
+	fs::write(&src, changed).unwrap();
+	let errors = run("check", false);
+	fs::write(
+		&src,
+		fixture.replace("pub extra: Extra,", "pub extra: Extra, pub offset: Option<u64>,"),
+	)
+	.unwrap();
+	let collision = run("check", false);
+	assert!(
+		collision.contains("duplicate flattened key offset") && collision.contains("src/lib.rs:"),
+		"{collision}"
+	);
+	fs::write(&src, &fixture).unwrap();
+	invoke("check", &["--all-targets"], true);
+	for case in [
+		"Header Output",
+		"Pair Input",
+		"OpenMap Input key label",
+		"Digest Input",
+		"Digest Output",
+		"Adjacent Output",
+		"Event Input",
+		"Op Input",
+	] {
+		assert!(errors.contains(case), "missing {case}: {errors}");
+	}
+	assert!(matches!(input["fixture::TaggedStruct"].shape, Shape::Record(_)));
+	assert_eq!(header.fields["start"].value, Shape::Scalar("u64".into()));
+	assert!(matches!(reader.fields["start"].value, Shape::Nullable(_)));
+	fs::write(
+		&src,
+		fixture
+			.replace("enum Input {", "enum Input { B,")
+			.replace("pub extra: Extra,", "pub extra: Extra, pub unrelated: Option<u64>,"),
+	)
+	.unwrap();
 	run("check", true);
 	fs::write(&src, fixture.replace("enum Output {", "enum Output { B,")).unwrap();
 	let err = run("check", false);

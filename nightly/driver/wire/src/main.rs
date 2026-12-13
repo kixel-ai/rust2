@@ -25,7 +25,7 @@ use std::{env, fs, io::Write};
 const KEY: &str = "RUST2_WIRE_RUN";
 const USAGE: &str = "usage: rust2-wire (lock|check) [--manifest-path Cargo.toml] [-- <cargo check arguments>]";
 
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 struct Entry {
 	site: String,
 	dependencies: BTreeMap<String, String>,
@@ -116,9 +116,13 @@ fn run(args: &[String]) -> Result<(), Error> {
 				if side.primary {
 					roots.insert(key.clone());
 				}
-				if entries.insert(key.clone(), entry).is_some() {
+				if let Some(previous) = entries.get(&key) {
+					if previous == &entry {
+						continue;
+					}
 					return Err(format!("ambiguous workspace type {key:?}").into());
 				}
+				entries.insert(key, entry);
 			}
 		}
 	}
@@ -159,16 +163,30 @@ fn run(args: &[String]) -> Result<(), Error> {
 	if !errors.is_empty() {
 		return Err(errors.into_iter().collect::<Vec<_>>().join("\n").into());
 	}
+	let mut diverted = BTreeMap::new();
+	for (&dir, types) in &lock {
+		for (name, def) in types {
+			let key = (dir, name.clone());
+			let keys = def
+				.shape
+				.flattened_keys(types)
+				.map_err(|e| format!("{}: {name} {dir:?} {e}", sites[&key]))?;
+			diverted.insert(key, keys);
+		}
+	}
 	if check {
 		let old: Lock = serde_json::from_slice(&fs::read(&path)?)?;
 		let mut breaks = Vec::new();
 		for (dir, types) in old {
-			for (name, old) in types {
-				let Some(new) = lock.get(&dir).and_then(|m| m.get(&name)) else {
+			for (name, old) in &types {
+				let Some(new) = lock.get(&dir).and_then(|m| m.get(name)) else {
 					breaks.push(format!("{}: removed {dir:?} {name}", path.display()));
 					continue;
 				};
 				let site = &sites[&(dir, name.clone())];
+				for (_, key) in diverted[&(dir, name.clone())].difference(&old.shape.flattened_keys(&types)?) {
+					breaks.push(format!("{site}: {name} {dir:?} key {key} shadows flattened data"));
+				}
 				if old.parameters != new.parameters {
 					breaks.push(format!("{site}: {name} changed parameters"));
 				}

@@ -106,29 +106,35 @@ pub struct Tagged<T> {
 	pub other: Option<String>,
 }
 
-impl<T: PartialEq> Tagged<T> {
+impl Tagged<Shape> {
 	/// Compare alternatives after the tag representation itself has been checked.
-	pub fn changes<'a>(&'a self, new: &'a Self, direction: Direction) -> Vec<Break<'a>> {
+	fn changes<'a>(&'a self, new: &'a Self, direction: Direction, tag: &Tag) -> Vec<Break<'a>> {
 		let mut breaks = Vec::new();
 		for (name, value) in &self.variants {
 			match new.variants.get(name) {
 				None => breaks.push(Break::Removed(name)),
-				Some(next) if value != next => breaks.push(Break::Value(name)),
+				Some(next) if !value.changes(next, direction).is_empty() => breaks.push(Break::Value(name)),
 				Some(_) => {}
 			}
 		}
-		match direction {
-			Direction::Input if self.other.is_some() && new.other != self.other => {
-				breaks.push(Break::UnknownTag);
+		if direction == Direction::Input && self.other.is_some() && new.other != self.other {
+			breaks.push(Break::UnknownTag);
+		}
+		for (name, payload) in &new.variants {
+			if self.variants.contains_key(name) {
+				continue;
 			}
-			Direction::Output if self.other.is_none() => {
-				for name in new.variants.keys() {
-					if !self.variants.contains_key(name) {
-						breaks.push(Break::Added(name));
-					}
+			// Internal unit fallbacks discard the remaining object. Adjacent and
+			// external fallbacks deserialize the content as a unit instead.
+			let compatible = match direction {
+				Direction::Input => self.other.is_none() || matches!(payload, Shape::Unit),
+				Direction::Output => {
+					self.other.is_some() && (matches!(tag, Tag::Internal(_)) || matches!(payload, Shape::Unit))
 				}
+			};
+			if !compatible {
+				breaks.push(Break::Added(name));
 			}
-			_ => {}
 		}
 		breaks
 	}
@@ -138,7 +144,7 @@ impl<T: PartialEq> Tagged<T> {
 pub type Lock = BTreeMap<Direction, BTreeMap<String, Definition>>;
 
 /// Documentation is carried for generators but does not affect compatibility.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Definition {
 	/// Type parameters in declaration order.
@@ -161,7 +167,8 @@ pub enum Shape {
 	Sequence(Box<Shape>),
 	Array(Box<Shape>, u64),
 	Map(Box<Shape>, Box<Shape>),
-	Tuple(Vec<Shape>),
+	Tuple { items: Vec<Shape>, required: usize },
+	Encoded { encoding: String, bytes: Box<Shape> },
 	Newtype(Box<Shape>),
 	Record(Record<Shape>),
 	Flatten(Record<Shape>, Vec<Field<Shape>>),
@@ -175,7 +182,11 @@ pub enum Shape {
 pub enum Tag {
 	External,
 	Internal(String),
-	Adjacent(String, String),
+	Adjacent {
+		tag: String,
+		content: String,
+		deny_unknown_fields: bool,
+	},
 }
 
 impl Shape {
@@ -184,16 +195,146 @@ impl Shape {
 		match (self, new) {
 			(Self::Record(a), Self::Record(b)) => a.changes(b, direction),
 			(Self::Flatten(a, x), Self::Flatten(b, y)) if x == y => a.changes(b, direction),
-			(Self::Enum(t, a), Self::Enum(u, b)) if t == u => {
-				let mut changes = a.changes(b, direction);
-				changes.retain(|change| match change {
-					Break::Value(key) => !a.variants[*key].changes(&b.variants[*key], direction).is_empty(),
-					_ => true,
-				});
-				changes
-			}
+			(Self::Enum(t, a), Self::Enum(u, b)) if t == u => a.changes(b, direction, t),
+			(
+				Self::Tuple {
+					items: a,
+					required: old,
+				},
+				Self::Tuple {
+					items: b,
+					required: new,
+				},
+			) if a == b && direction == Direction::Input && new <= old => vec![],
 			_ if self == new => vec![],
 			_ => vec![Break::Value("representation")],
 		}
+	}
+}
+
+/// Resolve the names competing for one object's keys, following only flattened edges.
+/// A map (or an open generic) receives the remainder after named keys are claimed.
+#[derive(Default)]
+struct Keys<'a> {
+	names: BTreeSet<&'a str>,
+	remainder: bool,
+}
+
+impl<'a> Keys<'a> {
+	fn claim(&mut self, name: &'a str) -> Result<(), String> {
+		if !self.names.insert(name) {
+			return Err(format!("duplicate flattened key {name}"));
+		}
+		Ok(())
+	}
+
+	fn collect(
+		&mut self,
+		shape: &'a Shape,
+		types: &'a BTreeMap<String, Definition>,
+		stack: &mut BTreeSet<&'a str>,
+	) -> Result<(), String> {
+		match shape {
+			Shape::Reference(name, _) => {
+				if !stack.insert(name) {
+					return Err(format!("recursive flatten through {name}"));
+				}
+				let target = types
+					.get(name)
+					.ok_or_else(|| format!("missing flattened type {name}"))?;
+				self.collect(&target.shape, types, stack)?;
+				stack.remove(name.as_str());
+			}
+			Shape::Newtype(inner) | Shape::Nullable(inner) => self.collect(inner, types, stack)?,
+			Shape::Record(record) | Shape::Flatten(record, _) => {
+				for (name, field) in &record.fields {
+					self.claim(name)?;
+					for alias in &field.aliases {
+						self.claim(alias)?;
+					}
+				}
+				if let Shape::Flatten(_, fields) = shape {
+					for field in fields {
+						self.collect(&field.value, types, stack)?;
+					}
+				}
+			}
+			Shape::Enum(Tag::Adjacent { tag, content, .. }, _) => {
+				self.claim(tag)?;
+				self.claim(content)?;
+			}
+			Shape::Enum(Tag::External, variants) => {
+				for name in variants.variants.keys() {
+					self.claim(name)?;
+				}
+			}
+			Shape::Enum(Tag::Internal(tag), variants) => {
+				self.claim(tag)?;
+				self.alternatives(variants.variants.values(), types, stack)?;
+			}
+			Shape::Untagged(items) => self.alternatives(items, types, stack)?,
+			Shape::Unit => {}
+			Shape::Map(..) | Shape::Parameter(_) => self.remainder = true,
+			_ => return Err("unsupported flattened representation".into()),
+		}
+		Ok(())
+	}
+
+	// Alternative bodies may share names with each other, but not with the parent.
+	fn alternatives(
+		&mut self,
+		items: impl IntoIterator<Item = &'a Shape>,
+		types: &'a BTreeMap<String, Definition>,
+		stack: &mut BTreeSet<&'a str>,
+	) -> Result<(), String> {
+		let mut union = BTreeSet::new();
+		for item in items {
+			let mut keys = Keys::default();
+			keys.collect(item, types, stack)?;
+			union.extend(keys.names);
+			self.remainder |= keys.remainder;
+		}
+		for key in union {
+			self.claim(key)?;
+		}
+		Ok(())
+	}
+}
+
+/// A key reserved by a named field instead of a flattened map, scoped to its variant.
+pub type ReservedKey<'a> = (Option<&'a str>, &'a str);
+
+impl Shape {
+	/// Validate flattened objects and report names diverted from each variant's catch-all.
+	pub fn flattened_keys<'a>(
+		&'a self,
+		types: &'a BTreeMap<String, Definition>,
+	) -> Result<BTreeSet<ReservedKey<'a>>, String> {
+		let mut diverted = BTreeSet::new();
+		let mut visit = |variant, shape: &'a Shape| -> Result<(), String> {
+			if matches!(shape, Shape::Flatten(..)) {
+				let mut keys = Keys::default();
+				keys.collect(shape, types, &mut BTreeSet::new())?;
+				if keys.remainder {
+					diverted.extend(keys.names.into_iter().map(|key| (variant, key)));
+				}
+			}
+			Ok(())
+		};
+		match self {
+			Shape::Enum(_, variants) => {
+				for (name, shape) in &variants.variants {
+					visit(Some(name.as_str()), shape)?;
+				}
+			}
+			Shape::Untagged(items) => {
+				// Any change to the ordered alternatives already breaks compatibility.
+				for shape in items {
+					visit(None, shape)?;
+				}
+			}
+			_ => visit(None, self)?,
+		}
+		Ok(diverted)
 	}
 }

@@ -96,6 +96,7 @@ pub fn definition<'tcx>(
 				let body = lower.fields(adt.non_enum_variant(), style, &fields, attrs)?;
 				match attrs.tag() {
 					TagType::External => body,
+					TagType::Internal { .. } if input => body,
 					TagType::Internal { tag } => Shape::Enum(
 						Tag::Internal(tag.clone()),
 						Tagged {
@@ -147,9 +148,14 @@ pub fn definition<'tcx>(
 				match attrs.tag() {
 					TagType::External => Shape::Enum(Tag::External, named),
 					TagType::Internal { tag } => Shape::Enum(Tag::Internal(tag.clone()), named),
-					TagType::Adjacent { tag, content } => {
-						Shape::Enum(Tag::Adjacent(tag.clone(), content.clone()), named)
-					}
+					TagType::Adjacent { tag, content } => Shape::Enum(
+						Tag::Adjacent {
+							tag: tag.clone(),
+							content: content.clone(),
+							deny_unknown_fields: input && attrs.deny_unknown_fields(),
+						},
+						named,
+					),
 					TagType::None => Shape::Untagged(ordered),
 				}
 			}
@@ -199,6 +205,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 		};
 		let mut flattened = Vec::new();
 		let mut tuple = Vec::new();
+		let mut required_items = 0;
 		let mut keys = BTreeSet::new();
 		for (f, field) in fields.iter().zip(def.fields.iter()) {
 			let id = field.did;
@@ -235,6 +242,9 @@ impl<'tcx> Lower<'_, 'tcx> {
 				if a.skip_serializing_if().is_some() {
 					return Err(format!("{}: conditional tuple field", site(self.tcx, id)));
 				}
+				if !self.input || (container.default().is_none() && a.default().is_none()) {
+					required_items = tuple.len() + 1;
+				}
 				tuple.push(value);
 				continue;
 			}
@@ -253,6 +263,11 @@ impl<'tcx> Lower<'_, 'tcx> {
 					&& (adapter.is_some() || !matches!(value, Shape::Nullable(_)))
 			} else {
 				a.skip_serializing_if().is_none()
+			};
+			// Only the outer None disappears. Some(None) can still emit null.
+			let value = match value {
+				Shape::Nullable(inner) if !self.input && !required && self.adapters.skips_none(self.tcx, id) => *inner,
+				value => value,
 			};
 			let field = Field {
 				value,
@@ -277,7 +292,10 @@ impl<'tcx> Lower<'_, 'tcx> {
 					.pop()
 					.ok_or_else(|| format!("{}: skipped newtype", site(self.tcx, def.def_id)))?,
 			)),
-			Style::Tuple => Shape::Tuple(tuple),
+			Style::Tuple => Shape::Tuple {
+				items: tuple,
+				required: required_items,
+			},
 			Style::Struct if flattened.is_empty() => Shape::Record(record),
 			Style::Struct => Shape::Flatten(record, flattened),
 		})
@@ -296,7 +314,10 @@ impl<'tcx> Lower<'_, 'tcx> {
 				n.try_to_target_usize(tcx).ok_or_else(unsupported)?,
 			),
 			ty::Tuple(items) if items.is_empty() => Shape::Unit,
-			ty::Tuple(items) => Shape::Tuple(items.iter().map(|item| self.ty(item, id)).collect::<Result<_, _>>()?),
+			ty::Tuple(items) => Shape::Tuple {
+				items: items.iter().map(|item| self.ty(item, id)).collect::<Result<_, _>>()?,
+				required: items.len(),
+			},
 			ty::Adt(adt, args) => {
 				let name = path(tcx, adt.did());
 				let mut arg = |index| self.ty(args.type_at(index), id).map(Box::new);

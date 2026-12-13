@@ -33,6 +33,16 @@ impl Adapters {
 		calls
 	}
 
+	pub fn skips_none(&self, tcx: TyCtxt<'_>, id: DefId) -> bool {
+		tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local()))
+			.iter()
+			.any(|attr| {
+				matches!(attr, Attribute::DeriveHelper(attr) if self.0.iter().any(|(span, _, resolved)| {
+					resolved == "core::option::is_none" && attr.span.contains(*span)
+				}))
+			})
+	}
+
 	pub fn resolve(&self, tcx: TyCtxt<'_>, id: DefId, function: &str) -> Option<Shape> {
 		let ident = function.rsplit("::").next()?;
 		for attr in tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local())) {
@@ -51,11 +61,11 @@ impl Adapters {
 					"http_serde::status_code::serialize" | "http_serde::status_code::deserialize" => {
 						Shape::Scalar("http-status-u16".into())
 					}
-					"hex::serde::serialize" | "hex::serde::deserialize" => Shape::Scalar("hex".into()),
+					"hex::serde::serialize" | "hex::serde::deserialize" => return encoded(tcx, id, "hex"),
 					name if name.starts_with("serde_with::base64::Base64<")
 						|| name.starts_with("serde_with::hex::Hex<") =>
 					{
-						Shape::Scalar(name.into())
+						return encoded(tcx, id, name);
 					}
 					_ => continue,
 				};
@@ -64,6 +74,31 @@ impl Adapters {
 		}
 		None
 	}
+}
+
+fn encoded(tcx: TyCtxt<'_>, id: DefId, encoding: &str) -> Option<Shape> {
+	let ty = tcx.type_of(id).instantiate_identity().skip_norm_wip().peel_refs();
+	let byte = Box::new(Shape::Scalar("u8".into()));
+	let bytes = match ty.kind() {
+		ty::Array(t, n) if *t == tcx.types.u8 => Shape::Array(byte, n.try_to_target_usize(tcx)?),
+		ty::Slice(t) if *t == tcx.types.u8 => Shape::Sequence(byte),
+		ty::Adt(adt, args) if path(tcx, adt.did()) == "alloc::vec::Vec" && args.type_at(0) == tcx.types.u8 => {
+			Shape::Sequence(byte)
+		}
+		ty::Adt(adt, _)
+			if matches!(
+				path(tcx, adt.did()).as_str(),
+				"bytes::bytes::Bytes" | "bytes::bytes_mut::BytesMut"
+			) =>
+		{
+			Shape::Sequence(byte)
+		}
+		_ => return None,
+	};
+	Some(Shape::Encoded {
+		encoding: encoding.into(),
+		bytes: Box::new(bytes),
+	})
 }
 
 struct Calls<'a, 'tcx> {

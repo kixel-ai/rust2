@@ -47,7 +47,10 @@ pub fn definition(name: &str, site: &str, modes: &BTreeSet<bool>) -> Option<Entr
 	let shape = if modes.contains(&true) {
 		Shape::Scalar(name.into())
 	} else {
-		Shape::Tuple(components.iter().map(|t| Shape::Scalar((*t).into())).collect())
+		Shape::Tuple {
+			items: components.iter().map(|t| Shape::Scalar((*t).into())).collect(),
+			required: components.len(),
+		}
 	};
 	Some(Entry {
 		site: site.into(),

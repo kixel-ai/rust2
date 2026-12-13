@@ -80,3 +80,32 @@ pub enum Event {
 
 #[derive(Serialize, Deserialize)]
 pub struct Signed(pub i16);
+
+#[derive(Deserialize)]
+pub struct Pair(pub u32, #[serde(default)] pub u32);
+
+#[derive(Serialize, Deserialize)]
+pub struct Digest {
+	#[serde(with = "hex")]
+	pub bytes: [u8; 16],
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind")]
+pub struct TaggedStruct {
+	pub id: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data")]
+pub enum Adjacent {
+	A,
+	#[serde(other)]
+	Other,
+}
+
+#[derive(Deserialize)]
+pub struct OpenMap {
+	#[serde(flatten)]
+	pub rest: std::collections::BTreeMap<String, String>,
+}
