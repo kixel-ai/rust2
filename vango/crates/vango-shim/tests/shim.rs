@@ -122,6 +122,10 @@ impl Fixture {
 
 	fn command(&self, ws: &Path, program: &str) -> Command {
 		let mut command = Command::new(program);
+		// The test runner points the loader's path at the outer workspace's target directory, which other
+		// builds rewrite while these run; every traced compile would key on, or refuse to store over, its
+		// probes there.
+		command.env_remove("LD_LIBRARY_PATH");
 		#[cfg(windows)]
 		{
 			let [_, path, include, lib, libpath] = support::msvc();
@@ -198,6 +202,11 @@ impl Fixture {
 		let output = run(command);
 		self.client(|client| async move { client.flush().await.map(drop) });
 		output
+	}
+
+	/// What the shim printed after returning to Cargo, such as why a result was not stored.
+	fn background(&self) -> String {
+		fs::read_to_string(self.path("xdg-cache/vango-shim/background.log")).unwrap_or_default()
 	}
 
 	/// The daemon's counters.
@@ -707,7 +716,6 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 }
 
 #[test]
-#[ignore = "flaky: /quest/m0/flaky/shim-rustdoc-json-restores-in-another-worktree.md"]
 fn rustdoc_json_restores_in_another_worktree() {
 	let fixture = Fixture::new();
 	let doc = |ws: &Path, json: bool| {
@@ -720,18 +728,24 @@ fn rustdoc_json_restores_in_another_worktree() {
 		}
 		text(&fixture.run(command))
 	};
-	// HTML passes through, since rustdoc merges every crate into its shared files, so only the
-	// dependencies' metadata compiles store results.
+	// HTML passes through, since rustdoc merges every crate into its shared files, so only app's build
+	// script, its run, and the dependencies' metadata compiles store results.
 	let html = fixture.workspace("html");
-	doc(&html, false);
+	let log = doc(&html, false);
 	assert!(html.join("target/doc/app/index.html").is_file());
 	let compiles = fixture.stats().actions;
+	assert_eq!(compiles, 4, "{log}{}", fixture.background());
 
 	// dep, util, and app each store their JSON, and the compiles hit.
 	let a = fixture.workspace("a");
-	doc(&a, true);
+	let log = log + &doc(&a, true);
 	let stats = fixture.stats();
-	assert_eq!((stats.actions, stats.local_hits), (compiles + 3, compiles), "{stats:?}");
+	assert_eq!(
+		(stats.actions, stats.local_hits),
+		(compiles + 3, compiles),
+		"{stats:?}\n{log}{}",
+		fixture.background()
+	);
 
 	let b = fixture.workspace("b");
 	let replayed = doc(&b, true);
