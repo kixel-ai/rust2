@@ -1,0 +1,11 @@
+[workspace]
+
+[package]
+name = "cancel-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dev-dependencies]
+rust2-cancel = { path = "../../../../../cancel" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

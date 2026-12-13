@@ -4,6 +4,7 @@
 # their own.
 [workspace]
 members = [
+    "cancel",
     "ffi/c",
     "ffi/cpp",
     "ffi/go",

@@ -1,0 +1,59 @@
+//! Run the actual Cargo wrapper and libtest replays against an independent workspace.
+use std::path::PathBuf;
+use std::process::Command;
+
+fn sweep(args: &[&str], success: bool) -> String {
+	let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+	let output = Command::new(env!("CARGO_BIN_EXE_rust2-cancel"))
+		.current_dir(root.join("tests/fixture"))
+		.env(
+			"CARGO_TARGET_DIR",
+			PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("sweep"),
+		)
+		.args(args)
+		.args(["--", "--locked"])
+		.output()
+		.unwrap();
+	let log = format!(
+		"{}{}",
+		String::from_utf8_lossy(&output.stdout),
+		String::from_utf8_lossy(&output.stderr)
+	)
+	.replace('\\', "/");
+	assert_eq!(output.status.success(), success, "{log}");
+	log
+}
+
+#[test]
+fn replay() {
+	let log = sweep(&[], false);
+	for message in [
+		"teardown boundary 0:0 Yield",
+		"tests/sweep.rs:16:27",
+		"destructor tripped",
+		"cancel boundary 0: Poll::Pending",
+		"src/lib.rs:15:4",
+		"permit lost",
+		"tests/sweep.rs:30:28",
+		"partial drain",
+		"shorter boundary 0:0",
+		"not reached",
+		"aborts boundary 0:0",
+		"local_set boundary 0:0",
+		"two_sites boundary 0:0 Poll::Pending",
+		"two_sites boundary 0:1 Poll::Pending",
+		"9 tests, 5 failed",
+	] {
+		assert!(log.contains(message), "missing {message}: {log}");
+	}
+	assert_eq!(log.matches("safe boundary").count(), 1, "{log}");
+	assert!(
+		!log.lines()
+			.any(|l| l.starts_with("local_set boundary") && l.contains("Permit")),
+		"{log}"
+	);
+	let log = sweep(&["--exhaustive", "--filter", "safe"], true);
+	assert_eq!(log.matches("safe boundary").count(), 3, "{log}");
+	let log = sweep(&["--exhaustive", "--max-boundaries", "2", "--filter", "safe"], true);
+	assert_eq!(log.matches("safe boundary").count(), 2, "{log}");
+}

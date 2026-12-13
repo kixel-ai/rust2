@@ -98,12 +98,13 @@ declare -A scope=(
     [cpp]="^(ffi/cpp/|$c_abi|$stable)"
     [swift]="^(ffi/swift/|$c_abi|$stable)"
     [go]="^(ffi/go/|$c_abi|$stable)"
+    [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
     # xtask's own lint and unit tests, on the stable workspace.
     [xtask]="^(xtask/|$stable)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
-    [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
+    [driver]="^(cancel/|nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
@@ -112,10 +113,10 @@ declare -A scope=(
     [ts]="^(nightly/(ts|driver|extract)/|ffi/(Cargo\.toml$|c/|cpp/|swift/|go/|ir/|src/|runtime/|std/|release/std\.json$)|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi ts)
+modules=(lint quest sh package release vango ir c cpp swift go cancel step xtask driver ffi ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches. The
 # driver's lanes build xtask, a member of the stable workspace, before their nightly commands.
-stable_modules=' package release vango ir c cpp swift go step xtask driver '
+stable_modules=' package release vango ir c cpp swift go cancel step xtask driver '
 nightly_modules=' driver ffi ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -218,10 +219,10 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango|xtask)')
+        stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango|xtask)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi and ts build the driver front end, without rust2-lite beside it.
-        front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without the standalone tools beside it.
+        front=$(grep -vE '^nightly/driver/(lite|cancel)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -305,6 +306,7 @@ check_c() { stable_check rust2-c; }
 check_cpp() { stable_check rust2-cpp; }
 check_swift() { stable_check rust2-swift; }
 check_go() { stable_check rust2-go; }
+check_cancel() { stable_check rust2-cancel; }
 check_step() { stable_check rust2-step; }
 check_xtask() { stable_check xtask; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -325,6 +327,7 @@ test_c() { stable_test -p rust2-c; }
 test_cpp() { stable_test -p rust2-cpp; }
 test_swift() { stable_test -p rust2-swift; }
 test_go() { stable_test -p rust2-go; }
+test_cancel() { stable_test -p rust2-cancel; }
 test_step() { stable_test -p rust2-step; }
 test_xtask() { stable_test -p xtask; }
 test_package() {

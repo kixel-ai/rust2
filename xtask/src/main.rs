@@ -5,7 +5,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus};
 
-mod lite;
+mod driver;
 mod project;
 mod toolchain;
 
@@ -24,13 +24,14 @@ checkout's root, passing the caller's directory as RUST2_INVOCATION_DIR.
 projects:
   release   rust2-release, on the stable workspace
   vango     vango, vango-cache, vango-shim, and vangod, on the stable workspace
-  driver    the driver front end and rust2-lite, on nightly/'s workspace
+  driver    the driver front end, rust2-lite and rust2-cancel, on nightly/'s workspace
 
 recipes:
   check             clippy, then lint
   lint              rustfmt's check
   test [ARGS...]    cargo nextest, clippy enforced from the same compile; ARGS go to nextest
   fix               clippy's and rustfmt's fixes
+  cancel [ARGS...]  (driver only) sweep tests for cancellation failures
   lite [ARGS...]    (driver only) build rust2-lite and run it from the caller's directory
 
 fix (no project): the repository's formatters, then every project's fix";
@@ -72,7 +73,7 @@ enum Task<'a> {
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
 	ProjectFix(&'a Project),
-	Lite(Vec<OsString>),
+	Driver(&'static str, &'static str, Vec<OsString>),
 }
 
 fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
@@ -121,7 +122,8 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 		Some("lint") => none(Task::Lint(project)),
 		Some("fix") => none(Task::ProjectFix(project)),
 		Some("test") => Ok(Task::Test(project, rest)),
-		Some("lite") if project.name == "driver" => Ok(Task::Lite(rest)),
+		Some("lite") if project.name == "driver" => Ok(Task::Driver("rust2-lite", "rust2-lite", rest)),
+		Some("cancel") if project.name == "driver" => Ok(Task::Driver("rust2-cancel-driver", "rust2-cancel", rest)),
 		_ => Err(Error::msg(format!("`{first}` has no recipe {recipe:?}\n\n{USAGE}"))),
 	}
 }
@@ -162,7 +164,7 @@ fn start() -> Result<()> {
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
 		Task::ProjectFix(project) => project.fix(&repo),
-		Task::Lite(args) => lite::lite(&repo, &invocation, &args),
+		Task::Driver(package, binary, args) => driver::run_driver(package, binary, &repo, &invocation, &args),
 	}
 }
 
@@ -215,6 +217,8 @@ fn fix(repo: &Repo) -> Result<()> {
 		"rust2-pack",
 		"-p",
 		"rust2-step",
+		"-p",
+		"rust2-cancel",
 		"-p",
 		"xtask",
 	]))?;

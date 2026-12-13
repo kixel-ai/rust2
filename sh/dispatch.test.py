@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step", "xtask", "driver", "ffi", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "cancel", "step", "xtask", "driver", "ffi", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step", "xtask"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "cancel", "step", "xtask"]
 NIGHTLY = ["driver", "ffi", "ts"]
 # The modules a load of the stable workspace reaches: the driver's recipes build xtask, a member.
 STABLE_LOAD = [*STABLE, "driver"]
@@ -131,6 +131,8 @@ class SelectTests(unittest.TestCase):
             (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "ffi", "ts"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
+            (["nightly/driver/cancel/src/main.rs"], ["lint", "quest", "driver"]),
+            (["cancel/src/lib.rs"], ["lint", "quest", "cancel", "driver"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs the release, vango, and driver recipes, and cargo reads all of it.
             (["xtask/src/project.rs"], ["lint", "quest", "release", "vango", "xtask", "driver"]),

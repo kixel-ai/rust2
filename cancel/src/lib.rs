@@ -1,0 +1,213 @@
+//! Cancel a freshly constructed operation at each pending poll and check its state.
+//! With the nightly driver, diagnostics also name the suspended source locations.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::future::{Future, IntoFuture, poll_fn};
+use std::io::Write;
+use std::path::PathBuf;
+use std::pin::{Pin, pin};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll};
+
+#[cfg(test)]
+mod test;
+
+type Chain = Vec<&'static str>;
+
+thread_local! {
+	static ACTIVE: RefCell<Option<Chain>> = const { RefCell::new(None) };
+}
+
+/// Typed probe ABI used by the driver's synthesized calls.
+#[inline(never)]
+pub fn __rust2_cancel_probe(site: &'static str) {
+	ACTIVE.with_borrow_mut(|active| {
+		if let Some(chain) = active {
+			chain.push(site);
+		}
+	});
+}
+
+// A poll can move to a different thread on the next wake, or nest a semantic
+// check. Never expose a trace to the executor between polls, even after panic.
+struct Scope(Option<Chain>);
+
+impl Drop for Scope {
+	fn drop(&mut self) {
+		ACTIVE.set(self.0.take());
+	}
+}
+
+fn poll<F: Future>(future: Pin<&mut F>, cx: &mut Context<'_>) -> Result<F::Output, Chain> {
+	let _scope = Scope(ACTIVE.replace(Some(Vec::new())));
+	match future.poll(cx) {
+		Poll::Ready(value) => Ok(value),
+		Poll::Pending => Err(ACTIVE.take().expect("poll scope")),
+	}
+}
+
+fn describe(chain: &[&str]) -> String {
+	if chain.is_empty() {
+		"outer Poll::Pending".to_owned()
+	} else {
+		chain.join(" -> ")
+	}
+}
+
+/// Run once to completion, then drop a fresh target after each pending poll
+/// and await the invariant on the same state. Use async closures to borrow it.
+/// The target must complete in discovery. A shorter replay fails the check.
+pub async fn check<S, T>(
+	mut setup: impl FnMut() -> S,
+	mut target: impl AsyncFnMut(&mut S) -> T,
+	mut post_cancel: impl AsyncFnMut(&mut S),
+) {
+	let mut boundaries = Vec::new();
+	{
+		let mut state = setup();
+		let mut future = pin!(target(&mut state));
+		let mut discovery = Discovery::new();
+		let mut index = 0;
+		poll_fn(|cx| match poll(future.as_mut(), cx) {
+			Ok(_) => Poll::Ready(()),
+			Err(chain) => {
+				if discovery.select(index, &chain) {
+					boundaries.push((index, chain));
+				}
+				index += 1;
+				Poll::Pending
+			}
+		})
+		.await;
+	}
+	for (index, expected) in boundaries {
+		let mut state = setup();
+		{
+			let mut future = pin!(target(&mut state));
+			let mut remaining = index;
+			poll_fn(|cx| match poll(future.as_mut(), cx) {
+				Ok(_) => panic!("cancel boundary {index} not reached: {}", describe(&expected)),
+				Err(chain) if remaining == 0 => {
+					assert_eq!(chain, expected, "cancel boundary {index} changed");
+					eprintln!("cancel boundary {index}: {}", describe(&chain));
+					Poll::Ready(())
+				}
+				Err(_) => {
+					remaining -= 1;
+					Poll::Pending
+				}
+			})
+			.await;
+		}
+		post_cancel(&mut state).await;
+	}
+}
+
+// On stable we lack probes, so even identical empty chains can be distinct sites.
+struct Discovery {
+	seen: Option<HashSet<Chain>>,
+	limit: Option<usize>,
+}
+
+impl Discovery {
+	fn new() -> Self {
+		Self {
+			seen: std::env::var_os("RUST2_CANCEL_EXHAUSTIVE").is_none().then(HashSet::new),
+			limit: std::env::var("RUST2_CANCEL_LIMIT")
+				.ok()
+				.map(|s| s.parse().expect("driver boundary limit")),
+		}
+	}
+
+	fn select(&mut self, index: usize, chain: &Chain) -> bool {
+		if let Some(seen) = &mut self.seen
+			&& !chain.is_empty()
+		{
+			self.limit.is_none_or(|n| seen.len() < n) && seen.insert(chain.clone())
+		} else {
+			self.limit.is_none_or(|n| index < n)
+		}
+	}
+}
+
+enum Mode {
+	Discover(Discovery),
+	Replay(String),
+}
+
+/// An executor's root future. Only its pending polls are eligible for teardown.
+pub struct CancelGuard<F: Future> {
+	inner: Option<Pin<Box<F>>>,
+	cancel: fn() -> F::Output,
+	entry: usize,
+	index: usize,
+	trace: Option<PathBuf>,
+	mode: Mode,
+}
+
+fn guard<F: IntoFuture>(future: F, cancel: fn() -> F::Output) -> CancelGuard<F::IntoFuture> {
+	static ENTRY: AtomicUsize = AtomicUsize::new(0);
+	CancelGuard {
+		inner: Some(Box::pin(future.into_future())),
+		cancel,
+		entry: ENTRY.fetch_add(1, Ordering::Relaxed),
+		index: 0,
+		trace: std::env::var_os("RUST2_CANCEL_TRACE").map(PathBuf::from),
+		mode: match std::env::var("RUST2_CANCEL_TARGET") {
+			Ok(key) => Mode::Replay(key),
+			Err(_) => Mode::Discover(Discovery::new()),
+		},
+	}
+}
+
+/// Driver entry for a unit test. Returning normally also drops Tokio's
+/// stack-pinned body when the executor was handed only a Pin<&mut dyn Future>.
+pub fn __rust2_cancel_unit<F: IntoFuture<Output = ()>>(future: F) -> CancelGuard<F::IntoFuture> {
+	guard(future, || ())
+}
+
+/// Driver entry for fallible tests, preserving errors on ordinary completion.
+pub fn __rust2_cancel_result<F: IntoFuture<Output = Result<(), E>>, E>(future: F) -> CancelGuard<F::IntoFuture> {
+	guard(future, || Ok(()))
+}
+
+impl<F: Future> Future for CancelGuard<F> {
+	type Output = F::Output;
+
+	fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+		let this = self.get_mut();
+		let chain = match poll(this.inner.as_mut().expect("polled after cancellation").as_mut(), cx) {
+			Ok(value) => return Poll::Ready(value),
+			Err(chain) => chain,
+		};
+		let index = this.index;
+		this.index += 1;
+		let Some(path) = &this.trace else {
+			return Poll::Pending;
+		};
+		let key = format!("{}:{index}", this.entry);
+		match &mut this.mode {
+			Mode::Replay(target) if *target != key => return Poll::Pending,
+			Mode::Discover(discovery) => {
+				if !discovery.select(index, &chain) {
+					return Poll::Pending;
+				}
+			}
+			Mode::Replay(_) => {}
+		}
+		// Persist before returning Ready: the executor's drop may abort.
+		let mut file = std::fs::OpenOptions::new()
+			.append(true)
+			.open(path)
+			.expect("open cancellation trace");
+		file.write_all(format!("{key} {}\n", describe(&chain)).as_bytes())
+			.expect("record cancellation boundary");
+		if matches!(this.mode, Mode::Replay(_)) {
+			drop(this.inner.take());
+			Poll::Ready((this.cancel)())
+		} else {
+			Poll::Pending
+		}
+	}
+}

@@ -1,0 +1,91 @@
+#![forbid(unsafe_code)]
+
+use cancel_fixture::Permit;
+
+struct Bomb(bool);
+impl Drop for Bomb {
+	fn drop(&mut self) {
+		assert!(!std::thread::panicking());
+		assert!(!self.0, "destructor tripped");
+	}
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn teardown() {
+	let mut bomb = Bomb(true);
+	tokio::task::yield_now().await;
+	bomb.0 = false;
+}
+
+#[tokio::test]
+async fn manual() {
+	rust2_cancel::check(|| false, async |taken| Permit(taken).await,
+		async |taken| assert!(!*taken, "permit lost")).await;
+}
+
+#[tokio::test]
+async fn silent() {
+	rust2_cancel::check(|| vec![1,2], async |buf| {
+		buf.pop();
+		tokio::task::yield_now().await;
+		buf.pop();
+	}, async |buf| assert_eq!(buf.len(), 2, "partial drain")).await;
+}
+
+#[tokio::test]
+async fn safe() -> Result<(), ()> {
+	for _ in 0..3 {
+		Permit(&mut false).await;
+	}
+	Ok(())
+}
+
+#[tokio::test]
+async fn shorter() {
+	if std::env::var_os("RUST2_CANCEL_TARGET").is_none() {
+		tokio::task::yield_now().await;
+	}
+}
+
+#[tokio::test]
+async fn aborts() {
+	struct Abort(bool);
+	impl Drop for Abort {
+		fn drop(&mut self) {
+			if self.0 {
+				std::process::abort();
+			}
+		}
+	}
+	let mut bomb = Abort(true);
+	tokio::task::yield_now().await;
+	bomb.0 = false;
+}
+
+#[tokio::test]
+async fn safe_check() {
+	rust2_cancel::check(Vec::<u8>::new, async |buf| {
+		tokio::task::yield_now().await;
+		buf.push(1);
+	}, async |buf| {
+		assert!(buf.is_empty());
+		buf.push(2);
+		assert_eq!(buf.pop(), Some(2));
+	}).await;
+}
+
+#[test]
+fn local_set() {
+	let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+	tokio::task::LocalSet::new().block_on(&rt, async {
+		let mut task = tokio::task::spawn_local(async { Permit(&mut false).await });
+		tokio::task::yield_now().await;
+		(&mut task).await.unwrap();
+	});
+}
+
+#[tokio::test]
+#[ignore]
+async fn ignored() {
+	panic!("ignored");
+}
