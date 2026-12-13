@@ -300,6 +300,7 @@ Current Blaze builds no moq-relay, so no edit of it is supported:
 ```bash
 bench/build/vango.sh            # both corpora; reports in .tmp/vango-bench/<corpus>/report.md
 bench/build/vango.sh moq
+bench/build/vango.sh links      # unified test binaries against per-target links, below
 ```
 
 Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
@@ -319,6 +320,23 @@ Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retir
 - A cold vango build costs what cargo's does in instructions, both running the same rustc commands, but takes 12% (moq) to 21% (rust2) longer in wall time: it starts a dependent only once its dependency's whole compile ends, where cargo starts it once the metadata is written, which [metadata pipelining](/quest/m1/vango/metadata-pipelining.md) adds. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
 - A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
 - A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
+
+### Unified test binaries
+
+`vango.sh links` runs the build benchmark's test scenarios on moq with `vango test`, without incremental compilation as CI builds: `test-build` cold on an empty daemon and target, `test-run` running every test already built, and `test-edit` rebuilding after the hub edit (a marker appended to moq-net's crate root). It runs them once with vango's [unified test binaries](/vango/README.md) and once with each test target linked alone, which a linker wrapper under a name vango does not recognize as a C compiler driver forces with the same vango and the same single-threaded lld; each arm gets its own daemon and starts from a wiped target directory, unified first. The arms must run the same tests with the same outcomes, and the report counts each arm's test executables from `vango-tests.json`.
+
+Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired instructions, two runs each (instructions matched to 1G across runs; CPU and wall are the range):
+
+| scenario | unified instructions | per-target instructions | change | unified CPU-s | per-target CPU-s | unified wall s | per-target wall s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| test-build | 1956 | 1962 | -0.3% | 525-592 | 571-610 | 65-68 | 64-74 |
+| test-run | 834 | 827-828 | +0.8% | 200-242 | 205-245 | 50-70 | 50-69 |
+| test-edit | 979 | 983 | -0.4% | 225-243 | 279-423 | 41-43 | 47-83 |
+
+- Both arms run all 6479 tests with the same outcomes, none failing: 28 test targets link into 10 executables unified (5 alone for a `#[global_allocator]`, 2 for `current_exe`, and 21 sharing 3 binaries) against 28 per target.
+- Unifying saves 4 to 6G instructions per build, the links' share: [PR #1662](https://github.com/kixel-ai/rust2/pull/1662) measured the same links at 4.2-4.6 CPU-s unified against 11.8-12.8 per target. lld spends that time mostly waiting on memory, so the CPU it saves is larger than its instructions suggest, but a single run's CPU and wall time moved by more than that with the host's load (one per-target `test-edit` took 423 CPU-s against 279 in the other run), so these rows do not resolve it.
+- Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
+- So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
 
 ## Proc-macro subtree
 
@@ -347,7 +365,7 @@ moq builds its release packages with crate2nix (`nix/crates.nix` on the generate
 - `crate2nix`: moq's flake package as it is; [nix.nix](nix.nix) evaluates moq's overlay on its locked nixpkgs to the same derivation as `nix build github:moq-dev/moq#moq-relay`. It builds in a private store that substitutes only cache.nixos.org, so no moq crate comes from nix.moq.dev.
 - `cargo-mbx`: `mbx build --release` outside Nix, with the same toolchain, a fresh target directory per build, and a private mbx store and config, with no remote cache and no incremental state, as a CI runner builds.
 
-The scenarios run in order on each variant's store, so only the first is cold: `clean` builds the first package from nothing, `second-package` the second, `edit-hub` the first after a function appended to moq-net's crate root, and `lock-bump` the first after `cargo update` of one dependency (crate2nix also reruns `crate2nix generate`, as `just rs cargo-nix` does). `just bench-nix --variant NAME` runs one variant, and each run writes `target/bench/nix/<UTC time>/report.md`.
+The scenarios run in order on each variant's store, so only the first is cold: `clean` builds the first package from nothing, `second-package` the second, `edit-hub` the first after a function appended to moq-net's crate root, and `lock-bump` the first after `cargo update` of one dependency (crate2nix also reruns `crate2nix generate`, as `just rs cargo-nix` does). `just bench-nix --variant NAME` runs one variant, `--patch FILE` applies a moq patch at the pin to measure a change before it can be pinned, and each run writes `target/bench/nix/<UTC time>/report.md`.
 
 Measured on 2026-12-12 on a busy 32-CPU Ryzen 9 9950X, in billions of instructions, at moq [`1a0f186`](https://github.com/moq-dev/moq/commit/1a0f18616603d30f80480c8ee7197d3c1d5844eb), with mbx 2.0.1 and crate2nix 0.15.0:
 
@@ -362,7 +380,17 @@ Measured on 2026-12-12 on a busy 32-CPU Ryzen 9 9950X, in billions of instructio
 crate2nix's total includes 37 billion instructions of Nix evaluation, the first of it populating the empty store; `crate2nix generate` took 3.5 CPU seconds at the pinned lockfile and 0.4 after the bump.
 
 - In October (moq [`011402e`](https://github.com/moq-dev/moq/commit/011402e005f6c8efeff07c46535fa2cfa95f021e), mbx 1.x, before `nix/crates.nix` built proc macros and build scripts at opt-level 0 and dependencies to bitcode alone), unpatched crate2nix (14538) ran 50% over cargo-mbx (9692), crane 52% (14756), and crane-mbx 2% (9894). The moq rev, mbx, and harness all changed since, so only the ratios compare: the gap narrowed from 50% to 17%.
-- Most of what remains is likely `hostKeys`, which the benchmark does not vary. crate2nix gives a crate one derivation for host and target, so `nix/crates.nix` compiles every crate a build script or proc macro anywhere in the workspace reaches to optimized machine code, where cargo compiles the target copy to bitcode alone and a host copy, only when that package needs one, at opt-level 0. The set spans the whole workspace (478 crates, 67 of them proc macros, including runtime crates such as `ring`, `hashbrown`, and `zerovec`), so in `moq-relay`'s closure 185 of 288 crate derivations are optimized machine code and only 80 are bitcode alone. cargo runs more compilations on the clean build (362 mbx actions against 287 crate derivations, not directly comparable counts), and still fewer instructions.
+- `hostKeys` explained only part of it. crate2nix gave a crate one derivation for host and target, so `nix/crates.nix` compiled every crate a build script or proc macro anywhere in the workspace reaches (185 of `moq-relay`'s 288 crate derivations) to optimized machine code, where cargo compiles the target copy to bitcode alone and a host copy, only when that package needs one, at opt-level 0. [moq-dev/moq#11507](https://github.com/moq-dev/moq/pull/11507) builds host crates apart at opt-level 0 and every other dependency to bitcode, as cargo does (245 bitcode, 51 host, and the root in `moq-relay`'s 297), and cut crate2nix's total by 3.4%, leaving it 13% over cargo-mbx:
+
+  | scenario | crate2nix | cargo-mbx | crate2nix over cargo-mbx | compiled (crate2nix / cargo-mbx) |
+  | --- | ---: | ---: | ---: | ---: |
+  | `clean` | 4091 | 3843 | +6% | 297 / 362 |
+  | `second-package` | 6080 | 4981 | +22% | 249 / 265 |
+  | `edit-hub` | 1996 | 1920 | +4% | 8 / 9 |
+  | `lock-bump` | 1469 | 1391 | +6% | 13 / 14 |
+  | total | 13673 | 12135 | +13% | |
+
+  Measured on 2026-12-13 on an idle 32-CPU Ryzen 9 5900XT with `just bench-nix --patch` and that PR's `nix/crates.nix` diff at the same pin; cargo-mbx, which the patch does not touch, reran within 0.5% of its first total.
 - `second-package` widens the gap most: moq-cli's own crates and feature sets rebuild in both, and each crate2nix crate costs more.
 - An edit or a lockfile bump rebuilds about as many crates either way, so both cost within 7%; the difference is per-crate cost, not invalidation.
 - mbx serves none of the Nix builds: the sandbox keeps its store out unless one is mounted past it, as October's crane-mbx did at the cost of the sandbox's reproducibility.
@@ -403,6 +431,12 @@ mbx 1.31.0, with a fresh cache of its own and no remote, in moq's own target:
 - `private-dependency` compilations are learned incremental reuse at work: every crate that links an edited crate compiles with private incremental state. Turning that off costs 6.1 times the instructions per edit. Its one cost is the first edit in each checkout: 11% more than a plain compilation, while it writes the state.
 - `eager_incremental` writes private state up front: a new worktree's build costs 738G more and its first edit 970G less, 13% less for both together, but a checkout that never edits pays the 738G for nothing.
 - 5 moq test targets miss mbx's cache in every new worktree because they read `env!("CARGO_MANIFEST_DIR")`, an absolute path. Reading it with `std::env::var` at run time, as nextest and cargo set it for tests, cuts that build 469G (68%), which leaves the default 1373G for the build and first edit against `eager_incremental`'s 1610G, so the fix belongs in moq.
+
+### Incremental seeds in vango-shim
+
+On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without a local session took **283G instructions** with 38 local seed hits. The next edit took 261G. The historical mbx first edit above took 1157G. These are separate runs, one sample per vango edit. The shim still pays to restore and republish the sessions on the first edit (49.0 s wall and 16.35 daemon CPU-s, against 17.7 s and 2.08 daemon CPU-s on the next edit). Cargo's CPU time omits detached compilers.
+
+Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
 
 ## Cranelift for moq's CI
 

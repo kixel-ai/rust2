@@ -582,7 +582,7 @@ impl<'a> Index<'a> {
 			tuples,
 			futures,
 			checked: abi.checked.clone(),
-			structs: crate::swift::structs(abi),
+			structs: rust2_swift::structs(abi),
 		}
 	}
 
@@ -1230,7 +1230,7 @@ mod tests {
 			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"an added trait passes structurally"
 		);
-		let names = |api: &Api| crate::swift::generate(&Abi::new(api, "lock"), "lock", 0).unwrap().names;
+		let names = |api: &Api| rust2_swift::generate(&Abi::new(api, "lock"), "lock", 0).unwrap().names;
 		let changes = name_breaks(
 			&BTreeMap::from([("Swift".into(), names(&base))]),
 			&BTreeMap::from([("Swift".into(), names(&now))]),
@@ -1386,15 +1386,37 @@ mod tests {
 	}
 
 	#[test]
+	fn go_package_names_are_locked() {
+		let mut api = Api::of(vec![]);
+		api.crates = vec!["lock_foobar".into()];
+		let base = api.clone();
+		let old = rust2_go::generate(&Abi::new(&api, "lock"), "lock", 0, "lock").unwrap();
+		assert_eq!(old.names["crate lock_foobar"], "foobar");
+		api.crates.insert(0, "lock_foo_bar".into());
+		let abi = Abi::new(&api, "lock");
+		let new = rust2_go::generate(&abi, "lock", 0, "lock").unwrap();
+		assert_eq!(new.names["crate lock_foobar"], "foobar_");
+		assert!(new.files.iter().any(|(path, _)| path == "foobar_/foobar_.go"));
+		let breaks = name_breaks(
+			&BTreeMap::from([("Go".into(), old.names)]),
+			&BTreeMap::from([("Go".into(), new.names)]),
+			&base,
+			&abi,
+		);
+		assert_eq!(breaks.len(), 1);
+		assert!(breaks[0].what.contains("its Go name `foobar` is now `foobar_`"));
+	}
+
+	#[test]
 	fn go_error_owner_is_locked() {
 		let mut base = api();
 		base.records = vec![record("A", "lock_a"), record("B", "lock_b")];
 		base.functions[0].err = Some(Type::Tuple(vec![Type::Record(0), Type::Record(1)]));
-		let old = crate::go::generate(&Abi::new(&base, "lock"), "lock", 0, "lock").unwrap();
+		let old = rust2_go::generate(&Abi::new(&base, "lock"), "lock", 0, "lock").unwrap();
 		let mut now = base.clone();
 		now.crates.reverse();
 		let abi = Abi::new(&now, "lock");
-		let new = crate::go::generate(&abi, "lock", 0, "lock").unwrap();
+		let new = rust2_go::generate(&abi, "lock", 0, "lock").unwrap();
 		let wrapper = |files: &Vec<(String, String)>| {
 			files
 				.iter()

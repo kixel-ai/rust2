@@ -131,7 +131,7 @@
                   );
             };
           # The nightly workspace, with rust2-ffi under ffi/ and the stable crates it depends on
-          # by path. Their manifests stand alone without the stable workspace's manifest.
+          # by path, without the stable workspace's manifest, which they leave alone.
           nightlySrc =
             dirs:
             workspaceSrc {
@@ -267,11 +267,14 @@
                   root = ./.;
                   members = [
                     ./ffi/c
+                    ./ffi/cpp
+                    ./ffi/go
                     ./ffi/ir
                     ./ffi/kt
                     ./ffi/pack
                     ./ffi/py
                     ./ffi/std
+                    ./ffi/swift
                     ./release
                     ./step
                     ./vango

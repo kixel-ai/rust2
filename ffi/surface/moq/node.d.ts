@@ -699,7 +699,7 @@ import * as std from "@rust2/std";
 import type { Timestamp } from "./Timestamp.ts";
 export type DatagramDatagram = {
     timestamp: Timestamp;
-    payload: Uint8Array;
+    payload: std.Bytes;
 };
 export declare function debug(self: DatagramDatagram): string;
 export declare function eq(a: DatagramDatagram, b: DatagramDatagram): boolean;
@@ -812,7 +812,7 @@ import type { ClockInstant } from "./ClockInstant.ts";
 import type { Timestamp } from "./Timestamp.ts";
 export type FrameFrame = {
     timestamp: Timestamp;
-    payload: Uint8Array;
+    payload: std.Bytes;
     created: ClockInstant;
 };
 export declare function debug(self: FrameFrame): string;
@@ -1895,7 +1895,7 @@ import type { HangError } from "./HangError.ts";
 import type { Timestamp } from "./Timestamp.ts";
 export type HangContainerFrame = {
     timestamp: Timestamp;
-    payload: Uint8Array;
+    payload: std.Bytes;
 };
 export declare function debug(self: HangContainerFrame): string;
 export declare function encode(self: HangContainerFrame, buf: std.Place<Uint8Array>): std.Result<undefined, HangError>;
@@ -4279,7 +4279,7 @@ export declare function sampleRateSet(self: MuxCodecAacConfig, value: number): v
 export declare function channelCountGet(self: MuxCodecAacConfig): number;
 export declare function channelCountSet(self: MuxCodecAacConfig, value: number): void;
 export declare function new$(profile: number, sampleRate: number, channelCount: number): MuxCodecAacConfig;
-export declare function parse(buf: std.Place<Uint8Array>): std.Result<MuxCodecAacConfig, MuxCodecAacError>;
+export declare function parse(buf: std.Place<std.Bytes>): std.Result<MuxCodecAacConfig, MuxCodecAacError>;
 export declare function encode(self: MuxCodecAacConfig): std.Result<std.Bytes, MuxCodecAacError>;
 export { new$ as new };
 
@@ -4379,8 +4379,8 @@ export type MuxCodecFlacConfig = {
 };
 export declare function debug(self: MuxCodecFlacConfig): string;
 export declare function eq(a: MuxCodecFlacConfig, b: MuxCodecFlacConfig): boolean;
-export declare function parseStreamInfo(buf: std.Place<Uint8Array>): std.Result<MuxCodecFlacConfig, MuxCodecFlacError>;
-export declare function parse(buf: std.Place<Uint8Array>): std.Result<MuxCodecFlacConfig, MuxCodecFlacError>;
+export declare function parseStreamInfo(buf: std.Place<std.Bytes>): std.Result<MuxCodecFlacConfig, MuxCodecFlacError>;
+export declare function parse(buf: std.Place<std.Bytes>): std.Result<MuxCodecFlacConfig, MuxCodecFlacError>;
 export declare function encodeStreamInfo(self: MuxCodecFlacConfig): std.Bytes;
 export declare function description(self: MuxCodecFlacConfig): std.Bytes;
 
@@ -4439,10 +4439,10 @@ export declare function levelGet(self: MuxCodecH264Avcc): number;
 export declare function levelSet(self: MuxCodecH264Avcc, value: number): void;
 export declare function lengthSizeGet(self: MuxCodecH264Avcc): std.u64;
 export declare function lengthSizeSet(self: MuxCodecH264Avcc, value: std.u64): void;
-export declare function spsGet(self: MuxCodecH264Avcc): Uint8Array[];
-export declare function spsSet(self: MuxCodecH264Avcc, value: Uint8Array[]): void;
-export declare function ppsGet(self: MuxCodecH264Avcc): Uint8Array[];
-export declare function ppsSet(self: MuxCodecH264Avcc, value: Uint8Array[]): void;
+export declare function spsGet(self: MuxCodecH264Avcc): std.Bytes[];
+export declare function spsSet(self: MuxCodecH264Avcc, value: std.Bytes[]): void;
+export declare function ppsGet(self: MuxCodecH264Avcc): std.Bytes[];
+export declare function ppsSet(self: MuxCodecH264Avcc, value: std.Bytes[]): void;
 export declare function codedWidthGet(self: MuxCodecH264Avcc): number | undefined;
 export declare function codedWidthSet(self: MuxCodecH264Avcc, value: number | undefined): void;
 export declare function codedHeightGet(self: MuxCodecH264Avcc): number | undefined;
@@ -4543,12 +4543,12 @@ export declare function debug(self: MuxCodecH265Hvcc): string;
 export declare function clone(self: MuxCodecH265Hvcc): MuxCodecH265Hvcc;
 export declare function lengthSizeGet(self: MuxCodecH265Hvcc): std.u64;
 export declare function lengthSizeSet(self: MuxCodecH265Hvcc, value: std.u64): void;
-export declare function vpsGet(self: MuxCodecH265Hvcc): Uint8Array[];
-export declare function vpsSet(self: MuxCodecH265Hvcc, value: Uint8Array[]): void;
-export declare function spsGet(self: MuxCodecH265Hvcc): Uint8Array[];
-export declare function spsSet(self: MuxCodecH265Hvcc, value: Uint8Array[]): void;
-export declare function ppsGet(self: MuxCodecH265Hvcc): Uint8Array[];
-export declare function ppsSet(self: MuxCodecH265Hvcc, value: Uint8Array[]): void;
+export declare function vpsGet(self: MuxCodecH265Hvcc): std.Bytes[];
+export declare function vpsSet(self: MuxCodecH265Hvcc, value: std.Bytes[]): void;
+export declare function spsGet(self: MuxCodecH265Hvcc): std.Bytes[];
+export declare function spsSet(self: MuxCodecH265Hvcc, value: std.Bytes[]): void;
+export declare function ppsGet(self: MuxCodecH265Hvcc): std.Bytes[];
+export declare function ppsSet(self: MuxCodecH265Hvcc, value: std.Bytes[]): void;
 export declare function parse(hvcc: Uint8Array | std.Bytes): std.Result<MuxCodecH265Hvcc, MuxCodecH265Error>;
 
 // MuxCodecH265Import.ts
@@ -4705,7 +4705,7 @@ export declare function mappingGet(self: MuxCodecOpusConfig): MuxCodecOpusMappin
 export declare function mappingSet(self: MuxCodecOpusConfig, value: MuxCodecOpusMapping | undefined): void;
 export declare function new$(sampleRate: number, channelCount: number): MuxCodecOpusConfig;
 export declare function withPreSkip(self: MuxCodecOpusConfig, preSkip: number): MuxCodecOpusConfig;
-export declare function parse(buf: std.Place<Uint8Array>): std.Result<MuxCodecOpusConfig, MuxCodecOpusError>;
+export declare function parse(buf: std.Place<std.Bytes>): std.Result<MuxCodecOpusConfig, MuxCodecOpusError>;
 export declare function encode(self: MuxCodecOpusConfig): std.Result<std.Bytes, MuxCodecOpusError>;
 export { new$ as new };
 
@@ -5633,7 +5633,7 @@ import * as std from "@rust2/std";
 import type { MuxContainerFmp4Fragment } from "./MuxContainerFmp4Fragment.ts";
 export type MuxContainerFmp4Chunk = {
     tag: "Init";
-    _0: Uint8Array;
+    _0: std.Bytes;
 } | {
     tag: "Fragment";
     _0: MuxContainerFmp4Fragment;
@@ -5672,7 +5672,7 @@ export declare function abort(self: MuxContainerFmp4FinishedExtra, err: Error_):
 // MuxContainerFmp4Fragment.ts
 import * as std from "@rust2/std";
 export type MuxContainerFmp4Fragment = {
-    data: Uint8Array;
+    data: std.Bytes;
     independent: boolean;
     duration: std.Duration;
 };
@@ -5775,12 +5775,13 @@ export type MuxContainerFmp4Wire = rt.Handle<"MuxContainerFmp4Wire">;
 export declare function fromInit(initData: Uint8Array | std.Bytes): std.Result<MuxContainerFmp4Wire, MuxContainerFmp4Error>;
 
 // MuxContainerFrame.ts
+import * as std from "@rust2/std";
 import type { Timestamp } from "./Timestamp.ts";
 export type MuxContainerFrame = {
     timestamp: Timestamp;
     decode: Timestamp | undefined;
     duration: Timestamp | undefined;
-    payload: Uint8Array;
+    payload: std.Bytes;
     keyframe: boolean;
 };
 export declare function debug(self: MuxContainerFrame): string;
@@ -8572,9 +8573,10 @@ export declare function debug(self: MuxContainerTimestampRewind): string;
 export declare function eq(a: MuxContainerTimestampRewind, b: MuxContainerTimestampRewind): boolean;
 
 // MuxContainerTsDescriptor.ts
+import * as std from "@rust2/std";
 export type MuxContainerTsDescriptor = {
     tag: number;
-    data: Uint8Array;
+    data: std.Bytes;
 };
 export declare function debug(self: MuxContainerTsDescriptor): string;
 export declare function eq(a: MuxContainerTsDescriptor, b: MuxContainerTsDescriptor): boolean;
@@ -13763,7 +13765,7 @@ export declare function r_vec_Version_2(p: number, o: boolean): Version[];
 export declare function r_vec_Version_3(p: number, o: boolean): Version[];
 export declare function r_vec_auth_Token(p: number, o: boolean): AuthToken[];
 export declare function r_vec_broadcast_Producer(p: number, o: boolean): BroadcastProducer[];
-export declare function r_vec_bytes(p: number, o: boolean): Uint8Array[];
+export declare function r_vec_bytes(p: number, o: boolean): std.Bytes[];
 export declare function r_vec_bytes_2(p: number, o: boolean): Uint8Array[];
 export declare function r_vec_hang_health_Evidence(p: number, o: boolean): HangHealthEvidence[];
 export declare function r_vec_i32(p: number, o: boolean): Int32Array;
@@ -13860,8 +13862,8 @@ export declare function w_bounds_u64(p: number, v: {
 export declare function w_clock_Elapsed(p: number, v: ClockElapsed): void;
 export declare function w_clock_Instant(p: number, v: ClockInstant): void;
 export declare function w_clock_Wall(p: number, v: ClockWall): void;
-export declare function w_datagram_Datagram(p: number, v: DatagramDatagram): void;
-export declare function w_frame_Frame(p: number, v: FrameFrame): void;
+export declare function w_datagram_Datagram(p: number, v: DatagramDatagram, share?: boolean): void;
+export declare function w_frame_Frame(p: number, v: FrameFrame, share?: boolean): void;
 export declare function w_frame_Info(p: number, v: FrameInfo): void;
 export declare function w_group_Info(p: number, v: GroupInfo): void;
 export declare function w_hang_catalog_AAC(p: number, v: HangCatalogAac): void;
@@ -13882,7 +13884,7 @@ export declare function w_hang_catalog_TextFormat(p: number, v: HangCatalogTextF
 export declare function w_hang_catalog_TextRole(p: number, v: HangCatalogTextRole): void;
 export declare function w_hang_catalog_VP9(p: number, v: HangCatalogVp9): void;
 export declare function w_hang_catalog_VideoCodec(p: number, v: HangCatalogVideoCodec): void;
-export declare function w_hang_container_Frame(p: number, v: HangContainerFrame): void;
+export declare function w_hang_container_Frame(p: number, v: HangContainerFrame, share?: boolean): void;
 export declare function w_hang_health_Limits_duration(p: number, v: HangHealthLimitsDuration): void;
 export declare function w_hang_health_Limits_f64(p: number, v: HangHealthLimitsF64): void;
 export declare function w_kuic_Rate(p: number, v: KuicRate): void;
@@ -13895,18 +13897,18 @@ export declare function w_mux_codec_legacy_Error(p: number, v: MuxCodecLegacyErr
 export declare function w_mux_codec_opus_Error(p: number, v: MuxCodecOpusError): void;
 export declare function w_mux_codec_opus_Mapping(p: number, v: MuxCodecOpusMapping): void;
 export declare function w_mux_container_Delay(p: number, v: MuxContainerDelay): void;
-export declare function w_mux_container_Frame(p: number, v: MuxContainerFrame): void;
+export declare function w_mux_container_Frame(p: number, v: MuxContainerFrame, share?: boolean): void;
 export declare function w_mux_container_Playout(p: number, v: MuxContainerPlayout): void;
 export declare function w_mux_container_ReorderError(p: number, v: MuxContainerReorderError): void;
 export declare function w_mux_container_TimestampRewind(p: number, v: MuxContainerTimestampRewind): void;
 export declare function w_mux_container_cts_Wire(p: number, v: MuxContainerCtsWire): void;
-export declare function w_mux_container_fmp4_Chunk(p: number, v: MuxContainerFmp4Chunk): void;
-export declare function w_mux_container_fmp4_Fragment(p: number, v: MuxContainerFmp4Fragment): void;
+export declare function w_mux_container_fmp4_Chunk(p: number, v: MuxContainerFmp4Chunk, share?: boolean): void;
+export declare function w_mux_container_fmp4_Fragment(p: number, v: MuxContainerFmp4Fragment, share?: boolean): void;
 export declare function w_mux_container_legacy_Wire(p: number, v: MuxContainerLegacyWire): void;
 export declare function w_mux_container_loc_Wire(p: number, v: MuxContainerLocWire): void;
 export declare function w_mux_container_mp4_Chapter(p: number, v: MuxContainerMp4Chapter): void;
 export declare function w_mux_container_raw_Wire(p: number, v: MuxContainerRawWire): void;
-export declare function w_mux_container_ts_Descriptor(p: number, v: MuxContainerTsDescriptor): void;
+export declare function w_mux_container_ts_Descriptor(p: number, v: MuxContainerTsDescriptor, share?: boolean): void;
 export declare function w_mux_container_ts_Step(p: number, v: MuxContainerTsStep): void;
 export declare function w_mux_import_Format(p: number, v: MuxImportFormat): void;
 export declare function w_mux_rate_Target(p: number, v: MuxRateTarget): void;
@@ -13990,9 +13992,9 @@ export declare function w_vec_Version(p: number, v: Version[]): void;
 export declare function w_vec_auth_Token(p: number, v: AuthToken[]): void;
 export declare function w_vec_broadcast_Producer(p: number, v: BroadcastProducer[]): void;
 export declare function w_vec_bytes(p: number, v: Uint8Array[]): void;
-export declare function w_vec_bytes_2(p: number, v: Uint8Array[]): void;
+export declare function w_vec_bytes_2(p: number, v: std.Bytes[]): void;
 export declare function w_vec_bytes_3(p: number, v: Uint8Array[]): void;
-export declare function w_vec_bytes_4(p: number, v: Uint8Array[]): void;
+export declare function w_vec_bytes_4(p: number, v: std.Bytes[]): void;
 export declare function w_vec_hang_health_Evidence(p: number, v: HangHealthEvidence[]): void;
 export declare function w_vec_i32(p: number, v: Int32Array): void;
 export declare function w_vec_moq_tokio_connect_Addr(p: number, v: MoqTokioConnectAddr[]): void;
@@ -14082,7 +14084,7 @@ export declare function clockTimeoutAt<T>(deadline: ClockInstant, future: Promis
 export declare function pathEscape(content: std.Str): std.Str;
 export declare function pathUnescape(segment: std.Str): std.Str;
 export declare function SERVER_DEFAULT_TIMEOUT(): std.Duration;
-export declare function varintDecodeQuic(r: std.Place<Uint8Array>): std.Result<std.u64, DecodeError>;
+export declare function varintDecodeQuic(r: std.Place<std.Bytes>): std.Result<std.u64, DecodeError>;
 export declare function varintEncodeQuic(value: std.u64, w: std.Place<Uint8Array>): std.Result<undefined, EncodeError>;
 export declare function CACHE_DEFAULT_EXPIRY(): std.Duration;
 export declare function HANG_ECHO_SUFFIX(): std.Str;
@@ -14100,7 +14102,7 @@ export declare function transportMemoryPair(config: TransportMemoryConfig): [Tra
 export declare function muxCodecAacConfig(init: Uint8Array | std.Bytes): std.Result<HangCatalogAudioConfig, MuxError>;
 export declare function MUX_CODEC_ANNEXB_START_CODE(): std.Bytes;
 export declare function muxCodecAnnexbFromLengthPrefixed(payload: Uint8Array | std.Bytes, lengthSize: std.u64, prefix: Uint8Array | std.Bytes | undefined): std.Result<std.Bytes, MuxCodecAnnexbError>;
-export declare function muxCodecAnnexbBuildPrefix(nals: Uint8Array[]): std.Bytes;
+export declare function muxCodecAnnexbBuildPrefix(nals: std.Bytes[]): std.Bytes;
 export declare function muxCodecAnnexbLengthPrefixedToAnnexb(data: Uint8Array | std.Bytes, lengthSize: std.u64, out: std.Place<Uint8Array>): std.Result<undefined, MuxCodecAnnexbError>;
 export declare function muxCodecAnnexbAfterStartCode(b: Uint8Array | std.Bytes): std.Result<std.u64 | undefined, MuxCodecAnnexbError>;
 export declare function muxCodecAnnexbFindStartCode(b: Uint8Array | std.Bytes): [std.u64, std.u64] | undefined;
@@ -14183,8 +14185,8 @@ export declare function items<T>(v: readonly T[]): readonly T[];
 export declare function typedBytes(v: unknown, kind: string, size: number): Uint8Array;
 export declare function encoded(text: string): Uint8Array;
 export declare function putStr(dst: number, text: Str): void;
-export declare function putBytes(dst: number, data: Uint8Array | Bytes): void;
-export declare function shared(dst: number, data: Uint8Array | Bytes | undefined): void;
+export declare function putBytes(dst: number, data: Uint8Array | Bytes, share?: boolean): void;
+export declare function shareAll(): void;
 export declare function putNone(dst: number): void;
 export declare function isNone(p: number): boolean;
 export declare function bytesLent(p: number): Uint8Array;
@@ -14193,7 +14195,7 @@ export declare function bytes_(p: number): Uint8Array;
 export declare function returnedBytes(p: number): Bytes;
 export declare function str(p: number): Str;
 export declare function copied(dst: number, text: Str): void;
-export declare function copiedBytes(dst: number, data: Uint8Array): void;
+export declare function copiedBytes(dst: number, data: Uint8Array | Bytes): void;
 export declare function arrayPut(p: number, data: Uint8Array, n: number): void;
 export declare function pathBytes(path: PathBuf): Uint8Array;
 export declare function durationGet(p: number): Duration;

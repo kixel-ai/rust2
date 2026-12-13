@@ -98,8 +98,8 @@ function some<T>(v: T | undefined, what: string): T {
 
 const ascii = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
 
-const same = (a: Uint8Array | undefined, b: Uint8Array): boolean =>
-	a !== undefined && a.length === b.length && a.every((x, i) => x === b[i]);
+const same = (a: Uint8Array | std.Bytes | undefined, b: Uint8Array): boolean =>
+	a !== undefined && a.length === b.length && b.every((x, i) => x === a.at(i));
 
 /** Whether `p` has settled, once what is already posted has run. */
 async function settled(p: Promise<unknown>): Promise<boolean> {

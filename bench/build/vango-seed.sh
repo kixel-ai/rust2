@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Compare the first and later moq-net edits after restoring a worktree, using the same nextest
+# packages as the mbx measurement in README.md. Run in the build-bench shell after building
+# vango-shim and vangod in release mode. Pass the release directory as the first argument.
+set -euo pipefail
+bench=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$bench/../.." && pwd)
+release=$(realpath "${1:?pass the release directory holding vango-shim and vangod}")
+# shellcheck source=bench/build/vango-lib.sh
+source "$bench/vango-lib.sh"
+
+mkdir -p "$root/.tmp"
+scratch=$(mktemp -d "$root/.tmp/vango-seed.XXXXXXXX")
+echo "Results in $scratch"
+report=$scratch/report.md
+ticks=$(getconf CLK_TCK)
+daemons=()
+cleanup() {
+    local pid
+    for pid in "${daemons[@]}"; do
+        kill "$pid"
+        wait "$pid" || true
+    done
+}
+trap cleanup EXIT
+mkdir -m 700 "$scratch/run"
+start vango
+spec=$(moq_spec)
+checkout_moq "$spec" "$scratch/a"
+cp -a "$scratch/a" "$scratch/b"
+mapfile -t packages < <(jq -r '.test[] | select(startswith("--package="))' <<<"$spec")
+hub=$(jq -r .hub <<<"$spec")
+while IFS= read -r name; do
+    unset "$name"
+done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
+export PATH="${RUST2_BENCH_NIGHTLY:?enter the build-bench shell}:$PATH"
+export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$scratch/run XDG_CACHE_HOME=$scratch/xdg RUSTC_WRAPPER=$release/vango-shim
+build=(cargo nextest run --no-run --locked "${packages[@]}")
+{
+    rustc -V
+    echo
+    echo "| run | instructions (G) | Cargo CPU-s (excludes detached compilers) | daemon CPU-s | wall s |"
+    echo "| --- | ---: | ---: | ---: | ---: |"
+} >"$report"
+for step in cold restored first-edit later-edit; do
+    case $step in
+        cold) src=$scratch/a ;;
+        restored) src=$scratch/b ;;
+        first-edit)
+            # A dependency embedding OUT_DIR can force a local rebuild during restore. Set aside
+            # those sessions so every edited unit has to use the daemon for its seed.
+            mv "$src/target/debug/incremental" "$scratch/restored-sessions"
+            "$bench/run.sh" edit "$src/$hub"
+            ;;
+        later-edit) "$bench/run.sh" edit "$src/$hub" ;;
+    esac
+    measure "$step" "${build[@]}"
+    "$release/vangod" flush
+    "$release/vangod" stats
+    [[ $step != restored ]] || continue
+    sessions=("$src"/target/debug/incremental/vango-*/*/s-*/dep-graph.bin)
+    [[ -f ${sessions[0]} ]] || die "no mounted incremental sessions"
+done

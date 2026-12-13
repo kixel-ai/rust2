@@ -99,7 +99,10 @@ pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	// The unified binary's dispatcher compiles with the C driver's defaults, which build for the host,
 	// so only a link for the host's own triple may share one.
 	let host = platform.triple == session.toolchain.host.triple;
-	if unit.mode == Mode::Test && shared_objects && !split && host && cc_like(&real_linker(platform)) {
+	let Some(program) = &linker(session, unit.kind)?.program else {
+		return Ok(Plan::Rustc);
+	};
+	if unit.mode == Mode::Test && shared_objects && !split && host && cc_like(program) {
 		Ok(Plan::Capture)
 	} else {
 		Ok(Plan::Exec)
@@ -118,24 +121,30 @@ pub fn route(
 		Plan::Exec => EXEC,
 		Plan::Capture => CAPTURE,
 	};
-	let real = real_linker(session.toolchain.platform(kind));
+	let program = linker(session, kind)?
+		.program
+		.as_ref()
+		.context("routing a link whose linker only rustc knows")?;
 	let mut env = BTreeMap::from([(MODE.to_owned(), mode.to_owned())]);
 	if let Plan::Exec = plan {
-		env.insert(LINKER.into(), utf8(&real)?.to_owned());
+		env.insert(LINKER.into(), utf8(program)?.to_owned());
 	}
 	Ok(Some((
-		format!("linker={}", utf8(&trampoline_path(layout, &real))?),
+		format!("linker={}", utf8(&trampoline_path(layout, program))?),
 		env,
 	)))
 }
 
-/// Place each Linux platform's trampoline in its layout: a link to this executable named like the
-/// real linker, so rustc infers the same linker flavor from its name.
+/// Place the trampoline of each Linux platform some unit links for in its layout: a link to this
+/// executable named like the real linker, so rustc infers the same linker flavor from its name.
 pub fn install(session: &Session, layouts: &Layouts) -> Result<()> {
 	for kind in [CompileKind::Host, CompileKind::Target] {
-		let platform = session.toolchain.platform(kind);
-		if trampolined(platform) {
-			install_one(&trampoline_path(layouts.get(kind), &real_linker(platform)))?;
+		let linking = session.graph.units.iter().any(|unit| unit.kind == kind && links(unit));
+		if !linking || !trampolined(session.toolchain.platform(kind)) {
+			continue;
+		}
+		if let Some(program) = &linker(session, kind)?.program {
+			install_one(&trampoline_path(layouts.get(kind), program))?;
 		}
 	}
 	Ok(())
@@ -159,57 +168,42 @@ fn install_one(path: &Path) -> Result<()> {
 	bail!("linker trampolines need symbolic links")
 }
 
-fn trampoline_path(layout: &Layout, real: &Path) -> PathBuf {
-	let name = real.file_name().map_or_else(|| "cc".into(), |n| n.to_owned());
-	layout.dest.join(TRAMPOLINES).join(name)
+fn trampoline_path(layout: &Layout, program: &Path) -> PathBuf {
+	layout
+		.dest
+		.join(TRAMPOLINES)
+		.join(program.file_name().expect("a resolved linker names a file"))
 }
 
-/// The linker rustc would run for `platform`: the configured one, or the default `cc`.
-fn real_linker(platform: &Platform) -> PathBuf {
-	platform.linker.clone().unwrap_or_else(|| PathBuf::from("cc"))
+/// The linker rustc runs for one platform.
+#[derive(Debug)]
+pub struct Linker {
+	/// What rustc runs: a bare name it finds on `PATH`, or a path, which a relative one names from the
+	/// workspace root, where rustc runs. `None` for a target whose default only rustc knows.
+	program: Option<PathBuf>,
+	/// The program's name, which picks rustc's linker flavor, and the content of the file it runs, for
+	/// keying the units that link. Keying content rather than `PATH` lets hosts and checkouts whose
+	/// `PATH`s differ, such as by a per-worktree directory, share every linked result. `None` where vango
+	/// cannot find it as rustc does, so such links key `PATH` instead: MSVC, whose linker rustc locates
+	/// itself, a default only rustc knows, or a linker that is missing, which fails in rustc's own words.
+	pub digest: Option<Digest>,
 }
 
-/// Each platform's linker identity, for keying the units that link for it.
-pub struct Linkers {
-	host: Option<Digest>,
-	target: Option<Digest>,
-}
-
-impl Linkers {
-	/// Resolve each platform's linker once, and only when some unit links.
-	pub fn new(session: &Session) -> Result<Self> {
-		if !session.graph.units.iter().any(links) {
-			return Ok(Self {
-				host: None,
-				target: None,
-			});
-		}
-		let toolchain = &session.toolchain;
-		Ok(Self {
-			host: identity(toolchain, toolchain.platform(CompileKind::Host))?,
-			target: identity(toolchain, toolchain.platform(CompileKind::Target))?,
-		})
+/// The linker units of `kind` run, resolved when a unit of that platform first links, so a platform
+/// that never links never looks for its linker.
+pub fn linker(session: &Session, kind: CompileKind) -> Result<&Linker> {
+	let platform = session.toolchain.platform(kind);
+	if let Some(linker) = platform.resolved.get() {
+		return Ok(linker);
 	}
-
-	/// The identity of the linker units of `kind` run, if vango can find it as rustc does.
-	pub fn get(&self, kind: CompileKind) -> Option<Digest> {
-		match kind {
-			CompileKind::Host => self.host,
-			CompileKind::Target => self.target,
-		}
-	}
+	let linker = resolve(session, platform)?;
+	Ok(platform.resolved.get_or_init(|| linker))
 }
 
-/// The real linker's identity: its name, which picks rustc's linker flavor, and the content of the
-/// program rustc would run, found as rustc finds it. Keying content rather than `PATH` lets hosts and
-/// checkouts whose `PATH`s differ, such as by a per-worktree directory, share every linked result.
-/// `None` where vango cannot find it as rustc does: MSVC, whose linker rustc locates itself, or a
-/// linker absent from `PATH`, which fails in rustc's own words. Such links key `PATH` instead.
-fn identity(toolchain: &Toolchain, platform: &Platform) -> Result<Option<Digest>> {
-	if platform.triple.contains("-msvc") {
-		return Ok(None);
-	}
-	// rustc takes the last `-C linker`, and vango's own comes before the user's rustflags.
+/// The last `-C linker` in the platform's rustflags, which overrides the configured `[target] linker`
+/// (the trampoline, placed after the rustflags, runs it in their place), else that configured linker,
+/// else the target's default.
+fn resolve(session: &Session, platform: &Platform) -> Result<Linker> {
 	let flags = &platform.rustflags;
 	let mut flagged = None;
 	for (at, flag) in flags.iter().enumerate() {
@@ -221,35 +215,62 @@ fn identity(toolchain: &Toolchain, platform: &Platform) -> Result<Option<Digest>
 			flagged = Some(PathBuf::from(linker));
 		}
 	}
-	let real = flagged.unwrap_or_else(|| real_linker(platform));
-	// Configuration resolves a linker with a separator to an absolute path; a bare name runs from `PATH`.
-	let path = if real.components().count() > 1 {
-		Some(real.clone())
+	let Some(named) = flagged
+		.or_else(|| platform.linker.clone())
+		.or_else(|| vango_cache::default_linker(&platform.triple).map(PathBuf::from))
+	else {
+		return Ok(Linker {
+			program: None,
+			digest: None,
+		});
+	};
+	let Some(name) = named.file_name() else {
+		bail!("the linker `{}` names no file", named.display());
+	};
+	let program = if named.components().count() > 1 {
+		session.workspace.root.join(&named)
 	} else {
-		let dirs = env::join_paths(tool_path(toolchain))?;
-		env::split_paths(&dirs)
-			.map(|dir| dir.join(&real))
-			.find(|candidate| candidate.is_file())
+		named.clone()
 	};
-	let Some(path) = path else {
-		return Ok(None);
+	let found = if platform.triple.contains("-msvc") {
+		None
+	} else {
+		vango_cache::which_in(program.as_os_str(), &tool_dirs(&session.toolchain))
+			.ok()
+			.filter(|path| path.is_file())
 	};
-	let mut hasher = Hasher::new();
-	hasher.update(b"vango-linker\0");
-	field(&mut hasher, real.file_name().unwrap_or_default().as_encoded_bytes());
-	let digest = crate::cache::file_digest(&path).with_context(|| format!("hashing the linker {}", path.display()))?;
-	hasher.update(digest.as_bytes());
-	Ok(Some(hasher.finalize()))
+	let digest = match found {
+		Some(path) => {
+			let mut hasher = Hasher::new();
+			hasher.update(b"vango-linker\0");
+			field(&mut hasher, name.as_encoded_bytes());
+			let digest =
+				crate::cache::file_digest(&path).with_context(|| format!("hashing the linker {}", path.display()))?;
+			hasher.update(digest.as_bytes());
+			Some(hasher.finalize())
+		}
+		None => None,
+	};
+	Ok(Linker {
+		program: Some(program),
+		digest,
+	})
 }
 
-/// The `PATH` rustc runs its linker with: the toolchain's own tools, then the inherited one.
-fn tool_path(toolchain: &Toolchain) -> Vec<PathBuf> {
+/// The toolchain's own tools, which rustc puts ahead of `PATH` for its linker.
+fn tool_dirs(toolchain: &Toolchain) -> [PathBuf; 2] {
 	let bin = toolchain
 		.sysroot
 		.join("lib/rustlib")
 		.join(&toolchain.host.triple)
 		.join("bin");
-	let mut path = vec![bin.clone(), bin.join("self-contained")];
+	let contained = bin.join("self-contained");
+	[bin, contained]
+}
+
+/// The `PATH` rustc runs its linker with: the toolchain's own tools, then the inherited one.
+fn tool_path(toolchain: &Toolchain) -> Vec<PathBuf> {
+	let mut path = tool_dirs(toolchain).to_vec();
 	if let Some(existing) = env::var_os("PATH") {
 		path.extend(env::split_paths(&existing));
 	}
@@ -980,14 +1001,15 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	let deps = &layout.deps;
 	let name = unified.unwrap_or(&group[0].stem);
 	let exe = deps.join(platform.exe(name));
-	let program = real_linker(platform);
+	let linker = linker(session, kind)?;
+	let program = linker.program.as_ref().context("a captured link has a known linker")?;
 
 	// Key: the toolchain, the linker and its environment, each target's recorded link and objects,
 	// and everything each target depends on.
 	let mut hasher = Hasher::new();
 	hasher.update(b"vango-link-v1\0");
 	hasher.update(context.toolchain.as_bytes());
-	let scope = match context.linkers.get(kind) {
+	let scope = match linker.digest {
 		Some(linker) => {
 			hasher.update(linker.as_bytes());
 			Ambient::Link
@@ -1043,7 +1065,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		let object = scratch.path().join("dispatch.o");
 		let finished = run(
 			context,
-			Command::new(&program)
+			Command::new(program)
 				.args(["-c", "-O2", "-fPIC", "-o"])
 				.arg(&object)
 				.arg(&source),
@@ -1114,11 +1136,11 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	}
 	args.push("-o".into());
 	args.push(utf8(&exe)?.to_owned());
-	if let Some(flag) = single_thread(&program, &args) {
+	if let Some(flag) = single_thread(program, &args) {
 		args.push(flag.into());
 	}
 	let _ = fs::remove_file(&exe);
-	cpu += run(context, Command::new(&program).args(&args))?;
+	cpu += run(context, Command::new(program).args(&args))?;
 	let files = vec![exe.clone()];
 	let digest = files_digest(deps, &files)?;
 	Stamp::write(&stamp, key, InputSet::default(), &files, digest, Vec::new())?;

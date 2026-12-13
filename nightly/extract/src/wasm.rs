@@ -121,6 +121,7 @@ impl Callbacks for Walk {
 
 	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		if tcx.dcx().has_errors().is_none() {
+			let _timer = tcx.sess.prof.generic_activity("rust2_ffi_web_walk");
 			let own = |krate: CrateNum| krate != LOCAL_CRATE && self.own.contains(tcx.crate_name(krate).as_str());
 			let roots = crate::config::span_roots();
 			let spans = Spans::new(tcx.sess.source_map(), &roots);

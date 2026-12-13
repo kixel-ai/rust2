@@ -122,6 +122,10 @@ impl Fixture {
 
 	fn command(&self, ws: &Path, program: &str) -> Command {
 		let mut command = Command::new(program);
+		// The test runner points the loader's path at the outer workspace's target directory, which other
+		// builds rewrite while these run; every traced compile would key on, or refuse to store over, its
+		// probes there.
+		command.env_remove("LD_LIBRARY_PATH");
 		#[cfg(windows)]
 		{
 			let [_, path, include, lib, libpath] = support::msvc();
@@ -174,7 +178,7 @@ impl Fixture {
 		let cargo = bin.join(format!("cargo{}", env::consts::EXE_SUFFIX));
 		if !cargo.exists() {
 			fs::create_dir_all(&bin).unwrap();
-			fs::copy(SHIM, &cargo).unwrap();
+			install(SHIM, &cargo);
 		}
 		let real = PathBuf::from(env::var("CARGO").unwrap());
 		#[cfg(windows)]
@@ -200,6 +204,11 @@ impl Fixture {
 		output
 	}
 
+	/// What the shim printed after returning to Cargo, such as why a result was not stored.
+	fn background(&self) -> String {
+		fs::read_to_string(self.path("xdg-cache/vango-shim/background.log")).unwrap_or_default()
+	}
+
 	/// The daemon's counters.
 	fn stats(&self) -> Stats {
 		self.client(|client| async move { client.stats().await })
@@ -218,6 +227,33 @@ impl Fixture {
 fn write(path: &Path, text: &str) {
 	fs::create_dir_all(path.parent().unwrap()).unwrap();
 	fs::write(path, text).unwrap();
+}
+
+/// Writes an executable script from a child process. Another test's thread may fork while this one holds
+/// a file open for writing, and the child keeps that descriptor until it execs, so running the file
+/// meanwhile fails with `ETXTBSY`; a descriptor opened in the child never reaches a fork of this process.
+#[cfg(unix)]
+fn script(path: &Path, text: &str) {
+	fs::create_dir_all(path.parent().unwrap()).unwrap();
+	let mut command = Command::new("sh");
+	command
+		.args(["-c", "printf %s \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", text])
+		.arg(path);
+	run(command);
+}
+
+/// Copies an executable from a child process, for the reason `script` does.
+#[cfg(unix)]
+fn install(from: &str, to: &Path) {
+	let mut command = Command::new("cp");
+	command.arg(from).arg(to);
+	run(command);
+}
+
+/// Windows has no `ETXTBSY`: a running image is locked, and a file open for writing is never inherited.
+#[cfg(windows)]
+fn install(from: &str, to: &Path) {
+	fs::copy(from, to).unwrap();
 }
 
 fn run(command: impl std::borrow::BorrowMut<Command>) -> Output {
@@ -518,15 +554,10 @@ fn other_workspace_wrappers_run_uncached() {
 	let ws = fixture.workspace("wrapped");
 	let log = fixture.path("wrapper.log");
 	let wrapper = fixture.path("wrapper.sh");
-	write(
+	script(
 		&wrapper,
 		&format!("#!/bin/sh\necho \"$*\" >> {}\nexec \"$@\"\n", log.display()),
 	);
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
-	}
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("RUSTC_WORKSPACE_WRAPPER", &wrapper);
@@ -663,12 +694,7 @@ fn another_linker_on_path_misses() {
 	// Another `cc` ahead on PATH, while the first stays installed.
 	let bin = fixture.path("other-cc");
 	let cc = String::from_utf8(run(Command::new("sh").args(["-c", "command -v cc"])).stdout).unwrap();
-	write(&bin.join("cc"), &format!("#!/bin/sh\nexec {} \"$@\"\n", cc.trim()));
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		fs::set_permissions(bin.join("cc"), fs::Permissions::from_mode(0o755)).unwrap();
-	}
+	script(&bin.join("cc"), &format!("#!/bin/sh\nexec {} \"$@\"\n", cc.trim()));
 	fixture.cargo(&ws, &["clean"]);
 	let path = env::join_paths(std::iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap()))).unwrap();
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
@@ -707,7 +733,6 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 }
 
 #[test]
-#[ignore = "flaky: /quest/m0/flaky/shim-rustdoc-json-restores-in-another-worktree.md"]
 fn rustdoc_json_restores_in_another_worktree() {
 	let fixture = Fixture::new();
 	let doc = |ws: &Path, json: bool| {
@@ -720,18 +745,24 @@ fn rustdoc_json_restores_in_another_worktree() {
 		}
 		text(&fixture.run(command))
 	};
-	// HTML passes through, since rustdoc merges every crate into its shared files, so only the
-	// dependencies' metadata compiles store results.
+	// HTML passes through, since rustdoc merges every crate into its shared files, so only app's build
+	// script, its run, and the dependencies' metadata compiles store results.
 	let html = fixture.workspace("html");
-	doc(&html, false);
+	let log = doc(&html, false);
 	assert!(html.join("target/doc/app/index.html").is_file());
 	let compiles = fixture.stats().actions;
+	assert_eq!(compiles, 4, "{log}{}", fixture.background());
 
 	// dep, util, and app each store their JSON, and the compiles hit.
 	let a = fixture.workspace("a");
-	doc(&a, true);
+	let log = log + &doc(&a, true);
 	let stats = fixture.stats();
-	assert_eq!((stats.actions, stats.local_hits), (compiles + 3, compiles), "{stats:?}");
+	assert_eq!(
+		(stats.actions, stats.local_hits),
+		(compiles + 3, compiles),
+		"{stats:?}\n{log}{}",
+		fixture.background()
+	);
 
 	let b = fixture.workspace("b");
 	let replayed = doc(&b, true);
@@ -1014,15 +1045,10 @@ fn out_dir(ws: &Path, package: &str) -> Vec<(String, Vec<u8>)> {
 fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
 	let log = fixture.path("cc.log");
 	let logcc = fixture.path("bin/logcc");
-	write(
+	script(
 		&logcc,
 		&format!("#!/bin/sh\necho \"$*\" >> {}\nexec cc \"$@\"\n", log.display()),
 	);
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		fs::set_permissions(&logcc, fs::Permissions::from_mode(0o755)).unwrap();
-	}
 	let compiles =
 		move || fs::read_to_string(&log).map_or(0, |log| log.lines().filter(|line| line.contains(" -c ")).count());
 	(logcc, compiles)
@@ -1377,4 +1403,114 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 	// And one whose file matches hits both.
 	assert_eq!(build("c", "one"), "one\n");
 	assert_eq!(fixture.stats().local_hits - after.local_hits, 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn executables_run_while_other_threads_fork() {
+	use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+	/// Stops the forking threads even when the checks below panic, which would otherwise hang the scope.
+	struct Stop<'a>(&'a AtomicBool);
+	impl Drop for Stop<'_> {
+		fn drop(&mut self) {
+			self.0.store(true, Relaxed);
+		}
+	}
+
+	let dir = TempDir::new().unwrap();
+	let stop = AtomicBool::new(false);
+	thread::scope(|scope| {
+		for _ in 0..4 {
+			scope.spawn(|| {
+				while !stop.load(Relaxed) {
+					Command::new("true").status().unwrap();
+				}
+			});
+		}
+		let _stop = Stop(&stop);
+		for index in 0..40 {
+			let copy = dir.path().join(format!("shim{index}"));
+			install(SHIM, &copy);
+			// Spawning is what fails with `ETXTBSY`; the shim's own exit status is not under test.
+			Command::new(&copy).output().unwrap();
+			let echo = dir.path().join(format!("echo{index}"));
+			script(&echo, "#!/bin/sh\n");
+			Command::new(&echo).output().unwrap();
+		}
+	});
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn incremental_seeds_survive_edits_and_keep_runtime_paths() {
+	let fixture = Fixture::new();
+	let build = |name: &str, value: usize| {
+		let checkout = fixture.path(name);
+		write(&checkout.join(".git"), "gitdir: /elsewhere\n");
+		write(&checkout.join("shared"), "sibling");
+		let ws = checkout.join("nested");
+		write(
+			&ws.join("Cargo.toml"),
+			"[package]\nname='seed'\nversion='1.0.0'\nedition='2024'\n",
+		);
+		write(&ws.join("fixture"), name);
+		write(&ws.join("absolute.rs"), "file!()");
+		write(
+			&ws.join("src/main.rs"),
+			&format!(
+				r#"
+fn main() {{
+    assert_eq!(include_str!("../../shared"), "sibling");
+    assert_eq!(include!(concat!(env!("CARGO_MANIFEST_DIR"), "/absolute.rs")), "./absolute.rs");
+    let dir = env!("CARGO_MANIFEST_DIR");
+    println!("{{}} {value}", std::fs::read_to_string(format!("{{dir}}/fixture")).unwrap());
+}}
+"#
+			),
+		);
+		let mut cargo = fixture.command(&ws, &env::var("CARGO").unwrap());
+		let output = fixture.run(
+			cargo
+				.env("CARGO_INCREMENTAL", "1")
+				.env("RUSTC_BOOTSTRAP", "1")
+				.env("RUSTFLAGS", "-Zincremental-info")
+				.args(["build", "--message-format=json"]),
+		);
+		let log = text(&output);
+		// Daemon hits alone do not prove rustc could open the restored session.
+		assert_eq!(log.contains("[incremental] session directory:"), value != 0, "{log}");
+		assert!(!log.contains("/vango/") && !log.contains("vango-shim:"), "{log}");
+		assert_eq!(
+			run(Command::new(ws.join("target/debug/seed"))).stdout,
+			format!("{name} {value}\n").as_bytes()
+		);
+		let inc = ws.join("target/debug/incremental");
+		assert!(
+			fs::read_dir(inc).unwrap().any(|entry| entry
+				.unwrap()
+				.file_name()
+				.as_encoded_bytes()
+				.starts_with(b"vango-")),
+			"{log}"
+		);
+		for entry in fs::read_dir(ws.join("target/debug/deps")).unwrap() {
+			let path = entry.unwrap().path();
+			if path.extension().is_some_and(|ext| ext == "d") {
+				let deps = fs::read_to_string(path).unwrap();
+				assert!(
+					!deps.contains("/vango/") && deps.contains(ws.to_str().unwrap()),
+					"{deps}"
+				);
+			}
+		}
+		fixture.stats()
+	};
+	assert_eq!(build("first", 0).actions, 2);
+	for edit in 1..=5 {
+		assert_eq!(build("first", edit).actions, 2 + edit as u64);
+	}
+	// The body and manifest directory both changed. Only a seed can hit.
+	let stats = build("second tree", 6);
+	assert_eq!((stats.local_hits, stats.actions), (1, 9), "{stats:?}");
 }
