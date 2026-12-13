@@ -389,7 +389,10 @@ fn checkout_files(dir: &Path, prefix: &str) -> Result<Files> {
 	let mut files = Files::new();
 	for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
 		let entry = entry.with_context(|| format!("reading {}", dir.display()))?;
-		let name = entry.file_name().into_string().map_err(|name| anyhow::anyhow!("a non-UTF-8 path {name:?}"))?;
+		let name = entry
+			.file_name()
+			.into_string()
+			.map_err(|name| anyhow::anyhow!("a non-UTF-8 path {name:?}"))?;
 		let path = if prefix.is_empty() {
 			name
 		} else {
