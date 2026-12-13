@@ -3,7 +3,7 @@
 //! other platforms trace nothing, and `Trace::probe` says so.
 
 use std::{
-	collections::BTreeSet,
+	collections::{BTreeMap, BTreeSet},
 	fs, io,
 	path::{Path, PathBuf},
 };
@@ -45,11 +45,34 @@ impl Trace {
 /// What a traced process tree touched, as absolute paths spelled as the processes named them.
 #[derive(Debug, Default)]
 pub struct Reads {
-	pub(crate) read: BTreeSet<PathBuf>,
+	read: BTreeMap<PathBuf, Observed>,
 	pub(crate) listed: BTreeSet<PathBuf>,
 	pub(crate) written: BTreeSet<PathBuf>,
 	/// Directories the tree made, whose contents are its own.
 	pub(crate) created: BTreeSet<PathBuf>,
+}
+
+/// What the supervisor saw before letting the path syscall proceed.
+#[derive(Debug, PartialEq)]
+enum Observed {
+	File,
+	Directory,
+	Absent,
+	Unsupported,
+}
+
+impl Observed {
+	fn at(path: &Path) -> Self {
+		if ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root)) {
+			return Self::Unsupported;
+		}
+		match fs::metadata(path) {
+			Ok(meta) if meta.is_file() => Self::File,
+			Ok(meta) if meta.is_dir() => Self::Directory,
+			Err(error) if absent(&error) => Self::Absent,
+			_ => Self::Unsupported,
+		}
+	}
 }
 
 /// A path an action depended on, as it stands now.
@@ -84,7 +107,7 @@ impl Reads {
 				|| ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root))
 		};
 		let mut inputs = Vec::new();
-		for path in self.read.iter().filter(|path| !own(path)) {
+		for path in self.read.keys().filter(|path| !own(path)) {
 			match fs::metadata(path) {
 				Ok(metadata) if metadata.is_file() => inputs.push(Input::File(path.clone())),
 				Ok(metadata) if metadata.is_dir() => inputs.push(Input::Directory(path.clone())),
@@ -105,14 +128,36 @@ impl Reads {
 		Ok(inputs)
 	}
 
-	/// Every path the tree wrote or made that still exists, outside `/proc`, `/sys`, and `/dev`.
-	pub fn outputs(&self) -> impl Iterator<Item = &Path> {
-		self.written
-			.iter()
-			.chain(&self.created)
-			.map(PathBuf::as_path)
-			.filter(|path| !["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root)))
-			.filter(|path| fs::symlink_metadata(path).is_ok())
+	/// Inputs for a hit that restores only the given private paths. Refuse external mutations,
+	/// observations the key cannot express and paths that changed kind before submission.
+	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Option<Vec<Input>> {
+		if self.written.iter().chain(&self.created).any(|path| !private(path)) {
+			return None;
+		}
+		let mut inputs = Vec::new();
+		for (path, observed) in &self.read {
+			if private(path) {
+				continue;
+			}
+			if *observed != Observed::at(path) {
+				return None;
+			}
+			inputs.push(match observed {
+				Observed::File => Input::File(path.clone()),
+				Observed::Directory => Input::Directory(path.clone()),
+				Observed::Absent => Input::Absent(path.clone()),
+				Observed::Unsupported => return None,
+			});
+		}
+		for path in &self.listed {
+			if !private(path) {
+				if Observed::at(path) != Observed::Directory {
+					return None;
+				}
+				inputs.push(Input::Listing(path.clone()));
+			}
+		}
+		Some(inputs)
 	}
 }
 

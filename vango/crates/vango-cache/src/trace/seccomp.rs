@@ -21,7 +21,7 @@ use rustix::{
 	net::{AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SocketFlags, SocketType},
 };
 
-use super::{Reads, absent};
+use super::{Observed, Reads, absent};
 use crate::Mounts;
 
 #[cfg(target_arch = "x86_64")]
@@ -75,6 +75,8 @@ enum Effect {
 	Open(Arg, Flags),
 	/// Reads the path or its metadata, or runs it.
 	Read(Arg),
+	/// Observes the link itself, unconditionally or with AT_SYMLINK_NOFOLLOW.
+	LinkInfo(Arg, Option<usize>),
 	/// Lists the directory open on the descriptor in this argument.
 	List(usize),
 	/// Creates, removes, or truncates the path.
@@ -100,16 +102,16 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_stat, Effect::Read(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_lstat, Effect::Read(cwd(0))),
-	(libc::SYS_newfstatat, Effect::Read(at(0, 1))),
-	(libc::SYS_statx, Effect::Read(at(0, 1))),
+	(libc::SYS_lstat, Effect::LinkInfo(cwd(0), None)),
+	(libc::SYS_newfstatat, Effect::LinkInfo(at(0, 1), Some(3))),
+	(libc::SYS_statx, Effect::LinkInfo(at(0, 1), Some(2))),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_access, Effect::Read(cwd(0))),
 	(libc::SYS_faccessat, Effect::Read(at(0, 1))),
 	(libc::SYS_faccessat2, Effect::Read(at(0, 1))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_readlink, Effect::Read(cwd(0))),
-	(libc::SYS_readlinkat, Effect::Read(at(0, 1))),
+	(libc::SYS_readlink, Effect::LinkInfo(cwd(0), None)),
+	(libc::SYS_readlinkat, Effect::LinkInfo(at(0, 1), None)),
 	(libc::SYS_execve, Effect::Read(cwd(0))),
 	(libc::SYS_execveat, Effect::Read(at(0, 1))),
 	#[cfg(target_arch = "x86_64")]
@@ -194,7 +196,7 @@ impl Trace {
 		if !(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0) {
 			return Err(io::Error::other("a child could not install a seccomp listener"));
 		}
-		if !reads.read.contains(Path::new("/")) {
+		if !reads.read.contains_key(Path::new("/")) {
 			return Err(io::Error::other("the supervisor did not see a traced syscall"));
 		}
 		Ok(())
@@ -500,6 +502,10 @@ fn record(
 			}
 		}
 		Effect::Read(arg) => found.extend(named(arg)?.map(|path| (Slot::Read, path))),
+		Effect::LinkInfo(arg, flags) => {
+			let link = flags.is_none_or(|index| data.args[index] as i32 & libc::AT_SYMLINK_NOFOLLOW != 0);
+			found.extend(named(arg)?.map(|path| (if link { Slot::LinkInfo } else { Slot::Read }, path)));
+		}
 		Effect::Write(arg) => found.extend(named(arg)?.map(|path| (Slot::Written, path))),
 		Effect::MakeDir(arg) => {
 			if let Some(path) = named(arg)? {
@@ -542,7 +548,23 @@ fn record(
 	}
 	for (slot, path) in found {
 		match slot {
-			Slot::Read => reads.read.insert(path),
+			Slot::Read | Slot::LinkInfo => {
+				let observed = if matches!(slot, Slot::LinkInfo) {
+					Observed::Unsupported
+				} else {
+					Observed::at(&path)
+				};
+				reads
+					.read
+					.entry(path)
+					.and_modify(|prior| {
+						if *prior != observed {
+							*prior = Observed::Unsupported;
+						}
+					})
+					.or_insert(observed);
+				continue;
+			}
 			Slot::Listed => reads.listed.insert(path),
 			Slot::Written => reads.written.insert(path),
 			Slot::Created => reads.created.insert(path),
@@ -553,6 +575,7 @@ fn record(
 
 enum Slot {
 	Read,
+	LinkInfo,
 	Listed,
 	Written,
 	Created,

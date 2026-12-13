@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-script/2";
+const VERSION: &str = "vango-shim-script/3";
 
 /// The suffix of the build script's own binary, which the trampoline in its place runs.
 const REAL: &str = "real";
@@ -504,8 +504,7 @@ impl Run<'_> {
 
 impl Run<'_> {
 	/// Add what a traced run read to its inputs, leaving out what it wrote to `OUT_DIR` and the shim's own
-	/// files its C compiles touched. False when the run left a file elsewhere, which a hit, restoring only
-	/// `OUT_DIR`, would not recreate.
+	/// files its C compiles touched. False when a hit cannot replay the run safely.
 	fn traced(&self, reads: &Reads, out_dir: &Path, inputs: &mut BTreeMap<String, Digest>) -> Result<bool, String> {
 		let action = self.action;
 		// A traced path may name a directory through a symlink this spelling resolves, or the reverse.
@@ -521,16 +520,10 @@ impl Run<'_> {
 			!path.components().any(|part| part == Component::ParentDir)
 				&& untracked.iter().any(|dir| path.starts_with(dir))
 		};
-		if reads.outputs().any(|path| !inside(path)) {
+		let Some(observed) = reads.replayable_inputs(inside) else {
 			return Ok(false);
-		}
-		for input in reads
-			.inputs()
-			.map_err(|error| format!("reading a traced input: {error}"))?
-		{
-			if inside(input.path()) {
-				continue;
-			}
+		};
+		for input in observed {
 			// A file's content or a directory's entries that changed during the run may not be what it read.
 			if let Input::File(path) | Input::Listing(path) = &input {
 				let modified = fs::metadata(path)
