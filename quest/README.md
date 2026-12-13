@@ -6,7 +6,7 @@ Keep the repository's living work organized as visible, versioned quests, groupe
 
 ## Plan
 
-- **m0** holds urgent fixes, red nightlies, and immediate velocity wins paid on every run (caching and per-build telemetry including [vango-cache](/quest/m0/vango-cache/README.md) replacing `mbx`/`mbx-cache`, `vango` benchmark parity, CI dispatch decoupling including [ts-decouple-ffi-ci](/quest/m0/ts-decouple-ffi-ci.md), test/CI CPU, toolchain bumps).
+- **m0** holds urgent fixes, red nightlies, and immediate velocity wins paid on every run (caching and per-build telemetry including [vango-cache](/quest/m0/vango-cache/README.md) replacing `mbx`/`mbx-cache`, `vango` benchmark parity, CI dispatch decoupling, test/CI CPU, toolchain bumps).
 - **m1** holds work with a consumer waiting on it now:
   - [rust2-ffi](/ffi/README.md) (`ffi-split`, `ffi-refs`, `ffi-native-surfaces` core `std_ref` migration, `ffi-rs`, `ffi-release-lto-time`, and v1 fixes) for `moq`'s binding switch (including `rust2-wasm`) and `kixel-ai/code`,
   - shared `rustc_private` driver plumbing and MIR reachability walker ([driver-unify](/quest/m1/driver-unify.md)) ahead of new drivers,
