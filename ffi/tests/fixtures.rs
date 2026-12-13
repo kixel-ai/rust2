@@ -971,9 +971,9 @@ fn api_go_checked() {
 	}
 }
 
-/// The C and C++ scripts under Valgrind's memcheck, against the library as the gate builds
-/// it: uninstrumented, so it also sees what a sanitizer's own build of std would hide, such
-/// as a read of memory nothing wrote. A definite or indirect leak fails the run too.
+/// The C and C++ scripts under Valgrind's memcheck, against the library uninstrumented, as the
+/// gate builds it though with the sanitize shell's debuginfo, so it also sees what a
+/// sanitizer's own build of std would hide, such as a read of memory nothing wrote. A definite or indirect leak fails the run too.
 #[test]
 #[ignore = "needs Valgrind: just ffi sanitize"]
 fn api_valgrind() {

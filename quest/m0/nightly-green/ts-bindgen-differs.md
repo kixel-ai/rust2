@@ -1,4 +1,4 @@
-# [M] The bindgen fixture's wasm agrees with native Rust on every salt
+# [M] The bindgen fixture agrees on a signaling NaN on every salt
 
 ## Goal
 
@@ -6,6 +6,6 @@
 
 ## Plan
 
-Found by [#1705](https://github.com/kixel-ai/rust2/pull/1705)'s branch nightly ([run 49076670884](https://github.com/kixel-ai/rust2/actions/runs/49076670884), job `Packages`): of 5073 cases at salt `0x4bfa3244dc4d4d00`, one differs, on input `classes 0a00c500a5c200f757b1f8ad22fff7ff62ff3fef140020fe4eff73bdfff3005a15d0cc0c51`. Native and the wasm agree through `x 4609434218613702656`, then print different second `x` values (`18446743123...` against `18444491323...`), so one of the fixture's integer or float operations on that line diverges. Main's run before passed, on another salt.
+Found by [#1705](https://github.com/kixel-ai/rust2/pull/1705)'s branch nightly ([run 49076670884](https://github.com/kixel-ai/rust2/actions/runs/49076670884), job `Packages`). The oracle (`nightly/ts/tests/oracle.ts`) compares native Rust built to wasm against the translated TypeScript. One of 5073 cases at salt `0x4bfa3244dc4d4d00` differs, on input `classes 0a00c500a5c200f757b1f8ad22fff7ff62ff3fef140020fe4eff73bdfff3005a15d0cc0c51`. That input passes the signaling NaN `0xfff7ff22adf8b157` to `point.set_x` (`nightly/ts/fixtures/bindgen/src/harness.rs`). The wasm prints it back quieted (`0xffffff22adf8b157`), and the translation prints it unchanged: they differ only in the quiet bit. `nightly/ts/README.md` already documents that a NaN's payload is the engine's choice.
 
-- Rerun the case with that salt and input, minimize it to the operation, and fix rust2-ts's lowering of it, adding the input as a fixed case.
+- Rerun that salt and input, find which side quiets the NaN and where, and decide whether the harness should compare NaN bits it cannot promise (normalize or skip them) or the translation should match the wasm. Then add the input as a fixed case.
