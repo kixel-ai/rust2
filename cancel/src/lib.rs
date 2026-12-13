@@ -7,7 +7,6 @@ use std::future::{Future, IntoFuture, poll_fn};
 use std::io::Write;
 use std::path::PathBuf;
 use std::pin::{Pin, pin};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 #[cfg(test)]
@@ -39,11 +38,22 @@ impl Drop for Scope {
 	}
 }
 
-fn poll<F: Future>(future: Pin<&mut F>, cx: &mut Context<'_>) -> Result<F::Output, Chain> {
+fn poll<F: Future>(future: Pin<&mut F>, cx: &mut Context<'_>) -> Poll<Result<F::Output, Chain>> {
 	let _scope = Scope(ACTIVE.replace(Some(Vec::new())));
 	match future.poll(cx) {
-		Poll::Ready(value) => Ok(value),
-		Poll::Pending => Err(ACTIVE.take().expect("poll scope")),
+		Poll::Ready(value) => Poll::Ready(Ok(value)),
+		Poll::Pending => {
+			let Some(mut chain) = ACTIVE.take() else {
+				// A nested check owns this suspension and will replay it itself.
+				return Poll::Pending;
+			};
+			// Unbiased select! can visit siblings in either order. Keep the
+			// root last and compare a canonical multiset of its inner sites.
+			if let Some((_, inner)) = chain.split_last_mut() {
+				inner.sort_unstable();
+			}
+			Poll::Ready(Err(chain))
+		}
 	}
 }
 
@@ -63,45 +73,55 @@ pub async fn check<S, T>(
 	mut target: impl AsyncFnMut(&mut S) -> T,
 	mut post_cancel: impl AsyncFnMut(&mut S),
 ) {
-	let mut boundaries = Vec::new();
-	{
-		let mut state = setup();
-		let mut future = pin!(target(&mut state));
-		let mut discovery = Discovery::new();
-		let mut index = 0;
-		poll_fn(|cx| match poll(future.as_mut(), cx) {
-			Ok(_) => Poll::Ready(()),
-			Err(chain) => {
-				if discovery.select(index, &chain) {
-					boundaries.push((index, chain));
-				}
-				index += 1;
-				Poll::Pending
-			}
-		})
-		.await;
-	}
-	for (index, expected) in boundaries {
-		let mut state = setup();
+	let mut sweep = pin!(async {
+		let mut boundaries = Vec::new();
 		{
+			let mut state = setup();
 			let mut future = pin!(target(&mut state));
-			let mut remaining = index;
-			poll_fn(|cx| match poll(future.as_mut(), cx) {
-				Ok(_) => panic!("cancel boundary {index} not reached: {}", describe(&expected)),
-				Err(chain) if remaining == 0 => {
-					assert_eq!(chain, expected, "cancel boundary {index} changed");
-					eprintln!("cancel boundary {index}: {}", describe(&chain));
-					Poll::Ready(())
-				}
-				Err(_) => {
-					remaining -= 1;
+			let mut discovery = Discovery::new();
+			let mut index = 0;
+			poll_fn(|cx| match std::task::ready!(poll(future.as_mut(), cx)) {
+				Ok(_) => Poll::Ready(()),
+				Err(chain) => {
+					if discovery.select(index, &chain) {
+						boundaries.push((index, chain));
+					}
+					index += 1;
 					Poll::Pending
 				}
 			})
 			.await;
 		}
-		post_cancel(&mut state).await;
-	}
+		for (index, expected) in boundaries {
+			let mut state = setup();
+			{
+				let mut future = pin!(target(&mut state));
+				let mut remaining = index;
+				poll_fn(|cx| match std::task::ready!(poll(future.as_mut(), cx)) {
+					Ok(_) => panic!("cancel boundary {index} not reached: {}", describe(&expected)),
+					Err(chain) if remaining == 0 => {
+						assert_eq!(chain, expected, "cancel boundary {index} changed");
+						eprintln!("cancel boundary {index}: {}", describe(&chain));
+						Poll::Ready(())
+					}
+					Err(_) => {
+						remaining -= 1;
+						Poll::Pending
+					}
+				})
+				.await;
+			}
+			post_cancel(&mut state).await;
+		}
+	});
+	poll_fn(|cx| {
+		let result = sweep.as_mut().poll(cx);
+		if result.is_pending() {
+			ACTIVE.take();
+		}
+		result
+	})
+	.await;
 }
 
 // On stable we lack probes, so even identical empty chains can be distinct sites.
@@ -113,7 +133,9 @@ struct Discovery {
 impl Discovery {
 	fn new() -> Self {
 		Self {
-			seen: std::env::var_os("RUST2_CANCEL_EXHAUSTIVE").is_none().then(HashSet::new),
+			seen: (std::env::var_os("RUST2_CANCEL_TRACE").is_some()
+				&& std::env::var_os("RUST2_CANCEL_EXHAUSTIVE").is_none())
+			.then(HashSet::new),
 			limit: std::env::var("RUST2_CANCEL_LIMIT")
 				.ok()
 				.map(|s| s.parse().expect("driver boundary limit")),
@@ -121,9 +143,7 @@ impl Discovery {
 	}
 
 	fn select(&mut self, index: usize, chain: &Chain) -> bool {
-		if let Some(seen) = &mut self.seen
-			&& !chain.is_empty()
-		{
+		if let Some(seen) = &mut self.seen {
 			self.limit.is_none_or(|n| seen.len() < n) && seen.insert(chain.clone())
 		} else {
 			self.limit.is_none_or(|n| index < n)
@@ -140,18 +160,15 @@ enum Mode {
 pub struct CancelGuard<F: Future> {
 	inner: Option<Pin<Box<F>>>,
 	cancel: fn() -> F::Output,
-	entry: usize,
 	index: usize,
 	trace: Option<PathBuf>,
 	mode: Mode,
 }
 
 fn guard<F: IntoFuture>(future: F, cancel: fn() -> F::Output) -> CancelGuard<F::IntoFuture> {
-	static ENTRY: AtomicUsize = AtomicUsize::new(0);
 	CancelGuard {
 		inner: Some(Box::pin(future.into_future())),
 		cancel,
-		entry: ENTRY.fetch_add(1, Ordering::Relaxed),
 		index: 0,
 		trace: std::env::var_os("RUST2_CANCEL_TRACE").map(PathBuf::from),
 		mode: match std::env::var("RUST2_CANCEL_TARGET") {
@@ -161,8 +178,7 @@ fn guard<F: IntoFuture>(future: F, cancel: fn() -> F::Output) -> CancelGuard<F::
 	}
 }
 
-/// Driver entry for a unit test. Returning normally also drops Tokio's
-/// stack-pinned body when the executor was handed only a Pin<&mut dyn Future>.
+/// Driver entry for unit tests, wrapping Tokio bodies before pinning.
 pub fn __rust2_cancel_unit<F: IntoFuture<Output = ()>>(future: F) -> CancelGuard<F::IntoFuture> {
 	guard(future, || ())
 }
@@ -177,7 +193,10 @@ impl<F: Future> Future for CancelGuard<F> {
 
 	fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
 		let this = self.get_mut();
-		let chain = match poll(this.inner.as_mut().expect("polled after cancellation").as_mut(), cx) {
+		let chain = match std::task::ready!(poll(
+			this.inner.as_mut().expect("polled after cancellation").as_mut(),
+			cx
+		)) {
 			Ok(value) => return Poll::Ready(value),
 			Err(chain) => chain,
 		};
@@ -186,7 +205,7 @@ impl<F: Future> Future for CancelGuard<F> {
 		let Some(path) = &this.trace else {
 			return Poll::Pending;
 		};
-		let key = format!("{}:{index}", this.entry);
+		let key = index.to_string();
 		match &mut this.mode {
 			Mode::Replay(target) if *target != key => return Poll::Pending,
 			Mode::Discover(discovery) => {

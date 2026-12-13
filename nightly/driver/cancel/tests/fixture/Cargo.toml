@@ -9,3 +9,7 @@ publish = false
 [dev-dependencies]
 rust2-cancel = { path = "../../../../../cancel" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[[test]]
+name = "custom"
+harness = false

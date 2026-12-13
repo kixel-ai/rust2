@@ -1,7 +1,8 @@
 //! Build once, then isolate each libtest discovery and each teardown in a new process.
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -90,7 +91,9 @@ fn build_runtime(dir: &Path, exe: &Path) -> Result<PathBuf> {
 	if !lib.exists() {
 		fs::create_dir_all(&dir)?;
 		let tmp = dir.join(format!("tmp-{}.rlib", std::process::id()));
-		let mut rustc = Command::new("rustc")
+		let mut compiler = Command::new(exe);
+		Wrap::Workspace.apply(&mut compiler, exe);
+		let mut rustc = compiler
 			.args([
 				"--crate-type=rlib",
 				"--crate-name=rust2_cancel_runtime",
@@ -119,8 +122,19 @@ impl Sweep<'_> {
 		let mut ran = 0;
 		let mut failures = 0;
 		let mut replays = 0;
-		for line in messages.split(|b| *b == b'\n').filter(|s| !s.is_empty()) {
-			let msg: Value = serde_json::from_slice(line)?;
+		let messages = messages
+			.split(|b| *b == b'\n')
+			.filter(|line| line.starts_with(b"{"))
+			.map(serde_json::from_slice::<Value>)
+			.collect::<std::result::Result<Vec<_>, _>>()?;
+		let library_path = if cfg!(windows) {
+			"PATH"
+		} else if cfg!(target_os = "macos") {
+			"DYLD_FALLBACK_LIBRARY_PATH"
+		} else {
+			"LD_LIBRARY_PATH"
+		};
+		for msg in &messages {
 			let Some(exe) = msg["executable"].as_str() else {
 				continue;
 			};
@@ -130,9 +144,49 @@ impl Sweep<'_> {
 			let cwd = Path::new(msg["manifest_path"].as_str().ok_or("missing manifest path")?)
 				.parent()
 				.ok_or("package directory")?;
-			let mut test = Command::new(exe);
-			test.current_dir(cwd);
-			let list = test.args(["--list", "-Zunstable-options", "--format=json"]).output()?;
+			let env_path = Path::new(exe).with_extension("cancel-env");
+			if !env_path.exists() {
+				eprintln!("skipping non-libtest target {exe}");
+				continue;
+			}
+			let vars: BTreeMap<String, String> = serde_json::from_slice(&fs::read(env_path)?)?;
+			let out = Path::new(exe).parent().ok_or("test directory")?;
+			// Cargo can put test binaries under either deps/ or
+			// build/<package>/<hash>/out/ with the per-unit layout.
+			let profile = if out.ends_with("out") {
+				out.ancestors().find(|p| p.ends_with("build")).and_then(Path::parent)
+			} else {
+				out.parent()
+			}
+			.ok_or("profile directory")?;
+			let mut paths = vec![out.to_owned(), profile.to_owned()];
+			for msg in &messages {
+				if let Some(linked) = msg["linked_paths"].as_array() {
+					for path in linked.iter().filter_map(Value::as_str) {
+						let path = Path::new(path.split_once('=').map_or(path, |(_, path)| path));
+						if path.starts_with(profile) {
+							paths.push(path.to_owned());
+						}
+					}
+				}
+			}
+			if let Some(inherited) = std::env::var_os(library_path) {
+				paths.extend(std::env::split_paths(&inherited));
+			}
+			let paths = std::env::join_paths(paths)?;
+			let command = || {
+				let mut cmd = Command::new(exe);
+				cmd.current_dir(cwd).envs(&vars).env(library_path, &paths);
+				cmd
+			};
+			let list = command()
+				.args([
+					"--list",
+					"-Zunstable-options",
+					"--exclude-should-panic",
+					"--format=json",
+				])
+				.output()?;
 			if !list.status.success() {
 				return Err(format!("listing {exe}: {}", String::from_utf8_lossy(&list.stderr)).into());
 			}
@@ -145,9 +199,21 @@ impl Sweep<'_> {
 				if self.filter.is_some_and(|s| !name.contains(s)) {
 					continue;
 				}
-				let mut test = Command::new(exe);
-				test.current_dir(cwd)
-					.args(["--exact", name, "--nocapture"])
+				let mut test = command();
+				// Both names are in use across the standalone and in-tree kio.
+				let seed = std::env::var("KIO_SIM_SEED")
+					.or_else(|_| std::env::var("MOQ_SIM_SEED"))
+					.unwrap_or_else(|_| {
+						std::collections::hash_map::RandomState::new()
+							.hash_one(name)
+							.to_string()
+					});
+				for key in ["KIO_SIM_SEED", "MOQ_SIM_SEED"] {
+					if std::env::var_os(key).is_none() {
+						test.env(key, &seed);
+					}
+				}
+				test.args(["--exact", name, "--nocapture"])
 					.env("RUST2_CANCEL_TRACE", trace)
 					.env_remove("RUST2_CANCEL_TARGET")
 					.env_remove("RUST2_CANCEL_EXHAUSTIVE")
@@ -159,7 +225,7 @@ impl Sweep<'_> {
 					test.env("RUST2_CANCEL_LIMIT", max.to_string());
 				}
 				ran += 1;
-				match self.sweep(&mut test, name, trace)? {
+				match self.sweep(&mut test, name, trace, &seed)? {
 					Some(count) => replays += count,
 					None => failures += 1,
 				}
@@ -176,12 +242,12 @@ impl Sweep<'_> {
 		}
 	}
 
-	fn sweep(&self, test: &mut Command, name: &str, trace: &Path) -> Result<Option<usize>> {
+	fn sweep(&self, test: &mut Command, name: &str, trace: &Path, seed: &str) -> Result<Option<usize>> {
 		fs::write(trace, "")?;
 		let discovered = test.output()?;
 		if !discovered.status.success() {
 			eprintln!(
-				"{name} discovery failed ({}): {}{}",
+				"{name} discovery failed (seed {seed}) ({}): {}{}",
 				discovered.status,
 				String::from_utf8_lossy(&discovered.stdout),
 				String::from_utf8_lossy(&discovered.stderr)
@@ -193,7 +259,7 @@ impl Sweep<'_> {
 		let mut success = true;
 		for line in boundaries.lines().take(self.max.unwrap_or(usize::MAX)) {
 			let (key, _) = line.split_once(' ').ok_or("invalid boundary trace")?;
-			println!("{name} boundary {line}");
+			println!("{name} boundary {line} (seed {seed})");
 			fs::write(trace, "")?;
 			let replay = test.env("RUST2_CANCEL_TARGET", key).output()?;
 			let actual = fs::read_to_string(trace)?;
@@ -206,7 +272,7 @@ impl Sweep<'_> {
 					"teardown failed"
 				};
 				eprintln!(
-					"{name} boundary {line} {reason} ({}): {actual}{}{}",
+					"{name} boundary {line} {reason} (seed {seed}) ({}): {actual}{}{}",
 					replay.status,
 					String::from_utf8_lossy(&replay.stdout),
 					String::from_utf8_lossy(&replay.stderr)

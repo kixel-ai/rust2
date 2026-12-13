@@ -266,6 +266,7 @@
                 src = workspaceSrc {
                   root = ./.;
                   members = [
+                    ./cancel
                     ./ffi/c
                     ./ffi/cpp
                     ./ffi/go

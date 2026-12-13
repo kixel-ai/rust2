@@ -1,12 +1,14 @@
 //! Modify only post-borrowck target MIR. No expansion, source attributes or unsafe blocks.
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+use rustc_ast::visit::{self, Visitor};
 use rustc_attr_ir::LangItem;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::mir::interpret::CTFE_ALLOC_SALT;
 use rustc_middle::mir::*;
-use rustc_middle::ty::{self, Ty, TyCtxt};
+use rustc_middle::ty::{self, Ty, TyCtxt, TypeFoldable, TypeFolder, TypeSuperFoldable};
 use rustc_span::Spanned;
 use rustc_span::def_id::{DefId, LocalDefId};
 use rustc_span::{Span, Symbol, sym};
@@ -26,17 +28,6 @@ pub fn job(args: &[String], added: &mut Vec<String>) -> Result<Option<rust2_driv
 	let dir = std::path::Path::new(&runtime)
 		.parent()
 		.ok_or("missing runtime directory")?;
-	// A dev-dependency must use the very same TLS as the instrumented library.
-	for i in 1..added.len() {
-		if added[i - 1] == "--extern"
-			&& let Some((alias, path)) = added[i].split_once('=')
-			&& std::path::Path::new(path)
-				.file_name()
-				.is_some_and(|name| name.to_string_lossy().starts_with("librust2_cancel-"))
-		{
-			added[i] = format!("{alias}={runtime}");
-		}
-	}
 	added.extend([
 		"-Zunstable-options".into(),
 		// Preserve the separate suspension stores and source locations even under --release.
@@ -54,10 +45,64 @@ static ORIGINAL: OnceLock<Provider> = OnceLock::new();
 
 impl Callbacks for Instrument {
 	fn config(&mut self, config: &mut Config) {
+		// Redirect direct helper dependencies after rustc expands Cargo's
+		// argfiles. The helper and the probes must share the same TLS.
+		let externs = &config.opts.externs;
+		let runtime = &externs.get("rust2_cancel_runtime").expect("forced runtime").location;
+		config.opts.externs = rustc_session::config::Externs::new(
+			externs
+				.iter()
+				.map(|(name, entry)| {
+					let mut entry = entry.clone();
+					if entry.files().is_some_and(|mut files| {
+						files.any(|file| {
+							file.original()
+								.file_name()
+								.is_some_and(|name| name.to_string_lossy().starts_with("librust2_cancel-"))
+						})
+					}) {
+						entry.location = runtime.clone();
+					}
+					(name.clone(), entry)
+				})
+				.collect(),
+		);
+		// The provider identity isn't an input to rustc's incremental dependency graph.
+		config.opts.incremental = None;
 		config.override_queries = Some(|_, providers| {
 			let _ = ORIGINAL.set(providers.queries.optimized_mir);
 			providers.queries.optimized_mir = instrument;
 		});
+	}
+
+	fn after_expansion<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		if tcx.sess.opts.test {
+			let mut names = Tests::default();
+			visit::walk_crate(&mut names, &tcx.resolver_for_lowering().1.borrow());
+			let _ = TESTS.set(names.0);
+		}
+		Compilation::Continue
+	}
+
+	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		// rustc sees Cargo's resolved package metadata and binary paths, including
+		// renamed targets. Save only test variables, never the ambient environment.
+		if tcx.sess.opts.test {
+			let vars: BTreeMap<_, _> = std::env::vars_os()
+				.filter_map(|(name, value)| {
+					let name = name.to_str()?;
+					["CARGO_PKG_", "CARGO_BIN_EXE_", "CARGO_MANIFEST_"]
+						.iter()
+						.any(|prefix| name.starts_with(prefix))
+						.then(|| (name.to_owned(), value.to_string_lossy().into_owned()))
+				})
+				.collect();
+			let path = tcx.output_filenames(()).with_extension("cancel-env");
+			if let Err(err) = std::fs::write(&path, serde_json::to_vec(&vars).expect("string map")) {
+				tcx.dcx().fatal(format!("writing {}: {err}", path.display()));
+			}
+		}
+		Compilation::Continue
 	}
 
 	fn after_crate_root_parsing(&mut self, compiler: &Compiler, _: &mut rustc_ast::Crate) -> Compilation {
@@ -67,6 +112,24 @@ impl Callbacks for Instrument {
 			.lock()
 			.insert((Symbol::intern(KEY), Some(Symbol::intern(&self.0))));
 		Compilation::Continue
+	}
+}
+
+static TESTS: OnceLock<BTreeSet<String>> = OnceLock::new();
+
+#[derive(Default)]
+struct Tests(BTreeSet<String>);
+
+impl<'ast> Visitor<'ast> for Tests {
+	fn visit_item(&mut self, item: &'ast rustc_ast::Item) {
+		for attr in &item.attrs {
+			if attr.has_name(sym::rustc_test_marker)
+				&& let Some(name) = attr.value_str()
+			{
+				self.0.insert(name.to_string());
+			}
+		}
+		visit::walk_item(self, item);
 	}
 }
 
@@ -97,78 +160,192 @@ fn instrument(tcx: TyCtxt<'_>, id: LocalDefId) -> &Body<'_> {
 			returns(tcx, changed);
 		}
 	}
-	if tcx.sess.opts.test {
-		for (bb, block) in original.basic_blocks.iter_enumerated() {
-			let TerminatorKind::Call { func, destination, .. } = &block.terminator().kind else {
-				continue;
-			};
-			let Some((callee, args)) = func.const_fn_def() else {
-				continue;
-			};
-			if !tcx
-				.opt_item_name(callee)
-				.is_some_and(|s| matches!(s.as_str(), "block_on" | "run" | "run_seeded"))
-			{
-				continue;
-			}
-			let path = tcx.def_path_str(callee);
-			if !matches!(
-				path.as_str(),
-				"tokio::runtime::Runtime::block_on"
-					| "tokio::runtime::Handle::block_on"
-					| "tokio::runtime::LocalRuntime::block_on"
-					| "tokio::task::LocalSet::block_on"
-					| "kio::clock::sim::run"
-					| "kio::clock::sim::run_seeded"
-			) {
-				continue;
-			}
-			let output = destination.ty(&original.local_decls, tcx).ty;
-			let f = args.type_at(0);
-			let (name, params) = if output.is_unit() {
-				("__rust2_cancel_unit", tcx.mk_args(&[f.into()]))
-			} else if let ty::Adt(adt, types) = output.kind()
-				&& tcx.is_diagnostic_item(sym::Result, adt.did())
-				&& types.type_at(0).is_unit()
-			{
-				(
-					"__rust2_cancel_result",
-					tcx.mk_args(&[f.into(), types.type_at(1).into()]),
-				)
-			} else {
-				continue;
-			};
-			let body = body.get_or_insert_with(|| original.clone());
-			let wrap = runtime(tcx, name);
-			let guard = tcx
-				.fn_sig(wrap)
-				.instantiate(tcx, params)
-				.skip_norm_wip()
-				.skip_binder()
-				.output();
-			let blocks = body.basic_blocks.as_mut();
-			let mut call = blocks[bb].terminator.take().expect("original call");
-			let source_info = call.source_info;
-			let local = body.local_decls.push(LocalDecl::new(guard, source_info.span));
-			let TerminatorKind::Call { func, args, unwind, .. } = &mut call.kind else {
-				unreachable!()
-			};
-			*func = Operand::function_handle(tcx, callee, &[guard.into()], source_info.span);
-			let arg = args.last_mut().expect("future");
-			let future = std::mem::replace(&mut arg.node, Operand::Move(local.into()));
-			let unwind = *unwind;
-			let target = blocks.push(BasicBlockData::new(call, false));
-			blocks[bb].terminator = Some(call_one(
-				source_info,
-				Operand::function_handle(tcx, wrap, params.as_slice(), source_info.span),
-				future,
-				local,
-				target,
-				unwind,
-			));
-		}
+	if TESTS.get().is_some_and(|tests| tests.contains(&tcx.def_path_str(id)))
+		&& let Some(guarded) = guard_root(tcx, original)
+	{
+		return tcx.arena.alloc(guarded);
 	}
 	body.map_or(original, |body| tcx.arena.alloc(body))
+}
+
+// A trailing semicolon puts a unit result in a temporary. Permit only
+// compiler cleanup between that executor call and the return.
+fn tail(body: &Body<'_>, mut bb: BasicBlock) -> bool {
+	for _ in body.basic_blocks.indices() {
+		let block = &body.basic_blocks[bb];
+		if !block.statements.iter().all(|stmt| match &stmt.kind {
+			StatementKind::StorageDead(_) | StatementKind::Nop => true,
+			StatementKind::Assign(pair) => pair.0.as_local() == Some(RETURN_PLACE) && body.return_ty().is_unit(),
+			_ => false,
+		}) {
+			return false;
+		}
+		match block.terminator().kind {
+			TerminatorKind::Return => return true,
+			TerminatorKind::Drop { target, .. } | TerminatorKind::Goto { target, .. } => bb = target,
+			_ => return false,
+		}
+	}
+	false
+}
+
+fn guard_root<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>) -> Option<Body<'tcx>> {
+	for (bb, block) in original.basic_blocks.iter_enumerated() {
+		let TerminatorKind::Call {
+			func,
+			destination,
+			target: Some(target),
+			..
+		} = &block.terminator().kind
+		else {
+			continue;
+		};
+		let Some((callee, args)) = func.const_fn_def() else {
+			continue;
+		};
+		if !tcx
+			.opt_item_name(callee)
+			.is_some_and(|s| matches!(s.as_str(), "block_on" | "run" | "run_seeded"))
+			|| (destination.as_local() != Some(RETURN_PLACE) && !tail(original, *target))
+		{
+			continue;
+		}
+		let mut path = tcx.def_path_str(callee);
+		if callee.is_local() {
+			path = format!("{}::{path}", tcx.crate_name(callee.krate));
+		}
+		if !matches!(
+			path.as_str(),
+			"tokio::runtime::Runtime::block_on"
+				| "tokio::runtime::Handle::block_on"
+				| "tokio::runtime::LocalRuntime::block_on"
+				| "tokio::task::LocalSet::block_on"
+				| "kio::clock::sim::run"
+				| "kio::clock::sim::run_seeded"
+		) {
+			continue;
+		}
+		let output = destination.ty(&original.local_decls, tcx).ty;
+		let f = args.type_at(0);
+		// Tokio erases its test body to Pin<&mut dyn Future>. Guard the
+		// coroutine at creation, before pinning, so its owner can drop it
+		// inside poll while the runtime is still entered.
+		if let ty::Adt(pin, params) = f.kind()
+			&& tcx.is_lang_item(pin.did(), LangItem::Pin)
+			&& let ty::Ref(_, inner, _) = params.type_at(0).kind()
+			&& matches!(inner.kind(), ty::Dynamic(..))
+		{
+			return guard_pinned(tcx, original, output);
+		}
+		let (wrap, guard) = constructor(tcx, f, output, block.terminator().source_info.span)?;
+		let mut body = original.clone();
+		let blocks = body.basic_blocks.as_mut();
+		let mut call = blocks[bb].terminator.take().expect("original call");
+		let source_info = call.source_info;
+		let local = body.local_decls.push(LocalDecl::new(guard, source_info.span));
+		let TerminatorKind::Call { func, args, unwind, .. } = &mut call.kind else {
+			unreachable!()
+		};
+		*func = Operand::function_handle(tcx, callee, &[guard.into()], source_info.span);
+		let arg = args.last_mut().expect("future");
+		let future = std::mem::replace(&mut arg.node, Operand::Move(local.into()));
+		let unwind = *unwind;
+		let target = blocks.push(BasicBlockData::new(call, false));
+		blocks[bb].terminator = Some(call_one(source_info, wrap, future, local, target, unwind));
+		return Some(body);
+	}
+	None
+}
+
+fn constructor<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	f: Ty<'tcx>,
+	output: Ty<'tcx>,
+	span: Span,
+) -> Option<(Operand<'tcx>, Ty<'tcx>)> {
+	let (name, params) = if output.is_unit() {
+		("__rust2_cancel_unit", tcx.mk_args(&[f.into()]))
+	} else if let ty::Adt(adt, types) = output.kind()
+		&& tcx.is_diagnostic_item(sym::Result, adt.did())
+		&& types.type_at(0).is_unit()
+	{
+		(
+			"__rust2_cancel_result",
+			tcx.mk_args(&[f.into(), types.type_at(1).into()]),
+		)
+	} else {
+		return None;
+	};
+	let def = runtime(tcx, name);
+	let guard = tcx
+		.fn_sig(def)
+		.instantiate(tcx, params)
+		.skip_norm_wip()
+		.skip_binder()
+		.output();
+	Some((Operand::function_handle(tcx, def, params.as_slice(), span), guard))
+}
+
+struct Wrap<'tcx> {
+	tcx: TyCtxt<'tcx>,
+	future: Ty<'tcx>,
+	guard: Ty<'tcx>,
+}
+
+impl<'tcx> TypeFolder<TyCtxt<'tcx>> for Wrap<'tcx> {
+	fn cx(&self) -> TyCtxt<'tcx> {
+		self.tcx
+	}
+	fn fold_ty(&mut self, ty: Ty<'tcx>) -> Ty<'tcx> {
+		if ty == self.future {
+			self.guard
+		} else {
+			ty.super_fold_with(self)
+		}
+	}
+}
+
+fn guard_pinned<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>, output: Ty<'tcx>) -> Option<Body<'tcx>> {
+	let entry = &original.basic_blocks[START_BLOCK];
+	let (i, local) = entry.statements.iter().enumerate().find_map(|(i, stmt)| {
+		let (place, Rvalue::Aggregate(kind, _)) = stmt.kind.as_assign()? else {
+			return None;
+		};
+		matches!(**kind, AggregateKind::Coroutine(..)).then_some((i, place.as_local()?))
+	})?;
+	let info = entry.statements[i].source_info;
+	let future = original.local_decls[local].ty;
+	let TerminatorKind::Call { func, .. } = &entry.terminator().kind else {
+		return None;
+	};
+	let (pin, args) = func.const_fn_def()?;
+	if tcx.opt_item_name(pin)?.as_str() != "new_unchecked"
+		|| !matches!(args.type_at(0).kind(),ty::Ref(_,inner,_) if *inner==future)
+	{
+		return None;
+	}
+	let (wrap, guard) = constructor(tcx, future, output, info.span)?;
+	// The anonymous coroutine type is unique to this expression. Change
+	// its moves, borrows and Pin::new_unchecked instantiation together.
+	let mut body = original.clone().fold_with(&mut Wrap { tcx, future, guard });
+	let tmp = body.local_decls.push(LocalDecl::new(future, info.span));
+	let blocks = body.basic_blocks.as_mut();
+	let entry = &mut blocks[START_BLOCK];
+	let rest = entry.statements.split_off(i + 1);
+	let mut make = original.basic_blocks[START_BLOCK].statements[i].clone();
+	make.kind.as_assign_mut()?.0 = tmp.into();
+	entry.statements[i] = make;
+	let next = BasicBlockData::new_stmts(rest, entry.terminator.take()?, false);
+	let target = blocks.push(next);
+	blocks[START_BLOCK].terminator = Some(call_one(
+		info,
+		wrap,
+		Operand::Move(tmp.into()),
+		local,
+		target,
+		UnwindAction::Continue,
+	));
+	Some(body)
 }
 
 fn call_one<'tcx>(
@@ -238,7 +415,8 @@ fn suspensions<'tcx>(tcx: TyCtxt<'tcx>, body: &mut Body<'tcx>) {
 		let Some((i, info, state)) = block.statements.iter().enumerate().find_map(|(i, stmt)| {
 			if let StatementKind::SetDiscriminant { place, variant_index } = &stmt.kind
 				&& variant_index.as_usize() >= 3
-				&& matches!(place.ty(&body.local_decls, tcx).ty.kind(), ty::Coroutine(id, _) if *id == body.source.def_id())
+				// By-move async closures have a synthetic body id distinct from the state type.
+				&& matches!(place.ty(&body.local_decls, tcx).ty.kind(), ty::Coroutine(..))
 			{
 				Some((i, stmt.source_info, variant_index.as_usize()))
 			} else {

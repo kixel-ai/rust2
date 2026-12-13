@@ -89,3 +89,39 @@ fn local_set() {
 async fn ignored() {
 	panic!("ignored");
 }
+
+#[tokio::test]
+async fn runtime_drop() {
+	struct NeedsRuntime;
+	impl Drop for NeedsRuntime {
+		fn drop(&mut self) {
+			assert!(tokio::runtime::Handle::try_current().is_ok(), "drop outside Tokio");
+		}
+	}
+	let _guard = NeedsRuntime;
+	assert_eq!(std::env::var("CARGO_MANIFEST_DIR").unwrap(), env!("CARGO_MANIFEST_DIR"));
+	assert_eq!(std::env::var("CARGO_PKG_NAME").unwrap(), env!("CARGO_PKG_NAME"));
+	assert!(std::path::Path::new(&std::env::var_os("CARGO_BIN_EXE_cancel-fixture").unwrap()).is_file());
+	tokio::task::yield_now().await;
+}
+
+#[tokio::test]
+async fn nested() {
+	std::thread::spawn(|| {
+		let mut completed = false;
+		let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+		rt.block_on(async {
+			tokio::task::yield_now().await;
+			completed = true;
+		});
+		assert!(completed);
+	}).join().unwrap();
+	tokio::task::yield_now().await;
+}
+
+#[tokio::test]
+#[should_panic]
+async fn expected_panic() {
+	tokio::task::yield_now().await;
+	panic!("expected");
+}

@@ -28,7 +28,7 @@ fn sweep(args: &[&str], success: bool) -> String {
 fn replay() {
 	let log = sweep(&[], false);
 	for message in [
-		"teardown boundary 0:0 Yield",
+		"teardown boundary 0 Yield",
 		"tests/sweep.rs:16:27",
 		"destructor tripped",
 		"cancel boundary 0: Poll::Pending",
@@ -36,16 +36,19 @@ fn replay() {
 		"permit lost",
 		"tests/sweep.rs:30:28",
 		"partial drain",
-		"shorter boundary 0:0",
+		"shorter boundary 0",
 		"not reached",
-		"aborts boundary 0:0",
-		"local_set boundary 0:0",
-		"two_sites boundary 0:0 Poll::Pending",
-		"two_sites boundary 0:1 Poll::Pending",
-		"9 tests, 5 failed",
+		"aborts boundary 0",
+		"local_set boundary 0",
+		"two_sites boundary 0 Poll::Pending",
+		"two_sites boundary 1 Poll::Pending",
+		"runtime_drop boundary 0",
+		"11 tests, 5 failed",
 	] {
 		assert!(log.contains(message), "missing {message}: {log}");
 	}
+	assert!(!log.contains("safe_check boundary"), "{log}");
+	assert_eq!(log.matches("nested boundary").count(), 1, "{log}");
 	assert_eq!(log.matches("safe boundary").count(), 1, "{log}");
 	assert!(
 		!log.lines()

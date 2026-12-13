@@ -45,11 +45,11 @@ fn poll_scope_survives_migration_and_unwind() {
 		Poll::<()>::Pending
 	}));
 	let mut cx = Context::from_waker(Waker::noop());
-	assert_eq!(poll(future.as_mut(), &mut cx), Err(vec!["leaf"]));
+	assert_eq!(poll(future.as_mut(), &mut cx), Poll::Ready(Err(vec!["leaf"])));
 	__rust2_cancel_probe("background");
 	std::thread::spawn(move || {
 		let mut cx = Context::from_waker(Waker::noop());
-		assert_eq!(poll(future.as_mut(), &mut cx), Err(vec!["leaf"]));
+		assert_eq!(poll(future.as_mut(), &mut cx), Poll::Ready(Err(vec!["leaf"])));
 	})
 	.join()
 	.unwrap();
