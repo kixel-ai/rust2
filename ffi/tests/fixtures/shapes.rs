@@ -31,6 +31,9 @@ enum Shape {
 	String,
 	/// `Vec<u8>`
 	Bytes,
+	/// `Vec<u8>` longer than any binding copies rather than lends: past Go's 512 bytes,
+	/// Kotlin's 1 KiB, and the web's 64.
+	LongBytes,
 	/// `bytes::Bytes`
 	Buf,
 	Duration,
@@ -375,8 +378,10 @@ fn gate() -> Vec<Shape> {
 		Shape::Fixed(Box::new(Shape::Int("i16")), 3),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::String)))),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int("i16"))))),
-		// Bytes in an inner option a callback is lent, which Swift once kept as Rust's own.
+		// Bytes in an inner option a callback is lent, which Swift once kept as Rust's own,
+		// and Go, past its copy threshold.
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Bytes)))),
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::LongBytes)))),
 		// A list of options, which `maybe_N` takes no `Option` wrapper of.
 		Shape::Vec(Box::new(Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int(
 			"usize",
@@ -413,6 +418,7 @@ impl Emit {
 			Shape::Char => ("char".into(), "r.char()".into()),
 			Shape::String => ("String".into(), "r.string()".into()),
 			Shape::Bytes => ("Vec<u8>".into(), "r.bytes()".into()),
+			Shape::LongBytes => ("Vec<u8>".into(), "r.long_bytes()".into()),
 			Shape::Buf => ("bytes::Bytes".into(), "bytes::Bytes::from(r.bytes())".into()),
 			Shape::Duration => ("std::time::Duration".into(), "r.duration()".into()),
 			Shape::Array(n) => (format!("[u8; {n}]"), "std::array::from_fn(|_| r.next() as u8)".into()),
@@ -578,7 +584,7 @@ impl Emit {
 fn borrowed(shape: &Shape, ty: &str) -> String {
 	match shape {
 		Shape::String => "&str".into(),
-		Shape::Bytes => "&[u8]".into(),
+		Shape::Bytes | Shape::LongBytes => "&[u8]".into(),
 		Shape::PathBuf => "&std::path::Path".into(),
 		Shape::Vec(_) => format!("&[{}]", &ty[4..ty.len() - 1]),
 		_ => format!("&{ty}"),
@@ -651,6 +657,10 @@ impl Rng {
 
 	fn bytes(&mut self) -> Vec<u8> {
 		(0..self.below(6)).map(|_| self.next() as u8).collect()
+	}
+
+	fn long_bytes(&mut self) -> Vec<u8> {
+		(0..1025 + self.below(64)).map(|_| self.next() as u8).collect()
 	}
 
 	/// Any, the longest and those past what a nanosecond or millisecond `i64` holds
