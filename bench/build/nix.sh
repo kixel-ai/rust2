@@ -25,16 +25,20 @@ Options:
                    cargo-mbx (default: both)
   --out DIR        Write results to this new or empty directory
                    (default: target/bench/nix/<UTC time>)
+  --patch FILE     Apply this `git apply` patch to moq at the pin, to measure
+                   a change before nix.toml can pin it
 EOF
 }
 
 all_variants=(crate2nix cargo-mbx)
 variants=()
 out=
+patch=
 while (($#)); do
     case $1 in
         --variant) variants+=("${2:?--variant needs a name}") && shift 2 ;;
         --out) out=${2:?--out needs a directory} && shift 2 ;;
+        --patch) patch=$(realpath -e "${2:?--patch needs a file}") && shift 2 ;;
         -h | --help) usage && exit 0 ;;
         *) usage >&2 && die "unknown argument: $1" ;;
     esac
@@ -79,6 +83,7 @@ record_host() {
         --arg memory "$(awk '/MemTotal/ { printf "%.0f GiB", $2 / 1048576 }' /proc/meminfo)" \
         --arg rust2 "$(git -C "$root" rev-parse HEAD)" \
         --arg moq "$(field .rev)" \
+        --arg patch "${patch:+$(basename "$patch") $(sha256sum "$patch" | cut -c1-12)}" \
         --arg nix "$(nix --version)" \
         --arg rustc "$("$toolchain/bin/rustc" -V)" \
         --arg mbx "$("$mbx/bin/mbx" --version)" \
@@ -86,7 +91,7 @@ record_host() {
         '$ARGS.named' >"$out/host.json"
 }
 
-# Resets the checkout to the pin, with no edit and the pinned lockfile.
+# Resets the checkout to the pin and --patch, with no edit and the pinned lockfile.
 checkout() {
     local rev
     rev=$(field .rev)
@@ -100,6 +105,7 @@ checkout() {
     fi
     git -C "$src" reset -q --hard "$rev"
     git -C "$src" clean -qfdx
+    [[ -z $patch ]] || git -C "$src" apply "$patch" || die "--patch does not apply at moq $rev"
 }
 
 # Times one command with hyperfine, its output in the log. hyperfine runs a
