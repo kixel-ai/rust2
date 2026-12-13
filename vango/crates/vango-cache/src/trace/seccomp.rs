@@ -22,6 +22,7 @@ use rustix::{
 };
 
 use super::{Reads, absent};
+use crate::Mounts;
 
 #[cfg(target_arch = "x86_64")]
 const ARCH: u32 = 0xc000_003e;
@@ -175,7 +176,7 @@ impl Trace {
 		if pid < 0 {
 			return Err(io::Error::last_os_error());
 		}
-		let supervisor = thread::spawn(move || supervise(parent));
+		let supervisor = thread::spawn(move || supervise(parent, None));
 		let mut status = 0;
 		loop {
 			// SAFETY: `pid` is this process's own unreaped child, and `status` is a valid out pointer.
@@ -202,7 +203,11 @@ impl Trace {
 	/// Start `command` with it and every process it starts traced. This process becomes a child subreaper,
 	/// so a descendant the child orphans reparents here and stays one whose memory the supervisor may
 	/// read under Yama's `ptrace_scope=1`, rather than reparenting to init.
-	pub fn spawn(mut command: Command) -> io::Result<(Child, Self)> {
+	pub fn spawn(command: Command) -> io::Result<(Child, Self)> {
+		Self::spawn_in(command, None)
+	}
+
+	pub(crate) fn spawn_in(mut command: Command, mounts: Option<Mounts>) -> io::Result<(Child, Self)> {
 		// SAFETY: `PR_SET_CHILD_SUBREAPER` takes plain integer arguments.
 		if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
 			return Err(io::Error::last_os_error());
@@ -212,7 +217,7 @@ impl Trace {
 		let child_fd = child.as_raw_fd();
 		// The supervisor must already be answering when the child's `execve` stops, since `spawn` returns
 		// only once that `execve` has succeeded.
-		let supervisor = thread::spawn(move || supervise(parent));
+		let supervisor = thread::spawn(move || supervise(parent, mounts));
 		// SAFETY: the hook makes only raw syscalls on the filter and descriptor, both allocated before the
 		// fork and alive in the child's copy of this address space.
 		unsafe {
@@ -357,7 +362,7 @@ fn install(filter: &[libc::sock_filter], socket: RawFd) -> io::Result<()> {
 }
 
 /// Receive the listener, then answer every stopped syscall until no process holding the filter remains.
-fn supervise(socket: OwnedFd) -> io::Result<Reads> {
+fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 	let listener = receive(&socket)?;
 	drop(socket);
 	let mut reads = Reads::default();
@@ -391,7 +396,7 @@ fn supervise(socket: OwnedFd) -> io::Result<Reads> {
 			}
 			// SAFETY: `RECV` succeeded, so it initialized the notification.
 			let notification = unsafe { notification.assume_init() };
-			if let Err(reason) = record(listener.as_fd(), &notification, &mut reads) {
+			if let Err(reason) = record(listener.as_fd(), &notification, &mut reads, mounts.as_ref()) {
 				untraceable.get_or_insert(reason);
 			}
 			let response = libc::seccomp_notif_resp {
@@ -445,7 +450,12 @@ fn receive(socket: &OwnedFd) -> io::Result<OwnedFd> {
 }
 
 /// Add one stopped syscall's paths to the reads, or say why the trace cannot be whole.
-fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut Reads) -> Result<(), String> {
+fn record(
+	listener: BorrowedFd,
+	notification: &libc::seccomp_notif,
+	reads: &mut Reads,
+	mounts: Option<&Mounts>,
+) -> Result<(), String> {
 	let data = &notification.data;
 	if data.arch != ARCH {
 		return Err(format!(
@@ -461,7 +471,11 @@ fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut 
 		return Err(format!("a traced process made an x32 syscall ({:#x})", data.nr));
 	};
 	let pid = notification.pid as libc::pid_t;
-	let named = |arg: Arg| resolve(pid, &data.args, arg);
+	let host = |path| match mounts {
+		Some(mounts) => mounts.host(path),
+		None => path,
+	};
+	let named = |arg: Arg| resolve(pid, &data.args, arg).map(|path| path.map(host));
 	let mut found: Vec<(Slot, PathBuf)> = Vec::new();
 	match effect {
 		Effect::Untraceable(what) => return Err(format!("a traced process used {what}")),
@@ -509,7 +523,7 @@ fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut 
 		}
 		Effect::List(fd) => {
 			if let Some(path) = descriptor(pid, data.args[fd] as libc::c_int)? {
-				found.push((Slot::Listed, path));
+				found.push((Slot::Listed, host(path)));
 			}
 		}
 	}

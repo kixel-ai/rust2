@@ -375,6 +375,8 @@ fn gate() -> Vec<Shape> {
 		Shape::Fixed(Box::new(Shape::Int("i16")), 3),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::String)))),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int("i16"))))),
+		// Bytes in an inner option a callback is lent, which Swift once kept as Rust's own.
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Bytes)))),
 		// A list of options, which `maybe_N` takes no `Option` wrapper of.
 		Shape::Vec(Box::new(Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int(
 			"usize",
