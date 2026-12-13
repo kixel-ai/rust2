@@ -19,6 +19,6 @@ Non-goals: dual-entry `bin` compilation; changing `release` builds; carrying a `
 
 ## Related
 
-- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m3/vango-elf-splicing.md) - shares the reusable `extern_queries` private-visibility overlay engine for 1-function surgical hot-splicing
-- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - launches overlay test targets via the launch table
+- [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - shares the reusable `extern_queries` private-visibility overlay engine for 1-function surgical hot-splicing
+- [Core vango test runner and launch-table dispatch](/quest/m1/vango/test-runner.md) - launches overlay test targets via the launch table
 - [Waiting: a rustc fork](/quest/m4/fork.md) - records why `-Z test-rlib` is rejected for crates whose `cfg(test)` alters behavior
