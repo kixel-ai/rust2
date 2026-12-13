@@ -218,6 +218,20 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
 	assert_eq!(workspace.app(), rebuilt(&workspace));
 
+	// A new consumer links only the published archive, without Vango patching its binary.
+	fs::write(
+		workspace.root.join("consumer.rs"),
+		r#"fn main() { println!("{}", hub::greeting()); }"#,
+	)
+	.unwrap();
+	let consumer = Command::new("rustc")
+		.current_dir(&workspace.root)
+		.args(["consumer.rs", "--extern", "hub=target/vango/debug/libhub.rlib"])
+		.output()
+		.unwrap();
+	assert!(consumer.status.success(), "{}", stderr(&consumer));
+	assert_eq!(run(&workspace.root.join("consumer")), "hi 2");
+
 	// Neither a build that links nothing nor one that fails takes the edit out of the binary.
 	workspace.vango(&["check"]);
 	assert_eq!(workspace.app(), "hi 2 41 <7> 1");

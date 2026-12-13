@@ -13,7 +13,7 @@ use crate::{
 	Session,
 	exec::Built,
 	feature::is_proc_macro,
-	layout::{Layouts, crate_name},
+	layout::{Layouts, OutDir, crate_name},
 	profile::{Debug, Panic, Strip, StripLevel},
 	script::LinkArgs,
 	toolchain::LintDriver,
@@ -173,10 +173,12 @@ pub fn compile(
 	args.extend(check_cfg(package, workspace.check_cfg(&unit.package)));
 
 	args.extend(["-C".into(), format!("metadata={meta}")]);
-	args.extend(["-C".into(), format!("extra-filename=-{meta}")]);
+	let out_dir = layout.out_dir(unit, &package.name, meta, local);
+	if let OutDir::Hashed { suffix, .. } = &out_dir {
+		args.extend(["-C".into(), format!("extra-filename={suffix}")]);
+	}
 	let mapped = |path: &Path| mounts.map_or_else(|| path.to_owned(), |m| m.guest(path));
-	let out_dir = layout.out_dir(unit, &package.name, meta);
-	args.extend(["--out-dir".into(), utf8(&mapped(&out_dir))?.into()]);
+	args.extend(["--out-dir".into(), utf8(&mapped(out_dir.dir()))?.into()]);
 	let (trampoline, link_env) =
 		crate::link::route(session, layout, unit.kind, &crate::link::plan(session, index)?)?.unzip();
 	if trampoline.is_none()
@@ -184,7 +186,7 @@ pub fn compile(
 	{
 		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
-	args.extend(target_args(layouts, unit.kind, platform, mounts)?);
+	args.extend(target_args(layouts, unit.kind, platform, deps, mounts)?);
 
 	for dep in deps {
 		let Some(name) = dep.extern_name else {
@@ -295,6 +297,7 @@ fn target_args(
 	layouts: &Layouts,
 	kind: CompileKind,
 	platform: &crate::toolchain::Platform,
+	deps: &[DepView],
 	mounts: Option<&vango_cache::Mounts>,
 ) -> Result<Vec<String>> {
 	let mapped = |path: &Path| mounts.map_or_else(|| path.to_owned(), |m| m.guest(path));
@@ -309,6 +312,9 @@ fn target_args(
 		"-L".into(),
 		format!("dependency={}", utf8(&mapped(&layouts.host.deps))?),
 	]);
+	for dir in dylib_dirs(deps) {
+		args.extend(["-L".into(), format!("dependency={}", utf8(&mapped(dir))?)]);
+	}
 	Ok(args)
 }
 
@@ -402,6 +408,18 @@ fn link_arg_applies(kind: &LinkArgs, unit: &Unit) -> bool {
 		LinkArgs::Benches => kinds.contains(&TargetKind::Bench),
 		LinkArgs::Cdylib => unit.target.crate_types.contains(&CrateType::CDyLib),
 	}
+}
+
+/// The directories of the unhashed libraries `deps` link, transitively, which rustc searches like
+/// `deps/` for the crates its `--extern` crates name.
+pub fn dylib_dirs<'a>(deps: &[DepView<'a>]) -> Vec<&'a Path> {
+	let mut dirs: Vec<&Path> = Vec::new();
+	for dir in deps.iter().flat_map(|d| &d.built.dylib_dirs) {
+		if !dirs.contains(&dir.as_path()) {
+			dirs.push(dir);
+		}
+	}
+	dirs
 }
 
 /// The file a dependent passes to `--extern`.
@@ -584,6 +602,7 @@ pub fn doctest(
 	let package = session.workspace.package(&unit.package);
 	let dir = package.manifest_path.parent().context("manifest has no directory")?;
 	let platform = session.toolchain.platform(unit.kind);
+	let mapped = |path: &Path| mounts.map_or_else(|| path.to_owned(), |m| m.guest(path));
 	let mut args = vec![
 		format!("--edition={}", unit.target.edition.as_str()),
 		"--crate-name".into(),
@@ -591,9 +610,9 @@ pub fn doctest(
 		"--test".into(),
 		source_path(session, unit)?,
 		"--test-run-directory".into(),
-		utf8(&mounts.map_or_else(|| dir.to_owned(), |m| m.guest(dir)))?.to_owned(),
+		utf8(&mapped(dir))?.to_owned(),
 	];
-	args.extend(target_args(layouts, unit.kind, platform, mounts)?);
+	args.extend(target_args(layouts, unit.kind, platform, deps, mounts)?);
 	if is_proc_macro(package) {
 		args.extend([
 			"--crate-type".into(),
@@ -604,8 +623,8 @@ pub fn doctest(
 	}
 	for dep in deps {
 		if let Some(name) = dep.extern_name {
-			let file = crate::splice::doctest_extern(layouts, dep, extern_file(dep)?);
-			args.extend(["--extern".into(), format!("{name}={}", utf8(&file)?)]);
+			let file = crate::splice::archive(layouts.get(dep.unit.kind), dep.built.origin, extern_file(dep)?);
+			args.extend(["--extern".into(), format!("{name}={}", utf8(&mapped(&file))?)]);
 		}
 	}
 	// Doctests link the same abort dependencies as the unit tests.
