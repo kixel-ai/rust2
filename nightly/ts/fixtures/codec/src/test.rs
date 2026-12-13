@@ -1,0 +1,116 @@
+//! Synchronous workloads shared by libtest and the MIR driver.
+
+use crate::coding::{Decode, Decoder, Encode, Encoder, Form, Version, Versions, varint};
+use crate::{harness, lite};
+
+#[test]
+fn varints() {
+	for form in [
+		Form::Quic,
+		Form::LeadingOnes { seven: true },
+		Form::LeadingOnes { seven: false },
+	] {
+		let mut wire = Vec::new();
+		let mut w = Encoder::new(&mut wire, form);
+		for i in 0..1000 {
+			w.varint(i).unwrap();
+		}
+		let mut r = Decoder::new(&wire, form);
+		for i in 0..1000 {
+			assert_eq!(r.varint().unwrap(), i);
+		}
+		assert!(r.is_empty());
+	}
+}
+
+#[test]
+fn zigzag() {
+	for i in [i64::MIN, -1, 0, 1, i64::MAX] {
+		assert_eq!(varint::unzigzag(varint::zigzag(i)), i);
+	}
+}
+
+#[test]
+fn prefixes() {
+	let mut wire = Vec::new();
+	let mut w = Encoder::new(&mut wire, Form::Quic);
+	let outer = w.prefix_u16();
+	let inner = w.prefix_varint();
+	w.slice(&[9; 64]);
+	w.fill(inner).unwrap();
+	let unused = w.prefix_u16();
+	w.u8(42);
+	w.discard(unused);
+	w.fill(outer).unwrap();
+	let mut r = Decoder::new(&wire, Form::Quic);
+	assert_eq!(r.u16().unwrap(), 66);
+	assert_eq!(r.bytes().unwrap(), &[9; 64]);
+	assert!(r.is_empty());
+}
+
+#[test]
+fn group() {
+	let version = lite::Version::Lite06;
+	let group = lite::Group {
+		subscribe: 7,
+		sequence: 9,
+		frame_start: 2,
+	};
+	let mut wire = Vec::new();
+	group
+		.encode(&mut Encoder::new(&mut wire, version.into()), version)
+		.unwrap();
+	assert_eq!(wire, [3, 7, 9, 2]);
+	let (decoded, used) = lite::Group::decode_slice(&wire, version).unwrap();
+	assert_eq!(
+		(decoded.subscribe, decoded.sequence, decoded.frame_start, used),
+		(7, 9, 2, 4)
+	);
+}
+
+#[test]
+fn probe() {
+	let version = lite::Version::Lite07;
+	let probe = lite::Probe {
+		bitrate: Some(0),
+		rtt: None,
+	};
+	let mut wire = Vec::new();
+	probe
+		.encode(&mut Encoder::new(&mut wire, version.into()), version)
+		.unwrap();
+	let (decoded, used) = lite::Probe::decode_slice(&wire, version).unwrap();
+	assert_eq!((decoded.bitrate, decoded.rtt, used), (Some(1), None, 3));
+}
+
+#[test]
+fn versions() {
+	let versions = Versions::from([Version(1), Version(64)]);
+	let mut wire = Vec::new();
+	versions
+		.encode(&mut Encoder::new(&mut wire, Form::Quic), Form::Quic)
+		.unwrap();
+	assert_eq!(wire, [2, 1, 64, 64]);
+	assert_eq!(Versions::decode_slice(&wire, Form::Quic).unwrap(), (versions, 4));
+}
+
+#[test]
+fn harness_and_errors() {
+	assert_eq!(
+		harness::run(&[2, 0x80]),
+		[
+			u64::MAX.to_be_bytes(),
+			(1_u64 << 62).to_be_bytes(),
+			i64::MIN.to_be_bytes()
+		]
+		.concat()
+	);
+	assert!(Decoder::new(&[0x40], Form::Quic).varint().is_err());
+	assert!(varint::size(u64::MAX, Form::Quic).is_err());
+}
+
+#[test]
+#[should_panic]
+fn truncated() {
+	Decoder::new(&[], Form::Quic).varint().unwrap();
+}

@@ -218,8 +218,8 @@ else
         }
         stable_loads=$(loads '(ffi/(c|ir|pack|std)|release|step|vango|xtask)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi and ts build the driver front end, without rust2-lite beside it.
-        front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without the standalone tools beside it.
+        front=$(grep -vE '^nightly/driver/(lite|vango|vm)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed

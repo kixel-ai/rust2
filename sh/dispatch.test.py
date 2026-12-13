@@ -136,6 +136,8 @@ class SelectTests(unittest.TestCase):
             # xtask runs the release, vango, and driver recipes, and cargo reads all of it.
             (["xtask/src/project.rs"], ["lint", "quest", "release", "vango", "xtask", "driver"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "ts"]),
+            (["nightly/driver/vm/src/lib.rs"], ["lint", "quest", "driver"]),
+            (["nightly/driver/vango/src/lib.rs"], ["lint", "quest", "driver"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),

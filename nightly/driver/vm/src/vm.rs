@@ -1,0 +1,995 @@
+//! Resolve calls and reject unsupported MIR across the selected graph before any test runs.
+
+mod slice;
+use slice::Operation;
+use std::collections::HashMap;
+
+use rustc_abi::VariantIdx;
+use rustc_middle::mir::interpret::{GlobalAlloc, Scalar, alloc_range};
+use rustc_middle::mir::{self, Body, Operand, Place, ProjectionElem, Rvalue, StatementKind as S, TerminatorKind as T};
+use rustc_middle::ty::{self, Instance, TyCtxt, TypingEnv};
+use rustc_span::{Span, sym};
+
+use crate::Mode;
+use crate::arena::{Address, Arena, Slice, Trap};
+use crate::compiler::Test;
+
+type Graph<'tcx> = HashMap<Instance<'tcx>, Function<'tcx>>;
+
+struct Function<'tcx> {
+	body: std::rc::Rc<Body<'tcx>>,
+	calls: HashMap<mir::BasicBlock, Call<'tcx>>,
+}
+
+#[derive(Clone, Copy)]
+enum Call<'tcx> {
+	Function(Instance<'tcx>),
+	Panic,
+	VecNew,
+	Push,
+	Slice,
+	Len,
+	Drop,
+	ArrayIter,
+	ArrayNext,
+	Unwrap(u32),
+	IsVariant(u32),
+	ToBeBytes(usize),
+	FromBeBytes,
+	Extend,
+	Truncate,
+	SliceOp(Operation),
+	Max,
+	Min,
+	SaturatingAdd(u32),
+	LeadingOnes(u32),
+	RangeNext,
+	Identity,
+	ByteEq,
+	VecIter,
+	SliceNext,
+	ToVec,
+}
+
+fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::GenericArgs<'tcx>) -> Option<Call<'tcx>> {
+	if id.is_local() {
+		return None;
+	}
+	let path = tcx.def_path_str(id);
+	if tcx.crate_name(id.krate).as_str() == "core" {
+		if path.starts_with("core::panicking::") {
+			return Some(Call::Panic);
+		}
+		if tcx.is_diagnostic_item(sym::mem_drop, id) {
+			return Some(Call::Drop);
+		}
+	}
+	let name = tcx.item_name(id);
+	if let Some(tr) = tcx.trait_of_assoc(id) {
+		let owner = args.types().next()?;
+		let vec = matches!(owner.kind(),ty::Adt(adt,_) if tcx.is_diagnostic_item(sym::Vec,adt.did()));
+		let range = matches!(owner.kind(),ty::Adt(adt,params) if Some(adt.did()) == tcx.lang_items().range_struct() && matches!(params.type_at(0).kind(),ty::Uint(_)));
+		if tcx.crate_name(tr.krate).as_str() == "core" {
+			let bytes = |ty: ty::Ty<'tcx>| match ty.peel_refs().kind() {
+				ty::Array(t, _) | ty::Slice(t) => *t == tcx.types.u8,
+				ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Vec, adt.did()) => args.type_at(0) == tcx.types.u8,
+				_ => false,
+			};
+			let by_ref_vec = matches!(owner.kind(),ty::Ref(_,inner,_) if matches!(inner.kind(),ty::Adt(adt,_) if tcx.is_diagnostic_item(sym::Vec,adt.did())));
+			let slice_iter = matches!(owner.kind(),ty::Adt(adt,_) if tcx.crate_name(adt.did().krate).as_str()=="core" && tcx.item_name(adt.did()).as_str()=="Iter" && tcx.def_path_str(adt.did()).contains("slice::"));
+			if tcx.item_name(tr).as_str() == "PartialEq" && name.as_str() == "eq" && args.types().all(bytes) {
+				return Some(Call::ByteEq);
+			}
+			match (tcx.item_name(tr).as_str(), name.as_str()) {
+				("Deref" | "DerefMut", "deref" | "deref_mut") if vec => return Some(Call::Slice),
+				("Index" | "IndexMut", "index" | "index_mut")
+					if vec || matches!(owner.kind(), ty::Slice(_) | ty::Array(..)) =>
+				{
+					return Some(Call::SliceOp(Operation::Index));
+				}
+				("Ord", "max") if matches!(owner.kind(), ty::Uint(_)) => return Some(Call::Max),
+				("Ord", "min") if matches!(owner.kind(), ty::Uint(_)) => return Some(Call::Min),
+				("IntoIterator", "into_iter") if by_ref_vec => return Some(Call::VecIter),
+				("Iterator", "next") if slice_iter => return Some(Call::SliceNext),
+				("Iterator", "next") if range => return Some(Call::RangeNext),
+				("IntoIterator", "into_iter") if range => return Some(Call::Identity),
+				_ => (),
+			}
+		}
+		if tcx.is_diagnostic_item(sym::IntoIterator, tr) && owner.is_array() && name.as_str() == "into_iter" {
+			return Some(Call::ArrayIter);
+		}
+		if tcx.is_diagnostic_item(sym::Iterator, tr)
+			&& name.as_str() == "next"
+			&& let ty::Adt(adt, _) = *args.type_at(0).kind()
+			&& tcx.is_diagnostic_item(rustc_span::Symbol::intern("ArrayIntoIter"), adt.did())
+		{
+			return Some(Call::ArrayNext);
+		}
+	}
+	let imp = tcx.inherent_impl_of_assoc(id)?;
+	let owner = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
+	if matches!(owner.kind(), ty::Slice(_)) {
+		return Some(Call::SliceOp(match name.as_str() {
+			"to_vec" if tcx.type_is_copy_modulo_regions(TypingEnv::fully_monomorphized(), args.type_at(0)) => {
+				return Some(Call::ToVec);
+			}
+			"len" => Operation::Len,
+			"is_empty" => Operation::Empty,
+			"split_first" => Operation::First,
+			"split_at" => Operation::SplitAt(false),
+			"split_at_checked" => Operation::SplitAt(true),
+			"split_first_chunk" => Operation::Chunk(args.consts().next()?.try_to_target_usize(tcx)? as usize),
+			"copy_from_slice" => Operation::Copy,
+			_ => return None,
+		}));
+	}
+	if owner.is_integral() {
+		let width = tcx
+			.layout_of(TypingEnv::fully_monomorphized().as_query_input(owner))
+			.ok()?
+			.size
+			.bits() as u32;
+		return match name.as_str() {
+			"to_be_bytes" => Some(Call::ToBeBytes(
+				tcx.layout_of(TypingEnv::fully_monomorphized().as_query_input(owner))
+					.ok()?
+					.size
+					.bytes_usize(),
+			)),
+			"from_be_bytes" => Some(Call::FromBeBytes),
+			"leading_ones" => Some(Call::LeadingOnes(width)),
+			"saturating_add" if !owner.is_signed() => Some(Call::SaturatingAdd(width)),
+			_ => None,
+		};
+	}
+	let ty::Adt(adt, _) = *owner.kind() else {
+		return None;
+	};
+	if tcx.is_diagnostic_item(sym::Result, adt.did()) || tcx.is_diagnostic_item(sym::Option, adt.did()) {
+		return match name.as_str() {
+			"unwrap" | "expect" => Some(Call::Unwrap(u32::from(tcx.is_diagnostic_item(sym::Option, adt.did())))),
+			"is_ok" | "is_none" => Some(Call::IsVariant(0)),
+			"is_err" | "is_some" => Some(Call::IsVariant(1)),
+			_ => None,
+		};
+	}
+	if !tcx.is_diagnostic_item(sym::Vec, adt.did()) {
+		return None;
+	}
+	match tcx.item_name(id).as_str() {
+		"new" => Some(Call::VecNew),
+		"push" => Some(Call::Push),
+		"extend_from_slice" => Some(Call::Extend),
+		"truncate" => Some(Call::Truncate),
+		"as_slice" => Some(Call::Slice),
+		"len" => Some(Call::Len),
+		_ => None,
+	}
+}
+
+pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
+	let mut graph = Graph::new();
+	let mut pending: Vec<_> = tests.iter().map(|t| Instance::mono(tcx, t.id.to_def_id())).collect();
+	while let Some(instance) = pending.pop() {
+		if graph.contains_key(&instance) {
+			continue;
+		}
+		let mut body = body(tcx, instance, mode);
+		if let Err(span) = crate::tracing::intercept(tcx, &mut body) {
+			return refuse(tcx, span, "tracing event with no unique continuation");
+		}
+		let mut calls = HashMap::new();
+		for decl in &body.local_decls {
+			if let ty::Adt(adt, args) = *decl.ty.kind()
+				&& adt.did().is_local()
+				&& let Some(dtor) = adt.destructor(tcx)
+			{
+				pending.push(Instance::new_raw(dtor.did, args));
+			}
+		}
+		for (block, data) in body.basic_blocks.iter_enumerated() {
+			for statement in &data.statements {
+				match &statement.kind {
+					S::Assign(pair) => match &pair.1 {
+						Rvalue::Use(..)
+						| Rvalue::Ref(..)
+						| Rvalue::CopyForDeref(..)
+						| Rvalue::BinaryOp(..)
+						| Rvalue::UnaryOp(..)
+						| Rvalue::Aggregate(..)
+						| Rvalue::Discriminant(_)
+						| Rvalue::Cast(mir::CastKind::IntToInt, ..)
+						| Rvalue::Cast(
+							mir::CastKind::PointerCoercion(ty::adjustment::PointerCoercion::Unsize, _),
+							..,
+						)
+						| Rvalue::Repeat(..) => (),
+						other => {
+							return refuse(tcx, statement.source_info.span, format!("unsupported rvalue {other:?}"));
+						}
+					},
+					S::StorageLive(_)
+					| S::StorageDead(_)
+					| S::FakeRead(_)
+					| S::Nop
+					| S::PlaceMention(_)
+					| S::AscribeUserType(..)
+					| S::ConstEvalCounter
+					| S::BackwardIncompatibleDropHint { .. } => (),
+					other => {
+						return refuse(
+							tcx,
+							statement.source_info.span,
+							format!("unsupported statement {other:?}"),
+						);
+					}
+				}
+			}
+			let term = data.terminator();
+			let span = term.source_info.span;
+			match &term.kind {
+				T::Call { func, .. } => {
+					let ty::FnDef(id, signature) = *func.ty(&body, tcx).kind() else {
+						return refuse(tcx, span, "indirect call");
+					};
+					let Some(args) = signature.no_bound_vars() else {
+						return refuse(tcx, span, "higher-ranked function");
+					};
+					if !tcx.fn_sig(id).skip_binder().skip_binder().abi().is_rustic_abi() {
+						return refuse(tcx, span, "foreign ABI call");
+					}
+					let path = tcx.def_path_str(id);
+					let call = if let Some(shim) = shim(tcx, id, args) {
+						shim
+					} else {
+						let Ok(Some(callee)) = Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), id, args)
+						else {
+							return refuse(tcx, span, format!("unresolved call {path}"));
+						};
+						if !matches!(callee.def, ty::InstanceKind::Item(_)) || !tcx.is_mir_available(callee.def_id()) {
+							return refuse(tcx, span, format!("unsupported call {path}"));
+						}
+						pending.push(callee);
+						Call::Function(callee)
+					};
+					calls.insert(block, call);
+				}
+				T::Drop { .. }
+				| T::Goto { .. }
+				| T::SwitchInt { .. }
+				| T::Return
+				| T::Unreachable
+				| T::Assert { .. }
+				| T::FalseEdge { .. }
+				| T::FalseUnwind { .. }
+				| T::UnwindResume
+				| T::UnwindTerminate { .. } => (),
+				T::InlineAsm { .. } => return refuse(tcx, span, "inline assembly"),
+				other => return refuse(tcx, span, format!("unsupported terminator {other:?}")),
+			}
+		}
+		graph.insert(
+			instance,
+			Function {
+				body: std::rc::Rc::new(body),
+				calls,
+			},
+		);
+	}
+	if mode == Mode::Check {
+		return true;
+	}
+	let mut machine = Machine {
+		tcx,
+		graph,
+		arena: Arena::new(),
+		span: rustc_span::DUMMY_SP,
+	};
+	for test in tests {
+		let instance = Instance::mono(tcx, test.id.to_def_id());
+		match machine.call(instance, vec![]) {
+			Ok(_) if !test.panic => (),
+			Err(Failure::Panic) if test.panic => (),
+			Ok(_) => return refuse(tcx, tcx.def_span(test.id), format!("{} did not panic", test.name)),
+			Err(Failure::Trap(trap)) => return refuse(tcx, machine.span, format!("{}: {trap:?}", test.name)),
+			Err(err) => return refuse(tcx, machine.span, format!("{}: {err:?}", test.name)),
+		}
+	}
+	true
+}
+
+fn refuse(tcx: TyCtxt<'_>, span: Span, message: impl Into<String>) -> bool {
+	tcx.dcx().span_err(span, message.into());
+	false
+}
+
+fn body<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>, mode: Mode) -> Body<'tcx> {
+	let id = instance.def_id();
+	// Promotion extends the lifetime of rvalue borrows. CTFE or opaque type inference
+	// can already have consumed this body, in which case rustc owns its runtime MIR.
+	let body = if matches!(mode, Mode::Yolo | Mode::Prove)
+		&& let Some(local) = id.as_local()
+		&& !tcx.is_constructor(id)
+		&& let (promoted, _) = tcx.mir_promoted(local)
+		&& !promoted.is_stolen()
+	{
+		promoted.borrow().clone()
+	} else {
+		tcx.instance_mir(instance.def).clone()
+	};
+	instance.instantiate_mir_and_normalize_erasing_regions(
+		tcx,
+		TypingEnv::fully_monomorphized(),
+		ty::EarlyBinder::bind(tcx, body),
+	)
+}
+
+#[derive(Debug)]
+enum Failure {
+	Panic,
+	Trap(Trap),
+	InvalidMir,
+}
+
+impl From<Trap> for Failure {
+	fn from(value: Trap) -> Self {
+		Self::Trap(value)
+	}
+}
+
+type Result<T> = std::result::Result<T, Failure>;
+
+#[derive(Clone, Debug)]
+enum Value {
+	Bits(u128),
+	Ref(Address),
+	Fields(Vec<Address>),
+	Vector(Vec<Address>),
+	Enum(VariantIdx, Vec<Address>),
+	ArrayIter(std::collections::VecDeque<Address>),
+	SliceIter(Slice),
+	Slice(Slice),
+}
+
+struct Machine<'tcx> {
+	tcx: TyCtxt<'tcx>,
+	graph: Graph<'tcx>,
+	arena: Arena<Value>,
+	span: Span,
+}
+
+impl Value {
+	fn bits(self) -> Result<u128> {
+		match self {
+			Self::Bits(n) => Ok(n),
+			_ => Err(Failure::InvalidMir),
+		}
+	}
+}
+
+impl<'tcx> Machine<'tcx> {
+	fn place(&self, locals: &[Address], place: Place<'tcx>) -> Result<Address> {
+		let mut at = locals[place.local.as_usize()];
+		let mut view = None;
+		for projection in place.projection {
+			at = match (projection, self.arena.read(at)?) {
+				(ProjectionElem::Deref, Value::Ref(target)) => *target,
+				(ProjectionElem::Deref, Value::Slice(slice)) => {
+					self.arena.resolve(*slice)?;
+					view = Some(*slice);
+					slice.owner
+				}
+				(ProjectionElem::Index(index), Value::Vector(fields) | Value::Fields(fields)) => {
+					let i = self.arena.read(locals[index.as_usize()])?.clone().bits()? as usize;
+					let start = view.take().map_or(0, |s| s.start);
+					*fields.get(start + i).ok_or(Failure::Panic)?
+				}
+				(
+					ProjectionElem::ConstantIndex { offset, from_end, .. },
+					Value::Vector(fields) | Value::Fields(fields),
+				) => {
+					let (start, len) = view.take().map_or((0, fields.len()), |s| (s.start, s.len));
+					let index = if from_end {
+						len.checked_sub(offset as usize).ok_or(Failure::Panic)?
+					} else {
+						offset as usize
+					};
+					*fields.get(start + index).ok_or(Failure::Panic)?
+				}
+				(ProjectionElem::Field(field, _), Value::Fields(fields) | Value::Enum(_, fields)) => {
+					*fields.get(field.as_usize()).ok_or(Failure::InvalidMir)?
+				}
+				(ProjectionElem::Downcast(_, expected), Value::Enum(actual, _)) if expected != *actual => {
+					return Err(Trap::UseAfterMove.into());
+				}
+				(ProjectionElem::Downcast(..), _) => at,
+				_ => return Err(Failure::InvalidMir),
+			};
+		}
+		Ok(at)
+	}
+
+	fn copy(&mut self, at: Address) -> Result<Value> {
+		match self.arena.read(at)?.clone() {
+			Value::Enum(variant, fields) => {
+				let mut copied = Vec::new();
+				for field in fields {
+					let value = self.copy(field)?;
+					copied.push(self.arena.alloc(Some(value)));
+				}
+				Ok(Value::Enum(variant, copied))
+			}
+			Value::Fields(fields) => {
+				let values = fields
+					.into_iter()
+					.map(|field| self.copy(field))
+					.collect::<Result<_>>()?;
+				Ok(self.fields(values))
+			}
+			value => Ok(value),
+		}
+	}
+
+	fn release(&mut self, at: Address) -> Result<()> {
+		if let Some(Value::Fields(fields) | Value::Vector(fields) | Value::Enum(_, fields)) = self.arena.end(at)? {
+			for field in fields {
+				self.release(field)?;
+			}
+		}
+		Ok(())
+	}
+
+	fn operand(&mut self, locals: &[Address], op: &Operand<'tcx>) -> Result<Value> {
+		match op {
+			Operand::Copy(place) => self.copy(self.place(locals, *place)?),
+			Operand::Move(place) => Ok(self.arena.take(self.place(locals, *place)?)?),
+			Operand::RuntimeChecks(flag) => Ok(Value::Bits(flag.value(self.tcx.sess).into())),
+			Operand::Constant(c) if c.const_.ty().is_unit() || matches!(c.const_.ty().kind(), ty::FnDef(..)) => {
+				Ok(Value::Fields(Vec::new()))
+			}
+			Operand::Constant(c) if c.const_.ty().is_ref() => {
+				let tcx = self.tcx;
+				let env = TypingEnv::fully_monomorphized();
+				let Some(Scalar::Ptr(pointer, _)) = c.const_.try_eval_scalar(tcx, env) else {
+					return Err(Failure::InvalidMir);
+				};
+				let (prov, offset) = pointer.prov_and_relative_offset();
+				let GlobalAlloc::Memory(memory) = tcx.global_alloc(prov.alloc_id()) else {
+					return Err(Failure::InvalidMir);
+				};
+				let ty::Ref(_, inner, _) = *c.const_.ty().kind() else {
+					return Err(Failure::InvalidMir);
+				};
+				if let ty::Array(element, n) = *inner.kind()
+					&& element == tcx.types.u8
+				{
+					let len = n.try_to_target_usize(tcx).ok_or(Failure::InvalidMir)? as usize;
+					let start = offset.bytes_usize();
+					let data = memory
+						.inner()
+						.inspect_with_uninit_and_ptr_outside_interpreter(start..start + len);
+					let array = self.fields(data.iter().map(|&n| Value::Bits(n.into())).collect());
+					return Ok(Value::Ref(self.arena.alloc(Some(array))));
+				}
+				let size = tcx
+					.layout_of(env.as_query_input(inner))
+					.map_err(|_| Failure::InvalidMir)?
+					.size;
+				let Some(Scalar::Int(bits)) = memory.inner().read_scalar(&tcx, alloc_range(offset, size), false).ok()
+				else {
+					return Err(Failure::InvalidMir);
+				};
+				Ok(Value::Ref(self.arena.alloc(Some(Value::Bits(bits.to_bits(size))))))
+			}
+			Operand::Constant(c) => c
+				.const_
+				.try_eval_bits(self.tcx, TypingEnv::fully_monomorphized())
+				.map(Value::Bits)
+				.ok_or(Failure::InvalidMir),
+		}
+	}
+
+	fn fields(&mut self, values: Vec<Value>) -> Value {
+		Value::Fields(values.into_iter().map(|value| self.arena.alloc(Some(value))).collect())
+	}
+
+	fn rvalue(&mut self, locals: &[Address], rv: &Rvalue<'tcx>, body: &Body<'tcx>) -> Result<Value> {
+		match rv {
+			Rvalue::Use(op, _) => self.operand(locals, op),
+			Rvalue::Ref(_, _, p) => {
+				if let Some((base, ProjectionElem::Deref)) = p.as_ref().last_projection()
+					&& let Value::Slice(slice) = self.arena.read(self.place(locals, base.to_place(self.tcx))?)?
+				{
+					self.arena.resolve(*slice)?;
+					return Ok(Value::Slice(*slice));
+				}
+				Ok(Value::Ref(self.place(locals, *p)?))
+			}
+			Rvalue::CopyForDeref(p) => Ok(self.arena.read(self.place(locals, *p)?)?.clone()),
+			Rvalue::Discriminant(place) => {
+				let at = self.place(locals, *place)?;
+				let Value::Enum(variant, _) = self.arena.read(at)? else {
+					return Err(Failure::InvalidMir);
+				};
+				let ty::Adt(adt, _) = *place.ty(body, self.tcx).ty.kind() else {
+					return Err(Failure::InvalidMir);
+				};
+				Ok(Value::Bits(adt.discriminant_for_variant(self.tcx, *variant).val))
+			}
+			Rvalue::Cast(mir::CastKind::IntToInt, op, target) => {
+				let source = op.ty(body, self.tcx);
+				let mut bits = self.operand(locals, op)?.bits()?;
+				if source.is_signed() {
+					let shift = 128 - self.width(source)?;
+					bits = ((bits << shift) as i128 >> shift) as u128;
+				}
+				Ok(Value::Bits(bits & mask(self.width(*target)?)))
+			}
+			Rvalue::Cast(mir::CastKind::PointerCoercion(ty::adjustment::PointerCoercion::Unsize, _), op, _) => {
+				let Value::Ref(owner) = self.operand(locals, op)? else {
+					return Err(Failure::InvalidMir);
+				};
+				let Value::Fields(fields) = self.arena.read(owner)? else {
+					return Err(Failure::InvalidMir);
+				};
+				Ok(Value::Slice(self.arena.slice(owner, 0, fields.len())?))
+			}
+			Rvalue::Repeat(op, count) => {
+				let value = self.operand(locals, op)?;
+				let at = self.arena.alloc(Some(value));
+				let len = count.try_to_target_usize(self.tcx).ok_or(Failure::InvalidMir)?;
+				let values = (0..len).map(|_| self.copy(at)).collect::<Result<_>>()?;
+				self.release(at)?;
+				Ok(self.fields(values))
+			}
+			Rvalue::Aggregate(kind, ops) => {
+				let values: Vec<_> = ops.iter().map(|op| self.operand(locals, op)).collect::<Result<_>>()?;
+				if let mir::AggregateKind::Adt(id, variant, ..) = **kind
+					&& self.tcx.adt_def(id).is_enum()
+				{
+					return Ok(Value::Enum(
+						variant,
+						values.into_iter().map(|v| self.arena.alloc(Some(v))).collect(),
+					));
+				}
+				Ok(self.fields(values))
+			}
+			Rvalue::BinaryOp(op, operands) => {
+				let ty = operands.0.ty(body, self.tcx);
+				let a = self.operand(locals, &operands.0)?.bits()?;
+				let b = self.operand(locals, &operands.1)?.bits()?;
+				self.binary(*op, ty, a, b)
+			}
+			Rvalue::UnaryOp(op, operand) => {
+				let ty = operand.ty(body, self.tcx);
+				let value = self.operand(locals, operand)?;
+				if let (mir::UnOp::PtrMetadata, Value::Slice(slice)) = (op, &value) {
+					self.arena.resolve(*slice)?;
+					return Ok(Value::Bits(slice.len as u128));
+				}
+				let a = value.bits()?;
+				let n = match op {
+					mir::UnOp::Not => !a,
+					mir::UnOp::Neg => a.wrapping_neg(),
+					_ => return Err(Failure::InvalidMir),
+				};
+				Ok(Value::Bits(n & mask(self.width(ty)?)))
+			}
+			_ => Err(Failure::InvalidMir),
+		}
+	}
+
+	fn width(&self, ty: ty::Ty<'tcx>) -> Result<u32> {
+		if ty.is_bool() {
+			return Ok(1);
+		}
+		let layout = self
+			.tcx
+			.layout_of(TypingEnv::fully_monomorphized().as_query_input(ty))
+			.map_err(|_| Failure::InvalidMir)?;
+		Ok(layout.size.bits() as u32)
+	}
+
+	fn binary(&mut self, op: mir::BinOp, ty: ty::Ty<'tcx>, a: u128, b: u128) -> Result<Value> {
+		use mir::BinOp::*;
+		let width = self.width(ty)?;
+		let mask = mask(width);
+		let signed = ty.is_signed();
+		let extend = |n: u128| ((n << (128 - width)) as i128) >> (128 - width);
+		let (x, y) = (extend(a), extend(b));
+		let order = if signed { x.cmp(&y) } else { a.cmp(&b) };
+		let shift = (b % u128::from(width)) as u32;
+		let value = match op {
+			Eq => (a == b) as u128,
+			Ne => (a != b) as u128,
+			Lt => order.is_lt() as u128,
+			Le => order.is_le() as u128,
+			Gt => order.is_gt() as u128,
+			Ge => order.is_ge() as u128,
+			BitAnd => a & b,
+			BitOr => a | b,
+			BitXor => a ^ b,
+			Shl | ShlUnchecked => a << shift,
+			Shr | ShrUnchecked if signed => (x >> shift) as u128,
+			Shr | ShrUnchecked => a >> shift,
+			Add | AddUnchecked => a.wrapping_add(b),
+			Sub | SubUnchecked => a.wrapping_sub(b),
+			Mul | MulUnchecked => a.wrapping_mul(b),
+			Div if signed => x.checked_div(y).ok_or(Failure::Panic)? as u128,
+			Rem if signed => x.checked_rem(y).ok_or(Failure::Panic)? as u128,
+			Div => a.checked_div(b).ok_or(Failure::Panic)?,
+			Rem => a.checked_rem(b).ok_or(Failure::Panic)?,
+			AddWithOverflow | SubWithOverflow | MulWithOverflow => {
+				let (n, overflow) = if signed {
+					let (n, overflow) = match op {
+						AddWithOverflow => x.overflowing_add(y),
+						SubWithOverflow => x.overflowing_sub(y),
+						_ => x.overflowing_mul(y),
+					};
+					(n as u128, overflow || extend(n as u128) != n)
+				} else {
+					let (n, overflow) = match op {
+						AddWithOverflow => a.overflowing_add(b),
+						SubWithOverflow => a.overflowing_sub(b),
+						_ => a.overflowing_mul(b),
+					};
+					(n, overflow || n > mask)
+				};
+				return Ok(self.fields(vec![Value::Bits(n & mask), Value::Bits(overflow.into())]));
+			}
+			_ => return Err(Failure::InvalidMir),
+		};
+		Ok(Value::Bits(value & mask))
+	}
+
+	fn drop_place(&mut self, at: Address, ty: ty::Ty<'tcx>) -> Result<()> {
+		if matches!(self.arena.read(at), Err(Trap::UseAfterMove)) {
+			return Ok(());
+		}
+		if let ty::Adt(adt, args) = *ty.kind()
+			&& adt.did().is_local()
+			&& let Some(dtor) = adt.destructor(self.tcx)
+		{
+			self.call(Instance::new_raw(dtor.did, args), vec![Value::Ref(at)])?;
+		}
+		match self.arena.take(at)? {
+			Value::Fields(fields) => {
+				for (i, field) in fields.into_iter().enumerate() {
+					let field_ty = match *ty.kind() {
+						ty::Tuple(types) => types[i],
+						ty::Adt(adt, args) if adt.is_struct() => self.tcx.normalize_erasing_regions(
+							TypingEnv::fully_monomorphized(),
+							adt.non_enum_variant().fields[rustc_abi::FieldIdx::from_usize(i)].ty(self.tcx, args),
+						),
+						ty::Array(element, _) => element,
+						_ => return Err(Failure::InvalidMir),
+					};
+					self.drop_place(field, field_ty)?;
+					self.arena.end(field)?;
+				}
+			}
+			Value::Enum(variant, fields) => {
+				let ty::Adt(adt, args) = *ty.kind() else {
+					return Err(Failure::InvalidMir);
+				};
+				for (field, def) in fields.into_iter().zip(adt.variant(variant).fields.iter()) {
+					let ty = self
+						.tcx
+						.normalize_erasing_regions(TypingEnv::fully_monomorphized(), def.ty(self.tcx, args));
+					self.drop_place(field, ty)?;
+					self.arena.end(field)?;
+				}
+			}
+			Value::ArrayIter(items) => {
+				let ty::Adt(_, args) = *ty.kind() else {
+					return Err(Failure::InvalidMir);
+				};
+				for field in items {
+					self.drop_place(field, args.type_at(0))?;
+					self.arena.end(field)?;
+				}
+			}
+			Value::Vector(fields) => {
+				let ty::Adt(_, args) = *ty.kind() else {
+					return Err(Failure::InvalidMir);
+				};
+				for field in fields {
+					self.drop_place(field, args.type_at(0))?;
+					self.arena.end(field)?;
+				}
+			}
+			_ => (),
+		}
+		Ok(())
+	}
+
+	fn call(&mut self, instance: Instance<'tcx>, args: Vec<Value>) -> Result<Value> {
+		let shared = self.graph.get(&instance).ok_or(Failure::InvalidMir)?.body.clone();
+		let body = &*shared;
+		let mut locals: Vec<_> = body.local_decls.iter().map(|_| self.arena.alloc(None)).collect();
+		for (at, arg) in locals.iter().skip(1).zip(args) {
+			self.arena.replace(*at, Some(arg))?;
+		}
+		let mut block = mir::START_BLOCK;
+		loop {
+			let data = &body.basic_blocks[block];
+			for statement in &data.statements {
+				self.span = statement.source_info.span;
+				match &statement.kind {
+					S::Assign(pair) => {
+						let value = self.rvalue(&locals, &pair.1, body)?;
+						let at = self.place(&locals, pair.0)?;
+						self.arena.replace(at, Some(value))?;
+					}
+					S::StorageDead(local) | S::StorageLive(local) => {
+						let at = &mut locals[local.as_usize()];
+						self.release(*at)?;
+						*at = self.arena.alloc(None);
+					}
+					_ => (),
+				}
+			}
+			let term = data.terminator();
+			self.span = term.source_info.span;
+			block = match &term.kind {
+				T::Goto { target, .. }
+				| T::FalseEdge {
+					real_target: target, ..
+				}
+				| T::FalseUnwind {
+					real_target: target, ..
+				} => *target,
+				T::SwitchInt { discr, targets } => targets.target_for_value(self.operand(&locals, discr)?.bits()?),
+				T::Assert {
+					cond, expected, target, ..
+				} => {
+					if self.operand(&locals, cond)?.bits()? != u128::from(*expected) {
+						return Err(Failure::Panic);
+					}
+					*target
+				}
+				T::Drop { place, target, .. } => {
+					let at = self.place(&locals, *place)?;
+					self.drop_place(at, place.ty(body, self.tcx).ty)?;
+					*target
+				}
+				T::Call {
+					func,
+					args,
+					destination,
+					target,
+					..
+				} => {
+					let call = self.graph[&instance].calls[&block];
+					if matches!(call, Call::Panic) {
+						return Err(Failure::Panic);
+					}
+					let args = args
+						.iter()
+						.map(|arg| self.operand(&locals, &arg.node))
+						.collect::<Result<_>>()?;
+					let result = match call {
+						Call::Function(callee) => self.call(callee, args)?,
+						Call::Panic => return Err(Failure::Panic),
+						Call::VecNew => Value::Vector(Vec::new()),
+						Call::SliceOp(op) => self.slice_op(op, &args)?,
+						Call::VecIter => Value::SliceIter(self.view(&args[0])?),
+						Call::SliceNext => {
+							let [Value::Ref(at)] = args.as_slice() else {
+								return Err(Failure::InvalidMir);
+							};
+							let Value::SliceIter(mut slice) = self.arena.read(*at)?.clone() else {
+								return Err(Failure::InvalidMir);
+							};
+							if let Some(&first) = self.elements(slice)?.first() {
+								slice.start += 1;
+								slice.len -= 1;
+								self.arena.replace(*at, Some(Value::SliceIter(slice)))?;
+								Value::Enum(
+									VariantIdx::from_usize(1),
+									vec![self.arena.alloc(Some(Value::Ref(first)))],
+								)
+							} else {
+								Value::Enum(VariantIdx::from_usize(0), vec![])
+							}
+						}
+						Call::ByteEq => {
+							let left = self.elements(self.view(&args[0])?)?;
+							let right = self.elements(self.view(&args[1])?)?;
+							let mut equal = left.len() == right.len();
+							for (&a, &b) in left.iter().zip(right) {
+								if self.arena.read(a)?.clone().bits()? != self.arena.read(b)?.clone().bits()? {
+									equal = false;
+									break;
+								}
+							}
+							Value::Bits(equal.into())
+						}
+						Call::ToVec => {
+							let source = self.elements(self.view(&args[0])?)?.to_vec();
+							let mut values = Vec::with_capacity(source.len());
+							for field in source {
+								let value = self.copy(field)?;
+								values.push(self.arena.alloc(Some(value)));
+							}
+							Value::Vector(values)
+						}
+						Call::Identity => args.into_iter().next().ok_or(Failure::InvalidMir)?,
+						Call::RangeNext => {
+							let [Value::Ref(at)] = args.as_slice() else {
+								return Err(Failure::InvalidMir);
+							};
+							let Value::Fields(fields) = self.arena.read(*at)? else {
+								return Err(Failure::InvalidMir);
+							};
+							let (lo, hi) = (fields[0], fields[1]);
+							let start = self.arena.read(lo)?.clone().bits()?;
+							let end = self.arena.read(hi)?.clone().bits()?;
+							if start < end {
+								self.arena.replace(lo, Some(Value::Bits(start + 1)))?;
+								Value::Enum(
+									VariantIdx::from_usize(1),
+									vec![self.arena.alloc(Some(Value::Bits(start)))],
+								)
+							} else {
+								Value::Enum(VariantIdx::from_usize(0), Vec::new())
+							}
+						}
+						Call::Max | Call::Min | Call::SaturatingAdd(_) => {
+							let [Value::Bits(a), Value::Bits(b)] = args.as_slice() else {
+								return Err(Failure::InvalidMir);
+							};
+							Value::Bits(match call {
+								Call::Max => *a.max(b),
+								Call::Min => *a.min(b),
+								Call::SaturatingAdd(width) => a.saturating_add(*b).min(mask(width)),
+								_ => return Err(Failure::InvalidMir),
+							})
+						}
+						Call::LeadingOnes(width) => {
+							Value::Bits((args[0].clone().bits()? << (128 - width)).leading_ones().into())
+						}
+						Call::ArrayIter => {
+							let Some(Value::Fields(items)) = args.into_iter().next() else {
+								return Err(Failure::InvalidMir);
+							};
+							Value::ArrayIter(items.into())
+						}
+						Call::ArrayNext => {
+							let [Value::Ref(owner)] = args.as_slice() else {
+								return Err(Failure::InvalidMir);
+							};
+							let Value::ArrayIter(mut items) = self.arena.take(*owner)? else {
+								return Err(Failure::InvalidMir);
+							};
+							let next = items.pop_front();
+							self.arena.replace(*owner, Some(Value::ArrayIter(items)))?;
+							Value::Enum(
+								VariantIdx::from_usize(usize::from(next.is_some())),
+								next.into_iter().collect(),
+							)
+						}
+						Call::IsVariant(index) => {
+							let [Value::Ref(at)] = args.as_slice() else {
+								return Err(Failure::InvalidMir);
+							};
+							let Value::Enum(variant, _) = self.arena.read(*at)? else {
+								return Err(Failure::InvalidMir);
+							};
+							Value::Bits((variant.as_u32() == index).into())
+						}
+						Call::Unwrap(index) => {
+							let Some(Value::Enum(variant, fields)) = args.into_iter().next() else {
+								return Err(Failure::InvalidMir);
+							};
+							if variant.as_u32() != index {
+								return Err(Failure::Panic);
+							}
+							self.arena
+								.end(*fields.first().ok_or(Failure::InvalidMir)?)?
+								.ok_or(Failure::InvalidMir)?
+						}
+						Call::ToBeBytes(len) => {
+							let bits = args.into_iter().next().ok_or(Failure::InvalidMir)?.bits()?;
+							self.fields(
+								bits.to_be_bytes()[16 - len..]
+									.iter()
+									.map(|&n| Value::Bits(n.into()))
+									.collect(),
+							)
+						}
+						Call::FromBeBytes => {
+							let Some(Value::Fields(bytes)) = args.into_iter().next() else {
+								return Err(Failure::InvalidMir);
+							};
+							let mut bits = 0;
+							for byte in bytes {
+								bits = (bits << 8) | self.arena.end(byte)?.ok_or(Failure::InvalidMir)?.bits()?;
+							}
+							Value::Bits(bits)
+						}
+						Call::Extend | Call::Truncate => {
+							let mut args = args.into_iter();
+							let Some(Value::Ref(owner)) = args.next() else {
+								return Err(Failure::InvalidMir);
+							};
+							let Value::Vector(mut fields) = self.arena.take(owner)? else {
+								return Err(Failure::InvalidMir);
+							};
+							match args.next() {
+								Some(Value::Bits(n)) => {
+									for field in fields.drain((n as usize).min(fields.len())..) {
+										self.release(field)?;
+									}
+								}
+								Some(Value::Slice(slice)) => {
+									let (Value::Fields(source) | Value::Vector(source)) = self.arena.resolve(slice)?
+									else {
+										return Err(Failure::InvalidMir);
+									};
+									for field in source[slice.start..slice.start + slice.len].to_vec() {
+										let value = self.copy(field)?;
+										fields.push(self.arena.alloc(Some(value)));
+									}
+								}
+								_ => return Err(Failure::InvalidMir),
+							}
+							self.arena.replace(owner, Some(Value::Vector(fields)))?;
+							Value::Fields(Vec::new())
+						}
+						Call::Drop => {
+							let at = self.arena.alloc(args.into_iter().next());
+							let (_, generic) = func.const_fn_def().ok_or(Failure::InvalidMir)?;
+							self.drop_place(at, generic.type_at(0))?;
+							self.arena.end(at)?;
+							Value::Fields(Vec::new())
+						}
+						Call::Push | Call::Slice | Call::Len => {
+							let mut args = args.into_iter();
+							let Some(Value::Ref(at)) = args.next() else {
+								return Err(Failure::InvalidMir);
+							};
+							let Value::Vector(items) = self.arena.read(at)? else {
+								return Err(Failure::InvalidMir);
+							};
+							let len = items.len();
+							match call {
+								Call::Push => {
+									let Value::Vector(mut items) = self.arena.take(at)? else {
+										return Err(Failure::InvalidMir);
+									};
+									items.push(self.arena.alloc(args.next()));
+									self.arena.replace(at, Some(Value::Vector(items)))?;
+									Value::Fields(Vec::new())
+								}
+								Call::Len => Value::Bits(len as u128),
+								_ => Value::Slice(self.arena.slice(at, 0, len)?),
+							}
+						}
+					};
+					self.span = term.source_info.span;
+					let at = self.place(&locals, *destination)?;
+					self.arena.replace(at, Some(result))?;
+					target.ok_or(Failure::InvalidMir)?
+				}
+				T::Return => {
+					let value = if body.return_ty().is_unit() {
+						Value::Fields(Vec::new())
+					} else {
+						self.arena.take(locals[0])?
+					};
+					for at in locals {
+						self.release(at)?;
+					}
+					return Ok(value);
+				}
+				_ => return Err(Failure::InvalidMir),
+			};
+		}
+	}
+}
+
+fn mask(width: u32) -> u128 {
+	u128::MAX >> (128 - width)
+}
