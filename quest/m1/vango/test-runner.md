@@ -14,8 +14,7 @@ Decided 2026-12-13 (maintainer, /quest-run): Use each launch entry's mount metad
 
 - **Per-target launch dispatch:** consume the launch table with each target package's `current_dir`, `CARGO_MANIFEST_DIR`, and `CARGO_BIN_EXE_*`.
   - merged ELF targets -> their `(target_triple, panic_strategy)` unified binary with `VANGO_TEST_ID=<tid>`;
-  - isolated custom-`#[global_allocator]`, `current_exe()`-introspecting, and non-ELF/foreign targets -> their standalone executable;
-  - dual-entry `bin` targets (once [vango-dedup-lib-test](/quest/m3/vango-dedup-lib-test.md) lands) -> `VANGO_RUN_TESTS=1` stripped immediately on startup.
+  - isolated custom-`#[global_allocator]`, `current_exe()`-introspecting, and non-ELF/foreign targets -> their standalone executable.
 - **Per-target splice-safe cache keys (`vangod`):** in `vango-cache`'s per-action input-set and `ActionResult` store, replace `binary_hash` with the content hashes of that specific target's `.rcgu.o` objects, its transitive `.rlib` closure, every applied splice/overlay digest from [vango-elf-splicing](/quest/m3/vango-elf-splicing.md) affecting any linked crate, and every same-package `CARGO_BIN_EXE_*` executable (never the shared unified binary hash), while retaining all non-binary cache-key inputs (target env/args, host CPU capabilities, preload digest, batch test list, and **traced runtime fixture reads** such as `nightly/ts/tests/spawn.ts` launched by `nightly/ts/tests/runtime.rs`). Keep verdict caching disabled for any target lacking runtime fixture-read tracing (until [test-sandbox-and-preload](/quest/m1/vango/test-sandbox-and-preload.md) or tracing here captures runtime reads) and bypass caching for any spliced entry lacking applied patch digests so edits to external fixture files or spliced code can never replay a stale passing verdict.
 - **Per-test timeouts, clippy, and `quest test` boundary:** preserve startup deadline and reset `--timeout` (default `60s`) per `libtest` case (bounding non-`libtest` executables whole), zero retries, solo-retry on batch failure to isolate shared-state leaks, fused `clippy-driver` + `warnings = deny` (`--no-clippy`, `--allow-warnings`), `-p <pkg>` package filters, and JUnit XML (`crate` / `crate::target`). `vango test` owns Rust-internal builds and per-target Rust test caching; `quest test` invokes `vango test` as a plain command and owns polyglot non-Rust orchestration.
 
@@ -26,5 +25,5 @@ Decided 2026-12-13 (maintainer, /quest-run): Use each launch entry's mount metad
 ## Related
 
 - [Linux Landlock sandbox, deterministic preload, and foreign runners in vango test](/quest/m1/vango/test-sandbox-and-preload.md) - completes `swole test` retirement
-- [Eliminate duplicate lib and bin test compilation in vango](/quest/m3/vango-dedup-lib-test.md) - runs dual-entry bins and overlay targets through this launch table
+- [Measure optimized non-release library test overlays in vango](/quest/m3/vango-dedup-lib-test.md) - runs overlay test targets through this launch table
 - [Per-test affected selection in vango test](/quest/m3/vango-affected-tests.md) - filters inner-loop test runs over this runner

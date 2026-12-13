@@ -28,4 +28,4 @@ Grounded in the 2026-12-09 prototype (`28.9 ms` wall / `28.5 ms` CPU compiling a
 ## Required
 
 - [Stock-rustc ELF dirty-CGU binary splicing in vango](/quest/m3/vango-elf-splicing.md) - provides the ELF64 splicer, provenance guards, and launch-table invalidation
-- [Eliminate duplicate lib and bin test compilation in vango](/quest/m3/vango-dedup-lib-test.md) - provides the shared per-toolchain `extern_queries` `rustc_driver` binary
+- [Measure optimized non-release library test overlays in vango](/quest/m3/vango-dedup-lib-test.md) - provides the shared per-toolchain `extern_queries` `rustc_driver` binary
