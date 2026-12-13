@@ -753,7 +753,7 @@ impl Tests {
 /// driver would be fingerprinted, rebuilding the tests on every edit to it. It builds in the
 /// tests' profile and `target` directory and in their environment, wrappers and toolchain
 /// included, so it reuses what another `cargo build --bins` of it there built, as
-/// ffi/justfile's exporter does.
+/// xtask's exporter does.
 fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
 	// The tests' profile, which their debug assertions tell: `dev`, or `release`, as
 	// `just ffi corpus` builds in to time the exporter.

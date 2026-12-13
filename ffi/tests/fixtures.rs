@@ -425,7 +425,7 @@ fn transcripts() {
 fn api_surface() {
 	const LINUX: &str = "x86_64-unknown-linux-gnu";
 	let out = match host() {
-		LINUX => api().out.clone(),
+		LINUX => api_export().to_path_buf(),
 		_ => {
 			let out = scratch().join("api-surface").join("out");
 			export("api", &out, &[LINUX, WEB], &API_CARGO);
@@ -463,13 +463,22 @@ fn cpp_transcript() -> PathBuf {
 /// and the dev profile its tests build, so its leaves are leaf calls in them.
 const API_CARGO: [&str; 4] = ["--profile", "dev", "--features", "doubled"];
 
+/// The api fixture's export for the host and wasm32, which the web binding runs, once a run:
+/// [`api`] builds its consumers from it, and [`api_surface`] reads its declarations alone.
+fn api_export() -> &'static Path {
+	static OUT: OnceLock<PathBuf> = OnceLock::new();
+	TESTS.once(&OUT, "api-export", || {
+		let out = scratch().join("api").join("out");
+		export("api", &out, &binding_targets(), &API_CARGO);
+		out
+	})
+}
+
 fn api() -> &'static Api {
 	static API: OnceLock<Api> = OnceLock::new();
 	TESTS.once(&API, "api", || {
-		let out = scratch().join("api").join("out");
+		let out = api_export().to_path_buf();
 		let features = ["--features", "doubled"];
-		// One binding for the host and wasm32, which the web binding runs.
-		export("api", &out, &binding_targets(), &API_CARGO);
 		let target = scratch().join("api").join("glue");
 		let build = |target: &Path, feature: &str| {
 			run(cargo()
@@ -780,13 +789,14 @@ fn api_c() {
 			"api_is_family: the variant is not on this library's target",
 		),
 		("zero", "api_next_hop: a NonZero is zero"),
+		("unset closure", "api_call_packet: a closure set no output"),
 		("unset", "api_widened_start: a future's ready poll set no output"),
-		("set twice", "api_u32_slot_set: a future's slot is set twice"),
+		("set twice", "api_u32_slot_set: an output slot is set twice"),
 		(
 			"pending set",
 			"api_widened_start: a future's pending poll set an output",
 		),
-		("null slot", "api_u32_slot_set: a future's slot is null"),
+		("null slot", "api_u32_slot_set: an output slot is null"),
 	] {
 		let output = native_case(&exe, Some(case), false);
 		failed(&output, case);
@@ -999,9 +1009,9 @@ fn api_go_checked() {
 	}
 }
 
-/// The C and C++ scripts under Valgrind's memcheck, against the library as the gate builds
-/// it: uninstrumented, so it also sees what a sanitizer's own build of std would hide, such
-/// as a read of memory nothing wrote. A definite or indirect leak fails the run too.
+/// The C and C++ scripts under Valgrind's memcheck, against the library uninstrumented, as the
+/// gate builds it though with the sanitize shell's debuginfo, so it also sees what a
+/// sanitizer's own build of std would hide, such as a read of memory nothing wrote. A definite or indirect leak fails the run too.
 #[test]
 #[ignore = "needs Valgrind: just ffi sanitize"]
 fn api_valgrind() {
@@ -3926,7 +3936,11 @@ const WEB_CASES: [&str; 9] = [
 ];
 
 /// The cases of `tests/api.ts` that break a contract, each failing with its message.
-const WEB_BROKEN: [(&str, &str); 9] = [
+const WEB_BROKEN: [(&str, &str); 10] = [
+	(
+		"broken batch",
+		"a closure: a call into JavaScript threw RangeError: after lowering the payload",
+	),
 	("moved", "Counter.get: a handle's value was moved out"),
 	("boxed moved", "Node.sum: a handle's value was moved out"),
 	("lent kept", "Counter is closed"),

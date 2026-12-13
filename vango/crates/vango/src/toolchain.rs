@@ -3,6 +3,7 @@
 use std::{
 	path::{Path, PathBuf},
 	process::Command,
+	sync::OnceLock,
 };
 
 use anyhow::{Context, Result, bail};
@@ -36,7 +37,10 @@ pub struct Platform {
 	pub triple: String,
 	pub cfg: Vec<Cfg>,
 	pub rustflags: Vec<String>,
+	/// The configured `[target] linker`.
 	pub linker: Option<PathBuf>,
+	/// The linker rustc runs, which [`crate::link::linker`] resolves when a unit first links.
+	pub resolved: OnceLock<crate::link::Linker>,
 }
 
 /// `clippy-driver`, which Cargo runs as `clippy-driver rustc <args>` for workspace members.
@@ -91,6 +95,7 @@ impl Toolchain {
 				triple: triple.to_owned(),
 				cfg,
 				rustflags,
+				resolved: OnceLock::new(),
 			})
 		};
 		// With `--target`, host units take rustflags only from `[host]`, which vango refuses, as
@@ -140,7 +145,7 @@ impl Toolchain {
 }
 
 impl Platform {
-	fn cfg(&self, key: &str) -> Option<&str> {
+	pub fn cfg(&self, key: &str) -> Option<&str> {
 		self.cfg.iter().find_map(|cfg| match cfg {
 			Cfg::KeyPair(name, value) if name.as_str() == key => Some(value.as_str()),
 			_ => None,

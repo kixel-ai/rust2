@@ -7,7 +7,7 @@ mod translate;
 use std::{
 	collections::{BTreeMap, HashMap},
 	env,
-	ffi::OsString,
+	ffi::{OsStr, OsString},
 	fs,
 	io::{self, Read, Write},
 	path::{Path, PathBuf},
@@ -17,20 +17,21 @@ use std::{
 	time::{Duration, SystemTime},
 };
 
+use vango_cache::telemetry::Lookup;
 use vango_cache::{
-	Artifact, CacheHit, Claim, CommitOutcome, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output,
-	Payload, Reads, Submission, Trace,
+	Artifact, CacheHit, Claim, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode,
+	Observation, Output, Payload, Reads, Submission, Trace,
 };
 
 use crate::{
 	background::{self, Background},
 	cache::Cache,
-	depfile, exit, link, native, replace,
+	exit, link, native, replace,
 	roots::Roots,
 	rustc::{self, Call, Keying, Tool, Unit},
 	script,
 	state::State,
-	which, which_in,
+	which,
 };
 
 /// Bumped when the key or stored layout changes meaning.
@@ -58,11 +59,38 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 	}
 }
 
+/// Only suppress known compiler queries. Some print modes, including link-args and
+/// native-static-libs, run the compiler and can write artifacts.
+fn query(args: &[OsString]) -> bool {
+	let mut args = args.iter();
+	while let Some(arg) = args.next() {
+		let Some(arg) = arg.to_str() else { continue };
+		if matches!(arg, "-V" | "-vV" | "--version" | "-h" | "--help") || rustc::split(arg, "--explain").is_some() {
+			return true;
+		}
+		if let Some(value) = rustc::split(arg, "--print") {
+			let value = value.or_else(|| args.next()?.to_str());
+			if let Some(mode) = value.and_then(|value| value.split('=').next())
+				&& !matches!(mode, "link-args" | "native-static-libs")
+			{
+				return true;
+			}
+		}
+	}
+	false
+}
+
 pub fn run(call: Call) -> ExitCode {
 	let build_out = env::var_os("OUT_DIR").map(PathBuf::from);
 	let unit = match Unit::plan(&call.args, build_out.as_deref()) {
 		Ok(unit) => unit,
-		Err(_) => return replace(command(&call)),
+		Err(_) => {
+			// Cargo asks for the compiler version and target information before scheduling units.
+			if query(&call.args) {
+				crate::telemetry::probe();
+			}
+			return replace(command(&call));
+		}
 	};
 	// A workspace wrapper other than clippy may write files of its own, as rust2's drivers do, so only
 	// clippy's results are known to be whole.
@@ -100,6 +128,7 @@ pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
 /// Run a unit without the cache. A build script still gets its trampoline, so its run and the C compiles
 /// it starts are served even where its own compile is not.
 fn uncached(call: &Call, unit: &Unit) -> ExitCode {
+	crate::telemetry::bypass();
 	if !script::builds_script(unit) {
 		return replace(command(call));
 	}
@@ -155,7 +184,7 @@ impl Resolver {
 	/// names a root this invocation lacks.
 	fn digest(&self, name: &str) -> io::Result<Digest> {
 		if let Some(var) = name.strip_prefix("env:") {
-			return Ok(env_digest(var));
+			return Ok(env_digest(env::var_os(var).as_deref()));
 		}
 		let (kind, path) = name
 			.split_once(':')
@@ -217,13 +246,139 @@ fn missing(error: io::Error) -> io::Error {
 	}
 }
 
-fn env_digest(name: &str) -> Digest {
+/// An `env:` input's digest, from the variable's value or its absence.
+pub fn env_digest(value: Option<&OsStr>) -> Digest {
 	let mut hasher = Hasher::new();
-	match env::var_os(name) {
+	match value {
 		Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
 		None => hasher.update(b"unset"),
 	};
 	hasher.finalize()
+}
+
+/// What a compiler probe memo records about its executable.
+#[derive(serde::Deserialize, serde::Serialize)]
+enum Probe {
+	/// A rustup proxy, which can select a different toolchain in every working directory, so each
+	/// compile probes it again.
+	Proxy,
+	/// An executable inside the toolchain it reported, whose probe holds until the executable changes.
+	Direct { sysroot: PathBuf, host: String },
+}
+
+/// The compiler's sysroot and host. The memo is locked, so a cold wave of compiles probes a direct
+/// toolchain once, and learns a proxy is one, which it then probes without waiting.
+fn toolchain(state: &State, probe: &Path) -> io::Result<(PathBuf, String)> {
+	let executable = probe.canonicalize()?;
+	let run = || {
+		let output = Command::new(probe)
+			.args(["--print", "sysroot", "--print", "host-tuple"])
+			.stderr(Stdio::inherit())
+			.output()?;
+		if !output.status.success() {
+			return Err(io::Error::other(format!("compiler exited with {}", output.status)));
+		}
+		let printed = String::from_utf8(output.stdout).map_err(io::Error::other)?;
+		let mut lines = printed.lines();
+		let (Some(sysroot), Some(host)) = (lines.next(), lines.next()) else {
+			return Err(io::Error::other("compiler printed no sysroot and host"));
+		};
+		Ok((PathBuf::from(sysroot), host.to_owned()))
+	};
+	let memo = state.tool_memo(
+		"toolchain",
+		std::slice::from_ref(&executable),
+		probe.as_os_str().as_encoded_bytes(),
+	)?;
+	let Some(memo) = memo else { return run() };
+	let mut probed = None;
+	let bytes = memo.get(|| {
+		let (sysroot, host) = run()?;
+		let memo = if executable.starts_with(sysroot.canonicalize()?) {
+			Probe::Direct {
+				sysroot: sysroot.clone(),
+				host: host.clone(),
+			}
+		} else {
+			Probe::Proxy
+		};
+		probed = Some((sysroot, host));
+		Ok(serde_json::to_vec(&memo)?)
+	})?;
+	if let Some(probed) = probed {
+		return Ok(probed);
+	}
+	match serde_json::from_slice(&bytes)? {
+		Probe::Proxy => run(),
+		Probe::Direct { sysroot, host } => Ok((sysroot, host)),
+	}
+}
+
+/// The aggregate contains only filenames and content hashes. Directory and file stamps
+/// decide whether to reuse it locally and never enter the portable action key.
+fn library_identity(state: &State, libdir: PathBuf, target: PathBuf, context: &[u8]) -> io::Result<Vec<u8>> {
+	let mut paths = vec![libdir, target];
+	for index in 0..2 {
+		let start = paths.len();
+		for entry in fs::read_dir(&paths[index])? {
+			let entry = entry?;
+			if index == 0 && !entry.file_name().to_string_lossy().contains("rustc_driver") {
+				continue;
+			}
+			let path = entry.path();
+			if path.is_file() {
+				paths.push(path);
+			}
+		}
+		paths[start..].sort();
+	}
+	let compute = || {
+		let mut bytes = Vec::new();
+		for (path, digest) in paths[2..].iter().zip(digest_all(state, &paths[2..])?) {
+			for field in [
+				path.file_name().unwrap_or_default().as_encoded_bytes(),
+				digest.as_bytes(),
+			] {
+				bytes.extend_from_slice(&(field.len() as u64).to_le_bytes());
+				bytes.extend_from_slice(field);
+			}
+		}
+		Ok(bytes)
+	};
+	match state.tool_memo("libraries", &paths, context)? {
+		Some(memo) => memo.get(compute),
+		None => compute(),
+	}
+}
+
+/// Hash files on every core. A toolchain's libraries run to hundreds of megabytes, which the first
+/// compiles after a toolchain change wait for, and the largest alone takes a fraction of the total.
+fn digest_all(state: &State, paths: &[PathBuf]) -> io::Result<Vec<Digest>> {
+	let threads = thread::available_parallelism().map_or(1, usize::from).min(paths.len());
+	let next = std::sync::atomic::AtomicUsize::new(0);
+	let mut digests: Vec<_> = thread::scope(|scope| {
+		let workers: Vec<_> = (0..threads)
+			.map(|_| {
+				scope.spawn(|| {
+					let mut done = Vec::new();
+					loop {
+						let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+						let Some(path) = paths.get(index) else { return Ok(done) };
+						done.push((index, state.digest(path)?));
+					}
+				})
+			})
+			.collect();
+		workers
+			.into_iter()
+			.map(|worker| worker.join().expect("hashing thread"))
+			.collect::<io::Result<Vec<_>>>()
+	})?
+	.into_iter()
+	.flatten()
+	.collect();
+	digests.sort_by_key(|(index, _)| *index);
+	Ok(digests.into_iter().map(|(_, digest)| digest).collect())
 }
 
 struct Session<'a> {
@@ -262,20 +417,9 @@ impl<'a> Session<'a> {
 			Tool::Rustc => compiler.clone(),
 			Tool::RustdocJson => compiler.with_file_name(format!("rustc{}", env::consts::EXE_SUFFIX)),
 		};
-		let printed = Command::new(&probe)
-			.args(["--print", "sysroot", "--print", "host-tuple"])
-			.stderr(Stdio::inherit())
-			.output()
+		let (sysroot, host) = toolchain(&state, &probe)
 			.map_err(|error| format!("asking {} for its sysroot: {error}", probe.display()))?;
-		let printed = String::from_utf8(printed.stdout).map_err(|_| "the compiler printed non-UTF-8")?;
-		let (Some(sysroot), Some(host)) = ({
-			let mut lines = printed.lines();
-			(lines.next(), lines.next())
-		}) else {
-			return Err(format!("{} printed no sysroot and host", probe.display()).into());
-		};
-		let sysroot = PathBuf::from(sysroot);
-		let target = unit.target.clone().unwrap_or_else(|| host.to_owned());
+		let target = unit.target.clone().unwrap_or_else(|| host.clone());
 		// The linker this build would run, which the key names so a `PATH` that now selects another
 		// toolchain misses. On MSVC, without a developer shell rustc may discover a different linker and
 		// library search path through Visual Studio's registry entries.
@@ -291,7 +435,7 @@ impl<'a> Session<'a> {
 			Some(linker) => {
 				let name = match linker {
 					Some(linker) => linker.as_str(),
-					None => rustc::default_linker(&target).ok_or(Uncached::Unsupported)?,
+					None => vango_cache::default_linker(&target).ok_or(Uncached::Unsupported)?,
 				};
 				// A linker that is not there fails the same in rustc, which says so in its own words.
 				let tools = unit
@@ -301,7 +445,7 @@ impl<'a> Session<'a> {
 					.join("lib/rustlib")
 					.join(host)
 					.join("bin");
-				let path = which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
+				let path = vango_cache::which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
 				if target.ends_with("-msvc") && linker.is_none() && !path.with_file_name("cl.exe").is_file() {
 					// Git for Windows also ships a link.exe, unrelated to Visual Studio.
 					return Err(Uncached::Unsupported);
@@ -323,43 +467,15 @@ impl<'a> Session<'a> {
 		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
-		let traced = Trace::probe().is_ok();
+		let traced = Trace::probe()
+			.inspect_err(|error| {
+				if error.kind() != io::ErrorKind::Unsupported {
+					crate::telemetry::incomplete();
+				}
+			})
+			.is_ok();
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
-		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
-		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,
-		// which holds rustdoc itself, so that keys too.
-		let mut identity = Vec::new();
-		for program in &call.programs {
-			identity.push(which(program).map_err(|error| error.to_string())?);
-		}
-		if unit.tool == Tool::RustdocJson {
-			let rustdoc = sysroot.join("bin").join(compiler.file_name().unwrap_or_default());
-			if rustdoc.is_file() {
-				identity.push(rustdoc);
-			}
-		}
-		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
-		let target_libdir = unit
-			.sysroot
-			.as_ref()
-			.map_or(&sysroot, |path| path)
-			.join("lib/rustlib")
-			.join(&target)
-			.join("lib");
-		for dir in [&libdir, &target_libdir] {
-			let mut files: Vec<PathBuf> = fs::read_dir(dir)
-				.map_err(|error| format!("listing {}: {error}", dir.display()))?
-				.filter_map(|entry| entry.ok().map(|entry| entry.path()))
-				.filter(|path| {
-					let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-					dir == &target_libdir || name.contains("rustc_driver")
-				})
-				.filter(|path| path.is_file())
-				.collect();
-			files.sort();
-			identity.extend(files);
-		}
 		if linker.is_some() && target.ends_with("-msvc") {
 			// A new library earlier in LIB can shadow a previously selected one.
 			let lib = env::var_os("LIB").ok_or(Uncached::Unsupported)?;
@@ -390,12 +506,49 @@ impl<'a> Session<'a> {
 				}
 			}
 		}
-		identity.extend(linker.as_ref().map(|(_, path)| path.clone()));
-		for path in identity {
+		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
+		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,
+		// which holds rustdoc itself, so that keys too.
+		// Keep the existing length-prefixed key bytes, so memo hits and misses share cache entries.
+		let mut programs = Vec::new();
+		for program in &call.programs {
+			programs.push(which(program).map_err(|error| error.to_string())?);
+		}
+		if unit.tool == Tool::RustdocJson {
+			let rustdoc = sysroot.join("bin").join(compiler.file_name().unwrap_or_default());
+			if rustdoc.is_file() {
+				programs.push(rustdoc);
+			}
+		}
+		let mut context = vec![unit.tool as u8];
+		context.extend_from_slice(target.as_bytes());
+		for path in programs {
 			let digest = state
 				.digest(&path)
 				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
-			field(path.file_name().map(|name| name.as_encoded_bytes()).unwrap_or_default());
+			field(path.file_name().unwrap_or_default().as_encoded_bytes());
+			field(digest.as_bytes());
+			context.extend_from_slice(digest.as_bytes());
+		}
+		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
+		let target_libdir = unit
+			.sysroot
+			.as_ref()
+			.unwrap_or(&sysroot)
+			.join("lib/rustlib")
+			.join(&target)
+			.join("lib");
+		let libraries = library_identity(&state, libdir, target_libdir, &context)
+			.map_err(|error| format!("identifying compiler libraries: {error}"))?;
+		key.update(&libraries);
+		let mut field = |bytes: &[u8]| {
+			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
+		};
+		if let Some((_, path)) = &linker {
+			let digest = state
+				.digest(path)
+				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
+			field(path.file_name().unwrap_or_default().as_encoded_bytes());
 			field(digest.as_bytes());
 		}
 
@@ -536,6 +689,7 @@ impl<'a> Session<'a> {
 		// before the shim detaches.
 		let code = script::install(self.unit, code);
 		if !uploads.is_empty() {
+			crate::telemetry::finish(code);
 			background.detach(&self.resolver.state.dir().join("background.log"));
 			while let Some(upload) = uploads.join_next().await {
 				match upload.unwrap_or_else(|error| Err(error.into())) {
@@ -560,12 +714,12 @@ impl<'a> Session<'a> {
 			}
 		};
 		match self.find(&cache).await {
-			Ok(Some(hit)) => match self.restore(hit).await {
+			Ok(Lookup::Hit(hit)) => match self.restore(hit).await {
 				Ok(()) => return Some(ExitCode::SUCCESS),
-				Err(error) => warn(&error),
+				Err(error) => lookup_error(&error),
 			},
-			Ok(None) => {}
-			Err(error) => warn(&error),
+			Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
+			Err(error) => lookup_error(&error),
 		}
 		let claim = if self.cold {
 			cache.claim(self.invocation).await.unwrap_or_else(|error| {
@@ -581,7 +735,7 @@ impl<'a> Session<'a> {
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
 						Ok(()) => return Some(ExitCode::SUCCESS),
-						Err(error) => warn(&error),
+						Err(error) => lookup_error(&error),
 					},
 					Ok(None) => {}
 					Err(error) => warn(&error),
@@ -592,7 +746,16 @@ impl<'a> Session<'a> {
 			None => None,
 		};
 		let publish = match &self.incremental {
-			Some(inc) => match inc.start(&cache, self).await {
+			Some(inc) => match inc
+				.seed
+				.start(
+					cache.readers(),
+					self.invocation,
+					|name| self.resolver.digest(name),
+					native::key,
+				)
+				.await
+			{
 				Ok(true) => Some(inc),
 				Ok(false) => None,
 				Err(error) => {
@@ -609,6 +772,7 @@ impl<'a> Session<'a> {
 				return None;
 			}
 		};
+		crate::telemetry::executing();
 		let compiled = match launch.run() {
 			Ok(Some(compiled)) => compiled,
 			Ok(None) => return None,
@@ -639,10 +803,15 @@ impl<'a> Session<'a> {
 		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
 		// counts the commit as in flight, so `vangod flush` waits for it.
 		let seed = publish.and_then(|inc| {
-			inc.snapshot(&submission).unwrap_or_else(|error| {
-				warn(&error);
-				None
-			})
+			inc.seed
+				.snapshot(
+					submission.key,
+					submission.observation.clone().expect("compile records its inputs"),
+				)
+				.unwrap_or_else(|error| {
+					warn(&error);
+					None
+				})
 		});
 		let action = match producer {
 			Some(producer) => producer.begin(submission).await.map(Some),
@@ -665,20 +834,19 @@ impl<'a> Session<'a> {
 	}
 
 	/// The first recent observation whose inputs this worktree still has, and its stored result.
-	async fn find(&self, cache: &Cache) -> vango_cache::Result<Option<CacheHit>> {
-		for set in cache.input_sets(self.invocation).await? {
-			let resolver = self.resolver.clone();
-			let candidate = set.clone();
-			// An input another worktree read that this one cannot, such as a path that is a directory here,
-			// rules out only that observation.
-			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
-				.await?
-				.unwrap_or(false);
-			if matches && let Some(hit) = cache.lookup(native::key(self.invocation, &set)).await? {
-				return Ok(Some(hit));
-			}
-		}
-		Ok(None)
+	async fn find(&self, cache: &Cache) -> vango_cache::Result<Lookup<CacheHit>> {
+		cache
+			.find(self.invocation, async |set| {
+				let resolver = self.resolver.clone();
+				let candidate = set.clone();
+				// An input another worktree read that this one cannot, such as a path that is a directory here,
+				// rules out only that observation.
+				let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
+					.await?
+					.unwrap_or(false);
+				Ok(matches.then(|| native::key(self.invocation, set)))
+			})
+			.await
 	}
 
 	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
@@ -709,19 +877,16 @@ impl<'a> Session<'a> {
 				}
 			}
 		}
+		let source = hit.source;
 		hit.finish(true).await?;
 		io::stdout().write_all(&stdout)?;
 		io::stderr().write_all(&stderr)?;
+		crate::telemetry::hit(source);
 		Ok(())
 	}
 
 	fn dep_info(&self, name: &str) -> bool {
 		name.strip_suffix(".d") == Some(&self.unit.stem)
-	}
-
-	/// Whether a traced input keys the result.
-	fn tracked(&self, input: &Input) -> bool {
-		!self.untracked.iter().any(|dir| input.path().starts_with(dir))
 	}
 
 	/// Whether an output is stored with path tokens and restored with this invocation's paths.
@@ -825,7 +990,11 @@ impl<'a> Session<'a> {
 			),
 		};
 		let dep_info_text = fs::read(&dep_info).map_err(|error| error.to_string())?;
-		let make = depfile::Make::parse(std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?);
+		let make = Depfile::parse(
+			std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?,
+			Escaping::Rustc,
+		)
+		.map_err(|error| error.to_string())?;
 
 		let mut paths: Vec<PathBuf> = make.inputs.iter().map(|input| self.cwd.join(input)).collect();
 		paths.extend(self.unit.externs.iter().map(|path| self.cwd.join(path)));
@@ -878,23 +1047,28 @@ impl<'a> Session<'a> {
 			inputs.insert(name, digest);
 		}
 		for var in &make.env {
-			inputs.insert(format!("env:{var}"), env_digest(var));
+			inputs.insert(format!("env:{var}"), env_digest(env::var_os(var).as_deref()));
 		}
 		if let Some(reads) = compiled.reads {
 			let reads = reads.map_err(|error| format!("tracing the compile: {error}"))?;
 			for input in reads
-				.inputs()
+				.inputs(&self.untracked)
 				.map_err(|error| format!("reading a traced input: {error}"))?
 			{
-				if !self.tracked(&input) {
-					continue;
-				}
 				let (kind, path) = match &input {
 					Input::File(path) => ("file", path),
 					Input::Directory(path) => ("dir", path),
 					Input::Listing(path) => ("list", path),
 					Input::Absent(path) => ("absent", path),
 				};
+				let name = self
+					.resolver
+					.name(kind, path)
+					.ok_or_else(|| format!("traced input {} is not UTF-8 or holds a token", path.display()))?;
+				// Dep-info, `--extern`, and the link report already keyed most of what rustc read.
+				if inputs.contains_key(&name) {
+					continue;
+				}
 				// A file's content or a directory's entries that changed during the compile may not be what it read.
 				if let Input::File(path) | Input::Listing(path) = &input {
 					let modified = fs::metadata(path)
@@ -904,10 +1078,6 @@ impl<'a> Session<'a> {
 						return Err(format!("input {} changed during the compile", path.display()).into());
 					}
 				}
-				let name = self
-					.resolver
-					.name(kind, path)
-					.ok_or_else(|| format!("traced input {} is not UTF-8 or holds a token", path.display()))?;
 				let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
 				inputs.insert(name, digest);
 			}
@@ -1010,10 +1180,10 @@ impl Launch {
 		};
 		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
 		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());
-		let (status, mut cpu) = wait(&mut child)?;
+		let (status, mut cpu) = vango_cache::wait(&mut child)?;
 		let dep_info = match dep_info {
 			Some((mut child, dir)) => {
-				let (status, time) = wait(&mut child)?;
+				let (status, time) = vango_cache::wait(&mut child)?;
 				cpu += time;
 				Some((status, dir))
 			}
@@ -1163,52 +1333,10 @@ pub fn tee(
 	})
 }
 
-/// Wait for the compiler, with the user plus system time it and the children it waited for spent, which
-/// leaves out the shim's own earlier children, such as its sysroot probe.
-#[cfg(unix)]
-pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	use std::os::unix::process::ExitStatusExt;
-	let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
-	let mut status = 0;
-	let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
-	loop {
-		// SAFETY: `pid` is this process's unwaited child, which std reaps only in `Child::wait`, never called
-		// on it, and wait4 writes a whole status and rusage into the buffers it is given.
-		if unsafe { libc::wait4(pid, &mut status, 0, usage.as_mut_ptr()) } == pid {
-			break;
-		}
-		let error = io::Error::last_os_error();
-		if error.kind() != io::ErrorKind::Interrupted {
-			return Err(error);
-		}
-	}
-	// SAFETY: wait4 returned the child, so it initialized the rusage.
-	let usage = unsafe { usage.assume_init() };
-	let time = |time: libc::timeval| Duration::new(time.tv_sec as u64, time.tv_usec as u32 * 1000);
-	Ok((
-		std::process::ExitStatus::from_raw(status),
-		time(usage.ru_utime) + time(usage.ru_stime),
-	))
-}
-
-#[cfg(windows)]
-pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	use std::os::windows::io::AsRawHandle;
-	use windows_sys::Win32::{Foundation::FILETIME, System::Threading::GetProcessTimes};
-
-	let status = child.wait()?;
-	let zero = FILETIME {
-		dwLowDateTime: 0,
-		dwHighDateTime: 0,
-	};
-	let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
-	// SAFETY: the handle stays open until `child` drops, and each pointer is valid for writes.
-	let ok = unsafe { GetProcessTimes(child.as_raw_handle(), &mut created, &mut exited, &mut kernel, &mut user) };
-	if ok == 0 {
-		return Err(std::io::Error::last_os_error());
-	}
-	let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
-	Ok((status, Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)))
+/// Only lookups and restores explain why an action ran. Claims and seeds are independent.
+pub fn lookup_error(error: &Error) {
+	crate::telemetry::error(error);
+	warn(error);
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
