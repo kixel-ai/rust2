@@ -48,7 +48,7 @@ fn libraries_are_named_per_platform() {
 	let msvc = ["target_os=\"windows\"", "target_env=\"msvc\"", "target_arch=\"x86_64\""];
 	let gnu = ["target_os=\"windows\"", "target_env=\"gnu\"", "target_arch=\"x86_64\""];
 	let wasi = ["target_os=\"wasi\"", "target_arch=\"wasm32\""];
-	let cases: [(&[&str], CrateType, &[&str]); 12] = [
+	let cases: [(&[&str], CrateType, &[&str]); 13] = [
 		(&linux, Bin, &[]),
 		(&linux, Lib, &["liblib.rlib"]),
 		(&linux, CDyLib, &["liblib.so"]),
@@ -57,6 +57,7 @@ fn libraries_are_named_per_platform() {
 		(&macos, StaticLib, &["liblib.a"]),
 		(&msvc, CDyLib, &["lib.dll", "lib.dll.lib"]),
 		(&msvc, StaticLib, &["lib.lib"]),
+		(&msvc, ProcMacro, &["lib.dll"]),
 		(&gnu, DyLib, &["lib.dll", "liblib.dll.a"]),
 		(&gnu, StaticLib, &["liblib.a"]),
 		(&wasi, CDyLib, &["lib.wasm"]),

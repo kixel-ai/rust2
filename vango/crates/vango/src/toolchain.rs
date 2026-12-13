@@ -182,6 +182,8 @@ impl Platform {
 			CrateType::Lib | CrateType::RLib => &[("lib", ".rlib")],
 			CrateType::StaticLib if msvc => &[("", ".lib")],
 			CrateType::StaticLib => &[("lib", ".a")],
+			// Cargo lists no import library for a proc macro, which only rustc loads.
+			CrateType::ProcMacro if windows => &[("", ".dll")],
 			CrateType::DyLib | CrateType::CDyLib | CrateType::ProcMacro => {
 				if msvc {
 					&[("", ".dll"), ("", ".dll.lib")]

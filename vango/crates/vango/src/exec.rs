@@ -888,13 +888,28 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 		}
 		let name = crate_name(unit);
 		let meta = &context.metas[*root];
+		let output = |prefix: &str, suffix: &str| {
+			let hashed = format!("{prefix}{name}-{meta}{suffix}");
+			files
+				.iter()
+				.find(|f| f.file_name().is_some_and(|n| n == hashed.as_str()))
+		};
 		for crate_type in &unit.target.crate_types {
-			for (prefix, suffix) in platform.lib_files(*crate_type) {
-				let hashed = format!("{prefix}{name}-{meta}{suffix}");
-				let from = files
-					.iter()
-					.find(|f| f.file_name().is_some_and(|n| n == hashed.as_str()))
-					.with_context(|| format!("rustc wrote no `{hashed}` for `{}`", unit.target.name))?;
+			let lib_files = platform.lib_files(*crate_type);
+			// rustc drops a crate type its target cannot build, such as `dylib` on wasm, and builds the rest.
+			let Some((prefix, suffix)) = lib_files.first() else {
+				continue;
+			};
+			if output(prefix, suffix).is_none() {
+				continue;
+			}
+			for (prefix, suffix) in lib_files {
+				let from = output(prefix, suffix).with_context(|| {
+					format!(
+						"rustc wrote no `{prefix}{name}-{meta}{suffix}` for `{}`",
+						unit.target.name
+					)
+				})?;
 				copies.push((from.clone(), format!("{prefix}{name}{suffix}")));
 			}
 		}

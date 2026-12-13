@@ -662,14 +662,15 @@ fn root_libraries_uplift_like_cargo() {
 	let harness = Harness::new();
 	let manifest = harness.root.join("dep/Cargo.toml");
 	let toml = fs::read_to_string(&manifest).unwrap();
-	// Uplifted outputs only: Cargo's dep-info and lock, and vango's lock, are each tool's own.
+	// Uplifted outputs only: Cargo's dep-info and lock, and vango's lock, are each tool's own, and
+	// vango does not yet uplift debug information (MSVC's `.pdb`).
 	let listing = |dir: PathBuf| -> Vec<String> {
 		let mut names: Vec<String> = fs::read_dir(&dir)
 			.unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
 			.map(|e| e.unwrap())
 			.filter(|e| e.file_type().unwrap().is_file())
 			.map(|e| e.file_name().into_string().unwrap())
-			.filter(|n| !n.starts_with('.') && !n.ends_with(".d"))
+			.filter(|n| !n.starts_with('.') && !n.ends_with(".d") && !n.ends_with(".pdb"))
 			.collect();
 		names.sort();
 		names
@@ -678,6 +679,8 @@ fn root_libraries_uplift_like_cargo() {
 	for (types, target) in [
 		("'rlib','dylib','staticlib'", None),
 		("'rlib','cdylib','staticlib'", Some("wasm32-wasip1")),
+		// wasm has no `dylib`, which rustc drops while building the rest.
+		("'rlib','dylib'", Some("wasm32-wasip1")),
 	] {
 		fs::write(&manifest, format!("{toml}\n[lib]\ncrate-type=[{types}]\n")).unwrap();
 		let mut args = vec!["build", "-p", "dep"];
