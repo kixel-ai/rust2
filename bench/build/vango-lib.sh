@@ -59,18 +59,21 @@ start() {
 
 # Usage: measure <label> <command>...; appends a row to the report.
 measure() {
-    local label=$1 json=$scratch/$1.json log=$scratch/$1.log before after
+    local label=$1 json=$scratch/$1.json log=$scratch/$1.log counts=$scratch/$1.perf before after instructions
     shift
     before=$(daemon_cpu)
     sync
-    # hyperfine reads no instruction counters under `--shell`, so bash is the benchmarked program and its
-    # counters inherit to the build's processes.
+    # perf stat counts the build's processes, which inherit its counters. hyperfine's own count reads one PMU,
+    # so on a hybrid CPU it misses every instruction an efficiency core ran, where perf stat lists each core
+    # type's; `--no-scale` keeps it from extrapolating each type's count to the whole run.
     hyperfine --style none --runs 1 --export-json "$json" --output "$log" --shell none \
-        "bash -c $(printf '%q' "cd $(printf '%q' "$src") && { $(printf '%q ' "$@"); } 2>&1")" ||
+        "perf stat --no-scale -x, -e instructions:u -o $(printf '%q' "$counts") -- bash -c $(printf '%q' "cd $(printf '%q' "$src") && { $(printf '%q ' "$@"); } 2>&1")" ||
         { tail -40 "$log" >&2 && die "$label failed"; }
     after=$(daemon_cpu)
-    jq -r --arg label "$label" --arg daemon "$(((after - before) * 100 / ticks))" '.results[0].measurements[0]
-        | "| \($label) | \(if .instructions.value == null then "n/a" else .instructions.value / 1e9 | round end)"
+    instructions=$(awk -F, '$3 ~ /instructions/ { sum += $1 } END { print sum + 0 }' "$counts")
+    jq -r --arg label "$label" --arg daemon "$(((after - before) * 100 / ticks))" --argjson instructions "$instructions" \
+        '.results[0].measurements[0]
+        | "| \($label) | \(if $instructions == 0 then "n/a" else $instructions / 1e9 | round end)"
         + " | \(.time_cpu.value * 10 | round / 10) | \($daemon | tonumber / 100) | \(.time_wall_clock.value * 10 | round / 10) |"' \
         "$json" | tee -a "$report"
 }

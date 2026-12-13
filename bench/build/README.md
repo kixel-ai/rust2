@@ -338,6 +338,53 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 - Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
 - So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
 
+## Generic sharing under vango
+
+[mono-bank.sh](mono-bank.sh) measures how much of a build goes to generic instances that more than one compile codegens, under `vango` on the pinned nightly, in three arms:
+
+- `share`: rustc's default. An unoptimized build (opt-level 0 or 1, as `dev` and `test` are) already runs with `-Z share-generics=yes`, on stable too: a compile reuses any instance a crate it loads exported, and codegens only the rest.
+- `noshare`: the same with `-Z share-generics=no`, to show what that default buys.
+- `bank`: `share` plus a generated `mono-bank` crate every workspace library (or binary-only package) depends on and loads with `extern crate`. A census lists each compile's mono items ([mono-rustc.sh](mono-rustc.sh) with `-Z print-mono-items`); [mono_bank.py](mono_bank.py) writes one function per external instance a workspace compile codegens whose types all come from crates outside the workspace, reifying it as a pointer, and drops each line rustc rejects. The bank depends only on crates of the build with one version each, at the build's features, so it adds no crate to it. A proc macro's test pulls its dev-dependencies in with the host's features, which would compile the bank twice, so members a proc macro tests with (kio in moq) go without it.
+
+Each arm starts from an empty daemon and target: `test-build` cold without incremental compilation, as CI builds; `test-edit` after an edit to the hub; `test-restore` into a wiped target from the daemon; then, on a second empty daemon, `build` cold with incremental compilation and the `edit-leaf` and `edit-hub` rebuilds. `share-control` repeats `share` as an A/A control. `moq` is the corpus pin's test packages and `moq-relay`; `rust2` is this checkout's vango crates, with vango-cache as the hub and vangod as the leaf.
+
+```bash
+bench/build/mono-bank.sh          # both corpora; reports in /var/tmp/rust2-bench-$USER/mono-bank/<corpus>/report.md
+bench/build/mono-bank.sh moq
+```
+
+Instructions here are `perf stat --no-scale` summed over the CPU's core types. On a hybrid CPU, hyperfine's own count reads only one core type's counter, and perf's default scaling extrapolates each type's count to the whole run, which moved per-compile counts by up to 50% between identical builds; [vango-lib.sh](vango-lib.sh) and [perf-rustc.sh](perf-rustc.sh) count the same way now. With that, `share-control` matched `share` to the billion instructions in every row.
+
+Measured on 2026-12-13 on a 24-core Intel Core Ultra 7 270K Plus (8 performance and 16 efficiency cores) at load 15 to 30, in billions of retired instructions, one run each (CPU and wall time moved up to 20% between `share` and its control, so they are left out):
+
+| scenario | moq `share` | moq `noshare` | moq `bank` | rust2 `share` | rust2 `noshare` | rust2 `bank` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| test-build | 2068 | 2242 (+8.4%) | 2067 (-0.0%) | 736 | 781 (+6.1%) | 734 (-0.3%) |
+| test-edit | 1060 | 1196 (+12.8%) | 1022 (-3.6%) | 206 | 237 (+15.0%) | 185 (-10.2%) |
+| test-restore | 23 | 25 | 23 | 8 | 8 | 8 |
+| build | 768 | 826 (+7.6%) | 795 (+3.5%) | 638 | 664 (+4.1%) | 648 (+1.6%) |
+| edit-leaf | 18 | 20 | 17 | 8 | 8 | 8 |
+| edit-hub | 47 | 48 | 49 | 18 | 19 | 19 |
+
+The census, from `cargo test --no-run` with the listing on (which costs instructions of its own), in mono items and billions of instructions of the workspace's compiles:
+
+| corpus | arm | libraries and binaries | their tests | the bank |
+| --- | --- | ---: | ---: | ---: |
+| moq | `share` | 163,488 items, 300 | 455,512 items, 824 | |
+| moq | `noshare` | 239,585 items, 354 | 570,745 items, 911 | |
+| moq | `bank` | 143,702 items, 290 | 416,847 items, 808 | 39,963 items, 37 |
+| rust2 | `share` | 42,822 items, 86 | 63,058 items, 126 | |
+| rust2 | `noshare` | 54,987 items, 97 | 83,642 items, 147 | |
+| rust2 | `bank` | 33,435 items, 75 | 53,511 items, 118 | 14,584 items, 18 |
+
+- Sharing is already on and already pays: turning it off costs 6 to 8% of a cold test build, 13 to 15% of an edited one, and 4 to 8% of a cold build, and leaves the incremental edits alone. `-Z share-generics=yes` is the stock baseline, so there is nothing to ship; `vango` must only never turn it off, and passes no such flag today.
+- `-Z cross-crate-inline-threshold` changes nothing here: at opt-level 0 rustc makes only `#[inline]` functions cross-crate inlinable, which `never` keeps, and `always` makes a dependent copy each small non-generic function as a private local item instead of linking the one its crate exported (checked on a three-crate example), so it can only add work.
+- The bank names 9447 of moq's 24,986 candidate instances (and 3447 of rust2's 8606): the rest sit behind private module paths, closures, or `impl` blocks no path from another crate reaches, which only rustc could instantiate for it. Those it names take 8 to 22% of the mono items out of the workspace's compiles, but the bank itself compiles 39,963 items (37G) on moq to save 26G, and 18G on rust2 to save 19G, since each instance pulls in everything it calls. So a cold test build comes out even, a cold `build`, with fewer workspace compiles to save in, costs more, and the saving shows only where the bank is already built: 38G (3.6%) of moq's edited test build and 21G (10.2%) of rust2's. The incremental edits do not move.
+- Cache hit rates do not change: every arm restores all its actions from the daemon, each edit reruns the same actions give or take one, and the bank adds one action to a cold build. The bank widens what a lockfile change rebuilds instead: it depends on 117 of moq's third-party crates, so a bump of any of them rebuilds all 12 members that load it, where today a bump rebuilds 5.6 of them on average, and 1 for the 16 crates a single member uses. Generating the bank anew whenever the workspace's instances change would rebuild every member each time, so it would have to stay fixed per lockfile.
+- Loading the bank into compiles takes `--extern force:` (a `-Z unstable-options` flag) where vango cannot edit sources, so a stock stable toolchain could not run it without `RUSTC_BOOTSTRAP`.
+
+So the bank is not worth shipping on this evidence: under 4% of moq's warm test build, nothing cold, more on a cold build and on every lockfile bump. [vango-mono-bank-inject](/quest/m3/vango-mono-bank-inject.md) holds the decision.
+
 ## Proc-macro subtree
 
 [proc-macros.sh](proc-macros.sh) measures what eliding moq-relay's proc-macro builds could save. A `RUSTC_WRAPPER` ([perf-rustc.sh](perf-rustc.sh)) counts each compile of a clean `cargo build -p moq-relay` at the corpus pin in retired instructions; the subtree is every proc-macro compile, every library compile reachable from one, and the build-script compile of a package all of whose library compiles are in it ([proc_macros.py](proc_macros.py)). It then builds moq-relay with [vango](/vango/README.md) cold, restores a wiped target through a peer daemon from the first one's hub (another host of the same triple), and does that again with an empty directory first on `PATH` (another checkout's dev shell, as `direnv` puts `.direnv/bin` there). Last, it reruns the subtree's cost for each moq `Cargo.lock` change since a date, on the pinned graph.
