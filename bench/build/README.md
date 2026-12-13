@@ -391,8 +391,21 @@ crate2nix's total includes 37 billion instructions of Nix evaluation, the first 
   | total | 13673 | 12135 | +13% | |
 
   Measured on 2026-12-13 on an idle 32-CPU Ryzen 9 5900XT with `just bench-nix --patch` and that PR's `nix/crates.nix` diff at the same pin; cargo-mbx, which the patch does not touch, reran within 0.5% of its first total.
-- `second-package` widens the gap most: moq-cli's own crates and feature sets rebuild in both, and each crate2nix crate costs more.
-- An edit or a lockfile bump rebuilds about as many crates either way, so both cost within 7%; the difference is per-crate cost, not invalidation.
+- Per-crate `perf stat -e instructions:u` attribution over `rustc` on both variants at that same pin explained almost all of the remaining 13% (+1538G, including 37G eval):
+  - **`tikv-jemalloc-sys` C rebuild in `second-package` (~955G, 62% of the gap)**: `moq-cli` adds `extra_traits` to `libc`, changing `rust_tikv-jemalloc-sys.drv`'s input hash so `crate2nix` re-runs jemalloc's full C configure/make (`non-rustc`: 1105G in `crate2nix` against 19G in `cargo-mbx`, which restores `build.rs`'s output from cache because `build.rs` does not depend on `libc`).
+  - **Binary root's own `lib` built without `-C linker-plugin-lto` (~232G across `clean`, `edit-hub`, and `lock-bump`, 15% of the gap)**: `moq-relay` has both a `lib` and a `bin`; `crate2nix` compiled its `lib` to machine code (274G) where cargo compiles it to bitcode alone (197G) for `moq-relay`'s `lto=fat` binary. That +77G was 100% of the `edit-hub` (+76G) and `lock-bump` (+78G) gaps.
+  - **Host crates and build scripts missing `-C embed-bitcode=no` (~15-20G)**: cargo passes `-C embed-bitcode=no` to host builds; omitting it writes unused LLVM bitcode into host rlibs.
+  - [moq-dev/moq#11606](https://github.com/moq-dev/moq/pull/11606) separates `tikv-jemalloc-sys`'s C build into a `libc`-free derivation wired through `JEMALLOC_OVERRIDE`, passes `-C linker-plugin-lto` for binary roots' `lib` targets (`rootTypes == null`), and adds `-C embed-bitcode=no` to host crates and build scripts. Measured on top of [moq-dev/moq#11507](https://github.com/moq-dev/moq/pull/11507) on 2026-12-13 on the same 32-CPU Ryzen 9 5900XT with `just bench-nix --variant crate2nix --patch`, it cuts crate2nix's total by 8.5% (13673G to 12513G), narrowing the gap to cargo-mbx (12135G) from +13% to **+3.1%**:
+
+    | scenario | crate2nix | cargo-mbx | crate2nix over cargo-mbx | compiled (crate2nix / cargo-mbx) |
+    | --- | ---: | ---: | ---: | ---: |
+    | `clean` | 4008 | 3843 | +4.3% | 298 / 362 |
+    | `second-package` | 5158 | 4981 | +3.6% | 249 / 265 |
+    | `edit-hub` | 1919 | 1920 | -0.1% | 8 / 9 |
+    | `lock-bump` | 1391 | 1391 | 0.0% | 13 / 14 |
+    | total | 12513 | 12135 | +3.1% | |
+
+  - The remaining +3.1% (+378G) is the structural price of a Nix derivation per crate: ~290G of stdenv/`buildRustCrate` phase overhead across 568 crate derivations (~0.51G per derivation), 37G of Nix evaluation, and ~50G of minor feature-resolution differences (such as `cargoFeatures` enabling `toml_edit/serde` on the host, adding a 6.3G host `serde_core` build in `clean` and `second-package`). `edit-hub` and `lock-bump` tie `cargo-mbx` within 0.1%.
 - mbx serves none of the Nix builds: the sandbox keeps its store out unless one is mounted past it, as October's crane-mbx did at the cost of the sandbox's reproducibility.
 - The upkeep crate2nix adds is `rs/Cargo.nix`, regenerated and committed with each lockfile or manifest change (`just check` fails while it is stale), at a few CPU seconds a regeneration.
 
