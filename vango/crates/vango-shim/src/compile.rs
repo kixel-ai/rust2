@@ -1,6 +1,9 @@
 //! One rustc or rustdoc invocation: look its result up, restore it, or run it and commit what it read and
 //! wrote.
 
+mod seed;
+mod translate;
+
 use std::{
 	collections::{BTreeMap, HashMap},
 	env,
@@ -15,14 +18,14 @@ use std::{
 };
 
 use vango_cache::{
-	Artifact, CacheHit, Claim, Commit, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload,
-	Reads, Submission, Trace,
+	Artifact, CacheHit, Claim, CommitOutcome, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output,
+	Payload, Reads, Submission, Trace,
 };
 
 use crate::{
 	background::{self, Background},
 	cache::Cache,
-	depfile, exit, link, replace,
+	depfile, exit, link, native, replace,
 	roots::Roots,
 	rustc::{self, Call, Keying, Tool, Unit},
 	script,
@@ -218,6 +221,7 @@ struct Session<'a> {
 	target: String,
 	resolver: Resolver,
 	invocation: Digest,
+	incremental: Option<seed::Incremental>,
 	/// A crate from Cargo's home, which other worktrees compile identically.
 	cold: bool,
 	/// The trampoline rustc links through and the real linker it runs, when the crate links.
@@ -392,7 +396,7 @@ impl<'a> Session<'a> {
 		// Cargo runs a workspace member's compiles from the workspace root, which debug info, metadata, and
 		// panic locations name as the working directory. Remapping it to `.`, as `vango` does, keeps
 		// relative source paths resolving from whichever worktree restored the result.
-		let remap = unit.remap_cwd.then(|| {
+		let mut remap = unit.remap_cwd.then(|| {
 			let mut arg = OsString::from("--remap-path-prefix=");
 			arg.push(&cwd);
 			arg.push("=.");
@@ -425,7 +429,14 @@ impl<'a> Session<'a> {
 				.filter_map(|dir| dir.canonicalize().ok())
 				.collect::<Vec<_>>(),
 		);
+		let incremental = (!cold)
+			.then(|| seed::Incremental::prepare(&cwd, &out_dir, unit, &mut key))
+			.flatten();
+		if incremental.is_some() && remap.is_some() {
+			remap = Some("--remap-path-prefix=/vango/ws=.".into());
+		}
 		Ok(Self {
+			incremental,
 			call,
 			unit,
 			cwd,
@@ -444,44 +455,55 @@ impl<'a> Session<'a> {
 		})
 	}
 
+	fn uncached(self) -> ExitCode {
+		// exec replaces the process without dropping the temporary mount tree.
+		drop(self.incremental);
+		uncached(self.call, self.unit)
+	}
+
 	fn run(self) -> ExitCode {
 		let background = match background::split() {
 			Ok(background) => background,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
-				return uncached(self.call, self.unit);
+				return self.uncached();
 			}
 		};
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting a runtime: {error}");
-				return uncached(self.call, self.unit);
+				return self.uncached();
 			}
 		};
 		runtime.block_on(self.serve(background))
 	}
 
 	async fn serve(self, background: Background) -> ExitCode {
-		let (code, commit) = match self.produce().await {
-			Some(produced) => produced,
-			None => return uncached(self.call, self.unit),
+		let mut uploads = tokio::task::JoinSet::new();
+		let Some(code) = self.produce(&mut uploads).await else {
+			return self.uncached();
 		};
 		// Cargo may run a build script as soon as Cargo has the compile's status, so its trampoline goes in
 		// before the shim detaches.
 		let code = script::install(self.unit, code);
-		if let Some(commit) = commit {
+		if !uploads.is_empty() {
 			background.detach(&self.resolver.state.dir().join("background.log"));
-			match commit.finish().await {
-				Ok(_) | Err(Error::Busy) => {}
-				Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
+			while let Some(upload) = uploads.join_next().await {
+				match upload.unwrap_or_else(|error| Err(error.into())) {
+					Ok(_) | Err(Error::Busy) => {}
+					Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
+				}
 			}
 		}
 		code
 	}
 
-	/// Restore or run the compile, with the commit that stores a fresh result, or `None` to run it uncached.
-	async fn produce(&self) -> Option<(ExitCode, Option<Commit>)> {
+	/// Restore or run the compile, or return `None` to run it uncached.
+	async fn produce(
+		&self,
+		uploads: &mut tokio::task::JoinSet<vango_cache::Result<CommitOutcome>>,
+	) -> Option<ExitCode> {
 		let cache = match Cache::discover() {
 			Ok(cache) => cache,
 			Err(error) => {
@@ -491,7 +513,7 @@ impl<'a> Session<'a> {
 		};
 		match self.find(&cache).await {
 			Ok(Some(hit)) => match self.restore(hit).await {
-				Ok(()) => return Some((ExitCode::SUCCESS, None)),
+				Ok(()) => return Some(ExitCode::SUCCESS),
 				Err(error) => warn(&error),
 			},
 			Ok(None) => {}
@@ -510,7 +532,7 @@ impl<'a> Session<'a> {
 				let resolver = self.resolver.clone();
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
-						Ok(()) => return Some((ExitCode::SUCCESS, None)),
+						Ok(()) => return Some(ExitCode::SUCCESS),
 						Err(error) => warn(&error),
 					},
 					Ok(None) => {}
@@ -521,6 +543,17 @@ impl<'a> Session<'a> {
 			Some(Claim::Produce(producer)) => Some(producer),
 			None => None,
 		};
+		let publish = match &self.incremental {
+			Some(inc) => match inc.start(&cache, self).await {
+				Ok(true) => Some(inc),
+				Ok(false) => None,
+				Err(error) => {
+					warn(&error);
+					None
+				}
+			},
+			None => None,
+		};
 		let launch = match self.launch() {
 			Ok(launch) => launch,
 			Err(error) => {
@@ -529,40 +562,58 @@ impl<'a> Session<'a> {
 			}
 		};
 		let compiled = match launch.run() {
-			Ok(compiled) => compiled,
+			Ok(Some(compiled)) => compiled,
+			Ok(None) => return None,
 			Err(error) => {
 				eprintln!("vango-shim: running {}: {error}", self.call.programs[0].display());
-				return Some((ExitCode::FAILURE, None));
+				return Some(ExitCode::FAILURE);
 			}
 		};
 		let code = exit(compiled.status);
+		if let Some(inc) = &self.incremental
+			&& let Err(error) = translate::dep_info(&inc.mounts, &self.out_dir.join(format!("{}.d", self.unit.stem)))
+		{
+			eprintln!("vango-shim: translating dep-info: {error}");
+			return Some(ExitCode::FAILURE);
+		}
 		if !compiled.status.success() {
-			return Some((code, None));
+			return Some(code);
 		}
 		// The compile built either way, so a result the shim cannot store only costs the next build.
 		let submission = match self.submission(compiled) {
 			Ok(submission) => submission,
-			Err(Uncached::Unsupported) => return Some((code, None)),
+			Err(Uncached::Unsupported) => return Some(code),
 			Err(Uncached::Failed(error)) => {
 				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
-				return Some((code, None));
+				return Some(code);
 			}
 		};
 		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
 		// counts the commit as in flight, so `vangod flush` waits for it.
-		let commit = match producer {
+		let seed = publish.and_then(|inc| {
+			inc.snapshot(&submission).unwrap_or_else(|error| {
+				warn(&error);
+				None
+			})
+		});
+		let action = match producer {
 			Some(producer) => producer.begin(submission).await.map(Some),
 			None => cache.begin(submission).await,
 		};
-		let commit = match commit {
-			Ok(Some(commit)) => commit,
-			Ok(None) | Err(Error::Busy) => return Some((code, None)),
-			Err(error) => {
-				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
-				return Some((code, None));
+		// Start streaming each accepted offer immediately. Otherwise concurrent compiles can
+		// occupy every socket waiting for a second one before sending any bytes on the first.
+		let mut upload = |offered| match offered {
+			Ok(Some(commit)) => {
+				uploads.spawn(vango_cache::Commit::finish(commit));
 			}
+			Ok(None) | Err(Error::Busy) => {}
+			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
 		};
-		Some((code, Some(commit)))
+		upload(action);
+		if let Some(seed) = seed {
+			upload(cache.begin(seed).await);
+		}
+		Some(code)
 	}
 
 	/// The first recent observation whose inputs this worktree still has, and its stored result.
@@ -575,23 +626,11 @@ impl<'a> Session<'a> {
 			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
 				.await?
 				.unwrap_or(false);
-			if matches && let Some(hit) = cache.lookup(self.key(&set)).await? {
+			if matches && let Some(hit) = cache.lookup(native::key(self.invocation, &set)).await? {
 				return Ok(Some(hit));
 			}
 		}
 		Ok(None)
-	}
-
-	fn key(&self, inputs: &InputSet) -> Digest {
-		let mut hasher = Hasher::new();
-		hasher.update(self.invocation.as_bytes());
-		for (name, digest) in &inputs.0 {
-			hasher
-				.update(&(name.len() as u64).to_le_bytes())
-				.update(name.as_bytes())
-				.update(digest.as_bytes());
-		}
-		hasher.finalize()
 	}
 
 	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
@@ -664,7 +703,16 @@ impl<'a> Session<'a> {
 				Some(DepInfo { command: run, dir })
 			}
 		};
-		let mut command = command(self.call);
+		let mut command = if self.incremental.is_some() {
+			let mut command = Command::new(&self.call.programs[0]);
+			command.args(&self.call.programs[1..]).args(
+				self.unit
+					.mounted_args(&self.cwd, target_dir(&self.out_dir, self.unit.target.as_deref())),
+			);
+			command
+		} else {
+			command(self.call)
+		};
 		command.args(&self.remap);
 		let report = match &self.linker {
 			Some((trampoline, linker)) => {
@@ -686,6 +734,7 @@ impl<'a> Session<'a> {
 			None => None,
 		};
 		Ok(Launch {
+			mounts: self.incremental.as_ref().map(|inc| inc.mounts.clone()),
 			command,
 			before,
 			report,
@@ -728,6 +777,10 @@ impl<'a> Session<'a> {
 						linked = true;
 						for input in inputs {
 							let input = self.cwd.join(input);
+							let input = match &self.incremental {
+								Some(inc) => inc.mounts.host(input),
+								None => input,
+							};
 							// Rustc's own temporaries, gone once it links.
 							if input.starts_with(&self.out_dir) && !input.exists() {
 								continue;
@@ -833,7 +886,8 @@ impl<'a> Session<'a> {
 			}
 		}
 		Ok(Submission {
-			key: self.key(&inputs),
+			local_only: false,
+			key: native::key(self.invocation, &inputs),
 			observation: Some(Observation {
 				invocation: self.invocation,
 				inputs,
@@ -845,6 +899,7 @@ impl<'a> Session<'a> {
 }
 
 struct Launch {
+	mounts: Option<vango_cache::Mounts>,
 	command: Command,
 	before: HashMap<String, Stamp>,
 	report: Option<tempfile::TempPath>,
@@ -859,7 +914,7 @@ struct DepInfo {
 }
 
 impl Launch {
-	fn run(mut self) -> io::Result<Compiled> {
+	fn run(mut self) -> io::Result<Option<Compiled>> {
 		let started = SystemTime::now();
 		// Its diagnostics repeat the first run's.
 		let dep_info = match self.dep_info {
@@ -875,14 +930,24 @@ impl Launch {
 			None => None,
 		};
 		self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
-		let (mut child, trace) = if self.traced {
+		let (mut child, trace) = if let Some(mounts) = &self.mounts {
+			match mounts.spawn(self.command, self.traced) {
+				Ok(started) => started,
+				// A mount may have disappeared or become unavailable since the probe. No compiler
+				// started, so run the original command and never publish under the mounted key.
+				Err(error) => {
+					eprintln!("vango-shim: starting the namespaced compiler: {error}");
+					return Ok(None);
+				}
+			}
+		} else if self.traced {
 			let (child, trace) = Trace::spawn(self.command)?;
 			(child, Some(trace))
 		} else {
 			(self.command.spawn()?, None)
 		};
-		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
-		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
+		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
+		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());
 		let (status, mut cpu) = wait(&mut child)?;
 		let dep_info = match dep_info {
 			Some((mut child, dir)) => {
@@ -892,7 +957,7 @@ impl Launch {
 			}
 			None => None,
 		};
-		Ok(Compiled {
+		Ok(Some(Compiled {
 			status,
 			stdout: stdout.join().expect("tee thread")?,
 			stderr: stderr.join().expect("tee thread")?,
@@ -902,7 +967,7 @@ impl Launch {
 			report: self.report,
 			reads: trace.map(Trace::finish),
 			dep_info,
-		})
+		}))
 	}
 }
 

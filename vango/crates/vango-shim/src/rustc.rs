@@ -355,5 +355,55 @@ pub fn default_linker(target: &str) -> Option<&'static str> {
 	}
 }
 
+impl Unit {
+	/// Rewrite only compiler locations, leaving linker arguments and embedded paths on the host.
+	pub fn mounted_args(&self, cwd: &Path, target: Option<&Path>) -> Vec<String> {
+		let mut args: Vec<_> = self.args.iter().map(|(_, arg)| arg.clone()).collect();
+		let mut iter = args.iter_mut();
+		while let Some(arg) = iter.next() {
+			let Some((flag, joined)) = VALUED
+				.iter()
+				.find_map(|flag| split(arg, flag).map(|value| (*flag, value.map(str::len))))
+			else {
+				continue;
+			};
+			let (arg, offset) = match joined {
+				Some(len) => {
+					let offset = arg.len() - len;
+					(arg, offset)
+				}
+				None => (iter.next().expect("planned argument"), 0),
+			};
+			let value = &arg[offset..];
+			let (path, guest) = match flag {
+				"--out-dir" => (value, "/vango/out".to_owned()),
+				"-C" | "--codegen" if value.starts_with("incremental=") => {
+					(&value["incremental=".len()..], "/vango/inc".to_owned())
+				}
+				"--extern" | "-L" => {
+					let path = match value.split_once('=') {
+						Some((_, path)) => path,
+						None if flag == "-L" => value,
+						None => continue,
+					};
+					let Some(target) = target else { continue };
+					let absolute = cwd.join(path);
+					let Ok(relative) = absolute.strip_prefix(target) else {
+						continue;
+					};
+					(
+						path,
+						Path::new("/vango/target").join(relative).to_string_lossy().into_owned(),
+					)
+				}
+				_ => continue,
+			};
+			arg.truncate(arg.len() - path.len());
+			arg.push_str(&guest);
+		}
+		args
+	}
+}
+
 #[cfg(test)]
 mod test;
