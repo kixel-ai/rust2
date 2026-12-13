@@ -20,12 +20,13 @@ pub struct Cache {
 	client: Option<Client>,
 	runtime: Runtime,
 	/// Daemon connections that lookups hold until their restores end. A wave of restored units can start
-	/// hundreds of lookups, so this leaves the socket's other connections to commits and to other builds.
+	/// hundreds of lookups, and a lookup queued for a remote restore slot waits as long as they stay busy,
+	/// so this leaves most of the socket's connections to commits and to other builds.
 	connections: tokio::sync::Semaphore,
 }
 
-/// Half the daemon's per-socket connection cap.
-const CONNECTIONS: usize = vango_cache::CONNECTIONS_PER_SOCKET / 2;
+/// A quarter of the daemon's per-socket connection cap.
+const CONNECTIONS: usize = vango_cache::CONNECTIONS_PER_SOCKET / 4;
 
 /// A restored hit's outputs, by artifact.
 pub struct Restored {

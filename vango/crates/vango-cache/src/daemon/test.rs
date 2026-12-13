@@ -519,6 +519,8 @@ async fn a_local_miss_waits_for_a_remote_restore_slot_however_long_they_stay_bus
 	// The paused clock advances only once every task is idle, so a lookup that would answer a miss has.
 	tokio::time::sleep(QUEUE * 4).await;
 	assert!(!lookup.is_finished(), "a queued remote restore answered a miss");
+	// The remote's connect timeout runs on this clock, so let real time pass while the lookup reaches it.
+	tokio::time::resume();
 	drop(held);
 	lookups.recv().await.unwrap();
 	lookup.abort();

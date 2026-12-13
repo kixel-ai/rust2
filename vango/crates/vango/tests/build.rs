@@ -1111,30 +1111,22 @@ fn only_clippy_wraps_and_never_in_release() {
 
 #[test]
 fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
-	// The hub builds two worktrees, since some actions are keyed by their checkout's path.
+	// Packages whose actions all relocate, since some of `sys` and `app`'s are keyed by their checkout's
+	// path.
+	let args = ["test", "--no-run", "-v", "-p", "dep", "-p", "macros", "-p", "tools-gen"];
 	let (hub, url) = Harness::hub("secret");
-	let worktree = fixture::write(&hub.root.with_file_name("worktree"));
-	let args = ["test", "--workspace", "--no-run", "-v"];
-	let actions: Vec<usize> = [&hub.root, &worktree]
-		.into_iter()
-		.map(|root| {
-			let mut command = hub.command(&args);
-			let cold = command.current_dir(root).output().unwrap();
-			assert!(cold.status.success(), "{}", String::from_utf8_lossy(&cold.stderr));
-			let (fresh, cached, ran) = Harness::counts(&cold);
-			assert!(ran > 0);
-			fs::remove_dir_all(root.join("target/vango")).unwrap();
-			fresh + cached + ran
-		})
-		.collect();
+	let cold = hub.vango(&args);
+	let (_, _, ran) = Harness::counts(&cold);
+	assert!(ran > 0);
 
-	// Another host's daemon, empty, with the hub as its remote, serves both worktrees' builds at once, as
-	// CI runners share a path. Their restores queue for the daemon's remote restore slots, and none
-	// compiles.
+	// Another host's daemon, empty, with the hub as its remote, serves two worktrees' builds at once. Their
+	// restores queue for the daemon's remote restore slots, and none compiles.
 	let token = hub.root.parent().unwrap().join("token");
 	fs::write(&token, "secret").unwrap();
 	let remote = vango_cache::Remote::hub(&url, token).unwrap();
 	let peer = Harness::with_config(|config| config.remote = Some(remote));
+	fs::remove_dir_all(hub.root.join("target/vango")).unwrap();
+	let worktree = fixture::write(&hub.root.with_file_name("worktree"));
 	let builds: Vec<_> = [&hub.root, &worktree]
 		.into_iter()
 		.map(|root| {
@@ -1143,12 +1135,12 @@ fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 			std::thread::spawn(move || command.output().unwrap())
 		})
 		.collect();
-	for (build, actions) in builds.into_iter().zip(actions) {
+	for build in builds {
 		let warm = build.join().unwrap();
 		assert!(warm.status.success(), "{}", String::from_utf8_lossy(&warm.stderr));
 		assert_eq!(
 			Harness::counts(&warm),
-			(0, actions, 0),
+			(0, ran, 0),
 			"{}",
 			String::from_utf8_lossy(&warm.stderr)
 		);
