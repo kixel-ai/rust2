@@ -17,7 +17,3 @@ Decided 2026-12-13 (maintainer, /quest-run): attribute the remaining gap first. 
 ## Hosts
 
 - linux - requires Nix and `bench/build` perf counters
-
-## Related
-
-- [Optimized third-party dependency defaults in vango](/quest/m1/vango/dependency-opt-defaults.md) - host vs target optimization profiles in `vango`
