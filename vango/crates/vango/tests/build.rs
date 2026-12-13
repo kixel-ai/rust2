@@ -123,6 +123,20 @@ impl Harness {
 	}
 }
 
+/// Writes an executable script from a child process. Another test's thread may fork while this one holds
+/// a file open for writing, and the child keeps that descriptor until it execs, so running the file
+/// meanwhile fails with `ETXTBSY`; a descriptor opened in the child never reaches a fork of this process.
+#[cfg(unix)]
+fn script(path: &Path, text: &str) {
+	fs::create_dir_all(path.parent().unwrap()).unwrap();
+	let status = Command::new("sh")
+		.args(["-c", "printf %s \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", text])
+		.arg(path)
+		.status()
+		.unwrap();
+	assert!(status.success());
+}
+
 fn measured(mut command: Command) -> (Output, serde_json::Value) {
 	let attempt = tempfile::tempdir().unwrap();
 	let output = command.env("VANGO_SUMMARY_DIR", attempt.path()).output().unwrap();
@@ -1045,15 +1059,10 @@ fn links_key_the_linker_by_content_not_path() {
 	let wrapper = |dir: &str, name: &str, comment: &str| {
 		let dir = harness.root.parent().unwrap().join(dir);
 		fs::create_dir_all(&dir).unwrap();
-		let path = dir.join(name);
-		fs::write(
-			&path,
-			format!("#!/bin/sh\n# {comment}\nexec '{}' \"$@\"\n", real.display()),
-		)
-		.unwrap();
-		let mut permissions = fs::metadata(&path).unwrap().permissions();
-		std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-		fs::set_permissions(&path, permissions).unwrap();
+		script(
+			&dir.join(name),
+			&format!("#!/bin/sh\n# {comment}\nexec '{}' \"$@\"\n", real.display()),
+		);
 		dir
 	};
 	assert_eq!(build(&[&wrapper("other-bin", "cc", "other")]), (0, 0, 1));
@@ -1247,4 +1256,37 @@ fn summary_is_optional_even_on_failure() {
 	assert_eq!(summary["failed"], 1);
 	assert_eq!(summary["compiled"], 0);
 	assert_eq!(summary["incomplete"], true);
+}
+
+#[cfg(unix)]
+#[test]
+fn scripts_run_while_other_threads_fork() {
+	use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+	/// Stops the forking threads even when the checks below panic, which would otherwise hang the scope.
+	struct Stop<'a>(&'a AtomicBool);
+	impl Drop for Stop<'_> {
+		fn drop(&mut self) {
+			self.0.store(true, Relaxed);
+		}
+	}
+
+	let dir = tempfile::TempDir::new().unwrap();
+	let stop = AtomicBool::new(false);
+	std::thread::scope(|scope| {
+		for _ in 0..4 {
+			scope.spawn(|| {
+				while !stop.load(Relaxed) {
+					Command::new("true").status().unwrap();
+				}
+			});
+		}
+		let _stop = Stop(&stop);
+		for index in 0..40 {
+			let path = dir.path().join(format!("script{index}"));
+			script(&path, "#!/bin/sh\n");
+			// Spawning is what fails with `ETXTBSY`; the script's own exit status is not under test.
+			Command::new(&path).output().unwrap();
+		}
+	});
 }
