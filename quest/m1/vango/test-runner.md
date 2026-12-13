@@ -10,7 +10,9 @@ Non-goals: Linux Landlock sandboxing, deterministic clock/RNG/sleep-abort preloa
 
 Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ fold `swole test` into `vango test` ([kixel-ai/swole#294](https://github.com/kixel-ai/swole/issues/294)), split into core launch-table/cache/clippy/JUnit runner here (`[M]`) plus sandboxing/preload/foreign runners in [test-sandbox-and-preload](/quest/m1/vango/test-sandbox-and-preload.md) (`[M]`), honor [Vango’s runtime mount contract](/vango/README.md#build-with-vango), and wire per-target test verdict caching onto [vangod](/vango/README.md#remote-cache) rather than `mbx-cache`.
 
-- **Per-target launch dispatch:** consume the launch table for both `--list` discovery and sharded execution with each target package's `current_dir`, `CARGO_MANIFEST_DIR`, and `CARGO_BIN_EXE_*`. When the launch table marks a target `mounted` after compilation inside [Vango’s canonical Linux mount namespace](/vango/README.md#build-with-vango), launch the test binary and its child processes (such as Node in `nightly/ts/tests/runtime.rs`) inside the matching user+mount namespace binding `<checkout> -> /vango/ws` and `<layout.root> -> /vango/target`, with the package directory as cwd after pivoting the root.
+Decided 2026-12-13 (maintainer, /quest-run): Use each launch entry's mount metadata for both `--list` discovery and sharded execution. When required, bind the checkout to `/vango/ws` and `<target-dir>/vango` to `/vango/target` for the test and its children (including Node in `nightly/ts/tests/runtime.rs`). This preserves the whole output layout without per-unit mounts.
+
+- **Per-target launch dispatch:** consume the launch table with each target package's `current_dir`, `CARGO_MANIFEST_DIR`, and `CARGO_BIN_EXE_*`.
   - merged ELF targets -> their `(target_triple, panic_strategy)` unified binary with `VANGO_TEST_ID=<tid>`;
   - isolated custom-`#[global_allocator]`, `current_exe()`-introspecting, and non-ELF/foreign targets -> their standalone executable;
   - dual-entry `bin` targets (once [vango-dedup-lib-test](/quest/m3/vango-dedup-lib-test.md) lands) -> `VANGO_RUN_TESTS=1` stripped immediately on startup.

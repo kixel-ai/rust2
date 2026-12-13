@@ -599,6 +599,45 @@ static int refs(void) {
 	return failed;
 }
 
+static void packet_out(void *data, api_Packet_slot *slot) {
+	if (data != NULL) {
+		uint8_t payload[] = {97, 98};
+		api_Packet_slot_set(slot, (api_Packet){.seq = 1, .payload = {.ptr = payload, .len = sizeof payload}});
+	}
+}
+
+/* A failed setter drops what it took and leaves the slot empty. */
+static void parcel_out(void *data, api_Parcel_slot *slot) {
+	api_Mark *gone = api_Mark_of(1);
+	api_Mark_drop(gone, NULL);
+	uint32_t before = api_dropped();
+	std_status status = 0;
+	api_Parcel_slot_set(slot, (api_Parcel){.mark = gone, .payload = api_token_bytes(1, 2)}, &status);
+	api_Mark_free(gone);
+	if (status != STD_STATUS_MOVED || api_dropped() != before + 1) {
+		abort();
+	}
+	api_Parcel_slot_set(slot, (api_Parcel){.mark = data, .payload = api_token_bytes(2, 3)}, NULL);
+}
+
+static void batch_out(void *data, uint32_t seq, api_result_option_PacketBatch_string_slot *slot) {
+	if (data == NULL) {
+		api_result_option_PacketBatch_string_slot_fail(slot, str("oops"));
+		return;
+	}
+	std_buf parts[] = {str("a"), str("bc")};
+	uint16_t tail[] = {1, 2, 3};
+	api_option_PacketBatch batch = {
+		.some = *(bool *)data,
+		.value = {
+			.packet = {.seq = seq, .payload = str("ab")},
+			.parts = {.ptr = parts, .len = 2},
+			.tail = {.ptr = tail, .len = 3},
+		},
+	};
+	api_result_option_PacketBatch_string_slot_set(slot, batch);
+}
+
 /* Each function taking a future of a concrete output, over futures of that output, as
  * fixtures/api/examples/outputs.rs runs them natively. */
 static int outputs(void) {
@@ -720,6 +759,10 @@ static int outputs(void) {
 	}
 	api_gauged_future_free(gauged);
 	print("gauged ", out, "\n");
+	bool some = true, none = false;
+	printf("packet %zu\n", api_call_packet(packet_out, &some));
+	printf("batch %zu %zu %zu\n", api_call_batch(batch_out, &some, NULL), api_call_batch(batch_out, &none, NULL),
+		api_call_batch(batch_out, NULL, NULL));
 	return 0;
 }
 
@@ -2401,6 +2444,11 @@ static int statuses(void) {
 	/* A refused call frees each buffer it was given: beside the failing handle, in a record
 	 * lent, and beside a move, which it leaves undone. Each case gives three. */
 	api_Mark *live = api_Mark_of(2);
+	uint32_t before_parcel = api_dropped();
+	if (api_call_parcel(parcel_out, live) != 5 || api_dropped() != before_parcel + 2 || api_Mark_count(live, NULL) != 2) {
+		fprintf(stderr, "a closure must copy the mark and drop each payload once\n");
+		failed = 1;
+	}
 	api_Mark *gone = api_Mark_of(2);
 	api_Mark_drop(gone, NULL);
 	api_Counter *weight = api_Counter_new(str("w"), 1);
@@ -2672,6 +2720,8 @@ static int broken(const char *which) {
 		uint64_t out;
 		api_widened_future *widened;
 		DISCARD(api_widened_start((api_u32_future){.poll = broken_poll, .data = (void *)which}, &out, &widened));
+	} else if (strcmp(which, "unset closure") == 0) {
+		DISCARD(api_call_packet(packet_out, NULL));
 	} else if (strcmp(which, "null slot") == 0) {
 		api_u32_slot_set(NULL, 1);
 	}

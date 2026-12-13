@@ -583,8 +583,8 @@ impl<'a> Header<'a> {
 		}
 	}
 
-	/// The local class `name` a function taking a future of `output` declares, which
-	/// `detail::value_future` sets the output through: a static `set`, and for a `Result` a
+	/// The local class `name` a closure or future sets its output through:
+	/// a static `set`, and for a `Result` a
 	/// `fail`, each lowering its value as a parameter taken by value is.
 	fn output_policy(&self, name: &str, output: &FutureOutput) -> String {
 		let abi = self.abi;
@@ -2515,6 +2515,18 @@ impl<'a> Header<'a> {
 		}
 		let call = format!("f_({})", args.join(", "));
 		match (&closure.err, &closure.ok) {
+			_ if let Some(output) = self.abi.closure_output(closure) => {
+				let slot = format!("p{}_", closure.params.len());
+				body.push(self.output_policy("output_", &output));
+				if output.err.is_some() {
+					body.push(format!("auto r_ = {call};"));
+					body.push(format!(
+						"if (r_) output_::set({slot}, ::std::move(*r_)); else output_::fail({slot}, ::std::move(r_.error()));"
+					));
+				} else {
+					body.push(format!("output_::set({slot}, {call});"));
+				}
+			}
 			(None, Type::Unit) => body.push(format!("{call};")),
 			(None, ok) => {
 				body.push(format!("auto r_ = {call};"));
