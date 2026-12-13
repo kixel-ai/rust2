@@ -212,27 +212,26 @@ fn tail(body: &Body<'_>, mut bb: BasicBlock) -> bool {
 	false
 }
 
-// Every final executor call must be guarded, or a branch could run its test
-// with no boundaries. On failure, return the last call that could not be.
+// Setup calls supply a diagnostic only if there is no final executor call.
+// Two final calls would leave one branch without cancellation coverage.
 fn guard_root<'tcx>(tcx: TyCtxt<'tcx>, original: &Body<'tcx>) -> Result<Body<'tcx>, Option<Span>> {
-	let mut guarded = None;
-	let mut unguarded = None;
+	let mut setup = None;
+	let mut root = None;
 	for (bb, block) in original.basic_blocks.iter_enumerated() {
 		if !executor(tcx, block) {
 			continue;
 		}
-		if guarded.is_none()
-			&& let Some(body) = guard_call(tcx, original, bb, block)
-		{
-			guarded = Some(body);
-		} else if guarded.is_none() || is_final(original, block) {
-			unguarded = Some(block.terminator().source_info.span);
+		let span = block.terminator().source_info.span;
+		if !is_final(original, block) {
+			setup = Some(span);
+		} else if root.is_some() {
+			return Err(Some(span));
+		} else {
+			root = Some((bb, block));
 		}
 	}
-	match (guarded, unguarded) {
-		(Some(body), None) => Ok(body),
-		(_, site) => Err(site),
-	}
+	let (bb, block) = root.ok_or(setup)?;
+	guard_call(tcx, original, bb, block).ok_or(Some(block.terminator().source_info.span))
 }
 
 fn is_final(body: &Body<'_>, block: &BasicBlockData<'_>) -> bool {
@@ -290,9 +289,6 @@ fn guard_call<'tcx>(
 		return None;
 	};
 	let (callee, args) = func.const_fn_def()?;
-	if !is_final(original, block) {
-		return None;
-	}
 	let output = destination.ty(&original.local_decls, tcx).ty;
 	let f = args.type_at(0);
 	// Tokio erases its test body to Pin<&mut dyn Future>. Guard the
@@ -301,17 +297,17 @@ fn guard_call<'tcx>(
 	if let ty::Adt(pin, params) = f.kind()
 		&& tcx.is_lang_item(pin.did(), LangItem::Pin)
 		&& let ty::Ref(_, inner, _) = params.type_at(0).kind()
-		&& matches!(inner.kind(), ty::Dynamic(..))
 	{
+		if !matches!(inner.kind(), ty::Dynamic(..)) {
+			return None;
+		}
 		let future = operands.last()?.node.place()?.as_local()?;
 		let owner = pin_block(original, bb, future)?;
 		return guard_pinned(tcx, original, output, owner);
 	}
 	// A borrowed root would drop only the borrow, leaving the future to drop
 	// after the executor returns.
-	if matches!(f.kind(), ty::Ref(..))
-		|| matches!(f.kind(), ty::Adt(adt, _) if tcx.is_lang_item(adt.did(), LangItem::Pin))
-	{
+	if matches!(f.kind(), ty::Ref(..)) {
 		return None;
 	}
 	let (wrap, guard) = constructor(tcx, f, output, block.terminator().source_info.span)?;

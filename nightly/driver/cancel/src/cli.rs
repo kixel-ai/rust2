@@ -203,7 +203,7 @@ impl Sweep<'_> {
 				}
 				if let Some(site) = unguarded.get(name) {
 					eprintln!(
-						"{name} cannot guard the executor call at {site}; make it the test's final expression returning () or Result<(), E>"
+						"{name} cannot guard the executor call at {site}. Use a single final executor call that takes ownership of the future and returns () or Result<(), E>"
 					);
 					ran += 1;
 					failures += 1;

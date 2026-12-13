@@ -129,3 +129,21 @@ async fn expected_panic() {
 	tokio::task::yield_now().await;
 	panic!("expected");
 }
+
+#[test]
+fn setup_then_final() {
+	let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+	let mut ready = false;
+	rt.block_on(async {
+		tokio::task::yield_now().await;
+		ready = true;
+	});
+	assert!(ready);
+	rt.block_on(async { tokio::task::yield_now().await })
+}
+
+#[test]
+fn boxed_root() {
+	let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+	rt.block_on(Box::pin(async { tokio::task::yield_now().await }))
+}

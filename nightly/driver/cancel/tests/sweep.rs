@@ -44,7 +44,9 @@ fn replay() {
 		"two_sites boundary 0 Poll::Pending",
 		"two_sites boundary 1 Poll::Pending",
 		"runtime_drop boundary 0",
-		"11 tests, 5 failed",
+		"setup_then_final boundary 0",
+		"boxed_root boundary 0",
+		"13 tests, 5 failed",
 	] {
 		assert!(log.contains(message), "missing {message}: {log}");
 	}
