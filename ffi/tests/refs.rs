@@ -1301,7 +1301,7 @@ fn buffer_lends_until_freed() {
 	assert_eq!(used(r), Err(Status::Outlived));
 	// SAFETY: as above.
 	assert!(matches!(
-		unsafe { rt::UsedBytes::of(lent, WHAT) },
+		unsafe { rt::UsedBytes::of(rt::BytesRef { raw: lent }, WHAT) },
 		Err(Status::Outlived)
 	));
 	// SAFETY: as above.
