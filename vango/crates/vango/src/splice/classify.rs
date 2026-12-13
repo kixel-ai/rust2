@@ -1,0 +1,860 @@
+//! Whether an edit to a Rust source file changes only what no other crate compiles: the bodies of
+//! functions rustc codegens once, in the crate that defines them.
+//!
+//! A downstream crate compiles a copy of every generic, `#[inline]`, `const fn`, and `async fn`
+//! item it uses, and its own code reads every signature, type, trait, and impl, so an edit to any
+//! of those, or one that adds, removes, or reorders an item, is refused. So is an edit that moves
+//! such an item: the copies carry its source positions, in panic locations and `line!()`. What is
+//! left is the body of a function that is none of those, whose crate alone compiles it and whose
+//! callers reach it by its symbol, so the splice's jump at its entry answers every one of them.
+//!
+//! A body may hold items of its own, and an `impl` among them is as visible as one outside, so a
+//! changed body may declare no `impl` and no macro, and may invoke only macros known to expand to
+//! an expression or statements: the standard library's, a few common crates', and macros the file
+//! defines that declare nothing.
+
+use std::{
+	collections::{BTreeMap, BTreeSet},
+	fs,
+	path::{Path, PathBuf},
+};
+
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use quote::ToTokens;
+use syn::{
+	Attribute, Block, File, GenericParam, Generics, ImplItem, Item, Signature, Visibility,
+	visit::{self, Visit},
+};
+
+/// Why an edit of a file is not one a splice answers.
+pub type Refusal = String;
+
+/// Compare a file's text as it was last compiled with its text now.
+pub fn compare(old: &str, new: &str) -> Result<(), Refusal> {
+	let old: File = syn::parse_file(old).map_err(|error| format!("its old text does not parse: {error}"))?;
+	let new: File = syn::parse_file(new).map_err(|error| format!("it does not parse: {error}"))?;
+	if old.shebang != new.shebang || !same_list(&old.attrs, &new.attrs) {
+		return Err("changed its inner attributes".into());
+	}
+	let macros = Macros::of(&new.items);
+	items(&old.items, &new.items, &macros)
+}
+
+/// Why a changed file of the crate rooted at `root` is not one a splice compares as Rust, if it is
+/// not, given `sources`, every file the crate's last compile read.
+///
+/// Only a module's text is compiled where it is. A file `include_str!` or `include_bytes!` reads is
+/// data, which a `pub const` carries into the crates that use it, and one `include!` reads is pasted
+/// wherever the macro is, so a changed file must be a module and read by no include macro. Modules a
+/// macro or a function body declares, as through `cfg_if!`, are not followed, so a change to one
+/// refuses.
+pub fn module(root: &Path, file: &Path, sources: &[PathBuf]) -> Result<(), Refusal> {
+	let (Ok(root), Ok(file)) = (fs::canonicalize(root), fs::canonicalize(file)) else {
+		return Err("is gone".into());
+	};
+	// Most modules are declared by the file their path names, which a walk up from the file finds
+	// lexing only those: lexing the whole tree, 8 MB in moq-net, takes 0.2 s.
+	if !chained(&root, &file)? && !modules(&root)?.contains(&file) {
+		return Err("is not a module the crate declares, so it may be read as data".into());
+	}
+	let name = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+	for source in sources {
+		let Ok(text) = fs::read_to_string(source) else {
+			continue;
+		};
+		if !text.contains(name) || !text.contains("include") {
+			continue;
+		}
+		let mut found = BTreeSet::new();
+		embedded(
+			lex(source, &text)?,
+			source.parent().unwrap_or(Path::new("")),
+			&mut found,
+		);
+		if found.contains(&file) {
+			return Err("is read by an include macro too".into());
+		}
+	}
+	Ok(())
+}
+
+fn lex(file: &Path, text: &str) -> Result<TokenStream, Refusal> {
+	text.parse()
+		.map_err(|error| format!("its module {} does not lex: {error}", file.display()))
+}
+
+/// A file a `mod` declaration names.
+struct Child {
+	file: PathBuf,
+	/// Whether a plain `mod x;` names it rather than a `#[path]`.
+	plain: bool,
+	/// The module it holds when its own modules are in a directory named for it: a plain `mod x;`
+	/// resolved to `x.rs` rather than `x/mod.rs`.
+	named: Option<String>,
+}
+
+/// The files `module`'s `mod` declarations name, where `named` is the module it holds when its own
+/// modules are in a directory named for it.
+fn children(module: &Path, named: Option<&str>) -> Result<Vec<Child>, Refusal> {
+	let text =
+		fs::read_to_string(module).map_err(|error| format!("reading its module {}: {error}", module.display()))?;
+	let dir = module.parent().unwrap_or(Path::new(""));
+	let children = match named {
+		Some(name) => dir.join(name),
+		None => dir.to_owned(),
+	};
+	let mut files = Vec::new();
+	declared(lex(module, &text)?, &children, dir, &mut files);
+	Ok(files)
+}
+
+/// Whether the file a plain `mod` resolves `file`'s path to declares it, and is itself a module.
+fn chained(root: &Path, file: &Path) -> Result<bool, Refusal> {
+	if file == root {
+		return Ok(true);
+	}
+	let Some(dir) = file.parent() else {
+		return Ok(false);
+	};
+	let base = if file.file_name().is_some_and(|n| n == "mod.rs") {
+		dir.parent()
+	} else {
+		Some(dir)
+	};
+	let Some(base) = base else {
+		return Ok(false);
+	};
+	let mut parents = vec![base.join("mod.rs"), base.with_extension("rs")];
+	if root.parent() == Some(base) {
+		parents.push(root.to_owned());
+	}
+	for parent in parents {
+		let Ok(parent) = fs::canonicalize(&parent) else {
+			continue;
+		};
+		if parent == file || !chained(root, &parent)? {
+			continue;
+		}
+		// A plain `mod` reached it, so its own modules are where its name puts them.
+		let named = (parent != root && parent.file_name().is_some_and(|n| n != "mod.rs"))
+			.then(|| parent.file_stem().map(|s| s.to_string_lossy().into_owned()))
+			.flatten();
+		if children(&parent, named.as_deref())?
+			.iter()
+			.any(|child| child.plain && fs::canonicalize(&child.file).is_ok_and(|child| child == file))
+		{
+			return Ok(true);
+		}
+	}
+	Ok(false)
+}
+
+/// Every file the crate rooted at `root` compiles as a module, walking each `mod` declaration as
+/// rustc resolves it.
+fn modules(root: &Path) -> Result<BTreeSet<PathBuf>, Refusal> {
+	let mut modules = BTreeSet::new();
+	let mut files = vec![(root.to_owned(), None)];
+	while let Some((file, named)) = files.pop() {
+		// A declared module with no file is one a `cfg` leaves out, which rustc never reads.
+		let Ok(file) = fs::canonicalize(&file) else {
+			continue;
+		};
+		if modules.insert(file.clone()) {
+			files.extend(
+				children(&file, named.as_deref())?
+					.into_iter()
+					.map(|c| (c.file, c.named)),
+			);
+		}
+	}
+	Ok(modules)
+}
+
+/// Queue the files the `mod` declarations among a module's tokens name: `children` is where a plain
+/// `mod x;` looks, and `paths` where a `#[path]` resolves. Only an inline module's braces are
+/// entered, so a module a macro or a function body declares is not followed.
+fn declared(tokens: TokenStream, children: &Path, paths: &Path, files: &mut Vec<Child>) {
+	use syn::ext::IdentExt;
+	let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+	// The outer attributes since the last item ended, which belong to the next.
+	let mut attrs: Vec<TokenStream> = Vec::new();
+	let mut at = 0;
+	while let Some(token) = tokens.get(at) {
+		at += 1;
+		match token {
+			TokenTree::Punct(hash) if hash.as_char() == '#' => match (tokens.get(at), tokens.get(at + 1)) {
+				(Some(TokenTree::Group(attr)), _) if attr.delimiter() == Delimiter::Bracket => {
+					attrs.push(attr.stream());
+					at += 1;
+				}
+				// An inner attribute, which belongs to the module itself.
+				(Some(TokenTree::Punct(bang)), Some(TokenTree::Group(_))) if bang.as_char() == '!' => at += 2,
+				_ => {}
+			},
+			TokenTree::Ident(keyword) if keyword == "mod" => {
+				let attrs = std::mem::take(&mut attrs);
+				let (Some(TokenTree::Ident(name)), Some(body)) = (tokens.get(at), tokens.get(at + 1)) else {
+					continue;
+				};
+				at += 2;
+				// A `cfg_attr` may pick another file, which only the configuration knows.
+				if attrs.iter().any(|attr| {
+					let attr = attr.to_string();
+					attr.starts_with("cfg_attr") && attr.contains("path")
+				}) {
+					continue;
+				}
+				let path = attrs.iter().find_map(|attr| {
+					let mut attr = attr.clone().into_iter();
+					match (attr.next(), attr.next()) {
+						(Some(TokenTree::Ident(key)), Some(TokenTree::Punct(eq)))
+							if key == "path" && eq.as_char() == '=' =>
+						{
+							syn::parse2::<syn::LitStr>(attr.collect()).ok().map(|path| path.value())
+						}
+						_ => None,
+					}
+				});
+				let name = name.unraw().to_string();
+				match (body, path) {
+					// An inline module's `#[path]` names its directory.
+					(TokenTree::Group(group), Some(path)) if group.delimiter() == Delimiter::Brace => {
+						declared(group.stream(), &paths.join(&path), &paths.join(&path), files);
+					}
+					(TokenTree::Group(group), None) if group.delimiter() == Delimiter::Brace => {
+						declared(group.stream(), &children.join(&name), &children.join(&name), files);
+					}
+					(TokenTree::Punct(semi), Some(path)) if semi.as_char() == ';' => files.push(Child {
+						file: paths.join(path),
+						plain: false,
+						named: None,
+					}),
+					(TokenTree::Punct(semi), None) if semi.as_char() == ';' => {
+						let flat = children.join(format!("{name}.rs"));
+						files.push(if flat.exists() {
+							Child {
+								file: flat,
+								plain: true,
+								named: Some(name),
+							}
+						} else {
+							Child {
+								file: children.join(&name).join("mod.rs"),
+								plain: true,
+								named: None,
+							}
+						});
+					}
+					_ => {}
+				}
+			}
+			// What ends an item, whose attributes the next item does not take.
+			TokenTree::Punct(semi) if semi.as_char() == ';' => attrs.clear(),
+			TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => attrs.clear(),
+			_ => {}
+		}
+	}
+}
+
+/// Every file an `include!`, `include_str!`, or `include_bytes!` in `tokens` names by a literal
+/// path, relative to `dir`, the directory of the file invoking it.
+fn embedded(tokens: TokenStream, dir: &Path, found: &mut BTreeSet<PathBuf>) {
+	let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+	for (at, token) in tokens.iter().enumerate() {
+		match token {
+			TokenTree::Group(group) => embedded(group.stream(), dir, found),
+			TokenTree::Ident(ident) if ["include", "include_str", "include_bytes"].iter().any(|m| ident == m) => {
+				if let (Some(TokenTree::Punct(bang)), Some(TokenTree::Group(group))) =
+					(tokens.get(at + 1), tokens.get(at + 2))
+					&& bang.as_char() == '!'
+					&& let Ok(path) = syn::parse2::<syn::LitStr>(group.stream())
+					&& let Ok(path) = fs::canonicalize(dir.join(path.value()))
+				{
+					found.insert(path);
+				}
+			}
+			_ => {}
+		}
+	}
+}
+
+fn items(old: &[Item], new: &[Item], macros: &Macros) -> Result<(), Refusal> {
+	if old.len() != new.len() {
+		return Err("added or removed an item".into());
+	}
+	for (old, new) in old.iter().zip(new) {
+		item(old, new, macros)?;
+	}
+	Ok(())
+}
+
+fn item(old: &Item, new: &Item, macros: &Macros) -> Result<(), Refusal> {
+	match (old, new) {
+		(Item::Fn(old), Item::Fn(new)) => function(
+			Function::new(&old.attrs, &old.vis, &old.sig, &old.block),
+			Function::new(&new.attrs, &new.vis, &new.sig, &new.block),
+			macros,
+		),
+		(Item::Impl(old), Item::Impl(new)) => {
+			let header = |i: &syn::ItemImpl| {
+				let mut tokens = TokenStream::new();
+				for attr in &i.attrs {
+					attr.to_tokens(&mut tokens);
+				}
+				i.modifiers.defaultness.to_tokens(&mut tokens);
+				i.modifiers.polarity.to_tokens(&mut tokens);
+				i.unsafety.to_tokens(&mut tokens);
+				i.generics.to_tokens(&mut tokens);
+				i.generics.where_clause.to_tokens(&mut tokens);
+				if let Some((path, _)) = &i.trait_ {
+					path.to_tokens(&mut tokens);
+				}
+				i.self_ty.to_tokens(&mut tokens);
+				tokens
+			};
+			if !same(header(old), header(new)) {
+				return Err(format!("changed the impl of `{}`", text(&new.self_ty)));
+			}
+			// Every member of a generic impl is generic.
+			if let Some(why) = generic(&new.generics) {
+				return placed(old, new, &format!("impl of `{}`", text(&new.self_ty)), why);
+			}
+			let ty = text(&new.self_ty);
+			if old.items.len() != new.items.len() {
+				return Err(format!("added or removed an item of the impl of `{ty}`"));
+			}
+			for (old, new) in old.items.iter().zip(&new.items) {
+				match (old, new) {
+					(ImplItem::Fn(old), ImplItem::Fn(new)) => function(
+						Function::new(&old.attrs, &old.vis, &old.sig, &old.block),
+						Function::new(&new.attrs, &new.vis, &new.sig, &new.block),
+						macros,
+					)?,
+					_ => placed(
+						old,
+						new,
+						&format!("{} in the impl of `{ty}`", member(new)),
+						"may be compiled by downstream crates",
+					)?,
+				}
+			}
+			Ok(())
+		}
+		(Item::Mod(old), Item::Mod(new)) => match (&old.content, &new.content) {
+			(Some((_, old_items)), Some((_, new_items))) => {
+				if !same_list(&old.attrs, &new.attrs)
+					|| !same(old.vis.to_token_stream(), new.vis.to_token_stream())
+					|| old.unsafety.is_some() != new.unsafety.is_some()
+					|| old.ident != new.ident
+				{
+					return Err(format!("changed the module `{}`", new.ident));
+				}
+				items(old_items, new_items, macros)
+			}
+			_ => unmoved(old, new, &format!("module `{}`", new.ident)),
+		},
+		// What only names or declares types: rustc compiles no code of it, so where it is matters
+		// to no other crate.
+		(Item::Use(old), Item::Use(new)) => unmoved(old, new, "`use`"),
+		(Item::ExternCrate(old), Item::ExternCrate(new)) => unmoved(old, new, "`extern crate`"),
+		(Item::Struct(o), Item::Struct(n)) if inert(&n.attrs) => unmoved(o, n, &format!("struct `{}`", n.ident)),
+		(Item::Enum(o), Item::Enum(n)) if inert(&n.attrs) => unmoved(o, n, &format!("enum `{}`", n.ident)),
+		(Item::Union(o), Item::Union(n)) if inert(&n.attrs) => unmoved(o, n, &format!("union `{}`", n.ident)),
+		(Item::Type(o), Item::Type(n)) if inert(&n.attrs) => unmoved(o, n, &format!("type `{}`", n.ident)),
+		// A `macro_rules!` expands where it is invoked, whose position its spans resolve to.
+		(Item::Macro(o), Item::Macro(n)) if n.ident.is_some() => unmoved(o, n, &format!("macro `{}`", text(&n.ident))),
+		_ if std::mem::discriminant(old) != std::mem::discriminant(new) => {
+			Err("added, removed, or reordered an item".into())
+		}
+		_ => placed(old, new, &describe(new), "may be compiled by downstream crates"),
+	}
+}
+
+/// An impl member, for messages.
+fn member(item: &ImplItem) -> String {
+	match item {
+		ImplItem::Const(c) => format!("const `{}`", c.ident),
+		ImplItem::Type(t) => format!("type `{}`", t.ident),
+		ImplItem::Fn(f) => format!("function `{}`", f.sig.ident),
+		_ => "item".into(),
+	}
+}
+
+fn describe(item: &Item) -> String {
+	let named = |kind: &str, ident: &syn::Ident| format!("{kind} `{ident}`");
+	match item {
+		Item::Const(i) => named("const", &i.ident),
+		Item::Static(i) => named("static", &i.ident),
+		Item::Trait(i) => named("trait", &i.ident),
+		Item::TraitAlias(i) => named("trait alias", &i.ident),
+		Item::Struct(i) => named("struct", &i.ident),
+		Item::Enum(i) => named("enum", &i.ident),
+		Item::Union(i) => named("union", &i.ident),
+		Item::Type(i) => named("type", &i.ident),
+		Item::ForeignMod(_) => "`extern` block".into(),
+		Item::Macro(_) => "macro invocation".into(),
+		_ => "item".into(),
+	}
+}
+
+/// A function's parts, wherever it is declared.
+struct Function<'a> {
+	attrs: &'a [Attribute],
+	vis: &'a Visibility,
+	sig: &'a Signature,
+	block: &'a Block,
+}
+
+impl<'a> Function<'a> {
+	fn new(attrs: &'a [Attribute], vis: &'a Visibility, sig: &'a Signature, block: &'a Block) -> Self {
+		Self { attrs, vis, sig, block }
+	}
+
+	fn whole(&self) -> TokenStream {
+		let mut tokens = self.skeleton();
+		self.block.to_tokens(&mut tokens);
+		tokens
+	}
+
+	/// Everything but the body.
+	fn skeleton(&self) -> TokenStream {
+		let mut tokens = TokenStream::new();
+		for attr in self.attrs {
+			attr.to_tokens(&mut tokens);
+		}
+		self.vis.to_tokens(&mut tokens);
+		self.sig.to_tokens(&mut tokens);
+		tokens
+	}
+}
+
+fn function(old: Function, new: Function, macros: &Macros) -> Result<(), Refusal> {
+	let name = &new.sig.ident;
+	if let Some(why) = shared(new.attrs, new.sig) {
+		let what = format!("function `{name}`");
+		return placed_tokens(old.whole(), new.whole(), &what, why);
+	}
+	if !same(old.skeleton(), new.skeleton()) {
+		return Err(format!("changed the signature or attributes of `{name}`"));
+	}
+	if same(old.block.to_token_stream(), new.block.to_token_stream()) {
+		return Ok(());
+	}
+	let mut body = Body::default();
+	body.visit_block(new.block);
+	if let Some(item) = body.item {
+		return Err(format!("the body of `{name}` declares {item}"));
+	}
+	if let Some(unknown) = body.macros.iter().find(|m| !macros.expression(m)) {
+		return Err(format!(
+			"the body of `{name}` invokes `{unknown}!`, which may expand to items"
+		));
+	}
+	Ok(())
+}
+
+/// Why downstream crates compile a function themselves, if they do.
+fn shared(attrs: &[Attribute], sig: &Signature) -> Option<&'static str> {
+	if sig.constness.is_some() {
+		return Some("is a `const fn`");
+	}
+	if sig.asyncness.is_some() {
+		return Some("is an `async fn`");
+	}
+	if let Some(why) = generic(&sig.generics) {
+		return Some(why);
+	}
+	let mut opaque = Opaque(false);
+	opaque.visit_signature(sig);
+	if opaque.0 {
+		return Some("takes or returns `impl Trait`");
+	}
+	for attr in attrs {
+		let path = attribute(attr);
+		if path == "inline" {
+			let never = matches!(&attr.meta, syn::Meta::List(list) if list.tokens.to_string() == "never");
+			if !never {
+				return Some("is `#[inline]`");
+			}
+		} else if !INERT_FN.contains(&path.as_str()) && !tool(&path) {
+			return Some("carries an attribute that may rewrite it");
+		}
+	}
+	None
+}
+
+/// Attributes that leave a function's body to rustc alone.
+const INERT_FN: &[&str] = &[
+	"allow",
+	"cfg",
+	"cold",
+	"deny",
+	"deprecated",
+	"doc",
+	"expect",
+	"export_name",
+	"forbid",
+	"ignore",
+	"must_use",
+	"no_mangle",
+	"should_panic",
+	"target_feature",
+	"test",
+	"track_caller",
+	"warn",
+];
+
+/// Attributes that leave a type to rustc alone, generating no code from it.
+const INERT_TYPE: &[&str] = &[
+	"allow",
+	"cfg",
+	"deny",
+	"deprecated",
+	"doc",
+	"expect",
+	"forbid",
+	"must_use",
+	"non_exhaustive",
+	"repr",
+	"warn",
+];
+
+fn inert(attrs: &[Attribute]) -> bool {
+	attrs.iter().all(|attr| {
+		let path = attribute(attr);
+		INERT_TYPE.contains(&path.as_str()) || tool(&path)
+	})
+}
+
+/// A tool attribute, such as `rustfmt::skip`, which rustc ignores.
+fn tool(path: &str) -> bool {
+	path.starts_with("rustfmt::") || path.starts_with("clippy::")
+}
+
+/// An attribute's path, looking through `unsafe(...)`.
+fn attribute(attr: &Attribute) -> String {
+	let path = text(attr.path());
+	if path == "unsafe"
+		&& let syn::Meta::List(list) = &attr.meta
+		&& let Some(TokenTree::Ident(ident)) = list.tokens.clone().into_iter().next()
+	{
+		return ident.to_string();
+	}
+	path.replace(' ', "")
+}
+
+/// Why a scope's generics make what is in it generic.
+fn generic(generics: &Generics) -> Option<&'static str> {
+	generics
+		.params
+		.iter()
+		.any(|p| matches!(p, GenericParam::Type(_) | GenericParam::Const(_)))
+		.then_some("is generic")
+}
+
+/// Whether a signature names `impl Trait`.
+struct Opaque(bool);
+
+impl Visit<'_> for Opaque {
+	fn visit_type_impl_trait(&mut self, _: &syn::TypeImplTrait) {
+		self.0 = true;
+	}
+}
+
+/// What a function body declares and invokes.
+#[derive(Default)]
+struct Body {
+	/// The first item that is as visible outside the body as in it.
+	item: Option<&'static str>,
+	macros: BTreeSet<String>,
+}
+
+impl Visit<'_> for Body {
+	fn visit_item(&mut self, item: &Item) {
+		match item {
+			Item::Impl(_) => _ = self.item.get_or_insert("an `impl` block"),
+			Item::Macro(m) if m.ident.is_some() => _ = self.item.get_or_insert("a macro"),
+			Item::Mod(_) => _ = self.item.get_or_insert("a module"),
+			_ => {}
+		}
+		visit::visit_item(self, item);
+	}
+
+	fn visit_macro(&mut self, mac: &syn::Macro) {
+		if let Some(last) = mac.path.segments.last() {
+			self.macros.insert(last.ident.to_string());
+		}
+		invoked(mac.tokens.clone(), &mut self.macros);
+		visit::visit_macro(self, mac);
+	}
+}
+
+/// The macros a token stream invokes, by name: every identifier followed by `!` that is not `!=`.
+fn invoked(tokens: TokenStream, found: &mut BTreeSet<String>) {
+	let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+	for (at, token) in tokens.iter().enumerate() {
+		match token {
+			TokenTree::Group(group) => invoked(group.stream(), found),
+			TokenTree::Ident(ident) => {
+				if let Some(TokenTree::Punct(bang)) = tokens.get(at + 1)
+					&& bang.as_char() == '!'
+					&& !matches!(tokens.get(at + 2), Some(TokenTree::Punct(p)) if p.as_char() == '=' && bang.spacing() == proc_macro2::Spacing::Joint)
+				{
+					found.insert(ident.to_string());
+				}
+			}
+			_ => {}
+		}
+	}
+}
+
+/// Macros known to expand to an expression or statements and nothing visible outside them.
+const EXPRESSION_MACROS: &[&str] = &[
+	// std, core, and alloc.
+	"addr_of",
+	"addr_of_mut",
+	"assert",
+	"assert_eq",
+	"assert_matches",
+	"assert_ne",
+	"cfg",
+	"column",
+	"compile_error",
+	"concat",
+	"dbg",
+	"debug_assert",
+	"debug_assert_eq",
+	"debug_assert_matches",
+	"debug_assert_ne",
+	"env",
+	"eprint",
+	"eprintln",
+	"file",
+	"format",
+	"format_args",
+	"include_bytes",
+	"include_str",
+	"line",
+	"matches",
+	"module_path",
+	"offset_of",
+	"option_env",
+	"panic",
+	"pin",
+	"print",
+	"println",
+	"ready",
+	"stringify",
+	"todo",
+	"unimplemented",
+	"unreachable",
+	"vec",
+	"write",
+	"writeln",
+	// anyhow.
+	"anyhow",
+	"bail",
+	"ensure",
+	"format_err",
+	// log and tracing.
+	"debug",
+	"debug_span",
+	"enabled",
+	"error",
+	"error_span",
+	"event",
+	"info",
+	"info_span",
+	"log",
+	"log_enabled",
+	"span",
+	"trace",
+	"trace_span",
+	"warn",
+	"warn_span",
+	// tokio, futures, and serde_json.
+	"join",
+	"json",
+	"pin_mut",
+	"select",
+	"select_biased",
+	"try_join",
+];
+
+/// The `macro_rules!` a file defines, and which of them expand only to expressions or statements.
+struct Macros {
+	/// Defined here, so a name the file shadows is judged by its own definition.
+	local: BTreeSet<String>,
+	safe: BTreeSet<String>,
+}
+
+impl Macros {
+	fn of(items: &[Item]) -> Self {
+		let mut defined: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+		let mut unsafe_: BTreeSet<String> = BTreeSet::new();
+		collect(items, &mut defined, &mut unsafe_);
+		let local: BTreeSet<String> = defined.keys().cloned().collect();
+		let mut safe: BTreeSet<String> = local.difference(&unsafe_).cloned().collect();
+		// Drop macros that invoke one neither known nor safe until none does.
+		loop {
+			let before = safe.len();
+			let allowed = |name: &String, safe: &BTreeSet<String>| {
+				safe.contains(name) || (!local.contains(name) && EXPRESSION_MACROS.contains(&name.as_str()))
+			};
+			safe = safe
+				.iter()
+				.filter(|name| defined[*name].iter().all(|called| allowed(called, &safe)))
+				.cloned()
+				.collect();
+			if safe.len() == before {
+				break;
+			}
+		}
+		Self { local, safe }
+	}
+
+	fn expression(&self, name: &str) -> bool {
+		if self.local.contains(name) {
+			self.safe.contains(name)
+		} else {
+			EXPRESSION_MACROS.contains(&name)
+		}
+	}
+}
+
+/// Every `macro_rules!` among `items`, with the macros its rules invoke, marking those whose rules
+/// may declare an item that is visible outside the body expanding it.
+fn collect(items: &[Item], defined: &mut BTreeMap<String, BTreeSet<String>>, unsafe_: &mut BTreeSet<String>) {
+	for item in items {
+		match item {
+			Item::Macro(m) if m.ident.is_some() => {
+				let name = text(&m.ident);
+				let mut called = BTreeSet::new();
+				invoked(m.mac.tokens.clone(), &mut called);
+				if declares(m.mac.tokens.clone()) || defined.contains_key(&name) {
+					unsafe_.insert(name.clone());
+				}
+				defined.entry(name).or_default().extend(called);
+			}
+			Item::Mod(m) => {
+				if let Some((_, items)) = &m.content {
+					collect(items, defined, unsafe_);
+				}
+			}
+			_ => {}
+		}
+	}
+}
+
+/// Whether tokens may declare an `impl`, a module, or a macro.
+fn declares(tokens: TokenStream) -> bool {
+	tokens.into_iter().any(|token| match token {
+		TokenTree::Ident(ident) => ident == "impl" || ident == "mod" || ident == "macro_rules",
+		TokenTree::Group(group) => declares(group.stream()),
+		_ => false,
+	})
+}
+
+/// Compare two items with each token's position, failing if either changed.
+fn placed(old: &impl ToTokens, new: &impl ToTokens, what: &str, why: &str) -> Result<(), Refusal> {
+	placed_tokens(old.to_token_stream(), new.to_token_stream(), what, why)
+}
+
+fn placed_tokens(old: TokenStream, new: TokenStream, what: &str, why: &str) -> Result<(), Refusal> {
+	let (old, new) = (flatten(old, true), flatten(new, true));
+	if old == new {
+		return Ok(());
+	}
+	let texts = |tokens: &[Token]| tokens.iter().map(|t| t.text.clone()).collect::<Vec<_>>();
+	if texts(&old) == texts(&new) {
+		Err(format!("moved the {what}, which {why}"))
+	} else {
+		Err(format!("edited the {what}, which {why}"))
+	}
+}
+
+/// Compare two items' tokens, wherever they are.
+fn unmoved(old: &impl ToTokens, new: &impl ToTokens, what: &str) -> Result<(), Refusal> {
+	if same(old.to_token_stream(), new.to_token_stream()) {
+		Ok(())
+	} else {
+		Err(format!("changed the {what}"))
+	}
+}
+
+fn same(old: TokenStream, new: TokenStream) -> bool {
+	flatten(old, false) == flatten(new, false)
+}
+
+fn same_list(old: &[Attribute], new: &[Attribute]) -> bool {
+	let tokens = |attrs: &[Attribute]| {
+		let mut tokens = TokenStream::new();
+		for attr in attrs {
+			attr.to_tokens(&mut tokens);
+		}
+		tokens
+	};
+	same(tokens(old), tokens(new))
+}
+
+fn text(tokens: &impl ToTokens) -> String {
+	tokens.to_token_stream().to_string()
+}
+
+#[derive(Debug, PartialEq)]
+struct Token {
+	text: String,
+	/// The line and column it starts at, when compared.
+	at: Option<(usize, usize)>,
+}
+
+fn flatten(tokens: TokenStream, at: bool) -> Vec<Token> {
+	let mut out = Vec::new();
+	push(tokens, at, &mut out);
+	out
+}
+
+fn push(tokens: TokenStream, at: bool, out: &mut Vec<Token>) {
+	let position = |span: proc_macro2::Span| {
+		at.then(|| {
+			let start = span.start();
+			(start.line, start.column)
+		})
+	};
+	for token in tokens {
+		match token {
+			TokenTree::Group(group) => {
+				let (open, close) = match group.delimiter() {
+					Delimiter::Parenthesis => ("(", ")"),
+					Delimiter::Brace => ("{", "}"),
+					Delimiter::Bracket => ("[", "]"),
+					Delimiter::None => ("", ""),
+				};
+				out.push(Token {
+					text: open.into(),
+					at: position(group.span_open()),
+				});
+				push(group.stream(), at, out);
+				out.push(Token {
+					text: close.into(),
+					at: position(group.span_close()),
+				});
+			}
+			TokenTree::Ident(ident) => out.push(Token {
+				text: ident.to_string(),
+				at: position(ident.span()),
+			}),
+			TokenTree::Punct(punct) => out.push(Token {
+				text: format!("{}{:?}", punct.as_char(), punct.spacing()),
+				at: position(punct.span()),
+			}),
+			TokenTree::Literal(literal) => out.push(Token {
+				text: literal.to_string(),
+				at: position(literal.span()),
+			}),
+		}
+	}
+}
+
+#[cfg(test)]
+mod test;

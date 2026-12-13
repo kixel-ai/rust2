@@ -23,8 +23,24 @@ pub struct Mounts {
 
 impl Mounts {
 	/// Prepare and test the complete namespace in a disposable child before choosing a cache key.
-	#[cfg(target_os = "linux")]
 	pub fn probe(workspace: &Path, output: &Path, incremental: &Path, target: Option<&Path>) -> io::Result<Self> {
+		let mut paths = vec![
+			("/vango/out", output.to_owned()),
+			("/vango/inc", incremental.to_owned()),
+		];
+		if let Some(target) = target {
+			paths.push(("/vango/target", target.to_owned()));
+		}
+		Self::prepare(workspace, paths)
+	}
+
+	/// Mount the whole DAG layout so deps, native libraries and incremental objects stay siblings.
+	pub fn build(workspace: &Path, target: &Path) -> io::Result<Self> {
+		Self::prepare(workspace, vec![("/vango/target", target.to_owned())])
+	}
+
+	#[cfg(target_os = "linux")]
+	fn prepare(workspace: &Path, mut paths: Vec<(&'static str, PathBuf)>) -> io::Result<Self> {
 		// A nested Cargo workspace may use ../ to include a sibling in the checkout. Mount the
 		// whole checkout, including when .git is a worktree's file. Archives need no Git metadata.
 		let checkout = workspace
@@ -33,14 +49,7 @@ impl Mounts {
 			.unwrap_or(workspace);
 		let mut cwd = PathBuf::from("/vango/ws");
 		cwd.extend(workspace.strip_prefix(checkout).expect("ancestor").components());
-		let mut paths = vec![
-			("/vango/ws", checkout.to_owned()),
-			("/vango/out", output.to_owned()),
-			("/vango/inc", incremental.to_owned()),
-		];
-		if let Some(target) = target {
-			paths.push(("/vango/target", target.to_owned()));
-		}
+		paths.push(("/vango/ws", checkout.to_owned()));
 		let plan = linux::Plan::new(&paths, &cwd)?;
 		plan.probe()?;
 		Ok(Self {
@@ -52,14 +61,14 @@ impl Mounts {
 
 	/// Canonical mounts are unavailable on this platform.
 	#[cfg(not(target_os = "linux"))]
-	pub fn probe(_: &Path, _: &Path, _: &Path, _: Option<&Path>) -> io::Result<Self> {
+	fn prepare(_: &Path, _: Vec<(&'static str, PathBuf)>) -> io::Result<Self> {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 
 	/// Start the command in the workspace, installing the read tracer after the mounts if requested.
 	#[cfg(target_os = "linux")]
 	pub fn spawn(&self, mut command: Command, traced: bool) -> io::Result<(Child, Option<Trace>)> {
-		self.plan.configure(&mut command);
+		self.plan.configure(&mut command, &self.cwd)?;
 		if traced {
 			let (child, trace) = Trace::spawn_in(command, Some(self.clone()))?;
 			Ok((child, Some(trace)))
@@ -71,6 +80,31 @@ impl Mounts {
 	/// Canonical mounts are unavailable on this platform.
 	#[cfg(not(target_os = "linux"))]
 	pub fn spawn(&self, _: Command, _: bool) -> io::Result<(Child, Option<Trace>)> {
+		Err(io::ErrorKind::Unsupported.into())
+	}
+
+	/// Map a generated host path, preferring the target over its enclosing checkout.
+	pub fn guest(&self, path: &Path) -> PathBuf {
+		for (guest, host) in &self.paths {
+			if let Ok(rest) = path.strip_prefix(host) {
+				let mut mapped = PathBuf::from(guest);
+				mapped.extend(rest.components());
+				return mapped;
+			}
+		}
+		path.to_owned()
+	}
+
+	/// Execute from a package directory after switching roots.
+	#[cfg(target_os = "linux")]
+	pub fn status(&self, mut command: Command, package: &Path) -> io::Result<std::process::ExitStatus> {
+		self.plan.configure(&mut command, &self.guest(package))?;
+		command.status()
+	}
+
+	/// Canonical mounts are unavailable on this platform.
+	#[cfg(not(target_os = "linux"))]
+	pub fn status(&self, _: Command, _: &Path) -> io::Result<std::process::ExitStatus> {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 
@@ -97,4 +131,39 @@ impl Mounts {
 	pub fn paths(&self) -> &[(&'static str, PathBuf)] {
 		&self.paths
 	}
+
+	/// Translate a diagnostic or dep-info line, preserving JSON and makefile escaping.
+	pub fn rewrite(&self, line: &[u8], output: &mut Vec<u8>, dep: bool) {
+		let json = !dep && line.starts_with(b"{");
+		let mut i = 0;
+		while i < line.len() {
+			if line[i..].starts_with(b"/vango/")
+				&& (i == 0 || !path_byte(line[i - 1]))
+				&& let Some((guest, host)) = self.paths().iter().find(|(guest, _)| {
+					line[i..].starts_with(guest.as_bytes()) && line.get(i + guest.len()).is_none_or(|&c| !name_byte(c))
+				}) {
+				if json {
+					let escaped = serde_json::to_string(&host.to_string_lossy()).expect("a string serializes");
+					output.extend_from_slice(&escaped.as_bytes()[1..escaped.len() - 1]);
+				} else if dep {
+					output.extend_from_slice(host.to_string_lossy().replace(' ', "\\ ").as_bytes());
+				} else {
+					output.extend_from_slice(host.as_os_str().as_encoded_bytes());
+				}
+				i += guest.len();
+			} else {
+				output.push(line[i]);
+				i += 1;
+			}
+		}
+	}
+}
+
+fn name_byte(byte: u8) -> bool {
+	byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'+' | b'@' | b'~') || byte >= 0x80
+}
+
+/// A byte inside a path, so a root match must not start after it.
+fn path_byte(byte: u8) -> bool {
+	name_byte(byte) || matches!(byte, b'/' | b'\\')
 }
