@@ -18,8 +18,8 @@ use std::{
 };
 
 use vango_cache::{
-	Artifact, CacheHit, Claim, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode, Observation,
-	Output, Payload, Reads, Submission, Trace,
+	Artifact, CacheHit, Claim, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode,
+	Observation, Output, Payload, Reads, Submission, Trace,
 };
 
 use crate::{
