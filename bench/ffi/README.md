@@ -1135,7 +1135,10 @@ facade's whole API collection; `rust2_ffi_leaves`, each [leaf proof](#leaf-bodie
 it, with the MIR it decodes; and `rust2_ffi_web_walk`, the web target's walk of the glue.
 `just ffi self-profile` exports the api fixture and the stand-in, native and web, each from
 an emptied target without a compiler cache, and [`self_profile.py`](self_profile.py)
-prints each pass's time beside the crate that ran it and the export's CPU time. Measured
+prints each pass's elapsed time beside the crate that ran it and the export's CPU time.
+measureme sums each activity's inclusive time, and a proof re-enters `rust2_ffi_leaves` for
+each call it follows, so the leaves' calls and seconds count nested proofs again: an upper
+bound. Measured
 2026-12-13 on **azure-x64** (64 CPUs), at rust2 `6ca864e0`, one round at a load average
 of 20 to 41, with the profiler's own overhead in every number:
 
