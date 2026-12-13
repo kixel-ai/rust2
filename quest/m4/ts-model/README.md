@@ -36,7 +36,8 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   `rust2-ts` and [DOM benchmark](/quest/m4/wasm/dom-boundary-bench.md) are deferred to
   `m4` as an additive stretch goal; within `m4`, `dom-boundary-bench` still runs first
   and gates [ts-simplify](/quest/m4/ts-simplify/README.md) and therefore the
-  [comparison](/quest/m4/ts-model/routes.md) (while keeping `log.md`'s upstream
+  [comparison](/quest/m4/ts-model/routes.md) (superseding the December 11 "neither
+  effort gates the other" rule for `routes.md`, while keeping `log.md`'s upstream
   safe-storage pin independent). Moq considers translation only where it measures
   faster or smaller.
 

@@ -20,6 +20,6 @@ Implementation:
 
 Public API: the command line, and what a translation exports.
 
-## Related
+## Required
 
-- [Config-optional rust2-ts CLI](/quest/m4/ts-release/cli-ergonomics.md) - makes `--config` optional first
+- [Config-optional rust2-ts CLI](/quest/m4/ts-release/cli-ergonomics.md) - makes `--config` optional and adds public-export discovery before `ts.toml` parsing is deleted
