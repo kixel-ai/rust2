@@ -44,7 +44,7 @@ use crate::{
 	link::{self, Launch, Plan},
 	package::CrateType,
 	process,
-	rustc::{self, Invocation, links},
+	rustc::{self, DepView, Invocation, links},
 	toolchain::LintDriver,
 	unit::{Codegen, Mode},
 };
@@ -236,7 +236,18 @@ fn refuse_dependents(session: &Session, index: usize, dependents: &[Vec<usize>])
 			let name = || describe(session, unit);
 			match unit.mode {
 				Mode::Check => continue,
-				Mode::Doctest => return Ok(Some(format!("its doctests compile against it ({})", name()))),
+				// Doctests compile against the edit itself (see [`doctest_extern`]), which only works when
+				// nothing else they link was compiled against the library as it last built.
+				Mode::Doctest => {
+					let through = unit
+						.deps
+						.iter()
+						.any(|d| d.unit != index && link::closure(units, d.unit).contains(&index));
+					if next != index || through {
+						return Ok(Some(format!("doctests link it through another crate ({})", name())));
+					}
+					continue;
+				}
 				Mode::RunCustomBuild => return Ok(Some(format!("a build script runs it ({})", name()))),
 				Mode::Build | Mode::Test => {}
 			}
@@ -327,7 +338,13 @@ pub fn remember(context: &Ctx, index: usize, meta: &str, inputs: &Inputs, read: 
 	if !context.splicer.own[index] {
 		return Ok(());
 	}
-	let layout = context.layouts.get(context.session.graph.units[index].kind);
+	let unit = &context.session.graph.units[index];
+	let layout = context.layouts.get(unit.kind);
+	// The edit a splice kept for doctests, which this compile's outputs now hold.
+	let kept = state(layout).join("doctest").join(rlib(unit, meta));
+	if kept.exists() {
+		fs::remove_file(&kept)?;
+	}
 	let dir = state(layout).join("sources").join(meta);
 	fs::create_dir_all(&dir)?;
 	let mut kept = BTreeSet::new();
@@ -440,11 +457,14 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 	}
 	let objects = match unit.mode {
 		Mode::Test => changed_captures(&aside, scratch.path())?,
-		_ => changed_members(
-			&aside,
-			&format!("lib{}-{}.rlib", crate_name(unit), edit.meta),
-			scratch.path(),
-		)?,
+		_ => {
+			let rlib = rlib(unit, edit.meta);
+			let objects = changed_members(&aside, &rlib, scratch.path())?;
+			let doctest = state(layout).join("doctest");
+			fs::create_dir_all(&doctest)?;
+			fs::rename(edit.out_dir.join(&rlib), doctest.join(&rlib))?;
+			objects
+		}
 	};
 	aside.put_back()?;
 	// Dependents are handed the unit as it last built, which must be what they find.
@@ -466,6 +486,20 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		warned: warned(&finished.stderr)?,
 		origin: Origin::Spliced(finished.cpu_time),
 	}))
+}
+
+/// The name of a library unit's archive.
+fn rlib(unit: &crate::unit::Unit, meta: &str) -> String {
+	format!("lib{}-{meta}.rlib", crate_name(unit))
+}
+
+/// The archive doctests link for a dependency: a spliced library's edit, kept aside when it
+/// compiled, where its outputs are still those of its last full compile.
+pub fn doctest_extern(layouts: &Layouts, dep: &DepView, file: &Path) -> PathBuf {
+	match (dep.built.origin, file.file_name()) {
+		(Origin::Spliced(_), Some(name)) => state(layouts.get(dep.unit.kind)).join("doctest").join(name),
+		_ => file.to_owned(),
+	}
 }
 
 /// The objects of a library's new archive that none of its last archive's are, written out.

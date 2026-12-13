@@ -122,6 +122,17 @@ fn write(root: &Path) {
 }
 
 fn vango(root: &Path, args: &[&str]) -> Output {
+	let output = attempt(root, args);
+	assert!(
+		output.status.success(),
+		"vango {args:?} failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	output
+}
+
+/// Runs vango, which may fail.
+fn attempt(root: &Path, args: &[&str]) -> Output {
 	let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut command);
 	// What a debugger reads of the patch is spliced too, whatever the host's Cargo config says.
@@ -130,19 +141,13 @@ fn vango(root: &Path, args: &[&str]) -> Output {
 		Some(at) => args.split_at(at),
 		None => (args, &[][..]),
 	};
-	let output = command
+	command
 		.args(args)
 		.args(["--no-cache", "-v"])
 		.args(rest)
 		.current_dir(root)
 		.output()
-		.unwrap();
-	assert!(
-		output.status.success(),
-		"vango {args:?} failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	output
+		.unwrap()
 }
 
 fn run(program: &Path) -> String {
@@ -281,4 +286,40 @@ fn a_body_edit_splices_into_test_binaries() {
 		let applied = launch["applied_patch_digests"].as_array().unwrap();
 		assert_eq!(applied.len(), 1, "{launch}");
 	}
+}
+
+#[test]
+fn doctests_run_the_spliced_edit() {
+	let workspace = Workspace::new();
+	workspace.edit("hub/Cargo.toml", "\n[lib]\ndoctest = false\n", "");
+	workspace.edit(
+		"hub/src/lib.rs",
+		"pub fn greeting() -> String {",
+		"/// ```\n/// assert_eq!(hub::greeting(), \"hello 1\");\n/// ```\npub fn greeting() -> String {",
+	);
+	let output = workspace.vango(&["test"]);
+	assert!(stderr(&output).contains("Doc-tests hub"), "{}", stderr(&output));
+
+	// The doctest still expects the old greeting, so it fails against the edit, as after a full rebuild.
+	workspace.edit("hub/src/lib.rs", "format!(\"hello {}\", 1)", "format!(\"hi {}\", 2)");
+	let output = attempt(&workspace.root, &["test", "--", "--nocapture"]);
+	assert_eq!(origin(&output, HUB_LIB), "Spliced");
+	assert_eq!(origin(&output, MID_LIB), "Fresh");
+	let stdout = String::from_utf8_lossy(&output.stdout);
+	assert!(!output.status.success(), "{stdout}");
+	assert!(stdout.contains("unit hi 2"), "{stdout}");
+	assert!(stdout.contains("integration hi 2 41"), "{stdout}");
+	let failure = format!("{stdout}{}", stderr(&output));
+	assert!(failure.contains("left: \"hi 2\""), "{failure}");
+
+	// mid's doctests link hub through mid, which was compiled against hub as it last built.
+	workspace.edit("mid/Cargo.toml", "\n[lib]\ndoctest = false\n", "");
+	workspace.edit("hub/src/lib.rs", "format!(\"hi {}\", 2)", "format!(\"hey {}\", 3)");
+	let output = attempt(&workspace.root, &["test"]);
+	assert!(
+		stderr(&output).contains("rebuilding what depends on it: doctests link it through another crate"),
+		"{}",
+		stderr(&output)
+	);
+	assert_eq!(origin(&output, MID_LIB), "Ran");
 }
