@@ -320,6 +320,15 @@ Measured before [metadata pipelining](https://github.com/kixel-ai/rust2/pull/172
 - A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
 - A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
 
+After [metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728), one run of `bench/build/vango.sh` on a shared host on 2026-12-13 measured these cold test builds. Instruction counters were unavailable.
+
+| corpus | cargo wall s | vango wall s | cargo CPU-s | vango CPU-s | vango daemon CPU-s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| moq | 72.3 | 94.1 | 577.1 | 582.9 | 5.5 |
+| rust2 | 16.3 | 20.6 | 143.2 | 139.0 | 1.4 |
+
+Vango still took longer. This run cannot isolate the effect of pipelining from host contention. Even restoring moq's 558 actions locally without compiling took 25.5 s wall for 6.2 CPU-s plus 1.0 daemon CPU-s. All 6479 moq tests agreed. Of 198 rust2 tests, only [a tracer test](/quest/m0/vango-cache/trace-test-isolation.md) differed, failing under Cargo with `ECHILD`.
+
 ## Proc-macro subtree
 
 [proc-macros.sh](proc-macros.sh) measures what eliding moq-relay's proc-macro builds could save. A `RUSTC_WRAPPER` ([perf-rustc.sh](perf-rustc.sh)) counts each compile of a clean `cargo build -p moq-relay` at the corpus pin in retired instructions; the subtree is every proc-macro compile, every library compile reachable from one, and the build-script compile of a package all of whose library compiles are in it ([proc_macros.py](proc_macros.py)). It then builds moq-relay with [vango](/vango/README.md) cold, restores a wiped target through a peer daemon from the first one's hub (another host of the same triple), and does that again with an empty directory first on `PATH` (another checkout's dev shell, as `direnv` puts `.direnv/bin` there). Last, it reruns the subtree's cost for each moq `Cargo.lock` change since a date, on the pinned graph.
