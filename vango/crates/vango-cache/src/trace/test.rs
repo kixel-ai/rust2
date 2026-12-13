@@ -97,3 +97,32 @@ fn spawn_failure_returns_the_error() {
 	let error = Trace::spawn(Command::new("/nonexistent/vango-trace")).err().unwrap();
 	assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }
+
+#[test]
+fn mounted_reads_and_directory_descriptors_name_the_host() {
+	let dir = tempfile::tempdir().unwrap();
+	let ws = dir.path().canonicalize().unwrap();
+	let out = ws.join("deps");
+	let inc = ws.join("inc");
+	fs::create_dir(&out).unwrap();
+	fs::create_dir(&inc).unwrap();
+	fs::write(ws.join("relative"), "read").unwrap();
+	fs::write(out.join("opened"), "read").unwrap();
+	let mounts = crate::Mounts::probe(&ws, &out, &inc, Some(&ws)).unwrap();
+	let mut command = Command::new("sh");
+	command.arg("-c").arg(format!(
+		"test \"$(pwd)\" = /vango/ws && test $(id -u) = {} && test $(id -g) = {} && cat relative >/dev/null && cat <>/vango/out/opened >/dev/null && ls /vango/inc >/dev/null && ! test -e /vango/target/missing",
+		rustix::process::geteuid().as_raw(), rustix::process::getegid().as_raw()
+	));
+	let (mut child, trace) = mounts.spawn(command, true).unwrap();
+	assert!(child.wait().unwrap().success());
+	let inputs = trace.unwrap().finish().unwrap().inputs().unwrap();
+	for expected in [
+		Input::File(ws.join("relative")),
+		Input::File(out.join("opened")),
+		Input::Listing(inc),
+		Input::Absent(ws.join("missing")),
+	] {
+		assert!(inputs.contains(&expected), "{expected:?} not in {inputs:#?}");
+	}
+}

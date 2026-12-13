@@ -303,7 +303,11 @@ impl Service {
 			if !granted {
 				return Err(Reject::Status(StatusCode::FORBIDDEN, "namespace not granted"));
 			}
-			Ok(Scope { namespace, uid: 0 })
+			Ok(Scope {
+				namespace,
+				uid: 0,
+				local_only: false,
+			})
 		};
 		match (&method, rest) {
 			(&Method::GET, ["ac", key]) => self.get_action(scope(false)?, digest(key)?).await,

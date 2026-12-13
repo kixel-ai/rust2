@@ -14,4 +14,3 @@ Non-goals: supporting custom handwritten `Serialize`/`Deserialize` impls by gues
 ## Related
 
 - [Generate TypeScript types and typed fetch client from rust-wire](/quest/m2/rust-wire-ts-client.md) - post-v1 TS client backend over the same wire IR
-- [Unify rustc_private driver plumbing and shared MIR reachability walker](/quest/m1/driver-unify.md) - shared driver launch and sysroot plumbing

@@ -42,6 +42,11 @@ _Static_assert(API_WORD == SIZE_MAX, "API_WORD is a 64-bit target's largest size
  * header. */
 _Static_assert(sizeof(std_ref) == 32 && offsetof(std_ref, epoch_and_kind) == 24, "std_ref is 32 bytes on a 64-bit target");
 
+_Static_assert(sizeof(api_Book_ref) == sizeof(std_ref), "shared borrow layout");
+_Static_assert(sizeof(api_Book_mut) == sizeof(std_ref), "mutable borrow layout");
+_Static_assert(sizeof(std_bytes_ref) == sizeof(std_ref), "byte borrow layout");
+_Static_assert(sizeof(std_str_ref) == sizeof(std_ref), "string borrow layout");
+
 static std_buf str(const char *s) {
 	return (std_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
 }
@@ -393,7 +398,7 @@ static int expect(const char *what, std_status status, std_status want) {
 	return 1;
 }
 
-/* Print the bytes a std_ref of a str borrows. */
+/* Print the bytes a std_str_ref borrows. */
 static void print_ref(const char *before, std_str_ref text, const char *after) {
 	std_status status = 0;
 	std_buf copy = api_ref_bytes(text.bytes, &status);
@@ -405,7 +410,7 @@ static void print_ref(const char *before, std_str_ref text, const char *after) {
 }
 
 /* Print the bytes a [u8] borrow names, as Rust's {:?} prints a slice. */
-static void print_bytes(const char *before, std_ref borrowed) {
+static void print_bytes(const char *before, std_bytes_ref borrowed) {
 	std_status status = 0;
 	std_buf copy = api_ref_bytes(borrowed, &status);
 	if (status != 0) {
@@ -429,14 +434,14 @@ static int refs(void) {
 	api_Shelf *shelf = api_Shelf_new(str("fiction"));
 	api_Shelf_add(shelf, api_Book_new(str("dune"), 412), NULL);
 	api_Shelf_add(shelf, api_Book_new(str("emma"), 474), NULL);
-	std_ref first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
+	api_Book_ref first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
 	print_ref("book ", api_Book_title_ref(first, &status), "");
 	printf(" %u\n", api_Book_pages_ref(first, &status));
 	print_ref("label ", api_Shelf_label_ref(api_Shelf_as_ref(shelf), &status), "\n");
-	std_ref second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
+	api_Book_mut second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
 	api_Book_retitle_ref(second, str("persuasion"), &status);
-	print_ref("retitled ", api_Book_title_ref(second, &status), "\n");
-	std_ref thick = api_thicker_ref(
+	print_ref("retitled ", api_Book_title_ref(second.shared, &status), "\n");
+	api_Book_ref thick = api_thicker_ref(
 		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status),
 		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 1, &status),
 		&status
@@ -449,7 +454,7 @@ static int refs(void) {
 	printf(" %s\n", api_Book_eq_ref(api_Book_as_ref(copy), thick, &status) ? "true" : "false");
 	api_Book_free(copy);
 	api_Book *other = api_Book_new(str("hamlet"), 100);
-	std_ref over = api_first_over_ref(api_Shelf_as_ref(shelf), api_Book_as_ref(other), &status);
+	api_Book_ref over = api_first_over_ref(api_Shelf_as_ref(shelf), api_Book_as_ref(other), &status);
 	api_Book_free(other);
 	print_ref("first over ", api_Book_title_ref(over, &status), "\n");
 	api_Book *dune = api_Book_new(str("dune"), 1);
@@ -466,7 +471,7 @@ static int refs(void) {
 	api_Shelf_free(spare);
 	print("genre ", genre, "\n");
 	/* A str a borrow is lent from crosses as a std_str_ref of an owned buffer, checked to be
-	 * UTF-8 once as it is made, and a [u8] as a std_ref. */
+	 * UTF-8 once as it is made, and a [u8] as a std_bytes_ref. */
 	std_buf text = api_buf_copy(str("hello wide world"));
 	std_str_ref word = api_first_word_ref(api_str_as_ref(text), &status);
 	print_ref("word ", word, " ");
@@ -480,7 +485,7 @@ static int refs(void) {
 	/* A str's bytes pass as a [u8], as Rust's as_bytes. */
 	print_bytes("bytes ", api_head_ref(word.bytes, 3, &status));
 	std_buf persuasion = api_buf_copy(str("persuasion"));
-	std_ref titled = api_Shelf_titled_ref(api_Shelf_as_ref(shelf), api_str_as_ref(persuasion), &status);
+	api_Book_ref titled = api_Shelf_titled_ref(api_Shelf_as_ref(shelf), api_str_as_ref(persuasion), &status);
 	printf("titled %u\n", api_Book_pages_ref(titled, &status));
 	failed |= expect("each use that Rust accepts", status, 0);
 
@@ -499,24 +504,14 @@ static int refs(void) {
 
 	/* let a = shelf.book_mut(0); let b = shelf.book_mut(1); a.pages() // refused */
 	status = 0;
-	std_ref a = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 0, &status);
-	std_ref b = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
-	DISCARD(api_Book_pages_ref(b, &status));
+	api_Book_mut a = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 0, &status);
+	api_Book_mut b = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
+	DISCARD(api_Book_pages_ref(b.shared, &status));
 	failed |= expect("the second of two &mut borrows", status, 0);
-	DISCARD(api_Book_pages_ref(a, &status));
+	DISCARD(api_Book_pages_ref(a.shared, &status));
 	failed |= expect("the first of two &mut borrows", status, STD_STATUS_OUTLIVED);
 
-	/* let r = shelf.book(0); r.retitle(..) // refused: &T is not &mut T */
-	status = 0;
-	first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
-	api_Book_retitle_ref(first, str("x"), &status);
-	failed |= expect("a shared borrow used as &mut", status, STD_STATUS_LENT);
-
-	/* let b = &book; b.retitle(..) // refused: an owned handle's &T is no &mut T either */
-	status = 0;
 	api_Book *owned = api_Book_new(str("emma"), 1);
-	api_Book_retitle_ref(api_Book_as_ref(owned), str("x"), &status);
-	failed |= expect("an owned handle's shared borrow used as &mut", status, STD_STATUS_LENT);
 	status = 0;
 	api_Book_retitle_ref(api_Book_as_mut(owned), str("y"), &status);
 	failed |= expect("an owned handle's &mut borrow", status, 0);

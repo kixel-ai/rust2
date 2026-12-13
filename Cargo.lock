@@ -2358,7 +2358,6 @@ dependencies = [
  "clap",
  "glob",
  "jobserver",
- "libc",
  "memchr",
  "object",
  "rustc-stable-hash",
@@ -2370,7 +2369,6 @@ dependencies = [
  "toml",
  "url",
  "vango-cache",
- "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2411,6 +2409,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "vango-cache",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

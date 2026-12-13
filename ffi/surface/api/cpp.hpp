@@ -995,6 +995,7 @@ namespace api {
 	struct Packet {
 		::std::uint32_t seq;
 		::api::buf payload;
+		void advance();
 	};
 	struct Hasher {
 		::std::uint8_t seed;
@@ -1199,6 +1200,17 @@ namespace api {
 		::api::buf debug() const;
 		static ::api::Loose new_(::std::uint32_t n, ::std::uint32_t tag);
 		::std::uint32_t tag() const;
+	};
+	struct ByteItem_Empty {
+	};
+	struct ByteItem_Data {
+		::api::buf _0;
+	};
+	struct ByteFields {
+		::api::buf payload;
+		::std::optional<::api::buf> extra;
+		::std::vector<::api::buf> parts;
+		::api::ByteItem item;
 	};
 	struct Pair_Size_u8 {
 		::api::Size left;
@@ -2074,6 +2086,10 @@ namespace api {
 	template <class F0> inline ::std::uint64_t watch(const ::api::Gauge &gauge, F0 &&watch);
 	inline ::api::buf token_bytes(::std::uint32_t id, ::std::uint32_t len);
 	inline ::api::buf token_slice(::std::uint32_t id, ::std::uint32_t len, ::std::uint32_t of);
+	inline ::api::ByteFields byte_fields(bool full);
+	inline ::std::size_t check_fields(const ::api::ByteFields &value, const ::api::ByteFields &borrowed, const ::std::vector<::api::ByteFields> &batch, const ::std::vector<::api::ByteFields> &slice_);
+	template <class F0> inline ::std::size_t read_field(F0 &&read);
+	template <class F0> inline ::api::return_packet_future return_packet(F0 make);
 	inline ::api::Packet next_packet(const ::api::Packet &packet);
 	inline ::api::result<::std::array<::std::uint8_t, 4>, ::api::buf> fingerprint(::api::input hex);
 	inline ::std::uint32_t dropped();
@@ -2528,6 +2544,7 @@ namespace api {
 	struct Badged;
 	struct MaybeBadged;
 	class Loose;
+	struct ByteFields;
 	struct Pair_Size_u8;
 	struct Pair_non_zero_u16;
 	struct Pair_u32;
@@ -2731,6 +2748,9 @@ namespace api {
 	struct Badging_Blank;
 	struct Badging_Badge;
 	using Badging = ::std::variant<Badging_Blank, Badging_Badge>;
+	struct ByteItem_Empty;
+	struct ByteItem_Data;
+	using ByteItem = ::std::variant<ByteItem_Empty, ByteItem_Data>;
 	struct Labelled_Tagged;
 	struct Labelled_Bare;
 	using Labelled = ::std::variant<Labelled_Tagged, Labelled_Bare>;
@@ -2825,6 +2845,7 @@ namespace api {
 	using local_later_future = ::api::future<detail::local_later_future_op>;
 	using found_later_future = ::api::future<detail::found_later_future_op>;
 	using poll_tripled_future = ::api::future<detail::poll_tripled_future_op>;
+	using return_packet_future = ::api::future<detail::return_packet_future_op>;
 	using byte_len_future = ::api::future<detail::byte_len_future_op>;
 	using parse_later_future = ::api::future<detail::parse_later_future_op>;
 	using either_later_future = ::api::future<detail::either_later_future_op>;
