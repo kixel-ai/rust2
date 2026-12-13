@@ -24,10 +24,10 @@ use crate::{
 	cache::Cache,
 	depfile, exit, link, replace,
 	roots::Roots,
-	rustc::{self, Call, Keying, Tool, Unit},
+	rustc::{Call, Keying, Tool, Unit},
 	script,
 	state::State,
-	which, which_in,
+	which,
 };
 
 /// Bumped when the key or stored layout changes meaning.
@@ -268,7 +268,7 @@ impl<'a> Session<'a> {
 			Some(linker) => {
 				let name = match linker {
 					Some(linker) => linker.as_str(),
-					None => rustc::default_linker(&target).ok_or(Uncached::Unsupported)?,
+					None => vango_cache::default_linker(&target).ok_or(Uncached::Unsupported)?,
 				};
 				// A linker that is not there fails the same in rustc, which says so in its own words.
 				let tools = unit
@@ -278,7 +278,7 @@ impl<'a> Session<'a> {
 					.join("lib/rustlib")
 					.join(host)
 					.join("bin");
-				let path = which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
+				let path = vango_cache::which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
 				let trampoline = state
 					.trampoline(name)
 					.map_err(|error| format!("placing the linker trampoline: {error}"))?;
