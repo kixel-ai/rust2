@@ -35,11 +35,7 @@ Implementation:
 
 - ✅ [Delegated mixed-target decision](https://github.com/kixel-ai/rust2/pull/1712#issuecomment-7667906111) Keep lock and check atomic per target and demonstrate supported roots independently in extraction tests. Rejected a separate per-root export because a partial lock could conceal a refusal.
 
-## Waiting
-
-- Maintainer: What does input compatibility promise for `try_from`? In `moq-auth/src/rate.rs`, `Rate` derives through `u64` but only accepts 1 through 2^53 - 1. Tightening that range leaves the conversion type unchanged.
-  - Lock the intermediate representation and explicitly identify unverified conversion checks (Recommended) - supports structural comparison without claiming to verify application validation
-  - Refuse fallible conversions unless their accepted domain is proven - preserves a full input guarantee but requires analysis beyond resolving the conversion type
+- ✅ [Maintainer decision on conversions](https://github.com/kixel-ai/rust2/pull/1712#issuecomment-7675098876) Lock the intermediate schema and conversion kind. Adding `try_from` narrows input, removing it relaxes input, and output is independent. Rejected refusing all unproven predicates because the guarantee covers wire structure. Changes inside a validator need application tests.
 
 ## Related
 

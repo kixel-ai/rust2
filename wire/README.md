@@ -4,4 +4,8 @@ Run `rust2-wire lock --manifest-path path/to/Cargo.toml` to write `wire.json` be
 
 The wrapper reads module-level serde impls, including private and generic types. It follows references into workspace dependencies compiled in the same run. An opaque codec or unresolved reference fails the command and leaves the previous lock intact. The lock has separate input and output graphs. A nullable value can still have a required key. Untagged alternatives and flattened fields retain declaration order.
 
-The draft represents a fallible conversion as `TryFrom` of the intermediate type. Its application-specific validation is unverified.
+## Conversions
+
+The input graph records `From` or `TryFrom` around the intermediate type’s schema. The output graph records `Into` or the ordinary derived representation independently. For the same wire type, adding `try_from` to a bare or infallible reader fails `check` because it can reject old values. Removing it passes. Changing the intermediate from `u64` to `u32` or a string fails even if the conversion kind stays the same.
+
+The guarantee covers wire structure. A change inside a `TryFrom` body, such as tightening a rate limit, needs application tests. A passing check emits no validator warnings. Opaque intermediate codecs fail extraction at their source. Known leaves retain their wire constraints, including nonzero integers, URL strings and HTTP status numbers encoded by `http_serde::status_code`.
