@@ -20,7 +20,9 @@ use std::cell::{Cell, OnceCell};
 use std::mem::{ManuallyDrop, MaybeUninit};
 use std::panic::AssertUnwindSafe;
 
-use super::{Arc, AtomicBool, Carry, Mutex, MutexGuard, OnceLock, Ordering, Stand, StaticMutex, Status, exiting, fail, os};
+use super::{
+	Arc, AtomicBool, Carry, Mutex, MutexGuard, OnceLock, Ordering, Stand, StaticMutex, Status, exiting, fail, os,
+};
 
 /// A thread values that are not `Send` stay on.
 pub struct Thread {

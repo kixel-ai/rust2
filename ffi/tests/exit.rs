@@ -98,7 +98,7 @@ fn child(case: Case) -> ! {
 	let handle = Object::<Unsent<Counted>>::unsent(Counted);
 	// SAFETY: a live handle, freed once.
 	unsafe { Object::<Unsent<Counted>>::free(handle) };
-	assert_eq!(DROPS.load(Ordering::SeqCst), 1, "freed on its own thread, it drops at once");
+	assert_eq!(DROPS.load(Ordering::SeqCst), 1, "freed here, it drops at once");
 	if let Case::Join = case {
 		join();
 	}
