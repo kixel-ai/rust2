@@ -29,8 +29,6 @@ RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools 
 "aqua:cli/cli" = "2.105.0"
 "github:kixel-ai/quest" = "0.39.11"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.149"
-"github:Boshen/cargo-shear" = "1.14.1"
-"github:DevinR528/cargo-sort" = "2.1.5"
 "aqua:EmbarkStudios/cargo-deny" = "0.21.0"
 "github:obi1kenobi/cargo-semver-checks" = "0.51.0"
 python = "3.14.10"

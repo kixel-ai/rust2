@@ -8,10 +8,6 @@ repository = "https://github.com/kixel-ai/rust2"
 publish = false
 workspace = "../.."
 
-# unicase is pinned for pulldown-cmark, which folds reference labels with it.
-[package.metadata.cargo-shear]
-ignored = ["unicase"]
-
 [dependencies]
 # The release rustc parses doc comments with, so a binding's docs read as rustdoc's do.
 pulldown-cmark = { version = "=0.11.3", default-features = false }

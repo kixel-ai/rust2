@@ -2372,7 +2372,6 @@ dependencies = [
  "anyhow",
  "cargo-platform",
  "clap",
- "glob",
  "jobserver",
  "memchr",
  "object",
@@ -2385,6 +2384,7 @@ dependencies = [
  "toml",
  "url",
  "vango-cache",
+ "vango-graph",
 ]
 
 [[package]]
@@ -2412,6 +2412,21 @@ dependencies = [
  "tokio",
  "windows-sys 0.101.0",
  "zstd",
+]
+
+[[package]]
+name = "vango-graph"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cargo-platform",
+ "glob",
+ "proc-macro2",
+ "semver",
+ "serde",
+ "tempfile",
+ "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -2710,6 +2725,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "vango-graph",
 ]
 
 [[package]]

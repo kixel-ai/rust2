@@ -99,8 +99,8 @@ declare -A scope=(
     [swift]="^(ffi/swift/|$c_abi|$stable)"
     [go]="^(ffi/go/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
-    # xtask's own lint and unit tests, on the stable workspace.
-    [xtask]="^(xtask/|$stable)"
+    # xtask's own lint and unit tests, on the stable workspace, and vango-graph, which it links.
+    [xtask]="^(xtask/|vango/crates/vango-graph/|$stable)"
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
     [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
@@ -123,7 +123,7 @@ nightly_modules=' driver ffi ts '
 # or test reads. A crate's README is not, since cargo looks for one, and neither are .gitignore
 # and .gitattributes, which git reads. The Windows tool pins are among them: only the lint reads
 # them where Nix is. So is .github, which actionlint checks, but for the workflows package claims.
-lints='^(quest/|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+lints='^(quest/|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation|lint)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 # The pattern of every path some module claims.
 claimed=''
 for module in "${modules[@]}"; do
@@ -275,11 +275,8 @@ check_lint() {
     taplo format --check
     if runs check_lint:nixfmt; then nixfmt --check flake.nix bench/build/nix.nix; fi
     if runs check_lint:check-mise; then nix eval --json .#toolVersions | "$python" -I sh/check-mise.py; fi
-    # Each workspace's manifests, every member's at once, which reads no source's types.
-    cargo shear
-    cargo sort --workspace --check --no-format
-    cargo shear nightly
-    cargo sort --workspace --check --no-format nightly
+    # Every workspace's manifests, against its sources and lockfile, in one pass.
+    just xtask manifests
 }
 check_quest() { quest check; }
 # rust2-std, on the stable workspace, with every feature an export's glue may build it with, and

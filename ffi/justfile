@@ -81,8 +81,6 @@ check:
 lint:
     cargo fmt --check {{ crates }}
     cargo fmt --check --all --manifest-path {{ fixtures }}
-    cargo shear fixtures
-    cargo sort --workspace --check --no-format fixtures
 
 # Run the differential fixtures and nightly exporter unit tests with Clippy. From the root, `just test --only=cpp,swift,go` runs the stable C ABI backends' unit tests. A test this host can't run, as sh/dispatch.sh's `needs` declares, is left out and named last, as `just ci` refuses it.
 [positional-arguments]
@@ -146,8 +144,6 @@ fix:
     cargo clippy --locked --fix --allow-staged --allow-dirty {{ crates }} --all-targets
     cargo fmt {{ crates }}
     cargo fmt --all --manifest-path {{ fixtures }}
-    cargo shear --fix fixtures
-    cargo sort --workspace --no-format fixtures
 
 # Write c/src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
 macros:

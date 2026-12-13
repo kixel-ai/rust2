@@ -135,30 +135,28 @@ pub struct Report {
 pub fn lint(dirs: &[PathBuf], fix: bool) -> Result<Report> {
 	let cwd = env::current_dir().context("reading the current directory")?;
 	let mut report = Report::default();
-	let mut scanner = scan::Scanner::default();
+	let check = |dir: &Path| {
+		Workspace::load(dir)
+			.and_then(Workspace::lint)
+			.with_context(|| format!("linting the workspace of {}", dir.display()))
+	};
 	for dir in dirs {
 		let dir = normalize(&cwd.join(dir));
-		let found = Workspace::load(&dir)
-			.and_then(|workspace| workspace.lint(&mut scanner))
-			.with_context(|| format!("linting the workspace of {}", dir.display()))?;
-		for (path, findings) in found {
-			let fixable = fix && findings.iter().any(|f| f.kind.fixable());
-			if fixable {
-				apply(&path, &findings)?;
-			}
-			for finding in findings {
-				let diagnostic = Diagnostic {
-					path: path.clone(),
-					line: finding.line,
-					column: finding.column,
-					kind: finding.kind,
-				};
-				if fixable && diagnostic.kind.fixable() {
-					report.fixed.push(diagnostic);
-				} else {
-					report.diagnostics.push(diagnostic);
+		let mut found = check(&dir)?;
+		if fix && found.values().flatten().any(|f| f.kind.fixable()) {
+			for (path, findings) in &found {
+				if findings.iter().any(|f| f.kind.fixable()) {
+					apply(path, findings)?;
+					report
+						.fixed
+						.extend(diagnostics(path, findings.iter().filter(|f| f.kind.fixable())));
 				}
 			}
+			// What remains, read afresh, since one repair can remove what another finding names.
+			found = check(&dir)?;
+		}
+		for (path, findings) in &found {
+			report.diagnostics.extend(diagnostics(path, findings));
 		}
 	}
 	report.diagnostics.sort();
@@ -166,6 +164,19 @@ pub fn lint(dirs: &[PathBuf], fix: bool) -> Result<Report> {
 	report.fixed.sort();
 	report.fixed.dedup();
 	Ok(report)
+}
+
+/// `findings` in the manifest at `path`, as diagnostics.
+fn diagnostics<'a>(
+	path: &'a Path,
+	findings: impl IntoIterator<Item = &'a Finding> + 'a,
+) -> impl Iterator<Item = Diagnostic> + 'a {
+	findings.into_iter().map(move |finding| Diagnostic {
+		path: path.to_owned(),
+		line: finding.line,
+		column: finding.column,
+		kind: finding.kind.clone(),
+	})
 }
 
 /// Run [`lint`], printing each diagnostic and each repair with its path relative to the current
@@ -352,7 +363,9 @@ struct Workspace {
 	/// The root's text, `None` when the root is also a member, which holds it.
 	root_text: Option<Text>,
 	members: Vec<Member>,
-	lock: Option<Lock>,
+	/// `Cargo.lock`, read only when a finding needs it: most runs never do.
+	lock: std::cell::OnceCell<Option<Lock>>,
+	lock_path: PathBuf,
 	cargo_home: Option<PathBuf>,
 }
 
@@ -389,7 +402,6 @@ impl Workspace {
 			Some(Text::read(&location.root)?)
 		};
 		let lock_path = location.dir().join("Cargo.lock");
-		let lock = lock_path.is_file().then(|| Lock::read(&lock_path)).transpose()?;
 		let cargo_home = env::var_os("CARGO_HOME")
 			.filter(|home| !home.is_empty())
 			.map(PathBuf::from)
@@ -399,13 +411,14 @@ impl Workspace {
 			root,
 			root_text,
 			members,
-			lock,
+			lock: std::cell::OnceCell::new(),
+			lock_path,
 			cargo_home,
 		})
 	}
 
 	/// Every finding, by manifest.
-	fn lint(mut self, scanner: &mut scan::Scanner) -> Result<BTreeMap<PathBuf, Vec<Finding>>> {
+	fn lint(mut self) -> Result<BTreeMap<PathBuf, Vec<Finding>>> {
 		let mut found: BTreeMap<PathBuf, Vec<Finding>> = BTreeMap::new();
 		let root_path = self.root.path.clone();
 		let root_text = match &self.root_text {
@@ -432,6 +445,13 @@ impl Workspace {
 			.filter(|m| m.hakari)
 			.map(|m| m.package.name.clone())
 			.collect();
+		let roots: Vec<PathBuf> = self
+			.members
+			.iter()
+			.filter(|m| !m.hakari)
+			.flat_map(|m| m.package.targets.iter().map(|t| t.src_path.clone()))
+			.collect();
+		let imports = scan::imports(&roots)?;
 		// `[workspace.dependencies]` keys a used declaration inherits.
 		let mut inherited: HashSet<String> = HashSet::new();
 		for index in 0..self.members.len() {
@@ -444,7 +464,7 @@ impl Workspace {
 			let unused = if member.hakari {
 				Vec::new()
 			} else {
-				self.unused(index, scanner, &workspace_ignored, &hakari_names)?
+				self.unused(index, &imports, &workspace_ignored, &hakari_names)?
 			};
 			let member = &self.members[index];
 			for entry in &member.text.entries {
@@ -547,7 +567,7 @@ impl Workspace {
 	fn unused(
 		&mut self,
 		index: usize,
-		scanner: &mut scan::Scanner,
+		imports: &HashMap<PathBuf, BTreeSet<String>>,
 		workspace_ignored: &BTreeSet<String>,
 		hakari: &HashSet<String>,
 	) -> Result<Vec<Finding>> {
@@ -555,7 +575,6 @@ impl Workspace {
 		let mut dev = BTreeSet::new();
 		let mut build = BTreeSet::new();
 		for target in &self.members[index].package.targets {
-			let imports = scanner.imports(&target.src_path)?;
 			let set = if target.kind.contains(&TargetKind::CustomBuild) {
 				&mut build
 			} else if target
@@ -567,7 +586,7 @@ impl Workspace {
 			} else {
 				&mut normal
 			};
-			set.extend(imports);
+			set.extend(imports[&target.src_path].iter().cloned());
 		}
 		let all: BTreeSet<&String> = normal.iter().chain(&dev).chain(&build).collect();
 		let member = &self.members[index];
@@ -610,7 +629,7 @@ impl Workspace {
 					continue;
 				}
 				if self
-					.renamed_lib(dep, &member.package)
+					.renamed_lib(dep, &member.package)?
 					.is_some_and(|name| all.contains(&name))
 				{
 					continue;
@@ -642,31 +661,39 @@ impl Workspace {
 
 	/// A registry dependency's `[lib] name`, when its locked package is unpacked in `CARGO_HOME`
 	/// and renames its library. A package that is not unpacked keeps its default name.
-	fn renamed_lib(&self, dep: &Dependency, owner: &Package) -> Option<String> {
+	fn renamed_lib(&self, dep: &Dependency, owner: &Package) -> Result<Option<String>> {
 		if dep.rename.is_some() || dep.source != DeclaredSource::CratesIo {
-			return None;
+			return Ok(None);
 		}
-		let lock = self.lock.as_ref()?;
-		let entry = self.locked(dep, owner)?;
+		let (Some(lock), Some(home)) = (self.lock()?, &self.cargo_home) else {
+			return Ok(None);
+		};
+		let Some(entry) = locked(lock, dep, owner) else {
+			return Ok(None);
+		};
 		let version = &lock.entries[entry].version;
-		let registry = self.cargo_home.as_ref()?.join("registry/src");
-		fs::read_dir(registry).ok()?.flatten().find_map(|index| {
+		let Ok(indexes) = fs::read_dir(home.join("registry/src")) else {
+			return Ok(None);
+		};
+		Ok(indexes.flatten().find_map(|index| {
 			let manifest = index.path().join(format!("{}-{version}", dep.name)).join("Cargo.toml");
 			let table: toml::Table = fs::read_to_string(manifest).ok()?.parse().ok()?;
 			let name = table.get("lib")?.get("name")?.as_str()?;
 			Some(name.replace('-', "_"))
-		})
+		}))
 	}
 
-	/// The lock entry `dep` of `owner` resolves to.
-	fn locked(&self, dep: &Dependency, owner: &Package) -> Option<usize> {
-		let lock = self.lock.as_ref()?;
-		let own = lock.get(&owner.name, &owner.version, None)?;
-		lock.entries[own].dependencies.iter().copied().find(|&index| {
-			let entry = &lock.entries[index];
-			let unversioned = !matches!(dep.source, DeclaredSource::CratesIo) && dep.req == VersionReq::STAR;
-			entry.name == dep.name && (unversioned || dep.req.matches(&entry.version))
-		})
+	/// The workspace's `Cargo.lock`, if it has one, read on first use.
+	fn lock(&self) -> Result<Option<&Lock>> {
+		if let Some(lock) = self.lock.get() {
+			return Ok(lock.as_ref());
+		}
+		let lock = self
+			.lock_path
+			.is_file()
+			.then(|| Lock::read(&self.lock_path))
+			.transpose()?;
+		Ok(self.lock.get_or_init(|| lock).as_ref())
 	}
 
 	/// Whether `dep`, which no target names, pins a package `owner` also reaches through another
@@ -682,14 +709,14 @@ impl Workspace {
 		if !bounded {
 			return Ok(false);
 		}
-		let lock = self.lock.as_ref().with_context(|| {
+		let lock = self.lock()?.with_context(|| {
 			format!(
 				"{}: `{}` may pin a transitive dependency, which only `Cargo.lock` tells; generate it",
 				owner.manifest_path.display(),
 				dep.toml_name()
 			)
 		})?;
-		let (Some(own), Some(target)) = (lock.get(&owner.name, &owner.version, None), self.locked(dep, owner)) else {
+		let (Some(own), Some(target)) = (lock.get(&owner.name, &owner.version, None), locked(lock, dep, owner)) else {
 			return Ok(false);
 		};
 		let mut seen: HashSet<usize> = HashSet::new();
@@ -769,6 +796,16 @@ fn declaration<'a>(package: &'a Package, entry: &Entry) -> Result<&'a Dependency
 		.iter()
 		.find(|d| d.kind == entry.kind && d.target == entry.platform && d.toml_name() == entry.key)
 		.with_context(|| format!("{}: no declaration of `{}`", package.manifest_path.display(), entry.key))
+}
+
+/// The lock entry `dep` of `owner` resolves to.
+fn locked(lock: &Lock, dep: &Dependency, owner: &Package) -> Option<usize> {
+	let own = lock.get(&owner.name, &owner.version, None)?;
+	lock.entries[own].dependencies.iter().copied().find(|&index| {
+		let entry = &lock.entries[index];
+		let unversioned = !matches!(dep.source, DeclaredSource::CratesIo) && dep.req == VersionReq::STAR;
+		entry.name == dep.name && (unversioned || dep.req.matches(&entry.version))
+	})
 }
 
 /// The crate name `dep`'s dependent imports it by: the key when `package` renames it, else its

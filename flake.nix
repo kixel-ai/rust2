@@ -421,8 +421,6 @@
             git
             jq
             cargo-nextest
-            cargo-shear
-            cargo-sort
           ];
           # stdenv's setup otherwise prepends `-rpath <checkout>/outputs/out/lib` to NIX_LDFLAGS, a
           # directory no build installs to, which puts the checkout's path in every binary and makes
@@ -555,8 +553,6 @@
                   git
                   jq
                   cargo-nextest
-                  cargo-shear
-                  cargo-sort
                   gh
                   cargo-deny
                   actionlint

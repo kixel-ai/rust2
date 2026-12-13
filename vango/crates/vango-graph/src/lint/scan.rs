@@ -5,9 +5,11 @@
 use std::{
 	collections::{BTreeSet, HashMap, HashSet},
 	fs,
+	num::NonZeroUsize,
 	path::{Path, PathBuf},
 	rc::Rc,
 	str::FromStr,
+	sync::atomic::{AtomicUsize, Ordering},
 };
 
 use anyhow::{Context, Result, bail};
@@ -22,10 +24,42 @@ const PATH_STARTERS: [&str; 21] = [
 	"else", "break", "move", "where", "type", "ref",
 ];
 
-/// Parsed source files, shared by every target that reaches them.
+/// The names each target rooted at `roots` imports, as [`Scanner::imports`] finds them, scanned
+/// on every available core.
+pub fn imports(roots: &[PathBuf]) -> Result<HashMap<PathBuf, BTreeSet<String>>> {
+	let threads = std::thread::available_parallelism()
+		.map_or(1, NonZeroUsize::get)
+		.min(roots.len())
+		.max(1);
+	let next = AtomicUsize::new(0);
+	std::thread::scope(|scope| {
+		let workers: Vec<_> = (0..threads)
+			.map(|_| {
+				scope.spawn(|| {
+					let mut scanner = Scanner::default();
+					let mut found = Vec::new();
+					while let Some(root) = roots.get(next.fetch_add(1, Ordering::Relaxed)) {
+						found.push((root.clone(), scanner.imports(root)?));
+					}
+					anyhow::Ok(found)
+				})
+			})
+			.collect();
+		let mut all = HashMap::new();
+		for worker in workers {
+			let found = worker
+				.join()
+				.map_err(|_| anyhow::anyhow!("a source-scanning thread panicked"))??;
+			all.extend(found);
+		}
+		Ok(all)
+	})
+}
+
+/// Parsed source files, shared by every target one thread scans.
 #[derive(Default)]
-pub struct Scanner {
-	files: HashMap<PathBuf, Rc<Vec<TokenTree>>>,
+struct Scanner {
+	files: HashMap<PathBuf, Rc<Vec<Tok>>>,
 }
 
 /// A file to walk and the directory its `mod name;` declarations resolve in.
@@ -37,7 +71,7 @@ struct Module {
 impl Scanner {
 	/// The first segment of every path the target rooted at `root` names, from its code, its
 	/// attributes, its macros' arguments, and its doc tests.
-	pub fn imports(&mut self, root: &Path) -> Result<BTreeSet<String>> {
+	fn imports(&mut self, root: &Path) -> Result<BTreeSet<String>> {
 		let mut imports = BTreeSet::new();
 		let mut seen = HashSet::new();
 		let dir = root
@@ -63,8 +97,7 @@ impl Scanner {
 			walk.tokens(&tokens, &[])?;
 			for snippet in doctests(&walk.docs) {
 				// A doc test that does not lex is no Rust rustdoc would run either.
-				if let Ok(stream) = TokenStream::from_str(&snippet) {
-					let tokens: Vec<TokenTree> = stream.into_iter().collect();
+				if let Ok(tokens) = lex(&snippet) {
 					names(&tokens, &mut imports);
 				}
 			}
@@ -80,7 +113,7 @@ impl Scanner {
 		Ok(imports)
 	}
 
-	fn tokens(&mut self, path: &Path) -> Result<Rc<Vec<TokenTree>>> {
+	fn tokens(&mut self, path: &Path) -> Result<Rc<Vec<Tok>>> {
 		if let Some(tokens) = self.files.get(path) {
 			return Ok(tokens.clone());
 		}
@@ -91,8 +124,7 @@ impl Scanner {
 			Some(rest) if !rest.trim_start().starts_with('[') => rest.find('\n').map_or("", |end| &rest[end..]),
 			_ => text,
 		};
-		let stream = TokenStream::from_str(text).map_err(|err| anyhow::anyhow!("{}: {err}", path.display()))?;
-		let tokens = Rc::new(stream.into_iter().collect::<Vec<_>>());
+		let tokens = Rc::new(lex(text).map_err(|err| anyhow::anyhow!("{}: {err}", path.display()))?);
 		self.files.insert(path.to_owned(), tokens.clone());
 		Ok(tokens)
 	}
@@ -109,58 +141,49 @@ struct Walk<'a> {
 
 impl Walk<'_> {
 	/// Walk `tokens`, inside the inline modules `inline` names.
-	fn tokens(&mut self, tokens: &[TokenTree], inline: &[String]) -> Result<()> {
+	fn tokens(&mut self, tokens: &[Tok], inline: &[String]) -> Result<()> {
 		// `#[path]` values of the attributes before the next item.
 		let mut paths: Vec<String> = Vec::new();
 		let mut i = 0;
 		while let Some(token) = tokens.get(i) {
 			i += 1;
 			match token {
-				TokenTree::Punct(p) if p.as_char() == '#' => {
-					let bang = matches!(tokens.get(i), Some(TokenTree::Punct(p)) if p.as_char() == '!');
+				Tok::Punct('#', _) => {
+					let bang = matches!(tokens.get(i), Some(Tok::Punct('!', _)));
 					let at = if bang { i + 1 } else { i };
-					if let Some(TokenTree::Group(group)) = tokens.get(at)
-						&& group.delimiter() == Delimiter::Bracket
-					{
-						let inner: Vec<TokenTree> = group.stream().into_iter().collect();
-						self.attribute(&inner, &mut paths);
+					if let Some(Tok::Group(Delimiter::Bracket, inner)) = tokens.get(at) {
+						self.attribute(inner, &mut paths);
 						i = at + 1;
 						continue;
 					}
 					paths.clear();
 				}
-				TokenTree::Ident(ident) if ident == "mod" => {
-					let (Some(TokenTree::Ident(name)), next) = (tokens.get(i), tokens.get(i + 1)) else {
+				Tok::Ident(ident) if ident == "mod" => {
+					let (Some(Tok::Ident(name)), next) = (tokens.get(i), tokens.get(i + 1)) else {
 						paths.clear();
 						continue;
 					};
-					let name = name.to_string();
-					let name = name.strip_prefix("r#").unwrap_or(&name).to_owned();
+					let name = name.strip_prefix("r#").unwrap_or(name).to_owned();
 					match next {
-						Some(TokenTree::Punct(p)) if p.as_char() == ';' => {
+						Some(Tok::Punct(';', _)) => {
 							self.module(&name, inline, &paths)?;
 							i += 2;
 						}
-						Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace => {
-							let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+						Some(Tok::Group(Delimiter::Brace, inner)) => {
 							let mut nested = inline.to_vec();
 							nested.push(name);
-							self.tokens(&inner, &nested)?;
+							self.tokens(inner, &nested)?;
 							i += 2;
 						}
 						_ => {}
 					}
 					paths.clear();
 				}
-				TokenTree::Ident(ident) if ident == "include" => {
-					if let (Some(TokenTree::Punct(bang)), Some(TokenTree::Group(group))) =
-						(tokens.get(i), tokens.get(i + 1))
-						&& bang.as_char() == '!'
-					{
-						let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+				Tok::Ident(ident) if ident == "include" => {
+					if let (Some(Tok::Punct('!', _)), Some(Tok::Group(_, inner))) = (tokens.get(i), tokens.get(i + 1)) {
 						// `include!(concat!(env!("OUT_DIR"), ...))` names a generated file no source holds.
-						if let [TokenTree::Literal(literal)] = inner.as_slice()
-							&& let Some(path) = string(&literal.to_string())
+						if let [Tok::Literal(literal)] = inner.as_slice()
+							&& let Some(path) = string(literal)
 						{
 							let file = self.base().join(path);
 							if !file.is_file() {
@@ -175,16 +198,13 @@ impl Walk<'_> {
 					}
 					paths.clear();
 				}
-				TokenTree::Ident(ident) if ident == "pub" => {
-					if let Some(TokenTree::Group(group)) = tokens.get(i)
-						&& group.delimiter() == Delimiter::Parenthesis
-					{
+				Tok::Ident(ident) if ident == "pub" => {
+					if let Some(Tok::Group(Delimiter::Parenthesis, _)) = tokens.get(i) {
 						i += 1;
 					}
 				}
-				TokenTree::Group(group) => {
-					let inner: Vec<TokenTree> = group.stream().into_iter().collect();
-					self.tokens(&inner, inline)?;
+				Tok::Group(_, inner) => {
+					self.tokens(inner, inline)?;
 					paths.clear();
 				}
 				_ => paths.clear(),
@@ -194,20 +214,15 @@ impl Walk<'_> {
 	}
 
 	/// An attribute's tokens, inside its brackets: a `#[path]`, possibly under `cfg_attr`, or a doc.
-	fn attribute(&mut self, tokens: &[TokenTree], paths: &mut Vec<String>) {
+	fn attribute(&mut self, tokens: &[Tok], paths: &mut Vec<String>) {
 		match tokens {
-			[TokenTree::Ident(key), TokenTree::Punct(eq), TokenTree::Literal(literal)]
-				if key == "doc" && eq.as_char() == '=' =>
-			{
-				if let Some(text) = string(&literal.to_string()) {
+			[Tok::Ident(key), Tok::Punct('=', _), Tok::Literal(literal)] if key == "doc" => {
+				if let Some(text) = string(literal) {
 					self.docs.push_str(&text);
 					self.docs.push('\n');
 				}
 			}
-			[TokenTree::Ident(key), TokenTree::Group(group)] if key == "cfg_attr" => {
-				let inner: Vec<TokenTree> = group.stream().into_iter().collect();
-				paths.extend(path_values(&inner));
-			}
+			[Tok::Ident(key), Tok::Group(_, inner)] if key == "cfg_attr" => paths.extend(path_values(inner)),
 			_ => paths.extend(path_values(tokens)),
 		}
 	}
@@ -267,30 +282,25 @@ impl Walk<'_> {
 
 /// Add the first segment of every path in `tokens` and its groups to `imports`: `name::...`,
 /// `::name::...`, `use name;`, `extern crate name`, and serde's path-valued strings.
-fn names(tokens: &[TokenTree], imports: &mut BTreeSet<String>) {
+fn names(tokens: &[Tok], imports: &mut BTreeSet<String>) {
 	for (i, token) in tokens.iter().enumerate() {
 		match token {
-			TokenTree::Group(group) => {
-				let inner: Vec<TokenTree> = group.stream().into_iter().collect();
-				names(&inner, imports);
-			}
-			TokenTree::Ident(ident) => {
-				let name = ident.to_string();
-				if is_path_sep(tokens, i + 1) && starts_path(tokens, i) {
-					imports.insert(name);
+			Tok::Group(_, inner) => names(inner, imports),
+			Tok::Ident(name) => {
+				// `use ::a` and `pub(in ::a)` lead an absolute path; the keyword is no segment of it.
+				if is_path_sep(tokens, i + 1) && starts_path(tokens, i) && !PATH_STARTERS.contains(&name.as_str()) {
+					imports.insert(name.clone());
 				} else if name == "use" {
 					use_tree(tokens.get(i + 1..).unwrap_or_default(), imports);
 				} else if name == "extern"
-					&& let (Some(TokenTree::Ident(krate)), Some(TokenTree::Ident(dep))) =
-						(tokens.get(i + 1), tokens.get(i + 2))
+					&& let (Some(Tok::Ident(krate)), Some(Tok::Ident(dep))) = (tokens.get(i + 1), tokens.get(i + 2))
 					&& krate == "crate"
 				{
-					imports.insert(dep.to_string());
+					imports.insert(dep.clone());
 				} else if SERDE_KEYS.contains(&name.as_str())
-					&& let (Some(TokenTree::Punct(eq)), Some(TokenTree::Literal(literal))) =
+					&& let (Some(Tok::Punct('=', _)), Some(Tok::Literal(literal))) =
 						(tokens.get(i + 1), tokens.get(i + 2))
-					&& eq.as_char() == '='
-					&& let Some(path) = string(&literal.to_string())
+					&& let Some(path) = string(literal)
 				{
 					let first = path.trim_start_matches("::").split("::").next().unwrap_or_default();
 					if !first.is_empty() && first.chars().all(|c| c == '_' || c.is_alphanumeric()) {
@@ -305,24 +315,20 @@ fn names(tokens: &[TokenTree], imports: &mut BTreeSet<String>) {
 
 /// The names a `use` declaration's tree starts with: `use name;`, `use name as other;`, and each
 /// branch of `use {a, b::c};`. Paths with `::` are left to [`names`].
-fn use_tree(tokens: &[TokenTree], imports: &mut BTreeSet<String>) {
+fn use_tree(tokens: &[Tok], imports: &mut BTreeSet<String>) {
 	let tokens = match tokens {
-		[TokenTree::Punct(a), TokenTree::Punct(b), rest @ ..] if a.as_char() == ':' && b.as_char() == ':' => rest,
+		[Tok::Punct(':', _), Tok::Punct(':', _), rest @ ..] => rest,
 		_ => tokens,
 	};
 	match tokens {
-		[TokenTree::Ident(name), TokenTree::Punct(end), ..] if matches!(end.as_char(), ';' | ',') => {
-			imports.insert(name.to_string());
+		[Tok::Ident(name), Tok::Punct(';' | ',', _), ..] | [Tok::Ident(name)] => {
+			imports.insert(name.clone());
 		}
-		[TokenTree::Ident(name), TokenTree::Ident(alias), ..] if alias == "as" => {
-			imports.insert(name.to_string());
+		[Tok::Ident(name), Tok::Ident(alias), ..] if alias == "as" => {
+			imports.insert(name.clone());
 		}
-		[TokenTree::Ident(name)] => {
-			imports.insert(name.to_string());
-		}
-		[TokenTree::Group(group), ..] if group.delimiter() == Delimiter::Brace => {
-			let inner: Vec<TokenTree> = group.stream().into_iter().collect();
-			for branch in inner.split(|t| matches!(t, TokenTree::Punct(p) if p.as_char() == ',')) {
+		[Tok::Group(Delimiter::Brace, inner), ..] => {
+			for branch in inner.split(|t| matches!(t, Tok::Punct(',', _))) {
 				use_tree(branch, imports);
 			}
 		}
@@ -331,40 +337,60 @@ fn use_tree(tokens: &[TokenTree], imports: &mut BTreeSet<String>) {
 }
 
 /// Whether `tokens[i..]` opens with `::`.
-fn is_path_sep(tokens: &[TokenTree], i: usize) -> bool {
+fn is_path_sep(tokens: &[Tok], i: usize) -> bool {
 	matches!(
 		(tokens.get(i), tokens.get(i + 1)),
-		(Some(TokenTree::Punct(a)), Some(TokenTree::Punct(b)))
-			if a.as_char() == ':' && a.spacing() == Spacing::Joint && b.as_char() == ':'
+		(Some(Tok::Punct(':', Spacing::Joint)), Some(Tok::Punct(':', _)))
 	)
 }
 
 /// Whether the identifier at `i` is a path's first segment, not one after `a::` or `T>::`.
-fn starts_path(tokens: &[TokenTree], i: usize) -> bool {
+fn starts_path(tokens: &[Tok], i: usize) -> bool {
 	if i < 2 || !is_path_sep(tokens, i - 2) {
 		return true;
 	}
 	match i.checked_sub(3).and_then(|before| tokens.get(before)) {
 		None => true,
-		Some(TokenTree::Ident(ident)) => PATH_STARTERS.iter().any(|keyword| ident == keyword),
-		Some(TokenTree::Punct(p)) => p.as_char() != '>',
-		Some(TokenTree::Group(_) | TokenTree::Literal(_)) => false,
+		Some(Tok::Ident(ident)) => PATH_STARTERS.contains(&ident.as_str()),
+		Some(Tok::Punct(c, _)) => *c != '>',
+		Some(Tok::Group(..) | Tok::Literal(_)) => false,
 	}
 }
 
 /// Every `path = "..."` value at the top level of an attribute's tokens.
-fn path_values(tokens: &[TokenTree]) -> Vec<String> {
+fn path_values(tokens: &[Tok]) -> Vec<String> {
 	tokens
 		.windows(3)
 		.filter_map(|window| match window {
-			[TokenTree::Ident(key), TokenTree::Punct(eq), TokenTree::Literal(literal)]
-				if key == "path" && eq.as_char() == '=' =>
-			{
-				string(&literal.to_string())
-			}
+			[Tok::Ident(key), Tok::Punct('=', _), Tok::Literal(literal)] if key == "path" => string(literal),
 			_ => None,
 		})
 		.collect()
+}
+
+/// A token tree, converted once from proc-macro2's, whose groups each walk would otherwise clone.
+enum Tok {
+	Ident(String),
+	Punct(char, Spacing),
+	/// A literal as source spells it.
+	Literal(String),
+	Group(Delimiter, Vec<Tok>),
+}
+
+/// `text`'s tokens, or why it does not lex as Rust.
+fn lex(text: &str) -> Result<Vec<Tok>, proc_macro2::LexError> {
+	fn convert(stream: TokenStream) -> Vec<Tok> {
+		stream
+			.into_iter()
+			.map(|token| match token {
+				TokenTree::Ident(ident) => Tok::Ident(ident.to_string()),
+				TokenTree::Punct(punct) => Tok::Punct(punct.as_char(), punct.spacing()),
+				TokenTree::Literal(literal) => Tok::Literal(literal.to_string()),
+				TokenTree::Group(group) => Tok::Group(group.delimiter(), convert(group.stream())),
+			})
+			.collect()
+	}
+	Ok(convert(TokenStream::from_str(text)?))
 }
 
 /// The value of a string literal as source spells it, plain or raw; `None` for any other literal.
