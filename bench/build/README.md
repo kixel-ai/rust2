@@ -366,13 +366,13 @@ crate2nix's total includes 37 billion instructions of Nix evaluation, the first 
 
   | scenario | crate2nix | cargo-mbx | crate2nix over cargo-mbx | compiled (crate2nix / cargo-mbx) |
   | --- | ---: | ---: | ---: | ---: |
-  | `clean` | 4093 | 3842 | +7% | 297 / 362 |
-  | `second-package` | 6081 | 4980 | +22% | 249 / 265 |
+  | `clean` | 4091 | 3843 | +6% | 297 / 362 |
+  | `second-package` | 6080 | 4981 | +22% | 249 / 265 |
   | `edit-hub` | 1996 | 1920 | +4% | 8 / 9 |
   | `lock-bump` | 1469 | 1391 | +6% | 13 / 14 |
-  | total | 13677 | 12133 | +13% | |
+  | total | 13673 | 12135 | +13% | |
 
-  Measured on 2026-12-13 on an idle 32-CPU Ryzen 9 5900XT with `just bench-nix --patch` and that PR's `nix/crates.nix` diff at the same pin; cargo-mbx, which the patch does not touch, reran within 0.4% of its first total.
+  Measured on 2026-12-13 on an idle 32-CPU Ryzen 9 5900XT with `just bench-nix --patch` and that PR's `nix/crates.nix` diff at the same pin; cargo-mbx, which the patch does not touch, reran within 0.5% of its first total.
 - `second-package` widens the gap most: moq-cli's own crates and feature sets rebuild in both, and each crate2nix crate costs more.
 - An edit or a lockfile bump rebuilds about as many crates either way, so both cost within 7%; the difference is per-crate cost, not invalidation.
 - mbx serves none of the Nix builds: the sandbox keeps its store out unless one is mounted past it, as October's crane-mbx did at the cost of the sandbox's reproducibility.

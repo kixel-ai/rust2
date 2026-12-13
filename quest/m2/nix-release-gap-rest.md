@@ -2,7 +2,7 @@
 
 ## Goal
 
-Explain where moq's crate2nix release builds still spend 13% more instructions than `cargo-mbx` after [moq-dev/moq#11507](https://github.com/moq-dev/moq/pull/11507) split host crates out (13677G against 12133G in [`just bench-nix`](/bench/build/README.md#nix-builds-for-moq), +7% on `clean` and +22% on `second-package`), and land the fix the attribution points to or record why the rest is the price of a derivation per crate.
+Explain where moq's crate2nix release builds still spend 13% more instructions than `cargo-mbx` after [moq-dev/moq#11507](https://github.com/moq-dev/moq/pull/11507) split host crates out (13673G against 12135G in [`just bench-nix`](/bench/build/README.md#nix-builds-for-moq), +6% on `clean` and +22% on `second-package`), and land the fix the attribution points to or record why the rest is the price of a derivation per crate.
 
 ## Plan
 
@@ -18,7 +18,7 @@ Explain where moq's crate2nix release builds still spend 13% more instructions t
 
 ## Waiting
 
-- Maintainer: crate2nix release builds are 13% over cargo-mbx after the host split (+7% clean, +22% second package). Attribute and chase the rest, or accept it?
+- Maintainer: crate2nix release builds are 13% over cargo-mbx after the host split (+6% clean, +22% second package). Attribute and chase the rest, or accept it?
   - Attribute it (Recommended) - a quarter of the gap closed with one fix; the rest is unexplained, and the second-package +22% is the largest single cost
   - Accept the gap - the Nix store cache already serves most release builds, so the remaining cost lands only on cold or edited crates
 
