@@ -126,6 +126,7 @@ run_corpus() {
     report=$scratch/report.md
     daemons=()
     rm -rf "$scratch"
+    mkdir -p "$scratch"
     mkdir -m 700 "$scratch/run"
     corpus "$name"
     cp "$src/$hub" "$scratch/hub.orig"
