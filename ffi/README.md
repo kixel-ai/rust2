@@ -2105,8 +2105,8 @@ consumers, so neither waits on a registry.
   identity as an object, so `String(a) === String(b)` compares text. `structuredClone` and
   `postMessage` drop a private field, so one crosses to a worker as its `String(s)`,
   `s.utf8()`, `c.codePoint`, or `n.value`, made again there. A
-  type's `toString` and `debug` return a string, as every binding's do. Bytes are a
-  `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
+  type's `toString` and `debug` return a string, as every binding's do. A `bytes::Bytes`
+  is a `std.Bytes`, a byte vector inside a value a `Uint8Array`, a `Vec` of numbers the
   typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
   `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
   than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`
@@ -2128,9 +2128,11 @@ consumers, so neither waits on a registry.
   Text Rust returns is copied out, and its buffer freed at once, so no view outlives a
   growth of memory, which detaches it; what Rust lends a closure or trait is copied before
   any call it makes can grow memory.
-- **Bytes** a call returns, its own result or inside an `Option`, `std.Result`, or `std.Call`,
-  are a `std.Bytes`, `@rust2/std`'s: `length`, `at(i)`, iteration, and `slice()`,
-  which copies them into the idiomatic `Uint8Array`. Past 64 bytes it lends Rust's buffer
+- **Bytes** cross as `@rust2/std`'s `std.Bytes` in every position, including a record field,
+  enum payload, list item, or `Option<Bytes>`. A directly returned byte vector or slice
+  also uses this type. Read it with `length`, `at(i)`, iteration, or `slice()`, which copies
+  into a `Uint8Array`. Make a field with `std.bytes(data)`, which copies a `Uint8Array`.
+  A direct byte argument also accepts a `Uint8Array`. Past 64 bytes a return lends Rust's buffer
   in place, read through memory as it is at each read, so a growth detaches nothing a
   caller holds; up to 64 it holds a copy, since an engine keeps a typed array that short
   in its own heap, which costs less than a lend. Disposing it, as `using` does, frees Rust's
@@ -2143,9 +2145,12 @@ consumers, so neither waits on a registry.
   than a third, even a slice keeping a larger buffer whole. Held lent bytes therefore
   turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, a `std.Bytes` crosses
   in place for one that reads it, as a second owner of Rust's buffer for one that takes a
-  `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone. Bytes
-  inside another value, such as a record's field or a list's item, are copied into a
-  `Uint8Array`, since only a caller holding them alone disposes them. No view of Rust's buffer reaches a caller, as a `Uint8Array` over memory
+  `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone.
+  A record needs no disposal of its own. Spreading a record shares the same `std.Bytes`,
+  so disposing the field through either record closes both views. Use `field.clone()`
+  for an independently disposable owner of the same bytes. Rust shares lent fields on
+  the way back too, including in a batch of frames. Bytes lent to a JavaScript callback
+  for one call are copied. No view of Rust's buffer reaches a caller, as a `Uint8Array` over memory
   would: it detaches once memory grows, writes what Rust's other owners of the bytes read,
   and through a `subarray` or its `buffer` outlives the buffer it views. On Node 24, a lent
   payload costs 0.2 µs a call at any length, against a copy's 0.5 µs at 100 B, 1.1 µs at

@@ -704,7 +704,8 @@ impl Emitter<'_> {
 			Type::Int(_) | Type::F32 | Type::F64 => "number".to_string(),
 			Type::Char => "std.Char".to_string(),
 			Type::Str | Type::String => "std.Str".to_string(),
-			Type::Slice | Type::Vec | Type::Bytes | Type::Array(_) => "Uint8Array".to_string(),
+			Type::Bytes => "std.Bytes".to_string(),
+			Type::Slice | Type::Vec | Type::Array(_) => "Uint8Array".to_string(),
 			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
 			Type::Duration => "std.Duration".to_string(),
 			Type::SocketAddr(Family::Any) => "std.SocketAddr".to_string(),
@@ -946,6 +947,7 @@ impl Emitter<'_> {
 				Type::Path | Type::PathBuf => format!("rt.pathFrom({})", string(s)),
 				_ => format!("std.str({})", string(s)),
 			},
+			Kind::Bytes(b) if *unref(&e.ty).base() == Type::Bytes => format!("std.bytes({})", bytes(b)),
 			Kind::Bytes(b) => bytes(b),
 			Kind::Duration(secs, nanos) => {
 				let secs = int(Num::new(i128::from(*secs)), &Type::Int(Int::U64), self.p64);
@@ -1077,6 +1079,7 @@ impl Emitter<'_> {
 						let module = self.module(ty);
 						format!("{module}.{}({v})", self.t.member(LANGUAGE, ty, "Clone"))
 					}
+					Type::Bytes => format!("{v}.clone()"),
 					ty @ Type::List(..) if block(ty).is_some() => format!("{v}.slice()"),
 					ty @ Type::List(..) if let Some(class) = native(ty, self.p64) => format!("new {class}({v})"),
 					Type::List(..) => format!("[...{v}]"),
