@@ -339,6 +339,8 @@ struct Api {
 	/// Each function taking a future of a concrete output over futures of that output, run
 	/// natively, which each binding's `outputs` case prints too.
 	outputs: String,
+	/// Nested byte owners passed back through the TypeScript bindings.
+	byte_fields: String,
 	/// The borrows `_ref` functions return, used through others, run natively, which C's
 	/// `refs` case prints too.
 	refs: String,
@@ -526,6 +528,7 @@ fn api() -> &'static Api {
 			transcript: example("transcript"),
 			payloads: example("payloads"),
 			outputs: example("outputs"),
+			byte_fields: example("byte_fields"),
 			refs: example("refs"),
 		}
 	})
@@ -3958,6 +3961,13 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 	for &case in cases {
 		let run = ran(Some(case));
 		assert!(run.ok, "{runtime}'s {case} failed:\n{}{}", run.stdout, run.stderr);
+		if case == "bytes" {
+			assert_eq!(
+				run.stdout,
+				api().byte_fields,
+				"{runtime}'s byte fields differ from native Rust's"
+			);
+		}
 	}
 	let payloads = ran(Some("payloads"));
 	assert!(payloads.ok, "{runtime}'s payloads failed:\n{}", payloads.stderr);
@@ -4533,7 +4543,14 @@ fn api_node() {
 			"{runtime}'s outputs differ from the native ones"
 		);
 		for case in NODE_CASES {
-			ran(case, &[case], true);
+			let output = ran(case, &[case], true);
+			if case == "bytes" {
+				assert_eq!(
+					crate::printed(&output),
+					api().byte_fields,
+					"{runtime}'s byte fields differ from native Rust's"
+				);
+			}
 		}
 		for (case, message) in WEB_BROKEN {
 			let run = Ran::from(ran(case, &[case], false));

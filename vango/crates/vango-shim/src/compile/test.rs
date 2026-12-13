@@ -39,6 +39,61 @@ fn cpu_time_leaves_out_earlier_children() {
 	);
 }
 
+#[cfg(unix)]
+#[test]
+fn only_direct_probes_are_reused() {
+	use std::os::unix::fs::PermissionsExt;
+	let dir = tempfile::tempdir().unwrap();
+	let mut state = State::at(dir.path().join("state")).unwrap();
+	let root = dir.path().join("toolchain");
+	fs::create_dir_all(root.join("bin")).unwrap();
+	let log = dir.path().join("log");
+	let direct = root.join("bin/rustc");
+	let proxy = dir.path().join("rustc");
+	for path in [&direct, &proxy] {
+		fs::write(
+			path,
+			format!(
+				"#!/bin/sh\necho called >> '{}'\necho '{}'\necho host\n",
+				log.display(),
+				root.display()
+			),
+		)
+		.unwrap();
+		fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+	}
+	state.settle();
+	for path in [&direct, &direct, &proxy, &proxy] {
+		assert_eq!(toolchain(&state, path).unwrap(), (root.clone(), "host".to_owned()));
+	}
+	assert_eq!(fs::read_to_string(log).unwrap().lines().count(), 3);
+}
+
+#[test]
+fn library_key_tracks_driver_and_target_changes() {
+	let dir = tempfile::tempdir().unwrap();
+	let mut state = State::at(dir.path().join("state")).unwrap();
+	let lib = dir.path().join("lib");
+	let target = lib.join("target");
+	fs::create_dir_all(&target).unwrap();
+	let driver = lib.join("librustc_driver.so");
+	let std = target.join("libstd.rlib");
+	fs::write(&driver, "one").unwrap();
+	fs::write(&std, "std").unwrap();
+	state.settle();
+	let key = || library_identity(&state, lib.clone(), target.clone(), b"rustc").unwrap();
+	let initial = key();
+	assert_eq!(key(), initial);
+	fs::write(&driver, "updated").unwrap();
+	let updated = key();
+	assert_ne!(initial, updated);
+	fs::write(&std, "changed").unwrap();
+	let changed = key();
+	assert_ne!(updated, changed);
+	fs::write(target.join("libcore.rlib"), "core").unwrap();
+	assert_ne!(changed, key());
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn artifact_notices_translate_before_eof_even_across_reads() {

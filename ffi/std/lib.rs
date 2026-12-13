@@ -52,6 +52,11 @@ pub use refs::{BytesRef, OWNED_MUT, Ref, Roots, StrRef, Use};
 pub fn derived() -> usize {
 	refs::made()
 }
+
+/// Hold the lender nodes' shared pool for good, as a thread ended holding it would, and count
+/// the nodes it holds.
+#[cfg(test)]
+pub use lend::{jam as jam_nodes, pooled};
 #[cfg(feature = "node")]
 pub mod node;
 #[cfg(feature = "node")]
@@ -626,19 +631,23 @@ impl Buf {
 		}
 	}
 
-	/// The bytes a caller passed in: taken without a copy where `take` and it has an
-	/// owner, else copied, leaving the caller's buffer as it was.
+	/// Take an owned buffer or share its range when the caller keeps it. Copy a view.
 	///
 	/// # Safety
-	/// As [`Self::bytes`], and an owner, where `take`, came from some library's
-	/// [`Self::owned`] and is freed by nothing else.
+	/// As [`Self::bytes`]. Any non-null owner other than [`Self::text`]'s marker came
+	/// from a library's [`Self::owned`] and is live for the call. With `take`, nothing
+	/// else frees that owner.
 	pub unsafe fn bytes_in(self, what: &str, take: bool) -> bytes::Bytes {
-		match take && self.has_owner() {
-			// SAFETY: the caller's contract.
-			true => unsafe { self.take(what) },
-			// SAFETY: the caller's contract.
-			false => bytes::Bytes::copy_from_slice(unsafe { self.bytes(what) }),
+		if !self.has_owner() {
+			// SAFETY: the caller lends readable bytes for the call.
+			return bytes::Bytes::copy_from_slice(unsafe { self.bytes(what) });
 		}
+		if take {
+			// SAFETY: the caller transfers this owner.
+			return unsafe { self.take(what) };
+		}
+		// SAFETY: the caller keeps the owner live through this read.
+		self.range(unsafe { self.shared(what) }, what)
 	}
 
 	/// As [`Self::bytes_in`], as a `Vec`, which reuses an owner's allocation it alone holds.
@@ -746,6 +755,11 @@ impl Buf {
 				})
 			}
 		};
+		self.range(bytes, what)
+	}
+
+	/// The caller may have narrowed the buffer while its owner still spans all the bytes.
+	fn range(self, bytes: bytes::Bytes, what: &str) -> bytes::Bytes {
 		let start = (self.ptr as usize).wrapping_sub(bytes.as_ptr() as usize);
 		match self.len {
 			0 => bytes::Bytes::new(),
@@ -1695,6 +1709,36 @@ impl IdSlot {
 	pub(crate) fn exited(&self) -> bool {
 		self.exited.load(Ordering::Acquire)
 	}
+}
+
+/// Whether the process is exiting on Windows, whose `ExitProcess` ends every other thread,
+/// wherever it was, before running the exiting thread's thread-local destructors: a lock one
+/// of those threads held stays held, so that teardown takes none. Not as a library unloads,
+/// nor as a thread exits alone, whose teardown cleans up as ever.
+#[cfg(windows)]
+fn exiting() -> bool {
+	// raw-dylib, so a static library of the export names no system library std's do not.
+	// x86 imports it by its bare name, as ntdll exports it, not stdcall's decorated one.
+	#[cfg_attr(not(target_arch = "x86"), link(name = "ntdll", kind = "raw-dylib"))]
+	#[cfg_attr(
+		target_arch = "x86",
+		link(name = "ntdll", kind = "raw-dylib", import_name_type = "undecorated")
+	)]
+	unsafe extern "system" {
+		/// True once `ExitProcess` began the loader's shutdown, as a `DLL_PROCESS_DETACH`
+		/// whose reserved argument is not null says.
+		fn RtlDllShutdownInProgress() -> u8;
+	}
+	// SAFETY: it takes nothing, and only reads the loader's state.
+	unsafe { RtlDllShutdownInProgress() != 0 }
+}
+
+/// Whether the process is exiting where its other threads may have ended holding a lock:
+/// never here, where no exit ends a thread before another's teardown.
+#[cfg(not(windows))]
+#[inline(always)]
+const fn exiting() -> bool {
+	false
 }
 
 /// Mark this thread exited, if it took an id, as its record's teardown ends.

@@ -206,6 +206,11 @@ pub fn thread() -> usize {
 /// The runtime's mark of this thread's exit, which no model here reads.
 pub fn exit_thread() {}
 
+/// Whether the process is exiting, as `std/lib.rs`'s off Windows: no model here exits.
+pub fn exiting() -> bool {
+	false
+}
+
 /// A [`thread`] id no thread holds, as `std/lib.rs`'s: the address of this, on its stack.
 #[derive(Default)]
 pub struct Stand(u16);

@@ -139,6 +139,7 @@ export declare function i128Words(v: i128): [number, number, number, number];
 export interface Lender {
     at(lent: unknown, b: Bytes, i: number): number;
     slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+    clone(lent: unknown, b: Bytes): Bytes;
     free(lent: unknown, b: Bytes): void;
 }
 export declare class Bytes {
@@ -147,9 +148,11 @@ export declare class Bytes {
     get length(): number;
     at(index: number): number | undefined;
     slice(start?: number, end?: number): Uint8Array<ArrayBuffer>;
+    clone(): Bytes;
     [Symbol.iterator](): IterableIterator<number>;
     [Symbol.dispose](): void;
 }
+export declare function bytes(data: Uint8Array): Bytes;
 export declare function bytesFromLender(lender: Lender, lent: unknown, length: number): Bytes;
 export declare function bytesFromCopy(copy: Uint8Array): Bytes;
 export declare function bytesArg(b: Bytes, lender: Lender, hold: boolean): unknown;

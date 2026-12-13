@@ -180,6 +180,29 @@ fn takes_another_librarys_buffer_without_a_copy_and_frees_it_through_its_owner()
 }
 
 #[test]
+fn reading_an_owned_slice_shares_only_its_range() {
+	let _serial = serial();
+	for whole in [
+		rt::Buf::owned(bytes::Bytes::from_static(b"0123456789")),
+		other(b"0123456789"),
+	] {
+		let slice = rt::Buf {
+			ptr: whole.ptr.wrapping_add(2),
+			len: 5,
+			..whole
+		};
+		// SAFETY: the owner lives through the read and its first five bytes after offset two are readable.
+		let bytes = unsafe { slice.bytes_in("test", false) };
+		assert_eq!(bytes.as_ptr(), slice.ptr);
+		// SAFETY: the read left the original owner ours.
+		unsafe { whole.free() };
+		assert_eq!(&bytes[..], b"23456");
+	}
+	assert_eq!(SHARES.load(Ordering::SeqCst), 1);
+	assert_eq!(FREES.load(Ordering::SeqCst), 2);
+}
+
+#[test]
 fn a_slice_of_another_librarys_buffer_keeps_its_range() {
 	let _serial = serial();
 	let whole = other(b"0123456789");
