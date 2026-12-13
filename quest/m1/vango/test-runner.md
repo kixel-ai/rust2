@@ -25,5 +25,5 @@ Decided 2026-12-13 (maintainer, /quest-run): Use each launch entry's mount metad
 ## Related
 
 - [Linux Landlock sandbox, deterministic preload, and foreign runners in vango test](/quest/m1/vango/test-sandbox-and-preload.md) - completes `swole test` retirement
-- [Measure optimized non-release library test overlays in vango](/quest/m3/vango-dedup-lib-test.md) - runs overlay test targets through this launch table
+- [Measure optimized non-release library test overlays in vango](/quest/m3/vango-dedup-lib-test.md) - measures widening the library test overlay whose targets this runner launches
 - [Per-test affected selection in vango test](/quest/m3/vango-affected-tests.md) - filters inner-loop test runs over this runner
