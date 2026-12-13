@@ -33,7 +33,8 @@ pub(crate) mod hub;
 
 /// Store work slots, shared by every role in arrival order.
 const SLOTS: usize = 8;
-const CONNECTIONS_PER_SOCKET: usize = 32;
+/// Requests each socket serves at once. A client that keeps more open waits for one to finish.
+pub const CONNECTIONS_PER_SOCKET: usize = 32;
 const CLAIMS_PER_SOCKET: usize = 256;
 /// Buffer permits per socket. A request over `SMALL`, a lookup, an input set, or an output read takes one
 /// before the daemon reads or fetches its data, which is at most about two copies of a 1 MiB message, and
@@ -680,14 +681,22 @@ impl Server {
 
 	/// Fetch a local miss from the remote into the store, returning whether it is now cached. Any remote
 	/// failure is a miss.
+	///
+	/// A fetch waits for a restore slot in arrival order however long the remote keeps them busy, so a
+	/// daemon shared by several builds restores everything its remote holds rather than answering the
+	/// overflow as misses that each compile locally.
 	async fn import(&self, scope: Scope, key: Digest) -> bool {
 		let Some(link) = &self.link else { return false };
 		if !matches!(link.gate(), Gate::Open) {
 			return false;
 		}
-		let Ok(Ok(_restore)) = timeout(QUEUE, link.restores.clone().acquire_owned()).await else {
+		let Ok(_restore) = link.restores.clone().acquire_owned().await else {
 			return false;
 		};
+		// The breaker may have tripped while this fetch queued.
+		if !matches!(link.gate(), Gate::Open) {
+			return false;
+		}
 		let fetched = match link.remote.get_action(scope.namespace, key).await {
 			Ok(Some(hit)) => {
 				let fetched = self.fetch(link, scope, &hit).await;
