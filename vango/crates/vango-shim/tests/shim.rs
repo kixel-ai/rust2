@@ -179,7 +179,7 @@ impl Fixture {
 		let cargo = bin.join(format!("cargo{}", env::consts::EXE_SUFFIX));
 		if !cargo.exists() {
 			fs::create_dir_all(&bin).unwrap();
-			fs::copy(SHIM, &cargo).unwrap();
+			install(SHIM, &cargo);
 		}
 		let real = PathBuf::from(env::var("CARGO").unwrap());
 		#[cfg(windows)]
@@ -228,6 +228,33 @@ impl Fixture {
 fn write(path: &Path, text: &str) {
 	fs::create_dir_all(path.parent().unwrap()).unwrap();
 	fs::write(path, text).unwrap();
+}
+
+/// Writes an executable script from a child process. Another test's thread may fork while this one holds
+/// a file open for writing, and the child keeps that descriptor until it execs, so running the file
+/// meanwhile fails with `ETXTBSY`; a descriptor opened in the child never reaches a fork of this process.
+#[cfg(unix)]
+fn script(path: &Path, text: &str) {
+	fs::create_dir_all(path.parent().unwrap()).unwrap();
+	let mut command = Command::new("sh");
+	command
+		.args(["-c", "printf %s \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", text])
+		.arg(path);
+	run(command);
+}
+
+/// Copies an executable from a child process, for the reason `script` does.
+#[cfg(unix)]
+fn install(from: &str, to: &Path) {
+	let mut command = Command::new("cp");
+	command.arg(from).arg(to);
+	run(command);
+}
+
+/// Windows has no `ETXTBSY`: a running image is locked, and a file open for writing is never inherited.
+#[cfg(windows)]
+fn install(from: &str, to: &Path) {
+	fs::copy(from, to).unwrap();
 }
 
 fn run(command: impl std::borrow::BorrowMut<Command>) -> Output {
@@ -528,15 +555,10 @@ fn other_workspace_wrappers_run_uncached() {
 	let ws = fixture.workspace("wrapped");
 	let log = fixture.path("wrapper.log");
 	let wrapper = fixture.path("wrapper.sh");
-	write(
+	script(
 		&wrapper,
 		&format!("#!/bin/sh\necho \"$*\" >> {}\nexec \"$@\"\n", log.display()),
 	);
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
-	}
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("RUSTC_WORKSPACE_WRAPPER", &wrapper);
@@ -689,12 +711,7 @@ fn another_linker_on_path_misses() {
 	// Another `cc` ahead on PATH, while the first stays installed.
 	let bin = fixture.path("other-cc");
 	let cc = String::from_utf8(run(Command::new("sh").args(["-c", "command -v cc"])).stdout).unwrap();
-	write(&bin.join("cc"), &format!("#!/bin/sh\nexec {} \"$@\"\n", cc.trim()));
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		fs::set_permissions(bin.join("cc"), fs::Permissions::from_mode(0o755)).unwrap();
-	}
+	script(&bin.join("cc"), &format!("#!/bin/sh\nexec {} \"$@\"\n", cc.trim()));
 	fixture.cargo(&ws, &["clean"]);
 	let path = env::join_paths(std::iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap()))).unwrap();
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
@@ -1045,15 +1062,10 @@ fn out_dir(ws: &Path, package: &str) -> Vec<(String, Vec<u8>)> {
 fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
 	let log = fixture.path("cc.log");
 	let logcc = fixture.path("bin/logcc");
-	write(
+	script(
 		&logcc,
 		&format!("#!/bin/sh\necho \"$*\" >> {}\nexec cc \"$@\"\n", log.display()),
 	);
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		fs::set_permissions(&logcc, fs::Permissions::from_mode(0o755)).unwrap();
-	}
 	let compiles =
 		move || fs::read_to_string(&log).map_or(0, |log| log.lines().filter(|line| line.contains(" -c ")).count());
 	(logcc, compiles)
@@ -1500,6 +1512,42 @@ fn printing_link_args_still_builds() {
 		assert_eq!(record["bypassed"], 1);
 		assert_eq!(record["incomplete"], true);
 	}
+}
+
+#[cfg(unix)]
+#[test]
+fn executables_run_while_other_threads_fork() {
+	use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+	/// Stops the forking threads even when the checks below panic, which would otherwise hang the scope.
+	struct Stop<'a>(&'a AtomicBool);
+	impl Drop for Stop<'_> {
+		fn drop(&mut self) {
+			self.0.store(true, Relaxed);
+		}
+	}
+
+	let dir = TempDir::new().unwrap();
+	let stop = AtomicBool::new(false);
+	thread::scope(|scope| {
+		for _ in 0..4 {
+			scope.spawn(|| {
+				while !stop.load(Relaxed) {
+					Command::new("true").status().unwrap();
+				}
+			});
+		}
+		let _stop = Stop(&stop);
+		for index in 0..40 {
+			let copy = dir.path().join(format!("shim{index}"));
+			install(SHIM, &copy);
+			// Spawning is what fails with `ETXTBSY`; the shim's own exit status is not under test.
+			Command::new(&copy).output().unwrap();
+			let echo = dir.path().join(format!("echo{index}"));
+			script(&echo, "#!/bin/sh\n");
+			Command::new(&echo).output().unwrap();
+		}
+	});
 }
 
 #[cfg(target_os = "linux")]
