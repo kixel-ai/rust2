@@ -200,7 +200,11 @@ serde={version="1",features=["derive"]}
 	fs::write(
 		&src,
 		fixture
-			.replace("enum Input {", "enum Input { B,")
+			.replace(", deny_unknown_fields", "")
+			.replace(
+				"enum Input {",
+				"enum Input { B { id: u64, #[serde(flatten)] rest: std::collections::BTreeMap<String, String> },",
+			)
 			.replace("pub extra: Extra,", "pub extra: Extra, pub unrelated: Option<u64>,"),
 	)
 	.unwrap();

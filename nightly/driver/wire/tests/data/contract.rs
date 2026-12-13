@@ -46,6 +46,12 @@ pub enum Input {
 	A,
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "kind", content = "data", deny_unknown_fields)]
+pub enum StrictInput {
+	A,
+}
+
 #[derive(Serialize)]
 pub enum Output {
 	A,

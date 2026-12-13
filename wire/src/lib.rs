@@ -189,13 +189,33 @@ pub enum Tag {
 	},
 }
 
+impl Tag {
+	fn compatible(&self, new: &Self, direction: Direction) -> bool {
+		match (self, new) {
+			(
+				Self::Adjacent {
+					tag,
+					content,
+					deny_unknown_fields: old,
+				},
+				Self::Adjacent {
+					tag: new_tag,
+					content: new_content,
+					deny_unknown_fields: new,
+				},
+			) => tag == new_tag && content == new_content && (direction == Direction::Output || *old || !new),
+			_ => self == new,
+		}
+	}
+}
+
 impl Shape {
 	/// Structural breaks within one definition. Referenced definitions are compared separately.
 	pub fn changes<'a>(&'a self, new: &'a Self, direction: Direction) -> Vec<Break<'a>> {
 		match (self, new) {
 			(Self::Record(a), Self::Record(b)) => a.changes(b, direction),
 			(Self::Flatten(a, x), Self::Flatten(b, y)) if x == y => a.changes(b, direction),
-			(Self::Enum(t, a), Self::Enum(u, b)) if t == u => a.changes(b, direction, t),
+			(Self::Enum(t, a), Self::Enum(u, b)) if t.compatible(u, direction) => a.changes(b, direction, t),
 			(
 				Self::Tuple {
 					items: a,

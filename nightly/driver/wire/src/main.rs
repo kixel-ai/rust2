@@ -15,7 +15,7 @@ mod lower;
 mod time;
 
 use rust2_driver::{cargo, rustc::Invocation};
-use rust2_wire::{Definition, Direction, Lock};
+use rust2_wire::{Definition, Direction, Lock, Shape};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -184,7 +184,12 @@ fn run(args: &[String]) -> Result<(), Error> {
 					continue;
 				};
 				let site = &sites[&(dir, name.clone())];
-				for (_, key) in diverted[&(dir, name.clone())].difference(&old.shape.flattened_keys(&types)?) {
+				for (variant, key) in diverted[&(dir, name.clone())].difference(&old.shape.flattened_keys(&types)?) {
+					if let (Some(variant), Shape::Enum(_, tagged)) = (variant, &old.shape)
+						&& !tagged.variants.contains_key(*variant)
+					{
+						continue;
+					}
 					breaks.push(format!("{site}: {name} {dir:?} key {key} shadows flattened data"));
 				}
 				if old.parameters != new.parameters {
