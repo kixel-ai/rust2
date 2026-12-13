@@ -333,8 +333,13 @@ impl Inputs<'_> {
 			}
 			previous = arg;
 		}
-		hasher.update(&(self.env.len() as u64).to_le_bytes());
-		for (name, value) in self.env {
+		// Like Cargo, give scripts their parallelism without making it a freshness input.
+		let env = self
+			.env
+			.iter()
+			.filter(|(name, _)| kind != "build-script" || *name != "NUM_JOBS");
+		hasher.update(&(env.clone().count() as u64).to_le_bytes());
+		for (name, value) in env {
 			field(&mut hasher, name.as_bytes());
 			if matches!(
 				name.as_str(),

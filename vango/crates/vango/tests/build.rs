@@ -202,6 +202,44 @@ fn builds_like_cargo_and_reuses_results() {
 }
 
 #[test]
+fn job_count_does_not_invalidate_build_scripts() {
+	let harness = Harness::new();
+	fs::write(
+		harness.root.join("sys/build.rs"),
+		r#"fn main() {
+	println!("cargo::rerun-if-env-changed=APP_GREETING");
+	let jobs = std::env::var("NUM_JOBS").unwrap();
+	let greeting = std::env::var("APP_GREETING").unwrap();
+	std::fs::write("observed", format!("{greeting} {jobs}")).unwrap();
+}"#,
+	)
+	.unwrap();
+	fs::write(harness.root.join("sys/src/lib.rs"), "").unwrap();
+	let observed = harness.root.join("sys/observed");
+	let build = |command: &mut Command, greeting: &str, expected: &str| {
+		let output = command.env("APP_GREETING", greeting).output().unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		assert_eq!(fs::read_to_string(&observed).unwrap(), expected, "{command:?}");
+		output
+	};
+	let one = ["build", "-p", "sys", "-j1"];
+	let two = ["build", "-p", "sys", "-j2"];
+	let cargo = |args: &[&str]| {
+		let mut command = fixture::cargo();
+		command.current_dir(&harness.root).args(args);
+		command
+	};
+	build(&mut cargo(&one), "hello", "hello 1");
+	build(&mut cargo(&two), "hello", "hello 1");
+	build(&mut cargo(&two), "hi", "hi 2");
+
+	build(&mut harness.command(&one), "hello", "hello 1");
+	let fresh = build(&mut harness.command(&two), "hello", "hello 1");
+	assert_eq!(Harness::counts(&fresh), (3, 0, 0));
+	build(&mut harness.command(&two), "hi", "hi 2");
+}
+
+#[test]
 fn build_script_inputs_key_the_cache() {
 	let harness = Harness::new();
 	let (_, _, ran) = Harness::counts(&harness.vango(&["build", "-p", "app"]));
