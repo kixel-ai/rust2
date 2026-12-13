@@ -1,7 +1,8 @@
+#![cfg(unix)]
+
 use super::*;
 
 /// The CPU time every child this process waited for spent.
-#[cfg(unix)]
 fn children_cpu() -> Duration {
 	let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
 	// SAFETY: getrusage writes a whole rusage into the buffer it is given.
@@ -12,7 +13,6 @@ fn children_cpu() -> Duration {
 	time(usage.ru_utime) + time(usage.ru_stime)
 }
 
-#[cfg(unix)]
 #[test]
 fn cpu_time_leaves_out_earlier_children() {
 	// The shim probes rustc for its sysroot before it compiles, as this does.

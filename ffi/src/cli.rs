@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use rust2_driver::cargo::{Args, Check, Output, Wrap};
 
@@ -933,7 +933,7 @@ fn patch_key(source: &str) -> Result<String, String> {
 /// with the export's own after them, and the rustc cargo resolved. One target a run, as cargo
 /// names it to rustc, which may not be as the export names it, such as a relative path.
 fn on_target(manifest: &Path, target: &str, picks: &Picks<'_>) -> Result<(Vec<u8>, rust2_extract::Recorded), String> {
-	let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
+	let exe = rust2_driver::launch::exe().map_err(|err| format!("finding this executable: {err}"))?;
 	let record = private_dir("record")?;
 	let env = [
 		("RUSTC_WORKSPACE_WRAPPER", exe.as_os_str()),
@@ -966,10 +966,8 @@ fn run_cargo(
 	env: &[(&str, &std::ffi::OsStr)],
 	picks: &Picks<'_>,
 ) -> Result<Vec<u8>, String> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+	let output = rust2_driver::cargo::command()
 		.current_dir(picks.dir)
-		.env_remove("RUSTC_WORKSPACE_WRAPPER")
-		.env_remove("CARGO_BUILD_WARNINGS")
 		.envs(env.iter().copied())
 		.args(subcommand)
 		.arg("--manifest-path")
