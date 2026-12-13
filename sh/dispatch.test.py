@@ -669,9 +669,9 @@ class LaneTests(unittest.TestCase):
         # The driver's lane needs a command this host lacks, and would fail if it ran.
         script = self.repo / "sh/dispatch.sh"
         text = script.read_text()
-        lane = "test_driver() { stable_test -p rust2-wire; just driver test; }\n"
+        lane = "test_driver() {"
         self.assertIn(lane, text)
-        script.write_text(text.replace(lane, "needs test_driver rust2-no-such-command\ntest_driver() { exit 1; }\n"), newline="\n")
+        script.write_text(text.replace(lane, "needs test_driver rust2-no-such-command\ntest_driver() { exit 1; "), newline="\n")
         result = self.dispatch("test", "--only=driver")
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertNotIn("==> test", result.stderr)
@@ -683,9 +683,9 @@ class LaneTests(unittest.TestCase):
         # The driver's lane needs a variable naming a fetched path, and would fail if it ran.
         script = self.repo / "sh/dispatch.sh"
         text = script.read_text()
-        lane = "test_driver() { stable_test -p rust2-wire; just driver test; }\n"
+        lane = "test_driver() {"
         self.assertIn(lane, text)
-        script.write_text(text.replace(lane, "needs test_driver env=RUST2_FETCHED\ntest_driver() { exit 4; }\n"), newline="\n")
+        script.write_text(text.replace(lane, "needs test_driver env=RUST2_FETCHED\ntest_driver() { exit 4; "), newline="\n")
         for value, status, refusals in (
             (None, 3, ["==> refused test driver: needs $RUST2_FETCHED, which is not set"]),
             ("", 3, ["==> refused test driver: needs $RUST2_FETCHED, which is not set"]),
