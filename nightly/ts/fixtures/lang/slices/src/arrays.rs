@@ -635,3 +635,46 @@ pub fn converted(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	out.push(u8::from(std::ptr::eq(cells, same)));
 	out.extend(wide.get().iter().flat_map(|w| w.to_le_bytes()));
 }
+
+/// Arrays `try_into` and `try_from` copy out of a slice, of bytes and of wide integers,
+/// shared and mutable: each its own, which a write leaves the slice unchanged by, and an
+/// error on any other length; and the arrays of `chunks_exact`, each unwrapped.
+pub fn copied(kind: u8, data: &[u8], out: &mut Vec<u8>) {
+	let at = usize::from(kind % 3);
+	let end = data.len().min(at + 4);
+	let part = &data[at.min(end)..end];
+	let quad: Result<[u8; 4], _> = part.try_into();
+	match quad {
+		Ok(mut quad) => {
+			quad[0] ^= 0x5a;
+			out.extend_from_slice(&quad);
+		}
+		Err(e) => out.extend_from_slice(format!("{e} {e:?}").as_bytes()),
+	}
+	out.extend_from_slice(part);
+	let mut buf = data.to_vec();
+	if let Ok(mut pair) = <[u8; 2]>::try_from(&mut buf[..data.len().min(2)]) {
+		pair.swap(0, 1);
+		out.extend_from_slice(&pair);
+	}
+	out.extend_from_slice(&buf);
+	let mut wide: Vec<u32> = data.iter().map(|&d| u32::from(d) << 20 | u32::from(kind)).collect();
+	let len = wide.len();
+	match <[u32; 3]>::try_from(&wide[len.min(at)..]) {
+		Ok(mut three) => {
+			three[2] = three[0].wrapping_add(three[1]);
+			out.extend(three.iter().flat_map(|w| w.to_le_bytes()));
+		}
+		Err(e) => out.extend_from_slice(e.to_string().as_bytes()),
+	}
+	let taken: Result<[u32; 2], _> = (&mut wide[..len.min(2)]).try_into();
+	if let Ok(mut two) = taken {
+		two[0] = 7;
+		out.extend(two.iter().flat_map(|w| w.to_le_bytes()));
+	}
+	out.extend(wide.iter().flat_map(|w| w.to_le_bytes()));
+	let words: Vec<[u8; 4]> = data.chunks_exact(4).map(|c| c.try_into().unwrap()).collect();
+	out.extend(words.iter().map(|w| u32::from_le_bytes(*w)).flat_map(|w| w.rotate_left(8).to_be_bytes()));
+	let wides: Vec<[u32; 2]> = wide.chunks_exact(2).map(|c| c.try_into().unwrap()).collect();
+	out.extend(wides.iter().flatten().flat_map(|w| w.to_be_bytes()));
+}

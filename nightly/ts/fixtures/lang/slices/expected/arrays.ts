@@ -3069,4 +3069,135 @@ export function converted(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 	rs.iterExtendBytes(out, _127, undefined, true);
 }
 
+/**
+ * Arrays `try_into` and `try_from` copy out of a slice, of bytes and of wide integers,
+ * shared and mutable: each its own, which a write leaves the slice unchanged by, and an
+ * error on any other length; and the arrays of `chunks_exact`, each unwrapped.
+ */
+export function copied(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	const _5: rs.u8 = rs.u8Rem(kind, 3);
+	const at: rs.usize = _5 as rs.usize;
+	const _9: rs.usize = rs.usizeAdd(at, 4);
+	const end: rs.usize = rs.min(data.length, _9);
+	const part2 = rs.min(at, end);
+	const part: rs.ByteSlice = rs.byteSliceRange(data, part2, end);
+	const quad: rs.Result<Uint8Array, rs.TryFromSliceError> = rs.sliceTryToArray(part, 4, rs.byteSliceToArray);
+	if (quad.ok) {
+		const quad2: Uint8Array = copy$array_u8(quad.value);
+		quad2[0] = quad2[0] ^ 90;
+		const _21: rs.ByteSlice = rs.byteSliceFrom(quad2);
+		rs.byteVecExtendFromSlice(out, _21);
+	} else {
+		const _23: rs.TryFromSliceError = new rs.TryFromSliceError();
+		const _32: rs.Fmt = (f: rs.Formatter) => rs.fmtTryFromSliceErrorDisplay(_23, f);
+		const args3 = [_32, (f: rs.Formatter) => rs.fmtTryFromSliceErrorDebug(_23, f)];
+		const _27: rs.String = rs.fmtFormat([args3[0], " ", args3[1]]);
+		const _26: rs.String = _27;
+		const _24: rs.ByteSlice = rs.stringAsBytes(_26.v);
+		rs.byteVecExtendFromSlice(out, _24);
+	}
+	rs.byteVecExtendFromSlice(out, part);
+	const buf: rs.ByteVec = rs.byteSliceToByteVec(data);
+	const part3 = rs.min(data.length, 2);
+	const slice = rs.byteVecSlice(buf);
+	const _39: rs.ByteSlice = rs.byteSliceRange(slice, 0, part3);
+	const _38: rs.Result<Uint8Array, rs.TryFromSliceError> = rs.sliceTryToArray(_39, 2, rs.byteSliceToArray);
+	if (_38.ok) {
+		const pair: Uint8Array = copy$array_u8(_38.value);
+		const _47: rs.ByteSlice = rs.byteSliceFrom(pair);
+		rs.byteSliceSwap(_47, 0, 1);
+		const _50: rs.ByteSlice = rs.byteSliceFrom(pair);
+		rs.byteVecExtendFromSlice(out, _50);
+	}
+	const _53: rs.ByteSlice = rs.byteVecSlice(buf);
+	rs.byteVecExtendFromSlice(out, _53);
+	const _57: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _58: (a0: rs.u8) => rs.u32 = (_2: rs.u8): rs.u32 => {
+		const d: rs.u8 = _2;
+		const _4: rs.u32 = ((d as rs.u32) << 20) >>> 0;
+		const _94: rs.u8 = kind;
+		return (_4 | _94 as rs.u32) >>> 0;
+	};
+	const _56: rs.Iter<rs.u32> = rs.iterMap(_57, _58);
+	const wide: rs.Vec<rs.u32> = rs.iterToVec(_56, undefined, 4, true);
+	const len: rs.usize = wide.items.length;
+	const part4 = rs.min(len, at);
+	const slice2 = rs.sliceFrom(wide.items);
+	const _64: rs.Slice<rs.u32> = rs.sliceRange(slice2, part4);
+	const _63: rs.Result<rs.u32[], rs.TryFromSliceError> = rs.sliceTryToArray(_64, 3, rs.sliceToArray);
+	if (_63.ok) {
+		const three: rs.u32[] = copy$array_u32(_63.value);
+		const _71: rs.u32 = three[0];
+		const _74: rs.u32 = three[1];
+		const _70: rs.u32 = rs.u32WrappingAdd(_71, _74);
+		three[2] = _70;
+		const _82: rs.Slice<rs.u32> = rs.sliceFrom(three);
+		const _81: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_82));
+		const _80: rs.Iter<rs.u8> = rs.iterFlatMap(_81, (w: rs.u32): Uint8Array => {
+			const _3: rs.u32 = w;
+			return rs.u32ToBeBytes(_3).reverse();
+		}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
+		rs.iterExtendBytes(out, _80, undefined, true);
+	} else {
+		const _84: rs.TryFromSliceError = new rs.TryFromSliceError();
+		const _87: rs.String = rs.fmtToString((f: rs.Formatter) => rs.fmtTryFromSliceErrorDisplay(_84, f));
+		const _85: rs.ByteSlice = rs.stringAsBytes(_87.v);
+		rs.byteVecExtendFromSlice(out, _85);
+	}
+	const part5 = rs.min(len, 2);
+	const slice3 = rs.sliceFrom(wide.items);
+	const _90: rs.Slice<rs.u32> = rs.sliceRange(slice3, 0, part5);
+	const taken: rs.Result<rs.u32[], rs.TryFromSliceError> = rs.sliceTryToArray(_90, 2, rs.sliceToArray);
+	if (taken.ok) {
+		const two: rs.u32[] = copy$array_u32(taken.value);
+		two[0] = 7;
+		const _101: rs.Slice<rs.u32> = rs.sliceFrom(two);
+		const _100: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_101));
+		const _99: rs.Iter<rs.u8> = rs.iterFlatMap(_100, (w2: rs.u32): Uint8Array => {
+			const _36: rs.u32 = w2;
+			return rs.u32ToBeBytes(_36).reverse();
+		}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
+		rs.iterExtendBytes(out, _99, undefined, true);
+	}
+	const _106: rs.Slice<rs.u32> = rs.sliceFrom(wide.items);
+	const _105: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_106));
+	const _104: rs.Iter<rs.u8> = rs.iterFlatMap(_105, (w3: rs.u32): Uint8Array => {
+		const _37: rs.u32 = w3;
+		return rs.u32ToBeBytes(_37).reverse();
+	}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
+	rs.iterExtendBytes(out, _104, undefined, true);
+	const _110: rs.Iter<rs.ByteSlice> = rs.byteSliceChunksExact(data, 4);
+	const _109: rs.Iter<Uint8Array> = rs.iterMap(_110, (c: rs.ByteSlice): Uint8Array => {
+		const _310: rs.Result<Uint8Array, rs.TryFromSliceError> = rs.sliceTryToArray(c, 4, rs.byteSliceToArray);
+		return rs.resultUnwrap(_310, rs.fmtTryFromSliceErrorDebug);
+	});
+	const words: rs.Vec<Uint8Array> = rs.iterToVec(_109, undefined, 4, true);
+	const _115: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(words.items, rs.byteSliceFrom);
+	const _114: rs.Iter<rs.ByteSlice> = rs.arraySliceIter(_115);
+	const _113: rs.Iter<rs.u32> = rs.iterMap(_114, (w4: rs.ByteSlice): rs.u32 => {
+		const _311: Uint8Array = rs.byteSliceToArray(w4);
+		return rs.u32FromBeBytes(_311.slice().reverse());
+	});
+	const _112: rs.Iter<rs.u8> = rs.iterFlatMap(_113, (w5: rs.u32): Uint8Array => {
+		const _312: rs.u32 = rs.intRotateLeft(w5, 8, 32, false);
+		return rs.u32ToBeBytes(_312);
+	}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
+	rs.iterExtendBytes(out, _112, undefined, true);
+	const _120: rs.Slice<rs.u32> = rs.sliceFrom(wide.items);
+	const _119: rs.Iter<rs.Slice<rs.u32>> = rs.sliceChunksExact(_120, 2);
+	const _118: rs.Iter<rs.u32[]> = rs.iterMap(_119, (c2: rs.Slice<rs.u32>): rs.u32[] => {
+		const _313: rs.Result<rs.u32[], rs.TryFromSliceError> = rs.sliceTryToArray(c2, 2, rs.sliceToArray);
+		return rs.resultUnwrap(_313, rs.fmtTryFromSliceErrorDebug);
+	});
+	const wides: rs.Vec<rs.u32[]> = rs.iterToVec(_118, undefined, 8, true);
+	const _126: rs.ArraySlice<rs.Slice<rs.u32>> = rs.arraySliceFrom(wides.items, rs.sliceFrom);
+	const _125: rs.Iter<rs.Slice<rs.u32>> = rs.arraySliceIter(_126);
+	const _124: rs.Iter<rs.u32> = rs.iterFlatten(_125, (value: rs.Slice<rs.u32>) => rs.iterSlice(rs.sliceItems(value)), true, 2);
+	const _123: rs.Iter<rs.u8> = rs.iterFlatMap(_124, (w6: rs.u32): Uint8Array => {
+		const _314: rs.u32 = w6;
+		return rs.u32ToBeBytes(_314);
+	}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
+	rs.iterExtendBytes(out, _123, undefined, true);
+}
+
 //# sourceMappingURL=arrays.ts.map
