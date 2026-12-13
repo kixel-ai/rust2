@@ -85,6 +85,8 @@ done < <(git -C "$root" ls-files -z)
 # Usage: build <label> <worktree> <wrapper>
 build() {
     # Cargo's own environment, as an outer cargo or cache shim set it, would change what it builds.
+    # Incremental compilation, Cargo's default for these builds, is on even where a user's config turns it
+    # off, since the shim seeds workspace crates' sessions.
     local unset=()
     while IFS= read -r name; do
         unset+=(-u "$name")
@@ -93,7 +95,7 @@ build() {
     local TIMEFORMAT='%R %U %S'
     # Keep Cargo diagnostics on stderr while capturing only Bash's timing report, which a subshell that
     # execs its last command would not print.
-    { time (join build; env "${unset[@]}" RUSTC_WRAPPER="$3" XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
+    { time (join build; env "${unset[@]}" RUSTC_WRAPPER="$3" CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg" \
         "$cargo" build "${packages[@]}" "${jobs[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml" 2>&3); } 3>&2 2>"$scratch/wall"
     read -r wall user sys <"$scratch/wall"
     echo "$1: wall ${wall}s user ${user}s sys ${sys}s"

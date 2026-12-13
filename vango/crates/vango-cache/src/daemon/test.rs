@@ -8,7 +8,7 @@ use tokio::{
 	time::Instant,
 };
 
-use super::{BUFFERS_PER_SOCKET, CLAIMS_PER_SOCKET, CONNECTIONS_PER_SOCKET, Daemon, SLOTS};
+use super::{BUFFERS_PER_SOCKET, CLAIMS_PER_SOCKET, CONNECTIONS_PER_SOCKET, Daemon, SLOTS, UPLOADS_PER_SOCKET};
 use crate::{
 	ActionResult, Artifact, Claim, Client, CommitOutcome, Digest, Endpoint, Error, InputSet, Mode, Namespace,
 	Observation, Output, Payload, Submission,
@@ -441,6 +441,49 @@ async fn parked_claims_leave_the_connection_cap_and_request_pool() {
 			.unwrap();
 		hit.finish(true).await.unwrap();
 	}
+}
+
+#[tokio::test(start_paused = true)]
+async fn streaming_uploads_leave_the_connection_cap() {
+	let fixture = serve(1);
+	let client = &fixture.client(0);
+	let mut uploads = Vec::new();
+	for index in 0..UPLOADS_PER_SOCKET {
+		uploads.push(client.begin(action(&format!("upload {index}"), None)).await.unwrap());
+	}
+	// Accepted uploads that have yet to stream leave every connection to lookups.
+	let lookup = tokio::time::timeout(QUEUE, client.lookup(blake3::hash(b"absent")));
+	assert!(lookup.await.expect("a lookup waits for no upload").unwrap().is_none());
+	assert!(matches!(
+		client.begin(action("one too many", None)).await,
+		Err(Error::Busy)
+	));
+	for upload in uploads {
+		assert_eq!(upload.finish().await.unwrap(), CommitOutcome::Stored);
+	}
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unobserved_invocation_waits_for_no_buffer() {
+	let fixture = serve(1);
+	// Peers that declare full-size messages and trickle their bodies hold every buffer of the socket.
+	let mut flood = JoinSet::new();
+	for _ in 0..BUFFERS_PER_SOCKET {
+		let mut stream = connect(&fixture, 0).await;
+		stream.write_all(&(FRAME as u32).to_le_bytes()).await.unwrap();
+		flood.spawn(async move {
+			while stream.write_all(b" ").await.is_ok() {
+				tokio::time::sleep(IDLE / 2).await;
+			}
+		});
+	}
+	// The paused clock moves only once the daemon has read every header it was sent.
+	tokio::time::sleep(Duration::from_millis(1)).await;
+	let client = fixture.client(0);
+	let started = Instant::now();
+	assert!(client.input_sets(blake3::hash(b"cold")).await.unwrap().is_empty());
+	assert!(started.elapsed() < QUEUE);
+	flood.abort_all();
 }
 
 #[tokio::test]

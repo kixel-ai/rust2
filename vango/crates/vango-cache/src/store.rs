@@ -20,6 +20,8 @@ use crate::{
 mod windows;
 
 const EVICTION_BATCH: u64 = 64;
+/// Log pages after which a checkpoint copies them into the database, SQLite's own default.
+const CHECKPOINT_PAGES: std::ffi::c_int = 1000;
 const MARKER: &str = ".vango-cache-v1";
 /// The staged copy of a commit's validated action record, beside its numbered outputs.
 const RECORD: &str = "record.json";
@@ -136,7 +138,8 @@ impl Store {
 		fs::create_dir(&staging)?;
 		sync_dir(&root)?;
 
-		let db = Connection::open(root.join("index.sqlite"))?;
+		let index = root.join("index.sqlite");
+		let mut db = Connection::open(&index)?;
 		db.execute_batch(
 			"PRAGMA auto_vacuum=INCREMENTAL;
 			 PRAGMA journal_mode=WAL;
@@ -185,6 +188,17 @@ impl Store {
 			 CREATE TABLE IF NOT EXISTS usage (bytes INTEGER NOT NULL);
 			 INSERT INTO usage SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM usage);",
 		)?;
+		// A checkpoint syncs the database to disk, which on a busy host can take a second, so it runs on its
+		// own connection rather than in the commit that fills the log, which holds the index lock that every
+		// lookup waits for. This hook replaces SQLite's own checkpoint after a commit.
+		let checkpoint = checkpointer(&index)?;
+		db.wal_hook(Some(move |_: &mut rusqlite::hooks::Wal, pages| {
+			if pages >= CHECKPOINT_PAGES {
+				// A full channel means a checkpoint is already due.
+				let _ = checkpoint.try_send(());
+			}
+			Ok(())
+		}))?;
 		// A recommit gives an observation a newer tick than its action's, so the clock resumes past both.
 		let clock = db.query_row(
 			"SELECT MAX((SELECT COALESCE(MAX(used), 0) FROM actions), (SELECT COALESCE(MAX(used), 0) FROM observations))",
@@ -598,6 +612,15 @@ impl Store {
 		Ok(Some((lease, record)))
 	}
 
+	/// Whether any input set is recorded for an invocation.
+	pub fn observed(&self, scope: Scope, invocation: Digest) -> Result<bool> {
+		Ok(self.state().db.query_row(
+			"SELECT EXISTS(SELECT 1 FROM observations WHERE scope = ?1 AND invocation = ?2)",
+			params![scope.name(), invocation.as_bytes().as_slice()],
+			|row| row.get(0),
+		)?)
+	}
+
 	/// The newest input set recorded for an invocation before the `before` tick, with its tick and JSON.
 	pub fn next_input_set(
 		&self,
@@ -949,6 +972,23 @@ fn sealed(metadata: &fs::Metadata, size: u64) -> bool {
 	#[cfg(windows)]
 	let mode = metadata.permissions().readonly();
 	metadata.is_file() && mode && metadata.len() == size
+}
+
+/// Start a thread that checkpoints the index's log on its own connection whenever asked, until the
+/// sender is dropped. A passive checkpoint waits for no reader or writer, so commits and lookups go on.
+fn checkpointer(index: &Path) -> Result<std::sync::mpsc::SyncSender<()>> {
+	let db = Connection::open(index)?;
+	let (send, due) = std::sync::mpsc::sync_channel(1);
+	std::thread::Builder::new()
+		.name("vangod-checkpoint".into())
+		.spawn(move || {
+			while due.recv().is_ok() {
+				if let Err(error) = db.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(())) {
+					eprintln!("vangod: checkpointing the cache index: {error}");
+				}
+			}
+		})?;
+	Ok(send)
 }
 
 /// Refuse a cache below a directory another account could rename or replace, since the store opens its
