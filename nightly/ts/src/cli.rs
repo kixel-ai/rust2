@@ -58,7 +58,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	let root = browser::root(&args.manifest, &config.package, &target_dir, &args.cargo)?;
 	let workspace = root.as_ref().map(|root| root.workspace.as_os_str());
 	env.push((config::env::WORKSPACE, workspace.unwrap_or_default()));
-	let mut cargo = profile_args();
+	let mut cargo: Vec<_> = sysroot::profile_args().map(str::to_string).collect();
 	// The profile [`sysroot::PROFILE`] sets, which cargo refuses to combine with one the cargo args
 	// pick.
 	cargo.extend(["--profile".into(), "dev".into()]);
@@ -76,14 +76,6 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		wrap: Wrap::All,
 	}
 	.run()
-}
-
-/// Cargo args that set the profile every crate compiles with, the MIR sysroot's.
-fn profile_args() -> Vec<String> {
-	(sysroot::PROFILE.lines())
-		.filter(|line| !line.is_empty() && !line.starts_with('#'))
-		.flat_map(|line| ["--config".to_string(), line.to_string()])
-		.collect()
 }
 
 /// The directory [`config::env::FLATE`] names, absolute for the wrapper, which cargo runs
