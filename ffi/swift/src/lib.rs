@@ -30,29 +30,34 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
-use crate::ir::{
-	Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Mutability, On, Order, Param, Receiver,
-	Type,
-};
 use rust2_c::abi::{self, Abi, Ty, pascal};
 use rust2_c::doc;
 use rust2_c::header::{camel, indent, strip_nested_refs};
+use rust2_ir::ir::{
+	self, Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Mutability, On, Order, Param,
+	Receiver, Type,
+};
 
-const RUNTIME: &str = include_str!("../runtime/rt.swift");
+/// The Swift runtime source included in each export.
+pub const RUNTIME: &str = include_str!("../runtime/rt.swift");
 
 /// Where a function's body names it before its Swift name is final.
 const HOST: &str = "\u{1}host\u{1}";
 
 /// `std.h`'s clang module, `CRust2Std`, which rust2-std's Swift imports, written beside it.
-pub(crate) const STD_MODULEMAP: &str = include_str!("../runtime/module.modulemap");
+pub const STD_MODULEMAP: &str = include_str!("../runtime/module.modulemap");
 
 /// What the generator writes: the Swift file, the clang module map it imports the C
 /// header through, and the header of atomics that module adds.
-pub(crate) struct Output {
-	pub(crate) names: BTreeMap<String, String>,
-	pub(crate) swift: String,
-	pub(crate) modulemap: String,
-	pub(crate) atomics: String,
+pub struct Output {
+	/// Public names by API lock key.
+	pub names: BTreeMap<String, String>,
+	/// The Swift module source.
+	pub swift: String,
+	/// The Clang module importing the C header.
+	pub modulemap: String,
+	/// The C header of atomics the runtime uses.
+	pub atomics: String,
 }
 
 /// The name of the clang module of the C header: `api` is `ApiFFI`.
@@ -62,7 +67,7 @@ fn module(prefix: &str) -> String {
 
 /// The Swift for `abi`, whose header's contract is `contract`, or the names two items
 /// claim alike.
-pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, String> {
+pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, String> {
 	let mut g = Gen {
 		locked: BTreeMap::new(),
 		abi,
@@ -2211,6 +2216,27 @@ impl<'a> Gen<'a> {
 		params.extend(ps);
 		let call = format!("f_({})", args.join(", "));
 		match (&closure.err, ret, ends.is_empty()) {
+			_ if let Some(output) = self.abi.closure_output(closure) => {
+				params.push("s_".to_string());
+				let set = self.setter(&self.abi.slot_set(&output), ret, "r_");
+				let set = if self.throwing(ret) {
+					format!("try! {{\n{}\n}}()", indent(&set))
+				} else {
+					set
+				};
+				if let Some(fail) = self.abi.slot_fail(&output) {
+					body.push(format!("let r_: {}", self.sw(ret)));
+					body.push(format!(
+						"do {{ r_ = try {call} }} catch {{\n\t{}\n\t{}(s_, Native.owned(\"\\(error)\"))\n\treturn\n}}",
+						ends.join("\n\t"),
+						fail.name
+					));
+				} else {
+					body.push(format!("let r_ = {call}"));
+				}
+				body.extend(ends);
+				body.push(set);
+			}
 			(Some(_), ret, _) => {
 				// A `Void` binding is a warning, which the build makes an error.
 				let mut done = vec![if *ret == Type::Unit {
@@ -3210,20 +3236,21 @@ fn thrown_value(thrown: &Thrown, lifted: &str) -> String {
 const MAX_OPTIONAL: usize = 2;
 
 /// A function or method Swift cannot export.
-pub(crate) struct Refusal<'a> {
-	pub(crate) function: &'a Function,
+pub struct Refusal<'a> {
+	/// The function or method at its original source span.
+	pub function: &'a Function,
 	/// `fn` or `method`.
-	pub(crate) kind: &'static str,
+	pub kind: &'static str,
 	/// What it uses that Swift cannot export, as the census ranks it.
-	pub(crate) construct: &'static str,
+	pub construct: &'static str,
 	/// Why, in full.
-	pub(crate) why: String,
+	pub why: String,
 }
 
 /// Each function or method Swift cannot export, which the driver refuses before any
 /// language is generated: one taking more optional borrowed structs than [`MAX_OPTIONAL`],
 /// or returning an error that holds one, which `Swift.Error` requires be copyable.
-pub(crate) fn refusals<'a>(abi: &Abi<'a>) -> Vec<Refusal<'a>> {
+pub fn refusals<'a>(abi: &Abi<'a>) -> Vec<Refusal<'a>> {
 	let structs = structs(abi);
 	let api = abi.api;
 	let methods = (api.records.iter().flat_map(|r| &r.methods))
@@ -3292,7 +3319,7 @@ fn lent_option(structs: &BTreeSet<usize>, ty: &Type) -> bool {
 
 /// The objects Swift holds as noncopyable structs: each but those `Copy`, and those thrown
 /// as errors, a call's or a future's it takes, which `Swift.Error` requires be copyable.
-pub(crate) fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
+pub fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
 	let api = abi.api;
 	let methods = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
@@ -3663,146 +3690,4 @@ fn conform(protocols: &[&str]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::{RUNTIME, TAKEN, inlinable};
-
-	const STD: &str = include_str!("../runtime/std.swift");
-
-	/// Each member a body may name crosses: functions and computed properties inline,
-	/// internal storage and types are usable from them, and code, protocols, public
-	/// storage, and what the generator marks itself stay as written.
-	#[test]
-	fn inlinable_marks_members() {
-		let swift = "\
-public struct A: ~Copyable {
-	let handle: OpaquePointer?
-	public let name: Swift.String
-	private var count = 0
-	var size: Swift.Int { 1 }
-	public var bytes: Swift.Int {
-		let n = size
-		return n
-	}
-
-	init(raw: OpaquePointer?) {
-		handle = raw
-	}
-
-	deinit {
-		free(handle)
-	}
-
-	@usableFromInline consuming func _end() {
-		discard self
-	}
-
-	/// A call {in braces.
-	nonisolated(nonsending) public func get() async throws -> Swift.Int {
-		let x = { () -> Int in 1 }()
-		return x
-	}
-}
-
-public protocol P: Sendable {
-	func call() -> Swift.Int
-}
-
-enum Native {
-	struct Handle {
-		static let slots: UnsafeMutablePointer<Int> = {
-			let count = 1
-			return .allocate(capacity: count)
-		}()
-	}
-}
-
-public func top() {}
-";
-		let want = "\
-public struct A: ~Copyable {
-	@usableFromInline let handle: OpaquePointer?
-	public let name: Swift.String
-	@usableFromInline var count = 0
-	@inlinable var size: Swift.Int { 1 }
-	@inlinable public var bytes: Swift.Int {
-		let n = size
-		return n
-	}
-
-	@inlinable init(raw: OpaquePointer?) {
-		handle = raw
-	}
-
-	deinit {
-		free(handle)
-	}
-
-	@usableFromInline consuming func _end() {
-		discard self
-	}
-
-	/// A call {in braces.
-	@inlinable nonisolated(nonsending) public func get() async throws -> Swift.Int {
-		let x = { () -> Int in 1 }()
-		return x
-	}
-}
-
-public protocol P: Sendable {
-	func call() -> Swift.Int
-}
-
-@usableFromInline enum Native {
-	@usableFromInline struct Handle {
-		@usableFromInline static let slots: UnsafeMutablePointer<Int> = {
-			let count = 1
-			return .allocate(capacity: count)
-		}()
-	}
-}
-
-@inlinable public func top() {}
-";
-		assert_eq!(inlinable(swift), want);
-	}
-
-	/// rust2-std's Swift is as `inlinable` writes it, so a binding's call into it inlines as
-	/// one into the binding's own runtime does.
-	#[test]
-	fn std_inlinable() {
-		assert!(inlinable(STD) == STD, "std.swift lacks a mark inlinable gives");
-	}
-
-	/// Each type the runtime and rust2-std declare at their top level, and each protocol one
-	/// conforms to, is a name no export may take, as either would clash with or shadow it.
-	#[test]
-	fn runtime_names_taken() {
-		for line in RUNTIME.lines().chain(STD.lines()) {
-			let Some(decl) = [
-				"public struct ",
-				"public final class ",
-				"public enum ",
-				"public protocol ",
-			]
-			.iter()
-			.find_map(|kind| line.strip_prefix(kind)) else {
-				continue;
-			};
-			let decl = decl.trim_end_matches('{').trim();
-			// A generic's parameters, such as `NonZero<T: Swift.FixedWidthInteger>`, name it
-			// no further; the type is its name before them.
-			let decl = match decl.split_once('<') {
-				Some((name, rest)) => name.to_string() + rest.split_once('>').expect("a generic closes").1,
-				None => decl.to_string(),
-			};
-			let (name, conforms) = decl.split_once(':').unwrap_or((&decl, ""));
-			let names = std::iter::once(name).chain(conforms.split(','));
-			// A qualified name, such as `Swift.Error`, cannot clash, nor can a suppressed
-			// protocol, such as `~Copyable`.
-			let clashes = |n: &&str| !n.is_empty() && !n.starts_with(['@', '~']) && !n.contains('.');
-			for name in names.map(str::trim).filter(clashes) {
-				assert!(TAKEN.contains(&name), "the runtime's `{name}` is not in TAKEN");
-			}
-		}
-	}
-}
+mod test;

@@ -21,7 +21,11 @@ fn main() {
 		let Poll::Ready(packet) = std::pin::pin!(make).poll(&mut Context::from_waker(Waker::noop())) else {
 			panic!("the packet is ready");
 		};
-		println!("bytes {total} {read} {packet}");
+		let called = api::call_packet(|| Packet {
+			seq: 1,
+			payload: fields.payload.clone(),
+		});
+		println!("bytes {total} {read} {packet} {called}");
 	}
 	println!("bytes ok");
 }

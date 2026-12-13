@@ -2132,6 +2132,28 @@ impl<'a> Gen<'a> {
 		};
 		let outs = &c_params[lent.len()..];
 		let (call, back) = match exception {
+			_ if let [Ty::Slot(slot)] = outs => {
+				rust_params.push(format!("slot: *mut crate::{slot}"));
+				let output = FutureOutput {
+					ok: ret.clone(),
+					err: exception.map(|_| Type::String),
+				};
+				let set = self.abi.slot_set(&output);
+				let call = match (exception, self.abi.slot_fail(&output)) {
+					(Some(exception), Some(fail)) => format!(
+						"match {call} {{\n\t\t\tOk(r) => r,\n\t\t\tErr(rt::Raised) => return Ok(crate::{}(slot, rt::closure_error({exception})?)),\n\t\t}}",
+						fail.name
+					),
+					_ => format!("{call}?"),
+				};
+				let back = format!(
+					"let p = {}?;\n\t\tcrate::{}({});\n\t\ts.done();\n\t\tOk(())",
+					self.handed(ret, "r.ptr()"),
+					set.name,
+					setter_args(&set)
+				);
+				(call, back)
+			}
 			Some(exception) => {
 				let err = outs.len() - 1;
 				for (k, c) in outs.iter().enumerate() {

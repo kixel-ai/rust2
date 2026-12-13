@@ -27,7 +27,7 @@ import tempfile
 from pathlib import Path
 
 # rust2-std's Swift package's source, which no export carries.
-STD_SWIFT = Path(__file__).resolve().parent.parent / "runtime" / "std.swift"
+STD_SWIFT = Path(__file__).resolve().parent.parent / "swift" / "runtime" / "std.swift"
 
 
 class Malformed(Exception):

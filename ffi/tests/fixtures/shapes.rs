@@ -1385,7 +1385,7 @@ fn refused(dir: &Path, name: &str, target: &Path) -> Refused {
 /// cannot spell for some values. Any other refusal fails the test, so a value type the
 /// exporter stops taking fails here rather than leaving out every shape that holds it.
 const BY_DESIGN: &[&str] = &[
-	// A closure crosses only primitives, strings, and objects; lent_N and made_N.
+	// Not every value can be a closure argument (lent_N) or return (made_N).
 	"closure signature",
 	// A foreign trait's methods likewise; SinkN.
 	"callback signature",
@@ -2013,16 +2013,25 @@ fn c(built: &Built, calls: &[Call]) -> String {
 			}
 			Kind::Made => {
 				if defined.insert(Item::Made.name(n)) {
-					let (ret, _) = proto(Item::Made, n).pointer("f");
-					let made = make.call(&fname(Item::Make), &["seed".into()], &ret, "v", None);
-					// A buffer C hands Rust is one buf_copy made.
-					let value = match ret == "std_buf" {
-						true => format!("{name}_buf_copy(v)"),
-						false => "v".into(),
+					let (ret, params) = proto(Item::Made, n).pointer("f");
+					let (extra, ty, finish) = match ret.as_str() {
+						"void" => {
+							let slot = params.strip_prefix("uint64_t, ").unwrap().strip_suffix(" *").unwrap();
+							let set = prototype(&header, &format!("{slot}_set"));
+							(
+								format!(", {slot} *slot"),
+								set.param("value").to_owned(),
+								format!("{slot}_set(slot, v{})", set.tail()),
+							)
+						}
+						// A buffer C hands Rust is one buf_copy made.
+						"std_buf" => (String::new(), ret.clone(), format!("return {name}_buf_copy(v)")),
+						_ => (String::new(), ret.clone(), "return v".into()),
 					};
+					let made = make.call(&fname(Item::Make), &["seed".into()], &ty, "v", None);
 					let _ = writeln!(
 						closures,
-						"static {ret} {}(void *data, uint64_t seed) {{\n\t(void)data;\n\t{{\n{made}\t\treturn {value};\n\t}}\n}}\n",
+						"static {ret} {}(void *data, uint64_t seed{extra}) {{\n\t(void)data;\n\t{{\n{made}\t\t{finish};\n\t}}\n}}\n",
 						Item::Made.name(n)
 					);
 				}
