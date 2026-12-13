@@ -429,9 +429,23 @@ fn missing_daemon_compiles_locally() {
 	let fixture = Fixture::new();
 	let ws = fixture.workspace("offline");
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
-	command.arg("build").env("XDG_RUNTIME_DIR", fixture.path("nowhere"));
+	let attempt = tempfile::tempdir().unwrap();
+	command
+		.arg("build")
+		.env("XDG_RUNTIME_DIR", fixture.path("nowhere"))
+		.env("VANGO_SUMMARY_DIR", attempt.path());
 	let output = text(&fixture.run(command));
 	assert!(output.contains("compiling without the cache"), "{output}");
+	let records = fs::read_dir(attempt.path())
+		.unwrap()
+		.collect::<Result<Vec<_>, _>>()
+		.unwrap();
+	assert!(records.len() >= UNITS as usize);
+	for entry in records {
+		let record: serde_json::Value = serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+		assert_eq!(record["incomplete"], true);
+		assert_eq!(record["bypassed"], 1);
+	}
 	assert_eq!(app(&ws), "42 unset\n");
 }
 
@@ -1203,4 +1217,48 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 	// And one whose file matches hits both.
 	assert_eq!(build("c", "one"), "one\n");
 	assert_eq!(fixture.stats().local_hits - after.local_hits, 2);
+}
+
+#[test]
+fn overlapping_attempts_report_only_their_own_actions() {
+	let fixture = Fixture::new();
+	let start = |name: &str, package: &str| {
+		let ws = fixture.workspace(name);
+		let dir = fixture.path(&format!("summary-{name}"));
+		fs::create_dir(&dir).unwrap();
+		let child = fixture
+			.command(&ws, &env::var("CARGO").unwrap())
+			.args(["build", "-p", package])
+			.env("VANGO_SUMMARY_DIR", &dir)
+			.spawn()
+			.unwrap();
+		(child, dir)
+	};
+	let check = |(mut child, dir): (std::process::Child, PathBuf), compiled, hits| {
+		assert!(child.wait().unwrap().success());
+		let mut counts = (0, 0);
+		for entry in fs::read_dir(dir).unwrap() {
+			let bytes = fs::read(entry.unwrap().path()).unwrap();
+			let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+			assert!(!String::from_utf8_lossy(&bytes).contains('/'));
+			assert_eq!(json["remote_hit"], 0);
+			assert_eq!(json["failed"], 0);
+			counts.0 += json["compiled"].as_u64().unwrap();
+			counts.1 += json["local_hit"].as_u64().unwrap();
+			assert_eq!(
+				json["compiled"].as_u64().unwrap()
+					+ json["local_hit"].as_u64().unwrap()
+					+ json["bypassed"].as_u64().unwrap(),
+				1
+			);
+		}
+		assert_eq!(counts, (compiled, hits));
+	};
+	check(start("cold", "util"), 1u64, 0u64);
+	fixture.client(|client| async move { client.flush().await.map(drop) });
+	// The same package selection keeps CARGO_PRIMARY_PACKAGE identical to the producer's.
+	let warm = start("warm", "util");
+	let cold = start("other", "dep");
+	check(warm, 0, 1);
+	check(cold, 1, 0);
 }

@@ -50,7 +50,7 @@ pub(crate) struct Store {
 	limit: u64,
 	state: Mutex<State>,
 	pins: Mutex<HashMap<(Scope, Digest), usize>>,
-	stats: Mutex<Stats>,
+	stats: Mutex<crate::Counters>,
 	_lock: File,
 }
 
@@ -182,12 +182,21 @@ impl Store {
 			[],
 			|row| row.get(0),
 		)?;
+		let mut id = [0; 16];
+		aws_lc_rs::rand::fill(&mut id).map_err(|_| io::Error::other("generating cache reset ID"))?;
 		let store = Self {
 			root,
 			limit,
 			state: Mutex::new(State { db, clock }),
 			pins: Mutex::new(HashMap::new()),
-			stats: Mutex::new(Stats::default()),
+			stats: Mutex::new(crate::Counters {
+				reset_id: u128::from_le_bytes(id).to_string(),
+				local_hits: 0,
+				local_misses: 0,
+				remote_hits: 0,
+				compile_cpu_ns_saved: 0,
+				damaged_blobs: 0,
+			}),
 			_lock: lock,
 		};
 		store.recover()?;
@@ -588,9 +597,21 @@ impl Store {
 		stats.remote_hits = stats.remote_hits.saturating_add(1);
 	}
 
+	pub fn counters(&self) -> crate::Counters {
+		self.stats.lock().expect("stats lock poisoned").clone()
+	}
+
 	pub fn stats(&self) -> Result<Stats> {
 		let state = self.state();
-		let mut stats = *self.stats.lock().expect("stats lock poisoned");
+		let counters = self.counters();
+		let mut stats = Stats {
+			local_hits: counters.local_hits,
+			local_misses: counters.local_misses,
+			remote_hits: counters.remote_hits,
+			compile_cpu_ns_saved: counters.compile_cpu_ns_saved,
+			damaged_blobs: counters.damaged_blobs,
+			..Stats::default()
+		};
 		stats.actions = state
 			.db
 			.query_row("SELECT COUNT(*) FROM actions", [], |row| db_size(row, 0))?;

@@ -9,6 +9,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use tokio::runtime::Runtime;
+use vango_cache::telemetry::{Lookup, Miss};
 use vango_cache::{
 	Artifact, CacheHit, Client, Digest, Endpoint, Error, Hasher, InputSet, Namespace, Observation, Output, Submission,
 };
@@ -29,6 +30,7 @@ const LOOKUPS: usize = 8;
 
 /// A restored hit's outputs, by artifact.
 pub struct Restored {
+	pub source: Option<vango_cache::Source>,
 	pub files: Vec<PathBuf>,
 	pub stdout: Vec<u8>,
 	pub stderr: Vec<u8>,
@@ -73,15 +75,20 @@ impl Cache {
 	}
 
 	/// Find a result whose recorded inputs still match this worktree, and restore it.
-	pub fn fetch(&self, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Restored>> {
+	pub fn fetch(&self, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Lookup<Restored>> {
 		let Some(client) = &self.client else {
-			return Ok(None);
+			return Ok(Lookup::Miss(Miss::Disabled));
 		};
 		let _lookup = self.runtime.block_on(self.lookups.acquire())?;
 		let sets = match self.runtime.block_on(client.input_sets(invocation)) {
 			Ok(sets) => sets,
-			Err(Error::Busy) => return Ok(None),
+			Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
 			Err(error) => return Err(error.into()),
+		};
+		let mut reason = if sets.is_empty() {
+			Miss::NoObservation
+		} else {
+			Miss::InputMismatch
 		};
 		for set in sets {
 			if !inputs.matches(&set)? {
@@ -90,21 +97,31 @@ impl Cache {
 			let key = action_key(invocation, &set);
 			let hit = match self.runtime.block_on(client.lookup(key)) {
 				Ok(Some(hit)) => hit,
-				Ok(None) | Err(Error::Busy) => continue,
+				Ok(None) => {
+					reason = reason.max(Miss::ResultUnavailable);
+					continue;
+				}
+				Err(Error::Busy) => {
+					reason = reason.max(Miss::Busy);
+					continue;
+				}
 				Err(error) => return Err(error.into()),
 			};
 			match self.runtime.block_on(restore(hit, set, root)) {
-				Ok(restored) => return Ok(Some(restored)),
+				Ok(restored) => return Ok(Lookup::Hit(restored)),
 				// The daemon invalidated the damaged result, so building locally repairs it.
 				Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
+					reason = Miss::Corrupt;
 					eprintln!("warning: discarding a damaged cache result: {error:#}");
 				}
 				// A daemon too busy to serve the outputs is a miss, as a busy lookup is.
-				Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {}
+				Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {
+					reason = reason.max(Miss::Busy);
+				}
 				Err(error) => return Err(error),
 			}
 		}
-		Ok(None)
+		Ok(Lookup::Miss(reason))
 	}
 
 	/// Publish a finished action under the inputs it read.
@@ -131,6 +148,7 @@ impl Cache {
 
 async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Restored> {
 	let mut restored = Restored {
+		source: hit.source,
 		files: Vec::new(),
 		stdout: Vec::new(),
 		stderr: Vec::new(),

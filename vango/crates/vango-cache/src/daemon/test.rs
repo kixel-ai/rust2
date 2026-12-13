@@ -146,6 +146,9 @@ async fn a_full_pool_replies_busy_after_its_bounded_wait() {
 	let fixture = serve(1);
 	let client = fixture.client(0);
 	let held = fixture.slots.clone().acquire_many_owned(SLOTS as u32).await.unwrap();
+	// A scraper never queues behind SQLite work, even when inventory cannot run.
+	assert_eq!(client.counters().await.unwrap().local_misses, 0);
+	assert!(matches!(client.stats().await, Err(Error::Busy)));
 	let started = Instant::now();
 	assert!(matches!(client.lookup(blake3::hash(b"absent")).await, Err(Error::Busy)));
 	assert!(started.elapsed() >= QUEUE);

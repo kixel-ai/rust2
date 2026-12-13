@@ -30,11 +30,27 @@ On a toolchain that ships `rustc-dev`, such as `nightly/`'s, install the matchin
 
 On `rust2-ir`, compiling its library and unit tests from cold takes 1.4 CPU-s instead of 1.9 and its unit tests alone 0.3 instead of 0.9, since the overlay compiles only the tests and imports, for 0.1 more on the library, which exports every item, as [`bench/build/vango-dedup.sh`](/bench/build/vango-dedup.sh) measures.
 
+## Measure a build
+
+Create a fresh private directory outside the workspace per attempt. Pass its absolute path as `VANGO_SUMMARY_DIR` to `vango` or Cargo with `vango-shim`. The directory identifies the attempt. No build identifier travels to the daemon. Each `vango` graph or individual shim invocation publishes one atomic `vango-*.json` file. After the build, sum counts across files and OR `incomplete`. Collection is best effort. Missing, relative or unwritable destinations never fail the build. No records means no coverage, including when Cargo ran no wrappers.
+
+```json
+{"local_hit":2,"remote_hit":1,"compiled":1,"misses":{"input_mismatch":1},"bypassed":0,"failed":0,"incomplete":false}
+```
+
+Each action counts once. `remote_hit` means this lookup fetched the consumed result. Subsequent restores from that daemon count as `local_hit`. `compiled` includes locally executed scripts and links. Its `misses` breakdown uses the most specific reason encountered across probes, in increasing priority order from `no_observation` through `input_mismatch`, `result_unavailable` (matching inputs but missing action or blob), `busy` and `corrupt`. Explicit `--no-cache` runs use `disabled`. A fresh stamp or wrapper pass-through counts as `bypassed`. The shim counts compiler probes as pass-throughs and the interposed linker as part of its compile. A failed observed action counts only as `failed`.
+
+Coverage is incomplete for interrupted graphs, untraced compiler runs, wrapper pass-throughs (including unavailable daemons), and hits from old daemons that cannot identify their source. A wrapper handing off with `exec` reports the bypass before handing off and cannot observe the replacement's status. Cargo actions that never invoke a wrapper are invisible. Use the build's exit status for overall success.
+
 ## Run the daemon
 
 From `vango/`, run `cargo install --path crates/vangod --locked`. Start a single-user daemon with `vangod serve`. On Linux the owner-only socket defaults to `$XDG_RUNTIME_DIR/vango.sock`. macOS also supports an owner-only socket under the account's fixed temporary directory, which a shell's own `$TMPDIR`, such as `nix develop`'s, does not move. Windows uses a local named pipe restricted to the current user, which `VANGO_PIPE` (a `\\.\pipe\...` path) points elsewhere for clients and the daemon alike. Use `--socket` to select another endpoint and `serve --directory` to select an empty directory or reopen an existing Vango store. On Windows the daemon creates the directory itself with a protected ACL granting only SYSTEM, Administrators, and its own account, and refuses to open a directory it did not create or whose ACL grants anyone else.
 
-`vangod status` checks the daemon, and `vangod status --json` also reports its remote cache. `vangod stats --json` prints local hits, misses, remote hits, saved compile CPU nanoseconds, and damaged blobs since daemon startup. Producers report user plus system CPU time. A hit counts when the client finishes the lease and reports using it. A remote hit counts each action fetched from the remote cache. `vangod gc --retain-bytes 0` evicts all unpinned results. Without `--retain-bytes`, it collects to the `--max-bytes` budget and reclaims index space. The daemon also collects to that budget after commits.
+`vangod status` checks the daemon, and `vangod status --json` also reports its remote cache. `vangod counters` prints a JSON snapshot from memory, with a new opaque `reset_id` each time the daemon opens the store. Compute host deltas only across matching IDs. `vangod stats --json` also scans SQLite for action, blob and byte inventory and omits the ID. Both require admin access on system daemons.
+
+Host counters overlap. `local_misses` counts unsuccessful local key probes, potentially several per action across namespaces. `remote_hits` counts successful imports, even if the client never uses them. `local_hits` counts leases reported used, including imported results, and `compile_cpu_ns_saved` sums their producers' user plus system CPU time. A remote restore can increment all three hit and miss counters. Never add hits or use host deltas for a build. `damaged_blobs` counts referenced blobs found damaged.
+
+`vangod gc --retain-bytes 0` evicts all unpinned results. Without `--retain-bytes`, it collects to the `--max-bytes` budget and reclaims index space. The daemon also collects to that budget after commits.
 
 ## Remote cache
 

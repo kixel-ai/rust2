@@ -8,7 +8,10 @@ use tokio::{
 	time::timeout,
 };
 
-use crate::{ActionResult, CommitOutcome, Digest, Error, Gc, Namespace, Result, Stats, Status, Uploads, model::FRAME};
+use crate::{
+	ActionResult, CommitOutcome, Counters, Digest, Error, Gc, Namespace, Result, Source, Stats, Status, Uploads,
+	model::FRAME,
+};
 
 /// The longest one message, or each MiB of an upload, may take.
 pub(crate) const IDLE: Duration = Duration::from_secs(30);
@@ -50,12 +53,29 @@ pub(crate) fn validate(result: &ActionResult) -> Result<u64> {
 pub(crate) enum Request {
 	Status,
 	Flush,
+	Counters,
 	Stats,
-	Gc { retain: Option<u64> },
-	Get { namespace: Namespace, key: Digest },
-	Inputs { namespace: Namespace, invocation: Digest },
-	Claim { namespace: Namespace, invocation: Digest },
-	Commit { namespace: Namespace, offer: Offer },
+	Gc {
+		retain: Option<u64>,
+	},
+	Get {
+		namespace: Namespace,
+		key: Digest,
+		#[serde(default)]
+		provenance: bool,
+	},
+	Inputs {
+		namespace: Namespace,
+		invocation: Digest,
+	},
+	Claim {
+		namespace: Namespace,
+		invocation: Digest,
+	},
+	Commit {
+		namespace: Namespace,
+		offer: Offer,
+	},
 }
 
 #[derive(Deserialize, Serialize)]
@@ -74,6 +94,8 @@ pub(crate) enum Reply {
 	Busy,
 	Corrupt,
 	Stats(Stats),
+	Counters(Counters),
+	Located(Source, Box<RawValue>),
 	Gc(Gc),
 	/// An `ActionResult`, spliced from the stored record.
 	Hit(Box<RawValue>),

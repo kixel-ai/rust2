@@ -123,6 +123,17 @@ impl Harness {
 	}
 }
 
+fn measured(mut command: Command) -> (Output, serde_json::Value) {
+	let attempt = tempfile::tempdir().unwrap();
+	let output = command.env("VANGO_SUMMARY_DIR", attempt.path()).output().unwrap();
+	let mut records = fs::read_dir(attempt.path()).unwrap();
+	let file = records.next().unwrap().unwrap().path();
+	assert!(records.next().is_none());
+	let bytes = fs::read(file).unwrap();
+	let summary = serde_json::from_slice(&bytes).unwrap();
+	(output, summary)
+}
+
 fn run(program: &Path) -> String {
 	let output = Command::new(program).output().unwrap();
 	assert!(output.status.success());
@@ -132,10 +143,16 @@ fn run(program: &Path) -> String {
 #[test]
 fn builds_like_cargo_and_reuses_results() {
 	let harness = Harness::new();
-	let cold = harness.vango(&["build", "--workspace"]);
+	let (cold, summary) = measured(harness.command(&["build", "--workspace"]));
 	let (fresh, cached, ran) = Harness::counts(&cold);
 	assert_eq!((fresh, cached), (0, 0));
 	assert!(ran > 0);
+	assert_eq!(
+		summary,
+		serde_json::json!({
+		"compiled":ran,"misses":{"no_observation":ran},"local_hit":0,"remote_hit":0,"failed":0,"bypassed":0,"incomplete":false
+		})
+	);
 
 	// The binary behaves exactly as Cargo's build of the same workspace.
 	let status = fixture::cargo()
@@ -149,20 +166,25 @@ fn builds_like_cargo_and_reuses_results() {
 	assert_eq!(expected.trim(), "hello gen7 42 7 cfg=true speed=true");
 
 	// Nothing changed: every action is fresh.
-	assert_eq!(Harness::counts(&harness.vango(&["build", "--workspace"])), (ran, 0, 0));
+	let (fresh, summary) = measured(harness.command(&["build", "--workspace"]));
+	assert_eq!(Harness::counts(&fresh), (ran, 0, 0));
+	assert_eq!(summary["bypassed"], ran);
+	assert_eq!(summary["incomplete"], false);
 
 	// A wiped target restores every action from the daemon.
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
-	assert_eq!(Harness::counts(&harness.vango(&["build", "--workspace"])), (0, ran, 0));
+	let (local, summary) = measured(harness.command(&["build", "--workspace"]));
+	assert_eq!(Harness::counts(&local), (0, ran, 0));
+	assert_eq!(summary["local_hit"], ran);
+	assert_eq!(summary["remote_hit"], 0);
 	assert_eq!(harness.app(), expected);
 
 	// Editing the binary's source reruns only it.
 	let main = harness.root.join("app/src/main.rs");
 	fs::write(&main, "fn main() {\n\tprintln!(\"edited {}\", app::line());\n}\n").unwrap();
-	assert_eq!(
-		Harness::counts(&harness.vango(&["build", "--workspace"])),
-		(ran - 1, 0, 1)
-	);
+	let (edited, summary) = measured(harness.command(&["build", "--workspace"]));
+	assert_eq!(Harness::counts(&edited), (ran - 1, 0, 1));
+	assert_eq!(summary["misses"]["input_mismatch"], 1);
 	assert_eq!(harness.app(), format!("edited {expected}"));
 }
 
@@ -1124,7 +1146,11 @@ fn a_cold_daemon_restores_the_whole_graph_from_its_remote() {
 	let peer = Harness::with_config(|config| config.remote = Some(remote));
 	fs::remove_dir_all(hub.root.join("target/vango")).unwrap();
 	let mut command = peer.command(&["test", "--workspace", "--no-run", "-v"]);
-	let warm = command.current_dir(&hub.root).output().unwrap();
+	command.current_dir(&hub.root);
+	let (warm, summary) = measured(command);
+	assert_eq!(summary["remote_hit"], ran);
+	assert_eq!(summary["local_hit"], 0);
+	assert_eq!(summary["compiled"], 0);
 	assert!(warm.status.success(), "{}", String::from_utf8_lossy(&warm.stderr));
 	assert_eq!(
 		Harness::counts(&warm),
@@ -1132,4 +1158,31 @@ fn a_cold_daemon_restores_the_whole_graph_from_its_remote() {
 		"{}",
 		String::from_utf8_lossy(&warm.stderr)
 	);
+}
+
+#[test]
+fn summary_is_optional_even_on_failure() {
+	let harness = Harness::new();
+	let command = || {
+		let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut command);
+		command
+			.current_dir(&harness.root)
+			.args(["build", "-p", "app", "--no-cache"]);
+		command
+	};
+	let (output, summary) = measured(command());
+	assert!(output.status.success());
+	assert_eq!(summary["compiled"], Harness::counts(&output).2);
+	assert_eq!(summary["misses"]["disabled"], summary["compiled"]);
+	let source = harness.root.join("app/src/main.rs");
+	let before = fs::read(&source).unwrap();
+	assert!(command().env("VANGO_SUMMARY_DIR", &source).status().unwrap().success());
+	assert_eq!(fs::read(&source).unwrap(), before);
+	fs::write(&source, r#"compile_error!("test");"#).unwrap();
+	let (failed, summary) = measured(command());
+	assert!(!failed.status.success());
+	assert_eq!(summary["failed"], 1);
+	assert_eq!(summary["compiled"], 0);
+	assert_eq!(summary["incomplete"], true);
 }

@@ -54,6 +54,8 @@ pub struct Client {
 
 /// A resolved action whose blobs remain pinned until the transfer ends.
 pub struct CacheHit {
+	/// Older daemons did not distinguish remote fetches.
+	pub source: Option<crate::Source>,
 	stream: Stream,
 	result: ActionResult,
 }
@@ -114,6 +116,15 @@ impl Client {
 		}
 	}
 
+	/// Sample cumulative counters without reading store inventory.
+	pub async fn counters(&self) -> Result<crate::Counters> {
+		let mut stream = self.request(Request::Counters).await?;
+		match reply(&mut stream).await? {
+			Reply::Counters(counters) => Ok(counters),
+			_ => Err(unexpected()),
+		}
+	}
+
 	/// Read daemon-wide local and remote hit counters and saved compile CPU time.
 	pub async fn stats(&self) -> Result<Stats> {
 		let mut stream = self.request(Request::Stats).await?;
@@ -144,21 +155,22 @@ impl Client {
 		let mut stream = self
 			.request(Request::Get {
 				namespace: self.namespace,
+				provenance: true,
 				key,
 			})
 			.await?;
 		// A remote fetch can outlast an IPC frame's idle timeout. It fails once it stops making progress.
-		match slow_reply(&mut stream).await? {
-			Reply::Hit(result) => {
-				let result: ActionResult = serde_json::from_str(result.get())?;
-				if result.key != key {
-					return Err(unexpected());
-				}
-				Ok(Some(CacheHit { stream, result }))
-			}
-			Reply::Miss => Ok(None),
-			_ => Err(unexpected()),
+		let (source, result) = match slow_reply(&mut stream).await? {
+			Reply::Located(source, result) => (Some(source), result),
+			Reply::Hit(result) => (None, result),
+			Reply::Miss => return Ok(None),
+			_ => return Err(unexpected()),
+		};
+		let result: ActionResult = serde_json::from_str(result.get())?;
+		if result.key != key {
+			return Err(unexpected());
 		}
+		Ok(Some(CacheHit { stream, result, source }))
 	}
 
 	/// Read the newest observations under a pre-discovery invocation key.

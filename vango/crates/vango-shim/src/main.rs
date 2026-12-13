@@ -14,6 +14,7 @@ mod rustc;
 mod rustdoc;
 mod script;
 mod state;
+mod telemetry;
 
 use std::{
 	env,
@@ -29,10 +30,10 @@ fn main() -> ExitCode {
 		return link::run(args);
 	}
 	if let Some(chosen) = cc::invoked(&args) {
-		return cc::run(chosen, args);
+		return telemetry::run(|| cc::run(chosen, args));
 	}
 	if let Some(real) = script::invoked(&args) {
-		return script::run(real);
+		return telemetry::run(|| script::run(real));
 	}
 	let name = args
 		.first()
@@ -43,10 +44,10 @@ fn main() -> ExitCode {
 		return cargo::run(args);
 	}
 	if name == "rustdoc" {
-		return rustdoc::run(args);
+		return telemetry::run(|| rustdoc::run(args));
 	}
 	match rustc::Call::split(args) {
-		Some(call) => compile::run(call),
+		Some(call) => telemetry::run(|| compile::run(call)),
 		None => {
 			eprintln!("vango-shim: run as Cargo's RUSTC_WRAPPER, with the compiler and its arguments");
 			ExitCode::FAILURE
@@ -56,9 +57,12 @@ fn main() -> ExitCode {
 
 /// Run a command in place of this process, as if Cargo had run it.
 fn replace(mut command: Command) -> ExitCode {
+	telemetry::bypass();
 	#[cfg(unix)]
 	{
 		use std::os::unix::process::CommandExt;
+		// A successful exec never returns. The replacement is outside wrapper coverage.
+		telemetry::finish(ExitCode::SUCCESS);
 		let error = command.exec();
 		eprintln!("vango-shim: running {}: {error}", command.get_program().display());
 		ExitCode::FAILURE

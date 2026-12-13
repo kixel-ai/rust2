@@ -60,6 +60,7 @@ pub fn install(unit: &Unit, code: ExitCode) -> ExitCode {
 			})
 	});
 	if let Err(error) = placed {
+		crate::telemetry::incomplete();
 		eprintln!("vango-shim: running {} uncached: {error}", unit.stem);
 	}
 	code
@@ -206,6 +207,7 @@ fn environments(mut given: Env) -> (Env, Env, Vec<String>) {
 	}
 	let mut interposed = given.clone();
 	let chose = interpose(&mut interposed).unwrap_or_else(|error| {
+		crate::telemetry::incomplete();
 		eprintln!("vango-shim: compiling C uncached: {error}");
 		interposed = given.clone();
 		Vec::new()
@@ -363,9 +365,11 @@ async fn restore(action: &Action, mut hit: CacheHit) -> vango_cache::Result<()> 
 			}
 		}
 	}
+	let source = hit.source;
 	hit.finish(true).await?;
 	io::Write::write_all(&mut io::stdout(), &stdout)?;
 	io::Write::write_all(&mut io::stderr(), &stderr)?;
+	crate::telemetry::hit(source);
 	Ok(())
 }
 

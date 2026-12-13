@@ -1024,9 +1024,11 @@ impl Compile<'_> {
 				_ => return Err(Error::Corrupt("unexpected artifact in a C compile's result")),
 			}
 		}
+		let source = hit.source;
 		hit.finish(true).await?;
 		io::stdout().write_all(&stdout)?;
 		io::stderr().write_all(&stderr)?;
+		crate::telemetry::hit(source);
 		Ok(())
 	}
 

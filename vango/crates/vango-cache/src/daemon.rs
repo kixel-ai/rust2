@@ -369,6 +369,10 @@ impl Server {
 				};
 				peer.send(Reply::Flushed(uploads)).await
 			}
+			Request::Counters => {
+				access.admin()?;
+				peer.send(Reply::Counters(self.store.counters())).await
+			}
 			Request::Stats => {
 				access.admin()?;
 				let store = self.store.clone();
@@ -383,13 +387,17 @@ impl Server {
 				let result = spawn_blocking(move || store.gc(retain)).await??;
 				peer.send(Reply::Gc(result)).await
 			}
-			Request::Get { namespace, key } => {
+			Request::Get {
+				namespace,
+				key,
+				provenance,
+			} => {
 				let scope = access.scope(namespace, false)?;
 				let held = peer.socket.buffer().await?;
 				let store = self.store.clone();
 				let found = self.work(move || store.resolve(scope, key)).await?;
-				let (held, found) = match found {
-					Some(found) => (held, Some(found)),
+				let (held, found, source) = match found {
+					Some(found) => (held, Some(found), crate::Source::Local),
 					None => {
 						// A remote fetch waits on the network, so it holds none of this socket's buffers.
 						drop(held);
@@ -398,13 +406,23 @@ impl Server {
 						}
 						let held = peer.socket.buffer().await?;
 						let store = self.store.clone();
-						(held, self.work(move || store.pin(scope, key)).await?)
+						(
+							held,
+							self.work(move || store.pin(scope, key)).await?,
+							crate::Source::Remote,
+						)
 					}
 				};
 				let Some((lease, record)) = found else {
 					return peer.send(Reply::Miss).await;
 				};
-				peer.send(Reply::Hit(raw(record)?)).await?;
+				let record = raw(record)?;
+				peer.send(if provenance {
+					Reply::Located(source, record)
+				} else {
+					Reply::Hit(record)
+				})
+				.await?;
 				drop(held);
 				self.restore(peer, lease).await
 			}

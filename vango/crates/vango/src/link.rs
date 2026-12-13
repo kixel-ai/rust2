@@ -22,6 +22,7 @@ use object::{
 	},
 };
 use serde::{Deserialize, Serialize};
+use vango_cache::telemetry::Lookup;
 use vango_cache::{Digest, Hasher, InputSet};
 
 use crate::{
@@ -695,7 +696,9 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 				let members = &members;
 				scope.spawn(move || {
 					let group: Vec<&Member> = group.iter().map(|i| &members[*i]).collect();
-					let (exe, origin) = link(context, built, &group, name.as_deref())?;
+					let linked = link(context, built, &group, name.as_deref());
+					context.record(linked.as_ref().map(|(_, origin)| *origin));
+					let (exe, origin) = linked?;
 					if session.verbose {
 						let file = exe.file_name().unwrap_or_default().display();
 						eprintln!("{:>9} linking {file}", origin.label());
@@ -1021,15 +1024,18 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
 		return Ok((exe, Origin::Fresh));
 	}
-	if let Some(restored) = context.cache.fetch(key, &inputs, deps)? {
-		ensure!(
-			restored.files == [exe.clone()],
-			"a cached link restored unexpected files"
-		);
-		let digest = files_digest(deps, &restored.files)?;
-		Stamp::write(&stamp, key, InputSet::default(), &restored.files, digest, Vec::new())?;
-		return Ok((exe, Origin::Cache));
-	}
+	let reason = match context.cache.fetch(key, &inputs, deps)? {
+		Lookup::Hit(restored) => {
+			ensure!(
+				restored.files == [exe.clone()],
+				"a cached link restored unexpected files"
+			);
+			let digest = files_digest(deps, &restored.files)?;
+			Stamp::write(&stamp, key, InputSet::default(), &restored.files, digest, Vec::new())?;
+			return Ok((exe, Origin::Cache(restored.source)));
+		}
+		Lookup::Miss(reason) => reason,
+	};
 
 	// As with compiles, only a local run waits for a job token.
 	let _token = context.jobserver.acquire().context("acquiring a jobserver token")?;
@@ -1127,7 +1133,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 			.cache
 			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?)?;
 	}
-	Ok((exe, Origin::Ran(cpu)))
+	Ok((exe, Origin::Ran(cpu, reason)))
 }
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.

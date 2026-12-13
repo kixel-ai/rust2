@@ -141,6 +141,7 @@ async fn system_peer() {
 		}
 		PUBLIC => {
 			let ci = client(&root, Role::CiPublic, Namespace::Public);
+			assert!(matches!(ci.counters().await, Err(Error::Refused(_))));
 			assert!(
 				client(&root, Role::CiPublic, Namespace::Private)
 					.lookup(key)

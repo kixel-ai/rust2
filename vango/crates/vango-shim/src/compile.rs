@@ -14,6 +14,7 @@ use std::{
 	time::{Duration, SystemTime},
 };
 
+use vango_cache::telemetry::Lookup;
 use vango_cache::{
 	Artifact, CacheHit, Claim, Commit, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload,
 	Reads, Submission, Trace,
@@ -84,6 +85,7 @@ pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
 /// Run a unit without the cache. A build script still gets its trampoline, so its run and the C compiles
 /// it starts are served even where its own compile is not, as on MSVC targets.
 fn uncached(call: &Call, unit: &Unit) -> ExitCode {
+	crate::telemetry::bypass();
 	if !script::builds_script(unit) {
 		return replace(command(call));
 	}
@@ -294,6 +296,9 @@ impl<'a> Session<'a> {
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
 		let traced = Trace::probe().is_ok();
+		if !traced {
+			crate::telemetry::incomplete();
+		}
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
@@ -471,6 +476,7 @@ impl<'a> Session<'a> {
 		// before the shim detaches.
 		let code = script::install(self.unit, code);
 		if let Some(commit) = commit {
+			crate::telemetry::finish(code);
 			background.detach(&self.resolver.state.dir().join("background.log"));
 			match commit.finish().await {
 				Ok(_) | Err(Error::Busy) => {}
@@ -490,11 +496,11 @@ impl<'a> Session<'a> {
 			}
 		};
 		match self.find(&cache).await {
-			Ok(Some(hit)) => match self.restore(hit).await {
+			Ok(Lookup::Hit(hit)) => match self.restore(hit).await {
 				Ok(()) => return Some((ExitCode::SUCCESS, None)),
 				Err(error) => warn(&error),
 			},
-			Ok(None) => {}
+			Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
 			Err(error) => warn(&error),
 		}
 		let claim = if self.cold {
@@ -566,20 +572,19 @@ impl<'a> Session<'a> {
 	}
 
 	/// The first recent observation whose inputs this worktree still has, and its stored result.
-	async fn find(&self, cache: &Cache) -> vango_cache::Result<Option<CacheHit>> {
-		for set in cache.input_sets(self.invocation).await? {
-			let resolver = self.resolver.clone();
-			let candidate = set.clone();
-			// An input another worktree read that this one cannot, such as a path that is a directory here,
-			// rules out only that observation.
-			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
-				.await?
-				.unwrap_or(false);
-			if matches && let Some(hit) = cache.lookup(self.key(&set)).await? {
-				return Ok(Some(hit));
-			}
-		}
-		Ok(None)
+	async fn find(&self, cache: &Cache) -> vango_cache::Result<Lookup<CacheHit>> {
+		cache
+			.find(self.invocation, async |set| {
+				let resolver = self.resolver.clone();
+				let candidate = set.clone();
+				// An input another worktree read that this one cannot, such as a path that is a directory here,
+				// rules out only that observation.
+				let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
+					.await?
+					.unwrap_or(false);
+				Ok(matches.then(|| self.key(set)))
+			})
+			.await
 	}
 
 	fn key(&self, inputs: &InputSet) -> Digest {
@@ -622,9 +627,11 @@ impl<'a> Session<'a> {
 				}
 			}
 		}
+		let source = hit.source;
 		hit.finish(true).await?;
 		io::stdout().write_all(&stdout)?;
 		io::stderr().write_all(&stderr)?;
+		crate::telemetry::hit(source);
 		Ok(())
 	}
 
@@ -1071,6 +1078,7 @@ pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitSt
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
 pub fn warn(error: &Error) {
+	crate::telemetry::error(error);
 	if !matches!(error, Error::Busy) {
 		eprintln!("vango-shim: compiling without the cache: {error}");
 	}

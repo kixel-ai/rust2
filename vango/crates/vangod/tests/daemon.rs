@@ -816,3 +816,23 @@ async fn restores_apply_the_producers_mode_without_sharing_an_owned_inode() {
 	}
 	hit.finish(true).await.unwrap();
 }
+
+#[tokio::test]
+async fn counters_reset_when_the_same_store_reopens() {
+	let fixture = Fixture::new();
+	let daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	assert!(client.lookup(hash("cold")).await.unwrap().is_none());
+	let sample = client.counters().await.unwrap();
+	assert_eq!(sample.local_misses, 1);
+	let output = fixture.command().arg("counters").output().unwrap();
+	assert!(output.status.success());
+	let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+	assert_eq!(json, serde_json::to_value(&sample).unwrap());
+	assert!(json.get("actions").is_none());
+	drop(daemon);
+	let _daemon = fixture.start(CACHE_BYTES);
+	let next = client.counters().await.unwrap();
+	assert_ne!(next.reset_id, sample.reset_id);
+	assert_eq!(next.local_misses, 0);
+}

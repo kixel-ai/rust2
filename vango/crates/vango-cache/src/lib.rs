@@ -9,6 +9,7 @@ mod protocol;
 mod remote;
 mod restore;
 mod store;
+pub mod telemetry;
 mod trace;
 
 use std::io;
@@ -22,8 +23,8 @@ pub use ipc::Endpoint;
 #[cfg(target_os = "linux")]
 pub use ipc::{Role, SystemSocket};
 pub use model::{
-	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Gc, Health, InputSet, Mode, Namespace, Observation,
-	Output, Payload, RemoteStatus, Stats, Status, Submission, Uploads,
+	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Counters, Gc, Health, InputSet, Mode, Namespace,
+	Observation, Output, Payload, RemoteStatus, Source, Stats, Status, Submission, Uploads,
 };
 pub use remote::Remote;
 pub use restore::RestoreMethod;
