@@ -1985,14 +1985,14 @@ def c_archive(info, manifest, export_dir, target, out):
     link_args = ["-C", f"link-arg=-Wl,-soname,{soname}"] if linux else []
     config = []
     if target.endswith("-msvc"):
-        # In the api fixture, local ThinLTO kept __rust_panic_type_info in whichever
-        # rust2-std codegen unit finished first. One unit gives the descriptor a fixed owner.
-        config = ["--config", 'profile.release.package."rust2-std".codegen-units=1']
+        # Local ThinLTO keeps __rust_panic_type_info in the first eligible unit to
+        # finish. The runtime, exported crate and facade can each have several.
+        for package in ("rust2-std", info["name"], info["name"] + "-ffi"):
+            config += ["--config", f"profile.release.package.{json.dumps(package)}.codegen-units=1"]
     env = {**reproducible(info, export_dir, target, soname), **({"MACOSX_DEPLOYMENT_TARGET": MACOS_WHEEL} if apple else {})}
     # The C library, with what only C calls, which the Swift package's and the Go module's leave
     # out: the glue's other language features add symbols a C program cannot resolve. Only the facade takes the link arguments and Apple install
-    # name, so Cargo can reuse dependencies from the wheels. The MSVC C build compiles
-    # rust2-std separately because of its codegen-unit override.
+    # name, so Cargo can reuse dependencies from the wheels except those overridden above.
     # cargo-zigbuild's own `rustc`, as Cargo knows only its `zigbuild`, from the package's
     # directory for its toolchain.
     command = ["cargo-zigbuild", "rustc"] if linux else ["cargo", "rustc"]
