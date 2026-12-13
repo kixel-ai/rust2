@@ -509,7 +509,11 @@ async fn a_local_miss_waits_for_a_remote_restore_slot_however_long_they_stay_bus
 	let (remote, _token, mut lookups) = stalled_remote().await;
 	let fixture = serve_with(1, Some(remote));
 	let restores = fixture.restores.clone().unwrap();
-	let held = restores.clone().acquire_many_owned(restores.available_permits() as u32).await.unwrap();
+	let held = restores
+		.clone()
+		.acquire_many_owned(restores.available_permits() as u32)
+		.await
+		.unwrap();
 	let client = fixture.client(0);
 	let lookup = tokio::spawn(async move { client.lookup(blake3::hash(b"remote")).await.map(|hit| hit.is_some()) });
 	// The paused clock advances only once every task is idle, so a lookup that would answer a miss has.
