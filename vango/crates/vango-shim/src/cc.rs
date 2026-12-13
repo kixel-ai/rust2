@@ -16,12 +16,13 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use vango_cache::{
-	Artifact, CacheHit, Digest, Error, Hasher, InputSet, Mode, Observation, Output, Payload, Submission,
+	Artifact, CacheHit, Depfile, Digest, Error, Escaping, Hasher, InputSet, Mode, Observation, Output, Payload,
+	Submission,
 };
 
 use crate::{
 	cache::Cache,
-	compile, depfile, exit,
+	compile, exit,
 	native::{self, Action, Found},
 	replace,
 	rustc::Keying,
@@ -881,7 +882,8 @@ impl Compile<'_> {
 			Listing::Depfile(depfile) if status.success() => {
 				let text =
 					fs::read_to_string(depfile).map_err(|error| format!("reading the compiler's depfile: {error}"))?;
-				Ok(depfile::Make::parse(&text)
+				Ok(Depfile::parse(&text, Escaping::Make)
+					.map_err(|error| error.to_string())?
 					.inputs
 					.into_iter()
 					.map(|input| action.cwd.join(input))

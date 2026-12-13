@@ -4,7 +4,7 @@
 use std::{
 	collections::{BTreeMap, HashMap},
 	env,
-	ffi::OsString,
+	ffi::{OsStr, OsString},
 	fs,
 	io::{self, Read, Write},
 	path::{Path, PathBuf},
@@ -15,14 +15,14 @@ use std::{
 };
 
 use vango_cache::{
-	Artifact, CacheHit, Claim, Commit, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload,
-	Reads, Submission, Trace,
+	Artifact, CacheHit, Claim, Commit, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode, Observation,
+	Output, Payload, Reads, Submission, Trace,
 };
 
 use crate::{
 	background::{self, Background},
 	cache::Cache,
-	depfile, exit, link, replace,
+	exit, link, replace,
 	roots::Roots,
 	rustc::{self, Call, Keying, Tool, Unit},
 	script,
@@ -139,7 +139,7 @@ impl Resolver {
 	/// names a root this invocation lacks.
 	fn digest(&self, name: &str) -> io::Result<Digest> {
 		if let Some(var) = name.strip_prefix("env:") {
-			return Ok(env_digest(var));
+			return Ok(env_digest(env::var_os(var).as_deref()));
 		}
 		let (kind, path) = name
 			.split_once(':')
@@ -201,9 +201,10 @@ fn missing(error: io::Error) -> io::Error {
 	}
 }
 
-fn env_digest(name: &str) -> Digest {
+/// An `env:` input's digest, from the variable's value or its absence.
+pub fn env_digest(value: Option<&OsStr>) -> Digest {
 	let mut hasher = Hasher::new();
-	match env::var_os(name) {
+	match value {
 		Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
 		None => hasher.update(b"unset"),
 	};
@@ -714,7 +715,11 @@ impl<'a> Session<'a> {
 			),
 		};
 		let dep_info_text = fs::read(&dep_info).map_err(|error| error.to_string())?;
-		let make = depfile::Make::parse(std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?);
+		let make = Depfile::parse(
+			std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?,
+			Escaping::Rustc,
+		)
+		.map_err(|error| error.to_string())?;
 
 		let mut paths: Vec<PathBuf> = make.inputs.iter().map(|input| self.cwd.join(input)).collect();
 		paths.extend(self.unit.externs.iter().map(|path| self.cwd.join(path)));
@@ -763,7 +768,7 @@ impl<'a> Session<'a> {
 			inputs.insert(name, digest);
 		}
 		for var in &make.env {
-			inputs.insert(format!("env:{var}"), env_digest(var));
+			inputs.insert(format!("env:{var}"), env_digest(env::var_os(var).as_deref()));
 		}
 		if let Some(reads) = compiled.reads {
 			let reads = reads.map_err(|error| format!("tracing the compile: {error}"))?;

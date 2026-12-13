@@ -12,7 +12,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{depfile, exit};
+use vango_cache::{Depfile, Escaping};
+
+use crate::exit;
 
 /// The trampoline the wrapper passed as `-C linker`. Rustc's other children, such as a proc macro running
 /// `cargo`, inherit these variables, so only a process started by this path links.
@@ -184,9 +186,15 @@ fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf
 	let inputs = match method {
 		Method::DepFile { .. } => {
 			let text = String::from_utf8(read(listing)?).map_err(|_| "the linker's depfile is not UTF-8")?;
-			depfile::Make::parse(&text).inputs
+			Depfile::parse(&text, Escaping::Make)
+				.map_err(|error| error.to_string())?
+				.inputs
 		}
-		Method::DependencyInfo { .. } => depfile::dependency_info(&read(listing)?)?,
+		Method::DependencyInfo { .. } => {
+			Depfile::ld64(&read(listing)?)
+				.map_err(|error| error.to_string())?
+				.inputs
+		}
 		// An archive member prints as `archive(member)`.
 		Method::Trace => String::from_utf8(traced)
 			.map_err(|_| "the linker's trace is not UTF-8")?

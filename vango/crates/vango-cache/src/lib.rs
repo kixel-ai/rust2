@@ -2,6 +2,7 @@
 
 mod client;
 mod daemon;
+mod depfile;
 mod diagnostic;
 mod ipc;
 mod model;
@@ -17,6 +18,7 @@ pub use blake3::{Hash as Digest, Hasher};
 pub use client::{CacheHit, Claim, Client, Commit, Producer, Waiter};
 pub use daemon::hub::{Grants, Hub, Oidc};
 pub use daemon::{Config, Daemon};
+pub use depfile::{Depfile, DepfileError, Escaping};
 pub use diagnostic::{DiagnosticOutcome, DiagnosticPolicy};
 pub use ipc::Endpoint;
 #[cfg(target_os = "linux")]
