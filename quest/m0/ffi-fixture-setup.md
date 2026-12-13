@@ -55,7 +55,3 @@ after the split and after an exporter edit. Separate shared waits from test work
 runs from empty scratch, the full suite and nightly shapes against native Rust. Check that
 fixture edits invalidate affected references and `api_surface` alone builds no consumers and
 still detects a changed declaration. Keep nextest's slow threshold unchanged.
-
-## Required
-
-- [Export the api fixture for surface checks](/quest/m0/ffi-surface-setup.md) - supplies the shared `api_export()` step

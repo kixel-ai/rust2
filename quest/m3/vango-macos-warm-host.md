@@ -20,5 +20,5 @@ Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ defer warm resident `fork()`
 
 ## Related
 
-- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m3/vango-elf-splicing.md) - Linux ELF64 splicing counterpart and Track B overlay compile
+- [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - Linux ELF64 splicing counterpart and Track B overlay compile
 - [Per-test affected selection in vango test](/quest/m3/vango-affected-tests.md) - companion inner-loop `test-run` accelerator

@@ -248,7 +248,7 @@ Rows give a cold run, then the median of three edits, as wall seconds / CPU seco
   It reads a linked ELF (x86-64, AArch64), Mach-O (arm64), or PE (x86-64) executable and a relocatable patch object, appends the patch's code, constants, unwind frames (the `.eh_frame_hdr` table extended), and load-time relocations in new segments, and writes a jump over the entry of each function the patch's global symbols replace, so calls, vtables, and function pointers reach the new code.
   A static whose value changed is written in place when it is no larger. DWARF line info for the patch is appended behind the program headers.
   Each splice first undoes the last, so it always applies to the executable as the linker wrote it, and anything it has no answer for (thread-local data, a relocation type outside x86-64's `64`, `PC32`, `PLT32`, and `GOTPCREL`/`GOTPCRELX` or AArch64's equivalents, a function shorter than the jump, a symbol defined twice) is an error after which the caller links in full.
-  That is the model [vango's ELF splicing](/quest/m3/vango-elf-splicing.md) plans, so it is a base to extend for a patch made of rustc's dirty `.rcgu.o` objects, which reach `thread_local!` data (std's panic count, tokio's context) that it refuses today and may use relocations outside its set. Such a patch defines its unchanged functions too, which the splice redirects harmlessly, and its internal-linkage symbols are appended without a jump, which only the patch's own code can call anyway.
+  That is the model [vango's splicing](/vango/README.md#splice-body-only-edits) took, so it is a base to extend for a patch made of rustc's dirty `.rcgu.o` objects, which reach `thread_local!` data (std's panic count, tokio's context) that it refuses today and may use relocations outside its set. Such a patch defines its unchanged functions too, which the splice redirects harmlessly, and its internal-linkage symbols are appended without a jump, which only the patch's own code can call anyway.
   Two of its assumptions belong to rustd's link: `Baseline::read` takes the patch the executable was first linked with (an empty one for a plain link), and a splice refuses unless every function of that first patch is in the new one.
 - **`crates/rustd/src/outline.rs`** (458 lines) tells an edit to function bodies from one the rest of the program can see, from rust-analyzer's syntax tree and HIR (`hir_def`, `ide_db`), so it comes with the fork.
   Its rule is right for rustd, which compiles generics and `#[inline]` bodies itself, but not for vango over rustc: it counts a generic or `#[inline]` body as unseen, while rustc copies both into downstream crates. Its other rules (no `const fn`, `async fn`, `-> impl Trait`, body given to a macro, item declared in a body, non-inert attribute) match vango's eligibility list.
@@ -292,6 +292,26 @@ Current Blaze builds no moq-relay, so no edit of it is supported:
 - Releases since 0.20261122.0 ship no x86-64 Linux build, so the benchmark's runner cannot run one; on that release, `blaze check` refuses moq-relay as "not one of its members" of a workspace that names it by glob (`rs/*`).
 - 0.20261127.0 (stable) and 0.20261127.1 (canary) on `mini`: blaze reads no `Cargo.lock` in which a crate depends on its own published version, as moq-auth's tests do (`moq-auth 0.2.1` names two packages).
   With those two dev-dependencies removed, the build stops at 183 errors (stable) and 149 (canary): usage-derive, which moq's CLI and config derive with, compiles to a WebAssembly proc macro Wasmtime refuses ("too many locals"), 62 imports in moq-congestion do not resolve, kio gets two borrow errors rustc does not report (stable only), crossbeam-epoch's names fail (canary only), and 10 moq-cli examples are refused for a `path` outside the package.
+
+### Spliced by vango
+
+[vango-splice.sh](vango-splice.sh) times the `edit-sync` edit to moq-net with `vango build -p moq-relay`, through to the first marker the [exercise](#scenarios) sees, under this checkout's vango, which [splices](/vango/README.md#splice-body-only-edits) the edit into moq-relay, and under the vango of the merge base with `origin/main`, which rebuilds what depends on moq-net and links. Each arm builds its own clone cold first, with Cargo's dev defaults (incremental, full debuginfo) whatever the host's Cargo config says.
+
+```bash
+bench/build/vango-splice.sh     # 5 runs per arm; report in .tmp/vango-splice/report.md
+```
+
+Measured on 2026-12-13 on a shared 32-CPU host, 5 runs each, in billions of retired instructions:
+
+| arm | instructions | CPU-s | wall s | results |
+| --- | ---: | ---: | ---: | --- |
+| splice | 4-16 | 5.3-7.2 | 6.5-13.3 | 5 `ok` |
+| rebuild (merge base) | 36-52 | 10.2-12.6 | 8.6-17.3 | 5 `ok` |
+
+- Every spliced run compiles moq-net alone, incrementally, and splices one object into moq-relay: 47 functions redirected and 7.4 MB appended to a 929 MB executable. In one run timed line by line, moq-net's compile ended 3.4 s in, the splice took 0.5 s, and the build ended at 3.9 s. A no-op build takes 0.6 to 0.9 s, and the run reaches the edit 30 to 40 ms after it starts, as in [Edit to run](#edit-to-run).
+- The rebuild arm reruns moq-net, the 8 crates depending on it, and moq-relay's link. Wall times overlap because other agents loaded the host; instructions and CPU are the signal.
+- rustc reuses an incremental compile's code only when the next one writes its outputs to the same place, given the `--remap-path-prefix` vango passes: with the splice compiling into a fresh scratch directory each time, moq-net recompiled whole on every edit, 20 to 24 CPU-s, slower than the rebuild. So vango compiles a splice where the unit's outputs are, with those moved aside meanwhile.
+- A build after a splice, with no new edit, splices again, about 4 s here, since the unit's stamp stays at its baseline.
 
 ## vango against cargo
 
