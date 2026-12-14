@@ -9,18 +9,13 @@ mod feature;
 mod harness;
 mod layout;
 mod link;
-mod lock;
-mod manifest;
-mod package;
 mod process;
 mod profile;
 mod rustc;
 mod script;
-mod source;
 mod splice;
 mod toolchain;
 mod unit;
-mod workspace;
 
 use std::{
 	env,
@@ -30,6 +25,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
+use vango_graph::{package, source, workspace};
 
 use crate::{
 	config::Config,
@@ -88,6 +84,16 @@ enum Command {
 		/// The command whose graph to print: `build`, `check`, or `test`.
 		#[arg(long, default_value = "build")]
 		of: String,
+	},
+	/// Check each workspace's manifests against its sources and `Cargo.lock` in one pass: sorting as
+	/// `cargo sort --no-format` orders it, unused and misplaced dependencies as `cargo shear` finds
+	/// them, and path and publish boundaries. Exits 1 when anything remains.
+	Lint {
+		/// Sort manifests, remove unused dependencies, and move misplaced ones to dev-dependencies.
+		#[arg(long)]
+		fix: bool,
+		/// Each workspace's directory, by default the current one's workspace.
+		dirs: Vec<PathBuf>,
 	},
 	/// Print the package graph vango read, in the shape of `cargo metadata`.
 	Metadata {
@@ -226,6 +232,15 @@ fn run(cli: Cli) -> Result<ExitCode> {
 			let session = load(&common, command, None)?;
 			println!("{}", serde_json::to_string(&exec::unit_graph(&session))?);
 			Ok(ExitCode::SUCCESS)
+		}
+		Command::Lint { fix, dirs } => {
+			let dirs = if dirs.is_empty() {
+				vec![PathBuf::from(".")]
+			} else {
+				dirs
+			};
+			let clean = vango_graph::lint::run(&dirs, fix)?;
+			Ok(if clean { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 		}
 		Command::Metadata { manifest_path } => {
 			let cwd = env::current_dir()?;

@@ -146,6 +146,7 @@ class SelectTests(unittest.TestCase):
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
             (["bench/ffi/compile.sh"], ["lint", "quest", "xtask"]),
             (["xtask/src/project.rs"], ["lint", "quest", *XTASK]),
+            (["vango/crates/vango-graph/src/lint.rs"], ["lint", "quest", *XTASK]),
             (["xtask/src/cut.rs"], ["lint", "quest", *XTASK]),
             (["ffi/pack/src/freeze.rs"], ["lint", "quest", "package", "ffi", "interop"]),
             (["moq.toml"], ["lint", "quest", "ffi"]),

@@ -16,6 +16,7 @@ members = [
     "step",
     "vango/crates/vango",
     "vango/crates/vango-cache",
+    "vango/crates/vango-graph",
     "vango/crates/vango-shim",
     "vango/crates/vangod",
     "web/zlib",

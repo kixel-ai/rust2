@@ -183,19 +183,6 @@ impl Project {
 				.args(workspace.then_some("--all"))
 				.arg("--manifest-path")
 				.arg(manifest))?;
-			run(repo
-				.cargo(self.toolchain)?
-				.current_dir(&dir)
-				.arg("shear")
-				.args(fix.then_some("--fix"))
-				.arg(fixture))?;
-			run(repo
-				.cargo(self.toolchain)?
-				.current_dir(&dir)
-				.arg("sort")
-				.args(workspace.then_some("--workspace"))
-				.args((!fix).then_some("--check"))
-				.args(["--no-format", fixture]))?;
 		}
 		if self.name == "ts" && !fix {
 			crate::ts::lint(repo)?;

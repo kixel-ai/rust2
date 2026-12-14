@@ -22,14 +22,14 @@ use project::{PROJECTS, Project};
 use toolchain::{Repo, Toolchain};
 
 const USAGE: &str = "\
-usage: just <project> <recipe> [args...] | just fix | just xtask --help
+usage: just <project> <recipe> [args...] | just fix | just xtask manifests | just xtask --help
 
 Run through the root justfile, which builds xtask apart from cargo and runs it from the
 checkout's root, passing the caller's directory as RUST2_INVOCATION_DIR.
 
 projects:
   release   rust2-release, on the stable workspace
-  vango     vango, vango-cache, vango-shim, and vangod, on the stable workspace
+  vango     vango, vango-cache, vango-graph, vango-shim, and vangod, on the stable workspace
   driver    the driver front end, rust2-lite and rust2-cancel, on nightly/'s workspace
   ffi       bindings exporter and fixtures, on nightly
   ts        TypeScript driver and fixtures, on nightly
@@ -66,7 +66,8 @@ bench build|ffi|generation|ts [args...]    run a benchmark suite
 mise --check|--fix: check or regenerate the Windows tools and refresh their lock on --fix
 cut [--dry-run] [SHA]: promote a main commit into release (default origin/main), or print the PR
 standin-web-package [OUT]: package the web facade for npm
-fix (no project): the repository's formatters, then every project's fix";
+fix (no project): the repository's formatters, then every project's fix
+manifests (no project): vango lint over every workspace's manifests, the check `fix` repairs";
 
 /// A failure, or a command's own exit status to pass on.
 #[derive(Debug)]
@@ -107,6 +108,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 enum Task<'a> {
 	Help,
 	Fix,
+	Manifests,
 	Mise(mise::Mode),
 	Cut(cut::Cut),
 	Bench(Vec<OsString>),
@@ -157,6 +159,9 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 	}
 	if first == "fix" {
 		return none(Task::Fix);
+	}
+	if first == "manifests" {
+		return none(Task::Manifests);
 	}
 	if first == "standin-web-package" {
 		return match rest.as_slice() {
@@ -230,6 +235,7 @@ fn start() -> Result<()> {
 		Task::Help => Ok(()),
 		Task::Bench(args) => bench::execute(&repo, args),
 		Task::Fix => fix(&repo),
+		Task::Manifests => manifests(false),
 		Task::Mise(mode) => mise::execute(repo.root(), mode),
 		Task::Cut(cut) => cut.run(&repo),
 		Task::Check(project) => project.check(&repo),
@@ -266,14 +272,8 @@ fn fix(repo: &Repo) -> Result<()> {
 		.command(Toolchain::Stable, "nixfmt")?
 		.args(["flake.nix", "bench/build/nix.nix"])
 		.args(files(&root.join("nix"), "nix")?))?;
-	// Each workspace's manifests, every member's at once.
-	for workspace in [None, Some("nightly"), Some("xtask")] {
-		run(repo.cargo(Toolchain::Stable)?.args(["shear", "--fix"]).args(workspace))?;
-		run(repo
-			.cargo(Toolchain::Stable)?
-			.args(["sort", "--workspace", "--no-format"])
-			.args(workspace))?;
-	}
+	// What vango lint cannot fix fails `just fix` only once every other fixer has run.
+	let manifests = manifests(true);
 	// The stable crates no project owns.
 	run(repo.cargo(Toolchain::Stable)?.args([
 		"fmt",
@@ -304,7 +304,38 @@ fn fix(repo: &Repo) -> Result<()> {
 	run(repo
 		.cargo(Toolchain::Stable)?
 		.args(["fmt", "--manifest-path", "xtask/Cargo.toml"]))?;
-	PROJECTS.iter().try_for_each(|project| project.fix(repo))
+	PROJECTS.iter().try_for_each(|project| project.fix(repo))?;
+	manifests
+}
+
+/// Every workspace in the repository, by its root's directory.
+const WORKSPACES: [&str; 11] = [
+	".",
+	"xtask",
+	"nightly",
+	"ffi/fixtures",
+	"nightly/ts/fixtures",
+	"nightly/ts/fixtures/model",
+	"nightly/ts/fixtures/bindgen",
+	"nightly/ts/fixtures/encoder",
+	"nightly/ts/flate",
+	"nightly/ts/fixtures/zlib",
+	"web/zlib/wasm",
+];
+
+/// `vango lint` over every workspace, in-process: manifest order, unused and misplaced
+/// dependencies, and path and publish boundaries, repaired where it can when `fix` is set.
+fn manifests(fix: bool) -> Result<()> {
+	let dirs = WORKSPACES.map(PathBuf::from);
+	match vango_graph::lint::run(&dirs, fix) {
+		Ok(true) => Ok(()),
+		Ok(false) if fix => Err(Error::msg("vango lint found what it cannot fix, above".to_owned())),
+		Ok(false) => Err(Error::msg(
+			"vango lint found the problems above; `just fix` repairs sorting and unused or misplaced dependencies"
+				.to_owned(),
+		)),
+		Err(err) => Err(Error::msg(format!("vango lint: {err:#}"))),
+	}
 }
 
 /// `dir`'s subdirectories.
