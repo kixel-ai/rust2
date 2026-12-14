@@ -20,6 +20,61 @@ fn shell(dir: &Path, script: &str) -> Command {
 	command
 }
 
+// Observe exit without collecting the status, so a process-wide wait is guaranteed to steal it.
+fn exited(child: &std::process::Child, code: i32) {
+	use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+
+	let status = waitid(
+		WaitId::Pid(Pid::from_child(child)),
+		WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+	)
+	.unwrap()
+	.unwrap();
+	assert_eq!(status.exit_status(), Some(code));
+}
+
+#[test]
+fn finish_preserves_an_unrelated_child() {
+	let dir = tempfile::tempdir().unwrap();
+	let mut other = shell(dir.path(), "exit 37").spawn().unwrap();
+	let (mut child, trace) = Trace::spawn(shell(dir.path(), "exit 11")).unwrap();
+	assert_eq!(child.wait().unwrap().code(), Some(11));
+	exited(&other, 37);
+	trace.finish().unwrap();
+	assert_eq!(other.wait().unwrap().code(), Some(37));
+}
+
+#[test]
+fn overlapping_traces_collect_their_own_orphans() {
+	let start = |code| {
+		let dir = tempfile::tempdir().unwrap();
+		let mut command = shell(
+			dir.path(),
+			&format!("exec 3<&0; (read line <&3; echo done >late) & echo $! >pid; exit {code}"),
+		);
+		command.stdin(Stdio::piped());
+		let (mut child, trace) = Trace::spawn(command).unwrap();
+		let input = child.stdin.take().unwrap();
+		exited(&child, code);
+		let pid = fs::read_to_string(dir.path().join("pid")).unwrap();
+		let orphan = format!("/proc/{}", pid.trim());
+		assert!(Path::new(&orphan).try_exists().unwrap());
+		(child, input, trace, dir, orphan)
+	};
+	let (mut first, mut a, one, left, pid_a) = start(13);
+	let (mut second, mut b, two, right, pid_b) = start(17);
+	assert_eq!(first.wait().unwrap().code(), Some(13));
+	a.write_all(b"go\n").unwrap();
+	b.write_all(b"go\n").unwrap();
+	one.finish().unwrap();
+	assert_eq!(fs::read_to_string(left.path().join("late")).unwrap(), "done\n");
+	assert!(!Path::new(&pid_a).try_exists().unwrap());
+	assert_eq!(second.wait().unwrap().code(), Some(17));
+	two.finish().unwrap();
+	assert_eq!(fs::read_to_string(right.path().join("late")).unwrap(), "done\n");
+	assert!(!Path::new(&pid_b).try_exists().unwrap());
+}
+
 #[test]
 fn classifies_what_the_tree_touched() {
 	let dir = tempfile::tempdir().unwrap();
