@@ -663,6 +663,9 @@ impl Build {
 				step::copy(&built.with_extension("wasm"), &wasm);
 			});
 		}
+		if self.names == ["bindgen"] {
+			prepare_bindgen();
+		}
 	}
 }
 
@@ -1164,43 +1167,10 @@ export const run = (input: rs.ByteSlice) => script(rs.byteSliceView(input));
 	compare(wasm, out, "caller.ts", 800, None);
 }
 
-/// js-sys's and web-sys's imports, and the fixture's own of each kind, as direct JS calls.
-/// The native side runs through wasm-bindgen's CLI, whose JS glue must match the
-/// fixture's locked wasm-bindgen exactly; the translated side, once per schema translation
-/// reads, against that one native run: the locked version's, then the next one's, from
-/// the fixture's other lockfile. What translation refuses fails at its span.
-#[test]
-fn bindgen() {
-	let glue = scratch().join("bindgen").join("glue");
-	let (wasm, out) = overlapped(
-		|| {
-			let wasm = native("bindgen", None);
-			Step {
-				tests: &crate::TESTS,
-				stamp: &step::stamp(&glue),
-				reads: &[&wasm],
-				writes: &[&glue],
-			}
-			.run(
-				Command::new("wasm-bindgen")
-					.args(["--target", "bundler", "--out-dir"])
-					.arg(&glue)
-					.arg(&wasm),
-			);
-			wasm
-		},
-		|| translated("bindgen"),
-	);
-	// Named after the module wasm-bindgen reads.
-	let stem = wasm.file_stem().unwrap().to_str().unwrap();
-	let (glued, js) = (glue.join(format!("{stem}_bg.wasm")), glue.join(format!("{stem}_bg.js")));
-	// Each case as many times as `model`'s, of about as many steps.
-	let cases = 300;
-
-	snapshot("bindgen", &generated(&out));
-	step::copy(&fixture("bindgen").join("caller.ts"), &out.join("caller.ts"));
-	typecheck(&out);
-	compare(&glued, &out, "caller.ts", cases, Some(&js));
+/// Each schema needs a separate Cargo check with the driver's MIR profile. Build both
+/// before nextest so neither waits behind other translations for the package cache.
+fn prepare_bindgen() {
+	translated("bindgen");
 
 	// The next schema: a copy of the fixture with its other lockfile, beside the shared
 	// `wasm.rs` its `lib.rs` reaches.
@@ -1236,9 +1206,40 @@ fn bindgen() {
 		&refs(&inputs),
 		"bindgen at the next schema",
 	);
-	step::copy(&fixture("bindgen").join("caller.ts"), &out.join("caller.ts"));
-	typecheck(&out);
-	compare(&glued, &out, "caller.ts", cases, Some(&js));
+}
+
+/// js-sys's and web-sys's imports, and the fixture's own of each kind, as direct JS calls.
+/// The native side runs through wasm-bindgen's CLI, whose JS glue must match the
+/// fixture's locked wasm-bindgen exactly; the translated side, once per schema translation
+/// reads, against that one native run: the locked version's, then the next one's, from
+/// the fixture's other lockfile. What translation refuses fails at its span.
+#[test]
+fn bindgen() {
+	let wasm = native("bindgen", None);
+	let glue = scratch().join("bindgen").join("glue");
+	Step {
+		tests: &TESTS,
+		stamp: &step::stamp(&glue),
+		reads: &[&wasm],
+		writes: &[&glue],
+	}
+	.run(
+		Command::new("wasm-bindgen")
+			.args(["--target", "bundler", "--out-dir"])
+			.arg(&glue)
+			.arg(&wasm),
+	);
+	// Named after the module wasm-bindgen reads.
+	let stem = wasm.file_stem().unwrap().to_str().unwrap();
+	let (glued, js) = (glue.join(format!("{stem}_bg.wasm")), glue.join(format!("{stem}_bg.js")));
+
+	let locked = out_of("bindgen");
+	snapshot("bindgen", &generated(&locked));
+	for out in [locked, scratch().join("bindgen").join("next-out")] {
+		step::copy(&fixture("bindgen").join("caller.ts"), &out.join("caller.ts"));
+		typecheck(&out);
+		compare(&glued, &out, "caller.ts", 300, Some(&js));
+	}
 
 	let out = scratch().join("bindgen").join("refused");
 	let args: [&std::ffi::OsStr; 5] = [
