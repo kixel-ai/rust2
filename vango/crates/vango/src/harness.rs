@@ -1,25 +1,65 @@
 //! Run built test binaries and doctests in Cargo's order and environment.
 
+mod batch;
+mod report;
+
 use std::{
 	env,
 	ffi::OsString,
 	path::PathBuf,
 	process::{Command, ExitCode},
+	time::{Duration, Instant},
 };
 
-use crate::package::TargetKind;
 use anyhow::{Context, Result};
+use vango_cache::{Mounts, telemetry::Outcome};
 
 use crate::{
 	Session,
 	exec::Outputs,
 	link,
-	rustc::{self, DepView},
+	package::TargetKind,
+	rustc::{self, DepView, Invocation},
 	unit::{Mode, Unit},
 };
 
-/// Run each test root: lib tests, then binaries, then integration tests, then doctests, per package.
-pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: bool) -> Result<ExitCode> {
+use report::Suite;
+
+#[derive(clap::Args)]
+pub struct Options {
+	/// Limit time to the first libtest completion (including startup), between
+	/// observed completions (including setup), and from the last to exit.
+	/// Custom harnesses and doctest runs each get one interval.
+	#[arg(long, default_value = "60s", value_parser = duration)]
+	timeout: Duration,
+	/// Write JUnit XML to this file.
+	#[arg(long)]
+	junit: Option<PathBuf>,
+	/// Lint workspace crates through clippy-driver.
+	#[arg(long)]
+	pub clippy: bool,
+	/// Fail the build on warnings.
+	#[arg(long)]
+	pub deny_warnings: bool,
+}
+
+fn duration(text: &str) -> Result<Duration> {
+	let duration = [("ms", 1), ("s", 1000), ("m", 60000)]
+		.into_iter()
+		.find_map(|(suffix, scale)| text.strip_suffix(suffix)?.parse::<u64>().ok()?.checked_mul(scale))
+		.map(Duration::from_millis)
+		.filter(|d| !d.is_zero() && Instant::now().checked_add(*d).is_some())
+		.context("expected a positive timeout such as 500ms, 60s or 5m")?;
+	Ok(duration)
+}
+
+pub fn run(
+	session: &Session,
+	outputs: &Outputs,
+	args: &[String],
+	no_fail_fast: bool,
+	options: &Options,
+) -> Result<ExitCode> {
 	let graph = &session.graph;
 	let mut roots: Vec<usize> = graph
 		.roots
@@ -32,95 +72,157 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 		let package = session.workspace.package(&unit.package);
 		(package.name.to_string(), order(unit), unit.target.name.clone())
 	});
-	let mut failed = Vec::new();
+	let mut suites = Vec::new();
+	let mut failed = false;
+	let mut error = None;
 	for root in roots {
 		let unit = &graph.units[root];
-		let status = match unit.mode {
-			Mode::Doctest => {
-				eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
-				let deps = views(session, outputs, unit);
-				let mounts = outputs
-					.mounts
-					.as_ref()
-					.filter(|_| crate::exec::mountable(session, unit));
-				let invocation = rustc::doctest(session, &outputs.layouts, unit, &deps, args, mounts)?;
-				let mut command = Command::new(&invocation.program);
-				command
-					.args(&invocation.args)
-					.envs(&invocation.env)
-					.current_dir(&invocation.cwd);
-				command.env_remove("VANGO_SUMMARY_DIR");
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
-				match mounts {
-					Some(mounts) => mounts.status(command, &invocation.cwd)?,
-					None => command.status()?,
-				}
-			}
-			_ => {
-				let launch = outputs
-					.tests
-					.iter()
-					.find(|l| l.unit == root)
-					.context("the test has no executable")?;
-				let exe = &launch.executable;
-				let package = session.workspace.package(&unit.package);
-				// Cargo's header: the path under the package, and `unittests` for a target that is not
-				// itself a test or bench file. `bench/build/vango-parity.py` compares these lines.
-				let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
-				let src = &unit.target.src_path;
-				let kind = if unit
-					.target
-					.kind
-					.iter()
-					.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
-				{
-					""
-				} else {
-					"unittests "
-				};
-				eprintln!(
-					"     Running {kind}{} ({})",
-					src.strip_prefix(package_dir).unwrap_or(src).display(),
-					exe.display()
-				);
-				let deps = views(session, outputs, unit);
-				let mounts = outputs.mounts.as_ref().filter(|_| launch.mounted);
-				let mut env = rustc::runtime_env(session, package, unit, &deps)?;
-				if let Some(mounts) = mounts {
-					rustc::mount_env(&mut env, mounts)?;
-				}
-				let mut command = Command::new(mounts.map_or_else(|| exe.clone(), |m| m.guest(exe)));
-				command.args(args).envs(env);
-				if let Some(id) = &launch.test_id {
-					command.env(link::TEST_ID, id);
-				}
-				command.env_remove("VANGO_SUMMARY_DIR");
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
-				match mounts {
-					Some(mounts) => mounts.status(command, package_dir),
-					None => command.current_dir(package_dir).status(),
-				}
-				.with_context(|| format!("running {}", exe.display()))?
+		let doc = unit.mode == Mode::Doctest;
+		let package = session.workspace.package(&unit.package);
+		let mut name = package.name.clone();
+		if doc {
+			name.push_str("::doctests");
+		} else if !crate::unit::is_lib(&unit.target) {
+			name.push_str(&format!("::{}", unit.target.name));
+		}
+		if suites.iter().any(|s: &Suite| s.name == name) {
+			name.push_str(&format!("::{root}"));
+		}
+		let mut action = crate::explain::Action::test(session, root, doc);
+		let result = run_one(session, outputs, root, args, options, &mut action);
+		let success = result.as_ref().is_ok_and(|run| run.success());
+		if let Ok(run) = &result {
+			action.cpu(run.cpu);
+		}
+		action.finish(session, if success { Outcome::Bypassed } else { Outcome::Failed });
+		let run = match result {
+			Ok(run) => run,
+			Err(e) => {
+				error = Some(e);
+				break;
 			}
 		};
-		if !status.success() {
-			let name = format!(
-				"{} `{}`",
-				if unit.mode == Mode::Doctest { "doctests" } else { "test" },
-				unit.target.name
-			);
-			if !no_fail_fast {
-				eprintln!("error: {name} failed with {status}");
-				return Ok(ExitCode::FAILURE);
-			}
-			failed.push(name);
+		if !success {
+			failed = true;
+			eprintln!("error: test `{name}` failed with {}", run.reason());
+		}
+		suites.push(Suite { name, cases: run.cases });
+		if failed && !no_fail_fast {
+			break;
 		}
 	}
-	if failed.is_empty() {
-		return Ok(ExitCode::SUCCESS);
+	if let Some(path) = &options.junit {
+		report::write(path, &suites)?;
 	}
-	eprintln!("error: {} target(s) failed: {}", failed.len(), failed.join(", "));
-	Ok(ExitCode::FAILURE)
+	if let Some(error) = error {
+		return Err(error);
+	}
+	Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
+}
+
+struct Launch<'a> {
+	invocation: Invocation,
+	libraries: OsString,
+	mounts: Option<&'a Mounts>,
+	timeout: Duration,
+}
+
+impl Launch<'_> {
+	fn command(&self) -> Command {
+		let mut command = Command::new(&self.invocation.program);
+		command
+			.current_dir(&self.invocation.cwd)
+			.envs(&self.invocation.env)
+			.env_remove("VANGO_SUMMARY_DIR")
+			.env(library_path_var(), &self.libraries);
+		command
+	}
+}
+
+fn run_one(
+	session: &Session,
+	outputs: &Outputs,
+	root: usize,
+	args: &[String],
+	options: &Options,
+	action: &mut crate::explain::Action,
+) -> Result<batch::Run> {
+	let unit = &session.graph.units[root];
+	let deps = views(session, outputs, unit);
+	let doc = unit.mode == Mode::Doctest;
+	let (invocation, mounts) = if doc {
+		eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
+		let mounts = outputs
+			.mounts
+			.as_ref()
+			.filter(|_| crate::exec::mountable(session, unit));
+		(
+			rustc::doctest(session, &outputs.layouts, unit, &deps, args, mounts)?,
+			mounts,
+		)
+	} else {
+		let launch = outputs
+			.tests
+			.iter()
+			.find(|l| l.unit == root)
+			.context("the test has no executable")?;
+		let exe = &launch.executable;
+		let package = session.workspace.package(&unit.package);
+		// Cargo's header: the path under the package, and `unittests` for a target that is not
+		// itself a test or bench file. `bench/build/vango-parity.py` compares these lines.
+		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
+		let src = &unit.target.src_path;
+		let kind = if unit
+			.target
+			.kind
+			.iter()
+			.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
+		{
+			""
+		} else {
+			"unittests "
+		};
+		eprintln!(
+			"     Running {kind}{} ({})",
+			src.strip_prefix(package_dir).unwrap_or(src).display(),
+			exe.display()
+		);
+		let mounts = if launch.mounted {
+			Some(outputs.mounts.as_ref().context("missing test mounts")?)
+		} else {
+			None
+		};
+		let mut env = rustc::runtime_env(session, package, unit, &deps)?;
+		if let Some(mounts) = mounts {
+			rustc::mount_env(&mut env, mounts)?;
+		}
+		if let Some(id) = &launch.test_id {
+			env.insert(link::TEST_ID.into(), id.clone());
+		}
+		(
+			Invocation {
+				program: mounts.map_or_else(|| exe.clone(), |m| m.guest(exe)),
+				cwd: package_dir.to_owned(),
+				args: args.to_vec(),
+				env,
+				removed: &[],
+			},
+			mounts,
+		)
+	};
+	action.command(&session.trace, &invocation, vec![], if doc { &deps } else { &[] }, None)?;
+	let launch = Launch {
+		invocation,
+		mounts,
+		timeout: options.timeout,
+		libraries: library_path(session, outputs, unit, &deps, mounts)?,
+	};
+	let info = args.iter().any(|a| matches!(a.as_str(), "--list" | "--help" | "-h"));
+	if doc || !unit.target.harness || info {
+		batch::whole(&launch, (!info).then_some(&unit.target.name))
+	} else {
+		batch::shard(&launch, session.jobs)
+	}
 }
 
 fn order(unit: &Unit) -> u8 {

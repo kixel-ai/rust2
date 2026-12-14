@@ -7,7 +7,6 @@ use std::process::Command;
 
 use crate::driver::Driver;
 use crate::moq::{self, Consumer, Facade};
-use crate::project::output;
 use crate::toolchain::{
 	Repo,
 	Toolchain::{Nightly, Stable},
@@ -15,6 +14,8 @@ use crate::toolchain::{
 use crate::{Error, Result, clear, run};
 
 mod c;
+mod native;
+use native::{Caller, Feature, Program};
 #[cfg(test)]
 mod test;
 
@@ -22,6 +23,20 @@ mod test;
 pub enum Task {
 	Run(Vec<OsString>),
 	Pin,
+	Fixtures(&'static [&'static str]),
+	Transcripts(PathBuf),
+	Macros,
+	Census(Option<PathBuf>),
+	Api(String, Option<PathBuf>),
+	Native(Caller, Option<PathBuf>),
+	Link(Program, PathBuf),
+	Export(Option<PathBuf>, Vec<Feature>),
+	BenchGo,
+	BenchSwift,
+	BenchNode,
+	BenchStd(&'static str),
+	Benchmark(OsString, Vec<OsString>),
+	Guard(&'static [&'static str]),
 	Standin(Facade, Option<PathBuf>),
 	Write(Option<PathBuf>),
 	C(Option<PathBuf>),
@@ -29,9 +44,67 @@ pub enum Task {
 	Surface { check: bool },
 }
 
+const SHIM: &str = "RUST2_CARGO_SHIM";
+const SYSROOT: &str = "RUST2_SYSROOT";
+const GUARDS: &[&str] = &[SHIM, SYSROOT];
+
 pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 	let checkout = args.first().filter(|arg| !arg.is_empty()).map(PathBuf::from);
+	let benchmark = || Task::Benchmark(recipe.to_owned(), args.clone());
+	let build = || checkout.clone().unwrap_or_else(|| native::BUILD.into());
+	let path = |arg: &OsString| (!arg.is_empty()).then(|| PathBuf::from(arg));
 	match (recipe.to_str(), args.as_slice()) {
+		(Some("shapes"), []) => Ok(Task::Fixtures(&["shapes::nightly"])),
+		(Some("protocol"), []) => Ok(Task::Fixtures(&["protocol_nightly"])),
+		(Some("corpus"), []) => Ok(Task::Fixtures(&["--release", "--", "--exact", "corpus::nightly"])),
+		(Some("corpus-update"), []) => Ok(Task::Fixtures(&["--", "--exact", "corpus::update"])),
+		(Some("browsers"), []) => Ok(Task::Fixtures(&["--", "--exact", "api_browsers", "clock_browsers"])),
+		(Some("android"), []) => Ok(Task::Fixtures(&["--", "--exact", "api_android"])),
+		(Some("sanitize"), []) => Ok(Task::Fixtures(&[
+			"--",
+			"--exact",
+			"api_asan",
+			"api_tsan",
+			"api_valgrind",
+			"api_swift_tsan",
+			"api_go_checked",
+			"api_python_debug",
+			"api_miri",
+		])),
+		(Some("transcripts"), [dir]) if !dir.is_empty() => Ok(Task::Transcripts(dir.into())),
+		(Some("macros"), []) => Ok(Task::Macros),
+		(Some("census"), [] | [_]) => Ok(Task::Census(checkout)),
+		(Some("moq-api"), [target] | [target, _]) => {
+			let target = target
+				.to_str()
+				.filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
+				.ok_or_else(|| Error::msg(format!("invalid target triple {target:?}")))?;
+			Ok(Task::Api(target.into(), args.get(1).and_then(path)))
+		}
+		(Some("moq"), [] | [_]) => Ok(Task::Native(Caller::All, checkout)),
+		(Some("moq-node"), [] | [_]) => Ok(Task::Native(Caller::Node, checkout)),
+		(Some("moq-cpp"), [] | [_]) => Ok(Task::Native(Caller::Static(Program::Cpp), checkout)),
+		(Some("moq-swift"), [] | [_]) => Ok(Task::Native(Caller::Static(Program::Swift), checkout)),
+		(Some("moq-cpp-run"), [] | [_]) => Ok(Task::Link(Program::Cpp, build())),
+		(Some("moq-swift-run"), [] | [_]) => Ok(Task::Link(Program::Swift, build())),
+		(Some("moq-export"), [_, features @ ..]) if !features.is_empty() => Ok(Task::Export(
+			checkout,
+			features.iter().map(Feature::parse).collect::<Result<_>>()?,
+		)),
+		(Some("bench-go"), []) => Ok(Task::BenchGo),
+		(Some("bench-swift"), []) => Ok(Task::BenchSwift),
+		(Some("bench-node"), []) => Ok(Task::BenchNode),
+		(Some("bench-std"), [dir]) if dir == "web" => Ok(Task::BenchStd("target/bench-ts")),
+		(Some("bench-std"), [dir]) if dir == "caller" => Ok(Task::BenchStd("target/caller-size")),
+		(Some("mbx-shim"), []) => Ok(Task::Guard(&[SHIM])),
+		(Some("mir-sysroot"), []) => Ok(Task::Guard(&[SYSROOT])),
+		(Some("mbx-shim"), [next]) if next == "mir-sysroot" => Ok(Task::Guard(GUARDS)),
+		(Some("bench" | "bench-build" | "bench-run" | "self-profile"), [] | [_])
+		| (Some("bench-android" | "caller-size"), [] | [_] | [_, _])
+		| (Some("bench-rust"), [])
+		| (Some("bench-program"), [_])
+		| (Some("hooks"), [_, ..])
+		| (Some("count"), _) => Ok(benchmark()),
 		(Some("run"), _) => Ok(Task::Run(args)),
 		(Some("moq-pin"), []) => Ok(Task::Pin),
 		(Some("standin"), [_, web]) if web == "web" => Ok(Task::Standin(Facade::Web, checkout)),
@@ -47,8 +120,60 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 }
 
 impl Task {
-	pub fn run(self, repo: &Repo) -> Result<()> {
+	pub fn run(self, repo: &Repo, invocation: &Path) -> Result<()> {
 		match self {
+			Self::Fixtures(filters) => {
+				let mut test = fixtures(repo)?;
+				test.args(["--profile", "nightly"]);
+				run(test.args(filters))
+			}
+			Self::Transcripts(path) => {
+				let out = invocation.join(path);
+				fs::create_dir_all(&out)?;
+				run(fixtures(repo)?
+					.env("RUST2_TRANSCRIPTS", out)
+					.args(["--", "--exact", "transcripts"]))
+			}
+			Self::Macros => run(command(repo, "bash")?.arg("c/src/macros.sh")),
+			Self::Guard(vars) => guard(vars),
+			Self::Benchmark(name, args) => {
+				if name == "bench" || name == "bench-run" {
+					guard(GUARDS)?;
+				}
+				if name == "self-profile" {
+					guard(&[SYSROOT])?;
+				}
+				crate::bench::ffi::execute(repo, &name, args)
+			}
+			Self::Census(path) => {
+				Facade::Native.write(repo, path.as_deref())?;
+				run(export(repo, &exporter(repo)?)?.args([
+					"--manifest-path",
+					".work/moq-ffi/Cargo.toml",
+					"--census",
+					"target/census",
+				]))
+			}
+			Self::Api(target, path) => stage(repo, &target, path.as_deref()),
+			Self::Native(caller, path) => {
+				let driver = exporter(repo)?;
+				write(repo, &driver, path.as_deref())?;
+				caller.run(repo, &driver)
+			}
+			Self::Link(program, build) => program.run(repo, &build),
+			Self::Export(path, features) => {
+				write(repo, &exporter(repo)?, path.as_deref())?;
+				native::build(repo, &features)
+			}
+			Self::BenchGo => native::go_module(repo, "target/bench-go", "moq/bench/export.go"),
+			Self::BenchSwift => native::swift(repo, None),
+			Self::BenchNode => native::node_program(
+				repo,
+				&exporter(repo)?,
+				"target/bench-node",
+				"target/bench-node-src/export.ts",
+			),
+			Self::BenchStd(dir) => native::std_install(repo, &exporter(repo)?, dir),
 			Self::Pin => Consumer::Ffi.pin(repo).map(drop),
 			Self::Standin(facade, path) => facade.write(repo, path.as_deref()).map(drop),
 			// A direct export takes the published runtime unless the caller sets RUST2_STD.
@@ -73,6 +198,46 @@ impl Task {
 	}
 }
 
+fn guard(vars: &[&str]) -> Result<()> {
+	for name in vars {
+		if std::env::var_os(name).is_none_or(|v| v.is_empty()) {
+			return Err(Error::msg(if *name == SHIM {
+				"no mbx Cargo shim: run mbx setup once, then reenter the dev shell".into()
+			} else {
+				format!("{name} is unset or empty: run this in the dev shell")
+			}));
+		}
+	}
+	Ok(())
+}
+
+pub(crate) fn command(repo: &Repo, program: impl AsRef<OsStr>) -> Result<Command> {
+	let mut cmd = repo.command(Nightly, program)?;
+	cmd.current_dir(repo.root().join("ffi")).env("RUST2_STD", runtime(repo));
+	Ok(cmd)
+}
+
+fn runtime(repo: &Repo) -> OsString {
+	std::env::var_os("RUST2_STD").unwrap_or_else(|| repo.root().join("ffi/std").into())
+}
+
+fn fixtures(repo: &Repo) -> Result<Command> {
+	let mut cmd = command(repo, "cargo")?;
+	repo.clippy(Nightly, &mut cmd)?;
+	cmd.args([
+		"nextest",
+		"run",
+		"--locked",
+		"-p",
+		"rust2-ffi-tests",
+		"--run-ignored",
+		"only",
+		"--test",
+		"fixtures",
+	]);
+	Ok(cmd)
+}
+
 pub fn exporter(repo: &Repo) -> Result<Driver<'_>> {
 	let mut build = repo.cargo(Nightly)?;
 	repo.clippy(Nightly, &mut build)?;
@@ -89,10 +254,7 @@ pub fn exporter(repo: &Repo) -> Result<Driver<'_>> {
 
 fn export(repo: &Repo, driver: &Driver<'_>) -> Result<Command> {
 	let mut cmd = driver.command()?;
-	cmd.current_dir(repo.root().join("ffi")).env(
-		"RUST2_STD",
-		std::env::var_os("RUST2_STD").unwrap_or_else(|| repo.root().join("ffi/std").into()),
-	);
+	cmd.current_dir(repo.root().join("ffi")).env("RUST2_STD", runtime(repo));
 	Ok(cmd)
 }
 
@@ -233,69 +395,65 @@ pub fn package(repo: &Repo, out: &Path) -> Result<()> {
 		.args(["--size-limit-percent", "90"]))
 }
 
-pub fn test(repo: &Repo, mut command: Command, args: &[OsString]) -> Result<()> {
-	// Honor the caller's Git Bash before Windows searches System32 for WSL's bash.
-	let bash = crate::toolchain::find("bash", std::env::var_os("PATH").as_deref())?;
-	let mut dispatch = repo.command(Nightly, bash)?;
-	dispatch.current_dir(repo.root());
-	let bytes = output(dispatch.args(["sh/dispatch.sh", "refused", "test_ffi"]))?;
-	let text = String::from_utf8(bytes).map_err(|err| Error::msg(format!("dispatch refusals: {err}")))?;
-	let refused = text
-		.lines()
-		.map(|line| {
-			line.split_once('\t')
-				.ok_or_else(|| Error::msg(format!("invalid refusal {line:?}")))
-		})
-		.collect::<Result<Vec<_>>>()?;
-	command.current_dir(repo.root().join("ffi"));
-	let result = run(command.args(filters(args, &refused)?));
-	for (name, reason) in refused {
-		eprintln!("left out {name}: {reason}");
+/// Stage only APIs whose source tree can be identified again by the merging host.
+fn stage(repo: &Repo, target: &str, checkout: Option<&Path>) -> Result<()> {
+	let src = Facade::Native.write(repo, checkout)?;
+	let dir = Facade::Native.dir(repo);
+	let stamp = dir.join("source");
+	if !stamp.try_exists()? {
+		return Err(Error::msg(
+			"moq-api needs a git checkout to identify its sources".into(),
+		));
 	}
-	result
+	let before = fs::read(stamp)?;
+	let out = repo.root().join("ffi/target/moq-api");
+	fs::create_dir_all(&out)?;
+	let api = out.join(format!("{target}.json"));
+	let source = api.with_extension("source");
+	for path in [&api, &source] {
+		if path.try_exists()? {
+			fs::remove_file(path)?;
+		}
+	}
+	let driver = exporter(repo)?;
+	let mut cmd = export(repo, &driver)?;
+	if target.contains("-android") {
+		let ndk = std::env::var_os("ANDROID_NDK_HOME")
+			.filter(|v| !v.is_empty())
+			.ok_or_else(|| Error::msg("ANDROID_NDK_HOME must name the NDK".into()))?;
+		android(&mut cmd, Path::new(&ndk), target)?;
+	}
+	run(cmd
+		.args([
+			"--manifest-path",
+			".work/moq-ffi/Cargo.toml",
+			"--target",
+			target,
+			"--api",
+		])
+		.arg(&api))?;
+	if moq::source(repo, &src, &dir)?.as_ref() != Some(&before) {
+		fs::remove_file(api)?;
+		return Err(Error::msg(format!(
+			"moq's sources changed while staging the {target} API: stage it again"
+		)));
+	}
+	Ok(fs::write(source, before)?)
 }
 
-/// Nextest unions filtersets. Intersect that union with the host exclusions.
-fn filters(args: &[OsString], refused: &[(&str, &str)]) -> Result<Vec<OsString>> {
-	if refused.is_empty() {
-		return Ok(args.to_vec());
+fn android(cmd: &mut Command, ndk: &Path, target: &str) -> Result<()> {
+	let host = if cfg!(target_os = "macos") {
+		"darwin-x86_64"
+	} else {
+		"linux-x86_64"
+	};
+	let bin = ndk.join("toolchains/llvm/prebuilt").join(host).join("bin");
+	let clang = bin.join(format!("{}24-clang", target.replace("armv7-", "armv7a-")));
+	if !clang.is_file() {
+		return Err(Error::msg(format!("missing NDK compiler {}", clang.display())));
 	}
-	let mut rest = Vec::new();
-	let mut filters = Vec::new();
-	let mut words = args.iter();
-	while let Some(word) = words.next() {
-		if word == "--" {
-			rest.push(word.clone());
-			rest.extend(words.cloned());
-			break;
-		}
-		let value = match word.to_str() {
-			Some("-E" | "--filterset" | "--filter-expr") => Some(
-				words
-					.next()
-					.and_then(|arg| arg.to_str())
-					.ok_or_else(|| Error::msg(format!("{word:?} needs a filterset")))?,
-			),
-			Some(arg) => arg
-				.strip_prefix("--filterset=")
-				.or_else(|| arg.strip_prefix("--filter-expr="))
-				.or_else(|| arg.strip_prefix("-E=").or_else(|| arg.strip_prefix("-E"))),
-			None => None,
-		};
-		if let Some(value) = value {
-			filters.push(format!("({value})"));
-		} else {
-			rest.push(word.clone());
-		}
-	}
-	let tests = refused
-		.iter()
-		.map(|(name, _)| format!("test(={name})"))
-		.collect::<Vec<_>>()
-		.join(" | ");
-	let mut expr = format!("not ({tests})");
-	if !filters.is_empty() {
-		expr = format!("({}) and {expr}", filters.join(" or "));
-	}
-	Ok([OsString::from("-E"), expr.into()].into_iter().chain(rest).collect())
+	let var = target.replace('-', "_");
+	cmd.env(format!("CC_{var}"), clang)
+		.env(format!("AR_{var}"), bin.join("llvm-ar"));
+	Ok(())
 }

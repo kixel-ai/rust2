@@ -804,6 +804,30 @@ fn api_c() {
 /// Each wrong argument must fail on its own. The native transcript exercises the matching calls.
 fn typed_refs(api: &HostGlue) {
 	let dir = scratch().join("api");
+	let compile = |name: &str, call: &str| {
+		let src = dir.join(format!("{name}.c"));
+		std::fs::write(
+			&src,
+			format!(
+				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern std_buf buf;\n\
+                void f(void);\nvoid f(void) {{\n\tstd_status status = 0;\n\t(void){call};\n}}\n"
+			),
+		)
+		.unwrap();
+		// Nix's cc wrapper recognizes -c as compile-only. With -fsyntax-only it adds
+		// linker paths that Clang rejects under -Werror before checking the call.
+		let mut cmd = cc();
+		cmd.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-c", "-I"])
+			.arg(api.out.join("include"))
+			.arg(&src)
+			.arg("-o")
+			.arg(src.with_extension("o"));
+		cmd
+	};
+	run(&mut compile(
+		"valid_ref",
+		"api_Book_pages_ref(api_Book_as_ref(book), &status)",
+	));
 	for (i, (call, expected)) in [
 		("api_first_word_ref(api_buf_as_ref(buf), &status)", "std_str_ref"),
 		("api_Book_pages_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
@@ -835,28 +859,7 @@ fn typed_refs(api: &HostGlue) {
 	.into_iter()
 	.enumerate()
 	{
-		let src = dir.join(format!("wrong_ref_{i}.c"));
-		std::fs::write(
-			&src,
-			format!(
-				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern std_buf buf;\n\
-                void f(void);\nvoid f(void) {{\n\tstd_status status = 0;\n\t(void){call};\n}}\n"
-			),
-		)
-		.unwrap();
-		let refused = output(
-			cc().args([
-				"-std=c11",
-				"-pedantic",
-				"-Wall",
-				"-Wextra",
-				"-Werror",
-				"-fsyntax-only",
-				"-I",
-			])
-			.arg(api.out.join("include"))
-			.arg(&src),
-		);
+		let refused = output(&mut compile(&format!("wrong_ref_{i}"), call));
 		failed(&refused, call);
 		let stderr = String::from_utf8_lossy(&refused.stderr);
 		assert!(
@@ -1207,8 +1210,15 @@ fn api_cpp() {
 		jobs.push(Box::new(move || {
 			let src = scratch().join("api").join(format!("alone-{header}.cpp"));
 			step::write(&src, format!("#include \"api/{header}\"\nint main() {{}}\n"));
-			let exe = scratch().join("api").join(format!("alone-{header}{EXE_SUFFIX}"));
-			cxx(&api.link(), 17, true, &src, &exe);
+			let include = api.out.join("include");
+			let obj = src.with_extension("obj");
+			Step {
+				tests: &TESTS,
+				stamp: &step::stamp(&obj),
+				reads: &[&src, &include],
+				writes: &[],
+			}
+			.run(&mut cxx_command(&[&include], 17, true, &src, &obj, None));
 		}));
 	}
 
@@ -1597,7 +1607,7 @@ int main() {{}}
 		);
 		let exe = scratch().join("api").join(format!("{name}{EXE_SUFFIX}"));
 		cxx(&api.link(), 17, false, &mismatched, &exe);
-		let output = Command::new(&exe).output().unwrap();
+		let output = native_case(&exe, None, false);
 		failed(&output, &format!("a mismatched {name}"));
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "a mismatched {name} printed {stderr}");
@@ -1619,13 +1629,92 @@ fn cpp_strict<'a>(link: &'a Link) -> Vec<Box<dyn FnOnce() + Send + 'a>> {
 	let lifetimes = clang23.is_some();
 	let compiler = clang23.unwrap_or_else(|| "clang++".into());
 	let tests = manifest_dir().join("tests");
+	let include = &link.include;
+	let dir = scratch().join("api").join("strict");
+	std::fs::create_dir_all(&dir).unwrap();
+	let clang = || {
+		let mut cmd = Command::new(&compiler);
+		cmd.args([
+			"-std=c++17",
+			"-Wconsumed",
+			"-Wdangling",
+			"-Wreserved-identifier",
+			"-Werror",
+		]);
+		if lifetimes {
+			cmd.arg("-Wlifetime-safety");
+		}
+		cmd.arg("-I").arg(include);
+		cmd
+	};
 	let mut jobs: Vec<Box<dyn FnOnce() + Send + 'a>> = Vec::new();
-	for src in ["api.cpp", "api_strict.cpp"] {
-		let (src, compiler) = (tests.join(src), compiler.clone());
-		jobs.push(Box::new(move || {
-			clang_strict(link, &compiler, lifetimes, &src, 0);
-		}));
+	// Parse the same headers once for all the independent diagnostic cases.
+	// Step keys their contents, so touching a header must not invalidate the PCH.
+	let pch = dir.join("api.pch");
+	Step {
+		tests: &TESTS,
+		stamp: &step::stamp(&pch),
+		reads: &[include],
+		writes: &[&pch],
 	}
+	.run(
+		clang()
+			.args(["-c", "-x", "c++-header", "-Xclang", "-fno-pch-timestamp"])
+			.arg(include.join("api.hpp"))
+			.arg("-o")
+			.arg(&pch),
+	);
+	let src = tests.join("api.cpp");
+	let generated = link
+		.generated
+		.as_deref()
+		.expect("tests/api.cpp includes its transcript");
+	let api_dir = dir.clone();
+	let mut cmd = clang();
+	jobs.push(Box::new(move || {
+		Step {
+			tests: &TESTS,
+			stamp: &api_dir.join("api.stamp"),
+			reads: &[&src, include, generated],
+			writes: &[],
+		}
+		.run(
+			cmd.arg("-c")
+				.arg("-I")
+				.arg(generated)
+				.arg(&src)
+				.arg("-o")
+				.arg(api_dir.join("api.o")),
+		);
+	}));
+	let src = tests.join("api_strict.cpp");
+	let mut compile = |case: u8, message: Option<&'static str>| {
+		let (src, pch, dir) = (src.clone(), pch.clone(), dir.clone());
+		let mut cmd = clang();
+		jobs.push(Box::new(move || {
+			cmd.args(["-c", "-include-pch"])
+				.arg(&pch)
+				.arg(format!("-DCASE={case}"))
+				.arg(&src)
+				.arg("-o")
+				.arg(dir.join(format!("api_strict-{case}.o")));
+			let step = Step {
+				tests: &TESTS,
+				stamp: &dir.join(format!("api_strict-{case}.stamp")),
+				reads: &[&src, &pch],
+				writes: &[],
+			};
+			if let Some(message) = message {
+				let output = step.output(&mut cmd);
+				assert!(!output.status.success(), "case {case} built");
+				let stderr = String::from_utf8_lossy(&output.stderr);
+				assert!(stderr.contains(message), "case {case} printed {stderr}");
+			} else {
+				step.run(&mut cmd);
+			}
+		}));
+	};
+	compile(0, None);
 	for (case, message) in [
 		(
 			1,
@@ -1661,60 +1750,9 @@ fn cpp_strict<'a>(link: &'a Link) -> Vec<Box<dyn FnOnce() + Send + 'a>> {
 		if case == 12 && !lifetimes {
 			continue;
 		}
-		let (src, compiler) = (tests.join("api_strict.cpp"), compiler.clone());
-		jobs.push(Box::new(move || {
-			let output = clang_strict(link, &compiler, lifetimes, &src, case);
-			assert!(!output.status.success(), "case {case} built");
-			let stderr = String::from_utf8_lossy(&output.stderr);
-			assert!(stderr.contains(message), "case {case} printed {stderr}");
-		}));
+		compile(case, Some(message));
 	}
 	jobs
-}
-
-/// Case `case` of `src` compiled by `compiler` under the strict checks, `-Wlifetime-safety`
-/// too where it has `lifetimes`: case 0 must build, so only a failing case keeps a failure.
-/// Each writes and stamps its own object, so the cases compile beside each other.
-fn clang_strict(link: &Link, compiler: &OsString, lifetimes: bool, src: &Path, case: u8) -> Output {
-	let include = &link.include;
-	let generated = link
-		.generated
-		.as_deref()
-		.expect("tests/api.cpp includes its transcript");
-	let stem = src.file_stem().unwrap().to_string_lossy();
-	let dir = scratch().join("api").join("strict");
-	std::fs::create_dir_all(&dir).unwrap();
-	let mut cmd = Command::new(compiler);
-	cmd.args([
-		"-std=c++17",
-		"-Wconsumed",
-		"-Wdangling",
-		"-Wreserved-identifier",
-		"-Werror",
-	]);
-	if lifetimes {
-		cmd.arg("-Wlifetime-safety");
-	}
-	cmd.arg("-c")
-		.arg("-I")
-		.arg(include)
-		.arg("-I")
-		.arg(generated)
-		.arg(format!("-DCASE={case}"))
-		.arg(src)
-		.arg("-o")
-		.arg(dir.join(format!("{stem}-{case}.o")));
-	let stamp = dir.join(format!("{stem}-{case}.stamp"));
-	let step = Step {
-		tests: &crate::TESTS,
-		stamp: &stamp,
-		reads: &[src, include, generated],
-		writes: &[],
-	};
-	match case {
-		0 => step.run(&mut cmd),
-		_ => step.output(&mut cmd),
-	}
 }
 
 /// What a program links of an export: its headers, its static library, and what that
@@ -1753,39 +1791,6 @@ fn cxx(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path) {
 	step.run(&mut cxx_command(&[], standard, plain, src, exe, Some(link)));
 }
 
-/// Use the compiler from an explicit developer environment, or discover the installed x64 tools.
-fn msvc() -> Command {
-	if let Some(cxx) = std::env::var_os("CXX") {
-		return Command::new(cxx);
-	}
-	if ["INCLUDE", "LIB"]
-		.iter()
-		.all(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
-	{
-		return Command::new("cl");
-	}
-
-	static MSVC: OnceLock<[String; 5]> = OnceLock::new();
-	let [cl, path, include, lib, libpath] = MSVC.get_or_init(|| {
-		let output = run(Command::new("powershell.exe").args([
-			"-NoProfile",
-			"-NonInteractive",
-			"-Command",
-			include_str!("../msvc.ps1"),
-		]));
-		String::from_utf8(output.stdout)
-			.expect("MSVC settings are UTF-8")
-			.lines()
-			.map(str::to_owned)
-			.collect::<Vec<_>>()
-			.try_into()
-			.expect("MSVC discovery must return the compiler path and four environment variables")
-	});
-	let mut cmd = Command::new(cl);
-	cmd.envs([("PATH", path), ("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)]);
-	cmd
-}
-
 /// The C++ compile of `src` against `link` into `exe`, linked or, for a library
 /// whose host lacks the symbols it calls, compiled to an object nothing links.
 fn cxx_command(
@@ -1801,9 +1806,9 @@ fn cxx_command(
 			.flat_map(|l| std::iter::once(l.include.as_path()).chain(l.generated.as_deref()))
 			.chain(extra_includes.iter().copied())
 	};
+	let mut cmd = step::cxx().unwrap();
 	if cfg!(target_env = "msvc") {
 		// MSVC's C++23 is `c++latest`; its objects go beside `exe`.
-		let mut cmd = msvc();
 		let standard = match standard {
 			23 => "c++latest".to_string(),
 			n => format!("c++{n}"),
@@ -1836,7 +1841,6 @@ fn cxx_command(
 		cmd.arg("-link").arg(&link.staticlib).args(link.native);
 		return cmd;
 	}
-	let mut cmd = Command::new(std::env::var_os("CXX").unwrap_or_else(|| "c++".into()));
 	cmd.arg(format!("-std=c++{standard}"));
 	if plain {
 		cmd.args(["-fno-exceptions", "-fno-rtti"]);
@@ -1896,15 +1900,15 @@ fn cpp_protocol(scripts: &[protocol::Script]) {
 		&manifest_dir().join("tests").join("protocol.cpp"),
 		&exe,
 	);
-	protocol::check(&dir.join("scripts"), scripts, &[], |_| Command::new(&exe));
+	protocol::check_all(&dir.join("scripts"), scripts, &[], || Command::new(&exe));
 }
 
 /// The generated Kotlin, compiled with `tests/api.kt` against the library's JNI
 /// functions, runs its script on the JVM, then refuses a library of another contract.
 #[test]
 fn api_kotlin() {
+	let classes = kotlin_classes();
 	let api = api_host();
-	let classes = kotlin_classes(api);
 	let java = |classpath: &[&Path], args: &[&str]| kotlin_vm(&api.lib, classpath, args);
 	// Each run replays while what the JVM loads of the binding is unchanged.
 	let reads = kotlin_reads(&api.lib, &classes);
@@ -2414,8 +2418,8 @@ fn kotlin_reads(lib: &Path, classes: &Path) -> [PathBuf; 3] {
 #[test]
 #[ignore = "slow: just ffi protocol"]
 fn api_kotlin_protocol_nightly() {
+	let classes = kotlin_classes();
 	let api = api_host();
-	let classes = kotlin_classes(api);
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin-nightly"),
 		&protocol::scripts(PROTOCOL_SEEDS, 2000, 400, protocol::Profile::KOTLIN),
@@ -2426,7 +2430,8 @@ fn api_kotlin_protocol_nightly() {
 
 /// The api fixture's Kotlin, `tests/api.kt`, the transcript's script, and
 /// `tests/protocol.kt`, compiled.
-fn kotlin_classes(api: &HostGlue) -> PathBuf {
+fn kotlin_classes() -> PathBuf {
+	let out = api_export();
 	let classes = scratch().join("api").join("kotlin");
 	let jar = PathBuf::from(coroutines());
 	let script = kotlin_transcript();
@@ -2434,8 +2439,8 @@ fn kotlin_classes(api: &HostGlue) -> PathBuf {
 		tests: &crate::TESTS,
 		stamp: &step::stamp(&classes),
 		reads: &[
-			&api.out.join("kotlin").join("api.kt"),
-			&api.out.join("kotlin").join("rust2"),
+			&out.join("kotlin").join("api.kt"),
+			&out.join("kotlin").join("rust2"),
 			&manifest_dir().join("tests").join("api.kt"),
 			&script,
 			&manifest_dir().join("tests").join("protocol.kt"),
@@ -2443,7 +2448,7 @@ fn kotlin_classes(api: &HostGlue) -> PathBuf {
 		],
 		writes: &[&classes],
 	}
-	.run(&mut kotlinc(&api.out, &script, &classes));
+	.run(&mut kotlinc(out, &script, &classes));
 	classes
 }
 
@@ -3292,7 +3297,6 @@ fn kotlin_contract(kotlin: &Path) -> u64 {
 /// compiler checks, a move or a borrow, fails to compile instead.
 #[test]
 fn api_swift() {
-	let api = api_host();
 	let SwiftApi {
 		dir,
 		module,
@@ -3304,209 +3308,219 @@ fn api_swift() {
 		swiftmodule,
 		lib,
 	} = swift_api();
-	let step = Step {
-		tests: &crate::TESTS,
-		stamp: &dir.join("typecheck.stamp"),
-		reads: &[&module, &include, &built, &std],
-		writes: &[],
-	};
-	step.run(
-		swiftc(&module, 13)
-			.args(["-swift-version", "5", "-typecheck"])
-			.arg(&source),
-	);
-	// The test's executor preference is macOS 15's.
-	let exe = dir.join("api-test");
-	let test = manifest_dir().join("tests").join("api.swift");
-	let script = swift_transcript();
+	let api = api_host();
 	// The Clang module the test and the contract program import on Linux.
 	let nodump = manifest_dir().join("tests").join("nodump");
-	let step = Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&exe),
-		reads: &[
-			&test,
-			&script,
-			&nodump,
-			&module,
-			&include,
-			&built,
-			&std,
-			&swiftmodule,
-			&lib,
-			&api.staticlib,
-		],
-		writes: &[&exe],
-	};
-	step.run(
-		swiftc(&module, 15)
-			.args(["-parse-as-library", "-I"])
-			.arg(&dir)
-			.arg(&test)
-			.arg(&script)
-			.arg(&lib)
-			.args(&collections)
-			.arg(&api.staticlib)
-			.args(&api.native)
-			.arg("-o")
-			.arg(&exe),
-	);
-	let swift = run(&mut Command::new(&exe));
-	assert_eq!(
-		String::from_utf8_lossy(&swift.stdout),
-		native::transcript(),
-		"the Swift transcript differs from the native one"
-	);
-	run(Command::new(&exe).arg("checks"));
-	run(Command::new(&exe).arg("futures"));
-	let payloads = run(Command::new(&exe).arg("payloads"));
-	assert_eq!(
-		String::from_utf8_lossy(&payloads.stdout),
-		native::payloads(),
-		"the Swift payloads differ from the native ones"
-	);
-	let outputs = run(Command::new(&exe).arg("outputs"));
-	assert_eq!(
-		printed(&outputs),
-		native::outputs(),
-		"the Swift outputs differ from the native ones"
-	);
-	run(Command::new(&exe).arg("owned"));
-	run(Command::new(&exe).arg("shared"));
-	// What only wasm32 has, a program of its own, which the test leaves out so that it
-	// compiles against the release builder's export, which has no wasm32.
-	let targets_test = manifest_dir().join("tests").join("targets.swift");
-	let targets = dir.join("targets-test");
-	let step = Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&targets),
-		reads: &[
-			&targets_test,
-			&nodump,
-			&module,
-			&include,
-			&built,
-			&std,
-			&swiftmodule,
-			&lib,
-			&api.staticlib,
-		],
-		writes: &[&targets],
-	};
-	step.run(
-		swiftc(&module, 15)
-			.args(["-parse-as-library", "-I"])
-			.arg(&dir)
-			.arg(&targets_test)
-			.arg(&lib)
-			.args(&collections)
-			.arg(&api.staticlib)
-			.args(&api.native)
-			.arg("-o")
-			.arg(&targets),
-	);
-	run(&mut Command::new(&targets));
-	// Each in a build of its own, since the first error stops the rest; move checking runs
-	// on SIL, which type-checking alone skips.
-	for (case, message) in [
-		("MOVED", "'c' used after consume"),
-		("BOXED_MOVED", "'tail' used after consume"),
-		(
-			"LENT_MOVED",
-			"missing reinitialization of inout parameter 'counter' after consume",
-		),
-		("LENT_KEPT", "implicit conversion to 'Tally?' is consuming"),
-		("SPAN_KEPT", "lifetime-dependent variable 'kept' escapes its scope"),
-	] {
-		let step = Step {
-			tests: &crate::TESTS,
-			stamp: &dir.join(format!("{case}.stamp")),
-			reads: &[&test, &script, &nodump, &module, &include, &built, &std, &swiftmodule],
-			writes: &[],
-		};
-		let output = step.output(
-			swiftc(&module, 15)
-				.args(["-parse-as-library", "-wmo", "-emit-sil", "-o"])
-				.arg(dir.join("broken.sil"))
-				.args(["-I"])
-				.arg(&dir)
-				.arg(format!("-D{case}"))
-				.arg(&test)
-				.arg(&script),
-		);
-		assert!(!output.status.success(), "Swift {case} compiled");
-		let stderr = String::from_utf8_lossy(&output.stderr);
-		assert!(stderr.contains(message), "Swift {case} printed {stderr}");
-	}
-	for (program, case, message) in [
-		(&exe, "outlived", outlived!("Meter.count")),
-		(&exe, "witness", "Refusal.description: Refusal is closed"),
-		(
-			&targets,
-			"variant",
-			"api_Platform.Wasm: it is not on this library's target",
-		),
-		(
-			&targets,
-			"plain variant",
-			"api_Family.Wasm: it is not on this library's target",
-		),
-		(
-			&targets,
-			"debug",
-			"Booth.debugDescription: it is not on this library's target",
-		),
-		(&targets, "eq", "Booth.==: it is not on this library's target"),
-	] {
-		let output = Command::new(program).arg(case).output().unwrap();
-		failed(&output, &format!("Swift {case}"));
-		let stderr = String::from_utf8_lossy(&output.stderr);
-		assert!(stderr.contains(message), "Swift {case} printed {stderr}");
-	}
-
-	// The same Swift, with another contract than the library's in place of its own, refuses
-	// it at the first call.
-	let generated = std::fs::read_to_string(&source).unwrap();
-	let at = generated
-		.find("api_contract() == 0x")
-		.expect("the Swift checks its contract")
-		+ "api_contract() == 0x".len();
-	let mut mismatched = generated.clone();
-	let digit = if &generated[at..at + 1] == "0" { "1" } else { "0" };
-	mismatched.replace_range(at..at + 1, digit);
-	let contract = dir.join("contract");
-	let (swift, main) = (contract.join("api.swift"), contract.join("main.swift"));
-	step::write(&swift, mismatched);
-	// Non-dumpable before the check fails, as `broken` is.
-	step::write(
-		&main,
-		"#if os(Linux)\nimport Glibc\nimport NoDump\n\nif nodump() != 0 {\n\tperror(\"prctl\")\n\texit(1)\n}\n#endif\n_ = dropped()\n",
-	);
-	let exe = contract.join("contract");
-	let step = Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&exe),
-		reads: &[&swift, &main, &nodump, &module, &include, &built, &std, &api.staticlib],
-		writes: &[&exe],
-	};
-	step.run(
-		swiftc(&module, 13)
-			.args(["-module-name", "Api"])
-			.arg(&swift)
-			.arg(&main)
-			.args(&collections)
-			.arg(&api.staticlib)
-			.args(&api.native)
-			.arg("-o")
-			.arg(&exe),
-	);
-	let output = Command::new(&exe).output().unwrap();
-	failed(&output, "a mismatched contract");
-	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(
-		stderr.contains("api.swift and the library are from different builds"),
-		"a mismatched contract printed {stderr}"
-	);
+	step::parallel(vec![
+		Box::new(|| {
+			// The test's executor preference is macOS 15's.
+			let exe = dir.join("swift-api");
+			let test = manifest_dir().join("tests").join("api.swift");
+			let script = swift_transcript();
+			let step = Step {
+				tests: &crate::TESTS,
+				stamp: &step::stamp(&exe),
+				reads: &[
+					&test,
+					&script,
+					&nodump,
+					&module,
+					&include,
+					&built,
+					&std,
+					&swiftmodule,
+					&lib,
+					&api.staticlib,
+				],
+				writes: &[&exe],
+			};
+			step.run(
+				swiftc(&module, 15)
+					.args(["-parse-as-library", "-I"])
+					.arg(&dir)
+					.arg(&test)
+					.arg(&script)
+					.arg(&lib)
+					.args(&collections)
+					.arg(&api.staticlib)
+					.args(&api.native)
+					.arg("-o")
+					.arg(&exe),
+			);
+			let swift = native_case(&exe, None, true);
+			assert_eq!(
+				String::from_utf8_lossy(&swift.stdout),
+				native::transcript(),
+				"the Swift transcript differs from the native one"
+			);
+			native_case(&exe, Some("checks"), true);
+			native_case(&exe, Some("futures"), true);
+			let payloads = native_case(&exe, Some("payloads"), true);
+			assert_eq!(
+				String::from_utf8_lossy(&payloads.stdout),
+				native::payloads(),
+				"the Swift payloads differ from the native ones"
+			);
+			let outputs = native_case(&exe, Some("outputs"), true);
+			assert_eq!(
+				printed(&outputs),
+				native::outputs(),
+				"the Swift outputs differ from the native ones"
+			);
+			native_case(&exe, Some("owned"), true);
+			native_case(&exe, Some("shared"), true);
+			// What only wasm32 has, a program of its own, which the test leaves out so that it
+			// compiles against the release builder's export, which has no wasm32.
+			let targets_test = manifest_dir().join("tests").join("targets.swift");
+			let targets = dir.join("swift-targets");
+			let step = Step {
+				tests: &crate::TESTS,
+				stamp: &step::stamp(&targets),
+				reads: &[
+					&targets_test,
+					&nodump,
+					&module,
+					&include,
+					&built,
+					&std,
+					&swiftmodule,
+					&lib,
+					&api.staticlib,
+				],
+				writes: &[&targets],
+			};
+			step.run(
+				swiftc(&module, 15)
+					.args(["-parse-as-library", "-I"])
+					.arg(&dir)
+					.arg(&targets_test)
+					.arg(&lib)
+					.args(&collections)
+					.arg(&api.staticlib)
+					.args(&api.native)
+					.arg("-o")
+					.arg(&targets),
+			);
+			native_case(&targets, None, true);
+			for (program, case, message) in [
+				(&exe, "outlived", outlived!("Meter.count")),
+				(&exe, "witness", "Refusal.description: Refusal is closed"),
+				(
+					&targets,
+					"variant",
+					"api_Platform.Wasm: it is not on this library's target",
+				),
+				(
+					&targets,
+					"plain variant",
+					"api_Family.Wasm: it is not on this library's target",
+				),
+				(
+					&targets,
+					"debug",
+					"Booth.debugDescription: it is not on this library's target",
+				),
+				(&targets, "eq", "Booth.==: it is not on this library's target"),
+			] {
+				let output = native_case(program, Some(case), false);
+				failed(&output, &format!("Swift {case}"));
+				let stderr = String::from_utf8_lossy(&output.stderr);
+				assert!(stderr.contains(message), "Swift {case} printed {stderr}");
+			}
+		}),
+		Box::new(|| {
+			// The same Swift, with another contract than the library's in place of its own, refuses
+			// it at the first call.
+			let generated = std::fs::read_to_string(&source).unwrap();
+			let at = generated
+				.find("api_contract() == 0x")
+				.expect("the Swift checks its contract")
+				+ "api_contract() == 0x".len();
+			let mut mismatched = generated.clone();
+			let digit = if &generated[at..at + 1] == "0" { "1" } else { "0" };
+			mismatched.replace_range(at..at + 1, digit);
+			let contract = dir.join("contract");
+			let (swift, main) = (contract.join("api.swift"), contract.join("main.swift"));
+			step::write(&swift, mismatched);
+			// Non-dumpable before the check fails, as `broken` is.
+			step::write(
+				&main,
+				"#if os(Linux)\nimport Glibc\nimport NoDump\n\nif nodump() != 0 {\n\tperror(\"prctl\")\n\texit(1)\n}\n#endif\n_ = dropped()\n",
+			);
+			let exe = contract.join("swift-contract");
+			let step = Step {
+				tests: &crate::TESTS,
+				stamp: &step::stamp(&exe),
+				reads: &[&swift, &main, &nodump, &module, &include, &built, &std, &api.staticlib],
+				writes: &[&exe],
+			};
+			step.run(
+				swiftc(&module, 13)
+					.args(["-module-name", "Api"])
+					.arg(&swift)
+					.arg(&main)
+					.args(&collections)
+					.arg(&api.staticlib)
+					.args(&api.native)
+					.arg("-o")
+					.arg(&exe),
+			);
+			let output = native_case(&exe, None, false);
+			failed(&output, "a mismatched contract");
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			assert!(
+				stderr.contains("api.swift and the library are from different builds"),
+				"a mismatched contract printed {stderr}"
+			);
+		}),
+		Box::new(|| {
+			// Each in a build of its own, since the first error stops the rest; move checking runs
+			// on SIL, which type-checking alone skips.
+			let test = manifest_dir().join("tests").join("api_strict.swift");
+			for (case, message) in [
+				("MOVED", "'c' used after consume"),
+				("BOXED_MOVED", "'tail' used after consume"),
+				(
+					"LENT_MOVED",
+					"missing reinitialization of inout parameter 'counter' after consume",
+				),
+				("LENT_KEPT", "implicit conversion to 'Tally?' is consuming"),
+				("SPAN_KEPT", "lifetime-dependent variable 'kept' escapes its scope"),
+			] {
+				let step = Step {
+					tests: &crate::TESTS,
+					stamp: &dir.join(format!("{case}.stamp")),
+					reads: &[&test, &module, &include, &built, &std, &swiftmodule],
+					writes: &[],
+				};
+				let output = step.output(
+					swiftc(&module, 15)
+						.args(["-parse-as-library", "-wmo", "-emit-sil", "-o"])
+						.arg(dir.join(format!("{case}.sil")))
+						.args(["-I"])
+						.arg(&dir)
+						.arg(format!("-D{case}"))
+						.arg(&test),
+				);
+				assert!(!output.status.success(), "Swift {case} compiled");
+				let stderr = String::from_utf8_lossy(&output.stderr);
+				assert!(stderr.contains(message), "Swift {case} printed {stderr}");
+			}
+		}),
+		Box::new(|| {
+			let step = Step {
+				tests: &crate::TESTS,
+				stamp: &dir.join("typecheck.stamp"),
+				reads: &[&module, &include, &built, &std],
+				writes: &[],
+			};
+			step.run(
+				swiftc(&module, 13)
+					.args(["-swift-version", "5", "-typecheck"])
+					.arg(&source),
+			);
+		}),
+	]);
 }
 
 /// `tests/api.swift`'s script, its futures, and what releasing frees, under
@@ -3679,7 +3693,7 @@ fn swift_protocol(scripts: &[protocol::Script]) {
 			.arg("-o")
 			.arg(&exe),
 	);
-	protocol::check(&dir.join("scripts"), scripts, &[], |_| Command::new(&exe));
+	protocol::check_all(&dir.join("scripts"), scripts, &[], || Command::new(&exe));
 }
 
 /// Node's script running the WASI program its first argument names.
@@ -4769,33 +4783,19 @@ fn url(dir: &Path) -> String {
 	}
 }
 
-/// The static libraries of the modules the generated Swift imports, swift-collections' and
-/// rust2-std's `Rust2Std`, which `just ffi swift-collections` and `just ffi swift-std` build
-/// beside their modules, where [`swiftc`] finds them. Built once, since two tests running a
-/// recipe at once race on its checkout and build.
+/// Shared with xtask, including the lock on the checkout and built modules.
 fn swift_libs() -> Vec<PathBuf> {
-	static BUILT: OnceLock<()> = OnceLock::new();
-	TESTS.once(&BUILT, "swift-libs", || {
-		for recipe in ["swift-collections", "swift-std"] {
-			run(Command::new("just")
-				.arg("--justfile")
-				.arg(manifest_dir().join("justfile"))
-				.arg(recipe));
-		}
-	});
-	let build = collections_dir();
-	["BasicContainers", "InternalCollectionsUtilities", "SpanPreview"]
-		.iter()
-		.map(|module| build.join(format!("lib{module}.a")))
-		.chain([std_swift_dir().join("libRust2Std.a")])
-		.collect()
+	static BUILT: OnceLock<Vec<PathBuf>> = OnceLock::new();
+	TESTS
+		.once(&BUILT, "swift-libs", || step::swift_libs(&manifest_dir()).unwrap())
+		.clone()
 }
 
 fn collections_dir() -> PathBuf {
 	manifest_dir().join("target").join("swift-collections").join("build")
 }
 
-/// Where `just ffi swift-std` builds `Rust2Std`.
+/// Where the shared Swift build writes `Rust2Std`.
 fn std_swift_dir() -> PathBuf {
 	manifest_dir().join("target").join("swift-std")
 }
@@ -4806,13 +4806,7 @@ fn std_swift_dir() -> PathBuf {
 /// macOS: 13 is the oldest the generated `Swift.Duration` allows.
 fn swiftc(module: &Path, macos: u8) -> Command {
 	let mut cmd = Command::new("swiftc");
-	if cfg!(target_os = "macos") {
-		let arch = match std::env::consts::ARCH {
-			"aarch64" => "arm64",
-			arch => arch,
-		};
-		cmd.arg("-target").arg(format!("{arch}-apple-macos{macos}"));
-	}
+	step::swift_target(&mut cmd, macos);
 	cmd.args(["-warnings-as-errors", "-I"])
 		.arg(module)
 		.arg("-I")
@@ -5474,9 +5468,16 @@ fn llvm_objcopy() -> &'static Path {
 	})
 }
 
-/// The go command in `module`, whose runtime links the api fixture's static library.
+/// The Go command in `module`, with cgo enabled to link the fixture's static library.
 fn go(module: &Path, args: &[&str]) -> Command {
 	let mut cmd = Command::new("go");
+	// cgo probes each generated declaration through the C compiler. On Linux the
+	// dev shell's Clang handles the large API and shapes packages much faster than GCC.
+	if cfg!(target_os = "linux")
+		&& let Some(clang) = std::env::var_os("RUST2_CLANG")
+	{
+		cmd.env("CC", Path::new(&clang).with_file_name("clang"));
+	}
 	cmd.args(args)
 		.current_dir(module)
 		.env("CGO_ENABLED", "1")
@@ -6726,7 +6727,10 @@ fn cached() {
 			("src/lib.rs", "pub fn one() -> u32 {\n\t1\n}\n"),
 		],
 	);
-	let log = package.join("wrapped.log");
+	// Concurrent crates can interleave even one shell printf across multiple writes.
+	// For a given crate the outer wrapper logs before launching the inner one.
+	let build = package.join("build");
+	let logs = build.join("wrapped");
 	let wrapper = package.join("wrapper.sh");
 	let cargo = package.join("cargo.sh");
 	write_all(
@@ -6734,7 +6738,10 @@ fn cached() {
 		&[
 			(
 				"wrapper.sh",
-				&format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n", log.display()),
+				&format!(
+					"#!/bin/sh -e\nif [ -n \"$CARGO_CRATE_NAME\" ]; then\n  printf '%s\\n' \"$*\" >> '{}/'\"$CARGO_CRATE_NAME\"\nfi\nexec \"$@\"\n",
+					logs.display()
+				),
 			),
 			(
 				"cargo.sh",
@@ -6752,15 +6759,19 @@ fn cached() {
 	// A cache wraps rustc from its Cargo shim, or, inside its session, as the tests run
 	// under mbx, from the environment the exporter inherits.
 	for inherited in [false, true] {
-		let _ = std::fs::remove_file(&log);
-		let _ = std::fs::remove_dir_all(package.join("build"));
+		if build.try_exists().unwrap() {
+			std::fs::remove_dir_all(&build).unwrap();
+		}
+		std::fs::create_dir_all(&logs).unwrap();
 		let mut census = census(&package.join("Cargo.toml"), &[]);
 		match inherited {
 			false => census.env("CARGO", &cargo),
 			true => census.env("CARGO", env!("CARGO")).env("RUSTC_WRAPPER", &wrapper),
 		};
 		run(&mut census);
-		let log = std::fs::read_to_string(&log).unwrap();
+		let log = ["dep", "sibling", "cached"]
+			.map(|name| std::fs::read_to_string(logs.join(name)).unwrap())
+			.concat();
 		let compiled = |krate: &str| {
 			let line = log
 				.lines()

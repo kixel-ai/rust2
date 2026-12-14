@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "cancel", "step", "xtask", "driver", "ffi", "interop", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "cancel", "step", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "cancel", "step"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "cancel", "step"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
 XTASK = ["release", "vango", "xtask", *NIGHTLY]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
@@ -119,29 +119,39 @@ class SelectTests(unittest.TestCase):
             (["nightly/ts/src/lower/mod.rs", "bench/generation/README.md"], ["lint", "quest", "interop", "ts"]),
             (["ffi/src/lib.rs"], ["lint", "quest", "ffi", "interop"]),
             # rust2-c embeds rust2-std's ABI and manifest, and std.json's versions.
-            (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "ffi", "interop"]),
+            (["ffi/std/lib.rs"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "kt", "py", "ffi", "interop"]),
             (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi", "interop"]),
-            (["ffi/release/std.json"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "ffi", "interop"]),
+            (["ffi/release/std.json"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "kt", "py", "ffi", "interop"]),
             (["ffi/pack/src/web.rs"], ["lint", "quest", "package", "ffi", "interop"]),
-            # The C ABI backends build rust2-c and rust2-ir, and the drivers build them by path.
-            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "cpp", "swift", "go", "ffi", "interop"]),
-            (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "cpp", "swift", "go", "ffi", "interop"]),
+            # The stable generators build rust2-c and rust2-ir, and the drivers build them by path.
+            (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "cpp", "swift", "go", "kt", "py", "ffi", "interop"]),
+            (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "cpp", "swift", "go", "kt", "py", "ffi", "interop"]),
             # std.h and std.hpp are rust2-c's, and the C std package's.
-            (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "ffi", "interop"]),
-            (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "interop", "ts"]),
+            (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "kt", "py", "ffi", "interop"]),
+            (["ffi/kt/src/lib.rs"], ["lint", "quest", "kt", "ffi", "interop"]),
+            (["ffi/kt/runtime/jni.rs"], ["lint", "quest", "kt", "ffi", "interop"]),
+            (["ffi/kt/runtime/std.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
+            (["ffi/kt/runtime/types.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
+            (["ffi/py/src/lib.rs"], ["lint", "quest", "py", "ffi", "interop"]),
+            (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
+            (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),
+            (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["nightly/driver/cancel/src/main.rs"], ["lint", "quest", "driver"]),
             (["cancel/src/lib.rs"], ["lint", "quest", "cancel", "driver"]),
             (["cancel/Cargo.toml"], ["lint", "quest", *STABLE, "driver"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
+            (["bench/ffi/compile.sh"], ["lint", "quest", "xtask"]),
             (["xtask/src/project.rs"], ["lint", "quest", *XTASK]),
+            (["xtask/src/cut.rs"], ["lint", "quest", *XTASK]),
+            (["ffi/pack/src/freeze.rs"], ["lint", "quest", "package", "ffi", "interop"]),
             (["moq.toml"], ["lint", "quest", "ffi"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "interop", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),
-            (["sh/check-mise.py"], ["lint", "quest", "sh"]),
+            (["nix/tools.nix"], EVERYTHING),
             (["sh/promotion.py"], ["lint", "quest", "sh"]),
             (["sh/promotion.test.py"], ["lint", "quest", "sh"]),
             # Cargo fingerprints ffi's package files, including the binding release module's inputs.
@@ -151,14 +161,13 @@ class SelectTests(unittest.TestCase):
             # Cargo, clippy, rustfmt, and git look for their configs above rust2-std too.
             (["ffi/.cargo/config.toml"], ["lint", "quest", "package", "ffi", "interop"]),
             # Clippy and rustfmt look for their configs above rust2-ir and rust2-c too.
-            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "c", "cpp", "swift", "go", "ffi", "interop"]),
-            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "c", "cpp", "swift", "go", "ffi", "interop"]),
+            (["ffi/.clippy.toml"], ["lint", "quest", "package", "ir", "c", "cpp", "swift", "go", "kt", "py", "ffi", "interop"]),
+            (["ffi/rustfmt.toml"], ["lint", "quest", "package", "ir", "c", "cpp", "swift", "go", "kt", "py", "ffi", "interop"]),
             (["ffi/.gitignore"], ["lint", "quest", "package", "ffi", "interop"]),
             (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "ffi", "interop"]),
             (["ffi/cpp/runtime/payload.hpp"], ["lint", "quest", "package", "cpp", "ffi", "interop"]),
             (["ffi/go/runtime/rt.go"], ["lint", "quest", "package", "go", "ffi", "interop"]),
             (["ffi/swift/runtime/std.swift"], ["lint", "quest", "package", "swift", "ffi", "interop"]),
-            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi", "interop"]),
             (["ffi/swift/runtime/module.modulemap"], ["lint", "quest", "package", "swift", "ffi", "interop"]),
             (["ffi/cpp/src/lib.rs"], ["lint", "quest", "cpp", "ffi", "interop"]),
             (["ffi/swift/src/lib.rs"], ["lint", "quest", "swift", "ffi", "interop"]),
@@ -218,15 +227,16 @@ class SelectTests(unittest.TestCase):
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace also loads the stable crates its members depend on by path.
-        for directory in ("ffi/ir", "ffi/c", "ffi/cpp", "ffi/swift", "ffi/go", "step"):
+        for directory in ("ffi/ir", "ffi/c", "ffi/cpp", "ffi/swift", "ffi/go", "ffi/kt", "ffi/py", "step"):
             path = f"{directory}/Cargo.toml"
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
-        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md", "ffi/c/README.md"):
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *(["xtask"] if path.startswith("step/") else []), *NIGHTLY])
+        for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md", "ffi/c/README.md",
+                     "ffi/kt/README.md", "ffi/py/README.md"):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *(["xtask"] if path.startswith("step/") else []), *NIGHTLY])
 
     def test_the_fixture_workspaces_select_only_their_modules(self):
         # Each is a workspace of its own, which cargo never reads for the nightly workspace's. ts's
@@ -336,9 +346,10 @@ class SelectTests(unittest.TestCase):
 
     def test_lint_only_paths_select_only_the_lints(self):
         for path in (
-            "bench/ffi/run.sh",
+            "bench/ffi/simd128.sh",
             "bench/generation/README.md",
-            "bench/generation/run.py",
+            "bench/generation/consumers/base.ts",
+            "nix/windows-overrides.toml",
             "mise.windows.toml",
             "mise.windows.lock",
             ".miserc.toml",
@@ -375,10 +386,6 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
 
-    def test_ffi_justfile_selects_ffi_and_interop(self):
-        self.change("ffi/justfile")
-        self.assertEqual(self.select(), ["lint", "quest", "ffi", "interop"])
-
     def test_ts_moq_pin_selects_ts(self):
         # The moq pin is in a workspace of its own.
         model = "nightly/ts/fixtures/model/Cargo.toml"
@@ -389,28 +396,6 @@ class SelectTests(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.change(model)
         self.assertEqual(self.select(), ["lint", "quest", "interop", "ts"])
-
-    def test_root_just_forwards_remaining_ffi_recipes(self):
-        shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
-        self.add("ffi/justfile")
-        (self.repo / "ffi/justfile").write_text(
-            '[positional-arguments]\n'
-            'probe first second third:\n'
-            '    @printf "%s\\n" "$PWD" {{ quote(invocation_directory()) }} "$@"\n'
-            'next:\n'
-            '    @echo next\n'
-        )
-        caller = self.repo / "sh"
-        result = subprocess.run(
-            ["just", "ffi", "probe", "with space", "", "--flag", "next"],
-            cwd=caller, env=self.env, stdin=NO_INPUT, text=True, capture_output=True, check=True,
-        )
-        # Each directory as the recipe's bash spells it, which on Windows is /tmp/..., not C:\...
-        ffi, caller = (
-            subprocess.run(["bash", "-c", 'cd "$1" && pwd', "-", path], env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-            for path in (self.repo / "ffi", caller)
-        )
-        self.assertEqual(result.stdout.splitlines(), [ffi, caller, "with space", "", "--flag", "next"])
 
     def test_root_just_runs_xtask_apart_from_cargo(self):
         # A cargo that records how the root justfile builds xtask, and an xtask that reports how
@@ -434,8 +419,10 @@ class SelectTests(unittest.TestCase):
         self.env["PATH"] = f"{stubs}{os.pathsep}{self.env['PATH']}"
         caller = self.repo / "sh"
         root = subprocess.run(["bash", "-c", "pwd"], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-        for args in (["driver", "lite", "--", "with space", ""], ["ts", "test", "-E", "test(a b)"],
-                     ["ffi", "standin", "", "web"], ["ffi", "moq-c", "--check-surface"], ["ffi", "moq-write"]):
+        for args in (["cut", "--dry-run", "abc123"], ["driver", "lite", "--", "with space", ""], ["ts", "test", "-E", "test(a b)"],
+                     ["ffi", "standin", "", "web"], ["ffi", "moq-c", "--check-surface"], ["ffi", "moq-write"],
+                     ["ffi", "moq-api", "armv7-linux-androideabi", "with space"], ["ffi", "transcripts", "a b"],
+                     ["ffi", "count", "compare", "base"], ["ffi", "mbx-shim", "mir-sysroot"]):
             result = subprocess.run(
                 ["just", *args],
                 cwd=caller, env={**self.env, "CARGO": "/outer/cargo", "RUSTUP_TOOLCHAIN": "stable", "RUSTC_WORKSPACE_WRAPPER": "/clippy-driver"},
@@ -552,14 +539,18 @@ class LaneTests(unittest.TestCase):
         self.bin = self.repo / "bin"
         self.host("Linux x86_64")
         self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
-        # The commands and variables ffi's tests need, met whatever the host lacks, so only
-        # what a test declares is refused.
+        # The commands, variables, and namespaces the tests need, met whatever the host lacks,
+        # so only what a test declares is refused.
         for line in DISPATCH.read_text().splitlines():
-            if not line.startswith("needs test_ffi:"):
+            if not line.startswith("needs test_") or ":" not in line.split()[1]:
                 continue
             need = line.split()[2]
             if need.startswith("env="):
                 self.env[need.removeprefix("env=")] = "set"
+            elif need == "userns":
+                self.write("sh/userns.py", "")
+                if os.name == "nt":
+                    self.write("bin/python3", '#!/usr/bin/env bash\nexec python "$@"\n')
             elif not need.startswith("'host="):
                 self.write(f"bin/{need}", "#!/usr/bin/env bash\n")
 
@@ -714,6 +705,61 @@ class LaneTests(unittest.TestCase):
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertEqual(self.refusals(result), refusals)
 
+    def namespace_probe(self, unshare="None", limit=1, mapping="None"):
+        probe = DISPATCH.with_name("userns.py").read_text()
+        self.write("sh/userns.py", f"""
+import errno
+import os
+from pathlib import Path
+from unittest.mock import Mock
+os.getuid = os.getgid = lambda: 1000
+os.CLONE_NEWUSER, os.CLONE_NEWNS = 1, 2
+os.unshare = Mock(side_effect={unshare})
+Path.read_text = Mock(return_value="{limit}")
+Path.write_text = Mock(side_effect={mapping})
+""" + probe)
+
+    def test_disabled_namespaces_are_distinct_from_probe_errors(self):
+        for error, limit, status in (("EINVAL", 1, 0), ("ENOSPC", 0, 0), ("ENOSPC", 1, 1), ("EIO", 0, 1)):
+            with self.subTest(error=error, limit=limit):
+                self.namespace_probe(f"OSError(errno.{error}, 'unshare')", limit)
+                result = self.dispatch("refused", "test_vango")
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(len(result.stdout.splitlines()), 0 if status else 3)
+
+    def test_a_denied_user_namespace_refuses_what_needs_it(self):
+        # Let unshare succeed but deny uid_map, as AppArmor does on Ubuntu.
+        self.namespace_probe(mapping="PermissionError")
+        result = self.dispatch("refused", "test_vango")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 3)
+        self.assertIn(
+            "trace::test::mounted_reads_and_directory_descriptors_name_the_host\t"
+            "needs unprivileged user namespaces, which this host denies\n",
+            result.stdout,
+        )
+        self.write("bin/just", "#!/usr/bin/env bash\necho ran\n")
+        result = self.dispatch("test", "--only=vango")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(len(self.refusals(result)), 3)
+        self.assertIn("[vango] ran", result.stdout)
+        self.host("Darwin arm64")
+        self.assertEqual(self.dispatch("refused", "test_vango").stdout, "")
+        self.host("Linux x86_64")
+        self.namespace_probe()
+        result = self.dispatch("refused", "test_vango")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_a_broken_probe_is_no_refusal(self):
+        for error in ("raise OSError('probe failed')", "raise SystemExit(127)"):
+            with self.subTest(error=error):
+                self.write("sh/userns.py", error)
+                result = self.dispatch("test", "--only=vango")
+                self.assertIn(result.returncode, (1, 127), result.stderr)
+                self.assertEqual(self.refusals(result), [])
+                self.assertNotIn("==> test vango", result.stderr)
+
     def test_a_refusal_after_a_failed_module_is_still_named(self):
         # The lint fails at its first step, so the run ends before ffi's lanes start.
         self.host("Linux aarch64")
@@ -747,8 +793,8 @@ class LaneTests(unittest.TestCase):
     def remote(self):
         """Make `origin` a bare repository whose release branch is a commit, held here as
         origin/release, and stub the freeze lanes to name the commit they would compare with."""
-        origin = self.repo.parent / (self.repo.name + "-origin.git")
-        self.addCleanup(shutil.rmtree, origin, ignore_errors=True)
+        # TemporaryDirectory clears Git's read-only object bits on Windows.
+        origin = Path(self.enterContext(tempfile.TemporaryDirectory())) / "origin.git"
         subprocess.run(["git", "init", "-q", "--bare", origin], env=self.env, check=True)
         self.git("remote", "add", "origin", str(origin))
         self.git("push", "-q", "origin", "HEAD:refs/heads/release")
@@ -770,8 +816,7 @@ class LaneTests(unittest.TestCase):
 
     def advance_release(self, origin):
         """Commit on the remote's release branch, from another clone, and return its id."""
-        other = self.repo.parent / (self.repo.name + "-other")
-        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
+        other = origin.parent / "other"
         subprocess.run(["git", "clone", "-q", "--branch", "release", origin, other], env=self.env, check=True)
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "next"],
                        cwd=other, env=self.env, check=True)
@@ -792,7 +837,7 @@ class LaneTests(unittest.TestCase):
     def test_an_unreachable_remote_leaves_the_held_release_with_a_warning(self):
         origin = self.remote()
         held = self.git("rev-parse", "origin/release")
-        shutil.rmtree(origin)
+        origin.rename(origin.with_name("offline.git"))
         result = self.dispatch("test", "--only=package")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"package {held}", result.stdout)
@@ -801,7 +846,7 @@ class LaneTests(unittest.TestCase):
     def test_an_unreachable_remote_without_release_fails(self):
         origin = self.remote()
         self.git("update-ref", "-d", "refs/remotes/origin/release")
-        shutil.rmtree(origin)
+        origin.rename(origin.with_name("offline.git"))
         result = self.dispatch("test", "--only=package")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("origin/release is neither fetched nor held", result.stderr)

@@ -2,8 +2,7 @@
 #![cfg(any(target_os = "linux", target_os = "macos", windows))]
 
 #[cfg(windows)]
-#[path = "support/msvc.rs"]
-mod support;
+use rust2_step::msvc;
 
 use std::{
 	env, fs,
@@ -128,15 +127,15 @@ impl Fixture {
 		command.env_remove("LD_LIBRARY_PATH");
 		#[cfg(windows)]
 		{
-			let [_, path, include, lib, libpath] = support::msvc();
+			let tools = msvc().unwrap();
+			tools.configure(&mut command);
 			// Outside the checkout rustup has no override, and may have no default toolchain.
 			let cargo = PathBuf::from(env::var_os("CARGO").unwrap());
-			let search = std::ffi::OsString::from(path);
+			let search = &tools.path;
 			let path =
-				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(&search)))
+				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(search)))
 					.unwrap();
 			command
-				.envs([("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
 				.env("PATH", path)
 				.env("VSCMD_ARG_TGT_ARCH", "x64")
 				.env("VANGO_PIPE", self.endpoint.path())
@@ -183,7 +182,7 @@ impl Fixture {
 		}
 		let real = PathBuf::from(env::var("CARGO").unwrap());
 		#[cfg(windows)]
-		let search = std::ffi::OsString::from(&support::msvc()[1]);
+		let search = std::ffi::OsString::from(&msvc().unwrap().path);
 		#[cfg(unix)]
 		let search = env::var_os("PATH").unwrap();
 		let path = env::join_paths(
@@ -391,7 +390,7 @@ fn developer_shell_selects_only_its_target() {
 		fixture.run(command);
 		fixture.cargo(&ws, &["clean"]);
 	};
-	let lib = &support::msvc()[3];
+	let lib = &msvc().unwrap().lib;
 	build("arm64", lib);
 	assert_eq!(fixture.stats().actions, 0);
 	let missing = fixture.path("missing");
@@ -755,6 +754,95 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 	docs
 }
 
+// Ordinary misses are silent. Include compiler and build script records on failure.
+fn stored_actions(fixture: &Fixture) -> String {
+	let python = if cfg!(windows) { "python" } else { "python3" };
+	match Command::new(python)
+		.args(["-I", "-c", include_str!("support/actions.py")])
+		.arg(fixture.path("store/index.sqlite"))
+		.output()
+	{
+		Ok(output) => text(&output),
+		Err(error) => format!("reading stored actions: {error}"),
+	}
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn compiler_proxy_can_observe_the_producing_checkout() {
+	let fixture = Fixture::new();
+	let proxy = fixture.path("rustc");
+	script(
+		&proxy,
+		r#"#!/bin/sh
+if test -d "$PRODUCER"; then
+    set -- "$@" --cfg producer
+fi
+exec rustc "$@"
+"#,
+	);
+	write(
+		&fixture.dep().join("src/lib.rs"),
+		"#[cfg(producer)] pub fn present() {}\n",
+	);
+	let producer = fixture.workspace("producer");
+	let check = |ws| {
+		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
+		command
+			.args(["check", "-p", "dep"])
+			.env("RUSTC", &proxy)
+			.env("PRODUCER", &producer);
+		fixture.run(command);
+		fixture.stats()
+	};
+	assert_eq!(check(&producer).actions, 1);
+	fs::rename(&producer, fixture.path("moved")).unwrap();
+	let replay = check(&fixture.workspace("replay"));
+	assert_eq!(
+		(replay.actions, replay.local_hits),
+		(2, 0),
+		"{replay:?}\n{}",
+		stored_actions(&fixture)
+	);
+}
+
+#[test]
+fn registry_metadata_restores_after_moving_checkout() {
+	let fixture = Fixture::new();
+	let src = fixture.dep().join("src");
+	write(
+		&src.join("lib.rs"),
+		r#"pub const VALUE: &str = include_str!("value.txt");"#,
+	);
+	write(&src.join("value.txt"), "one");
+	// Invoke rustc directly even when PATH would select a rustup proxy.
+	let sysroot = run(Command::new("rustc").args(["--print", "sysroot"]));
+	let rustc = Path::new(std::str::from_utf8(&sysroot.stdout).unwrap().trim())
+		.join("bin")
+		.join(format!("rustc{}", env::consts::EXE_SUFFIX));
+	let check = |name| {
+		let ws = fixture.workspace(name);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.args(["check", "-p", "dep"]).env("RUSTC", &rustc);
+		fixture.run(command);
+		fixture.stats()
+	};
+	let first = check("producer");
+	assert_eq!((first.actions, first.local_hits), (1, 0), "{first:?}");
+	fs::rename(fixture.path("producer"), fixture.path("moved")).unwrap();
+	let replay = check("replay");
+	assert_eq!(
+		(replay.actions, replay.local_hits),
+		(1, 1),
+		"{replay:?}\n{}",
+		stored_actions(&fixture)
+	);
+
+	write(&src.join("value.txt"), "two");
+	let changed = check("changed");
+	assert_eq!((changed.actions, changed.local_hits), (2, 1), "{changed:?}");
+}
+
 #[test]
 fn rustdoc_json_restores_in_another_worktree() {
 	let fixture = Fixture::new();
@@ -773,7 +861,13 @@ fn rustdoc_json_restores_in_another_worktree() {
 	let log = doc(&html, false);
 	assert!(html.join("target/doc/app/index.html").is_file());
 	let compiles = fixture.stats().actions;
-	assert_eq!(compiles, 4, "{log}{}", fixture.background());
+	assert_eq!(
+		compiles,
+		4,
+		"{log}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
+	);
 
 	// dep, util, and app each store their JSON, and the compiles hit.
 	let a = fixture.workspace("a");
@@ -782,15 +876,21 @@ fn rustdoc_json_restores_in_another_worktree() {
 	assert_eq!(
 		(stats.actions, stats.local_hits),
 		(compiles + 3, compiles),
-		"{stats:?}\n{log}{}",
-		fixture.background()
+		"{stats:?}\n{log}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
 	);
 
 	let b = fixture.workspace("b");
 	let replayed = doc(&b, true);
 	let stats = fixture.stats();
-	assert_eq!(stats.actions, compiles + 3, "{stats:?}");
-	assert_eq!(stats.local_hits, 2 * compiles + 3, "{stats:?}");
+	assert_eq!(
+		(stats.actions, stats.local_hits),
+		(compiles + 3, 2 * compiles + 3),
+		"{stats:?}\n{log}{replayed}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
+	);
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
 	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 
@@ -1079,9 +1179,11 @@ fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
 fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let fixture = Fixture::new();
 	let (logcc, compiles) = logcc(&fixture);
-	let build = |ws: &Path, flags: &str, value: Option<&str>| {
+	let build = |ws: &Path, flags: &str, value: Option<&str>, jobs: &str| {
 		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
-		command.arg("build").env("CC", format!("{} {flags}", logcc.display()));
+		command
+			.args(["build", "-j", jobs])
+			.env("CC", format!("{} {flags}", logcc.display()));
 		if let Some(value) = value {
 			command.env("NATIVE_VALUE", value);
 		}
@@ -1090,14 +1192,14 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	};
 
 	let a = native_workspace(&fixture, "a", 3);
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(build(&a, "-O1", None, "1"), "42 unset\n");
 	assert_eq!(compiles(), 1);
 	let before = fixture.stats();
 
 	// Another worktree restores the run whole: no compiler runs, `OUT_DIR` matches byte for byte, and the
 	// replayed directives name this worktree.
 	let b = native_workspace(&fixture, "b", 3);
-	assert_eq!(build(&b, "-O1", None), "42 unset\n");
+	assert_eq!(build(&b, "-O1", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 1, "the build script's run hit");
 	let after = fixture.stats();
 	assert_eq!(after.actions, before.actions, "{after:?}");
@@ -1121,17 +1223,17 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 
 	// A header the script never named, which the compile read, misses.
 	let header = native_workspace(&fixture, "header", 4);
-	assert_eq!(build(&header, "-O1", None), "43 unset\n");
+	assert_eq!(build(&header, "-O1", None, "2"), "43 unset\n");
 	assert_eq!(compiles(), 2);
 
 	// So does a variable its `rerun-if-env-changed` names.
 	let value = native_workspace(&fixture, "value", 3);
-	assert_eq!(build(&value, "-O1", Some("1")), "41 unset\n");
+	assert_eq!(build(&value, "-O1", Some("1"), "2"), "41 unset\n");
 	assert_eq!(compiles(), 3);
 
 	// And so does another compiler command in `CC`, though its trampoline is the same.
 	let flags = native_workspace(&fixture, "flags", 3);
-	assert_eq!(build(&flags, "-O2", None), "42 unset\n");
+	assert_eq!(build(&flags, "-O2", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 4);
 
 	// Rerun in its own worktree, the script runs again on what its last run left in `OUT_DIR`, but its
@@ -1139,11 +1241,76 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let source = a.join("util/native.c");
 	let original = fs::read_to_string(&source).unwrap();
 	fs::write(&source, format!("/* edited */\n{original}")).unwrap();
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(build(&a, "-O1", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 5);
 	fs::write(&source, original).unwrap();
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
-	assert_eq!(compiles(), 5, "the reverted compile hit");
+	assert_eq!(build(&a, "-O1", None, "2"), "42 unset\n");
+	assert_eq!(compiles(), 5, "the reverted compile hit despite a different job count");
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_shares_results_across_tracer_modes() {
+	use std::process::Stdio;
+	use vango_cache::Trace;
+
+	Trace::probe().unwrap();
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("modes");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	let real = ws.join("build_script_build.real");
+	let run = |nested: bool| {
+		let attempt = tempfile::tempdir().unwrap();
+		let mut command = fixture.command(&ws, SHIM);
+		command
+			.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("VANGO_SUMMARY_DIR", attempt.path())
+			.stdout(Stdio::null())
+			.stderr(Stdio::piped());
+		// A second seccomp listener cannot install under the outer trace.
+		let (mut child, trace) = if nested {
+			let (child, trace) = Trace::spawn(command).unwrap();
+			(child, Some(trace))
+		} else {
+			(command.spawn().unwrap().into(), None)
+		};
+		let stderr = std::io::read_to_string(child.stderr.take().unwrap()).unwrap();
+		let (status, _) = child.wait().unwrap();
+		if let Some(trace) = trace {
+			trace.finish().unwrap();
+		}
+		assert!(status.success(), "{status}: {stderr}");
+		let mut entries = fs::read_dir(attempt.path()).unwrap();
+		let record: serde_json::Value =
+			serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+		assert!(entries.next().is_none());
+		(record, stderr)
+	};
+
+	script(&real, "#!/bin/sh\necho cargo::rerun-if-changed=data\n");
+	write(&ws.join("data"), "one");
+	let (stored, stderr) = run(true);
+	assert_eq!(stored["incomplete"], false, "{stderr}");
+	assert_eq!(stored["compiled"], 1);
+	assert_eq!(run(false).0["local_hit"], 1);
+	write(&ws.join("data"), "two");
+	assert_eq!(run(false).0["compiled"], 1);
+	assert_eq!(run(true).0["local_hit"], 1);
+
+	// cat reads the script itself without the shell probing /dev/tty.
+	script(&real, "#!/usr/bin/env cat\ncargo::warning=undeclared\n");
+	let (uncached, stderr) = run(true);
+	assert_eq!(uncached["misses"], serde_json::json!({"trace_unavailable":1}));
+	assert_eq!(uncached["incomplete"], true);
+	assert!(
+		stderr.contains("tracing the run: the child exited before installing its seccomp filter"),
+		"{stderr}"
+	);
+	assert_eq!(run(false).0["compiled"], 1);
+	assert_eq!(run(true).0["local_hit"], 1);
 }
 
 /// A build script that prints no `rerun-if-changed` line, as many `-sys` crates' do, reading a file it
@@ -1932,4 +2099,69 @@ fn main() {{
 	// The body and manifest directory both changed. Only a seed can hit.
 	let stats = build("second tree", 6);
 	assert_eq!((stats.local_hits, stats.actions), (1, 9), "{stats:?}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn restored_proc_macro_install_name() {
+	let fixture = Fixture::new();
+	let workspace = |name: &str| {
+		let ws = fixture.path(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers = [\"app\", \"identity\"]\nresolver = \"3\"\n",
+		);
+		write(
+			&ws.join("identity/Cargo.toml"),
+			"[package]\nname = \"identity\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\nproc-macro = true\n",
+		);
+		write(
+			&ws.join("identity/src/lib.rs"),
+			"use proc_macro::TokenStream;\n#[proc_macro]\npub fn id(input: TokenStream) -> TokenStream { input }\n",
+		);
+		write(
+			&ws.join("app/Cargo.toml"),
+			"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nidentity = { path = \"../identity\" }\n",
+		);
+		write(
+			&ws.join("app/src/main.rs"),
+			&format!("fn main() {{ println!(identity::id!(\"{name}\")); }}\n"),
+		);
+		ws
+	};
+	let install_name = |ws: &Path| {
+		let dylib = fs::read_dir(ws.join("target/debug/deps"))
+			.unwrap()
+			.map(|entry| entry.unwrap().path())
+			.find(|path| path.extension().is_some_and(|ext| ext == "dylib"))
+			.unwrap();
+		let output = run(Command::new("otool").arg("-D").arg(&dylib));
+		let id = String::from_utf8(output.stdout).unwrap();
+		(dylib, id.lines().nth(1).unwrap().to_owned())
+	};
+	let producer = workspace("producer");
+	fixture.cargo(&producer, &["build", "-p", "app"]);
+	fs::remove_dir_all(producer).unwrap();
+	let before = fixture.stats();
+	// Only the proc macro can hit. The app embeds this worktree's name.
+	let consumer = workspace("consumer");
+	fixture.cargo(&consumer, &["build", "-p", "app"]);
+	assert_eq!(fixture.stats().local_hits - before.local_hits, 1);
+	let (path, id) = install_name(&consumer);
+	assert_eq!(id, format!("@rpath/{}", path.file_name().unwrap().to_str().unwrap()));
+	assert_eq!(app(&consumer), "consumer\n");
+
+	let custom = workspace("custom");
+	fixture.cargo(
+		&custom,
+		&[
+			"rustc",
+			"-p",
+			"identity",
+			"--",
+			"-C",
+			"link-arg=-Wl,-install_name,@rpath/custom",
+		],
+	);
+	assert_eq!(install_name(&custom).1, "@rpath/custom");
 }
