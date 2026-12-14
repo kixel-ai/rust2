@@ -418,6 +418,23 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 - Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
 - So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
 
+### Prelinked third-party crates
+
+[vango-relink.sh](vango-relink.sh) builds moq-relay cold with one vango, then rebuilds it after three body edits of `rs/moq-relay/src/main.rs`, each rerunning only the bin crate's compile and its link, and runs it once per vango to compare. With [prelinking](/vango/README.md), the edits link against `deps/libvango-3p-<hash>.so` instead of the third-party rlibs.
+
+Measured on 2026-12-13 at the corpus pin on a shared 32-CPU x86_64 host, main at `3a5da2f` against [PR #1730](https://github.com/kixel-ai/rust2/pull/1730), in user+system CPU seconds of the whole `vango build` (vango's own count of the rerun action in parentheses), one run each:
+
+| step | main CPU-s | prelinked CPU-s | main wall s | prelinked wall s |
+| --- | ---: | ---: | ---: | ---: |
+| cold | 460.1 (456.3) | 463.9 (460.3) | 71.8 | 82.0 |
+| edit 1 | 4.83 (3.9) | 4.31 (3.4) | 3.78 | 2.81 |
+| edit 2 | 4.92 (4.0) | 4.10 (3.3) | 4.02 | 2.54 |
+| edit 3 | 5.00 (4.1) | 3.92 (3.1) | 4.58 | 2.59 |
+
+- 222 third-party crates pass the proof and load from a 32 MB shared library.
+- Each relink takes 0.7 to 1.0 CPU-s less, 16% to 22% of the edit, and about a third less wall time. The bin crate's own compile, about 3 CPU-s, stays.
+- The cold build pays about 4 CPU-s once per group key, to build the library and link the proof executable. Its wall time moved more than that with the host's load.
+
 ## Third-party opt-level in vango
 
 On [2026-12-13 the maintainer chose level 1](https://github.com/kixel-ai/rust2/pull/1726#issuecomment-7675026381) for registry and git target dependencies under `dev`, `test`, and profiles inheriting `dev`. The quest's “combined cost falls” criterion counts all runs sharing a lockfile because the shared cache makes nearly every later run warm.
