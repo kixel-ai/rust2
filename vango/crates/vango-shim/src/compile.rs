@@ -489,6 +489,9 @@ impl<'a> Session<'a> {
 		if target.contains("-apple-") || target.ends_with("-windows-msvc") {
 			field(b"relative-debug-paths");
 		}
+		if unit.proc_macro && target.contains("-apple-") {
+			field(b"relocatable-proc-macro");
+		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
 		let traced = Trace::probe()
@@ -1078,7 +1081,11 @@ impl<'a> Session<'a> {
 					.env(link::TRAMPOLINE, trampoline)
 					.env(link::LINKER, linker)
 					.env(link::REPORT, &report)
-					.env(link::TARGET, &self.target);
+					.env(link::TARGET, &self.target)
+					.env_remove(link::PROC_MACRO);
+				if self.unit.proc_macro && self.target.contains("-apple-") {
+					command.env(link::PROC_MACRO, format!("@rpath/lib{}.dylib", self.unit.stem));
+				}
 				Some(report)
 			}
 			None => None,

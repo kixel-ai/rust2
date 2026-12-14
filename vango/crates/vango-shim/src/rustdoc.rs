@@ -233,6 +233,7 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 		target,
 		sysroot,
 		link: None,
+		proc_macro: false,
 		externs,
 		statics: Vec::new(),
 		incremental: None,
