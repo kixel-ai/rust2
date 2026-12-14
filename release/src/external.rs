@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
@@ -40,14 +40,13 @@ pub struct Finding {
 /// Run `command` in `root`, building into `target_dir`, and read each package's finding.
 pub fn run(command: &[String], root: &Path, target_dir: &Path) -> Result<BTreeMap<String, Finding>> {
 	let (program, args) = command.split_first().context("check names no program")?;
-	let mut check = Command::new(program);
+	let mut check = crate::toolchain::command(root, program)?;
 	if std::env::var_os("CARGO_TARGET_DIR").is_none() {
 		// A scratch checkout, as `plan --candidate` plans in, builds warm too.
 		check.env("CARGO_TARGET_DIR", target_dir);
 	}
 	let output = check
 		.args(args)
-		.current_dir(root)
 		.stdin(Stdio::null())
 		.stderr(Stdio::inherit())
 		.output()

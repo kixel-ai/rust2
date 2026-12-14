@@ -65,6 +65,8 @@ pub struct Splicer {
 
 /// A unit compiled on its own, whose objects wait to be spliced.
 struct Pending {
+	seed: Option<bool>,
+	changes: Vec<String>,
 	cpu_time: Duration,
 	edit: Snapshot,
 	unit: usize,
@@ -489,7 +491,12 @@ pub struct Edit<'a> {
 
 /// Compile an edited unit on its own and keep its changed objects to splice, handing its
 /// dependents the unit as it last built. `None` when its dependents must rebuild instead.
-pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
+pub fn attempt(
+	context: &Ctx,
+	edit: Edit,
+	action: &mut crate::explain::Action,
+	incremental: Option<&(Digest, PathBuf)>,
+) -> Result<Option<Built>> {
 	let splicer = &context.splicer;
 	let index = edit.index;
 	if !splicer.enabled() || !splicer.own[index] {
@@ -530,7 +537,12 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 			.doctest
 			.is_none_or(|digest| cache::file_digest(&archive).ok() == Some(digest))
 	{
+		action.inputs = Some(saved.inputs.clone());
 		let (origin, warned) = if let Some(previous) = previous {
+			// The retry cleared the trace, but these objects were compiled in this build.
+			action.spliced = true;
+			action.seed = previous.seed;
+			action.changes.clone_from(&previous.changes);
 			let warned = warned(&previous.edit.diagnostics)?;
 			let time = previous.cpu_time;
 			splicer.pending.lock().expect("unpoisoned").push(previous);
@@ -550,7 +562,7 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 	}
 	// Waiting for a slot after classifying would leave time to save an edit rustc then compiles
 	// unclassified. One saved while it runs is caught after.
-	let token = context.token()?;
+	let token = context.token(action)?;
 	let changed = edit.inputs.changed(&stamp.inputs)?;
 	if changed.is_empty() {
 		return Ok(None);
@@ -609,6 +621,7 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		None => edit.invocation.clone(),
 	};
 	let mounts = context.mounts_for(unit);
+	action.record_seed(incremental);
 	let started = SystemTime::now();
 	let finished = process::run(&invocation, &context.jobserver, mounts, |line| {
 		render(line, mounts);
@@ -662,7 +675,14 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 	let doctest = (unit.mode != Mode::Test)
 		.then(|| cache::file_digest(&archive))
 		.transpose()?;
+	action
+		.changes
+		.extend(changed.into_iter().map(|name| format!("changed {name}")));
+	action.inputs = Some(inputs.clone());
+	action.spliced = true;
 	splicer.pending.lock().expect("unpoisoned").push(Pending {
+		seed: action.seed,
+		changes: action.changes.clone(),
 		cpu_time: finished.cpu_time,
 		edit: Snapshot {
 			invocation: edit.key,

@@ -205,6 +205,45 @@ fn builds_like_cargo_and_reuses_results() {
 }
 
 #[test]
+fn job_count_does_not_invalidate_build_scripts() {
+	let harness = Harness::new();
+	fs::write(
+		harness.root.join("sys/build.rs"),
+		r#"fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
+	println!("cargo::rerun-if-env-changed=APP_GREETING");
+	let jobs = std::env::var("NUM_JOBS").unwrap();
+	let greeting = std::env::var("APP_GREETING").unwrap();
+	std::fs::write("observed", format!("{greeting} {jobs}")).unwrap();
+}"#,
+	)
+	.unwrap();
+	fs::write(harness.root.join("sys/src/lib.rs"), "").unwrap();
+	let observed = harness.root.join("sys/observed");
+	let build = |command: &mut Command, greeting: &str, expected: &str| {
+		let output = command.env("APP_GREETING", greeting).output().unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		assert_eq!(fs::read_to_string(&observed).unwrap(), expected, "{command:?}");
+		output
+	};
+	let one = ["build", "-p", "sys", "-j1"];
+	let two = ["build", "-p", "sys", "-j2"];
+	let cargo = |args: &[&str]| {
+		let mut command = fixture::cargo();
+		command.current_dir(&harness.root).args(args);
+		command
+	};
+	build(&mut cargo(&one), "hello", "hello 1");
+	build(&mut cargo(&two), "hello", "hello 1");
+	build(&mut cargo(&two), "hi", "hi 2");
+
+	build(&mut harness.command(&one), "hello", "hello 1");
+	let fresh = build(&mut harness.command(&two), "hello", "hello 1");
+	assert_eq!(Harness::counts(&fresh), (3, 0, 0));
+	build(&mut harness.command(&two), "hi", "hi 2");
+}
+
+#[test]
 fn build_script_inputs_key_the_cache() {
 	let harness = Harness::new();
 	let (_, _, ran) = Harness::counts(&harness.vango(&["build", "-p", "app"]));
@@ -1396,6 +1435,25 @@ fn summary_is_optional_even_on_failure() {
 	assert_eq!(summary["failed"], 1);
 	assert_eq!(summary["compiled"], 0);
 	assert_eq!(summary["incomplete"], true);
+	let mut explain = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut explain);
+	let out = explain
+		.current_dir(&harness.root)
+		.args(["explain", "--last", "--json"])
+		.output()
+		.unwrap();
+	assert!(out.status.success());
+	let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+	assert_eq!(report["incomplete"], true);
+	assert_eq!(
+		report["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter(|a| a["outcome"] == "failed")
+			.count(),
+		1
+	);
 }
 
 #[cfg(unix)]
@@ -1494,6 +1552,23 @@ esac
 		Harness::counts(&output)
 	};
 	assert_eq!(build(), (0, 0, 3));
+	let report: serde_json::Value =
+		serde_json::from_slice(&fs::read(root.join("target/vango/.explain/build-dev.json")).unwrap()).unwrap();
+	let actions = report["actions"].as_array().unwrap();
+	let find = |name: &str| {
+		actions
+			.iter()
+			.find(|a| a["name"].as_str().unwrap().contains(name))
+			.unwrap()
+	};
+	let helper = find("`helper`");
+	let dep = find("`dep`");
+	let app = find("`app`");
+	assert!(dep["metadata_deps"].as_array().unwrap().contains(&helper["id"]));
+	assert!(helper["metadata_ns"].as_u64().unwrap() <= dep["start_ns"].as_u64().unwrap());
+	assert!(dep["start_ns"].as_u64().unwrap() < helper["end_ns"].as_u64().unwrap());
+	assert!(app["deps"].as_array().unwrap().contains(&helper["id"]));
+	assert!(app["metadata_deps"].as_array().unwrap().is_empty());
 	assert_eq!(build(), (3, 0, 0));
 	fs::remove_dir_all(root.join("target/vango")).unwrap();
 	assert_eq!(build(), (0, 3, 0));
@@ -1582,4 +1657,268 @@ fn paths() {
 	// A mounted absolute include must invalidate even a fresh local stamp.
 	fs::write(harness.root.join("helper/fixture"), "changed").unwrap();
 	test(&harness, b"changed");
+}
+
+#[test]
+fn explain_builds() {
+	let h = Harness::new();
+	// Resolve helper as both a build dependency and a normal dependency with different features.
+	let manifest = h.root.join("codegen/Cargo.toml");
+	let text = fs::read_to_string(&manifest).unwrap();
+	fs::write(
+		manifest,
+		format!("{text}\n[dependencies]\nhelper = {{ path = \"../helper\" }}\n"),
+	)
+	.unwrap();
+	assert!(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(&h.root)
+			.status()
+			.unwrap()
+			.success()
+	);
+	let local = |args: &[&str]| {
+		let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut command);
+		let out = command.current_dir(&h.root).args(args).output().unwrap();
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		String::from_utf8(out.stdout).unwrap()
+	};
+	let last = || -> serde_json::Value { serde_json::from_str(&local(&["explain", "--last", "--json"])).unwrap() };
+	let build = ["build", "-p", "app", "--explain", "-j1", "--features", "extra"];
+	let cold = h.vango(&build);
+	assert!(String::from_utf8_lossy(&cold.stderr).contains("no_observation"));
+	let report = last();
+	let actions = report["actions"].as_array().unwrap();
+	let action = |id: &serde_json::Value| actions.iter().find(|a| a["id"] == *id).unwrap();
+	let path = report["critical_path"].as_array().unwrap();
+	assert!(!path.is_empty());
+	for pair in path.windows(2) {
+		assert!(action(&pair[1])["deps"].as_array().unwrap().contains(&pair[0]));
+	}
+	let variants: Vec<_> = actions
+		.iter()
+		.filter(|a| a["name"].as_str().unwrap().contains("lib `helper`"))
+		.collect();
+	assert_eq!(variants.len(), 2);
+	assert_ne!(variants[0]["identity"], variants[1]["identity"]);
+	assert!(actions.iter().any(|a| a["wait_ns"].as_u64().unwrap() > 0));
+	fn work(a: &serde_json::Value, next: Option<&serde_json::Value>) -> u64 {
+		let end = if next.is_some_and(|next| next["metadata_deps"].as_array().unwrap().contains(&a["id"])) {
+			&a["metadata_ns"]
+		} else {
+			&a["end_ns"]
+		};
+		end.as_u64().unwrap() - a["start_ns"].as_u64().unwrap() - a["wait_ns"].as_u64().unwrap()
+	}
+	assert_eq!(
+		report["wall_ns"],
+		path.iter()
+			.enumerate()
+			.map(|(i, id)| work(action(id), path.get(i + 1).map(action)))
+			.sum::<u64>()
+	);
+	// Enumerate chains independently of the report's dynamic program.
+	fn longest(actions: &[serde_json::Value], a: &serde_json::Value, next: Option<&serde_json::Value>) -> u64 {
+		let parent = a["deps"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|id| longest(actions, actions.iter().find(|d| d["id"] == *id).unwrap(), Some(a)))
+			.max()
+			.unwrap_or_default();
+		parent + work(a, next)
+	}
+	assert_eq!(
+		report["wall_ns"],
+		actions.iter().map(|a| longest(actions, a, None)).max().unwrap()
+	);
+	let cpu = report["top_cpu"].as_array().unwrap();
+	assert!(!cpu.is_empty());
+	assert!(
+		cpu.iter()
+			.map(|id| action(id)["cpu_ns"].as_u64().unwrap())
+			.is_sorted_by(|a, b| a >= b)
+	);
+	let fresh = h.vango(&build);
+	let summary = String::from_utf8_lossy(&fresh.stderr);
+	assert!(
+		summary.contains("unchanged") && !summary.contains("bypassed compiling"),
+		"{summary}"
+	);
+	assert!(
+		last()["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.all(|a| a["outcome"] == "bypassed")
+	);
+	fs::remove_dir_all(h.root.join("target/vango/debug")).unwrap();
+	let restored = h.vango(&build);
+	let summary = String::from_utf8_lossy(&restored.stderr);
+	assert!(
+		summary.contains("unchanged (local_hit)") && !summary.contains("local_hit compiling"),
+		"{summary}"
+	);
+	assert!(
+		last()["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|a| a["outcome"] == "local_hit")
+	);
+	let history = h.root.join("target/vango/.explain");
+	let previous: serde_json::Value =
+		serde_json::from_slice(&fs::read(history.join("build-dev.previous.json")).unwrap()).unwrap();
+	assert!(
+		previous["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.all(|a| a["outcome"] == "bypassed")
+	);
+	let dep = h.root.join("dep/src/lib.rs");
+	let mut source = fs::read_to_string(&dep).unwrap();
+	source.push_str("\npub fn added() {}\n");
+	fs::write(dep, source).unwrap();
+	// Explicitly setting the default reruns the script but leaves its output identical.
+	let edited = h.command(&build).env("APP_GREETING", "hello").output().unwrap();
+	assert!(edited.status.success(), "{}", String::from_utf8_lossy(&edited.stderr));
+	let human = local(&["explain", "--last"]);
+	let human = human.replace('\\', "/");
+	assert!(human.contains("file:workspace:dep/src/lib.rs"), "{human}");
+	assert!(human.contains("env:APP_GREETING"), "{human}");
+	let edited = last();
+	let app = edited["actions"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|a| a["name"].as_str().unwrap().contains("lib `app`"))
+		.unwrap();
+	assert_eq!(app["outcome"], "no_observation");
+	let roots = app["roots"].as_array().unwrap();
+	assert!(
+		roots
+			.iter()
+			.any(|r| r.as_str().unwrap().replace('\\', "/").contains("dep/src/lib.rs")),
+		"{human}"
+	);
+	assert!(
+		!roots.iter().any(|r| r.as_str().unwrap().contains("APP_GREETING")),
+		"{human}"
+	);
+	let env = h.command(&build).env("APP_GREETING", "welcome").output().unwrap();
+	assert!(env.status.success());
+	assert!(String::from_utf8_lossy(&env.stderr).contains("env:APP_GREETING"));
+	let flags = h.command(&build).env("RUSTFLAGS", "--cfg explain_me").output().unwrap();
+	assert!(flags.status.success());
+	assert!(String::from_utf8_lossy(&flags.stderr).contains("explain_me"));
+	let flagged = last();
+	for variant in variants {
+		let current = flagged["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|a| a["identity"] == variant["identity"])
+			.unwrap();
+		let changes = current["changes"].as_array().unwrap();
+		assert!(changes.iter().any(|c| c.as_str().unwrap().contains("explain_me")));
+		assert!(
+			!changes.iter().any(|c| c.as_str().unwrap().starts_with("feature ")),
+			"{changes:?}"
+		);
+	}
+	local(&["check", "-p", "dep", "--no-cache", "--explain"]);
+	assert!(
+		last()["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|a| a["outcome"] == "disabled")
+	);
+	local(&["test", "-p", "dep", "--no-cache", "--explain"]);
+	let tests = last();
+	for kind in ["test", "doctest"] {
+		assert!(
+			tests["actions"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.any(|a| a["kind"] == kind && a["cpu_ns"].is_number())
+		);
+	}
+}
+
+#[test]
+fn explain_storage_preserves_results() {
+	let h = Harness::new();
+	let history = h.root.join("target/vango/.explain");
+	fs::create_dir_all(history.parent().unwrap()).unwrap();
+	fs::write(&history, "not a directory").unwrap();
+	let out = h.vango(&["check", "-p", "dep"]);
+	assert!(String::from_utf8_lossy(&out.stderr).contains("cannot publish"));
+	let source = h.root.join("dep/src/lib.rs");
+	fs::write(&source, "#[test] fn broken() { panic!(\"test sentinel\"); }").unwrap();
+	let out = h.command(&["test", "-p", "dep", "--explain"]).output().unwrap();
+	assert_eq!(out.status.code(), Some(1));
+	assert!(String::from_utf8_lossy(&out.stdout).contains("test sentinel"));
+	let stderr = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		stderr.contains("cannot publish") && stderr.contains("failed with"),
+		"{stderr}"
+	);
+	fs::write(source, "compile_error!(\"build sentinel\");").unwrap();
+	let out = h.command(&["build", "-p", "dep"]).output().unwrap();
+	assert_eq!(out.status.code(), Some(1));
+	let stderr = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		stderr.contains("cannot publish") && stderr.contains("rustc failed") && stderr.contains("build sentinel"),
+		"{stderr}"
+	);
+	// An explicit read fails on malformed history. A later build can publish a new report.
+	fs::remove_file(&history).unwrap();
+	fs::create_dir(&history).unwrap();
+	fs::write(history.join("last"), "check-dev").unwrap();
+	fs::write(history.join("check-dev.json"), "{").unwrap();
+	let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut command);
+	command.current_dir(&h.root).args(["explain", "--last"]);
+	assert!(!command.output().unwrap().status.success());
+	fs::write(h.root.join("dep/src/lib.rs"), "pub fn repaired() {}").unwrap();
+	let out = h.vango(&["check", "-p", "dep"]);
+	assert!(String::from_utf8_lossy(&out.stderr).contains("cannot read previous trace"));
+	assert!(command.output().unwrap().status.success());
+}
+
+#[test]
+fn explain_rehash_after_first_mismatch_is_optional() {
+	let h = Harness::new();
+	let source = h.root.join("dep/src/lib.rs");
+	let obsolete = h.root.join("dep/src/zzz.txt");
+	fs::write(&obsolete, "old").unwrap();
+	fs::write(&source, r#"pub const OLD: &str = include_str!("zzz.txt");"#).unwrap();
+	let args = ["check", "-p", "dep"];
+	h.vango(&args);
+	// lib.rs already invalidates the observation. Only the diagnostic reads the obsolete file.
+	fs::write(source, "pub const NEW: u8 = 1;").unwrap();
+	fs::remove_file(&obsolete).unwrap();
+	fs::create_dir(obsolete).unwrap();
+	let out = h.vango(&args);
+	let stderr = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		stderr.contains("cannot rehash") && stderr.contains("zzz.txt"),
+		"{stderr}"
+	);
+	let report: serde_json::Value =
+		serde_json::from_slice(&fs::read(h.root.join("target/vango/.explain/check-dev.json")).unwrap()).unwrap();
+	assert_eq!(report["incomplete"], true);
+	assert_eq!(report["actions"][0]["outcome"], "input_mismatch");
+	assert!(
+		report["actions"][0]["changes"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|c| c.as_str().unwrap().contains("lib.rs"))
+	);
 }
