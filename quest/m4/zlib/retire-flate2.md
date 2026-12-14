@@ -40,7 +40,6 @@ Once the zlib crate is published, `moq-net` migrates off `flate2`
 
 ## Required
 
-- [Crate and differential harness](/quest/m4/zlib/crate.md) - replacement zlib crate and differential coverage
 - [Publish zlib crate](/quest/m4/zlib/publish.md) - publishes the crate so `moq-net` can switch to it
 
 ## Related

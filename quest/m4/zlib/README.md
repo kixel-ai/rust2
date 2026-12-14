@@ -18,8 +18,7 @@ Non-goals:
 - Shipping a plain `zlib-rs` wrapper crate (its `unsafe` internals cannot translate
   through `rust2-ts`).
 - Shipping `zlib-rs`'s WASM as a `rust2-ts`-only npm package for stock `flate2`
-  ([PR #1764](https://github.com/kixel-ai/rust2/pull/1764), parked as a draft and to be
-  closed once this plan lands).
+  ([closed PR #1764](https://github.com/kixel-ai/rust2/pull/1764)).
 - Gzip framing (`Format::Gzip`): `moq-net` uses raw DEFLATE only, and `zlib-rs` writes
   host-specific `OS_CODE` into gzip header byte 9 (3 on Linux/wasm32, 10 on Windows, 19
   on macOS), breaking cross-OS byte-exactness; defer until a consumer needs gzip and
