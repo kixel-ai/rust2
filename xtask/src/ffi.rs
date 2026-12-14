@@ -35,7 +35,7 @@ pub enum Task {
 	BenchSwift,
 	BenchNode,
 	BenchStd(&'static str),
-	Script(OsString, Vec<OsString>),
+	Benchmark(OsString, Vec<OsString>),
 	Guard(&'static [&'static str]),
 	Standin(Facade, Option<PathBuf>),
 	Write(Option<PathBuf>),
@@ -50,7 +50,7 @@ const GUARDS: &[&str] = &[SHIM, SYSROOT];
 
 pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 	let checkout = args.first().filter(|arg| !arg.is_empty()).map(PathBuf::from);
-	let script = || Task::Script(recipe.to_owned(), args.clone());
+	let benchmark = || Task::Benchmark(recipe.to_owned(), args.clone());
 	let build = || checkout.clone().unwrap_or_else(|| native::BUILD.into());
 	let path = |arg: &OsString| (!arg.is_empty()).then(|| PathBuf::from(arg));
 	match (recipe.to_str(), args.as_slice()) {
@@ -104,7 +104,7 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 		| (Some("bench-rust"), [])
 		| (Some("bench-program"), [_])
 		| (Some("hooks"), [_, ..])
-		| (Some("count"), _) => Ok(script()),
+		| (Some("count"), _) => Ok(benchmark()),
 		(Some("run"), _) => Ok(Task::Run(args)),
 		(Some("moq-pin"), []) => Ok(Task::Pin),
 		(Some("standin"), [_, web]) if web == "web" => Ok(Task::Standin(Facade::Web, checkout)),
@@ -136,34 +136,14 @@ impl Task {
 			}
 			Self::Macros => run(command(repo, "bash")?.arg("c/src/macros.sh")),
 			Self::Guard(vars) => guard(vars),
-			Self::Script(name, args) => {
-				let mut cmd = command(
-					repo,
-					crate::toolchain::find("bash", std::env::var_os("PATH").as_deref())?,
-				)?;
-				cmd.env("RUST2_STABLE_PATH", std::env::var_os("PATH").unwrap_or_default());
-				match name.to_str() {
-					Some("count") => {
-						// Swole may build an older checkout, which chooses its own runtime.
-						if std::env::var_os("RUST2_STD").is_none() {
-							cmd.env_remove("RUST2_STD");
-						}
-						cmd.arg("../bench/ffi/count.sh");
-					}
-					Some("bench-program") => {
-						cmd.arg("../bench/ffi/bench-program.sh");
-					}
-					_ => {
-						if name == "bench" || name == "bench-run" {
-							guard(GUARDS)?;
-						}
-						if name == "self-profile" {
-							guard(&[SYSROOT])?;
-						}
-						cmd.arg("../bench/ffi/bench.sh").arg(name);
-					}
+			Self::Benchmark(name, args) => {
+				if name == "bench" || name == "bench-run" {
+					guard(GUARDS)?;
 				}
-				run(cmd.args(args))
+				if name == "self-profile" {
+					guard(&[SYSROOT])?;
+				}
+				crate::bench::ffi::execute(repo, &name, args)
 			}
 			Self::Census(path) => {
 				Facade::Native.write(repo, path.as_deref())?;
@@ -231,7 +211,7 @@ fn guard(vars: &[&str]) -> Result<()> {
 	Ok(())
 }
 
-fn command(repo: &Repo, program: impl AsRef<OsStr>) -> Result<Command> {
+pub(crate) fn command(repo: &Repo, program: impl AsRef<OsStr>) -> Result<Command> {
 	let mut cmd = repo.command(Nightly, program)?;
 	cmd.current_dir(repo.root().join("ffi")).env("RUST2_STD", runtime(repo));
 	Ok(cmd)

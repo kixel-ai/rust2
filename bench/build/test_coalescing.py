@@ -63,7 +63,7 @@ def corpus(name: str) -> dict:
     spec = next(c for c in tomllib.loads((BENCH / "corpus.toml").read_text())["corpus"] if c["name"] == "moq")
     return {
         "git": spec["git"],
-        "rev": spec["rev"],
+        "rev": tomllib.loads((ROOT / "moq.toml").read_text())["build_rev"],
         # corpus.toml's test packages; its `--profile` is nextest's, not Cargo's.
         "cargo": [arg for arg in spec["test"] if arg.startswith("--package=")],
         # test_env::Env::isolate relaunches the test binary by exact test name.

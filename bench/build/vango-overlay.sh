@@ -37,7 +37,7 @@ for arm in stock overlay; do
     if [[ ! -d $src ]]; then checkout_moq "$spec" "$src"; fi
     [[ $(git -C "$src" rev-parse HEAD) == "$(jq -r .rev <<<"$spec")" ]] || die "wrong corpus in $src"
     (cd "$src" && cargo fetch --locked -q)
-    "$bench/run.sh" edit "$src/${edit[0]}" "${edit[1]}"
+    "$bench/edit.sh" "$src/${edit[0]}" "${edit[1]}"
     build "$arm" 2>"$scratch/$arm.warm.log"
 done
 
@@ -45,7 +45,7 @@ for ((i = 1; i <= ${1:-5}; i++)); do
     for arm in stock overlay; do
         src=$scratch/$arm
         run=$scratch/$arm.$i
-        "$bench/run.sh" edit "$src/${edit[0]}" "${edit[1]}"
+        "$bench/edit.sh" "$src/${edit[0]}" "${edit[1]}"
         start=$EPOCHREALTIME
         build "$arm" 2>"$run.build"
         end=$EPOCHREALTIME
@@ -69,7 +69,7 @@ mapfile -t async < <(jq -r '.async[]' <<<"$spec")
 src=$scratch/overlay
 sed -i '/__rust2_bench_edit/d' "$src/${edit[0]}"
 for phase in warm edit; do
-    "$bench/run.sh" edit "$src/${async[0]}" "${async[1]}"
+    "$bench/edit.sh" "$src/${async[0]}" "${async[1]}"
     build overlay 2>"$scratch/async.$phase"
 done
 grep -E 'edited the function .closed.*async fn' "$scratch/async.edit"

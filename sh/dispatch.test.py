@@ -139,7 +139,7 @@ class SelectTests(unittest.TestCase):
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
-            (["bench/ffi/count.sh"], ["lint", "quest", "xtask"]),
+            (["bench/ffi/compile.sh"], ["lint", "quest", "xtask"]),
             (["xtask/src/project.rs"], ["lint", "quest", *XTASK]),
             (["xtask/src/cut.rs"], ["lint", "quest", *XTASK]),
             (["ffi/pack/src/freeze.rs"], ["lint", "quest", "package", "ffi", "interop"]),
@@ -343,9 +343,9 @@ class SelectTests(unittest.TestCase):
 
     def test_lint_only_paths_select_only_the_lints(self):
         for path in (
-            "bench/ffi/run.sh",
+            "bench/ffi/simd128.sh",
             "bench/generation/README.md",
-            "bench/generation/run.py",
+            "bench/generation/consumers/base.ts",
             "nix/windows-overrides.toml",
             "mise.windows.toml",
             "mise.windows.lock",

@@ -9,7 +9,7 @@ die() {
 
 # The moq corpus entry from corpus.toml, as JSON.
 moq_spec() {
-    taplo get -f "$bench/corpus.toml" -o json | jq -c '.corpus[] | select(.name == "moq")'
+    taplo get -f "$bench/corpus.toml" -o json | jq -c --arg rev "$(taplo get -f "$bench/../../moq.toml" build_rev)" '.corpus[] | select(.name == "moq") | .rev = $rev'
 }
 
 # Usage: checkout_moq <spec> <dir>; clones the pinned revision, from the benchmark's cache when it has it.

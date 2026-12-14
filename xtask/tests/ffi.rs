@@ -8,7 +8,7 @@ use std::process::Command;
 
 fn fixture() -> tempfile::TempDir {
 	let root = tempfile::tempdir().unwrap();
-	for dir in ["xtask", "nightly", "ffi", "bin", "bench/ffi"] {
+	for dir in ["xtask", "nightly", "ffi", "bin"] {
 		fs::create_dir_all(root.path().join(dir)).unwrap();
 	}
 	fs::write(root.path().join("xtask/Cargo.toml"), "").unwrap();
@@ -96,7 +96,7 @@ fn nightly_checks_both_guards_before_building() {
 fn count_uses_each_revisions_root_for_build_and_programs() {
 	let dir = fixture();
 	let root = dir.path();
-	fs::copy("../bench/ffi/count.sh", root.join("bench/ffi/count.sh")).unwrap();
+
 	// An older comparison base has its own ffi/justfile. Only its root accepts "ffi".
 	fs::write(root.join("ffi/justfile"), "wrong:\n    exit 1\n").unwrap();
 	fs::write(
@@ -129,9 +129,9 @@ done"#,
 		out.stdout,
 		b"cpp ts-node\nbench-build\n\nbench-program\ncpp\n\nbench-program\nts-node\n"
 	);
-	for lang in ["ts-node", "swift", "go", "kotlin"] {
+	for (mode, lang) in [("sim", "ts-node"), ("run", "swift"), ("run", "go"), ("run", "kotlin")] {
 		let out = ffi(root)
-			.args(["count", "run"])
+			.args(["count", mode])
 			.env("RUST2_COUNT_LANGS", lang)
 			.output()
 			.unwrap();

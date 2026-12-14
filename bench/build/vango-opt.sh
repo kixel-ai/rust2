@@ -11,13 +11,13 @@
 # Levels: VANGO_OPT_LEVELS (default "0 1 2"), where `default` leaves the manifest as it is, measuring vango's
 # own default; it alone leaves alone what reads the manifest's profiles, such as rust2-ffi's glue. moq-pro needs MOQ_PRO_DIR, a local moq.pro checkout, since
 # the repository is private and is never cloned here. Results land in .tmp/vango-opt/<corpus>/report.md and
-# .tmp/vango-opt/summary.md. It enters the build-bench shell itself.
+# .tmp/vango-opt/summary.md. It enters the build-experiments shell itself.
 set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
 if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
-    exec nix develop "$root#build-bench" --command "$bench/vango-opt.sh" "$@"
+    exec nix develop "$root#build-experiments" --command "$bench/vango-opt.sh" "$@"
 fi
 
 # shellcheck source=bench/build/vango-lib.sh
@@ -132,7 +132,7 @@ run_corpus() {
         measure "o$level test-build" "${vango[@]}" --no-run
         # A failed test exits nonzero, and its count is in the summary.
         measure "o$level test-run" bash -c "$(printf '%q ' "${vango[@]}") --no-fail-fast || true"
-        "$bench/run.sh" edit "$src/$hub"
+        "$bench/edit.sh" "$src/$hub"
         measure "o$level test-edit" "${vango[@]}" --no-run
         cp "$scratch/hub.orig" "$src/$hub"
         read -r passed failed < <(outcomes "$scratch/o$level test-run.log")

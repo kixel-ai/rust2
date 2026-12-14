@@ -19,7 +19,7 @@ set -euo pipefail
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
 if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
-    exec nix develop "$root#build-bench" --command "$bench/mono-bank.sh" "$@"
+    exec nix develop "$root#build-experiments" --command "$bench/mono-bank.sh" "$@"
 fi
 
 # shellcheck source=bench/build/vango-lib.sh
@@ -41,7 +41,7 @@ cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p
 release=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)/release
 ticks=$(getconf CLK_TCK)
 umask 022
-# A private Cargo home, as run.sh uses, so no user configuration (such as `incremental = false`) applies.
+# A private Cargo home, as the build runner uses, so no user configuration (such as `incremental = false`) applies.
 export CARGO_HOME=/var/tmp/rust2-bench-$USER/mono-bank-cargo-home
 export PATH=$RUST2_BENCH_NIGHTLY:$PATH
 mkdir -p "$CARGO_HOME"
@@ -166,7 +166,7 @@ arm() {
     start "$name-test"
     local socket=(--socket "$sockets/$name-test.sock")
     row "$name" test-build env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
-    "$bench/run.sh" edit "$dir/$hub"
+    "$bench/edit.sh" "$dir/$hub"
     row "$name" test-edit env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
     rm -rf "$dir/target"
     row "$name" test-restore env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
@@ -175,9 +175,9 @@ arm() {
     start "$name-build"
     socket=(--socket "$sockets/$name-build.sock")
     row "$name" build "${vango[@]}" build "${build[@]}" "${socket[@]}"
-    "$bench/run.sh" edit "$dir/$leaf"
+    "$bench/edit.sh" "$dir/$leaf"
     row "$name" edit-leaf "${vango[@]}" build "${build[@]}" "${socket[@]}"
-    "$bench/run.sh" edit "$dir/$hub"
+    "$bench/edit.sh" "$dir/$hub"
     row "$name" edit-hub "${vango[@]}" build "${build[@]}" "${socket[@]}"
     git -C "$dir" checkout -q -- .
     rm -rf "$dir/target"

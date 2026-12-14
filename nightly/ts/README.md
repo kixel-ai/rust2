@@ -1482,6 +1482,10 @@ leaves and drops what std's does.
 nix develop .#bench --command just ts bench  # report to target/bench/report.md
 ```
 
+Replay the report's order with `--seed U32`. Use `--filter PREFIX[,PREFIX...]` to select codec
+workloads and `--sample-ms N` or `--rounds N` to change the sampling budget. `--smoke` defaults
+to one round on the one-byte QUIC varint and all handoffs, with Node and Bun as the JS engines.
+
 The codec fixture's `bench::run` holds the cases moq's own TypeScript benchmarks time
 (`js/net/bench/varint.ts` and `lite-varint.ts`), at the pinned moq revision, the same
 frame headers decoded as they arrive a few bytes at a time, which prices a decode that
@@ -1507,7 +1511,7 @@ so rust2-wasm against `wasm checked` is the generated binding's cost, `wasm2js` 
 the lowering's, and `wasm checked` against `wasm` the checks'. The JS routes run minified, the same bundles whose size it reports,
 in Node, Bun, Chrome, and Firefox, with the reference WASM route's copies across the boundary timed
 apart from its compute, and an A/A copy of the
-translation to show the noise. `bench/build.ts` builds every route from the fixtures'
+translation to show the noise. [xtask](../../xtask/src/bench/ts.rs) builds every route from the fixtures'
 source, timing each build from an emptied target directory without a compiler cache, and
 each round's fresh worker times its route's cold start, from loading its files to its
 first output, compiling its `.wasm` or evaluating its JavaScript included; each `.wasm` is
