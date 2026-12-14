@@ -91,3 +91,68 @@ pub fn shared(value: &str) -> std::sync::Arc<str> {
 pub fn pure_result(value: Result<u64, u64>) -> u64 {
 	value.unwrap()
 }
+
+pub fn unknown(f: fn()) {
+	f()
+}
+pub fn object(r: &dyn Read) {
+	r.chunk();
+}
+pub fn owned(payload: bytes::Bytes) -> Result<bytes::Bytes, ()> {
+	if payload.len() > 16 {
+		return Err(());
+	}
+	Ok(payload)
+}
+
+pub fn forwarded(f: fn()) {
+	fn call(f: fn()) {
+		f()
+	}
+	call(|| {});
+	call(f);
+}
+pub use clock::PureDefault;
+pub type FxHashMap<K, V> = HashMap<K, V, BuildHasherDefault<DefaultHasher>>;
+
+pub fn invoke<T>(f: &dyn Fn(&T), x: &T) {
+	f(x)
+}
+
+#[derive(Debug)]
+pub struct Frame(pub u64);
+impl std::fmt::Display for Frame {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		write!(f, "{}", self.0)
+	}
+}
+pub fn render(frame: Frame) -> String {
+	format!("{frame} {frame:?}")
+}
+
+pub fn repeated() {
+	fn call(f: fn()) {
+		f()
+	}
+	fn twice(f: fn()) {
+		call(f);
+		call(f)
+	}
+	static HOOK: fn() = || {};
+	twice(HOOK)
+}
+impl Read for Frame {
+	fn chunk(&self) -> u8 {
+		1
+	}
+}
+pub fn boxed() -> u8 {
+	let r: Box<dyn Read> = Box::new(Frame(0));
+	r.chunk()
+}
+pub fn hypot(x: f64, y: f32) -> f64 {
+	x.hypot(1.) + y.hypot(1.) as f64
+}
+
+pub type Fixed = clock::Source<u8>;
+pub const INCREMENT: fn(usize) -> usize = increment;

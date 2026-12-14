@@ -15,6 +15,9 @@ fn check(args: &[&str], pass: bool, expected: &[&str]) {
 		.output()
 		.unwrap();
 	let stderr = String::from_utf8(output.stderr).unwrap();
+	if args.contains(&"--bin") {
+		assert!(!stderr.contains("conditional:"), "{stderr}");
+	}
 	assert_eq!(output.status.success(), pass, "{args:?}\n{stderr}");
 	for pattern in expected {
 		assert!(stderr.contains(pattern), "missing {pattern:?} for {args:?}\n{stderr}");
@@ -29,6 +32,9 @@ fn workspace() {
 		&[
 			"conditional: pure if `R: Read` is pure",
 			"R::chunk",
+			"conditional: pure if function pointer",
+			"conditional: pure if dynamic call `<dyn Read",
+			"conditional: pure if dynamic call `dyn for<",
 			"audited register barrier",
 			"audited return",
 		],
@@ -63,17 +69,30 @@ fn workspace() {
 			"bad::generic_drop",
 			"bad::impure_pointer",
 			"bad::concrete",
-			"bad::owned",
-			"bad::unknown",
-			"bad::object",
-			"bad::forwarded",
+			"bad::DefaultClock::tick` reaches foreign import",
+			"bad::ImpureDefault::tick` reaches foreign import",
+			"bad::Incoming::next` reaches foreign import",
+			"bad::System::read` reaches foreign import",
+			"bad::generic_callback` reaches foreign import `outside`",
+			"bad::generic_owner` reaches foreign import `outside`",
+			"bad::PUBLIC_CLOCK` reaches foreign import",
+			"bad::generic_map` reaches foreign import",
+			"bad::bounded` reaches foreign import `outside`",
+			"bad::callback` reaches foreign import `outside`",
+			"bad::lazy` reaches foreign import `outside`",
+			"bad::deferred` reaches foreign import `outside`",
+			"bad::make_obj` reaches foreign import `outside`",
+			"bad::reify` reaches foreign import `outside`",
+			"bad::dynamic_caller` reaches foreign import `outside`",
+			"bad::owner` reaches foreign import `outside`",
+			"bad::render` reaches foreign import `outside`",
+			"Handle::read` reaches foreign import `outside`",
 			"bad::Timer::now",
 			"bad::drop_error` reaches foreign import `outside`",
 			"bad::through_vtable` reaches foreign import `outside`",
 			"bad::future",
-			"bad::generic_object",
+			"bad::generic_object` reaches foreign import `outside`",
 			"bad::before_panic",
-			"unresolved function pointer",
 			"foreign import `outside`",
 			"inner",
 			"lib.rs:",
@@ -102,5 +121,10 @@ fn workspace() {
 		&["--annotated-only", "--", "--locked", "-p", "empty"],
 		false,
 		&["no annotated root"],
+	);
+	check(
+		&["--", "--locked", "-p", "empty", "--lib", "--features", "invalid"],
+		false,
+		&["unknown rust_pure attribute", "rust_pure::pure requires", "lib.rs:"],
 	);
 }

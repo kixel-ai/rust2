@@ -6,3 +6,6 @@ publish = false
 
 [lints.rust]
 unexpected_cfgs = { level = "deny", check-cfg = ["cfg(rust_pure)"] }
+
+[features]
+invalid = []

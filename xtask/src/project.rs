@@ -38,7 +38,7 @@ pub const PROJECTS: [Project; 5] = [
 		dir: "vango",
 		test_args: &[],
 	},
-	// The driver front end and rust2-lite.
+	// The driver front end, rust2-lite and rust2-pure.
 	Project {
 		name: "driver",
 		toolchain: Toolchain::Nightly,

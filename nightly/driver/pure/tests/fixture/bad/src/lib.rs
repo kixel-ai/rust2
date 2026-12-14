@@ -52,19 +52,6 @@ pub fn concrete() -> u8 {
 	good::decode(&Concrete)
 }
 
-pub fn unknown(f: fn()) {
-	f()
-}
-pub fn object(r: &dyn good::Read) {
-	r.chunk();
-}
-pub fn owned(payload: bytes::Bytes) -> Result<bytes::Bytes, ()> {
-	if payload.len() > 16 {
-		return Err(());
-	}
-	Ok(payload)
-}
-
 pub fn assembly() {
 	// SAFETY: empty template has no effects.
 	unsafe { std::arch::asm!("") }
@@ -118,13 +105,6 @@ impl Boundary {
 	}
 }
 
-pub fn forwarded(f: fn()) {
-	fn call(f: fn()) {
-		f()
-	}
-	call(|| {});
-	call(f);
-}
 pub fn through_vtable() {
 	fn call(r: &dyn good::Read) {
 		r.chunk();
@@ -143,3 +123,96 @@ pub fn drop_error(result: Result<(), Guard>) {
 	result.unwrap()
 }
 pub type Timer = std::time::Instant;
+
+pub use clock::ImpureDefault;
+pub use std::net::Incoming;
+pub type System = clock::Source<clock::OsClock>;
+
+pub fn generic_map<K, V>() -> std::collections::HashMap<K, V> {
+	std::collections::HashMap::new()
+}
+trait Stamp {
+	fn stamp(&self);
+}
+impl<T: Clone> Stamp for T {
+	fn stamp(&self) {
+		foreign()
+	}
+}
+pub fn bounded<T: Clone>(x: &T) {
+	x.stamp()
+}
+
+pub fn callback() -> impl Fn() {
+	|| foreign()
+}
+pub fn lazy() -> impl Iterator<Item = ()> {
+	[()].into_iter().map(|_| foreign())
+}
+pub fn deferred() -> impl Future<Output = ()> {
+	async { foreign() }
+}
+pub fn make_obj<T>() -> Box<dyn good::Read> {
+	Box::new(Concrete)
+}
+pub fn reify<T>() -> fn() {
+	foreign
+}
+pub fn dynamic_caller() {
+	good::invoke(&|_| foreign(), &1)
+}
+
+struct Owner;
+impl AsRef<[u8]> for Owner {
+	fn as_ref(&self) -> &[u8] {
+		&[1]
+	}
+}
+impl Drop for Owner {
+	fn drop(&mut self) {
+		foreign()
+	}
+}
+pub fn owner() {
+	drop(bytes::Bytes::from_owner(Owner))
+}
+
+struct Secret;
+impl std::fmt::Display for Secret {
+	fn fmt(&self, _: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		foreign();
+		Ok(())
+	}
+}
+pub fn render() -> String {
+	format!("{}", Secret)
+}
+
+mod hidden {
+	pub struct Handle;
+	impl Handle {
+		pub fn read(&self) {
+			super::foreign()
+		}
+	}
+}
+pub fn handle() -> hidden::Handle {
+	hidden::Handle
+}
+
+pub use clock::DefaultClock;
+
+pub fn generic_callback<T>() {
+	const HOOK: fn() = foreign;
+	HOOK()
+}
+pub fn generic_owner<T: Send + 'static>(x: T) {
+	struct Wrapped<T>(T, Owner);
+	impl<T> AsRef<[u8]> for Wrapped<T> {
+		fn as_ref(&self) -> &[u8] {
+			self.1.as_ref()
+		}
+	}
+	drop(bytes::Bytes::from_owner(Wrapped(x, Owner)))
+}
+pub const PUBLIC_CLOCK: fn() -> std::time::Instant = std::time::Instant::now;

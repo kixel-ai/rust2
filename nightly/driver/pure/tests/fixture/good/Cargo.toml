@@ -9,3 +9,4 @@ unexpected_cfgs = { level = "deny", check-cfg = ["cfg(rust_pure)"] }
 
 [dependencies]
 bytes = "1.12"
+clock = { path = "../clock" }

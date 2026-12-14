@@ -11,7 +11,7 @@ use rustc_hir::def::DefKind;
 use rustc_interface::interface::Config;
 use rustc_middle::mir::interpret::{AllocId, GlobalAlloc};
 use rustc_middle::mono::{CollectionMode, MonoItem};
-use rustc_middle::ty::{Instance, InstanceKind, TyCtxt};
+use rustc_middle::ty::{Instance, InstanceKind, TyCtxt, TypingEnv};
 use rustc_span::def_id::DefId;
 use rustc_span::{DUMMY_SP, Span};
 
@@ -29,6 +29,8 @@ pub fn configure_queries(providers: &mut rustc_middle::util::Providers) {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Node<'tcx> {
 	Fn(Instance<'tcx>),
+	/// A polymorphic body resolved under the bounds of a particular root.
+	Generic(Instance<'tcx>, TypingEnv<'tcx>),
 	Static(DefId),
 }
 
@@ -36,7 +38,7 @@ impl<'tcx> Node<'tcx> {
 	/// The definition behind this instance or static.
 	pub fn def_id(self) -> DefId {
 		match self {
-			Node::Fn(instance) => instance.def_id(),
+			Node::Fn(instance) | Node::Generic(instance, _) => instance.def_id(),
 			Node::Static(def_id) => def_id,
 		}
 	}
@@ -118,7 +120,11 @@ impl<'tcx> Graph<'tcx> {
 			let depth = depths.entry(def_id).or_default();
 			// Drop glue nests tightly, and rustc gives it more room.
 			let deep = match node {
-				Node::Fn(instance) if tcx.is_lang_item(instance.def_id(), LangItem::DropGlue) => *depth / 4,
+				Node::Fn(instance) | Node::Generic(instance, _)
+					if tcx.is_lang_item(instance.def_id(), LangItem::DropGlue) =>
+				{
+					*depth / 4
+				}
 				_ => *depth,
 			};
 			if !limit.value_within_limit(deep) {
@@ -175,6 +181,10 @@ impl<'tcx> Graph<'tcx> {
 			return;
 		}
 		match node {
+			Node::Generic(..) => tcx.dcx().span_fatal(
+				diagnostic(tcx.def_span(def_id)),
+				format!("{tool}: generic bodies require explicit expansion"),
+			),
 			Node::Fn(instance) => {
 				if let InstanceKind::Item(def_id) = instance.def {
 					// A constructor's body only builds its value.

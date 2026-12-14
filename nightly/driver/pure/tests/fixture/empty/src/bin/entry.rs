@@ -1,3 +1,8 @@
+fn call(f: fn()) {
+	f()
+}
 fn main() {
-	let _ = std::time::Instant::now();
+	call(|| {
+		let _ = std::time::Instant::now();
+	});
 }

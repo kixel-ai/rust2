@@ -1,6 +1,7 @@
 //! rustc strips lint levels from rmeta. Preserve only audited function boundaries
 //! as tool attributes so a caller sees the same boundary as the defining crate.
 use rustc_attr_ir::{AttrArgs, AttrItem, AttrPath, Attribute, find_attr, lint::LintCheckKind};
+use rustc_hir::def::DefKind;
 use rustc_hir::{AttributeMap, ItemLocalId, OwnerId};
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{Span, Symbol, def_id::DefId};
@@ -20,6 +21,30 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 		return AttributeMap::EMPTY;
 	};
 	let original = &info.attrs;
+	// Validate at the owner, even for attributes on items that contribute no roots.
+	for &(local, attrs) in original.map.iter() {
+		for attr in attrs {
+			let Attribute::Tool(tool) = attr else { continue };
+			let [prefix, rest @ ..] = &*tool.path.segments else {
+				continue;
+			};
+			if prefix.as_str() != "rust_pure" {
+				continue;
+			}
+			if !matches!(rest, [name] if name.as_str()=="pure") {
+				tcx.dcx().span_err(tool.span, "unknown rust_pure attribute");
+			} else if local != ItemLocalId::ZERO
+				|| !matches!(
+					tcx.def_kind(owner.def_id),
+					DefKind::Fn | DefKind::AssocFn | DefKind::Mod | DefKind::Impl { .. } | DefKind::Trait
+				) {
+				tcx.dcx()
+					.span_err(tool.span, "rust_pure::pure requires a function, module, impl or trait");
+			} else if !matches!(tool.args, AttrArgs::Empty) {
+				tcx.dcx().span_err(tool.span, "rust_pure::pure takes no arguments");
+			}
+		}
+	}
 	let attrs = original.get(ItemLocalId::ZERO);
 	let Some(checks) = find_attr!(attrs, LintCheck(checks) => checks) else {
 		return original;

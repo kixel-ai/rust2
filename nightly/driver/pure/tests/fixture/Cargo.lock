@@ -7,6 +7,7 @@ name = "bad"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "clock",
  "good",
 ]
 
@@ -29,6 +30,7 @@ name = "good"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "clock",
 ]
 
 [[package]]
