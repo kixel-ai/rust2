@@ -157,3 +157,65 @@ fn keys_and_nests_on_the_compiler_the_build_chose() {
 	assert_eq!(get(&keyed, cc::COMPILERS), None);
 	assert_eq!(compilers(&interposed)[get(&interposed, "CC").unwrap()], "gcc -O2");
 }
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod traced {
+	use super::*;
+
+	fn cacheable(program: &str, args: &[&str], disappear: bool) -> bool {
+		let dir = tempfile::tempdir().unwrap();
+		let file = dir.path().join("data");
+		fs::write(&file, "input\n").unwrap();
+		std::os::unix::fs::symlink("data", dir.path().join("alias")).unwrap();
+		let out = dir.path().join("out");
+		let action = Action::new(env(&[("OUT_DIR", out.to_str().unwrap())])).unwrap();
+		let run = Run {
+			action: &action,
+			started: SystemTime::now(),
+			stdout: &[],
+			stderr: &[],
+			report: &out,
+			chose: &[],
+			reads: None,
+		};
+		let mut command = Command::new(program);
+		command.current_dir(dir.path()).args(args).stdout(Stdio::null());
+		let (mut child, trace) = Trace::spawn(command).unwrap();
+		assert!(child.wait().unwrap().success());
+		let reads = trace.finish().unwrap();
+		if disappear {
+			fs::remove_file(file).unwrap();
+		}
+		run.traced(&reads, &out, &mut BTreeMap::new()).unwrap()
+	}
+
+	#[test]
+	fn stable_read() {
+		assert!(cacheable("cat", &["data"], false));
+	}
+
+	#[test]
+	fn deleted_by_script() {
+		assert!(!cacheable("rm", &["data"], false));
+	}
+
+	#[test]
+	fn virtual_read() {
+		assert!(!cacheable("cat", &["/proc/cpuinfo"], false));
+	}
+
+	#[test]
+	fn disappeared_before_submission() {
+		assert!(!cacheable("cat", &["data"], true));
+	}
+
+	#[test]
+	fn link_text() {
+		assert!(!cacheable("readlink", &["alias"], false));
+	}
+
+	#[test]
+	fn link_metadata() {
+		assert!(!cacheable("test", &["-L", "alias"], false));
+	}
+}
