@@ -146,3 +146,4 @@ Do not paper over it in the report.
 
 - [Configless rust2-ts](/quest/m4/ts-configless.md) - retires the harness fixture's roots-only `ts.toml`
 - [Model translation](/quest/m4/ts-model/README.md) - same safe-Rust boundary for generic web types
+- [Rust-native zlib crate](/quest/m4/zlib/README.md) - same native-plus-browser pattern for DEFLATE/zlib compression

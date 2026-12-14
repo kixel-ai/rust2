@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::test::args;
 
 fn metadata(root: &Path, packages: &[(&str, &str)]) -> Metadata {
 	Metadata {
@@ -46,46 +47,32 @@ fn metadata_parses_cargo_s_output() {
 	assert_eq!(packages_under(&metadata, Path::new("vango")), ["vango"]);
 }
 
-fn os(args: &[&str]) -> Vec<OsString> {
-	args.iter().map(OsString::from).collect()
-}
-
 #[test]
-fn exclude_keeps_the_arguments_when_nothing_is_refused() {
-	let args = os(&["-E", "test(=a)", "--no-fail-fast"]);
-	assert_eq!(exclude(&args, "").unwrap(), args);
-}
-
-#[test]
-fn exclude_narrows_the_caller_s_filters_and_keeps_the_rest() {
-	let refused = "m::slow\tneeds x\nfast\tneeds y\n";
+fn exclusions_intersect_the_union_and_preserve_libtest_arguments() {
+	let refused = [("swift", "no swiftc"), ("android", "no SDK")];
+	let words = args(&[
+		"--test",
+		"fixtures",
+		"-E",
+		"test(a)",
+		"--filter-expr=test(b)",
+		"-Etest(c)",
+		"--",
+		"--exact",
+		"-E",
+	]);
+	assert_eq!(filters(&words, &[]).unwrap(), words);
 	assert_eq!(
-		exclude(&os(&["--no-fail-fast"]), refused).unwrap(),
-		os(&["-E", "not (test(=m::slow) | test(=fast))", "--no-fail-fast"])
-	);
-	assert_eq!(
-		exclude(
-			&os(&[
-				"-E",
-				"test(a)",
-				"-Etest(b)",
-				"--filterset=test(c)",
-				"--filter-expr",
-				"test(d)",
-				"--",
-				"-E",
-				"x"
-			]),
-			refused
-		)
-		.unwrap(),
-		os(&[
+		filters(&words, &refused).unwrap(),
+		args(&[
 			"-E",
-			"((test(a)) or (test(b)) or (test(c)) or (test(d))) and not (test(=m::slow) | test(=fast))",
+			"((test(a)) or (test(b)) or (test(c))) and not (test(=swift) | test(=android))",
+			"--test",
+			"fixtures",
 			"--",
+			"--exact",
 			"-E",
-			"x"
 		])
 	);
-	assert!(exclude(&os(&["-E"]), refused).is_err());
+	assert!(filters(&args(&["--filterset"]), &refused).is_err());
 }

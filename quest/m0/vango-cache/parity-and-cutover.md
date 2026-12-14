@@ -27,5 +27,4 @@ Implementation:
 
 ## Required
 
-- [Cache build-script runs and HOST_CC/HOST_CXX compiles in vango-shim](/quest/m0/vango-cache/build-scripts.md) - caches `-sys` crates' native builds
 - [Cut vango-shim's remaining cold-build overhead](/quest/m0/vango-cache/cold-overhead.md) - removes the cold-build overhead parity measures

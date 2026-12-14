@@ -39,7 +39,7 @@ fn classifies_what_the_tree_touched() {
 	))
 	.unwrap();
 	assert!(child.wait().unwrap().success());
-	let inputs = trace.finish().unwrap().inputs().unwrap();
+	let inputs = trace.finish().unwrap().inputs(&[]).unwrap();
 	for expected in [
 		Input::File(dir.join("read")),
 		Input::Listing(dir.join("listed")),
@@ -83,7 +83,7 @@ fn waits_for_descendants_that_outlive_the_child() {
 	assert!(child.wait().unwrap().success());
 	stdin.write_all(b"go\n").unwrap();
 	drop(stdin);
-	let inputs = trace.finish().unwrap().inputs().unwrap();
+	let inputs = trace.finish().unwrap().inputs(&[]).unwrap();
 	assert!(inputs.contains(&Input::File(dir.join("late"))), "{inputs:#?}");
 	// The orphan reparented to this process, so it stayed a descendant whose memory the supervisor may
 	// read under Yama's `ptrace_scope=1`, and `finish` reaped it.
@@ -116,7 +116,7 @@ fn mounted_reads_and_directory_descriptors_name_the_host() {
 	));
 	let (mut child, trace) = mounts.spawn(command, true).unwrap();
 	assert!(child.wait().unwrap().success());
-	let inputs = trace.unwrap().finish().unwrap().inputs().unwrap();
+	let inputs = trace.unwrap().finish().unwrap().inputs(&[]).unwrap();
 	for expected in [
 		Input::File(ws.join("relative")),
 		Input::File(out.join("opened")),
@@ -125,4 +125,45 @@ fn mounted_reads_and_directory_descriptors_name_the_host() {
 	] {
 		assert!(inputs.contains(&expected), "{expected:?} not in {inputs:#?}");
 	}
+}
+
+/// Keeping a clean path as is must agree with rebuilding it from its components.
+#[test]
+fn normal_matches_rebuilding_every_path() {
+	use std::path::{Component, PathBuf};
+	let parts = ["", ".", "..", "a", "bc", "/"];
+	// Every absolute path of up to four of these parts.
+	let mut paths = vec![String::new()];
+	for _ in 0..4 {
+		let longer: Vec<String> = paths
+			.iter()
+			.flat_map(|path| parts.iter().map(move |part| format!("{path}/{part}")))
+			.collect();
+		paths.extend(longer);
+	}
+	for path in paths.into_iter().skip(1).map(PathBuf::from) {
+		let rebuilt: PathBuf = path.components().filter(|part| *part != Component::CurDir).collect();
+		let kept = super::seccomp::normal(path.clone());
+		assert_eq!(kept.as_os_str(), rebuilt.as_os_str(), "{path:?}");
+	}
+}
+
+/// A path longer than the first read of the traced process's memory still arrives whole.
+#[test]
+fn long_paths_read_whole() {
+	let dir = tempfile::tempdir().unwrap();
+	let mut long = dir.path().canonicalize().unwrap();
+	for index in 0..8 {
+		long.push(format!("{index}{}", "x".repeat(60)));
+	}
+	fs::create_dir_all(&long).unwrap();
+	let file = long.join("file");
+	fs::write(&file, "long").unwrap();
+	assert!(file.as_os_str().len() > 512);
+	let mut cat = Command::new("cat");
+	cat.arg(&file).stdout(Stdio::null());
+	let (mut child, trace) = Trace::spawn(cat).unwrap();
+	assert!(child.wait().unwrap().success());
+	let inputs = trace.finish().unwrap().inputs(&[]).unwrap();
+	assert!(inputs.contains(&Input::File(file.clone())), "{inputs:#?}");
 }

@@ -612,16 +612,14 @@ def collections():
     rust2 pins it by revision; a package resolved by version may depend only on a version, so
     the tag at that revision stands in, and its absence is an error.
     """
-    revision = re.search(r'swift_collections_rev := "([0-9a-f]{40})"', (ROOT / "ffi/justfile").read_text(encoding="utf-8"))
-    if revision is None:
-        raise SystemExit("ffi/justfile pins no swift_collections_rev")
+    revision = tomllib.loads((ROOT / "moq.toml").read_text(encoding="utf-8"))["swift_collections_rev"]
     tags = output("git", "ls-remote", "--tags", COLLECTIONS)
     for line in tags.splitlines():
         sha, ref = line.split("\t")
         name = ref.removeprefix("refs/tags/").removesuffix("^{}")
-        if sha == revision.group(1) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", name):
+        if sha == revision and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", name):
             return name
-    raise SystemExit(f"swift-collections has no release at {revision.group(1)}")
+    raise SystemExit(f"swift-collections has no release at {revision}")
 
 
 def linker_settings(flags_by_platform):
