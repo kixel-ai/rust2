@@ -8,7 +8,7 @@ use tokio::{
 	time::Instant,
 };
 
-use super::{BUFFERS_PER_SOCKET, CLAIMS_PER_SOCKET, CONNECTIONS_PER_SOCKET, Daemon, SLOTS};
+use super::{BUFFERS_PER_SOCKET, CLAIMS_PER_SOCKET, CONNECTIONS_PER_SOCKET, Daemon, SLOTS, UPLOADS_PER_SOCKET};
 use crate::{
 	ActionResult, Artifact, Claim, Client, CommitOutcome, Digest, Endpoint, Error, InputSet, Mode, Namespace,
 	Observation, Output, Payload, Submission,
@@ -160,6 +160,9 @@ async fn a_full_pool_replies_busy_after_its_bounded_wait() {
 	let fixture = serve(1);
 	let client = fixture.client(0);
 	let held = fixture.slots.clone().acquire_many_owned(SLOTS as u32).await.unwrap();
+	// A scraper never queues behind SQLite work, even when inventory cannot run.
+	assert_eq!(client.counters().await.unwrap().local_misses, 0);
+	assert!(matches!(client.stats().await, Err(Error::Busy)));
 	let started = Instant::now();
 	assert!(matches!(client.lookup(blake3::hash(b"absent")).await, Err(Error::Busy)));
 	assert!(started.elapsed() >= QUEUE);
@@ -443,6 +446,49 @@ async fn parked_claims_leave_the_connection_cap_and_request_pool() {
 	}
 }
 
+#[tokio::test(start_paused = true)]
+async fn streaming_uploads_leave_the_connection_cap() {
+	let fixture = serve(1);
+	let client = &fixture.client(0);
+	let mut uploads = Vec::new();
+	for index in 0..UPLOADS_PER_SOCKET {
+		uploads.push(client.begin(action(&format!("upload {index}"), None)).await.unwrap());
+	}
+	// Accepted uploads that have yet to stream leave every connection to lookups.
+	let lookup = tokio::time::timeout(QUEUE, client.lookup(blake3::hash(b"absent")));
+	assert!(lookup.await.expect("a lookup waits for no upload").unwrap().is_none());
+	assert!(matches!(
+		client.begin(action("one too many", None)).await,
+		Err(Error::Busy)
+	));
+	for upload in uploads {
+		assert_eq!(upload.finish().await.unwrap(), CommitOutcome::Stored);
+	}
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unobserved_invocation_waits_for_no_buffer() {
+	let fixture = serve(1);
+	// Peers that declare full-size messages and trickle their bodies hold every buffer of the socket.
+	let mut flood = JoinSet::new();
+	for _ in 0..BUFFERS_PER_SOCKET {
+		let mut stream = connect(&fixture, 0).await;
+		stream.write_all(&(FRAME as u32).to_le_bytes()).await.unwrap();
+		flood.spawn(async move {
+			while stream.write_all(b" ").await.is_ok() {
+				tokio::time::sleep(IDLE / 2).await;
+			}
+		});
+	}
+	// The paused clock moves only once the daemon has read every header it was sent.
+	tokio::time::sleep(Duration::from_millis(1)).await;
+	let client = fixture.client(0);
+	let started = Instant::now();
+	assert!(client.input_sets(blake3::hash(b"cold")).await.unwrap().is_empty());
+	assert!(started.elapsed() < QUEUE);
+	flood.abort_all();
+}
+
 #[tokio::test]
 async fn claims_past_the_socket_cap_are_busy() {
 	let fixture = serve(1);
@@ -637,4 +683,128 @@ async fn output_touched_back_after_begin_still_commits() {
 		.unwrap();
 	assert_eq!(commit.finish().await.unwrap(), CommitOutcome::Stored);
 	client.lookup(key).await.unwrap().unwrap().finish(true).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_full_producer_offer_fits_a_located_reply() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let invocation = blake3::hash(b"large");
+	let Claim::Produce(producer) = client.claim(invocation).await.unwrap() else {
+		panic!()
+	};
+	let key = blake3::hash(b"large");
+	let observation = |len| {
+		Some(Observation {
+			invocation,
+			inputs: InputSet(BTreeMap::from([("n".repeat(len), key)])),
+		})
+	};
+	let offer = Offer {
+		result: ActionResult {
+			key,
+			observation: observation(0),
+			cpu_time: Duration::ZERO,
+			outputs: vec![],
+		},
+	};
+	let padding = FRAME - serde_json::to_vec(&offer).unwrap().len();
+	let submission = Submission {
+		local_only: false,
+		key,
+		observation: observation(padding),
+		cpu_time: Duration::ZERO,
+		outputs: vec![],
+	};
+	producer.publish(submission).await.unwrap();
+	let hit = client.lookup(key).await.unwrap().unwrap();
+	assert_eq!(hit.source, Some(crate::Source::Local));
+	hit.finish(true).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_local_commit_winning_during_fetch_is_a_local_hit() {
+	let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+	let root = tempfile::tempdir().unwrap();
+	std::fs::write(root.path().join("token"), "token").unwrap();
+	let remote = crate::Remote::hub(
+		&format!("http://{}", listener.local_addr().unwrap()),
+		root.path().join("token"),
+	)
+	.unwrap();
+	let fixture = serve_with(1, Some(remote));
+	let client = fixture.client(0);
+	let key = blake3::hash(b"race");
+	tokio::spawn(async move {
+		let (tcp, _) = listener.accept().await.unwrap();
+		let service = hyper::service::service_fn(move |request: http::Request<hyper::body::Incoming>| {
+			let client = client.clone();
+			async move {
+				use crate::remote::stream::ChannelBody;
+				let mut response = http::Response::new(ChannelBody::full(if request.method() == http::Method::PUT {
+					serde_json::to_vec(&CommitOutcome::AlreadyPresent).unwrap()
+				} else {
+					b"[]".to_vec()
+				}));
+				if request.method() == http::Method::GET && request.uri().path().contains("/ac/") {
+					client.commit(action("race", None)).await.unwrap();
+					let manifest = super::Manifest {
+						result: ActionResult {
+							key,
+							observation: None,
+							cpu_time: Duration::ZERO,
+							outputs: vec![],
+						},
+						blobs: vec![],
+					};
+					let mut encoder = crate::remote::hub::CODEC.encoder(Vec::new()).unwrap();
+					manifest.write(&[], &mut encoder).unwrap();
+					response.headers_mut().insert(crate::remote::LEASE_HEADER, 1.into());
+					*response.body_mut() = ChannelBody::full(encoder.finish().unwrap());
+				}
+				Ok::<_, std::convert::Infallible>(response)
+			}
+		});
+		let _ = hyper::server::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
+			.serve_connection(hyper_util::rt::TokioIo::new(tcp), service)
+			.await;
+	});
+	let hit = fixture.client(0).lookup(key).await.unwrap().unwrap();
+	assert_eq!(hit.result().outputs.len(), 1);
+	assert_eq!(hit.source, Some(crate::Source::Local));
+	assert_eq!(fixture.client(0).counters().await.unwrap().remote_hits, 0);
+	hit.finish(true).await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn commit_streams_more_files_than_the_descriptor_limit() {
+	use rustix::process::{Resource, getrlimit, setrlimit};
+	// Only lower the limit in a private process, even when run under libtest.
+	if std::env::var_os("VANGO_TEST_LOW_NOFILE").is_none() {
+		let status = std::process::Command::new(std::env::current_exe().unwrap())
+			.arg("commit_streams_more_files_than_the_descriptor_limit")
+			.env("VANGO_TEST_LOW_NOFILE", "1")
+			.status()
+			.unwrap();
+		assert!(status.success());
+		return;
+	}
+	let mut limit = getrlimit(Resource::Nofile);
+	limit.current = Some(64);
+	setrlimit(Resource::Nofile, limit).unwrap();
+	let fixture = serve(1);
+	let file = tempfile::NamedTempFile::new().unwrap();
+	std::fs::write(file.path(), b"object").unwrap();
+	let mut submission = action("many", None);
+	submission.outputs = (0..128)
+		.map(|i| Output {
+			artifact: Artifact::File(format!("{i}.o")),
+			payload: Payload::File(file.path().to_owned()),
+		})
+		.collect();
+	assert_eq!(
+		fixture.client(0).commit(submission).await.unwrap(),
+		CommitOutcome::Stored
+	);
 }

@@ -6,14 +6,15 @@ use std::{
 	env,
 	ffi::OsString,
 	fs, io,
-	path::{Path, PathBuf},
+	path::{Component, Path, PathBuf},
 	process::{Command, ExitCode, Stdio},
 	sync::Arc,
 	time::SystemTime,
 };
 
 use vango_cache::{
-	Artifact, CacheHit, Digest, Error, Hasher, InputSet, Mode, Observation, Output, Payload, Submission,
+	Artifact, CacheHit, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload, Reads, Submission,
+	Trace,
 };
 
 use crate::{
@@ -26,7 +27,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-script/1";
+const VERSION: &str = "vango-shim-script/3";
 
 /// The suffix of the build script's own binary, which the trampoline in its place runs.
 const REAL: &str = "real";
@@ -60,6 +61,7 @@ pub fn install(unit: &Unit, code: ExitCode) -> ExitCode {
 			})
 	});
 	if let Err(error) = placed {
+		crate::telemetry::incomplete();
 		eprintln!("vango-shim: running {} uncached: {error}", unit.stem);
 	}
 	code
@@ -206,6 +208,7 @@ fn environments(mut given: Env) -> (Env, Env, Vec<String>) {
 	}
 	let mut interposed = given.clone();
 	let chose = interpose(&mut interposed).unwrap_or_else(|error| {
+		crate::telemetry::incomplete();
 		eprintln!("vango-shim: compiling C uncached: {error}");
 		interposed = given.clone();
 		Vec::new()
@@ -227,7 +230,11 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 			return replace(command(&real, &env));
 		}
 	};
-	let invocation = match invocation(&action, &real) {
+	// A run that prints no `rerun-if-changed` line is keyed on the files it read, which only a traced run
+	// knows, so an untraced result never serves a traced run. Where a filter cannot install, such as under
+	// another tracer or off Linux, runs go untraced and such a run stays uncached.
+	let traced = Trace::probe().is_ok();
+	let invocation = match invocation(&action, &real, traced) {
 		Ok(invocation) => invocation,
 		Err(error) => {
 			eprintln!("vango-shim: running the build script uncached: {error}");
@@ -238,7 +245,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		Found::Hit(hit) => match restore(&action, hit).await {
 			Ok(()) => return ExitCode::SUCCESS,
 			Err(error) => {
-				compile::warn(&error);
+				compile::lookup_error(&error);
 				None
 			}
 		},
@@ -256,23 +263,27 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	};
 	let mut run = command(&real, &env);
 	run.env(cc::REPORT, &report);
+	crate::telemetry::executing();
 	let started = SystemTime::now();
-	let ran = run
-		.stdout(Stdio::piped())
-		.stderr(Stdio::piped())
-		.spawn()
-		.and_then(|mut child| {
-			let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
-			let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
-			let (status, cpu) = vango_cache::wait(&mut child)?;
-			Ok((
-				status,
-				cpu,
-				stdout.join().expect("tee thread")?,
-				stderr.join().expect("tee thread")?,
-			))
-		});
-	let (status, cpu, stdout, stderr) = match ran {
+	run.stdout(Stdio::piped()).stderr(Stdio::piped());
+	let spawned = if traced {
+		Trace::spawn(run).map(|(child, trace)| (child, Some(trace)))
+	} else {
+		run.spawn().map(|child| (child, None))
+	};
+	let ran = spawned.and_then(|(mut child, trace)| {
+		let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
+		let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
+		let (status, cpu) = vango_cache::wait(&mut child)?;
+		Ok((
+			status,
+			cpu,
+			stdout.join().expect("tee thread")?,
+			stderr.join().expect("tee thread")?,
+			trace.map(Trace::finish),
+		))
+	});
+	let (status, cpu, stdout, stderr, reads) = match ran {
 		Ok(ran) => ran,
 		Err(error) => {
 			eprintln!("vango-shim: running {}: {error}", real.display());
@@ -289,6 +300,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		stderr: &stderr,
 		report: &report,
 		chose: &chose,
+		reads,
 	};
 	match observed.submission(invocation, cpu) {
 		Ok(Some(submission)) => native::store(&cache, producer, submission, "the build script").await,
@@ -298,14 +310,15 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	ExitCode::SUCCESS
 }
 
-/// The key before the run's inputs are known: the script's binary, the package's place, and the variables
-/// Cargo gives every build script, with root paths as tokens.
-fn invocation(action: &Action, real: &Path) -> Result<Digest, String> {
+/// The key before the run's inputs are known: the script's binary, the package's place, the variables
+/// Cargo gives every build script, with root paths as tokens, and whether the run is traced.
+fn invocation(action: &Action, real: &Path, traced: bool) -> Result<Digest, String> {
 	let mut key = Hasher::new();
 	let mut field = |bytes: &[u8]| {
 		key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 	};
 	field(VERSION.as_bytes());
+	field(if traced { b"traced" } else { b"untraced" });
 	let binary = action
 		.state
 		.digest(real)
@@ -363,9 +376,11 @@ async fn restore(action: &Action, mut hit: CacheHit) -> vango_cache::Result<()> 
 			}
 		}
 	}
+	let source = hit.source;
 	hit.finish(true).await?;
 	io::Write::write_all(&mut io::stdout(), &stdout)?;
 	io::Write::write_all(&mut io::stderr(), &stderr)?;
+	crate::telemetry::hit(source);
 	Ok(())
 }
 
@@ -378,6 +393,8 @@ struct Run<'a> {
 	report: &'a Path,
 	/// The variables `interpose` read to choose the compilers, which a script other than `cc` may not name.
 	chose: &'a [String],
+	/// What the run touched, when it ran traced.
+	reads: Option<io::Result<Reads>>,
 }
 
 impl Run<'_> {
@@ -386,10 +403,20 @@ impl Run<'_> {
 	fn submission(&self, invocation: Digest, cpu: std::time::Duration) -> Result<Option<Submission>, String> {
 		let action = self.action;
 		let directives = Directives::parse(std::str::from_utf8(self.stdout).map_err(|_| "stdout is not UTF-8")?);
-		// Without a `rerun-if-changed` line Cargo reruns the script for any change in its package, which
-		// the shim cannot list until it traces reads.
+		let out_dir = action.cwd.join(action.var("OUT_DIR").ok_or("OUT_DIR is not set")?);
+		let mut inputs = BTreeMap::new();
+		// Without a `rerun-if-changed` line Cargo reruns the script for any change in its package, so the
+		// run is keyed on the files it read, which only a traced run lists.
 		if directives.changed.is_empty() {
-			return Ok(None);
+			match &self.reads {
+				None => return Ok(None),
+				Some(Err(error)) => return Err(format!("tracing the run: {error}")),
+				Some(Ok(reads)) => {
+					if !self.traced(reads, &out_dir, &mut inputs)? {
+						return Ok(None);
+					}
+				}
+			}
 		}
 		let mut paths = Vec::new();
 		let mut vars = directives.env;
@@ -418,9 +445,7 @@ impl Run<'_> {
 			}
 		}
 
-		let out_dir = action.cwd.join(action.var("OUT_DIR").ok_or("OUT_DIR is not set")?);
 		let files = native::files(&out_dir)?;
-		let mut inputs = BTreeMap::new();
 		for path in paths {
 			if path.starts_with(&out_dir) {
 				continue;
@@ -479,6 +504,49 @@ impl Run<'_> {
 			cpu_time: cpu,
 			outputs,
 		}))
+	}
+}
+
+impl Run<'_> {
+	/// Add what a traced run read to its inputs, leaving out what it wrote to `OUT_DIR` and the shim's own
+	/// files its C compiles touched. False when a hit cannot replay the run safely.
+	fn traced(&self, reads: &Reads, out_dir: &Path, inputs: &mut BTreeMap<String, Digest>) -> Result<bool, String> {
+		let action = self.action;
+		// A traced path may name a directory through a symlink this spelling resolves, or the reverse.
+		let mut untracked = vec![out_dir.to_path_buf(), action.state.dir().to_path_buf()];
+		untracked.extend(
+			untracked
+				.iter()
+				.filter_map(|dir| dir.canonicalize().ok())
+				.collect::<Vec<_>>(),
+		);
+		// A traced path keeps its `..` components, which may leave the directory it starts with.
+		let inside = |path: &Path| {
+			!path.components().any(|part| part == Component::ParentDir)
+				&& untracked.iter().any(|dir| path.starts_with(dir))
+		};
+		let Some(observed) = reads.replayable_inputs(inside) else {
+			return Ok(false);
+		};
+		for input in observed {
+			// A file's content or a directory's entries that changed during the run may not be what it read.
+			if let Input::File(path) | Input::Listing(path) = &input {
+				let modified = fs::metadata(path)
+					.and_then(|metadata| metadata.modified())
+					.map_err(|error| format!("reading input {}: {error}", path.display()))?;
+				if modified > self.started {
+					return Err(format!("input {} changed during the run", path.display()));
+				}
+			}
+			let name = action
+				.traced_name(&input)
+				.ok_or_else(|| format!("traced input {} is not UTF-8 or holds a token", input.path().display()))?;
+			let digest = action
+				.digest(&name)
+				.map_err(|error| format!("hashing input {}: {error}", input.path().display()))?;
+			inputs.insert(name, digest);
+		}
+		Ok(true)
 	}
 }
 

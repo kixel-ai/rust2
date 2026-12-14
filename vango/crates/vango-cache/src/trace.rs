@@ -3,7 +3,7 @@
 //! other platforms trace nothing, and `Trace::probe` says so.
 
 use std::{
-	collections::BTreeSet,
+	collections::{HashMap, HashSet},
 	fs, io,
 	path::{Path, PathBuf},
 };
@@ -42,14 +42,49 @@ impl Trace {
 	}
 }
 
-/// What a traced process tree touched, as absolute paths spelled as the processes named them.
+/// What a traced process tree touched, as absolute paths spelled as the processes named them. A
+/// supervisor inserts a path for every syscall the tree stops in, so these hash rather than compare
+/// paths component by component.
 #[derive(Debug, Default)]
 pub struct Reads {
-	pub(crate) read: BTreeSet<PathBuf>,
-	pub(crate) listed: BTreeSet<PathBuf>,
-	pub(crate) written: BTreeSet<PathBuf>,
+	read: HashMap<PathBuf, Observed>,
+	probes: HashSet<PathBuf>,
+	pub(crate) listed: HashSet<PathBuf>,
+	written: HashMap<PathBuf, Mutation>,
 	/// Directories the tree made, whose contents are its own.
-	pub(crate) created: BTreeSet<PathBuf>,
+	pub(crate) created: HashSet<PathBuf>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Mutation {
+	#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+	External,
+	#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+	Temporary,
+	Removed,
+}
+
+/// What the supervisor saw before letting the path syscall proceed.
+#[derive(Debug, PartialEq)]
+enum Observed {
+	File,
+	Directory,
+	Absent,
+	Unsupported,
+}
+
+impl Observed {
+	fn at(path: &Path) -> Self {
+		if ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root)) {
+			return Self::Unsupported;
+		}
+		match fs::metadata(path) {
+			Ok(meta) if meta.is_file() => Self::File,
+			Ok(meta) if meta.is_dir() => Self::Directory,
+			Err(error) if absent(&error) => Self::Absent,
+			_ => Self::Unsupported,
+		}
+	}
 }
 
 /// A path an action depended on, as it stands now.
@@ -75,16 +110,17 @@ impl Input {
 
 impl Reads {
 	/// Every path the tree read or listed but neither wrote nor created inside a directory it made,
-	/// classified by its state now, after the tree exited. Paths under `/proc`, `/sys`, and `/dev`, and
-	/// paths that are neither files nor directories, are left out.
-	pub fn inputs(&self) -> io::Result<Vec<Input>> {
+	/// classified by its state now, after the tree exited. Paths under `/proc`, `/sys`, `/dev`, and
+	/// `untracked`, and paths that are neither files nor directories, are left out before any is examined.
+	pub fn inputs(&self, untracked: &[PathBuf]) -> io::Result<Vec<Input>> {
 		let own = |path: &Path| {
-			self.written.contains(path)
+			self.written.contains_key(path)
 				|| path.ancestors().any(|dir| self.created.contains(dir))
 				|| ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root))
+				|| untracked.iter().any(|dir| path.starts_with(dir))
 		};
 		let mut inputs = Vec::new();
-		for path in self.read.iter().filter(|path| !own(path)) {
+		for path in self.read.keys().filter(|path| !own(path)) {
 			match fs::metadata(path) {
 				Ok(metadata) if metadata.is_file() => inputs.push(Input::File(path.clone())),
 				Ok(metadata) if metadata.is_dir() => inputs.push(Input::Directory(path.clone())),
@@ -102,8 +138,69 @@ impl Reads {
 				Err(error) => return Err(io::Error::new(error.kind(), format!("{}: {error}", path.display()))),
 			}
 		}
+		inputs.sort();
 		Ok(inputs)
 	}
+
+	/// Inputs for a hit that restores only the given private paths. Refuse external mutations,
+	/// observations the key cannot express and paths that changed kind before submission.
+	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Option<Vec<Input>> {
+		let mut inputs = Vec::new();
+		for (path, mutation) in &self.written {
+			if private(path) {
+				continue;
+			}
+			// A compiler scratch file must start and finish absent, including a dangling link.
+			if *mutation != Mutation::Removed || !missing_entry(path) {
+				return None;
+			}
+			inputs.push(Input::Absent(path.clone()));
+		}
+		for (path, observed) in &self.read {
+			if private(path) || process_local(path) {
+				continue;
+			}
+			if *observed != Observed::at(path) || (self.probes.contains(path) && !plain_entry(path)) {
+				return None;
+			}
+			inputs.push(match observed {
+				Observed::File => Input::File(path.clone()),
+				Observed::Directory => Input::Directory(path.clone()),
+				Observed::Absent => Input::Absent(path.clone()),
+				Observed::Unsupported => return None,
+			});
+		}
+		for path in &self.listed {
+			if !private(path) {
+				if Observed::at(path) != Observed::Directory {
+					return None;
+				}
+				inputs.push(Input::Listing(path.clone()));
+			}
+		}
+		Some(inputs)
+	}
+}
+
+// Rust startup reads /proc/self/maps before main. Never exempt a path that can escape via '..'.
+fn process_local(path: &Path) -> bool {
+	path.strip_prefix("/proc/self").is_ok_and(|rest| {
+		!rest.as_os_str().is_empty()
+			&& rest
+				.components()
+				.all(|part| matches!(part, std::path::Component::Normal(_)))
+	})
+}
+
+fn plain_entry(path: &Path) -> bool {
+	match fs::symlink_metadata(path) {
+		Ok(meta) => meta.is_file() || meta.is_dir(),
+		Err(error) => error.kind() == io::ErrorKind::NotFound,
+	}
+}
+
+fn missing_entry(path: &Path) -> bool {
+	fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
 }
 
 /// Whether a lookup failed because the path does not exist, including through a component that is a file.

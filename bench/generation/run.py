@@ -10,13 +10,13 @@ of the old signature that still builds.
 import argparse
 import json
 import os
-import re
 import resource
 import shutil
 import statistics
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,14 +35,6 @@ NATIVE = (
 )
 
 
-def pin(path, pattern):
-    """The moq revision a recipe pins, read from its own file."""
-    found = re.search(pattern, (ROOT / path).read_text())
-    if not found:
-        sys.exit(f"no moq revision in {path}")
-    return found.group(1)
-
-
 def load():
     return os.getloadavg()[0]
 
@@ -55,7 +47,7 @@ class Run:
         for var in ("RUST2_TOOLCHAIN", "RUST2_CARGO_SHIM"):
             if not env.get(var):
                 sys.exit(f"{var} is unset: run this in the dev shell after `mbx setup`")
-        # As the recipes' justfiles put it: mbx's Cargo shim ahead of the pinned nightly.
+        # As xtask puts it, mbx's Cargo shim ahead of the pinned nightly.
         env["PATH"] = f"{env['RUST2_CARGO_SHIM']}:{env['RUST2_TOOLCHAIN']}/bin:{env['PATH']}"
         env.pop("CARGO", None)
         # The local compiler cache alone: a remote's latency and failures are not the edit's.
@@ -130,7 +122,7 @@ class Ffi:
     """The stand-in's C export, its glue built in a cargo profile, and a C caller."""
 
     name = "ffi"
-    rev = pin("ffi/justfile", r'moq_rev := "([0-9a-f]{40})"')
+    rev = tomllib.loads((ROOT / "moq.toml").read_text())["moq_rev"]
     edited = "rs/moq-net/src/stats.rs"
 
     def native(self, consumer):
@@ -144,7 +136,9 @@ class Ffi:
         self.facade = ROOT / "ffi/.work/moq-ffi"
 
     def tools(self):
-        # A release build, as consumers run it, run apart from cargo as ffi/justfile's
+        # Prepare the stable launcher outside the timed stage, before the first edit.
+        self.xtask = self.run.binary(ROOT, "xtask", "--manifest-path", "xtask/Cargo.toml", "--target-dir", "target/xtask", env={"PATH": os.environ["PATH"]})
+        # A release build, as consumers run it, run apart from cargo as xtask's
         # exporter recipe runs it.
         self.exe = self.run.binary(ROOT / "ffi", "rust2-ffi", "--release", "--bin", "rust2-ffi")
         self.linker = []
@@ -164,7 +158,7 @@ class Ffi:
 
     def generate(self, tree, consumer):
         r = self.run
-        r.stage("standin", "just", "ffi", "standin", tree)
+        r.stage("standin", self.xtask, "ffi", "standin", tree, env={"PATH": os.environ["PATH"]})
         r.stage("export", self.exe, *self.translate(tree, self.out), cwd=ROOT / "ffi", env=STD)
         profile = ["--release"] if self.profile == "release" else []
         r.stage("build", "cargo", "rustc", "--lib", "--crate-type", "staticlib", "--locked", "--quiet", *profile, "--manifest-path", self.out / "export/Cargo.toml")
@@ -188,7 +182,7 @@ class Ts:
     """moq-net's codec through rust2-ts, type-checked with a TypeScript caller, run on Node."""
 
     name = "ts"
-    rev = pin("nightly/ts/fixtures/model/Cargo.toml", r'moq-net = \{[^\n]*\brev = "([0-9a-f]{40})"')
+    rev = tomllib.loads((ROOT / "nightly/ts/fixtures/model/Cargo.toml").read_text())["dependencies"]["moq-net"]["rev"]
     edited = "rs/moq-net/src/coding/varint.rs"
 
     def native(self, consumer):

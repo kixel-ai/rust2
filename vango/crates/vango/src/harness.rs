@@ -39,14 +39,22 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 			Mode::Doctest => {
 				eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
 				let deps = views(session, outputs, unit);
-				let invocation = rustc::doctest(session, &outputs.layouts, unit, &deps, args)?;
+				let mounts = outputs
+					.mounts
+					.as_ref()
+					.filter(|_| crate::exec::mountable(session, unit));
+				let invocation = rustc::doctest(session, &outputs.layouts, unit, &deps, args, mounts)?;
 				let mut command = Command::new(&invocation.program);
 				command
 					.args(&invocation.args)
 					.envs(&invocation.env)
 					.current_dir(&invocation.cwd);
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
-				command.status()?
+				command.env_remove("VANGO_SUMMARY_DIR");
+				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
+				match mounts {
+					Some(mounts) => mounts.status(command, &invocation.cwd)?,
+					None => command.status()?,
+				}
 			}
 			_ => {
 				let launch = outputs
@@ -55,19 +63,44 @@ pub fn run(session: &Session, outputs: &Outputs, args: &[String], no_fail_fast: 
 					.find(|l| l.unit == root)
 					.context("the test has no executable")?;
 				let exe = &launch.executable;
-				eprintln!("     Running {} ({})", unit.target.src_path.display(), exe.display());
 				let package = session.workspace.package(&unit.package);
+				// Cargo's header: the path under the package, and `unittests` for a target that is not
+				// itself a test or bench file. `bench/build/vango-parity.py` compares these lines.
+				let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
+				let src = &unit.target.src_path;
+				let kind = if unit
+					.target
+					.kind
+					.iter()
+					.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
+				{
+					""
+				} else {
+					"unittests "
+				};
+				eprintln!(
+					"     Running {kind}{} ({})",
+					src.strip_prefix(package_dir).unwrap_or(src).display(),
+					exe.display()
+				);
 				let deps = views(session, outputs, unit);
-				let mut command = Command::new(exe);
-				command
-					.args(args)
-					.envs(rustc::runtime_env(session, package, unit, &deps)?)
-					.current_dir(package.manifest_path.parent().context("manifest has no directory")?);
+				let mounts = outputs.mounts.as_ref().filter(|_| launch.mounted);
+				let mut env = rustc::runtime_env(session, package, unit, &deps)?;
+				if let Some(mounts) = mounts {
+					rustc::mount_env(&mut env, mounts)?;
+				}
+				let mut command = Command::new(mounts.map_or_else(|| exe.clone(), |m| m.guest(exe)));
+				command.args(args).envs(env);
 				if let Some(id) = &launch.test_id {
 					command.env(link::TEST_ID, id);
 				}
-				command.env(library_path_var(), library_path(session, outputs, unit, &deps)?);
-				command.status().with_context(|| format!("running {}", exe.display()))?
+				command.env_remove("VANGO_SUMMARY_DIR");
+				command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
+				match mounts {
+					Some(mounts) => mounts.status(command, package_dir),
+					None => command.current_dir(package_dir).status(),
+				}
+				.with_context(|| format!("running {}", exe.display()))?
 			}
 		};
 		if !status.success() {
@@ -124,9 +157,15 @@ fn library_path_var() -> &'static str {
 	}
 }
 
-/// Native directories inside the target directory, `deps/`, and the toolchain's libraries, ahead of the
-/// caller's own search path.
-fn library_path(session: &Session, outputs: &Outputs, unit: &Unit, deps: &[DepView]) -> Result<OsString> {
+/// Native directories inside the target directory, the unhashed libraries the unit links, `deps/`, and
+/// the toolchain's libraries, ahead of the caller's own search path.
+fn library_path(
+	session: &Session,
+	outputs: &Outputs,
+	unit: &Unit,
+	deps: &[DepView],
+	mounts: Option<&vango_cache::Mounts>,
+) -> Result<OsString> {
 	let layout = outputs.layouts.get(unit.kind);
 	let target_root = &layout.root;
 	let mut paths: Vec<PathBuf> = rustc::native_dirs(deps)
@@ -134,7 +173,13 @@ fn library_path(session: &Session, outputs: &Outputs, unit: &Unit, deps: &[DepVi
 		.map(|dir| PathBuf::from(dir.split_once('=').map_or(dir.as_str(), |(_, path)| path)))
 		.filter(|dir| dir.starts_with(target_root))
 		.collect();
+	paths.extend(rustc::dylib_dirs(deps).into_iter().map(PathBuf::from));
 	paths.push(layout.deps.clone());
+	if let Some(mounts) = mounts {
+		for path in &mut paths {
+			*path = mounts.guest(path);
+		}
+	}
 	paths.push(
 		session
 			.toolchain

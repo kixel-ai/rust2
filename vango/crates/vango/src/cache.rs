@@ -9,6 +9,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use tokio::runtime::Runtime;
+use vango_cache::telemetry::{Lookup, Miss};
 use vango_cache::{
 	Artifact, CacheHit, Client, Depfile, Digest, Endpoint, Error, Escaping, Hasher, InputSet, Namespace, Observation,
 	Output, Submission,
@@ -20,6 +21,7 @@ use crate::rustc::{Invocation, utf8};
 pub struct Cache {
 	client: Option<Client>,
 	runtime: Runtime,
+	uploads: std::sync::Mutex<Vec<tokio::task::JoinHandle<Result<()>>>>,
 	/// Daemon connections that lookups hold until their restores end. A wave of restored units can start
 	/// hundreds of lookups, and a lookup queued for a remote restore slot waits as long as they stay busy,
 	/// so this leaves most of the socket's connections to commits and to other builds.
@@ -31,6 +33,7 @@ const CONNECTIONS: usize = vango_cache::CONNECTIONS_PER_SOCKET / 4;
 
 /// A restored hit's outputs, by artifact.
 pub struct Restored {
+	pub source: Option<vango_cache::Source>,
 	pub files: Vec<PathBuf>,
 	pub stdout: Vec<u8>,
 	pub stderr: Vec<u8>,
@@ -48,6 +51,7 @@ impl Cache {
 				client: None,
 				runtime,
 				connections: tokio::sync::Semaphore::new(CONNECTIONS),
+				uploads: Default::default(),
 			});
 		}
 		let endpoint = match socket {
@@ -67,6 +71,7 @@ impl Cache {
 			client: Some(client),
 			runtime,
 			connections: tokio::sync::Semaphore::new(CONNECTIONS),
+			uploads: Default::default(),
 		})
 	}
 
@@ -75,15 +80,20 @@ impl Cache {
 	}
 
 	/// Find a result whose recorded inputs still match this worktree, and restore it.
-	pub fn fetch(&self, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Restored>> {
+	pub fn fetch(&self, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Lookup<Restored>> {
 		let Some(client) = &self.client else {
-			return Ok(None);
+			return Ok(Lookup::Miss(Miss::Disabled));
 		};
 		let _connection = self.runtime.block_on(self.connections.acquire())?;
 		let sets = match self.runtime.block_on(client.input_sets(invocation)) {
 			Ok(sets) => sets,
-			Err(Error::Busy) => return Ok(None),
+			Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
 			Err(error) => return Err(error.into()),
+		};
+		let mut reason = if sets.is_empty() {
+			Miss::NoObservation
+		} else {
+			Miss::InputMismatch
 		};
 		for set in sets {
 			if !inputs.matches(&set)? {
@@ -92,48 +102,114 @@ impl Cache {
 			let key = action_key(invocation, &set);
 			let hit = match self.runtime.block_on(client.lookup(key)) {
 				Ok(Some(hit)) => hit,
-				Ok(None) | Err(Error::Busy) => continue,
+				Ok(None) => {
+					reason = reason.max(Miss::ResultUnavailable);
+					continue;
+				}
+				Err(Error::Busy) => {
+					reason = reason.max(Miss::Busy);
+					continue;
+				}
 				Err(error) => return Err(error.into()),
 			};
 			match self.runtime.block_on(restore(hit, set, root)) {
-				Ok(restored) => return Ok(Some(restored)),
+				Ok(restored) => return Ok(Lookup::Hit(restored)),
 				// The daemon invalidated the damaged result, so building locally repairs it.
 				Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
+					reason = Miss::Corrupt;
 					eprintln!("warning: discarding a damaged cache result: {error:#}");
 				}
 				// A daemon too busy to serve the outputs is a miss, as a busy lookup is.
-				Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {}
+				Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {
+					reason = reason.max(Miss::Busy);
+				}
 				Err(error) => return Err(error),
 			}
 		}
-		Ok(None)
+		Ok(Lookup::Miss(reason))
+	}
+
+	/// Restore only on a fresh worktree miss. A busy daemon costs reuse, never a build.
+	pub fn start_seed(
+		&self,
+		seed: &vango_cache::Seed,
+		invocation: Digest,
+		inputs: &Inputs,
+		deps: &InputSet,
+	) -> Result<bool> {
+		let Some(client) = &self.client else {
+			return Ok(false);
+		};
+		let _connection = self.runtime.block_on(self.connections.acquire())?;
+		let mut latest = SystemTime::UNIX_EPOCH;
+		let resolve = |name: &str| match deps.0.get(name) {
+			Some(digest) => Ok(*digest),
+			None => inputs.rehash(name, &mut latest),
+		};
+		match self
+			.runtime
+			.block_on(seed.start(std::slice::from_ref(client), invocation, resolve, action_key))
+		{
+			Ok(publish) => Ok(publish),
+			Err(Error::Busy) => Ok(false),
+			Err(Error::Corrupt(reason)) => {
+				eprintln!("warning: discarding a damaged seed: {reason}");
+				Ok(false)
+			}
+			Err(error) => Err(error.into()),
+		}
+	}
+
+	/// The layout lock protects these paths until drain, so even opening the outputs
+	/// can wait for a transfer slot without stalling dependent units.
+	pub fn upload(&self, submission: Submission) {
+		let Some(client) = &self.client else {
+			return;
+		};
+		let client = client.clone();
+		let task = self
+			.runtime
+			.spawn(async move { committed(client.commit(submission).await) });
+		self.uploads.lock().expect("upload list").push(task);
+	}
+
+	/// Wait for every transfer, including after a compiler failure, before dropping the layout lock.
+	pub fn drain(&self) -> Result<()> {
+		let tasks = std::mem::take(&mut *self.uploads.lock().expect("upload list"));
+		let mut result = Ok(());
+		for task in tasks {
+			let outcome = self.runtime.block_on(task).map_err(anyhow::Error::from).and_then(|r| r);
+			result = result.and(outcome);
+		}
+		result
 	}
 
 	/// Publish a finished action under the inputs it read.
-	pub fn commit(&self, invocation: Digest, inputs: InputSet, cpu_time: Duration, outputs: Vec<Output>) -> Result<()> {
-		let Some(client) = &self.client else {
-			return Ok(());
-		};
-		let submission = Submission {
+	pub fn commit(&self, invocation: Digest, inputs: InputSet, cpu_time: Duration, outputs: Vec<Output>) {
+		self.upload(Submission {
 			local_only: false,
 			key: action_key(invocation, &inputs),
 			observation: Some(Observation { invocation, inputs }),
 			cpu_time,
 			outputs,
-		};
-		match self.runtime.block_on(client.commit(submission)) {
-			Ok(_) | Err(Error::Busy) => Ok(()),
-			Err(error @ (Error::Refused(_) | Error::Invalid(_))) => {
-				eprintln!("warning: cannot cache this result: {error}");
-				Ok(())
-			}
-			Err(error) => Err(error.into()),
+		});
+	}
+}
+
+fn committed(result: vango_cache::Result<vango_cache::CommitOutcome>) -> Result<()> {
+	match result {
+		Ok(_) | Err(Error::Busy) => Ok(()),
+		Err(error @ (Error::Refused(_) | Error::Invalid(_))) => {
+			eprintln!("warning: cannot cache this result: {error}");
+			Ok(())
 		}
+		Err(error) => Err(error.into()),
 	}
 }
 
 async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Restored> {
 	let mut restored = Restored {
+		source: hit.source,
 		files: Vec::new(),
 		stdout: Vec::new(),
 		stderr: Vec::new(),
@@ -180,7 +256,7 @@ async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Res
 }
 
 /// The final key: the invocation plus each observed input's digest.
-fn action_key(invocation: Digest, inputs: &InputSet) -> Digest {
+pub fn action_key(invocation: Digest, inputs: &InputSet) -> Digest {
 	let mut hasher = Hasher::new();
 	hasher.update(b"vango-action-v1\0");
 	hasher.update(invocation.as_bytes());
@@ -279,6 +355,32 @@ impl Inputs<'_> {
 			hasher.update(digest.as_bytes());
 		}
 		Ok(hasher.finalize())
+	}
+
+	/// The recorded inputs whose content differs now, or that are gone.
+	pub fn changed(&self, inputs: &InputSet) -> io::Result<Vec<String>> {
+		let mut latest = SystemTime::UNIX_EPOCH;
+		let mut changed = Vec::new();
+		for (name, expected) in &inputs.0 {
+			match self.rehash(name, &mut latest) {
+				Ok(actual) if actual == *expected => {}
+				Ok(_) => changed.push(name.clone()),
+				Err(error) if error.kind() == io::ErrorKind::NotFound => changed.push(name.clone()),
+				Err(error) => return Err(error),
+			}
+		}
+		Ok(changed)
+	}
+
+	/// The file a `file:` input names.
+	pub fn file(&self, name: &str) -> Option<PathBuf> {
+		let (base, relative) = name.strip_prefix("file:")?.split_once(':')?;
+		match base {
+			"workspace" => Some(self.workspace.join(relative)),
+			"target" => Some(self.target.join(relative)),
+			"external" => Some(PathBuf::from(relative)),
+			_ => None,
+		}
 	}
 
 	pub fn matches(&self, inputs: &InputSet) -> io::Result<bool> {
@@ -393,11 +495,15 @@ impl Inputs<'_> {
 	}
 
 	/// Parse a rustc dep-info file into `file:` and `env:` inputs, resolving paths against `cwd`.
-	pub fn dep_info(&self, text: &str, cwd: &Path) -> Result<BTreeSet<String>> {
+	pub fn dep_info(&self, text: &str, cwd: &Path, mounts: Option<&vango_cache::Mounts>) -> Result<BTreeSet<String>> {
 		let depfile = Depfile::parse(text, Escaping::Rustc)?;
 		let mut inputs: BTreeSet<String> = depfile.env.iter().map(|name| format!("env:{name}")).collect();
 		for path in depfile.inputs {
-			inputs.insert(format!("file:{}", self.path(&cwd.join(path))?));
+			let host = match mounts {
+				Some(mounts) => mounts.host(mounts.cwd().join(path)),
+				None => cwd.join(path),
+			};
+			inputs.insert(format!("file:{}", self.path(&host)?));
 		}
 		Ok(inputs)
 	}

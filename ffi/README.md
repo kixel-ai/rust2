@@ -123,7 +123,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | a generic type, at each instance it infers | that instance as any other type, with each method whose impl and own bounds it meets; any other instance is refused |
 | a `pub` field of an object or opaque value | a getter returning a copy, and a setter assigning in place, as `x.field = value` does; a `repr(packed)` struct's field that may lie unaligned, which rustc lets no reference point at, is copied out if `Copy`, else read unaligned into a `ManuallyDrop`, which the struct still owns and drops, so one that must be lent instead, a field that is not `Clone`, is refused unless aligned within the packing, as is one holding an atomic or `Cell` inline, whose unaligned copy would race a write through `&self` |
 | a `pub` trait | a callback interface: a table of C functions and their data; a trait C cannot implement, such as one with a blanket impl, an associated type, or a supertrait but a marker, is left out, since C never passes one, and a signature taking one from C is refused |
-| a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value, an `Option` of one, or a `Result` of one and a `String` | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
+| a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value or an owned `Send` record, with `Option` allowed only around an opaque value or a record and `Result<_, String>` allowed around any return | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
 | a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound fixes and nothing but the returned output names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data, the function releasing it, and a tag Rust only carries, which tells its producer's payloads from others' before data is read, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output. Every binding carries any output through it as a generic input, its value or its error: TypeScript's through `<prefix>_payload_future_from`, which makes one of a `std_foreign_future` whose own data, once ready, is the payload, tagged with its poll |
 | one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a boxed future of another output is the next row's, but a poll's pinned loan of one is refused |
 | one whose output a bound fixes to a type other than `()`, or `Pin<Box<dyn Future<Output = T> + Send>>`, as `impl Future<Output = Result<Frame, Error>>` | `<prefix>_<output>_future`: a future C implements of that output, named for it as `<prefix>_u32_future` or `<prefix>_result_Point_Error_future`, apart for each Rust type, so `Vec<u8>`'s is `<prefix>_vec_u8_future` and `Bytes`'s `<prefix>_bytes_future`, which Rust takes as that boxed future. Its `poll` is lent a `<prefix>_<output>_slot *`, and sets the output through `<prefix>_<output>_slot_set(slot, value)`, or a `Result`'s error through `<prefix>_<output>_slot_fail(slot, error)`, each taking its value as a parameter taken by value is, so every binding lowers it as it lowers an argument: a `()` value is no parameter, as `<prefix>_result_unit_Error_slot_set(slot)` takes none, and a value holding a handle adds a last `std_status *`, as a function taking one does, where null aborts on a failed check. An output holding a borrow, a future, a callback, a closure, a reader, or another crate's type a handle holds is refused, since C cannot hand it over or the glue cannot name it, as is one that is not `Send`, which the binding's thread makes and the polling thread takes, and such a future a callback's method takes |
@@ -595,6 +595,13 @@ in the [generation benchmark](../bench/generation/README.md).
   borrow past the call aborts. What it returns is Rust's to own: an opaque value, copied
   as Rust copies it without running its `Clone`, or a buffer `<prefix>_buf_copy` made; a
   `Result` returns false and writes its error's buffer.
+  For an ordinary record, including one in `Option` or the success side of `Result`,
+  the function returns `void` and takes a fresh output slot as its last argument.
+  Call the same `_slot_set` or `_slot_fail` as a foreign future before returning.
+  The setter takes its arguments like an ordinary call, so temporary arrays need
+  live only through the setter. Rust takes the completed value after the closure returns.
+  Both kept and lent closures can run on another thread, so the record must meet the
+  same `Send` and ownership checks as a foreign future output.
 - **Readers** are a `read`, a `seek`, and their data, lent for the call, which Rust calls
   from any thread, one call at a time. `read` writes at most the length it was given,
   `seek` takes `SEEK_SET`, whose offset's bits are a `uint64_t` that may pass
@@ -627,7 +634,7 @@ in the [generation benchmark](../bench/generation/README.md).
   C11 compiles them; the functions stay each export's, `<prefix>_buf_free` and the rest,
   and any library's frees any buffer through its owner. The C and C++ package holds it apart,
   as [the release builder's std packages](release/README.md#std-packages) say. Beside it the
-  export writes `include/rust2/module.modulemap`, [`runtime/module.modulemap`](runtime/module.modulemap),
+  export writes `include/rust2/module.modulemap`, [`swift/runtime/module.modulemap`](swift/runtime/module.modulemap),
   which makes it the clang module `CRust2Std` that Swift's `Rust2Std` imports.
 - **Panics** abort, as an `extern "C"` function's do.
 - **Must-use returns**: a function returning a handle, a buffer, a waker, a value holding
@@ -1474,7 +1481,7 @@ beside `swift/<prefix>_atomics.h`, the atomics its runtime needs that Swift's st
 library has only from macOS 15: a build puts `swift/` on its import path and links the
 static library. It imports swift-collections' `BasicContainers` for `UniqueArray`, which
 `just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
-re-exports rust2-std's Swift, the module `Rust2Std` of [`runtime/std.swift`](runtime/std.swift),
+re-exports rust2-std's Swift, the module `Rust2Std` of [`swift/runtime/std.swift`](swift/runtime/std.swift),
 which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
 `PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
 `UnitError`, and `SeekableReader`, so two exports'
@@ -1945,8 +1952,8 @@ its host lacks. A type is in the exact form Rust takes or returns it
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
-[`src/cpp.rs`](src/cpp.rs), [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
-[`src/swift.rs`](src/swift.rs), and [`src/go.rs`](src/go.rs) agree, and
+the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs), and
+[`rust2-go`](go/src/lib.rs), and [`src/kotlin.rs`](src/kotlin.rs) and [`src/python.rs`](src/python.rs) agree, and
 [`src/glue.rs`](src/glue.rs) writes them all into the export; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
 and C++ headers include [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp), the ones Kotlin and its JNI glue
 include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
@@ -1955,11 +1962,11 @@ Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](r
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
 [`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
 Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
-the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the Swift importing what every
-export shares from `Rust2Std`, [`runtime/std.swift`](runtime/std.swift), over the clang module
-[`runtime/module.modulemap`](runtime/module.modulemap) declares, the ones the Go's
-runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
-[`runtime/ffi_cgo.go`](runtime/ffi_cgo.go).
+the one the Swift includes [`swift/runtime/rt.swift`](swift/runtime/rt.swift), the Swift importing what every
+export shares from `Rust2Std`, [`swift/runtime/std.swift`](swift/runtime/std.swift), over the clang module
+[`swift/runtime/module.modulemap`](swift/runtime/module.modulemap) declares, the ones the Go's
+runtime package and each crate's include [`go/runtime/rt.go`](go/runtime/rt.go) and
+[`go/runtime/ffi_cgo.go`](go/runtime/ffi_cgo.go).
 
 ## Census
 

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x2f87f744b840e796ULL)
+#define API_CONTRACT ((uint64_t)0x032abfc7a5f9c77fULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -738,6 +738,19 @@ typedef struct api_option_Moment {
 	bool some;
 	api_Moment value;
 } api_option_Moment;
+typedef struct api_Packet {
+	uint32_t seq;
+	std_buf payload;
+} api_Packet;
+typedef struct api_PacketBatch {
+	api_Packet packet;
+	api_vec_string parts;
+	api_vec_u16 tail;
+} api_PacketBatch;
+typedef struct api_option_PacketBatch {
+	bool some;
+	api_PacketBatch value;
+} api_option_PacketBatch;
 typedef struct api_Reading {
 	bool ok;
 	float level;
@@ -985,10 +998,6 @@ typedef struct api_Stamped {
 typedef struct api_CancellationError {
 	uint32_t code;
 } api_CancellationError;
-typedef struct api_Packet {
-	uint32_t seq;
-	std_buf payload;
-} api_Packet;
 typedef struct api_Hasher {
 	uint8_t seed;
 } api_Hasher;
@@ -1712,6 +1721,8 @@ typedef struct api_Packet_future {
 	void *data;
 } api_Packet_future;
 void api_Packet_slot_set(api_Packet_slot *slot, api_Packet value);
+typedef struct api_Parcel_slot api_Parcel_slot;
+void api_Parcel_slot_set(api_Parcel_slot *slot, api_Parcel value, std_status *status);
 typedef struct api_box_range_u32_slot api_box_range_u32_slot;
 typedef struct api_box_range_u32_future {
 	bool (*poll)(void *data, std_waker waker, api_box_range_u32_slot *slot);
@@ -1734,6 +1745,9 @@ typedef struct api_result_Point_Error_future {
 } api_result_Point_Error_future;
 void api_result_Point_Error_slot_set(api_result_Point_Error_slot *slot, api_Point value);
 void api_result_Point_Error_slot_fail(api_result_Point_Error_slot *slot, api_Error error);
+typedef struct api_result_option_PacketBatch_string_slot api_result_option_PacketBatch_string_slot;
+void api_result_option_PacketBatch_string_slot_set(api_result_option_PacketBatch_string_slot *slot, api_option_PacketBatch value);
+void api_result_option_PacketBatch_string_slot_fail(api_result_option_PacketBatch_string_slot *slot, std_buf error);
 typedef struct api_result_unit_Error_slot api_result_unit_Error_slot;
 typedef struct api_result_unit_Error_future {
 	bool (*poll)(void *data, std_waker waker, api_result_unit_Error_slot *slot);
@@ -1783,6 +1797,7 @@ uint64_t api_Stamped_total(const api_Stamped *self);
 void api_CancellationError_free(api_CancellationError *self);
 void api_Packet_free(api_Packet *self);
 void api_Packet_advance(api_Packet *self);
+void api_PacketBatch_free(api_PacketBatch *self);
 void api_Hasher_free(api_Hasher *self);
 void api_Size_free(api_Size *self);
 bool api_Size_eq(const api_Size *a, const api_Size *b);
@@ -4228,6 +4243,9 @@ API_MUST_USE std_buf api_token_slice(uint32_t id, uint32_t len, uint32_t of);
 API_MUST_USE api_ByteFields api_byte_fields(bool full);
 size_t api_check_fields(api_ByteFields value, api_ByteFields borrowed, api_vec_ByteFields batch, api_vec_ByteFields slice);
 size_t api_read_field(size_t (*read)(void *data, std_buf, api_option_option_bytes), void *read_data);
+size_t api_call_packet(void (*make)(void *data, api_Packet_slot *), void *make_data);
+uint64_t api_call_parcel(void (*make)(void *data, api_Parcel_slot *), void *make_data);
+size_t api_call_batch(void (*make)(void *data, uint32_t, api_result_option_PacketBatch_string_slot *), void *make_data, void (*make_free)(void *data));
 typedef struct api_return_packet_future api_return_packet_future;
 API_MUST_USE api_return_packet_future *api_return_packet(api_Packet_future make);
 API_MUST_USE std_poll api_return_packet_start(api_Packet_future make, size_t *out, api_return_packet_future **future);
