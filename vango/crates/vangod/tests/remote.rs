@@ -20,7 +20,8 @@ use hyper::{Method, Request, Response, StatusCode, body::Incoming};
 use hyper_util::rt::TokioIo;
 use tempfile::TempDir;
 use vango_cache::{
-	Artifact, Client, Digest, Endpoint, Health, InputSet, Mode, Namespace, Observation, Output, Payload, Submission,
+	Artifact, Client, Digest, Endpoint, Health, InputSearch, InputSet, Mode, Namespace, Observation, Output, Payload,
+	Submission,
 };
 
 const BUDGET: &str = "536870912";
@@ -280,6 +281,7 @@ async fn flush_reports_failed_uploads_and_an_unreachable_remote_misses_fast() {
 /// An in-memory S3-compatible bucket named `bucket`, counting the objects each `PUT` writes.
 #[derive(Default)]
 struct Bucket {
+	lists: AtomicUsize,
 	objects: Mutex<BTreeMap<String, Bytes>>,
 	puts: Mutex<HashMap<String, usize>>,
 	throttle: AtomicBool,
@@ -336,6 +338,7 @@ impl Bucket {
 		}
 		let path = request.uri().path().to_owned();
 		if path == "/bucket" && request.method() == Method::GET {
+			self.lists.fetch_add(1, Ordering::Relaxed);
 			let query: HashMap<String, String> = request
 				.uri()
 				.query()
@@ -436,6 +439,48 @@ fn s3_daemon(endpoint: &str) -> Daemon {
 			("AWS_ENDPOINT_URL", endpoint),
 		],
 	)
+}
+
+#[tokio::test]
+async fn input_search_only_lists_remote_sets_on_mismatch_and_bounds_both_batches() {
+	let (bucket, endpoint) = Bucket::serve().await;
+	let producer = s3_daemon(&endpoint);
+	let consumer = s3_daemon(&endpoint);
+	let invocation = hash("invocation");
+	let clients = [consumer.client()];
+	let set = |index| InputSet(BTreeMap::from([("source".into(), hash([index]))]));
+	for index in 0..5 {
+		let observation = Observation {
+			invocation,
+			inputs: set(index),
+		};
+		producer
+			.client()
+			.commit(submission(hash([index]), b"artifact", Some(observation)))
+			.await
+			.unwrap();
+	}
+	assert_eq!(producer.client().flush().await.unwrap().stored, 5);
+	assert!(restore(&consumer, hash([0])).await.is_some());
+	let before = bucket.lists.load(Ordering::Relaxed);
+	let mut warm = InputSearch::new(&clients, invocation).await.unwrap();
+	assert_eq!(warm.next().await.unwrap(), Some(set(0)));
+	warm.matched();
+	assert!(warm.next().await.unwrap().is_none());
+	assert_eq!(bucket.lists.load(Ordering::Relaxed), before);
+
+	// The batches overlap, but expiring the first observation leaves five distinct candidates.
+	assert!(restore(&consumer, hash([1])).await.is_some());
+	let expired = hash([0]).to_string();
+	bucket.objects.lock().unwrap().retain(|key, _| !key.ends_with(&expired));
+	let mut search = InputSearch::new(&clients, invocation).await.unwrap();
+	let mut found = Vec::new();
+	while let Some(inputs) = search.next().await.unwrap() {
+		assert!(!found.contains(&inputs));
+		found.push(inputs);
+	}
+	assert_eq!(bucket.lists.load(Ordering::Relaxed), before + 1);
+	assert_eq!(found.len(), 4);
 }
 
 #[tokio::test]
