@@ -197,6 +197,8 @@ pub fn run(real: PathBuf) -> ExitCode {
 /// variables that chose them. A compiler variable an outer build script's run pointed at a trampoline, as a
 /// nested `cargo` inherits, maps back to the command it stands for.
 fn environments(mut given: Env) -> (Env, Env, Vec<String>) {
+	given.remove(std::ffi::OsStr::new(cc::ROOTS));
+	given.remove(std::ffi::OsStr::new(cc::SOCKET));
 	let compilers: BTreeMap<String, String> = given
 		.remove(&OsString::from(cc::COMPILERS))
 		.and_then(|json| serde_json::from_str(json.to_str()?).ok())
@@ -262,7 +264,16 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		}
 	};
 	let mut run = command(&real, &env);
-	run.env(cc::REPORT, &report);
+	let roots = match serde_json::to_string(&action.script) {
+		Ok(roots) => roots,
+		Err(error) => {
+			eprintln!("vango-shim: running the build script uncached: encoding roots: {error}");
+			return replace(run);
+		}
+	};
+	run.env(cc::REPORT, &report)
+		.env(cc::ROOTS, roots)
+		.env(cc::SOCKET, cache.endpoint.path());
 	crate::telemetry::executing();
 	let started = SystemTime::now();
 	run.stdout(Stdio::piped()).stderr(Stdio::piped());
