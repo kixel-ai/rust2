@@ -310,7 +310,7 @@ check_package() {
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
 check_driver() {
-    stable_check rust2-wire
+    stable_check -p rust2-wire
     just driver "$([[ "$action" == ci ]] && echo lint || echo check)"
 }
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
