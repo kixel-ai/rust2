@@ -364,7 +364,7 @@ bench/build/vango.sh links      # unified test binaries against per-target links
 
 The two opt-in corpora share their sources and package selection with [vango-opt.sh](vango-opt.sh). Both tools use `--profile test-fast` for rind at `70c73267`. The `moq-pro` run requires a local checkout and copies tracked files with local edits into scratch. It checks out the public moq submodule at the commit recorded by that checkout and tests `rs/api`. Setting `MOQ_PRO_DIR` alone selects nothing. Keep the scratch tree and detailed logs local.
 
-Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
+Measured before [metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728) on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retired instructions, one run each:
 
 | run | moq instructions | moq CPU-s | moq daemon CPU-s | moq wall s | rust2 instructions | rust2 wall s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -378,9 +378,36 @@ Measured on 2026-12-12 on this 32-CPU host at load 5 to 10, in billions of retir
 | vango clippy deny, wiped target | 8 | 2.4 | 0.2 | 1.3 | 2 | 0.6 |
 
 - Every one of moq's 6479 tests and rust2's 129 has the same outcome under both tools, none failing.
-- A cold vango build costs what cargo's does in instructions, both running the same rustc commands, but takes 12% (moq) to 21% (rust2) longer in wall time: it starts a dependent only once its dependency's whole compile ends, where cargo starts it once the metadata is written, which [metadata pipelining](/quest/m1/vango/metadata-pipelining.md) adds. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
+- Before pipelining, vango spent about the same instructions as cargo on a cold build but took 12% (moq) to 21% (rust2) longer in that run. Its win is every later build: a host or worktree that shares the daemon, or reaches one through a hub, restores all 548 of moq's actions for 7G instructions, 0.4% of a cold build.
 - A peer's restore costs 6.9 daemon CPU-s on moq, against 0.2 from its own store, for fetching, verifying, and storing each blob; its 7.2 s wall time over loopback is mostly that.
 - A clippy run reruns only the workspace members, as cargo does, and a CI deny run on a wiped target restores the lint results an agent's warn run left, replaying the warnings, instead of linting again.
+
+After [metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728), merged with [cold overhead's](https://github.com/kixel-ai/rust2/pull/1704) main at `2ab5babf`, one run of `bench/build/vango.sh` on a shared 64-CPU host on 2026-12-13 measured these cold test builds against one `bench/build/vango.sh moq` run of that main without pipelining. Instruction counters were unavailable.
+
+| corpus, vango build | load (1-min) | cargo wall s | vango wall s | vango / cargo | cargo CPU-s | vango CPU-s | vango daemon CPU-s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| moq, pipelined | 21 to 13 | 60.5 | 71.4 | 1.18 | 502.9 | 535.6 | 5.1 |
+| moq, main | 40 to 9 | 74.8 | 63.0 | 0.84 | 610.2 | 483.6 | 4.8 |
+| rust2, pipelined | 21 to 13 | 17.4 | 19.4 | 1.11 | 148.4 | 142.6 | 1.4 |
+
+Pipelined vango took longer than Cargo, and longer than main's vango, but Cargo's own cold wall time moved by 24% between the two runs, more than the difference, so single runs on this host cannot tell whether pipelining helps. Every moq test agreed in both runs. In rust2, only [the tracer tests](/quest/m0/vango-test-trace-echild.md) differed, failing with `ECHILD` under either tool.
+
+### Alternating cold moq builds
+
+On 2026-12-13 from 19:12 to 19:30 UTC, three rounds alternated main (`1268024d`) and pipelining (`62cb4f59`) on one shared 64-CPU Linux host. Each row pairs a cold moq Cargo test build with the following cold vango build. Load was sampled before Cargo, between builds and after vango. Ratios use unrounded wall times.
+
+| Round | Vango | 1-min load, start → switch → end | Cargo s | Vango s | Vango / Cargo |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | main | 45.14 → 26.57 → 21.12 | 65.1 | 65.5 | 1.007 |
+| 1 | pipelined | 21.12 → 26.09 → 19.12 | 66.6 | 62.1 | 0.932 |
+| 2 | main | 19.12 → 21.49 → 20.70 | 62.1 | 66.6 | 1.072 |
+| 2 | pipelined | 20.70 → 18.52 → 17.92 | 59.9 | 64.7 | 1.081 |
+| 3 | main | 17.92 → 38.97 → 52.41 | 70.5 | 84.7 | 1.201 |
+| 3 | pipelined | 52.41 → 47.78 → 43.19 | 74.8 | 70.8 | 0.947 |
+
+The median ratio fell from 1.072 on main to 0.947 with pipelining. The pipelined ratio was lower in rounds 1 and 3 and 0.009 higher in round 2. There was no consistent slowdown. Load climbed during main's third pair and fell during the pipelined pair, so these runs cannot establish the size of a speedup.
+
+To repeat, build separate release binaries for each revision (use separate Cargo target directories to avoid stale binaries). Run only the cold steps from `bench/build/vango.sh moq` in the build-bench shell. Use the same pinned checkout and package list throughout, a new empty target for each build and a fresh local daemon per pair. Run each `measure` through `quest gate` within one gated sequence. Omit Clippy, hub, warm builds and test execution. Instruction counters were unavailable.
 
 ### Opt-in consumer baselines
 
