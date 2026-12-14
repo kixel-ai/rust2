@@ -24,7 +24,7 @@ End to end on that host, over 8 interleaved pairs per side with warm memos, unsc
 
 Decided 2026-12-13 (maintainer, /quest-run): Investigate the extra work and lost parallelism on shared ARM Linux now. Keep the quiet-host check as a prerequisite for the [fleet comparison](/quest/m0/vango-cache/parity-and-cutover.md).
 
-On [the measured revision](https://github.com/kixel-ai/rust2/commit/abeaffbd7e3ed8bf08c9b93b86082b11440e2ed0), the command below ran ten alternating pairs on shared ARM Linux 6.18.63 after one warmup. Each cold leg stored 543 actions and 549 blobs. Neither arm had a cache hit. The ratios are paired before taking medians.
+On [the measured revision](https://github.com/kixel-ai/rust2/commit/abeaffbd7e3ed8bf08c9b93b86082b11440e2ed0), `nix develop .#build-bench --command quest gate bench/build/vango-shim.sh --pairs 10 --jobs 8` ran ten alternating pairs on shared ARM Linux 6.18.63 with warm tool memos after one warmup. Each cold leg stored 543 actions and 549 blobs. Neither arm had a cache hit. The ratios are paired before taking medians. For a before/after comparison, rerun both sides on the same host with the same base revision.
 
 | Measure | Uncached median | Cold median | Median ratio | Middle 50% | Range |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -39,7 +39,7 @@ One additional cold-first pair localized the delay. To reproduce it, add `--timi
 - The `aws-lc-sys` build script started at 2.62 s cold and 2.66 s uncached, then ran for 33.26 s versus 8.81 s. It was the only active Cargo unit for 25.24 s versus 2.28 s, counting intervals in Cargo's `UNIT_DATA`. Its C compiler children can still run in parallel inside that unit. Cargo started `aws-lc-rs`'s build script immediately after it finished in both legs.
 - The `vango-cache` library then started at 39.64 s versus 14.84 s and ran for 11.50 s versus 2.32 s. Its completion released ten units in each leg. The build processes recorded 3.87 million context switches cold versus 33,564 uncached across the entire build.
 
-Measure the `aws-lc-sys` script and its C compiler children first. Separate time waiting on the script's shared trace supervisor from compiler work, cache lookups and publishing. Check the `vango-cache` library separately. The aggregate switch count cannot attribute either delay. Preserve symlink tracking when measuring tracing costs. Omitting `readlink` can miss a symlink retargeted between builds when nothing else records it.
+Measure the `aws-lc-sys` script and its C compiler children first. Separate time waiting on the script's shared trace supervisor from compiler work, cache lookups and publishing. Check the `vango-cache` library separately. The aggregate switch count cannot attribute either delay. Preserve symlink tracking when measuring tracing costs. Count `readlinkat` on aarch64 and both `readlink` and `readlinkat` on x86-64. Omitting these calls can miss a symlink retargeted between builds when nothing else records it.
 
 ## Waiting
 
