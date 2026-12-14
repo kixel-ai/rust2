@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Probe once, before timing. Hosts without user counters still report time and RSS.
-counters=(perf stat --no-scale -x, -e instructions:u)
+counters=(perf stat --no-scale "-x," -e instructions:u)
 if ! "${counters[@]}" -- true >/dev/null 2>&1; then
     counters=()
 fi
