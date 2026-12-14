@@ -3205,15 +3205,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&module, &lib],
 				writes: &[&exe],
 			};
-			step.run(
-				Command::new("go")
-					.args(["build", "-o"])
-					.arg(&exe)
-					.current_dir(&module)
-					.env("CGO_ENABLED", "1")
-					.env("GOFLAGS", "-buildvcs=false")
-					.env("GOTOOLCHAIN", "local"),
-			);
+			step.run(super::go(&module, &["build", "-o"]).arg(&exe));
 			run(&mut Command::new(&exe))
 		}
 		"web" => {

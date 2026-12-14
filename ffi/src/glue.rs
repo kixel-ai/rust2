@@ -266,7 +266,7 @@ impl Crate<'_> {
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
 		let (packages, facade) = (&packages, &self.cargo.facade);
-		let kio = rust2_c::glue::kio(self.abi, self.cargo, crate::web::TARGET);
+		let kio = &manifest.kio;
 		let (cpp, kotlin, python, swift, go, web, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| rust2_cpp::generate(rest, packages));
 			let kotlin = s.spawn(|| rust2_kt::generate(self.abi, packages, contract));

@@ -87,7 +87,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
+    [sh]='^(sh/((dispatch|coverage|check-mise|promotion)\.test|check-mise|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
     # `std.hpp`, `py/runtime/std.py`, `kt/runtime/types.kt`, the C++, Swift and Go runtimes,
@@ -95,13 +95,13 @@ declare -A scope=(
     # checks, and the configs cargo, clippy, rustfmt, and git look for in rust2-std's directories
     # above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(release/|pack/|std/|runtime/(std|go/std)|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(release/|pack/|std/|runtime/(std|go/std)|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
-    # an edit anywhere in xtask selects each: cargo reads every source of the one crate.
-    [release]="^(release/|xtask/|$stable)"
+    # an edit anywhere in xtask or its rust2-step dependency selects each.
+    [release]="^(release/|xtask/|step/|$stable)"
     # The build cache and daemon, on the stable workspace.
-    [vango]="^(sh/userns\.py$|vango/|xtask/|$stable)"
+    [vango]="^(sh/userns\.py$|vango/|xtask/|step/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
@@ -113,10 +113,10 @@ declare -A scope=(
     [py]="^(ffi/py/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
-    [xtask]='^(xtask/|Cargo\.toml$)'
+    [xtask]='^(bench/ffi/count\.sh$|xtask/|step/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask in its own workspace.
-    [driver]="^(nightly/driver/|xtask/|$nightly)"
+    [driver]="^(nightly/driver/|xtask/|step/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(xtask/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
@@ -344,9 +344,7 @@ check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
     "$python" -I sh/dispatch.test.py
     "$python" -I sh/coverage.test.py
-    "$python" -I sh/cut.test.py
     "$python" -I sh/check-mise.test.py
-    "$python" -I sh/frozen.test.py
     "$python" -I sh/promotion.test.py
     "$python" -I bench/build/vango-parity.test.py
 }
@@ -378,7 +376,6 @@ test_package_semver() { stable_test -p rust2-pack -E 'binary(semver)'; }
 # registry, so no publish races the check.
 release=origin/release
 test_package_std() {
-    "$python" -I sh/frozen.py "$release" ffi/std
     # Built as stable_test builds it, so the lanes share one build.
     local pack=(env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo run --locked -q -p rust2-pack --bin rust2-pack-std --)
     "${pack[@]}" crate --release "$release"

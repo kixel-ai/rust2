@@ -6,7 +6,9 @@ In `vango-shim`'s `rustdoc_json_restores_in_another_worktree`, the second JSON w
 
 ## Plan
 
-[Pipeline CI](https://github.com/kixel-ai/rust2/pull/1728) passed this test, then failed it after a benchmark documentation merge with no Vango changes. The first JSON worktree passed its assertions. After the second, the daemon reported eight actions and ten local hits instead of seven and eleven. [The earlier fix](https://github.com/kixel-ai/rust2/pull/1706) removed the outer build's loader path, but the second worktree's assertion omits the replay and background logs.
+[Pipeline CI](https://github.com/kixel-ai/rust2/pull/1728) reported eight actions and ten local hits instead of seven and eleven. [The replay regression](https://github.com/kixel-ai/rust2/pull/1805) reproduced those counts by moving the HTML checkout. The registry dependency's metadata had recorded a directory probe of the old checkout. The original test left that checkout in place, so its failure could have a different cause.
 
-- Capture both logs on that assertion and compare each action's key and observed inputs across worktrees to identify the unexpected miss.
-- Reproduce the differing input deterministically, fix its cause and keep the exact action, hit and JSON comparisons.
+The unchanged replay passed with Cargo `-j1` and `-j4` in either order. Changing only `VANGO_FIXTURE` missed on app JSON. Changing only `HOST_CC` missed on the build script run. Both gave the same counts as the historical failure.
+
+- On the next unchanged failure, inspect the assertion's stored action and invocation keys, input deltas, Cargo logs and background log. A repeated output with a different invocation needs a comparison of keyed arguments, tools and environment. For the same invocation, reproduce the reported input change.
+- Fix the demonstrated cause while keeping the exact action, hit and JSON comparisons.

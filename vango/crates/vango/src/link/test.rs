@@ -46,3 +46,53 @@ fn allocator_shim_symbols() {
 	assert!(!shim_symbol("_RNvCs27ZzqpYMHB8_1a4main"));
 	assert!(!shim_symbol("main"));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn late_archive_dependency_links_in_one_pass() {
+	use std::{fs, process::Command};
+
+	let dir = tempfile::tempdir().unwrap();
+	let run = |program: &str, args: &[&str]| {
+		let output = Command::new(program)
+			.current_dir(dir.path())
+			.args(args)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	};
+	for (name, source) in [
+		("provider", "int provide(void) { return 42; }"),
+		("anchor", "int anchor(void) { return 0; }"),
+		("user", "int provide(void); int use_it(void) { return provide(); }"),
+	] {
+		fs::write(dir.path().join("lib.c"), source).unwrap();
+		run("cc", &["-c", "lib.c", "-o", "lib.o"]);
+		run("ar", &["crs", &format!("{name}.rlib"), "lib.o"]);
+	}
+	fs::write(
+		dir.path().join("main.c"),
+		"int use_it(void); int main(void) { return use_it() != 42; }",
+	)
+	.unwrap();
+	let [provider, anchor, user] = ["provider.rlib", "anchor.rlib", "user.rlib"].map(|name| dir.path().join(name));
+	// Independent crates can switch order. Only the last link introduces a user of provider.
+	let members: &[&[_]] = &[
+		&[&provider, &anchor],
+		&[&anchor, &provider],
+		&[&anchor, &user, &provider],
+	];
+	let merged = super::archives(members.iter().map(|member| member.iter().copied()));
+	let mut args = vec!["-fuse-ld=bfd", "main.c"];
+	args.extend(merged.iter().map(|path| path.to_str().unwrap()));
+	run("cc", &args);
+	run("./a.out", &[]);
+}
+
+#[test]
+fn late_member_orders_shared_archives_without_losing_earlier_users_or_repeated_scans() {
+	let [first, second, a, b] = ["first", "second", "a", "b"].map(std::path::PathBuf::from);
+	let members: &[&[_]] = &[&[&first, &a, &b], &[&second, &b, &a], &[&b, &a, &b]];
+	let merged = super::archives(members.iter().map(|member| member.iter().copied()));
+	assert_eq!(merged, [&first, &second, &b, &a, &b]);
+}

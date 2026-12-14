@@ -5,6 +5,8 @@
 
 /** What a harness, or a hand-written caller wrapping one, exports to pick its inputs. */
 export interface Harness {
+	/** Independent inputs can run across this many instances of both sides. */
+	workers?: number;
 	/** Each case's name and the bytes that pick it, if it has cases. */
 	ops?: Map<string, Uint8Array>;
 	/** Whether its cases read full-width values, which each u64 boundary then runs through. */

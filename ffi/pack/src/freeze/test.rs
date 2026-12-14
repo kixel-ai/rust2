@@ -1,7 +1,7 @@
 use super::*;
 use crate::scratch::Scratch;
 
-const MANIFEST: &str = "[package]\nname = \"rust2-std\"\nversion = \"{}\"\n";
+const MANIFEST: &str = "[package]\nname = \"rust2-std\"\nversion = \"{}\"\nedition = \"2021\"\nexclude = [\"/bench\"]\n\n[lib]\npath = \"lib.rs\"\n";
 
 fn manifest(version: &str) -> String {
 	MANIFEST.replace("{}", version)
@@ -56,9 +56,8 @@ fn release_checks_a_newer_patchs_api_against_its_crate() {
 
 #[test]
 fn release_checks_no_api_under_its_version_or_on_another_line() {
-	// sh/frozen.py holds the crate under release's version to release's bytes.
 	let scratch = release("0.2.0", "abi 2\n");
-	write(&scratch, "0.2.0", "abi 2\n", "// changed\n");
+	write(&scratch, "0.2.0", "abi 2\n", "// 0.2.0\n");
 	assert!(matches!(verdict(&scratch).unwrap(), Freeze::Held));
 	write(&scratch, "0.3.0", "abi 3\n", "// changed\n");
 	assert!(matches!(verdict(&scratch).unwrap(), Freeze::Free));
@@ -219,4 +218,98 @@ fn report_reads_the_newest_tag_whatever_the_versions() {
 			"breaks": ["abi.txt changed since rust2-std-v0.1.10"],
 		}])
 	);
+}
+
+#[test]
+fn a_moved_release_rejects_rollback_on_and_across_abi_lines() {
+	for newline in ["\n", "\r\n"] {
+		let scratch = Scratch::new();
+		scratch.write("old/Cargo.toml", manifest("0.3.1").replace('\n', newline));
+		scratch.write("old/abi.txt", "abi 3\n");
+		scratch.commit("release");
+		scratch.git(&["branch", "release"]);
+		for older in ["0.3.0", "0.2.9"] {
+			write(&scratch, older, "abi 3\n", "");
+			let error = check(&scratch.repo, "release").unwrap_err().to_string();
+			assert!(
+				error.contains(&format!("{older} is older than the 0.3.1 release holds")),
+				"{error}"
+			);
+		}
+	}
+}
+
+#[test]
+fn cargo_freezes_the_packaged_files_in_a_workspace_member_and_a_backport() {
+	let scratch = Scratch::new();
+	scratch.write("Cargo.toml", "[workspace]\nmembers = [\"ffi/std\"]\nresolver = \"3\"\n");
+	scratch.write(
+		"ffi/std/Cargo.toml",
+		manifest("0.3.0").replace("[lib]", "workspace = \"../..\"\n[lib]"),
+	);
+	scratch.write("ffi/std/abi.txt", "abi 3\n");
+	scratch.write("ffi/std/lib.rs", "pub fn f() {}\n");
+	scratch.write("ffi/std/bench/run.rs", "fn main() {}\n");
+	scratch.write("ffi/std/src/old.rs", "");
+	scratch.commit("release");
+	scratch.git(&["branch", "release"]);
+	scratch.write("ffi/std/bench/run.rs", "fn main() { /* excluded */ }\n");
+	check(&scratch.repo, "release").unwrap();
+	scratch.write("ffi/std/src/new.rs", "");
+	std::fs::remove_file(scratch.path().join("ffi/std/src/old.rs")).unwrap();
+	scratch.write("ffi/std/lib.rs", "pub fn g() {}\n");
+	for branch in ["main", "backport"] {
+		if branch == "backport" {
+			scratch.git(&["checkout", "-q", "-b", "backport", "release"]);
+			scratch.commit("backport");
+		}
+		let error = check(&scratch.repo, "release").unwrap_err().to_string();
+		assert!(
+			error.contains("changes lib.rs, src/new.rs, src/old.rs under 0.3.0, the version release holds"),
+			"{error}"
+		);
+	}
+}
+
+#[test]
+fn a_moved_crates_original_manifest_counts_with_either_line_ending() {
+	for newline in ["\n", "\r\n"] {
+		let scratch = Scratch::new();
+		let manifest = format!("{}\n[workspace]\n", manifest("0.2.0")).replace('\n', newline);
+		scratch.write("old/Cargo.toml", &manifest);
+		scratch.write("old/abi.txt", "abi 2\n");
+		scratch.write("old/lib.rs", "");
+		scratch.commit("release");
+		scratch.git(&["branch", "release"]);
+		std::fs::create_dir(scratch.path().join("ffi")).unwrap();
+		scratch.git(&["mv", "old", CRATE]);
+		check(&scratch.repo, "release").unwrap();
+		scratch.write("ffi/std/Cargo.toml", format!("{manifest}# changed{newline}"));
+		let error = check(&scratch.repo, "release").unwrap_err().to_string();
+		assert!(error.contains("changes Cargo.toml under 0.2.0"), "{error}");
+	}
+}
+
+#[test]
+fn licenses_are_frozen_by_contents_and_unchanged_tags_need_no_rustdoc() {
+	let scratch = Scratch::new();
+	write(&scratch, "0.2.0", "abi 2\n", "");
+	scratch.write("LICENSE-MIT", b"original\n");
+	#[cfg(unix)]
+	use std::os::unix::fs::symlink;
+	#[cfg(windows)]
+	use std::os::windows::fs::symlink_file as symlink;
+	// Windows stores the relative link target verbatim and only follows native separators.
+	let target = Path::new("..").join("..").join("LICENSE-MIT");
+	symlink(target, scratch.path().join("ffi/std/LICENSE-MIT")).unwrap();
+	scratch.commit("release");
+	scratch.git(&["tag", "rust2-std-v0.2.0"]);
+	check(&scratch.repo, "HEAD").unwrap();
+	assert_eq!(
+		report(&scratch.repo).unwrap(),
+		serde_json::json!([{"package": NAME, "bump": "none"}])
+	);
+	scratch.write("LICENSE-MIT", b"modified\n");
+	let error = check(&scratch.repo, "HEAD").unwrap_err().to_string();
+	assert!(error.contains("changes LICENSE-MIT under 0.2.0"), "{error}");
 }

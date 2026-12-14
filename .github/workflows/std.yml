@@ -13,8 +13,8 @@ name: rust2-std
 # is stored; Maven Central, which has no trusted publishing, takes the environment's Portal token
 # and signing key. ffi/release/std.py refuses a version crates.io
 # holds with other contents, and a change to abi.txt within an ABI number crates.io holds. `just
-# ci` freezes every version the release branch holds, from git alone (sh/frozen.py for the crate,
-# ffi/pack's `rust2-pack-std crate` for abi.txt and, for a newer patch on its ABI line, the
+# ci` freezes every version the release branch holds, from git alone (`rust2-pack-std crate`
+# for the packaged files, abi.txt and, for a newer patch on its ABI line, the
 # crate's Rust API, `rust2-pack-std web` for the web package, and `package.py std --check
 # --release` for each other package), so any release commit holding a
 # version holds the same contents, and publishing from the pushed commit is exact, even for a

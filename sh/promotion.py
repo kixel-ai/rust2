@@ -7,7 +7,7 @@ queue-build.yml pipes main's copy into this on `release`'s groups, since a cut o
 commit carries none. `release`'s queue builds one entry per group (`max_entries_to_build` 1), so
 HEAD's second parent is always the PR being promoted.
 
-When HEAD is a merge whose second parent, the PR head, is a promotion commit built by sh/cut.py
+When HEAD is a merge whose second parent, the PR head, is a promotion commit built by `just cut`
 (two parents, the second a commit on origin/main, subject `chore(release): promote main at
 <prefix of that commit>`), HEAD's tree must equal that commit's tree: a promotion lands only as
 the tree cut from main. A backport that reached `release` after the cut and edited a file the cut

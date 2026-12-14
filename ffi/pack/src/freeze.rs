@@ -2,19 +2,18 @@
 //!
 //! Its versions are `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is the
 //! ABI. Within the ABI number the release ref's version holds, `abi.txt` never changes, and a newer
-//! patch's Rust API keeps the release's crate's, as `cargo-semver-checks` finds. `sh/frozen.py`
-//! refuses the rest: any change to the packaged crate under the release's version, and a version
-//! older than the release's.
+//! patch's Rust API keeps the release's crate's, as `cargo-semver-checks` finds. A released version
+//! freezes the files Cargo packages. Older versions are refused even across ABI lines.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::Repo;
-use crate::git::parse;
+use crate::git::{GENERATED, parse};
 
 #[cfg(test)]
 mod test;
@@ -98,8 +97,7 @@ impl fmt::Display for Version {
 pub enum Freeze {
 	/// The ref holds no rust2-std, or one on another ABI number, which changes freely.
 	Free,
-	/// The checkout's version is at or below the ref's on its ABI number, whose crate
-	/// `sh/frozen.py` holds to the ref's bytes.
+	/// The checkout packages the same files under the ref's version.
 	Held,
 	/// A newer patch on the ref's ABI number, whose Rust API must keep `baseline`'s, the ref's
 	/// crate as written.
@@ -116,8 +114,8 @@ pub enum Break {
 	Lints { target: Target, output: String },
 }
 
-/// The freeze `release`, a git ref, holds the checkout's rust2-std to, failing if the checkout
-/// changes `abi.txt` within the ABI number of `release`'s version.
+/// Reject rollbacks, changed files under a released version and ABI drift within a line.
+/// A newer patch still needs the API check in [`check`].
 pub fn freeze(repo: &Repo, release: &str) -> Result<Freeze> {
 	repo.commit(release)?;
 	let dir = repo.locate(release, CRATE, NAME)?;
@@ -130,6 +128,10 @@ pub fn freeze(repo: &Repo, release: &str) -> Result<Freeze> {
 	let before = version(&manifest, &format!("{release}'s {NAME} manifest"))?;
 	let crate_dir = repo.root().join(CRATE);
 	let current = version(&read(&crate_dir.join("Cargo.toml"))?, &format!("{CRATE}/Cargo.toml"))?;
+	ensure!(
+		current >= before,
+		"{NAME} {current} is older than the {before} {release} holds"
+	);
 	if current.abi != before.abi {
 		return Ok(Freeze::Free);
 	}
@@ -139,13 +141,62 @@ pub fn freeze(repo: &Repo, release: &str) -> Result<Freeze> {
 			current.abi
 		);
 	}
-	if current <= before {
+	if current == before {
+		let scratch = tempfile::tempdir()?;
+		let baseline = Baseline {
+			files: repo.package_files(release, &dir)?,
+			dir,
+		};
+		let released = package(&write_workspace(&baseline, scratch.path())?)?;
+		let ours = package(&crate_dir)?;
+		let changed: BTreeSet<_> = ours
+			.keys()
+			.chain(released.keys())
+			.filter(|path| ours.get(*path) != released.get(*path))
+			.map(String::as_str)
+			.collect();
+		ensure!(
+			changed.is_empty(),
+			"{CRATE} changes {} under {current}, the version {release} holds: bump its version in {CRATE}/Cargo.toml",
+			changed.into_iter().collect::<Vec<_>>().join(", ")
+		);
+
 		return Ok(Freeze::Held);
 	}
 	let files = released(repo, release, &dir)?;
 	Ok(Freeze::Patch {
 		baseline: Baseline { dir, files },
 	})
+}
+
+/// Cargo selects the package's files, including additions and deletions, on each side.
+fn package(dir: &Path) -> Result<Files> {
+	let output = Command::new("cargo")
+		.args(["package", "--list", "--allow-dirty", "--locked", "--quiet"])
+		.current_dir(dir)
+		.output()
+		.context("running cargo package --list")?;
+	ensure!(
+		output.status.success(),
+		"cargo package --list in {}:\n{}",
+		dir.display(),
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let mut files = Files::new();
+	for line in std::str::from_utf8(&output.stdout)?.lines() {
+		let path = line.replace(std::path::MAIN_SEPARATOR, "/");
+		if GENERATED.contains(&path.as_str()) {
+			continue;
+		}
+		let path = if path == "Cargo.toml.orig" {
+			"Cargo.toml".to_owned()
+		} else {
+			path
+		};
+		let bytes = read(&dir.join(&path))?;
+		files.insert(path, bytes);
+	}
+	Ok(files)
 }
 
 /// The files rust2-std packages as written at `release`, held in `dir` there.
@@ -275,6 +326,12 @@ fn rustflags(encoded: Option<String>, plain: Option<String>) -> String {
 /// where the repository's stands, which a member's manifest may name, and `checkout`'s
 /// `rust-toolchain.toml`, so rustdoc and the target libraries match; return the crate's directory.
 pub fn materialize(baseline: &Baseline, checkout: &Path, root: &Path) -> Result<PathBuf> {
+	std::fs::copy(checkout.join("rust-toolchain.toml"), root.join("rust-toolchain.toml"))
+		.context("copying rust-toolchain.toml")?;
+	write_workspace(baseline, root)
+}
+
+fn write_workspace(baseline: &Baseline, root: &Path) -> Result<PathBuf> {
 	let crate_dir = root.join(&baseline.dir);
 	for (path, body) in &baseline.files {
 		let path = crate_dir.join(path);
@@ -287,8 +344,6 @@ pub fn materialize(baseline: &Baseline, checkout: &Path, root: &Path) -> Result<
 		format!("[workspace]\nmembers = [\"{}\"]\nresolver = \"3\"\n", baseline.dir),
 	)
 	.context("writing the baseline's workspace")?;
-	std::fs::copy(checkout.join("rust-toolchain.toml"), root.join("rust-toolchain.toml"))
-		.context("copying rust-toolchain.toml")?;
 	Ok(crate_dir)
 }
 
