@@ -299,7 +299,9 @@ fn licenses_are_frozen_by_contents_and_unchanged_tags_need_no_rustdoc() {
 	use std::os::unix::fs::symlink;
 	#[cfg(windows)]
 	use std::os::windows::fs::symlink_file as symlink;
-	symlink("../../LICENSE-MIT", scratch.path().join("ffi/std/LICENSE-MIT")).unwrap();
+	// Windows stores the relative link target verbatim and only follows native separators.
+	let target = Path::new("..").join("..").join("LICENSE-MIT");
+	symlink(target, scratch.path().join("ffi/std/LICENSE-MIT")).unwrap();
 	scratch.commit("release");
 	scratch.git(&["tag", "rust2-std-v0.2.0"]);
 	check(&scratch.repo, "HEAD").unwrap();
