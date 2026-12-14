@@ -7,14 +7,14 @@
 # Usage: vango.sh [moq|rust2|rind|moq-pro|links]... (default: moq rust2)
 #        vango.sh --cold-pairs N [moq|rust2]... (alternate order at Cargo's dev opt-level)
 #
-# moq is corpus.toml's pin with its test packages; rust2 is this checkout's vango crates. Results land in
-# .tmp/vango-bench/<name>/report.md. It enters the build-bench shell itself.
+# moq is moq.toml's build_rev with corpus.toml's test packages. rust2 is this checkout's vango crates. Results land in
+# .tmp/vango-bench/<name>/report.md. It enters the build-experiments shell itself.
 set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
-if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
-    exec nix develop "$root#build-bench" --command "$bench/vango.sh" "$@"
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
+    exec nix develop "$root#build-experiments" --command "$bench/vango.sh" "$@"
 fi
 
 # shellcheck source=bench/build/vango-lib.sh
@@ -171,7 +171,7 @@ links_arm() {
     # The exit status goes to a file for the parity check, which fails on a crash. The script runs in sh.
     # shellcheck disable=SC2016
     measure "$arm test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$arm.status" "${vango[@]}" --no-fail-fast
-    "$bench/run.sh" edit "$src/$(moq_spec | jq -r .hub)"
+    "$bench/edit.sh" "$src/$(moq_spec | jq -r .hub)"
     measure "$arm test-edit" "${vango[@]}" --no-run
     jq -r '[.[].executable] | unique | length' "$src/target/vango/debug/vango-tests.json" >"$scratch/$arm.binaries"
     stop_daemons

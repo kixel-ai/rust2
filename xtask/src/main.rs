@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus};
 
+mod bench;
 mod cut;
 mod ffi;
 mod lite;
@@ -60,6 +61,7 @@ recipes:
   macros                    update the C macro list
   bench, bench-build, bench-run, bench-android, self-profile, caller-size, count  see bench/ffi
 
+bench build|ffi|generation|ts [args...]    run a benchmark suite
 mise --check|--fix: check or regenerate the Windows tools and refresh their lock on --fix
 cut [--dry-run] [SHA]: promote a main commit into release (default origin/main), or print the PR
 standin-web-package [OUT]: package the web facade for npm
@@ -106,6 +108,7 @@ enum Task<'a> {
 	Fix,
 	Mise(mise::Mode),
 	Cut(cut::Cut),
+	Bench(Vec<OsString>),
 	Check(&'a Project),
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
@@ -135,6 +138,9 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 			Err(Error::msg(format!("`{first}` takes no arguments, given {rest:?}")))
 		}
 	};
+	if first == "bench" {
+		return Ok(Task::Bench(rest));
+	}
 	if first == "mise" {
 		return match rest.as_slice() {
 			[arg] if arg == "--check" => Ok(Task::Mise(mise::Mode::Check)),
@@ -220,6 +226,7 @@ fn start() -> Result<()> {
 	let repo = Repo::new(root);
 	match task {
 		Task::Help => Ok(()),
+		Task::Bench(args) => bench::execute(&repo, args),
 		Task::Fix => fix(&repo),
 		Task::Mise(mode) => mise::execute(repo.root(), mode),
 		Task::Cut(cut) => cut.run(&repo),
@@ -237,7 +244,7 @@ fn start() -> Result<()> {
 /// The repository's formatters, then every project's fix.
 fn fix(repo: &Repo) -> Result<()> {
 	let root = repo.root();
-	let mut scripts = vec![root.join("nightly/ts/bench.sh")];
+	let mut scripts = Vec::new();
 	for dir in ["sh", "ffi/release"]
 		.map(|dir| root.join(dir))
 		.into_iter()

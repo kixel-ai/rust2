@@ -113,7 +113,7 @@ declare -A scope=(
     [py]="^(ffi/py/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
-    [xtask]='^(bench/ffi/count\.sh$|xtask/|step/|Cargo\.toml$)'
+    [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask in its own workspace.
     [driver]="^(nightly/driver/|xtask/|step/|$nightly)"
@@ -295,7 +295,7 @@ needs check_lint:nixfmt nixfmt '^(flake\.(nix|lock)|nix/[^/]+\.nix|bench/build/n
 # it evaluates nixpkgs and asks GitHub for quest's release tag.
 needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|nix/[^/]+\.nix|nix/windows-overrides\.toml|xtask/.*)$'
 check_lint() {
-    local scripts=(nightly/ts/bench.sh bench/*/*.sh ffi/release/*.sh sh/*.sh)
+    local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh)
     actionlint
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"

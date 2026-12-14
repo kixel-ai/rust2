@@ -9,19 +9,21 @@ die() {
 
 # The moq corpus entry from corpus.toml, as JSON.
 moq_spec() {
-    taplo get -f "$bench/corpus.toml" -o json | jq -c '.corpus[] | select(.name == "moq")'
+    taplo get -f "$bench/corpus.toml" -o json | jq -c --arg rev "$(taplo get -f "$bench/../../moq.toml" build_rev)" '.corpus[] | select(.name == "moq") | .rev = $rev'
 }
 
 # Usage: checkout_moq <spec> <dir>; clones the pinned revision, from the benchmark's cache when it has it.
 checkout_moq() {
-    local spec=$1 dir=$2 cache=/var/tmp/rust2-bench-$USER/src/moq rev
+    local spec=$1 dir=$2 cache=$bench/../../.work/moq/repo.git rev origin
     rev=$(jq -r .rev <<<"$spec")
-    if [[ -d $cache/.git ]] && git -C "$cache" cat-file -e "$rev^{commit}" 2>/dev/null; then
-        git clone -q --shared --no-checkout "$cache" "$dir"
+    if [[ -d $cache ]] && git -C "$cache" cat-file -e "$rev^{commit}" 2>/dev/null; then
+        origin=$cache
     else
-        git clone -q --no-checkout "$(jq -r .git <<<"$spec")" "$dir"
+        origin=$(jq -r .git <<<"$spec")
     fi
-    git -C "$dir" -c advice.detachedHead=false checkout -q "$rev"
+    git init -q "$dir"
+    git -C "$dir" fetch -q --no-tags --depth=1 "$origin" "$rev"
+    git -C "$dir" checkout -q --detach "$rev"
 }
 
 # rind's pin, public, so the run is reproducible anywhere.

@@ -2,7 +2,7 @@
 # Measure moq-relay's relink under one vango build: a cold `vango build -p moq-relay`, then three body
 # edits of moq-relay's main.rs, each rebuilding with every other action fresh, so the edits' CPU is the
 # bin crate's compile and its link. Run it once per vango to compare, from anywhere in the dev shell,
-# against a moq checkout at corpus.toml's pin with its crates fetched (`cargo fetch --locked`).
+# against a moq checkout at moq.toml's build_rev with its crates fetched (`cargo fetch --locked`).
 # Usage: vango-relink.sh MOQ-CHECKOUT VANGO LABEL. Builds a disposable snapshot of HEAD and prints
 # user+system CPU and wall seconds per step and what the binary loads.
 set -euo pipefail

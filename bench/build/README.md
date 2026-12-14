@@ -17,15 +17,15 @@ just bench --variant baseline --runs 1        # a quick smoke test
 just bench --corpus moq --variant baseline --variant mold
 ```
 
-The script enters the `build-bench` dev shell itself, which holds only what the benchmark runs: the stable toolchain, a pinned nightly, hyperfine, mold, wild, measureme, and the script's tools.
+The Rust runner enters the `build-bench` dev shell itself, which holds only what the benchmark runs: the stable toolchain, a pinned nightly, hyperfine, cargo-nextest, measureme and, on Linux, mold, wild and perf. Standalone compiler and Vango experiments use `build-experiments` for their additional trace tools.
 Results land in `target/bench/results/`, newest at `target/bench/results/latest/report.md`.
-Checkouts and builds live in `/var/tmp/rust2-bench-<user>/` with their own `CARGO_HOME`, since cargo reads every `.cargo/config.toml` above the directory it runs in and a user-level one (such as `build.incremental = false`) would change what is measured.
+Checkouts and builds live in a locked, private slot under `/var/tmp/rust2-bench-<uid>-<slot>/` with their own `CARGO_HOME`, since cargo reads every `.cargo/config.toml` above the directory it runs in and a user-level one (such as `build.incremental = false`) would change what is measured.
 The run also ignores the caller's `CARGO*`, `RUSTC*`, `RUSTDOC*`, `RUSTUP*`, and `RUSTFLAGS` variables, and `CI` and `TF_BUILD`, which make newer cargo skip incremental compilation.
 
 ## Corpus
 
 - **moq** builds `moq-relay`, which pulls in moq-net and the QUIC stack. Its crypto is on rind, which is pure Rust, so it compiles no C: the run fails if any crate in its build gains a `links` key or pulls in cc or cmake, while pure-Rust build scripts stay allowed.
-The corpus pins a git revision.
+The corpus uses [moq.toml](../../moq.toml)'s `build_rev`, independent of the FFI and Nix benchmarks.
 Bump a pin in its own change, since numbers on either side of it do not compare.
 
 ## Scenarios
@@ -374,7 +374,7 @@ Daemon CPU is the change in `ps` time over the launch, at 10 ms resolution, so i
 
 [vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome, keyed by its target, with [vango-parity.py](vango-parity.py), which fails the script when either run crashes, their exit statuses differ, either logs no tests, or any outcome differs. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
 
-Run `nix develop .#build-bench --command quest gate bench/build/vango-socket.test.sh target/debug` after building `vangod` to check both daemons and socket cleanup from a long checkout path.
+Run `nix develop .#build-experiments --command quest gate bench/build/vango-socket.test.sh target/debug` after building `vangod` to check both daemons and socket cleanup from a long checkout path.
 
 ```bash
 bench/build/vango.sh            # moq and rust2; reports in .tmp/vango-bench/<corpus>/report.md
@@ -429,15 +429,15 @@ On 2026-12-13 from 19:12 to 19:30 UTC, three rounds alternated main (`1268024d`)
 
 The median ratio fell from 1.072 on main to 0.947 with pipelining. The pipelined ratio was lower in rounds 1 and 3 and 0.009 higher in round 2. There was no consistent slowdown. Load climbed during main's third pair and fell during the pipelined pair, so these runs cannot establish the size of a speedup.
 
-To repeat, build separate release binaries for each revision (use separate Cargo target directories to avoid stale binaries). Run only the cold steps from `bench/build/vango.sh moq` in the build-bench shell. Use the same pinned checkout and package list throughout, a new empty target for each build and a fresh local daemon per pair. Run each `measure` through `quest gate` within one gated sequence. Omit Clippy, hub, warm builds and test execution. Instruction counters were unavailable.
+To repeat, build separate release binaries for each revision (use separate Cargo target directories to avoid stale binaries). Run only the cold steps from `bench/build/vango.sh moq` in the build-experiments shell. Use the same pinned checkout and package list throughout, a new empty target for each build and a fresh local daemon per pair. Run each `measure` through `quest gate` within one gated sequence. Omit Clippy, hub, warm builds and test execution. Instruction counters were unavailable.
 
 ### Cold test builds at the same optimization level
 
-Run `nix develop .#build-bench --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
+Run `nix develop .#build-experiments --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
 
 The private scratch directory holds Cargo’s `--timings` report as `cargo-<round>.html` for each pair and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
 
-On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-bench shell, set:
+On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-experiments shell, set:
 
 ```bash
 host=$(rustc -vV | sed -n 's/^host: //p')
@@ -622,7 +622,7 @@ MOQ_PRO_DIR=~/work/moq.pro bench/build/vango-opt.sh moq-pro  # a local checkout;
 VANGO_OPT_LEVELS="0 default" bench/build/vango-opt.sh moq
 ```
 
-The corpora: `moq` is corpus.toml's pin and its test packages; `rust2` is this checkout's vango and stable rust2-ffi crates; `rust2-ffi` is the exporter and its integration tests on the nightly workspace, which export fixtures and drive them from every language the host has; `rind` pins `kixel-ai/rind` at `70c73267` (its core, digest, AEAD, KEM, signature, and rustls crates); `moq-pro` is moq.pro's `rs/api` at `5990b97a`.
+The corpora: `moq` is moq.toml's build pin and its test packages; `rust2` is this checkout's vango and stable rust2-ffi crates; `rust2-ffi` is the exporter and its integration tests on the nightly workspace, which export fixtures and drive them from every language the host has; `rind` pins `kixel-ai/rind` at `70c73267` (its core, digest, AEAD, KEM, signature, and rustls crates); `moq-pro` is moq.pro's `rs/api` at `5990b97a`.
 
 Measured on 2026-12-13 on `fedora` (Ryzen 9 9950X, 32 CPUs, load 6 to 20), one run each, in billions of retired instructions against stock `dev` (level 0). `default` is vango's built-in `opt-level = 1`, run on this change's tree; it measured within 1% of the explicit level 1 on every corpus, though it leaves moq-pro's `moq` submodule crates, path dependencies, at 0:
 
@@ -869,13 +869,13 @@ The first debug sample counted 1352G including the daemon. The release control s
 
 One sample per cell on a hybrid Intel host, using the pinned nightly, corpus revision, test packages and marker below. Ubuntu denied user namespaces, so the builds ran as an unprivileged user on XFS in KVM. Host `perf stat --no-scale -I 250 -e instructions:uG` summed raw user instructions on both core types for the eight build vCPU threads between edit markers. Two other vCPUs ran the daemon separately. CPU seconds include the client and children. First-edit wall time rose from 65.6 to 84.5 s, with daemon work rising from 19G to 24G. The historical mbx runs used a different host.
 
-Build `vango` and `vangod` with `cargo build --release --locked -p vango -p vangod`, then run `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release vango` on Linux with unprivileged user namespaces, reflinks and instruction counters. This uses the same packages, marker and nightly as the shim measurement below. It checks that the launch table reports mounted tests, sets aside any local sessions from the second checkout’s restore and measures the first and subsequent edits separately. Compare the daemon’s change in local hits with the number of cached actions in each build log to distinguish seed restores from action hits.
+Build `vango` and `vangod` with `cargo build --release --locked -p vango -p vangod`, then run `nix develop .#build-experiments --command quest gate bench/build/vango-seed.sh target/release vango` on Linux with unprivileged user namespaces, reflinks and instruction counters. This uses the same packages, marker and nightly as the shim measurement below. It checks that the launch table reports mounted tests, sets aside any local sessions from the second checkout’s restore and measures the first and subsequent edits separately. Compare the daemon’s change in local hits with the number of cached actions in each build log to distinguish seed restores from action hits.
 
 ### Incremental seeds in vango-shim
 
 On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without a local session took **283G instructions** with 38 local seed hits. The next edit took 261G. The historical mbx first edit above took 1157G. These are separate runs, one sample per vango edit. The shim still pays to restore and republish the sessions on the first edit (49.0 s wall and 16.35 daemon CPU-s, against 17.7 s and 2.08 daemon CPU-s on the next edit). Cargo's CPU time omits detached compilers.
 
-Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
+Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-experiments --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
 
 ### Cross-host incremental seeds over Tailscale
 
@@ -895,7 +895,7 @@ The 14 ms clone is close to the earlier 17 ms reference. Matching local wall ran
 
 In the week ending 2026-12-14 03:00 UTC, the ARM builder's moq reflogs showed seven distinct local commits touching `rs/moq-net/src` against 81 first-parent changes there on main. Count unique hashes for ordinary `commit:` entries in `git log -g --all --format='%H %gs'` and compare `git log --first-parent origin/main`, both restricted to that path and window. This is a host activity proxy. Reflogs can expire and commits count neither uncommitted builds nor cache misses. Publishing every such change at this size would upload 5.37 GB and spend 34 CPU-s compressing per week for this library alone. Even seven empty-session hits would save only about 55 compile-and-stage CPU-s before publication and transport. Seven stale-session hits would save under four.
 
-To reproduce in the build-bench shell, use the [corpus](corpus.toml) moq pin and the build-bench nightly (rustc 1.101.0-nightly, 1a2c4797e) on Linux under `unshare -rm`. With wrappers unset, run `CARGO_INCREMENTAL=0 cargo rustc --locked -p moq-net --lib -- -Cincremental="$PWD/../seed" -Zincremental-info`. Move the resulting directory aside. Repeat with just `rs/moq-net/src` from the parent of [the last moq-net change](https://github.com/moq-dev/moq/commit/9bf34b20dd) (touch the crate root after restoring older files so Cargo recompiles), then restore the pin. Stream the compressed pinned directory to a temporary object over SSH, timing from peer readiness to write acknowledgement and then through the last returned byte. For each [marker edit](run.sh) of `rs/moq-net/src/lib.rs`, restore each seed into the same empty location with `cp -a --reflink=always` or `zstd -dc received.zst | tar --no-same-owner -xf -`. Touch the root before each build, time staging and `perf stat -e instructions:u` around the same Cargo command separately, and move the updated session away after each build.
+To reproduce in the build-experiments shell, use [moq.toml](../../moq.toml)'s `build_rev` and the pinned nightly (rustc 1.101.0-nightly, 1a2c4797e) on Linux under `unshare -rm`. With wrappers unset, run `CARGO_INCREMENTAL=0 cargo rustc --locked -p moq-net --lib -- -Cincremental="$PWD/../seed" -Zincremental-info`. Move the resulting directory aside. Repeat with just `rs/moq-net/src` from the parent of [the last moq-net change](https://github.com/moq-dev/moq/commit/9bf34b20dd) (touch the crate root after restoring older files so Cargo recompiles), then restore the pin. Stream the compressed pinned directory to a temporary object over SSH, timing from peer readiness to write acknowledgement and then through the last returned byte. For each [marker edit](edit.sh) of `rs/moq-net/src/lib.rs`, restore each seed into the same empty location with `cp -a --reflink=always` or `zstd -dc received.zst | tar --no-same-owner -xf -`. Touch the root before each build, time staging and `perf stat -e instructions:u` around the same Cargo command separately, and move the updated session away after each build.
 
 ## Cranelift for moq's CI
 

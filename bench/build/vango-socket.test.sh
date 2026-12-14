@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: vango-socket.test.sh <directory containing vangod>, in the build-bench shell.
+# Usage: vango-socket.test.sh <directory containing vangod>, in the build-experiments shell.
 set -euo pipefail
 release=$(realpath "${1:?pass the directory containing vangod}")
 bench=$(cd "$(dirname "$0")" && pwd)
