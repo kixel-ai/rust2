@@ -428,7 +428,14 @@ fn abort_profile_reaches_tests_only_under_cargos_switch() {
 	};
 	let build = libs(&units("build", false, Switch::Env, true));
 	let abort = libs(&units("test", false, Switch::Env, true));
-	assert!(abort.is_superset(&build));
+	// On Windows helper is both a normal and a dev dependency. Cargo unifies their features.
+	for lib in &build {
+		let mut expected = lib.clone();
+		if cfg!(windows) && lib.1 == "helper" && lib.4 == ["windows-only"] {
+			expected.4.insert(0, "testing".into());
+		}
+		assert!(abort.contains(&expected), "missing {expected:?} in {abort:#?}");
+	}
 	assert_eq!(libs(&units("test", false, Switch::Config, true)), abort);
 	// Unwinding tests link a second copy of each library their binaries also link.
 	let unwind = libs(&units("test", false, Switch::Off, true));
@@ -471,12 +478,11 @@ fn wildcard_override_skips_host_units() {
 			.replace("[build-dependencies]", &format!("[build-dependencies]\n{dep}")),
 	)
 	.unwrap();
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(&root)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(&root),
+	);
 	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut vango);
 	vango.args(["units", "-p", "app"]).current_dir(&root);

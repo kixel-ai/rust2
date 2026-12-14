@@ -12,9 +12,9 @@ decodable output.
 `kodecs-h264`'s Constrained Baseline encoder. Rejected: vendored `openh264`
 (C++ toolchain, outside Cisco's patent license), per-platform hardware
 encoders, and browser-only encoding. kodecs' 2026-12-10 plan to delete that
-encoder predates this decision, so
-[moq-dev/kodecs#239](https://github.com/moq-dev/kodecs/issues/239) asks kodecs
-to keep it.
+encoder predated this decision; kodecs keeps the encoder
+([moq-dev/kodecs#239](https://github.com/moq-dev/kodecs/issues/239), retention
+wait cleared 2026-12-13).
 
 - `EncoderConfig` holds the codec, the size, the frame rate and an optional bitrate.
 - `encode` takes a `Frame` and an explicit key-frame request.
@@ -42,9 +42,6 @@ failure.
 
 ## Waiting
 
-- moq-dev/kodecs: keep `kodecs-h264`'s encoder rather than deleting it
-  ([moq-dev/kodecs#239](https://github.com/moq-dev/kodecs/issues/239)); clear
-  once kodecs main no longer plans `quest/m1/drop-h264-encoder.md`.
 - moq-dev/kodecs: P frames with explicit key-frame requests
   ([moq-dev/kodecs#240](https://github.com/moq-dev/kodecs/issues/240)), since an
   I-frame-only encoder marks every chunk a key frame; clear once a released

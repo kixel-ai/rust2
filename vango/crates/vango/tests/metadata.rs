@@ -15,6 +15,7 @@ use std::{
 };
 
 use serde_json::Value;
+use sha2::Digest;
 
 /// A package as both tools describe it, minus what only one of them reports.
 #[derive(Debug, PartialEq)]
@@ -145,8 +146,9 @@ fn json(mut command: Command) -> Value {
 	serde_json::from_slice(&output.stdout).unwrap()
 }
 
-/// Compare both tools on the workspace `manifest` belongs to, reading from `cwd`.
-fn compare(cwd: &Path, manifest: Option<&Path>, offline: bool) {
+/// Compare both tools on the workspace `manifest` belongs to, reading from `cwd`, with `home` as
+/// `CARGO_HOME` when set.
+fn compare(cwd: &Path, manifest: Option<&Path>, offline: bool, home: Option<&Path>) {
 	let mut cargo = fixture::cargo();
 	cargo
 		.args(["metadata", "--locked", "--all-features", "--format-version", "1"])
@@ -157,6 +159,10 @@ fn compare(cwd: &Path, manifest: Option<&Path>, offline: bool) {
 	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut vango);
 	vango.arg("metadata").current_dir(cwd);
+	if let Some(home) = home {
+		cargo.env("CARGO_HOME", home);
+		vango.env("CARGO_HOME", home);
+	}
 	if let Some(manifest) = manifest {
 		cargo.arg("--manifest-path").arg(manifest);
 		vango.arg("--manifest-path").arg(manifest);
@@ -193,18 +199,17 @@ fn compare(cwd: &Path, manifest: Option<&Path>, offline: bool) {
 fn fixture_matches_cargo() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
-	compare(&root, None, true);
+	compare(&root, None, true, None);
 	// From a member below the root, `default-members` gives way to the member.
-	compare(&root.join("tools/gen"), None, true);
-	compare(&root, Some(&root.join("app/Cargo.toml")), true);
+	compare(&root.join("tools/gen"), None, true, None);
+	compare(&root, Some(&root.join("app/Cargo.toml")), true, None);
 	// The excluded workspace the fixture's path dependency belongs to.
-	let status = fixture::cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(root.join("outer"))
-		.status()
-		.unwrap();
-	assert!(status.success());
-	compare(&root.join("outer"), None, true);
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile", "--offline"])
+			.current_dir(root.join("outer")),
+	);
+	compare(&root.join("outer"), None, true, None);
 }
 
 /// This repository's root and `nightly` workspaces: crates.io packages, cross-workspace path
@@ -218,8 +223,8 @@ fn repository_workspaces_match_cargo() {
 		"{} is not the repository",
 		repo.display()
 	);
-	compare(repo, None, false);
-	compare(&repo.join("nightly"), None, false);
+	compare(repo, None, false, None);
+	compare(&repo.join("nightly"), None, false, None);
 }
 
 fn vango_error(root: &Path) -> String {
@@ -283,7 +288,7 @@ fn rejects_a_stale_or_unreadable_workspace() {
 			"dep/Cargo.toml",
 			"[dependencies]\n",
 			"[dependencies]\nalt = { version = \"1\", registry = \"mine\" }\n",
-			"dep/Cargo.toml:11:7: vango reads only crates.io packages, not alternate registries",
+			"dep/Cargo.toml:11:7: no `registries.mine.index` is configured",
 		),
 		(
 			"helper/Cargo.toml",
@@ -303,11 +308,18 @@ fn rejects_a_stale_or_unreadable_workspace() {
 		let root = fixture::write(dir.path());
 		rewrite(&root.join(file), from, to);
 		let error = vango_error(&root);
+		let expected = expected.replace('/', std::path::MAIN_SEPARATOR_STR);
 		assert!(
-			error.contains(expected),
+			error.contains(&expected),
 			"{file}: {to}\nexpected `{expected}` in:\n{error}"
 		);
 	}
+}
+
+fn registry_src(home: &Path) -> PathBuf {
+	home.join("registry")
+		.join("src")
+		.join("index.crates.io-1949cf8c6b5b557f")
 }
 
 #[test]
@@ -344,9 +356,7 @@ fn names_the_fetch_for_a_package_not_yet_unpacked() {
 	);
 
 	// Unpacked where Cargo would put it, the package reads, with Cargo's package id.
-	let unpacked = home
-		.path()
-		.join("registry/src/index.crates.io-1949cf8c6b5b557f/far-1.0.0");
+	let unpacked = registry_src(home.path()).join("far-1.0.0");
 	fs::create_dir_all(unpacked.join("src")).unwrap();
 	fs::write(
 		unpacked.join("Cargo.toml"),
@@ -375,10 +385,6 @@ fn names_the_fetch_for_a_package_not_yet_unpacked() {
 fn refuses_configuration_that_moves_package_sources() {
 	for (config, expected) in [
 		(
-			"[source.crates-io]\nreplace-with = \"vendored\"\n[source.vendored]\ndirectory = \"vendor\"\n",
-			"vango does not support source replacement",
-		),
-		(
 			"[registries.crates-io]\nprotocol = \"git\"\n",
 			"sparse protocol, not `git`",
 		),
@@ -404,7 +410,12 @@ fn reads_git_packages_from_their_checkout() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let home = tempfile::tempdir().unwrap();
-	let checkout = home.path().join("git/checkouts/uniffi-rs-4fd2ab83783d2143/35209f3");
+	let checkout = home
+		.path()
+		.join("git")
+		.join("checkouts")
+		.join("uniffi-rs-4fd2ab83783d2143")
+		.join("35209f3");
 	for (path, text) in [
 		(
 			"Cargo.toml",
@@ -461,12 +472,12 @@ fn reads_git_packages_from_their_checkout() {
 	let base = "git+https://github.com/kixelated/uniffi-rs?rev=35209f3";
 	assert_eq!(
 		manifests.get(format!("{base}#core-pkg@0.3.0").as_str()),
-		Some(&checkout.join("core/Cargo.toml").to_str().unwrap()),
+		Some(&checkout.join("core").join("Cargo.toml").to_str().unwrap()),
 		"{manifests:#?}"
 	);
 	assert_eq!(
 		manifests.get(format!("{base}#far@1.0.1").as_str()),
-		Some(&checkout.join("patched/Cargo.toml").to_str().unwrap()),
+		Some(&checkout.join("patched").join("Cargo.toml").to_str().unwrap()),
 		"{manifests:#?}"
 	);
 }
@@ -479,9 +490,7 @@ fn refuses_a_lock_that_predates_a_patch() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let home = tempfile::tempdir().unwrap();
-	let unpacked = home
-		.path()
-		.join("registry/src/index.crates.io-1949cf8c6b5b557f/far-1.0.0");
+	let unpacked = registry_src(home.path()).join("far-1.0.0");
 	let outside = tempfile::tempdir().unwrap();
 	let patched = outside.path().join("far");
 	for dir in [&unpacked, &patched] {
@@ -557,7 +566,7 @@ fn refuses_a_stale_patch_on_an_active_optional_dependency() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let home = tempfile::tempdir().unwrap();
-	let registry_src = home.path().join("registry/src/index.crates.io-1949cf8c6b5b557f");
+	let registry_src = registry_src(home.path());
 	let outside = tempfile::tempdir().unwrap();
 	let patched = outside.path().join("far");
 	let mid = "[package]\nname = \"mid\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[dependencies]\nfar = { version = \"1\", optional = true }\n";
@@ -653,9 +662,7 @@ fn keeps_the_locked_package_past_an_unused_patch() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let home = tempfile::tempdir().unwrap();
-	let unpacked = home
-		.path()
-		.join("registry/src/index.crates.io-1949cf8c6b5b557f/far-1.0.0");
+	let unpacked = registry_src(home.path()).join("far-1.0.0");
 	let outside = tempfile::tempdir().unwrap();
 	let patched = outside.path().join("far");
 	for (dir, version) in [(&unpacked, "1.0.0"), (&patched, "1.0.1")] {
@@ -716,4 +723,222 @@ fn ignores_replace_outside_the_root() {
 	fixture::scrub(&mut vango);
 	vango.arg("metadata").current_dir(&root);
 	json(vango);
+}
+
+/// Write a one-library package `name` at `version` into `dir`.
+fn package(dir: &Path, name: &str, version: &str) {
+	fs::create_dir_all(dir.join("src")).unwrap();
+	fs::write(
+		dir.join("Cargo.toml"),
+		format!("[package]\nname = \"{name}\"\nversion = \"{version}\"\nedition = \"2021\"\n"),
+	)
+	.unwrap();
+	fs::write(dir.join("src/lib.rs"), "").unwrap();
+}
+
+/// Every way Cargo moves a package's source, read where Cargo reads it, with Cargo's package ids:
+/// crates.io replaced by a local registry, an alternate registry replaced through a
+/// `replace-with` chain by a vendored directory, a vendored git dependency, and an alternate
+/// registry with a git index, which Cargo fetches into `CARGO_HOME` (over `file://`, so offline).
+#[test]
+fn replaced_sources_match_cargo() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(&dir.path().join("ws"));
+	let home = dir.path().join("home");
+	let url = |path: &Path| url::Url::from_file_path(path).unwrap();
+
+	// `far` 1.0.0 as a `.crate`, which both registries serve.
+	let crate_dir = dir.path().join("far");
+	package(&crate_dir, "far", "1.0.0");
+	fs::write(
+		crate_dir.join("Cargo.toml"),
+		"[package]\nname = \"far\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[workspace]\n",
+	)
+	.unwrap();
+	fixture::run(
+		fixture::cargo()
+			.args(["package", "--offline", "--no-verify", "--allow-dirty", "--quiet"])
+			.env("CARGO_HOME", &home)
+			.current_dir(&crate_dir),
+	);
+	let archive = fs::read(crate_dir.join("target/package/far-1.0.0.crate")).unwrap();
+	let digest: String = sha2::Sha256::digest(&archive)
+		.iter()
+		.map(|b| format!("{b:02x}"))
+		.collect();
+	let index_line = format!(
+		"{{\"name\":\"far\",\"vers\":\"1.0.0\",\"deps\":[],\"cksum\":\"{digest}\",\"features\":{{}},\"yanked\":false}}\n"
+	);
+
+	let local = dir.path().join("local");
+	fs::create_dir_all(local.join("index/3/f")).unwrap();
+	fs::write(local.join("index/3/f/far"), &index_line).unwrap();
+	fs::write(local.join("far-1.0.0.crate"), &archive).unwrap();
+
+	let index = dir.path().join("index");
+	let downloads = dir.path().join("dl");
+	fs::create_dir_all(index.join("3/f")).unwrap();
+	fs::create_dir_all(&downloads).unwrap();
+	fs::write(index.join("3/f/far"), &index_line).unwrap();
+	fs::write(
+		index.join("config.json"),
+		format!("{{\"dl\":\"{}/{{crate}}-{{version}}.crate\"}}", url(&downloads)),
+	)
+	.unwrap();
+	fs::write(downloads.join("far-1.0.0.crate"), &archive).unwrap();
+	for args in [
+		&["init", "--quiet"][..],
+		&["add", "--all"],
+		&[
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@t",
+			"commit",
+			"--quiet",
+			"-m",
+			"index",
+		],
+	] {
+		fixture::run(Command::new("git").args(args).current_dir(&index));
+	}
+
+	let vendor = dir.path().join("vendor");
+	package(&vendor.join("alt"), "alt", "2.0.0");
+	fs::write(
+		vendor.join("alt/.cargo-checksum.json"),
+		"{\"files\":{},\"package\":\"0123abcd\"}",
+	)
+	.unwrap();
+	package(&vendor.join("gitdep"), "gitdep", "0.3.0");
+	fs::write(
+		vendor.join("gitdep/.cargo-checksum.json"),
+		"{\"files\":{},\"package\":null}",
+	)
+	.unwrap();
+	// Hidden directories and directories without a manifest are not packages.
+	fs::create_dir_all(vendor.join(".hidden")).unwrap();
+	fs::write(vendor.join(".hidden/Cargo.toml"), "not toml").unwrap();
+	fs::create_dir_all(vendor.join("empty")).unwrap();
+
+	fs::create_dir_all(root.join(".cargo")).unwrap();
+	fs::write(
+		root.join(".cargo/config.toml"),
+		format!(
+			r#"[registries.mine]
+index = "https://example.invalid/index"
+
+[registries.filereg]
+index = "{index}"
+
+[source.crates-io]
+replace-with = "local"
+
+[source.local]
+local-registry = "../local"
+
+[source.mine-src]
+registry = "https://example.invalid/index"
+replace-with = "mirror"
+
+[source.mirror]
+registry = "sparse+https://mirror.invalid/index/"
+replace-with = "vendored"
+
+[source.gitdep-src]
+git = "https://example.invalid/gitdep"
+rev = "abc1234"
+replace-with = "vendored"
+
+[source.vendored]
+directory = "../vendor"
+"#,
+			index = url(&index)
+		),
+	)
+	.unwrap();
+	let helper = root.join("helper/Cargo.toml");
+	let mut manifest = fs::read_to_string(&helper).unwrap();
+	manifest += r#"
+[dependencies]
+far = "1"
+far-file = { package = "far", version = "1", registry = "filereg" }
+alt = { version = "2", registry = "mine" }
+"#;
+	fs::write(&helper, &manifest).unwrap();
+	let sys = root.join("sys/Cargo.toml");
+	let mut manifest = fs::read_to_string(&sys).unwrap();
+	manifest += "\n[dev-dependencies]\nalt-index = { package = \"alt\", version = \"2\", registry-index = \"https://example.invalid/index\" }\n";
+	fs::write(&sys, manifest).unwrap();
+	fixture::run(
+		fixture::cargo()
+			.args(["generate-lockfile"])
+			.env("CARGO_HOME", &home)
+			.current_dir(&root),
+	);
+
+	// A git source must be locked before it can be vendored, so lock it by hand.
+	rewrite(
+		&helper,
+		"far = \"1\"\n",
+		"far = \"1\"\ngitdep = { git = \"https://example.invalid/gitdep\", rev = \"abc1234\" }\n",
+	);
+	let lock = root.join("Cargo.lock");
+	rewrite(&lock, "crates.io-index)\",\n]", "crates.io-index)\",\n \"gitdep\",\n]");
+	rewrite(
+		&lock,
+		"[[package]]\nname = \"helper\"",
+		"[[package]]\nname = \"gitdep\"\nversion = \"0.3.0\"\nsource = \"git+https://example.invalid/gitdep?rev=abc1234#abc1234abc1234abc1234abc1234abc1234abc12\"\n\n[[package]]\nname = \"helper\"",
+	);
+	compare(&root, None, false, Some(&home));
+
+	// Cargo refuses a vendored package whose checksum the lock does not record, and so does vango.
+	fs::write(
+		vendor.join("alt/.cargo-checksum.json"),
+		"{\"files\":{},\"package\":\"ffff\"}",
+	)
+	.unwrap();
+	let error = vango_error_in(&root, &home);
+	assert!(
+		error.contains("alt v2.0.0 in") && error.contains("has checksum ffff, but `Cargo.lock` records 0123abcd"),
+		"{error}"
+	);
+	fs::write(
+		vendor.join("alt/.cargo-checksum.json"),
+		"{\"files\":{},\"package\":\"0123abcd\"}",
+	)
+	.unwrap();
+
+	// A replacement vango cannot read is refused when a package needs it.
+	let config = root.join(".cargo/config.toml");
+	let text = fs::read_to_string(&config).unwrap();
+	for (from, to, expected) in [
+		(
+			"local-registry = \"../local\"",
+			"git = \"https://example.invalid/fork\"",
+			"replaced by the git repository https://example.invalid/fork",
+		),
+		(
+			"replace-with = \"local\"",
+			"replace-with = \"nowhere\"",
+			"`replace-with = \"nowhere\"` names no `[source.nowhere]` or `[registries.nowhere]`",
+		),
+	] {
+		fs::write(&config, text.replacen(from, to, 1)).unwrap();
+		let error = vango_error_in(&root, &home);
+		assert!(error.contains(expected), "{to}\nexpected `{expected}` in:\n{error}");
+	}
+}
+
+fn vango_error_in(root: &Path, home: &Path) -> String {
+	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut vango);
+	let output = vango
+		.arg("metadata")
+		.env("CARGO_HOME", home)
+		.current_dir(root)
+		.output()
+		.unwrap();
+	assert!(!output.status.success(), "vango accepted {}", root.display());
+	String::from_utf8(output.stderr).unwrap()
 }

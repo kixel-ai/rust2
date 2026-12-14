@@ -4,7 +4,7 @@
 //! that dispatches on `VANGO_TEST_ID`.
 
 use std::{
-	collections::{BTreeMap, HashMap, HashSet},
+	collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 	env, fs,
 	path::{Path, PathBuf},
 	process::{Command, ExitCode, ExitStatus},
@@ -22,6 +22,7 @@ use object::{
 	},
 };
 use serde::{Deserialize, Serialize};
+use vango_cache::telemetry::Lookup;
 use vango_cache::{Digest, Hasher, InputSet};
 
 use crate::{
@@ -115,7 +116,7 @@ pub fn route(
 	layout: &Layout,
 	kind: CompileKind,
 	plan: &Plan,
-) -> Result<Option<(String, BTreeMap<String, String>)>> {
+) -> Result<Option<(PathBuf, BTreeMap<String, String>)>> {
 	let mode = match plan {
 		Plan::Rustc => return Ok(None),
 		Plan::Exec => EXEC,
@@ -129,10 +130,7 @@ pub fn route(
 	if let Plan::Exec = plan {
 		env.insert(LINKER.into(), utf8(program)?.to_owned());
 	}
-	Ok(Some((
-		format!("linker={}", utf8(&trampoline_path(layout, program))?),
-		env,
-	)))
+	Ok(Some((trampoline_path(layout, program), env)))
 }
 
 /// Place the trampoline of each Linux platform some unit links for in its layout: a link to this
@@ -160,7 +158,13 @@ fn install_one(path: &Path) -> Result<()> {
 	let _ = fs::remove_file(&staged);
 	#[cfg(unix)]
 	{
-		std::os::unix::fs::symlink(&exe, &staged)?;
+		// A nested build replaces the outer /vango mounts. Keep the trampoline
+		// reachable through the inner target even when this executable is hidden.
+		if exe.starts_with("/vango") {
+			fs::copy(&exe, &staged)?;
+		} else {
+			std::os::unix::fs::symlink(&exe, &staged)?;
+		}
 		fs::rename(&staged, path)?;
 		Ok(())
 	}
@@ -445,6 +449,11 @@ pub struct Launch {
 	#[serde(skip)]
 	pub unit: usize,
 	pub executable: PathBuf,
+	/// Whether launch requires the checkout and target mounts.
+	pub mounted: bool,
+	/// Guest roots and their consuming host directories for external launchers.
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub mounts: BTreeMap<&'static str, PathBuf>,
 	/// The `VANGO_TEST_ID` that selects this target in a unified binary.
 	pub test_id: Option<String>,
 	/// Why a captured target links alone, when it shares no binary.
@@ -455,7 +464,7 @@ pub struct Launch {
 	pub objects: Vec<String>,
 	/// Every crate this target links, by the digest of the unit that built it.
 	pub rlibs: Vec<String>,
-	/// Patches spliced into the executable since it linked. Nothing splices yet.
+	/// The digest of each patch spliced into the executable since it linked.
 	pub applied_patch_digests: Vec<String>,
 }
 
@@ -533,6 +542,16 @@ impl Object {
 	fn shim(&self) -> bool {
 		!self.main && !self.defines.is_empty() && self.defines.iter().all(|s| shim_symbol(s))
 	}
+}
+
+/// Whether an object is rustc's allocator shim.
+pub(crate) fn is_shim(path: &Path) -> Result<bool> {
+	Ok(Object::inspect(path)?.shim())
+}
+
+/// Whether an object defines `main`.
+pub(crate) fn defines_main(path: &Path) -> Result<bool> {
+	Ok(Object::inspect(path)?.main)
 }
 
 /// Sections the runtime or linker gathers from every object: constructors, and sections whose names
@@ -712,11 +731,16 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	let results: Vec<Result<Linked>> = std::thread::scope(|scope| {
 		let handles: Vec<_> = jobs
 			.iter()
-			.map(|(group, name)| {
+			.enumerate()
+			.map(|(index, (group, name))| {
 				let members = &members;
 				scope.spawn(move || {
 					let group: Vec<&Member> = group.iter().map(|i| &members[*i]).collect();
-					let (exe, origin) = link(context, built, &group, name.as_deref())?;
+					let mut action =
+						crate::explain::Action::link(session, index, group.iter().map(|m| m.unit).collect());
+					let linked = link(context, built, &group, name.as_deref(), &mut action);
+					context.record(action, linked.as_ref().map(|(_, origin)| *origin));
+					let (exe, origin) = linked?;
 					if session.verbose {
 						let file = exe.file_name().unwrap_or_default().display();
 						eprintln!("{:>9} linking {file}", origin.label());
@@ -787,11 +811,14 @@ fn launch(
 		})
 		.map(|dep| built[dep].digest.to_hex().to_string())
 		.collect();
+	let mounts = context.mounts_for(&graph.units[unit]);
 	Ok(Launch {
 		package: session.workspace.package(&graph.units[unit].package).name.to_string(),
 		target: graph.units[unit].target.name.clone(),
 		unit,
 		executable: exe.to_owned(),
+		mounted: mounts.is_some(),
+		mounts: mounts.into_iter().flat_map(|m| m.paths().iter().cloned()).collect(),
 		test_id,
 		isolated,
 		baseline_binary_digest: digest,
@@ -802,7 +829,7 @@ fn launch(
 }
 
 /// Every unit `unit` transitively depends on, in graph order.
-fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
+pub(crate) fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
 	let mut seen = vec![false; units.len()];
 	let mut stack = vec![unit];
 	while let Some(next) = stack.pop() {
@@ -827,7 +854,15 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 	let layout = context.layouts.get(context.session.graph.units[unit].kind);
 	let mut items = Vec::new();
 	let mut objects = Vec::new();
-	for arg in spec.args {
+	let mounts = context.mounts_for(&context.session.graph.units[unit]);
+	for mut arg in spec.args {
+		// A captured -L can name a workspace library outside the profile. Rebase
+		// it only on replay, so the stored spec travels with the checkout.
+		if let (Some(mounts), Arg::Literal(value)) = (mounts, &mut arg)
+			&& value.starts_with("/vango/")
+		{
+			*value = utf8(&mounts.host(PathBuf::from(&*value)))?.to_owned();
+		}
 		match arg {
 			Arg::Object(name) => {
 				objects.push(Object::inspect(&layout.deps.join(name))?);
@@ -838,8 +873,18 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 			flag => items.push(Item::Flag(flag)),
 		}
 	}
-	let mains = objects.iter().filter(|o| o.main).count();
-	let isolated = if mains != 1 {
+	Ok(Member {
+		unit,
+		stem,
+		items,
+		isolated: isolation(&objects),
+		objects,
+	})
+}
+
+/// Why a captured target's own objects keep it from sharing a binary, if they do.
+fn isolation(objects: &[Object]) -> Option<Isolation> {
+	if objects.iter().filter(|o| o.main).count() != 1 {
 		Some(Isolation::Entry)
 	} else if objects
 		.iter()
@@ -852,13 +897,30 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 		Some(Isolation::Section)
 	} else {
 		None
-	};
-	Ok(Member {
-		unit,
-		stem,
-		items,
-		objects,
-		isolated,
+	}
+}
+
+/// What of a captured target's own objects decides whether it shares a binary.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Sharing {
+	isolated: Option<Isolation>,
+	/// The global symbols they define that no crate's mangling makes their own, which another
+	/// target or crate in a group may also define.
+	exported: BTreeSet<String>,
+}
+
+pub(crate) fn sharing(paths: &[PathBuf]) -> Result<Sharing> {
+	let objects = paths.iter().map(|p| Object::inspect(p)).collect::<Result<Vec<_>>>()?;
+	let exported = objects
+		.iter()
+		.filter(|o| !o.shim())
+		.flat_map(|o| &o.defines)
+		.filter(|s| !s.starts_with("_R") && !s.starts_with("_ZN"))
+		.cloned()
+		.collect();
+	Ok(Sharing {
+		isolated: isolation(&objects),
+		exported,
 	})
 }
 
@@ -993,7 +1055,13 @@ struct Linked {
 }
 
 /// Link one group, or one target alone, reusing an earlier link with the same key.
-fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<&str>) -> Result<(PathBuf, Origin)> {
+fn link(
+	context: &Ctx,
+	built: &[Arc<Built>],
+	group: &[&Member],
+	unified: Option<&str>,
+	action: &mut crate::explain::Action,
+) -> Result<(PathBuf, Origin)> {
 	let session = context.session;
 	let kind = session.graph.units[group[0].unit].kind;
 	let layout = context.layouts.get(kind);
@@ -1019,16 +1087,33 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 			Ambient::Script
 		}
 	};
+	action.invocation.program = program.clone();
+	action.invocation.cwd = session.workspace.root.clone();
+	action.inputs = Some(InputSet::default());
+	action.invocation.linker = linker.digest;
+	action.invocation.args = group[0]
+		.items
+		.iter()
+		.filter_map(|item| match item {
+			Item::Flag(Arg::Literal(flag) | Arg::Profile(flag)) => Some(flag.clone()),
+			_ => None,
+		})
+		.collect();
 	for (name, value) in ambient(scope) {
 		field(&mut hasher, name.as_bytes());
 		field(&mut hasher, value.as_bytes());
+		action.invocation.ambient.insert(name, value);
 	}
 	field(&mut hasher, name.as_bytes());
 	for member in group {
 		field(&mut hasher, member.stem.as_bytes());
-		hasher.update(built[member.unit].digest.as_bytes());
-		for dep in closure(&session.graph.units, member.unit) {
-			hasher.update(built[dep].digest.as_bytes());
+		for unit in std::iter::once(member.unit).chain(closure(&session.graph.units, member.unit)) {
+			let digest = built[unit].digest;
+			action.invocation.dependencies.insert(
+				session.trace.units[unit].clone(),
+				crate::explain::Dependency { unit, digest },
+			);
+			hasher.update(digest.as_bytes());
 		}
 	}
 	let key = hasher.finalize();
@@ -1043,18 +1128,21 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
 		return Ok((exe, Origin::Fresh));
 	}
-	if let Some(restored) = context.cache.fetch(key, &inputs, deps)? {
-		ensure!(
-			restored.files == [exe.clone()],
-			"a cached link restored unexpected files"
-		);
-		let digest = files_digest(deps, &restored.files)?;
-		Stamp::write(&stamp, key, InputSet::default(), &restored.files, digest, Vec::new())?;
-		return Ok((exe, Origin::Cache));
-	}
+	let reason = match context.cache.fetch(key, &inputs, deps, action)? {
+		Lookup::Hit(restored) => {
+			ensure!(
+				restored.files == [exe.clone()],
+				"a cached link restored unexpected files"
+			);
+			let digest = files_digest(deps, &restored.files)?;
+			Stamp::write(&stamp, key, InputSet::default(), &restored.files, digest, Vec::new())?;
+			return Ok((exe, Origin::Cache(restored.source)));
+		}
+		Lookup::Miss(reason) => reason,
+	};
 
 	// As with compiles, only a local run waits for a job token.
-	let _token = context.jobserver.acquire().context("acquiring a jobserver token")?;
+	let _token = action.acquire(&context.jobserver)?;
 	let scratch = tempfile::tempdir_in(&layout.tmp)?;
 	let mut cpu = Duration::ZERO;
 	let mut objects: Vec<PathBuf> = Vec::new();
@@ -1065,6 +1153,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		let object = scratch.path().join("dispatch.o");
 		let finished = run(
 			context,
+			action,
 			Command::new(program)
 				.args(["-c", "-O2", "-fPIC", "-o"])
 				.arg(&object)
@@ -1140,20 +1229,20 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		args.push(flag.into());
 	}
 	let _ = fs::remove_file(&exe);
-	cpu += run(context, Command::new(program).args(&args))?;
+	cpu += run(context, action, Command::new(program).args(&args))?;
 	let files = vec![exe.clone()];
 	let digest = files_digest(deps, &files)?;
 	Stamp::write(&stamp, key, InputSet::default(), &files, digest, Vec::new())?;
 	if context.cache.enabled() {
 		context
 			.cache
-			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?)?;
+			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?);
 	}
-	Ok((exe, Origin::Ran(cpu)))
+	Ok((exe, Origin::Ran(cpu, reason)))
 }
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
-fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
+fn run(context: &Ctx, action: &mut crate::explain::Action, command: &mut Command) -> Result<Duration> {
 	command
 		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
 		.env("LC_ALL", "C");
@@ -1167,7 +1256,9 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 		cwd: context.session.workspace.root.clone(),
 		removed: &[],
 	};
-	let finished = crate::process::run(&invocation, &context.jobserver, |line| eprintln!("{line}"))?;
+	action.invocation.env.clone_from(&invocation.env);
+	let finished = crate::process::run(&invocation, &context.jobserver, None, |line| eprintln!("{line}"))?;
+	action.add_cpu(finished.cpu_time);
 	if !finished.status.success() {
 		bail!(
 			"linking failed with {}: {} {}",
@@ -1179,7 +1270,7 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 	Ok(finished.cpu_time)
 }
 
-fn entry(stem: &str) -> String {
+pub(crate) fn entry(stem: &str) -> String {
 	format!("__vango_entry_{}", stem.replace('-', "_"))
 }
 
@@ -1204,7 +1295,7 @@ fn dispatcher(group: &[&Member]) -> String {
 }
 
 /// Copy an object, renaming its `main` so another `main` can dispatch to it.
-fn rename_main(from: &Path, to: &Path, name: &str) -> Result<()> {
+pub(crate) fn rename_main(from: &Path, to: &Path, name: &str) -> Result<()> {
 	let mut data = fs::read(from)?;
 	match object::FileKind::parse(&*data)? {
 		object::FileKind::Elf64 => patch_main::<object::elf::FileHeader64<object::Endianness>>(&mut data, name),

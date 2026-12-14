@@ -1140,6 +1140,13 @@ func outputs() {
 	run { "chunked \(try await chunked { Bytes([255, 0]) })" }
 	run { "spanned \(try await spanned { RangeU32(start: 3, end: 7) })" }
 	run { "gauged \(try await gauged { NeedleF32(level: 3.25) })" }
+	print("packet \(callPacket { Packet(seq: 1, payload: Bytes([97, 98])) })")
+	let some = callBatch { seq in
+		PacketBatch(packet: Packet(seq: seq, payload: Bytes([97, 98])), parts: ["a", "bc"], tail: try FixedArray3([1, 2, 3]))
+	}
+	let none = callBatch { _ in nil }
+	let failed = callBatch { _ in throw StringError(error: "oops") }
+	print("batch \(some) \(none) \(failed)")
 }
 
 /// What `within` makes of Swift futures, each line as `fixtures/api/examples/payloads.rs`

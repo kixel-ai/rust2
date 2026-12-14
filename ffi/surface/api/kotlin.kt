@@ -47,6 +47,11 @@ data class Packet(@get:kotlin.jvm.JvmName("getSeq") val seq: kotlin.UInt, val pa
 	fun advance(): api.Packet
 	companion object {}
 }
+data class PacketBatch(val packet: api.Packet, val parts: kotlin.collections.List<rust2.std.Str>, @get:kotlin.jvm.JvmName("getTail") val tail: kotlin.UShortArray) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	companion object {}
+}
 data class Hasher(@get:kotlin.jvm.JvmName("getSeed") val seed: kotlin.UByte) {
 	companion object {}
 }
@@ -2026,6 +2031,9 @@ fun watch(gauge: api.Gauge, watch: (api.Gauge) -> kotlin.ULong): kotlin.ULong
 fun byteFields(full: kotlin.Boolean): api.ByteFields
 @kotlin.jvm.JvmName("checkFields-kotlin") fun checkFields(value: api.ByteFields, borrowed: api.ByteFields, batch: kotlin.collections.List<api.ByteFields>, slice: kotlin.collections.List<api.ByteFields>): rust2.std.USize
 @kotlin.jvm.JvmName("readField-kotlin") fun readField(read: (rust2.std.Bytes, rust2.std.Option<rust2.std.Bytes>?) -> rust2.std.USize): rust2.std.USize
+@kotlin.jvm.JvmName("callPacket-kotlin") fun callPacket(make: () -> api.Packet): rust2.std.USize
+fun callParcel(make: () -> api.Parcel): kotlin.ULong
+@kotlin.jvm.JvmName("callBatch-kotlin") fun callBatch(make: (kotlin.UInt) -> api.PacketBatch?): rust2.std.USize
 @kotlin.jvm.JvmName("returnPacket-kotlin") suspend fun returnPacket(make: suspend () -> api.Packet): rust2.std.USize
 fun nextPacket(packet: api.Packet): api.Packet
 @kotlin.jvm.Throws(StringException::class) fun fingerprint(hex: rust2.std.Str): ArrayU8x4

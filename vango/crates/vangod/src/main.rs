@@ -64,6 +64,8 @@ enum Command {
 	/// uploaded, as before an ephemeral runner ends. Prints upload counts as JSON, and fails if any upload
 	/// failed.
 	Flush,
+	/// Print cumulative host counters as JSON without scanning inventory.
+	Counters,
 	/// Report local and remote hits and saved compile CPU time.
 	Stats {
 		/// Print machine-readable counters.
@@ -177,6 +179,10 @@ async fn run(cli: Cli) -> Result<()> {
 			if uploads.failed > 0 {
 				return Err(Error::Refused(format!("{} uploads failed", uploads.failed)));
 			}
+			Ok(())
+		}
+		Command::Counters => {
+			println!("{}", serde_json::to_string(&client.counters().await?)?);
 			Ok(())
 		}
 		Command::Stats { json } => {

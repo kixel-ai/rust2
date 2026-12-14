@@ -199,9 +199,10 @@ same array. A caller passes one as `rs.sliceFrom(array)` and reads one it gets a
 `rs.sliceItems(slice)`, the array itself where the slice is all of it. A `[T; N]` stays a
 JS array, and a `&[T; N]` or `&mut [T; N]` is an `rs.Slice` of its elements where they
 are, as a `&[u8; N]` is an `rs.ByteSlice`, so `first_chunk_mut`, `split_first_chunk_mut`,
-`try_from` of a slice of `N`, a subslice pattern, and `array::from_mut` lend part of the
+`try_from` of a slice of `N` into a `&[T; N]`, a subslice pattern, and `array::from_mut` lend part of the
 same array, and a whole write
-through one writes each element in place. A slice of arrays, a `&[[T; N]]`,
+through one writes each element in place. `try_from` of a slice into a `[T; N]` copies its
+elements into an array of its own. A slice of arrays, a `&[[T; N]]`,
 `&mut [[T; N]]`, `&[[T; N]; M]`, or `Box<[[T; N]]>`, is an `rs.ArraySlice` of the slice each
 array is, `rs.ArraySlice<rs.Slice<T>>`, `rs.ArraySlice<rs.ByteSlice>` for bytes, and
 `rs.ArraySlice` of `rs.ArraySlice` for arrays of arrays: its element `i` is the slice of array `i`, read and written
@@ -1316,7 +1317,10 @@ translation or its runtime a new number of times by V8's own block coverage, and
 beside the wasm32 build as the differential test does.
 
 Run fixture tests through `just ts test` so the recipe prepares the native differential
-modules before nextest starts. Cargo builds the default workspace packages together.
+modules before nextest starts. For `flate`, preparation also builds rust2-ffi, exports
+the facade and builds its release WASM binding. The interop gate runs just this fixture
+with `just ts test --test fixtures -- --exact flate`. The ts-only gate excludes the test
+and its FFI build. Cargo builds the default workspace packages together.
 Separate manifests, profile flags and feature selections get their own invocations.
 Each test reads its own copy, so the native build and its Cargo lock wait stay outside
 the timeout. The nightly encoder and fuzz runs prepare just their own module. General

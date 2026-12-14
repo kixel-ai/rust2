@@ -5,7 +5,8 @@
 // intrinsics, as its CLI gives them. `rs.ts` re-exports all of it.
 
 import { ByteSlice, ByteVec, byteSliceFrom, Err, Ok, type Result, Slice, Vec } from "../rs.ts";
-import { type char, type f32, type i8, type i16, type i32, intFromBig, intToBig, type isize, type Limbs, type u8, type u16, type u32, type usize } from "./int.ts";
+import { f64FromBits, f64ToBits } from "./float.ts";
+import { type char, type f32, type i8, type i16, type i32, intFromBig, intToBig, type isize, type Limbs, type u8, type u16, type u32, u64Or, type usize } from "./int.ts";
 import { String as RsString, stringFrom } from "./str.ts";
 import { type Future, Pending, type Waker, type WakerVTable, wakerVTable } from "./task.ts";
 
@@ -106,9 +107,16 @@ export function jsToIsize(v: unknown): isize {
 	return +(v as number) | 0;
 }
 
-/** `f64`, through the ABI's `ToNumber`, which throws on a BigInt or a Symbol. */
-export function jsToF64(v: unknown): number {
+/** `ToNumber`, as the glue writes a double into memory, throwing on a BigInt or a Symbol. */
+export function jsToNumber(v: unknown): number {
 	return +(v as number);
+}
+
+/** A scalar `f64`: WebAssembly's ToWebAssemblyValue requires an arithmetic NaN. */
+export function jsToF64(v: unknown): number {
+	const x = jsToNumber(v);
+	// V8 sets the quiet bit and keeps the sign and the rest of the payload.
+	return Number.isNaN(x) ? f64FromBits(u64Or(f64ToBits(x), 2 ** 51)) : x;
 }
 
 export function jsToF32(v: unknown): f32 {

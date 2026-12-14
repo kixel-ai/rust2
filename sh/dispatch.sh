@@ -4,7 +4,8 @@
 # --all runs every module, and --only=MODULE,... the named ones, as sh/coverage.py runs
 # one module at a time. --paths takes the changed paths on stdin, one per line, each a
 # modification or, led by `A` or `D` and a tab, an addition or deletion, as sh/coverage.py
-# asks of one path. --query prints the selected modules instead.
+# asks of one path. --query prints the selected modules instead, interop beside ts though a run
+# folds it into ts's suite.
 # A step, lane, or test the host can't run, as its `needs` declares, is refused rather than run:
 # the run's last lines name each with its reason, and a run whose only shortfall is refusals
 # exits 3, which no failure does. `refused LANE` prints the tests LANE's recipe leaves out here,
@@ -26,16 +27,25 @@ if [[ "$action" != refused && ($# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (
 fi
 
 host=$(uname -sm)
-# Why this host can't run what NEED names, if it can't: a command on PATH, host=<uname -sm>, or
-# env=<NAME>, a variable the dev shell sets to a path it fetched.
+unset userns
+# Set reason in the caller so all three vango tests share one probe. Only a permission
+# denial prints a reason. A missing interpreter or any other probe error fails dispatch.
 refusal() {
-    if [[ "$1" == host=* ]]; then
-        [[ "$host" == "${1#host=}" ]] || echo "runs only on ${1#host=}, not $host"
+    reason=''
+    if [[ "$1" == userns ]]; then
+        if [[ "$host" == Linux* ]]; then
+            if [[ -z "${userns+set}" ]]; then
+                userns=$(python3 -I "${BASH_SOURCE[0]%/*}/userns.py")
+            fi
+            reason=$userns
+        fi
+    elif [[ "$1" == host=* ]]; then
+        [[ "$host" == "${1#host=}" ]] || reason="runs only on ${1#host=}, not $host"
     elif [[ "$1" == env=* ]]; then
         local name=${1#env=}
-        [[ -n "${!name:-}" ]] || echo "needs \$$name, which is not set"
+        [[ -n "${!name:-}" ]] || reason="needs \$$name, which is not set"
     elif ! command -v "$1" >/dev/null; then
-        echo "needs $1, which is not on PATH"
+        reason="needs $1, which is not on PATH"
     fi
 }
 
@@ -45,7 +55,7 @@ if [[ "$action" == refused ]]; then
     while read -r line; do
         eval "set -- ${line#needs }"
         [[ "$1" == "$base:"* ]] || continue
-        reason=$(refusal "$2")
+        refusal "$2"
         [[ -z "$reason" ]] || printf '%s\t%s\n' "${1#"$base:"}" "$reason"
     done < <(grep '^needs ' "${BASH_SOURCE[0]}")
     exit
@@ -65,9 +75,10 @@ python=python3
 # stable rustc, which the drivers' tests build glue with too.
 stable='Cargo\.(toml|lock)$|\.config/nextest\.toml$'
 # The nightly workspace's own files, which every module on it reads, and the stable workspace's
-# manifest, which cargo reads to place rust2-step, rust2-ir, and rust2-c, the path dependencies it
-# shares.
+# manifest, which cargo reads to place the stable crates the drivers build by path.
 nightly='Cargo\.toml$|nightly/(Cargo\.(toml|lock)|rust-toolchain\.toml|\.config/nextest\.toml)$'
+# Every C ABI backend builds rust2-c over rust2-ir, embedding the std ABI and package versions.
+c_abi='ffi/(c/|ir/|std/(lib\.rs|Cargo\.toml)$|release/std\.json$|\.?(clippy|rustfmt)\.toml$)'
 # The impact map: a module runs when a changed path matches its pattern. An
 # empty pattern runs on every diff.
 declare -A scope=(
@@ -76,45 +87,49 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|(nightly/)?Cargo\.toml)$'
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
     # `std.hpp`, `runtime/std.py`, `types.kt`, `module.modulemap`, `go/std/`), whose versions it
     # checks, and the configs cargo, clippy, rustfmt, and git look for in rust2-std's directories
     # above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(release/|pack/|std/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|c/runtime/|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(release/|pack/|std/|runtime/(std|types\.kt$|go/std)|(c|cpp|swift|go)/runtime/|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
     # an edit anywhere in xtask selects each: cargo reads every source of the one crate.
     [release]="^(release/|xtask/|$stable)"
     # The build cache and daemon, on the stable workspace.
-    [vango]="^(vango/|xtask/|$stable)"
+    [vango]="^(sh/userns\.py$|vango/|xtask/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
-    # rust2-c, the C ABI every binding shares, over rust2-ir, on the stable workspace, which
-    # rust2-ffi builds by path besides. It embeds rust2-std's manifest, ABI, and std.json.
-    [c]="^(ffi/(c/|ir/|std/(lib\.rs|Cargo\.toml)$|release/std\.json$|\.?(clippy|rustfmt)\.toml$)|$stable)"
+    [c]="^($c_abi|$stable)"
+    [cpp]="^(ffi/cpp/|$c_abi|$stable)"
+    [swift]="^(ffi/swift/|$c_abi|$stable)"
+    [go]="^(ffi/go/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
-    # xtask's own lint and unit tests, on the stable workspace.
-    [xtask]="^(xtask/|$stable)"
-    # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
-    # front end. The driver's recipes build xtask, on the stable workspace's lockfile.
-    [driver]="^(nightly/driver/|xtask/|Cargo\.lock$|$nightly)"
+    # Cargo probes the invocation directory's manifest even with --manifest-path.
+    [xtask]='^(xtask/|Cargo\.toml$)'
+    # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
+    # front end. All four build xtask in its own workspace.
+    [driver]="^(nightly/driver/|xtask/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
-    [ffi]="^(LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
-    # ts's tests take their steps from rust2-step, as ffi's do, and build zlib-rs's WASM module with
-    # rust2-ffi, rust2-c, and its std.
-    [ts]="^(nightly/(ts|driver|extract)/|ffi/(Cargo\.toml$|c/|ir/|src/|runtime/|std/|release/std\.json$)|step/|$nightly)"
+    [ffi]="^(xtask/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
+    # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
+    # interop's, so an ffi edit leaves the rest of ts's suite out.
+    [ts]="^(xtask/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
+    # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
+    # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
+    [interop]="^(xtask/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c step xtask driver ffi ts)
-# Each workspace's modules, which a load of the workspace, to build any one member, reaches. The
-# driver's lanes build xtask, a member of the stable workspace, before their nightly commands.
-stable_modules=' package release vango ir c step xtask driver '
-nightly_modules=' driver ffi ts '
+modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi interop ts)
+# Each workspace's modules, which a load of the workspace, to build any one member, reaches.
+stable_modules=' package release vango ir c cpp swift go step '
+nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
@@ -197,7 +212,7 @@ else
         # Cargo loads every member of a workspace to build any one: it reads each member's
         # manifest and looks for its targets and README, so a manifest's diff, or one of those
         # files added or removed, reaches every module on it. The nightly workspace loads the
-        # stable crates it depends on by path the same way, rust2-ir, rust2-c, and rust2-step, but not
+        # stable crates it depends on by path the same way, including the C ABI backends, but not
         # rust2-std. Members include the path dependencies cargo adds unlisted, so every crate
         # under a workspace's directories counts but one in a standalone workspace, whose own
         # manifest has `[workspace]`, such as a fixture with its own lockfile. The main.rs at a
@@ -216,14 +231,14 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|ir|pack|std)|release|step|vango|xtask)')
+        stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi and ts build the driver front end, without rust2-lite beside it.
+        # ffi, interop, and ts build the driver front end, without rust2-lite beside it.
         front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
-            if [[ "$module" == ffi || "$module" == ts ]]; then
+            if [[ "$module" == ffi || "$module" == interop || "$module" == ts ]]; then
                 ours=$front
             fi
             if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
@@ -240,12 +255,23 @@ if [[ -n "$query" ]]; then
     exit
 fi
 
+# interop's test is one of ts's own, so ts runs it within its suite whenever both are selected,
+# rather than in a second build after it.
+ts_flate=''
+if [[ " ${selected[*]} " == *" interop "* && " ${selected[*]} " == *" ts "* ]]; then
+    ts_flate=1
+    kept=()
+    for module in "${selected[@]}"; do [[ "$module" == interop ]] || kept+=("$module"); done
+    selected=("${kept[@]}")
+fi
+
 # What a step, lane, or test needs that a host may lack, declared beside it as `needs ITEM NEED
 # [PATHS]`. ITEM is a lane (test_<module>[_<lane>]) or a phase's function (check_<module>), or
 # a step within one as FUNCTION:STEP, which the function runs only if `runs ITEM`. A lane's
 # recipe asks `refused LANE` for the steps it leaves out, each a test's nextest name, which reads
 # each `needs` line as text, so each stays one line of literal words. NEED is a command on PATH,
-# such as nix, host=<uname -sm>, or env=<NAME>, a variable naming a fetched path. PATHS, a pattern of changed paths, runs a step only when one
+# such as nix, host=<uname -sm>, env=<NAME>, a variable naming a fetched path, or userns, a Linux
+# test's unprivileged user and mount namespaces. PATHS, a pattern of changed paths, runs a step only when one
 # matches, and always under --all and --only.
 declare -A need=() paths=() refused=()
 declared=()
@@ -266,7 +292,7 @@ needs check_lint:nixfmt nixfmt '^(flake\.(nix|lock)|bench/build/nix\.nix)$'
 # it evaluates nixpkgs and asks GitHub for quest's release tag.
 needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|sh/check-mise\.py)$'
 check_lint() {
-    local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh)
+    local scripts=(nightly/ts/bench.sh bench/*/*.sh ffi/release/*.sh sh/*.sh)
     actionlint
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"
@@ -278,6 +304,8 @@ check_lint() {
     cargo sort --workspace --check --no-format
     cargo shear nightly
     cargo sort --workspace --check --no-format nightly
+    cargo shear xtask
+    cargo sort --workspace --check --no-format xtask
 }
 check_quest() { quest check; }
 # rust2-std, on the stable workspace, with every feature an export's glue may build it with, and
@@ -287,22 +315,24 @@ check_package() {
     cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
     cargo check --locked --target i686-unknown-linux-gnu -p rust2-std
     cargo fmt --check -p rust2-std
-    stable_check rust2-pack
+    stable_check -p rust2-pack
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
 check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
-# rust2-ir, rust2-c, and rust2-step, which the drivers build by path, on the stable workspace, so they stay
-# free of the compiler's internals.
+# Check the drivers' path dependencies on stable so they stay free of the compiler's internals.
 stable_check() {
-    if [[ "$action" != ci ]]; then cargo clippy --locked -p "$1" --all-targets -- -D warnings; fi
-    cargo fmt --check -p "$1"
+    if [[ "$action" != ci ]]; then cargo clippy --locked "$@" --all-targets -- -D warnings; fi
+    cargo fmt --check "$@"
 }
-check_ir() { stable_check rust2-ir; }
-check_c() { stable_check rust2-c; }
-check_step() { stable_check rust2-step; }
-check_xtask() { stable_check xtask; }
+check_ir() { stable_check -p rust2-ir; }
+check_c() { stable_check -p rust2-c; }
+check_cpp() { stable_check -p rust2-cpp; }
+check_swift() { stable_check -p rust2-swift; }
+check_go() { stable_check -p rust2-go; }
+check_step() { stable_check -p rust2-step; }
+check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -313,13 +343,17 @@ test_sh() {
     "$python" -I sh/check-mise.test.py
     "$python" -I sh/frozen.test.py
     "$python" -I sh/promotion.test.py
+    "$python" -I bench/build/vango-parity.test.py
 }
 # A stable workspace's package's tests, enforcing clippy from the same compile.
 stable_test() { CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo nextest run --locked "$@"; }
 test_ir() { stable_test -p rust2-ir; }
 test_c() { stable_test -p rust2-c; }
+test_cpp() { stable_test -p rust2-cpp; }
+test_swift() { stable_test -p rust2-swift; }
+test_go() { stable_test -p rust2-go; }
 test_step() { stable_test -p rust2-step; }
-test_xtask() { stable_test -p xtask; }
+test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.
     cargo nextest run --locked -p rust2-std --all-features --no-tests=pass
@@ -344,6 +378,10 @@ test_package_std() {
     "${pack[@]}" web --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
+# vango's canonical mounts enter an unprivileged user namespace.
+needs test_vango:trace::test::mounted_reads_and_directory_descriptors_name_the_host userns
+needs test_vango:compile::test::artifact_notices_translate_before_eof_even_across_reads userns
+needs test_vango:incremental_seeds_survive_edits_and_keep_runtime_paths userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }
@@ -352,11 +390,10 @@ test_driver() { just driver test; }
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
 # tests' nightly/target/tmp, so they run beside the tests. Both build rust2-ffi into nightly/target/debug with
 # `cargo build --bin`, the tests from their fixtures, one unit, so neither relinks the binary
-# the other runs. One invocation, so the export both read runs once: moq-c's checkout comes
-# first.
+# the other runs. One invocation, so the export both read runs once.
 test_ffi_exports() {
     "$python" -I ffi/surface/test_surface.py
-    just ffi moq-c '' surface --check
+    just ffi moq-c --check-surface
 }
 # Windows has no pinned Swift: swift.org ships its toolchain only as an installer, which mise's
 # swift backend can't unpack there (`todo!("install from exe")`), and these need swiftc.
@@ -369,10 +406,15 @@ needs test_ffi:corpus::runtime_names_swift swiftc
 # The android.jar the Kotlin binding compiles against, which mise.windows.toml lacks.
 needs test_ffi:api_kotlin_android_classes env=ANDROID_JAR
 test_ffi() { just ffi test; }
+# ts's one test that builds rust2-ffi, which interop runs alone, building only its test binary and,
+# through ts's recipe, only its native fixture. ts's suite leaves it out unless interop is selected
+# too, so `--only=ts` skips it: run `--only=interop,ts` for all of ts.
+flate="binary(fixtures) & test(=flate)"
+test_interop() { just ts test --test fixtures -- --exact flate; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq
-    just ts test
+    if [[ -n "$ts_flate" ]]; then just ts test; else RUST2_TS_SKIP_FLATE=1 just ts test -E "not ($flate)"; fi
 }
 
 # Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are
@@ -455,7 +497,7 @@ for item in "${declared[@]}"; do
     [[ " ${phases[*]} " == *" $phase "* ]] || continue
     for module in "${selected[@]}"; do
         if [[ "$fn" == "${phase}_$module" || "$fn" == "${phase}_${module}_"* ]] && wanted "$item"; then
-            reason=$(refusal "${need[$item]}")
+            refusal "${need[$item]}"
             [[ -z "$reason" ]] || refused[$item]=$reason
         fi
     done
