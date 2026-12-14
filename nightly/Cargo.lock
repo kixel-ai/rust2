@@ -1394,11 +1394,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust2-zlib"
-version = "0.1.0"
+name = "rust2-vm"
+version = "0.0.0"
 dependencies = [
- "wasm-bindgen",
- "zlib-rs",
+ "rust2-driver",
+ "serde_json",
 ]
 
 [[package]]
@@ -1422,6 +1422,14 @@ dependencies = [
  "serde_with",
  "syn 3.0.10",
  "tempfile",
+]
+
+[[package]]
+name = "rust2-zlib"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+ "zlib-rs",
 ]
 
 [[package]]
