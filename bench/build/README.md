@@ -312,7 +312,7 @@ Measured on 2026-12-13 on a shared 32-CPU host, 5 runs each, in billions of reti
 - Every spliced run compiles moq-net alone, incrementally, and splices one object into moq-relay: 47 functions redirected and 7.4 MB appended to a 929 MB executable. In one run timed line by line, moq-net's compile ended 3.4 s in, the splice took 0.5 s, and the build ended at 3.9 s. A no-op build takes 0.6 to 0.9 s, and the run reaches the edit 30 to 40 ms after it starts, as in [Edit to run](#edit-to-run).
 - The rebuild arm reruns moq-net, the 8 crates depending on it, and moq-relay's link. Wall times overlap because other agents loaded the host; instructions and CPU are the signal.
 - rustc reuses an incremental compile's code only when the next one writes its outputs to the same place, given the `--remap-path-prefix` vango passes: with the splice compiling into a fresh scratch directory each time, moq-net recompiled whole on every edit, 20 to 24 CPU-s, slower than the rebuild. So vango compiles a splice where the unit's outputs are, with those moved aside meanwhile.
-- A build after a splice, with no new edit, splices again, about 4 s here, since the unit's stamp stays at its baseline.
+- Before splice reuse, a build with no new edit repeated the splice in about 4 s here. Vango now keeps the patch while its inputs and executable match.
 
 ## macOS first launch
 

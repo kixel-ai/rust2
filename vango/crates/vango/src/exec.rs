@@ -68,6 +68,8 @@ pub enum Origin {
 	/// Compiled on its own to splice into what links it, spending this much CPU time, while its
 	/// dependents see it as it last built.
 	Spliced(std::time::Duration),
+	/// An earlier splice still supplies this edit without running rustc.
+	Kept,
 }
 
 impl Origin {
@@ -79,7 +81,7 @@ impl Origin {
 			Origin::Cache(_) => "Cached",
 			Origin::Ran(..) => "Ran",
 			Origin::Deferred => "Deferred",
-			Origin::Spliced(_) => "Spliced",
+			Origin::Spliced(_) | Origin::Kept => "Spliced",
 		}
 	}
 }
@@ -169,7 +171,7 @@ impl Ctx<'_> {
 			action.cpu(cpu);
 		}
 		let outcome = match result {
-			Ok(Origin::Fresh) => Outcome::Bypassed,
+			Ok(Origin::Fresh | Origin::Kept) => Outcome::Bypassed,
 			Ok(Origin::Metadata | Origin::Deferred) => return,
 			Ok(Origin::Cache(source)) => Outcome::Hit(source),
 			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(Some(reason)),
@@ -245,7 +247,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	} else {
 		None
 	};
-	let context = Ctx {
+	let mut context = Ctx {
 		mounts,
 		summary,
 		session,
@@ -260,21 +262,24 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	// A splice that fails leaves its edited units stale, so building again without splicing
 	// rebuilds them and everything that depends on them.
 	let scheduled = (|| -> Result<_> {
+		let mut reuse = true;
 		loop {
-			splice::restore(&context)?;
+			splice::restore(&mut context, reuse)?;
+			reuse = false;
 			let built = schedule(&context)?;
 			let (mut tests, links) = link::tests(&context, &built)?;
 			match splice::apply(&context, &built, &mut tests) {
-				Ok(()) => break Ok((built, tests, links)),
+				Ok(splice::Applied::Done) => break Ok((built, tests, links)),
+				Ok(splice::Applied::Retry) => (),
 				Err(error) => {
 					eprintln!("vango: rebuilding in full: {error:#}");
 					context.splicer.disable();
-					// The rerun accounts for every action again.
-					session.trace.reset();
-					if let Some(summary) = context.summary {
-						*summary.lock().expect("summary lock poisoned") = Summary::default();
-					}
 				}
+			}
+			// The rerun accounts for every action again.
+			session.trace.reset();
+			if let Some(summary) = context.summary {
+				*summary.lock().expect("summary lock poisoned") = Summary::default();
 			}
 		}
 	})()
@@ -299,6 +304,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		.fold((0, 0, std::time::Duration::ZERO), |(n, s, cpu), o| match o {
 			Origin::Ran(time, _) => (n + 1, s, cpu + *time),
 			Origin::Spliced(time) => (n, s + 1, cpu + *time),
+			Origin::Kept => (n, s + 1, cpu),
 			_ => (n, s, cpu),
 		});
 	let spliced_note = if spliced > 0 {
@@ -619,7 +625,7 @@ fn compile(
 		Ok(())
 	};
 
-	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, out_dir)? {
+	if let Some(fresh) = Stamp::fresh(context, &stamp, key, &inputs, out_dir)? {
 		action.inputs = Some(fresh.inputs.clone());
 		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
 		let warned = replay(&fresh.output, mounts)?;
@@ -894,7 +900,8 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = layout.stamp(&context.metas[index]);
 
-	let (stdout, directives, digest, origin) = if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+	let fresh = Stamp::fresh(context, &stamp, key, &inputs, &out_dir)?;
+	let (stdout, directives, digest, origin) = if let Some(fresh) = fresh {
 		action.inputs = Some(fresh.inputs.clone());
 		let directives = parse_script(&fresh.output)?;
 		(fresh.output, directives, fresh.digest, Origin::Fresh)
@@ -1011,7 +1018,7 @@ impl Stamp {
 	}
 
 	/// The stamp when its key and inputs still match and its files are unchanged.
-	pub fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
+	pub fn fresh(context: &Ctx, path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
 		let Ok(bytes) = fs::read(path) else {
 			return Ok(None);
 		};
@@ -1021,7 +1028,7 @@ impl Stamp {
 		if stamp.invocation != invocation || !inputs.matches(&stamp.inputs)? {
 			return Ok(None);
 		}
-		match files_digest(root, &stamp.files) {
+		match digest_with(root, &stamp.files, |file| context.splicer.baseline(file)) {
 			Ok(digest) if digest == stamp.digest => Ok(Some(stamp)),
 			_ => Ok(None),
 		}
@@ -1084,6 +1091,10 @@ pub(crate) fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>
 }
 
 pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
+	digest_with(root, files, cache::file_digest)
+}
+
+fn digest_with(root: &Path, files: &[PathBuf], digest: impl Fn(&Path) -> std::io::Result<Digest>) -> Result<Digest> {
 	let mut hasher = Hasher::new();
 	for file in files {
 		field(&mut hasher, file.strip_prefix(root)?.as_os_str().as_encoded_bytes());
@@ -1092,7 +1103,7 @@ pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 			field(&mut hasher, fs::read_link(file)?.as_os_str().as_encoded_bytes());
 		} else {
 			hasher.update(b"file");
-			hasher.update(cache::file_digest(file)?.as_bytes());
+			hasher.update(digest(file)?.as_bytes());
 		}
 	}
 	Ok(hasher.finalize())
@@ -1216,7 +1227,7 @@ pub(crate) fn render(line: &str, mounts: Option<&Mounts>) -> Option<PathBuf> {
 	None
 }
 
-fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {
+pub(crate) fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {
 	for line in String::from_utf8_lossy(diagnostics).lines() {
 		render(line, mounts);
 	}
