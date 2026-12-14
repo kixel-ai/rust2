@@ -676,6 +676,11 @@ static ANNOUNCE: extern "C" fn() = announce;
 fn abort_tests_run_like_cargo_and_reuse_the_build() {
 	let reused = |bootstrap: &str| {
 		let harness = Harness::test_workspace();
+		// Link one ordinary rlib into an integration test without rebuilding the app's
+		// build scripts, binary and unrelated dependencies for each panic strategy.
+		let tests = harness.root.join("dep/tests");
+		fs::create_dir(&tests).unwrap();
+		fs::write(tests.join("reuse.rs"), "#[test] fn reuse() { assert!(!dep::speed()); }").unwrap();
 		let vango = |args: &[&str]| {
 			let output = harness
 				.command(args)
@@ -687,13 +692,13 @@ fn abort_tests_run_like_cargo_and_reuse_the_build() {
 			assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 			output
 		};
-		vango(&["build", "-p", "app"]);
-		let test = vango(&["test", "-p", "app"]);
+		vango(&["build", "-p", "dep"]);
+		let test = vango(&["test", "-p", "dep"]);
 		let macros = vango(&["test", "-p", "macros"]);
 		assert!(String::from_utf8_lossy(&macros.stdout).contains("test expands ... ok"));
 		let mut cargo = fixture::cargo();
 		cargo
-			.args(["test", "--locked", "-p", "app"])
+			.args(["test", "--locked", "-p", "dep"])
 			.env("CARGO_PROFILE_DEV_PANIC", "abort")
 			.env("RUSTC_BOOTSTRAP", "1")
 			.current_dir(&harness.root);
