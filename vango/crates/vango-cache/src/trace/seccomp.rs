@@ -24,7 +24,7 @@ use rustix::{
 	net::{AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SocketFlags, SocketType},
 };
 
-use super::{Reads, absent};
+use super::{Mutation, Observed, Reads, absent, missing_entry, plain_entry};
 use crate::Mounts;
 
 #[cfg(target_arch = "x86_64")]
@@ -81,6 +81,10 @@ enum Effect {
 	Open(Arg, Flags),
 	/// Reads the path or its metadata, or runs it.
 	Read(Arg),
+	ReadLink(Arg),
+	Unlink(Arg),
+	/// Observes the link itself, unconditionally or with AT_SYMLINK_NOFOLLOW.
+	LinkInfo(Arg, Option<usize>),
 	/// Lists the directory open on the descriptor in this argument.
 	List(usize),
 	/// Creates, removes, or truncates the path.
@@ -106,16 +110,16 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_stat, Effect::Read(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_lstat, Effect::Read(cwd(0))),
-	(libc::SYS_newfstatat, Effect::Read(at(0, 1))),
-	(libc::SYS_statx, Effect::Read(at(0, 1))),
+	(libc::SYS_lstat, Effect::LinkInfo(cwd(0), None)),
+	(libc::SYS_newfstatat, Effect::LinkInfo(at(0, 1), Some(3))),
+	(libc::SYS_statx, Effect::LinkInfo(at(0, 1), Some(2))),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_access, Effect::Read(cwd(0))),
 	(libc::SYS_faccessat, Effect::Read(at(0, 1))),
 	(libc::SYS_faccessat2, Effect::Read(at(0, 1))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_readlink, Effect::Read(cwd(0))),
-	(libc::SYS_readlinkat, Effect::Read(at(0, 1))),
+	(libc::SYS_readlink, Effect::ReadLink(cwd(0))),
+	(libc::SYS_readlinkat, Effect::ReadLink(at(0, 1))),
 	(libc::SYS_execve, Effect::Read(cwd(0))),
 	(libc::SYS_execveat, Effect::Read(at(0, 1))),
 	#[cfg(target_arch = "x86_64")]
@@ -127,8 +131,8 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_rmdir, Effect::Write(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_unlink, Effect::Write(cwd(0))),
-	(libc::SYS_unlinkat, Effect::Write(at(0, 1))),
+	(libc::SYS_unlink, Effect::Unlink(cwd(0))),
+	(libc::SYS_unlinkat, Effect::Unlink(at(0, 1))),
 	(libc::SYS_truncate, Effect::Write(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_rename, Effect::Rename(cwd(0), cwd(1))),
@@ -200,7 +204,7 @@ impl Trace {
 		if !(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0) {
 			return Err(io::Error::other("a child could not install a seccomp listener"));
 		}
-		if !reads.read.contains(Path::new("/")) {
+		if !reads.read.contains_key(Path::new("/")) {
 			return Err(io::Error::other("the supervisor did not see a traced syscall"));
 		}
 		Ok(())
@@ -409,10 +413,14 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 			}
 			// SAFETY: `RECV` succeeded, so it initialized the notification.
 			let notification = unsafe { notification.assume_init() };
-			let found = record(&notification, mounts.as_ref()).unwrap_or_else(|reason| {
-				untraceable.get_or_insert(reason);
-				Vec::new()
-			});
+			let found: Vec<_> = record(&notification, mounts.as_ref())
+				.unwrap_or_else(|reason| {
+					untraceable.get_or_insert(reason);
+					Vec::new()
+				})
+				.into_iter()
+				.filter_map(|(slot, path)| slot.observe(&path, &reads).map(|change| (change, path)))
+				.collect();
 			let response = libc::seccomp_notif_resp {
 				id: notification.id,
 				val: 0,
@@ -423,13 +431,32 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 			if unsafe { libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SEND, &response) } == 0 {
 				// `SEND` succeeds only while the process is still stopped in this syscall, so what `record`
 				// read was this process's, not one that reused its id.
-				for (slot, path) in found {
-					match slot {
-						Slot::Read => reads.read.insert(path),
-						Slot::Listed => reads.listed.insert(path),
-						Slot::Written => reads.written.insert(path),
-						Slot::Created => reads.created.insert(path),
-					};
+				for (change, path) in found {
+					if matches!(change, Change::Probe(_)) {
+						reads.probes.insert(path.clone());
+					}
+					match change {
+						Change::Read(observed) | Change::Probe(observed) => {
+							reads
+								.read
+								.entry(path)
+								.and_modify(|prior| {
+									if *prior != observed {
+										*prior = Observed::Unsupported;
+									}
+								})
+								.or_insert(observed);
+						}
+						Change::Listed => {
+							reads.listed.insert(path);
+						}
+						Change::Created => {
+							reads.created.insert(path);
+						}
+						Change::Write(mutation) => {
+							reads.written.insert(path, mutation);
+						}
+					}
 				}
 			} else {
 				let error = io::Error::last_os_error();
@@ -518,10 +545,24 @@ fn record(notification: &libc::seccomp_notif, mounts: Option<&Mounts>) -> Result
 				let reads = flags & libc::O_ACCMODE != libc::O_WRONLY
 					&& flags & libc::O_TRUNC == 0
 					&& (flags & (libc::O_ACCMODE | libc::O_CREAT) == libc::O_RDONLY || fs::metadata(&path).is_ok());
-				found.push((if reads { Slot::Read } else { Slot::Written }, path));
+				let exclusive = libc::O_CREAT | libc::O_EXCL;
+				let slot = if flags & exclusive == exclusive && missing_entry(&path) {
+					Slot::Exclusive
+				} else if reads {
+					Slot::Read
+				} else {
+					Slot::OpenWrite
+				};
+				found.push((slot, path));
 			}
 		}
+		Effect::ReadLink(arg) => found.extend(named(arg)?.map(|path| (Slot::ReadLink, path))),
+		Effect::Unlink(arg) => found.extend(named(arg)?.map(|path| (Slot::Unlink, path))),
 		Effect::Read(arg) => found.extend(named(arg)?.map(|path| (Slot::Read, path))),
+		Effect::LinkInfo(arg, flags) => {
+			let link = flags.is_none_or(|index| data.args[index] as i32 & libc::AT_SYMLINK_NOFOLLOW != 0);
+			found.extend(named(arg)?.map(|path| (if link { Slot::LinkInfo } else { Slot::Read }, path)));
+		}
 		Effect::Write(arg) => found.extend(named(arg)?.map(|path| (Slot::Written, path))),
 		Effect::MakeDir(arg) => {
 			if let Some(path) = named(arg)? {
@@ -552,8 +593,53 @@ fn record(notification: &libc::seccomp_notif, mounts: Option<&Mounts>) -> Result
 	Ok(found)
 }
 
+// Sample while the syscall is still stopped. Only commit observations once SEND validates its id.
+enum Change {
+	Read(Observed),
+	Probe(Observed),
+	Write(Mutation),
+	Listed,
+	Created,
+}
+
+impl Slot {
+	fn observe(self, path: &Path, reads: &Reads) -> Option<Change> {
+		if reads.written.get(path) == Some(&Mutation::Temporary)
+			&& fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+		{
+			match self {
+				Self::Read | Self::ReadLink | Self::LinkInfo | Self::OpenWrite => return None,
+				Self::Unlink => return Some(Change::Write(Mutation::Removed)),
+				_ => {}
+			}
+		}
+		Some(match self {
+			Self::Read => Change::Read(Observed::at(path)),
+			Self::ReadLink if plain_entry(path) => Change::Probe(Observed::at(path)),
+			Self::LinkInfo if missing_entry(path) => Change::Probe(Observed::Absent),
+			Self::ReadLink | Self::LinkInfo => Change::Read(Observed::Unsupported),
+			Self::Listed => Change::Listed,
+			Self::Created => Change::Created,
+			// Only an exclusive create on a missing entry establishes ownership.
+			Self::Exclusive
+				if !reads.written.contains_key(path)
+					&& Observed::at(path) == Observed::Absent
+					&& missing_entry(path) =>
+			{
+				Change::Write(Mutation::Temporary)
+			}
+			Self::Exclusive | Self::OpenWrite | Self::Written | Self::Unlink => Change::Write(Mutation::External),
+		})
+	}
+}
+
 enum Slot {
+	ReadLink,
+	Exclusive,
+	OpenWrite,
+	Unlink,
 	Read,
+	LinkInfo,
 	Listed,
 	Written,
 	Created,

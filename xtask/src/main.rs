@@ -228,7 +228,7 @@ fn fix(repo: &Repo) -> Result<()> {
 		.command(Toolchain::Stable, "nixfmt")?
 		.args(["flake.nix", "bench/build/nix.nix"]))?;
 	// Each workspace's manifests, every member's at once.
-	for workspace in [None, Some("nightly")] {
+	for workspace in [None, Some("nightly"), Some("xtask")] {
 		run(repo.cargo(Toolchain::Stable)?.args(["shear", "--fix"]).args(workspace))?;
 		run(repo
 			.cargo(Toolchain::Stable)?
@@ -254,9 +254,10 @@ fn fix(repo: &Repo) -> Result<()> {
 		"rust2-pack",
 		"-p",
 		"rust2-step",
-		"-p",
-		"xtask",
 	]))?;
+	run(repo
+		.cargo(Toolchain::Stable)?
+		.args(["fmt", "--manifest-path", "xtask/Cargo.toml"]))?;
 	PROJECTS.iter().try_for_each(|project| project.fix(repo))
 }
 
