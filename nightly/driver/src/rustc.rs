@@ -88,15 +88,27 @@ impl Invocation {
 	pub fn run(
 		self,
 		tool: &str,
+		args: Vec<String>,
+		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
+	) -> ExitCode {
+		self.run_with_cache(tool, args, None, job)
+	}
+
+	/// As [`Self::run`], with callbacks for cached crates too. Their metadata
+	/// may need driver-specific attributes even when no analysis runs.
+	pub fn run_with_cache(
+		self,
+		tool: &str,
 		mut args: Vec<String>,
+		cached: Option<Job>,
 		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
 	) -> ExitCode {
 		let early = init();
 		let (compiler, exe) = match self {
-			Self::Direct => return compile(&args, None),
+			Self::Direct => return compile(&args, cached),
 			Self::Reentered => {
 				args.remove(1);
-				return compile(&args, None);
+				return compile(&args, cached);
 			}
 			Self::Workspace { compiler, exe } => (compiler, exe),
 			Self::Wrapper => {
@@ -128,7 +140,7 @@ impl Invocation {
 				Err(err) => early.early_fatal(format!("{tool}: running {}: {err}", Path::new(&cache).display())),
 			};
 		}
-		compile(&args, selected)
+		compile(&args, selected.or(cached))
 	}
 }
 

@@ -37,6 +37,7 @@ let
             pkgs.lib.fileset.unions [
               ../ffi/fixtures
               ../nightly/ts/fixtures
+              ../nightly/driver/pure/tests/fixture
             ]
           );
     };
@@ -64,6 +65,8 @@ let
       fi
     done
   '';
+  # The host target serves rust2-pure.
+  host = pkgs.stdenv.hostPlatform.rust.rustcTarget;
   # std checked once per toolchain for the TypeScript driver's target, with the
   # profile translation reads its MIR at, as the RUST2_SYSROOT rust2-ts takes instead of
   # the one its launcher builds into the user's cache, and for the web binding's, whose
@@ -78,13 +81,13 @@ let
       printf '[package]\nname = "sysroot"\nversion = "0.0.0"\nedition = "2024"\n' > Cargo.toml
       touch src/lib.rs
       # The crates and profile nightly/driver/launch/src/sysroot.rs builds the user cache's with.
-      cargo check --offline --target wasm32-unknown-unknown --target wasm32-wasip1 -Zbuild-std=core,alloc,std,panic_abort \
+      cargo check --offline --target ${host} --target wasm32-unknown-unknown --target wasm32-wasip1 -Zbuild-std=core,alloc,std,panic_abort \
         --config "source.crates-io.replace-with = 'vendored'" \
         --config "source.vendored.directory = '${tsToolchain}/lib/rustlib/src/rust/library/vendor'" \
         --config ${../nightly/driver/launch/src/profile.toml}
     '';
     installPhase = ''
-      for target in wasm32-unknown-unknown wasm32-wasip1; do
+      for target in ${host} wasm32-unknown-unknown wasm32-wasip1; do
         lib=$out/lib/rustlib/$target/lib
         mkdir -p $lib
         find target/$target -name 'lib*.rmeta' ! -name 'libsysroot-*' -exec cp -t $lib {} +
@@ -128,23 +131,24 @@ let
         # The tests need node, tsc, and wasm builds: `just ts test` runs them.
         doCheck = false;
       };
-  # rust-lite's compile-CPU linter, on the same nightly, run by cargo as rustc.
-  rust2-lite =
+  # Cargo wrappers on the drivers' nightly.
+  driver =
+    name:
     (pkgs.makeRustPlatform {
       cargo = tsToolchain;
       rustc = tsToolchain;
     }).buildRustPackage
       {
-        pname = "rust2-lite";
+        pname = "rust2-${name}";
         version = "0.0.0";
         src = nightlySrc [ ../nightly/driver ];
         postPatch = workspaceStubs;
         cargoRoot = "nightly";
-        buildAndTestSubdir = "nightly/driver/lite";
+        buildAndTestSubdir = "nightly/driver/${name}";
         cargoLock.lockFile = ../nightly/Cargo.lock;
         cargoBuildFlags = [
           "--package"
-          "rust2-lite"
+          "rust2-${name}"
         ];
         RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
         nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -153,7 +157,8 @@ let
         # such as mbx's, caches the dependencies, or else with its own nightly's; build
         # scripts run its nightly's rustc as `$RUSTC`, unless the caller names another.
         postInstall = ''
-          wrapProgram $out/bin/rust2-lite \
+          wrapProgram $out/bin/rust2-${name} \
+            ${pkgs.lib.optionalString (name == "pure") "--set-default RUST2_SYSROOT ${rust2-ts-std}"} \
             --suffix PATH : ${tsToolchain}/bin \
             --set-default RUSTC ${tsToolchain}/bin/rustc
         '';
@@ -290,7 +295,8 @@ in
   packages = {
     quest = quest-cli;
     ts = rust2-ts;
-    lite = rust2-lite;
+    lite = driver "lite";
+    pure = driver "pure";
     ffi = rust2-ffi;
     release = rust2-release;
     # Built only when a recipe running on it asks: it compiles from source.

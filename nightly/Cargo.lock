@@ -1146,6 +1146,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-pure"
+version = "0.0.0"
+dependencies = [
+ "rust2-driver",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-py"
 version = "0.0.0"
 dependencies = [

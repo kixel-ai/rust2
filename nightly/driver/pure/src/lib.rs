@@ -1,0 +1,204 @@
+//! Cargo wrapper for checking the effects reachable from Rust APIs.
+#![feature(rustc_private)]
+
+extern crate rustc_ast;
+extern crate rustc_attr_ir;
+extern crate rustc_data_structures;
+extern crate rustc_driver;
+extern crate rustc_hir;
+extern crate rustc_infer;
+extern crate rustc_interface;
+extern crate rustc_middle;
+extern crate rustc_mir_transform;
+extern crate rustc_session;
+extern crate rustc_span;
+extern crate rustc_trait_selection;
+
+mod audit;
+mod roots;
+mod verify;
+
+use rust2_driver::{cargo, launch::sysroot, reach, rustc::Invocation};
+use rustc_driver::{Callbacks, Compilation};
+use rustc_interface::interface::{Compiler, Config};
+use rustc_middle::ty::TyCtxt;
+use rustc_session::config::host_tuple;
+use rustc_span::Symbol;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::process::ExitCode;
+
+const TOOL: &str = "rust2-pure";
+const KEY: &str = "RUST2_PURE";
+const USAGE: &str =
+	"usage: rust2-pure [--deny-impure | --annotated-only] [--verbose] [--manifest-path PATH] [-- CARGO_ARGS...]
+Check public library APIs and binary entry points (default), or only rust_pure::pure roots.
+Cargo selects packages as for cargo check, defaulting to --workspace.";
+
+/// Run Cargo, or check one crate when Cargo invokes the wrapper.
+pub fn main() -> ExitCode {
+	let args: Vec<_> = std::env::args().collect();
+	if let Some(invocation) = Invocation::detect(&args) {
+		return invocation.run_with_cache(TOOL, args, Some(Box::new(audit::Encode)), |args, added| {
+			let key = std::env::var(KEY).map_err(|e| e.to_string())?;
+			let dir = sysroot::given(host_tuple())?.ok_or("missing MIR sysroot")?;
+			if args[1..] == ["-vV"] {
+				println!("rust2-pure-sysroot: {}", dir.display());
+			}
+			// Explicit --target separates build scripts and proc macros from target units,
+			// even though they have the same triple.
+			if !args.windows(2).any(|w| w[0] == "--target" && w[1] == host_tuple()) {
+				return Ok(None);
+			}
+			added.extend(["--sysroot".into(), sysroot::argument(dir)?]);
+			added.extend(
+				[
+					"-Zalways-encode-mir",
+					"-Zinline-mir=no",
+					"--cfg=rust_pure",
+					"--check-cfg=cfg(rust_pure)",
+					"-Zcrate-attr=feature(register_tool)",
+					"-Zcrate-attr=register_tool(rust_pure)",
+				]
+				.map(String::from),
+			);
+			let primary = std::env::var_os("CARGO_PRIMARY_PACKAGE").is_some() && !args.iter().any(|a| a == "--test");
+			// Workspace dependencies can be selected as roots on a subsequent
+			// run. Only third-party units never need selection in dep-info.
+			if !primary && args.windows(2).any(|w| w[0] == "--cap-lints" && w[1] == "allow") {
+				return Ok(None);
+			}
+			Ok(Some(Box::new(Check { key, primary })))
+		});
+	}
+	match run(&args[1..]) {
+		Ok(()) => ExitCode::SUCCESS,
+		Err(err) => {
+			eprintln!("{TOOL}: {err}");
+			ExitCode::FAILURE
+		}
+	}
+}
+
+fn run(mut args: &[String]) -> Result<(), String> {
+	let mut manifest = None;
+	let mut mode = None;
+	let mut verbose = false;
+	while let [arg, rest @ ..] = args {
+		args = rest;
+		match arg.as_str() {
+			"--deny-impure" | "--annotated-only" if mode.is_none() => mode = Some(arg.as_str()),
+			"--verbose" | "-v" => verbose = true,
+			"--manifest-path" if manifest.is_none() => {
+				let [path, rest @ ..] = args else {
+					return Err(USAGE.into());
+				};
+				manifest = Some(std::path::Path::new(path));
+				args = rest;
+			}
+			"--" => break,
+			"--help" | "-h" => {
+				println!("{USAGE}");
+				return Ok(());
+			}
+			_ => return Err(format!("unexpected argument {arg}\n{USAGE}")),
+		}
+	}
+	if args.iter().any(|a| a == "--target" || a.starts_with("--target=")) {
+		return Err(format!("rust2-pure only checks the host target ({})", host_tuple()));
+	}
+	let annotated = mode == Some("--annotated-only");
+	let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+	let mut hash = DefaultHasher::new();
+	(manifest, args, std::fs::read(&exe).map_err(|e| e.to_string())?).hash(&mut hash);
+	let mut cmd = cargo::command();
+	cargo::Wrap::All.apply(&mut cmd, &exe);
+	cmd.env(
+		KEY,
+		format!("{}:{}:{:x}", mode.unwrap_or("--deny-impure"), verbose, hash.finish()),
+	)
+	.env(sysroot::VAR, sysroot::resolve(TOOL, host_tuple())?)
+	.args([
+		"check",
+		"--message-format=json",
+		"--target",
+		host_tuple(),
+		"--target-dir",
+	])
+	.arg(cargo::target_dir(TOOL, manifest)?);
+	if let Some(path) = manifest {
+		cmd.arg("--manifest-path").arg(path);
+	}
+	if !args.iter().any(|a| {
+		matches!(a.as_str(), "--workspace" | "--all" | "--package")
+			|| a.starts_with("-p")
+			|| a.starts_with("--package=")
+	}) {
+		cmd.arg("--workspace");
+	}
+	let output = cmd
+		.args(args)
+		.stderr(std::process::Stdio::inherit())
+		.output()
+		.map_err(|e| e.to_string())?;
+	// Cargo replays rustc diagnostics on a cache hit, including the selection notes.
+	let mut found = false;
+	let mut inspected = false;
+	for line in output.stdout.split(|&b| b == b'\n').filter(|line| !line.is_empty()) {
+		let msg: serde_json::Value = serde_json::from_slice(line).map_err(|e| format!("reading Cargo output: {e}"))?;
+		if msg["reason"] == "compiler-message" {
+			let diag = &msg["message"];
+			if diag["message"] == "rust2-pure: checked roots" {
+				found = true;
+			} else if diag["message"] == "rust2-pure: empty crate" {
+				inspected = true;
+			} else if let Some(rendered) = diag["rendered"].as_str() {
+				eprint!("{rendered}");
+			}
+		}
+	}
+	if !output.status.success() {
+		return Err(format!("cargo check failed ({})", output.status));
+	}
+	if !found && !inspected {
+		return Err("Cargo checked no library or binary in the selection".into());
+	}
+	if annotated && !found {
+		return Err("no annotated root in the selection".into());
+	}
+	Ok(())
+}
+
+struct Check {
+	key: String,
+	primary: bool,
+}
+impl Callbacks for Check {
+	fn config(&mut self, config: &mut Config) {
+		config.override_queries = Some(|_, providers| {
+			reach::configure_queries(providers);
+			providers.queries.hir_attr_map = audit::attributes;
+		});
+	}
+	fn after_crate_root_parsing(&mut self, compiler: &Compiler, _: &mut rustc_ast::Crate) -> Compilation {
+		compiler
+			.sess
+			.env_depinfo
+			.lock()
+			.insert((Symbol::intern(KEY), Some(Symbol::intern(&self.key))));
+		Compilation::Continue
+	}
+	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		if self.primary {
+			let annotated = self.key.starts_with("--annotated-only:");
+			let roots = roots::collect(tcx, annotated);
+			if !roots.is_empty() {
+				tcx.dcx().note("rust2-pure: checked roots");
+				let closed = !annotated && tcx.entry_fn(()).is_some();
+				verify::check(tcx, roots, closed, self.key.contains(":true:"));
+			} else {
+				tcx.dcx().note("rust2-pure: empty crate");
+			}
+		}
+		Compilation::Continue
+	}
+}

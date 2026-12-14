@@ -244,7 +244,7 @@ else
             loads 'nightly/ts/fixtures' || true
         )
         # ffi, interop, and ts build the driver front end without the standalone tools beside it.
-        front=$(grep -vE '^nightly/driver/(cancel|lite|vango|vm)/' <<<"$changed" || true)
+        front=$(grep -vE '^nightly/driver/(cancel|lite|pure|vango|vm)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
