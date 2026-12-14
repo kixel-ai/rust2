@@ -98,3 +98,6 @@ fn member_keeps_clear_of_the_runtime_aliases() {
 	assert_eq!(member("async", &[member("async_", &[]).as_str()]), "async__");
 	assert_eq!(member("async_", &[member("async", &[]).as_str()]), "async__");
 }
+
+#[path = "../../hash_keys_test.rs"]
+mod hash_keys;

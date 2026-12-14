@@ -541,6 +541,12 @@ pub struct Traits {
 	pub display: bool,
 	pub debug: bool,
 	pub default: bool,
+	/// Whether Rust's built-in derive supplied the type's own PartialEq implementation.
+	#[serde(default)]
+	pub derived_eq: bool,
+	/// Whether Rust's built-in derive supplied the type's own Hash implementation.
+	#[serde(default)]
+	pub derived_hash: bool,
 	/// Whether its `PartialEq` runs only derived impls and std's over primitives, so a call
 	/// of it is a leaf, as [`crate::abi::Abi::leaf`] says. A baseline written before it has none.
 	#[serde(default)]

@@ -1188,15 +1188,25 @@ the rest cross encoded.
   one, or a float anywhere, compares and hashes it by its contents and its floats by IEEE
   `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other of these is
   a `List`, and passing a `Vec` by value closes each object in it once the call returns. A
-  `HashSet<K>` or `HashMap<K, V>` of a `bool`, integer, `char`, or `String` key is Kotlin's
-  own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `Str`
-  compares and hashes its UTF-8, and a `Scalar` its code point), so it compares and hashes whatever order its
-  entries came in, a record's included, its values by contents as above. Of any other key
-  it is a `List<K>` or a `List` of its pairs, in no promised order, which a record's or a
-  data variant's `equals` compares in any order, as Rust's `==` does, wherever a field nests
-  it, and its `hashCode` leaves out; a `BTreeSet<K>` or
-  `BTreeMap<K, V>` always is a `List`, in Rust's order, since no Kotlin collection keeps that order
-  or every key's `Eq`. A `[T; N]` passed in of
+  `HashSet<K>` or `HashMap<K, V>` crosses as a Kotlin `Set` or `Map`. Records hash every
+  field, including maps and sets, independently of insertion order. Immutable structural
+  keys such as a derived record of integers cross directly. Use `rust2.std.Key(value)`
+  for lists, numeric arrays, `Bytes`, custom Rust equality or hashing, and records
+  containing them or ordinary paths, trees or non-byte arrays. Its `clone()` returns
+  independent containers with the same Rust handles. Import it under an alias when the
+  export also defines `Key`.
+- **Key conversions** apply recursively. Use `PathKey("a//b")` to retain the spelling
+  while comparing as the host's Rust paths do. A loaded export supplies the components.
+  A singleton set can be the first call's argument. Before building a multi-element
+  set or a tree that hashes paths, call the export's loader once, for example
+  `api.loadApiPathKeys()` (Java `ApiKt.loadApiPathKeys()`). Any earlier native call
+  also loads it. Comparing or hashing paths without a loaded export throws
+  `IllegalStateException`. Use `BTreeSetKey(items)` and
+  `BTreeMapKey(pairs)` to collapse duplicates immediately, keeping the last equal key
+  and value. Rust sorts on return. Fixed arrays use classes such as `ArrayU32x2(listOf(1u, 2u))`.
+  Ordinary tree parameters, results and fields remain ordered lists. A record snapshot
+  applies these conversions to the corresponding fields and returns ordinary fields on
+  `clone()`. A `[T; N]` passed in of
   any other number of items throws `InvalidValueException` before the call, as Kotlin has no
   array type of a fixed length.
 - **Traits** are interfaces; once Rust drops an implementation, it is closed if
@@ -1397,16 +1407,28 @@ caller imports it with no ignores.
   A `Vec<T>`, `&[T]`, `VecDeque<T>`, `BinaryHeap<T>` (in `into_vec`'s order), `SmallVec`, or
   `[T; N]` Rust returns is a `list`, and passed in is any iterable other than a `str`,
   annotated `Iterable`, or `Sequence` in a record, which keeps it; a `[T; N]` passed in raises
-  `ValueError` unless it holds exactly `N`, before Rust runs. A `HashSet` or `HashMap` keyed
-  by a `bool`, an integer, a `char`, or a `String`, whose equality as a `str` or `int` is
-  Rust's `Eq`, is a `set` or `dict` Rust returns, and passed in any iterable of its keys or
-  any mapping, annotated `AbstractSet` or `Mapping`, whose distinct keys Rust takes as they
-  are; a record compares it by content, as Python's own `==` does. Any other `HashSet` or
-  `HashMap`, and every `BTreeSet` or `BTreeMap`, whose order no `dict` keeps, is the list of
-  its items or its `(key, value)` tuples, from which Rust builds it, keeping the last of a
-  key; a hash collection's in its iteration order, which varies by run, and which a record's
-  or a data variant's `==` ignores, as Rust's does, wherever a field nests it. Passing a `Vec` by
-  value closes each object in it.
+  `ValueError` unless it holds exactly `N`, before Rust runs. A `HashSet` or `HashMap`
+  returns a `set` or `dict` and takes an `AbstractSet` or `Mapping`. Use `rust2_std.Key(value)`
+  for records, data variants, sequences, ranges, bounds and keys with custom Rust equality
+  or hashing. A key snapshots its inputs. Mutating them or a copy from `key.clone()` leaves
+  the key unchanged. Plain records remain unhashable.
+- **Key conversions** apply recursively. Use immutable `bytes`, `PathKey("a//b")` (equal
+  to `PathKey("a/b")`, retaining `.path`), `SocketAddrV4.from_tuple(("127.0.0.1", 80))`
+  or `SocketAddrV6.from_tuple(("::1", 80))`, and fixed arrays such as `ArrayU32x2([1, 2])`.
+  Import an export before making a path key. `BTreeSetKey(items)` and `BTreeMapKey(pairs)`
+  collapse duplicates immediately, keeping the last equal key and value. Rust sorts on
+  return. Ordinary tree parameters, results and fields are lists. A record snapshot
+  converts each such field according to its declared type and rebuilds deduplicated
+  lists on `clone()`.
+- **Handle keys in Python and Kotlin** retain the original handles, even inside a
+  `Key.clone()`. Passing an owning collection moves each surviving non-`Copy` handle.
+  This invalidates all its aliases, including keys still held by the caller. Hashing
+  wrappers checks the handles again. Python may cache a bare tuple's hash. Remove a key
+  before changing its equality or hash through an `&mut self` method. Borrowing a
+  handle or calling a bag's `&self` method leaves it live. Collections of values can be
+  borrowed, but a collection containing non-`Copy` handles cannot. Collections of
+  `Arc` handles are return-only.
+- **Numeric lists** follow the buffer rules below.
   Any of those lists of a fixed-width integer or float, `u8` (bytes), `u128`,
   `usize`, and `isize` aside, Rust returns as an `array.array` of its typecode, filled in one copy; the extension
   fails to load where a typecode is not exactly as wide as its Rust type. Passed in, it is

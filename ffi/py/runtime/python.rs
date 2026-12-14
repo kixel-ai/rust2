@@ -4069,3 +4069,34 @@ const fn value_size() -> c_int {
 const fn slot(slot: c_int, pfunc: *mut c_void) -> PyType_Slot {
 	PyType_Slot { slot, pfunc }
 }
+
+/// Component bytes for the path the caller keeps alive through this call.
+pub fn path_components(obj: *mut PyObject, s: &mut Scope) -> R<Obj> {
+	let buf = path_in(obj, s)?;
+	// SAFETY: the encoded path is held by the caller's scope.
+	let held = unsafe { buf.hold_path("PathKey") };
+	lent_bytes(rt::Buf::view(&components(held.path())))
+}
+
+/// Preserve spelling and decode the comparison key before releasing Rust's buffer.
+pub fn path_key(buf: rt::Buf, make: usize) -> R<Obj> {
+	// SAFETY: Rust returned a valid path. A view leaves ownership with path_out.
+	let held = unsafe { rt::Buf::view(buf.bytes("PathKey")).hold_path("PathKey") };
+	let encoded = components(held.path());
+	call_py(ty(make), vec![path_out(buf), lent_bytes(rt::Buf::view(&encoded))])
+}
+
+pub fn key_bytes(buf: rt::Buf) -> R<Obj> {
+	let result = lent_bytes(buf);
+	// SAFETY: Rust returned this buffer and the copy no longer borrows it.
+	unsafe { buf.free() };
+	result
+}
+
+pub fn key_input(obj: *mut PyObject, s: &mut Scope) -> R<rt::Buf> {
+	// SAFETY: a live Python object on the attached thread.
+	if unsafe { PyBytes_Check(obj) } == 0 {
+		return type_error("expected immutable bytes");
+	}
+	bytes_in(obj, s, false)
+}
