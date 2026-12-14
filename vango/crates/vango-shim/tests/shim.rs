@@ -1168,23 +1168,26 @@ fn build_script_shares_results_across_tracer_modes() {
 			.arg(ws.join("build-script-build"))
 			.env("OUT_DIR", &out)
 			.env("VANGO_SUMMARY_DIR", attempt.path())
-			.stdout(Stdio::piped())
+			.stdout(Stdio::null())
 			.stderr(Stdio::piped());
 		// A second seccomp listener cannot install under the outer trace.
-		let output = if nested {
+		let (mut child, trace) = if nested {
 			let (child, trace) = Trace::spawn(command).unwrap();
-			let output = child.wait_with_output().unwrap();
-			trace.finish().unwrap();
-			output
+			(child, Some(trace))
 		} else {
-			command.output().unwrap()
+			(command.spawn().unwrap().into(), None)
 		};
-		assert!(output.status.success(), "{output:?}");
+		let stderr = std::io::read_to_string(child.stderr.take().unwrap()).unwrap();
+		let (status, _) = child.wait().unwrap();
+		if let Some(trace) = trace {
+			trace.finish().unwrap();
+		}
+		assert!(status.success(), "{status}: {stderr}");
 		let mut entries = fs::read_dir(attempt.path()).unwrap();
 		let record: serde_json::Value =
 			serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
 		assert!(entries.next().is_none());
-		(record, String::from_utf8(output.stderr).unwrap())
+		(record, stderr)
 	};
 
 	script(&real, "#!/bin/sh\necho cargo::rerun-if-changed=data\n");

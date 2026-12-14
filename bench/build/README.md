@@ -393,7 +393,7 @@ After [metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728), merged
 | moq, main | 40 to 9 | 74.8 | 63.0 | 0.84 | 610.2 | 483.6 | 4.8 |
 | rust2, pipelined | 21 to 13 | 17.4 | 19.4 | 1.11 | 148.4 | 142.6 | 1.4 |
 
-Pipelined vango took longer than Cargo, and longer than main's vango, but Cargo's own cold wall time moved by 24% between the two runs, more than the difference, so single runs on this host cannot tell whether pipelining helps. Every moq test agreed in both runs. In rust2, only [the tracer tests](/quest/m0/vango-test-trace-echild.md) differed, failing with `ECHILD` under either tool.
+Pipelined vango took longer than Cargo, and longer than main's vango, but Cargo's own cold wall time moved by 24% between the two runs, more than the difference, so single runs on this host cannot tell whether pipelining helps. Every moq test agreed in both runs. In rust2, only [the tracer tests](https://github.com/kixel-ai/rust2/pull/1798) differed, failing with `ECHILD` under either tool.
 
 ### Alternating cold moq builds
 

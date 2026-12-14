@@ -4,10 +4,10 @@
 use std::{
 	io,
 	path::{Path, PathBuf},
-	process::{Child, Command},
+	process::Command,
 };
 
-use crate::Trace;
+use crate::{Child, Trace};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -73,7 +73,7 @@ impl Mounts {
 			let (child, trace) = Trace::spawn_in(command, Some(self.clone()))?;
 			Ok((child, Some(trace)))
 		} else {
-			Ok((command.spawn()?, None))
+			Ok((command.spawn()?.into(), None))
 		}
 	}
 
