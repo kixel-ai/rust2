@@ -6,6 +6,8 @@ bench=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=bench/build/vango-lib.sh
 source "$bench/vango-lib.sh"
 
+# vangod rejects group-writable ancestors of the cache store.
+umask 022
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 # Longer than sockaddr_un.sun_path even before the benchmark appends its scratch path.
@@ -31,5 +33,6 @@ for expected in 0 42; do
     status=$?
     set -e
     sockets=$(cat "$scratch/sockets")
-    [[ $status == "$expected" && ! -e $sockets ]]
+    [[ $status == "$expected" ]] || die "expected exit $expected, got $status"
+    [[ ! -e $sockets ]] || die "socket directory leaked: $sockets"
 done
