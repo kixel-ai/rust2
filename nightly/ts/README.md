@@ -1446,8 +1446,8 @@ an edit reruns only the steps that read what it changed.
   glue the `wasm-bindgen` CLI makes for it, which the dev shell provides at 0.2.129, a
   fresh instance of the glue per instance of the WASM. A JS error neither side catches is
   compared by its message. It is translated again under `wasm-bindgen-0.2.130.lock`, the
-  next schema, and compared against the same native run. Both translations build during
-  preparation, before nextest times the snapshot, type checks and comparisons.
+  next schema, and compared against the same native run. Both dependency graphs build during
+  preparation. Nextest runs both translations, type checks and comparisons.
   `refused.toml`, with its `refused` feature, lists rejected inputs. `refused.txt` holds the errors.
 - `encoder` drives web-rs's web-codecs, as published, through web-sys, a workspace of its
   own like `bindgen`'s, built with `--cfg=web_sys_unstable_apis`. Its harness makes,
