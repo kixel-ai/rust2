@@ -22,6 +22,32 @@ impl Harness {
 		Self::with_budget(1 << 30)
 	}
 
+	/// These tests rebuild the same targets under several compiler modes. Keep the app,
+	/// proc macro and helper tests, without building unrelated tools or debug artifacts.
+	fn test_workspace() -> Self {
+		Self::with_daemon(
+			|root| {
+				let path = root.join("Cargo.toml");
+				let mut manifest = fs::read_to_string(&path).unwrap().parse::<toml::Table>().unwrap();
+				let workspace = manifest["workspace"].as_table_mut().unwrap();
+				workspace.remove("default-members");
+				workspace["members"]
+					.as_array_mut()
+					.unwrap()
+					.retain(|member| member.as_str() != Some("tools/*"));
+				// Skip the fixture's opt-level overrides too. The abort test still sets panic via the environment.
+				manifest["profile"] = toml::Value::Table(toml::toml! {
+					[dev]
+					debug = false
+					incremental = false
+				});
+				fs::write(path, toml::to_string(&manifest).unwrap()).unwrap();
+			},
+			|_| {},
+			|_| {},
+		)
+	}
+
 	fn with_budget(budget: u64) -> Self {
 		Self::with_config(|config| config.byte_budget = budget)
 	}
@@ -32,6 +58,7 @@ impl Harness {
 		let grants = format!(r#"{{"{digest}": {{"read": ["local"], "write": ["local"]}}}}"#);
 		let (sender, address) = std::sync::mpsc::channel();
 		let harness = Self::with_daemon(
+			|_| {},
 			|config| {
 				config.hub = Some(vango_cache::Hub {
 					listen: "127.0.0.1:0".parse().unwrap(),
@@ -46,10 +73,14 @@ impl Harness {
 	}
 
 	fn with_config(configure: impl FnOnce(&mut Config)) -> Self {
-		Self::with_daemon(configure, |_| {})
+		Self::with_daemon(|_| {}, configure, |_| {})
 	}
 
-	fn with_daemon(configure: impl FnOnce(&mut Config), bound: impl FnOnce(&Daemon) + Send + 'static) -> Self {
+	fn with_daemon(
+		prepare: impl FnOnce(&Path),
+		configure: impl FnOnce(&mut Config),
+		bound: impl FnOnce(&Daemon) + Send + 'static,
+	) -> Self {
 		let mut builder = tempfile::Builder::new();
 		#[cfg(unix)]
 		{
@@ -57,7 +88,7 @@ impl Harness {
 			builder.permissions(fs::Permissions::from_mode(0o700));
 		}
 		let dir = builder.prefix("vango").tempdir().unwrap();
-		let root = fixture::write(&dir.path().join("ws"));
+		let root = fixture::write_with(&dir.path().join("ws"), prepare);
 		#[cfg(unix)]
 		let socket = dir.path().join("vango.sock");
 		#[cfg(windows)]
@@ -323,7 +354,7 @@ const PLATFORM_SCRIPT: &str = r#"fn main() {
 /// builds for. The host's own triple builds the same way and its tests run like Cargo's.
 #[test]
 fn cross_compiles_target_units_only() {
-	let harness = Harness::new();
+	let harness = Harness::test_workspace();
 	fs::write(harness.root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap();
 	let host = fixture::host();
 	harness.vango(&["build", "--workspace", "--target", "wasm32-wasip1"]);
@@ -414,13 +445,8 @@ fn cross_compiles_target_units_only() {
 
 #[test]
 fn test_targets_share_one_binary_unless_they_would_differ() {
-	let harness = Harness::new();
+	let harness = Harness::test_workspace();
 	// A crate with a constructor that only some targets link.
-	let workspace = harness.root.join("Cargo.toml");
-	let manifest = fs::read_to_string(&workspace)
-		.unwrap()
-		.replace("\"optional\"]", "\"optional\", \"announcer\"]");
-	fs::write(&workspace, manifest).unwrap();
 	fs::create_dir_all(harness.root.join("announcer/src")).unwrap();
 	fs::write(
 		harness.root.join("announcer/Cargo.toml"),
@@ -565,6 +591,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	// Recorded links name this checkout's files, so another worktree restores them after this one is gone.
 	let mut harness = harness;
 	let second = harness.root.with_file_name("second");
+	fs::remove_dir_all(harness.root.join("target")).unwrap();
 	let copied = Command::new("cp")
 		.arg("-r")
 		.arg(&harness.root)
@@ -572,7 +599,6 @@ static ANNOUNCE: extern "C" fn() = announce;
 		.status()
 		.unwrap();
 	assert!(copied.success());
-	fs::remove_dir_all(second.join("target")).unwrap();
 	fs::remove_dir_all(&harness.root).unwrap();
 	harness.root = second;
 	let moved = harness.vango(&["test", "--workspace", "-v"]);
@@ -609,7 +635,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 #[test]
 fn abort_tests_run_like_cargo_and_reuse_the_build() {
 	let reused = |bootstrap: &str| {
-		let harness = Harness::new();
+		let harness = Harness::test_workspace();
 		let vango = |args: &[&str]| {
 			let output = harness
 				.command(args)
@@ -989,20 +1015,12 @@ fn main() {
 
 /// `vango test -p app` with the stub on `PATH` and `vars` set, on a fresh daemon: the modes the
 /// stub ran in, and vango's stderr.
-fn with_stub(vars: &[&str]) -> (String, String) {
-	let harness = Harness::new();
+fn with_stub(driver: &Path, vars: &[&str]) -> (String, String) {
+	let harness = Harness::test_workspace();
 	let bin = harness._dir.path().join("driver");
 	fs::create_dir_all(&bin).unwrap();
-	fs::write(bin.join("stub.rs"), STUB).unwrap();
-	let exe = bin.join(format!("vango-driver{}", std::env::consts::EXE_SUFFIX));
-	let status = Command::new("rustc")
-		.arg("--edition=2024")
-		.arg(bin.join("stub.rs"))
-		.arg("-o")
-		.arg(&exe)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	// The stub records modes beside its executable, so each run needs its own directory.
+	fs::hard_link(driver, bin.join(driver.file_name().unwrap())).unwrap();
 	let path = std::env::join_paths(
 		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
 	)
@@ -1021,19 +1039,31 @@ fn with_stub(vars: &[&str]) -> (String, String) {
 
 #[test]
 fn a_matching_driver_compiles_unit_tests_over_the_lib() {
+	let dir = tempfile::tempdir().unwrap();
+	let bin = dir.path();
+	fs::write(bin.join("stub.rs"), STUB).unwrap();
+	let exe = bin.join(format!("vango-driver{}", std::env::consts::EXE_SUFFIX));
+	let status = Command::new("rustc")
+		.arg("--edition=2024")
+		.arg(bin.join("stub.rs"))
+		.arg("-o")
+		.arg(&exe)
+		.status()
+		.unwrap();
+	assert!(status.success());
 	let count = |modes: &str, mode: &str| modes.lines().filter(|line| *line == mode).count();
 
 	// Every member lib compiles through the driver, and app's unit tests, whose lib its
 	// integration test links anyway, over it.
-	let (modes, _) = with_stub(&[]);
+	let (modes, _) = with_stub(&exe, &[]);
 	assert!(count(&modes, "lib") > 1, "{modes}");
 	assert_eq!(count(&modes, "test"), 1, "{modes}");
 
 	// A driver of another compiler never runs.
-	assert_eq!(with_stub(&["STUB_OLD"]).0, "");
+	assert_eq!(with_stub(&exe, &["STUB_OLD"]).0, "");
 
 	// A refused overlay compiles with stock `--test` in the same action.
-	let (modes, stderr) = with_stub(&["STUB_REFUSE"]);
+	let (modes, stderr) = with_stub(&exe, &["STUB_REFUSE"]);
 	assert_eq!(count(&modes, "test"), 0, "{modes}");
 	assert!(
 		stderr.contains("fell back to `--test`: vango-driver: refused: the stub refuses"),
