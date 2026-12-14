@@ -95,7 +95,8 @@ pub(super) fn resolve<'tcx>(
 	let name = tcx.item_name(id);
 	let diagnostic = |item| tcx.is_diagnostic_item(rustc_span::Symbol::intern(item), id);
 	let mut register = |debug| -> std::result::Result<usize, &'static str> {
-		let m = method(tcx, args.type_at(0), debug).ok_or("unsupported formatting method")?;
+		let m = method(tcx, args.types().next().ok_or("missing formatting type")?, debug)
+			.ok_or("unsupported formatting method")?;
 		if let Some(target) = m.guest {
 			enqueue(target);
 		}
@@ -153,22 +154,34 @@ fn template_bytes<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>, op: &Operand<'tcx>
 	let c = if let Operand::Constant(c) = op {
 		c
 	} else {
-		let local = op.place()?.as_local()?;
-		let mut defs = body
-			.basic_blocks
-			.iter()
-			.flat_map(|bb| &bb.statements)
-			.filter_map(|stmt| {
-				let S::Assign(pair) = &stmt.kind else { return None };
-				(pair.0.as_local() == Some(local)).then_some(&pair.1)
-			});
-		let Rvalue::Use(Operand::Constant(c), _) = defs.next()? else {
-			return None;
-		};
-		if defs.next().is_some() {
-			return None;
+		let mut local = op.place()?.as_local()?;
+		// At mir-opt-level=0 the compiler reborrows the byte literal.
+		let mut constant = None;
+		for _ in 0..body.local_decls.len() {
+			let mut defs = body
+				.basic_blocks
+				.iter()
+				.flat_map(|bb| &bb.statements)
+				.filter_map(|stmt| {
+					let S::Assign(pair) = &stmt.kind else { return None };
+					(pair.0.as_local() == Some(local)).then_some(&pair.1)
+				});
+			let def = defs.next()?;
+			if defs.next().is_some() {
+				return None;
+			}
+			match def {
+				Rvalue::Use(Operand::Constant(c), _) => {
+					constant = Some(c);
+					break;
+				}
+				Rvalue::Ref(_, _, place) if matches!(place.projection.as_slice(), [ProjectionElem::Deref]) => {
+					local = place.local
+				}
+				_ => return None,
+			}
 		}
-		c
+		constant?
 	};
 	let ty::Array(_, n) = *c.const_.ty().peel_refs().kind() else {
 		return None;

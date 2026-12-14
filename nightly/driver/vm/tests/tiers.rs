@@ -172,7 +172,8 @@ fn literal_cleanup() {
 fn validates_hidden_calls_and_pointers() {
 	for options in [&["check"][..], &["test"], &["test", "--yolo"]] {
 		for (name, reason) in [
-			("pointer", "unsupported rvalue"),
+			("pointer", "&raw const v"),
+			("unrecognized", "unrecognized vector literal"),
 			("bad_drop", "foreign ABI call"),
 			("bad_fmt", "foreign ABI call"),
 		] {

@@ -27,6 +27,7 @@ enum Call<'tcx> {
 	Function(Instance<'tcx>),
 	Format(format::Op),
 	Panic,
+	ColdPath,
 	VecNew,
 	Literal,
 	Pop,
@@ -34,6 +35,7 @@ enum Call<'tcx> {
 	Slice,
 	Len,
 	Drop,
+	Replace,
 	ArrayIter,
 	ArrayNext,
 	Unwrap(u32),
@@ -68,6 +70,10 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 	if id.is_local() {
 		return None;
 	}
+	// This branch hint has an empty reference implementation in core.
+	if tcx.intrinsic(id).is_some_and(|i| i.name.as_str() == "cold_path") {
+		return Some(Call::ColdPath);
+	}
 	let path = tcx.def_path_str(id);
 	if tcx.crate_name(id.krate).as_str() == "core" {
 		if path.starts_with("core::panicking::") {
@@ -75,6 +81,9 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 		}
 		if tcx.is_diagnostic_item(sym::mem_drop, id) {
 			return Some(Call::Drop);
+		}
+		if tcx.is_diagnostic_item(rustc_span::Symbol::intern("mem_replace"), id) {
+			return Some(Call::Replace);
 		}
 	}
 	let name = tcx.item_name(id);
@@ -292,7 +301,9 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 			}
 		};
 		let mut body = body(tcx, instance, mode);
-		rust2_driver::normalize_vec_literals(tcx, &mut body);
+		if let Err(span) = rust2_driver::normalize_vec_literals(tcx, &mut body) {
+			return reject!(span, "unrecognized vector literal");
+		}
 		if let Err(span) = crate::tracing::intercept(tcx, &mut body) {
 			return reject!(span, "tracing event with no unique continuation");
 		}
@@ -419,9 +430,6 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode) -> bool {
 					let call = if tcx
 						.is_diagnostic_item(rustc_span::Symbol::intern("box_assume_init_into_vec_unsafe"), id)
 					{
-						if !matches!(&operands[..], [arg] if arg.node.ty(&body, tcx).is_array()) {
-							return reject!(span, "unrecognized vector literal");
-						}
 						Call::Literal
 					} else if let Some(tr) = tcx.trait_of_assoc(id)
 						&& tcx.is_fn_trait(tr)
@@ -1155,6 +1163,7 @@ impl<'tcx> Machine<'tcx> {
 					Call::Function(callee) => self.call(callee, args)?,
 					Call::Format(op) => self.format_op(op, args)?,
 					Call::Panic => return Err(Failure::Panic),
+					Call::ColdPath => Value::Fields(vec![]),
 					Call::VecNew => Value::Vector(Vec::new()),
 					Call::Literal => {
 						let Some(Value::Fields(fields)) = args.into_iter().next() else {
@@ -1372,6 +1381,14 @@ impl<'tcx> Machine<'tcx> {
 							_ => return Err(Failure::InvalidMir),
 						}
 						Value::Fields(Vec::new())
+					}
+					Call::Replace => {
+						// mem::take runs Default in the guest, then transfers both values without dropping either.
+						let mut args = args.into_iter();
+						let Some(Value::Ref(at)) = args.next() else {
+							return Err(Failure::InvalidMir);
+						};
+						self.arena.replace(at, args.next())?.ok_or(Trap::UseAfterMove)?
 					}
 					Call::Drop => {
 						let at = self.arena.alloc(args.into_iter().next());

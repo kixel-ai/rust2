@@ -161,7 +161,10 @@ fn instance_mir<'tcx>(t: &mut Translator<'_, 'tcx>, instance: Instance<'tcx>, sp
 			return None;
 		}
 	};
-	rust2_driver::normalize_vec_literals(tcx, &mut body);
+	if let Err(span) = rust2_driver::normalize_vec_literals(tcx, &mut body) {
+		t.err(span, "unrecognized vector literal");
+		return None;
+	}
 	if !t.crates.translates(def_id)
 		&& let Some(why) = std_refused(tcx, &body)
 	{

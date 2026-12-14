@@ -6,40 +6,38 @@
 use rustc_middle::mir::{
 	self, BasicBlock, Local, Operand, Place, ProjectionElem, Rvalue, StatementKind, TerminatorKind,
 };
-use rustc_middle::ty::{Ty, TyCtxt};
+use rustc_middle::ty::{self, Ty, TyCtxt};
 
 /// Replace a `vec![a, b]` temporary box with its array in a consumer's private MIR copy.
 ///
-/// The final diagnostic-item call consumes the array directly. Unrecognized
-/// expansions remain intact for the consumer's normal spanned refusal.
-pub fn normalize_vec_literals<'tcx>(tcx: TyCtxt<'tcx>, body: &mut mir::Body<'tcx>) {
+/// The final diagnostic-item call consumes the array directly. An unknown
+/// expansion returns the offending call's span. Discard the copy on error.
+pub fn normalize_vec_literals<'tcx>(tcx: TyCtxt<'tcx>, body: &mut mir::Body<'tcx>) -> Result<(), rustc_span::Span> {
 	let Some(into_vec) = tcx.get_diagnostic_item(rustc_span::Symbol::intern("box_assume_init_into_vec_unsafe")) else {
-		return;
+		return Ok(());
 	};
-	let Some(vec_macro) = tcx.get_diagnostic_item(rustc_span::Symbol::intern("vec_macro")) else {
-		return;
-	};
-	let boxes: Vec<Local> = body
-		.basic_blocks
-		.iter()
-		.filter_map(|data| match &data.terminator().kind {
-			TerminatorKind::Call { func, args, .. }
-				if func.const_fn_def().is_some_and(|(f, _)| f == into_vec)
-					&& data.terminator().source_info.span.ctxt().outer_expn_data().macro_def_id == Some(vec_macro) =>
-			{
-				match &args[..] {
-					[arg] => arg.node.place()?.as_local(),
-					_ => None,
-				}
+	let mut boxes = Vec::new();
+	for data in body.basic_blocks.iter() {
+		let term = data.terminator();
+		if let TerminatorKind::Call { func, args, .. } = &term.kind
+			&& matches!(func.ty(&*body, tcx).kind(), ty::FnDef(id, _) if *id == into_vec)
+		{
+			let span = term.source_info.span;
+			let [arg] = &args[..] else { return Err(span) };
+			let Some(macro_id) = span.ctxt().outer_expn_data().macro_def_id else {
+				return Err(span);
+			};
+			if !tcx.is_diagnostic_item(rustc_span::Symbol::intern("vec_macro"), macro_id) {
+				return Err(span);
 			}
-			_ => None,
-		})
-		.collect();
-	for boxed in boxes {
-		if let Some(literal) = Literal::find(tcx, body, boxed) {
-			literal.rewrite(body);
+			let local = arg.node.place().and_then(|p| p.as_local()).ok_or(span)?;
+			boxes.push((local, span));
 		}
 	}
+	for (boxed, span) in boxes {
+		Literal::find(tcx, body, boxed).ok_or(span)?.rewrite(body);
+	}
+	Ok(())
 }
 
 /// Where one `vec![a, b]`'s MIR makes its box, takes its pointer, and writes the array.
@@ -50,6 +48,8 @@ struct Literal<'tcx> {
 	made: (BasicBlock, BasicBlock),
 	/// The statement that takes the box's pointer.
 	pointer: Option<(BasicBlock, usize)>,
+	// Compiler-inserted alignment and null assertions on just this temporary.
+	checks: Vec<(BasicBlock, usize, BasicBlock)>,
 	/// The statement that writes the array through it, and the array's type.
 	write: (BasicBlock, usize),
 	array: Ty<'tcx>,
@@ -141,8 +141,48 @@ impl<'tcx> Literal<'tcx> {
 		if !array.is_array() {
 			return None;
 		}
+		let mut checks = Vec::new();
+		if let Some((ptr, mut block, index)) = pointer {
+			let mut start = index + 1;
+			while block != write_bb {
+				if checks.len() == 2 {
+					return None;
+				}
+				let data = &body.basic_blocks[block];
+				let TerminatorKind::Assert { msg, target, .. } = &data.terminator().kind else {
+					return None;
+				};
+				if !matches!(
+					**msg,
+					mir::AssertKind::MisalignedPointerDereference { .. } | mir::AssertKind::NullPointerDereference
+				) {
+					return None;
+				}
+				let statements = data.statements.get(start..)?;
+				let StatementKind::Assign(cast) = &statements.first()?.kind else {
+					return None;
+				};
+				let Rvalue::Cast(mir::CastKind::PtrToPtr, Operand::Copy(from), _) = &cast.1 else {
+					return None;
+				};
+				let generated = statements.iter().all(|s| {
+					s.source_info.span == data.terminator().source_info.span
+						&& matches!(&s.kind, StatementKind::Assign(pair) if pair.0.as_local().is_some())
+				});
+				if from.as_local() != Some(ptr) || !generated {
+					return None;
+				}
+				checks.push((block, start, *target));
+				block = *target;
+				start = 0;
+			}
+			if start != write_i {
+				return None;
+			}
+		}
 		Some(Self {
 			boxes,
+			checks,
 			made: made?,
 			pointer: pointer.map(|(_, bb, i)| (bb, i)),
 			write: (write_bb, write_i),
@@ -159,6 +199,10 @@ impl<'tcx> Literal<'tcx> {
 		blocks[made].terminator_mut().kind = TerminatorKind::goto(target);
 		if let Some((bb, i)) = self.pointer {
 			blocks[bb].statements[i].make_nop(true);
+		}
+		for (block, start, target) in self.checks {
+			blocks[block].statements.truncate(start);
+			blocks[block].terminator_mut().kind = TerminatorKind::goto(target);
 		}
 		if let StatementKind::Assign(assign) = &mut blocks[self.write.0].statements[self.write.1].kind {
 			assign.0 = Place::from(self.boxes[0]);

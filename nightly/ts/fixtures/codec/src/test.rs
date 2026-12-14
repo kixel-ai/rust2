@@ -115,6 +115,14 @@ fn harness_and_errors() {
 		harness::run(&[8, 6]).as_slice(),
 		b"value out of range\0BoundsExceeded BoundsExceeded\0"
 	);
+	// The optional varint script encodes Some(u64::MAX), taking checked_add's cold path.
+	assert_eq!(
+		harness::run(&[1, 0, 1, 4, 2]).as_slice(),
+		b"\xef\x01too large\0TooLarge\0\0\0\0\0\0\0\0\0"
+	);
+	let mut decoder = Decoder::new(&[1, 2], Form::Quic);
+	assert_eq!(decoder.rest(), &[1, 2]);
+	assert!(decoder.is_empty());
 	assert!(Decoder::new(&[0x40], Form::Quic).varint().is_err());
 	assert!(varint::size(u64::MAX, Form::Quic).is_err());
 }
