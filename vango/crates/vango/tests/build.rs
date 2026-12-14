@@ -1194,3 +1194,123 @@ fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 		);
 	}
 }
+
+/// A workspace of two binaries over registry crates unpacked into a fresh `CARGO_HOME`: `app` links
+/// `far`, whose unused function calls a native symbol nothing defines, and `near`, and `other` links only
+/// `near`. Returns the workspace and `CARGO_HOME`.
+fn third_party(dir: &Path) -> (PathBuf, PathBuf) {
+	let home = dir.join("home");
+	let registry = home.join("registry/src/index.crates.io-1949cf8c6b5b557f");
+	let crates = [
+		(
+			"far",
+			"pub fn value() -> u32 {\n\t42\n}\n\nunsafe extern \"C\" {\n\tfn optional_native();\n}\n\n/// A static link drops this, and with it the reference.\npub unsafe fn unused() {\n\tunsafe { optional_native() }\n}\n",
+		),
+		(
+			"near",
+			"pub fn greet() -> String {\n\tformat!(\"near {}\", std::env::args().count())\n}\n\npub fn unused() -> std::collections::BTreeMap<u8, u8> {\n\t[(1, 2)].into()\n}\n",
+		),
+	];
+	for (name, source) in crates {
+		let unpacked = registry.join(format!("{name}-1.0.0"));
+		fs::create_dir_all(unpacked.join("src")).unwrap();
+		fs::write(
+			unpacked.join("Cargo.toml"),
+			format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n"),
+		)
+		.unwrap();
+		fs::write(unpacked.join("src/lib.rs"), source).unwrap();
+		fs::write(unpacked.join(".cargo-ok"), "{\"v\":1}").unwrap();
+	}
+	let root = dir.join("third-party");
+	let files = [
+		("Cargo.toml", "[workspace]\nmembers = [\"app\", \"other\"]\nresolver = \"3\"\n"),
+		(
+			"app/Cargo.toml",
+			"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nfar = \"1\"\nnear = \"1\"\n",
+		),
+		(
+			"app/src/main.rs",
+			"fn main() {\n\tprintln!(\"{} {}\", far::value(), near::greet());\n}\n",
+		),
+		(
+			"other/Cargo.toml",
+			"[package]\nname = \"other\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nnear = \"1\"\n",
+		),
+		(
+			"other/src/main.rs",
+			"fn main() {\n\tprintln!(\"{}\", near::greet());\n}\n\n#[test]\nfn greets() {\n\tassert!(near::greet().starts_with(\"near \"));\n}\n",
+		),
+	];
+	for (path, contents) in files {
+		let path = root.join(path);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, contents).unwrap();
+	}
+	let registry = "registry+https://github.com/rust-lang/crates.io-index";
+	let lock = format!(
+		"version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"far\", \"near\"]\n\n[[package]]\nname = \"far\"\nversion = \"1.0.0\"\nsource = \"{registry}\"\n\n[[package]]\nname = \"near\"\nversion = \"1.0.0\"\nsource = \"{registry}\"\n\n[[package]]\nname = \"other\"\nversion = \"0.1.0\"\ndependencies = [\"near\"]\n"
+	);
+	fs::write(root.join("Cargo.lock"), lock).unwrap();
+	(root, home)
+}
+
+/// Whether an executable loads a prelinked shared library.
+fn prelinked(exe: &Path) -> bool {
+	let data = fs::read(exe).unwrap();
+	data.windows(b"libvango-3p-".len()).any(|w| w == b"libvango-3p-")
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_proven_safe_third_party_crates_prelink() {
+	let harness = Harness::new();
+	let (root, home) = third_party(harness.root.parent().unwrap());
+	let vango = |args: &[&str]| {
+		let output = harness
+			.command(args)
+			.current_dir(&root)
+			.env("CARGO_HOME", &home)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		output
+	};
+	let profile = root.join("target/vango/debug");
+	// rustc links through lld only on x86-64 Linux by default, and only lld links prelink.
+	let lld = fixture::host() == "x86_64-unknown-linux-gnu";
+	let check = || {
+		// `far`'s unused function leaves `app` static, as a static link of it succeeds.
+		assert_eq!(run(&profile.join("app")), "42 near 1\n");
+		assert!(!prelinked(&profile.join("app")));
+		assert_eq!(run(&profile.join("other")), "near 1\n");
+		assert_eq!(prelinked(&profile.join("other")), lld);
+	};
+	vango(&["build", "--workspace"]);
+	check();
+	if lld {
+		let decisions: Vec<String> = fs::read_dir(profile.join("deps"))
+			.unwrap()
+			.filter_map(|e| {
+				let name = e.unwrap().file_name().into_string().unwrap();
+				(name.starts_with("libvango-3p-") && name.ends_with(".json"))
+					.then(|| fs::read_to_string(profile.join("deps").join(name)).unwrap())
+			})
+			.collect();
+		assert_eq!(decisions.len(), 2, "{decisions:?}");
+		assert!(decisions.iter().any(|d| d.contains("\"crates\":[]")), "{decisions:?}");
+		assert!(decisions.iter().any(|d| d.contains("libnear-")), "{decisions:?}");
+	}
+	// Restored from the daemon, each executable brings the shared library it loads.
+	fs::remove_dir_all(root.join("target/vango")).unwrap();
+	let output = vango(&["build", "--workspace"]);
+	assert_eq!(Harness::counts(&output).2, 0);
+	check();
+	// A test target linked alone prelinks too.
+	let output = vango(&["test", "-p", "other"]);
+	let stdout = String::from_utf8_lossy(&output.stdout);
+	assert!(stdout.contains("test greets ... ok"), "{stdout}");
+	let tests: serde_json::Value = serde_json::from_slice(&fs::read(profile.join("vango-tests.json")).unwrap()).unwrap();
+	let exe = tests[0]["executable"].as_str().unwrap();
+	assert_eq!(prelinked(Path::new(exe)), lld);
+}

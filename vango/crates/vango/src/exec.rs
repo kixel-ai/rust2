@@ -236,11 +236,18 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 						.iter()
 						.map(|d| built[d.unit].clone().expect("dependency finished"))
 						.collect();
+					// A link may prelink any crate it reaches, so it sees every unit it depends on.
+					let mut reached = vec![None; units.len()];
+					if rustc::links(&units[index]) {
+						for dep in link::closure(units, index) {
+							reached[dep] = built[dep].clone();
+						}
+					}
 					let sender = sender.clone();
 					running += 1;
 					scope.spawn(move || {
-						let result =
-							execute(context, index, &deps).with_context(|| describe(context.session, &units[index]));
+						let result = execute(context, index, &deps, &reached)
+							.with_context(|| describe(context.session, &units[index]));
 						if context.session.verbose
 							&& let Ok(built) = &result
 						{
@@ -310,7 +317,7 @@ fn kind_name(unit: &Unit) -> &'static str {
 	}
 }
 
-fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>]) -> Result<Built> {
+fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>], reached: &[Option<Arc<Built>>]) -> Result<Built> {
 	let unit = &context.session.graph.units[index];
 	let views: Vec<DepView> = unit
 		.deps
@@ -333,11 +340,11 @@ fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>]) -> Result<Built> {
 			origin: Origin::Deferred,
 		}),
 		Mode::RunCustomBuild => run_script(context, index, &views),
-		_ => compile(context, index, &views),
+		_ => compile(context, index, &views, reached),
 	}
 }
 
-fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
+fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<Built>>]) -> Result<Built> {
 	let session = context.session;
 	let unit = &session.graph.units[index];
 	let meta = &context.metas[index];
@@ -348,7 +355,13 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		.iter()
 		.any(|r| session.graph.units[*r].package == unit.package)
 		&& session.workspace.is_member(&unit.package);
-	let invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary)?;
+	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary)?;
+	if let link::Plan::Exec = link::plan(session, index)?
+		&& let Some(group) = link::prelink_group(session, index, |dep| {
+			reached[dep].as_deref().expect("a link runs after every unit it reaches")
+		})? {
+		invocation.env.insert(link::PRELINK.into(), serde_json::to_string(&group)?);
+	}
 	let layout = context.layouts.get(unit.kind);
 	let out_dir = layout.out_dir(unit, &package.name, meta);
 	fs::create_dir_all(&out_dir)?;
@@ -421,6 +434,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 				&& (name.ends_with(".rcgu.o")
 					|| name.ends_with(".rcgu.dwo")
 					|| name.contains(".vlink.")
+					|| name.ends_with(link::PRELINK_SIDECAR)
 					|| name.ends_with(".vango")))
 				|| (unit.mode == Mode::Test && name == executable))
 		{
@@ -497,6 +511,12 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			files.push(path);
 		}
 	}
+	// A prelinked executable needs its shared library, so the library joins the outputs it restores with.
+	let mut prelinked = Vec::new();
+	for file in files.iter().filter(|f| f.to_string_lossy().ends_with(link::PRELINK_SIDECAR)) {
+		prelinked.extend(link::prelink_outputs(&out_dir, &fs::read_to_string(file)?));
+	}
+	files.extend(prelinked);
 	files.sort();
 	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
 	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;

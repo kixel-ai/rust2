@@ -7,7 +7,7 @@ use std::{
 	collections::{BTreeMap, HashMap, HashSet},
 	env, fs,
 	path::{Path, PathBuf},
-	process::{Command, ExitCode, ExitStatus},
+	process::{Command, ExitCode, ExitStatus, Stdio},
 	sync::Arc,
 	time::Duration,
 };
@@ -46,6 +46,19 @@ pub const TEST_ID: &str = "VANGO_TEST_ID";
 const SPEC: &str = ".vlink.json";
 /// The directory under the profile holding the trampolines.
 const TRAMPOLINES: &str = ".vango-link";
+
+mod prelink;
+pub use prelink::{GROUP as PRELINK, SIDECAR as PRELINK_SIDECAR, outputs as prelink_outputs};
+
+/// The third-party crates a link of `unit` through the trampoline may prelink.
+pub fn prelink_group<'a>(
+	session: &Session,
+	unit: usize,
+	built: impl Fn(usize) -> &'a Built,
+) -> Result<Option<prelink::Group>> {
+	let kind = session.graph.units[unit].kind;
+	prelink::group(session, unit, linker(session, kind)?, built)
+}
 
 /// Act as rustc's linker when vango runs as the trampoline.
 pub fn trampoline() -> Option<ExitCode> {
@@ -331,10 +344,40 @@ fn response_file(text: &str) -> Vec<String> {
 fn exec() -> Result<ExitCode> {
 	let linker = PathBuf::from(env::var_os(LINKER).context("no linker named")?);
 	let mut command = Command::new(&linker);
-	command.args(env::args_os().skip(1)).env_remove(MODE).env_remove(LINKER);
-	if let Some(flag) = single_thread(&linker, &linker_args()?) {
-		command.arg(flag);
+	command.env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
+	let args = linker_args()?;
+	let thread = single_thread(&linker, &args);
+	match env::var(PRELINK) {
+		Ok(group) => {
+			let group = serde_json::from_str(&group).with_context(|| format!("reading {PRELINK}"))?;
+			let mut run = |args: &[String], quiet: bool| {
+				let mut command = Command::new(&linker);
+				command.args(args).env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
+				if quiet {
+					command.stdout(Stdio::null()).stderr(Stdio::null());
+				}
+				let status = command
+					.status()
+					.with_context(|| format!("running {}", linker.display()))?;
+				Ok(status.success())
+			};
+			let (args, decision) = prelink::apply(&linker, args, &group, &mut run)?;
+			if let Some(decision) = decision {
+				let out = args
+					.windows(2)
+					.find(|w| w[0] == "-o")
+					.map(|w| w[1].clone())
+					.context("rustc linked without -o")?;
+				fs::write(format!("{out}{PRELINK_SIDECAR}"), decision)?;
+			}
+			command.args(args);
+		}
+		Err(env::VarError::NotPresent) => {
+			command.args(env::args_os().skip(1));
+		}
+		Err(error) => return Err(error).context(PRELINK),
 	}
+	command.args(thread);
 	let status = command
 		.status()
 		.with_context(|| format!("running {}", linker.display()))?;
@@ -802,7 +845,7 @@ fn launch(
 }
 
 /// Every unit `unit` transitively depends on, in graph order.
-fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
+pub(crate) fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
 	let mut seen = vec![false; units.len()];
 	let mut stack = vec![unit];
 	while let Some(next) = stack.pop() {
@@ -1040,12 +1083,12 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		removed: &[],
 	};
 	let stamp = layout.stamp(&format!("link-{name}"));
-	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
+	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files.first() == Some(&exe)) {
 		return Ok((exe, Origin::Fresh));
 	}
 	if let Some(restored) = context.cache.fetch(key, &inputs, deps)? {
 		ensure!(
-			restored.files == [exe.clone()],
+			restored.files.first() == Some(&exe),
 			"a cached link restored unexpected files"
 		);
 		let digest = files_digest(deps, &restored.files)?;
@@ -1136,12 +1179,27 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	}
 	args.push("-o".into());
 	args.push(utf8(&exe)?.to_owned());
-	if let Some(flag) = single_thread(program, &args) {
-		args.push(flag.into());
+	let thread = single_thread(program, &args);
+	let mut files = vec![exe.clone()];
+	let prelinked = match unified {
+		None => prelink::group(session, group[0].unit, linker, |dep| &built[dep])?,
+		Some(_) => None,
+	};
+	if let Some(prelinked) = prelinked {
+		let mut link = |args: &[String], quiet: bool| {
+			let mut command = Command::new(program);
+			command.args(args);
+			let (finished, success) = run_status(context, &mut command, quiet)?;
+			cpu += finished;
+			Ok(success)
+		};
+		let (rewritten, decision) = prelink::apply(program, args, &prelinked, &mut link)?;
+		args = rewritten;
+		files.extend(decision.map(|name| prelink::outputs(deps, &name)).into_iter().flatten());
 	}
+	args.extend(thread.map(String::from));
 	let _ = fs::remove_file(&exe);
 	cpu += run(context, Command::new(program).args(&args))?;
-	let files = vec![exe.clone()];
 	let digest = files_digest(deps, &files)?;
 	Stamp::write(&stamp, key, InputSet::default(), &files, digest, Vec::new())?;
 	if context.cache.enabled() {
@@ -1154,6 +1212,20 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
 fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
+	let (cpu, success) = run_status(context, command, false)?;
+	if !success {
+		let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy()).collect();
+		bail!(
+			"linking failed: {} {}",
+			command.get_program().display(),
+			args.join(" ")
+		);
+	}
+	Ok(cpu)
+}
+
+/// Run a linker step, reporting whether it succeeded. A quiet step's output is discarded.
+fn run_status(context: &Ctx, command: &mut Command, quiet: bool) -> Result<(Duration, bool)> {
 	command
 		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
 		.env("LC_ALL", "C");
@@ -1167,16 +1239,12 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 		cwd: context.session.workspace.root.clone(),
 		removed: &[],
 	};
-	let finished = crate::process::run(&invocation, &context.jobserver, |line| eprintln!("{line}"))?;
-	if !finished.status.success() {
-		bail!(
-			"linking failed with {}: {} {}",
-			finished.status,
-			invocation.program.display(),
-			invocation.args.join(" ")
-		);
-	}
-	Ok(finished.cpu_time)
+	let finished = crate::process::run(&invocation, &context.jobserver, |line| {
+		if !quiet {
+			eprintln!("{line}");
+		}
+	})?;
+	Ok((finished.cpu_time, finished.status.success()))
 }
 
 fn entry(stem: &str) -> String {
