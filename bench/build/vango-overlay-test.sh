@@ -73,3 +73,107 @@ check 2 'Reusing test overlay of hub'
 check 'if cfg!(test) { 100 } else { 3 }' 'independent test build'
 # The previous stock fallback still has the synthetic edge. It must not be reused.
 check 4 'independent test build'
+
+# Stock --test still needs the library patch through a dev-dependency.
+printf '\n[dev-dependencies]\napp = { path = "../app" }\n' >>hub/Cargo.toml
+echo 'pub fn via() -> u32 { hub::value() }' >app/src/lib.rs
+cat >hub/src/lib.rs <<'RS'
+pub fn value() -> u32 { if cfg!(test) { 7 } else { 3 } }
+#[test] fn local() { println!("consumer {}", app::via()); }
+RS
+cargo generate-lockfile --offline
+"$vango" test --no-cache -p hub
+sed -i 's/else { 3 }/else { 8 }/' hub/src/lib.rs
+"$vango" test --no-cache -v -p hub -- --nocapture >vango.log 2>build.log
+cargo test --offline -p hub -- --nocapture >cargo.log
+grep -F 'consumer 8' cargo.log
+grep -F 'consumer 8' vango.log
+grep -F 'functions redirected' build.log
+
+build_app() {
+    "$vango" build --no-cache -v -p app 2>build.log || {
+        cat build.log >&2
+        exit 1
+    }
+    grep -F "$1" build.log || {
+        cat build.log >&2
+        exit 1
+    }
+    cargo build --offline -p app
+    for target in target/debug target/vango/debug; do
+        RUST_BACKTRACE=1 "$target/app" >"$target/out" 2>"$target/err"
+        grep -E 'hub/src/lib.rs|hub::oops' "$target/err" | sed -E 's/\([0-9]+\) panicked/panicked/' >>"$target/out"
+        grep -F 'hub::oops' "$target/out"
+    done
+    diff -u target/debug/out target/vango/debug/out
+}
+
+cat >app/src/main.rs <<'RS'
+fn main() {
+    println!("consumer {}", hub::value());
+    assert!(std::panic::catch_unwind(hub::oops).is_err());
+}
+RS
+cat >hub/src/lib.rs <<'RS'
+trait Read { fn read(&self) -> u32; }
+struct X;
+impl Read for X { fn read(&self) -> u32 { 12 } }
+pub async fn later() -> u32 { 1 }
+/// ```
+/// assert_eq!(hub::value(), 14);
+/// ```
+pub fn value() -> u32 { X.read() + 1 }
+pub fn oops() { println!("{}:{}", file!(), line!()); panic!("first"); }
+RS
+build_app 'actions'
+sed -i 's/first/second/' hub/src/lib.rs
+build_app 'Overlay '
+grep -F 'second' target/vango/debug/err
+sed -i 's/second/first/; s/{ 12 }/{ 13 }/' hub/src/lib.rs
+build_app 'Recompiled hub'
+grep -F 'functions redirected' build.log
+sed -i 's/later() -> u32 { 1 }/later() -> u32 { 2 }/' hub/src/lib.rs
+build_app 'async fn'
+sed -i 's/impl Read for X { fn/impl Read for X { #[inline] fn/' hub/src/lib.rs
+build_app 'actions'
+sed -i 's/{ 13 }/{ 14 }/' hub/src/lib.rs
+build_app '#[inline]'
+
+# Uplift and rustdoc must see the edited archive.
+"$vango" build --no-cache
+sed -i 's/X.read() + 1/X.read() + 2/' hub/src/lib.rs
+"$vango" build --no-cache -v 2>build.log
+grep -F 'Recompiled hub' build.log || {
+    cat build.log >&2
+    exit 1
+}
+echo 'fn main() { assert_eq!(hub::value(), 16); }' >consumer.rs
+rustc consumer.rs --extern hub=target/vango/debug/libhub.rlib
+./consumer
+sed -i '/^doctest = false/d; /^\[dev-dependencies\]/,$d' hub/Cargo.toml
+sed -i 's/X.read() + 2/X.read() + 0/; s/value(), 14/value(), 15/' hub/src/lib.rs
+rm app/src/lib.rs
+# The baseline doctest is intentionally stale. Compile it only after the body edit.
+"$vango" test --no-cache --no-run
+sed -i 's/X.read() + 0/X.read() + 1/' hub/src/lib.rs
+"$vango" test --no-cache -v 2>build.log
+grep -F 'Recompiled hub' build.log || {
+    cat build.log >&2
+    exit 1
+}
+cargo test --offline
+
+cat >hub/src/lib.rs <<'RS'
+#![deny(unused_imports, dead_code)]
+use std::cmp::max;
+fn helper() -> u32 { 9 }
+pub fn value() -> u32 { max(helper(), 3) }
+pub fn oops() {}
+RS
+"$vango" build --no-cache -p app
+sed -i 's/max(helper(), 3)/8/' hub/src/lib.rs
+if "$vango" build --no-cache -p app 2>vango.log || cargo build --offline -p app 2>cargo.log; then exit 1; fi
+for log in cargo.log vango.log; do
+    grep -F 'unused import' "$log"
+    grep -E "function .helper. is never used" "$log"
+done

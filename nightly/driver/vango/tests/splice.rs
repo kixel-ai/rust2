@@ -71,7 +71,11 @@ fn replacement(dir: &Path, source: &str, name: &str) -> Output {
 
 #[test]
 fn replace_only_an_existing_instance_and_enforce_its_privacy() {
-	let dir = std::env::temp_dir().join(format!("vango-splice-{}", std::process::id()));
+	let nonce = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.unwrap()
+		.as_nanos();
+	let dir = std::env::temp_dir().join(format!("vango-splice-{}-{nonce}", std::process::id()));
 	fs::create_dir(&dir).unwrap();
 	success(compile(&dir, BASE, &["lib", "-Cmetadata=base", "--emit=llvm-ir,link"]));
 	let baseline = fs::read_to_string(dir.join("sample.ll")).unwrap();

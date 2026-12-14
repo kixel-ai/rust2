@@ -63,3 +63,57 @@ for ((i = 1; i <= ${1:-5}; i++)); do
             '"\($arm) marker=ok total_ms=\((($end - $start + .seconds)*1000) | round)"' "$run.json"
     done
 done
+
+# Exercise the other pinned edit after timing so its full rebuild cannot affect the samples.
+mapfile -t async < <(jq -r '.async[]' <<<"$spec")
+src=$scratch/overlay
+sed -i '/__rust2_bench_edit/d' "$src/${edit[0]}"
+for phase in warm edit; do
+    "$bench/run.sh" edit "$src/${async[0]}" "${async[1]}"
+    build overlay 2>"$scratch/async.$phase"
+done
+grep -E 'edited the function .closed.*async fn' "$scratch/async.edit"
+"$bench/moq-relay.sh" "$src/target/vango" "$src/${async[0]}" "$scratch/async.json"
+jq -e '.result == "ok"' "$scratch/async.json"
+sed -i '/__rust2_bench_edit/d' "$src/${async[0]}"
+
+# At rustd.sh's kla pin, use the liveness example as a downstream executable.
+# The original crate on its own requires an exported archive.
+export PATH="$driver:$PATH"
+rev=ef5c656fd5d981383dae04b554099c0f3459c422
+if [[ ! -d $scratch/kla/.git ]]; then
+    git clone -q --no-checkout https://github.com/kixel-ai/kla "$scratch/kla"
+    git -C "$scratch/kla" -c advice.detachedHead=false checkout -q "$rev"
+fi
+cd "$scratch/kla"
+[[ $(git rev-parse HEAD) == "$rev" ]] || die "wrong kla pin"
+mkdir -p app/src
+git show HEAD:Cargo.toml | sed '/^\[workspace\]/a members = ["app"]' >Cargo.toml
+cat >app/Cargo.toml <<'TOML'
+[package]
+name = "example"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+kla = { path = ".." }
+[lints]
+workspace = true
+TOML
+{
+    echo 'fn main() {'
+    sed -n '110,184p' src/liveness.rs | sed 's|^\s*///||'
+    echo '}'
+} >app/src/main.rs
+git show HEAD:src/liveness.rs | sed 's/self.0.get() as usize - 1/{ eprintln!("class 1"); self.0.get() as usize - 1 }/' >src/liveness.rs
+cargo build -q -p example
+"$vango" build --no-cache -p example
+sed -i 's/class 1/class 2/' src/liveness.rs
+"$vango" build --no-cache -v -p example 2>"$scratch/kla.build"
+grep -E 'Overlay .*liveness.rs:[0-9]+ index in' "$scratch/kla.build"
+target/vango/debug/example >"$scratch/kla.vango" 2>&1
+cargo build -q -p example
+target/debug/example >"$scratch/kla.cargo" 2>&1
+diff -u "$scratch/kla.cargo" "$scratch/kla.vango"
+grep -c 'class 2' "$scratch/kla.vango"
+cargo test --workspace
+"$vango" test --no-cache

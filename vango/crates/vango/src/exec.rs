@@ -642,7 +642,7 @@ fn compile(
 		&& context
 			.splicer
 			.shared_test(lib, &context.metas[lib], &mut last, &inputs)?
-		&& files_digest(out_dir, &last.files).ok() == Some(last.digest)
+		&& last.intact(context, out_dir)
 	{
 		if session.verbose {
 			eprintln!("  Reusing test overlay of {}", crate_name(unit));
@@ -1066,10 +1066,11 @@ impl Stamp {
 		if stamp.invocation != invocation || !inputs.matches(&stamp.inputs)? {
 			return Ok(None);
 		}
-		match digest_with(root, &stamp.files, |file| context.splicer.baseline(file)) {
-			Ok(digest) if digest == stamp.digest => Ok(Some(stamp)),
-			_ => Ok(None),
-		}
+		Ok(stamp.intact(context, root).then_some(stamp))
+	}
+
+	fn intact(&self, context: &Ctx, root: &Path) -> bool {
+		digest_with(root, &self.files, |file| context.splicer.baseline(file)).ok() == Some(self.digest)
 	}
 
 	pub fn write(

@@ -163,6 +163,11 @@ impl rustc_driver::Callbacks for Callbacks {
 	}
 
 	fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut ast::Crate) -> Compilation {
+		// Extra rustflags can override the dev profile and inline the old body.
+		if compiler.sess.opts.optimize != rustc_session::config::OptLevel::No {
+			self.refusal = Some("optimized callers may contain the original body".into());
+			return Compilation::Stop;
+		}
 		if let Err(reason) = overlay::Cut::new(&compiler.sess).krate(krate, Some(&self.target)) {
 			self.refusal = Some(reason);
 			return Compilation::Stop;

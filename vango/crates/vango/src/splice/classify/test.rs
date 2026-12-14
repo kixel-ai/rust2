@@ -366,3 +366,12 @@ fn a_changed_body_may_change_the_test_build() {
 		assert!(target.is_none_or(|target| !target.shared), "{body}");
 	}
 }
+
+#[test]
+fn changing_uses_needs_whole_crate_lints() {
+	for body in ["max(helper(), 1)", "other()", "obj.0", r#"format!("{helper}")"#] {
+		let old = format!("fn f() {{ {body}; }}");
+		assert!(compare(&old, "fn f() { 1; }").unwrap().is_none());
+		assert!(compare("fn f() { 1; }", &old).unwrap().is_none());
+	}
+}

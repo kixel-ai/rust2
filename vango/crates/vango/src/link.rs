@@ -831,27 +831,27 @@ fn launch(
 /// A stock fallback did not link the synthetic test-overlay edge.
 pub(crate) fn linked(session: &Session, unit: usize, built: &Built) -> Vec<usize> {
 	let units = &session.graph.units;
-	let mut deps = closure(units, unit);
-	if session.driver.is_some()
+	let stock = session.driver.is_some()
 		&& crate::dedup::overlay(&session.workspace, &units[unit]) == Some(crate::dedup::Overlay::Test)
-		&& !crate::dedup::shared(&built.files)
-	{
-		deps.retain(|id| {
-			!units[unit]
-				.deps
-				.iter()
-				.any(|d| d.unit == *id && d.extern_name.as_deref() == Some(crate::dedup::LIB))
-		});
-	}
-	deps
+		&& !crate::dedup::shared(&built.files);
+	walk_deps(units, unit, stock)
 }
 
 /// Every unit `unit` transitively depends on, in graph order.
 pub(crate) fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
+	walk_deps(units, unit, false)
+}
+
+fn walk_deps(units: &[Unit], unit: usize, stock: bool) -> Vec<usize> {
 	let mut seen = vec![false; units.len()];
 	let mut stack = vec![unit];
 	while let Some(next) = stack.pop() {
 		for dep in &units[next].deps {
+			// Only skip the synthetic edge. A dev-dependency can link the
+			// library back into an independent test of the very same package.
+			if stock && next == unit && dep.extern_name.as_deref() == Some(crate::dedup::LIB) {
+				continue;
+			}
 			if !seen[dep.unit] {
 				seen[dep.unit] = true;
 				stack.push(dep.unit);

@@ -80,6 +80,11 @@ pub fn module(root: &Path, file: &Path, sources: &[PathBuf]) -> Result<(), Refus
 	if !chained(&root, &file)? && !modules(&root)?.contains(&file) {
 		return Err("is not a module the crate declares, so it may be read as data".into());
 	}
+	unembedded(&file, sources)
+}
+
+/// A test-only source may also embed the edited module as data.
+pub fn unembedded(file: &Path, sources: &[PathBuf]) -> Result<(), Refusal> {
 	let name = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
 	for source in sources {
 		let Ok(text) = fs::read_to_string(source) else {
@@ -94,7 +99,7 @@ pub fn module(root: &Path, file: &Path, sources: &[PathBuf]) -> Result<(), Refus
 			source.parent().unwrap_or(Path::new("")),
 			&mut found,
 		);
-		if found.contains(&file) {
+		if found.contains(file) {
 			return Err("is read by an include macro too".into());
 		}
 	}
@@ -494,6 +499,8 @@ fn function(
 		|| !inherent
 		|| old.sig.ident.span().start() != start
 		|| body.nested
+		|| body.attr
+		|| uses(old.block) != uses(new.block)
 		|| text(new.block).contains(crate::dedup::LIB)
 	{
 		*changes = Changes::Archive;
@@ -505,9 +512,30 @@ fn function(
 		name: name.to_string(),
 		// A changed expansion or a nested attribute may affect the test listing,
 		// or select different code under cfg(test), even inside a statement.
-		shared: body.macros.is_empty() && !body.attr,
+		shared: body.macros.is_empty(),
 	});
 	Ok(())
+}
+
+/// A dropped reference can make a helper or import unused, and adding one
+/// can clear an existing lint. Only the whole crate can check those lints.
+/// Include the names inside macros, format captures and tuple field indices.
+fn uses(block: &Block) -> Vec<String> {
+	fn collect(tokens: TokenStream, names: &mut Vec<String>) {
+		let mut field = false;
+		for token in tokens {
+			match &token {
+				TokenTree::Group(group) => collect(group.stream(), names),
+				TokenTree::Ident(name) => names.push(name.to_string()),
+				TokenTree::Literal(value) if field || value.to_string().contains('{') => names.push(value.to_string()),
+				_ => {}
+			}
+			field = matches!(token, TokenTree::Punct(p) if p.as_char() == '.');
+		}
+	}
+	let mut names = Vec::new();
+	collect(block.to_token_stream(), &mut names);
+	names
 }
 
 /// Why downstream crates compile a function themselves, if they do.

@@ -240,9 +240,10 @@ impl Splicer {
 		if stamp.inputs.0.get(name) != Some(baseline) {
 			return Ok(false);
 		}
+		let path = inputs.file(name).context("missing shared source")?;
 		stamp.inputs.0.insert(name.clone(), snapshot.inputs.0[name]);
 		drop(pending);
-		Ok(inputs.matches(&stamp.inputs)?)
+		Ok(inputs.matches(&stamp.inputs)? && classify::unembedded(&path, &sources(inputs, &stamp.inputs)).is_ok())
 	}
 
 	/// Build in full from here on, after a splice failed.
@@ -589,6 +590,14 @@ impl Edit<'_> {
 	}
 }
 
+fn sources(inputs: &Inputs, read: &InputSet) -> Vec<PathBuf> {
+	read.0
+		.keys()
+		.filter_map(|name| inputs.file(name))
+		.filter(|path| path.extension().is_some_and(|e| e == "rs"))
+		.collect()
+}
+
 /// Compile an edited unit on its own and keep its changed objects to splice, handing its
 /// dependents the unit as it last built. `None` when its dependents must rebuild instead.
 pub fn attempt(
@@ -679,13 +688,7 @@ pub fn attempt(
 		return refuse(why);
 	}
 	// Every Rust file its last compile read, which holds any include macro reading a changed one.
-	let read: Vec<PathBuf> = stamp
-		.inputs
-		.0
-		.keys()
-		.filter_map(|name| edit.inputs.file(name))
-		.filter(|path| path.extension().is_some_and(|e| e == "rs"))
-		.collect();
+	let read = sources(edit.inputs, &stamp.inputs);
 	let sources = state(layout).join("sources").join(edit.meta);
 	// Each changed file, with the digest of the text classified.
 	let mut classified = Vec::new();
