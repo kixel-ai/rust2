@@ -3,9 +3,9 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::fs::File;
 use std::future::{Future, IntoFuture, poll_fn};
 use std::io::Write;
-use std::path::PathBuf;
 use std::pin::{Pin, pin};
 use std::task::{Context, Poll};
 
@@ -161,7 +161,7 @@ pub struct CancelGuard<F: Future> {
 	inner: Option<Pin<Box<F>>>,
 	cancel: fn() -> F::Output,
 	index: usize,
-	trace: Option<PathBuf>,
+	trace: Option<File>,
 	mode: Mode,
 }
 
@@ -170,7 +170,13 @@ fn guard<F: IntoFuture>(future: F, cancel: fn() -> F::Output) -> CancelGuard<F::
 		inner: Some(Box::pin(future.into_future())),
 		cancel,
 		index: 0,
-		trace: std::env::var_os("RUST2_CANCEL_TRACE").map(PathBuf::from),
+		// A test can exhaust its file descriptors while the future is pending.
+		trace: std::env::var_os("RUST2_CANCEL_TRACE").map(|path| {
+			File::options()
+				.append(true)
+				.open(path)
+				.expect("open cancellation trace")
+		}),
 		mode: match std::env::var("RUST2_CANCEL_TARGET") {
 			Ok(key) => Mode::Replay(key),
 			Err(_) => Mode::Discover(Discovery::new()),
@@ -202,7 +208,7 @@ impl<F: Future> Future for CancelGuard<F> {
 		};
 		let index = this.index;
 		this.index += 1;
-		let Some(path) = &this.trace else {
+		let Some(file) = &mut this.trace else {
 			return Poll::Pending;
 		};
 		let key = index.to_string();
@@ -216,10 +222,6 @@ impl<F: Future> Future for CancelGuard<F> {
 			Mode::Replay(_) => {}
 		}
 		// Persist before returning Ready: the executor's drop may abort.
-		let mut file = std::fs::OpenOptions::new()
-			.append(true)
-			.open(path)
-			.expect("open cancellation trace");
 		file.write_all(format!("{key} {}\n", describe(&chain)).as_bytes())
 			.expect("record cancellation boundary");
 		if matches!(this.mode, Mode::Replay(_)) {

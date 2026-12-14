@@ -6,8 +6,16 @@ version = 4
 name = "cancel-fixture"
 version = "0.0.0"
 dependencies = [
+ "external",
  "rust2-cancel",
  "tokio",
+]
+
+[[package]]
+name = "external"
+version = "0.0.0"
+dependencies = [
+ "cancel-fixture",
 ]
 
 [[package]]

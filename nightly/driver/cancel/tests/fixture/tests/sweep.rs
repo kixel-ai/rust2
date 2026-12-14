@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use cancel_fixture::Permit;
+use external::Permit;
 
 struct Bomb(bool);
 impl Drop for Bomb {

@@ -26,14 +26,10 @@ pub fn job(args: &[String], added: &mut Vec<String>) -> Result<Option<rust2_driv
 		return Ok(None);
 	}
 	let runtime = std::env::var(KEY).map_err(|err| err.to_string())?;
-	let dir = std::path::Path::new(&runtime)
-		.parent()
-		.ok_or("missing runtime directory")?;
 	added.extend([
 		"-Zunstable-options".into(),
 		// Preserve the separate suspension stores and source locations even under --release.
 		"-Zmir-opt-level=0".into(),
-		format!("-Ldependency={}", dir.display()),
 		"--extern".into(),
 		format!("force,noprelude:rust2_cancel_runtime={runtime}"),
 	]);

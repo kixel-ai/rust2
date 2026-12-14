@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["external"]
 
 [package]
 name = "cancel-fixture"
@@ -11,6 +12,7 @@ publish = false
 unguarded = []
 
 [dev-dependencies]
+external = { path = "external" }
 rust2-cancel = { path = "../../../../../cancel" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
