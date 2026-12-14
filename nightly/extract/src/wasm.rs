@@ -117,6 +117,10 @@ impl Walk {
 impl Callbacks for Walk {
 	fn config(&mut self, config: &mut Config) {
 		reach::configure(config);
+		// Only checking the generated glue. MIR optimization and inlining are pinned
+		// separately. Keep rustc's ABI checks, but skip computing LLVM pointer attributes
+		// (including Freeze and Unpin proofs) for every reachable instance.
+		config.opts.optimize = rustc_session::config::OptLevel::No;
 	}
 
 	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {

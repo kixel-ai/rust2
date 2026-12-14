@@ -1975,6 +1975,43 @@ def wheel_host_timings(target):
     return ["--timings"] if target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu") else []
 
 
+def msvc_c_config(info, manifest):
+    """Cargo's `--config` arguments that make the MSVC C build reproducible.
+
+    Local ThinLTO, which a profile leaving `lto` unset or false gets, keeps
+    `__rust_panic_type_info` in the first eligible unit to finish, so the build turns LTO off
+    there. One codegen unit each gives the runtime, exported crate and facade one such unit
+    under the LTO a profile asks for. The environment overrides the profile, as it does for cargo."""
+    with open(manifest, "rb") as f:
+        cargo = tomllib.load(f)
+    release = cargo.get("profile", {}).get("release", {})
+    lto = os.environ.get("CARGO_PROFILE_RELEASE_LTO", release.get("lto"))
+    config = ["--config", 'profile.release.lto="off"'] if lto in (None, False, "false") else []
+    # Cargo rejects two matching overrides. Reuse the exporter's spelling, including
+    # partial versions (see matches in ffi/src/cli.rs). The glue has its own version
+    # and the single runtime's resolved version can exceed its manifest floor.
+    overrides = release.get("package", {})
+    name = info["name"]
+    for package in ("rust2-std", name, name + "-ffi"):
+        key = package
+        qualified = [s for s in overrides if s.startswith((package + "@", package + ":"))]
+        if qualified:
+            version = info["version"] if package == name else cargo["package"]["version"]
+            if package == "rust2-std":
+                with open(Path(manifest).with_name("Cargo.lock"), "rb") as lock:
+                    version, = (p["version"] for p in tomllib.load(lock)["package"] if p["name"] == package)
+            core = version.partition("+")[0]
+            # A bare key would also overlap a different version's override.
+            key = f"{package}@{version}"
+            for spec in qualified:
+                wanted = spec[len(package) + 1:]
+                if wanted in (version, core) or ("-" not in core and core.startswith(wanted + ".")):
+                    key = spec
+                    break
+        config += ["--config", f"profile.release.package.{json.dumps(key)}.codegen-units=1"]
+    return config
+
+
 def c_archive(info, manifest, export_dir, target, out):
     """The C and C++ binding for `target`: headers, both libraries, and pkg-config and CMake files,
     each requiring at least the C std package of this checkout's version for rust2-std's headers."""
@@ -1984,16 +2021,11 @@ def c_archive(info, manifest, export_dir, target, out):
     soname = Path(files["shared"]).name
     linux, apple = "linux" in target, "apple" in target
     link_args = ["-C", f"link-arg=-Wl,-soname,{soname}"] if linux else []
-    config = []
-    if target.endswith("-msvc"):
-        # In the api fixture, local ThinLTO kept __rust_panic_type_info in whichever
-        # rust2-std codegen unit finished first. One unit gives the descriptor a fixed owner.
-        config = ["--config", 'profile.release.package."rust2-std".codegen-units=1']
+    config = msvc_c_config(info, export_dir / "Cargo.toml") if target.endswith("-msvc") else []
     env = {**reproducible(info, export_dir, target, soname), **({"MACOSX_DEPLOYMENT_TARGET": MACOS_WHEEL} if apple else {})}
     # The C library, with what only C calls, which the Swift package's and the Go module's leave
     # out: the glue's other language features add symbols a C program cannot resolve. Only the facade takes the link arguments and Apple install
-    # name, so Cargo can reuse dependencies from the wheels. The MSVC C build compiles
-    # rust2-std separately because of its codegen-unit override.
+    # name, so Cargo can reuse dependencies from the wheels unless `msvc_c_config` changes their profile.
     # cargo-zigbuild's own `rustc`, as Cargo knows only its `zigbuild`, from the package's
     # directory for its toolchain.
     command = ["cargo-zigbuild", "rustc"] if linux else ["cargo", "rustc"]
@@ -2689,8 +2721,14 @@ def zip_diff(one, two):
     with zipfile.ZipFile(one) as a, zipfile.ZipFile(two) as b:
         entries = lambda z: {i.filename: (hashlib.sha256(z.read(i)).hexdigest(), i.date_time, i.external_attr) for i in z.infolist()}  # noqa: E731
         left, right = entries(a), entries(b)
-    return [f"  {name}: {left.get(name)} against {right.get(name)}"
-            for name in sorted(left.keys() | right.keys()) if left.get(name) != right.get(name)]
+        lines = []
+        for name in sorted(left.keys() | right.keys()):
+            if left.get(name) == right.get(name):
+                continue
+            lines.append(f"  {name}: {left.get(name)} against {right.get(name)}")
+            if name.endswith(".lib") and name in left and name in right:
+                lines += ["  " + line for line in ar_diff(a.read(name), b.read(name))]
+        return lines
 
 
 def ar_entries(data, label="the archive"):
@@ -2712,18 +2750,21 @@ def ar_entries(data, label="the archive"):
             start += length
         elif name.startswith("/") and name[1:].isdigit():
             first = int(name[1:])
-            name = long_names[first:long_names.index(b"\n", first)].decode("utf-8", "replace").rstrip("/")
+            # COFF terminates long names with NUL, GNU with slash and newline.
+            end_name = re.compile(rb"[\0\n]").search(long_names, first)
+            if not end_name:
+                raise SystemExit(f"{label} has an unterminated archive name at {first}")
+            name = long_names[first:end_name.start()].decode("utf-8", "replace").rstrip("/")
         else:
             name = name.rstrip("/") or "/"
         entries.append((name, (date, uid, gid, mode), start, end))
     return entries
 
 
-def ar_members(path):
+def ar_members(data):
     """An archive's members as `{name: (content, time, owner, group, mode)}`."""
-    data = Path(path).read_bytes()
     members = {}
-    for name, fields, start, end in ar_entries(data, path):
+    for name, fields, start, end in ar_entries(data):
         # A name twice, as an archive may hold, is told apart by its place.
         while name in members:
             name += "'"
@@ -2763,10 +2804,7 @@ def tar_diff(one, two):
         digest = lambda m: (hashlib.sha256(m[0]).hexdigest(), *m[1:]) if m and isinstance(m[0], bytes) else m  # noqa: E731
         lines.append(f"  {name}: {digest(a)} against {digest(b)}")
         if name.endswith(".a") and a and b:
-            with tempfile.TemporaryDirectory() as tmp:
-                for index, content in enumerate((a[0], b[0])):
-                    (Path(tmp) / f"{index}.a").write_bytes(content)
-                lines += ["  " + line for line in ar_diff(Path(tmp) / "0.a", Path(tmp) / "1.a")]
+            lines += ["  " + line for line in ar_diff(a[0], b[0])]
     return lines
 
 
@@ -2789,7 +2827,7 @@ def same(first, second):
         if name.endswith(".whl"):
             problems += zip_diff(one, two)
         elif name.endswith(".a"):
-            problems += ar_diff(one, two)
+            problems += ar_diff(one.read_bytes(), two.read_bytes())
         elif name.endswith((".tar.gz", ".tgz")):
             problems += tar_diff(one, two)
         elif name.endswith((".zip", ".aar", ".jar")):

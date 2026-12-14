@@ -1,7 +1,10 @@
 //! What C's `refs` case prints, natively: borrows each `_ref` function returns, used through
 //! other `_ref` functions, as Rust's borrow checker accepts them.
 
-use api::{Book, Shelf, first_over, first_word, head, interned_name, thicker};
+use api::{
+	Book, Counter, Folio, Leaf, Meter, Meters, Moor, Node, Shelf, classic, fallen, first_over, first_word, head,
+	heavier, interned_name, thicker,
+};
 
 fn main() {
 	let mut shelf = Shelf::new("fiction");
@@ -37,4 +40,41 @@ fn main() {
 	println!("titled {}", shelf.titled(&title).pages());
 	let whole = String::from("one two");
 	println!("tail {}", first_word(&whole[4..]));
+	let iliad = classic();
+	println!("classic {} {}", iliad.title(), iliad.pages());
+	let folio = Folio::new(1, "folio");
+	let dock = folio.dock;
+	drop(folio);
+	println!("dock {} {}", dock.set(), dock.set());
+	println!(
+		"find {:?} {:?}",
+		shelf.find("dune").map(Book::pages),
+		shelf.find("nope").map(Book::pages)
+	);
+	println!(
+		"first title {:?} {:?}",
+		shelf.first_title(),
+		Shelf::new("empty").first_title()
+	);
+	let tucked = shelf.tuck(Leaf::new("first"), Leaf::new("second"));
+	println!("tucked {tucked} {}", fallen());
+	let node = Node::new(1, Some(Box::new(Node::new(2, None))));
+	let next = node.next.as_deref();
+	println!(
+		"next {:?} {:?}",
+		next.map(|next| next.value),
+		next.and_then(|next| next.next.as_deref()).map(|after| after.value)
+	);
+	let mut meters = Meters::new();
+	let unspared = meters.spare.as_ref().map(Meter::count);
+	meters.spare = Some(Meter::default());
+	println!(
+		"spare {unspared:?} {:?}",
+		meters.spare.as_ref().map(|spare| spare.add(3))
+	);
+	let (light, heavy) = (Counter::new("light", 1), Counter::new("heavy", 2));
+	println!("heavier {}", heavier(&light, &heavy).get());
+	let moor = Moor::new(false);
+	let moored = &*moor.hasp;
+	println!("moored {} {}", moored.set(), moored.set());
 }

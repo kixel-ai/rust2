@@ -1647,6 +1647,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-zlib"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+ "zlib-rs",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2406,7 +2414,6 @@ dependencies = [
  "anyhow",
  "cargo-platform",
  "clap",
- "glob",
  "jobserver",
  "libc",
  "memchr",
@@ -2415,7 +2422,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "rustc-hash",
- "rustc-stable-hash",
  "semver",
  "serde",
  "serde_json",
@@ -2426,6 +2432,7 @@ dependencies = [
  "toml",
  "url",
  "vango-cache",
+ "vango-graph",
 ]
 
 [[package]]
@@ -2453,6 +2460,24 @@ dependencies = [
  "tokio",
  "windows-sys 0.101.0",
  "zstd",
+]
+
+[[package]]
+name = "vango-graph"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cargo-platform",
+ "glob",
+ "proc-macro2",
+ "rustc-stable-hash",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+ "toml_edit",
+ "url",
 ]
 
 [[package]]

@@ -41,7 +41,7 @@ let
           );
     };
   # The nightly workspace, with rust2-ffi under ffi/ and the stable crates it depends on
-  # by path, without the stable workspace's manifest, which they leave alone.
+  # by path. rust2-zlib inherits package fields and dependencies from the root.
   nightlySrc =
     dirs:
     workspaceSrc {
@@ -52,7 +52,10 @@ let
         ../step
         ../wire
       ];
-      inherit dirs;
+      dirs = dirs ++ [
+        ../Cargo.toml
+        ../web/zlib/Cargo.toml
+      ];
     };
   workspaceStubs = ''
     for manifest in $(find . -name Cargo.toml); do
@@ -188,7 +191,10 @@ let
             ../vango
             ../wire
           ];
-          dirs = [ ../release/src ];
+          dirs = [
+            ../release/src
+            ../web/zlib/Cargo.toml
+          ];
         };
         postPatch = workspaceStubs;
         buildAndTestSubdir = "release";

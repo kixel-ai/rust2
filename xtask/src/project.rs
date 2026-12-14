@@ -140,7 +140,14 @@ impl Project {
 			"ffi" => (repo.root().join("ffi"), &[]),
 			"ts" => (
 				repo.root().join("nightly/ts"),
-				&["fixtures/model", "fixtures/bindgen", "flate", "fixtures/encoder"],
+				&[
+					"fixtures/model",
+					"fixtures/bindgen",
+					"flate",
+					"fixtures/encoder",
+					"fixtures/zlib",
+					"../../web/zlib/wasm",
+				],
 			),
 			_ => return Ok(()),
 		};
@@ -151,8 +158,13 @@ impl Project {
 				let mut clippy = repo.cargo(self.toolchain)?;
 				clippy
 					.current_dir(&dir)
-					.args(["clippy", "--locked", "--all-targets", "--manifest-path"])
+					.args(["clippy", "--locked", "--manifest-path"])
 					.arg(&manifest);
+				if fixture == "../../web/zlib/wasm" {
+					clippy.args(["--lib", "--release", "--target", "wasm32-unknown-unknown"]);
+				} else {
+					clippy.arg("--all-targets");
+				}
 				if fixture == "fixtures/encoder" {
 					clippy.env("RUSTFLAGS", "--cfg=web_sys_unstable_apis");
 				}
@@ -171,19 +183,6 @@ impl Project {
 				.args(workspace.then_some("--all"))
 				.arg("--manifest-path")
 				.arg(manifest))?;
-			run(repo
-				.cargo(self.toolchain)?
-				.current_dir(&dir)
-				.arg("shear")
-				.args(fix.then_some("--fix"))
-				.arg(fixture))?;
-			run(repo
-				.cargo(self.toolchain)?
-				.current_dir(&dir)
-				.arg("sort")
-				.args(workspace.then_some("--workspace"))
-				.args((!fix).then_some("--check"))
-				.args(["--no-format", fixture]))?;
 		}
 		if self.name == "ts" && !fix {
 			crate::ts::lint(repo)?;

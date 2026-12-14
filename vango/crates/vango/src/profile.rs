@@ -150,7 +150,7 @@ pub struct Profiles {
 impl Profiles {
 	pub fn new(manifest: &Table, config: &Table, incremental: Option<bool>) -> Result<Self> {
 		let mut merged = manifest.clone();
-		crate::config::merge(&mut merged, config.clone());
+		vango_graph::config::merge(&mut merged, config.clone());
 		environment(&mut merged)?;
 		let tables = merged
 			.into_iter()

@@ -237,7 +237,8 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      elements' lenders, through a join node, and is a borrowing struct under the rules
      above, so an element whose lender has closed fails with `Outlived`. How a borrow a
      later call stores into such a value adds its lender, and what a failed consuming
-     conversion leaves, are open questions in [references](/quest/m1/ffi-refs/references.md).
+     conversion leaves, are open questions in [mut-containers](/quest/m1/ffi-rs/mut-containers.md)
+     and [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md).
    - Receivers are the exception, auto-ref'd as in Rust: an owned `T`, a `Ref<T>`, and a
      `RefMut<T>` each expose `T`'s `&self` methods directly, and an owned `T` and a
      `RefMut<T>` its `&mut self` methods.
@@ -406,7 +407,7 @@ The maintainer settled round 3, raised by the second review, in
 The maintainer settled round 4, raised by the third review, in
 [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7423749205),
 and closed the spike: a later edge case goes to
-[references](/quest/m1/ffi-refs/references.md) as an open question unless it shows the
+the [ffi-refs](/quest/m1/ffi-refs/README.md) quest it concerns as an open question unless it shows the
 design unsound.
 
 1. A borrowing struct's hold is counted per lender, and each item keeps only the lenders

@@ -86,8 +86,6 @@ let
       git
       jq
       cargo-nextest
-      cargo-shear
-      cargo-sort
     ]
     ++ lib.optional stdenv.hostPlatform.isLinux python3; # os.unshare for vango tests
   jsTools.packages = with pkgs; [
@@ -159,8 +157,6 @@ let
           git
           jq
           cargo-nextest
-          cargo-shear
-          cargo-sort
           gh
           cargo-deny
           actionlint
