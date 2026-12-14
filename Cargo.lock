@@ -969,6 +969,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1562,6 +1571,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-kt"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-pack"
 version = "0.0.0"
 dependencies = [
@@ -1570,6 +1587,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "rust2-py"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]
@@ -1602,6 +1627,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -2374,13 +2400,19 @@ dependencies = [
  "clap",
  "glob",
  "jobserver",
+ "libc",
  "memchr",
+ "memmap2",
  "object",
+ "proc-macro2",
+ "quote",
+ "rustc-hash",
  "rustc-stable-hash",
  "semver",
  "serde",
  "serde_json",
  "sha2",
+ "syn 3.0.10",
  "tempfile",
  "tokio",
  "toml",
@@ -2420,6 +2452,7 @@ name = "vango-shim"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rust2-step",
  "rustix",
  "serde",
  "serde_json",
@@ -2703,14 +2736,6 @@ checksum = "963d6fab92d5504b971dc8bd90ca743c2575e590bc8071ea5bc571598667ae08"
 dependencies = [
  "libc",
  "rustix",
-]
-
-[[package]]
-name = "xtask"
-version = "0.0.0"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]

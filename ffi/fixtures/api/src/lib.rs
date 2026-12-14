@@ -7172,15 +7172,14 @@ pub fn count_of(counts: std::collections::HashMap<String, u32>, word: &str) -> u
 	counts.get(word).copied().unwrap_or(0)
 }
 
-/// A cell of a grid: a record as a hash collection's key, so its collection crosses as a list
-/// in Rust's iteration order.
+/// A record key with structural equality.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cell {
 	pub row: u32,
 	pub col: u32,
 }
 
-/// What a grid marks: a data enum whose variant holds a hash set crossing as a list.
+/// What a grid marks: a data enum whose variant holds a hash set.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Marks {
 	Blank,
@@ -7409,4 +7408,251 @@ impl Satchel {
 	pub fn seed(&self) -> u8 {
 		self.seed
 	}
+}
+
+// Hash-key fixtures. The ordinary tree parameters below let callers compare
+// duplicate handling with the binding's actual FromIterator conversion.
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::net::{IpAddr, SocketAddr, SocketAddrV4, SocketAddrV6};
+use std::path::PathBuf;
+
+/// A label is payload only. Equal IDs sort together in descending order.
+#[derive(Debug, Eq)]
+pub struct Tagged {
+	pub id: u32,
+	pub label: String,
+}
+
+#[automatically_derived]
+impl PartialEq for Tagged {
+	fn eq(&self, other: &Self) -> bool {
+		self.id == other.id
+	}
+}
+
+#[automatically_derived]
+impl std::hash::Hash for Tagged {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		std::hash::Hash::hash(&self.id, state);
+	}
+}
+
+impl PartialOrd for Tagged {
+	fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+		Some(self.cmp(other))
+	}
+}
+
+impl Ord for Tagged {
+	fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+		other.id.cmp(&self.id)
+	}
+}
+
+/// A derived key calling its custom field's equality.
+#[derive(PartialEq, Eq, Hash)]
+pub struct TaggedOuter {
+	pub tag: Tagged,
+	pub count: u32,
+}
+
+/// A path and a count used before the export's first JVM call.
+#[derive(PartialEq, Eq, Hash)]
+pub struct PathEntry {
+	pub path: PathBuf,
+	pub count: u32,
+}
+
+/// A record with ordinary tree, path, socket, byte, and fixed-length array fields.
+#[derive(PartialEq, Eq, Hash)]
+pub struct KeyFields {
+	pub paths: BTreeSet<PathBuf>,
+	pub names: BTreeMap<PathBuf, u32>,
+	pub point: [u32; 2],
+	pub tags: BTreeSet<Tagged>,
+	pub address: SocketAddr,
+	pub bytes: Vec<u8>,
+	pub elapsed: Duration,
+}
+
+/// Two variants with the same ID compare equal.
+#[derive(Eq)]
+pub enum TagChoice {
+	Left(u32),
+	Right(u32),
+}
+impl TagChoice {
+	fn id(&self) -> u32 {
+		match self {
+			Self::Left(v) | Self::Right(v) => *v,
+		}
+	}
+}
+impl PartialEq for TagChoice {
+	fn eq(&self, other: &Self) -> bool {
+		self.id() == other.id()
+	}
+}
+impl std::hash::Hash for TagChoice {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		std::hash::Hash::hash(&self.id(), state);
+	}
+}
+
+/// Custom equality on a plain enum.
+#[derive(Eq)]
+pub enum TagAlias {
+	First = 7,
+	Second = 1,
+}
+impl PartialEq for TagAlias {
+	fn eq(&self, _: &Self) -> bool {
+		true
+	}
+}
+impl std::hash::Hash for TagAlias {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		state.write_u8(0)
+	}
+}
+
+/// A key that cannot be cloned even by Rust.
+#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct UniqueKey(String);
+impl UniqueKey {
+	pub fn new(name: String) -> Self {
+		Self(name)
+	}
+	pub fn name(&self) -> String {
+		self.0.clone()
+	}
+}
+
+/// A padded private type, passed as a Copy handle.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CopyKey(u32, u8);
+impl CopyKey {
+	pub fn new(id: u32) -> Self {
+		Self(id, 0)
+	}
+}
+
+/// Only the ID participates in equality, even when the payload contains a handle.
+pub struct IdKey {
+	pub id: u32,
+	pub ignored: f64,
+	pub kotlin: PathBuf,
+	pub handle: Option<CopyKey>,
+}
+
+impl PartialEq for IdKey {
+	fn eq(&self, other: &Self) -> bool {
+		self.id == other.id
+	}
+}
+impl Eq for IdKey {}
+impl std::hash::Hash for IdKey {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		std::hash::Hash::hash(&self.id, state);
+	}
+}
+
+/// A record retaining a Copy handle.
+#[derive(PartialEq, Eq, Hash)]
+pub struct KeyRef {
+	pub key: CopyKey,
+}
+
+/// A non-Copy nested handle makes this a handle too.
+#[derive(PartialEq, Eq, Hash)]
+pub struct KeyBag {
+	pub key: Key,
+}
+
+impl KeyBag {
+	pub fn new(key: Key) -> Self {
+		Self { key }
+	}
+}
+
+/// A borrowed lookup must leave both the bag and the query live.
+pub struct KeyIndex(HashSet<Key>);
+
+impl KeyIndex {
+	pub fn new(keys: HashSet<Key>) -> Self {
+		Self(keys)
+	}
+
+	pub fn contains(&self, key: &Key) -> bool {
+		self.0.contains(key)
+	}
+}
+
+macro_rules! key_round_trip {
+	($($name:ident: $ty:ty),* $(,)?) => {$(
+		#[doc = "Round-trip the exact keys through Rust."]
+		pub fn $name(keys: $ty) -> $ty { keys }
+	)*};
+}
+
+key_round_trip! {
+	path_keys: HashSet<PathBuf>,
+	path_entries: HashSet<PathEntry>,
+	path_sets: HashSet<BTreeSet<PathBuf>>,
+	path_maps: HashSet<BTreeMap<PathBuf, u32>>,
+	path_tree: BTreeMap<PathBuf, u32>,
+	path_members: BTreeSet<PathBuf>,
+	key_fields: HashSet<KeyFields>,
+	tagged_map: HashMap<Tagged, u32>,
+	tagged_tree: BTreeSet<Tagged>,
+	tagged_keys: HashSet<BTreeSet<Tagged>>,
+	tagged_outers: HashSet<TaggedOuter>,
+	tag_choices: HashSet<TagChoice>,
+	tag_aliases: HashSet<TagAlias>,
+	tag_pairs: HashSet<(Option<Tagged>, [Tagged; 2])>,
+	key_arrays: HashSet<[u32; 2]>,
+	key_points: HashSet<Vec<Option<[u32; 2]>>>,
+	key_limits: HashSet<(Bound<u64>, Bound<u64>)>,
+	key_nested: HashSet<BTreeSet<BTreeMap<[u32; 2], PathBuf>>>,
+	key_trees: HashSet<BTreeSet<BTreeSet<u32>>>,
+	key_vectors: HashSet<BTreeSet<Vec<u32>>>,
+	key_sequences: HashSet<(BTreeSet<String>, Vec<String>)>,
+	key_blocks: HashSet<Vec<u32>>,
+	cell_map: HashMap<Cell, u32>,
+	key_bytes: HashSet<Vec<u8>>,
+	key_fixed: HashSet<[u8; 4]>,
+	key_sockets: HashSet<SocketAddr>,
+	key_sockets_v4: HashSet<SocketAddrV4>,
+	key_sockets_v6: HashSet<SocketAddrV6>,
+	key_ips: HashSet<IpAddr>,
+	key_ranges: HashSet<Range<u32>>,
+	key_bounds: HashSet<Bound<u64>>,
+	key_numbers: HashSet<(Duration, NonZero<u32>, u128, i128)>,
+	key_tuple: HashSet<(Vec<u32>, Option<Option<u32>>, Result<u32, String>, SocketAddr)>,
+	key_handles: HashSet<Key>,
+	key_handle_map: HashMap<Key, u32>,
+	key_handle_lists: HashSet<Vec<Key>>,
+	key_handle_pairs: HashSet<(Key, Vec<u32>)>,
+	key_bags: HashSet<KeyBag>,
+	copy_keys: HashSet<KeyRef>,
+	id_keys: HashSet<IdKey>,
+	unique_keys: HashSet<UniqueKey>,
+	unique_map: HashMap<UniqueKey, u32>,
+	unique_lists: HashSet<Vec<UniqueKey>>,
+	unique_trees: HashSet<BTreeSet<UniqueKey>>,
+}
+
+/// An owning result can contain Arc handles.
+pub fn shared_keys() -> HashSet<Arc<Key>> {
+	HashSet::from([Arc::new(Key::new("shared"))])
+}
+
+/// An Arc returned as a map key also remains live.
+pub fn shared_key_map() -> HashMap<Arc<Key>, u32> {
+	HashMap::from([(Arc::new(Key::new("shared")), 7)])
+}
+
+/// Borrowing a collection of value keys leaves the caller's keys intact.
+pub fn has_entry(keys: &HashSet<PathEntry>, key: PathEntry) -> bool {
+	keys.contains(&key)
 }

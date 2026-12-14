@@ -1913,6 +1913,12 @@ pub fn pick_read<'b, T: Reads<'b>>(reader: &T, other: &'b Lone) -> &'b Lone {
 	reader.read()
 }
 
+/// Only `other` lends this result. The reader's bound names an unrelated lifetime, so C
+/// can return the borrow even though the reader cannot lend a `std_ref`.
+pub fn pick_other<'a, 'b, T: Reads<'a>>(_reader: &T, other: &'b Lone) -> &'b Lone {
+	other
+}
+
 /// Holds a waker it lends.
 pub struct Woken(std::task::Waker);
 

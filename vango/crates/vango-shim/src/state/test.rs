@@ -48,6 +48,28 @@ fn temp_fallback_refuses_a_shared_directory() {
 	assert!(private_temp(temp.path()).is_err());
 }
 
+#[cfg(windows)]
+#[test]
+fn a_concurrent_publisher_can_already_be_using_the_trampoline() {
+	use std::os::windows::fs::OpenOptionsExt;
+
+	let dir = tempfile::tempdir().unwrap();
+	let exe = dir.path().join("shim.exe");
+	fs::write(&exe, "shim").unwrap();
+	let stage = || {
+		tempfile::Builder::new()
+			.make_in(dir.path(), |path| place(&exe, path))
+			.unwrap()
+	};
+	let path = dir.path().join("c++.exe");
+	let second = stage();
+	publish_trampoline(stage(), &path).unwrap();
+	let in_use = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+	publish_trampoline(second, &path).unwrap();
+	drop(in_use);
+	assert_eq!(fs::read(path).unwrap(), b"shim");
+}
+
 #[test]
 fn copies_of_one_shim_share_their_trampolines() {
 	let dir = tempfile::tempdir().unwrap();

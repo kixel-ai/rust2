@@ -756,9 +756,9 @@ crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it
 push to `release`, so `main` gathers changes, a new ABI's among them, under a version
 crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
 and a new one whose ABI number crates.io holds with another [`abi.txt`](std/abi.txt).
-`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
-packages under the version the `release` branch holds, or a version older than it, and
-`rust2-pack-std crate` ([`pack/`](pack/src/freeze.rs)) a changed `abi.txt` within that version's ABI number, and a newer patch on
+In `just ci`, [`rust2-pack-std crate`](pack/src/freeze.rs) checks against git alone. It refuses
+a version older than the one `release` holds, a change to what Cargo packages under that
+version, a changed `abi.txt` within that version's ABI number, and a newer patch on
 that line whose Rust API breaks the crate `release` holds, as `cargo-semver-checks` finds on a
 Unix, a WASI, and a Windows target with each feature set an export's glue may enable there.
 `abi.txt` holds the crate's `#[repr(C)]` and `#[repr(<integer>)]` items, private fields
@@ -1193,15 +1193,25 @@ the rest cross encoded.
   one, or a float anywhere, compares and hashes it by its contents and its floats by IEEE
   `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other of these is
   a `List`, and passing a `Vec` by value closes each object in it once the call returns. A
-  `HashSet<K>` or `HashMap<K, V>` of a `bool`, integer, `char`, or `String` key is Kotlin's
-  own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `Str`
-  compares and hashes its UTF-8, and a `Scalar` its code point), so it compares and hashes whatever order its
-  entries came in, a record's included, its values by contents as above. Of any other key
-  it is a `List<K>` or a `List` of its pairs, in no promised order, which a record's or a
-  data variant's `equals` compares in any order, as Rust's `==` does, wherever a field nests
-  it, and its `hashCode` leaves out; a `BTreeSet<K>` or
-  `BTreeMap<K, V>` always is a `List`, in Rust's order, since no Kotlin collection keeps that order
-  or every key's `Eq`. A `[T; N]` passed in of
+  `HashSet<K>` or `HashMap<K, V>` crosses as a Kotlin `Set` or `Map`. Records hash every
+  field, including maps and sets, independently of insertion order. Immutable structural
+  keys such as a derived record of integers cross directly. Use `rust2.std.Key(value)`
+  for lists, numeric arrays, `Bytes`, custom Rust equality or hashing, and records
+  containing them or ordinary paths, trees or non-byte arrays. Its `clone()` returns
+  independent containers with the same Rust handles. Import it under an alias when the
+  export also defines `Key`.
+- **Key conversions** apply recursively. Use `PathKey("a//b")` to retain the spelling
+  while comparing as the host's Rust paths do. A loaded export supplies the components.
+  A singleton set can be the first call's argument. Before building a multi-element
+  set or a tree that hashes paths, call the export's loader once, for example
+  `api.loadApiPathKeys()` (Java `ApiKt.loadApiPathKeys()`). Any earlier native call
+  also loads it. Comparing or hashing paths without a loaded export throws
+  `IllegalStateException`. Use `BTreeSetKey(items)` and
+  `BTreeMapKey(pairs)` to collapse duplicates immediately, keeping the last equal key
+  and value. Rust sorts on return. Fixed arrays use classes such as `ArrayU32x2(listOf(1u, 2u))`.
+  Ordinary tree parameters, results and fields remain ordered lists. A record snapshot
+  applies these conversions to the corresponding fields and returns ordinary fields on
+  `clone()`. A `[T; N]` passed in of
   any other number of items throws `InvalidValueException` before the call, as Kotlin has no
   array type of a fixed length.
 - **Traits** are interfaces; once Rust drops an implementation, it is closed if
@@ -1402,16 +1412,28 @@ caller imports it with no ignores.
   A `Vec<T>`, `&[T]`, `VecDeque<T>`, `BinaryHeap<T>` (in `into_vec`'s order), `SmallVec`, or
   `[T; N]` Rust returns is a `list`, and passed in is any iterable other than a `str`,
   annotated `Iterable`, or `Sequence` in a record, which keeps it; a `[T; N]` passed in raises
-  `ValueError` unless it holds exactly `N`, before Rust runs. A `HashSet` or `HashMap` keyed
-  by a `bool`, an integer, a `char`, or a `String`, whose equality as a `str` or `int` is
-  Rust's `Eq`, is a `set` or `dict` Rust returns, and passed in any iterable of its keys or
-  any mapping, annotated `AbstractSet` or `Mapping`, whose distinct keys Rust takes as they
-  are; a record compares it by content, as Python's own `==` does. Any other `HashSet` or
-  `HashMap`, and every `BTreeSet` or `BTreeMap`, whose order no `dict` keeps, is the list of
-  its items or its `(key, value)` tuples, from which Rust builds it, keeping the last of a
-  key; a hash collection's in its iteration order, which varies by run, and which a record's
-  or a data variant's `==` ignores, as Rust's does, wherever a field nests it. Passing a `Vec` by
-  value closes each object in it.
+  `ValueError` unless it holds exactly `N`, before Rust runs. A `HashSet` or `HashMap`
+  returns a `set` or `dict` and takes an `AbstractSet` or `Mapping`. Use `rust2_std.Key(value)`
+  for records, data variants, sequences, ranges, bounds and keys with custom Rust equality
+  or hashing. A key snapshots its inputs. Mutating them or a copy from `key.clone()` leaves
+  the key unchanged. Plain records remain unhashable.
+- **Key conversions** apply recursively. Use immutable `bytes`, `PathKey("a//b")` (equal
+  to `PathKey("a/b")`, retaining `.path`), `SocketAddrV4.from_tuple(("127.0.0.1", 80))`
+  or `SocketAddrV6.from_tuple(("::1", 80))`, and fixed arrays such as `ArrayU32x2([1, 2])`.
+  Import an export before making a path key. `BTreeSetKey(items)` and `BTreeMapKey(pairs)`
+  collapse duplicates immediately, keeping the last equal key and value. Rust sorts on
+  return. Ordinary tree parameters, results and fields are lists. A record snapshot
+  converts each such field according to its declared type and rebuilds deduplicated
+  lists on `clone()`.
+- **Handle keys in Python and Kotlin** retain the original handles, even inside a
+  `Key.clone()`. Passing an owning collection moves each surviving non-`Copy` handle.
+  This invalidates all its aliases, including keys still held by the caller. Hashing
+  wrappers checks the handles again. Python may cache a bare tuple's hash. Remove a key
+  before changing its equality or hash through an `&mut self` method. Borrowing a
+  handle or calling a bag's `&self` method leaves it live. Collections of values can be
+  borrowed, but a collection containing non-`Copy` handles cannot. Collections of
+  `Arc` handles are return-only.
+- **Numeric lists** follow the buffer rules below.
   Any of those lists of a fixed-width integer or float, `u8` (bytes), `u128`,
   `usize`, and `isize` aside, Rust returns as an `array.array` of its typecode, filled in one copy; the extension
   fails to load where a typecode is not exactly as wide as its Rust type. Passed in, it is
@@ -1485,9 +1507,9 @@ the header as the clang module `<Prefix>FFI`, which `swift/module.modulemap` dec
 beside `swift/<prefix>_atomics.h`, the atomics its runtime needs that Swift's standard
 library has only from macOS 15: a build puts `swift/` on its import path and links the
 static library. It imports swift-collections' `BasicContainers` for `UniqueArray`, which
-`just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
+`rust2-step` builds at the version the tests pin, 1.7.5, and imports and
 re-exports rust2-std's Swift, the module `Rust2Std` of [`swift/runtime/std.swift`](swift/runtime/std.swift),
-which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
+which `rust2-step` also builds. It provides the types every export shares, `Bytes`, `RustDuration`,
 `PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
 `UnitError`, and `SeekableReader`, so two exports'
 modules in one app agree on them, and a `Bytes` one returns passes to the other as is. It
@@ -1957,20 +1979,24 @@ its host lacks. A type is in the exact form Rust takes or returns it
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
-the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs), and
-[`rust2-go`](go/src/lib.rs), and [`src/kotlin.rs`](src/kotlin.rs) and [`src/python.rs`](src/python.rs) agree, and
-[`src/glue.rs`](src/glue.rs) writes them all into the export; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
-and C++ headers include [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp), the ones Kotlin and its JNI glue
-include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
-Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
-[`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
-Python and its extension include [`runtime/rt.py`](runtime/rt.py),
-[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
-Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
-the one the Swift includes [`swift/runtime/rt.swift`](swift/runtime/rt.swift), the Swift importing what every
-export shares from `Rust2Std`, [`swift/runtime/std.swift`](swift/runtime/std.swift), over the clang module
-[`swift/runtime/module.modulemap`](swift/runtime/module.modulemap) declares, the ones the Go's
-runtime package and each crate's include [`go/runtime/rt.go`](go/runtime/rt.go) and
+the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs),
+[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), and [`rust2-py`](py/src/lib.rs) agree.
+[`src/glue.rs`](src/glue.rs) writes them all into the export.
+
+The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
+[`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp).
+Kotlin and its JNI glue include [`kt/runtime/rt.kt`](kt/runtime/rt.kt) and
+[`kt/runtime/jni.rs`](kt/runtime/jni.rs). The shared `rust2.std` package lives in
+[`std.kt`](kt/runtime/std.kt) and [`types.kt`](kt/runtime/types.kt), with
+[`FastNative.kt`](kt/runtime/FastNative.kt) for builds without Android's annotation.
+Python and its extension include [`py/runtime/rt.py`](py/runtime/rt.py),
+[`py/runtime/native.py`](py/runtime/native.py), and [`py/runtime/python.rs`](py/runtime/python.rs).
+The module imports the shared `rust2_std` package from [`std.py`](py/runtime/std.py).
+
+Swift includes [`swift/runtime/rt.swift`](swift/runtime/rt.swift) and imports `Rust2Std` from
+[`swift/runtime/std.swift`](swift/runtime/std.swift) over the Clang module declared in
+[`swift/runtime/module.modulemap`](swift/runtime/module.modulemap).
+Go's runtime and each crate's package include [`go/runtime/rt.go`](go/runtime/rt.go) and
 [`go/runtime/ffi_cgo.go`](go/runtime/ffi_cgo.go).
 
 ## Census
@@ -2388,8 +2414,8 @@ its extension suffixes, and accepts a GIL build's.
 `just ffi moq` checks moq's.
 `tests/api.swift` runs the script through the Swift, built as a module in Swift 6's
 language mode and type-checked in Swift 5's, checks its futures the same way and that
-releasing frees, and breaks each runtime check, which must trap or abort with its message,
-and each move or borrow the compiler checks, which must fail to compile.
+releasing frees, and breaks each runtime check, which must trap or abort with its message.
+Each invalid move or borrow in `tests/api_strict.swift` must fail to compile on its own.
 It runs with nixpkgs' Swift on Linux, and nightly with Apple's on macOS.
 `tests/api.go` runs the script through the Go after `go vet`, failing any run that leaves a
 goroutine Go's `goroutineleak` profile finds, checks its futures the same

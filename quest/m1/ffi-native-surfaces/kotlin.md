@@ -20,4 +20,3 @@ Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan
 - [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md) - provides the consuming conversion of a value holding handles
 - [non-send](/quest/m1/ffi-refs/non-send.md) - gives a borrow of a non-`Send` object a `std_ref` form, so its legacy lent handle has none left to keep
 - [tuples-results-futures](/quest/m1/ffi-refs/tuples-results-futures.md) - gives tuple, `Result`-error, and future borrows a `std_ref` form, so their legacy forms have none left to keep
-- [Split direct-FFI backends](/quest/m1/ffi-split/direct-bindings.md) - provides the standalone `rust2-kt` crate

@@ -21,7 +21,12 @@ pub struct Finished {
 }
 
 /// Run `invocation`, handing each stderr line to `on_line` as it arrives.
-pub fn run(invocation: &Invocation, jobserver: &jobserver::Client, mut on_line: impl FnMut(&str)) -> Result<Finished> {
+pub fn run(
+	invocation: &Invocation,
+	jobserver: &jobserver::Client,
+	mounts: Option<&vango_cache::Mounts>,
+	mut on_line: impl FnMut(&str),
+) -> Result<Finished> {
 	let mut command = Command::new(&invocation.program);
 	for name in invocation.removed {
 		command.env_remove(name);
@@ -34,9 +39,11 @@ pub fn run(invocation: &Invocation, jobserver: &jobserver::Client, mut on_line: 
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped());
 	jobserver.configure(&mut command);
-	let mut child = command
-		.spawn()
-		.with_context(|| format!("running {}", invocation.program.display()))?;
+	let mut child = match mounts {
+		Some(mounts) => mounts.spawn(command, false).map(|(child, _)| child),
+		None => command.spawn().map(Into::into),
+	}
+	.with_context(|| format!("running {}", invocation.program.display()))?;
 	let mut stdout = child.stdout.take().expect("piped");
 	let stderr = child.stderr.take().expect("piped");
 	let reader = thread::spawn(move || {
@@ -51,7 +58,7 @@ pub fn run(invocation: &Invocation, jobserver: &jobserver::Client, mut on_line: 
 		captured.push(b'\n');
 	}
 	let stdout = reader.join().expect("stdout reader panicked")?;
-	let (status, cpu_time) = vango_cache::wait(&mut child).context("waiting for a child process")?;
+	let (status, cpu_time) = child.wait().context("waiting for a child process")?;
 	Ok(Finished {
 		status,
 		stdout,

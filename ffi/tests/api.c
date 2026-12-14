@@ -425,6 +425,13 @@ static void print_bytes(const char *before, std_bytes_ref borrowed) {
 	api_buf_free(copy);
 }
 
+/* Moving the book into the shelf leaves its handle for C to free. */
+static void add_book(api_Shelf *shelf, const char *title, uint32_t pages) {
+	api_Book *book = api_Book_new(str(title), pages);
+	api_Shelf_add(shelf, book, NULL);
+	api_Book_free(book);
+}
+
 /* The borrows _ref functions return, used through other _ref functions: printing what
  * fixtures/api/examples/refs.rs prints natively, then failing each use Rust's borrow checker
  * refuses, as the comment beside it spells in Rust. */
@@ -432,8 +439,8 @@ static int refs(void) {
 	int failed = 0;
 	std_status status = 0;
 	api_Shelf *shelf = api_Shelf_new(str("fiction"));
-	api_Shelf_add(shelf, api_Book_new(str("dune"), 412), NULL);
-	api_Shelf_add(shelf, api_Book_new(str("emma"), 474), NULL);
+	add_book(shelf, "dune", 412);
+	add_book(shelf, "emma", 474);
 	api_Book_ref first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
 	print_ref("book ", api_Book_title_ref(first, &status), "");
 	printf(" %u\n", api_Book_pages_ref(first, &status));
@@ -491,7 +498,7 @@ static int refs(void) {
 
 	/* let first = shelf.book(0); shelf.add(..); first.pages() // refused */
 	first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
-	api_Shelf_add(shelf, api_Book_new(str("ulysses"), 730), NULL);
+	add_book(shelf, "ulysses", 730);
 	DISCARD(api_Book_pages_ref(first, &status));
 	failed |= expect("a borrow used past a &mut use of its lender", status, STD_STATUS_OUTLIVED);
 
@@ -518,7 +525,9 @@ static int refs(void) {
 	api_Book_free(owned);
 
 	/* A packed struct's unaligned book, which its getter clones out, as no borrow reaches it. */
-	api_Satchel *satchel = api_Satchel_new(api_Book_new(str("kim"), 2), &status);
+	api_Book *book = api_Book_new(str("kim"), 2);
+	api_Satchel *satchel = api_Satchel_new(book, &status);
+	api_Book_free(book);
 	api_Book *carried = api_Satchel_book_get_ref(api_Satchel_as_ref(satchel), &status);
 	api_Satchel_free(satchel);
 	std_buf kim = api_ref_bytes(api_Book_title_ref(api_Book_as_ref(carried), &status).bytes, &status);
@@ -533,7 +542,7 @@ static int refs(void) {
 	/* let t = thicker(shelf.book(0), other.book(0)); drop(other); t.pages() // refused */
 	status = 0;
 	api_Shelf *away = api_Shelf_new(str("away"));
-	api_Shelf_add(away, api_Book_new(str("odyssey"), 1), NULL);
+	add_book(away, "odyssey", 1);
 	thick = api_thicker_ref(
 		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status),
 		api_Shelf_book_ref(api_Shelf_as_ref(away), 0, &status),

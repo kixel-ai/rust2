@@ -47,7 +47,7 @@ fn a_crate_is_located_by_its_name_across_a_move() {
 	);
 	assert_eq!(repo.locate("HEAD", "new/probe", "absent").unwrap(), None);
 	// Two crates of one name are ambiguous.
-	scratch.write("copy/Cargo.toml", "[package]\nname = \"probe\"\n");
+	scratch.write("copy/Cargo.toml", "[package]\r\nname = \"probe\"\r\n");
 	scratch.commit("copy");
 	let error = repo.locate("HEAD", "new/probe", "probe").unwrap_err();
 	assert_eq!(

@@ -30,7 +30,12 @@ fn warm_metadata_names_current_sources() {
 	let exe = TESTS.driver();
 	let driver = || {
 		let mut cmd = Command::new(exe);
-		cmd.arg("rustc").env_remove("RUST2_TS_CONFIG");
+		// Exercise the driver's own incremental state. An inherited compiler cache can
+		// queue each edit separately or answer without running the driver.
+		cmd.arg("rustc")
+			.env_remove("RUST2_TS_CONFIG")
+			.env_remove("RUSTC_WRAPPER")
+			.env_remove("RUST2_DRIVER_CACHE");
 		cmd
 	};
 	let sysroot = driver().arg("--print").arg("sysroot").output().unwrap();

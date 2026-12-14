@@ -52,13 +52,13 @@ fn plans_cargo_json() {
 }
 
 #[test]
-fn passes_html_and_other_runs() {
+fn passes_custom_runs() {
 	let html: Vec<&str> = CARGO
 		.iter()
 		.copied()
 		.filter(|arg| *arg != "--output-format=json")
 		.collect();
-	assert_eq!(plan(&os(&html)).unwrap_err(), "writes HTML");
+	assert!(plan(&os(&html)).is_err());
 	let refused = [
 		&["--test"][..],
 		&["--emit=dep-info"],

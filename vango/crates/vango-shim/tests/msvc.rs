@@ -16,9 +16,7 @@ use vango_cache::{Client, Config, Daemon, Endpoint, Namespace, Stats};
 
 const SHIM: &str = env!("CARGO_BIN_EXE_vango-shim");
 
-#[path = "support/msvc.rs"]
-mod support;
-use support::msvc;
+use rust2_step::msvc;
 
 struct Fixture {
 	root: TempDir,
@@ -80,11 +78,12 @@ impl Fixture {
 
 	/// Compile the package's source to an object in `OUT_DIR` as `cc` does, through the trampoline.
 	fn compile(&self, package: &Path, out_dir: &Path) -> Output {
-		let [cl, path, include, lib, libpath] = msvc();
-		let compilers = BTreeMap::from([(self.trampoline.to_str().unwrap(), cl.as_str())]);
+		let tools = msvc().unwrap();
+		let compilers = BTreeMap::from([(self.trampoline.to_str().unwrap(), tools.cl.to_str().unwrap())]);
 		let mut object = std::ffi::OsString::from("-Fo");
 		object.push(out_dir.join("value.o"));
-		let output = Command::new(&self.trampoline)
+		let mut command = Command::new(&self.trampoline);
+		command
 			.args(["-nologo", "-MD", "-O2", "-Z7", "-Brepro", "-I", "src", "-W4"])
 			.arg(object)
 			.args(["-c", r"src\value.c"])
@@ -93,8 +92,9 @@ impl Fixture {
 			.envs(std::env::vars_os().filter(|(name, _)| {
 				let name = name.to_string_lossy().to_ascii_uppercase();
 				["SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "USERPROFILE"].contains(&name.as_str())
-			}))
-			.envs([("PATH", path), ("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
+			}));
+		tools.configure(&mut command);
+		let output = command
 			.env("VANGO_SHIM_CC", serde_json::to_string(&compilers).unwrap())
 			.env("VANGO_PIPE", self.endpoint.path())
 			.env("LOCALAPPDATA", self.root.path().join("appdata"))
@@ -159,16 +159,14 @@ fn cl_compiles_hit_across_directories_until_a_header_changes() {
 /// Compare the trampoline's report with the pinned linker's own full diagnostic trace.
 #[test]
 fn link_report_includes_default_libraries_and_explicit_objects() {
-	let [cl, path, include, lib, libpath] = msvc();
+	let tools = msvc().unwrap();
 	let dir = tempfile::tempdir().unwrap();
 	let root = dir.path();
-	let linker = Path::new(cl).with_file_name("link.exe");
+	let linker = tools.cl.as_path().with_file_name("link.exe");
 	let command = |program: &Path| {
 		let mut command = Command::new(program);
-		command
-			.current_dir(root)
-			.envs([("PATH", path), ("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
-			.env("VSLANG", "1033");
+		tools.configure(&mut command);
+		command.current_dir(root).env("VSLANG", "1033");
 		command
 	};
 	fs::write(
@@ -176,7 +174,7 @@ fn link_report_includes_default_libraries_and_explicit_objects() {
 		"#include <stdio.h>\nint main(void) { return puts(\"hello\"); }\n",
 	)
 	.unwrap();
-	let compiled = command(Path::new(cl))
+	let compiled = command(tools.cl.as_path())
 		.args(["/nologo", "/MD", "/c", "main.c"])
 		.output()
 		.unwrap();

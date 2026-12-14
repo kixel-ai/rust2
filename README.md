@@ -22,7 +22,8 @@ Use `nix develop .#release` or `nix develop .#ts` for one project.
 `.#ffi` carries the exporter and all binding tools. Use a shell such as `.#ffi-python`
 for one binding and run its tests with `just ffi test -- --exact api_python`.
 `nix flake show` lists the language shells.
-Put Just flags for `ffi` or `ts` after its name, as in `just ffi --list`; `just xtask --help` lists the `release`, `vango`, and `driver` recipes, which xtask runs.
+Run project commands from the repository root, such as `just ts test` or `just ffi check`.
+`just xtask --help` lists the TS, release, Vango, driver and FFI recipes, including nightly checks and benchmarks.
 
 Two toolchain files pin Rust, for Nix and rustup alike: the root `rust-toolchain.toml` pins
 the stable that the root workspace builds with, and `nightly/rust-toolchain.toml` pins the
@@ -30,6 +31,30 @@ nightly that the `rustc_private` crates in `nightly/` and `ffi/` link.
 The flake follows Quest's nixpkgs pin so mbx can reuse Rust artifacts built with
 the same C compiler across repositories. A Quest update that moves nixpkgs can
 also rebuild language tools. Focused shells only fetch the ones they use.
+
+## Benchmarks
+
+Run `just xtask bench <build|ffi|generation|ts>` in the dev shell after `mbx setup`. For a short run on a shared host, use
+
+```bash
+nix develop --command quest gate just xtask bench build --variant baseline --runs 1
+nix develop --command quest gate just xtask bench generation --rounds 1 --verify
+nix develop .#bench --command quest gate just xtask bench ffi --smoke
+nix develop .#bench --command quest gate just xtask bench ts --smoke
+```
+
+[Build](bench/build/README.md) also supports `build nix` for the Linux release comparison.
+[Generation](bench/generation/README.md) checks each edit against native Rust.
+[FFI](bench/ffi/README.md) smoke runs the Rust caller. [TS](nightly/ts/README.md) smoke runs
+one codec family and all async depths on native Rust, Node and Bun. Omit `--smoke` on Linux
+to include the full workloads and browsers. Smoke outputs use `target/bench-smoke` under
+`ffi` and `nightly/ts` so they leave full reports intact.
+
+Each suite keeps its raw results and writes `metrics.json` beside `report.md` in
+[swole](https://github.com/kixel-ai/swole)'s `--out` format. One sample holds the reported
+aggregates at `samples[0].metrics[case][measure].value`, with units in `units[measure]`.
+Swole counts bracketed instructions. The suites still time external builds and native
+runtimes pending [external timing support](https://github.com/kixel-ai/swole/issues/380).
 
 ## License
 

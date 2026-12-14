@@ -4,10 +4,11 @@
 //! that dispatches on `VANGO_TEST_ID`.
 
 use std::{
-	collections::{BTreeMap, HashMap, HashSet},
+	collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 	env, fs,
+	io::Write as _,
 	path::{Path, PathBuf},
-	process::{Command, ExitCode, ExitStatus},
+	process::{Command, ExitCode, ExitStatus, Stdio},
 	sync::Arc,
 	time::Duration,
 };
@@ -47,6 +48,19 @@ pub const TEST_ID: &str = "VANGO_TEST_ID";
 const SPEC: &str = ".vlink.json";
 /// The directory under the profile holding the trampolines.
 const TRAMPOLINES: &str = ".vango-link";
+
+mod prelink;
+pub use prelink::{GROUP as PRELINK, SIDECAR as PRELINK_SIDECAR, outputs as prelink_outputs};
+
+/// The third-party crates a link of `unit` through the trampoline may prelink.
+pub fn prelink_group<'a>(
+	session: &Session,
+	unit: usize,
+	built: impl Fn(usize) -> &'a Built,
+) -> Result<Option<prelink::Group>> {
+	let kind = session.graph.units[unit].kind;
+	prelink::group(session, unit, linker(session, kind)?, built)
+}
 
 /// Act as rustc's linker when vango runs as the trampoline.
 pub fn trampoline() -> Option<ExitCode> {
@@ -100,10 +114,11 @@ pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	// The unified binary's dispatcher compiles with the C driver's defaults, which build for the host,
 	// so only a link for the host's own triple may share one.
 	let host = platform.triple == session.toolchain.host.triple;
-	let Some(program) = &linker(session, unit.kind)?.program else {
+	let linker = linker(session, unit.kind)?;
+	if linker.program.is_none() {
 		return Ok(Plan::Rustc);
-	};
-	if unit.mode == Mode::Test && shared_objects && !split && host && cc_like(program) {
+	}
+	if unit.mode == Mode::Test && shared_objects && !split && host && linker.is_cc() {
 		Ok(Plan::Capture)
 	} else {
 		Ok(Plan::Exec)
@@ -116,7 +131,7 @@ pub fn route(
 	layout: &Layout,
 	kind: CompileKind,
 	plan: &Plan,
-) -> Result<Option<(String, BTreeMap<String, String>)>> {
+) -> Result<Option<(PathBuf, BTreeMap<String, String>)>> {
 	let mode = match plan {
 		Plan::Rustc => return Ok(None),
 		Plan::Exec => EXEC,
@@ -130,10 +145,7 @@ pub fn route(
 	if let Plan::Exec = plan {
 		env.insert(LINKER.into(), utf8(program)?.to_owned());
 	}
-	Ok(Some((
-		format!("linker={}", utf8(&trampoline_path(layout, program))?),
-		env,
-	)))
+	Ok(Some((trampoline_path(layout, program), env)))
 }
 
 /// Place the trampoline of each Linux platform some unit links for in its layout: a link to this
@@ -161,7 +173,18 @@ fn install_one(path: &Path) -> Result<()> {
 	let _ = fs::remove_file(&staged);
 	#[cfg(unix)]
 	{
-		std::os::unix::fs::symlink(&exe, &staged)?;
+		// A nested build replaces the outer /vango mounts. Keep the trampoline
+		// reachable through the inner target even when this executable is hidden.
+		if exe.starts_with("/vango") {
+			fs::copy(&exe, &staged)?;
+			// A prelinked executable finds its library beside it, through its run path's `$ORIGIN`.
+			for library in prelink::libraries(&exe)? {
+				let name = library.file_name().expect("a library names a file");
+				fs::copy(&library, path.with_file_name(name))?;
+			}
+		} else {
+			std::os::unix::fs::symlink(&exe, &staged)?;
+		}
 		fs::rename(&staged, path)?;
 		Ok(())
 	}
@@ -188,6 +211,13 @@ pub struct Linker {
 	/// cannot find it as rustc does, so such links key `PATH` instead: MSVC, whose linker rustc locates
 	/// itself, a default only rustc knows, or a linker that is missing, which fails in rustc's own words.
 	pub digest: Option<Digest>,
+}
+
+impl Linker {
+	/// Whether the linker accepts compiler-driver flags such as `-Wl,`.
+	pub fn is_cc(&self) -> bool {
+		self.program.as_deref().is_some_and(cc_like)
+	}
 }
 
 /// The linker units of `kind` run, resolved when a unit of that platform first links, so a platform
@@ -332,14 +362,75 @@ fn response_file(text: &str) -> Vec<String> {
 fn exec() -> Result<ExitCode> {
 	let linker = PathBuf::from(env::var_os(LINKER).context("no linker named")?);
 	let mut command = Command::new(&linker);
-	command.args(env::args_os().skip(1)).env_remove(MODE).env_remove(LINKER);
-	if let Some(flag) = single_thread(&linker, &linker_args()?) {
-		command.arg(flag);
+	command.env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
+	let args = linker_args()?;
+	let thread = single_thread(&linker, &args);
+	// rustc writes a response file only when the line exceeds the system's limit, so a rewritten line
+	// goes back into one beside it.
+	let responses = env::args_os()
+		.skip(1)
+		.find_map(|arg| Some(Path::new(arg.to_str()?.strip_prefix('@')?).parent()?.to_owned()));
+	let mut response = None;
+	match env::var(PRELINK) {
+		Ok(group) => {
+			let group = serde_json::from_str(&group).with_context(|| format!("reading {PRELINK}"))?;
+			let mut run = |args: &[String], quiet: bool| {
+				let mut command = Command::new(&linker);
+				command.env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
+				let _file = pass(&mut command, args, responses.as_deref())?;
+				if quiet {
+					command.stdout(Stdio::null()).stderr(Stdio::null());
+				}
+				command
+					.status()
+					.with_context(|| format!("running {}", linker.display()))
+			};
+			let (args, decision) = prelink::apply(&linker, args, &group, &mut run)?;
+			if let Some(decision) = decision {
+				let out = args
+					.windows(2)
+					.find(|w| w[0] == "-o")
+					.map(|w| w[1].clone())
+					.context("rustc linked without -o")?;
+				fs::write(format!("{out}{PRELINK_SIDECAR}"), decision)?;
+			}
+			response = pass(&mut command, &args, responses.as_deref())?;
+		}
+		Err(env::VarError::NotPresent) => {
+			command.args(env::args_os().skip(1));
+		}
+		Err(error) => return Err(error).context(PRELINK),
 	}
+	command.args(thread);
 	let status = command
 		.status()
 		.with_context(|| format!("running {}", linker.display()))?;
+	drop(response);
 	Ok(exit_code(status))
+}
+
+/// Pass `args` to `command`, in a response file in `dir` when there is one, which lives as long as the
+/// returned path.
+fn pass(command: &mut Command, args: &[String], dir: Option<&Path>) -> Result<Option<tempfile::TempPath>> {
+	let Some(dir) = dir else {
+		command.args(args);
+		return Ok(None);
+	};
+	let mut text = String::new();
+	for arg in args {
+		for c in arg.chars() {
+			if matches!(c, '\\' | ' ' | '\t' | '\n' | '"' | '\'') {
+				text.push('\\');
+			}
+			text.push(c);
+		}
+		text.push('\n');
+	}
+	let mut file = tempfile::NamedTempFile::new_in(dir)?;
+	file.write_all(text.as_bytes())?;
+	let path = file.into_temp_path();
+	command.arg(format!("@{}", utf8(&path)?));
+	Ok(Some(path))
 }
 
 fn exit_code(status: ExitStatus) -> ExitCode {
@@ -446,6 +537,11 @@ pub struct Launch {
 	#[serde(skip)]
 	pub unit: usize,
 	pub executable: PathBuf,
+	/// Whether launch requires the checkout and target mounts.
+	pub mounted: bool,
+	/// Guest roots and their consuming host directories for external launchers.
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub mounts: BTreeMap<&'static str, PathBuf>,
 	/// The `VANGO_TEST_ID` that selects this target in a unified binary.
 	pub test_id: Option<String>,
 	/// Why a captured target links alone, when it shares no binary.
@@ -456,7 +552,7 @@ pub struct Launch {
 	pub objects: Vec<String>,
 	/// Every crate this target links, by the digest of the unit that built it.
 	pub rlibs: Vec<String>,
-	/// Patches spliced into the executable since it linked. Nothing splices yet.
+	/// The digest of each patch spliced into the executable since it linked.
 	pub applied_patch_digests: Vec<String>,
 }
 
@@ -494,7 +590,11 @@ struct Object {
 impl Object {
 	fn inspect(path: &Path) -> Result<Self> {
 		let data = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-		let file = object::File::parse(&*data).with_context(|| format!("parsing {}", path.display()))?;
+		Self::parse(path, &data)
+	}
+
+	fn parse(path: &Path, data: &[u8]) -> Result<Self> {
+		let file = object::File::parse(data).with_context(|| format!("parsing {}", path.display()))?;
 		let mut object = Self::from_file(&file)?;
 		object.path = path.to_owned();
 		Ok(object)
@@ -536,6 +636,16 @@ impl Object {
 	}
 }
 
+/// Whether an object is rustc's allocator shim.
+pub(crate) fn is_shim(path: &Path) -> Result<bool> {
+	Ok(Object::inspect(path)?.shim())
+}
+
+/// Whether an object defines `main`.
+pub(crate) fn defines_main(path: &Path) -> Result<bool> {
+	Ok(Object::inspect(path)?.main)
+}
+
 /// Sections the runtime or linker gathers from every object: constructors, and sections whose names
 /// are C identifiers, which get `__start_`/`__stop_` symbols.
 fn collected(name: &str) -> bool {
@@ -567,6 +677,7 @@ struct Member {
 	stem: String,
 	items: Vec<Item>,
 	objects: Vec<Object>,
+	object_digests: Vec<String>,
 	isolated: Option<Isolation>,
 }
 
@@ -578,12 +689,18 @@ enum Item {
 	Flag(Arg),
 }
 
+impl Item {
+	fn rlib(&self) -> Option<&PathBuf> {
+		match self {
+			Self::Rlib(path) => Some(path),
+			_ => None,
+		}
+	}
+}
+
 impl Member {
 	fn rlibs(&self) -> impl Iterator<Item = &PathBuf> {
-		self.items.iter().filter_map(|item| match item {
-			Item::Rlib(path) => Some(path),
-			_ => None,
-		})
+		self.items.iter().filter_map(Item::rlib)
 	}
 
 	/// The arguments other than objects and crates, which must match to share a link.
@@ -623,11 +740,29 @@ impl Member {
 	}
 }
 
+/// Inspect independent inputs after compilation, retaining graph order for grouping and link keys.
+fn inspect<T: Sync, U: Send>(inputs: &[T], jobs: usize, read: impl Fn(&T) -> Result<U> + Sync) -> Result<Vec<U>> {
+	if inputs.len() <= 1 || jobs == 1 {
+		return inputs.iter().map(read).collect();
+	}
+	std::thread::scope(|scope| {
+		let workers: Vec<_> = inputs
+			.chunks(inputs.len().div_ceil(jobs))
+			.map(|chunk| scope.spawn(|| chunk.iter().map(&read).collect::<Result<Vec<_>>>()))
+			.collect();
+		let mut results = Vec::with_capacity(inputs.len());
+		for worker in workers {
+			results.extend(worker.join().expect("an inspection thread panicked")?);
+		}
+		Ok(results)
+	})
+}
+
 /// Link every captured test target and describe how to launch each test root.
 pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Origin>)> {
 	let session = context.session;
 	let graph = &session.graph;
-	let mut members = Vec::new();
+	let mut specs = Vec::new();
 	let mut launches = Vec::new();
 	for &root in &graph.roots {
 		let unit = &graph.units[root];
@@ -635,7 +770,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 			continue;
 		}
 		match built[root].files.iter().find(|f| f.to_string_lossy().ends_with(SPEC)) {
-			Some(spec) => members.push(load(context, root, spec)?),
+			Some(spec) => specs.push((root, spec)),
 			None => {
 				let exe = session
 					.toolchain
@@ -647,18 +782,20 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 			}
 		}
 	}
+	let mut members = inspect(&specs, session.jobs, |&(root, spec)| load(context, root, spec))?;
 	// A crate only some targets link reaches the others too, so targets share a binary only with
 	// those linking the same constructor-carrying crates.
 	let candidates: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_none()).collect();
-	let mut rlibs = Rlibs::default();
-	let partial = partial(&members, &candidates);
+	let paths: Vec<_> = partial(&members, &candidates).into_iter().collect();
+	let inspected = inspect(&paths, session.jobs, |path| inspect_rlib(path))?;
+	let rlibs: HashMap<_, _> = paths.into_iter().zip(inspected).collect();
 	let mut groups: BTreeMap<GroupKey, Vec<usize>> = BTreeMap::new();
 	let mut alone: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_some()).collect();
 	for &index in &candidates {
 		let member = &members[index];
 		let mut sections = Vec::new();
-		for rlib in member.rlibs().filter(|r| partial.contains(*r)) {
-			if rlibs.get(rlib)?.section {
+		for rlib in member.rlibs() {
+			if rlibs.get(rlib).is_some_and(|r| r.section) {
 				sections.push(rlib.clone());
 			}
 		}
@@ -673,7 +810,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	let mut jobs: Vec<(Vec<usize>, Option<String>)> = Vec::new();
 	let mut isolations = Vec::new();
 	for ((kind, triple, panic, skeleton, sections), group) in groups {
-		let (group, isolated) = collisions(&members, group, &mut rlibs)?;
+		let (group, isolated) = collisions(&members, group, &rlibs);
 		isolations.extend(isolated);
 		if let [only] = group[..] {
 			alone.push(only);
@@ -713,12 +850,15 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	let results: Vec<Result<Linked>> = std::thread::scope(|scope| {
 		let handles: Vec<_> = jobs
 			.iter()
-			.map(|(group, name)| {
+			.enumerate()
+			.map(|(index, (group, name))| {
 				let members = &members;
 				scope.spawn(move || {
 					let group: Vec<&Member> = group.iter().map(|i| &members[*i]).collect();
-					let linked = link(context, built, &group, name.as_deref());
-					context.record(linked.as_ref().map(|(_, origin)| *origin));
+					let mut action =
+						crate::explain::Action::link(session, index, group.iter().map(|m| m.unit).collect());
+					let linked = link(context, built, &group, name.as_deref(), &mut action);
+					context.record(action, linked.as_ref().map(|(_, origin)| *origin));
 					let (exe, origin) = linked?;
 					if session.verbose {
 						let file = exe.file_name().unwrap_or_default().display();
@@ -739,12 +879,8 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 		let Linked { exe, origin, digest } = result?;
 		origins.push(origin);
 		for &index in group {
-			let member = &members[index];
-			let objects = member
-				.objects
-				.iter()
-				.map(|o| crate::cache::file_digest(&o.path).map(|d| d.to_hex().to_string()))
-				.collect::<std::io::Result<_>>()?;
+			let member = &mut members[index];
+			let objects = std::mem::take(&mut member.object_digests);
 			let isolated = match (&member.isolated, name) {
 				(Some(reason), _) => Some(*reason),
 				(None, None) => Some(Isolation::Alone),
@@ -777,7 +913,7 @@ fn launch(
 ) -> Result<Launch> {
 	let session = context.session;
 	let graph = &session.graph;
-	let rlibs = closure(graph.units.as_slice(), unit)
+	let rlibs = linked(session, unit, &built[unit])
 		.into_iter()
 		.filter(|dep| {
 			let unit = &graph.units[*dep];
@@ -790,11 +926,14 @@ fn launch(
 		})
 		.map(|dep| built[dep].digest.to_hex().to_string())
 		.collect();
+	let mounts = context.mounts_for(&graph.units[unit]);
 	Ok(Launch {
 		package: session.workspace.package(&graph.units[unit].package).name.to_string(),
 		target: graph.units[unit].target.name.clone(),
 		unit,
 		executable: exe.to_owned(),
+		mounted: mounts.is_some(),
+		mounts: mounts.into_iter().flat_map(|m| m.paths().iter().cloned()).collect(),
 		test_id,
 		isolated,
 		baseline_binary_digest: digest,
@@ -804,12 +943,30 @@ fn launch(
 	})
 }
 
+/// A stock fallback did not link the synthetic test-overlay edge.
+pub(crate) fn linked(session: &Session, unit: usize, built: &Built) -> Vec<usize> {
+	let units = &session.graph.units;
+	let stock = session.driver.is_some()
+		&& crate::dedup::overlay(&session.workspace, &units[unit]) == Some(crate::dedup::Overlay::Test)
+		&& !crate::dedup::shared(&built.files);
+	walk_deps(units, unit, stock)
+}
+
 /// Every unit `unit` transitively depends on, in graph order.
-fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
+pub(crate) fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
+	walk_deps(units, unit, false)
+}
+
+fn walk_deps(units: &[Unit], unit: usize, stock: bool) -> Vec<usize> {
 	let mut seen = vec![false; units.len()];
 	let mut stack = vec![unit];
 	while let Some(next) = stack.pop() {
 		for dep in &units[next].deps {
+			// Only skip the synthetic edge. A dev-dependency can link the
+			// library back into an independent test of the very same package.
+			if stock && next == unit && dep.extern_name.as_deref() == Some(crate::dedup::LIB) {
+				continue;
+			}
 			if !seen[dep.unit] {
 				seen[dep.unit] = true;
 				stack.push(dep.unit);
@@ -830,10 +987,23 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 	let layout = context.layouts.get(context.session.graph.units[unit].kind);
 	let mut items = Vec::new();
 	let mut objects = Vec::new();
-	for arg in spec.args {
+	let mut object_digests = Vec::new();
+	let mounts = context.mounts_for(&context.session.graph.units[unit]);
+	for mut arg in spec.args {
+		// A captured -L can name a workspace library outside the profile. Rebase
+		// it only on replay, so the stored spec travels with the checkout.
+		if let (Some(mounts), Arg::Literal(value)) = (mounts, &mut arg)
+			&& value.starts_with("/vango/")
+		{
+			*value = utf8(&mounts.host(PathBuf::from(&*value)))?.to_owned();
+		}
 		match arg {
 			Arg::Object(name) => {
-				objects.push(Object::inspect(&layout.deps.join(name))?);
+				// Hash the original bytes here, before linking renames main or drops duplicate shims.
+				let path = layout.deps.join(name);
+				let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+				objects.push(Object::parse(&path, &data)?);
+				object_digests.push(Hasher::new().update(&data).finalize().to_hex().to_string());
 				items.push(Item::Object(objects.len() - 1));
 			}
 			Arg::Profile(rel) if rel.ends_with(".rlib") => items.push(Item::Rlib(layout.dest.join(rel))),
@@ -841,8 +1011,19 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 			flag => items.push(Item::Flag(flag)),
 		}
 	}
-	let mains = objects.iter().filter(|o| o.main).count();
-	let isolated = if mains != 1 {
+	Ok(Member {
+		unit,
+		stem,
+		items,
+		isolated: isolation(&objects),
+		object_digests,
+		objects,
+	})
+}
+
+/// Why a captured target's own objects keep it from sharing a binary, if they do.
+fn isolation(objects: &[Object]) -> Option<Isolation> {
+	if objects.iter().filter(|o| o.main).count() != 1 {
 		Some(Isolation::Entry)
 	} else if objects
 		.iter()
@@ -855,13 +1036,30 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 		Some(Isolation::Section)
 	} else {
 		None
-	};
-	Ok(Member {
-		unit,
-		stem,
-		items,
-		objects,
-		isolated,
+	}
+}
+
+/// What of a captured target's own objects decides whether it shares a binary.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Sharing {
+	isolated: Option<Isolation>,
+	/// The global symbols they define that no crate's mangling makes their own, which another
+	/// target or crate in a group may also define.
+	exported: BTreeSet<String>,
+}
+
+pub(crate) fn sharing(paths: &[PathBuf]) -> Result<Sharing> {
+	let objects = paths.iter().map(|p| Object::inspect(p)).collect::<Result<Vec<_>>>()?;
+	let exported = objects
+		.iter()
+		.filter(|o| !o.shim())
+		.flat_map(|o| &o.defines)
+		.filter(|s| !s.starts_with("_R") && !s.starts_with("_ZN"))
+		.cloned()
+		.collect();
+	Ok(Sharing {
+		isolated: isolation(&objects),
+		exported,
 	})
 }
 
@@ -886,7 +1084,7 @@ fn partial(members: &[Member], indices: &[usize]) -> HashSet<PathBuf> {
 
 /// Split off the targets of a group that cannot share its binary: ones whose allocator shim differs,
 /// and ones defining a global symbol another target, or a crate it does not link, also defines.
-fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Result<Split> {
+fn collisions(members: &[Member], group: Vec<usize>, rlibs: &HashMap<PathBuf, Rlib>) -> Split {
 	let mut isolated: BTreeMap<usize, Isolation> = BTreeMap::new();
 	let mut shim = None;
 	let mut owners: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -916,7 +1114,8 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Resul
 	let links = |index: usize, rlib: &PathBuf| members[index].rlibs().any(|r| r == rlib);
 	let mut defined: HashMap<String, Vec<usize>> = HashMap::new();
 	for (at, rlib) in partial.iter().enumerate() {
-		for symbol in &rlibs.get(rlib)?.defines {
+		// A crate linked by some but not all of this subset was partial in the full set too.
+		for symbol in &rlibs[rlib].defines {
 			defined.entry(symbol.clone()).or_default().push(at);
 		}
 	}
@@ -941,28 +1140,15 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Resul
 		}
 	}
 	let remaining = remaining.into_iter().filter(|i| !isolated.contains_key(i)).collect();
-	Ok((remaining, isolated.into_iter().collect()))
+	(remaining, isolated.into_iter().collect())
 }
 
 /// What a crate's objects carry, inspected once per run.
-#[derive(Default)]
-struct Rlibs(HashMap<PathBuf, Rlib>);
-
 struct Rlib {
 	/// A constructor or linker-collected section.
 	section: bool,
 	/// Strong global symbols.
 	defines: HashSet<String>,
-}
-
-impl Rlibs {
-	fn get(&mut self, path: &Path) -> Result<&Rlib> {
-		if !self.0.contains_key(path) {
-			let rlib = inspect_rlib(path)?;
-			self.0.insert(path.to_owned(), rlib);
-		}
-		Ok(&self.0[path])
-	}
 }
 
 /// Whether a crate's objects carry a collected section, and the strong globals they define.
@@ -988,6 +1174,25 @@ fn inspect_rlib(path: &Path) -> Result<Rlib> {
 	Ok(Rlib { section, defines })
 }
 
+/// Keep each archive in the last member that links it, including any repeats there.
+/// When A needs B scanned after it, each rustc link containing A also supplies B
+/// after it. Thus the last member with B either comes later than the last with A
+/// or orders them itself. Independent crates can switch order between members.
+fn archives<'a>(members: impl Iterator<Item = impl Iterator<Item = &'a PathBuf>>) -> Vec<&'a PathBuf> {
+	let mut order = Vec::new();
+	let mut last = HashMap::new();
+	for (index, member) in members.enumerate() {
+		for path in member {
+			last.insert(path, index);
+			order.push((index, path));
+		}
+	}
+	order
+		.into_iter()
+		.filter_map(|(i, path)| (last[path] == i).then_some(path))
+		.collect()
+}
+
 /// A linked executable, hashed once for every target it runs.
 struct Linked {
 	exe: PathBuf,
@@ -996,7 +1201,13 @@ struct Linked {
 }
 
 /// Link one group, or one target alone, reusing an earlier link with the same key.
-fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<&str>) -> Result<(PathBuf, Origin)> {
+fn link(
+	context: &Ctx,
+	built: &[Arc<Built>],
+	group: &[&Member],
+	unified: Option<&str>,
+	action: &mut crate::explain::Action,
+) -> Result<(PathBuf, Origin)> {
 	let session = context.session;
 	let kind = session.graph.units[group[0].unit].kind;
 	let layout = context.layouts.get(kind);
@@ -1010,7 +1221,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	// Key: the toolchain, the linker and its environment, each target's recorded link and objects,
 	// and everything each target depends on.
 	let mut hasher = Hasher::new();
-	hasher.update(b"vango-link-v1\0");
+	hasher.update(b"vango-link-v2\0");
 	hasher.update(context.toolchain.as_bytes());
 	let scope = match linker.digest {
 		Some(linker) => {
@@ -1022,16 +1233,33 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 			Ambient::Script
 		}
 	};
+	action.invocation.program = program.clone();
+	action.invocation.cwd = session.workspace.root.clone();
+	action.inputs = Some(InputSet::default());
+	action.invocation.linker = linker.digest;
+	action.invocation.args = group[0]
+		.items
+		.iter()
+		.filter_map(|item| match item {
+			Item::Flag(Arg::Literal(flag) | Arg::Profile(flag)) => Some(flag.clone()),
+			_ => None,
+		})
+		.collect();
 	for (name, value) in ambient(scope) {
 		field(&mut hasher, name.as_bytes());
 		field(&mut hasher, value.as_bytes());
+		action.invocation.ambient.insert(name, value);
 	}
 	field(&mut hasher, name.as_bytes());
 	for member in group {
 		field(&mut hasher, member.stem.as_bytes());
-		hasher.update(built[member.unit].digest.as_bytes());
-		for dep in closure(&session.graph.units, member.unit) {
-			hasher.update(built[dep].digest.as_bytes());
+		for unit in std::iter::once(member.unit).chain(closure(&session.graph.units, member.unit)) {
+			let digest = built[unit].digest;
+			action.invocation.dependencies.insert(
+				session.trace.units[unit].clone(),
+				crate::explain::Dependency { unit, digest },
+			);
+			hasher.update(digest.as_bytes());
 		}
 	}
 	let key = hasher.finalize();
@@ -1043,13 +1271,13 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		removed: &[],
 	};
 	let stamp = layout.stamp(&format!("link-{name}"));
-	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
+	if Stamp::fresh(context, &stamp, key, &inputs, deps)?.is_some_and(|s| s.files.first() == Some(&exe)) {
 		return Ok((exe, Origin::Fresh));
 	}
-	let reason = match context.cache.fetch(key, &inputs, deps)? {
+	let reason = match context.cache.fetch(key, &inputs, deps, action)? {
 		Lookup::Hit(restored) => {
 			ensure!(
-				restored.files == [exe.clone()],
+				restored.files.first() == Some(&exe),
 				"a cached link restored unexpected files"
 			);
 			let digest = files_digest(deps, &restored.files)?;
@@ -1060,7 +1288,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	};
 
 	// As with compiles, only a local run waits for a job token.
-	let _token = context.jobserver.acquire().context("acquiring a jobserver token")?;
+	let _token = action.acquire(&context.jobserver)?;
 	let scratch = tempfile::tempdir_in(&layout.tmp)?;
 	let mut cpu = Duration::ZERO;
 	let mut objects: Vec<PathBuf> = Vec::new();
@@ -1071,6 +1299,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		let object = scratch.path().join("dispatch.o");
 		let finished = run(
 			context,
+			action,
 			Command::new(program)
 				.args(["-c", "-O2", "-fPIC", "-o"])
 				.arg(&object)
@@ -1104,9 +1333,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 			continue;
 		}
 		in_gap = true;
-		let mut rlibs: Vec<&PathBuf> = Vec::new();
 		for (member, member_gaps) in group.iter().zip(&gaps) {
-			let mut cursor = 0;
 			for item in &member_gaps[gap] {
 				match item {
 					Item::Object(object) => {
@@ -1123,18 +1350,12 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 							objects.push(object.path.clone());
 						}
 					}
-					// Merge the crate lists, keeping each target's own order.
-					Item::Rlib(rlib) => match rlibs.iter().position(|r| *r == rlib) {
-						Some(at) => cursor = cursor.max(at + 1),
-						None => {
-							rlibs.insert(cursor, rlib);
-							cursor += 1;
-						}
-					},
+					Item::Rlib(_) => {}
 					Item::Flag(_) => unreachable!("gaps hold no flags"),
 				}
 			}
 		}
+		let rlibs = archives(gaps.iter().map(|runs| runs[gap].iter().filter_map(|item| item.rlib())));
 		for path in objects.drain(..).chain(rlibs.into_iter().cloned()) {
 			args.push(utf8(&path)?.to_owned());
 		}
@@ -1142,24 +1363,58 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	}
 	args.push("-o".into());
 	args.push(utf8(&exe)?.to_owned());
-	if let Some(flag) = single_thread(program, &args) {
-		args.push(flag.into());
+	let thread = single_thread(program, &args);
+	let mut files = vec![exe.clone()];
+	let prelinked = match unified {
+		None => prelink::group(session, group[0].unit, linker, |dep| &built[dep])?,
+		Some(_) => None,
+	};
+	if let Some(prelinked) = prelinked {
+		let mut link = |args: &[String], quiet: bool| {
+			let mut command = Command::new(program);
+			command.args(args);
+			let (finished, status) = run_status(context, action, &mut command, quiet)?;
+			cpu += finished;
+			Ok(status)
+		};
+		let (rewritten, decision) = prelink::apply(program, args, &prelinked, &mut link)?;
+		args = rewritten;
+		files.extend(decision.map(|name| prelink::outputs(deps, &name)).into_iter().flatten());
 	}
+	args.extend(thread.map(String::from));
 	let _ = fs::remove_file(&exe);
-	cpu += run(context, Command::new(program).args(&args))?;
-	let files = vec![exe.clone()];
+	cpu += run(context, action, Command::new(program).args(&args))?;
 	let digest = files_digest(deps, &files)?;
 	Stamp::write(&stamp, key, InputSet::default(), &files, digest, Vec::new())?;
 	if context.cache.enabled() {
 		context
 			.cache
-			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?)?;
+			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?);
 	}
 	Ok((exe, Origin::Ran(cpu, reason)))
 }
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
-fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
+fn run(context: &Ctx, action: &mut crate::explain::Action, command: &mut Command) -> Result<Duration> {
+	let (cpu, status) = run_status(context, action, command, false)?;
+	if !status.success() {
+		let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy()).collect();
+		bail!(
+			"linking failed with {status}: {} {}",
+			command.get_program().display(),
+			args.join(" ")
+		);
+	}
+	Ok(cpu)
+}
+
+/// Run a linker step, returning its CPU time and status. A quiet step's output is discarded.
+fn run_status(
+	context: &Ctx,
+	action: &mut crate::explain::Action,
+	command: &mut Command,
+	quiet: bool,
+) -> Result<(Duration, ExitStatus)> {
 	command
 		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
 		.env("LC_ALL", "C");
@@ -1173,19 +1428,17 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 		cwd: context.session.workspace.root.clone(),
 		removed: &[],
 	};
-	let finished = crate::process::run(&invocation, &context.jobserver, |line| eprintln!("{line}"))?;
-	if !finished.status.success() {
-		bail!(
-			"linking failed with {}: {} {}",
-			finished.status,
-			invocation.program.display(),
-			invocation.args.join(" ")
-		);
-	}
-	Ok(finished.cpu_time)
+	action.invocation.env.clone_from(&invocation.env);
+	let finished = crate::process::run(&invocation, &context.jobserver, None, |line| {
+		if !quiet {
+			eprintln!("{line}");
+		}
+	})?;
+	action.add_cpu(finished.cpu_time);
+	Ok((finished.cpu_time, finished.status))
 }
 
-fn entry(stem: &str) -> String {
+pub(crate) fn entry(stem: &str) -> String {
 	format!("__vango_entry_{}", stem.replace('-', "_"))
 }
 
@@ -1210,7 +1463,7 @@ fn dispatcher(group: &[&Member]) -> String {
 }
 
 /// Copy an object, renaming its `main` so another `main` can dispatch to it.
-fn rename_main(from: &Path, to: &Path, name: &str) -> Result<()> {
+pub(crate) fn rename_main(from: &Path, to: &Path, name: &str) -> Result<()> {
 	let mut data = fs::read(from)?;
 	match object::FileKind::parse(&*data)? {
 		object::FileKind::Elf64 => patch_main::<object::elf::FileHeader64<object::Endianness>>(&mut data, name),

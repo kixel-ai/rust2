@@ -1,4 +1,5 @@
 use std::{
+	collections::VecDeque,
 	io::{self, Read},
 	path::PathBuf,
 };
@@ -15,17 +16,27 @@ use crate::{
 	ipc::Stream,
 	model::{CachedOutput, INLINE, RECENT_SETS},
 	protocol::{
-		CHUNK, CLAIM, IDLE, Offer, Reply, Request, Restore, failure, idle, read_whole, receive_started, reply, send,
-		write_whole,
+		CHUNK, CLAIM, IDLE, InputQuery, Offer, Reply, Request, Restore, failure, idle, read_whole, receive_started,
+		reply, send, write_whole,
 	},
 	restore::Source,
 };
 
-/// An output's bytes, held open from measurement through upload.
+#[derive(Clone, Copy)]
+enum Lifetime {
+	Locked,
+	Detached,
+}
+
+enum FileSource {
+	Path(PathBuf),
+	Open(tokio::fs::File),
+}
+
 enum Upload {
 	Bytes(Vec<u8>),
 	/// A file and the modification time it had when measured, which an in-place rewrite moves later.
-	File(tokio::fs::File, Option<std::time::SystemTime>),
+	File(FileSource, Option<std::time::SystemTime>),
 }
 
 /// A commit the daemon has accepted and counts as in flight, with every output already open, so the
@@ -50,6 +61,57 @@ impl Commit {
 pub struct Client {
 	endpoint: Endpoint,
 	namespace: Namespace,
+}
+
+/// Recent observations across readable namespaces, local before remote.
+pub struct InputSearch<'a> {
+	invocation: Digest,
+	sets: VecDeque<InputSet>,
+	remotes: Vec<(&'a Client, Vec<Digest>)>,
+}
+
+impl<'a> InputSearch<'a> {
+	/// Collect local observations without querying any remote.
+	pub async fn new(clients: &'a [Client], invocation: Digest) -> Result<Self> {
+		let mut sets = VecDeque::new();
+		let mut remotes = Vec::new();
+		for client in clients {
+			let (local, retry) = client.inputs(invocation, false, InputQuery::Local).await?;
+			for set in local {
+				if !sets.contains(&set) {
+					sets.push_back(set);
+				}
+			}
+			if let Some(seen) = retry {
+				remotes.push((client, seen));
+			}
+		}
+		Ok(Self {
+			invocation,
+			sets,
+			remotes,
+		})
+	}
+
+	/// Fetch another batch only after exhausting the local candidates.
+	pub async fn next(&mut self) -> Result<Option<InputSet>> {
+		if self.sets.is_empty() {
+			for (client, seen) in self.remotes.drain(..) {
+				let (sets, _) = client.inputs(self.invocation, false, InputQuery::Remote(seen)).await?;
+				for set in sets {
+					if !self.sets.contains(&set) {
+						self.sets.push_back(set);
+					}
+				}
+			}
+		}
+		Ok(self.sets.pop_front())
+	}
+
+	/// A matching observation rules out further remote discovery even when its action is missing.
+	pub fn matched(&mut self) {
+		self.remotes.clear();
+	}
 }
 
 /// A resolved action whose blobs remain pinned until the transfer ends.
@@ -185,46 +247,68 @@ impl Client {
 
 	/// Read the newest observations under a pre-discovery invocation key.
 	pub async fn input_sets(&self, invocation: Digest) -> Result<Vec<InputSet>> {
-		self.inputs(invocation, false).await
+		Ok(self.inputs(invocation, false, InputQuery::Automatic).await?.0)
 	}
 
 	/// Read local-only observations without consulting the remote.
 	pub async fn input_sets_local(&self, invocation: Digest) -> Result<Vec<InputSet>> {
-		self.inputs(invocation, true).await
+		Ok(self.inputs(invocation, true, InputQuery::Automatic).await?.0)
 	}
 
-	async fn inputs(&self, invocation: Digest, local_only: bool) -> Result<Vec<InputSet>> {
+	async fn inputs(
+		&self,
+		invocation: Digest,
+		local_only: bool,
+		query: InputQuery,
+	) -> Result<(Vec<InputSet>, Option<Vec<Digest>>)> {
+		let limit = match &query {
+			InputQuery::Remote(seen) => RECENT_SETS as usize - seen.len(),
+			_ => RECENT_SETS as usize,
+		};
+		let local = matches!(query, InputQuery::Local);
 		let mut stream = self
 			.request(Request::Inputs {
 				local_only,
 				namespace: self.namespace,
 				invocation,
+				query,
 			})
 			.await?;
 		let mut sets = Vec::new();
+		let mut seen = Vec::new();
 		loop {
-			// Sets fetched from the remote cache can outlast an IPC frame's idle timeout. The fetch fails once
-			// it stops making progress.
+			// Remote discovery can outlast one IPC frame's idle timeout.
 			match slow_reply(&mut stream).await? {
-				Reply::InputSet(set) if sets.len() < RECENT_SETS as usize => {
+				Reply::InputSet(set) if sets.len() < limit => {
+					if local {
+						seen.push(blake3::hash(set.get().as_bytes()));
+					}
 					sets.push(serde_json::from_str(set.get())?)
 				}
-				Reply::Ready => return Ok(sets),
+				Reply::RemoteAvailable if local && sets.len() < limit => return Ok((sets, Some(seen))),
+				Reply::Ready => return Ok((sets, None)),
 				_ => return Err(unexpected()),
 			}
 		}
 	}
 
-	/// Stream and atomically publish a completed action.
+	/// Stream one file at a time. The caller must protect the outputs until publication finishes.
 	pub async fn commit(&self, submission: Submission) -> Result<CommitOutcome> {
-		self.begin(submission).await?.finish().await
+		// More simultaneous transfers than the daemon has streaming buffers only queue work.
+		static TRANSFERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(crate::daemon::BUFFERS_PER_SOCKET);
+		let _transfer = TRANSFERS.acquire().await.expect("transfer pool stays open");
+		self.offer(submission, Lifetime::Locked).await?.finish().await
 	}
 
 	/// Open a completed action's outputs and have the daemon accept its offer, leaving the upload to
 	/// `Commit::finish`.
 	pub async fn begin(&self, submission: Submission) -> Result<Commit> {
+		self.offer(submission, Lifetime::Detached).await
+	}
+
+	async fn offer(&self, submission: Submission, lifetime: Lifetime) -> Result<Commit> {
 		let local_only = submission.local_only;
-		let (offer, payloads) = prepare(submission).await?;
+		let (offer, payloads) = prepare(submission, lifetime).await?;
 		let mut stream = self
 			.request(Request::Commit {
 				local_only,
@@ -302,11 +386,15 @@ impl Producer {
 	/// Publish the result and observed inputs for this producer's invocation. After the claim lapses,
 	/// this commits the result as `Client::commit` does.
 	pub async fn publish(self, submission: Submission) -> Result<CommitOutcome> {
-		self.begin(submission).await?.finish().await
+		self.offer(submission, Lifetime::Locked).await?.finish().await
 	}
 
 	/// `publish`, leaving the upload to `Commit::finish`. Waiters stay parked until it finishes.
-	pub async fn begin(mut self, submission: Submission) -> Result<Commit> {
+	pub async fn begin(self, submission: Submission) -> Result<Commit> {
+		self.offer(submission, Lifetime::Detached).await
+	}
+
+	async fn offer(mut self, submission: Submission, lifetime: Lifetime) -> Result<Commit> {
 		if submission.local_only {
 			return Err(Error::Invalid("claims publish shared results"));
 		}
@@ -318,7 +406,7 @@ impl Producer {
 		{
 			return Err(Error::Invalid("claimed invocation must publish its observed inputs"));
 		}
-		let (offer, payloads) = prepare(submission).await?;
+		let (offer, payloads) = prepare(submission, lifetime).await?;
 		let claimed = match send(&mut self.stream, &offer).await {
 			Ok(()) => ready(&mut self.stream).await,
 			Err(error) => Err(error),
@@ -430,15 +518,24 @@ async fn ready(stream: &mut Stream) -> Result<()> {
 	}
 }
 
-async fn prepare(submission: Submission) -> Result<(Offer, Vec<(u64, Upload)>)> {
+async fn prepare(submission: Submission, lifetime: Lifetime) -> Result<(Offer, Vec<(u64, Upload)>)> {
 	let mut outputs = Vec::with_capacity(submission.outputs.len());
 	let mut payloads = Vec::with_capacity(submission.outputs.len());
 	for output in submission.outputs {
 		let (size, mode, upload) = match output.payload {
 			Payload::Bytes { data, mode } => (data.len() as u64, mode, Upload::Bytes(data)),
 			Payload::File(path) => {
-				let file = tokio::fs::File::open(path).await?;
-				let metadata = file.metadata().await?;
+				let (file, metadata) = match lifetime {
+					Lifetime::Locked => {
+						let metadata = tokio::fs::metadata(&path).await?;
+						(FileSource::Path(path), metadata)
+					}
+					Lifetime::Detached => {
+						let file = tokio::fs::File::open(path).await?;
+						let metadata = file.metadata().await?;
+						(FileSource::Open(file), metadata)
+					}
+				};
 				if !metadata.is_file() {
 					return Err(Error::Invalid("output payload must be a regular file"));
 				}
@@ -490,7 +587,11 @@ async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<Com
 					write_whole(stream, chunk).await?;
 				}
 			}
-			Upload::File(mut file, modified) => {
+			Upload::File(source, modified) => {
+				let mut file = match source {
+					FileSource::Path(path) => tokio::fs::File::open(path).await?,
+					FileSource::Open(file) => file,
+				};
 				let mut remaining = size;
 				while remaining > 0 {
 					let count = remaining.min(buffer.len() as u64) as usize;

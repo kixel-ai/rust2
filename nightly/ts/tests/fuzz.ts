@@ -167,8 +167,11 @@ async function run(input: Uint8Array) {
 	if (novel()) corpus.push(input);
 }
 
-const seeds = inputs(harness, 0, salt);
-for (const input of seeds) await run(input);
+let seeds = 0;
+for (const input of inputs(harness, 0, salt)) {
+	seeds++;
+	await run(input);
+}
 if (corpus.length === 0) throw new Error(`no seed covered a script under ${covered}`);
 const fromSeeds = corpus.length;
 for (let i = 0; i < runs; i++) {
@@ -178,6 +181,6 @@ for (let i = 0; i < runs; i++) {
 }
 
 console.log(
-	`${seeds.length} seeds and ${runs} mutations, salt 0x${salt.toString(16)}: ${seen.size} block counts, a corpus of ${fromSeeds} seeds and ${corpus.length - fromSeeds} mutations, ${failures} differences`,
+	`${seeds} seeds and ${runs} mutations, salt 0x${salt.toString(16)}: ${seen.size} block counts, a corpus of ${fromSeeds} seeds and ${corpus.length - fromSeeds} mutations, ${failures} differences`,
 );
 if (failures > 0) process.exit(1);

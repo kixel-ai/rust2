@@ -137,7 +137,7 @@ impl SourceId {
 	fn unpack_dir(&self, cargo_home: &Path) -> PathBuf {
 		let hash = short_hash((self.kind.discriminant(), self.canonical.as_str()));
 		let host = self.url.host_str().unwrap_or_default();
-		cargo_home.join("registry/src").join(format!("{host}-{hash}"))
+		cargo_home.join("registry").join("src").join(format!("{host}-{hash}"))
 	}
 }
 
@@ -475,7 +475,7 @@ pub fn git_ident(url: &Url) -> Result<String> {
 
 /// The checkout of `source`'s locked commit, which Cargo names by an abbreviation of it.
 pub fn git_checkout(cargo_home: &Path, source: &GitSource) -> Result<PathBuf> {
-	let dir = cargo_home.join("git/checkouts").join(git_ident(&source.url)?);
+	let dir = cargo_home.join("git").join("checkouts").join(git_ident(&source.url)?);
 	let entries = fs::read_dir(&dir).ok().into_iter().flatten().flatten();
 	let found: Vec<PathBuf> = entries
 		.filter(|entry| {

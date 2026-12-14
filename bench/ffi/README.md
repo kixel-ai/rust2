@@ -18,12 +18,12 @@ headless Chromium and Firefox, over a wasm32-wasip1 build of the stand-in
 ([Node-API](#node-api)). Each program runs its cases twice and prints the second,
 so a JIT has warmed up, in wall time and in the process's CPU time on every thread.
 `just ffi bench-run` runs each program once a round, records the 1-minute load average
-over each run, and [`report.py`](report.py) prints each case's median over the rounds
+over each run, and [the Rust reporter](../../xtask/src/bench/ffi/report.rs) prints each case's median over the rounds
 beside the median load, then the export's build cost and sizes. Each round also times,
 from an emptied target and without a compiler cache, the export (`rust2-ffi`, which
 runs a release `cargo check` of moq under its driver), native and for wasm32, beside moq's
 own of the same crates, and the generated crate's release build beside moq's own release
-build, each with its peak RSS, through [`measure.py`](measure.py); and each export again
+build, each with its peak RSS, through [wait4](../../xtask/src/bench.rs), and each export again
 warm through mbx, from a store of the round's own that one export filled ([the export's
 cache](#the-exports-cache)). Nightly runs one round of it on arm64 Linux, a smoke test, into
 the run's summary; nothing fails on a number. [Instruction counts](#instruction-counts)
@@ -106,6 +106,10 @@ threads, each with a glibc malloc arena that keeps what it freed: with
 
 ## Instruction counts
 
+The flake still pins the Valgrind series for `just ffi count run` and `just ffi count compare`.
+With a current Swole executable on PATH, `just xtask bench ffi sim` dispatches the same programs
+through SwoleSim. Keep the two series separate across the simulator change.
+
 [swole](https://github.com/kixel-ai/swole) counts each single-threaded case's instructions under
 stock Valgrind for Kixel Quest, which keeps main's history of each and bisects a regression
 to its PR. [`valgrind.yml`](../../.github/workflows/valgrind.yml)
@@ -120,7 +124,7 @@ nix develop .#bench --command just ffi count compare origin/main # each case's c
 ```
 
 `just ffi count` builds the programs with `bench-build`, then runs each language of
-`count_langs` in its own Valgrind process, at once.
+`RUST2_COUNT_LANGS` in its own Valgrind process, at once.
 
 A compare reaches back only to [kixel-ai/rust2#1034](https://github.com/kixel-ai/rust2/pull/1034),
 which moved the programs' hooks off CodSpeed's instrument-hooks: a base before it builds
@@ -149,7 +153,7 @@ time, and a case's absolute count is for its whole loop, not a call: read a coun
 case's change.
 
 A language joins only if its counts hold still: the same build, run twice, must move no
-case by more than a few percent. `count_langs` in [`ffi/justfile`](../../ffi/justfile) lists
+case by more than a few percent. `RUST2_COUNT_LANGS` in [the runner](../../xtask/src/bench/ffi.rs) lists
 those that pass. Measured 2026-11-14 on **nixos** with stock Valgrind 3.27.1 and the flags
 CodSpeed's runner passed, in pairs of runs of one build, the largest move of any case
 between two runs:
@@ -197,7 +201,7 @@ benchmarks untouched: the largest move was Python's `throughput[1024]`, 2.4%, th
 `throughput[100]` and `ready`, under 2%, and every one of Rust's, C's, C++'s, and moq-c's
 rounded to 0%.
 
-Each leaver keeps its hooks, so it rejoins by `count_langs` once a pair of runs holds.
+Each leaver keeps its hooks, so it rejoins by `RUST2_COUNT_LANGS` once a pair of runs holds.
 
 ## Concurrent calls
 
@@ -1079,7 +1083,7 @@ The web export [refuses what its host lacks](../../ffi/README.md#typescript-web)
 walking MIR, so it builds every crate with `-Zalways-encode-mir`, takes std's from the
 dev shell's MIR sysroot, and checks the glue crate a second time to walk it. Measured
 2026-11-17 on the same host, the stand-in's export from an emptied target through
-[`measure.py`](measure.py), at rust2 `3b2e79f0` (signatures alone) and `0dc269dc` (with
+the original `measure.py`, at rust2 `3b2e79f0` (signatures alone) and `0dc269dc` (with
 the refusal), 3 rounds each, alternating, at a load average of 24 to 31; medians:
 
 | export | wall s | CPU s | peak RSS |
@@ -1204,7 +1208,7 @@ column is each warm cargo's own `mbx[cache]` line, the facade's check and then t
   facade and the walk's glue still run, and the walk's 4 hits are mbx's too.
   An export without `RUST2_SYSROOT` now checks std once into the user cache's MIR sysroot
   rather than with `-Zbuild-std` in each target directory, so the first row stands for both;
-  `bench-run` requires the dev shell's, which `report.py` names.
+  `bench-run` requires the dev shell's, which the Rust reporter names.
 - **The walk**, the glue crate's second check, compiles the glue's build script and library
   under the wrapper, which analyzes the library and so cannot be served; cargo also
   requests 4 more compilations in the facade's target directory, which mbx serves.
@@ -1301,7 +1305,7 @@ e.g. `nix develop --command quest gate bench/ffi/opt-level.sh 3 cold`. Alternate
 for each mode. Fill mbx once per level before measuring. The script logs each step to
 `.tmp/opt-level.tsv` and each output hash to `.tmp/opt-level/`. The table predates the
 generator split. The script varies only `rust2-ffi`'s optimization level, so today's runs
-leave the separate C, C++, Go and Swift crates at their dev defaults.
+leave the separate C, C++, Go, Kotlin, Python and Swift crates at their dev defaults.
 
 - `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
   the queue's `just test --only=ffi`.

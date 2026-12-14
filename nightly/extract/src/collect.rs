@@ -3444,6 +3444,22 @@ impl<'tcx> Collector<'_, 'tcx> {
 		};
 		// A hash is only of use beside the equality it agrees with.
 		traits.hash &= traits.eq;
+		// A structural key still delegates each field to its own implementation.
+		let derived = |tr: DefId| {
+			if self_ty.has_param() {
+				return false;
+			}
+			let ty = tcx.erase_and_anonymize_regions(self_ty);
+			let mut args = vec![ty::GenericArg::from(ty)];
+			if tcx.lang_items().eq_trait() == Some(tr) {
+				args.push(ty.into());
+			}
+			let trait_ref = ty::TraitRef::new(tcx, tr, args);
+			matches!(tcx.codegen_select_candidate(TypingEnv::fully_monomorphized().as_query_input(trait_ref)),
+				Ok(rustc_middle::traits::ImplSource::UserDefined(imp)) if builtin_derived(tcx, &self.sysroot, imp.impl_def_id))
+		};
+		traits.derived_eq = traits.eq && tcx.lang_items().eq_trait().is_some_and(derived);
+		traits.derived_hash = traits.hash && tcx.get_diagnostic_item(sym::Hash).is_some_and(derived);
 		let mut sized = true;
 		let mut leaf =
 			|tr: Option<DefId>| tr.is_some_and(|tr| self.leaf_impl(self_ty, tr, &mut Default::default(), &mut sized));
@@ -4385,8 +4401,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 			}
 		}
 		// A borrowed object that is not `Clone`, which no lent handle stands for, crosses as a
-		// `std_ref` alone, from a synchronous call returning it bare: a binding still on lent
-		// handles refuses it, as `rust2-ffi`'s export says.
+		// `std_ref` alone, from a synchronous call returning it bare or in an `Option`. A
+		// binding still on lent handles refuses it, as `rust2-ffi`'s export says.
 		let strict = self.strict.take().unwrap_or(false) && ok.is_ok();
 		if strict && (future || callback || collect) {
 			errs.push(why("borrowed return that is not Clone", ok_ty.peel_refs().to_string()));
