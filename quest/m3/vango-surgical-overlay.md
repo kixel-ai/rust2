@@ -1,25 +1,28 @@
-# [L] Nightly surgical 1-function extern_queries overlay splicing in vango
+# [L] Compile a single edited function for Vango splicing
 
 ## Goal
 
-On toolchains shipping a matching `rustc-dev` component, compile only the edited function(s) of a large crate (such as 128k-LOC `moq-net`) as a ~50-LOC overlay crate via the per-toolchain `rustc_driver` in [`nightly/driver/vango`](/nightly/driver/vango/src/lib.rs) (`extern_queries.{visibility, module_children, adt_def}` + `reachable_set`) in ~30-60 ms and splice the resulting `.o` into the baseline executable via [vango's splicing](/vango/README.md#splice-body-only-edits), targeting 50x-100x edit-to-run on body-only edits while preserving exact visibility, panic, and backtrace parity.
+On Linux with a matching `rustc-dev`, compile an eligible body edit to a free function or inherent method in a large crate such as `moq-net` in about 30–60 ms. Compile the edited item against the baseline library with [Vango's driver](/nightly/driver/vango/src/lib.rs) and [splice its object into the executable](/vango/README.md#splice-body-only-edits). Report total edit-to-run time separately. Preserve stock Rust behavior, diagnostics, visibility, panic locations and backtraces.
 
-Non-goals: requiring nightly `rustc-dev` on stock stable workspaces (which stay on [vango's stock-rustc splicing](/vango/README.md#splice-body-only-edits)), or forking `rustc`.
+Stable workspaces keep the existing stock-`rustc` path. No compiler fork is required.
 
 ## Plan
 
-Split from [vango's splicing](/vango/README.md#splice-body-only-edits) (Track B) in `m2` on 2026-12-10 so stock-`rustc` Track A lands first without blocking on nightly `rustc_private`.
+Decided 2026-12-13 (maintainer, /quest-run)
 
-Grounded in the 2026-12-09 prototype (`28.9 ms` wall / `28.5 ms` CPU compiling a 1-fn overlay against `libkla.rlib`, 24.5x less CPU than incremental `kla` and 74.8x less than one-shot `moq-net` Tier 0):
+- ✅ Target 30–60 ms for compilation and measure the full path separately. The prototype compiled one function against `libkla.rlib` in 28.9 ms. In [the moq-relay benchmark](/bench/build/README.md#spliced-by-vango), moq-net finished compiling 3.4 s into the build and patching the 929 MB binary alone took 0.5 s. Rejected expanding this quest to optimize startup and patching for a 50–100× end-to-end target.
+- ✅ Accelerate free functions and inherent methods first. Keep ordinary rebuilds for trait and async edits and verify them against Cargo. Rejected including trait implementations or requiring both trait and async acceleration in the first implementation. A second trait implementation can violate coherence, and callers can embed a coroutine's layout.
 
-- Reuse the separate per-toolchain `rustc_driver` binary in [`nightly/driver/vango`](/nightly/driver/vango/src/lib.rs) and splice through [vango's splicing](/vango/README.md#splice-body-only-edits), recording every overlay `.o` digest in `applied_patch_digests`. Never apply a non-test `lib` overlay onto a separate `lib --test` unit's symbols: compile a separate overlay per patched unit with its own `cfg`/deps or fall back to Track A / full rebuild for `--test`.
-- Address all five Track B cliffs upfront:
-  1. **Orphan rule and symbol mangling:** lower edited inherent/trait methods into free functions with explicit `self` receivers (or bypass orphan checks in the driver) and remap emitted overlay symbols onto the original baseline symbols at splice time.
-  2. **Original module visibility enforcement:** enforce item/field/constructor visibility relative to the edited function's defining module inside the parent crate (falling back to full compilation otherwise) so illegal private accesses are rejected identically to stock `rustc`.
-  3. **Downstream-compiled coroutines, inlining, generics, and line shifts:** reuse Track A's baseline link provenance and line-shift guards (disabling MIR inlining on baseline dev/test builds where needed).
-  4. **No duplicated statics & architecture-aware veneers:** share Track A's baseline static resolution and trampoline veneer checks.
-  5. **Toolchain split:** activate only when matching `rustc-dev` is present; stable workspaces stay on Track A.
-- Verify differential output, visibility-error, panic/unwind, and backtrace parity against `cargo build`/`cargo test` on `kla` and `moq-net -> moq-relay` (`edit-sync` and `edit-async` in [bench/build/README.md](/bench/build/README.md)).
+### Implementation
+
+- Have [the classifier](/vango/crates/vango/src/splice/classify.rs) identify the edited item and its module. Retain the guards for downstream code generation, generics, inlining and line shifts. Keep the real source spans, enclosing `impl`, applicable imports, macros and `cfg` along the module path so `self`, `Self`, recursion, `file!()` and `line!()` keep their meaning.
+- Reuse the driver's `reachable_set` and [privacy queries](/nightly/driver/vango/src/privacy.rs). Resolve the replacement in the defining module with the original item, field and constructor visibility. Hide the replaced method from duplicate lookup. Map each replacement to its exact baseline symbol using rustc's instance information. On ambiguity, unsupported edits or a failed overlay compile, use the existing build path so stock rustc supplies diagnostics.
+- Reconcile [driver eligibility](/vango/crates/vango/src/dedup.rs) with [splicing](/vango/crates/vango/src/splice.rs), which currently excludes driver-built units. Patch only the unit that owns the symbol. For an `Overlay::Test` linked to `Overlay::Lib`, verify which code and inputs the test shares before reusing it. Rebuild independent `--test` units with their own configuration and dependencies. Use the existing archive-producing path when doctests or a root library need an updated `.rlib`.
+- Retain baseline link provenance, static resolution and architecture-specific trampoline checks. Record applied object digests in `applied_patch_digests`. Verify subsequent edits, unchanged builds and invalidation against the baseline.
+
+### Verification
+
+Compare `cargo build` and `cargo test` with Vango on local fixtures, `kla` and `moq-net` → `moq-relay`. Cover output, private-access errors, panic and unwind behavior, backtraces, doctests and use of the exported library. Show which path ran for each edit, including an accelerated inherent method in `edit-sync` and ordinary rebuilds for a trait method and `edit-async`. Use [the benchmark scenarios](/bench/build/README.md#scenarios) to report compiler time, splice time and total time to the first marker against the stock path.
 
 ## Hosts
 
