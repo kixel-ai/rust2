@@ -527,6 +527,8 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 
 [vango-relink.sh](vango-relink.sh) builds moq-relay cold with one vango, then rebuilds it after three body edits of `rs/moq-relay/src/main.rs`, each rerunning only the bin crate's compile and its link, and runs it once per vango to compare. With [prelinking](/vango/README.md), the edits link against `deps/libvango-3p-<hash>.so` instead of the third-party rlibs.
 
+Run `bench/build/vango-relink.sh MOQ-CHECKOUT VANGO LABEL` in the dev shell. Each run extracts the moq checkout's committed HEAD under rust2's `.tmp/` and removes the snapshot and build outputs on exit. Uncommitted edits are ignored. [The regression test](vango-relink.test.sh) saves the caller's source during a build and checks it survives both success and failure.
+
 Measured on 2026-12-13 at the corpus pin on a shared 32-CPU x86_64 host, main at `3a5da2f` against [PR #1730](https://github.com/kixel-ai/rust2/pull/1730), in user+system CPU seconds of the whole `vango build` (vango's own count of the rerun action in parentheses), one run each:
 
 | step | main CPU-s | prelinked CPU-s | main wall s | prelinked wall s |

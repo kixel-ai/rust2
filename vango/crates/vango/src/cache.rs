@@ -406,8 +406,8 @@ impl Inputs<'_> {
 		hasher.update(&(env.clone().count() as u64).to_le_bytes());
 		for (name, value) in env {
 			field(&mut hasher, name.as_bytes());
-			// The prelink group derives from the linker and dependency digests in `extra`, which an
-			// incremental session's seed leaves out.
+			// Keep dependency changes out of the incremental seed. The final key currently
+			// covers only direct dependencies, a limitation shared with static links.
 			if name != crate::link::PRELINK {
 				field(&mut hasher, self.env_value(name, value)?.as_bytes());
 			}

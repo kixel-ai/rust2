@@ -3,22 +3,20 @@
 # edits of moq-relay's main.rs, each rebuilding with every other action fresh, so the edits' CPU is the
 # bin crate's compile and its link. Run it once per vango to compare, from anywhere in the dev shell,
 # against a moq checkout at corpus.toml's pin with its crates fetched (`cargo fetch --locked`).
-# Usage: vango-relink.sh MOQ-CHECKOUT VANGO LABEL. Builds into MOQ-CHECKOUT/target-LABEL, and prints
+# Usage: vango-relink.sh MOQ-CHECKOUT VANGO LABEL. Builds a disposable snapshot of HEAD and prints
 # user+system CPU and wall seconds per step and what the binary loads.
 set -euo pipefail
 
 src=$(cd "$1" && pwd) vango=$(realpath "$2") label=$3
-export CARGO_TARGET_DIR=$src/target-$label
+bench=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$bench/../../.tmp"
+scratch=$(mktemp -d "$bench/../../.tmp/relink.XXXXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+git -C "$src" archive HEAD | tar -x -C "$scratch"
+cd "$scratch"
+export CARGO_TARGET_DIR=$scratch/target
 main=rs/moq-relay/src/main.rs
 TIMEFORMAT='%U %S %R'
-cd "$src"
-if ! git diff --quiet HEAD -- "$main"; then
-    echo "$src/$main has local edits; commit or stash them first" >&2
-    exit 1
-fi
-original=$(mktemp)
-cp "$main" "$original"
-trap 'cp "$original" "$main"; rm -f "$original"' EXIT
 
 step() {
     local name=$1 log=$CARGO_TARGET_DIR.$1 u s r
