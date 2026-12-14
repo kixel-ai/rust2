@@ -1548,4 +1548,4 @@ workloads still settle into one of two speeds per worker, up to 2x apart, so on 
 their A/A stayed 6-35% wide while the median workload's was 1-3%. The report's
 A/A line also gives the noise of a family's geometric mean, the steadier gauge.
 
-The bench shell adds Chromium, Firefox, WebKit, and Binaryen.
+The bench shell adds Binaryen and, on Linux, Chromium, Firefox and WebKit. On macOS use `just ts bench --smoke`.

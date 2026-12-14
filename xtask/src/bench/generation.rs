@@ -19,7 +19,13 @@ pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 	let mut args = args.into_iter();
 	while let Some(flag) = args.next() {
 		match flag.as_str() {
-			"--route" => routes.push(value(&mut args, &flag)?),
+			"--route" => {
+				let name = value(&mut args, &flag)?;
+				if !matches!(name.as_str(), "ts" | "ffi-dev" | "ffi-release") || routes.contains(&name) {
+					return Err(Error::msg(format!("unknown or repeated route {name}")));
+				}
+				routes.push(name);
+			}
 			"--results" => results = value(&mut args, &flag)?.into(),
 			"--rounds" => rounds = count(&value(&mut args, &flag)?)?,
 			"--report" => return report(Path::new(&value(&mut args, &flag)?)),
@@ -39,13 +45,17 @@ pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 		}
 	}
 	fs::create_dir_all(dir.join("bin"))?;
+	if routes.iter().any(|name| name != "ts") {
+		// The cargo cache can evict the original launcher between rounds.
+		fs::copy(std::env::current_exe()?, dir.join("bin/xtask"))?;
+	}
 	fs::create_dir_all(results.parent().unwrap_or(Path::new(".")))?;
 	let mut log = fs::File::create(&results)?;
 	for name in routes {
-		let (consumer, kind, project, exe) = match name.as_str() {
-			"ts" => (Consumer::Ts, "ts", "nightly/ts", "rust2-ts"),
-			"ffi-dev" | "ffi-release" => (Consumer::Ffi, "ffi", "ffi", "rust2-ffi"),
-			_ => return Err(Error::msg(format!("unknown route {name}"))),
+		let (consumer, kind, project, exe) = if name == "ts" {
+			(Consumer::Ts, "ts", "nightly/ts", "rust2-ts")
+		} else {
+			(Consumer::Ffi, "ffi", "ffi", "rust2-ffi")
 		};
 		let tree = consumer.named_pin(repo, &format!("generation-{kind}"))?;
 		let route = Route {
@@ -218,7 +228,7 @@ impl Route<'_> {
 		} else {
 			stage(
 				"standin",
-				self.local(self.repo.command(Stable, std::env::current_exe()?)?)
+				self.local(self.repo.command(Stable, self.exe.with_file_name("xtask"))?)
 					.args(["ffi", "standin"])
 					.arg(&self.tree),
 			)?;

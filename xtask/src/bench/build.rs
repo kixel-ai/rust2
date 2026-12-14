@@ -258,6 +258,54 @@ fn summary(log: &str) -> Result<Value> {
 	}
 	Err(Error::msg("missing nextest summary".into()))
 }
+// The matrix runs concurrently. A killed job releases its lock but leaves its
+// private checkout and stores behind. Reclaim them when reusing that slot.
+#[cfg(unix)]
+fn workspace(parent: &Path) -> Result<(fs::File, tempfile::TempDir)> {
+	use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+	// SAFETY: geteuid has no preconditions.
+	let uid = unsafe { libc::geteuid() };
+	for index in 0.. {
+		let slot = parent.join(format!("rust2-bench-{uid}-{index}"));
+		match fs::DirBuilder::new().mode(0o700).create(&slot) {
+			Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e.into()),
+			_ => {}
+		}
+		let meta = slot.symlink_metadata()?;
+		if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
+			return Err(Error::msg(format!("expected private directory {}", slot.display())));
+		}
+		let lock = fs::File::open(&slot)?;
+		match lock.try_lock() {
+			Ok(()) => (),
+			Err(fs::TryLockError::WouldBlock) => continue,
+			Err(fs::TryLockError::Error(e)) => return Err(e.into()),
+		}
+		for entry in fs::read_dir(&slot)? {
+			let entry = entry?;
+			if entry.file_type()?.is_dir() && entry.file_name().as_encoded_bytes().starts_with(b"work-") {
+				clean_store(&entry.path().join("crate2nix"))?;
+				clear(&entry.path())?;
+			}
+		}
+		return Ok((lock, tempfile::Builder::new().prefix("work-").tempdir_in(slot)?));
+	}
+	unreachable!()
+}
+
+#[cfg(not(unix))]
+fn workspace(_: &Path) -> Result<(fs::File, tempfile::TempDir)> {
+	Err(Error::msg("build benchmarks require Unix".into()))
+}
+
+fn clean_store(dir: &Path) -> Result<()> {
+	if dir.try_exists()? {
+		run(Command::new("chmod").args(["-R", "u+w"]).arg(dir))?;
+		clear(dir)?;
+	}
+	Ok(())
+}
+
 pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 	if let [op, dir] = args.as_slice()
 		&& op == "report"
@@ -308,9 +356,7 @@ pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 	let out = out.canonicalize()?;
 	fs::create_dir(out.join("logs"))?;
 	fs::create_dir(out.join("raw"))?;
-	let work = tempfile::Builder::new()
-		.prefix("rust2-bench-")
-		.tempdir_in(fs::canonicalize("/var/tmp")?)?;
+	let (_lock, work) = workspace(&fs::canonicalize("/var/tmp")?)?;
 	for dir in work.path().ancestors() {
 		for config in [".cargo/config", ".cargo/config.toml"] {
 			if dir.join(config).try_exists()? {
@@ -337,7 +383,9 @@ pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 		nightly: path_with(Path::new(&nightly))?,
 	};
 	if nix {
-		nix::execute(&run, variants, patch)?;
+		let result = nix::execute(&run, variants, patch);
+		clean_store(&run.work.path().join("crate2nix"))?;
+		result?;
 	} else {
 		run.cargo(corpora, variants, runs, attribute)?;
 	}

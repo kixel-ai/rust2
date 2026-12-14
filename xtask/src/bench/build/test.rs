@@ -71,3 +71,23 @@ fn totals_include_nix_evaluation_and_keep_missing_counters_unknown() {
 		2.
 	);
 }
+
+#[cfg(unix)]
+#[test]
+fn cancelled_workspace_is_reaped_only_after_unlock() {
+	use std::os::unix::fs::PermissionsExt;
+	let root = tempfile::tempdir().unwrap();
+	let (lock, cancelled) = workspace(root.path()).unwrap();
+	let old = cancelled.keep();
+	let store = old.join("crate2nix/store");
+	fs::create_dir_all(&store).unwrap();
+	fs::write(store.join("artifact"), b"published").unwrap();
+	fs::set_permissions(&store, fs::Permissions::from_mode(0o555)).unwrap();
+	let (_other, active) = workspace(root.path()).unwrap();
+	assert!(store.exists());
+	drop(lock);
+	let (_lock, next) = workspace(root.path()).unwrap();
+	assert_eq!(next.path().parent(), old.parent());
+	assert!(!old.exists());
+	assert!(active.path().exists());
+}

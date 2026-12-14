@@ -16,7 +16,7 @@ set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
-if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
     exec nix develop "$root#build-experiments" --command "$bench/vango-opt.sh" "$@"
 fi
 

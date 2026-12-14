@@ -6,6 +6,9 @@ set -euo pipefail
 export LC_ALL=C
 bench=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$bench/../.." && pwd)
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
+    exec nix develop "$root#build-experiments" --command "$bench/vango-seed.sh" "$@"
+fi
 release=$(realpath "${1:?pass the release directory holding the client and vangod}")
 # shellcheck source=bench/build/vango-lib.sh
 source "$bench/vango-lib.sh"
@@ -25,7 +28,7 @@ hub=$(jq -r .hub <<<"$spec")
 while IFS= read -r name; do
     unset "$name"
 done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
-export PATH="${RUST2_BENCH_NIGHTLY:?enter the build-experiments shell}:$PATH"
+export PATH="$RUST2_BENCH_NIGHTLY:$PATH"
 export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$sockets XDG_CACHE_HOME=$scratch/xdg
 case ${2:-vango-shim} in
     vango)

@@ -19,7 +19,7 @@ just bench --corpus moq --variant baseline --variant mold
 
 The Rust runner enters the `build-bench` dev shell itself, which holds only what the benchmark runs: the stable toolchain, a pinned nightly, hyperfine, cargo-nextest, measureme and, on Linux, mold, wild and perf. Standalone compiler and Vango experiments use `build-experiments` for their additional trace tools.
 Results land in `target/bench/results/`, newest at `target/bench/results/latest/report.md`.
-Checkouts and builds live in `/var/tmp/rust2-bench-<run>/` with their own `CARGO_HOME`, since cargo reads every `.cargo/config.toml` above the directory it runs in and a user-level one (such as `build.incremental = false`) would change what is measured.
+Checkouts and builds live in a locked, private slot under `/var/tmp/rust2-bench-<uid>-<slot>/` with their own `CARGO_HOME`, since cargo reads every `.cargo/config.toml` above the directory it runs in and a user-level one (such as `build.incremental = false`) would change what is measured.
 The run also ignores the caller's `CARGO*`, `RUSTC*`, `RUSTDOC*`, `RUSTUP*`, and `RUSTFLAGS` variables, and `CI` and `TF_BUILD`, which make newer cargo skip incremental compilation.
 
 ## Corpus

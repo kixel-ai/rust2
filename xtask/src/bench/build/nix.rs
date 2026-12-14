@@ -185,8 +185,7 @@ pub(super) fn execute(r: &Run, mut variants: Vec<String>, patch: Option<PathBuf>
 			record["package"] = json!(package);
 			append(&r.out.join("results.jsonl"), &record)?;
 		}
-		run(Command::new("chmod").args(["-R", "u+w"]).arg(&dir))?;
-		clear(&dir)?;
+		clean_store(&dir)?;
 	}
 	report(&r.out, &h)
 }

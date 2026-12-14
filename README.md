@@ -34,7 +34,7 @@ also rebuild language tools. Focused shells only fetch the ones they use.
 
 ## Benchmarks
 
-Run `just xtask bench` in the dev shell after `mbx setup`. For a short run on a shared host, use
+Run `just xtask bench <build|ffi|generation|ts>` in the dev shell after `mbx setup`. For a short run on a shared host, use
 
 ```bash
 nix develop --command quest gate just xtask bench build --variant baseline --runs 1

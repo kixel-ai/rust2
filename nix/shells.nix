@@ -118,6 +118,7 @@ rec {
   };
   # Standalone Vango and compiler experiments parse their own JSON traces.
   build-experiments = build-bench.overrideAttrs (old: {
+    RUST2_BENCH_EXPERIMENTS = "1";
     nativeBuildInputs =
       old.nativeBuildInputs
       ++ (with pkgs; [

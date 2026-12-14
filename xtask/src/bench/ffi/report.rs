@@ -104,7 +104,11 @@ pub(super) fn render(repo: &Repo, dir: &Path, mut md: String, full: bool) -> Res
 		let [lang, _, case, wall, cpu, avg] = parts[..] else {
 			return Err(Error::msg(format!("invalid FFI sample {line}")));
 		};
-		let cpu = if matches!(lang, "ts-chromium" | "ts-firefox") && cpu == "NaN" {
+		// JVM process CPU can advance in 10 ms ticks. A throughput run inside one
+		// tick divides by zero, so only its wall rate and load are observable.
+		let cpu = if matches!(lang, "ts-chromium" | "ts-firefox") && cpu == "NaN"
+			|| matches!(lang, "kotlin" | "kotlin-art") && case.starts_with("mbps:") && cpu == "Infinity"
+		{
 			None
 		} else {
 			Some(number(cpu)?)
@@ -126,7 +130,8 @@ pub(super) fn render(repo: &Repo, dir: &Path, mut md: String, full: bool) -> Res
 			.into_iter()
 			.enumerate()
 		{
-			if let Some(xs) = rounds.iter().map(|r| r[i]).collect::<Option<Vec<_>>>() {
+			let xs = rounds.iter().filter_map(|r| r[i]).collect::<Vec<_>>();
+			if !xs.is_empty() {
 				let v = median(xs);
 				sample.add(&key, name, unit, v)?;
 				values[i] = Some(v);
