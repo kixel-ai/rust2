@@ -269,12 +269,12 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	let spawned = if traced {
 		Trace::spawn(run).map(|(child, trace)| (child, Some(trace)))
 	} else {
-		run.spawn().map(|child| (child, None))
+		run.spawn().map(|child| (child.into(), None))
 	};
 	let ran = spawned.and_then(|(mut child, trace)| {
 		let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
 		let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
-		let (status, cpu) = vango_cache::wait(&mut child)?;
+		let (status, cpu) = child.wait()?;
 		Ok((
 			status,
 			cpu,

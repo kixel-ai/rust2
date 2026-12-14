@@ -1299,11 +1299,11 @@ impl Launch {
 			let (child, trace) = Trace::spawn(self.command)?;
 			(child, Some(trace))
 		} else {
-			(self.command.spawn()?, None)
+			(self.command.spawn()?.into(), None)
 		};
 		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
 		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());
-		let (status, mut cpu) = vango_cache::wait(&mut child)?;
+		let (status, mut cpu) = child.wait()?;
 		let dep_info = match dep_info {
 			Some((mut child, dir)) => {
 				let (status, time) = vango_cache::wait(&mut child)?;

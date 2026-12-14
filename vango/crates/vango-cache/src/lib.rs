@@ -33,7 +33,7 @@ pub use model::{
 	Observation, Output, Payload, RemoteStatus, Source, Stats, Status, Submission, Uploads,
 };
 pub use mounts::Mounts;
-pub use process::wait;
+pub use process::{Child, wait};
 pub use remote::Remote;
 pub use restore::RestoreMethod;
 pub use seed::Seed;
