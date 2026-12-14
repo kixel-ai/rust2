@@ -1,5 +1,5 @@
 //! All pointers belong to the nested instance, never the calling WASM module.
-use std::{cell::OnceCell, rc::Rc};
+use std::{cell::OnceCell, sync::Arc};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -63,17 +63,17 @@ extern "C" {
 	fn inflate_step(this: &Exports, h: u32, input: u32, n: usize, output: u32, m: usize, flush: i32, meta: u32) -> i32;
 }
 
-fn load() -> Rc<Exports> {
+fn load() -> Arc<Exports> {
 	let bytes: Vec<u8> = atob(include_str!("zlib.wasm.b64")).chars().map(|c| c as u8).collect();
 	let api = Instance::new(&Module::new(&bytes)).exports();
 	assert_eq!(api.abi_version(), 1, "wrong zlib module ABI");
 	let n = api.zlib_rs_version_len();
 	let version = Uint8Array::new(&api.memory().buffer(), api.zlib_rs_version_ptr(), n);
 	assert_eq!(version.subarray(0, n).as_slice(), b"0.6.9", "wrong zlib-rs version");
-	Rc::new(api)
+	Arc::new(api)
 }
 thread_local! {
- static CORE: OnceCell<Rc<Exports>> = const { OnceCell::new() };
+ static CORE: OnceCell<Arc<Exports>> = const { OnceCell::new() };
 }
 
 enum Handle {
@@ -104,7 +104,7 @@ impl Buffer {
 	}
 }
 struct Stream {
-	api: Rc<Exports>,
+	api: Arc<Exports>,
 	handle: Handle,
 	input: Buffer,
 	output: Buffer,
@@ -112,7 +112,7 @@ struct Stream {
 }
 impl Stream {
 	fn new(make: impl FnOnce(&Exports) -> Handle) -> Self {
-		let api = CORE.with(|cell| Rc::clone(cell.get_or_init(load)));
+		let api = CORE.with(|cell| Arc::clone(cell.get_or_init(load)));
 		let handle = make(&api);
 		Self {
 			handle,
