@@ -755,6 +755,95 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 	docs
 }
 
+// Ordinary misses are silent. Include compiler and build script records on failure.
+fn stored_actions(fixture: &Fixture) -> String {
+	let python = if cfg!(windows) { "python" } else { "python3" };
+	match Command::new(python)
+		.args(["-I", "-c", include_str!("support/actions.py")])
+		.arg(fixture.path("store/index.sqlite"))
+		.output()
+	{
+		Ok(output) => text(&output),
+		Err(error) => format!("reading stored actions: {error}"),
+	}
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn compiler_proxy_can_observe_the_producing_checkout() {
+	let fixture = Fixture::new();
+	let proxy = fixture.path("rustc");
+	script(
+		&proxy,
+		r#"#!/bin/sh
+if test -d "$PRODUCER"; then
+    set -- "$@" --cfg producer
+fi
+exec rustc "$@"
+"#,
+	);
+	write(
+		&fixture.dep().join("src/lib.rs"),
+		"#[cfg(producer)] pub fn present() {}\n",
+	);
+	let producer = fixture.workspace("producer");
+	let check = |ws| {
+		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
+		command
+			.args(["check", "-p", "dep"])
+			.env("RUSTC", &proxy)
+			.env("PRODUCER", &producer);
+		fixture.run(command);
+		fixture.stats()
+	};
+	assert_eq!(check(&producer).actions, 1);
+	fs::rename(&producer, fixture.path("moved")).unwrap();
+	let replay = check(&fixture.workspace("replay"));
+	assert_eq!(
+		(replay.actions, replay.local_hits),
+		(2, 0),
+		"{replay:?}\n{}",
+		stored_actions(&fixture)
+	);
+}
+
+#[test]
+fn registry_metadata_restores_after_moving_checkout() {
+	let fixture = Fixture::new();
+	let src = fixture.dep().join("src");
+	write(
+		&src.join("lib.rs"),
+		r#"pub const VALUE: &str = include_str!("value.txt");"#,
+	);
+	write(&src.join("value.txt"), "one");
+	// Invoke rustc directly even when PATH would select a rustup proxy.
+	let sysroot = run(Command::new("rustc").args(["--print", "sysroot"]));
+	let rustc = Path::new(std::str::from_utf8(&sysroot.stdout).unwrap().trim())
+		.join("bin")
+		.join(format!("rustc{}", env::consts::EXE_SUFFIX));
+	let check = |name| {
+		let ws = fixture.workspace(name);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.args(["check", "-p", "dep"]).env("RUSTC", &rustc);
+		fixture.run(command);
+		fixture.stats()
+	};
+	let first = check("producer");
+	assert_eq!((first.actions, first.local_hits), (1, 0), "{first:?}");
+	fs::rename(fixture.path("producer"), fixture.path("moved")).unwrap();
+	let replay = check("replay");
+	assert_eq!(
+		(replay.actions, replay.local_hits),
+		(1, 1),
+		"{replay:?}\n{}",
+		stored_actions(&fixture)
+	);
+
+	write(&src.join("value.txt"), "two");
+	let changed = check("changed");
+	assert_eq!((changed.actions, changed.local_hits), (2, 1), "{changed:?}");
+}
+
 #[test]
 fn rustdoc_json_restores_in_another_worktree() {
 	let fixture = Fixture::new();
@@ -773,7 +862,13 @@ fn rustdoc_json_restores_in_another_worktree() {
 	let log = doc(&html, false);
 	assert!(html.join("target/doc/app/index.html").is_file());
 	let compiles = fixture.stats().actions;
-	assert_eq!(compiles, 4, "{log}{}", fixture.background());
+	assert_eq!(
+		compiles,
+		4,
+		"{log}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
+	);
 
 	// dep, util, and app each store their JSON, and the compiles hit.
 	let a = fixture.workspace("a");
@@ -782,20 +877,20 @@ fn rustdoc_json_restores_in_another_worktree() {
 	assert_eq!(
 		(stats.actions, stats.local_hits),
 		(compiles + 3, compiles),
-		"{stats:?}\n{log}{}",
-		fixture.background()
+		"{stats:?}\n{log}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
 	);
 
-	// The registry dependency's metadata must still hit after its producing checkout is gone.
-	fs::rename(&html, fixture.path("moved")).unwrap();
 	let b = fixture.workspace("b");
 	let replayed = doc(&b, true);
 	let stats = fixture.stats();
 	assert_eq!(
 		(stats.actions, stats.local_hits),
 		(compiles + 3, 2 * compiles + 3),
-		"{stats:?}\n{log}{replayed}{}",
-		fixture.background()
+		"{stats:?}\n{log}{replayed}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
 	);
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
 	assert!(!replayed.contains(&json_path(&a)), "{replayed}");

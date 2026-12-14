@@ -409,6 +409,8 @@ struct Session<'a> {
 	incremental: Option<seed::Incremental>,
 	/// A crate from Cargo's home, which other worktrees compile identically.
 	cold: bool,
+	/// The checkout directory rustc probes on the way to Cargo's target directory.
+	output_parent: Option<PathBuf>,
 	/// The trampoline rustc links through and the real linker it runs, when the crate links.
 	linker: Option<(PathBuf, PathBuf)>,
 	/// `--remap-path-prefix` for the worktree, so outputs another worktree restores embed no path into
@@ -654,6 +656,18 @@ impl<'a> Session<'a> {
 		let cold = env::var_os("CARGO_MANIFEST_DIR")
 			.zip(cargo_home.as_ref())
 			.is_some_and(|(dir, home)| Path::new(&dir).starts_with(home));
+		// Only discard probes for direct rustc. A compiler proxy, proc macro, or linker
+		// could instead test the original checkout's existence to decide what to emit.
+		let output_parent = target_dir
+			.and_then(Path::parent)
+			.filter(|_| {
+				cold && unit.tool == Tool::Rustc
+					&& call.programs.len() == 1
+					&& unit.externs.is_empty()
+					&& unit.link.is_none()
+					&& probe == sysroot.join("bin").join(format!("rustc{}", env::consts::EXE_SUFFIX))
+			})
+			.map(Path::to_owned);
 		// Cargo runs a workspace member's compiles from the workspace root, which debug info, metadata, and
 		// panic locations name as the working directory. Remapping it to `.`, as `vango` does, keeps
 		// relative source paths resolving from whichever worktree restored the result.
@@ -710,6 +724,7 @@ impl<'a> Session<'a> {
 			},
 			invocation: key.finalize(),
 			cold,
+			output_parent,
 			linker,
 			remap,
 			traced,
@@ -1184,14 +1199,8 @@ impl<'a> Session<'a> {
 				.inputs(untracked)
 				.map_err(|error| format!("reading a traced input: {error}"))?
 			{
-				// Rustc probes the parents of its output directory. For a registry crate those
-				// include the producing checkout, outside cwd. Its existence is implied by the
-				// output path. Keep listings and any probes a proc macro or linker could make.
-				if self.cold
-					&& self.unit.externs.is_empty()
-					&& self.linker.is_none()
-					&& matches!(&input, Input::Directory(path) if self.out_dir.starts_with(path))
-				{
+				// Its existence follows from the output path. Listings still matter.
+				if matches!(&input, Input::Directory(path) if Some(path) == self.output_parent.as_ref()) {
 					continue;
 				}
 				if self.html.is_some() && !self.tracked_html_input(&input) {
