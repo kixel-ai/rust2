@@ -159,7 +159,7 @@ edits() {
 }
 
 # moq's body edits from corpus.toml, through edit.sh's marker that prints.
-moq_edit() { RUST2_BENCH_NIGHTLY=unused "$bench/edit.sh" "$@"; }
+moq_edit() { "$bench/edit.sh" "$@"; }
 
 [[ ${1:-} == setup ]] && {
     setup

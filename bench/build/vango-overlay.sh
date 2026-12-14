@@ -20,7 +20,7 @@ driver=$(
     PATH="$build_path" cargo build --locked --release -p vango-driver
     PATH="$build_path" cargo metadata --no-deps --format-version 1 | jq -r .target_directory
 )/release
-export PATH="$nightly:$PATH" CARGO_PROFILE_DEV_DEBUG=2 CARGO_INCREMENTAL=1 RUST2_BENCH_NIGHTLY="$RUST2_TOOLCHAIN"
+export PATH="$nightly:$PATH" CARGO_PROFILE_DEV_DEBUG=2 CARGO_INCREMENTAL=1
 unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTC RUSTDOC CARGO_TARGET_DIR
 if command -v vango-driver >/dev/null; then die "remove vango-driver from the control PATH"; fi
 

@@ -10,7 +10,7 @@ times the linker apart from rustc and sums the crate's own objects on the link l
 it runs each binary and the coalesced one, checks the coalesced `--list` is every target's list behind its
 module prefix, and reports the medians of summed user and system CPU.
 
-Corpora: `moq`, at `corpus.toml`'s pin and test packages, and `tokio`, the release moq's `Cargo.lock` takes,
+Corpora: `moq`, at `moq.toml`'s build_rev with `corpus.toml`'s test packages, and `tokio`, the release moq's `Cargo.lock` takes,
 resolved against crates.io as of a fixed publish time since tokio commits no lockfile.
 
 Usage: python3 -I test_coalescing.py {moq|tokio} [ROUNDS] (default 7 rounds), in the rust2 dev shell through

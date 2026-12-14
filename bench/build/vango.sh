@@ -7,7 +7,7 @@
 # Usage: vango.sh [moq|rust2|rind|moq-pro|links]... (default: moq rust2)
 #        vango.sh --cold-pairs N [moq|rust2]... (alternate order at Cargo's dev opt-level)
 #
-# moq is corpus.toml's pin with its test packages; rust2 is this checkout's vango crates. Results land in
+# moq is moq.toml's build_rev with corpus.toml's test packages. rust2 is this checkout's vango crates. Results land in
 # .tmp/vango-bench/<name>/report.md. It enters the build-experiments shell itself.
 set -euo pipefail
 
