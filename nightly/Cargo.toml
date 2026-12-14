@@ -7,7 +7,19 @@
 # same nightly, so a fixture's manifest reaches only its module. rust2-ir and rust2-step, which
 # they depend on by path, are the stable workspace's, at the repository's root.
 [workspace]
-members = ["../ffi", "../ffi/tests", "driver", "driver/cancel", "driver/launch", "driver/lite", "driver/vango", "extract", "ts", "ts/tests"]
+members = [
+    "../ffi",
+    "../ffi/tests",
+    "driver",
+    "driver/cancel",
+    "driver/launch",
+    "driver/lite",
+    "driver/vango",
+    "driver/vm",
+    "extract",
+    "ts",
+    "ts/tests",
+]
 resolver = "3"
 
 [workspace.package]
