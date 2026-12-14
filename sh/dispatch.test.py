@@ -194,8 +194,8 @@ class SelectTests(unittest.TestCase):
         self.change("nightly/driver/wire/src/main.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver"])
 
-    def test_rust2_lite_sources_skip_the_drivers_dependents(self):
-        self.change("nightly/driver/lite/src/rules.rs")
+    def test_standalone_driver_sources_skip_the_drivers_dependents(self):
+        self.change("nightly/driver/lite/src/rules.rs", "nightly/driver/pure/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver"])
         self.change("nightly/driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "interop", "ts"])

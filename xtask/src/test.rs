@@ -33,6 +33,10 @@ fn recipes_parse_with_their_arguments() {
 		Task::Driver("rust2-lite", "rust2-lite", args(&["--", "-p", "moq-relay"]))
 	);
 	assert_eq!(
+		parse(args(&["driver", "pure", "--annotated-only"])).unwrap(),
+		Task::Driver("rust2-pure", "rust2-pure", args(&["--annotated-only"]))
+	);
+	assert_eq!(
 		parse(args(&["driver", "cancel", "--", "--lib"])).unwrap(),
 		Task::Driver("rust2-cancel-driver", "rust2-cancel", args(&["--", "--lib"]))
 	);

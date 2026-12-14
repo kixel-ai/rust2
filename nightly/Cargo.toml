@@ -14,6 +14,7 @@ members = [
     "driver/cancel",
     "driver/launch",
     "driver/lite",
+    "driver/pure",
     "driver/vango",
     "driver/vm",
     "driver/wire",
