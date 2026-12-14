@@ -1,0 +1,5 @@
+# What rust2-lite's profile tests profile: a library's generic and async code, which a binary
+# instantiates. Its own workspace, apart from the nightly one.
+[workspace]
+members = ["app", "codec"]
+resolver = "3"
