@@ -17,9 +17,12 @@ use rustc_span::{DUMMY_SP, Span};
 
 /// Follow calls across crate boundaries, including foreign declarations.
 pub fn configure(config: &mut Config) {
-	config.override_queries = Some(|_, providers| {
-		providers.hooks.should_codegen_locally = |_, _| true;
-	});
+	config.override_queries = Some(|_, providers| configure_queries(providers));
+}
+
+/// As [`configure`] for drivers that install additional query providers.
+pub fn configure_queries(providers: &mut rustc_middle::util::Providers) {
+	providers.hooks.should_codegen_locally = |_, _| true;
 }
 
 /// A function or static the module holds.
@@ -53,6 +56,10 @@ pub enum Expansion<'tcx> {
 	Mir,
 	/// Follow these externally resolved definitions instead. Empty for a leaf.
 	Resolved(Vec<Node<'tcx>>),
+	/// Supplement the compiler's collection with additional edges, e.g. async bodies.
+	MirAnd(Vec<(Node<'tcx>, Span)>),
+	/// Calls resolved in a generic body, where the mono collector cannot run.
+	Calls(Vec<(Node<'tcx>, Span)>),
 }
 
 /// The reachable graph in discovery order. Roots retain their input indices.
@@ -130,6 +137,17 @@ impl<'tcx> Graph<'tcx> {
 				Expansion::Resolved(targets) => {
 					for target in targets {
 						graph.add(target, (at, DUMMY_SP));
+					}
+				}
+				Expansion::MirAnd(calls) => {
+					graph.collect(tcx, at, tool, &diagnostic);
+					for (target, span) in calls {
+						graph.add(target, (at, span));
+					}
+				}
+				Expansion::Calls(calls) => {
+					for (target, span) in calls {
+						graph.add(target, (at, span));
 					}
 				}
 				Expansion::Mir => graph.collect(tcx, at, tool, &diagnostic),

@@ -37,6 +37,7 @@ let
             pkgs.lib.fileset.unions [
               ../ffi/fixtures
               ../nightly/ts/fixtures
+              ../nightly/driver/pure/tests/fixture
             ]
           );
     };
@@ -128,7 +129,8 @@ let
         doCheck = false;
       };
   # Cargo wrappers on the drivers' nightly.
-  driver = name:
+  driver =
+    name:
     (pkgs.makeRustPlatform {
       cargo = tsToolchain;
       rustc = tsToolchain;
@@ -153,7 +155,7 @@ let
         # scripts run its nightly's rustc as `$RUSTC`, unless the caller names another.
         postInstall = ''
           wrapProgram $out/bin/rust2-${name} \
-            --set-default RUST2_SYSROOT ${rust2-ts-std} \
+            ${pkgs.lib.optionalString (name == "pure") "--set-default RUST2_SYSROOT ${rust2-ts-std}"} \
             --suffix PATH : ${tsToolchain}/bin \
             --set-default RUSTC ${tsToolchain}/bin/rustc
         '';

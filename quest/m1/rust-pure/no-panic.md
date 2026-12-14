@@ -24,7 +24,3 @@ Implementation:
 - **Verification and dogfooding:**
   - Fixtures proving: fallible slice/varint parsers using `.get()`/`checked_*`/`split_at_checked` pass in MIR mode; indexing/overflow/unwrap fail with exact spans; `if buf.len() >= 4 { buf[0..4] }` fails strict MIR mode with a clear hint and passes under `--llvm-proof`; `#[cfg_attr(rust_pure, allow(rust_pure::panic, reason = "..."))]` works as expected.
   - Dogfood on `moq-net` / `kuic` wire decoders and `rind` DER/ASN.1/key parsers (complementing `rind`'s `rustls-provider-panics` and `fuzz-every-primitive` checks), recording every real panic path uncovered.
-
-## Required
-
-- [Build rust-pure driver and pure-crate MIR reachability check](/quest/m1/rust-pure/pure-crates.md) - provides the `rust2-pure` driver, MIR sysroot plumbing, and reachability walker

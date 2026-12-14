@@ -1,0 +1,24 @@
+pub use std::time::Instant;
+pub fn unselected() {
+	std::thread::yield_now();
+}
+
+#[cfg_attr(rust_pure, rust_pure::pure)]
+mod selected {
+	pub fn double(n: usize) -> usize {
+		n * 2
+	}
+}
+
+pub struct Number(pub usize);
+#[cfg_attr(rust_pure, rust_pure::pure)]
+impl Number {
+	pub fn double(self) -> usize {
+		selected::double(self.0)
+	}
+}
+
+#[cfg_attr(rust_pure, rust_pure::pure)]
+pub fn call_dependency() {
+	good::barrier()
+}

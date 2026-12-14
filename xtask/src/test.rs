@@ -29,7 +29,7 @@ fn recipes_parse_with_their_arguments() {
 	);
 	assert_eq!(
 		parse(args(&["driver", "lite", "--", "-p", "moq-relay"])).unwrap(),
-		Task::Lite(args(&["--", "-p", "moq-relay"]))
+		Task::Driver("rust2-lite", args(&["--", "-p", "moq-relay"]))
 	);
 }
 

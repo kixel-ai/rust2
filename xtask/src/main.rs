@@ -30,7 +30,7 @@ checkout's root, passing the caller's directory as RUST2_INVOCATION_DIR.
 projects:
   release   rust2-release, on the stable workspace
   vango     vango, vango-cache, vango-shim, and vangod, on the stable workspace
-  driver    the driver front end and rust2-lite, on nightly/'s workspace
+  driver    the driver front end and its tools, on nightly/'s workspace
   ffi       bindings exporter and fixtures, on nightly
   ts        TypeScript driver and fixtures, on nightly
 
@@ -39,6 +39,7 @@ recipes:
   lint              rustfmt and project checks
   test [ARGS...]    cargo nextest, clippy enforced from the same compile; ARGS go to nextest
   fix               clippy's and rustfmt's fixes
+  pure [ARGS...]    (driver only) build rust2-pure and run it from the caller's directory
   lite [ARGS...]    (driver only) build rust2-lite and run it from the caller's directory
 
   run [ARGS...]     (ts, ffi) run the driver from its project directory
@@ -113,7 +114,7 @@ enum Task<'a> {
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
 	ProjectFix(&'a Project),
-	Lite(Vec<OsString>),
+	Driver(&'static str, Vec<OsString>),
 	Ffi(ffi::Task),
 	Ts(ts::Task),
 	Package(PathBuf),
@@ -190,7 +191,8 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 		Some("test") => Ok(Task::Test(project, rest)),
 		_ if project.name == "ffi" => ffi::parse(&recipe, rest).map(Task::Ffi),
 		_ if project.name == "ts" => ts::parse(&recipe, rest).map(Task::Ts),
-		Some("lite") if project.name == "driver" => Ok(Task::Lite(rest)),
+		Some("lite") if project.name == "driver" => Ok(Task::Driver("rust2-lite", rest)),
+		Some("pure") if project.name == "driver" => Ok(Task::Driver("rust2-pure", rest)),
 		_ => Err(Error::msg(format!("`{first}` has no recipe {recipe:?}\n\n{USAGE}"))),
 	}
 }
@@ -237,7 +239,7 @@ fn start() -> Result<()> {
 		Task::Ffi(task) => task.run(&repo, &invocation),
 		Task::Ts(task) => task.run(&repo),
 		Task::Package(out) => ffi::package(&repo, &out),
-		Task::Lite(args) => lite::lite(&repo, &invocation, &args),
+		Task::Driver(name, args) => lite::run_driver(&repo, &invocation, name, &args),
 	}
 }
 

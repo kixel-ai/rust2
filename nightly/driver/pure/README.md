@@ -1,5 +1,58 @@
 # rust2-pure
 
+Check whether Rust code can reach I/O, clocks, OS randomness or other host
+calls. The driver runs Cargo for the host with a MIR sysroot, following calls
+through dependencies and the standard library. A failure names a root and a
+chain of source locations to an untrusted operation.
+
+```sh
+nix run github:kixel-ai/rust2#pure -- -- -p my-library
+just driver pure --manifest-path path/to/Cargo.toml -- -p my-library
+just driver pure --annotated-only -- -p my-library
+```
+
+Pass Cargo arguments after `--`. Without a package selection the driver
+checks the workspace. Cargo builds in `target/rust2-pure` unless you supply
+`CARGO_TARGET_DIR`. Build scripts and procedural macros run as usual.
+
+## Roots
+
+The default (`--deny-impure`) checks public library APIs and binary entry
+points. A public re-export exposes the dependency's public methods and
+associated functions as independent roots. For example, a crate consisting
+of `pub use std::time::Instant as Clock;` fails at that export because
+`Clock::now` reads the host clock. A private import adds no root.
+
+Use `--annotated-only` to check just selected functions, modules and impls,
+including private items. Dependencies of those roots still count. The
+selection must contain at least one annotated root across all packages.
+
+```rust
+#[cfg_attr(rust_pure, rust_pure::pure)]
+fn decode(input: &[u8]) -> Option<u8> {
+    input.first().copied()
+}
+```
+
+Declare the cfg for ordinary Cargo builds.
+
+```toml
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust_pure)"] }
+```
+
+## Trust boundary
+
+The checker allows Rust allocation, computational intrinsics and pure math
+imports. For example, a `BTreeMap` or a `HashMap` with a deterministic
+hasher can pass. The default `HashMap` reaches the OS for its seed. The
+check makes no promise about heap addresses or bitwise reproducibility.
+
+Inline and naked assembly require an explicit audit. Place
+`#[cfg_attr(rust_pure, allow(rust_pure::impure, reason = "audited AES round"))]`
+on the smallest reviewed function. The checker trusts its entire body and
+reports the reason under `--verbose`. Argument evaluation stays in the caller.
+
 ## Generic roots
 
 Crate-wide checking includes public generic functions. For example, when
