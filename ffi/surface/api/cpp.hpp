@@ -191,6 +191,13 @@ namespace api {
 		static ::api::Folio new_(::std::uint16_t page, ::api::input title);
 		RUST2_FFI_CALLABLE ::std::uint8_t seed() const;
 	};
+	class RUST2_FFI_CONSUMABLE Moor {
+		RUST2_FFI_UNCONSUMED Moor(Moor &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Moor &operator=(Moor &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::Hasp hasp_get() const;
+		static ::api::Moor new_(bool set);
+		RUST2_FFI_CALLABLE void reset();
+	};
 	class RUST2_FFI_CONSUMABLE Logger {
 		RUST2_FFI_UNCONSUMED Logger(Logger &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Logger &operator=(Logger &&other) noexcept = default;
@@ -384,7 +391,15 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Book book(::std::uint32_t at) const;
 		RUST2_FFI_CALLABLE ::api::Book book_mut(::std::uint32_t at);
 		RUST2_FFI_CALLABLE ::api::buf label() const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Book> find(::api::input title) const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::buf> first_title() const;
+		RUST2_FFI_CALLABLE ::api::buf tuck(::api::Leaf first, ::api::Leaf second) const;
 		RUST2_FFI_CALLABLE ::api::Book titled(::api::input title) const;
+	};
+	class RUST2_FFI_CONSUMABLE Leaf {
+		RUST2_FFI_UNCONSUMED Leaf(Leaf &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Leaf &operator=(Leaf &&other) noexcept = default;
+		static ::api::Leaf new_(::api::input name);
 	};
 	class RUST2_FFI_CONSUMABLE Satchel {
 		RUST2_FFI_UNCONSUMED Satchel(Satchel &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -2307,6 +2322,7 @@ namespace api {
 	inline ::api::buf unparsed_message(const ::api::std_num_ParseIntError &error);
 	inline ::api::buf unparsed_kind(::api::std_num_ParseIntError error);
 	inline ::std::uint32_t sum_all(const ::std::vector<::std::uint32_t> &items_);
+	inline ::api::Counter heavier_Counter(const ::api::Counter &a_2, const ::api::Counter &b_);
 	inline ::std::uint64_t weigh_all_Counter(::std::vector<::api::Counter> items_);
 	inline ::std::size_t offered_len(const ::api::items<::api::view> &alpns);
 	inline ::api::buf join_words(const ::api::items<::api::view> &words);
@@ -2434,10 +2450,12 @@ namespace api {
 	inline ::api::Grid grid(::std::uint32_t n);
 	inline bool same_grid(const ::api::Grid &a_2, const ::api::Grid &b_);
 	inline ::std::unordered_map<::std::uint32_t, ::std::uint32_t> doubled_counts(const ::std::unordered_map<::std::uint32_t, ::std::uint32_t> &counts);
+	inline ::api::buf fallen();
 	inline ::api::buf interned_name(::api::input name);
 	inline ::api::buf first_word(::api::input text);
 	inline ::api::buf head(::api::input bytes, ::std::uint32_t n);
 	inline ::api::Book thicker(const ::api::Book &a_2, const ::api::Book &b_);
+	inline ::api::Book classic();
 	inline ::api::Book first_over(const ::api::Shelf &shelf, const ::api::Book &than);
 	inline ::std::vector<::api::Key> shared_keys();
 	inline ::std::vector<::std::tuple<::api::Key, ::std::uint32_t>> shared_key_map();
@@ -2807,6 +2825,7 @@ namespace api {
 	class Countdown;
 	class Retired;
 	class Folio;
+	class Moor;
 	class Logger;
 	class Journal;
 	class Epilogue;
@@ -2831,6 +2850,7 @@ namespace api {
 	class Holder;
 	class Tag;
 	class Shelf;
+	class Leaf;
 	class Satchel;
 	class KeyIndex;
 	class Area;

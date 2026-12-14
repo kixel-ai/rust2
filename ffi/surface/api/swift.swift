@@ -1175,6 +1175,11 @@ public struct Folio: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ page: Swift.UInt16, _ title: Swift.String) -> Folio
 	@inlinable public func seed() throws -> Swift.UInt8
 }
+public struct Moor: ~Copyable, @unchecked Sendable {
+	@inlinable public func haspGet() throws -> Hasp
+	@inlinable public static func new(_ set: Swift.Bool) -> Moor
+	@inlinable public mutating func reset() throws
+}
 public struct Logger: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ sink: any Log) -> Logger
 	@inlinable public func write(_ line: Swift.String) throws -> Swift.Bool
@@ -1322,7 +1327,13 @@ public struct Shelf: ~Copyable, @unchecked Sendable {
 	@inlinable public func book(_ at: Swift.UInt32) throws -> Book
 	@inlinable public mutating func bookMut(_ at: Swift.UInt32) throws -> Book
 	@inlinable public func label() throws -> Swift.String
+	@inlinable public func find(_ title: Swift.String) throws -> Book?
+	@inlinable public func firstTitle() throws -> Swift.String?
+	@inlinable public func tuck(_ first: consuming Leaf, _ second: consuming Leaf) throws -> Swift.String
 	@inlinable public func titled(_ title: Swift.String) throws -> Book
+}
+public struct Leaf: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ name: Swift.String) -> Leaf
 }
 public struct Satchel: ~Copyable, @unchecked Sendable {
 	@inlinable public func bookGet() throws -> Book
@@ -2162,6 +2173,7 @@ public let WORD: Swift.UInt
 @inlinable public func unparsedMessage(_ error: borrowing StdNumParseIntError) throws -> Swift.String
 @inlinable public func unparsedKind(_ error: consuming StdNumParseIntError) throws -> Swift.String
 @inlinable public func sumAll(_ items: [Swift.UInt32]) -> Swift.UInt32
+@inlinable public func heavierCounter(_ a: borrowing Counter, _ b: borrowing Counter) throws -> Counter
 @inlinable public func weighAllCounter(_ items: consuming UniqueArray<Counter>) throws -> Swift.UInt64
 @inlinable public func offeredLen(_ alpns: [Bytes]) -> Swift.UInt
 @inlinable public func joinWords(_ words: [Swift.String]) -> Swift.String
@@ -2291,10 +2303,12 @@ public let WORD: Swift.UInt
 @inlinable public func grid(_ n: Swift.UInt32) -> Grid
 @inlinable public func sameGrid(_ a: Grid, _ b: Grid) -> Swift.Bool
 @inlinable public func doubledCounts(_ counts: [Swift.UInt32: Swift.UInt32]) -> [Swift.UInt32: Swift.UInt32]
+@inlinable public func fallen() -> Swift.String
 @inlinable public func internedName(_ name: Swift.String) -> Swift.String
 @inlinable public func firstWord(_ text: Swift.String) -> Swift.String
 @inlinable public func head(_ bytes: borrowing Swift.Span<Swift.UInt8>, _ n: Swift.UInt32) -> Bytes
 @inlinable public func thicker(_ a: borrowing Book, _ b: borrowing Book) throws -> Book
+@inlinable public func classic() -> Book
 @inlinable public func firstOver(_ shelf: borrowing Shelf, _ than: borrowing Book) throws -> Book
 @inlinable public func sharedKeys() -> UniqueArray<Key>
 @inlinable public func sharedKeyMap() -> UniqueArray<Tuple2<Key, Swift.UInt32>>

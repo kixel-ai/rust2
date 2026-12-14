@@ -127,6 +127,7 @@ func Failure(message p_std.Str) *p_core.IoError
 func FailureCode(error_ *p_core.IoError) (*int32, error)
 func FailureKind(error_ *p_core.IoError) (p_std.Str, error)
 func FailureMessage(error_ *p_core.IoError) (p_std.Str, error)
+func Fallen() p_std.Str
 func FartherHop(hops PairNonZeroU16) p_std.NonZero[uint16]
 func File(dir string, name p_std.Str) (string, error)
 func Fill2(ctx context.Context, batch *Batch2, v uint32) ([]uint32, error)
@@ -511,6 +512,7 @@ func (self *Board) Ranked() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
 type Book struct {
 	Handle_ *p_rt.Handle_
 }
+func Classic() *Book
 func FirstOver(shelf *Shelf, than *Book) (*Book, error)
 func NewBook(title p_std.Str, pages uint32) *Book
 func Thicker(a *Book, b *Book) (*Book, error)
@@ -1127,6 +1129,7 @@ func CounterSeededPolarPoint(name p_std.Str, from PolarPoint) *Counter
 func CounterSeededSize(name p_std.Str, from p_dep.Size) *Counter
 func CounterSeededWrapU32(name p_std.Str, from WrapU32) *Counter
 func Counters(names []p_std.Str) []*Counter
+func HeavierCounter(a *Counter, b *Counter) (*Counter, error)
 func NamesSorted(named p_rt.Tuple2[*Counter, map[uint32]p_std.Str]) (*Counter, []p_rt.Tuple2[uint32, p_std.Str], error)
 func NewCounter(name p_std.Str, start uint64) *Counter
 func Numbered(names []p_std.Str) []*Counter
@@ -1549,6 +1552,11 @@ func NewLayered() *Layered
 func (self *Layered) Close() error
 func (self *Layered) Lines() (uint32, error)
 func (self *Layered) TitleGet() (p_std.Str, error)
+type Leaf struct {
+	Handle_ *p_rt.Handle_
+}
+func NewLeaf(name p_std.Str) *Leaf
+func (self *Leaf) Close() error
 type Ledger struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1754,6 +1762,13 @@ func (self Moment) After(ticks uint64) Moment
 func (self Moment) Equal(other Moment) bool
 func (self Moment) GoString() string
 func (self Moment) Millis() uint64
+type Moor struct {
+	Handle_ *p_rt.Handle_
+}
+func NewMoor(set bool) *Moor
+func (self *Moor) Close() error
+func (self *Moor) HaspGet() (*Hasp, error)
+func (self *Moor) Reset() error
 type Name struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2233,9 +2248,12 @@ func (self *Shelf) Add(book *Book) error
 func (self *Shelf) Book(at uint32) (*Book, error)
 func (self *Shelf) BookMut(at uint32) (*Book, error)
 func (self *Shelf) Close() error
+func (self *Shelf) Find(title p_std.Str) (*Book, error)
+func (self *Shelf) FirstTitle() (*p_std.Str, error)
 func (self *Shelf) GenreGet() (p_std.Str, error)
 func (self *Shelf) Label() (p_std.Str, error)
 func (self *Shelf) Titled(title p_std.Str) (*Book, error)
+func (self *Shelf) Tuck(first *Leaf, second *Leaf) (p_std.Str, error)
 type Site struct {
 	Handle_ *p_rt.Handle_
 }

@@ -987,6 +987,14 @@ class Folio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(page: kotlin.UShort, title: rust2.std.Str): api.Folio
 	}
 }
+class Moor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
+	override fun close()
+	val haspGet: api.Hasp
+	fun reset()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(set: kotlin.Boolean): api.Moor
+	}
+}
 class Logger internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun write(line: rust2.std.Str): kotlin.Boolean
@@ -1198,9 +1206,18 @@ class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	@kotlin.jvm.JvmName("book") fun book(at: kotlin.UInt): api.Book
 	@kotlin.jvm.JvmName("bookMut") fun bookMut(at: kotlin.UInt): api.Book
 	fun label(): rust2.std.Str
+	fun find(title: rust2.std.Str): api.Book?
+	fun firstTitle(): rust2.std.Str?
+	fun tuck(first: api.Leaf, second: api.Leaf): rust2.std.Str
 	fun titled(title: rust2.std.Str): api.Book
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: rust2.std.Str): api.Shelf
+	}
+}
+class Leaf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
+	override fun close()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(name: rust2.std.Str): api.Leaf
 	}
 }
 class Satchel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
@@ -2240,6 +2257,7 @@ fun unparsed(text: rust2.std.Str): api.StdNumParseIntError
 fun unparsedMessage(error: api.StdNumParseIntError): rust2.std.Str
 fun unparsedKind(error: api.StdNumParseIntError): rust2.std.Str
 fun sumAll(items: kotlin.collections.List<kotlin.UInt>): kotlin.UInt
+fun heavierCounter(a: api.Counter, b: api.Counter): api.Counter
 fun weighAllCounter(items: kotlin.collections.List<api.Counter>): kotlin.ULong
 @kotlin.jvm.JvmName("offeredLen-kotlin") fun offeredLen(alpns: kotlin.collections.List<rust2.std.Bytes>): rust2.std.USize
 fun joinWords(words: kotlin.collections.List<rust2.std.Str>): rust2.std.Str
@@ -2367,10 +2385,12 @@ fun countOf(counts: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, word: ru
 @kotlin.jvm.JvmName("grid") fun grid(n: kotlin.UInt): api.Grid
 fun sameGrid(a: api.Grid, b: api.Grid): kotlin.Boolean
 fun doubledCounts(counts: kotlin.collections.Map<kotlin.UInt, kotlin.UInt>): kotlin.collections.Map<kotlin.UInt, kotlin.UInt>
+fun fallen(): rust2.std.Str
 fun internedName(name: rust2.std.Str): rust2.std.Str
 fun firstWord(text: rust2.std.Str): rust2.std.Str
 @kotlin.jvm.JvmName("head") fun head(bytes: rust2.std.Bytes, n: kotlin.UInt): rust2.std.Bytes
 fun thicker(a: api.Book, b: api.Book): api.Book
+fun classic(): api.Book
 fun firstOver(shelf: api.Shelf, than: api.Book): api.Book
 fun sharedKeys(): kotlin.collections.Set<api.Key>
 fun sharedKeyMap(): kotlin.collections.Map<api.Key, kotlin.UInt>

@@ -601,6 +601,96 @@ static int refs(void) {
 	failed |= expect("a borrow of a slice of an owned buffer", status, 0);
 	api_buf_free(whole);
 
+	/* A 'static borrow of an object names no lender, so it outlives any value it was read
+	 * through, as a dock outlives its folio. */
+	api_Book_ref iliad = api_classic_ref(&status);
+	print_ref("classic ", api_Book_title_ref(iliad, &status), "");
+	printf(" %u\n", api_Book_pages_ref(iliad, &status));
+	api_Folio *folio = api_Folio_new(1, str("folio"));
+	api_Hasp_ref dock = api_Folio_dock_get_ref(api_Folio_as_ref(folio), &status);
+	api_Folio_free(folio);
+	bool docked = api_Hasp_set_ref(dock, &status);
+	printf("dock %s %s\n", docked ? "true" : "false", api_Hasp_set_ref(dock, &status) ? "true" : "false");
+	failed |= expect("a 'static borrow past the value it was read through", status, 0);
+
+	/* An Option of a borrow is a borrow whose null std_ref ptr is None. */
+	api_Book_ref found = api_Shelf_find_ref(api_Shelf_as_ref(shelf), str("dune"), &status);
+	api_Book_ref missing = api_Shelf_find_ref(api_Shelf_as_ref(shelf), str("nope"), &status);
+	if (found.raw.ptr == NULL || missing.raw.ptr != NULL) {
+		fprintf(stderr, "find returns %p and %p\n", found.raw.ptr, missing.raw.ptr);
+		failed = 1;
+	} else {
+		printf("find Some(%u) None\n", api_Book_pages_ref(found, &status));
+	}
+	api_Shelf *empty = api_Shelf_new(str("empty"));
+	std_str_ref none = api_Shelf_first_title_ref(api_Shelf_as_ref(empty), &status);
+	std_str_ref some = api_Shelf_first_title_ref(api_Shelf_as_ref(shelf), &status);
+	if (some.bytes.raw.ptr == NULL || none.bytes.raw.ptr != NULL) {
+		fprintf(stderr, "first_title returns %p and %p\n", some.bytes.raw.ptr, none.bytes.raw.ptr);
+		failed = 1;
+	} else {
+		print_ref("first title Some(\"", some, "\") None\n");
+	}
+	api_Shelf_free(empty);
+	failed |= expect("an Option of a borrow", status, 0);
+
+	/* A call drops the values it takes in the order Rust's does. */
+	std_str_ref tucked =
+		api_Shelf_tuck_ref(api_Shelf_as_ref(shelf), api_Leaf_new(str("first")), api_Leaf_new(str("second")), &status);
+	print_ref("tucked ", tucked, " ");
+	print("", api_fallen(), "\n");
+	failed |= expect("a call dropping what it takes", status, 0);
+
+	/* An Option field's borrow is of the object it holds, in a box or not. */
+	api_Node *node = api_Node_new(1, api_Node_new(2, NULL, NULL), NULL);
+	api_Node_ref next = api_Node_next_get_ref(api_Node_as_ref(node), &status);
+	api_Node_ref after = api_Node_next_get_ref(next, &status);
+	if (next.raw.ptr == NULL || after.raw.ptr != NULL) {
+		fprintf(stderr, "next returns %p and %p\n", next.raw.ptr, after.raw.ptr);
+		failed = 1;
+	} else {
+		printf("next Some(%llu) None\n", (unsigned long long)api_Node_value_get_ref(next, &status));
+	}
+	api_Meters *meters = api_Meters_new();
+	api_Meter_ref unspared = api_Meters_spare_get_ref(api_Meters_as_ref(meters), &status);
+	api_Meters_spare_set(meters, api_Meter_default(), NULL);
+	api_Meter_ref spared = api_Meters_spare_get_ref(api_Meters_as_ref(meters), &status);
+	if (unspared.raw.ptr != NULL || spared.raw.ptr == NULL) {
+		fprintf(stderr, "spare returns %p and %p\n", unspared.raw.ptr, spared.raw.ptr);
+		failed = 1;
+	} else {
+		printf("spare None Some(%llu)\n", (unsigned long long)api_Meter_add_ref(spared, 3, &status));
+	}
+	failed |= expect("a borrow of an Option field's object", status, 0);
+
+	/* An instance's erased lifetime may be either argument's, so its borrow is lent from both. */
+	api_Counter *light = api_Counter_new(str("light"), 1);
+	api_Counter *heavy = api_Counter_new(str("heavy"), 2);
+	api_Counter_ref heaviest = api_heavier_Counter_ref(api_Counter_as_ref(light), api_Counter_as_ref(heavy), &status);
+	printf("heavier %llu\n", (unsigned long long)api_Counter_get_ref(heaviest, &status));
+	/* A &'static mut field's borrow is lent from its holder, which may write through it. */
+	api_Moor *moor = api_Moor_new(false);
+	api_Hasp_ref moored = api_Moor_hasp_get_ref(api_Moor_as_ref(moor), &status);
+	bool was = api_Hasp_set_ref(moored, &status);
+	printf("moored %s %s\n", was ? "true" : "false", api_Hasp_set_ref(moored, &status) ? "true" : "false");
+	failed |= expect("an instance's borrow and a &'static mut field's", status, 0);
+
+	/* let h = heavier(&light, &heavy); drop(light); h.get() // refused, though h is heavy */
+	status = 0;
+	api_Counter_free(light);
+	DISCARD(api_Counter_get_ref(heaviest, &status));
+	failed |= expect("an instance's borrow past either lender's free", status, STD_STATUS_OUTLIVED);
+	api_Counter_free(heavy);
+
+	/* let h = &*moor.hasp; moor.reset(); h.set() // refused */
+	status = 0;
+	api_Moor_reset(moor, &status);
+	DISCARD(api_Hasp_set_ref(moored, &status));
+	failed |= expect("a &'static mut field's borrow past a write through its holder", status, STD_STATUS_OUTLIVED);
+	api_Moor_free(moor);
+	api_Meters_free(meters);
+	api_Node_free(node);
+
 	status = 0;
 	api_Shelf_free(shelf);
 	DISCARD(api_Book_pages_ref(over, &status));

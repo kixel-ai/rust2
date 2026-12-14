@@ -1120,6 +1120,13 @@ export declare function titleGet(self: Layered): std.Str;
 export declare function lines(self: Layered): number;
 export { new$ as new };
 
+// Leaf.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type Leaf = rt.Handle<"Leaf">;
+export declare function new$(name: std.Str): Leaf;
+export { new$ as new };
+
 // Ledger.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -1367,6 +1374,15 @@ export declare function eq(a: Moment, b: Moment): boolean;
 export declare function new$(ticks: std.u64, rate: std.u64): Moment | undefined;
 export declare function millis(self: Moment): std.u64;
 export declare function after(self: Moment, ticks: std.u64): Moment;
+export { new$ as new };
+
+// Moor.ts
+import * as rt from "./rt.ts";
+import type { Hasp } from "./Hasp.ts";
+export type Moor = rt.Handle<"Moor">;
+export declare function haspGet(self: Moor): Hasp;
+export declare function new$(set: boolean): Moor;
+export declare function reset(self: Moor): void;
 export { new$ as new };
 
 // Name.ts
@@ -1925,6 +1941,7 @@ export { default$ as default, new$ as new };
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { Book } from "./Book.ts";
+import type { Leaf } from "./Leaf.ts";
 export type Shelf = rt.Handle<"Shelf">;
 export declare function genreGet(self: Shelf): std.Str;
 export declare function new$(label: std.Str): Shelf;
@@ -1932,6 +1949,9 @@ export declare function add(self: Shelf, book: Book): void;
 export declare function book(self: Shelf, at: number): Book;
 export declare function bookMut(self: Shelf, at: number): Book;
 export declare function label(self: Shelf): std.Str;
+export declare function find(self: Shelf, title: std.Str): Book | undefined;
+export declare function firstTitle(self: Shelf): std.Str | undefined;
+export declare function tuck(self: Shelf, first: Leaf, second: Leaf): std.Str;
 export declare function titled(self: Shelf, title: std.Str): Book;
 export { new$ as new };
 
@@ -2609,6 +2629,7 @@ export declare const k_KeyIndex: rt.Kind;
 export declare const k_Labeled: rt.Kind;
 export declare const k_Latch: rt.Kind;
 export declare const k_Layered: rt.Kind;
+export declare const k_Leaf: rt.Kind;
 export declare const k_Ledger: rt.Kind;
 export declare const k_Local: rt.Kind;
 export declare const k_LocalWaiter: rt.Kind;
@@ -2618,6 +2639,7 @@ export declare const k_Marker: rt.Kind;
 export declare const k_Message: rt.Kind;
 export declare const k_Meter: rt.Kind;
 export declare const k_Meters: rt.Kind;
+export declare const k_Moor: rt.Kind;
 export declare const k_Name: rt.Kind;
 export declare const k_Node: rt.Kind;
 export declare const k_Outer_Inner_u8: rt.Kind;
@@ -3943,6 +3965,7 @@ export declare function unparsed(text: std.Str): StdNumParseIntError;
 export declare function unparsedMessage(error: StdNumParseIntError): std.Str;
 export declare function unparsedKind(error: StdNumParseIntError): std.Str;
 export declare function sumAll(items: number[]): number;
+export declare function heavierCounter(a: Counter, b: Counter): Counter;
 export declare function weighAllCounter(items: Counter[]): std.u64;
 export declare function offeredLen(alpns: Uint8Array[]): number;
 export declare function joinWords(words: std.Str[]): std.Str;
@@ -4070,10 +4093,12 @@ export declare function countOf(counts: ([std.Str, number])[], word: std.Str): n
 export declare function grid(n: number): Grid;
 export declare function sameGrid(a: Grid, b: Grid): boolean;
 export declare function doubledCounts(counts: Map<number, number>): Map<number, number>;
+export declare function fallen(): std.Str;
 export declare function internedName(name: std.Str): std.Str;
 export declare function firstWord(text: std.Str): std.Str;
 export declare function head(bytes: Uint8Array | std.Bytes, n: number): std.Bytes;
 export declare function thicker(a: Book, b: Book): Book;
+export declare function classic(): Book;
 export declare function firstOver(shelf: Shelf, than: Book): Book;
 export declare function sharedKeys(): Key[];
 export declare function sharedKeyMap(): ([Key, number])[];

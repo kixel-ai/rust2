@@ -2459,6 +2459,27 @@ impl Folio {
 	}
 }
 
+/// Holds a flag it alone may write, through a `&'static mut`: a getter's borrow of it is lent
+/// from the holder, which a write through it ends, though the flag lives as long as the
+/// program.
+pub struct Moor {
+	pub hasp: &'static mut Hasp,
+}
+
+impl Moor {
+	/// A holder of a flag, set as `set` says.
+	pub fn new(set: bool) -> Self {
+		Self {
+			hasp: Box::leak(Box::new(Hasp(std::sync::atomic::AtomicBool::new(set)))),
+		}
+	}
+
+	/// Replaces the flag with an unset one, borrowing this exclusively.
+	pub fn reset(&mut self) {
+		*self.hasp = Hasp::default();
+	}
+}
+
 /// A flag that is not `Clone` and one byte wide, so aligned wherever it lies.
 #[derive(Default)]
 pub struct Hasp(std::sync::atomic::AtomicBool);
@@ -4936,6 +4957,12 @@ impl Weigh for &Counter {
 	}
 }
 
+/// The heavier of two, `a` on a tie: at `&Counter`, lent from both, as its instance's erased
+/// lifetime may be either's.
+pub fn heavier<T: Weigh>(a: T, b: T) -> T {
+	if b.weight() > a.weight() { b } else { a }
+}
+
 /// The weights of an iterator's items summed: C passes the array of its counters, each
 /// moved in, so `&Counter`'s weight is not taken.
 pub fn weigh_all<I: Iterator<Item = W>, W: Weigh>(items: I) -> u64 {
@@ -7279,6 +7306,23 @@ impl Shelf {
 		&self.label
 	}
 
+	/// The book titled `title`, if it holds one, lent from the shelf alone.
+	pub fn find(&self, title: &str) -> Option<&Book> {
+		self.books.iter().find(|book| book.title == title)
+	}
+
+	/// The title of its first book, if it holds any, lent from the shelf.
+	pub fn first_title(&self) -> Option<&str> {
+		self.books.first().map(|book| book.title.as_str())
+	}
+
+	/// Its label, lent from it, dropping `first` and `second`, which it takes, as Rust drops
+	/// a call's arguments.
+	pub fn tuck(&self, first: Leaf, second: Leaf) -> &str {
+		let _ = (&first, &second);
+		&self.label
+	}
+
 	/// The book titled `title`, or its first, lent from the shelf and the title alike, as
 	/// its signature names one lifetime for both.
 	pub fn titled<'a>(&'a self, title: &'a str) -> &'a Book {
@@ -7286,6 +7330,31 @@ impl Shelf {
 			.find(|book| book.title == title)
 			.unwrap_or(&self.books[0])
 	}
+}
+
+/// The names of the [`Leaf`]s dropped, in order, since this last read them.
+static FALLEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A leaf that notes its name as it drops, so the order a call drops its arguments in shows.
+pub struct Leaf {
+	name: String,
+}
+
+impl Leaf {
+	pub fn new(name: &str) -> Leaf {
+		Leaf { name: name.to_string() }
+	}
+}
+
+impl Drop for Leaf {
+	fn drop(&mut self) {
+		FALLEN.lock().unwrap_or_else(|e| e.into_inner()).push(self.name.clone());
+	}
+}
+
+/// The names of the leaves dropped since the last call, in the order they dropped.
+pub fn fallen() -> String {
+	std::mem::take(&mut *FALLEN.lock().unwrap_or_else(|e| e.into_inner())).join(" ")
 }
 
 /// `name` itself: its bound makes it live as long as the program, so a binding interns it,
@@ -7307,6 +7376,13 @@ pub fn head(bytes: &[u8], n: u32) -> &[u8] {
 /// The thicker of `a` and `b`, lent from both.
 pub fn thicker<'a>(a: &'a Book, b: &'a Book) -> &'a Book {
 	if b.pages > a.pages { b } else { a }
+}
+
+static CLASSIC: std::sync::LazyLock<Book> = std::sync::LazyLock::new(|| Book::new("iliad", 683));
+
+/// A book that lives as long as the program, lent from no value.
+pub fn classic() -> &'static Book {
+	&CLASSIC
 }
 
 /// The first book of `shelf` thicker than `than`, or its first: lent from the shelf alone.
