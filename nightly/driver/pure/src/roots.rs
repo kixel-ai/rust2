@@ -80,7 +80,16 @@ fn exports(tcx: TyCtxt<'_>, add: &mut impl FnMut(DefId, String, Span)) {
 			match kind {
 				DefKind::Mod => queue.push_back((id, name, via)),
 				DefKind::Fn | DefKind::Static { .. } => add(id, name, span),
-				DefKind::Struct | DefKind::Enum | DefKind::Union | DefKind::Trait => {
+				DefKind::Struct | DefKind::Enum | DefKind::Union | DefKind::Trait | DefKind::TyAlias => {
+					let id = if kind == DefKind::TyAlias {
+						let Some(adt) = tcx.type_of(id).instantiate_identity().skip_norm_wip().ty_adt_def() else {
+							continue;
+						};
+						adt.did()
+					} else {
+						id
+					};
+					let via = via.or((kind == DefKind::TyAlias).then_some(span));
 					let impls = if kind == DefKind::Trait {
 						std::slice::from_ref(&id)
 					} else {

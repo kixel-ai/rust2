@@ -84,3 +84,10 @@ pub fn add(a: std::arch::aarch64::uint32x4_t, b: std::arch::aarch64::uint32x4_t)
 	// SAFETY: NEON is part of the target baseline.
 	unsafe { std::arch::aarch64::vaddq_u32(a, b) }
 }
+
+pub fn shared(value: &str) -> std::sync::Arc<str> {
+	value.into()
+}
+pub fn pure_result(value: Result<u64, u64>) -> u64 {
+	value.unwrap()
+}

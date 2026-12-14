@@ -92,6 +92,7 @@ pub fn impure_pointer() {
 	let f: fn() = foreign;
 	f()
 }
+#[derive(Debug)]
 pub struct Guard;
 impl Drop for Guard {
 	fn drop(&mut self) {
@@ -137,3 +138,8 @@ pub fn generic_object<T>(_: T) {
 	let obj: &dyn good::Read = &Concrete;
 	obj.chunk();
 }
+
+pub fn drop_error(result: Result<(), Guard>) {
+	result.unwrap()
+}
+pub type Timer = std::time::Instant;

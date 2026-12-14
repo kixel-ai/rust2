@@ -67,6 +67,8 @@ fn workspace() {
 			"bad::unknown",
 			"bad::object",
 			"bad::forwarded",
+			"bad::Timer::now",
+			"bad::drop_error` reaches foreign import `outside`",
 			"bad::through_vtable` reaches foreign import `outside`",
 			"bad::future",
 			"bad::generic_object",

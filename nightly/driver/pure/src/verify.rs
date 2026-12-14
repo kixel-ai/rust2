@@ -25,7 +25,13 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) 
 			if rustc_attr_ir::find_attr!(
 				tcx,
 				id,
-				Lang(LangItem::PanicImpl | LangItem::PanicFmt | LangItem::PanicDisplay | LangItem::PanicNounwind)
+				Lang(
+					LangItem::BeginPanic
+						| LangItem::PanicImpl
+						| LangItem::PanicFmt
+						| LangItem::PanicDisplay
+						| LangItem::PanicNounwind
+				)
 			) {
 				return leaf;
 			}
@@ -43,13 +49,6 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) 
 				return Expansion::Mir;
 			};
 			if matches!(instance.def, InstanceKind::Item(_)) {
-				// assert_eq! hands references to the panic runtime. The vtables
-				// it builds for Debug are used only by the panic formatter.
-				if id.krate == tcx.require_lang_item(LangItem::PanicFmt, tcx.def_span(id)).krate
-					&& tcx.opt_item_name(id).is_some_and(|n| n.as_str() == "assert_failed")
-				{
-					return leaf;
-				}
 				// A formatting argument packages a formatter for later. Constructing
 				// it does not call that function. Actual formatting reaches the
 				// indirect call in fmt::write, unless we stop at the panic runtime.
@@ -78,7 +77,19 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) 
 					return leaf;
 				}
 			}
+			// The panic helpers build Debug vtables for the panic formatter.
+			// Walk their actual calls and drops, omitting those unused targets.
+			// In particular, Result::unwrap_failed owns and drops the error.
+			let manual = instance.args.has_param()
+				|| (id.krate == tcx.require_lang_item(LangItem::PanicFmt, tcx.def_span(id)).krate
+					&& tcx.opt_item_name(id).is_some_and(|name| {
+						matches!(
+							name.as_str(),
+							"assert_failed" | "assert_matches_failed" | "unwrap_failed"
+						)
+					}));
 			let mut scan = Scan {
+				manual,
 				tcx,
 				instance,
 				calls: vec![],
@@ -92,7 +103,7 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) 
 			if let Some(failure) = scan.failure {
 				failures.insert(at, failure);
 			}
-			if instance.args.has_param() {
+			if manual {
 				Expansion::Calls(scan.calls)
 			} else if !scan.calls.is_empty() {
 				Expansion::MirAnd(scan.calls)
@@ -237,6 +248,7 @@ struct Scan<'a, 'tcx> {
 	failure: Option<(Span, String)>,
 	at: usize,
 	root_count: usize,
+	manual: bool,
 	indirect: &'a mut Vec<(usize, Operand<'tcx>, Span, String)>,
 	obligations: &'a mut FxHashSet<(Span, String)>,
 }
@@ -284,19 +296,19 @@ impl<'tcx> Scan<'_, 'tcx> {
 						_ => self.failure = Some((span, format!("unresolved function pointer {ty}"))),
 					}
 				}
-				TerminatorKind::Drop { place, .. } if generic => {
+				TerminatorKind::Drop { place, .. } if self.manual => {
 					let ty = self.subst(place.ty(body, tcx).ty);
 					let drop = tcx.require_lang_item(LangItem::DropGlue, span);
 					self.call(drop, tcx.mk_args(&[ty.into()]), span, None);
 				}
 				_ => {}
 			}
-			if generic {
+			if self.manual {
 				self.visit_basic_block_data(block, data);
 			}
 			// The entry point of an async fn only constructs its future.
 			// Its public contract includes the code executed on poll.
-			if generic
+			if self.manual
 				|| (self.at < self.root_count
 					&& matches!(tcx.def_kind(instance.def_id()), DefKind::Fn | DefKind::AssocFn)
 					&& tcx.asyncness(instance.def_id()).is_async())
@@ -317,7 +329,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 							ty::Closure(id, args) => self.calls.push((Node::Fn(Instance::new_raw(id, args)), span)),
 							_ => {}
 						},
-						Rvalue::ThreadLocalRef(id) if generic => self.calls.push((Node::Static(*id), span)),
+						Rvalue::ThreadLocalRef(id) if self.manual => self.calls.push((Node::Static(*id), span)),
 						_ => {}
 					}
 				}
@@ -340,7 +352,6 @@ impl<'tcx> Scan<'_, 'tcx> {
 
 	fn call(&mut self, id: DefId, args: ty::GenericArgs<'tcx>, span: Span, receiver: Option<&Operand<'tcx>>) {
 		let tcx = self.tcx;
-		let generic = self.instance.args.has_param();
 		// The mono collector follows ordinary calls but deliberately omits
 		// virtual calls and LLVM intrinsics, which may read clocks or hardware RNG.
 		// Codegen assumes projections normalize, but e.g. T::IntoIter on
@@ -380,7 +391,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 					}
 				}
 				InstanceKind::Intrinsic(_) => {}
-				_ if generic => self.calls.push((Node::Fn(target), span)),
+				_ if self.manual => self.calls.push((Node::Fn(target), span)),
 				_ => {}
 			},
 			Ok(None)
