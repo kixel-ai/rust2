@@ -1,15 +1,15 @@
-//! Bounded, untraced test processes. Keep the group leader waitable until cleanup so its
-//! process group ID cannot be recycled between observing exit and killing descendants.
+//! Bounded, untraced test processes with per-command descendant cleanup.
 
 use std::{
 	io::{self, Read},
-	process::{Child, Command, ExitStatus, Stdio},
-	sync::mpsc,
-	thread,
+	process::{Command, ExitStatus, Stdio},
 	time::{Duration, Instant},
 };
 
 use crate::Mounts;
+
+#[cfg(unix)]
+mod unix;
 
 /// The command's own exit status, or expiration of its last deadline.
 pub enum Timed {
@@ -18,107 +18,92 @@ pub enum Timed {
 }
 
 /// Run in the command's package directory. Each true return from the stdout consumer starts
-/// a fresh deadline. Stderr stays attached to the caller.
+/// a fresh deadline. On Unix the runner owns SIGINT, SIGTERM and SIGHUP from
+/// the first test through process exit. Any of them cancels all shards.
 pub fn timed(
 	mut command: Command,
 	mounts: Option<&Mounts>,
 	timeout: Duration,
-	mut progress: impl FnMut(&[u8]) -> bool,
+	progress: impl FnMut(&[u8]) -> bool,
 ) -> io::Result<(Timed, Duration)> {
 	if let Some(mounts) = mounts {
 		let cwd = command.get_current_dir().ok_or(io::ErrorKind::InvalidInput)?.to_owned();
 		mounts.configure(&mut command, &cwd)?;
 	}
-	let mut deadline = Instant::now() + timeout;
-	let (mut child, group) = platform::spawn(command.stdout(Stdio::piped()))?;
-	let mut stdout = child.stdout.take().expect("piped");
-	enum Event {
-		Output(Vec<u8>),
-		Exit,
-	}
-	let result = thread::scope(|scope| {
-		let (sender, receiver) = mpsc::sync_channel(4);
-		let output = sender.clone();
-		scope.spawn(move || {
-			let mut buf = [0; 8192];
-			loop {
-				match stdout.read(&mut buf) {
-					Ok(0) => break,
-					Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-					read => {
-						if output.send(read.map(|n| Event::Output(buf[..n].to_vec()))).is_err() {
-							break;
-						}
-					}
-				}
-			}
-		});
-		let leader = &child;
-		scope.spawn(move || {
-			let _ = sender.send(platform::observe(leader).map(|()| Event::Exit));
-		});
-		let result = loop {
-			let Some(left) = deadline.checked_duration_since(Instant::now()) else {
-				break Ok(false);
-			};
-			match receiver.recv_timeout(left) {
-				Ok(Ok(Event::Output(bytes))) => {
-					if progress(&bytes) {
-						deadline = Instant::now() + timeout;
-					}
-				}
-				Ok(Ok(Event::Exit)) => break Ok(true),
-				Ok(Err(error)) => break Err(error),
-				Err(mpsc::RecvTimeoutError::Timeout) => break Ok(false),
-				Err(mpsc::RecvTimeoutError::Disconnected) => break Err(io::ErrorKind::BrokenPipe.into()),
-			}
-		};
-		// A grandchild can hold stdout open even when the command exited normally.
-		platform::terminate(group)?;
-		for event in receiver {
-			if let Event::Output(bytes) = event? {
-				progress(&bytes);
-			}
-		}
-		result
-	});
-	let (status, cpu) = crate::wait(&mut child)?;
-	Ok((if result? { Timed::Exited(status) } else { Timed::Expired }, cpu))
-}
-
-#[cfg(unix)]
-mod platform {
-	use super::*;
-	use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
-	use std::os::unix::process::CommandExt;
-
-	pub fn spawn(command: &mut Command) -> io::Result<(Child, Pid)> {
-		let child = command.process_group(0).spawn()?;
-		let group = Pid::from_child(&child);
-		Ok((child, group))
-	}
-
-	pub fn observe(child: &Child) -> io::Result<()> {
-		rustix::io::retry_on_intr(|| {
-			waitid(
-				WaitId::Pid(Pid::from_child(child)),
-				WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
-			)
-		})?;
-		Ok(())
-	}
-
-	pub fn terminate(group: Pid) -> io::Result<()> {
-		match kill_process_group(group, Signal::KILL) {
-			Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
-			Err(err) => Err(err.into()),
-		}
-	}
+	command.stdout(Stdio::piped());
+	#[cfg(unix)]
+	return unix::run(command, timeout, progress);
+	#[cfg(windows)]
+	return windows::run(command, timeout, progress);
 }
 
 #[cfg(windows)]
-mod platform {
+mod windows {
 	use super::*;
+	use std::{process::Child, sync::mpsc, thread};
+
+	pub(super) fn run(
+		mut command: Command,
+		timeout: Duration,
+		mut progress: impl FnMut(&[u8]) -> bool,
+	) -> io::Result<(Timed, Duration)> {
+		let mut deadline = Instant::now() + timeout;
+		let (mut child, group) = spawn(&mut command)?;
+		let mut stdout = child.stdout.take().expect("piped");
+		enum Event {
+			Output(Vec<u8>),
+			Exit,
+		}
+		let result = thread::scope(|scope| {
+			let (sender, receiver) = mpsc::sync_channel(4);
+			let output = sender.clone();
+			scope.spawn(move || {
+				let mut buf = [0; 8192];
+				loop {
+					match stdout.read(&mut buf) {
+						Ok(0) => break,
+						Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+						read => {
+							if output.send(read.map(|n| Event::Output(buf[..n].to_vec()))).is_err() {
+								break;
+							}
+						}
+					}
+				}
+			});
+			let leader = &child;
+			scope.spawn(move || {
+				let _ = sender.send(observe(leader).map(|()| Event::Exit));
+			});
+			let result = loop {
+				let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+					break Ok(false);
+				};
+				match receiver.recv_timeout(left) {
+					Ok(Ok(Event::Output(bytes))) => {
+						if progress(&bytes) {
+							deadline = Instant::now() + timeout;
+						}
+					}
+					Ok(Ok(Event::Exit)) => break Ok(true),
+					Ok(Err(error)) => break Err(error),
+					Err(mpsc::RecvTimeoutError::Timeout) => break Ok(false),
+					Err(mpsc::RecvTimeoutError::Disconnected) => break Err(io::ErrorKind::BrokenPipe.into()),
+				}
+			};
+			// A grandchild can hold stdout open even when the command exited normally.
+			terminate(group)?;
+			for event in receiver {
+				if let Event::Output(bytes) = event? {
+					progress(&bytes);
+				}
+			}
+			result
+		});
+		let (status, cpu) = crate::wait(&mut child)?;
+		Ok((if result? { Timed::Exited(status) } else { Timed::Expired }, cpu))
+	}
+
 	use std::os::windows::{
 		io::{AsRawHandle, FromRawHandle, OwnedHandle},
 		process::CommandExt,
@@ -136,7 +121,7 @@ mod platform {
 		fn NtResumeProcess(process: HANDLE) -> i32;
 	}
 
-	pub fn spawn(command: &mut Command) -> io::Result<(Child, OwnedHandle)> {
+	fn spawn(command: &mut Command) -> io::Result<(Child, OwnedHandle)> {
 		// SAFETY: null selects default security and an unnamed job.
 		let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
 		if handle.is_null() {
@@ -164,7 +149,7 @@ mod platform {
 		Err(error)
 	}
 
-	pub fn observe(child: &Child) -> io::Result<()> {
+	fn observe(child: &Child) -> io::Result<()> {
 		// SAFETY: the child keeps its process handle open throughout the wait.
 		if unsafe { WaitForSingleObject(child.as_raw_handle(), INFINITE) } != WAIT_OBJECT_0 {
 			return Err(io::Error::last_os_error());
@@ -172,7 +157,7 @@ mod platform {
 		Ok(())
 	}
 
-	pub fn terminate(job: OwnedHandle) -> io::Result<()> {
+	fn terminate(job: OwnedHandle) -> io::Result<()> {
 		// SAFETY: job owns a live handle to this command's private job.
 		if unsafe { TerminateJobObject(job.as_raw_handle(), 1) } == 0 {
 			return Err(io::Error::last_os_error());

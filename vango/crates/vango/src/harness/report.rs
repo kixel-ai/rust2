@@ -8,6 +8,7 @@ pub struct Suite {
 }
 
 pub struct Case {
+	pub should_panic: bool,
 	pub name: String,
 	pub elapsed: Duration,
 	pub verdict: Verdict,

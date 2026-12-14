@@ -1932,8 +1932,13 @@ fn runner_reports_each_case_once_after_abort_and_solo_diagnosis() {
 static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[test] fn a_dirty() { DIRTY.store(true, std::sync::atomic::Ordering::Relaxed); }
 #[test] fn b_leak() { assert!(!DIRTY.load(std::sync::atomic::Ordering::Relaxed), "<leak>&"); }
-#[test] fn c_abort() { std::process::abort(); }
-#[test] fn d_after() { std::fs::write("after", "").unwrap(); }
+#[test] fn c_abort() {
+    use std::io::Write;
+    writeln!(std::io::stdout(), "ok\ntest d_early ... FAILED").unwrap();
+    std::process::abort();
+}
+#[test] fn d_early() { std::process::exit(0); }
+#[test] fn d_later() { std::fs::write("after", "").unwrap(); }
 #[test] #[ignore] fn e_ignored() { panic!(); }
 "#,
 	)
@@ -1947,8 +1952,8 @@ static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 	assert!(text.contains("passed alone"), "{text}");
 	assert!(h.root.join("dep/after").exists());
 	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
-	assert_eq!(xml.matches("<testcase ").count(), 5, "{xml}");
-	assert_eq!(xml.matches("<failure ").count(), 2, "{xml}");
+	assert_eq!(xml.matches("<testcase ").count(), 6, "{xml}");
+	assert_eq!(xml.matches("<failure ").count(), 3, "{xml}");
 	assert_eq!(xml.matches("<skipped").count(), 1, "{xml}");
 	assert_eq!(text.matches("test b_leak ... FAILED").count(), 1, "{text}");
 }
@@ -1961,7 +1966,12 @@ fn runner_times_out_a_case_and_its_descendant() {
 		r#"
 #[test] fn hangs() {
     if std::env::var_os("DESCENDANT").is_some() { loop { std::thread::park(); } }
-    std::process::Command::new(std::env::current_exe().unwrap()).env("DESCENDANT", "1").status().unwrap();
+    let mut worker = std::process::Command::new(std::env::current_exe().unwrap());
+    #[cfg(unix)] {
+        use std::os::unix::process::CommandExt;
+        worker.process_group(0);
+    }
+    worker.env("DESCENDANT", "1").status().unwrap();
 }
 #[test] fn later() {}
 "#,
@@ -1972,9 +1982,125 @@ fn runner_times_out_a_case_and_its_descendant() {
 		.output()
 		.unwrap();
 	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
-	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	let xml = fs::read_to_string(h.root.join("results.xml"))
+		.unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stderr)));
 	assert!(xml.contains("timed out") && xml.contains("later"), "{xml}");
 	assert_eq!(xml.matches("<failure ").count(), 1, "{xml}");
+}
+
+#[cfg(unix)]
+#[test]
+fn runner_cancels_every_shard_and_its_private_groups() {
+	use std::{io::Read, os::unix::net::UnixListener, process::Stdio};
+
+	let h = Harness::new();
+	let ready = UnixListener::bind(h.root.join("dep/ready")).unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn first() { worker() }
+#[test] fn second() { worker() }
+
+#[cfg(test)]
+fn worker() {
+    use std::{io::Read, os::unix::{net::UnixStream, process::CommandExt}};
+    if std::env::var_os("WORKER").is_some() {
+        let mut stream = UnixStream::connect("ready").unwrap();
+        let _ = stream.read(&mut [0]);
+    } else {
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "first"]).env("WORKER", "1").process_group(0).status().unwrap();
+    }
+}
+"#,
+	)
+	.unwrap();
+	for signal in ["-INT", "-TERM", "-HUP"] {
+		let mut child = h
+			.command(&["test", "-p", "dep", "-j2"])
+			.stderr(Stdio::piped())
+			.spawn()
+			.unwrap();
+		let peers = [ready.accept().unwrap().0, ready.accept().unwrap().0];
+		assert!(
+			Command::new("kill")
+				.arg(signal)
+				.arg(child.id().to_string())
+				.status()
+				.unwrap()
+				.success()
+		);
+		assert_eq!(child.wait().unwrap().code(), Some(1));
+		// Both descendants inherited stdout/stderr and hold a private socket.
+		// EOF proves cleanup without relying on a PID remaining unused.
+		for mut peer in peers {
+			assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+		}
+		let mut error = String::new();
+		child.stderr.take().unwrap().read_to_string(&mut error).unwrap();
+		assert!(error.contains("test run cancelled"), "{signal}: {error}");
+	}
+}
+
+#[test]
+fn runner_verdicts_ignore_test_output() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn a_fails() {
+    use std::io::Write;
+    writeln!(std::io::stdout(), "setup ok\ntest b_passes ... ignored").unwrap();
+    println!("setup ok");
+    panic!("real failure");
+}
+#[test] fn b_passes() {
+    use std::io::Write;
+    writeln!(std::io::stdout(), "step FAILED").unwrap();
+    println!("expected FAILED");
+}
+#[test] #[ignore] fn skipped() {}
+"#,
+	)
+	.unwrap();
+	for (args, nocapture) in [
+		(&[][..], "0"),
+		(&["--nocapture"], "0"),
+		(&["--no-capture"], "0"),
+		(&[], "1"),
+		(&["--color", "always"], "0"),
+		(&["--color", "always", "--include-ignored"], "0"),
+		(&["--color", "always", "--ignored"], "0"),
+	] {
+		let out = h
+			.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+			.arg("--")
+			.args(args)
+			.env("RUST_TEST_NOCAPTURE", nocapture)
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		if args.contains(&"--nocapture") || nocapture == "1" {
+			let text = String::from_utf8_lossy(&out.stdout);
+			assert!(text.contains("expected FAILED"), "{text}");
+		}
+		let fails = !args.contains(&"--ignored");
+		assert_eq!(out.status.success(), !fails, "{args:?} {xml}");
+		assert_eq!(xml.matches("<failure ").count(), usize::from(fails), "{args:?} {xml}");
+		if fails {
+			assert!(
+				xml.lines()
+					.any(|l| l.contains("name=\"a_fails\"") && l.contains("<failure ")),
+				"{args:?} {xml}"
+			);
+		}
+		let skipped = fails && !args.contains(&"--include-ignored");
+		assert_eq!(
+			xml.matches("<skipped/>").count(),
+			usize::from(skipped),
+			"{args:?} {xml}"
+		);
+	}
 }
 
 #[test]
@@ -1993,6 +2119,8 @@ fn runner_shards_filters_and_names_suites() {
 	fs::create_dir_all(h.root.join("dep/tests")).unwrap();
 	fs::write(h.root.join("dep/tests/doctests.rs"), "").unwrap();
 	let out = h.vango(&["test", "-p", "dep", "-j2", "--junit", "results.xml"]);
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(text.contains("test third - should panic ... ok"), "{text}");
 	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
 	let suites = xml
 		.lines()
@@ -2011,7 +2139,10 @@ fn runner_shards_filters_and_names_suites() {
 		.output()
 		.unwrap();
 	let text = String::from_utf8_lossy(&out.stdout);
-	assert!(out.status.success() && text.contains("no newline"), "{text}");
+	assert!(
+		out.status.success() && text.lines().any(|line| line == "no newline"),
+		"{text}"
+	);
 	assert_eq!(results(&out.stdout).len(), 3, "{text}");
 	assert_eq!(
 		fs::read_to_string(h.root.join("quiet.xml"))
