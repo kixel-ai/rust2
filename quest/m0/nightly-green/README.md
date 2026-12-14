@@ -12,7 +12,6 @@ Open failures remaining (earlier rows from 2026-11-14 through 2026-12-11 were fi
 
 | Job | Since | Cause | Owner |
 |---|---|---|---|
-| Packages (`bindgen`) | 2026-12-13, once | The translation keeps a signaling NaN that the native wasm quiets, on one case of salt `0x4bfa3244dc4d4d00` | [ts-bindgen-differs](/quest/m0/nightly-green/ts-bindgen-differs.md) |
 | Binding packages / api fixture / build (windows) | 2026-12-10, once | A rebuild of the MSVC `api.lib` made other bytes | [msvc-api-lib-rebuild](/quest/m0/nightly-green/msvc-api-lib-rebuild.md) |
 
 The `nix.kixel.quest` downloads that answered a resumed `Range` request with 200 ([kixel-ai/quest#1625](https://github.com/kixel-ai/quest/issues/1625), moved from [kixel-ai/dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736), both closed) last failed a job on 2026-12-09: the two NARs that failed then answer 206 as of 2026-12-11, and Valgrind has passed every scheduled run since 2026-12-07.
