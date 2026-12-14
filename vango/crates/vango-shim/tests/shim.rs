@@ -762,8 +762,7 @@ fn rustdoc_json_restores_in_another_worktree() {
 		}
 		text(&fixture.run(command))
 	};
-	// HTML passes through, since rustdoc merges every crate into its shared files, so only app's build
-	// script, its run, and the dependencies' metadata compiles store results.
+	// Explicit bootstrap keeps this HTML run on stock rustdoc, isolating the metadata compiles.
 	let html = fixture.workspace("html");
 	let log = doc(&html, false);
 	assert!(html.join("target/doc/app/index.html").is_file());
@@ -1668,6 +1667,142 @@ fn executables_run_while_other_threads_fork() {
 			Command::new(&echo).output().unwrap();
 		}
 	});
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rustdoc_html_restores_and_merges() {
+	let fixture = Fixture::new();
+	// Documents each crate in turn when given an order, else both in parallel.
+	let doc = |name: &str, source: &str, order: Option<[&str; 2]>, shim: bool, error: Option<&str>| {
+		let ws = fixture.path(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers=['alpha','beta']\nresolver='3'\n",
+		);
+		// Both crates' blanket impl rows name the same std traits. Beta's module moves them to other
+		// rows, which rustdoc 1.98.1's finalize would copy into the combined index unmapped.
+		for (member, code) in [("alpha", source), ("beta", "pub mod inner {\n\tpub struct Example;\n}")] {
+			write(
+				&ws.join(member).join("Cargo.toml"),
+				&format!("[package]\nname='{member}'\nversion='1.0.0'\nedition='2024'\n"),
+			);
+			write(&ws.join(member).join("src/lib.rs"), code);
+		}
+		let cargo = || {
+			let mut cargo = if shim {
+				fixture.shim_cargo(&ws)
+			} else {
+				fixture.command(&ws, &env::var("CARGO").unwrap())
+			};
+			cargo
+				.env_remove("RUSTC_WRAPPER")
+				.env("RUSTDOCFLAGS", "-D warnings")
+				.args(["doc", "--lib"]);
+			cargo
+		};
+		let runs: Vec<Vec<&str>> = match (order, error) {
+			(_, Some(_)) => vec![vec!["-p", "alpha"]],
+			(Some(order), None) => order.iter().map(|member| vec!["-p", member]).collect(),
+			(None, None) => vec![vec!["--workspace"]],
+		};
+		for args in runs {
+			let output = cargo().args(args).output().unwrap();
+			fixture.client(|client| async move { client.flush().await.map(drop) });
+			assert_eq!(output.status.success(), error.is_none(), "{}", text(&output));
+			if let Some(error) = error {
+				assert!(text(&output).contains(error), "{}", text(&output));
+			}
+		}
+		ws.join("target/doc")
+	};
+	let source = "/// Original\npub struct Example;";
+	let stock = |order: [&str; 2]| doc(&format!("stock-{}", order.join("-")), source, Some(order), false, None);
+	let (alpha_first, beta_first) = (stock(["alpha", "beta"]), stock(["beta", "alpha"]));
+	let first = doc("first", source, Some(["alpha", "beta"]), true, None);
+	assert_eq!(fixture.stats().actions, 2);
+	run(Command::new("diff").arg("-qr").arg(&alpha_first).arg(first));
+	// Both crates restore, finalizing in the other order.
+	let second = doc("second", source, Some(["beta", "alpha"]), true, None);
+	assert_eq!(fixture.stats().local_hits, 2);
+	run(Command::new("diff").arg("-qr").arg(&beta_first).arg(second));
+	// help.html and settings.html name the last writer in data-current-crate, which a parallel build
+	// leaves to chance, so compare with the stock tree for that order.
+	let parallel = doc("parallel", source, None, true, None);
+	assert_eq!(fixture.stats().local_hits, 4);
+	let help = fs::read_to_string(parallel.join("help.html")).unwrap();
+	let stock = if help.contains("data-current-crate=\"alpha\"") {
+		&beta_first
+	} else {
+		&alpha_first
+	};
+	run(Command::new("diff").arg("-qr").arg(stock).arg(parallel));
+	let edited = doc("edited", "/// Edited\npub struct Example;", None, true, None);
+	assert!(
+		fs::read_to_string(edited.join("alpha/struct.Example.html"))
+			.unwrap()
+			.contains("Edited")
+	);
+	assert_eq!(fixture.stats().actions, 3);
+	let bad = "//! [Missing]\n";
+	doc("bad", bad, None, true, Some("unresolved link"));
+	let hits = fixture.stats().local_hits;
+	doc("again", bad, None, true, Some("unresolved link"));
+	assert_eq!(fixture.stats().local_hits, hits + 1);
+	doc(
+		"unstable",
+		"#![cfg_attr(doc, feature(test))]",
+		None,
+		true,
+		Some("feature `test`"),
+	);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rustdoc_html_keys_local_links() {
+	let fixture = Fixture::new();
+	let render = |name: &str, local: bool, sibling: bool| {
+		let ws = fixture.workspace(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers=['app','util','other']\nresolver='3'\n",
+		);
+		write(
+			&ws.join("other/Cargo.toml"),
+			"[package]\nname='other'\nversion='0.1.0'\nedition='2024'\n",
+		);
+		write(&ws.join("other/src/lib.rs"), "pub struct Other;");
+		write(&ws.join("util/src/lib.rs"), "pub struct Item;");
+		write(&ws.join("app/src/lib.rs"), "pub fn item() -> util::Item { util::Item }");
+		// app sorts before util, but its path-only reference must not hide util's searchable Item.
+		for member in [sibling.then_some("other"), local.then_some("util"), Some("app")]
+			.into_iter()
+			.flatten()
+		{
+			let args = ["doc", "-p", member, "--lib", "--no-deps"];
+			fixture.run(fixture.shim_cargo(&ws).args(args));
+			fixture.run(
+				fixture
+					.command(&ws, &env::var("CARGO").unwrap())
+					.env_remove("RUSTC_WRAPPER")
+					.args(args)
+					.args(["--target-dir", "stock"]),
+			);
+		}
+		run(Command::new("diff")
+			.arg("-qr")
+			.arg(ws.join("stock/doc/search.index"))
+			.arg(ws.join("target/doc/search.index")));
+		let page = fs::read_to_string(ws.join("target/doc/app/fn.item.html")).unwrap();
+		assert_eq!(page.contains("../util/struct.Item.html"), local);
+	};
+	render("remote", false, false);
+	render("local", true, false);
+	let actions = fixture.stats().actions;
+	// Only the unrelated sibling should miss.
+	render("restored", true, true);
+	assert_eq!(fixture.stats().actions, actions + 1);
 }
 
 #[cfg(target_os = "linux")]
