@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{fs, path::Path, process::Command};
 
 use super::*;
 
@@ -237,28 +237,31 @@ const LOCK: &str = "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.
 	[[package]]\nname = \"direct\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\n \"pinned\",\n]\n\n\
 	[[package]]\nname = \"pinned\"\nversion = \"2.8.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
 
-/// `pinned` 2.8.1, unpacked.
-fn unpacked_pinned() -> (String, String) {
+fn unpacked_pinned(version: &str) -> (String, String) {
 	let (path, text) = unpacked("pinned", None);
-	(path.replace("1.0.0", "2.8.1"), text.replace("1.0.0", "2.8.1"))
+	(path.replace("1.0.0", version), text.replace("1.0.0", version))
 }
 
 #[test]
-fn an_exact_requirement_on_a_transitive_package_pins_it() {
+fn version_caps_on_a_transitive_package_pin_it() {
 	for (req, unused) in [
 		("=2.8.1", false),
 		("~2.8", false),
+		("2.8.*", false),
+		("0.0.3", false),
 		(">=2, <2.9", false),
 		("2.8.1", true),
 	] {
+		let version = if req == "0.0.3" { req } else { "2.8.1" };
+		let (path, text) = unpacked_pinned(version);
 		let dir = workspace(&[
 			(
 				"Cargo.toml",
 				&manifest(&format!("\n[dependencies]\ndirect = \"1\"\npinned = \"{req}\"\n")),
 			),
-			("Cargo.lock", LOCK),
+			("Cargo.lock", &LOCK.replace("2.8.1", version)),
 			("src/lib.rs", "use direct::X;\n"),
-			(&unpacked_pinned().0, &unpacked_pinned().1),
+			(&path, &text),
 		]);
 		let expected: &[&str] = if unused {
 			&["Cargo.toml:8: Unused { key: \"pinned\" }"]
@@ -276,7 +279,7 @@ fn an_exact_requirement_on_a_transitive_package_pins_it() {
 		),
 		("Cargo.lock", &lock),
 		("src/lib.rs", "use direct::X;\n"),
-		(&unpacked_pinned().0, &unpacked_pinned().1),
+		(&unpacked_pinned("2.8.1").0, &unpacked_pinned("2.8.1").1),
 	]);
 	assert_eq!(
 		findings(dir.path(), false),
@@ -660,8 +663,8 @@ fn missing_evidence_in_a_later_workspace_prevents_all_writes() {
 		("src/lib.rs", "use direct::X;"),
 		("tests/it.rs", "use pinned::X;"),
 		(
-			&unpacked_pinned().0,
-			&format!("{}\n[features]\ndefault = []\n", unpacked_pinned().1),
+			&unpacked_pinned("2.8.1").0,
+			&format!("{}\n[features]\ndefault = []\n", unpacked_pinned("2.8.1").1),
 		),
 	]);
 	let before = read(first.path(), "Cargo.toml");
@@ -680,9 +683,29 @@ fn missing_evidence_in_a_later_workspace_prevents_all_writes() {
 	}
 }
 
+fn cargo_tree(root: &Path, selection: &[&str]) -> String {
+	let output = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()))
+		.current_dir(root)
+		.env("CARGO_HOME", root.join("home"))
+		.args([
+			"tree",
+			"--offline",
+			"--edges",
+			"normal",
+			"--prefix",
+			"none",
+			"--format",
+			"{p} {f}",
+		])
+		.args(selection)
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{output:?}");
+	String::from_utf8(output.stdout).unwrap()
+}
+
 #[test]
 fn default_activation_matches_cargo_before_and_after_fix() {
-	use std::process::Command;
 	let cases = [
 		("", "", true),
 		(", default-features = false", "", false),
@@ -734,23 +757,7 @@ fn default_activation_matches_cargo_before_and_after_fix() {
 	fs::create_dir(root.join("src")).unwrap();
 	fs::write(root.join("src/lib.rs"), lib).unwrap();
 	let active = || {
-		let output = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()))
-			.current_dir(root)
-			.env("CARGO_HOME", root.join("home"))
-			.args([
-				"tree",
-				"--offline",
-				"--edges",
-				"normal",
-				"--prefix",
-				"none",
-				"--format",
-				"{p} {f}",
-			])
-			.output()
-			.unwrap();
-		assert!(output.status.success(), "{output:?}");
-		let tree = String::from_utf8(output.stdout).unwrap();
+		let tree = cargo_tree(root, &[]);
 		(0..cases.len())
 			.map(|i| {
 				tree.lines()
@@ -793,7 +800,8 @@ fn default_coverage_is_scoped_to_the_build_and_platform() {
 		("[dev-dependencies]", true, true),
 		("[build-dependencies]", true, true),
 		("[target.'cfg(windows)'.dependencies]", true, true),
-		("[target.'cfg(unix)'.dependencies]", true, false),
+		// The candidate is unconditional, so a Unix-only path cannot guarantee coverage.
+		("[target.'cfg(unix)'.dependencies]", true, true),
 		("[dependencies]", true, false),
 		// The same fix removes this other source of defaults.
 		("[dependencies]", false, true),
@@ -870,4 +878,106 @@ fn default_coverage_is_scoped_to_the_build_and_platform() {
 			"{other}"
 		);
 	}
+}
+
+#[test]
+fn doctests_in_included_docs_keep_dev_dependencies() {
+	let dir = workspace(&[
+		(
+			"Cargo.toml",
+			&manifest("\n[dev-dependencies]\ninner = \"1\"\nouter = \"1\"\n"),
+		),
+		(
+			"src/lib.rs",
+			"#![doc = include_str!(\"../README.md\")]\n#[doc = include_str!(\"example.md\")] pub struct Example;",
+		),
+		(
+			"Cargo.lock",
+			&lock(&[("app", &["inner", "outer"])], &["inner", "outer"]),
+		),
+		(&unpacked("inner", None).0, &unpacked("inner", None).1),
+		(&unpacked("outer", None).0, &unpacked("outer", None).1),
+		("README.md", "~~~rust\nuse inner::X;\n~~~"),
+		("src/example.md", "~~~\nouter::example();\n~~~"),
+	]);
+	assert!(run_lint(dir.path(), true).unwrap().fixed.is_empty());
+	fs::remove_file(dir.path().join("README.md")).unwrap();
+	let error = run_lint(dir.path(), true).unwrap_err();
+	assert!(format!("{error:#}").contains("README.md"), "{error:#}");
+}
+
+#[test]
+fn a_root_path_patch_can_resolve_a_registry_dependency_to_a_member() {
+	let dir = workspace(&[
+		(
+			"Cargo.toml",
+			"[workspace]\nmembers = [\"app\", \"local\"]\nresolver = \"3\"\n\n[patch.crates-io]\nlocal = { path = \"local\" }\n",
+		),
+		("app/Cargo.toml", &manifest("\n[dependencies]\nlocal = \"0.1\"\n")),
+		("app/src/lib.rs", "use local::X;"),
+		("local/Cargo.toml", &PACKAGE.replace("app", "local")),
+		("local/src/lib.rs", "pub struct X;"),
+	]);
+	assert!(cargo_tree(dir.path(), &["-p", "app"]).contains("local v0.1.0 ("));
+	assert!(findings(dir.path(), false).is_empty());
+}
+
+#[test]
+fn independently_selected_members_can_activate_optional_paths() {
+	let app = manifest("\n[dependencies]\nhelper = { path = \"../helper\", default-features = false }\n");
+	let dir = workspace(&[
+		(
+			"Cargo.toml",
+			"[workspace]\nmembers = [\"app\", \"helper\"]\nexclude = [\"pinned\", \"redundant\"]\nresolver = \"3\"\n",
+		),
+		("app/Cargo.toml", &app),
+		("app/src/lib.rs", "pub use helper::X;"),
+		("app/tests/it.rs", "use pinned::X;"),
+		(
+			"helper/Cargo.toml",
+			&manifest(
+				"\n[features]\ndefault = [\"dep:pinned\", \"dep:redundant\"]\n\n[dependencies]\n\
+			pinned = { path = \"../pinned\", optional = true, default-features = false }\n\
+			redundant = { path = \"../redundant\", optional = true }\n",
+			)
+			.replace("app", "helper"),
+		),
+		("helper/src/lib.rs", "pub struct X;"),
+		(
+			"pinned/Cargo.toml",
+			&manifest("\n[features]\ndefault = []\n").replace("app", "pinned"),
+		),
+		("pinned/src/lib.rs", "#[cfg(feature = \"default\")] pub struct X;"),
+		(
+			"redundant/Cargo.toml",
+			&manifest("\n[features]\ndefault = []\n").replace("app", "redundant"),
+		),
+		("redundant/src/lib.rs", ""),
+	]);
+	let root = dir.path();
+	let defaults = |selection: &[&str]| {
+		let tree = cargo_tree(root, selection);
+		["pinned", "redundant"].map(|name| {
+			tree.lines()
+				.find(|line| line.starts_with(&format!("{name} ")))
+				.map(|line| line.contains(" default"))
+		})
+	};
+	let app_only = &["-p", "app"];
+	let workspace = &["--workspace"];
+	assert_eq!(defaults(app_only), [None, None]);
+	assert_eq!(defaults(workspace), [Some(false), Some(true)]);
+	fs::write(
+		root.join("app/Cargo.toml"),
+		format!("{app}pinned = {{ path = \"../pinned\" }}\nredundant = {{ path = \"../redundant\" }}\n"),
+	)
+	.unwrap();
+	assert_eq!(defaults(app_only), [Some(true); 2]);
+	assert_eq!(defaults(workspace), [Some(true); 2]);
+	let check = run_lint(root, false).unwrap();
+	let report = run_lint(root, true).unwrap();
+	assert_eq!(report.fixed, check.diagnostics);
+	assert_eq!(defaults(app_only), [Some(true), None]);
+	assert_eq!(defaults(workspace), [Some(true); 2]);
+	assert!(matches!(&report.fixed[..], [Diagnostic { kind: Kind::Unused { key }, .. }] if key == "redundant"));
 }

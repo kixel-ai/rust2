@@ -152,7 +152,7 @@ impl Walk<'_> {
 					let bang = matches!(tokens.get(i), Some(Tok::Punct('!', _)));
 					let at = if bang { i + 1 } else { i };
 					if let Some(Tok::Group(Delimiter::Bracket, inner)) = tokens.get(at) {
-						self.attribute(inner, &mut paths);
+						self.attribute(inner, &mut paths)?;
 						i = at + 1;
 						continue;
 					}
@@ -214,10 +214,32 @@ impl Walk<'_> {
 	}
 
 	/// An attribute's tokens, inside its brackets: a `#[path]`, possibly under `cfg_attr`, or a doc.
-	fn attribute(&mut self, tokens: &[Tok], paths: &mut Vec<ModPath>) {
+	fn attribute(&mut self, tokens: &[Tok], paths: &mut Vec<ModPath>) -> Result<()> {
 		match tokens {
 			[Tok::Ident(key), Tok::Punct('=', _), Tok::Literal(literal)] if key == "doc" => {
 				if let Some(text) = string(literal) {
+					self.docs.push_str(&text);
+					self.docs.push('\n');
+				}
+			}
+			[
+				Tok::Ident(key),
+				Tok::Punct('=', _),
+				Tok::Ident(name),
+				Tok::Punct('!', _),
+				Tok::Group(_, args),
+			] if key == "doc" && name == "include_str" => {
+				if let [Tok::Literal(literal)] | [Tok::Literal(literal), Tok::Punct(',', _)] = args.as_slice()
+					&& let Some(path) = string(literal)
+				{
+					let file = self.base().join(path);
+					let text = fs::read_to_string(&file).with_context(|| {
+						format!(
+							"{}: reading `include_str!` documentation from {}",
+							self.module.file.display(),
+							file.display()
+						)
+					})?;
 					self.docs.push_str(&text);
 					self.docs.push('\n');
 				}
@@ -233,6 +255,7 @@ impl Walk<'_> {
 				conditional: false,
 			})),
 		}
+		Ok(())
 	}
 
 	/// The directory `include!` and a top-level `#[path]` resolve against: the file's own.

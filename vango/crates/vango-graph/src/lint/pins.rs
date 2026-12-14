@@ -1,17 +1,18 @@
-//! Cargo.lock combines every kind, platform, and feature into one graph. To decide if dropping
-//! an edge can turn off `default`, follow only paths back to that package, keeping each reason
-//! a feature is enabled. A path that needs more flags cannot cover one that needs fewer.
+//! Cargo unifies features across independently selected workspace members. An edit is safe
+//! if the owner alone still enables `default` with no features selected, or every remaining
+//! way to build the dependency enables it directly.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
+use super::Member;
 use crate::{
 	lock::Lock,
 	package::{DependencyKind, Package, TargetKind},
+	source::CRATES_IO,
 	workspace::{Loader, Resolver},
 };
 use anyhow::{Context, Result};
-use cargo_platform::{Cfg, CfgExpr, Platform};
 
 /// Stop at the member: a dev cycle through it is not another path to the candidate.
 pub(super) fn ancestors(lock: &Lock, owner: usize, target: usize) -> HashSet<usize> {
@@ -33,69 +34,45 @@ pub(super) fn ancestors(lock: &Lock, owner: usize, target: usize) -> HashSet<usi
 	seen
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 enum Side {
 	Host,
 	Target,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
-enum Guard {
-	Dev,
-	Feature(String),
-	Kept(usize, usize),
-	Platform(Side, Platform),
-}
-type When = BTreeSet<Guard>;
-
-fn disjoint(a: &Platform, b: &Platform) -> bool {
-	match (a, b) {
-		(Platform::Name(a), Platform::Name(b)) => a != b,
-		(Platform::Cfg(a), Platform::Cfg(b)) => match (a, b) {
-			(CfgExpr::Not(x), y) | (y, CfgExpr::Not(x)) => **x == *y,
-			(CfgExpr::Value(Cfg::Name(a)), CfgExpr::Value(Cfg::Name(b))) => matches!(
-				(a.name.as_str(), b.name.as_str()),
-				("unix", "windows") | ("windows", "unix")
-			),
-			(CfgExpr::Value(Cfg::KeyPair(k, a)), CfgExpr::Value(Cfg::KeyPair(l, b))) => {
-				k == l
-					&& matches!(
-						k.name.as_str(),
-						"target_os"
-							| "target_arch" | "target_env"
-							| "target_endian" | "target_pointer_width"
-							| "target_vendor"
-					) && a != b
-			}
-			_ => false,
-		},
-		_ => false,
+impl Side {
+	fn platform(self, kind: DependencyKind) -> Self {
+		if kind == DependencyKind::Build {
+			Self::Host
+		} else {
+			self
+		}
 	}
 }
 
-/// One package in one of Cargo's feature unification domains.
+fn host(package: &Package) -> bool {
+	package.targets.iter().any(|t| t.is_proc_macro())
+}
+
+fn has_build_script(package: &Package) -> bool {
+	package
+		.targets
+		.iter()
+		.any(|t| t.kind.contains(&TargetKind::CustomBuild))
+}
+
+/// Features and dependency requests active in one Cargo feature domain.
 #[derive(Default, Clone)]
 struct Active {
-	present: Vec<When>,
-	values: HashMap<String, Vec<When>>,
-}
-
-/// Keep the minimal conditions. This also bounds repeated paths through feature cycles.
-fn insert(ways: &mut Vec<When>, when: &When) -> bool {
-	if ways.iter().any(|old| old.is_subset(when)) {
-		return false;
-	}
-	ways.retain(|old| !when.is_subset(old));
-	ways.push(when.clone());
-	true
+	values: HashSet<String>,
 }
 
 impl Active {
-	fn enable(&mut self, package: &Package, feature: &str, when: &When) -> bool {
+	fn enable(&mut self, package: &Package, feature: &str) -> bool {
 		let mut changed = false;
 		let mut pending = vec![feature];
 		while let Some(value) = pending.pop() {
-			if !insert(self.values.entry(value.to_owned()).or_default(), when) {
+			if !self.values.insert(value.to_owned()) {
 				continue;
 			}
 			changed = true;
@@ -108,7 +85,7 @@ impl Active {
 					.iter()
 					.any(|dep| dep.optional && dep.toml_name() == name)
 			{
-				insert(self.values.entry(format!("dep:{name}")).or_default(), when);
+				self.values.insert(format!("dep:{name}"));
 				if package.features.contains_key(name) {
 					pending.push(name);
 				}
@@ -129,15 +106,22 @@ pub(super) struct Graph<'a, 's> {
 	resolver: &'a Resolver,
 	loader: &'a mut Loader<'s>,
 	edits: &'a HashSet<(usize, usize)>,
+	members: &'a [Member],
 	packages: HashMap<usize, Rc<Package>>,
 }
 
 impl<'a, 's> Graph<'a, 's> {
-	pub(super) fn new(resolver: &'a Resolver, loader: &'a mut Loader<'s>, edits: &'a HashSet<(usize, usize)>) -> Self {
+	pub(super) fn new(
+		resolver: &'a Resolver,
+		loader: &'a mut Loader<'s>,
+		edits: &'a HashSet<(usize, usize)>,
+		members: &'a [Member],
+	) -> Self {
 		Self {
 			resolver,
 			loader,
 			edits,
+			members,
 			packages: HashMap::new(),
 		}
 	}
@@ -154,32 +138,18 @@ impl<'a, 's> Graph<'a, 's> {
 		Ok(package)
 	}
 
-	pub(super) fn loses_default(
-		&mut self,
-		owner: &Package,
-		edge: (usize, usize),
-		defaults: Defaults,
-		moving: bool,
-	) -> Result<bool> {
+	pub(super) fn loses_default(&mut self, owner: &Package, edge: (usize, usize), defaults: Defaults) -> Result<bool> {
 		let (own, position) = edge;
 		let candidate = &owner.dependencies[position];
 		let Defaults { target, ancestors } = defaults;
-		let host = |package: &Package| package.targets.iter().any(|t| t.is_proc_macro());
-		let side = if candidate.kind == DependencyKind::Build || host(self.package(target)?.as_ref()) {
-			Side::Host
-		} else {
-			Side::Target
-		};
-		let mut initial = Active {
-			present: vec![When::new()],
-			..Active::default()
-		};
-		// Any member feature (including default) can be independently selected or omitted.
-		for feature in owner.features.keys() {
-			initial.enable(owner, feature, &When::from([Guard::Feature(feature.clone())]));
-		}
+		let pinned = self.package(target)?;
+		let cfg_side = Side::Target.platform(candidate.kind);
+		let side = if host(&pinned) { Side::Host } else { cfg_side };
+
+		// More owner features can only add to the requests made by this minimal build.
+		// Presence in the map also schedules a package with no active features once.
 		let root = (own, Side::Target);
-		let mut active = HashMap::from([(root, initial)]);
+		let mut active = HashMap::from([(root, Active::default())]);
 		let mut queue = VecDeque::from([root]);
 		while let Some(unit @ (index, domain)) = queue.pop_front() {
 			let loaded;
@@ -191,32 +161,16 @@ impl<'a, 's> Graph<'a, 's> {
 			};
 			let state = active[&unit].clone();
 			for (number, dep) in package.dependencies.iter().enumerate() {
-				if (index, number) == edge
-					|| (dep.kind == DependencyKind::Development && (moving || index != own))
-					|| (dep.kind == DependencyKind::Build
-						&& !package
-							.targets
-							.iter()
-							.any(|t| t.kind.contains(&TargetKind::CustomBuild)))
+				let platform = domain.platform(dep.kind);
+				if self.edits.contains(&(index, number))
+					|| (dep.kind == DependencyKind::Development && (index != own || candidate.kind != dep.kind))
+					|| (dep.kind == DependencyKind::Build && !has_build_script(package))
+					|| (side == Side::Target && platform == Side::Host)
+					|| (dep.target.is_some() && (platform != cfg_side || dep.target != candidate.target))
+					|| (dep.optional && !state.values.contains(&format!("dep:{}", dep.toml_name())))
 				{
 					continue;
 				}
-				let platform = if dep.kind == DependencyKind::Build {
-					Side::Host
-				} else {
-					domain
-				};
-				if side == Side::Target && platform == Side::Host {
-					continue;
-				}
-				let ways = if dep.optional {
-					let Some(ways) = state.values.get(&format!("dep:{}", dep.toml_name())) else {
-						continue;
-					};
-					ways
-				} else {
-					&state.present
-				};
 				if !self.resolver.lock.entries[index]
 					.dependencies
 					.iter()
@@ -233,70 +187,61 @@ impl<'a, 's> Graph<'a, 's> {
 				}
 				let next = self.package(child)?;
 				let key = (child, if host(&next) { Side::Host } else { platform });
+				let mut changed = !active.contains_key(&key);
 				let downstream = active.entry(key).or_default();
-				let mut changed = false;
-				for when in ways {
-					let mut when = when.clone();
-					if self.edits.contains(&(index, number)) {
-						when.insert(Guard::Kept(index, number));
+				if dep.uses_default_features && next.features.contains_key("default") {
+					changed |= downstream.enable(&next, "default");
+				}
+				for feature in &dep.features {
+					changed |= downstream.enable(&next, feature);
+				}
+				// Forward weak requests only once the optional edge is active.
+				for value in &state.values {
+					if let Some((name, feature)) = value.split_once('/')
+						&& name.trim_end_matches('?') == dep.toml_name()
+					{
+						changed |= downstream.enable(&next, feature);
 					}
-					if let Some(cfg) = &dep.target {
-						when.insert(Guard::Platform(platform, cfg.clone()));
-					}
-					if dep.kind == DependencyKind::Development {
-						when.insert(Guard::Dev);
-					}
-					changed |= insert(&mut downstream.present, &when);
-					if dep.uses_default_features && next.features.contains_key("default") {
-						changed |= downstream.enable(&next, "default", &when);
-					}
-					for feature in &dep.features {
-						changed |= downstream.enable(&next, feature, &when);
-					}
-					// Weak forwarding requests a feature only where another edge enabled the dependency.
-					for (value, conditions) in &state.values {
-						if let Some((name, feature)) = value.split_once('/')
-							&& name.trim_end_matches('?') == dep.toml_name()
-						{
-							for condition in conditions {
-								changed |= downstream.enable(&next, feature, &when.union(condition).cloned().collect());
-							}
-						}
-					}
+				}
+				if key == (target, side) && downstream.values.contains("default") {
+					return Ok(false);
 				}
 				if changed && child != target && !queue.contains(&key) {
 					queue.push_back(key);
 				}
 			}
 		}
-		let Some(reached) = active.get(&(target, side)) else {
-			return Ok(false);
-		};
-		for path in &reached.present {
-			let mut when = path.clone();
-			if candidate.kind == DependencyKind::Development {
-				when.insert(Guard::Dev);
+
+		// A member can be selected directly with --no-default-features. Otherwise
+		// Cargo must have entered through a locked predecessor, possibly one that
+		// only becomes active when a different member is selected.
+		let members = self.members;
+		let member = |pkg: &Package| members.iter().any(|m| m.package.manifest_path == pkg.manifest_path);
+		if member(&pinned) {
+			return Ok(true);
+		}
+		for (index, entry) in self.resolver.lock.entries.iter().enumerate() {
+			if !entry.dependencies.contains(&target) {
+				continue;
 			}
-			if let Some(cfg) = &candidate.target {
-				let platform = if candidate.kind == DependencyKind::Build {
-					Side::Host
-				} else {
-					Side::Target
-				};
-				if path
-					.iter()
-					.any(|guard| matches!(guard, Guard::Platform(s, other) if *s == platform && disjoint(cfg, other)))
+			let package = self.package(index)?;
+			if side == Side::Target && entry.source.as_deref() == Some(CRATES_IO) && host(&package) {
+				continue;
+			}
+			for (number, dep) in package.dependencies.iter().enumerate() {
+				if (index, number) == edge
+					|| dep.name != pinned.name
+					|| (dep.kind == DependencyKind::Development && !member(&package))
+					|| (dep.kind == DependencyKind::Build && (side == Side::Target || !has_build_script(&package)))
 				{
 					continue;
 				}
-				when.insert(Guard::Platform(platform, cfg.clone()));
-			}
-			if !reached
-				.values
-				.get("default")
-				.is_some_and(|ways| ways.iter().any(|way| way.is_subset(&when)))
-			{
-				return Ok(true);
+				if !dep.uses_default_features
+					&& !dep.features.iter().any(|f| f == "default")
+					&& self.resolver.resolve(index, dep, false)? == Some(target)
+				{
+					return Ok(true);
+				}
 			}
 		}
 		Ok(false)

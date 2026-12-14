@@ -18,10 +18,10 @@ use toml_edit::{DocumentMut, Item, TableLike};
 
 use crate::{
 	discover::{Location, Roots},
-	manifest::{Manifest, Normalize, Publish, normalize},
+	manifest::{Manifest, Normalize, Patch, Publish, normalize},
 	package::{DeclaredSource, Dependency, DependencyKind, GitReference, Package, PackageId, TargetKind},
 	source::{SourceId, Sources},
-	workspace::{Loader, Resolver},
+	workspace::{Loader, Resolver, same_patched},
 };
 
 mod pins;
@@ -442,10 +442,12 @@ impl<'a> Workspace<'a> {
 		};
 		let workspace_ignored = root_text.ignored.clone();
 		let workspace_entries = self.workspace_dependencies(root_text)?;
-		let member_versions: HashMap<String, semver::Version> = self
+		let patches = self.root.patches(self.loader.sources)?;
+		let members: HashMap<_, _> = self
 			.members
 			.iter()
-			.map(|m| (m.package.name.clone(), m.package.version.clone()))
+			.enumerate()
+			.map(|(i, m)| (m.package.name.clone(), i))
 			.collect();
 		let hakari_names: HashSet<String> = self
 			.members
@@ -485,14 +487,9 @@ impl<'a> Workspace<'a> {
 				let finding = candidate.finding;
 				if let Some(defaults) = candidate.defaults {
 					let resolver = self.resolver.as_ref().expect("candidates are lock-resolved");
-					let mut graph = pins::Graph::new(resolver, &mut self.loader, &edits);
+					let mut graph = pins::Graph::new(resolver, &mut self.loader, &edits, &self.members);
 					if graph
-						.loses_default(
-							&member.package,
-							candidate.edge,
-							defaults,
-							matches!(finding.kind, Kind::Misplaced { .. }),
-						)
+						.loses_default(&member.package, candidate.edge, defaults)
 						.with_context(|| {
 							format!(
 								"{}:{}:{}: checking defaults for `{}`",
@@ -520,7 +517,7 @@ impl<'a> Workspace<'a> {
 			}
 			findings.extend(unused);
 			if !self.members[index].hakari {
-				findings.extend(self.boundaries(index, &member_versions)?);
+				findings.extend(self.boundaries(index, &members, &patches)?);
 			}
 			found.entry(path).or_default().extend(findings);
 		}
@@ -694,12 +691,12 @@ impl<'a> Workspace<'a> {
 					.any(|&i| i != target && ancestors.contains(&i));
 				if transitive
 					&& (!dep.features.is_empty()
-						|| dep
-							.req
-							.comparators
-							.iter()
-							.any(|c| matches!(c.op, Op::Exact | Op::Less | Op::LessEq | Op::Tilde)))
-				{
+						|| dep.req.comparators.iter().any(|c| match c.op {
+							Op::Exact | Op::Less | Op::LessEq | Op::Tilde => true,
+							Op::Wildcard => c.minor.is_some(),
+							Op::Caret => c.major == 0 && c.minor == Some(0),
+							_ => false,
+						})) {
 					return Ok(None);
 				}
 				let check_default = transitive && dep.uses_default_features;
@@ -758,7 +755,12 @@ impl<'a> Workspace<'a> {
 	}
 
 	/// Member `index`'s path and publish boundaries.
-	fn boundaries(&mut self, index: usize, members: &HashMap<String, semver::Version>) -> Result<Vec<Finding>> {
+	fn boundaries(
+		&mut self,
+		index: usize,
+		members: &HashMap<String, usize>,
+		patches: &[Patch],
+	) -> Result<Vec<Finding>> {
 		let mut findings = Vec::new();
 		let member = &self.members[index];
 		let roots = &mut self.loader.roots;
@@ -799,10 +801,19 @@ impl<'a> Workspace<'a> {
 						}
 					}
 				}
-				DeclaredSource::Registry(_) if members.get(&dep.name).is_some_and(|v| dep.req.matches(v)) => {
-					finding(Kind::VersionOnly { key });
+				DeclaredSource::Registry(_) => {
+					let Some(&index) = members.get(&dep.name) else { continue };
+					let sibling = &self.members[index].package;
+					if dep.req.matches(&sibling.version)
+						&& !patches.iter().any(|patch| {
+							patch.name == dep.name
+								&& same_patched(&patch.patched, &dep.source)
+								&& matches!(&patch.replacement, DeclaredSource::Path(dir) if sibling.manifest_path.parent() == Some(dir))
+						}) {
+						finding(Kind::VersionOnly { key });
+					}
 				}
-				_ => {}
+				DeclaredSource::Git { .. } => {}
 			}
 		}
 		Ok(findings)

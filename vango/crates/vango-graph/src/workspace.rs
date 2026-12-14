@@ -720,7 +720,7 @@ fn from_git(declared: &DeclaredSource, locked: &str) -> bool {
 }
 
 /// Whether a `[patch]` of the source at canonical URL `patched` applies to `declared`.
-fn same_patched(patched: &Url, declared: &DeclaredSource) -> bool {
+pub(crate) fn same_patched(patched: &Url, declared: &DeclaredSource) -> bool {
 	match declared {
 		DeclaredSource::Registry(id) => id.canonical() == patched,
 		DeclaredSource::Git { url, .. } => {
