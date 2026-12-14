@@ -65,6 +65,7 @@ pub struct Splicer {
 
 /// A unit compiled on its own, whose objects wait to be spliced.
 struct Pending {
+	cpu_time: Duration,
 	edit: Snapshot,
 	unit: usize,
 	/// Its objects whose content differs from every object it last linked from.
@@ -168,8 +169,8 @@ impl Splicer {
 	/// A kept splice stands in for the linker's original output only when checking a stamp.
 	pub fn baseline(&self, file: &Path) -> std::io::Result<Digest> {
 		match self.kept.get(file) {
-			Some(patch) => Ok(patch.baseline),
-			None => cache::file_digest(file),
+			Some(patch) if file.is_file() => Ok(patch.baseline),
+			_ => cache::file_digest(file),
 		}
 	}
 
@@ -506,8 +507,21 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		return Ok(None);
 	}
 	let archive = state(layout).join("doctest").join(rlib(unit, edit.meta));
+	// A retry may need a new combination of edits. Keep work from the first pass only
+	// if this unit still wants the same compile, just as for a splice kept across builds.
+	let previous = {
+		let mut pending = splicer.pending.lock().expect("unpoisoned");
+		pending
+			.iter()
+			.position(|p| p.unit == index)
+			.map(|at| pending.swap_remove(at))
+	};
+	let saved = previous
+		.as_ref()
+		.map(|p| &p.edit)
+		.or_else(|| splicer.kept.values().find_map(|p| p.edits.get(edit.meta)));
 	if splicer.refusals[index].is_none()
-		&& let Some(saved) = splicer.kept.values().find_map(|p| p.edits.get(edit.meta))
+		&& let Some(saved) = saved
 		&& saved.invocation == edit.key
 		&& saved.baseline == stamp.digest
 		&& edit.inputs.matches(&saved.inputs)?
@@ -516,14 +530,22 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 			.doctest
 			.is_none_or(|digest| cache::file_digest(&archive).ok() == Some(digest))
 	{
+		let (origin, warned) = if let Some(previous) = previous {
+			let warned = warned(&previous.edit.diagnostics)?;
+			let time = previous.cpu_time;
+			splicer.pending.lock().expect("unpoisoned").push(previous);
+			(Origin::Spliced(time), warned)
+		} else {
+			(Origin::Kept, replay(&saved.diagnostics, context.mounts_for(unit))?)
+		};
 		return Ok(Some(Built {
 			files: stamp.files,
 			digest: stamp.digest,
 			script: None,
 			native_dirs: edit.native_dirs,
 			dylib_dirs: edit.dylib_dirs,
-			warned: replay(&saved.diagnostics, context.mounts_for(unit))?,
-			origin: Origin::Kept,
+			warned,
+			origin,
 		}));
 	}
 	// Waiting for a slot after classifying would leave time to save an edit rustc then compiles
@@ -641,6 +663,7 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		.then(|| cache::file_digest(&archive))
 		.transpose()?;
 	splicer.pending.lock().expect("unpoisoned").push(Pending {
+		cpu_time: finished.cpu_time,
 		edit: Snapshot {
 			invocation: edit.key,
 			baseline: stamp.digest,
@@ -782,7 +805,9 @@ pub enum Applied {
 /// Splice each kept patch into every executable linked from its unit, recording in `launches` the
 /// digest of what each test binary had spliced into it.
 pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Result<Applied> {
-	let pending = std::mem::take(&mut *context.splicer.pending.lock().expect("unpoisoned"));
+	let mut pending = context.splicer.pending.lock().expect("unpoisoned");
+	// A unit that became fresh or rebuilt in full on retry no longer needs its objects.
+	pending.retain(|p| matches!(built[p.unit].origin, Origin::Spliced(_)));
 	let kept = &context.splicer.kept;
 	if pending.is_empty() && kept.is_empty() {
 		return Ok(Applied::Done);
@@ -928,7 +953,7 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 		}
 	}
 	// Each pending unit's scratch directory lives until here.
-	drop(pending);
+	pending.clear();
 	Ok(Applied::Done)
 }
 
