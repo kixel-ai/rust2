@@ -375,3 +375,20 @@ fn changing_uses_needs_whole_crate_lints() {
 		assert!(compare("fn f() { 1; }", &old).unwrap().is_none());
 	}
 }
+
+#[test]
+fn call_resolution_needs_whole_crate_lints() {
+	for (before, after) in [
+		("max(helper(), 3)", "10u32.max(helper())"),
+		("1u32.is_positive()", "1i32.is_positive()"),
+		("Item::<1>.code()", "Item::<2>.code()"),
+		("Item::<{1 + 1}>.code()", "Item::<{2 + 1}>.code()"),
+		("[0; 1].code()", "[0; 2].code()"),
+		("b\"a\".code()", "b\"ab\".code()"),
+		("x.0", "x.1"),
+		(r#"println!("plain")"#, r#"println!("{helper}")"#),
+	] {
+		let wrap = |body| format!("fn f() {{ {body}; }}");
+		assert!(compare(&wrap(before), &wrap(after)).unwrap().is_none(), "{after}");
+	}
+}

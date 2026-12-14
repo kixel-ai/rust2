@@ -177,3 +177,41 @@ for log in cargo.log vango.log; do
     grep -F 'unused import' "$log"
     grep -E "function .helper. is never used" "$log"
 done
+
+# Each baseline uses its import. The edit keeps the same identifiers but
+# resolves the call without it, so the whole crate must check the lint.
+denied_import() {
+    cat >hub/src/lib.rs <<RS
+#![deny(unused_imports)]
+$1
+pub fn value() -> u32 { $2 }
+pub fn oops() {}
+RS
+    cargo build --offline -p app
+    "$vango" build --no-cache -p app
+    sed -i "s/^pub fn value().*/pub fn value() -> u32 { $3 }/" hub/src/lib.rs
+    if cargo build --offline -p app 2>cargo.log; then exit 1; fi
+    grep -o "unused import: \`[^\`]*\`" cargo.log >expected
+    if "$vango" build --no-cache -v -p app 2>vango.log; then
+        cat vango.log >&2
+        exit 1
+    fi
+    grep -o "unused import: \`[^\`]*\`" vango.log >actual
+    diff -u expected actual
+}
+
+denied_import 'use std::cmp::max;
+fn helper() -> u32 { 9 }' 'max(helper(), 3)' '10u32.max(helper())'
+denied_import 'mod ext {
+    pub trait Positive { fn is_positive(self) -> bool; }
+    impl Positive for u32 { fn is_positive(self) -> bool { self > 0 } }
+}
+use ext::Positive;' '1u32.is_positive() as u32' '1i32.is_positive() as u32'
+denied_import 'struct Item<const N: usize>;
+mod ext {
+    pub trait Code { fn code(self) -> u32; }
+    impl Code for super::Item<1> { fn code(self) -> u32 { 1 } }
+}
+use ext::Code;
+impl Item<2> { fn code(self) -> u32 { 2 } }' \
+    'Item::<1>.code() + Item::<2>.code()' 'Item::<2>.code() + Item::<2>.code()'

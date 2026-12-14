@@ -500,7 +500,7 @@ fn function(
 		|| old.sig.ident.span().start() != start
 		|| body.nested
 		|| body.attr
-		|| uses(old.block) != uses(new.block)
+		|| uses(old.block, macros) != uses(new.block, macros)
 		|| text(new.block).contains(crate::dedup::LIB)
 	{
 		*changes = Changes::Archive;
@@ -517,25 +517,62 @@ fn function(
 	Ok(())
 }
 
-/// A dropped reference can make a helper or import unused, and adding one
-/// can clear an existing lint. Only the whole crate can check those lints.
-/// Include the names inside macros, format captures and tuple field indices.
-fn uses(block: &Block) -> Vec<String> {
-	fn collect(tokens: TokenStream, names: &mut Vec<String>) {
-		let mut field = false;
-		for token in tokens {
-			match &token {
-				TokenTree::Group(group) => collect(group.stream(), names),
-				TokenTree::Ident(name) => names.push(name.to_string()),
-				TokenTree::Literal(value) if field || value.to_string().contains('{') => names.push(value.to_string()),
-				_ => {}
+/// Preserve the entire call and type structure for whole-crate lints. Even
+/// when every name stays put, a new receiver type can stop using a trait.
+/// Erase only values in runtime expressions whose literal type stays fixed.
+fn uses(block: &Block, macros: &Macros) -> Vec<Token> {
+	struct Values<'a> {
+		macros: &'a Macros,
+		at: BTreeMap<(usize, usize), String>,
+	}
+
+	impl Visit<'_> for Values<'_> {
+		fn visit_expr_lit(&mut self, expr: &syn::ExprLit) {
+			let kind = match &expr.lit {
+				syn::Lit::Int(n) => format!("0{}", n.suffix()),
+				syn::Lit::Float(n) => format!("0.0{}", n.suffix()),
+				syn::Lit::Str(_) => "\"\"".into(),
+				_ => return,
+			};
+			let start = expr.lit.span().start();
+			self.at.insert((start.line, start.column), kind);
+		}
+
+		// Const arguments and array lengths participate in method lookup.
+		fn visit_generic_argument(&mut self, _: &syn::GenericArgument) {}
+		fn visit_type(&mut self, _: &syn::Type) {}
+		fn visit_pat(&mut self, _: &syn::Pat) {}
+		fn visit_expr_const(&mut self, _: &syn::ExprConst) {}
+		fn visit_expr_repeat(&mut self, expr: &syn::ExprRepeat) {
+			self.visit_expr(&expr.expr);
+		}
+
+		// Macro input is opaque except for a single plain message without captures.
+		fn visit_macro(&mut self, mac: &syn::Macro) {
+			if let Some(name) = mac.path.get_ident()
+				&& matches!(name.to_string().as_str(), "eprintln" | "println" | "panic")
+				&& !self.macros.local.contains(&name.to_string())
+				&& let Ok(message) = mac.parse_body::<syn::LitStr>()
+				&& !message.value().contains(['{', '}'])
+			{
+				let start = message.span().start();
+				self.at.insert((start.line, start.column), "\"\"".into());
 			}
-			field = matches!(token, TokenTree::Punct(p) if p.as_char() == '.');
 		}
 	}
-	let mut names = Vec::new();
-	collect(block.to_token_stream(), &mut names);
-	names
+
+	let mut values = Values {
+		macros,
+		at: BTreeMap::new(),
+	};
+	values.visit_block(block);
+	let mut tokens = flatten(block.to_token_stream(), true);
+	for token in &mut tokens {
+		if let Some(value) = token.at.take().and_then(|at| values.at.remove(&at)) {
+			token.text = value;
+		}
+	}
+	tokens
 }
 
 /// Why downstream crates compile a function themselves, if they do.
