@@ -1,9 +1,5 @@
-//! rust2-lite: lint a workspace's crates against rust-lite's compile-CPU rules.
-//!
-//! The binary is two programs, as the other drivers are. Run directly, it is the CLI: it
-//! runs `cargo check` on the workspace with itself as rustc. Run by cargo as that wrapper,
-//! it is rustc, which registers the `rust_lite` lint tool and its lints on each selected
-//! package's crates and checks them in rustc's own lint pass.
+//! Lint selected workspace crates with `cargo check` or profile their monomorphizations
+//! with `cargo build`. Cargo invokes this same binary as its rustc workspace wrapper.
 
 #![feature(rustc_private)]
 
@@ -20,6 +16,7 @@ extern crate rustc_structures;
 
 mod cli;
 mod job;
+mod profile;
 mod rules;
 
 use std::process::ExitCode;
