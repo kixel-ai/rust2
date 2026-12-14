@@ -791,18 +791,20 @@ fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
 	}
 }
 
-/// The test run's ID: nextest's, shared by every test process of one run, or under cargo
-/// test, which runs every test in one process, one of this process's own.
+/// A recipe spanning multiple test runners can give them one shared ID. Otherwise
+/// use nextest's ID across its processes, or a process-local one for cargo test.
 fn run() -> &'static String {
 	static RUN: OnceLock<String> = OnceLock::new();
 	RUN.get_or_init(|| {
-		std::env::var("NEXTEST_RUN_ID").unwrap_or_else(|_| {
-			let started = std::time::SystemTime::now()
-				.duration_since(std::time::UNIX_EPOCH)
-				.unwrap()
-				.as_nanos();
-			format!("process-{}-{started}", std::process::id())
-		})
+		std::env::var("RUST2_STEP_RUN_ID")
+			.or_else(|_| std::env::var("NEXTEST_RUN_ID"))
+			.unwrap_or_else(|_| {
+				let started = std::time::SystemTime::now()
+					.duration_since(std::time::UNIX_EPOCH)
+					.unwrap()
+					.as_nanos();
+				format!("process-{}-{started}", std::process::id())
+			})
 	})
 }
 

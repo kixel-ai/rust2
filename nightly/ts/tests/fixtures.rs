@@ -679,25 +679,32 @@ fn module(name: &str, feature: Option<&str>) -> PathBuf {
 #[ignore = "just ts test prepares the differential modules before nextest"]
 fn prebuild() {
 	let selected = std::env::var_os("RUST2_TS_PREBUILD");
-	for mut build in builds() {
+	let builds = builds().filter_map(|mut build| {
 		if let Some(name) = &selected {
-			let Some(fixture) = build.names.iter().find(|&&fixture| name == fixture) else {
-				continue;
-			};
+			let fixture = build.names.iter().find(|&&fixture| name == fixture)?;
 			build.names = std::slice::from_ref(fixture);
 		}
-		// With --run-ignored all, nextest also selects this test. Only check the handoff.
-		if std::env::var_os("NEXTEST_RUN_ID").is_some() {
+		Some(build)
+	});
+	// With --run-ignored all, nextest also selects this test. Only check the handoff.
+	if std::env::var_os("NEXTEST_RUN_ID").is_some() {
+		for build in builds {
 			for name in build.names {
 				native(name, build.feature);
 			}
-		} else {
-			build.prepare();
-			if build.names.contains(&"flate") && std::env::var_os("RUST2_TS_SKIP_FLATE").is_none() {
-				prepare_flate();
-			}
 		}
+		return;
 	}
+	// The FFI facade has its own targets and needs none of the native modules.
+	// Keep builds sharing the native target serial, including each feature's copy.
+	std::thread::scope(|scope| {
+		for build in builds {
+			if build.names.contains(&"flate") && std::env::var_os("RUST2_TS_SKIP_FLATE").is_none() {
+				scope.spawn(prepare_flate);
+			}
+			build.prepare();
+		}
+	});
 }
 
 /// The recipe sets `RUST2_TS_PREBUILT` only after every stamp and its output have been checked. Recomputing
