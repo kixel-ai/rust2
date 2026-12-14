@@ -142,6 +142,8 @@ pub(crate) struct Callback {
 
 #[derive(Clone, Copy, Default, serde::Deserialize)]
 pub(crate) struct Traits {
+	pub(crate) derived_eq: bool,
+	pub(crate) derived_hash: bool,
 	pub(crate) clone: bool,
 	pub(crate) display: bool,
 	pub(crate) debug: bool,

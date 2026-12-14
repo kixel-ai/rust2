@@ -3,7 +3,7 @@
 ## Goal
 
 Research with a named consumer and non-blocking post-v1 improvements:
-- [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md) (per-language scoped-borrow, iterator, error, and TypeScript sugar split out of `m1/ffi-native-surfaces`), [ffi-dev-skip-leaf-mir](/quest/m2/ffi-dev-skip-leaf-mir.md), and non-ABI FFI follow-ups ([ts-disposable-lint](/quest/m2/ts-disposable-lint.md), `ffi-callback-borrowed-object`, `frame-delivery`, and waiting `private-field-value` on draft PR `#1133`).
+- [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md) (per-language scoped-borrow, iterator, error, and TypeScript sugar split out of `m1/ffi-native-surfaces`), and non-ABI FFI follow-ups ([ts-disposable-lint](/quest/m2/ts-disposable-lint.md), `ffi-callback-borrowed-object`, `frame-delivery`, and waiting `private-field-value` on draft PR `#1133`).
 - [mir-cancel-safety](/quest/m2/mir-cancel-safety.md) (native `rustc_driver` MIR `Poll::Pending` + `Yield` instrumentation for exhaustive cancellation testing on `moq` and `moq.pro`), [rust-pure-resource-effects](/quest/m2/rust-pure-resource-effects.md) (`--deny-alloc` / `--deny-lock` hot-path checks over `rust-pure`), and [rust-wire-ts-client](/quest/m2/rust-wire-ts-client.md) (direct TypeScript types and typed `fetch` client over `rust-wire`'s IR).
 - [mir-vm](/quest/m2/mir-vm/README.md) Stage 1 + deterministic `kio`/`tokio::sync` async shims ([async-shims](/quest/m2/mir-vm/async-shims.md)) and [vango WASM proc macros](/quest/m2/vango-wasm-proc-macros.md).
 
