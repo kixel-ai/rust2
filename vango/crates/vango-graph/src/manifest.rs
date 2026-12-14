@@ -228,6 +228,17 @@ impl WorkspaceConfig {
 	}
 }
 
+/// Whether a package may be published, as `package.publish` says.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Publish {
+	/// No `publish` key: Cargo publishes to crates.io.
+	Unset,
+	/// `publish = true` or a non-empty list of registries.
+	Allowed,
+	/// `publish = false` or an empty list.
+	Never,
+}
+
 /// The context a package's manifest normalizes in.
 pub struct Normalize<'a> {
 	pub id: PackageId,
@@ -430,6 +441,35 @@ impl Manifest {
 			}
 		}
 		out
+	}
+
+	/// `package.publish`, inherited from `[workspace.package]` when it says so.
+	pub fn publish(&self, workspace: Option<&Manifest>) -> Result<Publish> {
+		let package = self.toml.package.as_ref().context("not a package")?;
+		let Some(field) = &package.publish else {
+			return Ok(Publish::Unset);
+		};
+		match self.inherit(workspace, field, "publish")? {
+			Value::Boolean(true) => Ok(Publish::Allowed),
+			Value::Boolean(false) => Ok(Publish::Never),
+			Value::Array(registries) if registries.is_empty() => Ok(Publish::Never),
+			Value::Array(_) => Ok(Publish::Allowed),
+			_ => Err(self.error(field.span(), "`publish` must be a boolean or a list of registries")),
+		}
+	}
+
+	pub(crate) fn defines_default(&self) -> bool {
+		self.toml
+			.features
+			.as_ref()
+			.is_some_and(|features| features.contains_key("default"))
+	}
+
+	/// The crate name a dependent imports this package's library by: `[lib] name`, else the
+	/// package's name with `-` as `_`.
+	pub fn lib_name(&self) -> Option<String> {
+		let explicit = self.toml.lib.as_ref().and_then(|lib| lib.name.clone());
+		explicit.or_else(|| self.package_name().map(|name| name.replace('-', "_")))
 	}
 
 	/// The package's version, defaulting to `0.0.0` as Cargo does.

@@ -2,14 +2,15 @@
 
 use std::{
 	collections::BTreeMap,
-	env, fs,
+	env,
 	path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result, bail};
 use toml::{Table, Value};
+use vango_graph::config::{self, string_of, table_of};
 
-use crate::source::{Location, Sources};
+use crate::source::Sources;
 
 /// Top-level configuration tables that never change a build's output.
 const INERT: &[&str] = &[
@@ -75,36 +76,16 @@ pub struct TargetConfig {
 impl Config {
 	/// Read every configuration file that applies to `cwd`, then the `CARGO_*` overrides.
 	pub fn load(cwd: &Path) -> Result<Self> {
-		let mut files: Vec<PathBuf> = cwd
-			.ancestors()
-			.flat_map(|dir| [dir.join(".cargo/config.toml"), dir.join(".cargo/config")])
-			.collect();
-		if let Some(home) = cargo_home() {
-			for name in ["config.toml", "config"] {
-				let path = home.join(name);
-				if !files.contains(&path) {
-					files.push(path);
-				}
-			}
+		let mut table = config::load(cwd, config::cargo_home().as_deref())?;
+		if let Some(protocol) = table
+			.get("registries")
+			.and_then(|r| r.get("crates-io"))
+			.and_then(|r| r.get("protocol"))
+		{
+			sparse(&string_of(protocol.clone(), "registries.crates-io.protocol")?)?;
 		}
-
-		// Merge from the lowest priority (`CARGO_HOME`) up to the deepest directory.
-		let mut merged = Table::new();
-		for path in files.iter().rev() {
-			let Ok(text) = fs::read_to_string(path) else {
-				continue;
-			};
-			let mut table: Table = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
-			// Paths are relative to the directory holding `.cargo`.
-			let base = path.parent().and_then(Path::parent).unwrap_or(Path::new("/"));
-			resolve_paths(&mut table, base).with_context(|| format!("in {}", path.display()))?;
-			merge(&mut merged, table);
-		}
-		Self::from_table(merged).context("reading Cargo configuration")
-	}
-
-	fn from_table(table: Table) -> Result<Self> {
 		let mut config = Self {
+			sources: Sources::from_config(&mut table)?,
 			rustc: "rustc".into(),
 			rustdoc: "rustdoc".into(),
 			..Self::default()
@@ -118,8 +99,6 @@ impl Config {
 				// vango reads `[patch]` from manifests only.
 				"patch" if table_of(value.clone(), &key)?.is_empty() => {}
 				"patch" => bail!("vango does not support `[patch]` in configuration; put it in the root manifest"),
-				"source" => config.source_tables(value)?,
-				"registries" => config.registries(value)?,
 				"unstable" => config.unstable(value)?,
 				key if INERT.contains(&key) => {}
 				key => bail!("vango does not support the `{key}` configuration table"),
@@ -142,68 +121,6 @@ impl Config {
 				"target" => self.target = targets(value)?,
 				key => bail!("vango does not support `build.{key}`"),
 			}
-		}
-		Ok(())
-	}
-
-	fn registries(&mut self, value: Value) -> Result<()> {
-		for (name, registry) in table_of(value, "registries")? {
-			for (key, value) in table_of(registry, &format!("registries.{name}"))? {
-				match key.as_str() {
-					"protocol" if name == "crates-io" => sparse(&string_of(value, "registries.crates-io.protocol")?)?,
-					"index" if name != "crates-io" => {
-						let index = string_of(value, &format!("registries.{name}.index"))?;
-						self.sources.add_registry(name.clone(), index);
-					}
-					// Credentials change how Cargo fetches, never what it fetches.
-					"token" | "credential-provider" | "secret-key" | "secret-key-subject" => {}
-					key => bail!("vango does not support `registries.{name}.{key}`"),
-				}
-			}
-		}
-		Ok(())
-	}
-
-	/// `[source.<name>]`: a source's location and the source that replaces it.
-	fn source_tables(&mut self, value: Value) -> Result<()> {
-		for (name, source) in table_of(value, "source")? {
-			let mut source = table_of(source, &format!("source.{name}"))?;
-			let mut take = |key: &str| {
-				source
-					.remove(key)
-					.map(|value| string_of(value, &format!("source.{name}.{key}")))
-					.transpose()
-			};
-			let replace_with = take("replace-with")?;
-			let reference = match (take("branch")?, take("tag")?, take("rev")?) {
-				(None, None, None) => None,
-				(Some(branch), None, None) => Some(("branch".to_owned(), branch)),
-				(None, Some(tag), None) => Some(("tag".to_owned(), tag)),
-				(None, None, Some(rev)) => Some(("rev".to_owned(), rev)),
-				_ => bail!("`source.{name}` names more than one of `branch`, `tag`, and `rev`"),
-			};
-			let mut locations = Vec::new();
-			if let Some(index) = take("registry")? {
-				locations.push(Location::Registry(index));
-			}
-			if let Some(path) = take("local-registry")? {
-				locations.push(Location::LocalRegistry(path.into()));
-			}
-			if let Some(path) = take("directory")? {
-				locations.push(Location::Directory(path.into()));
-			}
-			match take("git")? {
-				Some(url) => locations.push(Location::Git { url, reference }),
-				None if reference.is_some() => bail!("`source.{name}` names a git reference without `git`"),
-				None => {}
-			}
-			if let Some(key) = source.keys().next() {
-				bail!("vango does not support `source.{name}.{key}`");
-			}
-			if locations.len() > 1 {
-				bail!("`source.{name}` names more than one location");
-			}
-			self.sources.add_source(&name, locations.pop(), replace_with)?;
 		}
 		Ok(())
 	}
@@ -481,83 +398,8 @@ fn sparse(protocol: &str) -> Result<()> {
 	Ok(())
 }
 
-/// `CARGO_HOME`, defaulting to `~/.cargo`.
-pub fn cargo_home() -> Option<PathBuf> {
-	var("CARGO_HOME")
-		.map(PathBuf::from)
-		.or_else(|| env::home_dir().map(|home| home.join(".cargo")))
-}
-
 fn var(name: &str) -> Option<String> {
 	env::var(name).ok().filter(|value| !value.is_empty())
-}
-
-fn resolve_paths(table: &mut Table, base: &Path) -> Result<()> {
-	if let Some(Value::Table(build)) = table.get_mut("build")
-		&& let Some(Value::String(dir)) = build.get_mut("target-dir")
-	{
-		*dir = base.join(&*dir).to_string_lossy().into_owned();
-	}
-	if let Some(Value::Table(targets)) = table.get_mut("target") {
-		for (_, target) in targets.iter_mut() {
-			// A linker with a separator is a path; a bare name is looked up on `PATH`.
-			if let Value::Table(target) = target
-				&& let Some(Value::String(linker)) = target.get_mut("linker")
-				&& linker.contains(std::path::MAIN_SEPARATOR)
-			{
-				*linker = base.join(&*linker).to_string_lossy().into_owned();
-			}
-		}
-	}
-	// `directory` and `local-registry` paths, which Cargo joins without normalizing.
-	if let Some(Value::Table(sources)) = table.get_mut("source") {
-		for (_, source) in sources.iter_mut() {
-			let Value::Table(source) = source else { continue };
-			for key in ["directory", "local-registry"] {
-				if let Some(Value::String(path)) = source.get_mut(key) {
-					*path = base.join(&*path).to_string_lossy().into_owned();
-				}
-			}
-		}
-	}
-	if let Some(Value::Table(vars)) = table.get_mut("env") {
-		for (_, value) in vars.iter_mut() {
-			if let Value::Table(entry) = value
-				&& entry.get("relative").and_then(Value::as_bool) == Some(true)
-				&& let Some(Value::String(path)) = entry.get_mut("value")
-			{
-				*path = base.join(&*path).to_string_lossy().into_owned();
-			}
-		}
-	}
-	Ok(())
-}
-
-/// Merge `over` into `base` as Cargo does: tables recursively, arrays appended, and scalars replaced.
-pub fn merge(base: &mut Table, over: Table) {
-	for (key, value) in over {
-		match (base.get_mut(&key), value) {
-			(Some(Value::Table(base)), Value::Table(over)) => merge(base, over),
-			(Some(Value::Array(base)), Value::Array(over)) => base.extend(over),
-			(_, value) => {
-				base.insert(key, value);
-			}
-		}
-	}
-}
-
-fn table_of(value: Value, name: &str) -> Result<Table> {
-	match value {
-		Value::Table(table) => Ok(table),
-		_ => bail!("`{name}` must be a table"),
-	}
-}
-
-fn string_of(value: Value, name: &str) -> Result<String> {
-	match value {
-		Value::String(value) => Ok(value),
-		_ => bail!("`{name}` must be a string"),
-	}
 }
 
 fn bool_of(value: Value, name: &str) -> Result<bool> {

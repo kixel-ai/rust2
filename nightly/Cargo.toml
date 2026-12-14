@@ -10,11 +10,6 @@
 members = ["../ffi", "../ffi/tests", "driver", "driver/launch", "driver/lite", "driver/vango", "extract", "ts", "ts/tests"]
 resolver = "3"
 
-# Mounted by `#[path]` into a copy of an export, which cargo-shear does not follow. Here, as
-# both rust2-ffi and rust2-ffi-tests, whose directory is inside rust2-ffi's, would report them.
-[workspace.metadata.cargo-shear]
-ignored-paths = ["**/ffi/tests/miri/*.rs"]
-
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
