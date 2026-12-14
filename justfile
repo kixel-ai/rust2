@@ -1,8 +1,5 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
-python := if os_family() == "windows" { "python" } else { "python3" }
-
 # List the available development commands.
 default:
     @just --list
@@ -14,7 +11,7 @@ default:
 # under mbx's shim names the cargo it chains to, which compiles uncached, and a rustup proxy
 # exports the toolchain it ran to everything below it.
 xtask_env := "env -u CARGO -u RUSTUP_TOOLCHAIN -u RUSTC_WORKSPACE_WRAPPER -u CARGO_BUILD_WARNINGS"
-xtask := xtask_env + " -u CARGO_BUILD_TARGET cargo build --quiet --locked -p xtask --target-dir target/xtask && exec " + xtask_env + " RUST2_INVOCATION_DIR=" + quote(invocation_directory_native()) + " target/xtask/debug/xtask"
+xtask := xtask_env + " -u CARGO_BUILD_TARGET cargo build --quiet --locked --manifest-path xtask/Cargo.toml --target-dir target/xtask && exec " + xtask_env + " RUST2_INVOCATION_DIR=" + quote(invocation_directory_native()) + " target/xtask/debug/xtask"
 
 # Run an xtask command.
 [positional-arguments]
@@ -26,13 +23,10 @@ xtask *args:
 ts *args:
     @{{ xtask }} ts "$@"
 
-# Run an FFI exporter recipe. Nightly and benchmark recipes still use ffi/justfile.
+# Run an FFI exporter recipe.
 [positional-arguments]
 ffi *args:
-    @case "${1-}" in \
-        check|lint|test|fix|run|moq-c|moq-write|surface|standin|moq-pin) {{ xtask }} ffi "$@" ;; \
-        *) cd {{ quote(invocation_directory()) }} && exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ffi/justfile") }} "$@" ;; \
-    esac
+    @{{ xtask }} ffi "$@"
 
 # Run a local build cache recipe: check, lint, test, or fix.
 [positional-arguments]
@@ -64,7 +58,7 @@ ci-select $BASE="":
 # Open the PR promoting SHA (default: origin/main's tip) into release, or print it with --dry-run.
 [positional-arguments]
 cut *args:
-    {{ python }} -I sh/cut.py "$@"
+    @{{ xtask }} cut "$@"
 
 # Lint and test every module.
 gate:
@@ -75,16 +69,17 @@ test $BASE="":
     sh/dispatch.sh test "$BASE"
 
 # Move mise.windows.toml's pins to the flake's tool versions and refresh mise.windows.lock.
-fix-mise:
-    nix eval --json .#toolVersions | nix shell --inputs-from . .#mise nixpkgs#uv --command {{ python }} -I sh/check-mise.py --fix
+fix-mise: (xtask "mise" "--fix")
 
 # Measure Rust build time on the pinned corpus; see bench/build/README.md.
+[positional-arguments]
 bench *args:
-    bench/build/run.sh {{ args }}
+    @{{ xtask }} bench build "$@"
 
 # Measure moq's Nix release builds against cargo through mbx; see bench/build/README.md.
+[positional-arguments]
 bench-nix *args:
-    bench/build/nix.sh {{ args }}
+    @{{ xtask }} bench build nix "$@"
 
 # Package moq's wasm32 stand-in for npm as the nightly's `Binding packages / moq stand-in / web` job does, into OUT, failing over its size alert. Run it in the dev shell: sh/rustup-cargo.sh gives each cargo call the toolchain CI's rustup picks.
 [positional-arguments]

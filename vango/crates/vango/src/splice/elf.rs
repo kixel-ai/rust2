@@ -130,12 +130,29 @@ pub fn splice(path: &Path, patch: &[u8]) -> anyhow::Result<Spliced> {
 	})
 }
 
+#[cfg(unix)]
 fn write_all_at(file: &File, bytes: &[u8], offset: u64) -> std::io::Result<()> {
 	std::os::unix::fs::FileExt::write_all_at(file, bytes, offset)
 }
 
+#[cfg(unix)]
 fn read_exact_at(file: &File, bytes: &mut [u8], offset: u64) -> std::io::Result<()> {
 	std::os::unix::fs::FileExt::read_exact_at(file, bytes, offset)
+}
+
+// Splice and undo each own their file and never share its cursor with another operation.
+#[cfg(windows)]
+fn write_all_at(mut file: &File, bytes: &[u8], offset: u64) -> std::io::Result<()> {
+	use std::io::{Seek, SeekFrom, Write};
+	file.seek(SeekFrom::Start(offset))?;
+	file.write_all(bytes)
+}
+
+#[cfg(windows)]
+fn read_exact_at(mut file: &File, bytes: &mut [u8], offset: u64) -> std::io::Result<()> {
+	use std::io::{Read, Seek, SeekFrom};
+	file.seek(SeekFrom::Start(offset))?;
+	file.read_exact(bytes)
 }
 
 /// Writes a run of the file again behind where it is.

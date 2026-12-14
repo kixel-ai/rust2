@@ -35,6 +35,8 @@ rust2-driver = { path = "../nightly/driver" }
 rust2-extract = { path = "../nightly/extract" }
 rust2-go = { path = "go" }
 rust2-ir = { path = "ir" }
+rust2-kt = { path = "kt" }
+rust2-py = { path = "py" }
 rust2-swift = { path = "swift" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.154"

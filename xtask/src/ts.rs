@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::bench::ts::Options;
 use crate::moq::Consumer;
 use crate::toolchain::{Repo, Toolchain::Nightly};
 use crate::{Error, Result, clear, ffi, lite, run};
@@ -15,10 +16,7 @@ pub enum Task {
 	Pin,
 	Moq(Option<PathBuf>),
 	Census(Option<PathBuf>),
-	Bench {
-		checkout: Option<PathBuf>,
-		route: Option<OsString>,
-	},
+	Bench(Options),
 	Flate,
 }
 
@@ -30,32 +28,7 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 		(Some("flate"), []) => Ok(Task::Flate),
 		(Some("moq"), [] | [_]) => Ok(Task::Moq(args.first().and_then(path))),
 		(Some("census"), [] | [_]) => Ok(Task::Census(args.first().and_then(path))),
-		(Some("bench"), _) => {
-			let mut checkout = None;
-			let mut route = None;
-			let mut words = args.into_iter();
-			while let Some(word) = words.next() {
-				if word == "--route" && route.is_none() {
-					route = Some(
-						words
-							.next()
-							.ok_or_else(|| Error::msg("--route needs NAME=DIR".into()))?,
-					);
-				} else if let Some(value) = word.to_str().and_then(|s| s.strip_prefix("--route="))
-					&& route.is_none()
-				{
-					route = Some(value.into());
-				} else if !word.as_encoded_bytes().starts_with(b"-") && checkout.is_none() {
-					checkout = Some(word);
-				} else {
-					return Err(Error::msg(format!("unexpected bench argument {word:?}")));
-				}
-			}
-			Ok(Task::Bench {
-				checkout: checkout.as_ref().and_then(path),
-				route,
-			})
-		}
+		(Some("bench"), _) => Options::parse(args).map(Task::Bench),
 		_ => Err(Error::msg(format!("invalid ts recipe {recipe:?} {args:?}"))),
 	}
 }
@@ -72,16 +45,12 @@ impl Task {
 			Self::Pin => Consumer::Ts.pin(repo).map(drop),
 			Self::Flate => flate(repo, &dir),
 			Self::Moq(checkout) => translate(repo, &src(checkout)?),
-			Self::Bench { checkout, route } => {
-				let src = src(checkout)?;
-				translate(repo, &src)?;
-				let bash = crate::toolchain::find("bash", std::env::var_os("PATH").as_deref())?;
-				let mut bench = repo.command(Nightly, bash)?;
-				bench.current_dir(dir).arg("bench.sh").arg(src);
-				if let Some(route) = route {
-					bench.arg("--route").arg(route);
+			Self::Bench(mut options) => {
+				let src = src(options.checkout.take())?;
+				if !options.smoke {
+					translate(repo, &src)?;
 				}
-				run(&mut bench)
+				crate::bench::ts::execute(repo, &src, options)
 			}
 			Self::Census(checkout) => {
 				let src = src(checkout)?;
@@ -168,17 +137,27 @@ pub fn prepare(repo: &Repo, packages: &[OsString], nextest: &mut Command, args: 
 	}
 	let mut build = repo.cargo(Nightly)?;
 	repo.clippy(Nightly, &mut build)?;
-	if let [.., sep, exact, name] = args
-		&& sep == "--"
-		&& exact == "--exact"
-		&& let Some(fixture) = match name.to_str() {
-			Some("codec_fuzz") => Some("codec"),
-			Some("encoder") => Some("encoder"),
-			Some("flate") => Some("flate"),
-			_ => None,
-		} {
-		build.env("RUST2_TS_PREBUILD", fixture);
-		nextest.env("RUST2_TS_PREBUILD", fixture);
+	// Libtest and nextest are two halves of one run. Share the driver build and
+	// remap flags only within this invocation, even when another follows immediately.
+	let started = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.unwrap()
+		.as_nanos();
+	let id = format!("ts-{}-{started}", std::process::id());
+	for cmd in [&mut build, &mut *nextest] {
+		cmd.env("RUST2_STEP_RUN_ID", &id);
+		if let [.., sep, exact, name] = args
+			&& sep == "--"
+			&& exact == "--exact"
+			&& let Some(name) = name.to_str()
+			&& name != "prebuild"
+		{
+			let fixture = match name {
+				"codec_fuzz" => "codec".to_owned(),
+				_ => name.replace("::", "/"),
+			};
+			cmd.env("RUST2_TS_PREBUILD", fixture);
+		}
 	}
 	run(build.args(["test", "--locked"]).args(packages).args([
 		"--test",

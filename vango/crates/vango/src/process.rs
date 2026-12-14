@@ -41,7 +41,7 @@ pub fn run(
 	jobserver.configure(&mut command);
 	let mut child = match mounts {
 		Some(mounts) => mounts.spawn(command, false).map(|(child, _)| child),
-		None => command.spawn(),
+		None => command.spawn().map(Into::into),
 	}
 	.with_context(|| format!("running {}", invocation.program.display()))?;
 	let mut stdout = child.stdout.take().expect("piped");
@@ -58,7 +58,7 @@ pub fn run(
 		captured.push(b'\n');
 	}
 	let stdout = reader.join().expect("stdout reader panicked")?;
-	let (status, cpu_time) = vango_cache::wait(&mut child).context("waiting for a child process")?;
+	let (status, cpu_time) = child.wait().context("waiting for a child process")?;
 	Ok(Finished {
 		status,
 		stdout,

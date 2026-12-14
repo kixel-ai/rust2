@@ -22,7 +22,24 @@ Decided 2026-12-13 (maintainer, /quest-run): adopt the pre-start advisor's revis
 
 End to end on that host, over 8 interleaved pairs per side with warm memos, unscaled retired instructions are a stable signal: each side's per-pair ratios stayed within 0.006× of each other, and the median overhead fell from 1.0558× to 1.0481× uncached, about 14% of the overhead. Wall time fell from a 1.098× median (1.063–1.428×) to 1.064× (1.022–1.076×), and CPU time held at 1.07×. A hybrid CPU's per-type counters run only while a process runs on their type, so perf's default scaling inflated earlier counts by about 40% and made them depend on scheduling; the benchmark now passes `--no-scale`.
 
-If the quiet run still misses the Goal, the remaining lever is tracing's `readlink` stops. Not stopping `readlink` would miss a symlink retargeted between builds when nothing else records it, so it needs a soundness argument before it is a plan.
+Decided 2026-12-13 (maintainer, /quest-run): Investigate the extra work and lost parallelism on shared ARM Linux now. Keep the quiet-host check as a prerequisite for the [fleet comparison](/quest/m0/vango-cache/parity-and-cutover.md).
+
+On [the measured revision](https://github.com/kixel-ai/rust2/commit/abeaffbd7e3ed8bf08c9b93b86082b11440e2ed0), `nix develop .#build-bench --command quest gate bench/build/vango-shim.sh --pairs 10 --jobs 8` ran ten alternating pairs on shared ARM Linux 6.18.63 with warm tool memos after one warmup. Each cold leg stored 543 actions and 549 blobs. Neither arm had a cache hit. The ratios are paired before taking medians. For a before/after comparison, rerun both sides on the same host with the same base revision.
+
+| Measure | Uncached median | Cold median | Median ratio | Middle 50% | Range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cargo wall | 20.88 s | 48.16 s | 2.3096× | 2.2096–2.3823× | 2.0998–2.5554× |
+| Total CPU | 124.24 s | 160.09 s | 1.2775× | 1.2659–1.2892× | 1.2361–1.3108× |
+| Retired instructions | 936.00 G | 1,049.03 G | 1.1208× | 1.1206–1.1209× | 1.1202–1.1211× |
+
+The cold wall ratio was 2.27× with Cargo first and 2.33× with the shim first. Median drain after Cargo was 194 ms cold and 1.7 ms uncached. The daemon used 2.67 CPU seconds cold and 0.04 uncached. Most extra work was in the build processes, including detached uploads. Dividing total CPU by wall plus drain for each leg gave a median 3.31 busy cores cold versus 5.98 uncached. This includes helpers and cannot distinguish blocked compilers from host contention.
+
+One additional cold-first pair localized the delay. To reproduce it, add `--timings` to the benchmark's Cargo build and `context-switches` to its build-side perf events. Save each leg's `target/cargo-timings/cargo-timing.html` and `build.perf` before the next leg. Both builds ran 234 Cargo units. The cold build took 61.93 s against 25.78 s uncached.
+
+- The `aws-lc-sys` build script started at 2.62 s cold and 2.66 s uncached, then ran for 33.26 s versus 8.81 s. It was the only active Cargo unit for 25.24 s versus 2.28 s, counting intervals in Cargo's `UNIT_DATA`. Its C compiler children can still run in parallel inside that unit. Cargo started `aws-lc-rs`'s build script immediately after it finished in both legs.
+- The `vango-cache` library then started at 39.64 s versus 14.84 s and ran for 11.50 s versus 2.32 s. Its completion released ten units in each leg. The build processes recorded 3.87 million context switches cold versus 33,564 uncached across the entire build.
+
+Measure the `aws-lc-sys` script and its C compiler children first. Separate time waiting on the script's shared trace supervisor from compiler work, cache lookups and publishing. Check the `vango-cache` library separately. The aggregate switch count cannot attribute either delay. Preserve symlink tracking when measuring tracing costs. Count `readlinkat` on aarch64 and both `readlink` and `readlinkat` on x86-64. Omitting these calls can miss a symlink retargeted between builds when nothing else records it.
 
 ## Waiting
 

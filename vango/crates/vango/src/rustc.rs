@@ -13,7 +13,7 @@ use crate::{
 	Session,
 	exec::Built,
 	feature::is_proc_macro,
-	layout::{Layouts, crate_name},
+	layout::{Layouts, OutDir, crate_name},
 	profile::{Debug, Panic, Strip, StripLevel},
 	script::LinkArgs,
 	toolchain::LintDriver,
@@ -32,7 +32,7 @@ pub struct Invocation {
 	pub cwd: PathBuf,
 }
 
-/// A dependency's finished unit, as a dependent sees it.
+/// A dependency's available outputs, as a dependent sees it.
 pub struct DepView<'a> {
 	pub unit: &'a Unit,
 	pub built: &'a Built,
@@ -51,6 +51,16 @@ pub fn links(unit: &Unit) -> bool {
 			)
 		}),
 	}
+}
+
+/// Whether a build emits both an rlib and standalone metadata.
+pub fn emits_rlib(unit: &Unit) -> bool {
+	unit.is_lib()
+		&& unit
+			.target
+			.crate_types
+			.iter()
+			.any(|t| matches!(t, CrateType::Lib | CrateType::RLib))
 }
 
 /// The `rustc` invocation for a compile unit.
@@ -93,19 +103,10 @@ pub fn compile(
 			args.extend(["--crate-type".into(), crate_type.to_string()]);
 		}
 	}
-	let lib = unit.is_lib() && !test;
 	args.push(
-		match (unit.mode, lib) {
-			(Mode::Check, _) => "--emit=dep-info,metadata",
-			(_, true)
-				if unit
-					.target
-					.crate_types
-					.iter()
-					.any(|t| matches!(t, CrateType::Lib | CrateType::RLib)) =>
-			{
-				"--emit=dep-info,metadata,link"
-			}
+		match unit.mode {
+			Mode::Check => "--emit=dep-info,metadata",
+			Mode::Build if emits_rlib(unit) => "--emit=dep-info,metadata,link",
 			_ => "--emit=dep-info,link",
 		}
 		.into(),
@@ -173,10 +174,30 @@ pub fn compile(
 	args.extend(check_cfg(package, workspace.check_cfg(&unit.package)));
 
 	args.extend(["-C".into(), format!("metadata={meta}")]);
-	args.extend(["-C".into(), format!("extra-filename=-{meta}")]);
+	let out_dir = layout.out_dir(unit, &package.name, meta, local);
+	if let OutDir::Hashed { suffix, .. } = &out_dir {
+		args.extend(["-C".into(), format!("extra-filename={suffix}")]);
+	}
+	if links(unit) && platform.triple.contains("-apple-") && crate::link::linker(session, unit.kind)?.is_cc() {
+		// ld64 expands "." to the workspace. Relative debug-map paths only relocate
+		// within the same layout, and the cache key abstracts away the target directory.
+		if layout.root == workspace.root.join("target/vango") {
+			args.extend(["-C".into(), "link-arg=-Wl,-oso_prefix,.".into()]);
+		}
+		// rustc loads proc macros by path, but ld64 also records the output path as their ID.
+		if !test && unit.target.is_proc_macro() && !profile.rpath {
+			args.extend([
+				"-C".into(),
+				format!(
+					"link-arg=-Wl,-install_name,@rpath/lib{}{}.dylib",
+					crate_name(unit),
+					out_dir.suffix()
+				),
+			]);
+		}
+	}
 	let mapped = |path: &Path| mounts.map_or_else(|| path.to_owned(), |m| m.guest(path));
-	let out_dir = layout.out_dir(unit, &package.name, meta);
-	args.extend(["--out-dir".into(), utf8(&mapped(&out_dir))?.into()]);
+	args.extend(["--out-dir".into(), utf8(&mapped(out_dir.dir()))?.into()]);
 	let (trampoline, link_env) =
 		crate::link::route(session, layout, unit.kind, &crate::link::plan(session, index)?)?.unzip();
 	if trampoline.is_none()
@@ -184,7 +205,7 @@ pub fn compile(
 	{
 		args.extend(["-C".into(), format!("linker={}", utf8(linker)?)]);
 	}
-	args.extend(target_args(layouts, unit.kind, platform, mounts)?);
+	args.extend(target_args(layouts, unit.kind, platform, deps, mounts)?);
 
 	for dep in deps {
 		let Some(name) = dep.extern_name else {
@@ -295,6 +316,7 @@ fn target_args(
 	layouts: &Layouts,
 	kind: CompileKind,
 	platform: &crate::toolchain::Platform,
+	deps: &[DepView],
 	mounts: Option<&vango_cache::Mounts>,
 ) -> Result<Vec<String>> {
 	let mapped = |path: &Path| mounts.map_or_else(|| path.to_owned(), |m| m.guest(path));
@@ -309,6 +331,9 @@ fn target_args(
 		"-L".into(),
 		format!("dependency={}", utf8(&mapped(&layouts.host.deps))?),
 	]);
+	for dir in dylib_dirs(deps) {
+		args.extend(["-L".into(), format!("dependency={}", utf8(&mapped(dir))?)]);
+	}
 	Ok(args)
 }
 
@@ -404,9 +429,21 @@ fn link_arg_applies(kind: &LinkArgs, unit: &Unit) -> bool {
 	}
 }
 
+/// The directories of the unhashed libraries `deps` link, transitively, which rustc searches like
+/// `deps/` for the crates its `--extern` crates name.
+pub fn dylib_dirs<'a>(deps: &[DepView<'a>]) -> Vec<&'a Path> {
+	let mut dirs: Vec<&Path> = Vec::new();
+	for dir in deps.iter().flat_map(|d| &d.built.dylib_dirs) {
+		if !dirs.contains(&dir.as_path()) {
+			dirs.push(dir);
+		}
+	}
+	dirs
+}
+
 /// The file a dependent passes to `--extern`.
 pub fn extern_file<'a>(dep: &DepView<'a>) -> Result<&'a Path> {
-	let wanted: &[&str] = if dep.unit.mode == Mode::Check {
+	let wanted: &[&str] = if dep.unit.mode == Mode::Check || dep.built.origin == crate::exec::Origin::Metadata {
 		&["rmeta"]
 	} else if dep.unit.target.crate_types.contains(&CrateType::ProcMacro) {
 		&["so", "dylib", "dll"]
@@ -584,6 +621,7 @@ pub fn doctest(
 	let package = session.workspace.package(&unit.package);
 	let dir = package.manifest_path.parent().context("manifest has no directory")?;
 	let platform = session.toolchain.platform(unit.kind);
+	let mapped = |path: &Path| mounts.map_or_else(|| path.to_owned(), |m| m.guest(path));
 	let mut args = vec![
 		format!("--edition={}", unit.target.edition.as_str()),
 		"--crate-name".into(),
@@ -591,9 +629,9 @@ pub fn doctest(
 		"--test".into(),
 		source_path(session, unit)?,
 		"--test-run-directory".into(),
-		utf8(&mounts.map_or_else(|| dir.to_owned(), |m| m.guest(dir)))?.to_owned(),
+		utf8(&mapped(dir))?.to_owned(),
 	];
-	args.extend(target_args(layouts, unit.kind, platform, mounts)?);
+	args.extend(target_args(layouts, unit.kind, platform, deps, mounts)?);
 	if is_proc_macro(package) {
 		args.extend([
 			"--crate-type".into(),
@@ -604,8 +642,8 @@ pub fn doctest(
 	}
 	for dep in deps {
 		if let Some(name) = dep.extern_name {
-			let file = crate::splice::doctest_extern(layouts, dep, extern_file(dep)?);
-			args.extend(["--extern".into(), format!("{name}={}", utf8(&file)?)]);
+			let file = crate::splice::archive(layouts.get(dep.unit.kind), dep.built.origin, extern_file(dep)?);
+			args.extend(["--extern".into(), format!("{name}={}", utf8(&mapped(&file))?)]);
 		}
 	}
 	// Doctests link the same abort dependencies as the unit tests.

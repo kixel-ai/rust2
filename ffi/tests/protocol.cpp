@@ -19,11 +19,6 @@
 #include <thread>
 #include <vector>
 
-#ifdef _WIN32
-#include <fcntl.h>
-#include <io.h>
-#endif
-
 namespace {
 
 std::atomic<unsigned long> wakes{0};
@@ -193,23 +188,16 @@ void on_worker(step &st) {
 	changed.wait(guard, [] { return handed == nullptr; });
 }
 
-} // namespace
-
-int main(int argc, char **argv) {
-	if (argc != 2) {
-		std::fprintf(stderr, "usage: protocol <script>\n");
-		return 2;
-	}
-#ifdef _WIN32
-	// Windows text mode would turn the model's LF line endings into CRLF.
-	if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
-		std::perror("set stdout to binary mode");
-		return 2;
-	}
-#endif
-	const char *path = argv[1];
+int script(const char *path) {
+	// The previous worker has joined and the model ends each script by freeing
+	// the live handles and draining both threads.
+	slots.clear();
+	wakes = 0;
+	drops = 0;
+	finished = false;
+	std::ofstream out(std::string(path) + ".out", std::ios::binary);
 	std::ifstream in(path);
-	if (!in) {
+	if (!in || !out) {
 		std::perror(path);
 		return 2;
 	}
@@ -234,7 +222,7 @@ int main(int argc, char **argv) {
 		}
 		if (st.thread == 0) run(st);
 		else on_worker(st);
-		std::printf("%s\n", st.out.c_str());
+		out << st.out << '\n';
 	}
 	{
 		std::lock_guard<std::mutex> guard(lock);
@@ -242,6 +230,20 @@ int main(int argc, char **argv) {
 	}
 	changed.notify_all();
 	thread.join();
-	std::printf("wakes %lu drops %lu\n", wakes.load(), drops.load());
+	out << "wakes " << wakes.load() << " drops " << drops.load() << '\n';
+	out.close();
+	return in.bad() || !out ? 1 : 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+	if (argc < 2) {
+		std::fprintf(stderr, "usage: protocol <script>...\n");
+		return 2;
+	}
+	for (int i = 1; i < argc; i++) {
+		if (int status = script(argv[i])) return status;
+	}
 	return 0;
 }

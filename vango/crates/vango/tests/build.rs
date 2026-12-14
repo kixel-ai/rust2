@@ -22,6 +22,48 @@ impl Harness {
 		Self::with_budget(1 << 30)
 	}
 
+	/// These tests rebuild the same targets under several compiler modes. Keep the app,
+	/// proc macro and helper tests, without building unrelated tools or debug artifacts.
+	fn test_workspace(prepare: impl FnOnce(&Path)) -> Self {
+		Self::with_daemon(
+			|root| {
+				let path = root.join("Cargo.toml");
+				let mut manifest = fs::read_to_string(&path).unwrap().parse::<toml::Table>().unwrap();
+				let workspace = manifest["workspace"].as_table_mut().unwrap();
+				workspace.remove("default-members");
+				workspace["members"]
+					.as_array_mut()
+					.unwrap()
+					.retain(|member| member.as_str() != Some("tools/*"));
+				// Skip the fixture's opt-level overrides too. The abort test still sets panic via the environment.
+				manifest["profile"] = toml::Value::Table(toml::toml! {
+					[dev]
+					debug = false
+					incremental = false
+				});
+				fs::write(path, toml::to_string(&manifest).unwrap()).unwrap();
+				prepare(root);
+			},
+			|_| {},
+			|_| {},
+		)
+	}
+
+	/// Replace the app before locking so repeated builds only compile the graph under test.
+	fn small_app(manifest: &str, lib: &str, prepare: impl FnOnce(&Path)) -> Self {
+		Self::test_workspace(|root| {
+			let package = r#"[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+"#;
+			fs::write(root.join("app/Cargo.toml"), format!("{package}{manifest}")).unwrap();
+			fs::write(root.join("app/src/lib.rs"), lib).unwrap();
+			fs::remove_file(root.join("app/tests/custom.rs")).unwrap();
+			prepare(root);
+		})
+	}
+
 	fn with_budget(budget: u64) -> Self {
 		Self::with_config(|config| config.byte_budget = budget)
 	}
@@ -32,6 +74,7 @@ impl Harness {
 		let grants = format!(r#"{{"{digest}": {{"read": ["local"], "write": ["local"]}}}}"#);
 		let (sender, address) = std::sync::mpsc::channel();
 		let harness = Self::with_daemon(
+			|_| {},
 			|config| {
 				config.hub = Some(vango_cache::Hub {
 					listen: "127.0.0.1:0".parse().unwrap(),
@@ -46,10 +89,14 @@ impl Harness {
 	}
 
 	fn with_config(configure: impl FnOnce(&mut Config)) -> Self {
-		Self::with_daemon(configure, |_| {})
+		Self::with_daemon(|_| {}, configure, |_| {})
 	}
 
-	fn with_daemon(configure: impl FnOnce(&mut Config), bound: impl FnOnce(&Daemon) + Send + 'static) -> Self {
+	fn with_daemon(
+		prepare: impl FnOnce(&Path),
+		configure: impl FnOnce(&mut Config),
+		bound: impl FnOnce(&Daemon) + Send + 'static,
+	) -> Self {
 		let mut builder = tempfile::Builder::new();
 		#[cfg(unix)]
 		{
@@ -57,8 +104,11 @@ impl Harness {
 			builder.permissions(fs::Permissions::from_mode(0o700));
 		}
 		let dir = builder.prefix("vango").tempdir().unwrap();
-		let root = fixture::write(&dir.path().join("ws"));
+		let root = fixture::write_with(&dir.path().join("ws"), prepare);
+		#[cfg(unix)]
 		let socket = dir.path().join("vango.sock");
+		#[cfg(windows)]
+		let socket = PathBuf::from(format!(r"\\.\pipe\{}", dir.path().file_name().unwrap().display()));
 		let mut config = Config::local(dir.path().join("cache"), 1 << 30, Endpoint::at(&socket).unwrap());
 		configure(&mut config);
 		let (ready, started) = std::sync::mpsc::channel();
@@ -202,6 +252,45 @@ fn builds_like_cargo_and_reuses_results() {
 }
 
 #[test]
+fn job_count_does_not_invalidate_build_scripts() {
+	let harness = Harness::new();
+	fs::write(
+		harness.root.join("sys/build.rs"),
+		r#"fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
+	println!("cargo::rerun-if-env-changed=APP_GREETING");
+	let jobs = std::env::var("NUM_JOBS").unwrap();
+	let greeting = std::env::var("APP_GREETING").unwrap();
+	std::fs::write("observed", format!("{greeting} {jobs}")).unwrap();
+}"#,
+	)
+	.unwrap();
+	fs::write(harness.root.join("sys/src/lib.rs"), "").unwrap();
+	let observed = harness.root.join("sys/observed");
+	let build = |command: &mut Command, greeting: &str, expected: &str| {
+		let output = command.env("APP_GREETING", greeting).output().unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		assert_eq!(fs::read_to_string(&observed).unwrap(), expected, "{command:?}");
+		output
+	};
+	let one = ["build", "-p", "sys", "-j1"];
+	let two = ["build", "-p", "sys", "-j2"];
+	let cargo = |args: &[&str]| {
+		let mut command = fixture::cargo();
+		command.current_dir(&harness.root).args(args);
+		command
+	};
+	build(&mut cargo(&one), "hello", "hello 1");
+	build(&mut cargo(&two), "hello", "hello 1");
+	build(&mut cargo(&two), "hi", "hi 2");
+
+	build(&mut harness.command(&one), "hello", "hello 1");
+	let fresh = build(&mut harness.command(&two), "hello", "hello 1");
+	assert_eq!(Harness::counts(&fresh), (3, 0, 0));
+	build(&mut harness.command(&two), "hi", "hi 2");
+}
+
+#[test]
 fn build_script_inputs_key_the_cache() {
 	let harness = Harness::new();
 	let (_, _, ran) = Harness::counts(&harness.vango(&["build", "-p", "app"]));
@@ -281,10 +370,26 @@ const PLATFORM_SCRIPT: &str = r#"fn main() {
 /// builds for. The host's own triple builds the same way and its tests run like Cargo's.
 #[test]
 fn cross_compiles_target_units_only() {
-	let harness = Harness::new();
-	fs::write(harness.root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap();
+	let harness = Harness::small_app(
+		r#"build = false
+
+[dependencies]
+macros = { path = "../macros" }
+sys = { path = "../sys" }
+"#,
+		r#"pub fn line() -> String {
+	format!("{} {}", macros::answer!(), sys::VALUE)
+}
+
+#[test]
+fn platform() {
+	assert!(line().contains("target="));
+}
+"#,
+		|root| fs::write(root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap(),
+	);
 	let host = fixture::host();
-	harness.vango(&["build", "--workspace", "--target", "wasm32-wasip1"]);
+	harness.vango(&["build", "-p", "app", "--target", "wasm32-wasip1"]);
 	let wasm = fs::read(harness.root.join("target/vango/wasm32-wasip1/debug/app.wasm")).unwrap();
 	assert!(wasm.starts_with(b"\0asm"));
 	let reported = format!("target=wasm32-wasip1 host={host} arch=wasm32");
@@ -307,14 +412,12 @@ fn cross_compiles_target_units_only() {
 	assert!(runs.iter().any(|n| n.starts_with("sys-")));
 
 	// `host-tuple` names the host's own triple, as in Cargo.
-	harness.vango(&["build", "--workspace", "--target", "host-tuple"]);
+	harness.vango(&["build", "-p", "app", "--target", "host-tuple"]);
 	let line = run(&harness.root.join(format!("target/vango/{host}/debug/app")));
 	assert!(line.contains(&format!("target={host} host={host} arch=")), "{line}");
-	let output = harness.vango(&["test", "--workspace", "--target", &host]);
-	assert_eq!(
-		results(&output.stdout),
-		cargo_results(&harness.root, &["--workspace", "--target", &host])
-	);
+	let tests = ["test", "-p", "app", "-p", "macros", "--target", &host];
+	let output = harness.vango(&tests);
+	assert_eq!(results(&output.stdout), cargo_results(&harness.root, &tests[1..]));
 	// Target tests link together in the target's directory, and the proc macro's host tests apart in
 	// the host's, so no group mixes the two sides.
 	if cfg!(target_os = "linux") {
@@ -345,7 +448,16 @@ fn cross_compiles_target_units_only() {
 			"{macros:#}"
 		);
 	}
-	harness.vango(&["test", "--workspace", "--no-run", "--target", "wasm32-wasip1"]);
+	harness.vango(&[
+		"test",
+		"-p",
+		"app",
+		"-p",
+		"macros",
+		"--no-run",
+		"--target",
+		"wasm32-wasip1",
+	]);
 
 	// A runner matters only on a platform whose tests run: `RUSTFLAGS` keeps the target off this
 	// host-only runner, so `app`'s tests run directly while a proc macro's, which run on the host, refuse.
@@ -372,13 +484,8 @@ fn cross_compiles_target_units_only() {
 
 #[test]
 fn test_targets_share_one_binary_unless_they_would_differ() {
-	let harness = Harness::new();
+	let harness = Harness::test_workspace(|_| {});
 	// A crate with a constructor that only some targets link.
-	let workspace = harness.root.join("Cargo.toml");
-	let manifest = fs::read_to_string(&workspace)
-		.unwrap()
-		.replace("\"optional\"]", "\"optional\", \"announcer\"]");
-	fs::write(&workspace, manifest).unwrap();
 	fs::create_dir_all(harness.root.join("announcer/src")).unwrap();
 	fs::write(
 		harness.root.join("announcer/Cargo.toml"),
@@ -390,7 +497,8 @@ fn test_targets_share_one_binary_unless_they_would_differ() {
 		r#"
 extern "C" fn announce() { println!("crate constructor ran"); }
 #[used]
-#[unsafe(link_section = ".init_array")]
+#[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
+#[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
 static ANNOUNCE: extern "C" fn() = announce;
 pub fn linked() {}
 "#,
@@ -437,7 +545,8 @@ static GLOBAL: Counting = Counting;
 			r#"
 extern "C" fn announce() { println!("test constructor ran"); }
 #[used]
-#[unsafe(link_section = ".init_array")]
+#[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
+#[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
 static ANNOUNCE: extern "C" fn() = announce;
 #[test] fn constructed() {}
 "#,
@@ -453,7 +562,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	] {
 		fs::write(tests.join(format!("{name}.rs")), source).unwrap();
 	}
-	let output = harness.vango(&["test", "--workspace"]);
+	let output = harness.vango(&["test", "--workspace", "-j3"]);
 	let cargo = fixture::cargo()
 		.args(["test", "--locked", "--workspace"])
 		.current_dir(&harness.root)
@@ -463,11 +572,14 @@ static ANNOUNCE: extern "C" fn() = announce;
 	assert_eq!(results(&output.stdout), results(&cargo.stdout));
 	for line in ["test constructor ran", "crate constructor ran"] {
 		let count = |stdout: &[u8]| String::from_utf8_lossy(stdout).matches(line).count();
-		assert_eq!(count(&output.stdout), count(&cargo.stdout), "{line}");
+		let expected = count(&cargo.stdout);
+		assert!(expected > 0, "Cargo never printed {line}");
+		assert_eq!(count(&output.stdout), expected, "{line}");
 	}
 
-	let table: serde_json::Value =
-		serde_json::from_slice(&fs::read(harness.root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
+	let launches = harness.root.join("target/vango/debug/vango-tests.json");
+	let deps = harness.root.join("target/vango/debug/deps");
+	let table: serde_json::Value = serde_json::from_slice(&fs::read(&launches).unwrap()).unwrap();
 	let launch = |package: &str, target: &str| {
 		table
 			.as_array()
@@ -477,6 +589,19 @@ static ANNOUNCE: extern "C" fn() = announce;
 			.unwrap_or_else(|| panic!("no launch for {package} {target} in {table:#}"))
 			.clone()
 	};
+	// Only Linux captures links. Native test launches each run their own executable.
+	if !cfg!(target_os = "linux") {
+		let mut executables = std::collections::HashSet::new();
+		for entry in table.as_array().unwrap() {
+			assert!(entry["test_id"].is_null() && entry["isolated"].is_null(), "{entry:#}");
+			assert!(entry["objects"].as_array().unwrap().is_empty(), "{entry:#}");
+			assert!(executables.insert(entry["executable"].as_str().unwrap()), "{entry:#}");
+		}
+		for target in ["plain", "other", "linked_a", "linked_b", "ctor"] {
+			launch("helper", target);
+		}
+		return;
+	}
 	for (target, reason) in [
 		("alloc", "global-allocator"),
 		("exe", "current-exe"),
@@ -505,6 +630,22 @@ static ANNOUNCE: extern "C" fn() = announce;
 		assert!(launch["isolated"].is_null(), "{launch:#}");
 		assert!(launch["test_id"].is_string(), "{launch:#}");
 		assert_eq!(launch["executable"], shared[0]["executable"]);
+		// The launch table preserves each target's original objects in linker argument order.
+		let stem = launch["test_id"].as_str().unwrap();
+		let spec: serde_json::Value =
+			serde_json::from_slice(&fs::read(deps.join(format!("{stem}.vlink.json"))).unwrap()).unwrap();
+		let digests: Vec<_> = spec["args"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter_map(|arg| arg["object"].as_str())
+			.map(|name| {
+				let data = fs::read(deps.join(name)).unwrap();
+				vango_cache::Hasher::new().update(&data).finalize().to_hex().to_string()
+			})
+			.collect();
+		assert!(!digests.is_empty());
+		assert_eq!(launch["objects"], serde_json::json!(digests));
 	}
 	// The targets linking the constructor's crate share a binary of their own.
 	let (a, b) = (launch("helper", "linked_a"), launch("helper", "linked_b"));
@@ -512,9 +653,15 @@ static ANNOUNCE: extern "C" fn() = announce;
 	assert_eq!(a["executable"], b["executable"]);
 	assert_ne!(a["executable"], shared[0]["executable"]);
 
-	// Nothing changed: the links are fresh too. A wiped target restores them from the daemon.
-	let (_, _, ran) = Harness::counts(&harness.vango(&["test", "--workspace", "--no-run"]));
-	assert_eq!(ran, 0);
+	// Inspecting serially preserves launch order, isolation and link keys.
+	let (_, cached, ran) = Harness::counts(&harness.vango(&["test", "--workspace", "--no-run", "-j1"]));
+	assert_eq!((cached, ran), (0, 0));
+	assert_eq!(
+		serde_json::from_slice::<serde_json::Value>(&fs::read(launches).unwrap()).unwrap(),
+		table
+	);
+
+	// A wiped target restores the links from the daemon.
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
 	let restored = harness.vango(&["test", "--workspace"]);
 	assert_eq!(Harness::counts(&restored).2, 0);
@@ -523,6 +670,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	// Recorded links name this checkout's files, so another worktree restores them after this one is gone.
 	let mut harness = harness;
 	let second = harness.root.with_file_name("second");
+	fs::remove_dir_all(harness.root.join("target")).unwrap();
 	let copied = Command::new("cp")
 		.arg("-r")
 		.arg(&harness.root)
@@ -530,7 +678,6 @@ static ANNOUNCE: extern "C" fn() = announce;
 		.status()
 		.unwrap();
 	assert!(copied.success());
-	fs::remove_dir_all(second.join("target")).unwrap();
 	fs::remove_dir_all(&harness.root).unwrap();
 	harness.root = second;
 	let moved = harness.vango(&["test", "--workspace", "-v"]);
@@ -567,7 +714,12 @@ static ANNOUNCE: extern "C" fn() = announce;
 #[test]
 fn abort_tests_run_like_cargo_and_reuse_the_build() {
 	let reused = |bootstrap: &str| {
-		let harness = Harness::new();
+		let harness = Harness::test_workspace(|_| {});
+		// Link one ordinary rlib into an integration test without rebuilding the app's
+		// build scripts, binary and unrelated dependencies for each panic strategy.
+		let tests = harness.root.join("dep/tests");
+		fs::create_dir(&tests).unwrap();
+		fs::write(tests.join("reuse.rs"), "#[test] fn reuse() { assert!(!dep::speed()); }").unwrap();
 		let vango = |args: &[&str]| {
 			let output = harness
 				.command(args)
@@ -579,13 +731,13 @@ fn abort_tests_run_like_cargo_and_reuse_the_build() {
 			assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 			output
 		};
-		vango(&["build", "-p", "app"]);
-		let test = vango(&["test", "-p", "app"]);
+		vango(&["build", "-p", "dep"]);
+		let test = vango(&["test", "-p", "dep"]);
 		let macros = vango(&["test", "-p", "macros"]);
 		assert!(String::from_utf8_lossy(&macros.stdout).contains("test expands ... ok"));
 		let mut cargo = fixture::cargo();
 		cargo
-			.args(["test", "--locked", "-p", "app"])
+			.args(["test", "--locked", "-p", "dep"])
 			.env("CARGO_PROFILE_DEV_PANIC", "abort")
 			.env("RUSTC_BOOTSTRAP", "1")
 			.current_dir(&harness.root);
@@ -687,6 +839,115 @@ fn main() {
 	fs::write(harness.root.join("dep/src/lib.rs"), "pub fn speed() -> bool { false }").unwrap();
 	let output = harness.vango(&args);
 	assert!(String::from_utf8_lossy(&output.stderr).contains("Ran compiling lib `dep`"));
+}
+
+/// A root library's outputs land in the profile directory under the names `cargo build` gives them,
+/// on the host and for `--target`.
+#[test]
+fn root_libraries_uplift_like_cargo() {
+	let harness = Harness::new();
+	let manifest = harness.root.join("dep/Cargo.toml");
+	let toml = fs::read_to_string(&manifest).unwrap();
+	// Uplifted outputs only: Cargo's dep-info and lock, and vango's lock, are each tool's own, and
+	// vango does not yet uplift debug information (MSVC's `.pdb`).
+	let listing = |dir: PathBuf| -> Vec<String> {
+		let mut names: Vec<String> = fs::read_dir(&dir)
+			.unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+			.map(|e| e.unwrap())
+			.filter(|e| e.file_type().unwrap().is_file())
+			.map(|e| e.file_name().into_string().unwrap())
+			.filter(|n| !n.starts_with('.') && !n.ends_with(".d") && !n.ends_with(".pdb"))
+			.collect();
+		names.sort();
+		names
+	};
+	// `dylib` and `cdylib` share a name on most hosts, so each side builds one of them.
+	for (types, target) in [
+		("'rlib','dylib','staticlib'", None),
+		("'rlib','cdylib','staticlib'", Some("wasm32-wasip1")),
+		// wasm has no `dylib`, which rustc drops while building the rest.
+		("'rlib','dylib'", Some("wasm32-wasip1")),
+	] {
+		fs::write(&manifest, format!("{toml}\n[lib]\ncrate-type=[{types}]\n")).unwrap();
+		let profile = |base: &str| match target {
+			Some(target) => harness.root.join(base).join(target).join("debug"),
+			None => harness.root.join(base).join("debug"),
+		};
+		// An earlier case's outputs would otherwise stand in for this one's.
+		for base in ["target/vango", "target"] {
+			let dir = profile(base);
+			if dir.exists() {
+				fs::remove_dir_all(dir).unwrap();
+			}
+		}
+		let mut args = vec!["build", "-p", "dep"];
+		args.extend(target.iter().flat_map(|t| ["--target", t]));
+		harness.vango(&args);
+		let cargo = fixture::cargo()
+			.args(&args)
+			.arg("--locked")
+			.current_dir(&harness.root)
+			.output()
+			.unwrap();
+		assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
+		let uplifted = listing(profile("target/vango"));
+		assert!(uplifted.iter().any(|n| n.ends_with(".rlib")), "{uplifted:?}");
+		assert_eq!(uplifted, listing(profile("target")), "{types} {target:?}");
+	}
+}
+
+/// A path `dylib` names itself by its unhashed file, as under Cargo, so a binary linking it loads the
+/// copy uplifted beside it, and `vango test` finds it where vango built it.
+#[cfg(target_os = "linux")]
+#[test]
+fn uplifted_dylib_loads_by_its_own_name() {
+	let harness = Harness::new();
+	let manifest = harness.root.join("dep/Cargo.toml");
+	let toml = fs::read_to_string(&manifest).unwrap();
+	fs::write(&manifest, format!("{toml}\n[lib]\ncrate-type=['dylib']\n")).unwrap();
+	// A call the linker cannot drop, so the binary needs the library at run time.
+	let lib = harness.root.join("dep/src/lib.rs");
+	let source = fs::read_to_string(&lib).unwrap();
+	fs::write(
+		&lib,
+		format!("{source}\n#[inline(never)]\npub fn loaded() -> u32 {{ 7 }}\n"),
+	)
+	.unwrap();
+	fs::write(
+		harness.root.join("app/src/main.rs"),
+		"fn main() { assert_eq!(dep::loaded(), 7); println!(\"{}\", app::line()); }\n",
+	)
+	.unwrap();
+	// A crate linking a `dylib` links `std` dynamically too.
+	let vango = |args: &[&str]| {
+		let output = harness
+			.command(args)
+			.env("RUSTFLAGS", "-C prefer-dynamic")
+			.output()
+			.unwrap();
+		assert!(
+			output.status.success(),
+			"vango {args:?} failed:\n{}",
+			String::from_utf8_lossy(&output.stderr)
+		);
+	};
+	vango(&["build", "-p", "app", "-p", "dep"]);
+	let profile = harness.root.join("target/vango/debug");
+	let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output().unwrap();
+	assert!(sysroot.status.success());
+	let sysroot = PathBuf::from(String::from_utf8(sysroot.stdout).unwrap().trim());
+	// Only the profile directory and the toolchain's own `libstd`, as a package shipping the two would.
+	let search = std::env::join_paths([
+		profile.clone(),
+		sysroot.join("lib/rustlib").join(fixture::host()).join("lib"),
+	])
+	.unwrap();
+	let app = Command::new(profile.join("app"))
+		.env("LD_LIBRARY_PATH", search)
+		.output()
+		.unwrap();
+	assert!(app.status.success(), "{}", String::from_utf8_lossy(&app.stderr));
+	vango(&["test", "-p", "app"]);
 }
 
 #[test]
@@ -838,20 +1099,12 @@ fn main() {
 
 /// `vango test -p app` with the stub on `PATH` and `vars` set, on a fresh daemon: the modes the
 /// stub ran in, and vango's stderr.
-fn with_stub(vars: &[&str]) -> (String, String) {
-	let harness = Harness::new();
+fn with_stub(driver: &Path, vars: &[&str]) -> (String, String) {
+	let harness = Harness::test_workspace(|_| {});
 	let bin = harness._dir.path().join("driver");
 	fs::create_dir_all(&bin).unwrap();
-	fs::write(bin.join("stub.rs"), STUB).unwrap();
-	let exe = bin.join(format!("vango-driver{}", std::env::consts::EXE_SUFFIX));
-	let status = Command::new("rustc")
-		.arg("--edition=2024")
-		.arg(bin.join("stub.rs"))
-		.arg("-o")
-		.arg(&exe)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	// The stub records modes beside its executable, so each run needs its own directory.
+	fs::hard_link(driver, bin.join(driver.file_name().unwrap())).unwrap();
 	let path = std::env::join_paths(
 		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
 	)
@@ -870,19 +1123,31 @@ fn with_stub(vars: &[&str]) -> (String, String) {
 
 #[test]
 fn a_matching_driver_compiles_unit_tests_over_the_lib() {
+	let dir = tempfile::tempdir().unwrap();
+	let bin = dir.path();
+	fs::write(bin.join("stub.rs"), STUB).unwrap();
+	let exe = bin.join(format!("vango-driver{}", std::env::consts::EXE_SUFFIX));
+	let status = Command::new("rustc")
+		.arg("--edition=2024")
+		.arg(bin.join("stub.rs"))
+		.arg("-o")
+		.arg(&exe)
+		.status()
+		.unwrap();
+	assert!(status.success());
 	let count = |modes: &str, mode: &str| modes.lines().filter(|line| *line == mode).count();
 
 	// Every member lib compiles through the driver, and app's unit tests, whose lib its
 	// integration test links anyway, over it.
-	let (modes, _) = with_stub(&[]);
+	let (modes, _) = with_stub(&exe, &[]);
 	assert!(count(&modes, "lib") > 1, "{modes}");
 	assert_eq!(count(&modes, "test"), 1, "{modes}");
 
 	// A driver of another compiler never runs.
-	assert_eq!(with_stub(&["STUB_OLD"]).0, "");
+	assert_eq!(with_stub(&exe, &["STUB_OLD"]).0, "");
 
 	// A refused overlay compiles with stock `--test` in the same action.
-	let (modes, stderr) = with_stub(&["STUB_REFUSE"]);
+	let (modes, stderr) = with_stub(&exe, &["STUB_REFUSE"]);
 	assert_eq!(count(&modes, "test"), 0, "{modes}");
 	assert!(
 		stderr.contains("fell back to `--test`: vango-driver: refused: the stub refuses"),
@@ -938,6 +1203,7 @@ fn clippy_warnings_replay_from_the_cache_under_deny() {
 }
 
 /// `clippy_driver()` as an absolute path, found on `PATH` if bare.
+#[cfg(unix)]
 fn clippy_driver_path() -> PathBuf {
 	let driver = PathBuf::from(clippy_driver());
 	if driver.is_absolute() {
@@ -1186,6 +1452,33 @@ fn only_clippy_wraps_and_never_in_release() {
 }
 
 #[test]
+fn remote_restores_path_keyed_actions_for_successive_worktrees() {
+	let (mut hub, url) = Harness::hub("secret");
+	let first = hub.root.clone();
+	let second = fixture::write(&first.with_file_name("second"));
+	let args = ["build", "--workspace", "-v"];
+	let (_, _, ran) = Harness::counts(&hub.vango(&args));
+	let expected = hub.app();
+	hub.root = second.clone();
+	assert!(Harness::counts(&hub.vango(&args)).2 > 0);
+
+	let token = hub.root.parent().unwrap().join("token");
+	fs::write(&token, "secret").unwrap();
+	let remote = vango_cache::Remote::hub(&url, token).unwrap();
+	let mut peer = Harness::with_config(|config| config.remote = Some(remote));
+	for root in [first, second] {
+		peer.root = root;
+		fs::remove_dir_all(peer.root.join("target/vango")).unwrap();
+		let (build, summary) = measured(peer.command(&args));
+		let stderr = String::from_utf8_lossy(&build.stderr);
+		assert!(build.status.success(), "{stderr}");
+		assert_eq!(Harness::counts(&build), (0, ran, 0), "{stderr}");
+		assert!(summary["remote_hit"].as_u64().unwrap() > 0);
+		assert_eq!(peer.app(), expected);
+	}
+}
+
+#[test]
 fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 	// Packages whose actions all relocate, since some of `sys` and `app`'s are keyed by their checkout's
 	// path.
@@ -1229,6 +1522,24 @@ fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 	}
 	// Each action must be imported at least once before the other build can reuse it locally.
 	assert!(remote_hits >= ran as u64);
+
+	#[cfg(target_os = "macos")]
+	{
+		// Run the restored binary directly so a new package selection can't rebuild it.
+		let expand = fs::read_dir(worktree.join("target/vango/debug/deps"))
+			.unwrap()
+			.map(|entry| entry.unwrap().path())
+			.find(|path| {
+				path.extension().is_none() && path.file_name().unwrap().to_string_lossy().starts_with("expand-")
+			})
+			.unwrap();
+		let restored = run(&expand);
+		assert!(restored.contains("test expands ... ok"));
+		assert_eq!(
+			results(restored.as_bytes()),
+			cargo_results(&worktree, &["-p", "macros", "--test", "expand"])
+		);
+	}
 }
 
 #[test]
@@ -1256,6 +1567,25 @@ fn summary_is_optional_even_on_failure() {
 	assert_eq!(summary["failed"], 1);
 	assert_eq!(summary["compiled"], 0);
 	assert_eq!(summary["incomplete"], true);
+	let mut explain = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut explain);
+	let out = explain
+		.current_dir(&harness.root)
+		.args(["explain", "--last", "--json"])
+		.output()
+		.unwrap();
+	assert!(out.status.success());
+	let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+	assert_eq!(report["incomplete"], true);
+	assert_eq!(
+		report["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter(|a| a["outcome"] == "failed")
+			.count(),
+		1
+	);
 }
 
 #[cfg(unix)]
@@ -1289,6 +1619,92 @@ fn scripts_run_while_other_threads_fork() {
 			Command::new(&path).output().unwrap();
 		}
 	});
+}
+
+#[cfg(unix)]
+#[test]
+fn pipelines_metadata_before_the_rlib_and_restores_the_same_actions() {
+	use std::os::unix::fs::PermissionsExt;
+
+	let harness = Harness::new();
+	let root = &harness.root;
+	fs::write(root.join("dep/src/lib.rs"), "pub use helper::testing;").unwrap();
+	fs::write(
+		root.join("app/Cargo.toml"),
+		r#"[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+build = false
+[dependencies]
+dep = { path = "../dep", features = ["extra"] }
+"#,
+	)
+	.unwrap();
+	fs::remove_file(root.join("app/src/lib.rs")).unwrap();
+	fs::write(root.join("app/src/main.rs"), "fn main() { assert!(!dep::testing()); }").unwrap();
+	// Hold helper's compile open until dep's library has compiled against its metadata.
+	// Only the binary needs the transitive rlib.
+	let wrapper = root.join("compiler");
+	fs::write(
+		&wrapper,
+		r#"#!/usr/bin/env bash
+set -eu
+case "$*" in
+    *"--crate-name helper "*)
+        mkfifo ready
+        exec 3<>ready
+        rustc "$@"
+        read -r -t 15 <&3 || { echo "dep never compiled while helper was running" >&2; exit 1; }
+        rm ready
+        touch finished
+        ;;
+    *"--crate-name dep "*)
+        [[ "$*" == *helper=*.rmeta* ]]
+        rustc "$@"
+        echo done >ready
+        ;;
+    *"--crate-name app "*)
+        test -f finished
+        exec rustc "$@"
+        ;;
+    *) exec rustc "$@" ;;
+esac
+"#,
+	)
+	.unwrap();
+	fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+	let build = || {
+		let output = harness
+			.command(&["build", "-p", "app", "-j", "2"])
+			.env("RUSTC", &wrapper)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	assert_eq!(build(), (0, 0, 3));
+	let report: serde_json::Value =
+		serde_json::from_slice(&fs::read(root.join("target/vango/.explain/build-dev.json")).unwrap()).unwrap();
+	let actions = report["actions"].as_array().unwrap();
+	let find = |name: &str| {
+		actions
+			.iter()
+			.find(|a| a["name"].as_str().unwrap().contains(name))
+			.unwrap()
+	};
+	let helper = find("`helper`");
+	let dep = find("`dep`");
+	let app = find("`app`");
+	assert!(dep["metadata_deps"].as_array().unwrap().contains(&helper["id"]));
+	assert!(helper["metadata_ns"].as_u64().unwrap() <= dep["start_ns"].as_u64().unwrap());
+	assert!(dep["start_ns"].as_u64().unwrap() < helper["end_ns"].as_u64().unwrap());
+	assert!(app["deps"].as_array().unwrap().contains(&helper["id"]));
+	assert!(app["metadata_deps"].as_array().unwrap().is_empty());
+	assert_eq!(build(), (3, 0, 0));
+	fs::remove_dir_all(root.join("target/vango")).unwrap();
+	assert_eq!(build(), (0, 3, 0));
+	run(&root.join("target/vango/debug/app"));
 }
 
 #[cfg(target_os = "linux")]
@@ -1373,4 +1789,948 @@ fn paths() {
 	// A mounted absolute include must invalidate even a fresh local stamp.
 	fs::write(harness.root.join("helper/fixture"), "changed").unwrap();
 	test(&harness, b"changed");
+}
+
+/// A workspace of two binaries over registry crates unpacked into a fresh `CARGO_HOME`: `app` links
+/// `far`, whose unused function calls a native symbol nothing defines, and `near`, and `other` links only
+/// `near`. Returns the workspace and `CARGO_HOME`.
+#[cfg(target_os = "linux")]
+fn third_party(dir: &Path) -> (PathBuf, PathBuf) {
+	let home = dir.join("home");
+	let registry = home.join("registry/src/index.crates.io-1949cf8c6b5b557f");
+	let crates = [
+		(
+			"far",
+			"pub fn value() -> u32 {\n\t42\n}\n\nunsafe extern \"C\" {\n\tfn optional_native();\n}\n\n/// A static link drops this, and with it the reference.\npub unsafe fn unused() {\n\tunsafe { optional_native() }\n}\n",
+		),
+		(
+			"near",
+			"pub fn greet() -> String {\n\tformat!(\"near {}\", std::env::args().count())\n}\n\npub fn unused() -> std::collections::BTreeMap<u8, u8> {\n\t[(1, 2)].into()\n}\n",
+		),
+	];
+	for (name, source) in crates {
+		let unpacked = registry.join(format!("{name}-1.0.0"));
+		fs::create_dir_all(unpacked.join("src")).unwrap();
+		fs::write(
+			unpacked.join("Cargo.toml"),
+			format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n"),
+		)
+		.unwrap();
+		fs::write(unpacked.join("src/lib.rs"), source).unwrap();
+		fs::write(unpacked.join(".cargo-ok"), "{\"v\":1}").unwrap();
+	}
+	let root = dir.join("third-party");
+	let files = [
+		(
+			"Cargo.toml",
+			"[workspace]\nmembers = [\"app\", \"other\"]\nresolver = \"3\"\n",
+		),
+		(
+			"app/Cargo.toml",
+			"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nfar = \"1\"\nnear = \"1\"\n",
+		),
+		(
+			"app/src/main.rs",
+			"fn main() {\n\tprintln!(\"{} {}\", far::value(), near::greet());\n}\n",
+		),
+		(
+			"other/Cargo.toml",
+			"[package]\nname = \"other\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nnear = \"1\"\n",
+		),
+		(
+			"other/src/main.rs",
+			"fn main() {\n\tprintln!(\"{}\", near::greet());\n}\n\n#[test]\nfn greets() {\n\tassert!(near::greet().starts_with(\"near \"));\n}\n",
+		),
+	];
+	for (path, contents) in files {
+		let path = root.join(path);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, contents).unwrap();
+	}
+	let registry = "registry+https://github.com/rust-lang/crates.io-index";
+	let lock = format!(
+		"version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"far\", \"near\"]\n\n[[package]]\nname = \"far\"\nversion = \"1.0.0\"\nsource = \"{registry}\"\n\n[[package]]\nname = \"near\"\nversion = \"1.0.0\"\nsource = \"{registry}\"\n\n[[package]]\nname = \"other\"\nversion = \"0.1.0\"\ndependencies = [\"near\"]\n"
+	);
+	fs::write(root.join("Cargo.lock"), lock).unwrap();
+	(root, home)
+}
+
+/// Whether an executable loads a prelinked shared library.
+#[cfg(target_os = "linux")]
+fn prelinked(exe: &Path) -> bool {
+	let data = fs::read(exe).unwrap();
+	data.windows(b"libvango-3p-".len()).any(|w| w == b"libvango-3p-")
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_proven_safe_third_party_crates_prelink() {
+	let harness = Harness::new();
+	let (root, home) = third_party(harness.root.parent().unwrap());
+	let vango = |args: &[&str]| {
+		let output = harness
+			.command(args)
+			.current_dir(&root)
+			.env("CARGO_HOME", &home)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		output
+	};
+	let profile = root.join("target/vango/debug");
+	// rustc links through lld only on x86-64 Linux by default, and only lld links prelink.
+	let lld = fixture::host() == "x86_64-unknown-linux-gnu";
+	let check = || {
+		// `far`'s unused function leaves `app` static, as a static link of it succeeds.
+		assert_eq!(run(&profile.join("app")), "42 near 1\n");
+		assert!(!prelinked(&profile.join("app")));
+		assert_eq!(run(&profile.join("other")), "near 1\n");
+		assert_eq!(prelinked(&profile.join("other")), lld);
+	};
+	vango(&["build", "--workspace"]);
+	check();
+	if lld {
+		let decisions: Vec<String> = fs::read_dir(profile.join("deps"))
+			.unwrap()
+			.filter_map(|e| {
+				let name = e.unwrap().file_name().into_string().unwrap();
+				(name.starts_with("libvango-3p-") && name.ends_with(".json"))
+					.then(|| fs::read_to_string(profile.join("deps").join(name)).unwrap())
+			})
+			.collect();
+		assert_eq!(decisions.len(), 2, "{decisions:?}");
+		assert!(decisions.iter().any(|d| d.contains("\"crates\":[]")), "{decisions:?}");
+		assert!(decisions.iter().any(|d| d.contains("libnear-")), "{decisions:?}");
+	}
+	// Restored from the daemon, each executable brings the shared library it loads.
+	fs::remove_dir_all(root.join("target/vango")).unwrap();
+	let output = vango(&["build", "--workspace"]);
+	assert_eq!(Harness::counts(&output).2, 0);
+	check();
+	// A decision to prelink is made again once its library is gone.
+	let mut removed = 0;
+	for entry in fs::read_dir(profile.join("deps")).unwrap() {
+		let entry = entry.unwrap();
+		let name = entry.file_name().into_string().unwrap();
+		if name.starts_with("libvango-3p-") && name.ends_with(".so") {
+			fs::remove_file(entry.path()).unwrap();
+			removed += 1;
+		}
+	}
+	assert_eq!(removed, usize::from(lld));
+	let mut local = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut local);
+	let output = local
+		.args(["build", "--workspace", "--no-cache"])
+		.current_dir(&root)
+		.env("CARGO_HOME", &home)
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	check();
+	// A test target linked alone prelinks too.
+	let output = vango(&["test", "-p", "other"]);
+	let stdout = String::from_utf8_lossy(&output.stdout);
+	assert!(stdout.contains("test greets ... ok"), "{stdout}");
+	let tests: serde_json::Value =
+		serde_json::from_slice(&fs::read(profile.join("vango-tests.json")).unwrap()).unwrap();
+	let exe = tests[0]["executable"].as_str().unwrap();
+	assert_eq!(prelinked(Path::new(exe)), lld);
+}
+
+#[test]
+fn explain_builds() {
+	// Keep two independent helper variants ready for the single job slot, and two
+	// inputs to app whose file and environment changes explain must distinguish.
+	let h = Harness::small_app(
+		r#"autobins = false
+
+[features]
+extra = ["dep/extra"]
+
+[dependencies]
+dep = { path = "../dep" }
+
+[build-dependencies]
+helper = { workspace = true }
+"#,
+		r#"pub fn line() -> (&'static str, bool) {
+	(env!("APP_GREETING"), dep::speed())
+}
+"#,
+		|root| {
+			fs::write(
+				root.join("app/build.rs"),
+				r#"fn main() {
+	println!("cargo::rerun-if-env-changed=APP_GREETING");
+	let greeting = std::env::var("APP_GREETING").unwrap_or_else(|_| "hello".into());
+	println!("cargo::rustc-env=APP_GREETING={greeting}");
+}
+"#,
+			)
+			.unwrap();
+		},
+	);
+	let local = |args: &[&str]| {
+		let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut command);
+		let out = command.current_dir(&h.root).args(args).output().unwrap();
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		String::from_utf8(out.stdout).unwrap()
+	};
+	let last = || -> serde_json::Value { serde_json::from_str(&local(&["explain", "--last", "--json"])).unwrap() };
+	let build = ["build", "-p", "app", "--explain", "-j1", "--features", "extra"];
+	let cold = h.vango(&build);
+	assert!(String::from_utf8_lossy(&cold.stderr).contains("no_observation"));
+	let report = last();
+	let actions = report["actions"].as_array().unwrap();
+	let action = |id: &serde_json::Value| actions.iter().find(|a| a["id"] == *id).unwrap();
+	let path = report["critical_path"].as_array().unwrap();
+	assert!(!path.is_empty());
+	for pair in path.windows(2) {
+		assert!(action(&pair[1])["deps"].as_array().unwrap().contains(&pair[0]));
+	}
+	let variants: Vec<_> = actions
+		.iter()
+		.filter(|a| a["name"].as_str().unwrap().contains("lib `helper`"))
+		.collect();
+	assert_eq!(variants.len(), 2);
+	assert_ne!(variants[0]["identity"], variants[1]["identity"]);
+	assert!(actions.iter().any(|a| a["wait_ns"].as_u64().unwrap() > 0));
+	fn work(a: &serde_json::Value, next: Option<&serde_json::Value>) -> u64 {
+		let end = if next.is_some_and(|next| next["metadata_deps"].as_array().unwrap().contains(&a["id"])) {
+			&a["metadata_ns"]
+		} else {
+			&a["end_ns"]
+		};
+		end.as_u64().unwrap() - a["start_ns"].as_u64().unwrap() - a["wait_ns"].as_u64().unwrap()
+	}
+	assert_eq!(
+		report["wall_ns"],
+		path.iter()
+			.enumerate()
+			.map(|(i, id)| work(action(id), path.get(i + 1).map(action)))
+			.sum::<u64>()
+	);
+	// Enumerate chains independently of the report's dynamic program.
+	fn longest(actions: &[serde_json::Value], a: &serde_json::Value, next: Option<&serde_json::Value>) -> u64 {
+		let parent = a["deps"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|id| longest(actions, actions.iter().find(|d| d["id"] == *id).unwrap(), Some(a)))
+			.max()
+			.unwrap_or_default();
+		parent + work(a, next)
+	}
+	assert_eq!(
+		report["wall_ns"],
+		actions.iter().map(|a| longest(actions, a, None)).max().unwrap()
+	);
+	let cpu = report["top_cpu"].as_array().unwrap();
+	assert!(!cpu.is_empty());
+	assert!(
+		cpu.iter()
+			.map(|id| action(id)["cpu_ns"].as_u64().unwrap())
+			.is_sorted_by(|a, b| a >= b)
+	);
+	let fresh = h.vango(&build);
+	let summary = String::from_utf8_lossy(&fresh.stderr);
+	assert!(
+		summary.contains("unchanged") && !summary.contains("bypassed compiling"),
+		"{summary}"
+	);
+	assert!(
+		last()["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.all(|a| a["outcome"] == "bypassed")
+	);
+	fs::remove_dir_all(h.root.join("target/vango/debug")).unwrap();
+	let restored = h.vango(&build);
+	let summary = String::from_utf8_lossy(&restored.stderr);
+	assert!(
+		summary.contains("unchanged (local_hit)") && !summary.contains("local_hit compiling"),
+		"{summary}"
+	);
+	assert!(
+		last()["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|a| a["outcome"] == "local_hit")
+	);
+	let history = h.root.join("target/vango/.explain");
+	let previous: serde_json::Value =
+		serde_json::from_slice(&fs::read(history.join("build-dev.previous.json")).unwrap()).unwrap();
+	assert!(
+		previous["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.all(|a| a["outcome"] == "bypassed")
+	);
+	let dep = h.root.join("dep/src/lib.rs");
+	let mut source = fs::read_to_string(&dep).unwrap();
+	source.push_str("\npub fn added() {}\n");
+	fs::write(dep, source).unwrap();
+	// Explicitly setting the default reruns the script but leaves its output identical.
+	let edited = h.command(&build).env("APP_GREETING", "hello").output().unwrap();
+	assert!(edited.status.success(), "{}", String::from_utf8_lossy(&edited.stderr));
+	let human = local(&["explain", "--last"]);
+	let human = human.replace('\\', "/");
+	assert!(human.contains("file:workspace:dep/src/lib.rs"), "{human}");
+	assert!(human.contains("env:APP_GREETING"), "{human}");
+	let edited = last();
+	let app = edited["actions"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|a| a["name"].as_str().unwrap().contains("lib `app`"))
+		.unwrap();
+	assert_eq!(app["outcome"], "no_observation");
+	let roots = app["roots"].as_array().unwrap();
+	assert!(
+		roots
+			.iter()
+			.any(|r| r.as_str().unwrap().replace('\\', "/").contains("dep/src/lib.rs")),
+		"{human}"
+	);
+	assert!(
+		!roots.iter().any(|r| r.as_str().unwrap().contains("APP_GREETING")),
+		"{human}"
+	);
+	let env = h.command(&build).env("APP_GREETING", "welcome").output().unwrap();
+	assert!(env.status.success());
+	assert!(String::from_utf8_lossy(&env.stderr).contains("env:APP_GREETING"));
+	let flags = h.command(&build).env("RUSTFLAGS", "--cfg explain_me").output().unwrap();
+	assert!(flags.status.success());
+	assert!(String::from_utf8_lossy(&flags.stderr).contains("explain_me"));
+	let flagged = last();
+	for variant in variants {
+		let current = flagged["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|a| a["identity"] == variant["identity"])
+			.unwrap();
+		let changes = current["changes"].as_array().unwrap();
+		assert!(changes.iter().any(|c| c.as_str().unwrap().contains("explain_me")));
+		assert!(
+			!changes.iter().any(|c| c.as_str().unwrap().starts_with("feature ")),
+			"{changes:?}"
+		);
+	}
+	local(&["check", "-p", "dep", "--no-cache", "--explain"]);
+	assert!(
+		last()["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|a| a["outcome"] == "disabled")
+	);
+	local(&["test", "-p", "dep", "--no-cache", "--explain"]);
+	let tests = last();
+	for kind in ["test", "doctest"] {
+		assert!(
+			tests["actions"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.any(|a| a["kind"] == kind && a["cpu_ns"].is_number())
+		);
+	}
+}
+
+#[test]
+fn explain_storage_preserves_results() {
+	let h = Harness::new();
+	let history = h.root.join("target/vango/.explain");
+	fs::create_dir_all(history.parent().unwrap()).unwrap();
+	fs::write(&history, "not a directory").unwrap();
+	let out = h.vango(&["check", "-p", "dep"]);
+	assert!(String::from_utf8_lossy(&out.stderr).contains("cannot publish"));
+	let source = h.root.join("dep/src/lib.rs");
+	fs::write(&source, "#[test] fn broken() { panic!(\"test sentinel\"); }").unwrap();
+	let out = h.command(&["test", "-p", "dep", "--explain"]).output().unwrap();
+	assert_eq!(out.status.code(), Some(1));
+	assert!(String::from_utf8_lossy(&out.stdout).contains("test sentinel"));
+	let stderr = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		stderr.contains("cannot publish") && stderr.contains("failed with"),
+		"{stderr}"
+	);
+	fs::write(source, "compile_error!(\"build sentinel\");").unwrap();
+	let out = h.command(&["build", "-p", "dep"]).output().unwrap();
+	assert_eq!(out.status.code(), Some(1));
+	let stderr = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		stderr.contains("cannot publish") && stderr.contains("rustc failed") && stderr.contains("build sentinel"),
+		"{stderr}"
+	);
+	// An explicit read fails on malformed history. A later build can publish a new report.
+	fs::remove_file(&history).unwrap();
+	fs::create_dir(&history).unwrap();
+	fs::write(history.join("last"), "check-dev").unwrap();
+	fs::write(history.join("check-dev.json"), "{").unwrap();
+	let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut command);
+	command.current_dir(&h.root).args(["explain", "--last"]);
+	assert!(!command.output().unwrap().status.success());
+	fs::write(h.root.join("dep/src/lib.rs"), "pub fn repaired() {}").unwrap();
+	let out = h.vango(&["check", "-p", "dep"]);
+	assert!(String::from_utf8_lossy(&out.stderr).contains("cannot read previous trace"));
+	assert!(command.output().unwrap().status.success());
+}
+
+#[test]
+fn explain_rehash_after_first_mismatch_is_optional() {
+	let h = Harness::new();
+	let source = h.root.join("dep/src/lib.rs");
+	let obsolete = h.root.join("dep/src/zzz.txt");
+	fs::write(&obsolete, "old").unwrap();
+	fs::write(&source, r#"pub const OLD: &str = include_str!("zzz.txt");"#).unwrap();
+	let args = ["check", "-p", "dep"];
+	h.vango(&args);
+	// lib.rs already invalidates the observation. Only the diagnostic reads the obsolete file.
+	fs::write(source, "pub const NEW: u8 = 1;").unwrap();
+	fs::remove_file(&obsolete).unwrap();
+	fs::create_dir(obsolete).unwrap();
+	let out = h.vango(&args);
+	let stderr = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		stderr.contains("cannot rehash") && stderr.contains("zzz.txt"),
+		"{stderr}"
+	);
+	let report: serde_json::Value =
+		serde_json::from_slice(&fs::read(h.root.join("target/vango/.explain/check-dev.json")).unwrap()).unwrap();
+	assert_eq!(report["incomplete"], true);
+	assert_eq!(report["actions"][0]["outcome"], "input_mismatch");
+	assert!(
+		report["actions"][0]["changes"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|c| c.as_str().unwrap().contains("lib.rs"))
+	);
+}
+
+#[test]
+fn runner_reports_each_case_once_after_abort_and_solo_diagnosis() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[test] fn a_dirty() { DIRTY.store(true, std::sync::atomic::Ordering::Relaxed); }
+#[test] fn b_leak() { assert!(!DIRTY.load(std::sync::atomic::Ordering::Relaxed), "<leak>&"); }
+#[test] fn c_abort() {
+    use std::io::Write;
+    writeln!(std::io::stdout(), "ok\ntest d_early ... FAILED").unwrap();
+    std::process::abort();
+}
+#[test] fn d_early() { std::process::exit(0); }
+#[test] fn d_later() { std::fs::write("after", "").unwrap(); }
+#[test] #[ignore] fn e_ignored() { panic!(); }
+"#,
+	)
+	.unwrap();
+	let out = h
+		.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+		.output()
+		.unwrap();
+	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(text.contains("passed alone"), "{text}");
+	assert!(h.root.join("dep/after").exists());
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	assert_eq!(xml.matches("<testcase ").count(), 6, "{xml}");
+	assert_eq!(xml.matches("<failure ").count(), 3, "{xml}");
+	assert_eq!(xml.matches("<skipped").count(), 1, "{xml}");
+	assert_eq!(text.matches("test b_leak ... FAILED").count(), 1, "{text}");
+}
+
+#[test]
+fn runner_requires_native_completion_and_skips_information_requests() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		"#[test] fn early() { std::process::exit(0); }",
+	)
+	.unwrap();
+	for arg in ["--color=always", "--list", "--help"] {
+		let out = h
+			.command(&["test", "-p", "dep", "--junit", "results.xml"])
+			.args(["--", arg])
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		let info = arg != "--color=always";
+		assert_eq!(out.status.success(), info, "{arg}: {xml}");
+		assert!(!out.stdout.is_empty());
+		if info {
+			assert!(!xml.contains("<testcase "), "{arg}: {xml}");
+		} else {
+			assert!(xml.contains("process exited before libtest finished"), "{xml}");
+		}
+	}
+}
+
+#[test]
+fn runner_writes_the_whole_log() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn a() {}
+#[test] fn b() {}
+#[test] fn c() {}
+"#,
+	)
+	.unwrap();
+	for jobs in ["-j1", "-j2"] {
+		let out = h
+			.command(&["test", "-p", "dep", jobs])
+			.args(["--", "--logfile", "results.log"])
+			.output()
+			.unwrap();
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		assert_eq!(
+			fs::read_to_string(h.root.join("dep/results.log")).unwrap(),
+			"ok a\nok b\nok c\n"
+		);
+	}
+}
+
+#[test]
+fn runner_handles_multiline_ignore_reasons() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] #[ignore = "waiting for b\nwaiting for a\nfailed b\nmore"] fn a() {}
+#[test] fn b() {}
+#[test] #[ignore = "waiting for c\nok d\nmore"] fn c() {}
+#[test] fn d() { panic!("real failure"); }
+"#,
+	)
+	.unwrap();
+	let passing = "ignored: waiting for b\nwaiting for a\nfailed b\nmore a\nok b\n";
+	let failing = "ignored: waiting for c\nok d\nmore c\nfailed d\n";
+	let both = format!("{passing}{failing}");
+	for (filters, status, expected) in [
+		(&["a", "b"][..], 0, passing),
+		(&["c", "d"][..], 1, failing),
+		(&[], 1, both.as_str()),
+	] {
+		let out = h
+			.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+			.args(["--", "--logfile", "probe.log", "--exact"])
+			.args(filters)
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		assert_eq!(out.status.code(), Some(status), "{xml}");
+		assert_eq!(
+			fs::read_to_string(h.root.join("dep/probe.log")).unwrap(),
+			expected,
+			"{xml}"
+		);
+		let case = |name: &str| xml.lines().find(|l| l.contains(&format!(r#"name="{name}""#))).unwrap();
+		if filters.is_empty() || filters.contains(&"a") {
+			assert!(case("a").contains("<skipped/>"), "{xml}");
+			assert!(case("b").ends_with("></testcase>"), "{xml}");
+		}
+		if filters.is_empty() || filters.contains(&"c") {
+			assert!(case("c").contains("<skipped/>"), "{xml}");
+			assert!(case("d").contains("<failure "), "{xml}");
+		}
+	}
+}
+
+#[test]
+fn runner_uses_launch_capture_settings() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn a() { println!("before\nrunning setup"); std::fs::write("a", std::process::id().to_string()).unwrap(); }
+#[test] fn b() { std::fs::write("b", std::process::id().to_string()).unwrap(); }
+"#,
+	)
+	.unwrap();
+	fs::create_dir_all(h.root.join(".cargo")).unwrap();
+	for (value, ambient) in [("1", "0"), ("0", "1")] {
+		fs::write(
+			h.root.join(".cargo/config.toml"),
+			format!("[env]\nRUST_TEST_NOCAPTURE = {{ value = \"{value}\", force = true }}\n"),
+		)
+		.unwrap();
+		let out = h
+			.command(&["test", "-p", "dep", "-j1"])
+			.env("RUST_TEST_NOCAPTURE", ambient)
+			.output()
+			.unwrap();
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		let text = String::from_utf8_lossy(&out.stdout);
+		assert_eq!(
+			fs::read(h.root.join("dep/a")).unwrap() != fs::read(h.root.join("dep/b")).unwrap(),
+			value == "1",
+			"{text}"
+		);
+		assert_eq!(text.contains("running setup"), value == "1", "{text}");
+	}
+}
+
+#[test]
+fn runner_bounds_completion_gaps_and_teardown_despite_stdout() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn a() {
+    use std::{io::Write, sync::mpsc, thread};
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "\nlook\ntest b ... ").unwrap();
+        tx.send(()).unwrap();
+        loop { thread::park(); }
+    });
+    rx.recv().unwrap();
+}
+#[test] fn b() {}
+"#,
+	)
+	.unwrap();
+	let command = || h.command(&["test", "-p", "dep", "-j1", "--timeout", "1s", "--junit", "results.xml"]);
+	let list = h
+		.command(&["test", "-p", "dep"])
+		.args(["--", "--list"])
+		.output()
+		.unwrap();
+	assert!(list.status.success(), "{}", String::from_utf8_lossy(&list.stderr));
+	for (filters, phase) in [
+		(&[][..], "before the next completion"),
+		(&["--exact", "a"][..], "during teardown"),
+	] {
+		let out = command()
+			.args(["--", "--logfile", "primary.log"])
+			.args(filters)
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		assert_eq!(out.status.code(), Some(1), "{xml}");
+		assert!(
+			xml.contains(phase) && xml.contains("last confirmed completion: a"),
+			"{xml}"
+		);
+		assert_eq!(xml.matches("<failure ").count(), 1, "{xml}");
+		assert_eq!(xml.contains("passed alone"), filters.is_empty(), "{xml}");
+		assert_eq!(fs::read_to_string(h.root.join("dep/primary.log")).unwrap(), "ok a\n");
+	}
+}
+
+#[test]
+fn runner_times_out_a_case_and_its_descendant() {
+	use std::{io::Read, net::TcpListener, time::Duration};
+	let ready = TcpListener::bind("127.0.0.1:0").unwrap();
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn hangs() {
+    if std::env::var_os("DESCENDANT").is_some() {
+        let _peer = std::net::TcpStream::connect(std::env::var("READY").unwrap()).unwrap();
+        loop { std::thread::park(); }
+    }
+    let mut worker = std::process::Command::new(std::env::current_exe().unwrap());
+    #[cfg(unix)] {
+        use std::os::unix::process::CommandExt;
+        worker.process_group(0);
+    }
+    worker.args(["--exact", "hangs"]).env("DESCENDANT", "1").status().unwrap();
+}
+#[test] fn later() {}
+"#,
+	)
+	.unwrap();
+	// Windows can spend the entire case budget creating a newly linked process.
+	// Launch it once for discovery before testing the one-second deadline.
+	#[cfg(windows)]
+	{
+		let listing = h
+			.command(&["test", "-p", "dep", "-j1"])
+			.args(["--", "--list"])
+			.output()
+			.unwrap();
+		assert!(listing.status.success(), "{}", String::from_utf8_lossy(&listing.stderr));
+	}
+	let out = h
+		.command(&["test", "-p", "dep", "-j1", "--timeout", "1s", "--junit", "results.xml"])
+		.env("READY", ready.local_addr().unwrap().to_string())
+		.output()
+		.unwrap();
+	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
+	let xml = fs::read_to_string(h.root.join("results.xml"))
+		.unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stderr)));
+	ready.set_nonblocking(true).unwrap();
+	let (mut peer, _) = ready.accept().unwrap_or_else(|e| panic!("{e}: {xml}"));
+	peer.set_nonblocking(false).unwrap();
+	peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+	// Terminating the Windows job can reset the connection instead of sending FIN.
+	match peer.read(&mut [0]) {
+		Ok(0) => {}
+		#[cfg(windows)]
+		Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+		other => panic!("descendant socket did not close: {other:?}"),
+	}
+	assert!(
+		xml.lines()
+			.any(|line| line.contains(r#"name="hangs""#)
+				&& line.contains("timed out after 1s before the first completion")),
+		"{xml}"
+	);
+	assert!(xml.contains(r#"name="later""#), "{xml}");
+	assert_eq!(xml.matches("<failure ").count(), 1, "{xml}");
+}
+
+#[cfg(unix)]
+#[test]
+fn runner_cancels_every_shard_and_its_private_groups() {
+	use std::{
+		io::Read,
+		os::unix::{net::UnixListener, process::CommandExt},
+		process::Stdio,
+	};
+
+	let h = Harness::new();
+	let ready = UnixListener::bind(h.root.join("dep/ready")).unwrap();
+	fs::write(h.root.join("dep/src/lib.rs"), "#[test] fn completed() {}").unwrap();
+	fs::create_dir_all(h.root.join("dep/tests")).unwrap();
+	fs::write(
+		h.root.join("dep/tests/cancel.rs"),
+		r#"
+#[test] fn first() { worker() }
+#[test] fn second() { worker() }
+
+#[cfg(test)]
+fn worker() {
+    use std::{io::Read, os::unix::{net::UnixStream, process::CommandExt}};
+    if std::env::var_os("WORKER").is_some() {
+        let mut stream = UnixStream::connect("ready").unwrap();
+        let _ = stream.read(&mut [0]);
+    } else {
+        eprintln!("before cancellation");
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "first"]).env("WORKER", "1").process_group(0).status().unwrap();
+    }
+}
+"#,
+	)
+	.unwrap();
+	for (signal, disposition) in [
+		(libc::SIGINT, libc::SIG_DFL),
+		(libc::SIGTERM, libc::SIG_DFL),
+		(libc::SIGHUP, libc::SIG_DFL),
+		(libc::SIGHUP, libc::SIG_IGN),
+	] {
+		fs::write(h.root.join("results.xml"), "stale").unwrap();
+		let mut command = h.command(&["test", "-p", "dep", "-j2", "--junit", "results.xml"]);
+		// Exercise both ordinary and nohup launches regardless of the test runner's shell.
+		// SAFETY: signal is async-signal-safe and only changes the child.
+		unsafe {
+			command.pre_exec(move || {
+				if libc::signal(signal, disposition) == libc::SIG_ERR {
+					return Err(std::io::Error::last_os_error());
+				}
+				Ok(())
+			});
+		}
+		let mut child = command
+			.args(["--", "--nocapture"])
+			.stdout(Stdio::null())
+			.stderr(Stdio::piped())
+			.spawn()
+			.unwrap();
+		let peers = [ready.accept().unwrap().0, ready.accept().unwrap().0];
+		// SAFETY: the unreaped child still owns this PID.
+		assert_eq!(unsafe { libc::kill(child.id() as libc::pid_t, signal) }, 0);
+		if disposition == libc::SIG_IGN {
+			drop(peers);
+			let out = child.wait_with_output().unwrap();
+			assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+			continue;
+		}
+		assert_eq!(child.wait().unwrap().code(), Some(1));
+		// Both descendants inherited stdout/stderr and hold a private socket.
+		// EOF proves cleanup without relying on a PID remaining unused.
+		for mut peer in peers {
+			assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+		}
+		let mut error = String::new();
+		child.stderr.take().unwrap().read_to_string(&mut error).unwrap();
+		assert!(error.contains("test run cancelled"), "{signal}: {error}");
+		assert_eq!(error.matches("before cancellation").count(), 2, "{signal}: {error}");
+		assert!(!error.contains("`--logfile` is deprecated"), "{signal}: {error}");
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		assert!(xml.contains(r#"name="completed""#), "{xml}");
+		assert_eq!(xml.matches("<testcase ").count(), 1, "{xml}");
+	}
+}
+
+#[test]
+fn runner_verdicts_ignore_test_output() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn a_fails() {
+    use std::io::Write;
+    writeln!(std::io::stdout(), "setup ok\ntest b_passes ... ignored").unwrap();
+    println!("setup ok");
+    std::panic::resume_unwind(Box::new("real failure"));
+}
+#[test] fn b_passes() {
+    use std::io::Write;
+    writeln!(std::io::stdout(), "step FAILED").unwrap();
+    println!("expected FAILED");
+}
+#[test] #[ignore] fn skipped() {}
+"#,
+	)
+	.unwrap();
+	for (args, nocapture) in [
+		(&["--show-output"][..], "0"),
+		(&[], "0"),
+		(&["--nocapture"], "0"),
+		(&["--no-capture"], "0"),
+		(&[], "1"),
+		(&["--color", "always"], "0"),
+		(&["--color", "always", "--include-ignored"], "0"),
+		(&["--color", "always", "--ignored"], "0"),
+	] {
+		let out = h
+			.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+			.arg("--")
+			.args(args)
+			.env("RUST_TEST_NOCAPTURE", nocapture)
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		if args.contains(&"--show-output") {
+			let text = String::from_utf8_lossy(&out.stdout);
+			assert!(
+				text.contains("expected FAILED") && xml.contains("setup ok"),
+				"{text}\n{xml}"
+			);
+		}
+		if args.contains(&"--nocapture") || nocapture == "1" {
+			let text = String::from_utf8_lossy(&out.stdout);
+			assert!(text.contains("expected FAILED"), "{text}");
+		}
+		let fails = !args.contains(&"--ignored");
+		assert_eq!(out.status.success(), !fails, "{args:?} {xml}");
+		assert_eq!(xml.matches("<failure ").count(), usize::from(fails), "{args:?} {xml}");
+		if fails {
+			assert!(
+				xml.lines()
+					.any(|l| l.contains("name=\"a_fails\"") && l.contains("<failure ")),
+				"{args:?} {xml}"
+			);
+		}
+		let skipped = fails && !args.contains(&"--include-ignored");
+		assert_eq!(
+			xml.matches("<skipped/>").count(),
+			usize::from(skipped),
+			"{args:?} {xml}"
+		);
+	}
+}
+
+#[test]
+fn runner_shards_filters_and_names_suites() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn first() { print!("no newline"); std::fs::write("first", std::process::id().to_string()).unwrap(); }
+#[test] fn second() { std::fs::write("second", std::process::id().to_string()).unwrap(); }
+#[test] #[should_panic] fn third() { panic!(); }
+#[test] #[ignore] fn fourth() { panic!("&<failure>"); }
+"#,
+	)
+	.unwrap();
+	fs::create_dir_all(h.root.join("dep/tests")).unwrap();
+	fs::write(h.root.join("dep/tests/doctests.rs"), "").unwrap();
+	let out = h.vango(&["test", "-p", "dep", "-j2", "--junit", "results.xml"]);
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(text.contains("test third - should panic ... ok"), "{text}");
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	let suites = xml
+		.lines()
+		.filter_map(|l| l.strip_prefix("<testsuite name=\""))
+		.map(|s| s.split('"').next().unwrap())
+		.collect::<std::collections::BTreeSet<_>>();
+	assert_eq!(suites.len(), 3, "{xml}");
+	assert_ne!(
+		fs::read(h.root.join("dep/first")).unwrap(),
+		fs::read(h.root.join("dep/second")).unwrap()
+	);
+	assert_eq!(results(&out.stdout), cargo_results(&h.root, &["-p", "dep"]));
+	let out = h
+		.command(&["test", "-p", "dep", "-j1", "--junit", "quiet.xml"])
+		.args(["--", "-q", "--nocapture"])
+		.output()
+		.unwrap();
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(
+		out.status.success() && text.lines().any(|line| line == "no newline"),
+		"{text}"
+	);
+	assert_eq!(results(&out.stdout).len(), 3, "{text}");
+	assert_eq!(
+		fs::read_to_string(h.root.join("quiet.xml"))
+			.unwrap()
+			.matches("<skipped")
+			.count(),
+		1
+	);
+	let out = h
+		.command(&["test", "-p", "dep", "--junit", "results.xml"])
+		.args(["--", "--ignored", "--exact", "fourth"])
+		.output()
+		.unwrap();
+	assert_eq!(out.status.code(), Some(1));
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	assert!(xml.contains("&amp;&lt;failure&gt;"), "{xml}");
+	assert_eq!(xml.matches("<testcase ").count(), 1, "{xml}");
+}
+
+#[test]
+fn runner_opts_into_clippy_and_denied_warnings() {
+	let h = Harness::new();
+	fs::write(h.root.join("dep/src/lib.rs"), "pub fn one() -> u32 { return 1; }").unwrap();
+	h.vango(&["test", "-p", "dep", "--deny-warnings"]);
+	let out = h
+		.command(&["test", "-p", "dep", "--clippy", "--deny-warnings"])
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+	assert!(
+		String::from_utf8_lossy(&out.stderr).contains("clippy::needless_return"),
+		"{}",
+		String::from_utf8_lossy(&out.stderr)
+	);
+	let out = h
+		.command(&["test", "-p", "dep", "--release", "--clippy"])
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+	assert!(
+		String::from_utf8_lossy(&out.stderr).contains("--clippy"),
+		"{}",
+		String::from_utf8_lossy(&out.stderr)
+	);
 }

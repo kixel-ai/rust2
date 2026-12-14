@@ -16,6 +16,8 @@ impl Scratch {
 		let repo = Repo::new(dir.path());
 		let scratch = Self { dir, repo };
 		scratch.git(&["init", "-q", "-b", "main"]);
+		scratch.git(&["config", "core.autocrlf", "false"]);
+		scratch.git(&["config", "core.symlinks", "true"]);
 		scratch
 	}
 

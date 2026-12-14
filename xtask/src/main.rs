@@ -5,8 +5,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus};
 
+mod bench;
+mod cut;
 mod ffi;
 mod lite;
+mod mise;
 mod moq;
 mod project;
 mod toolchain;
@@ -49,7 +52,18 @@ recipes:
   moq-c [CHECKOUT]          (ffi) build and run its C caller
   moq-c --check-surface     (ffi) run the C caller and check surfaces at the pin
   surface [--check]         (ffi) write or check binding surfaces
+  moq-api TARGET [CHECKOUT] (ffi) stage an API to merge into the native export
+  moq [CHECKOUT]            (ffi) run all native callers
+  moq-cpp, moq-swift, moq-node [CHECKOUT]  run one native binding
+  census [CHECKOUT]         (ffi) write export reports
+  shapes, protocol, corpus, corpus-update, browsers, sanitize, android  run nightly fixtures
+  transcripts DIR           write binding checks relative to the caller
+  macros                    update the C macro list
+  bench, bench-build, bench-run, bench-android, self-profile, caller-size, count  see bench/ffi
 
+bench build|ffi|generation|ts [args...]    run a benchmark suite
+mise --check|--fix: check or regenerate the Windows tools and refresh their lock on --fix
+cut [--dry-run] [SHA]: promote a main commit into release (default origin/main), or print the PR
 standin-web-package [OUT]: package the web facade for npm
 fix (no project): the repository's formatters, then every project's fix";
 
@@ -92,6 +106,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 enum Task<'a> {
 	Help,
 	Fix,
+	Mise(mise::Mode),
+	Cut(cut::Cut),
+	Bench(Vec<OsString>),
 	Check(&'a Project),
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
@@ -121,6 +138,22 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 			Err(Error::msg(format!("`{first}` takes no arguments, given {rest:?}")))
 		}
 	};
+	if first == "bench" {
+		return Ok(Task::Bench(rest));
+	}
+	if first == "mise" {
+		return match rest.as_slice() {
+			[arg] if arg == "--check" => Ok(Task::Mise(mise::Mode::Check)),
+			[arg] if arg == "--fix" => Ok(Task::Mise(mise::Mode::Fix)),
+			_ => Err(Error::msg("usage: just xtask mise --check|--fix".into())),
+		};
+	}
+	if first == "cut" {
+		if matches!(rest.as_slice(), [arg] if arg == "--help" || arg == "-h") {
+			return Ok(Task::Help);
+		}
+		return cut::parse(rest).map(Task::Cut);
+	}
 	if first == "fix" {
 		return none(Task::Fix);
 	}
@@ -193,12 +226,15 @@ fn start() -> Result<()> {
 	let repo = Repo::new(root);
 	match task {
 		Task::Help => Ok(()),
+		Task::Bench(args) => bench::execute(&repo, args),
 		Task::Fix => fix(&repo),
+		Task::Mise(mode) => mise::execute(repo.root(), mode),
+		Task::Cut(cut) => cut.run(&repo),
 		Task::Check(project) => project.check(&repo),
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
 		Task::ProjectFix(project) => project.fix(&repo),
-		Task::Ffi(task) => task.run(&repo),
+		Task::Ffi(task) => task.run(&repo, &invocation),
 		Task::Ts(task) => task.run(&repo),
 		Task::Package(out) => ffi::package(&repo, &out),
 		Task::Lite(args) => lite::lite(&repo, &invocation, &args),
@@ -208,7 +244,7 @@ fn start() -> Result<()> {
 /// The repository's formatters, then every project's fix.
 fn fix(repo: &Repo) -> Result<()> {
 	let root = repo.root();
-	let mut scripts = vec![root.join("nightly/ts/bench.sh")];
+	let mut scripts = Vec::new();
 	for dir in ["sh", "ffi/release"]
 		.map(|dir| root.join(dir))
 		.into_iter()
@@ -226,9 +262,10 @@ fn fix(repo: &Repo) -> Result<()> {
 	run(repo.command(Toolchain::Stable, "taplo")?.arg("format"))?;
 	run(repo
 		.command(Toolchain::Stable, "nixfmt")?
-		.args(["flake.nix", "bench/build/nix.nix"]))?;
+		.args(["flake.nix", "bench/build/nix.nix"])
+		.args(files(&root.join("nix"), "nix")?))?;
 	// Each workspace's manifests, every member's at once.
-	for workspace in [None, Some("nightly")] {
+	for workspace in [None, Some("nightly"), Some("xtask")] {
 		run(repo.cargo(Toolchain::Stable)?.args(["shear", "--fix"]).args(workspace))?;
 		run(repo
 			.cargo(Toolchain::Stable)?
@@ -249,14 +286,19 @@ fn fix(repo: &Repo) -> Result<()> {
 		"-p",
 		"rust2-go",
 		"-p",
+		"rust2-kt",
+		"-p",
+		"rust2-py",
+		"-p",
 		"rust2-swift",
 		"-p",
 		"rust2-pack",
 		"-p",
 		"rust2-step",
-		"-p",
-		"xtask",
 	]))?;
+	run(repo
+		.cargo(Toolchain::Stable)?
+		.args(["fmt", "--manifest-path", "xtask/Cargo.toml"]))?;
 	PROJECTS.iter().try_for_each(|project| project.fix(repo))
 }
 
@@ -294,7 +336,7 @@ fn files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>> {
 pub fn show(command: &Command) -> String {
 	let mut words = Vec::new();
 	for (name, value) in command.get_envs() {
-		if let Some(value) = value.filter(|_| name != "PATH") {
+		if let Some(value) = value.filter(|_| name != "PATH" && name != "RUST2_STABLE_PATH") {
 			words.push(format!("{}={}", name.to_string_lossy(), value.to_string_lossy()));
 		}
 	}

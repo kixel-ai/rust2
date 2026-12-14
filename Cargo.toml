@@ -1,14 +1,14 @@
-# The stable workspace, on rust-toolchain.toml's stable beside this file: every crate that builds
-# without rustc's internals, under one lockfile. The drivers, which link them, are nightly/'s
-# workspace, on its own toolchain; the fixtures under ffi/ and nightly/ts are workspaces of
-# their own.
+# The stable workspace shares one lockfile. The nightly drivers, the fixtures and the stable
+# xtask launcher each resolve separately so launching a recipe never loads this workspace.
 [workspace]
 members = [
     "ffi/c",
     "ffi/cpp",
     "ffi/go",
     "ffi/ir",
+    "ffi/kt",
     "ffi/pack",
+    "ffi/py",
     "ffi/std",
     "ffi/swift",
     "release",
@@ -17,17 +17,21 @@ members = [
     "vango/crates/vango-cache",
     "vango/crates/vango-shim",
     "vango/crates/vangod",
-    "xtask",
 ]
 # rust2-ffi and its tests live under ffi/ but belong to nightly/'s workspace, which their
 # manifests name.
-exclude = ["ffi", "nightly"]
+exclude = ["ffi", "nightly", "xtask"]
 resolver = "3"
 
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
+
+# rust2-release's (release/README.md): rust2-std's ABI and its Rust API on every cfg class, which
+# the planner's host-only rustdoc cannot see, against its newest rust2-std-v* tag.
+[workspace.metadata.release]
+check = ["cargo", "run", "--locked", "-q", "-p", "rust2-pack", "--bin", "rust2-pack-std", "--", "crate", "--json"]
 
 [workspace.lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Compare the first and later moq-net edits after restoring a worktree, using the same nextest
-# packages as the mbx measurement in README.md. Run in the build-bench shell after building
+# packages as the mbx measurement in README.md. Run in the build-experiments shell after building
 # vangod and the selected client in release mode. Pass the release directory, then vango or vango-shim.
 set -euo pipefail
 export LC_ALL=C
 bench=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$bench/../.." && pwd)
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
+    exec nix develop "$root#build-experiments" --command "$bench/vango-seed.sh" "$@"
+fi
 release=$(realpath "${1:?pass the release directory holding the client and vangod}")
 # shellcheck source=bench/build/vango-lib.sh
 source "$bench/vango-lib.sh"
@@ -15,16 +18,7 @@ scratch=$(mktemp -d "$root/.tmp/vango-seed.XXXXXXXX")
 echo "Results in $scratch"
 report=$scratch/report.md
 ticks=$(getconf CLK_TCK)
-daemons=()
-cleanup() {
-    local pid
-    for pid in "${daemons[@]}"; do
-        kill "$pid"
-        wait "$pid" || true
-    done
-}
-trap cleanup EXIT
-mkdir -m 700 "$scratch/run"
+init_daemons
 start vango
 spec=$(moq_spec)
 checkout_moq "$spec" "$scratch/a"
@@ -34,8 +28,8 @@ hub=$(jq -r .hub <<<"$spec")
 while IFS= read -r name; do
     unset "$name"
 done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
-export PATH="${RUST2_BENCH_NIGHTLY:?enter the build-bench shell}:$PATH"
-export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$scratch/run XDG_CACHE_HOME=$scratch/xdg
+export PATH="$RUST2_BENCH_NIGHTLY:$PATH"
+export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$sockets XDG_CACHE_HOME=$scratch/xdg
 case ${2:-vango-shim} in
     vango)
         build=("$release/vango" test --no-run "${packages[@]}")
@@ -66,9 +60,9 @@ for step in cold restored first-edit later-edit; do
             if [[ -d $src/$profile/incremental ]]; then
                 mv "$src/$profile/incremental" "$scratch/restored-sessions"
             fi
-            "$bench/run.sh" edit "$src/$hub"
+            "$bench/edit.sh" "$src/$hub"
             ;;
-        later-edit) "$bench/run.sh" edit "$src/$hub" ;;
+        later-edit) "$bench/edit.sh" "$src/$hub" ;;
     esac
     # Hybrid CPUs expose separate PMUs. Scaling each to the full run double counts
     # time spent on the other core type. Count only the build process tree.

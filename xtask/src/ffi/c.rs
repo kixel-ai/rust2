@@ -14,36 +14,20 @@ pub fn test(repo: &Repo) -> Result<()> {
 	let dir = repo.root().join("ffi");
 	// Exercise Kotlin glue, with c keeping the functions Kotlin leaves out.
 	let mut build = repo.cargo(Nightly)?;
-	build
-		.current_dir(&dir)
-		.env(
-			"RUSTFLAGS",
-			"-D recursion_depth_exceeding_limit --print=native-static-libs",
-		)
-		.args([
-			"rustc",
-			"--color=never",
-			"--locked",
-			"--quiet",
-			"--manifest-path",
-			"target/export/moq/Cargo.toml",
-			"--lib",
-			"--crate-type",
-			"staticlib",
-			"--features",
-			"kotlin,c",
-		]);
-	eprintln!("{}", show(&build));
-	let result = build.output()?;
-	std::io::stderr().write_all(&result.stderr)?;
-	std::io::stdout().write_all(&result.stdout)?;
-	status(&build, result.status)?;
-	let log = [result.stderr, result.stdout].concat();
-	let log = String::from_utf8_lossy(&log);
-	let native = log
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.ok_or_else(|| Error::msg("rustc reported no native-static-libs".into()))?;
+	build.current_dir(&dir).env("RUSTFLAGS", RUSTFLAGS).args([
+		"rustc",
+		"--color=never",
+		"--locked",
+		"--quiet",
+		"--manifest-path",
+		"target/export/moq/Cargo.toml",
+		"--lib",
+		"--crate-type",
+		"staticlib",
+		"--features",
+		"kotlin,c",
+	]);
+	let native = native(&mut build, None)?;
 	let (cc, lib) = if cfg!(windows) {
 		let clang = std::env::var_os("RUST2_CLANG")
 			.ok_or_else(|| Error::msg("RUST2_CLANG is unset: run within mise.windows.toml".into()))?;
@@ -132,4 +116,26 @@ fn hash(digest: &mut Sha256, path: &Path) -> Result<()> {
 		}
 		digest.update(&buf[..n]);
 	}
+}
+
+pub const RUSTFLAGS: &str = "-D recursion_depth_exceeding_limit --print=native-static-libs";
+
+/// Capture rustc's linker arguments for this build, including from a fresh Cargo replay.
+pub fn native(build: &mut Command, save: Option<&Path>) -> Result<String> {
+	eprintln!("{}", show(build));
+	let result = build.output()?;
+	std::io::stderr().write_all(&result.stderr)?;
+	std::io::stdout().write_all(&result.stdout)?;
+	status(build, result.status)?;
+	let log = [result.stderr, result.stdout].concat();
+	let log = String::from_utf8_lossy(&log);
+	let native = log
+		.lines()
+		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
+		.ok_or_else(|| Error::msg("rustc reported no native-static-libs".into()))?;
+	if let Some(dir) = save {
+		fs::write(dir.join("moq-build.log"), log.as_bytes())?;
+		fs::write(dir.join("moq-native"), format!("{native}\n"))?;
+	}
+	Ok(native.to_owned())
 }

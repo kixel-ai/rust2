@@ -12,7 +12,7 @@ use std::{
 	time::SystemTime,
 };
 
-use crate::package::TargetKind;
+use crate::package::{CrateType, TargetKind};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use vango_cache::telemetry::{Lookup, Miss, Outcome, Summary};
@@ -24,7 +24,8 @@ use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
 	dedup::{self, Overlay},
-	layout::{Layouts, crate_name},
+	explain::Action,
+	layout::{Layouts, OutDir, crate_name},
 	link::{self, Launch},
 	process,
 	profile::{Debug, Lto, Panic, Strip, StripLevel},
@@ -34,17 +35,19 @@ use crate::{
 	unit::{CompileKind, Mode, Unit},
 };
 
-/// A finished unit, as its dependents see it.
+/// The outputs available to a dependent at its scheduling boundary.
 #[derive(Debug)]
 pub struct Built {
-	/// Every file the unit wrote.
+	/// The files this dependent can use.
 	pub files: Vec<PathBuf>,
-	/// The content digest of everything the unit produced, which keys its dependents.
+	/// The content digest of those outputs.
 	pub digest: Digest,
 	/// A build-script run's directives and `OUT_DIR`.
 	pub script: Option<ScriptRun>,
 	/// `-L` directories from build scripts this unit links against.
 	pub native_dirs: Vec<String>,
+	/// The [`OutDir::Unhashed`] directories of this unit and everything it depends on, transitively.
+	pub dylib_dirs: Vec<PathBuf>,
 	/// Whether the unit's compiler output included a warning.
 	pub warned: bool,
 	pub origin: Origin,
@@ -53,6 +56,8 @@ pub struct Built {
 /// Where a unit's outputs came from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Origin {
+	/// Only the metadata is needed by this dependent.
+	Metadata,
 	/// Already in place from an earlier build with the same key and inputs.
 	Fresh,
 	Cache(Option<vango_cache::Source>),
@@ -63,17 +68,20 @@ pub enum Origin {
 	/// Compiled on its own to splice into what links it, spending this much CPU time, while its
 	/// dependents see it as it last built.
 	Spliced(std::time::Duration),
+	/// An earlier splice still supplies this edit without running rustc.
+	Kept,
 }
 
 impl Origin {
 	/// The word `-v` prints before an action.
 	pub fn label(self) -> &'static str {
 		match self {
+			Origin::Metadata => "Metadata",
 			Origin::Fresh => "Fresh",
 			Origin::Cache(_) => "Cached",
 			Origin::Ran(..) => "Ran",
 			Origin::Deferred => "Deferred",
-			Origin::Spliced(_) => "Spliced",
+			Origin::Spliced(_) | Origin::Kept => "Spliced",
 		}
 	}
 }
@@ -147,22 +155,24 @@ impl Ctx<'_> {
 	}
 
 	/// A job token for a local run, or `Cancelled` once the build has failed.
-	pub fn token(&self) -> Result<jobserver::Acquired> {
+	pub fn token(&self, action: &mut Action) -> Result<jobserver::Acquired> {
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
-		let token = self.jobserver.acquire().context("acquiring a jobserver token")?;
+		let token = action.acquire(&self.jobserver)?;
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
 		Ok(token)
 	}
 
-	pub fn record(&self, result: Result<Origin, &anyhow::Error>) {
-		let Some(summary) = self.summary else { return };
+	pub fn record(&self, mut action: Action, result: Result<Origin, &anyhow::Error>) {
+		if let Ok(Origin::Ran(cpu, _) | Origin::Spliced(cpu)) = result {
+			action.cpu(cpu);
+		}
 		let outcome = match result {
-			Ok(Origin::Fresh) => Outcome::Bypassed,
-			Ok(Origin::Deferred) => return,
+			Ok(Origin::Fresh | Origin::Kept) => Outcome::Bypassed,
+			Ok(Origin::Metadata | Origin::Deferred) => return,
 			Ok(Origin::Cache(source)) => Outcome::Hit(source),
 			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(Some(reason)),
 			// A splice compiles on purpose without consulting the cache.
@@ -170,7 +180,10 @@ impl Ctx<'_> {
 			Err(e) if e.root_cause().is::<Cancelled>() => return,
 			Err(_) => Outcome::Failed,
 		};
-		summary.lock().expect("summary lock poisoned").record(outcome);
+		action.finish(self.session, outcome);
+		if let Some(summary) = self.summary {
+			summary.lock().expect("summary lock poisoned").record(outcome);
+		}
 	}
 }
 
@@ -234,7 +247,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	} else {
 		None
 	};
-	let context = Ctx {
+	let mut context = Ctx {
 		mounts,
 		summary,
 		session,
@@ -249,20 +262,24 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	// A splice that fails leaves its edited units stale, so building again without splicing
 	// rebuilds them and everything that depends on them.
 	let scheduled = (|| -> Result<_> {
+		let mut reuse = true;
 		loop {
-			splice::restore(&context)?;
+			splice::restore(&mut context, reuse)?;
+			reuse = false;
 			let built = schedule(&context)?;
 			let (mut tests, links) = link::tests(&context, &built)?;
 			match splice::apply(&context, &built, &mut tests) {
-				Ok(()) => break Ok((built, tests, links)),
+				Ok(splice::Applied::Done) => break Ok((built, tests, links)),
+				Ok(splice::Applied::Retry) => (),
 				Err(error) => {
 					eprintln!("vango: rebuilding in full: {error:#}");
 					context.splicer.disable();
-					// The rerun accounts for every action again.
-					if let Some(summary) = context.summary {
-						*summary.lock().expect("summary lock poisoned") = Summary::default();
-					}
 				}
+			}
+			// The rerun accounts for every action again.
+			session.trace.reset();
+			if let Some(summary) = context.summary {
+				*summary.lock().expect("summary lock poisoned") = Summary::default();
 			}
 		}
 	})()
@@ -287,6 +304,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		.fold((0, 0, std::time::Duration::ZERO), |(n, s, cpu), o| match o {
 			Origin::Ran(time, _) => (n + 1, s, cpu + *time),
 			Origin::Spliced(time) => (n, s + 1, cpu + *time),
+			Origin::Kept => (n, s + 1, cpu),
 			_ => (n, s, cpu),
 		});
 	let spliced_note = if spliced > 0 {
@@ -311,19 +329,42 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	})
 }
 
-/// Start every unit as soon as its dependencies finish. A unit first checks its stamp and the cache, which
-/// takes no job token, so each wave of restored units releases its dependents' lookups at once and a
-/// remote-cache build fetches the graph wave by wave instead of one job slot at a time. Only a miss waits
-/// for a token to run locally.
+/// Only a non-linking compile can consume an rmeta in place of an rlib.
+fn pipelines(unit: &Unit, dep: &Unit) -> bool {
+	matches!(unit.mode, Mode::Build | Mode::Check) && !links(unit) && dep.mode == Mode::Build && rustc::emits_rlib(dep)
+}
+
+type Sender = mpsc::Sender<(usize, Result<Built>)>;
+
+/// Cache lookups need no job token. Only a miss waits for a token to run locally.
 fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 	let units = &context.session.graph.units;
-	let mut waiting: Vec<usize> = units.iter().map(|u| u.deps.len()).collect();
+	let mut waiting = vec![0usize; units.len()];
 	let mut dependents = vec![Vec::new(); units.len()];
+	let mut readers = vec![Vec::new(); units.len()];
+	let mut link_deps = vec![None; units.len()];
 	for (index, unit) in units.iter().enumerate() {
-		for dep in &unit.deps {
-			dependents[dep.unit].push(index);
+		if links(unit) {
+			// An intermediate rlib can finish before one of its own dependencies. The linker
+			// reads those transitive rlibs too, even though they aren't passed to --extern.
+			let closure = link::closure(units, index);
+			for &dep in &closure {
+				dependents[dep].push(index);
+				waiting[index] += 1;
+			}
+			link_deps[index] = Some(closure);
+		} else {
+			for dep in &unit.deps {
+				if pipelines(unit, &units[dep.unit]) {
+					readers[dep.unit].push(index);
+				} else {
+					dependents[dep.unit].push(index);
+				}
+				waiting[index] += 1;
+			}
 		}
 	}
+	let mut metadata: Vec<Option<Arc<Built>>> = vec![None; units.len()];
 	let mut ready: Vec<usize> = (0..units.len()).filter(|i| waiting[*i] == 0).collect();
 	let mut built: Vec<Option<Arc<Built>>> = vec![None; units.len()];
 	let mut failure = None;
@@ -337,13 +378,37 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 					let deps: Vec<_> = units[index]
 						.deps
 						.iter()
-						.map(|d| built[d.unit].clone().expect("dependency finished"))
+						.map(|d| {
+							let outputs = if pipelines(&units[index], &units[d.unit]) {
+								&metadata
+							} else {
+								&built
+							};
+							outputs[d.unit].clone().expect("dependency ready")
+						})
 						.collect();
 					let sender = sender.clone();
+					let publish = !readers[index].is_empty();
+					let closure = link_deps[index].take();
+					// A link may prelink any crate it reaches, so it sees every unit it depends on.
+					let mut reached = vec![None; units.len()];
+					for &dep in closure.iter().flatten() {
+						reached[dep] = built[dep].clone();
+					}
 					running += 1;
 					scope.spawn(move || {
-						let result =
-							execute(context, index, &deps).with_context(|| describe(context.session, &units[index]));
+						let kind = if units[index].mode == Mode::RunCustomBuild {
+							"script"
+						} else {
+							"compile"
+						};
+						let mut action = Action::new(context.session, index, index, kind);
+						let result = execute(context, index, &deps, &reached, &mut action, publish.then_some(&sender))
+							.with_context(|| describe(context.session, &units[index]));
+						if let Some(closure) = closure {
+							action.deps = closure;
+						}
+						context.record(action, result.as_ref().map(|b| b.origin));
 						if context.session.verbose
 							&& let Ok(built) = &result
 						{
@@ -361,22 +426,29 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 				break;
 			}
 			let (index, result) = receiver.recv().expect("a sender is alive");
-			running -= 1;
-			context.record(result.as_ref().map(|b| b.origin));
-			match result {
-				Ok(done) => {
-					built[index] = Some(Arc::new(done));
-					for dependent in &dependents[index] {
-						waiting[*dependent] -= 1;
-						if waiting[*dependent] == 0 {
-							ready.push(*dependent);
-						}
-					}
+			let released = match result {
+				Ok(output) if output.origin == Origin::Metadata => {
+					metadata[index] = Some(Arc::new(output));
+					&readers[index]
 				}
-				Err(error) if error.root_cause().is::<Cancelled>() => {}
+				Ok(done) => {
+					running -= 1;
+					built[index] = Some(Arc::new(done));
+					&dependents[index]
+				}
 				Err(error) => {
-					context.failed.store(true, Ordering::Release);
-					failure.get_or_insert(error);
+					running -= 1;
+					if !error.root_cause().is::<Cancelled>() {
+						context.failed.store(true, Ordering::Release);
+						failure.get_or_insert(error);
+					}
+					continue;
+				}
+			};
+			for &dependent in released {
+				waiting[dependent] -= 1;
+				if waiting[dependent] == 0 {
+					ready.push(dependent);
 				}
 			}
 		}
@@ -414,7 +486,14 @@ fn kind_name(unit: &Unit) -> &'static str {
 	}
 }
 
-fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>]) -> Result<Built> {
+fn execute(
+	context: &Ctx,
+	index: usize,
+	deps: &[Arc<Built>],
+	reached: &[Option<Arc<Built>>],
+	action: &mut Action,
+	publish: Option<&Sender>,
+) -> Result<Built> {
 	let unit = &context.session.graph.units[index];
 	let views: Vec<DepView> = unit
 		.deps
@@ -433,15 +512,23 @@ fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>]) -> Result<Built> {
 			digest: cache::digest_of(b""),
 			script: None,
 			native_dirs: Vec::new(),
+			dylib_dirs: Vec::new(),
 			warned: false,
 			origin: Origin::Deferred,
 		}),
-		Mode::RunCustomBuild => run_script(context, index, &views),
-		_ => compile(context, index, &views),
+		Mode::RunCustomBuild => run_script(context, index, &views, action),
+		_ => compile(context, index, &views, reached, action, publish),
 	}
 }
 
-fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
+fn compile(
+	context: &Ctx,
+	index: usize,
+	deps: &[DepView],
+	reached: &[Option<Arc<Built>>],
+	action: &mut Action,
+	mut metadata_sender: Option<&Sender>,
+) -> Result<Built> {
 	let session = context.session;
 	let unit = &session.graph.units[index];
 	let meta = &context.metas[index];
@@ -454,10 +541,21 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		&& session.workspace.is_member(&unit.package);
 	let mounts = context.mounts_for(unit);
 	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, mounts)?;
+	if let link::Plan::Exec = link::plan(session, index)?
+		&& let Some(group) = link::prelink_group(session, index, |dep| {
+			reached[dep]
+				.as_deref()
+				.expect("a link runs after every unit it reaches")
+		})? {
+		invocation
+			.env
+			.insert(link::PRELINK.into(), serde_json::to_string(&group)?);
+	}
 	let render = |line: &str| render(line, mounts);
 	let layout = context.layouts.get(unit.kind);
-	let out_dir = layout.out_dir(unit, &package.name, meta);
-	fs::create_dir_all(&out_dir)?;
+	let out = layout.out_dir(unit, &package.name, meta, session.workspace.is_local(&unit.package));
+	let out_dir = out.dir();
+	fs::create_dir_all(out_dir)?;
 	let driven = session
 		.driver
 		.as_ref()
@@ -482,6 +580,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	let scope = if links(unit) {
 		match link::linker(session, unit.kind)?.digest {
 			Some(linker) => {
+				action.invocation.linker = Some(linker);
 				extra.push(linker);
 				Ambient::Link
 			}
@@ -515,17 +614,71 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		deps.iter().map(|d| d.built.digest),
 	);
 	let key = inputs.invocation(kind, &invocation, &ambient, &extra)?;
+	action.invocation.driver = extra[1..dependency_offset].to_vec();
+	action.command(&session.trace, &invocation, ambient, deps, Some(&inputs))?;
 	let native_dirs = rustc::native_dirs(deps);
+	let mut dylib_dirs: Vec<PathBuf> = rustc::dylib_dirs(deps).into_iter().map(Path::to_owned).collect();
+	if let OutDir::Unhashed(dir) = &out {
+		dylib_dirs.push(dir.clone());
+	}
 	let stamp = layout.stamp(meta);
+	// The same path and digest feed --extern and the action key on a miss, stamp or restore.
+	let suffix = out.suffix();
+	let rmeta = out_dir.join(format!("lib{}{suffix}.rmeta", crate_name(unit)));
+	let mut publish_metadata = |action: &mut Action| -> Result<()> {
+		if let Some(sender) = metadata_sender.take() {
+			let output = Built {
+				digest: cache::file_digest(&rmeta)?,
+				files: vec![rmeta.clone()],
+				script: None,
+				native_dirs: native_dirs.clone(),
+				dylib_dirs: dylib_dirs.clone(),
+				warned: false,
+				origin: Origin::Metadata,
+			};
+			action.release_metadata(&session.trace);
+			let _ = sender.send((index, Ok(output)));
+		}
+		Ok(())
+	};
 
-	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+	// Never build an overlay against stale sources. Reuse a proven shared test,
+	// or compile the independent --test with its own configuration and dependencies.
+	let edited_lib = if matches!(driven, Some((_, Overlay::Test))) {
+		unit.deps.iter().zip(deps).find_map(|(dep, view)| {
+			(dep.extern_name.as_deref() == Some(dedup::LIB)
+				&& matches!(view.built.origin, Origin::Spliced(_) | Origin::Kept))
+			.then_some(dep.unit)
+		})
+	} else {
+		None
+	};
+	let fresh = if let Some(lib) = edited_lib
+		&& let Some(mut last) = Stamp::load(&stamp)
+		&& last.invocation == key
+		&& context
+			.splicer
+			.shared_test(lib, &context.metas[lib], &mut last, &inputs)?
+		&& last.intact(context, out_dir)
+	{
+		if session.verbose {
+			eprintln!("  Reusing test overlay of {}", crate_name(unit));
+		}
+		Some(last)
+	} else {
+		Stamp::fresh(context, &stamp, key, &inputs, out_dir)?
+	};
+	if let Some(fresh) = fresh {
+		action.inputs = Some(fresh.inputs.clone());
 		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
 		let warned = replay(&fresh.output, mounts)?;
+		publish_metadata(action)?;
 		return Ok(Built {
 			digest: fresh.digest,
 			files: fresh.files,
 			script: None,
 			native_dirs,
+			dylib_dirs,
 			warned,
 			origin: Origin::Fresh,
 		});
@@ -534,47 +687,62 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		index,
 		meta,
 		invocation: &invocation,
+		driven,
 		lint,
 		key,
 		inputs: &inputs,
 		stamp: &stamp,
-		out_dir: &out_dir,
+		out_dir,
 		native_dirs: native_dirs.clone(),
+		dylib_dirs: dylib_dirs.clone(),
 	};
-	if let Some(spliced) = splice::attempt(context, edit)? {
+	if let Some(spliced) = splice::attempt(context, edit, action, incremental.as_ref())? {
+		// The splice restored the original outputs for dependents.
+		publish_metadata(action)?;
 		return Ok(spliced);
 	}
-	// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
-	// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
-	// The driver's `.vango` library file shares the stock compile's name, which would
-	// otherwise collect it.
-	let suffix = format!("-{meta}");
-	let sidecar = format!("{suffix}.");
-	let executable = session
-		.toolchain
-		.platform(unit.kind)
-		.exe(&format!("{}{suffix}", crate_name(unit)));
-	for entry in fs::read_dir(&out_dir)? {
-		let entry = entry?;
-		let name = entry.file_name();
-		// So do a recorded link's objects, whose count follows the codegen units. A test linked alone
-		// writes the executable rustc would have, which must not join this compile's outputs.
-		if let Some(name) = name.to_str()
-			&& ((name.contains(&sidecar)
-				&& (name.ends_with(".rcgu.o")
-					|| name.ends_with(".rcgu.dwo")
-					|| name.contains(".vlink.")
-					|| name.ends_with(".vango")))
-				|| (unit.mode == Mode::Test && name == executable))
-		{
-			fs::remove_file(entry.path())?;
+	match &out {
+		// Everything in the unit's own directory is a stale output of its own.
+		OutDir::Unhashed(dir) => {
+			fs::remove_dir_all(dir)?;
+			fs::create_dir_all(dir)?;
+		}
+		OutDir::Hashed { .. } => {
+			// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
+			// include a fresh per-compile hash, so neither rustc nor a restore overwrites the old set.
+			// The driver's `.vango` library file shares the stock compile's name, which would
+			// otherwise collect it.
+			let sidecar = format!("{suffix}.");
+			let executable = session
+				.toolchain
+				.platform(unit.kind)
+				.exe(&format!("{}{suffix}", crate_name(unit)));
+			for entry in fs::read_dir(out_dir)? {
+				let entry = entry?;
+				let name = entry.file_name();
+				// So do a recorded link's objects, whose count follows the codegen units. A test linked alone
+				// writes the executable rustc would have, which must not join this compile's outputs.
+				if let Some(name) = name.to_str()
+					&& ((name.contains(&sidecar)
+						&& (name.ends_with(".rcgu.o")
+							|| name.ends_with(".rcgu.dwo")
+							|| name.contains(".vlink.")
+							|| name.ends_with(link::PRELINK_SIDECAR)
+							|| name.ends_with(".vango")))
+						|| (unit.mode == Mode::Test && name == executable))
+				{
+					fs::remove_file(entry.path())?;
+				}
+			}
 		}
 	}
-	let reason = match context.cache.fetch(key, &inputs, &out_dir)? {
+	let reason = match context.cache.fetch(key, &inputs, out_dir, action)? {
 		Lookup::Hit(restored) => {
+			action.inputs = Some(restored.inputs.clone());
 			let warned = replay(&restored.diagnostics, mounts)?;
+			publish_metadata(action)?;
 			let files = restored.files;
-			let digest = files_digest(&out_dir, &files)?;
+			let digest = files_digest(out_dir, &files)?;
 			splice::remember(context, index, meta, &inputs, &restored.inputs)?;
 			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
 			return Ok(Built {
@@ -582,6 +750,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 				files,
 				script: None,
 				native_dirs,
+				dylib_dirs,
 				warned,
 				origin: Origin::Cache(restored.source),
 			});
@@ -604,66 +773,97 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			publish = Some((seed, *id, dependencies));
 		}
 	}
-	let token = context.token()?;
+	action.record_seed(incremental.as_ref());
+	let token = context.token(action)?;
 	let started = SystemTime::now();
+	// Drain and reap rustc even when reading the announced file fails.
+	let mut announced = Ok(());
+	let mut on_line = |line: &str| {
+		if render(line).as_ref() == Some(&rmeta) && announced.is_ok() {
+			announced = publish_metadata(action);
+		}
+	};
 	let finished = match driven {
 		None => match lint {
-			Some(lint) => process::run(&rustc::wrap(&invocation, lint)?, &context.jobserver, mounts, render)?,
-			None => process::run(&invocation, &context.jobserver, mounts, render)?,
+			Some(lint) => process::run(
+				&rustc::wrap(&invocation, lint)?,
+				&context.jobserver,
+				mounts,
+				&mut on_line,
+			)?,
+			None => process::run(&invocation, &context.jobserver, mounts, &mut on_line)?,
 		},
 		Some((driver, Overlay::Lib)) => process::run(
 			&driver.wrap(Overlay::Lib, &invocation),
 			&context.jobserver,
 			mounts,
-			render,
+			&mut on_line,
 		)?,
 		Some((driver, Overlay::Test)) => {
 			// Hold the overlay's diagnostics until it succeeds, so a fallback reports only its own.
-			let overlay = process::run(
-				&driver.wrap(Overlay::Test, &invocation),
-				&context.jobserver,
-				mounts,
-				|_| {},
-			)?;
-			if overlay.status.success() {
-				for line in String::from_utf8_lossy(&overlay.stderr).lines() {
-					render(line);
+			let overlay = edited_lib
+				.is_none()
+				.then(|| {
+					process::run(
+						&driver.wrap(Overlay::Test, &invocation),
+						&context.jobserver,
+						mounts,
+						|_| {},
+					)
+				})
+				.transpose()?;
+			match overlay {
+				Some(overlay) if overlay.status.success() => {
+					fs::write(out_dir.join(format!("{}{suffix}.vango", crate_name(unit))), [])?;
+					for line in String::from_utf8_lossy(&overlay.stderr).lines() {
+						render(line);
+					}
+					overlay
 				}
-				overlay
-			} else {
-				if session.verbose {
-					eprintln!(
-						"vango: {} fell back to `--test`: {}",
-						describe(session, unit),
-						dedup::reason(&overlay.stderr)
-					);
+				failed => {
+					if session.verbose {
+						let reason = failed.as_ref().map_or_else(
+							|| "library edit requires an independent test build".to_owned(),
+							|o| dedup::reason(&o.stderr),
+						);
+						eprintln!("vango: {} fell back to `--test`: {reason}", describe(session, unit));
+					}
+					publish = None;
+					let mut stock_invocation = dedup::stock(&invocation);
+					if incremental.is_some() {
+						stock_invocation
+							.args
+							.last_mut()
+							.expect("incremental flag")
+							.push_str("-stock");
+					}
+					let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, |line| {
+						render(line);
+					})?;
+					if let Some(overlay) = failed {
+						stock.cpu_time += overlay.cpu_time;
+					}
+					stock
 				}
-				publish = None;
-				let mut stock_invocation = dedup::stock(&invocation);
-				if incremental.is_some() {
-					stock_invocation
-						.args
-						.last_mut()
-						.expect("incremental flag")
-						.push_str("-stock");
-				}
-				let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, render)?;
-				stock.cpu_time += overlay.cpu_time;
-				stock
 			}
 		}
 	};
 	drop(token);
+	action.cpu(finished.cpu_time);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
 	}
+	announced?;
+	// A wrapper can buffer or suppress artifact notices.
+	publish_metadata(action)?;
 	let warned = warned(&finished.stderr)?;
 	let mut files = Vec::new();
-	for entry in fs::read_dir(&out_dir)? {
+	for entry in fs::read_dir(out_dir)? {
 		let entry = entry?;
 		let name = entry.file_name();
 		let Some(name) = name.to_str() else { continue };
-		if !name.contains(&suffix) {
+		// An unhashed unit's directory holds only its own files, so its empty suffix matches all of them.
+		if !name.contains(suffix) {
 			continue;
 		}
 		let path = entry.path();
@@ -677,6 +877,15 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			files.push(path);
 		}
 	}
+	// A prelinked executable needs its shared library, so the library joins the outputs it restores with.
+	let mut prelinked = Vec::new();
+	for file in files
+		.iter()
+		.filter(|f| f.to_string_lossy().ends_with(link::PRELINK_SIDECAR))
+	{
+		prelinked.extend(link::prelink_outputs(out_dir, &fs::read_to_string(file)?));
+	}
+	files.extend(prelinked);
 	files.sort();
 	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
 	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;
@@ -685,12 +894,13 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 	if inputs.embedded(&[], &files)? {
 		names.insert("location".into());
 	}
-	let digest = files_digest(&out_dir, &files)?;
+	let digest = files_digest(out_dir, &files)?;
 	if let Some(observed) = inputs.observe(names, started)? {
+		action.inputs = Some(observed.clone());
 		splice::remember(context, index, meta, &inputs, &observed)?;
 		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;
 		if context.cache.enabled() {
-			let mut outputs = file_outputs(&out_dir, &files)?;
+			let mut outputs = file_outputs(out_dir, &files)?;
 			outputs.push(Output {
 				artifact: Artifact::Diagnostics,
 				payload: Payload::Bytes {
@@ -718,12 +928,13 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		files,
 		script: None,
 		native_dirs,
+		dylib_dirs,
 		warned,
 		origin: Origin::Ran(finished.cpu_time, reason),
 	})
 }
 
-fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
+fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action) -> Result<Built> {
 	let session = context.session;
 	let unit = &session.graph.units[index];
 	let package = session.workspace.package(&unit.package);
@@ -748,11 +959,15 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let key = inputs.invocation("build-script", &invocation, &ambient(Ambient::Script), &extra)?;
+	let ambient = ambient(Ambient::Script);
+	let key = inputs.invocation("build-script", &invocation, &ambient, &extra)?;
+	action.command(&session.trace, &invocation, ambient, deps, Some(&inputs))?;
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = layout.stamp(&context.metas[index]);
 
-	let (stdout, directives, digest, origin) = if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+	let fresh = Stamp::fresh(context, &stamp, key, &inputs, &out_dir)?;
+	let (stdout, directives, digest, origin) = if let Some(fresh) = fresh {
+		action.inputs = Some(fresh.inputs.clone());
 		let directives = parse_script(&fresh.output)?;
 		(fresh.output, directives, fresh.digest, Origin::Fresh)
 	} else {
@@ -760,8 +975,9 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			fs::remove_dir_all(&out_dir)?;
 		}
 		fs::create_dir_all(&out_dir)?;
-		match context.cache.fetch(key, &inputs, &out_dir)? {
+		match context.cache.fetch(key, &inputs, &out_dir, action)? {
 			Lookup::Hit(restored) => {
+				action.inputs = Some(restored.inputs.clone());
 				let directives = parse_script(&restored.stdout)?;
 				let files = restored.files;
 				let digest = files_digest(&out_dir, &files)?;
@@ -774,10 +990,11 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 					fs::remove_dir_all(&out_dir)?;
 					fs::create_dir_all(&out_dir)?;
 				}
-				let token = context.token()?;
+				let token = context.token(action)?;
 				let started = SystemTime::now();
 				let finished = process::run(&invocation, &context.jobserver, None, |_| {})?;
 				drop(token);
+				action.cpu(finished.cpu_time);
 				if !finished.status.success() {
 					bail!(
 						"the build script failed with {}\n--- stdout\n{}\n--- stderr\n{}",
@@ -796,6 +1013,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 						names.insert("location".into());
 					}
 					if let Some(observed) = inputs.observe(names, started)? {
+						action.inputs = Some(observed.clone());
 						Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stdout.clone())?;
 						if context.cache.enabled() {
 							let mut outputs = file_outputs(&out_dir, &files)?;
@@ -837,6 +1055,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		digest: hasher.finalize(),
 		script: Some(ScriptRun { directives, out_dir }),
 		native_dirs: Vec::new(),
+		dylib_dirs: Vec::new(),
 		warned: false,
 		origin,
 	})
@@ -854,7 +1073,7 @@ pub(crate) struct Stamp {
 	pub files: Vec<PathBuf>,
 	pub digest: Digest,
 	/// Diagnostics to replay, or a build script's stdout.
-	output: Vec<u8>,
+	pub output: Vec<u8>,
 }
 
 impl Stamp {
@@ -864,7 +1083,7 @@ impl Stamp {
 	}
 
 	/// The stamp when its key and inputs still match and its files are unchanged.
-	pub fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
+	pub fn fresh(context: &Ctx, path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
 		let Ok(bytes) = fs::read(path) else {
 			return Ok(None);
 		};
@@ -874,10 +1093,11 @@ impl Stamp {
 		if stamp.invocation != invocation || !inputs.matches(&stamp.inputs)? {
 			return Ok(None);
 		}
-		match files_digest(root, &stamp.files) {
-			Ok(digest) if digest == stamp.digest => Ok(Some(stamp)),
-			_ => Ok(None),
-		}
+		Ok(stamp.intact(context, root).then_some(stamp))
+	}
+
+	fn intact(&self, context: &Ctx, root: &Path) -> bool {
+		digest_with(root, &self.files, |file| context.splicer.baseline(file)).ok() == Some(self.digest)
 	}
 
 	pub fn write(
@@ -937,6 +1157,10 @@ pub(crate) fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>
 }
 
 pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
+	digest_with(root, files, cache::file_digest)
+}
+
+fn digest_with(root: &Path, files: &[PathBuf], digest: impl Fn(&Path) -> std::io::Result<Digest>) -> Result<Digest> {
 	let mut hasher = Hasher::new();
 	for file in files {
 		field(&mut hasher, file.strip_prefix(root)?.as_os_str().as_encoded_bytes());
@@ -945,7 +1169,7 @@ pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 			field(&mut hasher, fs::read_link(file)?.as_os_str().as_encoded_bytes());
 		} else {
 			hasher.update(b"file");
-			hasher.update(cache::file_digest(file)?.as_bytes());
+			hasher.update(digest(file)?.as_bytes());
 		}
 	}
 	Ok(hasher.finalize())
@@ -1036,7 +1260,7 @@ fn clippy_config(invocation: &rustc::Invocation, package_dir: &Path) -> Result<D
 }
 
 /// Print rustc's rendered diagnostics as Cargo does, passing through anything else.
-pub(crate) fn render(line: &str, mounts: Option<&Mounts>) {
+pub(crate) fn render(line: &str, mounts: Option<&Mounts>) -> Option<PathBuf> {
 	let mut host = Vec::new();
 	let line = if let Some(mounts) = mounts {
 		mounts.rewrite(line.as_bytes(), &mut host, false);
@@ -1049,11 +1273,13 @@ pub(crate) fn render(line: &str, mounts: Option<&Mounts>) {
 		#[serde(rename = "$message_type")]
 		kind: Option<String>,
 		rendered: Option<String>,
+		artifact: Option<PathBuf>,
 	}
 	if line.trim_start().starts_with('{')
 		&& let Ok(message) = serde_json::from_str::<Message>(line)
 	{
 		match message.kind.as_deref() {
+			Some("artifact") => return message.artifact,
 			None | Some("diagnostic") => {
 				if let Some(rendered) = message.rendered {
 					eprint!("{rendered}");
@@ -1061,12 +1287,13 @@ pub(crate) fn render(line: &str, mounts: Option<&Mounts>) {
 			}
 			_ => {}
 		}
-		return;
+		return None;
 	}
 	eprintln!("{line}");
+	None
 }
 
-fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {
+pub(crate) fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {
 	for line in String::from_utf8_lossy(diagnostics).lines() {
 		render(line, mounts);
 	}
@@ -1077,7 +1304,8 @@ pub(crate) fn warned(diagnostics: &[u8]) -> Result<bool> {
 	Ok(DiagnosticPolicy::DenyWarnings.evaluate(diagnostics)? == DiagnosticOutcome::DeniedWarnings)
 }
 
-/// Copy root binaries out of `deps/` to `<profile>/<name>` (and examples to `examples/`), as Cargo does.
+/// Copy root binaries and libraries out of `deps/` to `<profile>/` (examples to `examples/`) under
+/// their unhashed names, as Cargo's uplift does.
 fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 	let session = context.session;
 	for root in &session.graph.roots {
@@ -1085,24 +1313,57 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 		if unit.mode != Mode::Build {
 			continue;
 		}
-		let dest = &context.layouts.get(unit.kind).dest;
+		let layout = context.layouts.get(unit.kind);
+		let dest = &layout.dest;
 		let dir = if unit.target.kind.contains(&TargetKind::Example) {
 			dest.join("examples")
-		} else if unit.target.kind.contains(&TargetKind::Bin) {
-			dest.clone()
 		} else {
-			continue;
+			dest.clone()
 		};
-		let Some(exe) = session.toolchain.platform(unit.kind).find_exe(&built[*root].files) else {
-			continue;
-		};
-		fs::create_dir_all(&dir)?;
-		let dest = dir.join(session.toolchain.platform(unit.kind).exe(&unit.target.name));
-		if dest.exists() {
-			fs::remove_file(&dest)?;
+		let platform = session.toolchain.platform(unit.kind);
+		let files = &built[*root].files;
+		let mut copies = Vec::new();
+		if unit.target.crate_types.contains(&CrateType::Bin)
+			&& let Some(exe) = platform.find_exe(files)
+		{
+			copies.push((exe.clone(), platform.exe(&unit.target.name)));
 		}
-		if fs::hard_link(exe, &dest).is_err() {
-			fs::copy(exe, &dest)?;
+		let name = crate_name(unit);
+		let package = session.workspace.package(&unit.package);
+		let out = layout.out_dir(
+			unit,
+			&package.name,
+			&context.metas[*root],
+			session.workspace.is_local(&unit.package),
+		);
+		let output = |prefix: &str, suffix: &str| {
+			let built = format!("{prefix}{name}{}{suffix}", out.suffix());
+			files
+				.iter()
+				.find(|f| f.file_name().is_some_and(|n| n == built.as_str()))
+		};
+		for crate_type in &unit.target.crate_types {
+			// Copy what rustc wrote, as Cargo does: it drops a crate type its target cannot build, such as
+			// `dylib` on wasm, and the linker may write no import or export file.
+			for (prefix, suffix) in platform.lib_files(*crate_type) {
+				if let Some(from) = output(prefix, suffix) {
+					let source = splice::archive(layout, built[*root].origin, from);
+					copies.push((source, format!("{prefix}{name}{suffix}")));
+				}
+			}
+		}
+		if copies.is_empty() {
+			continue;
+		}
+		fs::create_dir_all(&dir)?;
+		for (from, name) in copies {
+			let dest = dir.join(name);
+			if dest.exists() {
+				fs::remove_file(&dest)?;
+			}
+			if fs::hard_link(&from, &dest).is_err() {
+				fs::copy(&from, &dest)?;
+			}
 		}
 	}
 	Ok(())

@@ -25,10 +25,6 @@ Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango t
 
 - linux - unified ELF binary `sancov` indexing and `bench/build` perf counters require Linux
 
-## Required
-
-- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - executes filtered test batches with timeouts and splice-safe caching
-
 ## Related
 
 - [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - supplies dirty symbol sets and fast binary patching that pair with `--affected`
