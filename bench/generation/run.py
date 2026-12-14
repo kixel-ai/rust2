@@ -158,9 +158,6 @@ class Ffi:
 
     def generate(self, tree, consumer):
         r = self.run
-        # The preceding unbody run left the original header in place.
-        if consumer == "sig" and self.stale():
-            sys.exit(f"{self.name}: the old caller already fails before the signature edit")
         r.stage("standin", self.xtask, "ffi", "standin", tree, env={"PATH": os.environ["PATH"]})
         r.stage("export", self.exe, *self.translate(tree, self.out), cwd=ROOT / "ffi", env=STD)
         profile = ["--release"] if self.profile == "release" else []
@@ -235,10 +232,22 @@ class Ts:
         return {p.relative_to(out): p for p in out.rglob("*.ts*") if p.name not in ("consumer.ts", "stale.ts")}
 
     def stale(self):
-        shutil.copy(HERE / "consumers/base.ts", self.out / "stale.ts")
-        failed = self.run.sh("tsc", "-p", self.out, check=False, capture=True).returncode != 0
-        (self.out / "stale.ts").unlink()
-        return failed
+        caller = self.out / "stale.ts"
+        shutil.copy(HERE / "consumers/base.ts", caller)
+        try:
+            done = self.run.sh("tsc", "--pretty", "false", "--locale", "en", "-p", ".", cwd=self.out, check=False, capture=True)
+            if done.returncode == 0:
+                return False
+            # Only the old zigzag call should fail, even if another call also has the wrong arity.
+            prefix, _, _ = caller.read_text().partition("zigzag(")
+            line = prefix.count("\n") + 1
+            column = len(prefix.rpartition("\n")[2]) + 1
+            expected = f"stale.ts({line},{column}): error TS2554: Expected 2 arguments, but got 1."
+            if done.stdout.splitlines() != [expected] or done.stderr:
+                sys.exit(f"{self.name}: unexpected compiler failure checking the old caller:\n{done.stdout}{done.stderr}")
+            return True
+        finally:
+            caller.unlink()
 
 
 def verify(run, route, tree, verifier):
@@ -282,6 +291,9 @@ def bench(run, route, rounds, check):
     baseline = None
 
     def scenario(name, rnd, edit=None, consumer="base"):
+        # The preceding unbody run left the original generated API in place.
+        if edit == "sig" and route.stale():
+            sys.exit(f"{route.name}: the old caller already fails before the signature edit")
         # A null run reruns what the last one generated from the same sources.
         if name != "null":
             run.sh("git", "-C", tree, "checkout", "--quiet", "--", "rs/moq-net")
