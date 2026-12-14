@@ -4,13 +4,13 @@
 
 Add strict Linux namespace/Landlock sandboxing, deterministic clock/RNG/sleep-abort preload (on Linux and native macOS, preserving `swole`'s `macos-preload` contract), splice-safe per-target content-addressed test verdict caching over [vangod](/vango/README.md#remote-cache), Cargo target-runner chaining and `cross --init` for foreign target runners (`simctl`, `sde`, `qemu`, `wasmtime`, `adb`), and verify parity across `moq` and `rust2` to retire `cargo nextest` and `kixel-ai/swole`'s `quest/m1/test/` epic ([kixel-ai/swole#294](https://github.com/kixel-ai/swole/issues/294)).
 
-Non-goals: re-implementing launch-table dispatch or core sharded test execution (owned by [test-runner](/quest/m1/vango/test-runner.md)), caching untraced tests or doctests, or adding per-repo test config files.
+Non-goals: re-implementing launch-table dispatch or core sharded test execution (owned by [the core test runner](/vango/README.md#run-tests)), caching untraced tests or doctests, or adding per-repo test config files.
 
 ## Plan
 
-Split from [test-runner](/quest/m1/vango/test-runner.md) on 2026-12-10 so OS-specific sandboxing, preload libraries (requiring Linux + macOS verification), and foreign runner chaining land cleanly after core launch-table execution.
+Split from [the core test runner](/vango/README.md#run-tests) on 2026-12-10 so OS-specific sandboxing, preload libraries (requiring Linux + macOS verification), and foreign runner chaining land cleanly after core launch-table execution.
 
-✅ Decided 2026-12-13 (maintainer, `/quest-run`, delegated recommendation): move per-target `vangod` verdict caching here from [test-runner](/quest/m1/vango/test-runner.md) so complete effective-environment keys, runtime read tracing, and safe child reaping are built and tested together while preserving the full splice-safe `vangod` contract (rejected: storing results for untraced tests or adding unused cache machinery in `test-runner`).
+✅ Decided 2026-12-13 (maintainer, `/quest-run`, delegated recommendation): move per-target `vangod` verdict caching here from [the core test runner](/vango/README.md#run-tests) so complete effective-environment keys, runtime read tracing, and safe child reaping are built and tested together while preserving the full splice-safe `vangod` contract (rejected: storing results for untraced tests or adding unused cache machinery in `test-runner`).
 
 - Enable Linux namespace/Landlock sandboxing and deterministic RNG/clock/sleep-abort preload by default (`--no-sandbox`, `--real-time`, `--no-cache` opt-outs).
 - **Safe child-specific reaping for runtime read tracing:** use child-specific reaping in `vango-cache` tracing so parallel `Trace::finish` calls never reap sibling test processes (coordinating with [vango-test-trace-echild](/quest/m0/vango-test-trace-echild.md)).
@@ -24,10 +24,6 @@ Split from [test-runner](/quest/m1/vango/test-runner.md) on 2026-12-10 so OS-spe
   - **No caching without complete evidence:** never store or replay a cached verdict for any target lacking complete runtime fixture-read tracing, complete build/input digests, or applied patch digests when spliced; keep doctests uncached.
 - On native macOS, disable only the Linux sandbox and cache reads/writes while retaining native macOS deterministic clock/RNG/sleep preload checks (`swole`'s `macos-preload` contract); disable preload on foreign target runners (`simctl`, `sde`, `qemu`, `wasmtime`, `adb`, `cross --init`).
 - Verify full parity across `moq` and `rust2` on Linux and macOS (with foreign runners tested where hosts support them), then close out `swole test` retirement ([kixel-ai/swole#294](https://github.com/kixel-ai/swole/issues/294)).
-
-## Required
-
-- [Core vango test runner and launch-table dispatch](/quest/m1/vango/test-runner.md) - provides the launch-table runner and sharded execution harness
 
 ## Related
 

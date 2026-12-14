@@ -95,20 +95,13 @@ impl Mounts {
 		path.to_owned()
 	}
 
-	/// Execute from a package directory after switching roots, returning status and child CPU time.
 	#[cfg(target_os = "linux")]
-	pub fn status(
-		&self,
-		mut command: Command,
-		package: &Path,
-	) -> io::Result<(std::process::ExitStatus, std::time::Duration)> {
-		self.plan.configure(&mut command, &self.guest(package))?;
-		crate::wait(&mut command.spawn()?)
+	pub(crate) fn configure(&self, command: &mut Command, package: &Path) -> io::Result<()> {
+		self.plan.configure(command, &self.guest(package))
 	}
 
-	/// Canonical mounts are unavailable on this platform.
 	#[cfg(not(target_os = "linux"))]
-	pub fn status(&self, _: Command, _: &Path) -> io::Result<(std::process::ExitStatus, std::time::Duration)> {
+	pub(crate) fn configure(&self, _: &mut Command, _: &Path) -> io::Result<()> {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 

@@ -1922,3 +1922,123 @@ fn explain_rehash_after_first_mismatch_is_optional() {
 			.any(|c| c.as_str().unwrap().contains("lib.rs"))
 	);
 }
+
+#[test]
+fn runner_reports_each_case_once_after_abort_and_solo_diagnosis() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[test] fn a_dirty() { DIRTY.store(true, std::sync::atomic::Ordering::Relaxed); }
+#[test] fn b_leak() { assert!(!DIRTY.load(std::sync::atomic::Ordering::Relaxed), "<leak>&"); }
+#[test] fn c_abort() { std::process::abort(); }
+#[test] fn d_after() { std::fs::write("after", "").unwrap(); }
+#[test] #[ignore] fn e_ignored() { panic!(); }
+"#,
+	)
+	.unwrap();
+	let out = h
+		.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+		.output()
+		.unwrap();
+	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(text.contains("passed alone"), "{text}");
+	assert!(h.root.join("dep/after").exists());
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	assert_eq!(xml.matches("<testcase ").count(), 5, "{xml}");
+	assert_eq!(xml.matches("<failure ").count(), 2, "{xml}");
+	assert_eq!(xml.matches("<skipped").count(), 1, "{xml}");
+	assert_eq!(text.matches("test b_leak ... FAILED").count(), 1, "{text}");
+}
+
+#[test]
+fn runner_times_out_a_case_and_its_descendant() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn hangs() {
+    if std::env::var_os("DESCENDANT").is_some() { loop { std::thread::park(); } }
+    std::process::Command::new(std::env::current_exe().unwrap()).env("DESCENDANT", "1").status().unwrap();
+}
+#[test] fn later() {}
+"#,
+	)
+	.unwrap();
+	let out = h
+		.command(&["test", "-p", "dep", "-j1", "--timeout", "1s", "--junit", "results.xml"])
+		.output()
+		.unwrap();
+	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	assert!(xml.contains("timed out") && xml.contains("later"), "{xml}");
+	assert_eq!(xml.matches("<failure ").count(), 1, "{xml}");
+}
+
+#[test]
+fn runner_shards_filters_and_names_suites() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn first() { std::fs::write("first", std::process::id().to_string()).unwrap(); }
+#[test] fn second() { std::fs::write("second", std::process::id().to_string()).unwrap(); }
+#[test] #[should_panic] fn third() { panic!(); }
+#[test] #[ignore] fn fourth() { panic!("&<failure>"); }
+"#,
+	)
+	.unwrap();
+	fs::create_dir_all(h.root.join("dep/tests")).unwrap();
+	fs::write(h.root.join("dep/tests/doctests.rs"), "").unwrap();
+	let out = h.vango(&["test", "-p", "dep", "-j2", "--junit", "results.xml"]);
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	let suites = xml
+		.lines()
+		.filter_map(|l| l.strip_prefix("<testsuite name=\""))
+		.map(|s| s.split('"').next().unwrap())
+		.collect::<std::collections::BTreeSet<_>>();
+	assert_eq!(suites.len(), 3, "{xml}");
+	assert_ne!(
+		fs::read(h.root.join("dep/first")).unwrap(),
+		fs::read(h.root.join("dep/second")).unwrap()
+	);
+	assert_eq!(results(&out.stdout), cargo_results(&h.root, &["-p", "dep"]));
+	let out = h
+		.command(&["test", "-p", "dep", "--junit", "results.xml"])
+		.args(["--", "--ignored", "--exact", "fourth"])
+		.output()
+		.unwrap();
+	assert_eq!(out.status.code(), Some(1));
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	assert!(xml.contains("&amp;&lt;failure&gt;"), "{xml}");
+	assert_eq!(xml.matches("<testcase ").count(), 1, "{xml}");
+}
+
+#[test]
+fn runner_opts_into_clippy_and_denied_warnings() {
+	let h = Harness::new();
+	fs::write(h.root.join("dep/src/lib.rs"), "pub fn one() -> u32 { return 1; }").unwrap();
+	h.vango(&["test", "-p", "dep", "--deny-warnings"]);
+	let out = h
+		.command(&["test", "-p", "dep", "--clippy", "--deny-warnings"])
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+	assert!(
+		String::from_utf8_lossy(&out.stderr).contains("clippy::needless_return"),
+		"{}",
+		String::from_utf8_lossy(&out.stderr)
+	);
+	let out = h
+		.command(&["test", "-p", "dep", "--release", "--clippy"])
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+	assert!(
+		String::from_utf8_lossy(&out.stderr).contains("--clippy"),
+		"{}",
+		String::from_utf8_lossy(&out.stderr)
+	);
+}
