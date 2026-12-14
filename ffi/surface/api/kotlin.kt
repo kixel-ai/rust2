@@ -75,6 +75,13 @@ data class PacketBatch(val packet: api.Packet, val parts: kotlin.collections.Lis
 data class Hasher(@get:kotlin.jvm.JvmName("getSeed") val seed: kotlin.UByte) {
 	companion object {}
 }
+data class IdKey(@get:kotlin.jvm.JvmName("getId") val id: kotlin.UInt, val ignored: kotlin.Double, val kotlin: rust2.std.PathBuf, val handle: api.CopyKey?) : rust2.std.Keyable {
+	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	companion object {}
+}
 data class Size(@get:kotlin.jvm.JvmName("getWidth") val width: kotlin.UInt, @get:kotlin.jvm.JvmName("getHeight") val height: kotlin.UInt) {
 	fun debug(): kotlin.String
 	companion object {}
@@ -2409,6 +2416,7 @@ fun keyHandleLists(keys: kotlin.collections.Set<rust2.std.Key<kotlin.collections
 fun keyHandlePairs(keys: kotlin.collections.Set<rust2.std.Key<api.Tuple2<api.Key, kotlin.UIntArray>>>): kotlin.collections.Set<rust2.std.Key<api.Tuple2<api.Key, kotlin.UIntArray>>>
 fun keyBags(keys: kotlin.collections.Set<api.KeyBag>): kotlin.collections.Set<api.KeyBag>
 fun copyKeys(keys: kotlin.collections.Set<api.KeyRef>): kotlin.collections.Set<api.KeyRef>
+fun idKeys(keys: kotlin.collections.Set<rust2.std.Key<api.IdKey>>): kotlin.collections.Set<rust2.std.Key<api.IdKey>>
 fun uniqueKeys(keys: kotlin.collections.Set<api.UniqueKey>): kotlin.collections.Set<api.UniqueKey>
 fun uniqueMap(keys: kotlin.collections.Map<api.UniqueKey, kotlin.UInt>): kotlin.collections.Map<api.UniqueKey, kotlin.UInt>
 fun uniqueLists(keys: kotlin.collections.Set<rust2.std.Key<kotlin.collections.List<api.UniqueKey>>>): kotlin.collections.Set<rust2.std.Key<kotlin.collections.List<api.UniqueKey>>>

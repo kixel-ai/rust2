@@ -439,7 +439,7 @@ class PathKey(_Frozen):
 		object.__setattr__(self, "_parts", _components(text))
 
 	@staticmethod
-	def decoded(path: str, parts: bytes) -> PathKey:
+	def _decoded(path: str, parts: bytes) -> PathKey:
 		"""Build a path already decomposed by the native decoder."""
 		key = object.__new__(PathKey)
 		object.__setattr__(key, "path", path)
@@ -551,6 +551,10 @@ def _block(value: typing.Any, code: str | None = None) -> array.array[int]:
 		fmt = view.format
 		if len(fmt) == 2 and fmt[0] in ("@=<" if sys.byteorder == "little" else "@=>!"):
 			fmt = fmt[1:]
+		if code in ("f", "d") and fmt == code and view.c_contiguous and view.ndim == 1:
+			block: array.array[typing.Any] = array.array(fmt)
+			block.frombytes(view.tobytes())
+			return block
 		if not view.c_contiguous or view.ndim != 1 or len(fmt) != 1 or fmt.lower() not in "bhilqn":
 			raise TypeError("expected a contiguous native integer vector")
 		canonical = {1: "b", 2: "h", 4: "i", 8: "q"}[view.itemsize]
@@ -563,12 +567,16 @@ def _block(value: typing.Any, code: str | None = None) -> array.array[int]:
 		return result
 
 
-def _snapshot(value: typing.Any) -> Snapshot:
+def _snapshot(value: typing.Any, *, payload: bool = False) -> Snapshot:
 	cls: typing.Any = value.__class__
 	handles = getattr(value, "_has_handle", False)
 	hook = getattr(cls, "_key_snapshot", None)
 	if hook is not None:
 		return typing.cast(Snapshot, hook(value))
+	if payload and cls is float:
+		return Snapshot(value, None)
+	if payload and cls is array.array and value.typecode in ("f", "d"):
+		return Snapshot(value[:], None)
 	if cls is Duration:
 		_unsigned(value.secs, 1 << 64)
 		_unsigned(value.nanos, 1_000_000_000)
@@ -577,16 +585,18 @@ def _snapshot(value: typing.Any) -> Snapshot:
 			raise ValueError("Rust ranges have step one")
 		return Snapshot(value, (range, value.start, value.stop))
 	elif cls in (tuple, list):
-		children = [_snapshot(v) for v in typing.cast(typing.Iterable[typing.Any], value)]
+		children = [_snapshot(v, payload=payload) for v in typing.cast(typing.Iterable[typing.Any], value)]
 		return Snapshot(cls(v.raw for v in children), (cls, tuple(v.eq for v in children)), any(v.handles for v in children))
 	elif cls in (Ok, Err, Option):
-		child = _snapshot(value.error if cls is Err else value.value)
+		child = _snapshot(value.error if cls is Err else value.value, payload=payload)
 		return Snapshot(cls(child.raw), (cls, child.eq), child.handles)
 	elif cls in (array.array, memoryview, bytearray):
 		block = _block(value)
 		return Snapshot(block, (array.array, block.typecode, block.tobytes()))
 	elif cls is ipaddress.IPv6Address and value.scope_id is not None:
 		raise ValueError("a scoped IPv6 address is no Rust IpAddr")
+	elif isinstance(value, bytes) and not getattr(cls, "_rust2_fixed_bytes", False):
+		return Snapshot(value, (bytes, bytes.__bytes__(value)))
 	elif getattr(cls, "_rust2_handle", False):
 		return Snapshot(value, (cls, value), True)
 	elif not (value is None or cls in (bool, int, Scalar, Str, NonZero, ipaddress.IPv4Address, ipaddress.IPv6Address)
@@ -633,7 +643,7 @@ class Key(_Frozen, typing.Generic[_T]):
 		object.__setattr__(self, "_raw", snap.raw)
 		object.__setattr__(self, "_eq", snap.eq)
 		object.__setattr__(self, "_has_handle", snap.handles)
-		object.__setattr__(self, "_hash", None if snap.handles else hash(snap.eq))
+		object.__setattr__(self, "_hash", None if snap.handles else _live_hash(snap.eq))
 
 	def clone(self) -> _T:
 		"""Rebuild the payload, copying containers and retaining the very same Rust handles."""
@@ -889,7 +899,7 @@ def record_key(
 		raw, fields = value, []
 	else:
 		names = value.__match_args__
-		fields = [_snapshot(_adapt(getattr(value, name), t, True)) for name, t in zip(names, shapes, strict=True)]
+		fields = [_snapshot(_adapt(getattr(value, name), t, True), payload=eq is not None) for name, t in zip(names, shapes, strict=True)]
 		if unbounded is not None and fields[0].raw is unbounded:
 			fields[1] = _snapshot(0)
 		raw = type(value)(*(_adapt(f.raw, t, False) for f, t in zip(fields, shapes)))

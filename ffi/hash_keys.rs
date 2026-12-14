@@ -8,22 +8,27 @@ pub(super) enum Kind {
 	// field keeps its ordinary type, so the record needs a snapshot.
 	Boundary,
 	Wrapped,
+	// Copyable as part of a custom comparison, never a structural key.
+	Payload,
 	Refused,
 }
 
 use Kind::*;
 
-impl Gen<'_> {
-	pub(super) fn key_kind(&self, ty: &Type) -> Kind {
-		self.classify(ty, &mut Vec::new())
-	}
+type Named = (bool, usize);
 
-	fn classify(&self, ty: &Type, seen: &mut Vec<(bool, usize)>) -> Kind {
-		let api = self.abi.api;
+#[derive(Default)]
+pub(super) struct Cache {
+	completed: std::collections::HashMap<Named, Kind>,
+	active: Vec<Named>,
+	cuts: usize,
+}
+
+impl Cache {
+	pub(super) fn classify(&mut self, api: &ir::Api, ty: &Type) -> Kind {
 		match ty {
-			Type::F32
-			| Type::F64
-			| Type::Waker
+			Type::F32 | Type::F64 => Payload,
+			Type::Waker
 			| Type::Future
 			| Type::PayloadFuture(_)
 			| Type::ValueFuture(_)
@@ -36,27 +41,32 @@ impl Gen<'_> {
 			Type::List(collection, inner) => match collection {
 				C::HashMap | C::HashSet | C::JsonMap | C::BinaryHeap | C::Iter | C::IterRef => Refused,
 				C::BTreeSet | C::BTreeMap | C::Array(_) => {
-					if self.classify(inner, seen) == Refused {
+					if self.classify(api, inner) >= Payload {
 						Refused
 					} else {
 						Boundary
 					}
 				}
-				C::Vec | C::VecDeque | C::Box | C::SmallVec(_) | C::Slice => Wrapped.max(self.classify(inner, seen)),
+				C::Vec | C::VecDeque | C::Box | C::SmallVec(_) | C::Slice => Wrapped.max(self.classify(api, inner)),
 			},
-			Type::Box(t) | Type::Ref(_, t) | Type::Arc(t) | Type::Option(t) => self.classify(t, seen),
-			Type::Result(a, b) => self.classify(a, seen).max(self.classify(b, seen)),
-			Type::Tuple(ts) => ts.iter().map(|t| self.classify(t, seen)).max().unwrap_or(Native),
+			Type::Box(t) | Type::Ref(_, t) | Type::Arc(t) | Type::Option(t) => self.classify(api, t),
+			Type::Result(a, b) => self.classify(api, a).max(self.classify(api, b)),
+			Type::Tuple(ts) => ts.iter().map(|t| self.classify(api, t)).max().unwrap_or(Native),
 			Type::Object(i) => {
 				let t = api.objects[*i].traits;
-				if t.eq && t.hash { Native } else { Refused }
+				if t.eq && t.hash { Native } else { Payload }
 			}
 			Type::Record(i) | Type::Enum(i) => {
 				let tag = (matches!(ty, Type::Enum(_)), *i);
-				if seen.contains(&tag) {
+				if let Some(kind) = self.completed.get(&tag) {
+					return *kind;
+				}
+				if self.active.contains(&tag) {
+					self.cuts += 1;
 					return Native;
 				}
-				seen.push(tag);
+				let cuts = self.cuts;
+				self.active.push(tag);
 				let (t, plain, fields) = if tag.0 {
 					let e = &api.enums[*i];
 					(
@@ -65,29 +75,35 @@ impl Gen<'_> {
 						e.variants
 							.iter()
 							.flat_map(|v| &v.fields)
-							.map(|f| self.classify(&f.ty, seen))
+							.map(|f| self.classify(api, &f.ty))
 							.max(),
 					)
 				} else {
 					let r = &api.records[*i];
 					if r.opaque.is_some() {
-						seen.pop();
-						return if r.traits.eq && r.traits.hash { Native } else { Refused };
+						self.active.pop();
+						return if r.traits.eq && r.traits.hash { Native } else { Payload };
 					}
 					(
 						r.traits,
 						false,
-						r.fields.iter().map(|f| self.classify(&f.ty, seen)).max(),
+						r.fields.iter().map(|f| self.classify(api, &f.ty)).max(),
 					)
 				};
-				seen.pop();
-				if !t.eq || !t.hash || fields == Some(Refused) {
+				self.active.pop();
+				let derived = t.derived_eq && t.derived_hash;
+				let kind = if !t.eq || !t.hash || fields == Some(Refused) || derived && fields == Some(Payload) {
 					Refused
-				} else if t.derived_eq && t.derived_hash && (plain || KOTLIN && fields.unwrap_or(Native) == Native) {
+				} else if derived && (plain || KOTLIN && fields.unwrap_or(Native) == Native) {
 					Native
 				} else {
 					Wrapped
+				};
+				// A back edge temporarily assumes Native. Its ancestors depend on the root.
+				if cuts == self.cuts {
+					self.completed.insert(tag, kind);
 				}
+				kind
 			}
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => {
 				if KOTLIN {
@@ -121,6 +137,12 @@ impl Gen<'_> {
 			| Type::IpAddr(_)
 			| Type::SocketAddr(_) => Native,
 		}
+	}
+}
+
+impl Gen<'_> {
+	pub(super) fn key_kind(&self, ty: &Type) -> Kind {
+		self.key_kinds.borrow_mut().classify(self.abi.api, ty)
 	}
 
 	fn key_name(&self, ty: &Type, lock: bool) -> String {
@@ -181,7 +203,7 @@ impl Gen<'_> {
 					Type::List(C::Array(_), _) if field => t,
 					_ => return,
 				};
-				if self.key_kind(key) == Refused {
+				if self.key_kind(key) >= Payload {
 					errors.push(format!(
 						"{span:?}: unsupported hash key {key:?}, expected exported Eq and Hash"
 					));

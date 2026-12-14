@@ -59,30 +59,7 @@ fn array_key_names_and_record_representation_are_locked() {
 	]);
 	let mut api = export(list(C::HashSet, key));
 	for name in ["Key", "PathKey", "BTreeSetKey", "BTreeMapKey", "ArrayU32x2"] {
-		let path = vec!["ns".to_string(), name.to_string()];
-		let f = Function::bare("unused");
-		api.records.push(Record {
-			path: path.clone(),
-			shown: path,
-			home: f.home,
-			span: f.span,
-			on: f.on,
-			args: vec![],
-			docs: String::new(),
-			deprecated: None,
-			fields: vec![],
-			tuple: false,
-			methods: vec![],
-			traits: Traits {
-				eq: true,
-				hash: true,
-				derived_eq: true,
-				derived_hash: true,
-				..Default::default()
-			},
-			opaque: None,
-			sizes: Default::default(),
-		});
+		api.records.push(record(name));
 	}
 	let output = generate(&api).unwrap();
 	for name in ["Key", "PathKey", "BTreeSetKey", "BTreeMapKey", "ArrayU32x2"] {
@@ -96,6 +73,72 @@ fn array_key_names_and_record_representation_are_locked() {
 		output.names["type ns::Key / hash key"],
 		if crate::KOTLIN { "native" } else { "Key" }
 	);
+	api.records[0].traits.derived_eq = false;
 	api.records[0].traits.derived_hash = false;
+	api.records[0].fields.push(field("ignored", Type::F64));
 	assert_eq!(generate(&api).unwrap().names["type ns::Key / hash key"], "Key");
+}
+
+fn record(name: &str) -> Record {
+	let path = vec!["ns".to_string(), name.to_string()];
+	let f = Function::bare("unused");
+	Record {
+		path: path.clone(),
+		shown: path,
+		home: f.home,
+		span: f.span,
+		on: f.on,
+		args: vec![],
+		docs: String::new(),
+		deprecated: None,
+		fields: vec![],
+		tuple: false,
+		methods: vec![],
+		traits: Traits {
+			eq: true,
+			hash: true,
+			derived_eq: true,
+			derived_hash: true,
+			..Default::default()
+		},
+		opaque: None,
+		sizes: Default::default(),
+	}
+}
+
+fn field(name: &str, ty: Type) -> crate::ir::Field {
+	crate::ir::Field {
+		name: name.into(),
+		docs: String::new(),
+		deprecated: None,
+		ty,
+	}
+}
+
+#[test]
+fn shared_subtrees_and_recursive_roots() {
+	use crate::keys::{Cache, Kind};
+	let mut api = export(Type::Unit);
+	let mut cache = Cache::default();
+	// Expanding the two references separately would visit the leaf 2^40 times.
+	api.records.push(record("Leaf"));
+	for i in 0..40 {
+		let mut parent = record(&format!("Parent{i}"));
+		let child = list(C::Vec, Type::Record(i));
+		parent.fields = vec![field("left", child.clone()), field("right", child)];
+		api.records.push(parent);
+	}
+	assert_eq!(cache.classify(&api, &Type::Record(40)), Kind::Wrapped);
+
+	// The inner visit of B cuts A's back edge before seeing its unhashable field.
+	let mut api = export(Type::Unit);
+	let mut a = record("A");
+	let mut b = record("B");
+	a.fields = vec![field("b", list(C::Vec, Type::Record(1))), field("bad", Type::F64)];
+	b.fields = vec![field("a", list(C::Vec, Type::Record(0)))];
+	api.records = vec![a, b];
+	let mut cache = Cache::default();
+	for i in [0, 1] {
+		assert_eq!(cache.classify(&api, &Type::Record(i)), Kind::Refused);
+	}
 }

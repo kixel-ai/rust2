@@ -1320,6 +1320,19 @@ fn main() {
 	println!("results {}", api::described(api::doubled_results(api::results(3))));
 	println!("count of {}", api::count_of(api::word_counts("a b a"), "a"));
 	println!(
+		"path keys {}",
+		api::path_keys([std::path::PathBuf::from("a")].into_iter().collect()).len()
+	);
+	println!(
+		"socket keys {}",
+		api::key_sockets_v4(
+			[std::net::SocketAddrV4::new(std::net::Ipv4Addr::BROADCAST, u16::MAX)]
+				.into_iter()
+				.collect()
+		)
+		.len()
+	);
+	println!(
 		"key blocks {}",
 		api::key_blocks([vec![2, 1], vec![1, 2]].into_iter().collect()).len()
 	);

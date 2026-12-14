@@ -402,6 +402,26 @@ impl Transcript {
 		}
 	}
 
+	/// The array constructor is collision-checked by the export, even for nested keys.
+	fn key_array(&self, language: &str, elem: &Type, n: usize) -> String {
+		fn shape(t: &Transcript, ty: &Type) -> String {
+			let child = |ty| shape(t, ty);
+			match ty {
+				Type::Record(_) | Type::Enum(_) | Type::Object(_) => t.rust(ty),
+				Type::List(c, v) => format!("{c:?}<{}>", child(v)),
+				Type::Option(v) => format!("Option<{}>", child(v)),
+				Type::Box(v) => format!("Box<{}>", child(v)),
+				Type::Ref(_, v) => format!("&{}", child(v)),
+				Type::Arc(v) => format!("Arc<{}>", child(v)),
+				Type::Result(a, b) => format!("Result<{}, {}>", child(a), child(b)),
+				Type::Tuple(ts) => format!("({})", ts.iter().map(child).collect::<Vec<_>>().join(", ")),
+				_ => format!("{ty:?}"),
+			}
+		}
+		let name = self.named(language, &format!("key array [{}; {n}]", shape(self, elem)));
+		format!("api.{name}")
+	}
+
 	/// Whether a hash literal in the transcript needs an explicit snapshot.
 	pub(crate) fn wrapped_key(&self, language: &str, ty: &Type) -> bool {
 		let wrapped = |t| self.wrapped_key(language, t);

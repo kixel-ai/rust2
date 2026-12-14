@@ -742,6 +742,49 @@ impl Emitter<'_> {
 		}
 	}
 
+	/// Ordinary socket tuples, paths and sequences need explicit key representations.
+	fn key(&self, ty: &Type, value: &str, boundary: bool) -> String {
+		let payload = match ty.base() {
+			Type::Path | Type::PathBuf => format!("rust2_std.PathKey({value})"),
+			Type::SocketAddr(_) => format!("rust2_std.socket_key({value})"),
+			Type::Vec | Type::Slice | Type::Bytes => format!("bytes({value})"),
+			Type::List(Collection::BTreeMap, pair) => {
+				let Type::Tuple(ts) = pair.as_ref() else { unreachable!() };
+				let k = self.key(&ts[0], "a", true);
+				let v = self.key(&ts[1], "b", true);
+				format!("rust2_std.BTreeMapKey(({k}, {v}) for a, b in {value})")
+			}
+			Type::List(c, t) => {
+				let class = match c {
+					Collection::Array(n) => self.t.key_array(LANGUAGE, t, *n),
+					Collection::BTreeSet => "rust2_std.BTreeSetKey".into(),
+					_ => String::new(),
+				};
+				let item = self.key(t, "x", !class.is_empty());
+				if class.is_empty() && item == "x" {
+					value.into()
+				} else {
+					format!("{class}([{item} for x in {value}])")
+				}
+			}
+			Type::Tuple(ts) => {
+				let fields = ts
+					.iter()
+					.enumerate()
+					.map(|(i, t)| self.key(t, &format!("{value}[{i}]"), false))
+					.collect::<Vec<_>>();
+				format!("({},)", fields.join(", "))
+			}
+			Type::Option(t) => format!("(None if {value} is None else {})", self.key(t, value, false)),
+			_ => value.into(),
+		};
+		if boundary && self.t.wrapped_key(LANGUAGE, ty) {
+			format!("rust2_std.Key({payload})")
+		} else {
+			payload
+		}
+	}
+
 	fn list(&mut self, items: &[Expr], want: &Type, out: &mut String) -> String {
 		let (collection, item) = match unref(want).base() {
 			Type::List(c, item) => (*c, (**item).clone()),
@@ -751,17 +794,13 @@ impl Emitter<'_> {
 		match collection {
 			Collection::HashMap => {
 				let Type::Tuple(pair) = &item else { unreachable!() };
-				let key = if self.t.wrapped_key(LANGUAGE, &pair[0]) {
-					"rust2_std.Key(k)"
-				} else {
-					"k"
-				};
+				let key = self.key(&pair[0], "k", true);
 				return format!("{{{key}: v for k, v in [{}]}}", parts.join(", "));
 			}
-			Collection::HashSet if self.t.wrapped_key(LANGUAGE, &item) => {
-				return format!("{{rust2_std.Key(k) for k in [{}]}}", parts.join(", "));
+			Collection::HashSet => {
+				let key = self.key(&item, "k", true);
+				return format!("{{{key} for k in [{}]}}", parts.join(", "));
 			}
-			Collection::HashSet => return format!("set([{}])", parts.join(", ")),
 			_ => {}
 		}
 		let code = match &item {

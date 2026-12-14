@@ -7461,6 +7461,26 @@ impl CopyKey {
 	}
 }
 
+/// Only the ID participates in equality, even when the payload contains a handle.
+pub struct IdKey {
+	pub id: u32,
+	pub ignored: f64,
+	pub kotlin: PathBuf,
+	pub handle: Option<CopyKey>,
+}
+
+impl PartialEq for IdKey {
+	fn eq(&self, other: &Self) -> bool {
+		self.id == other.id
+	}
+}
+impl Eq for IdKey {}
+impl std::hash::Hash for IdKey {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		std::hash::Hash::hash(&self.id, state);
+	}
+}
+
 /// A record retaining a Copy handle.
 #[derive(PartialEq, Eq, Hash)]
 pub struct KeyRef {
@@ -7539,6 +7559,7 @@ key_round_trip! {
 	key_handle_pairs: HashSet<(Key, Vec<u32>)>,
 	key_bags: HashSet<KeyBag>,
 	copy_keys: HashSet<KeyRef>,
+	id_keys: HashSet<IdKey>,
 	unique_keys: HashSet<UniqueKey>,
 	unique_map: HashMap<UniqueKey, u32>,
 	unique_lists: HashSet<Vec<UniqueKey>>,

@@ -1048,6 +1048,14 @@ namespace api {
 	struct Hasher {
 		::std::uint8_t seed;
 	};
+	struct IdKey {
+		::std::uint32_t id;
+		double ignored;
+		::api::buf kotlin;
+		::std::optional<::api::CopyKey> handle;
+		friend bool operator==(const IdKey &a_2, const IdKey &b_);
+		friend bool operator!=(const IdKey &a_2, const IdKey &b_);
+	};
 	struct Point {
 		::std::int32_t x;
 		::std::int32_t y;
@@ -1874,6 +1882,7 @@ namespace api {
 	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Stamp &a_2, const Stamp &b_);
 	#endif
+	inline bool operator==(const IdKey &a_2, const IdKey &b_);
 	inline bool operator==(const Point &a_2, const Point &b_);
 	inline bool operator==(const Label &a_2, const Label &b_);
 	inline bool operator==(const Note &a_2, const Note &b_);
@@ -2474,6 +2483,7 @@ namespace api {
 	inline ::std::vector<::std::tuple<::api::Key, ::std::vector<::std::uint32_t>>> key_handle_pairs(::std::vector<::std::tuple<::api::Key, ::std::vector<::std::uint32_t>>> keys);
 	inline ::std::vector<::api::KeyBag> key_bags(::std::vector<::api::KeyBag> keys);
 	inline ::std::vector<::api::KeyRef> copy_keys(const ::std::vector<::api::KeyRef> &keys);
+	inline ::std::vector<::api::IdKey> id_keys(const ::std::vector<::api::IdKey> &keys);
 	inline ::std::vector<::api::UniqueKey> unique_keys(::std::vector<::api::UniqueKey> keys);
 	inline ::std::vector<::std::tuple<::api::UniqueKey, ::std::uint32_t>> unique_map(::std::vector<::std::tuple<::api::UniqueKey, ::std::uint32_t>> keys);
 	inline ::std::vector<::std::vector<::api::UniqueKey>> unique_lists(::std::vector<::std::vector<::api::UniqueKey>> keys);
@@ -2695,6 +2705,7 @@ namespace api {
 	struct Packet;
 	struct PacketBatch;
 	struct Hasher;
+	struct IdKey;
 	struct Size;
 	struct Point;
 	struct Label;

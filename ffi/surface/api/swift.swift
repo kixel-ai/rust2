@@ -119,6 +119,15 @@ public struct Hasher: Sendable {
 	public var seed: Swift.UInt8
 	@inlinable public init(seed: Swift.UInt8)
 }
+public struct IdKey: Sendable, Hashable {
+	public var id: Swift.UInt32
+	public var ignored: Swift.Double
+	public var kotlin: PathBuf
+	public var handle: CopyKey?
+	@inlinable public init(id: Swift.UInt32, ignored: Swift.Double, kotlin: PathBuf, handle: CopyKey?)
+	@inlinable public static func == (a: IdKey, b: IdKey) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
 public struct Size: Sendable, CustomDebugStringConvertible, Equatable {
 	public var width: Swift.UInt32
 	public var height: Swift.UInt32
@@ -2331,6 +2340,7 @@ public let WORD: Swift.UInt
 @inlinable public func keyHandlePairs(_ keys: consuming UniqueArray<Tuple2<Key, [Swift.UInt32]>>) throws -> UniqueArray<Tuple2<Key, [Swift.UInt32]>>
 @inlinable public func keyBags(_ keys: consuming UniqueArray<KeyBag>) throws -> UniqueArray<KeyBag>
 @inlinable public func copyKeys(_ keys: [KeyRef]) throws -> [KeyRef]
+@inlinable public func idKeys(_ keys: [IdKey]) throws -> [IdKey]
 @inlinable public func uniqueKeys(_ keys: consuming UniqueArray<UniqueKey>) throws -> UniqueArray<UniqueKey>
 @inlinable public func uniqueMap(_ keys: consuming UniqueArray<Tuple2<UniqueKey, Swift.UInt32>>) throws -> UniqueArray<Tuple2<UniqueKey, Swift.UInt32>>
 @inlinable public func uniqueLists(_ keys: consuming UniqueArray<UniqueArray<UniqueKey>>) throws -> UniqueArray<UniqueArray<UniqueKey>>

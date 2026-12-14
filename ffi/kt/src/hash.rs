@@ -187,25 +187,42 @@ impl Gen<'_> {
 		let mut values = Vec::new();
 		let mut args = Vec::new();
 		let mut clones = Vec::new();
-		for (i, (f, name)) in fields.iter().zip(names).enumerate() {
+		let mut payload_handles = Vec::new();
+		for (f, name) in fields.iter().zip(names) {
 			ir::each(&f.ty, &mut |t| {
 				if matches!(t, Type::Path | Type::PathBuf) {
 					init = "_Native.ensureLoaded()\n\t\t";
 				}
 			});
+			let clone = format!("_eq.keyClone(this.{name}) as {}", self.kt(&f.ty));
+			clones.push(clone.clone());
+			// Only Rust compares custom payloads such as floats. Copy them without
+			// asking the structural key runtime to hash them.
+			let i = values.len();
+			if self.key_kind(&f.ty) == Kind::Payload {
+				self.abi.api.handles(&f.ty, &mut payload_handles, &mut Vec::new());
+				args.push(clone);
+				continue;
+			}
 			values.push(self.payload(&f.ty, &format!("this.{name}"), true));
-			clones.push(format!("_eq.keyClone(this.{name}) as {}", self.kt(&f.ty)));
 			let raw = format!("(parts[{i}] as {})", self.key_payload_ty(&f.ty));
 			args.push(self.payload(&f.ty, &raw, false));
 		}
 		let snap = if fields.is_empty() {
 			"_KeySnapshot(this)".into()
+		} else if values.is_empty() {
+			"_KeySnapshot(__keyClone())".into()
 		} else {
 			format!(
-				"_eq.composite({class}::class.java, kotlin.collections.listOf({})) {{ parts -> {class}({}) }}",
+				"_eq.composite({class}::class.java, _listOf({})) {{ parts -> {class}({}) }}",
 				values.join(", "),
 				args.join(", ")
 			)
+		};
+		let snap = if payload_handles.is_empty() {
+			snap
+		} else {
+			format!("_KeySnapshot({snap}.raw, hasHandle = true)")
 		};
 		let custom = if traits.derived_eq && traits.derived_hash {
 			String::new()

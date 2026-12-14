@@ -145,6 +145,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	let mut g = Gen {
 		locked: BTreeMap::new(),
 		key_arrays: HashMap::new(),
+		key_kinds: Default::default(),
 		path_keys: false,
 		abi,
 		classes: abi.classes(|_| (String::new(), 0), taken),
@@ -536,6 +537,7 @@ internal val _noContext: kotlin.coroutines.CoroutineContext get() = kotlin.corou
 /// `kotlin.` qualifier. An alias hides the name it renames, so each is imported plainly too,
 /// which only names [`TAKEN`] keep from clashing with an export's import.
 const IMPORTS: &[&str] = &[
+	"kotlin.collections.listOf as _listOf",
 	"rust2.std.Key as _StdKey",
 	"rust2.std.PathKey as _StdPathKey",
 	"rust2.std.BTreeSetKey as _StdBTreeSetKey",
@@ -645,6 +647,7 @@ struct Arg {
 struct Gen<'a> {
 	locked: BTreeMap<String, String>,
 	key_arrays: HashMap<(Type, usize), String>,
+	key_kinds: std::cell::RefCell<keys::Cache>,
 	path_keys: bool,
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
@@ -843,7 +846,7 @@ impl<'a> Gen<'a> {
 			let args = (0..n).map(|i| format!("parts[{i}]")).collect::<Vec<_>>().join(", ");
 			let _ = write!(
 				self.types,
-				"/** A tuple of {n}, as `Pair` and `Triple` are of two and three. */\ndata class {name}<{}>(\n{}) : _Keyable {{\n{contents}\n\t@rust2.std.RuntimeApi\n\toverride fun __keyClone(): kotlin.Any = {name}({clones})\n\t@rust2.std.RuntimeApi\n\toverride fun __keySnapshot(): _KeySnapshot = _eq.composite({name}::class.java, kotlin.collections.listOf({values})) {{ parts -> {name}({args}) }}\n}}\n\n",
+				"/** A tuple of {n}, as `Pair` and `Triple` are of two and three. */\ndata class {name}<{}>(\n{}) : _Keyable {{\n{contents}\n\t@rust2.std.RuntimeApi\n\toverride fun __keyClone(): kotlin.Any = {name}({clones})\n\t@rust2.std.RuntimeApi\n\toverride fun __keySnapshot(): _KeySnapshot = _eq.composite({name}::class.java, _listOf({values})) {{ parts -> {name}({args}) }}\n}}\n\n",
 				params.join(", "),
 				fields.concat(),
 			);

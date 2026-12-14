@@ -497,6 +497,11 @@ def hash_keys():
 		check(type(got) is set and key in got and len(got) == 1, call.__name__)
 		return next(iter(got))
 
+	class Payload(bytes):
+		pass
+
+	check(not hasattr(PathKey, "decoded"), "native path decoder is private")
+	check(len(Tree([b"x", Payload(b"x")])) == 1, "byte subclass content")
 	for a, b in [("a//b", "a/b"), ("a/./b", "a/b"), ("a/b/", "a/b")]:
 		p, q = PathKey(a), PathKey(b)
 		check(p == q and hash(p) == hash(q) and round_trip(api.path_keys, p).path == a, "path spelling")
@@ -617,6 +622,12 @@ def hash_keys():
 	check(next(iter(api.key_bags({bag}))).key_get == api.Key.new(api.Str("shared")), "object wrapper")
 	fails(ValueError, lambda: hash(bag))
 	copy = api.CopyKey.new(7)
+	left = api.IdKey(1, 1.25, "a", None)
+	right = api.IdKey(1, 2.5, "b", copy)
+	check(round_trip(api.id_keys, Key(right)).clone().ignored == 2.5, "custom float payload")
+	check(Key(left) in api.id_keys({Key(right)}), "custom Rust equality")
+	cached, live = (Key(([v], (3,))) for v in (left, right))
+	check(cached == live and hash(cached) == hash(live) and live in {cached}, "cached and live nested hashes")
 	key = Key(api.KeyRef(copy))
 	check(round_trip(api.copy_keys, key).clone().key == copy and key.clone().key is copy, "shared Copy field")
 

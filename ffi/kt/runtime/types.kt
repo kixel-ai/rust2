@@ -1127,6 +1127,9 @@ object Eq {
 
 	/** Rebuild containers without invoking Rust Clone on their handles. */
 	fun keyClone(raw: Any?): Any? = when (raw) {
+		is Float, is Double -> raw
+		is FloatArray -> raw.copyOf()
+		is DoubleArray -> raw.copyOf()
 		is Keyable -> raw.__keyClone()
 		is List<*> -> raw.map { keyClone(it) }
 		is Pair<*, *> -> keyClone(raw.first) to keyClone(raw.second)

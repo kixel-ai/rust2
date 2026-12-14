@@ -1413,6 +1413,14 @@ func (self *Hooked) Equal(other *Hooked) (bool, error)
 func (self *Hooked) GoString() string
 func (self *Hooked) NGet() (uint64, error)
 func (self *Hooked) NSet(value uint64) error
+type IdKey struct {
+	Id      uint32
+	Ignored float64
+	Kotlin  string
+	Handle  *CopyKey
+}
+func IdKeys(keys []IdKey) ([]IdKey, error)
+func (self IdKey) Equal(other IdKey) (bool, error)
 type InnerU8 struct {
 	Value uint8
 }

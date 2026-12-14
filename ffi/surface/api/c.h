@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x57cbada8209875a1ULL)
+#define API_CONTRACT ((uint64_t)0x545395ada6b74f14ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -411,6 +411,18 @@ typedef struct api_vec_Counter {
 	void *owner;
 } api_vec_Counter;
 void api_vec_Counter_free(api_vec_Counter vec);
+typedef struct api_IdKey {
+	uint32_t id;
+	double ignored;
+	std_buf kotlin;
+	api_CopyKey *handle;
+} api_IdKey;
+typedef struct api_vec_IdKey {
+	const api_IdKey *ptr;
+	size_t len;
+	void *owner;
+} api_vec_IdKey;
+void api_vec_IdKey_free(api_vec_IdKey vec);
 typedef struct api_vec_Key {
 	api_Key *const *ptr;
 	size_t len;
@@ -2124,6 +2136,9 @@ void api_Packet_free(api_Packet *self);
 void api_Packet_advance(api_Packet *self);
 void api_PacketBatch_free(api_PacketBatch *self);
 void api_Hasher_free(api_Hasher *self);
+void api_IdKey_free(api_IdKey *self);
+bool api_IdKey_eq(const api_IdKey *a, const api_IdKey *b, std_status *status);
+uint64_t api_IdKey_hash(const api_IdKey *self, std_status *status);
 void api_Size_free(api_Size *self);
 bool api_Size_eq(const api_Size *a, const api_Size *b);
 API_MUST_USE std_buf api_Size_debug(const api_Size *self);
@@ -4983,6 +4998,7 @@ API_MUST_USE api_vec_vec_Key api_key_handle_lists(api_vec_vec_Key keys, std_stat
 API_MUST_USE api_vec_tuple_Key_vec_u32 api_key_handle_pairs(api_vec_tuple_Key_vec_u32 keys, std_status *status);
 API_MUST_USE api_vec_KeyBag api_key_bags(api_vec_KeyBag keys, std_status *status);
 API_MUST_USE api_vec_KeyRef api_copy_keys(api_vec_KeyRef keys, std_status *status);
+API_MUST_USE api_vec_IdKey api_id_keys(api_vec_IdKey keys, std_status *status);
 API_MUST_USE api_vec_UniqueKey api_unique_keys(api_vec_UniqueKey keys, std_status *status);
 API_MUST_USE api_vec_tuple_UniqueKey_u32 api_unique_map(api_vec_tuple_UniqueKey_u32 keys, std_status *status);
 API_MUST_USE api_vec_vec_UniqueKey api_unique_lists(api_vec_vec_UniqueKey keys, std_status *status);

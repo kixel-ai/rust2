@@ -912,6 +912,18 @@ export declare function levelGet(self: Holder): std.u64;
 export declare function doubled(self: Holder): std.u64;
 export { new$ as new };
 
+// IdKey.ts
+import * as std from "@rust2/std";
+import type { CopyKey } from "./CopyKey.ts";
+export type IdKey = {
+    id: number;
+    ignored: std.f64;
+    kotlin: std.PathBuf;
+    handle: CopyKey | undefined;
+};
+export declare function eq(a: IdKey, b: IdKey): boolean;
+export declare function hash(self: IdKey): std.u64;
+
 // InnerU8.ts
 export type InnerU8 = {
     value: number;
@@ -2427,6 +2439,7 @@ import type { Gauge } from "./Gauge.ts";
 import type { Grid } from "./Grid.ts";
 import type { Handle } from "./Handle.ts";
 import type { Hits } from "./Hits.ts";
+import type { IdKey } from "./IdKey.ts";
 import type { InnerU8 } from "./InnerU8.ts";
 import type { IoError } from "./IoError.ts";
 import type { IoErrorKind } from "./IoErrorKind.ts";
@@ -2737,6 +2750,7 @@ export declare function r_Event(p: number, o: boolean): Event;
 export declare function r_Extent(p: number, o: boolean): Extent;
 export declare function r_Grid(p: number, o: boolean): Grid;
 export declare function r_Hits(p: number, o: boolean): Hits;
+export declare function r_IdKey(p: number, o: boolean): IdKey;
 export declare function r_IoErrorKind(p: number, o: boolean): IoErrorKind;
 export declare function r_KeyFields(p: number, o: boolean): KeyFields;
 export declare function r_KeyRef(p: number, o: boolean): KeyRef;
@@ -2904,6 +2918,7 @@ export declare function r_tuple_vec_u32_path(p: number, o: boolean): [Uint32Arra
 export declare function r_vec_Cell(p: number, o: boolean): Cell[];
 export declare function r_vec_Cell_2(p: number, o: boolean): Cell[];
 export declare function r_vec_Counter(p: number, o: boolean): Counter[];
+export declare function r_vec_IdKey(p: number, o: boolean): IdKey[];
 export declare function r_vec_Key(p: number, o: boolean): Key[];
 export declare function r_vec_KeyBag(p: number, o: boolean): KeyBag[];
 export declare function r_vec_KeyFields(p: number, o: boolean): KeyFields[];
@@ -3116,6 +3131,7 @@ export declare function w_Event(p: number, v: Event): void;
 export declare function w_Extent(p: number, v: Extent): void;
 export declare function w_Grid(p: number, v: Grid): void;
 export declare function w_Hits(p: number, v: Hits): void;
+export declare function w_IdKey(p: number, v: IdKey): void;
 export declare function w_Inner_u8(p: number, v: InnerU8): void;
 export declare function w_IoErrorKind(p: number, v: IoErrorKind): void;
 export declare function w_JvmField(p: number, v: JvmField): void;
@@ -3310,6 +3326,7 @@ export declare function w_vec_Cell(p: number, v: Cell[]): void;
 export declare function w_vec_Cell_2(p: number, v: Cell[]): void;
 export declare function w_vec_Counter(p: number, v: Counter[]): void;
 export declare function w_vec_Counter_2(p: number, v: Counter[]): void;
+export declare function w_vec_IdKey(p: number, v: IdKey[]): void;
 export declare function w_vec_Key(p: number, v: Key[]): void;
 export declare function w_vec_KeyBag(p: number, v: KeyBag[]): void;
 export declare function w_vec_KeyFields(p: number, v: KeyFields[]): void;
@@ -3531,6 +3548,7 @@ import type { Family } from "./Family.ts";
 import type { Fault } from "./Fault.ts";
 import type { Gauge } from "./Gauge.ts";
 import type { Grid } from "./Grid.ts";
+import type { IdKey } from "./IdKey.ts";
 import type { Instant } from "./Instant.ts";
 import type { IoError } from "./IoError.ts";
 import type { Json } from "./Json.ts";
@@ -4161,6 +4179,7 @@ export declare function keyHandleLists(keys: Key[][]): Key[][];
 export declare function keyHandlePairs(keys: ([Key, Uint32Array])[]): ([Key, Uint32Array])[];
 export declare function keyBags(keys: KeyBag[]): KeyBag[];
 export declare function copyKeys(keys: KeyRef[]): KeyRef[];
+export declare function idKeys(keys: IdKey[]): IdKey[];
 export declare function uniqueKeys(keys: UniqueKey[]): UniqueKey[];
 export declare function uniqueMap(keys: ([UniqueKey, number])[]): ([UniqueKey, number])[];
 export declare function uniqueLists(keys: UniqueKey[][]): UniqueKey[][];

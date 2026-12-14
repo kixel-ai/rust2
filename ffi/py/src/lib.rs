@@ -228,6 +228,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	let mut g = Gen {
 		locked: BTreeMap::new(),
 		key_arrays: HashMap::new(),
+		key_kinds: Default::default(),
 		abi,
 		classes: abi.classes(|_| (String::new(), 0), |name| TAKEN.contains(&name)),
 		py: String::new(),
@@ -560,6 +561,7 @@ impl Body {
 struct Gen<'a> {
 	locked: BTreeMap<String, String>,
 	key_arrays: HashMap<(Type, usize), String>,
+	key_kinds: std::cell::RefCell<keys::Cache>,
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
 	classes: HashMap<String, String>,
@@ -919,7 +921,7 @@ impl<'a> Gen<'a> {
 			match ty {
 				Type::Vec | Type::Bytes | Type::Slice => return format!("rt::key_bytes({v})"),
 				Type::Path | Type::PathBuf => {
-					let class = self.register("PATH_DECODE", "_std.PathKey.decoded".into());
+					let class = self.register("PATH_DECODE", "_std.PathKey._decoded".into());
 					return format!("rt::path_key({v},{class})");
 				}
 				Type::SocketAddr(_) => {
@@ -1099,7 +1101,7 @@ impl<'a> Gen<'a> {
 			self.names.insert(name.clone(), format!("the class of `[u8; {n}]`"));
 			let _ = write!(
 				self.py,
-				"class {name}(_bytes):\n\t\"\"\"A Rust `[u8; {n}]`: exactly {n} bytes.\"\"\"\n\n\t__slots__ = ()\n\n\tdef __new__(cls, value: {BUFFER}) -> _typing.Self:\n\t\tself = _bytes.__new__(cls, value)\n\t\tif _len(self) != {n}:\n\t\t\traise _ValueError(f\"{{_len(self)}} bytes, not {n}\")\n\t\treturn self\n\n\n"
+				"class {name}(_bytes):\n\t\"\"\"A Rust `[u8; {n}]`: exactly {n} bytes.\"\"\"\n\n\t__slots__ = ()\n\t_rust2_fixed_bytes = True\n\n\tdef __new__(cls, value: {BUFFER}) -> _typing.Self:\n\t\tself = _bytes.__new__(cls, value)\n\t\tif _len(self) != {n}:\n\t\t\traise _ValueError(f\"{{_len(self)}} bytes, not {n}\")\n\t\treturn self\n\n\n"
 			);
 		}
 		for constant in &api.constants {

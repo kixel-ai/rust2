@@ -70,6 +70,8 @@ impl Gen<'_> {
 		let sub = |t| self.shape(t, false);
 		let item = |t| self.shape(t, true);
 		let code = |inner: &Type| match super::number(inner) {
+			"f32" => "f",
+			"f64" => "d",
 			"u8" => "B",
 			"i8" => "b",
 			"u16" => "H",

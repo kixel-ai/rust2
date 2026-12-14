@@ -483,6 +483,9 @@ fun hashKeys() {
 		check(runCatching { stale.hashCode() }.exceptionOrNull() is IllegalStateException, "moved handle is invalid")
 	}
 	val copy = CopyKey.new(7u)
+	val left = HashKey(IdKey(1u, 1.25, PathBuf("a"), null))
+	val right = HashKey(IdKey(1u, 2.5, PathBuf("b"), copy))
+	check(roundTrip(right, ::idKeys).clone().ignored == 2.5 && left in idKeys(setOf(right)), "custom float payload")
 	val ref = KeyRef(copy)
 	val nested = HashKey(listOf(ref))
 	copyKeys(setOf(ref)).single().key.close()
