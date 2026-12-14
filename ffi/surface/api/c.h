@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x032abfc7a5f9c77fULL)
+#define API_CONTRACT ((uint64_t)0x57cbada8209875a1ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -155,6 +155,9 @@ typedef struct api_Shelf_mut { api_Shelf_ref shared; } api_Shelf_mut;
 typedef struct api_Satchel api_Satchel;
 typedef struct api_Satchel_ref { std_ref raw; } api_Satchel_ref;
 typedef struct api_Satchel_mut { api_Satchel_ref shared; } api_Satchel_mut;
+typedef struct api_KeyIndex api_KeyIndex;
+typedef struct api_KeyIndex_ref { std_ref raw; } api_KeyIndex_ref;
+typedef struct api_KeyIndex_mut { api_KeyIndex_ref shared; } api_KeyIndex_mut;
 typedef struct api_Area api_Area;
 typedef struct api_Area_ref { std_ref raw; } api_Area_ref;
 typedef struct api_Area_mut { api_Area_ref shared; } api_Area_mut;
@@ -247,6 +250,13 @@ typedef struct api_Pinboard_mut { api_Pinboard_ref shared; } api_Pinboard_mut;
 typedef struct api_Book api_Book;
 typedef struct api_Book_ref { std_ref raw; } api_Book_ref;
 typedef struct api_Book_mut { api_Book_ref shared; } api_Book_mut;
+typedef struct api_UniqueKey api_UniqueKey;
+typedef struct api_UniqueKey_ref { std_ref raw; } api_UniqueKey_ref;
+typedef struct api_UniqueKey_mut { api_UniqueKey_ref shared; } api_UniqueKey_mut;
+typedef struct api_CopyKey api_CopyKey;
+typedef struct api_KeyBag api_KeyBag;
+typedef struct api_KeyBag_ref { std_ref raw; } api_KeyBag_ref;
+typedef struct api_KeyBag_mut { api_KeyBag_ref shared; } api_KeyBag_mut;
 typedef struct api_clash_Seed api_clash_Seed;
 typedef struct api_clash_Seed_ref { std_ref raw; } api_clash_Seed_ref;
 typedef struct api_clash_Seed_mut { api_clash_Seed_ref shared; } api_clash_Seed_mut;
@@ -326,6 +336,10 @@ typedef enum api_Tier {
 	API_TIER_COMPARE_TO = 2,
 	API_TIER_PARTIAL_COMPARE_TO = 3,
 } api_Tier;
+typedef enum api_TagAlias {
+	API_TAGALIAS_FIRST = 7,
+	API_TAGALIAS_SECOND = 1,
+} api_TagAlias;
 typedef enum api_clash_Level {
 	API_CLASH_LEVEL_DEFAULT = 0,
 	API_CLASH_LEVEL_DEBUG = 1,
@@ -397,6 +411,74 @@ typedef struct api_vec_Counter {
 	void *owner;
 } api_vec_Counter;
 void api_vec_Counter_free(api_vec_Counter vec);
+typedef struct api_vec_Key {
+	api_Key *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Key;
+void api_vec_Key_free(api_vec_Key vec);
+typedef struct api_vec_KeyBag {
+	api_KeyBag *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_KeyBag;
+void api_vec_KeyBag_free(api_vec_KeyBag vec);
+typedef struct api_vec_path {
+	const std_buf *ptr;
+	size_t len;
+	void *owner;
+} api_vec_path;
+void api_vec_path_free(api_vec_path vec);
+typedef struct api_tuple_path_u32 {
+	std_buf _0;
+	uint32_t _1;
+} api_tuple_path_u32;
+typedef struct api_vec_tuple_path_u32 {
+	const api_tuple_path_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_path_u32;
+void api_vec_tuple_path_u32_free(api_vec_tuple_path_u32 vec);
+typedef struct api_vec_u32 {
+	const uint32_t *ptr;
+	size_t len;
+	void *owner;
+} api_vec_u32;
+void api_vec_u32_free(api_vec_u32 vec);
+typedef struct api_Tagged {
+	uint32_t id;
+	std_buf label;
+} api_Tagged;
+typedef struct api_vec_Tagged {
+	const api_Tagged *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Tagged;
+void api_vec_Tagged_free(api_vec_Tagged vec);
+typedef struct api_KeyFields {
+	api_vec_path paths;
+	api_vec_tuple_path_u32 names;
+	api_vec_u32 point;
+	api_vec_Tagged tags;
+	std_socket_addr address;
+	std_buf bytes;
+	std_duration elapsed;
+} api_KeyFields;
+typedef struct api_vec_KeyFields {
+	const api_KeyFields *ptr;
+	size_t len;
+	void *owner;
+} api_vec_KeyFields;
+void api_vec_KeyFields_free(api_vec_KeyFields vec);
+typedef struct api_KeyRef {
+	api_CopyKey *key;
+} api_KeyRef;
+typedef struct api_vec_KeyRef {
+	const api_KeyRef *ptr;
+	size_t len;
+	void *owner;
+} api_vec_KeyRef;
+void api_vec_KeyRef_free(api_vec_KeyRef vec);
 typedef struct api_Point {
 	int32_t x;
 	int32_t y;
@@ -420,6 +502,16 @@ typedef struct api_vec_Label {
 	void *owner;
 } api_vec_Label;
 void api_vec_Label_free(api_vec_Label vec);
+typedef struct api_PathEntry {
+	std_buf path;
+	uint32_t count;
+} api_PathEntry;
+typedef struct api_vec_PathEntry {
+	const api_PathEntry *ptr;
+	size_t len;
+	void *owner;
+} api_vec_PathEntry;
+void api_vec_PathEntry_free(api_vec_PathEntry vec);
 typedef struct api_vec_Point {
 	const api_Point *ptr;
 	size_t len;
@@ -438,12 +530,86 @@ typedef struct api_vec_Shape {
 	void *owner;
 } api_vec_Shape;
 void api_vec_Shape_free(api_vec_Shape vec);
+typedef struct api_vec_TagAlias {
+	const api_TagAlias *ptr;
+	size_t len;
+	void *owner;
+} api_vec_TagAlias;
+void api_vec_TagAlias_free(api_vec_TagAlias vec);
+typedef enum api_TagChoice_tag {
+	API_TAGCHOICE_LEFT = 0,
+	API_TAGCHOICE_RIGHT = 1,
+} api_TagChoice_tag;
+typedef struct api_TagChoice_Left {
+	uint32_t _0;
+} api_TagChoice_Left;
+typedef struct api_TagChoice_Right {
+	uint32_t _0;
+} api_TagChoice_Right;
+typedef struct api_TagChoice {
+	api_TagChoice_tag tag;
+	union {
+		api_TagChoice_Left left;
+		api_TagChoice_Right right;
+	};
+} api_TagChoice;
+typedef struct api_vec_TagChoice {
+	const api_TagChoice *ptr;
+	size_t len;
+	void *owner;
+} api_vec_TagChoice;
+void api_vec_TagChoice_free(api_vec_TagChoice vec);
+typedef struct api_TaggedOuter {
+	api_Tagged tag;
+	uint32_t count;
+} api_TaggedOuter;
+typedef struct api_vec_TaggedOuter {
+	const api_TaggedOuter *ptr;
+	size_t len;
+	void *owner;
+} api_vec_TaggedOuter;
+void api_vec_TaggedOuter_free(api_vec_TaggedOuter vec);
 typedef struct api_vec_Token {
 	api_Token *const *ptr;
 	size_t len;
 	void *owner;
 } api_vec_Token;
 void api_vec_Token_free(api_vec_Token vec);
+typedef struct api_vec_UniqueKey {
+	api_UniqueKey *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_UniqueKey;
+void api_vec_UniqueKey_free(api_vec_UniqueKey vec);
+typedef struct api_array_u8_4 {
+	uint8_t items[4];
+} api_array_u8_4;
+typedef struct api_vec_array_u8_4 {
+	const api_array_u8_4 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_array_u8_4;
+void api_vec_array_u8_4_free(api_vec_array_u8_4 vec);
+typedef struct api_bound_u64 {
+	std_bound kind;
+	uint64_t value;
+} api_bound_u64;
+typedef struct api_vec_bound_u64 {
+	const api_bound_u64 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_bound_u64;
+void api_vec_bound_u64_free(api_vec_bound_u64 vec);
+typedef struct api_bounds_u64 {
+	api_bound_u64 start;
+	api_bound_u64 end;
+} api_bounds_u64;
+typedef struct api_vec_bounds_u64 {
+	const api_bounds_u64 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_bounds_u64;
+void api_vec_bounds_u64_free(api_vec_bounds_u64 vec);
 typedef struct api_vec_clash_Notch_ {
 	api_clash_Notch_ *const *ptr;
 	size_t len;
@@ -495,18 +661,34 @@ typedef struct api_vec_i8 {
 	void *owner;
 } api_vec_i8;
 void api_vec_i8_free(api_vec_i8 vec);
+typedef struct api_vec_ip_addr {
+	const std_ip_addr *ptr;
+	size_t len;
+	void *owner;
+} api_vec_ip_addr;
+void api_vec_ip_addr_free(api_vec_ip_addr vec);
 typedef struct api_vec_option_path {
 	const std_buf *ptr;
 	size_t len;
 	void *owner;
 } api_vec_option_path;
 void api_vec_option_path_free(api_vec_option_path vec);
-typedef struct api_vec_path {
-	const std_buf *ptr;
+typedef struct api_vec_option_vec_u32 {
+	const api_vec_u32 *ptr;
 	size_t len;
 	void *owner;
-} api_vec_path;
-void api_vec_path_free(api_vec_path vec);
+} api_vec_option_vec_u32;
+void api_vec_option_vec_u32_free(api_vec_option_vec_u32 vec);
+typedef struct api_range_u32 {
+	uint32_t start;
+	uint32_t end;
+} api_range_u32;
+typedef struct api_vec_range_u32 {
+	const api_range_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_range_u32;
+void api_vec_range_u32_free(api_vec_range_u32 vec);
 typedef struct api_result_u32_string {
 	bool ok;
 	uint32_t value;
@@ -524,6 +706,18 @@ typedef struct api_vec_socket_addr {
 	void *owner;
 } api_vec_socket_addr;
 void api_vec_socket_addr_free(api_vec_socket_addr vec);
+typedef struct api_vec_socket_addr_v4 {
+	const std_socket_addr_v4 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_socket_addr_v4;
+void api_vec_socket_addr_v4_free(api_vec_socket_addr_v4 vec);
+typedef struct api_vec_socket_addr_v6 {
+	const std_socket_addr_v6 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_socket_addr_v6;
+void api_vec_socket_addr_v6_free(api_vec_socket_addr_v6 vec);
 typedef struct api_vec_string {
 	const std_buf *ptr;
 	size_t len;
@@ -572,6 +766,72 @@ typedef struct api_vec_tuple_Counter_Refusal {
 	void *owner;
 } api_vec_tuple_Counter_Refusal;
 void api_vec_tuple_Counter_Refusal_free(api_vec_tuple_Counter_Refusal vec);
+typedef struct api_tuple_Key_u32 {
+	api_Key *_0;
+	uint32_t _1;
+} api_tuple_Key_u32;
+typedef struct api_vec_tuple_Key_u32 {
+	const api_tuple_Key_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Key_u32;
+void api_vec_tuple_Key_u32_free(api_vec_tuple_Key_u32 vec);
+typedef struct api_tuple_Key_vec_u32 {
+	api_Key *_0;
+	api_vec_u32 _1;
+} api_tuple_Key_vec_u32;
+typedef struct api_vec_tuple_Key_vec_u32 {
+	const api_tuple_Key_vec_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Key_vec_u32;
+void api_vec_tuple_Key_vec_u32_free(api_vec_tuple_Key_vec_u32 vec);
+typedef struct api_tuple_Tagged_u32 {
+	api_Tagged _0;
+	uint32_t _1;
+} api_tuple_Tagged_u32;
+typedef struct api_vec_tuple_Tagged_u32 {
+	const api_tuple_Tagged_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Tagged_u32;
+void api_vec_tuple_Tagged_u32_free(api_vec_tuple_Tagged_u32 vec);
+typedef struct api_tuple_UniqueKey_u32 {
+	api_UniqueKey *_0;
+	uint32_t _1;
+} api_tuple_UniqueKey_u32;
+typedef struct api_vec_tuple_UniqueKey_u32 {
+	const api_tuple_UniqueKey_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_UniqueKey_u32;
+void api_vec_tuple_UniqueKey_u32_free(api_vec_tuple_UniqueKey_u32 vec);
+typedef struct api_tuple_duration_non_zero_u32_u128_i128 {
+	std_duration _0;
+	uint32_t _1;
+	std_u128 _2;
+	std_u128 _3;
+} api_tuple_duration_non_zero_u32_u128_i128;
+typedef struct api_vec_tuple_duration_non_zero_u32_u128_i128 {
+	const api_tuple_duration_non_zero_u32_u128_i128 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_duration_non_zero_u32_u128_i128;
+void api_vec_tuple_duration_non_zero_u32_u128_i128_free(api_vec_tuple_duration_non_zero_u32_u128_i128 vec);
+typedef struct api_option_Tagged {
+	bool some;
+	api_Tagged value;
+} api_option_Tagged;
+typedef struct api_tuple_option_Tagged_vec_Tagged {
+	api_option_Tagged _0;
+	api_vec_Tagged _1;
+} api_tuple_option_Tagged_vec_Tagged;
+typedef struct api_vec_tuple_option_Tagged_vec_Tagged {
+	const api_tuple_option_Tagged_vec_Tagged *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_option_Tagged_vec_Tagged;
+void api_vec_tuple_option_Tagged_vec_Tagged_free(api_vec_tuple_option_Tagged_vec_Tagged vec);
 typedef struct api_tuple_string_Counter {
 	std_buf _0;
 	api_Counter *_1;
@@ -666,52 +926,128 @@ typedef struct api_vec_tuple_u32_vec_tuple_u32_u32 {
 	void *owner;
 } api_vec_tuple_u32_vec_tuple_u32_u32;
 void api_vec_tuple_u32_vec_tuple_u32_u32_free(api_vec_tuple_u32_vec_tuple_u32_u32 vec);
+typedef struct api_tuple_vec_string_vec_string {
+	api_vec_string _0;
+	api_vec_string _1;
+} api_tuple_vec_string_vec_string;
+typedef struct api_vec_tuple_vec_string_vec_string {
+	const api_tuple_vec_string_vec_string *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_vec_string_vec_string;
+void api_vec_tuple_vec_string_vec_string_free(api_vec_tuple_vec_string_vec_string vec);
+typedef struct api_option_u32 {
+	bool some;
+	uint32_t value;
+} api_option_u32;
+typedef struct api_option_option_u32 {
+	bool some;
+	api_option_u32 value;
+} api_option_option_u32;
+typedef struct api_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr {
+	api_vec_u32 _0;
+	api_option_option_u32 _1;
+	api_result_u32_string _2;
+	std_socket_addr _3;
+} api_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr;
+typedef struct api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr {
+	const api_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr;
+void api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr_free(api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr vec);
+typedef struct api_tuple_vec_u32_path {
+	api_vec_u32 _0;
+	std_buf _1;
+} api_tuple_vec_u32_path;
+typedef struct api_vec_tuple_vec_u32_path {
+	const api_tuple_vec_u32_path *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_vec_u32_path;
+void api_vec_tuple_vec_u32_path_free(api_vec_tuple_vec_u32_path vec);
 typedef struct api_vec_u16 {
 	const uint16_t *ptr;
 	size_t len;
 	void *owner;
 } api_vec_u16;
 void api_vec_u16_free(api_vec_u16 vec);
-typedef struct api_vec_u32 {
-	const uint32_t *ptr;
-	size_t len;
-	void *owner;
-} api_vec_u32;
-void api_vec_u32_free(api_vec_u32 vec);
 typedef struct api_vec_u64 {
 	const uint64_t *ptr;
 	size_t len;
 	void *owner;
 } api_vec_u64;
 void api_vec_u64_free(api_vec_u64 vec);
+typedef struct api_vec_vec_Key {
+	const api_vec_Key *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_Key;
+void api_vec_vec_Key_free(api_vec_vec_Key vec);
+typedef struct api_vec_vec_Tagged {
+	const api_vec_Tagged *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_Tagged;
+void api_vec_vec_Tagged_free(api_vec_vec_Tagged vec);
+typedef struct api_vec_vec_UniqueKey {
+	const api_vec_UniqueKey *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_UniqueKey;
+void api_vec_vec_UniqueKey_free(api_vec_vec_UniqueKey vec);
+typedef struct api_vec_vec_option_vec_u32 {
+	const api_vec_option_vec_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_option_vec_u32;
+void api_vec_vec_option_vec_u32_free(api_vec_vec_option_vec_u32 vec);
+typedef struct api_vec_vec_path {
+	const api_vec_path *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_path;
+void api_vec_vec_path_free(api_vec_vec_path vec);
 typedef struct api_vec_vec_tuple_Cell_u32 {
 	const api_vec_tuple_Cell_u32 *ptr;
 	size_t len;
 	void *owner;
 } api_vec_vec_tuple_Cell_u32;
 void api_vec_vec_tuple_Cell_u32_free(api_vec_vec_tuple_Cell_u32 vec);
+typedef struct api_vec_vec_tuple_path_u32 {
+	const api_vec_tuple_path_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_tuple_path_u32;
+void api_vec_vec_tuple_path_u32_free(api_vec_vec_tuple_path_u32 vec);
+typedef struct api_vec_vec_tuple_vec_u32_path {
+	const api_vec_tuple_vec_u32_path *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_tuple_vec_u32_path;
+void api_vec_vec_tuple_vec_u32_path_free(api_vec_vec_tuple_vec_u32_path vec);
 typedef struct api_vec_vec_u32 {
 	const api_vec_u32 *ptr;
 	size_t len;
 	void *owner;
 } api_vec_vec_u32;
 void api_vec_vec_u32_free(api_vec_vec_u32 vec);
+typedef struct api_vec_vec_vec_tuple_vec_u32_path {
+	const api_vec_vec_tuple_vec_u32_path *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_vec_tuple_vec_u32_path;
+void api_vec_vec_vec_tuple_vec_u32_path_free(api_vec_vec_vec_tuple_vec_u32_path vec);
+typedef struct api_vec_vec_vec_u32 {
+	const api_vec_vec_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_vec_u32;
+void api_vec_vec_vec_u32_free(api_vec_vec_vec_u32 vec);
 typedef struct api_bound_isize {
 	std_bound kind;
 	ptrdiff_t value;
 } api_bound_isize;
-typedef struct api_bound_u64 {
-	std_bound kind;
-	uint64_t value;
-} api_bound_u64;
-typedef struct api_bounds_u64 {
-	api_bound_u64 start;
-	api_bound_u64 end;
-} api_bounds_u64;
-typedef struct api_range_u32 {
-	uint32_t start;
-	uint32_t end;
-} api_range_u32;
 typedef struct api_range_u64 {
 	uint64_t start;
 	uint64_t end;
@@ -720,9 +1056,6 @@ typedef struct api_range_usize {
 	size_t start;
 	size_t end;
 } api_range_usize;
-typedef struct api_array_u8_4 {
-	uint8_t items[4];
-} api_array_u8_4;
 typedef struct api_option_Badged {
 	bool some;
 	api_Badged value;
@@ -799,14 +1132,6 @@ typedef struct api_option_option_string {
 	bool some;
 	std_buf value;
 } api_option_option_string;
-typedef struct api_option_u32 {
-	bool some;
-	uint32_t value;
-} api_option_u32;
-typedef struct api_option_option_u32 {
-	bool some;
-	api_option_u32 value;
-} api_option_option_u32;
 typedef struct api_option_option_vec_Cell {
 	bool some;
 	api_vec_Cell value;
@@ -2067,6 +2392,24 @@ API_MUST_USE std_buf api_Cell_debug(const api_Cell *self);
 void api_Grid_free(api_Grid *self);
 bool api_Grid_eq(const api_Grid *a, const api_Grid *b);
 API_MUST_USE std_buf api_Grid_debug(const api_Grid *self);
+void api_Tagged_free(api_Tagged *self);
+bool api_Tagged_eq(const api_Tagged *a, const api_Tagged *b);
+uint64_t api_Tagged_hash(const api_Tagged *self);
+int8_t api_Tagged_partial_cmp(const api_Tagged *a, const api_Tagged *b);
+int8_t api_Tagged_cmp(const api_Tagged *a, const api_Tagged *b);
+API_MUST_USE std_buf api_Tagged_debug(const api_Tagged *self);
+void api_TaggedOuter_free(api_TaggedOuter *self);
+bool api_TaggedOuter_eq(const api_TaggedOuter *a, const api_TaggedOuter *b);
+uint64_t api_TaggedOuter_hash(const api_TaggedOuter *self);
+void api_PathEntry_free(api_PathEntry *self);
+bool api_PathEntry_eq(const api_PathEntry *a, const api_PathEntry *b);
+uint64_t api_PathEntry_hash(const api_PathEntry *self);
+void api_KeyFields_free(api_KeyFields *self);
+bool api_KeyFields_eq(const api_KeyFields *a, const api_KeyFields *b);
+uint64_t api_KeyFields_hash(const api_KeyFields *self);
+void api_KeyRef_free(api_KeyRef *self);
+bool api_KeyRef_eq(const api_KeyRef *a, const api_KeyRef *b, std_status *status);
+uint64_t api_KeyRef_hash(const api_KeyRef *self, std_status *status);
 void api_polar_Point_free(api_polar_Point *self);
 bool api_polar_Point_eq(const api_polar_Point *a, const api_polar_Point *b);
 API_MUST_USE std_buf api_polar_Point_debug(const api_polar_Point *self);
@@ -2210,6 +2553,11 @@ bool api_Lamp_toggle(api_Lamp *self);
 void api_Marks_free(api_Marks *self);
 bool api_Marks_eq(const api_Marks *a, const api_Marks *b);
 API_MUST_USE std_buf api_Marks_debug(const api_Marks *self);
+void api_TagChoice_free(api_TagChoice *self);
+bool api_TagChoice_eq(const api_TagChoice *a, const api_TagChoice *b);
+uint64_t api_TagChoice_hash(const api_TagChoice *self);
+bool api_TagAlias_eq(const api_TagAlias *a, const api_TagAlias *b);
+uint64_t api_TagAlias_hash(const api_TagAlias *self);
 void api_clash_Candidate_free(api_clash_Candidate *self);
 bool api_clash_Candidate_eq(const api_clash_Candidate *a, const api_clash_Candidate *b);
 API_MUST_USE std_buf api_clash_Candidate_debug(const api_clash_Candidate *self);
@@ -2898,6 +3246,18 @@ void api_Satchel_book_set_ref(api_Satchel_mut self, api_Book *value, std_status 
 API_MUST_USE api_Satchel *api_Satchel_new(api_Book *book, std_status *status);
 uint8_t api_Satchel_seed(const api_Satchel *self, std_status *status);
 uint8_t api_Satchel_seed_ref(api_Satchel_ref self, std_status *status);
+void api_KeyIndex_free(api_KeyIndex *self);
+static inline api_KeyIndex_ref api_KeyIndex_as_ref(const api_KeyIndex *self) {
+	api_KeyIndex_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_KeyIndex_mut api_KeyIndex_as_mut(api_KeyIndex *self) {
+	api_KeyIndex_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_KeyIndex *api_KeyIndex_new(api_vec_Key keys, std_status *status);
+bool api_KeyIndex_contains(const api_KeyIndex *self, const api_Key *key, std_status *status);
+bool api_KeyIndex_contains_ref(api_KeyIndex_ref self, api_Key_ref key, std_status *status);
 void api_Area_free(api_Area *self);
 bool api_Area_borrowed(const api_Area *self);
 static inline api_Area_ref api_Area_as_ref(const api_Area *self) {
@@ -3561,6 +3921,7 @@ API_MUST_USE std_buf api_Pass_debug_ref(api_Pass_ref self, std_status *status);
 API_MUST_USE api_Pass *api_Pass_new(uint32_t number);
 uint32_t api_Pass_redeem(api_Pass *self, std_status *status);
 void api_Key_free(api_Key *self);
+void api_Key_drop(api_Key *self, std_status *status);
 bool api_Key_borrowed(const api_Key *self);
 static inline api_Key_ref api_Key_as_ref(const api_Key *self) {
 	api_Key_ref borrowed = { { self, 0, NULL, 0 } };
@@ -3628,6 +3989,53 @@ void api_Book_retitle(api_Book *self, std_buf title, std_status *status);
 void api_Book_retitle_ref(api_Book_mut self, std_buf title, std_status *status);
 bool api_Book_same(const api_Book *self, const api_Book *other, std_status *status);
 bool api_Book_same_ref(api_Book_ref self, api_Book_ref other, std_status *status);
+void api_UniqueKey_free(api_UniqueKey *self);
+void api_UniqueKey_drop(api_UniqueKey *self, std_status *status);
+static inline api_UniqueKey_ref api_UniqueKey_as_ref(const api_UniqueKey *self) {
+	api_UniqueKey_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_UniqueKey_mut api_UniqueKey_as_mut(api_UniqueKey *self) {
+	api_UniqueKey_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+bool api_UniqueKey_eq(const api_UniqueKey *a, const api_UniqueKey *b, std_status *status);
+uint64_t api_UniqueKey_hash(const api_UniqueKey *self, std_status *status);
+int8_t api_UniqueKey_partial_cmp(const api_UniqueKey *a, const api_UniqueKey *b, std_status *status);
+int8_t api_UniqueKey_cmp(const api_UniqueKey *a, const api_UniqueKey *b, std_status *status);
+bool api_UniqueKey_eq_ref(api_UniqueKey_ref a, api_UniqueKey_ref b, std_status *status);
+uint64_t api_UniqueKey_hash_ref(api_UniqueKey_ref self, std_status *status);
+int8_t api_UniqueKey_partial_cmp_ref(api_UniqueKey_ref a, api_UniqueKey_ref b, std_status *status);
+int8_t api_UniqueKey_cmp_ref(api_UniqueKey_ref a, api_UniqueKey_ref b, std_status *status);
+API_MUST_USE api_UniqueKey *api_UniqueKey_new(std_buf name);
+API_MUST_USE std_buf api_UniqueKey_name(const api_UniqueKey *self, std_status *status);
+API_MUST_USE std_buf api_UniqueKey_name_ref(api_UniqueKey_ref self, std_status *status);
+void api_CopyKey_free(api_CopyKey *self);
+void api_CopyKey_drop(api_CopyKey *self, std_status *status);
+bool api_CopyKey_borrowed(const api_CopyKey *self);
+API_MUST_USE api_CopyKey *api_CopyKey_clone(const api_CopyKey *self, std_status *status);
+bool api_CopyKey_eq(const api_CopyKey *a, const api_CopyKey *b, std_status *status);
+uint64_t api_CopyKey_hash(const api_CopyKey *self, std_status *status);
+API_MUST_USE api_CopyKey *api_CopyKey_new(uint32_t id);
+void api_KeyBag_free(api_KeyBag *self);
+void api_KeyBag_drop(api_KeyBag *self, std_status *status);
+static inline api_KeyBag_ref api_KeyBag_as_ref(const api_KeyBag *self) {
+	api_KeyBag_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_KeyBag_mut api_KeyBag_as_mut(api_KeyBag *self) {
+	api_KeyBag_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+bool api_KeyBag_eq(const api_KeyBag *a, const api_KeyBag *b, std_status *status);
+uint64_t api_KeyBag_hash(const api_KeyBag *self, std_status *status);
+bool api_KeyBag_eq_ref(api_KeyBag_ref a, api_KeyBag_ref b, std_status *status);
+uint64_t api_KeyBag_hash_ref(api_KeyBag_ref self, std_status *status);
+API_MUST_USE api_Key *api_KeyBag_key_get(const api_KeyBag *self, std_status *status);
+api_Key_ref api_KeyBag_key_get_ref(api_KeyBag_ref self, std_status *status);
+void api_KeyBag_key_set(api_KeyBag *self, api_Key *value, std_status *status);
+void api_KeyBag_key_set_ref(api_KeyBag_mut self, api_Key *value, std_status *status);
+API_MUST_USE api_KeyBag *api_KeyBag_new(api_Key *key, std_status *status);
 void api_clash_Seed_free(api_clash_Seed *self);
 static inline api_clash_Seed_ref api_clash_Seed_as_ref(const api_clash_Seed *self) {
 	api_clash_Seed_ref borrowed = { { self, 0, NULL, 0 } };
@@ -4531,8 +4939,54 @@ API_MUST_USE api_Book *api_thicker(const api_Book *a, const api_Book *b, std_sta
 api_Book_ref api_thicker_ref(api_Book_ref a, api_Book_ref b, std_status *status);
 API_MUST_USE api_Book *api_first_over(const api_Shelf *shelf, const api_Book *than, std_status *status);
 api_Book_ref api_first_over_ref(api_Shelf_ref shelf, api_Book_ref than, std_status *status);
+API_MUST_USE api_vec_Key api_shared_keys(void);
+API_MUST_USE api_vec_tuple_Key_u32 api_shared_key_map(void);
+bool api_has_entry(api_vec_PathEntry keys, api_PathEntry key);
 uint64_t api_crowded(api_Reading reading, api_Stamp a, api_Stamp b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118);
 uint64_t api_crammed(api_Moment a, api_Moment b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118, uint64_t n119, uint64_t n120, uint64_t n121, uint64_t n122, uint64_t n123);
+API_MUST_USE api_vec_path api_path_keys(api_vec_path keys);
+API_MUST_USE api_vec_PathEntry api_path_entries(api_vec_PathEntry keys);
+API_MUST_USE api_vec_vec_path api_path_sets(api_vec_vec_path keys);
+API_MUST_USE api_vec_vec_tuple_path_u32 api_path_maps(api_vec_vec_tuple_path_u32 keys);
+API_MUST_USE api_vec_tuple_path_u32 api_path_tree(api_vec_tuple_path_u32 keys);
+API_MUST_USE api_vec_path api_path_members(api_vec_path keys);
+API_MUST_USE api_vec_KeyFields api_key_fields(api_vec_KeyFields keys);
+API_MUST_USE api_vec_tuple_Tagged_u32 api_tagged_map(api_vec_tuple_Tagged_u32 keys);
+API_MUST_USE api_vec_Tagged api_tagged_tree(api_vec_Tagged keys);
+API_MUST_USE api_vec_vec_Tagged api_tagged_keys(api_vec_vec_Tagged keys);
+API_MUST_USE api_vec_TaggedOuter api_tagged_outers(api_vec_TaggedOuter keys);
+API_MUST_USE api_vec_TagChoice api_tag_choices(api_vec_TagChoice keys);
+API_MUST_USE api_vec_TagAlias api_tag_aliases(api_vec_TagAlias keys);
+API_MUST_USE api_vec_tuple_option_Tagged_vec_Tagged api_tag_pairs(api_vec_tuple_option_Tagged_vec_Tagged keys);
+API_MUST_USE api_vec_vec_u32 api_key_arrays(api_vec_vec_u32 keys);
+API_MUST_USE api_vec_vec_option_vec_u32 api_key_points(api_vec_vec_option_vec_u32 keys);
+API_MUST_USE api_vec_bounds_u64 api_key_limits(api_vec_bounds_u64 keys);
+API_MUST_USE api_vec_vec_vec_tuple_vec_u32_path api_key_nested(api_vec_vec_vec_tuple_vec_u32_path keys);
+API_MUST_USE api_vec_vec_vec_u32 api_key_trees(api_vec_vec_vec_u32 keys);
+API_MUST_USE api_vec_vec_vec_u32 api_key_vectors(api_vec_vec_vec_u32 keys);
+API_MUST_USE api_vec_tuple_vec_string_vec_string api_key_sequences(api_vec_tuple_vec_string_vec_string keys);
+API_MUST_USE api_vec_vec_u32 api_key_blocks(api_vec_vec_u32 keys);
+API_MUST_USE api_vec_tuple_Cell_u32 api_cell_map(api_vec_tuple_Cell_u32 keys);
+API_MUST_USE api_vec_bytes api_key_bytes(api_vec_bytes keys);
+API_MUST_USE api_vec_array_u8_4 api_key_fixed(api_vec_array_u8_4 keys);
+API_MUST_USE api_vec_socket_addr api_key_sockets(api_vec_socket_addr keys);
+API_MUST_USE api_vec_socket_addr_v4 api_key_sockets_v4(api_vec_socket_addr_v4 keys);
+API_MUST_USE api_vec_socket_addr_v6 api_key_sockets_v6(api_vec_socket_addr_v6 keys);
+API_MUST_USE api_vec_ip_addr api_key_ips(api_vec_ip_addr keys);
+API_MUST_USE api_vec_range_u32 api_key_ranges(api_vec_range_u32 keys);
+API_MUST_USE api_vec_bound_u64 api_key_bounds(api_vec_bound_u64 keys);
+API_MUST_USE api_vec_tuple_duration_non_zero_u32_u128_i128 api_key_numbers(api_vec_tuple_duration_non_zero_u32_u128_i128 keys);
+API_MUST_USE api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr api_key_tuple(api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr keys);
+API_MUST_USE api_vec_Key api_key_handles(api_vec_Key keys, std_status *status);
+API_MUST_USE api_vec_tuple_Key_u32 api_key_handle_map(api_vec_tuple_Key_u32 keys, std_status *status);
+API_MUST_USE api_vec_vec_Key api_key_handle_lists(api_vec_vec_Key keys, std_status *status);
+API_MUST_USE api_vec_tuple_Key_vec_u32 api_key_handle_pairs(api_vec_tuple_Key_vec_u32 keys, std_status *status);
+API_MUST_USE api_vec_KeyBag api_key_bags(api_vec_KeyBag keys, std_status *status);
+API_MUST_USE api_vec_KeyRef api_copy_keys(api_vec_KeyRef keys, std_status *status);
+API_MUST_USE api_vec_UniqueKey api_unique_keys(api_vec_UniqueKey keys, std_status *status);
+API_MUST_USE api_vec_tuple_UniqueKey_u32 api_unique_map(api_vec_tuple_UniqueKey_u32 keys, std_status *status);
+API_MUST_USE api_vec_vec_UniqueKey api_unique_lists(api_vec_vec_UniqueKey keys, std_status *status);
+API_MUST_USE api_vec_vec_UniqueKey api_unique_trees(api_vec_vec_UniqueKey keys, std_status *status);
 uint32_t api_jni_one(void);
 api_option_polar_Point api_polar_point(uint32_t distance);
 uint32_t api_macros_streamed(api_macros_Streams streams, uint8_t errno_);

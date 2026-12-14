@@ -123,3 +123,6 @@ fn runtime_classes_prefixed() {
 		}
 	}
 }
+
+#[path = "../../hash_keys_test.rs"]
+mod hash_keys;

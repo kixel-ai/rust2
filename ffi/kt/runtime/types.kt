@@ -8,7 +8,7 @@
 // value class's member. Java holds a value class as its class.
 
 @file:kotlin.jvm.JvmName("Types")
-@file:kotlin.OptIn(RuntimeApi::class)
+@file:kotlin.OptIn(RuntimeApi::class, kotlin.ExperimentalUnsignedTypes::class)
 
 package rust2.std
 
@@ -1028,4 +1028,238 @@ internal object _Width {
 
 	/** The most an `isize` holds on the process's target, whose least is one less than its negation. */
 	val ISIZE_MAX: Long = (USIZE_MAX shr 1).toLong()
+}
+
+/**
+ * Equality as Rust's `==` has it, apart from the exported functions, which a nested object's
+ * members never overload.
+ */
+@RuntimeApi
+object Eq {
+	/**
+	 * Whether [a] and [b] are equal as Rust's `==` compares them: primitive arrays, lists, and
+	 * tuples by their contents, maps by their keys' `equals` and their values' contents, and
+	 * floats by IEEE `==`, so NaN equals nothing and -0.0 equals 0.0, where `equals` and
+	 * `contentEquals` compare a float's bits. A set's items are keys, which `equals` compares
+	 * as Rust does.
+	 */
+	fun same(a: Any?, b: Any?): Boolean = when {
+		a is Float && b is Float -> a == b
+		a is Double && b is Double -> a == b
+		a is kotlin.collections.List<*> && b is kotlin.collections.List<*> -> a.size == b.size && a.indices.all { same(a[it], b[it]) }
+		a is kotlin.Pair<*, *> && b is kotlin.Pair<*, *> -> same(a.first, b.first) && same(a.second, b.second)
+		a is kotlin.Triple<*, *, *> && b is kotlin.Triple<*, *, *> -> same(a.first, b.first) && same(a.second, b.second) && same(a.third, b.third)
+		a is kotlin.collections.Map<*, *> && b is kotlin.collections.Map<*, *> -> a.size == b.size && a.all { (k, v) -> b.containsKey(k) && same(v, b[k]) }
+		a is rust2.std.Option.Some<*> && b is rust2.std.Option.Some<*> -> same(a.value, b.value)
+		a is rust2.std.Result.Ok<*> && b is rust2.std.Result.Ok<*> -> same(a.value, b.value)
+		a is rust2.std.Result.Err<*> && b is rust2.std.Result.Err<*> -> same(a.error, b.error)
+		a is FloatArray && b is FloatArray -> a.size == b.size && a.indices.all { a[it] == b[it] }
+		a is DoubleArray && b is DoubleArray -> a.size == b.size && a.indices.all { a[it] == b[it] }
+		a is ByteArray && b is ByteArray -> a.contentEquals(b)
+		a is ShortArray && b is ShortArray -> a.contentEquals(b)
+		a is IntArray && b is IntArray -> a.contentEquals(b)
+		a is LongArray && b is LongArray -> a.contentEquals(b)
+		a is UByteArray && b is UByteArray -> a.contentEquals(b)
+		a is UShortArray && b is UShortArray -> a.contentEquals(b)
+		a is UIntArray && b is UIntArray -> a.contentEquals(b)
+		a is ULongArray && b is ULongArray -> a.contentEquals(b)
+		else -> a == b
+	}
+
+	/** A float's hash agreeing with [same]: -0.0 hashes as 0.0. */
+	private fun floatHash(v: Float): Int = if (v == 0.0f) 0 else v.hashCode()
+
+	private fun doubleHash(v: Double): Int = if (v == 0.0) 0 else v.hashCode()
+
+	/** The hash of a class of [fields], agreeing with [same], as a list of them hashes. */
+	fun hashOf(vararg fields: Any?): Int = fields.fold(1) { h, v -> 31 * h + hash(v) }
+
+	/** A hash agreeing with [same]. */
+	fun hash(a: Any?): Int = when (a) {
+		is Float -> floatHash(a)
+		is Double -> doubleHash(a)
+		is kotlin.collections.List<*> -> a.fold(1) { h, v -> 31 * h + hash(v) }
+		is kotlin.Pair<*, *> -> 31 * hash(a.first) + hash(a.second)
+		is kotlin.Triple<*, *, *> -> 31 * (31 * hash(a.first) + hash(a.second)) + hash(a.third)
+		// Of no order, as a map's own hash: the sum of each entry's.
+		is kotlin.collections.Map<*, *> -> a.entries.sumOf { (k, v) -> (k?.hashCode() ?: 0) xor hash(v) }
+		is rust2.std.Option.Some<*> -> 31 + hash(a.value)
+		is rust2.std.Result.Ok<*> -> 31 + hash(a.value)
+		is rust2.std.Result.Err<*> -> 62 + hash(a.error)
+		is FloatArray -> a.fold(1) { h, v -> 31 * h + floatHash(v) }
+		is DoubleArray -> a.fold(1) { h, v -> 31 * h + doubleHash(v) }
+		is ByteArray -> a.contentHashCode()
+		is ShortArray -> a.contentHashCode()
+		is IntArray -> a.contentHashCode()
+		is LongArray -> a.contentHashCode()
+		is UByteArray -> a.contentHashCode()
+		is UShortArray -> a.contentHashCode()
+		is UIntArray -> a.contentHashCode()
+		is ULongArray -> a.contentHashCode()
+		else -> a?.hashCode() ?: 0
+	}
+
+	/** Snapshot values with Rust key equality while retaining handles by reference. */
+	fun keySnapshot(value: Any?): KeySnapshot = when (value) {
+		is Keyable -> value.__keySnapshot()
+		is Float, is Double, is FloatArray, is DoubleArray, is Map<*, *>, is Set<*> ->
+			throw InvalidValueException("not a Rust hash key")
+		is Bytes -> KeySnapshot(Bytes(value.toByteArray()))
+		is ByteArray -> KeySnapshot(value.copyOf())
+		is ShortArray -> KeySnapshot(value.copyOf())
+		is IntArray -> KeySnapshot(value.copyOf())
+		is LongArray -> KeySnapshot(value.copyOf())
+		is UByteArray -> KeySnapshot(value.copyOf())
+		is UShortArray -> KeySnapshot(value.copyOf())
+		is UIntArray -> KeySnapshot(value.copyOf())
+		is ULongArray -> KeySnapshot(value.copyOf())
+		is List<*> -> {
+			val items = value.map { keySnapshot(it) }
+			KeySnapshot(items.map { it.raw }, items.map { it.eqKey }, items.any { it.hasHandle })
+		}
+		is Pair<*, *> -> composite(Pair::class.java, listOf(value.first, value.second)) { it[0] to it[1] }
+		is Triple<*, *, *> -> composite(Triple::class.java, listOf(value.first, value.second, value.third)) { Triple(it[0], it[1], it[2]) }
+		is Option.Some<*> -> composite(Option.Some::class.java, listOf(value.value)) { Option.Some(it[0]) }
+		is Result.Ok<*> -> composite(Result.Ok::class.java, listOf(value.value)) { Result.Ok(it[0]) }
+		is Result.Err<*> -> composite(Result.Err::class.java, listOf(value.error)) { Result.Err(it[0]) }
+		else -> KeySnapshot(value, value, (value as? HandleBearing)?.__hasHandle ?: false)
+	}
+
+	/** Rebuild containers without invoking Rust Clone on their handles. */
+	fun keyClone(raw: Any?): Any? = when (raw) {
+		is Keyable -> raw.__keyClone()
+		is List<*> -> raw.map { keyClone(it) }
+		is Pair<*, *> -> keyClone(raw.first) to keyClone(raw.second)
+		is Triple<*, *, *> -> Triple(keyClone(raw.first), keyClone(raw.second), keyClone(raw.third))
+		is Option.Some<*> -> Option.Some(keyClone(raw.value))
+		is Result.Ok<*> -> Result.Ok(keyClone(raw.value))
+		is Result.Err<*> -> Result.Err(keyClone(raw.error))
+		else -> keySnapshot(raw).raw
+	}
+
+	/** Preserve field order and distinguish unrelated classes with the same fields. */
+	fun composite(tag: Class<*>, fields: List<Any?>, rebuild: (List<Any?>) -> Any?): KeySnapshot {
+		val parts = fields.map { keySnapshot(it) }
+		return KeySnapshot(rebuild(parts.map { it.raw }), tag to parts.map { it.eqKey }, parts.any { it.hasHandle })
+	}
+
+	fun sameKey(a: Any?, b: Any?): Boolean = same(a, b)
+	fun hashKey(a: Any?): Int = hash(a)
+
+	/** Reject mutable payloads at a boundary that requires an explicit Key. */
+	fun member(value: Any?): Boolean = when (value) {
+		is List<*>, is Bytes, is ByteArray, is ShortArray, is IntArray, is LongArray,
+		is UByteArray, is UShortArray, is UIntArray, is ULongArray, is PathBuf ->
+			throw InvalidValueException("expected an immutable key")
+		is Pair<*, *> -> member(value.first) or member(value.second)
+		is Triple<*, *, *> -> member(value.first) or member(value.second) or member(value.third)
+		is Option.Some<*> -> member(value.value)
+		is Result.Ok<*> -> member(value.value)
+		is Result.Err<*> -> member(value.error)
+		else -> keySnapshot(value).hasHandle
+	}
+}
+
+/** A key that can depend on a live Rust handle from any export. */
+@RuntimeApi
+interface HandleBearing {
+	val __hasHandle: Boolean get() = true
+}
+
+/** A generated value whose Rust key needs a snapshot. */
+@RuntimeApi
+interface Keyable {
+	fun __keySnapshot(): KeySnapshot
+	/** Copy a validated payload without re-running its native conversions. */
+	fun __keyClone(): Any? = this
+}
+
+/** A copied payload and its Rust equality view. */
+@RuntimeApi
+class KeySnapshot(val raw: Any?, val eqKey: Any? = raw, val hasHandle: Boolean = false) {
+	/** Replace structural equality by a type's own Rust implementations. */
+	@Suppress("UNCHECKED_CAST")
+	fun <T> custom(tag: Class<T>, eq: (T, T) -> Boolean, hash: (T) -> Int): KeySnapshot =
+		KeySnapshot(raw, Custom(tag, raw as T, eq, hash), hasHandle)
+
+	private class Custom<T>(val tag: Class<T>, val raw: T, val eq: (T, T) -> Boolean, val hash: (T) -> Int) {
+		@Suppress("UNCHECKED_CAST")
+		override fun equals(other: Any?): Boolean = other is Custom<*> && tag == other.tag && eq(raw, other.raw as T)
+		override fun hashCode(): Int = hash(raw)
+	}
+}
+
+/** A Rust key copied at construction. Owning calls can move the shared handles it contains. */
+class Key<T>(value: T) : HandleBearing {
+	private val snapshot = Eq.keySnapshot(value)
+	@RuntimeApi
+	@get:kotlin.jvm.JvmSynthetic
+	@Suppress("UNCHECKED_CAST")
+	val raw: T get() = snapshot.raw as T
+	@RuntimeApi
+	override val __hasHandle: Boolean get() = snapshot.hasHandle
+	private val cached = if (__hasHandle) null else Eq.hashKey(snapshot.eqKey)
+
+	/** Rebuild the payload with fresh containers and the same Rust handles. */
+	@Suppress("UNCHECKED_CAST")
+	fun clone(): T = Eq.keyClone(raw) as T
+	override fun equals(other: Any?): Boolean = other is Key<*> && Eq.sameKey(snapshot.eqKey, other.snapshot.eqKey)
+	override fun hashCode(): Int = cached ?: Eq.hashKey(snapshot.eqKey)
+}
+
+/** A path compared by native Rust components. The spelling is retained exactly. */
+class PathKey(val path: PathBuf) {
+	constructor(path: String) : this(PathBuf(path))
+	constructor(path: ByteArray) : this(PathBuf(path))
+
+	// An import runs no code. A singleton set can reach its first export before it hashes a key.
+	private val parts by lazy {
+		check(Natives.loaded) { "load a rust2 export before comparing or hashing paths" }
+		Natives.pathComponents(path.bytes)
+	}
+	private val hash by lazy { parts.contentHashCode() }
+	override fun equals(other: Any?): Boolean = other is PathKey && parts.contentEquals(other.parts)
+	override fun hashCode(): Int = hash
+}
+
+/** An immutable Rust set key retaining the last equal member. Rust owns sorting. */
+class BTreeSetKey<T>(items: Iterable<T>) : Iterable<T>, HandleBearing {
+	private val table = LinkedHashSet<T>()
+	init {
+		for (item in items) {
+			Eq.member(item)
+			table.remove(item)
+			table.add(item)
+		}
+	}
+	@RuntimeApi
+	override val __hasHandle: Boolean = table.any { Eq.member(it) }
+	val size: Int get() = table.size
+	operator fun contains(item: T): Boolean = table.contains(item)
+	override fun iterator(): Iterator<T> = java.util.Collections.unmodifiableSet(table).iterator()
+	fun toList(): List<T> = table.toList()
+	override fun equals(other: Any?): Boolean = other is BTreeSetKey<*> && table == other.table
+	override fun hashCode(): Int = table.hashCode()
+}
+
+/** An immutable Rust map key retaining the last equal key and its value. */
+class BTreeMapKey<K, V>(items: Iterable<Pair<K, V>>) : HandleBearing {
+	private val table = LinkedHashMap<K, V>()
+	init {
+		for ((k, v) in items) {
+			Eq.member(k)
+			Eq.member(v)
+			table.remove(k)
+			table[k] = v
+		}
+	}
+	@RuntimeApi
+	override val __hasHandle: Boolean = table.any { Eq.member(it.key) || Eq.member(it.value) }
+	val size: Int get() = table.size
+	fun containsKey(key: K): Boolean = table.containsKey(key)
+	operator fun get(key: K): V? = table[key]
+	val entries: Set<Map.Entry<K, V>> get() = java.util.Collections.unmodifiableMap(table).entries
+	fun toList(): List<Pair<K, V>> = table.toList()
+	override fun equals(other: Any?): Boolean = other is BTreeMapKey<*, *> && table == other.table
+	override fun hashCode(): Int = table.hashCode()
 }

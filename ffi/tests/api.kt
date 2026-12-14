@@ -8,6 +8,8 @@
 @file:OptIn(ExperimentalUnsignedTypes::class)
 
 import api.*
+import api.Key
+import rust2.std.Key as HashKey
 import rust2.std.*
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executor
@@ -329,12 +331,7 @@ open class Broken : java.nio.channels.SeekableByteChannel {
 	override fun close() {}
 }
 
-/**
- * A `HashMap` or `HashSet` of a non-native key is a list in Rust's iteration order, which a
- * record's and a variant's `equals` compare in any order, as Rust's `==` does, and `hashCode`
- * leaves out, wherever a field nests one, and every other list in order: each
- * against Rust's own `sameGrid`.
- */
+/** Compare nested maps and sets against Rust. */
 fun hashCollections() {
 	val g = grid(4u)
 	fun agree(a: Grid, b: Grid, equal: Boolean, what: String) {
@@ -344,33 +341,35 @@ fun hashCollections() {
 	val layered = g.layered as rust2.std.Option.Some
 	val outcome = g.outcome as rust2.std.Result.Ok
 	val marks = g.marks as Marks.Cells
+	fun <K,V> Map<K,V>.reordered() = entries.reversed().associate { it.toPair() }
+	fun <K> Set<K>.reordered() = reversed().toSet()
 	val permuted = g.copy(
-		cells = g.cells.reversed(),
-		marked = g.marked.reversed(),
-		links = g.links.entries.reversed().associate { (k, v) -> k to v.reversed() },
-		layers = g.layers.map { it.reversed() },
-		weights = g.weights.reversed(),
-		spare = g.spare!!.reversed(),
-		layered = rust2.std.Option.Some(layered.value.reversed()),
-		outcome = rust2.std.Result.Ok(outcome.value.reversed()),
-		pair = g.pair.first to g.pair.second.reversed(),
-		marks = Marks.Cells(marks._0.reversed()),
+		cells = g.cells.reordered(),
+		marked = g.marked.reordered(),
+		links = g.links.entries.reversed().associate { (k, v) -> k to v.reordered() },
+		layers = g.layers.map { it.reordered() },
+		weights = g.weights.reordered(),
+		spare = g.spare!!.reordered(),
+		layered = rust2.std.Option.Some(layered.value.reordered()),
+		outcome = rust2.std.Result.Ok(outcome.value.reordered()),
+		pair = g.pair.first to g.pair.second.reordered(),
+		marks = Marks.Cells(marks._0.reordered()),
 	)
-	check(permuted.cells != g.cells && permuted.links.getValue(0u) != g.links.getValue(0u), "the permutation reorders each list")
+	check(permuted.cells.keys.toList() != g.cells.keys.toList(), "map order changed")
+	check(permuted in hashSetOf(g) && g.cells[Cell(2u,4u)] == 3u, "structural grid and cell lookup")
 	agree(g, permuted, true, "hash collections of non-native keys compare in any order")
 	check(g.hashCode() == permuted.hashCode(), "hash collections of non-native keys hash in no order")
 	agree(grid(4u), grid(4u), true, "grids Rust iterates apart are equal")
-	val cells = Marks.Cells(marks._0.reversed())
+	val cells = Marks.Cells(marks._0.reordered())
 	check(cells == g.marks && cells.hashCode() == g.marks.hashCode(), "a variant's hash set compares and hashes in any order")
 
 	// A changed value, a set's member another, or an ordered list reordered, is unequal.
-	val (c, v) = g.cells.first()
-	agree(g, g.copy(cells = g.cells.drop(1) + (c to v + 1u)), false, "a map's changed value")
-	agree(g, g.copy(marked = g.marked.drop(1) + Cell(99u, 99u)), false, "a set's other member")
-	agree(g, g.copy(marked = g.marked.drop(1)), false, "a set of fewer members")
-	val (k, w) = g.weights.first()
-	agree(g, g.copy(weights = g.weights.drop(1) + Tuple2(k, w + 0.5)), false, "a map's changed float value")
-	agree(g, g.copy(links = g.links + (1u to g.links.getValue(1u).drop(1) + (9u to 9u))), false, "a nested set's other member")
+	val (c, v) = g.cells.entries.first()
+	agree(g, g.copy(cells = g.cells + (c to v + 1u)), false, "a map's changed value")
+	agree(g, g.copy(marked = g.marked - c + Cell(99u,99u)), false, "a set's other member")
+	agree(g, g.copy(marked = g.marked - c), false, "a set of fewer members")
+	agree(g, g.copy(weights = g.weights + (c to g.weights.getValue(c) + 0.5)), false, "a map's changed float value")
+	agree(g, g.copy(links = g.links + (1u to (g.links.getValue(1u) + (9u to 9u)))), false, "a nested set's other member")
 	agree(g, g.copy(layers = g.layers.reversed()), false, "a Vec of maps reordered")
 	agree(g, g.copy(path = g.path.reversed()), false, "a Vec of cells reordered")
 	agree(g, g.copy(pair = g.pair.first + 1u to g.pair.second), false, "a tuple's other element")
@@ -379,15 +378,141 @@ fun hashCollections() {
 	agree(g, g.copy(layered = null), false, "None beside Some(Some) of a set")
 	agree(g, g.copy(outcome = rust2.std.Result.Err(Str("x"))), false, "Err beside Ok of a set")
 	agree(g, g.copy(marks = Marks.Blank), false, "another variant")
-	// A repeated item counts once, and a repeated key's last value, as Rust builds them.
-	val (c0, c1) = g.marked
-	agree(g, g.copy(marked = g.marked + c0), true, "a set's repeated member counts once")
-	agree(g.copy(marked = listOf(c0, c0)), g.copy(marked = listOf(c0, c1)), false, "a repeat is no other member")
-	agree(g, g.copy(cells = listOf(c to v + 1u) + g.cells), true, "a repeated key's last value counts")
-	agree(g, g.copy(cells = g.cells + (c to v + 1u)), false, "a repeated key's last value differs")
-	// A NaN, which Rust's `==` takes as unequal to itself, even in a map crossing as a list.
-	val nan = g.copy(weights = g.weights.map { (k, _) -> Tuple2(k, Double.NaN) })
-	agree(nan, nan.copy(weights = nan.weights.reversed()), false, "a NaN value is unequal")
+	val nan = g.copy(weights = g.weights.mapValues { Double.NaN })
+	agree(nan, nan.copy(weights = nan.weights.reordered()), false, "a NaN value is unequal")
+	hashKeys()
+}
+
+/** More key shapes cross the same native codec. */
+fun hashKeys() {
+	fun <T> roundTrip(key: T, call: (Set<T>) -> Set<T>): T {
+		val returned = call(setOf(key))
+		check(key in returned, "Rust round trip of $key")
+		return returned.single()
+	}
+	for (a in listOf("a//b", "a/./b", "a/b/")) {
+		val p = PathKey(a)
+		val q = PathKey("a/b")
+		check(p == q && p.hashCode() == q.hashCode() && roundTrip(p, ::pathKeys).path == p.path, "path components")
+		val tree = BTreeSetKey(listOf(p, q))
+		check(tree.single().path == q.path && tree.map { it.path } == pathMembers(listOf(p.path, q.path)), "last set member")
+		roundTrip(tree, ::pathSets)
+		val names = BTreeMapKey(listOf(p to 1u, q to 2u))
+		check(names.toList().map { it.first.path to it.second } == pathTree(listOf(p.path to 1u, q.path to 2u)), "last map entry")
+		check(roundTrip(names, ::pathMaps)[p] == 2u, "normalized lookup")
+		val entry = HashKey(PathEntry(p.path, 1u))
+		check(hasEntry(setOf(entry), PathEntry(q.path, 1u)), "borrowed entries")
+		check(roundTrip(entry, ::pathEntries).clone().path == p.path, "entry spelling")
+	}
+	if (java.io.File.separatorChar == '\\') {
+		check(PathKey("C:/a") == PathKey("c:\\a"), "Windows drive and separators")
+	} else {
+		check(roundTrip(PathKey(byteArrayOf(-1)), ::pathKeys).path.toByteArray().single() == (-1).toByte(), "Unix bytes")
+	}
+	val tree = BTreeSetKey(listOf(2u, 1u, 2u))
+	check(tree.size == 2 && tree == BTreeSetKey(listOf(1u, 2u)), "immediate set conversion")
+	roundTrip(BTreeSetKey(listOf(tree)), ::keyTrees)
+	val words = mutableListOf(Str("b"), Str("a"), Str("b"))
+	val sequence = HashKey<Pair<BTreeSetKey<Str>, List<Str>>>(BTreeSetKey(words) to words)
+	words.clear()
+	check(roundTrip(sequence, ::keySequences).clone().second.size == 3, "vector multiplicity")
+	val a = Tagged(1u, Str("first"))
+	val b = Tagged(1u, Str("second"))
+	val other = Tagged(2u, Str("other"))
+	check(a != b && HashKey(a) == HashKey(b) && taggedMap(mapOf(HashKey(a) to 8u))[HashKey(b)] == 8u, "custom equality")
+	val ordered = roundTrip(BTreeSetKey(listOf(a, other, b).map { HashKey(it) }), ::taggedKeys)
+	check(ordered.map { it.clone() } == taggedTree(listOf(a, other, b)) && ordered.last().clone() == b, "custom order")
+	check(roundTrip(HashKey(TaggedOuter(a, 5u)), ::taggedOuters) == HashKey(TaggedOuter(b, 5u)), "nested custom")
+	check(roundTrip(HashKey<TagChoice>(TagChoice.Left(3u)), ::tagChoices) == HashKey<TagChoice>(TagChoice.Right(3u)), "data enum")
+	check(roundTrip(HashKey(TagAlias.FIRST), ::tagAliases) == HashKey(TagAlias.SECOND), "plain enum")
+	roundTrip(HashKey<Pair<Tagged?, ArrayTaggedx2>>(a to ArrayTaggedx2(listOf(HashKey(a), HashKey(b)))), ::tagPairs)
+	val point = roundTrip(ArrayU32x2(listOf(1u, 2u)), ::keyArrays)
+	roundTrip(BTreeSetKey(listOf(BTreeMapKey(listOf(point to PathKey("a/b"))))), ::keyNested)
+	roundTrip(HashKey(listOf(point, null)), ::keyPoints)
+	val unbounded = BoundU64(Bound.UNBOUNDED, 1uL)
+	roundTrip(BoundsU64(unbounded, unbounded), ::keyLimits)
+	check(rejects { BTreeSetKey(listOf(1 to listOf(2))) }, "nested mutable payload")
+	check(rejects { ArrayU32x2(listOf(1u)) }, "wrong length")
+	val block = uintArrayOf(2u, 1u, 2u)
+	val k = HashKey(block)
+	block[0] = 3u
+	k.clone()[0] = 7u
+	check(roundTrip(k, ::keyBlocks).clone()[0] == 2u, "copied array")
+	roundTrip(BTreeSetKey(listOf(k, HashKey(block))), ::keyVectors)
+	val ipv4 = Ipv4Addr(127u, 0u, 0u, 1u)
+	val ipv6 = Ipv6Addr(ByteArray(16).also { it[15] = 1 })
+	val addr = SocketAddrV6(ipv6, 80u, 3u, 4u)
+	roundTrip<SocketAddr>(addr, ::keySockets)
+	roundTrip(SocketAddrV4(ipv4, 80u), ::keySocketsV4)
+	roundTrip(addr, ::keySocketsV6)
+	roundTrip<IpAddr>(ipv6, ::keyIps)
+	roundTrip(ArrayU8x4(byteArrayOf(1, 2, 3, 4)), ::keyFixed)
+	roundTrip(Tuple4(Duration(1u, 2u), NonZeroU32(3u), U128.MAX, I128.MIN), ::keyNumbers)
+	val tuple = HashKey<Tuple4<UIntArray, Option<UInt>?, rust2.std.Result<UInt, Str>, SocketAddr>>(Tuple4(block, Option.None, rust2.std.Result.Ok(2u), addr))
+	block[0] = 0u
+	check(roundTrip(tuple, ::keyTuple).clone().first[0] == 3u, "Tuple4 snapshot")
+	check(keyRanges(setOf(RangeU32(0u, 0u), RangeU32(2u, 2u))).size == 2, "empty ranges differ")
+	check(keyBounds(setOf(BoundU64(Bound.UNBOUNDED, 0uL), BoundU64(Bound.UNBOUNDED, 1uL))).size == 1, "unbounded")
+	val data = byteArrayOf(1, 2)
+	val direct = java.nio.ByteBuffer.allocateDirect(2).put(data).flip()
+	val bytes = HashKey(Bytes(direct))
+	val paths = mutableListOf(PathBuf("a//b"), PathBuf("a/b"))
+	val fields = KeyFields(paths, paths.mapIndexed { i, path -> path to i.toUInt() }, uintArrayOf(1u, 2u), listOf(a, b), addr, Bytes(data), Duration(1u))
+	val frozen = HashKey(fields)
+	paths.clear()
+	data[0] = 3
+	direct.put(0, 3)
+	fields.point[0] = 8u
+	frozen.clone().point[0] = 9u
+	val raw = roundTrip(frozen, ::keyFields).clone()
+	check(raw.paths == listOf(PathBuf("a/b")) && raw.names == listOf(PathBuf("a/b") to 1u) && raw.tags == listOf(b) && raw.point[0] == 1u && raw.bytes[0].toInt() == 1, "record snapshot")
+	check(roundTrip(bytes, ::keyBytes).clone() == raw.bytes, "direct buffer snapshot")
+	val first = UniqueKey.new(Str("same"))
+	val last = UniqueKey.new(Str("same"))
+	val unique = BTreeSetKey(listOf(first, last))
+	check(unique.single() === last, "last handle")
+	uniqueTrees(setOf(unique)).single().single().close()
+	check(first.name() == Str("same") && runCatching { unique.hashCode() }.exceptionOrNull() is IllegalStateException, "move only the survivor")
+	uniqueTrees(setOf(BTreeSetKey(listOf(first, first)))).single().single().close()
+	val h = Key.new(Str("move"))
+	val alias = HashKey(listOf(h))
+	val mapping = BTreeMapKey(listOf(h to 1u))
+	check(alias.clone().single() === h, "no hidden clone")
+	keyHandleLists(setOf(alias)).single().clone().single().close()
+	for (stale in listOf<Any>(h, alias, mapping)) {
+		check(runCatching { stale.hashCode() }.exceptionOrNull() is IllegalStateException, "moved handle is invalid")
+	}
+	val copy = CopyKey.new(7u)
+	val ref = KeyRef(copy)
+	val nested = HashKey(listOf(ref))
+	copyKeys(setOf(ref)).single().key.close()
+	copy.close()
+	check(runCatching { nested.hashCode() }.exceptionOrNull() is IllegalStateException, "closed Copy handle")
+	val uniqueKey = UniqueKey.new(Str("set"))
+	uniqueKeys(setOf(uniqueKey)).single().close()
+	val uniqueEntry = UniqueKey.new(Str("map"))
+	uniqueMap(mapOf(uniqueEntry to 7u)).keys.single().close()
+	val uniqueList = UniqueKey.new(Str("list"))
+	uniqueLists(setOf(HashKey(listOf(uniqueList)))).single().clone().single().close()
+	val setKey = Key.new(Str("set"))
+	keyHandles(setOf(setKey)).single().close()
+	val mapKey = Key.new(Str("map"))
+	keyHandleMap(mapOf(mapKey to 7u)).keys.single().close()
+	val pair = HashKey(Tuple2(Key.new(Str("pair")), block))
+	keyHandlePairs(setOf(pair)).single().clone().first.close()
+	for (stale in listOf<Any>(uniqueKey, uniqueEntry, uniqueList, setKey, mapKey, pair)) {
+		check(runCatching { stale.hashCode() }.exceptionOrNull() is IllegalStateException, "moved collection member")
+	}
+	val query = Key.new(Str("shared"))
+	KeyIndex.new(setOf(Key.new(Str("shared")))).use {
+		check(it.contains(query) && it.contains(query), "borrowed object and receiver")
+	}
+	sharedKeys().single().use { check(it == query, "return-only Arc") }
+	val sharedMap = sharedKeyMap()
+	sharedMap.keys.single().use { check(sharedMap[query] == 7u, "shared map") }
+	val bag = KeyBag.new(query)
+	keyBags(setOf(bag)).single().use { it.keyGet.close() }
+	check(runCatching { bag.hashCode() }.exceptionOrNull() is IllegalStateException, "moved object wrapper")
 }
 
 /**
@@ -1931,6 +2056,14 @@ fun case(which: String) {
 }
 
 fun main(args: Array<String>) {
+	// No generated member has run in this VM. Exercise both initialization paths.
+	if (args.firstOrNull() == "owned") {
+		check(pathEntries(setOf(HashKey(PathEntry(PathBuf("a/b"), 1u)))).size == 1, "first record key")
+	} else if (args.firstOrNull() == "batch") {
+		val path = PathKey("a/b")
+		check(runCatching { path.hashCode() }.exceptionOrNull() is IllegalStateException, "path needs a loaded library")
+		check(pathKeys(setOf(path)).size == 1, "first path key")
+	}
 	when {
 		args.isEmpty() -> script()
 		// Each case named after `batch`, in one VM, each after a line naming it, which the

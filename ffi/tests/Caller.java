@@ -52,6 +52,8 @@ import rust2.std.Unsigned;
 
 class Caller {
 	public static void main(String[] args) throws Exception {
+		var point = new api.ArrayU32x2(List.of(Unsigned.box(1), Unsigned.box(2)));
+		check(ApiKt.keyArrays(Collections.singleton(point)).iterator().next().get(1) == 2, "an unsigned array key has a Java getter");
 		try (Url url = Url.parse(new Str("https://example.com/a"))) {
 			check(url.toString().equals("https://example.com/a"), "a companion's function is static");
 		}

@@ -109,8 +109,8 @@ declare -A scope=(
     [cpp]="^(ffi/cpp/|$c_abi|$stable)"
     [swift]="^(ffi/swift/|$c_abi|$stable)"
     [go]="^(ffi/go/|$c_abi|$stable)"
-    [kt]="^(ffi/kt/|$c_abi|$stable)"
-    [py]="^(ffi/py/|$c_abi|$stable)"
+    [kt]="^(ffi/(kt/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
+    [py]="^(ffi/(py/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
     [step]="^(step/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(bench/ffi/count\.sh$|xtask/|step/|Cargo\.toml$)'

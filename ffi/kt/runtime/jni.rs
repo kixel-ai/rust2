@@ -818,8 +818,13 @@ pub fn lender() -> jlong {
 
 /// The std package's `Natives`, which [`load`] registers: each reads through the owner of
 /// the bytes, whichever library made it, and frees through the lender's [`free_lent`].
-fn std_natives() -> [JNINativeMethod; 4] {
+fn std_natives() -> [JNINativeMethod; 5] {
 	[
+		JNINativeMethod {
+			name: c"pathComponents".as_ptr() as _,
+			signature: c"([B)[B".as_ptr() as _,
+			fnPtr: path_components as *mut c_void,
+		},
 		JNINativeMethod {
 			name: c"get".as_ptr() as _,
 			signature: c"(Lrust2/std/Lent;JI)B".as_ptr() as _,
@@ -2178,4 +2183,13 @@ impl<T: Wire> Wire for rt::Bounds<T> {
 		w.put(self.start);
 		w.put(self.end);
 	}
+}
+
+unsafe extern "system" fn path_components(env: *mut JNIEnv, _: jclass, path: jbyteArray) -> jbyteArray {
+	let Some(bytes) = bytes(env, path) else {
+		return std::ptr::null_mut();
+	};
+	// SAFETY: PathBuf checked the platform encoding and bytes lives through the walk.
+	let held = unsafe { rt::Buf::view(&bytes).hold_path("PathKey") };
+	array(env, &components(held.path()))
 }

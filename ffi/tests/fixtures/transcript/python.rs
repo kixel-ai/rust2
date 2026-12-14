@@ -636,8 +636,8 @@ impl Emitter<'_> {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
 					ty @ Type::Object(_) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone")),
-					ty @ Type::List(Collection::HashMap, _) if native(ty) => format!("dict({v})"),
-					ty @ Type::List(Collection::HashSet, _) if native(ty) => format!("set({v})"),
+					Type::List(Collection::HashMap, _) => format!("dict({v})"),
+					Type::List(Collection::HashSet, _) => format!("set({v})"),
 					Type::List(..) => format!("list({v})"),
 					_ => format!("copy.copy({v})"),
 				}
@@ -748,10 +748,21 @@ impl Emitter<'_> {
 			ty => panic!("a list as {ty:?}"),
 		};
 		let parts: Vec<String> = items.iter().map(|e| self.value(e, &item, out)).collect();
-		match (native(unref(want).base()), collection) {
-			(true, Collection::HashMap) => return format!("dict([{}])", parts.join(", ")),
-			(true, _) => return format!("set([{}])", parts.join(", ")),
-			(false, _) => {}
+		match collection {
+			Collection::HashMap => {
+				let Type::Tuple(pair) = &item else { unreachable!() };
+				let key = if self.t.wrapped_key(LANGUAGE, &pair[0]) {
+					"rust2_std.Key(k)"
+				} else {
+					"k"
+				};
+				return format!("{{{key}: v for k, v in [{}]}}", parts.join(", "));
+			}
+			Collection::HashSet if self.t.wrapped_key(LANGUAGE, &item) => {
+				return format!("{{rust2_std.Key(k) for k in [{}]}}", parts.join(", "));
+			}
+			Collection::HashSet => return format!("set([{}])", parts.join(", ")),
+			_ => {}
 		}
 		let code = match &item {
 			Type::Int(int) => Some(array_code(*int)),
@@ -810,20 +821,6 @@ impl Emitter<'_> {
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		}
 	}
-}
-
-/// Whether `ty` is a `HashMap` or `HashSet` the binding crosses as a `dict` or `set`: keyed by
-/// a `bool`, an integer, a `char`, or a `String`, as `abi::native_key` says.
-fn native(ty: &Type) -> bool {
-	let key = match ty {
-		Type::List(Collection::HashSet, key) => &**key,
-		Type::List(Collection::HashMap, pair) => match &**pair {
-			Type::Tuple(kv) => &kv[0],
-			_ => return false,
-		},
-		_ => return false,
-	};
-	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String)
 }
 
 fn int_name(int: Int) -> String {

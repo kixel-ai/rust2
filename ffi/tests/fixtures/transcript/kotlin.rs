@@ -890,7 +890,18 @@ impl Emitter<'_> {
 		let parts: Vec<String> = items.iter().map(|e| self.value(e, &item, out)).collect();
 		match (block(list), native(list)) {
 			(Some(element), _) => format!("{}({})", array_of(element), parts.join(", ")),
-			(None, Some(true)) => format!("listOf({}).associate {{ it.first to it.second }}", parts.join(", ")),
+			(None, Some(true)) => {
+				let Type::Tuple(pair) = &item else { unreachable!() };
+				let key = if self.t.wrapped_key(LANGUAGE, &pair[0]) {
+					"rust2.std.Key(it.first)"
+				} else {
+					"it.first"
+				};
+				format!("listOf({}).associate {{ {key} to it.second }}", parts.join(", "))
+			}
+			(None, Some(false)) if self.t.wrapped_key(LANGUAGE, &item) => {
+				format!("listOf({}).map {{ rust2.std.Key(it) }}.toSet()", parts.join(", "))
+			}
 			(None, Some(false)) => format!("setOf({})", parts.join(", ")),
 			(None, None) => format!("listOf({})", parts.join(", ")),
 		}
@@ -982,18 +993,13 @@ fn holds_block(ty: &Type) -> bool {
 	}
 }
 
-/// Whether `ty` is a hash map (`true`) or set (`false`) Kotlin holds as its own `Map` or `Set`,
-/// as one of a `bool`, integer, `char`, or `String` key is.
+/// Whether the binding uses a map or a set for this collection.
 fn native(ty: &Type) -> Option<bool> {
-	let (map, key) = match ty {
-		Type::List(Collection::HashMap, pair) => match &**pair {
-			Type::Tuple(pair) => (true, &pair[0]),
-			_ => return None,
-		},
-		Type::List(Collection::HashSet, key) => (false, &**key),
-		_ => return None,
-	};
-	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String).then_some(map)
+	match ty {
+		Type::List(Collection::HashMap, _) => Some(true),
+		Type::List(Collection::HashSet, _) => Some(false),
+		_ => None,
+	}
 }
 
 /// The element of a list Kotlin holds as a primitive array: a `Vec`, slice, boxed slice,

@@ -1,13 +1,33 @@
 // api.kt
+class ArrayTaggedx2(items: kotlin.collections.List<rust2.std.Key<api.Tagged>>) : rust2.std.HandleBearing {
+	@rust2.std.RuntimeApi override val __hasHandle = values.any { rust2.std.Eq.member(it) }
+	val size: kotlin.Int
+	operator fun get(index: kotlin.Int): rust2.std.Key<api.Tagged>
+	fun toList(): kotlin.collections.List<rust2.std.Key<api.Tagged>>
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
+class ArrayU32x2(items: kotlin.collections.List<kotlin.UInt>) : rust2.std.HandleBearing {
+	@rust2.std.RuntimeApi override val __hasHandle = values.any { rust2.std.Eq.member(it) }
+	val size: kotlin.Int
+	@kotlin.jvm.JvmName("get") operator fun get(index: kotlin.Int): kotlin.UInt
+	fun toList(): kotlin.collections.List<kotlin.UInt>
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
 enum class Bound {
 	UNBOUNDED,
 	INCLUDED,
 	EXCLUDED,
 }
 data class BoundIsize(val kind: Bound, @get:kotlin.jvm.JvmName("getValue-kotlin") val value: rust2.std.ISize) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
 	companion object {}
 }
 data class BoundU64(val kind: Bound, @get:kotlin.jvm.JvmName("getValue") val value: kotlin.ULong) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
 	companion object {}
 }
 data class BoundsU64(val start: BoundU64, val end: BoundU64)
@@ -431,15 +451,37 @@ data class Cell(@get:kotlin.jvm.JvmName("getRow") val row: kotlin.UInt, @get:kot
 	fun debug(): kotlin.String
 	companion object {}
 }
-data class Tuple2<T1, T2>(val first: T1, val second: T2) {
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
-}
-data class Grid(val named: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, val cells: kotlin.collections.List<kotlin.Pair<api.Cell, kotlin.UInt>>, val marked: kotlin.collections.List<api.Cell>, val links: kotlin.collections.Map<kotlin.UInt, kotlin.collections.List<kotlin.Pair<kotlin.UInt, kotlin.UInt>>>, val layers: kotlin.collections.List<kotlin.collections.List<kotlin.Pair<api.Cell, kotlin.UInt>>>, val weights: kotlin.collections.List<api.Tuple2<api.Cell, kotlin.Double>>, val spare: kotlin.collections.List<api.Cell>?, val layered: rust2.std.Option<kotlin.collections.List<api.Cell>>?, val outcome: rust2.std.Result<kotlin.collections.List<api.Cell>, rust2.std.Str>, val pair: kotlin.Pair<kotlin.UInt, kotlin.collections.List<api.Cell>>, val path: kotlin.collections.List<api.Cell>, val marks: api.Marks) {
+data class Grid(val named: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, val cells: kotlin.collections.Map<api.Cell, kotlin.UInt>, val marked: kotlin.collections.Set<api.Cell>, val links: kotlin.collections.Map<kotlin.UInt, kotlin.collections.Set<kotlin.Pair<kotlin.UInt, kotlin.UInt>>>, val layers: kotlin.collections.List<kotlin.collections.Map<api.Cell, kotlin.UInt>>, val weights: kotlin.collections.Map<api.Cell, kotlin.Double>, val spare: kotlin.collections.Set<api.Cell>?, val layered: rust2.std.Option<kotlin.collections.Set<api.Cell>>?, val outcome: rust2.std.Result<kotlin.collections.Set<api.Cell>, rust2.std.Str>, val pair: kotlin.Pair<kotlin.UInt, kotlin.collections.Set<api.Cell>>, val path: kotlin.collections.List<api.Cell>, val marks: api.Marks) {
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
+data class Tagged(@get:kotlin.jvm.JvmName("getId") val id: kotlin.UInt, val label: rust2.std.Str) : kotlin.Comparable<Tagged>, rust2.std.Keyable {
+	fun debug(): kotlin.String
+	fun partialCompareTo(other: api.Tagged): kotlin.Int?
+	override fun compareTo(other: api.Tagged): kotlin.Int
+	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+	companion object {}
+}
+data class TaggedOuter(val tag: api.Tagged, @get:kotlin.jvm.JvmName("getCount") val count: kotlin.UInt) : rust2.std.Keyable {
+	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+	companion object {}
+}
+data class PathEntry(val path: rust2.std.PathBuf, @get:kotlin.jvm.JvmName("getCount") val count: kotlin.UInt) : rust2.std.Keyable {
+	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+	companion object {}
+}
+data class KeyFields(val paths: kotlin.collections.List<rust2.std.PathBuf>, val names: kotlin.collections.List<kotlin.Pair<rust2.std.PathBuf, kotlin.UInt>>, @get:kotlin.jvm.JvmName("getPoint") val point: kotlin.UIntArray, val tags: kotlin.collections.List<api.Tagged>, val address: rust2.std.SocketAddr, val bytes: rust2.std.Bytes, val elapsed: rust2.std.Duration) : rust2.std.Keyable {
+	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	companion object {}
+}
+data class KeyRef(val key: api.CopyKey) : rust2.std.HandleBearing
 data class PolarPoint(@get:kotlin.jvm.JvmName("getTurns") val turns: kotlin.UByte, @get:kotlin.jvm.JvmName("getDistance") val distance: kotlin.UInt) {
 	fun debug(): kotlin.String
 	companion object {}
@@ -708,11 +750,26 @@ sealed class Lamp {
 }
 sealed class Marks {
 	data object Blank : Marks()
-	data class Cells(val _0: kotlin.collections.List<api.Cell>) : Marks() {
-		override fun equals(other: kotlin.Any?): kotlin.Boolean
-		override fun hashCode(): kotlin.Int
-	}
+	data class Cells(val _0: kotlin.collections.Set<api.Cell>) : Marks()
 	fun debug(): kotlin.String
+}
+sealed class TagChoice : rust2.std.Keyable {
+	data class Left(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UInt) : TagChoice() {
+		@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+		@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+		companion object {}
+	}
+	data class Right(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UInt) : TagChoice() {
+		@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+		@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+		companion object {}
+	}
+}
+enum class TagAlias(internal val value: Int) : rust2.std.Keyable {
+	FIRST(7),
+	SECOND(1);
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+	companion object {}
 }
 sealed class ClashCandidate {
 	data object None : ClashCandidate()
@@ -773,7 +830,7 @@ sealed class ClashShift {
 	}
 	fun debug(): kotlin.String
 }
-enum class Level(internal val value: Int) {
+enum class Level(internal val value: Int) : rust2.std.Keyable {
 	ERROR(0),
 	WARN(1),
 	INFO(2),
@@ -781,9 +838,10 @@ enum class Level(internal val value: Int) {
 	TRACE(4);
 	final override fun toString(): kotlin.String
 	fun partialCompareTo(other: api.Level): kotlin.Int?
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
 	companion object {}
 }
-class Board internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Board internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun intoCounters(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, api.Counter>>
 	fun ranked(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, api.Counter>>
@@ -792,17 +850,17 @@ class Board internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(counters: kotlin.collections.List<kotlin.Pair<rust2.std.Str, api.Counter>>): api.Board
 	}
 }
-class Tab internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Tab internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val ledgerGet: api.Ledger
 	val labelGet: rust2.std.Str
 }
-class Receipt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Receipt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.Receipt
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
 }
-class Draft internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Draft internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun edited(): kotlin.Boolean
 	fun describe(): rust2.std.Str
@@ -812,12 +870,12 @@ class Draft internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	@kotlin.jvm.JvmName("lines") fun lines(): kotlin.UInt
 	fun write(line: rust2.std.Str)
 }
-class FiledReceipt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class FiledReceipt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.FiledReceipt
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
 }
-class PadU16 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class PadU16 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("tag") fun tag(): kotlin.UShort
 	@kotlin.jvm.JvmName("title") fun title(): kotlin.UShort
@@ -828,7 +886,7 @@ class PadU16 internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic fun wide(): api.PadU16
 	}
 }
-class PadU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class PadU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun describe(): rust2.std.Str
 	val titleGet: rust2.std.Str
@@ -837,7 +895,7 @@ class PadU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic fun small(): api.PadU8
 	}
 }
-class Layered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Layered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val titleGet: rust2.std.Str
 	@kotlin.jvm.JvmName("lines") fun lines(): kotlin.UInt
@@ -845,7 +903,7 @@ class Layered internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Layered
 	}
 }
-class Marker internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Marker internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun label(): rust2.std.Str
 	fun x(): kotlin.Int
@@ -859,7 +917,7 @@ class Marker internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic fun y(): kotlin.Int
 	}
 }
-class Batch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Batch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("push") fun push(v: kotlin.UInt): kotlin.Boolean
 	@kotlin.jvm.JvmName("capacity-kotlin") fun capacity(): rust2.std.USize
@@ -867,7 +925,7 @@ class Batch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Batch
 	}
 }
-class Batch2 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Batch2 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("push") fun push(v: kotlin.UInt): kotlin.Boolean
 	@kotlin.jvm.JvmName("capacity-kotlin") fun capacity(): rust2.std.USize
@@ -875,7 +933,7 @@ class Batch2 internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Batch2
 	}
 }
-class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun waker(): rust2.std.Waker
 	fun context(): rust2.std.Waker
@@ -884,12 +942,12 @@ class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic suspend fun pollFuture(future: suspend () -> kotlin.Unit)
 	}
 }
-class Feed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Feed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun next(): rust2.std.Bytes?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<rust2.std.Bytes>
 }
-class Countdown internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Countdown internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("next") suspend fun next(): kotlin.UInt?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<kotlin.UInt>
@@ -898,7 +956,7 @@ class Countdown internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("told") fun told(from: kotlin.UInt, log: api.Log): api.Countdown
 	}
 }
-class Retired internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Retired internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.Deprecated("count with `Countdown`") @kotlin.jvm.JvmName("next") suspend fun next(): kotlin.UInt?
 	@kotlin.Deprecated("count with `Countdown`") fun asFlow(): kotlinx.coroutines.flow.Flow<kotlin.UInt>
@@ -906,7 +964,7 @@ class Retired internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(from: kotlin.UInt): api.Retired
 	}
 }
-class Folio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Folio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getPageGet") val pageGet: kotlin.UShort
 	@kotlin.jvm.JvmName("pageSet") fun pageSet(value: kotlin.UShort)
@@ -922,7 +980,7 @@ class Folio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(page: kotlin.UShort, title: rust2.std.Str): api.Folio
 	}
 }
-class Logger internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Logger internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun write(line: rust2.std.Str): kotlin.Boolean
 	fun writeFromThread(line: rust2.std.Str): kotlin.Boolean
@@ -930,7 +988,7 @@ class Logger internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(sink: api.Log): api.Logger
 	}
 }
-class Journal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Journal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun redirect(sink: api.Log)
 	fun write(line: rust2.std.Str): kotlin.Boolean
@@ -938,14 +996,14 @@ class Journal internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(sink: api.Log): api.Journal
 	}
 }
-class Epilogue internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Epilogue internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun redirect(sink: api.Log)
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(sink: api.Log, id: kotlin.UInt): api.Epilogue
 	}
 }
-class Local internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Local internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
@@ -961,7 +1019,7 @@ class Local internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Local
 	}
 }
-class Wrapped internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Wrapped internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getNGet") val nGet: kotlin.ULong
 	@kotlin.jvm.JvmName("nSet") fun nSet(value: kotlin.ULong)
@@ -975,7 +1033,7 @@ class Wrapped internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Wrapped
 	}
 }
-class Buffer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Buffer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun blank()
 	fun zeroed(): kotlin.Boolean
@@ -983,14 +1041,14 @@ class Buffer internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(len: kotlin.UInt): api.Buffer
 	}
 }
-class LocalWaiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class LocalWaiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(waker: rust2.std.Waker): api.LocalWaiter
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("pollReady") suspend fun pollReady(n: kotlin.UInt): kotlin.UInt
 	}
 }
-class Retry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Retry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getLimitGet") val limitGet: kotlin.UInt?
 	@kotlin.jvm.JvmName("limitSet") fun limitSet(value: kotlin.UInt?)
@@ -1003,7 +1061,7 @@ class Retry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(limit: kotlin.UInt?): api.Retry
 	}
 }
-class Digest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Digest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val sumGet: ArrayU8x4
 	fun sumSet(value: ArrayU8x4)
@@ -1012,18 +1070,18 @@ class Digest internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Digest
 	}
 }
-class Cursor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Cursor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("at") fun at(): kotlin.ULong
 }
-class OuterInnerU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OuterInnerU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("get") fun get(): kotlin.UByte
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: kotlin.UByte): api.OuterInnerU8
 	}
 }
-class SlotU32 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class SlotU32 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getValueGet") val valueGet: kotlin.UInt
 	@kotlin.jvm.JvmName("valueSet") fun valueSet(value: kotlin.UInt)
@@ -1031,7 +1089,7 @@ class SlotU32 internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: kotlin.UInt): api.SlotU32
 	}
 }
-class SlotU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class SlotU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getValueGet") val valueGet: kotlin.UByte
 	@kotlin.jvm.JvmName("valueSet") fun valueSet(value: kotlin.UByte)
@@ -1040,7 +1098,7 @@ class SlotU8 internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: kotlin.UByte): api.SlotU8
 	}
 }
-class Resolving internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Resolving internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val _0_get: api.TlsResolver
 	fun _0_set(value: api.TlsResolver)
@@ -1048,7 +1106,7 @@ class Resolving internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(name: rust2.std.Str): api.Resolving
 	}
 }
-class Codecs internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Codecs internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val listGet: kotlin.collections.List<api.TlsCodec>
 	fun listSet(value: kotlin.collections.List<api.TlsCodec>)
@@ -1058,14 +1116,14 @@ class Codecs internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Codecs
 	}
 }
-class Der internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Der internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun bytes(): rust2.std.Bytes
 	companion object {
 		@kotlin.jvm.JvmStatic fun fromSlice(bytes: rust2.std.Bytes): api.Der
 	}
 }
-class Verbosity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Verbosity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val levelGet: api.Level
 	fun levelSet(value: api.Level)
@@ -1074,7 +1132,7 @@ class Verbosity internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(level: api.Level): api.Verbosity
 	}
 }
-class Site internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Site internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val homeGet: api.Url
 	fun homeSet(value: api.Url)
@@ -1082,7 +1140,7 @@ class Site internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(home: api.Url): api.Site
 	}
 }
-class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun points(): kotlin.collections.List<api.Point>
 	fun labels(): kotlin.collections.List<api.Label>
@@ -1095,14 +1153,14 @@ class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(points: kotlin.collections.List<api.Point>, names: kotlin.collections.List<rust2.std.Str>): api.Trail
 	}
 }
-class Worker internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Worker internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("id") fun id(): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(id: kotlin.UInt): api.Worker
 	}
 }
-class Handle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Handle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
 	companion object {
@@ -1110,7 +1168,7 @@ class Handle internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("later") suspend fun later(count: kotlin.UInt): api.Handle
 	}
 }
-class Holder internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Holder internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.Deprecated("use `Dial`, whose 'level' is \"the same\" at \$0\nand past it") @get:kotlin.jvm.JvmName("getLevelGet") val levelGet: kotlin.ULong
 	@kotlin.Deprecated("use `Dial`, whose 'level' is \"the same\" at \$0\nand past it") @kotlin.jvm.JvmName("doubled") fun doubled(): kotlin.ULong
@@ -1118,7 +1176,7 @@ class Holder internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(level: kotlin.ULong): api.Holder
 	}
 }
-class Tag internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Tag internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun tagged(n: rust2.std.Mut<kotlin.UInt>, f: () -> rust2.std.Scalar): rust2.std.Str
 	companion object {
@@ -1126,7 +1184,7 @@ class Tag internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tag
 	}
 }
-class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val genreGet: rust2.std.Str
 	fun add(book: api.Book)
@@ -1138,7 +1196,7 @@ class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: rust2.std.Str): api.Shelf
 	}
 }
-class Satchel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Satchel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val bookGet: api.Book
 	fun bookSet(value: api.Book)
@@ -1147,7 +1205,14 @@ class Satchel internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(book: api.Book): api.Satchel
 	}
 }
-class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KeyIndex internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
+	override fun close()
+	fun contains(key: api.Key): kotlin.Boolean
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(keys: kotlin.collections.Set<api.Key>): api.KeyIndex
+	}
+}
+class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Area
@@ -1158,7 +1223,13 @@ class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(size: api.Size): api.Area
 	}
 }
-class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+data class Tuple2<T1, T2>(val first: T1, val second: T2) : rust2.std.Keyable {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
+}
+class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Counter
@@ -1190,7 +1261,7 @@ class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic fun seededPolarPoint(name: rust2.std.Str, from: api.PolarPoint): api.Counter
 	}
 }
-class Meter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Meter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("add") fun add(n: kotlin.ULong): kotlin.ULong
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.ULong
@@ -1200,7 +1271,7 @@ class Meter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Meter
 	}
 }
-class Meters internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Meters internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val lastGet: api.Meter
 	fun lastSet(value: api.Meter)
@@ -1213,7 +1284,7 @@ class Meters internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Meters
 	}
 }
-class Registry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Registry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val firstGet: api.Counter
 	fun firstSet(value: api.Counter)
@@ -1225,7 +1296,7 @@ class Registry internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(first: api.Counter): api.Registry
 	}
 }
-class Ledger internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Ledger internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) fun edit(): api.Draft
 	@kotlin.jvm.JvmName("published") fun published(): kotlin.UInt
@@ -1241,7 +1312,7 @@ class Ledger internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Ledger
 	}
 }
-class Slip internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Slip internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.Slip
 	val receiptGet: api.Receipt
@@ -1250,7 +1321,7 @@ class Slip internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun globalSet(value: api.Receipt)
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
 }
-class Sheet internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Sheet internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Sheet
@@ -1264,7 +1335,7 @@ class Sheet internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Sheet
 	}
 }
-class Name internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Name internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Name
@@ -1279,7 +1350,7 @@ class Name internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic fun borrowed(text: rust2.std.Str): api.Name
 	}
 }
-class Channel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Channel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.Channel
 	fun clear()
@@ -1301,7 +1372,7 @@ class Channel internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Channel
 	}
 }
-class Gap internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Gap internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Gap
@@ -1312,7 +1383,7 @@ class Gap internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(wide: kotlin.ULong, narrow: kotlin.UByte): api.Gap
 	}
 }
-class Berth internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Berth internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Berth
@@ -1321,7 +1392,7 @@ class Berth internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(at: kotlin.UInt?): api.Berth
 	}
 }
-class Mark internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Mark internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Mark
@@ -1333,14 +1404,14 @@ class Mark internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("of") fun of(count: kotlin.ULong): api.Mark
 	}
 }
-class Hasp internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Hasp internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun set(): kotlin.Boolean
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Hasp
 	}
 }
-class Message internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Message internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Message
@@ -1353,7 +1424,7 @@ class Message internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(stamp: api.Stamp?, payload: rust2.std.Bytes): api.Message
 	}
 }
-class Node internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Node internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	@get:kotlin.jvm.JvmName("getValueGet") val valueGet: kotlin.ULong
@@ -1366,7 +1437,7 @@ class Node internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: kotlin.ULong, next: api.Node?): api.Node
 	}
 }
-class Tally internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Tally internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1379,7 +1450,7 @@ class Tally internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tally
 	}
 }
-class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun first(): api.Tally
 	fun meters(): api.Meters
@@ -1388,7 +1459,7 @@ class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tallies
 	}
 }
-class Badge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Badge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.Badge
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1398,7 +1469,7 @@ class Badge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badge
 	}
 }
-class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Fudged
@@ -1407,7 +1478,7 @@ class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Fudged
 	}
 }
-class Plain internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Plain internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1424,7 +1495,7 @@ class Plain internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong, on: kotlin.Boolean): api.Plain
 	}
 }
-class Labeled internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Labeled internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1433,7 +1504,7 @@ class Labeled internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: rust2.std.Str): api.Labeled
 	}
 }
-class Gauge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Gauge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.Gauge
 	@kotlin.jvm.JvmName("set") fun set(level: kotlin.ULong)
@@ -1445,7 +1516,7 @@ class Gauge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(level: kotlin.ULong): api.Gauge
 	}
 }
-class Latch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Latch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.Latch
 	@kotlin.jvm.JvmName("set") fun set(value: kotlin.UInt): kotlin.Boolean
@@ -1454,7 +1525,7 @@ class Latch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Latch
 	}
 }
-class Token internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Token internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.Token
 	@get:kotlin.jvm.JvmName("getIdGet") val idGet: kotlin.UInt
@@ -1464,7 +1535,7 @@ class Token internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(id: kotlin.UInt): api.Token
 	}
 }
-class Stack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Stack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun push(item: api.Counter)
@@ -1480,17 +1551,17 @@ class Stack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Stack
 	}
 }
-class Refusal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Refusal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
-class Fault internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Fault internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
-class C internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class C internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1499,7 +1570,7 @@ class C internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: kotlin.UByte): api.C
 	}
 }
-class Quantity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Quantity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1509,7 +1580,7 @@ class Quantity internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_-kotlin") fun new(value: kotlin.Long, unit: rust2.std.Scalar): api.Quantity
 	}
 }
-class Pass internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Pass> {
+class Pass internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Pass> {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1521,7 +1592,7 @@ class Pass internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(number: kotlin.UInt): api.Pass
 	}
 }
-class Key internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Key internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Key
@@ -1532,7 +1603,7 @@ class Key internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(name: rust2.std.Str): api.Key
 	}
 }
-class Pinboard internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Pinboard internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun post(text: rust2.std.Str)
@@ -1544,7 +1615,7 @@ class Pinboard internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Pinboard
 	}
 }
-class Book internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Book internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Book
@@ -1558,7 +1629,37 @@ class Book internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(title: rust2.std.Str, pages: kotlin.UInt): api.Book
 	}
 }
-class ClashSeed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class UniqueKey internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<UniqueKey> {
+	override fun close()
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	fun partialCompareTo(other: api.UniqueKey): kotlin.Int?
+	override fun compareTo(other: api.UniqueKey): kotlin.Int
+	fun name(): rust2.std.Str
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(name: rust2.std.Str): api.UniqueKey
+	}
+}
+class CopyKey internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
+	override fun close()
+	fun clone(): api.CopyKey
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(id: kotlin.UInt): api.CopyKey
+	}
+}
+class KeyBag internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
+	override fun close()
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	val keyGet: api.Key
+	fun keySet(value: api.Key)
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(key: api.Key): api.KeyBag
+	}
+}
+class ClashSeed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("value") fun value(): kotlin.UInt
 	fun bool(): kotlin.Boolean
@@ -1567,11 +1668,11 @@ class ClashSeed internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default__") fun default_(): api.ClashSeed
 	}
 }
-class ClashEmptyString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClashEmptyString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun isEmpty(): kotlin.Boolean
 }
-class ClashStore internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClashStore internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("free") fun free(): kotlin.UInt
 	@kotlin.jvm.JvmName("close_") fun close_(): kotlin.UInt
@@ -1587,7 +1688,7 @@ class ClashStore internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("open_") fun open(): api.ClashStore
 	}
 }
-class ClashReader internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClashReader internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("readByte") @kotlin.jvm.Throws(ClashMalformedException::class) fun readByte(): kotlin.UByte
 	@kotlin.jvm.Throws(ClashMalformedException::class) fun unreadByte()
@@ -1596,7 +1697,7 @@ class ClashReader internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(bytes: rust2.std.Bytes): api.ClashReader
 	}
 }
-class ClashNotch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<ClashNotch> {
+class ClashNotch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<ClashNotch> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -1611,12 +1712,12 @@ class ClashNotch internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(count: kotlin.UInt): api.ClashNotch
 	}
 }
-class TlsSession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TlsSession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun alpn(): rust2.std.Str
 	fun lifetime(): api.TlsPolicyLifetime
 }
-class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Url> {
+class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Url> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -1629,14 +1730,14 @@ class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Str): api.Url
 	}
 }
-class Json internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Json internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun toText(): rust2.std.Str
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Str): api.Json
 	}
 }
-class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Instant> {
+class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Instant> {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): api.Instant
@@ -1645,51 +1746,51 @@ class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun partialCompareTo(other: api.Instant): kotlin.Int?
 	override fun compareTo(other: api.Instant): kotlin.Int
 }
-class IoError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class IoError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun kind(): api.IoErrorKind
 	fun rawOsError(): kotlin.Int?
 }
-class StdNumParseIntError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StdNumParseIntError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 }
-class TlsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TlsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.TlsConfig
 }
-class TlsCert internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TlsCert internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 }
-class TlsResolver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TlsResolver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): api.TlsResolver
 }
-class TlsCodec internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TlsCodec internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 }
-class Spawned internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Spawned internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("join") fun join(): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(task: () -> kotlin.UInt): api.Spawned
 	}
 }
-class LogThread internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class LogThread internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun join(): kotlin.Boolean
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(log: api.Log, line: rust2.std.Str): api.LogThread
 	}
 }
-class LogKeeper internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class LogKeeper internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(log: api.Log): api.LogKeeper
 	}
 }
-class Pinned internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Pinned internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getValueGet") val valueGet: kotlin.ULong
 	@kotlin.jvm.JvmName("valueSet") fun valueSet(value: kotlin.ULong)
@@ -1698,7 +1799,7 @@ class Pinned internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: kotlin.ULong): api.Pinned
 	}
 }
-class Guarded internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Guarded internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getNGet") val nGet: kotlin.ULong
 	val onGet: kotlin.Boolean
@@ -1709,7 +1810,7 @@ class Guarded internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Guarded
 	}
 }
-class Barrier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Barrier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun open()
 	companion object {
@@ -1717,7 +1818,7 @@ class Barrier internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Barrier
 	}
 }
-class Hooked internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Hooked internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1729,7 +1830,7 @@ class Hooked internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Hooked
 	}
 }
-class Forged internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Forged internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1740,7 +1841,7 @@ class Forged internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Forged
 	}
 }
-class Part internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Part internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -1852,13 +1953,17 @@ interface ClashCount {
 		@kotlin.jvm.JvmStatic fun of(java: Java): ClashCount
 	}
 }
-data class Tuple1<T1>(val first: T1) {
+data class Tuple1<T1>(val first: T1) : rust2.std.Keyable {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
+	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
 }
-data class Tuple4<T1, T2, T3, T4>(val first: T1, val second: T2, val third: T3, val fourth: T4) {
+data class Tuple4<T1, T2, T3, T4>(val first: T1, val second: T2, val third: T3, val fourth: T4) : rust2.std.Keyable {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
+	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
 }
 class BoundsU64Exception(val error: api.BoundsU64) : Exception() {
 	override val message: String
@@ -2260,8 +2365,54 @@ fun firstWord(text: rust2.std.Str): rust2.std.Str
 @kotlin.jvm.JvmName("head") fun head(bytes: rust2.std.Bytes, n: kotlin.UInt): rust2.std.Bytes
 fun thicker(a: api.Book, b: api.Book): api.Book
 fun firstOver(shelf: api.Shelf, than: api.Book): api.Book
+fun sharedKeys(): kotlin.collections.Set<api.Key>
+fun sharedKeyMap(): kotlin.collections.Map<api.Key, kotlin.UInt>
+fun hasEntry(keys: kotlin.collections.Set<rust2.std.Key<api.PathEntry>>, key: api.PathEntry): kotlin.Boolean
 @kotlin.jvm.JvmName("crowded-kotlin") fun crowded(reading: api.Reading, a: api.Stamp, b: api.Stamp, n0: kotlin.ULong, n1: kotlin.ULong, n2: kotlin.ULong, n3: kotlin.ULong, n4: kotlin.ULong, n5: kotlin.ULong, n6: kotlin.ULong, n7: kotlin.ULong, n8: kotlin.ULong, n9: kotlin.ULong, n10: kotlin.ULong, n11: kotlin.ULong, n12: kotlin.ULong, n13: kotlin.ULong, n14: kotlin.ULong, n15: kotlin.ULong, n16: kotlin.ULong, n17: kotlin.ULong, n18: kotlin.ULong, n19: kotlin.ULong, n20: kotlin.ULong, n21: kotlin.ULong, n22: kotlin.ULong, n23: kotlin.ULong, n24: kotlin.ULong, n25: kotlin.ULong, n26: kotlin.ULong, n27: kotlin.ULong, n28: kotlin.ULong, n29: kotlin.ULong, n30: kotlin.ULong, n31: kotlin.ULong, n32: kotlin.ULong, n33: kotlin.ULong, n34: kotlin.ULong, n35: kotlin.ULong, n36: kotlin.ULong, n37: kotlin.ULong, n38: kotlin.ULong, n39: kotlin.ULong, n40: kotlin.ULong, n41: kotlin.ULong, n42: kotlin.ULong, n43: kotlin.ULong, n44: kotlin.ULong, n45: kotlin.ULong, n46: kotlin.ULong, n47: kotlin.ULong, n48: kotlin.ULong, n49: kotlin.ULong, n50: kotlin.ULong, n51: kotlin.ULong, n52: kotlin.ULong, n53: kotlin.ULong, n54: kotlin.ULong, n55: kotlin.ULong, n56: kotlin.ULong, n57: kotlin.ULong, n58: kotlin.ULong, n59: kotlin.ULong, n60: kotlin.ULong, n61: kotlin.ULong, n62: kotlin.ULong, n63: kotlin.ULong, n64: kotlin.ULong, n65: kotlin.ULong, n66: kotlin.ULong, n67: kotlin.ULong, n68: kotlin.ULong, n69: kotlin.ULong, n70: kotlin.ULong, n71: kotlin.ULong, n72: kotlin.ULong, n73: kotlin.ULong, n74: kotlin.ULong, n75: kotlin.ULong, n76: kotlin.ULong, n77: kotlin.ULong, n78: kotlin.ULong, n79: kotlin.ULong, n80: kotlin.ULong, n81: kotlin.ULong, n82: kotlin.ULong, n83: kotlin.ULong, n84: kotlin.ULong, n85: kotlin.ULong, n86: kotlin.ULong, n87: kotlin.ULong, n88: kotlin.ULong, n89: kotlin.ULong, n90: kotlin.ULong, n91: kotlin.ULong, n92: kotlin.ULong, n93: kotlin.ULong, n94: kotlin.ULong, n95: kotlin.ULong, n96: kotlin.ULong, n97: kotlin.ULong, n98: kotlin.ULong, n99: kotlin.ULong, n100: kotlin.ULong, n101: kotlin.ULong, n102: kotlin.ULong, n103: kotlin.ULong, n104: kotlin.ULong, n105: kotlin.ULong, n106: kotlin.ULong, n107: kotlin.ULong, n108: kotlin.ULong, n109: kotlin.ULong, n110: kotlin.ULong, n111: kotlin.ULong, n112: kotlin.ULong, n113: kotlin.ULong, n114: kotlin.ULong, n115: kotlin.ULong, n116: kotlin.ULong, n117: kotlin.ULong, n118: kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("crammed") fun crammed(a: api.Moment, b: api.Moment, n0: kotlin.ULong, n1: kotlin.ULong, n2: kotlin.ULong, n3: kotlin.ULong, n4: kotlin.ULong, n5: kotlin.ULong, n6: kotlin.ULong, n7: kotlin.ULong, n8: kotlin.ULong, n9: kotlin.ULong, n10: kotlin.ULong, n11: kotlin.ULong, n12: kotlin.ULong, n13: kotlin.ULong, n14: kotlin.ULong, n15: kotlin.ULong, n16: kotlin.ULong, n17: kotlin.ULong, n18: kotlin.ULong, n19: kotlin.ULong, n20: kotlin.ULong, n21: kotlin.ULong, n22: kotlin.ULong, n23: kotlin.ULong, n24: kotlin.ULong, n25: kotlin.ULong, n26: kotlin.ULong, n27: kotlin.ULong, n28: kotlin.ULong, n29: kotlin.ULong, n30: kotlin.ULong, n31: kotlin.ULong, n32: kotlin.ULong, n33: kotlin.ULong, n34: kotlin.ULong, n35: kotlin.ULong, n36: kotlin.ULong, n37: kotlin.ULong, n38: kotlin.ULong, n39: kotlin.ULong, n40: kotlin.ULong, n41: kotlin.ULong, n42: kotlin.ULong, n43: kotlin.ULong, n44: kotlin.ULong, n45: kotlin.ULong, n46: kotlin.ULong, n47: kotlin.ULong, n48: kotlin.ULong, n49: kotlin.ULong, n50: kotlin.ULong, n51: kotlin.ULong, n52: kotlin.ULong, n53: kotlin.ULong, n54: kotlin.ULong, n55: kotlin.ULong, n56: kotlin.ULong, n57: kotlin.ULong, n58: kotlin.ULong, n59: kotlin.ULong, n60: kotlin.ULong, n61: kotlin.ULong, n62: kotlin.ULong, n63: kotlin.ULong, n64: kotlin.ULong, n65: kotlin.ULong, n66: kotlin.ULong, n67: kotlin.ULong, n68: kotlin.ULong, n69: kotlin.ULong, n70: kotlin.ULong, n71: kotlin.ULong, n72: kotlin.ULong, n73: kotlin.ULong, n74: kotlin.ULong, n75: kotlin.ULong, n76: kotlin.ULong, n77: kotlin.ULong, n78: kotlin.ULong, n79: kotlin.ULong, n80: kotlin.ULong, n81: kotlin.ULong, n82: kotlin.ULong, n83: kotlin.ULong, n84: kotlin.ULong, n85: kotlin.ULong, n86: kotlin.ULong, n87: kotlin.ULong, n88: kotlin.ULong, n89: kotlin.ULong, n90: kotlin.ULong, n91: kotlin.ULong, n92: kotlin.ULong, n93: kotlin.ULong, n94: kotlin.ULong, n95: kotlin.ULong, n96: kotlin.ULong, n97: kotlin.ULong, n98: kotlin.ULong, n99: kotlin.ULong, n100: kotlin.ULong, n101: kotlin.ULong, n102: kotlin.ULong, n103: kotlin.ULong, n104: kotlin.ULong, n105: kotlin.ULong, n106: kotlin.ULong, n107: kotlin.ULong, n108: kotlin.ULong, n109: kotlin.ULong, n110: kotlin.ULong, n111: kotlin.ULong, n112: kotlin.ULong, n113: kotlin.ULong, n114: kotlin.ULong, n115: kotlin.ULong, n116: kotlin.ULong, n117: kotlin.ULong, n118: kotlin.ULong, n119: kotlin.ULong, n120: kotlin.ULong, n121: kotlin.ULong, n122: kotlin.ULong, n123: kotlin.ULong): kotlin.ULong
+fun pathKeys(keys: kotlin.collections.Set<rust2.std.PathKey>): kotlin.collections.Set<rust2.std.PathKey>
+fun pathEntries(keys: kotlin.collections.Set<rust2.std.Key<api.PathEntry>>): kotlin.collections.Set<rust2.std.Key<api.PathEntry>>
+fun pathSets(keys: kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.PathKey>>): kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.PathKey>>
+fun pathMaps(keys: kotlin.collections.Set<rust2.std.BTreeMapKey<rust2.std.PathKey, kotlin.UInt>>): kotlin.collections.Set<rust2.std.BTreeMapKey<rust2.std.PathKey, kotlin.UInt>>
+fun pathTree(keys: kotlin.collections.List<kotlin.Pair<rust2.std.PathBuf, kotlin.UInt>>): kotlin.collections.List<kotlin.Pair<rust2.std.PathBuf, kotlin.UInt>>
+fun pathMembers(keys: kotlin.collections.List<rust2.std.PathBuf>): kotlin.collections.List<rust2.std.PathBuf>
+fun keyFields(keys: kotlin.collections.Set<rust2.std.Key<api.KeyFields>>): kotlin.collections.Set<rust2.std.Key<api.KeyFields>>
+fun taggedMap(keys: kotlin.collections.Map<rust2.std.Key<api.Tagged>, kotlin.UInt>): kotlin.collections.Map<rust2.std.Key<api.Tagged>, kotlin.UInt>
+fun taggedTree(keys: kotlin.collections.List<api.Tagged>): kotlin.collections.List<api.Tagged>
+fun taggedKeys(keys: kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.Key<api.Tagged>>>): kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.Key<api.Tagged>>>
+fun taggedOuters(keys: kotlin.collections.Set<rust2.std.Key<api.TaggedOuter>>): kotlin.collections.Set<rust2.std.Key<api.TaggedOuter>>
+fun tagChoices(keys: kotlin.collections.Set<rust2.std.Key<api.TagChoice>>): kotlin.collections.Set<rust2.std.Key<api.TagChoice>>
+fun tagAliases(keys: kotlin.collections.Set<rust2.std.Key<api.TagAlias>>): kotlin.collections.Set<rust2.std.Key<api.TagAlias>>
+fun tagPairs(keys: kotlin.collections.Set<rust2.std.Key<kotlin.Pair<api.Tagged?, api.ArrayTaggedx2>>>): kotlin.collections.Set<rust2.std.Key<kotlin.Pair<api.Tagged?, api.ArrayTaggedx2>>>
+fun keyArrays(keys: kotlin.collections.Set<api.ArrayU32x2>): kotlin.collections.Set<api.ArrayU32x2>
+fun keyPoints(keys: kotlin.collections.Set<rust2.std.Key<kotlin.collections.List<api.ArrayU32x2?>>>): kotlin.collections.Set<rust2.std.Key<kotlin.collections.List<api.ArrayU32x2?>>>
+fun keyLimits(keys: kotlin.collections.Set<api.BoundsU64>): kotlin.collections.Set<api.BoundsU64>
+fun keyNested(keys: kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.BTreeMapKey<api.ArrayU32x2, rust2.std.PathKey>>>): kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.BTreeMapKey<api.ArrayU32x2, rust2.std.PathKey>>>
+fun keyTrees(keys: kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.BTreeSetKey<kotlin.UInt>>>): kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.BTreeSetKey<kotlin.UInt>>>
+fun keyVectors(keys: kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.Key<kotlin.UIntArray>>>): kotlin.collections.Set<rust2.std.BTreeSetKey<rust2.std.Key<kotlin.UIntArray>>>
+fun keySequences(keys: kotlin.collections.Set<rust2.std.Key<kotlin.Pair<rust2.std.BTreeSetKey<rust2.std.Str>, kotlin.collections.List<rust2.std.Str>>>>): kotlin.collections.Set<rust2.std.Key<kotlin.Pair<rust2.std.BTreeSetKey<rust2.std.Str>, kotlin.collections.List<rust2.std.Str>>>>
+fun keyBlocks(keys: kotlin.collections.Set<rust2.std.Key<kotlin.UIntArray>>): kotlin.collections.Set<rust2.std.Key<kotlin.UIntArray>>
+fun cellMap(keys: kotlin.collections.Map<api.Cell, kotlin.UInt>): kotlin.collections.Map<api.Cell, kotlin.UInt>
+fun keyBytes(keys: kotlin.collections.Set<rust2.std.Key<rust2.std.Bytes>>): kotlin.collections.Set<rust2.std.Key<rust2.std.Bytes>>
+fun keyFixed(keys: kotlin.collections.Set<ArrayU8x4>): kotlin.collections.Set<ArrayU8x4>
+fun keySockets(keys: kotlin.collections.Set<rust2.std.SocketAddr>): kotlin.collections.Set<rust2.std.SocketAddr>
+fun keySocketsV4(keys: kotlin.collections.Set<rust2.std.SocketAddrV4>): kotlin.collections.Set<rust2.std.SocketAddrV4>
+fun keySocketsV6(keys: kotlin.collections.Set<rust2.std.SocketAddrV6>): kotlin.collections.Set<rust2.std.SocketAddrV6>
+fun keyIps(keys: kotlin.collections.Set<rust2.std.IpAddr>): kotlin.collections.Set<rust2.std.IpAddr>
+fun keyRanges(keys: kotlin.collections.Set<api.RangeU32>): kotlin.collections.Set<api.RangeU32>
+fun keyBounds(keys: kotlin.collections.Set<api.BoundU64>): kotlin.collections.Set<api.BoundU64>
+fun keyNumbers(keys: kotlin.collections.Set<api.Tuple4<rust2.std.Duration, rust2.std.NonZeroU32, rust2.std.U128, rust2.std.I128>>): kotlin.collections.Set<api.Tuple4<rust2.std.Duration, rust2.std.NonZeroU32, rust2.std.U128, rust2.std.I128>>
+fun keyTuple(keys: kotlin.collections.Set<rust2.std.Key<api.Tuple4<kotlin.UIntArray, rust2.std.Option<kotlin.UInt>?, rust2.std.Result<kotlin.UInt, rust2.std.Str>, rust2.std.SocketAddr>>>): kotlin.collections.Set<rust2.std.Key<api.Tuple4<kotlin.UIntArray, rust2.std.Option<kotlin.UInt>?, rust2.std.Result<kotlin.UInt, rust2.std.Str>, rust2.std.SocketAddr>>>
+fun keyHandles(keys: kotlin.collections.Set<api.Key>): kotlin.collections.Set<api.Key>
+fun keyHandleMap(keys: kotlin.collections.Map<api.Key, kotlin.UInt>): kotlin.collections.Map<api.Key, kotlin.UInt>
+fun keyHandleLists(keys: kotlin.collections.Set<rust2.std.Key<kotlin.collections.List<api.Key>>>): kotlin.collections.Set<rust2.std.Key<kotlin.collections.List<api.Key>>>
+fun keyHandlePairs(keys: kotlin.collections.Set<rust2.std.Key<api.Tuple2<api.Key, kotlin.UIntArray>>>): kotlin.collections.Set<rust2.std.Key<api.Tuple2<api.Key, kotlin.UIntArray>>>
+fun keyBags(keys: kotlin.collections.Set<api.KeyBag>): kotlin.collections.Set<api.KeyBag>
+fun copyKeys(keys: kotlin.collections.Set<api.KeyRef>): kotlin.collections.Set<api.KeyRef>
+fun uniqueKeys(keys: kotlin.collections.Set<api.UniqueKey>): kotlin.collections.Set<api.UniqueKey>
+fun uniqueMap(keys: kotlin.collections.Map<api.UniqueKey, kotlin.UInt>): kotlin.collections.Map<api.UniqueKey, kotlin.UInt>
+fun uniqueLists(keys: kotlin.collections.Set<rust2.std.Key<kotlin.collections.List<api.UniqueKey>>>): kotlin.collections.Set<rust2.std.Key<kotlin.collections.List<api.UniqueKey>>>
+fun uniqueTrees(keys: kotlin.collections.Set<rust2.std.BTreeSetKey<api.UniqueKey>>): kotlin.collections.Set<rust2.std.BTreeSetKey<api.UniqueKey>>
 fun jniOne(): kotlin.UInt
 @kotlin.jvm.JvmName("polarPoint") fun polarPoint(distance: kotlin.UInt): api.PolarPoint?
 @kotlin.jvm.JvmName("macrosStreamed") fun macrosStreamed(streams: api.MacrosStreams, errno: kotlin.UByte): kotlin.UInt
@@ -2331,6 +2482,7 @@ class Bytes private constructor(private val array: ByteArray?, private val direc
 		@RuntimeApi const val DIRECT: Long
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun lent(owner: Long, lender: Long, size: Int): Bytes
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun natives(): java.lang.Class<*>
+		@RuntimeApi @kotlin.jvm.JvmSynthetic fun registered()
 	}
 }
 
@@ -2546,3 +2698,56 @@ class NonZeroI128(val value: I128) : kotlin.Comparable<NonZeroI128> {
 	override fun toString(): String
 }
 class InvalidValueException(message: String) : kotlin.IllegalArgumentException(message)
+@RuntimeApi object Eq {
+	fun same(a: Any?, b: Any?): Boolean
+	fun hashOf(vararg fields: Any?): Int
+	fun hash(a: Any?): Int
+	fun keySnapshot(value: Any?): KeySnapshot
+	fun keyClone(raw: Any?): Any?
+	fun composite(tag: Class<*>, fields: List<Any?>, rebuild: (List<Any?>) -> Any?): KeySnapshot
+	fun sameKey(a: Any?, b: Any?): Boolean
+	fun hashKey(a: Any?): Int
+	fun member(value: Any?): Boolean
+}
+@RuntimeApi interface HandleBearing {
+	val __hasHandle: Boolean
+}
+@RuntimeApi interface Keyable {
+	fun __keySnapshot(): KeySnapshot
+	fun __keyClone(): Any?
+}
+@RuntimeApi class KeySnapshot(val raw: Any?, val eqKey: Any? = raw, val hasHandle: Boolean = false) {
+	@Suppress("UNCHECKED_CAST") fun <T> custom(tag: Class<T>, eq: (T, T) -> Boolean, hash: (T) -> Int): KeySnapshot
+}
+class Key<T>(value: T) : HandleBearing {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic @Suppress("UNCHECKED_CAST") val raw: T
+	@RuntimeApi override val __hasHandle: Boolean
+	@Suppress("UNCHECKED_CAST") fun clone(): T
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+}
+class PathKey(val path: PathBuf) {
+	constructor(path: String)
+	constructor(path: ByteArray)
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+}
+class BTreeSetKey<T>(items: Iterable<T>) : Iterable<T>, HandleBearing {
+	@RuntimeApi override val __hasHandle: Boolean
+	val size: Int
+	operator fun contains(item: T): Boolean
+	override fun iterator(): Iterator<T>
+	fun toList(): List<T>
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+}
+class BTreeMapKey<K, V>(items: Iterable<Pair<K, V>>) : HandleBearing {
+	@RuntimeApi override val __hasHandle: Boolean
+	val size: Int
+	fun containsKey(key: K): Boolean
+	operator fun get(key: K): V?
+	val entries: Set<Map.Entry<K, V>>
+	fun toList(): List<Pair<K, V>>
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+}

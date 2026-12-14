@@ -402,6 +402,22 @@ impl Transcript {
 		}
 	}
 
+	/// Whether a hash literal in the transcript needs an explicit snapshot.
+	pub(crate) fn wrapped_key(&self, language: &str, ty: &Type) -> bool {
+		let wrapped = |t| self.wrapped_key(language, t);
+		match unref(ty).base() {
+			t @ (Type::Record(_) | Type::Enum(_)) => self.member(language, t, "hash key") == "Key",
+			Type::Tuple(fields) => fields.iter().any(wrapped),
+			Type::Option(t) => wrapped(t),
+			Type::Result(t, e) => wrapped(t) || wrapped(e),
+			Type::Vec | Type::Slice | Type::Bytes => language == "Kotlin",
+			Type::Bound(_) | Type::Bounds(_) | Type::Range(_) => language == "Python",
+			Type::List(ir::Collection::BTreeSet | ir::Collection::BTreeMap | ir::Collection::Array(_), _) => false,
+			Type::List(..) => true,
+			_ => false,
+		}
+	}
+
 	/// The key the export spells `ty` by alone, each tuple as Rust spells it, past any
 	/// reference.
 	pub(crate) fn spell(&self, ty: &Type) -> String {
@@ -608,5 +624,41 @@ pub(crate) fn walk(expr: &Expr, f: &mut dyn FnMut(&Expr)) {
 			walk(some, f);
 		}
 		_ => {}
+	}
+}
+
+#[test]
+fn own_derive_is_independent_of_fields_and_leaf_calls() {
+	let api = &super::transcript().api;
+	for (name, expected) in [
+		("Cell", true),
+		("KeyFields", true),
+		("TaggedOuter", true),
+		("Tagged", false),
+		("Loose", false),
+	] {
+		let traits = api
+			.records
+			.iter()
+			.find(|r| r.path.last().unwrap() == name)
+			.unwrap()
+			.traits;
+		assert_eq!((traits.derived_eq, traits.derived_hash), (expected, expected), "{name}");
+	}
+	let forged = api
+		.objects
+		.iter()
+		.find(|r| r.path.last().unwrap() == "Forged")
+		.unwrap()
+		.traits;
+	assert!(!forged.derived_eq && !forged.derived_hash);
+	for name in ["TagChoice", "TagAlias"] {
+		let traits = api
+			.enums
+			.iter()
+			.find(|e| e.path.last().unwrap() == name)
+			.unwrap()
+			.traits;
+		assert!(!traits.derived_eq && !traits.derived_hash, "{name}");
 	}
 }

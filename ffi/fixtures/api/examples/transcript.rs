@@ -1319,6 +1319,14 @@ fn main() {
 	);
 	println!("results {}", api::described(api::doubled_results(api::results(3))));
 	println!("count of {}", api::count_of(api::word_counts("a b a"), "a"));
+	println!(
+		"key blocks {}",
+		api::key_blocks([vec![2, 1], vec![1, 2]].into_iter().collect()).len()
+	);
+	println!(
+		"cell map {}",
+		api::cell_map([(api::Cell { row: 1, col: 2 }, 3)].into_iter().collect()).len()
+	);
 }
 
 struct Count(AtomicUsize);
