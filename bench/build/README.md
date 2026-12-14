@@ -436,6 +436,34 @@ Drain took under 3 ms in each build. The moq comparison is noisy. Compiling the 
 
 Two further rust2 pairs through `--cold-pairs` without temporary timers measured 15.3 and 15.1 s for vango against 13.8 s for Cargo both times. The builds retired 776G and 773G user instructions respectively, excluding the daemon. The smaller wall gap with similar work reinforces the need to distinguish serial dependencies from variable host contention.
 
+#### Test link inspection
+
+After compilation, vango collects inspected objects in graph order and identifies the archives linked by only some eligible tests. Each phase can read independent inputs concurrently up to the job count. A crate linked by some but not all members of a subgroup was also partial in the full set, so collision checks need no further archive reads.
+
+On the same ARM host, a cold run spent 36 ms on rust2 and 197 ms on moq loading test objects. Reading partial archives took another 50 and 168 ms. Starting object inspection during compilation could save at most the first interval. Instead the two phases each use parallel reads after compilation, without keeping speculative results across splice retries.
+
+Five alternating comparisons per corpus reused the same compiled artifacts at dev opt-level 0. Temporary timers measured entry to `link::tests` through creation of its link jobs, including grouping and collision checks. Every run reported all actions fresh and produced a byte-identical launch manifest. Times are median milliseconds (range).
+
+| Corpus | Specs | Partial archives | Links | Serial | Parallel |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rust2 | 12 | 149 | 4 | 111 (108–112) | 62 (55–70) |
+| moq | 28 | 303 | 10 | 673 (618–749) | 447 (401–502) |
+
+The savings amount to roughly 0.3% and 0.5% of the respective cold builds. To measure the same interval without timers, subtract the last non-link action's `end_ns` from the first link's `start_ns` in each cold trace. This also includes scheduler teardown and starting the first link thread.
+
+```bash
+jq '([.actions[] | select(.kind == "link").start_ns] | min) as $start |
+    ($start - ([.actions[] | select(.kind != "link").end_ns] | max)) / 1e6' \
+    .tmp/vango-bench/{rust2,moq}/cold-*.json
+```
+
+Five alternating cold pairs with parallel inspection, matched LLD and no timers on 2026-12-14 UTC had zero build failures, incomplete traces or cache hits. Each row gives medians and ranges. The phase improvement is too small to establish an end-to-end speedup or parity. On rust2, the integration test still took 1.00–1.22 s after the binary finished.
+
+| Corpus | Actions | Compile-to-link gap ms | Cargo s | Vango s | Vango / Cargo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rust2 | 238 | 65 (58–217) | 14.41 (14.30–20.36) | 17.25 (15.59–20.02) | 1.091 (0.983–1.276) |
+| moq | 558 | 534 (401–550) | 42.36 (41.12–45.96) | 47.32 (43.32–49.68) | 1.093 (1.053–1.152) |
+
 ### Cold builds with normal defaults
 
 Keep these results separate from scheduling parity. Vango optimizes third-party code for warm runs. One default-profile vango run per corpus did more work. On moq it ran 853 actions, including two builds of `object_store` with identical features at different optimization levels. On rust2 it ran 243 actions and the SQLite build script took 16.3 s with `OPT_LEVEL=1`. These samples identify different work and cannot establish a speedup.
