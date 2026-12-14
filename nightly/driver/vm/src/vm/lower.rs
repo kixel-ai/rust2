@@ -10,7 +10,7 @@ pub(super) struct Lower<'tcx> {
 	pub arena: Arena<Value>,
 	pub references: HashMap<(AllocId, rustc_abi::Size, ty::Ty<'tcx>), Address>,
 	pub methods: Vec<format::Method<'tcx>>,
-	pub targets: Vec<(ty::Ty<'tcx>, Instance<'tcx>)>,
+	pub targets: Vec<(ty::Ty<'tcx>, Call<'tcx>)>,
 	pub callees: Vec<(Instance<'tcx>, Span)>,
 	pub span: Span,
 	pub drops: HashMap<ty::Ty<'tcx>, DropPlan<'tcx>>,
@@ -38,15 +38,31 @@ impl<'tcx> Lower<'tcx> {
 		}
 	}
 
-	pub fn pointer(&mut self, source: ty::Ty<'tcx>, target: Instance<'tcx>) -> usize {
-		self.callees.push((target, self.span));
-		self.targets.push((source, target));
-		self.targets.len() - 1
+	// Reified functions and Fn-trait receivers use exactly the same resolved
+	// operation as a direct call. Only closure bodies also need an environment.
+	pub fn pointer(&mut self, source: ty::Ty<'tcx>) -> Build<usize> {
+		let call = match *source.kind() {
+			ty::Closure(id, args) => {
+				let target = Instance::new_raw(id, args);
+				self.callees.push((target, self.span));
+				Call::Function(target)
+			}
+			ty::FnDef(..) => self.resolve(source, None)?,
+			_ => return Err(format!("unsupported pointer target {source}")),
+		};
+		self.targets.push((source, call));
+		Ok(self.targets.len() - 1)
 	}
 
 	fn path(&self, body: &Body<'tcx>, place: Place<'tcx>) -> Build<Path> {
 		let mut steps = Vec::new();
 		for (base, proj) in place.iter_projections() {
+			if matches!(proj, ProjectionElem::Field(..) | ProjectionElem::Downcast(..)) {
+				let ty = base.ty(&body.local_decls, self.tcx).ty;
+				if opaque(self.tcx, ty) {
+					return Err(format!("opaque field of {ty}"));
+				}
+			}
 			steps.push(match proj {
 				ProjectionElem::Deref => {
 					let ty = base.ty(&body.local_decls, self.tcx).ty;
@@ -117,10 +133,7 @@ impl<'tcx> Lower<'tcx> {
 			}
 			Rvalue::Cast(PointerCoercion(Coercion::ReifyFnPointer(_) | Coercion::ClosureFnPointer(_), _), op, _) => {
 				let source = op.ty(body, tcx);
-				let Some(Some(target)) = callable(tcx, source) else {
-					return Err(format!("unsupported pointer target {source}"));
-				};
-				Expr::Function(self.input(body, op)?, self.pointer(source, target))
+				Expr::Function(self.input(body, op)?, self.pointer(source)?)
 			}
 			Rvalue::Cast(IntToInt | FloatToInt | IntToFloat | FloatToFloat, op, target) => {
 				Expr::Cast(self.input(body, op)?, number(op.ty(body, tcx))?, number(*target)?)
@@ -140,13 +153,28 @@ impl<'tcx> Lower<'tcx> {
 				}
 				Expr::BoxAddress(self.path(body, base.to_place(tcx))?)
 			}
-			Rvalue::Repeat(op, count) => Expr::Repeat(
-				self.input(body, op)?,
-				count.try_to_target_usize(tcx).ok_or("unknown array length")? as usize,
-			),
+			Rvalue::Repeat(op, count) => {
+				let input = self.input(body, op)?;
+				match count.try_to_target_usize(tcx).ok_or("unknown array length")? {
+					// A singleton repeat can move a non-Copy value, including a Box.
+					1 => Expr::Aggregate(None, vec![input]),
+					n => Expr::Repeat(input, n as usize),
+				}
+			}
 			Rvalue::Aggregate(kind, ops) => {
 				let variant = match **kind {
-					mir::AggregateKind::Adt(id, v, .., None) => tcx.adt_def(id).is_enum().then_some(v),
+					mir::AggregateKind::Adt(id, v, args, _, None) => {
+						let ty = ty::Ty::new_adt(tcx, tcx.adt_def(id), args);
+						if is_string(tcx, ty)
+							&& let [bytes] = ops.raw.as_slice()
+						{
+							return Ok(Expr::Read(self.input(body, bytes)?));
+						}
+						if opaque(tcx, ty) {
+							return Err(format!("opaque aggregate {ty}"));
+						}
+						tcx.adt_def(id).is_enum().then_some(v)
+					}
 					mir::AggregateKind::Array(_) | mir::AggregateKind::Tuple | mir::AggregateKind::Closure(..) => None,
 					_ => return Err(format!("unsupported aggregate {kind:?}")),
 				};
@@ -189,13 +217,28 @@ impl<'tcx> Lower<'tcx> {
 			}
 			return Ok(Call::Indirect(self.input(body, func)?));
 		}
-		let ty::FnDef(id, signature) = *func.ty(body, tcx).kind() else {
+		self.resolve(func.ty(body, tcx), Some((body, operands)))
+	}
+
+	fn resolve(&mut self, source: ty::Ty<'tcx>, site: Option<format::Site<'_, 'tcx>>) -> Build<Call<'tcx>> {
+		let tcx = self.tcx;
+		let ty::FnDef(id, signature) = *source.kind() else {
 			return Err("indirect call".into());
 		};
 		let args = signature.no_bound_vars().ok_or("higher-ranked function")?;
 		if !tcx.fn_sig(id).skip_binder().skip_binder().abi().is_rustic_abi() {
 			return Err("foreign ABI call".into());
 		}
+		// A function pointer decoded by CTFE names the concrete impl. Recover
+		// the trait method (including Self) that direct MIR calls name.
+		let (id, args) = if let Some(imp) = tcx.trait_impl_of_assoc(id)
+			&& let Some(item) = tcx.associated_item(id).trait_item_def_id()
+		{
+			let trait_ref = tcx.impl_trait_ref(imp).instantiate(tcx, args).skip_norm_wip();
+			(item, args.rebase_onto(tcx, imp, trait_ref.args))
+		} else {
+			(id, args)
+		};
 		let span = self.span;
 		let mut enqueue = |callee| self.callees.push((callee, span));
 		let call = if tcx.is_diagnostic_item(rustc_span::Symbol::intern("box_assume_init_into_vec_unsafe"), id) {
@@ -204,17 +247,17 @@ impl<'tcx> Lower<'tcx> {
 			&& tcx.is_fn_trait(tr)
 		{
 			let receiver = args.type_at(0);
-			let target =
-				callable(tcx, receiver.peel_refs()).ok_or_else(|| format!("unsupported callable {receiver}"))?;
-			if let Some(target) = target {
-				enqueue(target)
-			}
-			Call::Invoke {
+			let target = if receiver.peel_refs().is_fn_ptr() {
+				None
+			} else {
+				Some(self.pointer(receiver.peel_refs())?)
+			};
+			return Ok(Call::Invoke {
 				receiver,
 				target,
 				owned: Some(tr) == tcx.lang_items().fn_once_trait(),
-			}
-		} else if let Some(op) = format::resolve(tcx, body, id, args, operands, &mut self.methods, &mut enqueue)? {
+			});
+		} else if let Some(op) = format::resolve(tcx, site, id, args, &mut self.methods, &mut enqueue)? {
 			op
 		} else if let Some(shim) = shim(tcx, id, args) {
 			shim
@@ -352,7 +395,7 @@ impl<'tcx> Lower<'tcx> {
 			{
 				plan.element = Some(args.type_at(0))
 			}
-			ty::Adt(adt, _) if tcx.lang_items().string() == Some(adt.did()) => plan.element = Some(tcx.types.u8),
+			ty::Adt(_, _) if is_string(tcx, ty) => plan.element = Some(tcx.types.u8),
 			ty::Adt(adt, _) if format::utf8_error(tcx, adt) => (),
 			ty::Adt(adt, args) if !adt.is_union() => {
 				if let Some(dtor) = adt.destructor(tcx) {
@@ -381,6 +424,26 @@ impl<'tcx> Lower<'tcx> {
 		}
 		Ok(())
 	}
+}
+
+// These types have dedicated Value variants instead of guest struct fields.
+pub(super) fn opaque<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>) -> bool {
+	let ty::Adt(adt, _) = *ty.kind() else { return false };
+	let id = adt.did();
+	adt.is_box()
+		|| is_string(tcx, ty)
+		|| tcx.is_diagnostic_item(sym::Vec, id)
+		|| tcx.is_diagnostic_item(rustc_span::Symbol::intern("ArrayIntoIter"), id)
+		|| atomic::integer(tcx, ty).is_some()
+		|| format::utf8_error(tcx, adt)
+		|| matches!(
+			rustc_middle::ty::print::with_no_visible_paths!(tcx.def_path_str(id)).as_str(),
+			"core::fmt::Formatter"
+				| "core::fmt::Arguments"
+				| "core::fmt::rt::Argument"
+				| "core::slice::iter::Iter"
+				| "core::slice::iter::IterMut"
+		)
 }
 
 // Checked MIR extracts a raw pointer from the private BoxRaw field. Only these

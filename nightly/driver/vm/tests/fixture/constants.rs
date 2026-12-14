@@ -61,3 +61,15 @@ fn custom_copy_clone() {
 	dst.extend_from_slice(&src);
 	assert!(dst[0].0 == 4 && dst[1].0 == 4);
 }
+
+#[test]
+fn shared_static() {
+	use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+
+	static COUNTERS: [AtomicU8; 2] = [AtomicU8::new(0), AtomicU8::new(7)];
+	static VIEWS: (&[AtomicU8], &[AtomicU8]) = (&COUNTERS, &COUNTERS);
+	VIEWS.0[0].store(42, Relaxed);
+	assert!(VIEWS.1[0].load(Relaxed) == 42);
+	assert!(VIEWS.1[1].load(Relaxed) == 7);
+	assert!(COUNTERS[0].load(Relaxed) == 42);
+}

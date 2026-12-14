@@ -4,6 +4,14 @@ use mir::ConstValue;
 use rustc_abi::Size;
 use rustc_middle::mir::interpret::AllocId;
 
+fn memory(tcx: TyCtxt<'_>, alloc_id: AllocId) -> Option<rustc_middle::mir::interpret::ConstAllocation<'_>> {
+	match tcx.global_alloc(alloc_id) {
+		GlobalAlloc::Memory(mem) => Some(mem),
+		GlobalAlloc::Static(id) if !tcx.is_foreign_item(id) => tcx.eval_static_initializer(id).ok(),
+		_ => None,
+	}
+}
+
 impl<'tcx> Lower<'tcx> {
 	pub(super) fn constant(&mut self, val: ConstValue, ty: ty::Ty<'tcx>) -> Option<Value> {
 		let tcx = self.tcx;
@@ -15,6 +23,9 @@ impl<'tcx> Lower<'tcx> {
 			return None;
 		}
 		if matches!(ty.kind(), ty::Array(..) | ty::Adt(..) | ty::Tuple(_)) && atomic::integer(tcx, ty).is_none() {
+			if lower::opaque(tcx, ty) {
+				return None;
+			}
 			let data = tcx.try_destructure_mir_constant_for_user_output(val, ty)?;
 			let mut fields = Vec::with_capacity(data.fields.len());
 			for &(value, field_ty) in data.fields {
@@ -36,9 +47,7 @@ impl<'tcx> Lower<'tcx> {
 			let (alloc_id, start, len) = match val {
 				ConstValue::Slice { alloc_id, meta } => (alloc_id, Size::ZERO, meta),
 				ConstValue::Indirect { alloc_id, offset } => {
-					let GlobalAlloc::Memory(memory) = tcx.global_alloc(alloc_id) else {
-						return None;
-					};
+					let memory = memory(tcx, alloc_id)?;
 					let size = tcx.data_layout.pointer_size();
 					let len = memory
 						.inner()
@@ -63,14 +72,7 @@ impl<'tcx> Lower<'tcx> {
 			let stride = tcx.layout_of(env.as_query_input(element)).ok()?.size;
 			let mut fields = Vec::new();
 			for i in 0..len {
-				let value = self.constant(
-					ConstValue::Indirect {
-						alloc_id,
-						offset: start + stride * i,
-					},
-					element,
-				)?;
-				fields.push(self.arena.alloc(Some(value)));
+				fields.push(self.reference(alloc_id, start + stride * i, element)?);
 			}
 			let owner = self.arena.alloc(Some(Value::Fields(fields)));
 			return Some(Value::Slice(self.arena.slice(owner, 0, len as usize).ok()?));
@@ -82,11 +84,7 @@ impl<'tcx> Lower<'tcx> {
 		let scalar = match val {
 			ConstValue::Scalar(scalar) => scalar,
 			ConstValue::Indirect { alloc_id, offset } if layout.size.bytes() <= 16 => {
-				let memory = match tcx.global_alloc(alloc_id) {
-					GlobalAlloc::Memory(mem) => mem,
-					GlobalAlloc::Static(id) if !tcx.is_foreign_item(id) => tcx.eval_static_initializer(id).ok()?,
-					_ => return None,
-				};
+				let memory = memory(tcx, alloc_id)?;
 				memory
 					.inner()
 					.read_scalar(&tcx, alloc_range(offset, layout.size), ty.is_ref() || ty.is_fn_ptr())
@@ -104,8 +102,7 @@ impl<'tcx> Lower<'tcx> {
 					return None;
 				}
 				let source = instance.ty(tcx, env);
-				let target = callable(tcx, source)??;
-				Some(Value::FnPtr(self.pointer(source, target)))
+				Some(Value::FnPtr(self.pointer(source).ok()?))
 			}
 			(Scalar::Ptr(ptr, _), ty::Ref(_, inner, _)) => {
 				let (prov, offset) = ptr.prov_and_relative_offset();
@@ -126,7 +123,27 @@ impl<'tcx> Lower<'tcx> {
 		}
 		let at = self.arena.alloc(None);
 		self.references.insert(key, at);
-		let value = self.constant(ConstValue::Indirect { alloc_id, offset }, ty)?;
+		// A static may contain fat pointers into another static. Preserve the
+		// original allocation and field offsets rather than copying its contents.
+		let tcx = self.tcx;
+		let env = TypingEnv::fully_monomorphized();
+		let value = if matches!(ty.kind(), ty::Array(..) | ty::Tuple(_))
+			|| matches!(ty.kind(), ty::Adt(adt, _) if adt.is_struct() && atomic::integer(tcx, ty).is_none())
+		{
+			if lower::opaque(tcx, ty) {
+				return None;
+			}
+			let layout = tcx.layout_of(env.as_query_input(ty)).ok()?;
+			let cx = ty::layout::LayoutCx::new(tcx, env);
+			let mut fields = Vec::with_capacity(layout.fields.count());
+			for i in 0..layout.fields.count() {
+				let field = layout.field(&cx, i).ty;
+				fields.push(self.reference(alloc_id, offset + layout.fields.offset(i), field)?);
+			}
+			Value::Fields(fields)
+		} else {
+			self.constant(ConstValue::Indirect { alloc_id, offset }, ty)?
+		};
 		self.arena.replace(at, Some(value)).ok()?;
 		Some(at)
 	}

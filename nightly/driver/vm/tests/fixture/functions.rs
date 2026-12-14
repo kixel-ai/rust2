@@ -49,3 +49,21 @@ fn pointers() {
 	assert_eq!(apply(table[0]), 3);
 	assert_eq!(Some(2).map(table[1]), Some(4));
 }
+
+#[test]
+fn shims() {
+	let v = vec![1u8, 2];
+	assert_eq!(Some(&v).map(Vec::len), Some(2));
+	let len: fn(&Vec<u8>) -> usize = Vec::len;
+	assert!(len(&v) == 2);
+	const LEN: fn(&Vec<u8>) -> usize = Vec::len;
+	assert!(LEN(&v) == 2);
+	let s = Some("hi").map(str::to_string).unwrap();
+	assert!(s.len() == 2);
+}
+
+#[test]
+fn constant_method() {
+	const COPY: fn(&str) -> String = str::to_string;
+	assert!(COPY("abc") == "abc");
+}

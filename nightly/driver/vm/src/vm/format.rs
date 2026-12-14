@@ -36,6 +36,7 @@ fn method<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>, debug: bool) -> Option<Meth
 	let guest = if base.is_integral()
 		|| base.is_bool()
 		|| base.is_str()
+		|| is_string(tcx, base)
 		|| matches!(base.kind(), ty::Float(ty::FloatTy::F32 | ty::FloatTy::F64))
 	{
 		None
@@ -84,12 +85,13 @@ pub(super) fn utf8_error(tcx: TyCtxt<'_>, adt: ty::AdtDef<'_>) -> bool {
 		&& tcx.item_name(adt.did()).as_str() == "FromUtf8Error"
 }
 
+pub(super) type Site<'a, 'tcx> = (&'a Body<'tcx>, &'a [rustc_span::Spanned<Operand<'tcx>>]);
+
 pub(super) fn resolve<'tcx>(
 	tcx: TyCtxt<'tcx>,
-	body: &Body<'tcx>,
+	site: Option<Site<'_, 'tcx>>,
 	id: rustc_span::def_id::DefId,
 	args: ty::GenericArgs<'tcx>,
-	operands: &[rustc_span::Spanned<Operand<'tcx>>],
 	methods: &mut Vec<Method<'tcx>>,
 	mut enqueue: impl FnMut(Instance<'tcx>),
 ) -> std::result::Result<Option<Call<'tcx>>, &'static str> {
@@ -111,6 +113,9 @@ pub(super) fn resolve<'tcx>(
 		.inherent_impl_of_assoc(id)
 		.map(|imp| tcx.type_of(imp).instantiate_identity().skip_norm_wip());
 	let op = if diagnostic("to_string_method") {
+		if args.type_at(0).is_str() || is_string(tcx, args.type_at(0)) {
+			return Ok(Some(Call::ToVec(tcx.types.u8, None)));
+		}
 		Op::ToString(register(false)?)
 	} else if diagnostic("string_from_utf8") {
 		Op::FromUtf8
@@ -123,6 +128,7 @@ pub(super) fn resolve<'tcx>(
 		match (family.as_str(), name.as_str()) {
 			("Argument", "new_display" | "new_debug") if core => Op::Argument(register(name.as_str() == "new_debug")?),
 			("Arguments", "new") if core => {
+				let (body, operands) = site.ok_or("indirect format template")?;
 				let [template, values] = operands else {
 					return Err("unknown formatting arguments");
 				};
@@ -136,9 +142,6 @@ pub(super) fn resolve<'tcx>(
 			("Arguments", "from_str" | "from_str_nonconst") if core => Op::Literal,
 			("Formatter", "write_str") if core => Op::WriteStr,
 			("Formatter", "write_fmt") if core => Op::WriteFmt,
-			("String", "as_str" | "as_bytes") if tcx.lang_items().string() == Some(did) => {
-				return Ok(Some(Call::Slice));
-			}
 			_ => return Ok(None),
 		}
 	} else if tcx.crate_name(id.krate).as_str() == "alloc"
@@ -301,6 +304,10 @@ impl Debug for Native<'_, '_> {
 				},
 				_ => Err(fmt::Error),
 			},
+			Value::Vector(_) if is_string(self.vm.tcx, self.ty) => {
+				let bytes = self.vm.bytes(&Value::Ref(self.at)).map_err(|_| fmt::Error)?;
+				Debug::fmt(&String::from_utf8(bytes).map_err(|_| fmt::Error)?, f)
+			}
 			Value::Utf8Error(error) => Debug::fmt(error, f),
 			Value::Fields(fields) | Value::Enum(_, fields) => {
 				let ty::Adt(adt, args) = *self.ty.kind() else {
@@ -393,6 +400,9 @@ impl<'tcx> Machine<'tcx> {
 		let mut f = options.create_formatter(&mut text);
 		if debug {
 			Debug::fmt(&Native { vm: self, at, ty }, &mut f)
+		} else if is_string(self.tcx, ty) {
+			let text = String::from_utf8(self.bytes(&Value::Ref(at))?).map_err(|_| Failure::InvalidMir)?;
+			Display::fmt(&text, &mut f)
 		} else {
 			let n = self.arena.read(at)?.clone().bits()?;
 			if ty == self.tcx.types.f32 {

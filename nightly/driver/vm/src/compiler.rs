@@ -184,7 +184,11 @@ impl Session<'_> {
 			}
 		}
 		tests.sort_by(|a, b| a.name.cmp(&b.name));
-		self.count = tests.len();
 		self.passed = vm::evaluate(tcx, &tests, self.mode, &mut self.report) && tcx.dcx().has_errors().is_none();
+		self.count = if self.mode == Mode::Check {
+			tests.len()
+		} else {
+			self.report.outcomes.len()
+		};
 	}
 }

@@ -100,12 +100,12 @@ fn sequences() {
 
 #[test]
 fn formatting() {
-	differential("format", 1);
+	differential("format", 2);
 }
 
 #[test]
 fn functions() {
-	differential("functions", 2);
+	differential("functions", 4);
 }
 
 #[test]
@@ -185,17 +185,18 @@ fn validates_hidden_calls_and_pointers() {
 
 #[test]
 fn owned() {
-	differential("owned", 2);
+	differential("owned", 4);
 }
 
 #[test]
 fn constants() {
-	differential("constants", 4);
+	differential("constants", 5);
 }
 
 #[test]
 fn refuses_before_execution() {
 	for (name, kind) in [
+		("opaque_field", "opaque field"),
 		("bad_constant", "foreign ABI call"),
 		("expected", "should_panic(expected"),
 		("bad_clone", "foreign ABI call"),
@@ -244,18 +245,16 @@ fn individual_results() {
 			continue;
 		};
 		let name = case.split_whitespace().next().unwrap();
-		cases.push(name);
+
 		let success = status == "ok";
+		let result = if success { "pass" } else { "fail" };
+		let outcome = serde_json::json!({"name":name,"result":result,"should_panic":case.contains("should panic")});
+		cases.push(outcome.clone());
 		for mode in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
 			let args = [mode, &["--filter", name, "--json"]].concat();
 			let text = fixture("outcomes", &args, success);
 			let report: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
-			let result = if success { "pass" } else { "fail" };
-			assert_eq!(
-				report["outcomes"],
-				serde_json::json!([{"name":name,"result":result,"should_panic":case.contains("should panic")}]),
-				"{text}"
-			);
+			assert_eq!(report["outcomes"], serde_json::json!([outcome]), "{text}");
 			if !success {
 				let kind = match name {
 					"returns_err" => "ReturnedErr",
@@ -271,6 +270,22 @@ fn individual_results() {
 		}
 	}
 	assert_eq!(cases.len(), 7, "{native}");
+	for mode in [
+		&["test", "--json"][..],
+		&["test", "--json", "--yolo"],
+		&["test", "--json", "--yolo", "--prove"],
+	] {
+		let text = fixture("outcomes", mode, false);
+		let report: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+		let expected = if mode.contains(&"--prove") {
+			&cases[..1]
+		} else {
+			&cases[..]
+		};
+		assert_eq!(report["outcomes"], serde_json::json!(expected), "{text}");
+		assert_eq!(report["tests"], expected.len(), "{text}");
+		assert_eq!(report["error"]["message"], "deliberate_failure", "{text}");
+	}
 }
 
 #[test]

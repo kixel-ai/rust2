@@ -174,7 +174,9 @@ fn prepare() -> Result<Captured> {
 		.envs(environment.iter().cloned())
 		.args([
 			"check",
-			"--tests",
+			"--lib",
+			"--profile",
+			"test",
 			"--quiet",
 			"--message-format=json-render-diagnostics",
 			"--target",
@@ -185,13 +187,14 @@ fn prepare() -> Result<Captured> {
 		.env_remove("CARGO_BUILD_WARNINGS")
 		.env_remove("OUT_DIR")
 		.env("RUST2_VM_ARGS", &path)
-		.env(
-			"CARGO_ENCODED_RUSTFLAGS",
-			format!(
-				"--sysroot\x1f{}\x1f-Zalways-encode-mir\x1f-Zmir-opt-level=0",
-				sysroot.display()
-			),
-		);
+		// Profile flags compose with Cargo's configured target flags. Host
+		// tools (build scripts and proc macros) still link against native std.
+		.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
+		.args(["--config", "profile.test.build-override.rustflags=[]", "--config"])
+		.arg(format!(
+			r#"profile.test.rustflags=["--sysroot", {}, "-Zalways-encode-mir", "-Zmir-opt-level=0"]"#,
+			serde_json::to_string(&sysroot)?
+		));
 	rust2_driver::cargo::Wrap::Workspace.apply(&mut command, &launch::exe()?);
 	let messages = command.stderr(std::process::Stdio::inherit()).output()?;
 	let data = std::fs::read(&path);

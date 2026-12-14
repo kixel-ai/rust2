@@ -17,6 +17,21 @@ fn run(command: &mut Command) -> String {
 // including cargo:rustc-env, without adding one to the codec fixture.
 fn capture_environment(dir: &Path) {
 	std::fs::create_dir_all(dir.join("src")).unwrap();
+	std::fs::create_dir_all(dir.join("tests")).unwrap();
+	std::fs::create_dir_all(dir.join(".cargo")).unwrap();
+	std::fs::write(dir.join("src/main.rs"), "fn main() {}").unwrap();
+	std::fs::write(
+		dir.join("tests/it.rs"),
+		"compile_error!(\"unexpected integration test\");",
+	)
+	.unwrap();
+	std::fs::write(
+		dir.join(".cargo/config.toml"),
+		r#"[build]
+rustflags = ["--cfg", "vm_config", "--check-cfg=cfg(vm_config)"]
+"#,
+	)
+	.unwrap();
 	std::fs::write(
 		dir.join("Cargo.toml"),
 		r#"[workspace]
@@ -36,17 +51,29 @@ edition="2024"
 		dir.join("src/lib.rs"),
 		r#"#[test]
 fn captured() {
+	assert!(cfg!(vm_config));
 	assert!(env!("CARGO_PKG_NAME") == "vm-capture");
 	assert!(option_env!("VM_TEST_VALUE") == Some("from-script"));
 }"#,
 	)
 	.unwrap();
+	let mut cmd = Command::new("cargo");
+	cmd.current_dir(dir)
+		.env_remove("RUSTC_WORKSPACE_WRAPPER")
+		.env_remove("CARGO_BUILD_WARNINGS")
+		.env_remove("RUSTFLAGS")
+		.env_remove("CARGO_ENCODED_RUSTFLAGS");
+	assert!(run(cmd.args(["test", "--lib"])).contains("1 passed"));
 	for args in [
 		&["check", "--save-args", "args.json"][..],
 		&["test"],
 		&["test", "--args-file", "args.json"],
 	] {
-		let text = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm")).current_dir(dir).args(args));
+		let text = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
+			.current_dir(dir)
+			.env_remove("RUSTFLAGS")
+			.env_remove("CARGO_ENCODED_RUSTFLAGS")
+			.args(args));
 		assert!(text.contains("pass tests=1"), "{text}");
 	}
 }

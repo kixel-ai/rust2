@@ -41,3 +41,19 @@ fn atomic() {
 	assert!(a.compare_exchange(2, 7, SeqCst, Relaxed) == Err(3));
 	assert!(a.swap(5, SeqCst) == 3 && a.into_inner() == 5);
 }
+
+#[test]
+fn repeat_one() {
+	let mut n = 0;
+	{
+		let a = [Box::new(Guard(&mut n)); 1];
+		*a[0].0 = 41;
+	}
+	assert!(n == 42);
+}
+
+#[test]
+fn fences() {
+	std::sync::atomic::fence(SeqCst);
+	std::sync::atomic::compiler_fence(Acquire);
+}

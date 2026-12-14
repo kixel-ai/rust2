@@ -47,7 +47,7 @@ enum Call<'tcx> {
 	Unwrap(Option<ty::Ty<'tcx>>),
 	Invoke {
 		receiver: ty::Ty<'tcx>,
-		target: Option<Instance<'tcx>>,
+		target: Option<usize>,
 		owned: bool,
 	},
 	Indirect(Input),
@@ -70,6 +70,10 @@ enum Call<'tcx> {
 	SliceNext,
 	ToVec(ty::Ty<'tcx>, Option<Instance<'tcx>>),
 	Concat,
+}
+
+fn is_string(tcx: TyCtxt<'_>, ty: ty::Ty<'_>) -> bool {
+	matches!(ty.kind(), ty::Adt(adt, _) if tcx.lang_items().string() == Some(adt.did()))
 }
 
 // Core specializes on TrivialClone, not Copy. A Copy type can still have a
@@ -99,8 +103,8 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 	if tcx.intrinsic(id).is_some_and(|i| i.name.as_str() == "cold_path") {
 		return Some(Call::ColdPath);
 	}
-	let path = tcx.def_path_str(id);
 	if tcx.crate_name(id.krate).as_str() == "core" {
+		let path = rustc_middle::ty::print::with_no_visible_paths!(tcx.def_path_str(id));
 		if matches!(
 			path.as_str(),
 			"core::sync::atomic::fence" | "core::sync::atomic::compiler_fence"
@@ -129,19 +133,23 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 	let name = tcx.item_name(id);
 	if let Some(tr) = tcx.trait_of_assoc(id) {
 		let owner = args.types().next()?;
+		let string = is_string(tcx, owner);
 		let vec = matches!(owner.kind(),ty::Adt(adt,_) if tcx.is_diagnostic_item(sym::Vec,adt.did()));
-		if Some(id) == tcx.lang_items().clone_fn()
-			&& vec
-			&& let ty::Adt(_, params) = *owner.kind()
-		{
-			let element = params.type_at(0);
-			return Some(Call::ToVec(element, clone_method(tcx, element)?));
+		if Some(id) == tcx.lang_items().clone_fn() {
+			if string {
+				return Some(Call::ToVec(tcx.types.u8, None));
+			}
+			if vec && let ty::Adt(_, params) = *owner.kind() {
+				let element = params.type_at(0);
+				return Some(Call::ToVec(element, clone_method(tcx, element)?));
+			}
 		}
 		let range = matches!(owner.kind(),ty::Adt(adt,params) if Some(adt.did()) == tcx.lang_items().range_struct() && matches!(params.type_at(0).kind(),ty::Uint(_)));
 		if tcx.crate_name(tr.krate).as_str() == "core" {
 			let element = |ty: ty::Ty<'tcx>| match *ty.peel_refs().kind() {
 				ty::Array(t, _) | ty::Slice(t) => Some(t),
 				ty::Str => Some(tcx.types.u8),
+				ty::Adt(adt, _) if tcx.lang_items().string() == Some(adt.did()) => Some(tcx.types.u8),
 				ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Vec, adt.did()) => Some(args.type_at(0)),
 				_ => None,
 			};
@@ -169,11 +177,12 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 				});
 			}
 			match (tcx.item_name(tr).as_str(), name.as_str()) {
-				("Deref" | "DerefMut", "deref" | "deref_mut")
-					if vec
-						|| matches!(owner.kind(), ty::Adt(adt,_) if tcx.lang_items().string() == Some(adt.did())) =>
+				("Deref" | "DerefMut", "deref" | "deref_mut") if vec || string => return Some(Call::Slice),
+				("Default", "default") if string => return Some(Call::VecNew),
+				("From", "from")
+					if string && matches!(args.type_at(1).kind(), ty::Ref(_, inner, _) if inner.is_str()) =>
 				{
-					return Some(Call::Slice);
+					return Some(Call::ToVec(tcx.types.u8, None));
 				}
 				("Index" | "IndexMut", "index" | "index_mut")
 					if vec || matches!(owner.kind(), ty::Slice(_) | ty::Array(..)) =>
@@ -273,6 +282,17 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 			_ => None,
 		};
 	}
+	if tcx.lang_items().string() == Some(adt.did()) {
+		return match name.as_str() {
+			"new" => Some(Call::VecNew),
+			"as_str" | "as_bytes" | "as_mut_str" => Some(Call::Slice),
+			"into_bytes" => Some(Call::Identity),
+			"len" => Some(Call::Len),
+			"is_empty" => Some(Call::SliceOp(Operation::Empty)),
+			"push_str" => Some(Call::Extend(None)),
+			_ => None,
+		};
+	}
 	if !tcx.is_diagnostic_item(sym::Vec, adt.did()) {
 		return None;
 	}
@@ -286,19 +306,6 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 		"len" => Some(Call::Len),
 		_ => None,
 	}
-}
-
-fn callable<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>) -> Option<Option<Instance<'tcx>>> {
-	let instance = match *ty.kind() {
-		ty::FnPtr(..) => return Some(None),
-		ty::FnDef(id, args) if tcx.fn_sig(id).skip_binder().skip_binder().abi().is_rustic_abi() => {
-			Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), id, args.no_bound_vars()?).ok()??
-		}
-		ty::Closure(id, args) => Instance::new_raw(id, args),
-		_ => return None,
-	};
-	(matches!(instance.def, ty::InstanceKind::Item(_)) && tcx.is_mir_available(instance.def_id()))
-		.then_some(Some(instance))
 }
 
 pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode, report: &mut crate::compiler::Report) -> bool {
@@ -337,7 +344,7 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode, report: &mut crate:
 					child = parent;
 				}
 				chain.reverse();
-				report.error(tcx, lower.span, "Refusal", &reason);
+				report.error(tcx, local.unwrap_or(lower.span), "Refusal", &reason);
 				let mut diag = tcx.dcx().struct_span_err(lower.span, reason);
 				diag.note(chain.join(" -> "));
 				if let Some(site) = local {
@@ -367,6 +374,7 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode, report: &mut crate:
 		drops: lower.drops,
 		span: rustc_span::DUMMY_SP,
 	};
+	let mut passed = true;
 	for test in tests {
 		let instance = Instance::mono(tcx, test.id.to_def_id());
 		let span = tcx.def_span(test.id);
@@ -388,12 +396,17 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode, report: &mut crate:
 		};
 		report.outcome(&test.name, failure.is_none(), test.panic);
 		if let Some((span, kind)) = failure {
-			report.error(tcx, span, &kind, &test.name);
+			if passed {
+				report.error(tcx, span, &kind, &test.name);
+				passed = false;
+			}
 			tcx.dcx().span_err(span, format!("{}: {kind}", test.name));
-			return false;
+			if mode == Mode::Prove {
+				break;
+			}
 		}
 	}
-	true
+	passed
 }
 fn body<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>, mode: Mode) -> Body<'tcx> {
 	let id = instance.def_id();
@@ -454,7 +467,7 @@ struct Machine<'tcx> {
 	tcx: TyCtxt<'tcx>,
 	graph: Graph<'tcx>,
 	drops: HashMap<ty::Ty<'tcx>, DropPlan<'tcx>>,
-	targets: Vec<(ty::Ty<'tcx>, Instance<'tcx>)>,
+	targets: Vec<(ty::Ty<'tcx>, Call<'tcx>)>,
 	methods: Vec<format::Method<'tcx>>,
 	arena: Arena<Value>,
 	span: Span,
@@ -561,14 +574,14 @@ impl<'tcx> Machine<'tcx> {
 		let Value::FnPtr(index) = pointer else {
 			return Err(Failure::InvalidMir);
 		};
-		let (ty, target) = self.targets[index];
-		self.invoke(ty, Some(target), true, Value::Fields(Vec::new()), args)
+		let ty = self.targets[index].0;
+		self.invoke(ty, Some(index), true, Value::Fields(Vec::new()), args)
 	}
 
 	fn invoke(
 		&mut self,
 		receiver: ty::Ty<'tcx>,
-		target: Option<Instance<'tcx>>,
+		target: Option<usize>,
 		owned: bool,
 		mut env: Value,
 		mut args: Vec<Value>,
@@ -594,11 +607,12 @@ impl<'tcx> Machine<'tcx> {
 			}
 			return self.indirect(env, args);
 		};
+		let call = self.targets[target].1.clone();
 		if let ty::Closure(_, params) = *ty.kind() {
 			if !borrowed && params.as_closure().kind() != ty::ClosureKind::FnOnce {
 				let at = self.arena.alloc(Some(env));
 				args.insert(0, Value::Ref(at));
-				let result = self.call(target, args);
+				let result = self.dispatch(call, &[], args);
 				let mut panic = matches!(result, Err(Failure::Panic)).then_some(self.span);
 				self.drop_field(at, ty, &mut panic)?;
 				if let Some(span) = panic {
@@ -609,7 +623,7 @@ impl<'tcx> Machine<'tcx> {
 			}
 			args.insert(0, env);
 		}
-		self.call(target, args)
+		self.dispatch(call, &[], args)
 	}
 
 	fn call(&mut self, instance: Instance<'tcx>, args: Vec<Value>) -> Result<Value> {
