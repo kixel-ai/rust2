@@ -2383,6 +2383,7 @@ dependencies = [
  "clap",
  "glob",
  "jobserver",
+ "libc",
  "memchr",
  "memmap2",
  "object",

@@ -36,6 +36,17 @@ fn install() -> io::Result<UnixStream> {
 	let (reader, writer) = UnixStream::pair()?;
 	WRITER.set(writer).expect("only one signal handler installation");
 	for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+		// Preserve dispositions inherited from nohup and background shells.
+		let mut action = std::mem::MaybeUninit::<libc::sigaction>::uninit();
+		// SAFETY: a null new action only queries the disposition. Success
+		// initializes the old action in the supplied storage.
+		if unsafe { libc::sigaction(signal, std::ptr::null(), action.as_mut_ptr()) } != 0 {
+			return Err(io::Error::last_os_error());
+		}
+		// SAFETY: sigaction succeeded above.
+		if unsafe { action.assume_init().sa_sigaction } == libc::SIG_IGN {
+			continue;
+		}
 		// SAFETY: cancel has the signal handler ABI and lasts for the process lifetime.
 		if unsafe { libc::signal(signal, cancel as *const () as libc::sighandler_t) } == libc::SIG_ERR {
 			return Err(io::Error::last_os_error());

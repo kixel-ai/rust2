@@ -48,8 +48,8 @@ impl Deadline<'_> {
 }
 
 /// Inherit stdout unless capturing. Each observed completion starts a fresh
-/// deadline. On Unix the runner owns SIGINT, SIGTERM and SIGHUP from
-/// the first test through process exit. Any of them cancels all shards.
+/// deadline. On Unix, SIGINT, SIGTERM and SIGHUP cancel all shards from
+/// the first test through process exit unless inherited as ignored.
 pub fn timed(
 	mut command: Command,
 	mounts: Option<&Mounts>,

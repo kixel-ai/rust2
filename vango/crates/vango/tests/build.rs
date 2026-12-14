@@ -2206,7 +2206,11 @@ fn runner_times_out_a_case_and_its_descendant() {
 #[cfg(unix)]
 #[test]
 fn runner_cancels_every_shard_and_its_private_groups() {
-	use std::{io::Read, os::unix::net::UnixListener, process::Stdio};
+	use std::{
+		io::Read,
+		os::unix::{net::UnixListener, process::CommandExt},
+		process::Stdio,
+	};
 
 	let h = Harness::new();
 	let ready = UnixListener::bind(h.root.join("dep/ready")).unwrap();
@@ -2233,23 +2237,39 @@ fn worker() {
 "#,
 	)
 	.unwrap();
-	for signal in ["-INT", "-TERM", "-HUP"] {
+	for (signal, disposition) in [
+		(libc::SIGINT, libc::SIG_DFL),
+		(libc::SIGTERM, libc::SIG_DFL),
+		(libc::SIGHUP, libc::SIG_DFL),
+		(libc::SIGHUP, libc::SIG_IGN),
+	] {
 		fs::write(h.root.join("results.xml"), "stale").unwrap();
-		let mut child = h
-			.command(&["test", "-p", "dep", "-j2", "--junit", "results.xml"])
+		let mut command = h.command(&["test", "-p", "dep", "-j2", "--junit", "results.xml"]);
+		// Exercise both ordinary and nohup launches regardless of the test runner's shell.
+		// SAFETY: signal is async-signal-safe and only changes the child.
+		unsafe {
+			command.pre_exec(move || {
+				if libc::signal(signal, disposition) == libc::SIG_ERR {
+					return Err(std::io::Error::last_os_error());
+				}
+				Ok(())
+			});
+		}
+		let mut child = command
 			.args(["--", "--nocapture"])
+			.stdout(Stdio::null())
 			.stderr(Stdio::piped())
 			.spawn()
 			.unwrap();
 		let peers = [ready.accept().unwrap().0, ready.accept().unwrap().0];
-		assert!(
-			Command::new("kill")
-				.arg(signal)
-				.arg(child.id().to_string())
-				.status()
-				.unwrap()
-				.success()
-		);
+		// SAFETY: the unreaped child still owns this PID.
+		assert_eq!(unsafe { libc::kill(child.id() as libc::pid_t, signal) }, 0);
+		if disposition == libc::SIG_IGN {
+			drop(peers);
+			let out = child.wait_with_output().unwrap();
+			assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+			continue;
+		}
 		assert_eq!(child.wait().unwrap().code(), Some(1));
 		// Both descendants inherited stdout/stderr and hold a private socket.
 		// EOF proves cleanup without relying on a PID remaining unused.

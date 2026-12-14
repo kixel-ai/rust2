@@ -34,5 +34,8 @@ vango-cache = { path = "../vango-cache" }
 [dev-dependencies]
 sha2 = "0.11.3"
 
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.191"
+
 [lints]
 workspace = true

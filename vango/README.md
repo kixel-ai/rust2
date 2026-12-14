@@ -40,7 +40,7 @@ Vango uses the in-memory launch table for both discovery and execution. Each tar
 
 `--timeout` (default `60s`, also accepts `500ms` or `5m`) limits the time until Vango observes the first complete private result, including process startup. Each observed result starts a fresh interval for the next completion, including setup between cases. The final result starts a separate interval for teardown through process exit. Stdout cannot extend a deadline or prove completion. A timeout reports the last confirmed completion, if any. An outstanding result does not prove that its test started. If a shuffled batch stops with several results missing, Vango reports the batch failure and runs each unconfirmed case alone.
 
-Each discovery command gets one interval. On timeout Vango stops the test tree using a private Linux subreaper, the test session on macOS or a Windows job. On Unix, SIGINT, SIGTERM and SIGHUP cancel all active shards. Custom harnesses (`harness = false`) skip discovery. Each custom harness and each rustdoc invocation gets one deadline and one JUnit case. Test verdicts are uncached.
+Each discovery command gets one interval. On timeout Vango stops the test tree using a private Linux subreaper, the test session on macOS or a Windows job. On Unix, SIGINT, SIGTERM and SIGHUP cancel all active shards unless the invoking shell or a command such as `nohup` set them to be ignored. Custom harnesses (`harness = false`) skip discovery. Each custom harness and each rustdoc invocation gets one deadline and one JUnit case. Test verdicts are uncached.
 
 ## Unit tests over the library
 
